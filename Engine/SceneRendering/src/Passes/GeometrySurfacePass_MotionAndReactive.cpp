@@ -502,8 +502,7 @@ namespace Kite::Passes {
                 }
                 const bool sampleDecals = !f.ClearDepth && f.FrameState && f.FrameState->UseDecals;
                 const bool rvtActive = f.FrameState && f.FrameState->TerrainRVT.Active &&
-                    f.FrameState->TerrainRVT.AlbedoRoughRes != UINT32_MAX &&
-                    f.FrameState->TerrainRVT.NormalORMRes != UINT32_MAX;
+                    f.FrameState->TerrainRVT.NeedsPass;
                 DeclareSurfaceNormal(graph, f.SurfaceNormalPassName,
                                      f.ClearDepth ? f.TargetDepth : f.SceneDepth,
                                      f.SurfaceNormal, f.ClearDepth,
@@ -512,7 +511,8 @@ namespace Kite::Passes {
                                      sampleDecals ? f.FrameState->DecalDBufferNormalRes : UINT32_MAX,
                                      sampleDecals ? f.FrameState->DecalDBufferRoughMetalRes : UINT32_MAX,
                                      rvtActive ? f.FrameState->TerrainRVT.AlbedoRoughRes : UINT32_MAX,
-                                     rvtActive ? f.FrameState->TerrainRVT.NormalORMRes : UINT32_MAX);
+                                     rvtActive ? f.FrameState->TerrainRVT.NormalORMRes : UINT32_MAX,
+                                     rvtActive ? f.FrameState->TerrainRVT.IndirectionRes : UINT32_MAX);
                 break;
             }
             case GeometrySurfaceMode::MotionVectors:

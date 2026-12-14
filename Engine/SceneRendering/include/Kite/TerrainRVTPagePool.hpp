@@ -114,7 +114,13 @@ namespace Kite {
             uint32_t& outSlotY,
             bool* outDirty = nullptr) const;
 
-        KITE_API bool EnsureGPUResources(bool nativeReady, uint64_t deviceEpoch);
+        KITE_API bool EnsureGPUResources(bool nativeReady, uint64_t deviceEpoch, bool uploadIndirectionImmediate = true);
+        KITE_API bool GetIndirectionUploadSnapshot(
+            uint32_t& outDim,
+            std::vector<uint8_t>& outRGBA,
+            uint64_t& outRevision) const;
+        KITE_API void MarkIndirectionUploaded(uint64_t uploadedRevision);
+        KITE_API void RevertPlannedBakes(const std::vector<TerrainRVTBakeJob>& jobs);
 
         KITE_API std::shared_ptr<const RHI::RHITexture> GetAlbedoRoughAtlasTexture() const;
         KITE_API std::shared_ptr<const RHI::RHITexture> GetNormalORMAtlasTexture() const;
@@ -162,6 +168,7 @@ namespace Kite {
         std::unordered_map<TerrainRVTPageKey, uint32_t, TileKeyHasher> m_TileToSlot;
         std::vector<uint8_t> m_IndirectionRGBA;
         bool m_IndirDirty = false;
+        uint64_t m_IndirRevision = 0ull;
         uint64_t m_Clock = 0ull;
         uint64_t m_AllocationCount = 0ull;
         uint64_t m_EvictionCount = 0ull;

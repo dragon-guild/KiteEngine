@@ -48,7 +48,9 @@ namespace Kite::Passes {
         std::shared_ptr<const RHI::RHITexture> IndirectionTex;
         RenderGraph::Resource AlbedoRoughRes = UINT32_MAX;
         RenderGraph::Resource NormalORMRes = UINT32_MAX;
+        RenderGraph::Resource IndirectionRes = UINT32_MAX;
         uint32_t PlannedBakeCount = 0u;
+        bool NeedsPass = false;
     };
 
     struct TerrainRVTBakeDispatch {
@@ -64,8 +66,15 @@ namespace Kite::Passes {
         bool Enabled = false;
         std::shared_ptr<const RHI::RHITexture> AlbedoRoughAtlas;
         std::shared_ptr<const RHI::RHITexture> NormalORMAtlas;
+        std::shared_ptr<const RHI::RHITexture> IndirectionTex;
         RenderGraph::Resource AlbedoRoughRes = UINT32_MAX;
         RenderGraph::Resource NormalORMRes = UINT32_MAX;
+        RenderGraph::Resource IndirectionRes = UINT32_MAX;
+        bool UploadIndirection = false;
+        uint32_t IndirectionDim = 0u;
+        uint64_t IndirectionRevision = 0ull;
+        std::vector<uint8_t> IndirectionRGBA;
+        std::vector<TerrainRVTBakeJob> PlannedJobs;
         std::vector<TerrainRVTBakeDispatch> Dispatches;
         uint32_t* DispatchCount = nullptr;
     };
@@ -105,6 +114,7 @@ namespace Kite::Passes {
     private:
         bool CompileShaders(const RHI::RHIDevice& device);
         bool CreatePipelineAndRings();
+        void RevertPendingFrameIfUnrecorded() noexcept;
 
         PassRecorder m_Recorder;
         RHI::RHIShaderBytecode m_BakeCS;
@@ -118,11 +128,16 @@ namespace Kite::Passes {
         RHI::RHISampler m_LinearClampSampler;
         RHI::RHIDescriptorRing m_DescRing;
         RHI::RHIBufferRing m_ConstantRing;
+        RHI::RHIBufferRing m_IndirectionStagingRing;
 
         std::unordered_map<uint64_t, uint64_t> m_ChunkRevisionCache;
         std::vector<TerrainRVTBakeJob> m_PlannedJobs;
         std::optional<TerrainRVTBakeBinding> m_Frame;
         RHI::RHIBuffer* m_PreparedCB = nullptr;
+        RHI::RHIBuffer* m_PreparedIndirStaging = nullptr;
+        uint32_t m_PreparedIndirRowPitch = 0u;
+        uint32_t m_PreparedIndirSlicePitch = 0u;
+        bool m_DispatchesRecorded = false;
         bool m_Initialized = false;
     };
 

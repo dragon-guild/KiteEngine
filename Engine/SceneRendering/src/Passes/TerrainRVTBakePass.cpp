@@ -176,12 +176,24 @@ bool TerrainRVTBakePass::Init(const RHIDevice& device) {
     return true;
 }
 
+void TerrainRVTBakePass::RevertPendingFrameIfUnrecorded() noexcept {
+    if (m_Frame.has_value() && !m_DispatchesRecorded && !m_Frame->PlannedJobs.empty()) {
+        TerrainRVTPagePool::Get().RevertPlannedBakes(m_Frame->PlannedJobs);
+    }
+}
+
 void TerrainRVTBakePass::Shutdown() {
+    RevertPendingFrameIfUnrecorded();
     m_Recorder.Reset();
     m_Frame.reset();
     m_PreparedCB = nullptr;
+    m_PreparedIndirStaging = nullptr;
+    m_PreparedIndirRowPitch = 0u;
+    m_PreparedIndirSlicePitch = 0u;
+    m_DispatchesRecorded = false;
     m_PlannedJobs.clear();
     m_ChunkRevisionCache.clear();
+    m_IndirectionStagingRing.Shutdown();
     m_ConstantRing.Shutdown();
     m_DescRing.Shutdown();
     m_LinearClampSampler.Shutdown();
@@ -277,6 +289,17 @@ bool TerrainRVTBakePass::CreatePipelineAndRings() {
     if (!m_ConstantRing.Init(cbDesc)) {
         return false;
     }
+
+    RHIBufferRingDesc stagingDesc{};
+    stagingDesc.BufferDesc.Size = 16384u;
+    stagingDesc.BufferDesc.Usage = RHIBufferUsage::None;
+    stagingDesc.BufferDesc.MemoryLocation = RHIMemoryLocation::HostUpload;
+    stagingDesc.BufferDesc.DebugName = "TerrainRVTIndirStaging";
+    stagingDesc.MinSlots = 3u;
+    stagingDesc.MaxSlots = 8u;
+    if (!m_IndirectionStagingRing.Init(stagingDesc)) {
+        return false;
+    }
     return true;
 }
 
@@ -347,13 +370,12 @@ TerrainRVTBakeBinding TerrainRVTBakePass::PrepareTerrainRVTFrame(
     }
 
     const glm::dvec3 originD = world.HasViewOrigin ? world.ViewOriginD : glm::dvec3(0.0);
-    pool.UpdateCameraWindow(originD, camera.GetPosition(), m_FrameTick);
+    const glm::vec3 camRelPos = world.HasViewOrigin
+        ? camera.MakeRelativeToOrigin(originD).GetPosition()
+        : camera.GetPosition();
+    pool.UpdateCameraWindow(originD, camRelPos, m_FrameTick);
 
-    const uint32_t maxBakes = std::clamp(settings.TerrainRVTMaxBakesPerFrame, 1u, kMaxBakeDispatchesPerFrame);
-    m_PlannedJobs.clear();
-    pool.PlanFrameBakes(terMinX, terMinZ, terMaxX, terMaxZ, maxBakes, m_FrameTick, m_PlannedJobs);
-
-    if (!pool.EnsureGPUResources(true, m_DeviceEpoch)) {
+    if (!pool.EnsureGPUResources(true, m_DeviceEpoch, false)) {
         return binding;
     }
 
@@ -364,10 +386,18 @@ TerrainRVTBakeBinding TerrainRVTBakePass::PrepareTerrainRVTFrame(
         return binding;
     }
 
+    const uint32_t maxBakes = std::clamp(settings.TerrainRVTMaxBakesPerFrame, 1u, kMaxBakeDispatchesPerFrame);
+    m_PlannedJobs.clear();
+    pool.PlanFrameBakes(terMinX, terMinZ, terMaxX, terMaxZ, maxBakes, m_FrameTick, m_PlannedJobs);
+
     const auto win = pool.GetWindowState();
     binding.Enabled = true;
     binding.AlbedoRoughAtlas = albTex;
     binding.NormalORMAtlas = nrmTex;
+    binding.IndirectionTex = indTex;
+    binding.PlannedJobs = m_PlannedJobs;
+    binding.UploadIndirection = pool.GetIndirectionUploadSnapshot(
+        binding.IndirectionDim, binding.IndirectionRGBA, binding.IndirectionRevision);
 
     const double gutterWorld = static_cast<double>(win.BorderTexels) *
         (static_cast<double>(win.TileWorldSizeMeters) /
@@ -434,6 +464,9 @@ TerrainRVTBakeBinding TerrainRVTBakePass::PrepareTerrainRVTFrame(
         binding.AlbedoRoughRes = graph->Import("TerrainRVTAlbedoRoughAtlas", albTex->GetNative(), true);
         binding.NormalORMRes = graph->Import("TerrainRVTNormalORMAtlas", nrmTex->GetNative(), true);
     }
+    if (graph && binding.UploadIndirection) {
+        binding.IndirectionRes = graph->Import("TerrainRVTIndirection", indTex->GetNative(), true);
+    }
 
     outInfo.Active = true;
     outInfo.RVTParams = glm::vec4(
@@ -451,39 +484,54 @@ TerrainRVTBakeBinding TerrainRVTBakePass::PrepareTerrainRVTFrame(
     outInfo.IndirectionTex = indTex;
     outInfo.AlbedoRoughRes = binding.AlbedoRoughRes;
     outInfo.NormalORMRes = binding.NormalORMRes;
+    outInfo.IndirectionRes = binding.IndirectionRes;
     outInfo.PlannedBakeCount = static_cast<uint32_t>(binding.Dispatches.size());
+    outInfo.NeedsPass = (!binding.Dispatches.empty() || binding.UploadIndirection);
     return binding;
 }
 
 void TerrainRVTBakePass::SetFrameInputs(TerrainRVTBakeBinding binding) {
+    RevertPendingFrameIfUnrecorded();
     m_Frame = std::move(binding);
     m_PreparedCB = nullptr;
+    m_PreparedIndirStaging = nullptr;
+    m_PreparedIndirRowPitch = 0u;
+    m_PreparedIndirSlicePitch = 0u;
+    m_DispatchesRecorded = false;
 }
 
 void TerrainRVTBakePass::ClearFrameInputs() noexcept {
+    RevertPendingFrameIfUnrecorded();
     m_Frame.reset();
     m_PreparedCB = nullptr;
+    m_PreparedIndirStaging = nullptr;
+    m_PreparedIndirRowPitch = 0u;
+    m_PreparedIndirSlicePitch = 0u;
+    m_DispatchesRecorded = false;
 }
 
 void TerrainRVTBakePass::StampCompletion(RHICompletionToken completion) {
     if (!completion) return;
     m_DescRing.StampActiveCompletion(completion);
     m_ConstantRing.StampActive(completion);
+    m_IndirectionStagingRing.StampActive(completion);
 }
 
 RenderPassResult TerrainRVTBakePass::Configure(const RenderPassContext&) {
-    if (!m_Frame.has_value() || !m_Frame->Enabled || m_Frame->Dispatches.empty()) {
+    if (!m_Frame.has_value() || !m_Frame->Enabled ||
+        (m_Frame->Dispatches.empty() && !m_Frame->UploadIndirection)) {
         return { RenderPassStatus::Disabled, "TerrainRVTBake: disabled" };
     }
     return {};
 }
 
 void TerrainRVTBakePass::Declare(RenderGraph& graph) {
-    if (!m_Frame.has_value() || !m_Frame->Enabled || m_Frame->Dispatches.empty()) {
+    if (!m_Frame.has_value() || !m_Frame->Enabled ||
+        (m_Frame->Dispatches.empty() && !m_Frame->UploadIndirection)) {
         return;
     }
     std::vector<RenderGraph::Use> uses;
-    uses.reserve(2u);
+    uses.reserve(3u);
     if (m_Frame->AlbedoRoughRes != UINT32_MAX) {
         uses.push_back({
             m_Frame->AlbedoRoughRes, RHIResourceLayout::ShaderResourceStorage,
@@ -496,14 +544,56 @@ void TerrainRVTBakePass::Declare(RenderGraph& graph) {
             RenderGraph::Access::ReadWrite
         });
     }
+    if (m_Frame->IndirectionRes != UINT32_MAX) {
+        uses.push_back({
+            m_Frame->IndirectionRes, RHIResourceLayout::CopyDest,
+            RenderGraph::Access::Write
+        });
+    }
     graph.AddPass(GetName(), std::move(uses));
 }
 
 RenderPassResult TerrainRVTBakePass::Prepare(const RenderPassContext& context) {
-    if (!m_Frame.has_value() || !m_Frame->Enabled || m_Frame->Dispatches.empty()) {
+    if (!m_Frame.has_value() || !m_Frame->Enabled ||
+        (m_Frame->Dispatches.empty() && !m_Frame->UploadIndirection)) {
         return {};
     }
+    if (m_Frame->UploadIndirection) {
+        const uint32_t dim = m_Frame->IndirectionDim;
+        const size_t srcRowBytes = static_cast<size_t>(dim) * 4u;
+        if (dim == 0u || m_Frame->IndirectionRGBA.size() < srcRowBytes * dim || !context.Graph) {
+            return RenderPassResult::Failed("TerrainRVTBakePass: invalid indirection upload snapshot");
+        }
+        auto& device = RHIDevice::Get();
+        const auto& alignDesc = device.GetNRICore().GetDeviceDesc(*device.GetNRIDevice()).memoryAlignment;
+        const uint32_t rowAlign = (std::max)(1u, static_cast<uint32_t>(alignDesc.uploadBufferTextureRow));
+        const uint32_t sliceAlign = (std::max)(1u, static_cast<uint32_t>(alignDesc.uploadBufferTextureSlice));
+        const uint32_t alignedRowPitch = ((static_cast<uint32_t>(srcRowBytes) + rowAlign - 1u) / rowAlign) * rowAlign;
+        const uint32_t rawSliceBytes = alignedRowPitch * dim;
+        const uint32_t totalBytes = ((rawSliceBytes + sliceAlign - 1u) / sliceAlign) * sliceAlign;
+        m_PreparedIndirStaging = m_IndirectionStagingRing.AcquireIdle(totalBytes);
+        if (!m_PreparedIndirStaging || !m_PreparedIndirStaging->IsValid()) {
+            return RenderPassResult::Failed("TerrainRVTBakePass: indirection staging ring exhausted");
+        }
+        std::vector<uint8_t> staged(totalBytes, 0u);
+        for (uint32_t y = 0u; y < dim; ++y) {
+            std::memcpy(
+                staged.data() + static_cast<size_t>(y) * alignedRowPitch,
+                m_Frame->IndirectionRGBA.data() + static_cast<size_t>(y) * srcRowBytes,
+                srcRowBytes);
+        }
+        if (!m_PreparedIndirStaging->UpdateData(staged.data(), totalBytes, 0u) ||
+            !context.Graph->DeclareBuffer(GetName(), m_PreparedIndirStaging->AcquireLease(), RHIAccess::CopySource)) {
+            return RenderPassResult::Failed("TerrainRVTBakePass: indirection staging upload/declare failed");
+        }
+        m_PreparedIndirRowPitch = alignedRowPitch;
+        m_PreparedIndirSlicePitch = totalBytes;
+    }
+
     const auto& dispatches = m_Frame->Dispatches;
+    if (dispatches.empty()) {
+        return {};
+    }
     const size_t uploadBytes = dispatches.size() * sizeof(RHITerrainRVTBakeConstants);
     m_PreparedCB = m_ConstantRing.AcquireIdle(static_cast<uint32_t>(uploadBytes));
     if (!m_PreparedCB || !m_PreparedCB->IsValid()) {
@@ -540,7 +630,8 @@ RenderPassResult TerrainRVTBakePass::Prepare(const RenderPassContext& context) {
 }
 
 RenderPassResult TerrainRVTBakePass::Record(const RenderPassContext& context) {
-    if (!m_Frame.has_value() || !m_Frame->Enabled || m_Frame->Dispatches.empty()) {
+    if (!m_Frame.has_value() || !m_Frame->Enabled ||
+        (m_Frame->Dispatches.empty() && !m_Frame->UploadIndirection)) {
         return {};
     }
     m_Recorder.SetContext(&context);
@@ -549,7 +640,24 @@ RenderPassResult TerrainRVTBakePass::Record(const RenderPassContext& context) {
     }
 
     const auto& f = *m_Frame;
-    if (m_Pipeline && m_PreparedCB && f.AlbedoRoughAtlas && f.NormalORMAtlas) {
+    auto& cmd = m_Recorder.Commands();
+    if (f.UploadIndirection && m_PreparedIndirStaging && f.IndirectionTex && f.IndirectionTex->GetNative()) {
+        cmd.KeepAlive(m_PreparedIndirStaging->AcquireLease());
+        cmd.KeepAlive(f.IndirectionTex->AcquireLease());
+        nri::TextureRegionDesc region{};
+        region.width = static_cast<nri::Dim_t>(f.IndirectionDim);
+        region.height = static_cast<nri::Dim_t>(f.IndirectionDim);
+        region.depth = 1u;
+        region.planes = nri::PlaneBits::ALL;
+        nri::TextureDataLayoutDesc layout{};
+        layout.offset = 0u;
+        layout.rowPitch = m_PreparedIndirRowPitch;
+        layout.slicePitch = m_PreparedIndirSlicePitch;
+        cmd.UploadBufferToTexture(*f.IndirectionTex->GetNative(), region, *m_PreparedIndirStaging->GetNative(), layout);
+        TerrainRVTPagePool::Get().MarkIndirectionUploaded(f.IndirectionRevision);
+    }
+
+    if (!f.Dispatches.empty() && m_Pipeline && m_PreparedCB && f.AlbedoRoughAtlas && f.NormalORMAtlas) {
         if (!m_DescRing.EnsureIdleSlot(false)) {
             return RenderPassResult::Failed("TerrainRVTBakePass: descriptor ring busy");
         }
@@ -563,7 +671,6 @@ RenderPassResult TerrainRVTBakePass::Record(const RenderPassContext& context) {
             return RenderPassResult::Failed("TerrainRVTBakePass: missing UAV/fallback descriptors");
         }
 
-        auto& cmd = m_Recorder.Commands();
         cmd.SetPipelineLayout(nri::BindPoint::COMPUTE, m_Layout);
         cmd.SetPipeline(m_Pipeline);
         cmd.KeepAlive(m_PreparedCB->AcquireLease());
@@ -604,15 +711,22 @@ RenderPassResult TerrainRVTBakePass::Record(const RenderPassContext& context) {
         }
     }
 
+    m_DispatchesRecorded = true;
     m_Recorder.Reset();
     m_PreparedCB = nullptr;
+    m_PreparedIndirStaging = nullptr;
     m_Frame.reset();
     return {};
 }
 
 void TerrainRVTBakePass::Finalize(const RenderPassContext&, const RenderPassResult&) {
+    RevertPendingFrameIfUnrecorded();
     m_Recorder.Reset();
     m_PreparedCB = nullptr;
+    m_PreparedIndirStaging = nullptr;
+    m_PreparedIndirRowPitch = 0u;
+    m_PreparedIndirSlicePitch = 0u;
+    m_DispatchesRecorded = false;
     m_Frame.reset();
 }
 

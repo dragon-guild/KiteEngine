@@ -246,7 +246,8 @@ namespace Kite::Passes {
                                          RenderGraph::Resource decalDBufferNormal = UINT32_MAX,
                                          RenderGraph::Resource decalDBufferRoughMetal = UINT32_MAX,
                                          RenderGraph::Resource terrainRVTAlbedoRough = UINT32_MAX,
-                                         RenderGraph::Resource terrainRVTNormalORM = UINT32_MAX);
+                                         RenderGraph::Resource terrainRVTNormalORM = UINT32_MAX,
+                                         RenderGraph::Resource terrainRVTIndirection = UINT32_MAX);
         bool PrepareSurfaceNormal(RenderGraph& graph,
                                   const RHI::RHIDevice& device,
                                   const char* passName,

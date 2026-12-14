@@ -352,6 +352,16 @@ bool TestTerrainRVTPagePoolCPU() {
         pool.PlanFrameBakes(0.0, 0.0, 64.0, 64.0, 8u, 10ull, jobs);
         ok &= Check(jobs.size() == 1u && jobs[0].TileX == 1 && jobs[0].TileZ == 1,
                     "Incremental re-bake must target only invalidated tile (1,1)");
+
+        // Unrecorded bake rollback must mark reverted tile dirty again so next frame re-plans it.
+        const uint64_t bakedBeforeRevert = pool.GetStats().BakedPageCount;
+        pool.RevertPlannedBakes(jobs);
+        ok &= Check(pool.LookupTile(1, 1, sx, sy, &d11) && d11, "RevertPlannedBakes must re-dirty tile (1,1)");
+        ok &= Check(pool.GetStats().BakedPageCount + 1ull == bakedBeforeRevert, "RevertPlannedBakes must decrement BakedPageCount");
+        jobs.clear();
+        pool.PlanFrameBakes(0.0, 0.0, 64.0, 64.0, 8u, 11ull, jobs);
+        ok &= Check(jobs.size() == 1u && jobs[0].TileX == 1 && jobs[0].TileZ == 1,
+                    "Reverted tile (1,1) must be re-planned on next frame");
     }
 
     // 4. P20 Scene sculpt/carve dirty rect tracking round-trip
@@ -746,6 +756,61 @@ bool TestTerrainRVTOnBackend(RHIType backend, bool enableValidation, bool benchm
                 metrics.OrbitVramGrowthBytes = (orbitEndTex - orbitStartTex) + (orbitEndPool - orbitStartPool);
                 ok &= Check(metrics.OrbitVramGrowthBytes == 0ull,
                             std::string(backendName) + ": Live 64-step orbit grew VRAM");
+
+                // 4b. Pipelined multi-frame overview convergence (no WaitIdle between frames):
+                // Verifies GPU-timeline indirection uploads succeed under in-flight frames with 0 black outer tiles.
+                if (!benchmarkMode) {
+                    rvtPool.Shutdown();
+                    PerspectiveCamera overviewCam(55.0f, static_cast<float>(kW) / static_cast<float>(kH), 0.1f, 800.0f);
+                    const glm::vec3 overviewEye(0.0f, 180.0f, 120.0f);
+                    overviewCam.SetViewMatrix(
+                        glm::lookAt(overviewEye, glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f)),
+                        overviewEye);
+                    RenderWorld rwOverview = ExtractRenderWorld(scene);
+                    ok &= Check(ResolveRenderWorldResources(rwOverview), "Resolve pipelined overview world failed");
+
+                    for (int f = 0; f < 36; ++f) {
+                        renderer.RenderWorldView(rwOverview, overviewCam, &col1440, &dep1440, settings, nullptr, {}, f == 0);
+                        ok &= Check(renderer.WasLastRenderSuccessful(),
+                                    std::string(backendName) + ": Pipelined overview frame failed");
+                    }
+                    ok &= Check(device.WaitIdle(), std::string(backendName) + ": WaitIdle after pipelined overview failed");
+
+                    const auto overviewStats = rvtPool.GetStats();
+                    ok &= Check(overviewStats.ResidentPageCount == 256u && overviewStats.DirtyPageCount == 0u &&
+                                overviewStats.BakedPageCount >= 256ull,
+                                std::string(backendName) + ": Pipelined overview did not converge all 256 tiles");
+
+                    std::vector<uint32_t> pxOverviewOn, pxOverviewOff;
+                    ok &= Check(ReadbackRGBA8(device, col1440, kW, kH, pxOverviewOn),
+                                "Readback pipelined overview RVT ON failed");
+                    renderer.RenderWorldView(rwOverview, overviewCam, &col1440, &dep1440, offSettings, nullptr, {}, true);
+                    ok &= Check(device.WaitIdle() && renderer.WasLastRenderSuccessful() &&
+                                ReadbackRGBA8(device, col1440, kW, kH, pxOverviewOff),
+                                "Render/readback pipelined overview RVT OFF failed");
+
+                    const double overviewPsnr = ComputePSNRRGBA8(pxOverviewOn, pxOverviewOff, kW, kH);
+                    size_t blackUnbakedPx = 0u;
+                    const size_t totalPx = static_cast<size_t>(kW) * kH;
+                    for (size_t pi = 0u; pi < totalPx; ++pi) {
+                        const uint32_t on = pxOverviewOn[pi];
+                        const uint32_t off = pxOverviewOff[pi];
+                        const uint32_t onMax = (std::max)({ on & 0xFFu, (on >> 8u) & 0xFFu, (on >> 16u) & 0xFFu });
+                        const uint32_t offMax = (std::max)({ off & 0xFFu, (off >> 8u) & 0xFFu, (off >> 16u) & 0xFFu });
+                        if (onMax < 8u && offMax > 30u) {
+                            ++blackUnbakedPx;
+                        }
+                    }
+                    std::cout << "[PIPELINED-OVERVIEW] " << backendName
+                              << " Resident=" << overviewStats.ResidentPageCount
+                              << " Dirty=" << overviewStats.DirtyPageCount
+                              << " PSNR=" << overviewPsnr
+                              << "dB BlackUnbakedPx=" << blackUnbakedPx << "\n";
+                    ok &= Check(overviewPsnr >= 40.0 && blackUnbakedPx == 0u,
+                                std::string(backendName) + ": Pipelined overview parity PSNR=" +
+                                std::to_string(overviewPsnr) + " dB, blackUnbakedPx=" +
+                                std::to_string(blackUnbakedPx));
+                }
 
                 // 5. Opt-in --benchmark --no-validation scorecard @ 2560x1440 (saturate all 256 tiles cleanly first)
                 if (benchmarkMode) {

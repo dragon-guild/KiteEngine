@@ -273,7 +273,7 @@ namespace Kite {
                 if (!bs || !bs->SceneFrame || !bs->TerrainRVTBakePass || !bs->SceneFrame->TerrainRVT.Active) {
                     return;
                 }
-                if (bs->SceneFrame->TerrainRVT.PlannedBakeCount > 0u) {
+                if (bs->SceneFrame->TerrainRVT.NeedsPass) {
                     AddPass(scheduler, *bs, *bs->TerrainRVTBakePass);
                 }
             }

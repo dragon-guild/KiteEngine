@@ -77,7 +77,7 @@ bool UploadRGBA8Indirection2D(uint32_t dim,
         td.Height = dim;
         td.MipLevels = 1u;
         td.Format = RHI::RHITextureFormat::RGBA8_UNORM;
-        td.Usage = RHI::RHITextureUsage::ShaderResource;
+        td.Usage = RHI::RHITextureUsage::ShaderResource | RHI::RHITextureUsage::CopyDest;
         td.DebugName = debugName ? debugName : "TerrainRVTIndirection";
         auto created = std::make_shared<RHI::RHITexture>();
         if (!created->Init(td)) {
@@ -139,6 +139,7 @@ bool TerrainRVTPagePool::Init(const TerrainRVTPagePoolDesc& desc) {
     m_WindowValid = false;
 
     m_IndirDirty = true;
+    ++m_IndirRevision;
     m_Clock = 1ull;
     m_AllocationCount = 0ull;
     m_EvictionCount = 0ull;
@@ -198,6 +199,7 @@ void TerrainRVTPagePool::UpdateIndirectionCellLocked(
     m_IndirectionRGBA[idx + 2ull] = valid ? 255u : 0u;
     m_IndirectionRGBA[idx + 3ull] = 255u;
     m_IndirDirty = true;
+    ++m_IndirRevision;
 }
 
 void TerrainRVTPagePool::RebuildIndirectionRGBALocked() {
@@ -214,6 +216,7 @@ void TerrainRVTPagePool::RebuildIndirectionRGBALocked() {
         UpdateIndirectionCellLocked(key.TileX, key.TileZ, slotIdx, true);
     }
     m_IndirDirty = true;
+    ++m_IndirRevision;
 }
 
 void TerrainRVTPagePool::RebuildWindowLocked(
@@ -469,7 +472,7 @@ bool TerrainRVTPagePool::LookupTile(
     return true;
 }
 
-bool TerrainRVTPagePool::EnsureGPUResources(bool nativeReady, uint64_t deviceEpoch) {
+bool TerrainRVTPagePool::EnsureGPUResources(bool nativeReady, uint64_t deviceEpoch, bool uploadIndirectionImmediate) {
     std::lock_guard<std::mutex> lock(m_Mutex);
     if (!m_Initialized) {
         return false;
@@ -482,6 +485,7 @@ bool TerrainRVTPagePool::EnsureGPUResources(bool nativeReady, uint64_t deviceEpo
         m_NormalORMAtlasTex.reset();
         m_IndirectionTex.reset();
         m_IndirDirty = true;
+        ++m_IndirRevision;
         m_DeviceEpoch = deviceEpoch;
     }
     const uint32_t atlasSide = m_Desc.PhysicalSlotsPerAxis * m_Desc.PageResolution;
@@ -491,15 +495,75 @@ bool TerrainRVTPagePool::EnsureGPUResources(bool nativeReady, uint64_t deviceEpo
     if (!CreateZeroedStorageAtlas2D(atlasSide, "TerrainRVTNormalORMAtlas", m_NormalORMAtlasTex)) {
         return false;
     }
-    if (m_IndirDirty || !m_IndirectionTex) {
+    const bool needsIndirCreate = !m_IndirectionTex || !m_IndirectionTex->IsValid() ||
+        m_IndirectionTex->GetWidth() != m_Desc.IndirectionDim ||
+        m_IndirectionTex->GetHeight() != m_Desc.IndirectionDim;
+    if (needsIndirCreate) {
         if (!UploadRGBA8Indirection2D(
                 m_Desc.IndirectionDim, m_IndirectionRGBA, "TerrainRVTIndirection", m_IndirectionTex)) {
             return false;
         }
         m_IndirDirty = false;
+    } else if (uploadIndirectionImmediate && m_IndirDirty) {
+        auto& dev = RHI::RHIDevice::Get();
+        const auto lease = dev.GetResources().AcquireNative(m_IndirectionTex->GetNative());
+        if (lease.IsLive() && !dev.GetResources().IsInUse(lease)) {
+            if (!UploadRGBA8Indirection2D(
+                    m_Desc.IndirectionDim, m_IndirectionRGBA, "TerrainRVTIndirection", m_IndirectionTex)) {
+                return false;
+            }
+            m_IndirDirty = false;
+        }
     }
     UpdateTelemetryLocked();
     return true;
+}
+
+bool TerrainRVTPagePool::GetIndirectionUploadSnapshot(
+    uint32_t& outDim,
+    std::vector<uint8_t>& outRGBA,
+    uint64_t& outRevision) const {
+    std::lock_guard<std::mutex> lock(m_Mutex);
+    if (!m_Initialized || !m_IndirDirty || m_IndirectionRGBA.empty()) {
+        return false;
+    }
+    outDim = m_Desc.IndirectionDim;
+    outRGBA = m_IndirectionRGBA;
+    outRevision = m_IndirRevision;
+    return true;
+}
+
+void TerrainRVTPagePool::MarkIndirectionUploaded(uint64_t uploadedRevision) {
+    std::lock_guard<std::mutex> lock(m_Mutex);
+    if (m_Initialized && m_IndirRevision == uploadedRevision) {
+        m_IndirDirty = false;
+    }
+}
+
+void TerrainRVTPagePool::RevertPlannedBakes(const std::vector<TerrainRVTBakeJob>& jobs) {
+    std::lock_guard<std::mutex> lock(m_Mutex);
+    if (!m_Initialized || jobs.empty()) {
+        return;
+    }
+    for (const auto& job : jobs) {
+        const TerrainRVTPageKey key{ job.TileX, job.TileZ };
+        const auto it = m_TileToSlot.find(key);
+        if (it == m_TileToSlot.end()) {
+            continue;
+        }
+        const uint32_t slotIdx = it->second;
+        const uint32_t expectedSlotIdx = job.SlotY * m_Desc.PhysicalSlotsPerAxis + job.SlotX;
+        if (slotIdx >= m_Slots.size() || slotIdx != expectedSlotIdx || !m_Slots[slotIdx].Occupied) {
+            continue;
+        }
+        if (!m_Slots[slotIdx].Dirty) {
+            m_Slots[slotIdx].Dirty = true;
+            if (m_BakedPageCount > 0ull) {
+                --m_BakedPageCount;
+            }
+        }
+        UpdateIndirectionCellLocked(job.TileX, job.TileZ, 0u, false);
+    }
 }
 
 std::shared_ptr<const RHI::RHITexture> TerrainRVTPagePool::GetAlbedoRoughAtlasTexture() const {
