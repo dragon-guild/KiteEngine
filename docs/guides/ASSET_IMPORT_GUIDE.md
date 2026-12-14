@@ -13,6 +13,8 @@
 | **Skinned Character or Motion Clips** (`.fbx`, `.gltf`, `.glb` -> `Skeleton`, `SkeletalMesh`, `.skelgeom`, `AnimationClip`) | `KiteCooker import-animation` | [**`ANIMATION_IMPORT_GUIDE.md`**](ANIMATION_IMPORT_GUIDE.md) | [`kite-animation-import`](../../.agents/skills/kite-animation-import/SKILL.md) |
 | **Audio, Standalone Textures, HDRIs, IES, LUTs, `.fga` Vector Fields, `PhysicsMaterial` Presets** | `KiteCooker import-media` | [**`MEDIA_IMPORT_GUIDE.md`**](MEDIA_IMPORT_GUIDE.md) | [`kite-media-import`](../../.agents/skills/kite-media-import/SKILL.md) |
 
+> **Full-Scene / UE Map Porting:** To port a complete Unreal Engine `Landscape` + Auto-Material + Procedural Grass + Sky/Clouds scene into `Samples/Sandbox`, follow the milestone workflow in [**`UE_LANDSCAPE_IMPORT_GUIDE.md`**](UE_LANDSCAPE_IMPORT_GUIDE.md).
+
 > **Never hand-edit `.kitebin`, `.skelgeom`, or `.kitescene` binary/entity caches, and never modify C++ code solely to ingest external assets.** Both `KiteCooker` and `KiteEditor` (Content Browser context menu + file/folder drag-drop) execute the same C++ importers inside `Engine/Cooker`.
 
 ---
