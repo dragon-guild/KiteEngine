@@ -879,7 +879,13 @@ namespace {
                     declarations << "Texture2D g_BindlessTextures2D[] : register(t2048, space9);\n";
                 }
                 if (hasAnyTex2DArrayNode) {
-                    declarations << "Texture2DArray g_BindlessTextures2DArray[] : register(t512, space9);\n";
+                    if (hasAnyTex2DNode || usesGrassBendMap) {
+                        // D3D12 SM 6.x allows at most one unbounded SRV descriptor array per space.
+                        // Bound Texture2DArray to Tier-1 safe capacity (64) when coexisting with Texture2D[] in space9.
+                        declarations << "Texture2DArray g_BindlessTextures2DArray[64] : register(t512, space9);\n";
+                    } else {
+                        declarations << "Texture2DArray g_BindlessTextures2DArray[] : register(t512, space9);\n";
+                    }
                 }
                 declarations << "SamplerState g_BindlessSamplers[] : register(s2600, space9);\n";
             }

@@ -23,9 +23,9 @@ bool MaterialGraphRuntime::UploadNativeResources(const MaterialGraphDocument& do
         entry.Address=reflected->Address;
         entry.SlotName=image.Binding.SlotName;
         entry.IsTextureArray=image.Binding.IsTextureArray;
-        if(previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch)
+        if(!entry.Key.empty() && previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch)
             for(const auto& previous:previousReady->Textures)if(previous.Key==entry.Key && previous.Texture->IsValid()){entry.Texture=previous.Texture;break;}
-        if(!entry.Texture)for(const auto& previous:candidate.Textures)if(previous.Key==entry.Key){entry.Texture=previous.Texture;break;}
+        if(!entry.Texture && !entry.Key.empty())for(const auto& previous:candidate.Textures)if(previous.Key==entry.Key){entry.Texture=previous.Texture;break;}
         if(!entry.Texture && !image.Source.SourceKey.empty() && image.Source.Image) {
             entry.Texture = ImageTextureCache::GetNative(image.Source);
         }
@@ -36,9 +36,13 @@ bool MaterialGraphRuntime::UploadNativeResources(const MaterialGraphDocument& do
                     ? RHI::RHIMaterial::GetDefaultFlatNormalTexture2DArray()
                     : RHI::RHIMaterial::GetDefaultWhiteTexture2DArray();
             } else {
-                entry.Texture = (image.Binding.Fallback == "FlatNormal" || image.Binding.SlotName == "LayerNormalAtlas")
-                    ? RHI::RHIMaterial::GetDefaultFlatNormalTexture()
-                    : RHI::RHIMaterial::GetDefaultWhiteTexture();
+                if (image.Binding.Fallback == "FlatNormal" || image.Binding.SlotName == "LayerNormalAtlas" || image.Binding.SlotName == "RVTNormalORMAtlas") {
+                    entry.Texture = RHI::RHIMaterial::GetDefaultFlatNormalTexture();
+                } else if (image.Binding.Fallback == "Black") {
+                    entry.Texture = RHI::RHIMaterial::GetDefaultBlackTexture();
+                } else {
+                    entry.Texture = RHI::RHIMaterial::GetDefaultWhiteTexture();
+                }
             }
             if(!entry.Texture || !entry.Texture->IsValid())
                 return fail("MG_TEXTURE_GPU","Procedural slot fallback creation failed: "+image.Binding.TextureSymbol,&image.Binding);

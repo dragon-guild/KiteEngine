@@ -309,6 +309,12 @@ namespace Kite::Passes {
         nri::Descriptor* FallbackVSMPhysicalPagesSRV = nullptr;
         nri::Descriptor* FallbackVSMBufferSRV = nullptr;
         bool EnableBindlessMaterials = false;
+        bool TerrainRVTActive = false;
+        glm::vec4 TerrainRVTParams{ 16.0f, 32.0f, 16.0f, 0.0f };
+        glm::vec4 TerrainRVTOriginAndBorder{ 0.0f, 0.0f, 128.0f, 2.0f };
+        std::shared_ptr<const RHI::RHITexture> TerrainRVTAlbedoRoughAtlas;
+        std::shared_ptr<const RHI::RHITexture> TerrainRVTNormalORMAtlas;
+        std::shared_ptr<const RHI::RHITexture> TerrainRVTIndirection;
         bool* AnyBindlessGraphDraws = nullptr;
         uint32_t* BindlessGraphDrawCount = nullptr;
         uint32_t* BindlessGraphFallbackCount = nullptr;
@@ -543,7 +549,9 @@ namespace Kite::Passes {
                                              uint32_t submeshIndex,
                                              UUID stableUUID,
                                              uint32_t& outParamByteOffset,
-                                             bool& outNeedsHeapFlush);
+                                             bool& outNeedsHeapFlush,
+                                             const glm::vec4* rvtParamsOverride = nullptr,
+                                             const glm::vec4* rvtOriginAndBorderOverride = nullptr);
         bool PrepareBindlessCustomInstanceRecord(const CustomDrawResources::BindlessDrawInstanceRecord& record,
                                                  uint64_t generationID,
                                                  entt::entity entity,

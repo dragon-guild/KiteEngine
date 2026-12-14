@@ -316,6 +316,18 @@ namespace Kite::Passes {
                                                       ctx.FeedbackFilter, viewCtx, resolvedTextures)) {
                         return false;
                     }
+                    if (ctx.TerrainRVTActive) {
+                        for (size_t ti = 0; ti < item.TextureRequests.size(); ++ti) {
+                            const auto& slotName = item.TextureRequests[ti].SlotName;
+                            if (slotName == "RVTAlbedoRoughAtlas" && ctx.TerrainRVTAlbedoRoughAtlas && ctx.TerrainRVTAlbedoRoughAtlas->IsValid()) {
+                                resolvedTextures[ti] = ctx.TerrainRVTAlbedoRoughAtlas;
+                            } else if (slotName == "RVTNormalORMAtlas" && ctx.TerrainRVTNormalORMAtlas && ctx.TerrainRVTNormalORMAtlas->IsValid()) {
+                                resolvedTextures[ti] = ctx.TerrainRVTNormalORMAtlas;
+                            } else if (slotName == "RVTIndirection" && ctx.TerrainRVTIndirection && ctx.TerrainRVTIndirection->IsValid()) {
+                                resolvedTextures[ti] = ctx.TerrainRVTIndirection;
+                            }
+                        }
+                    }
 
                     struct alignas(16) BindlessGraphIndicesCBData {
                         uint32_t Tex[8]{};
@@ -518,12 +530,40 @@ namespace Kite::Passes {
                         [](const auto& b) { return b.Address == ShaderAddress{0, 10}; });
                     const bool needNonBindlessCBs = !useBindlessGraph ||
                         (useStage1Item && !prepUseBindless && !item.SkipStage1OrDepthPrepass);
+                    uint32_t rvtParamsRelOff = UINT32_MAX;
+                    uint32_t rvtOriginRelOff = UINT32_MAX;
+                    if (ctx.TerrainRVTActive) {
+                        for (const auto& param : generation.BindlessParamLayout) {
+                            if (param.Name == "RVTParams" && param.ByteOffset >= 64u) {
+                                rvtParamsRelOff = param.ByteOffset - 64u;
+                            } else if (param.Name == "RVTOriginAndBorder" && param.ByteOffset >= 64u) {
+                                rvtOriginRelOff = param.ByteOffset - 64u;
+                            }
+                        }
+                    }
+                    const bool patchNonBindlessRVTCB =
+                        needNonBindlessCBs && (rvtParamsRelOff != UINT32_MAX || rvtOriginRelOff != UINT32_MAX);
                     const FrameScratch::PackedBufferVec* buffersPtr = &item.PackedConstants.Buffers;
-                    if (needEngineRefraction || needSkinCB || !needNonBindlessCBs) {
+                    if (needEngineRefraction || needSkinCB || !needNonBindlessCBs || patchNonBindlessRVTCB) {
                         scratch.CustomBuffersScratch.clear();
                         for (const auto& b : item.PackedConstants.Buffers) {
                             if (!needNonBindlessCBs &&
                                 (b.Address == ShaderAddress{0, 0} || b.Address == ShaderAddress{0, 2})) {
+                                continue;
+                            }
+                            if (patchNonBindlessRVTCB && b.Address == ShaderAddress{0, 2} && !b.Bytes.empty()) {
+                                auto patched = b;
+                                if (rvtParamsRelOff != UINT32_MAX &&
+                                    rvtParamsRelOff + sizeof(glm::vec4) <= patched.Bytes.size()) {
+                                    std::memcpy(patched.Bytes.data() + rvtParamsRelOff,
+                                                &ctx.TerrainRVTParams, sizeof(glm::vec4));
+                                }
+                                if (rvtOriginRelOff != UINT32_MAX &&
+                                    rvtOriginRelOff + sizeof(glm::vec4) <= patched.Bytes.size()) {
+                                    std::memcpy(patched.Bytes.data() + rvtOriginRelOff,
+                                                &ctx.TerrainRVTOriginAndBorder, sizeof(glm::vec4));
+                                }
+                                scratch.CustomBuffersScratch.push_back(std::move(patched));
                                 continue;
                             }
                             scratch.CustomBuffersScratch.push_back(b);
@@ -603,7 +643,9 @@ namespace Kite::Passes {
                         if (!PrepareBindlessCustomParamBlock(
                                 generation, bindlessIndices.Tex, bindlessIndices.Smp, item.PackedConstants,
                                 !item.TextureRequests.empty(), item.DiagnosticEntity, item.SubmeshIndex,
-                                item.StableUUID, item.BindlessParamByteOffset, needHeapFlush)) {
+                                item.StableUUID, item.BindlessParamByteOffset, needHeapFlush,
+                                ctx.TerrainRVTActive ? &ctx.TerrainRVTParams : nullptr,
+                                ctx.TerrainRVTActive ? &ctx.TerrainRVTOriginAndBorder : nullptr)) {
                             return false;
                         }
                         CustomDrawResources::BindlessDrawInstanceRecord instRec{};

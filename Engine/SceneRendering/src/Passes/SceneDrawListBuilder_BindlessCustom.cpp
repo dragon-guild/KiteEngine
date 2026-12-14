@@ -137,7 +137,9 @@ namespace Kite::Passes {
                                                                uint32_t submeshIndex,
                                                                UUID stableUUID,
                                                                uint32_t& outParamByteOffset,
-                                                               bool& outNeedsHeapFlush) {
+                                                               bool& outNeedsHeapFlush,
+                                                               const glm::vec4* rvtParamsOverride,
+                                                               const glm::vec4* rvtOriginAndBorderOverride) {
         outParamByteOffset = 0u;
         auto& bindlessReg = RHIBindlessRegistry::Get();
         if (!bindlessReg.IsInitialized()) {
@@ -183,6 +185,17 @@ namespace Kite::Passes {
                     const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - 64u);
                     std::memcpy(dst + 64u, cb.Bytes.data(), copyBytes);
                     break;
+                }
+            }
+            if (rvtParamsOverride || rvtOriginAndBorderOverride) {
+                for (const auto& param : generation.BindlessParamLayout) {
+                    if (rvtParamsOverride && param.Name == "RVTParams" &&
+                        param.ByteOffset >= 64u && param.ByteOffset + sizeof(glm::vec4) <= payloadBytes) {
+                        std::memcpy(dst + param.ByteOffset, rvtParamsOverride, sizeof(glm::vec4));
+                    } else if (rvtOriginAndBorderOverride && param.Name == "RVTOriginAndBorder" &&
+                               param.ByteOffset >= 64u && param.ByteOffset + sizeof(glm::vec4) <= payloadBytes) {
+                        std::memcpy(dst + param.ByteOffset, rvtOriginAndBorderOverride, sizeof(glm::vec4));
+                    }
                 }
             }
         }

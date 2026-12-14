@@ -562,6 +562,10 @@ namespace {
 
         MaterialNodeDefinition terrainSplat; terrainSplat.Type = "TerrainSplatBlend"; terrainSplat.Revision = 1;
         auto makeTerrainSplatInputs = []() {
+            auto rvtP = Input("rvtParams", Type::Float4, 0.0f);
+            rvtP.Default->Components = {16.0f, 32.0f, 16.0f, 0.0f};
+            auto rvtOB = Input("rvtOriginAndBorder", Type::Float4, 0.0f);
+            rvtOB.Default->Components = {0.0f, 0.0f, 128.0f, 2.0f};
             return std::vector<MaterialNodePinDefinition>{
                 Input("uv", Type::Float2, 0.0f),
                 Input("chunkSlice", Type::Float, 0.0f),
@@ -571,7 +575,9 @@ namespace {
                 Input("farBlendStart", Type::Float, 40.0f),
                 Input("farBlendEnd", Type::Float, 140.0f),
                 Input("heightContrast", Type::Float, 0.25f),
-                Input("triplanarThreshold", Type::Float, 0.55f)
+                Input("triplanarThreshold", Type::Float, 0.55f),
+                std::move(rvtP),
+                std::move(rvtOB)
             };
         };
         terrainSplat.Signatures = {

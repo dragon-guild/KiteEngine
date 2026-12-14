@@ -92,6 +92,7 @@ namespace {
     std::shared_ptr<const DecodedImage> Fallback(const MaterialHLSLTexture& texture,const ImageDecodeOptions& options) {
         auto image=std::make_shared<DecodedImage>();image->SourceChannels=4;image->Options=options;
         std::vector<uint8_t> rgba=texture.Fallback=="White"?std::vector<uint8_t>{255,255,255,255}:
+            texture.Fallback=="Black"?std::vector<uint8_t>{0,0,0,255}:
             texture.Fallback=="FlatNormal"?std::vector<uint8_t>{128,128,255,255}:std::vector<uint8_t>{255,0,255,255};
         image->Mips.push_back({1,1,std::move(rgba)});return image;
     }
@@ -114,7 +115,7 @@ bool MaterialGraphResources::Resolve(const MaterialGraphDocument& document,const
             activeNode=texture.NodeID;activePath=texture.Path;
             if((texture.ColorSpace!="sRGB" && texture.ColorSpace!="Linear") ||
                (texture.Sampler!="LinearRepeat" && texture.Sampler!="LinearClamp" && texture.Sampler!="PointRepeat" && texture.Sampler!="PointClamp") ||
-               (texture.Fallback!="Error" && texture.Fallback!="White" && texture.Fallback!="FlatNormal" && texture.Fallback!="Magenta") ||
+               (texture.Fallback!="Error" && texture.Fallback!="White" && texture.Fallback!="Black" && texture.Fallback!="FlatNormal" && texture.Fallback!="Magenta") ||
                (texture.Fallback=="FlatNormal" && texture.ColorSpace!="Linear"))Fail("MG_RESOURCE","Invalid sampling/fallback contract");
             if ((texture.IsTextureArray || !texture.SlotName.empty()) && texture.Path.empty()) {
                 ImageSourceData proceduralSource{};
@@ -124,7 +125,8 @@ bool MaterialGraphResources::Resolve(const MaterialGraphDocument& document,const
                 Field(candidate.Key, proceduralSource.SourceKey);
                 Field(candidate.Key, texture.TextureSymbol);
                 Field(candidate.Key, texture.Sampler);
-                candidate.Images.push_back({texture, std::move(proceduralSource), proceduralSource.SourceKey, false});
+                const std::string procKey = proceduralSource.SourceKey;
+                candidate.Images.push_back({texture, std::move(proceduralSource), procKey, false});
                 continue;
             }
             ImageDecodeOptions options;options.FlipVertically=true;options.SRGB=texture.ColorSpace=="sRGB";options.GenerateMips=true;

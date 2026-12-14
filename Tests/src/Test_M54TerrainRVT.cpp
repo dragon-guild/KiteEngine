@@ -26,6 +26,8 @@
 #include <Kite/ShaderPrewarmer.hpp>
 #include <Kite/TerrainRVTPagePool.hpp>
 #include <Kite/RHI/RHIBindless.hpp>
+#include <Kite/RHI/RHIBuffer.hpp>
+#include <Kite/RHI/RHICommandBuffer.hpp>
 #include <Kite/RHI/RHIDevice.hpp>
 #include <Kite/RHI/RHIDiagnostics.hpp>
 #include <Kite/RHI/RHIPipeline.hpp>
@@ -42,8 +44,10 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -62,6 +66,87 @@ bool Check(bool cond, const std::string& msg) {
         std::cerr << "[FAIL] " << msg << "\n";
     }
     return cond;
+}
+
+RHIResourceLayout FromNRILayout(nri::Layout layout) {
+    switch (layout) {
+        case nri::Layout::COLOR_ATTACHMENT:         return RHIResourceLayout::ColorAttachment;
+        case nri::Layout::DEPTH_STENCIL_ATTACHMENT: return RHIResourceLayout::DepthStencilWrite;
+        case nri::Layout::DEPTH_STENCIL_READONLY:   return RHIResourceLayout::DepthStencilRead;
+        case nri::Layout::SHADER_RESOURCE:          return RHIResourceLayout::ShaderResource;
+        case nri::Layout::SHADER_RESOURCE_STORAGE:  return RHIResourceLayout::ShaderResourceStorage;
+        case nri::Layout::COPY_SOURCE:              return RHIResourceLayout::CopySource;
+        case nri::Layout::COPY_DESTINATION:         return RHIResourceLayout::CopyDest;
+        case nri::Layout::PRESENT:                  return RHIResourceLayout::Present;
+        case nri::Layout::UNDEFINED:
+        default:                                    return RHIResourceLayout::Undefined;
+    }
+}
+
+bool ReadbackRGBA8(RHIDevice& device, RHITexture& tex, uint32_t w, uint32_t h, std::vector<uint32_t>& outPixels) {
+    if (!tex.IsValid() || tex.GetWidth() != w || tex.GetHeight() != h) return false;
+    const uint32_t rowAlign = (std::max)(1u, device.GetNRICore().GetDeviceDesc(*device.GetNRIDevice()).memoryAlignment.uploadBufferTextureRow);
+    const uint32_t rowPitch = ((w * 4u) + rowAlign - 1u) & ~(rowAlign - 1u);
+    const uint64_t bufSize = static_cast<uint64_t>(rowPitch) * h;
+
+    RHIBuffer rb;
+    RHIBufferDesc rbDesc{};
+    rbDesc.Size = bufSize;
+    rbDesc.MemoryLocation = RHIMemoryLocation::HostReadback;
+    rbDesc.DebugName = "M54RVTReadback";
+    if (!rb.Init(rbDesc)) return false;
+
+    const auto lease = device.GetResources().AcquireNative(tex.GetNative());
+    const auto state = lease
+        ? device.GetResources().GetTextureState(lease.GetHandle(), 0, 0, nri::PlaneBits::COLOR)
+        : std::nullopt;
+    const auto curLayout = state.has_value() ? FromNRILayout(state->layout) : RHIResourceLayout::ShaderResource;
+
+    RHICommandBuffer cmd;
+    if (!cmd.Init(device.GetGraphicsQueue()) || !cmd.Begin()) return false;
+    cmd.KeepAlive(tex.AcquireLease());
+    cmd.KeepAlive(rb.AcquireLease());
+    cmd.TransitionTexture(tex.GetNative(), curLayout, RHIResourceLayout::CopySource);
+
+    nri::TextureRegionDesc region{};
+    region.width = static_cast<nri::Dim_t>(w);
+    region.height = static_cast<nri::Dim_t>(h);
+    region.depth = 1u;
+    nri::TextureDataLayoutDesc dstLayout{};
+    dstLayout.rowPitch = rowPitch;
+    dstLayout.slicePitch = bufSize;
+    cmd.ReadbackTextureToBuffer(*rb.GetNative(), dstLayout, *tex.GetNative(), region);
+    cmd.TransitionTexture(tex.GetNative(), RHIResourceLayout::CopySource, curLayout);
+    if (!cmd.End() || !cmd.Submit() || !device.WaitIdle()) return false;
+
+    const void* mapped = rb.Map();
+    if (!mapped) return false;
+    outPixels.resize(static_cast<size_t>(w) * h);
+    const auto* src = static_cast<const uint8_t*>(mapped);
+    for (uint32_t y = 0u; y < h; ++y) {
+        std::memcpy(outPixels.data() + static_cast<size_t>(y) * w,
+                    src + static_cast<size_t>(y) * rowPitch,
+                    static_cast<size_t>(w) * 4u);
+    }
+    rb.Unmap();
+    return true;
+}
+
+double ComputePSNRRGBA8(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b, uint32_t w, uint32_t h) {
+    const size_t count = static_cast<size_t>(w) * h;
+    if (a.size() < count || b.size() < count || count == 0u) return 0.0;
+    double sse = 0.0;
+    for (size_t i = 0; i < count; ++i) {
+        const uint32_t pa = a[i];
+        const uint32_t pb = b[i];
+        const double dr = static_cast<double>(pa & 0xFFu) - static_cast<double>(pb & 0xFFu);
+        const double dg = static_cast<double>((pa >> 8u) & 0xFFu) - static_cast<double>((pb >> 8u) & 0xFFu);
+        const double db = static_cast<double>((pa >> 16u) & 0xFFu) - static_cast<double>((pb >> 16u) & 0xFFu);
+        sse += dr * dr + dg * dg + db * db;
+    }
+    if (sse <= 0.0) return 99.0;
+    const double mse = sse / static_cast<double>(count * 3u);
+    return 10.0 * std::log10((255.0 * 255.0) / mse);
 }
 
 std::string HexEncode(std::string_view bytes) {
@@ -452,6 +537,30 @@ bool TestTerrainRVTResidencyAndBakeOnBackend(RHIType backend) {
                 const auto statsWarm = rvtPool.GetStats();
                 ok &= Check(statsWarm.ResidentPageCount == 16u && statsWarm.BakedPageCount == 16ull && statsWarm.DirtyPageCount == 0u,
                             std::string(backendName) + ": Expected 16 baked resident RVT tiles after budgeted warmup");
+
+                // P21 O(1) RVT fast path parity vs direct splat (EnableTerrainRVT=false) + 1-draw batching
+                const auto rvtOnStats = renderer.GetLastDrawBatchStats();
+                ok &= Check(rvtOnStats.BindlessCustomBatchedDrawCalls >= 1u && rvtOnStats.BindlessCustomCollapsedDraws >= 15u,
+                            std::string(backendName) + ": RVT fast path must preserve 1-draw instanced terrain batching");
+                std::vector<uint32_t> rvtOnPx, rvtOffPx;
+                ok &= Check(ReadbackRGBA8(device, col, 256u, 256u, rvtOnPx),
+                            std::string(backendName) + ": Readback RVT ON failed");
+
+                SceneRenderSettings offSettings = settings;
+                offSettings.EnableTerrainRVT = false;
+                RenderWorld rwOff = ExtractRenderWorld(scene);
+                ok &= Check(ResolveRenderWorldResources(rwOff), "Resolve RVT OFF RenderWorld failed");
+                renderer.RenderWorldView(rwOff, cam, &col, &dep, offSettings, nullptr, {}, true);
+                ok &= Check(device.WaitIdle() && renderer.WasLastRenderSuccessful() &&
+                            ReadbackRGBA8(device, col, 256u, 256u, rvtOffPx),
+                            std::string(backendName) + ": Render/readback RVT OFF failed");
+                const double rvtParityPsnr = ComputePSNRRGBA8(rvtOnPx, rvtOffPx, 256u, 256u);
+                std::cout << "[PARITY] " << backendName << " Terrain RVT ON vs OFF PSNR=" << rvtParityPsnr
+                          << " dB BatchedDraws=" << rvtOnStats.BindlessCustomBatchedDrawCalls
+                          << " Collapsed=" << rvtOnStats.BindlessCustomCollapsedDraws << "\n";
+                ok &= Check(rvtParityPsnr >= 40.0,
+                            std::string(backendName) + ": Terrain RVT ON vs OFF parity PSNR must be >= 40 dB (got " +
+                            std::to_string(rvtParityPsnr) + " dB)");
 
                 // Simulate sculpt stroke dirtying [-4..4]^2 (crosses center 4 tiles around origin)
                 const uint64_t bakesBeforeDirty = statsWarm.BakedPageCount;

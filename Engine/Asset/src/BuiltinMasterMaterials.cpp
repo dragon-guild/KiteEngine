@@ -481,6 +481,8 @@ namespace {
         doc.Parameters.push_back({ "TilingScale", MakeVal(T::Float, { 0.25f }) });
         doc.Parameters.push_back({ "DisplacementMagnitude", MakeVal(T::Float, { 0.0f }) });
         doc.Parameters.push_back({ "DisplacementCenter", MakeVal(T::Float, { 0.5f }) });
+        doc.Parameters.push_back({ "RVTParams", MakeVal(T::Float4, { 16.0f, 32.0f, 16.0f, 0.0f }) });
+        doc.Parameters.push_back({ "RVTOriginAndBorder", MakeVal(T::Float4, { 0.0f, 0.0f, 128.0f, 2.0f }) });
 
         doc.Nodes.push_back(MakeBuiltinNode(1u, "PBRMasterOutput", 12u));
         doc.Nodes.push_back(MakeBuiltinNode(2u, "InputUV", 0u));
@@ -490,11 +492,15 @@ namespace {
         doc.Nodes.push_back(MakeBuiltinNode(6u, "TerrainSplatBlend", 0u));
         doc.Nodes.push_back(MakeParamRef(7u, "DisplacementMagnitude", T::Float));
         doc.Nodes.push_back(MakeParamRef(8u, "DisplacementCenter", T::Float));
+        doc.Nodes.push_back(MakeParamRef(9u, "RVTParams", T::Float4));
+        doc.Nodes.push_back(MakeParamRef(10u, "RVTOriginAndBorder", T::Float4));
 
         doc.Connections.push_back({ { 2u, "uv" }, { 6u, "uv" } });
         doc.Connections.push_back({ { 3u, "value" }, { 6u, "chunkSlice" } });
         doc.Connections.push_back({ { 4u, "value" }, { 6u, "layerCount" } });
         doc.Connections.push_back({ { 5u, "value" }, { 6u, "tilingScale" } });
+        doc.Connections.push_back({ { 9u, "value" }, { 6u, "rvtParams" } });
+        doc.Connections.push_back({ { 10u, "value" }, { 6u, "rvtOriginAndBorder" } });
 
         doc.Connections.push_back({ { 6u, "baseColor" }, { 1u, "BaseColor" } });
         doc.Connections.push_back({ { 6u, "metallic" }, { 1u, "Metallic" } });

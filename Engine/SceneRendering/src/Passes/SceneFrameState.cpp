@@ -138,6 +138,21 @@ namespace Kite::Passes {
             ctx.VSMViewsSRV = ctx.FallbackVSMBufferSRV;
         }
         ctx.EnableBindlessMaterials = EnableBindlessMaterials;
+        const bool rvtTexturesReady =
+            TerrainRVT.Active &&
+            TerrainRVT.AlbedoRoughAtlas && TerrainRVT.AlbedoRoughAtlas->IsValid() &&
+            TerrainRVT.NormalORMAtlas && TerrainRVT.NormalORMAtlas->IsValid() &&
+            TerrainRVT.IndirectionTex && TerrainRVT.IndirectionTex->IsValid();
+        ctx.TerrainRVTActive = rvtTexturesReady;
+        ctx.TerrainRVTParams = rvtTexturesReady
+            ? TerrainRVT.RVTParams
+            : glm::vec4(16.0f, 32.0f, 16.0f, 0.0f);
+        ctx.TerrainRVTOriginAndBorder = rvtTexturesReady
+            ? TerrainRVT.RVTOriginAndBorder
+            : glm::vec4(0.0f, 0.0f, 128.0f, 2.0f);
+        ctx.TerrainRVTAlbedoRoughAtlas = rvtTexturesReady ? TerrainRVT.AlbedoRoughAtlas : nullptr;
+        ctx.TerrainRVTNormalORMAtlas = rvtTexturesReady ? TerrainRVT.NormalORMAtlas : nullptr;
+        ctx.TerrainRVTIndirection = rvtTexturesReady ? TerrainRVT.IndirectionTex : nullptr;
         ctx.AnyBindlessGraphDraws = const_cast<bool*>(&AnyBindlessGraphDraws);
         ctx.BindlessGraphDrawCount = const_cast<uint32_t*>(&BindlessGraphDrawCount);
         ctx.BindlessGraphFallbackCount = const_cast<uint32_t*>(&BindlessGraphFallbackCount);

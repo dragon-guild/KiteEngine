@@ -997,12 +997,16 @@ namespace {
             return true;
         };
         std::string tAlb, sAlb, tNrm, sNrm, tOrm, sOrm, tSp0, sSp0, tSp1, sSp1;
+        std::string tRVTAlb, sRVTAlb, tRVTNrm, sRVTNrm, tRVTInd, sRVTInd;
         if (!findSlot("AlbedoArray", tAlb, sAlb) ||
             !findSlot("NormalArray", tNrm, sNrm) ||
             !findSlot("ORMArray", tOrm, sOrm) ||
             !findSlot("SplatWeightArray0", tSp0, sSp0) ||
-            !findSlot("SplatWeightArray1", tSp1, sSp1)) {
-            error = {"MG_HLSL_RESOURCE", "TerrainSplatBlend missing required Texture2DArray slot", {}, context.Node.ID, {}};
+            !findSlot("SplatWeightArray1", tSp1, sSp1) ||
+            !findSlot("RVTAlbedoRoughAtlas", tRVTAlb, sRVTAlb) ||
+            !findSlot("RVTNormalORMAtlas", tRVTNrm, sRVTNrm) ||
+            !findSlot("RVTIndirection", tRVTInd, sRVTInd)) {
+            error = {"MG_HLSL_RESOURCE", "TerrainSplatBlend missing required Texture2D/Texture2DArray slot", {}, context.Node.ID, {}};
             return false;
         }
 
@@ -1016,6 +1020,8 @@ namespace {
         const std::string& inFarEnd = context.Inputs.at("farBlendEnd");
         const std::string& inHContrast = context.Inputs.at("heightContrast");
         const std::string& inTriThresh = context.Inputs.at("triplanarThreshold");
+        const std::string& inRVTParams = context.Inputs.at("rvtParams");
+        const std::string& inRVTOrigin = context.Inputs.at("rvtOriginAndBorder");
 
         auto hasDeclOutput = [&](std::string_view pinName) {
             for (const auto& o : context.Node.Outputs) {
@@ -1067,10 +1073,80 @@ namespace {
         }
 
         std::ostringstream ss;
-        ss << "    float " << p << "_slice = max(0.0, " << inSlice << ");\n"
+        ss << "    float  " << p << "_tScale = max(1e-4, " << inTile << ");\n"
+           << "    float  " << p << "_fScale = max(1e-4, " << inFarTile << ");\n"
+           << "    float2 " << p << "_wpXZ = g_KiteGraphWorldPos.xz;\n"
+           << "    float2 " << p << "_uvNear = " << p << "_wpXZ * " << p << "_tScale;\n"
+           << "    float2 " << p << "_uvTriX = g_KiteGraphWorldPos.zy * " << p << "_tScale;\n"
+           << "    float2 " << p << "_uvTriZ = g_KiteGraphWorldPos.xy * " << p << "_tScale;\n"
+           << "    float2 " << p << "_uvFar = " << p << "_wpXZ * " << p << "_fScale;\n"
+           << "    float2 " << p << "_uvNearDx = ddx(" << p << "_uvNear); float2 " << p << "_uvNearDy = ddy(" << p << "_uvNear);\n"
+           << "    float2 " << p << "_uvTriXDx = ddx(" << p << "_uvTriX); float2 " << p << "_uvTriXDy = ddy(" << p << "_uvTriX);\n"
+           << "    float2 " << p << "_uvTriZDx = ddx(" << p << "_uvTriZ); float2 " << p << "_uvTriZDy = ddy(" << p << "_uvTriZ);\n"
+           << "    float2 " << p << "_uvFarDx = ddx(" << p << "_uvFar); float2 " << p << "_uvFarDy = ddy(" << p << "_uvFar);\n"
+           << "    float  " << p << "_camDist = length(g_KiteGraphWorldPos - u_CameraPosition.xyz);\n"
+           << "    float  " << p << "_farBlend = max(saturate((" << p << "_camDist - " << inFarStart << ") / max(1.0, (" << inFarEnd << ") - (" << inFarStart << "))), saturate((" << p << "_camDist - 18.0) / 72.0) * 0.45);\n"
+           << "    float3 " << p << "_geomN = KiteSafeNormal(g_KiteGraphWorldNormal, float3(0.0, 1.0, 0.0));\n"
+           << "    bool   " << p << "_useTri = ((1.0 - abs(" << p << "_geomN).y) > " << inTriThresh << ");\n"
+           << "    float4 " << p << "_rvtP = " << inRVTParams << ";\n"
+           << "    float4 " << p << "_rvtOB = " << inRVTOrigin << ";\n"
+           << "    float  " << p << "_rvtTileSize = max(1e-3, " << p << "_rvtP.x);\n"
+           << "    float  " << p << "_rvtIndirDim = max(1.0, " << p << "_rvtP.y);\n"
+           << "    float  " << p << "_rvtSlotsAxis = max(1.0, " << p << "_rvtP.z);\n"
+           << "    float2 " << p << "_rvtRel = (" << p << "_wpXZ - " << p << "_rvtOB.xy) / " << p << "_rvtTileSize;\n"
+           << "    float2 " << p << "_rvtTileF = floor(" << p << "_rvtRel);\n"
+           << "    int2   " << p << "_rvtTileI = int2(" << p << "_rvtTileF);\n"
+           << "    bool   " << p << "_rvtHit = (" << p << "_rvtP.w > 0.5) && !" << p << "_useTri && (" << p << "_rvtTileI.x >= 0) && (" << p << "_rvtTileI.y >= 0) && (" << p << "_rvtTileF.x < " << p << "_rvtIndirDim) && (" << p << "_rvtTileF.y < " << p << "_rvtIndirDim);\n"
+           << "    float2 " << p << "_rvtAtlasUV = float2(0.0, 0.0);\n"
+           << "    if (" << p << "_rvtHit) {\n"
+           << "        float2 " << p << "_rvtIndUV = (float2(" << p << "_rvtTileI) + 0.5) / " << p << "_rvtIndirDim;\n"
+           << "        float4 " << p << "_rvtInd = " << tRVTInd << ".SampleLevel(" << sRVTInd << ", " << p << "_rvtIndUV, 0.0);\n"
+           << "        if (" << p << "_rvtInd.b > 0.5) {\n"
+           << "            float  " << p << "_rvtPageRes = max(4.0, " << p << "_rvtOB.z);\n"
+           << "            float  " << p << "_rvtBorder = max(0.0, " << p << "_rvtOB.w);\n"
+           << "            float  " << p << "_rvtInner = max(1.0, " << p << "_rvtPageRes - 2.0 * " << p << "_rvtBorder);\n"
+           << "            float2 " << p << "_rvtSlot = floor(" << p << "_rvtInd.rg * 255.0 + 0.5);\n"
+           << "            float2 " << p << "_rvtPagePx = " << p << "_rvtSlot * " << p << "_rvtPageRes + " << p << "_rvtBorder + frac(" << p << "_rvtRel) * " << p << "_rvtInner;\n"
+           << "            " << p << "_rvtAtlasUV = " << p << "_rvtPagePx / (" << p << "_rvtSlotsAxis * " << p << "_rvtPageRes);\n"
+           << "        } else {\n"
+           << "            " << p << "_rvtHit = false;\n"
+           << "        }\n"
+           << "    }\n"
+           << "    float3 " << p << "_outAlb = float3(0.5, 0.5, 0.5);\n"
+           << "    float3 " << p << "_outNrm = float3(0.0, 0.0, 1.0);\n"
+           << "    float  " << p << "_outAO  = 1.0;\n"
+           << "    float  " << p << "_outRgh = 0.5;\n"
+           << "    float  " << p << "_outMet = 0.0;\n"
+           << "    float  " << p << "_outHeight = 0.5;\n"
+           << "    if (" << p << "_rvtHit) {\n"
+           << "#ifdef KITE_NORMAL_PASS\n"
+           << "        float4 " << p << "_rvtNO = " << tRVTNrm << ".SampleLevel(" << sRVTNrm << ", " << p << "_rvtAtlasUV, 0.0);\n"
+           << "        float2 " << p << "_rvtNrmXY = (" << p << "_rvtNO.xy * 2.0 - 1.0) * lerp(1.0, 0.35, " << p << "_farBlend);\n"
+           << "        float  " << p << "_rvtNnz = sqrt(saturate(1.0 - dot(" << p << "_rvtNrmXY, " << p << "_rvtNrmXY)));\n"
+           << "        " << p << "_outNrm = normalize(float3(" << p << "_rvtNrmXY, max(" << p << "_rvtNnz, 1e-4)));\n"
+           << "#else\n"
+           << "        float4 " << p << "_rvtAR = " << tRVTAlb << ".SampleLevel(" << sRVTAlb << ", " << p << "_rvtAtlasUV, 0.0);\n"
+           << "        float4 " << p << "_rvtNO = " << tRVTNrm << ".SampleLevel(" << sRVTNrm << ", " << p << "_rvtAtlasUV, 0.0);\n"
+           << "        float3 " << p << "_rvtLow = " << p << "_rvtAR.rgb / 12.92;\n"
+           << "        float3 " << p << "_rvtHigh = pow(max((" << p << "_rvtAR.rgb + 0.055) / 1.055, float3(0.0, 0.0, 0.0)), 2.4);\n"
+           << "        " << p << "_outAlb = float3(\n"
+           << "            " << p << "_rvtAR.r <= 0.04045 ? " << p << "_rvtLow.r : " << p << "_rvtHigh.r,\n"
+           << "            " << p << "_rvtAR.g <= 0.04045 ? " << p << "_rvtLow.g : " << p << "_rvtHigh.g,\n"
+           << "            " << p << "_rvtAR.b <= 0.04045 ? " << p << "_rvtLow.b : " << p << "_rvtHigh.b);\n"
+           << "        " << p << "_outRgh = clamp(" << p << "_rvtAR.a, 0.04, 1.0);\n"
+           << "        float3 " << p << "_rvtViewW = KiteParallaxSafeNormalize(g_KiteGraphCameraPos - g_KiteGraphWorldPos, " << p << "_geomN);\n"
+           << "        float  " << p << "_rvtGrazing = KiteComputeGrazingNormalMul(" << p << "_geomN, " << p << "_rvtViewW);\n"
+           << "        float2 " << p << "_rvtNrmXY = (" << p << "_rvtNO.xy * 2.0 - 1.0) * (" << p << "_rvtGrazing * lerp(1.0, 0.35, " << p << "_farBlend));\n"
+           << "        float  " << p << "_rvtNnz = sqrt(saturate(1.0 - dot(" << p << "_rvtNrmXY, " << p << "_rvtNrmXY)));\n"
+           << "        " << p << "_outNrm = KiteSafeNormal(float3(" << p << "_rvtNrmXY, max(" << p << "_rvtNnz, 1e-4)), float3(0.0, 0.0, 1.0));\n"
+           << "        " << p << "_outAO  = saturate(" << p << "_rvtNO.z);\n"
+           << "        " << p << "_outMet = saturate(" << p << "_rvtNO.w);\n"
+           << "#endif\n"
+           << "    } else {\n"
+           << "    float " << p << "_slice = max(0.0, " << inSlice << ");\n"
            << "    float " << p << "_lc = clamp(" << inLayers << ", 1.0, 8.0);\n"
-           << "    float4 " << p << "_sw0 = " << tSp0 << ".Sample(" << sSp0 << ", float3(" << inUV << ", " << p << "_slice));\n"
-           << "    float4 " << p << "_sw1 = (" << p << "_lc > 4.5) ? " << tSp1 << ".Sample(" << sSp1 << ", float3(" << inUV << ", " << p << "_slice)) : float4(0.0, 0.0, 0.0, 0.0);\n"
+           << "    float4 " << p << "_sw0 = " << tSp0 << ".SampleLevel(" << sSp0 << ", float3(" << inUV << ", " << p << "_slice), 0.0);\n"
+           << "    float4 " << p << "_sw1 = (" << p << "_lc > 4.5) ? " << tSp1 << ".SampleLevel(" << sSp1 << ", float3(" << inUV << ", " << p << "_slice), 0.0) : float4(0.0, 0.0, 0.0, 0.0);\n"
            << "    float " << p << "_w[8];\n"
            << "    " << p << "_w[0] = " << p << "_sw0.x;\n"
            << "    " << p << "_w[1] = " << p << "_sw0.y * step(1.5, " << p << "_lc);\n"
@@ -1080,11 +1156,6 @@ namespace {
            << "    " << p << "_w[5] = " << p << "_sw1.y * step(5.5, " << p << "_lc);\n"
            << "    " << p << "_w[6] = " << p << "_sw1.z * step(6.5, " << p << "_lc);\n"
            << "    " << p << "_w[7] = " << p << "_sw1.w * step(7.5, " << p << "_lc);\n"
-           << "    float " << p << "_tScale = max(1e-4, " << inTile << ");\n"
-           << "    float2 " << p << "_wpXZ = g_KiteGraphWorldPos.xz;\n"
-           << "    float2 " << p << "_uvNear = " << p << "_wpXZ * " << p << "_tScale;\n"
-           << "    float " << p << "_camDist = length(g_KiteGraphWorldPos - u_CameraPosition.xyz);\n"
-           << "    float " << p << "_farBlend = max(saturate((" << p << "_camDist - " << inFarStart << ") / max(1.0, (" << inFarEnd << ") - (" << inFarStart << "))), saturate((" << p << "_camDist - 18.0) / 72.0) * 0.45);\n"
            << "#ifdef KITE_NORMAL_PASS\n"
            << "    uint " << p << "_topIdx0 = 0u; uint " << p << "_topIdx1 = 0u;\n"
            << "    float " << p << "_topW0 = 0.0; float " << p << "_topW1 = 0.0;\n"
@@ -1101,18 +1172,13 @@ namespace {
            << "    if (" << p << "_nwSum <= 1e-5) { " << p << "_topIdx0 = 0u; " << p << "_topW0 = 1.0; " << p << "_topW1 = 0.0; " << p << "_nwSum = 1.0; }\n"
            << "    float " << p << "_nInvSum = 1.0 / " << p << "_nwSum;\n"
            << "    " << p << "_topW0 *= " << p << "_nInvSum; " << p << "_topW1 *= " << p << "_nInvSum;\n"
-           << "    float2 " << p << "_nrmXY = (" << tNrm << ".Sample(" << sNrm << ", float3(" << p << "_uvNear, float(" << p << "_topIdx0))).xy * 2.0 - 1.0) * " << p << "_topW0;\n"
+           << "    float2 " << p << "_nrmXY = (" << tNrm << ".SampleGrad(" << sNrm << ", float3(" << p << "_uvNear, float(" << p << "_topIdx0)), " << p << "_uvNearDx, " << p << "_uvNearDy).xy * 2.0 - 1.0) * " << p << "_topW0;\n"
            << "    if (" << p << "_topW1 > 0.05) {\n"
-           << "        " << p << "_nrmXY += (" << tNrm << ".Sample(" << sNrm << ", float3(" << p << "_uvNear, float(" << p << "_topIdx1))).xy * 2.0 - 1.0) * " << p << "_topW1;\n"
+           << "        " << p << "_nrmXY += (" << tNrm << ".SampleGrad(" << sNrm << ", float3(" << p << "_uvNear, float(" << p << "_topIdx1)), " << p << "_uvNearDx, " << p << "_uvNearDy).xy * 2.0 - 1.0) * " << p << "_topW1;\n"
            << "    }\n"
            << "    " << p << "_nrmXY *= lerp(1.0, 0.35, " << p << "_farBlend);\n"
            << "    float " << p << "_nnz = sqrt(saturate(1.0 - dot(" << p << "_nrmXY, " << p << "_nrmXY)));\n"
-           << "    float3 " << p << "_outAlb = float3(0.5, 0.5, 0.5);\n"
-           << "    float3 " << p << "_outNrm = normalize(float3(" << p << "_nrmXY, max(" << p << "_nnz, 1e-4)));\n"
-           << "    float  " << p << "_outAO  = 1.0;\n"
-           << "    float  " << p << "_outRgh = 0.5;\n"
-           << "    float  " << p << "_outMet = 0.0;\n"
-           << "    float  " << p << "_outHeight = 0.5;\n"
+           << "    " << p << "_outNrm = normalize(float3(" << p << "_nrmXY, max(" << p << "_nnz, 1e-4)));\n"
            << "#else\n"
            << "    uint " << p << "_topIdx[4] = { 0u, 0u, 0u, 0u };\n"
            << "    float " << p << "_topW[4] = { 0.0, 0.0, 0.0, 0.0 };\n"
@@ -1145,14 +1211,6 @@ namespace {
            << "    " << p << "_topW[1] *= " << p << "_invSum;\n"
            << "    " << p << "_topW[2] *= " << p << "_invSum;\n"
            << "    " << p << "_topW[3] *= " << p << "_invSum;\n"
-           << "    float " << p << "_fScale = max(1e-4, " << inFarTile << ");\n"
-           << "    float2 " << p << "_uvTriX = g_KiteGraphWorldPos.zy * " << p << "_tScale;\n"
-           << "    float2 " << p << "_uvTriZ = g_KiteGraphWorldPos.xy * " << p << "_tScale;\n"
-           << "    float2 " << p << "_uvFar = " << p << "_wpXZ * " << p << "_fScale;\n"
-           << "    float2 " << p << "_uvNearDx = ddx(" << p << "_uvNear); float2 " << p << "_uvNearDy = ddy(" << p << "_uvNear);\n"
-           << "    float2 " << p << "_uvTriXDx = ddx(" << p << "_uvTriX); float2 " << p << "_uvTriXDy = ddy(" << p << "_uvTriX);\n"
-           << "    float2 " << p << "_uvTriZDx = ddx(" << p << "_uvTriZ); float2 " << p << "_uvTriZDy = ddy(" << p << "_uvTriZ);\n"
-           << "    float2 " << p << "_uvFarDx = ddx(" << p << "_uvFar); float2 " << p << "_uvFarDy = ddy(" << p << "_uvFar);\n"
            << "    float2 " << p << "_st = " << p << "_uvNear * 0.65;\n"
            << "    float2 " << p << "_skew = float2(" << p << "_st.x * 1.15470054, " << p << "_st.y - " << p << "_st.x * 0.57735027);\n"
            << "    float2 " << p << "_baseCell = floor(" << p << "_skew);\n"
@@ -1179,8 +1237,7 @@ namespace {
            << "        ? ((" << p << "_sbw[2] > " << p << "_sbw[1]) ? 2u : 1u)\n"
            << "        : ((" << p << "_sbw[2] > " << p << "_sbw[0]) ? 2u : 0u);\n"
            << "    float " << p << "_hexFade = saturate((" << p << "_farBlend - 0.65) / 0.30);\n"
-           << "    float " << p << "_mipMul = lerp(1.0, clamp(" << p << "_tScale / " << p << "_fScale, 1.0, 5.0), " << p << "_farBlend * 0.45);\n"
-           << "    float3 " << p << "_geomN = KiteSafeNormal(g_KiteGraphWorldNormal, float3(0.0, 1.0, 0.0));\n"
+           << "    float  " << p << "_mipMul = lerp(1.0, clamp(" << p << "_tScale / " << p << "_fScale, 1.0, 5.0), " << p << "_farBlend * 0.45);\n"
            << "    float2 " << p << "_pomDeltaUV = float2(0.0, 0.0);\n"
            << "    float  " << p << "_pomFade = 0.0;\n"
            << "    float  " << p << "_grazingNormMul = 1.0;\n"
@@ -1225,19 +1282,18 @@ namespace {
            << "    float3 " << p << "_macroTint = lerp(float3(0.88, 0.87, 0.84), float3(1.12, 1.11, 1.06), " << p << "_mn);\n"
            << "    float " << p << "_macroRoughMul = lerp(0.93, 1.07, " << p << "_mn);\n"
            << "    float3 " << p << "_absN = abs(" << p << "_geomN);\n"
-           << "    bool " << p << "_useTri = ((1.0 - " << p << "_absN.y) > " << inTriThresh << ");\n"
            << "    float3 " << p << "_triW = pow(max(" << p << "_absN, float3(1e-4, 1e-4, 1e-4)), 4.0);\n"
            << "    " << p << "_triW /= max(1e-5, " << p << "_triW.x + " << p << "_triW.y + " << p << "_triW.z);\n"
            << "    float " << p << "_domCos = " << p << "_stCos[" << p << "_domTap];\n"
            << "    float " << p << "_domSin = " << p << "_stSin[" << p << "_domTap];\n"
            << "    float2 " << p << "_domPomStep = float2(" << p << "_pomDeltaUV.x * " << p << "_domCos - " << p << "_pomDeltaUV.y * " << p << "_domSin, " << p << "_pomDeltaUV.x * " << p << "_domSin + " << p << "_pomDeltaUV.y * " << p << "_domCos);\n"
            << "    float2 " << p << "_domPomStart = " << p << "_stUV[" << p << "_domTap] - " << p << "_domPomStep * 0.5;\n"
-           << "    float3 " << p << "_outAlb = float3(0.0, 0.0, 0.0);\n"
-           << "    float3 " << p << "_outNrm = float3(0.0, 0.0, 0.0);\n"
-           << "    float  " << p << "_outAO  = 0.0;\n"
-           << "    float  " << p << "_outRgh = 0.0;\n"
-           << "    float  " << p << "_outMet = 0.0;\n"
-           << "    float  " << p << "_outHeight = 0.0;\n"
+           << "    " << p << "_outAlb = float3(0.0, 0.0, 0.0);\n"
+           << "    " << p << "_outNrm = float3(0.0, 0.0, 0.0);\n"
+           << "    " << p << "_outAO  = 0.0;\n"
+           << "    " << p << "_outRgh = 0.0;\n"
+           << "    " << p << "_outMet = 0.0;\n"
+           << "    " << p << "_outHeight = 0.0;\n"
            << "    float  " << p << "_bwSum = 0.0;\n"
            << "    float  " << p << "_hc = max(0.01, " << inHContrast << ");\n"
            << "    [loop] for (int " << p << "_k = 0; " << p << "_k < 4; ++" << p << "_k) {\n"
@@ -1346,7 +1402,8 @@ namespace {
            << "    " << p << "_outMet *= " << p << "_invBw;\n"
            << "    " << p << "_outHeight *= " << p << "_invBw;\n"
            << "    " << p << "_outNrm = KiteSafeNormal(" << p << "_outNrm, float3(0.0, 0.0, 1.0));\n"
-           << "#endif\n";
+           << "#endif\n"
+           << "    }\n";
 
         output.Statements = ss.str();
         auto pushOut = [&](const char* k, const std::string& expr) {
@@ -1575,7 +1632,10 @@ namespace {
                 {"NormalArray", "Linear", "LinearRepeat", "FlatNormal", true},
                 {"ORMArray", "Linear", "LinearRepeat", "White", true},
                 {"SplatWeightArray0", "Linear", "LinearClamp", "White", true},
-                {"SplatWeightArray1", "Linear", "LinearClamp", "White", true}
+                {"SplatWeightArray1", "Linear", "LinearClamp", "White", true},
+                {"RVTAlbedoRoughAtlas", "Linear", "LinearClamp", "White", false},
+                {"RVTNormalORMAtlas", "Linear", "LinearClamp", "FlatNormal", false},
+                {"RVTIndirection", "Linear", "PointClamp", "Black", false}
             }});
             add({"TerrainVirtualSplatBlend", 1, 1, EmitTerrainVirtualSplatBlendHLSL, {}, {}, {}, {}, false, {
                 {"SplatAtlas0", "Linear", "LinearClamp", "White", false},
