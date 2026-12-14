@@ -4453,11 +4453,39 @@ set_tests_properties(KiteM54RenderPolicyAndAliasingTests_GPU PROPERTIES LABELS "
 
 add_executable(KiteM54TerrainRVTTests
     src/Test_M54TerrainRVT.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Terrain/Runtime/src/TerrainContainer.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Terrain/Runtime/src/TerrainContainerStream.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Terrain/Runtime/src/TerrainHLOD.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Terrain/Runtime/src/TerrainLayerStack.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Terrain/Runtime/src/TerrainMaterialAssetSync.cpp
 )
-target_link_libraries(KiteM54TerrainRVTTests PRIVATE Kite::Engine)
+add_dependencies(KiteM54TerrainRVTTests
+    KiteTestTerrainRuntimeDll
+    KiteRuntimeHost
+)
+target_include_directories(KiteM54TerrainRVTTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Plugins/Terrain/Runtime/include"
+    "${CMAKE_SOURCE_DIR}/ThirdParty/glfw/deps"
+)
+target_link_libraries(KiteM54TerrainRVTTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM54TerrainRVTTests PRIVATE
+    KITE_TEST_TERRAIN_RUNTIME_DLL_PATH="$<TARGET_FILE:KiteTestTerrainRuntimeDll>"
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
 if(KITE_BUILD_SHARED_ENGINE)
     kite_stage_runtime_dlls(KiteM54TerrainRVTTests WITH_DXC)
 endif()
+add_custom_command(TARGET KiteM54TerrainRVTTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM54TerrainRVTTests>"
+    VERBATIM
+)
 if(MSVC)
     target_compile_options(KiteM54TerrainRVTTests PRIVATE /FS)
 endif()

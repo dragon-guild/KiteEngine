@@ -573,6 +573,7 @@ namespace Kite {
         registry.Clear();
         registry.Register(Detail::CreateVirtualShadowFeature());
         registry.Register(Detail::CreateTerrainClipmapFeature());
+        registry.Register(Detail::CreateTerrainRVTFeature());
         registry.Register(Detail::CreateRayTracingFeature());
         registry.Register(Detail::CreateVisibilityGeometryFeature());
         registry.Register(Detail::CreateForwardOpaqueFeature());

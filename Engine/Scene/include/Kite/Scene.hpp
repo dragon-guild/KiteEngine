@@ -17,6 +17,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -258,6 +259,27 @@ namespace Kite {
         KITE_API std::shared_ptr<Navigation::NavBakeProgress> GetActiveNavBakeProgress() const;
         KITE_API bool IsNavMeshBakeInProgress() const;
 
+        struct TerrainDirtyWorldRect {
+            double MinX = 0.0;
+            double MinZ = 0.0;
+            double MaxX = 0.0;
+            double MaxZ = 0.0;
+        };
+
+        void NotifyTerrainSurfaceModified(double minX, double minZ, double maxX, double maxZ) {
+            if (maxX < minX) std::swap(minX, maxX);
+            if (maxZ < minZ) std::swap(minZ, maxZ);
+            std::lock_guard<std::mutex> lock(m_TerrainDirtyRectsMutex);
+            m_PendingTerrainDirtyRects.push_back({ minX, minZ, maxX, maxZ });
+        }
+
+        void ConsumePendingTerrainDirtyRects(std::vector<TerrainDirtyWorldRect>& outRects) {
+            std::lock_guard<std::mutex> lock(m_TerrainDirtyRectsMutex);
+            if (m_PendingTerrainDirtyRects.empty()) return;
+            outRects.insert(outRects.end(), m_PendingTerrainDirtyRects.begin(), m_PendingTerrainDirtyRects.end());
+            m_PendingTerrainDirtyRects.clear();
+        }
+
         void SetAnimationPresentationCameraHint(const AnimationPresentationCameraHint& hint) {
             m_PresentationCameraHint = hint;
         }
@@ -338,6 +360,8 @@ namespace Kite {
         JobHandle m_NavBakeJob;
         std::shared_ptr<Navigation::NavBakeProgress> m_ActiveNavBakeProgress;
         bool m_NavBakeRunning = false;
+        mutable std::mutex m_TerrainDirtyRectsMutex;
+        std::vector<TerrainDirtyWorldRect> m_PendingTerrainDirtyRects;
 
         friend class Entity;
         friend class ScenePhysicsBridge;

@@ -151,6 +151,9 @@ namespace Kite {
         std::shared_ptr<const VirtualGeometryPageData> InMemoryVPAG;
         uint64_t ProceduralAssetKey = 0ull;
         uint64_t ProceduralContentRevision = 0ull;
+        bool HasProceduralLocalBounds = false;
+        glm::vec3 ProceduralLocalBoundsMin{ 0.0f };
+        glm::vec3 ProceduralLocalBoundsMax{ 0.0f };
     };
 
     struct RenderVirtualSplatPage {
@@ -911,6 +914,7 @@ namespace Kite {
             WaterWakeStamps.clear();
             TerrainClipmaps.clear();
             TerrainDeformStamps.clear();
+            TerrainDirtyRects.clear();
             GrassBendMap = RenderGrassBendMapState{};
             PendingProceduralResources.reset();
             VFX.Clear();
@@ -1064,6 +1068,7 @@ namespace Kite {
         std::vector<RenderWaterWakeStamp> WaterWakeStamps;
         std::vector<RenderTerrainClipmap> TerrainClipmaps;
         std::vector<RenderTerrainDeformStamp> TerrainDeformStamps;
+        std::vector<glm::dvec4> TerrainDirtyRects;
         RenderGrassBendMapState GrassBendMap;
         std::shared_ptr<void> PendingProceduralResources;
         RenderVFXSnapshot VFX;

@@ -3,6 +3,7 @@
 #include "DDGIPass.hpp"
 #include "SceneDrawListBuilder.hpp"
 #include "ShadowPass.hpp"
+#include "TerrainRVTBakePass.hpp"
 #include <Kite/FroxelShaderConstants.hpp>
 #include <Kite/ComputeSkinningArena.hpp>
 #include <Kite/VirtualGeometryStreamingData.hpp>
@@ -174,6 +175,7 @@ namespace Kite::Passes {
         uint64_t* StreamedTransformBytes = nullptr;
         uint32_t DispatchCount = 0;
         bool EnableBindlessMaterials = false;
+        TerrainRVTFrameInfo TerrainRVT{};
         bool AnyBindlessGraphDraws = false;
         uint32_t BindlessGraphDrawCount = 0;
         uint32_t BindlessGraphFallbackCount = 0;

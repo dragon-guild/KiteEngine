@@ -20,6 +20,7 @@
 #include "Passes/UnderwaterPass.hpp"
 #include "Passes/TerrainDeformationPass.hpp"
 #include "Passes/TerrainHeightfieldPass.hpp"
+#include "Passes/TerrainRVTBakePass.hpp"
 #include "Passes/TerrainShadowPass.hpp"
 #include "Passes/GTAOPass.hpp"
 #include "Passes/GeometrySurfacePass.hpp"
@@ -382,6 +383,10 @@ namespace Kite {
         if (!m_TerrainHeightfieldPass->Init(device)) {
             KITE_CORE_WARN("RHISceneRenderer: TerrainHeightfieldPass GPU resources are unavailable");
         }
+        m_TerrainRVTBakePass = std::make_unique<Passes::TerrainRVTBakePass>();
+        if (!m_TerrainRVTBakePass->Init(device)) {
+            KITE_CORE_WARN("RHISceneRenderer: TerrainRVTBakePass GPU resources are unavailable");
+        }
         m_TerrainShadowPass = std::make_unique<Passes::TerrainShadowPass>();
         if (!m_TerrainShadowPass->Init(device)) {
             KITE_CORE_WARN("RHISceneRenderer: TerrainShadowPass GPU resources are unavailable");
@@ -571,6 +576,10 @@ namespace Kite {
         if (m_TerrainShadowPass) {
             m_TerrainShadowPass->Shutdown();
             m_TerrainShadowPass.reset();
+        }
+        if (m_TerrainRVTBakePass) {
+            m_TerrainRVTBakePass->Shutdown();
+            m_TerrainRVTBakePass.reset();
         }
         if (m_TerrainHeightfieldPass) {
             m_TerrainHeightfieldPass->Shutdown();
@@ -1016,6 +1025,7 @@ namespace Kite {
         if (flags.TerrainClipmap) {
             if (m_TerrainDeformationPass) (void)m_TerrainDeformationPass->ReloadShaders(*m_Device);
             if (m_TerrainHeightfieldPass) (void)m_TerrainHeightfieldPass->ReloadShaders(*m_Device);
+            if (m_TerrainRVTBakePass) (void)m_TerrainRVTBakePass->ReloadShaders(*m_Device);
             if (m_TerrainShadowPass) (void)m_TerrainShadowPass->ReloadShaders(*m_Device);
         }
         if (flags.DDGI && m_DDGIPass) {

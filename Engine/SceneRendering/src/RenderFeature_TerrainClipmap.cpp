@@ -5,6 +5,7 @@
 #include "Passes/SceneFrameState.hpp"
 #include "Passes/TerrainDeformationPass.hpp"
 #include "Passes/TerrainHeightfieldPass.hpp"
+#include "Passes/TerrainRVTBakePass.hpp"
 #include "Passes/TerrainShadowPass.hpp"
 #include "Passes/VisibilityBufferScenePass.hpp"
 #include "Passes/VSMClusterCull.hpp"
@@ -239,11 +240,53 @@ namespace Kite {
             }
         };
 
+        class TerrainRVTFeature final : public IRenderFeature {
+        public:
+            const char* GetName() const override { return "TerrainRVTFeature"; }
+            RenderFeatureStage GetStage() const override { return RenderFeatureStage::VisibilityGeometry; }
+
+            bool IsEnabled(const RenderFeatureContext& ctx) const override {
+                const auto* bs = ctx.Blackboard ? ctx.Blackboard->Find<BlackboardSceneBindings>() : nullptr;
+                return bs && ctx.Settings && ctx.Settings->EnableTerrainRVT &&
+                       bs->TerrainRVTBakePass != nullptr && bs->TerrainRVTBakePass->IsInitialized();
+            }
+
+            void Setup(RenderFeatureContext& ctx) override {
+                auto* bs = ctx.Blackboard ? ctx.Blackboard->Find<BlackboardSceneBindings>() : nullptr;
+                if (!bs || !bs->SceneFrame || !bs->TerrainRVTBakePass || !ctx.World || !ctx.View || !ctx.Settings) {
+                    return;
+                }
+                auto& fs = *bs->SceneFrame;
+                uint32_t* dispatchPtr = &fs.DispatchCount;
+                auto binding = bs->TerrainRVTBakePass->PrepareTerrainRVTFrame(
+                    *ctx.World, ctx.View->GetInput().Camera, *ctx.Settings, ctx.Graph, fs.TerrainRVT, dispatchPtr);
+                bs->TerrainRVTBakePass->SetFrameInputs(std::move(binding));
+            }
+
+            void RegisterPhasePasses(RenderFrameSchedulePhase phase,
+                                     RenderFeatureContext& ctx,
+                                     RenderPassScheduler& scheduler) override {
+                if (phase != RenderFrameSchedulePhase::CameraIndirectAndPreOpaque) {
+                    return;
+                }
+                auto* bs = ctx.Blackboard ? ctx.Blackboard->Find<BlackboardSceneBindings>() : nullptr;
+                if (!bs || !bs->SceneFrame || !bs->TerrainRVTBakePass || !bs->SceneFrame->TerrainRVT.Active) {
+                    return;
+                }
+                if (bs->SceneFrame->TerrainRVT.PlannedBakeCount > 0u) {
+                    AddPass(scheduler, *bs, *bs->TerrainRVTBakePass);
+                }
+            }
+        };
+
     } // namespace
 
     namespace Detail {
         std::unique_ptr<IRenderFeature> CreateTerrainClipmapFeature() {
             return std::make_unique<TerrainClipmapFeature>();
+        }
+        std::unique_ptr<IRenderFeature> CreateTerrainRVTFeature() {
+            return std::make_unique<TerrainRVTFeature>();
         }
     } // namespace Detail
 

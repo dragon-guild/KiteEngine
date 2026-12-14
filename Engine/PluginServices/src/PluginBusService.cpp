@@ -1,4 +1,5 @@
 #include "PluginServicesInternal.hpp"
+#include <Kite/Contracts/WorldPluginContracts.hpp>
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -97,6 +98,26 @@ void InitPluginBusService(PluginServiceSession::State& state) {
         if (const auto s = ValidateBusCall(user, owner, st); s != SDK::PluginBusStatus::Ok) return s;
         if (!topic || topic[0] == '\0' || (!payloadBytes && byteSize > 0u)) {
             return SDK::PluginBusStatus::InvalidArgument;
+        }
+
+        // Forward terrain sculpt/spline-carve dirty world rects to Scene so RVT tiles invalidate promptly.
+        if (std::string_view(topic) == SDK::Contracts::kTerrainModifiedEventTopic &&
+            payloadBytes != nullptr &&
+            byteSize >= sizeof(SDK::Contracts::TerrainModifiedEventV1)) {
+            SDK::Contracts::TerrainModifiedEventV1 evt{};
+            std::memcpy(&evt, payloadBytes, sizeof(evt));
+            if (PluginScene* pScene = FindPluginScene(*st, sceneId)) {
+                Scene* edScene = dynamic_cast<Scene*>(&pScene->Scene);
+                Scene* rtScene = pScene->Scene.GetRuntimeScene();
+                if (edScene) {
+                    edScene->NotifyTerrainSurfaceModified(
+                        evt.BoundsMin[0], evt.BoundsMin[2], evt.BoundsMax[0], evt.BoundsMax[2]);
+                }
+                if (rtScene && rtScene != edScene) {
+                    rtScene->NotifyTerrainSurfaceModified(
+                        evt.BoundsMin[0], evt.BoundsMin[2], evt.BoundsMax[0], evt.BoundsMax[2]);
+                }
+            }
         }
 
         // Snapshot matching subscribers before dispatch so handlers may safely subscribe/unsubscribe.

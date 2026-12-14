@@ -6,6 +6,7 @@
 #include "Passes/VSMShadowRaster.hpp"
 #include "Passes/TerrainDeformationPass.hpp"
 #include "Passes/TerrainHeightfieldPass.hpp"
+#include "Passes/TerrainRVTBakePass.hpp"
 #include "Passes/TerrainShadowPass.hpp"
 
 #include <Kite/GeometryVisibilityPolicy.hpp>
@@ -308,6 +309,7 @@ namespace Kite {
         s.vsmScopeGuard.RasterPass = m_VSMShadowRaster.get();
         s.terrainScopeGuard.DeformationPass = m_TerrainDeformationPass.get();
         s.terrainScopeGuard.HeightfieldPass = m_TerrainHeightfieldPass.get();
+        s.terrainScopeGuard.RVTBakePass = m_TerrainRVTBakePass.get();
         s.terrainScopeGuard.ShadowPass = m_TerrainShadowPass.get();
         return true;
     }

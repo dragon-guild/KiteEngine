@@ -42,7 +42,15 @@ namespace Kite::Passes {
         }
         if (fs.Shadows.SampledLocalAtlas) uses.push_back({fs.Shadows.LocalShadowAtlas, Layout::ShaderResource});
         if (fs.Shadows.SampledCascadeAtlas) uses.push_back({fs.Shadows.CascadeAtlas, Layout::ShaderResource});
-        graph.AddPass("PreOpaqueReceiverPrep", std::move(uses));
+        std::vector<std::string> afterPasses;
+        if (fs.TerrainRVT.Active &&
+            fs.TerrainRVT.AlbedoRoughRes != UINT32_MAX &&
+            fs.TerrainRVT.NormalORMRes != UINT32_MAX) {
+            uses.push_back({fs.TerrainRVT.AlbedoRoughRes, Layout::ShaderResource});
+            uses.push_back({fs.TerrainRVT.NormalORMRes, Layout::ShaderResource});
+            afterPasses.emplace_back("TerrainRVTBake");
+        }
+        graph.AddPass("PreOpaqueReceiverPrep", std::move(uses), std::move(afterPasses));
     }
 
     RenderPassResult ForwardOpaquePass::PreOpaqueStagePass::Prepare(const RenderPassContext& context) {
@@ -461,6 +469,13 @@ namespace Kite::Passes {
             opaqueUses.push_back({ fs.RTShadowMaskRes, Layout::ShaderResource });
         }
         std::vector<std::string> afterPasses;
+        if (fs.TerrainRVT.Active &&
+            fs.TerrainRVT.AlbedoRoughRes != UINT32_MAX &&
+            fs.TerrainRVT.NormalORMRes != UINT32_MAX) {
+            opaqueUses.push_back({ fs.TerrainRVT.AlbedoRoughRes, Layout::ShaderResource });
+            opaqueUses.push_back({ fs.TerrainRVT.NormalORMRes, Layout::ShaderResource });
+            afterPasses.emplace_back("TerrainRVTBake");
+        }
         if (fs.UseVSM) {
             afterPasses.emplace_back("VSMMarkPages");
             if (fs.ActiveVSMManager && fs.ActiveVSMManager->IsInitialized() &&

@@ -448,6 +448,11 @@ namespace Kite {
         // M49 GPU Terrain Quality Tiers & Debug Views
         TerrainQualityTier TerrainQuality = TerrainQualityTier::High;
         TerrainDebugViewMode TerrainDebugView = TerrainDebugViewMode::None;
+
+        // M54 Wave 4: Terrain Runtime Virtual Texturing (RVT)
+        bool EnableTerrainRVT = true;
+        uint32_t TerrainRVTMaxBakesPerFrame = 8u;
+        float TerrainRVTTileWorldSizeMeters = 16.0f;
     };
 
 }

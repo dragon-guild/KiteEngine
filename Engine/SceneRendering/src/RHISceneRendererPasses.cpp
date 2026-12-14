@@ -25,6 +25,7 @@
 #include "Passes/SubsurfaceScatteringPass.hpp"
 #include "Passes/TerrainDeformationPass.hpp"
 #include "Passes/TerrainHeightfieldPass.hpp"
+#include "Passes/TerrainRVTBakePass.hpp"
 #include "Passes/TerrainShadowPass.hpp"
 #include "Passes/TransparentAndRefractionPass.hpp"
 #include "Passes/VisibilityBufferScenePass.hpp"
@@ -225,6 +226,7 @@ namespace Kite {
         bs.UnderwaterPass = m_UnderwaterPass.get();
         bs.TerrainDeformationPass = m_TerrainDeformationPass.get();
         bs.TerrainHeightfieldPass = m_TerrainHeightfieldPass.get();
+        bs.TerrainRVTBakePass = m_TerrainRVTBakePass.get();
         bs.TerrainShadowPass = m_TerrainShadowPass.get();
     }
 

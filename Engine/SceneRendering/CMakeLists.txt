@@ -154,6 +154,7 @@ add_library(KiteSceneRendering OBJECT
     src/Passes/ClipmapRingMesh.cpp
     src/Passes/TerrainDeformationPass.cpp
     src/Passes/TerrainHeightfieldPass.cpp
+    src/Passes/TerrainRVTBakePass.cpp
     src/Passes/TerrainShadowPass.cpp
     src/RenderFeature_TerrainClipmap.cpp
     src/ComputeSkinningArena.cpp

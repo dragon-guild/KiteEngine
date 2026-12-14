@@ -8,6 +8,7 @@
 #include "Passes/PhysicalAtmospherePass.hpp"
 #include "Passes/TerrainDeformationPass.hpp"
 #include "Passes/TerrainHeightfieldPass.hpp"
+#include "Passes/TerrainRVTBakePass.hpp"
 #include "Passes/TerrainShadowPass.hpp"
 #include "Passes/VolumetricCloudPass.hpp"
 #include "Passes/SceneFrameState.hpp"
@@ -150,10 +151,12 @@ namespace Kite {
         struct TerrainScopeGuard {
             Passes::TerrainDeformationPass* DeformationPass = nullptr;
             Passes::TerrainHeightfieldPass* HeightfieldPass = nullptr;
+            Passes::TerrainRVTBakePass* RVTBakePass = nullptr;
             Passes::TerrainShadowPass* ShadowPass = nullptr;
             ~TerrainScopeGuard() {
                 if (DeformationPass) DeformationPass->ClearFrameInputs();
                 if (HeightfieldPass) HeightfieldPass->ClearFrameInputs();
+                if (RVTBakePass) RVTBakePass->ClearFrameInputs();
                 if (ShadowPass) ShadowPass->ClearFrameInputs();
             }
         };

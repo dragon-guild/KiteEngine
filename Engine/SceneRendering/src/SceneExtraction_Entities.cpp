@@ -671,6 +671,9 @@ namespace Kite::Detail::SceneExtract {
                         continue;
                     }
                     rmi.CastsShadows = pm.CastsShadows;
+                    meshRec.HasProceduralLocalBounds = true;
+                    meshRec.ProceduralLocalBoundsMin = glm::vec3(pm.LocalBoundsMin[0], pm.LocalBoundsMin[1], pm.LocalBoundsMin[2]);
+                    meshRec.ProceduralLocalBoundsMax = glm::vec3(pm.LocalBoundsMax[0], pm.LocalBoundsMax[1], pm.LocalBoundsMax[2]);
                     ResolveProceduralMaterialRecord(
                         pm.MaterialPath,
                         pm.ScalarOverrides,
@@ -1076,6 +1079,16 @@ namespace Kite::Detail::SceneExtract {
             }
             if (pendingPayload) {
                 world.PendingProceduralResources = std::move(pendingPayload);
+            }
+            {
+                std::vector<Scene::TerrainDirtyWorldRect> dirtyRects;
+                const_cast<Scene&>(scene).ConsumePendingTerrainDirtyRects(dirtyRects);
+                if (!dirtyRects.empty()) {
+                    world.TerrainDirtyRects.reserve(dirtyRects.size());
+                    for (const auto& dr : dirtyRects) {
+                        world.TerrainDirtyRects.emplace_back(dr.MinX, dr.MinZ, dr.MaxX, dr.MaxZ);
+                    }
+                }
             }
         }
     }

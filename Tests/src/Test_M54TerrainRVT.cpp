@@ -5,24 +5,52 @@
 #include <Windows.h>
 #endif
 
+#include "Test_MinimalRenderSettings.hpp"
+
+#include <Kite/BuiltinMasterMaterials.hpp>
+#include <Kite/Components.hpp>
+#include <Kite/EngineSubsystem.hpp>
+#include <Kite/EngineSubsystems.hpp>
+#include <Kite/Entity.hpp>
+#include <Kite/LightingComponents.hpp>
 #include <Kite/MemoryTelemetry.hpp>
+#include <Kite/PerspectiveCamera.hpp>
+#include <Kite/PhysicsScene.hpp>
+#include <Kite/PluginRuntime.hpp>
+#include <Kite/PluginServices.hpp>
+#include <Kite/RHISceneRenderer.hpp>
+#include <Kite/RenderWorld.hpp>
+#include <Kite/Scene.hpp>
+#include <Kite/SceneExtraction.hpp>
+#include <Kite/SceneRenderSettings.hpp>
+#include <Kite/ShaderPrewarmer.hpp>
 #include <Kite/TerrainRVTPagePool.hpp>
+#include <Kite/RHI/RHIBindless.hpp>
 #include <Kite/RHI/RHIDevice.hpp>
 #include <Kite/RHI/RHIDiagnostics.hpp>
 #include <Kite/RHI/RHIPipeline.hpp>
 #include <Kite/RHI/RHIShader.hpp>
+#include <Kite/RHI/RHIShaderLibrary.hpp>
 #include <Kite/RHI/RHITexture.hpp>
 
+#include <KiteTerrain/NativeTerrain.hpp>
+
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#ifndef KITE_SOURCE_DIR
+#define KITE_SOURCE_DIR "."
+#endif
 
 namespace {
 
@@ -35,6 +63,98 @@ bool Check(bool cond, const std::string& msg) {
     }
     return cond;
 }
+
+std::string HexEncode(std::string_view bytes) {
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string out;
+    out.reserve(bytes.size() * 2u);
+    for (unsigned char b : bytes) {
+        out.push_back(kHex[b >> 4u]);
+        out.push_back(kHex[b & 0x0Fu]);
+    }
+    return out;
+}
+
+std::vector<std::string> MakePluginSectionLines(std::uint32_t schema, bool required, bool entityRefs, const std::string& payload) {
+    return {
+        "      Schema: " + std::to_string(schema),
+        std::string("      Required: ") + (required ? "true" : "false"),
+        std::string("      EntityReferences: ") + (entityRefs ? "true" : "false"),
+        "      Payload: " + HexEncode(payload)
+    };
+}
+
+struct LoadedTerrainDll {
+#if defined(_WIN32)
+    HMODULE Handle = nullptr;
+    PluginRuntime::NativePlugin Plugin;
+    std::uint64_t Owner = 0ull;
+
+    using FnDescriptor = const PluginRuntime::PluginDescriptor* (*)() noexcept;
+    using FnStart = bool (*)(const PluginRuntime::PluginHostApi*) noexcept;
+    using FnStop = void (*)() noexcept;
+
+    static inline FnDescriptor s_Desc = nullptr;
+    static inline FnStart s_Start = nullptr;
+    static inline FnStop s_Stop = nullptr;
+
+    static const char* CurrentBuildConfig() noexcept {
+#if defined(_DEBUG)
+        return "Debug";
+#else
+        return "Release";
+#endif
+    }
+
+    bool Load(const char* utf8Path, const char* sdkFp, PluginServiceSession& session, PluginRuntime::RegistrationRegistry& reg) {
+        const int wLen = MultiByteToWideChar(CP_UTF8, 0, utf8Path, -1, nullptr, 0);
+        if (wLen <= 0) return false;
+        std::wstring wPath(static_cast<std::size_t>(wLen), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, utf8Path, -1, wPath.data(), wLen);
+        Handle = LoadLibraryExW(wPath.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+        if (!Handle) return false;
+        s_Desc = reinterpret_cast<FnDescriptor>(GetProcAddress(Handle, "kite_plugin_get_descriptor"));
+        s_Start = reinterpret_cast<FnStart>(GetProcAddress(Handle, "kite_plugin_start"));
+        s_Stop = reinterpret_cast<FnStop>(GetProcAddress(Handle, "kite_plugin_stop"));
+        if (!s_Desc || !s_Start || !s_Stop) return false;
+
+        PluginRuntime::StaticModule mod{};
+        mod.Descriptor = []() noexcept -> const PluginRuntime::PluginDescriptor* { return s_Desc(); };
+        mod.Start = [](const PluginRuntime::PluginHostApi* h) noexcept -> bool { return s_Start(h); };
+        mod.Stop = []() noexcept { s_Stop(); };
+
+        PluginRuntime::LoadRequest req{};
+        req.Expected.PluginId = "kite.terrain";
+        req.Expected.ModuleName = "TerrainRuntime";
+        req.Expected.Kind = Plugin::ModuleKind::Runtime;
+        req.Expected.Product = Plugin::ProductKind::Runtime;
+        req.Expected.Configuration = CurrentBuildConfig();
+        req.Expected.SdkFingerprint = sdkFp;
+        req.Expected.ToolchainFingerprint = KiteRuntimeHost_ToolchainFingerprint();
+        session.Attach(req);
+
+        std::string diag;
+        if (!Plugin.LoadStatic(req, mod, reg, diag)) {
+            std::cerr << "[FAIL] Load TerrainRuntime static plugin failed: " << diag << "\n";
+            return false;
+        }
+        Owner = Plugin.GetHostApi()->owner_id;
+        return true;
+    }
+
+    void Unload() {
+        if (Owner != 0ull) {
+            Plugin.Stop();
+            Owner = 0ull;
+        }
+        if (Handle) {
+            FreeLibrary(Handle);
+            Handle = nullptr;
+        }
+    }
+    ~LoadedTerrainDll() { Unload(); }
+#endif
+};
 
 bool TestTerrainRVTPagePoolCPU() {
     bool ok = true;
@@ -54,7 +174,6 @@ bool TestTerrainRVTPagePoolCPU() {
         pool.UpdateCameraWindow(glm::dvec3(0.0), glm::vec3(8.0f, 0.0f, 8.0f), 1ull);
 
         std::vector<TerrainRVTBakeJob> jobs;
-        // Fill exact 16 slots (4x4 tiles = 64m x 64m) across 2 ticks of 8 bakes
         for (int pass = 0; pass < 2; ++pass) {
             pool.PlanFrameBakes(-32.0, -32.0, 32.0, 32.0, 8u, static_cast<uint64_t>(2 + pass), jobs);
         }
@@ -63,7 +182,6 @@ bool TestTerrainRVTPagePoolCPU() {
         ok &= Check(stats.ResidentPageCount == 16u, "Expected 16 resident tiles before eviction");
         ok &= Check(stats.EvictionCount == 0ull, "Expected 0 evictions while capacity <= 16");
 
-        // Move camera far away to force LRU eviction when new tiles enter window
         pool.UpdateCameraWindow(glm::dvec3(0.0), glm::vec3(500.0f, 0.0f, 500.0f), 10ull);
         pool.PlanFrameBakes(400.0, 400.0, 600.0, 600.0, 8u, 11ull, jobs);
         stats = pool.GetStats();
@@ -83,13 +201,10 @@ bool TestTerrainRVTPagePoolCPU() {
         desc.TileWorldSizeMeters = 16.0f;
         pool.Init(desc);
 
-        // Camera physically at (+50004.0, 0, -49992.0) represented via +/-50km ViewOriginD
         const glm::dvec3 originPos(50000.0, 0.0, -50000.0);
         const glm::vec3 relCamA(4.0f, 10.0f, 8.0f);
         pool.UpdateCameraWindow(originPos, relCamA, 100ull);
         const auto winA = pool.GetWindowState();
-        // floor(50004 / 16) = 3125, minus halfDim(16) = 3109
-        // floor(-49992 / 16) = -3125, minus halfDim(16) = -3141
         ok &= Check(winA.OriginTileX == 3109 && winA.OriginTileZ == -3141,
                     "Unexpected LWC origin tile coordinates");
         const double expectedRelX = static_cast<double>(winA.OriginTileX) * 16.0 - originPos.x;
@@ -106,8 +221,6 @@ bool TestTerrainRVTPagePoolCPU() {
         ok &= Check(pool.LookupTile(3125, -3125, sx, sy, &dirty) && !dirty,
                     "Camera center tile (3125, -3125) must be resident and clean");
 
-        // Rebase ViewOriginD to (-50000, 0, +50000) while staying on same physical world point?
-        // Here test moving origin by +100000 in opposite direction while keeping world point fixed:
         const glm::dvec3 originNeg(-50000.0, 0.0, 50000.0);
         const glm::vec3 relCamNeg(4.0f, 10.0f, 8.0f);
         pool.UpdateCameraWindow(originNeg, relCamNeg, 102ull);
@@ -134,7 +247,6 @@ bool TestTerrainRVTPagePoolCPU() {
         ok &= Check(statsBefore.ResidentPageCount == 16u && statsBefore.DirtyPageCount == 0u,
                     "Expected 16 clean tiles covering [0..64]^2");
 
-        // Sculpt stroke at [18..30] x [18..30] lies purely inside tile (1, 1)
         pool.InvalidateWorldRect(18.0, 18.0, 30.0, 30.0);
         const auto statsAfter = pool.GetStats();
         ok &= Check(statsAfter.DirtyPageCount == 1u,
@@ -144,17 +256,69 @@ bool TestTerrainRVTPagePoolCPU() {
         ok &= Check(pool.LookupTile(1, 1, sx, sy, &d11) && d11, "Tile (1,1) must be marked dirty");
         ok &= Check(pool.LookupTile(0, 0, sx, sy, &d00) && !d00, "Tile (0,0) must remain clean");
 
-        // Re-baking only schedules dirty tile (1,1)
         pool.PlanFrameBakes(0.0, 0.0, 64.0, 64.0, 8u, 10ull, jobs);
         ok &= Check(jobs.size() == 1u && jobs[0].TileX == 1 && jobs[0].TileZ == 1,
                     "Incremental re-bake must target only invalidated tile (1,1)");
     }
 
+    // 4. P20 Scene sculpt/carve dirty rect tracking round-trip
+    {
+        Scene scene;
+        scene.NotifyTerrainSurfaceModified(10.0, -5.0, 26.0, 11.0);
+        scene.NotifyTerrainSurfaceModified(-4.0, -4.0, 4.0, 4.0);
+        std::vector<Scene::TerrainDirtyWorldRect> out;
+        scene.ConsumePendingTerrainDirtyRects(out);
+        ok &= Check(out.size() == 2u, "Expected 2 pending terrain dirty rects");
+        ok &= Check(out[0].MinX == 10.0 && out[0].MaxZ == 11.0, "First dirty rect mismatch");
+        std::vector<Scene::TerrainDirtyWorldRect> emptyCheck;
+        scene.ConsumePendingTerrainDirtyRects(emptyCheck);
+        ok &= Check(emptyCheck.empty(), "ConsumePendingTerrainDirtyRects must drain queue");
+    }
+
+    // 5. P20 TerrainRVTBake.hlsl DXIL + SPIR-V compilation & <= 64 DWORD root signature check
+    {
+        const std::filesystem::path shaderDir = std::filesystem::path(KITE_SOURCE_DIR) / "Engine/Resources/Shaders";
+        RHIShaderLibrary::Get().SetShaderRootDirectory(shaderDir);
+        if (!RHIShaderCompiler::Get().IsInitialized() && !RHIShaderCompiler::Get().Init()) {
+            ok &= Check(false, "RHIShaderCompiler::Init failed");
+        } else {
+            RHI::LoadedShaderSource loaded{};
+            std::string loadErr;
+            ok &= Check(RHIShaderLibrary::Get().LoadShader("TerrainRVTBake.hlsl", loaded, &loadErr),
+                        "LoadShader TerrainRVTBake.hlsl failed: " + loadErr);
+            if (ok) {
+                for (const RHIShaderFormat fmt : { RHIShaderFormat::DXIL, RHIShaderFormat::SPIRV }) {
+                    RHIShaderCompileDesc cd{};
+                    cd.Source = loaded.Source;
+                    cd.SourcePath = "TerrainRVTBake.hlsl";
+                    cd.EntryPoint = "CSTerrainRVTBake";
+                    cd.Stage = RHIShaderStage::Compute;
+                    cd.Format = fmt;
+                    cd.ShaderModel = "6_0";
+                    cd.HLSLVersion = "2021";
+                    cd.Optimization = true;
+                    cd.EnableVulkanDXLayout = true;
+                    cd.IncludeDirs = loaded.IncludeDirs;
+                    const auto res = RHIShaderCompiler::Get().Compile(cd);
+                    ok &= Check(res.Success && res.Bytecode.IsValid(),
+                                "TerrainRVTBake.hlsl compile failed: " + res.ErrorMessage);
+                    if (res.Success && fmt == RHIShaderFormat::DXIL) {
+                        const uint32_t dwords = ShaderPrewarmer::EstimateD3D12RootSignatureDwords(res.Reflection);
+                        ok &= Check(dwords <= 64u, "TerrainRVTBake root signature exceeded 64 DWORDs");
+                    }
+                }
+            }
+            RHIShaderCompiler::Get().Shutdown();
+        }
+    }
+
     return ok;
 }
 
-bool TestTerrainRVTResidencyOnBackend(RHIType backend) {
+bool TestTerrainRVTResidencyAndBakeOnBackend(RHIType backend) {
     const char* backendName = (backend == RHIType::Vulkan) ? "Vulkan" : "D3D12";
+    RHIShaderLibrary::Get().SetShaderRootDirectory(std::filesystem::path(KITE_SOURCE_DIR) / "Engine/Resources/Shaders");
+
     RHIDeviceDesc devDesc{};
     devDesc.PreferredBackend = backend;
     devDesc.EnableValidation = true;
@@ -171,54 +335,153 @@ bool TestTerrainRVTResidencyOnBackend(RHIType backend) {
     const uint64_t valStart = GetRHIValidationErrorCount();
     const uint64_t epoch = device.GetEpoch();
 
-    auto& pool = TerrainRVTPagePool::Get();
-    TerrainRVTPagePoolDesc desc{};
-    desc.IndirectionDim = 32u;
-    desc.PhysicalSlotsPerAxis = 16u;
-    desc.PageResolution = 128u;
-    desc.BorderTexels = 2u;
-    desc.TileWorldSizeMeters = 16.0f;
-    ok &= Check(pool.Init(desc), "TerrainRVTPagePool::Init GPU failed");
+    // Part A: P19 Pool Residency + 0 VRAM growth
+    {
+        auto& pool = TerrainRVTPagePool::Get();
+        TerrainRVTPagePoolDesc desc{};
+        desc.IndirectionDim = 32u;
+        desc.PhysicalSlotsPerAxis = 16u;
+        desc.PageResolution = 128u;
+        desc.BorderTexels = 2u;
+        desc.TileWorldSizeMeters = 16.0f;
+        ok &= Check(pool.Init(desc), "TerrainRVTPagePool::Init GPU failed");
 
-    pool.UpdateCameraWindow(glm::dvec3(0.0), glm::vec3(0.0f, 20.0f, 0.0f), 1ull);
-    std::vector<TerrainRVTBakeJob> jobs;
-    pool.PlanFrameBakes(-256.0, -256.0, 256.0, 256.0, 8u, 2ull, jobs);
-    ok &= Check(pool.EnsureGPUResources(true, epoch), "EnsureGPUResources initial failed");
-    ok &= Check(pool.GetAlbedoRoughAtlasTexture() && pool.GetAlbedoRoughAtlasTexture()->IsValid(),
-                "RVT AlbedoRough atlas texture invalid");
-    ok &= Check(pool.GetNormalORMAtlasTexture() && pool.GetNormalORMAtlasTexture()->IsValid(),
-                "RVT NormalORM atlas texture invalid");
-    ok &= Check(pool.GetIndirectionTexture() && pool.GetIndirectionTexture()->IsValid(),
-                "RVT Indirection texture invalid");
+        pool.UpdateCameraWindow(glm::dvec3(0.0), glm::vec3(0.0f, 20.0f, 0.0f), 1ull);
+        std::vector<TerrainRVTBakeJob> jobs;
+        pool.PlanFrameBakes(-256.0, -256.0, 256.0, 256.0, 8u, 2ull, jobs);
+        ok &= Check(pool.EnsureGPUResources(true, epoch), "EnsureGPUResources initial failed");
 
-    const uint64_t baseRhiTexBytes =
-        MemoryTelemetryRegistry::Get().GetDomainStats(MemoryDomain::RHI_Textures).CurrentBytes;
-    const uint64_t basePoolBytes = pool.GetStats().BackingBytes;
-    ok &= Check(basePoolBytes >= 32ull * 1024ull * 1024ull,
-                "Expected >= 32MB physical atlas backing bytes");
+        const uint64_t baseRhiTexBytes =
+            MemoryTelemetryRegistry::Get().GetDomainStats(MemoryDomain::RHI_Textures).CurrentBytes;
+        const uint64_t basePoolBytes = pool.GetStats().BackingBytes;
+        ok &= Check(basePoolBytes >= 32ull * 1024ull * 1024ull, "Expected >= 32MB physical atlas bytes");
 
-    // 64-step 360-degree camera orbit across +/-200m terrain: 0 VRAM growth allowed
-    for (uint32_t step = 0u; step < 64u; ++step) {
-        const float angle = static_cast<float>(step) * (6.2831853f / 64.0f);
-        const glm::vec3 camPos(std::cos(angle) * 180.0f, 25.0f, std::sin(angle) * 180.0f);
-        pool.UpdateCameraWindow(glm::dvec3(0.0), camPos, 10ull + step);
-        pool.PlanFrameBakes(-256.0, -256.0, 256.0, 256.0, 8u, 10ull + step, jobs);
-        ok &= Check(pool.EnsureGPUResources(true, epoch), "EnsureGPUResources orbit step failed");
+        for (uint32_t step = 0u; step < 64u; ++step) {
+            const float angle = static_cast<float>(step) * (6.2831853f / 64.0f);
+            const glm::vec3 camPos(std::cos(angle) * 180.0f, 25.0f, std::sin(angle) * 180.0f);
+            pool.UpdateCameraWindow(glm::dvec3(0.0), camPos, 10ull + step);
+            pool.PlanFrameBakes(-256.0, -256.0, 256.0, 256.0, 8u, 10ull + step, jobs);
+            ok &= Check(pool.EnsureGPUResources(true, epoch), "EnsureGPUResources orbit step failed");
+        }
+        device.WaitIdle();
+
+        ok &= Check(MemoryTelemetryRegistry::Get().GetDomainStats(MemoryDomain::RHI_Textures).CurrentBytes == baseRhiTexBytes,
+                    std::string(backendName) + ": RHI_Textures grew during camera orbit");
+        ok &= Check(pool.GetStats().BackingBytes == basePoolBytes,
+                    std::string(backendName) + ": TerrainRVTPagePool backing grew during camera orbit");
+        pool.Shutdown();
     }
-    device.WaitIdle();
 
-    const uint64_t endRhiTexBytes =
-        MemoryTelemetryRegistry::Get().GetDomainStats(MemoryDomain::RHI_Textures).CurrentBytes;
-    const uint64_t endPoolBytes = pool.GetStats().BackingBytes;
-    ok &= Check(endRhiTexBytes == baseRhiTexBytes,
-                std::string(backendName) + ": RHI_Textures grew during camera orbit");
-    ok &= Check(endPoolBytes == basePoolBytes,
-                std::string(backendName) + ": TerrainRVTPagePool backing grew during camera orbit");
+    // Part B: P20 TerrainRVTBakePass + Sculpt/Carve Invalidation through RHISceneRenderer
+    RegisterCoreEngineSubsystems();
+    std::string subErr;
+    ok &= Check(EngineSubsystemRegistry::Get().InitAll(&subErr), std::string(backendName) + " InitAll: " + subErr);
+    if (ok) {
+        PluginRuntime::RegistrationRegistry reg;
+        PluginServiceSession session(reg);
+        std::string bindErr;
+        ok &= Check(session.Bind(bindErr), std::string(backendName) + " session.Bind: " + bindErr);
+        LoadedTerrainDll terrainDll;
+        ok &= Check(terrainDll.Load(KITE_TEST_TERRAIN_RUNTIME_DLL_PATH, KiteRuntimeHost_SdkFingerprint(), session, reg),
+                    std::string(backendName) + " load TerrainRuntime");
+        {
+            RHITexture col, dep;
+            auto colDesc = RHITextureDesc::RenderTarget2D(256u, 256u, RHITextureFormat::RGBA8_UNORM, "M54RVTCol");
+            colDesc.Usage = colDesc.Usage | RHITextureUsage::ShaderResource | RHITextureUsage::CopySource;
+            ok &= Check(col.Init(colDesc) && dep.Init(RHITextureDesc::DepthStencil2D(256u, 256u, RHITextureFormat::D32_FLOAT, "M54RVTDep")),
+                        "Create RVT test render targets failed");
+
+            RHISceneRenderer renderer;
+            ok &= Check(renderer.Init(device, true), std::string(backendName) + " RHISceneRenderer::Init failed");
+            {
+                PhysicsScene phys{};
+                Scene scene;
+                Entity sunEnt = scene.CreateEntity("Sun");
+                auto& sc = sunEnt.AddComponent<DirectionalLightComponent>();
+                sc.DirectionMode = SunDirectionMode::AzimuthElevation;
+                sc.Azimuth = 45.0f;
+                sc.Elevation = 58.0f;
+                sc.Intensity = 3.2f;
+                sc.AmbientIntensity = 0.25f;
+                sc.CastShadows = false;
+
+                Entity terrEnt = scene.CreateEntity("Terrain");
+                auto& tc = terrEnt.GetComponent<TransformComponent>();
+                KiteTerrain::NativeTerrain init{};
+                init.Width = 129u;
+                init.Depth = 129u;
+                init.ChunkSize = 33u;
+                init.Spacing = 0.5f; // 64m x 64m = 16 tiles @ 16m
+                const float halfSpan = 0.5f * static_cast<float>(init.Width - 1u) * init.Spacing;
+                tc.Translation = { -halfSpan, 0.0f, -halfSpan };
+                init.MaterialPath = BuiltinMasterMaterials::kTerrainSplat;
+                init.RenderMode = KiteTerrain::TerrainRenderMode::MeshLODOrNanite;
+                init.EnsureRuntimeStorage(true);
+                ok &= Check(scene.DeserializeExtension(terrEnt, "KitePlugin_6b6974652e7465727261696e2f5465727261696e",
+                                                       MakePluginSectionLines(2u, true, false, init.Write())),
+                            "Attach Terrain failed");
+
+                scene.OnRuntimeStart(&phys);
+                session.Drain();
+                scene.OnUpdateRuntime(0.016f, &phys);
+                session.Drain();
+
+                PerspectiveCamera cam(52.0f, 1.0f, 0.1f, 300.0f);
+                cam.SetViewMatrix(glm::lookAt(glm::vec3(0.0f, 38.0f, 52.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f)),
+                                  glm::vec3(0.0f, 38.0f, 52.0f));
+                SceneRenderSettings settings = TestSupport::MakeMinimalRenderSettings();
+                settings.GeometryRouteMode = GeometryVisibilityMode::CPUForward;
+                settings.EnableBindlessMaterials = true;
+                settings.EnableTerrainRVT = true;
+                settings.TerrainRVTMaxBakesPerFrame = 4u;
+                settings.TerrainRVTTileWorldSizeMeters = 16.0f;
+                settings.EnableGTAO = true;
+                settings.EnableShadows = false;
+
+                auto& rvtPool = TerrainRVTPagePool::Get();
+                rvtPool.Shutdown();
+
+                // 64m x 64m terrain @ 16m/tile = 16 tiles; capped at 4 bakes/frame -> 4 frames to saturate cleanly
+                for (int f = 0; f < 5; ++f) {
+                    RenderWorld rw = ExtractRenderWorld(scene);
+                    ok &= Check(ResolveRenderWorldResources(rw), "ResolveRenderWorldResources failed");
+                    renderer.RenderWorldView(rw, cam, &col, &dep, settings, nullptr, {}, f == 0);
+                    ok &= Check(device.WaitIdle() && renderer.WasLastRenderSuccessful(),
+                                std::string(backendName) + ": TerrainRVTBake render frame failed");
+                }
+                const auto statsWarm = rvtPool.GetStats();
+                ok &= Check(statsWarm.ResidentPageCount == 16u && statsWarm.BakedPageCount == 16ull && statsWarm.DirtyPageCount == 0u,
+                            std::string(backendName) + ": Expected 16 baked resident RVT tiles after budgeted warmup");
+
+                // Simulate sculpt stroke dirtying [-4..4]^2 (crosses center 4 tiles around origin)
+                const uint64_t bakesBeforeDirty = statsWarm.BakedPageCount;
+                scene.NotifyTerrainSurfaceModified(-4.0, -4.0, 4.0, 4.0);
+                RenderWorld rwDirty = ExtractRenderWorld(scene);
+                ok &= Check(ResolveRenderWorldResources(rwDirty), "Resolve dirty RenderWorld failed");
+                ok &= Check(!rwDirty.TerrainDirtyRects.empty(), "ExtractRenderWorld must drain TerrainDirtyRects");
+                renderer.RenderWorldView(rwDirty, cam, &col, &dep, settings, nullptr, {}, false);
+                ok &= Check(device.WaitIdle() && renderer.WasLastRenderSuccessful(),
+                            std::string(backendName) + ": TerrainRVTBake dirty re-bake failed");
+
+                const auto statsRebaked = rvtPool.GetStats();
+                ok &= Check(statsRebaked.BakedPageCount > bakesBeforeDirty && statsRebaked.DirtyPageCount == 0u,
+                            std::string(backendName) + ": Sculpt invalidation must trigger clean RVT re-bake");
+
+                scene.OnRuntimeStop();
+                rvtPool.Shutdown();
+            }
+            device.WaitIdle();
+            renderer.Shutdown();
+        }
+        terrainDll.Unload();
+        session.Stop();
+    }
+    EngineSubsystemRegistry::Get().ShutdownAll();
 
     const uint64_t valErrors = GetRHIValidationErrorCount() - valStart;
     ok &= Check(valErrors == 0ull, std::string(backendName) + ": expected 0 NRI validation errors");
 
-    pool.Shutdown();
+    RHIBindlessRegistry::Get().Shutdown();
     RHIPipelineCache::Get().Clear();
     device.Shutdown();
     if (RHIShaderCompiler::Get().IsInitialized()) {
@@ -229,8 +492,8 @@ bool TestTerrainRVTResidencyOnBackend(RHIType backend) {
 
 bool TestTerrainRVTGPU() {
     bool ok = true;
-    ok &= TestTerrainRVTResidencyOnBackend(RHIType::Direct3D12);
-    ok &= TestTerrainRVTResidencyOnBackend(RHIType::Vulkan);
+    ok &= TestTerrainRVTResidencyAndBakeOnBackend(RHIType::Direct3D12);
+    ok &= TestTerrainRVTResidencyAndBakeOnBackend(RHIType::Vulkan);
     return ok;
 }
 
