@@ -4450,3 +4450,26 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM54RenderPolicyAndAliasingTests_GPU PROPERTIES LABELS "m54;renderer;policy;aliasing;gpu;validation" TIMEOUT 360)
+
+add_executable(KiteM54TerrainRVTTests
+    src/Test_M54TerrainRVT.cpp
+)
+target_link_libraries(KiteM54TerrainRVTTests PRIVATE Kite::Engine)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM54TerrainRVTTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM54TerrainRVTTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM54TerrainRVTTests
+    COMMAND KiteM54TerrainRVTTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM54TerrainRVTTests PROPERTIES LABELS "m54;terrain;rvt;cpu" TIMEOUT 120)
+add_test(
+    NAME KiteM54TerrainRVTTests_GPU
+    COMMAND KiteM54TerrainRVTTests --gpu
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM54TerrainRVTTests_GPU PROPERTIES LABELS "m54;terrain;rvt;gpu;validation" TIMEOUT 360)
