@@ -1,4 +1,8 @@
 #include <Kite/ShaderPrewarmer.hpp>
+#include <Kite/BuiltinMasterMaterials.hpp>
+#include <Kite/MaterialGraph.hpp>
+#include <Kite/MaterialGraphHLSL.hpp>
+#include <Kite/MaterialGraphProgram.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/RHI/RHIShader.hpp>
 #include <Kite/RHI/RHIShaderLibrary.hpp>
@@ -201,6 +205,175 @@ bool ShaderPrewarmer::AuditM49TerrainShaders(const std::filesystem::path& shader
                 }
             }
         }
+    }
+
+    return outIssues.empty();
+}
+
+bool ShaderPrewarmer::AuditM54HardeningShaders(const std::filesystem::path& shaderDirectory,
+                                               std::vector<M37ShaderAuditIssue>& outIssues,
+                                               const std::unordered_set<std::string>* prewarmedVirtualPaths) {
+    outIssues.clear();
+    if (shaderDirectory.empty() || !std::filesystem::is_directory(shaderDirectory)) {
+        outIssues.push_back(M37ShaderAuditIssue{
+            "Engine/Resources/Shaders",
+            "",
+            "missing_shader",
+            "Shader directory for M54 hardening audit is missing: " + PathToUtf8(shaderDirectory),
+            0u
+        });
+        return false;
+    }
+
+    static std::mutex s_M54AuditMutex;
+    std::lock_guard<std::mutex> lock(s_M54AuditMutex);
+    ScopedTerrainAuditCompiler scope(shaderDirectory);
+
+    auto& compiler = RHI::RHIShaderCompiler::Get();
+    if (!compiler.IsInitialized()) {
+        outIssues.push_back(M37ShaderAuditIssue{
+            "RHIShaderCompiler",
+            "",
+            "prewarm_compile_failed",
+            "Failed to initialize DXC RHIShaderCompiler for M54 hardening shader audit",
+            0u
+        });
+        return false;
+    }
+
+    auto& library = RHI::RHIShaderLibrary::Get();
+    constexpr std::array<RHI::RHIShaderFormat, 2> kFormats = {
+        RHI::RHIShaderFormat::DXIL,
+        RHI::RHIShaderFormat::SPIRV
+    };
+
+    auto checkPrewarmAndRootSig = [&](const std::string& label,
+                                      const std::string& entryPoint,
+                                      RHI::RHIShaderFormat fmt,
+                                      const RHI::RHIShaderCompileDesc& desc,
+                                      const RHI::RHIShaderCompileResult& compRes) {
+        const char* backendTag = (fmt == RHI::RHIShaderFormat::SPIRV) ? "vulkan" : "dx12";
+        if (fmt == RHI::RHIShaderFormat::DXIL) {
+            const uint32_t dwords = EstimateD3D12RootSignatureDwords(compRes.Reflection);
+            if (dwords > 64u) {
+                outIssues.push_back(M37ShaderAuditIssue{
+                    label,
+                    entryPoint,
+                    "root_signature_overflow",
+                    "M54 shader " + label + ":" + entryPoint +
+                        " exceeds 64-DWORD D3D12 root signature ceiling (" +
+                        std::to_string(dwords) + " DWORDs)",
+                    dwords
+                });
+            }
+        }
+        if (prewarmedVirtualPaths != nullptr) {
+            const SHA256Digest contentKey = compiler.ComputeContentKey(desc);
+            const std::string virtPath = "shaders/compiled/" + contentKey.ToHex() + ".kiteshader";
+            if (prewarmedVirtualPaths->find(virtPath) == prewarmedVirtualPaths->end()) {
+                outIssues.push_back(M37ShaderAuditIssue{
+                    label,
+                    entryPoint,
+                    "prewarm_artifact_missing",
+                    "M54 shader " + label + ":" + entryPoint +
+                        " (" + backendTag + ") missing prewarm artifact '" + virtPath + "'",
+                    0u
+                });
+            }
+        }
+    };
+
+    // 1. Audit TerrainRVTBake.hlsl compute shader across DXIL and SPIR-V.
+    {
+        RHI::LoadedShaderSource loaded;
+        std::string loadErr;
+        if (!library.LoadShader("TerrainRVTBake.hlsl", loaded, &loadErr)) {
+            outIssues.push_back(M37ShaderAuditIssue{
+                "TerrainRVTBake.hlsl",
+                "CSTerrainRVTBake",
+                "missing_shader",
+                "Missing M54 Terrain RVT bake shader 'TerrainRVTBake.hlsl'" +
+                    (loadErr.empty() ? std::string{} : (": " + loadErr)),
+                0u
+            });
+        } else {
+            for (const RHI::RHIShaderFormat fmt : kFormats) {
+                RHI::RHIShaderCompileDesc desc;
+                desc.Source = loaded.Source;
+                desc.SourcePath = "TerrainRVTBake.hlsl";
+                desc.EntryPoint = "CSTerrainRVTBake";
+                desc.Stage = RHI::RHIShaderStage::Compute;
+                desc.Format = fmt;
+                desc.ShaderModel = "6_0";
+                desc.HLSLVersion = "2021";
+                desc.Optimization = true;
+                desc.EnableVulkanDXLayout = true;
+                desc.IncludeDirs = loaded.IncludeDirs;
+
+                const char* backendTag = (fmt == RHI::RHIShaderFormat::SPIRV) ? "vulkan" : "dx12";
+                const RHI::RHIShaderCompileResult compRes = compiler.Compile(desc);
+                if (!compRes.Success || !compRes.Bytecode.IsValid()) {
+                    outIssues.push_back(M37ShaderAuditIssue{
+                        "TerrainRVTBake.hlsl",
+                        "CSTerrainRVTBake",
+                        "prewarm_compile_failed",
+                        "Failed to compile M54 TerrainRVTBake.hlsl:CSTerrainRVTBake (" +
+                            std::string(backendTag) + "): " + compRes.ErrorMessage,
+                        0u
+                    });
+                    continue;
+                }
+                checkPrewarmAndRootSig("TerrainRVTBake.hlsl", "CSTerrainRVTBake", fmt, desc, compRes);
+            }
+        }
+    }
+
+    // 2. Audit builtin M_TerrainSplat graph (space9 Texture2DArray bindless + instanced + RVT fast path).
+    if (const MaterialGraphDocument* terrainDoc = BuiltinMasterMaterials::FindBuiltin(BuiltinMasterMaterials::kTerrainSplat)) {
+        for (const RHI::RHIShaderFormat fmt : kFormats) {
+            const RHI::RHIType backendType = (fmt == RHI::RHIShaderFormat::SPIRV)
+                ? RHI::RHIType::Vulkan : RHI::RHIType::Direct3D12;
+            const char* backendTag = (fmt == RHI::RHIShaderFormat::SPIRV) ? "vulkan" : "dx12";
+            MaterialGraphDiagnostic diag;
+            std::vector<RHI::RHIShaderCompileDesc> descs;
+            if (!MaterialGraphProgram::EnumerateCompileDescs(
+                    *terrainDoc, fmt, descs, &diag,
+                    MaterialNodeRegistry::Builtins(), MaterialHLSLRegistry::Builtins(), backendType) ||
+                descs.empty()) {
+                outIssues.push_back(M37ShaderAuditIssue{
+                    BuiltinMasterMaterials::kTerrainSplat,
+                    "",
+                    "prewarm_compile_failed",
+                    "Failed enumerating M54 M_TerrainSplat stages (" + std::string(backendTag) + "): " +
+                        diag.Code + ": " + diag.Message,
+                    0u
+                });
+                continue;
+            }
+            for (const RHI::RHIShaderCompileDesc& desc : descs) {
+                const RHI::RHIShaderCompileResult compRes = compiler.Compile(desc);
+                if (!compRes.Success || !compRes.Bytecode.IsValid()) {
+                    outIssues.push_back(M37ShaderAuditIssue{
+                        BuiltinMasterMaterials::kTerrainSplat,
+                        desc.EntryPoint,
+                        "prewarm_compile_failed",
+                        "Failed compiling M54 M_TerrainSplat:" + desc.EntryPoint +
+                            " (" + backendTag + "): " + compRes.ErrorMessage,
+                        0u
+                    });
+                    continue;
+                }
+                checkPrewarmAndRootSig(BuiltinMasterMaterials::kTerrainSplat, desc.EntryPoint, fmt, desc, compRes);
+            }
+        }
+    } else {
+        outIssues.push_back(M37ShaderAuditIssue{
+            BuiltinMasterMaterials::kTerrainSplat,
+            "",
+            "missing_shader",
+            "Missing built-in M_TerrainSplat graph for M54 hardening audit",
+            0u
+        });
     }
 
     return outIssues.empty();

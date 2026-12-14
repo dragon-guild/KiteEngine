@@ -1,0 +1,319 @@
+{
+  "milestone": "M54",
+  "phase": 83,
+  "wave": "Wave5",
+  "scope": "Post-M54 P23 release M50 1M-object 1080p benchmark & shipping export summary",
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 3070",
+    "os": "Windows 11 Pro 10.0.26300",
+    "cpu": "Core i5-13400 (16 logical processors)"
+  },
+  "targets": {
+    "m50_present_p95_ms": 16.67,
+    "m50_present_p99_ms": 25.0,
+    "m50_pump_p99_ms": 2.0,
+    "m50_frames_over_50ms": 0
+  },
+  "shipping_export": {
+    "script": "scripts/verify_runtime_export.py",
+    "cases": [
+      "world_partition",
+      "empty",
+      "vehicle",
+      "spline",
+      "terrain",
+      "project"
+    ],
+    "total_subchecks": 48,
+    "mismatches": 0,
+    "prewarmed_kiteshader_artifacts_per_case": 841,
+    "backends": [
+      "dx12",
+      "vulkan"
+    ],
+    "runtime_shader_cache_misses": 0,
+    "nri_errors": 0,
+    "pass": true
+  },
+  "results": {
+    "vulkan_trial1": {
+      "trial": 1,
+      "measured_frames": 1000,
+      "measured_budgets_pass": false,
+      "forward_transitions": 2,
+      "reverse_transitions": 2,
+      "net_retirements": 19218,
+      "peak_reserved_bytes": 59047884,
+      "present_ms": {
+        "samples": 1000,
+        "p50": 14.8292,
+        "p95": 20.3353,
+        "p99": 23.8275,
+        "max": 44.9563
+      },
+      "owner_ms": {
+        "p50": 11.6929,
+        "p95": 16.7513,
+        "p99": 21.079,
+        "max": 41.5861
+      },
+      "pump_ms": {
+        "samples": 1000,
+        "p50": 0.9689,
+        "p95": 1.6286,
+        "p99": 2.1422,
+        "max": 12.7477
+      },
+      "extract_ms": {
+        "p50": 1.9481,
+        "p95": 3.7058,
+        "p99": 5.2544,
+        "max": 11.6894
+      },
+      "gpu_ms": {
+        "samples": 1000,
+        "p50": 4.7369,
+        "p95": 5.97187,
+        "p99": 6.78518,
+        "max": 8.21168
+      },
+      "over_50ms_frames": 0,
+      "gate_status": {
+        "present_p95_le_16_67": false,
+        "present_p99_le_25_0": true,
+        "pump_p99_le_2_0": false,
+        "over_50ms_eq_0": true
+      },
+      "segments_p95_ms": {
+        "aerial": {
+          "present": 19.01,
+          "owner": 15.68,
+          "extract": 2.18,
+          "pump": 0.02,
+          "gpu": 5.77
+        },
+        "boundary": {
+          "present": 22.71,
+          "owner": 18.94,
+          "extract": 3.76,
+          "pump": 1.9,
+          "gpu": 6.5
+        },
+        "high_speed": {
+          "present": 21.83,
+          "owner": 18.36,
+          "extract": 4.89,
+          "pump": 1.87,
+          "gpu": 6.14
+        },
+        "revisit": {
+          "present": 16.9,
+          "owner": 13.43,
+          "extract": 2.72,
+          "pump": 1.47,
+          "gpu": 5.72
+        },
+        "street": {
+          "present": 19.38,
+          "owner": 16.25,
+          "extract": 2.79,
+          "pump": 1.55,
+          "gpu": 5.89
+        },
+        "teleport": {
+          "present": 16.66,
+          "owner": 13.15,
+          "extract": 2.64,
+          "pump": 1.34,
+          "gpu": 5.87
+        }
+      }
+    },
+    "vulkan_trial2": {
+      "trial": 2,
+      "measured_frames": 1000,
+      "measured_budgets_pass": false,
+      "forward_transitions": 2,
+      "reverse_transitions": 2,
+      "net_retirements": 19390,
+      "peak_reserved_bytes": 59047884,
+      "present_ms": {
+        "samples": 1000,
+        "p50": 14.2592,
+        "p95": 17.7802,
+        "p99": 19.4824,
+        "max": 33.7357
+      },
+      "owner_ms": {
+        "p50": 11.088,
+        "p95": 14.3151,
+        "p99": 15.702,
+        "max": 30.6447
+      },
+      "pump_ms": {
+        "samples": 1000,
+        "p50": 0.9583,
+        "p95": 1.3597,
+        "p99": 1.8653,
+        "max": 6.7582
+      },
+      "extract_ms": {
+        "p50": 1.8431,
+        "p95": 3.4247,
+        "p99": 3.7816,
+        "max": 8.0912
+      },
+      "gpu_ms": {
+        "samples": 1000,
+        "p50": 4.64432,
+        "p95": 5.71613,
+        "p99": 6.15645,
+        "max": 7.09702
+      },
+      "over_50ms_frames": 0,
+      "gate_status": {
+        "present_p95_le_16_67": false,
+        "present_p99_le_25_0": true,
+        "pump_p99_le_2_0": true,
+        "over_50ms_eq_0": true
+      },
+      "segments_p95_ms": {
+        "aerial": {
+          "present": 16.74,
+          "owner": 14.0,
+          "extract": 2.21,
+          "pump": 0.02,
+          "gpu": 5.04
+        },
+        "boundary": {
+          "present": 17.72,
+          "owner": 14.21,
+          "extract": 2.74,
+          "pump": 1.45,
+          "gpu": 5.77
+        },
+        "high_speed": {
+          "present": 18.53,
+          "owner": 14.75,
+          "extract": 3.75,
+          "pump": 1.46,
+          "gpu": 5.92
+        },
+        "revisit": {
+          "present": 15.2,
+          "owner": 12.25,
+          "extract": 2.29,
+          "pump": 1.29,
+          "gpu": 5.51
+        },
+        "street": {
+          "present": 17.19,
+          "owner": 14.52,
+          "extract": 2.05,
+          "pump": 1.25,
+          "gpu": 5.36
+        },
+        "teleport": {
+          "present": 16.57,
+          "owner": 12.42,
+          "extract": 2.57,
+          "pump": 1.35,
+          "gpu": 5.72
+        }
+      }
+    },
+    "d3d12_trial1": {
+      "trial": 1,
+      "measured_frames": 1000,
+      "measured_budgets_pass": false,
+      "forward_transitions": 2,
+      "reverse_transitions": 2,
+      "net_retirements": 19209,
+      "peak_reserved_bytes": 59047884,
+      "present_ms": {
+        "samples": 1000,
+        "p50": 15.7937,
+        "p95": 19.9401,
+        "p99": 22.1047,
+        "max": 39.6494
+      },
+      "owner_ms": {
+        "p50": 15.4265,
+        "p95": 19.5413,
+        "p99": 21.7202,
+        "max": 39.2917
+      },
+      "pump_ms": {
+        "samples": 1000,
+        "p50": 0.9723,
+        "p95": 1.3526,
+        "p99": 1.7657,
+        "max": 2.6458
+      },
+      "extract_ms": {
+        "p50": 2.7145,
+        "p95": 4.5306,
+        "p99": 5.3039,
+        "max": 22.8103
+      },
+      "gpu_ms": {
+        "samples": 1000,
+        "p50": 5.33402,
+        "p95": 6.66829,
+        "p99": 7.14957,
+        "max": 10.2615
+      },
+      "over_50ms_frames": 0,
+      "gate_status": {
+        "present_p95_le_16_67": false,
+        "present_p99_le_25_0": true,
+        "pump_p99_le_2_0": true,
+        "over_50ms_eq_0": true
+      },
+      "segments_p95_ms": {
+        "aerial": {
+          "present": 18.45,
+          "owner": 18.1,
+          "extract": 3.22,
+          "pump": 0.02,
+          "gpu": 5.99
+        },
+        "boundary": {
+          "present": 19.86,
+          "owner": 19.47,
+          "extract": 3.81,
+          "pump": 1.42,
+          "gpu": 6.45
+        },
+        "high_speed": {
+          "present": 20.9,
+          "owner": 20.5,
+          "extract": 5.21,
+          "pump": 1.46,
+          "gpu": 6.95
+        },
+        "revisit": {
+          "present": 17.04,
+          "owner": 16.67,
+          "extract": 3.24,
+          "pump": 1.31,
+          "gpu": 5.76
+        },
+        "street": {
+          "present": 19.16,
+          "owner": 18.69,
+          "extract": 3.48,
+          "pump": 1.22,
+          "gpu": 5.79
+        },
+        "teleport": {
+          "present": 18.6,
+          "owner": 18.21,
+          "extract": 3.54,
+          "pump": 1.41,
+          "gpu": 6.86
+        }
+      }
+    }
+  }
+}

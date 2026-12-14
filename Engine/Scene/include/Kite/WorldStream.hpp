@@ -1,6 +1,8 @@
 #pragma once
 #include <Kite/WorldPartitionSystem.hpp>
 #include <Kite/WorldRecords.hpp>
+#include <Kite/ImageSource.hpp>
+#include <Kite/StaticHLODContainer.hpp>
 
 namespace Kite {
     enum class DestinationState { Pending, Ready, Failed, Cancelled };
@@ -18,8 +20,13 @@ namespace Kite {
         std::string Reason;
     };
     struct WorldProxyRuntime { virtual ~WorldProxyRuntime() = default; };
+    struct WorldProxyPredecoded {
+        StaticHLOD Product;
+        std::array<std::shared_ptr<DecodedImage>, 3> Pages;
+    };
     struct WorldProxyInput {
         mutable std::shared_ptr<WorldProxyRuntime> Runtime;
+        std::shared_ptr<WorldProxyPredecoded> Predecoded;
         std::map<uint64_t,SHA256Digest> Authored;
         std::vector<uint8_t> Mesh;
         std::array<std::vector<uint8_t>,3> Pages;

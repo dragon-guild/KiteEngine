@@ -368,41 +368,16 @@ bool TestTerrainRVTPagePoolCPU() {
         ok &= Check(emptyCheck.empty(), "ConsumePendingTerrainDirtyRects must drain queue");
     }
 
-    // 5. P20 TerrainRVTBake.hlsl DXIL + SPIR-V compilation & <= 64 DWORD root signature check
+    // 5. P23 ShaderPrewarmer::AuditM54HardeningShaders (TerrainRVTBake.hlsl + M_TerrainSplat bindless/RVT DXIL & SPIR-V)
     {
         const std::filesystem::path shaderDir = std::filesystem::path(KITE_SOURCE_DIR) / "Engine/Resources/Shaders";
-        RHIShaderLibrary::Get().SetShaderRootDirectory(shaderDir);
-        if (!RHIShaderCompiler::Get().IsInitialized() && !RHIShaderCompiler::Get().Init()) {
-            ok &= Check(false, "RHIShaderCompiler::Init failed");
-        } else {
-            RHI::LoadedShaderSource loaded{};
-            std::string loadErr;
-            ok &= Check(RHIShaderLibrary::Get().LoadShader("TerrainRVTBake.hlsl", loaded, &loadErr),
-                        "LoadShader TerrainRVTBake.hlsl failed: " + loadErr);
-            if (ok) {
-                for (const RHIShaderFormat fmt : { RHIShaderFormat::DXIL, RHIShaderFormat::SPIRV }) {
-                    RHIShaderCompileDesc cd{};
-                    cd.Source = loaded.Source;
-                    cd.SourcePath = "TerrainRVTBake.hlsl";
-                    cd.EntryPoint = "CSTerrainRVTBake";
-                    cd.Stage = RHIShaderStage::Compute;
-                    cd.Format = fmt;
-                    cd.ShaderModel = "6_0";
-                    cd.HLSLVersion = "2021";
-                    cd.Optimization = true;
-                    cd.EnableVulkanDXLayout = true;
-                    cd.IncludeDirs = loaded.IncludeDirs;
-                    const auto res = RHIShaderCompiler::Get().Compile(cd);
-                    ok &= Check(res.Success && res.Bytecode.IsValid(),
-                                "TerrainRVTBake.hlsl compile failed: " + res.ErrorMessage);
-                    if (res.Success && fmt == RHIShaderFormat::DXIL) {
-                        const uint32_t dwords = ShaderPrewarmer::EstimateD3D12RootSignatureDwords(res.Reflection);
-                        ok &= Check(dwords <= 64u, "TerrainRVTBake root signature exceeded 64 DWORDs");
-                    }
-                }
-            }
-            RHIShaderCompiler::Get().Shutdown();
+        std::vector<M37ShaderAuditIssue> auditIssues;
+        const bool auditOk = ShaderPrewarmer::AuditM54HardeningShaders(shaderDir, auditIssues);
+        for (const auto& issue : auditIssues) {
+            std::cerr << "[M54-AUDIT] " << issue.Filename << ":" << issue.EntryPoint
+                      << " [" << issue.ReasonCode << "] " << issue.Message << "\n";
         }
+        ok &= Check(auditOk && auditIssues.empty(), "ShaderPrewarmer::AuditM54HardeningShaders reported issues");
     }
 
     return ok;

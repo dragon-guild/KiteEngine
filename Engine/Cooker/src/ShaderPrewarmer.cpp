@@ -580,6 +580,9 @@ namespace Kite {
                 } },
                 { "TerrainDeformCS.hlsl", {
                     { "CSDeformTerrainGrid", S::Compute }
+                } },
+                { "TerrainRVTBake.hlsl", {
+                    { "CSTerrainRVTBake", S::Compute }
                 } }
             };
         }
