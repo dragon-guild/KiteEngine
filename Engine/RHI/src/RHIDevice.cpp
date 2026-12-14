@@ -492,10 +492,6 @@ namespace Kite::RHI {
         m_Capabilities.RequiresOwnerThreadForNativeOperations = true;
         // Qualified when RenderWorker starts (M29B-C2.1): MarkRenderWorkerOwnershipActive(true).
         m_Capabilities.SupportsRenderWorkerOwnership = false;
-        // M30-B2.2 Gate Decision (Option A - No Phantom Optimizations): empirical single-thread
-        // RenderWorker recording measures p50 <= 2.86 ms (below the 3.0 ms threshold), so
-        // parallel primary command batching remains disabled to avoid extra queue submit overhead.
-        m_Capabilities.SupportsParallelCommandRecording = false;
         m_Capabilities.HasPlacedResourcePrimitives = m_NRI.Core.CreatePlacedBuffer &&
             m_NRI.Core.CreatePlacedTexture && m_NRI.Core.BindBufferMemory && m_NRI.Core.BindTextureMemory;
         m_Capabilities.HasResourceAliasingFeature = desc.features.resourceAliasing;
@@ -601,8 +597,6 @@ namespace Kite::RHI {
             m_Capabilities.IsEnhancedBarriersSupported ? "YES" : "NO");
         KITE_CORE_INFO("  Render Worker Ownership: {0}",
             m_Capabilities.SupportsRenderWorkerOwnership ? "AVAILABLE" : "UNSUPPORTED");
-        KITE_CORE_INFO("  Parallel Command Recording: {0}",
-            m_Capabilities.SupportsParallelCommandRecording ? "AVAILABLE" : "PROBE REQUIRED");
         KITE_CORE_INFO("  Placed Resource Primitives: {0}; Transient Aliasing: {1}",
             m_Capabilities.HasPlacedResourcePrimitives ? "AVAILABLE" : "UNSUPPORTED",
             m_Capabilities.SupportsTransientResourceAliasing ? "AVAILABLE" : "PROBE REQUIRED");

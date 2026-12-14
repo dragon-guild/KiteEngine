@@ -1,0 +1,61 @@
+{
+  "milestone": 54,
+  "wave": 3,
+  "checkpoint": "P17",
+  "benchmark": "KiteM30OpenWorldTests --no-validation --width 1920 --height 1080",
+  "gpu": "NVIDIA GeForce RTX 3070",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-13400",
+  "decision": "retire_parallel_recording",
+  "thresholdCommandRecordP95Ms": 2.0,
+  "runs": {
+    "frames240": {
+      "d3d12": {
+        "sampleCount": 239,
+        "commandRecordMs": { "p50": 1.885, "p95": 2.14643, "max": 2.6576 },
+        "cpuMs": { "p50": 4.69185, "p95": 5.27621 },
+        "gpuMs": { "valid": 239, "p50": 3.49184, "p95": 3.88049 },
+        "lastFrameSchedulerRecordMs": 1.87,
+        "slowestRecordPass": "FroxelFogPass:0.75ms",
+        "topDrawPassesMs": {
+          "CascadedShadows": 0.12,
+          "SurfaceNormalPrepass": 0.07,
+          "OpaqueAndSky": 0.04,
+          "MotionVectors": 0.02,
+          "combinedDrawPasses": 0.25
+        },
+        "transientAliasingRatio": 1.28157
+      },
+      "vulkan": {
+        "sampleCount": 237,
+        "commandRecordMs": { "p50": 0.84, "p95": 1.08, "max": 2.13 },
+        "cpuMs": { "p50": 3.50, "p95": 4.21 },
+        "gpuMs": { "valid": 237, "p50": 3.43, "p95": 3.89 },
+        "lastFrameSchedulerRecordMs": 0.84,
+        "slowestRecordPass": "ScreenSpaceReflectionPass:0.17ms",
+        "topDrawPassesMs": {
+          "CascadedShadows": 0.13,
+          "OpaqueAndSky": 0.03,
+          "SurfaceNormalPrepass": 0.02,
+          "MotionVectors": 0.02,
+          "combinedDrawPasses": 0.20
+        },
+        "transientAliasingRatio": 1.2842
+      }
+    },
+    "frames64": {
+      "d3d12": {
+        "sampleCount": 63,
+        "commandRecordMs": { "p50": 2.0435, "p95": 6.77852, "max": 9.2665 },
+        "cpuMs": { "p50": 5.1055, "p95": 28.2763 },
+        "gpuMs": { "valid": 63, "p50": 3.79085, "p95": 24.386 }
+      },
+      "vulkan": {
+        "sampleCount": 62,
+        "commandRecordMs": { "p50": 0.9984, "p95": 2.5731, "max": 5.9148 },
+        "cpuMs": { "p50": 3.9089, "p95": 39.8889 },
+        "gpuMs": { "valid": 62, "p50": 3.9236, "p95": 37.0052 }
+      }
+    }
+  },
+  "rationale": "Vulkansteady-state CommandRecordMs p95 is 1.08 ms (46% below 2.0 ms). On D3D12 (p50=1.885 ms, p95=2.146 ms), all multi-draw geometry passes combined consume only 0.25 ms CPU; the remaining +0.75 ms over Vulkan is WDDM mid-frame AsyncCompute queue submission in FroxelFogPass (0.75 ms, 0 draw calls), which secondary command-list ParallelRecording cannot reduce and would worsen via worker synchronization and submit overhead. Dead RHIParallelRecording and ParallelRecording policy scaffolding are therefore retired cleanly."
+}

@@ -278,7 +278,7 @@ namespace Kite::Passes {
                 activeFogCBV,
                 fs.ActiveForwardDDGICBV,
                 b.ForwardPass->GetDefaultInstanceBuffer().GetCBV(),
-                b.ForwardPass->GetForwardOcclusionDescriptorSet(),
+                b.ForwardPass->GetDDGICaptureOcclusionSet(),
                 activeFogSet,
                 fs.Skinning.ForwardSkinningSet,
                 fs.Skinning.DrawConstantsCBV,

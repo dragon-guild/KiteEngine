@@ -863,8 +863,8 @@ namespace Kite::Passes {
                                         }
                                     }
                                     if (!descriptor && address.RegisterSpace == 4) {
-                                        if (address.RegisterIndex == 0) descriptor = (!safePrepassSpace4 && ctx.UseGTAO) ? ctx.GTAOResolvedSRV : RHIMaterial::GetDefaultWhiteTexture()->GetSRV();
-                                        else if (address.RegisterIndex == 1) descriptor = (!safePrepassSpace4 && ctx.UseGTAO && ctx.OpaqueSceneDepth) ? ctx.OpaqueSceneDepth->GetSRV() : RHIMaterial::GetDefaultWhiteTexture()->GetSRV();
+                                        if (address.RegisterIndex == 0) descriptor = (!safePrepassSpace4 && !transparent && ctx.UseGTAO) ? ctx.GTAOResolvedSRV : RHIMaterial::GetDefaultWhiteTexture()->GetSRV();
+                                        else if (address.RegisterIndex == 1) descriptor = (!safePrepassSpace4 && !transparent && ctx.UseGTAO && ctx.OpaqueSceneDepth) ? ctx.OpaqueSceneDepth->GetSRV() : RHIMaterial::GetDefaultWhiteTexture()->GetSRV();
                                         else if (address.RegisterIndex == 6) descriptor = ctx.AreaLightLTC ? ctx.AreaLightLTC->GetSRV() : nullptr;
                                         else if (address.RegisterIndex == 7) descriptor = ctx.UseDDGI ? ctx.DDGIIrradianceSRV : RHIMaterial::GetDefaultWhiteTexture()->GetSRV();
                                         else if (address.RegisterIndex == 8) descriptor = ctx.UseDDGI ? ctx.DDGIDistanceSRV : RHIMaterial::GetDefaultWhiteTexture()->GetSRV();

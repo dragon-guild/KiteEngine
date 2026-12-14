@@ -41,7 +41,6 @@ add_library(KiteRHI OBJECT
     src/RHIBindless.cpp
     src/RHIBindless_Materials.cpp
     src/RHILight.cpp
-    src/RHIParallelRecording.cpp
     src/RHITransientResources.cpp
     src/RHITransientAliasing.cpp
     src/RHIGPUBreadcrumbs.cpp

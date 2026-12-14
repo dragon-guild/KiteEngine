@@ -19,7 +19,6 @@ namespace Kite {
         }
 
         RendererCapabilities BuildCapabilitiesFromPolicy(const RenderBackendPolicy& policy,
-                                                         bool supportsParallelCommandRecording,
                                                          bool supportsCompute,
                                                          bool supportsAsyncCompute,
                                                          uint32_t rayTracingTier,
@@ -62,7 +61,6 @@ namespace Kite {
             caps.SupportsProjectedDecals = policy.Supports(BackendFeature::ProjectedDecals);
             caps.SupportsOctahedralProbes = policy.Supports(BackendFeature::OctahedralProbes);
             caps.SupportsWireframeMode = false;
-            (void)supportsParallelCommandRecording;
             caps.AdvancedFeatureDiagnostic = supportsAsyncCompute
                 ? "Hardware asynchronous compute & copy queues active (M30 Tier-A production pipeline)."
                 : "Asynchronous compute fell back to single-queue graphics submission (M30 Tier-C fallback).";
@@ -73,7 +71,7 @@ namespace Kite {
 
     RendererCapabilities QueryRendererCapabilities(RendererBackendType backend) {
         const auto policy = RenderBackendPolicy::FromBackend(backend);
-        return BuildCapabilitiesFromPolicy(policy, false, policy.Supports(BackendFeature::Compute), false,
+        return BuildCapabilitiesFromPolicy(policy, policy.Supports(BackendFeature::Compute), false,
                                            0u, false, false, false);
     }
 
@@ -81,7 +79,6 @@ namespace Kite {
                                                      const RenderBackendPolicy& policy) {
         return BuildCapabilitiesFromPolicy(
             policy,
-            deviceCaps.SupportsParallelCommandRecording,
             policy.Supports(BackendFeature::Compute) || deviceCaps.SupportsComputeShaders,
             deviceCaps.SupportsAsyncCompute,
             deviceCaps.RayTracingTier,

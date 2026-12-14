@@ -62,7 +62,6 @@ namespace Kite::RHI {
         // engine feature until its ownership and validation contract is proven.
         bool RequiresOwnerThreadForNativeOperations = true;
         bool SupportsRenderWorkerOwnership = false; // enabled only after the C11-03 native worker probe
-        bool SupportsParallelCommandRecording = false; // enabled only after C11-04 probe
         bool SupportsPlacedResources = false;
         bool SupportsTransientResourceAliasing = false; // enabled only after the C11-05 graph/barrier probe
         bool HasPlacedResourcePrimitives = false;

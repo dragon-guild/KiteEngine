@@ -421,16 +421,6 @@ namespace Kite {
             addSeqPass("UnderwaterPost", std::move(uwUses));
         }
 
-        if (tp.ResGTAOResolved != kInvalidTRes) {
-            std::vector<TGraph::Use> tfUses{
-                { tp.ResGTAOResolved, TUsage::ShaderResource, TAccess::Read }
-            };
-            if (lt.UseGTAO && tp.ResOpaqueDepth != kInvalidTRes) {
-                tfUses.push_back({ tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read });
-            }
-            addSeqPass("TransparentForward", std::move(tfUses));
-        }
-
         if (pp.UseAutoExposure && !base.UseToneMap && !base.UseFXAA && tp.ResOpaqueColor != kInvalidTRes) {
             addSeqPass("AutoExposureCopy", { { tp.ResOpaqueColor, TUsage::CopyDest, TAccess::Write, TLoad::None } });
             addSeqPass("AutoExposureHistogram", { { tp.ResOpaqueColor, TUsage::ShaderResource, TAccess::Read } });

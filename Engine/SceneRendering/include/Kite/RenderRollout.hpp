@@ -5,14 +5,14 @@
 
 namespace Kite {
     struct RenderFeatureRequests {
-        bool Worker = true, ParallelRecording = false, TransientAliasing = true;
+        bool Worker = true, TransientAliasing = true;
         bool AllowFallback = true;
         bool operator==(const RenderFeatureRequests&) const = default;
     };
     struct RenderProductRollout {
         RenderFeatureRequests Requested;
         bool CanStart = true, FellBack = false;
-        bool Worker = true, ParallelRecording = false, TransientAliasing = true;
+        bool Worker = true, TransientAliasing = true;
         std::vector<std::string> Reasons;
         std::string Summary;
     };

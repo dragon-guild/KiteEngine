@@ -21,8 +21,6 @@ namespace Kite {
                 if (valid) candidate.Worker = value == "worker";
             } else if (arg.starts_with("--render-worker=")) {
                 valid = toggle(arg.substr(std::string_view("--render-worker=").size()), candidate.Worker);
-            } else if (arg.starts_with("--render-parallel-recording=")) {
-                valid = toggle(arg.substr(std::string_view("--render-parallel-recording=").size()), candidate.ParallelRecording);
             } else if (arg.starts_with("--render-transient-aliasing=")) {
                 valid = toggle(arg.substr(std::string_view("--render-transient-aliasing=").size()), candidate.TransientAliasing);
             } else if (arg.starts_with("--render-")) valid = false;
@@ -34,15 +32,12 @@ namespace Kite {
         RenderProductRollout result; result.Requested = requests;
         result.Worker = requests.Worker;
         result.TransientAliasing = requests.TransientAliasing;
-        result.ParallelRecording = false;
-        if (requests.ParallelRecording) result.Reasons.push_back("Product native parallel recording is deferred: awaiting Wave 3 CommandRecordMs evaluation.");
-        result.CanStart = result.Reasons.empty() || requests.AllowFallback;
-        result.FellBack = !result.Reasons.empty() && requests.AllowFallback;
+        result.CanStart = true;
+        result.FellBack = false;
         result.Summary = "RENDER_PRODUCT_POLICY";
         result.Summary += result.Worker ? " mode=pipelined worker=on" : " mode=synchronous worker=off";
-        result.Summary += " parallel_recording=off";
         result.Summary += result.TransientAliasing ? " transient_aliasing=on" : " transient_aliasing=off";
-        result.Summary += result.CanStart ? result.FellBack ? " fallback=explicit" : " fallback=none" : " startup=rejected";
+        result.Summary += " fallback=none";
         return result;
     }
 }
