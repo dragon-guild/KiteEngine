@@ -266,7 +266,7 @@ namespace Kite {
             void RegisterPhasePasses(RenderFrameSchedulePhase phase,
                                      RenderFeatureContext& ctx,
                                      RenderPassScheduler& scheduler) override {
-                if (phase != RenderFrameSchedulePhase::CameraIndirectAndPreOpaque) {
+                if (phase != RenderFrameSchedulePhase::EarlyLightingCull) {
                     return;
                 }
                 auto* bs = ctx.Blackboard ? ctx.Blackboard->Find<BlackboardSceneBindings>() : nullptr;

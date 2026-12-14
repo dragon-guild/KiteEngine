@@ -151,6 +151,7 @@ namespace Kite::Passes {
         bool DeferOpaqueBatchPrep = false;
         bool OpaqueBatchesPrepared = false;
         uint32_t OpaqueBatchPrepCount = 0u;
+        std::string SurfaceNormalBatchDeclaredPass;
         RHI::RHITexture* Stage1ReceiverGeomNormal = nullptr;
         RHI::RHITexture* Stage1ReceiverLayerMask = nullptr;
         RenderGraph::Resource Stage1ReceiverGeomNormalRes = UINT32_MAX;

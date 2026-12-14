@@ -486,7 +486,9 @@ namespace Kite::Passes {
                                                    bool preserveNormal,
                                                    RenderGraph::Resource decalDBufferBaseColor,
                                                    RenderGraph::Resource decalDBufferNormal,
-                                                   RenderGraph::Resource decalDBufferRoughMetal) {
+                                                   RenderGraph::Resource decalDBufferRoughMetal,
+                                                   RenderGraph::Resource terrainRVTAlbedoRough,
+                                                   RenderGraph::Resource terrainRVTNormalORM) {
         using Layout = RHIResourceLayout;
         using Access = RenderGraph::Access;
         using Load = RenderGraph::Load;
@@ -503,7 +505,13 @@ namespace Kite::Passes {
         if (decalDBufferRoughMetal != UINT32_MAX) {
             uses.push_back({ decalDBufferRoughMetal, Layout::ShaderResource });
         }
-        graph.AddPass(passName, std::move(uses));
+        std::vector<std::string> afterPasses;
+        if (terrainRVTAlbedoRough != UINT32_MAX && terrainRVTNormalORM != UINT32_MAX) {
+            uses.push_back({ terrainRVTAlbedoRough, Layout::ShaderResource });
+            uses.push_back({ terrainRVTNormalORM, Layout::ShaderResource });
+            afterPasses.emplace_back("TerrainRVTBake");
+        }
+        graph.AddPass(passName, std::move(uses), std::move(afterPasses));
     }
 
     bool GeometrySurfacePass::PrepareSurfaceNormal(RenderGraph& graph,

@@ -670,6 +670,11 @@ namespace Kite::Passes {
             }
             fs.OpaqueBatchesPrepared = true;
             ++fs.OpaqueBatchPrepCount;
+            if (!fs.SurfaceNormalBatchDeclaredPass.empty()) {
+                if (!SceneDrawListBuilder::DeclareOpaqueBatches(*context.Graph, fs.SurfaceNormalBatchDeclaredPass, fs.DrawList)) {
+                    return RenderPassResult::Failed("VisBufferDAGSelect: SurfaceNormal batch re-declare failed");
+                }
+            }
         }
 
         if (fs.World) {

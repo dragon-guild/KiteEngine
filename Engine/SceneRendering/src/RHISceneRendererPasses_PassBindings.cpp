@@ -163,6 +163,7 @@ namespace Kite {
         fs.DeferOpaqueBatchPrep = vis.UseVisibilityBuffer;
         fs.OpaqueBatchesPrepared = false;
         fs.OpaqueBatchPrepCount = 0u;
+        fs.SurfaceNormalBatchDeclaredPass.clear();
         fs.ClearStage1Targets = vis.UseDecals && !vis.UseVisibilityBuffer;
         viewCtx.Diagnostics().SetEffectiveRoute(BuildEffectiveRouteReport(
             m_LastEffectiveViewRoute,

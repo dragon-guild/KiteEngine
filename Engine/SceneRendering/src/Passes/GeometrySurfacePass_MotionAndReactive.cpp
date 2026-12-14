@@ -501,13 +501,18 @@ namespace Kite::Passes {
                     });
                 }
                 const bool sampleDecals = !f.ClearDepth && f.FrameState && f.FrameState->UseDecals;
+                const bool rvtActive = f.FrameState && f.FrameState->TerrainRVT.Active &&
+                    f.FrameState->TerrainRVT.AlbedoRoughRes != UINT32_MAX &&
+                    f.FrameState->TerrainRVT.NormalORMRes != UINT32_MAX;
                 DeclareSurfaceNormal(graph, f.SurfaceNormalPassName,
                                      f.ClearDepth ? f.TargetDepth : f.SceneDepth,
                                      f.SurfaceNormal, f.ClearDepth,
                                      f.PreserveExistingNormal || f.CopyReceiverNormal,
                                      sampleDecals ? f.FrameState->DecalDBufferBaseColorRes : UINT32_MAX,
                                      sampleDecals ? f.FrameState->DecalDBufferNormalRes : UINT32_MAX,
-                                     sampleDecals ? f.FrameState->DecalDBufferRoughMetalRes : UINT32_MAX);
+                                     sampleDecals ? f.FrameState->DecalDBufferRoughMetalRes : UINT32_MAX,
+                                     rvtActive ? f.FrameState->TerrainRVT.AlbedoRoughRes : UINT32_MAX,
+                                     rvtActive ? f.FrameState->TerrainRVT.NormalORMRes : UINT32_MAX);
                 break;
             }
             case GeometrySurfaceMode::MotionVectors:
@@ -565,6 +570,18 @@ namespace Kite::Passes {
         recorder.Reset(&context);
         switch (f.Mode) {
             case GeometrySurfaceMode::SurfaceNormals:
+                if (f.FrameState && !f.FrameState->OpaqueBatchesPrepared && f.FrameState->DrawListBuilder && context.View) {
+                    SceneDrawListBuilder::SortOpaqueQueue(f.FrameState->DrawList);
+                    if (!f.FrameState->DrawListBuilder->PrepareOpaqueBatches(*context.View, f.FrameState->DrawList)) {
+                        return RenderPassResult::Failed("GeometrySurfacePass: opaque batch preparation failed");
+                    }
+                    f.FrameState->OpaqueBatchesPrepared = true;
+                    ++f.FrameState->OpaqueBatchPrepCount;
+                }
+                if (f.FrameState) {
+                    f.FrameState->SurfaceNormalBatchDeclaredPass =
+                        f.SurfaceNormalPassName ? f.SurfaceNormalPassName : "";
+                }
                 if (f.RenderParticles && f.VFXPass && f.FrameState &&
                     context.World && context.World->VFX.HasOpaqueMeshes()) {
                     std::string vfxErr;

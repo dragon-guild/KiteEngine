@@ -52,6 +52,7 @@ namespace Kite::Passes {
 
     bool SceneDrawListBuilder::PrepareOpaqueBatches(ViewContext& viewCtx, SceneDrawList& list) {
         list.OpaqueBatches.clear();
+        m_BindlessIndirectArgCursor = 0u;
         list.Stats.OpaqueBatchCount = 0;
         list.Stats.OpaqueInstancedDrawsSaved = 0;
         list.Stats.BindlessCustomBatchedDrawCalls = 0;
