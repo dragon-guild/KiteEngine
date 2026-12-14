@@ -4427,3 +4427,26 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM54BindlessMaterialAndTerrainTests_GPU PROPERTIES LABELS "m54;material;terrain;gpu;validation" TIMEOUT 360)
+
+add_executable(KiteM54RenderPolicyAndAliasingTests
+    src/Test_M54RenderPolicyAndAliasing.cpp
+)
+target_link_libraries(KiteM54RenderPolicyAndAliasingTests PRIVATE Kite::Engine)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM54RenderPolicyAndAliasingTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM54RenderPolicyAndAliasingTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM54RenderPolicyAndAliasingTests
+    COMMAND KiteM54RenderPolicyAndAliasingTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM54RenderPolicyAndAliasingTests PROPERTIES LABELS "m54;renderer;policy;cpu" TIMEOUT 120)
+add_test(
+    NAME KiteM54RenderPolicyAndAliasingTests_GPU
+    COMMAND KiteM54RenderPolicyAndAliasingTests --gpu
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM54RenderPolicyAndAliasingTests_GPU PROPERTIES LABELS "m54;renderer;policy;aliasing;gpu;validation" TIMEOUT 360)

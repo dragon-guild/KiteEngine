@@ -1,0 +1,29 @@
+{
+  "milestone": 54,
+  "wave": 3,
+  "checkpoint": "P18",
+  "backends": [
+    {
+      "backend": "Direct3D12",
+      "passed": true,
+      "res1080p": { "unaliasedBytes": 133038080, "aliasedBytes": 79626240, "savingsPct": 40.1478, "aliasEvents": 13, "parityPsnrDb": 72.5195 },
+      "res1440p": { "unaliasedBytes": 233439232, "aliasedBytes": 141557760, "savingsPct": 39.3599, "aliasEvents": 13, "parityPsnrDb": 73.8644 },
+      "soakFrames": 1000,
+      "soakSteadyVramDeltaBytes": 0,
+      "deviceLostRecoveryEpoch1": 3,
+      "deviceLostRecoveryEpoch2": 4,
+      "nriErrorCount": 0
+    },
+    {
+      "backend": "Vulkan",
+      "passed": true,
+      "res1080p": { "unaliasedBytes": 133976064, "aliasedBytes": 79626240, "savingsPct": 40.5668, "aliasEvents": 13, "parityPsnrDb": 73.1560 },
+      "res1440p": { "unaliasedBytes": 233687040, "aliasedBytes": 141557760, "savingsPct": 39.4242, "aliasEvents": 13, "parityPsnrDb": 74.2169 },
+      "soakFrames": 1000,
+      "soakSteadyVramDeltaBytes": 0,
+      "deviceLostRecoveryEpoch1": 7,
+      "deviceLostRecoveryEpoch2": 8,
+      "nriErrorCount": 0
+    }
+  ]
+}
