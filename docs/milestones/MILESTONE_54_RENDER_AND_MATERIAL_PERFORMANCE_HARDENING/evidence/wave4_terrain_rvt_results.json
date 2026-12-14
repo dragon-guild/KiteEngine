@@ -1,0 +1,33 @@
+{
+  "resolution": "2560x1440",
+  "terrain_layers": 8,
+  "gtao_enabled": false,
+  "backends": {
+    "D3D12": {
+      "parity_8layer_1440p_psnr_db": 46.6631,
+      "teleport_frame0_psnr_db": 48.8743,
+      "sculpt_refresh_psnr_db": 44.9992,
+      "sculpt_delta_psnr_db": 13.9139,
+      "orbit_vram_growth_bytes": 0,
+      "teleport_bake_gpu_ms": 0.031744,
+      "steady_opaque_and_sky_gpu_ms": 0.826581,
+      "steady_bake_gpu_ms": 0,
+      "direct_splat_opaque_and_sky_gpu_ms": 1.42438,
+      "batched_draws": 1,
+      "collapsed_draws": 4
+    },
+    "Vulkan": {
+      "parity_8layer_1440p_psnr_db": 46.6631,
+      "teleport_frame0_psnr_db": 48.8743,
+      "sculpt_refresh_psnr_db": 44.9991,
+      "sculpt_delta_psnr_db": 13.9139,
+      "orbit_vram_growth_bytes": 0,
+      "teleport_bake_gpu_ms": 0.024224,
+      "steady_opaque_and_sky_gpu_ms": 0.851095,
+      "steady_bake_gpu_ms": 0,
+      "direct_splat_opaque_and_sky_gpu_ms": 1.94158,
+      "batched_draws": 1,
+      "collapsed_draws": 4
+    }
+  }
+}

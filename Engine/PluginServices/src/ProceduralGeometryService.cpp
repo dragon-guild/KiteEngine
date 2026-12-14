@@ -138,7 +138,7 @@ void InitProceduralGeometryService(PluginServiceSession::State& state) {
         auto* bucket = EnsureOwnerProceduralBucket(*st, *scene, owner);
         if (!bucket) return SDK::ProceduralGeometryStatus::InactiveScope;
 
-        const std::uint64_t proxyId = scene->NextProceduralProxyId++;
+        const std::uint64_t proxyId = PluginScene::AllocateUniquePluginResourceId();
         StoredProceduralProxy proxy;
         proxy.ProxyId = proxyId;
         proxy.EntityHandle = desc->AttachedEntity.Entity;
@@ -229,7 +229,7 @@ void InitProceduralGeometryService(PluginServiceSession::State& state) {
         auto* bucket = EnsureOwnerProceduralBucket(*st, *scene, owner);
         if (!bucket) return SDK::ProceduralGeometryStatus::InactiveScope;
 
-        const std::uint64_t assignedId = (textureId != 0ull) ? textureId : scene->NextProceduralTextureId++;
+        const std::uint64_t assignedId = (textureId != 0ull) ? textureId : PluginScene::AllocateUniquePluginResourceId();
         auto& tex = bucket->Textures[assignedId];
         tex.TextureId = assignedId;
         tex.Width = desc->Width;
@@ -274,7 +274,7 @@ void InitProceduralGeometryService(PluginServiceSession::State& state) {
         auto* bucket = EnsureOwnerProceduralBucket(*st, *scene, owner);
         if (!bucket) return SDK::ProceduralGeometryStatus::InactiveScope;
 
-        const std::uint64_t assignedId = (textureId != 0ull) ? textureId : scene->NextProceduralTextureId++;
+        const std::uint64_t assignedId = (textureId != 0ull) ? textureId : PluginScene::AllocateUniquePluginResourceId();
         auto& tex = bucket->Textures[assignedId];
         tex.TextureId = assignedId;
         tex.Width = 0;
@@ -478,10 +478,7 @@ void InitProceduralGeometryService(PluginServiceSession::State& state) {
         OwnerProceduralBucket* bucket = EnsureOwnerProceduralBucket(*st, *scene, owner);
         if (!bucket) return SDK::ProceduralGeometryStatus::InactiveScope;
 
-        const std::uint64_t assignedId = (batchId != 0u) ? batchId : scene->NextInstancedBatchId++;
-        if (batchId != 0u && assignedId >= scene->NextInstancedBatchId) {
-            scene->NextInstancedBatchId = assignedId + 1u;
-        }
+        const std::uint64_t assignedId = (batchId != 0u) ? batchId : PluginScene::AllocateUniquePluginResourceId();
 
         StoredInstancedBatch stored{};
         if (const auto prev = bucket->InstancedBatches.find(assignedId); prev != bucket->InstancedBatches.end()) {
@@ -642,7 +639,7 @@ void InitProceduralGeometryService(PluginServiceSession::State& state) {
         auto* bucket = EnsureOwnerProceduralBucket(*st, *scene, owner);
         if (!bucket) return SDK::ProceduralGeometryStatus::InactiveScope;
 
-        const std::uint64_t resolvedId = (waterId != 0ull) ? waterId : scene->NextWaterBodyId++;
+        const std::uint64_t resolvedId = (waterId != 0ull) ? waterId : PluginScene::AllocateUniquePluginResourceId();
         StoredWaterBody body;
         body.WaterId = resolvedId;
         body.EntityHandle = desc->EntityHandle;
@@ -766,7 +763,7 @@ void InitProceduralGeometryService(PluginServiceSession::State& state) {
         auto* bucket = EnsureOwnerProceduralBucket(*st, *scene, owner);
         if (!bucket) return SDK::ProceduralGeometryStatus::InactiveScope;
 
-        const std::uint64_t resolvedId = (clipmapId != 0ull) ? clipmapId : scene->NextTerrainClipmapId++;
+        const std::uint64_t resolvedId = (clipmapId != 0ull) ? clipmapId : PluginScene::AllocateUniquePluginResourceId();
         StoredTerrainClipmap dst;
         dst.ClipmapId = resolvedId;
         dst.EntityHandle = desc->EntityHandle;

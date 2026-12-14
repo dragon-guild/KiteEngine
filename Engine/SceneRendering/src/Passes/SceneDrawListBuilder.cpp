@@ -3,6 +3,7 @@
 #include <Kite/Profiler.hpp>
 #include <array>
 #include <cmath>
+#include <iostream>
 #include <unordered_map>
 
 namespace Kite::Passes {
@@ -546,6 +547,12 @@ namespace Kite::Passes {
                         }
                     }
                     diagnostic(selected.Diagnostic);
+                    if (!selected.Generation || !selected.Generation->Native) {
+                        std::cerr << "[DIAG-BQ] SelectMaterialGraph failed path=" << mat.MaterialPath
+                                  << " gen=" << (bool)selected.Generation
+                                  << " native=" << (selected.Generation && selected.Generation->Native)
+                                  << " diag=" << selected.Diagnostic << "\n";
+                    }
                     if (selected.Generation && selected.Generation->Native) {
                         const auto& generation = *selected.Generation;
                         if (isSkinned && (!generation.Native->HasSkinnedPass || !generation.Native->SkinnedPipelineLayout ||
@@ -706,6 +713,8 @@ namespace Kite::Passes {
                                     mat.ProceduralTextureOverrides, mat.GraphTextureOverrides);
                                 if (auto* surface = std::get_if<ResolvedShaderSurface>(&resolved)) {
                                     if (surface->Surface.Fallback) {
+                                        std::cerr << "[DIAG-BQ] ResolveSurface Fallback path=" << mat.MaterialPath
+                                                  << " diag=" << surface->Surface.Diagnostic << "\n";
                                         item.Surface.Fallback = true;
                                         item.Surface.UnsupportedFeatures = surface->Surface.UnsupportedFeatures;
                                         item.Surface.Diagnostic = surface->Surface.Diagnostic;
@@ -730,6 +739,8 @@ namespace Kite::Passes {
                                     }
                                 } else {
                                     const auto& error = std::get<MaterialBindingError>(resolved);
+                                    std::cerr << "[DIAG-BQ] ResolveSurface Error path=" << mat.MaterialPath
+                                              << " code=" << error.Code << " msg=" << error.Message << "\n";
                                     item.Surface.Fallback = true;
                                     item.Surface.Evaluation = SurfaceEvaluation::BuiltIn;
                                     item.Surface.ShaderGeneration = 0;
@@ -887,6 +898,7 @@ namespace Kite::Passes {
                 item.DiagnosticEntity = entityID;
                 item.SubsurfaceObjectKey = actorSubsurfaceKey;
                 item.StableUUID = meshInst.StableUUID;
+                item.SubInstanceKey = meshInst.SubInstanceKey;
                 item.Mesh = mesh;
                 item.LODIndex = selectedLOD;
                 item.DecalReceiverMask = meshInst.DecalReceiverMask;

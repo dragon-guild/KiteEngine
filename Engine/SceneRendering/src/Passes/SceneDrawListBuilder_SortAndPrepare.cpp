@@ -643,7 +643,7 @@ namespace Kite::Passes {
                         if (!PrepareBindlessCustomParamBlock(
                                 generation, bindlessIndices.Tex, bindlessIndices.Smp, item.PackedConstants,
                                 !item.TextureRequests.empty(), item.DiagnosticEntity, item.SubmeshIndex,
-                                item.StableUUID, item.BindlessParamByteOffset, needHeapFlush,
+                                item.StableUUID, item.SubInstanceKey, item.BindlessParamByteOffset, needHeapFlush,
                                 ctx.TerrainRVTActive ? &ctx.TerrainRVTParams : nullptr,
                                 ctx.TerrainRVTActive ? &ctx.TerrainRVTOriginAndBorder : nullptr)) {
                             return false;
@@ -657,7 +657,7 @@ namespace Kite::Passes {
                             0u);
                         if (!PrepareBindlessCustomInstanceRecord(
                                 instRec, generation.GenerationID, item.DiagnosticEntity, item.SubmeshIndex,
-                                item.StableUUID, item.DrawResourceIndex,
+                                item.StableUUID, item.SubInstanceKey, item.DrawResourceIndex,
                                 item.BindlessInstanceRecordByteOffset, needHeapFlush)) {
                             return false;
                         }

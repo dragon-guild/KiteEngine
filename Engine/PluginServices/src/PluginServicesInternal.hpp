@@ -659,11 +659,11 @@ public:
     mutable bool OrderDirty = true;
     std::unordered_map<std::uint64_t, OwnerDebugBucket> DebugBuckets;
     std::unordered_map<std::uint64_t, OwnerProceduralBucket> ProceduralBuckets;
-    std::uint64_t NextProceduralProxyId = 1;
-    std::uint64_t NextProceduralTextureId = 1;
-    std::uint64_t NextInstancedBatchId = 1;
-    std::uint64_t NextWaterBodyId = 1;
-    std::uint64_t NextTerrainClipmapId = 1;
+
+    static std::uint64_t AllocateUniquePluginResourceId() noexcept {
+        static std::atomic<std::uint64_t> s_NextId{ 1ull };
+        return s_NextId.fetch_add(1ull, std::memory_order_relaxed);
+    }
     bool Running = false, Faulted = false;
     unsigned Transactions = 0;
 

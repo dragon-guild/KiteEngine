@@ -22,7 +22,12 @@ namespace Kite::Detail::SceneExtract {
                                            std::shared_ptr<const RHI::RHITexture>& outTex) {
         const ProceduralTextureCacheKey key{ pt.OwnerId, pt.TextureId };
         auto& cached = gpuCache.Textures[key];
-        if (!cached.Texture || !cached.Texture->IsValid() || cached.ContentRevision != pt.ContentRevision) {
+        const bool metadataChanged =
+            cached.Width != pt.Width || cached.Height != pt.Height ||
+            cached.ArrayLayers != pt.ArrayLayers || cached.Format != pt.Format ||
+            cached.SRGB != pt.SRGB;
+        if (!cached.Texture || !cached.Texture->IsValid() || metadataChanged ||
+            cached.ContentRevision != pt.ContentRevision) {
             bool patchedInPlace = false;
             const bool compatibleTex =
                 cached.MutableTexture && cached.MutableTexture->IsValid() &&

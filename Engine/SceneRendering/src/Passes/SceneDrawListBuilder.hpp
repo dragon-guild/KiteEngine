@@ -96,6 +96,7 @@ namespace Kite::Passes {
         uint32_t SkinFlags = 0;
         uint32_t WorldMeshIndex = UINT32_MAX;
         UUID StableUUID = 0;
+        uint64_t SubInstanceKey = 0ull;
         RHI::RHIObjectPushConstants PushConsts;
         glm::vec4 LODDitherParams{ 0.0f };
         glm::mat4 PrevWorldTransform{ 1.0f };
@@ -548,6 +549,7 @@ namespace Kite::Passes {
                                              entt::entity entity,
                                              uint32_t submeshIndex,
                                              UUID stableUUID,
+                                             uint64_t subInstanceKey,
                                              uint32_t& outParamByteOffset,
                                              bool& outNeedsHeapFlush,
                                              const glm::vec4* rvtParamsOverride = nullptr,
@@ -557,6 +559,7 @@ namespace Kite::Passes {
                                                  entt::entity entity,
                                                  uint32_t submeshIndex,
                                                  UUID stableUUID,
+                                                 uint64_t subInstanceKey,
                                                  uint32_t drawFallbackIndex,
                                                  uint32_t& outRecordByteOffset,
                                                  bool& outNeedsHeapFlush);

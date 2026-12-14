@@ -19,13 +19,15 @@ namespace Kite::Passes {
                                            entt::entity entity,
                                            uint32_t submeshIndex,
                                            UUID stableUUID,
+                                           uint64_t subInstanceKey,
                                            uint32_t drawFallbackIndex = 0u) {
             uint64_t key = 14695981039346656037ull;
             RHI::HashCombine64(key, generationID);
             RHI::HashCombine64(key, static_cast<uint64_t>(static_cast<uint32_t>(entity)));
             RHI::HashCombine64(key, static_cast<uint64_t>(submeshIndex));
             RHI::HashCombine64(key, static_cast<uint64_t>(stableUUID));
-            if (entity == entt::null && stableUUID == 0u) {
+            RHI::HashCombine64(key, subInstanceKey);
+            if (entity == entt::null && stableUUID == 0u && subInstanceKey == 0ull) {
                 RHI::HashCombine64(key, static_cast<uint64_t>(drawFallbackIndex));
             }
             return key;
@@ -136,6 +138,7 @@ namespace Kite::Passes {
                                                                entt::entity entity,
                                                                uint32_t submeshIndex,
                                                                UUID stableUUID,
+                                                               uint64_t subInstanceKey,
                                                                uint32_t& outParamByteOffset,
                                                                bool& outNeedsHeapFlush,
                                                                const glm::vec4* rvtParamsOverride,
@@ -200,7 +203,7 @@ namespace Kite::Passes {
             }
         }
 
-        const uint64_t key = MakeBindlessParamCacheKey(generation.GenerationID, entity, submeshIndex, stableUUID);
+        const uint64_t key = MakeBindlessParamCacheKey(generation.GenerationID, entity, submeshIndex, stableUUID, subInstanceKey);
         return PrepareCachedHeapBlock(
             m_BindlessParamBlockCache, bindlessReg, m_BindlessParamFrameSeq,
             key, dst, payloadBytes, outParamByteOffset, outNeedsHeapFlush);
@@ -211,6 +214,7 @@ namespace Kite::Passes {
                                                                    entt::entity entity,
                                                                    uint32_t submeshIndex,
                                                                    UUID stableUUID,
+                                                                   uint64_t subInstanceKey,
                                                                    uint32_t drawFallbackIndex,
                                                                    uint32_t& outRecordByteOffset,
                                                                    bool& outNeedsHeapFlush) {
@@ -230,7 +234,7 @@ namespace Kite::Passes {
             m_BindlessParamCacheInitGen = initGen;
         }
 
-        const uint64_t key = MakeBindlessParamCacheKey(generationID, entity, submeshIndex, stableUUID, drawFallbackIndex);
+        const uint64_t key = MakeBindlessParamCacheKey(generationID, entity, submeshIndex, stableUUID, subInstanceKey, drawFallbackIndex);
         return PrepareCachedHeapBlock(
             m_BindlessInstanceRecordCache, bindlessReg, m_BindlessParamFrameSeq,
             key, &record, sizeof(record), outRecordByteOffset, outNeedsHeapFlush);
@@ -405,6 +409,7 @@ namespace Kite::Passes {
             RHI::HashCombine64(batchSalt, static_cast<uint64_t>(static_cast<uint32_t>(item.DiagnosticEntity)));
             RHI::HashCombine64(batchSalt, static_cast<uint64_t>(item.SubmeshIndex));
             RHI::HashCombine64(batchSalt, static_cast<uint64_t>(item.StableUUID));
+            RHI::HashCombine64(batchSalt, item.SubInstanceKey);
         }
 
         if (sameMesh) {
