@@ -56,6 +56,8 @@ namespace Kite::Passes {
         RHI::RHITexture* OpaqueDepth = nullptr;
         RHI::RHITexture* OpaqueNormal = nullptr;
         uint32_t& DrawCallCount;
+        RHI::RHITexture* EnvironmentTarget = nullptr;
+        RHI::RHITexture* ResponseTarget = nullptr;
     };
 
     struct PlanarReflectionFrameBinding {
@@ -79,6 +81,8 @@ namespace Kite::Passes {
         RHI::RHITexture* OpaqueDepth = nullptr;
         RHI::RHITexture* OpaqueNormal = nullptr;
         uint32_t* DrawCallCount = nullptr;
+        RHI::RHITexture* EnvironmentTarget = nullptr;
+        RHI::RHITexture* ResponseTarget = nullptr;
     };
 
     class PlanarReflectionPass final : public IRenderPass {

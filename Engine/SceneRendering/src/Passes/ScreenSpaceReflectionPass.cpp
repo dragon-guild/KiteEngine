@@ -476,7 +476,8 @@ namespace Kite::Passes {
                 m_Frame->HiZPass, m_Frame->OpaqueColor, m_Frame->OpaqueDepth, m_Frame->OpaqueNormal,
                 m_Frame->StorageTarget,
                 activeProbe, m_Frame->NeedsColorCopy, m_Frame->NeedsDepthCopy, m_Frame->SSRColorTargets,
-                m_Frame->ViewKey, m_Frame->CameraCut, m_Frame->UnjitteredViewProjZO};
+                m_Frame->ViewKey, m_Frame->CameraCut, m_Frame->UnjitteredViewProjZO,
+                m_Frame->EnvironmentTarget, m_Frame->ResponseTarget};
             if (!Record(*context.Commands, inputs, m_Recorder)) {
                 return RenderPassResult::Failed("ScreenSpaceReflectionPass: recording failed");
             }
@@ -631,8 +632,10 @@ namespace Kite::Passes {
             ++i.DispatchCount;
         }
 
-        auto* environment = i.Targets->Get(RHI::RHIViewTarget::ReflectionEnvironment);
-        auto* response = i.Targets->Get(RHI::RHIViewTarget::ReflectionResponse);
+        auto* environment = i.EnvironmentTarget ? i.EnvironmentTarget
+            : (i.Targets ? i.Targets->Get(RHI::RHIViewTarget::ReflectionEnvironment) : nullptr);
+        auto* response = i.ResponseTarget ? i.ResponseTarget
+            : (i.Targets ? i.Targets->Get(RHI::RHIViewTarget::ReflectionResponse) : nullptr);
         if (!environment || !response) return false;
         if (!m_CurrRadianceTex || !m_CurrMomentsTex || !m_CurrRadianceTex->IsValid() || !m_CurrMomentsTex->IsValid()) {
             return false;

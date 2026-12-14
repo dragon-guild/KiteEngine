@@ -61,7 +61,21 @@ namespace Kite {
                 if (tp.ResOpaqueDepth != kInvalidTRes) {
                     gtaoReadUses.push_back({ tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read });
                 }
+                if (tp.ResGTAO != kInvalidTRes) {
+                    gtaoReadUses.push_back({ tp.ResGTAO, TUsage::Storage, TAccess::Write, TLoad::None });
+                }
                 addSeqPass("Stage1GTAORead", std::move(gtaoReadUses));
+                if (tp.ResGTAO != kInvalidTRes && tp.ResGTAOResolved != kInvalidTRes) {
+                    std::vector<TGraph::Use> upsampleUses{
+                        { tp.ResStage1GeomNormal, TUsage::ShaderResource, TAccess::Read },
+                        { tp.ResGTAO, TUsage::ShaderResource, TAccess::Read },
+                        { tp.ResGTAOResolved, TUsage::Storage, TAccess::Write, TLoad::None }
+                    };
+                    if (tp.ResOpaqueDepth != kInvalidTRes) {
+                        upsampleUses.push_back({ tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read });
+                    }
+                    addSeqPass("Stage1GTAOUpsample", std::move(upsampleUses));
+                }
             }
             if (tp.ResDBufferBaseColor != kInvalidTRes && tp.ResDBufferNormal != kInvalidTRes &&
                 tp.ResDBufferRoughMetal != kInvalidTRes) {
@@ -78,9 +92,38 @@ namespace Kite {
                 addSeqPass("Stage2DecalProject", std::move(s2Uses));
             }
         }
-        if (vis.UseSurfaceNormalPrepass && tp.ResOpaqueDepth != kInvalidTRes) {
-            addSeqPass("PreOpaqueDepthWrite", { { tp.ResOpaqueDepth, TUsage::DepthAttachment, TAccess::Write, TLoad::Clear } });
-            addSeqPass("PreOpaqueDepthRead", { { tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read } });
+        if (vis.UseSurfaceNormalPrepass) {
+            std::vector<TGraph::Use> preNormUses;
+            if (tp.ResOpaqueDepth != kInvalidTRes) {
+                preNormUses.push_back({ tp.ResOpaqueDepth, TUsage::DepthAttachment, TAccess::Write, TLoad::Clear });
+            }
+            if (tp.ResScreenNormal != kInvalidTRes) {
+                preNormUses.push_back({ tp.ResScreenNormal, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear });
+            }
+            addSeqPass("PreOpaqueSurfaceNormal", std::move(preNormUses));
+            if (tp.ResOpaqueDepth != kInvalidTRes) {
+                addSeqPass("PreOpaqueDepthRead", { { tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read } });
+            }
+            if (lt.UseGTAO) {
+                std::vector<TGraph::Use> gtaoCompUses;
+                if (tp.ResScreenNormal != kInvalidTRes) gtaoCompUses.push_back({ tp.ResScreenNormal, TUsage::ShaderResource, TAccess::Read });
+                if (tp.ResOpaqueDepth != kInvalidTRes) gtaoCompUses.push_back({ tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read });
+                if (tp.ResGTAO != kInvalidTRes) gtaoCompUses.push_back({ tp.ResGTAO, TUsage::Storage, TAccess::Write, TLoad::None });
+                addSeqPass("PreOpaqueGTAOCompute", std::move(gtaoCompUses));
+                if (tp.ResGTAO != kInvalidTRes && tp.ResGTAOResolved != kInvalidTRes) {
+                    std::vector<TGraph::Use> upsampleUses{
+                        { tp.ResGTAO, TUsage::ShaderResource, TAccess::Read },
+                        { tp.ResGTAOResolved, TUsage::Storage, TAccess::Write, TLoad::None }
+                    };
+                    if (tp.ResScreenNormal != kInvalidTRes) {
+                        upsampleUses.push_back({ tp.ResScreenNormal, TUsage::ShaderResource, TAccess::Read });
+                    }
+                    if (tp.ResOpaqueDepth != kInvalidTRes) {
+                        upsampleUses.push_back({ tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read });
+                    }
+                    addSeqPass("PreOpaqueGTAOUpsample", std::move(upsampleUses));
+                }
+            }
         }
 
         bool simFXAAWritten = false;
@@ -88,6 +131,9 @@ namespace Kite {
             std::vector<TGraph::Use> opqUses;
             if ((vis.UseSurfaceNormalPrepass || (vis.UseDecals && lt.UseGTAO)) && tp.ResOpaqueDepth != kInvalidTRes) {
                 opqUses.push_back({ tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read });
+            }
+            if (tp.ResGTAOResolved != kInvalidTRes) {
+                opqUses.push_back({ tp.ResGTAOResolved, TUsage::ShaderResource, TAccess::Read });
             }
             if (vis.UseDecals && tp.ResStage1GeomNormal != kInvalidTRes && tp.ResStage1LayerMask != kInvalidTRes) {
                 opqUses.push_back({ tp.ResStage1GeomNormal, TUsage::ShaderResource, TAccess::Read });
@@ -104,6 +150,15 @@ namespace Kite {
             } else if (!base.UseToneMap && tp.ResFXAA != kInvalidTRes) {
                 opqUses.push_back({ tp.ResFXAA, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear });
                 simFXAAWritten = true;
+            }
+            if (tp.ResReflectionEnvironment != kInvalidTRes && tp.ResReflectionResponse != kInvalidTRes) {
+                opqUses.push_back({ tp.ResReflectionEnvironment, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear });
+                opqUses.push_back({ tp.ResReflectionResponse, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear });
+            }
+            if (tp.ResSSSDiffuse != kInvalidTRes && tp.ResSSSControl != kInvalidTRes && tp.ResSSSCrisp != kInvalidTRes) {
+                opqUses.push_back({ tp.ResSSSDiffuse, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear });
+                opqUses.push_back({ tp.ResSSSControl, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear });
+                opqUses.push_back({ tp.ResSSSCrisp, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear });
             }
             addSeqPass("Opaque", std::move(opqUses));
         }
@@ -133,16 +188,30 @@ namespace Kite {
             for (size_t gi = 0u; gi < 4u; ++gi) {
                 lightUses.push_back({ tp.ResVisGBuffers[gi], TUsage::ShaderResource, TAccess::Read });
             }
+            if (tp.ResGTAOResolved != kInvalidTRes) {
+                lightUses.push_back({ tp.ResGTAOResolved, TUsage::ShaderResource, TAccess::Read });
+            }
+            if (lt.UseGTAO && tp.ResOpaqueDepth != kInvalidTRes) {
+                lightUses.push_back({ tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read });
+            }
+            if (tp.ResReflectionEnvironment != kInvalidTRes && tp.ResReflectionResponse != kInvalidTRes) {
+                lightUses.push_back({ tp.ResReflectionEnvironment, TUsage::Storage, TAccess::ReadWrite, TLoad::None });
+                lightUses.push_back({ tp.ResReflectionResponse, TUsage::Storage, TAccess::ReadWrite, TLoad::None });
+            }
             addSeqPass("VisDeferredLighting", std::move(lightUses));
         }
-        if (vis.UsePostOpaqueSurfaceNormal && vis.UseDecals &&
-            tp.ResDBufferBaseColor != kInvalidTRes && tp.ResDBufferNormal != kInvalidTRes &&
-            tp.ResDBufferRoughMetal != kInvalidTRes) {
-            addSeqPass("SurfaceNormalPostVis", {
-                { tp.ResDBufferBaseColor, TUsage::ShaderResource, TAccess::Read },
-                { tp.ResDBufferNormal, TUsage::ShaderResource, TAccess::Read },
-                { tp.ResDBufferRoughMetal, TUsage::ShaderResource, TAccess::Read }
-            });
+        if (vis.UsePostOpaqueSurfaceNormal && tp.ResScreenNormal != kInvalidTRes) {
+            std::vector<TGraph::Use> normUses{
+                { tp.ResScreenNormal, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear }
+            };
+            if (vis.UseDecals &&
+                tp.ResDBufferBaseColor != kInvalidTRes && tp.ResDBufferNormal != kInvalidTRes &&
+                tp.ResDBufferRoughMetal != kInvalidTRes) {
+                normUses.push_back({ tp.ResDBufferBaseColor, TUsage::ShaderResource, TAccess::Read });
+                normUses.push_back({ tp.ResDBufferNormal, TUsage::ShaderResource, TAccess::Read });
+                normUses.push_back({ tp.ResDBufferRoughMetal, TUsage::ShaderResource, TAccess::Read });
+            }
+            addSeqPass("SurfaceNormalPostOpaque", std::move(normUses));
         }
 
         bool depthPopulatedAfterOpaque = false;
@@ -178,10 +247,18 @@ namespace Kite {
 
             std::vector<TGraph::Use> blurHUses{ { tp.ResSSSTemp, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear } };
             if (readsOpaque) blurHUses.push_back({ tp.ResOpaqueColor, TUsage::ShaderResource, TAccess::Read });
+            if (tp.ResScreenNormal != kInvalidTRes) blurHUses.push_back({ tp.ResScreenNormal, TUsage::ShaderResource, TAccess::Read });
+            if (tp.ResSSSDiffuse != kInvalidTRes) blurHUses.push_back({ tp.ResSSSDiffuse, TUsage::ShaderResource, TAccess::Read });
+            if (tp.ResSSSControl != kInvalidTRes) blurHUses.push_back({ tp.ResSSSControl, TUsage::ShaderResource, TAccess::Read });
+            if (tp.ResSSSCrisp != kInvalidTRes) blurHUses.push_back({ tp.ResSSSCrisp, TUsage::ShaderResource, TAccess::Read });
             pushPostOpaqueDepthRead(blurHUses);
             addSeqPass("SSSBlurH", std::move(blurHUses));
 
             std::vector<TGraph::Use> blurVUses{ { tp.ResSSSTemp, TUsage::ShaderResource, TAccess::Read } };
+            if (tp.ResScreenNormal != kInvalidTRes) blurVUses.push_back({ tp.ResScreenNormal, TUsage::ShaderResource, TAccess::Read });
+            if (tp.ResSSSDiffuse != kInvalidTRes) blurVUses.push_back({ tp.ResSSSDiffuse, TUsage::ShaderResource, TAccess::Read });
+            if (tp.ResSSSControl != kInvalidTRes) blurVUses.push_back({ tp.ResSSSControl, TUsage::ShaderResource, TAccess::Read });
+            if (tp.ResSSSCrisp != kInvalidTRes) blurVUses.push_back({ tp.ResSSSCrisp, TUsage::ShaderResource, TAccess::Read });
             if (writesOpaque) blurVUses.push_back({ tp.ResOpaqueColor, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear });
             else if (readsOpaque) blurVUses.push_back({ tp.ResOpaqueColor, TUsage::ShaderResource, TAccess::Read });
             else if (!base.UseToneMap && !simFXAAWritten && tp.ResFXAA != kInvalidTRes) {
@@ -223,15 +300,23 @@ namespace Kite {
 
                     std::vector<TGraph::Use> ssrCompUses{ { tp.ResScreenStorage, TUsage::Storage, TAccess::Write, TLoad::None } };
                     if (readsOpaque) ssrCompUses.push_back({ tp.ResOpaqueColor, TUsage::ShaderResource, TAccess::Read });
+                    if (tp.ResScreenNormal != kInvalidTRes) ssrCompUses.push_back({ tp.ResScreenNormal, TUsage::ShaderResource, TAccess::Read });
+                    if (tp.ResReflectionEnvironment != kInvalidTRes) ssrCompUses.push_back({ tp.ResReflectionEnvironment, TUsage::ShaderResource, TAccess::Read });
+                    if (tp.ResReflectionResponse != kInvalidTRes) ssrCompUses.push_back({ tp.ResReflectionResponse, TUsage::ShaderResource, TAccess::Read });
                     pushPostOpaqueDepthRead(ssrCompUses);
                     addSeqPass("SSRCompute", std::move(ssrCompUses));
                 } else {
                     std::vector<TGraph::Use> rtReflTraceUses;
+                    if (tp.ResScreenNormal != kInvalidTRes) rtReflTraceUses.push_back({ tp.ResScreenNormal, TUsage::ShaderResource, TAccess::Read });
+                    if (tp.ResReflectionEnvironment != kInvalidTRes) rtReflTraceUses.push_back({ tp.ResReflectionEnvironment, TUsage::ShaderResource, TAccess::Read });
+                    if (tp.ResReflectionResponse != kInvalidTRes) rtReflTraceUses.push_back({ tp.ResReflectionResponse, TUsage::ShaderResource, TAccess::Read });
                     pushPostOpaqueDepthRead(rtReflTraceUses);
                     addSeqPass("RTReflTrace", std::move(rtReflTraceUses));
                 }
 
                 std::vector<TGraph::Use> ssrApplyUses;
+                if (tp.ResReflectionEnvironment != kInvalidTRes) ssrApplyUses.push_back({ tp.ResReflectionEnvironment, TUsage::ShaderResource, TAccess::Read });
+                if (tp.ResReflectionResponse != kInvalidTRes) ssrApplyUses.push_back({ tp.ResReflectionResponse, TUsage::ShaderResource, TAccess::Read });
                 if (lt.UseSSR) {
                     ssrApplyUses.push_back({ tp.ResScreenStorage, TUsage::ShaderResource, TAccess::Read });
                     for (uint32_t level = 0; level < 4u; ++level) {
@@ -264,6 +349,9 @@ namespace Kite {
                     planarUses.push_back({ tp.ResOpaqueColor, TUsage::ShaderResource, TAccess::Read });
                 }
             }
+            if (tp.ResScreenNormal != kInvalidTRes) planarUses.push_back({ tp.ResScreenNormal, TUsage::ShaderResource, TAccess::Read });
+            if (tp.ResReflectionEnvironment != kInvalidTRes) planarUses.push_back({ tp.ResReflectionEnvironment, TUsage::ShaderResource, TAccess::Read });
+            if (tp.ResReflectionResponse != kInvalidTRes) planarUses.push_back({ tp.ResReflectionResponse, TUsage::ShaderResource, TAccess::Read });
             pushPostOpaqueDepthRead(planarUses);
             addSeqPass("PlanarResolve", std::move(planarUses));
         }
@@ -331,6 +419,16 @@ namespace Kite {
             };
             pushPostOpaqueDepthRead(uwUses);
             addSeqPass("UnderwaterPost", std::move(uwUses));
+        }
+
+        if (tp.ResGTAOResolved != kInvalidTRes) {
+            std::vector<TGraph::Use> tfUses{
+                { tp.ResGTAOResolved, TUsage::ShaderResource, TAccess::Read }
+            };
+            if (lt.UseGTAO && tp.ResOpaqueDepth != kInvalidTRes) {
+                tfUses.push_back({ tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read });
+            }
+            addSeqPass("TransparentForward", std::move(tfUses));
         }
 
         if (pp.UseAutoExposure && !base.UseToneMap && !base.UseFXAA && tp.ResOpaqueColor != kInvalidTRes) {
@@ -445,9 +543,11 @@ namespace Kite {
             mixFlag(vis.WantVisBufferGBuffer, 15); mixFlag(vis.WantVisBufferSW, 16); mixFlag(vis.SWUsesBufferFallback, 17);
             mixFlag(pp.UseDOF, 18); mixFlag(pp.UseMotionBlur, 19); mixFlag(lt.UseRTReflections, 20);
             mixFlag(water.UseWater, 21); mixFlag(base.TransparentNeedsRefraction, 22);
+            mixFlag(base.NeedsTransientScreenNormal, 23); mixFlag(vis.UsePostOpaqueSurfaceNormal, 48);
             sig ^= static_cast<uint64_t>(s.inputs.sceneTargetFormat) << 24;
             sig ^= static_cast<uint64_t>(m_CurrentColorFormat) << 32;
             sig ^= static_cast<uint64_t>(m_CurrentDepthFormat) << 40;
+            sig ^= static_cast<uint64_t>(s.transient.NormalFormat) << 50;
 
             if (!m_TransientScope.Prepare(
                     m_TransientCache, s.viewTargets->GetDesc(), s.viewTargets->GetGeneration(),
@@ -463,8 +563,16 @@ namespace Kite {
 
             if (s.base.OpaqueSceneColorTex) m_OpaqueSceneColor = s.base.OpaqueSceneColorTex;
             if (s.base.OpaqueSceneDepthTex) m_OpaqueSceneDepth = s.base.OpaqueSceneDepthTex;
+            if (s.base.ScreenNormalTex) m_OpaqueSceneNormal = s.base.ScreenNormalTex;
             if (s.lighting.SubsurfaceTempTex) m_SubsurfaceTempTarget = s.lighting.SubsurfaceTempTex;
             if (s.lighting.ScreenStorageTex) m_ScreenStorageTarget = s.lighting.ScreenStorageTex;
+            if (s.lighting.GTAOTex) m_GTAOTarget = s.lighting.GTAOTex;
+            if (s.lighting.GTAOResolvedTex) m_GTAOResolvedTarget = s.lighting.GTAOResolvedTex;
+            if (s.lighting.ReflectionEnvironmentTex) m_ReflectionEnvironmentTarget = s.lighting.ReflectionEnvironmentTex;
+            if (s.lighting.ReflectionResponseTex) m_ReflectionResponseTarget = s.lighting.ReflectionResponseTex;
+            if (s.lighting.SubsurfaceDiffuseTex) m_SubsurfaceDiffuseTarget = s.lighting.SubsurfaceDiffuseTex;
+            if (s.lighting.SubsurfaceControlTex) m_SubsurfaceControlTarget = s.lighting.SubsurfaceControlTex;
+            if (s.lighting.SubsurfaceCrispTex) m_SubsurfaceCrispTarget = s.lighting.SubsurfaceCrispTex;
             if (s.base.IntermediateFXAATex) m_IntermediateFXAATarget = s.base.IntermediateFXAATex;
 
             s.graph.SetPrePassAliasHook([this](std::string_view,

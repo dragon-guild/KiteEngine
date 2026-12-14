@@ -64,6 +64,8 @@ namespace Kite::Passes {
         uint64_t ViewKey = 0;
         bool CameraCut = false;
         glm::mat4 UnjitteredViewProjZO{ 1.0f };
+        RHI::RHITexture* EnvironmentTarget = nullptr;
+        RHI::RHITexture* ResponseTarget = nullptr;
     };
 
     struct ScreenSpaceReflectionFrameBinding {
@@ -97,6 +99,8 @@ namespace Kite::Passes {
         uint64_t ViewKey = 0;
         bool CameraCut = false;
         glm::mat4 UnjitteredViewProjZO{ 1.0f };
+        RHI::RHITexture* EnvironmentTarget = nullptr;
+        RHI::RHITexture* ResponseTarget = nullptr;
     };
 
     struct SSRViewHistory {

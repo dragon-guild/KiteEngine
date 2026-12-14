@@ -929,6 +929,13 @@ namespace Kite {
         m_ParticleSceneDepth = viewTargets->Get(RHIViewTarget::ParticleDepth);
         m_OpaqueSceneNormal = viewTargets->Get(RHIViewTarget::ScreenNormal);
         m_ScreenStorageTarget = viewTargets->Get(RHIViewTarget::ScreenStorage);
+        m_GTAOTarget = viewTargets->GetGTAO();
+        m_GTAOResolvedTarget = viewTargets->GetGTAOResolved();
+        m_ReflectionEnvironmentTarget = viewTargets->Get(RHIViewTarget::ReflectionEnvironment);
+        m_ReflectionResponseTarget = viewTargets->Get(RHIViewTarget::ReflectionResponse);
+        m_SubsurfaceDiffuseTarget = viewTargets->GetSubsurfaceDiffuse();
+        m_SubsurfaceControlTarget = viewTargets->GetSubsurfaceControl();
+        m_SubsurfaceCrispTarget = viewTargets->GetSubsurfaceCrisp();
         if (!isSubCapture) {
             m_SubsurfaceTempTarget = nullptr;
             m_LastFullResCopyCount = 0;

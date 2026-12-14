@@ -43,6 +43,9 @@ namespace Kite::Passes {
         bool NeedsColorCopy = true;
         bool NeedsDepthCopy = true;
         RHI::RHITexture* TempTarget = nullptr;
+        RHI::RHITexture* DiffuseTarget = nullptr;
+        RHI::RHITexture* ControlTarget = nullptr;
+        RHI::RHITexture* CrispTarget = nullptr;
     };
 
     struct SubsurfaceFrameBinding {
@@ -63,6 +66,9 @@ namespace Kite::Passes {
         bool NeedsColorCopy = true;
         bool NeedsDepthCopy = true;
         RHI::RHITexture* TempTarget = nullptr;
+        RHI::RHITexture* DiffuseTarget = nullptr;
+        RHI::RHITexture* ControlTarget = nullptr;
+        RHI::RHITexture* CrispTarget = nullptr;
     };
 
     class SubsurfaceScatteringPass final : public IRenderPass {

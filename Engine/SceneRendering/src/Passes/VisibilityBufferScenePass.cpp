@@ -727,9 +727,11 @@ namespace Kite::Passes {
         in.ClusterGridSRV = fs.ClusterGridSRV;
         in.ClusterIndicesSRV = fs.ClusterIndicesSRV;
         in.ClusteredLightsSRV = fs.ClusterLightsSRV;
-        if (fs.UseGTAO && fs.ViewTargets && fs.ViewTargets->GetGTAOResolved() && fs.ViewTargets->GetGTAOResolved()->IsValid() &&
+        auto* gtaoResolvedTex = fs.GTAOResolvedTex ? fs.GTAOResolvedTex
+            : (fs.ViewTargets ? fs.ViewTargets->GetGTAOResolved() : nullptr);
+        if (fs.UseGTAO && gtaoResolvedTex && gtaoResolvedTex->IsValid() &&
             fs.OpaqueSceneDepth && fs.OpaqueSceneDepth->IsValid()) {
-            in.ForwardOcclusionSRV = fs.ViewTargets->GetGTAOResolved()->GetSRV();
+            in.ForwardOcclusionSRV = gtaoResolvedTex->GetSRV();
             in.ForwardOcclusionDepthSRV = fs.OpaqueSceneDepth->GetSRV();
         }
         if (fs.UseRTShadows && fs.RTShadowMaskSRV) {

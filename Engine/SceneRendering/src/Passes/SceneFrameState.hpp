@@ -93,6 +93,12 @@ namespace Kite::Passes {
 
         RHI::RHITexture* OpaqueSceneColor = nullptr;
         RHI::RHITexture* OpaqueSceneDepth = nullptr;
+        RHI::RHITexture* GTAOResolvedTex = nullptr;
+        RHI::RHITexture* ReflectionEnvironmentTex = nullptr;
+        RHI::RHITexture* ReflectionResponseTex = nullptr;
+        RHI::RHITexture* SubsurfaceDiffuseTex = nullptr;
+        RHI::RHITexture* SubsurfaceControlTex = nullptr;
+        RHI::RHITexture* SubsurfaceCrispTex = nullptr;
         RHI::RHITexture* FroxelIntegratedTex = nullptr;
         RHI::RHITexture* ResolvedFogMediaTex = nullptr;
         RHI::RHITexture* DDGIIrradTex = nullptr;

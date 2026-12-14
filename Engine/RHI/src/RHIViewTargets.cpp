@@ -180,24 +180,36 @@ namespace Kite::RHI {
         if (m_Desc.HDR && !check2D(RHIViewTarget::HDR, inW, inH, RHITextureFormat::RGBA16_FLOAT)) return false;
         if (committedIntermediates && m_Desc.FXAA && !check2D(RHIViewTarget::FXAA, outW, outH, m_Desc.ColorFormat)) return false;
         if (!committedIntermediates && Get(RHIViewTarget::FXAA) != nullptr) return false;
-        if (m_Desc.EnableNormal && !check2D(RHIViewTarget::ScreenNormal, inW, inH, m_Desc.NormalFormat)) return false;
+        if (m_Desc.EnableNormal &&
+            ((committedIntermediates && !check2D(RHIViewTarget::ScreenNormal, inW, inH, m_Desc.NormalFormat)) ||
+             (!committedIntermediates && Get(RHIViewTarget::ScreenNormal) != nullptr))) return false;
         if (m_Desc.EnableReflectionTerms) {
-            if (!check2D(RHIViewTarget::ReflectionEnvironment, inW, inH, RHITextureFormat::RGBA16_FLOAT) ||
-                !check2D(RHIViewTarget::ReflectionResponse, inW, inH, RHITextureFormat::RGBA16_FLOAT)) {
-                return false;
-            }
-            if (RHIDevice::Get().GetCapabilities().SupportsStorageTextures &&
-                (!Get(RHIViewTarget::ReflectionEnvironment)->GetUAV() || !Get(RHIViewTarget::ReflectionResponse)->GetUAV())) {
+            if (committedIntermediates) {
+                if (!check2D(RHIViewTarget::ReflectionEnvironment, inW, inH, RHITextureFormat::RGBA16_FLOAT) ||
+                    !check2D(RHIViewTarget::ReflectionResponse, inW, inH, RHITextureFormat::RGBA16_FLOAT)) {
+                    return false;
+                }
+                if (RHIDevice::Get().GetCapabilities().SupportsStorageTextures &&
+                    (!Get(RHIViewTarget::ReflectionEnvironment)->GetUAV() || !Get(RHIViewTarget::ReflectionResponse)->GetUAV())) {
+                    return false;
+                }
+            } else if (Get(RHIViewTarget::ReflectionEnvironment) != nullptr ||
+                       Get(RHIViewTarget::ReflectionResponse) != nullptr) {
                 return false;
             }
         }
         if (m_Desc.EnableSubsurface &&
             (m_Desc.Samples != 1 || !m_Desc.EnableNormal ||
-             !check2D(RHIViewTarget::SubsurfaceDiffuse, inW, inH, RHITextureFormat::RGBA16_FLOAT) ||
-             !check2D(RHIViewTarget::SubsurfaceControl, inW, inH, RHITextureFormat::RGBA16_FLOAT) ||
-             !check2D(RHIViewTarget::SubsurfaceCrisp, inW, inH, RHITextureFormat::RGBA16_FLOAT) ||
-             (committedIntermediates && !check2D(RHIViewTarget::SubsurfaceTemp, inW, inH, RHITextureFormat::RGBA16_FLOAT)) ||
-             (!committedIntermediates && Get(RHIViewTarget::SubsurfaceTemp) != nullptr))) return false;
+             (committedIntermediates &&
+              (!check2D(RHIViewTarget::SubsurfaceDiffuse, inW, inH, RHITextureFormat::RGBA16_FLOAT) ||
+               !check2D(RHIViewTarget::SubsurfaceControl, inW, inH, RHITextureFormat::RGBA16_FLOAT) ||
+               !check2D(RHIViewTarget::SubsurfaceCrisp, inW, inH, RHITextureFormat::RGBA16_FLOAT) ||
+               !check2D(RHIViewTarget::SubsurfaceTemp, inW, inH, RHITextureFormat::RGBA16_FLOAT))) ||
+             (!committedIntermediates &&
+              (Get(RHIViewTarget::SubsurfaceDiffuse) != nullptr ||
+               Get(RHIViewTarget::SubsurfaceControl) != nullptr ||
+               Get(RHIViewTarget::SubsurfaceCrisp) != nullptr ||
+               Get(RHIViewTarget::SubsurfaceTemp) != nullptr)))) return false;
         for (uint32_t level = 0; m_Desc.EnableReflectionTerms && level < 4; ++level) {
             auto* ssrColor = GetSSRColor(level);
             if (!committedIntermediates) {
@@ -219,8 +231,14 @@ namespace Kite::RHI {
                 return false;
             }
         }
-        if (m_Desc.EnableGTAO && (!check2D(RHIViewTarget::GTAO, std::max(1u, inW >> 1), std::max(1u, inH >> 1), RHITextureFormat::RGBA16_FLOAT) || !Get(RHIViewTarget::GTAO)->GetUAV() ||
-            !check2D(RHIViewTarget::GTAOResolved, inW, inH, RHITextureFormat::RGBA16_FLOAT) || !Get(RHIViewTarget::GTAOResolved)->GetUAV())) return false;
+        if (m_Desc.EnableGTAO) {
+            if (!committedIntermediates) {
+                if (Get(RHIViewTarget::GTAO) != nullptr || Get(RHIViewTarget::GTAOResolved) != nullptr) return false;
+            } else if (!check2D(RHIViewTarget::GTAO, std::max(1u, inW >> 1), std::max(1u, inH >> 1), RHITextureFormat::RGBA16_FLOAT) || !Get(RHIViewTarget::GTAO)->GetUAV() ||
+                       !check2D(RHIViewTarget::GTAOResolved, inW, inH, RHITextureFormat::RGBA16_FLOAT) || !Get(RHIViewTarget::GTAOResolved)->GetUAV()) {
+                return false;
+            }
+        }
         for (uint32_t level = 0; m_Desc.EnableBloom && level < 6; ++level) {
             auto* bloomTex = GetBloom(level);
             if (!committedIntermediates) {
@@ -405,15 +423,15 @@ namespace Kite::RHI {
         if (desc.EnableDepth &&
             ((committedIntermediates && !create(RHIViewTarget::OpaqueDepth, desc.DepthFormat, 1, true)) ||
              !create(RHIViewTarget::ParticleDepth, desc.DepthFormat, 1, true))) return false;
-        if (desc.EnableNormal && !create(RHIViewTarget::ScreenNormal, desc.NormalFormat, 1, false)) return false;
-        if (desc.EnableReflectionTerms &&
+        if (committedIntermediates && desc.EnableNormal && !create(RHIViewTarget::ScreenNormal, desc.NormalFormat, 1, false)) return false;
+        if (committedIntermediates && desc.EnableReflectionTerms &&
             (!create(RHIViewTarget::ReflectionEnvironment, RHITextureFormat::RGBA16_FLOAT, 1, false) ||
              !create(RHIViewTarget::ReflectionResponse, RHITextureFormat::RGBA16_FLOAT, 1, false))) return false;
-        if (desc.EnableSubsurface &&
+        if (committedIntermediates && desc.EnableSubsurface &&
             (!create(RHIViewTarget::SubsurfaceDiffuse, RHITextureFormat::RGBA16_FLOAT, 1, false) ||
              !create(RHIViewTarget::SubsurfaceControl, RHITextureFormat::RGBA16_FLOAT, 1, false) ||
              !create(RHIViewTarget::SubsurfaceCrisp, RHITextureFormat::RGBA16_FLOAT, 1, false) ||
-             (committedIntermediates && !create(RHIViewTarget::SubsurfaceTemp, RHITextureFormat::RGBA16_FLOAT, 1, false)))) return false;
+             !create(RHIViewTarget::SubsurfaceTemp, RHITextureFormat::RGBA16_FLOAT, 1, false))) return false;
         if (desc.EnablePlanarReflection) {
             const uint32_t planarW = ComputePlanarTargetDimension(inW, desc.PlanarResolutionScale);
             const uint32_t planarH = ComputePlanarTargetDimension(inH, desc.PlanarResolutionScale);
@@ -439,7 +457,7 @@ namespace Kite::RHI {
             if (!texture->Init(native)) return false;
             candidate.m_Textures[static_cast<size_t>(RHIViewTarget::ScreenStorage)] = std::move(texture);
         }
-        if (desc.EnableGTAO) {
+        if (committedIntermediates && desc.EnableGTAO) {
             auto texture = std::make_unique<RHITexture>();
             auto native = RHITextureDesc::StorageTexture2D(
                 std::max(1u, inW >> 1), std::max(1u, inH >> 1), RHITextureFormat::RGBA16_FLOAT,

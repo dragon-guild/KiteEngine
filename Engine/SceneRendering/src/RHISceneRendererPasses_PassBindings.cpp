@@ -202,8 +202,8 @@ namespace Kite {
             vb.ReflectionEnvironment = lt.ReflectionEnvironment; vb.ReflectionResponse = lt.ReflectionResponse;
             vb.GTAOResolved = lt.GTAOResolvedStorage; vb.OpaqueSceneDepth = lt.GTAODepth;
             vb.DDGIOutput = lt.DDGIOutput; vb.DDGIDistanceOutput = lt.DDGIDistanceOutput;
-            vb.ReflectionEnvironmentTex = viewTargets->Get(RHIViewTarget::ReflectionEnvironment);
-            vb.ReflectionResponseTex = viewTargets->Get(RHIViewTarget::ReflectionResponse);
+            vb.ReflectionEnvironmentTex = lt.ReflectionEnvironmentTex;
+            vb.ReflectionResponseTex = lt.ReflectionResponseTex;
             const auto histPtrs = viewVis->OcclusionHiZ.GetHistoryLevelPtrs();
             const auto curPtrs = viewVis->OcclusionHiZ.GetCurrentLevelPtrs();
             vb.HistoryHiZResources.reserve(histPtrs.size());

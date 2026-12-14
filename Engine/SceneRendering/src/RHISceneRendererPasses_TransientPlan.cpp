@@ -31,6 +31,7 @@ namespace Kite {
             s.transient.SceneColorFormat = FromNRIFormat(s.inputs.sceneTargetFormat);
             s.transient.DisplayColorFormat = FromNRIFormat(m_CurrentColorFormat);
             s.transient.DepthFormat = FromNRIFormat(m_CurrentDepthFormat);
+            s.transient.NormalFormat = s.viewTargets->GetDesc().NormalFormat;
             s.transient.UseHDRScreenStorage = s.viewTargets->GetDesc().HDR;
 
             m_FeatureRegistry.DeclareAllTransients(s.featureCtx);

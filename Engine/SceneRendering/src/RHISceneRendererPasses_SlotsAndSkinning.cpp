@@ -97,18 +97,27 @@ namespace Kite {
             ? graph.Import("OpaqueColor", m_OpaqueSceneColor->GetNative()) : output;
         base.OpaqueDepth = (m_OpaqueSceneDepth && m_OpaqueSceneDepth->IsValid())
             ? graph.Import("OpaqueDepth", m_OpaqueSceneDepth->GetNative()) : base.SceneDepth;
+        base.SceneNormal = (m_OpaqueSceneNormal && m_OpaqueSceneNormal->IsValid())
+            ? graph.Import("SceneNormal", m_OpaqueSceneNormal->GetNative()) : output;
         lt.GTAODepth = (lt.UseGTAO || vis.UseSurfaceNormalPrepass) ? base.OpaqueDepth : base.SceneDepth;
-        lt.GTAOStorage = lt.UseGTAO ? graph.Import("GTAOStorage", viewTargets->GetGTAO()->GetNative()) : output;
-        lt.GTAOResolvedStorage = lt.UseGTAO ? graph.Import("GTAOResolvedStorage", viewTargets->GetGTAOResolved()->GetNative()) : output;
-        lt.SSRStorage = lt.UseSSR ? graph.Import("SSRStorage", m_ScreenStorageTarget->GetNative()) : output;
-        lt.ReflectionEnvironment = lt.UseReflectionMRTAtSetup
-            ? graph.Import("ReflectionEnvironment", viewTargets->Get(RHIViewTarget::ReflectionEnvironment)->GetNative()) : output;
-        lt.ReflectionResponse = lt.UseReflectionMRTAtSetup
-            ? graph.Import("ReflectionResponse", viewTargets->Get(RHIViewTarget::ReflectionResponse)->GetNative()) : output;
-        lt.SSSDiffuseRes = lt.UseSSS ? graph.Import("SSSDiffuse", viewTargets->GetSubsurfaceDiffuse()->GetNative()) : output;
-        lt.SSSControlRes = lt.UseSSS ? graph.Import("SSSControl", viewTargets->GetSubsurfaceControl()->GetNative()) : output;
-        lt.SSSCrispRes = lt.UseSSS ? graph.Import("SSSCrisp", viewTargets->GetSubsurfaceCrisp()->GetNative()) : output;
-        lt.SSSTempRes = (lt.UseSSS && m_SubsurfaceTempTarget) ? graph.Import("SSSTemp", m_SubsurfaceTempTarget->GetNative()) : output;
+        lt.GTAOStorage = (lt.UseGTAO && lt.GTAOTex && lt.GTAOTex->IsValid())
+            ? graph.Import("GTAOStorage", lt.GTAOTex->GetNative()) : output;
+        lt.GTAOResolvedStorage = (lt.UseGTAO && lt.GTAOResolvedTex && lt.GTAOResolvedTex->IsValid())
+            ? graph.Import("GTAOResolvedStorage", lt.GTAOResolvedTex->GetNative()) : output;
+        lt.SSRStorage = (lt.UseSSR && m_ScreenStorageTarget && m_ScreenStorageTarget->IsValid())
+            ? graph.Import("SSRStorage", m_ScreenStorageTarget->GetNative()) : output;
+        lt.ReflectionEnvironment = (lt.UseReflectionMRTAtSetup && lt.ReflectionEnvironmentTex && lt.ReflectionEnvironmentTex->IsValid())
+            ? graph.Import("ReflectionEnvironment", lt.ReflectionEnvironmentTex->GetNative()) : output;
+        lt.ReflectionResponse = (lt.UseReflectionMRTAtSetup && lt.ReflectionResponseTex && lt.ReflectionResponseTex->IsValid())
+            ? graph.Import("ReflectionResponse", lt.ReflectionResponseTex->GetNative()) : output;
+        lt.SSSDiffuseRes = (lt.UseSSS && lt.SubsurfaceDiffuseTex && lt.SubsurfaceDiffuseTex->IsValid())
+            ? graph.Import("SSSDiffuse", lt.SubsurfaceDiffuseTex->GetNative()) : output;
+        lt.SSSControlRes = (lt.UseSSS && lt.SubsurfaceControlTex && lt.SubsurfaceControlTex->IsValid())
+            ? graph.Import("SSSControl", lt.SubsurfaceControlTex->GetNative()) : output;
+        lt.SSSCrispRes = (lt.UseSSS && lt.SubsurfaceCrispTex && lt.SubsurfaceCrispTex->IsValid())
+            ? graph.Import("SSSCrisp", lt.SubsurfaceCrispTex->GetNative()) : output;
+        lt.SSSTempRes = (lt.UseSSS && m_SubsurfaceTempTarget && m_SubsurfaceTempTarget->IsValid())
+            ? graph.Import("SSSTemp", m_SubsurfaceTempTarget->GetNative()) : output;
         lt.PlanarColorResource = lt.UsePlanarResolve ? graph.Import("PlanarColor", lt.PlanarColorTex->GetNative(), true) : output;
 
         lt.SSRColorResourceCount = 0u;
@@ -684,6 +693,12 @@ namespace Kite {
         fs.DDGIPlanData.EffectiveBackend = inputs.giFrame.EffectiveBackend;
         fs.OpaqueSceneColor = m_OpaqueSceneColor;
         fs.OpaqueSceneDepth = m_OpaqueSceneDepth;
+        fs.GTAOResolvedTex = lt.GTAOResolvedTex;
+        fs.ReflectionEnvironmentTex = lt.ReflectionEnvironmentTex;
+        fs.ReflectionResponseTex = lt.ReflectionResponseTex;
+        fs.SubsurfaceDiffuseTex = lt.SubsurfaceDiffuseTex;
+        fs.SubsurfaceControlTex = lt.SubsurfaceControlTex;
+        fs.SubsurfaceCrispTex = lt.SubsurfaceCrispTex;
         fs.FroxelIntegratedTex = pp.FroxelIntegratedTex;
         fs.ResolvedFogMediaTex = resolvedFogMediaTex;
         fs.DDGIIrradTex = lt.DDGIIrradTex;

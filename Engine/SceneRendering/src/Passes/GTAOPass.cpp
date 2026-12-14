@@ -16,8 +16,9 @@ namespace Kite::Passes {
             constants.InvProjection = glm::inverse(i.ProjectionZO);
             constants.View = i.Camera.GetViewMatrix();
             constants.Projection = i.ProjectionZO;
-            const uint32_t width = i.Targets->GetGTAO()->GetWidth();
-            const uint32_t height = i.Targets->GetGTAO()->GetHeight();
+            auto* gtaoTex = i.GTAOTarget ? i.GTAOTarget : (i.Targets ? i.Targets->GetGTAO() : nullptr);
+            const uint32_t width = gtaoTex->GetWidth();
+            const uint32_t height = gtaoTex->GetHeight();
             constants.ScreenSize = glm::vec4(float(width), float(height), 1.0f / width, 1.0f / height);
             const float maxRadiusPx = std::max(i.Settings.GTAORadiusPixels * 2.0f, 16.0f);
             const float projRadiusScale = 0.5f * static_cast<float>(height) * std::abs(i.ProjectionZO[1][1]);
@@ -304,7 +305,7 @@ namespace Kite::Passes {
             m_Frame->SceneTargetRTV, m_Frame->SceneTargetFormat,
             m_Frame->Width, m_Frame->Height, dispatchRef,
             m_Frame->OpaqueColor, m_Frame->OpaqueDepth, m_Frame->OpaqueNormal,
-            m_Frame->NeedsDepthCopy};
+            m_Frame->NeedsDepthCopy, m_Frame->GTAOTarget, m_Frame->GTAOResolvedTarget};
         const bool ok = m_Frame->PreLightingOnly
             ? RecordPreLighting(*context.Commands, inputs, m_Recorder)
             : Record(*context.Commands, inputs, m_Recorder);
@@ -364,7 +365,7 @@ namespace Kite::Passes {
                           PassRecorder& recorder) {
         auto* color = i.OpaqueColor;
         auto* depth = i.OpaqueDepth;
-        auto* target = i.Targets ? i.Targets->GetGTAO() : nullptr;
+        auto* target = i.GTAOTarget ? i.GTAOTarget : (i.Targets ? i.Targets->GetGTAO() : nullptr);
         if (!IsInitialized() || !color || !depth || !target || !color->IsValid() || !depth->IsValid() ||
             !target->IsValid() || !i.SceneTarget || !i.SceneDepthTarget || !i.SceneTargetRTV ||
             i.Width == 0 || i.Height == 0) {
@@ -430,7 +431,7 @@ namespace Kite::Passes {
                                  const GTAORecordInputs& i,
                                  PassRecorder& recorder) {
         auto* depth = i.OpaqueDepth;
-        auto* target = i.Targets ? i.Targets->GetGTAO() : nullptr;
+        auto* target = i.GTAOTarget ? i.GTAOTarget : (i.Targets ? i.Targets->GetGTAO() : nullptr);
         if (!IsInitialized() || !depth || !target || !depth->IsValid() || !target->IsValid()) return false;
         auto* pool = m_DescriptorRing.GetActivePool();
         auto* computeTextureSet = m_DescriptorRing.GetActiveSet(0);
@@ -469,8 +470,8 @@ namespace Kite::Passes {
                                   const GTAORecordInputs& i,
                                   PassRecorder& recorder) {
         auto* depth = i.OpaqueDepth;
-        auto* halfTarget = i.Targets ? i.Targets->GetGTAO() : nullptr;
-        auto* resolvedTarget = i.Targets ? i.Targets->GetGTAOResolved() : nullptr;
+        auto* halfTarget = i.GTAOTarget ? i.GTAOTarget : (i.Targets ? i.Targets->GetGTAO() : nullptr);
+        auto* resolvedTarget = i.GTAOResolvedTarget ? i.GTAOResolvedTarget : (i.Targets ? i.Targets->GetGTAOResolved() : nullptr);
         if (!IsInitialized() || !depth || !halfTarget || !resolvedTarget ||
             !depth->IsValid() || !halfTarget->IsValid() || !resolvedTarget->IsValid() ||
             !m_UpsamplePipeline) {

@@ -93,8 +93,10 @@ namespace Kite::Passes {
                                       Atmosphere->AerialPerspectiveIntensity > 0.0f &&
                                       Atmosphere->AerialTransmittanceLUT && Atmosphere->AerialTransmittanceLUT->IsValid())
             ? Atmosphere->AerialTransmittanceLUT->GetSRV() : nullptr;
-        ctx.GTAOResolvedSRV = (UseGTAO && ViewTargets && ViewTargets->GetGTAOResolved())
-            ? ViewTargets->GetGTAOResolved()->GetSRV() : nullptr;
+        auto* gtaoResolvedTex = GTAOResolvedTex ? GTAOResolvedTex
+            : (ViewTargets ? ViewTargets->GetGTAOResolved() : nullptr);
+        ctx.GTAOResolvedSRV = (UseGTAO && gtaoResolvedTex)
+            ? gtaoResolvedTex->GetSRV() : nullptr;
         ctx.RTShadowMaskSRV = (!UseVisibilityBuffer && UseRTShadows && RTShadowMaskSRV) ? RTShadowMaskSRV : nullptr;
         ctx.AreaLightLTC = ForwardPass->GetAreaLightLTC().IsValid() ? &ForwardPass->GetAreaLightLTC() : nullptr;
         ctx.DDGIIrradianceSRV = (UseDDGI && DDGIIrradTex) ? DDGIIrradTex->GetSRV() : nullptr;

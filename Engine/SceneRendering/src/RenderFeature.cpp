@@ -205,6 +205,14 @@ namespace Kite {
                                  RHI::RHITextureUsage::CopySource | RHI::RHITextureUsage::CopyDest;
                     tp->ResOpaqueDepth = tp->AddTexture("OpaqueDepth", std::move(desc));
                 }
+                if (base->NeedsTransientScreenNormal) {
+                    auto desc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->Width, tp->Height, tp->NormalFormat, "Transient_ScreenNormal");
+                    desc.Usage = (tp->NormalFormat == RHI::RHITextureFormat::RGBA16_FLOAT)
+                        ? BlackboardTransientPlan::AliasedHDRUsage()
+                        : (RHI::RHITextureUsage::ShaderResource | RHI::RHITextureUsage::ColorAttachment);
+                    tp->ResScreenNormal = tp->AddTexture("ScreenNormal", std::move(desc));
+                }
             }
             void BindRealizedTransients(RenderFeatureContext& ctx) override {
                 if (!ctx.Blackboard) return;
@@ -213,6 +221,7 @@ namespace Kite {
                 if (!tp || !tp->Scope || !base) return;
                 if (tp->ResOpaqueColor != UINT32_MAX) base->OpaqueSceneColorTex = tp->Scope->GetTexture(tp->ResOpaqueColor);
                 if (tp->ResOpaqueDepth != UINT32_MAX) base->OpaqueSceneDepthTex = tp->Scope->GetTexture(tp->ResOpaqueDepth);
+                if (tp->ResScreenNormal != UINT32_MAX) base->ScreenNormalTex = tp->Scope->GetTexture(tp->ResScreenNormal);
             }
             void Setup(RenderFeatureContext& ctx) override {
                 auto* bs = ctx.Blackboard ? ctx.Blackboard->Find<BlackboardSceneBindings>() : nullptr;

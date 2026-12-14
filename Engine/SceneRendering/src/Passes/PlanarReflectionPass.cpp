@@ -158,7 +158,8 @@ namespace Kite::Passes {
             m_Frame->ProjectionZO, m_Frame->Targets, m_Frame->SceneTarget, m_Frame->SceneDepthTarget,
             m_Frame->SceneTargetRTV, m_Frame->SceneTargetFormat, m_Frame->Width, m_Frame->Height,
             m_Frame->NeedsColorCopy, m_Frame->NeedsDepthCopy,
-            m_Frame->OpaqueColor, m_Frame->OpaqueDepth, m_Frame->OpaqueNormal, drawCallRef};
+            m_Frame->OpaqueColor, m_Frame->OpaqueDepth, m_Frame->OpaqueNormal, drawCallRef,
+            m_Frame->EnvironmentTarget, m_Frame->ResponseTarget};
         return Record(*context.Commands, inputs, m_Recorder)
             ? RenderPassResult{}
             : RenderPassResult::Failed("PlanarReflectionPass: recording failed");
@@ -209,8 +210,10 @@ namespace Kite::Passes {
         auto* color = i.OpaqueColor;
         auto* depth = i.OpaqueDepth;
         auto* normal = i.OpaqueNormal;
-        auto* envSpec = i.Targets ? i.Targets->Get(RHI::RHIViewTarget::ReflectionEnvironment) : nullptr;
-        auto* response = i.Targets ? i.Targets->Get(RHI::RHIViewTarget::ReflectionResponse) : nullptr;
+        auto* envSpec = i.EnvironmentTarget ? i.EnvironmentTarget
+            : (i.Targets ? i.Targets->Get(RHI::RHIViewTarget::ReflectionEnvironment) : nullptr);
+        auto* response = i.ResponseTarget ? i.ResponseTarget
+            : (i.Targets ? i.Targets->Get(RHI::RHIViewTarget::ReflectionResponse) : nullptr);
         auto* planarColor = i.Targets ? i.Targets->GetPlanarColor() : nullptr;
 
         if (!IsInitialized() || !color || !color->IsValid() || !depth || !depth->IsValid() ||

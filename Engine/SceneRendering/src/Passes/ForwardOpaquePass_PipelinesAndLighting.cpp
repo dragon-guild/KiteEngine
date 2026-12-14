@@ -480,8 +480,10 @@ namespace Kite::Passes {
             }
         }
         const auto viewTargets = fs.ViewTargets;
+        auto* gtaoResolvedTex = fs.GTAOResolvedTex ? fs.GTAOResolvedTex
+            : (viewTargets ? viewTargets->GetGTAOResolved() : nullptr);
         if (!activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.ForwardOcclusionDescriptorSet, 0, 0,
-                {fs.UseGTAO ? viewTargets->GetGTAOResolved()->GetSRV() : neutral->GetSRV(),
+                {fs.UseGTAO ? gtaoResolvedTex->GetSRV() : neutral->GetSRV(),
                  fs.UseGTAO ? fs.OpaqueSceneDepth->GetSRV() : neutral->GetSRV()}) ||
             !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.ForwardOcclusionDescriptorSet, 0, 2, probeSRVs) ||
             !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.ForwardOcclusionDescriptorSet, 0, 7,

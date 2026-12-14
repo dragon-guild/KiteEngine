@@ -410,7 +410,46 @@ namespace Kite {
                 const auto* lt = ctx.Blackboard->Find<BlackboardLighting>();
                 if (!tp || !tp->Graph || !lt) return;
 
+                if (lt->UseGTAO) {
+                    auto gtaoDesc = RHI::RHITextureDesc::StorageTexture2D(
+                        (std::max)(1u, tp->Width >> 1u), (std::max)(1u, tp->Height >> 1u),
+                        RHI::RHITextureFormat::RGBA16_FLOAT, "Transient_GTAO");
+                    gtaoDesc.Usage = BlackboardTransientPlan::AliasedHDRUsage();
+                    tp->ResGTAO = tp->AddTexture("GTAO", std::move(gtaoDesc));
+
+                    auto gtaoResolvedDesc = RHI::RHITextureDesc::StorageTexture2D(
+                        tp->Width, tp->Height,
+                        RHI::RHITextureFormat::RGBA16_FLOAT, "Transient_GTAOResolved");
+                    gtaoResolvedDesc.Usage = BlackboardTransientPlan::AliasedHDRUsage();
+                    tp->ResGTAOResolved = tp->AddTexture("GTAOResolved", std::move(gtaoResolvedDesc));
+                }
+                if (lt->UseReflectionMRTAtSetup) {
+                    auto envDesc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->Width, tp->Height, RHI::RHITextureFormat::RGBA16_FLOAT, "Transient_ReflectionEnvironment");
+                    envDesc.Usage = BlackboardTransientPlan::AliasedHDRUsage();
+                    tp->ResReflectionEnvironment = tp->AddTexture("ReflectionEnvironment", std::move(envDesc));
+
+                    auto respDesc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->Width, tp->Height, RHI::RHITextureFormat::RGBA16_FLOAT, "Transient_ReflectionResponse");
+                    respDesc.Usage = BlackboardTransientPlan::AliasedHDRUsage();
+                    tp->ResReflectionResponse = tp->AddTexture("ReflectionResponse", std::move(respDesc));
+                }
                 if (lt->UseSSS) {
+                    auto diffDesc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->Width, tp->Height, RHI::RHITextureFormat::RGBA16_FLOAT, "Transient_SSSDiffuse");
+                    diffDesc.Usage = BlackboardTransientPlan::AliasedHDRUsage();
+                    tp->ResSSSDiffuse = tp->AddTexture("SubsurfaceDiffuse", std::move(diffDesc));
+
+                    auto ctrlDesc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->Width, tp->Height, RHI::RHITextureFormat::RGBA16_FLOAT, "Transient_SSSControl");
+                    ctrlDesc.Usage = BlackboardTransientPlan::AliasedHDRUsage();
+                    tp->ResSSSControl = tp->AddTexture("SubsurfaceControl", std::move(ctrlDesc));
+
+                    auto crispDesc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->Width, tp->Height, RHI::RHITextureFormat::RGBA16_FLOAT, "Transient_SSSCrisp");
+                    crispDesc.Usage = BlackboardTransientPlan::AliasedHDRUsage();
+                    tp->ResSSSCrisp = tp->AddTexture("SubsurfaceCrisp", std::move(crispDesc));
+
                     auto desc = RHI::RHITextureDesc::RenderTarget2D(
                         tp->Width, tp->Height, RHI::RHITextureFormat::RGBA16_FLOAT, "Transient_SSSTemp");
                     desc.Usage = BlackboardTransientPlan::AliasedHDRUsage();
@@ -439,6 +478,17 @@ namespace Kite {
                 auto* lt = ctx.Blackboard->Find<BlackboardLighting>();
                 if (!tp || !tp->Scope || !lt) return;
 
+                if (tp->ResGTAO != UINT32_MAX) lt->GTAOTex = tp->Scope->GetTexture(tp->ResGTAO);
+                if (tp->ResGTAOResolved != UINT32_MAX) lt->GTAOResolvedTex = tp->Scope->GetTexture(tp->ResGTAOResolved);
+                if (tp->ResReflectionEnvironment != UINT32_MAX) {
+                    lt->ReflectionEnvironmentTex = tp->Scope->GetTexture(tp->ResReflectionEnvironment);
+                }
+                if (tp->ResReflectionResponse != UINT32_MAX) {
+                    lt->ReflectionResponseTex = tp->Scope->GetTexture(tp->ResReflectionResponse);
+                }
+                if (tp->ResSSSDiffuse != UINT32_MAX) lt->SubsurfaceDiffuseTex = tp->Scope->GetTexture(tp->ResSSSDiffuse);
+                if (tp->ResSSSControl != UINT32_MAX) lt->SubsurfaceControlTex = tp->Scope->GetTexture(tp->ResSSSControl);
+                if (tp->ResSSSCrisp != UINT32_MAX) lt->SubsurfaceCrispTex = tp->Scope->GetTexture(tp->ResSSSCrisp);
                 if (tp->ResSSSTemp != UINT32_MAX) lt->SubsurfaceTempTex = tp->Scope->GetTexture(tp->ResSSSTemp);
                 if (tp->ResScreenStorage != UINT32_MAX) lt->ScreenStorageTex = tp->Scope->GetTexture(tp->ResScreenStorage);
                 for (uint32_t level = 0; level < 4u; ++level) {
@@ -473,7 +523,8 @@ namespace Kite {
                         base->Width, base->Height, dispatchPtr,
                         base->OpaqueSceneColorTex, base->OpaqueSceneDepthTex,
                         vis->UseDecals ? vis->Stage1GeomNormalTex : bs->OpaqueSceneNormal,
-                        vis->UseDecals
+                        vis->UseDecals,
+                        lt->GTAOTex, lt->GTAOResolvedTex
                     });
                 }
                 if (bs->DDGIPass && fs) {
@@ -580,7 +631,8 @@ namespace Kite {
                         ctx.Settings, targets, bs->ProjZO, lt->SSSOutSlot.Native, bs->SceneDepthTexture, lt->SSSOutSlot.RTV,
                         base->SceneTargetFormat, base->Width, base->Height,
                         lt->SSSInSlot.Tex, lt->SSSDepthTex, bs->OpaqueSceneNormal,
-                        lt->SSSNeedsColorCopy, lt->SSSNeedsDepthCopy, lt->SubsurfaceTempTex
+                        lt->SSSNeedsColorCopy, lt->SSSNeedsDepthCopy, lt->SubsurfaceTempTex,
+                        lt->SubsurfaceDiffuseTex, lt->SubsurfaceControlTex, lt->SubsurfaceCrispTex
                     });
                 }
                 if (bs->SSRPass) {
@@ -610,7 +662,9 @@ namespace Kite {
                         lt->SSRNeedsColorCopy, lt->SSRNeedsDepthCopy, enableDepthCopyForHiZ, lt->SSRColorTargets,
                         base->ViewKey,
                         (bs->TemporalSelection && !bs->TemporalSelection->HistoryValid),
-                        bs->UnjitteredViewProjZO
+                        bs->UnjitteredViewProjZO,
+                        lt->ReflectionEnvironmentTex,
+                        lt->ReflectionResponseTex
                     });
                 }
                 if (bs->RayTracedReflectionPass) {
@@ -661,8 +715,8 @@ namespace Kite {
                     reflBind.TargetDepthTex = lt->SSRDepthTex;
                     reflBind.SceneNormalTex = bs->OpaqueSceneNormal;
                     reflBind.VelocityTex = pp->UseVelocity ? pp->VelocityTex : nullptr;
-                    reflBind.ReflectionEnvironmentTex = targets ? targets->Get(RHI::RHIViewTarget::ReflectionEnvironment) : nullptr;
-                    reflBind.ReflectionResponseTex = targets ? targets->Get(RHI::RHIViewTarget::ReflectionResponse) : nullptr;
+                    reflBind.ReflectionEnvironmentTex = lt->ReflectionEnvironmentTex;
+                    reflBind.ReflectionResponseTex = lt->ReflectionResponseTex;
                     reflBind.InvViewProj = glm::inverse(bs->ViewProjZO);
                     reflBind.ProjectionZO = bs->ProjZO;
                     reflBind.CurrentUnjitteredViewProj = bs->UnjitteredViewProjZO;
@@ -679,7 +733,8 @@ namespace Kite {
                         &camera, ctx.Settings, planarResolve.Reflector, planarResolve.ReflectedViewProj, bs->ProjZO, targets,
                         lt->PlanarOutSlot.Native, bs->SceneDepthTexture, lt->PlanarOutSlot.RTV, base->SceneTargetFormat,
                         base->Width, base->Height, lt->PlanarNeedsColorCopy, lt->PlanarNeedsDepthCopy,
-                        lt->PlanarInSlot.Tex, lt->PlanarDepthTex, bs->OpaqueSceneNormal, bs->LastDrawCallCount
+                        lt->PlanarInSlot.Tex, lt->PlanarDepthTex, bs->OpaqueSceneNormal, bs->LastDrawCallCount,
+                        lt->ReflectionEnvironmentTex, lt->ReflectionResponseTex
                     });
                 }
                 if (bs->ReflectionCapturePass && bs->CaptureCoordinator) {

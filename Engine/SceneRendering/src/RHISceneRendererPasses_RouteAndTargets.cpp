@@ -108,15 +108,22 @@ namespace Kite {
             ? graph.Import("CaptureOriented", capSession.OrientedFace->GetNative()) : base.Output;
         base.CaptureCubemap = base.CaptureActive
             ? graph.Import("CaptureCubemap", capSession.CandidateCubemap->GetNative(), true) : base.Output;
-        base.SceneNormal = m_OpaqueSceneNormal && m_OpaqueSceneNormal->IsValid()
-            ? graph.Import("SceneNormal", m_OpaqueSceneNormal->GetNative()) : base.Output;
+        base.SceneNormal = base.Output;
         base.HDR = base.UseToneMap ? graph.Import("HDR", m_IntermediateHDRTarget->GetNative()) : base.Output;
 
         base.OpaqueSceneColorTex = m_OpaqueSceneColor;
         base.OpaqueSceneDepthTex = m_OpaqueSceneDepth;
+        base.ScreenNormalTex = m_OpaqueSceneNormal;
         base.IntermediateFXAATex = m_IntermediateFXAATarget;
         lt.ScreenStorageTex = m_ScreenStorageTarget;
         lt.SubsurfaceTempTex = m_SubsurfaceTempTarget;
+        lt.GTAOTex = m_GTAOTarget;
+        lt.GTAOResolvedTex = m_GTAOResolvedTarget;
+        lt.ReflectionEnvironmentTex = m_ReflectionEnvironmentTarget;
+        lt.ReflectionResponseTex = m_ReflectionResponseTarget;
+        lt.SubsurfaceDiffuseTex = m_SubsurfaceDiffuseTarget;
+        lt.SubsurfaceControlTex = m_SubsurfaceControlTarget;
+        lt.SubsurfaceCrispTex = m_SubsurfaceCrispTarget;
 
         m_LastStage1ReceiverNormal = nullptr;
         m_LastStage1ReceiverMask = nullptr;
@@ -365,13 +372,25 @@ namespace Kite {
             base.SceneDepthHasSRV && m_DecalBufferPass && m_DecalBufferPass->IsInitialized() &&
             m_DecalBufferPass->SupportsComputeDecals();
 
+        vis.GeometrySurfaceReady = m_GeometrySurfacePass && m_GeometrySurfacePass->IsInitialized();
+        const bool normalTargetAvailable = base.UseTransientIntermediates
+            ? viewTargets->GetDesc().EnableNormal
+            : (m_OpaqueSceneNormal && m_OpaqueSceneNormal->IsValid());
+        const bool hasValidNormalTarget = normalTargetAvailable && vis.GeometrySurfaceReady;
+        const bool reflectionTermsAvailable = base.UseTransientIntermediates
+            ? viewTargets->GetDesc().EnableReflectionTerms
+            : (viewTargets->Get(RHIViewTarget::ReflectionEnvironment) &&
+               viewTargets->Get(RHIViewTarget::ReflectionResponse));
+
         lt.UseGTAO = (settings.EnableGTAO || settings.EnableContactShadows) &&
             base.SampleCount == 1 && inputs.sceneDepthTexture && inputs.sceneDepthDSV &&
-            (vis.UseDecals || (m_OpaqueSceneNormal && m_OpaqueSceneNormal->IsValid())) &&
+            (vis.UseDecals || hasValidNormalTarget) &&
             (base.UseTransientIntermediates || (hasCommittedColor && hasCommittedDepth)) &&
             m_GTAOPass && m_GTAOPass->IsInitialized() &&
-            viewTargets->GetGTAO() && viewTargets->GetGTAO()->IsValid() && viewTargets->GetGTAO()->GetUAV() != nullptr &&
-            viewTargets->GetGTAOResolved() && viewTargets->GetGTAOResolved()->IsValid() && viewTargets->GetGTAOResolved()->GetUAV() != nullptr;
+            (base.UseTransientIntermediates
+                ? viewTargets->GetDesc().EnableGTAO
+                : (viewTargets->GetGTAO() && viewTargets->GetGTAO()->IsValid() && viewTargets->GetGTAO()->GetUAV() != nullptr &&
+                   viewTargets->GetGTAOResolved() && viewTargets->GetGTAOResolved()->IsValid() && viewTargets->GetGTAOResolved()->GetUAV() != nullptr));
 
         lt.HiZLevelCount = viewTargets->GetHiZLevelCount();
         lt.UseSSR = settings.EnableSSR && base.SampleCount == 1 && inputs.sceneDepthTexture && inputs.sceneDepthDSV &&
@@ -381,7 +400,7 @@ namespace Kite {
                 : (hasCommittedColor && hasCommittedDepth &&
                    m_ScreenStorageTarget && m_ScreenStorageTarget->IsValid() && m_ScreenStorageTarget->GetUAV() != nullptr)) &&
             lt.HiZLevelCount >= RHIViewTargets::MinSSRHiZLevels &&
-            viewTargets->Get(RHIViewTarget::ReflectionEnvironment) && viewTargets->Get(RHIViewTarget::ReflectionResponse);
+            reflectionTermsAvailable;
         if (lt.UseSSR && !base.UseTransientIntermediates) {
             for (uint32_t level = 0; level < SSRRaymarchContract::ColorPyramidLevels; ++level) {
                 auto* ssrColor = viewTargets->GetSSRColor(level);
@@ -414,9 +433,8 @@ namespace Kite {
             base.SampleCount == 1 && inputs.sceneDepthTexture && inputs.sceneDepthDSV &&
             m_PlanarReflectionPass && m_PlanarReflectionPass->IsInitialized() &&
             (base.UseTransientIntermediates || (hasCommittedColor && hasCommittedDepth)) &&
-            m_OpaqueSceneNormal && m_OpaqueSceneNormal->IsValid() &&
-            viewTargets->Get(RHIViewTarget::ReflectionEnvironment) &&
-            viewTargets->Get(RHIViewTarget::ReflectionResponse) &&
+            normalTargetAvailable &&
+            reflectionTermsAvailable &&
             lt.PlanarColorTex && lt.PlanarColorTex->IsValid() &&
             planarResolve.ValidForResolve &&
             planarResolve.PublishedColorHandle == lt.PlanarColorTex->GetHandle();
@@ -628,19 +646,18 @@ namespace Kite {
         lt.UseSSS = wantsSSS && inputs.sceneDepthTexture && inputs.sceneDepthDSV &&
             sssCompositePipeline != nullptr &&
             m_ForwardOpaquePass && m_ForwardOpaquePass->HasValidSSSPixelShaders() &&
-            m_OpaqueSceneNormal && m_OpaqueSceneNormal->IsValid() &&
-            viewTargets->GetSubsurfaceDiffuse() && viewTargets->GetSubsurfaceDiffuse()->IsValid() &&
-            viewTargets->GetSubsurfaceControl() && viewTargets->GetSubsurfaceControl()->IsValid() &&
-            viewTargets->GetSubsurfaceCrisp() && viewTargets->GetSubsurfaceCrisp()->IsValid() &&
-            (base.UseTransientIntermediates ||
-             (hasCommittedColor && hasCommittedDepth &&
-              viewTargets->GetSubsurfaceTemp() && viewTargets->GetSubsurfaceTemp()->IsValid()));
+            normalTargetAvailable &&
+            (base.UseTransientIntermediates
+                ? viewTargets->GetDesc().EnableSubsurface
+                : (hasCommittedColor && hasCommittedDepth &&
+                   viewTargets->GetSubsurfaceDiffuse() && viewTargets->GetSubsurfaceDiffuse()->IsValid() &&
+                   viewTargets->GetSubsurfaceControl() && viewTargets->GetSubsurfaceControl()->IsValid() &&
+                   viewTargets->GetSubsurfaceCrisp() && viewTargets->GetSubsurfaceCrisp()->IsValid() &&
+                   viewTargets->GetSubsurfaceTemp() && viewTargets->GetSubsurfaceTemp()->IsValid()));
         if (wantsSSS && !lt.UseSSS) {
             viewCtx.Diagnostics().AddFallback("sss_targets_unavailable: single-sample depth, normal, and subsurface targets required");
         }
 
-        vis.GeometrySurfaceReady = m_GeometrySurfacePass && m_GeometrySurfacePass->IsInitialized();
-        const bool hasValidNormalTarget = m_OpaqueSceneNormal && m_OpaqueSceneNormal->IsValid() && vis.GeometrySurfaceReady;
         const bool wantRTReflections = settings.EnableSSR &&
             settings.SSRBackend == SSRBackendMode::RTReflection &&
             settings.EnableRayTracing && settings.EnableRTReflections &&
@@ -651,12 +668,9 @@ namespace Kite {
             s.earlyRoute.RayTracingMode == RayTracingIntegrationMode::ActiveM16RT &&
             m_RayTracingASManager && m_RayTracingASManager->IsInitialized() &&
             m_RayTracedReflectionPass && m_RayTracedReflectionPass->IsInitialized() &&
-            hasValidNormalTarget && (m_OpaqueSceneNormal->GetSRV() != nullptr) &&
-            (base.UseTransientIntermediates
-                ? viewTargets->GetDesc().EnableReflectionTerms
-                : (hasCommittedColor && hasCommittedDepth)) &&
-            viewTargets->Get(RHIViewTarget::ReflectionEnvironment) &&
-            viewTargets->Get(RHIViewTarget::ReflectionResponse);
+            hasValidNormalTarget &&
+            (base.UseTransientIntermediates || (m_OpaqueSceneNormal->GetSRV() != nullptr && hasCommittedColor && hasCommittedDepth)) &&
+            reflectionTermsAvailable;
         if (lt.UseRTReflections) {
             lt.UseSSR = false;
             lt.NeedHiZ = lt.UseHiZVisual;
@@ -689,6 +703,7 @@ namespace Kite {
         if (vis.UseSurfaceNormalPrepass) {
             vis.UseSurfaceNormal = true;
         }
+        base.NeedsTransientScreenNormal = base.UseTransientIntermediates && vis.UseSurfaceNormal;
         lt.UseReflectionMRTAtSetup = lt.UseSSR || lt.UseRTReflections || lt.UsePlanarResolve;
         vis.NormalPassName = vis.UseSurfaceNormalPrepass ? "SurfaceNormalPrepass" : "SurfaceNormal";
 

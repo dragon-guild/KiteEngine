@@ -571,21 +571,34 @@ namespace Kite::Passes {
         const bool sssMRT = f.UseSSS;
         uint32_t attCount = 1;
         if (reflectionMRT) {
-            opaqueAttachments[attCount].descriptor = viewTargets->Get(RHIViewTarget::ReflectionEnvironment)->GetRTV();
+            auto* reflEnv = (f.FrameState && f.FrameState->ReflectionEnvironmentTex)
+                ? f.FrameState->ReflectionEnvironmentTex
+                : viewTargets->Get(RHIViewTarget::ReflectionEnvironment);
+            auto* reflResp = (f.FrameState && f.FrameState->ReflectionResponseTex)
+                ? f.FrameState->ReflectionResponseTex
+                : viewTargets->Get(RHIViewTarget::ReflectionResponse);
+            opaqueAttachments[attCount].descriptor = reflEnv->GetRTV();
             opaqueAttachments[attCount].loadOp = nri::LoadOp::CLEAR;
             opaqueAttachments[attCount].storeOp = nri::StoreOp::STORE;
             opaqueAttachments[attCount].clearValue.color.f = {0.0f, 0.0f, 0.0f, -1.0f};
             ++attCount;
-            opaqueAttachments[attCount].descriptor = viewTargets->Get(RHIViewTarget::ReflectionResponse)->GetRTV();
+            opaqueAttachments[attCount].descriptor = reflResp->GetRTV();
             opaqueAttachments[attCount].loadOp = nri::LoadOp::CLEAR;
             opaqueAttachments[attCount].storeOp = nri::StoreOp::STORE;
             opaqueAttachments[attCount].clearValue.color.f = {0.0f, 0.0f, 0.0f, 1.0f};
             ++attCount;
         }
         if (sssMRT) {
-            for (const auto* target : {viewTargets->GetSubsurfaceDiffuse(),
-                                       viewTargets->GetSubsurfaceControl(),
-                                       viewTargets->GetSubsurfaceCrisp()}) {
+            auto* sssDiff = (f.FrameState && f.FrameState->SubsurfaceDiffuseTex)
+                ? f.FrameState->SubsurfaceDiffuseTex
+                : viewTargets->GetSubsurfaceDiffuse();
+            auto* sssCtrl = (f.FrameState && f.FrameState->SubsurfaceControlTex)
+                ? f.FrameState->SubsurfaceControlTex
+                : viewTargets->GetSubsurfaceControl();
+            auto* sssCrisp = (f.FrameState && f.FrameState->SubsurfaceCrispTex)
+                ? f.FrameState->SubsurfaceCrispTex
+                : viewTargets->GetSubsurfaceCrisp();
+            for (const auto* target : {sssDiff, sssCtrl, sssCrisp}) {
                 auto& att = opaqueAttachments[attCount++];
                 att.descriptor = target->GetRTV();
                 att.loadOp = nri::LoadOp::CLEAR;

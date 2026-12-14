@@ -546,14 +546,24 @@ namespace Kite {
         RHI::RHITexture* GetIntermediateFXAATarget() const {
             return m_IntermediateFXAATarget ? m_IntermediateFXAATarget : GetActiveTarget(RHI::RHIViewTarget::FXAA);
         }
-        RHI::RHITexture* GetOpaqueNormalTarget() const { return GetActiveTarget(RHI::RHIViewTarget::ScreenNormal); }
+        RHI::RHITexture* GetOpaqueNormalTarget() const {
+            return m_OpaqueSceneNormal ? m_OpaqueSceneNormal : GetActiveTarget(RHI::RHIViewTarget::ScreenNormal);
+        }
         RHI::RHITexture* GetScreenStorageTarget() const {
             return m_ScreenStorageTarget ? m_ScreenStorageTarget : GetActiveTarget(RHI::RHIViewTarget::ScreenStorage);
         }
-        RHI::RHITexture* GetReflectionEnvironmentTarget() const { return GetActiveTarget(RHI::RHIViewTarget::ReflectionEnvironment); }
-        RHI::RHITexture* GetReflectionResponseTarget() const { return GetActiveTarget(RHI::RHIViewTarget::ReflectionResponse); }
-        RHI::RHITexture* GetSubsurfaceDiffuseTarget() const { return GetActiveTarget(RHI::RHIViewTarget::SubsurfaceDiffuse); }
-        RHI::RHITexture* GetSubsurfaceControlTarget() const { return GetActiveTarget(RHI::RHIViewTarget::SubsurfaceControl); }
+        RHI::RHITexture* GetReflectionEnvironmentTarget() const {
+            return m_ReflectionEnvironmentTarget ? m_ReflectionEnvironmentTarget : GetActiveTarget(RHI::RHIViewTarget::ReflectionEnvironment);
+        }
+        RHI::RHITexture* GetReflectionResponseTarget() const {
+            return m_ReflectionResponseTarget ? m_ReflectionResponseTarget : GetActiveTarget(RHI::RHIViewTarget::ReflectionResponse);
+        }
+        RHI::RHITexture* GetSubsurfaceDiffuseTarget() const {
+            return m_SubsurfaceDiffuseTarget ? m_SubsurfaceDiffuseTarget : GetActiveTarget(RHI::RHIViewTarget::SubsurfaceDiffuse);
+        }
+        RHI::RHITexture* GetSubsurfaceControlTarget() const {
+            return m_SubsurfaceControlTarget ? m_SubsurfaceControlTarget : GetActiveTarget(RHI::RHIViewTarget::SubsurfaceControl);
+        }
         RHI::RHITexture* GetSubsurfaceTempTarget() const {
             return m_SubsurfaceTempTarget ? m_SubsurfaceTempTarget : GetActiveTarget(RHI::RHIViewTarget::SubsurfaceTemp);
         }
@@ -711,6 +721,13 @@ namespace Kite {
         RHI::RHITexture* m_OpaqueSceneDepth = nullptr;
         RHI::RHITexture* m_ParticleSceneDepth = nullptr;
         RHI::RHITexture* m_OpaqueSceneNormal = nullptr;
+        RHI::RHITexture* m_GTAOTarget = nullptr;
+        RHI::RHITexture* m_GTAOResolvedTarget = nullptr;
+        RHI::RHITexture* m_ReflectionEnvironmentTarget = nullptr;
+        RHI::RHITexture* m_ReflectionResponseTarget = nullptr;
+        RHI::RHITexture* m_SubsurfaceDiffuseTarget = nullptr;
+        RHI::RHITexture* m_SubsurfaceControlTarget = nullptr;
+        RHI::RHITexture* m_SubsurfaceCrispTarget = nullptr;
         RHI::RHITexture* m_ScreenStorageTarget = nullptr;
         RHI::RHITexture* m_SubsurfaceTempTarget = nullptr;
         RHI::RHITexture* m_ExternalDepthTarget = nullptr;

@@ -194,7 +194,8 @@ namespace Kite::Passes {
             m_Frame->SceneTarget, m_Frame->SceneDepthTarget, m_Frame->SceneTargetRTV,
             compositePipeline, m_Frame->Width, m_Frame->Height,
             m_Frame->OpaqueColor, m_Frame->OpaqueDepth, m_Frame->OpaqueNormal,
-            m_Frame->NeedsColorCopy, m_Frame->NeedsDepthCopy, m_Frame->TempTarget};
+            m_Frame->NeedsColorCopy, m_Frame->NeedsDepthCopy, m_Frame->TempTarget,
+            m_Frame->DiffuseTarget, m_Frame->ControlTarget, m_Frame->CrispTarget};
         return Record(*context.Commands, inputs, m_Recorder)
             ? RenderPassResult{}
             : RenderPassResult::Failed("SubsurfaceScatteringPass: recording failed");
@@ -271,10 +272,10 @@ namespace Kite::Passes {
         auto* sceneColorCopy = i.OpaqueColor;
         auto* depthCopy = i.OpaqueDepth;
         auto* normalTex = i.OpaqueNormal;
-        auto* sssDiffuse = i.Targets ? i.Targets->GetSubsurfaceDiffuse() : nullptr;
-        auto* sssControl = i.Targets ? i.Targets->GetSubsurfaceControl() : nullptr;
+        auto* sssDiffuse = i.DiffuseTarget ? i.DiffuseTarget : (i.Targets ? i.Targets->GetSubsurfaceDiffuse() : nullptr);
+        auto* sssControl = i.ControlTarget ? i.ControlTarget : (i.Targets ? i.Targets->GetSubsurfaceControl() : nullptr);
         auto* sssTemp = i.TempTarget ? i.TempTarget : (i.Targets ? i.Targets->GetSubsurfaceTemp() : nullptr);
-        auto* sssCrisp = i.Targets ? i.Targets->GetSubsurfaceCrisp() : nullptr;
+        auto* sssCrisp = i.CrispTarget ? i.CrispTarget : (i.Targets ? i.Targets->GetSubsurfaceCrisp() : nullptr);
         if (!IsInitialized() ||
             !sceneColorCopy || !depthCopy || !normalTex || !sssDiffuse || !sssControl || !sssTemp || !sssCrisp || !sssCrisp->GetSRV() ||
             !sceneColorCopy->IsValid() || !depthCopy->IsValid() || !normalTex->IsValid() ||

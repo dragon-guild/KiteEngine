@@ -374,11 +374,11 @@ namespace Kite {
             }
             if (desc.HDR) viewBytes += Bytes2D(safeW, safeH, RHI::RHITextureFormat::RGBA16_FLOAT);
             if (committedIntermediates && desc.FXAA) viewBytes += Bytes2D(safeW, safeH, desc.ColorFormat);
-            if (desc.EnableNormal) viewBytes += Bytes2D(safeW, safeH, desc.NormalFormat);
+            if (committedIntermediates && desc.EnableNormal) viewBytes += Bytes2D(safeW, safeH, desc.NormalFormat);
             if (committedIntermediates && desc.EnableScreenStorage) viewBytes += Bytes2D(safeW, safeH, sceneFmt);
-            if (desc.EnableReflectionTerms) {
+            if (committedIntermediates && desc.EnableReflectionTerms) {
                 viewBytes += Bytes2D(safeW, safeH, RHI::RHITextureFormat::RGBA16_FLOAT) * 2ull;
-                for (uint32_t lvl = 0; committedIntermediates && lvl < 4u; ++lvl) {
+                for (uint32_t lvl = 0; lvl < 4u; ++lvl) {
                     viewBytes += Bytes2D(std::max(1u, safeW >> (lvl + 1u)),
                                          std::max(1u, safeH >> (lvl + 1u)),
                                          RHI::RHITextureFormat::RGBA16_FLOAT);
@@ -392,12 +392,12 @@ namespace Kite {
                                          RHI::RHITextureFormat::R32_FLOAT);
                 }
             }
-            if (desc.EnableGTAO) {
+            if (committedIntermediates && desc.EnableGTAO) {
                 viewBytes += Bytes2D(aoExtent.Width, aoExtent.Height, RHI::RHITextureFormat::RGBA16_FLOAT);
                 viewBytes += Bytes2D(safeW, safeH, RHI::RHITextureFormat::RGBA16_FLOAT);
             }
-            if (desc.EnableSubsurface) {
-                viewBytes += Bytes2D(safeW, safeH, RHI::RHITextureFormat::RGBA16_FLOAT) * (committedIntermediates ? 4ull : 3ull);
+            if (committedIntermediates && desc.EnableSubsurface) {
+                viewBytes += Bytes2D(safeW, safeH, RHI::RHITextureFormat::RGBA16_FLOAT) * 4ull;
             }
             if (committedIntermediates && desc.EnableBloom) {
                 report.BloomLevels = 6u;

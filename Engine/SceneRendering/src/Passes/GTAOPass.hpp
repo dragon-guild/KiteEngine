@@ -45,6 +45,8 @@ namespace Kite::Passes {
         RHI::RHITexture* OpaqueDepth = nullptr;
         RHI::RHITexture* OpaqueNormal = nullptr;
         bool NeedsDepthCopy = false;
+        RHI::RHITexture* GTAOTarget = nullptr;
+        RHI::RHITexture* GTAOResolvedTarget = nullptr;
     };
 
     struct GTAOFrameBinding {
@@ -67,6 +69,8 @@ namespace Kite::Passes {
         RHI::RHITexture* OpaqueDepth = nullptr;
         RHI::RHITexture* OpaqueNormal = nullptr;
         bool NeedsDepthCopy = false;
+        RHI::RHITexture* GTAOTarget = nullptr;
+        RHI::RHITexture* GTAOResolvedTarget = nullptr;
     };
 
     class GTAOPass final : public IRenderPass {

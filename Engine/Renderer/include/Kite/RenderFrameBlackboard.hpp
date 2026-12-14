@@ -257,6 +257,7 @@ namespace Kite {
         bool CopyVFXDepth = false;
         bool NeedsTransientOpaqueDepth = false;
         bool NeedsTransientOpaqueColor = false;
+        bool NeedsTransientScreenNormal = false;
         bool NeedsTransientFXAA = false;
         bool PostOpaqueNeedsOwnDepth = false;
         uint32_t PreTransparentSwaps = 0u;
@@ -282,6 +283,7 @@ namespace Kite {
         RHI::RHITexture* SceneDepthWrapper = nullptr;
         RHI::RHITexture* OpaqueSceneColorTex = nullptr;
         RHI::RHITexture* OpaqueSceneDepthTex = nullptr;
+        RHI::RHITexture* ScreenNormalTex = nullptr;
         RHI::RHITexture* IntermediateFXAATex = nullptr;
         ColorSlot ForwardOutSlot{};
     };
@@ -379,6 +381,13 @@ namespace Kite {
         RenderGraph::Resource PlanarColorResource = UINT32_MAX;
 
         RHI::RHITexture* PlanarColorTex = nullptr;
+        RHI::RHITexture* GTAOTex = nullptr;
+        RHI::RHITexture* GTAOResolvedTex = nullptr;
+        RHI::RHITexture* ReflectionEnvironmentTex = nullptr;
+        RHI::RHITexture* ReflectionResponseTex = nullptr;
+        RHI::RHITexture* SubsurfaceDiffuseTex = nullptr;
+        RHI::RHITexture* SubsurfaceControlTex = nullptr;
+        RHI::RHITexture* SubsurfaceCrispTex = nullptr;
         RHI::RHITexture* SubsurfaceTempTex = nullptr;
         RHI::RHITexture* ScreenStorageTex = nullptr;
 
@@ -668,11 +677,20 @@ namespace Kite {
         RHI::RHITextureFormat SceneColorFormat = RHI::RHITextureFormat::RGBA8_UNORM;
         RHI::RHITextureFormat DisplayColorFormat = RHI::RHITextureFormat::RGBA8_UNORM;
         RHI::RHITextureFormat DepthFormat = RHI::RHITextureFormat::D32_FLOAT;
+        RHI::RHITextureFormat NormalFormat = RHI::RHITextureFormat::RGBA16_FLOAT;
         bool UseHDRScreenStorage = false;
         bool AnyDeclared = false;
 
         RenderTransientGraph::Resource ResOpaqueColor = UINT32_MAX;
         RenderTransientGraph::Resource ResOpaqueDepth = UINT32_MAX;
+        RenderTransientGraph::Resource ResScreenNormal = UINT32_MAX;
+        RenderTransientGraph::Resource ResGTAO = UINT32_MAX;
+        RenderTransientGraph::Resource ResGTAOResolved = UINT32_MAX;
+        RenderTransientGraph::Resource ResReflectionEnvironment = UINT32_MAX;
+        RenderTransientGraph::Resource ResReflectionResponse = UINT32_MAX;
+        RenderTransientGraph::Resource ResSSSDiffuse = UINT32_MAX;
+        RenderTransientGraph::Resource ResSSSControl = UINT32_MAX;
+        RenderTransientGraph::Resource ResSSSCrisp = UINT32_MAX;
         RenderTransientGraph::Resource ResStage1GeomNormal = UINT32_MAX;
         RenderTransientGraph::Resource ResStage1LayerMask = UINT32_MAX;
         RenderTransientGraph::Resource ResDBufferBaseColor = UINT32_MAX;

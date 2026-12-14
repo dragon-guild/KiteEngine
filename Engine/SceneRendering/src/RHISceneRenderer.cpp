@@ -671,6 +671,13 @@ namespace Kite {
         m_OpaqueSceneNormal = nullptr;
         m_ScreenStorageTarget = nullptr;
         m_SubsurfaceTempTarget = nullptr;
+        m_GTAOTarget = nullptr;
+        m_GTAOResolvedTarget = nullptr;
+        m_ReflectionEnvironmentTarget = nullptr;
+        m_ReflectionResponseTarget = nullptr;
+        m_SubsurfaceDiffuseTarget = nullptr;
+        m_SubsurfaceControlTarget = nullptr;
+        m_SubsurfaceCrispTarget = nullptr;
         m_ExternalDepthTarget = nullptr;
         m_Stage1ReceiverNormalFallback.Shutdown();
         m_Stage1ReceiverMaskFallback.Shutdown();
