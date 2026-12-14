@@ -233,7 +233,7 @@ int EditorMain(int argc, char** argv) {
     bool verifyPluginRecovery = false;
     bool safeMode = false;
     bool autoBuildPlugins = false;
-    bool syncRender = false;
+    bool syncRender = !renderPolicy.Worker;
     bool verifyRestartExit = false, verifyRestartFrameFailure = false;
     std::string expectedPluginPlan, restartChannel;
     Kite::PluginRestartSnapshot expectedPluginSnapshot;

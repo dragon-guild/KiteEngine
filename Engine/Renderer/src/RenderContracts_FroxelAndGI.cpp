@@ -1,4 +1,5 @@
 #include "RenderContractsInternal.hpp"
+#include <atomic>
 
 namespace Kite {
     // =========================================================================
@@ -651,6 +652,17 @@ namespace Kite {
     } // namespace TAAContract
 
     namespace ViewTargetContract {
+        namespace {
+            std::atomic<bool> g_TransientAliasingEnabled{ true };
+        }
+
+        void SetTransientAliasingEnabled(bool enabled) noexcept {
+            g_TransientAliasingEnabled.store(enabled, std::memory_order_release);
+        }
+
+        bool IsTransientAliasingEnabled() noexcept {
+            return g_TransientAliasingEnabled.load(std::memory_order_acquire);
+        }
 
         SceneRenderSettings ResolveEffectiveSettings(
             const SceneRenderSettings& resolvedSettings,
@@ -760,6 +772,7 @@ namespace Kite {
             desc.UseTransientIntermediates = desc.RenderAuxiliary &&
                 activeSampleCount == 1u &&
                 !input.IsSubCapture &&
+                IsTransientAliasingEnabled() &&
                 caps.HasPlacedResourcePrimitives;
 
             return desc;

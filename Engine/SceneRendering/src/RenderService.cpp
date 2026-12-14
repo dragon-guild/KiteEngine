@@ -30,6 +30,7 @@ namespace Kite {
             for (const auto& reason : m_ProductRollout.Reasons) error += reason + "\n";
             return false;
         }
+        ViewTargetContract::SetTransientAliasingEnabled(m_ProductRollout.TransientAliasing);
         return true;
     }
     RenderProductRollout RenderService::GetProductRollout() const {

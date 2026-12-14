@@ -122,7 +122,7 @@ int RuntimeMain(int argc, char** argv) {
         bool checkContent = false;
         bool verifyUISequence = false;
         bool requirePrewarmedShaders = false;
-        bool syncRender = false;
+        bool syncRender = !renderPolicy.Worker;
         float fixedStepDt = 0.0f;
         std::filesystem::path captureFramePath;
         std::filesystem::path traceOutPath;

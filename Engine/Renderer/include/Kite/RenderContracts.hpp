@@ -701,6 +701,9 @@ namespace Kite {
             bool hasDepth,
             const RenderVolumetricFog* fog);
 
+        KITE_API void SetTransientAliasingEnabled(bool enabled) noexcept;
+        KITE_API bool IsTransientAliasingEnabled() noexcept;
+
         // Canonical RHIViewTargetDesc builder shared across RenderService,
         // RHISceneRenderer, and RHIViewportDescriptor so main, preview, sub-capture,
         // and quality presets never diverge on required target descriptors.
