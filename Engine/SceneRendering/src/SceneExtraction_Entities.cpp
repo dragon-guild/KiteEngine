@@ -477,6 +477,7 @@ namespace Kite::Detail::SceneExtract {
             if (!nativeReady || gpuCache.DeviceEpoch != deviceEpoch) {
                 gpuCache.Meshes.clear();
                 gpuCache.Textures.clear();
+                gpuCache.AssetTextureArrays.clear();
                 gpuCache.DeviceEpoch = deviceEpoch;
             }
             const uint64_t currentTick = ++gpuCache.Tick;
@@ -773,6 +774,9 @@ namespace Kite::Detail::SceneExtract {
             });
             std::erase_if(gpuCache.Textures, [&](const auto& kv) {
                 return (currentTick - kv.second.LastUsedTick) > 240ull;
+            });
+            std::erase_if(gpuCache.AssetTextureArrays, [](const auto& kv) {
+                return kv.second.Texture.expired();
             });
             UpdateProceduralGeometryVRAMGauge(gpuCache);
 

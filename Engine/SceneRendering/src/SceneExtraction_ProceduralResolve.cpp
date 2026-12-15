@@ -1,4 +1,5 @@
 #include <Kite/SceneExtraction.hpp>
+#include <Kite/FileSystem.hpp>
 #include <Kite/PersistentGrassBendMap.hpp>
 #include <Kite/ProceduralVirtualGeometryRegistry.hpp>
 #include <Kite/VirtualSplatPagePool.hpp>
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <mutex>
+#include <unordered_set>
 #include <vector>
 
 #include "SceneExtractionInternal.hpp"
@@ -57,7 +59,30 @@ namespace Kite::Detail::SceneExtract {
             }
             if (!patchedInPlace) {
                 uint64_t bytes = 0;
-                auto built = BuildProceduralRHITexture(pt, bytes);
+                std::shared_ptr<const RHI::RHITexture> built;
+                if (pt.FromAssets && !pt.AssetPaths.empty()) {
+                    std::string assetKey = std::to_string(FileSystem::GetSourceGeneration());
+                    assetKey += pt.SRGB ? "|sRGB|" : "|Lin|";
+                    for (const auto& p : pt.AssetPaths) {
+                        assetKey += p;
+                        assetKey.push_back('\n');
+                    }
+                    if (const auto it = gpuCache.AssetTextureArrays.find(assetKey);
+                        it != gpuCache.AssetTextureArrays.end()) {
+                        if (auto reused = it->second.Texture.lock(); reused && reused->IsValid()) {
+                            built = std::move(reused);
+                            bytes = it->second.ByteSize;
+                        }
+                    }
+                    if (!built) {
+                        built = BuildProceduralRHITexture(pt, bytes);
+                        if (built && built->IsValid()) {
+                            gpuCache.AssetTextureArrays[assetKey] = { built, bytes };
+                        }
+                    }
+                } else {
+                    built = BuildProceduralRHITexture(pt, bytes);
+                }
                 cached.MutableTexture = std::const_pointer_cast<RHI::RHITexture>(built);
                 cached.Texture = std::move(built);
                 cached.ByteSize = bytes;
@@ -132,7 +157,14 @@ namespace Kite::Detail::SceneExtract {
     void UpdateProceduralGeometryVRAMGauge(const ProceduralGPUCacheState& gpuCache) {
         uint64_t totalBytes = 0ull;
         for (const auto& kv : gpuCache.Meshes) totalBytes += kv.second.ByteSize;
-        for (const auto& kv : gpuCache.Textures) totalBytes += kv.second.ByteSize;
+        std::unordered_set<const RHI::RHITexture*> seenTex;
+        seenTex.reserve(gpuCache.Textures.size());
+        for (const auto& kv : gpuCache.Textures) {
+            const auto* ptr = kv.second.Texture.get();
+            if (!ptr || seenTex.insert(ptr).second) {
+                totalBytes += kv.second.ByteSize;
+            }
+        }
         MemoryTelemetryRegistry::Get().SetGauge(GetProceduralPluginGeometryDomainId(), totalBytes);
     }
 
@@ -161,6 +193,7 @@ namespace Kite::Detail::SceneExtract {
             if (gpuCache.DeviceEpoch != currentEpoch) {
                 gpuCache.Meshes.clear();
                 gpuCache.Textures.clear();
+                gpuCache.AssetTextureArrays.clear();
                 gpuCache.DeviceEpoch = currentEpoch;
             }
             const uint64_t commitTick = (std::max)(gpuCache.Tick, pending->CacheTick);

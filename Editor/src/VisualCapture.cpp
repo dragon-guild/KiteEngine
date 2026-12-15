@@ -1,6 +1,7 @@
 #include "VisualCapture.hpp"
 #include "EditorLayer.hpp"
 #include <Kite/Application.hpp>
+#include <Kite/MemoryTelemetry.hpp>
 #include <Kite/Profiler.hpp>
 #include <Kite/MaterialFrameTrace.hpp>
 #include <Kite/MaterialGeometryCapture.hpp>
@@ -501,6 +502,35 @@ public:
                         KITE_INFO("  PASS [{0}] cpu={1:.3f}ms gpu={2:.3f}ms draws={3} disp={4}",
                                   p.Name, p.CPUTimeMilliseconds, p.GPUTimeMilliseconds, p.DrawCalls, p.Dispatches);
                     }
+                }
+                {
+                    const auto memSnap = MemoryTelemetryRegistry::Get().GetSnapshot();
+                    struct DomainMB {
+                        std::string Name;
+                        double MB = 0.0;
+                    };
+                    std::vector<DomainMB> topDomains;
+                    for (const auto& d : memSnap.Domains) {
+                        if (d.CurrentBytes >= 1024ull * 1024ull) {
+                            topDomains.push_back({ d.Name, static_cast<double>(d.CurrentBytes) / (1024.0 * 1024.0) });
+                        }
+                    }
+                    std::sort(topDomains.begin(), topDomains.end(), [](const DomainMB& a, const DomainMB& b) {
+                        return a.MB > b.MB;
+                    });
+                    std::string domList;
+                    const size_t maxDom = (std::min<size_t>)(topDomains.size(), 16u);
+                    for (size_t di = 0u; di < maxDom; ++di) {
+                        if (di > 0u) domList += ", ";
+                        char buf[96]{};
+                        std::snprintf(buf, sizeof(buf), "%s=%.1fMB", topDomains[di].Name.c_str(), topDomains[di].MB);
+                        domList += buf;
+                    }
+                    KITE_INFO("VRAM_DOMAINS usageMB={0:.1f} budgetMB={1:.1f} physicalMB={2:.1f} domains=[{3}]",
+                              static_cast<double>(memSnap.VRAMUsageBytes) / (1024.0 * 1024.0),
+                              static_cast<double>(memSnap.VRAMBudgetBytes) / (1024.0 * 1024.0),
+                              static_cast<double>(memSnap.TotalPhysicalBytes) / (1024.0 * 1024.0),
+                              domList);
                 }
 #if KITE_ENABLE_PROFILER
                 const auto recFrames = ProfilerSession::Get().GetRecentFrames(3);

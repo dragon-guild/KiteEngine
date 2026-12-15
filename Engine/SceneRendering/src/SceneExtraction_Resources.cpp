@@ -238,7 +238,7 @@ namespace Kite {
 
         uint32_t GetProceduralPluginGeometryDomainId() {
             static const uint32_t s_DomainId = MemoryTelemetryRegistry::Get().RegisterCustomDomain(
-                "ProceduralPluginGeometry", MemoryDomainKind::PhysicalBacking);
+                "ProceduralPluginGeometry", MemoryDomainKind::LogicalBreakdown);
             return s_DomainId;
         }
 
@@ -427,6 +427,10 @@ namespace Kite {
                             width = mip0.Width;
                             height = mip0.Height;
                         }
+                    }
+                    if (loadedSlices.size() >= 4u) {
+                        width = std::min(width, 1024u);
+                        height = std::min(height, 1024u);
                     }
                 }
 

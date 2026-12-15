@@ -138,11 +138,16 @@ namespace Kite::Detail::SceneExtract {
         std::shared_ptr<const RHI::RHITexture> Texture;
     };
     struct ProceduralGPUCacheState {
+        struct SharedAssetTextureArrayEntry {
+            std::weak_ptr<const RHI::RHITexture> Texture;
+            uint64_t ByteSize = 0;
+        };
         std::mutex Mutex;
         uint64_t DeviceEpoch = 0;
         uint64_t Tick = 0;
         std::unordered_map<ProceduralMeshCacheKey, CachedProceduralMesh, ProceduralMeshCacheKeyHasher> Meshes;
         std::unordered_map<ProceduralTextureCacheKey, CachedProceduralTexture, ProceduralTextureCacheKeyHasher> Textures;
+        std::unordered_map<std::string, SharedAssetTextureArrayEntry> AssetTextureArrays;
     };
     ProceduralGPUCacheState& GetProceduralGPUCache();
     void CopyProceduralVerticesToRHI(const std::vector<ExtensionProceduralVertex>& src,
