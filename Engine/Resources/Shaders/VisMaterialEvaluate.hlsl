@@ -918,11 +918,16 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
 
     float3 camPos = (length(u_CameraPosition.xyz) > 0.001) ? u_CameraPosition.xyz : u_ResolveCameraPosAndHDR.xyz;
     float3 V = KiteSafeNormalizeWS(camPos - worldPos, nrmWS);
+    const float3 triFaceN = cross(wPos1.xyz - wPos0.xyz, wPos2.xyz - wPos0.xyz);
+    const bool frontFacing = (dot(triFaceN, triFaceN) > 1e-12) ? (dot(triFaceN, V) >= 0.0) : (dot(nrmWS, V) >= 0.0);
+    const bool isInstancedFoliage = ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_INSTANCED_FOLIAGE) != 0u);
+    const bool isTwoSidedFoliageRelief = KiteReliefIsTwoSidedFoliage(ownerRelief.HeightMapAndMeta.z);
+    const bool preserveUpwardFoliageNormal = (isInstancedFoliage || isTwoSidedFoliageRelief) && (nrmWS.y > 0.25);
     const bool isTwoSidedMat =
         (((mat.TextureIndices1AndMeta.z >> 16u) & KITE_VIS_MAT_FLAG_TWO_SIDED) != 0u) ||
         ((rec.MaterialFlags & KITE_VIS_MAT_FLAG_TWO_SIDED) != 0u) ||
-        KiteReliefIsTwoSidedFoliage(ownerRelief.HeightMapAndMeta.z);
-    if (isTwoSidedMat && dot(nrmWS, V) < 0.0) {
+        isTwoSidedFoliageRelief;
+    if (isTwoSidedMat && !frontFacing && !preserveUpwardFoliageNormal) {
         nrmWS = -nrmWS;
     }
     float tessFadeWeight = isTessDisplaced ? KiteComputeTessellationFadeWeight(worldPos, camPos, asuint(u_ResolveTimeParams.w)) : 0.0;
@@ -989,8 +994,15 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     }
 
     KiteApplyDecalDBuffer(px, nrmWS, albedo.rgb, N, roughness, metallic);
-    N = KiteEvaluateGrazingNormalSoftening(N, nrmWS, V);
-    N = KiteClampShadingNormalToView(N, V, nrmWS);
+    if (preserveUpwardFoliageNormal) {
+        if (N.y < 0.15) {
+            N = KiteSafeNormalizeWS(float3(N.x, 0.35, N.z), nrmWS);
+        }
+        N = KiteClampShadingNormalToView(N, V, V);
+    } else {
+        N = KiteEvaluateGrazingNormalSoftening(N, nrmWS, V);
+        N = KiteClampShadingNormalToView(N, V, nrmWS);
+    }
 
     const uint shadingReliefMeta = shadingRelief.HeightMapAndMeta.z;
     const uint shadingFidelityPacked = shadingRelief.HeightMapAndMeta.w;

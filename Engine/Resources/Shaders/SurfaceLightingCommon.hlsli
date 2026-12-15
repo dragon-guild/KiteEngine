@@ -861,6 +861,11 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float4 rtShadowMask = input.IsOpaqueSurface
         ? KiteSampleRTShadowMask(input.PositionCS.xyz, u_Projection, rtShadowMeta.x)
         : float4(1.0, 1.0, 1.0, 0.0);
+    const bool isTwoSidedFoliage = ((surface.FeatureFlags & KITE_SURFACE_FLAG_TWO_SIDED_FOLIAGE) != 0u);
+    if (isTwoSidedFoliage) {
+        screenVisibility.x = lerp(1.0, screenVisibility.x, 0.35);
+        screenVisibility.y = lerp(1.0, screenVisibility.y, 0.20);
+    }
     float ao = saturate(surface.AO) * screenVisibility.x;
     float effMicroShadowStrength = ((surface.FeatureFlags & KITE_SURFACE_FLAG_HAS_MICRO_SHADOW) != 0u)
         ? saturate(surface.MicroShadowStrength)
@@ -870,7 +875,6 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     const bool hasSSS = (input.IsOpaqueSurface && surface.SubsurfaceRadius > 0.001);
     const float sssGain = hasSSS ? min(surface.SubsurfaceRadius, 1.0) * 0.25 : 0.0;
     const float3 sssTint = saturate(surface.SubsurfaceColor);
-    const bool isTwoSidedFoliage = ((surface.FeatureFlags & KITE_SURFACE_FLAG_TWO_SIDED_FOLIAGE) != 0u);
     const float3 foliageTint = (dot(sssTint, float3(1.0, 1.0, 1.0)) > 1e-4) ? sssTint : (albedo.rgb * 0.75);
 
     // 6. Primary Directional Sun Light (Physical Illuminance in Lux)
