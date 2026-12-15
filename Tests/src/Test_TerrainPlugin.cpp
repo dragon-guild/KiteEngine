@@ -550,6 +550,40 @@ bool Test_FullTerrainDllLifecycle(Kite::PluginServiceSession& session,
                         assetIO, consumerOwner, "terrain/splat0.raw", sw, sh, false, splatImport) &&
                         splatImport.Chunks[0].Splat0RGBA[centerSplat + 1u] == 255u,
                     "ImportSplatmapRGBA8 must restore layer weights");
+
+        // Regression: importing PNG16/RAW16/Splat RGBA8 when EnableStreaming was previously enabled
+        // must allocate full in-memory authoring storage instead of indexing cleared vectors.
+        KiteTerrain::NativeTerrain streamingImport{};
+        streamingImport.EnableStreaming = true;
+        streamingImport.EnsureRuntimeStorage(true);
+        ok &= Check(streamingImport.Heights.empty(), "Streaming terrain pre-condition clears Heights");
+        ok &= Check(KiteTerrain::TerrainHeightmapIO::ImportHeightmapPng16(
+                        assetIO, consumerOwner, "terrain/hm16.png", src.MinHeight, src.MaxHeight, streamingImport) &&
+                        !streamingImport.EnableStreaming &&
+                        streamingImport.Width == 65u && streamingImport.Depth == 65u &&
+                        streamingImport.Heights.size() == 65u * 65u &&
+                        std::abs(streamingImport.Heights[20u * 65u + 20u] - src.Heights[20u * 65u + 20u]) < 0.05f,
+                    "ImportHeightmapPng16 must safely switch streaming terrain to in-memory storage");
+
+        streamingImport.EnableStreaming = true;
+        streamingImport.EnsureRuntimeStorage(true);
+        ok &= Check(KiteTerrain::TerrainHeightmapIO::ImportHeightmapRaw16(
+                        assetIO, consumerOwner, "terrain/hm16_be.r16", 65u, 65u, true,
+                        src.MinHeight, src.MaxHeight, streamingImport) &&
+                        !streamingImport.EnableStreaming &&
+                        streamingImport.Heights.size() == 65u * 65u &&
+                        std::abs(streamingImport.Heights[20u * 65u + 20u] - src.Heights[20u * 65u + 20u]) < 0.05f,
+                    "ImportHeightmapRaw16 must safely switch streaming terrain to in-memory storage");
+
+        streamingImport.SplatResolutionPerChunk = src.SplatResolutionPerChunk;
+        streamingImport.EnableStreaming = true;
+        streamingImport.Chunks[0].Splat0RGBA.clear();
+        ok &= Check(KiteTerrain::TerrainHeightmapIO::ImportSplatmapRGBA8(
+                        assetIO, consumerOwner, "terrain/splat0.raw", sw, sh, false, streamingImport) &&
+                        !streamingImport.EnableStreaming &&
+                        streamingImport.Chunks[0].Splat0RGBA.size() >= static_cast<std::size_t>(streamingImport.SplatResolutionPerChunk) * streamingImport.SplatResolutionPerChunk * 4u &&
+                        streamingImport.Chunks[0].Splat0RGBA[centerSplat + 1u] == 255u,
+                    "ImportSplatmapRGBA8 must safely allocate chunk splats when streaming was enabled");
     }
 
     // 2. Scene lifecycle + Edit-mode 4-chunk Multi-LOD + WorldQuery + PluginBus + Jolt + M31 Nav + Teardown
@@ -1031,6 +1065,34 @@ bool Test_FullTerrainDllLifecycle(Kite::PluginServiceSession& session,
                         "Auto-Splat weights must sum to exact 255");
             ok &= Check(history.Undo(scene) && history.Redo(scene),
                         "Auto-Splat Undo/Redo command must roundtrip cleanly");
+        }
+
+        // Regression: Wizard recreate_grid(enableStreaming=true) followed by C-ABI PNG16 import must not heap-corrupt
+        {
+            using FnRecreateGrid = bool (*)(void*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t,
+                                            float, float, bool, bool, std::uint64_t, float, float) noexcept;
+            using FnImportPng16 = bool (*)(void*, const char*, float, float) noexcept;
+            using FnGetDims = bool (*)(const void*, std::uint32_t*, std::uint32_t*, std::uint32_t*,
+                                       std::uint32_t*, std::uint32_t*, float*, float*) noexcept;
+            using FnGetHeight = bool (*)(const void*, std::uint32_t, std::uint32_t, float*) noexcept;
+            auto fnRecreate = runtimeDll.ResolveSymbol<FnRecreateGrid>("kite_terrain_recreate_grid");
+            auto fnImportPng16 = runtimeDll.ResolveSymbol<FnImportPng16>("kite_terrain_import_heightmap_png16");
+            auto fnGetDims = runtimeDll.ResolveSymbol<FnGetDims>("kite_terrain_get_dimensions");
+            auto fnGetHeight = runtimeDll.ResolveSymbol<FnGetHeight>("kite_terrain_get_height");
+            ok &= Check(fnRecreate && fnImportPng16 && fnGetDims && fnGetHeight,
+                        "Resolve recreate_grid and import_heightmap_png16 C-ABI exports");
+            if (fnRecreate && fnImportPng16 && fnGetDims && fnGetHeight) {
+                ok &= Check(fnRecreate(compPtr, 129u, 129u, 33u, 32u, 1.0f, 0.0f, true, false, 1ull, 60.0f, 0.0025f),
+                            "kite_terrain_recreate_grid with enableStreaming=true must succeed");
+                ok &= Check(fnImportPng16(compPtr, "terrain/hm16.png", 0.0f, 60.0f),
+                            "kite_terrain_import_heightmap_png16 after enableStreaming=true must succeed without crash");
+                std::uint32_t rw = 0u, rd = 0u, rcs = 0u, rsr = 0u, rlc = 0u;
+                float rsp = 0.0f, rel = 0.0f, rh = -1.0f;
+                ok &= Check(fnGetDims(compPtr, &rw, &rd, &rcs, &rsr, &rlc, &rsp, &rel) &&
+                                rw == 65u && rd == 65u &&
+                                fnGetHeight(compPtr, 20u, 20u, &rh) && std::isfinite(rh),
+                            "Imported streaming terrain dimensions and height queries must match PNG16");
+            }
         }
 
         scene.OnRuntimeStop(&physicsScene);

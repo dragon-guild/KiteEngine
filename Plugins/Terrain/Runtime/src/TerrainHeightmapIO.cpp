@@ -55,7 +55,8 @@ bool TerrainHeightmapIO::ImportHeightmapPng16(const Kite::SDK::AssetIOService* a
         [](void* u, std::uint32_t w, std::uint32_t h, std::uint32_t ch,
            const std::uint16_t* px, std::uint64_t samples) -> bool {
             auto* dst = static_cast<Capture*>(u);
-            if (!px || w < 2u || h < 2u || ch == 0u || samples < static_cast<std::uint64_t>(w) * h) {
+            if (!px || w < 2u || h < 2u || ch == 0u ||
+                samples < static_cast<std::uint64_t>(w) * h * ch) {
                 return false;
             }
             dst->W = w;
@@ -73,7 +74,14 @@ bool TerrainHeightmapIO::ImportHeightmapPng16(const Kite::SDK::AssetIOService* a
     ioTerrain.Depth = cap.H;
     ioTerrain.MinHeight = minHeight;
     ioTerrain.MaxHeight = maxHeight;
+    // Importing a full heightmap switches the terrain to full in-memory authoring storage.
+    ioTerrain.EnableStreaming = false;
     ioTerrain.EnsureRuntimeStorage(true);
+
+    const std::size_t expectedVerts = static_cast<std::size_t>(cap.W) * cap.H;
+    if (ioTerrain.Heights.size() != expectedVerts) {
+        return false;
+    }
 
     const float span = maxHeight - minHeight;
     for (std::uint32_t z = 0u; z < cap.H; ++z) {
@@ -144,10 +152,15 @@ bool TerrainHeightmapIO::ImportHeightmapRaw16(const Kite::SDK::AssetIOService* a
     ioTerrain.Depth = depth;
     ioTerrain.MinHeight = minHeight;
     ioTerrain.MaxHeight = maxHeight;
+    // Importing a full heightmap switches the terrain to full in-memory authoring storage.
+    ioTerrain.EnableStreaming = false;
     ioTerrain.EnsureRuntimeStorage(true);
 
     const float span = maxHeight - minHeight;
     const std::size_t count = static_cast<std::size_t>(width) * depth;
+    if (ioTerrain.Heights.size() != count) {
+        return false;
+    }
     for (std::size_t i = 0u; i < count; ++i) {
         const std::uint8_t b0 = raw[i * 2u + 0u];
         const std::uint8_t b1 = raw[i * 2u + 1u];
@@ -199,10 +212,15 @@ bool TerrainHeightmapIO::ImportSplatmapRGBA8(const Kite::SDK::AssetIOService* as
     const std::size_t expected = static_cast<std::size_t>(width) * height * 4u;
     if (raw.size() < expected) return false;
 
+    ioTerrain.EnableStreaming = false;
     ioTerrain.EnsureRuntimeStorage(false);
     const std::uint32_t cxCount = ioTerrain.ChunksX();
     const std::uint32_t czCount = ioTerrain.ChunksZ();
     const std::uint32_t splatRes = ioTerrain.SplatResolutionPerChunk;
+    const std::size_t expectedChunkBytes = static_cast<std::size_t>(splatRes) * splatRes * 4u;
+    if (ioTerrain.Chunks.size() != static_cast<std::size_t>(cxCount) * czCount) {
+        return false;
+    }
     const float worldW = static_cast<float>(std::max(1u, ioTerrain.Width - 1u));
     const float worldD = static_cast<float>(std::max(1u, ioTerrain.Depth - 1u));
     const float step = static_cast<float>(ioTerrain.ChunkSize - 1u);
@@ -212,6 +230,9 @@ bool TerrainHeightmapIO::ImportSplatmapRGBA8(const Kite::SDK::AssetIOService* as
             auto& dstVec = isSecondBank
                 ? ioTerrain.Chunks[cz * cxCount + cx].Splat1RGBA
                 : ioTerrain.Chunks[cz * cxCount + cx].Splat0RGBA;
+            if (dstVec.size() < expectedChunkBytes) {
+                return false;
+            }
             const float chunkMinX = static_cast<float>(cx) * step;
             const float chunkMaxX = std::min(worldW, chunkMinX + step);
             const float chunkMinZ = static_cast<float>(cz) * step;

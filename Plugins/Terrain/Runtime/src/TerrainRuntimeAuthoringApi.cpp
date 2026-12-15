@@ -508,20 +508,67 @@ KITE_PLUGIN_EXPORT bool kite_terrain_set_layer_count(void* value, std::uint32_t 
     return true;
 }
 
-KITE_PLUGIN_EXPORT bool kite_terrain_import_heightmap_png16(void* value, const char* virtualPath,
-                                                            float minHeight, float maxHeight) noexcept {
+namespace {
+
+template <typename ImportFn>
+bool ImportHeightmapAndRefresh(Data& data, ImportFn&& importFn) {
     auto& st = RuntimeState();
-    if (!value || !virtualPath || !st.AssetIOService) return false;
-    auto& data = *static_cast<Data*>(value);
-    if (!KiteTerrain::TerrainHeightmapIO::ImportHeightmapPng16(
-            st.AssetIOService, st.Owner, virtualPath, minHeight, maxHeight, data)) {
+    std::vector<std::uint64_t> prevProxies;
+    std::vector<std::uint64_t> prevBodies;
+    prevProxies.reserve(data.Chunks.size());
+    prevBodies.reserve(data.Chunks.size());
+    for (const auto& c : data.Chunks) {
+        prevProxies.push_back(c.RenderProxyId);
+        prevBodies.push_back(c.PhysicsBodyId);
+    }
+    const bool wasStreaming = data.EnableStreaming || (st.StreamPagers.find(&data) != st.StreamPagers.end());
+
+    if (!importFn()) {
         return false;
     }
+
+    if (auto it = st.StreamPagers.find(&data); it != st.StreamPagers.end()) {
+        it->second->Shutdown(st.ProcGeoService, st.SimScaleService, st.Owner, data, MakeStreamingEvictCallback(data));
+        st.StreamPagers.erase(it);
+    }
+    if (wasStreaming || data.Chunks.size() < prevProxies.size()) {
+        DestroyHeightfieldAtlas(data);
+        if (st.ProcGeoService && st.ProcGeoService->DestroyMeshProxy && data.SceneId != 0u) {
+            for (std::size_t i = data.Chunks.size(); i < prevProxies.size(); ++i) {
+                if (prevProxies[i] != 0u) {
+                    (void)st.ProcGeoService->DestroyMeshProxy(
+                        st.ProcGeoService->User, st.Owner, data.SceneId, prevProxies[i]);
+                }
+            }
+        }
+        if (st.PhysicsService && st.PhysicsService->DestroyPluginBody && data.SceneId != 0u) {
+            for (std::size_t i = data.Chunks.size(); i < prevBodies.size(); ++i) {
+                if (prevBodies[i] != 0u) {
+                    (void)st.PhysicsService->DestroyPluginBody(
+                        st.PhysicsService->User, st.Owner, data.SceneId, prevBodies[i]);
+                }
+            }
+        }
+    }
+
     data.LayerStack.Clear();
     data.LayerStack.EnsureBaseCaptured(data);
     data.MarkAllChunksDirty(0x7u);
     SyncModifiedFullTerrain(data, 0x3u);
     return true;
+}
+
+} // namespace
+
+KITE_PLUGIN_EXPORT bool kite_terrain_import_heightmap_png16(void* value, const char* virtualPath,
+                                                            float minHeight, float maxHeight) noexcept {
+    auto& st = RuntimeState();
+    if (!value || !virtualPath || !st.AssetIOService) return false;
+    auto& data = *static_cast<Data*>(value);
+    return ImportHeightmapAndRefresh(data, [&] {
+        return KiteTerrain::TerrainHeightmapIO::ImportHeightmapPng16(
+            st.AssetIOService, st.Owner, virtualPath, minHeight, maxHeight, data);
+    });
 }
 
 KITE_PLUGIN_EXPORT bool kite_terrain_export_heightmap_png16(const void* value, const char* projectRelPath) noexcept {
@@ -537,15 +584,10 @@ KITE_PLUGIN_EXPORT bool kite_terrain_import_heightmap_raw16(void* value, const c
     auto& st = RuntimeState();
     if (!value || !virtualPath || !st.AssetIOService) return false;
     auto& data = *static_cast<Data*>(value);
-    if (!KiteTerrain::TerrainHeightmapIO::ImportHeightmapRaw16(
-            st.AssetIOService, st.Owner, virtualPath, width, depth, bigEndian, minHeight, maxHeight, data)) {
-        return false;
-    }
-    data.LayerStack.Clear();
-    data.LayerStack.EnsureBaseCaptured(data);
-    data.MarkAllChunksDirty(0x7u);
-    SyncModifiedFullTerrain(data, 0x3u);
-    return true;
+    return ImportHeightmapAndRefresh(data, [&] {
+        return KiteTerrain::TerrainHeightmapIO::ImportHeightmapRaw16(
+            st.AssetIOService, st.Owner, virtualPath, width, depth, bigEndian, minHeight, maxHeight, data);
+    });
 }
 
 KITE_PLUGIN_EXPORT bool kite_terrain_export_heightmap_raw16(const void* value, const char* projectRelPath,
