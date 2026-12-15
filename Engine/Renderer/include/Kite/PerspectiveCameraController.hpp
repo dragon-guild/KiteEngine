@@ -44,6 +44,8 @@ namespace Kite {
     private:
         f32 m_AspectRatio;
         f32 m_FOV;
+        f32 m_NearClip = 0.1f;
+        f32 m_FarClip = 1000.0f;
         PerspectiveCamera m_Camera;
 
         glm::vec3 m_CameraPosition{ 0.0f, 1.0f, 4.0f };

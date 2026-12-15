@@ -98,8 +98,8 @@ void EditorLayer::OnAttach() {
     m_CameraController = std::make_unique<Kite::PerspectiveCameraController>(
         45.0f,
         static_cast<Kite::f32>(window.GetWidth()) / static_cast<Kite::f32>(window.GetHeight()),
-        0.1f,
-        1000.0f
+        0.2f,
+        25000.0f
     );
     m_CameraController->SetPosition(glm::vec3(0.0f, 6.0f, 18.0f));
     m_CameraController->SetRotation(glm::vec3(-12.0f, 0.0f, 0.0f));

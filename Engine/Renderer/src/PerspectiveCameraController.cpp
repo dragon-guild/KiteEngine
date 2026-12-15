@@ -20,20 +20,20 @@ namespace Kite {
     }
 
     PerspectiveCameraController::PerspectiveCameraController(f32 fovDegrees, f32 aspectRatio, f32 nearClip, f32 farClip)
-        : m_AspectRatio(aspectRatio), m_FOV(fovDegrees), m_Camera(fovDegrees, aspectRatio, nearClip, farClip) {
+        : m_AspectRatio(aspectRatio), m_FOV(fovDegrees), m_NearClip(nearClip), m_FarClip(farClip), m_Camera(fovDegrees, aspectRatio, nearClip, farClip) {
         m_Camera.SetPosition(m_CameraPosition);
         m_Camera.SetRotation(m_CameraRotation);
         m_OrbitFocalPoint = m_CameraPosition + ComputeForward(m_CameraRotation) * m_OrbitDistance;
     }
 
     void PerspectiveCameraController::SetMoveSpeed(f32 speed) {
-        m_TranslationSpeed = std::clamp(std::isfinite(speed) ? speed : 8.0f, 0.5f, 100.0f);
+        m_TranslationSpeed = std::clamp(std::isfinite(speed) ? speed : 8.0f, 0.5f, 500.0f);
     }
 
     void PerspectiveCameraController::AdjustMoveSpeedByScroll(f32 wheelDelta) {
         if (!std::isfinite(wheelDelta) || wheelDelta == 0.0f) return;
         const float factor = std::pow(1.15f, wheelDelta);
-        m_TranslationSpeed = std::clamp(m_TranslationSpeed * factor, 0.5f, 100.0f);
+        m_TranslationSpeed = std::clamp(m_TranslationSpeed * factor, 0.5f, 500.0f);
     }
 
     void PerspectiveCameraController::DollyByScroll(f32 wheelDelta) {
@@ -108,7 +108,7 @@ namespace Kite {
             m_Camera.SetRotation(m_CameraRotation);
         } else {
             // 1. Restore 3D Perspective projection
-            m_Camera.SetPerspective(m_FOV, m_AspectRatio, 0.1f, 1000.0f);
+            m_Camera.SetPerspective(m_FOV, m_AspectRatio, m_NearClip, m_FarClip);
 
             // 2. Restore saved 3D camera pose
             m_CameraPosition = m_Saved3DPosition;
