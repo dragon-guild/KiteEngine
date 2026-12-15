@@ -39,20 +39,20 @@ Entities:
       InheritScale: true
     VolumetricCloudComponent:
       Enabled: true
-      BottomAltitudeKm: 4.500000
-      TopAltitudeKm: 7.500000
-      Coverage: 0.280000
-      Density: 0.002800
-      DetailErosion: 0.700000
-      SilverLiningIntensity: 0.900000
+      BottomAltitudeKm: 1.800000
+      TopAltitudeKm: 4.800000
+      Coverage: 0.500000
+      Density: 0.024000
+      DetailErosion: 0.550000
+      SilverLiningIntensity: 1.350000
       SilverLiningSpread: 0.550000
-      MultiScatterContribution: 1.000000
+      MultiScatterContribution: 0.850000
       WindSpeedScale: 1.000000
       ShadowExtentMeters: 4000.000000
-      ShadowIntensity: 0.060000
-      TemporalBlendFactor: 0.900000
-      MaxRaymarchSteps: 32
-      Albedo: [ 1.150000 , 1.180000 , 1.220000 ]
+      ShadowIntensity: 0.140000
+      TemporalBlendFactor: 0.880000
+      MaxRaymarchSteps: 40
+      Albedo: [ 1.020000 , 1.020000 , 1.030000 ]
   - Entity: 9123456789012345001
     TagComponent:
       Tag: Volumetric Fog
