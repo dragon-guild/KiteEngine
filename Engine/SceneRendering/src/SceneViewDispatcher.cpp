@@ -42,6 +42,8 @@ namespace Kite {
                 req.CameraCut = params.ForceMainCameraCut;
                 req.TransformsCurrent = params.TransformsCurrent;
                 req.DeltaTime = params.DeltaTime;
+                req.SceneTimeOverride = params.SceneTimeOverride;
+                req.PrevSceneTimeOverride = params.PrevSceneTimeOverride;
 
                 if (!isNative) {
                     RenderResult err;
@@ -95,6 +97,8 @@ namespace Kite {
         mainReq.TransformsCurrent = params.TransformsCurrent;
         mainReq.DeltaTime = params.DeltaTime;
         mainReq.ProfilerFrameIndex = params.ProfilerFrameIndex;
+        mainReq.SceneTimeOverride = params.SceneTimeOverride;
+        mainReq.PrevSceneTimeOverride = params.PrevSceneTimeOverride;
 
         mainResult = renderService.RenderView(scene, mainReq);
         if (!mainResult.Success) {
@@ -128,6 +132,8 @@ namespace Kite {
                 ovReq.CameraCut = params.ForceMainCameraCut;
                 ovReq.TransformsCurrent = params.TransformsCurrent;
                 ovReq.DeltaTime = params.DeltaTime;
+                ovReq.SceneTimeOverride = params.SceneTimeOverride;
+                ovReq.PrevSceneTimeOverride = params.PrevSceneTimeOverride;
 
                 const RenderResult ovRes = renderService.RenderView(scene, ovReq);
                 if (!ovRes.Success) {

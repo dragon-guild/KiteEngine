@@ -633,6 +633,9 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
         surface->Surface.EnablePOMPixelDepthOffset = generation.Program.Graph.WritesPixelDepthOffset;
         surface->Surface.RefractionEnabled = generation.Program.Graph.UsesRefraction;
         surface->Surface.SubsurfaceEnabled = generation.Program.Graph.UsesSubsurface;
+        if (generation.Program.Graph.UsesTwoSidedFoliage) {
+            surface->Surface.ShadingModelUE = MaterialShadingModel::TwoSidedFoliage;
+        }
         surface->Surface.AbsorptionEnabled = generation.Program.Graph.UsesAbsorptionOrDispersion;
         if (!generation.Program.Graph.Warnings.empty()) {
             for (const auto& warning : generation.Program.Graph.Warnings) {

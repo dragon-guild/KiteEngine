@@ -373,6 +373,8 @@ private:
     SceneState m_SceneState = SceneState::Edit;
     bool m_StepSingleFrame = false;
     Kite::f32 m_SimulationSpeed = 1.0f;
+    double m_EditorPreviewTime = 0.0;
+    double m_PrevEditorPreviewTime = 0.0;
     Kite::SimulationDriver m_SimulationDriver;
     bool m_F5KeyWasPressed = false;
     bool m_F6KeyWasPressed = false;

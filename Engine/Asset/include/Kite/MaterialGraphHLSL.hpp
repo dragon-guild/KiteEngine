@@ -61,6 +61,7 @@ namespace Kite {
         std::vector<MaterialGraphDiagnostic> Warnings;
         bool UsesRefraction = false;
         bool UsesSubsurface = false;
+        bool UsesTwoSidedFoliage = false;
         bool UsesAbsorptionOrDispersion = false;
         bool UsesBindlessSpace9 = false;
         bool UsesBindlessCompute = false;
@@ -100,6 +101,7 @@ namespace Kite {
         const std::map<std::string, std::pair<std::string, std::string>>* InputUVGrads = nullptr;
         const std::map<std::string, std::pair<std::string, std::string>>* NamedTextureSlots = nullptr;
         bool IsDisplacementStage = false;
+        bool IsWPOStage = false;
     };
 
     struct MaterialHLSLNodeEmission {

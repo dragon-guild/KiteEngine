@@ -998,7 +998,9 @@ namespace Kite {
                 effGlobal.TurbulenceStrength,
                 effGlobal.TurbulenceFrequency);
             world.Wind.Enabled = effGlobal.Enabled ? 1u : 0u;
-            world.Wind.WindSimTime = static_cast<float>(scene.GetInterpolatedWindSimTimeSeconds());
+            world.Wind.WindSimTime = (!isRuntime && options.SceneTimeOverride)
+                ? *options.SceneTimeOverride
+                : static_cast<float>(scene.GetInterpolatedWindSimTimeSeconds());
 
             const auto& allZones = windField.GetSortedZones();
             if (!allZones.empty()) {

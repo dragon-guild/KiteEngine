@@ -529,6 +529,7 @@ namespace {
         doc.Nodes.push_back(MakeParamRef(110u, "TwoSidedFoliage", T::Float));
 
         doc.Parameters.push_back({ "BaseColor", MakeVal(T::Float3, { 0.22f, 0.48f, 0.16f }) });
+        doc.Parameters.push_back({ "AlbedoTint", MakeVal(T::Float3, { 1.0f, 1.0f, 1.0f }) });
         doc.Parameters.push_back({ "GroundColorTint", MakeVal(T::Float3, { 0.35f, 0.30f, 0.18f }) });
         doc.Parameters.push_back({ "RootTintBlend", MakeVal(T::Float, { 0.35f }) });
         doc.Parameters.push_back({ "Roughness", MakeVal(T::Float, { 0.65f }) });
@@ -566,11 +567,15 @@ namespace {
         doc.Nodes.push_back(MakeParamRef(25u, "BacklightStrength", T::Float));
         doc.Nodes.push_back(MakeParamRef(26u, "SubsurfaceRadius", T::Float));
         doc.Nodes.push_back(MakeBuiltinNode(27u, "FoliageWindBend", 0u));
+        doc.Nodes.push_back(MakeParamRef(28u, "AlbedoTint", T::Float3));
+        doc.Nodes.push_back(MakeTypedNode(29u, "Multiply", { T::Float3, T::Float3 }));
 
         doc.Connections = {
             { { 110u, "value" }, { 1u, "TwoSidedFoliage" } },
             { { 2u, "uv" }, { 3u, "uv" } },
-            { { 3u, "rgb" }, { 5u, "true" } },
+            { { 3u, "rgb" }, { 29u, "a" } },
+            { { 28u, "value" }, { 29u, "b" } },
+            { { 29u, "result" }, { 5u, "true" } },
             { { 4u, "value" }, { 5u, "false" } },
             { { 3u, "a" }, { 7u, "true" } },
             { { 6u, "value" }, { 7u, "false" } },

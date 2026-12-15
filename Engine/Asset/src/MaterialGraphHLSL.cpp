@@ -262,6 +262,20 @@ namespace {
             }
             return defVal;
         };
+        std::vector<uint64_t> stack;
+        auto pushWpoInputs = [&](const MaterialIRNode& n) {
+            const bool isWindBend = (n.Type == "FoliageWindBend");
+            for (const auto& pin : n.Inputs) {
+                if (!pin.Connection) continue;
+                if (isWindBend &&
+                    pin.Name != "vertexWeights" && pin.Name != "windStrength" &&
+                    pin.Name != "windFrequency" && pin.Name != "grassMode" &&
+                    pin.Name != "grassBendDir") {
+                    continue;
+                }
+                stack.push_back(pin.Connection->NodeID);
+            }
+        };
         auto pinHasNonZero = [](const MaterialIRInput* pin) {
             if (!pin) return false;
             if (pin->Connection.has_value()) return true;
@@ -278,20 +292,18 @@ namespace {
             usesWPO = pinHasNonZero(wpoPin);
             if (!usesWPO) return false;
             if (wpoPin->Connection) {
-                std::vector<uint64_t> stack{ wpoPin->Connection->NodeID };
+                stack.push_back(wpoPin->Connection->NodeID);
                 while (!stack.empty()) {
                     const uint64_t id = stack.back();
                     stack.pop_back();
                     if (!outNodeIds.insert(id).second) continue;
                     auto it = nodeMap.find(id);
                     if (it == nodeMap.end()) continue;
-                    for (const auto& pin : it->second->Inputs) {
-                        if (pin.Connection) stack.push_back(pin.Connection->NodeID);
-                    }
+                    pushWpoInputs(*it->second);
                 }
             }
         } else if (attrPin && attrPin->Connection) {
-            std::vector<uint64_t> stack{ attrPin->Connection->NodeID };
+            stack.push_back(attrPin->Connection->NodeID);
             while (!stack.empty()) {
                 const uint64_t id = stack.back();
                 stack.pop_back();
@@ -317,9 +329,7 @@ namespace {
                         }
                     }
                 } else {
-                    for (const auto& pin : n.Inputs) {
-                        if (pin.Connection) stack.push_back(pin.Connection->NodeID);
-                    }
+                    pushWpoInputs(n);
                 }
             }
             if (!usesWPO) {
@@ -719,7 +729,8 @@ namespace {
                 }
                 return false;
             };
-            if (isNonDefault("SubsurfaceRadius", 0.0f) && isNonDefault("SubsurfaceColor", 0.0f)) {
+            const bool isTwoSidedFoliage = isNonDefault("TwoSidedFoliage", 0.0f);
+            if (!isTwoSidedFoliage && isNonDefault("SubsurfaceRadius", 0.0f) && isNonDefault("SubsurfaceColor", 0.0f)) {
                 elig.Eligible = false;
                 elig.Reason = "MG_VIS_SUBSURFACE: Subsurface MaterialGraph routes cleanly to ForwardOpaquePass sharing SceneDepth";
                 return elig;
@@ -1352,6 +1363,7 @@ namespace {
                 source.UsesAbsorptionOrDispersion = isTransparent && (isNonDefaultPin("AbsorptionColor", 0.0f) || isNonDefaultPin("Dispersion", 0.0f));
                 source.UsesRefraction = isTransparent && (isNonDefaultPin("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion);
                 source.UsesSubsurface = !isTransparent && ir.SurfaceType != "Additive" && isNonDefaultPin("SubsurfaceRadius", 0.0f);
+                source.UsesTwoSidedFoliage = !isTransparent && ir.SurfaceType != "Additive" && isNonDefaultPin("TwoSidedFoliage", 0.0f);
                 const bool hasCoatOrAniso = isNonDefaultPin("Clearcoat", 0.0f) || isNonDefaultPin("Anisotropy", 0.0f);
                 bool hasSheenPin = isNonDefaultPin("SheenColor", 0.0f);
                 for (const auto& pin : node.Inputs) {
@@ -1425,6 +1437,7 @@ namespace {
             wpoStream << "    float2 graphUV = wpoIn.TexCoord;\n"
                       << "    float  g_KiteGraphTime = time;\n"
                       << "    float3 g_KiteGraphWorldPos = wpoIn.WorldPos;\n"
+                      << "    float3 g_KiteGraphLocalPos = wpoIn.LocalPos;\n"
                       << "    float3 g_KiteGraphWorldNormal = wpoIn.WorldNormal;\n"
                       << "    float4 g_KiteGraphWorldTangent = float4(1.0, 0.0, 0.0, 1.0);\n"
                       << "    float3 g_KiteGraphViewDir = normalize(wpoIn.CameraPos - wpoIn.WorldPos + float3(0.0, 0.0, 1e-5));\n"
@@ -1446,7 +1459,8 @@ namespace {
                     if (input.Connection) {
                         const auto found = wpoOutputs.find({input.Connection->NodeID, input.Connection->Pin});
                         if (found == wpoOutputs.end()) {
-                            if (node.Type == "MakeMaterialAttributes" || node.Type == "SetMaterialAttributes") {
+                            if (node.Type == "MakeMaterialAttributes" || node.Type == "SetMaterialAttributes" ||
+                                node.Type == "FoliageWindBend") {
                                 expr = input.Default
                                     ? Literal(*input.Default)
                                     : MaterialGraphInternal::FormatHLSLScalarBroadcast(input.Type, 0.0f);
@@ -1479,6 +1493,7 @@ namespace {
                     wpoTemp,
                     (emitBindlessSpace9 || emitBindlessCompute), texOpt ? texOpt->Binding : 0u,
                     emitBindlessCompute, nullptr};
+                wpoCtx.IsWPOStage = true;
                 MaterialHLSLNodeEmission wpoEmission;
                 MaterialGraphDiagnostic wpoDiag;
                 if (!lowering->Emit(wpoCtx, wpoEmission, wpoDiag)) {
@@ -1561,6 +1576,7 @@ namespace {
             dispStream << "    float2 graphUV = uv;\n"
                        << "    float  g_KiteGraphTime = timeSec;\n"
                        << "    float3 g_KiteGraphWorldPos = worldPos;\n"
+                       << "    float3 g_KiteGraphLocalPos = localPos;\n"
                        << "    float3 g_KiteGraphWorldNormal = worldNormal;\n"
                        << "    float4 g_KiteGraphWorldTangent = float4(1.0, 0.0, 0.0, 1.0);\n"
                        << "    float3 g_KiteGraphViewDir = float3(0.0, 0.0, 1.0);\n"

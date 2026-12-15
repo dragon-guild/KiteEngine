@@ -911,25 +911,71 @@ namespace Kite {
         }
 
         bool ApplyGraphMaterialToSkinSnapshot(const std::filesystem::path& resolvedPath, RenderMaterialData& out) {
-            if (MaterialGraphSession::InspectMaterialAssetFile(resolvedPath) != MaterialAssetFormat::Graph) {
-                return false;
+            const MaterialAssetFormat fmt = MaterialGraphSession::InspectMaterialAssetFile(resolvedPath);
+            if (fmt == MaterialAssetFormat::Graph) {
+                out.UseMaterialGraph = true;
+                out.UseCustomShader = false;
+                out.CustomShaderPath.clear();
+                MaterialGraphDocument doc;
+                if (MaterialGraph::Load(resolvedPath, doc)) {
+                    RHI::RHIMaterialDesc desc;
+                    desc.Name = doc.Name.empty() ? PathToUtf8(resolvedPath.stem()) : doc.Name;
+                    desc.SurfaceType = StringToSurfaceType(doc.SurfaceType);
+                    desc.CullMode = StringToCullMode(doc.CullMode);
+                    desc.DepthWrite = doc.DepthWrite;
+                    desc.RenderQueue = (desc.SurfaceType == SurfaceType::Transparent) ? 3000
+                        : (desc.SurfaceType == SurfaceType::Additive) ? 3100
+                        : (desc.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
+                    out.RHIMaterialAsset = std::make_shared<RHI::RHIMaterial>(desc);
+                }
+                return true;
             }
-            out.UseMaterialGraph = true;
-            out.UseCustomShader = false;
-            out.CustomShaderPath.clear();
-            MaterialGraphDocument doc;
-            if (MaterialGraph::Load(resolvedPath, doc)) {
+            if (fmt == MaterialAssetFormat::Instance) {
+                ResolvedMaterialInstance resolvedInstance;
+                MaterialGraphDiagnostic diag;
+                if (!MaterialInstanceResolver::ResolveFromPath(resolvedPath, resolvedInstance, &diag)) {
+                    return false;
+                }
+                out.UseMaterialGraph = true;
+                out.UseCustomShader = false;
+                out.CustomShaderPath.clear();
+                out.MaterialPath = resolvedInstance.HasLayerStack
+                    ? resolvedInstance.InstancePath
+                    : resolvedInstance.RootMasterPath;
+                out.MaterialInstancePath = resolvedInstance.InstancePath;
+                out.GraphPermutationKey = resolvedInstance.HasLayerStack
+                    ? std::string{}
+                    : resolvedInstance.PermutationKey;
+                out.GraphTextureOverrides.clear();
+                for (const auto& [name, texPath] : resolvedInstance.EffectiveTextureOverrides) {
+                    out.GraphTextureOverrides.push_back({ name, texPath, 0ull });
+                }
+                out.GraphOverrides.clear();
+                out.GraphOverrides.reserve(resolvedInstance.EffectiveScalarOverrides.size());
+                for (const auto& [name, val] : resolvedInstance.EffectiveScalarOverrides) {
+                    RenderGraphOverride ov;
+                    ov.Name = name;
+                    ov.Type = static_cast<RenderGraphOverrideType>(val.Type);
+                    for (size_t i = 0; i < 4 && i < val.Components.size(); ++i) {
+                        ov.Value[i] = val.Components[i];
+                    }
+                    out.GraphOverrides.push_back(std::move(ov));
+                }
+
                 RHI::RHIMaterialDesc desc;
-                desc.Name = doc.Name.empty() ? PathToUtf8(resolvedPath.stem()) : doc.Name;
-                desc.SurfaceType = StringToSurfaceType(doc.SurfaceType);
-                desc.CullMode = StringToCullMode(doc.CullMode);
-                desc.DepthWrite = doc.DepthWrite;
+                desc.Name = resolvedInstance.EffectiveMasterGraph.Name.empty()
+                    ? PathToUtf8(resolvedPath.stem())
+                    : resolvedInstance.EffectiveMasterGraph.Name;
+                desc.SurfaceType = StringToSurfaceType(resolvedInstance.EffectiveMasterGraph.SurfaceType);
+                desc.CullMode = StringToCullMode(resolvedInstance.EffectiveMasterGraph.CullMode);
+                desc.DepthWrite = resolvedInstance.EffectiveMasterGraph.DepthWrite;
                 desc.RenderQueue = (desc.SurfaceType == SurfaceType::Transparent) ? 3000
                     : (desc.SurfaceType == SurfaceType::Additive) ? 3100
                     : (desc.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
                 out.RHIMaterialAsset = std::make_shared<RHI::RHIMaterial>(desc);
+                return true;
             }
-            return true;
+            return false;
         }
 
         RenderMaterialData BuildSkinSubmeshMaterialSnapshot(const SkeletalMeshComponent& meshComp,

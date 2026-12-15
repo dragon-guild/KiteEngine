@@ -482,13 +482,19 @@ namespace {
         return true;
     }
     bool Texture(const MaterialHLSLNodeContext& context, MaterialHLSLNodeEmission& output, MaterialGraphDiagnostic&) {
+        const bool explicitLodStage = context.IsWPOStage || context.IsDisplacementStage;
         if (context.UseBindlessSpace9) {
             const uint32_t slot = context.BindlessTextureSlot;
             const char vecIdx = (slot < 4u) ? '0' : '1';
             static constexpr const char* kComponents[4] = { "x", "y", "z", "w" };
             const std::string texIdxExpr = std::string("mg_BindlessTex") + vecIdx + "." + kComponents[slot % 4u];
             const std::string smpIdxExpr = std::string("mg_BindlessSmp") + vecIdx + "." + kComponents[slot % 4u];
-            if (context.UseBindlessCompute) {
+            if (explicitLodStage) {
+                output.Statements = "    float4 " + context.Temporary +
+                    " = g_BindlessTextures2D[NonUniformResourceIndex(" + texIdxExpr + ")].SampleLevel(" +
+                    "g_BindlessSamplers[NonUniformResourceIndex(" + smpIdxExpr + ")], " +
+                    context.Inputs.at("uv") + ", 0.0);\n";
+            } else if (context.UseBindlessCompute) {
                 std::string duvdx = "float2(0.0, 0.0)";
                 std::string duvdy = "float2(0.0, 0.0)";
                 if (context.InputUVGrads) {
@@ -510,7 +516,11 @@ namespace {
             return true;
         }
         if (!context.TextureSymbol || !context.SamplerSymbol) return false;
-        output.Statements = "    float4 " + context.Temporary + " = " + *context.TextureSymbol + ".Sample(" + *context.SamplerSymbol + ", " + context.Inputs.at("uv") + ");\n";
+        if (explicitLodStage) {
+            output.Statements = "    float4 " + context.Temporary + " = " + *context.TextureSymbol + ".SampleLevel(" + *context.SamplerSymbol + ", " + context.Inputs.at("uv") + ", 0.0);\n";
+        } else {
+            output.Statements = "    float4 " + context.Temporary + " = " + *context.TextureSymbol + ".Sample(" + *context.SamplerSymbol + ", " + context.Inputs.at("uv") + ");\n";
+        }
         output.Outputs = {{"rgba", context.Temporary}, {"rgb", context.Temporary + ".rgb"}, {"a", context.Temporary + ".a"}};
         return true;
     }
@@ -1476,9 +1486,9 @@ namespace {
         const std::string& inSubTint = context.Inputs.at("subsurfaceTint");
         const std::string& inBacklight = context.Inputs.at("backlightStrength");
         std::ostringstream ss;
-        ss << "    float3 " << p << "_windVec = KiteSampleEngineWind(g_KiteGraphWorldPos, g_KiteGraphTime);\n"
+        ss << "    float3 " << p << "_windVec = KiteSampleEngineWind(g_KiteGraphObjectPos, g_KiteGraphTime);\n"
            << "    float  " << p << "_windSpd = length(" << p << "_windVec);\n"
-           << "    float3 " << p << "_windDir = (" << p << "_windSpd > 1e-5) ? (" << p << "_windVec / " << p << "_windSpd) : float3(1.0, 0.0, 0.0);\n"
+           << "    float3 " << p << "_windDir = (" << p << "_windSpd > 1e-5) ? (" << p << "_windVec / " << p << "_windSpd) : float3(0.7071, 0.0, 0.7071);\n"
            << "    float3 " << p << "_perpDir = float3(-" << p << "_windDir.z, 0.0, " << p << "_windDir.x);\n"
            << "    float3 " << p << "_w = saturate(" << inWeights << ");\n"
            << "    float  " << p << "_freq = max(0.1, " << inWindFreq << ");\n"
@@ -1491,7 +1501,25 @@ namespace {
            << "    float3 " << p << "_treeWPO = " << p << "_windDir * (" << p << "_trunkOsc * " << p << "_w.x * (0.18 * " << p << "_windSpd + 0.05) * " << p << "_str)\n"
            << "        + " << p << "_windDir * (" << p << "_branchOsc * " << p << "_w.y * (0.12 * " << p << "_windSpd + 0.03) * " << p << "_str)\n"
            << "        + (" << p << "_perpDir * " << p << "_leafOscA + float3(0.0, " << p << "_leafOscB * 0.25, 0.0)) * (" << p << "_w.z * (0.06 * " << p << "_windSpd + 0.02) * " << p << "_str);\n"
-           << "    float  " << p << "_grassOsc = sin(g_KiteGraphTime * " << p << "_freq * 2.20 + dot(g_KiteGraphWorldPos.xz, float2(0.85, 0.63)));\n"
+           << "    float  " << p << "_bladeH = max(g_KiteGraphObjectBounds.y * 2.0, 0.35);\n"
+           << "    float  " << p << "_hNorm = saturate(g_KiteGraphLocalPos.y / " << p << "_bladeH);\n"
+           << "    float  " << p << "_heightWeight = pow(" << p << "_hNorm, 1.65);\n"
+           << "    float  " << p << "_grassMask = min(" << p << "_w.z, " << p << "_heightWeight);\n"
+           << "    float  " << p << "_clumpHash = frac(sin(dot(g_KiteGraphObjectPos.xz, float2(12.9898, 78.233))) * 43758.5453);\n"
+           << "    float  " << p << "_clumpPhase = " << p << "_clumpHash * 6.2831853;\n"
+           << "    float  " << p << "_waveProj = dot(g_KiteGraphObjectPos.xz, " << p << "_windDir.xz) * 0.14 + sin(dot(g_KiteGraphObjectPos.xz, " << p << "_perpDir.xz) * 0.09) * 1.4;\n"
+           << "    float  " << p << "_gustWaveA = sin(" << p << "_waveProj - g_KiteGraphTime * " << p << "_freq * 1.55);\n"
+           << "    float  " << p << "_gustWaveB = sin(" << p << "_waveProj * 0.53 + dot(g_KiteGraphObjectPos.xz, " << p << "_perpDir.xz) * 0.07 - g_KiteGraphTime * " << p << "_freq * 0.92);\n"
+           << "    float  " << p << "_gustFactor = 0.45 + 0.55 * saturate(0.5 + 0.35 * " << p << "_gustWaveA + 0.25 * " << p << "_gustWaveB);\n"
+           << "    float  " << p << "_swayMain = sin(g_KiteGraphTime * " << p << "_freq * 2.15 + " << p << "_clumpPhase + dot(g_KiteGraphObjectPos.xz, float2(0.45, 0.37)));\n"
+           << "    float  " << p << "_swayCross = cos(g_KiteGraphTime * " << p << "_freq * 1.65 + " << p << "_clumpPhase * 1.37 + dot(g_KiteGraphObjectPos.xz, float2(-0.31, 0.52)));\n"
+           << "    float  " << p << "_flutterA = sin(g_KiteGraphTime * " << p << "_freq * 5.80 + dot(g_KiteGraphWorldPos.xz, float2(3.7, 2.9)) + g_KiteGraphLocalPos.y * 4.5);\n"
+           << "    float  " << p << "_flutterB = cos(g_KiteGraphTime * " << p << "_freq * 6.90 + dot(g_KiteGraphWorldPos.xz, float2(-2.6, 4.1)) + " << p << "_clumpPhase);\n"
+           << "    float  " << p << "_windAmp = (0.11 * min(" << p << "_windSpd, 8.0) + 0.03) * " << p << "_str;\n"
+           << "    float3 " << p << "_grassHoriz = (" << p << "_windDir * (" << p << "_gustFactor * 0.70 + " << p << "_swayMain * 0.42) + " << p << "_perpDir * (" << p << "_swayCross * 0.28)) * (" << p << "_windAmp * " << p << "_grassMask)\n"
+           << "        + (" << p << "_windDir * " << p << "_flutterA + " << p << "_perpDir * " << p << "_flutterB) * (" << p << "_windAmp * 0.14 * " << p << "_grassMask * " << p << "_hNorm);\n"
+           << "    float  " << p << "_horizLen = length(" << p << "_grassHoriz.xz);\n"
+           << "    float  " << p << "_windDroop = -min((" << p << "_horizLen * " << p << "_horizLen) / max(" << p << "_bladeH * 1.4, 0.25), " << p << "_bladeH * 0.35);\n"
            << "    float2 " << p << "_autoBendXZ = float2(0.0, 0.0);\n"
            << "#if defined(KITE_MATERIAL_GRAPH_BINDLESS_SPACE9) || defined(KITE_MATERIAL_GRAPH_BINDLESS_COMPUTE)\n"
            << "    if (g_GrassBendOriginAndInvCov.w > 0.5 && g_GrassBendBindlessMeta.x != 0xFFFFFFFFu) {\n"
@@ -1502,12 +1530,13 @@ namespace {
            << "    }\n"
            << "#endif\n"
            << "    float3 " << p << "_combinedBend = (" << inBendDir << ") + float3(" << p << "_autoBendXZ.x, 0.0, " << p << "_autoBendXZ.y);\n"
-           << "    float3 " << p << "_bendVec = " << p << "_combinedBend * " << p << "_w.z;\n"
+           << "    float3 " << p << "_bendVec = " << p << "_combinedBend * " << p << "_grassMask;\n"
            << "    float  " << p << "_bendAmt = saturate(length(" << p << "_combinedBend));\n"
-           << "    float3 " << p << "_grassWPO = " << p << "_windDir * (" << p << "_grassOsc * " << p << "_w.z * (0.20 * " << p << "_windSpd + 0.04) * " << p << "_str)\n"
+           << "    float3 " << p << "_grassWPO = float3(" << p << "_grassHoriz.x, " << p << "_windDroop, " << p << "_grassHoriz.z)\n"
            << "        + float3(" << p << "_bendVec.x, -0.25 * saturate(length(" << p << "_bendVec)), " << p << "_bendVec.z);\n"
            << "    float3 " << p << "_outWPO = lerp(" << p << "_treeWPO, " << p << "_grassWPO, saturate(" << inGrassMode << "));\n"
-           << "    float  " << p << "_rootMix = saturate((1.0 - " << p << "_w.z) * saturate(" << inRootBlend << "));\n"
+           << "    float  " << p << "_rootMask = lerp(" << p << "_w.z, " << p << "_grassMask, saturate(" << inGrassMode << "));\n"
+           << "    float  " << p << "_rootMix = saturate((1.0 - " << p << "_rootMask) * saturate(" << inRootBlend << "));\n"
            << "    float3 " << p << "_outAlb = lerp(" << inBaseCol << ", " << inGroundTint << ", " << p << "_rootMix);\n"
            << "    float3 " << p << "_outSub = " << inSubTint << " * " << p << "_outAlb * saturate(" << inBacklight << ");\n";
         output.Statements = ss.str();

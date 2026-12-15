@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace Kite {
@@ -36,6 +37,8 @@ namespace Kite {
         const std::vector<RenderDebugLine>* MainExtraDebugLines = nullptr;
         bool RenderTargetTexturesOnlyWhenActive = false;
         uint64_t ProfilerFrameIndex = 0;
+        std::optional<float> SceneTimeOverride;
+        std::optional<float> PrevSceneTimeOverride;
     };
 
     /**

@@ -131,16 +131,20 @@ namespace Kite {
                                 }
                             }
                         }
-                        if (job->HasPublished) {
+                        if (BuiltinMasterMaterials::IsBuiltinPath(job->Key.ShaderPath)) {
                             entry.LastAttemptFingerprint = job->CandidateFingerprint;
-                            if (!entry.Dependencies.empty()) {
-                                entry.LastAttemptFingerprint += ":" + ComputeFingerprint(entry.Dependencies.front(), entry.Dependencies);
-                            }
                         } else {
-                            entry.LastAttemptFingerprint = ComputeFingerprint(job->ResolvedNativePath, entry.Dependencies);
-                        }
-                        if (!job->Key.PermutationKey.empty() && !entry.LastAttemptFingerprint.empty()) {
-                            entry.LastAttemptFingerprint += "|perm:" + job->Key.PermutationKey;
+                            if (job->HasPublished) {
+                                entry.LastAttemptFingerprint = job->CandidateFingerprint;
+                                if (!entry.Dependencies.empty()) {
+                                    entry.LastAttemptFingerprint += ":" + ComputeFingerprint(entry.Dependencies.front(), entry.Dependencies);
+                                }
+                            } else {
+                                entry.LastAttemptFingerprint = ComputeFingerprint(job->ResolvedNativePath, entry.Dependencies);
+                            }
+                            if (!job->Key.PermutationKey.empty() && !entry.LastAttemptFingerprint.empty()) {
+                                entry.LastAttemptFingerprint += "|perm:" + job->Key.PermutationKey;
+                            }
                         }
                         entry.LastCompiledSemanticFingerprint = job->SemanticFingerprint;
                         ++m_AsyncStats.CompletedCount;

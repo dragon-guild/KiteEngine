@@ -509,6 +509,8 @@ namespace Kite {
         options.IsGameplayViewOverride = request.IsGameplayView ? std::optional<bool>(true) : std::nullopt;
         options.SkipTargetTextureId = request.SkipTargetTextureId;
         options.ResolveResources = resolveResources;
+        options.SceneTimeOverride = request.SceneTimeOverride;
+        options.PrevSceneTimeOverride = request.PrevSceneTimeOverride;
         if (request.Kind == RenderViewKind::Main) {
             options.DebugDraw = request.Settings.DebugDraw;
             if (request.Settings.ShowPhysicsDebug) {

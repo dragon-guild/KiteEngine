@@ -93,6 +93,7 @@ RWStructuredBuffer<uint> out_WaveTelemetry     : register(u10, space2);
 #define KITE_VIS_RESOLVE_FLAG_DEPTH_OWNER_CHECK        1u
 #define KITE_VIS_RESOLVE_FLAG_WRITE_RECEIVER_OUTPUTS   2u
 #define KITE_VIS_RESOLVE_FLAG_HAS_PREV_CORRESPONDENCE  4u
+#define KITE_VIS_MAT_FLAG_TWO_SIDED                    4u
 
 struct VisDrawRecord {
     uint InstanceIndex;
@@ -195,6 +196,7 @@ static float4 g_KiteGraphWorldTangent = float4(1.0, 0.0, 0.0, 1.0);
 static float3 g_KiteGraphViewDir = float3(0.0, 0.0, 1.0);
 static float  g_KiteGraphTime = 0.0;
 static float3 g_KiteGraphWorldPos = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphLocalPos = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphWorldPosDX = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphWorldPosDY = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphVertexColor = float4(1.0, 1.0, 1.0, 1.0);
@@ -620,6 +622,13 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     float3 camPos = (length(u_CameraPosition.xyz) > 0.001) ? u_CameraPosition.xyz : u_ResolveCameraPosAndHDR.xyz;
     float3 V = KiteSafeNormal(camPos - worldPos, geomN);
     bool frontFacing = dot(geomN, V) >= 0.0;
+    const bool isTwoSidedGraphMat =
+        (((mat.TextureIndices1AndMeta.z >> 16u) & KITE_VIS_MAT_FLAG_TWO_SIDED) != 0u) ||
+        ((rec.MaterialFlags & KITE_VIS_MAT_FLAG_TWO_SIDED) != 0u) ||
+        KiteReliefIsTwoSidedFoliage(graphReliefMeta);
+    if (isTwoSidedGraphMat && !frontFacing) {
+        nrmWS = -nrmWS;
+    }
     if (!frontFacing) {
         geomN = -geomN;
     }
@@ -631,6 +640,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         : normalize(float3(0.45, 0.85, 0.25));
     g_KiteGraphTime = u_ResolveTimeParams.x;
     g_KiteGraphWorldPos = worldPos;
+    g_KiteGraphLocalPos = lambda.x * v0.Position + lambda.y * v1.Position + lambda.z * v2.Position;
     g_KiteGraphWorldPosDX = dLambdaDX.x * wPos0.xyz + dLambdaDX.y * wPos1.xyz + dLambdaDX.z * wPos2.xyz;
     g_KiteGraphWorldPosDY = dLambdaDY.x * wPos0.xyz + dLambdaDY.y * wPos1.xyz + dLambdaDY.z * wPos2.xyz;
     g_KiteGraphVertexColor = lambda.x * v0.Color + lambda.y * v1.Color + lambda.z * v2.Color;

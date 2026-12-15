@@ -130,7 +130,7 @@ namespace Kite::Detail {
             PackMatrixColumns(worldM, data.WorldCol0, data.WorldCol1, data.WorldCol2, data.WorldCol3);
             PackMatrixColumns(worldM, data.PrevWorldCol0, data.PrevWorldCol1, data.PrevWorldCol2, data.PrevWorldCol3);
             data.WorldBoundsSphere = glm::vec4(worldCenter, localRadius * maxScale);
-            const float wpoPad = (surf == SurfaceType::Cutout || batch.Material.UseMaterialGraph) ? 0.25f : 0.0f;
+            const float wpoPad = batch.Material.UseMaterialGraph ? 0.55f : (surf == SurfaceType::Cutout ? 0.25f : 0.0f);
             data.LocalBoundsMinAndScale = glm::vec4(localMin, maxScale);
             data.LocalBoundsMaxAndPad = glm::vec4(localMax, wpoPad);
             data.IdentityAndGeneration = glm::uvec4(

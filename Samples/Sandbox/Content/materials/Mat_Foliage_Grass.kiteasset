@@ -1,94 +1,36 @@
 # KiteFileIdentity: 1 17735448689975068009
-Material {
+
+MaterialInstance {
     name: "Mat_Foliage_Grass"
-    shader: "ForwardPBR"
-    useCustomShader: false
+    parentMaterialUUID: 360306
+    parentMaterialPath: "builtin://M_Foliage"
+    surfaceTypeOverride: "Cutout"
+    cullModeOverride: "None"
+    depthWriteOverride: true
 
-    // Texture Packing Mode
-    textureMode: "SeparateMaps"
-    // Surface Options
-    surfaceType: "Cutout"
-    cullMode: "None"
-    alphaCutoff: 0.35
-    depthWrite: true
-    specularHighlights: true
-    environmentReflections: true
-    renderQueue: 2000
+    ScalarOverrides {
+        AlbedoTint: [0.84, 1.02, 0.45]
+        BaseColor: [0.84, 1.02, 0.45]
+        GroundColorTint: [0.34, 0.42, 0.16]
+        RootTintBlend: 0.42
+        Roughness: 0.88
+        WindStrength: 0.72
+        WindFrequency: 1.35
+        GrassMode: 1
+        SubsurfaceColor: [0.46, 0.72, 0.14]
+        SubsurfaceRadius: 0.35
+        BacklightStrength: 0.75
+        TwoSidedFoliage: 1
+    }
 
-    // Base Color & Texture
-    albedoColor: [ 0.84 , 1.02 , 0.45 , 1 ]
-    albedoMap: "textures/Mat_Foliage_Grass/Foliage_Grass_BaseColor.png"
+    TextureOverrides {
+        AlbedoMap: "textures/Mat_Foliage_Grass/Foliage_Grass_BaseColor.png"
+        NormalMap: "textures/Mat_Foliage_Grass/Foliage_Grass_Normal_GL.png"
+    }
 
-    // Surface Microfacet
-    metallic: 0
-    roughness: 0.88
-    normalMap: "textures/Mat_Foliage_Grass/Foliage_Grass_Normal_GL.png"
-    roughnessMap: ""
-    metallicMap: ""
-    emissiveMap: ""
-    normalStrength: 1
-    detailNormalStrength: 1
-    detailUVScale: [ 1 , 1 ]
-    detailUVOffset: [ 0 , 0 ]
-    refractionEnabled: false
-    refractionStrength: 1
-    refractionIOR: 1.5
-    refractionThickness: 0.1
-    refractionTint: [ 1 , 1 , 1 ]
-    clearcoatStrength: 0
-    clearcoatRoughness: 0.04
-    anisotropyStrength: 0
-    anisotropyRotation: 0
-    sheenEnabled: false
-    sheenColor: [ 1 , 1 , 1 ]
-    sheenRoughness: 0.5
-    subsurfaceEnabled: true
-    subsurfaceColor: [ 0.46 , 0.72 , 0.14 ]
-    subsurfaceRadius: 0.35
-    absorptionEnabled: false
-    absorptionColor: [ 0 , 0 , 0 ]
-    dispersion: 0
-    occlusionMap: ""
-    occlusionStrength: 1
-
-    // Height, POM & Displacement (M51)
-    heightMap: ""
-    useHeightMap: false
-    reliefMode: "None"
-    heightScale: 0.03
-    parallaxMinSteps: 8
-    parallaxMaxSteps: 32
-    parallaxReferencePlane: 0.5
-    pomSelfShadowStrength: 0.65
-    displacementMagnitude: 0
-    displacementCenter: 0.5
-    packORMHeightInAlpha: false
-    flipNormalY: false
-    specular: 0.08
-    microShadowStrength: 0.75
-    specularAAStrength: 0.5
-    enablePOMPixelDepthOffset: false
-    pixelDepthOffsetScale: 1
-    materialShadingModel: "TwoSidedFoliage"
-
-    // Emission & UV Scaling
-    emissionColor: [ 0 , 0 , 0 ]
-    emissionIntensity: 0
-    uvTiling: [ 1 , 1 ]
-    uvOffset: [ 0 , 0 ]
-    useORMMap: false
-    useAlbedoMap: true
-    useNormalMap: true
-    useRoughnessMap: false
-    useMetallicMap: false
-    useAOMap: false
-    useEmissiveMap: false
-    clearcoatMap: ""
-    useClearcoatMap: false
-    anisotropyFlowMap: ""
-    useAnisotropyFlowMap: false
-    detailNormalMap: ""
-    useDetailNormalMap: false
-    detailMaskMap: ""
-    useDetailMaskMap: false
+    StaticSwitchOverrides {
+        UseAlbedoMap: true
+        UseNormalMap: true
+        UseORMMap: false
+    }
 }

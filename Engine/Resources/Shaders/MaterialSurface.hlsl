@@ -161,6 +161,7 @@ static float4 g_KiteGraphWorldTangent = float4(1.0, 0.0, 0.0, 1.0);
 static float3 g_KiteGraphViewDir = float3(0.0, 0.0, 1.0);
 static float  g_KiteGraphTime = 0.0;
 static float3 g_KiteGraphWorldPos = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphLocalPos = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphVertexColor = float4(1.0, 1.0, 1.0, 1.0);
 static float2 g_KiteGraphUV1 = float2(0.0, 0.0);
 static float3 g_KiteGraphCameraPos = float3(0.0, 0.0, 0.0);
@@ -443,6 +444,7 @@ void KiteSetGraphSurfaceContext(PSInput input, bool isFrontFace = true) {
     g_KiteGraphObjectBounds = KiteComputeObjectBoundsFromModel(u_Model);
 #endif
     g_KiteGraphInstanceRandom = KiteHashObjectRandom(g_KiteGraphObjectPos);
+    g_KiteGraphLocalPos = input.WorldPos - g_KiteGraphObjectPos;
     float2 rcpScreen = u_FogScreenSize.zw;
     if (rcpScreen.x <= 0.0 || rcpScreen.y <= 0.0) {
 #ifdef KITE_GRAPH_USES_SCENE_DEPTH
@@ -921,6 +923,7 @@ void KiteSetParticleGraphContext(PSInput input, bool isFrontFace = true) {
     g_KiteGraphObjectBounds = KiteComputeObjectBoundsFromModel(u_Model);
 #endif
     g_KiteGraphInstanceRandom = input.ParticleRandom.x;
+    g_KiteGraphLocalPos = input.WorldPos - g_KiteGraphObjectPos;
     float2 partRcp = (u_VFXCameraNearFarScreen.z > 0.0 && u_VFXCameraNearFarScreen.w > 0.0)
         ? u_VFXCameraNearFarScreen.zw
         : float2(1.0 / 1280.0, 1.0 / 720.0);

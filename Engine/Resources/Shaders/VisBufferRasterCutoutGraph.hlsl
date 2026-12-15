@@ -67,6 +67,7 @@ Texture2D                                   g_BindlessTextures2D[]   : register(
 SamplerState                                g_BindlessSamplers[]     : register(s2600, space9);
 
 #include "MaterialCollectionBindless.hlsli"
+#include "WindCommon.hlsli"
 
 struct MaterialSurface {
     float3 BaseColor;
@@ -103,6 +104,7 @@ static float4 g_KiteGraphWorldTangent = float4(1.0, 0.0, 0.0, 1.0);
 static float3 g_KiteGraphViewDir = float3(0.0, 0.0, 1.0);
 static float  g_KiteGraphTime = 0.0;
 static float3 g_KiteGraphWorldPos = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphLocalPos = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphCameraPos = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphVertexColor = float4(1.0, 1.0, 1.0, 1.0);
 static float2 g_KiteGraphUV1 = float2(0.0, 0.0);

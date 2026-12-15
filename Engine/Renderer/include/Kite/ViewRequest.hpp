@@ -98,6 +98,8 @@ namespace Kite {
         uint64_t ProfilerFrameIndex = 0;
         std::optional<RenderWorld::SceneIdentity> ReflectionCaptureSource;
         MeshCullScales MeshCulling;
+        std::optional<float> SceneTimeOverride;
+        std::optional<float> PrevSceneTimeOverride;
     };
 
     struct RenderViewOverrides {

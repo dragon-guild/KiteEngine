@@ -185,6 +185,12 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
     dispatch.IsGameplayView = (m_SceneState == SceneState::Play);
     dispatch.TransformsCurrent = true;
     dispatch.DeltaTime = ts.GetSeconds();
+    if (m_SceneState == SceneState::Edit) {
+        m_PrevEditorPreviewTime = m_EditorPreviewTime;
+        m_EditorPreviewTime += std::clamp(static_cast<double>(ts.GetSeconds()), 0.0, 0.1);
+        dispatch.SceneTimeOverride = static_cast<float>(m_EditorPreviewTime);
+        dispatch.PrevSceneTimeOverride = static_cast<float>(m_PrevEditorPreviewTime);
+    }
     dispatch.ProfilerFrameIndex = Kite::Application::Get().GetProfilerFrameIndex();
     dispatch.MainCameraOverride = usingPilotOverride
         ? &pilotOverrideCamera
@@ -354,6 +360,8 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
         mainReq.TransformsCurrent = dispatch.TransformsCurrent;
         mainReq.DeltaTime = dispatch.DeltaTime;
         mainReq.ProfilerFrameIndex = dispatch.ProfilerFrameIndex;
+        mainReq.SceneTimeOverride = dispatch.SceneTimeOverride;
+        mainReq.PrevSceneTimeOverride = dispatch.PrevSceneTimeOverride;
 
         const auto& targetTextureViews = director.GetTargetTextureViews();
         if (m_Scene->IsRuntimeSimulationActive() || !targetTextureViews.empty()) {
@@ -381,6 +389,8 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
                 aux.Request.CameraCut = dispatch.ForceMainCameraCut;
                 aux.Request.TransformsCurrent = dispatch.TransformsCurrent;
                 aux.Request.DeltaTime = dispatch.DeltaTime;
+                aux.Request.SceneTimeOverride = dispatch.SceneTimeOverride;
+                aux.Request.PrevSceneTimeOverride = dispatch.PrevSceneTimeOverride;
                 frame.PreMainViews.push_back(std::move(aux));
             }
         }
@@ -411,6 +421,8 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
                 aux.Request.CameraCut = dispatch.ForceMainCameraCut;
                 aux.Request.TransformsCurrent = dispatch.TransformsCurrent;
                 aux.Request.DeltaTime = dispatch.DeltaTime;
+                aux.Request.SceneTimeOverride = dispatch.SceneTimeOverride;
+                aux.Request.PrevSceneTimeOverride = dispatch.PrevSceneTimeOverride;
                 frame.PostMainViews.push_back(std::move(aux));
             }
         }
@@ -433,6 +445,8 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
         extOpts.CullingMask = mainReq.CullingMask;
         extOpts.IsGameplayViewOverride = mainReq.IsGameplayView ? std::optional<bool>(true) : std::nullopt;
         extOpts.SkipTargetTextureId = mainReq.SkipTargetTextureId;
+        extOpts.SceneTimeOverride = mainReq.SceneTimeOverride;
+        extOpts.PrevSceneTimeOverride = mainReq.PrevSceneTimeOverride;
         extOpts.DebugDraw = mainReq.Settings.DebugDraw;
         if (mainReq.Settings.ShowPhysicsDebug) {
             extOpts.DebugDraw.Enabled = true;

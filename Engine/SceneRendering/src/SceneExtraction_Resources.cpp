@@ -843,14 +843,50 @@ namespace Kite {
                         RenderMaterialData resolvedMat = batch.Material;
                         const auto resolvedPath = FileSystem::ResolveAssetPath(PathFromUtf8(batch.MaterialPath));
                         if (!resolvedPath.empty() && FileSystem::Exists(resolvedPath)) {
-                            if (!ApplyGraphMaterialToSkinSnapshot(resolvedPath, resolvedMat)) {
-                                if (!resolvedMat.MaterialAsset) {
-                                    resolvedMat.MaterialAsset = MaterialCache::GetMaterial(resolvedPath);
+                            struct CachedGraphBatchMaterial {
+                                int64_t LastWriteTicks = 0;
+                                uint64_t WriteRevision = 0ull;
+                                uint64_t Size = 0ull;
+                                uint64_t SourceGeneration = 0ull;
+                                uint64_t DeviceEpoch = 0ull;
+                                RenderMaterialData Material;
+                            };
+                            static std::mutex s_GraphMatCacheMutex;
+                            static std::unordered_map<std::string, CachedGraphBatchMaterial> s_GraphMatCache;
+
+                            const std::string pathKey = PathToUtf8(resolvedPath.lexically_normal());
+                            const auto st = FileSystem::StatFile(resolvedPath);
+                            const uint64_t srcGen = FileSystem::GetSourceGeneration();
+                            bool cacheHit = false;
+                            {
+                                std::lock_guard<std::mutex> lock(s_GraphMatCacheMutex);
+                                if (const auto cit = s_GraphMatCache.find(pathKey); cit != s_GraphMatCache.end()) {
+                                    const auto& ce = cit->second;
+                                    if (ce.LastWriteTicks == st.LastWriteTicks &&
+                                        ce.WriteRevision == st.WriteRevision &&
+                                        ce.Size == st.Size &&
+                                        ce.SourceGeneration == srcGen &&
+                                        ce.DeviceEpoch == currentEpoch) {
+                                        resolvedMat = ce.Material;
+                                        cacheHit = true;
+                                    }
                                 }
-                                if (resolvedMat.MaterialAsset) {
-                                    ApplyLoadedMaterialToSkinSnapshot(*resolvedMat.MaterialAsset, resolvedMat);
+                            }
+                            if (!cacheHit) {
+                                if (ApplyGraphMaterialToSkinSnapshot(resolvedPath, resolvedMat)) {
+                                    std::lock_guard<std::mutex> lock(s_GraphMatCacheMutex);
+                                    s_GraphMatCache.insert_or_assign(pathKey, CachedGraphBatchMaterial{
+                                        st.LastWriteTicks, st.WriteRevision, st.Size, srcGen, currentEpoch, resolvedMat
+                                    });
+                                } else {
+                                    if (!resolvedMat.MaterialAsset) {
+                                        resolvedMat.MaterialAsset = MaterialCache::GetMaterial(resolvedPath);
+                                    }
+                                    if (resolvedMat.MaterialAsset) {
+                                        ApplyLoadedMaterialToSkinSnapshot(*resolvedMat.MaterialAsset, resolvedMat);
+                                    }
+                                    resolvedMat.RHIMaterialAsset = MaterialCache::GetRHIMaterial(resolvedPath);
                                 }
-                                resolvedMat.RHIMaterialAsset = MaterialCache::GetRHIMaterial(resolvedPath);
                             }
                         }
                         batch.Material = resolvedMat;
