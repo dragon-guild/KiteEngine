@@ -16,12 +16,12 @@ Material {
     renderQueue: 2000
 
     // Base Color & Texture
-    albedoColor: [ 1.1 , 1.2 , 0.95 , 1 ]
+    albedoColor: [ 1.15 , 1.25 , 0.88 , 1 ]
     albedoMap: "textures/Mat_Foliage_Grass/Foliage_Grass_BaseColor.png"
 
     // Surface Microfacet
     metallic: 0
-    roughness: 0.72
+    roughness: 0.62
     normalMap: "textures/Mat_Foliage_Grass/Foliage_Grass_Normal_GL.png"
     roughnessMap: ""
     metallicMap: ""
@@ -43,7 +43,7 @@ Material {
     sheenColor: [ 1 , 1 , 1 ]
     sheenRoughness: 0.5
     subsurfaceEnabled: true
-    subsurfaceColor: [ 0.38 , 0.58 , 0.16 ]
+    subsurfaceColor: [ 0.58 , 0.74 , 0.16 ]
     subsurfaceRadius: 0.45
     absorptionEnabled: false
     absorptionColor: [ 0 , 0 , 0 ]
@@ -69,7 +69,7 @@ Material {
     specularAAStrength: 0.5
     enablePOMPixelDepthOffset: false
     pixelDepthOffsetScale: 1
-    materialShadingModel: "DefaultLit"
+    materialShadingModel: "TwoSidedFoliage"
 
     // Emission & UV Scaling
     emissionColor: [ 0 , 0 , 0 ]

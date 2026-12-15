@@ -5,31 +5,31 @@ FoliageSpecies {
     mesh0: "models/Foliage_GrassD.kiteasset"
     lodDistances: [25.00, 75.00, 150.00, 250.00]
     materialPath: "materials/Mat_Foliage_Grass.kiteasset"
-    shadowPolicy: "NearOnly"
-    minSpacingMeters: 0.2500
-    densityPerSqM: 1.1000
-    minHeight: 1.20
-    maxHeight: 58.00
+    shadowPolicy: "None"
+    minSpacingMeters: 2.5000
+    densityPerSqM: 0.2000
+    minHeight: 2.00
+    maxHeight: 72.00
     minSlopeDeg: 0.00
-    maxSlopeDeg: 34.00
-    splatLayerWeights: [0.0000, 1.0000, 0.2200, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000]
+    maxSlopeDeg: 36.00
+    splatLayerWeights: [0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000]
     flowmapWeight: 0.0000
-    alignToNormalBlend: 0.6500
-    minScale: 1.0000
-    maxScale: 1.6000
-    cullDistance: 85.00
-    scaleToZeroStart: 62.00
-    ditherTransitionWidth: 10.00
+    alignToNormalBlend: 0.8500
+    minScale: 1.3500
+    maxScale: 1.9500
+    cullDistance: 52.00
+    scaleToZeroStart: 36.00
+    ditherTransitionWidth: 12.00
     clusterRadiusMin: 1.00
     clusterRadiusMax: 5.00
     clusterCountMin: 2
     clusterCountMax: 6
-    noiseClumpingScale: 0.1000
-    noiseClumpingStrength: 0.4000
+    noiseClumpingScale: 0.0800
+    noiseClumpingStrength: 0.1400
     canopyRadiusMeters: 0.000
     shadeTolerance: 1.0000
     isProceduralOnly: true
-    proceduralRingRadius: 95.00
+    proceduralRingRadius: 56.00
     enableTrunkCollider: false
     trunkColliderRadius: 0.350
     trunkColliderHeight: 4.000
@@ -39,5 +39,5 @@ FoliageSpecies {
     terrainRootBlend: 0.5000
     enableNanite: true
     nanitePreserveArea: true
-    nanitePreserveAreaScale: 1.1500
+    nanitePreserveAreaScale: 1.0000
 }
