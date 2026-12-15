@@ -112,7 +112,7 @@ Entities:
       InheritTransform: true
       InheritScale: true
     DirectionalLightComponent:
-      Color: [ 1.000000 , 0.960000 , 0.880000 ]
+      Color: [ 1.000000 , 0.990000 , 0.975000 ]
       Intensity: 2.350000
       AmbientIntensity: 0.540000
       SourceAngleDeg: 0.530000
