@@ -16,7 +16,7 @@ Material {
     renderQueue: 2000
 
     // Base Color & Texture
-    albedoColor: [ 1.15 , 1.25 , 0.88 , 1 ]
+    albedoColor: [ 0.96 , 1.06 , 0.72 , 1 ]
     albedoMap: "textures/Mat_Foliage_Grass/Foliage_Grass_BaseColor.png"
 
     // Surface Microfacet
@@ -43,7 +43,7 @@ Material {
     sheenColor: [ 1 , 1 , 1 ]
     sheenRoughness: 0.5
     subsurfaceEnabled: true
-    subsurfaceColor: [ 0.58 , 0.74 , 0.16 ]
+    subsurfaceColor: [ 0.50 , 0.66 , 0.18 ]
     subsurfaceRadius: 0.45
     absorptionEnabled: false
     absorptionColor: [ 0 , 0 , 0 ]

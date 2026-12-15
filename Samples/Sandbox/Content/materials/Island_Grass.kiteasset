@@ -17,7 +17,7 @@ Material {
     renderQueue: 2000
 
     // Base Color & Texture
-    albedoColor: [ 1 , 1 , 1 , 1 ]
+    albedoColor: [ 1.12 , 1.08 , 0.88 , 1 ]
     albedoMap: "textures/Island_Grass/Island_Grass_BaseColor.png"
 
     // Surface Microfacet
