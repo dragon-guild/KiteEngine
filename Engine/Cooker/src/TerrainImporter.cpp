@@ -295,7 +295,7 @@ namespace {
             CookedTerrainLayerInfo grass{};
             grass.Name = "Grass";
             grass.SurfaceTag = "Grass";
-            grass.GroundAlbedoRGB = { 0.28f, 0.42f, 0.16f };
+            grass.GroundAlbedoRGB = { 0.42f, 0.52f, 0.22f };
             grass.RoughnessScale = 0.88f;
             grass.TilingScale = 0.08f;
             grass.SlopeMinDeg = 0.0f;
@@ -306,7 +306,7 @@ namespace {
             CookedTerrainLayerInfo dirt{};
             dirt.Name = "Dirt_Moss";
             dirt.SurfaceTag = "Dirt";
-            dirt.GroundAlbedoRGB = { 0.36f, 0.29f, 0.20f };
+            dirt.GroundAlbedoRGB = { 0.54f, 0.44f, 0.32f };
             dirt.RoughnessScale = 0.90f;
             dirt.TilingScale = 0.06f;
             dirt.SlopeMinDeg = 26.0f;
@@ -317,7 +317,7 @@ namespace {
             CookedTerrainLayerInfo rock{};
             rock.Name = "Cliff_Rock";
             rock.SurfaceTag = "Rock";
-            rock.GroundAlbedoRGB = { 0.38f, 0.32f, 0.26f };
+            rock.GroundAlbedoRGB = { 0.42f, 0.39f, 0.36f };
             rock.RoughnessScale = 0.84f;
             rock.TilingScale = 0.035f;
             rock.SlopeMinDeg = 35.0f;
@@ -365,6 +365,40 @@ namespace {
             if (ov.HasColor) dst.GroundAlbedoRGB = ov.GroundAlbedoRGB;
         }
         return layers;
+    }
+
+    float Hash2D(int32_t x, int32_t z) noexcept {
+        uint32_t h = (static_cast<uint32_t>(x) * 0x27d4eb2du) ^ (static_cast<uint32_t>(z) * 0x165667b1u);
+        h ^= h >> 15u; h *= 0x85ebca6bu;
+        h ^= h >> 13u; h *= 0xc2b2ae35u;
+        h ^= h >> 16u;
+        return static_cast<float>(h & 0xFFFFu) * (1.0f / 65536.0f);
+    }
+
+    float ValueNoise2D(float x, float z) noexcept {
+        const float fx = std::floor(x);
+        const float fz = std::floor(z);
+        const int32_t ix = static_cast<int32_t>(fx);
+        const int32_t iz = static_cast<int32_t>(fz);
+        const float tx = x - fx;
+        const float tz = z - fz;
+        const float ux = tx * tx * (3.0f - 2.0f * tx);
+        const float uz = tz * tz * (3.0f - 2.0f * tz);
+        const float a = Hash2D(ix, iz);
+        const float b = Hash2D(ix + 1, iz);
+        const float c = Hash2D(ix, iz + 1);
+        const float d = Hash2D(ix + 1, iz + 1);
+        const float ab = a + (b - a) * ux;
+        const float cd = c + (d - c) * ux;
+        return ab + (cd - ab) * uz;
+    }
+
+    // Deterministic world-space 3-octave FBM in [-1, 1] for breaking uniform slope/altitude splat bands.
+    float Fbm2D(float wx, float wz) noexcept {
+        const float o0 = ValueNoise2D(wx * 0.008f, wz * 0.008f) * 2.0f - 1.0f;
+        const float o1 = ValueNoise2D(wx * 0.025f + 17.3f, wz * 0.025f - 29.1f) * 2.0f - 1.0f;
+        const float o2 = ValueNoise2D(wx * 0.075f - 41.7f, wz * 0.075f + 13.9f) * 2.0f - 1.0f;
+        return o0 * 0.55f + o1 * 0.30f + o2 * 0.15f;
     }
 
     void ComputeAutoSplatFromHeightAndSlope(ParsedTerrainKtdc& terrain, bool fillBank0, bool fillBank1) {
@@ -419,12 +453,29 @@ namespace {
                         const float dhdz = ((h01 - h00) * (1.0f - tx) + (h11 - h10) * tx) / spacing;
                         const float slopeDeg = std::atan(std::hypot(dhdx, dhdz)) * (180.0f / 3.14159265359f);
 
+                        const float wx = gxF * spacing;
+                        const float wz = gzF * spacing;
+                        const float slopeNoise = Fbm2D(wx, wz);
+                        const float heightNoise = Fbm2D(wx + 317.3f, wz - 149.7f);
+                        const float patchNoise = Fbm2D(wx * 0.7f - 83.1f, wz * 0.7f + 211.9f);
+                        const float shoreGuard = std::clamp((localH - (terrain.MinHeight + 2.5f)) / 6.0f, 0.0f, 1.0f);
+                        const float noisySlope = std::clamp(slopeDeg + slopeNoise * 7.5f * shoreGuard, 0.0f, 90.0f);
+                        const float noisyH = localH + heightNoise * (spanH * 0.06f) * shoreGuard;
+                        const float dirtMod = 0.55f + 0.45f * std::clamp(0.5f + 0.5f * patchNoise, 0.0f, 1.0f);
+
                         std::array<float, 8> scores{};
                         for (uint32_t l = 0u; l < activeLayers; ++l) {
                             const auto& lr = terrain.Layers[l];
-                            const float sScore = SmoothRangeScore(slopeDeg, lr.SlopeMinDeg, lr.SlopeMaxDeg, 6.0f);
-                            const float hScore = SmoothRangeScore(localH, lr.HeightMin, lr.HeightMax, heightMargin);
-                            scores[l] = sScore * hScore;
+                            const float sScore = SmoothRangeScore(noisySlope, lr.SlopeMinDeg, lr.SlopeMaxDeg, 7.5f);
+                            const float hScore = SmoothRangeScore(noisyH, lr.HeightMin, lr.HeightMax, heightMargin);
+                            float score = sScore * hScore;
+                            if (lr.SurfaceTag == "Dirt" || lr.Name.find("Dirt") != std::string::npos) {
+                                const float pocket = SmoothRangeScore(slopeDeg, 10.0f, 26.0f, 5.0f) *
+                                                     SmoothRangeScore(noisyH, lr.HeightMin, lr.HeightMax, heightMargin) *
+                                                     std::max(0.0f, patchNoise) * 0.65f;
+                                score = std::max(score * dirtMod, pocket);
+                            }
+                            scores[l] = score;
                         }
                         const auto w = QuantizeWeightsSum255(scores, activeLayers);
                         const size_t dstIdx = (static_cast<size_t>(py) * splatRes + px) * 4u;
