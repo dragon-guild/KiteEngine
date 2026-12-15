@@ -6,30 +6,30 @@ FoliageSpecies {
     lodDistances: [25.00, 75.00, 150.00, 250.00]
     materialPath: "materials/Mat_Foliage_Grass.kiteasset"
     shadowPolicy: "None"
-    minSpacingMeters: 2.5000
-    densityPerSqM: 0.2600
-    minHeight: 2.00
-    maxHeight: 72.00
+    minSpacingMeters: 0.5800
+    densityPerSqM: 0.7200
+    minHeight: 0.80
+    maxHeight: 55.00
     minSlopeDeg: 0.00
-    maxSlopeDeg: 36.00
-    splatLayerWeights: [0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000]
+    maxSlopeDeg: 32.00
+    splatLayerWeights: [0.2500, 0.6000, 0.2000, 0.0500, 0.0000, 0.0000, 0.0000, 0.0000]
     flowmapWeight: 0.0000
-    alignToNormalBlend: 0.8500
+    alignToNormalBlend: 0.6000
     minScale: 1.4000
-    maxScale: 2.0500
-    cullDistance: 76.00
-    scaleToZeroStart: 36.00
-    ditherTransitionWidth: 16.00
+    maxScale: 2.1500
+    cullDistance: 66.00
+    scaleToZeroStart: 30.00
+    ditherTransitionWidth: 20.00
     clusterRadiusMin: 1.00
     clusterRadiusMax: 5.00
     clusterCountMin: 2
     clusterCountMax: 6
-    noiseClumpingScale: 0.0800
-    noiseClumpingStrength: 0.1400
+    noiseClumpingScale: 0.0550
+    noiseClumpingStrength: 0.1000
     canopyRadiusMeters: 0.000
     shadeTolerance: 1.0000
     isProceduralOnly: true
-    proceduralRingRadius: 80.00
+    proceduralRingRadius: 70.00
     enableTrunkCollider: false
     trunkColliderRadius: 0.350
     trunkColliderHeight: 4.000
