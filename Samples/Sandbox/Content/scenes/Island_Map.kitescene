@@ -70,12 +70,12 @@ Entities:
       InheritScale: true
     VolumetricFogComponent:
       Enabled: true
-      Density: 0.000650
+      Density: 0.000350
       HeightFalloff: 0.085000
       ScatteringAsymmetry: 0.400000
       Color: [ 0.820000 , 0.900000 , 0.970000 ]
       MaxDistance: 1800.000000
-      Intensity: 0.450000
+      Intensity: 0.300000
   - Entity: 9123456789012345002
     TagComponent:
       Tag: Ocean
@@ -113,8 +113,8 @@ Entities:
       InheritScale: true
     DirectionalLightComponent:
       Color: [ 1.000000 , 0.990000 , 0.975000 ]
-      Intensity: 2.350000
-      AmbientIntensity: 0.540000
+      Intensity: 3.350000
+      AmbientIntensity: 0.300000
       SourceAngleDeg: 0.530000
       AtmosphereSunLight: true
       AtmosphereSunIndex: 0
@@ -149,9 +149,9 @@ Entities:
       SyncWithSun: true
       HemisphereAmbient: true
       GroundAlbedo: [ 0.380000 , 0.460000 , 0.280000 ]
-      LowerHemisphereColor: [ 0.440000 , 0.540000 , 0.580000 ]
+      LowerHemisphereColor: [ 0.180000 , 0.240000 , 0.200000 ]
       AerialPerspectiveDistanceKm: 6.000000
-      AerialPerspectiveIntensity: 0.850000
+      AerialPerspectiveIntensity: 0.550000
   - Entity: 18439912874017613365
     TagComponent:
       Tag: Global Wind

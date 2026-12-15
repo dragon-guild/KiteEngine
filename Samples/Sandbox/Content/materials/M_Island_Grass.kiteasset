@@ -1,0 +1,408 @@
+# KiteFileIdentity: 1 17735448689975068101
+Material {
+    schemaVersion: 1
+    name: "M_Island_Grass"
+    type: "Graph"
+    shadingModel: "DefaultLit"
+    surfaceType: "Cutout"
+    cullMode: "None"
+    depthWrite: true
+
+    Parameters {
+        Parameter { name: "AlbedoTint" type: "Float3" default: [0.38, 0.52, 0.18] }
+        Parameter { name: "BaseColorContrast" type: "Float" default: 0.5 }
+        Parameter { name: "ColorVariationContrast" type: "Float" default: 0.5 }
+        Parameter { name: "GroundColorTint" type: "Float3" default: [0.045, 0.085, 0.022] }
+        Parameter { name: "RootTintBlend" type: "Float" default: 0.45 }
+        Parameter { name: "Roughness" type: "Float" default: 0.38 }
+        Parameter { name: "NormalIntensity" type: "Float" default: 2.5 }
+        Parameter { name: "WindStrength" type: "Float" default: 0.72 }
+        Parameter { name: "WindFrequency" type: "Float" default: 1.35 }
+        Parameter { name: "GrassMode" type: "Float" default: 1 }
+        Parameter { name: "SubsurfaceColor" type: "Float3" default: [0.85, 1, 0.45] }
+        Parameter { name: "SubsurfaceRadius" type: "Float" default: 0.45 }
+        Parameter { name: "BacklightStrength" type: "Float" default: 0.9 }
+        Parameter { name: "TwoSidedFoliage" type: "Float" default: 1 }
+    }
+
+    Graph {
+        Node {
+            id: 1
+            type: "PBRMasterOutput"
+            editorPos: [620, 0]
+            inputs {
+                Pin { name: "BaseColor" type: "Float3" default: [1, 1, 1] }
+                Pin { name: "Metallic" type: "Float" default: 0 }
+                Pin { name: "Roughness" type: "Float" default: 0.5 }
+                Pin { name: "Normal" type: "Float3" default: [0, 0, 1] }
+                Pin { name: "Emission" type: "Float3" default: [0, 0, 0] }
+                Pin { name: "AO" type: "Float" default: 1 }
+                Pin { name: "SheenColor" type: "Float3" default: [0, 0, 0] }
+                Pin { name: "SheenRoughness" type: "Float" default: -1 }
+                Pin { name: "SubsurfaceColor" type: "Float3" default: [0, 0, 0] }
+                Pin { name: "SubsurfaceRadius" type: "Float" default: 0 }
+                Pin { name: "AbsorptionColor" type: "Float3" default: [0, 0, 0] }
+                Pin { name: "IOR" type: "Float" default: 1.5 }
+                Pin { name: "Dispersion" type: "Float" default: 0 }
+                Pin { name: "WorldPositionOffset" type: "Float3" default: [0, 0, 0] }
+                Pin { name: "Opacity" type: "Float" default: 1 }
+                Pin { name: "TwoSidedFoliage" type: "Float" default: 0 }
+            }
+        }
+        Node {
+            id: 2
+            type: "InputUV"
+            editorPos: [-920, -40]
+            outputs {
+                Pin { name: "uv" type: "Float2" }
+            }
+        }
+        Node {
+            id: 3
+            type: "TextureParameter2D"
+            editorPos: [-680, -140]
+            properties {
+                parameterName: "AlbedoMap"
+                texturePath: "textures/Mat_Foliage_Grass/Foliage_Grass_BaseColor.png"
+                colorSpace: "sRGB"
+                sampler: "LinearRepeat"
+                fallback: "White"
+            }
+            inputs {
+                Pin { name: "uv" type: "Float2" default: [0, 0] }
+            }
+            outputs {
+                Pin { name: "rgba" type: "Float4" }
+                Pin { name: "rgb" type: "Float3" }
+                Pin { name: "a" type: "Float" }
+            }
+        }
+        Node {
+            id: 4
+            type: "TextureParameter2D"
+            editorPos: [-680, 140]
+            properties {
+                parameterName: "NormalMap"
+                texturePath: "textures/Mat_Foliage_Grass/Foliage_Grass_Normal_GL.png"
+                colorSpace: "Linear"
+                sampler: "LinearRepeat"
+                fallback: "FlatNormal"
+            }
+            inputs {
+                Pin { name: "uv" type: "Float2" default: [0, 0] }
+            }
+            outputs {
+                Pin { name: "rgba" type: "Float4" }
+                Pin { name: "rgb" type: "Float3" }
+                Pin { name: "a" type: "Float" }
+            }
+        }
+        Node {
+            id: 5
+            type: "ParameterRef"
+            editorPos: [-680, -280]
+            parameter: "BaseColorContrast"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 6
+            type: "Combine"
+            editorPos: [-440, -280]
+            inputs {
+                Pin { name: "r" type: "Float" default: 0.5 }
+                Pin { name: "g" type: "Float" default: 0.5 }
+                Pin { name: "b" type: "Float" default: 0.5 }
+                Pin { name: "a" type: "Float" default: 1 }
+            }
+            outputs {
+                Pin { name: "rgba" type: "Float4" }
+                Pin { name: "rgb" type: "Float3" }
+                Pin { name: "rg" type: "Float2" }
+            }
+        }
+        Node {
+            id: 7
+            type: "Power"
+            editorPos: [-240, -200]
+            inputs {
+                Pin { name: "base" type: "Float3" default: [1, 1, 1] }
+                Pin { name: "exponent" type: "Float3" default: [1, 1, 1] }
+            }
+            outputs {
+                Pin { name: "result" type: "Float3" }
+            }
+        }
+        Node {
+            id: 8
+            type: "ParameterRef"
+            editorPos: [-240, -340]
+            parameter: "AlbedoTint"
+            outputs {
+                Pin { name: "value" type: "Float3" }
+            }
+        }
+        Node {
+            id: 9
+            type: "Multiply"
+            editorPos: [-40, -240]
+            inputs {
+                Pin { name: "a" type: "Float3" default: [0, 0, 0] }
+                Pin { name: "b" type: "Float3" default: [1, 1, 1] }
+            }
+            outputs {
+                Pin { name: "result" type: "Float3" }
+            }
+        }
+        Node {
+            id: 10
+            type: "InstanceRandom"
+            editorPos: [-440, -440]
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 11
+            type: "ParameterRef"
+            editorPos: [-440, -540]
+            parameter: "ColorVariationContrast"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 12
+            type: "Power"
+            editorPos: [-240, -480]
+            inputs {
+                Pin { name: "base" type: "Float" default: 1 }
+                Pin { name: "exponent" type: "Float" default: 1 }
+            }
+            outputs {
+                Pin { name: "result" type: "Float" }
+            }
+        }
+        Node {
+            id: 13
+            type: "Lerp"
+            editorPos: [-40, -460]
+            inputs {
+                Pin { name: "a" type: "Float" default: 0.74 }
+                Pin { name: "b" type: "Float" default: 1.26 }
+                Pin { name: "alpha" type: "Float" default: 0 }
+            }
+            outputs {
+                Pin { name: "result" type: "Float" }
+            }
+        }
+        Node {
+            id: 14
+            type: "Multiply"
+            editorPos: [140, -300]
+            inputs {
+                Pin { name: "a" type: "Float3" default: [0, 0, 0] }
+                Pin { name: "b" type: "Float" default: 1 }
+            }
+            outputs {
+                Pin { name: "result" type: "Float3" }
+            }
+        }
+        Node {
+            id: 15
+            type: "UnpackNormal"
+            editorPos: [-380, 140]
+            inputs {
+                Pin { name: "rgb" type: "Float3" default: [0.5, 0.5, 1] }
+            }
+            outputs {
+                Pin { name: "normal" type: "Float3" }
+            }
+        }
+        Node {
+            id: 16
+            type: "ParameterRef"
+            editorPos: [-380, 260]
+            parameter: "NormalIntensity"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 17
+            type: "BlendNormal"
+            editorPos: [-120, 160]
+            inputs {
+                Pin { name: "base" type: "Float3" default: [0, 0, 1] }
+                Pin { name: "detail" type: "Float3" default: [0, 0, 1] }
+                Pin { name: "strength" type: "Float" default: 1 }
+            }
+            outputs {
+                Pin { name: "normal" type: "Float3" }
+            }
+        }
+        Node {
+            id: 18
+            type: "VertexColor"
+            editorPos: [-120, -20]
+            outputs {
+                Pin { name: "rgba" type: "Float4" }
+                Pin { name: "rgb" type: "Float3" }
+                Pin { name: "r" type: "Float" }
+                Pin { name: "g" type: "Float" }
+                Pin { name: "b" type: "Float" }
+                Pin { name: "a" type: "Float" }
+            }
+        }
+        Node {
+            id: 19
+            type: "ParameterRef"
+            editorPos: [140, -140]
+            parameter: "GroundColorTint"
+            outputs {
+                Pin { name: "value" type: "Float3" }
+            }
+        }
+        Node {
+            id: 20
+            type: "ParameterRef"
+            editorPos: [140, -60]
+            parameter: "RootTintBlend"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 21
+            type: "ParameterRef"
+            editorPos: [140, 20]
+            parameter: "WindStrength"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 22
+            type: "ParameterRef"
+            editorPos: [140, 100]
+            parameter: "WindFrequency"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 23
+            type: "ParameterRef"
+            editorPos: [140, 180]
+            parameter: "GrassMode"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 24
+            type: "ParameterRef"
+            editorPos: [140, 260]
+            parameter: "SubsurfaceColor"
+            outputs {
+                Pin { name: "value" type: "Float3" }
+            }
+        }
+        Node {
+            id: 25
+            type: "ParameterRef"
+            editorPos: [140, 340]
+            parameter: "BacklightStrength"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 26
+            type: "ParameterRef"
+            editorPos: [360, 260]
+            parameter: "SubsurfaceRadius"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 27
+            type: "ParameterRef"
+            editorPos: [360, 180]
+            parameter: "Roughness"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 28
+            type: "ParameterRef"
+            editorPos: [360, 340]
+            parameter: "TwoSidedFoliage"
+            outputs {
+                Pin { name: "value" type: "Float" }
+            }
+        }
+        Node {
+            id: 29
+            type: "FoliageWindBend"
+            editorPos: [340, -120]
+            inputs {
+                Pin { name: "baseColor" type: "Float3" default: [0.22, 0.44, 0.16] }
+                Pin { name: "groundColorTint" type: "Float3" default: [0.35, 0.3, 0.18] }
+                Pin { name: "rootTintBlend" type: "Float" default: 0.35 }
+                Pin { name: "vertexWeights" type: "Float3" default: [0.25, 0.5, 0.8] }
+                Pin { name: "windStrength" type: "Float" default: 1 }
+                Pin { name: "windFrequency" type: "Float" default: 1.5 }
+                Pin { name: "grassMode" type: "Float" default: 0 }
+                Pin { name: "grassBendDir" type: "Float3" default: [0, 0, 0] }
+                Pin { name: "subsurfaceTint" type: "Float3" default: [0.45, 0.72, 0.18] }
+                Pin { name: "backlightStrength" type: "Float" default: 0.6 }
+            }
+            outputs {
+                Pin { name: "worldPositionOffset" type: "Float3" }
+                Pin { name: "baseColor" type: "Float3" }
+                Pin { name: "subsurfaceColor" type: "Float3" }
+                Pin { name: "bendMask" type: "Float" }
+            }
+        }
+        Connections {
+            Connection { from: "2.uv" to: "3.uv" }
+            Connection { from: "2.uv" to: "4.uv" }
+            Connection { from: "3.rgb" to: "7.base" }
+            Connection { from: "5.value" to: "6.r" }
+            Connection { from: "5.value" to: "6.g" }
+            Connection { from: "5.value" to: "6.b" }
+            Connection { from: "6.rgb" to: "7.exponent" }
+            Connection { from: "7.result" to: "9.a" }
+            Connection { from: "8.value" to: "9.b" }
+            Connection { from: "10.value" to: "12.base" }
+            Connection { from: "11.value" to: "12.exponent" }
+            Connection { from: "12.result" to: "13.alpha" }
+            Connection { from: "9.result" to: "14.a" }
+            Connection { from: "13.result" to: "14.b" }
+            Connection { from: "14.result" to: "29.baseColor" }
+            Connection { from: "19.value" to: "29.groundColorTint" }
+            Connection { from: "20.value" to: "29.rootTintBlend" }
+            Connection { from: "18.rgb" to: "29.vertexWeights" }
+            Connection { from: "21.value" to: "29.windStrength" }
+            Connection { from: "22.value" to: "29.windFrequency" }
+            Connection { from: "23.value" to: "29.grassMode" }
+            Connection { from: "24.value" to: "29.subsurfaceTint" }
+            Connection { from: "25.value" to: "29.backlightStrength" }
+            Connection { from: "4.rgb" to: "15.rgb" }
+            Connection { from: "15.normal" to: "17.detail" }
+            Connection { from: "16.value" to: "17.strength" }
+            Connection { from: "29.baseColor" to: "1.BaseColor" }
+            Connection { from: "29.subsurfaceColor" to: "1.SubsurfaceColor" }
+            Connection { from: "29.worldPositionOffset" to: "1.WorldPositionOffset" }
+            Connection { from: "17.normal" to: "1.Normal" }
+            Connection { from: "27.value" to: "1.Roughness" }
+            Connection { from: "26.value" to: "1.SubsurfaceRadius" }
+            Connection { from: "3.a" to: "1.Opacity" }
+            Connection { from: "28.value" to: "1.TwoSidedFoliage" }
+        }
+    }
+}

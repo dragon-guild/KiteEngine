@@ -2,35 +2,31 @@
 
 MaterialInstance {
     name: "Mat_Foliage_Grass"
-    parentMaterialUUID: 360306
-    parentMaterialPath: "builtin://M_Foliage"
+    parentMaterialUUID: 17735448689975068101
+    parentMaterialPath: "materials/M_Island_Grass.kiteasset"
     surfaceTypeOverride: "Cutout"
     cullModeOverride: "None"
     depthWriteOverride: true
 
     ScalarOverrides {
-        AlbedoTint: [0.52, 0.78, 0.46]
-        BaseColor: [0.52, 0.78, 0.46]
-        GroundColorTint: [0.07, 0.13, 0.04]
-        RootTintBlend: 0.42
-        Roughness: 0.68
+        AlbedoTint: [0.32, 0.44, 0.14]
+        BaseColorContrast: 0.5
+        ColorVariationContrast: 0.5
+        GroundColorTint: [0.04, 0.08, 0.02]
+        RootTintBlend: 0.45
+        Roughness: 0.36
+        NormalIntensity: 2.5
         WindStrength: 0.72
         WindFrequency: 1.35
         GrassMode: 1
-        SubsurfaceColor: [0.68, 1.00, 0.35]
+        SubsurfaceColor: [0.85, 1.00, 0.45]
         SubsurfaceRadius: 0.45
-        BacklightStrength: 0.85
+        BacklightStrength: 0.90
         TwoSidedFoliage: 1
     }
 
     TextureOverrides {
         AlbedoMap: "textures/Mat_Foliage_Grass/Foliage_Grass_BaseColor.png"
         NormalMap: "textures/Mat_Foliage_Grass/Foliage_Grass_Normal_GL.png"
-    }
-
-    StaticSwitchOverrides {
-        UseAlbedoMap: true
-        UseNormalMap: true
-        UseORMMap: false
     }
 }
