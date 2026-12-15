@@ -235,6 +235,9 @@ namespace Kite {
 
         auto it = s_RHIMaterialCacheByPath.find(key);
         if (it != s_RHIMaterialCacheByPath.end()) {
+            if (it->second && identity == 0) {
+                return it->second;
+            }
             s_RHIMaterialCacheByPath.erase(it);
         }
 

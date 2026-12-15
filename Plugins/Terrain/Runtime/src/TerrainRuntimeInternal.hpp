@@ -36,6 +36,8 @@ struct SplineRefreshTrack {
 struct TrackedTerrain {
     Kite::SDK::EntityRef Entity{};
     Data* Instance = nullptr;
+    Kite::SDK::Transform CachedTransform{{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}};
+    bool HasCachedTransform = false;
 };
 
 struct TerrainRuntimeState {
@@ -89,6 +91,7 @@ KiteTerrain::TerrainStreamPager::ChunkEventFn MakeStreamingMountCallback(Data& d
 KiteTerrain::TerrainStreamPager::ChunkEventFn MakeStreamingEvictCallback(Data& data);
 
 void TrackInstance(Kite::SDK::EntityRef entity, Data* instance);
+void UpdateTrackedTransform(Data* instance, const Kite::SDK::Transform& xf) noexcept;
 void UntrackInstance(Data* instance);
 void TransformPoint(const Kite::SDK::Transform& t, const float* point, float* out) noexcept;
 void NotifyTerrainModified(const Data& data, const float localMin3[3], const float localMax3[3], std::uint32_t modMask);

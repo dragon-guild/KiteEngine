@@ -1582,4 +1582,26 @@ void PluginServiceSession::SetEditorServices(const SDK::EditorServices* services
     if (m_State->Thread != std::this_thread::get_id()) return;
     m_State->EditorServices = services; m_State->EditorLifetime = std::move(lifetime);
 }
+void PluginServiceSession::PublishHostEvent(std::uint64_t sceneId,
+                                            const char* topic,
+                                            const void* payloadBytes,
+                                            std::uint32_t byteSize) {
+    if (!m_State || !m_State->Alive || m_State->Thread != std::this_thread::get_id() ||
+        !topic || topic[0] == '\0') {
+        return;
+    }
+    std::vector<PluginBusSubscriptionEntry> dispatchList;
+    for (const auto& sub : m_State->PluginBusSubscriptions) {
+        if (sub.Topic == topic) {
+            dispatchList.push_back(sub);
+        }
+    }
+    for (const auto& sub : dispatchList) {
+        if (!m_State->Access(sub.Owner) || !sub.CodeLease || !sub.Callback) continue;
+        Checked([&] {
+            sub.Callback(sub.SubscriberUser, sceneId, topic, payloadBytes, byteSize);
+            return true;
+        });
+    }
+}
 }

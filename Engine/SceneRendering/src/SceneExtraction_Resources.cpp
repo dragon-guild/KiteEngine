@@ -748,6 +748,14 @@ namespace Kite {
         // M45-C1.1: Resolve MeshPaths[0..3], MaterialPath, and optional Impostor textures for world.InstancedBatches
         const bool nativeReady = RHI::RHIDevice::Get().IsNativeReady();
         const uint64_t currentEpoch = nativeReady ? RHI::RHIDevice::Get().GetEpoch() : 0ull;
+        struct CachedBatchMesh {
+            std::shared_ptr<RHI::RHIMesh> Mesh;
+            std::shared_ptr<const RHI::RHIMeshView> View;
+        };
+        std::unordered_map<std::string, CachedBatchMesh> batchMeshCache;
+        std::unordered_map<std::string, std::string> batchKitebinPathCache;
+        std::unordered_map<std::string, RenderMaterialData> batchMaterialCache;
+
         for (auto& batch : world.InstancedBatches) {
             if (!batch.Visible || !batch.Instances || batch.Instances->empty()) {
                 continue;
@@ -769,17 +777,27 @@ namespace Kite {
                             batch.LODNativeViews[0] = batch.NativeView;
                             continue;
                         }
+                        const std::string& meshPath = batch.MeshPaths[lod];
+                        if (const auto mit = batchMeshCache.find(meshPath); mit != batchMeshCache.end()) {
+                            batch.LODNativeMeshes[lod] = mit->second.Mesh;
+                            batch.LODNativeViews[lod] = mit->second.View;
+                            continue;
+                        }
+                        CachedBatchMesh entry{};
                         MeshInstance3D cand{};
-                        cand.AssetPath = batch.MeshPaths[lod];
+                        cand.AssetPath = meshPath;
                         if (ResolveMeshResources(cand) && cand.RHIMeshAsset && cand.RHIMeshAsset->IsValid()) {
-                            batch.LODNativeMeshes[lod] = cand.RHIMeshAsset;
-                            batch.LODNativeViews[lod] = cand.RHIMeshAsset->CaptureView();
-                        } else if (auto cachedMesh = RHIMeshRegistry::Get().GetOrCreateMesh(batch.MeshPaths[lod])) {
+                            entry.Mesh = cand.RHIMeshAsset;
+                            entry.View = cand.RHIMeshAsset->CaptureView();
+                        } else if (auto cachedMesh = RHIMeshRegistry::Get().GetOrCreateMesh(meshPath)) {
                             if (cachedMesh->IsValid()) {
-                                batch.LODNativeMeshes[lod] = cachedMesh;
-                                batch.LODNativeViews[lod] = cachedMesh->CaptureView();
+                                entry.Mesh = cachedMesh;
+                                entry.View = cachedMesh->CaptureView();
                             }
                         }
+                        batch.LODNativeMeshes[lod] = entry.Mesh;
+                        batch.LODNativeViews[lod] = entry.View;
+                        batchMeshCache.emplace(meshPath, std::move(entry));
                     }
                 }
                 if (!batch.NativeView && batch.LODNativeViews[0] && batch.LODNativeViews[0]->IsValid()) {
@@ -791,17 +809,24 @@ namespace Kite {
                 }
                 if (batch.StreamingKitebinPath.empty() && !batch.MeshPaths[0].empty()) {
                     const std::string& p0 = batch.MeshPaths[0];
-                    auto endsWithKitebin = [](std::string_view s) {
-                        return s.size() >= 8u &&
-                               (s.substr(s.size() - 8u) == ".kitebin" || s.substr(s.size() - 8u) == ".KITEBIN");
-                    };
-                    if (endsWithKitebin(p0)) {
-                        batch.StreamingKitebinPath = p0;
+                    if (const auto kit = batchKitebinPathCache.find(p0); kit != batchKitebinPathCache.end()) {
+                        batch.StreamingKitebinPath = kit->second;
                     } else {
-                        const auto cachePath = AssetSerializer::GetCachePathFor(PathFromUtf8(p0));
-                        if (!cachePath.empty() && FileSystem::Exists(cachePath)) {
-                            batch.StreamingKitebinPath = PathToUtf8(cachePath);
+                        std::string resolvedKitebin;
+                        auto endsWithKitebin = [](std::string_view s) {
+                            return s.size() >= 8u &&
+                                   (s.substr(s.size() - 8u) == ".kitebin" || s.substr(s.size() - 8u) == ".KITEBIN");
+                        };
+                        if (endsWithKitebin(p0)) {
+                            resolvedKitebin = p0;
+                        } else {
+                            const auto cachePath = AssetSerializer::GetCachePathFor(PathFromUtf8(p0));
+                            if (!cachePath.empty() && FileSystem::Exists(cachePath)) {
+                                resolvedKitebin = PathToUtf8(cachePath);
+                            }
                         }
+                        batch.StreamingKitebinPath = resolvedKitebin;
+                        batchKitebinPathCache.emplace(p0, std::move(resolvedKitebin));
                     }
                 }
             }
@@ -811,17 +836,25 @@ namespace Kite {
                     batch.Material.MaterialPath = batch.MaterialPath;
                 }
                 if (!batch.Material.RHIMaterialAsset && !batch.Material.UseMaterialGraph) {
-                    const auto resolvedPath = FileSystem::ResolveAssetPath(PathFromUtf8(batch.MaterialPath));
-                    if (!resolvedPath.empty() && FileSystem::Exists(resolvedPath)) {
-                        if (!ApplyGraphMaterialToSkinSnapshot(resolvedPath, batch.Material)) {
-                            if (!batch.Material.MaterialAsset) {
-                                batch.Material.MaterialAsset = MaterialCache::GetMaterial(resolvedPath);
+                    if (const auto matIt = batchMaterialCache.find(batch.MaterialPath);
+                        matIt != batchMaterialCache.end()) {
+                        batch.Material = matIt->second;
+                    } else {
+                        RenderMaterialData resolvedMat = batch.Material;
+                        const auto resolvedPath = FileSystem::ResolveAssetPath(PathFromUtf8(batch.MaterialPath));
+                        if (!resolvedPath.empty() && FileSystem::Exists(resolvedPath)) {
+                            if (!ApplyGraphMaterialToSkinSnapshot(resolvedPath, resolvedMat)) {
+                                if (!resolvedMat.MaterialAsset) {
+                                    resolvedMat.MaterialAsset = MaterialCache::GetMaterial(resolvedPath);
+                                }
+                                if (resolvedMat.MaterialAsset) {
+                                    ApplyLoadedMaterialToSkinSnapshot(*resolvedMat.MaterialAsset, resolvedMat);
+                                }
+                                resolvedMat.RHIMaterialAsset = MaterialCache::GetRHIMaterial(resolvedPath);
                             }
-                            if (batch.Material.MaterialAsset) {
-                                ApplyLoadedMaterialToSkinSnapshot(*batch.Material.MaterialAsset, batch.Material);
-                            }
-                            batch.Material.RHIMaterialAsset = MaterialCache::GetRHIMaterial(resolvedPath);
                         }
+                        batch.Material = resolvedMat;
+                        batchMaterialCache.emplace(batch.MaterialPath, std::move(resolvedMat));
                     }
                 }
             }

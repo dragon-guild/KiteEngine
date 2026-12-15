@@ -165,7 +165,9 @@ void SyncTerrainVisualRepresentation(Data& data,
         auto* atlas = GetOrCreateHeightfieldAtlas(data);
         Kite::SDK::Transform t{{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}};
         if (st.Services && st.Services->GetTransform && data.SceneId != 0u && data.EntityId != 0u) {
-            (void)st.Services->GetTransform(st.Services->User, st.Owner, {data.SceneId, data.EntityId}, &t);
+            if (st.Services->GetTransform(st.Services->User, st.Owner, {data.SceneId, data.EntityId}, &t)) {
+                UpdateTrackedTransform(&data, t);
+            }
         }
         if (optionalLocalMin3 && optionalLocalMax3) {
             const double minWX = static_cast<double>(t.Position[0]) + static_cast<double>(optionalLocalMin3[0]);
@@ -228,11 +230,36 @@ KiteTerrain::TerrainStreamPager::ChunkEventFn MakeStreamingEvictCallback(Data& d
 void TrackInstance(Kite::SDK::EntityRef entity, Data* instance) {
     if (!instance) return;
     auto& st = RuntimeState();
+    Kite::SDK::Transform xf{{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}};
+    bool hasXf = false;
+    if (st.Services && st.Services->GetTransform && entity.Scene != 0u && entity.Entity != 0u) {
+        hasXf = st.Services->GetTransform(st.Services->User, st.Owner, entity, &xf);
+    }
     std::lock_guard<std::mutex> lock(st.InstancesMutex);
     for (auto& entry : st.TrackedInstances) {
-        if (entry.Instance == instance) { entry.Entity = entity; return; }
+        if (entry.Instance == instance) {
+            entry.Entity = entity;
+            if (hasXf) {
+                entry.CachedTransform = xf;
+                entry.HasCachedTransform = true;
+            }
+            return;
+        }
     }
-    st.TrackedInstances.push_back(TrackedTerrain{entity, instance});
+    st.TrackedInstances.push_back(TrackedTerrain{entity, instance, xf, hasXf});
+}
+
+void UpdateTrackedTransform(Data* instance, const Kite::SDK::Transform& xf) noexcept {
+    if (!instance) return;
+    auto& st = RuntimeState();
+    std::lock_guard<std::mutex> lock(st.InstancesMutex);
+    for (auto& entry : st.TrackedInstances) {
+        if (entry.Instance == instance) {
+            entry.CachedTransform = xf;
+            entry.HasCachedTransform = true;
+            return;
+        }
+    }
 }
 
 void UntrackInstance(Data* instance) {
@@ -440,12 +467,13 @@ void TerrainComponentUpdate(void*, void* value, Kite::SDK::EntityRef entity, Kit
     auto& st = RuntimeState();
     if (!st.Services || !value || phase != Kite::SDK::Phase::Late) return;
     auto& data = *static_cast<Data*>(value);
-    if (!data.Running || !data.Valid() || data.EnableStreaming || data.Heights.empty()) return;
+    if (!data.Running || !data.HasValidLayout() || data.EnableStreaming || data.Heights.empty()) return;
     KiteTerrain::TerrainMeshBuilder::SyncChunkMeshesAndMaterials(
         st.Services, st.ProcGeoService, st.Owner, data, false, st.AssetIOService);
     KiteTerrain::TerrainPhysics::SyncChunkPhysicsBodies(st.Services, st.PhysicsService, st.Owner, data, false);
     Kite::SDK::Transform transform{};
     if (!st.Services->GetTransform(st.Services->User, st.Owner, entity, &transform)) return;
+    UpdateTrackedTransform(&data, transform);
     const auto stride = std::max(1u, std::max(data.Width, data.Depth) / 16u);
     const auto point = [&](unsigned x, unsigned z, float* p) {
         p[0] = x * data.Spacing;
@@ -629,7 +657,7 @@ void TerrainComponentUpdateBatch(void*, void* const* instances, const Kite::SDK:
 
     for (std::uint32_t idx = 0u; idx < count; ++idx) {
         auto* data = static_cast<Data*>(instances[idx]);
-        if (!data || !data->Running || !data->Valid()) continue;
+        if (!data || !data->Running || !data->HasValidLayout()) continue;
         const std::uint64_t sceneId = entities[idx].Scene;
         if (sceneId == 0u) continue;
         if (sceneId != currentScene) {
@@ -639,6 +667,7 @@ void TerrainComponentUpdateBatch(void*, void* const* instances, const Kite::SDK:
         }
         (void)SyncLinkedSplineTransforms(*data);
         const Kite::SDK::Transform& t = st.ScratchTransforms[idx];
+        UpdateTrackedTransform(data, t);
         float obs3[3]{
             t.Position[0] + 0.5f * static_cast<float>(data->Width - 1u) * data->Spacing * t.Scale[0],
             data->Elevation,

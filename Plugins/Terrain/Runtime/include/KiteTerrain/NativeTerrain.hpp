@@ -296,7 +296,7 @@ struct NativeTerrain {
         }
     }
 
-    bool Valid() const {
+    bool HasValidLayout() const noexcept {
         if (Width < 2u || Depth < 2u || Width > 8192u || Depth > 8192u) return false;
         if (ChunkSize != 33u && ChunkSize != 65u) return false;
         if (SplatResolutionPerChunk == 0u || SplatResolutionPerChunk > 512u) return false;
@@ -307,6 +307,11 @@ struct NativeTerrain {
         if (Layers.empty() || Layers.size() > 8u) return false;
         const std::size_t expectedVerts = static_cast<std::size_t>(Width) * Depth;
         if (!Heights.empty() && Heights.size() != expectedVerts) return false;
+        return true;
+    }
+
+    bool Valid() const {
+        if (!HasValidLayout()) return false;
         for (float v : Heights) {
             if (!std::isfinite(v) || std::abs(v) > 1000000.0f) return false;
         }

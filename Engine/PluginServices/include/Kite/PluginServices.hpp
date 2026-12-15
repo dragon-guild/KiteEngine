@@ -131,6 +131,7 @@ public:
     void Stop();
     const SDK::RuntimeServices& Services() const;
     void SetEditorServices(const SDK::EditorServices* services, std::shared_ptr<void> lifetime);
+    void PublishHostEvent(std::uint64_t sceneId, const char* topic, const void* payloadBytes, std::uint32_t byteSize);
     void SetEditorViewportToolHost(const EditorViewportToolHostCallbacks* host, std::shared_ptr<void> lifetime);
     void SetEditorPanelHost(const EditorPanelHostCallbacks* host, std::shared_ptr<void> lifetime);
     void SetSceneTransactionHistory(std::uint64_t sceneId, SceneTransactionHistory* history);

@@ -303,7 +303,7 @@ bool SampleTerrainSurfaceAtWorldXZ(const NativeTerrain& terrain,
                                    float worldX,
                                    float worldZ,
                                    Kite::SDK::Contracts::TerrainSurfaceSampleV1& outSample) noexcept {
-    if (!terrain.Valid() || terrain.Heights.empty() || terrain.Width < 2u || terrain.Depth < 2u) {
+    if (!terrain.HasValidLayout() || terrain.Heights.empty() || terrain.Width < 2u || terrain.Depth < 2u) {
         return false;
     }
 
@@ -498,7 +498,7 @@ bool SampleTerrainSurfaceAtWorldXZWithFallback(const NativeTerrain& terrain,
         }
     }
 
-    if (terrain.Valid() && terrain.Width >= 2u && terrain.Depth >= 2u && pager && pager->IsInitialized()) {
+    if (terrain.HasValidLayout() && terrain.Width >= 2u && terrain.Depth >= 2u && pager && pager->IsInitialized()) {
         const double ox = worldOriginD ? worldOriginD[0] : static_cast<double>(worldTransform.Position[0]);
         const double oz = worldOriginD ? worldOriginD[2] : static_cast<double>(worldTransform.Position[2]);
         const float maxLocalX = static_cast<float>(terrain.Width - 1u) * terrain.Spacing;

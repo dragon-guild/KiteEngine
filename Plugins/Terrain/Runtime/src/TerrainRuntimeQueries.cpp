@@ -31,25 +31,32 @@ bool SampleSceneTerrainSurfaceD(std::uint64_t sceneId,
         Data* Instance = nullptr;
         const KiteTerrain::TerrainStreamPager* Pager = nullptr;
         const KiteTerrain::TerrainWorldGrid* Grid = nullptr;
+        Kite::SDK::Transform CachedTransform{{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}};
+        bool HasCachedTransform = false;
     };
     std::vector<Candidate> candidates;
     {
         std::lock_guard<std::mutex> lock(st.InstancesMutex);
         for (const auto& entry : st.TrackedInstances) {
-            if (entry.Entity.Scene == sceneId && entry.Instance && entry.Instance->Valid()) {
+            if (entry.Entity.Scene == sceneId && entry.Instance && entry.Instance->HasValidLayout()) {
                 candidates.push_back(Candidate{
                     entry.Entity,
                     entry.Instance,
                     FindStreamPager(entry.Instance),
-                    FindWorldGrid(entry.Instance)
+                    FindWorldGrid(entry.Instance),
+                    entry.CachedTransform,
+                    entry.HasCachedTransform
                 });
             }
         }
     }
 
     for (const auto& c : candidates) {
-        Kite::SDK::Transform xf{{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}};
-        if (!st.Services->GetTransform(st.Services->User, st.Owner, c.Entity, &xf)) continue;
+        Kite::SDK::Transform xf = c.CachedTransform;
+        if (!st.Services->GetTransform(st.Services->User, st.Owner, c.Entity, &xf)) {
+            if (!c.HasCachedTransform) continue;
+            xf = c.CachedTransform;
+        }
         // GetTransform already returns world-space Translation (not rebased by WorldOriginFrame::OriginD).
         const double originForEnt[3]{
             static_cast<double>(xf.Position[0]),
@@ -140,10 +147,14 @@ bool PluginBusSampleFlowmap(void*,
 
     std::lock_guard<std::mutex> lock(st.InstancesMutex);
     for (const auto& entry : st.TrackedInstances) {
-        if (entry.Entity.Scene != sceneId || !entry.Instance || !entry.Instance->Valid()) continue;
+        if (entry.Entity.Scene != sceneId || !entry.Instance || !entry.Instance->HasValidLayout()) continue;
         const Data& tData = *entry.Instance;
-        Kite::SDK::Transform xf{{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}};
-        (void)st.Services->GetTransform(st.Services->User, st.Owner, entry.Entity, &xf);
+        if (tData.ErosionFlowMask.empty() && tData.ErosionDepositionMask.empty()) continue;
+        Kite::SDK::Transform xf = entry.CachedTransform;
+        if (!st.Services->GetTransform(st.Services->User, st.Owner, entry.Entity, &xf)) {
+            if (!entry.HasCachedTransform) continue;
+            xf = entry.CachedTransform;
+        }
         const float lx = worldX - xf.Position[0];
         const float lz = worldZ - xf.Position[2];
         const float maxW = float(tData.Width > 1u ? tData.Width - 1u : 0u) * tData.Spacing;
@@ -181,7 +192,7 @@ void EmitWalkableGeometry(void*,
     {
         std::lock_guard<std::mutex> lock(st.InstancesMutex);
         for (const auto& entry : st.TrackedInstances) {
-            if (entry.Entity.Scene == sceneId && entry.Instance && entry.Instance->Valid()) {
+            if (entry.Entity.Scene == sceneId && entry.Instance && entry.Instance->HasValidLayout()) {
                 Snapshot s{};
                 s.Entity = entry.Entity;
                 if (entry.Instance->EnableStreaming) {

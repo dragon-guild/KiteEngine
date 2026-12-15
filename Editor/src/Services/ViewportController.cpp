@@ -202,6 +202,16 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
     std::vector<Kite::RenderDebugLine> extraDebugLines;
     if (m_SceneState != SceneState::Play && m_Scene) {
         if (m_PluginSession) {
+            if (dispatch.MainCameraOverride) {
+                const glm::vec3 camPos = dispatch.MainCameraOverride->GetPosition();
+                const double obsPosD[3]{
+                    static_cast<double>(camPos.x),
+                    static_cast<double>(camPos.y),
+                    static_cast<double>(camPos.z)
+                };
+                m_PluginSession->RuntimeServices().PublishHostEvent(
+                    m_Scene->GetInstanceId(), "editor.viewport.observer", obsPosD, sizeof(obsPosD));
+            }
             std::vector<Kite::PluginViewportOverlayLine> toolOverlayLines;
             m_PluginSession->RuntimeServices().ExtractViewportToolOverlayLines(m_Scene->GetInstanceId(), toolOverlayLines);
             for (const auto& l : toolOverlayLines) {

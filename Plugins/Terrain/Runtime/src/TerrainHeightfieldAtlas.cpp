@@ -576,7 +576,7 @@ bool TerrainHeightfieldAtlas::Sync(const Kite::SDK::RuntimeServices* services,
                                    const Kite::SDK::Transform& terrainXf,
                                    const double observerWorldD[3],
                                    bool forceAll) {
-    if (!procGeo || terrain.SceneId == 0u || terrain.EntityId == 0u || !terrain.Valid()) {
+    if (!procGeo || terrain.SceneId == 0u || terrain.EntityId == 0u || !terrain.HasValidLayout()) {
         return false;
     }
     if (assetIO) {

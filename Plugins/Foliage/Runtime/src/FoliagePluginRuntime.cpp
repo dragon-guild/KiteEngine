@@ -38,12 +38,19 @@ std::uint64_t g_SplineModSubId = 0ull;
 std::uint64_t g_ExclusionCorridorSubId = 0ull;
 std::uint64_t g_RebakeImpostorSubId = 0ull;
 std::uint64_t g_TerrainDeformSubId = 0ull;
+std::uint64_t g_EditorObserverSubId = 0ull;
 
 std::mutex g_CorridorsMutex;
 std::unordered_map<std::uint64_t, std::unordered_map<std::uint64_t, Kite::SDK::Contracts::FoliageExclusionCorridorV1>> g_SceneExclusionCorridors;
 
+struct EditorObserverXZ {
+    double X = 0.0;
+    double Z = 0.0;
+};
+
 std::mutex g_VolumesMutex;
 std::vector<Data*> g_TrackedVolumes;
+std::unordered_map<Data*, EditorObserverXZ> g_LastEditorObserverXZ;
 std::atomic<std::uint32_t> g_SubmittedAsyncJobs{0u};
 std::atomic<std::uint32_t> g_CompletedAsyncJobs{0u};
 std::atomic<std::uint32_t> g_PendingStreamingJobs{0u};
@@ -447,6 +454,67 @@ KiteFoliage::ScatterEnvironmentContext BuildScatterEnv(std::uint64_t sceneId) {
     return env;
 }
 
+void OnEditorObserverEvent(void*,
+                           std::uint64_t sceneId,
+                           const char*,
+                           const void* payloadBytes,
+                           std::uint32_t byteSize) {
+    if (!payloadBytes || byteSize < sizeof(double) * 3u || sceneId == 0ull) return;
+    double obsPos[3]{0.0, 0.0, 0.0};
+    std::memcpy(obsPos, payloadBytes, sizeof(obsPos));
+
+    std::vector<Data*> volumes;
+    {
+        std::lock_guard<std::mutex> lock(g_VolumesMutex);
+        for (Data* d : g_TrackedVolumes) {
+            if (d && d->SceneId == sceneId && !d->Running && d->Visible) {
+                volumes.push_back(d);
+            }
+        }
+    }
+    for (Data* d : volumes) {
+        if (d->EnableStreaming) {
+            if (!d->VfsIndex.Valid && !d->DataPath.empty() && assetIOService && g_Owner != 0ull) {
+                if (KiteFoliage::FoliageContainer::ReadIndexFromVfs(
+                        d->DataPath.c_str(), assetIOService, g_Owner, d->VfsIndex) &&
+                    d->VfsIndex.Valid) {
+                    d->CellSizeMeters = d->VfsIndex.CellSizeMeters;
+                }
+            }
+            KiteFoliage::FoliageCellManager::UpdateStreamingResidencyD(
+                *d, services, procGeoService, assetIOService, g_Owner,
+                obsPos[0], obsPos[2], false, &g_PendingStreamingJobs);
+        }
+        bool hasProceduralGrass = false;
+        for (const auto& sp : d->SpeciesPalette) {
+            if (sp.IsProceduralOnly && sp.DensityPerSqM > 0.0f) {
+                hasProceduralGrass = true;
+                break;
+            }
+        }
+        if (hasProceduralGrass) {
+            bool needUpdate = d->ProceduralGrassTiles.empty();
+            if (!needUpdate) {
+                std::lock_guard<std::mutex> lock(g_VolumesMutex);
+                const auto it = g_LastEditorObserverXZ.find(d);
+                if (it == g_LastEditorObserverXZ.end() ||
+                    std::hypot(obsPos[0] - it->second.X, obsPos[2] - it->second.Z) >= 2.0) {
+                    needUpdate = true;
+                }
+            }
+            if (needUpdate) {
+                const auto env = BuildScatterEnv(d->SceneId);
+                KiteFoliage::FoliageProceduralGrassStreamer::UpdateRing(
+                    *d, services, procGeoService, g_Owner, env,
+                    obsPos[0], obsPos[2], false, nullptr);
+                std::lock_guard<std::mutex> lock(g_VolumesMutex);
+                g_LastEditorObserverXZ[d] = EditorObserverXZ{obsPos[0], obsPos[2]};
+            }
+        }
+        SyncVolumeBatchesToGPU(*d);
+    }
+}
+
 void ParsePayload(Data& d, const char* payload, std::uint32_t bytes) {
     KiteFoliage::FoliageContainer::ParseNativeVolumePayload(d, payload, bytes);
 }
@@ -456,8 +524,17 @@ void* Create(void*, Kite::SDK::EntityRef entity, const char* payload, std::uint3
     d->SceneId = entity.Scene;
     d->EntityId = entity.Entity;
     ParsePayload(*d, payload, bytes);
-    std::lock_guard<std::mutex> lock(g_VolumesMutex);
-    g_TrackedVolumes.push_back(d);
+    {
+        std::lock_guard<std::mutex> lock(g_VolumesMutex);
+        g_TrackedVolumes.push_back(d);
+    }
+    if (!d->DataPath.empty() && assetIOService && g_Owner != 0ull && !d->EnableStreaming && d->Cells.empty()) {
+        if (KiteFoliage::FoliageContainer::LoadVolumeFromVfsProject(
+                d->DataPath.c_str(), assetIOService, g_Owner, *d)) {
+            for (auto& c : d->Cells) c.Resident = true;
+        }
+    }
+    SyncVolumeBatchesToGPU(*d);
     return d;
 }
 
@@ -472,6 +549,7 @@ void Destroy(void*, void* raw) {
     {
         std::lock_guard<std::mutex> lock(g_VolumesMutex);
         std::erase(g_TrackedVolumes, d);
+        g_LastEditorObserverXZ.erase(d);
     }
     delete d;
 }
@@ -916,6 +994,7 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
             (void)busService->SubscribePluginEvent(busService->User, g_Owner, Kite::SDK::Contracts::kFoliageExclusionCorridorTopic, &OnFoliageExclusionCorridorEvent, nullptr, &g_ExclusionCorridorSubId);
             (void)busService->SubscribePluginEvent(busService->User, g_Owner, Kite::SDK::Contracts::kTerrainDeformEventTopic, &OnTerrainDeformEvent, nullptr, &g_TerrainDeformSubId);
             (void)busService->SubscribePluginEvent(busService->User, g_Owner, "foliage.editor.rebake_impostor", &OnRebakeImpostorEvent, nullptr, &g_RebakeImpostorSubId);
+            (void)busService->SubscribePluginEvent(busService->User, g_Owner, "editor.viewport.observer", &OnEditorObserverEvent, nullptr, &g_EditorObserverSubId);
         }
         if (navService && navService->RegisterWalkableGeometryProvider) {
             (void)navService->RegisterWalkableGeometryProvider(
@@ -964,6 +1043,7 @@ KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
         if (g_ExclusionCorridorSubId != 0ull) { busService->UnsubscribePluginEvent(busService->User, g_Owner, g_ExclusionCorridorSubId); g_ExclusionCorridorSubId = 0ull; }
         if (g_TerrainDeformSubId != 0ull) { busService->UnsubscribePluginEvent(busService->User, g_Owner, g_TerrainDeformSubId); g_TerrainDeformSubId = 0ull; }
         if (g_RebakeImpostorSubId != 0ull) { busService->UnsubscribePluginEvent(busService->User, g_Owner, g_RebakeImpostorSubId); g_RebakeImpostorSubId = 0ull; }
+        if (g_EditorObserverSubId != 0ull) { busService->UnsubscribePluginEvent(busService->User, g_Owner, g_EditorObserverSubId); g_EditorObserverSubId = 0ull; }
     }
     {
         std::lock_guard<std::mutex> lock(g_CorridorsMutex);
@@ -978,6 +1058,7 @@ KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
             DestroyVolumeBatches(*d);
         }
         g_TrackedVolumes.clear();
+        g_LastEditorObserverXZ.clear();
     }
     simScaleService = nullptr;
     busService = nullptr;
