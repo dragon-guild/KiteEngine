@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace KiteFoliage {
 namespace {
@@ -67,9 +69,29 @@ struct GrassAsyncJob {
     float TileSizeMeters = FoliageProceduralGrassStreamer::kDefaultTileSizeMeters;
     std::uint32_t SeedOffset = 0u;
     std::atomic<std::uint32_t>* PendingCounter = nullptr;
+    std::uint64_t InFlightKey = 0ull;
+    bool HasInFlightKey = false;
     ProceduralGrassTile BuiltTile{};
     bool Succeeded = false;
 };
+
+std::mutex g_InFlightGrassMutex;
+std::unordered_set<std::uint64_t> g_InFlightGrassTiles;
+
+std::uint64_t MakeGrassFlightKey(const NativeFoliageVolume* vol, std::int32_t tx, std::int32_t tz) noexcept {
+    const std::uint64_t a = MixSeed64(static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(vol)));
+    const std::uint64_t b = MixSeed64(PackTileKey(tx, tz));
+    return MixSeed64(a ^ b);
+}
+
+void ReleaseGrassFlightKey(GrassAsyncJob& job) noexcept {
+    if (!job.HasInFlightKey) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(g_InFlightGrassMutex);
+    g_InFlightGrassTiles.erase(job.InFlightKey);
+    job.HasInFlightKey = false;
+}
 
 void GrassJobWork(void* raw) noexcept {
     auto* job = static_cast<GrassAsyncJob*>(raw);
@@ -86,6 +108,7 @@ void GrassJobComplete(void* raw) noexcept {
     if (!job) {
         return;
     }
+    ReleaseGrassFlightKey(*job);
     if (job->Volume && job->VolumeAlive && job->VolumeAlive->load(std::memory_order_acquire) && job->Succeeded) {
         bool replaced = false;
         for (auto& existing : job->Volume->ProceduralGrassTiles) {
@@ -114,7 +137,12 @@ void GrassJobComplete(void* raw) noexcept {
 }
 
 void GrassJobDestroy(void* raw) noexcept {
-    delete static_cast<GrassAsyncJob*>(raw);
+    auto* job = static_cast<GrassAsyncJob*>(raw);
+    if (!job) {
+        return;
+    }
+    ReleaseGrassFlightKey(*job);
+    delete job;
 }
 
 bool IsUnderCanopy(const std::unordered_map<std::uint64_t, std::vector<CanopyOccluderDisc>>& buckets,
@@ -376,6 +404,14 @@ void FoliageProceduralGrassStreamer::UpdateRing(NativeFoliageVolume& volume,
             }
 
             if (asyncWorkers && services && services->SubmitJob && owner != 0ull && volume.SceneId != 0ull) {
+                const std::uint64_t fkey = MakeGrassFlightKey(&volume, tx, tz);
+                {
+                    std::lock_guard<std::mutex> lock(g_InFlightGrassMutex);
+                    if (g_InFlightGrassTiles.find(fkey) != g_InFlightGrassTiles.end()) {
+                        continue;
+                    }
+                    g_InFlightGrassTiles.insert(fkey);
+                }
                 auto* job = new GrassAsyncJob{};
                 job->Volume = &volume;
                 job->VolumeAlive = volume.VolumeAlive;
@@ -387,11 +423,14 @@ void FoliageProceduralGrassStreamer::UpdateRing(NativeFoliageVolume& volume,
                 job->TileSizeMeters = tileSize;
                 job->SeedOffset = 1337u;
                 job->PendingCounter = outPendingJobs;
+                job->InFlightKey = fkey;
+                job->HasInFlightKey = true;
                 if (outPendingJobs) {
                     outPendingJobs->fetch_add(1u, std::memory_order_release);
                 }
                 if (!services->SubmitJob(services->User, owner, volume.SceneId,
                                          &GrassJobWork, &GrassJobComplete, job, &GrassJobDestroy)) {
+                    ReleaseGrassFlightKey(*job);
                     if (outPendingJobs) {
                         outPendingJobs->fetch_sub(1u, std::memory_order_release);
                     }

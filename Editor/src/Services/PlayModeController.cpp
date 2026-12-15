@@ -115,6 +115,15 @@ void EditorLayer::OnScenePlay() {
     m_EditorPhysicsScene = std::move(m_PhysicsScene);
     m_PhysicsScene = std::move(candidatePhysics);
     m_Scene = m_RuntimeScene;
+    if (m_Scene && m_CameraController) {
+        const auto& cam = m_CameraController->GetCamera();
+        Kite::AnimationPresentationCameraHint camHint;
+        camHint.Position = cam.GetPosition();
+        camHint.Forward = glm::normalize(cam.GetOrientation() * glm::vec3(0.0f, 0.0f, -1.0f));
+        camHint.VerticalFovDegrees = cam.GetFOV();
+        camHint.Valid = true;
+        m_Scene->SetAnimationPresentationCameraHint(camHint);
+    }
 
     // Update panel contexts to point to the active runtime scene
     m_SceneHierarchyPanel.SetContext(m_Scene.get(), m_PhysicsScene.get());

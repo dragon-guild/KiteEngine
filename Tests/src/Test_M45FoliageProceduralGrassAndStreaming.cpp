@@ -884,6 +884,178 @@ bool Test_AssetLinterF005AndF006() {
     return ok;
 }
 
+bool Test_PlayModeCloneAndObserverFallbackPreservesProceduralGrass() {
+    using namespace Kite;
+    std::cout << "[Test] PlayModeCloneAndObserverFallbackPreservesProceduralGrass...\n";
+    bool ok = true;
+
+    PluginRuntime::RegistrationRegistry registry;
+    PluginServiceSession session(registry);
+    std::string bindErr;
+    ok &= Check(session.Bind(bindErr), "Bind PluginServiceSession for Play Mode foliage clone test");
+
+    {
+        auto editorScene = std::make_shared<Scene>();
+        LoadedTestDll rtDll;
+        ok &= Check(rtDll.Load<0>(
+                        KITE_TEST_FOLIAGE_RUNTIME_DLL_PATH,
+                        "kite.foliage", "FoliageRuntime",
+                        Plugin::ModuleKind::Runtime, Plugin::ProductKind::Runtime,
+                        KiteRuntimeHost_SdkFingerprint(), KiteRuntimeHost_ToolchainFingerprint(),
+                        session, registry),
+                    "Load KiteTestFoliageRuntimeDll for Play Mode clone test");
+
+        using FnFindVol = void* (*)(std::uint64_t, std::uint64_t) noexcept;
+        using FnSyncBatches = void (*)(void*) noexcept;
+        using FnGetUploads = std::uint64_t (*)(const void*) noexcept;
+        using FnGetStats = KiteFoliage::CellStreamingStats (*)(const void*) noexcept;
+
+        auto fnFindVol = rtDll.Resolve<FnFindVol>("kite_foliage_find_volume");
+        auto fnSyncBatches = rtDll.Resolve<FnSyncBatches>("kite_foliage_sync_batches");
+        auto fnGetUploads = rtDll.Resolve<FnGetUploads>("kite_foliage_get_gpu_upload_count");
+        auto fnGetStats = rtDll.Resolve<FnGetStats>("kite_foliage_get_streaming_stats");
+
+        ok &= Check(fnFindVol && fnSyncBatches && fnGetUploads && fnGetStats,
+                    "Resolve Play Mode clone test C-ABI exports");
+
+        if (fnFindVol && fnSyncBatches && fnGetUploads && fnGetStats) {
+            const std::string payload =
+                "Visible=1\nEnableStreaming=0\nStreamInRadius=200.000\nStreamOutRadius=240.000\n"
+                "CellSizeMeters=64.000\nTrunkCollisionRadiusMeters=40.000\nDataPath=\n";
+
+            // Editor scene intentionally has NO CameraComponent entity (matches Island_Map authoring).
+            Entity ent = editorScene->CreateEntity("PlayModeGrassVolume");
+            ent.AddComponent<TransformComponent>(glm::vec3{0.0f});
+            ok &= Check(editorScene->DeserializeExtension(
+                            ent,
+                            MakePluginSectionName("kite.foliage/FoliageVolume"),
+                            MakePluginSectionLines(1u, false, false, payload)),
+                        "Deserialize FoliageVolume onto editor scene entity");
+
+            auto* editorVol = static_cast<KiteFoliage::NativeFoliageVolume*>(
+                fnFindVol(editorScene->GetInstanceId(), static_cast<std::uint64_t>(ent.GetUUID())));
+            ok &= Check(editorVol != nullptr, "Locate editor NativeFoliageVolume");
+
+            if (editorVol) {
+                const auto grass = MakeProceduralGrassSpecies("PlayGrass");
+                editorVol->SpeciesPalette = {grass};
+
+                KiteFoliage::ProceduralGrassTile tile{};
+                tile.TileX = 0;
+                tile.TileZ = 0;
+                tile.TileSizeMeters = KiteFoliage::FoliageProceduralGrassStreamer::kDefaultTileSizeMeters;
+                tile.Resident = true;
+                KiteFoliage::FoliageCellSpeciesGroup grp{};
+                grp.SpeciesId = grass.SpeciesId;
+                grp.MaterialPath = grass.MaterialPath;
+                grp.MeshPaths = grass.MeshPaths;
+                grp.LODCount = 1u;
+                grp.CullDistance = grass.CullDistance;
+                grp.Instances.push_back(MakeTreeInstance(8.0f, 0.0f, 8.0f));
+                grp.VisibilityBitmask.assign(1u, ~0ull);
+                tile.Species.push_back(std::move(grp));
+                editorVol->ProceduralGrassTiles.push_back(std::move(tile));
+
+                fnSyncBatches(editorVol);
+                const std::uint64_t editorBatchId = editorVol->ProceduralGrassTiles[0].Species[0].BatchId;
+                ok &= Check(editorBatchId != 0ull && editorVol->LastSyncedContentRevision == editorVol->ContentRevision,
+                            "Editor scene uploads procedural grass GPU batch cleanly");
+
+                std::shared_ptr<Scene> playScene = Scene::Copy(editorScene);
+                ok &= Check(playScene != nullptr, "Scene::Copy produces Play runtime scene");
+
+                if (playScene) {
+                    auto* playVol = static_cast<KiteFoliage::NativeFoliageVolume*>(
+                        fnFindVol(playScene->GetInstanceId(), static_cast<std::uint64_t>(ent.GetUUID())));
+                    ok &= Check(playVol != nullptr && playVol != editorVol,
+                                "Cloned Play scene owns a distinct NativeFoliageVolume instance");
+                    if (playVol) {
+                        ok &= Check(playVol->ProceduralGrassTiles.size() == 1u &&
+                                        !playVol->ProceduralGrassTiles[0].Species.empty() &&
+                                        playVol->ProceduralGrassTiles[0].Species[0].BatchId == 0ull &&
+                                        playVol->LastSyncedContentRevision == 0ull,
+                                    "Clone() resets ProceduralGrassTiles BatchId and LastSyncedContentRevision");
+
+                        playScene->OnRuntimeStart();
+
+                        AnimationPresentationCameraHint camHint{};
+                        camHint.Position = glm::vec3(8.0f, 4.0f, 8.0f);
+                        camHint.Forward = glm::vec3(0.0f, 0.0f, -1.0f);
+                        camHint.VerticalFovDegrees = 60.0f;
+                        camHint.Valid = true;
+                        playScene->SetAnimationPresentationCameraHint(camHint);
+
+                        const std::uint64_t playUploads = fnGetUploads(playVol);
+                        const std::uint64_t playBatchId =
+                            (!playVol->ProceduralGrassTiles.empty() && !playVol->ProceduralGrassTiles[0].Species.empty())
+                                ? playVol->ProceduralGrassTiles[0].Species[0].BatchId
+                                : 0ull;
+                        ok &= Check(playUploads >= 1ull && playBatchId != 0ull && playBatchId != editorBatchId,
+                                    "Play OnRuntimeStart() uploads procedural grass batches into the Play scene");
+
+                        // Keep fallback camera near tile (0,0) -> UpdateRuntime keeps tile (0,0) resident.
+                        playScene->OnUpdateRuntime(0.016f);
+                        const auto drainPending = [&](void* volPtr) {
+                            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+                            while (fnGetStats(volPtr).PendingAsyncJobs > 0u && std::chrono::steady_clock::now() < deadline) {
+                                session.Drain();
+                                JobSystem::PumpMainThreadCompletions();
+                                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                            }
+                            session.Drain();
+                            JobSystem::PumpMainThreadCompletions();
+                        };
+                        drainPending(playVol);
+                        const bool hasOriginTileBeforeMove = std::any_of(
+                            playVol->ProceduralGrassTiles.begin(),
+                            playVol->ProceduralGrassTiles.end(),
+                            [](const KiteFoliage::ProceduralGrassTile& t) {
+                                return t.TileX == 0 && t.TileZ == 0 && t.Resident;
+                            });
+                        ok &= Check(hasOriginTileBeforeMove,
+                                    "Play UpdateRuntime keeps nearby procedural grass tile (0,0) with presentation camera fallback");
+
+                        // Move fallback camera far away -> GetPrimaryObserverPosition fallback drives UpdateRing eviction and new ring tiles.
+                        camHint.Position = glm::vec3(500.0f, 4.0f, 500.0f);
+                        playScene->SetAnimationPresentationCameraHint(camHint);
+                        playScene->OnUpdateRuntime(0.016f);
+                        drainPending(playVol);
+                        const bool hasOriginTileAfterMove = std::any_of(
+                            playVol->ProceduralGrassTiles.begin(),
+                            playVol->ProceduralGrassTiles.end(),
+                            [](const KiteFoliage::ProceduralGrassTile& t) {
+                                return t.TileX == 0 && t.TileZ == 0;
+                            });
+                        const std::int32_t expectedTx = static_cast<std::int32_t>(
+                            std::floor(500.0 / KiteFoliage::FoliageProceduralGrassStreamer::kDefaultTileSizeMeters));
+                        const std::int32_t expectedTz = expectedTx;
+                        const bool hasMovedTile = std::any_of(
+                            playVol->ProceduralGrassTiles.begin(),
+                            playVol->ProceduralGrassTiles.end(),
+                            [expectedTx, expectedTz](const KiteFoliage::ProceduralGrassTile& t) {
+                                return t.TileX == expectedTx && t.TileZ == expectedTz && t.Resident;
+                            });
+                        ok &= Check(!hasOriginTileAfterMove && hasMovedTile,
+                                    "GetPrimaryObserverPosition viewport camera fallback drives procedural grass ring streaming in Play Mode");
+                    }
+                    playScene->OnRuntimeStop();
+                    playScene->Clear();
+                }
+
+                ok &= Check(editorVol->ProceduralGrassTiles.size() == 1u &&
+                                editorVol->ProceduralGrassTiles[0].Species[0].BatchId == editorBatchId,
+                            "Editor scene procedural grass remains intact after Play Stop");
+            }
+        }
+
+        editorScene->Clear();
+        session.Stop();
+        rtDll.Unload();
+    }
+
+    return ok;
+}
+
 } // namespace
 
 int main() {
@@ -901,6 +1073,7 @@ int main() {
     allOk &= Test_AsyncVfsStreamingLwcZeroIdleUploadAndRamReclaim();
     allOk &= Test_PhysicsColliderPool400TiltedTrees();
     allOk &= Test_AssetLinterF005AndF006();
+    allOk &= Test_PlayModeCloneAndObserverFallbackPreservesProceduralGrass();
 
     subsystems.ShutdownAll();
 

@@ -738,6 +738,18 @@ bool PluginServiceSession::Bind(std::string& error) {
             outPos3[2] = p.z;
             *outHasObserver = 1u;
         }
+        if (*outHasObserver == 0u) {
+            const AnimationPresentationCameraHint& camHint = runtimeScene->GetAnimationPresentationCameraHint();
+            if (camHint.Valid &&
+                std::isfinite(camHint.Position.x) &&
+                std::isfinite(camHint.Position.y) &&
+                std::isfinite(camHint.Position.z)) {
+                outPos3[0] = camHint.Position.x;
+                outPos3[1] = camHint.Position.y;
+                outPos3[2] = camHint.Position.z;
+                *outHasObserver = 1u;
+            }
+        }
         return SDK::SimulationScaleStatus::Ok;
     };
     m_State->SimScaleService.SetStreamingResidencyBounds = [](void* user, std::uint64_t owner, std::uint64_t sceneId,

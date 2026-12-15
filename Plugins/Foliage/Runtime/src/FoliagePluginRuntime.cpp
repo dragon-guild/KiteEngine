@@ -589,6 +589,14 @@ void* Clone(void*, const void* srcRaw, Kite::SDK::EntityRef dstEntity, const Kit
         cell.BatchId = 0ull;
         for (auto& sp : cell.Species) sp.BatchId = 0ull;
     }
+    for (auto& tile : copy->ProceduralGrassTiles) {
+        for (auto& sp : tile.Species) sp.BatchId = 0ull;
+    }
+    copy->LastSyncedContentRevision = 0ull;
+    if (copy->ContentRevision == 0ull) {
+        copy->ContentRevision = 1ull;
+    }
+    copy->TotalGpuBatchUploads = 0ull;
     std::lock_guard<std::mutex> lock(g_VolumesMutex);
     g_TrackedVolumes.push_back(copy);
     return copy;
