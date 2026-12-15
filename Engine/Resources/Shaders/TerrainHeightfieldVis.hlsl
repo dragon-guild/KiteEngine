@@ -95,7 +95,7 @@ VSOutput VSMain(VSInput input) {
         u_Terrain.AtlasOriginAndInvSpanXZ.xy + u_Terrain.AtlasSpanAndTexelXZ.xy);
 
     // Distance to ring center for smooth L_inf geomorphing into outer ring grid.
-    float2 dCam = abs(clampedRelXZ - u_Terrain.CameraPosAndBaseCell.xy);
+    float2 dCam = abs(worldRelXZ - u_Terrain.CameraPosAndBaseCell.xz);
     float dMax = max(dCam.x, dCam.y);
     float morph = smoothstep(
         u_RingPush.GeomorphStartMeters,
@@ -106,12 +106,35 @@ VSOutput VSMain(VSInput input) {
     float hFine = KiteSampleTerrainWorldY(
         g_HeightmapAtlas, g_DeformGrid, g_LinearClamp, clampedRelXZ, u_Terrain, mudUnused);
 
-    // Coarse grid vertex snap for seamless ring transition morph
-    float coarseStep = u_RingPush.RingCellMeters * 2.0;
-    float2 coarseXZ = floor((clampedRelXZ - u_RingPush.RingOriginRelXZ) / coarseStep + 0.5) * coarseStep
-                    + u_RingPush.RingOriginRelXZ;
-    float hCoarse = KiteSampleTerrainWorldY(
-        g_HeightmapAtlas, g_DeformGrid, g_LinearClamp, coarseXZ, u_Terrain, mudUnused);
+    // Coarse grid midpoint interpolation (exact parity-aware match for ClipmapRingMesh quad triangulation)
+    float cell = max(u_RingPush.RingCellMeters, 1e-4);
+    int2 gIdx = int2(round((worldRelXZ - u_RingPush.RingOriginRelXZ) / cell));
+    int oddX = abs(gIdx.x) & 1;
+    int oddZ = abs(gIdx.y) & 1;
+    float hCoarse = hFine;
+    if (oddX != 0 || oddZ != 0) {
+        float2 atlasMin = u_Terrain.AtlasOriginAndInvSpanXZ.xy;
+        float2 atlasMax = atlasMin + u_Terrain.AtlasSpanAndTexelXZ.xy;
+        float2 offA = float2(0.0, 0.0);
+        float2 offB = float2(0.0, 0.0);
+        if (oddX != 0 && oddZ == 0) {
+            offA = float2(-cell, 0.0);
+            offB = float2( cell, 0.0);
+        } else if (oddX == 0 && oddZ != 0) {
+            offA = float2(0.0, -cell);
+            offB = float2(0.0,  cell);
+        } else {
+            offA = float2( cell, -cell);
+            offB = float2(-cell,  cell);
+        }
+        float hA = KiteSampleTerrainWorldY(
+            g_HeightmapAtlas, g_DeformGrid, g_LinearClamp,
+            clamp(worldRelXZ + offA, atlasMin, atlasMax), u_Terrain, mudUnused);
+        float hB = KiteSampleTerrainWorldY(
+            g_HeightmapAtlas, g_DeformGrid, g_LinearClamp,
+            clamp(worldRelXZ + offB, atlasMin, atlasMax), u_Terrain, mudUnused);
+        hCoarse = 0.5 * (hA + hB);
+    }
 
     float worldY = lerp(hFine, hCoarse, morph * saturate(input.Color.r));
     if (input.Normal.y < -0.5) {
@@ -158,7 +181,7 @@ void EvaluateTerrainSurfaceData(
 {
     uint flags = u_Terrain.FlagsAndCounts.x;
     uint layerCount = clamp(u_Terrain.FlagsAndCounts.z, 1u, 8u);
-    float normalStep = max(u_Terrain.HeightAndSpacing.w, u_Terrain.CameraPosAndBaseCell.w * exp2(float(ringIdx)));
+    float normalStep = max(u_Terrain.HeightAndSpacing.w, u_Terrain.CameraPosAndBaseCell.w * exp2(float(ringIdx)) * 0.5);
     float3 geomN = KiteComputeTerrainNormalFiniteDiff(
         g_HeightmapAtlas, g_DeformGrid, g_LinearClamp, relXZ, normalStep, u_Terrain);
     outGeomN = geomN;

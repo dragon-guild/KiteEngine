@@ -63,6 +63,8 @@ namespace Kite::Passes {
             // Downward outer perimeter skirts (Normal.y = -1.0 flags skirt drop in TerrainHeightfieldVis.hlsl)
             // preventing micro-cracks at coarser LOD ring borders.
             const uint32_t skirtStartVert = static_cast<uint32_t>(ioVerts.size());
+            std::vector<uint32_t> borderSkirtMap(static_cast<size_t>(rowStride) * rowStride, skirtStartVert);
+            uint32_t skirtOffset = 0u;
             for (uint32_t z = 0u; z <= quads; ++z) {
                 for (uint32_t x = 0u; x <= quads; ++x) {
                     const bool onOuterBorder = (x == 0u || x == quads || z == 0u || z == quads);
@@ -70,25 +72,15 @@ namespace Kite::Passes {
                     RHI::RHIVertex3D sv = ioVerts[baseVert + z * rowStride + x];
                     sv.Normal = { 0.0f, -1.0f, 0.0f };
                     ioVerts.push_back(sv);
+                    borderSkirtMap[static_cast<size_t>(z) * rowStride + x] = skirtStartVert + skirtOffset;
+                    ++skirtOffset;
                 }
             }
-            auto findBorderSkirtVert = [&](uint32_t bx, uint32_t bz) -> uint32_t {
-                uint32_t offset = 0u;
-                for (uint32_t z = 0u; z <= quads; ++z) {
-                    for (uint32_t x = 0u; x <= quads; ++x) {
-                        if (x == 0u || x == quads || z == 0u || z == quads) {
-                            if (x == bx && z == bz) return skirtStartVert + offset;
-                            ++offset;
-                        }
-                    }
-                }
-                return skirtStartVert;
-            };
             auto addSkirtQuad = [&](uint32_t ax, uint32_t az, uint32_t bx, uint32_t bz) {
                 const uint32_t tA = baseVert + az * rowStride + ax;
                 const uint32_t tB = baseVert + bz * rowStride + bx;
-                const uint32_t bA = findBorderSkirtVert(ax, az);
-                const uint32_t bB = findBorderSkirtVert(bx, bz);
+                const uint32_t bA = borderSkirtMap[static_cast<size_t>(az) * rowStride + ax];
+                const uint32_t bB = borderSkirtMap[static_cast<size_t>(bz) * rowStride + bx];
                 ioIndices.push_back(tA); ioIndices.push_back(bA); ioIndices.push_back(tB);
                 ioIndices.push_back(tB); ioIndices.push_back(bA); ioIndices.push_back(bB);
             };
@@ -108,7 +100,7 @@ namespace Kite::Passes {
 
     bool ClipmapRingMesh::Init(uint32_t gridQuads) {
         Shutdown();
-        m_GridQuads = std::clamp((gridQuads / 4u) * 4u, 16u, 128u);
+        m_GridQuads = std::clamp((gridQuads / 4u) * 4u, 16u, 256u);
 
         std::vector<RHI::RHIVertex3D> verts;
         std::vector<uint32_t> indices;
