@@ -169,6 +169,9 @@ void* CreateWaterComp(void*, Kite::SDK::EntityRef entity, const char* payload, s
         (void)comp->Read(std::string(payload, bytes));
     }
     TrackBody(comp);
+    if constexpr (std::is_same_v<T, KiteWater::NativeOceanWater>) {
+        KiteWater::SyncOceanAndLakeBodiesToRenderer(entity.Scene);
+    }
     return comp;
 }
 
@@ -208,6 +211,9 @@ void* CloneWaterComp(void*,
     }
     copy->RemapEntities(remaps, remapCount);
     TrackBody(copy);
+    if constexpr (std::is_same_v<T, KiteWater::NativeOceanWater>) {
+        KiteWater::SyncOceanAndLakeBodiesToRenderer(destination.Scene);
+    }
     return copy;
 }
 
