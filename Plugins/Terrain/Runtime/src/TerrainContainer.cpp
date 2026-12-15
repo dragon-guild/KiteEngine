@@ -614,6 +614,7 @@ bool TerrainContainer::DeserializeFromBytes(const std::uint8_t* bytes,
                         parsed.HoleQuads[static_cast<std::size_t>(gqz) * (parsed.Width - 1u) + gqx] = bitVal;
                     }
                 }
+                parsed.HoleMaskScanDirty = true;
             }
 
             if (!TryDecompressChunk(assetIO, owner, splaBase + dir.Splat0Offset, dir.Splat0StoredSize,

@@ -39,11 +39,20 @@ bool HasTerrainClipmapApi(const Kite::SDK::ProceduralGeometryService* procGeo) n
            procGeo->DestroyTerrainClipmap != nullptr;
 }
 
-bool TerrainHasAnyHole(const NativeTerrain& terrain) noexcept {
-    for (std::uint8_t h : terrain.HoleQuads) {
-        if (h != 0u) return true;
+bool TerrainHasAnyHole(NativeTerrain& terrain) noexcept {
+    if (!terrain.HoleMaskScanDirty) {
+        return terrain.CachedHasAnyHole;
     }
-    return false;
+    bool anyHole = false;
+    for (std::uint8_t h : terrain.HoleQuads) {
+        if (h != 0u) {
+            anyHole = true;
+            break;
+        }
+    }
+    terrain.CachedHasAnyHole = anyHole;
+    terrain.HoleMaskScanDirty = false;
+    return anyHole;
 }
 
 struct HeightTileRowWorkerCtx {
@@ -386,7 +395,7 @@ bool TerrainHeightfieldAtlas::EnsureAtlasTextures(const Kite::SDK::ProceduralGeo
         DestroyTexIfPresent(procGeo, owner, terrain.SceneId, terrain.ClipmapSplat1TexId);
     }
 
-    TerrainMeshBuilder::EnsureMaterialArrays(procGeo, owner, terrain, assetIO);
+    TerrainMeshBuilder::EnsureMaterialArrays(procGeo, owner, terrain, assetIO, false);
     return terrain.HeightfieldAtlasTexId != 0u;
 }
 
@@ -580,7 +589,16 @@ bool TerrainHeightfieldAtlas::Sync(const Kite::SDK::RuntimeServices* services,
         return false;
     }
     if (assetIO) {
-        (void)SyncLinkedMaterialAssets(assetIO, owner, terrain, false);
+        const auto now = std::chrono::steady_clock::now();
+        const bool shouldSyncLinkedMaterials =
+            forceAll || !m_MaterialSyncInitialized || terrain.MaterialArraysDirty ||
+            (!terrain.Running &&
+             (now - m_LastMaterialSyncTime) >= std::chrono::milliseconds(500));
+        if (shouldSyncLinkedMaterials) {
+            (void)SyncLinkedMaterialAssets(assetIO, owner, terrain, false);
+            m_MaterialSyncInitialized = true;
+            m_LastMaterialSyncTime = now;
+        }
     }
 
     const bool useWorldGrid = (worldGrid != nullptr);
@@ -862,6 +880,7 @@ void TerrainHeightfieldAtlas::Destroy(const Kite::SDK::ProceduralGeometryService
     m_Tiles.clear();
     m_Stats = {};
     m_ClipmapSyncedOnce = false;
+    m_MaterialSyncInitialized = false;
 }
 
 } // namespace KiteTerrain

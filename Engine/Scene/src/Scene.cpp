@@ -900,14 +900,29 @@ namespace Kite {
         const PhaseTimer timer(GetPhaseTiming(SimulationPhase::LatePresentation));
         RecordPhase(SimulationPhase::LatePresentation);
         auto* ps = physicsScene ? physicsScene : m_RuntimePhysicsScene;
-        SceneScriptBridge::OnLateUpdate(*this, dt);
-        m_EventBus.Drain(4);
-        if (!RunExtensionPhase(ExtensionPhase::Late, dt.GetSeconds())) return;
-        UpdateWorldTransformsParallel(64);
-        CameraRigSystem::Update(*this, dt.GetSeconds(), ps);
-        UpdateWorldTransformsParallel(64);
-        m_CameraDirector.Evaluate(*this, dt.GetSeconds());
-        SceneAudioBridge::OnUpdate(*this, dt, ps);
+        {
+            KITE_PROFILE_SCOPE_CAT("Scene::LatePresentation::Scripts", "Simulation");
+            SceneScriptBridge::OnLateUpdate(*this, dt);
+            m_EventBus.Drain(4);
+        }
+        {
+            KITE_PROFILE_SCOPE_CAT("Scene::LatePresentation::Extensions", "Simulation");
+            if (!RunExtensionPhase(ExtensionPhase::Late, dt.GetSeconds())) return;
+        }
+        {
+            KITE_PROFILE_SCOPE_CAT("Scene::LatePresentation::Transforms", "Simulation");
+            UpdateWorldTransformsParallel(64);
+        }
+        {
+            KITE_PROFILE_SCOPE_CAT("Scene::LatePresentation::Camera", "Simulation");
+            CameraRigSystem::Update(*this, dt.GetSeconds(), ps);
+            UpdateWorldTransformsParallel(64);
+            m_CameraDirector.Evaluate(*this, dt.GetSeconds());
+        }
+        {
+            KITE_PROFILE_SCOPE_CAT("Scene::LatePresentation::Audio", "Simulation");
+            SceneAudioBridge::OnUpdate(*this, dt, ps);
+        }
     }
 
     void Scene::ExecuteFixedTick(Timestep fixedDt, PhysicsScene* physicsScene) {

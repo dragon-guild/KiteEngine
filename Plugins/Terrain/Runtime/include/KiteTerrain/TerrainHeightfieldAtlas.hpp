@@ -3,6 +3,7 @@
 #include <KiteTerrain/NativeTerrain.hpp>
 #include <KiteTerrain/TerrainWorldGrid.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <vector>
 
@@ -110,6 +111,8 @@ private:
     float m_ConfiguredSpacing = 1.0f;
     bool m_ConfiguredUseWorldGrid = false;
     bool m_ClipmapSyncedOnce = false;
+    bool m_MaterialSyncInitialized = false;
+    std::chrono::steady_clock::time_point m_LastMaterialSyncTime{};
 };
 
 } // namespace KiteTerrain

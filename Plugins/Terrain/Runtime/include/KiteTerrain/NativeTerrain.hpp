@@ -206,6 +206,8 @@ struct NativeTerrain {
     std::uint64_t ClipmapSplat0TexId = 0u;
     std::uint64_t ClipmapSplat1TexId = 0u;
     bool HeightfieldAtlasDirty = true;
+    bool HoleMaskScanDirty = true;
+    bool CachedHasAnyHole = false;
 
     std::uint32_t ChunksX() const noexcept {
         const std::uint32_t step = (ChunkSize > 1u) ? (ChunkSize - 1u) : 1u;
@@ -233,6 +235,8 @@ struct NativeTerrain {
             if (resetData) {
                 Heights.clear();
                 HoleQuads.clear();
+                HoleMaskScanDirty = false;
+                CachedHasAnyHole = false;
                 LayerStack.Clear();
                 ErosionFlowMask.clear();
                 ErosionDepositionMask.clear();
@@ -262,6 +266,8 @@ struct NativeTerrain {
         }
         if (resetData || HoleQuads.size() != quadCount) {
             HoleQuads.assign(quadCount, 0u);
+            HoleMaskScanDirty = false;
+            CachedHasAnyHole = false;
         }
 
         const std::size_t splatBytes = static_cast<std::size_t>(SplatResolutionPerChunk) * SplatResolutionPerChunk * 4u;

@@ -53,7 +53,8 @@ struct TerrainMeshBuilder {
     static void EnsureMaterialArrays(const Kite::SDK::ProceduralGeometryService* procGeo,
                                      std::uint64_t owner,
                                      NativeTerrain& terrain,
-                                     const Kite::SDK::AssetIOService* assetIO = nullptr);
+                                     const Kite::SDK::AssetIOService* assetIO = nullptr,
+                                     bool syncLinkedAssets = true);
 
     // Main-thread helper to allocate/resize bounded LRU Chunk-Splat Pool Texture2DArrays (<= 2048 slices).
     static bool EnsureSplatPoolAllocated(const Kite::SDK::ProceduralGeometryService* procGeo,

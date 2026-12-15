@@ -21,6 +21,7 @@
 #include <Kite/JobSystem.hpp>
 #include <Kite/Log.hpp>
 #include <Kite/MemoryTelemetry.hpp>
+#include <Kite/Profiler.hpp>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -1055,6 +1056,7 @@ public:
         CallbackScope callback(State->CallbackDepth);
         for (TypeBucket* bucket : OrderedBuckets) {
             if (bucket->ActiveCount == 0 || !bucket->Type->Active || !State->Access(bucket->Type->Owner)) continue;
+            KITE_PROFILE_SCOPE_DYNAMIC_CAT(bucket->Type->Id.c_str(), "Plugins");
             const auto& hooks = bucket->Type->Hooks;
             void* const* instances = bucket->Instances.data();
             const SDK::EntityRef* entities = bucket->Entities.data();

@@ -117,6 +117,7 @@ KITE_PLUGIN_EXPORT bool kite_terrain_set_hole(void* value, std::uint32_t qx, std
     if (data.Width < 2u || data.Depth < 2u || qx >= data.Width - 1u || qz >= data.Depth - 1u) return false;
     data.HasUnbakedRuntimeEdits = true;
     data.HoleQuads[std::size_t(qz) * (data.Width - 1u) + qx] = isHole ? 1u : 0u;
+    data.HoleMaskScanDirty = true;
     const std::uint32_t step = (data.ChunkSize > 1u) ? (data.ChunkSize - 1u) : 1u;
     const std::uint32_t cx = std::min(qx / step, data.ChunksX() - 1u);
     const std::uint32_t cz = std::min(qz / step, data.ChunksZ() - 1u);

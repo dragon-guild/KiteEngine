@@ -363,9 +363,10 @@ void UploadChunkLodChain(const Kite::SDK::ProceduralGeometryService* procGeo,
 void TerrainMeshBuilder::EnsureMaterialArrays(const Kite::SDK::ProceduralGeometryService* procGeo,
                                               std::uint64_t owner,
                                               NativeTerrain& terrain,
-                                              const Kite::SDK::AssetIOService* assetIO) {
+                                              const Kite::SDK::AssetIOService* assetIO,
+                                              bool syncLinkedAssets) {
     if (!procGeo || terrain.SceneId == 0u || terrain.Layers.empty()) return;
-    if (assetIO) {
+    if (assetIO && syncLinkedAssets) {
         (void)SyncLinkedMaterialAssets(assetIO, owner, terrain, false);
     }
     if (!terrain.MaterialArraysDirty &&

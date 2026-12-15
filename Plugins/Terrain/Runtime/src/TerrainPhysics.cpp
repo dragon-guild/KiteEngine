@@ -217,7 +217,37 @@ void TerrainPhysics::SyncChunkPhysicsBodies(const Kite::SDK::RuntimeServices* se
                                             std::uint64_t owner,
                                             NativeTerrain& terrain,
                                             bool forceAllChunks) {
-    if (!terrain.Running || !physics || terrain.SceneId == 0u || terrain.EntityId == 0u || !terrain.Valid()) {
+    if (!terrain.Running || !physics || terrain.SceneId == 0u || terrain.EntityId == 0u || !terrain.HasValidLayout()) {
+        return;
+    }
+
+    if (!forceAllChunks) {
+        const std::uint32_t expectedChunks = terrain.ChunkCount();
+        if (terrain.CookedPhysicsBodyId != 0u && !terrain.HasUnbakedRuntimeEdits) {
+            bool anyDirty = false;
+            for (const auto& c : terrain.Chunks) {
+                if ((c.DirtyFlags & 0x38u) != 0u) {
+                    anyDirty = true;
+                    break;
+                }
+            }
+            if (!anyDirty) {
+                return;
+            }
+        } else if (expectedChunks > 0u && terrain.Chunks.size() == expectedChunks) {
+            bool anyNeedSync = false;
+            for (const auto& c : terrain.Chunks) {
+                if (c.PhysicsBodyId == 0u || (c.DirtyFlags & 0x38u) != 0u) {
+                    anyNeedSync = true;
+                    break;
+                }
+            }
+            if (!anyNeedSync) {
+                return;
+            }
+        }
+    }
+    if (!terrain.Valid()) {
         return;
     }
 

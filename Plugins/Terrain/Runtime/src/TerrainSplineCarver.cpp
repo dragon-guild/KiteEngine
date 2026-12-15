@@ -549,6 +549,7 @@ bool PopulateSplineLayerTiles(const Kite::SDK::RuntimeServices* services,
                         const std::size_t qIdx = static_cast<std::size_t>(qz) * (terrain.Width - 1u) + qx;
                         if (qIdx < terrain.HoleQuads.size() && terrain.HoleQuads[qIdx] == 0u) {
                             terrain.HoleQuads[qIdx] = 1u;
+                            terrain.HoleMaskScanDirty = true;
                             if (outHoleDeltas) outHoleDeltas->push_back(SplineCarveHoleDelta{qx, qz, 0u, 1u});
                             if (ac.ChunkIdx < terrain.Chunks.size()) terrain.Chunks[ac.ChunkIdx].DirtyFlags |= (0x2u | (0x2u << 3u));
                             outModMask |= 0x2u;
@@ -694,6 +695,7 @@ bool SplineCarveUndoSnapshot::Apply(NativeTerrain& terrain, bool redo) const noe
             const std::size_t qIdx = static_cast<std::size_t>(hd.QZ) * (terrain.Width - 1u) + hd.QX;
             if (qIdx < terrain.HoleQuads.size()) {
                 terrain.HoleQuads[qIdx] = redo ? hd.NewHole : hd.OldHole;
+                terrain.HoleMaskScanDirty = true;
                 const std::uint32_t cIdx = (hd.QZ / cStep) * cxCount + (hd.QX / cStep);
                 if (cIdx < terrain.Chunks.size()) terrain.Chunks[cIdx].DirtyFlags |= (0x2u | (0x2u << 3u));
             }
