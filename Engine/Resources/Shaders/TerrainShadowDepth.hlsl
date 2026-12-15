@@ -126,8 +126,25 @@ void CSRenderTerrainVSMShadows(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThre
         float hCurr = SampleTerrainHeightShadow(pCurr.xz);
         float diff = pCurr.y - hCurr;
         if (diff <= 0.0) {
-            float frac = prevDiff / max(1e-5, prevDiff - diff);
-            tHit = lerp(tPrev, tCurr, saturate(frac));
+            float tLo = tPrev;
+            float tHi = tCurr;
+            float loDiff = prevDiff;
+            float hiDiff = diff;
+            [unroll]
+            for (uint r = 0u; r < 6u; ++r) {
+                float tMid = 0.5 * (tLo + tHi);
+                float3 pMid = lerp(pNear, pFar, tMid);
+                float midDiff = pMid.y - SampleTerrainHeightShadow(pMid.xz);
+                if (midDiff <= 0.0) {
+                    tHi = tMid;
+                    hiDiff = midDiff;
+                } else {
+                    tLo = tMid;
+                    loDiff = midDiff;
+                }
+            }
+            float frac = loDiff / max(1e-5, loDiff - hiDiff);
+            tHit = lerp(tLo, tHi, saturate(frac));
             hit = true;
             break;
         }
@@ -149,7 +166,15 @@ void CSRenderTerrainVSMShadows(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThre
         }
     }
 
-    float4 clipHit = mul(view.LightViewProjection, float4(hitPos, 1.0));
+    float3 rayVec = pFar - pNear;
+    float rayLen = length(rayVec);
+    float3 rayDir = (rayLen > 1e-5) ? (rayVec / rayLen) : float3(0.0, -1.0, 0.0);
+    float texelWorld = max(view.ProjectionParams.x, 0.02);
+    float cellSpacing = max(u_Shadow.HeightAndSpacing.w, 0.0625);
+    float casterBiasMeters = clamp(max(texelWorld * 1.5, cellSpacing * 0.18), 0.14, 3.0);
+    float3 biasedHitPos = hitPos + rayDir * casterBiasMeters;
+
+    float4 clipHit = mul(view.LightViewProjection, float4(biasedHitPos, 1.0));
     float depthZO = clipHit.z / max(abs(clipHit.w), 1e-6);
     if (depthZO <= 0.0 || depthZO >= 1.0) {
         return;

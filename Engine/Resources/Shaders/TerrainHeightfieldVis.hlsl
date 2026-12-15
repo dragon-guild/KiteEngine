@@ -447,7 +447,14 @@ void EvaluateTerrainSurfaceData(
     outRoughness = lerp(clamp(blendedRough, 0.04, 1.0), targetDeformRough, mudScorch * 0.72);
     outMetallic  = saturate(blendedMetal);
     outAO        = saturate(blendedAO * (1.0 - mudScorch * 0.28));
-    outNormalWS  = KiteEvaluateGrazingNormalSoftening(outNormalWS, geomN, viewW);
+    // Single-sided heightfield: soften normal-map deviation toward upward geomN at grazing angles
+    // without flipping normals underground when a ridge-crest pixel has dot(geomN, viewW) < 0.
+    float grazingWeight = lerp(0.32, 1.0, smoothstep(0.02, 0.36, saturate(dot(geomN, viewW))));
+    if (grazingWeight < 0.9999) {
+        float3 softenedN = lerp(geomN, outNormalWS, grazingWeight);
+        float sLenSq = dot(softenedN, softenedN);
+        outNormalWS = (sLenSq > 1e-12) ? (softenedN * rsqrt(sLenSq)) : geomN;
+    }
 
     // 7. MF_WetnessPuddle + ForwardPBR shoreline & below-waterline crater pooling parity
     if ((flags & KITE_TERRAIN_CLIPMAP_FLAG_HAS_WETNESS) != 0u && u_Terrain.WetnessAndMeta.x > 0.001) {
@@ -510,7 +517,7 @@ float4 PSMainForward(VSOutput input) : SV_Target0 {
     float roughness, metallic, ao;
     EvaluateTerrainSurfaceData(input.WorldRelXZ, worldY, input.RingIndex, albedo, nrmWS, geomN, roughness, metallic, ao);
     float3 V = KiteParallaxSafeNormalize(u_Terrain.CameraPosAndBaseCell.xyz - float3(input.WorldRelXZ.x, worldY, input.WorldRelXZ.y), geomN);
-    nrmWS = KiteClampShadingNormalToView(nrmWS, V, geomN);
+    nrmWS = KiteClampShadingNormalToView(nrmWS, V, V);
 
     float3 sunDir = normalize(max(abs(u_Terrain.SunDirAndIntensity.xyz), float3(0.0, 0.001, 0.0)) *
                               sign(u_Terrain.SunDirAndIntensity.xyz + float3(0.0, 1e-5, 0.0)));
@@ -553,7 +560,7 @@ void CSTerrainMaterialEval(uint3 dtid : SV_DispatchThreadID) {
 
     float3 camPos = u_Terrain.CameraPosAndBaseCell.xyz;
     float3 V = normalize(camPos - worldPos);
-    nrmWS = KiteClampShadingNormalToView(nrmWS, V, geomN);
+    nrmWS = KiteClampShadingNormalToView(nrmWS, V, V);
 
     out_GBuffer0[px] = float4(saturate(albedo), saturate(ao));
     out_GBuffer1[px] = float4(KiteOctEncodeNormal(nrmWS), clamp(roughness, 0.04, 1.0), saturate(metallic));
