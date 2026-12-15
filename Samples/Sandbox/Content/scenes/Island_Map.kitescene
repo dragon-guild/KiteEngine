@@ -122,6 +122,8 @@ Entities:
       Azimuth: 320.000000
       Elevation: 45.000000
       CastShadows: true
+      Exposure: 1.000000
+      ToneMappingMode: 0
   - Entity: 5500037939842361108
     TagComponent:
       Tag: Atmospheric Skybox

@@ -9,17 +9,17 @@ MaterialInstance {
     depthWriteOverride: true
 
     ScalarOverrides {
-        AlbedoTint: [0.32, 0.44, 0.14]
+        AlbedoTint: [0.30, 0.45, 0.20]
         BaseColorContrast: 0.5
         ColorVariationContrast: 0.5
-        GroundColorTint: [0.04, 0.08, 0.02]
-        RootTintBlend: 0.45
-        Roughness: 0.36
+        GroundColorTint: [0.055, 0.10, 0.032]
+        RootTintBlend: 0.42
+        Roughness: 0.28
         NormalIntensity: 2.5
         WindStrength: 0.72
         WindFrequency: 1.35
         GrassMode: 1
-        SubsurfaceColor: [0.85, 1.00, 0.45]
+        SubsurfaceColor: [0.80, 1.00, 0.52]
         SubsurfaceRadius: 0.45
         BacklightStrength: 0.90
         TwoSidedFoliage: 1
