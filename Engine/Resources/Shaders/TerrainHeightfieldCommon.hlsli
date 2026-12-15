@@ -167,4 +167,34 @@ inline uint KiteComputeTerrainCorrespondenceID(uint clipmapSlot) {
     return (h == 0u) ? 1u : h;
 }
 
+inline float KiteTerrainHash21(int2 p) {
+    uint h = (asuint(p.x) * 0x27d4eb2du) ^ (asuint(p.y) * 0x165667b1u);
+    h ^= h >> 15u; h *= 0x85ebca6bu;
+    h ^= h >> 13u; h *= 0xc2b2ae35u;
+    h ^= h >> 16u;
+    return float(h & 0xFFFFu) * (1.0 / 65536.0);
+}
+
+inline float KiteTerrainValueNoise2D(float2 p) {
+    float2 i = floor(p);
+    float2 f = frac(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    int2 ii = int2(i);
+    float a = KiteTerrainHash21(ii + int2(0, 0));
+    float b = KiteTerrainHash21(ii + int2(1, 0));
+    float c = KiteTerrainHash21(ii + int2(0, 1));
+    float d = KiteTerrainHash21(ii + int2(1, 1));
+    return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
+inline void KiteEvalTerrainMacroVariation(float2 worldXZ, out float outMacroVal, out float outMacroWarm) {
+    float v0 = KiteTerrainValueNoise2D(worldXZ * 0.0055);
+    float v1 = KiteTerrainValueNoise2D(worldXZ * 0.0170 + float2(13.7, 29.3));
+    float v2 = KiteTerrainValueNoise2D(worldXZ * 0.0520 + float2(-41.1, 7.9));
+    outMacroVal  = v0 * 0.50 + v1 * 0.33 + v2 * 0.17;
+    float w0 = KiteTerrainValueNoise2D(worldXZ * 0.0045 + float2(71.3, -19.4));
+    float w1 = KiteTerrainValueNoise2D(worldXZ * 0.0190 + float2(-23.8, 53.1));
+    outMacroWarm = w0 * 0.65 + w1 * 0.35;
+}
+
 #endif // KITE_TERRAIN_HEIGHTFIELD_COMMON_HLSLI

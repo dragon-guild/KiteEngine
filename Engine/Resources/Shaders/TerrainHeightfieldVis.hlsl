@@ -280,7 +280,9 @@ void EvaluateTerrainSurfaceData(
     float3 worldRel3 = surface;
     float3 worldLwc3 = float3(lwcXZ.x, worldY, lwcXZ.y);
     float camDist = length(u_Terrain.CameraPosAndBaseCell.xyz - worldRel3);
-    float farBlend = saturate((camDist - u_Terrain.MaterialParams.y) / max(1.0, u_Terrain.MaterialParams.z - u_Terrain.MaterialParams.y));
+    float nearFadeStart = min(u_Terrain.MaterialParams.y, 20.0);
+    float nearFadeEnd   = max(nearFadeStart + 1.0, min(u_Terrain.MaterialParams.z, 110.0));
+    float farBlend = saturate((camDist - nearFadeStart) / (nearFadeEnd - nearFadeStart));
     float3 absN = abs(geomN);
     bool useTri = ((1.0 - absN.y) > 0.28);
     float3 triW = pow(max(absN, float3(1e-4, 1e-4, 1e-4)), 4.0);
@@ -362,18 +364,37 @@ void EvaluateTerrainSurfaceData(
         }
 
         if (hasAlbArr && farBlend > 0.01) {
-            float3 aF = g_AlbedoArray.SampleGrad(g_AnisoWrap, float3(uvFar, layerF), dX.xz * fs, dY.xz * fs).rgb;
-            aS = lerp(aS, aF, farBlend * 0.65);
+            const float c37 = 0.7986355;
+            const float s37 = 0.6018150;
+            float2 farBase = worldLwc3.xz * fs;
+            float2 uvFarRot = float2(farBase.x * c37 - farBase.y * s37, farBase.x * s37 + farBase.y * c37) + float2(0.37, 0.71);
+            float2 dXFar = float2(dX.x * c37 - dX.z * s37, dX.x * s37 + dX.z * c37) * fs;
+            float2 dYFar = float2(dY.x * c37 - dY.z * s37, dY.x * s37 + dY.z * c37) * fs;
+            float3 aF = g_AlbedoArray.SampleGrad(g_AnisoWrap, float3(uvFarRot, layerF), dXFar, dYFar).rgb;
+            aS = lerp(aS, aF, farBlend * 0.78);
             if (hasNrmArr) {
-                float2 nFxy = g_NormalArray.SampleGrad(g_AnisoWrap, float3(uvFar, layerF), dX.xz * fs, dY.xz * fs).xy * 2.0 - 1.0;
-                float nFz = sqrt(saturate(1.0 - dot(nFxy, nFxy)));
-                float3 nTF = normalize(float3(nFxy, max(nFz, 1e-4)));
-                nTS = normalize(lerp(nTS, nTF, farBlend * 0.65));
+                float2 nFxy = g_NormalArray.SampleGrad(g_AnisoWrap, float3(uvFarRot, layerF), dXFar, dYFar).xy * 2.0 - 1.0;
+                float2 nFrot = float2(nFxy.x * c37 + nFxy.y * s37, -nFxy.x * s37 + nFxy.y * c37);
+                float nFz = sqrt(saturate(1.0 - dot(nFrot, nFrot)));
+                float3 nTF = normalize(float3(nFrot, max(nFz, 1e-4)));
+                nTS = normalize(lerp(nTS, nTF, farBlend * 0.78));
             }
             if (hasOrmArr) {
-                float4 oF = g_ORMArray.SampleGrad(g_AnisoWrap, float3(uvFar, layerF), dX.xz * fs, dY.xz * fs);
-                oS = lerp(oS, oF, farBlend * 0.65);
+                float4 oF = g_ORMArray.SampleGrad(g_AnisoWrap, float3(uvFarRot, layerF), dXFar, dYFar);
+                oS = lerp(oS, oF, farBlend * 0.78);
             }
+        }
+        float macroBlend = smoothstep(75.0, 260.0, camDist) * 0.45;
+        if (hasAlbArr && macroBlend > 0.01) {
+            const float c73 = 0.2923717;
+            const float s73 = 0.9563048;
+            float ms = fs * 0.28;
+            float2 macroBase = worldLwc3.xz * ms;
+            float2 uvMacro = float2(macroBase.x * c73 - macroBase.y * s73, macroBase.x * s73 + macroBase.y * c73) + float2(0.19, 0.63);
+            float2 dXMacro = float2(dX.x * c73 - dX.z * s73, dX.x * s73 + dX.z * c73) * ms;
+            float2 dYMacro = float2(dY.x * c73 - dY.z * s73, dY.x * s73 + dY.z * c73) * ms;
+            float3 aM = g_AlbedoArray.SampleGrad(g_AnisoWrap, float3(uvMacro, layerF), dXMacro, dYMacro).rgb;
+            aS = lerp(aS, aM, macroBlend);
         }
 
         if (hasAlbArr && useTri) {
@@ -404,13 +425,13 @@ void EvaluateTerrainSurfaceData(
         maxH = max(maxH, oS.a);
     }
 
-    // 4. Height-contrast final blend matching TerrainSplatBlend
+    // 4. Exponential height-contrast final blend + macro variation & distance normal attenuation
     float hb[4];
     float hbSum = 0.0;
-    const float hc = 0.25;
+    float hcEff = lerp(0.55, 0.22, smoothstep(120.0, 420.0, camDist));
     [unroll] for (int j = 0; j < 4; ++j) {
         hb[j] = (topW[j] > 0.001)
-            ? max(topW[j] + (ormL[j].a - maxH) * hc, 1e-4 * topW[j])
+            ? (topW[j] * exp2(clamp((ormL[j].a - maxH) * hcEff * 8.0, -7.0, 0.0)))
             : 0.0;
         hbSum += hb[j];
     }
@@ -430,6 +451,16 @@ void EvaluateTerrainSurfaceData(
     }
     float nLenSq = dot(blendedNrmTS, blendedNrmTS);
     blendedNrmTS = (nLenSq > 1e-8) ? (blendedNrmTS * rsqrt(nLenSq)) : float3(0.0, 0.0, 1.0);
+
+    float macroVal = 0.5;
+    float macroWarm = 0.5;
+    KiteEvalTerrainMacroVariation(lwcXZ, macroVal, macroWarm);
+    float3 macroWarmTint = lerp(float3(0.90, 1.03, 0.89), float3(1.13, 1.07, 0.84), macroWarm);
+    float flatMask = saturate(1.0 - slope * 2.2);
+    blendedAlbedo *= lerp(float3(1.0, 1.0, 1.0), macroWarmTint, flatMask) * lerp(0.80, 1.20, macroVal);
+    blendedRough = clamp(blendedRough * lerp(0.92, 1.08, macroVal) + 0.06 * smoothstep(80.0, 350.0, camDist), 0.04, 1.0);
+    float distNormFade = lerp(1.0, 0.35, smoothstep(45.0, 320.0, camDist));
+    blendedNrmTS = normalize(float3(blendedNrmTS.xy * distNormFade, max(blendedNrmTS.z, 1e-4)));
 
     // 5. Transform tangent-space normal into world space via terrain TBN frame
     float3 rawT = float3(geomN.y, -geomN.x, 0.0);
