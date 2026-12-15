@@ -37,10 +37,20 @@ bool KiteAdmitInstance(DAGCutConstants cut, uint idx, DAGInstanceInput inp, GPUI
     if ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_INSTANCED_FOLIAGE) != 0u) {
         GPUFoliageInstanceMeta fmeta = g_FoliageMeta[(u_SrcQueue & 1u) ? inp.InstanceIndex : 0u];
         float maxDist = fmeta.NaniteMaxDistance > 0 ? fmeta.NaniteMaxDistance : fmeta.CullDistance;
-        if ((fmeta.FoliageFlags & KITE_GPU_FOLIAGE_META_FLAG_ACTIVE) && maxDist > 0 &&
-            length(inst.WorldBoundsSphere.xyz - cut.CameraPosAndNear.xyz) >= maxDist) {
-            KiteCountInstances(M50_FOLIAGE);
-            return false;
+        if ((fmeta.FoliageFlags & KITE_GPU_FOLIAGE_META_FLAG_ACTIVE) && maxDist > 0) {
+            float dist = length(inst.WorldBoundsSphere.xyz - cut.CameraPosAndNear.xyz);
+            if (dist >= maxDist) {
+                KiteCountInstances(M50_FOLIAGE);
+                return false;
+            }
+            if (fmeta.ScaleToZeroStart > 0.0 && fmeta.ScaleToZeroStart < maxDist && dist > fmeta.ScaleToZeroStart) {
+                float fadeT = saturate((dist - fmeta.ScaleToZeroStart) / max(1.0, maxDist - fmeta.ScaleToZeroStart));
+                float dropProb = fadeT * fadeT * (3.0 - 2.0 * fadeT);
+                if (saturate(fmeta.PerInstanceRandom) < dropProb) {
+                    KiteCountInstances(M50_FOLIAGE);
+                    return false;
+                }
+            }
         }
     } else if (u_SrcQueue & 2u) {
         float3 policy = asfloat(uint3(u_Pad0, u_Pad1, u_Pad2));

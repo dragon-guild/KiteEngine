@@ -968,12 +968,21 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
             const float groundChroma =
                 max(max(groundTint.r, groundTint.g), groundTint.b) -
                 min(min(groundTint.r, groundTint.g), groundTint.b);
+            const float instDist = length(worldPos - camPos);
+            const float maxFoliageDist = (fmeta.NaniteMaxDistance > 0.0) ? fmeta.NaniteMaxDistance : fmeta.CullDistance;
+            const float fadeStart = (fmeta.ScaleToZeroStart > 0.0 && fmeta.ScaleToZeroStart < maxFoliageDist)
+                ? fmeta.ScaleToZeroStart
+                : (maxFoliageDist * 0.55);
+            const float distT = (maxFoliageDist > 1.0) ? smoothstep(fadeStart * 0.45, maxFoliageDist, instDist) : 0.0;
             if (groundTint.a > 0.0 && groundChroma > 0.04) {
-                const float rootBlend = (1.0 - smoothstep(0.0, 0.35, heightFrac)) * 0.35 * groundTint.a;
-                albedo.rgb = lerp(albedo.rgb, groundTint.rgb, rootBlend);
+                const float3 groundLinear = pow(max(groundTint.rgb, float3(0.0001, 0.0001, 0.0001)), 2.2) * 0.75;
+                const float rootBlend = (1.0 - smoothstep(0.0, 0.38, heightFrac)) * 0.55 * groundTint.a;
+                const float totalGroundBlend = saturate(max(rootBlend, distT * 0.58 * groundTint.a));
+                albedo.rgb = lerp(albedo.rgb, groundLinear, totalGroundBlend);
             }
             const float rnd = saturate(fmeta.PerInstanceRandom);
-            const float rootAO = lerp(0.45, 1.08, smoothstep(0.0, 0.55, heightFrac));
+            const float rootAONear = lerp(0.45, 1.08, smoothstep(0.0, 0.55, heightFrac));
+            const float rootAO = lerp(rootAONear, 0.96, distT * 0.75);
             const float3 hueVar = lerp(float3(0.94, 1.02, 0.88), float3(1.08, 1.03, 0.90), rnd);
             albedo.rgb *= rootAO * hueVar;
         }

@@ -5,7 +5,7 @@ FoliageSpecies {
     mesh0: "models/Foliage_StoneA.kiteasset"
     lodDistances: [25.00, 75.00, 150.00, 250.00]
     materialPath: "materials/Mat_Foliage_Stone.kiteasset"
-    shadowPolicy: "NearOnly"
+    shadowPolicy: "None"
     minSpacingMeters: 0.3500
     densityPerSqM: 0.4500
     minHeight: 0.50

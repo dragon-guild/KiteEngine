@@ -17,9 +17,9 @@ FoliageSpecies {
     alignToNormalBlend: 0.8500
     minScale: 1.3500
     maxScale: 1.9000
-    cullDistance: 40.00
+    cullDistance: 58.00
     scaleToZeroStart: 26.00
-    ditherTransitionWidth: 10.00
+    ditherTransitionWidth: 12.00
     clusterRadiusMin: 1.00
     clusterRadiusMax: 5.00
     clusterCountMin: 2
@@ -29,7 +29,7 @@ FoliageSpecies {
     canopyRadiusMeters: 0.000
     shadeTolerance: 1.0000
     isProceduralOnly: true
-    proceduralRingRadius: 44.00
+    proceduralRingRadius: 62.00
     enableTrunkCollider: false
     trunkColliderRadius: 0.350
     trunkColliderHeight: 4.000
