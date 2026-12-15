@@ -445,6 +445,57 @@ namespace Kite {
 
         // Physical Water routing (M48 Wave 1)
         {
+            auto isWaterBodyPotentiallyVisible = [](const RenderWaterBody& wb,
+                                                    const glm::mat4& viewProjZO,
+                                                    const glm::vec3& relCamPos) -> bool {
+                const float nearSurfaceMargin = (std::max)(2.0f, wb.SwellAmplitude * 2.0f + 1.0f);
+                if (relCamPos.y <= wb.Position.y + nearSurfaceMargin) {
+                    return true;
+                }
+                glm::vec3 bMin{};
+                glm::vec3 bMax{};
+                if (wb.Kind == RenderWaterBodyKind::Ocean ||
+                    !std::isfinite(wb.BoundsMin.x) || !std::isfinite(wb.BoundsMax.x) ||
+                    wb.BoundsMin.x > wb.BoundsMax.x ||
+                    wb.BoundsMin.y > wb.BoundsMax.y ||
+                    wb.BoundsMin.z > wb.BoundsMax.z) {
+                    const float r = std::clamp(wb.ClipmapRadiusMeters, 64.0f, 32768.0f);
+                    const float depth = (std::max)(wb.DepthMeters, 16.0f);
+                    bMin = glm::vec3(relCamPos.x - r, wb.Position.y - depth, relCamPos.z - r);
+                    bMax = glm::vec3(relCamPos.x + r, wb.Position.y + wb.SwellAmplitude + 2.0f, relCamPos.z + r);
+                } else {
+                    bMin = wb.BoundsMin - glm::vec3(2.0f, 2.0f, 2.0f);
+                    bMax = wb.BoundsMax + glm::vec3(2.0f, wb.SwellAmplitude + 2.0f, 2.0f);
+                }
+                glm::vec4 clips[8]{};
+                for (uint32_t i = 0u; i < 8u; ++i) {
+                    clips[i] = viewProjZO * glm::vec4(
+                        (i & 1u) ? bMax.x : bMin.x,
+                        (i & 2u) ? bMax.y : bMin.y,
+                        (i & 4u) ? bMax.z : bMin.z,
+                        1.0f);
+                    for (int c = 0; c < 4; ++c) {
+                        if (!std::isfinite(clips[i][c])) return true;
+                    }
+                }
+                for (int plane = 0; plane < 6; ++plane) {
+                    bool allOutside = true;
+                    for (const auto& p : clips) {
+                        const float v = (plane == 0) ? (p.x + p.w) :
+                                        (plane == 1) ? (p.w - p.x) :
+                                        (plane == 2) ? (p.y + p.w) :
+                                        (plane == 3) ? (p.w - p.y) :
+                                        (plane == 4) ? p.z : (p.w - p.z);
+                        if (v >= 0.0f) {
+                            allOutside = false;
+                            break;
+                        }
+                    }
+                    if (allOutside) return false;
+                }
+                return true;
+            };
+
             auto& water = s.water;
             water = {};
             const RenderWaterBody* primaryWater = nullptr;
@@ -452,8 +503,13 @@ namespace Kite {
             const glm::vec3 relCamPos = world.HasViewOrigin
                 ? camera.MakeRelativeToOrigin(world.ViewOriginD).GetPosition()
                 : camera.GetPosition();
+            const bool frustumSkipWater = !base.CaptureActive && !base.PlanarActive &&
+                settings.WaterDebugView == WaterDebugViewMode::None;
             for (const auto& wb : world.WaterBodies) {
                 if ((wb.Flags & RenderWaterFlags::Visible) == 0u) continue;
+                if (frustumSkipWater && !isWaterBodyPotentiallyVisible(wb, inputs.viewProjZO, relCamPos)) {
+                    continue;
+                }
                 const glm::vec3 d = wb.Position - relCamPos;
                 const float dSq = glm::dot(d, d);
                 if (!primaryWater || dSq < bestWaterDistSq) {

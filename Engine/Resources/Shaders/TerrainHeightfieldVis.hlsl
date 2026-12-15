@@ -314,7 +314,7 @@ void EvaluateTerrainSurfaceData(
         albL[k] = float3(0.0, 0.0, 0.0);
         nrmL[k] = float3(0.0, 0.0, 1.0);
         ormL[k] = float4(1.0, 0.80, 0.0, 0.5);
-        if (topW[k] <= 0.001) continue;
+        if (topW[k] <= 0.01) continue;
 
         uint li2 = topIdx[k];
         float layerF = float(li2);
@@ -372,20 +372,20 @@ void EvaluateTerrainSurfaceData(
             float2 dYFar = float2(dY.x * c37 - dY.z * s37, dY.x * s37 + dY.z * c37) * fs;
             float3 aF = g_AlbedoArray.SampleGrad(g_AnisoWrap, float3(uvFarRot, layerF), dXFar, dYFar).rgb;
             aS = lerp(aS, aF, farBlend * 0.78);
-            if (hasNrmArr) {
+            if (hasNrmArr && topW[k] >= 0.08) {
                 float2 nFxy = g_NormalArray.SampleGrad(g_AnisoWrap, float3(uvFarRot, layerF), dXFar, dYFar).xy * 2.0 - 1.0;
                 float2 nFrot = float2(nFxy.x * c37 + nFxy.y * s37, -nFxy.x * s37 + nFxy.y * c37);
                 float nFz = sqrt(saturate(1.0 - dot(nFrot, nFrot)));
                 float3 nTF = normalize(float3(nFrot, max(nFz, 1e-4)));
                 nTS = normalize(lerp(nTS, nTF, farBlend * 0.78));
             }
-            if (hasOrmArr) {
+            if (hasOrmArr && topW[k] >= 0.08) {
                 float4 oF = g_ORMArray.SampleGrad(g_AnisoWrap, float3(uvFarRot, layerF), dXFar, dYFar);
                 oS = lerp(oS, oF, farBlend * 0.78);
             }
         }
         float macroBlend = smoothstep(75.0, 260.0, camDist) * 0.45;
-        if (hasAlbArr && macroBlend > 0.01) {
+        if (hasAlbArr && macroBlend > 0.01 && topW[k] >= 0.08) {
             const float c73 = 0.2923717;
             const float s73 = 0.9563048;
             float ms = fs * 0.28;
@@ -397,11 +397,11 @@ void EvaluateTerrainSurfaceData(
             aS = lerp(aS, aM, macroBlend);
         }
 
-        if (hasAlbArr && useTri) {
+        if (hasAlbArr && useTri && topW[k] >= 0.05 && camDist < 350.0) {
             float3 ax = g_AlbedoArray.SampleGrad(g_AnisoWrap, float3(uvTriX, layerF), dX.zy * ts, dY.zy * ts).rgb;
             float3 az = g_AlbedoArray.SampleGrad(g_AnisoWrap, float3(uvTriZ, layerF), dX.xy * ts, dY.xy * ts).rgb;
             aS = ax * triW.x + aS * triW.y + az * triW.z;
-            if (hasNrmArr) {
+            if (hasNrmArr && topW[k] >= 0.10 && camDist < 140.0) {
                 float2 nxRaw = g_NormalArray.SampleGrad(g_AnisoWrap, float3(uvTriX, layerF), dX.zy * ts, dY.zy * ts).xy * 2.0 - 1.0;
                 float2 nzRaw = g_NormalArray.SampleGrad(g_AnisoWrap, float3(uvTriZ, layerF), dX.xy * ts, dY.xy * ts).xy * 2.0 - 1.0;
                 float3 nxN = normalize(float3(nxRaw, max(sqrt(saturate(1.0 - dot(nxRaw, nxRaw))), 1e-4)));
@@ -412,7 +412,7 @@ void EvaluateTerrainSurfaceData(
                 float3 rnmRes = normalize(rnmT * dot(rnmT, rnmU) / max(rnmT.z, 1e-4) - rnmU);
                 nTS = normalize(lerp(rnmRes, nTS, triW.y));
             }
-            if (hasOrmArr) {
+            if (hasOrmArr && topW[k] >= 0.10 && camDist < 140.0) {
                 float4 ox = g_ORMArray.SampleGrad(g_AnisoWrap, float3(uvTriX, layerF), dX.zy * ts, dY.zy * ts);
                 float4 oz = g_ORMArray.SampleGrad(g_AnisoWrap, float3(uvTriZ, layerF), dX.xy * ts, dY.xy * ts);
                 oS = ox * triW.x + oS * triW.y + oz * triW.z;
@@ -430,7 +430,7 @@ void EvaluateTerrainSurfaceData(
     float hbSum = 0.0;
     float hcEff = lerp(0.55, 0.22, smoothstep(120.0, 420.0, camDist));
     [unroll] for (int j = 0; j < 4; ++j) {
-        hb[j] = (topW[j] > 0.001)
+        hb[j] = (topW[j] > 0.01)
             ? (topW[j] * exp2(clamp((ormL[j].a - maxH) * hcEff * 8.0, -7.0, 0.0)))
             : 0.0;
         hbSum += hb[j];

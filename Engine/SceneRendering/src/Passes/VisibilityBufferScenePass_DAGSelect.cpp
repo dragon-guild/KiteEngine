@@ -104,11 +104,13 @@ namespace Kite::Passes {
                 !HasUnresolvedGraphResourceWarnings(*mgGen, matRec.GraphTextureOverrides, matRec.ProceduralTextureOverrides);
             if (isSpecializedGraphSlot) {
                 const uint32_t h32 = mgGen->Native->VisMaterialEvalLayoutHash32;
+                const bool wantWPO = mgGen->Native->HasVisWPOPass;
                 uint32_t slot = UINT32_MAX;
                 for (uint32_t w = 0u; w < kMaxActiveWPOPassSlots; ++w) {
                     if ((m_Owner->m_DeclaredWPOMask & (1u << w)) != 0u) {
                         if (m_Owner->m_ActiveWPOSlots[w].LayoutHash32 == h32 &&
-                            m_Owner->m_ActiveWPOSlots[w].Cull == cull) {
+                            m_Owner->m_ActiveWPOSlots[w].Cull == cull &&
+                            m_Owner->m_ActiveWPOSlots[w].EnableWPO == wantWPO) {
                             slot = w;
                             break;
                         }
@@ -123,8 +125,9 @@ namespace Kite::Passes {
                     m_Owner->m_ActiveWPOSlots[slot] = {
                         h32,
                         cull,
-                        mgGen->Native->HasVisWPOPass ? mgGen->Native->VisWPORasterVSBytecode : RHI::RHIShaderBytecode{},
-                        mgGen->Native->HasVisWPOPass ? mgGen->Native->VisWPOMeshMSBytecode : RHI::RHIShaderBytecode{},
+                        wantWPO,
+                        wantWPO ? mgGen->Native->VisWPORasterVSBytecode : RHI::RHIShaderBytecode{},
+                        wantWPO ? mgGen->Native->VisWPOMeshMSBytecode : RHI::RHIShaderBytecode{},
                         (surf == SurfaceType::Cutout) ? mgGen->Native->VisCutoutGraphPSBytecode : RHI::RHIShaderBytecode{},
                         (surf == SurfaceType::Cutout) ? mgGen->Native->VisCutoutMeshGraphPSBytecode : RHI::RHIShaderBytecode{}
                     };
@@ -361,7 +364,8 @@ namespace Kite::Passes {
                     for (uint32_t w = 0u; w < kMaxActiveWPOPassSlots; ++w) {
                         if ((m_Owner->m_DeclaredWPOMask & (1u << w)) != 0u &&
                             m_Owner->m_ActiveWPOSlots[w].LayoutHash32 == h32 &&
-                            m_Owner->m_ActiveWPOSlots[w].Cull == item.CullMode) {
+                            m_Owner->m_ActiveWPOSlots[w].Cull == item.CullMode &&
+                            m_Owner->m_ActiveWPOSlots[w].EnableWPO == itemHasWPO) {
                             wpoSlot = w;
                             break;
                         }

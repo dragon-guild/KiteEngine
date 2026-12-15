@@ -67,6 +67,7 @@ namespace Kite::Passes {
         SceneLighting Lighting{};
         glm::mat4 UnjitteredViewProjZO{ 1.0f };
         uint32_t* DispatchCount = nullptr;
+        bool CameraCut = false;
     };
 
     class VolumetricCloudPass {
@@ -127,8 +128,8 @@ namespace Kite::Passes {
                                 bool enabled, const glm::vec3& cameraPos, const RenderVolumetricClouds& vc,
                                 glm::vec4& outShadowParams,
                                 RHI::RHITexture*& outCurrTex, RHI::RHITexture*& outPrevTex, bool& outHasHistory);
-        void SetFrameInputs(const VolumetricCloudFrameBinding& binding) { m_Frame = binding; }
-        void ClearFrameInputs() { m_Frame.reset(); }
+        void SetFrameInputs(const VolumetricCloudFrameBinding& binding);
+        void ClearFrameInputs() { m_Frame.reset(); m_WindUploadedThisFrame = false; }
         void StampCompletion(RHI::RHICompletionToken token);
 
         CloudShadowStagePass& CloudShadowStage() { return m_ShadowStage; }
@@ -152,12 +153,29 @@ namespace Kite::Passes {
             glm::mat4 PrevViewProjZO{ 1.0f };
         };
 
+        struct CloudShadowCacheKey {
+            bool Valid = false;
+            uint64_t ViewKey = 0ull;
+            uint32_t LastRenderFrame = 0u;
+            glm::vec3 SunDir{ 0.0f };
+            glm::vec2 OriginXZ{ 0.0f };
+            float Extent = 0.0f;
+            float Coverage = 0.0f;
+            float Density = 0.0f;
+            float Altitude = 0.0f;
+            float Thickness = 0.0f;
+            float DetailScale = 0.0f;
+            float ShadowIntensity = 0.0f;
+            float WindSpeed = 0.0f;
+        };
+
         bool CompileShaders(const RHI::RHIDevice& device);
         bool CreatePipelineLayouts();
         bool CreatePipelines();
         bool CreatePersistentTextures();
         bool EnsureDescriptorSets();
         nri::Pipeline* GetOrCreateCompositePipeline(nri::Format colorFormat);
+        bool ShouldRenderCloudShadow(const VolumetricCloudFrameBinding& b, CloudShadowCacheKey& outKey) const;
         RHIVolumetricCloudConstants BuildConstants(const VolumetricCloudFrameBinding& b) const;
 
         RHI::RHIPipelineLayout m_ShadowLayout;
@@ -191,6 +209,10 @@ namespace Kite::Passes {
         bool m_ActiveHasHistory = false;
         glm::mat4 m_ActivePrevViewProj{ 1.0f };
         uint32_t m_ActiveFrameIndex = 0u;
+
+        CloudShadowCacheKey m_CloudShadowCache{};
+        bool m_RenderCloudShadowThisFrame = true;
+        bool m_WindUploadedThisFrame = false;
 
         std::optional<VolumetricCloudFrameBinding> m_Frame;
         bool m_Initialized = false;

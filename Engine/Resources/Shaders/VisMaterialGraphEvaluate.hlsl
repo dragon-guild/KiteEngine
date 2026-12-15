@@ -482,7 +482,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     float4 wPos1 = KiteInstanceTransformPoint(inst, v1.Position);
     float4 wPos2 = KiteInstanceTransformPoint(inst, v2.Position);
 #ifdef KITE_MATERIAL_GRAPH_HAS_WPO
-    {
+    if ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_HAS_WPO) != 0u) {
         float3 camPosWPO = (length(u_CameraPosition.xyz) > 0.001) ? u_CameraPosition.xyz : u_ResolveCameraPosAndHDR.xyz;
         float4 instBounds = float4((inst.LocalBoundsMaxAndPad.xyz - inst.LocalBoundsMinAndScale.xyz) * 0.5, max(inst.WorldBoundsSphere.w, 0.001));
         float  instRand = KiteHashInstanceRandom(inst.IdentityAndGeneration.xy);
@@ -786,7 +786,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         float4 prevW1 = KiteInstanceTransformPrevPoint(inst, prevLocal1);
         float4 prevW2 = KiteInstanceTransformPrevPoint(inst, prevLocal2);
 #ifdef KITE_MATERIAL_GRAPH_HAS_WPO
-        {
+        if ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_HAS_WPO) != 0u) {
             float3 prevCamPosWPO = (length(u_CameraPosition.xyz) > 0.001) ? u_CameraPosition.xyz : u_ResolveCameraPosAndHDR.xyz;
             float4 prevInstBounds = float4((inst.LocalBoundsMaxAndPad.xyz - inst.LocalBoundsMinAndScale.xyz) * 0.5, max(inst.WorldBoundsSphere.w, 0.001));
             float  prevInstRand = KiteHashInstanceRandom(inst.IdentityAndGeneration.xy);

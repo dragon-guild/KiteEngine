@@ -469,6 +469,7 @@ namespace Kite::Passes {
         struct ActiveWPOSlot {
             uint32_t LayoutHash32 = 0u;
             CullMode Cull = CullMode::None;
+            bool EnableWPO = false;
             RHI::RHIShaderBytecode WPOVS;
             RHI::RHIShaderBytecode WPOMS;
             RHI::RHIShaderBytecode CutoutPS;

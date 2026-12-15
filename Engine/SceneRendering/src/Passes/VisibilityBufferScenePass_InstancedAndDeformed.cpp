@@ -14,6 +14,8 @@ namespace Kite::Passes {
     using namespace Kite::Passes::Detail;
 
     namespace {
+        constexpr float kInstancedWPODisableDistanceM = 52.0f;
+
         CullMode ResolveGraphCullMode(const MaterialGraphReadyGeneration& gen,
                                       std::span<const RenderGraphTextureOverride> texOverrides,
                                       std::span<const RenderProceduralTextureOverride> procOverrides) {
@@ -107,7 +109,13 @@ namespace Kite::Passes {
         auto& dev = RHIDevice::Get();
         m_ScratchGraphFingerprints.clear();
         auto& tmpGraphFingerprints = m_ScratchGraphFingerprints;
-        std::unordered_map<uint64_t, std::vector<const RenderMaterialData*>> seenMats;
+        const glm::vec3 camPos = context.Camera ? context.Camera->GetPosition() : glm::vec3(0.0f);
+        const bool disableBatchCull = b.FrameState->CaptureActive || b.FrameState->PlanarActive || !context.Camera;
+        struct SeenInstancedMat {
+            const RenderMaterialData* Ptr = nullptr;
+            bool DisableWPO = false;
+        };
+        std::unordered_map<uint64_t, std::vector<SeenInstancedMat>> seenMats;
         seenMats.reserve(16u);
 
         for (const auto& batch : context.World->InstancedBatches) {
@@ -118,17 +126,20 @@ namespace Kite::Passes {
             const auto& matRec = batch.Material;
             if (matRec.UseCustomShader && !matRec.UseMaterialGraph) continue;
 
-            const uint64_t matKeyHash = HashRenderMaterialDataKey(matRec);
+            const bool disableWPO = !disableBatchCull &&
+                !IsInstancedBatchWithinDistance(batch, camPos, b.ViewOriginD, kInstancedWPODisableDistanceM);
+            const uint64_t matKeyHash = HashRenderMaterialDataKey(matRec) ^
+                (disableWPO ? 0x9E3779B97F4A7C15ull : 0ull);
             auto& seenBucket = seenMats[matKeyHash];
             bool alreadyConfigured = false;
-            for (const auto* prevPtr : seenBucket) {
-                if (RenderMaterialDataKeyEquals(*prevPtr, matRec)) {
+            for (const auto& prev : seenBucket) {
+                if (prev.DisableWPO == disableWPO && RenderMaterialDataKeyEquals(*prev.Ptr, matRec)) {
                     alreadyConfigured = true;
                     break;
                 }
             }
             if (alreadyConfigured) continue;
-            seenBucket.push_back(&matRec);
+            seenBucket.push_back({ &matRec, disableWPO });
 
             SurfaceType surf = SurfaceType::Opaque;
             CullMode cull = CullMode::None;
@@ -153,11 +164,14 @@ namespace Kite::Passes {
 
             if (surf != SurfaceType::Opaque && surf != SurfaceType::Cutout) continue;
 
+            const bool useWPO = !disableWPO &&
+                mgGen && mgGen->DeviceEpoch == dev.GetEpoch() && mgGen->Native &&
+                mgGen->Native->HasVisWPOPass && mgGen->Native->VisWPORasterVSBytecode.IsValid();
             const bool isSpecializedGraphSlot =
                 matRec.UseMaterialGraph &&
                 mgGen && mgGen->DeviceEpoch == dev.GetEpoch() && mgGen->Native &&
                 mgGen->Native->HasVisMaterialEvalPass &&
-                ((mgGen->Native->HasVisWPOPass && mgGen->Native->VisWPORasterVSBytecode.IsValid()) ||
+                (useWPO ||
                  (surf == SurfaceType::Cutout && mgGen->Native->HasVisCutoutPass &&
                   mgGen->Native->VisCutoutGraphPSBytecode.IsValid())) &&
                 mgGen->Program.Graph.Warnings.empty() &&
@@ -169,7 +183,8 @@ namespace Kite::Passes {
                 for (uint32_t w = 0u; w < kMaxActiveWPOPassSlots; ++w) {
                     if ((m_DeclaredWPOMask & (1u << w)) != 0u) {
                         if (m_ActiveWPOSlots[w].LayoutHash32 == h32 &&
-                            m_ActiveWPOSlots[w].Cull == cull) {
+                            m_ActiveWPOSlots[w].Cull == cull &&
+                            m_ActiveWPOSlots[w].EnableWPO == useWPO) {
                             slot = w;
                             break;
                         }
@@ -185,8 +200,9 @@ namespace Kite::Passes {
                     m_ActiveWPOSlots[slot] = {
                         h32,
                         cull,
-                        mgGen->Native->HasVisWPOPass ? mgGen->Native->VisWPORasterVSBytecode : RHI::RHIShaderBytecode{},
-                        mgGen->Native->HasVisWPOPass ? mgGen->Native->VisWPOMeshMSBytecode : RHI::RHIShaderBytecode{},
+                        useWPO,
+                        useWPO ? mgGen->Native->VisWPORasterVSBytecode : RHI::RHIShaderBytecode{},
+                        useWPO ? mgGen->Native->VisWPOMeshMSBytecode : RHI::RHIShaderBytecode{},
                         (surf == SurfaceType::Cutout) ? mgGen->Native->VisCutoutGraphPSBytecode : RHI::RHIShaderBytecode{},
                         (surf == SurfaceType::Cutout) ? mgGen->Native->VisCutoutMeshGraphPSBytecode : RHI::RHIShaderBytecode{}
                     };
@@ -236,6 +252,7 @@ namespace Kite::Passes {
 
         struct PreparedInstancedMatCacheEntry {
             const RenderMaterialData* KeyPtr = nullptr;
+            bool DisableWPO = false;
             bool Eligible = false;
             bool IsVisBindlessGraph = false;
             uint32_t WpoSlot = UINT32_MAX;
@@ -267,11 +284,14 @@ namespace Kite::Passes {
                 continue;
             }
 
-            const uint64_t matKeyHash = HashRenderMaterialDataKey(matRec);
+            const bool disableWPO = !disableBatchCull &&
+                !IsInstancedBatchWithinDistance(batch, camPos, b.ViewOriginD, kInstancedWPODisableDistanceM);
+            const uint64_t matKeyHash = HashRenderMaterialDataKey(matRec) ^
+                (disableWPO ? 0x9E3779B97F4A7C15ull : 0ull);
             auto& matBucket = preparedMatCache[matKeyHash];
             const PreparedInstancedMatCacheEntry* cachedMat = nullptr;
             for (const auto& entry : matBucket) {
-                if (RenderMaterialDataKeyEquals(*entry.KeyPtr, matRec)) {
+                if (entry.DisableWPO == disableWPO && RenderMaterialDataKeyEquals(*entry.KeyPtr, matRec)) {
                     cachedMat = &entry;
                     break;
                 }
@@ -382,7 +402,7 @@ namespace Kite::Passes {
             const bool isCutoutEligible = (elig == MaterialVisibilityEligibility::EligibleBuiltInCutout) && cutoutRasterReady;
 
             uint32_t wpoSlot = UINT32_MAX;
-            const bool itemHasWPO =
+            const bool itemHasWPO = !disableWPO &&
                 (elig == MaterialVisibilityEligibility::EligibleSupportedMaterialGraph) &&
                 mgGen && mgGen->Native && mgGen->Native->HasVisWPOPass;
             const bool itemIsCutoutGraph =
@@ -403,7 +423,8 @@ namespace Kite::Passes {
                     for (uint32_t w = 0u; w < kMaxActiveWPOPassSlots; ++w) {
                         if ((m_DeclaredWPOMask & (1u << w)) != 0u &&
                             m_ActiveWPOSlots[w].LayoutHash32 == h32 &&
-                            m_ActiveWPOSlots[w].Cull == batchCull) {
+                            m_ActiveWPOSlots[w].Cull == batchCull &&
+                            m_ActiveWPOSlots[w].EnableWPO == itemHasWPO) {
                             wpoSlot = w;
                             break;
                         }
@@ -422,7 +443,7 @@ namespace Kite::Passes {
                    batchSurfType == SurfaceType::Cutout && !itemIsCutoutGraph) ||
                   (wpoSlot == UINT32_MAX && (m_DeclaredCullMask & (1u << cullIdx)) == 0u));
             if (!matEligible) {
-                matBucket.push_back({ &matRec, false });
+                matBucket.push_back({ &matRec, disableWPO, false });
                 ++fallbackCount;
                 continue;
             }
@@ -493,7 +514,7 @@ namespace Kite::Passes {
                     reg, native.VisMaterialEvalLayoutHash32, graphAlphaCutoff, texFlags,
                     std::move(paramBlock), reliefRec, gpRec);
                 if (!matHandle.IsValid()) {
-                    matBucket.push_back({ &matRec, false });
+                    matBucket.push_back({ &matRec, disableWPO, false });
                     ++fallbackCount;
                     continue;
                 }
@@ -597,7 +618,7 @@ namespace Kite::Passes {
                 if (!matHandle.IsValid()) {
                     matHandle = reg.RegisterMaterialRecord(gpRec, reliefRec);
                     if (!matHandle.IsValid()) {
-                        matBucket.push_back({ &matRec, false });
+                        matBucket.push_back({ &matRec, disableWPO, false });
                         ++fallbackCount;
                         continue;
                     }
@@ -617,10 +638,11 @@ namespace Kite::Passes {
                 static_cast<uint8_t>(batchCull == CullMode::None ? 1u : 0u),
                 1u,
                 static_cast<uint8_t>(batchSurfType == SurfaceType::Cutout ? 1u : 0u),
-                static_cast<uint8_t>(wpoSlot != UINT32_MAX ? 1u : 0u)
+                static_cast<uint8_t>(itemHasWPO ? 1u : 0u)
             };
             matBucket.push_back({
                 &matRec,
+                disableWPO,
                 true,
                 isVisBindlessGraphMat,
                 wpoSlot,

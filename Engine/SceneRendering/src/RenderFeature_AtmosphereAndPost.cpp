@@ -167,7 +167,8 @@ namespace Kite {
                             ctx.Settings,
                             fs ? fs->Lighting.Scene : SceneLighting{},
                             bs->UnjitteredViewProjZO,
-                            dispatchPtr
+                            dispatchPtr,
+                            view.CameraCut
                         });
                     }
 

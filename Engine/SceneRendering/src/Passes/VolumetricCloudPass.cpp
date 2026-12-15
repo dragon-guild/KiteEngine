@@ -101,6 +101,9 @@ namespace Kite::Passes {
         m_ActiveHistory = nullptr;
         m_LinearClampSampler.Shutdown();
         m_RootSignatureDwords = 0u;
+        m_CloudShadowCache = {};
+        m_RenderCloudShadowThisFrame = true;
+        m_WindUploadedThisFrame = false;
         m_Initialized = false;
     }
 
@@ -326,6 +329,9 @@ namespace Kite::Passes {
         shadowUp.planes = nri::PlaneBits::COLOR;
         shadowUp.after = { nri::AccessBits::SHADER_RESOURCE, nri::Layout::SHADER_RESOURCE, nri::StageBits::ALL };
 
+        m_CloudShadowCache = {};
+        m_RenderCloudShadowThisFrame = true;
+        m_WindUploadedThisFrame = false;
         return RHIDevice::Get().UploadData(&shadowUp, 1u, nullptr, 0u) == nri::Result::SUCCESS &&
                UploadTextureSinglePixel(m_FallbackWhiteShadow, &kWhiteR8, 1u, nri::StageBits::ALL) &&
                UploadTextureSinglePixel(m_FallbackWhite2D, kWhiteHalf, 8u, nri::StageBits::ALL) &&
@@ -418,6 +424,69 @@ namespace Kite::Passes {
         outHasHistory = m_ActiveHasHistory;
     }
 
+    void VolumetricCloudPass::SetFrameInputs(const VolumetricCloudFrameBinding& binding) {
+        m_Frame = binding;
+        m_WindUploadedThisFrame = false;
+        if (binding.Enabled && binding.RunShadowMap) {
+            CloudShadowCacheKey key{};
+            m_RenderCloudShadowThisFrame = ShouldRenderCloudShadow(binding, key);
+        } else {
+            m_RenderCloudShadowThisFrame = false;
+        }
+    }
+
+    bool VolumetricCloudPass::ShouldRenderCloudShadow(const VolumetricCloudFrameBinding& b, CloudShadowCacheKey& outKey) const {
+        if (!b.World || !b.Camera) {
+            return true;
+        }
+        const auto& vc = b.World->VolumetricClouds;
+        const auto& sky = b.World->Skybox;
+        glm::vec3 sunDir = (b.World->DirectionalLight && sky.SyncWithSun)
+            ? b.Lighting.SunDirection
+            : glm::vec3(sky.SunDirection);
+        const float sunLenSq = glm::dot(sunDir, sunDir);
+        sunDir = (sunLenSq > 1e-6f) ? (sunDir / std::sqrt(sunLenSq)) : glm::vec3(0.0f, 1.0f, 0.0f);
+
+        const glm::vec3 camPos = b.Camera->GetPosition();
+        const float extent = (std::max)(vc.ShadowExtentMeters, 500.0f);
+        const float texelM = extent / static_cast<float>(kCloudShadowMapResolution);
+        const float originX = std::floor((camPos.x - extent * 0.5f) / texelM) * texelM;
+        const float originZ = std::floor((camPos.z - extent * 0.5f) / texelM) * texelM;
+
+        outKey.ViewKey = b.ViewKey;
+        outKey.SunDir = sunDir;
+        outKey.OriginXZ = { originX, originZ };
+        outKey.Extent = extent;
+        outKey.Coverage = std::clamp(vc.Coverage, 0.0f, 1.0f);
+        outKey.Density = (std::max)(vc.Density, 0.0f);
+        outKey.Altitude = (std::max)(vc.BottomAltitudeKm, 0.1f);
+        outKey.Thickness = (std::max)(vc.TopAltitudeKm, outKey.Altitude + 0.25f);
+        outKey.DetailScale = std::clamp(vc.DetailErosion, 0.0f, 1.0f);
+        outKey.ShadowIntensity = std::clamp(vc.ShadowIntensity, 0.0f, 1.0f);
+        outKey.WindSpeed = (std::max)(vc.WindSpeedScale, 0.0f);
+
+        if (!m_CloudShadowCache.Valid || b.CameraCut ||
+            m_CloudShadowCache.ViewKey != b.ViewKey ||
+            m_ActiveFrameIndex <= 2u ||
+            m_ActiveFrameIndex < m_CloudShadowCache.LastRenderFrame ||
+            (m_ActiveFrameIndex - m_CloudShadowCache.LastRenderFrame) >= 3u) {
+            return true;
+        }
+        if (glm::dot(outKey.SunDir, m_CloudShadowCache.SunDir) < 0.9995f ||
+            glm::length(outKey.OriginXZ - m_CloudShadowCache.OriginXZ) > 1.0f) {
+            return true;
+        }
+        const auto diffGt = [](float a, float bVal) { return std::abs(a - bVal) > 1e-4f; };
+        return diffGt(outKey.Extent, m_CloudShadowCache.Extent) ||
+               diffGt(outKey.Coverage, m_CloudShadowCache.Coverage) ||
+               diffGt(outKey.Density, m_CloudShadowCache.Density) ||
+               diffGt(outKey.Altitude, m_CloudShadowCache.Altitude) ||
+               diffGt(outKey.Thickness, m_CloudShadowCache.Thickness) ||
+               diffGt(outKey.DetailScale, m_CloudShadowCache.DetailScale) ||
+               diffGt(outKey.ShadowIntensity, m_CloudShadowCache.ShadowIntensity) ||
+               diffGt(outKey.WindSpeed, m_CloudShadowCache.WindSpeed);
+    }
+
     RHIVolumetricCloudConstants VolumetricCloudPass::BuildConstants(const VolumetricCloudFrameBinding& b) const {
         RHIVolumetricCloudConstants c{};
         if (!b.World || !b.Camera) return c;
@@ -481,6 +550,9 @@ namespace Kite::Passes {
         if (!m_Owner->m_Frame.has_value() || !m_Owner->m_Frame->Enabled || !m_Owner->m_Frame->RunShadowMap) {
             return { RenderPassStatus::Disabled, "CloudShadowMap: disabled" };
         }
+        if (!m_Owner->m_RenderCloudShadowThisFrame) {
+            return { RenderPassStatus::Disabled, "CloudShadowMap: amortized cache hit" };
+        }
         if (!m_Owner->IsInitialized()) {
             return RenderPassResult::Failed("CloudShadowMap: GPU resources not initialized");
         }
@@ -489,7 +561,10 @@ namespace Kite::Passes {
     }
 
     void VolumetricCloudPass::CloudShadowStagePass::Declare(RenderGraph& graph) {
-        if (!m_Owner->m_Frame.has_value() || !m_Owner->m_Frame->Enabled || !m_Owner->m_Frame->RunShadowMap) return;
+        if (!m_Owner->m_Frame.has_value() || !m_Owner->m_Frame->Enabled ||
+            !m_Owner->m_Frame->RunShadowMap || !m_Owner->m_RenderCloudShadowThisFrame) {
+            return;
+        }
         const auto& b = *m_Owner->m_Frame;
         if (b.CloudShadowMapRes == UINT32_MAX) return;
         graph.AddPass("CloudShadowMap", {
@@ -514,6 +589,7 @@ namespace Kite::Passes {
             std::memcpy(windBytes, &m_Owner->m_Frame->World->Wind, sizeof(RenderWindEnvironment));
             windBuf->UpdateData(windBytes, kAlignedWindBytes);
         }
+        m_Owner->m_WindUploadedThisFrame = true;
         if (context.Graph && !context.Graph->DeclareRead("CloudShadowMap", windBuf->GetCBV())) {
             return RenderPassResult::Failed("CloudShadowMap: wind CB read declaration failed");
         }
@@ -553,7 +629,15 @@ namespace Kite::Passes {
         cmd.SetRootDescriptor(1u, windBuf->GetCBV());
         cmd.Draw(3u, 1u, 0u, 0u);
         m_Recorder.EndRendering();
-        return cmd.IsRecording() ? RenderPassResult{} : RenderPassResult::Failed("CloudShadowMap: draw failed");
+        if (cmd.IsRecording()) {
+            CloudShadowCacheKey key{};
+            (void)m_Owner->ShouldRenderCloudShadow(*m_Owner->m_Frame, key);
+            key.Valid = true;
+            key.LastRenderFrame = m_Owner->m_ActiveFrameIndex;
+            m_Owner->m_CloudShadowCache = key;
+            return RenderPassResult{};
+        }
+        return RenderPassResult::Failed("CloudShadowMap: draw failed");
     }
 
     void VolumetricCloudPass::CloudShadowStagePass::Finalize(const RenderPassContext&, const RenderPassResult&) {
@@ -630,7 +714,7 @@ namespace Kite::Passes {
             return RenderPassResult::Failed("VolumetricClouds: uniform prepare failed");
         }
         auto* windBuf = m_Owner->m_WindConstantRing.GetActiveBuffer();
-        if (!windBuf || !windBuf->GetCBV()) {
+        if (!m_Owner->m_WindUploadedThisFrame || !windBuf || !windBuf->GetCBV()) {
             windBuf = m_Owner->m_WindConstantRing.AcquireIdle();
             if (!windBuf || !windBuf->GetCBV()) {
                 return RenderPassResult::Failed("VolumetricClouds: wind CB unavailable");
@@ -640,6 +724,7 @@ namespace Kite::Passes {
                 std::memcpy(windBytes.data(), &m_Owner->m_Frame->World->Wind, sizeof(RenderWindEnvironment));
                 windBuf->UpdateData(windBytes.data(), windBytes.size());
             }
+            m_Owner->m_WindUploadedThisFrame = true;
         }
         if (context.Graph) {
             if (!context.Graph->DeclareRead("VolumetricClouds", windBuf->GetCBV()) ||

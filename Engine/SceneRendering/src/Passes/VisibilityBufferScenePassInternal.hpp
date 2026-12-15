@@ -101,6 +101,25 @@ namespace Kite::Passes::Detail {
             return true;
         }
 
+        inline bool IsInstancedBatchWithinDistance(const RenderInstancedBatch& batch,
+                                                   const glm::vec3& camPos,
+                                                   const glm::dvec3& viewOriginD,
+                                                   float maxDist) noexcept {
+            if (!std::isfinite(batch.BoundsMin.x) || !std::isfinite(batch.BoundsMin.y) || !std::isfinite(batch.BoundsMin.z) ||
+                !std::isfinite(batch.BoundsMax.x) || !std::isfinite(batch.BoundsMax.y) || !std::isfinite(batch.BoundsMax.z) ||
+                batch.BoundsMin.x > batch.BoundsMax.x ||
+                batch.BoundsMin.y > batch.BoundsMax.y ||
+                batch.BoundsMin.z > batch.BoundsMax.z) {
+                return true;
+            }
+            const glm::vec3 originShift = glm::vec3(viewOriginD);
+            const glm::vec3 relMin = batch.BoundsMin - originShift;
+            const glm::vec3 relMax = batch.BoundsMax - originShift;
+            const glm::vec3 closest = glm::clamp(camPos, relMin, relMax);
+            const glm::vec3 delta = camPos - closest;
+            return glm::dot(delta, delta) <= (maxDist * maxDist);
+        }
+
         inline uint64_t HashBindlessMaterialContent(const GPUBindlessMaterialRecord& rec,
                                                     const GPUMaterialReliefRecord& relief = {}) {
             // Hash first 124 bytes (excluding TextureIndices1AndMeta.w which carries slot generation) + relief record.
