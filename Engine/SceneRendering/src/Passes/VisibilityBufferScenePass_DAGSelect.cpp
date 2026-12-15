@@ -45,12 +45,26 @@ namespace Kite::Passes {
         m_Owner->m_HiZBuilderIdx = 1u;
 
         auto& dev = RHIDevice::Get();
-        std::unordered_map<std::string, std::string> tmpGraphFingerprints;
+        m_Owner->m_ScratchGraphFingerprints.clear();
+        auto& tmpGraphFingerprints = m_Owner->m_ScratchGraphFingerprints;
+        std::unordered_map<uint64_t, std::vector<const RenderMaterialData*>> seenConfigureMaterials;
+        seenConfigureMaterials.reserve(32u);
         for (const auto& mi : context.World->Meshes) {
             const auto* meshRec = context.World->FindMeshRecord(mi);
             if (!meshRec || !meshRec->NativeView || !meshRec->NativeView->IsValid()) continue;
             const auto& matRec = context.World->GetMaterialRecord(mi);
             if (matRec.UseCustomShader && !matRec.UseMaterialGraph) continue;
+            const uint64_t matKeyHash = HashRenderMaterialDataKey(matRec);
+            auto& seenBucket = seenConfigureMaterials[matKeyHash];
+            bool alreadyConfigured = false;
+            for (const auto* prevPtr : seenBucket) {
+                if (RenderMaterialDataKeyEquals(*prevPtr, matRec)) {
+                    alreadyConfigured = true;
+                    break;
+                }
+            }
+            if (alreadyConfigured) continue;
+            seenBucket.push_back(&matRec);
             SurfaceType surf = SurfaceType::Opaque;
             CullMode cull = CullMode::None;
             std::shared_ptr<const MaterialGraphReadyGeneration> mgGen;
@@ -169,6 +183,7 @@ namespace Kite::Passes {
         if (!fs.GeometryArena || !fs.GeometryArena->IsValid() || !fs.InstanceSlice.Valid || !fs.InstanceSlice.Buffer) {
             return RenderPassResult::Failed("VisBufferDAGSelect: UnifiedGeometryArena or GPUInstanceStreamSlice unavailable");
         }
+        uint64_t estimatedDagInputs = static_cast<uint64_t>(fs.DrawList.OpaqueQueue.size());
         {
             const uint32_t opaqueCount = static_cast<uint32_t>(fs.DrawList.OpaqueQueue.size());
             uint64_t batchInstEst = 0ull;
@@ -197,6 +212,7 @@ namespace Kite::Passes {
                 static_cast<uint64_t>(opaqueCount) + batchInstEst,
                 static_cast<uint64_t>(opaqueCount)
             });
+            estimatedDagInputs = rawInst;
             const uint32_t instEstimate = static_cast<uint32_t>(
                 std::min<uint64_t>(kClusterDAGMaxInstances, std::max<uint64_t>(8192ull, rawInst)));
             const uint64_t rawClusters = static_cast<uint64_t>(opaqueCount) * 16ull + batchDrawEst;
@@ -229,8 +245,11 @@ namespace Kite::Passes {
         m_Owner->m_ActiveDeformedCullMask = 0u;
         m_Owner->m_ActiveGraphEvaluators.clear();
 
-        std::vector<uint8_t> isMultiSubmeshInstance(std::max<size_t>(1u, fs.InstanceSlice.InstanceCount), 0u);
-        std::vector<uint32_t> firstSubmeshForInstance(std::max<size_t>(1u, fs.InstanceSlice.InstanceCount), UINT32_MAX);
+        auto& isMultiSubmeshInstance = m_Owner->m_ScratchIsMultiSubmesh;
+        auto& firstSubmeshForInstance = m_Owner->m_ScratchFirstSubmesh;
+        const size_t scratchInstCount = std::max<size_t>(1u, fs.InstanceSlice.InstanceCount);
+        isMultiSubmeshInstance.assign(scratchInstCount, 0u);
+        firstSubmeshForInstance.assign(scratchInstCount, UINT32_MAX);
         for (const auto& item : fs.DrawList.OpaqueQueue) {
             uint32_t instIdx = UINT32_MAX;
             if (item.IsSkinned) {
@@ -251,15 +270,19 @@ namespace Kite::Passes {
             }
         }
 
-        std::vector<DAGInstanceInput> dagInputs;
-        std::vector<GPUInstanceBucketPatch> bucketPatches(fs.InstanceSlice.InstanceCount);
-        std::unordered_map<uint64_t, uint8_t> seenInstanceSubmesh;
-        seenInstanceSubmesh.reserve(fs.DrawList.OpaqueQueue.size());
+        auto& dagInputs = m_Owner->m_ScratchDAGInputs;
+        dagInputs.clear();
         const uint32_t maxInstances = m_Owner->m_DAGSelector.GetMaxInstances();
+        dagInputs.reserve(static_cast<size_t>(std::min<uint64_t>(estimatedDagInputs, maxInstances)));
+        auto& bucketPatches = m_Owner->m_ScratchBucketPatches;
+        bucketPatches.assign(fs.InstanceSlice.InstanceCount, GPUInstanceBucketPatch{});
+        auto& seenInstanceSubmesh = m_Owner->m_ScratchSeenInstanceSubmesh;
+        seenInstanceSubmesh.clear();
+        seenInstanceSubmesh.reserve(fs.DrawList.OpaqueQueue.size());
         Kite::Detail::DAGAdmission capacity{maxInstances, m_Owner->m_DAGSelector.GetMaxQueueNodes(),
                                             m_Owner->m_DAGSelector.GetMaxOutputClusters()};
-        struct Group { uint32_t Count = 0; bool Reserved = false, Accepted = false; };
-        std::vector<Group> groups(fs.InstanceSlice.InstanceCount);
+        auto& groups = m_Owner->m_ScratchGroups;
+        groups.assign(fs.InstanceSlice.InstanceCount, InstanceGroupScratch{});
         for (const auto& item : fs.DrawList.OpaqueQueue) {
             const auto& map = item.IsSkinned ? fs.InstanceSlice.WorldSkinToInstanceIndex :
                                                fs.InstanceSlice.WorldMeshToInstanceIndex;

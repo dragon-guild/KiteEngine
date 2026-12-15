@@ -105,7 +105,10 @@ namespace Kite::Passes {
         }
         auto& b = *m_Binding;
         auto& dev = RHIDevice::Get();
-        std::unordered_map<std::string, std::string> tmpGraphFingerprints;
+        m_ScratchGraphFingerprints.clear();
+        auto& tmpGraphFingerprints = m_ScratchGraphFingerprints;
+        std::unordered_map<uint64_t, std::vector<const RenderMaterialData*>> seenMats;
+        seenMats.reserve(16u);
 
         for (const auto& batch : context.World->InstancedBatches) {
             if (!batch.Visible || !batch.EnableNanite || !batch.NativeView || !batch.NativeView->IsValid() ||
@@ -114,6 +117,18 @@ namespace Kite::Passes {
             }
             const auto& matRec = batch.Material;
             if (matRec.UseCustomShader && !matRec.UseMaterialGraph) continue;
+
+            const uint64_t matKeyHash = HashRenderMaterialDataKey(matRec);
+            auto& seenBucket = seenMats[matKeyHash];
+            bool alreadyConfigured = false;
+            for (const auto* prevPtr : seenBucket) {
+                if (RenderMaterialDataKeyEquals(*prevPtr, matRec)) {
+                    alreadyConfigured = true;
+                    break;
+                }
+            }
+            if (alreadyConfigured) continue;
+            seenBucket.push_back(&matRec);
 
             SurfaceType surf = SurfaceType::Opaque;
             CullMode cull = CullMode::None;
@@ -214,9 +229,24 @@ namespace Kite::Passes {
             return {};
         }
 
-        std::unordered_map<std::string, std::string> tmpGraphFingerprints;
+        m_ScratchGraphFingerprints.clear();
+        auto& tmpGraphFingerprints = m_ScratchGraphFingerprints;
         const glm::vec3 camPos = context.Camera ? context.Camera->GetPosition() : glm::vec3(0.0f);
         const bool disableBatchCull = fs.CaptureActive || fs.PlanarActive || !context.Camera;
+
+        struct PreparedInstancedMatCacheEntry {
+            const RenderMaterialData* KeyPtr = nullptr;
+            bool Eligible = false;
+            bool IsVisBindlessGraph = false;
+            uint32_t WpoSlot = UINT32_MAX;
+            uint32_t CullIdx = 0u;
+            uint32_t MatIndex = 0u;
+            uint32_t DagMatFlags = 0u;
+            GPUInstanceBucketPatch Patch{};
+        };
+        std::unordered_map<uint64_t, std::vector<PreparedInstancedMatCacheEntry>> preparedMatCache;
+        preparedMatCache.reserve(16u);
+
         for (size_t bi = 0u; bi < context.World->InstancedBatches.size(); ++bi) {
             if (bi >= fs.InstanceSlice.WorldInstancedBatchRanges.size()) break;
             const auto& batch = context.World->InstancedBatches[bi];
@@ -234,6 +264,48 @@ namespace Kite::Passes {
             const auto& matRec = batch.Material;
             if (matRec.UseCustomShader && !matRec.UseMaterialGraph) {
                 ++fallbackCount;
+                continue;
+            }
+
+            const uint64_t matKeyHash = HashRenderMaterialDataKey(matRec);
+            auto& matBucket = preparedMatCache[matKeyHash];
+            const PreparedInstancedMatCacheEntry* cachedMat = nullptr;
+            for (const auto& entry : matBucket) {
+                if (RenderMaterialDataKeyEquals(*entry.KeyPtr, matRec)) {
+                    cachedMat = &entry;
+                    break;
+                }
+            }
+
+            if (cachedMat != nullptr) {
+                if (!cachedMat->Eligible ||
+                    !capacity.ReserveInstanced(range.InstanceCount, range.ArenaHandle.HierarchyByteSize, range.ArenaHandle.IndexCount)) {
+                    ++fallbackCount;
+                    continue;
+                }
+                if (cachedMat->IsVisBindlessGraph) {
+                    visBindlessGraphCount += range.InstanceCount;
+                }
+                for (uint32_t ii = 0u; ii < range.InstanceCount; ++ii) {
+                    const uint32_t instIdx = range.FirstInstance + ii;
+                    if (instIdx >= bucketPatches.size()) break;
+                    DAGInstanceInput dagIn{};
+                    dagIn.InstanceIndex = instIdx;
+                    dagIn.MaterialIndex = cachedMat->MatIndex;
+                    dagIn.MaterialFlags = cachedMat->DagMatFlags;
+                    dagIn.PartitionBase = 1u + static_cast<uint32_t>(dagInputs.size());
+                    dagIn.Reserved0 = 0x80000000u;
+                    dagIn.Reserved1 = 0u;
+                    dagInputs.push_back(dagIn);
+                    bucketPatches[instIdx] = cachedMat->Patch;
+                }
+                if (cachedMat->WpoSlot != UINT32_MAX) {
+                    m_ActiveWPOMask |= (1u << cachedMat->WpoSlot);
+                } else {
+                    m_ActiveCullMask |= (1u << cachedMat->CullIdx);
+                }
+                fs.HandledInstancedBatches[bi] = 1u;
+                eligibleCount += range.InstanceCount;
                 continue;
             }
 
@@ -340,15 +412,17 @@ namespace Kite::Passes {
             }
 
             const uint32_t cullIdx = BucketIndexForSurfaceAndCull(batchSurfType, batchCull);
-            if ((elig != MaterialVisibilityEligibility::EligibleBuiltInOpaque &&
-                 elig != MaterialVisibilityEligibility::EligibleSupportedMaterialGraph &&
-                 !isCutoutEligible) ||
-                itemDualCoatAndSheen ||
-                (itemNeedsSpecializedSlot && wpoSlot == UINT32_MAX) ||
-                (elig == MaterialVisibilityEligibility::EligibleSupportedMaterialGraph &&
-                 batchSurfType == SurfaceType::Cutout && !itemIsCutoutGraph) ||
-                (wpoSlot == UINT32_MAX && (m_DeclaredCullMask & (1u << cullIdx)) == 0u) ||
-                !capacity.ReserveInstanced(range.InstanceCount, range.ArenaHandle.HierarchyByteSize, range.ArenaHandle.IndexCount)) {
+            const bool matEligible =
+                !((elig != MaterialVisibilityEligibility::EligibleBuiltInOpaque &&
+                   elig != MaterialVisibilityEligibility::EligibleSupportedMaterialGraph &&
+                   !isCutoutEligible) ||
+                  itemDualCoatAndSheen ||
+                  (itemNeedsSpecializedSlot && wpoSlot == UINT32_MAX) ||
+                  (elig == MaterialVisibilityEligibility::EligibleSupportedMaterialGraph &&
+                   batchSurfType == SurfaceType::Cutout && !itemIsCutoutGraph) ||
+                  (wpoSlot == UINT32_MAX && (m_DeclaredCullMask & (1u << cullIdx)) == 0u));
+            if (!matEligible) {
+                matBucket.push_back({ &matRec, false });
                 ++fallbackCount;
                 continue;
             }
@@ -419,6 +493,7 @@ namespace Kite::Passes {
                     reg, native.VisMaterialEvalLayoutHash32, graphAlphaCutoff, texFlags,
                     std::move(paramBlock), reliefRec, gpRec);
                 if (!matHandle.IsValid()) {
+                    matBucket.push_back({ &matRec, false });
                     ++fallbackCount;
                     continue;
                 }
@@ -435,7 +510,6 @@ namespace Kite::Passes {
                     });
                 }
                 dagMatFlags = kVisMaterialFlagMaterialGraph | texFlags;
-                visBindlessGraphCount += range.InstanceCount;
             } else {
                 RHIObjectPushConstants pushConsts{};
                 resolvedBuiltin.ApplyToPushConstants(pushConsts);
@@ -523,6 +597,7 @@ namespace Kite::Passes {
                 if (!matHandle.IsValid()) {
                     matHandle = reg.RegisterMaterialRecord(gpRec, reliefRec);
                     if (!matHandle.IsValid()) {
+                        matBucket.push_back({ &matRec, false });
                         ++fallbackCount;
                         continue;
                     }
@@ -534,6 +609,8 @@ namespace Kite::Passes {
                 dagMatFlags = kVisMaterialFlagBuiltInOpaque | texFlags;
             }
 
+            const bool isVisBindlessGraphMat =
+                (elig == MaterialVisibilityEligibility::EligibleSupportedMaterialGraph && hasGraphSurface && mgGen && mgGen->Native);
             const uint32_t bucketKey = (wpoSlot != UINT32_MAX) ? (kGPUPipelineBucketWPOBase + wpoSlot) : cullIdx;
             const GPUInstanceBucketPatch patch{
                 bucketKey,
@@ -542,6 +619,24 @@ namespace Kite::Passes {
                 static_cast<uint8_t>(batchSurfType == SurfaceType::Cutout ? 1u : 0u),
                 static_cast<uint8_t>(wpoSlot != UINT32_MAX ? 1u : 0u)
             };
+            matBucket.push_back({
+                &matRec,
+                true,
+                isVisBindlessGraphMat,
+                wpoSlot,
+                cullIdx,
+                matHandle.Index,
+                dagMatFlags,
+                patch
+            });
+
+            if (!capacity.ReserveInstanced(range.InstanceCount, range.ArenaHandle.HierarchyByteSize, range.ArenaHandle.IndexCount)) {
+                ++fallbackCount;
+                continue;
+            }
+            if (isVisBindlessGraphMat) {
+                visBindlessGraphCount += range.InstanceCount;
+            }
 
             for (uint32_t ii = 0u; ii < range.InstanceCount; ++ii) {
                 const uint32_t instIdx = range.FirstInstance + ii;

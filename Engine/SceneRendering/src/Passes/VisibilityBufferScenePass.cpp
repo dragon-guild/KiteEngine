@@ -401,6 +401,13 @@ namespace Kite::Passes {
         m_ActiveDeformedCullMask = 0u;
         for (auto& s : m_ActiveWPOSlots) s = {};
         m_PreparedEligibleCount = 0u;
+        m_ScratchIsMultiSubmesh.clear();
+        m_ScratchFirstSubmesh.clear();
+        m_ScratchDAGInputs.clear();
+        m_ScratchBucketPatches.clear();
+        m_ScratchGroups.clear();
+        m_ScratchSeenInstanceSubmesh.clear();
+        m_ScratchGraphFingerprints.clear();
 
         m_CompositePSOs.clear();
         m_CompositeSets.clear();
@@ -570,6 +577,13 @@ namespace Kite::Passes {
         m_ActiveDeformedCullMask = 0u;
         for (auto& s : m_ActiveWPOSlots) s = {};
         m_PreparedEligibleCount = 0u;
+        m_ScratchIsMultiSubmesh.clear();
+        m_ScratchFirstSubmesh.clear();
+        m_ScratchDAGInputs.clear();
+        m_ScratchBucketPatches.clear();
+        m_ScratchGroups.clear();
+        m_ScratchSeenInstanceSubmesh.clear();
+        m_ScratchGraphFingerprints.clear();
         m_ActiveViewRes = nullptr;
         if (binding.Enabled) {
             auto it = m_ViewResources.find(binding.ViewKey);

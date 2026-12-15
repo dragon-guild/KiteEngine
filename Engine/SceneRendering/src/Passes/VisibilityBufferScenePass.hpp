@@ -475,6 +475,12 @@ namespace Kite::Passes {
             RHI::RHIShaderBytecode CutoutMeshPS;
         };
 
+        struct InstanceGroupScratch {
+            uint32_t Count = 0u;
+            bool Reserved = false;
+            bool Accepted = false;
+        };
+
         bool EnsureCullerInitialized(uint32_t cullIdx);
         bool EnsureWPOCullerInitialized(uint32_t wpoIdx);
         bool EnsureDeformedCullerInitialized(uint32_t deformIdx);
@@ -537,6 +543,13 @@ namespace Kite::Passes {
         std::vector<RHI::BindlessResourceHandle> m_PendingMaterialRetirements;
         std::vector<RHI::BindlessResourceHandle> m_PendingParamRetirements;
         std::vector<RHI::BindlessResourceHandle> m_PendingTextureRetirements;
+        std::vector<uint8_t> m_ScratchIsMultiSubmesh;
+        std::vector<uint32_t> m_ScratchFirstSubmesh;
+        std::vector<DAGInstanceInput> m_ScratchDAGInputs;
+        std::vector<GPUInstanceBucketPatch> m_ScratchBucketPatches;
+        std::vector<InstanceGroupScratch> m_ScratchGroups;
+        std::unordered_map<uint64_t, uint8_t> m_ScratchSeenInstanceSubmesh;
+        std::unordered_map<std::string, std::string> m_ScratchGraphFingerprints;
         size_t m_ActiveCachedMaterials = 0u;
         uint64_t m_BindlessInitGeneration = 0ull;
         uint64_t m_CacheFrameCounter = 0ull;

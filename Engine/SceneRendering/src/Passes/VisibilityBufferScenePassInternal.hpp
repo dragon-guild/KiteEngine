@@ -135,6 +135,126 @@ namespace Kite::Passes::Detail {
             return h;
         }
 
+        inline uint64_t HashMixBytes(uint64_t h, const void* data, size_t size) noexcept {
+            const auto* bytes = static_cast<const uint8_t*>(data);
+            for (size_t i = 0u; i < size; ++i) {
+                h ^= bytes[i];
+                h *= 1099511628211ull;
+            }
+            return h;
+        }
+
+        inline uint64_t HashStringFNV(uint64_t h, const std::string& s) noexcept {
+            const uint64_t len = s.size();
+            h = HashMixBytes(h, &len, sizeof(len));
+            return s.empty() ? h : HashMixBytes(h, s.data(), s.size());
+        }
+
+        inline uint64_t HashRenderMaterialDataKey(const RenderMaterialData& m) noexcept {
+            uint64_t h = 14695981039346656037ull;
+            const uint8_t flags = (m.UseCustomShader ? 1u : 0u) |
+                                  (m.UseMaterialGraph ? 2u : 0u) |
+                                  (m.UseAlbedoMap ? 4u : 0u) |
+                                  (m.SheenEnabled ? 8u : 0u) |
+                                  (m.SubsurfaceEnabled ? 16u : 0u) |
+                                  (m.AbsorptionEnabled ? 32u : 0u) |
+                                  (m.UsesDisplacement ? 64u : 0u);
+            h = HashMixBytes(h, &flags, sizeof(flags));
+            h = HashMixBytes(h, &m.ContentRevision, sizeof(m.ContentRevision));
+            if (m.UseMaterialGraph) {
+                h = HashStringFNV(h, m.MaterialPath);
+                h = HashStringFNV(h, m.GraphPermutationKey);
+                for (const auto& ov : m.GraphOverrides) {
+                    h = HashStringFNV(h, ov.Name);
+                    h = HashMixBytes(h, &ov.Type, sizeof(ov.Type));
+                    h = HashMixBytes(h, ov.Value.data(), sizeof(ov.Value));
+                }
+                for (const auto& tov : m.GraphTextureOverrides) {
+                    h = HashStringFNV(h, tov.ParameterName);
+                    h = HashStringFNV(h, tov.TexturePath);
+                    h = HashMixBytes(h, &tov.ContentRevision, sizeof(tov.ContentRevision));
+                }
+                for (const auto& pov : m.ProceduralTextureOverrides) {
+                    const auto* texPtr = pov.Texture.get();
+                    h = HashStringFNV(h, pov.SlotName);
+                    h = HashMixBytes(h, &texPtr, sizeof(texPtr));
+                    h = HashMixBytes(h, &pov.ContentRevision, sizeof(pov.ContentRevision));
+                }
+            } else {
+                const auto* matPtr = m.RHIMaterialAsset.get();
+                const auto* mAssetPtr = m.MaterialAsset.get();
+                h = HashMixBytes(h, &m.MaterialUUID, sizeof(m.MaterialUUID));
+                h = HashMixBytes(h, &matPtr, sizeof(matPtr));
+                h = HashMixBytes(h, &mAssetPtr, sizeof(mAssetPtr));
+                h = HashMixBytes(h, &m.AlbedoColor, sizeof(m.AlbedoColor));
+                h = HashMixBytes(h, &m.SecondaryColor, sizeof(m.SecondaryColor));
+                h = HashMixBytes(h, &m.TileScale, sizeof(m.TileScale));
+                h = HashMixBytes(h, &m.PatternMode, sizeof(m.PatternMode));
+                h = HashMixBytes(h, &m.Roughness, sizeof(m.Roughness));
+                h = HashMixBytes(h, &m.Metallic, sizeof(m.Metallic));
+                h = HashMixBytes(h, &m.Emission, sizeof(m.Emission));
+                h = HashMixBytes(h, &m.UVScale, sizeof(m.UVScale));
+                h = HashMixBytes(h, &m.UVOffset, sizeof(m.UVOffset));
+                h = HashMixBytes(h, &m.AO, sizeof(m.AO));
+                h = HashStringFNV(h, m.AlbedoMapPath);
+                h = HashStringFNV(h, m.NormalMapPath);
+                h = HashStringFNV(h, m.MetallicRoughnessMapPath);
+                h = HashStringFNV(h, m.EmissiveMapPath);
+            }
+            h = HashMixBytes(h, &m.SheenColor, sizeof(m.SheenColor));
+            h = HashMixBytes(h, &m.SheenRoughness, sizeof(m.SheenRoughness));
+            h = HashMixBytes(h, &m.SubsurfaceColor, sizeof(m.SubsurfaceColor));
+            h = HashMixBytes(h, &m.SubsurfaceRadius, sizeof(m.SubsurfaceRadius));
+            h = HashMixBytes(h, &m.MaxDisplacementExtent, sizeof(m.MaxDisplacementExtent));
+            return h;
+        }
+
+        inline bool RenderMaterialDataKeyEquals(const RenderMaterialData& a, const RenderMaterialData& b) noexcept {
+            if (&a == &b) return true;
+            if (a.UseCustomShader != b.UseCustomShader ||
+                a.UseMaterialGraph != b.UseMaterialGraph ||
+                a.ContentRevision != b.ContentRevision ||
+                a.UsesDisplacement != b.UsesDisplacement ||
+                a.MaxDisplacementExtent != b.MaxDisplacementExtent ||
+                a.DisplacementCenter != b.DisplacementCenter ||
+                a.SheenEnabled != b.SheenEnabled ||
+                a.SubsurfaceEnabled != b.SubsurfaceEnabled ||
+                a.SubsurfaceRadius != b.SubsurfaceRadius) {
+                return false;
+            }
+            if (a.UseMaterialGraph) {
+                return a.MaterialPath == b.MaterialPath &&
+                       a.GraphPermutationKey == b.GraphPermutationKey &&
+                       a.GraphOverrides == b.GraphOverrides &&
+                       a.GraphTextureOverrides == b.GraphTextureOverrides &&
+                       a.ProceduralTextureOverrides == b.ProceduralTextureOverrides;
+            }
+            return a.MaterialUUID == b.MaterialUUID &&
+                   a.MaterialAsset.get() == b.MaterialAsset.get() &&
+                   a.RHIMaterialAsset.get() == b.RHIMaterialAsset.get() &&
+                   a.AlbedoColor == b.AlbedoColor &&
+                   a.SecondaryColor == b.SecondaryColor &&
+                   a.TileScale == b.TileScale &&
+                   a.PatternMode == b.PatternMode &&
+                   a.Roughness == b.Roughness &&
+                   a.Metallic == b.Metallic &&
+                   a.Emission == b.Emission &&
+                   a.AlbedoMapPath == b.AlbedoMapPath &&
+                   a.NormalMapPath == b.NormalMapPath &&
+                   a.MetallicRoughnessMapPath == b.MetallicRoughnessMapPath &&
+                   a.EmissiveMapPath == b.EmissiveMapPath &&
+                   a.UVScale == b.UVScale &&
+                   a.UVOffset == b.UVOffset &&
+                   a.AO == b.AO &&
+                   a.UseAlbedoMap == b.UseAlbedoMap &&
+                   a.SheenColor == b.SheenColor &&
+                   a.SheenRoughness == b.SheenRoughness &&
+                   a.SubsurfaceColor == b.SubsurfaceColor &&
+                   a.AbsorptionEnabled == b.AbsorptionEnabled &&
+                   a.AbsorptionColor == b.AbsorptionColor &&
+                   a.Dispersion == b.Dispersion;
+        }
+
         /// Inspects bound MaterialGraph texture requests for a candidate Height/Displacement slot.
         inline uint32_t FindGraphCandidateHeightTexIdx(std::span<const TextureRequest> reqs,
                                                        const uint32_t* header,
