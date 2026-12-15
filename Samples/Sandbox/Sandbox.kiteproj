@@ -2,7 +2,7 @@
 Project:
   SchemaVersion: 2
   Name: Sandbox
-  StartScene: scenes/Test.kitescene
+  StartScene: scenes/Island_Map.kitescene
   AssetDirectory: Content
   RHIBackend: Direct3D12
   Plugins:

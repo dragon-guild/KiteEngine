@@ -1,0 +1,80 @@
+# KiteFileIdentity: 1 16688447155315895259
+# Kite Scene Definition File
+Scene: Island_Map
+Entities:
+  - Entity: 12242317834742514526
+    TagComponent:
+      Tag: Terrain
+    TransformComponent:
+      Translation: [ -1008 , 0 , -1008 ]
+      Rotation: [ 1 , 0 , 0 , 0 ]
+      Scale: [ 1 , 1 , 1 ]
+      UseDoubleTranslation: false
+      TranslationDX: -1008
+      TranslationDY: 0
+      TranslationDZ: -1008
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    KitePlugin_6b6974652e7465727261696e2f5465727261696e:
+      Schema: 2
+      Required: true
+      EntityReferences: false
+      Payload: 7465727261696e2d6e61746976652d763220323031372032303137203635203634203120302030203130322e34303030303220302e38353030303030323420302e3035303030303030303720683a3534363537323732363136393665202d20683a373436353732373236313639366532663439373336633631366536343566346436313730326536623639373436353734363537323732363136393665202d203120683a3434363536363631373536633734202d202d202d20683a353436353732373236313639366520302e32352031203020302e35363030303030303220302e35363030303030303220302e3534303030303032312030203930202d313030303020313030303020636c69706d61703d3120302032353620382038203120313633383420313032342032353620302e313530303030303036203420313238
+  - Entity: 6511600199478847125
+    TagComponent:
+      Tag: Directional Light
+    TransformComponent:
+      Translation: [ 0 , 25 , 0 ]
+      Rotation: [ 0.837319016 , -0.390448004 , 0.346828997 , 0.161728993 ]
+      Scale: [ 1 , 1 , 1 ]
+      UseDoubleTranslation: false
+      TranslationDX: 0
+      TranslationDY: 25
+      TranslationDZ: 0
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    DirectionalLightComponent:
+      Color: [ 1.000000 , 0.980000 , 0.920000 ]
+      Intensity: 1.000000
+      AmbientIntensity: 0.420000
+      SourceAngleDeg: 0.530000
+      AtmosphereSunLight: true
+      AtmosphereSunIndex: 0
+      DirectionMode: 1
+      Azimuth: 55.000000
+      Elevation: 42.000000
+      CastShadows: true
+  - Entity: 5500037939842361108
+    TagComponent:
+      Tag: Atmospheric Skybox
+    TransformComponent:
+      Translation: [ 0 , 0 , 0 ]
+      Rotation: [ 1 , 0 , 0 , 0 ]
+      Scale: [ 1 , 1 , 1 ]
+      UseDoubleTranslation: false
+      TranslationDX: 0
+      TranslationDY: 0
+      TranslationDZ: 0
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    SkyboxComponent:
+      Enabled: true
+      EnvironmentLighting: true
+      SkyboxType: 2
+      Intensity: 1.000000
+      Exposure: 1.000000
+      ZenithColor: [ 0.180000 , 0.420000 , 0.780000 ]
+      HorizonColor: [ 0.700000 , 0.820000 , 0.950000 ]
+      GroundColor: [ 0.180000 , 0.160000 , 0.140000 ]
+      SyncWithSun: true
+      HemisphereAmbient: true
+      GroundAlbedo: [ 0.280000 , 0.320000 , 0.260000 ]
+      LowerHemisphereColor: [ 0.300000 , 0.420000 , 0.450000 ]
+      AerialPerspectiveDistanceKm: 28.000000
+      AerialPerspectiveIntensity: 0.550000
