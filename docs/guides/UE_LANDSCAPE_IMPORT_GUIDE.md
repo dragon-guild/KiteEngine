@@ -206,10 +206,29 @@ This writes `Samples/Sandbox/Content/materials/Island_<Name>.kiteasset` and text
      --name Island_Boulder --max-res 2048 --prefab --format json
    ```
 
-### Step 2.3 — Stage Heightmap & Splatmap in `Content/terrain/`
-- Copy your **16-bit PNG** heightmap to `Samples\Sandbox\Content\terrain\Island_Height.png` (or `.r16` to `Samples\Sandbox\Content\terrain\Island_Height.r16`).
-- **Warning:** Do **not** run `KiteCooker import-media --max-res ...` on a 16-bit PNG heightmap, because `--max-res` downscales images into 8-bit PNGs and would cause severe terrain stair-stepping.
-- If you generated `Island_Splat_Bank0.raw` (and `Bank1`) in Step 1.5, confirm they reside in `Samples\Sandbox\Content\terrain\`.
+### Step 2.3 — Stage & Import Heightmap (`KiteCooker import-terrain` or Copy to `Content/terrain/`)
+1. You can **either import headlessly directly into a cooked `.kiteterrain` + `.kitescene`**, or copy the heightmap for interactive import inside `KiteEditor`:
+   ```powershell
+   # Optional: copy raw 16-bit heightmap without resampling (never pass --max-res on 16-bit PNG heightmaps!)
+   python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe import-media `
+     --project Samples\Sandbox\Sandbox.kiteproj `
+     --source "D:\WorkSpace\SkiesStudio\Assets\UE_Island_Export\heightmap\Island_Height.png" `
+     --output terrain/Island_Height.png --engine-plugins Plugins --format json
+
+   # Recommended: generate 5-layer biome Auto-Splat .kiteterrain + Ocean + Sky .kitescene headlessly
+   python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe import-terrain `
+     --project Samples\Sandbox\Sandbox.kiteproj `
+     --source "D:\WorkSpace\SkiesStudio\Assets\UE_Island_Export\heightmap\Island_Height.png" `
+     --name Island_Map --chunk-size 33 --splat-res 64 --spacing 1.0 --min-height 0 --max-height 220 `
+     --biome island --layer-tex "1:textures/Grass_Wild/Grass_pe1jvwp0_4K_BaseColor.png,textures/Grass_Wild/Grass_pe1jvwp0_4K_Normal.png,textures/Terrain/ORM_Grass_Wild.png" `
+     --clipmap --scene scenes/Island_Map.kitescene --create-scene --replace --add-sky --add-ocean --sea-level 0.90 `
+     --pos -1008,0,-1008 --engine-plugins Plugins --format json
+   ```
+   - Supports **16-bit grayscale PNG** (`--source *.png`) and **headerless RAW16/R16** (`--source *.r16 --width 2017 --depth 2017 [--raw-be]`).
+   - Built-in `--biome island` (plus `--auto-splat`, `--layer-mat <idx>:<vfs>`, `--layer-tex <idx>:<alb>[,<nrm>[,<orm>]]`, `--layer-tiling <idx>:<f>`, `--layer-color <idx>:<r,g,b>`, and `--add-ocean --sea-level <m>`) automatically bakes 5-layer height/slope splats (`Sand`, `Grass`, `Dirt_Moss`, `Cliff_Rock`, `Snow`) and spawns surrounding ocean water (`kite.water/Ocean`).
+   - Optional pre-packed splat banks from Step 1.5 can be passed directly: `--splat0 terrain/Island_Splat_Bank0.raw [--splat1 ...] --splat-width 1024 --splat-height 1024`.
+   - **Warning:** Do **not** pass `--max-res` on a 16-bit PNG heightmap in `import-media`, because `--max-res` converts images to 8-bit PNG and would cause severe terrain stair-stepping.
+- If you generated `Island_Splat_Bank0.raw` (and `Bank1`) in Step 1.5 and prefer Editor-only assembly, keep them in `Samples\Sandbox\Content\terrain\`.
 
 ---
 
@@ -233,11 +252,11 @@ Open [`Samples/Sandbox/Sandbox.kiteproj`](../../Samples/Sandbox/Sandbox.kiteproj
 2. On the **Activity Rail**, activate **Terrain** mode (`kite.terrain`).
 3. If no terrain entity exists, click **`+` (`Create Terrain Entity`)** on the left toolbar.
 4. Select the Terrain entity and open **`Wz` (Terrain Creation & Infinite Grid Wizard)**:
-   - **`Resolution Preset`**: select the size closest to your UE landscape (e.g. `1025 x 1025`, `2049 x 2049`, `4097 x 4097`).
-   - **`Chunk Size`**: `65 (64 quads)` for large worlds, or `33 (32 quads)`.
+   - **`Resolution Preset`**: select the size closest to your UE landscape (e.g. `1025 x 1025`, `2049 x 2049`, `4097 x 4097`). Note that **`Import PNG16 Heightmap`** automatically resizes `Width × Depth` to match your PNG dimensions (for example `2017 × 2017`).
+   - **`Chunk Size`**: `33 (32 quads)` divides `2017` cleanly (`2016 / 32 = 63` square chunks); use `65 (64 quads)` for `2049`/`4097` or to keep chunk counts lower.
    - **`Splat Res`**: `64 px/chunk` (or `128 px/chunk` for sharp path transitions).
    - **`Wizard Spacing (m)`**: `UE_Scale_X / 100` (usually `1.0`).
-   - **`Enable Multi-Tile Streaming`**: check if resolution is `>= 2049`.
+   - **`Enable Multi-Tile Streaming`**: keep **unchecked** while importing PNG16/RAW16 heightmaps and authoring splats; enable streaming only after saving `.kiteterrain` if you need disk-paged chunk streaming.
    - Click **`Rebuild / Apply Grid`**.
 
 ### Step 3.2 — Import Heightmap & Select GPU Clipmap Mode

@@ -184,13 +184,24 @@ namespace Kite {
         static constexpr uint32_t ProducerSchemaVersion = 1;
 
         static bool HexDecode(std::string_view hex, std::string& out);
+        static std::string HexEncode(std::string_view text);
         static bool DecodeHexToken(std::string_view token, std::string& out);
+        static std::string EncodeHexToken(std::string_view text);
 
         static bool ParsePassiveTerrainV2Payload(std::string_view payloadText, ParsedPassiveTerrainV2& out);
+        static bool BuildPassiveTerrainV2Payload(const ParsedPassiveTerrainV2& desc,
+                                                 std::string& outPayloadText,
+                                                 std::string& outHexPayload);
 
         static bool ParseKtdcTerrain(std::span<const uint8_t> bytes,
                                      ParsedTerrainKtdc& out,
                                      std::string* outError = nullptr);
+
+        static bool SerializeTerrainKtdc(const ParsedTerrainKtdc& terrain,
+                                         bool includeClipmap,
+                                         bool clipmapEnabled,
+                                         std::vector<uint8_t>& outBytes,
+                                         std::string* outError = nullptr);
 
         static bool InspectKtdcContainerValidity(std::span<const uint8_t> bytes,
                                                  bool& outHeaderValid,

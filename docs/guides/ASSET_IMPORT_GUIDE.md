@@ -11,6 +11,7 @@
 | **Static 3D Prop / Multi-Part Model** (`.fbx`, `.glb`, `.gltf`, `.obj`, `.kiteasset` + optional Prefab/Scene placement) | `KiteCooker import-model` *(alias: `import`)* | [**`MODEL_IMPORT_GUIDE.md`**](MODEL_IMPORT_GUIDE.md) | [`kite-model-import`](../../.agents/skills/kite-model-import/SKILL.md) |
 | **PBR Surface Material / Texture Pack** (pure texture folder, Fab/Quixel `_B/_N/_ORM` surface pack, `MaterialInstance`) | `KiteCooker import-material` | [**`MATERIAL_IMPORT_GUIDE.md`**](MATERIAL_IMPORT_GUIDE.md) | [`kite-material-import`](../../.agents/skills/kite-material-import/SKILL.md) |
 | **Skinned Character or Motion Clips** (`.fbx`, `.gltf`, `.glb` -> `Skeleton`, `SkeletalMesh`, `.skelgeom`, `AnimationClip`) | `KiteCooker import-animation` | [**`ANIMATION_IMPORT_GUIDE.md`**](ANIMATION_IMPORT_GUIDE.md) | [`kite-animation-import`](../../.agents/skills/kite-animation-import/SKILL.md) |
+| **Terrain Heightmap & Splat Banks** (`.png` 16-bit, `.r16`/`.raw` -> `.kiteterrain` + optional `.kitescene` placement) | `KiteCooker import-terrain` | [**`UE_LANDSCAPE_IMPORT_GUIDE.md`**](UE_LANDSCAPE_IMPORT_GUIDE.md) | — |
 | **Audio, Standalone Textures, HDRIs, IES, LUTs, `.fga` Vector Fields, `PhysicsMaterial` Presets** | `KiteCooker import-media` | [**`MEDIA_IMPORT_GUIDE.md`**](MEDIA_IMPORT_GUIDE.md) | [`kite-media-import`](../../.agents/skills/kite-media-import/SKILL.md) |
 
 > **Full-Scene / UE Map Porting:** To port a complete Unreal Engine `Landscape` + Auto-Material + Procedural Grass + Sky/Clouds scene into `Samples/Sandbox`, follow the milestone workflow in [**`UE_LANDSCAPE_IMPORT_GUIDE.md`**](UE_LANDSCAPE_IMPORT_GUIDE.md).
@@ -37,7 +38,8 @@
 | **Material Importer** | [`Engine/Cooker/include/Kite/MaterialImporter.hpp`](../../Engine/Cooker/include/Kite/MaterialImporter.hpp) | `Material { ... }`, `MaterialInstance`, `TextureDescriptor`, `ForwardPBR` multiplier setup, scene slot assignment |
 | **Animation Importer** | [`Engine/Cooker/include/Kite/AnimationImporter.hpp`](../../Engine/Cooker/include/Kite/AnimationImporter.hpp) | Headless wrapper over `Kite::SkeletalMeshImporter` (Character + Meshless Motion modes) |
 | **Media Importer** | [`Engine/Cooker/include/Kite/MediaImporter.hpp`](../../Engine/Cooker/include/Kite/MediaImporter.hpp) | Audio container validation, image/HDRI/IES/LUT ingestion, `.fga` validation, `PhysicsMaterial` serialization |
-| **Headless CLI** | [`Tools/KiteCooker/src/Main.cpp`](../../Tools/KiteCooker/src/Main.cpp) | `import-model` (`import`), `import-material`, `import-animation`, `import-media`, `lint`, `pack` |
+| **Terrain Importer** | [`Engine/Cooker/include/Kite/TerrainImporter.hpp`](../../Engine/Cooker/include/Kite/TerrainImporter.hpp) | 16-bit PNG / RAW16 heightmaps, optional RGBA8 splat banks, `KTDC TERR` (`.kiteterrain`) generation & `.kitescene` terrain entity placement |
+| **Headless CLI** | [`Tools/KiteCooker/src/Main.cpp`](../../Tools/KiteCooker/src/Main.cpp) | `import-model` (`import`), `import-material`, `import-animation`, `import-media`, `import-terrain`, `lint`, `pack` |
 | **Regression Tests** | [`Tests/src/Test_CookerLint_ModularImporters.cpp`](../../Tests/src/Test_CookerLint_ModularImporters.cpp) | End-to-end validation in `KiteCookerLintTests` |
 
 ---

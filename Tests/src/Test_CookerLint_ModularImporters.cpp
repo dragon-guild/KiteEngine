@@ -14,7 +14,11 @@
 #include <Kite/Project.hpp>
 #include <Kite/ProjectSerializer.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/SceneData.hpp>
+#include <Kite/SceneDataDocument.hpp>
 #include <Kite/SceneSerializer.hpp>
+#include <Kite/TerrainCooker.hpp>
+#include <Kite/TerrainImporter.hpp>
 #include <Kite/TextureDescriptor.hpp>
 
 #include <cmath>
@@ -450,6 +454,83 @@ namespace {
         return ok;
     }
 
+    bool TestTerrainImporterWorkflow() {
+        ScopedTempDir tmp("TerrainImporter");
+        const std::filesystem::path projPath = tmp.Root / "TerrainFixture.kiteproj";
+        bool ok = Check(WriteFixtureProject(projPath), "Write TerrainFixture.kiteproj");
+        const std::filesystem::path rawPath = tmp.Root / "raw/Island_33x33.r16";
+        std::filesystem::create_directories(rawPath.parent_path());
+        {
+            std::vector<uint8_t> rawBytes(33u * 33u * 2u, 0u);
+            for (uint32_t z = 0u; z < 33u; ++z) {
+                for (uint32_t x = 0u; x < 33u; ++x) {
+                    const uint16_t val = static_cast<uint16_t>((x + z) * 512u);
+                    const size_t idx = (static_cast<size_t>(z) * 33u + x) * 2u;
+                    rawBytes[idx + 0u] = static_cast<uint8_t>(val & 0xFFu);
+                    rawBytes[idx + 1u] = static_cast<uint8_t>((val >> 8u) & 0xFFu);
+                }
+            }
+            std::ofstream ofs(rawPath, std::ios::binary);
+            ofs.write(reinterpret_cast<const char*>(rawBytes.data()), static_cast<std::streamsize>(rawBytes.size()));
+        }
+
+        TerrainImportRequest dryReq{};
+        dryReq.ProjectPath = projPath;
+        dryReq.SourcePath = rawPath;
+        dryReq.RawWidth = 33u;
+        dryReq.RawDepth = 33u;
+        dryReq.AssetName = "IslandTest";
+        dryReq.ScenePath = "scenes/Island.kitescene";
+        dryReq.CreateSceneIfMissing = true;
+        dryReq.EnableClipmap = true;
+        dryReq.DryRun = true;
+        const TerrainImportResult dryRes = TerrainImporter::Import(dryReq);
+        ok &= Check(dryRes.Success && dryRes.Width == 33u && dryRes.Depth == 33u &&
+                        !std::filesystem::exists(dryRes.DestinationPath),
+                        "TerrainImporter dry-run must validate without writing files: " + dryRes.ErrorMessage);
+
+        TerrainImportRequest req = dryReq;
+        req.DryRun = false;
+        req.AddSkyRig = true;
+        req.AddOcean = true;
+        req.OceanSeaLevelY = 1.5;
+        req.BiomePreset = "island";
+        req.AutoSplat = true;
+        req.MaxHeight = 200.0f;
+        req.RunLint = false;
+        const TerrainImportResult res = TerrainImporter::Import(req);
+        ok &= Check(res.Success && res.DestinationVfs == "terrain/IslandTest.kiteterrain" &&
+                    std::filesystem::exists(res.DestinationPath) &&
+                    std::filesystem::exists(res.ScenePath) &&
+                    res.SpawnedEntityUUID != 0ull,
+                    "TerrainImporter must write .kiteterrain and .kitescene: " + res.ErrorMessage);
+
+        const auto ktdcBytes = FileSystem::ReadBinaryFile(res.DestinationPath);
+        ParsedTerrainKtdc parsed{};
+        std::string parseErr;
+        ok &= Check(TerrainCooker::ParseKtdcTerrain(ktdcBytes, parsed, &parseErr) &&
+                    parsed.Width == 33u && parsed.Depth == 33u &&
+                    parsed.Layers.size() == 5u &&
+                    !parsed.Chunks.empty() &&
+                    parsed.Chunks[0].Splat0RGBA.size() == 64u * 64u * 4u &&
+                    parsed.IsTerrV3 && parsed.HasCompactHeightPages && parsed.ClipmapEnabled,
+                    "ParseKtdcTerrain must decode imported TERR v3 5-layer biome HPGS+CLIP container: " + parseErr);
+
+        const std::string sceneText = FileSystem::ReadTextFile(res.ScenePath);
+        ok &= Check(sceneText.find(std::string(kTerrainPluginPassiveSection)) != std::string::npos &&
+                    sceneText.find("KitePlugin_6b6974652e77617465722f4f6365616e") != std::string::npos,
+                    "TerrainImporter must place Terrain and Ocean passive sections into scene");
+        SceneData sd;
+        sd.SetPassiveOnlyDocument(true);
+        ok &= Check(SceneDataDocument::Deserialize(sceneText, sd) &&
+                    sceneText.find("SkyboxComponent") != std::string::npos &&
+                    sceneText.find("DirectionalLightComponent") != std::string::npos &&
+                    sceneText.find(kTerrainPluginPassiveSection) != std::string::npos,
+                    "Imported scene must deserialize cleanly with sky rig and terrain plugin section");
+
+        return ok;
+    }
+
 } // namespace
 
 bool RunModularImporterTests() {
@@ -457,5 +538,6 @@ bool RunModularImporterTests() {
     ok &= TestMaterialImporterWorkflow();
     ok &= TestAnimationImporterWorkflow();
     ok &= TestMediaImporterWorkflow();
+    ok &= TestTerrainImporterWorkflow();
     return ok;
 }

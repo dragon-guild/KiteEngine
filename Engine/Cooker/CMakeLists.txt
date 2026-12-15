@@ -39,6 +39,7 @@ add_library(KiteCookerLib STATIC
     src/SplineCooker.cpp
     src/TerrainCooker.cpp
     src/TerrainCooker_Nanite.cpp
+    src/TerrainImporter.cpp
     src/TextureCooker.cpp
     src/VectorFieldCooker.cpp
     src/WaterCooker.cpp

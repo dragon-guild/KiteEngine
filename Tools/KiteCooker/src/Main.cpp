@@ -9,6 +9,7 @@
 #include <Kite/Project.hpp>
 #include <Kite/ProjectCooker.hpp>
 #include <Kite/ProjectSerializer.hpp>
+#include <Kite/TerrainImporter.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -57,7 +58,8 @@ namespace {
             << "  KiteCooker import-model --project <path.kiteproj> --source <file_or_dir> [options]     (alias: import)\n"
             << "  KiteCooker import-material --project <path.kiteproj> --source <dir_or_tex> [options]\n"
             << "  KiteCooker import-animation --project <path.kiteproj> --source <fbx_or_gltf> [options]\n"
-            << "  KiteCooker import-media --project <path.kiteproj> [--source <file> | --kind physics-material] [options]\n\n"
+            << "  KiteCooker import-media --project <path.kiteproj> [--source <file> | --kind physics-material] [options]\n"
+            << "  KiteCooker import-terrain --project <path.kiteproj> --source <heightmap.png|.r16> [options]\n\n"
             << "Pack Options:\n"
             << "  --project <path>            Required path to .kiteproj file\n"
             << "  --output <dir>              Output directory (default: <projectDir>/Export)\n"
@@ -137,7 +139,19 @@ namespace {
             << "  --name <name> / --output <relPath> / --skip-existing\n"
             << "  --descriptor / --tex-type <Color|NormalMap|Data|CubemapHDR> / --max-res <px>\n"
             << "  --friction <f> / --restitution <f> / --density <f> / --surface-tag <tag>  (physics-material)\n"
-            << "  --engine-plugins <dir> / --no-lint / --dry-run / --format <text|json>\n";
+            << "  --engine-plugins <dir> / --no-lint / --dry-run / --format <text|json>\n\n"
+            << "Terrain Import Options (import-terrain):\n"
+            << "  --project <path>            Required path to .kiteproj file\n"
+            << "  --source <file>             Required 16-bit PNG or .r16/.raw heightmap\n"
+            << "  --raw-width <px> / --raw-depth <px> / --raw-big-endian  (RAW16 geometry)\n"
+            << "  --name <name> / --output <relPath>  (.kiteterrain output under AssetDir)\n"
+            << "  --chunk-size <33|65> / --splat-res <8..256> / --spacing <m> / --elevation <m>\n"
+            << "  --min-height <m> / --max-height <m> / --clipmap / --streaming / --auto-splat\n"
+            << "  --biome <island>            Preset 5-layer biome rules (Sand/Grass/Dirt_Moss/Cliff_Rock/Snow) + Auto-Splat\n"
+            << "  --layer-mat <idx>:<vfs> / --layer-tex <idx>:<alb>[,<nrm>[,<orm>]] / --layer-tiling <idx>:<f> / --layer-color <idx>:<r,g,b>\n"
+            << "  --splat-bank0 <raw> / --splat-bank1 <raw> / --splat-width <px> / --splat-height <px>\n"
+            << "  --scene <path.kitescene> / --create-scene / --replace / --add-sky / --add-ocean / --sea-level <m> / --tag <name> / --pos x,y,z\n"
+            << "  --skip-existing / --engine-plugins <dir> / --no-lint / --dry-run / --format <text|json>\n";
     }
 
     std::string ToLowerAscii(std::string s) {
@@ -1018,6 +1032,175 @@ namespace {
         return EmitImportResult(Kite::MediaImporter::Import(req), format);
     }
 
+    int HandleImportTerrain(const std::vector<std::string>& args) {
+        Kite::TerrainImportRequest req;
+        std::string format = "text";
+
+        for (size_t i = 0; i < args.size(); ++i) {
+            const std::string& arg = args[i];
+            const auto needValue = [&](const std::string& flag, std::string& outVal) -> bool {
+                if (i + 1 >= args.size()) {
+                    std::cerr << "KiteCooker error: Missing value for argument '" << flag << "'\n";
+                    return false;
+                }
+                outVal = args[++i];
+                return true;
+            };
+
+            if (arg == "--project") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.ProjectPath = Kite::PathFromUtf8(val);
+            } else if (arg == "--source") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.SourcePath = Kite::PathFromUtf8(val);
+            } else if (arg == "--raw-width") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseUintScalar(val, req.RawWidth)) return 2;
+            } else if (arg == "--raw-depth") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseUintScalar(val, req.RawDepth)) return 2;
+            } else if (arg == "--raw-big-endian") {
+                req.RawBigEndian = true;
+            } else if (arg == "--name") {
+                if (!needValue(arg, req.AssetName)) return 2;
+            } else if (arg == "--output") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.OutputRelativePath = Kite::PathFromUtf8(val);
+            } else if (arg == "--chunk-size") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseUintScalar(val, req.ChunkSize)) return 2;
+            } else if (arg == "--splat-res") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseUintScalar(val, req.SplatResolution)) return 2;
+            } else if (arg == "--spacing") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseFloatScalar(val, req.Spacing)) return 2;
+            } else if (arg == "--elevation") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseFloatScalar(val, req.Elevation)) return 2;
+            } else if (arg == "--min-height") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseFloatScalar(val, req.MinHeight)) return 2;
+            } else if (arg == "--max-height") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseFloatScalar(val, req.MaxHeight)) return 2;
+            } else if (arg == "--clipmap") {
+                req.EnableClipmap = true;
+            } else if (arg == "--streaming") {
+                req.EnableStreaming = true;
+            } else if (arg == "--auto-splat") {
+                req.AutoSplat = true;
+            } else if (arg == "--biome") {
+                if (!needValue(arg, req.BiomePreset)) return 2;
+                req.AutoSplat = true;
+            } else if (arg == "--layer-mat" || arg == "--layer-tex" || arg == "--layer-tiling" || arg == "--layer-color") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                const size_t colon = val.find(':');
+                if (colon == std::string::npos || colon == 0u) {
+                    std::cerr << "KiteCooker error: " << arg << " expects <0..7>:<value>\n";
+                    return 2;
+                }
+                uint32_t layerIdx = 0u;
+                if (!ParseUintScalar(val.substr(0u, colon), layerIdx) || layerIdx >= 8u) {
+                    std::cerr << "KiteCooker error: Invalid layer index in '" << val << "' (must be 0..7)\n";
+                    return 2;
+                }
+                const std::string rhs = val.substr(colon + 1u);
+                Kite::TerrainLayerOverrideSpec ov{};
+                ov.LayerIndex = layerIdx;
+                if (arg == "--layer-mat") {
+                    ov.MaterialPath = rhs;
+                } else if (arg == "--layer-tex") {
+                    std::stringstream tss(rhs);
+                    std::getline(tss, ov.AlbedoPath, ',');
+                    std::getline(tss, ov.NormalPath, ',');
+                    std::getline(tss, ov.ORMPath, ',');
+                } else if (arg == "--layer-tiling") {
+                    if (!ParseFloatScalar(rhs, ov.TilingScale)) return 2;
+                    ov.HasTiling = true;
+                } else {
+                    glm::vec3 col{};
+                    if (!ParseVec3Arg(rhs, col)) return 2;
+                    ov.GroundAlbedoRGB = { col.x, col.y, col.z };
+                    ov.HasColor = true;
+                }
+                req.LayerOverrides.push_back(std::move(ov));
+            } else if (arg == "--splat-bank0") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.SplatBank0Path = Kite::PathFromUtf8(val);
+            } else if (arg == "--splat-bank1") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.SplatBank1Path = Kite::PathFromUtf8(val);
+            } else if (arg == "--splat-width") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseUintScalar(val, req.SplatWidth)) return 2;
+            } else if (arg == "--splat-height") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseUintScalar(val, req.SplatHeight)) return 2;
+            } else if (arg == "--scene") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.ScenePath = Kite::PathFromUtf8(val);
+            } else if (arg == "--create-scene") {
+                req.CreateSceneIfMissing = true;
+            } else if (arg == "--replace") {
+                req.ReplaceExistingEntity = true;
+            } else if (arg == "--add-sky") {
+                req.AddSkyRig = true;
+            } else if (arg == "--add-ocean") {
+                req.AddOcean = true;
+            } else if (arg == "--sea-level") {
+                std::string val;
+                float sl = 1.25f;
+                if (!needValue(arg, val) || !ParseFloatScalar(val, sl)) return 2;
+                req.OceanSeaLevelY = static_cast<double>(sl);
+            } else if (arg == "--tag") {
+                if (!needValue(arg, req.EntityTag)) return 2;
+            } else if (arg == "--pos") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseVec3Arg(val, req.Position)) return 2;
+            } else if (arg == "--skip-existing") {
+                req.SkipExisting = true;
+            } else if (arg == "--engine-plugins") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.EnginePluginRoot = Kite::PathFromUtf8(val);
+            } else if (arg == "--no-lint") {
+                req.RunLint = false;
+            } else if (arg == "--dry-run") {
+                req.DryRun = true;
+            } else if (arg == "--format") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                const std::string lower = ToLowerAscii(val);
+                if (lower != "text" && lower != "json") return 2;
+                format = lower;
+            } else if (arg == "--help" || arg == "-h") {
+                PrintUsage();
+                return 0;
+            } else {
+                std::cerr << "KiteCooker error: Unknown import-terrain option '" << arg << "'\n";
+                return 2;
+            }
+        }
+
+        if (req.ProjectPath.empty() || req.SourcePath.empty()) {
+            std::cerr << "KiteCooker error: 'import-terrain' requires --project <path.kiteproj> and --source <heightmap>\n";
+            return 2;
+        }
+        if (format == "json") {
+            Kite::Log::SetCoreLevel(Kite::LogLevel::Off);
+            Kite::Log::SetClientLevel(Kite::LogLevel::Off);
+        }
+        return EmitImportResult(Kite::TerrainImporter::Import(req), format);
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1061,6 +1244,9 @@ int main(int argc, char** argv) {
         }
         if (cmd == "import-media") {
             return HandleImportMedia(subArgs);
+        }
+        if (cmd == "import-terrain") {
+            return HandleImportTerrain(subArgs);
         }
 
         std::cerr << "KiteCooker error: Unknown command '" << cmd << "'\n";
