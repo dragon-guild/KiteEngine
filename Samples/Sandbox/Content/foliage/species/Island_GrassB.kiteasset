@@ -1,0 +1,43 @@
+FoliageSpecies {
+    speciesId: "Island_GrassB"
+    name: "Island_GrassB"
+    lodCount: 1
+    mesh0: "models/Foliage_GrassB.kiteasset"
+    lodDistances: [25.00, 75.00, 150.00, 250.00]
+    materialPath: "materials/Mat_Foliage_Grass.kiteasset"
+    shadowPolicy: "NearOnly"
+    minSpacingMeters: 0.3500
+    densityPerSqM: 0.7500
+    minHeight: 1.20
+    maxHeight: 58.00
+    minSlopeDeg: 0.00
+    maxSlopeDeg: 34.00
+    splatLayerWeights: [0.0000, 1.0000, 0.1800, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000]
+    flowmapWeight: 0.0000
+    alignToNormalBlend: 0.6000
+    minScale: 0.9000
+    maxScale: 1.4500
+    cullDistance: 100.00
+    scaleToZeroStart: 75.00
+    ditherTransitionWidth: 12.00
+    clusterRadiusMin: 1.00
+    clusterRadiusMax: 5.00
+    clusterCountMin: 2
+    clusterCountMax: 6
+    noiseClumpingScale: 0.0800
+    noiseClumpingStrength: 0.3500
+    canopyRadiusMeters: 0.000
+    shadeTolerance: 1.0000
+    isProceduralOnly: true
+    proceduralRingRadius: 95.00
+    enableTrunkCollider: false
+    trunkColliderRadius: 0.350
+    trunkColliderHeight: 4.000
+    enableNavObstacle: false
+    destructible: false
+    subsurfaceBacklight: true
+    terrainRootBlend: 0.5000
+    enableNanite: true
+    nanitePreserveArea: true
+    nanitePreserveAreaScale: 1.1500
+}

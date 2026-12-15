@@ -1,6 +1,7 @@
 #include <Kite/AnimationImporter.hpp>
 #include <Kite/AssetImporter.hpp>
 #include <Kite/AssetLinter.hpp>
+#include <Kite/FoliageImporter.hpp>
 #include <Kite/Log.hpp>
 #include <Kite/MaterialImporter.hpp>
 #include <Kite/MediaImporter.hpp>
@@ -59,7 +60,8 @@ namespace {
             << "  KiteCooker import-material --project <path.kiteproj> --source <dir_or_tex> [options]\n"
             << "  KiteCooker import-animation --project <path.kiteproj> --source <fbx_or_gltf> [options]\n"
             << "  KiteCooker import-media --project <path.kiteproj> [--source <file> | --kind physics-material] [options]\n"
-            << "  KiteCooker import-terrain --project <path.kiteproj> --source <heightmap.png|.r16> [options]\n\n"
+            << "  KiteCooker import-terrain --project <path.kiteproj> --source <heightmap.png|.r16> [options]\n"
+            << "  KiteCooker import-foliage --project <path.kiteproj> --species <kv;...> [options]\n\n"
             << "Pack Options:\n"
             << "  --project <path>            Required path to .kiteproj file\n"
             << "  --output <dir>              Output directory (default: <projectDir>/Export)\n"
@@ -151,7 +153,12 @@ namespace {
             << "  --layer-mat <idx>:<vfs> / --layer-tex <idx>:<alb>[,<nrm>[,<orm>]] / --layer-tiling <idx>:<f> / --layer-color <idx>:<r,g,b>\n"
             << "  --splat-bank0 <raw> / --splat-bank1 <raw> / --splat-width <px> / --splat-height <px>\n"
             << "  --scene <path.kitescene> / --create-scene / --replace / --add-sky / --add-ocean / --sea-level <m> / --tag <name> / --pos x,y,z\n"
-            << "  --skip-existing / --engine-plugins <dir> / --no-lint / --dry-run / --format <text|json>\n";
+            << "  --skip-existing / --engine-plugins <dir> / --no-lint / --dry-run / --format <text|json>\n\n"
+            << "Foliage Import Options (import-foliage):\n"
+            << "  --project <path>            Required path to .kiteproj file\n"
+            << "  --species <k=v;...>         Repeatable semicolon-separated species definition\n"
+            << "  --name <name> / --output <relPath> / --scene <path.kitescene> / --create-scene / --replace / --tag <name>\n"
+            << "  --add-wind / --streaming / --cell-size <m> / --engine-plugins <dir> / --no-lint / --dry-run / --format <text|json>\n";
     }
 
     std::string ToLowerAscii(std::string s) {
@@ -1201,6 +1208,211 @@ namespace {
         return EmitImportResult(Kite::TerrainImporter::Import(req), format);
     }
 
+    bool ParseFoliageSpeciesSpec(const std::string& raw, Kite::FoliageSpeciesAsset& outSp, std::string& outErr) {
+        outSp = Kite::FoliageSpeciesAsset{};
+        outSp.SpeciesId.clear();
+        outSp.Name.clear();
+        outSp.LODCount = 1u;
+
+        auto splitChar = [](const std::string& s, char delim) {
+            std::vector<std::string> parts;
+            size_t start = 0;
+            while (start <= s.size()) {
+                size_t next = s.find(delim, start);
+                if (next == std::string::npos) {
+                    parts.push_back(s.substr(start));
+                    break;
+                }
+                parts.push_back(s.substr(start, next - start));
+                start = next + 1;
+            }
+            return parts;
+        };
+        auto parseBool = [](const std::string& v) {
+            const std::string low = ToLowerAscii(v);
+            return low == "1" || low == "true" || low == "yes" || low == "on";
+        };
+
+        for (const std::string& item : splitChar(raw, ';')) {
+            if (item.empty()) continue;
+            const size_t eq = item.find('=');
+            if (eq == std::string::npos) {
+                outErr = "Invalid --species key=value entry: '" + item + "'";
+                return false;
+            }
+            const std::string key = ToLowerAscii(item.substr(0, eq));
+            const std::string val = item.substr(eq + 1);
+            float fVal = 0.0f;
+            if (key == "id") {
+                outSp.SpeciesId = val;
+                outSp.Name = val;
+            } else if (key == "mesh") {
+                outSp.MeshPaths[0] = val;
+            } else if (key == "mat") {
+                outSp.MaterialPath = val;
+            } else if (key == "density") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid density '" + val + "'"; return false; }
+                outSp.DensityPerSqM = fVal;
+            } else if (key == "spacing") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid spacing '" + val + "'"; return false; }
+                outSp.MinSpacingMeters = fVal;
+            } else if (key == "minscale") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid minScale '" + val + "'"; return false; }
+                outSp.MinScale = fVal;
+            } else if (key == "maxscale") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid maxScale '" + val + "'"; return false; }
+                outSp.MaxScale = fVal;
+            } else if (key == "cull") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid cull '" + val + "'"; return false; }
+                outSp.CullDistance = fVal;
+            } else if (key == "fadestart") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid fadeStart '" + val + "'"; return false; }
+                outSp.ScaleToZeroStart = fVal;
+            } else if (key == "dither") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid dither '" + val + "'"; return false; }
+                outSp.DitherTransitionWidth = fVal;
+            } else if (key == "ring") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid ring '" + val + "'"; return false; }
+                outSp.ProceduralRingRadius = fVal;
+            } else if (key == "align") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid align '" + val + "'"; return false; }
+                outSp.AlignToNormalBlend = fVal;
+            } else if (key == "clumpscale") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid clumpScale '" + val + "'"; return false; }
+                outSp.NoiseClumpingScale = fVal;
+            } else if (key == "clumpstrength") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid clumpStrength '" + val + "'"; return false; }
+                outSp.NoiseClumpingStrength = fVal;
+            } else if (key == "procedural") {
+                outSp.IsProceduralOnly = parseBool(val);
+            } else if (key == "nanite") {
+                outSp.EnableNanite = parseBool(val);
+            } else if (key == "preservearea") {
+                outSp.NanitePreserveArea = parseBool(val);
+            } else if (key == "preservescale") {
+                if (!ParseFloatScalar(val, fVal)) { outErr = "Invalid preserveScale '" + val + "'"; return false; }
+                outSp.NanitePreserveAreaScale = fVal;
+            } else if (key == "shadow") {
+                const std::string low = ToLowerAscii(val);
+                if (low == "nearonly" || low == "near") outSp.ShadowPolicy = Kite::FoliageSpeciesShadowPolicy::NearOnly;
+                else if (low == "none" || low == "off") outSp.ShadowPolicy = Kite::FoliageSpeciesShadowPolicy::None;
+                else outSp.ShadowPolicy = Kite::FoliageSpeciesShadowPolicy::Full;
+            } else if (key == "splats") {
+                const auto elems = splitChar(val, ',');
+                outSp.SplatLayerWeights.fill(0.0f);
+                for (size_t idx = 0; idx < elems.size() && idx < 8u; ++idx) {
+                    if (!ParseFloatScalar(elems[idx], outSp.SplatLayerWeights[idx])) {
+                        outErr = "Invalid splats element '" + elems[idx] + "'";
+                        return false;
+                    }
+                }
+            } else if (key == "slope") {
+                const auto elems = splitChar(val, ',');
+                if (elems.size() != 2u || !ParseFloatScalar(elems[0], outSp.MinSlopeDeg) ||
+                    !ParseFloatScalar(elems[1], outSp.MaxSlopeDeg)) {
+                    outErr = "Invalid slope pair '" + val + "' (expected min,max)";
+                    return false;
+                }
+            } else if (key == "height") {
+                const auto elems = splitChar(val, ',');
+                if (elems.size() != 2u || !ParseFloatScalar(elems[0], outSp.MinHeight) ||
+                    !ParseFloatScalar(elems[1], outSp.MaxHeight)) {
+                    outErr = "Invalid height pair '" + val + "' (expected min,max)";
+                    return false;
+                }
+            } else {
+                outErr = "Unknown --species attribute '" + key + "'";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    int HandleImportFoliage(const std::vector<std::string>& args) {
+        Kite::FoliageImportRequest req;
+        std::string format = "text";
+
+        for (size_t i = 0; i < args.size(); ++i) {
+            const std::string& arg = args[i];
+            const auto needValue = [&](const std::string& flag, std::string& outVal) -> bool {
+                if (i + 1 >= args.size()) {
+                    std::cerr << "KiteCooker error: Missing value for argument '" << flag << "'\n";
+                    return false;
+                }
+                outVal = args[++i];
+                return true;
+            };
+
+            if (arg == "--project") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.ProjectPath = Kite::PathFromUtf8(val);
+            } else if (arg == "--name") {
+                if (!needValue(arg, req.Name)) return 2;
+            } else if (arg == "--output") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.OutputRelativePath = Kite::PathFromUtf8(val);
+            } else if (arg == "--scene") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.ScenePath = Kite::PathFromUtf8(val);
+            } else if (arg == "--create-scene") {
+                req.CreateSceneIfMissing = true;
+            } else if (arg == "--replace") {
+                req.ReplaceExistingEntity = true;
+            } else if (arg == "--tag") {
+                if (!needValue(arg, req.EntityTag)) return 2;
+            } else if (arg == "--add-wind") {
+                req.AddWind = true;
+            } else if (arg == "--streaming") {
+                req.EnableStreaming = true;
+            } else if (arg == "--cell-size") {
+                std::string val;
+                if (!needValue(arg, val) || !ParseFloatScalar(val, req.CellSizeMeters)) return 2;
+            } else if (arg == "--species") {
+                std::string val, err;
+                if (!needValue(arg, val)) return 2;
+                Kite::FoliageSpeciesAsset sp{};
+                if (!ParseFoliageSpeciesSpec(val, sp, err)) {
+                    std::cerr << "KiteCooker error: " << err << "\n";
+                    return 2;
+                }
+                req.Species.push_back(std::move(sp));
+            } else if (arg == "--engine-plugins") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                req.EnginePluginRoot = Kite::PathFromUtf8(val);
+            } else if (arg == "--no-lint") {
+                req.RunLint = false;
+            } else if (arg == "--dry-run") {
+                req.DryRun = true;
+            } else if (arg == "--format") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                const std::string lower = ToLowerAscii(val);
+                if (lower != "text" && lower != "json") return 2;
+                format = lower;
+            } else if (arg == "--help" || arg == "-h") {
+                PrintUsage();
+                return 0;
+            } else {
+                std::cerr << "KiteCooker error: Unknown import-foliage option '" << arg << "'\n";
+                return 2;
+            }
+        }
+
+        if (req.ProjectPath.empty() || req.Species.empty()) {
+            std::cerr << "KiteCooker error: 'import-foliage' requires --project <path.kiteproj> and at least one --species\n";
+            return 2;
+        }
+        if (format == "json") {
+            Kite::Log::SetCoreLevel(Kite::LogLevel::Off);
+            Kite::Log::SetClientLevel(Kite::LogLevel::Off);
+        }
+        return EmitImportResult(Kite::FoliageImporter::Import(req), format);
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1247,6 +1459,9 @@ int main(int argc, char** argv) {
         }
         if (cmd == "import-terrain") {
             return HandleImportTerrain(subArgs);
+        }
+        if (cmd == "import-foliage") {
+            return HandleImportFoliage(subArgs);
         }
 
         std::cerr << "KiteCooker error: Unknown command '" << cmd << "'\n";

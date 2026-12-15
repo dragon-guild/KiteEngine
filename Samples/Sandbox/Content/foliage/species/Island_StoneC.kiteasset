@@ -1,0 +1,43 @@
+FoliageSpecies {
+    speciesId: "Island_StoneC"
+    name: "Island_StoneC"
+    lodCount: 1
+    mesh0: "models/Foliage_StoneC.kiteasset"
+    lodDistances: [25.00, 75.00, 150.00, 250.00]
+    materialPath: "materials/Mat_Foliage_Stone.kiteasset"
+    shadowPolicy: "NearOnly"
+    minSpacingMeters: 0.3000
+    densityPerSqM: 0.4500
+    minHeight: 0.50
+    maxHeight: 72.00
+    minSlopeDeg: 0.00
+    maxSlopeDeg: 38.00
+    splatLayerWeights: [0.8500, 0.0600, 0.9000, 0.2000, 0.0000, 0.0000, 0.0000, 0.0000]
+    flowmapWeight: 0.0000
+    alignToNormalBlend: 0.7500
+    minScale: 1.0000
+    maxScale: 2.6000
+    cullDistance: 45.00
+    scaleToZeroStart: 34.00
+    ditherTransitionWidth: 8.00
+    clusterRadiusMin: 1.00
+    clusterRadiusMax: 5.00
+    clusterCountMin: 2
+    clusterCountMax: 6
+    noiseClumpingScale: 0.1400
+    noiseClumpingStrength: 0.5500
+    canopyRadiusMeters: 0.000
+    shadeTolerance: 1.0000
+    isProceduralOnly: true
+    proceduralRingRadius: 48.00
+    enableTrunkCollider: false
+    trunkColliderRadius: 0.350
+    trunkColliderHeight: 4.000
+    enableNavObstacle: false
+    destructible: false
+    subsurfaceBacklight: true
+    terrainRootBlend: 0.5000
+    enableNanite: true
+    nanitePreserveArea: true
+    nanitePreserveAreaScale: 1.0000
+}

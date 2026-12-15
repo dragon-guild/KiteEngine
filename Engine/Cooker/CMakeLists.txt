@@ -16,6 +16,7 @@ add_library(KiteCookerLib STATIC
     src/CookGraphBuilder.cpp
     src/DerivedCacheStore.cpp
     src/FoliageCooker.cpp
+    src/FoliageImporter.cpp
     src/FoliageImpostorBaker.cpp
     src/GeometryCooker.cpp
     src/HeightFromNormalSolver.cpp
