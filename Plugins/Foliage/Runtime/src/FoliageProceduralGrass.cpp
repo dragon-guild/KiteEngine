@@ -64,7 +64,7 @@ struct GrassAsyncJob {
     std::vector<CanopyOccluderDisc> CanopyDiscs;
     std::int32_t TileX = 0;
     std::int32_t TileZ = 0;
-    float TileSizeMeters = 16.0f;
+    float TileSizeMeters = FoliageProceduralGrassStreamer::kDefaultTileSizeMeters;
     std::uint32_t SeedOffset = 0u;
     std::atomic<std::uint32_t>* PendingCounter = nullptr;
     ProceduralGrassTile BuiltTile{};
@@ -231,12 +231,16 @@ bool FoliageProceduralGrassStreamer::GenerateTileSync(const ScatterEnvironmentCo
         };
 
         const std::uint32_t targetCount = static_cast<std::uint32_t>(
-            std::min<float>(8000.0f, std::ceil(tileArea * sp.DensityPerSqM)));
-        grp.Instances.reserve(targetCount);
+            std::min<float>(16000.0f, std::ceil(tileArea * sp.DensityPerSqM)));
+        const std::uint32_t gridSide = std::max<std::uint32_t>(
+            1u, static_cast<std::uint32_t>(std::lround(std::sqrt(static_cast<double>(targetCount)))));
+        const float invGrid = 1.0f / static_cast<float>(gridSide);
+        grp.Instances.reserve(static_cast<std::size_t>(gridSide) * static_cast<std::size_t>(gridSide));
 
-        for (std::uint32_t i = 0u; i < targetCount; ++i) {
-            const float u = nextF();
-            const float v = nextF();
+        for (std::uint32_t gz = 0u; gz < gridSide; ++gz) {
+            for (std::uint32_t gx = 0u; gx < gridSide; ++gx) {
+                const float u = (static_cast<float>(gx) + nextF()) * invGrid;
+                const float v = (static_cast<float>(gz) + nextF()) * invGrid;
             const double wxD = originX + static_cast<double>(u) * static_cast<double>(outTile.TileSizeMeters);
             const double wzD = originZ + static_cast<double>(v) * static_cast<double>(outTile.TileSizeMeters);
             const float yaw = nextF() * kTwoPi;
@@ -293,6 +297,7 @@ bool FoliageProceduralGrassStreamer::GenerateTileSync(const ScatterEnvironmentCo
                 kFoliageInstanceFlagActive |
                 (static_cast<std::uint32_t>(std::clamp(maskWeight, 0.0f, 1.0f) * 255.0f) << 8u);
             grp.Instances.push_back(pod);
+            }
         }
         grp.VisibilityBitmask.assign((grp.Instances.size() + 63u) / 64u, ~0ull);
         outTile.Species.push_back(std::move(grp));

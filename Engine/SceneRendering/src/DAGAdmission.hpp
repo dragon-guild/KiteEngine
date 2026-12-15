@@ -9,6 +9,12 @@ namespace Kite::Detail {
         uint32_t Inputs, Queue, Draws;
         uint32_t Requested = 0, Fallback = 0;
 
+        static uint64_t InstancedDrawsPerInstance(uint64_t hierarchyBytes, uint32_t indexCount) noexcept {
+            const bool hasHier = (hierarchyBytes >= 64ull);
+            const uint64_t discrete = std::max<uint64_t>(1ull, (static_cast<uint64_t>(indexCount) + 62ull) / 63ull);
+            return hasHier ? 6ull : std::min<uint64_t>(8ull, discrete);
+        }
+
         bool Reserve(uint32_t count, uint64_t hierarchyBytes, uint32_t indexCount) {
             Requested += count;
             const uint64_t discrete = (uint64_t(indexCount) + 62u) / 63u;
@@ -17,6 +23,21 @@ namespace Kite::Detail {
             // A node record is larger than a tri chunk. The byte bound covers
             // intermediate BVH nodes, CDAG chunk entries and leaves.
             const uint64_t queue = std::max(uint64_t{1}, nodes);
+            if (!count || count > Inputs || draws > Draws / count || queue > Queue / count) {
+                Fallback += count;
+                return false;
+            }
+            Inputs -= count;
+            Draws -= uint32_t(draws * count);
+            Queue -= uint32_t(queue * count);
+            return true;
+        }
+
+        bool ReserveInstanced(uint32_t count, uint64_t hierarchyBytes, uint32_t indexCount) {
+            Requested += count;
+            const bool hasHier = (hierarchyBytes >= 64ull);
+            const uint64_t draws = InstancedDrawsPerInstance(hierarchyBytes, indexCount);
+            const uint64_t queue = hasHier ? 4ull : 1ull;
             if (!count || count > Inputs || draws > Draws / count || queue > Queue / count) {
                 Fallback += count;
                 return false;

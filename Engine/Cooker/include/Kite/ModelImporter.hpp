@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Kite/AssetImportCommon.hpp>
+#include <Kite/AssetSerializer.hpp>
 
 #include <glm/glm.hpp>
 #include <cstdint>
@@ -24,6 +25,8 @@ namespace Kite {
         bool CopyAllTextures = false;             // Also copy unmapped auxiliary maps (excluding thumbnails/previews)
         bool SplitSubmeshes = true;
         bool SkipExisting = false;                // Reuse existing destination mesh/textures instead of overwriting
+        MeshPivotMode PivotMode = MeshPivotMode::Center;
+        float UpwardNormalBlend = 0.0f;
 
         bool CreatePrefab = false;
         std::filesystem::path PrefabRelativePath; // Default when CreatePrefab=true: prefabs/<Name>.kiteasset

@@ -530,7 +530,16 @@ namespace {
                 }
             }
         } else if (!(request.SkipExisting && std::filesystem::exists(result.MeshDestinationPath, ec))) {
-            if (!AssetSerializer::AutoConvertModel(result.SelectedModelSource, result.MeshDestinationPath, request.SplitSubmeshes)) {
+            const MeshConvertOptions convertOptions{ request.PivotMode, request.UpwardNormalBlend };
+            if (!AssetSerializer::AutoConvertModel(
+                    result.SelectedModelSource,
+                    result.MeshDestinationPath,
+                    request.SplitSubmeshes,
+                    1,
+                    8.0f,
+                    glm::vec4(0.85f, 0.88f, 0.92f, 1.0f),
+                    glm::vec4(0.65f, 0.70f, 0.76f, 1.0f),
+                    convertOptions)) {
                 result.ErrorMessage = "AssetSerializer::AutoConvertModel failed for: " + PathToUtf8(result.SelectedModelSource);
                 return result;
             }

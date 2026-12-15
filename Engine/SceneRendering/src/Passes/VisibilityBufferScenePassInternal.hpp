@@ -40,6 +40,67 @@ namespace Kite::Passes::Detail {
             return CullMode::None;
         }
 
+        inline bool IsInstancedBatchBoundsVisible(const RenderInstancedBatch& batch,
+                                                  const glm::mat4& viewProjZO,
+                                                  const glm::vec3& camPos,
+                                                  const glm::dvec3& viewOriginD,
+                                                  bool disableCull) {
+            if (disableCull) {
+                return true;
+            }
+            if (!std::isfinite(batch.BoundsMin.x) || !std::isfinite(batch.BoundsMin.y) || !std::isfinite(batch.BoundsMin.z) ||
+                !std::isfinite(batch.BoundsMax.x) || !std::isfinite(batch.BoundsMax.y) || !std::isfinite(batch.BoundsMax.z) ||
+                batch.BoundsMin.x > batch.BoundsMax.x ||
+                batch.BoundsMin.y > batch.BoundsMax.y ||
+                batch.BoundsMin.z > batch.BoundsMax.z) {
+                return true;
+            }
+            const glm::vec3 originShift = glm::vec3(viewOriginD);
+            const glm::vec3 relMin = batch.BoundsMin - originShift;
+            const glm::vec3 relMax = batch.BoundsMax - originShift;
+            if (batch.CullDistance > 0.0f) {
+                const glm::vec3 closest = glm::clamp(camPos, relMin, relMax);
+                const glm::vec3 delta = camPos - closest;
+                const float maxDist = batch.CullDistance + 4.0f;
+                if (glm::dot(delta, delta) > maxDist * maxDist) {
+                    return false;
+                }
+            }
+            const glm::vec3 bMin = relMin - glm::vec3(2.0f);
+            const glm::vec3 bMax = relMax + glm::vec3(2.0f);
+            std::array<glm::vec4, 8> clips{};
+            for (uint32_t i = 0u; i < 8u; ++i) {
+                clips[i] = viewProjZO * glm::vec4(
+                    (i & 1u) ? bMax.x : bMin.x,
+                    (i & 2u) ? bMax.y : bMin.y,
+                    (i & 4u) ? bMax.z : bMin.z,
+                    1.0f);
+                for (int c = 0; c < 4; ++c) {
+                    if (!std::isfinite(clips[i][c])) {
+                        return true;
+                    }
+                }
+            }
+            for (int plane = 0; plane < 6; ++plane) {
+                bool outside = true;
+                for (const auto& p : clips) {
+                    const float v = (plane == 0) ? (p.x + p.w) :
+                                    (plane == 1) ? (p.w - p.x) :
+                                    (plane == 2) ? (p.y + p.w) :
+                                    (plane == 3) ? (p.w - p.y) :
+                                    (plane == 4) ? p.z : (p.w - p.z);
+                    if (v >= 0.0f) {
+                        outside = false;
+                        break;
+                    }
+                }
+                if (outside) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         inline uint64_t HashBindlessMaterialContent(const GPUBindlessMaterialRecord& rec,
                                                     const GPUMaterialReliefRecord& relief = {}) {
             // Hash first 124 bytes (excluding TextureIndices1AndMeta.w which carries slot generation) + relief record.

@@ -98,6 +98,8 @@ namespace {
             << "  --height-scale <0..0.25> / --disp-mag <0..2> / --disp-center <0..1> / --height-from-normal / --auto-relief / --pack-orm-height-alpha\n"
             << "  --flip-normal-y / --normal-convention <auto|gl|dx|opengl|directx>\n"
             << "  --no-textures / --copy-all-textures / --no-split-submeshes / --skip-existing\n"
+            << "  --pivot <center|bottom|preserve>  Mesh origin placement (default: center)\n"
+            << "  --foliage-normals <0..1>          Flip downward normals up & blend toward hemisphere\n"
             << "  --prefab [relPath]          Create reusable Prefab .kiteasset (default: prefabs/<Name>.kiteasset)\n"
             << "  --scene <path.kitescene>    Instantiate imported asset/prefab into target scene\n"
             << "  --create-scene / --replace / --tag <name> / --pos x,y,z / --rot rx,ry,rz / --scale s|sx,sy,sz\n"
@@ -603,6 +605,26 @@ namespace {
                 req.SplitSubmeshes = true;
             } else if (arg == "--skip-existing") {
                 req.SkipExisting = true;
+            } else if (arg == "--pivot") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                const std::string lower = ToLowerAscii(val);
+                if (lower == "center") req.PivotMode = Kite::MeshPivotMode::Center;
+                else if (lower == "bottom") req.PivotMode = Kite::MeshPivotMode::BottomCenter;
+                else if (lower == "preserve") req.PivotMode = Kite::MeshPivotMode::Preserve;
+                else {
+                    std::cerr << "KiteCooker error: Invalid --pivot '" << val << "' (expected center, bottom, or preserve)\n";
+                    return 2;
+                }
+            } else if (arg == "--foliage-normals") {
+                std::string val;
+                if (!needValue(arg, val)) return 2;
+                float blend = 0.0f;
+                if (!ParseFloatScalar(val, blend) || blend < 0.0f || blend > 1.0f) {
+                    std::cerr << "KiteCooker error: Invalid --foliage-normals '" << val << "' (expected 0..1)\n";
+                    return 2;
+                }
+                req.UpwardNormalBlend = blend;
             } else if (arg == "--create-prefab") {
                 req.CreatePrefab = true;
             } else if (arg == "--prefab") {

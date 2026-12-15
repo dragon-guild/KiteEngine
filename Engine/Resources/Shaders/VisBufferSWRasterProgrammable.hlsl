@@ -211,7 +211,7 @@ bool SWEvalCutoutAlpha(
     if ((gs_MatTexFlags & 8u) != 0u)
     {
         alpha *= g_BindlessTextures2D[NonUniformResourceIndex(gs_MatTexIdx)].SampleLevel(
-            g_BindlessSamplers[NonUniformResourceIndex(gs_MatSmpIdx)], uv, 0.0f).a;
+            g_BindlessSamplers[NonUniformResourceIndex(gs_MatSmpIdx)], uv, 1.0f).a;
     }
     return alpha >= gs_MatAlphaCutoff;
 }

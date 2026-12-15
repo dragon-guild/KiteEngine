@@ -170,11 +170,38 @@ namespace Kite::Passes {
             return RenderPassResult::Failed("VisBufferDAGSelect: UnifiedGeometryArena or GPUInstanceStreamSlice unavailable");
         }
         {
+            const uint32_t opaqueCount = static_cast<uint32_t>(fs.DrawList.OpaqueQueue.size());
+            uint64_t batchInstEst = 0ull;
+            uint64_t batchDrawEst = 0ull;
+            if (context.World && !context.World->InstancedBatches.empty()) {
+                const glm::vec3 camPos = context.Camera ? context.Camera->GetPosition() : glm::vec3(0.0f);
+                const bool disableBatchCull = fs.CaptureActive || fs.PlanarActive || !context.Camera;
+                const auto& instRanges = fs.InstanceSlice.WorldInstancedBatchRanges;
+                for (size_t bi = 0u; bi < context.World->InstancedBatches.size() && bi < instRanges.size(); ++bi) {
+                    const auto& batch = context.World->InstancedBatches[bi];
+                    const auto& range = instRanges[bi];
+                    if (!batch.Visible || !batch.EnableNanite || range.InstanceCount == 0u ||
+                        !range.ArenaHandle.Valid || range.ArenaHandle.IndexCount == 0u) {
+                        continue;
+                    }
+                    if (!Detail::IsInstancedBatchBoundsVisible(batch, b.ViewProjectionZO, camPos, b.ViewOriginD, disableBatchCull)) {
+                        continue;
+                    }
+                    const uint64_t drawsPerInst = Kite::Detail::DAGAdmission::InstancedDrawsPerInstance(
+                        range.ArenaHandle.HierarchyByteSize, range.ArenaHandle.IndexCount);
+                    batchInstEst += range.InstanceCount;
+                    batchDrawEst += drawsPerInst * static_cast<uint64_t>(range.InstanceCount);
+                }
+            }
+            const uint64_t rawInst = std::max<uint64_t>({
+                static_cast<uint64_t>(opaqueCount) + batchInstEst,
+                static_cast<uint64_t>(opaqueCount)
+            });
             const uint32_t instEstimate = static_cast<uint32_t>(
-                std::max<size_t>(fs.DrawList.OpaqueQueue.size(), fs.InstanceSlice.InstanceCount));
-            const uint32_t clusterBudget = (instEstimate > 8192u)
-                ? std::min<uint32_t>(kVisBufferMaxDrawRecords, instEstimate * 16u)
-                : 32768u;
+                std::min<uint64_t>(kClusterDAGMaxInstances, std::max<uint64_t>(8192ull, rawInst)));
+            const uint64_t rawClusters = static_cast<uint64_t>(opaqueCount) * 16ull + batchDrawEst;
+            const uint32_t clusterBudget = static_cast<uint32_t>(
+                std::min<uint64_t>(kVisBufferMaxDrawRecords, std::max<uint64_t>(32768ull, rawClusters)));
             if (!m_Owner->EnsureSceneCapacities(instEstimate, clusterBudget)) {
                 return RenderPassResult::Failed("VisBufferDAGSelect: EnsureSceneCapacities failed");
             }
@@ -259,7 +286,8 @@ namespace Kite::Passes {
         uint32_t visGraphFallbackCount = 0u;
 
         for (auto& item : fs.DrawList.OpaqueQueue) {
-            const bool itemIsSSS = fs.UseSSS && item.Surface.SubsurfaceEnabled && item.Surface.SubsurfaceRadius > 0.0f;
+            const bool itemIsTwoSidedFoliage = (item.Surface.ShadingModelUE == MaterialShadingModel::TwoSidedFoliage);
+            const bool itemIsSSS = fs.UseSSS && !itemIsTwoSidedFoliage && item.Surface.SubsurfaceEnabled && item.Surface.SubsurfaceRadius > 0.0f;
             const bool itemDualCoatAndSheen =
                 ((item.Surface.ClearcoatStrength > 0.001f) || (std::abs(item.Surface.AnisotropyStrength) > 0.001f)) &&
                 item.Surface.SheenEnabled;
@@ -583,7 +611,9 @@ namespace Kite::Passes {
                     surf.AnisotropyStrength,
                     surf.SheenEnabled ? surf.SheenRoughness : -1.0f
                 };
-                matRec.SheenAndSSS = surf.SheenEnabled ? glm::vec4(surf.SheenColor, 0.0f) : glm::vec4(0.0f);
+                matRec.SheenAndSSS = surf.SheenEnabled
+                    ? glm::vec4(surf.SheenColor, 0.0f)
+                    : ((surf.ShadingModelUE == MaterialShadingModel::TwoSidedFoliage) ? glm::vec4(surf.SubsurfaceColor, 0.0f) : glm::vec4(0.0f));
                 if (item.SurfaceType == SurfaceType::Cutout) {
                     matRec.SheenAndSSS.w = std::clamp(surf.AlphaCutoff, 0.0f, 1.0f);
                 }

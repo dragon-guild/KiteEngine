@@ -322,38 +322,40 @@ void ClusterEvalBlockScanCS(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV
         uint instIdx = 0u;
         uint candMeshletIdx = 0xFFFFFFFFu;
         GPUSelectedCluster dagSC = (GPUSelectedCluster)0;
+        bool earlySkipDAG = false;
         if (dagMode) {
             uint origIdx = (u_Phase == 0u) ? candIdx : DAGRetestIndex(candIdx);
             dagSC = g_DAGSelectedClusters[origIdx];
             instIdx = dagSC.InstanceIndex;
+            earlySkipDAG =
+                (dagSC.IndexCount == 0u) ||
+                ((modeFlags & KITE_CLUSTER_CULL_SKIP_SW_RASTER) != 0u &&
+                 (dagSC.Flags & KITE_SELECTED_CLUSTER_SW_RASTER) != 0u);
         } else {
             GPUClusterCandidate cand = g_Candidates[candIdx];
             instIdx = cand.InstanceIndex;
             candMeshletIdx = cand.MeshletIndex;
         }
 
-        GPUInstanceData inst = g_Instances[instIdx];
-        uint flags = inst.MaterialAndFlags.z;
-        uint bucket = inst.MaterialAndFlags.w;
+        if (!earlySkipDAG) {
+            GPUInstanceData inst = g_Instances[instIdx];
+            uint flags = inst.MaterialAndFlags.z;
+            uint bucket = inst.MaterialAndFlags.w;
 
-        bool passFilter =
-            ((flags & view.FilterParams.x) == view.FilterParams.x) &&
-            ((flags & view.FilterParams.y) == 0u) &&
-            (view.FilterParams.z == KITE_GPU_PIPELINE_BUCKET_WILDCARD || bucket == view.FilterParams.z);
+            bool passFilter =
+                ((flags & view.FilterParams.x) == view.FilterParams.x) &&
+                ((flags & view.FilterParams.y) == 0u) &&
+                (view.FilterParams.z == KITE_GPU_PIPELINE_BUCKET_WILDCARD || bucket == view.FilterParams.z);
 
-        bool hasConeBounds = false;
-        GPUMeshletDescriptor ml = (GPUMeshletDescriptor)0;
-        float3 bMin = inst.LocalBoundsMinAndScale.xyz;
-        float3 bMax = inst.LocalBoundsMaxAndPad.xyz;
+            bool hasConeBounds = false;
+            GPUMeshletDescriptor ml = (GPUMeshletDescriptor)0;
+            float3 bMin = inst.LocalBoundsMinAndScale.xyz;
+            float3 bMax = inst.LocalBoundsMaxAndPad.xyz;
 
-        if (dagMode) {
-            if (dagSC.IndexCount == 0u ||
-                ((modeFlags & KITE_CLUSTER_CULL_SKIP_SW_RASTER) != 0u &&
-                 (dagSC.Flags & KITE_SELECTED_CLUSTER_SW_RASTER) != 0u)) {
-                passFilter = false;
-            } else if ((dagSC.ClusterIndex != KITE_CDAG_INVALID_INDEX ||
-                        (dagSC.Flags & KITE_SELECTED_CLUSTER_VPAG_PAGE_POOL) != 0u) &&
-                       (flags & KITE_GPU_INSTANCE_FLAG_HAS_CLUSTER_DAG) != 0u) {
+            if (dagMode) {
+                if ((dagSC.ClusterIndex != KITE_CDAG_INVALID_INDEX ||
+                     (dagSC.Flags & KITE_SELECTED_CLUSTER_VPAG_PAGE_POOL) != 0u) &&
+                    (flags & KITE_GPU_INSTANCE_FLAG_HAS_CLUSTER_DAG) != 0u) {
                 uint nodeLookupIdx = ((dagSC.Flags & KITE_SELECTED_CLUSTER_VPAG_PAGE_POOL) != 0u)
                     ? uint(dagSC.BaseVertex)
                     : dagSC.ClusterIndex;
@@ -460,6 +462,7 @@ void ClusterEvalBlockScanCS(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV
                     visible = 1u;
                 }
             }
+        }
         }
     }
 

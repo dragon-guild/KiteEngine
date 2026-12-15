@@ -11,7 +11,7 @@ namespace KiteFoliage {
 
 class FoliageProceduralGrassStreamer {
 public:
-    static constexpr float kDefaultTileSizeMeters = 16.0f;
+    static constexpr float kDefaultTileSizeMeters = 32.0f;
 
     static void CollectCanopyOccluders(const std::vector<FoliageSpatialCell>& cells,
                                        const std::vector<FoliageSpeciesRuntimeDesc>& palette,

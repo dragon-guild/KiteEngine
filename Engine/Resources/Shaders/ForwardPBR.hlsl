@@ -567,11 +567,19 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
                     }
                 }
                 const float4 groundTint = KiteUnpackRGBA8(fmeta.GroundColorTintRGBA8);
-                if (groundTint.a > 0.0) {
-                    const float rootWeight = saturate(1.0 - input.VertexColor.b) * 0.5 + 0.25;
-                    albedo.rgb *= lerp(float3(1.0, 1.0, 1.0), groundTint.rgb, rootWeight * groundTint.a);
+                const float approxHeight = max((fInst.LocalBoundsMaxAndPad.y - fInst.LocalBoundsMinAndScale.y) * max(fInst.LocalBoundsMinAndScale.w, 0.01), 0.05);
+                const float heightFrac = saturate((input.WorldPos.y - fInst.WorldCol3.y) / approxHeight);
+                const float groundChroma =
+                    max(max(groundTint.r, groundTint.g), groundTint.b) -
+                    min(min(groundTint.r, groundTint.g), groundTint.b);
+                if (groundTint.a > 0.0 && groundChroma > 0.04) {
+                    const float rootBlend = (1.0 - smoothstep(0.0, 0.35, heightFrac)) * 0.35 * groundTint.a;
+                    albedo.rgb = lerp(albedo.rgb, groundTint.rgb, rootBlend);
                 }
-                albedo.rgb *= lerp(0.92, 1.08, saturate(fmeta.PerInstanceRandom));
+                const float rnd = saturate(fmeta.PerInstanceRandom);
+                const float rootAO = lerp(0.45, 1.08, smoothstep(0.0, 0.55, heightFrac));
+                const float3 hueVar = lerp(float3(0.94, 1.02, 0.88), float3(1.08, 1.03, 0.90), rnd);
+                albedo.rgb *= rootAO * hueVar;
             }
         }
     }
@@ -588,6 +596,9 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
 
     // 3. Normal Vector & Tangent Space Perturbation
     float3 N = normalize(input.NormalWS);
+    if (KiteReliefIsTwoSidedFoliage(reliefMeta) && dot(N, V) < 0.0) {
+        N = -N;
+    }
     if ((HasMaterialMap(1)||HasMaterialMap(8)) && abs(input.TangentWS.w)>0.1) {
         float3 T=input.TangentWS.xyz-N*dot(N,input.TangentWS.xyz);
         float3 fallbackTangent = abs(N.z) < 0.99 ? cross(float3(0,0,1), N) : cross(float3(0,1,0), N);

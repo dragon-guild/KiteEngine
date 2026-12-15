@@ -827,16 +827,22 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
                                  !KiteReliefUsesTerrainAtlas(ownerRelief.HeightMapAndMeta.z);
     const bool baryOk = ComputeHomogeneousBarycentrics(c0, c1, c2, pixelCenter, float2(width, height),
                                                        lambda, dLambdaDX, dLambdaDY, visDepthZO);
-    if (!baryOk && !isTessDisplaced) {
-        WriteEmptyOrSkippedPixel(px, writeReceivers);
-        return;
-    }
 
     float sceneDepth = 0.0;
-    if (depthOwnerCheck || isTessDisplaced) {
+    if (depthOwnerCheck || isTessDisplaced || !baryOk) {
         sceneDepth = g_SceneDepth.Load(int3(px, 0));
     }
-    if (!baryOk && sceneDepth <= 1e-6) {
+    if (!baryOk && !isTessDisplaced) {
+        if (sceneDepth <= 1e-6) {
+            WriteEmptyOrSkippedPixel(px, writeReceivers);
+            return;
+        }
+        lambda = float3(1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0);
+        dLambdaDX = float3(0.0, 0.0, 0.0);
+        dLambdaDY = float3(0.0, 0.0, 0.0);
+        visDepthZO = sceneDepth;
+    }
+    if (!baryOk && isTessDisplaced && sceneDepth <= 1e-6) {
         WriteEmptyOrSkippedPixel(px, writeReceivers);
         return;
     }
@@ -863,6 +869,9 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         if (isTessDisplaced) {
             const float4 ownerClip = mul(u_ResolveViewProjection, float4(ownerApproxWorld, 1.0));
             baseOwnerDepth = (ownerClip.w > 1e-6) ? saturate(ownerClip.z / ownerClip.w) : 0.0;
+        } else if (c0.w > 1e-6 && c1.w > 1e-6 && c2.w > 1e-6) {
+            const float triMaxZ = max(c0.z / c0.w, max(c1.z / c1.w, c2.z / c2.w));
+            baseOwnerDepth = max(visDepthZO, saturate(triMaxZ));
         }
         const float3 ownerCamPos = (length(u_CameraPosition.xyz) > 0.001) ? u_CameraPosition.xyz : u_ResolveCameraPosAndHDR.xyz;
         const float ownerRefDepthZO = KiteAdjustDepthOwnerRefForTessellation(
@@ -909,6 +918,13 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
 
     float3 camPos = (length(u_CameraPosition.xyz) > 0.001) ? u_CameraPosition.xyz : u_ResolveCameraPosAndHDR.xyz;
     float3 V = KiteSafeNormalizeWS(camPos - worldPos, nrmWS);
+    const bool isTwoSidedMat =
+        (((mat.TextureIndices1AndMeta.z >> 16u) & KITE_VIS_MAT_FLAG_TWO_SIDED) != 0u) ||
+        ((rec.MaterialFlags & KITE_VIS_MAT_FLAG_TWO_SIDED) != 0u) ||
+        KiteReliefIsTwoSidedFoliage(ownerRelief.HeightMapAndMeta.z);
+    if (isTwoSidedMat && dot(nrmWS, V) < 0.0) {
+        nrmWS = -nrmWS;
+    }
     float tessFadeWeight = isTessDisplaced ? KiteComputeTessellationFadeWeight(worldPos, camPos, asuint(u_ResolveTimeParams.w)) : 0.0;
 
     float4 albedo;
@@ -946,11 +962,20 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         const GPUFoliageInstanceMeta fmeta = g_FoliageMeta[rec.InstanceIndex];
         if ((fmeta.FoliageFlags & KITE_GPU_FOLIAGE_META_FLAG_ACTIVE) != 0u) {
             const float4 groundTint = KiteUnpackRGBA8(fmeta.GroundColorTintRGBA8);
-            if (groundTint.a > 0.0) {
-                const float rootWeight = saturate(1.0 - vertCol.b) * 0.5 + 0.25;
-                albedo.rgb *= lerp(float3(1.0, 1.0, 1.0), groundTint.rgb, rootWeight * groundTint.a);
+            const float minY = inst.LocalBoundsMinAndScale.y;
+            const float maxY = inst.LocalBoundsMaxAndPad.y;
+            const float heightFrac = saturate((localPos.y - minY) / max(maxY - minY, 0.05));
+            const float groundChroma =
+                max(max(groundTint.r, groundTint.g), groundTint.b) -
+                min(min(groundTint.r, groundTint.g), groundTint.b);
+            if (groundTint.a > 0.0 && groundChroma > 0.04) {
+                const float rootBlend = (1.0 - smoothstep(0.0, 0.35, heightFrac)) * 0.35 * groundTint.a;
+                albedo.rgb = lerp(albedo.rgb, groundTint.rgb, rootBlend);
             }
-            albedo.rgb *= lerp(0.92, 1.08, saturate(fmeta.PerInstanceRandom));
+            const float rnd = saturate(fmeta.PerInstanceRandom);
+            const float rootAO = lerp(0.45, 1.08, smoothstep(0.0, 0.55, heightFrac));
+            const float3 hueVar = lerp(float3(0.94, 1.02, 0.88), float3(1.08, 1.03, 0.90), rnd);
+            albedo.rgb *= rootAO * hueVar;
         }
     }
 

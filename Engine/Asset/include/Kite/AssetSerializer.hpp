@@ -171,6 +171,19 @@ namespace Kite {
         std::vector<KitePhysicsRagdollBoneAsset> Bones;
     };
 
+    enum class MeshPivotMode : uint8_t {
+        Center = 0,
+        BottomCenter = 1,
+        Preserve = 2
+    };
+
+    struct MeshConvertOptions {
+        MeshPivotMode PivotMode = MeshPivotMode::Center;
+        // 0 = keep authored normals; >0 flips downward normals (n.y < 0) upward and blends toward
+        // an upward hemispherical normal (0.75-0.85 matches UE5 grass/foliage shading).
+        float UpwardNormalBlend = 0.0f;
+    };
+
     class AssetSerializer {
     public:
         static constexpr uint32_t KITEBIN_BASE_SCHEMA_VERSION = 3;
@@ -243,7 +256,8 @@ namespace Kite {
                                      const glm::vec4& color1 = glm::vec4(0.85f, 0.88f, 0.92f, 1.0f),
                                      const glm::vec4& color2 = glm::vec4(0.65f, 0.70f, 0.76f, 1.0f),
                                      const std::vector<glm::vec3>& normals = {},
-                                     const std::vector<glm::vec2>& uvs = {});
+                                     const std::vector<glm::vec2>& uvs = {},
+                                     const MeshConvertOptions& options = {});
 
         // Helper to locate or create cache path in .cache/ subfolder
         KITE_API static std::filesystem::path GetCachePathFor(const std::filesystem::path& kiteTextPath);
@@ -255,7 +269,8 @@ namespace Kite {
                                      int patternMode = 1,
                                      float tileScale = 8.0f,
                                      const glm::vec4& color1 = glm::vec4(0.85f, 0.88f, 0.92f, 1.0f),
-                                     const glm::vec4& color2 = glm::vec4(0.65f, 0.70f, 0.76f, 1.0f));
+                                     const glm::vec4& color2 = glm::vec4(0.65f, 0.70f, 0.76f, 1.0f),
+                                     const MeshConvertOptions& options = {});
 
         // Convert glTF 2.0 (.gltf / .glb) into .kiteasset structured text + auto-baked .kitebin cache
         KITE_API static bool ConvertGLTFToKite(const std::filesystem::path& gltfPath,
@@ -264,7 +279,8 @@ namespace Kite {
                                       int patternMode = 1,
                                       float tileScale = 8.0f,
                                       const glm::vec4& color1 = glm::vec4(0.85f, 0.88f, 0.92f, 1.0f),
-                                      const glm::vec4& color2 = glm::vec4(0.65f, 0.70f, 0.76f, 1.0f));
+                                      const glm::vec4& color2 = glm::vec4(0.65f, 0.70f, 0.76f, 1.0f),
+                                      const MeshConvertOptions& options = {});
 
         // Convert FBX model (.fbx) into .kiteasset structured text + auto-baked .kitebin cache
         KITE_API static bool ConvertFBXToKite(const std::filesystem::path& fbxPath,
@@ -273,7 +289,8 @@ namespace Kite {
                                      int patternMode = 1,
                                      float tileScale = 8.0f,
                                      const glm::vec4& color1 = glm::vec4(0.85f, 0.88f, 0.92f, 1.0f),
-                                     const glm::vec4& color2 = glm::vec4(0.65f, 0.70f, 0.76f, 1.0f));
+                                     const glm::vec4& color2 = glm::vec4(0.65f, 0.70f, 0.76f, 1.0f),
+                                     const MeshConvertOptions& options = {});
 
         // Unified 3D auto-converter supporting .obj, .gltf, .glb, and .fbx
         KITE_API static bool AutoConvertModel(const std::filesystem::path& modelPath,
@@ -282,7 +299,8 @@ namespace Kite {
                                      int patternMode = 1,
                                      float tileScale = 8.0f,
                                      const glm::vec4& color1 = glm::vec4(0.85f, 0.88f, 0.92f, 1.0f),
-                                     const glm::vec4& color2 = glm::vec4(0.65f, 0.70f, 0.76f, 1.0f));
+                                     const glm::vec4& color2 = glm::vec4(0.65f, 0.70f, 0.76f, 1.0f),
+                                     const MeshConvertOptions& options = {});
 
         struct AssetCompileResult {
             size_t RecompiledCount = 0;

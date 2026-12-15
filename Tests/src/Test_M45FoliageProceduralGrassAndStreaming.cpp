@@ -299,7 +299,9 @@ bool Test_ProceduralGrassZeroDiskAndRing() {
 
     KiteFoliage::FoliageProceduralGrassStreamer::UpdateRing(
         vol, nullptr, nullptr, 0ull, env, 504.0, 504.0, false, nullptr);
-    ok &= Check(!hasTile(0, 0) && hasTile(31, 31),
+    const auto expectedTile = static_cast<std::int32_t>(
+        std::floor(504.0 / static_cast<double>(KiteFoliage::FoliageProceduralGrassStreamer::kDefaultTileSizeMeters)));
+    ok &= Check(!hasTile(0, 0) && hasTile(expectedTile, expectedTile),
                 "UpdateRing evicts stale origin tiles and generates live tiles at (504,504)");
 
     return ok;

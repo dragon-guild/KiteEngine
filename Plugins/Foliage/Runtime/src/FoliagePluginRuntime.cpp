@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -274,8 +275,21 @@ void SyncVolumeBatchesToGPU(Data& data) {
     for (auto& tile : data.ProceduralGrassTiles) {
         const float ox = static_cast<float>(tile.TileX) * tile.TileSizeMeters;
         const float oz = static_cast<float>(tile.TileZ) * tile.TileSizeMeters;
-        const float bMin[3]{ox, -64.0f, oz};
-        const float bMax[3]{ox + tile.TileSizeMeters, 256.0f, oz + tile.TileSizeMeters};
+        float minY = std::numeric_limits<float>::infinity();
+        float maxY = -std::numeric_limits<float>::infinity();
+        for (const auto& sp : tile.Species) {
+            for (const auto& inst : sp.Instances) {
+                const float y = inst.TransformRow1[3];
+                if (std::isfinite(y)) {
+                    minY = std::min(minY, y);
+                    maxY = std::max(maxY, y);
+                }
+            }
+        }
+        const float boundMinY = std::isfinite(minY) ? (minY - 2.0f) : -64.0f;
+        const float boundMaxY = std::isfinite(maxY) ? (maxY + 4.0f) : 256.0f;
+        const float bMin[3]{ox, boundMinY, oz};
+        const float bMax[3]{ox + tile.TileSizeMeters, boundMaxY, oz + tile.TileSizeMeters};
         const bool vis = data.Visible && tile.Resident;
         for (auto& sp : tile.Species) {
             SyncSpeciesGroupBatch(data, bMin, bMax, vis, sp);

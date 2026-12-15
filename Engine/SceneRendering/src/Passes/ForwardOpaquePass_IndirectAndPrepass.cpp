@@ -1,5 +1,6 @@
 #include "ForwardOpaquePassInternal.hpp"
 #include <Kite/ViewRequest.hpp>
+#include <unordered_map>
 
 namespace Kite::Passes {
     using namespace Kite::RHI;
@@ -70,6 +71,28 @@ namespace Kite::Passes {
         auto& activeSlot = m_Owner->m_Slots[m_Owner->m_ActiveSlot];
         if (!activeSlot.IndirectSpace8Set) {
             return {};
+        }
+
+        if (f.CameraIndirectFoliageOnly) {
+            bool hasUnhandledBatch = false;
+            if (fs.World && !fs.World->InstancedBatches.empty() && !fs.InstanceSlice.WorldInstancedBatchRanges.empty()) {
+                const auto& instRanges = fs.InstanceSlice.WorldInstancedBatchRanges;
+                for (size_t bi = 0u; bi < fs.World->InstancedBatches.size() && bi < instRanges.size(); ++bi) {
+                    if (bi < fs.HandledInstancedBatches.size() && fs.HandledInstancedBatches[bi] != 0u) {
+                        continue;
+                    }
+                    const auto& batch = fs.World->InstancedBatches[bi];
+                    const auto& range = instRanges[bi];
+                    if (batch.Visible && range.InstanceCount > 0u && range.ArenaHandle.Valid &&
+                        range.FirstInstance + range.InstanceCount <= fs.InstanceSlice.InstanceCount) {
+                        hasUnhandledBatch = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasUnhandledBatch) {
+                return {};
+            }
         }
 
         // Skip transitioning temporal-dither meshes so incoming/outgoing companion draws stay atomic.
@@ -253,6 +276,17 @@ namespace Kite::Passes {
         if (!fs.World->InstancedBatches.empty() && !fs.InstanceSlice.WorldInstancedBatchRanges.empty()) {
             const auto prepareCtx = fs.BuildDrawPrepareContext();
             const auto& instRanges = fs.InstanceSlice.WorldInstancedBatchRanges;
+            struct CachedBatchMat {
+                bool Eligible = false;
+                SurfaceType Surface = SurfaceType::Opaque;
+                CullMode Cull = CullMode::None;
+                bool DepthWrite = true;
+                uint32_t DrawIdx = 0u;
+                IndirectMaterialCompatKey CompatKey{};
+                RHIObjectPushConstants PushConsts{};
+                ForwardIndirectInstanceMaterial PackedMat{};
+            };
+            std::unordered_map<std::string, CachedBatchMat> batchMatCache;
             for (size_t bi = 0u; bi < fs.World->InstancedBatches.size() && bi < instRanges.size(); ++bi) {
                 if (bi < fs.HandledInstancedBatches.size() && fs.HandledInstancedBatches[bi] != 0u) {
                     continue;
@@ -263,24 +297,50 @@ namespace Kite::Passes {
                     range.FirstInstance + range.InstanceCount > fs.InstanceSlice.InstanceCount) {
                     continue;
                 }
-                ResolvedSurface folSurf{};
-                RHIObjectPushConstants folPush{};
-                uint32_t folDrawIdx = 0u;
-                std::string prepErr;
-                if (!m_Owner->m_DrawListBuilder->PrepareExternalBuiltinMaterial(
-                        *context.Graph, batch.Material, prepareCtx, folDrawIdx, folSurf, folPush, &prepErr)) {
+                const CachedBatchMat* matPtr = nullptr;
+                CachedBatchMat uncachedMat{};
+                const bool cacheable = !batch.Material.MaterialPath.empty() &&
+                    !batch.Material.UseMaterialGraph && !batch.Material.UseCustomShader &&
+                    batch.Material.GraphOverrides.empty() &&
+                    batch.Material.GraphTextureOverrides.empty() &&
+                    batch.Material.ProceduralTextureOverrides.empty();
+                if (cacheable) {
+                    auto it = batchMatCache.find(batch.Material.MaterialPath);
+                    if (it != batchMatCache.end()) {
+                        matPtr = &it->second;
+                    }
+                }
+                if (!matPtr) {
+                    ResolvedSurface folSurf{};
+                    RHIObjectPushConstants folPush{};
+                    uint32_t folDrawIdx = 0u;
+                    std::string prepErr;
+                    if (m_Owner->m_DrawListBuilder->PrepareExternalBuiltinMaterial(
+                            *context.Graph, batch.Material, prepareCtx, folDrawIdx, folSurf, folPush, &prepErr) &&
+                        (folSurf.Surface == SurfaceType::Opaque || folSurf.Surface == SurfaceType::Cutout) &&
+                        !folSurf.EnablePOMPixelDepthOffset) {
+                        uncachedMat.Eligible = true;
+                        uncachedMat.Surface = folSurf.Surface;
+                        uncachedMat.Cull = folSurf.Cull;
+                        uncachedMat.DepthWrite = folSurf.DepthWrite;
+                        uncachedMat.DrawIdx = folDrawIdx;
+                        uncachedMat.CompatKey = makeCompatKeyFromSurface(folSurf, folPush);
+                        uncachedMat.PushConsts = folPush;
+                        uncachedMat.PackedMat = {
+                            folPush.ColorPrimary, folPush.ColorSecondary, folPush.Params, folPush.MaterialExtra
+                        };
+                    }
+                    if (cacheable) {
+                        matPtr = &batchMatCache.emplace(batch.Material.MaterialPath, std::move(uncachedMat)).first->second;
+                    } else {
+                        matPtr = &uncachedMat;
+                    }
+                }
+                if (!matPtr->Eligible) {
                     continue;
                 }
-                if (folSurf.Surface != SurfaceType::Opaque && folSurf.Surface != SurfaceType::Cutout) {
-                    continue;
-                }
-                if (folSurf.EnablePOMPixelDepthOffset) {
-                    continue;
-                }
-                const IndirectMaterialCompatKey batchKey = makeCompatKeyFromSurface(folSurf, folPush);
-                const ForwardIndirectInstanceMaterial packedMat{
-                    folPush.ColorPrimary, folPush.ColorSecondary, folPush.Params, folPush.MaterialExtra
-                };
+                const IndirectMaterialCompatKey& batchKey = matPtr->CompatKey;
+                const ForwardIndirectInstanceMaterial& packedMat = matPtr->PackedMat;
 
                 uint32_t offset = 0u;
                 while (offset < range.InstanceCount) {
@@ -303,12 +363,12 @@ namespace Kite::Passes {
                     if (targetGroup == groups.size()) {
                         if (groups.size() >= kMaxBuckets) break;
                         BucketGroup ng{};
-                        ng.Surface = folSurf.Surface;
-                        ng.Cull = folSurf.Cull;
-                        ng.DepthWrite = folSurf.DepthWrite;
-                        ng.DrawResourceIndex = folDrawIdx;
+                        ng.Surface = matPtr->Surface;
+                        ng.Cull = matPtr->Cull;
+                        ng.DepthWrite = matPtr->DepthWrite;
+                        ng.DrawResourceIndex = matPtr->DrawIdx;
                         ng.CompatKey = batchKey;
-                        ng.PushConsts = folPush;
+                        ng.PushConsts = matPtr->PushConsts;
                         groups.push_back(std::move(ng));
                     }
                     auto& g = groups[targetGroup];

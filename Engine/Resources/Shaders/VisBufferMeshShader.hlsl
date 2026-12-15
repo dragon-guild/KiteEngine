@@ -364,8 +364,8 @@ uint PSMain(MeshVertexOut input, MeshPrimPSIn prim) : SV_Target0 {
         : (input.TexCoord * max(0.01, mat.UVAndCoat.x));
     float alpha = mat.BaseColor.a;
     if (shadingMode >= 5u && (texFlags & 8u) != 0u) {
-        alpha *= g_BindlessTextures2D[NonUniformResourceIndex(mat.TextureIndices0.x)].Sample(
-            g_BindlessSamplers[NonUniformResourceIndex(smpIdx)], uv).a;
+        alpha *= g_BindlessTextures2D[NonUniformResourceIndex(mat.TextureIndices0.x)].SampleBias(
+            g_BindlessSamplers[NonUniformResourceIndex(smpIdx)], uv, -0.5).a;
     }
     if (alpha < saturate(mat.SheenAndSSS.w)) {
         discard;

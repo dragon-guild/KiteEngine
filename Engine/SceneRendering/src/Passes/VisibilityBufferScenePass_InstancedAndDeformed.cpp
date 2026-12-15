@@ -215,6 +215,8 @@ namespace Kite::Passes {
         }
 
         std::unordered_map<std::string, std::string> tmpGraphFingerprints;
+        const glm::vec3 camPos = context.Camera ? context.Camera->GetPosition() : glm::vec3(0.0f);
+        const bool disableBatchCull = fs.CaptureActive || fs.PlanarActive || !context.Camera;
         for (size_t bi = 0u; bi < context.World->InstancedBatches.size(); ++bi) {
             if (bi >= fs.InstanceSlice.WorldInstancedBatchRanges.size()) break;
             const auto& batch = context.World->InstancedBatches[bi];
@@ -222,6 +224,10 @@ namespace Kite::Passes {
             if (!batch.Visible || !batch.EnableNanite || !batch.NativeView || !batch.NativeView->IsValid() ||
                 range.InstanceCount == 0u || !range.ArenaHandle.Valid || range.ArenaHandle.IndexCount == 0u ||
                 range.FirstInstance + range.InstanceCount > fs.InstanceSlice.InstanceCount) {
+                continue;
+            }
+            if (!IsInstancedBatchBoundsVisible(batch, b.ViewProjectionZO, camPos, b.ViewOriginD, disableBatchCull)) {
+                fs.HandledInstancedBatches[bi] = 1u;
                 continue;
             }
 
@@ -276,7 +282,8 @@ namespace Kite::Passes {
                         hasGraphSurface = true;
                         batchSurfType = resolvedGraph.Surface.Surface;
                         batchCull = resolvedGraph.Surface.Cull;
-                        isSSS = fs.UseSSS && resolvedGraph.Surface.SubsurfaceEnabled && resolvedGraph.Surface.SubsurfaceRadius > 0.0f;
+                        isSSS = fs.UseSSS && resolvedGraph.Surface.SubsurfaceEnabled && resolvedGraph.Surface.SubsurfaceRadius > 0.0f &&
+                                (resolvedGraph.Surface.ShadingModelUE != MaterialShadingModel::TwoSidedFoliage);
                         isSupportedBindlessGraph =
                             mgGen->Native->HasVisMaterialEvalPass &&
                             mgGen->Native->VisMaterialEvalCSBytecode.IsValid() &&
@@ -289,7 +296,8 @@ namespace Kite::Passes {
                 resolvedBuiltin = MaterialResolver::Resolve(matRec);
                 batchSurfType = resolvedBuiltin.Surface;
                 batchCull = resolvedBuiltin.Cull;
-                isSSS = fs.UseSSS && resolvedBuiltin.SubsurfaceEnabled && resolvedBuiltin.SubsurfaceRadius > 0.0f;
+                isSSS = fs.UseSSS && resolvedBuiltin.SubsurfaceEnabled && resolvedBuiltin.SubsurfaceRadius > 0.0f &&
+                        (resolvedBuiltin.ShadingModelUE != MaterialShadingModel::TwoSidedFoliage);
             }
 
             const bool itemDualCoatAndSheen = !matRec.UseMaterialGraph &&
@@ -340,7 +348,7 @@ namespace Kite::Passes {
                 (elig == MaterialVisibilityEligibility::EligibleSupportedMaterialGraph &&
                  batchSurfType == SurfaceType::Cutout && !itemIsCutoutGraph) ||
                 (wpoSlot == UINT32_MAX && (m_DeclaredCullMask & (1u << cullIdx)) == 0u) ||
-                !capacity.Reserve(range.InstanceCount, range.ArenaHandle.HierarchyByteSize, range.ArenaHandle.IndexCount)) {
+                !capacity.ReserveInstanced(range.InstanceCount, range.ArenaHandle.HierarchyByteSize, range.ArenaHandle.IndexCount)) {
                 ++fallbackCount;
                 continue;
             }
@@ -486,7 +494,9 @@ namespace Kite::Passes {
                     resolvedBuiltin.AnisotropyStrength,
                     resolvedBuiltin.SheenEnabled ? resolvedBuiltin.SheenRoughness : -1.0f
                 };
-                gpRec.SheenAndSSS = resolvedBuiltin.SheenEnabled ? glm::vec4(resolvedBuiltin.SheenColor, 0.0f) : glm::vec4(0.0f);
+                gpRec.SheenAndSSS = resolvedBuiltin.SheenEnabled
+                    ? glm::vec4(resolvedBuiltin.SheenColor, 0.0f)
+                    : ((resolvedBuiltin.ShadingModelUE == MaterialShadingModel::TwoSidedFoliage) ? glm::vec4(resolvedBuiltin.SubsurfaceColor, 0.0f) : glm::vec4(0.0f));
                 if (batchSurfType == SurfaceType::Cutout) {
                     gpRec.SheenAndSSS.w = std::clamp(resolvedBuiltin.AlphaCutoff, 0.0f, 1.0f);
                 }

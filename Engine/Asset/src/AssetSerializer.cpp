@@ -1051,6 +1051,20 @@ namespace Kite {
         return pkg;
     }
 
+    namespace {
+        glm::vec3 ComputeMeshPivotOffset(const glm::vec3& minB, const glm::vec3& maxB, MeshPivotMode mode) {
+            switch (mode) {
+                case MeshPivotMode::BottomCenter:
+                    return glm::vec3((minB.x + maxB.x) * 0.5f, minB.y, (minB.z + maxB.z) * 0.5f);
+                case MeshPivotMode::Preserve:
+                    return glm::vec3(0.0f);
+                case MeshPivotMode::Center:
+                default:
+                    return (minB + maxB) * 0.5f;
+            }
+        }
+    }
+
     bool AssetSerializer::ExportMeshToKite(const std::filesystem::path& kiteTextPath,
                                            const std::string& name,
                                            const std::vector<glm::vec3>& vertices,
@@ -1060,10 +1074,10 @@ namespace Kite {
                                            const glm::vec4& color1,
                                            const glm::vec4& color2,
                                            const std::vector<glm::vec3>& normals,
-                                           const std::vector<glm::vec2>& uvs) {
+                                           const std::vector<glm::vec2>& uvs,
+                                           const MeshConvertOptions& options) {
         if (vertices.empty() || indices.empty()) return false;
 
-        // Auto-center geometry
         glm::vec3 minB( 1e9f);
         glm::vec3 maxB(-1e9f);
         for (const auto& v : vertices) {
@@ -1071,7 +1085,7 @@ namespace Kite {
             maxB = glm::max(maxB, v);
         }
 
-        glm::vec3 center = (minB + maxB) * 0.5f;
+        const glm::vec3 pivotOffset = ComputeMeshPivotOffset(minB, maxB, options.PivotMode);
         KiteMeshSource source;
         source.Name = name;
         source.PatternMode = patternMode;
@@ -1083,11 +1097,31 @@ namespace Kite {
 
         source.Vertices.reserve(vertices.size());
         for (const auto& v : vertices) {
-            source.Vertices.push_back(v - center);
+            source.Vertices.push_back(v - pivotOffset);
         }
         source.Indices = indices;
-        if (normals.size()==vertices.size()) source.Normals=normals;
-        if (uvs.size()==vertices.size()) source.UVs=uvs;
+        if (normals.size() == vertices.size()) {
+            source.Normals = normals;
+            if (options.UpwardNormalBlend > 0.0f && !source.Normals.empty()) {
+                const float blend = glm::clamp(options.UpwardNormalBlend, 0.0f, 1.0f);
+                const float horizRadius = std::max(0.25f, std::max(maxB.x - minB.x, maxB.z - minB.z) * 0.5f);
+                for (size_t i = 0; i < source.Normals.size(); ++i) {
+                    glm::vec3 n = source.Normals[i];
+                    const float lenSq = glm::dot(n, n);
+                    n = (lenSq > 1e-8f) ? (n / std::sqrt(lenSq)) : glm::vec3(0.0f, 1.0f, 0.0f);
+                    if (n.y < 0.0f) {
+                        n = -n;
+                    }
+                    const glm::vec3& p = source.Vertices[i];
+                    const glm::vec3 hemi = glm::normalize(glm::vec3(
+                        (p.x / horizRadius) * 0.30f, 1.0f, (p.z / horizRadius) * 0.30f));
+                    const glm::vec3 blended = glm::mix(n, hemi, blend);
+                    const float bLenSq = glm::dot(blended, blended);
+                    source.Normals[i] = (bLenSq > 1e-8f) ? (blended / std::sqrt(bLenSq)) : glm::vec3(0.0f, 1.0f, 0.0f);
+                }
+            }
+        }
+        if (uvs.size() == vertices.size()) source.UVs = uvs;
 
         // Save text .kiteasset
         if (!SaveToKiteText(kiteTextPath, source)) {
@@ -1107,7 +1141,8 @@ namespace Kite {
                                            int patternMode,
                                            float tileScale,
                                            const glm::vec4& color1,
-                                           const glm::vec4& color2) {
+                                           const glm::vec4& color2,
+                                           const MeshConvertOptions& meshOptions) {
         std::ifstream file(objPath);
         if (!file.is_open()) {
             KITE_ERROR("AssetSerializer: Failed to open OBJ file '{0}'", objPath.string());
@@ -1239,7 +1274,7 @@ namespace Kite {
 
                 if (localVertices.empty() || localIndices.empty()) continue;
 
-                glm::vec3 partCenter = (partMin + partMax) * 0.5f;
+                glm::vec3 partCenter = ComputeMeshPivotOffset(partMin, partMax, meshOptions.PivotMode);
 
                 KiteSubmeshSource sub;
                 sub.Name = partName;
@@ -1276,7 +1311,7 @@ namespace Kite {
 
                 for (const auto& sub : submeshes) {
                     auto partKitePath = partsFolder / (sub.Name + ".kiteasset");
-                    ExportMeshToKite(partKitePath, sub.Name, sub.Vertices, sub.Indices, sub.PatternMode, sub.TileScale, sub.ColorPrimary, sub.ColorSecondary,sub.Normals,sub.UVs);
+                    ExportMeshToKite(partKitePath, sub.Name, sub.Vertices, sub.Indices, sub.PatternMode, sub.TileScale, sub.ColorPrimary, sub.ColorSecondary, sub.Normals, sub.UVs, meshOptions);
 
                     KitePackagePart p;
                     p.Name = sub.Name;
@@ -1297,7 +1332,7 @@ namespace Kite {
         }
 
         std::string modelName = objPath.stem().string();
-        return ExportMeshToKite(outKitePath, modelName, temp_positions, allIndices, patternMode, tileScale, color1, color2,normals,uvs);
+        return ExportMeshToKite(outKitePath, modelName, temp_positions, allIndices, patternMode, tileScale, color1, color2, normals, uvs, meshOptions);
     }
 
     bool AssetSerializer::ConvertGLTFToKite(const std::filesystem::path& gltfPath,
@@ -1306,7 +1341,8 @@ namespace Kite {
                                             int patternMode,
                                             float tileScale,
                                             const glm::vec4& color1,
-                                            const glm::vec4& color2) {
+                                            const glm::vec4& color2,
+                                            const MeshConvertOptions& meshOptions) {
         cgltf_options options{};
         cgltf_data* data = nullptr;
         cgltf_result result = cgltf_parse_file(&options, gltfPath.string().c_str(), &data);
@@ -1502,7 +1538,7 @@ namespace Kite {
                     overallMax = glm::max(overallMax, v);
                 }
 
-                glm::vec3 partCenter = (partMin + partMax) * 0.5f;
+                glm::vec3 partCenter = ComputeMeshPivotOffset(partMin, partMax, meshOptions.PivotMode);
 
                 KiteSubmeshSource sub;
                 sub.Name = raw.Name;
@@ -1532,7 +1568,7 @@ namespace Kite {
 
                 for (const auto& sub : submeshes) {
                     auto partKitePath = partsFolder / (sub.Name + ".kiteasset");
-                    ExportMeshToKite(partKitePath, sub.Name, sub.Vertices, sub.Indices, sub.PatternMode, sub.TileScale, sub.ColorPrimary, sub.ColorSecondary,sub.Normals,sub.UVs);
+                    ExportMeshToKite(partKitePath, sub.Name, sub.Vertices, sub.Indices, sub.PatternMode, sub.TileScale, sub.ColorPrimary, sub.ColorSecondary, sub.Normals, sub.UVs, meshOptions);
 
                     KitePackagePart p;
                     p.Name = sub.Name;
@@ -1565,7 +1601,7 @@ namespace Kite {
         if (!completeNormals) allNormals.clear();
         if (!completeUVs) allUVs.clear();
         std::string modelName = gltfPath.stem().string();
-        return ExportMeshToKite(outKitePath, modelName, allVertices, allIndices, patternMode, tileScale, color1, color2,allNormals,allUVs);
+        return ExportMeshToKite(outKitePath, modelName, allVertices, allIndices, patternMode, tileScale, color1, color2, allNormals, allUVs, meshOptions);
     }
 
     bool AssetSerializer::ConvertFBXToKite(const std::filesystem::path& fbxPath,
@@ -1574,7 +1610,8 @@ namespace Kite {
                                            int patternMode,
                                            float tileScale,
                                            const glm::vec4& color1,
-                                           const glm::vec4& color2) {
+                                           const glm::vec4& color2,
+                                           const MeshConvertOptions& meshOptions) {
         ufbx_load_opts opts{};
         opts.target_axes = ufbx_axes_right_handed_y_up;
         opts.target_unit_meters = 1.0f;
@@ -1745,7 +1782,7 @@ namespace Kite {
                     overallMax = glm::max(overallMax, v);
                 }
 
-                glm::vec3 partCenter = (partMin + partMax) * 0.5f;
+                glm::vec3 partCenter = ComputeMeshPivotOffset(partMin, partMax, meshOptions.PivotMode);
 
                 KiteSubmeshSource sub;
                 sub.Name = raw.Name;
@@ -1775,7 +1812,7 @@ namespace Kite {
 
                 for (const auto& sub : submeshes) {
                     auto partKitePath = partsFolder / (sub.Name + ".kiteasset");
-                    ExportMeshToKite(partKitePath, sub.Name, sub.Vertices, sub.Indices, sub.PatternMode, sub.TileScale, sub.ColorPrimary, sub.ColorSecondary,sub.Normals,sub.UVs);
+                    ExportMeshToKite(partKitePath, sub.Name, sub.Vertices, sub.Indices, sub.PatternMode, sub.TileScale, sub.ColorPrimary, sub.ColorSecondary, sub.Normals, sub.UVs, meshOptions);
 
                     KitePackagePart p;
                     p.Name = sub.Name;
@@ -1808,7 +1845,7 @@ namespace Kite {
         if (!completeNormals) allNormals.clear();
         if (!completeUVs) allUVs.clear();
         std::string modelName = fbxPath.stem().string();
-        return ExportMeshToKite(outKitePath, modelName, allVertices, allIndices, patternMode, tileScale, color1, color2,allNormals,allUVs);
+        return ExportMeshToKite(outKitePath, modelName, allVertices, allIndices, patternMode, tileScale, color1, color2, allNormals, allUVs, meshOptions);
     }
 
     bool AssetSerializer::AutoConvertModel(const std::filesystem::path& modelPath,
@@ -1817,18 +1854,19 @@ namespace Kite {
                                            int patternMode,
                                            float tileScale,
                                            const glm::vec4& color1,
-                                           const glm::vec4& color2) {
+                                           const glm::vec4& color2,
+                                           const MeshConvertOptions& meshOptions) {
         std::string ext = modelPath.extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(), [](char c) { return std::tolower(c); });
 
         if (ext == ".obj") {
-            return ConvertOBJToKite(modelPath, outKitePath, splitSubmeshes, patternMode, tileScale, color1, color2);
+            return ConvertOBJToKite(modelPath, outKitePath, splitSubmeshes, patternMode, tileScale, color1, color2, meshOptions);
         }
         if (ext == ".gltf" || ext == ".glb") {
-            return ConvertGLTFToKite(modelPath, outKitePath, splitSubmeshes, patternMode, tileScale, color1, color2);
+            return ConvertGLTFToKite(modelPath, outKitePath, splitSubmeshes, patternMode, tileScale, color1, color2, meshOptions);
         }
         if (ext == ".fbx") {
-            return ConvertFBXToKite(modelPath, outKitePath, splitSubmeshes, patternMode, tileScale, color1, color2);
+            return ConvertFBXToKite(modelPath, outKitePath, splitSubmeshes, patternMode, tileScale, color1, color2, meshOptions);
         }
 
         KITE_ERROR("AssetSerializer: Unsupported model format '{0}'", ext);
