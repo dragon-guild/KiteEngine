@@ -95,6 +95,7 @@ namespace Kite {
         m_LastBiasChangeSubmitSequence = 0ull;
         m_LastOverflowCountedSequence = 0ull;
         m_AllocationSequence = 0ull;
+        m_LocalViewValidSinceSeq.fill(0ull);
         m_HasGPURequestSnapshot = false;
         for (auto& slot : m_Slots) {
             slot.Completion = {};
@@ -241,6 +242,11 @@ namespace Kite {
         m_LastBiasChangeSubmitSequence = 0ull;
         m_LastOverflowCountedSequence = 0ull;
         m_AllocationSequence = 0ull;
+        m_LocalViewValidSinceSeq.fill(0ull);
+        m_PrevCameraPosD = glm::dvec3(0.0);
+        m_PrevCameraFwd = glm::vec3(0.0f, 0.0f, -1.0f);
+        m_HasPrevCamera = false;
+        m_PrevNeedCoarseBackup = false;
         m_HasSubmittedAnyFrame = false;
         m_HasGPURequestSnapshot = false;
         m_PageTableUploadPending = true;
@@ -364,6 +370,11 @@ namespace Kite {
             m_SevereOverflowStreak = 0u;
             m_FallbackCooldownFrames = 0u;
             m_ExhaustionM23FallbackRecommended = false;
+            m_LocalViewValidSinceSeq.fill(0ull);
+            m_PrevCameraPosD = glm::dvec3(0.0);
+            m_PrevCameraFwd = glm::vec3(0.0f, 0.0f, -1.0f);
+            m_HasPrevCamera = false;
+            m_PrevNeedCoarseBackup = false;
             m_HasSubmittedAnyFrame = false;
             m_PageTableUploadPending = true;
         }
@@ -384,10 +395,29 @@ namespace Kite {
             }
         }
         if (chosen == FrameSlotCount) {
-            m_Device->WaitIdle();
-            PollCompletedReadbacks();
-            for (auto& s : m_Slots) s.InFlight = false;
-            chosen = 0u;
+            size_t oldestIdx = FrameSlotCount;
+            uint64_t oldestSubmitSeq = UINT64_MAX;
+            for (size_t i = 0u; i < FrameSlotCount; ++i) {
+                const auto& s = m_Slots[i];
+                if (s.Completion && s.SubmitSequence < oldestSubmitSeq) {
+                    oldestSubmitSeq = s.SubmitSequence;
+                    oldestIdx = i;
+                }
+            }
+            if (oldestIdx < FrameSlotCount && m_Device->WaitForCompletion(m_Slots[oldestIdx].Completion)) {
+                PollCompletedReadbacks();
+                for (size_t i = 0u; i < FrameSlotCount; ++i) {
+                    if (i == oldestIdx || !m_Slots[i].Completion || m_Device->IsCompleted(m_Slots[i].Completion)) {
+                        m_Slots[i].InFlight = false;
+                    }
+                }
+                chosen = oldestIdx;
+            } else {
+                m_Device->WaitIdle();
+                PollCompletedReadbacks();
+                for (auto& s : m_Slots) s.InFlight = false;
+                chosen = 0u;
+            }
         }
         m_ActiveSlot = chosen;
 
@@ -541,10 +571,15 @@ namespace Kite {
         const bool localLayoutChanged = (currLocalLayout != m_PrevLocalViewLayout);
         const uint32_t dirEntriesEnd = clipmapCount * kVSMDirectionalPageTableDim * kVSMDirectionalPageTableDim;
         uint32_t freedLocalEntries = 0u;
+        const size_t clampedLocalEnd = std::min<size_t>(totalViews, kVSMMaxTotalViews);
         if (localLayoutChanged) {
             freedLocalEntries = FreeVSMPageTableRange(
                 dirEntriesEnd, static_cast<uint32_t>(m_PageTable.size()), m_PageTable, m_PhysicalTiles);
             m_PrevLocalViewLayout = std::move(currLocalLayout);
+            m_LocalViewValidSinceSeq.fill(0ull);
+            for (size_t vi = clipmapCount; vi < clampedLocalEnd; ++vi) {
+                m_LocalViewValidSinceSeq[vi] = m_SubmitSequence + 1ull;
+            }
         }
 
         // 1. Diff Edit+Play shadow caster bounds, VPAG upgrades, & M49 terrain clipmap / deform dirty rects
@@ -574,6 +609,13 @@ namespace Kite {
             m_PageCache.QueueVPAGUpgradeInvalidation(sMin, sMax);
         }
         m_LastInvalidation = m_PageCache.DiffAndInvalidate(world, m_Views, m_PageTable);
+        if (m_LastInvalidation.InvalidatedLocalViewMask != 0ull) {
+            for (size_t vi = clipmapCount; vi < clampedLocalEnd; ++vi) {
+                if ((m_LastInvalidation.InvalidatedLocalViewMask & (1ull << vi)) != 0ull) {
+                    m_LocalViewValidSinceSeq[vi] = m_SubmitSequence + 1ull;
+                }
+            }
+        }
 
         // 2. Merge latest GPU SceneDepth requests with Frame-0 / full-invalidation / local-relayout bootstrap requests
         if (m_MergedRequestBits.size() != m_PageTable.size()) {
@@ -590,13 +632,6 @@ namespace Kite {
             std::memcpy(m_MergedRequestBits.data(), m_LastGPURequestBits.data(), m_MergedRequestBits.size() * sizeof(uint32_t));
             if (localLayoutChanged && dirEntriesEnd < m_MergedRequestBits.size()) {
                 std::fill(m_MergedRequestBits.begin() + dirEntriesEnd, m_MergedRequestBits.end(), 0u);
-                if (localViews > 0u && m_LocalGlobalMipBias == 0u && m_LocalNonHeroMipBias == 0u) {
-                    VSMPageCache::BuildBootstrapPageRequests(
-                        world,
-                        std::span<const VSMViewDesc>(m_Views).subspan(clipmapCount),
-                        m_PageTable,
-                        m_MergedRequestBits);
-                }
             }
         } else {
             std::fill(m_MergedRequestBits.begin(), m_MergedRequestBits.end(), 0u);
@@ -609,6 +644,7 @@ namespace Kite {
             : glm::vec3(0.0f, 0.0f, -1.0f);
 
         const bool usedFullBootstrap = !m_HasGPURequestSnapshot || anyFullClipmapInvalidation || !anyExistingMapped;
+        bool bootstrappedAnyLocalView = false;
         if (usedFullBootstrap) {
             VSMBootstrapCameraFilter bootFilter{};
             bootFilter.CameraPosition = camera.GetPosition();
@@ -620,6 +656,27 @@ namespace Kite {
             bootFilter.IsOrthographic = camera.IsOrthographic();
             bootFilter.Enabled = true;
             VSMPageCache::BuildBootstrapPageRequests(world, m_Views, m_PageTable, m_MergedRequestBits, &bootFilter);
+        } else if (localViews > 0u) {
+            for (size_t vi = clipmapCount; vi < clampedLocalEnd; ++vi) {
+                if (m_LocalViewValidSinceSeq[vi] > 0ull && m_LastReadbackSequence < m_LocalViewValidSinceSeq[vi]) {
+                    const uint32_t base = m_Views[vi].TableLayoutAndFlags.x;
+                    const uint32_t dim = m_Views[vi].TableLayoutAndFlags.y;
+                    const size_t end = std::min<size_t>(
+                        static_cast<size_t>(base) + static_cast<size_t>(dim) * static_cast<size_t>(dim),
+                        m_MergedRequestBits.size());
+                    if (base < end) {
+                        std::fill(m_MergedRequestBits.begin() + base, m_MergedRequestBits.begin() + end, 0u);
+                    }
+                    if (dim <= 8u || (m_LocalGlobalMipBias == 0u && m_LocalNonHeroMipBias == 0u)) {
+                        VSMPageCache::BuildBootstrapPageRequests(
+                            world,
+                            std::span<const VSMViewDesc>(m_Views).subspan(vi, 1u),
+                            m_PageTable,
+                            m_MergedRequestBits);
+                        bootstrappedAnyLocalView = true;
+                    }
+                }
+            }
         }
         const glm::mat4 invVP = glm::inverse(camera.GetViewProjectionMatrixZO());
         if (exposedStripCount > 0u) {
@@ -642,7 +699,47 @@ namespace Kite {
                 }
             }
         }
-        const bool usedAnyBootstrap = usedFullBootstrap || localLayoutChanged;
+        const bool needCoarseBackupNow = settings.EnableVolumetricFog && (m_DirectionalMipBias == 0u);
+        const bool coarseBackupEnabledNow = needCoarseBackupNow && !m_PrevNeedCoarseBackup;
+        m_PrevNeedCoarseBackup = needCoarseBackupNow;
+        if (coarseBackupEnabledNow && !usedFullBootstrap && clipmapCount > 1u) {
+            VSMBootstrapCameraFilter bootFilter{};
+            bootFilter.CameraPosition = camera.GetPosition();
+            bootFilter.CameraForward = camFwd;
+            bootFilter.FovYDegrees = camera.GetFOV();
+            bootFilter.NearClip = camera.GetNearClip();
+            bootFilter.OrthoSize = camera.GetOrthographicSize();
+            bootFilter.ViewportHeight = std::max(viewportHeight, 1u);
+            bootFilter.IsOrthographic = camera.IsOrthographic();
+            bootFilter.Enabled = true;
+            VSMPageCache::BuildBootstrapPageRequests(
+                world,
+                std::span<const VSMViewDesc>(m_Views).subspan(clipmapCount - 1u, 1u),
+                m_PageTable,
+                m_MergedRequestBits,
+                &bootFilter);
+        }
+        const bool cameraMoved = m_HasPrevCamera &&
+            (glm::length(camPosD - m_PrevCameraPosD) > 0.05 ||
+             glm::dot(camFwd, m_PrevCameraFwd) < 0.9995f);
+        if (!usedFullBootstrap &&
+            (cameraMoved || exposedStripCount > 0u) &&
+            clipmapCount > 0u &&
+            m_DirectionalMipBias == 0u &&
+            (world.Meshes.size() + world.Skins.size() <= 256u)) {
+            VSMPageCache::BuildCameraMovePageRequests(
+                world,
+                std::span<const VSMViewDesc>(m_Views).first(clipmapCount),
+                invVP,
+                camera.GetPosition(),
+                camera.GetNearClip(),
+                camera.GetFarClip(),
+                m_MergedRequestBits);
+        }
+        m_PrevCameraPosD = camPosD;
+        m_PrevCameraFwd = camFwd;
+        m_HasPrevCamera = true;
+        const bool usedAnyBootstrap = usedFullBootstrap || localLayoutChanged || bootstrappedAnyLocalView;
 
         // 3. Priority-tiered LRU physical allocation & dirty tile collection
         std::array<glm::ivec2, kVSMMaxTotalViews> viewFocusPages{};

@@ -549,6 +549,21 @@ namespace Kite {
             s.activeTransientScope = &m_TransientScope;
             s.transientGuard.Scope = s.activeTransientScope;
 
+            if (const auto* realizedPlan = m_TransientScope.GetPlan()) {
+                for (const auto& ev : realizedPlan->AliasEvents) {
+                    auto handleFor = [&](TGraph::Resource resId) -> RHIResourceHandle {
+                        if (auto* tex = m_TransientScope.GetTexture(resId)) return tex->GetHandle();
+                        if (auto* buf = m_TransientScope.GetBuffer(resId)) return buf->GetHandle();
+                        return {};
+                    };
+                    const auto prevHandle = handleFor(ev.Previous);
+                    const auto nextHandle = handleFor(ev.Next);
+                    if (prevHandle && nextHandle && prevHandle != nextHandle) {
+                        s.graph.RegisterExternalAlias(prevHandle, nextHandle);
+                    }
+                }
+            }
+
             m_FeatureRegistry.BindAllTransients(s.featureCtx);
 
             if (s.base.OpaqueSceneColorTex) m_OpaqueSceneColor = s.base.OpaqueSceneColorTex;

@@ -336,6 +336,23 @@ namespace Kite::Passes {
                 return true;
             }
         }
+        size_t oldestIdx = m_Slots.size();
+        uint64_t oldestValue = UINT64_MAX;
+        for (size_t i = 0u; i < m_Slots.size(); ++i) {
+            if (m_Slots[i].Completion && m_Slots[i].Completion.Value < oldestValue) {
+                oldestValue = m_Slots[i].Completion.Value;
+                oldestIdx = i;
+            }
+        }
+        if (oldestIdx < m_Slots.size() && m_Device->WaitForCompletion(m_Slots[oldestIdx].Completion)) {
+            for (size_t i = 0u; i < m_Slots.size(); ++i) {
+                if (i == oldestIdx || !m_Slots[i].Completion || m_Device->IsCompleted(m_Slots[i].Completion)) {
+                    m_Slots[i].InFlight = false;
+                }
+            }
+            outSlot = oldestIdx;
+            return true;
+        }
         (void)m_Device->WaitIdle();
         for (auto& s : m_Slots) s.InFlight = false;
         outSlot = 0u;

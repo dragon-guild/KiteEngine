@@ -67,6 +67,7 @@ namespace Kite {
         m_AsyncComputeOverride.reset();
         m_AsyncCopyOverride.reset();
         m_CrossQueueSyncs.clear();
+        m_ExternalAliases.clear();
         m_CompileStats = {};
         if (m_Transient) {
             m_Transient->Reset();
@@ -154,6 +155,11 @@ namespace Kite {
 
     void RenderGraph::SetEnableDeadPassCulling(bool enable) {
         m_EnableDeadPassCulling = enable;
+    }
+
+    void RenderGraph::RegisterExternalAlias(RHI::RHIResourceHandle previousHandle, RHI::RHIResourceHandle nextHandle) {
+        if (m_Sealed || !previousHandle || !nextHandle || previousHandle == nextHandle) return;
+        m_ExternalAliases.push_back({previousHandle, nextHandle});
     }
 
     bool RenderGraph::RequirePassFeatures(std::string_view name, std::vector<BackendFeature> features) {

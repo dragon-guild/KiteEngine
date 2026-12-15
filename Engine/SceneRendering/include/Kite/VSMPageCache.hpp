@@ -33,6 +33,7 @@ namespace Kite {
         uint32_t SwappedCasters = 0u;
         uint32_t VPAGUpgradesApplied = 0u;
         uint32_t LightViewInvalidations = 0u;
+        uint64_t InvalidatedLocalViewMask = 0ull;
     };
 
     struct VSMBootstrapCameraFilter {
@@ -112,6 +113,17 @@ namespace Kite {
                                                   float nearClip,
                                                   float farClip,
                                                   std::vector<uint32_t>& ioRequestBits) noexcept;
+
+        /// Requests caster-overlapping pages inside active directional clipmap frustum bounds
+        /// when the camera moves or rotates so async GPU readback lag does not cause 1-2 frame
+        /// shadow pop-in (zero allocations).
+        static void BuildCameraMovePageRequests(const RenderWorld& world,
+                                                std::span<const VSMViewDesc> directionalViews,
+                                                const glm::mat4& invCameraViewProjZO,
+                                                const glm::vec3& cameraWorldPos,
+                                                float nearClip,
+                                                float farClip,
+                                                std::vector<uint32_t>& ioRequestBits) noexcept;
 
         /// Collects deduplicated physical tile indices whose page-table entries are currently mapped & dirty.
         static void CollectDirtyPhysicalTiles(std::span<const VSMViewDesc> views,

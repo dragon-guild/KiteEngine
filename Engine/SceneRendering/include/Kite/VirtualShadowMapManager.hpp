@@ -253,6 +253,11 @@ namespace Kite {
         uint64_t m_LastBiasChangeSubmitSequence = 0ull;
         uint64_t m_LastOverflowCountedSequence = 0ull;
         uint64_t m_AllocationSequence = 0ull;
+        std::array<uint64_t, kVSMMaxTotalViews> m_LocalViewValidSinceSeq{};
+        glm::dvec3 m_PrevCameraPosD{ 0.0 };
+        glm::vec3 m_PrevCameraFwd{ 0.0f, 0.0f, -1.0f };
+        bool m_HasPrevCamera = false;
+        bool m_PrevNeedCoarseBackup = false;
         bool m_HasSubmittedAnyFrame = false;
         bool m_HasGPURequestSnapshot = false;
         bool m_PageTableUploadPending = true;

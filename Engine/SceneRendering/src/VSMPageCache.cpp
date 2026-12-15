@@ -213,6 +213,75 @@ namespace Kite {
             return glm::clamp(camPos + camFwd * tProj, wMin, wMax);
         }
 
+        bool ComputeCameraFrustumLightPageBounds(const VSMViewDesc& view,
+                                                 const glm::mat4& invCameraViewProjZO,
+                                                 const glm::vec3& cameraWorldPos,
+                                                 float nearClip,
+                                                 float farClip,
+                                                 int32_t& outMinPX,
+                                                 int32_t& outMinPY,
+                                                 int32_t& outMaxPX,
+                                                 int32_t& outMaxPY) noexcept {
+            const uint32_t dim = view.TableLayoutAndFlags.y;
+            const int32_t sDim = static_cast<int32_t>(dim);
+            if (sDim <= 0 || (view.TableLayoutAndFlags.w & kVSMViewFlagActive) == 0u) {
+                return false;
+            }
+            const float worldExtent = std::max(view.LightPositionOrDir.w, 1.0f);
+            const float safeNear = std::max(nearClip, 0.001f);
+            const float safeFar = std::max(farClip, safeNear + 0.01f);
+            const float clampedFar = std::min(safeFar, worldExtent * 0.9f);
+            const float farT = std::clamp((clampedFar - safeNear) / std::max(safeFar - safeNear, 1e-4f), 0.0f, 1.0f);
+
+            float frustMinU = 1e9f, frustMinV = 1e9f, frustMaxU = -1e9f, frustMaxV = -1e9f;
+            int validCorners = 0;
+            constexpr glm::vec2 kNdcCorners[4]{
+                { -1.0f, -1.0f },
+                {  1.0f, -1.0f },
+                { -1.0f,  1.0f },
+                {  1.0f,  1.0f }
+            };
+            for (const glm::vec2& c : kNdcCorners) {
+                const glm::vec4 h0 = invCameraViewProjZO * glm::vec4(c.x, c.y, 0.0f, 1.0f);
+                const glm::vec4 h1 = invCameraViewProjZO * glm::vec4(c.x, c.y, 1.0f, 1.0f);
+                if (std::abs(h0.w) <= 1e-6f || std::abs(h1.w) <= 1e-6f) {
+                    continue;
+                }
+                glm::vec3 pNear = glm::vec3(h0) / h0.w;
+                glm::vec3 pFar = glm::vec3(h1) / h1.w;
+                const glm::vec3 dNear = pNear - cameraWorldPos;
+                const glm::vec3 dFar = pFar - cameraWorldPos;
+                if (glm::dot(dFar, dFar) < glm::dot(dNear, dNear)) {
+                    std::swap(pNear, pFar);
+                }
+                const glm::vec3 pClampedFar = glm::mix(pNear, pFar, farT);
+                const glm::vec3 segPts[2]{ pNear, pClampedFar };
+                for (const glm::vec3& wp : segPts) {
+                    const glm::vec4 lightClip = view.LightViewProjection * glm::vec4(wp, 1.0f);
+                    if (std::abs(lightClip.w) <= 1e-6f) {
+                        continue;
+                    }
+                    const glm::vec3 ndc = glm::vec3(lightClip) / lightClip.w;
+                    const float u = ndc.x * 0.5f + 0.5f;
+                    const float v = 0.5f - ndc.y * 0.5f;
+                    frustMinU = std::min(frustMinU, u);
+                    frustMinV = std::min(frustMinV, v);
+                    frustMaxU = std::max(frustMaxU, u);
+                    frustMaxV = std::max(frustMaxV, v);
+                    ++validCorners;
+                }
+            }
+            if (validCorners == 0 || frustMaxU < 0.0f || frustMinU > 1.0f || frustMaxV < 0.0f || frustMinV > 1.0f) {
+                return false;
+            }
+            const float fDim = static_cast<float>(dim);
+            outMinPX = std::clamp(static_cast<int32_t>(std::floor(frustMinU * fDim)) - 1, 0, sDim - 1);
+            outMinPY = std::clamp(static_cast<int32_t>(std::floor(frustMinV * fDim)) - 1, 0, sDim - 1);
+            outMaxPX = std::clamp(static_cast<int32_t>(std::floor(frustMaxU * fDim)) + 1, 0, sDim - 1);
+            outMaxPY = std::clamp(static_cast<int32_t>(std::floor(frustMaxV * fDim)) + 1, 0, sDim - 1);
+            return outMinPX <= outMaxPX && outMinPY <= outMaxPY;
+        }
+
     } // namespace
 
     void VSMPageCache::Reset() {
@@ -452,6 +521,9 @@ namespace Kite {
             if (viewMovedOrReindexed) {
                 summary.InvalidatedPages += InvalidateViewPages(static_cast<uint32_t>(vi), v, ioPageTable);
                 ++summary.LightViewInvalidations;
+                if (isLocal && vi < 64u) {
+                    summary.InvalidatedLocalViewMask |= (1ull << vi);
+                }
             }
         }
         m_PrevLightSignatures.resize(views.size());
@@ -778,60 +850,10 @@ namespace Kite {
 
         ClearExposedStripRequestBits(view, deltaPages, ioRequestBits);
 
-        // Compute the light-space page bounds of the camera frustum clamped to this clipmap's extent.
-        const float worldExtent = std::max(view.LightPositionOrDir.w, 1.0f);
-        const float safeNear = std::max(nearClip, 0.001f);
-        const float safeFar = std::max(farClip, safeNear + 0.01f);
-        const float clampedFar = std::min(safeFar, worldExtent * 0.9f);
-        const float farT = std::clamp((clampedFar - safeNear) / std::max(safeFar - safeNear, 1e-4f), 0.0f, 1.0f);
-
-        float frustMinU = 1e9f, frustMinV = 1e9f, frustMaxU = -1e9f, frustMaxV = -1e9f;
-        int validCorners = 0;
-        constexpr glm::vec2 kNdcCorners[4]{
-            { -1.0f, -1.0f },
-            {  1.0f, -1.0f },
-            { -1.0f,  1.0f },
-            {  1.0f,  1.0f }
-        };
-        for (const glm::vec2& c : kNdcCorners) {
-            const glm::vec4 h0 = invCameraViewProjZO * glm::vec4(c.x, c.y, 0.0f, 1.0f);
-            const glm::vec4 h1 = invCameraViewProjZO * glm::vec4(c.x, c.y, 1.0f, 1.0f);
-            if (std::abs(h0.w) <= 1e-6f || std::abs(h1.w) <= 1e-6f) {
-                continue;
-            }
-            glm::vec3 pNear = glm::vec3(h0) / h0.w;
-            glm::vec3 pFar = glm::vec3(h1) / h1.w;
-            const glm::vec3 dNear = pNear - cameraWorldPos;
-            const glm::vec3 dFar = pFar - cameraWorldPos;
-            if (glm::dot(dFar, dFar) < glm::dot(dNear, dNear)) {
-                std::swap(pNear, pFar);
-            }
-            const glm::vec3 pClampedFar = glm::mix(pNear, pFar, farT);
-            const glm::vec3 segPts[2]{ pNear, pClampedFar };
-            for (const glm::vec3& wp : segPts) {
-                const glm::vec4 lightClip = view.LightViewProjection * glm::vec4(wp, 1.0f);
-                if (std::abs(lightClip.w) <= 1e-6f) {
-                    continue;
-                }
-                const glm::vec3 ndc = glm::vec3(lightClip) / lightClip.w;
-                const float u = ndc.x * 0.5f + 0.5f;
-                const float v = 0.5f - ndc.y * 0.5f;
-                frustMinU = std::min(frustMinU, u);
-                frustMinV = std::min(frustMinV, v);
-                frustMaxU = std::max(frustMaxU, u);
-                frustMaxV = std::max(frustMaxV, v);
-                ++validCorners;
-            }
-        }
-        if (validCorners == 0 || frustMaxU < 0.0f || frustMinU > 1.0f || frustMaxV < 0.0f || frustMinV > 1.0f) {
-            return;
-        }
-        const float fDim = static_cast<float>(dim);
-        const int32_t frustMinPX = std::clamp(static_cast<int32_t>(std::floor(frustMinU * fDim)) - 1, 0, sDim - 1);
-        const int32_t frustMinPY = std::clamp(static_cast<int32_t>(std::floor(frustMinV * fDim)) - 1, 0, sDim - 1);
-        const int32_t frustMaxPX = std::clamp(static_cast<int32_t>(std::floor(frustMaxU * fDim)) + 1, 0, sDim - 1);
-        const int32_t frustMaxPY = std::clamp(static_cast<int32_t>(std::floor(frustMaxV * fDim)) + 1, 0, sDim - 1);
-        if (frustMinPX > frustMaxPX || frustMinPY > frustMaxPY) {
+        int32_t frustMinPX = 0, frustMinPY = 0, frustMaxPX = -1, frustMaxPY = -1;
+        if (!ComputeCameraFrustumLightPageBounds(
+                view, invCameraViewProjZO, cameraWorldPos, nearClip, farClip,
+                frustMinPX, frustMinPY, frustMaxPX, frustMaxPY)) {
             return;
         }
 
@@ -908,6 +930,113 @@ namespace Kite {
         for (const auto& batch : world.InstancedBatches) {
             if (!batch.Visible || batch.ShadowPolicy == RenderFoliageShadowPolicy::None) continue;
             markCasterInStrip(batch.BoundsMin, batch.BoundsMax);
+        }
+    }
+
+    void VSMPageCache::BuildCameraMovePageRequests(const RenderWorld& world,
+                                                   std::span<const VSMViewDesc> directionalViews,
+                                                   const glm::mat4& invCameraViewProjZO,
+                                                   const glm::vec3& cameraWorldPos,
+                                                   float nearClip,
+                                                   float farClip,
+                                                   std::vector<uint32_t>& ioRequestBits) noexcept {
+        if (directionalViews.empty() || ioRequestBits.empty()) {
+            return;
+        }
+        struct FrustumBounds {
+            int32_t MinPX = 0;
+            int32_t MinPY = 0;
+            int32_t MaxPX = -1;
+            int32_t MaxPY = -1;
+            bool Active = false;
+        };
+        std::array<FrustumBounds, kVSMMaxDirectionalClipmaps> viewFrusta{};
+        const size_t viewCount = std::min<size_t>(directionalViews.size(), kVSMMaxDirectionalClipmaps);
+        bool anyViewActive = false;
+        for (size_t vi = 0u; vi < viewCount; ++vi) {
+            const auto& view = directionalViews[vi];
+            const uint32_t dim = view.TableLayoutAndFlags.y;
+            const uint32_t base = view.TableLayoutAndFlags.x;
+            const size_t requiredSize = static_cast<size_t>(base) + static_cast<size_t>(dim) * static_cast<size_t>(dim);
+            if (dim == 0u || ioRequestBits.size() < requiredSize ||
+                view.TableLayoutAndFlags.z != static_cast<uint32_t>(VSMViewType::DirectionalClipmap)) {
+                continue;
+            }
+            auto& fb = viewFrusta[vi];
+            fb.Active = ComputeCameraFrustumLightPageBounds(
+                view, invCameraViewProjZO, cameraWorldPos, nearClip, farClip,
+                fb.MinPX, fb.MinPY, fb.MaxPX, fb.MaxPY);
+            anyViewActive |= fb.Active;
+        }
+        if (!anyViewActive) {
+            return;
+        }
+
+        auto markCaster = [&](const glm::vec3& wMin, const glm::vec3& wMax) {
+            for (size_t vi = 0u; vi < viewCount; ++vi) {
+                const auto& fb = viewFrusta[vi];
+                if (!fb.Active) continue;
+                const auto& view = directionalViews[vi];
+                int32_t minPX = 0, minPY = 0, maxPX = -1, maxPY = -1;
+                if (!ProjectWorldAABBToViewPages(wMin, wMax, view, minPX, minPY, maxPX, maxPY)) {
+                    continue;
+                }
+                minPX = std::max(minPX, fb.MinPX);
+                minPY = std::max(minPY, fb.MinPY);
+                maxPX = std::min(maxPX, fb.MaxPX);
+                maxPY = std::min(maxPY, fb.MaxPY);
+                if (minPX > maxPX || minPY > maxPY) {
+                    continue;
+                }
+                const int32_t spanX = maxPX - minPX + 1;
+                const int32_t spanY = maxPY - minPY + 1;
+                if (spanX > 32 && spanY > 32) {
+                    continue;
+                }
+                constexpr int32_t kMaxSpan = 16;
+                const int32_t iDim = static_cast<int32_t>(view.TableLayoutAndFlags.y);
+                if (spanX > kMaxSpan) {
+                    const int32_t center = (minPX + maxPX) / 2;
+                    minPX = std::clamp(center - kMaxSpan / 2, minPX, maxPX - kMaxSpan + 1);
+                    maxPX = std::min(iDim - 1, minPX + kMaxSpan - 1);
+                }
+                if (spanY > kMaxSpan) {
+                    const int32_t center = (minPY + maxPY) / 2;
+                    minPY = std::clamp(center - kMaxSpan / 2, minPY, maxPY - kMaxSpan + 1);
+                    maxPY = std::min(iDim - 1, minPY + kMaxSpan - 1);
+                }
+                for (int32_t py = minPY; py <= maxPY; ++py) {
+                    for (int32_t px = minPX; px <= maxPX; ++px) {
+                        const uint32_t idx = ResolveEntryIndex(view, px, py);
+                        if (idx < ioRequestBits.size()) {
+                            ioRequestBits[idx] |= kVSMPageFlagRequested;
+                        }
+                    }
+                }
+            }
+        };
+
+        for (size_t i = 0u; i < world.Meshes.size(); ++i) {
+            const auto& mesh = world.Meshes[i];
+            if (!mesh.CastsShadows) continue;
+            glm::vec3 wMin(0.0f), wMax(0.0f);
+            uint64_t unusedFp = 0ull;
+            ComputeMeshWorldAABB(world, mesh, wMin, wMax, unusedFp);
+            markCaster(wMin, wMax);
+        }
+        for (const auto& skin : world.Skins) {
+            if (!skin.Visible || !skin.CastsShadows) continue;
+            glm::vec3 wMin(0.0f), wMax(0.0f);
+            if (skin.HasValidBounds) {
+                wMin = skin.WorldBoundsMin;
+                wMax = skin.WorldBoundsMax;
+            } else if (skin.NativeView && skin.NativeView->IsValid()) {
+                TransformLocalAABBToWorld(
+                    skin.NativeView->GetBoundingMin(), skin.NativeView->GetBoundingMax(), skin.WorldTransform, wMin, wMax);
+            } else {
+                TransformLocalAABBToWorld(glm::vec3(-1.0f), glm::vec3(1.0f), skin.WorldTransform, wMin, wMax);
+            }
+            markCaster(wMin, wMax);
         }
     }
 

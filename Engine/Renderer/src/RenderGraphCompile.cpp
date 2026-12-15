@@ -165,6 +165,29 @@ namespace Kite {
             return Fail("Unified RDG transient plan failed: " + tErr);
         }
 
+        for (const auto& ev : tplan.AliasEvents) {
+            if (ev.BeforePass >= tplan.PassOrder.size() || ev.AfterPass >= tplan.PassOrder.size()) continue;
+            const uint32_t beforeIdx = tplan.PassOrder[ev.BeforePass];
+            const uint32_t afterIdx = tplan.PassOrder[ev.AfterPass];
+            if (beforeIdx >= m_LivePassOrder.size() || afterIdx >= m_LivePassOrder.size()) continue;
+            const uint32_t sigPass = m_LivePassOrder[beforeIdx];
+            const uint32_t waitPass = m_LivePassOrder[afterIdx];
+            if (sigPass >= m_Passes.size() || waitPass >= m_Passes.size()) continue;
+            const PassQueue sigQ = m_Passes[sigPass].EffectiveQueue;
+            const PassQueue waitQ = m_Passes[waitPass].EffectiveQueue;
+            if (sigQ == waitQ) continue;
+            const bool exists = std::any_of(
+                m_CrossQueueSyncs.begin(), m_CrossQueueSyncs.end(),
+                [&](const CrossQueueSync& s) {
+                    return s.SignalPassIndex == sigPass && s.WaitPassIndex == waitPass &&
+                           s.SignalQueue == sigQ && s.WaitQueue == waitQ;
+                });
+            if (!exists) {
+                m_CrossQueueSyncs.push_back({sigPass, waitPass, sigQ, waitQ});
+            }
+        }
+        m_CompileStats.CrossQueueSyncEdges = static_cast<uint32_t>(m_CrossQueueSyncs.size());
+
         if (!canSubmit) {
             if (strictPhysicalResources) {
                 return Fail("Unified RDG strict realization requires live RHI device");
@@ -605,6 +628,82 @@ namespace Kite {
                     ++m_CompileStats.AsyncComputePasses;
                 } else if (pass.EffectiveQueue == PassQueue::AsyncCopy) {
                     ++m_CompileStats.AsyncCopyPasses;
+                }
+            }
+
+            if (!m_ExternalAliases.empty()) {
+                struct HandleSpan {
+                    RHI::RHIResourceHandle Handle{};
+                    uint32_t FirstLivePos = UINT32_MAX;
+                    uint32_t LastLivePos = UINT32_MAX;
+                };
+                std::vector<HandleSpan> spans;
+                spans.reserve(m_ExternalAliases.size() * 2u);
+                auto findOrAddSpan = [&](RHI::RHIResourceHandle h) -> size_t {
+                    for (size_t i = 0; i < spans.size(); ++i) {
+                        if (spans[i].Handle == h) return i;
+                    }
+                    spans.push_back({h, UINT32_MAX, UINT32_MAX});
+                    return spans.size() - 1u;
+                };
+                auto findSpan = [&](RHI::RHIResourceHandle h) -> size_t {
+                    for (size_t i = 0; i < spans.size(); ++i) {
+                        if (spans[i].Handle == h) return i;
+                    }
+                    return spans.size();
+                };
+                for (const auto& alias : m_ExternalAliases) {
+                    (void)findOrAddSpan(alias.Previous);
+                    (void)findOrAddSpan(alias.Next);
+                }
+                for (uint32_t pos = 0; pos < static_cast<uint32_t>(m_LivePassOrder.size()); ++pos) {
+                    const auto& pass = m_Passes[m_LivePassOrder[pos]];
+                    auto markUsed = [&](RHI::RHIResourceHandle h) {
+                        if (!h) return;
+                        const size_t idx = findSpan(h);
+                        if (idx >= spans.size()) return;
+                        spans[idx].FirstLivePos = std::min(spans[idx].FirstLivePos, pos);
+                        spans[idx].LastLivePos = (spans[idx].LastLivePos == UINT32_MAX) ? pos : std::max(spans[idx].LastLivePos, pos);
+                    };
+                    for (const auto& use : pass.Uses) {
+                        if (use.Texture < m_Textures.size()) {
+                            markUsed(m_Textures[use.Texture].Lease.GetHandle());
+                        }
+                    }
+                    for (const auto& buse : pass.Buffers) {
+                        markUsed(buse.Lease.GetHandle());
+                    }
+                }
+                for (size_t iter = 0; iter < m_ExternalAliases.size(); ++iter) {
+                    bool changed = false;
+                    for (const auto& alias : m_ExternalAliases) {
+                        const size_t prevIdx = findSpan(alias.Previous);
+                        const size_t nextIdx = findSpan(alias.Next);
+                        if (prevIdx >= spans.size() || nextIdx >= spans.size()) continue;
+                        if (spans[prevIdx].LastLivePos != UINT32_MAX && spans[nextIdx].FirstLivePos == UINT32_MAX) {
+                            const uint32_t candidateLast = spans[prevIdx].LastLivePos;
+                            if (spans[nextIdx].LastLivePos == UINT32_MAX || candidateLast > spans[nextIdx].LastLivePos) {
+                                spans[nextIdx].LastLivePos = candidateLast;
+                                changed = true;
+                            }
+                        }
+                    }
+                    if (!changed) break;
+                }
+                for (const auto& alias : m_ExternalAliases) {
+                    const size_t prevIdx = findSpan(alias.Previous);
+                    const size_t nextIdx = findSpan(alias.Next);
+                    if (prevIdx >= spans.size() || nextIdx >= spans.size()) continue;
+                    const uint32_t sigPos = spans[prevIdx].LastLivePos;
+                    const uint32_t waitPos = spans[nextIdx].FirstLivePos;
+                    if (sigPos != UINT32_MAX && waitPos != UINT32_MAX && sigPos < waitPos) {
+                        const uint32_t sigPass = m_LivePassOrder[sigPos];
+                        const uint32_t waitPass = m_LivePassOrder[waitPos];
+                        auto& deps = m_Passes[waitPass].Dependencies;
+                        if (std::find(deps.begin(), deps.end(), sigPass) == deps.end()) {
+                            deps.push_back(sigPass);
+                        }
+                    }
                 }
             }
 

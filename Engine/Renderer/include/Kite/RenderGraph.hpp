@@ -153,6 +153,7 @@ namespace Kite {
                                                           RHI::RHICommandBuffer& commands)>;
         void SetPrePassAliasHook(PrePassAliasHook hook) { m_PrePassAliasHook = std::move(hook); }
         void SetPrePassBufferAliasHook(PrePassBufferAliasHook hook) { m_PrePassBufferAliasHook = std::move(hook); }
+        KITE_API void RegisterExternalAlias(RHI::RHIResourceHandle previousHandle, RHI::RHIResourceHandle nextHandle);
         KITE_API RHI::RHITexture* GetTransientTexture(Resource texture) const;
         KITE_API RHI::RHIBuffer* GetTransientBuffer(BufferResource buffer) const;
         KITE_API bool HasTransients() const;
@@ -230,6 +231,11 @@ namespace Kite {
         std::unique_ptr<CompileScratch> m_CompileScratch;
         PrePassAliasHook m_PrePassAliasHook;
         PrePassBufferAliasHook m_PrePassBufferAliasHook;
+        struct ExternalAlias {
+            RHI::RHIResourceHandle Previous;
+            RHI::RHIResourceHandle Next;
+        };
+        std::vector<ExternalAlias> m_ExternalAliases;
         IRenderGraphPassObserver* m_PassObserver = nullptr;
         const RHI::RHICommandBuffer* m_ActiveCommands = nullptr;
         bool m_PassOpen = false;
