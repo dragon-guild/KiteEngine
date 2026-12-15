@@ -1548,7 +1548,14 @@ namespace {
            << "    float  " << p << "_rootMask = lerp(" << p << "_w.z, " << p << "_grassMask, saturate(" << inGrassMode << "));\n"
            << "    float  " << p << "_rootMix = saturate((1.0 - " << p << "_rootMask) * saturate(" << inRootBlend << "));\n"
            << "    float3 " << p << "_outAlb = lerp(" << inBaseCol << ", " << inGroundTint << ", " << p << "_rootMix);\n"
-           << "    float3 " << p << "_outSub = " << inSubTint << " * " << p << "_outAlb * saturate(" << inBacklight << ");\n";
+           << "    float  " << p << "_clumpRand = (g_KiteGraphInstanceRandom > 1e-4) ? g_KiteGraphInstanceRandom : frac(sin(dot(g_KiteGraphObjectPos.xz, float2(12.9898, 78.233))) * 43758.5453);\n"
+           << "    float  " << p << "_clumpVar = lerp(0.80, 1.22, pow(saturate(" << p << "_clumpRand), 0.65));\n"
+           << "    float3 " << p << "_clumpTint = lerp(float3(0.93, 1.03, 0.92), float3(1.06, 0.99, 0.90), frac(" << p << "_clumpRand * 3.71));\n"
+           << "    float  " << p << "_tipBoost = lerp(0.62, 1.24, smoothstep(0.05, 0.85, " << p << "_hNorm));\n"
+           << "    float  " << p << "_grassFactor = saturate(" << inGrassMode << ");\n"
+           << "    " << p << "_outAlb = lerp(" << p << "_outAlb, " << p << "_outAlb * " << p << "_clumpVar * " << p << "_clumpTint * " << p << "_tipBoost, " << p << "_grassFactor);\n"
+           << "    float  " << p << "_subHeight = lerp(1.0, smoothstep(0.12, 0.92, " << p << "_hNorm), " << p << "_grassFactor);\n"
+           << "    float3 " << p << "_outSub = " << inSubTint << " * " << p << "_outAlb * saturate(" << inBacklight << ") * " << p << "_subHeight;\n";
         output.Statements = ss.str();
         output.Outputs = {
             {"worldPositionOffset", p + "_outWPO"},

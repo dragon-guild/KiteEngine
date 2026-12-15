@@ -870,6 +870,9 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float effMicroShadowStrength = ((surface.FeatureFlags & KITE_SURFACE_FLAG_HAS_MICRO_SHADOW) != 0u)
         ? saturate(surface.MicroShadowStrength)
         : 0.0;
+    if (isTwoSidedFoliage) {
+        effMicroShadowStrength = max(effMicroShadowStrength, 0.65);
+    }
     float3 diffLo = float3(0.0, 0.0, 0.0);
     float3 specLo = float3(0.0, 0.0, 0.0);
     const bool hasSSS = (input.IsOpaqueSurface && surface.SubsurfaceRadius > 0.001);

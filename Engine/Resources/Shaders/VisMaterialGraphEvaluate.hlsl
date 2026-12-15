@@ -713,6 +713,19 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     float ao = saturate(surf.AO);
     const bool isTwoSidedFoliage = ((surf.FeatureFlags & KITE_SURFACE_FLAG_TWO_SIDED_FOLIAGE) != 0u) ||
                                    isTwoSidedFoliageRelief;
+    if (isActiveInstancedFoliage && isTwoSidedFoliage) {
+        const float bladeHNorm = saturate(g_KiteGraphLocalPos.y / max(g_KiteGraphObjectBounds.y * 2.0, 0.35));
+        ao *= lerp(0.32, 1.0, smoothstep(0.0, 0.78, bladeHNorm));
+        roughness = clamp(roughness * lerp(1.25, 0.78, smoothstep(0.15, 0.85, bladeHNorm)), 0.16, 0.96);
+        if (dot(triFaceN, triFaceN) > 1e-12) {
+            float3 bladeFaceN = normalize(triFaceN);
+            if (dot(bladeFaceN, V) < 0.0) {
+                bladeFaceN = -bladeFaceN;
+            }
+            bladeFaceN = KiteSafeNormal(float3(bladeFaceN.x, max(bladeFaceN.y, 0.25), bladeFaceN.z), nrmWS);
+            N = KiteSafeNormal(lerp(N, bladeFaceN, 0.40), N);
+        }
+    }
     const bool keepUpwardFoliageNormal = preserveUpwardFoliageNormal || (isTwoSidedFoliage && nrmWS.y > 0.25);
     KiteApplyDecalDBuffer(px, nrmWS, albedo, N, roughness, metallic);
     if (keepUpwardFoliageNormal) {
