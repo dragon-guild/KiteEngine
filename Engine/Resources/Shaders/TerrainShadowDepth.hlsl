@@ -113,7 +113,7 @@ void CSRenderTerrainVSMShadows(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThre
         return;
     }
 
-    uint steps = clamp(u_Shadow.DirtyTileCountAndPad.y, 4u, 16u);
+    uint steps = clamp(u_Shadow.DirtyTileCountAndPad.y, 4u, 32u);
     float dt = (tMax - tMin) / float(steps);
     float tPrev = tMin;
     float prevDiff = (lerp(pNear, pFar, tPrev).y) - SampleTerrainHeightShadow(lerp(pNear, pFar, tPrev).xz);

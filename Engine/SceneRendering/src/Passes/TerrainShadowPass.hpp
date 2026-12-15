@@ -47,7 +47,7 @@ namespace Kite::Passes {
         RenderGraph::Resource DeformGridRes = UINT32_MAX;
         glm::vec2 DeformOriginRelXZ{ 0.0f };
         float DeformSpanMeters = 256.0f;
-        uint32_t MaxRaySteps = 8u;
+        uint32_t MaxRaySteps = 24u;
         std::vector<std::string> VSMAfterPasses;
         uint32_t* DispatchCount = nullptr;
     };

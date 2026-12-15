@@ -28,7 +28,7 @@ namespace Kite::Passes {
      */
     class ClipmapRingMesh {
     public:
-        static constexpr uint32_t kDefaultGridQuads = 256u;
+        static constexpr uint32_t kDefaultGridQuads = 64u;
 
         bool Init(uint32_t gridQuads = kDefaultGridQuads);
         void Shutdown();

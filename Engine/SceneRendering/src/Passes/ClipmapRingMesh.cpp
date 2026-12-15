@@ -1,6 +1,8 @@
 #include "ClipmapRingMesh.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace Kite::Passes {
@@ -139,6 +141,72 @@ namespace Kite::Passes {
         return m_GPUBufferBytes;
     }
 
+    namespace {
+
+        struct CDLODFrustumPlane {
+            glm::vec3 Normal{ 0.0f };
+            float D = 0.0f;
+        };
+
+        bool ExtractFrustumPlanesZO(const glm::mat4& vp, std::array<CDLODFrustumPlane, 6>& outPlanes) noexcept {
+            for (int c = 0; c < 4; ++c) {
+                for (int r = 0; r < 4; ++r) {
+                    if (!std::isfinite(vp[c][r])) return false;
+                }
+            }
+            // Extract rows from column-major glm::mat4 for Zero-to-One clip volume:
+            // -w <= x <= w, -w <= y <= w, 0 <= z <= w.
+            const glm::vec4 r0(vp[0][0], vp[1][0], vp[2][0], vp[3][0]);
+            const glm::vec4 r1(vp[0][1], vp[1][1], vp[2][1], vp[3][1]);
+            const glm::vec4 r2(vp[0][2], vp[1][2], vp[2][2], vp[3][2]);
+            const glm::vec4 r3(vp[0][3], vp[1][3], vp[2][3], vp[3][3]);
+
+            const std::array<glm::vec4, 6> raw{
+                r3 + r0, // Left
+                r3 - r0, // Right
+                r3 + r1, // Bottom
+                r3 - r1, // Top
+                r2,      // Near (z >= 0)
+                r3 - r2  // Far  (z <= w)
+            };
+            for (size_t i = 0; i < 6; ++i) {
+                const glm::vec3 n(raw[i].x, raw[i].y, raw[i].z);
+                const float len = glm::length(n);
+                if (!std::isfinite(len) || len <= 1e-6f) return false;
+                const float inv = 1.0f / len;
+                outPlanes[i].Normal = n * inv;
+                outPlanes[i].D = raw[i].w * inv;
+            }
+            return true;
+        }
+
+        bool IsAABBVisibleInFrustum(const std::array<CDLODFrustumPlane, 6>& planes,
+                                    const glm::vec3& bMin,
+                                    const glm::vec3& bMax) noexcept {
+            for (const auto& p : planes) {
+                const glm::vec3 posVertex(
+                    (p.Normal.x >= 0.0f) ? bMax.x : bMin.x,
+                    (p.Normal.y >= 0.0f) ? bMax.y : bMin.y,
+                    (p.Normal.z >= 0.0f) ? bMax.z : bMin.z);
+                if (glm::dot(p.Normal, posVertex) + p.D < 0.0f) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        float ComputeAABBMinDistance(const glm::vec3& pt, const glm::vec3& bMin, const glm::vec3& bMax) noexcept {
+            const glm::vec3 clamped = glm::clamp(pt, bMin, bMax);
+            return glm::length(pt - clamped);
+        }
+
+        struct PendingCDLODPatch {
+            ClipmapRingInstance Inst;
+            float MinDist = 0.0f;
+        };
+
+    } // namespace
+
     void ClipmapRingMesh::BuildRingInstances(const RenderTerrainClipmap& clipmap,
                                              const ViewContext& view,
                                              std::vector<ClipmapRingInstance>& outRings) const {
@@ -147,58 +215,122 @@ namespace Kite::Passes {
             return;
         }
 
-        const uint32_t ringCount = std::clamp(clipmap.ClipmapRings, 1u, 16u);
-        const auto& cam = view.GetInput().Camera;
         const auto& viewIn = view.GetInput();
-        const glm::vec3 camRelPos = viewIn.Camera.MakeRelativeToOrigin(viewIn.ViewOriginD).GetPosition();
-        const glm::dvec2 camWorldXZD =
-            glm::dvec2(viewIn.ViewOriginD.x, viewIn.ViewOriginD.z) +
-            glm::dvec2(camRelPos.x, camRelPos.z);
+        const PerspectiveCamera relCam = viewIn.Camera.MakeRelativeToOrigin(viewIn.ViewOriginD);
+        const glm::vec3 camRelPos = relCam.GetPosition();
+
+        const float spanX = std::max(1.0f, clipmap.BoundsMax.x - clipmap.BoundsMin.x);
+        const float spanZ = std::max(1.0f, clipmap.BoundsMax.z - clipmap.BoundsMin.z);
+        const glm::vec2 atlasMinXZ(clipmap.Position.x, clipmap.Position.z);
+        const glm::vec2 atlasMaxXZ = atlasMinXZ + glm::vec2(spanX, spanZ);
+        const float minY = clipmap.Position.y + clipmap.MinHeightMeters - 4.0f;
+        const float maxY = clipmap.Position.y + clipmap.MaxHeightMeters + 4.0f;
+
+        std::array<CDLODFrustumPlane, 6> frustumPlanes{};
+        const bool useFrustum = !relCam.IsOrthographic() &&
+                                ExtractFrustumPlanesZO(relCam.GetViewProjectionMatrixZO(), frustumPlanes);
 
         const float baseCell = std::max(0.125f, clipmap.BaseCellMeters);
-        const float halfQuads = static_cast<float>(m_GridQuads) * 0.5f;
-        const float ring0Extent = std::max(baseCell * halfQuads, 16.0f);
+        const float basePatchSize = baseCell * static_cast<float>(m_GridQuads);
+        const float maxSpan = std::max(spanX, spanZ);
 
-        const glm::vec2 atlasMinXZ(clipmap.Position.x, clipmap.Position.z);
-        const glm::vec2 atlasMaxXZ = atlasMinXZ + glm::vec2(clipmap.BoundsMax.x, clipmap.BoundsMax.z);
+        uint32_t maxLevel = 0u;
+        float rootSize = basePatchSize;
+        while (maxLevel < 12u && rootSize < maxSpan) {
+            ++maxLevel;
+            rootSize *= 2.0f;
+        }
 
-        outRings.reserve(ringCount);
-        for (uint32_t r = 0u; r < ringCount; ++r) {
-            const float scale = std::ldexp(1.0f, static_cast<int>(r));
-            const float ringExtent = ring0Extent * scale;
-            const float cellMeters = (2.0f * ringExtent) / static_cast<float>(m_GridQuads);
-            const double snapQuantumD = static_cast<double>(cellMeters) * 2.0;
+        constexpr float kRangeMul = 3.5f;
+        constexpr float kFrustumMargin = 16.0f;
+        constexpr size_t kMaxPatches = 512u;
 
-            const double snappedWX = std::floor(camWorldXZD.x / snapQuantumD + 0.5) * snapQuantumD;
-            const double snappedWZ = std::floor(camWorldXZD.y / snapQuantumD + 0.5) * snapQuantumD;
-            const glm::vec2 ringOriginRel(
-                static_cast<float>(snappedWX - viewIn.ViewOriginD.x),
-                static_cast<float>(snappedWZ - viewIn.ViewOriginD.z));
+        auto levelRange = [&](uint32_t lvl) noexcept -> float {
+            return basePatchSize * kRangeMul * std::ldexp(1.0f, static_cast<int>(lvl));
+        };
 
-            const glm::vec2 ringMin = ringOriginRel - glm::vec2(ringExtent);
-            const glm::vec2 ringMax = ringOriginRel + glm::vec2(ringExtent);
-            if (ringMax.x < atlasMinXZ.x || ringMin.x > atlasMaxXZ.x ||
-                ringMax.y < atlasMinXZ.y || ringMin.y > atlasMaxXZ.y) {
-                continue;
+        std::vector<PendingCDLODPatch> selected;
+        selected.reserve(128u);
+
+        auto traverse = [&](auto& self, uint32_t level, const glm::vec2& nodeMinXZ, float nodeSize) -> void {
+            if (selected.size() >= kMaxPatches) return;
+
+            const glm::vec2 nodeMaxXZ = nodeMinXZ + glm::vec2(nodeSize);
+            if (nodeMaxXZ.x <= atlasMinXZ.x || nodeMinXZ.x >= atlasMaxXZ.x ||
+                nodeMaxXZ.y <= atlasMinXZ.y || nodeMinXZ.y >= atlasMaxXZ.y) {
+                return;
+            }
+
+            const glm::vec2 cMinXZ = glm::max(nodeMinXZ, atlasMinXZ);
+            const glm::vec2 cMaxXZ = glm::min(nodeMaxXZ, atlasMaxXZ);
+            const glm::vec3 aabbMin(cMinXZ.x, minY, cMinXZ.y);
+            const glm::vec3 aabbMax(cMaxXZ.x, maxY, cMaxXZ.y);
+
+            if (useFrustum) {
+                const glm::vec3 fMin = aabbMin - glm::vec3(kFrustumMargin);
+                const glm::vec3 fMax = aabbMax + glm::vec3(kFrustumMargin);
+                if (!IsAABBVisibleInFrustum(frustumPlanes, fMin, fMax)) {
+                    return;
+                }
+            }
+
+            const float dMin = ComputeAABBMinDistance(camRelPos, aabbMin, aabbMax);
+            if (level > 0u && dMin < levelRange(level - 1u)) {
+                const float halfSize = nodeSize * 0.5f;
+                const glm::vec2 offsets[4]{
+                    { 0.0f, 0.0f },
+                    { halfSize, 0.0f },
+                    { 0.0f, halfSize },
+                    { halfSize, halfSize }
+                };
+                // Visit nearer children first so early cap hits only very distant leaves if ever reached.
+                std::array<std::pair<float, uint32_t>, 4> childOrder{};
+                for (uint32_t ci = 0u; ci < 4u; ++ci) {
+                    const glm::vec2 chMin = nodeMinXZ + offsets[ci];
+                    const glm::vec2 chCenter = chMin + glm::vec2(halfSize * 0.5f);
+                    const float dx = camRelPos.x - chCenter.x;
+                    const float dz = camRelPos.z - chCenter.y;
+                    childOrder[ci] = { dx * dx + dz * dz, ci };
+                }
+                std::sort(childOrder.begin(), childOrder.end(), [](const auto& a, const auto& b) {
+                    return a.first < b.first;
+                });
+                for (const auto& entry : childOrder) {
+                    self(self, level - 1u, nodeMinXZ + offsets[entry.second], halfSize);
+                }
+                return;
             }
 
             ClipmapRingInstance inst{};
-            inst.RingOriginRelXZ = ringOriginRel;
-            inst.RingCellMeters = cellMeters;
-            inst.RingExtentMeters = ringExtent;
-            inst.InnerHoleExtentMeters = (r == 0u) ? 0.0f : (ringExtent * 0.5f);
-            inst.RingIndex = r;
-            inst.GeomorphStartMeters = ringExtent * 0.68f;
-            inst.GeomorphEndMeters = ringExtent * 0.96f;
-            inst.FirstIndex = (r == 0u) ? m_CenterFirstIndex : m_OuterRingFirstIndex;
-            inst.IndexCount = (r == 0u) ? m_CenterIndexCount : m_OuterRingIndexCount;
-            outRings.push_back(inst);
-
-            if (ringExtent >= clipmap.ClipmapRadiusMeters) {
-                break;
+            inst.RingOriginRelXZ = nodeMinXZ + glm::vec2(nodeSize * 0.5f);
+            inst.RingCellMeters = nodeSize / static_cast<float>(m_GridQuads);
+            inst.RingExtentMeters = nodeSize * 0.5f;
+            inst.InnerHoleExtentMeters = 0.0f;
+            inst.RingIndex = level;
+            if (level >= maxLevel) {
+                inst.GeomorphStartMeters = 1e9f;
+                inst.GeomorphEndMeters = 2e9f;
+            } else {
+                const float r = levelRange(level);
+                inst.GeomorphStartMeters = r * 0.70f;
+                inst.GeomorphEndMeters = r * 0.98f;
             }
+            inst.FirstIndex = m_CenterFirstIndex;
+            inst.IndexCount = m_CenterIndexCount;
+            selected.push_back({ inst, dMin });
+        };
+
+        traverse(traverse, maxLevel, atlasMinXZ, rootSize);
+
+        std::sort(selected.begin(), selected.end(), [](const PendingCDLODPatch& a, const PendingCDLODPatch& b) {
+            if (a.MinDist != b.MinDist) return a.MinDist < b.MinDist;
+            return a.Inst.RingIndex < b.Inst.RingIndex;
+        });
+
+        outRings.reserve(selected.size());
+        for (const auto& p : selected) {
+            outRings.push_back(p.Inst);
         }
-        (void)cam;
     }
 
 } // namespace Kite::Passes

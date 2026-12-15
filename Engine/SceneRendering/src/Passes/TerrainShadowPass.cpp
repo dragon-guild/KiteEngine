@@ -397,7 +397,7 @@ namespace Kite::Passes {
             }
         }
         cb.VSMConfig = glm::uvec4(viewCount, pageSize, tilesPerAxis, shaderFlags);
-        cb.DirtyTileCountAndPad = glm::uvec4(dirtyTiles, std::clamp(f.MaxRaySteps, 4u, 16u), 0u, 0u);
+        cb.DirtyTileCountAndPad = glm::uvec4(dirtyTiles, std::clamp(f.MaxRaySteps, 4u, 32u), 0u, 0u);
 
         if (!cbTarget->UpdateData(&cb, sizeof(cb), 0u)) {
             return false;
