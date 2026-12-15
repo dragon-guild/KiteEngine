@@ -619,6 +619,47 @@ namespace {
                             std::to_string(twiStats.MeanR) + "," + std::to_string(twiStats.MeanG) + "," + std::to_string(twiStats.MeanB) +
                             ") noonRGB=(" + std::to_string(noonStats.MeanR) + "," + std::to_string(noonStats.MeanG) + "," + std::to_string(noonStats.MeanB) + ")");
             }
+
+            // Verify PlanarReflection sub-captures (which strip VolumetricClouds) do not thrash DynamicSkyIBL.
+            iblSettings.EnablePlanarReflections = true;
+            iblSettings.EnableVolumetricClouds = true;
+            iblWorld.VolumetricClouds.Authored = true;
+            iblWorld.VolumetricClouds.Enabled = true;
+            iblWorld.VolumetricClouds.Coverage = 0.5f;
+            iblWorld.VolumetricClouds.Density = 0.03f;
+            iblWorld.VolumetricClouds.ShadowIntensity = 0.25f;
+
+            RenderPlanarReflector planarReflector{};
+            planarReflector.EntityID = 500u;
+            planarReflector.StableUUID = UUID(500ull);
+            planarReflector.Enabled = true;
+            planarReflector.Position = { 0.0f, -2.0f, -6.0f };
+            planarReflector.Normal = { 0.0f, 1.0f, 0.0f };
+            planarReflector.HalfExtents = { 50.0f, 50.0f };
+            planarReflector.CaptureSkybox = true;
+            planarReflector.CaptureShadows = false;
+            planarReflector.CaptureMode = PlanarReflectionCaptureMode::Automatic;
+            iblWorld.PlanarReflectors.push_back(planarReflector);
+
+            for (uint32_t f = 0u; f < 6u; ++f) {
+                renderer.RenderWorldView(iblWorld, iblCam, &col8, &dep, iblSettings, nullptr, {}, false);
+                device.WaitIdle();
+                ok &= Check(renderer.WasLastRenderSuccessful(), std::string(tag) + " [DynamicSkyIBL+Planar settle]: render failed");
+            }
+            const uint32_t genSteady = renderer.GetDynamicSkyIBLGeneration();
+            const uint32_t refreshSteady = renderer.GetDynamicSkyIBLRefreshCount();
+            for (uint32_t f = 0u; f < 10u; ++f) {
+                renderer.RenderWorldView(iblWorld, iblCam, &col8, &dep, iblSettings, nullptr, {}, false);
+                device.WaitIdle();
+                ok &= Check(renderer.WasLastRenderSuccessful(), std::string(tag) + " [DynamicSkyIBL+Planar static]: render failed");
+                ok &= Check(renderer.GetDynamicSkyIBLGeneration() == genSteady &&
+                            renderer.GetDynamicSkyIBLRefreshCount() == refreshSteady &&
+                            renderer.GetDynamicSkyIBLFacesUpdatedLastFrame() == 0u,
+                            std::string(tag) + " [DynamicSkyIBL+Planar static]: expected steady IBL with planar sub-captures (gen=" +
+                            std::to_string(renderer.GetDynamicSkyIBLGeneration()) + "/" + std::to_string(genSteady) +
+                            ", refresh=" + std::to_string(renderer.GetDynamicSkyIBLRefreshCount()) + "/" + std::to_string(refreshSteady) +
+                            ", updated=" + std::to_string(renderer.GetDynamicSkyIBLFacesUpdatedLastFrame()) + ")");
+            }
         }
 
         // 5. Volumetric Clouds, M32 Wind Advection & 512x512 CloudShadowMap

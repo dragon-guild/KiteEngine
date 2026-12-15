@@ -95,8 +95,9 @@ namespace Kite {
             capSession.SourceFace && capSession.SourceFace->IsValid();
         base.PlanarActive = planarSession.Active &&
             planarSession.TargetColor && planarSession.TargetColor->IsValid();
+        base.IsSubCaptureView = base.CaptureActive || base.PlanarActive;
         base.ReverseWinding = planarSession.Active && planarSession.ReverseWinding;
-        base.CaptureLinearHdr = base.CaptureActive || base.PlanarActive;
+        base.CaptureLinearHdr = base.IsSubCaptureView;
         base.AllowCaptureTransparent = (!base.CaptureActive || capSession.IncludeTransparent) &&
                                        (!base.PlanarActive || planarSession.IncludeTransparent);
         base.AllowCaptureParticlesAndOverlays =
@@ -756,9 +757,13 @@ namespace Kite {
         s.lightingFrame = m_LightingService.BuildFrame(
             world, settings, {}, &lightProfileResolver, camera.GetPosition().y);
         if (m_PhysicalAtmospherePass) {
+            const bool allowIBLCycleAdvance =
+                !base.IsSubCaptureView &&
+                view.Kind != RenderViewKind::AssetPreview &&
+                view.Kind != RenderViewKind::Thumbnail;
             m_PhysicalAtmospherePass->PrepareFramePlan(
                 world, s.lightingFrame.Scene, settings,
-                atmo.UsePhysicalAtmosphere, !base.IsSubCaptureView, base.DeviceEpoch);
+                atmo.UsePhysicalAtmosphere, allowIBLCycleAdvance, base.DeviceEpoch);
         }
         const bool wantsAerialOnlyFogPass = !settings.EnableVolumetricFog &&
             atmo.UsePhysicalAtmosphere && atmo.AerialPerspectiveIntensity > 0.0f;
@@ -830,7 +835,6 @@ namespace Kite {
             for (uint32_t level = 0; level < 6u; ++level) pp.BloomTargets[level] = viewTargets->GetBloom(level);
         }
 
-        base.IsSubCaptureView = base.CaptureActive || base.PlanarActive;
         base.ViewKey = (!base.CaptureLinearHdr && m_ActiveViewOverrides && m_ActiveViewOverrides->ViewInstanceKey != 0u)
             ? ((static_cast<uint64_t>(view.Kind) << 56u) ^ m_ActiveViewOverrides->ViewInstanceKey)
             : static_cast<uint64_t>(reinterpret_cast<uintptr_t>(&viewCtx));

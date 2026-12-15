@@ -160,10 +160,11 @@ float2 CloudRaySphere(float3 ro, float3 rd, float rad) {
     return float2(-b - s, -b + s);
 }
 
-float3 GetCloudWindVelocity(float3 worldPosM) {
-    float3 windVel = KiteSampleEngineWind(float3(worldPosM.x, 0.0, worldPosM.z), u_CameraPosAndTime.w);
-    float3 fallbackDrift = float3(8.0, 0.0, 3.0);
-    return (dot(windVel, windVel) > 1e-4) ? windVel : fallbackDrift;
+float3 GetCloudWindVelocity() {
+    if (g_WindEnabled != 0u && g_WindGlobalDirAndSpeed.w > 1e-4) {
+        return KiteWindSafeNormalize(g_WindGlobalDirAndSpeed.xyz, float3(1.0, 0.0, 0.0)) * g_WindGlobalDirAndSpeed.w;
+    }
+    return float3(8.0, 0.0, 3.0);
 }
 
 // =============================================================================
@@ -211,7 +212,7 @@ float SampleCloudDensity(float3 worldPosM, float altM, bool includeDetail) {
     }
     float h = saturate((altM - bottomM) / (topM - bottomM));
 
-    float3 driftVel = GetCloudWindVelocity(worldPosM);
+    float3 driftVel = GetCloudWindVelocity();
     float3 windOffset = driftVel * (u_CameraPosAndTime.w * u_CloudOpticalParams.w * 20.0);
     float2 driftDir = normalize(float2(driftVel.x, driftVel.z) + float2(1e-4, 0.0));
 
@@ -396,7 +397,7 @@ float4 EvaluateHighAltitudeCirrus(
     }
     float t = hit.y;
     float3 wp = camPosM + rayDir * t;
-    float3 driftVel = GetCloudWindVelocity(wp);
+    float3 driftVel = GetCloudWindVelocity();
     float3 windOffset = driftVel * (u_CameraPosAndTime.w * u_CloudOpticalParams.w * 24.0);
     float2 cirrusUV = (wp.xz + windOffset.xz * 1.1) * 0.000065;
 
