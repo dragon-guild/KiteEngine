@@ -40,7 +40,8 @@ namespace Kite {
     void AnimatorInstanceState::CaptureInertializationOnTransition(const AnimationPose& srcPose, const float* srcCurves,
                                                                    const AnimationPose& prevSrcPose, const float* prevSrcCurves,
                                                                    float srcDt, int32_t targetStateIndex, float blendDuration,
-                                                                   PoseEvalScratch& scratch) {
+                                                                   PoseEvalScratch& scratch,
+                                                                   double targetPhaseOverride, double targetTimeOverride) {
         if (!m_Program || !m_Program->Rig || blendDuration <= 1e-5f) {
             m_Inertializer.Active = false;
             return;
@@ -62,9 +63,11 @@ namespace Kite {
 
         auto& regDst0 = scratch.Registers[2];
         auto& regDstEps = scratch.Registers[3];
-        SampleStatePoseAndCurves(targetStateIndex, 0.0, 0.0, nullptr, scratch,
+        const double targetLoopPhase = (targetPhaseOverride > 0.0) ? targetPhaseOverride : 0.0;
+        const double targetStartT = (targetTimeOverride > 0.0) ? targetTimeOverride : 0.0;
+        SampleStatePoseAndCurves(targetStateIndex, targetLoopPhase, targetStartT, nullptr, scratch,
                                  &regDst0.Pose, curveCount ? regDst0.Curves.data() : nullptr);
-        SampleStatePoseAndCurves(targetStateIndex, dstPhaseEps, dstAdvanceEps, nullptr, scratch,
+        SampleStatePoseAndCurves(targetStateIndex, targetLoopPhase + dstPhaseEps, targetStartT + dstAdvanceEps, nullptr, scratch,
                                  &regDstEps.Pose, curveCount ? regDstEps.Curves.data() : nullptr);
 
         m_Inertializer.Active = true;
@@ -230,10 +233,34 @@ namespace Kite {
                 for (auto& cu : m_BaseSourceCursors.CurveCursors) std::fill(cu.begin(), cu.end(), CurveKeyCursor{});
             };
 
+            double syncedTargetTime = 0.0;
+            double syncedTargetPhase = 0.0;
+            if (t.ToStateIndex >= 0 && static_cast<size_t>(t.ToStateIndex) < m_Program->States.size()) {
+                const auto& dstState = m_Program->States[static_cast<size_t>(t.ToStateIndex)];
+                if (!curState.SyncGroupName.empty() && curState.SyncGroupName == dstState.SyncGroupName) {
+                    const int32_t srcClipIdx = GetStateDominantClipIndex(activeCheckState, true);
+                    const int32_t dstClipIdx = GetStateDominantClipIndex(t.ToStateIndex, true);
+                    if (srcClipIdx >= 0 && dstClipIdx >= 0) {
+                        const AnimationClip* srcClip = m_Program->Clips[static_cast<size_t>(srcClipIdx)].Clip.get();
+                        const AnimationClip* dstClip = m_Program->Clips[static_cast<size_t>(dstClipIdx)].Clip.get();
+                        if (srcClip && dstClip) {
+                            const double activeTime = m_IsTransitioning ? m_TargetTime : m_CurrentTime;
+                            const SyncMarkerPosition leaderPos = SyncGroupRuntime::ExtractMarkerPosition(*srcClip, activeTime, curState.Loop);
+                            syncedTargetTime = static_cast<double>(
+                                SyncGroupRuntime::ResolveTimeForMarkerPosition(*dstClip, leaderPos, dstState.Loop));
+                            const double dstDur = std::max(1e-5, static_cast<double>(GetStateEffectiveDuration(t.ToStateIndex, true)));
+                            syncedTargetPhase = dstState.Loop
+                                ? WrapPhase01(syncedTargetTime / dstDur)
+                                : std::clamp(syncedTargetTime / dstDur, 0.0, 1.0);
+                        }
+                    }
+                }
+            }
+
             if (t.CrossfadeSeconds <= 0.0f) {
                 m_CurrentStateIndex = t.ToStateIndex;
-                m_CurrentPhase = 0.0;
-                m_CurrentTime = 0.0;
+                m_CurrentPhase = syncedTargetPhase;
+                m_CurrentTime = syncedTargetTime;
                 m_BasePlaybackId = ++m_NextPlaybackId;
                 m_BaseEmitZeroPending = true;
                 resetSourceCursors();
@@ -328,11 +355,12 @@ namespace Kite {
                 }
 
                 CaptureInertializationOnTransition(regSrc0.Pose, curves0, regSrcPrev.Pose, curvesPrev,
-                                                   kEps, t.ToStateIndex, t.CrossfadeSeconds, scratch);
+                                                   kEps, t.ToStateIndex, t.CrossfadeSeconds, scratch,
+                                                   syncedTargetPhase, syncedTargetTime);
 
                 m_CurrentStateIndex = t.ToStateIndex;
-                m_CurrentPhase = 0.0;
-                m_CurrentTime = 0.0;
+                m_CurrentPhase = syncedTargetPhase;
+                m_CurrentTime = syncedTargetTime;
                 m_BasePlaybackId = ++m_NextPlaybackId;
                 m_BaseEmitZeroPending = true;
                 resetSourceCursors();
@@ -377,8 +405,8 @@ namespace Kite {
                 }
                 m_IsTransitioning = true;
                 m_TargetStateIndex = t.ToStateIndex;
-                m_TargetPhase = 0.0;
-                m_TargetTime = 0.0;
+                m_TargetPhase = syncedTargetPhase;
+                m_TargetTime = syncedTargetTime;
                 m_TargetPlaybackId = ++m_NextPlaybackId;
                 m_TargetEmitZeroPending = true;
                 resetTargetCursors();

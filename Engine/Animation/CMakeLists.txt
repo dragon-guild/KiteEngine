@@ -7,6 +7,7 @@ add_library(KiteAnimation OBJECT
     src/QuantizedAnimationClip.cpp
     src/BlendSpace1D.cpp
     src/BlendSpace2D.cpp
+    src/SyncGroupRuntime.cpp
     src/ControllerCompiler.cpp
     src/ActionLayerRuntime.cpp
     src/PoseInertializer.cpp

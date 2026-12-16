@@ -92,7 +92,10 @@ namespace Kite {
         std::shared_ptr<const BlendSpace1D> Blend1D;
         std::shared_ptr<const BlendSpace2D> Blend2D;
         std::vector<int32_t> PointClipIndices;
+        std::vector<SyncGroupRole> PointSyncRoles;
         std::vector<const std::vector<int>*> PointChannelMaps;
+        std::string SyncGroupName;
+        SyncGroupRole SyncRole = SyncGroupRole::AutoHighestWeight;
 
         std::shared_ptr<const PoseSearchDatabase> PoseDatabase;
         std::vector<int32_t> PoseDbClipToProgramClip;
@@ -583,7 +586,8 @@ namespace Kite {
         KITE_API void CaptureInertializationOnTransition(const AnimationPose& srcPose, const float* srcCurves,
                                                 const AnimationPose& prevSrcPose, const float* prevSrcCurves,
                                                 float srcDt, int32_t targetStateIndex, float blendDuration,
-                                                PoseEvalScratch& scratch);
+                                                PoseEvalScratch& scratch,
+                                                double targetPhaseOverride = 0.0, double targetTimeOverride = 0.0);
         KITE_API void CaptureInertializationForClipJump(const AnimationPose& srcPose, const float* srcCurves,
                                                         const AnimationPose& prevSrcPose, const float* prevSrcCurves,
                                                         float srcDt, int32_t targetClipIndex, float targetTimeSeconds,

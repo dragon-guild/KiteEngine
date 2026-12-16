@@ -828,6 +828,8 @@ namespace {
             cs.SpeedMultiplier = s.SpeedMultiplier;
             cs.Loop = s.Loop;
             cs.GraphPosition = s.GraphPosition;
+            cs.SyncGroupName = s.SyncGroupName;
+            cs.SyncRole = s.SyncRole;
             if (!s.BlendParameterX.empty()) cs.BlendParamXIndex = prog->FindParameterIndex(s.BlendParameterX);
             if (!s.BlendParameterY.empty()) cs.BlendParamYIndex = prog->FindParameterIndex(s.BlendParameterY);
 
@@ -856,6 +858,7 @@ namespace {
                     // Safe immutable runtime view into shared clip for BlendSpace1D API compatibility.
                     b1d->AddPoint(pt.Value, std::const_pointer_cast<AnimationClip>(prog->Clips[static_cast<size_t>(clipIdx)].Clip));
                     cs.PointClipIndices.push_back(clipIdx);
+                    cs.PointSyncRoles.push_back(pt.SyncRole);
                 }
                 cs.Blend1D = std::move(b1d);
             } else if (s.NodeType == AnimationNodeType::BlendSpace2D) {
@@ -871,6 +874,7 @@ namespace {
                         return fail("BlendSpace2D '" + s.Name + "': " + b2Err);
                     }
                     cs.PointClipIndices.push_back(clipIdx);
+                    cs.PointSyncRoles.push_back(pt.SyncRole);
                 }
                 cs.Blend2D = std::move(b2d);
             } else if (s.NodeType == AnimationNodeType::MotionMatching) {

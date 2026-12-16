@@ -218,7 +218,7 @@ namespace {
                 return;
             }
 
-            std::array<const AnimationClip*, BlendSpace2D::MaxActiveSamples> clips{};
+            std::array<SyncGroupSampleInput, BlendSpace2D::MaxActiveSamples> syncInputs{};
             std::array<float, BlendSpace2D::MaxActiveSamples> wArr{};
             std::array<float, BlendSpace2D::MaxActiveSamples> times{};
             std::array<int32_t, BlendSpace2D::MaxActiveSamples> clipIndices{};
@@ -226,14 +226,19 @@ namespace {
                 const uint32_t pIdx = weights[i].PointIndex;
                 const int32_t cIdx = (pIdx < s.PointClipIndices.size()) ? s.PointClipIndices[pIdx] : -1;
                 clipIndices[i] = cIdx;
-                clips[i] = (cIdx >= 0) ? m_Program->Clips[static_cast<size_t>(cIdx)].Clip.get() : nullptr;
+                syncInputs[i].Clip = (cIdx >= 0) ? m_Program->Clips[static_cast<size_t>(cIdx)].Clip.get() : nullptr;
+                syncInputs[i].Weight = weights[i].Weight;
                 wArr[i] = weights[i].Weight;
+                syncInputs[i].Role = (pIdx < s.PointSyncRoles.size())
+                    ? s.PointSyncRoles[pIdx]
+                    : SyncGroupRole::AutoHighestWeight;
             }
 
             float blendedDur = 1.0f;
             const double sampleArg = s.Loop ? normalizedPhase : elapsedTime;
-            BlendSpace2D::ComputeSyncAlignedTimes(clips.data(), wArr.data(), count, sampleArg, s.Loop, s.Loop,
-                                                  times.data(), blendedDur);
+            SyncGroupRuntime::ComputeAlignedSampleTimes(
+                std::span<const SyncGroupSampleInput>(syncInputs.data(), count),
+                sampleArg, s.Loop, s.Loop, std::span<float>(times.data(), count), blendedDur);
 
             if (count == 1) {
                 ChannelKeyCursor* chCur = (cursors && !cursors->ChannelCursors[0].empty()) ? cursors->ChannelCursors[0].data() : nullptr;
@@ -874,6 +879,33 @@ namespace {
                     m_CurrentPhase += srcAdvance / srcDur;
                     m_TargetTime += dstAdvance;
                     m_TargetPhase += dstAdvance / dstDur;
+
+                    // Keep states belonging to the same SyncGroup marker-aligned throughout crossfade.
+                    if (!curState.SyncGroupName.empty() && curState.SyncGroupName == targetState.SyncGroupName &&
+                        curState.Loop && targetState.Loop &&
+                        srcClipIdx >= 0 && dstClipIdx >= 0) {
+                        const AnimationClip* srcClip = m_Program->Clips[static_cast<size_t>(srcClipIdx)].Clip.get();
+                        const AnimationClip* dstClip = m_Program->Clips[static_cast<size_t>(dstClipIdx)].Clip.get();
+                        if (srcClip && dstClip) {
+                            const SyncGroupSampleInput pair[2] = {
+                                { srcClip, 1.0f - alphaMid, curState.SyncRole },
+                                { dstClip, alphaMid, targetState.SyncRole }
+                            };
+                            const size_t leaderSlot = SyncGroupRuntime::SelectLeaderIndex(pair);
+                            if (leaderSlot == 0u) {
+                                const SyncMarkerPosition lp = SyncGroupRuntime::ExtractMarkerPosition(*srcClip, m_CurrentTime, curState.Loop);
+                                const float syncedDstT = SyncGroupRuntime::ResolveTimeForMarkerPosition(*dstClip, lp, targetState.Loop);
+                                m_TargetTime = static_cast<double>(syncedDstT);
+                                m_TargetPhase = (dstDur > 1e-6) ? WrapPhase01(m_TargetTime / dstDur) : 0.0;
+                            } else {
+                                const SyncMarkerPosition lp = SyncGroupRuntime::ExtractMarkerPosition(*dstClip, m_TargetTime, targetState.Loop);
+                                const float syncedSrcT = SyncGroupRuntime::ResolveTimeForMarkerPosition(*srcClip, lp, curState.Loop);
+                                m_CurrentTime = static_cast<double>(syncedSrcT);
+                                m_CurrentPhase = (srcDur > 1e-6) ? WrapPhase01(m_CurrentTime / srcDur) : 0.0;
+                            }
+                        }
+                    }
+
                     m_TransitionElapsed += stepDt;
                     remainingDt -= stepDt;
 

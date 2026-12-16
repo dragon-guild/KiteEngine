@@ -4,6 +4,7 @@
 #include <Kite/Skeleton.hpp>
 #include <Kite/AnimationClip.hpp>
 #include <Kite/SkeletalMesh.hpp>
+#include <Kite/SyncGroupRuntime.hpp>
 #include <glm/glm.hpp>
 #include <string>
 #include <string_view>
@@ -102,6 +103,7 @@ namespace Kite {
         std::string ClipRef;
         AnimationId Id;
         glm::vec2 Position{ 0.0f, 0.0f };
+        SyncGroupRole SyncRole = SyncGroupRole::AutoHighestWeight;
     };
 
     struct StateDefinition {
@@ -115,6 +117,8 @@ namespace Kite {
         std::string BlendParameterY;
         glm::vec2 GraphPosition = glm::vec2(0.0f);
         std::vector<BlendClipDefinition> BlendPoints;
+        std::string SyncGroupName;
+        SyncGroupRole SyncRole = SyncGroupRole::AutoHighestWeight;
 
         KITE_API bool Validate(std::vector<std::string>* outErrors = nullptr) const;
     };

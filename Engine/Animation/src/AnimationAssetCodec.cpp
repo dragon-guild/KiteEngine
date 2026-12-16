@@ -711,6 +711,8 @@ namespace Kite {
             sBlock->SetBool("loop", s.Loop);
             if (!s.BlendParameterX.empty()) sBlock->SetString("blendParameterX", s.BlendParameterX);
             if (!s.BlendParameterY.empty()) sBlock->SetString("blendParameterY", s.BlendParameterY);
+            if (!s.SyncGroupName.empty()) sBlock->SetString("syncGroupName", s.SyncGroupName);
+            if (s.SyncRole != SyncGroupRole::AutoHighestWeight) sBlock->SetUInt("syncRole", static_cast<uint32_t>(s.SyncRole));
             SetPreciseNumber(*sBlock, "graphPosition", s.GraphPosition);
             for (const auto& point : s.BlendPoints) {
                 auto block = std::make_shared<AssetBlock>(); block->Type = "BlendPoint";
@@ -720,6 +722,9 @@ namespace Kite {
                     SetPreciseNumber(*block, "position", point.Position);
                 }
                 block->SetString("clip", point.ClipRef);
+                if (point.SyncRole != SyncGroupRole::AutoHighestWeight) {
+                    block->SetUInt("syncRole", static_cast<uint32_t>(point.SyncRole));
+                }
                 sBlock->Children.push_back(block);
             }
             root->Children.push_back(sBlock);
@@ -897,6 +902,8 @@ namespace Kite {
                 s.Loop = child->GetBool("loop", true);
                 s.BlendParameterX = child->GetString("blendParameterX");
                 s.BlendParameterY = child->GetString("blendParameterY");
+                s.SyncGroupName = child->GetString("syncGroupName");
+                s.SyncRole = static_cast<SyncGroupRole>(std::min<uint32_t>(2u, child->GetUInt("syncRole", 0u)));
                 s.GraphPosition = child->GetVec2("graphPosition", glm::vec2(0.0f));
                 for (const auto& point : child->Children) {
                     if (point->Type == "BlendPoint") {
@@ -905,6 +912,7 @@ namespace Kite {
                         bp.ClipRef = point->GetString("clip");
                         bp.Id = point->GetString("id");
                         bp.Position = point->GetVec2("position", glm::vec2(bp.Value, 0.0f));
+                        bp.SyncRole = static_cast<SyncGroupRole>(std::min<uint32_t>(2u, point->GetUInt("syncRole", 0u)));
                         s.BlendPoints.push_back(std::move(bp));
                     }
                 }

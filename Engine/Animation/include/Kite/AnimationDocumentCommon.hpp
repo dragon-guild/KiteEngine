@@ -254,7 +254,8 @@ namespace Kite {
         return AreEqual(a.Value, b.Value) &&
                a.ClipRef == b.ClipRef &&
                a.Id == b.Id &&
-               AreEqual(a.Position, b.Position);
+               AreEqual(a.Position, b.Position) &&
+               a.SyncRole == b.SyncRole;
     }
 
     inline bool operator==(const StateDefinition& a, const StateDefinition& b) {
@@ -267,7 +268,9 @@ namespace Kite {
                a.BlendParameterX == b.BlendParameterX &&
                a.BlendParameterY == b.BlendParameterY &&
                AreEqual(a.GraphPosition, b.GraphPosition) &&
-               a.BlendPoints == b.BlendPoints;
+               a.BlendPoints == b.BlendPoints &&
+               a.SyncGroupName == b.SyncGroupName &&
+               a.SyncRole == b.SyncRole;
     }
 
     inline bool operator==(const TransitionDefinition& a, const TransitionDefinition& b) {
@@ -462,7 +465,7 @@ namespace Kite {
         }
         bytes += def.States.capacity() * sizeof(StateDefinition);
         for (const auto& s : def.States) {
-            bytes += s.Id.capacity() + s.Name.capacity() + s.MotionAssetRef.capacity() + s.BlendParameterX.capacity() + s.BlendParameterY.capacity();
+            bytes += s.Id.capacity() + s.Name.capacity() + s.MotionAssetRef.capacity() + s.BlendParameterX.capacity() + s.BlendParameterY.capacity() + s.SyncGroupName.capacity();
             bytes += s.BlendPoints.capacity() * sizeof(BlendClipDefinition);
             for (const auto& bp : s.BlendPoints) {
                 bytes += bp.ClipRef.capacity() + bp.Id.capacity();

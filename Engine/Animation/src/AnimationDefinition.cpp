@@ -867,6 +867,8 @@ namespace Kite {
             hashPod(s.Loop);
             hashStr(s.BlendParameterX);
             hashStr(s.BlendParameterY);
+            hashStr(s.SyncGroupName);
+            hashPod(s.SyncRole);
             const size_t bpCount = s.BlendPoints.size();
             hashPod(bpCount);
             for (const auto& bp : s.BlendPoints) {
@@ -875,6 +877,7 @@ namespace Kite {
                 hashStr(bp.Id);
                 hashDouble(bp.Position.x);
                 hashDouble(bp.Position.y);
+                hashPod(bp.SyncRole);
             }
         }
 
