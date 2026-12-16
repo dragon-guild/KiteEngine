@@ -931,6 +931,210 @@ namespace Kite::SceneAnimationDetail {
             RegisterReflectedCodec<SpringBoneComponent>(codecs, std::move(desc), std::move(overrides));
         }
 
+        void RegisterMotionWarpTargetCodec(ComponentCodecRegistry& codecs) {
+            TypeDescriptor desc;
+            desc.TypeName = "MotionWarpTargetComponent";
+            desc.DisplayName = "Motion Warp Targets";
+            desc.Category = "Animation";
+            desc.Tier = ReflectionTier::HookedReflected;
+            desc.CustomInspectorId = "MotionWarpTargetComponent";
+            desc.Properties = {
+                MakeProperty<MotionWarpTargetComponent, &MotionWarpTargetComponent::Enabled>("Enabled", PropertyType::Bool)
+            };
+            desc.DynamicEntityRefPathFn = [](std::string_view propPath) -> bool {
+                return propPath.ends_with(".PairedTargetEntityUUID");
+            };
+            desc.PostCopyFn = [](const ComponentCopyContext& ctx, void* dstComponent) {
+                auto& copy = *static_cast<MotionWarpTargetComponent*>(dstComponent);
+                for (auto& target : copy.Targets) {
+                    RemapCopyUUID(target.PairedTargetEntityUUID, ctx);
+                }
+                copy.LastStepWarped = false;
+                copy.LastActiveWindowName.clear();
+                copy.LastWarpedRootMotionDelta = {};
+                copy.Diagnostic.clear();
+            };
+
+            ReflectedCodecOverrides overrides;
+            overrides.CustomWriteTreeFn = [](const ComponentWriteContext& ctx, ComponentPropertyTree& out) -> bool {
+                const TypeDescriptor* d = ReflectionRegistry::Get().FindType("MotionWarpTargetComponent");
+                if (!d || !ctx.Registry.valid(ctx.Entity) || !ctx.Registry.all_of<MotionWarpTargetComponent>(ctx.Entity)) {
+                    return false;
+                }
+                const auto& comp = ctx.Registry.get<MotionWarpTargetComponent>(ctx.Entity);
+                if (!ReflectedCodecDetail::WritePropertyTreeFromDescriptor(*d, &comp, out)) {
+                    return false;
+                }
+                out.Properties["TargetCount"] = PropertyValue::FromUInt64(comp.Targets.size());
+                for (size_t i = 0; i < comp.Targets.size(); ++i) {
+                    const auto& t = comp.Targets[i];
+                    const std::string p = "Targets[" + std::to_string(i) + "].";
+                    out.Properties[p + "Name"] = PropertyValue::FromString(t.Name);
+                    out.Properties[p + "TargetWorldPosX"] = PropertyValue::FromDouble(t.TargetWorldPositionD.x);
+                    out.Properties[p + "TargetWorldPosY"] = PropertyValue::FromDouble(t.TargetWorldPositionD.y);
+                    out.Properties[p + "TargetWorldPosZ"] = PropertyValue::FromDouble(t.TargetWorldPositionD.z);
+                    out.Properties[p + "TargetWorldRot"] = PropertyValue::FromQuat(t.TargetWorldRotation);
+                    out.Properties[p + "PairedTargetEntityUUID"] = PropertyValue::FromUInt64(static_cast<uint64_t>(t.PairedTargetEntityUUID));
+                    out.Properties[p + "PairedTargetBoneName"] = PropertyValue::FromString(t.PairedTargetBoneName);
+                    out.Properties[p + "LocalOffsetFromPaired"] = PropertyValue::FromVec3(t.LocalOffsetFromPaired);
+                    out.Properties[p + "YawOffsetFromPairedRadians"] = PropertyValue::FromFloat(t.YawOffsetFromPairedRadians);
+                    out.Properties[p + "WarpTranslation"] = PropertyValue::FromBool(t.WarpTranslation);
+                    out.Properties[p + "WarpRotation"] = PropertyValue::FromBool(t.WarpRotation);
+                    out.Properties[p + "Active"] = PropertyValue::FromBool(t.Active);
+                }
+                return true;
+            };
+            overrides.CustomReadTreeFn = [](const ComponentReadContext& ctx, const ComponentPropertyTree& tree) -> bool {
+                const TypeDescriptor* d = ReflectionRegistry::Get().FindType("MotionWarpTargetComponent");
+                if (!d || !ctx.Registry.valid(ctx.Entity)) {
+                    return false;
+                }
+                auto& comp = EnsureComp<MotionWarpTargetComponent>(ctx.Registry, ctx.Entity);
+                if (!ReflectedCodecDetail::ReadPropertyTreeToDescriptor(*d, ctx, &comp, tree)) {
+                    return false;
+                }
+                comp.Targets.clear();
+                if (const auto* p = FindTreeProp(tree, "TargetCount")) {
+                    const size_t cnt = static_cast<size_t>(std::min<uint64_t>(p->AsUInt64(0), 64ull));
+                    comp.Targets.resize(cnt);
+                }
+                for (const auto& [path, val] : tree.Properties) {
+                    if (!path.starts_with("Targets[")) continue;
+                    const size_t closeBracket = path.find("].", 8);
+                    if (closeBracket == std::string::npos) continue;
+                    size_t idx = 0;
+                    try { idx = std::stoul(path.substr(8, closeBracket - 8)); } catch (...) { continue; }
+                    if (idx >= 64) continue;
+                    if (idx >= comp.Targets.size()) comp.Targets.resize(idx + 1);
+                    auto& t = comp.Targets[idx];
+                    const std::string_view rem = std::string_view(path).substr(closeBracket + 2);
+                    if (rem == "Name") t.Name = val.AsString();
+                    else if (rem == "TargetWorldPosX") t.TargetWorldPositionD.x = val.AsDouble(t.TargetWorldPositionD.x);
+                    else if (rem == "TargetWorldPosY") t.TargetWorldPositionD.y = val.AsDouble(t.TargetWorldPositionD.y);
+                    else if (rem == "TargetWorldPosZ") t.TargetWorldPositionD.z = val.AsDouble(t.TargetWorldPositionD.z);
+                    else if (rem == "TargetWorldRot") t.TargetWorldRotation = val.AsQuat(t.TargetWorldRotation);
+                    else if (rem == "PairedTargetEntityUUID") {
+                        t.PairedTargetEntityUUID = UUID(val.AsUInt64(0));
+                    }
+                    else if (rem == "PairedTargetBoneName") t.PairedTargetBoneName = val.AsString();
+                    else if (rem == "LocalOffsetFromPaired") t.LocalOffsetFromPaired = val.AsVec3(t.LocalOffsetFromPaired);
+                    else if (rem == "YawOffsetFromPairedRadians") t.YawOffsetFromPairedRadians = val.AsFloat(t.YawOffsetFromPairedRadians);
+                    else if (rem == "WarpTranslation") t.WarpTranslation = val.AsBool(t.WarpTranslation);
+                    else if (rem == "WarpRotation") t.WarpRotation = val.AsBool(t.WarpRotation);
+                    else if (rem == "Active") t.Active = val.AsBool(t.Active);
+                }
+                comp.LastStepWarped = false;
+                comp.LastActiveWindowName.clear();
+                comp.LastWarpedRootMotionDelta = {};
+                comp.Diagnostic.clear();
+                return true;
+            };
+            overrides.CustomWriteYamlFn = [](const ComponentWriteContext&,
+                                             const ComponentPropertyTree& tree,
+                                             std::ostream& out) -> bool {
+                const TypeDescriptor* d = ReflectionRegistry::Get().FindType("MotionWarpTargetComponent");
+                if (!d) return false;
+                const MotionWarpTargetComponent defComp{};
+                {
+                    ScopedYamlDoublePrecision precGuard(out, 17);
+                    if (!ReflectedCodecDetail::WriteYamlSectionFromDescriptor(*d, tree, &defComp, out)) {
+                        return false;
+                    }
+                    const uint64_t cnt = FindTreeProp(tree, "TargetCount") ? FindTreeProp(tree, "TargetCount")->AsUInt64(0) : 0ull;
+                    out << "      TargetCount: " << cnt << "\n";
+                    for (uint64_t i = 0; i < cnt; ++i) {
+                        const std::string p = "Targets[" + std::to_string(i) + "].";
+                        const std::string yp = "Target" + std::to_string(i) + "_";
+                        auto strVal = [&](const char* k) -> std::string {
+                            const auto* prop = FindTreeProp(tree, p + k);
+                            return prop ? prop->AsString() : std::string{};
+                        };
+                        auto dblVal = [&](const char* k) -> double {
+                            const auto* prop = FindTreeProp(tree, p + k);
+                            return prop ? prop->AsDouble(0.0) : 0.0;
+                        };
+                        auto fltVal = [&](const char* k, float defV) -> float {
+                            const auto* prop = FindTreeProp(tree, p + k);
+                            return prop ? prop->AsFloat(defV) : defV;
+                        };
+                        auto boolVal = [&](const char* k, bool defV) -> bool {
+                            const auto* prop = FindTreeProp(tree, p + k);
+                            return prop ? prop->AsBool(defV) : defV;
+                        };
+                        out << "      " << yp << "Name: " << CodecYaml::EscapeQuotedString(strVal("Name")) << "\n";
+                        out << "      " << yp << "TargetWorldPosX: " << dblVal("TargetWorldPosX") << "\n";
+                        out << "      " << yp << "TargetWorldPosY: " << dblVal("TargetWorldPosY") << "\n";
+                        out << "      " << yp << "TargetWorldPosZ: " << dblVal("TargetWorldPosZ") << "\n";
+                        const auto* rotP = FindTreeProp(tree, p + "TargetWorldRot");
+                        CodecYaml::WriteQuat(out, yp + "TargetWorldRot", rotP ? rotP->AsQuat(glm::quat(1.0f, 0.0f, 0.0f, 0.0f)) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+                        const auto* uuidP = FindTreeProp(tree, p + "PairedTargetEntityUUID");
+                        out << "      " << yp << "PairedTargetEntityUUID: " << (uuidP ? uuidP->AsUInt64(0) : 0ull) << "\n";
+                        out << "      " << yp << "PairedTargetBoneName: " << CodecYaml::EscapeQuotedString(strVal("PairedTargetBoneName")) << "\n";
+                        const auto* offP = FindTreeProp(tree, p + "LocalOffsetFromPaired");
+                        CodecYaml::WriteVec3(out, yp + "LocalOffsetFromPaired", offP ? offP->AsVec3(glm::vec3(0.0f)) : glm::vec3(0.0f));
+                        out << "      " << yp << "YawOffsetFromPairedRadians: " << fltVal("YawOffsetFromPairedRadians", 0.0f) << "\n";
+                        out << "      " << yp << "WarpTranslation: " << (boolVal("WarpTranslation", true) ? "true" : "false") << "\n";
+                        out << "      " << yp << "WarpRotation: " << (boolVal("WarpRotation", true) ? "true" : "false") << "\n";
+                        out << "      " << yp << "Active: " << (boolVal("Active", true) ? "true" : "false") << "\n";
+                    }
+                }
+                return true;
+            };
+            overrides.CustomReadYamlFn = [](const std::vector<std::string>& lines, ComponentPropertyTree& out) -> bool {
+                const TypeDescriptor* d = ReflectionRegistry::Get().FindType("MotionWarpTargetComponent");
+                if (!d || !ReflectedCodecDetail::ReadYamlLinesToDescriptor(*d, lines, out)) {
+                    return false;
+                }
+                for (const auto& line : lines) {
+                    const std::string trimmed = CodecYaml::Trim(line);
+                    if (trimmed.empty() || trimmed[0] == '#') continue;
+                    std::string key, val;
+                    std::string_view raw;
+                    if (!CodecYaml::TrySplitKeyValue(trimmed, key, val, &raw)) continue;
+                    if (key == "TargetCount") {
+                        if (uint64_t cnt = 0; ParseUInt64Strict(val, cnt)) {
+                            out.Properties["TargetCount"] = PropertyValue::FromUInt64(cnt);
+                        }
+                    } else if (key.starts_with("Target")) {
+                        const size_t sep = key.find('_');
+                        if (sep == std::string::npos || sep <= 6) continue;
+                        size_t idx = 0;
+                        try { idx = std::stoul(key.substr(6, sep - 6)); } catch (...) { continue; }
+                        if (idx >= 64) continue;
+                        const std::string suffix = key.substr(sep + 1);
+                        const std::string propPath = "Targets[" + std::to_string(idx) + "]." + suffix;
+                        if (suffix == "Name" || suffix == "PairedTargetBoneName") {
+                            out.Properties[propPath] = PropertyValue::FromString(CodecYaml::UnescapeQuotedString(raw));
+                        } else if (suffix == "TargetWorldRot") {
+                            if (glm::quat q(1.0f, 0.0f, 0.0f, 0.0f); CodecYaml::ParseQuat(val, q)) {
+                                out.Properties[propPath] = PropertyValue::FromQuat(q);
+                            }
+                        } else if (suffix == "LocalOffsetFromPaired") {
+                            if (glm::vec3 v(0.0f); CodecYaml::ParseVec3(val, v)) {
+                                out.Properties[propPath] = PropertyValue::FromVec3(v);
+                            }
+                        } else if (suffix == "PairedTargetEntityUUID") {
+                            if (uint64_t u = 0; ParseUInt64Strict(val, u)) {
+                                out.Properties[propPath] = PropertyValue::FromUInt64(u);
+                            }
+                        } else if (suffix == "WarpTranslation" || suffix == "WarpRotation" || suffix == "Active") {
+                            if (bool b = false; CodecYaml::ParseBool(val, b)) {
+                                out.Properties[propPath] = PropertyValue::FromBool(b);
+                            }
+                        } else if (suffix.starts_with("TargetWorldPos")) {
+                            if (double dv = 0.0; ParseDoubleStrict(val, dv)) {
+                                out.Properties[propPath] = PropertyValue::FromDouble(dv);
+                            }
+                        } else if (double fv = 0.0; ParseDoubleStrict(val, fv)) {
+                            out.Properties[propPath] = PropertyValue::FromFloat(static_cast<float>(fv));
+                        }
+                    }
+                }
+                return true;
+            };
+            RegisterReflectedCodec<MotionWarpTargetComponent>(codecs, std::move(desc), std::move(overrides));
+        }
+
     } // namespace
 
     void RegisterAnimationWave1ComponentCodecs(ComponentCodecRegistry& codecs) {
@@ -939,6 +1143,7 @@ namespace Kite::SceneAnimationDetail {
         RegisterChainIKCodec(codecs);
         RegisterSpringBoneCodec(codecs);
         RegisterLocomotionWarpingCodec(codecs);
+        RegisterMotionWarpTargetCodec(codecs);
     }
 
 } // namespace Kite::SceneAnimationDetail

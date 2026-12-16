@@ -2,7 +2,6 @@
 
 #include <Kite/Export.hpp>
 #include <Kite/AnimationClip.hpp>
-#include <Kite/QuantizedAnimationClip.hpp>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -21,7 +20,7 @@ namespace Kite {
     };
 
     struct MotionWarpStepInput {
-        const QuantizedAnimationClip* Clip = nullptr;
+        const AnimationClip* Clip = nullptr;
         int32_t LocomotionChannelIndex = -1;
         BoneTransform LocomotionBindTransform{};
         RootMotionConfig RootMotion{};
@@ -43,7 +42,7 @@ namespace Kite {
     /// Pure-CPU stateless solver for dynamic root-motion alignment to LWC warp targets.
     class KITE_API MotionWarpSolver {
     public:
-        static RootMotionDelta SampleRootMotionRange(const QuantizedAnimationClip& clip,
+        static RootMotionDelta SampleRootMotionRange(const AnimationClip& clip,
                                                      int32_t channelIndex,
                                                      const BoneTransform& bindTransform,
                                                      const RootMotionConfig& config,

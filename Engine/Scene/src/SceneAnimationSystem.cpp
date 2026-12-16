@@ -16,6 +16,7 @@
 #include <Kite/SceneRagdollBridge.hpp>
 #include <Kite/JobSystem.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
+#include <Kite/MotionWarping.hpp>
 #include <Kite/AnimationIK.hpp>
 #include <algorithm>
 #include <atomic>
@@ -405,10 +406,20 @@ namespace {
             ac.LastTickIndex = tickIndex;
         });
 
-        // 1B. Sequential root-motion queue handoff on Scene thread
+        // 1B. Sequential root-motion queue handoff on Scene thread (with optional Motion Warping)
+        thread_local std::vector<MotionWarpTarget> resolvedWarpTargets;
         for (entt::entity entityID : playableActors) {
             auto& ac = registry.get<AnimatorComponent>(entityID);
-            const RootMotionDelta rm = ac.AnimatorInstance->ConsumeRootMotionDelta();
+            const RootMotionDelta rawRM = ac.AnimatorInstance->ConsumeRootMotionDelta();
+            const RootMotionStepInfo stepInfo = ac.AnimatorInstance->GetLastRootMotionStepInfo();
+            auto* warpComp = registry.try_get<MotionWarpTargetComponent>(entityID);
+            if (warpComp) {
+                warpComp->LastStepWarped = false;
+                warpComp->LastActiveWindowName.clear();
+                warpComp->LastWarpedRootMotionDelta = {};
+                warpComp->Diagnostic.clear();
+            }
+
             auto* ccc = registry.try_get<CharacterControllerComponent>(entityID);
             if (!ac.ApplyRootMotion || SceneRagdollBridge::IsEntityDrivenByFullRagdoll(scene, entityID)) {
                 if (ccc) ccc->PurgePendingRootMotion();
@@ -426,17 +437,109 @@ namespace {
                 ac.BindingDiagnostic.clear();
             }
 
+            RootMotionDelta effectiveRM = rawRM;
+            if (ccc->RuntimeController && ccc->ConsumeRootMotion && activeTick &&
+                warpComp && warpComp->Enabled && !warpComp->Targets.empty() && stepInfo.Valid) {
+                resolvedWarpTargets.clear();
+                for (const auto& entry : warpComp->Targets) {
+                    if (!entry.Active || entry.Name.empty()) {
+                        continue;
+                    }
+                    MotionWarpTarget mt;
+                    mt.Name = entry.Name;
+                    mt.WorldPositionD = entry.TargetWorldPositionD;
+                    mt.WorldRotation = entry.TargetWorldRotation;
+                    mt.Active = true;
+                    mt.WarpTranslation = entry.WarpTranslation;
+                    mt.WarpRotation = entry.WarpRotation;
+
+                    if (static_cast<uint64_t>(entry.PairedTargetEntityUUID) != 0u) {
+                        Entity pairedEnt = scene.GetEntityByUUID(entry.PairedTargetEntityUUID);
+                        if (!pairedEnt) {
+                            warpComp->Diagnostic = "Paired motion-warp target entity could not be resolved.";
+                            continue;
+                        }
+                        const entt::entity pairedHandle = static_cast<entt::entity>(pairedEnt);
+                        const glm::mat4 pairedWorldM = scene.RecomputeWorldTransform(pairedHandle);
+                        glm::dvec3 pairedPosD(pairedWorldM[3]);
+                        if (const auto* pairedTC = registry.try_get<TransformComponent>(pairedHandle)) {
+                            pairedPosD = pairedTC->GetWorldTranslationD();
+                        }
+                        glm::quat pairedRot(1.0f, 0.0f, 0.0f, 0.0f);
+                        const glm::mat4 pairedNoScale = StripMatrixScale(pairedWorldM);
+                        pairedRot = glm::normalize(glm::quat_cast(pairedNoScale));
+
+                        if (!entry.PairedTargetBoneName.empty()) {
+                            if (const auto* pairedAC = registry.try_get<AnimatorComponent>(pairedHandle);
+                                pairedAC && pairedAC->AnimatorInstance && pairedAC->AnimatorInstance->GetSkeleton()) {
+                                const auto pairedSkel = pairedAC->AnimatorInstance->GetSkeleton();
+                                const int boneIdx = pairedSkel->FindBoneIndex(entry.PairedTargetBoneName);
+                                const auto& pairedGlobals = pairedAC->AnimatorInstance->GetGlobalMatrices();
+                                if (boneIdx >= 0 && static_cast<size_t>(boneIdx) < pairedGlobals.size()) {
+                                    const glm::mat4& boneM = pairedGlobals[static_cast<size_t>(boneIdx)];
+                                    pairedPosD += glm::dvec3(glm::mat3(pairedWorldM) * glm::vec3(boneM[3]));
+                                    pairedRot = glm::normalize(glm::quat_cast(StripMatrixScale(pairedWorldM * boneM)));
+                                }
+                            }
+                        }
+
+                        mt.WorldPositionD = pairedPosD + glm::dvec3(pairedRot * entry.LocalOffsetFromPaired);
+                        mt.WorldRotation = glm::normalize(
+                            pairedRot * glm::angleAxis(entry.YawOffsetFromPairedRadians, glm::vec3(0.0f, 1.0f, 0.0f)));
+                    }
+
+                    resolvedWarpTargets.push_back(std::move(mt));
+                }
+
+                if (!resolvedWarpTargets.empty()) {
+                    if (const CompiledClipEntry* clipEntry = ac.AnimatorInstance->GetClipEntry(stepInfo.ClipIndex);
+                        clipEntry && clipEntry->Clip) {
+                        const glm::mat4 actorWorldM = scene.RecomputeWorldTransform(entityID);
+                        glm::dvec3 actorPosD(actorWorldM[3]);
+                        if (const auto* actorTC = registry.try_get<TransformComponent>(entityID)) {
+                            actorPosD = actorTC->GetWorldTranslationD();
+                        }
+                        const glm::quat actorRot = glm::normalize(glm::quat_cast(StripMatrixScale(actorWorldM)));
+                        const int32_t locCh = (clipEntry->LocomotionBoneIndex >= 0 &&
+                                               static_cast<size_t>(clipEntry->LocomotionBoneIndex) < clipEntry->BoneToChannel.size())
+                            ? clipEntry->BoneToChannel[static_cast<size_t>(clipEntry->LocomotionBoneIndex)]
+                            : -1;
+
+                        MotionWarpStepInput warpInput;
+                        warpInput.Clip = clipEntry->Clip.get();
+                        warpInput.LocomotionChannelIndex = locCh;
+                        warpInput.LocomotionBindTransform = clipEntry->LocomotionBindTransform;
+                        warpInput.RootMotion = clipEntry->Clip->GetRootMotion();
+                        warpInput.StartTime = stepInfo.StartTime;
+                        warpInput.AdvanceTime = stepInfo.AdvanceTime;
+                        warpInput.FixedDt = dt;
+                        warpInput.Loop = stepInfo.Loop;
+                        warpInput.ActorWorldPosD = actorPosD;
+                        warpInput.ActorWorldRotation = actorRot;
+                        warpInput.Targets = resolvedWarpTargets;
+
+                        const MotionWarpStepResult warpRes = MotionWarpSolver::SolveStep(rawRM, warpInput);
+                        if (warpRes.Applied) {
+                            effectiveRM = warpRes.WarpedDelta;
+                            warpComp->LastStepWarped = true;
+                            warpComp->LastActiveWindowName = warpRes.ActiveWindowName;
+                            warpComp->LastWarpedRootMotionDelta = warpRes.WarpedDelta;
+                        }
+                    }
+                }
+            }
+
             if (!ccc->RuntimeController) {
                 ccc->PurgePendingRootMotion();
                 ccc->RootMotionDiagnostic = "ApplyRootMotion enabled, but CharacterController RuntimeController is unavailable.";
             } else if (!ccc->ConsumeRootMotion) {
                 ccc->PurgePendingRootMotion();
                 ccc->RootMotionDiagnostic = "ApplyRootMotion queued delta ignored because ConsumeRootMotion is disabled.";
-            } else if (rm.HasMotion && activeTick) {
+            } else if (effectiveRM.HasMotion && activeTick) {
                 ccc->RootMotionDiagnostic.clear();
                 ccc->PendingRootMotion.Valid = true;
-                ccc->PendingRootMotion.LocalTranslation = rm.LocalTranslation;
-                ccc->PendingRootMotion.YawDeltaRadians = rm.YawRadians;
+                ccc->PendingRootMotion.LocalTranslation = effectiveRM.LocalTranslation;
+                ccc->PendingRootMotion.YawDeltaRadians = effectiveRM.YawRadians;
                 ccc->PendingRootMotion.SourceDt = dt;
                 ccc->PendingRootMotion.SourceTick = tickIndex;
                 ccc->PendingRootMotion.AnimatorGeneration = ac.AnimatorInstance->GetInstanceGeneration();

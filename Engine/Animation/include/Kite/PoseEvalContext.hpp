@@ -2,6 +2,7 @@
 
 #include <Kite/AnimationIK.hpp>
 #include <Kite/LocomotionWarping.hpp>
+#include <Kite/MotionWarping.hpp>
 #include <Kite/SpringBoneSolver.hpp>
 #include <glm/glm.hpp>
 #include <cstdint>
@@ -54,6 +55,9 @@ namespace Kite {
         SpringBoneRuntimeState* SpringBoneState = nullptr;
         SpringBoneSolver::WindSampleFn WindSampleFn{};
         std::string* SpringBoneDiagnostic = nullptr;
+
+        // Motion Warping (M55 Wave 1)
+        std::span<const MotionWarpTarget> MotionWarpTargets{};
     };
 
 } // namespace Kite

@@ -24,7 +24,7 @@ namespace Kite {
 
     } // namespace
 
-    RootMotionDelta MotionWarpSolver::SampleRootMotionRange(const QuantizedAnimationClip& clip,
+    RootMotionDelta MotionWarpSolver::SampleRootMotionRange(const AnimationClip& clip,
                                                             int32_t channelIndex,
                                                             const BoneTransform& bindTransform,
                                                             const RootMotionConfig& config,
@@ -44,9 +44,9 @@ namespace Kite {
 
         auto sampleSegment = [&](double t0, double t1) {
             if (t1 <= t0 + 1e-6) return;
-            const BoneTransform b0 = clip.EvaluateChannelTransform(static_cast<uint32_t>(channelIndex),
+            const BoneTransform b0 = clip.EvaluateChannelTransform(static_cast<size_t>(channelIndex),
                                                                    static_cast<float>(t0), bindTransform);
-            const BoneTransform b1 = clip.EvaluateChannelTransform(static_cast<uint32_t>(channelIndex),
+            const BoneTransform b1 = clip.EvaluateChannelTransform(static_cast<size_t>(channelIndex),
                                                                    static_cast<float>(t1), bindTransform);
             if (config.ExtractTranslationX) {
                 out.LocalTranslation.x += (b1.Translation.x - b0.Translation.x);

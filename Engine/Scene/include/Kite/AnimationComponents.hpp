@@ -551,6 +551,63 @@ namespace Kite {
         std::string Diagnostic;
     };
 
+    struct MotionWarpTargetEntry {
+        std::string Name;
+        glm::dvec3 TargetWorldPositionD{ 0.0, 0.0, 0.0 };
+        glm::quat TargetWorldRotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+        UUID PairedTargetEntityUUID = 0;
+        std::string PairedTargetBoneName;
+        glm::vec3 LocalOffsetFromPaired{ 0.0f };
+        float YawOffsetFromPairedRadians = 0.0f;
+        bool WarpTranslation = true;
+        bool WarpRotation = true;
+        bool Active = true;
+    };
+
+    struct MotionWarpTargetComponent {
+        bool Enabled = true;
+        std::vector<MotionWarpTargetEntry> Targets;
+
+        // Transient runtime feedback (not serialized)
+        bool LastStepWarped = false;
+        std::string LastActiveWindowName;
+        RootMotionDelta LastWarpedRootMotionDelta{};
+        std::string Diagnostic;
+
+        void SetTarget(const std::string& name,
+                       const glm::dvec3& worldPosD,
+                       const glm::quat& worldRot = glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
+                       bool warpTranslation = true,
+                       bool warpRotation = true) {
+            for (auto& t : Targets) {
+                if (t.Name == name) {
+                    t.TargetWorldPositionD = worldPosD;
+                    t.TargetWorldRotation = worldRot;
+                    t.PairedTargetEntityUUID = 0;
+                    t.PairedTargetBoneName.clear();
+                    t.LocalOffsetFromPaired = glm::vec3(0.0f);
+                    t.YawOffsetFromPairedRadians = 0.0f;
+                    t.WarpTranslation = warpTranslation;
+                    t.WarpRotation = warpRotation;
+                    t.Active = true;
+                    return;
+                }
+            }
+            MotionWarpTargetEntry entry;
+            entry.Name = name;
+            entry.TargetWorldPositionD = worldPosD;
+            entry.TargetWorldRotation = worldRot;
+            entry.WarpTranslation = warpTranslation;
+            entry.WarpRotation = warpRotation;
+            entry.Active = true;
+            Targets.push_back(std::move(entry));
+        }
+
+        void ClearTarget(const std::string& name) {
+            std::erase_if(Targets, [&](const MotionWarpTargetEntry& e) { return e.Name == name; });
+        }
+    };
+
     struct AnimationEventBufferComponent {
         std::vector<AnimationEventOccurrence> Events;
         uint64_t TickIndex = 0;
