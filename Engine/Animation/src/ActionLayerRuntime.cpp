@@ -18,6 +18,7 @@ namespace Kite {
         m_BoolValues.clear();
         m_TriggerFlags.clear();
         m_LayerStates.clear();
+        m_LinkedSlotStates.clear();
         m_RuntimeRetargetStates.clear();
         m_CommittedEvents.clear();
         m_EventsOverflowed = false;
@@ -113,6 +114,22 @@ namespace Kite {
             }
         }
         InitMontageSlots();
+
+        const size_t linkedCount = m_Program->LinkedLayerSlots.size();
+        m_LinkedSlotStates.resize(linkedCount);
+        for (size_t li = 0; li < linkedCount; ++li) {
+            auto& lSlot = m_LinkedSlotStates[li];
+            lSlot.Active = false;
+            lSlot.FadingOut = false;
+            lSlot.SlotName = m_Program->LinkedLayerSlots[li].SlotName;
+            lSlot.SubProgram.reset();
+            lSlot.BlendOutDuration = 0.0f;
+            lSlot.FadeOutElapsed = 0.0f;
+            initInertializer(lSlot.SwapInertializer);
+            lSlot.LastCompositedPose.Resize(boneCount);
+            lSlot.LastCompositedPose.InitFromSkeletonBindPose(*m_Program->Rig);
+            lSlot.LastCompositedCurves.assign(curveCount, 0.0f);
+        }
 
         for (const auto& param : m_Program->Parameters) {
             switch (param.Type) {
@@ -226,6 +243,15 @@ namespace Kite {
         m_LastRootMotionLocChannel = -1;
         m_AdditiveScaleClampWarning = false;
         ResetMontageSlots();
+        for (auto& lSlot : m_LinkedSlotStates) {
+            lSlot.SwapInertializer.Active = false;
+            lSlot.SwapInertializer.Elapsed = 0.0f;
+            lSlot.FadingOut = false;
+            lSlot.FadeOutElapsed = 0.0f;
+            if (lSlot.SubState) {
+                lSlot.SubState->Reset(bumpGeneration);
+            }
+        }
     }
 
     AnimatorInstanceState AnimatorInstanceState::CloneLightweight() const {
@@ -262,6 +288,11 @@ namespace Kite {
         for (size_t i = 0; i < copy.m_LayerStates.size() && i < m_LayerStates.size(); ++i) {
             copy.m_LayerStates[i].ContinuousTime = m_LayerStates[i].ContinuousTime;
             copy.m_LayerStates[i].ContinuousEmitZeroPending = m_LayerStates[i].ContinuousEmitZeroPending;
+        }
+        for (size_t i = 0; i < copy.m_LinkedSlotStates.size() && i < m_LinkedSlotStates.size(); ++i) {
+            if (m_LinkedSlotStates[i].Active && m_LinkedSlotStates[i].SubProgram) {
+                copy.m_LinkedSlotStates[i] = m_LinkedSlotStates[i];
+            }
         }
         copy.EvaluateCurrentPose();
         return copy;
@@ -1473,6 +1504,199 @@ namespace Kite {
                 }
             }
         }
+    }
+
+    AnimatorInstanceState::LinkedLayerSlotState::LinkedLayerSlotState() = default;
+    AnimatorInstanceState::LinkedLayerSlotState::~LinkedLayerSlotState() = default;
+    AnimatorInstanceState::LinkedLayerSlotState::LinkedLayerSlotState(LinkedLayerSlotState&& other) noexcept = default;
+    AnimatorInstanceState::LinkedLayerSlotState&
+    AnimatorInstanceState::LinkedLayerSlotState::operator=(LinkedLayerSlotState&& other) noexcept = default;
+
+    AnimatorInstanceState::LinkedLayerSlotState::LinkedLayerSlotState(const LinkedLayerSlotState& other)
+        : Active(other.Active),
+          FadingOut(other.FadingOut),
+          SlotName(other.SlotName),
+          SubProgram(other.SubProgram),
+          SubScratch(other.SubScratch),
+          BlendOutDuration(other.BlendOutDuration),
+          FadeOutElapsed(other.FadeOutElapsed),
+          SwapInertializer(other.SwapInertializer),
+          LastCompositedPose(other.LastCompositedPose),
+          LastCompositedCurves(other.LastCompositedCurves) {
+        if (other.SubState) {
+            SubState = std::make_unique<AnimatorInstanceState>(*other.SubState);
+        }
+    }
+
+    AnimatorInstanceState::LinkedLayerSlotState&
+    AnimatorInstanceState::LinkedLayerSlotState::operator=(const LinkedLayerSlotState& other) {
+        if (this == &other) return *this;
+        Active = other.Active;
+        FadingOut = other.FadingOut;
+        SlotName = other.SlotName;
+        SubProgram = other.SubProgram;
+        SubScratch = other.SubScratch;
+        BlendOutDuration = other.BlendOutDuration;
+        FadeOutElapsed = other.FadeOutElapsed;
+        SwapInertializer = other.SwapInertializer;
+        LastCompositedPose = other.LastCompositedPose;
+        LastCompositedCurves = other.LastCompositedCurves;
+        if (other.SubState) {
+            SubState = std::make_unique<AnimatorInstanceState>(*other.SubState);
+        } else {
+            SubState.reset();
+        }
+        return *this;
+    }
+
+    void AnimatorInstanceState::ForwardParametersToLinkedLayer(LinkedLayerSlotState& slot, bool forwardTriggers) const {
+        if (!m_Program || !slot.Active || !slot.SubState || !slot.SubProgram) return;
+        for (const auto& param : m_Program->Parameters) {
+            switch (param.Type) {
+                case AnimatorParameterType::Float:
+                    if (param.TypedSlotIndex < m_FloatValues.size()) {
+                        slot.SubState->SetFloat(param.Name, m_FloatValues[param.TypedSlotIndex]);
+                    }
+                    break;
+                case AnimatorParameterType::Int:
+                    if (param.TypedSlotIndex < m_IntValues.size()) {
+                        slot.SubState->SetInt(param.Name, m_IntValues[param.TypedSlotIndex]);
+                    }
+                    break;
+                case AnimatorParameterType::Bool:
+                    if (param.TypedSlotIndex < m_BoolValues.size()) {
+                        slot.SubState->SetBool(param.Name, m_BoolValues[param.TypedSlotIndex] != 0u);
+                    }
+                    break;
+                case AnimatorParameterType::Trigger:
+                    if (forwardTriggers && param.TypedSlotIndex < m_TriggerFlags.size() &&
+                        m_TriggerFlags[param.TypedSlotIndex] != 0u) {
+                        slot.SubState->SetTrigger(param.Name);
+                    }
+                    break;
+            }
+        }
+    }
+
+    bool AnimatorInstanceState::LinkLayerProgram(const std::string& slotName,
+                                                 std::shared_ptr<const CompiledControllerProgram> subProgram,
+                                                 float blendSeconds,
+                                                 std::string* outDiagnostic) {
+        auto fail = [&](const std::string& msg) {
+            if (outDiagnostic) *outDiagnostic = msg;
+            return false;
+        };
+        if (outDiagnostic) outDiagnostic->clear();
+
+        if (!m_Program || !m_Program->Rig) {
+            return fail("AnimatorInstanceState is not initialized");
+        }
+        if (slotName.empty()) {
+            return fail("Linked layer slot name cannot be empty");
+        }
+        if (!subProgram || !subProgram->Rig) {
+            return fail("Linked sub-program must be non-null with a valid Rig");
+        }
+        const int32_t slotIdx = m_Program->FindLinkedLayerSlotIndex(slotName);
+        if (slotIdx < 0 || static_cast<size_t>(slotIdx) >= m_LinkedSlotStates.size()) {
+            return fail("Linked layer slot not found: " + slotName);
+        }
+        const auto& slotDef = m_Program->LinkedLayerSlots[static_cast<size_t>(slotIdx)];
+        if (!m_Program->RigSignature.empty() && !subProgram->RigSignature.empty() &&
+            m_Program->RigSignature != subProgram->RigSignature) {
+            return fail("Incompatible RigSignature for linked layer slot '" + slotName + "'");
+        }
+        if (!slotDef.InterfaceName.empty() && subProgram->ImplementsInterfaceName != slotDef.InterfaceName) {
+            return fail("Linked sub-program interface '" + subProgram->ImplementsInterfaceName +
+                        "' does not implement required '" + slotDef.InterfaceName + "'");
+        }
+        for (const auto& reqParam : slotDef.ExpectedParameters) {
+            if (subProgram->FindParameterIndex(reqParam) < 0) {
+                return fail("Linked sub-program missing expected interface parameter '" + reqParam + "'");
+            }
+        }
+
+        auto& slot = m_LinkedSlotStates[static_cast<size_t>(slotIdx)];
+        const bool wasActive = slot.Active && slot.SubState && slot.SubProgram;
+        if (!slot.SubState) {
+            slot.SubState = std::make_unique<AnimatorInstanceState>();
+        }
+        slot.Active = true;
+        slot.FadingOut = false;
+        slot.BlendOutDuration = 0.0f;
+        slot.FadeOutElapsed = 0.0f;
+        slot.SubProgram = std::move(subProgram);
+        slot.SubState->Initialize(slot.SubProgram);
+        ForwardParametersToLinkedLayer(slot, false);
+        const size_t boneCount = m_Program->Rig->GetBoneCount();
+        const size_t curveCount = m_Program->CurveNames.size();
+        slot.SubScratch.EnsureCapacity(std::max<uint32_t>(4u, slot.SubProgram->RequiredPoseRegisters),
+                                       static_cast<uint32_t>(boneCount),
+                                       static_cast<uint32_t>(std::max(curveCount, slot.SubProgram->CurveNames.size())),
+                                       slot.SubProgram->Ops.size());
+        slot.SubState->EvaluateCurrentPose();
+
+        if (wasActive && blendSeconds > 1e-5f && std::isfinite(blendSeconds)) {
+            const AnimationPose& targetPose = slot.SubState->GetCurrentPose();
+            const auto& targetCurves = slot.SubState->GetCurveValues();
+            auto& in = slot.SwapInertializer;
+            in.Active = true;
+            in.Elapsed = 0.0f;
+            in.Duration = blendSeconds;
+            for (size_t b = 0; b < boneCount && b < in.TransX0.size(); ++b) {
+                const BoneTransform& oldXf = (b < slot.LastCompositedPose.Transforms.size())
+                    ? slot.LastCompositedPose.Transforms[b]
+                    : m_Program->BindPoseTransforms[b];
+                const BoneTransform& newXf = (b < targetPose.Transforms.size())
+                    ? targetPose.Transforms[b]
+                    : m_Program->BindPoseTransforms[b];
+                in.TransX0[b] = oldXf.Translation - newXf.Translation;
+                in.TransV0[b] = glm::vec3(0.0f);
+                in.RotX0[b] = Detail::QuatLogDiff(oldXf.Rotation, newXf.Rotation);
+                in.RotV0[b] = glm::vec3(0.0f);
+                in.ScaleX0[b] = oldXf.Scale - newXf.Scale;
+                in.ScaleV0[b] = glm::vec3(0.0f);
+            }
+            for (size_t c = 0; c < curveCount && c < in.CurveX0.size(); ++c) {
+                const float oldC = (c < slot.LastCompositedCurves.size()) ? slot.LastCompositedCurves[c] : 0.0f;
+                const float newC = (c < targetCurves.size()) ? targetCurves[c] : 0.0f;
+                in.CurveX0[c] = oldC - newC;
+                in.CurveV0[c] = 0.0f;
+            }
+        } else {
+            slot.SwapInertializer.Active = false;
+            slot.SwapInertializer.Elapsed = 0.0f;
+        }
+        return true;
+    }
+
+    bool AnimatorInstanceState::UnlinkLayerProgram(const std::string& slotName, float blendSeconds) {
+        if (!m_Program || slotName.empty()) return false;
+        const int32_t slotIdx = m_Program->FindLinkedLayerSlotIndex(slotName);
+        if (slotIdx < 0 || static_cast<size_t>(slotIdx) >= m_LinkedSlotStates.size()) return false;
+        auto& slot = m_LinkedSlotStates[static_cast<size_t>(slotIdx)];
+        if (!slot.Active || !slot.SubProgram) return false;
+        if (blendSeconds <= 1e-5f || !std::isfinite(blendSeconds)) {
+            slot.Active = false;
+            slot.FadingOut = false;
+            slot.FadeOutElapsed = 0.0f;
+            slot.BlendOutDuration = 0.0f;
+            slot.SwapInertializer.Active = false;
+            slot.SubProgram.reset();
+        } else {
+            slot.FadingOut = true;
+            slot.BlendOutDuration = blendSeconds;
+            slot.FadeOutElapsed = 0.0f;
+        }
+        return true;
+    }
+
+    bool AnimatorInstanceState::IsLayerLinked(const std::string& slotName) const noexcept {
+        if (!m_Program || slotName.empty()) return false;
+        const int32_t slotIdx = m_Program->FindLinkedLayerSlotIndex(slotName);
+        if (slotIdx < 0 || static_cast<size_t>(slotIdx) >= m_LinkedSlotStates.size()) return false;
+        const auto& slot = m_LinkedSlotStates[static_cast<size_t>(slotIdx)];
+        return slot.Active && !slot.FadingOut && slot.SubProgram != nullptr;
     }
 
 } // namespace Kite

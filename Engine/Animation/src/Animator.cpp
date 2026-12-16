@@ -84,6 +84,25 @@ namespace Kite {
         return m_StateMachine ? m_StateMachine->GetMontagePosition(handle) : 0.0f;
     }
 
+    bool Animator::LinkLayerProgram(const std::string& slotName,
+                                    std::shared_ptr<const CompiledControllerProgram> subProgram,
+                                    float blendSeconds,
+                                    std::string* outDiagnostic) {
+        if (m_StateMachine) {
+            return m_StateMachine->LinkLayerProgram(slotName, std::move(subProgram), blendSeconds, outDiagnostic);
+        }
+        if (outDiagnostic) *outDiagnostic = "Animator has no state machine";
+        return false;
+    }
+
+    bool Animator::UnlinkLayerProgram(const std::string& slotName, float blendSeconds) {
+        return m_StateMachine ? m_StateMachine->UnlinkLayerProgram(slotName, blendSeconds) : false;
+    }
+
+    bool Animator::IsLayerLinked(const std::string& slotName) const noexcept {
+        return m_StateMachine ? m_StateMachine->IsLayerLinked(slotName) : false;
+    }
+
     bool Animator::SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const {
         return m_StateMachine ? m_StateMachine->SampleStateAtTime(stateName, timeSeconds, outPose) : false;
     }

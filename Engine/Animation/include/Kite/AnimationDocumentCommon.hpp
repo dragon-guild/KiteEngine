@@ -366,6 +366,20 @@ namespace Kite {
                a.Bones == b.Bones;
     }
 
+    inline bool operator==(const AnimLayerSlotDefinition& a, const AnimLayerSlotDefinition& b) {
+        return a.Id == b.Id &&
+               a.SlotName == b.SlotName &&
+               a.InterfaceName == b.InterfaceName &&
+               a.ExpectedParameters == b.ExpectedParameters &&
+               a.MaxLOD == b.MaxLOD;
+    }
+
+    inline bool operator==(const AnimLayerInterfaceDefinition& a, const AnimLayerInterfaceDefinition& b) {
+        return a.Id == b.Id &&
+               a.InterfaceName == b.InterfaceName &&
+               a.Slots == b.Slots;
+    }
+
     inline bool operator==(const AnimatorControllerDefinition& a, const AnimatorControllerDefinition& b) {
         return a.SchemaVersion == b.SchemaVersion &&
                a.Id == b.Id &&
@@ -373,6 +387,7 @@ namespace Kite {
                a.SkeletonRef == b.SkeletonRef &&
                a.CompatibilitySignature == b.CompatibilitySignature &&
                a.EntryStateId == b.EntryStateId &&
+               a.ImplementsInterfaceName == b.ImplementsInterfaceName &&
                a.Parameters == b.Parameters &&
                a.States == b.States &&
                a.Transitions == b.Transitions &&
@@ -381,6 +396,7 @@ namespace Kite {
                a.Actions == b.Actions &&
                a.PoseGraphNodes == b.PoseGraphNodes &&
                a.PoseGraphLinks == b.PoseGraphLinks &&
+               a.LayerInterfaces == b.LayerInterfaces &&
                a.LayoutRevision == b.LayoutRevision;
     }
 

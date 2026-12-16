@@ -444,6 +444,7 @@ namespace {
                     case CompiledPoseOpKind::ApplyChainIK:
                     case CompiledPoseOpKind::ApplySpringBones:
                     case CompiledPoseOpKind::EvaluateSlot:
+                    case CompiledPoseOpKind::InvokeLinkedLayer:
                         active = true;
                         break;
                 }
@@ -821,6 +822,12 @@ namespace {
         m_AdditiveScaleClampWarning = false;
 
         if (fixedDt == 0.0f) {
+            for (auto& lSlot : m_LinkedSlotStates) {
+                if (lSlot.Active && lSlot.SubState) {
+                    ForwardParametersToLinkedLayer(lSlot, false);
+                    lSlot.SubState->UpdateAndPrune(0.0f, lSlot.SubScratch, currentLOD);
+                }
+            }
             StepMotionMatchingAndRetarget(fixedDt, scratch);
         BuildActiveOpMask(scratch, currentLOD);
             m_LastActiveOpCount = scratch.LastActiveOpCount;
@@ -851,6 +858,28 @@ namespace {
         }
 
         m_GraphTime += static_cast<double>(fixedDt);
+        // Step linked AnimLayerInterface sub-programs before Base FSM clears trigger flags.
+        for (auto& lSlot : m_LinkedSlotStates) {
+            if (!lSlot.Active || !lSlot.SubState) continue;
+            ForwardParametersToLinkedLayer(lSlot, true);
+            lSlot.SubState->UpdateAndPrune(fixedDt, lSlot.SubScratch, currentLOD);
+            if (lSlot.SwapInertializer.Active) {
+                lSlot.SwapInertializer.Elapsed += fixedDt;
+                if (lSlot.SwapInertializer.Elapsed >= lSlot.SwapInertializer.Duration) {
+                    lSlot.SwapInertializer.Active = false;
+                }
+            }
+            if (lSlot.FadingOut) {
+                lSlot.FadeOutElapsed += fixedDt;
+                if (lSlot.FadeOutElapsed >= lSlot.BlendOutDuration) {
+                    lSlot.Active = false;
+                    lSlot.FadingOut = false;
+                    lSlot.FadeOutElapsed = 0.0f;
+                    lSlot.SwapInertializer.Active = false;
+                    lSlot.SubProgram.reset();
+                }
+            }
+        }
         // Base FSM advancement + sub-stepped transition / marker evaluation.
         if (m_CurrentStateIndex >= 0) {
             float remainingDt = fixedDt;
@@ -1118,6 +1147,7 @@ namespace {
             !m_Program->CachedPoseSlots.empty() ||
             !m_Program->GraphBlendNodes.empty() ||
             !m_Program->SlotNodes.empty() ||
+            !m_Program->LinkedLayerSlots.empty() ||
             (m_Program->SourceDefinition && !m_Program->SourceDefinition->PoseGraphNodes.empty());
         if (!hasComposableNodes) {
             return;
@@ -1196,7 +1226,8 @@ namespace {
                  op.Kind == CompiledPoseOpKind::ApplyHandIK ||
                  op.Kind == CompiledPoseOpKind::ApplyChainIK ||
                  op.Kind == CompiledPoseOpKind::ApplySpringBones ||
-                 op.Kind == CompiledPoseOpKind::EvaluateSlot);
+                 op.Kind == CompiledPoseOpKind::EvaluateSlot ||
+                 op.Kind == CompiledPoseOpKind::InvokeLinkedLayer);
 
             if (prunableGraphOp && !isDemanded(op.DstReg)) {
                 scratch.ActiveOps[i] = 0u;
@@ -1378,6 +1409,105 @@ namespace {
                                                 dstReg.Pose, dstReg.Curves, m_Program->BindPoseTransforms);
                     }
                 } else if (op.DstReg != op.SrcRegA && op.SrcRegA != kInvalidPoseReg) {
+                    const auto& src = scratch.Registers[op.SrcRegA];
+                    auto& dstReg = scratch.Registers[op.DstReg];
+                    CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,
+                                            dstReg.Pose, dstReg.Curves, m_Program->BindPoseTransforms);
+                }
+                return true;
+            }
+            case CompiledPoseOpKind::InvokeLinkedLayer: {
+                if (op.DataIndex >= 0 &&
+                    static_cast<size_t>(op.DataIndex) < m_Program->LinkedLayerSlots.size() &&
+                    static_cast<size_t>(op.DataIndex) < m_LinkedSlotStates.size()) {
+                    const auto& slotDef = m_Program->LinkedLayerSlots[static_cast<size_t>(op.DataIndex)];
+                    auto& lSlot = m_LinkedSlotStates[static_cast<size_t>(op.DataIndex)];
+                    if (lSlot.Active && lSlot.SubState && lSlot.SubProgram) {
+                        if (curvesOnly) {
+                            lSlot.SubState->SampleActiveCurvesOnly(lSlot.SubScratch);
+                        } else {
+                            lSlot.SubState->ExecuteActiveOps(lSlot.SubScratch, 0u, lodPlan, evalContext);
+                        }
+                        auto& tmpPose = scratch.BlendPoses[0];
+                        auto& tmpCurves = scratch.BlendCurves[0];
+                        tmpPose.Resize(boneCount);
+                        tmpCurves.assign(curveCount, 0.0f);
+                        const AnimationPose& subPose = lSlot.SubState->GetCurrentPose();
+                        const auto& subCurves = lSlot.SubState->GetCurveValues();
+                        if (!curvesOnly) {
+                            for (size_t b = 0; b < boneCount; ++b) {
+                                tmpPose.Transforms[b] = (b < subPose.Transforms.size())
+                                    ? subPose.Transforms[b]
+                                    : m_Program->BindPoseTransforms[b];
+                            }
+                            tmpPose.BindSkeleton(rig);
+                        }
+                        for (size_t c = 0; c < curveCount; ++c) {
+                            const int32_t subIdx = lSlot.SubProgram->FindCurveIndex(m_Program->CurveNames[c]);
+                            tmpCurves[c] = (subIdx >= 0 && static_cast<size_t>(subIdx) < subCurves.size())
+                                ? subCurves[static_cast<size_t>(subIdx)]
+                                : 0.0f;
+                        }
+
+                        if (lSlot.SwapInertializer.Active &&
+                            lSlot.SwapInertializer.Elapsed < lSlot.SwapInertializer.Duration) {
+                            float h0 = 0.0f, h1 = 0.0f;
+                            EvaluateQuinticKernel(lSlot.SwapInertializer.Elapsed,
+                                                  lSlot.SwapInertializer.Duration, h0, h1);
+                            if (!curvesOnly) {
+                                for (size_t b = 0; b < boneCount && b < lSlot.SwapInertializer.TransX0.size(); ++b) {
+                                    tmpPose.Transforms[b].Translation += lSlot.SwapInertializer.TransX0[b] * h0 +
+                                        lSlot.SwapInertializer.TransV0[b] * h1;
+                                    tmpPose.Transforms[b].Rotation = glm::normalize(
+                                        QuatExpOffset(lSlot.SwapInertializer.RotX0[b] * h0 +
+                                                      lSlot.SwapInertializer.RotV0[b] * h1) *
+                                        glm::normalize(tmpPose.Transforms[b].Rotation));
+                                    tmpPose.Transforms[b].Scale = glm::max(
+                                        tmpPose.Transforms[b].Scale + lSlot.SwapInertializer.ScaleX0[b] * h0 +
+                                        lSlot.SwapInertializer.ScaleV0[b] * h1,
+                                        glm::vec3(1e-4f));
+                                }
+                            }
+                            for (size_t c = 0; c < curveCount && c < lSlot.SwapInertializer.CurveX0.size(); ++c) {
+                                tmpCurves[c] += lSlot.SwapInertializer.CurveX0[c] * h0 +
+                                    lSlot.SwapInertializer.CurveV0[c] * h1;
+                            }
+                        }
+
+                        if (!curvesOnly && lSlot.LastCompositedPose.GetBoneCount() == boneCount) {
+                            for (size_t b = 0; b < boneCount; ++b) {
+                                lSlot.LastCompositedPose.Transforms[b] = tmpPose.Transforms[b];
+                            }
+                        }
+                        if (lSlot.LastCompositedCurves.size() == curveCount) {
+                            for (size_t c = 0; c < curveCount; ++c) {
+                                lSlot.LastCompositedCurves[c] = tmpCurves[c];
+                            }
+                        }
+
+                        float linkWeight = 1.0f;
+                        if (lSlot.FadingOut && lSlot.BlendOutDuration > 1e-5f) {
+                            linkWeight = 1.0f - std::clamp(lSlot.FadeOutElapsed / lSlot.BlendOutDuration, 0.0f, 1.0f);
+                        }
+                        const std::vector<float>* maskWeights =
+                            (slotDef.MaskIndex >= 0 && static_cast<size_t>(slotDef.MaskIndex) < m_Program->Masks.size())
+                                ? &m_Program->Masks[static_cast<size_t>(slotDef.MaskIndex)].JointWeights
+                                : nullptr;
+                        const AnimationPose* refPosePtr = nullptr;
+                        if (slotDef.Mode == AnimationLayerMode::Additive) {
+                            scratch.BlendPoses[1].Resize(boneCount);
+                            scratch.BlendPoses[1].Transforms = m_Program->BindPoseTransforms;
+                            refPosePtr = &scratch.BlendPoses[1];
+                        }
+                        ComposePoseIntoRegister(
+                            scratch.Registers[op.SrcRegA], tmpPose, tmpCurves,
+                            op.DstReg == op.SrcRegA, linkWeight, slotDef.Mode, refPosePtr, maskWeights,
+                            rig, lodPlan, maskedLOD, curvesOnly, m_Program->BindPoseTransforms,
+                            scratch.Registers[op.DstReg], m_AdditiveScaleClampWarning);
+                        return true;
+                    }
+                }
+                if (op.DstReg != op.SrcRegA && op.SrcRegA != kInvalidPoseReg) {
                     const auto& src = scratch.Registers[op.SrcRegA];
                     auto& dstReg = scratch.Registers[op.DstReg];
                     CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,

@@ -196,7 +196,8 @@ namespace Kite {
         ApplyHandIK = 19,
         ApplyChainIK = 20,
         ApplySpringBones = 21,
-        EvaluateSlot = 22
+        EvaluateSlot = 22,
+        InvokeLinkedLayer = 23
     };
 
     enum CompiledPoseOpFlags : uint8_t {
@@ -360,6 +361,15 @@ namespace Kite {
         uint8_t MaxLOD = 255;
     };
 
+    struct CompiledLinkedLayerSlot {
+        std::string SlotName;
+        std::string InterfaceName;
+        int32_t MaskIndex = -1;
+        AnimationLayerMode Mode = AnimationLayerMode::Override;
+        uint8_t MaxLOD = 255;
+        std::vector<std::string> ExpectedParameters;
+    };
+
     struct ControllerCompileExtras {
         std::unordered_map<std::string, std::shared_ptr<const RuntimeRetargetTable>> RuntimeRetargetTables;
         std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> RetargetSourceClips;
@@ -375,6 +385,7 @@ namespace Kite {
         std::string Name;
         uint64_t SemanticRevision = 0;
         std::string RigSignature;
+        std::string ImplementsInterfaceName;
         std::shared_ptr<const Skeleton> Rig;
         std::shared_ptr<const AnimatorControllerDefinition> SourceDefinition;
 
@@ -413,6 +424,8 @@ namespace Kite {
         std::vector<CompiledCachedPoseSlot> CachedPoseSlots;
         std::vector<CompiledGraphBlendNode> GraphBlendNodes;
         std::vector<CompiledSlotNode> SlotNodes;
+        std::vector<CompiledLinkedLayerSlot> LinkedLayerSlots;
+        std::unordered_map<std::string, uint32_t> LinkedLayerLookup;
 
         std::vector<CompiledPoseOp> Ops;
         uint32_t InlineProceduralMask = InlineProc_None;
@@ -428,6 +441,7 @@ namespace Kite {
         KITE_API int32_t FindStateIndex(const std::string& nameOrId) const;
         KITE_API int32_t FindActionIndex(const std::string& nameOrId) const;
         KITE_API int32_t FindCurveIndex(const std::string& name) const;
+        KITE_API int32_t FindLinkedLayerSlotIndex(const std::string& slotName) const;
 
         /// Compile an immutable program from validated controller definition and resolved clips.
         KITE_API static std::shared_ptr<const CompiledControllerProgram> Compile(
@@ -493,6 +507,14 @@ namespace Kite {
         KITE_API bool IsMontageActive(uint64_t handle = 0) const;
         KITE_API std::string GetMontageCurrentSection(uint64_t handle) const;
         KITE_API float GetMontagePosition(uint64_t handle) const;
+
+        // Dynamic AnimLayerInterface Linking (M55-D0.1)
+        KITE_API bool LinkLayerProgram(const std::string& slotName,
+                                       std::shared_ptr<const CompiledControllerProgram> subProgram,
+                                       float blendSeconds = 0.15f,
+                                       std::string* outDiagnostic = nullptr);
+        KITE_API bool UnlinkLayerProgram(const std::string& slotName, float blendSeconds = 0.15f);
+        KITE_API bool IsLayerLinked(const std::string& slotName) const noexcept;
 
         /// Pure side-effect-free pose evaluation at the current cursors (does NOT step time or emit events).
         KITE_API void EvaluateCurrentPose();
@@ -731,7 +753,31 @@ namespace Kite {
         int32_t m_ActiveTransitionPriority = -2147483647;
         bool m_InterruptedFadeActive = false;
 
+        struct LinkedLayerSlotState {
+            bool Active = false;
+            bool FadingOut = false;
+            std::string SlotName;
+            std::shared_ptr<const CompiledControllerProgram> SubProgram;
+            std::unique_ptr<AnimatorInstanceState> SubState;
+            PoseEvalScratch SubScratch;
+            float BlendOutDuration = 0.0f;
+            float FadeOutElapsed = 0.0f;
+            InertializerState SwapInertializer;
+            AnimationPose LastCompositedPose;
+            std::vector<float> LastCompositedCurves;
+
+            KITE_API LinkedLayerSlotState();
+            KITE_API ~LinkedLayerSlotState();
+            KITE_API LinkedLayerSlotState(const LinkedLayerSlotState& other);
+            KITE_API LinkedLayerSlotState& operator=(const LinkedLayerSlotState& other);
+            KITE_API LinkedLayerSlotState(LinkedLayerSlotState&& other) noexcept;
+            KITE_API LinkedLayerSlotState& operator=(LinkedLayerSlotState&& other) noexcept;
+        };
+
+        void ForwardParametersToLinkedLayer(LinkedLayerSlotState& slot, bool forwardTriggers) const;
+
         std::vector<LayerRuntimeState> m_LayerStates;
+        std::vector<LinkedLayerSlotState> m_LinkedSlotStates;
         std::array<MontagePlaybackInstance, MaxMontageSlots> m_MontageSlots{};
         InertializerState m_Inertializer;
 

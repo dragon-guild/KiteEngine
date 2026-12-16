@@ -711,6 +711,7 @@ namespace Kite {
         root->SetString("skeletonRef", def.SkeletonRef);
         root->SetString("signature", def.CompatibilitySignature);
         root->SetString("entryStateId", def.EntryStateId);
+        if (!def.ImplementsInterfaceName.empty()) root->SetString("implementsInterface", def.ImplementsInterfaceName);
         if (def.LayoutRevision != 1) root->SetUInt("layoutRevision", static_cast<uint32_t>(def.LayoutRevision));
 
         // Parameters
@@ -879,6 +880,29 @@ namespace Kite {
             root->Children.push_back(lBlock);
         }
 
+        for (const auto& iface : def.LayerInterfaces) {
+            auto iBlock = std::make_shared<AssetBlock>();
+            iBlock->Type = "LayerInterface";
+            iBlock->SetString("id", iface.Id);
+            iBlock->SetString("interfaceName", iface.InterfaceName);
+            for (const auto& slot : iface.Slots) {
+                auto sBlock = std::make_shared<AssetBlock>();
+                sBlock->Type = "Slot";
+                sBlock->SetString("id", slot.Id);
+                sBlock->SetString("slotName", slot.SlotName);
+                if (!slot.InterfaceName.empty()) sBlock->SetString("interfaceName", slot.InterfaceName);
+                if (slot.MaxLOD != 255) sBlock->SetUInt("maxLOD", slot.MaxLOD);
+                if (!slot.ExpectedParameters.empty()) {
+                    sBlock->SetUInt("expectedParamCount", static_cast<uint32_t>(slot.ExpectedParameters.size()));
+                    for (size_t pi = 0; pi < slot.ExpectedParameters.size(); ++pi) {
+                        sBlock->SetString("expectedParam_" + std::to_string(pi), slot.ExpectedParameters[pi]);
+                    }
+                }
+                iBlock->Children.push_back(sBlock);
+            }
+            root->Children.push_back(iBlock);
+        }
+
         outDoc.Root = root;
         return true;
     }
@@ -896,6 +920,7 @@ namespace Kite {
         candidate.SkeletonRef = doc.Root->GetString("skeletonRef");
         candidate.CompatibilitySignature = doc.Root->GetString("signature");
         candidate.EntryStateId = doc.Root->GetString("entryStateId");
+        candidate.ImplementsInterfaceName = doc.Root->GetString("implementsInterface");
         candidate.LayoutRevision = doc.Root->GetUInt("layoutRevision", 1);
 
         candidate.Parameters.clear();
@@ -906,6 +931,7 @@ namespace Kite {
         candidate.Actions.clear();
         candidate.PoseGraphNodes.clear();
         candidate.PoseGraphLinks.clear();
+        candidate.LayerInterfaces.clear();
 
         for (const auto& child : doc.Root->Children) {
             if (child->Type == "Parameter") {
@@ -1046,6 +1072,27 @@ namespace Kite {
                 l.ToNodeId = child->GetString("toNodeId");
                 l.InputPin = child->GetString("inputPin");
                 candidate.PoseGraphLinks.push_back(std::move(l));
+            } else if (child->Type == "LayerInterface") {
+                AnimLayerInterfaceDefinition iface;
+                iface.Id = child->GetString("id");
+                iface.InterfaceName = child->GetString("interfaceName");
+                for (const auto& sc : child->Children) {
+                    if (sc->Type != "Slot") continue;
+                    AnimLayerSlotDefinition slot;
+                    slot.Id = sc->GetString("id");
+                    slot.SlotName = sc->GetString("slotName");
+                    slot.InterfaceName = sc->GetString("interfaceName");
+                    slot.MaxLOD = static_cast<uint8_t>(std::min<uint32_t>(255u, sc->GetUInt("maxLOD", 255u)));
+                    const uint32_t epCount = std::min<uint32_t>(64u, sc->GetUInt("expectedParamCount", 0u));
+                    if (epCount > 0u) {
+                        slot.ExpectedParameters.reserve(epCount);
+                        for (uint32_t pi = 0; pi < epCount; ++pi) {
+                            slot.ExpectedParameters.push_back(sc->GetString("expectedParam_" + std::to_string(pi)));
+                        }
+                    }
+                    iface.Slots.push_back(std::move(slot));
+                }
+                candidate.LayerInterfaces.push_back(std::move(iface));
             }
         }
 

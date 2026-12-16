@@ -27,6 +27,7 @@ namespace Kite {
     struct AnimationEventBufferComponent;
     struct AnimationNotifyStateEvent;
     class CompiledMontage;
+    class CompiledControllerProgram;
 
     struct CollisionInfo {
         Entity OtherEntity;
@@ -253,6 +254,12 @@ namespace Kite {
         KITE_API bool MontageJumpToSection(uint64_t handle, const std::string& sectionName, bool inertialize = true);
         KITE_API bool MontageSetNextSection(uint64_t handle, const std::string& sectionName, const std::string& nextSectionName);
         KITE_API bool IsMontageActive(uint64_t handle = 0) const;
+        KITE_API bool LinkAnimLayer(const std::string& slotName,
+                                    const std::shared_ptr<const CompiledControllerProgram>& subProgram,
+                                    float blendSeconds = 0.15f,
+                                    std::string* outDiagnostic = nullptr);
+        KITE_API bool UnlinkAnimLayer(const std::string& slotName, float blendSeconds = 0.15f);
+        KITE_API bool IsAnimLayerLinked(const std::string& slotName) const;
 
         // Unified Actor State, Layer & GameplayTag Helpers
         void SetEnabled(bool enabled) { m_Entity.SetEnabled(enabled); }

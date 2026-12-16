@@ -964,4 +964,32 @@ namespace Kite {
         return ac.AnimatorInstance ? ac.AnimatorInstance->IsMontageActive(handle) : false;
     }
 
+    bool ScriptableEntity::LinkAnimLayer(const std::string& slotName,
+                                         const std::shared_ptr<const CompiledControllerProgram>& subProgram,
+                                         float blendSeconds,
+                                         std::string* outDiagnostic) {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) {
+            if (outDiagnostic) *outDiagnostic = "Entity missing AnimatorComponent";
+            return false;
+        }
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        if (!ac.AnimatorInstance) {
+            if (outDiagnostic) *outDiagnostic = "AnimatorInstance is null";
+            return false;
+        }
+        return ac.AnimatorInstance->LinkLayerProgram(slotName, subProgram, blendSeconds, outDiagnostic);
+    }
+
+    bool ScriptableEntity::UnlinkAnimLayer(const std::string& slotName, float blendSeconds) {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        return ac.AnimatorInstance ? ac.AnimatorInstance->UnlinkLayerProgram(slotName, blendSeconds) : false;
+    }
+
+    bool ScriptableEntity::IsAnimLayerLinked(const std::string& slotName) const {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        const auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        return ac.AnimatorInstance ? ac.AnimatorInstance->IsLayerLinked(slotName) : false;
+    }
+
 }

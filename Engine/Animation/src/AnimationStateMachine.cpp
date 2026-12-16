@@ -440,6 +440,25 @@ namespace Kite {
         return m_Program ? m_InstanceState.GetMontagePosition(handle) : 0.0f;
     }
 
+    bool AnimationStateMachine::LinkLayerProgram(const std::string& slotName,
+                                                 std::shared_ptr<const CompiledControllerProgram> subProgram,
+                                                 float blendSeconds,
+                                                 std::string* outDiagnostic) {
+        if (m_Program) {
+            return m_InstanceState.LinkLayerProgram(slotName, std::move(subProgram), blendSeconds, outDiagnostic);
+        }
+        if (outDiagnostic) *outDiagnostic = "Controller is not compiled";
+        return false;
+    }
+
+    bool AnimationStateMachine::UnlinkLayerProgram(const std::string& slotName, float blendSeconds) {
+        return m_Program ? m_InstanceState.UnlinkLayerProgram(slotName, blendSeconds) : false;
+    }
+
+    bool AnimationStateMachine::IsLayerLinked(const std::string& slotName) const noexcept {
+        return m_Program ? m_InstanceState.IsLayerLinked(slotName) : false;
+    }
+
     bool AnimationStateMachine::SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const {
         if (m_Program) return m_InstanceState.SampleStateAtTime(stateName, timeSeconds, outPose);
         const auto* state = FindState(stateName);

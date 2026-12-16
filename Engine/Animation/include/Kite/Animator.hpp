@@ -66,6 +66,12 @@ namespace Kite {
         KITE_API bool IsMontageActive(uint64_t handle = 0) const;
         KITE_API std::string GetMontageCurrentSection(uint64_t handle) const;
         KITE_API float GetMontagePosition(uint64_t handle) const;
+        KITE_API bool LinkLayerProgram(const std::string& slotName,
+                                       std::shared_ptr<const CompiledControllerProgram> subProgram,
+                                       float blendSeconds = 0.15f,
+                                       std::string* outDiagnostic = nullptr);
+        KITE_API bool UnlinkLayerProgram(const std::string& slotName, float blendSeconds = 0.15f);
+        KITE_API bool IsLayerLinked(const std::string& slotName) const noexcept;
         KITE_API bool SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const;
         KITE_API const std::vector<AnimationEventOccurrence>& GetCommittedEvents() const;
         KITE_API void ClearCommittedEvents();

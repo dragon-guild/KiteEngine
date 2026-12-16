@@ -421,6 +421,67 @@ namespace {
             return true;
         }
 
+        if (nt == "InvokeLinkedLayer" || nt == "InvokeLinkedLayerAdditive") {
+            const uint16_t srcReg = lookupPin({ "Input", "Pose", "Base", "" }, primaryInReg);
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+
+            CompiledLinkedLayerSlot slot;
+            slot.SlotName = !node.TargetRef.empty()
+                ? node.TargetRef
+                : (!node.Name.empty() ? node.Name : std::string("DefaultLinkedLayer"));
+            slot.InterfaceName = node.CacheName;
+            slot.MaxLOD = effectiveMaxLOD;
+            slot.Mode = (nt == "InvokeLinkedLayerAdditive" ||
+                         (!node.CaseRefs.empty() && node.CaseRefs[0] == "Additive"))
+                ? AnimationLayerMode::Additive
+                : AnimationLayerMode::Override;
+            if (!node.ParameterName.empty()) {
+                if (auto mit = outProgram.MaskLookup.find(node.ParameterName); mit != outProgram.MaskLookup.end()) {
+                    slot.MaskIndex = static_cast<int32_t>(mit->second);
+                }
+            } else if (node.CaseRefs.size() > 1 && !node.CaseRefs[1].empty()) {
+                if (auto mit = outProgram.MaskLookup.find(node.CaseRefs[1]); mit != outProgram.MaskLookup.end()) {
+                    slot.MaskIndex = static_cast<int32_t>(mit->second);
+                }
+            }
+            if (outProgram.SourceDefinition) {
+                for (const auto& iface : outProgram.SourceDefinition->LayerInterfaces) {
+                    for (const auto& sDef : iface.Slots) {
+                        if (sDef.SlotName == slot.SlotName) {
+                            if (slot.InterfaceName.empty()) {
+                                slot.InterfaceName = !sDef.InterfaceName.empty() ? sDef.InterfaceName : iface.InterfaceName;
+                            }
+                            slot.ExpectedParameters = sDef.ExpectedParameters;
+                            if (sDef.MaxLOD < slot.MaxLOD) {
+                                slot.MaxLOD = sDef.MaxLOD;
+                            }
+                        }
+                    }
+                }
+            }
+
+            uint32_t slotIdx = 0;
+            if (auto sit = outProgram.LinkedLayerLookup.find(slot.SlotName); sit != outProgram.LinkedLayerLookup.end()) {
+                slotIdx = sit->second;
+            } else {
+                slotIdx = static_cast<uint32_t>(outProgram.LinkedLayerSlots.size());
+                outProgram.LinkedLayerLookup[slot.SlotName] = slotIdx;
+                outProgram.LinkedLayerSlots.push_back(std::move(slot));
+            }
+
+            CompiledPoseOp linkOp;
+            linkOp.Kind = CompiledPoseOpKind::InvokeLinkedLayer;
+            linkOp.DstReg = dstReg;
+            linkOp.SrcRegA = srcReg;
+            linkOp.SrcRegB = kInvalidPoseReg;
+            linkOp.DataIndex = static_cast<int32_t>(slotIdx);
+            linkOp.MaskIndex = outProgram.LinkedLayerSlots[slotIdx].MaskIndex;
+            linkOp.MaxLOD = outProgram.LinkedLayerSlots[slotIdx].MaxLOD;
+            outProgram.Ops.push_back(linkOp);
+            outNodeReg = dstReg;
+            return true;
+        }
+
         auto mapInlineProcedural = [&](CompiledPoseOpKind& outKind, uint32_t& outMaskBit) -> bool {
             if (nt == "ApplyLocomotionWarping" || nt == "LocomotionWarping") {
                 outKind = CompiledPoseOpKind::ApplyLocomotionWarping;
@@ -741,6 +802,11 @@ namespace {
         return it == CurveLookup.end() ? -1 : static_cast<int32_t>(it->second);
     }
 
+    int32_t CompiledControllerProgram::FindLinkedLayerSlotIndex(const std::string& slotName) const {
+        auto it = LinkedLayerLookup.find(slotName);
+        return it == LinkedLayerLookup.end() ? -1 : static_cast<int32_t>(it->second);
+    }
+
     std::shared_ptr<const CompiledControllerProgram> CompiledControllerProgram::Compile(
         const AnimatorControllerDefinition& definition,
         std::shared_ptr<const Skeleton> rig,
@@ -772,6 +838,7 @@ namespace {
         prog->Name = definition.Name;
         prog->SemanticRevision = definition.ComputeSemanticHash();
         prog->RigSignature = sig;
+        prog->ImplementsInterfaceName = definition.ImplementsInterfaceName;
         prog->Rig = rig;
         prog->SourceDefinition = std::make_shared<const AnimatorControllerDefinition>(definition);
 

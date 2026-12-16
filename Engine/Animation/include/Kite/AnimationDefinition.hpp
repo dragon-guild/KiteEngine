@@ -313,6 +313,20 @@ namespace Kite {
                       std::vector<std::string>* outErrors = nullptr) const;
     };
 
+    struct AnimLayerSlotDefinition {
+        AnimationId Id;
+        std::string SlotName;
+        std::string InterfaceName;
+        std::vector<std::string> ExpectedParameters;
+        uint8_t MaxLOD = 255;
+    };
+
+    struct AnimLayerInterfaceDefinition {
+        AnimationId Id;
+        std::string InterfaceName;
+        std::vector<AnimLayerSlotDefinition> Slots;
+    };
+
     struct AnimatorControllerDefinition {
         uint32_t SchemaVersion = 1;
         AnimationId Id;
@@ -320,6 +334,7 @@ namespace Kite {
         std::string SkeletonRef;
         std::string CompatibilitySignature;
         AnimationId EntryStateId;
+        std::string ImplementsInterfaceName;
 
         std::vector<ParameterDefinition> Parameters;
         std::vector<StateDefinition> States;
@@ -329,6 +344,7 @@ namespace Kite {
         std::vector<OneShotActionDefinition> Actions;
         std::vector<PoseGraphNodeDefinition> PoseGraphNodes;
         std::vector<PoseGraphLinkDefinition> PoseGraphLinks;
+        std::vector<AnimLayerInterfaceDefinition> LayerInterfaces;
         uint64_t LayoutRevision = 1;
 
         KITE_API const ParameterDefinition* FindParameter(const AnimationId& id) const;
