@@ -384,10 +384,14 @@ namespace {
                         break;
                     case CompiledPoseOpKind::BlendLayerOverride:
                     case CompiledPoseOpKind::BlendLayerAdditive: {
-                        float cw = 0.0f, aw = 0.0f;
-                        int32_t mask = -1;
-                        ComputeLayerSlotWeights(static_cast<size_t>(op.DataIndex), currentLOD, cw, aw, mask);
-                        active = (cw > 1e-6f || aw > 1e-6f);
+                        if (op.Flags & PoseOpFlag_GraphOverlay) {
+                            active = true;
+                        } else {
+                            float cw = 0.0f, aw = 0.0f;
+                            int32_t mask = -1;
+                            ComputeLayerSlotWeights(static_cast<size_t>(op.DataIndex), currentLOD, cw, aw, mask);
+                            active = (cw > 1e-6f || aw > 1e-6f);
+                        }
                         break;
                     }
                     case CompiledPoseOpKind::ApplyLocalBoneOverride:

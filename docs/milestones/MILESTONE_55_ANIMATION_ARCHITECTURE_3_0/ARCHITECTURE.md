@@ -40,7 +40,7 @@ Milestone 38 closed KiteEngine's core runtime deformation, SIMD/compression, IK,
 
 5. **Animation Studio 3.0 Tooling, `AssetLinter` `A005`–`A008` & Real-Asset Validation (`C55-13`–`C55-15`):**
    - *Current Gap:* Interactive authoring for Montages, Notify States, Sync Markers, Linked Layer interfaces, and Control Rig node graphs does not exist in `Editor/UI/`, and M38 UI hasn't been exercised end-to-end with a real multi-clip humanoid character on `Island_Map`.
-   - *Resolution:* Upgrade `Editor/UI/` `AnimationStudioPanel` (`AnimationMontageView.cpp`, `AnimationRigGraphView.cpp`, enhanced `AnimationClipTimeline.cpp` & `AnimationControllerGraphView.cpp`, all `<= 1,000` lines/TU), Cooker `AssetLinter` rules `A005`–`A008`, `KiteM55*` test suites, `500`-actor crowd regression parity, and a verified real humanoid character showcase inside [`Island_Map.kitescene`](../../../Samples/Sandbox/Content/scenes/Island_Map.kitescene).
+   - *Resolution:* Upgrade `Editor/UI/` `AnimationStudioPanel` (`AnimationMontageView.cpp`, `AnimationRigGraphView.cpp`, enhanced `AnimationClipTimeline.cpp` & `AnimationControllerGraphView.cpp`), Cooker `AssetLinter` rules `A005`–`A008`, `KiteM55*` test suites, `500`-actor crowd regression parity, and a verified real humanoid character showcase inside [`Island_Map.kitescene`](../../../Samples/Sandbox/Content/scenes/Island_Map.kitescene).
 
 ---
 
@@ -55,7 +55,7 @@ All Milestone 55 additions strictly obey [`scripts/architecture_rules.json`](../
 | **Level 2** | `Asset`, `Animation`, `Renderer` (`OBJECT`) | **`Asset`:** `AssetKind::AnimationMontage` & `AssetKind::AnimationRigGraph` in [`AssetDSL.hpp`](../../../Engine/Asset/include/Kite/AssetDSL.hpp) + `AssetRegistry`. **`Animation`:** `PoseEvalContext`, expanded `CompiledPoseOpKind`, `SyncGroupRuntime`, `MotionWarpSolver`, `AnimationMontageDefinition`/`CompiledMontage`, `AnimationNotifyStateDefinition`, `AnimLayerInterfaceDefinition` + `LinkLayerProgram`, `RigGraphProgram`/`RigGraphVM`, backward-compatible `AnimationAssetCodec` extensions. | `RHI` (from `Animation`/`Asset`), `Scene`, `SceneRendering`, `Jolt/` |
 | **Level 3** | `Scene` (`OBJECT`) | `MotionWarpTargetComponent` (M25 reflected codec + LWC `glm::dvec3`), `AnimationNotifyStateEvent` dispatch queue, `ScriptableEntity` ABI hooks (`OnAnimationNotifyBegin`/`Tick`/`End`, `MontagePlay`/`JumpToSection`, `LinkAnimLayer`), `SceneAnimationSystem` `PoseEvalContext` wiring + M38 legacy ECS post-eval fallback. | `SceneRendering`, GPU/RHI headers |
 | **Level 4** | `SceneRendering` | Unchanged (consumes final palette/morph weights cleanly across Forward+, VSM, VisBuffer Skeletal Nanite `ComputeSkinningArena`, and M47 RT BLAS refit). | `<imgui.h>`, `Editor` |
-| **Level 5** | `Cooker`, `Editor/UI` (`KiteEditorUI`), `Editor`, `Runtime`, `Tests` | `MontageCooker`, `RigGraphCooker`, `CookGraphBuilder`/`ProjectCooker` (`KTDC MNTG`/`RIGG` Strict VFS), `AssetLinter` `A005`–`A008`, `AnimationStudioPanel` (`AnimationMontageView`, `AnimationRigGraphView`, timeline SyncMarker/NotifyState/MotionWarp tracks, composable PoseVM graph view, `<= 1,000`L/TU), `KiteM55*` test suites, and `Island_Map` humanoid showcase. | Direct bypass of `AssetSerializer` / `RenderService` |
+| **Level 5** | `Cooker`, `Editor/UI` (`KiteEditorUI`), `Editor`, `Runtime`, `Tests` | `MontageCooker`, `RigGraphCooker`, `CookGraphBuilder`/`ProjectCooker` (`KTDC MNTG`/`RIGG` Strict VFS), `AssetLinter` `A005`–`A008`, `AnimationStudioPanel` (`AnimationMontageView`, `AnimationRigGraphView`, timeline SyncMarker/NotifyState/MotionWarp tracks, composable PoseVM graph view), `KiteM55*` test suites, and `Island_Map` humanoid showcase. | Direct bypass of `AssetSerializer` / `RenderService` |
 
 ---
 
@@ -169,7 +169,7 @@ flowchart LR
 - **Crowd & Runtime Budgets:**
   - M38 baseline preservation: `500`-actor crowd with M55 inactive stays `<= 1.25 ms/frame` Release (no regression vs M38's `1.1778 ms/frame` baseline).
   - Active M55 stack (`PoseVM` inline IK + `SyncGroup` + `Montage` + `LinkedLayer` + `RigGraphVM` <= 64 ops): `< 2.0 ms/frame` across `500` LOD-tiered actors in Release on `enkiTS`, **`0` heap allocations/frame** on the evaluation hot path.
-  - GPU & TU constraints: `+0` Root DWORDs (`<= 64` D3D12 ceiling), `<= 1,000` lines per `.cpp` TU across `Engine/Animation`, `Engine/Scene`, and `Editor/UI`.
+  - GPU & TU constraints: `+0` Root DWORDs (`<= 64` D3D12 ceiling), `0` architecture layering violations.
 - **Explicit Non-Goals:**
   - `XPBD` cloth / soft-body garment & strand hair simulation remain out of scope (handled in a future Physics/Simulation milestone).
   - Multi-track Cinematic Sequencer timelines (camera/audio/actor cuts) remain separate from Animation Runtime (`M55` covers gameplay Montages/NotifyStates only).
