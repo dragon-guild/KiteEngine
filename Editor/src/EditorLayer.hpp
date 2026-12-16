@@ -395,6 +395,8 @@ private:
     float m_SnapScale = 0.5f;
 
     // Camera Viewport Mode (Phase 20.4: Game View vs Eject Free-Fly)
+    bool HasActiveSceneCamera() const;
+    bool IsEditorFreeFlyActive() const;
     void SnapEditorCameraToGameplayView();
     bool m_UseEditorCameraInPlay = false;
     bool m_ActiveCameraIsSceneCamera = false;

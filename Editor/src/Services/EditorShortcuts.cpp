@@ -6,8 +6,8 @@ void EditorLayer::HandleEditorShortcuts(Kite::Timestep ts) {
     const bool isCtrlDown = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftControl) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightControl);
     const bool isShiftDown = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftShift) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightShift);
 
-    // Editor Camera RMB Fly Navigation (Active in Edit Mode / Eject Free-Fly Mode)
-    if (m_SceneState != SceneState::Play || m_UseEditorCameraInPlay) {
+    // Editor Camera RMB Fly Navigation (Active in Edit Mode, Eject Mode, or Play without Scene Camera)
+    if (IsEditorFreeFlyActive()) {
         if (m_ViewportHovered && isHoldingRMB && !m_CursorCaptured) {
             m_PreCaptureMousePos = glm::vec2(Kite::Input::GetMouseX(), Kite::Input::GetMouseY());
             Kite::Input::SetCursorMode(Kite::CursorMode::Locked);
@@ -237,9 +237,11 @@ void EditorLayer::HandleEditorShortcuts(Kite::Timestep ts) {
 
     if (Kite::Input::IsKeyPressed(Kite::KeyCode::F2)) {
         if (!m_F2KeyWasPressed) {
-            m_UseEditorCameraInPlay = !m_UseEditorCameraInPlay;
-            if (m_UseEditorCameraInPlay) {
-                SnapEditorCameraToGameplayView();
+            if (HasActiveSceneCamera() || m_SceneState != SceneState::Play) {
+                m_UseEditorCameraInPlay = !m_UseEditorCameraInPlay;
+                if (m_UseEditorCameraInPlay) {
+                    SnapEditorCameraToGameplayView();
+                }
             }
             m_F2KeyWasPressed = true;
         }

@@ -868,8 +868,10 @@ void EditorLayer::RenderMainMenuBar() {
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Camera")) {
-            bool isGameCam = (m_SceneState == SceneState::Play && !m_UseEditorCameraInPlay);
-            if (ImGui::MenuItem("Game View (Primary Camera)", "F2", isGameCam)) {
+            const bool hasSceneCam = HasActiveSceneCamera();
+            const bool isGameCam = !IsEditorFreeFlyActive();
+            if (ImGui::MenuItem(hasSceneCam ? "Game View (Primary Camera)" : "Game View (No Scene Camera)",
+                                "F2", isGameCam, hasSceneCam)) {
                 m_UseEditorCameraInPlay = false;
             }
             if (ImGui::MenuItem("Eject Free-Fly Camera", "F2", !isGameCam)) {

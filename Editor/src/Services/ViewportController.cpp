@@ -77,8 +77,8 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
         }
     }
 
-    // Editor Free-Fly Camera (Active in Edit mode, Pause mode, or Eject Free-Fly mode during Play)
-    if (!materialWorkspaceActive && (m_SceneState != SceneState::Play || m_UseEditorCameraInPlay)) {
+    // Editor Free-Fly Camera (Active in Edit mode, Pause mode, Eject mode, or Play mode when scene has no CameraComponent)
+    if (!materialWorkspaceActive && IsEditorFreeFlyActive()) {
         if ((m_ViewportHovered || m_ViewportFocused || m_CursorCaptured || IsCursorLocked()) && !ImGui::GetIO().WantTextInput) {
             const bool isManipulatingGizmo = (m_SceneState == SceneState::Edit) && ImGuizmo::IsUsing();
             if (!isManipulatingGizmo && !m_ActivePluginToolCapturedViewport && !m_SunOrbitActive) {
@@ -108,8 +108,8 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
         }
     }
 
-    const bool hasDirectorCam = m_Scene && m_Scene->GetCameraDirector().HasActiveCamera();
-    bool usingEditorCamera = (m_SceneState != SceneState::Play || m_UseEditorCameraInPlay || !hasDirectorCam);
+    const bool hasDirectorCam = HasActiveSceneCamera();
+    bool usingEditorCamera = IsEditorFreeFlyActive();
     m_ActiveCameraIsSceneCamera = !usingEditorCamera && hasDirectorCam;
 
     // ----------------------------------------------------
@@ -751,16 +751,22 @@ void EditorLayer::RenderViewportHeaderBar() {
 
             ImGui::SameLine(0.0f, 6.0f);
             ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, rightPosY));
-            const bool gameCamActive = (m_SceneState == SceneState::Play && !m_UseEditorCameraInPlay);
+            const bool hasSceneCam = HasActiveSceneCamera();
+            const bool gameCamActive = (m_SceneState == SceneState::Play && !m_UseEditorCameraInPlay && hasSceneCam);
+            const char* camTooltip = (m_SceneState == SceneState::Play && !hasSceneCam)
+                ? "Free-Fly active (no Scene Camera in scene - add Camera or Player entity for Game View)"
+                : "Switch between Free-Fly and Gameplay Camera [C / F2]";
             ImDrawListSplitter camSplitter;
             Kite::EditorWidgets::BeginSegmentedGroup(camSplitter, ImVec2(2.0f, 2.0f));
             {
                 const Kite::EditorIconId camIcon = Kite::EditorIconId::Camera;
                 if (SegmentedTextBtn("##HudCamSwitch", &camIcon, gameCamActive ? "Game" : "Fly",
-                        gameCamActive, "Switch between Free-Fly and Gameplay Camera [C / F2]", 58.0f)) {
-                    m_UseEditorCameraInPlay = !m_UseEditorCameraInPlay;
-                    if (m_UseEditorCameraInPlay) {
-                        SnapEditorCameraToGameplayView();
+                        gameCamActive, camTooltip, 58.0f)) {
+                    if (hasSceneCam || m_SceneState != SceneState::Play) {
+                        m_UseEditorCameraInPlay = !m_UseEditorCameraInPlay;
+                        if (m_UseEditorCameraInPlay) {
+                            SnapEditorCameraToGameplayView();
+                        }
                     }
                 }
                 ImGui::SameLine();
@@ -1535,6 +1541,14 @@ void EditorLayer::SetCameraPose(const glm::vec3& position, const glm::vec3& rota
     m_CameraController->SetPosition(position);
     m_CameraController->SetRotation(rotationDeg);
     if (cameraCut) m_PendingViewCameraCut = true;
+}
+
+bool EditorLayer::HasActiveSceneCamera() const {
+    return m_Scene && m_Scene->GetCameraDirector().HasActiveCamera();
+}
+
+bool EditorLayer::IsEditorFreeFlyActive() const {
+    return m_SceneState != SceneState::Play || m_UseEditorCameraInPlay || !HasActiveSceneCamera();
 }
 
 void EditorLayer::SnapEditorCameraToGameplayView() {

@@ -654,7 +654,7 @@ void EditorLayer::RenderSceneViewportWindow() {
     }
 
     // 2. 3D Audio Source & Attenuation Radius Gizmos (Phase 27 Step 4)
-    if (m_Scene && (m_SceneState != SceneState::Play || m_UseEditorCameraInPlay)) {
+    if (m_Scene && IsEditorFreeFlyActive()) {
         auto selectedEntity = m_SceneHierarchyPanel.GetSelectedEntity();
         if (selectedEntity) {
             ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -979,7 +979,7 @@ void EditorLayer::RenderSceneViewportWindow() {
 
         const bool blockGameplay = !m_ViewportFocused || ImGui::GetIO().WantTextInput || m_PlayUIConsumedMouse || uiResult.HandledKeyboardNav;
         Kite::Input::SetGameplayInputBlocked(blockGameplay);
-        if (!m_ViewportFocused && !m_UseEditorCameraInPlay && IsCursorLocked()) {
+        if (!m_ViewportFocused && !IsEditorFreeFlyActive() && IsCursorLocked()) {
             UnlockCursor();
         }
     } else {
@@ -1045,6 +1045,23 @@ void EditorLayer::RenderSceneViewportWindow() {
             ImGui::EndGroup();
         }
         Kite::EditorWidgets::EndFloatingHudPill(naniteBadgeSplitter, ImVec2(6.0f, 3.0f), 6.0f);
+        ImGui::PopClipRect();
+    }
+
+    const bool showPlayFreeFlyBadge = (m_SceneState == SceneState::Play && !HasActiveSceneCamera() &&
+        (viewportMax.x - viewportMin.x) >= 240.0f && (viewportMax.y - viewportMin.y) >= 120.0f);
+    if (showPlayFreeFlyBadge) {
+        ImGui::PushClipRect(viewportMin, viewportMax, true);
+        ImGui::SetCursorScreenPos(ImVec2(viewportMin.x + 12.0f, viewportMin.y + (showNaniteBadge ? 44.0f : 12.0f)));
+        ImDrawListSplitter freeFlyBadgeSplitter;
+        Kite::EditorWidgets::BeginFloatingHudPill(freeFlyBadgeSplitter, ImVec2(6.0f, 3.0f));
+        {
+            ImGui::BeginGroup();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(Kite::EditorTheme::PauseAmber, "Free Fly (No Scene Camera)");
+            ImGui::EndGroup();
+        }
+        Kite::EditorWidgets::EndFloatingHudPill(freeFlyBadgeSplitter, ImVec2(6.0f, 3.0f), 6.0f);
         ImGui::PopClipRect();
     }
 

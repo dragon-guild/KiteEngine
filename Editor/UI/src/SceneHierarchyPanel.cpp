@@ -460,13 +460,97 @@ namespace Kite {
             if (m_OnCommitSceneTransaction) m_OnCommitSceneTransaction(false);
         }
 
-        if (ImGui::MenuItem("Camera")) {
-            if (m_OnBeginSceneTransaction) m_OnBeginSceneTransaction("Create Camera", "", {});
-            auto camEntity = m_Scene->CreateEntity("Camera");
-            camEntity.GetComponent<TransformComponent>().Translation = glm::vec3(0.0f, 2.0f, 5.0f);
-            camEntity.AddComponent<CameraComponent>(45.0f, 0.1f, 1000.0f, false);
-            m_SelectedEntity = camEntity;
-            if (m_OnCommitSceneTransaction) m_OnCommitSceneTransaction(false);
+        if (ImGui::BeginMenu("Camera & Player")) {
+            auto hasExistingPrimaryCam = [&]() -> bool {
+                for (auto e : m_Scene->GetRegistry().view<CameraComponent>()) {
+                    if (m_Scene->GetRegistry().get<CameraComponent>(e).Primary) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+
+            if (ImGui::MenuItem("Main Camera")) {
+                if (m_OnBeginSceneTransaction) m_OnBeginSceneTransaction("Create Main Camera", "", {});
+                auto camEntity = m_Scene->CreateEntity("Main Camera");
+                camEntity.GetComponent<TransformComponent>().Translation = glm::vec3(0.0f, 2.0f, 5.0f);
+                camEntity.AddComponent<CameraComponent>(60.0f, 0.1f, 2000.0f, !hasExistingPrimaryCam());
+                camEntity.RecomputeWorldTransform();
+                m_SelectedEntity = camEntity;
+                if (m_OnCommitSceneTransaction) m_OnCommitSceneTransaction(false);
+            }
+
+            auto spawnPlayerPreset = [&](const char* txLabel,
+                                         const char* entityName,
+                                         bool thirdPerson) {
+                if (m_OnBeginSceneTransaction) m_OnBeginSceneTransaction(txLabel, "", {});
+                const bool makePrimary = !hasExistingPrimaryCam();
+
+                auto playerEnt = m_Scene->CreateEntity(entityName);
+                auto& ptc = playerEnt.GetComponent<TransformComponent>();
+                ptc.Translation = glm::vec3(0.0f, 2.0f, 0.0f);
+
+                auto& cc = playerEnt.AddComponent<CharacterControllerComponent>();
+                cc.Settings.Radius = 0.35f;
+                cc.Settings.HalfHeight = 0.65f;
+                cc.WalkSpeed = 4.0f;
+                cc.RunSpeed = 7.5f;
+                cc.OrientRotationToMovement = thirdPerson;
+
+                auto& pcc = playerEnt.AddComponent<PlayerControllerComponent>();
+                pcc.AutoPossessOnStart = true;
+                pcc.PossessedPawnUUID = playerEnt.GetUUID();
+                pcc.ConsumeInput = true;
+
+                if (thirdPerson) {
+                    auto bodyEnt = m_Scene->CreateEntity("Body");
+                    bodyEnt.SetParent(playerEnt);
+                    auto& btc = bodyEnt.GetComponent<TransformComponent>();
+                    btc.Translation = glm::vec3(0.0f, 0.0f, 0.0f);
+                    btc.Scale = glm::vec3(0.65f, 1.75f, 0.65f);
+                    auto& bodyMesh = bodyEnt.AddComponent<MeshInstance3D>(
+                        std::string(GetBuiltinMeshDefinition(BuiltinMeshId::Cylinder)->URI),
+                        1, 2.0f,
+                        glm::vec4(0.32f, 0.56f, 0.82f, 1.0f),
+                        glm::vec4(0.18f, 0.30f, 0.45f, 1.0f));
+                    ResolveMeshResources(bodyMesh);
+                }
+
+                auto boomEnt = m_Scene->CreateEntity("Camera Boom");
+                boomEnt.SetParent(playerEnt);
+                auto& arm = boomEnt.AddComponent<SpringArmComponent>();
+                arm.UsePawnControlRotation = true;
+                if (thirdPerson) {
+                    arm.TargetLength = 4.5f;
+                    arm.MinLength = 0.5f;
+                    arm.TargetOffset = glm::vec3(0.0f, 0.8f, 0.0f);
+                    arm.SocketOffset = glm::vec3(0.0f, 0.35f, 0.0f);
+                    arm.DoCollisionTest = true;
+                } else {
+                    arm.TargetLength = 0.0f;
+                    arm.MinLength = 0.0f;
+                    arm.TargetOffset = glm::vec3(0.0f, 0.7f, 0.0f);
+                    arm.DoCollisionTest = false;
+                    arm.PositionLagSpeed = 0.0f;
+                    arm.RotationLagSpeed = 0.0f;
+                }
+
+                auto camEnt = m_Scene->CreateEntity(thirdPerson ? "Third-Person Camera" : "First-Person Camera");
+                camEnt.SetParent(boomEnt);
+                camEnt.AddComponent<CameraComponent>(thirdPerson ? 60.0f : 70.0f, thirdPerson ? 0.1f : 0.05f, 2000.0f, makePrimary);
+
+                playerEnt.RecomputeWorldTransform();
+                m_SelectedEntity = playerEnt;
+                if (m_OnCommitSceneTransaction) m_OnCommitSceneTransaction(false);
+            };
+
+            if (ImGui::MenuItem("First-Person Player")) {
+                spawnPlayerPreset("Create First-Person Player", "First-Person Player", false);
+            }
+            if (ImGui::MenuItem("Third-Person Player")) {
+                spawnPlayerPreset("Create Third-Person Player", "Third-Person Player", true);
+            }
+            ImGui::EndMenu();
         }
 
         if (ImGui::BeginMenu("Effects")) {
