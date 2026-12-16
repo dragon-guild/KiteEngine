@@ -51,6 +51,7 @@ namespace Kite {
         if (str == "AnimationClip") return AssetKind::AnimationClip;
         if (str == "AnimatorController") return AssetKind::AnimatorController;
         if (str == "AnimationRetargetProfile") return AssetKind::AnimationRetargetProfile;
+        if (str == "AnimationMontage") return AssetKind::AnimationMontage;
         if (str == "Prefab") return AssetKind::Prefab;
         if (str == "NavMesh") return AssetKind::NavMesh;
         if (str == "FoliageSpecies") return AssetKind::FoliageSpecies;
@@ -79,6 +80,7 @@ namespace Kite {
             case AssetKind::AnimationClip: return "AnimationClip";
             case AssetKind::AnimatorController: return "AnimatorController";
             case AssetKind::AnimationRetargetProfile: return "AnimationRetargetProfile";
+            case AssetKind::AnimationMontage: return "AnimationMontage";
             case AssetKind::Prefab: return "Prefab";
             case AssetKind::NavMesh: return "NavMesh";
             case AssetKind::FoliageSpecies: return "FoliageSpecies";

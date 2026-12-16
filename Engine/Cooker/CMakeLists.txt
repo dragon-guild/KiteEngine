@@ -23,6 +23,7 @@ add_library(KiteCookerLib STATIC
     src/MaterialImporter.cpp
     src/MediaImporter.cpp
     src/ModelImporter.cpp
+    src/MontageCooker.cpp
     src/NavigationCooker.cpp
     src/NavigationGeometryAdapter.cpp
     src/PhysicsShapeCooker.cpp

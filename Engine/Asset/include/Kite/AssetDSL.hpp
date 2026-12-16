@@ -28,6 +28,7 @@ namespace Kite {
         AnimationClip,
         AnimatorController,
         AnimationRetargetProfile,
+        AnimationMontage,
         Prefab,
         NavMesh,
         FoliageSpecies,

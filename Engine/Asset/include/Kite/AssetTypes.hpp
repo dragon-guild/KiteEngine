@@ -29,6 +29,7 @@ namespace Kite {
         AnimationClip,
         AnimatorController,
         AnimationRetargetProfile,
+        AnimationMontage,
         NavMesh,
         FoliageSpecies,
         MaterialInstance,
@@ -57,6 +58,7 @@ namespace Kite {
             case AssetType::AnimationClip:   return "AnimationClip";
             case AssetType::AnimatorController: return "AnimatorController";
             case AssetType::AnimationRetargetProfile: return "AnimationRetargetProfile";
+            case AssetType::AnimationMontage: return "AnimationMontage";
             case AssetType::NavMesh:         return "NavMesh";
             case AssetType::FoliageSpecies:  return "FoliageSpecies";
             case AssetType::MaterialInstance: return "MaterialInstance";
@@ -87,6 +89,7 @@ namespace Kite {
         if (typeStr == "AnimationClip" || typeStr == "Animation") return AssetType::AnimationClip;
         if (typeStr == "AnimatorController" || typeStr == "Animator") return AssetType::AnimatorController;
         if (typeStr == "AnimationRetargetProfile" || typeStr == "RetargetProfile") return AssetType::AnimationRetargetProfile;
+        if (typeStr == "AnimationMontage" || typeStr == "Montage") return AssetType::AnimationMontage;
         if (typeStr == "NavMesh")                                return AssetType::NavMesh;
         if (typeStr == "FoliageSpecies")                         return AssetType::FoliageSpecies;
         if (typeStr == "MaterialInstance")                       return AssetType::MaterialInstance;
@@ -117,6 +120,7 @@ namespace Kite {
                 case AssetKind::AnimationClip:   return AssetType::AnimationClip;
                 case AssetKind::AnimatorController: return AssetType::AnimatorController;
                 case AssetKind::AnimationRetargetProfile: return AssetType::AnimationRetargetProfile;
+                case AssetKind::AnimationMontage: return AssetType::AnimationMontage;
                 case AssetKind::Prefab:          return AssetType::Prefab;
                 case AssetKind::NavMesh:         return AssetType::NavMesh;
                 case AssetKind::FoliageSpecies:  return AssetType::FoliageSpecies;

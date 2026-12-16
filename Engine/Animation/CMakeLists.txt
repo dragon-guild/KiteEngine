@@ -28,6 +28,7 @@ add_library(KiteAnimation OBJECT
     src/FbxCurveBaker.cpp
     src/AnimationDefinition.cpp
     src/AnimationAssetCodec.cpp
+    src/AnimationMontage.cpp
     src/AnimationControllerCompiler.cpp
     src/AnimationResources.cpp
     src/SkeletalClusterBuilder.cpp

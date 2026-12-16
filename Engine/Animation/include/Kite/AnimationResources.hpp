@@ -23,7 +23,8 @@ namespace Kite {
         AvatarMask = 6,
         RetargetProfile = 7,
         SourceImport = 8,
-        PoseSearchDatabase = 9
+        PoseSearchDatabase = 9,
+        AnimationMontage = 10
     };
 
     struct AnimationDependencyEdge {
