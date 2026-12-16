@@ -1,7 +1,7 @@
 # KiteEngine Master Development Roadmap
 
 This is the canonical master execution roadmap for KiteEngine.
-The engine lifecycle spans **Milestones 01 through 54 (including `29B`, `29C`, `29D`, `29E`, `36B`, and `37B`)**. Each milestone manages its sequential phases or execution checkpoints.
+The engine lifecycle spans **Milestones 01 through 55 (including `29B`, `29C`, `29D`, `29E`, `36B`, and `37B`)**. Each milestone manages its sequential phases or execution checkpoints.
 
 Task checklists, checkpoints and verification criteria live in each milestone's `PLAN.md` under [docs/milestones](docs/milestones/README.md). Its companion `ARCHITECTURE.md` establishes subsystem ownership, data contracts and platform limits.
 
@@ -71,6 +71,7 @@ Task checklists, checkpoints and verification criteria live in each milestone's 
 | **52** | **Material quality, performance and authoring** | **24/24 implementation checkpoints · Wave 5 verified · promotion on hold (Wave 2 visual review open)** · Phase 81 · 6 waves. Restore correct material inputs, calibrated appearance and frame budgets, layer authoring, streaming residency, compatibility, and Shipping export. | [Plan](docs/milestones/MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/PLAN.md) · [Architecture](docs/milestones/MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/ARCHITECTURE.md) · [Closure Report](docs/reviews/M52_CLOSURE_REPORT.md) · [Compatibility Matrix](docs/reviews/M52_COMPATIBILITY_MATRIX.md) |
 | **53** | **Material expression, domains and shading fidelity** | **Proposed · 0/30 commits** · Phase 82 · 7 waves. Texture objects, custom HLSL, 16-texture budget, Subsurface Profile, Eye, Hair, Single Layer Water and Thin Translucent models, post-process, decal, light function, UI and volume domains. Visual and timing gates build on M52 calibration and instrumentation. | [Plan](docs/milestones/MILESTONE_53_MATERIAL_EXPRESSION_DOMAINS_AND_SHADING/PLAN.md) · [Architecture](docs/milestones/MILESTONE_53_MATERIAL_EXPRESSION_DOMAINS_AND_SHADING/ARCHITECTURE.md) |
 | **54** | **Render & Material Performance Hardening, Bindless Unification & Terrain RVT** | **Complete · 24/24 commits (Waves 0–5)** · Phase 83 · Eliminated CPU extraction/streaming hotspots (`extract p95` down from `9.13–11.91 ms` to `3.42–4.53 ms`, `pump p99` `1.77`/`1.87 ms`), unified custom `MaterialGraph` & instanced terrain on `space9` bindless (`PrepareQueue 0.1326 ms`, `space0_updates=1`, `BatchedCalls=1`, `CollapsedDraws=15`), aligned `RenderRollout` + transient aliasing (`40.15%`/`40.57%` VRAM saved at `1080p`), added 8-layer `1440p` Terrain RVT (`0.8266 ms` D3D12 / `0.8511 ms` Vulkan `<= 1.0 ms`, `46.66 dB`), and verified `6/6` Shipping export cases (`48/48` subchecks, `841` prewarmed `.kiteshader` artifacts). *(Open-World `present p95 <= 16.67 ms` partial on post-M54 runs: Vulkan `17.78 ms` t2 [`owner p95=14.32 ms`], D3D12 `19.94 ms`; interactive desktop GUI & AMD/Intel GPUs `NOT RUN`.)* | [Plan](docs/milestones/MILESTONE_54_RENDER_AND_MATERIAL_PERFORMANCE_HARDENING/PLAN.md) · [Architecture](docs/milestones/MILESTONE_54_RENDER_AND_MATERIAL_PERFORMANCE_HARDENING/ARCHITECTURE.md) · [Scorecard](docs/reviews/M54_PERFORMANCE_HARDENING_SCORECARD.md) · [Closure Report](docs/reviews/M54_CLOSURE_REPORT.md) |
+| **55** | **Animation Architecture 3.0: Composable `PoseVM`, Montage & Sync Groups, Linked Anim Layers & Pure-CPU Control Rig VM** | **Proposed · 0/20 checkpoints (Waves 0–4)** · Phase 84 · Evolves M38 atop a non-breaking additive architecture (`0` RHI/Scene/Jolt coupling in `Engine/Animation`, preserving M38 `space6`/Nanite/RT ABIs & ECS fallback): unifies `PoseVM` with pure-CPU `PoseEvalContext` & inline IK/Warping/Spring/cached/conditional opcodes, wires live `SyncMarkerDefinition` `SyncGroupRuntime` + LWC `MotionWarpSolver`/`MotionWarpTargetComponent`, introduces `AssetKind::AnimationMontage` (`KTDC MNTG`) branching sections + `EvaluateSlot` + guaranteed `1 Begin : 1 End` `NotifyState` windows, adds `AnimLayerInterfaceDefinition` zero-alloc runtime sub-graph hot-swap (`InvokeLinkedLayer`), builds pure-CPU `AssetKind::AnimationRigGraph` (`KTDC RIGG`) + `RigGraphVM` (~20 bone/constraint/math ops via `ExecuteRigGraph`), upgrades `AnimationStudioPanel` & `AssetLinter` `A005`–`A008`, and validates a real humanoid showcase on `Island_Map`. | [Plan](docs/milestones/MILESTONE_55_ANIMATION_ARCHITECTURE_3_0/PLAN.md) · [Architecture](docs/milestones/MILESTONE_55_ANIMATION_ARCHITECTURE_3_0/ARCHITECTURE.md) |
 
 ---
 
@@ -168,6 +169,10 @@ flowchart LR
 
     subgraph Era14 ["Render & Material Performance Hardening & Terrain RVT (M54)"]
         M54["M54: Render & Material Hardening (Proposed)<br/>Delta Extract, Bindless Custom/Terrain, Aliasing & RVT"]
+    end
+
+    subgraph Era15 ["Animation Architecture 3.0: Composable PoseVM, Montage, Linked Layers & Control Rig VM (M55)"]
+        M55["M55: Animation Architecture 3.0 (Proposed)<br/>Composable PoseVM, SyncGroups, Montage, LinkedLayers & RigGraphVM"]
     end
 
     M01_11 --> M12 --> M13 --> M14 --> M15
@@ -337,6 +342,9 @@ flowchart LR
     M50 --> M54
     M52 --> M54
     M53 -.-> M54
+    M38 --> M55
+    M40 -.-> M55
+    M54 -.-> M55
 ```
 
 ### 2.1. Historical Foundations (Milestones 01 through 11)
@@ -412,6 +420,7 @@ flowchart LR
 - **M52 Material quality, performance and authoring** · `24/24` implementation checkpoints (`R01`–`R24`) complete in [Closure Report](docs/reviews/M52_CLOSURE_REPORT.md) ([Compatibility Matrix](docs/reviews/M52_COMPATIBILITY_MATRIX.md)); Waves 1, 3, 4 & 5 automated checks passed while [Wave 2](docs/reviews/M52_WAVE2.md) manual visual sign-off remains `HOLD` (`NOT RUN`: interactive GUI walk-through, M51 binary `97ea4d23` diff, AMD/Intel GPUs, matched UE5 comparison). Track M50 release blockers independently.
 - **M53 Material expression, domains and shading fidelity** · [Proposed plan](docs/milestones/MILESTONE_53_MATERIAL_EXPRESSION_DOMAINS_AND_SHADING/PLAN.md). Contracts may start now. Compiler work follows M52 R17, and visual and timing acceptance follows M52 calibration. It cannot clear M50 or M52 blockers.
 - **M54 Render & Material Performance Hardening, Bindless Unification & Terrain RVT** · [In-progress plan](docs/milestones/MILESTONE_54_RENDER_AND_MATERIAL_PERFORMANCE_HARDENING/PLAN.md) · [Architecture](docs/milestones/MILESTONE_54_RENDER_AND_MATERIAL_PERFORMANCE_HARDENING/ARCHITECTURE.md) (`18/24` commits complete — Wave 0 `P01`–`P03`, Wave 1 `P04`–`P08`, Wave 2 `P09`–`P14`, Wave 3 `P15`–`P18` done, Phase 83): Clears M50 CPU extraction/streaming blockers via incremental hierarchy updates, persistent `EntityExtractSlots`, `<= 1.5 ms` time-sliced pump + async proxy pre-decode (`extract p95` `3.26`/`3.44 ms`, `pump p99 <= 1.94 ms`, Vulkan M50 `p95 13.28 ms` PASS, D3D12 `p95 17.84 ms` `-38.7%`), unifies `M_TerrainSplat` / `Texture2DArray` graphs onto `space9` bindless + persistent SSBO + 1-draw instanced/indirect terrain batching (`1chunkSpace0=1`, `16chunkSpace0=1`, `BatchedCalls=1`, `CollapsedDraws=15`, `SurfaceNormals CPU 0.0471 ms`, `PrepareQueue 0.1326 ms`, `DescUpdate 0.0265 ms`, `0` `[NRI Error]`), aligns `RenderRollout`/`Editor`/`Runtime` to live pipelined `RenderWorker` + `RenderTransientGraph` non-history aliasing (retiring dead `ParallelRecording`; `40.15%`/`40.57%` `1080p` and `39.36%`/`39.42%` `1440p` transient VRAM savings, `1,000`-frame soak `0 B` VRAM delta, `DEVICE_LOST` Epoch 2 recovery PASS), and proceeds in Waves 4–5 to budgeted Terrain RVT caching and closure without overlapping M53's expression/domains/shading scope.
+- **M55 Animation Architecture 3.0: Composable `PoseVM`, Montage & Sync Groups, Linked Anim Layers & Pure-CPU Control Rig VM** (**Proposed** — `5` Waves / `10` Batches `M55-A0`..`M55-E1` / `20` Checkpoints `M55-A0.1`..`M55-E1.2`; Phase 84 — Additive non-breaking upgrade atop **M38/M40/M43/M44/M47/M54**): Evolves M38 without touching its `space6`/Skeletal Nanite/RT ABIs (`0` RHI/Scene/Jolt coupling in `Engine/Animation`): introduces pure-CPU `PoseEvalContext` & inline `PoseVM` procedural/cached/conditional opcodes with automatic fallback to M38 ECS post-eval stages; wires `SyncMarkerDefinition` `SyncGroupRuntime` alignment & LWC `MotionWarpSolver`/`MotionWarpTargetComponent`; adds `AssetKind::AnimationMontage` (`KTDC MNTG`) branching sections + `EvaluateSlot` + guaranteed `1 Begin : 1 End` `NotifyState` windows; introduces `AnimLayerInterfaceDefinition` zero-alloc runtime sub-graph hot-swap (`InvokeLinkedLayer`) and `AssetKind::AnimationRigGraph` (`KTDC RIGG`) + pure-CPU `RigGraphVM` (~20 bone/constraint/math ops via `ExecuteRigGraph`); upgrades `AnimationStudioPanel` (`AnimationMontageView`, `AnimationRigGraphView`, timeline tracks, `<= 1,000`L/TU) & `AssetLinter` `A005`–`A008`; and closes with `500`-actor crowd parity (`<= 1.25 ms` M38 / `< 2.0 ms` full M55) and a real humanoid locomotion/combat showcase on `Island_Map.kitescene`.
 - Each proposed implementation range requires an explicit release. See the [milestone index](docs/milestones/README.md) for the previous numbering.
 
 ---
