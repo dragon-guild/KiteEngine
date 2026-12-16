@@ -38,6 +38,8 @@ add_library(KiteAnimation OBJECT
     src/RuntimeRetargetTable.cpp
     src/PoseSearchDatabase.cpp
     src/PoseSearchAssetCodec.cpp
+    src/RigGraphCompiler.cpp
+    src/RigGraphAssetCodec.cpp
     src/RetargetEditorDocument.cpp
     src/AnimationEditorDocument.cpp
     src/AnimatorEditorDocument.cpp

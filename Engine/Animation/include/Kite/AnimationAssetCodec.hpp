@@ -4,6 +4,7 @@
 #include <Kite/AnimationDefinition.hpp>
 #include <Kite/AnimationMontage.hpp>
 #include <Kite/AnimationResources.hpp>
+#include <Kite/RigGraph.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/CryptoHash.hpp>
 #include <Kite/SkeletalClusterData.hpp>
@@ -69,6 +70,12 @@ namespace Kite {
         KITE_API static bool SaveAnimationMontage(const std::string& filepath, const AnimationMontageDefinition& def, std::string* outError = nullptr);
         KITE_API static bool LoadAnimationMontage(const std::string& filepath, AnimationMontageDefinition& outDef, std::string* outError = nullptr);
 
+        // --- Animation RigGraph Codec ---
+        KITE_API static bool EncodeRigGraph(const RigGraphDefinition& def, AssetDocument& outDoc);
+        KITE_API static bool DecodeRigGraph(const AssetDocument& doc, RigGraphDefinition& outDef, std::string* outError = nullptr);
+        KITE_API static bool SaveRigGraph(const std::string& filepath, const RigGraphDefinition& def, std::string* outError = nullptr);
+        KITE_API static bool LoadRigGraph(const std::string& filepath, RigGraphDefinition& outDef, std::string* outError = nullptr);
+
         // --- State Machine Compilation & Extraction ---
         KITE_API static std::shared_ptr<AnimationStateMachine> CompileStateMachineFromDefinition(const AnimatorControllerDefinition& def,
             std::shared_ptr<const Skeleton> skeleton = nullptr, const std::string& ownerPath = "", std::string* diagnostic = nullptr,
@@ -116,6 +123,7 @@ namespace Kite {
         KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const AnimationRetargetProfileDefinition& def);
         KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const PoseSearchDatabaseDefinition& def);
         KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const AnimationMontageDefinition& def);
+        KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const RigGraphDefinition& def);
         KITE_API static bool EnumerateAnimationDependenciesFromFile(const std::filesystem::path& filepath,
                                                            std::vector<AnimationDependencyEdge>& outDeps,
                                                            std::string* outError = nullptr);

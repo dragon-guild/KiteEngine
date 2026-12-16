@@ -24,7 +24,8 @@ namespace Kite {
         RetargetProfile = 7,
         SourceImport = 8,
         PoseSearchDatabase = 9,
-        AnimationMontage = 10
+        AnimationMontage = 10,
+        AnimationRigGraph = 11
     };
 
     struct AnimationDependencyEdge {

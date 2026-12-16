@@ -1481,6 +1481,12 @@ namespace Kite {
                 outDeps = EnumerateAnimationDependencies(def);
                 return true;
             }
+            case AssetKind::AnimationRigGraph: {
+                RigGraphDefinition def;
+                if (!LoadRigGraph(pathStr, def, outError)) return false;
+                outDeps = EnumerateAnimationDependencies(def);
+                return true;
+            }
             default:
                 if (outError) *outError = "File is not a recognized animation asset: " + pathStr;
                 return false;

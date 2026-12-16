@@ -28,6 +28,7 @@ add_library(KiteCookerLib STATIC
     src/NavigationGeometryAdapter.cpp
     src/PhysicsShapeCooker.cpp
     src/PoseSearchCooker.cpp
+    src/RigGraphCooker.cpp
     src/ProjectCooker.cpp
     src/WorldPartitionBuilder.cpp
     src/WorldProxyBuilder.cpp
