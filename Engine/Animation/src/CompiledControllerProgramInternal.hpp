@@ -3,6 +3,8 @@
 #include <Kite/CompiledControllerProgram.hpp>
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <string>
 #include <vector>
 
 namespace Kite::Detail {
@@ -95,7 +97,11 @@ namespace Kite::Detail {
         outH1 = r3 * u * (1.0f + 3.0f * u) * duration;
     }
 
-    inline uint32_t AllocatePoseRegistersLinearScan(std::vector<CompiledPoseOp>& ops, uint32_t vRegCount) {
+    inline uint32_t AllocatePoseRegistersLinearScan(
+        std::vector<CompiledPoseOp>& ops,
+        uint32_t vRegCount,
+        std::vector<CompiledPoseBranchNode>* branchNodes = nullptr,
+        std::vector<CompiledCachedPoseSlot>* cachedSlots = nullptr) {
         if (ops.empty() || vRegCount == 0) return 1;
         constexpr uint16_t kInvalidReg = 0xFFFFu;
 
@@ -112,6 +118,21 @@ namespace Kite::Detail {
             record(op.DstReg);
             record(op.SrcRegA);
             record(op.SrcRegB);
+            if (branchNodes &&
+                (op.Kind == CompiledPoseOpKind::BlendByBool ||
+                 op.Kind == CompiledPoseOpKind::BlendByInt ||
+                 op.Kind == CompiledPoseOpKind::SelectPoseByEnum) &&
+                op.DataIndex >= 0 && static_cast<size_t>(op.DataIndex) < branchNodes->size()) {
+                const auto& bn = (*branchNodes)[static_cast<size_t>(op.DataIndex)];
+                record(bn.FallbackReg);
+                for (uint16_t cr : bn.CaseInputRegs) {
+                    record(cr);
+                }
+            }
+            if (cachedSlots && op.Kind == CompiledPoseOpKind::UseCachedPose &&
+                op.DataIndex >= 0 && static_cast<size_t>(op.DataIndex) < cachedSlots->size()) {
+                record((*cachedSlots)[static_cast<size_t>(op.DataIndex)].Reg);
+            }
         }
 
         struct Interval {
@@ -163,6 +184,21 @@ namespace Kite::Detail {
             if (op.DstReg != kInvalidReg && op.DstReg < vRegCount) op.DstReg = physOfVReg[op.DstReg];
             if (op.SrcRegA != kInvalidReg && op.SrcRegA < vRegCount) op.SrcRegA = physOfVReg[op.SrcRegA];
             if (op.SrcRegB != kInvalidReg && op.SrcRegB < vRegCount) op.SrcRegB = physOfVReg[op.SrcRegB];
+        }
+        if (branchNodes) {
+            for (auto& bn : *branchNodes) {
+                if (bn.FallbackReg != kInvalidReg && bn.FallbackReg < vRegCount) {
+                    bn.FallbackReg = physOfVReg[bn.FallbackReg];
+                }
+                for (uint16_t& cr : bn.CaseInputRegs) {
+                    if (cr != kInvalidReg && cr < vRegCount) cr = physOfVReg[cr];
+                }
+            }
+        }
+        if (cachedSlots) {
+            for (auto& cs : *cachedSlots) {
+                if (cs.Reg != kInvalidReg && cs.Reg < vRegCount) cs.Reg = physOfVReg[cs.Reg];
+            }
         }
         return std::max<uint32_t>(1u, nextPhys);
     }

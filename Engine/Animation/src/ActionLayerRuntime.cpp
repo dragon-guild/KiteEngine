@@ -144,6 +144,7 @@ namespace Kite {
         m_CurrentStateIndex = m_Program->EntryStateIndex;
         m_CurrentPhase = 0.0;
         m_CurrentTime = 0.0;
+        m_GraphTime = 0.0;
         m_BasePlaybackId = ++m_NextPlaybackId;
         m_BaseEmitZeroPending = true;
 

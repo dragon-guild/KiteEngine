@@ -568,6 +568,9 @@ namespace Kite {
             if (!IsFinite(n.GraphPosition)) {
                 ReportError("PoseGraphNode '" + n.Id + "' GraphPosition must be finite");
             }
+            if (!IsFinite(n.BlendTimeSeconds) || n.BlendTimeSeconds < 0.0f) {
+                ReportError("PoseGraphNode '" + n.Id + "' BlendTimeSeconds must be finite >= 0");
+            }
         }
         std::unordered_set<AnimationId> graphLinkIds;
         for (const auto& l : PoseGraphLinks) {
@@ -966,6 +969,14 @@ namespace Kite {
             hashStr(n.NodeType);
             hashStr(n.TargetRef);
             hashPod(n.MaxLOD);
+            hashStr(n.ParameterName);
+            hashStr(n.CacheName);
+            hashDouble(n.BlendTimeSeconds);
+            const size_t caseCount = n.CaseRefs.size();
+            hashPod(caseCount);
+            for (const auto& cr : n.CaseRefs) {
+                hashStr(cr);
+            }
         }
         const size_t graphLinkCount = PoseGraphLinks.size();
         hashPod(graphLinkCount);

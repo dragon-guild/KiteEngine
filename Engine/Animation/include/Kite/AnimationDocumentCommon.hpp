@@ -289,7 +289,9 @@ namespace Kite {
     inline bool operator==(const PoseGraphNodeDefinition& a, const PoseGraphNodeDefinition& b) {
         return a.Id == b.Id && a.Name == b.Name && a.NodeType == b.NodeType &&
                a.TargetRef == b.TargetRef && AreEqual(a.GraphPosition, b.GraphPosition) &&
-               a.MaxLOD == b.MaxLOD;
+               a.MaxLOD == b.MaxLOD && a.ParameterName == b.ParameterName &&
+               a.CacheName == b.CacheName && AreEqual(a.BlendTimeSeconds, b.BlendTimeSeconds) &&
+               a.CaseRefs == b.CaseRefs;
     }
 
     inline bool operator==(const PoseGraphLinkDefinition& a, const PoseGraphLinkDefinition& b) {
@@ -497,7 +499,10 @@ namespace Kite {
         }
         bytes += def.PoseGraphNodes.capacity() * sizeof(PoseGraphNodeDefinition);
         for (const auto& n : def.PoseGraphNodes) {
-            bytes += n.Id.capacity() + n.Name.capacity() + n.NodeType.capacity() + n.TargetRef.capacity();
+            bytes += n.Id.capacity() + n.Name.capacity() + n.NodeType.capacity() + n.TargetRef.capacity() +
+                     n.ParameterName.capacity() + n.CacheName.capacity() +
+                     n.CaseRefs.capacity() * sizeof(std::string);
+            for (const auto& cr : n.CaseRefs) bytes += cr.capacity();
         }
         bytes += def.PoseGraphLinks.capacity() * sizeof(PoseGraphLinkDefinition);
         for (const auto& l : def.PoseGraphLinks) {

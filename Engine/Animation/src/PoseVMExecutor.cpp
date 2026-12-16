@@ -7,6 +7,118 @@
 namespace Kite {
     using namespace Kite::Detail;
 
+namespace {
+
+    constexpr uint16_t kInvalidPoseReg = 0xFFFFu;
+
+    void CopyPoseAndCurvesHelper(const AnimationPose& srcPose,
+                                 const std::vector<float>& srcCurves,
+                                 const Skeleton& rig,
+                                 const BoneLODPlan* lodPlan,
+                                 bool maskedLOD,
+                                 bool curvesOnly,
+                                 AnimationPose& dstPose,
+                                 std::vector<float>& dstCurves,
+                                 const std::vector<BoneTransform>& bindPose) {
+        if (!curvesOnly) {
+            const size_t boneCount = rig.GetBoneCount();
+            if (maskedLOD && lodPlan) {
+                if (dstPose.Transforms.size() != boneCount) {
+                    dstPose.Transforms = bindPose;
+                }
+                for (uint32_t b : lodPlan->RetainedOrder) {
+                    dstPose.Transforms[b] = srcPose.Transforms[b];
+                }
+            } else {
+                if (dstPose.Transforms.size() != boneCount) {
+                    dstPose.Transforms.resize(boneCount);
+                }
+                for (size_t b = 0; b < boneCount; ++b) {
+                    dstPose.Transforms[b] = srcPose.Transforms[b];
+                }
+            }
+            dstPose.BindSkeleton(rig);
+        }
+        const size_t curveCount = std::min(srcCurves.size(), dstCurves.size());
+        for (size_t c = 0; c < curveCount; ++c) {
+            dstCurves[c] = srcCurves[c];
+        }
+    }
+
+    void ComposeLayerIntoDestination(const PoseRegister& regA,
+                                     const PoseRegister& regB,
+                                     bool dstIsRegA,
+                                     float layerWeight,
+                                     AnimationLayerMode layerMode,
+                                     const AnimationPose* additiveRefPose,
+                                     const std::vector<float>* maskWeights,
+                                     const Skeleton& rig,
+                                     const BoneLODPlan* lodPlan,
+                                     bool maskedLOD,
+                                     bool curvesOnly,
+                                     const std::vector<BoneTransform>& bindPose,
+                                     PoseRegister& dst,
+                                     bool& outAdditiveScaleClampWarning) {
+        if (!dstIsRegA) {
+            CopyPoseAndCurvesHelper(regA.Pose, regA.Curves, rig, lodPlan, maskedLOD, curvesOnly,
+                                    dst.Pose, dst.Curves, bindPose);
+        }
+        if (layerWeight <= 1e-6f) {
+            return;
+        }
+        const size_t boneCount = rig.GetBoneCount();
+        if (!curvesOnly) {
+            auto composeLayerBone = [&](size_t b) {
+                const float maskW = maskWeights ? (*maskWeights)[b] : 1.0f;
+                const float effW = std::clamp(layerWeight * maskW, 0.0f, 1.0f);
+                if (effW <= 1e-6f) return;
+
+                const BoneTransform& layerXf = regB.Pose.Transforms[b];
+                BoneTransform& dstXf = dst.Pose.Transforms[b];
+                if (layerMode == AnimationLayerMode::Override || !additiveRefPose ||
+                    b >= additiveRefPose->Transforms.size()) {
+                    dstXf = BoneTransform::Blend(dstXf, layerXf, effW);
+                } else {
+                    const BoneTransform& refXf = additiveRefPose->Transforms[b];
+                    dstXf.Translation += (layerXf.Translation - refXf.Translation) * effW;
+                    const glm::quat refQ = glm::normalize(refXf.Rotation);
+                    const glm::quat layerQ = glm::normalize(layerXf.Rotation);
+                    glm::quat deltaQ = layerQ * glm::inverse(refQ);
+                    if (deltaQ.w < 0.0f) deltaQ = -deltaQ;
+                    const glm::quat scaledDelta = glm::normalize(
+                        glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), deltaQ, effW));
+                    dstXf.Rotation = glm::normalize(scaledDelta * glm::normalize(dstXf.Rotation));
+
+                    for (int axis = 0; axis < 3; ++axis) {
+                        const float refS = refXf.Scale[axis];
+                        const float layerS = layerXf.Scale[axis];
+                        if (std::abs(refS) < 1e-5f || (layerS * refS) <= 0.0f) {
+                            outAdditiveScaleClampWarning = true;
+                            continue;
+                        }
+                        const float ratio = layerS / refS;
+                        dstXf.Scale[axis] *= std::lerp(1.0f, ratio, effW);
+                    }
+                }
+            };
+            if (maskedLOD && lodPlan) {
+                for (uint32_t b : lodPlan->RetainedOrder) composeLayerBone(static_cast<size_t>(b));
+            } else {
+                for (size_t b = 0; b < boneCount; ++b) composeLayerBone(b);
+            }
+        }
+        const size_t curveCount = std::min(dst.Curves.size(), regB.Curves.size());
+        for (size_t c = 0; c < curveCount; ++c) {
+            if (layerMode == AnimationLayerMode::Override || !additiveRefPose) {
+                dst.Curves[c] = std::lerp(dst.Curves[c], regB.Curves[c], layerWeight);
+            } else {
+                dst.Curves[c] += regB.Curves[c] * layerWeight;
+            }
+        }
+    }
+
+} // namespace
+
     void AnimatorInstanceState::SampleClipAndCurves(int32_t clipIndex, float timeSeconds, bool loop,
                                                     ChannelKeyCursor* channelCursors, CurveKeyCursor* curveCursors,
                                                     AnimationPose* outPose, float* outCurves,
@@ -229,7 +341,13 @@ namespace Kite {
                 active = false;
             } else {
                 switch (op.Kind) {
-                    case CompiledPoseOpKind::SampleClip:
+                    case CompiledPoseOpKind::SampleClip: {
+                        if (op.Flags & PoseOpFlag_DirectClip) {
+                            active = true;
+                            break;
+                        }
+                        [[fallthrough]];
+                    }
                     case CompiledPoseOpKind::SampleBlendSpace1D:
                     case CompiledPoseOpKind::SampleBlendSpace2D: {
                         if (op.Flags & PoseOpFlag_BaseSource) {
@@ -285,6 +403,13 @@ namespace Kite {
                         active = (m_CurrentStateIndex >= 0 && op.DataIndex == m_CurrentStateIndex &&
                                   !(m_IsTransitioning && m_InterruptedFadeActive));
                         break;
+                    case CompiledPoseOpKind::BlendByBool:
+                    case CompiledPoseOpKind::BlendByInt:
+                    case CompiledPoseOpKind::SelectPoseByEnum:
+                    case CompiledPoseOpKind::SaveCachedPose:
+                    case CompiledPoseOpKind::UseCachedPose:
+                        active = true;
+                        break;
                 }
             }
 
@@ -295,6 +420,7 @@ namespace Kite {
 
         scratch.LastActiveOpCount = activeCount;
         scratch.LastPrunedOpCount = prunedCount;
+        PruneInactiveBranchProducers(scratch, currentLOD);
     }
 
     void AnimatorInstanceState::ExecuteActiveOps(PoseEvalScratch& scratch, uint32_t activeBoneCount,
@@ -350,9 +476,13 @@ namespace Kite {
         }
 
         const uint16_t accReg = !m_Program->Ops.empty() ? m_Program->Ops.back().SrcRegA : 0u;
-        if (m_CurrentStateIndex < 0 && accReg < scratch.Registers.size()) {
-            if (!curvesOnly) scratch.Registers[accReg].Pose.InitFromSkeletonBindPose(rig);
-            std::fill(scratch.Registers[accReg].Curves.begin(), scratch.Registers[accReg].Curves.end(), 0.0f);
+        if (m_CurrentStateIndex < 0) {
+            if (!curvesOnly) scratch.Registers[0].Pose.InitFromSkeletonBindPose(rig);
+            std::fill(scratch.Registers[0].Curves.begin(), scratch.Registers[0].Curves.end(), 0.0f);
+            if (accReg != 0u && accReg < scratch.Registers.size()) {
+                if (!curvesOnly) scratch.Registers[accReg].Pose.InitFromSkeletonBindPose(rig);
+                std::fill(scratch.Registers[accReg].Curves.begin(), scratch.Registers[accReg].Curves.end(), 0.0f);
+            }
         }
 
         bool rootMotionCompensated = curvesOnly;
@@ -376,8 +506,22 @@ namespace Kite {
         };
 
         for (size_t opIdx = 0; opIdx < opCount; ++opIdx) {
-            if (!scratch.ActiveOps[opIdx]) continue;
             const auto& op = m_Program->Ops[opIdx];
+            if (!scratch.ActiveOps[opIdx]) {
+                const bool isChainSkip =
+                    (op.Flags & (PoseOpFlag_BaseSource | PoseOpFlag_BaseTarget |
+                                 PoseOpFlag_LayerContinuous | PoseOpFlag_LayerAction)) == 0u &&
+                    op.Kind != CompiledPoseOpKind::OutputPose &&
+                    op.SrcRegA != 0xFFFFu && op.DstReg != op.SrcRegA &&
+                    op.DstReg < scratch.DemandedRegs.size() && scratch.DemandedRegs[op.DstReg] != 0u;
+                if (isChainSkip) {
+                    const auto& regA = scratch.Registers[op.SrcRegA];
+                    auto& dst = scratch.Registers[op.DstReg];
+                    if (!curvesOnly) copyPoseBones(regA.Pose, dst.Pose);
+                    for (size_t c = 0; c < curveCount; ++c) dst.Curves[c] = regA.Curves[c];
+                }
+                continue;
+            }
 
             if (!rootMotionCompensated &&
                 (op.Kind == CompiledPoseOpKind::BlendLayerOverride ||
@@ -385,6 +529,10 @@ namespace Kite {
                  op.Kind == CompiledPoseOpKind::ApplyLocalBoneOverride ||
                  op.Kind == CompiledPoseOpKind::OutputPose)) {
                 compensateBaseRootMotion(scratch.Registers[op.SrcRegA]);
+            }
+
+            if (ExecuteGraphPoseOp(op, scratch, curvesOnly, lodPlan, evalContext)) {
+                continue;
             }
 
             switch (op.Kind) {
@@ -514,71 +662,15 @@ namespace Kite {
 
                     if (layerWeight <= 1e-6f) break;
 
-                    auto& dst = scratch.Registers[op.DstReg];
-                    const auto& regA = scratch.Registers[op.SrcRegA];
-                    const auto& regB = scratch.Registers[op.SrcRegB];
-                    if (op.DstReg != op.SrcRegA) {
-                        if (!curvesOnly) {
-                            copyPoseBones(regA.Pose, dst.Pose);
-                        }
-                        for (size_t c = 0; c < curveCount; ++c) {
-                            dst.Curves[c] = regA.Curves[c];
-                        }
-                    }
-
-                    if (!curvesOnly) {
-                        const std::vector<float>* maskWeights =
-                            (maskIndex >= 0 && static_cast<size_t>(maskIndex) < m_Program->Masks.size())
-                                ? &m_Program->Masks[static_cast<size_t>(maskIndex)].JointWeights
-                                : nullptr;
-
-                        auto composeLayerBone = [&](size_t b) {
-                            const float maskW = maskWeights ? (*maskWeights)[b] : 1.0f;
-                            const float effW = std::clamp(layerWeight * maskW, 0.0f, 1.0f);
-                            if (effW <= 1e-6f) return;
-
-                            const BoneTransform& layerXf = regB.Pose.Transforms[b];
-                            BoneTransform& dstXf = dst.Pose.Transforms[b];
-
-                            if (layerMode == AnimationLayerMode::Override || !additiveRefPose) {
-                                dstXf = BoneTransform::Blend(dstXf, layerXf, effW);
-                            } else {
-                                const BoneTransform& refXf = additiveRefPose->Transforms[b];
-                                dstXf.Translation += (layerXf.Translation - refXf.Translation) * effW;
-
-                                const glm::quat refQ = glm::normalize(refXf.Rotation);
-                                const glm::quat layerQ = glm::normalize(layerXf.Rotation);
-                                glm::quat deltaQ = layerQ * glm::inverse(refQ);
-                                if (deltaQ.w < 0.0f) deltaQ = -deltaQ;
-                                const glm::quat scaledDelta = glm::normalize(glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), deltaQ, effW));
-                                dstXf.Rotation = glm::normalize(scaledDelta * glm::normalize(dstXf.Rotation));
-
-                                for (int axis = 0; axis < 3; ++axis) {
-                                    const float refS = refXf.Scale[axis];
-                                    const float layerS = layerXf.Scale[axis];
-                                    if (std::abs(refS) < 1e-5f || (layerS * refS) <= 0.0f) {
-                                        m_AdditiveScaleClampWarning = true;
-                                        continue;
-                                    }
-                                    const float ratio = layerS / refS;
-                                    dstXf.Scale[axis] *= std::lerp(1.0f, ratio, effW);
-                                }
-                            }
-                        };
-                        if (maskedLOD) {
-                            for (uint32_t b : lodPlan->RetainedOrder) composeLayerBone(static_cast<size_t>(b));
-                        } else {
-                            for (size_t b = 0; b < boneCount; ++b) composeLayerBone(b);
-                        }
-                    }
-
-                    for (size_t c = 0; c < curveCount; ++c) {
-                        if (layerMode == AnimationLayerMode::Override || !additiveRefPose) {
-                            dst.Curves[c] = std::lerp(dst.Curves[c], regB.Curves[c], layerWeight);
-                        } else {
-                            dst.Curves[c] += regB.Curves[c] * layerWeight;
-                        }
-                    }
+                    const std::vector<float>* maskWeights =
+                        (maskIndex >= 0 && static_cast<size_t>(maskIndex) < m_Program->Masks.size())
+                            ? &m_Program->Masks[static_cast<size_t>(maskIndex)].JointWeights
+                            : nullptr;
+                    ComposeLayerIntoDestination(
+                        scratch.Registers[op.SrcRegA], scratch.Registers[op.SrcRegB],
+                        op.DstReg == op.SrcRegA, layerWeight, layerMode, additiveRefPose, maskWeights,
+                        rig, lodPlan, maskedLOD, curvesOnly, m_Program->BindPoseTransforms,
+                        scratch.Registers[op.DstReg], m_AdditiveScaleClampWarning);
                     break;
                 }
                 case CompiledPoseOpKind::ApplyLocalBoneOverride: {
@@ -711,6 +803,7 @@ namespace Kite {
             }
         }
 
+        m_GraphTime += static_cast<double>(fixedDt);
         // Base FSM advancement + sub-stepped transition / marker evaluation.
         if (m_CurrentStateIndex >= 0) {
             float remainingDt = fixedDt;
@@ -938,6 +1031,212 @@ namespace Kite {
         const int32_t idx = m_Program->FindCurveIndex(name);
         if (idx < 0 || static_cast<size_t>(idx) >= m_FinalCurves.size()) return defaultVal;
         return m_FinalCurves[static_cast<size_t>(idx)];
+    }
+
+    void AnimatorInstanceState::PruneInactiveBranchProducers(PoseEvalScratch& scratch, uint8_t currentLOD) const {
+        if (!m_Program || m_Program->Ops.empty()) return;
+        (void)currentLOD;
+
+        const bool hasComposableNodes =
+            !m_Program->BranchNodes.empty() ||
+            !m_Program->CachedPoseSlots.empty() ||
+            !m_Program->GraphBlendNodes.empty() ||
+            (m_Program->SourceDefinition && !m_Program->SourceDefinition->PoseGraphNodes.empty());
+        if (!hasComposableNodes) {
+            return;
+        }
+
+        const size_t regCount = std::max<size_t>(scratch.Registers.size(), m_Program->RequiredPoseRegisters);
+        scratch.DemandedRegs.assign(regCount, 0u);
+        auto markDemanded = [&](uint16_t r) {
+            if (r != kInvalidPoseReg && static_cast<size_t>(r) < scratch.DemandedRegs.size()) {
+                scratch.DemandedRegs[static_cast<size_t>(r)] = 1u;
+            }
+        };
+        auto isDemanded = [&](uint16_t r) -> bool {
+            return (r != kInvalidPoseReg && static_cast<size_t>(r) < scratch.DemandedRegs.size())
+                ? (scratch.DemandedRegs[static_cast<size_t>(r)] != 0u)
+                : false;
+        };
+
+        auto resolveBranchReg = [&](const CompiledPoseOp& op) -> uint16_t {
+            if (op.DataIndex < 0 || static_cast<size_t>(op.DataIndex) >= m_Program->BranchNodes.size()) {
+                return op.SrcRegA;
+            }
+            const auto& bn = m_Program->BranchNodes[static_cast<size_t>(op.DataIndex)];
+            int32_t selectedIdx = 0;
+            if (bn.ParameterIndex >= 0 && static_cast<size_t>(bn.ParameterIndex) < m_Program->Parameters.size()) {
+                const auto& param = m_Program->Parameters[static_cast<size_t>(bn.ParameterIndex)];
+                if (op.Kind == CompiledPoseOpKind::BlendByBool) {
+                    const bool bVal = (param.TypedSlotIndex < m_BoolValues.size())
+                        ? (m_BoolValues[param.TypedSlotIndex] != 0u)
+                        : false;
+                    selectedIdx = bVal ? 1 : 0;
+                } else {
+                    selectedIdx = (param.TypedSlotIndex < m_IntValues.size())
+                        ? m_IntValues[param.TypedSlotIndex]
+                        : 0;
+                }
+            }
+            if (selectedIdx >= 0 && static_cast<size_t>(selectedIdx) < bn.CaseInputRegs.size()) {
+                return bn.CaseInputRegs[static_cast<size_t>(selectedIdx)];
+            }
+            return bn.FallbackReg;
+        };
+
+        const size_t opCount = m_Program->Ops.size();
+        for (size_t i = opCount; i-- > 0;) {
+            const auto& op = m_Program->Ops[i];
+            const bool isLegacyCoreOp =
+                (op.Flags & (PoseOpFlag_BaseSource | PoseOpFlag_BaseTarget |
+                             PoseOpFlag_LayerContinuous | PoseOpFlag_LayerAction)) != 0u ||
+                op.Kind == CompiledPoseOpKind::ApplyInertialization ||
+                op.Kind == CompiledPoseOpKind::BlendTwoPoses;
+
+            if (!scratch.ActiveOps[i]) {
+                if (!isLegacyCoreOp && op.Kind != CompiledPoseOpKind::OutputPose &&
+                    op.SrcRegA != kInvalidPoseReg && op.DstReg != op.SrcRegA && isDemanded(op.DstReg)) {
+                    markDemanded(op.SrcRegA);
+                }
+                continue;
+            }
+
+            if (op.Kind == CompiledPoseOpKind::OutputPose) {
+                markDemanded(op.SrcRegA);
+                continue;
+            }
+
+            const bool prunableGraphOp = !isLegacyCoreOp &&
+                ((op.Flags & (PoseOpFlag_DirectClip | PoseOpFlag_GraphOverlay)) != 0u ||
+                 op.Kind == CompiledPoseOpKind::BlendByBool ||
+                 op.Kind == CompiledPoseOpKind::BlendByInt ||
+                 op.Kind == CompiledPoseOpKind::SelectPoseByEnum ||
+                 op.Kind == CompiledPoseOpKind::SaveCachedPose ||
+                 op.Kind == CompiledPoseOpKind::UseCachedPose);
+
+            if (prunableGraphOp && !isDemanded(op.DstReg)) {
+                scratch.ActiveOps[i] = 0u;
+                if (scratch.LastActiveOpCount > 0u) {
+                    --scratch.LastActiveOpCount;
+                    ++scratch.LastPrunedOpCount;
+                }
+                continue;
+            }
+
+            if (op.Kind == CompiledPoseOpKind::BlendByBool ||
+                op.Kind == CompiledPoseOpKind::BlendByInt ||
+                op.Kind == CompiledPoseOpKind::SelectPoseByEnum) {
+                markDemanded(resolveBranchReg(op));
+            } else if (op.Kind == CompiledPoseOpKind::UseCachedPose) {
+                if (op.DataIndex >= 0 && static_cast<size_t>(op.DataIndex) < m_Program->CachedPoseSlots.size()) {
+                    markDemanded(m_Program->CachedPoseSlots[static_cast<size_t>(op.DataIndex)].Reg);
+                }
+                markDemanded(op.SrcRegA);
+            } else {
+                markDemanded(op.SrcRegA);
+                markDemanded(op.SrcRegB);
+            }
+        }
+    }
+
+    bool AnimatorInstanceState::ExecuteGraphPoseOp(const CompiledPoseOp& op,
+                                                   PoseEvalScratch& scratch,
+                                                   bool curvesOnly,
+                                                   const BoneLODPlan* lodPlan,
+                                                   const PoseEvalContext* evalContext) {
+        (void)evalContext;
+        if (!m_Program || !m_Program->Rig) return false;
+        const auto& rig = *m_Program->Rig;
+        const size_t boneCount = rig.GetBoneCount();
+        const bool maskedLOD = !curvesOnly && lodPlan && lodPlan->IsValidFor(boneCount) && !lodPlan->IsFullSkeleton();
+        const size_t curveCount = m_Program->CurveNames.size();
+
+        if (op.Kind == CompiledPoseOpKind::SampleClip && (op.Flags & PoseOpFlag_DirectClip) != 0u) {
+            auto& dst = scratch.Registers[op.DstReg];
+            AnimationPose* dstPose = curvesOnly ? nullptr : &dst.Pose;
+            float* dstC = curveCount ? dst.Curves.data() : nullptr;
+            const BoneLODPlan* samplePlan = maskedLOD ? lodPlan : nullptr;
+            const double tSample = (m_CurrentStateIndex >= 0) ? m_CurrentTime : m_GraphTime;
+            SampleClipAndCurves(op.DataIndex, static_cast<float>(tSample), true,
+                                nullptr, nullptr, dstPose, dstC, samplePlan);
+            return true;
+        }
+
+        if ((op.Kind == CompiledPoseOpKind::BlendLayerOverride || op.Kind == CompiledPoseOpKind::BlendLayerAdditive) &&
+            (op.Flags & PoseOpFlag_GraphOverlay) != 0u) {
+            if (op.DataIndex < 0 || static_cast<size_t>(op.DataIndex) >= m_Program->GraphBlendNodes.size()) {
+                return true;
+            }
+            const auto& gb = m_Program->GraphBlendNodes[static_cast<size_t>(op.DataIndex)];
+            float weight = gb.DefaultWeight;
+            if (gb.WeightParamIndex >= 0 && static_cast<size_t>(gb.WeightParamIndex) < m_Program->Parameters.size()) {
+                const auto& p = m_Program->Parameters[static_cast<size_t>(gb.WeightParamIndex)];
+                if (p.Type == AnimatorParameterType::Float && p.TypedSlotIndex < m_SmoothedFloatValues.size()) {
+                    weight = std::clamp(m_SmoothedFloatValues[p.TypedSlotIndex], 0.0f, 1.0f);
+                }
+            }
+            const std::vector<float>* maskWeights =
+                (gb.MaskIndex >= 0 && static_cast<size_t>(gb.MaskIndex) < m_Program->Masks.size())
+                    ? &m_Program->Masks[static_cast<size_t>(gb.MaskIndex)].JointWeights
+                    : nullptr;
+            const AnimationPose* refPose = (gb.Mode == AnimationLayerMode::Additive) ? &gb.ReferencePose : nullptr;
+            ComposeLayerIntoDestination(
+                scratch.Registers[op.SrcRegA], scratch.Registers[op.SrcRegB],
+                op.DstReg == op.SrcRegA, weight, gb.Mode, refPose, maskWeights,
+                rig, lodPlan, maskedLOD, curvesOnly, m_Program->BindPoseTransforms,
+                scratch.Registers[op.DstReg], m_AdditiveScaleClampWarning);
+            return true;
+        }
+
+        switch (op.Kind) {
+            case CompiledPoseOpKind::SaveCachedPose:
+            case CompiledPoseOpKind::UseCachedPose: {
+                uint16_t srcReg = op.SrcRegA;
+                if (op.Kind == CompiledPoseOpKind::UseCachedPose &&
+                    op.DataIndex >= 0 && static_cast<size_t>(op.DataIndex) < m_Program->CachedPoseSlots.size()) {
+                    srcReg = m_Program->CachedPoseSlots[static_cast<size_t>(op.DataIndex)].Reg;
+                }
+                if (srcReg != kInvalidPoseReg && op.DstReg != srcReg) {
+                    const auto& src = scratch.Registers[srcReg];
+                    auto& dst = scratch.Registers[op.DstReg];
+                    CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,
+                                            dst.Pose, dst.Curves, m_Program->BindPoseTransforms);
+                }
+                return true;
+            }
+            case CompiledPoseOpKind::BlendByBool:
+            case CompiledPoseOpKind::BlendByInt:
+            case CompiledPoseOpKind::SelectPoseByEnum: {
+                if (op.DataIndex < 0 || static_cast<size_t>(op.DataIndex) >= m_Program->BranchNodes.size()) {
+                    return true;
+                }
+                const auto& bn = m_Program->BranchNodes[static_cast<size_t>(op.DataIndex)];
+                int32_t idx = 0;
+                if (bn.ParameterIndex >= 0 && static_cast<size_t>(bn.ParameterIndex) < m_Program->Parameters.size()) {
+                    const auto& param = m_Program->Parameters[static_cast<size_t>(bn.ParameterIndex)];
+                    if (op.Kind == CompiledPoseOpKind::BlendByBool) {
+                        const bool v = (param.TypedSlotIndex < m_BoolValues.size())
+                            ? (m_BoolValues[param.TypedSlotIndex] != 0u)
+                            : false;
+                        idx = v ? 1 : 0;
+                    } else {
+                        idx = (param.TypedSlotIndex < m_IntValues.size()) ? m_IntValues[param.TypedSlotIndex] : 0;
+                    }
+                }
+                const uint16_t chosenReg = (idx >= 0 && static_cast<size_t>(idx) < bn.CaseInputRegs.size())
+                    ? bn.CaseInputRegs[static_cast<size_t>(idx)]
+                    : bn.FallbackReg;
+                if (chosenReg != kInvalidPoseReg && op.DstReg != chosenReg) {
+                    const auto& src = scratch.Registers[chosenReg];
+                    auto& dst = scratch.Registers[op.DstReg];
+                    CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,
+                                            dst.Pose, dst.Curves, m_Program->BindPoseTransforms);
+                }
+                return true;
+            }
+            default:
+                return false;
+        }
     }
 
 } // namespace Kite

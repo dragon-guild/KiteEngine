@@ -1,11 +1,510 @@
 #include "CompiledControllerProgramInternal.hpp"
 #include <Kite/MemoryTelemetry.hpp>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <limits>
+#include <queue>
+#include <string_view>
 
 namespace Kite {
     using namespace Kite::Detail;
+
+namespace {
+
+    constexpr uint16_t kInvalidPoseReg = 0xFFFFu;
+
+    std::string ToLowerAscii(std::string_view s) {
+        std::string out(s);
+        for (char& ch : out) {
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        }
+        return out;
+    }
+
+    int32_t ParsePinCaseIndex(std::string_view pin) {
+        const std::string lower = ToLowerAscii(pin);
+        if (lower == "false" || lower == "default" || lower == "0") return 0;
+        if (lower == "true" || lower == "1") return 1;
+        if (lower.rfind("case", 0) == 0 && lower.size() > 4) {
+            size_t i = 4;
+            if (i < lower.size() && (lower[i] == '_' || lower[i] == ':')) ++i;
+            int32_t val = 0;
+            bool any = false;
+            while (i < lower.size() && std::isdigit(static_cast<unsigned char>(lower[i]))) {
+                val = val * 10 + (lower[i] - '0');
+                any = true;
+                ++i;
+            }
+            if (any && i == lower.size()) return val;
+        }
+        return -1;
+    }
+
+    std::string ResolveCacheKey(const PoseGraphNodeDefinition& node) {
+        if (!node.CacheName.empty()) return node.CacheName;
+        if (!node.TargetRef.empty()) return node.TargetRef;
+        return node.Name;
+    }
+
+    bool CompileSinglePoseGraphNode(
+        const PoseGraphNodeDefinition& node,
+        size_t nodeIdx,
+        uint8_t effectiveMaxLOD,
+        uint16_t primaryInReg,
+        const std::unordered_map<std::string, uint16_t>& pinRegs,
+        const std::shared_ptr<const Skeleton>& rig,
+        const ControllerCompileExtras* extras,
+        const std::function<bool(const std::string&, int32_t&, const char*)>& addClipFn,
+        std::unordered_map<std::string, int32_t>& cacheNameToSlotIdx,
+        uint16_t& ioNextVReg,
+        bool allocateFreshOut,
+        uint16_t& outNodeReg,
+        CompiledControllerProgram& outProgram,
+        std::string* diagnostic) {
+
+        auto fail = [&](const std::string& msg) {
+            if (diagnostic) *diagnostic = msg;
+            return false;
+        };
+
+        auto lookupPin = [&](std::initializer_list<const char*> names, uint16_t fallback) -> uint16_t {
+            for (const char* pname : names) {
+                if (auto it = pinRegs.find(pname); it != pinRegs.end()) {
+                    return it->second;
+                }
+            }
+            return fallback;
+        };
+
+        const std::string& nt = node.NodeType;
+
+        if (nt == "BasePose" || nt == "StateMachine") {
+            outNodeReg = primaryInReg;
+            return true;
+        }
+
+        if (nt == "OutputPose") {
+            outNodeReg = lookupPin({ "Input", "Pose", "Base", "Source", "" }, primaryInReg);
+            return true;
+        }
+
+        if (nt == "SampleClip") {
+            if (node.TargetRef.empty()) {
+                return fail("PoseGraph SampleClip node '" + node.Name + "' requires TargetRef clip path");
+            }
+            int32_t clipIdx = -1;
+            if (!addClipFn(node.TargetRef, clipIdx, ("PoseGraph SampleClip '" + node.Name + "'").c_str()) || clipIdx < 0) {
+                if (diagnostic && diagnostic->empty()) {
+                    *diagnostic = "PoseGraph SampleClip '" + node.Name + "' could not resolve clip '" + node.TargetRef + "'";
+                }
+                return false;
+            }
+            const uint16_t dstReg = ioNextVReg++;
+            CompiledPoseOp op;
+            op.Kind = CompiledPoseOpKind::SampleClip;
+            op.DstReg = dstReg;
+            op.SrcRegA = kInvalidPoseReg;
+            op.SrcRegB = kInvalidPoseReg;
+            op.DataIndex = clipIdx;
+            op.MaxLOD = effectiveMaxLOD;
+            op.Flags = PoseOpFlag_DirectClip;
+            outProgram.Ops.push_back(op);
+            outNodeReg = dstReg;
+            return true;
+        }
+
+        if (nt == "SaveCachedPose") {
+            const std::string key = ResolveCacheKey(node);
+            if (key.empty()) {
+                return fail("SaveCachedPose node '" + node.Name + "' requires CacheName, TargetRef, or Name");
+            }
+            const uint16_t srcReg = lookupPin({ "Input", "Pose", "Source", "" }, primaryInReg);
+            int32_t slotIdx = -1;
+            uint16_t cacheReg = 0;
+            if (auto it = cacheNameToSlotIdx.find(key); it != cacheNameToSlotIdx.end()) {
+                slotIdx = it->second;
+                cacheReg = outProgram.CachedPoseSlots[static_cast<size_t>(slotIdx)].Reg;
+            } else {
+                slotIdx = static_cast<int32_t>(outProgram.CachedPoseSlots.size());
+                cacheReg = ioNextVReg++;
+                CompiledCachedPoseSlot slot;
+                slot.Name = key;
+                slot.Reg = cacheReg;
+                slot.MaxLOD = effectiveMaxLOD;
+                outProgram.CachedPoseSlots.push_back(std::move(slot));
+                cacheNameToSlotIdx.emplace(key, slotIdx);
+            }
+            CompiledPoseOp op;
+            op.Kind = CompiledPoseOpKind::SaveCachedPose;
+            op.DstReg = cacheReg;
+            op.SrcRegA = srcReg;
+            op.SrcRegB = kInvalidPoseReg;
+            op.DataIndex = slotIdx;
+            op.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(op);
+            outNodeReg = allocateFreshOut ? cacheReg : primaryInReg;
+            return true;
+        }
+
+        if (nt == "UseCachedPose") {
+            const std::string key = ResolveCacheKey(node);
+            auto it = cacheNameToSlotIdx.find(key);
+            if (it == cacheNameToSlotIdx.end()) {
+                return fail("UseCachedPose node '" + node.Name + "' references undefined cache '" + key + "'");
+            }
+            const int32_t slotIdx = it->second;
+            const uint16_t cacheReg = outProgram.CachedPoseSlots[static_cast<size_t>(slotIdx)].Reg;
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+            CompiledPoseOp op;
+            op.Kind = CompiledPoseOpKind::UseCachedPose;
+            op.DstReg = dstReg;
+            op.SrcRegA = cacheReg;
+            op.SrcRegB = kInvalidPoseReg;
+            op.DataIndex = slotIdx;
+            op.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(op);
+            outNodeReg = dstReg;
+            return true;
+        }
+
+        if (nt == "BlendByBool" || nt == "BlendByInt" || nt == "SelectPoseByEnum") {
+            const bool isBool = (nt == "BlendByBool");
+            const std::string& pRef = !node.ParameterName.empty() ? node.ParameterName : node.TargetRef;
+            const int32_t pIdx = pRef.empty() ? -1 : outProgram.FindParameterIndex(pRef);
+            if (pIdx < 0) {
+                return fail("PoseGraph node '" + node.Name + "' (" + nt + ") could not find parameter '" + pRef + "'");
+            }
+            const auto& paramDef = outProgram.Parameters[static_cast<size_t>(pIdx)];
+            if (isBool && paramDef.Type != AnimatorParameterType::Bool) {
+                return fail("PoseGraph BlendByBool node '" + node.Name + "' requires a Bool parameter");
+            }
+            if (!isBool && paramDef.Type != AnimatorParameterType::Int) {
+                return fail("PoseGraph " + nt + " node '" + node.Name + "' requires an Int parameter");
+            }
+
+            CompiledPoseBranchNode br;
+            br.ParameterIndex = pIdx;
+            br.ExpectedType = paramDef.Type;
+            br.FallbackReg = primaryInReg;
+            br.MaxLOD = effectiveMaxLOD;
+
+            int32_t maxCase = isBool ? 1 : -1;
+            std::unordered_map<int32_t, uint16_t> caseRegs;
+            for (const auto& [pinName, reg] : pinRegs) {
+                const int32_t cIdx = ParsePinCaseIndex(pinName);
+                if (cIdx >= 0) {
+                    caseRegs[cIdx] = reg;
+                    maxCase = std::max(maxCase, cIdx);
+                }
+            }
+            for (size_t ci = 0; ci < node.CaseRefs.size(); ++ci) {
+                const int32_t cIdx = static_cast<int32_t>(ci);
+                maxCase = std::max(maxCase, cIdx);
+                if (caseRegs.contains(cIdx) || node.CaseRefs[ci].empty()) continue;
+
+                if (auto cit = cacheNameToSlotIdx.find(node.CaseRefs[ci]); cit != cacheNameToSlotIdx.end()) {
+                    const uint16_t tmpReg = ioNextVReg++;
+                    CompiledPoseOp uOp;
+                    uOp.Kind = CompiledPoseOpKind::UseCachedPose;
+                    uOp.DstReg = tmpReg;
+                    uOp.SrcRegA = outProgram.CachedPoseSlots[static_cast<size_t>(cit->second)].Reg;
+                    uOp.SrcRegB = kInvalidPoseReg;
+                    uOp.DataIndex = cit->second;
+                    uOp.MaxLOD = effectiveMaxLOD;
+                    outProgram.Ops.push_back(uOp);
+                    caseRegs[cIdx] = tmpReg;
+                } else {
+                    int32_t clipIdx = -1;
+                    if (!addClipFn(node.CaseRefs[ci], clipIdx, ("PoseGraph branch '" + node.Name + "'").c_str()) || clipIdx < 0) {
+                        if (diagnostic && diagnostic->empty()) {
+                            *diagnostic = "PoseGraph branch '" + node.Name + "' CaseRef '" + node.CaseRefs[ci] + "' failed to resolve";
+                        }
+                        return false;
+                    }
+                    const uint16_t tmpReg = ioNextVReg++;
+                    CompiledPoseOp sOp;
+                    sOp.Kind = CompiledPoseOpKind::SampleClip;
+                    sOp.DstReg = tmpReg;
+                    sOp.SrcRegA = kInvalidPoseReg;
+                    sOp.SrcRegB = kInvalidPoseReg;
+                    sOp.DataIndex = clipIdx;
+                    sOp.MaxLOD = effectiveMaxLOD;
+                    sOp.Flags = PoseOpFlag_DirectClip;
+                    outProgram.Ops.push_back(sOp);
+                    caseRegs[cIdx] = tmpReg;
+                }
+            }
+
+            if (maxCase < 0) {
+                return fail("PoseGraph " + nt + " node '" + node.Name + "' requires at least one case input or CaseRef");
+            }
+            br.CaseInputRegs.assign(static_cast<size_t>(maxCase + 1), primaryInReg);
+            for (const auto& [cIdx, reg] : caseRegs) {
+                if (cIdx >= 0 && static_cast<size_t>(cIdx) < br.CaseInputRegs.size()) {
+                    br.CaseInputRegs[static_cast<size_t>(cIdx)] = reg;
+                }
+            }
+            if (!br.CaseInputRegs.empty()) {
+                br.FallbackReg = br.CaseInputRegs[0];
+            }
+
+            const int32_t brIdx = static_cast<int32_t>(outProgram.BranchNodes.size());
+            outProgram.BranchNodes.push_back(std::move(br));
+
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+            CompiledPoseOp bOp;
+            bOp.Kind = isBool
+                ? CompiledPoseOpKind::BlendByBool
+                : (nt == "SelectPoseByEnum" ? CompiledPoseOpKind::SelectPoseByEnum : CompiledPoseOpKind::BlendByInt);
+            bOp.DstReg = dstReg;
+            bOp.SrcRegA = primaryInReg;
+            bOp.SrcRegB = kInvalidPoseReg;
+            bOp.DataIndex = brIdx;
+            bOp.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(bOp);
+            outNodeReg = dstReg;
+            return true;
+        }
+
+        if (nt == "BlendAdditive" || nt == "BlendOverride" ||
+            nt == "BlendLayerAdditive" || nt == "BlendLayerOverride") {
+            const bool isAdditive = (nt == "BlendAdditive" || nt == "BlendLayerAdditive");
+            const uint16_t baseReg = lookupPin({ "Input", "Base", "Pose", "" }, primaryInReg);
+            uint16_t overlayReg = lookupPin({ "Overlay", "Blend", "Add", "B" }, kInvalidPoseReg);
+            if (overlayReg == kInvalidPoseReg && !node.CaseRefs.empty() && !node.CaseRefs[0].empty()) {
+                int32_t clipIdx = -1;
+                if (!addClipFn(node.CaseRefs[0], clipIdx, ("PoseGraph overlay '" + node.Name + "'").c_str()) || clipIdx < 0) {
+                    return false;
+                }
+                overlayReg = ioNextVReg++;
+                CompiledPoseOp sOp;
+                sOp.Kind = CompiledPoseOpKind::SampleClip;
+                sOp.DstReg = overlayReg;
+                sOp.SrcRegA = kInvalidPoseReg;
+                sOp.SrcRegB = kInvalidPoseReg;
+                sOp.DataIndex = clipIdx;
+                sOp.MaxLOD = effectiveMaxLOD;
+                sOp.Flags = PoseOpFlag_DirectClip;
+                outProgram.Ops.push_back(sOp);
+            }
+            if (overlayReg == kInvalidPoseReg) {
+                return fail("PoseGraph node '" + node.Name + "' (" + nt + ") requires an Overlay input or CaseRefs[0]");
+            }
+
+            CompiledGraphBlendNode gb;
+            gb.Mode = isAdditive ? AnimationLayerMode::Additive : AnimationLayerMode::Override;
+            gb.MaxLOD = effectiveMaxLOD;
+            gb.DefaultWeight = (node.BlendTimeSeconds > 0.0f) ? std::clamp(node.BlendTimeSeconds, 0.0f, 1.0f) : 1.0f;
+            if (!node.ParameterName.empty()) {
+                gb.WeightParamIndex = outProgram.FindParameterIndex(node.ParameterName);
+            }
+            if (!node.TargetRef.empty()) {
+                if (auto mit = outProgram.MaskLookup.find(node.TargetRef); mit != outProgram.MaskLookup.end()) {
+                    gb.MaskIndex = static_cast<int32_t>(mit->second);
+                }
+            }
+            if (isAdditive && rig) {
+                gb.ReferencePose.Resize(rig->GetBoneCount());
+                gb.ReferencePose.InitFromSkeletonBindPose(*rig);
+            }
+
+            const int32_t gbIdx = static_cast<int32_t>(outProgram.GraphBlendNodes.size());
+            outProgram.GraphBlendNodes.push_back(std::move(gb));
+
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+            CompiledPoseOp gOp;
+            gOp.Kind = isAdditive ? CompiledPoseOpKind::BlendLayerAdditive : CompiledPoseOpKind::BlendLayerOverride;
+            gOp.DstReg = dstReg;
+            gOp.SrcRegA = baseReg;
+            gOp.SrcRegB = overlayReg;
+            gOp.DataIndex = gbIdx;
+            gOp.MaskIndex = outProgram.GraphBlendNodes[static_cast<size_t>(gbIdx)].MaskIndex;
+            gOp.MaxLOD = effectiveMaxLOD;
+            gOp.Flags = PoseOpFlag_GraphOverlay;
+            outProgram.Ops.push_back(gOp);
+            outNodeReg = dstReg;
+            return true;
+        }
+
+        if (nt == "ApplyLocalBoneOverride" || nt == "LocalBoneOverride") {
+            const uint16_t srcReg = lookupPin({ "Input", "Pose", "Base", "" }, primaryInReg);
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+            CompiledPoseOp overrideOp;
+            overrideOp.Kind = CompiledPoseOpKind::ApplyLocalBoneOverride;
+            overrideOp.DstReg = dstReg;
+            overrideOp.SrcRegA = srcReg;
+            overrideOp.SrcRegB = kInvalidPoseReg;
+            overrideOp.DataIndex = static_cast<int32_t>(nodeIdx);
+            overrideOp.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(overrideOp);
+            outNodeReg = dstReg;
+            return true;
+        }
+
+        if (nt == "RuntimeRetarget") {
+            const uint16_t srcReg = lookupPin({ "Input", "Pose", "Base", "" }, primaryInReg);
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+            CompiledRuntimeRetargetNode rtNode;
+            rtNode.Name = node.Name;
+            rtNode.TargetRef = node.TargetRef;
+            rtNode.MaxLOD = effectiveMaxLOD;
+            if (extras) {
+                if (auto it = extras->RuntimeRetargetTables.find(node.TargetRef);
+                    it != extras->RuntimeRetargetTables.end()) {
+                    rtNode.Table = it->second;
+                } else if (auto itN = extras->RuntimeRetargetTables.find(node.Name);
+                           itN != extras->RuntimeRetargetTables.end()) {
+                    rtNode.Table = itN->second;
+                }
+                if (auto clipIt = extras->RetargetSourceClips.find(node.TargetRef);
+                    clipIt != extras->RetargetSourceClips.end()) {
+                    rtNode.SourceClip = clipIt->second;
+                } else if (auto clipItN = extras->RetargetSourceClips.find(node.Name);
+                           clipItN != extras->RetargetSourceClips.end()) {
+                    rtNode.SourceClip = clipItN->second;
+                }
+                if (rtNode.Table && rtNode.Table->GetSourceRig() && rtNode.SourceClip) {
+                    rtNode.SourceClip->BuildBoneChannelMap(*rtNode.Table->GetSourceRig(), rtNode.SourceBoneToChannel);
+                }
+            }
+            const int32_t rtIdx = static_cast<int32_t>(outProgram.RuntimeRetargetNodes.size());
+            outProgram.RuntimeRetargetNodes.push_back(std::move(rtNode));
+
+            CompiledPoseOp rtOp;
+            rtOp.Kind = CompiledPoseOpKind::RuntimeRetarget;
+            rtOp.DstReg = dstReg;
+            rtOp.SrcRegA = srcReg;
+            rtOp.SrcRegB = kInvalidPoseReg;
+            rtOp.DataIndex = rtIdx;
+            rtOp.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(rtOp);
+            outNodeReg = dstReg;
+            return true;
+        }
+
+        return fail("Unsupported PoseGraph node type '" + nt + "' on node '" + node.Name + "'");
+    }
+
+    bool CompilePoseGraphSection(
+        const AnimatorControllerDefinition& definition,
+        const std::shared_ptr<const Skeleton>& rig,
+        const ControllerCompileExtras* extras,
+        const std::function<bool(const std::string&, int32_t&, const char*)>& addClipFn,
+        uint16_t& ioAccReg,
+        uint16_t& ioNextVReg,
+        CompiledControllerProgram& outProgram,
+        std::string* diagnostic) {
+
+        std::unordered_map<std::string, int32_t> cacheNameToSlotIdx;
+        if (definition.PoseGraphNodes.empty()) {
+            return true;
+        }
+
+        if (definition.PoseGraphLinks.empty()) {
+            for (size_t nIdx = 0; nIdx < definition.PoseGraphNodes.size(); ++nIdx) {
+                const auto& node = definition.PoseGraphNodes[nIdx];
+                uint16_t unusedOut = ioAccReg;
+                std::unordered_map<std::string, uint16_t> emptyPins;
+                if (!CompileSinglePoseGraphNode(
+                        node, nIdx, node.MaxLOD, ioAccReg, emptyPins,
+                        rig, extras, addClipFn, cacheNameToSlotIdx,
+                        ioNextVReg, false, unusedOut, outProgram, diagnostic)) {
+                    return false;
+                }
+                ioAccReg = unusedOut;
+            }
+            return true;
+        }
+
+        const size_t nodeCount = definition.PoseGraphNodes.size();
+        std::unordered_map<AnimationId, size_t> idToIndex;
+        idToIndex.reserve(nodeCount);
+        for (size_t i = 0; i < nodeCount; ++i) {
+            idToIndex[definition.PoseGraphNodes[i].Id] = i;
+        }
+
+        std::vector<std::vector<size_t>> adj(nodeCount);
+        std::vector<uint32_t> inDegree(nodeCount, 0u);
+        std::vector<std::vector<std::pair<std::string, size_t>>> incoming(nodeCount);
+
+        for (const auto& link : definition.PoseGraphLinks) {
+            auto itFrom = idToIndex.find(link.FromNodeId);
+            auto itTo = idToIndex.find(link.ToNodeId);
+            if (itFrom == idToIndex.end() || itTo == idToIndex.end()) {
+                if (diagnostic) *diagnostic = "PoseGraphLink '" + link.Id + "' references unknown node";
+                return false;
+            }
+            adj[itFrom->second].push_back(itTo->second);
+            incoming[itTo->second].emplace_back(link.InputPin, itFrom->second);
+            ++inDegree[itTo->second];
+        }
+
+        std::queue<size_t> q;
+        for (size_t i = 0; i < nodeCount; ++i) {
+            if (inDegree[i] == 0u) q.push(i);
+        }
+        std::vector<size_t> topoOrder;
+        topoOrder.reserve(nodeCount);
+        while (!q.empty()) {
+            const size_t u = q.front();
+            q.pop();
+            topoOrder.push_back(u);
+            for (size_t v : adj[u]) {
+                if (--inDegree[v] == 0u) q.push(v);
+            }
+        }
+        if (topoOrder.size() != nodeCount) {
+            if (diagnostic) *diagnostic = "PoseGraph contains a cycle";
+            return false;
+        }
+
+        std::vector<uint8_t> effectiveMaxLOD(nodeCount, 255u);
+        for (size_t i = 0; i < nodeCount; ++i) {
+            effectiveMaxLOD[i] = definition.PoseGraphNodes[i].MaxLOD;
+        }
+        for (auto it = topoOrder.rbegin(); it != topoOrder.rend(); ++it) {
+            const size_t u = *it;
+            if (adj[u].empty()) continue;
+            uint8_t maxConsumerLOD = 0u;
+            for (size_t v : adj[u]) {
+                maxConsumerLOD = std::max(maxConsumerLOD, effectiveMaxLOD[v]);
+            }
+            effectiveMaxLOD[u] = std::min(effectiveMaxLOD[u], maxConsumerLOD);
+        }
+
+        std::vector<uint16_t> nodeOutReg(nodeCount, ioAccReg);
+        size_t outputNodeIdx = SIZE_MAX;
+
+        for (size_t u : topoOrder) {
+            const auto& node = definition.PoseGraphNodes[u];
+            std::unordered_map<std::string, uint16_t> pinRegs;
+            for (const auto& [pinName, fromIdx] : incoming[u]) {
+                pinRegs[pinName] = nodeOutReg[fromIdx];
+            }
+            uint16_t defaultInReg = ioAccReg;
+            if (!incoming[u].empty()) {
+                defaultInReg = nodeOutReg[incoming[u].front().second];
+            }
+
+            uint16_t outReg = ioAccReg;
+            if (!CompileSinglePoseGraphNode(
+                    node, u, effectiveMaxLOD[u], defaultInReg, pinRegs,
+                    rig, extras, addClipFn, cacheNameToSlotIdx,
+                    ioNextVReg, true, outReg, outProgram, diagnostic)) {
+                return false;
+            }
+            nodeOutReg[u] = outReg;
+            if (node.NodeType == "OutputPose") {
+                outputNodeIdx = u;
+            }
+        }
+
+        ioAccReg = (outputNodeIdx != SIZE_MAX) ? nodeOutReg[outputNodeIdx] : nodeOutReg[topoOrder.back()];
+        return true;
+    }
+
+} // namespace
 
     // =========================================================================
     // PoseEvalScratch & CompiledControllerProgram
@@ -735,60 +1234,39 @@ namespace Kite {
             prog->Ops.push_back(blendLayer);
         }
 
-        for (size_t nIdx = 0; nIdx < definition.PoseGraphNodes.size(); ++nIdx) {
-            const auto& node = definition.PoseGraphNodes[nIdx];
-            if (node.NodeType == "ApplyLocalBoneOverride" || node.NodeType == "LocalBoneOverride") {
-                CompiledPoseOp overrideOp;
-                overrideOp.Kind = CompiledPoseOpKind::ApplyLocalBoneOverride;
-                overrideOp.DstReg = vAcc;
-                overrideOp.SrcRegA = vAcc;
-                overrideOp.SrcRegB = kInvalidReg;
-                overrideOp.DataIndex = static_cast<int32_t>(nIdx);
-                overrideOp.MaxLOD = node.MaxLOD;
-                prog->Ops.push_back(overrideOp);
-            } else if (node.NodeType == "RuntimeRetarget") {
-                CompiledRuntimeRetargetNode rtNode;
-                rtNode.Name = node.Name;
-                rtNode.TargetRef = node.TargetRef;
-                rtNode.MaxLOD = node.MaxLOD;
-                if (extras) {
-                    if (auto it = extras->RuntimeRetargetTables.find(node.TargetRef);
-                        it != extras->RuntimeRetargetTables.end()) {
-                        rtNode.Table = it->second;
-                    } else if (auto itN = extras->RuntimeRetargetTables.find(node.Name);
-                               itN != extras->RuntimeRetargetTables.end()) {
-                        rtNode.Table = itN->second;
-                    }
-                    if (auto clipIt = extras->RetargetSourceClips.find(node.TargetRef);
-                        clipIt != extras->RetargetSourceClips.end()) {
-                        rtNode.SourceClip = clipIt->second;
-                    } else if (auto clipItN = extras->RetargetSourceClips.find(node.Name);
-                               clipItN != extras->RetargetSourceClips.end()) {
-                        rtNode.SourceClip = clipItN->second;
-                    }
-                    if (rtNode.Table && rtNode.Table->GetSourceRig() && rtNode.SourceClip) {
-                        rtNode.SourceClip->BuildBoneChannelMap(*rtNode.Table->GetSourceRig(), rtNode.SourceBoneToChannel);
-                    }
+        const size_t prePoseGraphClips = prog->Clips.size();
+        uint16_t graphAccReg = vAcc;
+        if (!CompilePoseGraphSection(
+                definition, rig, extras, addClipEntry, graphAccReg, nextVReg, *prog, diagnostic)) {
+            return nullptr;
+        }
+        for (size_t clipIdx = prePoseGraphClips; clipIdx < prog->Clips.size(); ++clipIdx) {
+            auto& clipEntry = prog->Clips[clipIdx];
+            if (!clipEntry.Clip) continue;
+            prog->MaxClipChannels = std::max(prog->MaxClipChannels, clipEntry.Clip->GetChannelCount());
+            const auto& curves = clipEntry.Clip->GetCurves();
+            prog->MaxClipCurves = std::max(prog->MaxClipCurves, curves.size());
+            clipEntry.CurveToProgramCurve.resize(curves.size(), -1);
+            for (size_t c = 0; c < curves.size(); ++c) {
+                const std::string& curveName = curves[c].Name;
+                if (curveName.empty()) continue;
+                auto it = prog->CurveLookup.find(curveName);
+                if (it == prog->CurveLookup.end()) {
+                    const uint32_t newIdx = static_cast<uint32_t>(prog->CurveNames.size());
+                    prog->CurveLookup.emplace(curveName, newIdx);
+                    prog->CurveNames.push_back(curveName);
+                    clipEntry.CurveToProgramCurve[c] = static_cast<int32_t>(newIdx);
+                } else {
+                    clipEntry.CurveToProgramCurve[c] = static_cast<int32_t>(it->second);
                 }
-                const int32_t rtIdx = static_cast<int32_t>(prog->RuntimeRetargetNodes.size());
-                prog->RuntimeRetargetNodes.push_back(std::move(rtNode));
-
-                CompiledPoseOp rtOp;
-                rtOp.Kind = CompiledPoseOpKind::RuntimeRetarget;
-                rtOp.DstReg = vAcc;
-                rtOp.SrcRegA = vAcc;
-                rtOp.SrcRegB = kInvalidReg;
-                rtOp.DataIndex = rtIdx;
-                rtOp.MaxLOD = node.MaxLOD;
-                prog->Ops.push_back(rtOp);
             }
         }
 
         {
             CompiledPoseOp outOp;
             outOp.Kind = CompiledPoseOpKind::OutputPose;
-            outOp.DstReg = vAcc;
-            outOp.SrcRegA = vAcc;
+            outOp.DstReg = graphAccReg;
+            outOp.SrcRegA = graphAccReg;
             outOp.SrcRegB = kInvalidReg;
             outOp.DataIndex = -1;
             outOp.MaxLOD = 255;
@@ -796,7 +1274,9 @@ namespace Kite {
         }
 
         prog->VirtualRegisterCount = nextVReg;
-        prog->RequiredPoseRegisters = std::max<uint32_t>(2u, AllocatePoseRegistersLinearScan(prog->Ops, nextVReg));
+        prog->RequiredPoseRegisters = std::max<uint32_t>(
+            2u,
+            AllocatePoseRegistersLinearScan(prog->Ops, nextVReg, &prog->BranchNodes, &prog->CachedPoseSlots));
 
         return prog;
     }

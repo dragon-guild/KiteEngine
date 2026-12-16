@@ -820,6 +820,15 @@ namespace Kite {
             if (!n.TargetRef.empty()) nBlock->SetString("targetRef", n.TargetRef);
             SetPreciseNumber(*nBlock, "graphPosition", n.GraphPosition);
             if (n.MaxLOD != 255) nBlock->SetUInt("maxLOD", n.MaxLOD);
+            if (!n.ParameterName.empty()) nBlock->SetString("parameterName", n.ParameterName);
+            if (!n.CacheName.empty()) nBlock->SetString("cacheName", n.CacheName);
+            if (n.BlendTimeSeconds > 0.0f) SetPreciseNumber(*nBlock, "blendTimeSeconds", n.BlendTimeSeconds);
+            if (!n.CaseRefs.empty()) {
+                nBlock->SetUInt("caseRefCount", static_cast<uint32_t>(n.CaseRefs.size()));
+                for (size_t ci = 0; ci < n.CaseRefs.size(); ++ci) {
+                    nBlock->SetString("caseRef_" + std::to_string(ci), n.CaseRefs[ci]);
+                }
+            }
             root->Children.push_back(nBlock);
         }
 
@@ -979,6 +988,16 @@ namespace Kite {
                 n.TargetRef = child->GetString("targetRef");
                 n.GraphPosition = child->GetVec2("graphPosition", glm::vec2(0.0f));
                 n.MaxLOD = static_cast<uint8_t>(std::min<uint32_t>(255u, child->GetUInt("maxLOD", 255u)));
+                n.ParameterName = child->GetString("parameterName");
+                n.CacheName = child->GetString("cacheName");
+                n.BlendTimeSeconds = child->GetFloat("blendTimeSeconds", 0.0f);
+                const uint32_t caseCount = std::min<uint32_t>(64u, child->GetUInt("caseRefCount", 0u));
+                if (caseCount > 0u) {
+                    n.CaseRefs.reserve(caseCount);
+                    for (uint32_t ci = 0; ci < caseCount; ++ci) {
+                        n.CaseRefs.push_back(child->GetString("caseRef_" + std::to_string(ci)));
+                    }
+                }
                 candidate.PoseGraphNodes.push_back(std::move(n));
             } else if (child->Type == "PoseGraphLink") {
                 PoseGraphLinkDefinition l;

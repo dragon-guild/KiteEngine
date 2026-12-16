@@ -156,7 +156,12 @@ namespace Kite {
         ApplyLocalBoneOverride = 7,
         OutputPose = 8,
         RuntimeRetarget = 9,
-        MotionMatch = 10
+        MotionMatch = 10,
+        BlendByBool = 11,
+        BlendByInt = 12,
+        SelectPoseByEnum = 13,
+        SaveCachedPose = 14,
+        UseCachedPose = 15
     };
 
     enum CompiledPoseOpFlags : uint8_t {
@@ -166,7 +171,9 @@ namespace Kite {
         PoseOpFlag_LayerContinuous = 1 << 2,
         PoseOpFlag_LayerAction = 1 << 3,
         PoseOpFlag_ComposeSlotAction = 1 << 4,
-        PoseOpFlag_RootMotionComp = 1 << 5
+        PoseOpFlag_RootMotionComp = 1 << 5,
+        PoseOpFlag_DirectClip = 1 << 6,
+        PoseOpFlag_GraphOverlay = 1 << 7
     };
 
     enum InlineProceduralOpMask : uint32_t {
@@ -201,6 +208,7 @@ namespace Kite {
         std::array<std::vector<float>, BlendSpace2D::MaxActiveSamples> BlendCurves;
         std::vector<glm::mat4> ScratchGlobals;
         std::vector<uint8_t> ActiveOps;
+        std::vector<uint8_t> DemandedRegs;
         RuntimeRetargetScratch RetargetScratch;
         uint32_t LastActiveOpCount = 0;
         uint32_t LastPrunedOpCount = 0;
@@ -287,6 +295,29 @@ namespace Kite {
         uint8_t MaxLOD = 255;
     };
 
+    struct CompiledPoseBranchNode {
+        int32_t ParameterIndex = -1;
+        AnimatorParameterType ExpectedType = AnimatorParameterType::Bool;
+        uint16_t FallbackReg = 0;
+        std::vector<uint16_t> CaseInputRegs;
+        uint8_t MaxLOD = 255;
+    };
+
+    struct CompiledCachedPoseSlot {
+        std::string Name;
+        uint16_t Reg = 0;
+        uint8_t MaxLOD = 255;
+    };
+
+    struct CompiledGraphBlendNode {
+        int32_t WeightParamIndex = -1;
+        float DefaultWeight = 1.0f;
+        int32_t MaskIndex = -1;
+        AnimationLayerMode Mode = AnimationLayerMode::Override;
+        AnimationPose ReferencePose;
+        uint8_t MaxLOD = 255;
+    };
+
     struct ControllerCompileExtras {
         std::unordered_map<std::string, std::shared_ptr<const RuntimeRetargetTable>> RuntimeRetargetTables;
         std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> RetargetSourceClips;
@@ -336,6 +367,9 @@ namespace Kite {
         std::unordered_map<std::string, uint32_t> CurveLookup;
 
         std::vector<CompiledRuntimeRetargetNode> RuntimeRetargetNodes;
+        std::vector<CompiledPoseBranchNode> BranchNodes;
+        std::vector<CompiledCachedPoseSlot> CachedPoseSlots;
+        std::vector<CompiledGraphBlendNode> GraphBlendNodes;
 
         std::vector<CompiledPoseOp> Ops;
         uint32_t InlineProceduralMask = InlineProc_None;
@@ -550,6 +584,9 @@ namespace Kite {
                                                         bool loop, float blendDuration, PoseEvalScratch& scratch);
         void StepMotionMatchingAndRetarget(float fixedDt, PoseEvalScratch& scratch);
         void ExecuteRuntimeRetargetOp(const CompiledPoseOp& op, PoseEvalScratch& scratch);
+        void PruneInactiveBranchProducers(PoseEvalScratch& scratch, uint8_t currentLOD) const;
+        bool ExecuteGraphPoseOp(const CompiledPoseOp& op, PoseEvalScratch& scratch, bool curvesOnly,
+                                const BoneLODPlan* lodPlan, const PoseEvalContext* evalContext);
         KITE_API void EmitClipEventsForSpan(int32_t clipIndex, double startTime, double advanceTime, bool loop,
                                    bool includeZeroBoundary, uint64_t playbackId, uint32_t layerIndex,
                                    float traversalOffset, bool fromAction);
@@ -615,6 +652,7 @@ namespace Kite {
         uint32_t m_MotionMatchJumpCount = 0;
         uint32_t m_MotionMatchSearchCount = 0;
 
+        double m_GraphTime = 0.0;
         uint32_t m_LastActiveOpCount = 0;
         uint32_t m_LastPrunedOpCount = 0;
 

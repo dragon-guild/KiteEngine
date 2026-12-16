@@ -278,6 +278,10 @@ namespace Kite {
         std::string TargetRef;
         glm::vec2 GraphPosition{ 0.0f };
         uint8_t MaxLOD = 255;
+        std::string ParameterName;
+        std::string CacheName;
+        float BlendTimeSeconds = 0.0f;
+        std::vector<std::string> CaseRefs;
     };
 
     struct PoseGraphLinkDefinition {
