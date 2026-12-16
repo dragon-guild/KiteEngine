@@ -3300,6 +3300,23 @@ add_test(
 )
 set_tests_properties(KiteM55ComposablePoseVMTests PROPERTIES LABELS "m55;animation;posevm;cpu" TIMEOUT 120)
 
+add_executable(KiteM55SyncAndMotionWarpTests
+    src/Test_M55SyncAndMotionWarp.cpp
+)
+target_link_libraries(KiteM55SyncAndMotionWarpTests PRIVATE Kite::Engine)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM55SyncAndMotionWarpTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM55SyncAndMotionWarpTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM55SyncAndMotionWarpTests
+    COMMAND KiteM55SyncAndMotionWarpTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM55SyncAndMotionWarpTests PROPERTIES LABELS "m55;animation;sync;motionwarp;cpu" TIMEOUT 120)
+
 add_executable(KiteGeometrySurfaceSteadyStateTests
     src/Test_GeometrySurfaceSteadyState.cpp
 )
