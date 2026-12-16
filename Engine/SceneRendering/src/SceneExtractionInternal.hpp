@@ -257,6 +257,7 @@ namespace Kite::Detail::SceneExtract {
         PersistentGrassBendMap Map;
         float LastSceneTime = -1.0f;
         bool Initialized = false;
+        bool HadStampsLastFrame = false;
     };
     PersistentGrassBendState& GetPersistentGrassBendState();
 

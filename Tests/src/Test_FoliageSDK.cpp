@@ -2,7 +2,9 @@
 #include <Windows.h>
 
 #include <Kite/AssetTypes.hpp>
+#include <Kite/AnimationComponents.hpp>
 #include <Kite/Components.hpp>
+#include <Kite/PhysicsComponents.hpp>
 #include <Kite/Entity.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/FoliageSpeciesAsset.hpp>
@@ -279,6 +281,79 @@ bool Test_PersistentGrassBendMapScrollAndRecovery() {
     }
     const glm::vec2 vSettled = map.SampleBilinear(11.0f, 10.0f);
     ok &= Check(glm::length(vSettled) < 1e-3f, "Grass bend decays to rest after extended recovery");
+    return ok;
+}
+
+bool Test_PhysicsEntityGrassBendExtraction() {
+    using namespace Kite;
+    bool ok = true;
+
+    Scene scene;
+    PerspectiveCamera cam(60.0f, 16.0f / 9.0f, 0.1f, 300.0f);
+    cam.SetPosition(glm::vec3(0.0f, 2.0f, 0.0f));
+
+    // Entity A: Dynamic Sphere rigid body at (3.0, 0.8, 4.0)
+    Entity sphereEnt = scene.CreateEntity("RollingSphere");
+    sphereEnt.AddComponent<TransformComponent>(glm::vec3(3.0f, 0.8f, 4.0f));
+    sphereEnt.AddComponent<RigidBody3D>(PhysicsBodyHandle{}, BodyMotionType::Dynamic);
+    sphereEnt.AddComponent<CollisionShape3D>(CollisionShapeType::Sphere, 0.8f);
+
+    // Entity B: Moving CharacterController at (-2.0, 1.0, 1.5)
+    Entity charEnt = scene.CreateEntity("Runner");
+    charEnt.AddComponent<TransformComponent>(glm::vec3(-2.0f, 1.0f, 1.5f));
+    auto& cc = charEnt.AddComponent<CharacterControllerComponent>();
+    cc.Settings.Radius = 0.4f;
+    cc.Velocity = glm::vec3(2.0f, 0.0f, 0.0f);
+    cc.IsGrounded = true;
+
+    // Entity C: Static ground Plane -> MUST be skipped
+    Entity floorEnt = scene.CreateEntity("GroundPlane");
+    floorEnt.AddComponent<TransformComponent>(glm::vec3(0.0f, 0.0f, 0.0f));
+    floorEnt.AddComponent<RigidBody3D>(PhysicsBodyHandle{}, BodyMotionType::Static);
+    floorEnt.AddComponent<CollisionShape3D>(CollisionShapeType::Plane, glm::vec3(50.0f, 0.1f, 50.0f));
+
+    // Entity D: Trigger Box -> MUST be skipped
+    Entity trigEnt = scene.CreateEntity("TriggerZone");
+    trigEnt.AddComponent<TransformComponent>(glm::vec3(1.0f, 0.5f, 1.0f));
+    trigEnt.AddComponent<RigidBody3D>(PhysicsBodyHandle{}, BodyMotionType::Dynamic);
+    auto& trigShape = trigEnt.AddComponent<CollisionShape3D>(CollisionShapeType::Box, glm::vec3(1.0f, 1.0f, 1.0f));
+    trigShape.IsTrigger = true;
+
+    SceneExtractionOptions opts{};
+    opts.CameraOverride = &cam;
+    opts.UpdateTransforms = true;
+    opts.ResolveResources = false;
+    opts.SceneTimeOverride = 1.0f;
+
+    const RenderWorld world = ExtractRenderWorld(scene, opts);
+    ok &= Check(world.FoliageBendStamps.size() == 2u,
+                "ExtractRenderWorld emits exactly 2 grass bend stamps (RigidBody Sphere + CharacterController), skipping Plane and Trigger");
+
+    bool foundSphere = false;
+    bool foundChar = false;
+    for (const auto& st : world.FoliageBendStamps) {
+        if (st.OwnerId == 0x50485953ull) {
+            foundSphere = true;
+            ok &= Check(st.Radius >= 1.0f && std::abs(st.Position.x - 3.0f) < 0.05f && std::abs(st.Position.z - 4.0f) < 0.05f,
+                        "Dynamic RigidBody Sphere stamp carries collider radius + world position");
+        } else if (st.OwnerId == 0x43484152ull) {
+            foundChar = true;
+            ok &= Check(st.Velocity.x > 1.5f && st.Strength >= 1.5f && st.Radius >= 0.75f,
+                        "CharacterController stamp carries velocity, strength, and expanded radius");
+        }
+    }
+    ok &= Check(foundSphere && foundChar, "Both RigidBody and CharacterController grass bend stamps emitted");
+
+    PersistentGrassBendMap map;
+    ok &= Check(map.Init(PersistentGrassBendMapDesc{}), "PersistentGrassBendMap init for physics stamp step");
+    map.Step(glm::vec2(0.0f, 0.0f), 0.016f, world.FoliageBendStamps, false);
+    const glm::vec2 bendSample = map.SampleBilinear(3.5f, 4.0f);
+    ok &= Check(bendSample.x > 0.25f, "Physics sphere stamp bends grass outward in +X direction");
+
+    map.Step(glm::vec2(0.0f, 0.0f), 2.0f, {}, false);
+    const glm::vec2 bendRecovered = map.SampleBilinear(3.5f, 4.0f);
+    ok &= Check(glm::length(bendRecovered) < glm::length(bendSample) * 0.25f,
+                "PersistentGrassBendMap springs grass back toward upright rest after physics body leaves");
     return ok;
 }
 
@@ -603,6 +678,7 @@ int main(int argc, char** argv) {
     } else {
         ok &= Test_PODLayoutAndSpeciesAsset();
         ok &= Test_PersistentGrassBendMapScrollAndRecovery();
+        ok &= Test_PhysicsEntityGrassBendExtraction();
         ok &= Test_SDKInstancingGatewayVfsAndTeardown();
     }
     Kite::JobSystem::Shutdown();

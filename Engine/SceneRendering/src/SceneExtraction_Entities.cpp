@@ -15,6 +15,8 @@
 #include <Kite/LightingComponents.hpp>
 #include <Kite/CameraComponents.hpp>
 #include <Kite/AnimationComponents.hpp>
+#include <Kite/PhysicsComponents.hpp>
+#include <Kite/PhysicsScene.hpp>
 #include <Kite/VFXComponents.hpp>
 #include <Kite/WindField.hpp>
 #include <Kite/WindRenderTypes.hpp>
@@ -434,6 +436,211 @@ namespace Kite::Detail::SceneExtract {
         }
     }
 
+    void AppendPhysicsGrassBendStamps(const Scene& scene,
+                                      const entt::registry& registry,
+                                      bool isGameplayView,
+                                      const PresentationMotionResolver& motionResolver,
+                                      float dtSeconds,
+                                      const glm::vec3& cameraPos,
+                                      float coverageMeters,
+                                      const std::vector<ExtensionInstancedBatch>& instBatches,
+                                      std::vector<RenderFoliageBendStamp>& outStamps) {
+        constexpr size_t kMaxPhysicsStamps = 128u;
+        if (outStamps.size() >= kMaxPhysicsStamps) {
+            return;
+        }
+        const float maxDistXZ = coverageMeters * 0.55f + 6.0f;
+        const float maxDistXZSq = maxDistXZ * maxDistXZ;
+        const glm::dvec3 originD = motionResolver.ApplyOrigin ? motionResolver.ViewOriginD : glm::dvec3(0.0);
+
+        bool hasFoliageBounds = false;
+        float foliageMinY = 0.0f;
+        float foliageMaxY = 0.0f;
+        for (const auto& ib : instBatches) {
+            if (!ib.Visible || ib.BoundsMax[1] < ib.BoundsMin[1]) {
+                continue;
+            }
+            const float minY = static_cast<float>(static_cast<double>(ib.BoundsMin[1]) - originD.y);
+            const float maxY = static_cast<float>(static_cast<double>(ib.BoundsMax[1]) - originD.y);
+            if (!hasFoliageBounds) {
+                foliageMinY = minY;
+                foliageMaxY = maxY;
+                hasFoliageBounds = true;
+            } else {
+                foliageMinY = std::min(foliageMinY, minY);
+                foliageMaxY = std::max(foliageMaxY, maxY);
+            }
+        }
+
+        auto accumulateColliderShape = [](CollisionShapeType shapeType,
+                                          const glm::vec3& halfExtent,
+                                          float shapeRadius,
+                                          float shapeHalfHeight,
+                                          uint8_t capsuleAxis,
+                                          const glm::vec3& offset,
+                                          bool isTrigger,
+                                          float sx,
+                                          float sy,
+                                          float sz,
+                                          float horizScale,
+                                          glm::vec3& outLocalCenter,
+                                          float& outRadius,
+                                          float& outHalfHeightY) -> bool {
+            if (isTrigger || shapeType == CollisionShapeType::Plane || shapeType == CollisionShapeType::Mesh) {
+                return false;
+            }
+            float r = 0.5f;
+            float hhY = 0.5f;
+            switch (shapeType) {
+                case CollisionShapeType::Box:
+                case CollisionShapeType::ConvexHull:
+                    r = glm::length(glm::vec2(halfExtent.x * sx, halfExtent.z * sz));
+                    hhY = halfExtent.y * sy;
+                    break;
+                case CollisionShapeType::Sphere:
+                    r = shapeRadius * horizScale;
+                    hhY = shapeRadius * sy;
+                    break;
+                case CollisionShapeType::Capsule:
+                    if (capsuleAxis == 0u || capsuleAxis == 2u) {
+                        r = (shapeHalfHeight + shapeRadius) * horizScale;
+                        hhY = shapeRadius * sy;
+                    } else {
+                        r = shapeRadius * horizScale;
+                        hhY = (shapeHalfHeight + shapeRadius) * sy;
+                    }
+                    break;
+                case CollisionShapeType::Cylinder:
+                case CollisionShapeType::Cone:
+                    r = shapeRadius * horizScale;
+                    hhY = shapeHalfHeight * sy;
+                    break;
+                default:
+                    return false;
+            }
+            outLocalCenter = offset;
+            outRadius = std::max(0.05f, r);
+            outHalfHeightY = std::max(0.05f, hhY);
+            return true;
+        };
+
+        PhysicsScene* phys = scene.GetPhysicsScene();
+        auto rbView = registry.view<RigidBody3D, TransformComponent>();
+        for (auto entity : rbView) {
+            if (outStamps.size() >= kMaxPhysicsStamps) {
+                break;
+            }
+            if (!IsEntityVisible(registry, entity, isGameplayView) ||
+                registry.all_of<CharacterControllerComponent>(entity)) {
+                continue;
+            }
+            const auto& rb = rbView.get<RigidBody3D>(entity);
+
+            glm::mat4 currMat(1.0f);
+            glm::mat4 prevMat(1.0f);
+            bool hasPrev = false;
+            motionResolver.ResolveMotion(entity, currMat, prevMat, hasPrev);
+
+            const float sx = std::max(glm::length(glm::vec3(currMat[0])), 1e-4f);
+            const float sy = std::max(glm::length(glm::vec3(currMat[1])), 1e-4f);
+            const float sz = std::max(glm::length(glm::vec3(currMat[2])), 1e-4f);
+            const float horizScale = std::max(sx, sz);
+
+            glm::vec3 localCenter(0.0f);
+            float radius = 0.0f;
+            float halfHeightY = 0.0f;
+            bool validShape = false;
+
+            if (const auto* cs = registry.try_get<CollisionShape3D>(entity)) {
+                validShape = accumulateColliderShape(
+                    cs->ShapeType, cs->HalfExtent, cs->Radius, cs->HalfHeight, cs->CapsuleAxis, cs->Offset,
+                    cs->IsTrigger, sx, sy, sz, horizScale, localCenter, radius, halfHeightY);
+            } else if (const auto* cc = registry.try_get<CompoundCollider3D>(entity); cc && !cc->SubShapes.empty()) {
+                for (const auto& sub : cc->SubShapes) {
+                    glm::vec3 subCenter(0.0f);
+                    float subR = 0.0f;
+                    float subHHY = 0.0f;
+                    if (!accumulateColliderShape(
+                            sub.ShapeType, sub.HalfExtent, sub.Radius, sub.HalfHeight, sub.CapsuleAxis, sub.Offset,
+                            sub.IsTrigger, sx, sy, sz, horizScale, subCenter, subR, subHHY)) {
+                        continue;
+                    }
+                    const float subReach = glm::length(glm::vec2(subCenter.x * sx, subCenter.z * sz)) + subR;
+                    if (!validShape) {
+                        radius = subReach;
+                        halfHeightY = std::abs(subCenter.y) * sy + subHHY;
+                        validShape = true;
+                    } else {
+                        radius = std::max(radius, subReach);
+                        halfHeightY = std::max(halfHeightY, std::abs(subCenter.y) * sy + subHHY);
+                    }
+                }
+            } else if (rb.MotionType != BodyMotionType::Static) {
+                radius = 0.55f * horizScale;
+                halfHeightY = 0.55f * sy;
+                validShape = true;
+            }
+
+            if (!validShape || (rb.MotionType == BodyMotionType::Static && radius > 6.0f)) {
+                continue;
+            }
+
+            const glm::vec3 worldPos = glm::vec3(currMat * glm::vec4(localCenter, 1.0f));
+            const glm::vec2 deltaXZ(worldPos.x - cameraPos.x, worldPos.z - cameraPos.z);
+            if (glm::dot(deltaXZ, deltaXZ) > maxDistXZSq) {
+                continue;
+            }
+            if (hasFoliageBounds &&
+                (worldPos.y - halfHeightY > foliageMaxY + 2.5f || worldPos.y + halfHeightY < foliageMinY - 2.0f)) {
+                continue;
+            }
+
+            glm::vec3 vel(0.0f);
+            if (phys && rb.RuntimeBodyID.IsValid() && phys->IsBodyInSimulation(rb.RuntimeBodyID)) {
+                vel = phys->GetLinearVelocity(rb.RuntimeBodyID);
+            } else if (hasPrev && dtSeconds > 1e-4f) {
+                vel = (glm::vec3(currMat[3]) - glm::vec3(prevMat[3])) / dtSeconds;
+            }
+
+            RenderFoliageBendStamp rbs;
+            rbs.OwnerId = 0x50485953ull; // "PHYS"
+            rbs.StampId = static_cast<uint64_t>(entt::to_integral(entity));
+            rbs.Position = worldPos;
+            rbs.Radius = std::clamp(radius + 0.25f, 0.35f, 6.0f);
+            rbs.Velocity = vel;
+            rbs.Strength = std::clamp(1.40f + glm::length(glm::vec2(vel.x, vel.z)) * 0.20f, 1.40f, 2.40f);
+            outStamps.push_back(rbs);
+        }
+
+        auto charView = registry.view<CharacterControllerComponent, TransformComponent>();
+        for (auto entity : charView) {
+            if (outStamps.size() >= kMaxPhysicsStamps) {
+                break;
+            }
+            if (!IsEntityVisible(registry, entity, isGameplayView)) {
+                continue;
+            }
+            const auto& cc = charView.get<CharacterControllerComponent>(entity);
+            const glm::vec3 worldPos = glm::vec3(motionResolver.ResolveWorld(entity)[3]);
+            const glm::vec2 deltaXZ(worldPos.x - cameraPos.x, worldPos.z - cameraPos.z);
+            if (glm::dot(deltaXZ, deltaXZ) > maxDistXZSq) {
+                continue;
+            }
+
+            RenderFoliageBendStamp rbs;
+            rbs.OwnerId = 0x43484152ull; // "CHAR"
+            rbs.StampId = static_cast<uint64_t>(entt::to_integral(entity));
+            rbs.Position = worldPos;
+            rbs.Radius = std::clamp(cc.Settings.Radius + 0.40f, 0.50f, 3.0f);
+            rbs.Velocity = cc.Velocity;
+            rbs.Strength = std::clamp(1.50f + glm::length(glm::vec2(cc.Velocity.x, cc.Velocity.z)) * 0.22f, 1.50f, 2.60f);
+            if (!cc.IsGrounded && cc.VerticalVelocity > 1.0f) {
+                rbs.Strength *= 0.35f;
+            }
+            outStamps.push_back(rbs);
+        }
+    }
+
     void ExtractProceduralAndFoliage(const Scene& scene,
                                      const SceneExtractionOptions& options,
                                      bool isGameplayView,
@@ -807,11 +1014,28 @@ namespace Kite::Detail::SceneExtract {
                 const float dt = (bendState.LastSceneTime >= 0.0f && world.SceneTime >= bendState.LastSceneTime)
                     ? std::min(0.25f, world.SceneTime - bendState.LastSceneTime)
                     : 0.0f;
+                const bool timeRewound = (bendState.LastSceneTime >= 0.0f && (world.SceneTime + 1e-4f) < bendState.LastSceneTime);
                 bendState.LastSceneTime = world.SceneTime;
+
+                AppendPhysicsGrassBendStamps(
+                    scene,
+                    registry,
+                    isGameplayView,
+                    motionResolver,
+                    dt,
+                    world.Camera.Position,
+                    bendState.Map.GetCoverageMeters(),
+                    instBatches,
+                    world.FoliageBendStamps);
+
+                if (timeRewound || (dt <= 0.0f && bendState.HadStampsLastFrame)) {
+                    bendState.Map.Reset();
+                }
                 bendState.Map.Step(glm::vec2(world.Camera.Position.x, world.Camera.Position.z),
                                    dt,
                                    world.FoliageBendStamps,
                                    canCreateGPU);
+                bendState.HadStampsLastFrame = !world.FoliageBendStamps.empty();
                 world.GrassBendMap.WorldOriginXZ = bendState.Map.GetWorldOriginXZ();
                 world.GrassBendMap.CoverageMeters = bendState.Map.GetCoverageMeters();
                 world.GrassBendMap.Resolution = bendState.Map.GetResolution();
