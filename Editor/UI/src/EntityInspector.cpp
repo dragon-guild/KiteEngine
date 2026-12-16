@@ -476,6 +476,15 @@ namespace Kite {
                 ++matchCount;
                 drawItem(desc);
             }
+            if (m_CustomAddComponentDrawer) {
+                int pluginMatches = 0;
+                const bool addedPlugin = m_CustomAddComponentDrawer(entity, searchQuery, &pluginMatches, false);
+                matchCount += pluginMatches;
+                if (addedPlugin) {
+                    m_ComponentSearchFilter[0] = '\0';
+                    ImGui::CloseCurrentPopup();
+                }
+            }
             if (matchCount == 0) ImGui::TextDisabled("No components match '%s'", searchQuery.c_str());
         } else {
             for (const auto& cat : categories) {
@@ -487,11 +496,14 @@ namespace Kite {
                     ImGui::EndMenu();
                 }
             }
-        }
-
-        if (m_CustomAddComponentDrawer) {
-            ImGui::Separator();
-            m_CustomAddComponentDrawer(entity);
+            if (m_CustomAddComponentDrawer) {
+                int pluginCount = 0;
+                const bool addedPlugin = m_CustomAddComponentDrawer(entity, {}, &pluginCount, !categories.empty());
+                if (addedPlugin) {
+                    m_ComponentSearchFilter[0] = '\0';
+                    ImGui::CloseCurrentPopup();
+                }
+            }
         }
 
         ImGui::EndPopup();

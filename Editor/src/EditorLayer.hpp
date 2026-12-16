@@ -593,8 +593,6 @@ private:
     bool m_ActivePluginToolCapturedViewport = false;
     std::uint64_t m_LastContextualSelectionUUID = 0ull;
     std::uint64_t m_SuppressedContextualModeEntityUUID = 0ull;
-    void DrawPluginCreateEntityMenuItems();
-    void SpawnPluginEntityTemplate(const Kite::RegisteredEntityTemplateInfo& tmpl);
     void SyncContextualViewportMode();
     bool m_PilotTransactionActive = false;
     bool m_ZKeyWasPressed = false;

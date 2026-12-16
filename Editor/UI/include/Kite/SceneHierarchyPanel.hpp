@@ -18,6 +18,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace Kite {
 
@@ -76,7 +77,9 @@ namespace Kite {
             m_OnOpenAnimationStudioCallback = std::move(callback);
         }
         void SetCustomComponentDrawer(std::function<void(Entity)> callback) { m_CustomComponentDrawer = callback; }
-        void SetCustomAddComponentDrawer(std::function<void(Entity)> callback) { m_CustomAddComponentDrawer = callback; }
+        void SetCustomAddComponentDrawer(std::function<bool(Entity, std::string_view, int*, bool)> callback) {
+            m_CustomAddComponentDrawer = std::move(callback);
+        }
         void SetCustomCreateEntityDrawer(std::function<void()> callback) { m_CustomCreateEntityDrawer = std::move(callback); }
         void SetCameraPilotCallbacks(std::function<bool(Entity)> isPiloting, std::function<void(Entity)> togglePilot) {
             m_IsPilotingCameraCallback = std::move(isPiloting);
@@ -192,7 +195,7 @@ namespace Kite {
         std::function<void(const std::filesystem::path&, const MaterialComponent*)> m_OnOpenFlatMaterialInStudioCallback;
         std::function<void(const std::filesystem::path&)> m_OnOpenAnimationStudioCallback;
         std::function<void(Entity)> m_CustomComponentDrawer;
-        std::function<void(Entity)> m_CustomAddComponentDrawer;
+        std::function<bool(Entity, std::string_view, int*, bool)> m_CustomAddComponentDrawer;
         std::function<void()> m_CustomCreateEntityDrawer;
         std::function<bool(Entity)> m_IsPilotingCameraCallback;
         std::function<void(Entity)> m_TogglePilotCameraCallback;

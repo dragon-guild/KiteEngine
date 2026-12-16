@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace Kite {
 
@@ -26,7 +27,10 @@ public:
                                  float rectX, float rectY, float rectW, float rectH,
                                  bool enabled);
     bool DrawComponents(Entity entity);
-    bool DrawAddComponents(Entity entity);
+    bool DrawAddComponents(Entity entity,
+                           std::string_view searchQuery = {},
+                           int* outVisibleCount = nullptr,
+                           bool drawLeadingSeparator = false);
 private:
     PluginServiceSession& m_Runtime;
     std::shared_ptr<State> m_State;

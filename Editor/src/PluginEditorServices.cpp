@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace Kite {
 namespace {
@@ -51,6 +52,86 @@ ImVec4 ToneToColor(SDK::EditorPanelTone tone) {
         case SDK::EditorPanelTone::Default:
         default:                            return EditorTheme::TextPrimary;
     }
+}
+
+bool ContainsIgnoreCase(std::string_view haystack, std::string_view needle) {
+    if (needle.empty()) return true;
+    auto it = std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(),
+                          [](char a, char b) {
+                              return std::tolower(static_cast<unsigned char>(a)) ==
+                                     std::tolower(static_cast<unsigned char>(b));
+                          });
+    return it != haystack.end();
+}
+
+std::string FormatPluginCategory(std::string_view typeId) {
+    const std::size_t slash = typeId.find('/');
+    if (slash == std::string_view::npos || slash == 0u) return "Plugins";
+    std::string_view ns = typeId.substr(0u, slash);
+    if (ns.size() >= 5u &&
+        std::tolower(static_cast<unsigned char>(ns[0])) == 'k' &&
+        std::tolower(static_cast<unsigned char>(ns[1])) == 'i' &&
+        std::tolower(static_cast<unsigned char>(ns[2])) == 't' &&
+        std::tolower(static_cast<unsigned char>(ns[3])) == 'e' &&
+        ns[4] == '.') {
+        ns.remove_prefix(5u);
+    }
+
+    std::string out;
+    out.reserve(ns.size());
+    bool startOfWord = true;
+    for (char ch : ns) {
+        const unsigned char uch = static_cast<unsigned char>(ch);
+        if (ch == '.' || ch == '_' || ch == '-' || std::isspace(uch)) {
+            if (!out.empty() && out.back() != ' ') out.push_back(' ');
+            startOfWord = true;
+            continue;
+        }
+        out.push_back(startOfWord
+            ? static_cast<char>(std::toupper(uch))
+            : static_cast<char>(std::tolower(uch)));
+        startOfWord = false;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out.empty() ? "Plugins" : out;
+}
+
+std::string FormatPluginComponentName(std::string_view typeId) {
+    const std::size_t slash = typeId.find('/');
+    const std::string_view raw = (slash != std::string_view::npos && slash + 1u < typeId.size())
+        ? typeId.substr(slash + 1u)
+        : typeId;
+    if (raw.empty()) return std::string(typeId);
+
+    std::string out;
+    out.reserve(raw.size() + 8u);
+    bool startOfWord = true;
+    for (std::size_t i = 0u; i < raw.size(); ++i) {
+        const char ch = raw[i];
+        const unsigned char uch = static_cast<unsigned char>(ch);
+        if (ch == '_' || ch == '-' || ch == '.' || std::isspace(uch)) {
+            if (!out.empty() && out.back() != ' ') out.push_back(' ');
+            startOfWord = true;
+            continue;
+        }
+        if (!startOfWord && !out.empty() && out.back() != ' ' && std::isupper(uch)) {
+            const unsigned char prev = static_cast<unsigned char>(raw[i - 1u]);
+            const bool nextIsLower = (i + 1u < raw.size()) &&
+                                     std::islower(static_cast<unsigned char>(raw[i + 1u]));
+            if (std::islower(prev) || std::isdigit(prev) || (std::isupper(prev) && nextIsLower)) {
+                out.push_back(' ');
+                startOfWord = true;
+            }
+        }
+        if (startOfWord && std::isalpha(uch)) {
+            out.push_back(static_cast<char>(std::toupper(uch)));
+        } else {
+            out.push_back(ch);
+        }
+        startOfWord = false;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out.empty() ? std::string(typeId) : out;
 }
 
 } // namespace
@@ -797,7 +878,8 @@ bool PluginEditorServices::DrawComponents(Entity entity) {
         auto* component = runtime.GetComponent(runtime.User, entry->Owner, ref, id.c_str());
         if (!component) continue;
         ImGui::PushID(id.c_str());
-        if (ImGui::CollapsingHeader(id.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+        const std::string headerTitle = FormatPluginComponentName(id);
+        if (ImGui::CollapsingHeader(headerTitle.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
             m_State->DrawingOwner = entry->Owner;
             Checked([&] {
                 entry->Draw(entry->User, ref, component);
@@ -813,18 +895,98 @@ bool PluginEditorServices::DrawComponents(Entity entity) {
     return m_State->Changed;
 }
 
-bool PluginEditorServices::DrawAddComponents(Entity entity) {
+bool PluginEditorServices::DrawAddComponents(Entity entity,
+                                             std::string_view searchQuery,
+                                             int* outVisibleCount,
+                                             bool drawLeadingSeparator) {
+    if (outVisibleCount) *outVisibleCount = 0;
     if (!m_State->Access() || !entity) return false;
     const auto entries = m_State->Inspectors;
     auto& runtime = m_Runtime.Services();
-    bool changed = false;
+    if (!runtime.GetComponent || !runtime.SetComponent) return false;
+
     const SDK::EntityRef ref{entity.GetSceneData()->GetInstanceId(), static_cast<std::uint64_t>(entity.GetUUID())};
+
+    struct PluginComponentItem {
+        std::string Id;
+        std::uint64_t Owner = 0u;
+        std::string Category;
+        std::string DisplayName;
+        bool AlreadyAdded = false;
+    };
+
+    std::vector<PluginComponentItem> items;
+    items.reserve(entries.size());
     for (const auto& [id, entry] : entries) {
-        if (!entry->Active || !Registry::OwnerIsActive(m_State->RegistryState, entry->Owner) || !runtime.GetComponent) {
+        if (!entry || !entry->Active || !Registry::OwnerIsActive(m_State->RegistryState, entry->Owner)) {
             continue;
         }
-        if (!runtime.GetComponent(runtime.User, entry->Owner, ref, id.c_str()) && ImGui::MenuItem(id.c_str())) {
-            changed |= runtime.SetComponent(runtime.User, entry->Owner, ref, id.c_str(), nullptr, 0);
+        items.push_back({
+            id,
+            entry->Owner,
+            FormatPluginCategory(id),
+            FormatPluginComponentName(id),
+            runtime.GetComponent(runtime.User, entry->Owner, ref, id.c_str()) != nullptr
+        });
+    }
+
+    std::sort(items.begin(), items.end(), [](const PluginComponentItem& a, const PluginComponentItem& b) {
+        if (a.Category != b.Category) return a.Category < b.Category;
+        if (a.DisplayName != b.DisplayName) return a.DisplayName < b.DisplayName;
+        return a.Id < b.Id;
+    });
+
+    bool changed = false;
+    auto drawItem = [&](const PluginComponentItem& item, const std::string& label) {
+        ImGui::PushID(item.Id.c_str());
+        if (item.AlreadyAdded) ImGui::BeginDisabled();
+        if (ImGui::MenuItem(label.c_str()) && !item.AlreadyAdded) {
+            changed |= runtime.SetComponent(runtime.User, item.Owner, ref, item.Id.c_str(), nullptr, 0);
+        }
+        if (item.AlreadyAdded) ImGui::EndDisabled();
+        ImGui::PopID();
+    };
+
+    if (!searchQuery.empty()) {
+        std::vector<const PluginComponentItem*> matches;
+        matches.reserve(items.size());
+        for (const auto& item : items) {
+            if (ContainsIgnoreCase(item.DisplayName, searchQuery) ||
+                ContainsIgnoreCase(item.Category, searchQuery) ||
+                ContainsIgnoreCase(item.Id, searchQuery)) {
+                matches.push_back(&item);
+            }
+        }
+        if (outVisibleCount) *outVisibleCount = static_cast<int>(matches.size());
+        if (matches.empty()) return false;
+        if (drawLeadingSeparator) ImGui::Separator();
+        for (const PluginComponentItem* item : matches) {
+            std::string label = item->DisplayName + " (" + item->Category + ")";
+            if (item->AlreadyAdded) label += " (Already added)";
+            drawItem(*item, label);
+        }
+        return changed;
+    }
+
+    if (outVisibleCount) *outVisibleCount = static_cast<int>(items.size());
+    if (items.empty()) return false;
+    if (drawLeadingSeparator) ImGui::Separator();
+
+    std::vector<std::string> categories;
+    for (const auto& item : items) {
+        if (categories.empty() || categories.back() != item.Category) {
+            categories.push_back(item.Category);
+        }
+    }
+    for (const auto& cat : categories) {
+        if (ImGui::BeginMenu(cat.c_str())) {
+            for (const auto& item : items) {
+                if (item.Category != cat) continue;
+                std::string label = item.DisplayName;
+                if (item.AlreadyAdded) label += " (Already added)";
+                drawItem(item, label);
+            }
+            ImGui::EndMenu();
         }
     }
     return changed;
