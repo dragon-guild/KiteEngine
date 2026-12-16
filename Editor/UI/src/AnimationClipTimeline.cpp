@@ -269,6 +269,39 @@ using namespace Kite::AnimationStudioInternal;
                 m_ClipDoc.UpdateSyncMarker(mk);
                 m_ClipPreviewRev = 0;
             }
+        } else if (ref.TrackKind == ClipTrackKind::MotionWarp) {
+            if (ref.KeyIndex >= def.MotionWarpWindows.size()) return;
+            MotionWarpWindowDefinition mw = def.MotionWarpWindows[ref.KeyIndex];
+            char winBuf[128]{};
+            std::snprintf(winBuf, sizeof(winBuf), "%s", mw.WindowName.c_str());
+            char tgtBuf[128]{};
+            std::snprintf(tgtBuf, sizeof(tgtBuf), "%s", mw.WarpTargetName.c_str());
+            bool changed = false;
+            if (ImGui::InputText("Window Name##SelMW", winBuf, sizeof(winBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                mw.WindowName = winBuf;
+                changed = true;
+            }
+            if (ImGui::InputText("Warp Target##SelMW", tgtBuf, sizeof(tgtBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                mw.WarpTargetName = tgtBuf;
+                changed = true;
+            }
+            changed |= ImGui::DragFloat("Start (s)##SelMW", &mw.StartTime, 0.01f, 0.0f, std::max(0.001f, def.Duration));
+            changed |= ImGui::DragFloat("End (s)##SelMW", &mw.EndTime, 0.01f, 0.0f, std::max(0.001f, def.Duration));
+            changed |= ImGui::Checkbox("Warp Translation##SelMW", &mw.WarpTranslation);
+            ImGui::SameLine();
+            changed |= ImGui::Checkbox("Warp Rotation##SelMW", &mw.WarpRotation);
+            changed |= ImGui::DragFloat("Max Speed##SelMW", &mw.MaxTranslationSpeed, 0.1f, 0.0f, 100.0f);
+            changed |= ImGui::DragFloat("Weight##SelMW", &mw.WarpWeight, 0.02f, 0.0f, 1.0f);
+            if (changed) {
+                mw.StartTime = std::clamp(mw.StartTime, 0.0f, std::max(0.0f, def.Duration));
+                mw.EndTime = std::clamp(mw.EndTime, mw.StartTime + 1e-3f, std::max(1e-3f, def.Duration));
+                m_ClipDoc.Modify("Edit MotionWarp Window", [&](AnimationClipDefinition& d) {
+                    if (ref.KeyIndex >= d.MotionWarpWindows.size()) return false;
+                    d.MotionWarpWindows[ref.KeyIndex] = mw;
+                    return true;
+                });
+                m_ClipPreviewRev = 0;
+            }
         }
     }
 
@@ -368,6 +401,25 @@ using namespace Kite::AnimationStudioInternal;
                 case ClipTrackKind::SyncMarker:
                     for (size_t i = 0; i < def.SyncMarkers.size(); ++i) drawKeyAt(i, def.SyncMarkers[i].Time, IM_COL32(95, 225, 130, 255));
                     break;
+                case ClipTrackKind::MotionWarp:
+                    for (size_t i = 0; i < def.MotionWarpWindows.size(); ++i) {
+                        const auto& mw = def.MotionWarpWindows[i];
+                        const float x0 = rulerMin.x + std::clamp(mw.StartTime / duration, 0.0f, 1.0f) * trackW;
+                        const float x1 = std::max(x0 + 6.0f, rulerMin.x + std::clamp(mw.EndTime / duration, 0.0f, 1.0f) * trackW);
+                        const ClipKeyRef ref{ ClipTrackKind::MotionWarp, "MotionWarp", i };
+                        const bool sel = std::find(m_SelectedKeys.begin(), m_SelectedKeys.end(), ref) != m_SelectedKeys.end();
+                        const ImU32 barCol = sel ? IM_COL32(255, 210, 60, 210) : IM_COL32(75, 195, 190, 175);
+                        dl->AddRectFilled(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), barCol, 3.0f);
+                        dl->AddRect(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), IM_COL32(14, 18, 24, 240), 3.0f);
+                        dl->AddText(ImVec2(x0 + 4.0f, ry0 + 4.0f), IM_COL32(15, 18, 22, 245), mw.WindowName.c_str());
+                        if (!m_ClipDragActive && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+                            io.MousePos.x >= x0 && io.MousePos.x <= x1 &&
+                            io.MousePos.y >= ry0 && io.MousePos.y <= ry1) {
+                            clickedAnyKey = true;
+                            SelectKey(ref, io.KeyCtrl);
+                        }
+                    }
+                    break;
                 case ClipTrackKind::FloatCurve:
                     if (const auto* c = FindConstCurve(def, rows[r].TrackName)) {
                         for (size_t i = 0; i < c->Keys.size(); ++i) drawKeyAt(i, c->Keys[i].TimeStamp, IM_COL32(90, 200, 255, 255));
@@ -450,6 +502,14 @@ using namespace Kite::AnimationStudioInternal;
                         mk.Name = m_NewMarkerNameBuf[0] ? m_NewMarkerNameBuf : "Sync";
                         mk.Time = tClick;
                         InsertSyncMarker(mk);
+                    } else if (row.Kind == ClipTrackKind::MotionWarp) {
+                        MotionWarpWindowDefinition mw;
+                        mw.Id = GenerateAnimationId();
+                        mw.WindowName = "WarpWindow";
+                        mw.WarpTargetName = "Target";
+                        mw.StartTime = tClick;
+                        mw.EndTime = std::min(duration, tClick + 0.25f);
+                        AddClipMotionWarpWindow(mw);
                     } else if (row.Kind == ClipTrackKind::Position) {
                         InsertPositionKey(row.TrackName, tClick, glm::vec3(0.0f));
                     } else if (row.Kind == ClipTrackKind::Rotation) {

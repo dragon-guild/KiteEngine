@@ -54,6 +54,9 @@ using namespace Kite::AnimationStudioInternal;
             case ClipTrackKind::SyncMarker:
                 for (size_t i = 0; i < def.SyncMarkers.size(); ++i) addIfInRange(i, def.SyncMarkers[i].Time);
                 break;
+            case ClipTrackKind::MotionWarp:
+                for (size_t i = 0; i < def.MotionWarpWindows.size(); ++i) addIfInRange(i, def.MotionWarpWindows[i].StartTime);
+                break;
             case ClipTrackKind::FloatCurve:
                 if (const auto* c = FindConstCurve(def, trackName)) {
                     for (size_t i = 0; i < c->Keys.size(); ++i) addIfInRange(i, c->Keys[i].TimeStamp);
@@ -589,6 +592,7 @@ using namespace Kite::AnimationStudioInternal;
         const bool ok = m_ClipDoc.Modify("Delete Keys", [&](AnimationClipDefinition& def) {
             std::vector<size_t> eventIdx;
             std::vector<size_t> markerIdx;
+            std::vector<size_t> warpIdx;
             std::unordered_map<std::string, std::vector<size_t>> curveIdx;
             std::unordered_map<std::string, std::vector<size_t>> posIdx, rotIdx, scaleIdx;
 
@@ -596,6 +600,7 @@ using namespace Kite::AnimationStudioInternal;
                 switch (ref.TrackKind) {
                     case ClipTrackKind::Event:      eventIdx.push_back(ref.KeyIndex); break;
                     case ClipTrackKind::SyncMarker: markerIdx.push_back(ref.KeyIndex); break;
+                    case ClipTrackKind::MotionWarp: warpIdx.push_back(ref.KeyIndex); break;
                     case ClipTrackKind::FloatCurve: curveIdx[ref.TrackName].push_back(ref.KeyIndex); break;
                     case ClipTrackKind::Position:   posIdx[ref.TrackName].push_back(ref.KeyIndex); break;
                     case ClipTrackKind::Rotation:   rotIdx[ref.TrackName].push_back(ref.KeyIndex); break;
@@ -605,6 +610,7 @@ using namespace Kite::AnimationStudioInternal;
 
             EraseKeysBySortedIndices(def.Events, std::move(eventIdx));
             EraseKeysBySortedIndices(def.SyncMarkers, std::move(markerIdx));
+            EraseKeysBySortedIndices(def.MotionWarpWindows, std::move(warpIdx));
             for (auto& [name, indices] : curveIdx) {
                 if (auto* c = FindMutableCurve(def, name)) {
                     EraseKeysBySortedIndices(c->Keys, std::move(indices));

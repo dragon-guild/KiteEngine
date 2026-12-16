@@ -326,6 +326,7 @@ namespace AnimationStudioInternal {
         std::vector<DopeSheetRow> rows;
         rows.push_back({ ClipTrackKind::Event, "Events", "Events" });
         rows.push_back({ ClipTrackKind::SyncMarker, "SyncMarkers", "SyncMarkers" });
+        rows.push_back({ ClipTrackKind::MotionWarp, "MotionWarp", "MotionWarp" });
         for (const auto& curve : def.Curves) {
             rows.push_back({ ClipTrackKind::FloatCurve, curve.Name, "Curve: " + curve.Name });
         }
@@ -374,6 +375,10 @@ namespace AnimationStudioInternal {
             case ClipTrackKind::SyncMarker:
                 if (ref.KeyIndex >= def.SyncMarkers.size()) return false;
                 outTime = def.SyncMarkers[ref.KeyIndex].Time;
+                return true;
+            case ClipTrackKind::MotionWarp:
+                if (ref.KeyIndex >= def.MotionWarpWindows.size()) return false;
+                outTime = def.MotionWarpWindows[ref.KeyIndex].StartTime;
                 return true;
             case ClipTrackKind::FloatCurve: {
                 const auto* c = FindConstCurve(def, ref.TrackName);
@@ -541,6 +546,16 @@ using namespace Kite::AnimationStudioInternal;
                     InsertSyncMarker(mk);
                 }
                 ImGui::SameLine();
+                if (ImGui::SmallButton("+ MotionWarp##Bar")) {
+                    MotionWarpWindowDefinition mw;
+                    mw.Id = GenerateAnimationId();
+                    mw.WindowName = "WarpWindow";
+                    mw.WarpTargetName = "Target";
+                    mw.StartTime = SnapTimeIfEnabled(m_PreviewTimeSeconds);
+                    mw.EndTime = std::min(std::max(0.05f, m_ClipDoc.GetDefinition().Duration), mw.StartTime + 0.25f);
+                    AddClipMotionWarpWindow(mw);
+                }
+                ImGui::SameLine();
                 ImGui::BeginDisabled(m_SelectedKeys.empty());
                 if (ImGui::SmallButton("Copy")) CopySelectedKeys();
                 ImGui::EndDisabled();
@@ -612,6 +627,8 @@ using namespace Kite::AnimationStudioInternal;
                 case AnimationStudioMode::Clip:       RenderClipMode(availH); break;
                 case AnimationStudioMode::Controller: RenderControllerMode(availH); break;
                 case AnimationStudioMode::Retarget:   RenderRetargetMode(availH); break;
+                case AnimationStudioMode::Montage:    RenderMontageMode(availH); break;
+                case AnimationStudioMode::RigGraph:   break;
             }
         }
     }

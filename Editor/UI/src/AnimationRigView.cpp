@@ -27,6 +27,8 @@ using namespace Kite::AnimationStudioInternal;
             canUndo = m_RetargetDoc.CanUndo();
             canRedo = m_RetargetDoc.CanRedo();
             activeDirty = m_RetargetDoc.IsDirty();
+        } else if (m_Mode == AnimationStudioMode::Montage) {
+            activeDirty = m_MontageDirty;
         }
 
         ImGui::BeginDisabled(!canUndo);
@@ -70,6 +72,7 @@ using namespace Kite::AnimationStudioInternal;
                     if (m_Mode == AnimationStudioMode::Clip) SaveClipDocumentAs(PathFromUtf8(picked));
                     else if (m_Mode == AnimationStudioMode::Controller) SaveControllerDocumentAs(PathFromUtf8(picked));
                     else if (m_Mode == AnimationStudioMode::Retarget) SaveRetargetDocumentAs(PathFromUtf8(picked));
+                    else if (m_Mode == AnimationStudioMode::Montage) SaveMontageDocumentAs(PathFromUtf8(picked));
                 }
             }
         }
@@ -82,6 +85,7 @@ using namespace Kite::AnimationStudioInternal;
                 if (m_Mode == AnimationStudioMode::Clip) SaveClipDocumentAs(PathFromUtf8(picked));
                 else if (m_Mode == AnimationStudioMode::Controller) SaveControllerDocumentAs(PathFromUtf8(picked));
                 else if (m_Mode == AnimationStudioMode::Retarget) SaveRetargetDocumentAs(PathFromUtf8(picked));
+                else if (m_Mode == AnimationStudioMode::Montage) SaveMontageDocumentAs(PathFromUtf8(picked));
             }
         }
         if (IsDirty()) {
@@ -91,16 +95,18 @@ using namespace Kite::AnimationStudioInternal;
             }
         }
 
-        // Top-right Unified Persona-Style Mode Switcher: Rig | Clip | Controller | Retarget
+        // Top-right Unified Persona-Style Mode Switcher: Rig | Clip | Controller | Retarget | Montage | RigGraph
         struct ModeBtn { AnimationStudioMode Mode; const char* Text; bool Dirty; };
-        const std::array<ModeBtn, 4> modes = {{
+        const std::array<ModeBtn, 6> modes = {{
             { AnimationStudioMode::Rig,        "Rig",        false },
             { AnimationStudioMode::Clip,       "Clip",       m_ClipDoc.IsDirty() },
             { AnimationStudioMode::Controller, "Controller", m_ControllerDoc.IsDirty() },
-            { AnimationStudioMode::Retarget,   "Retarget",   m_RetargetDoc.IsDirty() }
+            { AnimationStudioMode::Retarget,   "Retarget",   m_RetargetDoc.IsDirty() },
+            { AnimationStudioMode::Montage,    "Montage",    m_MontageDirty },
+            { AnimationStudioMode::RigGraph,   "RigGraph",   false }
         }};
 
-        float switcherWidth = 280.0f;
+        float switcherWidth = 420.0f;
         const float availW = ImGui::GetContentRegionAvail().x;
         if (availW > switcherWidth + 20.0f) {
             ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - switcherWidth);

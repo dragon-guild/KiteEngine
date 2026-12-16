@@ -2,6 +2,8 @@
 
 #include <Kite/AnimationClip.hpp>
 #include <Kite/AnimationDefinition.hpp>
+#include <Kite/AnimationMontage.hpp>
+#include <Kite/RigGraph.hpp>
 #include <Kite/AnimationEditorDocument.hpp>
 #include <Kite/AnimationResources.hpp>
 #include <Kite/AnimationRetargeter.hpp>
@@ -38,7 +40,9 @@ namespace Kite {
         Rig = 0,
         Clip = 1,
         Controller = 2,
-        Retarget = 3
+        Retarget = 3,
+        Montage = 4,
+        RigGraph = 5
     };
 
     enum class ClipTrackKind : uint8_t {
@@ -47,7 +51,8 @@ namespace Kite {
         Scale = 2,
         FloatCurve = 3,
         Event = 4,
-        SyncMarker = 5
+        SyncMarker = 5,
+        MotionWarp = 6
     };
 
     enum class ClipEditorSubView : uint8_t {
@@ -146,6 +151,7 @@ namespace Kite {
         void NewClipDocument(const std::string& name = "NewClip");
         void NewControllerDocument(const std::string& name = "NewController");
         void NewRetargetDocument(const std::string& name = "NewRetargetProfile");
+        void NewMontageDocument(const std::string& name = "NewMontage");
         bool OpenAsset(const std::filesystem::path& path, std::string* outError = nullptr);
         void ResetToUntitled();
 
@@ -174,7 +180,15 @@ namespace Kite {
         bool IsClipDirty() const noexcept { return m_ClipDoc.IsDirty(); }
         bool IsControllerDirty() const noexcept { return m_ControllerDoc.IsDirty(); }
         bool IsRetargetDirty() const noexcept { return m_RetargetDoc.IsDirty(); }
-        bool IsDirty() const noexcept { return IsClipDirty() || IsControllerDirty() || IsRetargetDirty(); }
+        bool IsMontageDirty() const noexcept { return m_MontageDirty; }
+        bool IsDirty() const noexcept { return IsClipDirty() || IsControllerDirty() || IsRetargetDirty() || IsMontageDirty(); }
+
+        AnimationMontageDefinition& MontageDefinition() noexcept { return m_MontageDef; }
+        const AnimationMontageDefinition& MontageDefinition() const noexcept { return m_MontageDef; }
+        bool AddMontageSection(const MontageSectionDefinition& sec, std::string* outError = nullptr);
+        bool AddMontageNotifyState(const AnimationNotifyStateDefinition& ns, std::string* outError = nullptr);
+        bool ResizeMontageNotifyState(size_t index, float newStart, float newEnd, std::string* outError = nullptr);
+        bool AddClipMotionWarpWindow(const MotionWarpWindowDefinition& mw, std::string* outError = nullptr);
 
         bool SaveActiveDocument(std::string* outError = nullptr);
         bool SaveAllDocuments(std::string* outError = nullptr);
@@ -187,6 +201,8 @@ namespace Kite {
         bool SaveRetargetDocument(std::string* outError = nullptr);
         bool SaveRetargetDocumentAs(const std::filesystem::path& path, std::string* outError = nullptr);
         bool DiscardRetargetChanges(std::string* outError = nullptr);
+        bool SaveMontageDocument(std::string* outError = nullptr);
+        bool SaveMontageDocumentAs(const std::filesystem::path& path, std::string* outError = nullptr);
         bool DiscardAllChanges(std::string* outError = nullptr);
         void RelocateCleanDocuments(const std::filesystem::path& oldAssets, const std::filesystem::path& newAssets);
 
@@ -474,6 +490,7 @@ namespace Kite {
         void RenderRetargetMappingsTab();
         void RenderRetargetAlignmentTab();
         void RenderRetargetDiagnosticsTab();
+        void RenderMontageMode(float height);
 
         void LoadRigFromReference(const std::string& skeletonRef, const std::string& ownerPath);
         void LoadSourceRigFromReference(const std::string& skeletonRef, const std::string& ownerPath);
@@ -532,6 +549,12 @@ namespace Kite {
         AnimationEditorDocument m_ClipDoc;
         AnimatorEditorDocument m_ControllerDoc;
         RetargetEditorDocument m_RetargetDoc;
+        AnimationMontageDefinition m_MontageDef;
+        std::filesystem::path m_MontagePath;
+        bool m_MontageDirty = false;
+        int m_SelectedMontageSectionIdx = -1;
+        int m_SelectedNotifyStateIdx = -1;
+        int m_SelectedWarpWindowIdx = -1;
         std::shared_ptr<const AnimationClip> m_CompiledPreviewClip;
         std::shared_ptr<const CompiledControllerProgram> m_ClipPreviewProgram;
         std::shared_ptr<Animator> m_ClipPreviewAnimator;

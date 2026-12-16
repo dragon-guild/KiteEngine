@@ -7,6 +7,7 @@ using namespace Kite::AnimationStudioInternal;
         m_ClipDoc.NewClip("NewClip");
         m_ControllerDoc.NewController("NewController");
         m_RetargetDoc.NewProfile("NewRetargetProfile");
+        NewMontageDocument("NewMontage");
     }
 
     AnimationStudioPanel::~AnimationStudioPanel() {
@@ -19,6 +20,8 @@ using namespace Kite::AnimationStudioInternal;
             case AnimationStudioMode::Clip:       return "Clip";
             case AnimationStudioMode::Controller: return "Controller";
             case AnimationStudioMode::Retarget:   return "Retarget";
+            case AnimationStudioMode::Montage:    return "Montage";
+            case AnimationStudioMode::RigGraph:   return "RigGraph";
         }
         return "Rig";
     }
@@ -34,6 +37,10 @@ using namespace Kite::AnimationStudioInternal;
                 return AnimationStudioMode::Controller;
             case AssetKind::AnimationRetargetProfile:
                 return AnimationStudioMode::Retarget;
+            case AssetKind::AnimationMontage:
+                return AnimationStudioMode::Montage;
+            case AssetKind::AnimationRigGraph:
+                return AnimationStudioMode::RigGraph;
             default:
                 return std::nullopt;
         }
@@ -629,6 +636,29 @@ using namespace Kite::AnimationStudioInternal;
                 m_StatusBanner = "Opened Retarget Profile: " + m_RetargetDoc.GetDefinition().Name;
                 return true;
             }
+            case AssetKind::AnimationMontage: {
+                AnimationMontageDefinition mDef;
+                std::string err;
+                if (!AnimationAssetCodec::LoadAnimationMontage(resolvedStr, mDef, &err)) {
+                    if (outError) *outError = err;
+                    m_StatusBanner = err;
+                    m_StatusIsError = true;
+                    return false;
+                }
+                m_MontageDef = std::move(mDef);
+                m_MontagePath = resolved;
+                m_MontageDirty = false;
+                m_SelectedMontageSectionIdx = m_MontageDef.Sections.empty() ? -1 : 0;
+                m_SelectedNotifyStateIdx = m_MontageDef.NotifyStates.empty() ? -1 : 0;
+                m_SelectedWarpWindowIdx = m_MontageDef.MotionWarpWindows.empty() ? -1 : 0;
+                LoadRigFromReference(m_MontageDef.SkeletonRef, resolvedStr);
+                SetMode(AnimationStudioMode::Montage);
+                if (m_PreviewSceneDirty || !m_PreviewScene) {
+                    RebuildPreviewScene();
+                }
+                m_StatusBanner = "Opened Animation Montage: " + m_MontageDef.Name;
+                return true;
+            }
             default:
                 return false;
         }
@@ -670,6 +700,10 @@ using namespace Kite::AnimationStudioInternal;
                 return m_ControllerDoc.GetFilePath().empty() ? std::nullopt : std::optional<std::filesystem::path>(PathFromUtf8(m_ControllerDoc.GetFilePath()));
             case AnimationStudioMode::Retarget:
                 return m_RetargetDoc.GetFilePath().empty() ? std::nullopt : std::optional<std::filesystem::path>(PathFromUtf8(m_RetargetDoc.GetFilePath()));
+            case AnimationStudioMode::Montage:
+                return m_MontagePath.empty() ? std::nullopt : std::optional<std::filesystem::path>(m_MontagePath);
+            case AnimationStudioMode::RigGraph:
+                return std::nullopt;
         }
         return std::nullopt;
     }
@@ -842,6 +876,7 @@ using namespace Kite::AnimationStudioInternal;
             case AnimationStudioMode::Clip:       return SaveClipDocument(outError);
             case AnimationStudioMode::Controller: return SaveControllerDocument(outError);
             case AnimationStudioMode::Retarget:   return SaveRetargetDocument(outError);
+            case AnimationStudioMode::Montage:    return SaveMontageDocument(outError);
             case AnimationStudioMode::Rig:
             default:
                 return SaveAllDocuments(outError);
@@ -852,6 +887,7 @@ using namespace Kite::AnimationStudioInternal;
         if (IsClipDirty() && !SaveClipDocument(outError)) return false;
         if (IsControllerDirty() && !SaveControllerDocument(outError)) return false;
         if (IsRetargetDirty() && !SaveRetargetDocument(outError)) return false;
+        if (IsMontageDirty() && !SaveMontageDocument(outError)) return false;
         return true;
     }
 
