@@ -383,6 +383,58 @@ namespace {
             return true;
         }
 
+        auto mapInlineProcedural = [&](CompiledPoseOpKind& outKind, uint32_t& outMaskBit) -> bool {
+            if (nt == "ApplyLocomotionWarping" || nt == "LocomotionWarping") {
+                outKind = CompiledPoseOpKind::ApplyLocomotionWarping;
+                outMaskBit = InlineProc_LocomotionWarping;
+                return true;
+            }
+            if (nt == "ApplyFootIK" || nt == "FootIK") {
+                outKind = CompiledPoseOpKind::ApplyFootIK;
+                outMaskBit = InlineProc_FootIK;
+                return true;
+            }
+            if (nt == "ApplyLookAtIK" || nt == "LookAtIK") {
+                outKind = CompiledPoseOpKind::ApplyLookAtIK;
+                outMaskBit = InlineProc_LookAtIK;
+                return true;
+            }
+            if (nt == "ApplyHandIK" || nt == "HandIK") {
+                outKind = CompiledPoseOpKind::ApplyHandIK;
+                outMaskBit = InlineProc_HandIK;
+                return true;
+            }
+            if (nt == "ApplyChainIK" || nt == "ChainIK") {
+                outKind = CompiledPoseOpKind::ApplyChainIK;
+                outMaskBit = InlineProc_ChainIK;
+                return true;
+            }
+            if (nt == "ApplySpringBones" || nt == "SpringBones") {
+                outKind = CompiledPoseOpKind::ApplySpringBones;
+                outMaskBit = InlineProc_SpringBones;
+                return true;
+            }
+            return false;
+        };
+
+        CompiledPoseOpKind procKind{};
+        uint32_t procMaskBit = 0u;
+        if (mapInlineProcedural(procKind, procMaskBit)) {
+            const uint16_t srcReg = lookupPin({ "Input", "Pose", "Base", "" }, primaryInReg);
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+            outProgram.InlineProceduralMask |= procMaskBit;
+            CompiledPoseOp procOp;
+            procOp.Kind = procKind;
+            procOp.DstReg = dstReg;
+            procOp.SrcRegA = srcReg;
+            procOp.SrcRegB = kInvalidPoseReg;
+            procOp.DataIndex = static_cast<int32_t>(nodeIdx);
+            procOp.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(procOp);
+            outNodeReg = dstReg;
+            return true;
+        }
+
         return fail("Unsupported PoseGraph node type '" + nt + "' on node '" + node.Name + "'");
     }
 

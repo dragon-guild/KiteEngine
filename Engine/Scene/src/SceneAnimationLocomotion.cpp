@@ -88,6 +88,11 @@ namespace Kite::SceneAnimationDetail {
             auto& ac = registry.get<AnimatorComponent>(entityID);
             auto& lw = registry.get<LocomotionWarpingComponent>(entityID);
 
+            const auto prog = ac.AnimatorInstance ? ac.AnimatorInstance->GetCompiledProgram() : nullptr;
+            if (prog && prog->HasInlineProceduralStage(InlineProc_LocomotionWarping)) {
+                continue;
+            }
+
             const bool activeEntity = IsEntityActive(registry, entityID, isRuntime);
             const bool ragdollFull = SceneRagdollBridge::IsEntityDrivenByFullRagdoll(scene, entityID);
             const bool validAnim = ac.Playing && ac.AnimatorInstance && ac.AnimatorInstance->GetSkeleton();

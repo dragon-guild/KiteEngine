@@ -5,7 +5,12 @@
 #include <Kite/WindField.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/JobSystem.hpp>
+#include <Kite/NavigationComponents.hpp>
+#include <Kite/PhysicsComponents.hpp>
+#include <Kite/PhysicsJoltInterop.hpp>
+#include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/ScenePhysicsQueries.hpp>
 #include <Kite/SceneRagdollBridge.hpp>
 
 #include <algorithm>
@@ -96,6 +101,81 @@ namespace Kite::SceneAnimationDetail {
             outWorldPosD = ReadSyncedEntityWorldTranslationD(scene, static_cast<entt::entity>(targetEnt), targetWorld);
             outWorldRot = ExtractUnitRotationOrIdentity(targetWorld);
             return true;
+        }
+
+        void ResolveHandTargetsForEntity(SceneData& scene,
+                                         const HandIKComponent& handIK,
+                                         const glm::dvec3& actorWorldPosD,
+                                         const glm::dmat3& invActorLinearD,
+                                         const glm::quat& invActorWorldRot,
+                                         std::vector<HandIKTargetInput>& outTargets) {
+            const size_t chainCount = handIK.Chains.size();
+            outTargets.resize(chainCount);
+            for (size_t i = 0u; i < chainCount; ++i) {
+                HandIKTargetInput& dst = outTargets[i];
+                const bool explicitActive = (i < handIK.TargetActives.size()) ? (handIK.TargetActives[i] != 0u) : false;
+
+                glm::dvec3 targetWorldD = (i < handIK.TargetWorldPositionsD.size())
+                    ? handIK.TargetWorldPositionsD[i]
+                    : glm::dvec3(0.0);
+                glm::quat targetWorldRot = (i < handIK.TargetWorldRotations.size())
+                    ? handIK.TargetWorldRotations[i]
+                    : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+
+                const UUID targetUUID = (i < handIK.TargetEntityUUIDs.size()) ? handIK.TargetEntityUUIDs[i] : UUID{ 0 };
+                const bool resolvedTarget = ResolveEntityTargetPose(scene, targetUUID, targetWorldD, targetWorldRot);
+
+                dst.Active = explicitActive || resolvedTarget;
+                dst.TargetActorLocalPos = WorldDoubleToActorLocal(targetWorldD, actorWorldPosD, invActorLinearD);
+                dst.TargetActorLocalRot = glm::normalize(invActorWorldRot * targetWorldRot);
+
+                const bool explicitPole = (i < handIK.HasPoleWorldPositions.size()) && (handIK.HasPoleWorldPositions[i] != 0u);
+                glm::dvec3 poleWorldD = (i < handIK.PoleWorldPositionsD.size())
+                    ? handIK.PoleWorldPositionsD[i]
+                    : glm::dvec3(0.0);
+                glm::quat unusedPoleRot(1.0f, 0.0f, 0.0f, 0.0f);
+                const UUID poleUUID = (i < handIK.PoleEntityUUIDs.size()) ? handIK.PoleEntityUUIDs[i] : UUID{ 0 };
+                const bool resolvedPole = ResolveEntityTargetPose(scene, poleUUID, poleWorldD, unusedPoleRot);
+                dst.HasPoleTarget = explicitPole || resolvedPole;
+                if (dst.HasPoleTarget) {
+                    dst.PoleActorLocalPos = WorldDoubleToActorLocal(poleWorldD, actorWorldPosD, invActorLinearD);
+                }
+            }
+        }
+
+        void ResolveChainTargetsForEntity(SceneData& scene,
+                                          const ChainIKComponent& chainIK,
+                                          const glm::dvec3& actorWorldPosD,
+                                          const glm::dmat3& invActorLinearD,
+                                          std::vector<ChainIKTargetInput>& outTargets) {
+            const size_t chainCount = chainIK.Chains.size();
+            outTargets.resize(chainCount);
+            for (size_t i = 0u; i < chainCount; ++i) {
+                ChainIKTargetInput& dst = outTargets[i];
+                const bool explicitActive = (i < chainIK.TargetActives.size()) ? (chainIK.TargetActives[i] != 0u) : false;
+
+                glm::dvec3 targetWorldD = (i < chainIK.TargetWorldPositionsD.size())
+                    ? chainIK.TargetWorldPositionsD[i]
+                    : glm::dvec3(0.0);
+                glm::quat unusedTargetRot(1.0f, 0.0f, 0.0f, 0.0f);
+                const UUID targetUUID = (i < chainIK.TargetEntityUUIDs.size()) ? chainIK.TargetEntityUUIDs[i] : UUID{ 0 };
+                const bool resolvedTarget = ResolveEntityTargetPose(scene, targetUUID, targetWorldD, unusedTargetRot);
+
+                dst.Active = explicitActive || resolvedTarget;
+                dst.TargetActorLocalPos = WorldDoubleToActorLocal(targetWorldD, actorWorldPosD, invActorLinearD);
+
+                const bool explicitPole = (i < chainIK.HasPoleWorldPositions.size()) && (chainIK.HasPoleWorldPositions[i] != 0u);
+                glm::dvec3 poleWorldD = (i < chainIK.PoleWorldPositionsD.size())
+                    ? chainIK.PoleWorldPositionsD[i]
+                    : glm::dvec3(0.0);
+                glm::quat unusedPoleRot(1.0f, 0.0f, 0.0f, 0.0f);
+                const UUID poleUUID = (i < chainIK.PoleEntityUUIDs.size()) ? chainIK.PoleEntityUUIDs[i] : UUID{ 0 };
+                const bool resolvedPole = ResolveEntityTargetPose(scene, poleUUID, poleWorldD, unusedPoleRot);
+                dst.HasPoleTarget = explicitPole || resolvedPole;
+                if (dst.HasPoleTarget) {
+                    dst.PoleActorLocalPos = WorldDoubleToActorLocal(poleWorldD, actorWorldPosD, invActorLinearD);
+                }
+            }
         }
 
         void ExecuteWorkItem(ProceduralIKWorkItem& item,
@@ -249,25 +329,31 @@ namespace Kite::SceneAnimationDetail {
                 continue;
             }
 
-            const bool runLookAt = lookAt && lookAt->Enabled && lookAt->Config.Enabled;
-            const bool runHandIK = handIK && handIK->Enabled && !handIK->Chains.empty();
-            const bool runChainIK = chainIK && chainIK->Enabled && !chainIK->Chains.empty();
-            const bool runSpring = springBone && springBone->Enabled &&
+            const auto prog = ac.AnimatorInstance ? ac.AnimatorInstance->GetCompiledProgram() : nullptr;
+            const bool inlineLookAt = prog && prog->HasInlineProceduralStage(InlineProc_LookAtIK);
+            const bool inlineHandIK = prog && prog->HasInlineProceduralStage(InlineProc_HandIK);
+            const bool inlineChainIK = prog && prog->HasInlineProceduralStage(InlineProc_ChainIK);
+            const bool inlineSpring = prog && prog->HasInlineProceduralStage(InlineProc_SpringBones);
+
+            const bool runLookAt = !inlineLookAt && lookAt && lookAt->Enabled && lookAt->Config.Enabled;
+            const bool runHandIK = !inlineHandIK && handIK && handIK->Enabled && !handIK->Chains.empty();
+            const bool runChainIK = !inlineChainIK && chainIK && chainIK->Enabled && !chainIK->Chains.empty();
+            const bool runSpring = !inlineSpring && springBone && springBone->Enabled &&
                                    springBone->Config.Enabled && !springBone->Config.Joints.empty();
 
-            if (lookAt && !runLookAt) {
+            if (lookAt && !inlineLookAt && !runLookAt) {
                 lookAt->RuntimeState.Reset();
                 lookAt->Diagnostic.clear();
             }
-            if (handIK && !runHandIK) {
+            if (handIK && !inlineHandIK && !runHandIK) {
                 handIK->RuntimeState.Reset();
                 handIK->Diagnostic.clear();
             }
-            if (chainIK && !runChainIK) {
+            if (chainIK && !inlineChainIK && !runChainIK) {
                 chainIK->RuntimeState.Reset();
                 chainIK->Diagnostic.clear();
             }
-            if (springBone && !runSpring) {
+            if (springBone && !inlineSpring && !runSpring) {
                 springBone->RuntimeState.Reset();
                 springBone->Diagnostic.clear();
             }
@@ -296,70 +382,12 @@ namespace Kite::SceneAnimationDetail {
 
             if (runHandIK) {
                 item.HandIK = handIK;
-                const size_t chainCount = handIK->Chains.size();
-                item.HandTargets.resize(chainCount);
-                for (size_t i = 0u; i < chainCount; ++i) {
-                    HandIKTargetInput& dst = item.HandTargets[i];
-                    const bool explicitActive = (i < handIK->TargetActives.size()) ? (handIK->TargetActives[i] != 0u) : false;
-
-                    glm::dvec3 targetWorldD = (i < handIK->TargetWorldPositionsD.size())
-                        ? handIK->TargetWorldPositionsD[i]
-                        : glm::dvec3(0.0);
-                    glm::quat targetWorldRot = (i < handIK->TargetWorldRotations.size())
-                        ? handIK->TargetWorldRotations[i]
-                        : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-
-                    const UUID targetUUID = (i < handIK->TargetEntityUUIDs.size()) ? handIK->TargetEntityUUIDs[i] : UUID{ 0 };
-                    const bool resolvedTarget = ResolveEntityTargetPose(scene, targetUUID, targetWorldD, targetWorldRot);
-
-                    dst.Active = explicitActive || resolvedTarget;
-                    dst.TargetActorLocalPos = WorldDoubleToActorLocal(targetWorldD, actorWorldPosD, invActorLinearD);
-                    dst.TargetActorLocalRot = glm::normalize(invActorWorldRot * targetWorldRot);
-
-                    const bool explicitPole = (i < handIK->HasPoleWorldPositions.size()) && (handIK->HasPoleWorldPositions[i] != 0u);
-                    glm::dvec3 poleWorldD = (i < handIK->PoleWorldPositionsD.size())
-                        ? handIK->PoleWorldPositionsD[i]
-                        : glm::dvec3(0.0);
-                    glm::quat unusedPoleRot(1.0f, 0.0f, 0.0f, 0.0f);
-                    const UUID poleUUID = (i < handIK->PoleEntityUUIDs.size()) ? handIK->PoleEntityUUIDs[i] : UUID{ 0 };
-                    const bool resolvedPole = ResolveEntityTargetPose(scene, poleUUID, poleWorldD, unusedPoleRot);
-                    dst.HasPoleTarget = explicitPole || resolvedPole;
-                    if (dst.HasPoleTarget) {
-                        dst.PoleActorLocalPos = WorldDoubleToActorLocal(poleWorldD, actorWorldPosD, invActorLinearD);
-                    }
-                }
+                ResolveHandTargetsForEntity(scene, *handIK, actorWorldPosD, invActorLinearD, invActorWorldRot, item.HandTargets);
             }
 
             if (runChainIK) {
                 item.ChainIK = chainIK;
-                const size_t chainCount = chainIK->Chains.size();
-                item.ChainTargets.resize(chainCount);
-                for (size_t i = 0u; i < chainCount; ++i) {
-                    ChainIKTargetInput& dst = item.ChainTargets[i];
-                    const bool explicitActive = (i < chainIK->TargetActives.size()) ? (chainIK->TargetActives[i] != 0u) : false;
-
-                    glm::dvec3 targetWorldD = (i < chainIK->TargetWorldPositionsD.size())
-                        ? chainIK->TargetWorldPositionsD[i]
-                        : glm::dvec3(0.0);
-                    glm::quat unusedTargetRot(1.0f, 0.0f, 0.0f, 0.0f);
-                    const UUID targetUUID = (i < chainIK->TargetEntityUUIDs.size()) ? chainIK->TargetEntityUUIDs[i] : UUID{ 0 };
-                    const bool resolvedTarget = ResolveEntityTargetPose(scene, targetUUID, targetWorldD, unusedTargetRot);
-
-                    dst.Active = explicitActive || resolvedTarget;
-                    dst.TargetActorLocalPos = WorldDoubleToActorLocal(targetWorldD, actorWorldPosD, invActorLinearD);
-
-                    const bool explicitPole = (i < chainIK->HasPoleWorldPositions.size()) && (chainIK->HasPoleWorldPositions[i] != 0u);
-                    glm::dvec3 poleWorldD = (i < chainIK->PoleWorldPositionsD.size())
-                        ? chainIK->PoleWorldPositionsD[i]
-                        : glm::dvec3(0.0);
-                    glm::quat unusedPoleRot(1.0f, 0.0f, 0.0f, 0.0f);
-                    const UUID poleUUID = (i < chainIK->PoleEntityUUIDs.size()) ? chainIK->PoleEntityUUIDs[i] : UUID{ 0 };
-                    const bool resolvedPole = ResolveEntityTargetPose(scene, poleUUID, poleWorldD, unusedPoleRot);
-                    dst.HasPoleTarget = explicitPole || resolvedPole;
-                    if (dst.HasPoleTarget) {
-                        dst.PoleActorLocalPos = WorldDoubleToActorLocal(poleWorldD, actorWorldPosD, invActorLinearD);
-                    }
-                }
+                ResolveChainTargetsForEntity(scene, *chainIK, actorWorldPosD, invActorLinearD, item.ChainTargets);
             }
 
             if (runSpring) {
@@ -388,6 +416,180 @@ namespace Kite::SceneAnimationDetail {
         } else {
             for (uint32_t i = 0u; i < itemCount; ++i) {
                 ExecuteWorkItem(workItems[i], dt, windField, windSimTime);
+            }
+        }
+    }
+
+    AnimationIKSolver::ContactTraceFn MakeFootContactTraceFn(const PhysicsScene* physicsScene,
+                                                              const std::vector<PhysicsBodyHandle>* ignoredBodies) {
+        if (!physicsScene) {
+            return {};
+        }
+        return [physicsScene, ignoredBodies](const TwoBoneIKChainConfig& chain,
+                                             const glm::vec3& rayOriginWorld,
+                                             const glm::vec3& rayDirWorld,
+                                             float maxDistance,
+                                             FootContactSample& outSample) -> bool {
+            PhysicsQueryFilter footFilter;
+            footFilter.TriggerMode = QueryTriggerMode::Ignore;
+            if (ignoredBodies) {
+                footFilter.IgnoreBodies = *ignoredBodies;
+            }
+            RayCastHit hit{};
+            const bool hasHit = chain.SphereRadius > 1e-4f
+                ? physicsScene->SphereCast(rayOriginWorld, chain.SphereRadius, rayDirWorld, maxDistance, hit, footFilter)
+                : physicsScene->CastRay(rayOriginWorld, rayDirWorld, maxDistance, hit, footFilter);
+            if (!hasHit) {
+                return false;
+            }
+            outSample.HasHit = true;
+            outSample.ContactWorldPoint = hit.Position;
+            outSample.ContactWorldNormal = glm::length(hit.Normal) > 1e-5f
+                ? glm::normalize(hit.Normal)
+                : glm::vec3(0.0f, 1.0f, 0.0f);
+            return true;
+        };
+    }
+
+    void PrepareInlinePoseEvalBundles(SceneData& scene,
+                                      const PhysicsScene* physicsScene,
+                                      float dt,
+                                      bool isRuntime,
+                                      const std::vector<entt::entity>& playableActors,
+                                      std::vector<InlinePoseContextBundle>& outBundles) {
+        outBundles.clear();
+        auto& registry = scene.GetRegistry();
+
+        bool anyInline = false;
+        for (entt::entity entityID : playableActors) {
+            const auto& ac = registry.get<AnimatorComponent>(entityID);
+            const auto prog = ac.AnimatorInstance ? ac.AnimatorInstance->GetCompiledProgram() : nullptr;
+            if (prog && prog->HasInlineProceduralOps()) {
+                anyInline = true;
+                break;
+            }
+        }
+        if (!anyInline) {
+            return;
+        }
+
+        // Pre-allocate exact capacity up front so span/pointer captures inside each bundle remain stable.
+        outBundles.resize(playableActors.size());
+        const Scene* runtimeScene = scene.GetRuntimeScene();
+        const WindField* windField = runtimeScene ? &runtimeScene->GetWindField() : nullptr;
+        const double windSimTime = runtimeScene ? runtimeScene->GetDeterministicSimTimeSeconds() : 0.0;
+
+        for (size_t idx = 0u; idx < playableActors.size(); ++idx) {
+            const entt::entity entityID = playableActors[idx];
+            auto& ac = registry.get<AnimatorComponent>(entityID);
+            const auto prog = ac.AnimatorInstance ? ac.AnimatorInstance->GetCompiledProgram() : nullptr;
+            if (!prog || !prog->HasInlineProceduralOps() ||
+                !IsEntityActive(registry, entityID, isRuntime) ||
+                SceneRagdollBridge::IsEntityDrivenByFullRagdoll(scene, entityID)) {
+                continue;
+            }
+
+            InlinePoseContextBundle& bundle = outBundles[idx];
+            bundle.Active = true;
+            bundle.Context.FixedDt = dt;
+            bundle.Context.WorldTimeSeconds = windSimTime;
+
+            glm::mat4 actorWorld(1.0f);
+            const glm::dvec3 actorWorldPosD = ReadSyncedEntityWorldTranslationD(scene, entityID, actorWorld);
+            const glm::dmat3 invActorLinearD = ComputeSafeInverseLinearD(actorWorld);
+            const glm::quat actorWorldRot = ExtractUnitRotationOrIdentity(actorWorld);
+            const glm::quat invActorWorldRot = glm::inverse(actorWorldRot);
+
+            bundle.Context.ActorWorldPosD = actorWorldPosD;
+            bundle.Context.ActorWorldMatrix = actorWorld;
+
+            if (prog->HasInlineProceduralStage(InlineProc_LocomotionWarping)) {
+                if (auto* lw = registry.try_get<LocomotionWarpingComponent>(entityID); lw && lw->Enabled && lw->Config.Enabled) {
+                    glm::vec3 velWorld(0.0f);
+                    bool isGrounded = true;
+                    if (lw->UseExplicitVelocityOverride) {
+                        velWorld = lw->ExplicitGroundVelocityWorld;
+                    } else if (const auto* cc = registry.try_get<CharacterControllerComponent>(entityID)) {
+                        velWorld = cc->Velocity;
+                        isGrounded = cc->IsGrounded;
+                    } else if (const auto* nav = registry.try_get<NavAgentComponent>(entityID);
+                               nav && !nav->DormantDetached && nav->LastState.Active) {
+                        velWorld = nav->LastState.Velocity;
+                    } else if (lw->RuntimeState.Initialized && dt > 1e-6f) {
+                        velWorld = glm::vec3((actorWorldPosD - lw->RuntimeState.PrevActorWorldPosD) / static_cast<double>(dt));
+                    }
+                    bundle.Context.GroundVelocityWorld = velWorld;
+                    bundle.Context.IsGrounded = isGrounded;
+                    bundle.Context.LocomotionWarpConfig = &lw->Config;
+                    bundle.Context.LocomotionWarpState = &lw->RuntimeState;
+                    bundle.Context.LocomotionWarpDiagnostic = &lw->Diagnostic;
+                }
+            }
+
+            if (prog->HasInlineProceduralStage(InlineProc_FootIK)) {
+                if (auto* ik = registry.try_get<FootIKComponent>(entityID); ik && ik->Enabled && ik->Config.Enabled && physicsScene) {
+                    ScenePhysicsQueries::CollectHierarchyBodies(scene, entityID, bundle.IgnoredBodies, false, true);
+                    for (BodyID extra : ik->AdditionalIgnoredBodies) {
+                        if (!extra.IsInvalid()) {
+                            const PhysicsBodyHandle h = FromJoltBodyID(extra);
+                            if (std::find(bundle.IgnoredBodies.begin(), bundle.IgnoredBodies.end(), h) == bundle.IgnoredBodies.end()) {
+                                bundle.IgnoredBodies.push_back(h);
+                            }
+                        }
+                    }
+                    bundle.Context.FootIK = &ik->Config;
+                    bundle.Context.FootIKState = &ik->RuntimeState;
+                    bundle.Context.FootContactTraceFn = MakeFootContactTraceFn(physicsScene, &bundle.IgnoredBodies);
+                    bundle.Context.FootIKDiagnostic = &ik->Diagnostic;
+                }
+            }
+
+            if (prog->HasInlineProceduralStage(InlineProc_LookAtIK)) {
+                if (auto* lookAt = registry.try_get<LookAtIKComponent>(entityID); lookAt && lookAt->Enabled && lookAt->Config.Enabled) {
+                    glm::dvec3 targetWorldD = lookAt->TargetWorldPositionD;
+                    glm::quat unusedRot(1.0f, 0.0f, 0.0f, 0.0f);
+                    const bool resolvedEntity = ResolveEntityTargetPose(scene, lookAt->TargetEntityUUID, targetWorldD, unusedRot);
+                    bundle.Context.LookAtTargetActive = lookAt->TargetActive || resolvedEntity;
+                    bundle.Context.LookAtTargetLocal = WorldDoubleToActorLocal(targetWorldD, actorWorldPosD, invActorLinearD);
+                    bundle.Context.LookAtIK = &lookAt->Config;
+                    bundle.Context.LookAtIKState = &lookAt->RuntimeState;
+                    bundle.Context.LookAtIKDiagnostic = &lookAt->Diagnostic;
+                }
+            }
+
+            if (prog->HasInlineProceduralStage(InlineProc_HandIK)) {
+                if (auto* handIK = registry.try_get<HandIKComponent>(entityID); handIK && handIK->Enabled && !handIK->Chains.empty()) {
+                    ResolveHandTargetsForEntity(scene, *handIK, actorWorldPosD, invActorLinearD, invActorWorldRot, bundle.HandTargets);
+                    bundle.Context.HandIKChains = handIK->Chains;
+                    bundle.Context.HandIKTargets = bundle.HandTargets;
+                    bundle.Context.HandIKState = &handIK->RuntimeState;
+                    bundle.Context.HandIKDiagnostic = &handIK->Diagnostic;
+                }
+            }
+
+            if (prog->HasInlineProceduralStage(InlineProc_ChainIK)) {
+                if (auto* chainIK = registry.try_get<ChainIKComponent>(entityID); chainIK && chainIK->Enabled && !chainIK->Chains.empty()) {
+                    ResolveChainTargetsForEntity(scene, *chainIK, actorWorldPosD, invActorLinearD, bundle.ChainTargets);
+                    bundle.Context.ChainIKChains = chainIK->Chains;
+                    bundle.Context.ChainIKTargets = bundle.ChainTargets;
+                    bundle.Context.ChainIKState = &chainIK->RuntimeState;
+                    bundle.Context.ChainIKDiagnostic = &chainIK->Diagnostic;
+                }
+            }
+
+            if (prog->HasInlineProceduralStage(InlineProc_SpringBones)) {
+                if (auto* spring = registry.try_get<SpringBoneComponent>(entityID);
+                    spring && spring->Enabled && spring->Config.Enabled && !spring->Config.Joints.empty()) {
+                    bundle.Context.SpringBone = &spring->Config;
+                    bundle.Context.SpringBoneState = &spring->RuntimeState;
+                    bundle.Context.SpringBoneDiagnostic = &spring->Diagnostic;
+                    if (windField) {
+                        const uint32_t windMask = spring->Config.WindLayerMask;
+                        bundle.Context.WindSampleFn = [windField, windSimTime, windMask](const glm::dvec3& worldPosD) -> glm::vec3 {
+                            return windField->Sample(glm::vec3(worldPosD), windSimTime, windMask).Velocity;
+                        };
+                    }
+                }
             }
         }
     }

@@ -408,6 +408,12 @@ namespace {
                     case CompiledPoseOpKind::SelectPoseByEnum:
                     case CompiledPoseOpKind::SaveCachedPose:
                     case CompiledPoseOpKind::UseCachedPose:
+                    case CompiledPoseOpKind::ApplyLocomotionWarping:
+                    case CompiledPoseOpKind::ApplyFootIK:
+                    case CompiledPoseOpKind::ApplyLookAtIK:
+                    case CompiledPoseOpKind::ApplyHandIK:
+                    case CompiledPoseOpKind::ApplyChainIK:
+                    case CompiledPoseOpKind::ApplySpringBones:
                         active = true;
                         break;
                 }
@@ -527,6 +533,12 @@ namespace {
                 (op.Kind == CompiledPoseOpKind::BlendLayerOverride ||
                  op.Kind == CompiledPoseOpKind::BlendLayerAdditive ||
                  op.Kind == CompiledPoseOpKind::ApplyLocalBoneOverride ||
+                 op.Kind == CompiledPoseOpKind::ApplyLocomotionWarping ||
+                 op.Kind == CompiledPoseOpKind::ApplyFootIK ||
+                 op.Kind == CompiledPoseOpKind::ApplyLookAtIK ||
+                 op.Kind == CompiledPoseOpKind::ApplyHandIK ||
+                 op.Kind == CompiledPoseOpKind::ApplyChainIK ||
+                 op.Kind == CompiledPoseOpKind::ApplySpringBones ||
                  op.Kind == CompiledPoseOpKind::OutputPose)) {
                 compensateBaseRootMotion(scratch.Registers[op.SrcRegA]);
             }
@@ -1112,7 +1124,13 @@ namespace {
                  op.Kind == CompiledPoseOpKind::BlendByInt ||
                  op.Kind == CompiledPoseOpKind::SelectPoseByEnum ||
                  op.Kind == CompiledPoseOpKind::SaveCachedPose ||
-                 op.Kind == CompiledPoseOpKind::UseCachedPose);
+                 op.Kind == CompiledPoseOpKind::UseCachedPose ||
+                 op.Kind == CompiledPoseOpKind::ApplyLocomotionWarping ||
+                 op.Kind == CompiledPoseOpKind::ApplyFootIK ||
+                 op.Kind == CompiledPoseOpKind::ApplyLookAtIK ||
+                 op.Kind == CompiledPoseOpKind::ApplyHandIK ||
+                 op.Kind == CompiledPoseOpKind::ApplyChainIK ||
+                 op.Kind == CompiledPoseOpKind::ApplySpringBones);
 
             if (prunableGraphOp && !isDemanded(op.DstReg)) {
                 scratch.ActiveOps[i] = 0u;
@@ -1144,7 +1162,6 @@ namespace {
                                                    bool curvesOnly,
                                                    const BoneLODPlan* lodPlan,
                                                    const PoseEvalContext* evalContext) {
-        (void)evalContext;
         if (!m_Program || !m_Program->Rig) return false;
         const auto& rig = *m_Program->Rig;
         const size_t boneCount = rig.GetBoneCount();
@@ -1231,6 +1248,97 @@ namespace {
                     auto& dst = scratch.Registers[op.DstReg];
                     CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,
                                             dst.Pose, dst.Curves, m_Program->BindPoseTransforms);
+                }
+                return true;
+            }
+            case CompiledPoseOpKind::ApplyLocomotionWarping:
+            case CompiledPoseOpKind::ApplyFootIK:
+            case CompiledPoseOpKind::ApplyLookAtIK:
+            case CompiledPoseOpKind::ApplyHandIK:
+            case CompiledPoseOpKind::ApplyChainIK:
+            case CompiledPoseOpKind::ApplySpringBones: {
+                auto& dst = scratch.Registers[op.DstReg];
+                if (op.SrcRegA != kInvalidPoseReg && op.DstReg != op.SrcRegA) {
+                    const auto& src = scratch.Registers[op.SrcRegA];
+                    CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,
+                                            dst.Pose, dst.Curves, m_Program->BindPoseTransforms);
+                }
+                if (curvesOnly || !evalContext) {
+                    return true;
+                }
+                const float dt = evalContext->FixedDt;
+                switch (op.Kind) {
+                    case CompiledPoseOpKind::ApplyLocomotionWarping: {
+                        if (evalContext->LocomotionWarpConfig && evalContext->LocomotionWarpConfig->Enabled &&
+                            evalContext->LocomotionWarpState) {
+                            LocomotionWarpingInput lwInput;
+                            lwInput.ActorWorldPosD = evalContext->ActorWorldPosD;
+                            lwInput.ActorWorldMatrix = evalContext->ActorWorldMatrix;
+                            lwInput.GroundVelocityWorld = evalContext->GroundVelocityWorld;
+                            lwInput.IsGrounded = evalContext->IsGrounded;
+                            lwInput.SampleCurveFn = [&](const std::string& curveName) -> float {
+                                const int32_t cIdx = m_Program->FindCurveIndex(curveName);
+                                return (cIdx >= 0 && static_cast<size_t>(cIdx) < dst.Curves.size())
+                                    ? dst.Curves[static_cast<size_t>(cIdx)]
+                                    : 0.0f;
+                            };
+                            LocomotionWarpingSolver::Solve(
+                                dst.Pose, rig, m_Program->EvalOrder,
+                                *evalContext->LocomotionWarpConfig, lwInput, dt,
+                                *evalContext->LocomotionWarpState, evalContext->LocomotionWarpDiagnostic);
+                        }
+                        break;
+                    }
+                    case CompiledPoseOpKind::ApplyFootIK: {
+                        if (evalContext->FootIK && evalContext->FootIK->Enabled &&
+                            evalContext->FootIKState && evalContext->FootContactTraceFn) {
+                            AnimationIKSolver::SolveFootIK(
+                                dst.Pose, rig, m_Program->EvalOrder,
+                                evalContext->ActorWorldMatrix, evalContext->FootContactTraceFn,
+                                *evalContext->FootIK, dt, *evalContext->FootIKState, evalContext->FootIKDiagnostic);
+                        }
+                        break;
+                    }
+                    case CompiledPoseOpKind::ApplyLookAtIK: {
+                        if (evalContext->LookAtIK && evalContext->LookAtIK->Enabled && evalContext->LookAtIKState) {
+                            AnimationIKSolver::SolveLookAtIK(
+                                dst.Pose, rig, m_Program->EvalOrder,
+                                evalContext->LookAtTargetLocal, evalContext->LookAtTargetActive,
+                                *evalContext->LookAtIK, dt, *evalContext->LookAtIKState, evalContext->LookAtIKDiagnostic);
+                        }
+                        break;
+                    }
+                    case CompiledPoseOpKind::ApplyHandIK: {
+                        if (!evalContext->HandIKChains.empty() && evalContext->HandIKState) {
+                            AnimationIKSolver::SolveHandIK(
+                                dst.Pose, rig, m_Program->EvalOrder,
+                                evalContext->HandIKChains, evalContext->HandIKTargets,
+                                dt, *evalContext->HandIKState, evalContext->HandIKDiagnostic);
+                        }
+                        break;
+                    }
+                    case CompiledPoseOpKind::ApplyChainIK: {
+                        if (!evalContext->ChainIKChains.empty() && evalContext->ChainIKState) {
+                            AnimationIKSolver::SolveChainIK(
+                                dst.Pose, rig, m_Program->EvalOrder,
+                                evalContext->ChainIKChains, evalContext->ChainIKTargets,
+                                dt, *evalContext->ChainIKState, evalContext->ChainIKDiagnostic);
+                        }
+                        break;
+                    }
+                    case CompiledPoseOpKind::ApplySpringBones: {
+                        if (evalContext->SpringBone && evalContext->SpringBone->Enabled &&
+                            !evalContext->SpringBone->Joints.empty() && evalContext->SpringBoneState) {
+                            SpringBoneSolver::Solve(
+                                dst.Pose, rig, m_Program->EvalOrder,
+                                evalContext->ActorWorldPosD, evalContext->ActorWorldMatrix,
+                                *evalContext->SpringBone, dt, evalContext->WindSampleFn,
+                                *evalContext->SpringBoneState, evalContext->SpringBoneDiagnostic);
+                        }
+                        break;
+                    }
+                    default:
+                        break;
                 }
                 return true;
             }

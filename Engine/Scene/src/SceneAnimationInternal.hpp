@@ -2,13 +2,28 @@
 
 #include <Kite/AnimationComponents.hpp>
 #include <Kite/ComponentCodec.hpp>
+#include <Kite/PhysicsHandles.hpp>
+#include <Kite/PoseEvalContext.hpp>
 #include <Kite/SceneData.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 #include <string>
+#include <vector>
+
+namespace Kite {
+    class PhysicsScene;
+}
 
 namespace Kite::SceneAnimationDetail {
+
+    struct InlinePoseContextBundle {
+        bool Active = false;
+        PoseEvalContext Context{};
+        std::vector<PhysicsBodyHandle> IgnoredBodies;
+        std::vector<HandIKTargetInput> HandTargets;
+        std::vector<ChainIKTargetInput> ChainTargets;
+    };
 
     bool IsFiniteVec3(const glm::vec3& v);
     bool IsFiniteMatrix(const glm::mat4& m);
@@ -20,6 +35,16 @@ namespace Kite::SceneAnimationDetail {
                                                 entt::entity socketEntity,
                                                 const BoneSocketComponent& socket,
                                                 std::string* outDiag = nullptr);
+
+    AnimationIKSolver::ContactTraceFn MakeFootContactTraceFn(const PhysicsScene* physicsScene,
+                                                              const std::vector<PhysicsBodyHandle>* ignoredBodies);
+
+    void PrepareInlinePoseEvalBundles(SceneData& scene,
+                                      const PhysicsScene* physicsScene,
+                                      float dt,
+                                      bool isRuntime,
+                                      const std::vector<entt::entity>& playableActors,
+                                      std::vector<InlinePoseContextBundle>& outBundles);
 
     void ExecuteWave2LocomotionWarping(SceneData& scene,
                                        float dt,

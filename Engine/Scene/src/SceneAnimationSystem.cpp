@@ -372,17 +372,27 @@ namespace {
             playableEvalPose.push_back(evalPose ? 1u : 0u);
         }
 
-        // 1A. Parallel worker-thread Pose Graph VM evaluation across active playable actors
+        // 1A. Pre-collect pure-CPU PoseEvalContext only for actors with inline procedural PoseVM ops,
+        //     then evaluate Pose Graph VM in parallel on enkiTS worker threads.
+        thread_local std::vector<SceneAnimationDetail::InlinePoseContextBundle> inlinePoseBundles;
+        SceneAnimationDetail::PrepareInlinePoseEvalBundles(
+            scene, physicsScene, dt, isRuntime, playableActors, inlinePoseBundles);
+
         const entt::entity* playableData = playableActors.data();
         const uint8_t* evalPoseData = playableEvalPose.data();
-        RunParallelOrSerialActors(static_cast<uint32_t>(playableActors.size()), [&, playableData, evalPoseData](uint32_t idx, PoseEvalScratch& scratch) {
+        const SceneAnimationDetail::InlinePoseContextBundle* inlineBundleData =
+            inlinePoseBundles.empty() ? nullptr : inlinePoseBundles.data();
+        RunParallelOrSerialActors(static_cast<uint32_t>(playableActors.size()), [&, playableData, evalPoseData, inlineBundleData](uint32_t idx, PoseEvalScratch& scratch) {
             const entt::entity entityID = playableData[idx];
             auto& ac = registry.get<AnimatorComponent>(entityID);
             if (ac.AnimatorInstance->GetCompiledProgram() != nullptr) {
                 ac.AnimatorInstance->UpdateAndPrune(dt * ac.PlaybackSpeed, scratch, ac.CurrentLOD);
                 if (evalPoseData[idx]) {
                     const BoneLODPlan* plan = ac.ActiveLODPlan.TotalBoneCount > 0 ? &ac.ActiveLODPlan : nullptr;
-                    ac.AnimatorInstance->ExecuteActiveOps(scratch, ac.ResolvedActiveBoneCount, plan);
+                    const PoseEvalContext* evalCtx = (inlineBundleData && inlineBundleData[idx].Active)
+                        ? &inlineBundleData[idx].Context
+                        : nullptr;
+                    ac.AnimatorInstance->ExecuteActiveOps(scratch, ac.ResolvedActiveBoneCount, plan, evalCtx);
                     ++ac.ExecutedPoseEvalCount;
                 } else {
                     ac.AnimatorInstance->SampleActiveCurvesOnly(scratch);
@@ -460,6 +470,11 @@ namespace {
                 auto& ik = registry.get<FootIKComponent>(entityID);
                 auto& ac = registry.get<AnimatorComponent>(entityID);
 
+                const auto prog = ac.AnimatorInstance ? ac.AnimatorInstance->GetCompiledProgram() : nullptr;
+                if (prog && prog->HasInlineProceduralStage(InlineProc_FootIK)) {
+                    continue;
+                }
+
                 if (!IsEntityActive(registry, entityID, isRuntime) || !ik.Enabled || !ik.Config.Enabled ||
                     SceneRagdollBridge::IsEntityDrivenByFullRagdoll(scene, entityID)) {
                     ik.RuntimeState.Reset();
@@ -495,28 +510,7 @@ namespace {
             // Phase 2 (Parallel via enkiTS when > 1 item): pure read-only PhysicsScene traces + SolveFootIK.
             if (!ikWorkItems.empty()) {
                 auto runFootIKItem = [&](FootIKWorkItem& item) {
-                    const auto traceFn = [&](const TwoBoneIKChainConfig& chain,
-                                             const glm::vec3& rayOriginWorld,
-                                             const glm::vec3& rayDirWorld,
-                                             float maxDistance,
-                                             FootContactSample& outSample) -> bool {
-                        PhysicsQueryFilter footFilter;
-                        footFilter.TriggerMode = QueryTriggerMode::Ignore;
-                        footFilter.IgnoreBodies = item.IgnoredBodies;
-                        RayCastHit hit{};
-                        const bool hasHit = chain.SphereRadius > 1e-4f
-                            ? physicsScene->SphereCast(rayOriginWorld, chain.SphereRadius, rayDirWorld, maxDistance, hit, footFilter)
-                            : physicsScene->CastRay(rayOriginWorld, rayDirWorld, maxDistance, hit, footFilter);
-                        if (!hasHit) {
-                            return false;
-                        }
-                        outSample.HasHit = true;
-                        outSample.ContactWorldPoint = hit.Position;
-                        outSample.ContactWorldNormal = glm::length(hit.Normal) > 1e-5f
-                            ? glm::normalize(hit.Normal)
-                            : glm::vec3(0.0f, 1.0f, 0.0f);
-                        return true;
-                    };
+                    const auto traceFn = SceneAnimationDetail::MakeFootContactTraceFn(physicsScene, &item.IgnoredBodies);
 
                     item.Applied = item.AC->AnimatorInstance->ApplyPostEvaluationModifier(
                         [&](AnimationPose& ioPose, const Skeleton& skeleton, const std::vector<size_t>& evalOrder) -> bool {

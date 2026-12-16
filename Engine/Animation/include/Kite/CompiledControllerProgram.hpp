@@ -161,7 +161,13 @@ namespace Kite {
         BlendByInt = 12,
         SelectPoseByEnum = 13,
         SaveCachedPose = 14,
-        UseCachedPose = 15
+        UseCachedPose = 15,
+        ApplyLocomotionWarping = 16,
+        ApplyFootIK = 17,
+        ApplyLookAtIK = 18,
+        ApplyHandIK = 19,
+        ApplyChainIK = 20,
+        ApplySpringBones = 21
     };
 
     enum CompiledPoseOpFlags : uint8_t {
