@@ -22,6 +22,7 @@ namespace Kite {
         m_CommittedEvents.clear();
         m_EventsOverflowed = false;
         m_RootMotionDelta = {};
+        m_LastRootMotionStep = {};
         m_AdditiveScaleClampWarning = false;
 
         if (!m_Program || !m_Program->Rig) {
@@ -211,6 +212,7 @@ namespace Kite {
         m_CommittedEvents.clear();
         m_EventsOverflowed = false;
         m_RootMotionDelta = {};
+        m_LastRootMotionStep = {};
         m_AdditiveScaleClampWarning = false;
     }
 

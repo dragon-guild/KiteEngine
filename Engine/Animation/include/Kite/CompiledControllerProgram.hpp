@@ -35,10 +35,13 @@ namespace Kite {
         bool FromAction = false;
     };
 
-    struct RootMotionDelta {
-        glm::vec3 LocalTranslation{ 0.0f };
-        float YawRadians = 0.0f;
-        bool HasMotion = false;
+    struct RootMotionStepInfo {
+        int32_t ClipIndex = -1;
+        double StartTime = 0.0;
+        double AdvanceTime = 0.0;
+        float Weight = 0.0f;
+        bool Loop = false;
+        bool Valid = false;
     };
 
     enum class ActionCommandStatus : uint32_t {
@@ -491,6 +494,13 @@ namespace Kite {
         bool DidEventsOverflow() const { return m_EventsOverflowed; }
         const RootMotionDelta& GetLastRootMotionDelta() const { return m_RootMotionDelta; }
         KITE_API RootMotionDelta ConsumeRootMotionDelta();
+        const RootMotionStepInfo& GetLastRootMotionStepInfo() const noexcept { return m_LastRootMotionStep; }
+        const CompiledClipEntry* GetClipEntry(int32_t clipIndex) const noexcept {
+            if (!m_Program || clipIndex < 0 || static_cast<size_t>(clipIndex) >= m_Program->Clips.size()) {
+                return nullptr;
+            }
+            return &m_Program->Clips[static_cast<size_t>(clipIndex)];
+        }
         bool HadAdditiveScaleClampWarning() const { return m_AdditiveScaleClampWarning; }
         uint32_t GetLastActiveOpCount() const noexcept { return m_LastActiveOpCount; }
         uint32_t GetLastPrunedOpCount() const noexcept { return m_LastPrunedOpCount; }
@@ -669,6 +679,7 @@ namespace Kite {
         std::vector<AnimationEventOccurrence> m_CommittedEvents;
         bool m_EventsOverflowed = false;
         RootMotionDelta m_RootMotionDelta;
+        RootMotionStepInfo m_LastRootMotionStep;
         bool m_AdditiveScaleClampWarning = false;
     };
 

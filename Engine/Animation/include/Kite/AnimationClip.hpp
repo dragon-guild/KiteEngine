@@ -38,6 +38,22 @@ namespace Kite {
         KITE_API bool Validate(float clipDuration = 0.0f, std::vector<std::string>* outErrors = nullptr) const;
     };
 
+    struct MotionWarpWindowDefinition {
+        AnimationId Id;
+        std::string WindowName;
+        std::string WarpTargetName;
+        float StartTime = 0.0f;
+        float EndTime = 0.0f;
+        bool WarpTranslation = true;
+        bool WarpRotation = true;
+        bool WarpVertical = false;
+        float MaxTranslationSpeed = 0.0f;
+        float MaxYawRateRadians = 0.0f;
+        float WarpWeight = 1.0f;
+
+        KITE_API bool Validate(float clipDuration = 0.0f, std::vector<std::string>* outErrors = nullptr) const;
+    };
+
     enum class RootMotionMode : uint32_t {
         None = 0,
         RootBone = 1,
@@ -52,6 +68,12 @@ namespace Kite {
         bool ExtractYaw = false;
 
         bool Validate(std::vector<std::string>* outErrors = nullptr) const;
+    };
+
+    struct RootMotionDelta {
+        glm::vec3 LocalTranslation{ 0.0f };
+        float YawRadians = 0.0f;
+        bool HasMotion = false;
     };
 
     template<typename T>
@@ -140,6 +162,9 @@ namespace Kite {
         const std::vector<SyncMarkerDefinition>& GetSyncMarkers() const { return m_SyncMarkers; }
         void SetSyncMarkers(std::vector<SyncMarkerDefinition> markers) { m_SyncMarkers = std::move(markers); }
 
+        const std::vector<MotionWarpWindowDefinition>& GetMotionWarpWindows() const { return m_MotionWarpWindows; }
+        void SetMotionWarpWindows(std::vector<MotionWarpWindowDefinition> windows) { m_MotionWarpWindows = std::move(windows); }
+
         const RootMotionConfig& GetRootMotion() const { return m_RootMotion; }
         void SetRootMotion(RootMotionConfig config) { m_RootMotion = std::move(config); }
 
@@ -193,6 +218,7 @@ namespace Kite {
         std::vector<AnimationChannel> m_Channels;
         std::vector<AnimationEventDefinition> m_Events;
         std::vector<SyncMarkerDefinition> m_SyncMarkers;
+        std::vector<MotionWarpWindowDefinition> m_MotionWarpWindows;
         RootMotionConfig m_RootMotion;
         std::vector<AnimationFloatCurve> m_Curves;
         std::unordered_map<std::string, size_t> m_BoneChannelMap;

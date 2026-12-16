@@ -143,6 +143,20 @@ namespace Kite {
                a.Time == b.Time;
     }
 
+    inline bool operator==(const MotionWarpWindowDefinition& a, const MotionWarpWindowDefinition& b) {
+        return a.Id == b.Id &&
+               a.WindowName == b.WindowName &&
+               a.WarpTargetName == b.WarpTargetName &&
+               AreEqual(a.StartTime, b.StartTime) &&
+               AreEqual(a.EndTime, b.EndTime) &&
+               a.WarpTranslation == b.WarpTranslation &&
+               a.WarpRotation == b.WarpRotation &&
+               a.WarpVertical == b.WarpVertical &&
+               AreEqual(a.MaxTranslationSpeed, b.MaxTranslationSpeed) &&
+               AreEqual(a.MaxYawRateRadians, b.MaxYawRateRadians) &&
+               AreEqual(a.WarpWeight, b.WarpWeight);
+    }
+
     inline bool operator==(const RootMotionConfig& a, const RootMotionConfig& b) {
         return a.Mode == b.Mode &&
                a.LocomotionBone == b.LocomotionBone &&
@@ -227,6 +241,7 @@ namespace Kite {
                a.Channels == b.Channels &&
                a.Events == b.Events &&
                a.SyncMarkers == b.SyncMarkers &&
+               a.MotionWarpWindows == b.MotionWarpWindows &&
                a.RootMotion == b.RootMotion &&
                a.Curves == b.Curves &&
                a.RetargetProvenance == b.RetargetProvenance;

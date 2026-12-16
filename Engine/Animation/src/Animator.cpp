@@ -77,6 +77,15 @@ namespace Kite {
         return m_StateMachine ? m_StateMachine->GetLastRootMotionDelta() : s_Empty;
     }
 
+    const RootMotionStepInfo& Animator::GetLastRootMotionStepInfo() const noexcept {
+        static const RootMotionStepInfo s_Empty{};
+        return m_StateMachine ? m_StateMachine->GetLastRootMotionStepInfo() : s_Empty;
+    }
+
+    const CompiledClipEntry* Animator::GetClipEntry(int32_t clipIndex) const noexcept {
+        return m_StateMachine ? m_StateMachine->GetClipEntry(clipIndex) : nullptr;
+    }
+
     bool Animator::ApplyPostEvaluationModifier(
         const std::function<bool(AnimationPose&, const Skeleton&, const std::vector<size_t>&)>& modifier) {
         if (m_StateMachine) return m_StateMachine->ApplyPostEvaluationModifier(modifier);

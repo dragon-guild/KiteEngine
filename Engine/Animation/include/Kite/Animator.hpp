@@ -62,6 +62,8 @@ namespace Kite {
         KITE_API bool DidEventsOverflow() const;
         KITE_API RootMotionDelta ConsumeRootMotionDelta();
         KITE_API const RootMotionDelta& GetLastRootMotionDelta() const;
+        KITE_API const RootMotionStepInfo& GetLastRootMotionStepInfo() const noexcept;
+        KITE_API const CompiledClipEntry* GetClipEntry(int32_t clipIndex) const noexcept;
         KITE_API bool ApplyPostEvaluationModifier(const std::function<bool(AnimationPose&, const Skeleton&, const std::vector<size_t>&)>& modifier);
 
         // Update animation logic, evaluate state transitions and bone palettes

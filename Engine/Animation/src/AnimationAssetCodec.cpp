@@ -355,6 +355,23 @@ namespace Kite {
             root->Children.push_back(markerBlock);
         }
 
+        for (const auto& win : def.MotionWarpWindows) {
+            auto winBlock = std::make_shared<AssetBlock>();
+            winBlock->Type = "MotionWarpWindow";
+            winBlock->SetString("id", win.Id);
+            winBlock->SetString("windowName", win.WindowName);
+            winBlock->SetString("warpTargetName", win.WarpTargetName);
+            SetPreciseNumber(*winBlock, "startTime", win.StartTime);
+            SetPreciseNumber(*winBlock, "endTime", win.EndTime);
+            winBlock->SetBool("warpTranslation", win.WarpTranslation);
+            winBlock->SetBool("warpRotation", win.WarpRotation);
+            if (win.WarpVertical) winBlock->SetBool("warpVertical", true);
+            if (win.MaxTranslationSpeed > 0.0f) SetPreciseNumber(*winBlock, "maxTranslationSpeed", win.MaxTranslationSpeed);
+            if (win.MaxYawRateRadians > 0.0f) SetPreciseNumber(*winBlock, "maxYawRateRadians", win.MaxYawRateRadians);
+            if (win.WarpWeight < 0.9999f) SetPreciseNumber(*winBlock, "warpWeight", win.WarpWeight);
+            root->Children.push_back(winBlock);
+        }
+
         if (def.RootMotion.Mode != RootMotionMode::None ||
             !def.RootMotion.LocomotionBone.empty() ||
             def.RootMotion.ExtractTranslationX ||
@@ -428,6 +445,7 @@ namespace Kite {
         candidate.Channels.clear();
         candidate.Events.clear();
         candidate.SyncMarkers.clear();
+        candidate.MotionWarpWindows.clear();
         candidate.RootMotion = RootMotionConfig{};
 
         for (const auto& child : doc.Root->Children) {
@@ -481,6 +499,20 @@ namespace Kite {
                 marker.Name = child->GetString("name");
                 marker.Time = child->GetFloat("time");
                 candidate.SyncMarkers.push_back(marker);
+            } else if (child->Type == "MotionWarpWindow") {
+                MotionWarpWindowDefinition win;
+                win.Id = child->GetString("id");
+                win.WindowName = child->GetString("windowName");
+                win.WarpTargetName = child->GetString("warpTargetName");
+                win.StartTime = child->GetFloat("startTime", 0.0f);
+                win.EndTime = child->GetFloat("endTime", 0.0f);
+                win.WarpTranslation = child->GetBool("warpTranslation", true);
+                win.WarpRotation = child->GetBool("warpRotation", true);
+                win.WarpVertical = child->GetBool("warpVertical", false);
+                win.MaxTranslationSpeed = child->GetFloat("maxTranslationSpeed", 0.0f);
+                win.MaxYawRateRadians = child->GetFloat("maxYawRateRadians", 0.0f);
+                win.WarpWeight = child->GetFloat("warpWeight", 1.0f);
+                candidate.MotionWarpWindows.push_back(std::move(win));
             } else if (child->Type == "RootMotion") {
                 candidate.RootMotion.Mode = StringToRootMotionMode(child->GetString("mode", "None"));
                 candidate.RootMotion.LocomotionBone = child->GetString("locomotionBone");

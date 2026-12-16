@@ -208,6 +208,7 @@ namespace Kite {
         std::vector<AnimationChannel> Channels;
         std::vector<AnimationEventDefinition> Events;
         std::vector<SyncMarkerDefinition> SyncMarkers;
+        std::vector<MotionWarpWindowDefinition> MotionWarpWindows;
         RootMotionConfig RootMotion;
         std::vector<AnimationFloatCurve> Curves;
         std::optional<AnimationRetargetProvenance> RetargetProvenance;

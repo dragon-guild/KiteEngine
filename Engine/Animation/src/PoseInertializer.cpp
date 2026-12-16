@@ -561,6 +561,19 @@ namespace Kite {
             return;
         }
         const auto& entry = m_Program->Clips[static_cast<size_t>(clipIndex)];
+        if (entry.Clip) {
+            const auto& rmConfig = entry.Clip->GetRootMotion();
+            const bool hasMotionWarpWindows = !entry.Clip->GetMotionWarpWindows().empty();
+            if ((rmConfig.Mode != RootMotionMode::None || hasMotionWarpWindows) &&
+                (!m_LastRootMotionStep.Valid || weight >= m_LastRootMotionStep.Weight)) {
+                m_LastRootMotionStep.ClipIndex = clipIndex;
+                m_LastRootMotionStep.StartTime = startTime;
+                m_LastRootMotionStep.AdvanceTime = advanceTime;
+                m_LastRootMotionStep.Weight = weight;
+                m_LastRootMotionStep.Loop = loop;
+                m_LastRootMotionStep.Valid = true;
+            }
+        }
         const auto& rm = entry.Clip->GetRootMotion();
         if (rm.Mode == RootMotionMode::None || entry.LocomotionBoneIndex < 0) return;
 

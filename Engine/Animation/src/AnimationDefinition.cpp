@@ -640,6 +640,42 @@ namespace Kite {
         return valid;
     }
 
+    // --- MotionWarpWindowDefinition ---
+
+    bool MotionWarpWindowDefinition::Validate(float clipDuration, std::vector<std::string>* outErrors) const {
+        bool valid = true;
+        auto ReportError = [&](const std::string& err) {
+            valid = false;
+            if (outErrors) outErrors->push_back("MotionWarpWindow '" + WindowName + "' (" + Id + "): " + err);
+        };
+
+        if (Id.empty()) {
+            ReportError("MotionWarpWindow ID cannot be empty");
+        }
+        if (WindowName.empty()) {
+            ReportError("MotionWarpWindow WindowName cannot be empty");
+        }
+        if (WarpTargetName.empty()) {
+            ReportError("MotionWarpWindow WarpTargetName cannot be empty");
+        }
+        if (!IsFinite(StartTime) || !IsFinite(EndTime) || StartTime < 0.0f || EndTime <= StartTime) {
+            ReportError("MotionWarpWindow requires finite 0 <= StartTime < EndTime");
+        }
+        if (clipDuration > 0.0f && EndTime > clipDuration + 1e-4f) {
+            ReportError("MotionWarpWindow EndTime exceeds clip duration");
+        }
+        if (!IsFinite(MaxTranslationSpeed) || MaxTranslationSpeed < 0.0f) {
+            ReportError("MotionWarpWindow MaxTranslationSpeed must be finite >= 0");
+        }
+        if (!IsFinite(MaxYawRateRadians) || MaxYawRateRadians < 0.0f) {
+            ReportError("MotionWarpWindow MaxYawRateRadians must be finite >= 0");
+        }
+        if (!IsFinite(WarpWeight) || WarpWeight < 0.0f || WarpWeight > 1.0f) {
+            ReportError("MotionWarpWindow WarpWeight must be in [0, 1]");
+        }
+        return valid;
+    }
+
     // --- RootMotionConfig ---
 
     bool RootMotionConfig::Validate(std::vector<std::string>* outErrors) const {
@@ -686,6 +722,7 @@ namespace Kite {
         for (const auto& channel : Channels) clip.AddChannel(channel);
         clip.SetEvents(Events);
         clip.SetSyncMarkers(SyncMarkers);
+        clip.SetMotionWarpWindows(MotionWarpWindows);
         clip.SetRootMotion(RootMotion);
         clip.SetCurves(Curves);
         std::vector<std::string> clipErrors;

@@ -103,6 +103,7 @@ namespace Kite {
 
         const std::vector<AnimationEventDefinition>& GetEvents() const { return m_Events; }
         const std::vector<SyncMarkerDefinition>& GetSyncMarkers() const { return m_SyncMarkers; }
+        const std::vector<MotionWarpWindowDefinition>& GetMotionWarpWindows() const { return m_MotionWarpWindows; }
         const RootMotionConfig& GetRootMotion() const { return m_RootMotion; }
         const std::vector<AnimationFloatCurve>& GetCurves() const { return m_Curves; }
 
@@ -166,6 +167,7 @@ namespace Kite {
 
         std::vector<AnimationEventDefinition> m_Events;
         std::vector<SyncMarkerDefinition> m_SyncMarkers;
+        std::vector<MotionWarpWindowDefinition> m_MotionWarpWindows;
         RootMotionConfig m_RootMotion;
         std::vector<AnimationFloatCurve> m_Curves;
 

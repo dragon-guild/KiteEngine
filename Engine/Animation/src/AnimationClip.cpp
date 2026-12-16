@@ -200,6 +200,7 @@ namespace Kite {
             m_TicksPerSecond = m_QuantizedBacking->GetTicksPerSecond();
             m_Events = m_QuantizedBacking->GetEvents();
             m_SyncMarkers = m_QuantizedBacking->GetSyncMarkers();
+            m_MotionWarpWindows = m_QuantizedBacking->GetMotionWarpWindows();
             m_RootMotion = m_QuantizedBacking->GetRootMotion();
             m_Curves = m_QuantizedBacking->GetCurves();
             m_Channels.clear();
@@ -340,6 +341,16 @@ namespace Kite {
                 fail("Duplicate sync marker ID: " + marker.Id);
             }
             if (!marker.Validate(m_Duration, errors)) {
+                valid = false;
+            }
+        }
+
+        std::unordered_set<std::string> seenWarpIds;
+        for (const auto& win : m_MotionWarpWindows) {
+            if (!seenWarpIds.insert(win.Id).second) {
+                fail("Duplicate motion warp window ID: " + win.Id);
+            }
+            if (!win.Validate(m_Duration, errors)) {
                 valid = false;
             }
         }
