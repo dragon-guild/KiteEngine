@@ -3317,6 +3317,23 @@ add_test(
 )
 set_tests_properties(KiteM55SyncAndMotionWarpTests PROPERTIES LABELS "m55;animation;sync;motionwarp;cpu" TIMEOUT 120)
 
+add_executable(KiteM55MontageAndNotifyStateTests
+    src/Test_M55MontageAndNotifyState.cpp
+)
+target_link_libraries(KiteM55MontageAndNotifyStateTests PRIVATE Kite::Engine Kite::Cooker)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM55MontageAndNotifyStateTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM55MontageAndNotifyStateTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM55MontageAndNotifyStateTests
+    COMMAND KiteM55MontageAndNotifyStateTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM55MontageAndNotifyStateTests PROPERTIES LABELS "m55;animation;montage;notifystate;cpu" TIMEOUT 120)
+
 add_executable(KiteGeometrySurfaceSteadyStateTests
     src/Test_GeometrySurfaceSteadyState.cpp
 )
