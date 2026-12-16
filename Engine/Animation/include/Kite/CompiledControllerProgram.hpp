@@ -6,6 +6,7 @@
 #include <Kite/AnimationPose.hpp>
 #include <Kite/BlendSpace1D.hpp>
 #include <Kite/BlendSpace2D.hpp>
+#include <Kite/PoseEvalContext.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/RuntimeRetargetTable.hpp>
 #include <Kite/Skeleton.hpp>
@@ -168,6 +169,16 @@ namespace Kite {
         PoseOpFlag_RootMotionComp = 1 << 5
     };
 
+    enum InlineProceduralOpMask : uint32_t {
+        InlineProc_None = 0u,
+        InlineProc_LocomotionWarping = 1u << 0,
+        InlineProc_FootIK = 1u << 1,
+        InlineProc_LookAtIK = 1u << 2,
+        InlineProc_HandIK = 1u << 3,
+        InlineProc_ChainIK = 1u << 4,
+        InlineProc_SpringBones = 1u << 5
+    };
+
     struct CompiledPoseOp {
         CompiledPoseOpKind Kind = CompiledPoseOpKind::SampleClip;
         uint16_t DstReg = 0;
@@ -327,10 +338,14 @@ namespace Kite {
         std::vector<CompiledRuntimeRetargetNode> RuntimeRetargetNodes;
 
         std::vector<CompiledPoseOp> Ops;
+        uint32_t InlineProceduralMask = InlineProc_None;
         uint32_t RequiredPoseRegisters = 1;
         uint32_t VirtualRegisterCount = 1;
         size_t MaxClipChannels = 0;
         size_t MaxClipCurves = 0;
+
+        bool HasInlineProceduralOps() const noexcept { return InlineProceduralMask != InlineProc_None; }
+        bool HasInlineProceduralStage(uint32_t stageBit) const noexcept { return (InlineProceduralMask & stageBit) != 0u; }
 
         KITE_API int32_t FindParameterIndex(const std::string& nameOrId) const;
         KITE_API int32_t FindStateIndex(const std::string& nameOrId) const;
@@ -395,7 +410,8 @@ namespace Kite {
         /// 2-Pass Bytecode VM execution for worker-thread evaluation using caller-owned scratch.
         KITE_API void UpdateAndPrune(float fixedDt, PoseEvalScratch& scratch, uint8_t currentLOD = 0);
         KITE_API void ExecuteActiveOps(PoseEvalScratch& scratch, uint32_t activeBoneCount = 0,
-                              const BoneLODPlan* lodPlan = nullptr);
+                              const BoneLODPlan* lodPlan = nullptr,
+                              const PoseEvalContext* evalContext = nullptr);
         /// Evaluate active curve channels without sampling bone keyframes or running FK (for URO-skipped ticks).
         KITE_API void SampleActiveCurvesOnly(PoseEvalScratch& scratch);
 
@@ -522,7 +538,8 @@ namespace Kite {
         KITE_API void ApplyInertializerToRegister(PoseRegister& reg, bool curvesOnly = false,
                                          const BoneLODPlan* lodPlan = nullptr) const;
         KITE_API void ExecuteActiveOpsInternal(PoseEvalScratch& scratch, uint32_t activeBoneCount,
-                                      bool curvesOnly, const BoneLODPlan* lodPlan = nullptr);
+                                      bool curvesOnly, const BoneLODPlan* lodPlan = nullptr,
+                                      const PoseEvalContext* evalContext = nullptr);
         KITE_API void CaptureInertializationOnTransition(const AnimationPose& srcPose, const float* srcCurves,
                                                 const AnimationPose& prevSrcPose, const float* prevSrcCurves,
                                                 float srcDt, int32_t targetStateIndex, float blendDuration,

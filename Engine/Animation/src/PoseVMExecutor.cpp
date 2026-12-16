@@ -298,17 +298,20 @@ namespace Kite {
     }
 
     void AnimatorInstanceState::ExecuteActiveOps(PoseEvalScratch& scratch, uint32_t activeBoneCount,
-                                                 const BoneLODPlan* lodPlan) {
-        ExecuteActiveOpsInternal(scratch, activeBoneCount, false, lodPlan);
+                                                 const BoneLODPlan* lodPlan,
+                                                 const PoseEvalContext* evalContext) {
+        ExecuteActiveOpsInternal(scratch, activeBoneCount, false, lodPlan, evalContext);
     }
 
     void AnimatorInstanceState::SampleActiveCurvesOnly(PoseEvalScratch& scratch) {
         if (!m_Program || m_Program->CurveNames.empty()) return;
-        ExecuteActiveOpsInternal(scratch, 0, true, nullptr);
+        ExecuteActiveOpsInternal(scratch, 0, true, nullptr, nullptr);
     }
 
     void AnimatorInstanceState::ExecuteActiveOpsInternal(PoseEvalScratch& scratch, uint32_t activeBoneCount,
-                                                         bool curvesOnly, const BoneLODPlan* lodPlan) {
+                                                         bool curvesOnly, const BoneLODPlan* lodPlan,
+                                                         const PoseEvalContext* evalContext) {
+        (void)evalContext;
         if (!m_Program || !m_Program->Rig) return;
         const auto& rig = *m_Program->Rig;
         const size_t boneCount = rig.GetBoneCount();

@@ -189,9 +189,10 @@ namespace Kite {
     }
 
     void Animator::ExecuteActiveOps(PoseEvalScratch& scratch, uint32_t activeBoneCount,
-                                    const BoneLODPlan* lodPlan) {
+                                    const BoneLODPlan* lodPlan,
+                                    const PoseEvalContext* evalContext) {
         if (m_StateMachine) {
-            m_StateMachine->ExecuteActiveOps(scratch, activeBoneCount, lodPlan);
+            m_StateMachine->ExecuteActiveOps(scratch, activeBoneCount, lodPlan, evalContext);
         }
     }
 

@@ -470,9 +470,10 @@ namespace Kite {
     }
 
     void AnimationStateMachine::ExecuteActiveOps(PoseEvalScratch& scratch, uint32_t activeBoneCount,
-                                                 const BoneLODPlan* lodPlan) {
+                                                 const BoneLODPlan* lodPlan,
+                                                 const PoseEvalContext* evalContext) {
         if (m_Program) {
-            m_InstanceState.ExecuteActiveOps(scratch, activeBoneCount, lodPlan);
+            m_InstanceState.ExecuteActiveOps(scratch, activeBoneCount, lodPlan, evalContext);
         }
     }
 

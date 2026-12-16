@@ -68,7 +68,8 @@ namespace Kite {
         KITE_API void Update(float dt);
         KITE_API void UpdateAndPrune(float dt, PoseEvalScratch& scratch, uint8_t currentLOD = 0);
         KITE_API void ExecuteActiveOps(PoseEvalScratch& scratch, uint32_t activeBoneCount = 0,
-                              const BoneLODPlan* lodPlan = nullptr);
+                              const BoneLODPlan* lodPlan = nullptr,
+                              const PoseEvalContext* evalContext = nullptr);
         KITE_API void SampleActiveCurvesOnly(PoseEvalScratch& scratch);
 
         KITE_API const AnimationPose& GetCurrentPose() const;
