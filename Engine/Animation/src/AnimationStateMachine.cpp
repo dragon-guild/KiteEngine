@@ -407,6 +407,39 @@ namespace Kite {
         return m_Program ? m_InstanceState.IsActionActive(handle) : false;
     }
 
+    ActionCommandResult AnimationStateMachine::MontagePlay(std::shared_ptr<const CompiledMontage> montage,
+                                                           const std::string& startSection,
+                                                           float playRate,
+                                                           float blendInOverride) {
+        if (m_Program) return m_InstanceState.MontagePlay(std::move(montage), startSection, playRate, blendInOverride);
+        return { ActionCommandStatus::RejectedInvalidState, 0, 0, -1, "Controller is not compiled" };
+    }
+
+    ActionCommandResult AnimationStateMachine::MontageStop(uint64_t handle, float blendOutOverride) {
+        if (m_Program) return m_InstanceState.MontageStop(handle, blendOutOverride);
+        return { ActionCommandStatus::RejectedInvalidState, 0, 0, -1, "Controller is not compiled" };
+    }
+
+    bool AnimationStateMachine::MontageJumpToSection(uint64_t handle, const std::string& sectionName, bool inertialize) {
+        return m_Program ? m_InstanceState.MontageJumpToSection(handle, sectionName, inertialize) : false;
+    }
+
+    bool AnimationStateMachine::MontageSetNextSection(uint64_t handle, const std::string& sectionName, const std::string& nextSectionName) {
+        return m_Program ? m_InstanceState.MontageSetNextSection(handle, sectionName, nextSectionName) : false;
+    }
+
+    bool AnimationStateMachine::IsMontageActive(uint64_t handle) const {
+        return m_Program ? m_InstanceState.IsMontageActive(handle) : false;
+    }
+
+    std::string AnimationStateMachine::GetMontageCurrentSection(uint64_t handle) const {
+        return m_Program ? m_InstanceState.GetMontageCurrentSection(handle) : std::string{};
+    }
+
+    float AnimationStateMachine::GetMontagePosition(uint64_t handle) const {
+        return m_Program ? m_InstanceState.GetMontagePosition(handle) : 0.0f;
+    }
+
     bool AnimationStateMachine::SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const {
         if (m_Program) return m_InstanceState.SampleStateAtTime(stateName, timeSeconds, outPose);
         const auto* state = FindState(stateName);
@@ -444,6 +477,17 @@ namespace Kite {
 
     const CompiledClipEntry* AnimationStateMachine::GetClipEntry(int32_t clipIndex) const noexcept {
         return m_Program ? m_InstanceState.GetClipEntry(clipIndex) : nullptr;
+    }
+
+    bool AnimationStateMachine::GetLastRootMotionClip(const AnimationClip*& outClip,
+                                                      int32_t& outLocChannel,
+                                                      BoneTransform& outLocBindTransform) const noexcept {
+        if (m_Program) {
+            return m_InstanceState.GetLastRootMotionClip(outClip, outLocChannel, outLocBindTransform);
+        }
+        outClip = nullptr;
+        outLocChannel = -1;
+        return false;
     }
 
     bool AnimationStateMachine::ApplyPostEvaluationModifier(

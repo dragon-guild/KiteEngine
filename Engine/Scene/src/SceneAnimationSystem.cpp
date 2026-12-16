@@ -491,25 +491,37 @@ namespace {
                     resolvedWarpTargets.push_back(std::move(mt));
                 }
 
-                if (!resolvedWarpTargets.empty()) {
+                if (!resolvedWarpTargets.empty() && stepInfo.Valid) {
+                    const AnimationClip* warpClip = nullptr;
+                    int32_t locCh = -1;
+                    BoneTransform locBind{};
+                    RootMotionConfig rmCfg{};
                     if (const CompiledClipEntry* clipEntry = ac.AnimatorInstance->GetClipEntry(stepInfo.ClipIndex);
                         clipEntry && clipEntry->Clip) {
+                        warpClip = clipEntry->Clip.get();
+                        locBind = clipEntry->LocomotionBindTransform;
+                        rmCfg = clipEntry->Clip->GetRootMotion();
+                        locCh = (clipEntry->LocomotionBoneIndex >= 0 &&
+                                 static_cast<size_t>(clipEntry->LocomotionBoneIndex) < clipEntry->BoneToChannel.size())
+                            ? clipEntry->BoneToChannel[static_cast<size_t>(clipEntry->LocomotionBoneIndex)]
+                            : -1;
+                    } else if (ac.AnimatorInstance->GetLastRootMotionClip(warpClip, locCh, locBind) && warpClip) {
+                        rmCfg = warpClip->GetRootMotion();
+                    }
+
+                    if (warpClip) {
                         const glm::mat4 actorWorldM = scene.RecomputeWorldTransform(entityID);
                         glm::dvec3 actorPosD(actorWorldM[3]);
                         if (const auto* actorTC = registry.try_get<TransformComponent>(entityID)) {
                             actorPosD = actorTC->GetWorldTranslationD();
                         }
                         const glm::quat actorRot = glm::normalize(glm::quat_cast(StripMatrixScale(actorWorldM)));
-                        const int32_t locCh = (clipEntry->LocomotionBoneIndex >= 0 &&
-                                               static_cast<size_t>(clipEntry->LocomotionBoneIndex) < clipEntry->BoneToChannel.size())
-                            ? clipEntry->BoneToChannel[static_cast<size_t>(clipEntry->LocomotionBoneIndex)]
-                            : -1;
 
                         MotionWarpStepInput warpInput;
-                        warpInput.Clip = clipEntry->Clip.get();
+                        warpInput.Clip = warpClip;
                         warpInput.LocomotionChannelIndex = locCh;
-                        warpInput.LocomotionBindTransform = clipEntry->LocomotionBindTransform;
-                        warpInput.RootMotion = clipEntry->Clip->GetRootMotion();
+                        warpInput.LocomotionBindTransform = locBind;
+                        warpInput.RootMotion = rmCfg;
                         warpInput.StartTime = stepInfo.StartTime;
                         warpInput.AdvanceTime = stepInfo.AdvanceTime;
                         warpInput.FixedDt = dt;

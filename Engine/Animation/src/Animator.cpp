@@ -51,6 +51,39 @@ namespace Kite {
         return m_StateMachine ? m_StateMachine->IsActionActive(handle) : false;
     }
 
+    ActionCommandResult Animator::MontagePlay(std::shared_ptr<const CompiledMontage> montage,
+                                              const std::string& startSection,
+                                              float playRate,
+                                              float blendInOverride) {
+        if (m_StateMachine) return m_StateMachine->MontagePlay(std::move(montage), startSection, playRate, blendInOverride);
+        return { ActionCommandStatus::RejectedInvalidState, 0, 0, -1, "Animator has no state machine" };
+    }
+
+    ActionCommandResult Animator::MontageStop(uint64_t handle, float blendOutOverride) {
+        if (m_StateMachine) return m_StateMachine->MontageStop(handle, blendOutOverride);
+        return { ActionCommandStatus::RejectedInvalidState, 0, 0, -1, "Animator has no state machine" };
+    }
+
+    bool Animator::MontageJumpToSection(uint64_t handle, const std::string& sectionName, bool inertialize) {
+        return m_StateMachine ? m_StateMachine->MontageJumpToSection(handle, sectionName, inertialize) : false;
+    }
+
+    bool Animator::MontageSetNextSection(uint64_t handle, const std::string& sectionName, const std::string& nextSectionName) {
+        return m_StateMachine ? m_StateMachine->MontageSetNextSection(handle, sectionName, nextSectionName) : false;
+    }
+
+    bool Animator::IsMontageActive(uint64_t handle) const {
+        return m_StateMachine ? m_StateMachine->IsMontageActive(handle) : false;
+    }
+
+    std::string Animator::GetMontageCurrentSection(uint64_t handle) const {
+        return m_StateMachine ? m_StateMachine->GetMontageCurrentSection(handle) : std::string{};
+    }
+
+    float Animator::GetMontagePosition(uint64_t handle) const {
+        return m_StateMachine ? m_StateMachine->GetMontagePosition(handle) : 0.0f;
+    }
+
     bool Animator::SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const {
         return m_StateMachine ? m_StateMachine->SampleStateAtTime(stateName, timeSeconds, outPose) : false;
     }
@@ -84,6 +117,17 @@ namespace Kite {
 
     const CompiledClipEntry* Animator::GetClipEntry(int32_t clipIndex) const noexcept {
         return m_StateMachine ? m_StateMachine->GetClipEntry(clipIndex) : nullptr;
+    }
+
+    bool Animator::GetLastRootMotionClip(const AnimationClip*& outClip,
+                                         int32_t& outLocChannel,
+                                         BoneTransform& outLocBindTransform) const noexcept {
+        if (m_StateMachine) {
+            return m_StateMachine->GetLastRootMotionClip(outClip, outLocChannel, outLocBindTransform);
+        }
+        outClip = nullptr;
+        outLocChannel = -1;
+        return false;
     }
 
     bool Animator::ApplyPostEvaluationModifier(

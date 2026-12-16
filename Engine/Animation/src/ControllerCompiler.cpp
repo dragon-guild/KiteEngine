@@ -383,6 +383,44 @@ namespace {
             return true;
         }
 
+        if (nt == "EvaluateSlot" || nt == "EvaluateSlotAdditive") {
+            const uint16_t srcReg = lookupPin({ "Input", "Pose", "Base", "" }, primaryInReg);
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+
+            CompiledSlotNode slotNode;
+            slotNode.SlotName = !node.TargetRef.empty()
+                ? node.TargetRef
+                : (!node.Name.empty() ? node.Name : std::string("DefaultSlot"));
+            slotNode.MaxLOD = effectiveMaxLOD;
+            slotNode.Mode = (nt == "EvaluateSlotAdditive" ||
+                             (!node.CaseRefs.empty() && node.CaseRefs[0] == "Additive"))
+                ? AnimationLayerMode::Additive
+                : AnimationLayerMode::Override;
+            if (!node.ParameterName.empty()) {
+                if (auto mit = outProgram.MaskLookup.find(node.ParameterName); mit != outProgram.MaskLookup.end()) {
+                    slotNode.MaskIndex = static_cast<int32_t>(mit->second);
+                }
+            } else if (node.CaseRefs.size() > 1 && !node.CaseRefs[1].empty()) {
+                if (auto mit = outProgram.MaskLookup.find(node.CaseRefs[1]); mit != outProgram.MaskLookup.end()) {
+                    slotNode.MaskIndex = static_cast<int32_t>(mit->second);
+                }
+            }
+
+            const int32_t slotIdx = static_cast<int32_t>(outProgram.SlotNodes.size());
+            outProgram.SlotNodes.push_back(std::move(slotNode));
+
+            CompiledPoseOp slotOp;
+            slotOp.Kind = CompiledPoseOpKind::EvaluateSlot;
+            slotOp.DstReg = dstReg;
+            slotOp.SrcRegA = srcReg;
+            slotOp.SrcRegB = kInvalidPoseReg;
+            slotOp.DataIndex = slotIdx;
+            slotOp.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(slotOp);
+            outNodeReg = dstReg;
+            return true;
+        }
+
         auto mapInlineProcedural = [&](CompiledPoseOpKind& outKind, uint32_t& outMaskBit) -> bool {
             if (nt == "ApplyLocomotionWarping" || nt == "LocomotionWarping") {
                 outKind = CompiledPoseOpKind::ApplyLocomotionWarping;
@@ -1496,6 +1534,10 @@ namespace {
         m_CommittedEvents.clear();
         m_EventsOverflowed = false;
         m_RootMotionDelta = {};
+        m_LastRootMotionStep = {};
+        m_LastRootMotionClip.reset();
+        m_LastRootMotionLocChannel = -1;
+        ResetMontageSlots();
         ++m_Generation;
 
         if (captureInertial && m_CurrentStateIndex >= 0) {

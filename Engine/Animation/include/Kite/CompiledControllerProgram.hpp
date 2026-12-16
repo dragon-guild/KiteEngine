@@ -3,6 +3,7 @@
 
 #include <Kite/AnimationClip.hpp>
 #include <Kite/AnimationDefinition.hpp>
+#include <Kite/AnimationMontage.hpp>
 #include <Kite/AnimationPose.hpp>
 #include <Kite/BlendSpace1D.hpp>
 #include <Kite/BlendSpace2D.hpp>
@@ -173,7 +174,8 @@ namespace Kite {
         ApplyLookAtIK = 18,
         ApplyHandIK = 19,
         ApplyChainIK = 20,
-        ApplySpringBones = 21
+        ApplySpringBones = 21,
+        EvaluateSlot = 22
     };
 
     enum CompiledPoseOpFlags : uint8_t {
@@ -330,6 +332,13 @@ namespace Kite {
         uint8_t MaxLOD = 255;
     };
 
+    struct CompiledSlotNode {
+        std::string SlotName = "DefaultSlot";
+        int32_t MaskIndex = -1;
+        AnimationLayerMode Mode = AnimationLayerMode::Override;
+        uint8_t MaxLOD = 255;
+    };
+
     struct ControllerCompileExtras {
         std::unordered_map<std::string, std::shared_ptr<const RuntimeRetargetTable>> RuntimeRetargetTables;
         std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> RetargetSourceClips;
@@ -382,6 +391,7 @@ namespace Kite {
         std::vector<CompiledPoseBranchNode> BranchNodes;
         std::vector<CompiledCachedPoseSlot> CachedPoseSlots;
         std::vector<CompiledGraphBlendNode> GraphBlendNodes;
+        std::vector<CompiledSlotNode> SlotNodes;
 
         std::vector<CompiledPoseOp> Ops;
         uint32_t InlineProceduralMask = InlineProc_None;
@@ -414,6 +424,7 @@ namespace Kite {
     class AnimatorInstanceState {
     public:
         static constexpr size_t MaxQueuedEventsPerTick = 64;
+        static constexpr size_t MaxMontageSlots = 8;
 
         KITE_API void Initialize(std::shared_ptr<const CompiledControllerProgram> program);
         KITE_API void Reset(bool bumpGeneration = false);
@@ -449,6 +460,18 @@ namespace Kite {
         KITE_API ActionCommandResult TriggerAction(const std::string& nameOrId);
         KITE_API ActionCommandResult CancelAction(uint64_t handle);
         KITE_API bool IsActionActive(uint64_t handle = 0) const;
+
+        // Branching AnimationMontage Playback (M55-C0.2)
+        KITE_API ActionCommandResult MontagePlay(std::shared_ptr<const CompiledMontage> montage,
+                                                 const std::string& startSection = "",
+                                                 float playRate = 1.0f,
+                                                 float blendInOverride = -1.0f);
+        KITE_API ActionCommandResult MontageStop(uint64_t handle, float blendOutOverride = -1.0f);
+        KITE_API bool MontageJumpToSection(uint64_t handle, const std::string& sectionName, bool inertialize = true);
+        KITE_API bool MontageSetNextSection(uint64_t handle, const std::string& sectionName, const std::string& nextSectionName);
+        KITE_API bool IsMontageActive(uint64_t handle = 0) const;
+        KITE_API std::string GetMontageCurrentSection(uint64_t handle) const;
+        KITE_API float GetMontagePosition(uint64_t handle) const;
 
         /// Pure side-effect-free pose evaluation at the current cursors (does NOT step time or emit events).
         KITE_API void EvaluateCurrentPose();
@@ -495,6 +518,9 @@ namespace Kite {
         const RootMotionDelta& GetLastRootMotionDelta() const { return m_RootMotionDelta; }
         KITE_API RootMotionDelta ConsumeRootMotionDelta();
         const RootMotionStepInfo& GetLastRootMotionStepInfo() const noexcept { return m_LastRootMotionStep; }
+        KITE_API bool GetLastRootMotionClip(const AnimationClip*& outClip,
+                                            int32_t& outLocChannel,
+                                            BoneTransform& outLocBindTransform) const noexcept;
         const CompiledClipEntry* GetClipEntry(int32_t clipIndex) const noexcept {
             if (!m_Program || clipIndex < 0 || static_cast<size_t>(clipIndex) >= m_Program->Clips.size()) {
                 return nullptr;
@@ -569,6 +595,45 @@ namespace Kite {
             std::array<std::vector<CurveKeyCursor>, BlendSpace2D::MaxActiveSamples> CurveCursors;
         };
 
+        struct MontagePlaybackInstance {
+            bool Active = false;
+            bool FadingOut = false;
+            std::shared_ptr<const CompiledMontage> Montage;
+            uint64_t Handle = 0;
+            uint32_t Generation = 0;
+            int32_t CurrentSectionIndex = -1;
+            double ClipTime = 0.0;
+            float PlayRate = 1.0f;
+            float BlendInDuration = 0.12f;
+            float BlendOutDuration = 0.15f;
+            float Elapsed = 0.0f;
+            float FadeOutElapsed = 0.0f;
+            float BlendStartWeight = 0.0f;
+            std::vector<std::string> NextSectionOverrides;
+            std::vector<ChannelKeyCursor> ChannelCursors;
+            std::vector<CurveKeyCursor> CurveCursors;
+            AnimationPose PrevPose;
+            std::vector<float> PrevCurves;
+            InertializerState SectionInertializer;
+            uint64_t ActiveNotifyMask = 0;
+        };
+
+        void InitMontageSlots();
+        void ResetMontageSlots();
+        void StepMontages(float fixedDt);
+        float ComputeMontageWeight(const MontagePlaybackInstance& inst) const noexcept;
+        const MontagePlaybackInstance* FindActiveMontageForSlot(const std::string& slotName) const noexcept;
+        void SampleMontagePoseAndCurves(const MontagePlaybackInstance& inst,
+                                        float timeSeconds,
+                                        AnimationPose* outPose,
+                                        float* outCurves,
+                                        const BoneLODPlan* lodPlan = nullptr) const;
+        void AccumulateMontageRootMotion(const CompiledMontage& montage,
+                                         double startTime,
+                                         double advanceTime,
+                                         bool loop,
+                                         float weight);
+
         KITE_API float GetStateEffectiveDuration(int32_t stateIndex, bool useSmoothed = true) const;
         KITE_API int32_t GetStateDominantClipIndex(int32_t stateIndex, bool useSmoothed = true) const;
         KITE_API bool EvaluateCondition(const CompiledCondition& cond) const;
@@ -642,6 +707,7 @@ namespace Kite {
         bool m_InterruptedFadeActive = false;
 
         std::vector<LayerRuntimeState> m_LayerStates;
+        std::array<MontagePlaybackInstance, MaxMontageSlots> m_MontageSlots{};
         InertializerState m_Inertializer;
 
         // Persistent runtime pose outputs & previous-tick buffer for inertialization velocity calculation.
@@ -680,6 +746,9 @@ namespace Kite {
         bool m_EventsOverflowed = false;
         RootMotionDelta m_RootMotionDelta;
         RootMotionStepInfo m_LastRootMotionStep;
+        std::shared_ptr<const AnimationClip> m_LastRootMotionClip;
+        int32_t m_LastRootMotionLocChannel = -1;
+        BoneTransform m_LastRootMotionLocBind{};
         bool m_AdditiveScaleClampWarning = false;
     };
 

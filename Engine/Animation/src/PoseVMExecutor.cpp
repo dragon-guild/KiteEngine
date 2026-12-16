@@ -45,20 +45,21 @@ namespace {
         }
     }
 
-    void ComposeLayerIntoDestination(const PoseRegister& regA,
-                                     const PoseRegister& regB,
-                                     bool dstIsRegA,
-                                     float layerWeight,
-                                     AnimationLayerMode layerMode,
-                                     const AnimationPose* additiveRefPose,
-                                     const std::vector<float>* maskWeights,
-                                     const Skeleton& rig,
-                                     const BoneLODPlan* lodPlan,
-                                     bool maskedLOD,
-                                     bool curvesOnly,
-                                     const std::vector<BoneTransform>& bindPose,
-                                     PoseRegister& dst,
-                                     bool& outAdditiveScaleClampWarning) {
+    void ComposePoseIntoRegister(const PoseRegister& regA,
+                                 const AnimationPose& poseB,
+                                 const std::vector<float>& curvesB,
+                                 bool dstIsRegA,
+                                 float layerWeight,
+                                 AnimationLayerMode layerMode,
+                                 const AnimationPose* additiveRefPose,
+                                 const std::vector<float>* maskWeights,
+                                 const Skeleton& rig,
+                                 const BoneLODPlan* lodPlan,
+                                 bool maskedLOD,
+                                 bool curvesOnly,
+                                 const std::vector<BoneTransform>& bindPose,
+                                 PoseRegister& dst,
+                                 bool& outAdditiveScaleClampWarning) {
         if (!dstIsRegA) {
             CopyPoseAndCurvesHelper(regA.Pose, regA.Curves, rig, lodPlan, maskedLOD, curvesOnly,
                                     dst.Pose, dst.Curves, bindPose);
@@ -73,7 +74,7 @@ namespace {
                 const float effW = std::clamp(layerWeight * maskW, 0.0f, 1.0f);
                 if (effW <= 1e-6f) return;
 
-                const BoneTransform& layerXf = regB.Pose.Transforms[b];
+                const BoneTransform& layerXf = poseB.Transforms[b];
                 BoneTransform& dstXf = dst.Pose.Transforms[b];
                 if (layerMode == AnimationLayerMode::Override || !additiveRefPose ||
                     b >= additiveRefPose->Transforms.size()) {
@@ -107,14 +108,33 @@ namespace {
                 for (size_t b = 0; b < boneCount; ++b) composeLayerBone(b);
             }
         }
-        const size_t curveCount = std::min(dst.Curves.size(), regB.Curves.size());
+        const size_t curveCount = std::min(dst.Curves.size(), curvesB.size());
         for (size_t c = 0; c < curveCount; ++c) {
             if (layerMode == AnimationLayerMode::Override || !additiveRefPose) {
-                dst.Curves[c] = std::lerp(dst.Curves[c], regB.Curves[c], layerWeight);
+                dst.Curves[c] = std::lerp(dst.Curves[c], curvesB[c], layerWeight);
             } else {
-                dst.Curves[c] += regB.Curves[c] * layerWeight;
+                dst.Curves[c] += curvesB[c] * layerWeight;
             }
         }
+    }
+
+    void ComposeLayerIntoDestination(const PoseRegister& regA,
+                                     const PoseRegister& regB,
+                                     bool dstIsRegA,
+                                     float layerWeight,
+                                     AnimationLayerMode layerMode,
+                                     const AnimationPose* additiveRefPose,
+                                     const std::vector<float>* maskWeights,
+                                     const Skeleton& rig,
+                                     const BoneLODPlan* lodPlan,
+                                     bool maskedLOD,
+                                     bool curvesOnly,
+                                     const std::vector<BoneTransform>& bindPose,
+                                     PoseRegister& dst,
+                                     bool& outAdditiveScaleClampWarning) {
+        ComposePoseIntoRegister(regA, regB.Pose, regB.Curves, dstIsRegA, layerWeight, layerMode,
+                                additiveRefPose, maskWeights, rig, lodPlan, maskedLOD, curvesOnly,
+                                bindPose, dst, outAdditiveScaleClampWarning);
     }
 
 } // namespace
@@ -793,6 +813,8 @@ namespace {
         m_EventsOverflowed = false;
         m_RootMotionDelta = {};
         m_LastRootMotionStep = {};
+        m_LastRootMotionClip.reset();
+        m_LastRootMotionLocChannel = -1;
         m_AdditiveScaleClampWarning = false;
 
         if (fixedDt == 0.0f) {
@@ -1004,6 +1026,8 @@ namespace {
             }
         }
 
+        StepMontages(fixedDt);
+
         // Deterministic event order across layers by traversalOffset -> layerIndex.
         if (m_CommittedEvents.size() > 1) {
             std::stable_sort(m_CommittedEvents.begin(), m_CommittedEvents.end(),
@@ -1090,6 +1114,7 @@ namespace {
             !m_Program->BranchNodes.empty() ||
             !m_Program->CachedPoseSlots.empty() ||
             !m_Program->GraphBlendNodes.empty() ||
+            !m_Program->SlotNodes.empty() ||
             (m_Program->SourceDefinition && !m_Program->SourceDefinition->PoseGraphNodes.empty());
         if (!hasComposableNodes) {
             return;
@@ -1167,7 +1192,8 @@ namespace {
                  op.Kind == CompiledPoseOpKind::ApplyLookAtIK ||
                  op.Kind == CompiledPoseOpKind::ApplyHandIK ||
                  op.Kind == CompiledPoseOpKind::ApplyChainIK ||
-                 op.Kind == CompiledPoseOpKind::ApplySpringBones);
+                 op.Kind == CompiledPoseOpKind::ApplySpringBones ||
+                 op.Kind == CompiledPoseOpKind::EvaluateSlot);
 
             if (prunableGraphOp && !isDemanded(op.DstReg)) {
                 scratch.ActiveOps[i] = 0u;
@@ -1371,6 +1397,65 @@ namespace {
                                 evalContext->ActorWorldPosD, evalContext->ActorWorldMatrix,
                                 *evalContext->SpringBone, dt, evalContext->WindSampleFn,
                                 *evalContext->SpringBoneState, evalContext->SpringBoneDiagnostic);
+                        }
+                        break;
+                    }
+                    case CompiledPoseOpKind::EvaluateSlot: {
+                        if (op.DataIndex >= 0 && static_cast<size_t>(op.DataIndex) < m_Program->SlotNodes.size()) {
+                            const auto& slotNode = m_Program->SlotNodes[static_cast<size_t>(op.DataIndex)];
+                            const MontagePlaybackInstance* mInst = FindActiveMontageForSlot(slotNode.SlotName);
+                            const float montageWeight = mInst ? ComputeMontageWeight(*mInst) : 0.0f;
+                            if (mInst && montageWeight > 1e-6f) {
+                                auto& tmpPose = scratch.BlendPoses[0];
+                                auto& tmpCurves = scratch.BlendCurves[0];
+                                const BoneLODPlan* samplePlan = maskedLOD ? lodPlan : nullptr;
+                                SampleMontagePoseAndCurves(*mInst, static_cast<float>(mInst->ClipTime),
+                                                           curvesOnly ? nullptr : &tmpPose,
+                                                           curveCount ? tmpCurves.data() : nullptr,
+                                                           samplePlan);
+
+                                if (mInst->SectionInertializer.Active &&
+                                    mInst->SectionInertializer.Elapsed < mInst->SectionInertializer.Duration) {
+                                    float h0 = 0.0f, h1 = 0.0f;
+                                    EvaluateQuinticKernel(mInst->SectionInertializer.Elapsed,
+                                                          mInst->SectionInertializer.Duration, h0, h1);
+                                    if (!curvesOnly) {
+                                        for (size_t b = 0; b < boneCount; ++b) {
+                                            tmpPose.Transforms[b].Translation += mInst->SectionInertializer.TransX0[b] * h0 +
+                                                mInst->SectionInertializer.TransV0[b] * h1;
+                                            tmpPose.Transforms[b].Rotation = glm::normalize(
+                                                QuatExpOffset(mInst->SectionInertializer.RotX0[b] * h0 +
+                                                              mInst->SectionInertializer.RotV0[b] * h1) *
+                                                glm::normalize(tmpPose.Transforms[b].Rotation));
+                                            tmpPose.Transforms[b].Scale = glm::max(
+                                                tmpPose.Transforms[b].Scale + mInst->SectionInertializer.ScaleX0[b] * h0 +
+                                                mInst->SectionInertializer.ScaleV0[b] * h1,
+                                                glm::vec3(1e-4f));
+                                        }
+                                    }
+                                    for (size_t c = 0; c < curveCount && c < tmpCurves.size(); ++c) {
+                                        tmpCurves[c] += mInst->SectionInertializer.CurveX0[c] * h0 +
+                                            mInst->SectionInertializer.CurveV0[c] * h1;
+                                    }
+                                }
+
+                                const std::vector<float>* maskWeights =
+                                    (slotNode.MaskIndex >= 0 && static_cast<size_t>(slotNode.MaskIndex) < m_Program->Masks.size())
+                                        ? &m_Program->Masks[static_cast<size_t>(slotNode.MaskIndex)].JointWeights
+                                        : nullptr;
+                                AnimationPose refPose;
+                                const AnimationPose* refPosePtr = nullptr;
+                                if (slotNode.Mode == AnimationLayerMode::Additive) {
+                                    scratch.BlendPoses[1].Resize(boneCount);
+                                    scratch.BlendPoses[1].Transforms = m_Program->BindPoseTransforms;
+                                    refPosePtr = &scratch.BlendPoses[1];
+                                }
+                                ComposePoseIntoRegister(
+                                    scratch.Registers[op.SrcRegA], tmpPose, tmpCurves,
+                                    op.DstReg == op.SrcRegA, montageWeight, slotNode.Mode, refPosePtr, maskWeights,
+                                    rig, lodPlan, maskedLOD, curvesOnly, m_Program->BindPoseTransforms,
+                                    scratch.Registers[op.DstReg], m_AdditiveScaleClampWarning);
+                            }
                         }
                         break;
                     }

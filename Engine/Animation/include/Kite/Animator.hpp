@@ -56,6 +56,16 @@ namespace Kite {
         KITE_API ActionCommandResult TriggerAction(const std::string& nameOrId);
         KITE_API ActionCommandResult CancelAction(uint64_t handle);
         KITE_API bool IsActionActive(uint64_t handle = 0) const;
+        KITE_API ActionCommandResult MontagePlay(std::shared_ptr<const CompiledMontage> montage,
+                                                 const std::string& startSection = "",
+                                                 float playRate = 1.0f,
+                                                 float blendInOverride = -1.0f);
+        KITE_API ActionCommandResult MontageStop(uint64_t handle, float blendOutOverride = -1.0f);
+        KITE_API bool MontageJumpToSection(uint64_t handle, const std::string& sectionName, bool inertialize = true);
+        KITE_API bool MontageSetNextSection(uint64_t handle, const std::string& sectionName, const std::string& nextSectionName);
+        KITE_API bool IsMontageActive(uint64_t handle = 0) const;
+        KITE_API std::string GetMontageCurrentSection(uint64_t handle) const;
+        KITE_API float GetMontagePosition(uint64_t handle) const;
         KITE_API bool SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const;
         KITE_API const std::vector<AnimationEventOccurrence>& GetCommittedEvents() const;
         KITE_API void ClearCommittedEvents();
@@ -63,6 +73,9 @@ namespace Kite {
         KITE_API RootMotionDelta ConsumeRootMotionDelta();
         KITE_API const RootMotionDelta& GetLastRootMotionDelta() const;
         KITE_API const RootMotionStepInfo& GetLastRootMotionStepInfo() const noexcept;
+        KITE_API bool GetLastRootMotionClip(const AnimationClip*& outClip,
+                                            int32_t& outLocChannel,
+                                            BoneTransform& outLocBindTransform) const noexcept;
         KITE_API const CompiledClipEntry* GetClipEntry(int32_t clipIndex) const noexcept;
         KITE_API bool ApplyPostEvaluationModifier(const std::function<bool(AnimationPose&, const Skeleton&, const std::vector<size_t>&)>& modifier);
 

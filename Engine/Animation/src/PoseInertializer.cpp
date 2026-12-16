@@ -561,6 +561,10 @@ namespace Kite {
             return;
         }
         const auto& entry = m_Program->Clips[static_cast<size_t>(clipIndex)];
+        const int chIdx = (entry.LocomotionBoneIndex >= 0 &&
+                           static_cast<size_t>(entry.LocomotionBoneIndex) < entry.BoneToChannel.size())
+            ? entry.BoneToChannel[static_cast<size_t>(entry.LocomotionBoneIndex)]
+            : -1;
         if (entry.Clip) {
             const auto& rmConfig = entry.Clip->GetRootMotion();
             const bool hasMotionWarpWindows = !entry.Clip->GetMotionWarpWindows().empty();
@@ -572,14 +576,14 @@ namespace Kite {
                 m_LastRootMotionStep.Weight = weight;
                 m_LastRootMotionStep.Loop = loop;
                 m_LastRootMotionStep.Valid = true;
+                m_LastRootMotionClip = entry.Clip;
+                m_LastRootMotionLocChannel = chIdx;
+                m_LastRootMotionLocBind = entry.LocomotionBindTransform;
             }
         }
         const auto& rm = entry.Clip->GetRootMotion();
         if (rm.Mode == RootMotionMode::None || entry.LocomotionBoneIndex < 0) return;
 
-        const int chIdx = (static_cast<size_t>(entry.LocomotionBoneIndex) < entry.BoneToChannel.size())
-            ? entry.BoneToChannel[static_cast<size_t>(entry.LocomotionBoneIndex)]
-            : -1;
         if (chIdx < 0 || static_cast<size_t>(chIdx) >= entry.Clip->GetChannelCount()) return;
 
         const double dur = std::max(0.0, static_cast<double>(entry.Clip->GetDuration()));

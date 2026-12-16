@@ -23,6 +23,8 @@ namespace Kite {
         m_EventsOverflowed = false;
         m_RootMotionDelta = {};
         m_LastRootMotionStep = {};
+        m_LastRootMotionClip.reset();
+        m_LastRootMotionLocChannel = -1;
         m_AdditiveScaleClampWarning = false;
 
         if (!m_Program || !m_Program->Rig) {
@@ -106,6 +108,7 @@ namespace Kite {
                 rtState.ExternalSourcePose.Resize(srcBones);
             }
         }
+        InitMontageSlots();
 
         for (const auto& param : m_Program->Parameters) {
             switch (param.Type) {
@@ -213,7 +216,10 @@ namespace Kite {
         m_EventsOverflowed = false;
         m_RootMotionDelta = {};
         m_LastRootMotionStep = {};
+        m_LastRootMotionClip.reset();
+        m_LastRootMotionLocChannel = -1;
         m_AdditiveScaleClampWarning = false;
+        ResetMontageSlots();
     }
 
     AnimatorInstanceState AnimatorInstanceState::CloneLightweight() const {
@@ -807,6 +813,550 @@ namespace Kite {
                     }
                 }
                 outActionWeight = std::min(fadeInW, fadeOutW);
+            }
+        }
+    }
+
+    // =========================================================================
+    // Branching AnimationMontage Runtime (M55-C0.2)
+    // =========================================================================
+
+    void AnimatorInstanceState::InitMontageSlots() {
+        const size_t boneCount = (m_Program && m_Program->Rig) ? m_Program->Rig->GetBoneCount() : 0u;
+        const size_t curveCount = m_Program ? m_Program->CurveNames.size() : 0u;
+        const size_t maxCh = m_Program ? m_Program->MaxClipChannels : 0u;
+        const size_t maxCu = m_Program ? m_Program->MaxClipCurves : 0u;
+
+        for (auto& slot : m_MontageSlots) {
+            slot.Active = false;
+            slot.FadingOut = false;
+            slot.Montage.reset();
+            slot.Handle = 0;
+            slot.Generation = m_Generation;
+            slot.CurrentSectionIndex = -1;
+            slot.ClipTime = 0.0;
+            slot.PlayRate = 1.0f;
+            slot.Elapsed = 0.0f;
+            slot.FadeOutElapsed = 0.0f;
+            slot.BlendStartWeight = 0.0f;
+            slot.NextSectionOverrides.clear();
+            slot.ChannelCursors.assign(maxCh, ChannelKeyCursor{});
+            slot.CurveCursors.assign(maxCu, CurveKeyCursor{});
+            slot.PrevPose.Resize(boneCount);
+            if (m_Program && m_Program->Rig) {
+                slot.PrevPose.InitFromSkeletonBindPose(*m_Program->Rig);
+            }
+            slot.PrevCurves.assign(curveCount, 0.0f);
+            slot.SectionInertializer.Active = false;
+            slot.SectionInertializer.Elapsed = 0.0f;
+            slot.SectionInertializer.Duration = 0.12f;
+            slot.SectionInertializer.TransX0.assign(boneCount, glm::vec3(0.0f));
+            slot.SectionInertializer.TransV0.assign(boneCount, glm::vec3(0.0f));
+            slot.SectionInertializer.RotX0.assign(boneCount, glm::vec3(0.0f));
+            slot.SectionInertializer.RotV0.assign(boneCount, glm::vec3(0.0f));
+            slot.SectionInertializer.ScaleX0.assign(boneCount, glm::vec3(0.0f));
+            slot.SectionInertializer.ScaleV0.assign(boneCount, glm::vec3(0.0f));
+            slot.SectionInertializer.CurveX0.assign(curveCount, 0.0f);
+            slot.SectionInertializer.CurveV0.assign(curveCount, 0.0f);
+            slot.ActiveNotifyMask = 0;
+        }
+    }
+
+    void AnimatorInstanceState::ResetMontageSlots() {
+        for (auto& slot : m_MontageSlots) {
+            slot.Active = false;
+            slot.FadingOut = false;
+            slot.Montage.reset();
+            slot.Handle = 0;
+            slot.CurrentSectionIndex = -1;
+            slot.ClipTime = 0.0;
+            slot.Elapsed = 0.0f;
+            slot.FadeOutElapsed = 0.0f;
+            slot.BlendStartWeight = 0.0f;
+            slot.NextSectionOverrides.clear();
+            slot.SectionInertializer.Active = false;
+            slot.SectionInertializer.Elapsed = 0.0f;
+            slot.ActiveNotifyMask = 0;
+            std::fill(slot.ChannelCursors.begin(), slot.ChannelCursors.end(), ChannelKeyCursor{});
+            std::fill(slot.CurveCursors.begin(), slot.CurveCursors.end(), CurveKeyCursor{});
+        }
+    }
+
+    ActionCommandResult AnimatorInstanceState::MontagePlay(std::shared_ptr<const CompiledMontage> montage,
+                                                           const std::string& startSection,
+                                                           float playRate,
+                                                           float blendInOverride) {
+        ActionCommandResult result;
+        result.InstanceGeneration = m_Generation;
+        if (!m_Program || !m_Program->Rig || !montage || !montage->Clip) {
+            result.Status = ActionCommandStatus::RejectedInvalidState;
+            result.Diagnostic = "MontagePlay requires initialized Animator and CompiledMontage with valid Clip";
+            return result;
+        }
+        if (!m_Program->RigSignature.empty() && !montage->CompatibilitySignature.empty() &&
+            m_Program->RigSignature != montage->CompatibilitySignature) {
+            result.Status = ActionCommandStatus::RejectedInvalidState;
+            result.Diagnostic = "MontagePlay RigSignature mismatch";
+            return result;
+        }
+        if (!std::isfinite(playRate) || playRate <= 0.0f) {
+            result.Status = ActionCommandStatus::RejectedInvalidState;
+            result.Diagnostic = "MontagePlay playRate must be finite > 0";
+            return result;
+        }
+
+        int32_t startSecIdx = 0;
+        if (!startSection.empty()) {
+            startSecIdx = montage->FindSectionIndex(startSection);
+            if (startSecIdx < 0) {
+                result.Status = ActionCommandStatus::RejectedNotFound;
+                result.Diagnostic = "Montage start section not found: " + startSection;
+                return result;
+            }
+        } else if (montage->Sections.empty()) {
+            result.Status = ActionCommandStatus::RejectedInvalidState;
+            result.Diagnostic = "CompiledMontage contains no sections";
+            return result;
+        }
+
+        MontagePlaybackInstance* targetSlot = nullptr;
+        for (auto& s : m_MontageSlots) {
+            if (s.Active && s.Montage && s.Montage->SlotName == montage->SlotName) {
+                if (montage->Priority < s.Montage->Priority && !s.FadingOut) {
+                    result.Status = ActionCommandStatus::RejectedLowerOrEqualPriority;
+                    result.Diagnostic = "Active montage in slot '" + montage->SlotName + "' has higher priority";
+                    return result;
+                }
+                targetSlot = &s;
+                break;
+            }
+        }
+        if (!targetSlot) {
+            for (auto& s : m_MontageSlots) {
+                if (!s.Active) {
+                    targetSlot = &s;
+                    break;
+                }
+            }
+        }
+        if (!targetSlot) {
+            result.Status = ActionCommandStatus::RejectedInvalidState;
+            result.Diagnostic = "All MaxMontageSlots are currently active";
+            return result;
+        }
+
+        const bool preempting = targetSlot->Active;
+        float prevWeight = 0.0f;
+        if (preempting && targetSlot->Montage && m_Program->Rig) {
+            prevWeight = ComputeMontageWeight(*targetSlot);
+            SampleMontagePoseAndCurves(*targetSlot, static_cast<float>(targetSlot->ClipTime),
+                                       &targetSlot->PrevPose,
+                                       targetSlot->PrevCurves.empty() ? nullptr : targetSlot->PrevCurves.data());
+        }
+
+        const size_t chNeed = std::max(m_Program->MaxClipChannels, montage->Clip->GetChannelCount());
+        const size_t cuNeed = std::max(m_Program->MaxClipCurves, montage->Clip->GetCurves().size());
+        if (targetSlot->ChannelCursors.size() < chNeed) {
+            targetSlot->ChannelCursors.assign(chNeed, ChannelKeyCursor{});
+        } else {
+            std::fill(targetSlot->ChannelCursors.begin(), targetSlot->ChannelCursors.end(), ChannelKeyCursor{});
+        }
+        if (targetSlot->CurveCursors.size() < cuNeed) {
+            targetSlot->CurveCursors.assign(cuNeed, CurveKeyCursor{});
+        } else {
+            std::fill(targetSlot->CurveCursors.begin(), targetSlot->CurveCursors.end(), CurveKeyCursor{});
+        }
+
+        targetSlot->Active = true;
+        targetSlot->FadingOut = false;
+        targetSlot->Montage = std::move(montage);
+        targetSlot->Handle = ++m_NextPlaybackId;
+        targetSlot->Generation = m_Generation;
+        targetSlot->CurrentSectionIndex = startSecIdx;
+        targetSlot->ClipTime = static_cast<double>(targetSlot->Montage->Sections[static_cast<size_t>(startSecIdx)].StartTime);
+        targetSlot->PlayRate = playRate * targetSlot->Montage->PlayRate;
+        targetSlot->BlendInDuration = (blendInOverride >= 0.0f && std::isfinite(blendInOverride))
+            ? blendInOverride
+            : targetSlot->Montage->BlendInSeconds;
+        targetSlot->BlendOutDuration = targetSlot->Montage->BlendOutSeconds;
+        targetSlot->Elapsed = 0.0f;
+        targetSlot->FadeOutElapsed = 0.0f;
+        targetSlot->BlendStartWeight = preempting ? prevWeight : 0.0f;
+        targetSlot->NextSectionOverrides.clear();
+        targetSlot->NextSectionOverrides.resize(targetSlot->Montage->Sections.size());
+        for (size_t i = 0; i < targetSlot->Montage->Sections.size(); ++i) {
+            targetSlot->NextSectionOverrides[i] = targetSlot->Montage->Sections[i].NextSectionName;
+        }
+        targetSlot->ActiveNotifyMask = 0;
+        targetSlot->SectionInertializer.Active = false;
+        targetSlot->SectionInertializer.Elapsed = 0.0f;
+
+        result.Status = ActionCommandStatus::Accepted;
+        result.PlaybackHandle = targetSlot->Handle;
+        result.InstanceGeneration = m_Generation;
+        result.LayerSlot = 0;
+        return result;
+    }
+
+    ActionCommandResult AnimatorInstanceState::MontageStop(uint64_t handle, float blendOutOverride) {
+        ActionCommandResult result;
+        result.InstanceGeneration = m_Generation;
+        if (!m_Program || handle == 0) {
+            result.Status = ActionCommandStatus::RejectedInvalidState;
+            result.Diagnostic = "Invalid montage handle";
+            return result;
+        }
+        for (size_t i = 0; i < m_MontageSlots.size(); ++i) {
+            auto& slot = m_MontageSlots[i];
+            if (slot.Active && slot.Handle == handle && slot.Generation == m_Generation) {
+                const float blendOut = (blendOutOverride >= 0.0f && std::isfinite(blendOutOverride))
+                    ? blendOutOverride
+                    : (slot.Montage ? slot.Montage->BlendOutSeconds : 0.0f);
+                if (blendOut <= 1e-5f) {
+                    slot.Active = false;
+                    slot.FadingOut = false;
+                    slot.SectionInertializer.Active = false;
+                } else {
+                    slot.BlendStartWeight = ComputeMontageWeight(slot);
+                    slot.BlendOutDuration = blendOut;
+                    slot.FadingOut = true;
+                    slot.FadeOutElapsed = 0.0f;
+                }
+                result.Status = ActionCommandStatus::Cancelled;
+                result.PlaybackHandle = handle;
+                result.LayerSlot = static_cast<int32_t>(i);
+                return result;
+            }
+        }
+        result.Status = ActionCommandStatus::RejectedNotFound;
+        result.Diagnostic = "Montage handle not active or stale generation";
+        return result;
+    }
+
+    bool AnimatorInstanceState::MontageJumpToSection(uint64_t handle, const std::string& sectionName, bool inertialize) {
+        if (!m_Program || !m_Program->Rig || handle == 0 || sectionName.empty()) return false;
+        for (auto& slot : m_MontageSlots) {
+            if (!slot.Active || slot.Handle != handle || slot.Generation != m_Generation || !slot.Montage) continue;
+            const int32_t targetIdx = slot.Montage->FindSectionIndex(sectionName);
+            if (targetIdx < 0) return false;
+
+            const auto& sec = slot.Montage->Sections[static_cast<size_t>(targetIdx)];
+            const size_t boneCount = m_Program->Rig->GetBoneCount();
+            const size_t curveCount = m_Program->CurveNames.size();
+            const float blendDur = (sec.BlendInSeconds > 1e-4f) ? sec.BlendInSeconds : slot.Montage->BlendInSeconds;
+
+            if (inertialize && blendDur > 1e-4f && sec.BlendMode == TransitionBlendMode::Inertialize && boneCount > 0) {
+                AnimationPose oldPose(boneCount), newPose(boneCount), newEpsPose(boneCount);
+                std::vector<float> oldCurves(curveCount, 0.0f), newCurves(curveCount, 0.0f), newEpsCurves(curveCount, 0.0f);
+                SampleMontagePoseAndCurves(slot, static_cast<float>(slot.ClipTime),
+                                           &oldPose, curveCount ? oldCurves.data() : nullptr);
+                slot.ClipTime = static_cast<double>(sec.StartTime);
+                slot.CurrentSectionIndex = targetIdx;
+                SampleMontagePoseAndCurves(slot, sec.StartTime,
+                                           &newPose, curveCount ? newCurves.data() : nullptr);
+                constexpr float kEps = 0.01f;
+                const float tEps = std::min(sec.EndTime, sec.StartTime + kEps);
+                SampleMontagePoseAndCurves(slot, tEps,
+                                           &newEpsPose, curveCount ? newEpsCurves.data() : nullptr);
+
+                const float invOldDt = (m_LastEvalDt > 1e-6f) ? (1.0f / m_LastEvalDt) : 0.0f;
+                const float invNewDt = (tEps > sec.StartTime + 1e-6f) ? (1.0f / (tEps - sec.StartTime)) : 0.0f;
+                auto& in = slot.SectionInertializer;
+                in.Active = true;
+                in.Elapsed = 0.0f;
+                in.Duration = blendDur;
+                for (size_t b = 0; b < boneCount; ++b) {
+                    const auto& s0 = oldPose.Transforms[b];
+                    const auto& sp = slot.PrevPose.Transforms[b];
+                    const auto& d0 = newPose.Transforms[b];
+                    const auto& de = newEpsPose.Transforms[b];
+                    in.TransX0[b] = s0.Translation - d0.Translation;
+                    in.TransV0[b] = (s0.Translation - sp.Translation) * invOldDt - (de.Translation - d0.Translation) * invNewDt;
+                    in.RotX0[b] = QuatLogDiff(s0.Rotation, d0.Rotation);
+                    in.RotV0[b] = QuatLogDiff(s0.Rotation, sp.Rotation) * invOldDt - QuatLogDiff(de.Rotation, d0.Rotation) * invNewDt;
+                    in.ScaleX0[b] = s0.Scale - d0.Scale;
+                    in.ScaleV0[b] = (s0.Scale - sp.Scale) * invOldDt - (de.Scale - d0.Scale) * invNewDt;
+                }
+                for (size_t c = 0; c < curveCount; ++c) {
+                    in.CurveX0[c] = oldCurves[c] - newCurves[c];
+                    in.CurveV0[c] = (oldCurves[c] - slot.PrevCurves[c]) * invOldDt - (newEpsCurves[c] - newCurves[c]) * invNewDt;
+                }
+            } else {
+                slot.ClipTime = static_cast<double>(sec.StartTime);
+                slot.CurrentSectionIndex = targetIdx;
+                slot.SectionInertializer.Active = false;
+                slot.SectionInertializer.Elapsed = 0.0f;
+            }
+            slot.FadingOut = false;
+            slot.FadeOutElapsed = 0.0f;
+            return true;
+        }
+        return false;
+    }
+
+    bool AnimatorInstanceState::MontageSetNextSection(uint64_t handle,
+                                                      const std::string& sectionName,
+                                                      const std::string& nextSectionName) {
+        if (!m_Program || handle == 0 || sectionName.empty()) return false;
+        for (auto& slot : m_MontageSlots) {
+            if (!slot.Active || slot.Handle != handle || slot.Generation != m_Generation || !slot.Montage) continue;
+            const int32_t secIdx = slot.Montage->FindSectionIndex(sectionName);
+            if (secIdx < 0) return false;
+            if (!nextSectionName.empty() && slot.Montage->FindSectionIndex(nextSectionName) < 0) return false;
+            if (static_cast<size_t>(secIdx) < slot.NextSectionOverrides.size()) {
+                slot.NextSectionOverrides[static_cast<size_t>(secIdx)] = nextSectionName;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool AnimatorInstanceState::IsMontageActive(uint64_t handle) const {
+        for (const auto& s : m_MontageSlots) {
+            if (!s.Active) continue;
+            if (handle == 0 || (s.Handle == handle && s.Generation == m_Generation)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    std::string AnimatorInstanceState::GetMontageCurrentSection(uint64_t handle) const {
+        for (const auto& s : m_MontageSlots) {
+            if (s.Active && s.Montage && (handle == 0 || (s.Handle == handle && s.Generation == m_Generation))) {
+                if (s.CurrentSectionIndex >= 0 &&
+                    static_cast<size_t>(s.CurrentSectionIndex) < s.Montage->Sections.size()) {
+                    return s.Montage->Sections[static_cast<size_t>(s.CurrentSectionIndex)].Name;
+                }
+            }
+        }
+        return {};
+    }
+
+    float AnimatorInstanceState::GetMontagePosition(uint64_t handle) const {
+        for (const auto& s : m_MontageSlots) {
+            if (s.Active && (handle == 0 || (s.Handle == handle && s.Generation == m_Generation))) {
+                return static_cast<float>(s.ClipTime);
+            }
+        }
+        return 0.0f;
+    }
+
+    bool AnimatorInstanceState::GetLastRootMotionClip(const AnimationClip*& outClip,
+                                                      int32_t& outLocChannel,
+                                                      BoneTransform& outLocBindTransform) const noexcept {
+        if (!m_LastRootMotionClip) {
+            outClip = nullptr;
+            outLocChannel = -1;
+            return false;
+        }
+        outClip = m_LastRootMotionClip.get();
+        outLocChannel = m_LastRootMotionLocChannel;
+        outLocBindTransform = m_LastRootMotionLocBind;
+        return true;
+    }
+
+    float AnimatorInstanceState::ComputeMontageWeight(const MontagePlaybackInstance& inst) const noexcept {
+        if (!inst.Active || !inst.Montage) return 0.0f;
+        if (inst.FadingOut) {
+            const float fadeFrac = (inst.BlendOutDuration > 1e-5f)
+                ? std::clamp(inst.FadeOutElapsed / inst.BlendOutDuration, 0.0f, 1.0f)
+                : 1.0f;
+            return inst.BlendStartWeight * (1.0f - fadeFrac);
+        }
+        float fadeInW = 1.0f;
+        if (inst.BlendInDuration > 1e-5f && inst.Elapsed < inst.BlendInDuration) {
+            const float raw = std::clamp(inst.Elapsed / inst.BlendInDuration, 0.0f, 1.0f);
+            fadeInW = std::lerp(inst.BlendStartWeight, 1.0f, raw);
+        }
+        float fadeOutW = 1.0f;
+        if (inst.CurrentSectionIndex >= 0 &&
+            static_cast<size_t>(inst.CurrentSectionIndex) < inst.Montage->Sections.size()) {
+            const auto& sec = inst.Montage->Sections[static_cast<size_t>(inst.CurrentSectionIndex)];
+            const std::string& nextName = (static_cast<size_t>(inst.CurrentSectionIndex) < inst.NextSectionOverrides.size())
+                ? inst.NextSectionOverrides[static_cast<size_t>(inst.CurrentSectionIndex)]
+                : sec.NextSectionName;
+            const bool isTerminal = !sec.Loop && nextName.empty();
+            if (isTerminal && inst.BlendOutDuration > 1e-5f) {
+                const double secEnd = static_cast<double>(sec.EndTime);
+                const double outStart = std::max(static_cast<double>(sec.StartTime), secEnd - inst.BlendOutDuration);
+                if (inst.ClipTime >= outStart) {
+                    const float tOut = static_cast<float>((inst.ClipTime - outStart) /
+                        std::max(1e-5, secEnd - outStart));
+                    fadeOutW = std::clamp(1.0f - tOut, 0.0f, 1.0f);
+                }
+            }
+        }
+        return std::min(fadeInW, fadeOutW);
+    }
+
+    const AnimatorInstanceState::MontagePlaybackInstance*
+    AnimatorInstanceState::FindActiveMontageForSlot(const std::string& slotName) const noexcept {
+        for (const auto& s : m_MontageSlots) {
+            if (s.Active && s.Montage && s.Montage->SlotName == slotName) {
+                return &s;
+            }
+        }
+        return nullptr;
+    }
+
+    void AnimatorInstanceState::SampleMontagePoseAndCurves(const MontagePlaybackInstance& inst,
+                                                           float timeSeconds,
+                                                           AnimationPose* outPose,
+                                                           float* outCurves,
+                                                           const BoneLODPlan* lodPlan) const {
+        if (!m_Program || !m_Program->Rig || !inst.Montage || !inst.Montage->Clip) return;
+        const auto& m = *inst.Montage;
+        const auto& rig = *m_Program->Rig;
+
+        if (outPose) {
+            if (lodPlan && lodPlan->IsValidFor(rig.GetBoneCount()) && !lodPlan->IsFullSkeleton()) {
+                m.Clip->SamplePosePreboundMasked(timeSeconds, rig, m.BoneToChannel, m_Program->BindPoseTransforms,
+                                                 *lodPlan, *outPose, false, nullptr);
+            } else {
+                m.Clip->SamplePosePrebound(timeSeconds, rig, m.BoneToChannel, m_Program->BindPoseTransforms,
+                                           *outPose, false, nullptr);
+            }
+        }
+        if (outCurves && !m_Program->CurveNames.empty()) {
+            const size_t curveCount = m_Program->CurveNames.size();
+            std::fill(outCurves, outCurves + curveCount, 0.0f);
+            for (const auto& curve : m.Clip->GetCurves()) {
+                const int32_t progCurveIdx = m_Program->FindCurveIndex(curve.Name);
+                if (progCurveIdx >= 0 && static_cast<size_t>(progCurveIdx) < curveCount) {
+                    outCurves[static_cast<size_t>(progCurveIdx)] = curve.Evaluate(timeSeconds);
+                }
+            }
+        }
+    }
+
+    void AnimatorInstanceState::AccumulateMontageRootMotion(const CompiledMontage& montage,
+                                                            double startTime,
+                                                            double advanceTime,
+                                                            bool loop,
+                                                            float weight) {
+        if (!montage.Clip || advanceTime <= 1e-6 || weight <= 1e-5f) return;
+        const int chIdx = (montage.LocomotionBoneIndex >= 0 &&
+                           static_cast<size_t>(montage.LocomotionBoneIndex) < montage.BoneToChannel.size())
+            ? montage.BoneToChannel[static_cast<size_t>(montage.LocomotionBoneIndex)]
+            : -1;
+        const auto& rm = montage.Clip->GetRootMotion();
+        const bool hasWarp = !montage.Clip->GetMotionWarpWindows().empty() || !montage.MotionWarpWindows.empty();
+        if (rm.Mode != RootMotionMode::None || hasWarp) {
+            m_LastRootMotionStep.ClipIndex = -1;
+            m_LastRootMotionStep.StartTime = startTime;
+            m_LastRootMotionStep.AdvanceTime = advanceTime;
+            m_LastRootMotionStep.Weight = weight;
+            m_LastRootMotionStep.Loop = loop;
+            m_LastRootMotionStep.Valid = true;
+            m_LastRootMotionClip = montage.Clip;
+            m_LastRootMotionLocChannel = chIdx;
+            m_LastRootMotionLocBind = montage.LocomotionBindTransform;
+        }
+        if (rm.Mode == RootMotionMode::None || chIdx < 0 ||
+            static_cast<size_t>(chIdx) >= montage.Clip->GetChannelCount()) {
+            return;
+        }
+        const double t0 = std::clamp(startTime, 0.0, static_cast<double>(montage.Duration));
+        const double t1 = std::clamp(startTime + advanceTime, 0.0, static_cast<double>(montage.Duration));
+        if (t1 <= t0 + 1e-6) return;
+        const BoneTransform b0 = montage.Clip->EvaluateChannelTransform(static_cast<size_t>(chIdx), static_cast<float>(t0), montage.LocomotionBindTransform);
+        const BoneTransform b1 = montage.Clip->EvaluateChannelTransform(static_cast<size_t>(chIdx), static_cast<float>(t1), montage.LocomotionBindTransform);
+        if (rm.ExtractTranslationX) m_RootMotionDelta.LocalTranslation.x += (b1.Translation.x - b0.Translation.x) * weight;
+        if (rm.ExtractTranslationZ) m_RootMotionDelta.LocalTranslation.z += (b1.Translation.z - b0.Translation.z) * weight;
+        if (rm.ExtractYaw) {
+            m_RootMotionDelta.YawRadians += WrapAnglePi(ExtractYawY(b1.Rotation) - ExtractYawY(b0.Rotation)) * weight;
+        }
+        m_RootMotionDelta.HasMotion = true;
+    }
+
+    void AnimatorInstanceState::StepMontages(float fixedDt) {
+        if (!m_Program || !m_Program->Rig) return;
+
+        bool anyDominant = false;
+        for (const auto& s : m_MontageSlots) {
+            if (s.Active && s.Montage && s.Montage->RootMotionDominance && !s.FadingOut) {
+                anyDominant = true;
+                break;
+            }
+        }
+        if (anyDominant) {
+            m_RootMotionDelta = {};
+            m_LastRootMotionStep = {};
+            m_LastRootMotionClip.reset();
+            m_LastRootMotionLocChannel = -1;
+        }
+
+        const size_t curveCount = m_Program->CurveNames.size();
+        for (auto& slot : m_MontageSlots) {
+            if (!slot.Active || !slot.Montage || !slot.Montage->Clip) continue;
+
+            SampleMontagePoseAndCurves(slot, static_cast<float>(slot.ClipTime),
+                                       &slot.PrevPose,
+                                       curveCount ? slot.PrevCurves.data() : nullptr);
+
+            slot.Elapsed += fixedDt;
+            if (slot.SectionInertializer.Active) {
+                slot.SectionInertializer.Elapsed += fixedDt;
+                if (slot.SectionInertializer.Elapsed >= slot.SectionInertializer.Duration) {
+                    slot.SectionInertializer.Active = false;
+                }
+            }
+
+            const float w = ComputeMontageWeight(slot);
+            if (slot.FadingOut) {
+                slot.ClipTime += static_cast<double>(fixedDt) * static_cast<double>(slot.PlayRate);
+                slot.FadeOutElapsed += fixedDt;
+                if (slot.FadeOutElapsed >= slot.BlendOutDuration) {
+                    slot.Active = false;
+                    slot.FadingOut = false;
+                    slot.SectionInertializer.Active = false;
+                }
+                continue;
+            }
+
+            double remainingAdvance = static_cast<double>(fixedDt) * static_cast<double>(slot.PlayRate);
+            int guardHops = 0;
+            while (remainingAdvance > 1e-7 && slot.Active && guardHops < 8) {
+                ++guardHops;
+                if (slot.CurrentSectionIndex < 0 ||
+                    static_cast<size_t>(slot.CurrentSectionIndex) >= slot.Montage->Sections.size()) {
+                    slot.Active = false;
+                    break;
+                }
+                const auto& sec = slot.Montage->Sections[static_cast<size_t>(slot.CurrentSectionIndex)];
+                const double secStart = static_cast<double>(sec.StartTime);
+                const double secEnd = static_cast<double>(sec.EndTime);
+                const double timeToSecEnd = std::max(0.0, secEnd - slot.ClipTime);
+                const double stepAdv = std::min(remainingAdvance, timeToSecEnd);
+
+                if (stepAdv > 1e-7 && slot.Montage->RootMotionDominance) {
+                    AccumulateMontageRootMotion(*slot.Montage, slot.ClipTime, stepAdv, sec.Loop, w);
+                }
+
+                slot.ClipTime += stepAdv;
+                remainingAdvance -= stepAdv;
+
+                if (slot.ClipTime >= secEnd - 1e-6) {
+                    const std::string& nextName = (static_cast<size_t>(slot.CurrentSectionIndex) < slot.NextSectionOverrides.size())
+                        ? slot.NextSectionOverrides[static_cast<size_t>(slot.CurrentSectionIndex)]
+                        : sec.NextSectionName;
+                    if (!nextName.empty()) {
+                        const int32_t nextIdx = slot.Montage->FindSectionIndex(nextName);
+                        if (nextIdx >= 0) {
+                            slot.CurrentSectionIndex = nextIdx;
+                            slot.ClipTime = static_cast<double>(slot.Montage->Sections[static_cast<size_t>(nextIdx)].StartTime);
+                            continue;
+                        }
+                    }
+                    if (sec.Loop) {
+                        slot.ClipTime = secStart;
+                        continue;
+                    }
+                    slot.Active = false;
+                    slot.SectionInertializer.Active = false;
+                    break;
+                }
             }
         }
     }
