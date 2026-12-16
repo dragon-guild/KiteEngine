@@ -469,6 +469,53 @@ void NavWalkableSplineProvider(void*,
         emit(emitUser, &chunk);
     }
 
+    for (const auto& [key, extrude] : SceneExtrudes) {
+        if (key.SceneId != sceneId || !extrude || !extrude->Valid() || !extrude->ExportNavRoad) continue;
+        const std::uint64_t splineEid = (extrude->TargetSplineEntityUUID != 0u)
+            ? extrude->TargetSplineEntityUUID : extrude->EntityId;
+        const auto sIt = SceneSplines.find({sceneId, splineEid});
+        if (sIt == SceneSplines.end() || !sIt->second || !sIt->second->Valid()) continue;
+
+        Kite::SDK::Transform xf{{0,0,0},{1,0,0,0},{1,1,1}};
+        if (Services && Services->GetTransform) {
+            (void)Services->GetTransform(Services->User, Owner, {sceneId, splineEid}, &xf);
+        }
+
+        const KiteSpline::NativeSpline eff = extrude->BuildEffectiveSpline(*sIt->second);
+        const KiteSpline::ExtrudedSplineResult extruded = KiteSpline::SplineExtruder::Build(eff, 1u);
+        if (extruded.LODs.empty() || extruded.LODs[0].Vertices.empty() || extruded.LODs[0].Indices.size() < 3u) {
+            continue;
+        }
+        const auto& srcVerts = extruded.LODs[0].Vertices;
+        const auto& srcIndices = extruded.LODs[0].Indices;
+        std::vector<float> worldXYZ(srcVerts.size() * 3u);
+        float wmin[3]{1e20f, 1e20f, 1e20f};
+        float wmax[3]{-1e20f, -1e20f, -1e20f};
+        for (std::size_t v = 0u; v < srcVerts.size(); ++v) {
+            TransformPoint(xf, srcVerts[v].Position, worldXYZ.data() + v * 3u);
+            for (int c = 0; c < 3; ++c) {
+                wmin[c] = std::min(wmin[c], worldXYZ[v * 3u + c]);
+                wmax[c] = std::max(wmax[c], worldXYZ[v * 3u + c]);
+            }
+        }
+        if (!BoundsOverlap3D(wmin, wmax, clipMin3, clipMax3)) continue;
+
+        const std::uint32_t triCount = static_cast<std::uint32_t>(srcIndices.size() / 3u);
+        std::vector<std::uint8_t> areaOverrides(triCount, kNavAreaRoad);
+        Kite::SDK::NavTriangleChunkPOD chunk{};
+        chunk.StructSize = sizeof(chunk);
+        chunk.Version = Kite::SDK::Version;
+        chunk.VerticesXYZ = worldXYZ.data();
+        chunk.VertexCount = static_cast<std::uint32_t>(srcVerts.size());
+        chunk.Indices = srcIndices.data();
+        chunk.IndexCount = static_cast<std::uint32_t>(srcIndices.size());
+        chunk.PerTriangleSurfaceTags = extruded.PhysicsSurfaceTagIds.size() >= triCount
+            ? extruded.PhysicsSurfaceTagIds.data() : nullptr;
+        chunk.PerTriangleAreaOverrides = areaOverrides.data();
+        chunk.TriangleCount = triCount;
+        emit(emitUser, &chunk);
+    }
+
     for (const auto& [key, junc] : SceneJunctions) {
         if (key.SceneId != sceneId || !junc || !junc->Valid() || !junc->ExportNavRoad) continue;
         Kite::SDK::Transform xf{{0,0,0},{1,0,0,0},{1,1,1}};

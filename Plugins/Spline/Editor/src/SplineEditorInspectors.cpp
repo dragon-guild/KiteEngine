@@ -1,7 +1,10 @@
 #include "SplineEditorInternal.hpp"
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <vector>
 
 namespace KiteSpline::Editor {
 namespace {
@@ -22,23 +25,122 @@ bool PickerField(const char* label, std::uint32_t (*getter)(const void*, char*, 
     return false;
 }
 
+bool SectionOpen(const char* label, bool defaultOpen) {
+    if (PanelSvc && PanelSvc->SectionHeader && EditorOwner != 0u) {
+        return PanelSvc->SectionHeader(PanelSvc->User, EditorOwner, label, defaultOpen);
+    }
+    return true;
+}
+
+bool DrawComboBox(const char* label, std::int32_t* idx, const char* const* items, std::uint32_t count) {
+    if (ViewportToolsSvc && ViewportToolsSvc->Combo) {
+        return ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, label, idx, items, count);
+    }
+    if (PanelSvc && PanelSvc->Combo && EditorOwner != 0u) {
+        return PanelSvc->Combo(PanelSvc->User, EditorOwner, label, idx, items, count);
+    }
+    return false;
+}
+
+bool DrawTargetSplinePicker(std::uint64_t sceneId,
+                            std::uint64_t selfEntityId,
+                            bool allowSameEntity,
+                            std::uint64_t currentTargetUuid,
+                            std::uint64_t& outNewUuid,
+                            const char* label = "Target Spline") {
+    outNewUuid = currentTargetUuid;
+    const bool hasCombo = (ViewportToolsSvc && ViewportToolsSvc->Combo) ||
+                          (PanelSvc && PanelSvc->Combo && EditorOwner != 0u);
+    if (!PanelSvc || !PanelSvc->FindEntitiesWithComponent || EditorOwner == 0u || !hasCombo) {
+        if (EditorSvc && EditorSvc->Text) {
+            char buf[96]{};
+            if (currentTargetUuid == 0u) {
+                std::snprintf(buf, sizeof(buf), "%s: %s", label, allowSameEntity ? "(Same Entity)" : "(None)");
+            } else {
+                std::snprintf(buf, sizeof(buf), "%s: Spline #%llu", label,
+                              static_cast<unsigned long long>(currentTargetUuid));
+            }
+            EditorSvc->Text(EditorSvc->User, buf);
+        }
+        return false;
+    }
+
+    std::array<std::uint64_t, 64> discovered{};
+    std::uint32_t total = 0u;
+    const bool ok = (sceneId != 0u) &&
+        (PanelSvc->FindEntitiesWithComponent(
+             PanelSvc->User, EditorOwner, sceneId, "kite.spline/Spline",
+             discovered.data(), static_cast<std::uint32_t>(discovered.size()), &total) ==
+         Kite::SDK::EditorPanelStatus::Ok);
+    const std::uint32_t count = ok
+        ? std::min<std::uint32_t>(total, static_cast<std::uint32_t>(discovered.size()))
+        : 0u;
+
+    std::vector<std::uint64_t> optionIds;
+    std::vector<std::string> optionLabels;
+    optionIds.reserve(count + 2u);
+    optionLabels.reserve(count + 2u);
+
+    optionIds.push_back(0u);
+    optionLabels.push_back(allowSameEntity ? "(Same Entity)" : "(None)");
+
+    std::int32_t selectedIdx = 0;
+    bool foundCurrent = (currentTargetUuid == 0u);
+    for (std::uint32_t i = 0u; i < count; ++i) {
+        const std::uint64_t uid = discovered[i];
+        char text[96]{};
+        if (uid == selfEntityId) {
+            std::snprintf(text, sizeof(text), "Spline #%llu (This)", static_cast<unsigned long long>(uid));
+        } else {
+            std::snprintf(text, sizeof(text), "Spline #%llu", static_cast<unsigned long long>(uid));
+        }
+        if (uid == currentTargetUuid) {
+            selectedIdx = static_cast<std::int32_t>(optionIds.size());
+            foundCurrent = true;
+        }
+        optionIds.push_back(uid);
+        optionLabels.emplace_back(text);
+    }
+
+    if (!foundCurrent && currentTargetUuid != 0u) {
+        char missing[96]{};
+        std::snprintf(missing, sizeof(missing), "Missing Spline #%llu",
+                      static_cast<unsigned long long>(currentTargetUuid));
+        selectedIdx = static_cast<std::int32_t>(optionIds.size());
+        optionIds.push_back(currentTargetUuid);
+        optionLabels.emplace_back(missing);
+    }
+
+    std::vector<const char*> ptrs(optionLabels.size());
+    for (std::size_t i = 0u; i < optionLabels.size(); ++i) {
+        ptrs[i] = optionLabels[i].c_str();
+    }
+
+    if (DrawComboBox(label, &selectedIdx, ptrs.data(), static_cast<std::uint32_t>(ptrs.size())) &&
+        selectedIdx >= 0 && static_cast<std::size_t>(selectedIdx) < optionIds.size()) {
+        const std::uint64_t nextUuid = optionIds[static_cast<std::size_t>(selectedIdx)];
+        if (nextUuid != currentTargetUuid) {
+            outNewUuid = nextUuid;
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 void DrawSplineInspector(void*, Kite::SDK::EntityRef entity, void* value) {
     if (!EditorSvc || !value) return;
-    EditorSvc->Text(EditorSvc->User, "Spline System 2.0 (v3)");
+    EditorSvc->Text(EditorSvc->User, "Spline Curve");
     const std::string before = EnsureUndoAnchor(entity.Scene, entity.Entity, value);
     bool modified = false;
 
-    modified |= DragOptionalFloat("Default width", kite_spline_width(value), 0.1f);
-    modified |= DragOptionalFloat("Step distance", kite_spline_step(value), 0.05f);
-
     const bool closedLoop = kite_spline_get_closed(value);
-    static const char* const kProfiles[] = {"FlatRoad", "CrownedRoadWithCurbs", "TrenchChannel", "CustomPolyline"};
-    const std::uint32_t profIdx = std::min<std::uint32_t>(kite_spline_get_profile(value), 3u);
+    static const char* const kModes[] = {"Linear", "CatmullRom", "CubicBezier", "Hermite"};
+    const std::uint32_t mode = std::min<std::uint32_t>(kite_spline_get_mode(value), 3u);
     char infoBuf[128]{};
-    std::snprintf(infoBuf, sizeof(infoBuf), "Points: %u | Closed: %s | Profile: %s",
-                  kite_spline_get_point_count(value), closedLoop ? "Yes" : "No", kProfiles[profIdx]);
+    std::snprintf(infoBuf, sizeof(infoBuf), "Points: %u | Mode: %s | Closed: %s",
+                  kite_spline_get_point_count(value), kModes[mode], closedLoop ? "Yes" : "No");
     EditorSvc->Text(EditorSvc->User, infoBuf);
 
     if (PanelSvc && PanelSvc->SetActiveMode && EditorOwner != 0u &&
@@ -46,133 +148,45 @@ void DrawSplineInspector(void*, Kite::SDK::EntityRef entity, void* value) {
         PanelSvc->SetActiveMode(PanelSvc->User, EditorOwner, kSplinePanelId);
     }
 
-    if (ViewportToolsSvc) {
-        static const char* kModes[] = {"Linear", "CatmullRom", "CubicBezier", "Hermite"};
-        std::int32_t mode = static_cast<std::int32_t>(kite_spline_get_mode(value));
-        if (ViewportToolsSvc->Combo &&
-            ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Interpolation", &mode, kModes, 4u)) {
-            kite_spline_set_mode(value, static_cast<std::uint32_t>(mode));
-            modified = true;
-        }
-        std::uint8_t closed = closedLoop ? 1u : 0u;
-        if (ViewportToolsSvc->Checkbox &&
-            ViewportToolsSvc->Checkbox(ViewportToolsSvc->User, EditorOwner, "Closed Loop", &closed)) {
-            kite_spline_set_closed(value, closed != 0u);
-            modified = true;
-        }
-        std::int32_t prof = static_cast<std::int32_t>(profIdx);
-        if (ViewportToolsSvc->Combo &&
-            ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Profile", &prof, kProfiles, 4u)) {
-            kite_spline_set_profile(value, static_cast<std::uint32_t>(prof));
-            modified = true;
-        }
-
-        static const char* kSnapModes[] = {"Off", "Terrain", "AnySurface"};
-        std::int32_t snapIdx = static_cast<std::int32_t>(ToolState.SnapMode);
-        if (ViewportToolsSvc->Combo &&
-            ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Surface Snap", &snapIdx, kSnapModes, 3u)) {
-            ToolState.SnapMode = static_cast<SurfaceSnapMode>(std::clamp(snapIdx, 0, 2));
-        }
-
-        static const char* kAxes[] = {"-Z", "+Z", "+X", "-X", "+Y", "-Y"};
-        std::int32_t fwdAxis = static_cast<std::int32_t>(kite_spline_get_forward_axis(value));
-        if (ViewportToolsSvc->Combo &&
-            ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Forward Axis", &fwdAxis, kAxes, 6u)) {
-            kite_spline_set_forward_axis(value, static_cast<std::uint32_t>(std::clamp(fwdAxis, 0, 5)));
-            modified = true;
-        }
-
-        modified |= PickerField("Material", &kite_spline_get_material, &kite_spline_set_material, value, ".kiteasset");
-
-        if (ViewportToolsSvc->SliderFloat) {
-            if (float* tension = kite_spline_tension_ptr(value)) {
-                modified |= ViewportToolsSvc->SliderFloat(ViewportToolsSvc->User, EditorOwner, "Catmull Tension", tension, 0.0f, 1.0f);
-            }
-        }
-
-        std::uint32_t flags = kite_spline_get_bool_flags(value);
-        auto flagBox = [&](const char* label, std::uint32_t bit) {
-            if (!ViewportToolsSvc->Checkbox) return;
-            std::uint8_t v = (flags & (1u << bit)) ? 1u : 0u;
-            if (ViewportToolsSvc->Checkbox(ViewportToolsSvc->User, EditorOwner, label, &v)) {
-                if (v) flags |= (1u << bit);
-                else flags &= ~(1u << bit);
-                kite_spline_set_bool_flags(value, flags);
+    if (SectionOpen("Curve Settings", true)) {
+        if (ViewportToolsSvc) {
+            std::int32_t modeIdx = static_cast<std::int32_t>(mode);
+            if (ViewportToolsSvc->Combo &&
+                ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Interpolation", &modeIdx, kModes, 4u)) {
+                kite_spline_set_mode(value, static_cast<std::uint32_t>(modeIdx));
                 modified = true;
             }
-        };
-        flagBox("Enable Extrusion", 0u);
-        flagBox("Generate Collider", 1u);
-        flagBox("Export Nav Road", 2u);
-        flagBox("Start Cap", 3u);
-        flagBox("End Cap", 4u);
-
-        modified |= DragOptionalFloat("UV Tile Length", kite_spline_uv_tile_ptr(value), 0.1f);
-        modified |= DragOptionalFloat("Curvature Tolerance", kite_spline_curvature_tol_ptr(value), 0.002f);
-        modified |= DragOptionalFloat("Chunk Length (m)", kite_spline_chunk_length_ptr(value), 1.0f);
-        modified |= DragOptionalFloat("Crease Angle (deg)", kite_spline_crease_angle_ptr(value), 0.5f);
-
-        char defBuf[256]{};
-        kite_spline_get_deformer_mesh(value, defBuf, sizeof(defBuf));
-        if (ViewportToolsSvc->AssetPicker &&
-            ViewportToolsSvc->AssetPicker(ViewportToolsSvc->User, EditorOwner, "Deformer Mesh", defBuf, sizeof(defBuf), ".kiteasset,.kitebin")) {
-            kite_spline_set_deformer_mesh(value, defBuf);
-            modified = true;
-        }
-        static const char* kDefAxes[] = {"AutoLongest", "+Z", "-Z", "+X", "-X"};
-        std::int32_t defAxis = static_cast<std::int32_t>(kite_spline_get_deformer_axis(value));
-        if (ViewportToolsSvc->Combo &&
-            ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Deformer Axis", &defAxis, kDefAxes, 5u)) {
-            kite_spline_set_deformer_axis(value, static_cast<std::uint32_t>(std::clamp(defAxis, 0, 4)));
-            modified = true;
-        }
-        modified |= DragOptionalFloat("Deformer Spacing", kite_spline_deformer_spacing_ptr(value), 0.1f);
-
-        const std::uint32_t slotCount = kite_spline_get_material_slot_count(value);
-        char slotHdr[64]{};
-        std::snprintf(slotHdr, sizeof(slotHdr), "Material Slots: %u", slotCount);
-        EditorSvc->Text(EditorSvc->User, slotHdr);
-        for (std::uint32_t s = 0u; s < slotCount; ++s) {
-            char slotBuf[256]{};
-            char lbl[32]{};
-            (void)kite_spline_get_material_slot(value, s, slotBuf, sizeof(slotBuf));
-            std::snprintf(lbl, sizeof(lbl), "Slot %u", s);
-            if (ViewportToolsSvc->AssetPicker &&
-                ViewportToolsSvc->AssetPicker(ViewportToolsSvc->User, EditorOwner, lbl, slotBuf, sizeof(slotBuf), ".kiteasset")) {
-                (void)kite_spline_set_material_slot(value, s, slotBuf);
+            std::uint8_t closed = closedLoop ? 1u : 0u;
+            if (ViewportToolsSvc->Checkbox &&
+                ViewportToolsSvc->Checkbox(ViewportToolsSvc->User, EditorOwner, "Closed Loop", &closed)) {
+                kite_spline_set_closed(value, closed != 0u);
                 modified = true;
             }
-        }
-        if (EditorSvc->Button && EditorSvc->Button(EditorSvc->User, "Add Material Slot")) {
-            modified |= kite_spline_add_material_slot(value, "");
-        }
-        if (slotCount > 0u && EditorSvc->Button && EditorSvc->Button(EditorSvc->User, "Remove Last Slot")) {
-            modified |= kite_spline_remove_material_slot(value, slotCount - 1u);
-        }
-
-        if (profIdx == 3u) {
-            const std::uint32_t pCount = kite_spline_get_custom_profile_count(value);
-            char pHdr[64]{};
-            std::snprintf(pHdr, sizeof(pHdr), "Custom Profile Vertices: %u", pCount);
-            EditorSvc->Text(EditorSvc->User, pHdr);
-            for (std::uint32_t k = 0u; k < std::min<std::uint32_t>(pCount, 12u); ++k) {
-                float px = 0.0f, py = 0.0f, pu = 0.0f;
-                std::uint32_t pslot = 0u;
-                if (kite_spline_get_custom_profile_vertex(value, k, &px, &py, &pu, &pslot)) {
-                    float xyU[3]{px, py, pu};
-                    char pLbl[32]{};
-                    std::snprintf(pLbl, sizeof(pLbl), "Prof[%u] X/Y/U", k);
-                    if (ViewportToolsSvc->DragVec3 &&
-                        ViewportToolsSvc->DragVec3(ViewportToolsSvc->User, EditorOwner, pLbl, xyU, 0.05f)) {
-                        modified |= kite_spline_set_custom_profile_vertex(value, k, xyU[0], xyU[1], xyU[2], pslot);
-                    }
+            static const char* const kAxes[] = {"-Z", "+Z", "+X", "-X", "+Y", "-Y"};
+            std::int32_t fwdAxis = static_cast<std::int32_t>(kite_spline_get_forward_axis(value));
+            if (ViewportToolsSvc->Combo &&
+                ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Forward Axis", &fwdAxis, kAxes, 6u)) {
+                kite_spline_set_forward_axis(value, static_cast<std::uint32_t>(std::clamp(fwdAxis, 0, 5)));
+                modified = true;
+            }
+            if (ViewportToolsSvc->SliderFloat) {
+                if (float* tension = kite_spline_tension_ptr(value)) {
+                    modified |= ViewportToolsSvc->SliderFloat(ViewportToolsSvc->User, EditorOwner, "Catmull Tension", tension, 0.0f, 1.0f);
                 }
             }
-            if (EditorSvc->Button && EditorSvc->Button(EditorSvc->User, "Add Profile Vertex")) {
-                modified |= kite_spline_add_custom_profile_vertex(value, 0.0f, 0.0f, 0.5f, 0u);
+        }
+        modified |= DragOptionalFloat("Default width", kite_spline_width(value), 0.1f);
+        modified |= DragOptionalFloat("Step distance", kite_spline_step(value), 0.05f);
+        if (ViewportToolsSvc && ViewportToolsSvc->Combo) {
+            static const char* const kSnapModes[] = {"Off", "Terrain", "AnySurface"};
+            std::int32_t snapIdx = static_cast<std::int32_t>(ToolState.SnapMode);
+            if (ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Surface Snap", &snapIdx, kSnapModes, 3u)) {
+                ToolState.SnapMode = static_cast<SurfaceSnapMode>(std::clamp(snapIdx, 0, 2));
             }
         }
+    }
 
+    if (SectionOpen("Selected Knot", true)) {
         const std::uint32_t count = kite_spline_get_point_count(value);
         if (count > 0u) {
             if (ToolState.SelectedPoint >= count) ToolState.SelectedPoint = count - 1u;
@@ -180,34 +194,40 @@ void DrawSplineInspector(void*, Kite::SDK::EntityRef entity, void* value) {
             float width = 8.0f, roll = 0.0f;
             if (kite_spline_get_point(value, ToolState.SelectedPoint, pos, tin, tout, &width, &roll)) {
                 bool ptChanged = false;
-                static const char* kKnotModes[] = {"Auto", "Linear", "Mirrored", "Aligned", "Free"};
-                std::int32_t kMode = static_cast<std::int32_t>(
-                    kite_spline_get_point_tangent_mode(value, ToolState.SelectedPoint));
-                if (ViewportToolsSvc->Combo &&
-                    ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Knot Tangent Mode", &kMode, kKnotModes, 5u)) {
-                    kite_spline_set_point_tangent_mode(value, ToolState.SelectedPoint, static_cast<std::uint32_t>(std::clamp(kMode, 0, 4)));
-                    modified = true;
-                }
-                if (ViewportToolsSvc->DragVec3 &&
-                    ViewportToolsSvc->DragVec3(ViewportToolsSvc->User, EditorOwner, "Point Pos", pos, 0.1f)) {
-                    ptChanged = true;
-                }
-                if (mode >= 2 && ViewportToolsSvc->DragVec3) {
-                    if (ViewportToolsSvc->DragVec3(ViewportToolsSvc->User, EditorOwner, "Tangent In", tin, 0.1f)) {
-                        kite_spline_set_point_tangent_handle(value, ToolState.SelectedPoint, false, tin);
+                if (ViewportToolsSvc) {
+                    static const char* const kKnotModes[] = {"Auto", "Linear", "Mirrored", "Aligned", "Free"};
+                    std::int32_t kMode = static_cast<std::int32_t>(
+                        kite_spline_get_point_tangent_mode(value, ToolState.SelectedPoint));
+                    if (ViewportToolsSvc->Combo &&
+                        ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Knot Tangent Mode", &kMode, kKnotModes, 5u)) {
+                        kite_spline_set_point_tangent_mode(value, ToolState.SelectedPoint, static_cast<std::uint32_t>(std::clamp(kMode, 0, 4)));
                         modified = true;
                     }
-                    if (ViewportToolsSvc->DragVec3(ViewportToolsSvc->User, EditorOwner, "Tangent Out", tout, 0.1f)) {
-                        kite_spline_set_point_tangent_handle(value, ToolState.SelectedPoint, true, tout);
-                        modified = true;
+                    if (ViewportToolsSvc->DragVec3 &&
+                        ViewportToolsSvc->DragVec3(ViewportToolsSvc->User, EditorOwner, "Point Pos", pos, 0.1f)) {
+                        ptChanged = true;
                     }
-                }
-                if (ViewportToolsSvc->SliderFloat &&
-                    ViewportToolsSvc->SliderFloat(ViewportToolsSvc->User, EditorOwner, "Point Roll (deg)", &roll, -60.0f, 60.0f)) {
-                    ptChanged = true;
+                    if (mode >= 2u && ViewportToolsSvc->DragVec3) {
+                        if (ViewportToolsSvc->DragVec3(ViewportToolsSvc->User, EditorOwner, "Tangent In", tin, 0.1f)) {
+                            kite_spline_set_point_tangent_handle(value, ToolState.SelectedPoint, false, tin);
+                            modified = true;
+                        }
+                        if (ViewportToolsSvc->DragVec3(ViewportToolsSvc->User, EditorOwner, "Tangent Out", tout, 0.1f)) {
+                            kite_spline_set_point_tangent_handle(value, ToolState.SelectedPoint, true, tout);
+                            modified = true;
+                        }
+                    }
+                    if (ViewportToolsSvc->SliderFloat &&
+                        ViewportToolsSvc->SliderFloat(ViewportToolsSvc->User, EditorOwner, "Point Roll (deg)", &roll, -60.0f, 60.0f)) {
+                        ptChanged = true;
+                    }
                 }
                 if (EditorSvc->DragFloat(EditorSvc->User, "Point Width", &width, 0.1f)) {
                     ptChanged = true;
+                }
+                float heightScale = kite_spline_get_point_height_scale(value, ToolState.SelectedPoint);
+                if (EditorSvc->DragFloat(EditorSvc->User, "Point Height Scale", &heightScale, 0.02f)) {
+                    modified |= kite_spline_set_point_height_scale(value, ToolState.SelectedPoint, heightScale);
                 }
                 if (ptChanged) {
                     kite_spline_set_point(value, ToolState.SelectedPoint, pos, nullptr, nullptr, width, roll);
@@ -217,6 +237,9 @@ void DrawSplineInspector(void*, Kite::SDK::EntityRef entity, void* value) {
         }
     }
 
+    if (PanelSvc && PanelSvc->Separator && EditorOwner != 0u) {
+        PanelSvc->Separator(PanelSvc->User, EditorOwner);
+    }
     if (EditorSvc->Button) {
         if (EditorSvc->Button(EditorSvc->User, "Add Point")) {
             const std::uint32_t count = kite_spline_get_point_count(value);
@@ -225,6 +248,8 @@ void DrawSplineInspector(void*, Kite::SDK::EntityRef entity, void* value) {
             lastPos[0] += 5.0f;
             if (kite_spline_insert_point(value, count, lastPos)) {
                 ToolState.SelectedPoint = count;
+                ToolState.SelectedPoints.assign(1u, count);
+                ToolState.SelectedHandle = DragHandleKind::Point;
                 modified = true;
             }
         }
@@ -237,9 +262,185 @@ void DrawSplineInspector(void*, Kite::SDK::EntityRef entity, void* value) {
         }
     }
 
+    char legacyDefBuf[256]{};
+    kite_spline_get_deformer_mesh(value, legacyDefBuf, sizeof(legacyDefBuf));
+    const std::uint32_t legacyFlags = kite_spline_get_bool_flags(value);
+    const bool hasLegacyEmbedded = ((legacyFlags & 1u) != 0u) || (legacyDefBuf[0] != '\0');
+    if (hasLegacyEmbedded && SectionOpen("Legacy Embedded Road / Deformer", false)) {
+        EditorSvc->Text(EditorSvc->User, "Legacy embedded geometry active. Prefer SplineExtrude / SplineMeshDeformer components.");
+        if ((legacyFlags & 1u) != 0u && EditorSvc->Button &&
+            EditorSvc->Button(EditorSvc->User, "Disable Legacy Extrusion")) {
+            kite_spline_set_bool_flags(value, legacyFlags & ~1u);
+            modified = true;
+        }
+        if (legacyDefBuf[0] != '\0' && EditorSvc->Button &&
+            EditorSvc->Button(EditorSvc->User, "Clear Legacy Deformer Mesh")) {
+            kite_spline_set_deformer_mesh(value, "");
+            modified = true;
+        }
+    }
+
     if (modified) {
         CommitModifiedSpline(entity.Scene, entity.Entity, value, "Edit Spline");
         (void)before;
+    }
+}
+
+void DrawExtrudeInspector(void*, Kite::SDK::EntityRef entity, void* value) {
+    if (!EditorSvc || !value) return;
+    EditorSvc->Text(EditorSvc->User, "Spline Extrude (Road / Profile)");
+    bool changed = false;
+
+    std::uint64_t nextTarget = 0u;
+    if (DrawTargetSplinePicker(entity.Scene, entity.Entity, true, kite_extrude_get_target_uuid(value), nextTarget)) {
+        kite_extrude_set_target_uuid(value, nextTarget);
+        changed = true;
+    }
+
+    if (SectionOpen("Profile & Material", true)) {
+        static const char* const kProfiles[] = {"FlatRoad", "CrownedRoadWithCurbs", "TrenchChannel", "CustomPolyline"};
+        const std::uint32_t profIdx = std::min<std::uint32_t>(kite_extrude_get_profile(value), 3u);
+        std::int32_t prof = static_cast<std::int32_t>(profIdx);
+        if (ViewportToolsSvc && ViewportToolsSvc->Combo &&
+            ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Profile", &prof, kProfiles, 4u)) {
+            kite_extrude_set_profile(value, static_cast<std::uint32_t>(std::clamp(prof, 0, 3)));
+            changed = true;
+        }
+        changed |= DragOptionalFloat("Width Override (0=Spline)", kite_extrude_width_override_ptr(value), 0.1f);
+        changed |= DragOptionalFloat("Step Override (0=Spline)", kite_extrude_step_override_ptr(value), 0.05f);
+        changed |= PickerField("Material", &kite_extrude_get_material, &kite_extrude_set_material, value, ".kiteasset");
+
+        const std::uint32_t slotCount = kite_extrude_get_material_slot_count(value);
+        char slotHdr[64]{};
+        std::snprintf(slotHdr, sizeof(slotHdr), "Material Slots: %u", slotCount);
+        EditorSvc->Text(EditorSvc->User, slotHdr);
+        for (std::uint32_t s = 0u; s < slotCount; ++s) {
+            char slotBuf[256]{};
+            char lbl[32]{};
+            (void)kite_extrude_get_material_slot(value, s, slotBuf, sizeof(slotBuf));
+            std::snprintf(lbl, sizeof(lbl), "Slot %u", s);
+            if (ViewportToolsSvc && ViewportToolsSvc->AssetPicker &&
+                ViewportToolsSvc->AssetPicker(ViewportToolsSvc->User, EditorOwner, lbl, slotBuf, sizeof(slotBuf), ".kiteasset")) {
+                changed |= kite_extrude_set_material_slot(value, s, slotBuf);
+            }
+        }
+        if (EditorSvc->Button && EditorSvc->Button(EditorSvc->User, "Add Material Slot")) {
+            changed |= kite_extrude_add_material_slot(value, "");
+        }
+        if (slotCount > 0u && EditorSvc->Button && EditorSvc->Button(EditorSvc->User, "Remove Last Slot")) {
+            changed |= kite_extrude_remove_material_slot(value, slotCount - 1u);
+        }
+
+        if (profIdx == 3u) {
+            const std::uint32_t pCount = kite_extrude_get_custom_profile_count(value);
+            char pHdr[64]{};
+            std::snprintf(pHdr, sizeof(pHdr), "Custom Profile Vertices: %u", pCount);
+            EditorSvc->Text(EditorSvc->User, pHdr);
+            for (std::uint32_t k = 0u; k < std::min<std::uint32_t>(pCount, 12u); ++k) {
+                float px = 0.0f, py = 0.0f, pu = 0.0f;
+                std::uint32_t pslot = 0u;
+                if (kite_extrude_get_custom_profile_vertex(value, k, &px, &py, &pu, &pslot)) {
+                    float xyU[3]{px, py, pu};
+                    char pLbl[32]{};
+                    std::snprintf(pLbl, sizeof(pLbl), "Prof[%u] X/Y/U", k);
+                    if (ViewportToolsSvc && ViewportToolsSvc->DragVec3 &&
+                        ViewportToolsSvc->DragVec3(ViewportToolsSvc->User, EditorOwner, pLbl, xyU, 0.05f)) {
+                        changed |= kite_extrude_set_custom_profile_vertex(value, k, xyU[0], xyU[1], xyU[2], pslot);
+                    }
+                }
+            }
+            if (EditorSvc->Button && EditorSvc->Button(EditorSvc->User, "Add Profile Vertex")) {
+                changed |= kite_extrude_add_custom_profile_vertex(value, 0.0f, 0.0f, 0.5f, 0u);
+            }
+        }
+    }
+
+    if (SectionOpen("Mesh & Collider", false)) {
+        if (ViewportToolsSvc) {
+            std::uint32_t flags = kite_extrude_get_flags(value);
+            auto flagBox = [&](const char* label, std::uint32_t bit) {
+                if (!ViewportToolsSvc->Checkbox) return;
+                std::uint8_t v = (flags & (1u << bit)) ? 1u : 0u;
+                if (ViewportToolsSvc->Checkbox(ViewportToolsSvc->User, EditorOwner, label, &v)) {
+                    if (v) flags |= (1u << bit);
+                    else flags &= ~(1u << bit);
+                    kite_extrude_set_flags(value, flags);
+                    changed = true;
+                }
+            };
+            flagBox("Generate Collider", 0u);
+            flagBox("Export Nav Road", 1u);
+            flagBox("Start Cap", 2u);
+            flagBox("End Cap", 3u);
+        }
+        changed |= DragOptionalFloat("UV Tile Length", kite_extrude_uv_tile_ptr(value), 0.1f);
+        changed |= DragOptionalFloat("Curvature Tolerance", kite_extrude_curvature_tol_ptr(value), 0.002f);
+        changed |= DragOptionalFloat("Chunk Length (m)", kite_extrude_chunk_length_ptr(value), 1.0f);
+        changed |= DragOptionalFloat("Crease Angle (deg)", kite_extrude_crease_angle_ptr(value), 0.5f);
+    }
+
+    if (changed || (EditorSvc->Button && EditorSvc->Button(EditorSvc->User, "Rebuild Extruded Mesh"))) {
+        kite_extrude_rebuild_now(value);
+    }
+}
+
+void DrawDeformerInspector(void*, Kite::SDK::EntityRef entity, void* value) {
+    if (!EditorSvc || !value) return;
+    EditorSvc->Text(EditorSvc->User, "Spline Mesh Deformer (Pipes / Rails / Cables)");
+    bool changed = false;
+
+    std::uint64_t nextTarget = 0u;
+    if (DrawTargetSplinePicker(entity.Scene, entity.Entity, true, kite_deformer_get_target_uuid(value), nextTarget)) {
+        kite_deformer_set_target_uuid(value, nextTarget);
+        changed = true;
+    }
+
+    if (SectionOpen("Mesh & Axis", true)) {
+        changed |= PickerField("Source Mesh", &kite_deformer_get_mesh, &kite_deformer_set_mesh, value, ".kiteasset,.kitebin");
+        changed |= PickerField("Material", &kite_deformer_get_material, &kite_deformer_set_material, value, ".kiteasset");
+        changed |= PickerField("Start Cap Mesh", &kite_deformer_get_start_cap_mesh, &kite_deformer_set_start_cap_mesh, value, ".kiteasset,.kitebin");
+        changed |= PickerField("End Cap Mesh", &kite_deformer_get_end_cap_mesh, &kite_deformer_set_end_cap_mesh, value, ".kiteasset,.kitebin");
+
+        static const char* const kDefAxes[] = {"AutoLongest", "+Z", "-Z", "+X", "-X"};
+        std::int32_t defAxis = static_cast<std::int32_t>(kite_deformer_get_axis(value));
+        if (ViewportToolsSvc && ViewportToolsSvc->Combo &&
+            ViewportToolsSvc->Combo(ViewportToolsSvc->User, EditorOwner, "Deform Axis", &defAxis, kDefAxes, 5u)) {
+            kite_deformer_set_axis(value, static_cast<std::uint32_t>(std::clamp(defAxis, 0, 4)));
+            changed = true;
+        }
+    }
+
+    if (SectionOpen("Placement & Physics", false)) {
+        changed |= DragOptionalFloat("Spacing (m, 0=Auto)", kite_deformer_spacing_ptr(value), 0.1f);
+        changed |= DragOptionalFloat("Lateral Offset", kite_deformer_lateral_ptr(value), 0.05f);
+        changed |= DragOptionalFloat("Vertical Offset", kite_deformer_vertical_ptr(value), 0.05f);
+        if (ViewportToolsSvc && ViewportToolsSvc->SliderFloat) {
+            if (float* r0 = kite_deformer_range_start_ptr(value)) {
+                changed |= ViewportToolsSvc->SliderFloat(ViewportToolsSvc->User, EditorOwner, "Range Start [0..1]", r0, 0.0f, 1.0f);
+            }
+            if (float* r1 = kite_deformer_range_end_ptr(value)) {
+                changed |= ViewportToolsSvc->SliderFloat(ViewportToolsSvc->User, EditorOwner, "Range End [0..1]", r1, 0.0f, 1.0f);
+            }
+        }
+        changed |= DragOptionalFloat("Chunk Length (m)", kite_deformer_chunk_length_ptr(value), 1.0f);
+        if (ViewportToolsSvc && ViewportToolsSvc->Checkbox) {
+            std::uint32_t flags = kite_deformer_get_flags(value);
+            auto flagBox = [&](const char* label, std::uint32_t bit) {
+                std::uint8_t v = (flags & (1u << bit)) ? 1u : 0u;
+                if (ViewportToolsSvc->Checkbox(ViewportToolsSvc->User, EditorOwner, label, &v)) {
+                    if (v) flags |= (1u << bit);
+                    else flags &= ~(1u << bit);
+                    kite_deformer_set_flags(value, flags);
+                    changed = true;
+                }
+            };
+            flagBox("Scale To Width", 0u);
+            flagBox("Generate Collider", 1u);
+        }
+    }
+
+    if (changed || (EditorSvc->Button && EditorSvc->Button(EditorSvc->User, "Rebuild Deformed Mesh"))) {
+        kite_deformer_rebuild_now(value);
     }
 }
 
@@ -248,9 +449,9 @@ void DrawFollowerInspector(void*, Kite::SDK::EntityRef entity, void* value) {
     EditorSvc->Text(EditorSvc->User, "Spline Follower 2.0");
     bool previewDirty = false;
 
-    float targetFloat = static_cast<float>(kite_follower_get_target_uuid(value));
-    if (EditorSvc->DragFloat(EditorSvc->User, "Target Spline UUID", &targetFloat, 1.0f) && targetFloat >= 0.0f) {
-        kite_follower_set_target_uuid(value, static_cast<std::uint64_t>(targetFloat));
+    std::uint64_t nextTarget = 0u;
+    if (DrawTargetSplinePicker(entity.Scene, entity.Entity, false, kite_follower_get_target_uuid(value), nextTarget)) {
+        kite_follower_set_target_uuid(value, nextTarget);
         previewDirty = true;
     }
     if (float* sp = kite_follower_speed_ptr(value)) (void)EditorSvc->DragFloat(EditorSvc->User, "Speed (m/s)", sp, 0.2f);
@@ -316,7 +517,7 @@ void DrawFollowerInspector(void*, Kite::SDK::EntityRef entity, void* value) {
     }
 }
 
-void DrawJunctionInspector(void*, Kite::SDK::EntityRef, void* value) {
+void DrawJunctionInspector(void*, Kite::SDK::EntityRef entity, void* value) {
     if (!EditorSvc || !value) return;
     EditorSvc->Text(EditorSvc->User, "Road Junction (T / X / Y / Roundabout)");
     bool changed = false;
@@ -360,6 +561,13 @@ void DrawJunctionInspector(void*, Kite::SDK::EntityRef, void* value) {
         std::uint8_t attachEnd = 1u, crosswalk = 1u;
         float w = 8.0f, ang = 0.0f, roll = 0.0f;
         if (kite_junction_get_arm(value, i, &uuid, &attachEnd, &w, &ang, &roll, &crosswalk)) {
+            char spLbl[48]{};
+            std::snprintf(spLbl, sizeof(spLbl), "Arm[%u] Spline", i);
+            std::uint64_t nextUuid = uuid;
+            if (DrawTargetSplinePicker(entity.Scene, entity.Entity, false, uuid, nextUuid, spLbl)) {
+                changed |= kite_junction_set_arm(value, i, nextUuid, attachEnd, w, ang, roll, crosswalk);
+                uuid = nextUuid;
+            }
             float armVals[3]{w, ang, roll};
             char lbl[48]{};
             std::snprintf(lbl, sizeof(lbl), "Arm[%u] W/Ang/Roll", i);
@@ -383,14 +591,14 @@ void DrawJunctionInspector(void*, Kite::SDK::EntityRef, void* value) {
     }
 }
 
-void DrawWaterRibbonInspector(void*, Kite::SDK::EntityRef, void* value) {
+void DrawWaterRibbonInspector(void*, Kite::SDK::EntityRef entity, void* value) {
     if (!EditorSvc || !value) return;
     EditorSvc->Text(EditorSvc->User, "Spline Water Ribbon & Buoyancy Volume");
     bool changed = false;
 
-    float targetFloat = static_cast<float>(kite_water_get_target_uuid(value));
-    if (EditorSvc->DragFloat(EditorSvc->User, "Target Spline UUID", &targetFloat, 1.0f) && targetFloat >= 0.0f) {
-        kite_water_set_target_uuid(value, static_cast<std::uint64_t>(targetFloat));
+    std::uint64_t nextTarget = 0u;
+    if (DrawTargetSplinePicker(entity.Scene, entity.Entity, true, kite_water_get_target_uuid(value), nextTarget)) {
+        kite_water_set_target_uuid(value, nextTarget);
         changed = true;
     }
     changed |= DragOptionalFloat("Override Width", kite_water_width_ptr(value), 0.2f);
@@ -425,14 +633,14 @@ void DrawWaterRibbonInspector(void*, Kite::SDK::EntityRef, void* value) {
     }
 }
 
-void DrawScatterInspector(void*, Kite::SDK::EntityRef, void* value) {
+void DrawScatterInspector(void*, Kite::SDK::EntityRef entity, void* value) {
     if (!EditorSvc || !value) return;
     EditorSvc->Text(EditorSvc->User, "GPU-Instanced Spline Scatter");
     bool changed = false;
 
-    float targetFloat = static_cast<float>(kite_scatter_get_target_uuid(value));
-    if (EditorSvc->DragFloat(EditorSvc->User, "Target Spline UUID", &targetFloat, 1.0f) && targetFloat >= 0.0f) {
-        kite_scatter_set_target_uuid(value, static_cast<std::uint64_t>(targetFloat));
+    std::uint64_t nextTarget = 0u;
+    if (DrawTargetSplinePicker(entity.Scene, entity.Entity, true, kite_scatter_get_target_uuid(value), nextTarget)) {
+        kite_scatter_set_target_uuid(value, nextTarget);
         changed = true;
     }
 

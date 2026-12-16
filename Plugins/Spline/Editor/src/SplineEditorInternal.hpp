@@ -22,6 +22,8 @@ MODULE_IMPORT bool kite_spline_remove_point(void*, std::uint32_t) noexcept;
 MODULE_IMPORT std::uint32_t kite_spline_get_point_tangent_mode(const void*, std::uint32_t) noexcept;
 MODULE_IMPORT bool kite_spline_set_point_tangent_mode(void*, std::uint32_t, std::uint32_t) noexcept;
 MODULE_IMPORT bool kite_spline_set_point_tangent_handle(void*, std::uint32_t, bool, const float*) noexcept;
+MODULE_IMPORT float kite_spline_get_point_height_scale(const void*, std::uint32_t) noexcept;
+MODULE_IMPORT bool kite_spline_set_point_height_scale(void*, std::uint32_t, float) noexcept;
 MODULE_IMPORT bool kite_spline_split_at_distance(void*, float, std::uint32_t*) noexcept;
 MODULE_IMPORT void kite_spline_reverse(void*) noexcept;
 MODULE_IMPORT bool kite_spline_resample(void*, float) noexcept;
@@ -121,6 +123,58 @@ MODULE_IMPORT void kite_water_set_surface_tag(void*, const char*) noexcept;
 MODULE_IMPORT std::uint32_t kite_water_get_flags(const void*) noexcept;
 MODULE_IMPORT void kite_water_set_flags(void*, std::uint32_t) noexcept;
 
+// SplineExtrude imports
+MODULE_IMPORT std::uint64_t kite_extrude_get_target_uuid(const void*) noexcept;
+MODULE_IMPORT void kite_extrude_set_target_uuid(void*, std::uint64_t) noexcept;
+MODULE_IMPORT std::uint32_t kite_extrude_get_profile(const void*) noexcept;
+MODULE_IMPORT void kite_extrude_set_profile(void*, std::uint32_t) noexcept;
+MODULE_IMPORT float* kite_extrude_width_override_ptr(void*) noexcept;
+MODULE_IMPORT float* kite_extrude_step_override_ptr(void*) noexcept;
+MODULE_IMPORT float* kite_extrude_uv_tile_ptr(void*) noexcept;
+MODULE_IMPORT float* kite_extrude_curvature_tol_ptr(void*) noexcept;
+MODULE_IMPORT float* kite_extrude_chunk_length_ptr(void*) noexcept;
+MODULE_IMPORT float* kite_extrude_crease_angle_ptr(void*) noexcept;
+MODULE_IMPORT std::uint32_t kite_extrude_get_flags(const void*) noexcept;
+MODULE_IMPORT void kite_extrude_set_flags(void*, std::uint32_t) noexcept;
+MODULE_IMPORT std::uint32_t kite_extrude_get_material(const void*, char*, std::uint32_t) noexcept;
+MODULE_IMPORT void kite_extrude_set_material(void*, const char*) noexcept;
+MODULE_IMPORT std::uint32_t kite_extrude_get_material_slot_count(const void*) noexcept;
+MODULE_IMPORT std::uint32_t kite_extrude_get_material_slot(const void*, std::uint32_t, char*, std::uint32_t) noexcept;
+MODULE_IMPORT bool kite_extrude_set_material_slot(void*, std::uint32_t, const char*) noexcept;
+MODULE_IMPORT bool kite_extrude_add_material_slot(void*, const char*) noexcept;
+MODULE_IMPORT bool kite_extrude_remove_material_slot(void*, std::uint32_t) noexcept;
+MODULE_IMPORT std::uint32_t kite_extrude_get_custom_profile_count(const void*) noexcept;
+MODULE_IMPORT bool kite_extrude_get_custom_profile_vertex(const void*, std::uint32_t, float*, float*, float*, std::uint32_t*) noexcept;
+MODULE_IMPORT bool kite_extrude_set_custom_profile_vertex(void*, std::uint32_t, float, float, float, std::uint32_t) noexcept;
+MODULE_IMPORT bool kite_extrude_add_custom_profile_vertex(void*, float, float, float, std::uint32_t) noexcept;
+MODULE_IMPORT bool kite_extrude_remove_custom_profile_vertex(void*, std::uint32_t) noexcept;
+MODULE_IMPORT std::uint32_t kite_extrude_get_render_proxy_count(const void*) noexcept;
+MODULE_IMPORT void kite_extrude_rebuild_now(void*) noexcept;
+
+// SplineMeshDeformer imports
+MODULE_IMPORT std::uint64_t kite_deformer_get_target_uuid(const void*) noexcept;
+MODULE_IMPORT void kite_deformer_set_target_uuid(void*, std::uint64_t) noexcept;
+MODULE_IMPORT std::uint32_t kite_deformer_get_mesh(const void*, char*, std::uint32_t) noexcept;
+MODULE_IMPORT void kite_deformer_set_mesh(void*, const char*) noexcept;
+MODULE_IMPORT std::uint32_t kite_deformer_get_material(const void*, char*, std::uint32_t) noexcept;
+MODULE_IMPORT void kite_deformer_set_material(void*, const char*) noexcept;
+MODULE_IMPORT std::uint32_t kite_deformer_get_start_cap_mesh(const void*, char*, std::uint32_t) noexcept;
+MODULE_IMPORT void kite_deformer_set_start_cap_mesh(void*, const char*) noexcept;
+MODULE_IMPORT std::uint32_t kite_deformer_get_end_cap_mesh(const void*, char*, std::uint32_t) noexcept;
+MODULE_IMPORT void kite_deformer_set_end_cap_mesh(void*, const char*) noexcept;
+MODULE_IMPORT std::uint32_t kite_deformer_get_axis(const void*) noexcept;
+MODULE_IMPORT void kite_deformer_set_axis(void*, std::uint32_t) noexcept;
+MODULE_IMPORT float* kite_deformer_spacing_ptr(void*) noexcept;
+MODULE_IMPORT float* kite_deformer_lateral_ptr(void*) noexcept;
+MODULE_IMPORT float* kite_deformer_vertical_ptr(void*) noexcept;
+MODULE_IMPORT float* kite_deformer_range_start_ptr(void*) noexcept;
+MODULE_IMPORT float* kite_deformer_range_end_ptr(void*) noexcept;
+MODULE_IMPORT float* kite_deformer_chunk_length_ptr(void*) noexcept;
+MODULE_IMPORT std::uint32_t kite_deformer_get_flags(const void*) noexcept;
+MODULE_IMPORT void kite_deformer_set_flags(void*, std::uint32_t) noexcept;
+MODULE_IMPORT std::uint32_t kite_deformer_get_render_proxy_count(const void*) noexcept;
+MODULE_IMPORT void kite_deformer_rebuild_now(void*) noexcept;
+
 // SplineScatter imports
 MODULE_IMPORT std::uint64_t kite_scatter_get_target_uuid(const void*) noexcept;
 MODULE_IMPORT void kite_scatter_set_target_uuid(void*, std::uint64_t) noexcept;
@@ -175,6 +229,7 @@ struct SplineUndoAnchor {
 struct SplineEditorToolState {
     std::uint32_t SelectedPoint = 0u;
     std::vector<std::uint32_t> SelectedPoints;
+    DragHandleKind SelectedHandle = DragHandleKind::Point;
     SurfaceSnapMode SnapMode = SurfaceSnapMode::Terrain;
     DragHandleKind ActiveDrag = DragHandleKind::None;
     bool GizmoActiveLastFrame = false;
@@ -218,6 +273,8 @@ void ToolOnDrawOverlay(void*, std::uint64_t sceneId, std::uint64_t selectedEntit
 void OnSplineModeDeactivated(void*, const Kite::SDK::EditorPanelContextPOD* ctx);
 
 void DrawSplineInspector(void*, Kite::SDK::EntityRef entity, void* value);
+void DrawExtrudeInspector(void*, Kite::SDK::EntityRef entity, void* value);
+void DrawDeformerInspector(void*, Kite::SDK::EntityRef entity, void* value);
 void DrawFollowerInspector(void*, Kite::SDK::EntityRef entity, void* value);
 void DrawJunctionInspector(void*, Kite::SDK::EntityRef entity, void* value);
 void DrawWaterRibbonInspector(void*, Kite::SDK::EntityRef entity, void* value);

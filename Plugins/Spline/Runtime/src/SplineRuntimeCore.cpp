@@ -32,13 +32,6 @@ struct CachedTableEntry {
     KiteSpline::SplineArcLengthTable WorldTable;
 };
 
-struct CachedSourceMesh {
-    std::vector<Kite::SDK::ProceduralVertexPOD> Vertices;
-    std::vector<std::uint32_t> Indices;
-    float BoundsMin[3]{0.0f, 0.0f, 0.0f};
-    float BoundsMax[3]{0.0f, 0.0f, 0.0f};
-};
-
 std::unordered_map<SceneEntityKey, CachedTableEntry, SceneEntityKeyHash> g_SplineTableCache;
 std::unordered_map<std::string, CachedSourceMesh> g_SourceMeshCache;
 std::vector<Kite::SDK::Transform> g_ScratchTransforms;
@@ -53,50 +46,6 @@ void HashFloatBytes(std::uint64_t& h, float v) noexcept {
     std::memcpy(&bits, &canon, sizeof(bits));
     h ^= bits;
     h *= 1099511628211ull;
-}
-
-Kite::SDK::Transform GetEntityWorldTransform(std::uint64_t sceneId, std::uint64_t entityId) {
-    Kite::SDK::Transform xf{};
-    xf.Rotation[0] = 1.0f;
-    xf.Scale[0] = xf.Scale[1] = xf.Scale[2] = 1.0f;
-    if (Services && Services->GetTransform && sceneId != 0u && entityId != 0u) {
-        (void)Services->GetTransform(Services->User, Owner, {sceneId, entityId}, &xf);
-    }
-    return xf;
-}
-
-const CachedSourceMesh* ReadCachedSourceMeshGeometry(const std::string& path) {
-    if (path.empty() || !AssetIOService || !AssetIOService->ReadSourceMeshGeometry) return nullptr;
-    if (const auto hit = g_SourceMeshCache.find(path); hit != g_SourceMeshCache.end()) {
-        ++CacheStats.SourceMeshCacheHits;
-        return &hit->second;
-    }
-
-    CachedSourceMesh loaded{};
-    const auto ioStatus = AssetIOService->ReadSourceMeshGeometry(
-        AssetIOService->User,
-        Owner,
-        path.c_str(),
-        [](void* u, const Kite::SDK::ProceduralVertexPOD* verts, std::uint32_t count) -> bool {
-            if (count > 0u && !verts) return false;
-            static_cast<CachedSourceMesh*>(u)->Vertices.assign(verts, verts + count);
-            return true;
-        },
-        [](void* u, const std::uint32_t* inds, std::uint32_t count) -> bool {
-            if (count > 0u && !inds) return false;
-            static_cast<CachedSourceMesh*>(u)->Indices.assign(inds, inds + count);
-            return true;
-        },
-        loaded.BoundsMin,
-        loaded.BoundsMax,
-        &loaded);
-
-    ++CacheStats.SourceMeshDiskReads;
-    if (ioStatus != Kite::SDK::AssetIOStatus::Ok || loaded.Vertices.empty() || loaded.Indices.size() < 3u) {
-        return nullptr;
-    }
-    auto [insertedIt, _] = g_SourceMeshCache.emplace(path, std::move(loaded));
-    return &insertedIt->second;
 }
 
 void PublishSplineBoundsAndRelinkDependents(Data& spline) {
@@ -142,59 +91,8 @@ void PublishSplineBoundsAndRelinkDependents(Data& spline) {
         }
     }
     RelinkScattersForSpline(spline.SceneId, spline.EntityId);
-}
-
-void SyncProxySlotCount(std::uint64_t sceneId, std::vector<std::uint64_t>& ids, std::size_t targetCount) {
-    if (!ProcGeoService) return;
-    while (ids.size() > targetCount) {
-        const std::uint64_t staleId = ids.back();
-        ids.pop_back();
-        if (staleId != 0u && ProcGeoService->DestroyMeshProxy && sceneId != 0u) {
-            ProcGeoService->DestroyMeshProxy(ProcGeoService->User, Owner, sceneId, staleId);
-        }
-    }
-    if (ids.size() < targetCount) {
-        ids.resize(targetCount, 0u);
-    }
-}
-
-void UploadProxyChain(std::uint64_t sceneId,
-                      std::uint64_t entityId,
-                      std::uint64_t& inOutProxyId,
-                      const Kite::SDK::ProceduralMeshLODDescPOD* lods,
-                      std::uint32_t lodCount,
-                      const float boundsMin[3],
-                      const float boundsMax[3],
-                      const char* materialPath) {
-    if (!ProcGeoService || lodCount == 0u || !lods) return;
-    if (inOutProxyId == 0u && ProcGeoService->CreateMeshProxy) {
-        Kite::SDK::ProceduralMeshProxyDescPOD desc{};
-        desc.StructSize = sizeof(desc);
-        desc.Version = Kite::SDK::Version;
-        desc.AttachedEntity = {sceneId, entityId};
-        desc.RotationWxyz[0] = 1.0f;
-        desc.Scale[0] = desc.Scale[1] = desc.Scale[2] = 1.0f;
-        std::memcpy(desc.LocalBoundsMin, boundsMin, sizeof(desc.LocalBoundsMin));
-        std::memcpy(desc.LocalBoundsMax, boundsMax, sizeof(desc.LocalBoundsMax));
-        desc.UseEntityTransform = 1u;
-        desc.Visible = 1u;
-        desc.CastsShadows = 1u;
-        desc.MaterialPath = materialPath;
-        ProcGeoService->CreateMeshProxy(ProcGeoService->User, Owner, sceneId, &desc, &inOutProxyId);
-    }
-    if (inOutProxyId != 0u) {
-        if (lodCount == 1u && ProcGeoService->UpdateMeshProxy) {
-            ProcGeoService->UpdateMeshProxy(ProcGeoService->User, Owner, sceneId, inOutProxyId, lods);
-        } else if (ProcGeoService->SetProxyLODChain) {
-            ProcGeoService->SetProxyLODChain(ProcGeoService->User, Owner, sceneId, inOutProxyId, lods, lodCount);
-        }
-        const float pos[3]{0.0f, 0.0f, 0.0f}, rot[4]{1.0f, 0.0f, 0.0f, 0.0f}, scl[3]{1.0f, 1.0f, 1.0f};
-        ProcGeoService->SetProxyTransformAndBounds(
-            ProcGeoService->User, Owner, sceneId, inOutProxyId, pos, rot, scl, boundsMin, boundsMax, true);
-        ProcGeoService->SetProxyMaterialAndOverrides(
-            ProcGeoService->User, Owner, sceneId, inOutProxyId, materialPath, nullptr, 0u, nullptr, 0u);
-        ProcGeoService->SetProxyVisibility(ProcGeoService->User, Owner, sceneId, inOutProxyId, true, true);
-    }
+    RelinkExtrudesForSpline(spline.SceneId, spline.EntityId);
+    RelinkDeformersForSpline(spline.SceneId, spline.EntityId);
 }
 
 void RebuildSplineDeformer(Data& spline,
@@ -323,7 +221,14 @@ void AppendSplineFrameTriads(const KiteSpline::SplineArcLengthTable& table,
 void* SplineCreate(void*, Kite::SDK::EntityRef entity, const char* bytes, std::uint32_t count) {
     try {
         auto value = std::make_unique<Data>();
-        if (count && (!bytes || !value->Read(std::string(bytes, count)))) return nullptr;
+        if (count > 0u) {
+            if (!bytes || !value->Read(std::string(bytes, count))) return nullptr;
+        } else {
+            // Freshly added splines start as pure curves; attach SplineExtrude / SplineMeshDeformer for geometry.
+            value->EnableExtrusion = false;
+            value->GenerateCollider = false;
+            value->ExportNavRoad = false;
+        }
         value->SceneId = entity.Scene;
         value->EntityId = entity.Entity;
         if (entity.Scene != 0u && entity.Entity != 0u) {
@@ -357,17 +262,21 @@ void SplineDestroy(void*, void* value) {
         }
     }
     delete data;
-    if (removedScene != 0u && removedEntity != 0u && BusService && BusService->PublishPluginEvent && Owner != 0u) {
-        Kite::SDK::Contracts::SplineModifiedEventV1 ev{};
-        ev.StructSize = sizeof(ev);
-        ev.Version = Kite::SDK::Version;
-        ev.SceneId = removedScene;
-        ev.EntityId = removedEntity;
-        std::memcpy(ev.BoundsMin, boundsMin, sizeof(ev.BoundsMin));
-        std::memcpy(ev.BoundsMax, boundsMax, sizeof(ev.BoundsMax));
-        BusService->PublishPluginEvent(
-            BusService->User, Owner, removedScene,
-            Kite::SDK::Contracts::kSplineModifiedEventTopic, &ev, sizeof(ev));
+    if (removedScene != 0u && removedEntity != 0u) {
+        RelinkExtrudesForSpline(removedScene, removedEntity);
+        RelinkDeformersForSpline(removedScene, removedEntity);
+        if (BusService && BusService->PublishPluginEvent && Owner != 0u) {
+            Kite::SDK::Contracts::SplineModifiedEventV1 ev{};
+            ev.StructSize = sizeof(ev);
+            ev.Version = Kite::SDK::Version;
+            ev.SceneId = removedScene;
+            ev.EntityId = removedEntity;
+            std::memcpy(ev.BoundsMin, boundsMin, sizeof(ev.BoundsMin));
+            std::memcpy(ev.BoundsMax, boundsMax, sizeof(ev.BoundsMax));
+            BusService->PublishPluginEvent(
+                BusService->User, Owner, removedScene,
+                Kite::SDK::Contracts::kSplineModifiedEventTopic, &ev, sizeof(ev));
+        }
     }
 }
 
@@ -655,6 +564,116 @@ void FollowerUpdateBatch(void*,
 
 } // namespace
 
+Kite::SDK::Transform GetEntityWorldTransform(std::uint64_t sceneId, std::uint64_t entityId) {
+    Kite::SDK::Transform xf{};
+    xf.Rotation[0] = 1.0f;
+    xf.Scale[0] = xf.Scale[1] = xf.Scale[2] = 1.0f;
+    if (Services && Services->GetTransform && sceneId != 0u && entityId != 0u) {
+        (void)Services->GetTransform(Services->User, Owner, {sceneId, entityId}, &xf);
+    }
+    return xf;
+}
+
+const CachedSourceMesh* ReadCachedSourceMeshGeometry(const std::string& path) {
+    if (path.empty() || !AssetIOService || !AssetIOService->ReadSourceMeshGeometry) return nullptr;
+    if (const auto hit = g_SourceMeshCache.find(path); hit != g_SourceMeshCache.end()) {
+        ++CacheStats.SourceMeshCacheHits;
+        return &hit->second;
+    }
+
+    CachedSourceMesh loaded{};
+    const auto ioStatus = AssetIOService->ReadSourceMeshGeometry(
+        AssetIOService->User,
+        Owner,
+        path.c_str(),
+        [](void* u, const Kite::SDK::ProceduralVertexPOD* verts, std::uint32_t count) -> bool {
+            if (count > 0u && !verts) return false;
+            static_cast<CachedSourceMesh*>(u)->Vertices.assign(verts, verts + count);
+            return true;
+        },
+        [](void* u, const std::uint32_t* inds, std::uint32_t count) -> bool {
+            if (count > 0u && !inds) return false;
+            static_cast<CachedSourceMesh*>(u)->Indices.assign(inds, inds + count);
+            return true;
+        },
+        loaded.BoundsMin,
+        loaded.BoundsMax,
+        &loaded);
+
+    ++CacheStats.SourceMeshDiskReads;
+    if (ioStatus != Kite::SDK::AssetIOStatus::Ok || loaded.Vertices.empty() || loaded.Indices.size() < 3u) {
+        return nullptr;
+    }
+    auto [insertedIt, _] = g_SourceMeshCache.emplace(path, std::move(loaded));
+    return &insertedIt->second;
+}
+
+void SyncProxySlotCount(std::uint64_t sceneId, std::vector<std::uint64_t>& ids, std::size_t targetCount) {
+    if (!ProcGeoService) return;
+    while (ids.size() > targetCount) {
+        const std::uint64_t staleId = ids.back();
+        ids.pop_back();
+        if (staleId != 0u && ProcGeoService->DestroyMeshProxy && sceneId != 0u) {
+            ProcGeoService->DestroyMeshProxy(ProcGeoService->User, Owner, sceneId, staleId);
+        }
+    }
+    if (ids.size() < targetCount) {
+        ids.resize(targetCount, 0u);
+    }
+}
+
+void UploadProxyChain(std::uint64_t sceneId,
+                      std::uint64_t entityId,
+                      std::uint64_t& inOutProxyId,
+                      const Kite::SDK::ProceduralMeshLODDescPOD* lods,
+                      std::uint32_t lodCount,
+                      const float boundsMin[3],
+                      const float boundsMax[3],
+                      const char* materialPath,
+                      const Kite::SDK::Transform* overrideWorldTransform) {
+    if (!ProcGeoService || lodCount == 0u || !lods) return;
+    const bool useEntityXf = (overrideWorldTransform == nullptr);
+    const float* posPtr = overrideWorldTransform ? overrideWorldTransform->Position : nullptr;
+    const float* rotPtr = overrideWorldTransform ? overrideWorldTransform->Rotation : nullptr;
+    const float* sclPtr = overrideWorldTransform ? overrideWorldTransform->Scale : nullptr;
+    const float defPos[3]{0.0f, 0.0f, 0.0f};
+    const float defRot[4]{1.0f, 0.0f, 0.0f, 0.0f};
+    const float defScl[3]{1.0f, 1.0f, 1.0f};
+
+    if (inOutProxyId == 0u && ProcGeoService->CreateMeshProxy) {
+        Kite::SDK::ProceduralMeshProxyDescPOD desc{};
+        desc.StructSize = sizeof(desc);
+        desc.Version = Kite::SDK::Version;
+        desc.AttachedEntity = {sceneId, entityId};
+        std::memcpy(desc.Position, posPtr ? posPtr : defPos, sizeof(desc.Position));
+        std::memcpy(desc.RotationWxyz, rotPtr ? rotPtr : defRot, sizeof(desc.RotationWxyz));
+        std::memcpy(desc.Scale, sclPtr ? sclPtr : defScl, sizeof(desc.Scale));
+        std::memcpy(desc.LocalBoundsMin, boundsMin, sizeof(desc.LocalBoundsMin));
+        std::memcpy(desc.LocalBoundsMax, boundsMax, sizeof(desc.LocalBoundsMax));
+        desc.UseEntityTransform = useEntityXf ? 1u : 0u;
+        desc.Visible = 1u;
+        desc.CastsShadows = 1u;
+        desc.MaterialPath = materialPath;
+        ProcGeoService->CreateMeshProxy(ProcGeoService->User, Owner, sceneId, &desc, &inOutProxyId);
+    }
+    if (inOutProxyId != 0u) {
+        if (lodCount == 1u && ProcGeoService->UpdateMeshProxy) {
+            ProcGeoService->UpdateMeshProxy(ProcGeoService->User, Owner, sceneId, inOutProxyId, lods);
+        } else if (ProcGeoService->SetProxyLODChain) {
+            ProcGeoService->SetProxyLODChain(ProcGeoService->User, Owner, sceneId, inOutProxyId, lods, lodCount);
+        }
+        ProcGeoService->SetProxyTransformAndBounds(
+            ProcGeoService->User, Owner, sceneId, inOutProxyId,
+            posPtr ? posPtr : defPos,
+            rotPtr ? rotPtr : defRot,
+            sclPtr ? sclPtr : defScl,
+            boundsMin, boundsMax, useEntityXf);
+        ProcGeoService->SetProxyMaterialAndOverrides(
+            ProcGeoService->User, Owner, sceneId, inOutProxyId, materialPath, nullptr, 0u, nullptr, 0u);
+        ProcGeoService->SetProxyVisibility(ProcGeoService->User, Owner, sceneId, inOutProxyId, true, true);
+    }
+}
+
 void TransformPoint(const Kite::SDK::Transform& t, const float* point, float* out) {
     const float v[]{point[0] * t.Scale[0], point[1] * t.Scale[1], point[2] * t.Scale[2]};
     const auto* q = t.Rotation;
@@ -781,7 +800,8 @@ void CreateOrReplaceStaticMeshCollider(std::uint64_t sceneId,
                                        const std::vector<std::uint32_t>& indices,
                                        const std::vector<std::uint32_t>* surfaceTagIds,
                                        std::uint64_t& inOutBodyId,
-                                       bool isTrigger) {
+                                       bool isTrigger,
+                                       std::uint64_t transformEntityId) {
     if (!PhysicsService) return;
     if (inOutBodyId != 0u && PhysicsService->DestroyPluginBody) {
         PhysicsService->DestroyPluginBody(PhysicsService->User, Owner, sceneId, inOutBodyId);
@@ -789,7 +809,8 @@ void CreateOrReplaceStaticMeshCollider(std::uint64_t sceneId,
     }
     if (!PhysicsService->CreateStaticMeshBody || localVerticesXYZ.empty() || indices.empty()) return;
 
-    const Kite::SDK::Transform xf = GetEntityWorldTransform(sceneId, entityId);
+    const std::uint64_t xfEid = (transformEntityId != 0u) ? transformEntityId : entityId;
+    const Kite::SDK::Transform xf = GetEntityWorldTransform(sceneId, xfEid);
     std::vector<float> scaledVerts = localVerticesXYZ;
     for (std::size_t i = 0u; i + 2u < scaledVerts.size(); i += 3u) {
         scaledVerts[i + 0u] *= xf.Scale[0];

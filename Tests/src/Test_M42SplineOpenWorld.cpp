@@ -1,10 +1,12 @@
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 
+#include <Kite/AssetSerializer.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/EngineSubsystem.hpp>
 #include <Kite/EngineSubsystems.hpp>
 #include <Kite/Entity.hpp>
+#include <Kite/FileSystem.hpp>
 #include <Kite/PhysicsComponents.hpp>
 #include <Kite/PhysicsEngine.hpp>
 #include <Kite/PhysicsScene.hpp>
@@ -17,9 +19,11 @@
 #include <KiteSpline/NativeSpline.hpp>
 #include <KiteSpline/SplineCurve.hpp>
 #include <KiteSpline/SplineExtruder.hpp>
+#include <KiteSpline/SplineExtrudeComponent.hpp>
 #include <KiteSpline/SplineFollower.hpp>
 #include <KiteSpline/SplineJunction.hpp>
 #include <KiteSpline/SplineMeshDeformer.hpp>
+#include <KiteSpline/SplineMeshDeformerComponent.hpp>
 #include <KiteSpline/SplineScatter.hpp>
 #include <KiteSpline/SplineWaterRibbon.hpp>
 
@@ -27,6 +31,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <set>
 #include <sstream>
@@ -150,8 +155,14 @@ struct LoadedPluginDll {
 };
 
 struct HeadlessEditorStub {
+    struct InspectorRec {
+        std::string TypeId;
+        Kite::SDK::InspectorDraw Draw = nullptr;
+        void* User = nullptr;
+    };
     Kite::SDK::EditorServices Services{};
     std::vector<std::string> InspectorTypeIds;
+    std::vector<InspectorRec> Inspectors;
 
     HeadlessEditorStub() {
         Services.StructSize = sizeof(Services);
@@ -159,14 +170,23 @@ struct HeadlessEditorStub {
         Services.User = this;
         Services.Context = [](void* u) noexcept -> const void* { return u; };
         Services.RegisterInspector = [](void* u, std::uint64_t, const char* typeId,
-                                        Kite::SDK::InspectorDraw, void*) noexcept -> bool {
+                                        Kite::SDK::InspectorDraw draw, void* user) noexcept -> bool {
             if (!u || !typeId) return false;
-            static_cast<HeadlessEditorStub*>(u)->InspectorTypeIds.emplace_back(typeId);
+            auto* self = static_cast<HeadlessEditorStub*>(u);
+            self->InspectorTypeIds.emplace_back(typeId);
+            self->Inspectors.push_back({typeId, draw, user});
             return true;
         };
         Services.Text = [](void*, const char*) noexcept {};
         Services.DragFloat = [](void*, const char*, float*, float) noexcept -> bool { return false; };
         Services.Button = [](void*, const char*) noexcept -> bool { return false; };
+    }
+
+    const InspectorRec* FindInspector(std::string_view typeId) const noexcept {
+        for (const auto& rec : Inspectors) {
+            if (rec.TypeId == typeId) return &rec;
+        }
+        return nullptr;
     }
 };
 
@@ -589,20 +609,27 @@ bool Test_LiveRuntimeWave2() {
     session.GetRegisteredEntityTemplates(templates);
     ok &= Check(!editorStub.InspectorTypeIds.empty() &&
                     editorStub.InspectorTypeIds[0] == "kite.spline/Spline" &&
+                    editorStub.FindInspector("kite.spline/SplineExtrude") != nullptr &&
+                    editorStub.FindInspector("kite.spline/SplineMeshDeformer") != nullptr &&
                     std::find(editorStub.InspectorTypeIds.begin(), editorStub.InspectorTypeIds.end(),
                               "kite.spline/SplineScatter") != editorStub.InspectorTypeIds.end() &&
                     std::any_of(templates.begin(), templates.end(),
                                 [](const auto& t) { return t.TemplateId == "kite.spline/ScatterTemplate"; }),
-                "Test 3: SplineEditor must register SplineScatter Inspector & ScatterTemplate keeping Spline first");
+                "Test 3: SplineEditor must register SplineExtrude, SplineMeshDeformer & SplineScatter keeping Spline first");
 
     auto fnProxyCount = runtimeDll.Resolve<std::uint32_t (*)(const void*) noexcept>("kite_spline_get_render_proxy_count");
+    auto fnExtrudeProxyCount = runtimeDll.Resolve<std::uint32_t (*)(const void*) noexcept>("kite_extrude_get_render_proxy_count");
+    auto fnDeformerProxyCount = runtimeDll.Resolve<std::uint32_t (*)(const void*) noexcept>("kite_deformer_get_render_proxy_count");
+    auto fnInsertPt = runtimeDll.Resolve<bool (*)(void*, std::uint32_t, const float*) noexcept>("kite_spline_insert_point");
+    auto fnNotifyMod = runtimeDll.Resolve<void (*)(void*) noexcept>("kite_spline_notify_modified");
     auto fnScatterCount = runtimeDll.Resolve<std::uint32_t (*)(const void*) noexcept>("kite_scatter_get_instance_count");
     auto fnScatterBatch = runtimeDll.Resolve<std::uint64_t (*)(const void*) noexcept>("kite_scatter_get_batch_id");
     auto fnScatterRebuild = runtimeDll.Resolve<void (*)(void*) noexcept>("kite_scatter_rebuild_now");
     auto fnJuncSnap = runtimeDll.Resolve<bool (*)(void*) noexcept>("kite_junction_snap_connected_arms");
     auto fnGetPt = runtimeDll.Resolve<bool (*)(void*, std::uint32_t, float*, float*, float*, float*, float*) noexcept>("kite_spline_get_point");
-    ok &= Check(fnProxyCount && fnScatterCount && fnScatterBatch && fnScatterRebuild && fnJuncSnap && fnGetPt,
-                "Resolve Wave 2 runtime C-ABI exports");
+    ok &= Check(fnProxyCount && fnExtrudeProxyCount && fnDeformerProxyCount && fnInsertPt && fnNotifyMod &&
+                fnScatterCount && fnScatterBatch && fnScatterRebuild && fnJuncSnap && fnGetPt,
+                "Resolve Wave 2 + Modular Spline runtime C-ABI exports");
 
     const std::uint64_t sOwner = runtimeDll.Plugin.GetHostApi()->owner_id;
     const auto* rt = &session.Services();
@@ -754,6 +781,117 @@ bool Test_LiveRuntimeWave2() {
                     "Test 4 Runtime: Follower must reach end of 200m spline in 0.25s and publish ReachedEnd event");
 
         scene.OnRuntimeStop(&physicsScene);
+
+        // 6. Modular Spline components: pure-curve default + standalone SplineExtrude & SplineMeshDeformer
+        {
+            const std::filesystem::path tempDir =
+                std::filesystem::temp_directory_path() / "kite_m42_modular_spline_test";
+            std::filesystem::remove_all(tempDir);
+            std::filesystem::create_directories(tempDir / "Meshes");
+
+            Kite::KiteMeshSource pipeMesh;
+            pipeMesh.Vertices = {
+                {-0.5f, 0.25f, 0.0f},
+                { 0.5f, 0.25f, 0.0f},
+                { 0.5f, 0.25f, 2.0f},
+                {-0.5f, 0.25f, 2.0f}
+            };
+            pipeMesh.Normals = {
+                {0.0f, 1.0f, 0.0f},
+                {0.0f, 1.0f, 0.0f},
+                {0.0f, 1.0f, 0.0f},
+                {0.0f, 1.0f, 0.0f}
+            };
+            pipeMesh.UVs = {
+                {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}
+            };
+            pipeMesh.Indices = {0u, 2u, 1u, 0u, 3u, 2u};
+            pipeMesh.BoundingSize = {1.0f, 0.5f, 2.0f};
+            pipeMesh.HalfExtent = {0.5f, 0.25f, 1.0f};
+            ok &= Check(Kite::AssetSerializer::SaveToKiteText(tempDir / "Meshes" / "Pipe.kiteasset", pipeMesh),
+                        "Test 7 Modular: save temporary Pipe.kiteasset");
+
+            const std::filesystem::path prevAssetDir = Kite::FileSystem::GetAssetDirectory();
+            Kite::FileSystem::SetAssetDirectory(tempDir);
+
+            // Empty-payload kite.spline/Spline defaults to pure curve (0 render proxies)
+            Kite::Entity pureEnt = scene.CreateEntity("PureCurve");
+            pureEnt.AddComponent<Kite::TransformComponent>(glm::vec3{0.0f, 0.0f, 300.0f});
+            const std::uint64_t pureUuid = static_cast<std::uint64_t>(pureEnt.GetUUID());
+            scene.DeserializeExtension(pureEnt, MakePluginSectionName("kite.spline/Spline"),
+                                       MakePluginSectionLines(2u, true, false, ""));
+            void* rawPure = rt->GetComponent(rt->User, sOwner, {sid, pureUuid}, "kite.spline/Spline");
+            ok &= Check(rawPure && fnProxyCount(rawPure) == 0u,
+                        "Test 7 Modular: default empty-payload Spline must emit 0 render proxies");
+
+            // Standalone SplineExtrude serialization round-trip + sibling + separate target
+            KiteSpline::NativeSplineExtrude exCfg;
+            exCfg.ProfileKind = KiteSpline::SplineProfileKind::CrownedRoadWithCurbs;
+            exCfg.ChunkLength = 32.0f;
+            exCfg.MaterialSlots = {"road.kmat", "curb.kmat"};
+            KiteSpline::NativeSplineExtrude exRoundTrip;
+            ok &= Check(exRoundTrip.Read(exCfg.Write()) &&
+                            exRoundTrip.ProfileKind == exCfg.ProfileKind &&
+                            exRoundTrip.MaterialSlots.size() == 2u,
+                        "Test 7 Modular: spline-extrude-v1 serialization round-trip must preserve fields");
+
+            scene.DeserializeExtension(pureEnt, MakePluginSectionName("kite.spline/SplineExtrude"),
+                                       MakePluginSectionLines(1u, true, true, exCfg.Write()));
+            void* rawSiblingEx = rt->GetComponent(rt->User, sOwner, {sid, pureUuid}, "kite.spline/SplineExtrude");
+            ok &= Check(rawSiblingEx && fnExtrudeProxyCount(rawSiblingEx) >= 1u,
+                        "Test 7 Modular: sibling SplineExtrude must build ProceduralMeshProxy");
+
+            Kite::Entity separateExEnt = scene.CreateEntity("SeparateRoadExtrude");
+            separateExEnt.AddComponent<Kite::TransformComponent>(glm::vec3{0.0f});
+            const std::uint64_t separateExUuid = static_cast<std::uint64_t>(separateExEnt.GetUUID());
+            KiteSpline::NativeSplineExtrude sepExCfg = exCfg;
+            sepExCfg.TargetSplineEntityUUID = pureUuid;
+            scene.DeserializeExtension(separateExEnt, MakePluginSectionName("kite.spline/SplineExtrude"),
+                                       MakePluginSectionLines(1u, true, true, sepExCfg.Write()));
+            void* rawSepEx = rt->GetComponent(rt->User, sOwner, {sid, separateExUuid}, "kite.spline/SplineExtrude");
+            const std::uint32_t sepCountBefore = rawSepEx ? fnExtrudeProxyCount(rawSepEx) : 0u;
+
+            // Standalone SplineMeshDeformer serialization round-trip + proxy build
+            KiteSpline::NativeSplineMeshDeformer defCfg;
+            defCfg.TargetSplineEntityUUID = pureUuid;
+            defCfg.MeshPath = "Meshes/Pipe.kiteasset";
+            defCfg.ChunkLength = 32.0f;
+            KiteSpline::NativeSplineMeshDeformer defRoundTrip;
+            ok &= Check(defRoundTrip.Read(defCfg.Write()) &&
+                            defRoundTrip.TargetSplineEntityUUID == pureUuid &&
+                            defRoundTrip.MeshPath == "Meshes/Pipe.kiteasset",
+                        "Test 7 Modular: spline-deformer-v1 serialization round-trip must preserve fields");
+
+            Kite::Entity pipeEnt = scene.CreateEntity("PipeDeformer");
+            pipeEnt.AddComponent<Kite::TransformComponent>(glm::vec3{0.0f});
+            const std::uint64_t pipeUuid = static_cast<std::uint64_t>(pipeEnt.GetUUID());
+            scene.DeserializeExtension(pipeEnt, MakePluginSectionName("kite.spline/SplineMeshDeformer"),
+                                       MakePluginSectionLines(1u, true, true, defCfg.Write()));
+            void* rawDef = rt->GetComponent(rt->User, sOwner, {sid, pipeUuid}, "kite.spline/SplineMeshDeformer");
+            ok &= Check(rawDef && fnDeformerProxyCount(rawDef) >= 1u,
+                        "Test 7 Modular: standalone SplineMeshDeformer must emit ProceduralMeshProxy");
+
+            // Extend target spline to 80m and verify automatic relink rebuilds Extrude & Deformer
+            const float extPt[3]{80.0f, 0.0f, 0.0f};
+            ok &= Check(fnInsertPt(rawPure, 2u, extPt), "Test 7 Modular: insert 3rd point onto PureCurve");
+            fnNotifyMod(rawPure);
+            const std::uint32_t sepCountAfter = rawSepEx ? fnExtrudeProxyCount(rawSepEx) : 0u;
+            const std::uint32_t defCountAfter = rawDef ? fnDeformerProxyCount(rawDef) : 0u;
+            ok &= Check(sepCountBefore >= 1u && sepCountAfter > sepCountBefore && defCountAfter >= 2u,
+                        "Test 7 Modular: modifying target Spline must automatically relink & chunk Extrude and Deformer");
+
+            // Execute both new Inspectors headlessly
+            const auto* insEx = editorStub.FindInspector("kite.spline/SplineExtrude");
+            const auto* insDef = editorStub.FindInspector("kite.spline/SplineMeshDeformer");
+            ok &= Check(insEx && insEx->Draw && insDef && insDef->Draw,
+                        "Test 7 Modular: SplineExtrude and SplineMeshDeformer inspectors must be valid");
+            if (insEx && insEx->Draw) insEx->Draw(insEx->User, {sid, separateExUuid}, rawSepEx);
+            if (insDef && insDef->Draw) insDef->Draw(insDef->User, {sid, pipeUuid}, rawDef);
+
+            Kite::FileSystem::SetAssetDirectory(prevAssetDir);
+            std::filesystem::remove_all(tempDir);
+        }
+
         scene.Clear();
     }
 

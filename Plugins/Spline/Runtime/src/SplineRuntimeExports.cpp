@@ -8,6 +8,8 @@ using KiteSpline::Runtime::FollowerData;
 using KiteSpline::Runtime::JunctionData;
 using KiteSpline::Runtime::WaterRibbonData;
 using KiteSpline::Runtime::ScatterData;
+using KiteSpline::Runtime::ExtrudeData;
+using KiteSpline::Runtime::DeformerData;
 
 namespace {
 
@@ -730,6 +732,219 @@ KITE_PLUGIN_EXPORT void kite_scatter_rebuild_now(void* value) noexcept {
     if (auto* s = static_cast<ScatterData*>(value)) KiteSpline::Runtime::RebuildSplineScatterPresentation(*s);
 }
 
+// Point HeightScale + Standalone SplineExtrude & SplineMeshDeformer exports
+KITE_PLUGIN_EXPORT float kite_spline_get_point_height_scale(const void* value, std::uint32_t idx) noexcept {
+    const auto* d = static_cast<const Data*>(value);
+    return (d && idx < d->ControlPoints.size()) ? d->ControlPoints[idx].HeightScale : 1.0f;
+}
+KITE_PLUGIN_EXPORT bool kite_spline_set_point_height_scale(void* value, std::uint32_t idx, float scale) noexcept {
+    auto* d = static_cast<Data*>(value);
+    if (!d || idx >= d->ControlPoints.size() || !std::isfinite(scale) || scale <= 0.0f || scale > 1000.0f) {
+        return false;
+    }
+    d->ControlPoints[idx].HeightScale = scale;
+    d->GeometryDirty = true;
+    return true;
+}
+
+KITE_PLUGIN_EXPORT std::uint64_t kite_extrude_get_target_uuid(const void* value) noexcept {
+    return value ? static_cast<const ExtrudeData*>(value)->TargetSplineEntityUUID : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_extrude_set_target_uuid(void* value, std::uint64_t uuid) noexcept {
+    if (auto* e = static_cast<ExtrudeData*>(value)) { e->TargetSplineEntityUUID = uuid; e->GeometryDirty = true; }
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_extrude_get_profile(const void* value) noexcept {
+    return value ? static_cast<std::uint32_t>(static_cast<const ExtrudeData*>(value)->ProfileKind) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_extrude_set_profile(void* value, std::uint32_t profileKind) noexcept {
+    if (auto* e = static_cast<ExtrudeData*>(value);
+        e && profileKind <= static_cast<std::uint32_t>(KiteSpline::SplineProfileKind::CustomPolyline)) {
+        e->ProfileKind = static_cast<KiteSpline::SplineProfileKind>(profileKind);
+        e->GeometryDirty = true;
+    }
+}
+KITE_PLUGIN_EXPORT float* kite_extrude_width_override_ptr(void* value) noexcept {
+    return value ? &static_cast<ExtrudeData*>(value)->WidthOverride : nullptr;
+}
+KITE_PLUGIN_EXPORT float* kite_extrude_step_override_ptr(void* value) noexcept {
+    return value ? &static_cast<ExtrudeData*>(value)->StepOverride : nullptr;
+}
+KITE_PLUGIN_EXPORT float* kite_extrude_uv_tile_ptr(void* value) noexcept {
+    return value ? &static_cast<ExtrudeData*>(value)->UVTileLength : nullptr;
+}
+KITE_PLUGIN_EXPORT float* kite_extrude_curvature_tol_ptr(void* value) noexcept {
+    return value ? &static_cast<ExtrudeData*>(value)->CurvatureTolerance : nullptr;
+}
+KITE_PLUGIN_EXPORT float* kite_extrude_chunk_length_ptr(void* value) noexcept {
+    return value ? &static_cast<ExtrudeData*>(value)->ChunkLength : nullptr;
+}
+KITE_PLUGIN_EXPORT float* kite_extrude_crease_angle_ptr(void* value) noexcept {
+    return value ? &static_cast<ExtrudeData*>(value)->CreaseAngleDeg : nullptr;
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_extrude_get_flags(const void* value) noexcept {
+    const auto* e = static_cast<const ExtrudeData*>(value);
+    return e ? ((e->GenerateCollider ? 1u : 0u) |
+                (e->ExportNavRoad ? 2u : 0u) |
+                (e->StartCap ? 4u : 0u) |
+                (e->EndCap ? 8u : 0u)) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_extrude_set_flags(void* value, std::uint32_t flags) noexcept {
+    if (auto* e = static_cast<ExtrudeData*>(value)) {
+        e->GenerateCollider = (flags & 1u) != 0u;
+        e->ExportNavRoad = (flags & 2u) != 0u;
+        e->StartCap = (flags & 4u) != 0u;
+        e->EndCap = (flags & 8u) != 0u;
+        e->GeometryDirty = true;
+    }
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_extrude_get_material(const void* value, char* outBuf, std::uint32_t cap) noexcept {
+    return value ? CopyStringOut(static_cast<const ExtrudeData*>(value)->MaterialPath, outBuf, cap) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_extrude_set_material(void* value, const char* path) noexcept {
+    if (auto* e = static_cast<ExtrudeData*>(value)) { e->MaterialPath = path ? path : ""; e->GeometryDirty = true; }
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_extrude_get_material_slot_count(const void* value) noexcept {
+    return value ? static_cast<std::uint32_t>(static_cast<const ExtrudeData*>(value)->MaterialSlots.size()) : 0u;
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_extrude_get_material_slot(const void* value, std::uint32_t idx, char* outBuf, std::uint32_t cap) noexcept {
+    const auto* e = static_cast<const ExtrudeData*>(value);
+    return (e && idx < e->MaterialSlots.size()) ? CopyStringOut(e->MaterialSlots[idx], outBuf, cap) : 0u;
+}
+KITE_PLUGIN_EXPORT bool kite_extrude_set_material_slot(void* value, std::uint32_t idx, const char* path) noexcept {
+    auto* e = static_cast<ExtrudeData*>(value);
+    if (!e || idx >= e->MaterialSlots.size()) return false;
+    e->MaterialSlots[idx] = path ? path : "";
+    e->GeometryDirty = true;
+    return true;
+}
+KITE_PLUGIN_EXPORT bool kite_extrude_add_material_slot(void* value, const char* path) noexcept {
+    auto* e = static_cast<ExtrudeData*>(value);
+    if (!e || e->MaterialSlots.size() >= 32u) return false;
+    e->MaterialSlots.emplace_back(path ? path : "");
+    e->GeometryDirty = true;
+    return true;
+}
+KITE_PLUGIN_EXPORT bool kite_extrude_remove_material_slot(void* value, std::uint32_t idx) noexcept {
+    auto* e = static_cast<ExtrudeData*>(value);
+    if (!e || idx >= e->MaterialSlots.size()) return false;
+    e->MaterialSlots.erase(e->MaterialSlots.begin() + static_cast<std::ptrdiff_t>(idx));
+    e->GeometryDirty = true;
+    return true;
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_extrude_get_custom_profile_count(const void* value) noexcept {
+    return value ? static_cast<std::uint32_t>(static_cast<const ExtrudeData*>(value)->CustomProfile.size()) : 0u;
+}
+KITE_PLUGIN_EXPORT bool kite_extrude_get_custom_profile_vertex(const void* value, std::uint32_t idx,
+                                                                float* outX, float* outY, float* outU, std::uint32_t* outSlot) noexcept {
+    const auto* e = static_cast<const ExtrudeData*>(value);
+    if (!e || idx >= e->CustomProfile.size()) return false;
+    const auto& pv = e->CustomProfile[idx];
+    if (outX) *outX = pv.OffsetX;
+    if (outY) *outY = pv.OffsetY;
+    if (outU) *outU = pv.U;
+    if (outSlot) *outSlot = pv.MaterialSlot;
+    return true;
+}
+KITE_PLUGIN_EXPORT bool kite_extrude_set_custom_profile_vertex(void* value, std::uint32_t idx,
+                                                                float x, float y, float u, std::uint32_t slot) noexcept {
+    auto* e = static_cast<ExtrudeData*>(value);
+    if (!e || idx >= e->CustomProfile.size() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(u)) return false;
+    e->CustomProfile[idx] = {x, y, u, slot};
+    e->GeometryDirty = true;
+    return true;
+}
+KITE_PLUGIN_EXPORT bool kite_extrude_add_custom_profile_vertex(void* value, float x, float y, float u, std::uint32_t slot) noexcept {
+    auto* e = static_cast<ExtrudeData*>(value);
+    if (!e || e->CustomProfile.size() >= 256u || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(u)) return false;
+    e->CustomProfile.push_back({x, y, u, slot});
+    e->GeometryDirty = true;
+    return true;
+}
+KITE_PLUGIN_EXPORT bool kite_extrude_remove_custom_profile_vertex(void* value, std::uint32_t idx) noexcept {
+    auto* e = static_cast<ExtrudeData*>(value);
+    if (!e || idx >= e->CustomProfile.size()) return false;
+    e->CustomProfile.erase(e->CustomProfile.begin() + static_cast<std::ptrdiff_t>(idx));
+    e->GeometryDirty = true;
+    return true;
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_extrude_get_render_proxy_count(const void* value) noexcept {
+    const auto* e = static_cast<const ExtrudeData*>(value);
+    return e ? static_cast<std::uint32_t>(e->ChunkRenderProxyIds.size()) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_extrude_rebuild_now(void* value) noexcept {
+    if (auto* e = static_cast<ExtrudeData*>(value)) {
+        e->GeometryDirty = true;
+        KiteSpline::Runtime::RebuildSplineExtrudePresentation(*e, e->Running);
+    }
+}
+
+KITE_PLUGIN_EXPORT std::uint64_t kite_deformer_get_target_uuid(const void* value) noexcept {
+    return value ? static_cast<const DeformerData*>(value)->TargetSplineEntityUUID : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_deformer_set_target_uuid(void* value, std::uint64_t uuid) noexcept {
+    if (auto* d = static_cast<DeformerData*>(value)) { d->TargetSplineEntityUUID = uuid; d->GeometryDirty = true; }
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_deformer_get_mesh(const void* value, char* outBuf, std::uint32_t cap) noexcept {
+    return value ? CopyStringOut(static_cast<const DeformerData*>(value)->MeshPath, outBuf, cap) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_deformer_set_mesh(void* value, const char* path) noexcept {
+    if (auto* d = static_cast<DeformerData*>(value)) { d->MeshPath = path ? path : ""; d->GeometryDirty = true; }
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_deformer_get_material(const void* value, char* outBuf, std::uint32_t cap) noexcept {
+    return value ? CopyStringOut(static_cast<const DeformerData*>(value)->MaterialPath, outBuf, cap) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_deformer_set_material(void* value, const char* path) noexcept {
+    if (auto* d = static_cast<DeformerData*>(value)) { d->MaterialPath = path ? path : ""; d->GeometryDirty = true; }
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_deformer_get_start_cap_mesh(const void* value, char* outBuf, std::uint32_t cap) noexcept {
+    return value ? CopyStringOut(static_cast<const DeformerData*>(value)->StartCapMeshPath, outBuf, cap) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_deformer_set_start_cap_mesh(void* value, const char* path) noexcept {
+    if (auto* d = static_cast<DeformerData*>(value)) { d->StartCapMeshPath = path ? path : ""; d->GeometryDirty = true; }
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_deformer_get_end_cap_mesh(const void* value, char* outBuf, std::uint32_t cap) noexcept {
+    return value ? CopyStringOut(static_cast<const DeformerData*>(value)->EndCapMeshPath, outBuf, cap) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_deformer_set_end_cap_mesh(void* value, const char* path) noexcept {
+    if (auto* d = static_cast<DeformerData*>(value)) { d->EndCapMeshPath = path ? path : ""; d->GeometryDirty = true; }
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_deformer_get_axis(const void* value) noexcept {
+    return value ? static_cast<std::uint32_t>(static_cast<const DeformerData*>(value)->DeformAxis) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_deformer_set_axis(void* value, std::uint32_t axis) noexcept {
+    if (auto* d = static_cast<DeformerData*>(value); d && axis <= 4u) {
+        d->DeformAxis = static_cast<KiteSpline::SplineDeformAxis>(axis);
+        d->GeometryDirty = true;
+    }
+}
+KITE_PLUGIN_EXPORT float* kite_deformer_spacing_ptr(void* value) noexcept { return value ? &static_cast<DeformerData*>(value)->Spacing : nullptr; }
+KITE_PLUGIN_EXPORT float* kite_deformer_lateral_ptr(void* value) noexcept { return value ? &static_cast<DeformerData*>(value)->LateralOffset : nullptr; }
+KITE_PLUGIN_EXPORT float* kite_deformer_vertical_ptr(void* value) noexcept { return value ? &static_cast<DeformerData*>(value)->VerticalOffset : nullptr; }
+KITE_PLUGIN_EXPORT float* kite_deformer_range_start_ptr(void* value) noexcept { return value ? &static_cast<DeformerData*>(value)->RangeStart : nullptr; }
+KITE_PLUGIN_EXPORT float* kite_deformer_range_end_ptr(void* value) noexcept { return value ? &static_cast<DeformerData*>(value)->RangeEnd : nullptr; }
+KITE_PLUGIN_EXPORT float* kite_deformer_chunk_length_ptr(void* value) noexcept { return value ? &static_cast<DeformerData*>(value)->ChunkLength : nullptr; }
+KITE_PLUGIN_EXPORT std::uint32_t kite_deformer_get_flags(const void* value) noexcept {
+    const auto* d = static_cast<const DeformerData*>(value);
+    return d ? ((d->ScaleToWidth ? 1u : 0u) | (d->GenerateCollider ? 2u : 0u)) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_deformer_set_flags(void* value, std::uint32_t flags) noexcept {
+    if (auto* d = static_cast<DeformerData*>(value)) {
+        d->ScaleToWidth = (flags & 1u) != 0u;
+        d->GenerateCollider = (flags & 2u) != 0u;
+        d->GeometryDirty = true;
+    }
+}
+KITE_PLUGIN_EXPORT std::uint32_t kite_deformer_get_render_proxy_count(const void* value) noexcept {
+    const auto* d = static_cast<const DeformerData*>(value);
+    return d ? static_cast<std::uint32_t>(d->ChunkRenderProxyIds.size()) : 0u;
+}
+KITE_PLUGIN_EXPORT void kite_deformer_rebuild_now(void* value) noexcept {
+    if (auto* d = static_cast<DeformerData*>(value)) {
+        d->GeometryDirty = true;
+        KiteSpline::Runtime::RebuildSplineDeformerPresentation(*d, d->Running);
+    }
+}
+
 #if defined(KITE_PLUGIN_DESCRIPTOR) && defined(KITE_PLUGIN_ID) && defined(KITE_PLUGIN_MODULE_NAME)
 KITE_PLUGIN_DESCRIPTOR(KITE_PLUGIN_ID, KITE_PLUGIN_MODULE_NAME)
 #endif
@@ -775,6 +990,12 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
         RegisterScatterHook(scatterType);
         if (!Services->RegisterComponent(Services->User, Owner, &scatterType)) return false;
 
+        Kite::SDK::ComponentType extrudeType{};
+        Kite::SDK::ComponentType deformerType{};
+        RegisterExtrudeAndDeformerHooks(extrudeType, deformerType);
+        if (!Services->RegisterComponent(Services->User, Owner, &extrudeType)) return false;
+        if (!Services->RegisterComponent(Services->User, Owner, &deformerType)) return false;
+
         RegisterBusAndQueryProviders();
         return true;
     } catch (...) {
@@ -785,6 +1006,8 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
 KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
     using namespace KiteSpline::Runtime;
     UnregisterBusAndQueryProviders();
+    SceneDeformers.clear();
+    SceneExtrudes.clear();
     SceneScatters.clear();
     SceneWaterRibbons.clear();
     SceneJunctions.clear();

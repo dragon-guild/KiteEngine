@@ -289,13 +289,13 @@ void DrawSplineLeftToolbar(void*, const Kite::SDK::EditorPanelContextPOD* ctx) {
 
     if (PanelSvc->ViewportToolIconButton &&
         PanelSvc->ViewportToolIconButton(PanelSvc->User, EditorOwner, "##SB_Settings",
-                                         "kite.spline/profile", "Pr", "Profile, Material, Knot Tangents & Curve Ops", false) &&
+                                         "kite.spline/profile", "St", "Curve Settings, Knot Tangents & Curve Ops", false) &&
         PanelSvc->OpenToolPopover) {
         PanelSvc->OpenToolPopover(PanelSvc->User, EditorOwner, "SplineSettingsPopover");
     }
     if (PanelSvc->BeginToolPopover && PanelSvc->BeginToolPopover(PanelSvc->User, EditorOwner, "SplineSettingsPopover")) {
         if (PanelSvc->TextColored) {
-            PanelSvc->TextColored(PanelSvc->User, EditorOwner, Kite::SDK::EditorPanelTone::Accent, "Spline 2.0 Settings");
+            PanelSvc->TextColored(PanelSvc->User, EditorOwner, Kite::SDK::EditorPanelTone::Accent, "Spline Curve Settings");
         }
         if (PanelSvc->Separator) PanelSvc->Separator(PanelSvc->User, EditorOwner);
 
@@ -325,30 +325,9 @@ void DrawSplineLeftToolbar(void*, const Kite::SDK::EditorPanelContextPOD* ctx) {
             }
         }
 
-        static const char* const kProfiles[] = {"Flat", "Crowned", "Trench", "Custom"};
-        std::int32_t prof = static_cast<std::int32_t>(kite_spline_get_profile(value));
-        if (PanelSvc->SegmentedButtons &&
-            PanelSvc->SegmentedButtons(PanelSvc->User, EditorOwner, "##SplineProfile", &prof, kProfiles, 4u, 2u)) {
-            kite_spline_set_profile(value, static_cast<std::uint32_t>(std::clamp(prof, 0, 3)));
-            modified = true;
-        }
         if (PanelSvc->DragFloat) {
             if (float* w = kite_spline_width(value)) modified |= PanelSvc->DragFloat(PanelSvc->User, EditorOwner, "Default Width", w, 0.1f);
             if (float* s = kite_spline_step(value)) modified |= PanelSvc->DragFloat(PanelSvc->User, EditorOwner, "Step Distance", s, 0.05f);
-        }
-        if (PanelSvc->AssetDropPicker) {
-            char matBuf[256]{};
-            kite_spline_get_material(value, matBuf, sizeof(matBuf));
-            if (PanelSvc->AssetDropPicker(PanelSvc->User, EditorOwner, "Road Material", matBuf, sizeof(matBuf), ".kiteasset")) {
-                kite_spline_set_material(value, matBuf);
-                modified = true;
-            }
-            char meshBuf[256]{};
-            kite_spline_get_deformer_mesh(value, meshBuf, sizeof(meshBuf));
-            if (PanelSvc->AssetDropPicker(PanelSvc->User, EditorOwner, "Deformer Mesh", meshBuf, sizeof(meshBuf), ".kiteasset,.kitebin")) {
-                kite_spline_set_deformer_mesh(value, meshBuf);
-                modified = true;
-            }
         }
 
         const std::uint32_t count = kite_spline_get_point_count(value);
@@ -501,6 +480,8 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
 
         // Keep kite.spline/Spline registered first for deterministic Inspector order.
         if (!EditorSvc->RegisterInspector(EditorSvc->User, EditorOwner, "kite.spline/Spline", DrawSplineInspector, nullptr) ||
+            !EditorSvc->RegisterInspector(EditorSvc->User, EditorOwner, "kite.spline/SplineExtrude", DrawExtrudeInspector, nullptr) ||
+            !EditorSvc->RegisterInspector(EditorSvc->User, EditorOwner, "kite.spline/SplineMeshDeformer", DrawDeformerInspector, nullptr) ||
             !EditorSvc->RegisterInspector(EditorSvc->User, EditorOwner, "kite.spline/SplineFollower", DrawFollowerInspector, nullptr) ||
             !EditorSvc->RegisterInspector(EditorSvc->User, EditorOwner, "kite.spline/Junction", DrawJunctionInspector, nullptr) ||
             !EditorSvc->RegisterInspector(EditorSvc->User, EditorOwner, "kite.spline/WaterRibbon", DrawWaterRibbonInspector, nullptr) ||

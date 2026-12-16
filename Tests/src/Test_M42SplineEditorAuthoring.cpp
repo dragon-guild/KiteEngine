@@ -768,6 +768,66 @@ int main() {
                     "Test 8: Idle UI draws across all 4 Inspectors and panels must push 0 Undo entries");
     }
 
+    // Test 9: 3D XYZ ManipulatePointGizmo on selected Bezier TangentOut handle + coalesced Undo
+    {
+        KiteSpline::NativeSpline sp9;
+        sp9.Mode = KiteSpline::SplineInterpolationMode::CubicBezier;
+        sp9.ControlPoints.clear();
+        sp9.ControlPoints.push_back({{0.0f, 0.0f, 0.0f}, {-2.0f, 0.0f, 0.0f}, {2.0f, 0.0f, 0.0f}, 8.0f, 0.0f, 0u, 0u,
+                                     KiteSpline::SplineKnotTangentMode::Free});
+        sp9.ControlPoints.push_back({{10.0f, 0.0f, 0.0f}, {-2.0f, 0.0f, 0.0f}, {2.0f, 0.0f, 0.0f}, 8.0f, 0.0f, 0u, 0u,
+                                     KiteSpline::SplineKnotTangentMode::Free});
+        const Kite::Entity ent9 = AttachSplineEntity(scene, "TangentGizmoDrag", sp9);
+        const std::uint64_t uuid9 = static_cast<std::uint64_t>(ent9.GetUUID());
+        void* raw9 = runtimeSvc->GetComponent(runtimeSvc->User, runtimeOwner, {sceneId, uuid9}, "kite.spline/Spline");
+
+        // Select knot 0 first
+        auto clickKnot = MakeMouseRay(0.0f, 10.0f, 0.0f, 0.0f, -1.0f, 0.0f);
+        clickKnot.LeftPressed = 1u; clickKnot.LeftDown = 1u;
+        session.DispatchViewportToolFrame(sceneId, uuid9, clickKnot, true);
+        auto relKnot = MakeMouseRay(0.0f, 10.0f, 0.0f, 0.0f, -1.0f, 0.0f);
+        relKnot.LeftReleased = 1u;
+        session.DispatchViewportToolFrame(sceneId, uuid9, relKnot, true);
+
+        // Select TangentOut handle at (2, 0, 0)
+        auto clickTan = MakeMouseRay(2.0f, 10.0f, 0.0f, 0.0f, -1.0f, 0.0f);
+        clickTan.LeftPressed = 1u; clickTan.LeftDown = 1u;
+        session.DispatchViewportToolFrame(sceneId, uuid9, clickTan, true);
+        auto relTan = MakeMouseRay(2.0f, 10.0f, 0.0f, 0.0f, -1.0f, 0.0f);
+        relTan.LeftReleased = 1u;
+        session.DispatchViewportToolFrame(sceneId, uuid9, relTan, true);
+
+        const std::size_t undoBefore = history.GetUndoCount();
+        int stepIdx = 0;
+        editorStub.GizmoScript = [&stepIdx](std::uint32_t, float* pos3, std::uint8_t* active, std::uint8_t* finished) -> bool {
+            static constexpr float kYSteps[3]{1.5f, 3.0f, 4.5f};
+            if (stepIdx >= 3) return false;
+            pos3[1] = kYSteps[stepIdx];
+            if (active) *active = (stepIdx < 2) ? 1u : 0u;
+            if (finished) *finished = (stepIdx == 2) ? 1u : 0u;
+            ++stepIdx;
+            return true;
+        };
+
+        const auto idleMouse = MakeMouseRay(2.0f, 10.0f, 0.0f, 0.0f, -1.0f, 0.0f);
+        session.DispatchViewportToolFrame(sceneId, uuid9, idleMouse, false);
+        session.DispatchViewportToolFrame(sceneId, uuid9, idleMouse, false);
+        session.DispatchViewportToolFrame(sceneId, uuid9, idleMouse, false);
+        editorStub.GizmoScript = {};
+        session.DispatchViewportToolFrame(sceneId, uuid9, idleMouse, false);
+
+        float pt[3]{}, tin[3]{}, tout[3]{};
+        ok &= Check(api.GetPoint(raw9, 0u, pt, tin, tout, nullptr, nullptr) &&
+                        std::abs(tout[1] - 4.5f) < 1e-3f && std::abs(pt[1]) < 1e-3f,
+                    "Test 9: 3D gizmo drag on selected TangentOut handle must move TangentOut Y to 4.5 without moving knot");
+        ok &= Check(history.GetUndoCount() == undoBefore + 1u,
+                    "Test 9: 3D tangent gizmo drag must coalesce into 1 Undo entry");
+        ok &= Check(history.Undo(scene) &&
+                        api.GetPoint(raw9, 0u, pt, tin, tout, nullptr, nullptr) &&
+                        std::abs(tout[1]) < 1e-3f,
+                    "Test 9: Single Undo must restore TangentOut Y to 0.0");
+    }
+
     session.SetSceneTransactionHistory(sceneId, nullptr);
     scene.Clear();
     } // end Scene scope before DLLs unload

@@ -4,9 +4,11 @@
 #include <KiteSpline/NativeSpline.hpp>
 #include <KiteSpline/SplineCurve.hpp>
 #include <KiteSpline/SplineExtruder.hpp>
+#include <KiteSpline/SplineExtrudeComponent.hpp>
 #include <KiteSpline/SplineFollower.hpp>
 #include <KiteSpline/SplineJunction.hpp>
 #include <KiteSpline/SplineMeshDeformer.hpp>
+#include <KiteSpline/SplineMeshDeformerComponent.hpp>
 #include <KiteSpline/SplineScatter.hpp>
 #include <KiteSpline/SplineWaterRibbon.hpp>
 #include <cstdint>
@@ -21,6 +23,8 @@ using FollowerData = KiteSpline::NativeSplineFollower;
 using JunctionData = KiteSpline::NativeSplineJunction;
 using WaterRibbonData = KiteSpline::NativeWaterRibbon;
 using ScatterData = KiteSpline::NativeSplineScatter;
+using ExtrudeData = KiteSpline::NativeSplineExtrude;
+using DeformerData = KiteSpline::NativeSplineMeshDeformer;
 
 inline constexpr std::uint64_t kWorldQueryProviderId = 1u;
 inline constexpr std::uint64_t kNavProviderId = 1u;
@@ -47,6 +51,13 @@ struct SplineCacheStats {
     std::uint64_t SourceMeshCacheHits = 0u;
 };
 
+struct CachedSourceMesh {
+    std::vector<Kite::SDK::ProceduralVertexPOD> Vertices;
+    std::vector<std::uint32_t> Indices;
+    float BoundsMin[3]{0.0f, 0.0f, 0.0f};
+    float BoundsMax[3]{0.0f, 0.0f, 0.0f};
+};
+
 extern const Kite::SDK::RuntimeServices* Services;
 extern const Kite::SDK::PluginBusService* BusService;
 extern const Kite::SDK::ProceduralGeometryService* ProcGeoService;
@@ -60,7 +71,22 @@ extern std::unordered_map<SceneEntityKey, Data*, SceneEntityKeyHash> SceneSpline
 extern std::unordered_map<SceneEntityKey, JunctionData*, SceneEntityKeyHash> SceneJunctions;
 extern std::unordered_map<SceneEntityKey, WaterRibbonData*, SceneEntityKeyHash> SceneWaterRibbons;
 extern std::unordered_map<SceneEntityKey, ScatterData*, SceneEntityKeyHash> SceneScatters;
+extern std::unordered_map<SceneEntityKey, ExtrudeData*, SceneEntityKeyHash> SceneExtrudes;
+extern std::unordered_map<SceneEntityKey, DeformerData*, SceneEntityKeyHash> SceneDeformers;
 extern SplineCacheStats CacheStats;
+
+Kite::SDK::Transform GetEntityWorldTransform(std::uint64_t sceneId, std::uint64_t entityId);
+const CachedSourceMesh* ReadCachedSourceMeshGeometry(const std::string& path);
+void SyncProxySlotCount(std::uint64_t sceneId, std::vector<std::uint64_t>& ids, std::size_t targetCount);
+void UploadProxyChain(std::uint64_t sceneId,
+                      std::uint64_t entityId,
+                      std::uint64_t& inOutProxyId,
+                      const Kite::SDK::ProceduralMeshLODDescPOD* lods,
+                      std::uint32_t lodCount,
+                      const float boundsMin[3],
+                      const float boundsMax[3],
+                      const char* materialPath,
+                      const Kite::SDK::Transform* overrideWorldTransform = nullptr);
 
 void TransformPoint(const Kite::SDK::Transform& t, const float* point, float* out);
 std::uint32_t ComputeSplineSurfaceTagId(std::string_view tagName) noexcept;
@@ -77,7 +103,8 @@ void CreateOrReplaceStaticMeshCollider(std::uint64_t sceneId,
                                        const std::vector<std::uint32_t>& indices,
                                        const std::vector<std::uint32_t>* surfaceTagIds,
                                        std::uint64_t& inOutBodyId,
-                                       bool isTrigger = false);
+                                       bool isTrigger = false,
+                                       std::uint64_t transformEntityId = 0u);
 
 void DestroySplineRuntimeHandles(Data& spline);
 void RebuildSplinePresentation(Data& spline, bool buildPhysicsIfReady);
@@ -97,11 +124,21 @@ void DestroyScatterRuntimeHandles(ScatterData& scatter);
 void RebuildSplineScatterPresentation(ScatterData& scatter);
 void RelinkScattersForSpline(std::uint64_t sceneId, std::uint64_t splineEntityId);
 
+void DestroyExtrudeRuntimeHandles(ExtrudeData& extrude);
+void RebuildSplineExtrudePresentation(ExtrudeData& extrude, bool buildPhysicsIfReady);
+void RelinkExtrudesForSpline(std::uint64_t sceneId, std::uint64_t splineEntityId);
+
+void DestroyDeformerRuntimeHandles(DeformerData& deformer);
+void RebuildSplineDeformerPresentation(DeformerData& deformer, bool buildPhysicsIfReady);
+void RelinkDeformersForSpline(std::uint64_t sceneId, std::uint64_t splineEntityId);
+
 void RegisterSplineComponentHooks(Kite::SDK::ComponentType& outSpline,
                                   Kite::SDK::ComponentType& outFollower);
 void RegisterJunctionAndWaterHooks(Kite::SDK::ComponentType& outJunction,
                                    Kite::SDK::ComponentType& outWater);
 void RegisterScatterHook(Kite::SDK::ComponentType& outScatter);
+void RegisterExtrudeAndDeformerHooks(Kite::SDK::ComponentType& outExtrude,
+                                     Kite::SDK::ComponentType& outDeformer);
 
 void RegisterBusAndQueryProviders();
 void UnregisterBusAndQueryProviders();

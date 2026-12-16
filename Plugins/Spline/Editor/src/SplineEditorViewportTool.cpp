@@ -93,6 +93,31 @@ bool IsPointSelected(std::uint32_t idx) {
 void SelectSinglePoint(std::uint32_t idx) {
     ToolState.SelectedPoint = idx;
     ToolState.SelectedPoints.assign(1u, idx);
+    ToolState.SelectedHandle = DragHandleKind::Point;
+}
+
+void MoveSelectedPointsByDelta(void* comp, const float deltaLocal[3]) {
+    if (!comp || !deltaLocal) return;
+    const std::uint32_t count = kite_spline_get_point_count(comp);
+    if (count == 0u) return;
+    std::vector<std::uint32_t> targets = ToolState.SelectedPoints;
+    if (ToolState.SelectedPoint < count &&
+        std::find(targets.begin(), targets.end(), ToolState.SelectedPoint) == targets.end()) {
+        targets.push_back(ToolState.SelectedPoint);
+    }
+    std::sort(targets.begin(), targets.end());
+    targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
+    for (std::uint32_t idx : targets) {
+        if (idx >= count) continue;
+        float pos[3]{};
+        if (kite_spline_get_point(comp, idx, pos, nullptr, nullptr, nullptr, nullptr)) {
+            pos[0] += deltaLocal[0];
+            pos[1] += deltaLocal[1];
+            pos[2] += deltaLocal[2];
+            kite_spline_set_point(comp, idx, pos, nullptr, nullptr,
+                                  -1.0f, std::numeric_limits<float>::quiet_NaN());
+        }
+    }
 }
 
 void AppendDebugLine(std::vector<Kite::SDK::DebugLineDesc>& lines,
@@ -155,6 +180,7 @@ bool ToolOnViewportEvent(void*,
 
     if ((mouse->KeyFlags & Kite::SDK::kViewportKeyFlagEscapePressed) != 0u) {
         ToolState.ActiveDrag = DragHandleKind::None;
+        ToolState.SelectedHandle = DragHandleKind::Point;
         ToolState.DragStartSnapshot.clear();
         ToolState.SelectedPoints.clear();
         if (count > 0u) {
@@ -223,6 +249,7 @@ bool ToolOnViewportEvent(void*,
             float hitY = 0.0f;
             if (PickControlPointHandle(comp, entityXf, *mouse, hitIdx, hitY)) {
                 ToolState.SelectedPoint = hitIdx;
+                ToolState.SelectedHandle = DragHandleKind::Point;
                 const auto it = std::find(ToolState.SelectedPoints.begin(), ToolState.SelectedPoints.end(), hitIdx);
                 if (it != ToolState.SelectedPoints.end() && ToolState.SelectedPoints.size() > 1u) {
                     ToolState.SelectedPoints.erase(it);
@@ -254,7 +281,7 @@ bool ToolOnViewportEvent(void*,
         }
 
         // Check TangentIn / TangentOut handle pick first for selected knot in Bezier/Hermite modes
-        if ((mode == 2u || mode == 3u) && ToolState.SelectedPoint < count) {
+        if (!ToolState.GizmoActiveLastFrame && (mode == 2u || mode == 3u) && ToolState.SelectedPoint < count) {
             float localPt[3]{}, tin[3]{}, tout[3]{};
             if (kite_spline_get_point(comp, ToolState.SelectedPoint, localPt, tin, tout, nullptr, nullptr)) {
                 const float lIn[3]{localPt[0] + tin[0], localPt[1] + tin[1], localPt[2] + tin[2]};
@@ -272,6 +299,7 @@ bool ToolOnViewportEvent(void*,
                 if (hitIn || hitOut) {
                     const bool chooseOut = hitOut && (!hitIn || dOut <= dIn);
                     ToolState.ActiveDrag = chooseOut ? DragHandleKind::TangentOut : DragHandleKind::TangentIn;
+                    ToolState.SelectedHandle = ToolState.ActiveDrag;
                     ToolState.DragPlaneY = chooseOut ? wOut[1] : wIn[1];
                     ToolState.IsExtrudeDrag = false;
                     ToolState.DragStartSnapshot = CaptureSnapshot(comp);
@@ -345,8 +373,18 @@ bool ToolOnViewportEvent(void*,
             float localTarget[3]{};
             WorldToLocal(entityXf, worldPt, localTarget);
             if (ToolState.ActiveDrag == DragHandleKind::Point) {
-                kite_spline_set_point(comp, ToolState.SelectedPoint, localTarget, nullptr, nullptr,
-                                      -1.0f, std::numeric_limits<float>::quiet_NaN());
+                float curLocal[3]{};
+                if (kite_spline_get_point(comp, ToolState.SelectedPoint, curLocal, nullptr, nullptr, nullptr, nullptr)) {
+                    const float deltaLocal[3]{
+                        localTarget[0] - curLocal[0],
+                        localTarget[1] - curLocal[1],
+                        localTarget[2] - curLocal[2]
+                    };
+                    MoveSelectedPointsByDelta(comp, deltaLocal);
+                } else {
+                    kite_spline_set_point(comp, ToolState.SelectedPoint, localTarget, nullptr, nullptr,
+                                          -1.0f, std::numeric_limits<float>::quiet_NaN());
+                }
             } else {
                 float knotLocal[3]{};
                 if (kite_spline_get_point(comp, ToolState.SelectedPoint, knotLocal, nullptr, nullptr, nullptr, nullptr)) {
@@ -464,7 +502,8 @@ void ToolOnDrawOverlay(void*,
             ViewportToolsSvc->DrawGizmoHandle(ViewportToolsSvc->User, EditorOwner, sceneId, worldPt,
                                               selected ? 0.45f : 0.3f, selected ? kColSel : kColNorm, 0u);
         }
-        if (selected && (mode == 2u || mode == 3u)) {
+        const bool isPrimarySelected = (i == ToolState.SelectedPoint);
+        if (isPrimarySelected && (mode == 2u || mode == 3u)) {
             const float localIn[3]{localPt[0] + tin[0], localPt[1] + tin[1], localPt[2] + tin[2]};
             const float localOut[3]{localPt[0] + tout[0], localPt[1] + tout[1], localPt[2] + tout[2]};
             float wIn[3]{}, wOut[3]{};
@@ -473,8 +512,12 @@ void ToolOnDrawOverlay(void*,
             AppendDebugLine(overlayLines, worldPt, wIn, kColTan, false);
             AppendDebugLine(overlayLines, worldPt, wOut, kColTan, false);
             if (ViewportToolsSvc->DrawGizmoHandle) {
-                ViewportToolsSvc->DrawGizmoHandle(ViewportToolsSvc->User, EditorOwner, sceneId, wIn, 0.2f, kColTan, 2u);
-                ViewportToolsSvc->DrawGizmoHandle(ViewportToolsSvc->User, EditorOwner, sceneId, wOut, 0.2f, kColTan, 2u);
+                const bool inSel = (ToolState.SelectedHandle == DragHandleKind::TangentIn);
+                const bool outSel = (ToolState.SelectedHandle == DragHandleKind::TangentOut);
+                ViewportToolsSvc->DrawGizmoHandle(ViewportToolsSvc->User, EditorOwner, sceneId, wIn,
+                                                  inSel ? 0.28f : 0.2f, inSel ? kColSel : kColTan, 2u);
+                ViewportToolsSvc->DrawGizmoHandle(ViewportToolsSvc->User, EditorOwner, sceneId, wOut,
+                                                  outSel ? 0.28f : 0.2f, outSel ? kColSel : kColTan, 2u);
             }
         }
     }
@@ -484,33 +527,59 @@ void ToolOnDrawOverlay(void*,
                                            overlayLines.data(), static_cast<std::uint32_t>(overlayLines.size()));
     }
 
-    // 3. Host 3D XYZ gizmo on primary selected control point (vertical Y editing + coalesced Undo)
+    // 3. Host 3D XYZ gizmo on active selected handle (Point or TangentIn/TangentOut with coalesced Undo)
     if (ToolState.ActiveDrag == DragHandleKind::None && ToolState.SelectedPoint < count &&
         HasViewportToolManipulatePointGizmo()) {
-        float localPt[3]{};
-        if (kite_spline_get_point(comp, ToolState.SelectedPoint, localPt, nullptr, nullptr, nullptr, nullptr)) {
-            float worldPt[3]{};
-            LocalToWorld(entityXf, localPt, worldPt);
+        float localPt[3]{}, tin[3]{}, tout[3]{};
+        if (kite_spline_get_point(comp, ToolState.SelectedPoint, localPt, tin, tout, nullptr, nullptr)) {
+            const bool editingTangent =
+                (mode == 2u || mode == 3u) &&
+                (ToolState.SelectedHandle == DragHandleKind::TangentIn ||
+                 ToolState.SelectedHandle == DragHandleKind::TangentOut);
+            const bool editingOutTangent = (ToolState.SelectedHandle == DragHandleKind::TangentOut);
+            const float* tanOffset = editingOutTangent ? tout : tin;
+            const float targetLocal[3]{
+                editingTangent ? (localPt[0] + tanOffset[0]) : localPt[0],
+                editingTangent ? (localPt[1] + tanOffset[1]) : localPt[1],
+                editingTangent ? (localPt[2] + tanOffset[2]) : localPt[2]
+            };
+
+            float worldTarget[3]{};
+            LocalToWorld(entityXf, targetLocal, worldTarget);
             std::uint8_t gizActive = 0u, gizFinished = 0u;
             const bool gizChanged = ViewportToolsSvc->ManipulatePointGizmo(
-                ViewportToolsSvc->User, EditorOwner, sceneId, 0u, worldPt, &gizActive, &gizFinished);
+                ViewportToolsSvc->User, EditorOwner, sceneId, 0u, worldTarget, &gizActive, &gizFinished);
             ToolState.GizmoActiveLastFrame = (gizActive != 0u);
             if ((gizActive != 0u || gizChanged) && ToolState.GizmoDragStartSnapshot.empty()) {
                 ToolState.GizmoDragStartSnapshot = CaptureSnapshot(comp);
             }
             if (gizChanged) {
-                if (ToolState.SnapMode == SurfaceSnapMode::Terrain) {
-                    SnapPointToTerrainWorld(sceneId, worldPt);
+                if (!editingTangent && ToolState.SnapMode == SurfaceSnapMode::Terrain) {
+                    SnapPointToTerrainWorld(sceneId, worldTarget);
                 }
                 float nextLocal[3]{};
-                WorldToLocal(entityXf, worldPt, nextLocal);
-                kite_spline_set_point(comp, ToolState.SelectedPoint, nextLocal, nullptr, nullptr,
-                                      -1.0f, std::numeric_limits<float>::quiet_NaN());
+                WorldToLocal(entityXf, worldTarget, nextLocal);
+                if (editingTangent) {
+                    const float handleVec[3]{
+                        nextLocal[0] - localPt[0],
+                        nextLocal[1] - localPt[1],
+                        nextLocal[2] - localPt[2]
+                    };
+                    kite_spline_set_point_tangent_handle(comp, ToolState.SelectedPoint, editingOutTangent, handleVec);
+                } else {
+                    const float deltaLocal[3]{
+                        nextLocal[0] - localPt[0],
+                        nextLocal[1] - localPt[1],
+                        nextLocal[2] - localPt[2]
+                    };
+                    MoveSelectedPointsByDelta(comp, deltaLocal);
+                }
                 kite_spline_notify_modified(comp);
             }
             if (gizFinished != 0u && !ToolState.GizmoDragStartSnapshot.empty()) {
                 std::string after = CaptureSnapshot(comp);
-                PushUndoSnapshot(sceneId, selectedEntityUUID, "Move Spline Point (Gizmo)",
+                const char* undoLabel = editingTangent ? "Edit Spline Tangent (Gizmo)" : "Move Spline Point (Gizmo)";
+                PushUndoSnapshot(sceneId, selectedEntityUUID, undoLabel,
                                  std::move(ToolState.GizmoDragStartSnapshot), after);
                 ToolState.GizmoDragStartSnapshot.clear();
                 ToolState.UndoAnchor = {sceneId, selectedEntityUUID, comp, std::move(after)};
@@ -537,6 +606,7 @@ void OnSplineModeDeactivated(void*, const Kite::SDK::EditorPanelContextPOD* ctx)
         }
     }
     ToolState.ActiveDrag = DragHandleKind::None;
+    ToolState.SelectedHandle = DragHandleKind::Point;
     ToolState.GizmoActiveLastFrame = false;
     ToolState.IsExtrudeDrag = false;
     ToolState.DragStartSnapshot.clear();
