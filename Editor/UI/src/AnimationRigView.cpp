@@ -29,6 +29,8 @@ using namespace Kite::AnimationStudioInternal;
             activeDirty = m_RetargetDoc.IsDirty();
         } else if (m_Mode == AnimationStudioMode::Montage) {
             activeDirty = m_MontageDirty;
+        } else if (m_Mode == AnimationStudioMode::RigGraph) {
+            activeDirty = m_RigGraphDirty;
         }
 
         ImGui::BeginDisabled(!canUndo);
@@ -73,6 +75,7 @@ using namespace Kite::AnimationStudioInternal;
                     else if (m_Mode == AnimationStudioMode::Controller) SaveControllerDocumentAs(PathFromUtf8(picked));
                     else if (m_Mode == AnimationStudioMode::Retarget) SaveRetargetDocumentAs(PathFromUtf8(picked));
                     else if (m_Mode == AnimationStudioMode::Montage) SaveMontageDocumentAs(PathFromUtf8(picked));
+                    else if (m_Mode == AnimationStudioMode::RigGraph) SaveRigGraphDocumentAs(PathFromUtf8(picked));
                 }
             }
         }
@@ -86,6 +89,7 @@ using namespace Kite::AnimationStudioInternal;
                 else if (m_Mode == AnimationStudioMode::Controller) SaveControllerDocumentAs(PathFromUtf8(picked));
                 else if (m_Mode == AnimationStudioMode::Retarget) SaveRetargetDocumentAs(PathFromUtf8(picked));
                 else if (m_Mode == AnimationStudioMode::Montage) SaveMontageDocumentAs(PathFromUtf8(picked));
+                else if (m_Mode == AnimationStudioMode::RigGraph) SaveRigGraphDocumentAs(PathFromUtf8(picked));
             }
         }
         if (IsDirty()) {
@@ -103,7 +107,7 @@ using namespace Kite::AnimationStudioInternal;
             { AnimationStudioMode::Controller, "Controller", m_ControllerDoc.IsDirty() },
             { AnimationStudioMode::Retarget,   "Retarget",   m_RetargetDoc.IsDirty() },
             { AnimationStudioMode::Montage,    "Montage",    m_MontageDirty },
-            { AnimationStudioMode::RigGraph,   "RigGraph",   false }
+            { AnimationStudioMode::RigGraph,   "RigGraph",   m_RigGraphDirty }
         }};
 
         float switcherWidth = 420.0f;

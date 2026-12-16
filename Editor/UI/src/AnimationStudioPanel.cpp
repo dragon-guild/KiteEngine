@@ -628,7 +628,7 @@ using namespace Kite::AnimationStudioInternal;
                 case AnimationStudioMode::Controller: RenderControllerMode(availH); break;
                 case AnimationStudioMode::Retarget:   RenderRetargetMode(availH); break;
                 case AnimationStudioMode::Montage:    RenderMontageMode(availH); break;
-                case AnimationStudioMode::RigGraph:   break;
+                case AnimationStudioMode::RigGraph:   RenderRigGraphMode(availH); break;
             }
         }
     }

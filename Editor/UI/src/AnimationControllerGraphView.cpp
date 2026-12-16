@@ -673,6 +673,41 @@ using namespace Kite::AnimationStudioInternal;
         if (mod) {
             UpdateControllerLayer(l);
         }
+
+        ImGui::Separator();
+        if (ImGui::CollapsingHeader("Composable PoseVM Nodes (M55)", ImGuiTreeNodeFlags_DefaultOpen)) {
+            static const char* kPoseVMNodeTypes[] = {
+                "EvaluateSlot",
+                "InvokeLinkedLayer",
+                "ExecuteRigGraph",
+                "SaveCachedPose",
+                "UseCachedPose",
+                "BlendByBool",
+                "BlendByInt",
+                "SelectPoseByEnum",
+                "ApplyLocomotionWarping",
+                "ApplyFootIK",
+                "ApplyLookAtIK",
+                "ApplyHandIK",
+                "ApplyChainIK",
+                "ApplySpringBones"
+            };
+            for (size_t pi = 0; pi < std::size(kPoseVMNodeTypes); ++pi) {
+                if ((pi % 2) == 1) ImGui::SameLine();
+                const std::string btn = std::string("+ ") + kPoseVMNodeTypes[pi] + "##PVMPal";
+                if (ImGui::SmallButton(btn.c_str())) {
+                    AddControllerPoseGraphNode(kPoseVMNodeTypes[pi], kPoseVMNodeTypes[pi],
+                                                 std::string(kPoseVMNodeTypes[pi]) == "EvaluateSlot" ? "DefaultSlot" : "");
+                }
+            }
+            const auto& nodes = m_ControllerDoc.GetDefinition().PoseGraphNodes;
+            ImGui::Text("PoseGraph Nodes: %zu  |  LayerInterfaces: %zu",
+                        nodes.size(), m_ControllerDoc.GetDefinition().LayerInterfaces.size());
+            if (!m_ControllerDoc.GetDefinition().ImplementsInterfaceName.empty()) {
+                ImGui::TextDisabled("Implements Interface: %s",
+                                    m_ControllerDoc.GetDefinition().ImplementsInterfaceName.c_str());
+            }
+        }
     }
 
     void AnimationStudioPanel::RenderControllerActionsTab() {
@@ -965,5 +1000,28 @@ using namespace Kite::AnimationStudioInternal;
         ImGui::EndChild();
     }
 
+    bool AnimationStudioPanel::AddControllerPoseGraphNode(const std::string& nodeType,
+                                                          const std::string& name,
+                                                          const std::string& targetRef,
+                                                          std::string* outError) {
+        if (nodeType.empty()) {
+            if (outError) *outError = "PoseGraph nodeType cannot be empty";
+            return false;
+        }
+        PoseGraphNodeDefinition pgNode;
+        pgNode.Id = GenerateAnimationId();
+        pgNode.Name = name.empty() ? nodeType : name;
+        pgNode.NodeType = nodeType;
+        pgNode.TargetRef = targetRef;
+        const bool ok = m_ControllerDoc.Modify("Add PoseVM Node", [&](AnimatorControllerDefinition& d) {
+            d.PoseGraphNodes.push_back(std::move(pgNode));
+            ++d.LayoutRevision;
+            return true;
+        }, outError);
+        if (ok) {
+            m_ControllerCompiledRev = 0;
+        }
+        return ok;
+    }
 
 } // namespace Kite

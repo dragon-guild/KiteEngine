@@ -166,6 +166,8 @@ using namespace Kite::AnimationStudioInternal;
                 }
             }
         }
+
+        AppendRigGraphConstraintGizmos(outLines);
     }
 
     bool AnimationStudioPanel::EvaluateLiveRuntimeRetargetPreview(std::string* outError) {

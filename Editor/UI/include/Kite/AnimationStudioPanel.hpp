@@ -152,6 +152,7 @@ namespace Kite {
         void NewControllerDocument(const std::string& name = "NewController");
         void NewRetargetDocument(const std::string& name = "NewRetargetProfile");
         void NewMontageDocument(const std::string& name = "NewMontage");
+        void NewRigGraphDocument(const std::string& name = "NewRigGraph");
         bool OpenAsset(const std::filesystem::path& path, std::string* outError = nullptr);
         void ResetToUntitled();
 
@@ -181,7 +182,8 @@ namespace Kite {
         bool IsControllerDirty() const noexcept { return m_ControllerDoc.IsDirty(); }
         bool IsRetargetDirty() const noexcept { return m_RetargetDoc.IsDirty(); }
         bool IsMontageDirty() const noexcept { return m_MontageDirty; }
-        bool IsDirty() const noexcept { return IsClipDirty() || IsControllerDirty() || IsRetargetDirty() || IsMontageDirty(); }
+        bool IsRigGraphDirty() const noexcept { return m_RigGraphDirty; }
+        bool IsDirty() const noexcept { return IsClipDirty() || IsControllerDirty() || IsRetargetDirty() || IsMontageDirty() || IsRigGraphDirty(); }
 
         AnimationMontageDefinition& MontageDefinition() noexcept { return m_MontageDef; }
         const AnimationMontageDefinition& MontageDefinition() const noexcept { return m_MontageDef; }
@@ -189,6 +191,17 @@ namespace Kite {
         bool AddMontageNotifyState(const AnimationNotifyStateDefinition& ns, std::string* outError = nullptr);
         bool ResizeMontageNotifyState(size_t index, float newStart, float newEnd, std::string* outError = nullptr);
         bool AddClipMotionWarpWindow(const MotionWarpWindowDefinition& mw, std::string* outError = nullptr);
+
+        RigGraphDefinition& RigGraphDefinitionRef() noexcept { return m_RigGraphDef; }
+        const RigGraphDefinition& RigGraphDefinitionRef() const noexcept { return m_RigGraphDef; }
+        bool AddRigGraphNode(const RigGraphNodeDefinition& node, std::string* outError = nullptr);
+        bool CompilePreviewRigGraph(std::string* outError = nullptr);
+        const std::shared_ptr<const RigGraphProgram>& GetCompiledPreviewRigGraph() const noexcept { return m_CompiledPreviewRigGraph; }
+        bool AddControllerPoseGraphNode(const std::string& nodeType,
+                                        const std::string& name,
+                                        const std::string& targetRef = "",
+                                        std::string* outError = nullptr);
+        void AppendRigGraphConstraintGizmos(std::vector<RenderDebugLine>& outLines) const;
 
         bool SaveActiveDocument(std::string* outError = nullptr);
         bool SaveAllDocuments(std::string* outError = nullptr);
@@ -203,6 +216,8 @@ namespace Kite {
         bool DiscardRetargetChanges(std::string* outError = nullptr);
         bool SaveMontageDocument(std::string* outError = nullptr);
         bool SaveMontageDocumentAs(const std::filesystem::path& path, std::string* outError = nullptr);
+        bool SaveRigGraphDocument(std::string* outError = nullptr);
+        bool SaveRigGraphDocumentAs(const std::filesystem::path& path, std::string* outError = nullptr);
         bool DiscardAllChanges(std::string* outError = nullptr);
         void RelocateCleanDocuments(const std::filesystem::path& oldAssets, const std::filesystem::path& newAssets);
 
@@ -491,6 +506,7 @@ namespace Kite {
         void RenderRetargetAlignmentTab();
         void RenderRetargetDiagnosticsTab();
         void RenderMontageMode(float height);
+        void RenderRigGraphMode(float height);
 
         void LoadRigFromReference(const std::string& skeletonRef, const std::string& ownerPath);
         void LoadSourceRigFromReference(const std::string& skeletonRef, const std::string& ownerPath);
@@ -555,6 +571,12 @@ namespace Kite {
         int m_SelectedMontageSectionIdx = -1;
         int m_SelectedNotifyStateIdx = -1;
         int m_SelectedWarpWindowIdx = -1;
+        RigGraphDefinition m_RigGraphDef;
+        std::filesystem::path m_RigGraphPath;
+        bool m_RigGraphDirty = false;
+        int m_SelectedRigNodeIdx = -1;
+        std::shared_ptr<const RigGraphProgram> m_CompiledPreviewRigGraph;
+        std::string m_RigGraphCompileError;
         std::shared_ptr<const AnimationClip> m_CompiledPreviewClip;
         std::shared_ptr<const CompiledControllerProgram> m_ClipPreviewProgram;
         std::shared_ptr<Animator> m_ClipPreviewAnimator;
