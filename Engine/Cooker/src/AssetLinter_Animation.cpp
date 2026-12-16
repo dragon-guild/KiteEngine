@@ -1,11 +1,13 @@
 #include <Kite/AssetLinter.hpp>
 #include <Kite/AnimationAssetCodec.hpp>
+#include <Kite/AnimationMontage.hpp>
 #include <Kite/AnimationResources.hpp>
 #include <Kite/DataComponents.hpp>
 #include <Kite/Entity.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/RigGraph.hpp>
 #include <Kite/RuntimeRetargetTable.hpp>
 #include <Kite/SceneComponentCodec.hpp>
 #include <Kite/SceneData.hpp>
@@ -423,6 +425,347 @@ void ValidateM38AnimationAssets(const CookSnapshot& snapshot,
                             prov
                         });
                     }
+                }
+            }
+        } else if (kind == AssetKind::AnimationMontage) {
+            // A005: Validate AnimationMontage schema, clip resolution, section/notify bounds, and overlaps.
+            AnimationMontageDefinition mntDef;
+            std::string mntErr;
+            if (!AnimationAssetCodec::LoadAnimationMontage(PathToUtf8(file.AbsolutePath), mntDef, &mntErr)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "A005",
+                    file.RelativePath, "AnimationMontage", file.RelativePath,
+                    mntErr.empty() ? "Invalid AnimationMontage definition" : mntErr,
+                    prov
+                });
+                continue;
+            }
+            std::vector<std::string> valErrs;
+            if (!mntDef.Validate(&valErrs)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "A005",
+                    file.RelativePath, "AnimationMontage", file.RelativePath,
+                    valErrs.empty() ? "AnimationMontage validation failed" : valErrs.front(),
+                    prov
+                });
+            }
+
+            std::string skelSig;
+            if (!mntDef.SkeletonRef.empty()) {
+                const auto rig = loadSkelFromFile(ResolveSnapshotFile(snapshot, mntDef.SkeletonRef, dirRel));
+                if (!rig) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Error, "A005",
+                        file.RelativePath, "AnimationMontage.skeletonRef", mntDef.SkeletonRef,
+                        "AnimationMontage references missing or invalid skeleton '" + mntDef.SkeletonRef + "'",
+                        prov
+                    });
+                } else {
+                    skelSig = SkeletonDefinition::ComputeSignature(rig->GetBones());
+                    if (!mntDef.CompatibilitySignature.empty() && mntDef.CompatibilitySignature != skelSig) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "A005",
+                            file.RelativePath, "AnimationMontage.compatibilitySignature", mntDef.CompatibilitySignature,
+                            "AnimationMontage CompatibilitySignature does not match referenced skeleton",
+                            prov
+                        });
+                    }
+                }
+            }
+
+            const CookSnapshotFile* clipFile = ResolveSnapshotFile(snapshot, mntDef.ClipRef, dirRel);
+            if (!clipFile) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "A005",
+                    file.RelativePath, "AnimationMontage.clipRef", mntDef.ClipRef,
+                    "AnimationMontage references missing clip '" + mntDef.ClipRef + "'",
+                    prov
+                });
+            } else {
+                AnimationClipDefinition clipDef;
+                std::string clipErr;
+                if (!AnimationAssetCodec::LoadAnimationClip(PathToUtf8(clipFile->AbsolutePath), clipDef, &clipErr)) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Error, "A005",
+                        file.RelativePath, "AnimationMontage.clipRef", mntDef.ClipRef,
+                        "Failed loading AnimationMontage clip: " + clipErr,
+                        prov
+                    });
+                } else {
+                    if (!skelSig.empty() && !clipDef.CompatibilitySignature.empty() && clipDef.CompatibilitySignature != skelSig) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "A005",
+                            file.RelativePath, "AnimationMontage.clipRef", mntDef.ClipRef,
+                            "AnimationMontage clip CompatibilitySignature does not match montage skeleton",
+                            prov
+                        });
+                    }
+                    float clipDuration = clipDef.Duration;
+                    if (clipDuration <= 0.0f) {
+                        for (const auto& ch : clipDef.Channels) {
+                            for (const auto& k : ch.Positions) clipDuration = std::max(clipDuration, k.TimeStamp);
+                            for (const auto& k : ch.Rotations) clipDuration = std::max(clipDuration, k.TimeStamp);
+                            for (const auto& k : ch.Scales) clipDuration = std::max(clipDuration, k.TimeStamp);
+                        }
+                    }
+
+                    std::unordered_set<std::string> sectionNames;
+                    for (const auto& sec : mntDef.Sections) {
+                        if (!sec.Name.empty()) sectionNames.insert(sec.Name);
+                    }
+                    for (size_t si = 0; si < mntDef.Sections.size(); ++si) {
+                        const auto& sec = mntDef.Sections[si];
+                        if (sec.StartTime < 0.0f || sec.EndTime <= sec.StartTime ||
+                            (clipDuration > 0.0f && sec.EndTime > clipDuration + 1e-4f)) {
+                            outDiagnostics.push_back(CookGraphDiagnostic{
+                                CookGraphDiagnosticSeverity::Error, "A005",
+                                file.RelativePath, "AnimationMontage.sections[" + std::to_string(si) + "]", sec.Name,
+                                "Montage section '" + sec.Name + "' time range [" + std::to_string(sec.StartTime) +
+                                    ", " + std::to_string(sec.EndTime) + "] exceeds clip duration " + std::to_string(clipDuration),
+                                prov
+                            });
+                        }
+                        if (!sec.NextSectionName.empty() && sectionNames.find(sec.NextSectionName) == sectionNames.end()) {
+                            outDiagnostics.push_back(CookGraphDiagnostic{
+                                CookGraphDiagnosticSeverity::Error, "A005",
+                                file.RelativePath, "AnimationMontage.sections[" + std::to_string(si) + "].nextSection",
+                                sec.NextSectionName,
+                                "Montage section '" + sec.Name + "' NextSectionName '" + sec.NextSectionName + "' not found",
+                                prov
+                            });
+                        }
+                        for (size_t sj = si + 1; sj < mntDef.Sections.size(); ++sj) {
+                            const auto& other = mntDef.Sections[sj];
+                            if (sec.StartTime < other.EndTime - 1e-4f && other.StartTime < sec.EndTime - 1e-4f) {
+                                outDiagnostics.push_back(CookGraphDiagnostic{
+                                    CookGraphDiagnosticSeverity::Error, "A005",
+                                    file.RelativePath, "AnimationMontage.sections[" + std::to_string(si) + "]", sec.Name,
+                                    "Montage section '" + sec.Name + "' overlaps section '" + other.Name + "'",
+                                    prov
+                                });
+                            }
+                        }
+                    }
+
+                    for (size_t ni = 0; ni < mntDef.NotifyStates.size(); ++ni) {
+                        const auto& ns = mntDef.NotifyStates[ni];
+                        if (ns.StartTime < 0.0f || ns.EndTime <= ns.StartTime ||
+                            (clipDuration > 0.0f && ns.EndTime > clipDuration + 1e-4f)) {
+                            outDiagnostics.push_back(CookGraphDiagnostic{
+                                CookGraphDiagnosticSeverity::Error, "A005",
+                                file.RelativePath, "AnimationMontage.notifyStates[" + std::to_string(ni) + "]", ns.NotifyName,
+                                "Montage NotifyState '" + ns.NotifyName + "' window exceeds clip duration " + std::to_string(clipDuration),
+                                prov
+                            });
+                        }
+                    }
+                }
+            }
+        } else if (kind == AssetKind::AnimationRigGraph) {
+            // A007 (Error) & A008 (Warning): Validate RigGraph DAG compilation, bones, op cap, and 512-node soft warning.
+            RigGraphDefinition rgDef;
+            std::string rgErr;
+            if (!AnimationAssetCodec::LoadRigGraph(PathToUtf8(file.AbsolutePath), rgDef, &rgErr)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "A007",
+                    file.RelativePath, "AnimationRigGraph", file.RelativePath,
+                    rgErr.empty() ? "Invalid AnimationRigGraph definition" : rgErr,
+                    prov
+                });
+                continue;
+            }
+            std::vector<std::string> rgValErrs;
+            if (!rgDef.Validate(&rgValErrs)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "A007",
+                    file.RelativePath, "AnimationRigGraph", file.RelativePath,
+                    rgValErrs.empty() ? "AnimationRigGraph validation failed" : rgValErrs.front(),
+                    prov
+                });
+            }
+            const auto rig = loadSkelFromFile(ResolveSnapshotFile(snapshot, rgDef.SkeletonRef, dirRel));
+            if (!rig) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "A007",
+                    file.RelativePath, "AnimationRigGraph.skeletonRef", rgDef.SkeletonRef,
+                    "AnimationRigGraph references missing or invalid skeleton '" + rgDef.SkeletonRef + "'",
+                    prov
+                });
+            } else {
+                const std::string rigSig = SkeletonDefinition::ComputeSignature(rig->GetBones());
+                if (!rgDef.CompatibilitySignature.empty() && rgDef.CompatibilitySignature != rigSig) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Error, "A007",
+                        file.RelativePath, "AnimationRigGraph.signature", rgDef.CompatibilitySignature,
+                        "AnimationRigGraph CompatibilitySignature does not match referenced skeleton",
+                        prov
+                    });
+                }
+                std::shared_ptr<RigGraphProgram> compiled;
+                std::string compErr;
+                if (!RigGraphProgram::Compile(rgDef, *rig, compiled, &compErr)) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Error, "A007",
+                        file.RelativePath, "AnimationRigGraph.Nodes", rgDef.Name,
+                        "AnimationRigGraph compile error: " + (compErr.empty() ? "invalid graph" : compErr),
+                        prov
+                    });
+                }
+            }
+            if (rgDef.Nodes.size() > 512u) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Warning, "A008",
+                    file.RelativePath, "AnimationRigGraph.Nodes", rgDef.Name,
+                    "AnimationRigGraph has " + std::to_string(rgDef.Nodes.size()) + " nodes (soft budget warning threshold > 512)",
+                    prov
+                });
+            }
+        } else if (kind == AssetKind::AnimatorController) {
+            // A006 (Error): Linked layer slot/interface & ExpectedParameters validation.
+            // A008 (Warning): SyncGroup BlendSpace mixing marker-bearing and markerless/diverging clips.
+            AnimatorControllerDefinition ctrlDef;
+            std::string ctrlErr;
+            if (!AnimationAssetCodec::LoadAnimatorController(PathToUtf8(file.AbsolutePath), ctrlDef, &ctrlErr)) {
+                continue;
+            }
+
+            std::unordered_set<std::string> declaredParams;
+            for (const auto& p : ctrlDef.Parameters) {
+                if (!p.Name.empty()) declaredParams.insert(p.Name);
+            }
+
+            std::unordered_set<std::string> declaredSlots;
+            for (const auto& iface : ctrlDef.LayerInterfaces) {
+                if (iface.InterfaceName.empty()) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Error, "A006",
+                        file.RelativePath, "AnimatorController.LayerInterfaces", iface.Id,
+                        "AnimLayerInterface has empty InterfaceName",
+                        prov
+                    });
+                }
+                for (const auto& slot : iface.Slots) {
+                    if (slot.SlotName.empty()) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "A006",
+                            file.RelativePath, "AnimatorController.LayerInterfaces.Slots", iface.InterfaceName,
+                            "AnimLayerInterface slot has empty SlotName",
+                            prov
+                        });
+                    } else {
+                        declaredSlots.insert(slot.SlotName);
+                    }
+                    for (const auto& expParam : slot.ExpectedParameters) {
+                        if (declaredParams.find(expParam) == declaredParams.end()) {
+                            outDiagnostics.push_back(CookGraphDiagnostic{
+                                CookGraphDiagnosticSeverity::Error, "A006",
+                                file.RelativePath, "AnimatorController.LayerInterfaces.ExpectedParameters", expParam,
+                                "Linked layer slot '" + slot.SlotName + "' requires undeclared parameter '" + expParam + "'",
+                                prov
+                            });
+                        }
+                    }
+                }
+            }
+
+            std::string ctrlRigSig = ctrlDef.CompatibilitySignature;
+            if (ctrlRigSig.empty() && !ctrlDef.SkeletonRef.empty()) {
+                if (const auto skel = loadSkelFromFile(ResolveSnapshotFile(snapshot, ctrlDef.SkeletonRef, dirRel))) {
+                    ctrlRigSig = SkeletonDefinition::ComputeSignature(skel->GetBones());
+                }
+            }
+
+            for (const auto& pg : ctrlDef.PoseGraphNodes) {
+                if (pg.NodeType != "InvokeLinkedLayer") continue;
+                const std::string slotName = !pg.TargetRef.empty() ? pg.TargetRef : pg.CacheName;
+                if (slotName.empty()) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Error, "A006",
+                        file.RelativePath, "AnimatorController.PoseGraphNodes", pg.Name,
+                        "InvokeLinkedLayer node '" + pg.Name + "' has no target slot or interface name",
+                        prov
+                    });
+                    continue;
+                }
+                const bool looksLikePath = (pg.TargetRef.find(".kiteasset") != std::string::npos ||
+                                            pg.TargetRef.find('/') != std::string::npos ||
+                                            pg.TargetRef.find('\\') != std::string::npos);
+                if (!looksLikePath && !declaredSlots.empty() && declaredSlots.find(slotName) == declaredSlots.end()) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Error, "A006",
+                        file.RelativePath, "AnimatorController.PoseGraphNodes", slotName,
+                        "InvokeLinkedLayer references undeclared layer interface slot '" + slotName + "'",
+                        prov
+                    });
+                }
+                if (looksLikePath && !pg.TargetRef.empty()) {
+                    const CookSnapshotFile* linkedFile = ResolveSnapshotFile(snapshot, pg.TargetRef, dirRel);
+                    AnimatorControllerDefinition linkedDef;
+                    std::string linkedErr;
+                    if (!linkedFile || !AnimationAssetCodec::LoadAnimatorController(PathToUtf8(linkedFile->AbsolutePath), linkedDef, &linkedErr)) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "A006",
+                            file.RelativePath, "AnimatorController.PoseGraphNodes.targetRef", pg.TargetRef,
+                            "InvokeLinkedLayer references missing or invalid controller '" + pg.TargetRef + "'",
+                            prov
+                        });
+                    } else if (!ctrlRigSig.empty() && !linkedDef.CompatibilitySignature.empty() &&
+                               linkedDef.CompatibilitySignature != ctrlRigSig) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "A006",
+                            file.RelativePath, "AnimatorController.PoseGraphNodes.targetRef", pg.TargetRef,
+                            "Linked layer controller '" + pg.TargetRef + "' CompatibilitySignature mismatch",
+                            prov
+                        });
+                    }
+                }
+            }
+
+            for (const auto& state : ctrlDef.States) {
+                if ((state.NodeType != AnimationNodeType::BlendSpace1D && state.NodeType != AnimationNodeType::BlendSpace2D) ||
+                    state.SyncGroupName.empty() || state.BlendPoints.size() < 2u) {
+                    continue;
+                }
+                bool anyHasMarkers = false;
+                bool anyMissingMarkers = false;
+                bool markersDiverge = false;
+                std::vector<std::string> baselineMarkers;
+                bool hasBaselineMarkers = false;
+
+                for (const auto& bp : state.BlendPoints) {
+                    const CookSnapshotFile* bpClipFile = ResolveSnapshotFile(snapshot, bp.ClipRef, dirRel);
+                    if (!bpClipFile) continue;
+                    AnimationClipDefinition bpClipDef;
+                    if (!AnimationAssetCodec::LoadAnimationClip(PathToUtf8(bpClipFile->AbsolutePath), bpClipDef)) continue;
+
+                    std::vector<std::string> markerNames;
+                    for (const auto& mk : bpClipDef.SyncMarkers) {
+                        if (!mk.Name.empty()) markerNames.push_back(mk.Name);
+                    }
+                    std::sort(markerNames.begin(), markerNames.end());
+                    markerNames.erase(std::unique(markerNames.begin(), markerNames.end()), markerNames.end());
+
+                    if (markerNames.empty()) {
+                        anyMissingMarkers = true;
+                    } else {
+                        anyHasMarkers = true;
+                        if (!hasBaselineMarkers) {
+                            baselineMarkers = std::move(markerNames);
+                            hasBaselineMarkers = true;
+                        } else if (markerNames != baselineMarkers) {
+                            markersDiverge = true;
+                        }
+                    }
+                }
+
+                if ((anyHasMarkers && anyMissingMarkers) || markersDiverge) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Warning, "A008",
+                        file.RelativePath, "AnimatorController.States[" + state.Name + "].SyncGroup", state.SyncGroupName,
+                        "SyncGroup BlendSpace '" + state.Name + "' (" + state.SyncGroupName +
+                            ") mixes markerless clips or diverging SyncMarker names",
+                        prov
+                    });
                 }
             }
         }

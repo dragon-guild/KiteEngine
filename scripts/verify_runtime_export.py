@@ -18,7 +18,39 @@ from create_project_plugin import create
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {"world_partition": [], "empty": [], "vehicle": ["kite.vehicle"], "spline": ["kite.spline"],
-         "terrain": ["kite.terrain"], "project": ["kite.vehicle", "project.mover"]}
+         "terrain": ["kite.terrain"], "project": ["kite.vehicle", "project.mover"], "animation": []}
+
+def verify_animation_ktdc_archive(pak: Path):
+    """Read KTPK v2 TOC and verify cooked KTDC MNTG and RIGG payloads are packaged."""
+    found = {"MNTG": [], "RIGG": []}
+    with pak.open("rb") as stream:
+        magic, version, flags, count, offset, size, start, length, crc, reserved = struct.unpack(
+            "<4sIIIQQQQII", stream.read(56))
+        assert (magic, version, flags, reserved) == (b"KTPK", 2, 0, 0)
+        stream.seek(offset)
+        toc = stream.read(size)
+        assert zlib.crc32(toc) == crc
+        cursor = 0
+        for _ in range(count):
+            _, _, n = struct.unpack_from("<QHH", toc, cursor)
+            cursor += 12
+            name = toc[cursor:cursor+n].decode("utf8")
+            cursor += n
+            pos, expanded, stored, codec, checksum = struct.unpack_from("<QQQII", toc, cursor)
+            cursor += 32
+            if not name.startswith("animations/"):
+                continue
+            stream.seek(pos)
+            payload = stream.read(stored)
+            if codec != 0:
+                payload = zlib.decompress(payload)
+            if len(payload) >= 16 and payload[:4] == b"KTDC":
+                domain = payload[8:12].decode("ascii", errors="ignore")
+                if domain in found:
+                    found[domain].append(name)
+    assert found["MNTG"], f"Missing cooked KTDC MNTG montage payload in {pak}"
+    assert found["RIGG"], f"Missing cooked KTDC RIGG rig graph payload in {pak}"
+    return found
 
 def verify_partition_archive(pak: Path):
     """Read the KTPK v2 directory independently of the player, including store-only payload CRCs."""
@@ -113,6 +145,9 @@ def main():
         project = Path(tempfile.gettempdir()) / "KiteEngine" / ("OPT09 đồ " + case + " " + uuid.uuid4().hex[:8])
         assets = project / "assets"; assets.mkdir(parents=True)
         scene = "Scene: ExportFixture\nEntities:\n  - Entity: 42\n    TagComponent:\n      Tag: Authored export content\n    TransformComponent:\n      Translation: [0, 0, 0]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
+        if case == "animation":
+            anim_found = verify_animation_ktdc_archive(exported / "Data.kitepak")
+            (output / "animation-ktdc.json").write_text(json.dumps(anim_found, indent=2), encoding="utf8")
         if case == "world_partition":
             scene = ("Scene: PartitionFixture\nWorldPartition:\n  Version: 1\n  WorldUUID: 88\n"
                      "  Enabled: true\n  CellSizeMeters: 256\n  StreamInRadiusMeters: 130\n"
@@ -173,6 +208,130 @@ def main():
                 'KITE_REGISTER_SCRIPT(StaticCppExportScript)\n',
                 encoding="utf-8",
             )
+        if case == "animation":
+            anim_dir = assets / "animations"
+            anim_dir.mkdir(parents=True, exist_ok=True)
+            (anim_dir / "HeroRig.kiteasset").write_text(
+                'Skeleton {\n'
+                '    id: "export_rig"\n'
+                '    name: "ExportRig"\n'
+                '    version: 1\n'
+                '    Bone {\n'
+                '        name: "Hips"\n'
+                '        parentId: -1\n'
+                '        explicitBindTRS: true\n'
+                '        translation: [0, 1, 0]\n'
+                '        rotation: [0, 0, 0, 1]\n'
+                '        scale: [1, 1, 1]\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            (anim_dir / "Idle.kiteasset").write_text(
+                'AnimationClip {\n'
+                '    id: "export_idle"\n'
+                '    name: "Idle"\n'
+                '    version: 1\n'
+                '    skeletonRef: "animations/HeroRig.kiteasset"\n'
+                '    duration: 1.0\n'
+                '    frameRate: 30.0\n'
+                '    Channel {\n'
+                '        boneName: "Hips"\n'
+                '        boneIndex: 0\n'
+                '        positionInterpolation: 0\n'
+                '        rotationInterpolation: 0\n'
+                '        scaleInterpolation: 0\n'
+                '        PosKey {\n'
+                '            time: 0.0\n'
+                '            inTangent: 0.0\n'
+                '            outTangent: 0.0\n'
+                '            val: [0, 1, 0]\n'
+                '        }\n'
+                '        PosKey {\n'
+                '            time: 1.0\n'
+                '            inTangent: 0.0\n'
+                '            outTangent: 0.0\n'
+                '            val: [0, 1.05, 0]\n'
+                '        }\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            (anim_dir / "AttackMontage.kiteasset").write_text(
+                'AnimationMontage {\n'
+                '    version: 1\n'
+                '    id: "export_mntg"\n'
+                '    name: "AttackMontage"\n'
+                '    skeletonRef: "animations/HeroRig.kiteasset"\n'
+                '    clipRef: "animations/Idle.kiteasset"\n'
+                '    slotName: "UpperBody"\n'
+                '    blendInSeconds: 0.1\n'
+                '    blendOutSeconds: 0.1\n'
+                '    blendMode: "Inertialize"\n'
+                '    playRate: 1.0\n'
+                '    priority: 1\n'
+                '    rootMotionDominance: false\n'
+                '    Section {\n'
+                '        id: "sec_0"\n'
+                '        name: "Start"\n'
+                '        startTime: 0.0\n'
+                '        endTime: 0.9\n'
+                '        loop: false\n'
+                '        blendMode: "Inertialize"\n'
+                '        blendInSeconds: 0.05\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            (anim_dir / "HeroRigGraph.kiteasset").write_text(
+                'AnimationRigGraph {\n'
+                '    version: 1\n'
+                '    id: "export_rigg"\n'
+                '    name: "HeroRigGraph"\n'
+                '    skeletonRef: "animations/HeroRig.kiteasset"\n'
+                '    RigNode {\n'
+                '        id: "get_hips"\n'
+                '        opCode: "GetBoneLocal"\n'
+                '        primaryBone: "Hips"\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            (anim_dir / "HeroCtrl.kiteasset").write_text(
+                'AnimatorController {\n'
+                '    id: "export_ctrl"\n'
+                '    name: "HeroCtrl"\n'
+                '    version: 1\n'
+                '    skeletonRef: "animations/HeroRig.kiteasset"\n'
+                '    entryStateId: "st_idle"\n'
+                '    State {\n'
+                '        id: "st_idle"\n'
+                '        name: "Idle"\n'
+                '        nodeType: "Clip"\n'
+                '        motionRef: "animations/Idle.kiteasset"\n'
+                '        speedMultiplier: 1.0\n'
+                '        loop: true\n'
+                '    }\n'
+                '    PoseGraphNode {\n'
+                '        id: "pg_slot"\n'
+                '        name: "UpperSlot"\n'
+                '        nodeType: "EvaluateSlot"\n'
+                '        targetRef: "animations/AttackMontage.kiteasset"\n'
+                '        cacheName: "UpperBody"\n'
+                '    }\n'
+                '    PoseGraphNode {\n'
+                '        id: "pg_rig"\n'
+                '        name: "PostRig"\n'
+                '        nodeType: "ExecuteRigGraph"\n'
+                '        targetRef: "animations/HeroRigGraph.kiteasset"\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            scene += (
+                "    AnimatorComponent:\n"
+                "      ControllerPath: animations/HeroCtrl.kiteasset\n"
+            )
         (assets / "Start.kitescene").write_text(scene, encoding="utf-8")
         selected = "".join("    - " + p + "\n" for p in CASES[case])
         config = project / "Project.kiteproj"
@@ -183,6 +342,9 @@ def main():
         command = [editor, "--project=" + str(config), "--export", exported]
         if args.configuration:
             command.append("--runtime-configuration=" + args.configuration)
+        if case == "animation":
+            anim_found = verify_animation_ktdc_archive(exported / "Data.kitepak")
+            (output / "animation-ktdc.json").write_text(json.dumps(anim_found, indent=2), encoding="utf8")
         if case == "world_partition":
             # The frozen project lives in a new directory on every export. Reuse
             # verified content-addressed shader artifacts across these snapshots.
@@ -215,7 +377,8 @@ def main():
         if args.configuration:
             assert configuration == args.configuration
         selected_modules = {"world_partition": [], "empty": [], "vehicle": ["VehicleRuntime"], "spline": ["SplineRuntime"],
-                            "terrain": ["TerrainRuntime"], "project": ["VehicleRuntime", "Mover_Runtime"]}[case]
+                            "terrain": ["TerrainRuntime"], "project": ["VehicleRuntime", "Mover_Runtime"],
+                            "animation": []}[case]
         if (product_build / "KiteEngine.sln").is_file():
             solution = (product_build / "KiteEngine.sln").read_text(encoding="utf-8-sig")
             assert not re.search(r'"(?:KiteEditorUI|KiteUI|KiteEditor|KiteEditorHost|KiteScriptTooling|KiteScripts|KiteCookerLib|KiteCooker|KiteBCnEncode|KiteSplineRuntime|KiteTerrainRuntime|\w+Editor)"', solution)
@@ -265,6 +428,9 @@ def main():
             if case == "project":
                 assert "Static export script created" in text
                 assert "Static cpp export script created" in text
+        if case == "animation":
+            anim_found = verify_animation_ktdc_archive(exported / "Data.kitepak")
+            (output / "animation-ktdc.json").write_text(json.dumps(anim_found, indent=2), encoding="utf8")
         if case == "world_partition":
             assert not list(exported.rglob("*.kitecell")) and not list(exported.rglob("*.kitescene"))
             pak = exported / "Data.kitepak"

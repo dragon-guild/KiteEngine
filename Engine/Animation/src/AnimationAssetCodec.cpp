@@ -1413,12 +1413,20 @@ namespace Kite {
         for (size_t i = 0; i < def.PoseGraphNodes.size(); ++i) {
             const auto& node = def.PoseGraphNodes[i];
             if (LooksLikeAssetFilePath(node.TargetRef)) {
+                AnimationDependencyKind kind = AnimationDependencyKind::AnimationClip;
+                if (node.NodeType == "RuntimeRetarget") {
+                    kind = AnimationDependencyKind::RetargetProfile;
+                } else if (node.NodeType == "ExecuteRigGraph") {
+                    kind = AnimationDependencyKind::AnimationRigGraph;
+                } else if (node.NodeType == "InvokeLinkedLayer") {
+                    kind = AnimationDependencyKind::AnimatorController;
+                } else if (node.NodeType == "EvaluateSlot" || node.NodeType == "Montage") {
+                    kind = AnimationDependencyKind::AnimationMontage;
+                }
                 raw.push_back(AnimationDependencyEdge{
                     "poseGraphNodes[" + node.Id + "].targetRef",
                     node.TargetRef,
-                    (node.NodeType == "RuntimeRetarget")
-                        ? AnimationDependencyKind::RetargetProfile
-                        : AnimationDependencyKind::AnimationClip,
+                    kind,
                     true
                 });
             }

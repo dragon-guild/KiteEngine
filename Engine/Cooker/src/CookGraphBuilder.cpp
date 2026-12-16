@@ -241,6 +241,8 @@ namespace Kite {
                         case AssetKind::AnimatorController: return CookTargetKind::AnimatorController;
                         case AssetKind::AnimationRetargetProfile: return CookTargetKind::AnimationRetargetProfile;
                         case AssetKind::PoseSearchDatabase: return CookTargetKind::PoseSearchDatabase;
+                        case AssetKind::AnimationMontage: return CookTargetKind::AnimationMontage;
+                        case AssetKind::AnimationRigGraph: return CookTargetKind::AnimationRigGraph;
                         case AssetKind::ParticleEmitter: return CookTargetKind::ParticleEmitter;
                         case AssetKind::VectorField: return CookTargetKind::VectorField;
                         case AssetKind::Mesh: return CookTargetKind::Mesh;
@@ -2438,6 +2440,8 @@ namespace Kite {
                         case AnimationDependencyKind::SkeletalMesh: k = CookTargetKind::SkeletalMesh; break;
                         case AnimationDependencyKind::RetargetProfile: k = CookTargetKind::AnimationRetargetProfile; break;
                         case AnimationDependencyKind::PoseSearchDatabase: k = CookTargetKind::PoseSearchDatabase; break;
+                        case AnimationDependencyKind::AnimationMontage: k = CookTargetKind::AnimationMontage; break;
+                        case AnimationDependencyKind::AnimationRigGraph: k = CookTargetKind::AnimationRigGraph; break;
                         case AnimationDependencyKind::SourceImport: k = CookTargetKind::RawImportSource; break;
                         default: break;
                     }
@@ -2613,6 +2617,8 @@ namespace Kite {
                     case AssetKind::SkeletalMesh:
                     case AssetKind::AnimationClip:
                     case AssetKind::PoseSearchDatabase:
+                    case AssetKind::AnimationMontage:
+                    case AssetKind::AnimationRigGraph:
                         InspectAnimationFile(*file);
                         break;
                     case AssetKind::AnimatorController:

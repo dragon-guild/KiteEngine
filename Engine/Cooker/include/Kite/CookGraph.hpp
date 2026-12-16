@@ -42,6 +42,8 @@ namespace Kite {
         AnimatorController,
         AnimationRetargetProfile,
         PoseSearchDatabase,
+        AnimationMontage,
+        AnimationRigGraph,
         ParticleEmitter,
         VectorField,
         Mesh,

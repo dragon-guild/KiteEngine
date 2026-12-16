@@ -1,7 +1,9 @@
 #include <Kite/ProjectCooker.hpp>
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationClipCooker.hpp>
+#include <Kite/MontageCooker.hpp>
 #include <Kite/PoseSearchCooker.hpp>
+#include <Kite/RigGraphCooker.hpp>
 #include <Kite/AssetLinter.hpp>
 #include <Kite/AssetDSL.hpp>
 #include <Kite/AssetManager.hpp>
@@ -1051,6 +1053,84 @@ namespace Kite {
 
                         if (!writer.AddData(virtPath, ktdcBytes.data(), ktdcBytes.size(), uuid, assetType)) {
                             throw std::runtime_error("Failed to append cooked pose search database");
+                        }
+                        packagedNormPaths.insert(normVirt);
+                        result.TotalAssetsCooked++;
+                        if (progressCb) {
+                            const float p = 0.80f * static_cast<float>(i + 1) / static_cast<float>(std::max<size_t>(total, 1));
+                            progressCb(virtPath, p);
+                        }
+                        continue;
+                    } else if (ext == ".kiteasset" && AssetDSL::PeekAssetKindFromFile(path) == AssetKind::AnimationMontage) {
+                        bool hashOk = false;
+                        const SHA256Digest srcHash = SHA256Hasher::ComputeFile(path, &hashOk);
+                        if (!hashOk) {
+                            throw std::runtime_error("Failed hashing animation montage source: " + PathToUtf8(path));
+                        }
+
+                        const SHA256Digest productKey = MontageCooker::ComputeMontageProductKey(
+                            static_cast<uint64_t>(uuid), normVirt, srcHash, profileHash);
+
+                        auto produceMontage = [&](std::vector<uint8_t>& outBytes, std::string& outErr) -> bool {
+                            return MontageCooker::CookMontageBinary(path, productKey, outBytes, outErr);
+                        };
+
+                        std::vector<uint8_t> ktdcBytes;
+                        std::string cacheErr;
+                        if (derivedCache) {
+                            bool fromCache = false;
+                            if (!derivedCache->GetOrBuild(productKey, "MNTG", produceMontage, ktdcBytes, &fromCache, &cacheErr)) {
+                                throw std::runtime_error(cacheErr.empty() ? ("Failed derived animation montage cache build: " + PathToUtf8(path)) : cacheErr);
+                            }
+                            if (fromCache) ++result.DerivedCacheHits;
+                            else ++result.DerivedCacheMisses;
+                        } else {
+                            if (!produceMontage(ktdcBytes, cacheErr)) {
+                                throw std::runtime_error(cacheErr);
+                            }
+                        }
+
+                        if (!writer.AddData(virtPath, ktdcBytes.data(), ktdcBytes.size(), uuid, assetType)) {
+                            throw std::runtime_error("Failed to append cooked animation montage");
+                        }
+                        packagedNormPaths.insert(normVirt);
+                        result.TotalAssetsCooked++;
+                        if (progressCb) {
+                            const float p = 0.80f * static_cast<float>(i + 1) / static_cast<float>(std::max<size_t>(total, 1));
+                            progressCb(virtPath, p);
+                        }
+                        continue;
+                    } else if (ext == ".kiteasset" && AssetDSL::PeekAssetKindFromFile(path) == AssetKind::AnimationRigGraph) {
+                        bool hashOk = false;
+                        const SHA256Digest srcHash = SHA256Hasher::ComputeFile(path, &hashOk);
+                        if (!hashOk) {
+                            throw std::runtime_error("Failed hashing animation rig graph source: " + PathToUtf8(path));
+                        }
+
+                        const SHA256Digest productKey = RigGraphCooker::ComputeRigGraphProductKey(
+                            static_cast<uint64_t>(uuid), normVirt, srcHash, profileHash);
+
+                        auto produceRigGraph = [&](std::vector<uint8_t>& outBytes, std::string& outErr) -> bool {
+                            return RigGraphCooker::CookRigGraphBinary(path, productKey, outBytes, outErr);
+                        };
+
+                        std::vector<uint8_t> ktdcBytes;
+                        std::string cacheErr;
+                        if (derivedCache) {
+                            bool fromCache = false;
+                            if (!derivedCache->GetOrBuild(productKey, "RIGG", produceRigGraph, ktdcBytes, &fromCache, &cacheErr)) {
+                                throw std::runtime_error(cacheErr.empty() ? ("Failed derived animation rig graph cache build: " + PathToUtf8(path)) : cacheErr);
+                            }
+                            if (fromCache) ++result.DerivedCacheHits;
+                            else ++result.DerivedCacheMisses;
+                        } else {
+                            if (!produceRigGraph(ktdcBytes, cacheErr)) {
+                                throw std::runtime_error(cacheErr);
+                            }
+                        }
+
+                        if (!writer.AddData(virtPath, ktdcBytes.data(), ktdcBytes.size(), uuid, assetType)) {
+                            throw std::runtime_error("Failed to append cooked animation rig graph");
                         }
                         packagedNormPaths.insert(normVirt);
                         result.TotalAssetsCooked++;
