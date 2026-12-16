@@ -445,6 +445,7 @@ namespace {
                     case CompiledPoseOpKind::ApplySpringBones:
                     case CompiledPoseOpKind::EvaluateSlot:
                     case CompiledPoseOpKind::InvokeLinkedLayer:
+                    case CompiledPoseOpKind::ExecuteRigGraph:
                         active = true;
                         break;
                 }
@@ -508,6 +509,17 @@ namespace {
                                static_cast<uint32_t>(boneCount),
                                static_cast<uint32_t>(curveCount),
                                opCount);
+        if (!m_Program->RigGraphs.empty()) {
+            uint32_t maxRigRegs = 1u;
+            uint32_t maxRigSprings = 0u;
+            for (const auto& rg : m_Program->RigGraphs) {
+                if (rg) {
+                    maxRigRegs = std::max(maxRigRegs, rg->RegisterCount);
+                    maxRigSprings = std::max(maxRigSprings, rg->SpringSlotCount);
+                }
+            }
+            scratch.RigScratch.EnsureCapacity(maxRigRegs, boneCount, maxRigSprings);
+        }
         if (scratch.ActiveOps.size() < opCount) {
             BuildActiveOpMask(scratch, 0);
         }
@@ -1148,6 +1160,7 @@ namespace {
             !m_Program->GraphBlendNodes.empty() ||
             !m_Program->SlotNodes.empty() ||
             !m_Program->LinkedLayerSlots.empty() ||
+            !m_Program->RigGraphs.empty() ||
             (m_Program->SourceDefinition && !m_Program->SourceDefinition->PoseGraphNodes.empty());
         if (!hasComposableNodes) {
             return;
@@ -1227,7 +1240,8 @@ namespace {
                  op.Kind == CompiledPoseOpKind::ApplyChainIK ||
                  op.Kind == CompiledPoseOpKind::ApplySpringBones ||
                  op.Kind == CompiledPoseOpKind::EvaluateSlot ||
-                 op.Kind == CompiledPoseOpKind::InvokeLinkedLayer);
+                 op.Kind == CompiledPoseOpKind::InvokeLinkedLayer ||
+                 op.Kind == CompiledPoseOpKind::ExecuteRigGraph);
 
             if (prunableGraphOp && !isDemanded(op.DstReg)) {
                 scratch.ActiveOps[i] = 0u;
@@ -1512,6 +1526,28 @@ namespace {
                     auto& dstReg = scratch.Registers[op.DstReg];
                     CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,
                                             dstReg.Pose, dstReg.Curves, m_Program->BindPoseTransforms);
+                }
+                return true;
+            }
+            case CompiledPoseOpKind::ExecuteRigGraph: {
+                auto& dstReg = scratch.Registers[op.DstReg];
+                if (op.SrcRegA != kInvalidPoseReg && op.DstReg != op.SrcRegA) {
+                    const auto& src = scratch.Registers[op.SrcRegA];
+                    CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,
+                                            dstReg.Pose, dstReg.Curves, m_Program->BindPoseTransforms);
+                }
+                if (!curvesOnly && op.DataIndex >= 0 &&
+                    static_cast<size_t>(op.DataIndex) < m_Program->RigGraphs.size()) {
+                    const auto& rg = m_Program->RigGraphs[static_cast<size_t>(op.DataIndex)];
+                    if (rg) {
+                        RigGraphExecutionContext rgCtx;
+                        rgCtx.FixedDt = evalContext ? evalContext->FixedDt : (m_LastEvalDt > 0.0f ? m_LastEvalDt : (1.0f / 60.0f));
+                        rgCtx.BindPoseTransforms = &m_Program->BindPoseTransforms;
+                        rgCtx.EvalOrder = &m_Program->EvalOrder;
+                        rgCtx.CurveNames = &m_Program->CurveNames;
+                        rgCtx.Curves = &dstReg.Curves;
+                        RigGraphVM::Execute(*rg, rig, dstReg.Pose, scratch.RigScratch, rgCtx);
+                    }
                 }
                 return true;
             }

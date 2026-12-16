@@ -40,6 +40,7 @@ add_library(KiteAnimation OBJECT
     src/PoseSearchAssetCodec.cpp
     src/RigGraphCompiler.cpp
     src/RigGraphAssetCodec.cpp
+    src/RigGraphVM.cpp
     src/RetargetEditorDocument.cpp
     src/AnimationEditorDocument.cpp
     src/AnimatorEditorDocument.cpp

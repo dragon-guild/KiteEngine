@@ -8,6 +8,7 @@
 #include <Kite/BlendSpace1D.hpp>
 #include <Kite/BlendSpace2D.hpp>
 #include <Kite/PoseEvalContext.hpp>
+#include <Kite/RigGraph.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/RuntimeRetargetTable.hpp>
 #include <Kite/Skeleton.hpp>
@@ -197,7 +198,8 @@ namespace Kite {
         ApplyChainIK = 20,
         ApplySpringBones = 21,
         EvaluateSlot = 22,
-        InvokeLinkedLayer = 23
+        InvokeLinkedLayer = 23,
+        ExecuteRigGraph = 24
     };
 
     enum CompiledPoseOpFlags : uint8_t {
@@ -246,6 +248,7 @@ namespace Kite {
         std::vector<uint8_t> ActiveOps;
         std::vector<uint8_t> DemandedRegs;
         RuntimeRetargetScratch RetargetScratch;
+        RigGraphScratch RigScratch;
         uint32_t LastActiveOpCount = 0;
         uint32_t LastPrunedOpCount = 0;
         uint64_t TrackedMemoryBytes = 0;
@@ -374,6 +377,7 @@ namespace Kite {
         std::unordered_map<std::string, std::shared_ptr<const RuntimeRetargetTable>> RuntimeRetargetTables;
         std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> RetargetSourceClips;
         std::unordered_map<std::string, std::shared_ptr<const PoseSearchDatabase>> PoseSearchDatabases;
+        std::unordered_map<std::string, std::shared_ptr<const RigGraphProgram>> RigGraphs;
     };
 
     /// Immutable compiled controller table shared across Scene actors, Preview and Runtime.
@@ -426,6 +430,7 @@ namespace Kite {
         std::vector<CompiledSlotNode> SlotNodes;
         std::vector<CompiledLinkedLayerSlot> LinkedLayerSlots;
         std::unordered_map<std::string, uint32_t> LinkedLayerLookup;
+        std::vector<std::shared_ptr<const RigGraphProgram>> RigGraphs;
 
         std::vector<CompiledPoseOp> Ops;
         uint32_t InlineProceduralMask = InlineProc_None;

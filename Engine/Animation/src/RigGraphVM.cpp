@@ -1,0 +1,663 @@
+#include <Kite/RigGraph.hpp>
+#include <algorithm>
+#include <cmath>
+#include <glm/gtc/matrix_transform.hpp>
+
+namespace Kite {
+
+namespace {
+
+    constexpr float kEpsilon = 1e-6f;
+    constexpr float kPi = 3.14159265358979323846f;
+
+    bool IsFiniteVec3(const glm::vec3& v) noexcept {
+        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+    }
+
+    bool IsFiniteQuat(const glm::quat& q) noexcept {
+        return std::isfinite(q.x) && std::isfinite(q.y) && std::isfinite(q.z) && std::isfinite(q.w);
+    }
+
+    bool IsFiniteTransform(const BoneTransform& xf) noexcept {
+        return IsFiniteVec3(xf.Translation) && IsFiniteQuat(xf.Rotation) && IsFiniteVec3(xf.Scale);
+    }
+
+    glm::quat SafeNormalize(const glm::quat& q) noexcept {
+        const float len2 = glm::dot(q, q);
+        if (!std::isfinite(len2) || len2 < 1e-12f) {
+            return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        return q * (1.0f / std::sqrt(len2));
+    }
+
+    glm::vec3 SafeNormalizeVec3(const glm::vec3& v, const glm::vec3& fallback) noexcept {
+        const float len2 = glm::dot(v, v);
+        if (!std::isfinite(len2) || len2 < 1e-12f) {
+            return fallback;
+        }
+        return v * (1.0f / std::sqrt(len2));
+    }
+
+    glm::quat SafeRotationBetween(const glm::vec3& fromRaw, const glm::vec3& toRaw) noexcept {
+        const glm::vec3 from = SafeNormalizeVec3(fromRaw, glm::vec3(0.0f, 0.0f, 1.0f));
+        const glm::vec3 to = SafeNormalizeVec3(toRaw, from);
+        const float d = std::clamp(glm::dot(from, to), -1.0f, 1.0f);
+        if (d > 1.0f - 1e-6f) {
+            return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        if (d < -1.0f + 1e-6f) {
+            glm::vec3 ortho = glm::cross(glm::vec3(1.0f, 0.0f, 0.0f), from);
+            if (glm::dot(ortho, ortho) < 1e-6f) {
+                ortho = glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), from);
+            }
+            return glm::angleAxis(kPi, SafeNormalizeVec3(ortho, glm::vec3(0.0f, 1.0f, 0.0f)));
+        }
+        const glm::vec3 axis = glm::cross(from, to);
+        const float s = std::sqrt((1.0f + d) * 2.0f);
+        const float invS = 1.0f / s;
+        return SafeNormalize(glm::quat(s * 0.5f, axis.x * invS, axis.y * invS, axis.z * invS));
+    }
+
+    int32_t FindCurveIndex(const RigGraphExecutionContext& ctx, const std::string& name) noexcept {
+        if (!ctx.CurveNames || name.empty()) return -1;
+        for (size_t i = 0; i < ctx.CurveNames->size(); ++i) {
+            if ((*ctx.CurveNames)[i] == name) {
+                return static_cast<int32_t>(i);
+            }
+        }
+        return -1;
+    }
+
+    BoneTransform ComputeParentModelTransform(const Skeleton& rig,
+                                              size_t boneIndex,
+                                              const std::vector<glm::mat4>& globals) noexcept {
+        const auto& bones = rig.GetBones();
+        if (boneIndex >= bones.size()) return BoneTransform{};
+        const int32_t pIdx = bones[boneIndex].ParentID;
+        if (pIdx >= 0 && static_cast<size_t>(pIdx) < globals.size()) {
+            return BoneTransform::FromMatrix(globals[static_cast<size_t>(pIdx)]);
+        }
+        return BoneTransform{};
+    }
+
+} // namespace
+
+    void RigGraphScratch::EnsureCapacity(uint32_t regCount, size_t boneCount, size_t springCount) {
+        const size_t neededRegs = std::max<size_t>(1u, regCount);
+        if (ScalarRegs.size() < neededRegs) ScalarRegs.resize(neededRegs, 0.0f);
+        if (VecRegs.size() < neededRegs) VecRegs.resize(neededRegs, glm::vec3(0.0f));
+        if (QuatRegs.size() < neededRegs) QuatRegs.resize(neededRegs, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+        if (TransformRegs.size() < neededRegs) TransformRegs.resize(neededRegs, BoneTransform{});
+        if (ModelGlobals.size() != boneCount) ModelGlobals.resize(boneCount, glm::mat4(1.0f));
+        if (SnapshotPose.size() != boneCount) SnapshotPose.resize(boneCount);
+        if (SpringStates.size() < springCount) SpringStates.resize(springCount);
+    }
+
+    uint64_t RigGraphScratch::GetMemoryUsageBytes() const noexcept {
+        return static_cast<uint64_t>(ScalarRegs.capacity()) * sizeof(float) +
+               static_cast<uint64_t>(VecRegs.capacity()) * sizeof(glm::vec3) +
+               static_cast<uint64_t>(QuatRegs.capacity()) * sizeof(glm::quat) +
+               static_cast<uint64_t>(TransformRegs.capacity()) * sizeof(BoneTransform) +
+               static_cast<uint64_t>(ModelGlobals.capacity()) * sizeof(glm::mat4) +
+               static_cast<uint64_t>(SnapshotPose.capacity()) * sizeof(BoneTransform) +
+               static_cast<uint64_t>(SpringStates.capacity()) * sizeof(SpringBoneState);
+    }
+
+    bool RigGraphVM::Execute(const RigGraphProgram& program,
+                             const Skeleton& rig,
+                             AnimationPose& ioPose,
+                             RigGraphScratch& scratch,
+                             const RigGraphExecutionContext& ctx,
+                             std::string* outDiagnostic) {
+        if (outDiagnostic) outDiagnostic->clear();
+        const size_t boneCount = rig.GetBoneCount();
+        if (boneCount == 0 || ioPose.Transforms.size() != boneCount) {
+            if (outDiagnostic) *outDiagnostic = "RigGraphVM pose/skeleton size mismatch";
+            return false;
+        }
+        if (program.Ops.size() > kRigGraphHardOpLimit) {
+            if (outDiagnostic) *outDiagnostic = "RigGraphVM op count exceeds hard limit";
+            return false;
+        }
+
+        scratch.EnsureCapacity(program.RegisterCount, boneCount, program.SpringSlotCount);
+        for (size_t b = 0; b < boneCount; ++b) {
+            scratch.SnapshotPose[b] = ioPose.Transforms[b];
+        }
+        scratch.GlobalsDirty = true;
+
+        auto ensureGlobals = [&]() -> bool {
+            if (!scratch.GlobalsDirty) return true;
+            const bool ok = (ctx.EvalOrder && ctx.EvalOrder->size() == boneCount)
+                ? ioPose.ComputeGlobalMatricesWithOrder(rig, *ctx.EvalOrder, scratch.ModelGlobals)
+                : ioPose.ComputeGlobalMatrices(rig, scratch.ModelGlobals);
+            if (ok) scratch.GlobalsDirty = false;
+            return ok;
+        };
+
+        auto rollbackNonFinite = [&](const std::string& reason) -> bool {
+            for (size_t b = 0; b < boneCount; ++b) {
+                ioPose.Transforms[b] = scratch.SnapshotPose[b];
+            }
+            if (outDiagnostic) *outDiagnostic = reason;
+            return false;
+        };
+
+        const size_t opCount = program.Ops.size();
+        for (size_t step = 0; step < opCount; ++step) {
+            const auto& op = program.Ops[step];
+            const uint16_t dst = op.DstReg;
+            const bool validPrimary = (op.BoneIndex >= 0 && static_cast<size_t>(op.BoneIndex) < boneCount);
+            const bool validSecondary = (op.SecondaryBoneIndex >= 0 && static_cast<size_t>(op.SecondaryBoneIndex) < boneCount);
+            const bool validEnd = (op.EndBoneIndex >= 0 && static_cast<size_t>(op.EndBoneIndex) < boneCount);
+
+            switch (op.OpCode) {
+                case RigGraphOpCode::GetBoneLocal: {
+                    if (!validPrimary) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("GetBoneLocal invalid bone");
+                        break;
+                    }
+                    const BoneTransform& xf = ioPose.Transforms[static_cast<size_t>(op.BoneIndex)];
+                    scratch.TransformRegs[dst] = xf;
+                    scratch.VecRegs[dst] = xf.Translation;
+                    scratch.QuatRegs[dst] = xf.Rotation;
+                    scratch.ScalarRegs[dst] = xf.Scale.x;
+                    break;
+                }
+                case RigGraphOpCode::GetBoneModel: {
+                    if (!validPrimary) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("GetBoneModel invalid bone");
+                        break;
+                    }
+                    ensureGlobals();
+                    const BoneTransform modelXf = BoneTransform::FromMatrix(scratch.ModelGlobals[static_cast<size_t>(op.BoneIndex)]);
+                    scratch.TransformRegs[dst] = modelXf;
+                    scratch.VecRegs[dst] = modelXf.Translation;
+                    scratch.QuatRegs[dst] = modelXf.Rotation;
+                    scratch.ScalarRegs[dst] = modelXf.Scale.x;
+                    break;
+                }
+                case RigGraphOpCode::SetBoneLocal: {
+                    if (!validPrimary) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("SetBoneLocal invalid bone");
+                        break;
+                    }
+                    BoneTransform targetXf;
+                    if (op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.TransformRegs.size()) {
+                        targetXf = scratch.TransformRegs[op.SrcRegA];
+                    } else {
+                        targetXf.Translation = op.VecA;
+                        targetXf.Rotation = SafeNormalize(op.QuatA);
+                        targetXf.Scale = (glm::dot(op.VecC, op.VecC) > 1e-8f) ? op.VecC : glm::vec3(1.0f);
+                    }
+                    if (!IsFiniteTransform(targetXf)) {
+                        return rollbackNonFinite("RigGraphVM SetBoneLocal produced non-finite transform");
+                    }
+                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
+                    auto& cur = ioPose.Transforms[static_cast<size_t>(op.BoneIndex)];
+                    cur = BoneTransform::Blend(cur, targetXf, w);
+                    scratch.TransformRegs[dst] = cur;
+                    scratch.GlobalsDirty = true;
+                    break;
+                }
+                case RigGraphOpCode::SetBoneModel: {
+                    if (!validPrimary) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("SetBoneModel invalid bone");
+                        break;
+                    }
+                    ensureGlobals();
+                    BoneTransform targetModel;
+                    if (op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.TransformRegs.size()) {
+                        targetModel = scratch.TransformRegs[op.SrcRegA];
+                    } else {
+                        targetModel.Translation = op.VecA;
+                        targetModel.Rotation = SafeNormalize(op.QuatA);
+                        targetModel.Scale = (glm::dot(op.VecC, op.VecC) > 1e-8f) ? op.VecC : glm::vec3(1.0f);
+                    }
+                    if (!IsFiniteTransform(targetModel)) {
+                        return rollbackNonFinite("RigGraphVM SetBoneModel produced non-finite transform");
+                    }
+                    const BoneTransform parentModel = ComputeParentModelTransform(
+                        rig, static_cast<size_t>(op.BoneIndex), scratch.ModelGlobals);
+                    const glm::mat4 localMat = glm::inverse(parentModel.ToMatrix()) * targetModel.ToMatrix();
+                    const BoneTransform targetLocal = BoneTransform::FromMatrix(localMat);
+                    if (!IsFiniteTransform(targetLocal)) {
+                        return rollbackNonFinite("RigGraphVM SetBoneModel local decomposition non-finite");
+                    }
+                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
+                    auto& cur = ioPose.Transforms[static_cast<size_t>(op.BoneIndex)];
+                    cur = BoneTransform::Blend(cur, targetLocal, w);
+                    scratch.TransformRegs[dst] = cur;
+                    scratch.GlobalsDirty = true;
+                    break;
+                }
+                case RigGraphOpCode::PropagateChildrenFK: {
+                    scratch.GlobalsDirty = true;
+                    ensureGlobals();
+                    if (validPrimary) {
+                        scratch.TransformRegs[dst] = BoneTransform::FromMatrix(
+                            scratch.ModelGlobals[static_cast<size_t>(op.BoneIndex)]);
+                    }
+                    break;
+                }
+                case RigGraphOpCode::AimConstraint: {
+                    if (!validPrimary) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("AimConstraint invalid bone");
+                        break;
+                    }
+                    ensureGlobals();
+                    const size_t bIdx = static_cast<size_t>(op.BoneIndex);
+                    const BoneTransform curModel = BoneTransform::FromMatrix(scratch.ModelGlobals[bIdx]);
+                    const glm::vec3 targetPos = validSecondary
+                        ? (glm::vec3(scratch.ModelGlobals[static_cast<size_t>(op.SecondaryBoneIndex)][3]) + op.VecA)
+                        : ((op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.VecRegs.size())
+                            ? scratch.VecRegs[op.SrcRegA]
+                            : op.VecA);
+                    const glm::vec3 toTarget = targetPos - curModel.Translation;
+                    if (!IsFiniteVec3(toTarget) || glm::dot(toTarget, toTarget) < 1e-10f) break;
+
+                    const glm::vec3 aimDir = SafeNormalizeVec3(toTarget, glm::vec3(0.0f, 0.0f, 1.0f));
+                    const glm::vec3 localFwd = SafeNormalizeVec3(op.VecB, glm::vec3(0.0f, 0.0f, 1.0f));
+                    const glm::vec3 curWorldFwd = curModel.Rotation * localFwd;
+                    const glm::quat deltaWorld = SafeRotationBetween(curWorldFwd, aimDir);
+                    const glm::quat targetModelRot = SafeNormalize(deltaWorld * curModel.Rotation);
+
+                    const BoneTransform parentModel = ComputeParentModelTransform(rig, bIdx, scratch.ModelGlobals);
+                    const glm::quat targetLocalRot = SafeNormalize(glm::inverse(parentModel.Rotation) * targetModelRot);
+                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
+                    ioPose.Transforms[bIdx].Rotation = SafeNormalize(
+                        glm::slerp(SafeNormalize(ioPose.Transforms[bIdx].Rotation), targetLocalRot, w));
+                    scratch.QuatRegs[dst] = ioPose.Transforms[bIdx].Rotation;
+                    scratch.TransformRegs[dst] = ioPose.Transforms[bIdx];
+                    scratch.GlobalsDirty = true;
+                    break;
+                }
+                case RigGraphOpCode::ParentConstraint: {
+                    if (!validPrimary) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("ParentConstraint invalid bone");
+                        break;
+                    }
+                    ensureGlobals();
+                    BoneTransform parentSrcModel;
+                    if (validSecondary) {
+                        parentSrcModel = BoneTransform::FromMatrix(
+                            scratch.ModelGlobals[static_cast<size_t>(op.SecondaryBoneIndex)]);
+                    } else if (op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.TransformRegs.size()) {
+                        parentSrcModel = scratch.TransformRegs[op.SrcRegA];
+                    } else {
+                        break;
+                    }
+                    BoneTransform targetModel;
+                    targetModel.Translation = parentSrcModel.Translation + parentSrcModel.Rotation * op.VecA;
+                    targetModel.Rotation = SafeNormalize(parentSrcModel.Rotation * SafeNormalize(op.QuatA));
+                    targetModel.Scale = parentSrcModel.Scale;
+
+                    const size_t bIdx = static_cast<size_t>(op.BoneIndex);
+                    const BoneTransform ownParentModel = ComputeParentModelTransform(rig, bIdx, scratch.ModelGlobals);
+                    const BoneTransform targetLocal = BoneTransform::FromMatrix(
+                        glm::inverse(ownParentModel.ToMatrix()) * targetModel.ToMatrix());
+                    if (!IsFiniteTransform(targetLocal)) {
+                        return rollbackNonFinite("ParentConstraint non-finite transform");
+                    }
+                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
+                    ioPose.Transforms[bIdx] = BoneTransform::Blend(ioPose.Transforms[bIdx], targetLocal, w);
+                    scratch.TransformRegs[dst] = ioPose.Transforms[bIdx];
+                    scratch.GlobalsDirty = true;
+                    break;
+                }
+                case RigGraphOpCode::TwistDistribute: {
+                    if (!validPrimary) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("TwistDistribute invalid bone");
+                        break;
+                    }
+                    const size_t slaveIdx = static_cast<size_t>(op.BoneIndex);
+                    const size_t driverIdx = validSecondary ? static_cast<size_t>(op.SecondaryBoneIndex) : slaveIdx;
+                    const glm::quat driverRot = SafeNormalize(ioPose.Transforms[driverIdx].Rotation);
+                    glm::quat driverBindRot(1.0f, 0.0f, 0.0f, 0.0f);
+                    if (ctx.BindPoseTransforms && driverIdx < ctx.BindPoseTransforms->size()) {
+                        driverBindRot = SafeNormalize((*ctx.BindPoseTransforms)[driverIdx].Rotation);
+                    }
+                    glm::quat relRot = SafeNormalize(driverRot * glm::inverse(driverBindRot));
+                    if (relRot.w < 0.0f) relRot = -relRot;
+
+                    const glm::vec3 twistAxis = SafeNormalizeVec3(op.VecB, glm::vec3(1.0f, 0.0f, 0.0f));
+                    const glm::vec3 rVec(relRot.x, relRot.y, relRot.z);
+                    const glm::vec3 proj = glm::dot(rVec, twistAxis) * twistAxis;
+                    glm::quat twistQ(relRot.w, proj.x, proj.y, proj.z);
+                    const float len2 = glm::dot(twistQ, twistQ);
+                    float twistAngle = 0.0f;
+                    if (len2 > 1e-10f) {
+                        twistQ = SafeNormalize(twistQ);
+                        twistAngle = 2.0f * std::atan2(
+                            glm::dot(glm::vec3(twistQ.x, twistQ.y, twistQ.z), twistAxis),
+                            twistQ.w);
+                    }
+                    const float frac = op.Weight * op.ScalarB;
+                    const glm::quat distributedTwist = glm::angleAxis(twistAngle * frac, twistAxis);
+                    glm::quat slaveBase = SafeNormalize(ioPose.Transforms[slaveIdx].Rotation);
+                    ioPose.Transforms[slaveIdx].Rotation = SafeNormalize(distributedTwist * slaveBase);
+                    scratch.ScalarRegs[dst] = twistAngle * frac;
+                    scratch.QuatRegs[dst] = ioPose.Transforms[slaveIdx].Rotation;
+                    scratch.TransformRegs[dst] = ioPose.Transforms[slaveIdx];
+                    scratch.GlobalsDirty = true;
+                    break;
+                }
+                case RigGraphOpCode::CorrectivePoseDriver: {
+                    if (!validPrimary) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("CorrectivePoseDriver invalid driver bone");
+                        break;
+                    }
+                    const size_t driverIdx = static_cast<size_t>(op.BoneIndex);
+                    const glm::quat curRot = SafeNormalize(ioPose.Transforms[driverIdx].Rotation);
+                    const glm::quat targetRot = SafeNormalize(op.QuatA);
+                    const float cosHalf = std::clamp(std::abs(glm::dot(curRot, targetRot)), 0.0f, 1.0f);
+                    const float angleRad = 2.0f * std::acos(cosHalf);
+                    const float coneRad = glm::radians(std::max(1e-3f, op.ConeAngleDegrees));
+                    const float t = std::clamp(1.0f - (angleRad / coneRad), 0.0f, 1.0f);
+                    const float rbfWeight = (t * t * (3.0f - 2.0f * t)) * std::clamp(op.Weight, 0.0f, 1.0f);
+
+                    scratch.ScalarRegs[dst] = rbfWeight;
+                    if (!op.TargetName.empty() && ctx.Curves) {
+                        const int32_t cIdx = FindCurveIndex(ctx, op.TargetName);
+                        if (cIdx >= 0 && static_cast<size_t>(cIdx) < ctx.Curves->size()) {
+                            (*ctx.Curves)[static_cast<size_t>(cIdx)] = rbfWeight;
+                        }
+                    }
+                    if (validSecondary && rbfWeight > 1e-6f) {
+                        auto& corrXf = ioPose.Transforms[static_cast<size_t>(op.SecondaryBoneIndex)];
+                        corrXf.Translation += op.VecA * rbfWeight;
+                        const glm::quat corrDelta = SafeNormalize(
+                            glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), SafeNormalize(op.QuatB), rbfWeight));
+                        corrXf.Rotation = SafeNormalize(corrDelta * SafeNormalize(corrXf.Rotation));
+                        scratch.GlobalsDirty = true;
+                    }
+                    break;
+                }
+                case RigGraphOpCode::TwoBoneIK: {
+                    if (!validPrimary || !validSecondary || !validEnd) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("TwoBoneIK requires 3 valid bones");
+                        break;
+                    }
+                    ensureGlobals();
+                    const size_t aIdx = static_cast<size_t>(op.BoneIndex);
+                    const size_t bIdx = static_cast<size_t>(op.SecondaryBoneIndex);
+                    const size_t cIdx = static_cast<size_t>(op.EndBoneIndex);
+
+                    const glm::vec3 aPos = glm::vec3(scratch.ModelGlobals[aIdx][3]);
+                    const glm::vec3 bPos = glm::vec3(scratch.ModelGlobals[bIdx][3]);
+                    const glm::vec3 cPos = glm::vec3(scratch.ModelGlobals[cIdx][3]);
+                    const glm::vec3 targetPos = (op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.VecRegs.size())
+                        ? scratch.VecRegs[op.SrcRegA] : op.VecA;
+
+                    const float lenAB = glm::length(bPos - aPos);
+                    const float lenBC = glm::length(cPos - bPos);
+                    if (lenAB < 1e-4f || lenBC < 1e-4f) break;
+
+                    const glm::vec3 aToT = targetPos - aPos;
+                    const float dist = std::clamp(glm::length(aToT), std::abs(lenAB - lenBC) + 1e-4f, (lenAB + lenBC) - 1e-4f);
+                    if (dist < 1e-4f) break;
+
+                    const glm::vec3 dirAT = aToT / glm::max(1e-5f, glm::length(aToT));
+                    const float cosAngleA = std::clamp(
+                        (lenAB * lenAB + dist * dist - lenBC * lenBC) / (2.0f * lenAB * dist), -1.0f, 1.0f);
+                    glm::vec3 bendNormal = glm::cross(dirAT, SafeNormalizeVec3(op.VecB - aPos, glm::vec3(0.0f, 0.0f, 1.0f)));
+                    if (glm::dot(bendNormal, bendNormal) < 1e-6f) {
+                        bendNormal = glm::cross(dirAT, glm::vec3(1.0f, 0.0f, 0.0f));
+                    }
+                    bendNormal = SafeNormalizeVec3(bendNormal, glm::vec3(1.0f, 0.0f, 0.0f));
+                    const glm::vec3 perpDir = SafeNormalizeVec3(glm::cross(bendNormal, dirAT), glm::vec3(0.0f, 1.0f, 0.0f));
+                    const float sinAngleA = std::sqrt(std::max(0.0f, 1.0f - cosAngleA * cosAngleA));
+                    const glm::vec3 newBPos = aPos + (dirAT * cosAngleA + perpDir * sinAngleA) * lenAB;
+
+                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
+                    const glm::quat deltaA = SafeRotationBetween(bPos - aPos, newBPos - aPos);
+                    const BoneTransform parentA = ComputeParentModelTransform(rig, aIdx, scratch.ModelGlobals);
+                    const glm::quat curModelA = BoneTransform::FromMatrix(scratch.ModelGlobals[aIdx]).Rotation;
+                    const glm::quat targetLocalA = SafeNormalize(glm::inverse(parentA.Rotation) * (deltaA * curModelA));
+                    ioPose.Transforms[aIdx].Rotation = SafeNormalize(
+                        glm::slerp(SafeNormalize(ioPose.Transforms[aIdx].Rotation), targetLocalA, w));
+
+                    scratch.GlobalsDirty = true;
+                    ensureGlobals();
+                    const glm::vec3 updatedB = glm::vec3(scratch.ModelGlobals[bIdx][3]);
+                    const glm::vec3 updatedC = glm::vec3(scratch.ModelGlobals[cIdx][3]);
+                    const glm::quat deltaB = SafeRotationBetween(updatedC - updatedB, targetPos - updatedB);
+                    const BoneTransform parentB = ComputeParentModelTransform(rig, bIdx, scratch.ModelGlobals);
+                    const glm::quat curModelB = BoneTransform::FromMatrix(scratch.ModelGlobals[bIdx]).Rotation;
+                    const glm::quat targetLocalB = SafeNormalize(glm::inverse(parentB.Rotation) * (deltaB * curModelB));
+                    ioPose.Transforms[bIdx].Rotation = SafeNormalize(
+                        glm::slerp(SafeNormalize(ioPose.Transforms[bIdx].Rotation), targetLocalB, w));
+                    scratch.GlobalsDirty = true;
+                    scratch.VecRegs[dst] = targetPos;
+                    break;
+                }
+                case RigGraphOpCode::FABRIK: {
+                    if (op.ChainBoneIndices.size() < 2u) break;
+                    bool chainValid = true;
+                    for (int32_t idx : op.ChainBoneIndices) {
+                        if (idx < 0 || static_cast<size_t>(idx) >= boneCount) {
+                            chainValid = false;
+                            break;
+                        }
+                    }
+                    if (!chainValid) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("FABRIK chain contains invalid bone");
+                        break;
+                    }
+                    ensureGlobals();
+                    const size_t k = op.ChainBoneIndices.size();
+                    std::array<glm::vec3, 32> pts{};
+                    std::array<float, 32> lens{};
+                    const size_t clampedK = std::min<size_t>(k, 32u);
+                    for (size_t i = 0; i < clampedK; ++i) {
+                        pts[i] = glm::vec3(scratch.ModelGlobals[static_cast<size_t>(op.ChainBoneIndices[i])][3]);
+                    }
+                    for (size_t i = 0; i + 1 < clampedK; ++i) {
+                        lens[i] = glm::max(1e-4f, glm::length(pts[i + 1] - pts[i]));
+                    }
+                    const glm::vec3 rootOrigin = pts[0];
+                    const glm::vec3 targetPos = (op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.VecRegs.size())
+                        ? scratch.VecRegs[op.SrcRegA] : op.VecA;
+                    const uint32_t iters = std::clamp(op.Iterations, 1u, 32u);
+                    for (uint32_t it = 0; it < iters; ++it) {
+                        pts[clampedK - 1] = targetPos;
+                        for (size_t i = clampedK - 1; i-- > 0;) {
+                            const glm::vec3 dir = SafeNormalizeVec3(pts[i] - pts[i + 1], glm::vec3(0.0f, 1.0f, 0.0f));
+                            pts[i] = pts[i + 1] + dir * lens[i];
+                        }
+                        pts[0] = rootOrigin;
+                        for (size_t i = 0; i + 1 < clampedK; ++i) {
+                            const glm::vec3 dir = SafeNormalizeVec3(pts[i + 1] - pts[i], glm::vec3(0.0f, 1.0f, 0.0f));
+                            pts[i + 1] = pts[i] + dir * lens[i];
+                        }
+                    }
+                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
+                    for (size_t i = 0; i + 1 < clampedK; ++i) {
+                        const size_t curB = static_cast<size_t>(op.ChainBoneIndices[i]);
+                        const size_t nxtB = static_cast<size_t>(op.ChainBoneIndices[i + 1]);
+                        ensureGlobals();
+                        const glm::vec3 curStart = glm::vec3(scratch.ModelGlobals[curB][3]);
+                        const glm::vec3 curNext = glm::vec3(scratch.ModelGlobals[nxtB][3]);
+                        const glm::quat deltaW = SafeRotationBetween(curNext - curStart, pts[i + 1] - curStart);
+                        const BoneTransform pXf = ComputeParentModelTransform(rig, curB, scratch.ModelGlobals);
+                        const glm::quat curModelR = BoneTransform::FromMatrix(scratch.ModelGlobals[curB]).Rotation;
+                        const glm::quat targetLocalR = SafeNormalize(glm::inverse(pXf.Rotation) * (deltaW * curModelR));
+                        ioPose.Transforms[curB].Rotation = SafeNormalize(
+                            glm::slerp(SafeNormalize(ioPose.Transforms[curB].Rotation), targetLocalR, w));
+                        scratch.GlobalsDirty = true;
+                    }
+                    scratch.VecRegs[dst] = pts[clampedK - 1];
+                    break;
+                }
+                case RigGraphOpCode::FBIKPelvisConstraint: {
+                    if (!validPrimary) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("FBIKPelvisConstraint invalid pelvis bone");
+                        break;
+                    }
+                    ensureGlobals();
+                    float minFootDelta = 0.0f;
+                    bool anyFoot = false;
+                    for (int32_t effIdx : op.ChainBoneIndices) {
+                        if (effIdx < 0 || static_cast<size_t>(effIdx) >= boneCount) continue;
+                        const float effY = scratch.ModelGlobals[static_cast<size_t>(effIdx)][3].y;
+                        const float d = effY - op.ScalarA;
+                        minFootDelta = anyFoot ? std::min(minFootDelta, d) : d;
+                        anyFoot = true;
+                    }
+                    if (anyFoot) {
+                        const float maxOff = std::abs(op.ClampMax);
+                        const float offsetY = std::clamp(minFootDelta, -maxOff, maxOff) * std::clamp(op.Weight, 0.0f, 1.0f);
+                        ioPose.Transforms[static_cast<size_t>(op.BoneIndex)].Translation.y += offsetY;
+                        scratch.ScalarRegs[dst] = offsetY;
+                        scratch.GlobalsDirty = true;
+                    }
+                    break;
+                }
+                case RigGraphOpCode::SpringStep: {
+                    if (!validPrimary) {
+                        if (!op.AllowMissingOptional) return rollbackNonFinite("SpringStep invalid bone");
+                        break;
+                    }
+                    const size_t bIdx = static_cast<size_t>(op.BoneIndex);
+                    const uint32_t slotIdx = op.Iterations;
+                    if (slotIdx >= scratch.SpringStates.size()) break;
+                    auto& st = scratch.SpringStates[slotIdx];
+                    const glm::vec3 goalPos = ioPose.Transforms[bIdx].Translation;
+                    const float dt = std::clamp(ctx.FixedDt, 0.0f, 0.05f);
+                    if (!st.Initialized || dt <= 1e-6f) {
+                        st.Position = goalPos;
+                        st.Velocity = glm::vec3(0.0f);
+                        st.Initialized = true;
+                    } else {
+                        const glm::vec3 force = (goalPos - st.Position) * op.SpringStiffness - st.Velocity * op.SpringDamping;
+                        st.Velocity += force * dt;
+                        st.Position += st.Velocity * dt;
+                    }
+                    if (!IsFiniteVec3(st.Position) || !IsFiniteVec3(st.Velocity)) {
+                        return rollbackNonFinite("SpringStep produced non-finite spring state");
+                    }
+                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
+                    ioPose.Transforms[bIdx].Translation = glm::mix(goalPos, st.Position, w);
+                    scratch.VecRegs[dst] = ioPose.Transforms[bIdx].Translation;
+                    scratch.GlobalsDirty = true;
+                    break;
+                }
+                case RigGraphOpCode::MathScalar: {
+                    const float a = (op.SrcRegA != 0xFFFFu) ? scratch.ScalarRegs[op.SrcRegA] : op.ScalarA;
+                    const float b = (op.SrcRegB != 0xFFFFu) ? scratch.ScalarRegs[op.SrcRegB] : op.ScalarB;
+                    const float c = (op.SrcRegC != 0xFFFFu) ? scratch.ScalarRegs[op.SrcRegC] : op.ScalarC;
+                    float res = a;
+                    switch (op.MathOp) {
+                        case RigMathSubOp::Add: res = a + b; break;
+                        case RigMathSubOp::Sub: res = a - b; break;
+                        case RigMathSubOp::Mul: res = a * b; break;
+                        case RigMathSubOp::Div: res = (std::abs(b) > kEpsilon) ? (a / b) : 0.0f; break;
+                        case RigMathSubOp::Min: res = std::min(a, b); break;
+                        case RigMathSubOp::Max: res = std::max(a, b); break;
+                        case RigMathSubOp::Abs: res = std::abs(a); break;
+                        case RigMathSubOp::Sin: res = std::sin(a); break;
+                        case RigMathSubOp::Cos: res = std::cos(a); break;
+                        case RigMathSubOp::Sqrt: res = std::sqrt(std::max(0.0f, a)); break;
+                        case RigMathSubOp::Lerp: res = std::lerp(a, b, std::clamp(c, 0.0f, 1.0f)); break;
+                        default: res = a; break;
+                    }
+                    if (!std::isfinite(res)) {
+                        return rollbackNonFinite("RigGraphVM MathScalar produced non-finite result");
+                    }
+                    scratch.ScalarRegs[dst] = res;
+                    break;
+                }
+                case RigGraphOpCode::MathVec3: {
+                    const glm::vec3 a = (op.SrcRegA != 0xFFFFu) ? scratch.VecRegs[op.SrcRegA] : op.VecA;
+                    const glm::vec3 b = (op.SrcRegB != 0xFFFFu) ? scratch.VecRegs[op.SrcRegB] : op.VecB;
+                    const float c = (op.SrcRegC != 0xFFFFu) ? scratch.ScalarRegs[op.SrcRegC] : op.ScalarC;
+                    glm::vec3 res = a;
+                    switch (op.MathOp) {
+                        case RigMathSubOp::Add: res = a + b; break;
+                        case RigMathSubOp::Sub: res = a - b; break;
+                        case RigMathSubOp::Mul: res = a * b; break;
+                        case RigMathSubOp::Normalize: res = SafeNormalizeVec3(a, glm::vec3(0.0f, 1.0f, 0.0f)); break;
+                        case RigMathSubOp::Cross: res = glm::cross(a, b); break;
+                        case RigMathSubOp::Lerp: res = glm::mix(a, b, std::clamp(c, 0.0f, 1.0f)); break;
+                        case RigMathSubOp::Dot: scratch.ScalarRegs[dst] = glm::dot(a, b); break;
+                        default: res = a; break;
+                    }
+                    if (!IsFiniteVec3(res)) {
+                        return rollbackNonFinite("RigGraphVM MathVec3 produced non-finite result");
+                    }
+                    scratch.VecRegs[dst] = res;
+                    break;
+                }
+                case RigGraphOpCode::MathQuat: {
+                    const glm::quat qa = (op.SrcRegA != 0xFFFFu) ? SafeNormalize(scratch.QuatRegs[op.SrcRegA]) : SafeNormalize(op.QuatA);
+                    const glm::quat qb = (op.SrcRegB != 0xFFFFu) ? SafeNormalize(scratch.QuatRegs[op.SrcRegB]) : SafeNormalize(op.QuatB);
+                    const float c = (op.SrcRegC != 0xFFFFu) ? scratch.ScalarRegs[op.SrcRegC] : op.ScalarC;
+                    glm::quat res = qa;
+                    switch (op.MathOp) {
+                        case RigMathSubOp::Mul: res = SafeNormalize(qa * qb); break;
+                        case RigMathSubOp::Slerp: res = SafeNormalize(glm::slerp(qa, qb, std::clamp(c, 0.0f, 1.0f))); break;
+                        case RigMathSubOp::Inverse: res = SafeNormalize(glm::inverse(qa)); break;
+                        case RigMathSubOp::FromAxisAngle: {
+                            const glm::vec3 axis = SafeNormalizeVec3(op.VecA, glm::vec3(0.0f, 1.0f, 0.0f));
+                            res = SafeNormalize(glm::angleAxis(op.ScalarA, axis));
+                            break;
+                        }
+                        case RigMathSubOp::Normalize:
+                        default: res = qa; break;
+                    }
+                    if (!IsFiniteQuat(res)) {
+                        return rollbackNonFinite("RigGraphVM MathQuat produced non-finite result");
+                    }
+                    scratch.QuatRegs[dst] = res;
+                    break;
+                }
+                case RigGraphOpCode::Clamp: {
+                    const float lo = std::min(op.ClampMin, op.ClampMax);
+                    const float hi = std::max(op.ClampMin, op.ClampMax);
+                    const float v = (op.SrcRegA != 0xFFFFu) ? scratch.ScalarRegs[op.SrcRegA] : op.ScalarA;
+                    scratch.ScalarRegs[dst] = std::clamp(v, lo, hi);
+                    if (op.SrcRegA != 0xFFFFu) {
+                        scratch.VecRegs[dst] = glm::clamp(scratch.VecRegs[op.SrcRegA], glm::vec3(lo), glm::vec3(hi));
+                    }
+                    break;
+                }
+                case RigGraphOpCode::Remap: {
+                    const float v = (op.SrcRegA != 0xFFFFu) ? scratch.ScalarRegs[op.SrcRegA] : op.ScalarC;
+                    const float span = op.ScalarB - op.ScalarA;
+                    const float t = (std::abs(span) > kEpsilon) ? std::clamp((v - op.ScalarA) / span, 0.0f, 1.0f) : 0.0f;
+                    scratch.ScalarRegs[dst] = std::lerp(op.ClampMin, op.ClampMax, t);
+                    break;
+                }
+                case RigGraphOpCode::CurveEval: {
+                    const int32_t cIdx = FindCurveIndex(ctx, op.TargetName);
+                    const float raw = (cIdx >= 0 && ctx.Curves && static_cast<size_t>(cIdx) < ctx.Curves->size())
+                        ? (*ctx.Curves)[static_cast<size_t>(cIdx)] : 0.0f;
+                    scratch.ScalarRegs[dst] = raw * op.Weight + op.ScalarA;
+                    break;
+                }
+                case RigGraphOpCode::WriteCurve: {
+                    const float val = (op.SrcRegA != 0xFFFFu) ? scratch.ScalarRegs[op.SrcRegA] : op.ScalarA;
+                    if (!std::isfinite(val)) {
+                        return rollbackNonFinite("RigGraphVM WriteCurve attempted non-finite value");
+                    }
+                    scratch.ScalarRegs[dst] = val;
+                    if (ctx.Curves) {
+                        const int32_t cIdx = FindCurveIndex(ctx, op.TargetName);
+                        if (cIdx >= 0 && static_cast<size_t>(cIdx) < ctx.Curves->size()) {
+                            (*ctx.Curves)[static_cast<size_t>(cIdx)] = val;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        for (size_t b = 0; b < boneCount; ++b) {
+            if (!IsFiniteTransform(ioPose.Transforms[b])) {
+                return rollbackNonFinite("RigGraphVM post-execution non-finite transform");
+            }
+        }
+        return true;
+    }
+
+} // namespace Kite

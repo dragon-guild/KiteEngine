@@ -482,6 +482,53 @@ namespace {
             return true;
         }
 
+        if (nt == "ExecuteRigGraph" || nt == "RigGraph") {
+            if (!rig) {
+                return fail("ExecuteRigGraph node '" + node.Name + "' requires a valid rig");
+            }
+            const std::shared_ptr<const RigGraphProgram>* foundRig = nullptr;
+            if (extras) {
+                if (auto it = extras->RigGraphs.find(node.TargetRef); it != extras->RigGraphs.end() && it->second) {
+                    foundRig = &it->second;
+                } else if (auto itName = extras->RigGraphs.find(node.Name); itName != extras->RigGraphs.end() && itName->second) {
+                    foundRig = &itName->second;
+                } else if (auto itCache = extras->RigGraphs.find(node.CacheName); itCache != extras->RigGraphs.end() && itCache->second) {
+                    foundRig = &itCache->second;
+                }
+            }
+            if (!foundRig || !(*foundRig)) {
+                return fail("ExecuteRigGraph node '" + node.Name + "' missing RigGraphProgram '" + node.TargetRef + "' in compile extras");
+            }
+            const auto& rg = *foundRig;
+            for (const auto& rgOp : rg->Ops) {
+                if (!rgOp.TargetName.empty() &&
+                    (rgOp.OpCode == RigGraphOpCode::CurveEval ||
+                     rgOp.OpCode == RigGraphOpCode::WriteCurve ||
+                     rgOp.OpCode == RigGraphOpCode::CorrectivePoseDriver)) {
+                    if (outProgram.CurveLookup.find(rgOp.TargetName) == outProgram.CurveLookup.end()) {
+                        const uint32_t cIdx = static_cast<uint32_t>(outProgram.CurveNames.size());
+                        outProgram.CurveLookup.emplace(rgOp.TargetName, cIdx);
+                        outProgram.CurveNames.push_back(rgOp.TargetName);
+                    }
+                }
+            }
+            const uint16_t srcReg = lookupPin({ "Input", "Pose", "Base", "" }, primaryInReg);
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+            const int32_t rgIdx = static_cast<int32_t>(outProgram.RigGraphs.size());
+            outProgram.RigGraphs.push_back(rg);
+
+            CompiledPoseOp rgPoseOp;
+            rgPoseOp.Kind = CompiledPoseOpKind::ExecuteRigGraph;
+            rgPoseOp.DstReg = dstReg;
+            rgPoseOp.SrcRegA = srcReg;
+            rgPoseOp.SrcRegB = kInvalidPoseReg;
+            rgPoseOp.DataIndex = rgIdx;
+            rgPoseOp.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(rgPoseOp);
+            outNodeReg = dstReg;
+            return true;
+        }
+
         auto mapInlineProcedural = [&](CompiledPoseOpKind& outKind, uint32_t& outMaskBit) -> bool {
             if (nt == "ApplyLocomotionWarping" || nt == "LocomotionWarping") {
                 outKind = CompiledPoseOpKind::ApplyLocomotionWarping;
@@ -674,6 +721,7 @@ namespace {
           BlendCurves(other.BlendCurves),
           ScratchGlobals(other.ScratchGlobals),
           ActiveOps(other.ActiveOps),
+          RigScratch(other.RigScratch),
           LastActiveOpCount(other.LastActiveOpCount),
           LastPrunedOpCount(other.LastPrunedOpCount),
           TrackedMemoryBytes(0) {
@@ -694,6 +742,7 @@ namespace {
         BlendCurves = other.BlendCurves;
         ScratchGlobals = other.ScratchGlobals;
         ActiveOps = other.ActiveOps;
+        RigScratch = other.RigScratch;
         LastActiveOpCount = other.LastActiveOpCount;
         LastPrunedOpCount = other.LastPrunedOpCount;
         TrackedMemoryBytes = GetMemoryUsageBytes();
@@ -709,6 +758,7 @@ namespace {
           BlendCurves(std::move(other.BlendCurves)),
           ScratchGlobals(std::move(other.ScratchGlobals)),
           ActiveOps(std::move(other.ActiveOps)),
+          RigScratch(std::move(other.RigScratch)),
           LastActiveOpCount(other.LastActiveOpCount),
           LastPrunedOpCount(other.LastPrunedOpCount),
           TrackedMemoryBytes(other.TrackedMemoryBytes) {
@@ -725,6 +775,7 @@ namespace {
         BlendCurves = std::move(other.BlendCurves);
         ScratchGlobals = std::move(other.ScratchGlobals);
         ActiveOps = std::move(other.ActiveOps);
+        RigScratch = std::move(other.RigScratch);
         LastActiveOpCount = other.LastActiveOpCount;
         LastPrunedOpCount = other.LastPrunedOpCount;
         TrackedMemoryBytes = other.TrackedMemoryBytes;
@@ -746,6 +797,7 @@ namespace {
         }
         bytes += static_cast<uint64_t>(ScratchGlobals.capacity()) * sizeof(glm::mat4);
         bytes += static_cast<uint64_t>(ActiveOps.capacity()) * sizeof(uint8_t);
+        bytes += RigScratch.GetMemoryUsageBytes();
         return bytes;
     }
 
@@ -768,6 +820,7 @@ namespace {
         }
         ScratchGlobals.resize(boneCount, glm::mat4(1.0f));
         ActiveOps.resize(opCount, 0);
+        RigScratch.EnsureCapacity(std::max<uint32_t>(1u, regCount), boneCount);
 
         const uint64_t updatedBytes = GetMemoryUsageBytes();
         if (updatedBytes != TrackedMemoryBytes) {
