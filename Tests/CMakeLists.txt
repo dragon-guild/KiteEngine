@@ -3351,6 +3351,30 @@ add_test(
 )
 set_tests_properties(KiteM55LinkedLayersAndRigVMTests PROPERTIES LABELS "m55;animation;linkedlayer;rigvm;cpu" TIMEOUT 120)
 
+add_executable(KiteM55ClosureAndShowcaseTests
+    src/Test_M55ClosureAndShowcase.cpp
+)
+target_link_libraries(KiteM55ClosureAndShowcaseTests PRIVATE Kite::Engine Kite::Cooker)
+target_compile_definitions(KiteM55ClosureAndShowcaseTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_EDITOR AND TARGET KiteEditorUI)
+    target_link_libraries(KiteM55ClosureAndShowcaseTests PRIVATE Kite::EditorUI)
+    target_compile_definitions(KiteM55ClosureAndShowcaseTests PRIVATE KITE_TEST_HAS_EDITOR_UI=1)
+endif()
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM55ClosureAndShowcaseTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM55ClosureAndShowcaseTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM55ClosureAndShowcaseTests
+    COMMAND KiteM55ClosureAndShowcaseTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM55ClosureAndShowcaseTests PROPERTIES LABELS "m55;animation;cooker;linter;showcase;cpu" TIMEOUT 180)
+
 add_executable(KiteGeometrySurfaceSteadyStateTests
     src/Test_GeometrySurfaceSteadyState.cpp
 )
