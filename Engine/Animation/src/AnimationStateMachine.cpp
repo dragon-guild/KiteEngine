@@ -461,6 +461,15 @@ namespace Kite {
         return m_Program ? m_InstanceState.DidEventsOverflow() : false;
     }
 
+    const std::vector<AnimationNotifyStateEvent>& AnimationStateMachine::GetCommittedNotifyStateEvents() const {
+        static const std::vector<AnimationNotifyStateEvent> s_Empty;
+        return m_Program ? m_InstanceState.GetCommittedNotifyStateEvents() : s_Empty;
+    }
+
+    void AnimationStateMachine::ClearCommittedNotifyStateEvents() {
+        if (m_Program) m_InstanceState.ClearCommittedNotifyStateEvents();
+    }
+
     RootMotionDelta AnimationStateMachine::ConsumeRootMotionDelta() {
         return m_Program ? m_InstanceState.ConsumeRootMotionDelta() : RootMotionDelta{};
     }

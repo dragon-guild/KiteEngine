@@ -6,6 +6,7 @@
 #include <Kite/ScenePhysicsQueries.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/PhysicsComponents.hpp>
+#include <Kite/AnimationComponents.hpp>
 #include <Kite/ScriptComponents.hpp>
 #include <Kite/VFXComponents.hpp>
 #include <Kite/SceneCommandBuffer.hpp>
@@ -907,6 +908,60 @@ namespace Kite {
             return true;
         }
         return reg.RegisterOrLoad(collectionPath) && reg.SetVector(collectionPath, name, value);
+    }
+
+    bool ScriptableEntity::RegisterAnimationNotifyStateHandler(std::function<void(const AnimationNotifyStateEvent&)> callback) {
+        if (!m_Entity || !callback) return false;
+        auto& buffer = m_Entity.HasComponent<AnimationEventBufferComponent>()
+            ? m_Entity.GetComponent<AnimationEventBufferComponent>()
+            : m_Entity.AddComponent<AnimationEventBufferComponent>();
+        buffer.NotifyStateListeners.push_back({ m_SlotID, std::move(callback) });
+        return true;
+    }
+
+    void ScriptableEntity::UnregisterAnimationNotifyStateHandlers() {
+        if (!m_Entity || !m_Entity.HasComponent<AnimationEventBufferComponent>()) return;
+        auto& listeners = m_Entity.GetComponent<AnimationEventBufferComponent>().NotifyStateListeners;
+        std::erase_if(listeners, [&](const AnimationEventBufferComponent::NotifyStateListener& l) {
+            return l.OwnerSlotID == m_SlotID;
+        });
+    }
+
+    uint64_t ScriptableEntity::MontagePlay(const std::shared_ptr<const CompiledMontage>& montage,
+                                           const std::string& startSection,
+                                           float playRate,
+                                           float blendInOverride) {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return 0;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        if (!ac.AnimatorInstance) return 0;
+        const ActionCommandResult res = ac.AnimatorInstance->MontagePlay(montage, startSection, playRate, blendInOverride);
+        return (res.Status == ActionCommandStatus::Accepted) ? res.PlaybackHandle : 0;
+    }
+
+    bool ScriptableEntity::MontageStop(uint64_t handle, float blendOutOverride) {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        if (!ac.AnimatorInstance) return false;
+        const ActionCommandResult res = ac.AnimatorInstance->MontageStop(handle, blendOutOverride);
+        return res.Status == ActionCommandStatus::Cancelled;
+    }
+
+    bool ScriptableEntity::MontageJumpToSection(uint64_t handle, const std::string& sectionName, bool inertialize) {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        return ac.AnimatorInstance ? ac.AnimatorInstance->MontageJumpToSection(handle, sectionName, inertialize) : false;
+    }
+
+    bool ScriptableEntity::MontageSetNextSection(uint64_t handle, const std::string& sectionName, const std::string& nextSectionName) {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        return ac.AnimatorInstance ? ac.AnimatorInstance->MontageSetNextSection(handle, sectionName, nextSectionName) : false;
+    }
+
+    bool ScriptableEntity::IsMontageActive(uint64_t handle) const {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        const auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        return ac.AnimatorInstance ? ac.AnimatorInstance->IsMontageActive(handle) : false;
     }
 
 }

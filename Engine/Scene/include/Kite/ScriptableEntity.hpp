@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -24,6 +25,8 @@ namespace Kite {
     class SceneCommandBuffer;
     class PhysicsScene;
     struct AnimationEventBufferComponent;
+    struct AnimationNotifyStateEvent;
+    class CompiledMontage;
 
     struct CollisionInfo {
         Entity OtherEntity;
@@ -228,6 +231,28 @@ namespace Kite {
         const TBuffer* GetAnimationEvents() const {
             return m_Entity.HasComponent<TBuffer>() ? &m_Entity.GetComponent<TBuffer>() : nullptr;
         }
+
+        template<typename TBuffer = AnimationEventBufferComponent>
+        bool HasAnimationNotifyStateEvents() const {
+            return m_Entity.HasComponent<TBuffer>() && !m_Entity.GetComponent<TBuffer>().NotifyStateEvents.empty();
+        }
+
+        template<typename TBuffer = AnimationEventBufferComponent>
+        const TBuffer* GetAnimationNotifyStateEvents() const {
+            return m_Entity.HasComponent<TBuffer>() ? &m_Entity.GetComponent<TBuffer>() : nullptr;
+        }
+
+        // Non-virtual ABI-safe Montage & NotifyState helpers (preserves vtable layout and KITE_SCRIPT_ABI_VERSION == 5)
+        KITE_API bool RegisterAnimationNotifyStateHandler(std::function<void(const AnimationNotifyStateEvent&)> callback);
+        KITE_API void UnregisterAnimationNotifyStateHandlers();
+        KITE_API uint64_t MontagePlay(const std::shared_ptr<const CompiledMontage>& montage,
+                                      const std::string& startSection = "",
+                                      float playRate = 1.0f,
+                                      float blendInOverride = -1.0f);
+        KITE_API bool MontageStop(uint64_t handle, float blendOutOverride = -1.0f);
+        KITE_API bool MontageJumpToSection(uint64_t handle, const std::string& sectionName, bool inertialize = true);
+        KITE_API bool MontageSetNextSection(uint64_t handle, const std::string& sectionName, const std::string& nextSectionName);
+        KITE_API bool IsMontageActive(uint64_t handle = 0) const;
 
         // Unified Actor State, Layer & GameplayTag Helpers
         void SetEnabled(bool enabled) { m_Entity.SetEnabled(enabled); }

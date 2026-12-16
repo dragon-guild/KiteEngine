@@ -1533,6 +1533,8 @@ namespace {
 
         m_CommittedEvents.clear();
         m_EventsOverflowed = false;
+        m_CommittedNotifyStateEvents.clear();
+        m_PendingNotifyStateEvents.clear();
         m_RootMotionDelta = {};
         m_LastRootMotionStep = {};
         m_LastRootMotionClip.reset();

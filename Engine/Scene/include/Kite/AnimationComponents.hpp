@@ -609,12 +609,20 @@ namespace Kite {
     };
 
     struct AnimationEventBufferComponent {
+        struct NotifyStateListener {
+            UUID OwnerSlotID{ 0 };
+            std::function<void(const AnimationNotifyStateEvent&)> Callback;
+        };
+
         std::vector<AnimationEventOccurrence> Events;
+        std::vector<AnimationNotifyStateEvent> NotifyStateEvents;
+        std::vector<NotifyStateListener> NotifyStateListeners;
         uint64_t TickIndex = 0;
         bool Overflowed = false;
 
         void Clear() {
             Events.clear();
+            NotifyStateEvents.clear();
             Overflowed = false;
         }
     };

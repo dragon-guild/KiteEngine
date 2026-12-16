@@ -725,12 +725,28 @@ namespace {
             for (entt::entity entityID : playableActors) {
                 auto& ac = registry.get<AnimatorComponent>(entityID);
                 const auto& events = ac.AnimatorInstance->GetCommittedEvents();
-                if (events.empty()) continue;
+                const auto& notifyStates = ac.AnimatorInstance->GetCommittedNotifyStateEvents();
+                const bool hasListeners = registry.all_of<AnimationEventBufferComponent>(entityID) &&
+                    !registry.get<AnimationEventBufferComponent>(entityID).NotifyStateListeners.empty();
+                if (events.empty() && notifyStates.empty() && !hasListeners) continue;
 
                 auto& buffer = registry.get_or_emplace<AnimationEventBufferComponent>(entityID);
                 buffer.Events = events;
+                buffer.NotifyStateEvents = notifyStates;
                 buffer.TickIndex = tickIndex;
                 buffer.Overflowed = ac.AnimatorInstance->DidEventsOverflow();
+
+                if (!buffer.NotifyStateEvents.empty() && !buffer.NotifyStateListeners.empty()) {
+                    // Snapshot listener callbacks by index so callbacks may safely unregister without invalidating iteration
+                    const size_t listenerCount = buffer.NotifyStateListeners.size();
+                    for (const auto& nsEvt : buffer.NotifyStateEvents) {
+                        for (size_t li = 0; li < listenerCount && li < buffer.NotifyStateListeners.size(); ++li) {
+                            if (buffer.NotifyStateListeners[li].Callback) {
+                                buffer.NotifyStateListeners[li].Callback(nsEvt);
+                            }
+                        }
+                    }
+                }
 
                 if (ac.AllowSceneEventDispatch && runtimeScene && !runtimeScene->IsPreviewScene()) {
                     const UUID senderUUID = registry.all_of<IDComponent>(entityID)
@@ -748,6 +764,24 @@ namespace {
                             se.Payload = static_cast<i64>(evt.IntParam);
                         } else if (evt.FloatParam != 0.0f) {
                             se.Payload = static_cast<double>(evt.FloatParam);
+                        }
+                        runtimeScene->GetEventBus().Publish(std::move(se));
+                    }
+                    for (const auto& nsEvt : buffer.NotifyStateEvents) {
+                        if (nsEvt.NotifyName.empty()) continue;
+                        SceneEvent se;
+                        const char* prefix = "AnimNotifyBegin:";
+                        if (nsEvt.Phase == AnimationNotifyStatePhase::Tick) prefix = "AnimNotifyTick:";
+                        else if (nsEvt.Phase == AnimationNotifyStatePhase::End) prefix = "AnimNotifyEnd:";
+                        se.Name = std::string(prefix) + nsEvt.NotifyName;
+                        se.SenderUUID = senderUUID;
+                        se.TargetUUID = senderUUID;
+                        if (!nsEvt.StringParam.empty()) {
+                            se.Payload = nsEvt.StringParam;
+                        } else if (nsEvt.IntParam != 0) {
+                            se.Payload = static_cast<i64>(nsEvt.IntParam);
+                        } else if (nsEvt.FloatParam != 0.0f) {
+                            se.Payload = static_cast<double>(nsEvt.FloatParam);
                         }
                         runtimeScene->GetEventBus().Publish(std::move(se));
                     }

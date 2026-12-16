@@ -36,6 +36,27 @@ namespace Kite {
         bool FromAction = false;
     };
 
+    enum class AnimationNotifyStatePhase : uint8_t {
+        Begin = 0,
+        Tick = 1,
+        End = 2
+    };
+
+    struct AnimationNotifyStateEvent {
+        AnimationId NotifyId;
+        std::string NotifyName;
+        std::string MontageName;
+        std::string StringParam;
+        float FloatParam = 0.0f;
+        int32_t IntParam = 0;
+        float Duration = 0.0f;
+        float NormalizedProgress = 0.0f;
+        uint64_t MontageHandle = 0;
+        uint32_t InstanceGeneration = 1;
+        AnimationNotifyStatePhase Phase = AnimationNotifyStatePhase::Begin;
+        bool Interrupted = false;
+    };
+
     struct RootMotionStepInfo {
         int32_t ClipIndex = -1;
         double StartTime = 0.0;
@@ -515,6 +536,8 @@ namespace Kite {
         const std::vector<AnimationEventOccurrence>& GetCommittedEvents() const { return m_CommittedEvents; }
         void ClearCommittedEvents() { m_CommittedEvents.clear(); m_EventsOverflowed = false; }
         bool DidEventsOverflow() const { return m_EventsOverflowed; }
+        const std::vector<AnimationNotifyStateEvent>& GetCommittedNotifyStateEvents() const { return m_CommittedNotifyStateEvents; }
+        void ClearCommittedNotifyStateEvents() { m_CommittedNotifyStateEvents.clear(); m_PendingNotifyStateEvents.clear(); }
         const RootMotionDelta& GetLastRootMotionDelta() const { return m_RootMotionDelta; }
         KITE_API RootMotionDelta ConsumeRootMotionDelta();
         const RootMotionStepInfo& GetLastRootMotionStepInfo() const noexcept { return m_LastRootMotionStep; }
@@ -621,6 +644,8 @@ namespace Kite {
         void InitMontageSlots();
         void ResetMontageSlots();
         void StepMontages(float fixedDt);
+        void UpdateMontageNotifyStates(MontagePlaybackInstance& slot, double prevTime, double currTime);
+        void FlushMontageNotifyStates(MontagePlaybackInstance& slot, bool interrupted, bool toPendingQueue);
         float ComputeMontageWeight(const MontagePlaybackInstance& inst) const noexcept;
         const MontagePlaybackInstance* FindActiveMontageForSlot(const std::string& slotName) const noexcept;
         void SampleMontagePoseAndCurves(const MontagePlaybackInstance& inst,
@@ -744,6 +769,8 @@ namespace Kite {
 
         std::vector<AnimationEventOccurrence> m_CommittedEvents;
         bool m_EventsOverflowed = false;
+        std::vector<AnimationNotifyStateEvent> m_CommittedNotifyStateEvents;
+        std::vector<AnimationNotifyStateEvent> m_PendingNotifyStateEvents;
         RootMotionDelta m_RootMotionDelta;
         RootMotionStepInfo m_LastRootMotionStep;
         std::shared_ptr<const AnimationClip> m_LastRootMotionClip;

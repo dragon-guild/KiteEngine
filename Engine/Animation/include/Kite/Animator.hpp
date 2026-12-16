@@ -70,6 +70,8 @@ namespace Kite {
         KITE_API const std::vector<AnimationEventOccurrence>& GetCommittedEvents() const;
         KITE_API void ClearCommittedEvents();
         KITE_API bool DidEventsOverflow() const;
+        KITE_API const std::vector<AnimationNotifyStateEvent>& GetCommittedNotifyStateEvents() const;
+        KITE_API void ClearCommittedNotifyStateEvents();
         KITE_API RootMotionDelta ConsumeRootMotionDelta();
         KITE_API const RootMotionDelta& GetLastRootMotionDelta() const;
         KITE_API const RootMotionStepInfo& GetLastRootMotionStepInfo() const noexcept;

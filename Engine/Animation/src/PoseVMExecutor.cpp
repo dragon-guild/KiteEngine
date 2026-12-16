@@ -811,6 +811,8 @@ namespace {
 
         m_CommittedEvents.clear();
         m_EventsOverflowed = false;
+        m_CommittedNotifyStateEvents = std::move(m_PendingNotifyStateEvents);
+        m_PendingNotifyStateEvents.clear();
         m_RootMotionDelta = {};
         m_LastRootMotionStep = {};
         m_LastRootMotionClip.reset();

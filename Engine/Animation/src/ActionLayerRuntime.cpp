@@ -21,6 +21,8 @@ namespace Kite {
         m_RuntimeRetargetStates.clear();
         m_CommittedEvents.clear();
         m_EventsOverflowed = false;
+        m_CommittedNotifyStateEvents.clear();
+        m_PendingNotifyStateEvents.clear();
         m_RootMotionDelta = {};
         m_LastRootMotionStep = {};
         m_LastRootMotionClip.reset();
@@ -60,6 +62,8 @@ namespace Kite {
         m_GlobalMatrices.assign(boneCount, glm::mat4(1.0f));
         m_SkinningMatrices.assign(boneCount, glm::mat4(1.0f));
         m_CommittedEvents.reserve(MaxQueuedEventsPerTick);
+        m_CommittedNotifyStateEvents.clear();
+        m_PendingNotifyStateEvents.clear();
 
         auto initInertializer = [&](InertializerState& in) {
             in.Active = false;
@@ -214,6 +218,8 @@ namespace Kite {
 
         m_CommittedEvents.clear();
         m_EventsOverflowed = false;
+        m_CommittedNotifyStateEvents.clear();
+        m_PendingNotifyStateEvents.clear();
         m_RootMotionDelta = {};
         m_LastRootMotionStep = {};
         m_LastRootMotionClip.reset();
@@ -948,6 +954,7 @@ namespace Kite {
         const bool preempting = targetSlot->Active;
         float prevWeight = 0.0f;
         if (preempting && targetSlot->Montage && m_Program->Rig) {
+            FlushMontageNotifyStates(*targetSlot, true, true);
             prevWeight = ComputeMontageWeight(*targetSlot);
             SampleMontagePoseAndCurves(*targetSlot, static_cast<float>(targetSlot->ClipTime),
                                        &targetSlot->PrevPose,
@@ -1009,6 +1016,7 @@ namespace Kite {
         for (size_t i = 0; i < m_MontageSlots.size(); ++i) {
             auto& slot = m_MontageSlots[i];
             if (slot.Active && slot.Handle == handle && slot.Generation == m_Generation) {
+                FlushMontageNotifyStates(slot, true, true);
                 const float blendOut = (blendOutOverride >= 0.0f && std::isfinite(blendOutOverride))
                     ? blendOutOverride
                     : (slot.Montage ? slot.Montage->BlendOutSeconds : 0.0f);
@@ -1039,6 +1047,8 @@ namespace Kite {
             if (!slot.Active || slot.Handle != handle || slot.Generation != m_Generation || !slot.Montage) continue;
             const int32_t targetIdx = slot.Montage->FindSectionIndex(sectionName);
             if (targetIdx < 0) return false;
+
+            FlushMontageNotifyStates(slot, true, true);
 
             const auto& sec = slot.Montage->Sections[static_cast<size_t>(targetIdx)];
             const size_t boneCount = m_Program->Rig->GetBoneCount();
@@ -1270,6 +1280,99 @@ namespace Kite {
         m_RootMotionDelta.HasMotion = true;
     }
 
+    void AnimatorInstanceState::FlushMontageNotifyStates(MontagePlaybackInstance& slot,
+                                                         bool interrupted,
+                                                         bool toPendingQueue) {
+        if (!slot.Montage || slot.ActiveNotifyMask == 0ull) {
+            slot.ActiveNotifyMask = 0ull;
+            return;
+        }
+        auto& outQueue = toPendingQueue ? m_PendingNotifyStateEvents : m_CommittedNotifyStateEvents;
+        const size_t count = std::min<size_t>(slot.Montage->NotifyStates.size(), 64u);
+        for (size_t idx = 0; idx < count; ++idx) {
+            const uint64_t bit = 1ull << idx;
+            if ((slot.ActiveNotifyMask & bit) == 0ull) {
+                continue;
+            }
+            const auto& ns = slot.Montage->NotifyStates[idx];
+            const float dur = std::max(1e-5f, ns.EndTime - ns.StartTime);
+            const float normProg = interrupted
+                ? std::clamp(static_cast<float>(slot.ClipTime - ns.StartTime) / dur, 0.0f, 1.0f)
+                : 1.0f;
+
+            AnimationNotifyStateEvent evt;
+            evt.NotifyId = ns.Id;
+            evt.NotifyName = ns.NotifyName;
+            evt.MontageName = slot.Montage->Name;
+            evt.StringParam = ns.StringParam;
+            evt.FloatParam = ns.FloatParam;
+            evt.IntParam = ns.IntParam;
+            evt.Duration = dur;
+            evt.NormalizedProgress = normProg;
+            evt.MontageHandle = slot.Handle;
+            evt.InstanceGeneration = slot.Generation;
+            evt.Phase = AnimationNotifyStatePhase::End;
+            evt.Interrupted = interrupted;
+            outQueue.push_back(std::move(evt));
+
+            slot.ActiveNotifyMask &= ~bit;
+        }
+    }
+
+    void AnimatorInstanceState::UpdateMontageNotifyStates(MontagePlaybackInstance& slot,
+                                                          double prevTime,
+                                                          double currTime) {
+        if (!slot.Montage || currTime < prevTime - 1e-6) {
+            return;
+        }
+        const size_t count = std::min<size_t>(slot.Montage->NotifyStates.size(), 64u);
+        for (size_t idx = 0; idx < count; ++idx) {
+            const uint64_t bit = 1ull << idx;
+            const auto& ns = slot.Montage->NotifyStates[idx];
+            const double s = static_cast<double>(ns.StartTime);
+            const double e = static_cast<double>(ns.EndTime);
+            const float dur = std::max(1e-5f, ns.EndTime - ns.StartTime);
+            const bool wasActive = (slot.ActiveNotifyMask & bit) != 0ull;
+
+            auto emitPhase = [&](AnimationNotifyStatePhase phase, float progress) {
+                AnimationNotifyStateEvent evt;
+                evt.NotifyId = ns.Id;
+                evt.NotifyName = ns.NotifyName;
+                evt.MontageName = slot.Montage->Name;
+                evt.StringParam = ns.StringParam;
+                evt.FloatParam = ns.FloatParam;
+                evt.IntParam = ns.IntParam;
+                evt.Duration = dur;
+                evt.NormalizedProgress = std::clamp(progress, 0.0f, 1.0f);
+                evt.MontageHandle = slot.Handle;
+                evt.InstanceGeneration = slot.Generation;
+                evt.Phase = phase;
+                evt.Interrupted = false;
+                m_CommittedNotifyStateEvents.push_back(std::move(evt));
+            };
+
+            if (!wasActive) {
+                if (currTime >= s && prevTime <= e) {
+                    const float prog = static_cast<float>((currTime - s) / static_cast<double>(dur));
+                    emitPhase(AnimationNotifyStatePhase::Begin, prog);
+                    emitPhase(AnimationNotifyStatePhase::Tick, prog);
+                    if (currTime >= e - 1e-6) {
+                        emitPhase(AnimationNotifyStatePhase::End, 1.0f);
+                    } else {
+                        slot.ActiveNotifyMask |= bit;
+                    }
+                }
+            } else {
+                const float prog = static_cast<float>((currTime - s) / static_cast<double>(dur));
+                emitPhase(AnimationNotifyStatePhase::Tick, prog);
+                if (currTime >= e - 1e-6 || currTime < s - 1e-6) {
+                    emitPhase(AnimationNotifyStatePhase::End, 1.0f);
+                    slot.ActiveNotifyMask &= ~bit;
+                }
+            }
+        }
+    }
+
     void AnimatorInstanceState::StepMontages(float fixedDt) {
         if (!m_Program || !m_Program->Rig) return;
 
@@ -1308,6 +1411,7 @@ namespace Kite {
                 slot.ClipTime += static_cast<double>(fixedDt) * static_cast<double>(slot.PlayRate);
                 slot.FadeOutElapsed += fixedDt;
                 if (slot.FadeOutElapsed >= slot.BlendOutDuration) {
+                    FlushMontageNotifyStates(slot, true, false);
                     slot.Active = false;
                     slot.FadingOut = false;
                     slot.SectionInertializer.Active = false;
@@ -1321,6 +1425,7 @@ namespace Kite {
                 ++guardHops;
                 if (slot.CurrentSectionIndex < 0 ||
                     static_cast<size_t>(slot.CurrentSectionIndex) >= slot.Montage->Sections.size()) {
+                    FlushMontageNotifyStates(slot, true, false);
                     slot.Active = false;
                     break;
                 }
@@ -1334,8 +1439,10 @@ namespace Kite {
                     AccumulateMontageRootMotion(*slot.Montage, slot.ClipTime, stepAdv, sec.Loop, w);
                 }
 
+                const double prevStepTime = slot.ClipTime;
                 slot.ClipTime += stepAdv;
                 remainingAdvance -= stepAdv;
+                UpdateMontageNotifyStates(slot, prevStepTime, slot.ClipTime);
 
                 if (slot.ClipTime >= secEnd - 1e-6) {
                     const std::string& nextName = (static_cast<size_t>(slot.CurrentSectionIndex) < slot.NextSectionOverrides.size())
@@ -1344,15 +1451,22 @@ namespace Kite {
                     if (!nextName.empty()) {
                         const int32_t nextIdx = slot.Montage->FindSectionIndex(nextName);
                         if (nextIdx >= 0) {
+                            const double nextStart = static_cast<double>(slot.Montage->Sections[static_cast<size_t>(nextIdx)].StartTime);
+                            // Flush any open window when chaining backward or non-contiguously
+                            if (std::abs(nextStart - slot.ClipTime) > 1e-4) {
+                                FlushMontageNotifyStates(slot, false, false);
+                            }
                             slot.CurrentSectionIndex = nextIdx;
-                            slot.ClipTime = static_cast<double>(slot.Montage->Sections[static_cast<size_t>(nextIdx)].StartTime);
+                            slot.ClipTime = nextStart;
                             continue;
                         }
                     }
                     if (sec.Loop) {
+                        FlushMontageNotifyStates(slot, false, false);
                         slot.ClipTime = secStart;
                         continue;
                     }
+                    FlushMontageNotifyStates(slot, false, false);
                     slot.Active = false;
                     slot.SectionInertializer.Active = false;
                     break;
