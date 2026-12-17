@@ -10,6 +10,8 @@ namespace Kite {
         else if(name=="LinearClamp")policy=ShaderSamplerPolicy::LinearClamp;
         else if(name=="PointRepeat")policy=ShaderSamplerPolicy::PointRepeat;
         else if(name=="PointClamp")policy=ShaderSamplerPolicy::PointClamp;
+        else if(name=="LinearMirror")policy=ShaderSamplerPolicy::LinearMirror;
+        else if(name=="PointMirror")policy=ShaderSamplerPolicy::PointMirror;
         else return false;
         return true;
     }
@@ -25,6 +27,8 @@ namespace Kite {
             case ShaderPropertyType::Bool:           return "Bool";
             case ShaderPropertyType::Texture2D:      return "Texture2D";
             case ShaderPropertyType::Texture2DArray: return "Texture2DArray";
+            case ShaderPropertyType::TextureCube:    return "TextureCube";
+            case ShaderPropertyType::Texture3D:      return "Texture3D";
             default:                                 return "Unknown";
         }
     }
@@ -39,6 +43,8 @@ namespace Kite {
         if (str == "Bool")           return ShaderPropertyType::Bool;
         if (str == "Texture2D")      return ShaderPropertyType::Texture2D;
         if (str == "Texture2DArray") return ShaderPropertyType::Texture2DArray;
+        if (str == "TextureCube")    return ShaderPropertyType::TextureCube;
+        if (str == "Texture3D")      return ShaderPropertyType::Texture3D;
         return ShaderPropertyType::Float;
     }
 
@@ -153,8 +159,11 @@ namespace Kite {
                 ShaderPropertyDesc desc;
                 desc.Name=name;desc.DisplayName=FormatDisplayName(name);desc.Header=header;desc.Tooltip=tooltip;
                 desc.HasRange=hasRange;desc.MinValue=rangeMin;desc.MaxValue=rangeMax;
-                if(type=="Texture2D" || type=="Texture2DArray") {
-                    desc.Type=(type=="Texture2DArray")?ShaderPropertyType::Texture2DArray:ShaderPropertyType::Texture2D;
+                if(type=="Texture2D" || type=="Texture2DArray" || type=="TextureCube" || type=="Texture3D") {
+                    desc.Type = (type=="Texture2DArray") ? ShaderPropertyType::Texture2DArray
+                              : (type=="TextureCube") ? ShaderPropertyType::TextureCube
+                              : (type=="Texture3D") ? ShaderPropertyType::Texture3D
+                              : ShaderPropertyType::Texture2D;
                     desc.TextureColorSpace=textureSpace;
                     desc.SamplerName=samplerName;
                     if(!samplerName.empty())desc.SamplerPolicy=samplerPolicy;
@@ -172,7 +181,8 @@ namespace Kite {
                     if(desc.Type==ShaderPropertyType::Float)desc.DefaultFloat=std::stof(value);
                     else if(desc.Type==ShaderPropertyType::Int)desc.DefaultInt=std::stoi(value);
                     else if(desc.Type==ShaderPropertyType::Bool)desc.DefaultBool=value.find("true")!=value.npos || std::stoi(value)!=0;
-                    else if(desc.Type!=ShaderPropertyType::Texture2D && desc.Type!=ShaderPropertyType::Texture2DArray) {
+                    else if(desc.Type!=ShaderPropertyType::Texture2D && desc.Type!=ShaderPropertyType::Texture2DArray &&
+                            desc.Type!=ShaderPropertyType::TextureCube && desc.Type!=ShaderPropertyType::Texture3D) {
                         auto open=value.find('(');
                         if(open!=value.npos)value=value.substr(open+1);
                         std::vector<float> components;
@@ -215,13 +225,16 @@ namespace Kite {
                 if (resource.Type!=RHI::RHIResourceType::Texture || resource.Name=="u_BaseMap" || resource.BindCount!=1 ||
                     (resource.TextureDimension &&
                      resource.TextureDimension!=RHI::kRHITextureDimension2D &&
-                     resource.TextureDimension!=RHI::kRHITextureDimension2DArray)) continue;
+                     resource.TextureDimension!=RHI::kRHITextureDimension2DArray &&
+                     resource.TextureDimension!=RHI::kRHITextureDimensionCube &&
+                     resource.TextureDimension!=RHI::kRHITextureDimension3D)) continue;
                 ShaderPropertyDesc desc;
                 if (auto it=propIndices.find(resource.Name); it!=propIndices.end()) desc=properties[it->second];
                 desc.Name=resource.Name; desc.DisplayName=FormatDisplayName(resource.Name);
-                desc.Type=(resource.TextureDimension==RHI::kRHITextureDimension2DArray)
-                    ? ShaderPropertyType::Texture2DArray
-                    : ShaderPropertyType::Texture2D;
+                desc.Type = (resource.TextureDimension==RHI::kRHITextureDimension2DArray) ? ShaderPropertyType::Texture2DArray
+                          : (resource.TextureDimension==RHI::kRHITextureDimensionCube) ? ShaderPropertyType::TextureCube
+                          : (resource.TextureDimension==RHI::kRHITextureDimension3D) ? ShaderPropertyType::Texture3D
+                          : ShaderPropertyType::Texture2D;
                 active.push_back(desc);
             }
             return active;

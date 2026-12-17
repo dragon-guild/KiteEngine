@@ -144,11 +144,19 @@ struct GPUMaterialReliefRecord {
 #ifndef KITE_BINDLESS_CUBE_CAPACITY
 #define KITE_BINDLESS_CUBE_CAPACITY 64
 #endif
+#ifndef KITE_BINDLESS_TEX2DARRAY_CAPACITY
+#define KITE_BINDLESS_TEX2DARRAY_CAPACITY 64
+#endif
+#ifndef KITE_BINDLESS_TEX3D_CAPACITY
+#define KITE_BINDLESS_TEX3D_CAPACITY 32
+#endif
 
 StructuredBuffer<GPUBindlessMaterialRecord> g_BindlessMaterials      : register(t0, space9);
 ByteAddressBuffer                           g_MaterialGraphParamHeap : register(t1, space9);
 StructuredBuffer<GPUMaterialReliefRecord>   g_MaterialReliefRecords  : register(t2, space9);
-TextureCube                                 g_BindlessTexturesCube[KITE_BINDLESS_CUBE_CAPACITY] : register(t16, space9);
+TextureCube                                 g_BindlessTexturesCube[KITE_BINDLESS_CUBE_CAPACITY]        : register(t16, space9);
+Texture2DArray                              g_BindlessTextures2DArray[KITE_BINDLESS_TEX2DARRAY_CAPACITY] : register(t512, space9);
+Texture3D                                   g_BindlessTextures3D[KITE_BINDLESS_TEX3D_CAPACITY]         : register(t1024, space9);
 Texture2D                                   g_BindlessTextures2D[]   : register(t2048, space9);
 SamplerState                                g_BindlessSamplers[]     : register(s2600, space9);
 

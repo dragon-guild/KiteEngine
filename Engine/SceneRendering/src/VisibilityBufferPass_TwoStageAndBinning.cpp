@@ -418,6 +418,7 @@ namespace Kite {
             if (activeBudget.MaxTextures2D <= m_Space9Budget.MaxTextures2D &&
                 activeBudget.MaxTexturesCube <= m_Space9Budget.MaxTexturesCube &&
                 activeBudget.MaxTextures2DArray <= m_Space9Budget.MaxTextures2DArray &&
+                activeBudget.MaxTextures3D <= m_Space9Budget.MaxTextures3D &&
                 activeBudget.MaxSamplers <= m_Space9Budget.MaxSamplers) {
                 space9Updated = bindless.PopulateSpace9DescriptorSet(pool, slot.DeferredLightSpace9Set);
             }
@@ -426,14 +427,17 @@ namespace Kite {
             const uint32_t tex2DCount = std::max(16u, m_Space9Budget.MaxTextures2D);
             const uint32_t cubeCount = std::max(4u, m_Space9Budget.MaxTexturesCube);
             const uint32_t tex2DArrayCount = std::max(4u, m_Space9Budget.MaxTextures2DArray);
+            const uint32_t tex3DCount = std::max(4u, m_Space9Budget.MaxTextures3D);
             const uint32_t sampCount = std::max(4u, m_Space9Budget.MaxSamplers);
             auto whiteArrayTex = RHI::RHIMaterial::GetDefaultWhiteTexture2DArray();
-            if (!whiteArrayTex || !whiteArrayTex->IsValid()) {
+            auto white3DTex = RHI::RHIMaterial::GetDefaultWhiteTexture3D();
+            if (!whiteArrayTex || !whiteArrayTex->IsValid() || !white3DTex || !white3DTex->IsValid()) {
                 return false;
             }
             std::vector<nri::Descriptor*> fbTex2Ds(tex2DCount, black->GetSRV());
             std::vector<nri::Descriptor*> fbCubes(cubeCount, pref);
             std::vector<nri::Descriptor*> fbTex2DArrays(tex2DArrayCount, whiteArrayTex->GetSRV());
+            std::vector<nri::Descriptor*> fbTex3Ds(tex3DCount, white3DTex->GetSRV());
             std::vector<nri::Descriptor*> fbSamplers(sampCount, m_FallbackLinearSampler.GetNative());
             const std::array<nri::Descriptor*, 3> fbHeaps = { m_FallbackZeroUIntBuf.GetSRV(), m_FallbackZeroUIntBuf.GetSRV(), m_FallbackZeroUIntBuf.GetSRV() };
             space9Updated =
@@ -441,7 +445,8 @@ namespace Kite {
                 pool.UpdateTextureRange(slot.DeferredLightSpace9Set, 1u, 0u, fbCubes) &&
                 pool.UpdateBufferRange(slot.DeferredLightSpace9Set, 2u, 0u, fbHeaps) &&
                 pool.UpdateSamplerRange(slot.DeferredLightSpace9Set, 3u, 0u, fbSamplers) &&
-                pool.UpdateTextureRange(slot.DeferredLightSpace9Set, 4u, 0u, fbTex2DArrays);
+                pool.UpdateTextureRange(slot.DeferredLightSpace9Set, 4u, 0u, fbTex2DArrays) &&
+                pool.UpdateTextureRange(slot.DeferredLightSpace9Set, 5u, 0u, fbTex3Ds);
         }
 
         if (!pool.UpdateTextureRange(slot.DeferredLightSpace2Set, 0u, 0u, dlHdrUAV) ||

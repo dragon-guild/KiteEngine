@@ -9,6 +9,7 @@ add_library(KiteAsset OBJECT
     src/MaterialGraphTextureObjects.cpp
     src/MaterialNodeRegistry.cpp
     src/BuiltinMaterialNodes.cpp
+    src/BuiltinMaterialSamplingNodes.cpp
     src/MaterialGraphHLSL.cpp
     src/MaterialGraphResources.cpp
     src/BuiltinMaterialLowerings.cpp

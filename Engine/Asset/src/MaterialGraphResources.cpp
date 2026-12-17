@@ -114,12 +114,16 @@ bool MaterialGraphResources::Resolve(const MaterialGraphDocument& document,const
             if(liveSymbols && std::find(liveSymbols->begin(),liveSymbols->end(),texture.TextureSymbol)==liveSymbols->end())continue;
             activeNode=texture.NodeID;activePath=texture.Path;
             if((texture.ColorSpace!="sRGB" && texture.ColorSpace!="Linear") ||
-               (texture.Sampler!="LinearRepeat" && texture.Sampler!="LinearClamp" && texture.Sampler!="PointRepeat" && texture.Sampler!="PointClamp") ||
+               !MaterialGraphInternal::IsValidMaterialSampler(texture.Sampler) ||
                (texture.Fallback!="Error" && texture.Fallback!="White" && texture.Fallback!="Black" && texture.Fallback!="FlatNormal" && texture.Fallback!="Magenta") ||
                (texture.Fallback=="FlatNormal" && texture.ColorSpace!="Linear"))Fail("MG_RESOURCE","Invalid sampling/fallback contract");
-            if ((texture.IsTextureArray || !texture.SlotName.empty()) && texture.Path.empty()) {
+            if ((texture.Dimension != MaterialTextureDimension::Texture2D || texture.IsTextureArray || !texture.SlotName.empty()) && texture.Path.empty()) {
                 ImageSourceData proceduralSource{};
-                proceduralSource.SourceKey = std::string(texture.IsTextureArray ? "procedural-array:" : "procedural-2d:") +
+                const char* procPrefix = "procedural-2d:";
+                if (texture.Dimension == MaterialTextureDimension::TextureCube) procPrefix = "procedural-cube:";
+                else if (texture.Dimension == MaterialTextureDimension::Texture3D) procPrefix = "procedural-3d:";
+                else if (texture.Dimension == MaterialTextureDimension::Texture2DArray || texture.IsTextureArray) procPrefix = "procedural-array:";
+                proceduralSource.SourceKey = std::string(procPrefix) +
                     (texture.SlotName.empty() ? texture.TextureSymbol : texture.SlotName);
                 proceduralSource.RequestKey = proceduralSource.SourceKey;
                 Field(candidate.Key, proceduralSource.SourceKey);

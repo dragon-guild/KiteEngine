@@ -30,6 +30,8 @@ namespace Kite {
     // Canonical material maps are individual, single-sample float Texture2D SRVs.
     KITE_API bool IsSurfaceTextureBinding(const RHI::RHITexture& texture);
     KITE_API bool IsSurfaceTextureArrayBinding(const RHI::RHITexture& texture);
+    KITE_API bool IsSurfaceTextureCubeBinding(const RHI::RHITexture& texture);
+    KITE_API bool IsSurfaceTexture3DBinding(const RHI::RHITexture& texture);
 
     // Canonical CPU material result shared by built-in PBR, preview, graph
     // validation and screen-space consumers. Units are documented in the M14

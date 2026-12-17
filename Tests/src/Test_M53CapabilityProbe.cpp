@@ -93,39 +93,73 @@ namespace {
 
         // 3. Sampling nodes (Cube, 2DArray, 3D, Grad)
         {
-            const bool missingSampling =
-                (builtins.Find("SampleTextureCube") == nullptr) &&
-                (builtins.Find("SampleTexture2DArray") == nullptr) &&
-                (builtins.Find("SampleTexture3D") == nullptr) &&
-                (builtins.Find("SampleTextureGrad") == nullptr);
-            if (!missingSampling) allValid = false;
+            const bool hasSampling =
+                (builtins.Find("SampleTextureCube") != nullptr) &&
+                (builtins.Find("SampleTexture2DArray") != nullptr) &&
+                (builtins.Find("SampleTexture3D") != nullptr) &&
+                (builtins.Find("SampleTextureGrad") != nullptr);
+            if (!hasSampling) allValid = false;
             probes.push_back({
                 "sampling_nodes_cube_array_3d_grad",
-                missingSampling ? "confirmed_gap" : "already_present",
+                hasSampling ? "already_present" : "confirmed_gap",
                 "S05",
-                "MaterialNodeRegistry lacks SampleTextureCube/2DArray/3D/Grad nodes"
+                hasSampling
+                    ? "SampleTextureCube, SampleTexture2DArray, SampleTexture3D and SampleTextureGrad registered with SamplerSource support"
+                    : "MaterialNodeRegistry lacks SampleTextureCube/2DArray/3D/Grad nodes"
             });
         }
 
-        // 4. space9 bindless tables and unified ParamHeap (M54 partial coverage)
+        // 4. space9 bindless tables and unified ParamHeap (S05 Texture3D + 2DArray VisBuffer)
         {
-            const bool hasM54Tables =
+            const bool hasSpace9Tex3D =
                 (RHI::kBindlessSpace9ParamHeapBaseReg == 1u) &&
                 (RHI::kBindlessSpace9TexCubeBaseReg == 16u) &&
                 (RHI::kBindlessSpace9Tex2DArrayBaseReg == 512u) &&
+                (RHI::kBindlessSpace9Tex3DBaseReg == 1024u) &&
                 (RHI::kBindlessSpace9Tex2DBaseReg == 2048u) &&
                 (RHI::kBindlessSpace9SamplerBaseReg == 2600u) &&
-                (RHI::kBindlessSpace9RangeCount == 5u);
-            const std::string hlslSrc = ReadRepoFile("Engine/Asset/src/MaterialGraphHLSL.cpp");
-            const bool optsOut2DArrayCompute = hlslSrc.find("MG_BINDLESS_TEXTURE2DARRAY") != std::string::npos;
+                (RHI::kBindlessSpace9RangeCount == 6u);
             const std::string rhiBindlessHdr = ReadRepoFile("Engine/RHI/include/Kite/RHI/RHIBindless.hpp");
-            const bool missingTex3D = rhiBindlessHdr.find("Texture3D =") == std::string::npos;
-            if (!hasM54Tables || !optsOut2DArrayCompute || !missingTex3D) allValid = false;
+            const bool hasTex3D = rhiBindlessHdr.find("Texture3D =") != std::string::npos;
+
+            // Verify SampleTexture2DArray is eligible for compute VisBuffer while TerrainSplatBlend stays opted out.
+            MaterialGraphDocument arrDoc = MaterialGraph::Create("Probe2DArrayVis");
+            arrDoc.Nodes.clear();
+            {
+                MaterialGraphNode arr{};
+                arr.ID = 1u;
+                arr.Type = "SampleTexture2DArray";
+                arr.Inputs = { { "uv", MaterialValueType::Float2, MaterialValue{ MaterialValueType::Float2, { 0.5f, 0.5f } }, {} },
+                               { "slice", MaterialValueType::Float, MaterialValue{ MaterialValueType::Float, { 0.0f } }, {} } };
+                arr.Outputs = { { "rgba", MaterialValueType::Float4, std::nullopt, {} },
+                                { "rgb", MaterialValueType::Float3, std::nullopt, {} },
+                                { "a", MaterialValueType::Float, std::nullopt, {} } };
+                arrDoc.Nodes.push_back(std::move(arr));
+
+                MaterialGraphNode out{};
+                out.ID = 2u;
+                out.Type = "PBRMasterOutput";
+                const auto* def = builtins.Find("PBRMasterOutput");
+                if (def && !def->Signatures.empty()) {
+                    for (const auto& pin : def->Signatures.front().Inputs) {
+                        out.Inputs.push_back({ pin.Name, pin.Type.value_or(MaterialValueType::Float), pin.Default, {} });
+                    }
+                }
+                arrDoc.Nodes.push_back(std::move(out));
+                arrDoc.Connections.push_back({ { 1u, "rgb" }, { 2u, "BaseColor" }, {} });
+            }
+            MaterialGraphBindlessEligibility arrElig{};
+            MaterialGraphDiagnostic arrDiag{};
+            const bool arrComputeOk = MaterialGraphHLSL::EvaluateBindlessComputeEligibility(arrDoc, arrElig, &arrDiag) && arrElig.Eligible;
+            const bool complete = hasSpace9Tex3D && hasTex3D && arrComputeOk;
+            if (!complete) allValid = false;
             probes.push_back({
                 "space9_bindless_tables_and_param_heap",
-                (hasM54Tables && missingTex3D) ? "partial" : "confirmed_gap",
+                complete ? "already_present" : "partial",
                 "S05",
-                "M54 provides ParamHeap (t1), Cube (t16), 2DArray (t512) and Texture2D (t2048) in space9; Texture3D table and compute VisBuffer 2DArray path remain absent"
+                complete
+                    ? "space9 provides ParamHeap (t1), Cube (t16), 2DArray (t512), Texture3D (t1024), Texture2D (t2048), mirror samplers, and single-sample 2DArray compute VisBuffer support"
+                    : "space9 Texture3D table or compute VisBuffer 2DArray path incomplete"
             });
         }
 

@@ -484,6 +484,8 @@ namespace Kite::Passes {
                                 case ShaderSamplerPolicy::LinearRepeat: smpIdx = RHIBindlessRegistry::SamplerLinearRepeatIndex; break;
                                 case ShaderSamplerPolicy::PointClamp:   smpIdx = RHIBindlessRegistry::SamplerPointClampIndex; break;
                                 case ShaderSamplerPolicy::PointRepeat:  smpIdx = RHIBindlessRegistry::SamplerPointRepeatIndex; break;
+                                case ShaderSamplerPolicy::LinearMirror: smpIdx = RHIBindlessRegistry::SamplerLinearMirrorIndex; break;
+                                case ShaderSamplerPolicy::PointMirror:  smpIdx = RHIBindlessRegistry::SamplerPointMirrorIndex; break;
                                 default:                                smpIdx = RHIBindlessRegistry::SamplerAniso16xIndex; break;
                             }
                             break;
@@ -860,12 +862,11 @@ namespace Kite::Passes {
             return true;
         }
         if (cacheIt != m_TextureCache.end() &&
-            cacheIt->second.Handle.IsValid() &&
-            cacheIt->second.Handle.Index >= 4u) {
+            RHIBindlessRegistry::IsNonFallbackTextureHandle(cacheIt->second.Handle)) {
             m_PendingTextureRetirements.push_back(cacheIt->second.Handle);
             cacheIt->second.Handle = {};
         }
-        const auto h = reg.RegisterTextureHandle(*tex);
+        const auto h = reg.RegisterTextureAuto(*tex);
         if (h.IsValid()) {
             m_TextureCache[tex] = { h, tex->GetSRV(), slotAndGen, m_CacheFrameCounter };
             outIdx = h.Index;

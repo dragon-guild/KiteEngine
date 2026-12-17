@@ -26,14 +26,16 @@ namespace Kite::RHI {
     inline constexpr uint32_t kBindlessSpace9MatReliefHeapBaseReg = 2u;
     inline constexpr uint32_t kBindlessSpace9TexCubeBaseReg       = 16u;
     inline constexpr uint32_t kBindlessSpace9Tex2DArrayBaseReg    = 512u;
+    inline constexpr uint32_t kBindlessSpace9Tex3DBaseReg         = 1024u;
     inline constexpr uint32_t kBindlessSpace9Tex2DBaseReg         = 2048u;
     inline constexpr uint32_t kBindlessSpace9SamplerBaseReg       = 2600u;
 
     inline constexpr uint32_t kBindlessMaxTextures2D        = 2048u;
     inline constexpr uint32_t kBindlessMaxTextures2DArray   = 256u;
     inline constexpr uint32_t kBindlessMaxTexturesCube      = 64u;
+    inline constexpr uint32_t kBindlessMaxTextures3D        = 64u;
     inline constexpr uint32_t kBindlessMaxSamplers          = 16u;
-    inline constexpr uint32_t kBindlessSpace9RangeCount     = 5u;
+    inline constexpr uint32_t kBindlessSpace9RangeCount     = 6u;
     inline constexpr uint32_t kBindlessDefaultMaxMaterials  = 8192u;
     inline constexpr uint32_t kBindlessMaxMaterials         = 16384u;
     inline constexpr uint32_t kBindlessDefaultParamHeapBytes = 1024u * 1024u;
@@ -44,7 +46,8 @@ namespace Kite::RHI {
         Sampler = 2,
         MaterialRecord = 3,
         MaterialGraphParamBlock = 4,
-        Texture2DArray = 5
+        Texture2DArray = 5,
+        Texture3D = 6
     };
 
     struct BindlessResourceHandle {
@@ -89,6 +92,7 @@ namespace Kite::RHI {
         uint32_t MaxTextures2D = 0u;
         uint32_t MaxTexturesCube = 0u;
         uint32_t MaxTextures2DArray = 0u;
+        uint32_t MaxTextures3D = 0u;
         uint32_t MaxSamplers = 0u;
         uint32_t MaxMaterials = 0u;
         bool Supported = false;
@@ -98,7 +102,8 @@ namespace Kite::RHI {
     inline uint32_t ComputeSpace9TextureDescriptorCount(const BindlessTierBudget& budget) {
         return std::max(16u, budget.MaxTextures2D) +
                std::max(4u, budget.MaxTexturesCube) +
-               std::max(4u, budget.MaxTextures2DArray);
+               std::max(4u, budget.MaxTextures2DArray) +
+               std::max(4u, budget.MaxTextures3D);
     }
 
     struct BindlessRegistryDiagnostics {
@@ -110,6 +115,7 @@ namespace Kite::RHI {
         uint32_t ActiveTextures2D = 0u;
         uint32_t ActiveTexturesCube = 0u;
         uint32_t ActiveTextures2DArray = 0u;
+        uint32_t ActiveTextures3D = 0u;
         uint32_t ActiveMaterials = 0u;
         uint32_t ActiveParamBlocks = 0u;
         uint64_t MaterialHeapUploads = 0ull;
@@ -126,6 +132,7 @@ namespace Kite::RHI {
         uint32_t MaxTextures2D = kBindlessMaxTextures2D;
         uint32_t MaxTexturesCube = kBindlessMaxTexturesCube;
         uint32_t MaxTextures2DArray = kBindlessMaxTextures2DArray;
+        uint32_t MaxTextures3D = kBindlessMaxTextures3D;
         uint32_t MaxSamplers = kBindlessMaxSamplers;
         uint32_t MaxMaterials = kBindlessDefaultMaxMaterials;
         uint32_t ParamHeapBytes = kBindlessDefaultParamHeapBytes;
@@ -150,7 +157,8 @@ namespace Kite::RHI {
                                                               uint32_t requestedCube = kBindlessMaxTexturesCube,
                                                               uint32_t requestedMaterials = kBindlessDefaultMaxMaterials,
                                                               bool forceDowngradeToTier1 = false,
-                                                              uint32_t requestedTex2DArray = kBindlessMaxTextures2DArray);
+                                                              uint32_t requestedTex2DArray = kBindlessMaxTextures2DArray,
+                                                              uint32_t requestedTex3D = kBindlessMaxTextures3D);
 
         KITE_API static void FillSpace9DescriptorRanges(const BindlessTierBudget& budget,
                                                         std::array<nri::DescriptorRangeDesc, kBindlessSpace9RangeCount>& outRanges,
@@ -198,6 +206,15 @@ namespace Kite::RHI {
         KITE_API uint32_t ResolveTexture2DArrayIndex(BindlessResourceHandle handle);
         KITE_API bool UnregisterTexture2DArrayDeferred(BindlessResourceHandle handle, RHICompletionToken inFlightToken = {});
 
+        KITE_API BindlessResourceHandle RegisterTexture3D(const RHITexture& texture);
+        KITE_API BindlessResourceHandle RegisterTexture3D(nri::Descriptor* srv);
+        KITE_API uint32_t ResolveTexture3DIndex(BindlessResourceHandle handle);
+        KITE_API bool UnregisterTexture3DDeferred(BindlessResourceHandle handle, RHICompletionToken inFlightToken = {});
+
+        KITE_API BindlessResourceHandle RegisterTextureAuto(const RHITexture& texture, bool isArrayHint = false);
+        KITE_API uint32_t ResolveTextureDomainIndex(BindlessResourceHandle handle);
+        KITE_API static bool IsNonFallbackTextureHandle(BindlessResourceHandle handle) noexcept;
+
         KITE_API BindlessResourceHandle RegisterMaterialRecord(const GPUBindlessMaterialRecord& record);
         KITE_API BindlessResourceHandle RegisterMaterialRecord(const GPUBindlessMaterialRecord& record,
                                                                const GPUMaterialReliefRecord& reliefRecord);
@@ -218,7 +235,9 @@ namespace Kite::RHI {
         KITE_API bool RecordMaterialHeapUploads(RHICommandBuffer& cmdBuffer);
 
         KITE_API void ReclaimRetiredSlots();
-        KITE_API bool PopulateSpace9DescriptorSet(RHIDescriptorPool& targetPool, nri::DescriptorSet* targetSet);
+        KITE_API bool PopulateSpace9DescriptorSet(RHIDescriptorPool& targetPool,
+                                                  nri::DescriptorSet* targetSet,
+                                                  uint32_t rangeCount = kBindlessSpace9RangeCount);
         KITE_API std::vector<nri::Descriptor*> CollectActiveTextureSRVs() const;
 
         // Access underlying descriptor resources
@@ -240,6 +259,9 @@ namespace Kite::RHI {
         static constexpr uint32_t FallbackWhite2DArrayIndex = 0u;
         static constexpr uint32_t FallbackFlatNormal2DArrayIndex = 1u;
 
+        // Pre-allocated fallback slot (Texture3D domain at `t1024, space9`)
+        static constexpr uint32_t FallbackWhite3DIndex = 0u;
+
         // Pre-allocated sampler slots (Sampler domain `s2600, space9`)
         static constexpr uint32_t SamplerAniso16xIndex = 0u;
         static constexpr uint32_t SamplerLinearClampIndex = 1u;
@@ -247,6 +269,8 @@ namespace Kite::RHI {
         static constexpr uint32_t SamplerPointClampIndex = 3u;
         static constexpr uint32_t SamplerPointRepeatIndex = 4u;
         static constexpr uint32_t SamplerTrilinearRepeatIndex = 5u;
+        static constexpr uint32_t SamplerLinearMirrorIndex = 6u;
+        static constexpr uint32_t SamplerPointMirrorIndex = 7u;
 
         uint32_t GetFallbackWhiteIndex() const { return FallbackWhiteIndex; }
         uint32_t GetFallbackFlatNormalIndex() const { return FallbackFlatNormalIndex; }
@@ -360,6 +384,8 @@ namespace Kite::RHI {
         RHISampler m_TrilinearRepeatSampler;
         RHISampler m_PointClampSampler;
         RHISampler m_PointRepeatSampler;
+        RHISampler m_LinearMirrorSampler;
+        RHISampler m_PointMirrorSampler;
 
         std::vector<TextureSlot> m_Tex2DSlots;
         std::vector<uint32_t> m_Tex2DFreeList;
@@ -369,6 +395,9 @@ namespace Kite::RHI {
 
         std::vector<TextureSlot> m_Tex2DArraySlots;
         std::vector<uint32_t> m_Tex2DArrayFreeList;
+
+        std::vector<TextureSlot> m_Tex3DSlots;
+        std::vector<uint32_t> m_Tex3DFreeList;
 
         std::vector<MaterialSlot> m_MaterialSlots;
         std::vector<uint32_t> m_MaterialFreeList;
@@ -380,6 +409,7 @@ namespace Kite::RHI {
             RHIResourceHandle MaterialHeapHandle{};
             RHIResourceHandle ParamHeapHandle{};
             RHIResourceHandle MaterialReliefHeapHandle{};
+            uint32_t RangeCount = kBindlessSpace9RangeCount;
         };
         std::unordered_map<uint64_t, PopulatedSpace9CacheEntry> m_PopulatedSpace9Sets;
         BindlessRegistryDiagnostics m_Diagnostics{};

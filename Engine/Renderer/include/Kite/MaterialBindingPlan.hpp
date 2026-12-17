@@ -84,6 +84,7 @@ namespace Kite {
         ShaderAddress Address;
         TextureRole Role = TextureRole::LinearData;
         bool IsTextureArray = false;
+        uint32_t TextureDimension = RHI::kRHITextureDimension2D;
         bool operator==(const TextureBinding& other) const = default;
     };
 
@@ -182,6 +183,7 @@ namespace Kite {
         std::shared_ptr<const RHI::RHITexture> Native;
         std::shared_ptr<const RHI::RHITexture> FallbackNative;
         bool IsTextureArray = false;
+        uint32_t TextureDimension = RHI::kRHITextureDimension2D;
         std::string SlotName;
     };
 

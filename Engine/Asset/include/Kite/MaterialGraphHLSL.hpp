@@ -32,6 +32,13 @@ namespace Kite {
         MaterialValue Default;
     };
 
+    enum class MaterialTextureDimension : uint8_t {
+        Texture2D = 0,
+        Texture2DArray = 1,
+        TextureCube = 2,
+        Texture3D = 3
+    };
+
     struct MaterialHLSLTexture {
         uint64_t NodeID = 0;
         std::string Path;
@@ -42,6 +49,8 @@ namespace Kite {
         uint32_t Binding = 0;
         std::string Fallback = "Error";
         bool IsTextureArray = false;
+        MaterialTextureDimension Dimension = MaterialTextureDimension::Texture2D;
+        std::string SamplerSource = "FromAsset";
         std::string SlotName;
         std::string ParameterName;
     };
@@ -54,6 +63,7 @@ namespace Kite {
         std::string DisplacementFunction;
         std::vector<MaterialHLSLParameter> Parameters;
         std::vector<MaterialHLSLTexture> Textures;
+        uint32_t UniqueSamplerCount = 0u;
         std::string SemanticKey;
         // Only participating definition/emitter revisions; excludes values and paths.
         std::string CompilerKey;
@@ -126,6 +136,7 @@ namespace Kite {
         bool UsesTexture2DArray = false;
         std::vector<MaterialHLSLTextureSlotSpec> TextureSlots;
         std::optional<std::string> ParameterNameProperty;
+        MaterialTextureDimension TextureDimension = MaterialTextureDimension::Texture2D;
     };
 
     // Trusted compiler extensions. Emit callbacks run synchronously; their owning

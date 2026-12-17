@@ -190,7 +190,10 @@ namespace Kite::RHI {
                 else if (bt.Opcode == 25) {
                     if (bt.Dim == 5) resType = bt.Sampled == 2 ? RHIResourceType::StorageTexture : RHIResourceType::Texture;
                     else resType = bt.Sampled == 2 ? RHIResourceType::StorageTexture : RHIResourceType::Texture;
-                    texDim = (bt.Dim == 1) ? (bt.Arrayed ? kRHITextureDimension2DArray : kRHITextureDimension2D) : 0xffffffffu;
+                    texDim = (bt.Dim == 1) ? (bt.Arrayed ? kRHITextureDimension2DArray : kRHITextureDimension2D)
+                           : (bt.Dim == 2 && !bt.Arrayed) ? kRHITextureDimension3D
+                           : (bt.Dim == 3 && !bt.Arrayed) ? kRHITextureDimensionCube
+                           : 0xffffffffu;
                 } else if (bt.Opcode == 27) {
                     resType = RHIResourceType::Texture;
                 } else if (bt.Opcode == 5341u) {
@@ -490,6 +493,10 @@ namespace Kite::RHI {
                     binding.TextureDimension = kRHITextureDimension2D;
                 } else if (bindDesc.Dimension == D3D_SRV_DIMENSION_TEXTURE2DARRAY) {
                     binding.TextureDimension = kRHITextureDimension2DArray;
+                } else if (bindDesc.Dimension == D3D_SRV_DIMENSION_TEXTURE3D) {
+                    binding.TextureDimension = kRHITextureDimension3D;
+                } else if (bindDesc.Dimension == D3D_SRV_DIMENSION_TEXTURECUBE) {
+                    binding.TextureDimension = kRHITextureDimensionCube;
                 } else {
                     binding.TextureDimension = 0xffffffffu;
                 }

@@ -159,6 +159,8 @@ namespace Kite::RHI {
     };
 
     inline constexpr uint32_t kRHITextureDimension2D = 2u;
+    inline constexpr uint32_t kRHITextureDimension3D = 3u;
+    inline constexpr uint32_t kRHITextureDimensionCube = 4u;
     inline constexpr uint32_t kRHITextureDimension2DArray = 20u;
 
     struct RHIShaderResourceBinding {

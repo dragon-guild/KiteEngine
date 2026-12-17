@@ -24,6 +24,24 @@ namespace Kite {
             desc.Format != RHI::RHITextureFormat::R64_UINT;
     }
 
+    bool IsSurfaceTextureCubeBinding(const RHI::RHITexture& texture) {
+        const auto& desc = texture.GetDesc();
+        return texture.IsValid() && texture.GetSRV() && !desc.Is3D() && desc.IsCubeMap &&
+            desc.SampleCount == 1 &&
+            desc.Format != RHI::RHITextureFormat::R32_UINT &&
+            desc.Format != RHI::RHITextureFormat::RG32_UINT &&
+            desc.Format != RHI::RHITextureFormat::R64_UINT;
+    }
+
+    bool IsSurfaceTexture3DBinding(const RHI::RHITexture& texture) {
+        const auto& desc = texture.GetDesc();
+        return texture.IsValid() && texture.GetSRV() && desc.Is3D() && !desc.IsCubeMap &&
+            desc.SampleCount == 1 &&
+            desc.Format != RHI::RHITextureFormat::R32_UINT &&
+            desc.Format != RHI::RHITextureFormat::RG32_UINT &&
+            desc.Format != RHI::RHITextureFormat::R64_UINT;
+    }
+
     RHI::RHIMaterialConstants ResolvedSurface::ToMaterialConstants() const {
         RHI::RHIMaterialConstants data;
         if (!AuthoredMaterial) return data;

@@ -792,7 +792,7 @@ namespace Kite::Passes {
                 reg.FreeMaterialGraphParamBlock(h, token);
             }
             for (const auto& h : m_PendingTextureRetirements) {
-                if (h.IsValid() && h.Index >= 4u) {
+                if (RHIBindlessRegistry::IsNonFallbackTextureHandle(h)) {
                     reg.UnregisterTextureDeferred(h, token);
                 }
             }

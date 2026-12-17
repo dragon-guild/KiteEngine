@@ -137,13 +137,33 @@ namespace {
         mix(effectiveTextureFlags); mix(textures.size());
         for (size_t i = 0; i < textures.size(); ++i) {
             const auto& texture = textures[i];
-            const bool expectArray = (i < requests.size()) ? requests[i].IsTextureArray : false;
-            const bool valid = texture && (i < requests.size()
-                ? (expectArray ? IsSurfaceTextureArrayBinding(*texture) : IsSurfaceTextureBinding(*texture))
-                : (IsSurfaceTextureBinding(*texture) || IsSurfaceTextureArrayBinding(*texture)));
+            const uint32_t expectedDim = (i < requests.size())
+                ? (requests[i].TextureDimension
+                    ? requests[i].TextureDimension
+                    : (requests[i].IsTextureArray ? RHI::kRHITextureDimension2DArray : RHI::kRHITextureDimension2D))
+                : 0u;
+            bool valid = false;
+            if (texture) {
+                if (expectedDim == RHI::kRHITextureDimensionCube) {
+                    valid = IsSurfaceTextureCubeBinding(*texture);
+                } else if (expectedDim == RHI::kRHITextureDimension3D) {
+                    valid = IsSurfaceTexture3DBinding(*texture);
+                } else if (expectedDim == RHI::kRHITextureDimension2DArray) {
+                    valid = IsSurfaceTextureArrayBinding(*texture);
+                } else if (expectedDim != 0u) {
+                    valid = IsSurfaceTextureBinding(*texture);
+                } else {
+                    valid = IsSurfaceTextureBinding(*texture) || IsSurfaceTextureArrayBinding(*texture) ||
+                            IsSurfaceTextureCubeBinding(*texture) || IsSurfaceTexture3DBinding(*texture);
+                }
+            }
             if (!valid) {
                 surface.Valid = false;
-                surface.Diagnostic = expectArray
+                surface.Diagnostic = expectedDim == RHI::kRHITextureDimensionCube
+                    ? "SURFACE_TEXTURE_INVALID: effective binding requires a live float TextureCube SRV"
+                    : expectedDim == RHI::kRHITextureDimension3D
+                    ? "SURFACE_TEXTURE_INVALID: effective binding requires a live float Texture3D SRV"
+                    : expectedDim == RHI::kRHITextureDimension2DArray
                     ? "SURFACE_TEXTURE_INVALID: effective binding requires a live float Texture2DArray SRV"
                     : "SURFACE_TEXTURE_INVALID: effective binding requires a live float Texture2D SRV";
                 return false;

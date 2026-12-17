@@ -642,6 +642,24 @@ namespace {
         return true;
     }
 
+    MaterialTextureDimension TextureDimensionFromValueType(MaterialValueType t) noexcept {
+        switch (t) {
+            case MaterialValueType::Texture2DArray: return MaterialTextureDimension::Texture2DArray;
+            case MaterialValueType::TextureCube:    return MaterialTextureDimension::TextureCube;
+            case MaterialValueType::Texture3D:      return MaterialTextureDimension::Texture3D;
+            default:                                return MaterialTextureDimension::Texture2D;
+        }
+    }
+
+    const char* HLSLTextureTypeDecl(MaterialTextureDimension dim) noexcept {
+        switch (dim) {
+            case MaterialTextureDimension::Texture2DArray: return "Texture2DArray ";
+            case MaterialTextureDimension::TextureCube:    return "TextureCube ";
+            case MaterialTextureDimension::Texture3D:      return "Texture3D ";
+            default:                                       return "Texture2D ";
+        }
+    }
+
     MaterialGraphBindlessEligibility EvaluateBindlessEligibilityFromIR(const MaterialGraphIR& ir, const MaterialHLSLRegistry& lowerings) {
         MaterialGraphBindlessEligibility elig{};
         if (ir.SurfaceType != "Opaque" && ir.SurfaceType != "Cutout" &&
@@ -681,14 +699,8 @@ namespace {
             if (hasTexObjInput) {
                 ResolvedTextureObjectInfo texObjInfo{};
                 if (ResolveTextureObjectInput(ir, node, "texture", texObjInfo, nullptr)) {
-                    std::string effectiveSampler = texObjInfo.Sampler;
-                    for (const auto& [pk, pv] : node.Properties) {
-                        if (pk == "samplerSource") {
-                            if (const auto* s = std::get_if<std::string>(&pv); s && *s != "FromAsset") {
-                                effectiveSampler = *s;
-                            }
-                        }
-                    }
+                    const std::string samplerSource = MaterialGraphInternal::FindNodeStringProp(node, "samplerSource", "FromAsset");
+                    const std::string effectiveSampler = MaterialGraphInternal::ResolveEffectiveSampler(texObjInfo.Sampler, samplerSource);
                     const std::string slotKey = std::to_string(texObjInfo.SourceNodeID) + "|" + effectiveSampler;
                     if (countedObjectSlots.insert(slotKey).second) {
                         ++texCount;
@@ -722,11 +734,11 @@ namespace {
         for (const auto& node : ir.Nodes) {
             const auto* lowering = lowerings.Find(node.Type);
             if (!lowering) continue;
-            bool usesTexArray = lowering->UsesTexture2DArray || node.Type == "TerrainSplatBlend";
+            bool usesTerrainTexArray = (node.Type == "TerrainSplatBlend");
             for (const auto& slot : lowering->TextureSlots) {
-                if (slot.IsTextureArray) usesTexArray = true;
+                if (slot.IsTextureArray) usesTerrainTexArray = true;
             }
-            if (usesTexArray) {
+            if (usesTerrainTexArray) {
                 elig.Eligible = false;
                 elig.Reason = "MG_BINDLESS_TEXTURE2DARRAY: Texture2DArray material graphs opt out of compute VisBuffer path";
                 return elig;
@@ -823,11 +835,21 @@ namespace {
         bool hasAnyTextureNode = false;
         bool hasAnyTex2DNode = false;
         bool hasAnyTex2DArrayNode = false;
+        bool hasAnyTexCubeNode = false;
+        bool hasAnyTex3DNode = false;
         bool usesNoiseHelpers = false;
         bool usesDitherHelper = false;
         bool usesSceneDepth = false;
         bool usesGrassBendMap = false;
         bool usesMaterialAttributes = false;
+        auto markTexDimUsed = [&](MaterialTextureDimension dim) {
+            switch (dim) {
+                case MaterialTextureDimension::Texture2DArray: hasAnyTex2DArrayNode = true; break;
+                case MaterialTextureDimension::TextureCube:    hasAnyTexCubeNode = true; break;
+                case MaterialTextureDimension::Texture3D:      hasAnyTex3DNode = true; break;
+                default:                                       hasAnyTex2DNode = true; break;
+            }
+        };
         for (const auto& node : ir.Nodes) {
             for (const auto& pin : node.Inputs) {
                 if (pin.Type == MaterialValueType::MaterialAttributes) usesMaterialAttributes = true;
@@ -842,9 +864,8 @@ namespace {
             if (hasTexObjInput) {
                 hasAnyTextureNode = true;
                 ResolvedTextureObjectInfo texObjInfo{};
-                if (ResolveTextureObjectInput(ir, node, "texture", texObjInfo, nullptr) &&
-                    texObjInfo.TextureType == MaterialValueType::Texture2DArray) {
-                    hasAnyTex2DArrayNode = true;
+                if (ResolveTextureObjectInput(ir, node, "texture", texObjInfo, nullptr)) {
+                    markTexDimUsed(TextureDimensionFromValueType(texObjInfo.TextureType));
                 } else {
                     hasAnyTex2DNode = true;
                 }
@@ -856,8 +877,10 @@ namespace {
                         else hasAnyTex2DNode = true;
                     }
                 } else if (l->TexturePathProperty) {
-                    if (l->UsesTexture2DArray) hasAnyTex2DArrayNode = true;
-                    else hasAnyTex2DNode = true;
+                    const MaterialTextureDimension dim = (l->TextureDimension != MaterialTextureDimension::Texture2D)
+                        ? l->TextureDimension
+                        : (l->UsesTexture2DArray ? MaterialTextureDimension::Texture2DArray : MaterialTextureDimension::Texture2D);
+                    markTexDimUsed(dim);
                 }
             }
             if (node.Type == "SimplexNoise" || node.Type == "VoronoiNoise" || node.Type == "FBM") {
@@ -920,17 +943,17 @@ namespace {
                              << "#endif\n";
             }
             if (hasAnyTextureNode || usesGrassBendMap) {
-                if (hasAnyTex2DNode || usesGrassBendMap) {
-                    declarations << "Texture2D g_BindlessTextures2D[] : register(t2048, space9);\n";
+                if (hasAnyTexCubeNode) {
+                    declarations << "TextureCube g_BindlessTexturesCube[64] : register(t16, space9);\n";
                 }
                 if (hasAnyTex2DArrayNode) {
-                    if (hasAnyTex2DNode || usesGrassBendMap) {
-                        // D3D12 SM 6.x allows at most one unbounded SRV descriptor array per space.
-                        // Bound Texture2DArray to Tier-1 safe capacity (64) when coexisting with Texture2D[] in space9.
-                        declarations << "Texture2DArray g_BindlessTextures2DArray[64] : register(t512, space9);\n";
-                    } else {
-                        declarations << "Texture2DArray g_BindlessTextures2DArray[] : register(t512, space9);\n";
-                    }
+                    declarations << "Texture2DArray g_BindlessTextures2DArray[64] : register(t512, space9);\n";
+                }
+                if (hasAnyTex3DNode) {
+                    declarations << "Texture3D g_BindlessTextures3D[32] : register(t1024, space9);\n";
+                }
+                if (hasAnyTex2DNode || usesGrassBendMap) {
+                    declarations << "Texture2D g_BindlessTextures2D[] : register(t2048, space9);\n";
                 }
                 declarations << "SamplerState g_BindlessSamplers[] : register(s2600, space9);\n";
             }
@@ -1025,6 +1048,8 @@ namespace {
                         binding,
                         slotSpec.Fallback,
                         slotSpec.IsTextureArray,
+                        slotSpec.IsTextureArray ? MaterialTextureDimension::Texture2DArray : MaterialTextureDimension::Texture2D,
+                        "FromAsset",
                         slotSpec.SlotName
                     };
                     if (emitBindlessSpace9 || emitBindlessCompute) {
@@ -1061,7 +1086,16 @@ namespace {
                 if (!ResolveTextureObjectInput(ir, node, "texture", texObjInfo, &texObjDiag)) {
                     throw texObjDiag;
                 }
-                const std::string slotKey = std::to_string(texObjInfo.SourceNodeID) + "|" + texObjInfo.Sampler;
+                const std::string samplerSource = MaterialGraphInternal::FindNodeStringProp(node, "samplerSource", "FromAsset");
+                if (!MaterialGraphInternal::IsValidSamplerSource(samplerSource)) {
+                    Fail("MG_HLSL_SAMPLER", "Unsupported samplerSource '" + samplerSource + "'", node.ID, "samplerSource");
+                }
+                const std::string effectiveSampler = MaterialGraphInternal::ResolveEffectiveSampler(texObjInfo.Sampler, samplerSource);
+                if (!MaterialGraphInternal::IsValidMaterialSampler(effectiveSampler)) {
+                    Fail("MG_HLSL_SAMPLER", "Unsupported texture sampler", node.ID, "sampler");
+                }
+                const MaterialTextureDimension texDim = TextureDimensionFromValueType(texObjInfo.TextureType);
+                const std::string slotKey = std::to_string(texObjInfo.SourceNodeID) + "|" + effectiveSampler;
                 if (auto existingIt = resolvedObjectSlots.find(slotKey); existingIt != resolvedObjectSlots.end()) {
                     texture = existingIt->second;
                     nodeTextures.emplace(node.ID, *texture);
@@ -1071,12 +1105,14 @@ namespace {
                         node.ID,
                         texObjInfo.TexturePath,
                         texObjInfo.ColorSpace,
-                        texObjInfo.Sampler,
+                        effectiveSampler,
                         "mg_t" + std::to_string(binding),
                         "mg_s" + std::to_string(binding),
                         binding,
                         texObjInfo.Fallback,
-                        texObjInfo.TextureType == MaterialValueType::Texture2DArray,
+                        texDim == MaterialTextureDimension::Texture2DArray,
+                        texDim,
+                        samplerSource,
                         {},
                         texObjInfo.ParameterName
                     };
@@ -1087,7 +1123,7 @@ namespace {
                         declarations << "// [BindlessSlot(" << binding << ")] [TextureColorSpace(" << texture->ColorSpace << ")] [TextureSampler(" << texture->SamplerSymbol << ", " << texture->Sampler << ")]\n";
                     } else {
                         declarations << "// [TextureColorSpace(" << texture->ColorSpace << ")] [TextureSampler(" << texture->SamplerSymbol << ", " << texture->Sampler << ")]\n";
-                        declarations << (texture->IsTextureArray ? "Texture2DArray " : "Texture2D ") << texture->TextureSymbol << " : register(t" << binding << ", space1);\n";
+                        declarations << HLSLTextureTypeDecl(texture->Dimension) << texture->TextureSymbol << " : register(t" << binding << ", space1);\n";
                         declarations << "SamplerState " << texture->SamplerSymbol << " : register(s" << binding << ", space1);\n";
                     }
                     source.Textures.push_back(*texture);
@@ -1100,13 +1136,29 @@ namespace {
                 if (lowering->ParameterNameProperty) {
                     paramName = StringProperty(node, *lowering->ParameterNameProperty);
                 }
-                texture = MaterialHLSLTexture{node.ID, StringProperty(node, *lowering->TexturePathProperty),
-                    StringProperty(node, lowering->ColorSpaceProperty), StringProperty(node, lowering->SamplerProperty),
-                    "mg_t" + std::to_string(binding), "mg_s" + std::to_string(binding), binding, "Error",
-                    lowering->UsesTexture2DArray, {}, std::move(paramName)};
-                if ((!texture->IsTextureArray || !texture->Path.empty()) && !MaterialGraphInternal::CanonicalAssetPath(texture->Path)) Fail("MG_HLSL_RESOURCE", "Texture lowering requires a canonical root-relative path", node.ID, *lowering->TexturePathProperty);
-                if (texture->Sampler != "LinearRepeat" && texture->Sampler != "LinearClamp" && texture->Sampler != "PointRepeat" && texture->Sampler != "PointClamp")
+                const MaterialTextureDimension texDim = (lowering->TextureDimension != MaterialTextureDimension::Texture2D)
+                    ? lowering->TextureDimension
+                    : (lowering->UsesTexture2DArray ? MaterialTextureDimension::Texture2DArray : MaterialTextureDimension::Texture2D);
+                const std::string rawSampler = StringProperty(node, lowering->SamplerProperty);
+                if (!MaterialGraphInternal::IsValidMaterialSampler(rawSampler)) {
                     Fail("MG_HLSL_SAMPLER", "Unsupported texture sampler", node.ID, lowering->SamplerProperty);
+                }
+                const std::string samplerSource = MaterialGraphInternal::FindNodeStringProp(node, "samplerSource", "FromAsset");
+                if (!MaterialGraphInternal::IsValidSamplerSource(samplerSource)) {
+                    Fail("MG_HLSL_SAMPLER", "Unsupported samplerSource '" + samplerSource + "'", node.ID, "samplerSource");
+                }
+                const std::string effectiveSampler = MaterialGraphInternal::ResolveEffectiveSampler(rawSampler, samplerSource);
+                if (!MaterialGraphInternal::IsValidMaterialSampler(effectiveSampler)) {
+                    Fail("MG_HLSL_SAMPLER", "Unsupported effective texture sampler", node.ID, lowering->SamplerProperty);
+                }
+                texture = MaterialHLSLTexture{node.ID, StringProperty(node, *lowering->TexturePathProperty),
+                    StringProperty(node, lowering->ColorSpaceProperty), effectiveSampler,
+                    "mg_t" + std::to_string(binding), "mg_s" + std::to_string(binding), binding, "Error",
+                    texDim == MaterialTextureDimension::Texture2DArray, texDim, samplerSource, {}, std::move(paramName)};
+                if ((texDim == MaterialTextureDimension::Texture2D || !texture->Path.empty()) &&
+                    !MaterialGraphInternal::CanonicalAssetPath(texture->Path)) {
+                    Fail("MG_HLSL_RESOURCE", "Texture lowering requires a canonical root-relative path", node.ID, *lowering->TexturePathProperty);
+                }
                 if (texture->ColorSpace != "sRGB" && texture->ColorSpace != "Linear") Fail("MG_HLSL_RESOURCE", "Unsupported sample color space", node.ID);
                 if (lowering->FallbackProperty) texture->Fallback = StringProperty(node,*lowering->FallbackProperty);
                 if (texture->Fallback!="Error" && texture->Fallback!="White" && texture->Fallback!="FlatNormal" && texture->Fallback!="Magenta")
@@ -1115,12 +1167,12 @@ namespace {
                     Fail("MG_HLSL_RESOURCE","FlatNormal fallback requires Linear color space",node.ID);
                 if (emitBindlessSpace9 || emitBindlessCompute) {
                     if (binding >= kMaxMaterialGraphBindlessTexturesTier2) {
-                        Fail("MG_BINDLESS_TEXTURE_LIMIT", "Bindless graph exceeded max 8 texture slots", node.ID);
+                        Fail("MG_BINDLESS_TEXTURE_LIMIT", "Bindless graph exceeded max texture slots", node.ID);
                     }
                     declarations << "// [BindlessSlot(" << binding << ")] [TextureColorSpace(" << texture->ColorSpace << ")] [TextureSampler(" << texture->SamplerSymbol << ", " << texture->Sampler << ")]\n";
                 } else {
                     declarations << "// [TextureColorSpace(" << texture->ColorSpace << ")] [TextureSampler(" << texture->SamplerSymbol << ", " << texture->Sampler << ")]\n";
-                    declarations << (texture->IsTextureArray ? "Texture2DArray " : "Texture2D ") << texture->TextureSymbol << " : register(t" << binding << ", space1);\n";
+                    declarations << HLSLTextureTypeDecl(texture->Dimension) << texture->TextureSymbol << " : register(t" << binding << ", space1);\n";
                     declarations << "SamplerState " << texture->SamplerSymbol << " : register(s" << binding << ", space1);\n";
                 }
                 source.Textures.push_back(*texture);
@@ -1788,6 +1840,17 @@ namespace {
 
         if (source.UsesRefraction) {
             function << "#ifndef KITE_GRAPH_ALLOW_REFRACTION\n#define KITE_GRAPH_ALLOW_REFRACTION 1\n#endif\n";
+        }
+        {
+            std::set<std::string> uniqueSamplers;
+            for (const auto& tex : source.Textures) {
+                if (tex.SamplerSource == "SharedWrap" || tex.SamplerSource == "SharedClamp") {
+                    uniqueSamplers.insert("Shared:" + tex.SamplerSource);
+                } else {
+                    uniqueSamplers.insert("Slot:" + std::to_string(tex.Binding) + ":" + tex.Sampler);
+                }
+            }
+            source.UniqueSamplerCount = static_cast<uint32_t>(uniqueSamplers.size());
         }
         function << "#line 1 \"mg_surface_template\"\n";
         source.Declarations = declarations.str(); source.SurfaceFunction = function.str();

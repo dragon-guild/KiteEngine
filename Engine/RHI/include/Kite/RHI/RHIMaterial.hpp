@@ -378,6 +378,7 @@ namespace Kite::RHI {
         // Static Default Textures (1x1 GPU resident fallbacks)
         KITE_API static std::shared_ptr<RHITexture> GetDefaultWhiteTexture();            // 0xFFFFFFFF (Albedo, AO)
         KITE_API static std::shared_ptr<RHITexture> GetDefaultWhiteTexture2DArray();     // 1x1x1 0xFFFFFFFF Texture2DArray fallback
+        KITE_API static std::shared_ptr<RHITexture> GetDefaultWhiteTexture3D();          // 1x1x1 0xFFFFFFFF Texture3D fallback
         KITE_API static std::shared_ptr<RHITexture> GetDefaultFlatNormalTexture();        // 0xFFFF8080 (Flat MikkTSpace normal [0, 0, 1])
         KITE_API static std::shared_ptr<RHITexture> GetDefaultFlatNormalTexture2DArray(); // 1x1x1 0xFFFF8080 Texture2DArray fallback
         KITE_API static std::shared_ptr<RHITexture> GetDefaultRoughnessTexture();         // 0xFF808080 (0.5 Roughness)

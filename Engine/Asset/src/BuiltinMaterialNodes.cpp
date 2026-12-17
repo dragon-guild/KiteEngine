@@ -418,10 +418,11 @@ namespace {
         MaterialNodeDefinition texture; texture.Type = "SampleTexture2D"; texture.Revision = 2;
         auto path = StringProperty("texturePath"); path.AssetPath = true; path.Required = false; path.DiagnosticCode = "MG_RESOURCE_PATH";
         auto space = StringProperty("colorSpace", {"sRGB", "Linear"}); space.Required = false; space.DiagnosticCode = "MG_RESOURCE";
-        auto sampler = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp"}); sampler.Required = false; sampler.DiagnosticCode = "MG_RESOURCE";
+        auto sampler = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp", "LinearMirror", "PointMirror"}); sampler.Required = false; sampler.DiagnosticCode = "MG_RESOURCE";
+        auto samplerSource = StringProperty("samplerSource", {"FromAsset", "Wrap", "Clamp", "Mirror", "SharedWrap", "SharedClamp"}); samplerSource.Required = false; samplerSource.DiagnosticCode = "MG_RESOURCE";
         auto fallback = StringProperty("fallback", {"Error", "White", "FlatNormal", "Magenta"});
         fallback.Required = false; fallback.Default = std::string("Error"); fallback.DiagnosticCode = "MG_RESOURCE";
-        texture.Properties = {std::move(path), std::move(space), std::move(sampler), std::move(fallback)};
+        texture.Properties = {std::move(path), std::move(space), std::move(sampler), std::move(samplerSource), std::move(fallback)};
         texture.Signatures = {
             {{Input("uv", Type::Float2, 0)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}},
             {{{"texture", Type::Texture2D, std::nullopt}, Input("uv", Type::Float2, 0)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}}
@@ -432,10 +433,11 @@ namespace {
         auto lodParamName = StringProperty("parameterName"); lodParamName.Required = false; lodParamName.Default = std::string("");
         auto pathLod = StringProperty("texturePath"); pathLod.AssetPath = true; pathLod.Required = false; pathLod.DiagnosticCode = "MG_RESOURCE_PATH";
         auto spaceLod = StringProperty("colorSpace", {"sRGB", "Linear"}); spaceLod.Required = false; spaceLod.DiagnosticCode = "MG_RESOURCE";
-        auto samplerLod = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp"}); samplerLod.Required = false; samplerLod.DiagnosticCode = "MG_RESOURCE";
+        auto samplerLod = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp", "LinearMirror", "PointMirror"}); samplerLod.Required = false; samplerLod.DiagnosticCode = "MG_RESOURCE";
+        auto samplerSourceLod = StringProperty("samplerSource", {"FromAsset", "Wrap", "Clamp", "Mirror", "SharedWrap", "SharedClamp"}); samplerSourceLod.Required = false; samplerSourceLod.DiagnosticCode = "MG_RESOURCE";
         auto fallbackLod = StringProperty("fallback", {"Error", "White", "FlatNormal", "Magenta"});
         fallbackLod.Required = false; fallbackLod.Default = std::string("Error"); fallbackLod.DiagnosticCode = "MG_RESOURCE";
-        textureLod.Properties = {std::move(lodParamName), std::move(pathLod), std::move(spaceLod), std::move(samplerLod), std::move(fallbackLod)};
+        textureLod.Properties = {std::move(lodParamName), std::move(pathLod), std::move(spaceLod), std::move(samplerLod), std::move(samplerSourceLod), std::move(fallbackLod)};
         textureLod.Signatures = {
             {{Input("uv", Type::Float2, 0.0f), Input("lod", Type::Float, 0.0f)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}},
             {{{"texture", Type::Texture2D, std::nullopt}, Input("uv", Type::Float2, 0.0f), Input("lod", Type::Float, 0.0f)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}}
@@ -459,7 +461,7 @@ namespace {
             objSpace.Required = false;
             objSpace.Default = std::string("sRGB");
             objSpace.DiagnosticCode = "MG_RESOURCE";
-            auto objSampler = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp"});
+            auto objSampler = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp", "LinearMirror", "PointMirror"});
             objSampler.Required = false;
             objSampler.Default = std::string("LinearRepeat");
             objSampler.DiagnosticCode = "MG_RESOURCE";
@@ -490,10 +492,11 @@ namespace {
         auto paramNameProp = StringProperty("parameterName"); paramNameProp.Required = true; paramNameProp.DiagnosticCode = "MG_PARAMETER";
         auto pathParam = StringProperty("texturePath"); pathParam.AssetPath = true; pathParam.DiagnosticCode = "MG_RESOURCE_PATH";
         auto spaceParam = StringProperty("colorSpace", {"sRGB", "Linear"}); spaceParam.DiagnosticCode = "MG_RESOURCE";
-        auto samplerParam = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp"}); samplerParam.DiagnosticCode = "MG_RESOURCE";
+        auto samplerParam = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp", "LinearMirror", "PointMirror"}); samplerParam.DiagnosticCode = "MG_RESOURCE";
+        auto samplerSourceParam = StringProperty("samplerSource", {"FromAsset", "Wrap", "Clamp", "Mirror", "SharedWrap", "SharedClamp"}); samplerSourceParam.Required = false; samplerSourceParam.DiagnosticCode = "MG_RESOURCE";
         auto fallbackParam = StringProperty("fallback", {"Error", "White", "FlatNormal", "Magenta"});
         fallbackParam.Required = false; fallbackParam.Default = std::string("Error"); fallbackParam.DiagnosticCode = "MG_RESOURCE";
-        texParam.Properties = {std::move(paramNameProp), std::move(pathParam), std::move(spaceParam), std::move(samplerParam), std::move(fallbackParam)};
+        texParam.Properties = {std::move(paramNameProp), std::move(pathParam), std::move(spaceParam), std::move(samplerParam), std::move(samplerSourceParam), std::move(fallbackParam)};
         texParam.Signatures = {{{Input("uv", Type::Float2, 0)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}}};
         Add(registry, std::move(texParam));
 
@@ -1134,7 +1137,7 @@ namespace {
     const MaterialNodeRegistry& MaterialNodeRegistry::Builtins() {
         static const MaterialNodeRegistry registry = [] {
             MaterialNodeRegistry result;
-            RegisterInputs(result); RegisterArithmetic(result); RegisterChannels(result); RegisterTexture(result); RegisterParticle(result); RegisterSurface(result); RegisterMaterialAttributes(result);
+            RegisterInputs(result); RegisterArithmetic(result); RegisterChannels(result); RegisterTexture(result); RegisterM53SamplingNodes(result); RegisterParticle(result); RegisterSurface(result); RegisterMaterialAttributes(result);
             return result;
         }();
         return registry;

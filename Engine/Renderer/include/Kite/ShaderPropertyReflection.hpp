@@ -12,7 +12,7 @@
 namespace Kite {
 
     enum class ShaderTextureColorSpace : uint8_t { Automatic, Linear, SRGB };
-    enum class ShaderSamplerPolicy : uint8_t { Default, LinearRepeat, LinearClamp, PointRepeat, PointClamp };
+    enum class ShaderSamplerPolicy : uint8_t { Default, LinearRepeat, LinearClamp, PointRepeat, PointClamp, LinearMirror, PointMirror };
     bool ParseShaderSamplerPolicy(std::string_view name, ShaderSamplerPolicy& policy);
 
     enum class ShaderPropertyType : uint8_t {
@@ -24,7 +24,9 @@ namespace Kite {
         Int,
         Bool,
         Texture2D,
-        Texture2DArray
+        Texture2DArray,
+        TextureCube,
+        Texture3D
     };
 
     const char* ShaderPropertyTypeToString(ShaderPropertyType type);

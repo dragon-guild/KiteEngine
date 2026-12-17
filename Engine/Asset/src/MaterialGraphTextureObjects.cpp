@@ -86,8 +86,7 @@ namespace {
             return SetTexObjError(outError, "MG_RESOURCE", "Unsupported texture colorSpace '" + space + "'", node.ID, "colorSpace");
         }
         const std::string sampler = samplerPtr ? *samplerPtr : std::string("LinearRepeat");
-        if (sampler != "LinearRepeat" && sampler != "LinearClamp" &&
-            sampler != "PointRepeat" && sampler != "PointClamp") {
+        if (!MaterialGraphInternal::IsValidMaterialSampler(sampler)) {
             return SetTexObjError(outError, "MG_RESOURCE", "Unsupported texture sampler '" + sampler + "'", node.ID, "sampler");
         }
         const std::string fallback = fallbackPtr ? *fallbackPtr : std::string("Error");
@@ -176,7 +175,7 @@ namespace {
                 outInfo.TextureType = outType;
                 return ValidateTextureResourceProps(
                     src,
-                    outType == MaterialValueType::Texture2DArray,
+                    outType != MaterialValueType::Texture2D,
                     src.Type == "TextureObjectParameter",
                     outInfo,
                     outError);
@@ -230,7 +229,7 @@ namespace {
                 info.TextureType = outType;
                 if (!ValidateTextureResourceProps(
                         node,
-                        outType == MaterialValueType::Texture2DArray,
+                        outType != MaterialValueType::Texture2D,
                         node.Type == "TextureObjectParameter",
                         info,
                         outError)) {

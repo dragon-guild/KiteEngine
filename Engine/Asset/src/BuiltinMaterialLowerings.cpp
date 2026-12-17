@@ -1710,6 +1710,7 @@ namespace {
             add({"NamedRerouteDeclaration", 1, 1, NamedRerouteDeclarationNode, {}, {}, {}});
             add({"NamedRerouteUsage", 1, 1, NamedRerouteUsageNode, {}, {}, {}});
             add({"PBRMasterOutput", 1, 1, Surface, {}, {}, {}});
+            RegisterM53SamplingLowerings(result);
             return result;
         }();
         return registry;

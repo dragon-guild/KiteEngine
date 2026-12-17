@@ -95,9 +95,59 @@ namespace Kite::MaterialGraphInternal {
             rest.remove_prefix(slash+1);
         }
     }
+
+    inline bool IsValidMaterialSampler(std::string_view sampler) noexcept {
+        return sampler == "LinearRepeat" || sampler == "LinearClamp" ||
+               sampler == "PointRepeat"  || sampler == "PointClamp"  ||
+               sampler == "LinearMirror" || sampler == "PointMirror";
+    }
+
+    inline bool IsValidSamplerSource(std::string_view source) noexcept {
+        return source.empty() || source == "FromAsset" ||
+               source == "Wrap" || source == "Clamp" || source == "Mirror" ||
+               source == "SharedWrap" || source == "SharedClamp";
+    }
+
+    inline std::string ResolveEffectiveSampler(std::string_view assetSampler, std::string_view samplerSource) {
+        if (samplerSource.empty() || samplerSource == "FromAsset") {
+            return std::string(assetSampler);
+        }
+        const bool isPoint = assetSampler.starts_with("Point");
+        if (samplerSource == "Wrap") {
+            return isPoint ? "PointRepeat" : "LinearRepeat";
+        }
+        if (samplerSource == "Clamp") {
+            return isPoint ? "PointClamp" : "LinearClamp";
+        }
+        if (samplerSource == "Mirror") {
+            return isPoint ? "PointMirror" : "LinearMirror";
+        }
+        if (samplerSource == "SharedWrap") {
+            return "LinearRepeat";
+        }
+        if (samplerSource == "SharedClamp") {
+            return "LinearClamp";
+        }
+        return {};
+    }
+
+    inline std::string FindNodeStringProp(const MaterialIRNode& node, std::string_view key, std::string_view fallback = {}) {
+        for (const auto& [k, v] : node.Properties) {
+            if (k == key) {
+                if (const auto* s = std::get_if<std::string>(&v)) {
+                    return *s;
+                }
+            }
+        }
+        return std::string(fallback);
+    }
 }
 
 namespace Kite {
+    class MaterialNodeRegistry;
+    class MaterialHLSLRegistry;
+    void RegisterM53SamplingNodes(MaterialNodeRegistry& registry);
+    void RegisterM53SamplingLowerings(MaterialHLSLRegistry& registry);
     struct MaterialHLSLNodeContext;
     struct MaterialHLSLNodeEmission;
     bool EmitTerrainVirtualSplatBlendHLSL(

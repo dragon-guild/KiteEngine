@@ -1,6 +1,7 @@
 #include <Kite/MaterialGraphRuntime.hpp>
 #include <Kite/MaterialSurfaceShader.hpp>
 #include <Kite/ImageTextureCache.hpp>
+#include <Kite/RHI/RHIShader.hpp>
 #include <algorithm>
 
 namespace Kite {
@@ -22,19 +23,29 @@ bool MaterialGraphRuntime::UploadNativeResources(const MaterialGraphDocument& do
         if(reflected==candidate.Program.BindingPlan.Textures.end())return fail("MG_TEXTURE_BINDING","Missing graph texture binding",&image.Binding);
         entry.Address=reflected->Address;
         entry.SlotName=image.Binding.SlotName;
-        entry.IsTextureArray=image.Binding.IsTextureArray;
+        entry.IsTextureArray=image.Binding.IsTextureArray || image.Binding.Dimension == MaterialTextureDimension::Texture2DArray;
+        switch (image.Binding.Dimension) {
+            case MaterialTextureDimension::Texture2DArray: entry.TextureDimension = RHI::kRHITextureDimension2DArray; break;
+            case MaterialTextureDimension::TextureCube:    entry.TextureDimension = RHI::kRHITextureDimensionCube; break;
+            case MaterialTextureDimension::Texture3D:      entry.TextureDimension = RHI::kRHITextureDimension3D; break;
+            default:                                       entry.TextureDimension = entry.IsTextureArray ? RHI::kRHITextureDimension2DArray : RHI::kRHITextureDimension2D; break;
+        }
         if(!entry.Key.empty() && previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch)
             for(const auto& previous:previousReady->Textures)if(previous.Key==entry.Key && previous.Texture->IsValid()){entry.Texture=previous.Texture;break;}
         if(!entry.Texture && !entry.Key.empty())for(const auto& previous:candidate.Textures)if(previous.Key==entry.Key){entry.Texture=previous.Texture;break;}
         if(!entry.Texture && !image.Source.SourceKey.empty() && image.Source.Image) {
             entry.Texture = ImageTextureCache::GetNative(image.Source);
         }
-        if(!entry.Texture && (image.Binding.IsTextureArray || !image.Binding.SlotName.empty()) &&
+        if(!entry.Texture && (entry.TextureDimension != RHI::kRHITextureDimension2D || !image.Binding.SlotName.empty()) &&
            (!image.Source.Image || image.Binding.Path.empty())) {
-            if (image.Binding.IsTextureArray) {
+            if (entry.TextureDimension == RHI::kRHITextureDimension2DArray) {
                 entry.Texture = (image.Binding.Fallback == "FlatNormal" || image.Binding.SlotName == "NormalArray")
                     ? RHI::RHIMaterial::GetDefaultFlatNormalTexture2DArray()
                     : RHI::RHIMaterial::GetDefaultWhiteTexture2DArray();
+            } else if (entry.TextureDimension == RHI::kRHITextureDimensionCube) {
+                entry.Texture = RHI::RHIMaterial::GetDefaultPrefilterCubemap();
+            } else if (entry.TextureDimension == RHI::kRHITextureDimension3D) {
+                entry.Texture = RHI::RHIMaterial::GetDefaultWhiteTexture3D();
             } else {
                 if (image.Binding.Fallback == "FlatNormal" || image.Binding.SlotName == "LayerNormalAtlas" || image.Binding.SlotName == "RVTNormalORMAtlas") {
                     entry.Texture = RHI::RHIMaterial::GetDefaultFlatNormalTexture();

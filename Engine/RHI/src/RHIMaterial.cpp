@@ -7,6 +7,7 @@ namespace Kite::RHI {
 
     static std::shared_ptr<RHITexture> s_DefaultWhite;
     static std::shared_ptr<RHITexture> s_DefaultWhiteArray;
+    static std::shared_ptr<RHITexture> s_DefaultWhite3D;
     static std::shared_ptr<RHITexture> s_DefaultFlatNormal;
     static std::shared_ptr<RHITexture> s_DefaultFlatNormalArray;
     static std::shared_ptr<RHITexture> s_DefaultRoughness;
@@ -268,6 +269,18 @@ namespace Kite::RHI {
         return DefaultTexture(s_DefaultWhiteArray, desc, {255, 255, 255, 255});
     }
 
+    std::shared_ptr<RHITexture> RHIMaterial::GetDefaultWhiteTexture3D() {
+        RHITextureDesc desc;
+        desc.Width = 1;
+        desc.Height = 1;
+        desc.Depth = 1;
+        desc.IsVolume = true;
+        desc.Format = RHITextureFormat::RGBA8_UNORM;
+        desc.Usage = RHITextureUsage::ShaderResource;
+        desc.DebugName = "RHIDefault_White3D_1x1x1";
+        return DefaultTexture(s_DefaultWhite3D, desc, {255, 255, 255, 255});
+    }
+
     std::shared_ptr<RHITexture> RHIMaterial::GetDefaultFlatNormalTexture() {
         RHITextureDesc desc; desc.Width = desc.Height = 1;
         desc.Format = RHITextureFormat::RGBA8_UNORM; desc.Usage = RHITextureUsage::ShaderResource;
@@ -357,6 +370,7 @@ namespace Kite::RHI {
     void RHIMaterial::ReleaseDefaultTextures() {
         if (s_DefaultWhite) { s_DefaultWhite->Shutdown(); s_DefaultWhite = nullptr; }
         if (s_DefaultWhiteArray) { s_DefaultWhiteArray->Shutdown(); s_DefaultWhiteArray = nullptr; }
+        if (s_DefaultWhite3D) { s_DefaultWhite3D->Shutdown(); s_DefaultWhite3D = nullptr; }
         if (s_DefaultFlatNormal) { s_DefaultFlatNormal->Shutdown(); s_DefaultFlatNormal = nullptr; }
         if (s_DefaultFlatNormalArray) { s_DefaultFlatNormalArray->Shutdown(); s_DefaultFlatNormalArray = nullptr; }
         if (s_DefaultRoughness) { s_DefaultRoughness->Shutdown(); s_DefaultRoughness = nullptr; }

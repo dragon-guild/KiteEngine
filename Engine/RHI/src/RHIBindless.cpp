@@ -24,7 +24,8 @@ namespace Kite::RHI {
                                                                    uint32_t requestedCube,
                                                                    uint32_t requestedMaterials,
                                                                    bool forceDowngradeToTier1,
-                                                                   uint32_t requestedTex2DArray) {
+                                                                   uint32_t requestedTex2DArray,
+                                                                   uint32_t requestedTex3D) {
         BindlessTierBudget out{};
         if (!caps.IsBindlessSupported || caps.BindlessTier == 0u) {
             out.Tier = 0u;
@@ -37,8 +38,9 @@ namespace Kite::RHI {
         out.Supported = true;
         if (effectiveTier <= 1u) {
             out.MaxTextures2D = std::clamp(requestedTex2D, 256u, 512u);
-            out.MaxTexturesCube = std::clamp(requestedCube, 8u, 32u);
+            out.MaxTexturesCube = std::clamp(requestedCube, 8u, kBindlessMaxTexturesCube);
             out.MaxTextures2DArray = std::clamp(requestedTex2DArray, 16u, 64u);
+            out.MaxTextures3D = std::clamp(requestedTex3D, 8u, 32u);
             // g_BindlessMaterials binds via a single t0, space9 StructuredBuffer descriptor;
             // allow >= 8192 material records across both Tier 1 and Tier 2 (`M26-A0.1`).
             out.MaxMaterials = std::clamp(requestedMaterials, 64u, kBindlessMaxMaterials);
@@ -50,6 +52,7 @@ namespace Kite::RHI {
             out.MaxTextures2D = std::clamp(requestedTex2D, 256u, kBindlessMaxTextures2D);
             out.MaxTexturesCube = std::clamp(requestedCube, 8u, kBindlessMaxTexturesCube);
             out.MaxTextures2DArray = std::clamp(requestedTex2DArray, 16u, kBindlessMaxTextures2DArray);
+            out.MaxTextures3D = std::clamp(requestedTex3D, 8u, kBindlessMaxTextures3D);
             out.MaxMaterials = std::clamp(requestedMaterials, 64u, kBindlessMaxMaterials);
             out.MaxSamplers = kBindlessMaxSamplers;
             out.Diagnostic = "BINDLESS_TIER2_READY: full space9 typed bindless tables active.";
@@ -63,7 +66,8 @@ namespace Kite::RHI {
         const uint32_t tex2DNum = std::max(16u, budget.MaxTextures2D);
         const uint32_t cubeNum = std::max(4u, budget.MaxTexturesCube);
         const uint32_t tex2DArrayNum = std::max(4u, budget.MaxTextures2DArray);
-        const uint32_t sampNum = std::max(6u, budget.MaxSamplers);
+        const uint32_t tex3DNum = std::max(4u, budget.MaxTextures3D);
+        const uint32_t sampNum = std::max(8u, budget.MaxSamplers);
 
         outRanges[0] = {};
         outRanges[0].baseRegisterIndex = kBindlessSpace9Tex2DBaseReg;
@@ -99,6 +103,13 @@ namespace Kite::RHI {
         outRanges[4].descriptorType = nri::DescriptorType::TEXTURE;
         outRanges[4].shaderStages = stageBits;
         outRanges[4].flags = nri::DescriptorRangeBits::PARTIALLY_BOUND | nri::DescriptorRangeBits::ARRAY;
+
+        outRanges[5] = {};
+        outRanges[5].baseRegisterIndex = kBindlessSpace9Tex3DBaseReg;
+        outRanges[5].descriptorNum = tex3DNum;
+        outRanges[5].descriptorType = nri::DescriptorType::TEXTURE;
+        outRanges[5].shaderStages = stageBits;
+        outRanges[5].flags = nri::DescriptorRangeBits::PARTIALLY_BOUND | nri::DescriptorRangeBits::ARRAY;
     }
 
     bool RHIBindlessRegistry::Init(uint32_t maxTextures) {
@@ -125,11 +136,13 @@ namespace Kite::RHI {
             desc.MaxTexturesCube,
             desc.MaxMaterials,
             desc.ForceTier1Downgrade,
-            desc.MaxTextures2DArray);
+            desc.MaxTextures2DArray,
+            desc.MaxTextures3D);
         if (!m_Budget.Supported) {
             m_Budget.MaxTextures2D = std::clamp(desc.MaxTextures2D, 256u, kBindlessMaxTextures2D);
             m_Budget.MaxTexturesCube = std::clamp(desc.MaxTexturesCube, 8u, kBindlessMaxTexturesCube);
             m_Budget.MaxTextures2DArray = std::clamp(desc.MaxTextures2DArray, 16u, kBindlessMaxTextures2DArray);
+            m_Budget.MaxTextures3D = std::clamp(desc.MaxTextures3D, 8u, kBindlessMaxTextures3D);
             m_Budget.MaxSamplers = kBindlessMaxSamplers;
             m_Budget.MaxMaterials = std::clamp(desc.MaxMaterials, 64u, kBindlessMaxMaterials);
         }
@@ -137,13 +150,15 @@ namespace Kite::RHI {
 
         auto fail = [this] { ReleaseResources(); return false; };
 
-        // 1. Samplers for s2600[0..5]
+        // 1. Samplers for s2600[0..7]
         if (!m_AnisoSampler.Init(RHISamplerDesc::Anisotropic16x()) ||
             !m_LinearClampSampler.Init(RHISamplerDesc::Bilinear(RHIAddressMode::ClampToEdge)) ||
             !m_TrilinearRepeatSampler.Init(RHISamplerDesc::Trilinear()) ||
             !m_LinearRepeatSampler.Init(RHISamplerDesc::Bilinear(RHIAddressMode::Repeat)) ||
             !m_PointClampSampler.Init(RHISamplerDesc::Point(RHIAddressMode::ClampToEdge)) ||
-            !m_PointRepeatSampler.Init(RHISamplerDesc::Point(RHIAddressMode::Repeat))) {
+            !m_PointRepeatSampler.Init(RHISamplerDesc::Point(RHIAddressMode::Repeat)) ||
+            !m_LinearMirrorSampler.Init(RHISamplerDesc::Bilinear(RHIAddressMode::MirroredRepeat)) ||
+            !m_PointMirrorSampler.Init(RHISamplerDesc::Point(RHIAddressMode::MirroredRepeat))) {
             KITE_CORE_ERROR("RHIBindlessRegistry: Failed to create space9 samplers!");
             return fail();
         }
@@ -204,6 +219,12 @@ namespace Kite::RHI {
         samplerPtrs[SamplerPointClampIndex] = m_PointClampSampler.GetNative();
         samplerPtrs[SamplerTrilinearRepeatIndex] = m_TrilinearRepeatSampler.GetNative();
         samplerPtrs[SamplerPointRepeatIndex] = m_PointRepeatSampler.GetNative();
+        if (samplerPtrs.size() > SamplerLinearMirrorIndex) {
+            samplerPtrs[SamplerLinearMirrorIndex] = m_LinearMirrorSampler.GetNative();
+        }
+        if (samplerPtrs.size() > SamplerPointMirrorIndex) {
+            samplerPtrs[SamplerPointMirrorIndex] = m_PointMirrorSampler.GetNative();
+        }
         if (!m_Pool.UpdateSamplerRange(m_DescriptorSet, 3u, 0u, samplerPtrs)) {
             return fail();
         }
@@ -357,6 +378,22 @@ namespace Kite::RHI {
             m_Tex2DArraySlots[i].Occupied = true;
         }
 
+        auto white3DFallback = RHIMaterial::GetDefaultWhiteTexture3D();
+        m_Tex3DSlots.assign(m_Budget.MaxTextures3D, {});
+        m_Tex3DFreeList.clear();
+        for (uint32_t i = m_Budget.MaxTextures3D - 1u; i >= 1u; --i) {
+            m_Tex3DFreeList.push_back(i);
+        }
+        if (!white3DFallback || !white3DFallback->IsValid() ||
+            !m_Pool.UpdateTexture(m_DescriptorSet, 5u, FallbackWhite3DIndex, white3DFallback->GetSRV())) {
+            return fail();
+        }
+        m_Tex3DSlots[0].SRV = white3DFallback->GetSRV();
+        m_Tex3DSlots[0].Lease = white3DFallback->AcquireLease();
+        m_Tex3DSlots[0].Generation = 1u;
+        m_Tex3DSlots[0].RefCount = 1u;
+        m_Tex3DSlots[0].Occupied = true;
+
         m_MaterialSlots.assign(m_Budget.MaxMaterials, {});
         m_MaterialSlots[0].Record = m_MaterialHeapShadow[0];
         m_MaterialSlots[0].ReliefRecord = m_MaterialReliefShadow[0];
@@ -371,6 +408,7 @@ namespace Kite::RHI {
         m_Diagnostics.ActiveTextures2D = 4u;
         m_Diagnostics.ActiveTexturesCube = 1u;
         m_Diagnostics.ActiveTextures2DArray = 2u;
+        m_Diagnostics.ActiveTextures3D = 1u;
         m_Diagnostics.ActiveMaterials = 1u;
         m_Diagnostics.HeapsDeviceLocal = true;
         m_MaterialHeapDirty = false;
@@ -392,6 +430,8 @@ namespace Kite::RHI {
         m_CubeFreeList.clear();
         m_Tex2DArraySlots.clear();
         m_Tex2DArrayFreeList.clear();
+        m_Tex3DSlots.clear();
+        m_Tex3DFreeList.clear();
         m_MaterialSlots.clear();
         m_MaterialFreeList.clear();
         m_MaterialHeapShadow.clear();
@@ -436,6 +476,8 @@ namespace Kite::RHI {
         m_TrilinearRepeatSampler.Shutdown();
         m_PointClampSampler.Shutdown();
         m_PointRepeatSampler.Shutdown();
+        m_LinearMirrorSampler.Shutdown();
+        m_PointMirrorSampler.Shutdown();
         m_DescriptorSet = nullptr;
         m_MaterialHeapDirty = false;
         m_Diagnostics = {};
@@ -590,6 +632,15 @@ namespace Kite::RHI {
     }
 
     bool RHIBindlessRegistry::UnregisterTextureDeferred(BindlessResourceHandle handle, RHICompletionToken inFlightToken) {
+        if (handle.Domain == BindlessResourceDomain::TextureCube) {
+            return UnregisterCubeTextureDeferred(handle, inFlightToken);
+        }
+        if (handle.Domain == BindlessResourceDomain::Texture2DArray) {
+            return UnregisterTexture2DArrayDeferred(handle, inFlightToken);
+        }
+        if (handle.Domain == BindlessResourceDomain::Texture3D) {
+            return UnregisterTexture3DDeferred(handle, inFlightToken);
+        }
         if (!IsInitialized() || handle.Domain != BindlessResourceDomain::Texture2D ||
             handle.Index < 4u || handle.Index >= m_Tex2DSlots.size()) {
             return false;
@@ -788,8 +839,133 @@ namespace Kite::RHI {
         return true;
     }
 
-    bool RHIBindlessRegistry::PopulateSpace9DescriptorSet(RHIDescriptorPool& targetPool, nri::DescriptorSet* targetSet) {
-        if (!IsInitialized() || !targetPool.IsValid() || !targetSet) return false;
+    BindlessResourceHandle RHIBindlessRegistry::RegisterTexture3D(nri::Descriptor* srv) {
+        if (!IsInitialized() || !srv) {
+            return { FallbackWhite3DIndex, 1u, BindlessResourceDomain::Texture3D };
+        }
+        std::lock_guard<std::mutex> lock(m_Mutex);
+        ReclaimRetiredSlotsLocked();
+        for (uint32_t i = 0u; i < static_cast<uint32_t>(m_Tex3DSlots.size()); ++i) {
+            if (m_Tex3DSlots[i].Occupied && !m_Tex3DSlots[i].PendingRetire && m_Tex3DSlots[i].SRV == srv) {
+                if (i >= 1u) {
+                    ++m_Tex3DSlots[i].RefCount;
+                }
+                return { i, m_Tex3DSlots[i].Generation, BindlessResourceDomain::Texture3D };
+            }
+        }
+        if (m_Tex3DFreeList.empty()) {
+            ++m_Diagnostics.CapacityExhaustions;
+            return { FallbackWhite3DIndex, 1u, BindlessResourceDomain::Texture3D };
+        }
+        const uint32_t idx = m_Tex3DFreeList.back();
+        if (!m_Pool.UpdateTexture(m_DescriptorSet, 5u, idx, srv)) {
+            return { FallbackWhite3DIndex, 1u, BindlessResourceDomain::Texture3D };
+        }
+        m_Tex3DFreeList.pop_back();
+        auto& slot = m_Tex3DSlots[idx];
+        slot.SRV = srv;
+        slot.Lease = RHIDevice::Get().GetResources().AcquireNative(srv);
+        slot.RefCount = 1u;
+        slot.Occupied = true;
+        slot.PendingRetire = false;
+        ++m_Diagnostics.ActiveTextures3D;
+        ++m_ResourceGeneration;
+        return { idx, slot.Generation, BindlessResourceDomain::Texture3D };
+    }
+
+    BindlessResourceHandle RHIBindlessRegistry::RegisterTexture3D(const RHITexture& texture) {
+        if (!texture.IsValid()) {
+            return { FallbackWhite3DIndex, 1u, BindlessResourceDomain::Texture3D };
+        }
+        return RegisterTexture3D(texture.GetSRV());
+    }
+
+    uint32_t RHIBindlessRegistry::ResolveTexture3DIndex(BindlessResourceHandle handle) {
+        std::lock_guard<std::mutex> lock(m_Mutex);
+        if (!m_Initialized || handle.Domain != BindlessResourceDomain::Texture3D || handle.Generation == 0u) {
+            ++m_Diagnostics.MissingHandleLookups;
+            return FallbackWhite3DIndex;
+        }
+        if (handle.Index >= m_Tex3DSlots.size() || !m_Tex3DSlots[handle.Index].Occupied ||
+            m_Tex3DSlots[handle.Index].PendingRetire ||
+            m_Tex3DSlots[handle.Index].Generation != handle.Generation ||
+            !m_Tex3DSlots[handle.Index].SRV) {
+            ++m_Diagnostics.StaleHandleLookups;
+            return FallbackWhite3DIndex;
+        }
+        return handle.Index;
+    }
+
+    bool RHIBindlessRegistry::UnregisterTexture3DDeferred(BindlessResourceHandle handle, RHICompletionToken inFlightToken) {
+        if (!IsInitialized() || handle.Domain != BindlessResourceDomain::Texture3D ||
+            handle.Index < 1u || handle.Index >= m_Tex3DSlots.size()) {
+            return false;
+        }
+        std::lock_guard<std::mutex> lock(m_Mutex);
+        TextureSlot& slot = m_Tex3DSlots[handle.Index];
+        if (!slot.Occupied || slot.Generation != handle.Generation || slot.PendingRetire) {
+            ++m_Diagnostics.StaleHandleLookups;
+            KITE_CORE_WARN("RHIBindlessRegistry: stale UnregisterTexture3DDeferred index={0} gen={1}",
+                           handle.Index, handle.Generation);
+            return false;
+        }
+        if (slot.RefCount > 1u) {
+            --slot.RefCount;
+            return true;
+        }
+        slot.RefCount = 0u;
+        slot.PendingRetire = true;
+        m_PendingRetirements.push_back({ BindlessResourceDomain::Texture3D, handle.Index, inFlightToken, std::move(slot.Lease) });
+        ++m_ResourceGeneration;
+        ReclaimRetiredSlotsLocked();
+        return true;
+    }
+
+    BindlessResourceHandle RHIBindlessRegistry::RegisterTextureAuto(const RHITexture& texture, bool isArrayHint) {
+        if (!texture.IsValid()) {
+            return {};
+        }
+        const auto& desc = texture.GetDesc();
+        if (desc.IsCubeMap) {
+            return RegisterCubeTexture(texture);
+        }
+        if (desc.Is3D()) {
+            return RegisterTexture3D(texture);
+        }
+        if (isArrayHint || desc.IsArray2D()) {
+            return RegisterTexture2DArray(texture);
+        }
+        return RegisterTextureHandle(texture);
+    }
+
+    uint32_t RHIBindlessRegistry::ResolveTextureDomainIndex(BindlessResourceHandle handle) {
+        switch (handle.Domain) {
+            case BindlessResourceDomain::Texture2D:      return ResolveTexture2DIndex(handle);
+            case BindlessResourceDomain::TextureCube:    return ResolveCubeTextureIndex(handle);
+            case BindlessResourceDomain::Texture2DArray: return ResolveTexture2DArrayIndex(handle);
+            case BindlessResourceDomain::Texture3D:      return ResolveTexture3DIndex(handle);
+            default:                                     return 0u;
+        }
+    }
+
+    bool RHIBindlessRegistry::IsNonFallbackTextureHandle(BindlessResourceHandle handle) noexcept {
+        if (!handle.IsValid()) {
+            return false;
+        }
+        switch (handle.Domain) {
+            case BindlessResourceDomain::Texture2D:      return handle.Index >= 4u;
+            case BindlessResourceDomain::Texture2DArray: return handle.Index >= (FallbackWhite2DArrayIndex + 2u);
+            case BindlessResourceDomain::TextureCube:    return handle.Index >= 1u;
+            case BindlessResourceDomain::Texture3D:      return handle.Index >= 1u;
+            default:                                     return false;
+        }
+    }
+
+    bool RHIBindlessRegistry::PopulateSpace9DescriptorSet(RHIDescriptorPool& targetPool,
+                                                          nri::DescriptorSet* targetSet,
+                                                          uint32_t rangeCount) {
+        if (!IsInitialized() || !targetPool.IsValid() || !targetSet || rangeCount < 4u) return false;
+        const uint32_t clampedRangeCount = std::min(rangeCount, kBindlessSpace9RangeCount);
         std::lock_guard<std::mutex> lock(m_Mutex);
         ReclaimRetiredSlotsLocked();
         if (!FlushMaterialHeapLocked()) return false;
@@ -808,7 +984,8 @@ namespace Kite::RHI {
                 it->second.ResourceGeneration == m_ResourceGeneration &&
                 it->second.MaterialHeapHandle == matHeapHandle &&
                 it->second.ParamHeapHandle == paramHeapHandle &&
-                it->second.MaterialReliefHeapHandle == reliefHeapHandle) {
+                it->second.MaterialReliefHeapHandle == reliefHeapHandle &&
+                it->second.RangeCount >= clampedRangeCount) {
                 return true;
             }
         }
@@ -816,8 +993,10 @@ namespace Kite::RHI {
         auto black = RHIMaterial::GetDefaultBlackTexture();
         auto cubeFallback = RHIMaterial::GetDefaultPrefilterCubemap();
         auto whiteArrayFallback = RHIMaterial::GetDefaultWhiteTexture2DArray();
+        auto white3DFallback = RHIMaterial::GetDefaultWhiteTexture3D();
         if (!black || !black->IsValid() || !cubeFallback || !cubeFallback->IsValid() ||
-            !whiteArrayFallback || !whiteArrayFallback->IsValid()) {
+            !whiteArrayFallback || !whiteArrayFallback->IsValid() ||
+            !white3DFallback || !white3DFallback->IsValid()) {
             return false;
         }
 
@@ -852,7 +1031,7 @@ namespace Kite::RHI {
             return false;
         }
 
-        const uint32_t sampCount = std::max(6u, m_Budget.MaxSamplers);
+        const uint32_t sampCount = std::max(8u, m_Budget.MaxSamplers);
         std::vector<nri::Descriptor*> samplers(sampCount, m_AnisoSampler.GetNative());
         samplers[SamplerAniso16xIndex] = m_AnisoSampler.GetNative();
         samplers[SamplerLinearClampIndex] = m_LinearClampSampler.GetNative();
@@ -860,22 +1039,39 @@ namespace Kite::RHI {
         samplers[SamplerPointClampIndex] = m_PointClampSampler.GetNative();
         samplers[SamplerTrilinearRepeatIndex] = m_TrilinearRepeatSampler.GetNative();
         samplers[SamplerPointRepeatIndex] = m_PointRepeatSampler.GetNative();
+        samplers[SamplerLinearMirrorIndex] = m_LinearMirrorSampler.GetNative();
+        samplers[SamplerPointMirrorIndex] = m_PointMirrorSampler.GetNative();
         if (!targetPool.UpdateSamplerRange(targetSet, 3u, 0u, samplers)) {
             return false;
         }
 
-        const uint32_t tex2DArrayCount = static_cast<uint32_t>(m_Tex2DArraySlots.size());
-        std::vector<nri::Descriptor*> tex2DArrays(tex2DArrayCount, whiteArrayFallback->GetSRV());
-        for (uint32_t i = 0u; i < tex2DArrayCount; ++i) {
-            if (m_Tex2DArraySlots[i].Occupied && !m_Tex2DArraySlots[i].PendingRetire && m_Tex2DArraySlots[i].SRV != nullptr) {
-                tex2DArrays[i] = m_Tex2DArraySlots[i].SRV;
+        if (clampedRangeCount >= 5u) {
+            const uint32_t tex2DArrayCount = static_cast<uint32_t>(m_Tex2DArraySlots.size());
+            std::vector<nri::Descriptor*> tex2DArrays(tex2DArrayCount, whiteArrayFallback->GetSRV());
+            for (uint32_t i = 0u; i < tex2DArrayCount; ++i) {
+                if (m_Tex2DArraySlots[i].Occupied && !m_Tex2DArraySlots[i].PendingRetire && m_Tex2DArraySlots[i].SRV != nullptr) {
+                    tex2DArrays[i] = m_Tex2DArraySlots[i].SRV;
+                }
+            }
+            if (!targetPool.UpdateTextureRange(targetSet, 4u, 0u, tex2DArrays)) {
+                return false;
             }
         }
-        if (!targetPool.UpdateTextureRange(targetSet, 4u, 0u, tex2DArrays)) {
-            return false;
+
+        if (clampedRangeCount >= 6u) {
+            const uint32_t tex3DCount = static_cast<uint32_t>(m_Tex3DSlots.size());
+            std::vector<nri::Descriptor*> tex3Ds(tex3DCount, white3DFallback->GetSRV());
+            for (uint32_t i = 0u; i < tex3DCount; ++i) {
+                if (m_Tex3DSlots[i].Occupied && !m_Tex3DSlots[i].PendingRetire && m_Tex3DSlots[i].SRV != nullptr) {
+                    tex3Ds[i] = m_Tex3DSlots[i].SRV;
+                }
+            }
+            if (!targetPool.UpdateTextureRange(targetSet, 5u, 0u, tex3Ds)) {
+                return false;
+            }
         }
 
-        m_PopulatedSpace9Sets[setKey] = { h.Epoch, m_ResourceGeneration, matHeapHandle, paramHeapHandle, reliefHeapHandle };
+        m_PopulatedSpace9Sets[setKey] = { h.Epoch, m_ResourceGeneration, matHeapHandle, paramHeapHandle, reliefHeapHandle, clampedRangeCount };
         return true;
     }
 
@@ -886,9 +1082,11 @@ namespace Kite::RHI {
         auto black = RHIMaterial::GetDefaultBlackTexture();
         auto cubeFallback = RHIMaterial::GetDefaultPrefilterCubemap();
         auto whiteArrayFallback = RHIMaterial::GetDefaultWhiteTexture2DArray();
+        auto white3DFallback = RHIMaterial::GetDefaultWhiteTexture3D();
         if (black && black->IsValid() && black->GetSRV()) srvs.push_back(black->GetSRV());
         if (cubeFallback && cubeFallback->IsValid() && cubeFallback->GetSRV()) srvs.push_back(cubeFallback->GetSRV());
         if (whiteArrayFallback && whiteArrayFallback->IsValid() && whiteArrayFallback->GetSRV()) srvs.push_back(whiteArrayFallback->GetSRV());
+        if (white3DFallback && white3DFallback->IsValid() && white3DFallback->GetSRV()) srvs.push_back(white3DFallback->GetSRV());
         for (const auto& slot : m_Tex2DSlots) {
             if (slot.Occupied && !slot.PendingRetire && slot.SRV != nullptr) {
                 srvs.push_back(slot.SRV);
@@ -900,6 +1098,11 @@ namespace Kite::RHI {
             }
         }
         for (const auto& slot : m_Tex2DArraySlots) {
+            if (slot.Occupied && !slot.PendingRetire && slot.SRV != nullptr) {
+                srvs.push_back(slot.SRV);
+            }
+        }
+        for (const auto& slot : m_Tex3DSlots) {
             if (slot.Occupied && !slot.PendingRetire && slot.SRV != nullptr) {
                 srvs.push_back(slot.SRV);
             }
@@ -920,6 +1123,7 @@ namespace Kite::RHI {
         auto black = RHIMaterial::GetDefaultBlackTexture();
         auto cubeFallback = RHIMaterial::GetDefaultPrefilterCubemap();
         auto whiteArrayFallback = RHIMaterial::GetDefaultWhiteTexture2DArray();
+        auto white3DFallback = RHIMaterial::GetDefaultWhiteTexture3D();
 
         size_t remaining = m_PendingRetirements.size();
         while (remaining-- > 0u) {
@@ -981,6 +1185,23 @@ namespace Kite::RHI {
                     ++slot.Generation;
                     if (m_Diagnostics.ActiveTextures2DArray > 2u) --m_Diagnostics.ActiveTextures2DArray;
                     m_Tex2DArrayFreeList.push_back(item.Index);
+                    ++m_Diagnostics.ReclaimedRetirements;
+                    ++m_ResourceGeneration;
+                } else {
+                    m_PendingRetirements.push_back(std::move(item));
+                }
+            } else if (item.Domain == BindlessResourceDomain::Texture3D &&
+                       item.Index >= 1u && item.Index < m_Tex3DSlots.size()) {
+                if (white3DFallback && m_Pool.UpdateTexture(m_DescriptorSet, 5u, item.Index, white3DFallback->GetSRV())) {
+                    TextureSlot& slot = m_Tex3DSlots[item.Index];
+                    slot.SRV = nullptr;
+                    slot.Lease.Reset();
+                    slot.RefCount = 0u;
+                    slot.Occupied = false;
+                    slot.PendingRetire = false;
+                    ++slot.Generation;
+                    if (m_Diagnostics.ActiveTextures3D > 1u) --m_Diagnostics.ActiveTextures3D;
+                    m_Tex3DFreeList.push_back(item.Index);
                     ++m_Diagnostics.ReclaimedRetirements;
                     ++m_ResourceGeneration;
                 } else {

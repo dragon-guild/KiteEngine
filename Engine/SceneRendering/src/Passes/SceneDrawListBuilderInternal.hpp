@@ -10,6 +10,7 @@
 #include <Kite/ShaderSurface.hpp>
 #include <Kite/UnifiedGeometryArena.hpp>
 #include <Kite/RHI/RHIBindless.hpp>
+#include <Kite/RHI/RHIShader.hpp>
 #include <algorithm>
 #include <bit>
 #include <cstring>
@@ -157,19 +158,37 @@ namespace Kite::Passes::Detail {
                     viewCtx.Diagnostics().AddFallback("capture_feedback_suppressed: dynamic cubemap material input");
                 }
                 if (!texture) {
-                    texture = request.IsTextureArray
-                        ? (request.Role == TextureRole::TangentNormal
+                    if (request.TextureDimension == RHI::kRHITextureDimensionCube) {
+                        texture = RHIMaterial::GetDefaultPrefilterCubemap();
+                    } else if (request.TextureDimension == RHI::kRHITextureDimension3D) {
+                        texture = RHIMaterial::GetDefaultWhiteTexture3D();
+                    } else if (request.IsTextureArray || request.TextureDimension == RHI::kRHITextureDimension2DArray) {
+                        texture = (request.Role == TextureRole::TangentNormal)
                             ? RHIMaterial::GetDefaultFlatNormalTexture2DArray()
-                            : RHIMaterial::GetDefaultWhiteTexture2DArray())
-                        : (request.Role == TextureRole::TangentNormal
+                            : RHIMaterial::GetDefaultWhiteTexture2DArray();
+                    } else {
+                        texture = (request.Role == TextureRole::TangentNormal)
                             ? RHIMaterial::GetDefaultFlatNormalTexture()
-                            : RHIMaterial::GetDefaultWhiteTexture());
+                            : RHIMaterial::GetDefaultWhiteTexture();
+                    }
                 }
                 if (!texture || !texture->GetSRV()) return false;
                 request.Native = texture;
                 outTextures[i] = std::move(texture);
             }
             return FinalizeSurfaceTextureBindings(surface, outTextures.first(requests.size()), requests, surface.TextureFlags);
+        }
+
+        inline uint32_t ResolveBindlessSamplerPolicyIndex(ShaderSamplerPolicy policy) noexcept {
+            switch (policy) {
+                case ShaderSamplerPolicy::LinearClamp:  return RHI::RHIBindlessRegistry::SamplerLinearClampIndex;
+                case ShaderSamplerPolicy::LinearRepeat: return RHI::RHIBindlessRegistry::SamplerLinearRepeatIndex;
+                case ShaderSamplerPolicy::PointClamp:   return RHI::RHIBindlessRegistry::SamplerPointClampIndex;
+                case ShaderSamplerPolicy::PointRepeat:  return RHI::RHIBindlessRegistry::SamplerPointRepeatIndex;
+                case ShaderSamplerPolicy::LinearMirror: return RHI::RHIBindlessRegistry::SamplerLinearMirrorIndex;
+                case ShaderSamplerPolicy::PointMirror:  return RHI::RHIBindlessRegistry::SamplerPointMirrorIndex;
+                default:                                return RHI::RHIBindlessRegistry::SamplerAniso16xIndex;
+            }
         }
 
         inline uint64_t HashTextureBindingPath(std::string_view path) noexcept {

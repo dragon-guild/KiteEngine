@@ -225,7 +225,7 @@ namespace Kite::Passes {
                 }
                 for (auto& [texPtr, entry] : m_TextureCache) {
                     (void)texPtr;
-                    if (entry.Handle.IsValid() && entry.Handle.Index >= 4u) {
+                    if (RHIBindlessRegistry::IsNonFallbackTextureHandle(entry.Handle)) {
                         reg.UnregisterTextureDeferred(entry.Handle, retirementToken);
                     }
                 }
@@ -251,7 +251,7 @@ namespace Kite::Passes {
                     }
                 }
                 for (const auto& h : m_PendingTextureRetirements) {
-                    if (h.IsValid() && h.Index >= 4u) {
+                    if (RHIBindlessRegistry::IsNonFallbackTextureHandle(h)) {
                         reg.UnregisterTextureDeferred(h, retirementToken);
                     }
                 }
@@ -625,7 +625,7 @@ namespace Kite::Passes {
                 reg.FreeMaterialGraphParamBlock(h, {});
             }
             for (const auto& h : m_PendingTextureRetirements) {
-                if (h.IsValid() && h.Index >= 4u) {
+                if (RHIBindlessRegistry::IsNonFallbackTextureHandle(h)) {
                     reg.UnregisterTextureDeferred(h, {});
                 }
             }

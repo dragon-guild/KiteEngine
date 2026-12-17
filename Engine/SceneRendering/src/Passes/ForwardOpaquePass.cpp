@@ -330,22 +330,15 @@ namespace Kite::Passes {
         {
             const uint32_t tex2DCount = std::max(16u, m_Space9Budget.MaxTextures2D);
             const uint32_t cubeCount = std::max(4u, m_Space9Budget.MaxTexturesCube);
-            const uint32_t tex2DArrayCount = std::max(4u, m_Space9Budget.MaxTextures2DArray);
             const uint32_t sampCount = std::max(4u, m_Space9Budget.MaxSamplers);
-            auto whiteArrayTex = RHIMaterial::GetDefaultWhiteTexture2DArray();
-            if (!whiteArrayTex || !whiteArrayTex->IsValid()) {
-                return false;
-            }
             std::vector<nri::Descriptor*> fbTex2Ds(tex2DCount, blackTex->GetSRV());
             std::vector<nri::Descriptor*> fbCubes(cubeCount, defaultProbePrefilter->GetSRV());
-            std::vector<nri::Descriptor*> fbTex2DArrays(tex2DArrayCount, whiteArrayTex->GetSRV());
             std::vector<nri::Descriptor*> fbSamplers(sampCount, m_AnisoSampler.GetNative());
             const std::array<nri::Descriptor*, 3> fbHeaps = { m_FallbackVSMBuffer.GetSRV(), m_FallbackVSMBuffer.GetSRV(), m_FallbackVSMBuffer.GetSRV() };
             if (!slot.DescriptorPool.UpdateTextureRange(slot.BindlessSpace9Set, 0u, 0u, fbTex2Ds) ||
                 !slot.DescriptorPool.UpdateTextureRange(slot.BindlessSpace9Set, 1u, 0u, fbCubes) ||
                 !slot.DescriptorPool.UpdateBufferRange(slot.BindlessSpace9Set, 2u, 0u, fbHeaps) ||
-                !slot.DescriptorPool.UpdateSamplerRange(slot.BindlessSpace9Set, 3u, 0u, fbSamplers) ||
-                !slot.DescriptorPool.UpdateTextureRange(slot.BindlessSpace9Set, 4u, 0u, fbTex2DArrays)) {
+                !slot.DescriptorPool.UpdateSamplerRange(slot.BindlessSpace9Set, 3u, 0u, fbSamplers)) {
                 return false;
             }
         }
@@ -608,7 +601,7 @@ namespace Kite::Passes {
             activeBudget.MaxSamplers > m_Space9Budget.MaxSamplers) {
             return true;
         }
-        return bindless.PopulateSpace9DescriptorSet(slot.DescriptorPool, slot.BindlessSpace9Set);
+        return bindless.PopulateSpace9DescriptorSet(slot.DescriptorPool, slot.BindlessSpace9Set, 4u);
     }
 
     uint32_t ForwardOpaquePass::SyncGrassBendBindlessTexture(const RenderGrassBendMapState& bendMap) {
@@ -936,7 +929,8 @@ namespace Kite::Passes {
         descriptorSets[5].rangeNum = 3;
         descriptorSets[6].registerSpace = 9;
         descriptorSets[6].ranges = s9Ranges.data();
-        descriptorSets[6].rangeNum = static_cast<uint32_t>(s9Ranges.size());
+        // ForwardPBR.hlsl only consumes space9 ranges 0..3 (2D, Cube, Heaps, Samplers); keeping rangeNum=4 stays <= 64 root DWORDs on D3D12.
+        descriptorSets[6].rangeNum = 4u;
         descriptorSets[7].registerSpace = 8;
         descriptorSets[7].ranges = &indirectInstanceRange;
         descriptorSets[7].rangeNum = 1;

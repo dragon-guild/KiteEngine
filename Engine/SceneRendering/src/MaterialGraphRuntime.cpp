@@ -676,6 +676,11 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
             for (const auto& native : generation.Textures) {
                 if (texture.Address == native.Address) {
                     texture.IsTextureArray = texture.IsTextureArray || native.IsTextureArray;
+                    if (native.TextureDimension != RHI::kRHITextureDimension2D) {
+                        texture.TextureDimension = native.TextureDimension;
+                    } else if (texture.IsTextureArray) {
+                        texture.TextureDimension = RHI::kRHITextureDimension2DArray;
+                    }
                     if (texture.SlotName.empty()) {
                         texture.SlotName = native.SlotName;
                     }

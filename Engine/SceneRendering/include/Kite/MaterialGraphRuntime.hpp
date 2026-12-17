@@ -31,6 +31,7 @@ namespace Kite {
         std::string Symbol, Key, SlotName;
         ShaderAddress Address;
         bool IsTextureArray = false;
+        uint32_t TextureDimension = RHI::kRHITextureDimension2D;
         std::shared_ptr<const RHI::RHITexture> Texture;
     };
     struct MaterialGraphNativeSampler {

@@ -337,22 +337,39 @@ namespace Kite::Passes {
                     if (tryBindless && !item.TextureRequests.empty()) {
                         auto whiteTex = RHIMaterial::GetDefaultWhiteTexture();
                         auto whiteArrayTex = RHIMaterial::GetDefaultWhiteTexture2DArray();
+                        auto prefilterCubeTex = RHIMaterial::GetDefaultPrefilterCubemap();
+                        auto white3DTex = RHIMaterial::GetDefaultWhiteTexture3D();
                         nri::Descriptor* whiteSRV = whiteTex ? whiteTex->GetSRV() : nullptr;
                         nri::Descriptor* whiteArraySRV = whiteArrayTex ? whiteArrayTex->GetSRV() : nullptr;
+                        nri::Descriptor* prefilterCubeSRV = prefilterCubeTex ? prefilterCubeTex->GetSRV() : nullptr;
+                        nri::Descriptor* white3DSRV = white3DTex ? white3DTex->GetSRV() : nullptr;
                         for (size_t ti = 0; ti < item.TextureRequests.size() && ti < 8u; ++ti) {
                             const auto& req = item.TextureRequests[ti];
                             const auto& texPtr = resolvedTextures[ti];
+                            const bool isCube = req.TextureDimension == RHI::kRHITextureDimensionCube ||
+                                                (texPtr && texPtr->IsValid() && texPtr->GetDesc().IsCubeMap);
+                            const bool is3D = req.TextureDimension == RHI::kRHITextureDimension3D ||
+                                              (texPtr && texPtr->IsValid() && texPtr->GetDesc().Is3D());
                             const bool isArray2D = req.IsTextureArray ||
+                                                   req.TextureDimension == RHI::kRHITextureDimension2DArray ||
                                                    (texPtr && texPtr->IsValid() && texPtr->GetDesc().IsArray2D());
                             const uint32_t prevExh = bindlessReg.GetDiagnostics().CapacityExhaustions;
                             const auto handle = (texPtr && texPtr->IsValid())
-                                ? (isArray2D ? bindlessReg.RegisterTexture2DArray(*texPtr)
-                                             : bindlessReg.RegisterTextureHandle(*texPtr))
+                                ? bindlessReg.RegisterTextureAuto(*texPtr, isArray2D)
                                 : RHI::BindlessResourceHandle{};
                             const uint32_t postExh = bindlessReg.GetDiagnostics().CapacityExhaustions;
-                            const bool unexpectedFallback = isArray2D
-                                ? (texPtr && texPtr->GetSRV() != whiteArraySRV && handle.Index == RHI::RHIBindlessRegistry::FallbackWhite2DArrayIndex)
-                                : (texPtr && texPtr->GetSRV() != whiteSRV && handle.Index == RHI::RHIBindlessRegistry::FallbackWhiteIndex);
+                            bool unexpectedFallback = false;
+                            if (texPtr) {
+                                if (isCube) {
+                                    unexpectedFallback = (texPtr->GetSRV() != prefilterCubeSRV && handle.Index == 0u);
+                                } else if (is3D) {
+                                    unexpectedFallback = (texPtr->GetSRV() != white3DSRV && handle.Index == RHI::RHIBindlessRegistry::FallbackWhite3DIndex);
+                                } else if (isArray2D) {
+                                    unexpectedFallback = (texPtr->GetSRV() != whiteArraySRV && handle.Index == RHI::RHIBindlessRegistry::FallbackWhite2DArrayIndex);
+                                } else {
+                                    unexpectedFallback = (texPtr->GetSRV() != whiteSRV && handle.Index == RHI::RHIBindlessRegistry::FallbackWhiteIndex);
+                                }
+                            }
                             if (!handle.IsValid() || postExh > prevExh || unexpectedFallback) {
                                 tryBindless = false;
                                 viewCtx.Diagnostics().AddFallback(
@@ -364,13 +381,7 @@ namespace Kite::Passes {
                             uint32_t smpIdx = RHI::RHIBindlessRegistry::SamplerAniso16xIndex;
                             for (const auto& sp : generation.BindingPlan.Samplers) {
                                 if (sp.Address == ShaderAddress{ 1u, req.Address.RegisterIndex }) {
-                                    switch (sp.Policy) {
-                                        case ShaderSamplerPolicy::LinearClamp:  smpIdx = RHI::RHIBindlessRegistry::SamplerLinearClampIndex; break;
-                                        case ShaderSamplerPolicy::LinearRepeat: smpIdx = RHI::RHIBindlessRegistry::SamplerLinearRepeatIndex; break;
-                                        case ShaderSamplerPolicy::PointClamp:   smpIdx = RHI::RHIBindlessRegistry::SamplerPointClampIndex; break;
-                                        case ShaderSamplerPolicy::PointRepeat:  smpIdx = RHI::RHIBindlessRegistry::SamplerPointRepeatIndex; break;
-                                        default:                                smpIdx = RHI::RHIBindlessRegistry::SamplerAniso16xIndex; break;
-                                    }
+                                    smpIdx = ResolveBindlessSamplerPolicyIndex(sp.Policy);
                                     break;
                                 }
                             }

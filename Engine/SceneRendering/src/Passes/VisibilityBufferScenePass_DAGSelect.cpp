@@ -530,6 +530,8 @@ namespace Kite::Passes {
                                 case ShaderSamplerPolicy::LinearRepeat: smpIdx = RHIBindlessRegistry::SamplerLinearRepeatIndex; break;
                                 case ShaderSamplerPolicy::PointClamp:   smpIdx = RHIBindlessRegistry::SamplerPointClampIndex; break;
                                 case ShaderSamplerPolicy::PointRepeat:  smpIdx = RHIBindlessRegistry::SamplerPointRepeatIndex; break;
+                                case ShaderSamplerPolicy::LinearMirror: smpIdx = RHIBindlessRegistry::SamplerLinearMirrorIndex; break;
+                                case ShaderSamplerPolicy::PointMirror:  smpIdx = RHIBindlessRegistry::SamplerPointMirrorIndex; break;
                                 default:                                smpIdx = RHIBindlessRegistry::SamplerAniso16xIndex; break;
                             }
                             break;

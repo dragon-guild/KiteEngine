@@ -257,6 +257,8 @@ namespace Kite::Passes {
                         case ShaderSamplerPolicy::LinearRepeat: smpIdx = RHI::RHIBindlessRegistry::SamplerLinearRepeatIndex; break;
                         case ShaderSamplerPolicy::PointClamp:   smpIdx = RHI::RHIBindlessRegistry::SamplerPointClampIndex; break;
                         case ShaderSamplerPolicy::PointRepeat:  smpIdx = RHI::RHIBindlessRegistry::SamplerPointRepeatIndex; break;
+                        case ShaderSamplerPolicy::LinearMirror: smpIdx = RHI::RHIBindlessRegistry::SamplerLinearMirrorIndex; break;
+                        case ShaderSamplerPolicy::PointMirror:  smpIdx = RHI::RHIBindlessRegistry::SamplerPointMirrorIndex; break;
                         default:                                smpIdx = RHI::RHIBindlessRegistry::SamplerAniso16xIndex; break;
                     }
                     break;
@@ -343,10 +345,12 @@ namespace Kite::Passes {
         for (size_t i = 0u; i < 8u; ++i) {
             uint32_t texIdx = reg.GetFallbackWhiteIndex();
             if (i < resolvedTexPtrs.size() && resolvedTexPtrs[i]) {
-                const auto th = reg.RegisterTextureHandle(*resolvedTexPtrs[i]);
+                const auto th = reg.RegisterTextureAuto(*resolvedTexPtrs[i]);
                 if (th.IsValid()) {
-                    texIdx = reg.ResolveTexture2DIndex(th);
-                    entry.ExtraTexBindless.push_back(th);
+                    texIdx = reg.ResolveTextureDomainIndex(th);
+                    if (RHI::RHIBindlessRegistry::IsNonFallbackTextureHandle(th)) {
+                        entry.ExtraTexBindless.push_back(th);
+                    }
                     if (resolvedTexPtrs[i].get() == firstAlbedoTex) {
                         firstAlbedoIdx = texIdx;
                     }
