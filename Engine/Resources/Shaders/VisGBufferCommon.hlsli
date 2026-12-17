@@ -9,10 +9,20 @@
 #define KITE_VIS_SHADING_MODEL_SHEEN              3u
 #define KITE_VIS_SHADING_MODEL_TWO_SIDED_FOLIAGE  4u
 #define KITE_VIS_SHADING_MODEL_EXTENDED_PBR       5u
+#define KITE_VIS_SHADING_MODEL_SUBSURFACE_PROFILE 6u
+#define KITE_VIS_SHADING_MODEL_EYE                7u
+#define KITE_VIS_SHADING_MODEL_HAIR               8u
+#define KITE_VIS_SHADING_MODEL_MAX                31u
 
 #define KITE_VIS_GBUFFER_FLAG_HAS_REFLECTION      8u
 #define KITE_VIS_GBUFFER_FLAG_ANISO_SIGN_NEG      16u
 #define KITE_VIS_GBUFFER_FLAG_DISABLE_MICRO_SHADOW 32u
+
+bool KiteIsCharacterShadingModel(uint modelID) {
+    return modelID == KITE_VIS_SHADING_MODEL_SUBSURFACE_PROFILE ||
+           modelID == KITE_VIS_SHADING_MODEL_EYE ||
+           modelID == KITE_VIS_SHADING_MODEL_HAIR;
+}
 
 #ifndef KITE_SURFACE_FLAG_HAS_EXPLICIT_SPECULAR
 #define KITE_SURFACE_FLAG_HAS_EXPLICIT_SPECULAR 256u
@@ -70,12 +80,12 @@ void KiteDecodeAnisoTangentFrame(float3 N, float angle, bool negBitangent, out f
 }
 
 float KitePackGBufferShadingMeta(uint modelID, uint flags) {
-    return float((modelID & 7u) | (flags & 0x38u));
+    return float((modelID & 7u) | (flags & 0x38u) | (((modelID >> 3u) & 3u) << 6u));
 }
 
 void KiteUnpackGBufferShadingMeta(float encoded, out uint outModelID, out uint outFlags) {
     uint bits = uint(round(max(encoded, 0.0)));
-    outModelID = bits & 7u;
+    outModelID = (bits & 7u) | (((bits >> 6u) & 3u) << 3u);
     outFlags = bits & 0x38u;
 }
 

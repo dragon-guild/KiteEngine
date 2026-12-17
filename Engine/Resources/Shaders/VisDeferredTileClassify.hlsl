@@ -51,7 +51,7 @@ void CSDefBinClear(uint3 tid : SV_DispatchThreadID) {
         z.Reserved = 0u;
         g_OutDefBinArgs[idx] = z;
     }
-    if (idx < 8u) {
+    if (idx < KITE_VIS_DEFERRED_TELEM_UINT_COUNT) {
         uint val = 0u;
         if (idx == 0u) val = u_DefBin.TileCountX;
         else if (idx == 1u) val = u_DefBin.TileCountY;
@@ -88,7 +88,9 @@ void CSDefBinClassify(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID) {
         KiteUnpackGBufferShadingMeta(gb2.w, shadingModelID, gbFlags);
         if (shadingModelID != KITE_VIS_SHADING_MODEL_EMPTY_OR_FORWARD) {
             localFlags |= 1u;
-            if (shadingModelID != KITE_VIS_SHADING_MODEL_STANDARD_PBR) {
+            if (KiteIsCharacterShadingModel(shadingModelID)) {
+                localFlags |= 4u;
+            } else if (shadingModelID != KITE_VIS_SHADING_MODEL_STANDARD_PBR) {
                 localFlags |= 2u;
             } else if ((u_DefBin.Flags & KITE_VIS_DEFERRED_CLASSIFY_CHECK_CHANNELS) != 0u) {
                 uint packedVisID = g_VisBuffer.Load(int3(px, 0));
@@ -142,16 +144,20 @@ void CSDefBinClassify(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID) {
         return;
     }
 
-    bool useExtended = ((u_DefBin.Flags & KITE_VIS_DEFERRED_CLASSIFY_FORCE_EXTENDED) != 0u) ||
-                       ((tileFlags & 2u) != 0u);
-    uint slotIdx = useExtended ? KITE_VIS_DEFERRED_BIN_SLOT_EXTENDED : KITE_VIS_DEFERRED_BIN_SLOT_SIMPLE;
+    bool forceExtended = (u_DefBin.Flags & KITE_VIS_DEFERRED_CLASSIFY_FORCE_EXTENDED) != 0u;
+    bool isCharacter = !forceExtended && ((tileFlags & 4u) != 0u);
+    bool useExtended = forceExtended || (!isCharacter && ((tileFlags & 2u) != 0u));
+    uint slotIdx = isCharacter
+        ? KITE_VIS_DEFERRED_BIN_SLOT_CHARACTER
+        : (useExtended ? KITE_VIS_DEFERRED_BIN_SLOT_EXTENDED : KITE_VIS_DEFERRED_BIN_SLOT_SIMPLE);
+    uint telemIdx = isCharacter ? 8u : (useExtended ? 4u : 3u);
 
     uint dst = 0u;
     InterlockedAdd(g_OutDefBinArgs[slotIdx].DispatchX, 1u, dst);
     if (dst < u_DefBin.TotalTileCapacity) {
         uint packedTile = (gid.x & 0xFFFFu) | ((gid.y & 0xFFFFu) << 16u);
         g_OutDefTileLists[slotIdx * u_DefBin.TotalTileCapacity + dst] = packedTile;
-        InterlockedAdd(g_OutDefBinTelemetry[useExtended ? 4u : 3u], 1u); // SimpleTiles or ExtendedTiles
+        InterlockedAdd(g_OutDefBinTelemetry[telemIdx], 1u);
     } else {
         InterlockedAdd(g_OutDefBinTelemetry[6], 1u); // OverflowTiles
         InterlockedOr(g_OutDefBinTelemetry[7], KITE_VIS_DEFERRED_TELEM_FLAG_OVERFLOW);
@@ -165,12 +171,16 @@ void CSDefBinFinalize() {
     bool overflow = (totalTiles > u_DefBin.TotalTileCapacity) ||
                     ((flags & KITE_VIS_DEFERRED_TELEM_FLAG_OVERFLOW) != 0u) ||
                     (g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_SIMPLE].DispatchX > u_DefBin.TotalTileCapacity) ||
-                    (g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_EXTENDED].DispatchX > u_DefBin.TotalTileCapacity);
+                    (g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_EXTENDED].DispatchX > u_DefBin.TotalTileCapacity) ||
+                    (g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_CHARACTER].DispatchX > u_DefBin.TotalTileCapacity);
 
     if (overflow) {
         g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_SIMPLE].DispatchX = 0u;
         g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_SIMPLE].DispatchY = 1u;
         g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_SIMPLE].DispatchZ = 1u;
+        g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_CHARACTER].DispatchX = 0u;
+        g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_CHARACTER].DispatchY = 1u;
+        g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_CHARACTER].DispatchZ = 1u;
         g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_EXTENDED].DispatchX = max(1u, u_DefBin.TileCountX);
         g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_EXTENDED].DispatchY = max(1u, u_DefBin.TileCountY);
         g_OutDefBinArgs[KITE_VIS_DEFERRED_BIN_SLOT_EXTENDED].DispatchZ = 1u;

@@ -58,6 +58,7 @@ namespace Kite {
         m_PreparedDeferredBinning = false;
         m_HasResolvedDeferredTileTelemetry = false;
         m_LastResolvedDeferredTileTelemetry = {};
+        m_LastResolvedDeferredCharacterTiles = 0u;
         m_Diagnostic.clear();
 
         if (m_Desc.EnableMaterialBinning && !EnsureBinnedResolveInitialized()) {
@@ -71,22 +72,17 @@ namespace Kite {
     void VisibilityBufferPass::Shutdown() {
         m_PreparedFrame = false;
         m_PreparedBinning = false;
-        m_PreparedDeferredBinning = false;
-        m_HasResolvedDeferredTileTelemetry = false;
+        ShutdownDeferredTileBinning();
         m_PreparedRecordCount = 0u;
         m_PreparedBinTileCapacity = 0u;
         m_PreparedBinModeFlags = 0u;
-        m_PreparedDeferredTileCapacity = 0u;
-        m_LastResolvedDeferredTileTelemetry = {};
         m_MeshRasterAvailable = false;
         m_CutoutRasterAvailable = false;
         m_CutoutMeshRasterAvailable = false;
         m_WaveClearAvailable = false;
         m_BinningAvailable = false;
-        m_DeferredBinningAvailable = false;
         m_MeshRasterDiagnostic.clear();
         m_BinningDiagnostic.clear();
-        m_DeferredBinningDiagnostic.clear();
         m_ActiveInstancesLease.Reset();
         m_ActiveDrawRecordsLease.Reset();
         m_ActiveMeshArenaLease.Reset();
@@ -115,16 +111,11 @@ namespace Kite {
         m_Stage1ExtractWPOPSOs.clear();
         m_MatEvalPSO = nullptr;
         m_DeferredLightPSO = nullptr;
-        m_DeferredLightSimplePSO = nullptr;
-        m_DeferredLightExtendedPSO = nullptr;
         m_Stage1ExtractPSO = nullptr;
         m_WaveClearPSO = nullptr;
         m_BinClearPSO = nullptr;
         m_BinClassifyPSO = nullptr;
         m_BinFinalizePSO = nullptr;
-        m_DefBinClearPSO = nullptr;
-        m_DefBinClassifyPSO = nullptr;
-        m_DefBinFinalizePSO = nullptr;
         m_BinnedMatEvalPSOs.fill(nullptr);
         m_RasterVSDirect = {};
         m_RasterVSIndirect = {};
@@ -140,16 +131,11 @@ namespace Kite {
         m_CutoutMeshRasterPS = {};
         m_MatEvalCS = {};
         m_DeferredLightCS = {};
-        m_DeferredLightSimpleCS = {};
-        m_DeferredLightExtendedCS = {};
         m_Stage1ExtractCS = {};
         m_WaveClearCS = {};
         m_BinClearCS = {};
         m_BinClassifyCS = {};
         m_BinFinalizeCS = {};
-        m_DefBinClearCS = {};
-        m_DefBinClassifyCS = {};
-        m_DefBinFinalizeCS = {};
         for (auto& cs : m_BinnedMatEvalCS) {
             cs = {};
         }
@@ -828,8 +814,13 @@ namespace Kite {
         const std::array<RHI::RHIShaderMacro, 1> simpleFastMacros{ simpleFastMacro };
         const RHI::RHIShaderMacro extendedMacro{ "KITE_VIS_SIMPLE_PBR_FAST_PATH", "0" };
         const std::array<RHI::RHIShaderMacro, 1> extendedMacros{ extendedMacro };
+        const std::array<RHI::RHIShaderMacro, 2> characterMacros{{
+            { "KITE_VIS_SIMPLE_PBR_FAST_PATH", "0" },
+            { "KITE_VIS_CHARACTER_SHADING_PATH", "1" }
+        }};
         const size_t idxDeferredSimpleCS = pushJob(deferredLightSrc, "VisDeferredLighting.hlsl", "CSMainSimplePBR", RHI::RHIShaderStage::Compute, "6_0", simpleFastMacros);
         const size_t idxDeferredExtendedCS = pushJob(deferredLightSrc, "VisDeferredLighting.hlsl", "CSMainFullExtended", RHI::RHIShaderStage::Compute, "6_0", extendedMacros);
+        const size_t idxDeferredCharacterCS = pushJob(deferredLightSrc, "VisDeferredLighting.hlsl", "CSMainCharacter", RHI::RHIShaderStage::Compute, "6_0", characterMacros);
         const size_t idxStage1CS = pushJob(stage1ExtractSrc, "VisBufferStage1Extract.hlsl", "CSMain", RHI::RHIShaderStage::Compute);
 
         const RHI::RHIShaderMacro cutoutMacro{ "KITE_VIS_CUTOUT", "1" };
@@ -971,10 +962,13 @@ namespace Kite {
         }
         m_DeferredLightSimplePSO = nullptr;
         m_DeferredLightExtendedPSO = nullptr;
+        m_DeferredLightCharacterPSO = nullptr;
         if (results[idxDeferredSimpleCS].Success && results[idxDeferredSimpleCS].Bytecode.IsValid() &&
-            results[idxDeferredExtendedCS].Success && results[idxDeferredExtendedCS].Bytecode.IsValid()) {
+            results[idxDeferredExtendedCS].Success && results[idxDeferredExtendedCS].Bytecode.IsValid() &&
+            results[idxDeferredCharacterCS].Success && results[idxDeferredCharacterCS].Bytecode.IsValid()) {
             m_DeferredLightSimpleCS = std::move(results[idxDeferredSimpleCS].Bytecode);
             m_DeferredLightExtendedCS = std::move(results[idxDeferredExtendedCS].Bytecode);
+            m_DeferredLightCharacterCS = std::move(results[idxDeferredCharacterCS].Bytecode);
             RHI::RHIComputePipelineDesc simpleCp{};
             simpleCp.Layout = &m_DeferredLightLayout;
             simpleCp.ComputeShader = m_DeferredLightSimpleCS;
@@ -984,6 +978,11 @@ namespace Kite {
             extCp.Layout = &m_DeferredLightLayout;
             extCp.ComputeShader = m_DeferredLightExtendedCS;
             m_DeferredLightExtendedPSO = RHI::RHIPipelineCache::Get().GetOrCreateComputePipeline(extCp);
+
+            RHI::RHIComputePipelineDesc charCp{};
+            charCp.Layout = &m_DeferredLightLayout;
+            charCp.ComputeShader = m_DeferredLightCharacterCS;
+            m_DeferredLightCharacterPSO = RHI::RHIPipelineCache::Get().GetOrCreateComputePipeline(charCp);
         }
         RHI::RHIComputePipelineDesc s1cp{};
         s1cp.Layout = &m_Stage1ExtractLayout;

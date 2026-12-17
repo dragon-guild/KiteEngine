@@ -130,7 +130,9 @@ namespace Kite {
     // =========================================================================
     inline constexpr uint32_t kVisDeferredBinSlotSimple     = 0u;
     inline constexpr uint32_t kVisDeferredBinSlotExtended   = 1u;
-    inline constexpr uint32_t kVisDeferredBinTotalSlots     = 2u;
+    inline constexpr uint32_t kVisDeferredBinSlotCharacter  = 2u;
+    inline constexpr uint32_t kVisDeferredBinTotalSlots     = 3u;
+    inline constexpr uint32_t kVisDeferredTelemetryUIntCount = 12u; // [0..7]=32B VisDeferredTileTelemetry, [8]=CharacterTiles
     inline constexpr uint32_t kVisDeferredDefaultTileCapacity = kVisBinDefaultTileCapacity;
 
     inline constexpr uint32_t kVisDeferredClassifyFlagWriteEmptyClear       = 1u << 0;
@@ -182,17 +184,25 @@ namespace Kite {
     enum class VisDeferredTileBin : uint8_t {
         Skipped           = 0u,
         SimpleStandardPBR = 1u,
-        FullExtended      = 2u
+        FullExtended      = 2u,
+        Character         = 3u
     };
 
     inline VisDeferredTileBin ClassifyVisDeferredTileCPU(bool hasForeground,
                                                          bool hasExtendedShadingModel,
                                                          bool hasCustomLightChannelInstance,
-                                                         bool forceExtendedGlobal) {
+                                                         bool forceExtendedGlobal,
+                                                         bool hasCharacterShadingModel = false) {
         if (!hasForeground) {
             return VisDeferredTileBin::Skipped;
         }
-        if (forceExtendedGlobal || hasExtendedShadingModel || hasCustomLightChannelInstance) {
+        if (forceExtendedGlobal) {
+            return VisDeferredTileBin::FullExtended;
+        }
+        if (hasCharacterShadingModel) {
+            return VisDeferredTileBin::Character;
+        }
+        if (hasExtendedShadingModel || hasCustomLightChannelInstance) {
             return VisDeferredTileBin::FullExtended;
         }
         return VisDeferredTileBin::SimpleStandardPBR;

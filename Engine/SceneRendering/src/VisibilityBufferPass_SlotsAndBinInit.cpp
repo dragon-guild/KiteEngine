@@ -473,7 +473,7 @@ namespace Kite {
         }
         if (!slot.DeferredBinTelemetryBuffer.IsValid()) {
             if (!slot.DeferredBinTelemetryBuffer.Init(RHI::RHIBufferDesc::Structured(
-                    8u, sizeof(uint32_t), true, RHI::RHIMemoryLocation::Device,
+                    kVisDeferredTelemetryUIntCount, sizeof(uint32_t), true, RHI::RHIMemoryLocation::Device,
                     m_Desc.DebugName + "_DefBinTelemetry_" + std::to_string(slotIndex)))) {
                 m_DeferredBinningDiagnostic = "VIS_DEFERRED_BIN_INIT: failed creating DeferredBinTelemetryBuffer.";
                 return false;
@@ -481,7 +481,7 @@ namespace Kite {
         }
         if (!slot.DeferredBinTelemetryReadback.IsValid()) {
             RHI::RHIBufferDesc rbDesc{};
-            rbDesc.Size = sizeof(VisDeferredTileTelemetry);
+            rbDesc.Size = kVisDeferredTelemetryUIntCount * sizeof(uint32_t);
             rbDesc.Usage = RHI::RHIBufferUsage::None;
             rbDesc.MemoryLocation = RHI::RHIMemoryLocation::HostReadback;
             rbDesc.DebugName = m_Desc.DebugName + "_DefBinTelemetryRB_" + std::to_string(slotIndex);
@@ -503,6 +503,28 @@ namespace Kite {
             slot.DeferredBinTileCapacity = targetCap;
         }
         return true;
+    }
+
+    void VisibilityBufferPass::ShutdownDeferredTileBinning() {
+        m_PreparedDeferredBinning = false;
+        m_HasResolvedDeferredTileTelemetry = false;
+        m_PreparedDeferredTileCapacity = 0u;
+        m_LastResolvedDeferredTileTelemetry = {};
+        m_LastResolvedDeferredCharacterTiles = 0u;
+        m_DeferredBinningAvailable = false;
+        m_DeferredBinningDiagnostic.clear();
+        m_DeferredLightSimplePSO = nullptr;
+        m_DeferredLightExtendedPSO = nullptr;
+        m_DeferredLightCharacterPSO = nullptr;
+        m_DefBinClearPSO = nullptr;
+        m_DefBinClassifyPSO = nullptr;
+        m_DefBinFinalizePSO = nullptr;
+        m_DeferredLightSimpleCS = {};
+        m_DeferredLightExtendedCS = {};
+        m_DeferredLightCharacterCS = {};
+        m_DefBinClearCS = {};
+        m_DefBinClassifyCS = {};
+        m_DefBinFinalizeCS = {};
     }
 
     bool VisibilityBufferPass::EnsureDeferredTileBinningInitialized() {
@@ -613,7 +635,9 @@ namespace Kite {
             activeSlot.CutoutMeshRasterSpace9Populated = false;
             if (activeSlot.HasPendingDeferredTelemetryCopy && activeSlot.DeferredBinTelemetryReadback.IsValid()) {
                 if (const void* mapped = activeSlot.DeferredBinTelemetryReadback.Map()) {
-                    std::memcpy(&m_LastResolvedDeferredTileTelemetry, mapped, sizeof(VisDeferredTileTelemetry));
+                    const auto* words = static_cast<const uint32_t*>(mapped);
+                    std::memcpy(&m_LastResolvedDeferredTileTelemetry, words, sizeof(VisDeferredTileTelemetry));
+                    m_LastResolvedDeferredCharacterTiles = words[8];
                     activeSlot.DeferredBinTelemetryReadback.Unmap();
                     m_HasResolvedDeferredTileTelemetry = true;
                 }

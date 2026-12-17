@@ -592,6 +592,21 @@ namespace Kite {
                 return false;
             }
         }
+
+        // 3. Character shading tiles (SubsurfaceProfile, Eye, Hair)
+        if (m_DeferredLightCharacterPSO) {
+            VisDeferredLightPushConstants charPush{};
+            charPush.TileListOffset = kVisDeferredBinSlotCharacter * m_PreparedDeferredTileCapacity;
+            charPush.TileCapacity = m_PreparedDeferredTileCapacity;
+            charPush.ModeFlags = kVisDeferredBinSlotCharacter;
+            commands.SetPipeline(m_DeferredLightCharacterPSO);
+            commands.SetRootConstants(0u, &charPush, sizeof(charPush), nri::BindPoint::COMPUTE);
+            if (!commands.RecordDispatchIndirect(slot.DeferredBinArgsBuffer,
+                                                 static_cast<uint64_t>(kVisDeferredBinSlotCharacter) * sizeof(VisBinDispatchArg))) {
+                m_Diagnostic = "VIS_DEFERRED_LIGHT_BINNED: RecordDispatchIndirect failed for Character slot.";
+                return false;
+            }
+        }
         return true;
     }
 

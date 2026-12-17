@@ -197,6 +197,7 @@ namespace Kite {
         uint32_t TotalTiles = 0;
         uint32_t SimpleTiles = 0;
         uint32_t ExtendedTiles = 0;
+        uint32_t CharacterTiles = 0;
         uint32_t SkippedTiles = 0;
         uint32_t OverflowTiles = 0;
         uint32_t MaxTileCapacity = 0;

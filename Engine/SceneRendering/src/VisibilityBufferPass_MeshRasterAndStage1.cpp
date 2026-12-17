@@ -442,6 +442,46 @@ namespace Kite {
         return true;
     }
 
+    bool VisibilityBufferPass::ReadbackDeferredCharacterTileCount(uint32_t& outCharacterTiles) const {
+        outCharacterTiles = 0u;
+        if (!IsValid() || !m_DeferredBinningAvailable || m_ActiveSlot >= m_Slots.size()) {
+            return false;
+        }
+        const auto& slot = m_Slots[m_ActiveSlot];
+        if (!slot.DeferredBinTelemetryBuffer.IsValid()) {
+            return false;
+        }
+        if (!RHI::RHIDevice::Get().WaitIdle()) {
+            return false;
+        }
+        RHI::RHIBufferDesc rbDesc{};
+        rbDesc.Size = kVisDeferredTelemetryUIntCount * sizeof(uint32_t);
+        rbDesc.Usage = RHI::RHIBufferUsage::None;
+        rbDesc.MemoryLocation = RHI::RHIMemoryLocation::HostReadback;
+        rbDesc.DebugName = "VisDefBinCharTilesReadback";
+        RHI::RHIBuffer rb;
+        if (!rb.Init(rbDesc)) {
+            return false;
+        }
+        RHI::RHICommandBuffer cmd;
+        if (!cmd.Init() || !cmd.Begin()) {
+            return false;
+        }
+        cmd.CopyBuffer(*rb.GetNative(), 0ull, *slot.DeferredBinTelemetryBuffer.GetNative(), 0ull,
+                       kVisDeferredTelemetryUIntCount * sizeof(uint32_t));
+        if (!cmd.End() || !cmd.Submit() || !RHI::RHIDevice::Get().WaitIdle()) {
+            return false;
+        }
+        const void* mapped = rb.Map();
+        if (!mapped) {
+            return false;
+        }
+        const auto* words = static_cast<const uint32_t*>(mapped);
+        outCharacterTiles = words[8];
+        rb.Unmap();
+        return true;
+    }
+
     void VisibilityBufferPass::StampCompletion(RHI::RHICompletionToken token) {
         if (m_DescriptorRing.IsValid()) {
             m_DescriptorRing.StampActiveCompletion(token);

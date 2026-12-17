@@ -18,11 +18,35 @@ namespace Kite {
         EmptyOrForward      = 0u,
         StandardPBR         = 1u,
         ClearcoatAnisotropy = 2u,
-        Sheen               = 3u
+        Sheen               = 3u,
+        TwoSidedFoliage     = 4u,
+        ExtendedPBR         = 5u,
+        SubsurfaceProfile   = 6u,
+        Eye                 = 7u,
+        Hair                = 8u
     };
 
-    inline constexpr uint32_t kVisGBufferFlagHasReflection    = 1u << 3;
-    inline constexpr uint32_t kVisGBufferFlagAnisoBitangentNeg = 1u << 4;
+    inline constexpr uint32_t kVisGBufferMaxShadingModelId       = 31u;
+    inline constexpr uint32_t kVisGBufferFlagHasReflection       = 1u << 3;
+    inline constexpr uint32_t kVisGBufferFlagAnisoBitangentNeg   = 1u << 4;
+    inline constexpr uint32_t kVisGBufferFlagDisableMicroShadow  = 1u << 5;
+
+    inline constexpr bool IsVisGBufferCharacterShadingModel(uint32_t modelID) {
+        return modelID == static_cast<uint32_t>(VisGBufferShadingModel::SubsurfaceProfile) ||
+               modelID == static_cast<uint32_t>(VisGBufferShadingModel::Eye) ||
+               modelID == static_cast<uint32_t>(VisGBufferShadingModel::Hair);
+    }
+
+    inline constexpr float PackVisGBufferShadingMeta(uint32_t modelID, uint32_t flags) {
+        const uint32_t packed = (modelID & 7u) | (flags & 0x38u) | (((modelID >> 3u) & 3u) << 6u);
+        return static_cast<float>(packed);
+    }
+
+    inline void UnpackVisGBufferShadingMeta(float encoded, uint32_t& outModelID, uint32_t& outFlags) {
+        const uint32_t bits = static_cast<uint32_t>(std::lround(std::max(encoded, 0.0f)));
+        outModelID = (bits & 7u) | (((bits >> 6u) & 3u) << 3u);
+        outFlags = bits & 0x38u;
+    }
 
     inline constexpr uint32_t kVisBufferClearDrawID         = 0u;
     inline constexpr uint32_t kVisBufferMaxDrawRecords      = 524288u;

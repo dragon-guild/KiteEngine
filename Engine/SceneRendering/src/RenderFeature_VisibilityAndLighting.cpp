@@ -387,6 +387,7 @@ namespace Kite {
                         defTileDiag.TotalTiles = tileTelem.TotalTiles;
                         defTileDiag.SimpleTiles = tileTelem.SimpleTiles;
                         defTileDiag.ExtendedTiles = tileTelem.ExtendedTiles;
+                        defTileDiag.CharacterTiles = vp.GetLastResolvedDeferredCharacterTileCount();
                         defTileDiag.SkippedTiles = tileTelem.SkippedTiles;
                         defTileDiag.OverflowTiles = tileTelem.OverflowTiles;
                         defTileDiag.Flags = tileTelem.Flags;

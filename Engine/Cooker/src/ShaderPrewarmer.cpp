@@ -992,8 +992,12 @@ namespace Kite {
                             dlSimpleMacros.push_back({ "KITE_VIS_SIMPLE_PBR_FAST_PATH", "1" });
                             auto dlExtMacros = visMacros;
                             dlExtMacros.push_back({ "KITE_VIS_SIMPLE_PBR_FAST_PATH", "0" });
+                            auto dlCharMacros = visMacros;
+                            dlCharMacros.push_back({ "KITE_VIS_SIMPLE_PBR_FAST_PATH", "0" });
+                            dlCharMacros.push_back({ "KITE_VIS_CHARACTER_SHADING_PATH", "1" });
                             dlEntries.push_back({ "CSMainSimplePBR", RHI::RHIShaderStage::Compute, std::move(dlSimpleMacros) });
                             dlEntries.push_back({ "CSMainFullExtended", RHI::RHIShaderStage::Compute, std::move(dlExtMacros) });
+                            dlEntries.push_back({ "CSMainCharacter", RHI::RHIShaderStage::Compute, std::move(dlCharMacros) });
                         }
                         if (!prewarmVisEntries(fmt, visDeferredLightLoaded, "VisDeferredLighting.hlsl", dlEntries, "VisDeferredLighting")) {
                             return result;

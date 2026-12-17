@@ -188,6 +188,7 @@ SamplerState g_BindlessSamplers[]   : register(s2600, space9);
 #define KITE_VSM_COMPUTE_CALLER 1
 #include "VSMCommon.hlsli"
 #define KITE_FOG_SAMPLER u_LinearClampSampler
+#include "ShadingModels.hlsli"
 #include "SurfaceLightingCommon.hlsli"
 
 #define KITE_VIS_RESOLVE_FLAG_DEPTH_OWNER_CHECK        1u
@@ -288,6 +289,18 @@ void EvaluateDeferredPixel(uint2 pixelCoord, uint width, uint height) {
             } else {
                 surface.FeatureFlags &= ~KITE_SURFACE_FLAG_HAS_MICRO_SHADOW;
             }
+        } else if (shadingModelID == KITE_VIS_SHADING_MODEL_SUBSURFACE_PROFILE) {
+            KiteSubsurfaceProfilePayload sss = KiteUnpackSubsurfaceProfileGBuffer3(g_GBuffer3.Load(int3(px, 0)));
+            surface.SubsurfaceColor = albedo * sss.Opacity;
+        } else if (shadingModelID == KITE_VIS_SHADING_MODEL_EYE) {
+            KiteEyePayload eye = KiteUnpackEyeGBuffer3(g_GBuffer3.Load(int3(px, 0)));
+            // S13 adds cornea refraction and separate iris diffuse lighting atop GBuffer3 payload.
+            surface.Specular = lerp(surface.Specular, 0.75, eye.IrisMask);
+        } else if (shadingModelID == KITE_VIS_SHADING_MODEL_HAIR) {
+            KiteHairPayload hair = KiteUnpackHairGBuffer3(g_GBuffer3.Load(int3(px, 0)));
+            bool negBitangent = (gbFlags & KITE_VIS_GBUFFER_FLAG_ANISO_SIGN_NEG) != 0u;
+            KiteDecodeAnisoTangentFrame(N, hair.TangentAngle, negBitangent, tangent, bitangent);
+            surface.Specular = hair.Specular;
         }
     }
 
@@ -359,6 +372,18 @@ void CSMainFullExtended(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID) {
         ? gid.xy
         : uint2(g_DeferredTileLists[u_DefLightPush.TileListOffset + gid.x] & 0xFFFFu,
                 g_DeferredTileLists[u_DefLightPush.TileListOffset + gid.x] >> 16u);
+    uint2 px = tileCoord * KITE_VIS_BIN_TILE_SIZE + gtid.xy;
+    EvaluateDeferredPixel(px, uint(u_ResolveViewportParams.x), uint(u_ResolveViewportParams.y));
+}
+
+[numthreads(KITE_VIS_BIN_TILE_SIZE, KITE_VIS_BIN_TILE_SIZE, 1)]
+void CSMainCharacter(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID) {
+    uint telemFlags = g_DeferredTileTelemetry[7];
+    if ((telemFlags & KITE_VIS_DEFERRED_TELEM_FLAG_GLOBAL_FALLBACK) != 0u) {
+        return;
+    }
+    uint packedTile = g_DeferredTileLists[u_DefLightPush.TileListOffset + gid.x];
+    uint2 tileCoord = uint2(packedTile & 0xFFFFu, packedTile >> 16u);
     uint2 px = tileCoord * KITE_VIS_BIN_TILE_SIZE + gtid.xy;
     EvaluateDeferredPixel(px, uint(u_ResolveViewportParams.x), uint(u_ResolveViewportParams.y));
 }

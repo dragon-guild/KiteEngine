@@ -239,20 +239,31 @@ namespace {
             });
         }
 
-        // 9. GBuffer meta 5-bit ID & C++ / HLSL enum sync
+        // 9. GBuffer meta 5-bit ID & C++ / HLSL enum sync (S10)
         {
-            const bool cppOutOfSync =
+            const bool cppSynced =
                 (static_cast<uint32_t>(VisGBufferShadingModel::Sheen) == 3u) &&
-                (kVisGBufferFlagAnisoBitangentNeg == (1u << 4));
+                (static_cast<uint32_t>(VisGBufferShadingModel::TwoSidedFoliage) == 4u) &&
+                (static_cast<uint32_t>(VisGBufferShadingModel::ExtendedPBR) == 5u) &&
+                (static_cast<uint32_t>(VisGBufferShadingModel::SubsurfaceProfile) == 6u) &&
+                (static_cast<uint32_t>(VisGBufferShadingModel::Eye) == 7u) &&
+                (static_cast<uint32_t>(VisGBufferShadingModel::Hair) == 8u) &&
+                (kVisGBufferFlagDisableMicroShadow == (1u << 5));
             const std::string gbHlsli = ReadRepoFile("Engine/Resources/Shaders/VisGBufferCommon.hlsli");
-            const bool hlslHas5 = gbHlsli.find("KITE_VIS_SHADING_MODEL_EXTENDED_PBR") != std::string::npos;
-            const bool uses3BitMask = gbHlsli.find("modelID & 7u") != std::string::npos;
-            if (!cppOutOfSync || !hlslHas5 || !uses3BitMask) allValid = false;
+            const std::string shadingModelsHlsli = ReadRepoFile("Engine/Resources/Shaders/ShadingModels.hlsli");
+            const bool hlslSynced =
+                (gbHlsli.find("KITE_VIS_SHADING_MODEL_EXTENDED_PBR") != std::string::npos) &&
+                (gbHlsli.find("KITE_VIS_SHADING_MODEL_HAIR") != std::string::npos) &&
+                (gbHlsli.find("((bits >> 6u) & 3u) << 3u") != std::string::npos) &&
+                !shadingModelsHlsli.empty();
+            if (!cppSynced || !hlslSynced) allValid = false;
             probes.push_back({
                 "gbuffer_meta_5bit_and_cpp_sync",
-                (cppOutOfSync && uses3BitMask) ? "confirmed_gap" : "already_present",
+                (cppSynced && hlslSynced) ? "already_present" : "confirmed_gap",
                 "S10",
-                "VisGBufferCommon.hlsli masks 3-bit modelID (& 7u) across IDs 0..5 while C++ VisGBufferShadingModel only covers 0..3"
+                (cppSynced && hlslSynced)
+                    ? "GBuffer meta v2 (5-bit model ID), C++/HLSL VisGBufferShadingModel (0..8), ShadingModels.hlsli, and Character tile queue implemented"
+                    : "VisGBufferCommon.hlsli or VisibilityBufferData.hpp 5-bit GBuffer meta sync incomplete"
             });
         }
 

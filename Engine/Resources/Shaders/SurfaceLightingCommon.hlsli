@@ -3,6 +3,7 @@
 
 #include "KiteDepthCommon.hlsli"
 #include "SurfaceNormalCommon.hlsli"
+#include "ShadingModels.hlsli"
 
 // Canonical shared forward PBR surface lighting kernel for both built-in materials
 // (ForwardPBR.hlsl) and authored Material Graph shaders (MaterialSurface.hlsl).
@@ -56,14 +57,6 @@ static const float BRDF_SPECULAR_DENOMINATOR_SCALE = 4.0;
 #define KITE_SURFACE_FLAG_HAS_MICRO_SHADOW      512u
 #define KITE_SURFACE_FLAG_TWO_SIDED_FOLIAGE     1024u
 #endif
-
-// Evaluates thin-leaf back-lit diffuse + forward-scatter transmission for TwoSidedFoliage surfaces.
-float3 KiteEvaluateTwoSidedFoliageTransmission(float3 N, float3 V, float3 L, float3 foliageTint) {
-    float backNdotL = saturate(dot(-N, L));
-    float wrapScatter = saturate((-dot(N, L) + 0.5) / 1.5);
-    float viewBackScatter = pow(saturate(dot(V, -L)), 4.0) * 0.65 + 0.35;
-    return foliageTint * (backNdotL * 0.65 + wrapScatter * 0.35) * viewBackScatter * BRDF_DIFFUSE_NORMALIZATION;
-}
 
 struct MaterialSurface {
     float3 BaseColor;
@@ -251,43 +244,6 @@ float KiteSunShadowVisibility(float3 world, float3 normal, float3 sun) {
     return SunShadowVisibility(world, normal, sun, KiteComputeViewDepthFromClip(world));
 }
 
-float2 AnisotropicAxes(float roughness, float anisotropy) {
-    float aspect = sqrt(1.0 - 0.9 * abs(clamp(anisotropy, -1.0, 1.0)));
-    float a = max(roughness * roughness, 0.001);
-    return anisotropy >= 0 ? float2(a / aspect, a * aspect) : float2(a * aspect, a / aspect);
-}
-
-// Isotropic height-correlated Smith-GGX (matches MaterialGeometry at anisotropy == 0 with zero T/B registers).
-float GeometrySmithCorrelatedGGX(float NdotV, float NdotL, float roughness) {
-    float a = max(roughness * roughness, 0.001);
-    float a2 = a * a;
-    float nv = max(abs(NdotV), 0.001);
-    float nl = max(abs(NdotL), 0.001);
-    float nv2 = nv * nv;
-    float nl2 = nl * nl;
-    float lambdaV = 0.5 * (sqrt(1.0 + a2 * max(1.0 - nv2, 0.0) / nv2) - 1.0);
-    float lambdaL = 0.5 * (sqrt(1.0 + a2 * max(1.0 - nl2, 0.0) / nl2) - 1.0);
-    return 1.0 / (1.0 + lambdaV + lambdaL);
-}
-
-float MaterialDistribution(float3 N, float3 H, float3 T, float3 B, float roughness, float anisotropy) {
-    float2 axes = AnisotropicAxes(roughness, anisotropy);
-    float3 v = float3(dot(T, H) / axes.x, dot(B, H) / axes.y, dot(N, H));
-    float d = dot(v, v);
-    return 1.0 / max(PI * axes.x * axes.y * d * d, 1e-8);
-}
-
-float AnisotropicLambda(float3 N, float3 W, float3 T, float3 B, float2 axes) {
-    float nw = max(abs(dot(N, W)), 0.001);
-    float2 projected = float2(dot(T, W), dot(B, W)) * axes;
-    return 0.5 * (sqrt(1.0 + dot(projected, projected) / (nw * nw)) - 1.0);
-}
-
-float MaterialGeometry(float3 N, float3 V, float3 L, float3 T, float3 B, float roughness, float anisotropy) {
-    float2 axes = AnisotropicAxes(roughness,anisotropy);
-    return 1.0 / (1.0 + AnisotropicLambda(N,V,T,B,axes) + AnisotropicLambda(N,L,T,B,axes));
-}
-
 // The fitted LTC is isotropic. Preserve authored anisotropic material response with
 // the existing representative-point approximation until an anisotropic LTC fit is available.
 float3 EvaluateAnisotropicAreaSpecular(RectLightData light, float3 P, float3 N, float3 V,
@@ -326,28 +282,6 @@ float3 EvaluateAnisotropicAreaSpecular(RectLightData light, float3 P, float3 N, 
     float centerNl = centerLength > 1e-5 ? saturate(dot(N, (center - P) / centerLength)) : 1.0;
     float solidAngle = min(2.0 * PI, PI * diffuseFormFactor / max(centerNl, 0.05));
     return brdf * nl * solidAngle;
-}
-
-void ApplyClearcoatSplit(
-    inout float3 diffLighting,
-    inout float3 specLighting,
-    float3 N,
-    float3 V,
-    float3 L,
-    float nl,
-    float coatStrength,
-    float coatRoughness,
-    float specularToggle) {
-    float coat = saturate(coatStrength) * specularToggle;
-    if (coat <= 0.0) return;
-    float r = clamp(coatRoughness, 0.04, 1.0);
-    float3 H = normalize(V + L);
-    float f = 0.04 + 0.96 * pow(1.0 - saturate(dot(V, H)), 5.0);
-    float nv = max(dot(N, V), 0.001);
-    float coatBRDF = DistributionGGX(N, H, r) * GeometrySmith(N, V, L, r) * f / max(4.0 * nv * max(nl, 0.001), 0.0001);
-    float atten = (1.0 - coat * f) * (1.0 - coat * f);
-    diffLighting *= atten;
-    specLighting = specLighting * atten + coat * coatBRDF * nl;
 }
 
 struct KiteSurfaceLightingInput {

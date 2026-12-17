@@ -438,7 +438,7 @@ namespace Kite {
                                       RHI::RHIPipelineStage::Copy);
             commands.CopyBuffer(*slot.DeferredBinTelemetryReadback.GetNative(), 0ull,
                                 *slot.DeferredBinTelemetryBuffer.GetNative(), 0ull,
-                                sizeof(VisDeferredTileTelemetry));
+                                kVisDeferredTelemetryUIntCount * sizeof(uint32_t));
             commands.TransitionBuffer(slot.DeferredBinTelemetryBuffer.GetNative(),
                                       RHI::RHIAccess::CopySource,
                                       RHI::RHIAccess::ShaderResourceStorage,

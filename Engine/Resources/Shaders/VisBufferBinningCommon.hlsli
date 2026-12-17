@@ -102,7 +102,9 @@ uint KiteClassifyVisMaterialFamily(uint recMaterialFlags, uint packedMeta) {
 // =========================================================================
 #define KITE_VIS_DEFERRED_BIN_SLOT_SIMPLE     0u
 #define KITE_VIS_DEFERRED_BIN_SLOT_EXTENDED   1u
-#define KITE_VIS_DEFERRED_BIN_TOTAL_SLOTS     2u
+#define KITE_VIS_DEFERRED_BIN_SLOT_CHARACTER  2u
+#define KITE_VIS_DEFERRED_BIN_TOTAL_SLOTS     3u
+#define KITE_VIS_DEFERRED_TELEM_UINT_COUNT    12u
 
 #define KITE_VIS_DEFERRED_CLASSIFY_WRITE_EMPTY    1u
 #define KITE_VIS_DEFERRED_CLASSIFY_SCRATCH_ALPHA  2u

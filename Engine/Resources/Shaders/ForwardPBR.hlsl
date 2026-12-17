@@ -388,6 +388,7 @@ SamplerState g_BindlessSamplers[]   : register(s2600, space9);
 #define KITE_HAS_REFRACTION_RESOURCES 1
 #define KITE_HAS_AERIAL_PERSPECTIVE_RESOURCES 1
 #define KITE_FOG_SAMPLER u_ScreenSampler
+#include "ShadingModels.hlsli"
 #include "SurfaceLightingCommon.hlsli"
 
 // =============================================================================

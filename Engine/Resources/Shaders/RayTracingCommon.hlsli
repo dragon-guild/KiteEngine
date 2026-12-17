@@ -13,6 +13,7 @@
 
 #include "AtmosphereCommon.hlsli"
 #include "SurfaceParallaxCommon.hlsli"
+#include "ShadingModels.hlsli"
 
 #ifndef KITE_RT_PI
 #define KITE_RT_PI 3.14159265358979323846

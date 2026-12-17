@@ -4849,3 +4849,31 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM53CustomUVAndInstanceDataTests_GPU PROPERTIES LABELS "m53;material;gpu;validation" TIMEOUT 420)
+
+add_executable(KiteM53ShadingModelsAndGBufferTests
+    src/Test_ShadingModelsAndGBufferMeta.cpp
+)
+target_link_libraries(KiteM53ShadingModelsAndGBufferTests PRIVATE
+    Kite::Engine
+)
+target_compile_definitions(KiteM53ShadingModelsAndGBufferTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53ShadingModelsAndGBufferTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53ShadingModelsAndGBufferTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53ShadingModelsAndGBufferTests
+    COMMAND KiteM53ShadingModelsAndGBufferTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53ShadingModelsAndGBufferTests PROPERTIES LABELS "m53;material;cpu" TIMEOUT 240)
+add_test(
+    NAME KiteM53ShadingModelsAndGBufferTests_GPU
+    COMMAND KiteM53ShadingModelsAndGBufferTests --gpu
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53ShadingModelsAndGBufferTests_GPU PROPERTIES LABELS "m53;material;gpu;validation" TIMEOUT 420)

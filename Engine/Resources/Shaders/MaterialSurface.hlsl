@@ -157,6 +157,7 @@ cbuffer EngineRefraction : register(b9, space0) {
 #define KITE_VSM_ENABLED 1
 #define KITE_VSM_FRAGMENT_CALLER 1
 #include "VSMCommon.hlsli"
+#include "ShadingModels.hlsli"
 #include "SurfaceLightingCommon.hlsli"
 #include "WindCommon.hlsli"
 #include "FoliageFadeCommon.hlsli"

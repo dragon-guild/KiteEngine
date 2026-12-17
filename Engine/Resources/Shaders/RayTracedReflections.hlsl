@@ -115,19 +115,9 @@ float3 RTReflEvaluateHit(KiteRTHitSurface hit, float3 rayOrigin, float3 viewDirF
     float NdotL = saturate(dot(hit.WorldNormal, sunDir));
 
     float3 directDiff = diffuseColor * (1.0 / KITE_RT_PI) * u_SunColorAndDayFactor.rgb * (NdotL * sunVis);
-    float3 H = hit.WorldNormal + sunDir + viewDirFromHit;
-    float hLenSq = dot(H, H);
-    float3 directSpec = float3(0.0, 0.0, 0.0);
-    if (NdotL > 0.0 && sunVis > 0.0 && hLenSq > 1e-6) {
-        H = H * rsqrt(hLenSq);
-        float a = clamp(hit.Roughness * hit.Roughness, 0.02, 1.0);
-        float NdotH = saturate(dot(hit.WorldNormal, H));
-        float denom = NdotH * NdotH * (a * a - 1.0) + 1.0;
-        float D = (a * a) / max(KITE_RT_PI * denom * denom, 1e-4);
-        float VdotH = saturate(dot(viewDirFromHit, H));
-        float3 F = F0 + (1.0 - F0) * pow(saturate(1.0 - VdotH), 5.0);
-        directSpec = min(F * D * 0.25, float3(16.0, 16.0, 16.0)) * u_SunColorAndDayFactor.rgb * NdotL;
-    }
+    float3 directSpec = (sunVis > 0.0)
+        ? KiteEvaluateRTHitDirectSpecular(hit.WorldNormal, viewDirFromHit, sunDir, F0, hit.Roughness) * u_SunColorAndDayFactor.rgb
+        : float3(0.0, 0.0, 0.0);
 
     float3 ambient = diffuseColor * u_AmbientAndStrength.rgb * hit.AO + F0 * u_AmbientAndStrength.rgb * 0.35 * hit.AO;
     return clamp(directDiff + directSpec + ambient + max(hit.Emissive, 0.0), 0.0, 65000.0);
