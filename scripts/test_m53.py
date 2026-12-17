@@ -20,6 +20,7 @@ ARCH_MD = M53_DIR / "ARCHITECTURE.md"
 PLAN_MD = M53_DIR / "PLAN.md"
 HERO_MANIFEST_JSON = M53_DIR / "evidence" / "s01_hero_manifest.json"
 CAPABILITY_MATRIX_JSON = M53_DIR / "evidence" / "s01_capability_matrix.json"
+BASELINE_REPORT_JSON = M53_DIR / "evidence" / "s03_baseline_report.json"
 
 REQUIRED_HERO_IDS = (
     "skin_head",
@@ -229,6 +230,16 @@ class M53ContractsTests(unittest.TestCase):
         self.assertEqual(validate_baseline_report(sample), [])
         self.assertTrue(check_budget_regression(10.0, 10.19))
         self.assertFalse(check_budget_regression(10.0, 10.25))
+
+    def test_committed_s03_baseline_report(self) -> None:
+        if not BASELINE_REPORT_JSON.exists():
+            self.skipTest("s03_baseline_report.json not yet emitted")
+        doc = json.loads(BASELINE_REPORT_JSON.read_text(encoding="utf-8"))
+        self.assertEqual(validate_baseline_report(doc), [])
+        self.assertGreater(doc["permutation_ledger"].get("total_descs", 0), 0)
+        for backend in ("d3d12", "vulkan"):
+            self.assertIn(backend, doc.get("gpu_baselines", {}))
+            self.assertEqual(doc["gpu_baselines"][backend]["nri_errors"], 0)
 
 
 if __name__ == "__main__":

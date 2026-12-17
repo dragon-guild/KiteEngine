@@ -1,0 +1,66 @@
+{
+  "milestone": "M53",
+  "phase": 82,
+  "checkpoint": "S03",
+  "revision": "744c3d1b",
+  "hardware": "NVIDIA GeForce RTX 3070 / Core i5-13400 / Windows 11",
+  "backend": "d3d12+vulkan",
+  "samples": 1000,
+  "budgets": {
+    "legacy_regression_max_fraction": 0.02,
+    "subsurface_profile_30pct_ms": 0.8,
+    "hair_cards_50pct_extra_ms": 1.5,
+    "eye_extra_ms": 0.1,
+    "single_layer_water_fullscreen_ms": 0.7,
+    "thin_translucent_vs_translucent_ratio": 1.1,
+    "post_process_5node_ms": 0.15,
+    "custom_depth_50prims_ms": 0.3,
+    "graph_decals_100_ms": 0.5,
+    "light_function_512_ms": 0.1,
+    "ui_200_elements_4mats_ms": 0.2,
+    "local_fog_volumes_4_ms": 0.3,
+    "bindless_flush_allocs": 0
+  },
+  "permutation_ledger": {
+    "prewarm_baseline_shaders_m54": 841,
+    "total_builtin_descs": 332,
+    "total_sandbox_descs": 64,
+    "total_descs": 396,
+    "materials": [
+      { "name": "builtin://materials/M_Clearcoat", "category": "builtin", "dxil": 23, "spirv": 23, "total": 46 },
+      { "name": "builtin://materials/M_Decal", "category": "builtin", "dxil": 22, "spirv": 22, "total": 44 },
+      { "name": "builtin://materials/M_Foliage", "category": "builtin", "dxil": 32, "spirv": 32, "total": 64 },
+      { "name": "builtin://materials/M_GlassRefraction", "category": "builtin", "dxil": 22, "spirv": 22, "total": 44 },
+      { "name": "builtin://materials/M_StandardPBR", "category": "builtin", "dxil": 23, "spirv": 23, "total": 46 },
+      { "name": "builtin://materials/M_Subsurface", "category": "builtin", "dxil": 22, "spirv": 22, "total": 44 },
+      { "name": "builtin://terrain/M_TerrainSplat", "category": "builtin", "dxil": 22, "spirv": 22, "total": 44 },
+      { "name": "Samples/Sandbox/Content/materials/M_Island_Grass.kiteasset", "category": "sandbox", "dxil": 32, "spirv": 32, "total": 64 }
+    ]
+  },
+  "gpu_baselines": {
+    "d3d12": {
+      "warmup_frames": 120,
+      "measured_frames": 1000,
+      "cpu_p50_ms": 4.3158,
+      "cpu_p95_ms": 4.7803,
+      "gpu_p50_ms": 4.3305,
+      "gpu_p95_ms": 4.3622,
+      "transient_aliasing_ratio": 1.3551,
+      "bindless_material_heap_uploads": 0,
+      "bindless_param_heap_uploads": 0,
+      "nri_errors": 0
+    },
+    "vulkan": {
+      "warmup_frames": 120,
+      "measured_frames": 1000,
+      "cpu_p50_ms": 4.3571,
+      "cpu_p95_ms": 4.8041,
+      "gpu_p50_ms": 4.3461,
+      "gpu_p95_ms": 4.3946,
+      "transient_aliasing_ratio": 1.3614,
+      "bindless_material_heap_uploads": 0,
+      "bindless_param_heap_uploads": 0,
+      "nri_errors": 0
+    }
+  }
+}
