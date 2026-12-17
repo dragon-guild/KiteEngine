@@ -1,0 +1,102 @@
+{
+  "milestone": "M53",
+  "phase": 82,
+  "checkpoint": "S01",
+  "baseline_revision": "d35f3efd",
+  "lint_reservations": {
+    "m52_owned": ["M013"],
+    "m53_reserved": ["M014", "M015", "M016", "M017", "M018", "M019", "M020", "M021"]
+  },
+  "probes": [
+    {
+      "id": "schema_v2_fields",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S02",
+      "summary": "MaterialGraphDocument is SchemaVersion=1 without Domain/BlendMode/Usage serialization"
+    },
+    {
+      "id": "value_types_texture_objects",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S04",
+      "summary": "MaterialNodeRegistry lacks TextureObjectParameter and compile-time texture object types"
+    },
+    {
+      "id": "sampling_nodes_cube_array_3d_grad",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S05",
+      "summary": "MaterialNodeRegistry lacks SampleTextureCube/2DArray/3D/Grad nodes"
+    },
+    {
+      "id": "space9_bindless_tables_and_param_heap",
+      "status": "partial",
+      "target_checkpoint": "S05",
+      "summary": "M54 provides ParamHeap (t1), Cube (t16), 2DArray (t512) and Texture2D (t2048) in space9; Texture3D table and compute VisBuffer 2DArray path remain absent"
+    },
+    {
+      "id": "bindless_16_texture_budget",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S06",
+      "summary": "Per-graph bindless texture budget is still 8 on Tier1 and Tier2"
+    },
+    {
+      "id": "bindless_heap_devicelocal_dirty_upload",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S03B",
+      "summary": "RHIBindlessRegistry::FlushMaterialHeapLocked allocates temporary vectors and updates HostUpload buffers with full-buffer fallback"
+    },
+    {
+      "id": "custom_hlsl_node",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S07",
+      "summary": "No sandboxed CustomHLSL node registered in MaterialNodeRegistry"
+    },
+    {
+      "id": "switches_derivatives_custom_data",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S08",
+      "summary": "QualitySwitch, ShadingPathSwitch, DDX, DDY and PerInstanceCustomData nodes absent"
+    },
+    {
+      "id": "gbuffer_meta_5bit_and_cpp_sync",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S10",
+      "summary": "VisGBufferCommon.hlsli masks 3-bit modelID (& 7u) across IDs 0..5 while C++ VisGBufferShadingModel only covers 0..3"
+    },
+    {
+      "id": "multiscatter_energy_compensation",
+      "status": "partial",
+      "target_checkpoint": "S11",
+      "summary": "DefaultLit already computes Kulla-Conty/Filament ggxEnergyCompensation; ClearCoat, RayTracingCommon, RenderQualityPreset toggle and white-furnace test remain pending"
+    },
+    {
+      "id": "shading_models_character_water_thin",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S12",
+      "summary": "StringToMaterialShadingModel does not yet map SubsurfaceProfile, Eye, Hair, ThinTranslucent, SingleLayerWater or FromExpression"
+    },
+    {
+      "id": "subsurface_profile_asset_kind",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S12",
+      "summary": "AssetKind enum does not yet declare SubsurfaceProfile"
+    },
+    {
+      "id": "blend_modes_extended",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S16",
+      "summary": "StringToSurfaceType does not yet map Modulate, AlphaComposite or AlphaHoldout"
+    },
+    {
+      "id": "material_domains_extended",
+      "status": "confirmed_gap",
+      "target_checkpoint": "S19",
+      "summary": "SceneTexture, LightVector and PostProcessVolumeComponent are absent"
+    },
+    {
+      "id": "lint_codes_m013_vs_m014_m021",
+      "status": "already_present",
+      "target_checkpoint": "S25",
+      "summary": "M013 is already owned by M52 R23 MaterialLayer/MaterialLayerBlend; M014-M021 are free and reserved for M53"
+    }
+  ]
+}

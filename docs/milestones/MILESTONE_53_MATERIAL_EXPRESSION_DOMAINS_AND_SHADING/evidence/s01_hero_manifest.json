@@ -1,0 +1,129 @@
+{
+  "milestone": "M53",
+  "phase": 82,
+  "checkpoint": "S01",
+  "baseline_revision": "d35f3efd",
+  "licensed_bytes_committed": false,
+  "heroes": [
+    {
+      "id": "skin_head",
+      "title": "Human Head with SubsurfaceProfile Skin",
+      "source_class": "external_cc0_or_licensed_excluded",
+      "license_class": "CC0_or_studio_licensed_external",
+      "source_sha256": null,
+      "intended_shading_model": "SubsurfaceProfile",
+      "intended_domain": "Surface",
+      "intended_master": "M_Skin",
+      "required_checkpoints": ["S10", "S12", "S28"],
+      "acceptance_gates": ["subsurface_radius", "cross_backend", "hero_review"]
+    },
+    {
+      "id": "hero_eye",
+      "title": "Parallax Cornea & Iris Refraction Eye",
+      "source_class": "procedural_fixture",
+      "license_class": "engine_authored_cc0",
+      "source_sha256": "procedural:m53_hero_eye_v1",
+      "intended_shading_model": "Eye",
+      "intended_domain": "Surface",
+      "intended_master": "M_Eye",
+      "required_checkpoints": ["S10", "S13", "S28"],
+      "acceptance_gates": ["cross_backend", "hero_review"]
+    },
+    {
+      "id": "hair_cards",
+      "title": "Marschner Hair Cards",
+      "source_class": "external_cc0_or_licensed_excluded",
+      "license_class": "CC0_or_studio_licensed_external",
+      "source_sha256": null,
+      "intended_shading_model": "Hair",
+      "intended_domain": "Surface",
+      "intended_master": "M_Hair",
+      "required_checkpoints": ["S10", "S14", "S28"],
+      "acceptance_gates": ["hair_lobes", "cross_backend", "hero_review"]
+    },
+    {
+      "id": "car_paint_flakes",
+      "title": "Metallic Flake ClearCoat Car Paint (Custom HLSL)",
+      "source_class": "procedural_fixture",
+      "license_class": "engine_authored_cc0",
+      "source_sha256": "procedural:m53_car_paint_flakes_v1",
+      "intended_shading_model": "ClearCoat",
+      "intended_domain": "Surface",
+      "intended_master": "M_StandardPBR",
+      "required_checkpoints": ["S07", "S11", "S28"],
+      "acceptance_gates": ["white_furnace", "cross_backend", "hero_review"]
+    },
+    {
+      "id": "thin_glass_bottle",
+      "title": "Colored Thin Translucent Glass Bottle",
+      "source_class": "procedural_fixture",
+      "license_class": "engine_authored_cc0",
+      "source_sha256": "procedural:m53_thin_glass_bottle_v1",
+      "intended_shading_model": "ThinTranslucent",
+      "intended_domain": "Surface",
+      "intended_master": "M_ThinGlass",
+      "required_checkpoints": ["S16", "S18", "S28"],
+      "acceptance_gates": ["cross_backend", "hero_review"]
+    },
+    {
+      "id": "wet_asphalt_decals",
+      "title": "Wet Asphalt with Graph Deferred Decals",
+      "source_class": "procedural_fixture",
+      "license_class": "engine_authored_cc0",
+      "source_sha256": "procedural:m53_wet_asphalt_decals_v1",
+      "intended_shading_model": "DefaultLit",
+      "intended_domain": "DeferredDecal",
+      "intended_master": "M_StandardPBR",
+      "required_checkpoints": ["S21", "S28"],
+      "acceptance_gates": ["cross_backend", "hero_review"]
+    },
+    {
+      "id": "layered_rock_moss_16tex",
+      "title": "16-Texture Layered Rock and Moss",
+      "source_class": "procedural_fixture",
+      "license_class": "engine_authored_cc0",
+      "source_sha256": "procedural:m53_layered_rock_moss_16tex_v1",
+      "intended_shading_model": "DefaultLit",
+      "intended_domain": "Surface",
+      "intended_master": "M_StandardPBR",
+      "required_checkpoints": ["S04", "S05", "S06", "S28"],
+      "acceptance_gates": ["cross_backend", "hero_review"]
+    },
+    {
+      "id": "single_layer_water_pool",
+      "title": "Single Layer Water Pool",
+      "source_class": "procedural_fixture",
+      "license_class": "engine_authored_cc0",
+      "source_sha256": "procedural:m53_single_layer_water_pool_v1",
+      "intended_shading_model": "SingleLayerWater",
+      "intended_domain": "Surface",
+      "intended_master": "M_SingleLayerWater",
+      "required_checkpoints": ["S15", "S28"],
+      "acceptance_gates": ["cross_backend", "hero_review"]
+    },
+    {
+      "id": "velvet_cloth",
+      "title": "Velvet Cloth Shading Reference",
+      "source_class": "procedural_fixture",
+      "license_class": "engine_authored_cc0",
+      "source_sha256": "procedural:m53_velvet_cloth_v1",
+      "intended_shading_model": "Cloth",
+      "intended_domain": "Surface",
+      "intended_master": "M_StandardPBR",
+      "required_checkpoints": ["S10", "S11", "S28"],
+      "acceptance_gates": ["white_furnace", "cross_backend", "hero_review"]
+    },
+    {
+      "id": "stencil_outline_window_light",
+      "title": "Custom Stencil Outline Post-Process & Window Light Function",
+      "source_class": "procedural_fixture",
+      "license_class": "engine_authored_cc0",
+      "source_sha256": "procedural:m53_stencil_outline_window_light_v1",
+      "intended_shading_model": "Unlit",
+      "intended_domain": "PostProcess",
+      "intended_master": "M_StandardPBR",
+      "required_checkpoints": ["S19", "S20", "S22", "S28"],
+      "acceptance_gates": ["cross_backend", "hero_review"]
+    }
+  ]
+}

@@ -6,6 +6,9 @@ find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_test(NAME M52MeasurementContracts COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/test_m52.py")
 set_tests_properties(M52MeasurementContracts PROPERTIES LABELS "m52;cpu" TIMEOUT 30)
 
+add_test(NAME M53Contracts COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/test_m53.py")
+set_tests_properties(M53Contracts PROPERTIES LABELS "m53;cpu" TIMEOUT 30)
+
 add_test(
     NAME ArchitectureBoundaryChecks
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/check_architecture.py" --root "${CMAKE_SOURCE_DIR}"
@@ -4594,3 +4597,23 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM54TerrainRVTTests_GPU PROPERTIES LABELS "m54;terrain;rvt;gpu;validation" TIMEOUT 360)
+
+add_executable(KiteM53CapabilityProbeTests
+    src/Test_M53CapabilityProbe.cpp
+)
+target_link_libraries(KiteM53CapabilityProbeTests PRIVATE Kite::Engine)
+target_compile_definitions(KiteM53CapabilityProbeTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53CapabilityProbeTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53CapabilityProbeTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53CapabilityProbeTests
+    COMMAND KiteM53CapabilityProbeTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53CapabilityProbeTests PROPERTIES LABELS "m53;material;cpu" TIMEOUT 60)

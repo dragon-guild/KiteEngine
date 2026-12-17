@@ -1,0 +1,379 @@
+#include <Kite/AssetDSL.hpp>
+#include <Kite/MaterialGraph.hpp>
+#include <Kite/MaterialGraphHLSL.hpp>
+#include <Kite/RHI/RHIBindless.hpp>
+#include <Kite/Types.hpp>
+#include <Kite/VisibilityBufferData.hpp>
+
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+    struct ProbeEntry {
+        std::string Id;
+        std::string Status; // "confirmed_gap", "already_present", "partial"
+        std::string TargetCheckpoint;
+        std::string Summary;
+    };
+
+    std::string ReadRepoFile(const std::string& relativePath) {
+        const std::filesystem::path fullPath = std::filesystem::path(KITE_SOURCE_DIR) / relativePath;
+        std::ifstream f(fullPath, std::ios::binary);
+        if (!f.is_open()) {
+            return {};
+        }
+        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    }
+
+    std::string JsonEscape(std::string_view input) {
+        std::string out;
+        out.reserve(input.size() + 8);
+        for (const char ch : input) {
+            switch (ch) {
+                case '\\': out += "\\\\"; break;
+                case '"':  out += "\\\""; break;
+                case '\n': out += "\\n"; break;
+                case '\r': out += "\\r"; break;
+                case '\t': out += "\\t"; break;
+                default:   out.push_back(ch); break;
+            }
+        }
+        return out;
+    }
+
+    std::vector<ProbeEntry> RunRuntimeProbes(bool& allValid) {
+        using namespace Kite;
+        allValid = true;
+        std::vector<ProbeEntry> probes;
+        const auto& builtins = MaterialNodeRegistry::Builtins();
+
+        // 1. Schema v2 fields (Domain, BlendMode, Usage)
+        {
+            const MaterialGraphDocument created = MaterialGraph::Create("S01Probe");
+            std::string serialized;
+            MaterialGraphDiagnostic diag{};
+            const bool serializedOk = MaterialGraph::Serialize(created, serialized, &diag);
+            const bool lacksV2Keys = serializedOk &&
+                created.SchemaVersion == 1u &&
+                serialized.find("Domain:") == std::string::npos &&
+                serialized.find("Usage:") == std::string::npos;
+            if (!lacksV2Keys) allValid = false;
+            probes.push_back({
+                "schema_v2_fields",
+                lacksV2Keys ? "confirmed_gap" : "already_present",
+                "S02",
+                "MaterialGraphDocument is SchemaVersion=" + std::to_string(created.SchemaVersion) +
+                    " without Domain/BlendMode/Usage serialization"
+            });
+        }
+
+        // 2. Texture object value types & TextureObjectParameter
+        {
+            const bool missingObjParam = (builtins.Find("TextureObjectParameter") == nullptr);
+            if (!missingObjParam) allValid = false;
+            probes.push_back({
+                "value_types_texture_objects",
+                missingObjParam ? "confirmed_gap" : "already_present",
+                "S04",
+                "MaterialNodeRegistry lacks TextureObjectParameter and compile-time texture object types"
+            });
+        }
+
+        // 3. Sampling nodes (Cube, 2DArray, 3D, Grad)
+        {
+            const bool missingSampling =
+                (builtins.Find("SampleTextureCube") == nullptr) &&
+                (builtins.Find("SampleTexture2DArray") == nullptr) &&
+                (builtins.Find("SampleTexture3D") == nullptr) &&
+                (builtins.Find("SampleTextureGrad") == nullptr);
+            if (!missingSampling) allValid = false;
+            probes.push_back({
+                "sampling_nodes_cube_array_3d_grad",
+                missingSampling ? "confirmed_gap" : "already_present",
+                "S05",
+                "MaterialNodeRegistry lacks SampleTextureCube/2DArray/3D/Grad nodes"
+            });
+        }
+
+        // 4. space9 bindless tables and unified ParamHeap (M54 partial coverage)
+        {
+            const bool hasM54Tables =
+                (RHI::kBindlessSpace9ParamHeapBaseReg == 1u) &&
+                (RHI::kBindlessSpace9TexCubeBaseReg == 16u) &&
+                (RHI::kBindlessSpace9Tex2DArrayBaseReg == 512u) &&
+                (RHI::kBindlessSpace9Tex2DBaseReg == 2048u) &&
+                (RHI::kBindlessSpace9SamplerBaseReg == 2600u) &&
+                (RHI::kBindlessSpace9RangeCount == 5u);
+            const std::string hlslSrc = ReadRepoFile("Engine/Asset/src/MaterialGraphHLSL.cpp");
+            const bool optsOut2DArrayCompute = hlslSrc.find("MG_BINDLESS_TEXTURE2DARRAY") != std::string::npos;
+            const std::string rhiBindlessHdr = ReadRepoFile("Engine/RHI/include/Kite/RHI/RHIBindless.hpp");
+            const bool missingTex3D = rhiBindlessHdr.find("Texture3D =") == std::string::npos;
+            if (!hasM54Tables || !optsOut2DArrayCompute || !missingTex3D) allValid = false;
+            probes.push_back({
+                "space9_bindless_tables_and_param_heap",
+                (hasM54Tables && missingTex3D) ? "partial" : "confirmed_gap",
+                "S05",
+                "M54 provides ParamHeap (t1), Cube (t16), 2DArray (t512) and Texture2D (t2048) in space9; Texture3D table and compute VisBuffer 2DArray path remain absent"
+            });
+        }
+
+        // 5. Bindless 16-texture budget
+        {
+            const bool limitIs8 =
+                (kMaxMaterialGraphBindlessTexturesTier1 == 8u) &&
+                (kMaxMaterialGraphBindlessTexturesTier2 == 8u) &&
+                (RHI::RHIBindlessRegistry::MaxMaterialGraphTexturesForTier(1u) == 8u) &&
+                (RHI::RHIBindlessRegistry::MaxMaterialGraphTexturesForTier(2u) == 8u);
+            if (!limitIs8) allValid = false;
+            probes.push_back({
+                "bindless_16_texture_budget",
+                limitIs8 ? "confirmed_gap" : "already_present",
+                "S06",
+                "Per-graph bindless texture budget is still 8 on Tier1 and Tier2"
+            });
+        }
+
+        // 6. Bindless heap DeviceLocal dirty-range upload (S03B)
+        {
+            const std::string matCpp = ReadRepoFile("Engine/RHI/src/RHIBindless_Materials.cpp");
+            const std::string rhiCpp = ReadRepoFile("Engine/RHI/src/RHIBindless.cpp");
+            const bool hasTempVectorAndHostUpload =
+                matCpp.find("std::vector<GPUBindlessMaterialRecord> packed") != std::string::npos &&
+                rhiCpp.find("RHIMemoryLocation::HostUpload") != std::string::npos;
+            if (!hasTempVectorAndHostUpload) allValid = false;
+            probes.push_back({
+                "bindless_heap_devicelocal_dirty_upload",
+                hasTempVectorAndHostUpload ? "confirmed_gap" : "already_present",
+                "S03B",
+                "RHIBindlessRegistry::FlushMaterialHeapLocked allocates temporary vectors and updates HostUpload buffers with full-buffer fallback"
+            });
+        }
+
+        // 7. Custom HLSL node
+        {
+            const bool missingCustom = (builtins.Find("CustomHLSL") == nullptr) && (builtins.Find("Custom") == nullptr);
+            if (!missingCustom) allValid = false;
+            probes.push_back({
+                "custom_hlsl_node",
+                missingCustom ? "confirmed_gap" : "already_present",
+                "S07",
+                "No sandboxed CustomHLSL node registered in MaterialNodeRegistry"
+            });
+        }
+
+        // 8. Switches, derivatives and PerInstanceCustomData
+        {
+            const bool missingNodes =
+                (builtins.Find("QualitySwitch") == nullptr) &&
+                (builtins.Find("ShadingPathSwitch") == nullptr) &&
+                (builtins.Find("DDX") == nullptr) &&
+                (builtins.Find("DDY") == nullptr) &&
+                (builtins.Find("PerInstanceCustomData") == nullptr);
+            if (!missingNodes) allValid = false;
+            probes.push_back({
+                "switches_derivatives_custom_data",
+                missingNodes ? "confirmed_gap" : "already_present",
+                "S08",
+                "QualitySwitch, ShadingPathSwitch, DDX, DDY and PerInstanceCustomData nodes absent"
+            });
+        }
+
+        // 9. GBuffer meta 5-bit ID & C++ / HLSL enum sync
+        {
+            const bool cppOutOfSync =
+                (static_cast<uint32_t>(VisGBufferShadingModel::Sheen) == 3u) &&
+                (kVisGBufferFlagAnisoBitangentNeg == (1u << 4));
+            const std::string gbHlsli = ReadRepoFile("Engine/Resources/Shaders/VisGBufferCommon.hlsli");
+            const bool hlslHas5 = gbHlsli.find("KITE_VIS_SHADING_MODEL_EXTENDED_PBR") != std::string::npos;
+            const bool uses3BitMask = gbHlsli.find("modelID & 7u") != std::string::npos;
+            if (!cppOutOfSync || !hlslHas5 || !uses3BitMask) allValid = false;
+            probes.push_back({
+                "gbuffer_meta_5bit_and_cpp_sync",
+                (cppOutOfSync && uses3BitMask) ? "confirmed_gap" : "already_present",
+                "S10",
+                "VisGBufferCommon.hlsli masks 3-bit modelID (& 7u) across IDs 0..5 while C++ VisGBufferShadingModel only covers 0..3"
+            });
+        }
+
+        // 10. Multiscatter GGX energy compensation (DefaultLit already present; ClearCoat/RT/toggle pending)
+        {
+            const std::string litHlsli = ReadRepoFile("Engine/Resources/Shaders/SurfaceLightingCommon.hlsli");
+            const std::string rtHlsli = ReadRepoFile("Engine/Resources/Shaders/RayTracingCommon.hlsli");
+            const bool defaultLitHasComp = litHlsli.find("ggxEnergyCompensation") != std::string::npos;
+            const bool rtMissingComp = rtHlsli.find("ggxEnergyCompensation") == std::string::npos;
+            if (!defaultLitHasComp || !rtMissingComp) allValid = false;
+            probes.push_back({
+                "multiscatter_energy_compensation",
+                (defaultLitHasComp && rtMissingComp) ? "partial" : "confirmed_gap",
+                "S11",
+                "DefaultLit already computes Kulla-Conty/Filament ggxEnergyCompensation; ClearCoat, RayTracingCommon, RenderQualityPreset toggle and white-furnace test remain pending"
+            });
+        }
+
+        // 11. Shading models (SubsurfaceProfile, Eye, Hair, ThinTranslucent, SingleLayerWater, FromExpression)
+        {
+            const bool missingModels =
+                (StringToMaterialShadingModel("SubsurfaceProfile") == MaterialShadingModel::DefaultLit) &&
+                (StringToMaterialShadingModel("Eye") == MaterialShadingModel::DefaultLit) &&
+                (StringToMaterialShadingModel("Hair") == MaterialShadingModel::DefaultLit) &&
+                (StringToMaterialShadingModel("ThinTranslucent") == MaterialShadingModel::DefaultLit) &&
+                (StringToMaterialShadingModel("SingleLayerWater") == MaterialShadingModel::DefaultLit) &&
+                (StringToMaterialShadingModel("FromExpression") == MaterialShadingModel::DefaultLit);
+            if (!missingModels) allValid = false;
+            probes.push_back({
+                "shading_models_character_water_thin",
+                missingModels ? "confirmed_gap" : "already_present",
+                "S12",
+                "StringToMaterialShadingModel does not yet map SubsurfaceProfile, Eye, Hair, ThinTranslucent, SingleLayerWater or FromExpression"
+            });
+        }
+
+        // 12. SubsurfaceProfile AssetKind
+        {
+            const std::string assetDsl = ReadRepoFile("Engine/Asset/include/Kite/AssetDSL.hpp");
+            const bool missingProfileKind = assetDsl.find("SubsurfaceProfile") == std::string::npos;
+            if (!missingProfileKind) allValid = false;
+            probes.push_back({
+                "subsurface_profile_asset_kind",
+                missingProfileKind ? "confirmed_gap" : "already_present",
+                "S12",
+                "AssetKind enum does not yet declare SubsurfaceProfile"
+            });
+        }
+
+        // 13. Extended blend modes (Modulate, AlphaComposite, AlphaHoldout)
+        {
+            const bool missingBlends =
+                (StringToSurfaceType("Modulate") == SurfaceType::Opaque) &&
+                (StringToSurfaceType("AlphaComposite") == SurfaceType::Opaque) &&
+                (StringToSurfaceType("AlphaHoldout") == SurfaceType::Opaque);
+            if (!missingBlends) allValid = false;
+            probes.push_back({
+                "blend_modes_extended",
+                missingBlends ? "confirmed_gap" : "already_present",
+                "S16",
+                "StringToSurfaceType does not yet map Modulate, AlphaComposite or AlphaHoldout"
+            });
+        }
+
+        // 14. Material domains (CustomDepth, PostProcess, LightFunction, UI, Volume)
+        {
+            const bool missingDomains =
+                (builtins.Find("SceneTexture") == nullptr) &&
+                (builtins.Find("LightVector") == nullptr);
+            const std::string ppFiles = ReadRepoFile("Engine/Scene/include/Kite/Components.hpp");
+            const bool missingPostVol = ppFiles.find("PostProcessVolumeComponent") == std::string::npos;
+            if (!missingDomains || !missingPostVol) allValid = false;
+            probes.push_back({
+                "material_domains_extended",
+                (missingDomains && missingPostVol) ? "confirmed_gap" : "already_present",
+                "S19",
+                "SceneTexture, LightVector and PostProcessVolumeComponent are absent"
+            });
+        }
+
+        // 15. Lint codes M013 (already used by M52 R23) vs M014..M021 (reserved for M53)
+        {
+            const std::string linterSrc = ReadRepoFile("Engine/Cooker/src/AssetLinter_Material.cpp");
+            const bool hasM013 = linterSrc.find("\"M013\"") != std::string::npos;
+            bool m53RangeFree = true;
+            for (int code = 14; code <= 21; ++code) {
+                if (linterSrc.find("\"M0" + std::to_string(code) + "\"") != std::string::npos) {
+                    m53RangeFree = false;
+                }
+            }
+            if (!hasM013 || !m53RangeFree) allValid = false;
+            probes.push_back({
+                "lint_codes_m013_vs_m014_m021",
+                (hasM013 && m53RangeFree) ? "already_present" : "confirmed_gap",
+                "S25",
+                "M013 is already owned by M52 R23 MaterialLayer/MaterialLayerBlend; M014-M021 are free and reserved for M53"
+            });
+        }
+
+        return probes;
+    }
+
+    std::string BuildCapabilityMatrixJson(const std::vector<ProbeEntry>& probes) {
+        std::ostringstream oss;
+        oss << "{\n"
+            << "  \"milestone\": \"M53\",\n"
+            << "  \"phase\": 82,\n"
+            << "  \"checkpoint\": \"S01\",\n"
+            << "  \"baseline_revision\": \"d35f3efd\",\n"
+            << "  \"lint_reservations\": {\n"
+            << "    \"m52_owned\": [\"M013\"],\n"
+            << "    \"m53_reserved\": [\"M014\", \"M015\", \"M016\", \"M017\", \"M018\", \"M019\", \"M020\", \"M021\"]\n"
+            << "  },\n"
+            << "  \"probes\": [\n";
+        for (size_t i = 0; i < probes.size(); ++i) {
+            const auto& p = probes[i];
+            oss << "    {\n"
+                << "      \"id\": \"" << JsonEscape(p.Id) << "\",\n"
+                << "      \"status\": \"" << JsonEscape(p.Status) << "\",\n"
+                << "      \"target_checkpoint\": \"" << JsonEscape(p.TargetCheckpoint) << "\",\n"
+                << "      \"summary\": \"" << JsonEscape(p.Summary) << "\"\n"
+                << "    }" << (i + 1 < probes.size() ? "," : "") << "\n";
+        }
+        oss << "  ]\n"
+            << "}\n";
+        return oss.str();
+    }
+
+} // namespace
+
+int main(int argc, char** argv) {
+    std::string emitPath;
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::string_view(argv[i]) == "--emit-matrix") {
+            emitPath = argv[i + 1];
+        }
+    }
+
+    bool allValid = false;
+    const auto probes = RunRuntimeProbes(allValid);
+    if (!allValid || probes.size() != 15u) {
+        std::cerr << "[FAIL] M53 S01 runtime capability probe mismatch (valid=" << allValid
+                  << ", count=" << probes.size() << ")\n";
+        return 1;
+    }
+
+    const std::string json = BuildCapabilityMatrixJson(probes);
+    if (!emitPath.empty()) {
+        std::filesystem::create_directories(std::filesystem::path(emitPath).parent_path());
+        std::ofstream out(emitPath, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) {
+            std::cerr << "[FAIL] Cannot write capability matrix to " << emitPath << "\n";
+            return 1;
+        }
+        out << json;
+        std::cout << "[PASS] Emitted M53 S01 capability matrix (" << probes.size() << " probes) -> " << emitPath << "\n";
+        return 0;
+    }
+
+    const std::string committedMatrix = ReadRepoFile(
+        "docs/milestones/MILESTONE_53_MATERIAL_EXPRESSION_DOMAINS_AND_SHADING/evidence/s01_capability_matrix.json");
+    if (committedMatrix.empty()) {
+        std::cerr << "[FAIL] Missing committed s01_capability_matrix.json\n";
+        return 1;
+    }
+
+    for (const auto& p : probes) {
+        const std::string idNeedle = "\"id\": \"" + p.Id + "\"";
+        const std::string statusNeedle = "\"status\": \"" + p.Status + "\"";
+        if (committedMatrix.find(idNeedle) == std::string::npos ||
+            committedMatrix.find(statusNeedle) == std::string::npos) {
+            std::cerr << "[FAIL] s01_capability_matrix.json out of sync for probe '" << p.Id << "'\n";
+            return 1;
+        }
+    }
+
+    std::cout << "[PASS] KiteM53CapabilityProbeTests verified " << probes.size() << "/15 probes against live engine symbols\n";
+    return 0;
+}
