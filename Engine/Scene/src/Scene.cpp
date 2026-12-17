@@ -1182,16 +1182,21 @@ namespace Kite {
             Entity pawn = GetEntityByUUID(pcc.PossessedPawnUUID);
             if (!pawn || !IsEntityActive(m_Registry, static_cast<entt::entity>(pawn), m_RuntimeActive)) continue;
 
+            const bool allowMouseLook =
+                (Input::GetCursorMode() == CursorMode::Locked) ||
+                Input::IsMouseButtonPressed(MouseCode::ButtonRight);
             const auto [moveX, moveY] = Input::GetAxis2D("Move", pcc.PlayerIndex);
-            const auto [lookX, lookY] = Input::GetAxis2D("Look", pcc.PlayerIndex);
-            pcc.ControlEulerDeg.y += lookX * pcc.LookSensitivity;
+            const auto [lookX, lookY] = allowMouseLook
+                ? Input::GetAxis2D("Look", pcc.PlayerIndex)
+                : std::pair<f32, f32>{ 0.0f, 0.0f };
+            pcc.ControlEulerDeg.y -= lookX * pcc.LookSensitivity;
             pcc.ControlEulerDeg.x = std::clamp(pcc.ControlEulerDeg.x - lookY * pcc.LookSensitivity,
                                                pcc.MinPitchDeg, pcc.MaxPitchDeg);
 
             auto& pawnInput = pawn.HasComponent<PawnControlInputComponent>()
                 ? pawn.GetComponent<PawnControlInputComponent>()
                 : pawn.AddComponent<PawnControlInputComponent>();
-            pawnInput.MoveAxis = glm::vec2(moveX, moveY);
+            pawnInput.MoveAxis = glm::vec2(moveX, -moveY);
             pawnInput.LookDelta = glm::vec2(lookX, lookY);
             pawnInput.ControlEulerDeg = pcc.ControlEulerDeg;
             pawnInput.SprintHeld = Input::IsActionPressed("Sprint", pcc.PlayerIndex);

@@ -783,9 +783,20 @@ void EditorLayer::RenderSceneViewportWindow() {
 
     HandleViewportSunOrbit(viewportMin, viewportMax);
 
-    // 5. Viewport Mouse Picking (Click on 3D meshes to select entity; suppressed during Alt+LMB Orbit, Ctrl+L sun orbit, or active plugin tool capture)
+    // 5. Viewport Mouse Picking (Click on 3D meshes to select entity; suppressed in active Gameplay Play mode, Alt+LMB Orbit, Ctrl+L sun orbit, or active plugin tool capture)
+    const bool activeGameplayPlayView =
+        (m_SceneState == SceneState::Play) && !IsEditorFreeFlyActive() && HasActiveSceneCamera();
+    if (activeGameplayPlayView && m_ViewportHovered && !m_PlayUIConsumedMouse &&
+        !IsCursorLocked() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        ImGui::SetWindowFocus();
+        m_ViewportFocused = true;
+        m_PreCaptureMousePos = glm::vec2(Kite::Input::GetMouseX(), Kite::Input::GetMouseY());
+        Kite::Input::SetCursorMode(Kite::CursorMode::Locked);
+        m_CursorCaptured = true;
+    }
+
     const bool altOrbitHeld = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftAlt) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightAlt);
-    if (m_ViewportHovered && !m_PlayUIConsumedMouse && !altOrbitHeld && !m_SunOrbitActive && !m_ActivePluginToolCapturedViewport && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    if (!activeGameplayPlayView && m_ViewportHovered && !m_PlayUIConsumedMouse && !altOrbitHeld && !m_SunOrbitActive && !m_ActivePluginToolCapturedViewport && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         bool over2DGizmo = m_Viewport2DGizmo.IsOver() || m_Viewport2DGizmo.IsUsing();
         KITE_INFO("[PICK] Left click detected in Viewport. Hovered=true, IsOverGizmo={}, IsUsingGizmo={}, Over2DGizmo={}, RMBPressed={}",
             ImGuizmo::IsOver(), ImGuizmo::IsUsing(), over2DGizmo, Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight));
@@ -977,7 +988,7 @@ void EditorLayer::RenderSceneViewportWindow() {
         m_PlayUIConsumedMouse = insideViewport && uiResult.ConsumedPointer;
         Kite::SceneUISystem::DrainUIActions(*m_Scene, m_PendingPlayUIActions);
 
-        const bool blockGameplay = !m_ViewportFocused || ImGui::GetIO().WantTextInput || m_PlayUIConsumedMouse || uiResult.HandledKeyboardNav;
+        const bool blockGameplay = (!m_ViewportFocused && !IsCursorLocked()) || ImGui::GetIO().WantTextInput || m_PlayUIConsumedMouse || uiResult.HandledKeyboardNav;
         Kite::Input::SetGameplayInputBlocked(blockGameplay);
         if (!m_ViewportFocused && !IsEditorFreeFlyActive() && IsCursorLocked()) {
             UnlockCursor();
@@ -1045,6 +1056,23 @@ void EditorLayer::RenderSceneViewportWindow() {
             ImGui::EndGroup();
         }
         Kite::EditorWidgets::EndFloatingHudPill(naniteBadgeSplitter, ImVec2(6.0f, 3.0f), 6.0f);
+        ImGui::PopClipRect();
+    }
+
+    const bool showPlayMouseHintBadge = (activeGameplayPlayView && !IsCursorLocked() &&
+        (viewportMax.x - viewportMin.x) >= 240.0f && (viewportMax.y - viewportMin.y) >= 120.0f);
+    if (showPlayMouseHintBadge) {
+        ImGui::PushClipRect(viewportMin, viewportMax, true);
+        ImGui::SetCursorScreenPos(ImVec2(viewportMin.x + 12.0f, viewportMin.y + (showNaniteBadge ? 44.0f : 12.0f)));
+        ImDrawListSplitter mouseHintSplitter;
+        Kite::EditorWidgets::BeginFloatingHudPill(mouseHintSplitter, ImVec2(6.0f, 3.0f));
+        {
+            ImGui::BeginGroup();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(Kite::EditorTheme::TextPrimary, "Click for Mouse Control (Esc / Shift+F1 to release)");
+            ImGui::EndGroup();
+        }
+        Kite::EditorWidgets::EndFloatingHudPill(mouseHintSplitter, ImVec2(6.0f, 3.0f), 6.0f);
         ImGui::PopClipRect();
     }
 
