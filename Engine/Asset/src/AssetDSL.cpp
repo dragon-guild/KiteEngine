@@ -5,6 +5,8 @@
 #include <sstream>
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <cstdlib>
 #include <iomanip>
 #include <cmath>
 
@@ -18,6 +20,19 @@ namespace Kite {
             s.remove_suffix(1);
         }
         return s;
+    }
+
+    static bool TryParseFloatToken(std::string_view raw, float& out) {
+        const std::string s(Trim(raw));
+        if (s.empty()) return false;
+        char* end = nullptr;
+        errno = 0;
+        const double d = std::strtod(s.c_str(), &end);
+        if (end == s.c_str() || *end != '\0' || !std::isfinite(d)) return false;
+        const float f = static_cast<float>(d);
+        if (!std::isfinite(f)) return false;
+        out = f;
+        return true;
     }
 
     static void SkipWhitespaceAndSeparators(std::string_view& src) {
@@ -205,11 +220,8 @@ namespace Kite {
     }
 
     float AssetProperty::AsFloat(float defaultVal) const {
-        try {
-            return std::stof(std::string(Trim(RawValue)));
-        } catch (...) {
-            return defaultVal;
-        }
+        float parsed = defaultVal;
+        return TryParseFloatToken(RawValue, parsed) ? parsed : defaultVal;
     }
 
     double AssetProperty::AsDouble(double defaultVal) const {
@@ -290,9 +302,10 @@ namespace Kite {
         std::stringstream ss(strVal);
         std::string item;
         while (std::getline(ss, item, ',')) {
-            try {
-                values.push_back(std::stof(std::string(Trim(item))));
-            } catch (...) {}
+            float parsed = 0.0f;
+            if (TryParseFloatToken(item, parsed)) {
+                values.push_back(parsed);
+            }
         }
         if (values.size() >= 3) {
             return glm::vec3(values[0], values[1], values[2]);
@@ -313,9 +326,10 @@ namespace Kite {
         std::stringstream ss(strVal);
         std::string item;
         while (std::getline(ss, item, ',')) {
-            try {
-                values.push_back(std::stof(std::string(Trim(item))));
-            } catch (...) {}
+            float parsed = 0.0f;
+            if (TryParseFloatToken(item, parsed)) {
+                values.push_back(parsed);
+            }
         }
         if (values.size() == 4) {
             return glm::vec4(values[0], values[1], values[2], values[3]);
@@ -335,9 +349,10 @@ namespace Kite {
         std::stringstream ss(strVal);
         std::string item;
         while (std::getline(ss, item, ',')) {
-            try {
-                result.push_back(std::stof(std::string(Trim(item))));
-            } catch (...) {}
+            float parsed = 0.0f;
+            if (TryParseFloatToken(item, parsed)) {
+                result.push_back(parsed);
+            }
         }
         return result;
     }

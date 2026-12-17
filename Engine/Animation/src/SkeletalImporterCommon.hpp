@@ -54,6 +54,7 @@ namespace Kite::Detail {
             boundClip->SetEvents(srcClip->GetEvents());
             boundClip->SetSyncMarkers(srcClip->GetSyncMarkers());
             boundClip->SetRootMotion(srcClip->GetRootMotion());
+            boundClip->SetCurves(srcClip->GetCurves());
 
             std::unordered_set<int> seenTargetIndices;
             std::vector<AnimationChannel> boundChannels;
@@ -62,8 +63,8 @@ namespace Kite::Detail {
             for (const auto& ch : srcChannels) {
                 const int targetIdx = targetSkeleton.FindBoneIndex(ch.BoneName);
                 if (targetIdx < 0) {
-                    return fail("Clip '" + srcClip->GetName() + "' references bone '" + ch.BoneName +
-                                "' not found in target skeleton '" + targetSkeleton.GetName() + "'");
+                    // Ignore extra unweighted IK/helper/leaf bones present in exported motion takes.
+                    continue;
                 }
                 if (!seenTargetIndices.insert(targetIdx).second) {
                     return fail("Ambiguous duplicate channel mapping for target bone '" + ch.BoneName + "'");
@@ -90,6 +91,11 @@ namespace Kite::Detail {
                 AnimationChannel boundCh = ch;
                 boundCh.BoneIndex = targetIdx;
                 boundChannels.push_back(std::move(boundCh));
+            }
+
+            if (boundChannels.empty()) {
+                return fail("Clip '" + srcClip->GetName() + "' has no bone channels matching target skeleton '" +
+                            targetSkeleton.GetName() + "'");
             }
 
             std::vector<std::string> errors;

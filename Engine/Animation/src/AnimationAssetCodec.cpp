@@ -76,7 +76,13 @@ namespace Kite {
             bBlock->SetInt("parentId", bone.ParentID);
 
             BoneTransform bt;
-            bone.GetBindTransform(bt);
+            if (bone.HasExplicitBindTRS) {
+                bt.Translation = bone.BindTranslation;
+                bt.Rotation = bone.BindRotation;
+                bt.Scale = bone.BindScale;
+            } else {
+                bone.GetBindTransform(bt);
+            }
             bBlock->SetBool("explicitBindTRS", bone.HasExplicitBindTRS);
             SetPreciseNumber(*bBlock, "translation", bt.Translation);
             SetPreciseNumber(*bBlock, "rotation", glm::vec4(bt.Rotation.x, bt.Rotation.y, bt.Rotation.z, bt.Rotation.w));

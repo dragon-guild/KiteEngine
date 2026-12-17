@@ -52,7 +52,10 @@ bool BuildFbxSkeletonFromNodes(const std::string& rigName,
         }
         bone.HasExplicitBindTRS = true;
         bone.BindTranslation = Vector(node->local_transform.translation);
-        bone.BindRotation = Rotation(node->local_transform.rotation);
+        const glm::quat rawBindRot = Rotation(node->local_transform.rotation);
+        bone.BindRotation = (glm::dot(rawBindRot, rawBindRot) > 1e-8f)
+            ? glm::normalize(rawBindRot)
+            : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
         bone.BindScale = Vector(node->local_transform.scale);
         const auto composed = glm::translate(glm::mat4(1), bone.BindTranslation) *
                               glm::mat4_cast(bone.BindRotation) *
@@ -177,11 +180,19 @@ bool BakeFbxStacks(const ufbx_scene* source,
                    const std::vector<const ufbx_node*>& nodes,
                    const Skeleton& rig,
                    const ufbx_mesh* morphMesh,
+                   bool skipEmptyStacks,
                    std::vector<std::shared_ptr<AnimationClip>>& outClips,
                    std::string* diagnostic) {
     outClips.clear();
     FbxBakeTolerances bakeTolerances;
     for (auto stack : source->anim_stacks) {
+        if (skipEmptyStacks && (!stack || !stack->anim)) {
+            continue;
+        }
+        const double stackDuration = stack->time_end - stack->time_begin;
+        if (skipEmptyStacks && std::isfinite(stackDuration) && stackDuration <= 0.0) {
+            continue;
+        }
         std::string bakeError;
         FbxBakeStats bakeStats;
         auto clip = FbxCurveBaker::BakeAnimStack(stack, nodes, rig, bakeTolerances, &bakeStats, &bakeError);
@@ -342,9 +353,48 @@ bool SkeletalMeshImporter::LoadFBX(const std::filesystem::path& path, SkeletalMe
     const bool hasAuthoredTangents = mesh->vertex_tangent.exists;
     bool needsTangentGeneration = !hasAuthoredTangents;
     const auto tangentBasis = glm::mat3(geometryBind);
+    struct FbxEmittedVertexKey {
+        uint32_t ControlIndex = 0u;
+        int16_t NormalOct[2] = { 0, 0 };
+        uint16_t TexCoord[2] = { 0u, 0u };
+        uint8_t Color[4] = { 0u, 0u, 0u, 0u };
+        int16_t TangentOct[2] = { 0, 0 };
+
+        bool operator==(const FbxEmittedVertexKey& o) const noexcept {
+            return ControlIndex == o.ControlIndex &&
+                   NormalOct[0] == o.NormalOct[0] && NormalOct[1] == o.NormalOct[1] &&
+                   TexCoord[0] == o.TexCoord[0] && TexCoord[1] == o.TexCoord[1] &&
+                   Color[0] == o.Color[0] && Color[1] == o.Color[1] &&
+                   Color[2] == o.Color[2] && Color[3] == o.Color[3] &&
+                   TangentOct[0] == o.TangentOct[0] && TangentOct[1] == o.TangentOct[1];
+        }
+    };
+
+    struct FbxEmittedVertexKeyHash {
+        size_t operator()(const FbxEmittedVertexKey& k) const noexcept {
+            auto mix = [](size_t h, size_t v) noexcept {
+                return h ^ (v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2));
+            };
+            size_t h = k.ControlIndex;
+            h = mix(h, (static_cast<size_t>(static_cast<uint16_t>(k.NormalOct[0])) << 16) |
+                       static_cast<uint16_t>(k.NormalOct[1]));
+            h = mix(h, (static_cast<size_t>(k.TexCoord[0]) << 16) | k.TexCoord[1]);
+            const uint32_t c = static_cast<uint32_t>(k.Color[0]) |
+                               (static_cast<uint32_t>(k.Color[1]) << 8) |
+                               (static_cast<uint32_t>(k.Color[2]) << 16) |
+                               (static_cast<uint32_t>(k.Color[3]) << 24);
+            h = mix(h, c);
+            h = mix(h, (static_cast<size_t>(static_cast<uint16_t>(k.TangentOct[0])) << 16) |
+                       static_cast<uint16_t>(k.TangentOct[1]));
+            return h;
+        }
+    };
+
     std::vector<std::vector<uint32_t>> controlToEmitted(vertices.size());
     for (size_t material=0;material<materialCount;++material) {
         const auto first = uint32_t(data.Indices.size());
+        std::unordered_map<FbxEmittedVertexKey, uint32_t, FbxEmittedVertexKeyHash> materialVertexMap;
+        materialVertexMap.reserve(vertices.size());
         for (size_t f=0;f<mesh->faces.count;++f) {
             const auto faceMaterial = mesh->face_material.count ? mesh->face_material[f] : 0;
             if (faceMaterial>=materialCount) return fail("Invalid FBX material index");
@@ -379,8 +429,30 @@ bool SkeletalMeshImporter::LoadFBX(const std::filesystem::path& path, SkeletalMe
                         vertex.Tangent = Geometry::OrthogonalizeTangent(vertex.Normal, authoredT, handedness);
                     }
                 }
-                controlToEmitted[control].push_back(static_cast<uint32_t>(data.Vertices.size()));
-                data.Indices.push_back(uint32_t(data.Vertices.size())); data.Vertices.push_back(SkeletalVertex::FromUnpacked(vertex));
+                const SkeletalVertex packedVertex = SkeletalVertex::FromUnpacked(vertex);
+                FbxEmittedVertexKey key{};
+                key.ControlIndex = static_cast<uint32_t>(control);
+                key.NormalOct[0] = packedVertex.NormalOct[0];
+                key.NormalOct[1] = packedVertex.NormalOct[1];
+                key.TexCoord[0] = packedVertex.TexCoord[0];
+                key.TexCoord[1] = packedVertex.TexCoord[1];
+                key.Color[0] = packedVertex.Color[0];
+                key.Color[1] = packedVertex.Color[1];
+                key.Color[2] = packedVertex.Color[2];
+                key.Color[3] = packedVertex.Color[3];
+                if (hasAuthoredTangents && !needsTangentGeneration) {
+                    key.TangentOct[0] = packedVertex.TangentOct[0];
+                    key.TangentOct[1] = packedVertex.TangentOct[1];
+                }
+                auto [it, inserted] = materialVertexMap.emplace(key, static_cast<uint32_t>(data.Vertices.size()));
+                if (inserted) {
+                    const uint32_t emittedIndex = it->second;
+                    controlToEmitted[control].push_back(emittedIndex);
+                    data.Indices.push_back(emittedIndex);
+                    data.Vertices.push_back(packedVertex);
+                } else {
+                    data.Indices.push_back(it->second);
+                }
             }
         }
         const auto count = uint32_t(data.Indices.size())-first;
@@ -452,7 +524,7 @@ bool SkeletalMeshImporter::LoadFBX(const std::filesystem::path& path, SkeletalMe
     data.ComputeJointInfluenceBounds();
     if (!data.Validate(diagnostic)) return false;
     std::vector<std::shared_ptr<AnimationClip>> clips;
-    if (!BakeFbxStacks(source.get(), nodes, *rig, mesh, clips, diagnostic)) return false;
+    if (!BakeFbxStacks(source.get(), nodes, *rig, mesh, true, clips, diagnostic)) return false;
     outMesh = std::move(data); outRig = std::move(rig); outClips = std::move(clips); return true;
 }
 
@@ -503,7 +575,8 @@ bool SkeletalMeshImporter::LoadAnimationFBX(const std::filesystem::path& path,
     }
 
     std::vector<std::shared_ptr<AnimationClip>> rawClips;
-    if (!BakeFbxStacks(source.get(), nodes, *sourceRig, nullptr, rawClips, diagnostic)) return false;
+    if (!BakeFbxStacks(source.get(), nodes, *sourceRig, nullptr, true, rawClips, diagnostic)) return false;
+    if (rawClips.empty()) return fail("FBX contains no non-empty animation stacks");
 
     if (targetSkeleton) {
         std::vector<std::shared_ptr<AnimationClip>> boundClips;
