@@ -35,7 +35,8 @@ namespace Kite::Detail {
                                           std::vector<GPUFoliageInstanceMeta>* outFoliageMeta,
                                           ArenaGeometryHandle& outArenaHandle,
                                           UnifiedGeometryArena* arena,
-                                          RHI::RHICommandBuffer* uploadCmd) {
+                                          RHI::RHICommandBuffer* uploadCmd,
+                                          std::vector<GPUInstanceCustomData>* outCustomData) {
         outArenaHandle = {};
         if (!batch.Visible || !batch.Instances || batch.Instances->empty()) return;
 
@@ -173,6 +174,13 @@ namespace Kite::Detail {
                 meta.NaniteMaxDistance = naniteMaxDistance;
                 outFoliageMeta->push_back(meta);
             }
+            if (outCustomData) {
+                GPUInstanceCustomData custom{};
+                if (i < batch.InstanceCustomData.size()) {
+                    custom = PackCustomData(batch.InstanceCustomData[i]);
+                }
+                outCustomData->push_back(custom);
+            }
         }
     }
 
@@ -185,6 +193,63 @@ namespace Kite::Detail {
             bytes += size;
             return true;
         });
+    }
+
+    bool UploadCustomData(RHI::RHIBuffer& deviceBuffer,
+                          RHI::RHIBuffer& stagingBuffer,
+                          RHI::RHICommandBuffer* uploadCmd,
+                          const InstanceCustomDataMirror& mirror,
+                          uint64_t syncedEpoch,
+                          uint64_t& bytes) {
+        bytes = 0ull;
+        if (mirror.Records.empty()) return true;
+
+        if (!uploadCmd || !uploadCmd->IsRecording()) {
+            bool anyDirty = (syncedEpoch == 0ull);
+            if (!anyDirty) {
+                for (uint64_t ch : mirror.Changed) {
+                    if (ch > syncedEpoch) {
+                        anyDirty = true;
+                        break;
+                    }
+                }
+            }
+            if (!anyDirty) return true;
+            const uint64_t elemCap = deviceBuffer.GetDesc().Size / sizeof(GPUInstanceCustomData);
+            if (elemCap < mirror.Records.size()) return false;
+            std::vector<GPUInstanceCustomData> full(static_cast<size_t>(elemCap));
+            std::memcpy(full.data(), mirror.Records.data(), mirror.Records.size() * sizeof(GPUInstanceCustomData));
+            if (!deviceBuffer.UpdateData(full.data(), full.size() * sizeof(GPUInstanceCustomData), 0ull)) {
+                return false;
+            }
+            bytes = mirror.Records.size() * sizeof(GPUInstanceCustomData);
+            return true;
+        }
+
+        const bool ok = mirror.Upload(syncedEpoch, [&](size_t index, const GPUInstanceCustomData* src, size_t count) {
+            const uint64_t byteOffset = static_cast<uint64_t>(index) * sizeof(GPUInstanceCustomData);
+            const uint64_t byteSize = static_cast<uint64_t>(count) * sizeof(GPUInstanceCustomData);
+            if (!stagingBuffer.UpdateData(src, byteSize, byteOffset)) {
+                return false;
+            }
+            uploadCmd->CopyBuffer(*deviceBuffer.GetNative(), byteOffset,
+                                  *stagingBuffer.GetNative(), byteOffset, byteSize);
+            bytes += byteSize;
+            return true;
+        });
+        if (!ok) return false;
+
+        if (bytes > 0ull) {
+            uploadCmd->KeepAlive(stagingBuffer.AcquireLease());
+            uploadCmd->KeepAlive(deviceBuffer.AcquireLease());
+            uploadCmd->TransitionBuffer(
+                deviceBuffer.GetNative(),
+                RHI::RHIAccess::CopyDest,
+                RHI::RHIAccess::ShaderResourceRead,
+                RHI::RHIPipelineStage::Copy,
+                RHI::RHIPipelineStage::AllShaders);
+        }
+        return true;
     }
 
     bool UploadDirtyRuns(RHI::RHIBuffer& buffer,

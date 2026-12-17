@@ -83,10 +83,12 @@ namespace Kite::Detail {
         size_t LastShadowSize = 0u;
         std::vector<GPUInstanceData> Instances;
         std::vector<GPUFoliageInstanceMeta> FoliageMeta;
+        std::vector<GPUInstanceCustomData> CustomData;
     };
 
     struct InstanceStreamViewMirror {
         InstanceCullMirror CullMirror;
+        InstanceCustomDataMirror CustomDataMirror;
         std::vector<GPUInstanceData> ShadowInstances;
         std::vector<GPUFoliageInstanceMeta> ShadowFoliageMeta;
         std::vector<uint64_t> SlotChangedEpoch;
@@ -109,12 +111,27 @@ namespace Kite::Detail {
                                           std::vector<GPUFoliageInstanceMeta>* outFoliageMeta,
                                           ArenaGeometryHandle& outArenaHandle,
                                           UnifiedGeometryArena* arena,
-                                          RHI::RHICommandBuffer* uploadCmd);
+                                          RHI::RHICommandBuffer* uploadCmd,
+                                          std::vector<GPUInstanceCustomData>* outCustomData = nullptr);
 
     uint64_t ComputeFoliageBatchVisibilityHash(const RenderInstancedBatch& batch);
 
+    inline GPUInstanceCustomData PackCustomData(const std::array<float, kMaxPerInstanceCustomDataFloats>& values) {
+        GPUInstanceCustomData out{};
+        out.Data0 = glm::vec4(values[0], values[1], values[2], values[3]);
+        out.Data1 = glm::vec4(values[4], values[5], values[6], values[7]);
+        return out;
+    }
+
     bool UploadCullMeta(RHI::RHIBuffer& buffer, const InstanceCullMirror& mirror,
                         uint64_t syncedEpoch, uint64_t& bytes);
+
+    bool UploadCustomData(RHI::RHIBuffer& deviceBuffer,
+                          RHI::RHIBuffer& stagingBuffer,
+                          RHI::RHICommandBuffer* uploadCmd,
+                          const InstanceCustomDataMirror& mirror,
+                          uint64_t syncedEpoch,
+                          uint64_t& bytes);
 
     bool UploadDirtyRuns(RHI::RHIBuffer& buffer,
                          RHI::RHIBuffer* foliageMetaBuffer,

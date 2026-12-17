@@ -57,10 +57,11 @@ namespace Kite {
         const std::array<nri::Descriptor*, 1> space8DecCorrSRVs = {
             (inputs.DecalCorrespondenceHash && inputs.DecalCorrespondenceHash->IsValid()) ? inputs.DecalCorrespondenceHash->GetSRV() : m_FallbackUIntSRV.GetSRV()
         };
-        const std::array<nri::Descriptor*, 3> space8DeformSRVs = {
+        const std::array<nri::Descriptor*, 4> space8DeformSRVs = {
             (inputs.DeformedArena && inputs.DeformedArena->IsValid()) ? inputs.DeformedArena->GetSRV() : inputs.GeometryArena->GetSRV(),
             (inputs.VGPagePool && inputs.VGPagePool->IsValid()) ? inputs.VGPagePool->GetSRV() : inputs.GeometryArena->GetSRV(),
-            (inputs.FoliageMeta && inputs.FoliageMeta->IsValid()) ? inputs.FoliageMeta->GetSRV() : m_FallbackFoliageMetaBuf.GetSRV()
+            (inputs.FoliageMeta && inputs.FoliageMeta->IsValid()) ? inputs.FoliageMeta->GetSRV() : m_FallbackFoliageMetaBuf.GetSRV(),
+            (inputs.CustomData && inputs.CustomData->IsValid()) ? inputs.CustomData->GetSRV() : m_FallbackCustomDataBuf.GetSRV()
         };
 
         if (!pool.UpdateTextureRange(slot.MatEvalSpace2Set, 0u, 0u, space2UAVs) ||
@@ -92,6 +93,11 @@ namespace Kite {
             commands.KeepAlive(inputs.FoliageMeta->AcquireLease());
         } else {
             commands.KeepAlive(m_FallbackFoliageMetaBuf.AcquireLease());
+        }
+        if (inputs.CustomData && inputs.CustomData->IsValid()) {
+            commands.KeepAlive(inputs.CustomData->AcquireLease());
+        } else {
+            commands.KeepAlive(m_FallbackCustomDataBuf.AcquireLease());
         }
         commands.KeepAlive(slot.ResolveCB.AcquireLease());
         if (!inputs.WindCBV) {

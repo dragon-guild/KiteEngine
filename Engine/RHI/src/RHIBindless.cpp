@@ -964,14 +964,24 @@ namespace Kite::RHI {
     bool RHIBindlessRegistry::PopulateSpace9DescriptorSet(RHIDescriptorPool& targetPool,
                                                           nri::DescriptorSet* targetSet,
                                                           uint32_t rangeCount) {
-        if (!IsInitialized() || !targetPool.IsValid() || !targetSet || rangeCount < 4u) return false;
+        if (!IsInitialized() || !targetPool.IsValid() || !targetSet || rangeCount < 4u) {
+            KITE_CORE_ERROR("PopulateSpace9DescriptorSet: invalid args init={} pool={} set={} ranges={}",
+                IsInitialized(), targetPool.IsValid(), targetSet != nullptr, rangeCount);
+            return false;
+        }
         const uint32_t clampedRangeCount = std::min(rangeCount, kBindlessSpace9RangeCount);
         std::lock_guard<std::mutex> lock(m_Mutex);
         ReclaimRetiredSlotsLocked();
-        if (!FlushMaterialHeapLocked()) return false;
+        if (!FlushMaterialHeapLocked()) {
+            KITE_CORE_ERROR("PopulateSpace9DescriptorSet: FlushMaterialHeapLocked failed");
+            return false;
+        }
 
         const auto setLease = RHIDevice::Get().GetResources().AcquireNative(targetSet);
-        if (!setLease.IsLive()) return false;
+        if (!setLease.IsLive()) {
+            KITE_CORE_ERROR("PopulateSpace9DescriptorSet: targetSet lease not live");
+            return false;
+        }
         const auto h = setLease.GetHandle();
         const uint64_t setKey = (static_cast<uint64_t>(h.Slot) << 32) | h.Generation;
         const RHIResourceHandle matHeapHandle = m_MaterialHeapBuffer.GetHandle();
@@ -1008,6 +1018,8 @@ namespace Kite::RHI {
             }
         }
         if (!targetPool.UpdateTextureRange(targetSet, 0u, 0u, tex2Ds)) {
+            KITE_CORE_ERROR("PopulateSpace9DescriptorSet: UpdateTextureRange(tex2D, count={}) failed (inUse={})",
+                tex2DCount, RHIDevice::Get().GetResources().IsInUse(setLease));
             return false;
         }
 
@@ -1019,6 +1031,7 @@ namespace Kite::RHI {
             }
         }
         if (!targetPool.UpdateTextureRange(targetSet, 1u, 0u, cubes)) {
+            KITE_CORE_ERROR("PopulateSpace9DescriptorSet: UpdateTextureRange(cube) failed");
             return false;
         }
 
@@ -1028,6 +1041,7 @@ namespace Kite::RHI {
             m_MaterialReliefHeapBuffer.GetSRV()
         };
         if (!targetPool.UpdateBufferRange(targetSet, 2u, 0u, space9HeapSRVs)) {
+            KITE_CORE_ERROR("PopulateSpace9DescriptorSet: UpdateBufferRange(heaps) failed");
             return false;
         }
 

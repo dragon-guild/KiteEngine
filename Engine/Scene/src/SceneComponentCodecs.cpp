@@ -4039,6 +4039,24 @@ namespace Kite {
             RegisterReflectedCodec<WindZoneComponent>(codecs, std::move(desc));
         }
 
+        // MaterialCustomDataComponent (Tier 1 PureReflected)
+        {
+            TypeDescriptor desc;
+            desc.TypeName = "MaterialCustomDataComponent";
+            desc.DisplayName = "Material Custom Data";
+            desc.Category = "Rendering";
+            desc.Tier = ReflectionTier::PureReflected;
+            desc.Properties = {
+                MakeProperty<MaterialCustomDataComponent, &MaterialCustomDataComponent::Data0>("Data0", PropertyType::Vec4)
+                    .WithDisplayName("Custom Data [0..3]")
+                    .WithCategory("Material Custom Data"),
+                MakeProperty<MaterialCustomDataComponent, &MaterialCustomDataComponent::Data1>("Data1", PropertyType::Vec4)
+                    .WithDisplayName("Custom Data [4..7]")
+                    .WithCategory("Material Custom Data"),
+            };
+            RegisterReflectedCodec<MaterialCustomDataComponent>(codecs, std::move(desc));
+        }
+
         SceneAnimationDetail::RegisterAnimationWave1ComponentCodecs(codecs);
     }
 

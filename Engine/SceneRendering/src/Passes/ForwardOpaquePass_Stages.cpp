@@ -550,7 +550,10 @@ namespace Kite::Passes {
         }
         auto& graph = *context.Graph;
         if (!DeclareForwardSceneReads(graph, "OpaqueAndSky", fs)) {
-            return RenderPassResult::Failed("OpaqueAndSky: forward resource declaration failed");
+            const std::string gerr = graph.GetError();
+            return RenderPassResult::Failed(gerr.empty()
+                ? "OpaqueAndSky: forward resource declaration failed"
+                : ("OpaqueAndSky: forward resource declaration failed (" + gerr + ")"));
         }
         if (context.Settings->EnableSkybox && m_SkyboxPass->GetSkyboxPipeline() && fs.Lighting.Scene.Environment) {
             nri::Descriptor* atmoSkyViewSRV = (fs.Atmosphere && fs.Atmosphere->UsePhysicalAtmosphere &&

@@ -60,6 +60,7 @@ namespace Kite {
         std::string Declarations;
         std::string SurfaceFunction;
         std::string WPOFunction;
+        std::string CustomUVFunction;
         std::string DisplacementFunction;
         std::vector<MaterialHLSLParameter> Parameters;
         std::vector<MaterialHLSLTexture> Textures;
@@ -83,6 +84,8 @@ namespace Kite {
         bool UsesSceneDepth = false;
         bool WritesPixelDepthOffset = false;
         bool UsesComputeDerivatives = false;
+        bool UsesPerInstanceCustomData = false;
+        uint32_t CustomUVMask = 0u;
         uint32_t ComputeDerivativeNodeCount = 0u;
         uint32_t ComputeDerivativeAncestorEvalCount = 0u;
         std::vector<MaterialHLSLParamField> ComputeParamLayout;

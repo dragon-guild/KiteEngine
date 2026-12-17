@@ -6,6 +6,7 @@
 #include <Kite/CustomMaterialProgram.hpp>
 #include <Kite/DDGIShaderConstants.hpp>
 #include <Kite/FroxelShaderConstants.hpp>
+#include <Kite/GPUInstanceData.hpp>
 #include <Kite/MaterialTextureCache.hpp>
 #include <Kite/PerspectiveCamera.hpp>
 #include <Kite/ReflectionService.hpp>
@@ -117,6 +118,7 @@ namespace Kite::Passes {
         RHI::RHIResourceLease PipelineLease;
         uint32_t DecalReceiverMask = 0xFFFFFFFFu;
         uint32_t LightChannelMask = 0xFFFFFFFFu;
+        std::array<float, kMaxPerInstanceCustomDataFloats> CustomData{};
         uint32_t Stage1FallbackBuiltinResourceIndex = UINT32_MAX;
         nri::Pipeline* Stage1PreparedPipeline = nullptr;
         RHI::RHIResourceLease Stage1PipelineLease;
@@ -151,9 +153,11 @@ namespace Kite::Passes {
         struct alignas(16) BindlessDrawInstanceRecord {
             glm::mat4 Model{1.0f};
             glm::uvec4 DrawMeta{0u, 0u, 1u, 0u}; // x=ParamByteOffset, y=DecalReceiverMask, z=ReceiverClass, w=Reserved
+            glm::vec4 CustomData0{0.0f};
+            glm::vec4 CustomData1{0.0f};
         };
-        static_assert(sizeof(BindlessDrawInstanceRecord) == 80u,
-                      "BindlessDrawInstanceRecord must match HLSL 80-byte param heap record");
+        static_assert(sizeof(BindlessDrawInstanceRecord) == 112u,
+                      "BindlessDrawInstanceRecord must match HLSL 112-byte param heap record");
 
         std::vector<RHI::RHIBuffer> ConstantBuffers;
         RHI::RHIBuffer DecalReceiverCB;

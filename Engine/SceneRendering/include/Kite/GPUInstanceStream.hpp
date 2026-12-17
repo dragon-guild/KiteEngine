@@ -58,6 +58,8 @@ namespace Kite {
         RHI::RHIResourceLease FoliageMetaLease;
         const RHI::RHIBuffer* CullMetaBuffer = nullptr;
         RHI::RHIResourceLease CullMetaLease;
+        const RHI::RHIBuffer* CustomDataBuffer = nullptr;
+        RHI::RHIResourceLease CustomDataLease;
         std::vector<uint32_t> WorldMeshToInstanceIndex;
         std::vector<ArenaGeometryHandle> WorldMeshArenaHandles;
         std::vector<uint32_t> WorldSkinToInstanceIndex;
@@ -87,6 +89,9 @@ namespace Kite {
         uint64_t PatchUploadedBytes      = 0ull;
         uint64_t CullMetaCapacityBytes = 0ull;
         uint64_t LastCullMetaUploadedBytes = 0ull;
+        uint64_t CustomDataCapacityBytes = 0ull;
+        uint64_t LastCustomDataUploadedBytes = 0ull;
+        bool     CustomDataIsDeviceLocal = false;
         std::string LastDiagnostic;
     };
 
@@ -143,6 +148,8 @@ namespace Kite {
             RHI::RHIBuffer Buffer;
             RHI::RHIBuffer FoliageMetaBuffer;
             RHI::RHIBuffer CullMetaBuffer;
+            RHI::RHIBuffer CustomDataBuffer;
+            RHI::RHIBuffer CustomDataStagingBuffer;
             RHI::RHICompletionToken InFlightToken{};
             uint64_t SliceGeneration = 0ull;
             uint32_t InstanceCapacity = 0u;
@@ -181,6 +188,7 @@ namespace Kite {
         uint64_t m_LastTotalInstanceCount = 0ull;
         uint64_t m_LastUploadedBytes = 0ull;
         uint64_t m_LastCullMetaUploadedBytes = 0ull;
+        uint64_t m_LastCustomDataUploadedBytes = 0ull;
         uint64_t m_LastTotalBytes = 0ull;
         uint64_t m_FoliageBatchCacheHits = 0ull;
         uint64_t m_FoliageBatchCacheMisses = 0ull;

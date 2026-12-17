@@ -1,6 +1,7 @@
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
+#include <Kite/MaterialInstanceAndCustomUV.hpp>
 #include <Kite/MaterialParameterCollection.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <algorithm>
@@ -650,7 +651,12 @@ namespace {
         return true;
     }
     bool Surface(const MaterialHLSLNodeContext& context, MaterialHLSLNodeEmission& output, MaterialGraphDiagnostic&) {
-        output.Surface = context.Inputs; return true;
+        for (const auto& [name, expr] : context.Inputs) {
+            uint32_t dummyCh = 0u;
+            if (IsCustomUVPinName(name, dummyCh)) continue;
+            output.Surface.emplace(name, expr);
+        }
+        return true;
     }
     bool UnpackNormal(const MaterialHLSLNodeContext& context, MaterialHLSLNodeEmission& output, MaterialGraphDiagnostic&) {
         const std::string xyVar = context.Temporary + "_xy";
@@ -1711,6 +1717,7 @@ namespace {
             RegisterM53SamplingLowerings(result);
             RegisterCustomHLSLNodeLowering(result);
             RegisterSwitchAndDerivativeMaterialLowerings(result);
+            RegisterCustomDataAndUVMaterialLowerings(result);
             return result;
         }();
         return registry;

@@ -121,6 +121,19 @@ namespace Kite {
     inline constexpr uint32_t kGPUFoliageMetaFlagActive         = 1u << 0;
     inline constexpr uint32_t kGPUFoliageMetaFlagShadowNearOnly = 1u << 1;
 
+    inline constexpr uint32_t kMaxPerInstanceCustomDataFloats = 8u;
+
+    /// Byte-locked 32-byte per-instance custom material data payload (`t12, space8`, DeviceLocal).
+    struct alignas(16) GPUInstanceCustomData {
+        glm::vec4 Data0{ 0.0f, 0.0f, 0.0f, 0.0f };
+        glm::vec4 Data1{ 0.0f, 0.0f, 0.0f, 0.0f };
+        bool operator==(const GPUInstanceCustomData&) const = default;
+    };
+    static_assert(sizeof(GPUInstanceCustomData) == 32 && alignof(GPUInstanceCustomData) == 16,
+                  "GPUInstanceCustomData must be 32 bytes");
+    static_assert(offsetof(GPUInstanceCustomData, Data0) == 0);
+    static_assert(offsetof(GPUInstanceCustomData, Data1) == 16);
+
     /// Byte-locked 32-byte per-instance foliage metadata descriptor (`t2, space8`).
     /// Keeps GPUInstanceData::ClusterAndReserved reserved exclusively for Nanite DAG/decals.
     struct alignas(16) GPUFoliageInstanceMeta {

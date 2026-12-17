@@ -218,20 +218,24 @@ namespace {
             });
         }
 
-        // 8. Switches, derivatives and PerInstanceCustomData
+        // 8. Switches, derivatives, CustomizedUV0..3 and PerInstanceCustomData
         {
             const bool hasS08Nodes =
                 (builtins.Find("QualitySwitch") != nullptr) &&
                 (builtins.Find("ShadingPathSwitch") != nullptr) &&
                 (builtins.Find("DDX") != nullptr) &&
                 (builtins.Find("DDY") != nullptr);
-            const bool missingS09 = (builtins.Find("PerInstanceCustomData") == nullptr);
-            if (!hasS08Nodes || !missingS09) allValid = false;
+            const bool hasS09Nodes =
+                (builtins.Find("PerInstanceCustomData") != nullptr) &&
+                (builtins.Find("TexCoord") != nullptr);
+            if (!hasS08Nodes || !hasS09Nodes) allValid = false;
             probes.push_back({
                 "switches_derivatives_custom_data",
-                (hasS08Nodes && missingS09) ? "partial" : (missingS09 ? "confirmed_gap" : "already_present"),
+                (hasS08Nodes && hasS09Nodes) ? "already_present" : "confirmed_gap",
                 "S09",
-                "S08 QualitySwitch, ShadingPathSwitch, DDX and DDY registered (with VisBuffer compute neighbor-difference path); PerInstanceCustomData pending S09"
+                (hasS08Nodes && hasS09Nodes)
+                    ? "S08 switches/derivatives + S09 PerInstanceCustomData, TexCoord and CustomizedUV0..3 implemented with DeviceLocal space8 SSBO"
+                    : "Missing S08 switches/derivatives or S09 PerInstanceCustomData/TexCoord nodes"
             });
         }
 

@@ -278,6 +278,11 @@ namespace Kite {
         } else if (m_FallbackFoliageMetaBuf.IsValid()) {
             ok = ok && graph.DeclareBuffer(passName, m_FallbackFoliageMetaBuf.AcquireLease(), RHI::RHIAccess::ShaderResourceRead);
         }
+        if (inputs.CustomData && inputs.CustomData->IsValid()) {
+            ok = ok && graph.DeclareBuffer(passName, inputs.CustomData->AcquireLease(), RHI::RHIAccess::ShaderResourceRead);
+        } else if (m_FallbackCustomDataBuf.IsValid()) {
+            ok = ok && graph.DeclareBuffer(passName, m_FallbackCustomDataBuf.AcquireLease(), RHI::RHIAccess::ShaderResourceRead);
+        }
 
         auto white = RHI::RHIMaterial::GetDefaultWhiteTexture();
         auto black = RHI::RHIMaterial::GetDefaultBlackTexture();

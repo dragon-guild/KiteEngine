@@ -51,9 +51,24 @@ namespace Kite {
         if (!cullMeta.Init(RHI::RHIBufferDesc::Structured(cap, sizeof(GPUInstanceCullMeta), false,
                 RHI::RHIMemoryLocation::HostUpload, m_Desc.DebugName + "_CullMeta_Slot" + std::to_string(slotIdx))))
             return false;
+        const std::string baseName = m_Desc.DebugName.empty() ? "GPUInstanceStream" : m_Desc.DebugName;
+        RHI::RHIBuffer customData;
+        if (!customData.Init(RHI::RHIBufferDesc::Structured(
+                cap, sizeof(GPUInstanceCustomData), false, RHI::RHIMemoryLocation::Device,
+                baseName + "_CustomData_Slot" + std::to_string(slotIdx)))) {
+            return false;
+        }
+        RHI::RHIBuffer customStaging;
+        if (!customStaging.Init(RHI::RHIBufferDesc::Structured(
+                cap, sizeof(GPUInstanceCustomData), false, RHI::RHIMemoryLocation::HostUpload,
+                baseName + "_CustomDataStaging_Slot" + std::to_string(slotIdx)))) {
+            return false;
+        }
         slot.CullMetaBuffer = std::move(cullMeta);
         slot.Buffer = std::move(candidate);
         slot.FoliageMetaBuffer = std::move(candidateMeta);
+        slot.CustomDataBuffer = std::move(customData);
+        slot.CustomDataStagingBuffer = std::move(customStaging);
         slot.InstanceCapacity = cap;
         ResetSlotSync(slot);
         return true;
@@ -102,6 +117,8 @@ namespace Kite {
             slot.Buffer.Shutdown();
             slot.FoliageMetaBuffer.Shutdown();
             slot.CullMetaBuffer.Shutdown();
+            slot.CustomDataBuffer.Shutdown();
+            slot.CustomDataStagingBuffer.Shutdown();
             slot.InFlightToken = {};
             slot.Recording = false;
             slot.InstanceCount = 0u;
@@ -173,7 +190,9 @@ namespace Kite {
             const bool busyByToken = slot.InFlightToken && !device.IsCompleted(slot.InFlightToken);
             const bool busyByResources = device.GetResources().IsInUse(slot.Buffer.AcquireLease()) ||
                 device.GetResources().IsInUse(slot.CullMetaBuffer.AcquireLease()) ||
-                device.GetResources().IsInUse(slot.FoliageMetaBuffer.AcquireLease());
+                device.GetResources().IsInUse(slot.FoliageMetaBuffer.AcquireLease()) ||
+                device.GetResources().IsInUse(slot.CustomDataBuffer.AcquireLease()) ||
+                device.GetResources().IsInUse(slot.CustomDataStagingBuffer.AcquireLease());
             if (!busyByToken && !busyByResources) {
                 const bool hadRetentions = slot.InFlightToken ||
                                            !slot.RetainedMeshViews.empty() ||
@@ -208,7 +227,9 @@ namespace Kite {
         auto isSlotIdle = [&](const Slot& slot) -> bool {
             if (slot.Recording) return false;
             if (device.GetResources().IsInUse(slot.CullMetaBuffer.AcquireLease()) ||
-                device.GetResources().IsInUse(slot.FoliageMetaBuffer.AcquireLease())) return false;
+                device.GetResources().IsInUse(slot.FoliageMetaBuffer.AcquireLease()) ||
+                device.GetResources().IsInUse(slot.CustomDataBuffer.AcquireLease()) ||
+                device.GetResources().IsInUse(slot.CustomDataStagingBuffer.AcquireLease())) return false;
             if (slot.InFlightToken && !device.IsCompleted(slot.InFlightToken)) return false;
             if (slot.Buffer.IsValid() && device.GetResources().IsInUse(slot.Buffer.AcquireLease())) return false;
             return true;
@@ -382,6 +403,7 @@ namespace Kite {
             ensureCapacityForIndex(slotOut);
             anyMutation |= vs.CullMirror.Set(slotOut, hasSplineDeform ? GPUInstanceCullMeta{} :
                 Detail::PackCullMeta(meshInst), nextEpoch);
+            anyMutation |= vs.CustomDataMirror.Set(slotOut, Detail::PackCustomData(meshInst.CustomData), nextEpoch);
             if (staticCursor >= vs.StaticMeta.size()) {
                 vs.StaticMeta.resize(staticCursor + 1u);
             }
@@ -631,6 +653,7 @@ namespace Kite {
             const size_t slotOut = instCursor++;
             ensureCapacityForIndex(slotOut);
             anyMutation |= vs.CullMirror.Set(slotOut, {}, nextEpoch);
+            anyMutation |= vs.CustomDataMirror.Set(slotOut, Detail::PackCustomData(skin.CustomData), nextEpoch);
             vs.ShadowFoliageMeta[slotOut] = {};
             if (slotOut >= prevShadowCount || std::memcmp(&vs.ShadowInstances[slotOut], &data, sizeof(GPUInstanceData)) != 0) {
                 vs.ShadowInstances[slotOut] = data;
@@ -704,7 +727,8 @@ namespace Kite {
                 ++m_FoliageBatchCacheMisses;
                 cached.Instances.clear();
                 cached.FoliageMeta.clear();
-                Detail::BuildSingleInstancedBatchGPUData(batch, cached.Instances, &cached.FoliageMeta, cached.ArenaHandle, arena, uploadCmd);
+                cached.CustomData.clear();
+                Detail::BuildSingleInstancedBatchGPUData(batch, cached.Instances, &cached.FoliageMeta, cached.ArenaHandle, arena, uploadCmd, &cached.CustomData);
                 cached.ContentRevision = batch.ContentRevision;
                 cached.VisibilityBitmaskHash = visHash;
                 cached.NativeViewGeomGen = geomGen;
@@ -736,6 +760,9 @@ namespace Kite {
                 for (size_t i = 0u; i < n; ++i) {
                     const size_t dstIdx = baseOffset + i;
                     anyMutation |= vs.CullMirror.Set(dstIdx, {}, nextEpoch);
+                    const GPUInstanceCustomData emptyCustom{};
+                    const GPUInstanceCustomData& srcCustom = (i < cached.CustomData.size()) ? cached.CustomData[i] : emptyCustom;
+                    anyMutation |= vs.CustomDataMirror.Set(dstIdx, srcCustom, nextEpoch);
                     const GPUFoliageInstanceMeta emptyMeta{};
                     const GPUFoliageInstanceMeta& srcMeta = (i < cached.FoliageMeta.size()) ? cached.FoliageMeta[i] : emptyMeta;
                     if (dstIdx >= prevShadowCount ||
@@ -761,6 +788,7 @@ namespace Kite {
         const bool layoutChanged = (totalCount != vs.LastTotalInstances);
         if (layoutChanged) {
             vs.CullMirror.Resize(totalCount);
+            vs.CustomDataMirror.Resize(totalCount);
             vs.ShadowInstances.resize(totalCount);
             vs.ShadowFoliageMeta.resize(totalCount);
             vs.SlotChangedEpoch.resize(totalCount);
@@ -793,6 +821,12 @@ namespace Kite {
                 canDelta ? slot.LastSyncedEpoch : 0ull, m_LastCullMetaUploadedBytes)) {
             ResetSlotSync(slot);
             result.Diagnostic = m_LastDiagnostic = "INSTANCE_STREAM_UPLOAD_FAILED: cull metadata.";
+            return result;
+        }
+        if (!Detail::UploadCustomData(slot.CustomDataBuffer, slot.CustomDataStagingBuffer, uploadCmd,
+                vs.CustomDataMirror, canDelta ? slot.LastSyncedEpoch : 0ull, m_LastCustomDataUploadedBytes)) {
+            ResetSlotSync(slot);
+            result.Diagnostic = m_LastDiagnostic = "INSTANCE_STREAM_UPLOAD_FAILED: custom data.";
             return result;
         }
         if (canDelta) {
@@ -869,6 +903,8 @@ namespace Kite {
         result.CullMetaLease = slot.CullMetaBuffer.AcquireLease();
         result.FoliageMetaBuffer = &slot.FoliageMetaBuffer;
         result.FoliageMetaLease = slot.FoliageMetaBuffer.AcquireLease();
+        result.CustomDataBuffer = &slot.CustomDataBuffer;
+        result.CustomDataLease = slot.CustomDataBuffer.AcquireLease();
         result.WorldMeshToInstanceIndex = vs.WorldToInst;
         result.WorldMeshArenaHandles = vs.WorldArena;
         result.WorldSkinToInstanceIndex = vs.WorldSkinToInst;
@@ -957,8 +993,15 @@ namespace Kite {
         stats.LastTotalInstanceCount = m_LastTotalInstanceCount;
         stats.LastUploadedBytes = m_LastUploadedBytes;
         stats.LastCullMetaUploadedBytes = m_LastCullMetaUploadedBytes;
-        for (const auto& slot : m_Slots)
+        stats.LastCustomDataUploadedBytes = m_LastCustomDataUploadedBytes;
+        for (const auto& slot : m_Slots) {
             stats.CullMetaCapacityBytes += uint64_t(slot.InstanceCapacity) * sizeof(GPUInstanceCullMeta);
+            stats.CustomDataCapacityBytes += uint64_t(slot.InstanceCapacity) * sizeof(GPUInstanceCustomData);
+            if (slot.CustomDataBuffer.IsValid() &&
+                slot.CustomDataBuffer.GetDesc().MemoryLocation == RHI::RHIMemoryLocation::Device) {
+                stats.CustomDataIsDeviceLocal = true;
+            }
+        }
         stats.LastTotalBytes = m_LastTotalBytes;
         stats.FoliageBatchCacheHits = m_FoliageBatchCacheHits;
         stats.FoliageBatchCacheMisses = m_FoliageBatchCacheMisses;

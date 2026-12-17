@@ -121,6 +121,7 @@ Texture2D<uint>                   g_DecalCorrespondenceHash : register(t8, space
 ByteAddressBuffer                 g_DeformedArena           : register(t9, space8);
 ByteAddressBuffer                 g_VGPagePool              : register(t10, space8);
 StructuredBuffer<GPUFoliageInstanceMeta> g_FoliageMeta      : register(t11, space8);
+StructuredBuffer<GPUInstanceCustomData> g_InstanceCustomData : register(t12, space8);
 
 // =============================================================================
 // space9: Persistent Bindless Material, MaterialGraph ParamHeap & Texture Tables
@@ -217,6 +218,17 @@ static float4 g_KiteGraphVertexColorDY = float4(0.0, 0.0, 0.0, 0.0);
 static float2 g_KiteGraphUV1 = float2(0.0, 0.0);
 static float2 g_KiteGraphUV1DX = float2(0.0, 0.0);
 static float2 g_KiteGraphUV1DY = float2(0.0, 0.0);
+#define KITE_GRAPH_CUSTOM_DATA_DEFINED 1
+static GPUInstanceCustomData g_KiteGraphCustomData = (GPUInstanceCustomData)0;
+#ifndef KITE_GRAPH_UV23_DEFINED
+#define KITE_GRAPH_UV23_DEFINED 1
+static float2 g_KiteGraphUV2 = float2(0.0, 0.0);
+static float2 g_KiteGraphUV2DX = float2(0.0, 0.0);
+static float2 g_KiteGraphUV2DY = float2(0.0, 0.0);
+static float2 g_KiteGraphUV3 = float2(0.0, 0.0);
+static float2 g_KiteGraphUV3DX = float2(0.0, 0.0);
+static float2 g_KiteGraphUV3DY = float2(0.0, 0.0);
+#endif
 static float3 g_KiteGraphCameraPos = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphObjectPos = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphObjectBounds = float4(0.5, 0.5, 0.5, 0.8660254);
@@ -466,6 +478,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     }
 
     GPUInstanceData inst = g_Instances[rec.InstanceIndex];
+    g_KiteGraphCustomData = g_InstanceCustomData[rec.InstanceIndex];
     bool isDeformed = ((rec.MaterialFlags & KITE_VIS_MAT_FLAG_DEFORMED_ARENA) != 0u) ||
                       ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_DEFORMED_ARENA) != 0u);
     bool isVPAG = ((rec.MaterialFlags & KITE_VIS_MAT_FLAG_VPAG_PAGE_POOL) != 0u) && !isDeformed;
@@ -501,8 +514,11 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     float4 wPos0 = KiteInstanceTransformPoint(inst, v0.Position);
     float4 wPos1 = KiteInstanceTransformPoint(inst, v1.Position);
     float4 wPos2 = KiteInstanceTransformPoint(inst, v2.Position);
-#ifdef KITE_MATERIAL_GRAPH_HAS_WPO
-    if ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_HAS_WPO) != 0u) {
+#if defined(KITE_MATERIAL_GRAPH_HAS_WPO) || (defined(KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK) && (KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK != 0u))
+    KiteWPOInput wpoIn0;
+    KiteWPOInput wpoIn1;
+    KiteWPOInput wpoIn2;
+    {
         float3 camPosWPO = (length(u_CameraPosition.xyz) > 0.001) ? u_CameraPosition.xyz : u_ResolveCameraPosAndHDR.xyz;
         float4 instBounds = float4((inst.LocalBoundsMaxAndPad.xyz - inst.LocalBoundsMinAndScale.xyz) * 0.5, max(inst.WorldBoundsSphere.w, 0.001));
         float  instRand = KiteHashInstanceRandom(inst.IdentityAndGeneration.xy);
@@ -512,7 +528,6 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
                 instRand = saturate(fmetaWpo.PerInstanceRandom);
             }
         }
-        KiteWPOInput wpoIn0;
         wpoIn0.LocalPos = v0.Position;
         wpoIn0.WorldPos = wPos0.xyz;
         wpoIn0.WorldNormal = KiteComputeWorldNormalFromInstance(inst, v0.Normal);
@@ -523,7 +538,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         wpoIn0.ObjectBounds = instBounds;
         wpoIn0.InstanceRandom = instRand;
         wpoIn0.CameraPos = camPosWPO;
-        KiteWPOInput wpoIn1;
+
         wpoIn1.LocalPos = v1.Position;
         wpoIn1.WorldPos = wPos1.xyz;
         wpoIn1.WorldNormal = KiteComputeWorldNormalFromInstance(inst, v1.Normal);
@@ -534,7 +549,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         wpoIn1.ObjectBounds = instBounds;
         wpoIn1.InstanceRandom = instRand;
         wpoIn1.CameraPos = camPosWPO;
-        KiteWPOInput wpoIn2;
+
         wpoIn2.LocalPos = v2.Position;
         wpoIn2.WorldPos = wPos2.xyz;
         wpoIn2.WorldNormal = KiteComputeWorldNormalFromInstance(inst, v2.Normal);
@@ -545,9 +560,16 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         wpoIn2.ObjectBounds = instBounds;
         wpoIn2.InstanceRandom = instRand;
         wpoIn2.CameraPos = camPosWPO;
-        wPos0.xyz += KiteEvaluateWPO(wpoIn0, u_ResolveTimeParams.x, mat.TextureIndices1AndMeta.x);
-        wPos1.xyz += KiteEvaluateWPO(wpoIn1, u_ResolveTimeParams.x, mat.TextureIndices1AndMeta.x);
-        wPos2.xyz += KiteEvaluateWPO(wpoIn2, u_ResolveTimeParams.x, mat.TextureIndices1AndMeta.x);
+#ifdef KITE_MATERIAL_GRAPH_HAS_WPO
+        if ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_HAS_WPO) != 0u) {
+            wPos0.xyz += KiteEvaluateWPO(wpoIn0, u_ResolveTimeParams.x, mat.TextureIndices1AndMeta.x);
+            wPos1.xyz += KiteEvaluateWPO(wpoIn1, u_ResolveTimeParams.x, mat.TextureIndices1AndMeta.x);
+            wPos2.xyz += KiteEvaluateWPO(wpoIn2, u_ResolveTimeParams.x, mat.TextureIndices1AndMeta.x);
+            wpoIn0.WorldPos = wPos0.xyz;
+            wpoIn1.WorldPos = wPos1.xyz;
+            wpoIn2.WorldPos = wPos2.xyz;
+        }
+#endif
     }
 #endif
 
@@ -689,6 +711,40 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     g_KiteGraphUV1 = rawUV;
     g_KiteGraphUV1DX = dUVdx;
     g_KiteGraphUV1DY = dUVdy;
+#if defined(KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK) && (KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK != 0u)
+    {
+        float2 cuv0_0, cuv1_0, cuv2_0, cuv3_0;
+        float2 cuv0_1, cuv1_1, cuv2_1, cuv3_1;
+        float2 cuv0_2, cuv1_2, cuv2_2, cuv3_2;
+        KiteEvaluateCustomUVs(wpoIn0, u_ResolveTimeParams.x, mat.TextureIndices1AndMeta.x, cuv0_0, cuv1_0, cuv2_0, cuv3_0);
+        KiteEvaluateCustomUVs(wpoIn1, u_ResolveTimeParams.x, mat.TextureIndices1AndMeta.x, cuv0_1, cuv1_1, cuv2_1, cuv3_1);
+        KiteEvaluateCustomUVs(wpoIn2, u_ResolveTimeParams.x, mat.TextureIndices1AndMeta.x, cuv0_2, cuv1_2, cuv2_2, cuv3_2);
+        if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 1u) != 0u) {
+            rawUV = lambda.x * cuv0_0 + lambda.y * cuv0_1 + lambda.z * cuv0_2;
+            dUVdx = dLambdaDX.x * cuv0_0 + dLambdaDX.y * cuv0_1 + dLambdaDX.z * cuv0_2;
+            dUVdy = dLambdaDY.x * cuv0_0 + dLambdaDY.y * cuv0_1 + dLambdaDY.z * cuv0_2;
+        }
+        if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 2u) != 0u) {
+            g_KiteGraphUV1 = lambda.x * cuv1_0 + lambda.y * cuv1_1 + lambda.z * cuv1_2;
+            g_KiteGraphUV1DX = dLambdaDX.x * cuv1_0 + dLambdaDX.y * cuv1_1 + dLambdaDX.z * cuv1_2;
+            g_KiteGraphUV1DY = dLambdaDY.x * cuv1_0 + dLambdaDY.y * cuv1_1 + dLambdaDY.z * cuv1_2;
+        } else {
+            g_KiteGraphUV1 = rawUV;
+            g_KiteGraphUV1DX = dUVdx;
+            g_KiteGraphUV1DY = dUVdy;
+        }
+        if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 4u) != 0u) {
+            g_KiteGraphUV2 = lambda.x * cuv2_0 + lambda.y * cuv2_1 + lambda.z * cuv2_2;
+            g_KiteGraphUV2DX = dLambdaDX.x * cuv2_0 + dLambdaDX.y * cuv2_1 + dLambdaDX.z * cuv2_2;
+            g_KiteGraphUV2DY = dLambdaDY.x * cuv2_0 + dLambdaDY.y * cuv2_1 + dLambdaDY.z * cuv2_2;
+        }
+        if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 8u) != 0u) {
+            g_KiteGraphUV3 = lambda.x * cuv3_0 + lambda.y * cuv3_1 + lambda.z * cuv3_2;
+            g_KiteGraphUV3DX = dLambdaDX.x * cuv3_0 + dLambdaDX.y * cuv3_1 + dLambdaDX.z * cuv3_2;
+            g_KiteGraphUV3DY = dLambdaDY.x * cuv3_0 + dLambdaDY.y * cuv3_1 + dLambdaDY.z * cuv3_2;
+        }
+    }
+#endif
     g_KiteGraphCameraPos = camPos;
     g_KiteGraphObjectPos = inst.WorldCol3.xyz;
     g_KiteGraphObjectBounds = float4(

@@ -243,6 +243,7 @@ namespace Kite::Passes {
         declaredMainReads.clear();
         declaredStage1Reads.clear();
         sharedCustomCBVs.clear();
+        bool pendingBindlessHeapFlush = false;
 
         for (auto& item : queue) {
             item.Stage1PreparedPipeline = nullptr;
@@ -676,6 +677,10 @@ namespace Kite::Passes {
                             item.DecalReceiverMask,
                             item.IsSkinned ? 2u : 1u,
                             0u);
+                        instRec.CustomData0 = glm::vec4(
+                            item.CustomData[0], item.CustomData[1], item.CustomData[2], item.CustomData[3]);
+                        instRec.CustomData1 = glm::vec4(
+                            item.CustomData[4], item.CustomData[5], item.CustomData[6], item.CustomData[7]);
                         if (!PrepareBindlessCustomInstanceRecord(
                                 instRec, generation.GenerationID, item.DiagnosticEntity, item.SubmeshIndex,
                                 item.StableUUID, item.SubInstanceKey, item.DrawResourceIndex,
@@ -683,7 +688,7 @@ namespace Kite::Passes {
                             return false;
                         }
                         if (needHeapFlush) {
-                            (void)bindlessReg.FlushMaterialHeap();
+                            pendingBindlessHeapFlush = true;
                         }
                     }
                     if (ctx.Stage1PreOpaqueActive && useStage1Item && prepPipeline && !prepUseBindless) {
@@ -740,7 +745,7 @@ namespace Kite::Passes {
                                 continue;
                             }
                             if (description.RegisterSpace == 9u && targetUsesBindless) {
-                                (void)bindlessReg.FlushMaterialHeap();
+                                pendingBindlessHeapFlush = true;
                                 const size_t ringSlot = activeCustomSlot;
                                 if (ringSlot >= m_CustomSpace9Sets.size()) m_CustomSpace9Sets.resize(ringSlot + 1u);
                                 auto& cached = m_CustomSpace9Sets[ringSlot][CustomSetSlotKey{
@@ -1270,6 +1275,12 @@ namespace Kite::Passes {
             builtinCache.emplace(dedupeKey, CachedBuiltinSlot{
                 item.DrawResourceIndex, item.Surface.Fallback, item.Surface.Diagnostic,
                 resource.Textures, item.Surface.TextureFlags, item.Surface.Generation});
+        }
+        if (pendingBindlessHeapFlush) {
+            if (!RHI::RHIBindlessRegistry::Get().FlushMaterialHeap()) {
+                if (outError) *outError = "bindless material heap flush failed";
+                return false;
+            }
         }
         return true;
     }

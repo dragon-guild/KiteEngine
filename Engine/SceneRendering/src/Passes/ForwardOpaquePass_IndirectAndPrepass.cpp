@@ -1,4 +1,5 @@
 #include "ForwardOpaquePassInternal.hpp"
+#include <Kite/Log.hpp>
 #include <Kite/ViewRequest.hpp>
 #include <unordered_map>
 
@@ -604,35 +605,45 @@ namespace Kite::Passes {
         auto& activeSlot = m_Slots[m_ActiveSlot];
         const bool isPreOpaque = (std::string_view(passName) == "PreOpaqueReceiverPrep") ||
                                  (std::string_view(passName) == "ForwardDepthPrepass");
+        auto failDecl = [&](const char* reason) -> bool {
+            KITE_CORE_ERROR("ForwardOpaquePass::DeclareForwardSceneReads({}): {} (graphErr='{}')",
+                            passName ? passName : "",
+                            reason,
+                            graph.GetError());
+            return false;
+        };
         const bool batchesOk = isPreOpaque
             ? m_DrawListBuilder->DeclarePreOpaqueBatches(graph, passName, fs.DrawList)
             : m_DrawListBuilder->DeclareOpaqueBatches(graph, passName, fs.DrawList);
+        if (!batchesOk) {
+            return failDecl("DeclareOpaqueBatches");
+        }
         if (!isPreOpaque) {
             if (!UpdateActiveVSMDescriptors(fs.UseVSM ? fs.ActiveVSMManager : nullptr)) {
-                return false;
+                return failDecl("UpdateActiveVSMDescriptors");
             }
         }
         if (!UpdateActiveBindlessDescriptors()) {
-            return false;
+            return failDecl("UpdateActiveBindlessDescriptors");
         }
         {
             auto& bindless = RHIBindlessRegistry::Get();
             if (bindless.IsInitialized()) {
                 if (bindless.GetMaterialHeapBuffer().IsValid() &&
                     !graph.DeclareBuffer(passName, bindless.GetMaterialHeapBuffer().AcquireLease(), RHI::RHIAccess::ShaderResourceRead)) {
-                    return false;
+                    return failDecl("MaterialHeapBuffer");
                 }
                 if (bindless.GetMaterialGraphParamHeapBuffer().IsValid() &&
                     !graph.DeclareBuffer(passName, bindless.GetMaterialGraphParamHeapBuffer().AcquireLease(), RHI::RHIAccess::ShaderResourceRead)) {
-                    return false;
+                    return failDecl("MaterialGraphParamHeapBuffer");
                 }
                 if (bindless.GetMaterialReliefHeapBuffer().IsValid() &&
                     !graph.DeclareBuffer(passName, bindless.GetMaterialReliefHeapBuffer().AcquireLease(), RHI::RHIAccess::ShaderResourceRead)) {
-                    return false;
+                    return failDecl("MaterialReliefHeapBuffer");
                 }
                 for (nri::Descriptor* srv : bindless.CollectActiveTextureSRVs()) {
                     if (srv && !graph.DeclareRead(passName, srv)) {
-                        return false;
+                        return failDecl("ActiveTextureSRV");
                     }
                 }
             }
@@ -642,15 +653,15 @@ namespace Kite::Passes {
             : activeSlot.VSMFallbackDescriptorSet;
         const bool impostorReadsOk = isPreOpaque || !m_FoliageImpostorPass || !fs.World ||
             m_FoliageImpostorPass->DeclareGraphReads(graph, passName, *fs.World);
-        return impostorReadsOk &&
-               fs.DeclareForwardPassReads(graph, passName) &&
-               batchesOk &&
-               graph.DeclareRead(passName, m_DefaultInstanceBuffer.GetCBV()) &&
-               graph.DeclareRead(passName, activeSlot.ForwardFogFallbackDescriptorSet) &&
-               graph.DeclareRead(passName, isPreOpaque ? m_DisabledFogConstantBuffer.GetCBV() : activeSlot.OpaqueFogConstantBuffer.GetCBV()) &&
-               graph.DeclareRead(passName, activeSlot.DefaultDescriptorSet) &&
-               (!activeSlot.BindlessSpace9Set || graph.DeclareRead(passName, activeSlot.BindlessSpace9Set)) &&
-               (!activeVsmSet || graph.DeclareRead(passName, activeVsmSet));
+        if (!impostorReadsOk) return failDecl("FoliageImpostorPass::DeclareGraphReads");
+        if (!fs.DeclareForwardPassReads(graph, passName)) return failDecl("fs.DeclareForwardPassReads");
+        if (!graph.DeclareRead(passName, m_DefaultInstanceBuffer.GetCBV())) return failDecl("DefaultInstanceBuffer");
+        if (!graph.DeclareRead(passName, activeSlot.ForwardFogFallbackDescriptorSet)) return failDecl("ForwardFogFallbackDescriptorSet");
+        if (!graph.DeclareRead(passName, isPreOpaque ? m_DisabledFogConstantBuffer.GetCBV() : activeSlot.OpaqueFogConstantBuffer.GetCBV())) return failDecl("FogConstantBuffer");
+        if (!graph.DeclareRead(passName, activeSlot.DefaultDescriptorSet)) return failDecl("DefaultDescriptorSet");
+        if (activeSlot.BindlessSpace9Set && !graph.DeclareRead(passName, activeSlot.BindlessSpace9Set)) return failDecl("BindlessSpace9Set");
+        if (activeVsmSet && !graph.DeclareRead(passName, activeVsmSet)) return failDecl("ActiveVsmSet");
+        return true;
     }
 
     bool ForwardOpaquePass::BindCameraIndirectAndDraw(RHICommandBuffer& commands,

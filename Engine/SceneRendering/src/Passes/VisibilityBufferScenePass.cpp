@@ -705,6 +705,7 @@ namespace Kite::Passes {
         in.DeformedArena = fs.DeformedSkinSlice.DeformedArenaBuffer;
         in.VGPagePool = b.VGBindings.Active ? b.VGBindings.PagePool : nullptr;
         in.FoliageMeta = fs.InstanceSlice.FoliageMetaBuffer;
+        in.CustomData = fs.InstanceSlice.CustomDataBuffer;
         in.Instances = fs.InstanceSlice.Buffer;
         in.DrawRecords = m_HasEligibleDraws ? m_DAGSelector.GetVisDrawRecordsBuffer() : nullptr;
         in.OutHDRColor = b.ResolveInPlace ? b.ForwardOutTextureWrapper : &viewRes.ResolveColor;

@@ -1,6 +1,7 @@
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
+#include <Kite/MaterialInstanceAndCustomUV.hpp>
 #include <Kite/AssetDSL.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <cctype>
@@ -727,6 +728,14 @@ namespace {
             elig.Reason = dispErr.Code + ": " + dispErr.Message;
             return elig;
         }
+        uint32_t customUVMask = 0u;
+        std::array<std::unordered_set<uint64_t>, 4> customUVChannels;
+        std::unordered_set<uint64_t> customUVNodes;
+        MaterialGraphDiagnostic customUVErr;
+        if (!CollectCustomUVSubgraphNodeIds(ir, customUVMask, customUVChannels, customUVNodes, &customUVErr)) {
+            elig.Reason = customUVErr.Code + ": " + customUVErr.Message;
+            return elig;
+        }
         uint32_t texCount = 0u;
         std::set<std::string> countedObjectSlots;
         for (const auto& node : ir.Nodes) {
@@ -907,6 +916,7 @@ namespace {
         bool usesDitherHelper = false;
         bool usesSceneDepth = false;
         bool usesGrassBendMap = false;
+        bool usesCustomDataHelper = false;
         bool usesMaterialAttributes = false;
         auto markTexDimUsed = [&](MaterialTextureDimension dim) {
             switch (dim) {
@@ -966,7 +976,11 @@ namespace {
             if (node.Type == "FoliageWindBend") {
                 usesGrassBendMap = true;
             }
+            if (node.Type == "PerInstanceCustomData") {
+                usesCustomDataHelper = true;
+            }
         }
+        source.UsesPerInstanceCustomData = usesCustomDataHelper;
         source.UsesSceneDepth = usesSceneDepth;
         // Follow only the active static branch. A runtime parameter remains
         // depth-capable even when its authored default is zero.
@@ -989,7 +1003,24 @@ namespace {
                      << "float3 KiteSafeNormal(float3 value, float3 fallback) {\n"
                      << "    return dot(value, value) > 1e-12 ? normalize(value) : fallback;\n"
                      << "}\n"
+                     << "#endif\n"
+                     << "#ifndef KITE_GRAPH_CUSTOM_DATA_DEFINED\n"
+                     << "#define KITE_GRAPH_CUSTOM_DATA_DEFINED 1\n"
+                     << "struct KiteCustomDataFallback { float4 Data0; float4 Data1; };\n"
+                     << "static KiteCustomDataFallback g_KiteGraphCustomData = { float4(0,0,0,0), float4(0,0,0,0) };\n"
+                     << "#endif\n"
+                     << "#ifndef KITE_GRAPH_UV23_DEFINED\n"
+                     << "#define KITE_GRAPH_UV23_DEFINED 1\n"
+                     << "static float2 g_KiteGraphUV2 = float2(0.0, 0.0);\n"
+                     << "static float2 g_KiteGraphUV2DX = float2(0.0, 0.0);\n"
+                     << "static float2 g_KiteGraphUV2DY = float2(0.0, 0.0);\n"
+                     << "static float2 g_KiteGraphUV3 = float2(0.0, 0.0);\n"
+                     << "static float2 g_KiteGraphUV3DX = float2(0.0, 0.0);\n"
+                     << "static float2 g_KiteGraphUV3DY = float2(0.0, 0.0);\n"
                      << "#endif\n";
+        if (usesCustomDataHelper) {
+            declarations << BuildInstanceCustomDataHelperHLSL();
+        }
         if (usesMaterialAttributes) {
             declarations << BuildMaterialAttributesHelperHLSL();
         }
@@ -1064,6 +1095,14 @@ namespace {
         source.UsesDisplacement = usesDisplacement;
         source.DisplacementMagnitudeHint = dispMagHint;
         source.DisplacementCenterHint = dispCenterHint;
+        uint32_t customUVMask = 0u;
+        std::array<std::unordered_set<uint64_t>, 4> customUVChannelNodeIds;
+        std::unordered_set<uint64_t> customUVNodeIds;
+        MaterialGraphDiagnostic customUVDiag{};
+        if (!CollectCustomUVSubgraphNodeIds(ir, customUVMask, customUVChannelNodeIds, customUVNodeIds, &customUVDiag)) {
+            throw customUVDiag;
+        }
+        source.CustomUVMask = customUVMask;
         std::ostringstream revisionKey;
         bool surfaceEmitted = false;
         std::string normalVariance;
@@ -1713,6 +1752,8 @@ namespace {
                       << "    float3 g_KiteGraphViewDir = normalize(wpoIn.CameraPos - wpoIn.WorldPos + float3(0.0, 0.0, 1e-5));\n"
                       << "    float4 g_KiteGraphVertexColor = wpoIn.VertexColor;\n"
                       << "    float2 g_KiteGraphUV1 = wpoIn.UV1;\n"
+                      << "    float2 g_KiteGraphUV2 = float2(0.0, 0.0);\n"
+                      << "    float2 g_KiteGraphUV3 = float2(0.0, 0.0);\n"
                       << "    float3 g_KiteGraphCameraPos = wpoIn.CameraPos;\n"
                       << "    float3 g_KiteGraphObjectPos = wpoIn.ObjectPos;\n"
                       << "    float4 g_KiteGraphObjectBounds = wpoIn.ObjectBounds;\n"
@@ -1832,6 +1873,17 @@ namespace {
         source.WPOFunction = wpoStream.str();
         function << source.WPOFunction;
 
+        MaterialGraphDiagnostic emitCustomUVDiag{};
+        if (!EmitCustomUVFunctionHLSL(
+                ir, customUVMask, customUVChannelNodeIds, customUVNodeIds,
+                definitions, lowerings, parameterSymbols, nodeTextures, nodeNamedSlots,
+                emitBindlessSpace9, emitBindlessCompute, bindlessHeaderBytes,
+                computeParamLoads.str(), declarations, emittedCustomIncludes, emittedCustomDeclKeys,
+                source.CustomUVFunction, &emitCustomUVDiag)) {
+            throw emitCustomUVDiag;
+        }
+        function << source.CustomUVFunction;
+
         // Emit shared KiteEvaluateDisplacement subgraph
         std::ostringstream dispStream;
         if (usesDisplacement) {
@@ -1873,6 +1925,8 @@ namespace {
                        << "    float3 g_KiteGraphViewDir = float3(0.0, 0.0, 1.0);\n"
                        << "    float4 g_KiteGraphVertexColor = vertexColor;\n"
                        << "    float2 g_KiteGraphUV1 = uv;\n"
+                       << "    float2 g_KiteGraphUV2 = float2(0.0, 0.0);\n"
+                       << "    float2 g_KiteGraphUV3 = float2(0.0, 0.0);\n"
                        << "    float3 g_KiteGraphCameraPos = worldPos;\n"
                        << "    float3 g_KiteGraphObjectPos = worldPos - localPos;\n"
                        << "    float4 g_KiteGraphObjectBounds = float4(1.0, 1.0, 1.0, 1.0);\n"
@@ -2032,6 +2086,7 @@ namespace {
             };
             mix(source.SemanticKey);
             mix(source.SurfaceFunction);
+            mix(source.CustomUVFunction);
             if (h == 0ull) h = 1ull;
             source.ComputeLayoutHash = h;
             std::ostringstream hex;

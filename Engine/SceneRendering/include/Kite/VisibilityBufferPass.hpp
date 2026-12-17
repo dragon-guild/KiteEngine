@@ -57,6 +57,7 @@ namespace Kite {
         const RHI::RHIBuffer*  DeformedArena = nullptr;        // Optional ByteAddressBuffer SRV (t9, space8)
         const RHI::RHIBuffer*  VGPagePool = nullptr;           // Optional ByteAddressBuffer SRV (t10, space8)
         const RHI::RHIBuffer*  FoliageMeta = nullptr;          // Optional StructuredBuffer<GPUFoliageInstanceMeta> SRV (t11, space8)
+        const RHI::RHIBuffer*  CustomData = nullptr;           // Optional StructuredBuffer<GPUInstanceCustomData> SRV (t12, space8)
         const RHI::RHIBuffer*  Instances = nullptr;            // StructuredBuffer<GPUInstanceData> SRV
         const RHI::RHIBuffer*  DrawRecords = nullptr;          // Optional override; uses Prepare() upload if null
 
@@ -706,6 +707,7 @@ namespace Kite {
         RHI::RHIBuffer m_FallbackVSMCB;
         RHI::RHIBuffer m_FallbackZeroUIntBuf;
         RHI::RHIBuffer m_FallbackFoliageMetaBuf;
+        RHI::RHIBuffer m_FallbackCustomDataBuf;
         RHI::RHIBuffer m_FallbackMeshArgBuf;
         RHI::RHITexture m_FallbackFloatUAV;
         RHI::RHITexture m_FallbackUIntSRV;

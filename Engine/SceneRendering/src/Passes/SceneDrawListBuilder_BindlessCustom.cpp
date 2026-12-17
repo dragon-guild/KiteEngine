@@ -413,6 +413,10 @@ namespace Kite::Passes {
                 item.DecalReceiverMask,
                 item.IsSkinned ? 2u : 1u,
                 0u);
+            records[k].CustomData0 = glm::vec4(
+                item.CustomData[0], item.CustomData[1], item.CustomData[2], item.CustomData[3]);
+            records[k].CustomData1 = glm::vec4(
+                item.CustomData[4], item.CustomData[5], item.CustomData[6], item.CustomData[7]);
             RHI::HashCombine64(batchSalt, static_cast<uint64_t>(static_cast<uint32_t>(item.DiagnosticEntity)));
             RHI::HashCombine64(batchSalt, static_cast<uint64_t>(item.SubmeshIndex));
             RHI::HashCombine64(batchSalt, static_cast<uint64_t>(item.StableUUID));

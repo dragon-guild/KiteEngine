@@ -231,6 +231,7 @@ namespace Kite {
         bool IsHLODProxy = false;
         bool DisableHiZInstanceCull = false;
         bool DisableShadowDistanceCull = false;
+        std::array<float, 8> CustomData{};
     };
     static_assert(std::is_trivially_copyable_v<RenderMeshInstance>,
                   "RenderMeshInstance must remain trivially copyable with zero heap allocations");
@@ -654,6 +655,7 @@ namespace Kite {
         std::vector<float> PrevMorphWeights;
         std::shared_ptr<const std::vector<glm::vec4>> MorphTargetDeltas;
         uint32_t MorphTargetCount = 0u;
+        std::array<float, 8> CustomData{};
     };
     struct RenderFoliageInstancePOD {
         float TransformRow0[4]{ 1.0f, 0.0f, 0.0f, 0.0f };
@@ -705,6 +707,7 @@ namespace Kite {
         std::shared_ptr<const RHI::RHITexture> ImpostorDepthTexture;
         std::shared_ptr<const std::vector<RenderFoliageInstancePOD>> Instances;
         std::vector<uint64_t> VisibilityBitmask;
+        std::vector<std::array<float, 8>> InstanceCustomData;
     };
 
     struct RenderFoliageBendStamp {

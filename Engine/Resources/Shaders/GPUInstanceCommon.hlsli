@@ -90,6 +90,14 @@ struct GPUFoliageInstanceMeta {
     float NaniteMaxDistance;
 };
 
+#ifndef KITE_GPU_INSTANCE_CUSTOM_DATA_DEFINED
+#define KITE_GPU_INSTANCE_CUSTOM_DATA_DEFINED 1
+struct GPUInstanceCustomData {
+    float4 Data0;
+    float4 Data1;
+};
+#endif
+
 float4 KiteUnpackRGBA8(uint packed) {
     return float4(
         float((packed >> 0u) & 0xFFu) / 255.0f,

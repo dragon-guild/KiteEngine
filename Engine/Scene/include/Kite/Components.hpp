@@ -865,5 +865,25 @@ namespace Kite {
         }
     };
 
+    /// Per-instance custom shader float payload (`PerInstanceCustomData` indices `0..7`).
+    struct MaterialCustomDataComponent {
+        glm::vec4 Data0{ 0.0f, 0.0f, 0.0f, 0.0f };
+        glm::vec4 Data1{ 0.0f, 0.0f, 0.0f, 0.0f };
+
+        float Get(uint32_t index) const noexcept {
+            if (index < 4u) return Data0[static_cast<int>(index)];
+            if (index < 8u) return Data1[static_cast<int>(index - 4u)];
+            return 0.0f;
+        }
+
+        void Set(uint32_t index, float value) noexcept {
+            const float v = std::isfinite(value) ? value : 0.0f;
+            if (index < 4u) Data0[static_cast<int>(index)] = v;
+            else if (index < 8u) Data1[static_cast<int>(index - 4u)] = v;
+        }
+
+        bool operator==(const MaterialCustomDataComponent&) const = default;
+    };
+
 }
 

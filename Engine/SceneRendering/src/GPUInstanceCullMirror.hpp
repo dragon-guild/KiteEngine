@@ -54,4 +54,36 @@ namespace Kite::Detail {
             return true;
         }
     };
+
+    // Per-instance custom data CPU mirror (32 B / instance) backing DeviceLocal GPU uploads.
+    struct InstanceCustomDataMirror {
+        std::vector<GPUInstanceCustomData> Records;
+        std::vector<uint64_t> Changed;
+
+        void Resize(size_t count) {
+            Records.resize(count);
+            Changed.resize(count);
+        }
+
+        bool Set(size_t index, const GPUInstanceCustomData& data, uint64_t epoch) {
+            if (index >= Records.size()) Resize(index + 1u);
+            if (Records[index] == data && Changed[index] != 0) return false;
+            Records[index] = data;
+            Changed[index] = epoch;
+            return true;
+        }
+
+        template<class Write>
+        bool Upload(uint64_t syncedEpoch, Write write) const {
+            if (Records.empty()) return true;
+            if (!syncedEpoch) return write(0u, Records.data(), Records.size());
+            for (size_t i = 0; i < Records.size();) {
+                if (Changed[i] <= syncedEpoch) { ++i; continue; }
+                const size_t start = i++;
+                while (i < Records.size() && Changed[i] > syncedEpoch) ++i;
+                if (!write(start, Records.data() + start, i - start)) return false;
+            }
+            return true;
+        }
+    };
 }

@@ -946,6 +946,11 @@ namespace Kite {
             rmi.RTParticipation = mc.RTParticipation;
             rmi.CastRTShadows = mc.CastRTShadows;
             rmi.VisibleInRTReflections = mc.VisibleInRTReflections;
+            if (const auto* customDataComp = registry.try_get<MaterialCustomDataComponent>(entity)) {
+                for (uint32_t ci = 0u; ci < 8u; ++ci) {
+                    rmi.CustomData[ci] = customDataComp->Get(ci);
+                }
+            }
             world.Meshes.push_back(rmi);
             };
             if (visibility.WasPrepared()) {

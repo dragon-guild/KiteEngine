@@ -1,6 +1,7 @@
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
+#include <Kite/MaterialInstanceAndCustomUV.hpp>
 #include <Kite/MaterialFunction.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <Kite/FileSystem.hpp>
@@ -524,6 +525,44 @@ namespace {
             }
             return resolved;
         }
+        MaterialGraphDiagnostic customNodeDiag{};
+        if (!TryValidateCustomDataAndUVNodeContract(node, resolved.Properties, &customNodeDiag)) {
+            throw customNodeDiag;
+        }
+        if (node.Type == "PBRMasterOutput") {
+            std::vector<MaterialGraphPin> coreInputs;
+            coreInputs.reserve(node.Inputs.size());
+            std::vector<PinSpec> customUVSpecs;
+            std::set<std::string> seenCustomUV;
+            for (const auto& pin : node.Inputs) {
+                uint32_t ch = 0u;
+                if (IsCustomUVPinName(pin.Name, ch)) {
+                    if (!seenCustomUV.insert(pin.Name).second) {
+                        Fail("MG_PIN", "Duplicate CustomizedUV pin on PBRMasterOutput", pin.Source, node.ID, pin.Name);
+                    }
+                    if (pin.Type != ValueType::Float2) {
+                        Fail("MG_PIN", "CustomizedUV0..3 pins must have type Float2", pin.Source, node.ID, pin.Name);
+                    }
+                    if (pin.Default) CheckValue(*pin.Default, pin.Type, pin.Source);
+                    customUVSpecs.emplace_back(pin.Name, ValueType::Float2);
+                } else {
+                    coreInputs.push_back(pin);
+                }
+            }
+            const auto signature = std::find_if(definition->Signatures.begin(), definition->Signatures.end(), [&](const auto& s){
+                return matches(coreInputs, s.Inputs) && matches(node.Outputs, s.Outputs);
+            });
+            if (signature == definition->Signatures.end()) {
+                Fail("MG_PIN", "Declared pins do not match a registered node signature", node.Source, node.ID);
+            }
+            std::vector<PinSpec> expectedInputs;
+            expectedInputs.reserve(signature->Inputs.size() + customUVSpecs.size());
+            for (const auto& pin : signature->Inputs) expectedInputs.emplace_back(pin.Name, *pin.Type);
+            for (const auto& spec : customUVSpecs) expectedInputs.push_back(spec);
+            PinContract(node, node.Inputs, expectedInputs, false);
+            PinContract(node, node.Outputs, {}, true);
+            return resolved;
+        }
         const auto signature = std::find_if(definition->Signatures.begin(), definition->Signatures.end(), [&](const auto& s){
             return matches(node.Inputs, s.Inputs) && matches(node.Outputs, s.Outputs);
         });
@@ -837,6 +876,15 @@ namespace {
             MaterialGraphDiagnostic texObjDiag{};
             if (!ValidateTextureObjectIR(ir, &texObjDiag)) {
                 throw texObjDiag;
+            }
+        }
+        {
+            uint32_t customUVMask = 0u;
+            std::array<std::unordered_set<uint64_t>, 4> customUVChannels;
+            std::unordered_set<uint64_t> customUVNodes;
+            MaterialGraphDiagnostic customUVDiag{};
+            if (!CollectCustomUVSubgraphNodeIds(ir, customUVMask, customUVChannels, customUVNodes, &customUVDiag)) {
+                throw customUVDiag;
             }
         }
         return ir;

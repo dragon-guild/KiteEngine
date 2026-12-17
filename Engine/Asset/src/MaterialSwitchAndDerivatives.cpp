@@ -398,6 +398,8 @@ namespace {
         const char* wnStep = isX ? "g_KiteGraphWorldNormalDX" : "g_KiteGraphWorldNormalDY";
         const char* vcStep = isX ? "g_KiteGraphVertexColorDX" : "g_KiteGraphVertexColorDY";
         const char* uv1Step = isX ? "g_KiteGraphUV1DX" : "g_KiteGraphUV1DY";
+        const char* uv2Step = isX ? "g_KiteGraphUV2DX" : "g_KiteGraphUV2DY";
+        const char* uv3Step = isX ? "g_KiteGraphUV3DX" : "g_KiteGraphUV3DY";
         const char* spStep = isX ? "g_KiteGraphScreenPosDX" : "g_KiteGraphScreenPosDY";
         const char* pdStep = isX ? "g_KiteGraphPixelDepthDX" : "g_KiteGraphPixelDepthDY";
 
@@ -410,6 +412,8 @@ namespace {
                        << "        const float3 mg_sv_vd = g_KiteGraphViewDir; g_KiteGraphViewDir = KiteSafeNormal(g_KiteGraphCameraPos - g_KiteGraphWorldPos, g_KiteGraphWorldNormal);\n"
                        << "        const float4 mg_sv_vc = g_KiteGraphVertexColor; g_KiteGraphVertexColor = mg_sv_vc + (" << vcStep << ");\n"
                        << "        const float2 mg_sv_uv1 = g_KiteGraphUV1; g_KiteGraphUV1 = mg_sv_uv1 + (" << uv1Step << ");\n"
+                       << "        const float2 mg_sv_uv2 = g_KiteGraphUV2; g_KiteGraphUV2 = mg_sv_uv2 + (" << uv2Step << ");\n"
+                       << "        const float2 mg_sv_uv3 = g_KiteGraphUV3; g_KiteGraphUV3 = mg_sv_uv3 + (" << uv3Step << ");\n"
                        << "        const float4 mg_sv_sp = g_KiteGraphScreenPos; g_KiteGraphScreenPos = mg_sv_sp + (" << spStep << ");\n"
                        << "        const float  mg_sv_pd = g_KiteGraphPixelDepth; g_KiteGraphPixelDepth = mg_sv_pd + (" << pdStep << ");\n";
 
@@ -548,6 +552,8 @@ namespace {
                        << "        g_KiteGraphViewDir = mg_sv_vd;\n"
                        << "        g_KiteGraphVertexColor = mg_sv_vc;\n"
                        << "        g_KiteGraphUV1 = mg_sv_uv1;\n"
+                       << "        g_KiteGraphUV2 = mg_sv_uv2;\n"
+                       << "        g_KiteGraphUV3 = mg_sv_uv3;\n"
                        << "        g_KiteGraphScreenPos = mg_sv_sp;\n"
                        << "        g_KiteGraphPixelDepth = mg_sv_pd;\n"
                        << "    }\n";

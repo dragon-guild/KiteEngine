@@ -126,6 +126,15 @@ static float4 g_KiteGraphVertexColorDY = float4(0.0, 0.0, 0.0, 0.0);
 static float2 g_KiteGraphUV1 = float2(0.0, 0.0);
 static float2 g_KiteGraphUV1DX = float2(0.0, 0.0);
 static float2 g_KiteGraphUV1DY = float2(0.0, 0.0);
+#ifndef KITE_GRAPH_UV23_DEFINED
+#define KITE_GRAPH_UV23_DEFINED 1
+static float2 g_KiteGraphUV2 = float2(0.0, 0.0);
+static float2 g_KiteGraphUV2DX = float2(0.0, 0.0);
+static float2 g_KiteGraphUV2DY = float2(0.0, 0.0);
+static float2 g_KiteGraphUV3 = float2(0.0, 0.0);
+static float2 g_KiteGraphUV3DX = float2(0.0, 0.0);
+static float2 g_KiteGraphUV3DY = float2(0.0, 0.0);
+#endif
 static float3 g_KiteGraphObjectPos = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphObjectBounds = float4(1.0, 1.0, 1.0, 1.0);
 static float  g_KiteGraphInstanceRandom = 0.0;

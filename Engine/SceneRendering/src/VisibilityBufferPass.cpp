@@ -175,6 +175,7 @@ namespace Kite {
         m_FallbackVSMCB.Shutdown();
         m_FallbackZeroUIntBuf.Shutdown();
         m_FallbackFoliageMetaBuf.Shutdown();
+        m_FallbackCustomDataBuf.Shutdown();
         m_FallbackMeshArgBuf.Shutdown();
         m_FallbackFloatUAV.Shutdown();
         m_FallbackUIntSRV.Shutdown();
@@ -197,6 +198,7 @@ namespace Kite {
             return buf.Init(RHI::RHIBufferDesc::Constant(kFallbackCBSize, RHI::RHIMemoryLocation::HostUpload, name), zeros.data());
         };
         const GPUFoliageInstanceMeta dummyFoliageMeta{};
+        const GPUInstanceCustomData dummyCustomData{};
         if (!makeCB(m_FallbackSceneCB, "VisFallbackSceneCB") ||
             !makeCB(m_FallbackLightCB, "VisFallbackLightCB") ||
             !makeCB(m_FallbackCascadeCB, "VisFallbackCascadeCB") ||
@@ -209,6 +211,8 @@ namespace Kite {
                 kFallbackStructuredCount, kFallbackStructuredStride, false, RHI::RHIMemoryLocation::HostUpload, "VisFallbackStructured"), zeros.data()) ||
             !m_FallbackFoliageMetaBuf.Init(RHI::RHIBufferDesc::Structured(
                 1u, sizeof(GPUFoliageInstanceMeta), false, RHI::RHIMemoryLocation::HostUpload, "VisFallbackFoliageMeta"), &dummyFoliageMeta) ||
+            !m_FallbackCustomDataBuf.Init(RHI::RHIBufferDesc::Structured(
+                1u, sizeof(GPUInstanceCustomData), false, RHI::RHIMemoryLocation::HostUpload, "VisFallbackCustomData"), &dummyCustomData) ||
             !m_FallbackMeshArgBuf.Init(RHI::RHIBufferDesc::Structured(
                 1u, sizeof(GPUMeshTaskArg), false, RHI::RHIMemoryLocation::HostUpload, "VisFallbackMeshArg"), zeros.data())) {
             m_Diagnostic = "VIS_BUFFER_PASS_INIT: failed creating fallback constant/structured buffers.";
@@ -462,7 +466,7 @@ namespace Kite {
             s8Ranges[0] = { 0u, 3u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
             s8Ranges[1] = { 3u, 5u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
             s8Ranges[2] = { 8u, 1u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::PARTIALLY_BOUND };
-            s8Ranges[3] = { 9u, 3u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
+            s8Ranges[3] = { 9u, 4u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
 
             std::array<nri::DescriptorRangeDesc, RHI::kBindlessSpace9RangeCount> s9Ranges{};
             RHI::RHIBindlessRegistry::FillSpace9DescriptorRanges(m_Space9Budget, s9Ranges, cs);

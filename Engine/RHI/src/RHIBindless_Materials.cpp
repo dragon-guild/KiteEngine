@@ -289,12 +289,16 @@ namespace Kite::RHI {
         const auto& resources = device.GetResources();
         while (m_StagingInFlightCount > 0u) {
             StagingInFlightSlice& front = m_StagingInFlight[m_StagingInFlightHead];
-            const bool tokenDone = !front.Token || device.IsCompleted(front.Token);
-            const bool cmdDone = !front.CmdLease.IsLive() ||
-                (!resources.IsRecording(front.CmdLease) &&
-                 !resources.IsExecutable(front.CmdLease) &&
-                 !resources.IsInUse(front.CmdLease));
-            if (!tokenDone || !cmdDone) {
+            // Pooled FlushCmdSlots command buffers are reused every 4 flushes, so once
+            // a slice has an explicit submission token, track completion via that token
+            // rather than CmdLease state (which may belong to a later flush submission).
+            const bool done = front.Token
+                ? device.IsCompleted(front.Token)
+                : (!front.CmdLease.IsLive() ||
+                   (!resources.IsRecording(front.CmdLease) &&
+                    !resources.IsExecutable(front.CmdLease) &&
+                    !resources.IsInUse(front.CmdLease)));
+            if (!done) {
                 break;
             }
             front = {};
@@ -312,10 +316,13 @@ namespace Kite::RHI {
     bool RHIBindlessRegistry::AllocateStagingSliceLocked(uint32_t byteSize, uint32_t& outOffset) {
         const uint32_t alignedSize = (byteSize + 15u) & ~15u;
         if (alignedSize == 0u || alignedSize > m_HeapStagingSize) {
+            KITE_CORE_ERROR("AllocateStagingSliceLocked: invalid alignedSize={} heapStagingSize={}",
+                alignedSize, m_HeapStagingSize);
             return false;
         }
         auto& device = RHIDevice::Get();
-        for (int attempt = 0; attempt < 2; ++attempt) {
+        const int maxAttempts = static_cast<int>(m_StagingInFlight.size()) + 2;
+        for (int attempt = 0; attempt < maxAttempts; ++attempt) {
             ReclaimStagingSlicesLocked();
             if (m_StagingInFlightCount < m_StagingInFlight.size()) {
                 if (m_StagingInFlightCount == 0u) {
@@ -350,6 +357,8 @@ namespace Kite::RHI {
                 }
             }
         }
+        KITE_CORE_ERROR("AllocateStagingSliceLocked: exhausted after {} attempts need={} inFlight={} head={} tail={}",
+            maxAttempts, alignedSize, m_StagingInFlightCount, m_StagingHead, m_StagingTail);
         return false;
     }
 
@@ -525,6 +534,7 @@ namespace Kite::RHI {
             return false;
         }
         if (!RecordMaterialHeapUploadsLocked(*chosen->Cmd, nullptr)) {
+            (void)chosen->Cmd->End();
             return false;
         }
         if (!chosen->Cmd->End()) {

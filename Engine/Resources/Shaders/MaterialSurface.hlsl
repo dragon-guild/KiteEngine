@@ -21,7 +21,15 @@ float4x4 KiteLoadBindlessModelMatrix(uint byteOffset) {
     float4 c3 = asfloat(g_MaterialGraphParamHeap.Load4(byteOffset + 48u));
     return transpose(float4x4(c0, c1, c2, c3));
 }
+#include "GPUInstanceCommon.hlsli"
+GPUInstanceCustomData KiteLoadBindlessCustomData(uint byteOffset) {
+    GPUInstanceCustomData cd;
+    cd.Data0 = asfloat(g_MaterialGraphParamHeap.Load4(byteOffset + 80u));
+    cd.Data1 = asfloat(g_MaterialGraphParamHeap.Load4(byteOffset + 96u));
+    return cd;
+}
 #else
+#include "GPUInstanceCommon.hlsli"
 cbuffer EngineObject : register(b0, space0) {
     column_major float4x4 u_Model;
 };
@@ -164,6 +172,17 @@ static float3 g_KiteGraphWorldPos = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphLocalPos = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphVertexColor = float4(1.0, 1.0, 1.0, 1.0);
 static float2 g_KiteGraphUV1 = float2(0.0, 0.0);
+#define KITE_GRAPH_CUSTOM_DATA_DEFINED 1
+static GPUInstanceCustomData g_KiteGraphCustomData = (GPUInstanceCustomData)0;
+#ifndef KITE_GRAPH_UV23_DEFINED
+#define KITE_GRAPH_UV23_DEFINED 1
+static float2 g_KiteGraphUV2 = float2(0.0, 0.0);
+static float2 g_KiteGraphUV2DX = float2(0.0, 0.0);
+static float2 g_KiteGraphUV2DY = float2(0.0, 0.0);
+static float2 g_KiteGraphUV3 = float2(0.0, 0.0);
+static float2 g_KiteGraphUV3DX = float2(0.0, 0.0);
+static float2 g_KiteGraphUV3DY = float2(0.0, 0.0);
+#endif
 static float3 g_KiteGraphCameraPos = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphObjectPos = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphObjectBounds = float4(0.5, 0.5, 0.5, 0.8660254);
@@ -289,6 +308,8 @@ struct PSInput {
     float2 TexCoord : TEXCOORD0;
     float4 VertexColor : COLOR1;
     float2 UV1 : TEXCOORD7;
+    float2 CustomUV2 : TEXCOORD10;
+    float2 CustomUV3 : TEXCOORD11;
 #ifdef KITE_MATERIAL_GRAPH_BINDLESS_SPACE9
     nointerpolation uint4 BindlessDrawMeta : TEXCOORD9; // x=ParamByteOffset, y=DecalReceiverMask, z=ReceiverClass, w=InstanceRecordByteOffset
 #endif
@@ -325,10 +346,11 @@ PSInput VSMain(VSInput input, uint instanceID : SV_InstanceID) {
     PSInput output;
     const uint instIdx = instanceID;
 #endif
-    const uint recBase = u_BindlessDrawMeta.x + instIdx * 80u;
+    const uint recBase = u_BindlessDrawMeta.x + instIdx * 112u;
     const float4x4 drawModel = KiteLoadBindlessModelMatrix(recBase);
     const uint4 drawMeta = g_MaterialGraphParamHeap.Load4(recBase + 64u);
     g_KiteBindlessParamBase = drawMeta.x;
+    g_KiteGraphCustomData = KiteLoadBindlessCustomData(recBase);
     output.BindlessDrawMeta = uint4(drawMeta.x, drawMeta.y, drawMeta.z, recBase);
 #else
 PSInput VSMain(VSInput input) {
@@ -343,8 +365,11 @@ PSInput VSMain(VSInput input) {
     float3 normal = (cross(b,c)*input.Normal.x + cross(c,a)*input.Normal.y + cross(a,b)*input.Normal.z)*sign;
     output.Normal = KiteSafeNormal(normal, float3(0,1,0));
     output.VertexColor = input.Color;
+    output.TexCoord = input.TexCoord;
     output.UV1 = input.TexCoord;
-#ifdef KITE_MATERIAL_GRAPH_HAS_WPO
+    output.CustomUV2 = float2(0.0, 0.0);
+    output.CustomUV3 = float2(0.0, 0.0);
+#if defined(KITE_MATERIAL_GRAPH_HAS_WPO) || (defined(KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK) && (KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK != 0u))
     KiteWPOInput wpoIn;
     wpoIn.LocalPos = input.Position;
     wpoIn.WorldPos = world.xyz;
@@ -356,12 +381,22 @@ PSInput VSMain(VSInput input) {
     wpoIn.ObjectBounds = KiteComputeObjectBoundsFromModel(drawModel);
     wpoIn.InstanceRandom = KiteHashObjectRandom(wpoIn.ObjectPos);
     wpoIn.CameraPos = u_CameraPosition.xyz;
+#ifdef KITE_MATERIAL_GRAPH_HAS_WPO
     world.xyz += KiteEvaluateWPO(wpoIn, u_Time);
+    wpoIn.WorldPos = world.xyz;
+#endif
+#if defined(KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK) && (KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK != 0u)
+    float2 mg_cuv0, mg_cuv1, mg_cuv2, mg_cuv3;
+    KiteEvaluateCustomUVs(wpoIn, u_Time, mg_cuv0, mg_cuv1, mg_cuv2, mg_cuv3);
+    if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 1u) != 0u) output.TexCoord = mg_cuv0;
+    if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 2u) != 0u) output.UV1 = mg_cuv1;
+    if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 4u) != 0u) output.CustomUV2 = mg_cuv2;
+    if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 8u) != 0u) output.CustomUV3 = mg_cuv3;
+#endif
 #endif
     output.Position = mul(u_ViewProjection, world);
     output.WorldPos = world.xyz;
     output.Tangent = float4(mul((float3x3)drawModel, input.Tangent.xyz), input.Tangent.w*sign);
-    output.TexCoord = input.TexCoord;
     return output;
 }
 
@@ -409,6 +444,27 @@ PSInput VSMainSkinned(SkinnedVSInput input) {
     output.TexCoord = input.TexCoord;
     output.VertexColor = input.Color;
     output.UV1 = input.TexCoord1;
+    output.CustomUV2 = float2(0.0, 0.0);
+    output.CustomUV3 = float2(0.0, 0.0);
+#if defined(KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK) && (KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK != 0u)
+    KiteWPOInput wpoIn;
+    wpoIn.LocalPos = skinnedPos;
+    wpoIn.WorldPos = world.xyz;
+    wpoIn.WorldNormal = output.Normal;
+    wpoIn.TexCoord = input.TexCoord;
+    wpoIn.VertexColor = input.Color;
+    wpoIn.UV1 = input.TexCoord1;
+    wpoIn.ObjectPos = mul(u_Model, float4(0.0, 0.0, 0.0, 1.0)).xyz;
+    wpoIn.ObjectBounds = KiteComputeObjectBoundsFromModel(u_Model);
+    wpoIn.InstanceRandom = KiteHashObjectRandom(wpoIn.ObjectPos);
+    wpoIn.CameraPos = u_CameraPosition.xyz;
+    float2 mg_cuv0, mg_cuv1, mg_cuv2, mg_cuv3;
+    KiteEvaluateCustomUVs(wpoIn, u_Time, mg_cuv0, mg_cuv1, mg_cuv2, mg_cuv3);
+    if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 1u) != 0u) output.TexCoord = mg_cuv0;
+    if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 2u) != 0u) output.UV1 = mg_cuv1;
+    if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 4u) != 0u) output.CustomUV2 = mg_cuv2;
+    if ((KITE_MATERIAL_GRAPH_CUSTOM_UV_MASK & 8u) != 0u) output.CustomUV3 = mg_cuv3;
+#endif
     return output;
 }
 #endif
@@ -434,9 +490,12 @@ void KiteSetGraphSurfaceContext(PSInput input, bool isFrontFace = true) {
     g_KiteGraphWorldPos = input.WorldPos;
     g_KiteGraphVertexColor = input.VertexColor;
     g_KiteGraphUV1 = input.UV1;
+    g_KiteGraphUV2 = input.CustomUV2;
+    g_KiteGraphUV3 = input.CustomUV3;
     g_KiteGraphCameraPos = u_CameraPosition.xyz;
 #ifdef KITE_MATERIAL_GRAPH_BINDLESS_SPACE9
     const float4x4 bindlessModel = KiteLoadBindlessModelMatrix(input.BindlessDrawMeta.w);
+    g_KiteGraphCustomData = KiteLoadBindlessCustomData(input.BindlessDrawMeta.w);
     g_KiteGraphObjectPos = mul(bindlessModel, float4(0.0, 0.0, 0.0, 1.0)).xyz;
     g_KiteGraphObjectBounds = KiteComputeObjectBoundsFromModel(bindlessModel);
 #else
@@ -758,6 +817,8 @@ PSInput VSMainParticleBillboard(uint vertexID : SV_VertexID, uint instanceID : S
     output.ParticleAux = float4(ageBlend.y, dot(worldPos - u_VFXCameraPosAndTime.xyz, camFwd), quadUV.x, quadUV.y);
     output.VertexColor = color;
     output.UV1 = uv0;
+    output.CustomUV2 = float2(0.0, 0.0);
+    output.CustomUV3 = float2(0.0, 0.0);
     return output;
 }
 
@@ -820,6 +881,8 @@ PSInput VSMainParticleRibbon(uint vertexID : SV_VertexID) {
     output.ParticleAux = float4(0.0, dot(worldPos - camPos, camFwd), float(sideBit), node.VCoord);
     output.VertexColor = col;
     output.UV1 = ribbonUV;
+    output.CustomUV2 = float2(0.0, 0.0);
+    output.CustomUV3 = float2(0.0, 0.0);
     return output;
 }
 #endif
@@ -882,6 +945,8 @@ PSInput VSMainParticleMesh(ParticleMeshVSInput input, uint instanceID : SV_Insta
     output.ParticleAux = float4(ageBlend.y, dot(worldPos - camPos, camFwd), input.TexCoord.x, input.TexCoord.y);
     output.VertexColor = color;
     output.UV1 = uv0;
+    output.CustomUV2 = float2(0.0, 0.0);
+    output.CustomUV3 = float2(0.0, 0.0);
     return output;
 }
 #endif
@@ -913,9 +978,12 @@ void KiteSetParticleGraphContext(PSInput input, bool isFrontFace = true) {
     g_KiteGraphWorldPos = input.WorldPos;
     g_KiteGraphVertexColor = input.ParticleColor;
     g_KiteGraphUV1 = input.UV1;
+    g_KiteGraphUV2 = input.CustomUV2;
+    g_KiteGraphUV3 = input.CustomUV3;
     g_KiteGraphCameraPos = camPos;
 #ifdef KITE_MATERIAL_GRAPH_BINDLESS_SPACE9
     const float4x4 bindlessModel = KiteLoadBindlessModelMatrix(input.BindlessDrawMeta.w);
+    g_KiteGraphCustomData = KiteLoadBindlessCustomData(input.BindlessDrawMeta.w);
     g_KiteGraphObjectPos = mul(bindlessModel, float4(0.0, 0.0, 0.0, 1.0)).xyz;
     g_KiteGraphObjectBounds = KiteComputeObjectBoundsFromModel(bindlessModel);
 #else
