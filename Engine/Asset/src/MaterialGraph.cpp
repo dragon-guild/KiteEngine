@@ -1,5 +1,6 @@
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
+#include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialFunction.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <Kite/FileSystem.hpp>
@@ -702,9 +703,41 @@ namespace {
                 Fail("MG_CONNECTION", "Input has multiple incoming connections", connection.Source, to->first, input->Name);
             ++degree[to->first]; consumers[from->first].push_back(to->first); dependencies[to->first].push_back(from->first);
         }
-        for (const auto& [id, node] : nodes) for (const auto& input : node->Inputs)
-            if (!input.Default && !incoming.contains({id, input.Name}))
-                Fail("MG_INPUT", "Unconnected input has no default", input.Source, id, input.Name);
+        auto resolveStaticBranchPin = [&](uint64_t id, const MaterialGraphNode& sourceNode, const ResolvedNode& resolved) -> std::optional<std::string> {
+            auto hasPinValue = [&](std::string_view pinName) -> bool {
+                const std::string keyName(pinName);
+                if (incoming.contains({id, keyName})) return true;
+                const auto* pin = FindPin(sourceNode.Inputs, keyName);
+                return pin && pin->Default.has_value();
+            };
+            if (sourceNode.Type == "StaticSwitch") {
+                bool takeTrue = false;
+                for (const auto& [pname, pval] : resolved.Properties) {
+                    if (pname == "defaultValue") {
+                        if (const auto* b = std::get_if<bool>(&pval)) {
+                            takeTrue = *b;
+                        }
+                        break;
+                    }
+                }
+                return std::string(takeTrue ? "true" : "false");
+            }
+            if (sourceNode.Type == "QualitySwitch") {
+                return ResolveQualitySwitchActivePin(resolved.Properties, hasPinValue);
+            }
+            if (sourceNode.Type == "ShadingPathSwitch") {
+                return ResolveShadingPathSwitchActivePin(resolved.Properties, hasPinValue);
+            }
+            return std::nullopt;
+        };
+        for (const auto& [id, node] : nodes) {
+            const auto activePin = resolveStaticBranchPin(id, *node, resolvedNodes.at(id));
+            for (const auto& input : node->Inputs) {
+                if (activePin.has_value() && input.Name != *activePin) continue;
+                if (!input.Default && !incoming.contains({id, input.Name}))
+                    Fail("MG_INPUT", "Unconnected input has no default", input.Source, id, input.Name);
+            }
+        }
         std::set<uint64_t> ready;
         for (const auto& [id, count] : degree) if (!count) ready.insert(id);
         std::vector<uint64_t> order;
@@ -715,25 +748,13 @@ namespace {
         if (order.size() != nodes.size()) Fail("MG_CYCLE", "Material graph contains a cycle (including unused nodes)", doc.Source);
         std::set<uint64_t> reachable;
         std::vector<uint64_t> stack{ir.OutputNode};
-        auto resolveStaticSwitchActivePin = [&](const ResolvedNode& resolved) {
-            bool takeTrue = false;
-            for (const auto& [pname, pval] : resolved.Properties) {
-                if (pname == "defaultValue") {
-                    if (const auto* b = std::get_if<bool>(&pval)) {
-                        takeTrue = *b;
-                    }
-                    break;
-                }
-            }
-            return std::string(takeTrue ? "true" : "false");
-        };
         while (!stack.empty()) {
             auto id = stack.back(); stack.pop_back();
             if (!reachable.insert(id).second) continue;
             const auto& sourceNode = *nodes.at(id);
-            if (sourceNode.Type == "StaticSwitch") {
-                const std::string activePin = resolveStaticSwitchActivePin(resolvedNodes.at(id));
-                if (auto conn = incoming.find({id, activePin}); conn != incoming.end()) {
+            const auto activePin = resolveStaticBranchPin(id, sourceNode, resolvedNodes.at(id));
+            if (activePin.has_value()) {
+                if (auto conn = incoming.find({id, *activePin}); conn != incoming.end()) {
                     stack.push_back(conn->second->From.NodeID);
                 }
             } else {
@@ -748,9 +769,7 @@ namespace {
             node.ID = id; node.Type = source.Type; node.DefinitionRevision = resolved.Definition->Revision;
             node.Attributes = resolved.Attributes; node.Properties = resolved.Properties;
             if (resolved.Parameter) usedParameters.insert(*resolved.Parameter);
-            const std::optional<std::string> activeSwitchPin = (source.Type == "StaticSwitch")
-                ? std::optional<std::string>(resolveStaticSwitchActivePin(resolved))
-                : std::nullopt;
+            const std::optional<std::string> activeSwitchPin = resolveStaticBranchPin(id, source, resolved);
             for (const auto& pin : source.Inputs) {
                 MaterialIRInput input; input.Name = pin.Name; input.Type = pin.Type;
                 const bool followConnection = !activeSwitchPin.has_value() || pin.Name == *activeSwitchPin;
@@ -760,7 +779,7 @@ namespace {
                         const auto* output = FindPin(nodes.at(input.Connection->NodeID)->Outputs, input.Connection->Pin);
                         if (output->Type != input.Type) input.Conversion = MaterialInputConversion::ScalarSplat;
                     } else input.Default = pin.Default;
-                } else {
+                } else if (source.Type == "StaticSwitch") {
                     input.Default = pin.Default
                         ? pin.Default
                         : MaterialValue{pin.Type, std::vector<float>(
@@ -768,6 +787,8 @@ namespace {
                                   ? 0u
                                   : MaterialGraphInternal::Width(pin.Type),
                               0.0f)};
+                } else {
+                    input.Default = pin.Default;
                 }
                 node.Inputs.push_back(std::move(input));
             }
@@ -805,7 +826,8 @@ namespace {
             for (const auto& input : node.Inputs) {
                 key << "I " << input.Name << ' ' << TypeName(input.Type) << ' ';
                 if (input.Connection) key << EndpointText(*input.Connection) << ' ' << static_cast<unsigned>(input.Conversion);
-                else key << FormatValue(*input.Default);
+                else if (input.Default) key << FormatValue(*input.Default);
+                else key << "<inactive>";
                 key << '\n';
             }
             for (const auto& output : node.Outputs) key << "O " << output.first << ' ' << TypeName(output.second) << '\n';

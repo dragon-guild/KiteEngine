@@ -220,18 +220,18 @@ namespace {
 
         // 8. Switches, derivatives and PerInstanceCustomData
         {
-            const bool missingNodes =
-                (builtins.Find("QualitySwitch") == nullptr) &&
-                (builtins.Find("ShadingPathSwitch") == nullptr) &&
-                (builtins.Find("DDX") == nullptr) &&
-                (builtins.Find("DDY") == nullptr) &&
-                (builtins.Find("PerInstanceCustomData") == nullptr);
-            if (!missingNodes) allValid = false;
+            const bool hasS08Nodes =
+                (builtins.Find("QualitySwitch") != nullptr) &&
+                (builtins.Find("ShadingPathSwitch") != nullptr) &&
+                (builtins.Find("DDX") != nullptr) &&
+                (builtins.Find("DDY") != nullptr);
+            const bool missingS09 = (builtins.Find("PerInstanceCustomData") == nullptr);
+            if (!hasS08Nodes || !missingS09) allValid = false;
             probes.push_back({
                 "switches_derivatives_custom_data",
-                missingNodes ? "confirmed_gap" : "already_present",
-                "S08",
-                "QualitySwitch, ShadingPathSwitch, DDX, DDY and PerInstanceCustomData nodes absent"
+                (hasS08Nodes && missingS09) ? "partial" : (missingS09 ? "confirmed_gap" : "already_present"),
+                "S09",
+                "S08 QualitySwitch, ShadingPathSwitch, DDX and DDY registered (with VisBuffer compute neighbor-difference path); PerInstanceCustomData pending S09"
             });
         }
 
@@ -432,6 +432,7 @@ int main(int argc, char** argv) {
         const std::string committedStatus = committedMatrix.substr(valStart, valEnd - valStart);
         const bool allowedProgression =
             (committedStatus == p.Status) ||
+            (committedStatus == "confirmed_gap" && p.Status == "partial") ||
             ((committedStatus == "confirmed_gap" || committedStatus == "partial") && p.Status == "already_present");
         if (!allowedProgression) {
             std::cerr << "[FAIL] s01_capability_matrix.json regression for probe '" << p.Id

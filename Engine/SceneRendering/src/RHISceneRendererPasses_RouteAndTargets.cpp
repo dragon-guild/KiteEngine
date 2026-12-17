@@ -53,6 +53,8 @@ namespace Kite {
         const uint32_t width = view.Width;
         const uint32_t height = view.Height;
 
+        m_CustomProgramCache.SetActiveMaterialQuality(ResolveMaterialQualityTierName(settings));
+
         auto& base = s.base;
         auto& vis = s.vis;
         auto& lt = s.lighting;

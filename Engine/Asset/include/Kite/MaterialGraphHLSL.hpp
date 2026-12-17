@@ -82,6 +82,9 @@ namespace Kite {
         float DisplacementCenterHint = 0.5f;
         bool UsesSceneDepth = false;
         bool WritesPixelDepthOffset = false;
+        bool UsesComputeDerivatives = false;
+        uint32_t ComputeDerivativeNodeCount = 0u;
+        uint32_t ComputeDerivativeAncestorEvalCount = 0u;
         std::vector<MaterialHLSLParamField> ComputeParamLayout;
         uint32_t BindlessHeaderBytes = 64u;
         uint32_t ComputeParamPayloadBytes = 64u;

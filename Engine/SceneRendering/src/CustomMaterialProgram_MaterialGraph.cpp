@@ -16,13 +16,33 @@ namespace Kite {
                 std::string_view token = key.substr(pos, sep - pos);
                 size_t eq = token.find('=');
                 if (eq != std::string_view::npos && eq > 0) {
-                    std::string name(token.substr(0, eq));
-                    std::string_view valStr = token.substr(eq + 1);
-                    switches.emplace_back(std::move(name), (valStr == "1" || valStr == "true"));
+                    std::string_view nameView = token.substr(0, eq);
+                    if (nameView != "__quality") {
+                        std::string_view valStr = token.substr(eq + 1);
+                        switches.emplace_back(std::string(nameView), (valStr == "1" || valStr == "true"));
+                    }
                 }
                 pos = sep + 1;
             }
             return switches;
+        }
+
+        std::string ExtractQualityFromPermutationKey(std::string_view key, std::string_view fallback) {
+            size_t pos = 0;
+            while (pos < key.size()) {
+                size_t sep = key.find(';', pos);
+                if (sep == std::string_view::npos) sep = key.size();
+                std::string_view token = key.substr(pos, sep - pos);
+                constexpr std::string_view kPrefix = "__quality=";
+                if (token.starts_with(kPrefix)) {
+                    const std::string_view q = token.substr(kPrefix.size());
+                    if (q == "Low" || q == "Medium" || q == "High" || q == "Ultra" || q == "Default") {
+                        return std::string(q);
+                    }
+                }
+                pos = sep + 1;
+            }
+            return fallback.empty() ? std::string("High") : std::string(fallback);
         }
     }
 
@@ -48,6 +68,15 @@ namespace Kite {
         m_FingerprintCache.clear();
         m_FingerprintScanCount = 0;
         m_MaterialGraphCompileCount = 0;
+        m_ActiveMaterialQuality = "High";
+    }
+
+    void CustomProgramCache::SetActiveMaterialQuality(std::string_view qualityTier) {
+        if (qualityTier == "Low" || qualityTier == "Medium" || qualityTier == "High" || qualityTier == "Ultra") {
+            m_ActiveMaterialQuality = std::string(qualityTier);
+        } else {
+            m_ActiveMaterialQuality = "High";
+        }
     }
 
     AsyncMaterialCompileStats CustomProgramCache::GetAsyncMaterialCompileStats() const {
@@ -225,6 +254,13 @@ namespace Kite {
         }
         CustomProgramKey key = MakeProgramKey(rawAssetPath, device.GetBackend());
         key.PermutationKey = std::string(permutationKey);
+        const std::string effectiveQuality = ExtractQualityFromPermutationKey(key.PermutationKey, m_ActiveMaterialQuality);
+        if (key.PermutationKey.find("__quality=") == std::string::npos && effectiveQuality != "High") {
+            if (!key.PermutationKey.empty()) {
+                key.PermutationKey += ';';
+            }
+            key.PermutationKey += "__quality=" + effectiveQuality;
+        }
         auto& entryPtr = m_MaterialGraphEntries[key];
         if (!entryPtr) entryPtr = std::make_shared<MaterialGraphCacheEntry>();
         auto& entry = *entryPtr;
@@ -312,6 +348,7 @@ namespace Kite {
                 if (!key.PermutationKey.empty()) {
                     doc = MaterialGraph::ApplyStaticSwitchOverrides(doc, ParsePermutationSwitchKey(key.PermutationKey));
                 }
+                doc = MaterialGraph::ApplyQualityOverride(doc, effectiveQuality);
                 const std::string semanticFp = MaterialGraphCompileQueue::ComputeSemanticFingerprint(doc);
                 if (entry.ReadyGeneration && entry.ReadyGeneration->DeviceEpoch == epoch &&
                     !entry.LastCompiledSemanticFingerprint.empty() &&

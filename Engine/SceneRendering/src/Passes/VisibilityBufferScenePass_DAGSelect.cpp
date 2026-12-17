@@ -533,11 +533,23 @@ namespace Kite::Passes {
                     Detail::PackBindlessParamHeaderSlot(header, slot, texIdx, smpIdx);
                 }
 
-                for (const auto& cb : item.PackedConstants.Buffers) {
-                    if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty() && payloadBytes > headerBytes) {
-                        const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - headerBytes);
-                        std::memcpy(paramBlock.data() + headerBytes, cb.Bytes.data(), copyBytes);
-                        break;
+                const RenderMaterialRecord* srcMatPtr =
+                    (!isDeformedSkin && b.FrameState->World && item.WorldMeshIndex < b.FrameState->World->Meshes.size())
+                    ? &b.FrameState->World->GetMaterialRecord(b.FrameState->World->Meshes[item.WorldMeshIndex])
+                    : nullptr;
+                if (!gen.VisMaterialEvalParamLayout.empty()) {
+                    PackVisMaterialEvalScalarParams(
+                        gen,
+                        srcMatPtr && !srcMatPtr->GraphOverrides.empty() ? srcMatPtr->GraphOverrides.data() : nullptr,
+                        srcMatPtr ? srcMatPtr->GraphOverrides.size() : 0u,
+                        paramBlock);
+                } else {
+                    for (const auto& cb : item.PackedConstants.Buffers) {
+                        if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty() && payloadBytes > headerBytes) {
+                            const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - headerBytes);
+                            std::memcpy(paramBlock.data() + headerBytes, cb.Bytes.data(), copyBytes);
+                            break;
+                        }
                     }
                 }
 
@@ -548,10 +560,6 @@ namespace Kite::Passes {
                     ? std::clamp(item.Surface.AlphaCutoff, 0.0f, 1.0f)
                     : 0.0f;
                 uint32_t candHeightIdx = Detail::FindGraphCandidateHeightTexIdx(item.TextureRequests, header, slotCount);
-                const RenderMaterialRecord* srcMatPtr =
-                    (!isDeformedSkin && b.FrameState->World && item.WorldMeshIndex < b.FrameState->World->Meshes.size())
-                    ? &b.FrameState->World->GetMaterialRecord(b.FrameState->World->Meshes[item.WorldMeshIndex])
-                    : nullptr;
                 if (const auto* material = srcMatPtr; material) {
                     if (auto height = Detail::GraphHeightOverride(*material, b.FrameState->MaterialTextures))
                         candHeightIdx = m_Owner->RegisterCachedBindlessTexture(reg, height.get());

@@ -277,11 +277,19 @@ namespace Kite::Passes {
             header[BindlessHeaderTexDwordIndexVSM(i)] = static_cast<uint32_t>(ptrVal ^ (ptrVal >> 32u));
         }
         std::memcpy(paramBlock.data(), header, headerBytes);
-        for (const auto& cb : surface->Constants.Buffers) {
-            if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty() && payloadBytes > headerBytes) {
-                const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - headerBytes);
-                std::memcpy(paramBlock.data() + headerBytes, cb.Bytes.data(), copyBytes);
-                break;
+        if (!native.VisMaterialEvalParamLayout.empty()) {
+            PackVisMaterialEvalScalarParams(
+                native,
+                matData.GraphOverrides.empty() ? nullptr : matData.GraphOverrides.data(),
+                matData.GraphOverrides.size(),
+                paramBlock);
+        } else {
+            for (const auto& cb : surface->Constants.Buffers) {
+                if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty() && payloadBytes > headerBytes) {
+                    const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - headerBytes);
+                    std::memcpy(paramBlock.data() + headerBytes, cb.Bytes.data(), copyBytes);
+                    break;
+                }
             }
         }
 

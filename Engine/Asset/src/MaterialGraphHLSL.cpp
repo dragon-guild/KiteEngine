@@ -1,5 +1,6 @@
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
+#include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/AssetDSL.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <cctype>
@@ -45,7 +46,8 @@ namespace {
 
     bool IsPixelOnlyGraphNode(std::string_view type) {
         return type == "ScreenPosition" || type == "SceneDepth" || type == "PixelDepth" ||
-               type == "IsFrontFace" || type == "DitherTemporalAA" || type == "ParallaxOcclusionMapping";
+               type == "IsFrontFace" || type == "DitherTemporalAA" || type == "ParallaxOcclusionMapping" ||
+               type == "DDX" || type == "DDY";
     }
 
     std::string BuildDitherHelperHLSL() {
@@ -737,20 +739,24 @@ namespace {
                 elig.Reason = "MG_BINDLESS_UNSUPPORTED_NODE: node '" + node.Type + "' lacks matching HLSL lowering";
                 return elig;
             }
+            const bool isTexSwitchPassThrough =
+                node.Type == "StaticSwitch" || node.Type == "QualitySwitch" || node.Type == "ShadingPathSwitch";
             bool anyTexObj = false;
-            for (const auto& in : node.Inputs) {
-                if (!IsMaterialTextureObjectType(in.Type)) continue;
-                anyTexObj = true;
-                ResolvedTextureObjectInfo texObjInfo{};
-                if (ResolveTextureObjectInput(ir, node, in.Name, texObjInfo, nullptr)) {
-                    const std::string samplerSource = MaterialGraphInternal::FindNodeStringProp(node, "samplerSource", "FromAsset");
-                    const std::string effectiveSampler = MaterialGraphInternal::ResolveEffectiveSampler(texObjInfo.Sampler, samplerSource);
-                    const std::string slotKey = std::to_string(texObjInfo.SourceNodeID) + "|" + effectiveSampler;
-                    if (countedObjectSlots.insert(slotKey).second) {
+            if (!isTexSwitchPassThrough) {
+                for (const auto& in : node.Inputs) {
+                    if (!IsMaterialTextureObjectType(in.Type)) continue;
+                    anyTexObj = true;
+                    ResolvedTextureObjectInfo texObjInfo{};
+                    if (ResolveTextureObjectInput(ir, node, in.Name, texObjInfo, nullptr)) {
+                        const std::string samplerSource = MaterialGraphInternal::FindNodeStringProp(node, "samplerSource", "FromAsset");
+                        const std::string effectiveSampler = MaterialGraphInternal::ResolveEffectiveSampler(texObjInfo.Sampler, samplerSource);
+                        const std::string slotKey = std::to_string(texObjInfo.SourceNodeID) + "|" + effectiveSampler;
+                        if (countedObjectSlots.insert(slotKey).second) {
+                            ++texCount;
+                        }
+                    } else {
                         ++texCount;
                     }
-                } else {
-                    ++texCount;
                 }
             }
             if (!anyTexObj) {
@@ -917,16 +923,20 @@ namespace {
             for (const auto& pin : node.Outputs) {
                 if (pin.second == MaterialValueType::MaterialAttributes) usesMaterialAttributes = true;
             }
+            const bool isTexSwitchNode =
+                node.Type == "StaticSwitch" || node.Type == "QualitySwitch" || node.Type == "ShadingPathSwitch";
             bool anyTexObjInput = false;
-            for (const auto& in : node.Inputs) {
-                if (!IsMaterialTextureObjectType(in.Type)) continue;
-                anyTexObjInput = true;
-                hasAnyTextureNode = true;
-                ResolvedTextureObjectInfo texObjInfo{};
-                if (ResolveTextureObjectInput(ir, node, in.Name, texObjInfo, nullptr)) {
-                    markTexDimUsed(TextureDimensionFromValueType(texObjInfo.TextureType));
-                } else {
-                    hasAnyTex2DNode = true;
+            if (!isTexSwitchNode) {
+                for (const auto& in : node.Inputs) {
+                    if (!IsMaterialTextureObjectType(in.Type)) continue;
+                    anyTexObjInput = true;
+                    hasAnyTextureNode = true;
+                    ResolvedTextureObjectInfo texObjInfo{};
+                    if (ResolveTextureObjectInput(ir, node, in.Name, texObjInfo, nullptr)) {
+                        markTexDimUsed(TextureDimensionFromValueType(texObjInfo.TextureType));
+                    } else {
+                        hasAnyTex2DNode = true;
+                    }
                 }
             }
             const auto* l = lowerings.Find(node.Type);
@@ -1085,7 +1095,7 @@ namespace {
                         }
                         expression = TypeName(input.Type) + '(' + components + ')';
                     }
-                } else if (IsMaterialTextureObjectType(input.Type)) {
+                } else if (IsMaterialTextureObjectType(input.Type) || !input.Default.has_value()) {
                     expression = "";
                 } else expression = Literal(*input.Default);
                 inputs.emplace(input.Name, std::move(expression));
@@ -1134,7 +1144,9 @@ namespace {
                     source.Textures.push_back(std::move(slotTex));
                 }
             }
-            const bool hasTexObjInput = std::any_of(node.Inputs.begin(), node.Inputs.end(), [](const MaterialIRInput& in) {
+            const bool isTexSwitchNode =
+                node.Type == "StaticSwitch" || node.Type == "QualitySwitch" || node.Type == "ShadingPathSwitch";
+            const bool hasTexObjInput = !isTexSwitchNode && std::any_of(node.Inputs.begin(), node.Inputs.end(), [](const MaterialIRInput& in) {
                 return IsMaterialTextureObjectType(in.Type);
             });
             if (hasTexObjInput) {
@@ -1253,6 +1265,28 @@ namespace {
                 nodeTextures.emplace(node.ID, *texture);
             }
             const std::string nodeTemp = "mg_n" + std::to_string(node.ID) + "_temp";
+            if (emitBindlessCompute && (node.Type == "DDX" || node.Type == "DDY")) {
+                std::string derivSym;
+                MaterialGraphDiagnostic derivDiag;
+                const std::string virtualSource = "mg_node_" + std::to_string(node.ID);
+                source.NodeSources.emplace_back(node.ID, virtualSource);
+                function << "#line 1 \"" << virtualSource << "\"\n";
+                if (!EmitComputeDerivativeNodeHLSL(
+                        ir, node, definitions, lowerings,
+                        parameterSymbols, nodeTextures, nodeNamedSlots,
+                        outputUVGrads, outputs, inputs.at("value"), nodeTemp,
+                        (emitBindlessSpace9 || emitBindlessCompute),
+                        source, function, derivSym, &derivDiag)) {
+                    if (derivDiag.Code.empty()) derivDiag.Code = "MG_HLSL_EMIT";
+                    if (!derivDiag.NodeID) derivDiag.NodeID = node.ID;
+                    throw derivDiag;
+                }
+                const auto symbol = "mg_n" + std::to_string(node.ID) + "_o" + std::to_string(outputs.size());
+                function << "    " << TypeName(node.Outputs[0].second) << ' ' << symbol << " = " << derivSym << ";\n";
+                outputs.emplace(std::pair{node.ID, node.Outputs[0].first}, symbol);
+                revisionKey << node.Type << "_compute;";
+                continue;
+            }
             MaterialHLSLNodeContext context{node, *definition, inputs, parameterSymbols,
                 texture ? &texture->TextureSymbol : nullptr, texture ? &texture->SamplerSymbol : nullptr,
                 nodeTemp,
@@ -1395,6 +1429,19 @@ namespace {
                             if (pn == "defaultValue") takeTrue = std::get<bool>(pv);
                         }
                         if (auto gIt = inputUVGrads.find(takeTrue ? "true" : "false"); gIt != inputUVGrads.end()) {
+                            outputUVGrads.emplace(std::pair{node.ID, name}, gIt->second);
+                        }
+                    } else if ((node.Type == "QualitySwitch" || node.Type == "ShadingPathSwitch") && name == "result") {
+                        auto hasIRPin = [&](std::string_view pinName) -> bool {
+                            for (const auto& p : node.Inputs) {
+                                if (p.Name == pinName) return p.Connection.has_value() || p.Default.has_value();
+                            }
+                            return false;
+                        };
+                        const std::string activePin = (node.Type == "QualitySwitch")
+                            ? ResolveQualitySwitchActivePin(node.Properties, hasIRPin)
+                            : ResolveShadingPathSwitchActivePin(node.Properties, hasIRPin);
+                        if (auto gIt = inputUVGrads.find(activePin); gIt != inputUVGrads.end()) {
                             outputUVGrads.emplace(std::pair{node.ID, name}, gIt->second);
                         }
                     } else if (node.Type == "Branch" && name == "result") {
@@ -1701,7 +1748,7 @@ namespace {
                                 expr = TypeName(input.Type) + '(' + comps + ')';
                             }
                         }
-                    } else if (IsMaterialTextureObjectType(input.Type)) {
+                    } else if (IsMaterialTextureObjectType(input.Type) || !input.Default.has_value()) {
                         expr = "";
                     } else {
                         expr = Literal(*input.Default);
@@ -1860,7 +1907,7 @@ namespace {
                                 expr = TypeName(input.Type) + '(' + comps + ')';
                             }
                         }
-                    } else if (IsMaterialTextureObjectType(input.Type)) {
+                    } else if (IsMaterialTextureObjectType(input.Type) || !input.Default.has_value()) {
                         expr = "";
                     } else {
                         expr = Literal(*input.Default);
@@ -2013,8 +2060,10 @@ namespace {
 
     bool MaterialGraphHLSL::Lower(const MaterialGraphDocument& document, MaterialHLSLSource& outSource, MaterialGraphDiagnostic* error,
                                   const MaterialNodeRegistry& definitions, const MaterialHLSLRegistry& lowerings) {
+        const std::string_view autoPath = (document.Domain == "DeferredDecal") ? "Decal" : "Forward";
+        const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, autoPath, true);
         MaterialGraphIR ir;
-        if (!MaterialGraph::Validate(document, ir, error, definitions)) return false;
+        if (!MaterialGraph::Validate(routedDoc, ir, error, definitions)) return false;
         try {
             auto candidate = LowerValidated(ir, definitions, lowerings); outSource = std::move(candidate); return true;
         } catch (const MaterialGraphDiagnostic& diagnostic) {
@@ -2038,8 +2087,10 @@ namespace {
                                                         const MaterialHLSLRegistry& lowerings) {
         if (error) *error = {};
         outEligibility = {};
+        const std::string_view autoPath = (document.Domain == "DeferredDecal") ? "Decal" : "Forward";
+        const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, autoPath, true);
         MaterialGraphIR ir;
-        if (!MaterialGraph::Validate(document, ir, error, definitions)) {
+        if (!MaterialGraph::Validate(routedDoc, ir, error, definitions)) {
             outEligibility.Reason = error ? error->Message : "Invalid material graph document";
             return false;
         }
@@ -2052,8 +2103,10 @@ namespace {
                                           MaterialGraphDiagnostic* error,
                                           const MaterialNodeRegistry& definitions, const MaterialHLSLRegistry& lowerings) {
         if (error) *error = {};
+        const std::string_view autoPath = (document.Domain == "DeferredDecal") ? "Decal" : "Forward";
+        const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, autoPath, true);
         MaterialGraphIR ir;
-        if (!MaterialGraph::Validate(document, ir, error, definitions)) {
+        if (!MaterialGraph::Validate(routedDoc, ir, error, definitions)) {
             if (outEligibility) {
                 *outEligibility = {};
                 outEligibility->Reason = error ? error->Message : "Invalid material graph document";
@@ -2091,8 +2144,9 @@ namespace {
                                                                const MaterialHLSLRegistry& lowerings) {
         if (error) *error = {};
         outEligibility = {};
+        const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, "Visibility", true);
         MaterialGraphIR ir;
-        if (!MaterialGraph::Validate(document, ir, error, definitions)) {
+        if (!MaterialGraph::Validate(routedDoc, ir, error, definitions)) {
             outEligibility.Reason = error ? error->Message : "Invalid material graph document";
             return false;
         }
@@ -2105,8 +2159,9 @@ namespace {
                                                  MaterialGraphDiagnostic* error,
                                                  const MaterialNodeRegistry& definitions, const MaterialHLSLRegistry& lowerings) {
         if (error) *error = {};
+        const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, "Visibility", true);
         MaterialGraphIR ir;
-        if (!MaterialGraph::Validate(document, ir, error, definitions)) {
+        if (!MaterialGraph::Validate(routedDoc, ir, error, definitions)) {
             if (outEligibility) {
                 *outEligibility = {};
                 outEligibility->Reason = error ? error->Message : "Invalid material graph document";

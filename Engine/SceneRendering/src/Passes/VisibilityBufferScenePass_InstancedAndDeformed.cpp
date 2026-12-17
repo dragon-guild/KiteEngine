@@ -486,11 +486,19 @@ namespace Kite::Passes {
                     }
                     Detail::PackBindlessParamHeaderSlot(header, slot, texIdx, smpIdx);
                 }
-                for (const auto& cb : resolvedGraph.Constants.Buffers) {
-                    if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty() && payloadBytes > headerBytes) {
-                        const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - headerBytes);
-                        std::memcpy(paramBlock.data() + headerBytes, cb.Bytes.data(), copyBytes);
-                        break;
+                if (!native.VisMaterialEvalParamLayout.empty()) {
+                    PackVisMaterialEvalScalarParams(
+                        native,
+                        batch.Material.GraphOverrides.empty() ? nullptr : batch.Material.GraphOverrides.data(),
+                        batch.Material.GraphOverrides.size(),
+                        paramBlock);
+                } else {
+                    for (const auto& cb : resolvedGraph.Constants.Buffers) {
+                        if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty() && payloadBytes > headerBytes) {
+                            const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - headerBytes);
+                            std::memcpy(paramBlock.data() + headerBytes, cb.Bytes.data(), copyBytes);
+                            break;
+                        }
                     }
                 }
                 if (batchSurfType == SurfaceType::Cutout) {

@@ -355,6 +355,7 @@ namespace Kite {
 
         // Quality preset & per-tier sample budgets (M30 calibrated High default)
         RenderQualityPreset QualityPreset = RenderQualityPreset::High;
+        RenderQualityPreset MaterialQualityOverride = RenderQualityPreset::High; // Used when QualityPreset == Custom
         uint32_t GTAOSliceCount = 8u;
         uint32_t GTAOStepCount = 7u;
         uint32_t ContactShadowSteps = 16u;
@@ -454,5 +455,19 @@ namespace Kite {
         uint32_t TerrainRVTMaxBakesPerFrame = 8u;
         float TerrainRVTTileWorldSizeMeters = 16.0f;
     };
+
+    inline const char* ResolveMaterialQualityTierName(const SceneRenderSettings& settings) noexcept {
+        const RenderQualityPreset resolved = (settings.QualityPreset == RenderQualityPreset::Custom)
+            ? settings.MaterialQualityOverride
+            : settings.QualityPreset;
+        switch (resolved) {
+            case RenderQualityPreset::Low:    return "Low";
+            case RenderQualityPreset::Medium: return "Medium";
+            case RenderQualityPreset::Ultra:  return "Ultra";
+            case RenderQualityPreset::High:
+            case RenderQualityPreset::Custom:
+            default:                          return "High";
+        }
+    }
 
 }

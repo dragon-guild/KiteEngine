@@ -1,5 +1,6 @@
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
+#include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <stdexcept>
 
@@ -1140,6 +1141,7 @@ namespace {
             MaterialNodeRegistry result;
             RegisterInputs(result); RegisterArithmetic(result); RegisterChannels(result); RegisterTexture(result); RegisterM53SamplingNodes(result); RegisterParticle(result); RegisterSurface(result); RegisterMaterialAttributes(result);
             RegisterCustomHLSLNodeDefinition(result);
+            RegisterSwitchAndDerivativeMaterialNodes(result);
             return result;
         }();
         return registry;

@@ -4793,3 +4793,31 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM53CustomHLSLTests_GPU PROPERTIES LABELS "m53;material;gpu;validation" TIMEOUT 300)
+
+add_executable(KiteM53SwitchesAndDerivativesTests
+    src/Test_MaterialSwitchesAndDerivatives.cpp
+)
+target_link_libraries(KiteM53SwitchesAndDerivativesTests PRIVATE
+    Kite::Engine
+)
+target_compile_definitions(KiteM53SwitchesAndDerivativesTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53SwitchesAndDerivativesTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53SwitchesAndDerivativesTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53SwitchesAndDerivativesTests
+    COMMAND KiteM53SwitchesAndDerivativesTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53SwitchesAndDerivativesTests PROPERTIES LABELS "m53;material;cpu" TIMEOUT 240)
+add_test(
+    NAME KiteM53SwitchesAndDerivativesTests_GPU
+    COMMAND KiteM53SwitchesAndDerivativesTests --gpu
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53SwitchesAndDerivativesTests_GPU PROPERTIES LABELS "m53;material;gpu;validation" TIMEOUT 420)

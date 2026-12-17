@@ -1,4 +1,5 @@
 #include <Kite/MaterialGraph.hpp>
+#include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include "MaterialGraphInternal.hpp"
 
 #include <algorithm>
@@ -61,6 +62,8 @@ namespace {
                nodeType == "SampleTexture3D" ||
                nodeType == "SampleTextureGrad" ||
                nodeType == "StaticSwitch" ||
+               nodeType == "QualitySwitch" ||
+               nodeType == "ShadingPathSwitch" ||
                nodeType == "CustomHLSL";
     }
 
@@ -180,9 +183,21 @@ namespace {
                     outInfo,
                     outError);
             }
-            if (src.Type == "StaticSwitch") {
-                const bool takeTrue = FindBoolProp(src, "defaultValue", false);
-                const std::string_view activePin = takeTrue ? "true" : "false";
+            if (src.Type == "StaticSwitch" || src.Type == "QualitySwitch" || src.Type == "ShadingPathSwitch") {
+                auto hasIRPin = [&](std::string_view pinName) -> bool {
+                    for (const auto& p : src.Inputs) {
+                        if (p.Name == pinName) return p.Connection.has_value();
+                    }
+                    return false;
+                };
+                std::string activePin;
+                if (src.Type == "StaticSwitch") {
+                    activePin = FindBoolProp(src, "defaultValue", false) ? "true" : "false";
+                } else if (src.Type == "QualitySwitch") {
+                    activePin = ResolveQualitySwitchActivePin(src.Properties, hasIRPin);
+                } else {
+                    activePin = ResolveShadingPathSwitchActivePin(src.Properties, hasIRPin);
+                }
                 const MaterialIRInput* branchPin = nullptr;
                 for (const auto& p : src.Inputs) {
                     if (p.Name == activePin) {
@@ -192,7 +207,7 @@ namespace {
                 }
                 if (!branchPin || !branchPin->Connection) {
                     return SetTexObjError(outError, "MG_TEXTURE_OBJECT_UNRESOLVED",
-                                          "Active StaticSwitch branch must resolve to a TextureObject",
+                                          "Active " + src.Type + " branch must resolve to a TextureObject",
                                           src.ID, std::string(activePin));
                 }
                 cursorNodeID = branchPin->Connection->NodeID;
@@ -250,6 +265,17 @@ namespace {
                 if (node.Type == "StaticSwitch") {
                     const bool takeTrue = FindBoolProp(node, "defaultValue", false);
                     if (input.Name != (takeTrue ? "true" : "false")) continue;
+                } else if (node.Type == "QualitySwitch" || node.Type == "ShadingPathSwitch") {
+                    auto hasIRPin = [&](std::string_view pinName) -> bool {
+                        for (const auto& p : node.Inputs) {
+                            if (p.Name == pinName) return p.Connection.has_value();
+                        }
+                        return false;
+                    };
+                    const std::string activePin = (node.Type == "QualitySwitch")
+                        ? ResolveQualitySwitchActivePin(node.Properties, hasIRPin)
+                        : ResolveShadingPathSwitchActivePin(node.Properties, hasIRPin);
+                    if (input.Name != activePin) continue;
                 }
                 ResolvedTextureObjectInfo resolved{};
                 if (!ResolveTextureObjectInput(ir, node, input.Name, resolved, outError)) {

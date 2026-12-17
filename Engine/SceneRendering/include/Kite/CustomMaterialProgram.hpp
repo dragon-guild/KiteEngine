@@ -161,6 +161,7 @@ namespace Kite {
         uint32_t VisMaterialEvalParamHeaderBytes = 64u;
         uint32_t VisMaterialEvalParamPayloadBytes = 64u;
         std::vector<MaterialHLSLParamField> VisMaterialEvalParamLayout;
+        std::vector<MaterialHLSLParameter> VisMaterialEvalParamDefaults;
 
         // M26-B2.2a: Programmable WPO VisBuffer Vertex & Mesh shader variants
         RHI::RHIShaderBytecode VisWPORasterVSBytecode;
@@ -295,6 +296,8 @@ namespace Kite {
             const RHI::RHIDevice& device,
             std::unordered_map<std::string, std::string>& frameFingerprints,
             std::string_view permutationKey = {});
+        KITE_API void SetActiveMaterialQuality(std::string_view qualityTier);
+        std::string_view GetActiveMaterialQuality() const { return m_ActiveMaterialQuality; }
         bool PeekMaterialGraphFeatures(const std::string& rawAssetPath, RHI::RHIType backend,
             bool& outRefraction, bool& outSubsurface, bool& outAbsorptionOrDispersion) const;
         KITE_API void SetPublishedMaterialGraph(const std::string& rawAssetPath, const MaterialGraphDocument& document);
@@ -356,8 +359,16 @@ namespace Kite {
         mutable std::unordered_map<CustomProgramKey, CachedFingerprintRecord, CustomProgramKeyHash> m_FingerprintCache;
         mutable size_t m_FingerprintScanCount = 0;
         uint64_t m_MaterialGraphCompileCount = 0;
+        std::string m_ActiveMaterialQuality = "High";
         CandidateBuilderFunc m_CandidateBuilder;
         static inline std::atomic<uint64_t> s_NextGenerationID{ 1 };
     };
+
+    struct RenderGraphOverride;
+    KITE_API void PackVisMaterialEvalScalarParams(
+        const CustomReadyGeneration& native,
+        const RenderGraphOverride* overrides,
+        size_t overrideCount,
+        std::vector<uint8_t>& outParamBlock);
 
 } // namespace Kite

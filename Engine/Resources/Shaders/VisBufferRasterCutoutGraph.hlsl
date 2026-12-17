@@ -108,21 +108,35 @@ struct MaterialSurface {
 };
 
 static float3 g_KiteGraphWorldNormal = float3(0.0, 1.0, 0.0);
+static float3 g_KiteGraphWorldNormalDX = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphWorldNormalDY = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphWorldTangent = float4(1.0, 0.0, 0.0, 1.0);
 static float3 g_KiteGraphViewDir = float3(0.0, 0.0, 1.0);
 static float  g_KiteGraphTime = 0.0;
 static float3 g_KiteGraphWorldPos = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphWorldPosDX = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphWorldPosDY = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphLocalPos = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphLocalPosDX = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphLocalPosDY = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphCameraPos = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphVertexColor = float4(1.0, 1.0, 1.0, 1.0);
+static float4 g_KiteGraphVertexColorDX = float4(0.0, 0.0, 0.0, 0.0);
+static float4 g_KiteGraphVertexColorDY = float4(0.0, 0.0, 0.0, 0.0);
 static float2 g_KiteGraphUV1 = float2(0.0, 0.0);
+static float2 g_KiteGraphUV1DX = float2(0.0, 0.0);
+static float2 g_KiteGraphUV1DY = float2(0.0, 0.0);
 static float3 g_KiteGraphObjectPos = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphObjectBounds = float4(1.0, 1.0, 1.0, 1.0);
 static float  g_KiteGraphInstanceRandom = 0.0;
 static float4 g_KiteGraphGroundColorTint = float4(1.0, 1.0, 1.0, 1.0);
 static float4 g_KiteGraphScreenPos = float4(0.0, 0.0, 0.0, 0.0);
+static float4 g_KiteGraphScreenPosDX = float4(0.0, 0.0, 0.0, 0.0);
+static float4 g_KiteGraphScreenPosDY = float4(0.0, 0.0, 0.0, 0.0);
 static float  g_KiteGraphSceneDepth = 0.0;
 static float  g_KiteGraphPixelDepth = 0.0;
+static float  g_KiteGraphPixelDepthDX = 0.0;
+static float  g_KiteGraphPixelDepthDY = 0.0;
 static float  g_KiteGraphIsFrontFace = 1.0;
 
 // @KITE_GRAPH_DECLARATIONS@
@@ -155,12 +169,18 @@ uint PSMeshMain(MeshPSInput input, MeshPrimPSIn prim, bool isFrontFace : SV_IsFr
     g_KiteGraphTime = u_TimeParams.x;
     g_KiteGraphCameraPos = u_CameraPos.xyz;
     g_KiteGraphScreenPos = float4(input.PositionCS.xy / max(float2(1280.0, 720.0), float2(1.0, 1.0)), input.PositionCS.xy);
+    g_KiteGraphScreenPosDX = ddx(g_KiteGraphScreenPos);
+    g_KiteGraphScreenPosDY = ddy(g_KiteGraphScreenPos);
     g_KiteGraphPixelDepth = max(input.PositionCS.w, 1e-4);
+    g_KiteGraphPixelDepthDX = ddx(g_KiteGraphPixelDepth);
+    g_KiteGraphPixelDepthDY = ddy(g_KiteGraphPixelDepth);
     g_KiteGraphSceneDepth = g_KiteGraphPixelDepth;
     g_KiteGraphIsFrontFace = isFrontFace ? 1.0 : 0.0;
     g_KiteGraphUV1 = input.TexCoord;
     float2 uvDx = ddx(input.TexCoord);
     float2 uvDy = ddy(input.TexCoord);
+    g_KiteGraphUV1DX = uvDx;
+    g_KiteGraphUV1DY = uvDy;
     MaterialSurface surf = KiteEvaluateMaterialCompute(input.TexCoord, uvDx, uvDy, mat.TextureIndices1AndMeta.x);
     if (surf.Opacity < saturate(mat.SheenAndSSS.w)) {
         discard;
@@ -189,12 +209,18 @@ PSOutput PSMain(PSInput input, uint primitiveID : SV_PrimitiveID, bool isFrontFa
     g_KiteGraphObjectPos = inst.WorldCol3.xyz;
     g_KiteGraphObjectBounds = float4((inst.LocalBoundsMaxAndPad.xyz - inst.LocalBoundsMinAndScale.xyz) * 0.5, max(inst.WorldBoundsSphere.w, 0.001));
     g_KiteGraphScreenPos = float4(input.PositionCS.xy / max(float2(1280.0, 720.0), float2(1.0, 1.0)), input.PositionCS.xy);
+    g_KiteGraphScreenPosDX = ddx(g_KiteGraphScreenPos);
+    g_KiteGraphScreenPosDY = ddy(g_KiteGraphScreenPos);
     g_KiteGraphPixelDepth = max(input.PositionCS.w, 1e-4);
+    g_KiteGraphPixelDepthDX = ddx(g_KiteGraphPixelDepth);
+    g_KiteGraphPixelDepthDY = ddy(g_KiteGraphPixelDepth);
     g_KiteGraphSceneDepth = g_KiteGraphPixelDepth;
     g_KiteGraphIsFrontFace = isFrontFace ? 1.0 : 0.0;
     g_KiteGraphUV1 = input.TexCoord;
     float2 uvDx = ddx(input.TexCoord);
     float2 uvDy = ddy(input.TexCoord);
+    g_KiteGraphUV1DX = uvDx;
+    g_KiteGraphUV1DY = uvDy;
     MaterialSurface surf = KiteEvaluateMaterialCompute(input.TexCoord, uvDx, uvDy, mat.TextureIndices1AndMeta.x);
     if (surf.Opacity < saturate(mat.SheenAndSSS.w)) {
         discard;

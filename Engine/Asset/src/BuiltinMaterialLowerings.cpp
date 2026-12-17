@@ -1,5 +1,6 @@
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
+#include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialParameterCollection.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <algorithm>
@@ -1709,6 +1710,7 @@ namespace {
             add({"PBRMasterOutput", 1, 1, Surface, {}, {}, {}});
             RegisterM53SamplingLowerings(result);
             RegisterCustomHLSLNodeLowering(result);
+            RegisterSwitchAndDerivativeMaterialLowerings(result);
             return result;
         }();
         return registry;

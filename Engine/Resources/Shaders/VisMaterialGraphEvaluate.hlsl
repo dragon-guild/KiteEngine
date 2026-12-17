@@ -200,23 +200,35 @@ struct MaterialSurface {
 };
 
 static float3 g_KiteGraphWorldNormal = float3(0.0, 1.0, 0.0);
+static float3 g_KiteGraphWorldNormalDX = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphWorldNormalDY = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphWorldTangent = float4(1.0, 0.0, 0.0, 1.0);
 static float3 g_KiteGraphViewDir = float3(0.0, 0.0, 1.0);
 static float  g_KiteGraphTime = 0.0;
 static float3 g_KiteGraphWorldPos = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphLocalPos = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphLocalPosDX = float3(0.0, 0.0, 0.0);
+static float3 g_KiteGraphLocalPosDY = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphWorldPosDX = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphWorldPosDY = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphVertexColor = float4(1.0, 1.0, 1.0, 1.0);
+static float4 g_KiteGraphVertexColorDX = float4(0.0, 0.0, 0.0, 0.0);
+static float4 g_KiteGraphVertexColorDY = float4(0.0, 0.0, 0.0, 0.0);
 static float2 g_KiteGraphUV1 = float2(0.0, 0.0);
+static float2 g_KiteGraphUV1DX = float2(0.0, 0.0);
+static float2 g_KiteGraphUV1DY = float2(0.0, 0.0);
 static float3 g_KiteGraphCameraPos = float3(0.0, 0.0, 0.0);
 static float3 g_KiteGraphObjectPos = float3(0.0, 0.0, 0.0);
 static float4 g_KiteGraphObjectBounds = float4(0.5, 0.5, 0.5, 0.8660254);
 static float  g_KiteGraphInstanceRandom = 0.0;
 static float4 g_KiteGraphGroundColorTint = float4(1.0, 1.0, 1.0, 1.0);
 static float4 g_KiteGraphScreenPos = float4(0.0, 0.0, 0.0, 0.0);
+static float4 g_KiteGraphScreenPosDX = float4(0.0, 0.0, 0.0, 0.0);
+static float4 g_KiteGraphScreenPosDY = float4(0.0, 0.0, 0.0, 0.0);
 static float  g_KiteGraphSceneDepth = 0.0;
 static float  g_KiteGraphPixelDepth = 0.0;
+static float  g_KiteGraphPixelDepthDX = 0.0;
+static float  g_KiteGraphPixelDepthDY = 0.0;
 static float  g_KiteGraphIsFrontFace = 1.0;
 static float3 g_KiteGraphSunDir = float3(0.45, 0.85, 0.25);
 
@@ -619,10 +631,20 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     float3 bCol = inst.WorldCol1.xyz;
     float3 cCol = inst.WorldCol2.xyz;
     float handedness = dot(aCol, cross(bCol, cCol)) < 0.0 ? -1.0 : 1.0;
-    float3 nrmWS = (cross(bCol, cCol) * localNrm.x +
-                    cross(cCol, aCol) * localNrm.y +
-                    cross(aCol, bCol) * localNrm.z) * handedness;
-    nrmWS = KiteSafeNormalizeWS(nrmWS, float3(0.0, 1.0, 0.0));
+    const float3 nrmWSRawUnnorm = (cross(bCol, cCol) * localNrm.x +
+                                 cross(cCol, aCol) * localNrm.y +
+                                 cross(aCol, bCol) * localNrm.z) * handedness;
+    const float3 dLocalNrmDX = dLambdaDX.x * v0.Normal + dLambdaDX.y * v1.Normal + dLambdaDX.z * v2.Normal;
+    const float3 dLocalNrmDY = dLambdaDY.x * v0.Normal + dLambdaDY.y * v1.Normal + dLambdaDY.z * v2.Normal;
+    const float3 dNrmWSRawDX = (cross(bCol, cCol) * dLocalNrmDX.x +
+                                cross(cCol, aCol) * dLocalNrmDX.y +
+                                cross(aCol, bCol) * dLocalNrmDX.z) * handedness;
+    const float3 dNrmWSRawDY = (cross(bCol, cCol) * dLocalNrmDY.x +
+                                cross(cCol, aCol) * dLocalNrmDY.y +
+                                cross(aCol, bCol) * dLocalNrmDY.z) * handedness;
+    float3 nrmWS = KiteSafeNormalizeWS(nrmWSRawUnnorm, float3(0.0, 1.0, 0.0));
+    float3 nrmWSDX = KiteSafeNormalizeWS(nrmWSRawUnnorm + dNrmWSRawDX, nrmWS) - nrmWS;
+    float3 nrmWSDY = KiteSafeNormalizeWS(nrmWSRawUnnorm + dNrmWSRawDY, nrmWS) - nrmWS;
     float3 tanWS3 = aCol * localTan.x + bCol * localTan.y + cCol * localTan.z;
     float4 tangentWS = float4(tanWS3, tanSign * handedness);
 
@@ -643,8 +665,12 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     }
     if (!frontFacing && !preserveUpwardFoliageNormal) {
         geomN = -geomN;
+        nrmWSDX = -nrmWSDX;
+        nrmWSDY = -nrmWSDY;
     }
     g_KiteGraphWorldNormal = geomN;
+    g_KiteGraphWorldNormalDX = nrmWSDX;
+    g_KiteGraphWorldNormalDY = nrmWSDY;
     g_KiteGraphWorldTangent = tangentWS;
     g_KiteGraphViewDir = V;
     g_KiteGraphSunDir = (length(u_SunDirection.xyz) > 0.01)
@@ -653,10 +679,16 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     g_KiteGraphTime = u_ResolveTimeParams.x;
     g_KiteGraphWorldPos = worldPos;
     g_KiteGraphLocalPos = lambda.x * v0.Position + lambda.y * v1.Position + lambda.z * v2.Position;
+    g_KiteGraphLocalPosDX = dLambdaDX.x * v0.Position + dLambdaDX.y * v1.Position + dLambdaDX.z * v2.Position;
+    g_KiteGraphLocalPosDY = dLambdaDY.x * v0.Position + dLambdaDY.y * v1.Position + dLambdaDY.z * v2.Position;
     g_KiteGraphWorldPosDX = dLambdaDX.x * wPos0.xyz + dLambdaDX.y * wPos1.xyz + dLambdaDX.z * wPos2.xyz;
     g_KiteGraphWorldPosDY = dLambdaDY.x * wPos0.xyz + dLambdaDY.y * wPos1.xyz + dLambdaDY.z * wPos2.xyz;
     g_KiteGraphVertexColor = lambda.x * v0.Color + lambda.y * v1.Color + lambda.z * v2.Color;
+    g_KiteGraphVertexColorDX = dLambdaDX.x * v0.Color + dLambdaDX.y * v1.Color + dLambdaDX.z * v2.Color;
+    g_KiteGraphVertexColorDY = dLambdaDY.x * v0.Color + dLambdaDY.y * v1.Color + dLambdaDY.z * v2.Color;
     g_KiteGraphUV1 = rawUV;
+    g_KiteGraphUV1DX = dUVdx;
+    g_KiteGraphUV1DY = dUVdy;
     g_KiteGraphCameraPos = camPos;
     g_KiteGraphObjectPos = inst.WorldCol3.xyz;
     g_KiteGraphObjectBounds = float4(
@@ -675,8 +707,22 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         }
     }
     g_KiteGraphScreenPos = float4(pixelCenter * u_ResolveViewportParams.zw, pixelCenter);
+    g_KiteGraphScreenPosDX = float4(u_ResolveViewportParams.z, 0.0, 1.0, 0.0);
+    g_KiteGraphScreenPosDY = float4(0.0, u_ResolveViewportParams.w, 0.0, 1.0);
     g_KiteGraphSceneDepth = KiteLinearizeSceneDepth(rawSceneZ, u_ResolveProjection);
     g_KiteGraphPixelDepth = KiteLinearizeSceneDepth(baryOk ? visDepthZO : rawSceneZ, u_ResolveProjection);
+    g_KiteGraphPixelDepthDX = 0.0;
+    g_KiteGraphPixelDepthDY = 0.0;
+    if (baryOk) {
+        const float wDX = (lambda.x + dLambdaDX.x) * c0.w + (lambda.y + dLambdaDX.y) * c1.w + (lambda.z + dLambdaDX.z) * c2.w;
+        const float zDX = (lambda.x + dLambdaDX.x) * c0.z + (lambda.y + dLambdaDX.y) * c1.z + (lambda.z + dLambdaDX.z) * c2.z;
+        const float depthDX = (abs(wDX) > 1e-6) ? (zDX / wDX) : visDepthZO;
+        const float wDY = (lambda.x + dLambdaDY.x) * c0.w + (lambda.y + dLambdaDY.y) * c1.w + (lambda.z + dLambdaDY.z) * c2.w;
+        const float zDY = (lambda.x + dLambdaDY.x) * c0.z + (lambda.y + dLambdaDY.y) * c1.z + (lambda.z + dLambdaDY.z) * c2.z;
+        const float depthDY = (abs(wDY) > 1e-6) ? (zDY / wDY) : visDepthZO;
+        g_KiteGraphPixelDepthDX = KiteLinearizeSceneDepth(depthDX, u_ResolveProjection) - g_KiteGraphPixelDepth;
+        g_KiteGraphPixelDepthDY = KiteLinearizeSceneDepth(depthDY, u_ResolveProjection) - g_KiteGraphPixelDepth;
+    }
     g_KiteGraphIsFrontFace = frontFacing ? 1.0 : 0.0;
 
     MaterialSurface surf = KiteEvaluateMaterialCompute(rawUV, dUVdx, dUVdy, mat.TextureIndices1AndMeta.x);

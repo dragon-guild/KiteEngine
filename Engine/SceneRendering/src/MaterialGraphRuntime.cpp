@@ -1,5 +1,6 @@
 #include <Kite/MaterialGraphRuntime.hpp>
 #include <Kite/MaterialSurfaceShader.hpp>
+#include <Kite/RenderWorld.hpp>
 #include <Kite/RHI/RHIBindless.hpp>
 #include <Extensions/NRIHelper.h>
 #include <algorithm>
@@ -458,6 +459,7 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
         native->VisMaterialEvalParamHeaderBytes = candidate.Program.VisMaterialEvalGraph.BindlessHeaderBytes;
         native->VisMaterialEvalParamPayloadBytes = candidate.Program.VisMaterialEvalGraph.ComputeParamPayloadBytes;
         native->VisMaterialEvalParamLayout = candidate.Program.VisMaterialEvalGraph.ComputeParamLayout;
+        native->VisMaterialEvalParamDefaults = candidate.Program.VisMaterialEvalGraph.Parameters;
         native->HasVisMaterialEvalPass = true;
         if (candidate.Program.HasVisWPO && candidate.Program.VisWPORasterVS.IsValid()) {
             native->VisWPORasterVSBytecode = candidate.Program.VisWPORasterVS;
@@ -850,4 +852,47 @@ nri::Pipeline* MaterialGraphRuntime::GetPipeline(const MaterialGraphReadyGenerat
 }
 
 void MaterialGraphRuntime::Clear() {m_Ready.reset();m_Shaders.clear();m_ShaderOrder.clear();m_Diagnostic={};}
+
+void PackVisMaterialEvalScalarParams(
+    const CustomReadyGeneration& native,
+    const RenderGraphOverride* overrides,
+    size_t overrideCount,
+    std::vector<uint8_t>& outParamBlock) {
+    for (const auto& field : native.VisMaterialEvalParamLayout) {
+        if (field.ByteOffset + field.ByteSize > outParamBlock.size() || field.ByteSize == 0u) {
+            continue;
+        }
+        bool packed = false;
+        if (overrides && overrideCount > 0u) {
+            for (size_t oi = 0u; oi < overrideCount; ++oi) {
+                const auto& ov = overrides[oi];
+                if (ov.Name != field.Name || static_cast<MaterialValueType>(ov.Type) != field.Type) {
+                    continue;
+                }
+                const size_t expectedComps = static_cast<size_t>(ov.Type) + 1u;
+                bool finiteOk = (expectedComps > 0u && expectedComps <= ov.Value.size());
+                for (size_t ci = 0u; finiteOk && ci < expectedComps; ++ci) {
+                    finiteOk = std::isfinite(ov.Value[ci]);
+                }
+                if (finiteOk) {
+                    const size_t copyBytes = (std::min)(static_cast<size_t>(field.ByteSize), expectedComps * sizeof(float));
+                    std::memcpy(outParamBlock.data() + field.ByteOffset, ov.Value.data(), copyBytes);
+                    packed = true;
+                }
+                break;
+            }
+        }
+        if (!packed) {
+            for (const auto& defParam : native.VisMaterialEvalParamDefaults) {
+                if (defParam.Name == field.Name && !defParam.Default.Components.empty()) {
+                    const size_t copyBytes = (std::min)(
+                        static_cast<size_t>(field.ByteSize),
+                        defParam.Default.Components.size() * sizeof(float));
+                    std::memcpy(outParamBlock.data() + field.ByteOffset, defParam.Default.Components.data(), copyBytes);
+                    break;
+                }
+            }
+        }
+    }
+}
 }

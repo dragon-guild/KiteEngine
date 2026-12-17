@@ -297,5 +297,15 @@ namespace Kite {
         KITE_API static MaterialGraphDocument ApplyStaticSwitchOverrides(
             const MaterialGraphDocument& document,
             const std::vector<std::pair<std::string, bool>>& overrides);
+        // Sets activeQuality on QualitySwitch nodes (valid tiers: Default, Low, Medium, High, Ultra).
+        KITE_API static MaterialGraphDocument ApplyQualityOverride(
+            const MaterialGraphDocument& document,
+            std::string_view qualityTier);
+        // Sets activeShadingPath on ShadingPathSwitch nodes; when onlyWhenDefault is true,
+        // nodes already pinned (e.g. Preview) are left unchanged.
+        KITE_API static MaterialGraphDocument ApplyShadingPathOverride(
+            const MaterialGraphDocument& document,
+            std::string_view shadingPath,
+            bool onlyWhenDefault = true);
     };
 }
