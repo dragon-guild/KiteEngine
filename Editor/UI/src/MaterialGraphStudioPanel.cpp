@@ -9,6 +9,10 @@ namespace MaterialGraphStudioInternal {
             case MaterialValueType::Float3: return "Float3";
             case MaterialValueType::Float4: return "Float4";
             case MaterialValueType::MaterialAttributes: return "MaterialAttributes";
+            case MaterialValueType::Texture2D: return "Texture2D";
+            case MaterialValueType::Texture2DArray: return "Texture2DArray";
+            case MaterialValueType::TextureCube: return "TextureCube";
+            case MaterialValueType::Texture3D: return "Texture3D";
         }
         return "Float";
     }
@@ -29,6 +33,10 @@ namespace MaterialGraphStudioInternal {
             case MaterialValueType::Float3: return 2;
             case MaterialValueType::Float4: return 3;
             case MaterialValueType::MaterialAttributes: return 4;
+            case MaterialValueType::Texture2D: return 5;
+            case MaterialValueType::Texture2DArray: return 6;
+            case MaterialValueType::TextureCube: return 7;
+            case MaterialValueType::Texture3D: return 8;
         }
         return 0;
     }
@@ -39,7 +47,12 @@ namespace MaterialGraphStudioInternal {
             case MaterialValueType::Float2: return 2;
             case MaterialValueType::Float3: return 3;
             case MaterialValueType::Float4: return 4;
-            case MaterialValueType::MaterialAttributes: return 0;
+            case MaterialValueType::MaterialAttributes:
+            case MaterialValueType::Texture2D:
+            case MaterialValueType::Texture2DArray:
+            case MaterialValueType::TextureCube:
+            case MaterialValueType::Texture3D:
+                return 0;
         }
         return 1;
     }

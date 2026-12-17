@@ -38,7 +38,12 @@ namespace {
             case MaterialValueType::Float2: return 2u;
             case MaterialValueType::Float3: return 3u;
             case MaterialValueType::Float4: return 4u;
-            case MaterialValueType::MaterialAttributes: return 0u;
+            case MaterialValueType::MaterialAttributes:
+            case MaterialValueType::Texture2D:
+            case MaterialValueType::Texture2DArray:
+            case MaterialValueType::TextureCube:
+            case MaterialValueType::Texture3D:
+                return 0u;
         }
         return 1u;
     }
@@ -50,6 +55,10 @@ namespace {
             case MaterialValueType::Float3: return "Float3";
             case MaterialValueType::Float4: return "Float4";
             case MaterialValueType::MaterialAttributes: return "MaterialAttributes";
+            case MaterialValueType::Texture2D: return "Texture2D";
+            case MaterialValueType::Texture2DArray: return "Texture2DArray";
+            case MaterialValueType::TextureCube: return "TextureCube";
+            case MaterialValueType::Texture3D: return "Texture3D";
         }
         return "Float";
     }
@@ -60,6 +69,10 @@ namespace {
         if (text == "Float3") { outType = MaterialValueType::Float3; return true; }
         if (text == "Float4") { outType = MaterialValueType::Float4; return true; }
         if (text == "MaterialAttributes") { outType = MaterialValueType::MaterialAttributes; return true; }
+        if (text == "Texture2D") { outType = MaterialValueType::Texture2D; return true; }
+        if (text == "Texture2DArray") { outType = MaterialValueType::Texture2DArray; return true; }
+        if (text == "TextureCube") { outType = MaterialValueType::TextureCube; return true; }
+        if (text == "Texture3D") { outType = MaterialValueType::Texture3D; return true; }
         return false;
     }
 

@@ -485,10 +485,8 @@ namespace {
         const bool explicitLodStage = context.IsWPOStage || context.IsDisplacementStage;
         if (context.UseBindlessSpace9) {
             const uint32_t slot = context.BindlessTextureSlot;
-            const char vecIdx = (slot < 4u) ? '0' : '1';
-            static constexpr const char* kComponents[4] = { "x", "y", "z", "w" };
-            const std::string texIdxExpr = std::string("mg_BindlessTex") + vecIdx + "." + kComponents[slot % 4u];
-            const std::string smpIdxExpr = std::string("mg_BindlessSmp") + vecIdx + "." + kComponents[slot % 4u];
+            const std::string texIdxExpr = MaterialGraphInternal::BindlessTexIdxExpr(slot);
+            const std::string smpIdxExpr = MaterialGraphInternal::BindlessSmpIdxExpr(slot);
             if (explicitLodStage) {
                 output.Statements = "    float4 " + context.Temporary +
                     " = g_BindlessTextures2D[NonUniformResourceIndex(" + texIdxExpr + ")].SampleLevel(" +
@@ -527,10 +525,8 @@ namespace {
     bool TextureLOD(const MaterialHLSLNodeContext& context, MaterialHLSLNodeEmission& output, MaterialGraphDiagnostic&) {
         if (context.UseBindlessSpace9) {
             const uint32_t slot = context.BindlessTextureSlot;
-            const char vecIdx = (slot < 4u) ? '0' : '1';
-            static constexpr const char* kComponents[4] = { "x", "y", "z", "w" };
-            const std::string texIdxExpr = std::string("mg_BindlessTex") + vecIdx + "." + kComponents[slot % 4u];
-            const std::string smpIdxExpr = std::string("mg_BindlessSmp") + vecIdx + "." + kComponents[slot % 4u];
+            const std::string texIdxExpr = MaterialGraphInternal::BindlessTexIdxExpr(slot);
+            const std::string smpIdxExpr = MaterialGraphInternal::BindlessSmpIdxExpr(slot);
             output.Statements = "    float4 " + context.Temporary +
                 " = g_BindlessTextures2D[NonUniformResourceIndex(" + texIdxExpr + ")].SampleLevel(" +
                 "g_BindlessSamplers[NonUniformResourceIndex(" + smpIdxExpr + ")], " +
@@ -541,6 +537,11 @@ namespace {
         if (!context.TextureSymbol || !context.SamplerSymbol) return false;
         output.Statements = "    float4 " + context.Temporary + " = " + *context.TextureSymbol + ".SampleLevel(" + *context.SamplerSymbol + ", " + context.Inputs.at("uv") + ", " + context.Inputs.at("lod") + ");\n";
         output.Outputs = {{"rgba", context.Temporary}, {"rgb", context.Temporary + ".rgb"}, {"a", context.Temporary + ".a"}};
+        return true;
+    }
+    bool TextureObjectNode(const MaterialHLSLNodeContext& context, MaterialHLSLNodeEmission& output, MaterialGraphDiagnostic&) {
+        // Compile-time only texture handle; sampling nodes resolve and bind the underlying resource.
+        output.Outputs["texture"] = "__mg_texobj_" + std::to_string(context.Node.ID);
         return true;
     }
     bool IsFloat3AttributeField(std::string_view field) {
@@ -1666,6 +1667,8 @@ namespace {
             add({"SampleTexture2D", 2, 2, Texture, "texturePath", "colorSpace", "sampler", "fallback"});
             add({"SampleTexture2DLOD", 1, 1, TextureLOD, "texturePath", "colorSpace", "sampler", "fallback", false, {}, std::string("parameterName")});
             add({"TextureParameter2D", 1, 1, Texture, "texturePath", "colorSpace", "sampler", "fallback", false, {}, std::string("parameterName")});
+            add({"TextureObject", 1, 1, TextureObjectNode, {}, {}, {}});
+            add({"TextureObjectParameter", 1, 1, TextureObjectNode, {}, {}, {}});
             add({"TriplanarSample", 1, 1, TriplanarSampleNode, "texturePath", "colorSpace", "sampler", "fallback", false, {}, std::string("parameterName")});
             add({"ParallaxOcclusionMapping", 1, 1, ParallaxOcclusionMappingNode, "texturePath", "colorSpace", "sampler", "fallback", false, {}, std::string("parameterName")});
             add({"UnpackNormal", 1, 1, UnpackNormal, {}, {}, {}});

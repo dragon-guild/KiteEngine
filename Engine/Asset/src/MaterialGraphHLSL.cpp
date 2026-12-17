@@ -664,6 +664,7 @@ namespace {
             return elig;
         }
         uint32_t texCount = 0u;
+        std::set<std::string> countedObjectSlots;
         for (const auto& node : ir.Nodes) {
             if (IsParticleOnlyGraphNode(node.Type)) {
                 elig.Reason = "MG_BINDLESS_PARTICLE_NODE: particle node '" + node.Type + "' requires vertex-pulling particle path";
@@ -674,7 +675,28 @@ namespace {
                 elig.Reason = "MG_BINDLESS_UNSUPPORTED_NODE: node '" + node.Type + "' lacks matching HLSL lowering";
                 return elig;
             }
-            if (!lowering->TextureSlots.empty()) {
+            const bool hasTexObjInput = std::any_of(node.Inputs.begin(), node.Inputs.end(), [](const MaterialIRInput& in) {
+                return in.Name == "texture" && IsMaterialTextureObjectType(in.Type);
+            });
+            if (hasTexObjInput) {
+                ResolvedTextureObjectInfo texObjInfo{};
+                if (ResolveTextureObjectInput(ir, node, "texture", texObjInfo, nullptr)) {
+                    std::string effectiveSampler = texObjInfo.Sampler;
+                    for (const auto& [pk, pv] : node.Properties) {
+                        if (pk == "samplerSource") {
+                            if (const auto* s = std::get_if<std::string>(&pv); s && *s != "FromAsset") {
+                                effectiveSampler = *s;
+                            }
+                        }
+                    }
+                    const std::string slotKey = std::to_string(texObjInfo.SourceNodeID) + "|" + effectiveSampler;
+                    if (countedObjectSlots.insert(slotKey).second) {
+                        ++texCount;
+                    }
+                } else {
+                    ++texCount;
+                }
+            } else if (!lowering->TextureSlots.empty()) {
                 texCount += static_cast<uint32_t>(lowering->TextureSlots.size());
             } else if (lowering->TexturePathProperty) {
                 ++texCount;
@@ -813,8 +835,20 @@ namespace {
             for (const auto& pin : node.Outputs) {
                 if (pin.second == MaterialValueType::MaterialAttributes) usesMaterialAttributes = true;
             }
+            const bool hasTexObjInput = std::any_of(node.Inputs.begin(), node.Inputs.end(), [](const MaterialIRInput& in) {
+                return in.Name == "texture" && IsMaterialTextureObjectType(in.Type);
+            });
             const auto* l = lowerings.Find(node.Type);
-            if (l && (l->TexturePathProperty || !l->TextureSlots.empty())) {
+            if (hasTexObjInput) {
+                hasAnyTextureNode = true;
+                ResolvedTextureObjectInfo texObjInfo{};
+                if (ResolveTextureObjectInput(ir, node, "texture", texObjInfo, nullptr) &&
+                    texObjInfo.TextureType == MaterialValueType::Texture2DArray) {
+                    hasAnyTex2DArrayNode = true;
+                } else {
+                    hasAnyTex2DNode = true;
+                }
+            } else if (l && (l->TexturePathProperty || !l->TextureSlots.empty())) {
                 hasAnyTextureNode = true;
                 if (!l->TextureSlots.empty()) {
                     for (const auto& slot : l->TextureSlots) {
@@ -928,6 +962,7 @@ namespace {
         std::map<std::pair<uint64_t, std::string>, std::string> outputs;
         std::map<std::pair<uint64_t, std::string>, std::pair<std::string, std::string>> outputUVGrads;
         std::unordered_map<uint64_t, MaterialHLSLTexture> nodeTextures;
+        std::unordered_map<std::string, MaterialHLSLTexture> resolvedObjectSlots;
         std::unordered_map<uint64_t, std::map<std::string, std::pair<std::string, std::string>>> nodeNamedSlots;
         std::unordered_set<uint64_t> wpoNodeIds;
         const bool usesWPO = CollectWPONodeIds(ir, wpoNodeIds, nullptr);
@@ -970,6 +1005,8 @@ namespace {
                         }
                         expression = TypeName(input.Type) + '(' + components + ')';
                     }
+                } else if (IsMaterialTextureObjectType(input.Type)) {
+                    expression = "";
                 } else expression = Literal(*input.Default);
                 inputs.emplace(input.Name, std::move(expression));
             }
@@ -1015,7 +1052,49 @@ namespace {
                     source.Textures.push_back(std::move(slotTex));
                 }
             }
-            if (lowering->TexturePathProperty) {
+            const bool hasTexObjInput = std::any_of(node.Inputs.begin(), node.Inputs.end(), [](const MaterialIRInput& in) {
+                return in.Name == "texture" && IsMaterialTextureObjectType(in.Type);
+            });
+            if (hasTexObjInput) {
+                ResolvedTextureObjectInfo texObjInfo{};
+                MaterialGraphDiagnostic texObjDiag{};
+                if (!ResolveTextureObjectInput(ir, node, "texture", texObjInfo, &texObjDiag)) {
+                    throw texObjDiag;
+                }
+                const std::string slotKey = std::to_string(texObjInfo.SourceNodeID) + "|" + texObjInfo.Sampler;
+                if (auto existingIt = resolvedObjectSlots.find(slotKey); existingIt != resolvedObjectSlots.end()) {
+                    texture = existingIt->second;
+                    nodeTextures.emplace(node.ID, *texture);
+                } else {
+                    const auto binding = static_cast<uint32_t>(source.Textures.size());
+                    texture = MaterialHLSLTexture{
+                        node.ID,
+                        texObjInfo.TexturePath,
+                        texObjInfo.ColorSpace,
+                        texObjInfo.Sampler,
+                        "mg_t" + std::to_string(binding),
+                        "mg_s" + std::to_string(binding),
+                        binding,
+                        texObjInfo.Fallback,
+                        texObjInfo.TextureType == MaterialValueType::Texture2DArray,
+                        {},
+                        texObjInfo.ParameterName
+                    };
+                    if (emitBindlessSpace9 || emitBindlessCompute) {
+                        if (binding >= kMaxMaterialGraphBindlessTexturesTier2) {
+                            Fail("MG_BINDLESS_TEXTURE_LIMIT", "Bindless graph exceeded max texture slots", node.ID);
+                        }
+                        declarations << "// [BindlessSlot(" << binding << ")] [TextureColorSpace(" << texture->ColorSpace << ")] [TextureSampler(" << texture->SamplerSymbol << ", " << texture->Sampler << ")]\n";
+                    } else {
+                        declarations << "// [TextureColorSpace(" << texture->ColorSpace << ")] [TextureSampler(" << texture->SamplerSymbol << ", " << texture->Sampler << ")]\n";
+                        declarations << (texture->IsTextureArray ? "Texture2DArray " : "Texture2D ") << texture->TextureSymbol << " : register(t" << binding << ", space1);\n";
+                        declarations << "SamplerState " << texture->SamplerSymbol << " : register(s" << binding << ", space1);\n";
+                    }
+                    source.Textures.push_back(*texture);
+                    resolvedObjectSlots.emplace(slotKey, *texture);
+                    nodeTextures.emplace(node.ID, *texture);
+                }
+            } else if (lowering->TexturePathProperty) {
                 const auto binding = static_cast<uint32_t>(source.Textures.size());
                 std::string paramName;
                 if (lowering->ParameterNameProperty) {
@@ -1099,6 +1178,10 @@ namespace {
             for (const auto& [name, type] : node.Outputs) {
                 const auto expression = emission.Outputs.find(name);
                 if (expression == emission.Outputs.end() || expression->second.empty()) Fail("MG_HLSL_OUTPUT", "Missing lowering output expression", node.ID, name);
+                if (IsMaterialTextureObjectType(type)) {
+                    outputs.emplace(std::pair{node.ID, name}, expression->second);
+                    continue;
+                }
                 const auto symbol = "mg_n" + std::to_string(node.ID) + "_o" + std::to_string(outputs.size());
                 function << "    " << TypeName(type) << ' ' << symbol << " = " << expression->second << ";\n";
                 outputs.emplace(std::pair{node.ID, name}, symbol);
@@ -1478,6 +1561,8 @@ namespace {
                                 expr = TypeName(input.Type) + '(' + comps + ')';
                             }
                         }
+                    } else if (IsMaterialTextureObjectType(input.Type)) {
+                        expr = "";
                     } else {
                         expr = Literal(*input.Default);
                     }
@@ -1508,6 +1593,10 @@ namespace {
                     const auto exprIt = wpoEmission.Outputs.find(name);
                     if (exprIt == wpoEmission.Outputs.end() || exprIt->second.empty()) {
                         Fail("MG_WPO_OUTPUT", "Missing WPO lowering output expression", node.ID, name);
+                    }
+                    if (IsMaterialTextureObjectType(type)) {
+                        wpoOutputs.emplace(std::pair{node.ID, name}, exprIt->second);
+                        continue;
                     }
                     const auto sym = "mg_wpo_n" + std::to_string(node.ID) + "_o" + std::to_string(wpoOutputs.size());
                     wpoStream << "    " << TypeName(type) << ' ' << sym << " = " << exprIt->second << ";\n";
@@ -1616,6 +1705,8 @@ namespace {
                                 expr = TypeName(input.Type) + '(' + comps + ')';
                             }
                         }
+                    } else if (IsMaterialTextureObjectType(input.Type)) {
+                        expr = "";
                     } else {
                         expr = Literal(*input.Default);
                     }
@@ -1649,6 +1740,10 @@ namespace {
                     const auto exprIt = dispEmission.Outputs.find(name);
                     if (exprIt == dispEmission.Outputs.end() || exprIt->second.empty()) {
                         Fail("MG_DISP_OUTPUT", "Missing Displacement lowering output expression", node.ID, name);
+                    }
+                    if (IsMaterialTextureObjectType(type)) {
+                        dispOutputs.emplace(std::pair{node.ID, name}, exprIt->second);
+                        continue;
                     }
                     const auto sym = "mg_disp_n" + std::to_string(node.ID) + "_o" + std::to_string(dispOutputs.size());
                     dispStream << "    " << TypeName(type) << ' ' << sym << " = " << exprIt->second << ";\n";

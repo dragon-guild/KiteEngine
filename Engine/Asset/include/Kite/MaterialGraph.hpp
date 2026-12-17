@@ -13,7 +13,31 @@
 
 namespace Kite {
 
-    enum class MaterialValueType : uint8_t { Float, Float2, Float3, Float4, MaterialAttributes };
+    enum class MaterialValueType : uint8_t {
+        Float,
+        Float2,
+        Float3,
+        Float4,
+        MaterialAttributes,
+        Texture2D,
+        Texture2DArray,
+        TextureCube,
+        Texture3D
+    };
+
+    inline constexpr bool IsMaterialTextureObjectType(MaterialValueType type) noexcept {
+        return type == MaterialValueType::Texture2D ||
+               type == MaterialValueType::Texture2DArray ||
+               type == MaterialValueType::TextureCube ||
+               type == MaterialValueType::Texture3D;
+    }
+
+    inline constexpr bool IsMaterialNumericType(MaterialValueType type) noexcept {
+        return type == MaterialValueType::Float ||
+               type == MaterialValueType::Float2 ||
+               type == MaterialValueType::Float3 ||
+               type == MaterialValueType::Float4;
+    }
 
     struct MaterialValue {
         MaterialValueType Type = MaterialValueType::Float;

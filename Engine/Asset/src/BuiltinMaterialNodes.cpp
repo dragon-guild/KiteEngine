@@ -6,8 +6,8 @@ namespace Kite {
 namespace {
     using Type = MaterialValueType;
     MaterialNodePinDefinition Input(std::string name, Type type, float value) {
-        if (type == Type::MaterialAttributes) {
-            return {std::move(name), type, MaterialValue{Type::MaterialAttributes, {}}};
+        if (type == Type::MaterialAttributes || IsMaterialTextureObjectType(type)) {
+            return {std::move(name), type, MaterialValue{type, {}}};
         }
         return {std::move(name), type, MaterialValue{type, std::vector<float>(MaterialGraphInternal::Width(type), value)}};
     }
@@ -317,6 +317,12 @@ namespace {
         for (auto type : types)
             staticSwitch.Signatures.push_back({{Input("true", type, 1.0f), Input("false", type, 0.0f)}, {{"result", type, {}}}});
         staticSwitch.Signatures.push_back({{Input("true", Type::MaterialAttributes, 0.0f), Input("false", Type::MaterialAttributes, 0.0f)}, {{"result", Type::MaterialAttributes, {}}}});
+        for (auto objType : {Type::Texture2D, Type::Texture2DArray, Type::TextureCube, Type::Texture3D}) {
+            staticSwitch.Signatures.push_back({
+                {{"true", objType, std::nullopt}, {"false", objType, std::nullopt}},
+                {{"result", objType, {}}}
+            });
+        }
         Add(registry, std::move(staticSwitch));
 
         MaterialNodeDefinition ditherTAA; ditherTAA.Type = "DitherTemporalAA";
@@ -330,9 +336,14 @@ namespace {
         fnInDefault.Kind = MaterialPropertyKind::Number;
         fnInDefault.AllowAnyNumberType = true;
         fnInDefault.Required = false;
-        fnInput.Properties = {std::move(fnInName), std::move(fnInDefault)};
+        auto fnInTexPath = StringProperty("texturePath");
+        fnInTexPath.Required = false;
+        fnInTexPath.Default = std::string("");
+        fnInput.Properties = {std::move(fnInName), std::move(fnInDefault), std::move(fnInTexPath)};
         for (auto type : types)
             fnInput.Signatures.push_back({{}, {{"value", type, {}}}});
+        for (auto objType : {Type::Texture2D, Type::Texture2DArray, Type::TextureCube, Type::Texture3D})
+            fnInput.Signatures.push_back({{}, {{"value", objType, {}}}});
         Add(registry, std::move(fnInput));
 
         MaterialNodeDefinition fnOutput; fnOutput.Type = "FunctionOutput";
@@ -340,6 +351,8 @@ namespace {
         fnOutput.Properties = {std::move(fnOutName)};
         for (auto type : types)
             fnOutput.Signatures.push_back({{Input("value", type, 0.0f)}, {}});
+        for (auto objType : {Type::Texture2D, Type::Texture2DArray, Type::TextureCube, Type::Texture3D})
+            fnOutput.Signatures.push_back({{{"value", objType, std::nullopt}}, {}});
         Add(registry, std::move(fnOutput));
 
         MaterialNodeDefinition fnCall; fnCall.Type = "MaterialFunctionCall";
@@ -403,25 +416,75 @@ namespace {
 
     void RegisterTexture(MaterialNodeRegistry& registry) {
         MaterialNodeDefinition texture; texture.Type = "SampleTexture2D"; texture.Revision = 2;
-        auto path = StringProperty("texturePath"); path.AssetPath = true; path.DiagnosticCode = "MG_RESOURCE_PATH";
-        auto space = StringProperty("colorSpace", {"sRGB", "Linear"}); space.DiagnosticCode = "MG_RESOURCE";
-        auto sampler = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp"}); sampler.DiagnosticCode = "MG_RESOURCE";
+        auto path = StringProperty("texturePath"); path.AssetPath = true; path.Required = false; path.DiagnosticCode = "MG_RESOURCE_PATH";
+        auto space = StringProperty("colorSpace", {"sRGB", "Linear"}); space.Required = false; space.DiagnosticCode = "MG_RESOURCE";
+        auto sampler = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp"}); sampler.Required = false; sampler.DiagnosticCode = "MG_RESOURCE";
         auto fallback = StringProperty("fallback", {"Error", "White", "FlatNormal", "Magenta"});
         fallback.Required = false; fallback.Default = std::string("Error"); fallback.DiagnosticCode = "MG_RESOURCE";
         texture.Properties = {std::move(path), std::move(space), std::move(sampler), std::move(fallback)};
-        texture.Signatures = {{{Input("uv", Type::Float2, 0)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}}};
+        texture.Signatures = {
+            {{Input("uv", Type::Float2, 0)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}},
+            {{{"texture", Type::Texture2D, std::nullopt}, Input("uv", Type::Float2, 0)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}}
+        };
         Add(registry, std::move(texture));
 
         MaterialNodeDefinition textureLod; textureLod.Type = "SampleTexture2DLOD"; textureLod.Revision = 1;
         auto lodParamName = StringProperty("parameterName"); lodParamName.Required = false; lodParamName.Default = std::string("");
-        auto pathLod = StringProperty("texturePath"); pathLod.AssetPath = true; pathLod.DiagnosticCode = "MG_RESOURCE_PATH";
-        auto spaceLod = StringProperty("colorSpace", {"sRGB", "Linear"}); spaceLod.DiagnosticCode = "MG_RESOURCE";
-        auto samplerLod = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp"}); samplerLod.DiagnosticCode = "MG_RESOURCE";
+        auto pathLod = StringProperty("texturePath"); pathLod.AssetPath = true; pathLod.Required = false; pathLod.DiagnosticCode = "MG_RESOURCE_PATH";
+        auto spaceLod = StringProperty("colorSpace", {"sRGB", "Linear"}); spaceLod.Required = false; spaceLod.DiagnosticCode = "MG_RESOURCE";
+        auto samplerLod = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp"}); samplerLod.Required = false; samplerLod.DiagnosticCode = "MG_RESOURCE";
         auto fallbackLod = StringProperty("fallback", {"Error", "White", "FlatNormal", "Magenta"});
         fallbackLod.Required = false; fallbackLod.Default = std::string("Error"); fallbackLod.DiagnosticCode = "MG_RESOURCE";
         textureLod.Properties = {std::move(lodParamName), std::move(pathLod), std::move(spaceLod), std::move(samplerLod), std::move(fallbackLod)};
-        textureLod.Signatures = {{{Input("uv", Type::Float2, 0.0f), Input("lod", Type::Float, 0.0f)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}}};
+        textureLod.Signatures = {
+            {{Input("uv", Type::Float2, 0.0f), Input("lod", Type::Float, 0.0f)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}},
+            {{{"texture", Type::Texture2D, std::nullopt}, Input("uv", Type::Float2, 0.0f), Input("lod", Type::Float, 0.0f)}, {{"rgba", Type::Float4, {}}, {"rgb", Type::Float3, {}}, {"a", Type::Float, {}}}}
+        };
         Add(registry, std::move(textureLod));
+
+        auto registerTextureObjectNode = [&](const char* typeName, bool withParameterName) {
+            MaterialNodeDefinition objDef;
+            objDef.Type = typeName;
+            objDef.Revision = 1;
+            auto texTypeProp = StringProperty("textureType", {"Texture2D", "Texture2DArray", "TextureCube", "Texture3D"});
+            texTypeProp.Required = false;
+            texTypeProp.Default = std::string("Texture2D");
+            texTypeProp.DiagnosticCode = "MG_TEXTURE_OBJECT_TYPE_MISMATCH";
+            auto objPath = StringProperty("texturePath");
+            objPath.AssetPath = false;
+            objPath.Required = false;
+            objPath.Default = std::string("");
+            objPath.DiagnosticCode = "MG_RESOURCE_PATH";
+            auto objSpace = StringProperty("colorSpace", {"sRGB", "Linear"});
+            objSpace.Required = false;
+            objSpace.Default = std::string("sRGB");
+            objSpace.DiagnosticCode = "MG_RESOURCE";
+            auto objSampler = StringProperty("sampler", {"LinearRepeat", "LinearClamp", "PointRepeat", "PointClamp"});
+            objSampler.Required = false;
+            objSampler.Default = std::string("LinearRepeat");
+            objSampler.DiagnosticCode = "MG_RESOURCE";
+            auto objFallback = StringProperty("fallback", {"Error", "White", "FlatNormal", "Magenta"});
+            objFallback.Required = false;
+            objFallback.Default = std::string("Error");
+            objFallback.DiagnosticCode = "MG_RESOURCE";
+            if (withParameterName) {
+                auto objParamName = StringProperty("parameterName");
+                objParamName.Required = true;
+                objParamName.DiagnosticCode = "MG_PARAMETER";
+                objDef.Properties.push_back(std::move(objParamName));
+            }
+            objDef.Properties.push_back(std::move(texTypeProp));
+            objDef.Properties.push_back(std::move(objPath));
+            objDef.Properties.push_back(std::move(objSpace));
+            objDef.Properties.push_back(std::move(objSampler));
+            objDef.Properties.push_back(std::move(objFallback));
+            for (auto objType : {Type::Texture2D, Type::Texture2DArray, Type::TextureCube, Type::Texture3D}) {
+                objDef.Signatures.push_back({{}, {{"texture", objType, {}}}});
+            }
+            Add(registry, std::move(objDef));
+        };
+        registerTextureObjectNode("TextureObject", false);
+        registerTextureObjectNode("TextureObjectParameter", true);
 
         MaterialNodeDefinition texParam; texParam.Type = "TextureParameter2D"; texParam.Revision = 1;
         auto paramNameProp = StringProperty("parameterName"); paramNameProp.Required = true; paramNameProp.DiagnosticCode = "MG_PARAMETER";

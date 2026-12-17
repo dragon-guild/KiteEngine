@@ -46,7 +46,12 @@ namespace {
             case ValueType::Float2: return 2;
             case ValueType::Float3: return 3;
             case ValueType::Float4: return 4;
-            case ValueType::MaterialAttributes: return 0;
+            case ValueType::MaterialAttributes:
+            case ValueType::Texture2D:
+            case ValueType::Texture2DArray:
+            case ValueType::TextureCube:
+            case ValueType::Texture3D:
+                return 0;
         }
         Fail("MG_TYPE", "Unsupported value type");
     }
@@ -58,13 +63,27 @@ namespace {
             case ValueType::Float3: return "Float3";
             case ValueType::Float4: return "Float4";
             case ValueType::MaterialAttributes: return "MaterialAttributes";
+            case ValueType::Texture2D: return "Texture2D";
+            case ValueType::Texture2DArray: return "Texture2DArray";
+            case ValueType::TextureCube: return "TextureCube";
+            case ValueType::Texture3D: return "Texture3D";
         }
         Fail("MG_TYPE", "Unsupported value type");
     }
 
     ValueType ParseType(const std::string& text, Location source) {
-        for (auto type : {ValueType::Float, ValueType::Float2, ValueType::Float3, ValueType::Float4, ValueType::MaterialAttributes})
+        for (auto type : {
+                ValueType::Float,
+                ValueType::Float2,
+                ValueType::Float3,
+                ValueType::Float4,
+                ValueType::MaterialAttributes,
+                ValueType::Texture2D,
+                ValueType::Texture2DArray,
+                ValueType::TextureCube,
+                ValueType::Texture3D}) {
             if (text == TypeName(type)) return type;
+        }
         Fail("MG_TYPE", "Unsupported value type '" + text + "'", source);
     }
 
@@ -94,9 +113,9 @@ namespace {
     MaterialValue Value(std::string_view text, ValueType type, Location source) {
         text = TrimValue(text);
         MaterialValue value{type, {}};
-        if (type == ValueType::MaterialAttributes) {
+        if (type == ValueType::MaterialAttributes || IsMaterialTextureObjectType(type)) {
             if (text == "[]" || text == "default") return value;
-            Fail("MG_VALUE", "Expected [] or default for MaterialAttributes", source);
+            Fail("MG_VALUE", "Expected [] or default for non-numeric type", source);
         }
         if (type == ValueType::Float) value.Components.push_back(Number(text, source));
         else {
@@ -573,7 +592,8 @@ namespace {
             CheckString(parameter.Name, parameter.Source);
             if (parameter.Name.empty() || !parameters.emplace(parameter.Name, &parameter).second)
                 Fail("MG_PARAMETER", "Parameter names must be nonempty unique case-sensitive keys", parameter.Source);
-            if (parameter.Default.Type == ValueType::MaterialAttributes)
+            if (parameter.Default.Type == ValueType::MaterialAttributes ||
+                IsMaterialTextureObjectType(parameter.Default.Type))
                 Fail("MG_PARAMETER", "Parameters must have numeric type Float, Float2, Float3, or Float4", parameter.Source);
             CheckValue(parameter.Default, parameter.Default.Type, parameter.Source);
         }
@@ -656,7 +676,7 @@ namespace {
             const auto* input = FindPin(to->second->Inputs, connection.To.Pin);
             if (!output || !input) Fail("MG_ENDPOINT", "Connection requires an existing output-to-input pin pair", connection.Source);
             if (output->Type != input->Type &&
-                (output->Type != ValueType::Float || input->Type == ValueType::MaterialAttributes))
+                (output->Type != ValueType::Float || !IsMaterialNumericType(input->Type)))
                 Fail("MG_CONNECTION_TYPE", "Only exact types and Float-to-vector splats are supported", connection.Source, to->first, input->Name);
             if (!incoming.emplace(InputKey{to->first, input->Name}, &connection).second)
                 Fail("MG_CONNECTION", "Input has multiple incoming connections", connection.Source, to->first, input->Name);
@@ -724,7 +744,10 @@ namespace {
                     input.Default = pin.Default
                         ? pin.Default
                         : MaterialValue{pin.Type, std::vector<float>(
-                              pin.Type == ValueType::MaterialAttributes ? 0u : MaterialGraphInternal::Width(pin.Type), 0.0f)};
+                              (pin.Type == ValueType::MaterialAttributes || IsMaterialTextureObjectType(pin.Type))
+                                  ? 0u
+                                  : MaterialGraphInternal::Width(pin.Type),
+                              0.0f)};
                 }
                 node.Inputs.push_back(std::move(input));
             }
@@ -766,6 +789,12 @@ namespace {
             for (const auto& output : node.Outputs) key << "O " << output.first << ' ' << TypeName(output.second) << '\n';
         }
         ir.SemanticKey = key.str();
+        {
+            MaterialGraphDiagnostic texObjDiag{};
+            if (!ValidateTextureObjectIR(ir, &texObjDiag)) {
+                throw texObjDiag;
+            }
+        }
         return ir;
     }
 

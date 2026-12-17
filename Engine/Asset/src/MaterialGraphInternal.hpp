@@ -14,7 +14,12 @@ namespace Kite::MaterialGraphInternal {
             case MaterialValueType::Float2: return 2;
             case MaterialValueType::Float3: return 3;
             case MaterialValueType::Float4: return 4;
-            case MaterialValueType::MaterialAttributes: return 0;
+            case MaterialValueType::MaterialAttributes:
+            case MaterialValueType::Texture2D:
+            case MaterialValueType::Texture2DArray:
+            case MaterialValueType::TextureCube:
+            case MaterialValueType::Texture3D:
+                return 0;
         }
         return 0;
     }
@@ -54,7 +59,8 @@ namespace Kite::MaterialGraphInternal {
     }
 
     inline bool ValidValue(const MaterialValue& value) {
-        if (value.Type == MaterialValueType::MaterialAttributes) {
+        if (value.Type == MaterialValueType::MaterialAttributes ||
+            IsMaterialTextureObjectType(value.Type)) {
             return value.Components.empty();
         }
         return Width(value.Type) != 0 && value.Components.size() == Width(value.Type) &&
@@ -64,7 +70,18 @@ namespace Kite::MaterialGraphInternal {
     inline bool ValidPinType(MaterialValueType type) {
         return type == MaterialValueType::Float || type == MaterialValueType::Float2 ||
                type == MaterialValueType::Float3 || type == MaterialValueType::Float4 ||
-               type == MaterialValueType::MaterialAttributes;
+               type == MaterialValueType::MaterialAttributes ||
+               IsMaterialTextureObjectType(type);
+    }
+
+    inline std::string BindlessTexIdxExpr(uint32_t slot) {
+        static constexpr const char* kComponents[4] = { "x", "y", "z", "w" };
+        return std::string("mg_BindlessTex") + static_cast<char>('0' + (slot / 4u)) + "." + kComponents[slot % 4u];
+    }
+
+    inline std::string BindlessSmpIdxExpr(uint32_t slot) {
+        static constexpr const char* kComponents[4] = { "x", "y", "z", "w" };
+        return std::string("mg_BindlessSmp") + static_cast<char>('0' + (slot / 4u)) + "." + kComponents[slot % 4u];
     }
 
     inline bool CanonicalAssetPath(const std::string& path) {
@@ -87,4 +104,25 @@ namespace Kite {
         const MaterialHLSLNodeContext& context,
         MaterialHLSLNodeEmission& output,
         MaterialGraphDiagnostic& error);
+
+    struct ResolvedTextureObjectInfo {
+        uint64_t SourceNodeID = 0;
+        MaterialValueType TextureType = MaterialValueType::Texture2D;
+        std::string TexturePath;
+        std::string ColorSpace = "sRGB";
+        std::string Sampler = "LinearRepeat";
+        std::string Fallback = "Error";
+        std::string ParameterName;
+    };
+
+    bool ResolveTextureObjectInput(
+        const MaterialGraphIR& ir,
+        const MaterialIRNode& consumerNode,
+        std::string_view pinName,
+        ResolvedTextureObjectInfo& outInfo,
+        MaterialGraphDiagnostic* outError = nullptr);
+
+    bool ValidateTextureObjectIR(
+        const MaterialGraphIR& ir,
+        MaterialGraphDiagnostic* outError = nullptr);
 }

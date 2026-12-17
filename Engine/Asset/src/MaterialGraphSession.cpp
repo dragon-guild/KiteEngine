@@ -28,13 +28,19 @@ namespace {
             case MaterialValueType::Float2: return 2;
             case MaterialValueType::Float3: return 3;
             case MaterialValueType::Float4: return 4;
-            case MaterialValueType::MaterialAttributes: return 0;
+            case MaterialValueType::MaterialAttributes:
+            case MaterialValueType::Texture2D:
+            case MaterialValueType::Texture2DArray:
+            case MaterialValueType::TextureCube:
+            case MaterialValueType::Texture3D:
+                return 0;
         }
         return 0;
     }
 
     bool FiniteValue(const MaterialValue& v) {
-        if (v.Type == MaterialValueType::MaterialAttributes) return v.Components.empty();
+        if (v.Type == MaterialValueType::MaterialAttributes ||
+            IsMaterialTextureObjectType(v.Type)) return v.Components.empty();
         if (v.Components.size() != ValueWidth(v.Type)) return false;
         return std::all_of(v.Components.begin(), v.Components.end(), [](float c) { return std::isfinite(c); });
     }

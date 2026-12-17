@@ -141,6 +141,7 @@ namespace {
         std::map<std::string, std::string> texParams;
         for (const auto& node : doc.Nodes) {
             if (node.Type != "TextureParameter2D" &&
+                node.Type != "TextureObjectParameter" &&
                 node.Type != "ParallaxOcclusionMapping" &&
                 node.Type != "TriplanarSample" &&
                 node.Type != "SampleTexture2DLOD") {

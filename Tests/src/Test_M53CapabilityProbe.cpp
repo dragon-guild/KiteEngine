@@ -79,13 +79,15 @@ namespace {
 
         // 2. Texture object value types & TextureObjectParameter
         {
-            const bool missingObjParam = (builtins.Find("TextureObjectParameter") == nullptr);
-            if (!missingObjParam) allValid = false;
+            const bool hasObjParam = (builtins.Find("TextureObjectParameter") != nullptr) &&
+                                     (builtins.Find("TextureObject") != nullptr);
             probes.push_back({
                 "value_types_texture_objects",
-                missingObjParam ? "confirmed_gap" : "already_present",
+                hasObjParam ? "already_present" : "confirmed_gap",
                 "S04",
-                "MaterialNodeRegistry lacks TextureObjectParameter and compile-time texture object types"
+                hasObjParam
+                    ? "Compile-time TextureObject/TextureObjectParameter value types implemented"
+                    : "MaterialNodeRegistry lacks TextureObjectParameter and compile-time texture object types"
             });
         }
 
