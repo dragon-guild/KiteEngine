@@ -121,7 +121,8 @@ namespace Kite {
         ClearCoat        = 3,
         Cloth            = 4,
         Unlit            = 5,
-        FromExpression   = 6
+        FromExpression   = 6,
+        SubsurfaceProfile = 7
     };
 
     inline const char* MaterialShadingModelToString(MaterialShadingModel model) {
@@ -132,6 +133,7 @@ namespace Kite {
             case MaterialShadingModel::Cloth:           return "Cloth";
             case MaterialShadingModel::Unlit:           return "Unlit";
             case MaterialShadingModel::FromExpression:  return "FromExpression";
+            case MaterialShadingModel::SubsurfaceProfile: return "SubsurfaceProfile";
             case MaterialShadingModel::DefaultLit:
             default:                                    return "DefaultLit";
         }
@@ -144,6 +146,7 @@ namespace Kite {
         if (str == "Cloth" || str == "cloth" || str == "Sheen") return MaterialShadingModel::Cloth;
         if (str == "Unlit" || str == "unlit") return MaterialShadingModel::Unlit;
         if (str == "FromExpression" || str == "fromexpression") return MaterialShadingModel::FromExpression;
+        if (str == "SubsurfaceProfile" || str == "subsurfaceprofile") return MaterialShadingModel::SubsurfaceProfile;
         return MaterialShadingModel::DefaultLit;
     }
 

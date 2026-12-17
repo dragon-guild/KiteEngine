@@ -198,6 +198,11 @@ namespace Kite {
                 lightUses.push_back({ tp.ResReflectionEnvironment, TUsage::Storage, TAccess::ReadWrite, TLoad::None });
                 lightUses.push_back({ tp.ResReflectionResponse, TUsage::Storage, TAccess::ReadWrite, TLoad::None });
             }
+            if (lt.UseSSS && tp.ResSSSDiffuse != kInvalidTRes && tp.ResSSSControl != kInvalidTRes && tp.ResSSSCrisp != kInvalidTRes) {
+                lightUses.push_back({ tp.ResSSSDiffuse, TUsage::Storage, TAccess::ReadWrite, TLoad::None });
+                lightUses.push_back({ tp.ResSSSControl, TUsage::Storage, TAccess::ReadWrite, TLoad::None });
+                lightUses.push_back({ tp.ResSSSCrisp, TUsage::Storage, TAccess::ReadWrite, TLoad::None });
+            }
             addSeqPass("VisDeferredLighting", std::move(lightUses));
         }
         if (vis.UsePostOpaqueSurfaceNormal && tp.ResScreenNormal != kInvalidTRes) {

@@ -687,6 +687,29 @@ namespace {
         return doc;
     }
 
+    MaterialGraphDocument BuildM_Skin() {
+        MaterialGraphDocument doc{};
+        doc.Identity = 360309ull;
+        doc.SchemaVersion = 2u;
+        doc.Name = "M_Skin";
+        doc.ShadingModel = "SubsurfaceProfile";
+        doc.SubsurfaceProfilePath = BuiltinSubsurfaceProfiles::kDefaultSkin;
+        doc.SurfaceType = "Opaque";
+        doc.CullMode = "Back";
+        doc.DepthWrite = true;
+        doc.Nodes.push_back(MakePBRMasterNodeWithPins(
+            { "BaseColor", "Opacity", "Thickness", "Specular", "WorldPositionOffset", "Displacement", "PixelDepthOffset" }));
+        AppendStandardSurfaceNetwork(doc);
+
+        doc.Parameters.push_back({ "SubsurfaceOpacity", MakeVal(T::Float, { 1.0f }) });
+        doc.Parameters.push_back({ "Thickness", MakeVal(T::Float, { 0.06f }) });
+        doc.Nodes.push_back(MakeParamRef(120u, "SubsurfaceOpacity", T::Float));
+        doc.Nodes.push_back(MakeParamRef(121u, "Thickness", T::Float));
+        doc.Connections.push_back({ { 120u, "value" }, { 1u, "Opacity" } });
+        doc.Connections.push_back({ { 121u, "value" }, { 1u, "Thickness" } });
+        return doc;
+    }
+
     const std::unordered_map<std::string, MaterialGraphDocument>& BuiltinMasterMap() {
         static const std::unordered_map<std::string, MaterialGraphDocument> map = [] {
             std::unordered_map<std::string, MaterialGraphDocument> m;
@@ -696,6 +719,15 @@ namespace {
             m.emplace(BuiltinMasterMaterials::kGlassRefraction, BuildM_GlassRefraction());
             m.emplace(BuiltinMasterMaterials::kFoliage, BuildM_Foliage());
             m.emplace(BuiltinMasterMaterials::kDecal, BuildM_Decal());
+            return m;
+        }();
+        return map;
+    }
+
+    const std::unordered_map<std::string, MaterialGraphDocument>& ExtendedBuiltinMasterMap() {
+        static const std::unordered_map<std::string, MaterialGraphDocument> map = [] {
+            std::unordered_map<std::string, MaterialGraphDocument> m;
+            m.emplace(BuiltinMasterMaterials::kSkin, BuildM_Skin());
             return m;
         }();
         return map;
@@ -725,12 +757,24 @@ namespace {
         }
         const auto& m = BuiltinMasterMap();
         auto it = m.find(canonical);
-        return (it != m.end()) ? &it->second : nullptr;
+        if (it != m.end()) return &it->second;
+        const auto& ext = ExtendedBuiltinMasterMap();
+        auto extIt = ext.find(canonical);
+        return (extIt != ext.end()) ? &extIt->second : nullptr;
     }
 
     std::vector<std::string> BuiltinMasterMaterials::ListBuiltinPaths() {
         std::vector<std::string> out;
         for (const auto& [k, _] : BuiltinMasterMap()) {
+            out.push_back(k);
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    }
+
+    std::vector<std::string> BuiltinMasterMaterials::ListAllBuiltinPaths() {
+        std::vector<std::string> out = ListBuiltinPaths();
+        for (const auto& [k, _] : ExtendedBuiltinMasterMap()) {
             out.push_back(k);
         }
         std::sort(out.begin(), out.end());

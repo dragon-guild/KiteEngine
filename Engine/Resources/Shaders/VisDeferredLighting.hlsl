@@ -118,6 +118,18 @@ RWTexture2D<float4> out_ReflectionEnvironment  : register(u11, space2);
 [[vk::image_format("rgba16f")]]
 #endif
 RWTexture2D<float4> out_ReflectionResponse     : register(u12, space2);
+#if defined(__spirv__)
+[[vk::image_format("rgba16f")]]
+#endif
+RWTexture2D<float4> out_SubsurfaceDiffuse      : register(u17, space2);
+#if defined(__spirv__)
+[[vk::image_format("rgba16f")]]
+#endif
+RWTexture2D<float4> out_SubsurfaceControl      : register(u18, space2);
+#if defined(__spirv__)
+[[vk::image_format("rgba16f")]]
+#endif
+RWTexture2D<float4> out_SubsurfaceCrisp        : register(u19, space2);
 
 Texture2D<float4> g_GBuffer0      : register(t1, space2);
 Texture2D<float4> g_GBuffer1      : register(t2, space2);
@@ -194,6 +206,7 @@ SamplerState g_BindlessSamplers[]   : register(s2600, space9);
 #define KITE_VIS_RESOLVE_FLAG_DEPTH_OWNER_CHECK        1u
 #define KITE_VIS_RESOLVE_FLAG_WRITE_SCRATCH_ALPHA_MASK 8u
 #define KITE_VIS_RESOLVE_FLAG_WRITE_REFLECTION_OUTPUTS 16u
+#define KITE_VIS_RESOLVE_FLAG_WRITE_SSS_OUTPUTS        64u
 
 void EvaluateDeferredPixel(uint2 pixelCoord, uint width, uint height) {
     if (pixelCoord.x >= width || pixelCoord.y >= height) {
@@ -261,6 +274,7 @@ void EvaluateDeferredPixel(uint2 pixelCoord, uint width, uint height) {
                            ((defaultMicroShadow > 1e-4) ? KITE_SURFACE_FLAG_HAS_MICRO_SHADOW : 0u);
 
     uint lightChannelMask = 0xFFFFFFFFu;
+    float resolvedAlpha = 1.0;
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
     if (shadingModelID == KITE_VIS_SHADING_MODEL_CLEARCOAT_ANISO) {
         float4 gb3 = g_GBuffer3.Load(int3(px, 0));
@@ -291,7 +305,11 @@ void EvaluateDeferredPixel(uint2 pixelCoord, uint width, uint height) {
             }
         } else if (shadingModelID == KITE_VIS_SHADING_MODEL_SUBSURFACE_PROFILE) {
             KiteSubsurfaceProfilePayload sss = KiteUnpackSubsurfaceProfileGBuffer3(g_GBuffer3.Load(int3(px, 0)));
-            surface.SubsurfaceColor = albedo * sss.Opacity;
+            surface.ShadingModelID = KITE_VIS_SHADING_MODEL_SUBSURFACE_PROFILE;
+            surface.SubsurfaceProfileIndex = sss.ProfileIndex;
+            surface.Opacity = sss.Opacity;
+            surface.Thickness = sss.Curvature;
+            resolvedAlpha = sss.Opacity;
         } else if (shadingModelID == KITE_VIS_SHADING_MODEL_EYE) {
             KiteEyePayload eye = KiteUnpackEyeGBuffer3(g_GBuffer3.Load(int3(px, 0)));
             // S13 adds cornea refraction and separate iris diffuse lighting atop GBuffer3 payload.
@@ -327,7 +345,7 @@ void EvaluateDeferredPixel(uint2 pixelCoord, uint width, uint height) {
     lightInput.EnvToggle = 1.0;
     lightInput.ShadowDepth = viewDepth;
     lightInput.FogViewDepth = viewDepth;
-    lightInput.Alpha = 1.0;
+    lightInput.Alpha = resolvedAlpha;
     lightInput.SubsurfaceObjectKey = 0.0;
     lightInput.IsOpaqueSurface = true;
     lightInput.IsTransparent = false;
@@ -346,6 +364,14 @@ void EvaluateDeferredPixel(uint2 pixelCoord, uint width, uint height) {
             eval.ReflectionEnabled > 0.001 ? packedReflRoughness : -packedReflRoughness);
         out_ReflectionResponse[px] = float4(clamp(eval.Response, 0.0, 65000.0), 1.0);
     }
+#if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
+    if ((u_ResolveConfigParams.y & KITE_VIS_RESOLVE_FLAG_WRITE_SSS_OUTPUTS) != 0u &&
+        shadingModelID == KITE_VIS_SHADING_MODEL_SUBSURFACE_PROFILE) {
+        out_SubsurfaceDiffuse[px] = float4(eval.DiffuseSSS, 0.0);
+        out_SubsurfaceControl[px] = eval.ControlSSS;
+        out_SubsurfaceCrisp[px]   = float4(eval.CrispSpecularAndEmissive, 0.0);
+    }
+#endif
 }
 
 [numthreads(KITE_VIS_BIN_TILE_SIZE, KITE_VIS_BIN_TILE_SIZE, 1)]

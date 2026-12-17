@@ -168,6 +168,7 @@ namespace Kite {
 
         bs.MaterialTextures = &m_MaterialTextures;
         bs.LightTextures = &m_LightTextures;
+        bs.SubsurfaceProfileAtlasSRV = m_SubsurfaceProfileAtlas.GetSRV();
         bs.LightingSvc = &m_LightingService;
         bs.ReflectionSvc = &m_ReflectionService;
         bs.OutLightingFrame = &m_LastLightingFrame;

@@ -5,7 +5,9 @@
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialGraphHLSL.hpp>
+#include <Kite/MaterialInstance.hpp>
 #include <Kite/Path.hpp>
+#include <Kite/SubsurfaceProfile.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -55,7 +57,77 @@ void LintMaterialGraphContracts(const CookSnapshot& snapshot,
         if (idxIt == snapshot.FileIndexByKey.end() || idxIt->second >= snapshot.Files.size()) continue;
         const CookSnapshotFile& file = snapshot.Files[idxIt->second];
         if (LowerAsciiMG(PathToUtf8(PathFromUtf8(file.RelativePath).extension())) != ".kiteasset") continue;
-        if (AssetDSL::PeekAssetKindFromFile(file.AbsolutePath) != AssetKind::Material) continue;
+        const AssetKind kind = AssetDSL::PeekAssetKindFromFile(file.AbsolutePath);
+        const auto prov = findProv(normKey, file.RelativePath);
+
+        if (kind == AssetKind::SubsurfaceProfile) {
+            SubsurfaceProfileDocument sspDoc{};
+            SubsurfaceProfileDiagnostic sspDiag{};
+            if (!SubsurfaceProfileCodec::Load(file.AbsolutePath, sspDoc, &sspDiag)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "M017", file.RelativePath,
+                    sspDiag.Field.empty() ? "SubsurfaceProfile" : sspDiag.Field,
+                    file.RelativePath,
+                    "Invalid SubsurfaceProfile asset: " + sspDiag.Message,
+                    prov
+                });
+            }
+            continue;
+        }
+
+        auto validateProfileRef = [&](const std::string& profilePath, const std::string& fieldName) {
+            if (profilePath.empty() || BuiltinSubsurfaceProfiles::IsBuiltinPath(profilePath)) {
+                return;
+            }
+            const std::string refKey = NormKeyMG(profilePath);
+            auto refIt = snapshot.FileIndexByKey.find(refKey);
+            if (refIt == snapshot.FileIndexByKey.end()) {
+                const std::filesystem::path relDir = PathFromUtf8(file.RelativePath).parent_path();
+                if (!relDir.empty()) {
+                    const std::string joined = NormKeyMG(PathToUtf8((relDir / PathFromUtf8(profilePath)).lexically_normal()));
+                    refIt = snapshot.FileIndexByKey.find(joined);
+                }
+            }
+            if (refIt == snapshot.FileIndexByKey.end() || refIt->second >= snapshot.Files.size()) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "M017", file.RelativePath,
+                    fieldName, profilePath,
+                    "Referenced SubsurfaceProfile '" + profilePath + "' is missing",
+                    prov
+                });
+                return;
+            }
+            const CookSnapshotFile& targetFile = snapshot.Files[refIt->second];
+            if (AssetDSL::PeekAssetKindFromFile(targetFile.AbsolutePath) != AssetKind::SubsurfaceProfile) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "M017", file.RelativePath,
+                    fieldName, profilePath,
+                    "Asset '" + profilePath + "' is not a SubsurfaceProfile",
+                    prov
+                });
+                return;
+            }
+            SubsurfaceProfileDocument sspDoc{};
+            SubsurfaceProfileDiagnostic sspDiag{};
+            if (!SubsurfaceProfileCodec::Load(targetFile.AbsolutePath, sspDoc, &sspDiag)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "M017", file.RelativePath,
+                    fieldName, profilePath,
+                    "Referenced SubsurfaceProfile '" + profilePath + "' is invalid: " + sspDiag.Message,
+                    prov
+                });
+            }
+        };
+
+        if (kind == AssetKind::MaterialInstance) {
+            MaterialInstanceDocument instDoc{};
+            if (MaterialInstanceCodec::Load(file.AbsolutePath, instDoc, nullptr) &&
+                instDoc.SubsurfaceProfileOverride && !instDoc.SubsurfaceProfileOverride->empty()) {
+                validateProfileRef(*instDoc.SubsurfaceProfileOverride, "subsurfaceProfile");
+            }
+            continue;
+        }
+        if (kind != AssetKind::Material) continue;
 
         const std::string text = FileSystem::ReadTextFile(file.AbsolutePath);
         MaterialGraphDocument doc{};
@@ -68,13 +140,15 @@ void LintMaterialGraphContracts(const CookSnapshot& snapshot,
                     CookGraphDiagnosticSeverity::Error, "M014", file.RelativePath,
                     "Node." + std::to_string(parseDiag.NodeID) + ".code", parseDiag.Code,
                     parseDiag.Message,
-                    findProv(normKey, file.RelativePath)
+                    prov
                 });
             }
             continue;
         }
 
-        const auto prov = findProv(normKey, file.RelativePath);
+        if (!doc.SubsurfaceProfilePath.empty()) {
+            validateProfileRef(doc.SubsurfaceProfilePath, "subsurfaceProfile");
+        }
         for (const auto& node : doc.Nodes) {
             if (node.Type != "CustomHLSL") continue;
             MaterialGraphDiagnostic customDiag{};

@@ -78,6 +78,7 @@ namespace Kite {
         const float clampedPdoScale = MaterialParameterBounds::ClampFinite(
             PixelDepthOffsetScale, MaterialParameterBounds::MinPixelDepthOffsetScale,
             MaterialParameterBounds::MaxPixelDepthOffsetScale, MaterialParameterBounds::DefaultPixelDepthOffsetScale);
+        const bool isSubsurfaceProfile = (ShadingModelUE == MaterialShadingModel::SubsurfaceProfile);
         const uint32_t reliefMeta = RHI::PackMaterialReliefMeta(
             static_cast<uint32_t>(ReliefMode),
             static_cast<uint32_t>(std::clamp(ParallaxMinSteps, MaterialParameterBounds::MinParallaxSteps, MaterialParameterBounds::MaxParallaxSteps)),
@@ -91,13 +92,22 @@ namespace Kite {
             clampedSpecAA > 1e-4f,
             ShadingModelUE == MaterialShadingModel::TwoSidedFoliage,
             false,
-            true);
+            true) |
+            (isSubsurfaceProfile ? RHI::kMaterialReliefFlagSubsurfaceProfile : 0u);
         const float clampedDispMag = MaterialParameterBounds::ClampFinite(
             DisplacementMagnitude, MaterialParameterBounds::MinDisplacementMagnitude,
             MaterialParameterBounds::MaxDisplacementMagnitude, MaterialParameterBounds::DefaultDisplacementMagnitude);
-        data.Flags = glm::uvec4(TextureFlags, 1u, reliefMeta, RHI::FloatToRawUint(clampedDispMag));
+        const uint32_t opacityByte = static_cast<uint32_t>(std::lround(std::clamp(SubsurfaceOpacity, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
+        const uint32_t flagsY = 1u |
+            ((std::min(SubsurfaceProfileIndex, 63u) & 0x3Fu) << 8u) |
+            ((isSubsurfaceProfile ? 6u : 0u) << 16u) |
+            (opacityByte << 24u);
+        data.Flags = glm::uvec4(TextureFlags, flagsY, reliefMeta, RHI::FloatToRawUint(clampedDispMag));
+        const float effThickness = isSubsurfaceProfile
+            ? std::clamp(SubsurfaceThickness, 0.0f, 100.0f)
+            : std::max(0.0f, RefractionThickness);
         data.Refraction = glm::vec4(std::clamp(RefractionStrength, 0.0f, 1.0f),
-            std::clamp(RefractionIOR, 1.0f, 3.0f), std::max(0.0f, RefractionThickness), RefractionEnabled ? 1.0f : 0.0f);
+            std::clamp(RefractionIOR, 1.0f, 3.0f), effThickness, RefractionEnabled ? 1.0f : 0.0f);
         data.RefractionTint = glm::clamp(RefractionTint, glm::vec3(0.0f), glm::vec3(1.0f));
         data.PackedFidelityParams = RHI::PackMaterialFidelityParams(clampedSpec, clampedMicroShadow, clampedSpecAA, clampedPdoScale);
         data.RefractionFrame.w = MaterialParameterBounds::ClampFinite(
@@ -166,7 +176,8 @@ namespace Kite {
                 clampedSpecAA > 1e-4f,
                 ShadingModelUE == MaterialShadingModel::TwoSidedFoliage,
                 false,
-                true),
+                true) |
+                (ShadingModelUE == MaterialShadingModel::SubsurfaceProfile ? RHI::kMaterialReliefFlagSubsurfaceProfile : 0u),
             RHI::PackMaterialFidelityParams(clampedSpec, clampedMicroShadow, clampedSpecAA, clampedPdoScale));
         return relief;
     }
@@ -202,6 +213,7 @@ namespace Kite {
         mix(desc.FlipNormalY); mix(desc.Specular); mix(desc.MicroShadowStrength);
         mix(desc.SpecularAAStrength); mix(desc.EnablePOMPixelDepthOffset);
         mix(desc.PixelDepthOffsetScale); mix(desc.MaterialShadingModel);
+        mix(desc.SubsurfaceProfileIndex); mix(desc.SubsurfaceOpacity); mix(desc.SubsurfaceThickness);
         const auto mixPath = [&](const std::string& path) {
             const auto size = path.size();
             mix(size);
@@ -270,6 +282,9 @@ namespace Kite {
         result.AnisotropyRotation = std::clamp(desc.AnisotropyRotation, 0.0f, 1.0f);
         result.SheenEnabled = desc.SheenEnabled; result.SheenColor = glm::clamp(desc.SheenColor, glm::vec3(0.0f), glm::vec3(1.0f)); result.SheenRoughness = std::clamp(desc.SheenRoughness, 0.01f, 1.0f);
         result.SubsurfaceEnabled = desc.SubsurfaceEnabled; result.SubsurfaceColor = glm::clamp(desc.SubsurfaceColor, glm::vec3(0.0f), glm::vec3(1.0f)); result.SubsurfaceRadius = std::clamp(desc.SubsurfaceRadius, 0.0f, 16.0f);
+        result.SubsurfaceProfileIndex = std::min(desc.SubsurfaceProfileIndex, 63u);
+        result.SubsurfaceOpacity = std::clamp(desc.SubsurfaceOpacity, 0.0f, 1.0f);
+        result.SubsurfaceThickness = std::clamp(desc.SubsurfaceThickness, 0.0f, 100.0f);
         result.AbsorptionEnabled = desc.AbsorptionEnabled; result.AbsorptionColor = glm::max(desc.AbsorptionColor, glm::vec3(0.0f)); result.Dispersion = std::clamp(desc.Dispersion, 0.0f, 1.0f);
         result.ReliefMode = desc.ReliefMode;
         result.HeightScale = std::clamp(desc.HeightScale, MaterialParameterBounds::MinHeightScale, MaterialParameterBounds::MaxHeightScale);

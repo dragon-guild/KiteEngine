@@ -445,7 +445,7 @@ namespace Kite {
             nri::RootConstantDesc rootBinPush{ 9u, sizeof(VisResolveBinPushConstants), cs };
 
             nri::DescriptorRangeDesc s3Range{ 1u, 4u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
-            nri::DescriptorRangeDesc s4Range{ 0u, 17u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::PARTIALLY_BOUND };
+            nri::DescriptorRangeDesc s4Range{ 0u, 18u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::PARTIALLY_BOUND };
             nri::DescriptorRangeDesc s5Range{ 0u, 3u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
 
             nri::DescriptorRangeDesc s8Ranges[4]{};
@@ -511,20 +511,21 @@ namespace Kite {
             // 2a-2. Two-Stage Stage 2 Deferred Lighting Compute Layout (26 Root DWORDs: b9 push + space0 CBVs + space2,3,4,5,8,9)
             {
                 nri::RootConstantDesc dlPush{ 9u, sizeof(VisDeferredLightPushConstants), cs };
-                nri::DescriptorRangeDesc dlS2Ranges[6]{};
+                nri::DescriptorRangeDesc dlS2Ranges[7]{};
                 dlS2Ranges[0] = { 0u, 1u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
                 dlS2Ranges[1] = { 11u, 2u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
                 dlS2Ranges[2] = { 1u, 10u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
                 dlS2Ranges[3] = { 13u, 1u, nri::DescriptorType::CONSTANT_BUFFER, cs, nri::DescriptorRangeBits::NONE };
                 dlS2Ranges[4] = { 14u, 1u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
                 dlS2Ranges[5] = { 15u, 2u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
+                dlS2Ranges[6] = { 17u, 3u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
 
                 nri::DescriptorRangeDesc dlS8Ranges[2]{};
                 dlS8Ranges[0] = { 0u, 1u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
                 dlS8Ranges[1] = { 4u, 4u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
 
                 nri::DescriptorSetDesc dlSets[6]{};
-                dlSets[0] = { 2u, dlS2Ranges, 6u };
+                dlSets[0] = { 2u, dlS2Ranges, 7u };
                 dlSets[1] = { 3u, &s3Range, 1u };
                 dlSets[2] = { 4u, &s4Range, 1u };
                 dlSets[3] = { 5u, &s5Range, 1u };

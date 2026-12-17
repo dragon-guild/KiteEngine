@@ -56,10 +56,10 @@ namespace Kite::Passes {
                 sets[0] = pool.AllocateDescriptorSet(m_PipelineLayout, 0);
                 sets[1] = pool.AllocateDescriptorSet(m_PipelineLayout, 0);
                 if (!sets[0] || !sets[1]) return false;
-                return pool.UpdateSampler(sets[0], 6, 0, m_LinearSampler.GetNative()) &&
-                       pool.UpdateSampler(sets[0], 7, 0, m_PointSampler.GetNative()) &&
-                       pool.UpdateSampler(sets[1], 6, 0, m_LinearSampler.GetNative()) &&
-                       pool.UpdateSampler(sets[1], 7, 0, m_PointSampler.GetNative());
+                return pool.UpdateSampler(sets[0], 7, 0, m_LinearSampler.GetNative()) &&
+                       pool.UpdateSampler(sets[0], 8, 0, m_PointSampler.GetNative()) &&
+                       pool.UpdateSampler(sets[1], 7, 0, m_LinearSampler.GetNative()) &&
+                       pool.UpdateSampler(sets[1], 8, 0, m_PointSampler.GetNative());
             })) {
             KITE_CORE_WARN("SubsurfaceScatteringPass: Failed to initialize Descriptor Ring.");
             Shutdown();
@@ -101,30 +101,30 @@ namespace Kite::Passes {
         rootDesc.descriptorType = nri::DescriptorType::CONSTANT_BUFFER;
         rootDesc.shaderStages = nri::StageBits::ALL;
 
-        nri::DescriptorRangeDesc ranges[8]{};
-        for (uint32_t t = 0; t < 6; ++t) {
+        nri::DescriptorRangeDesc ranges[9]{};
+        for (uint32_t t = 0; t < 7; ++t) {
             ranges[t].baseRegisterIndex = t;
             ranges[t].descriptorNum = 1;
             ranges[t].descriptorType = nri::DescriptorType::TEXTURE;
             ranges[t].shaderStages = nri::StageBits::FRAGMENT_SHADER;
             ranges[t].flags = nri::DescriptorRangeBits::PARTIALLY_BOUND;
         }
-        ranges[6].baseRegisterIndex = 0;
-        ranges[6].descriptorNum = 1;
-        ranges[6].descriptorType = nri::DescriptorType::SAMPLER;
-        ranges[6].shaderStages = nri::StageBits::FRAGMENT_SHADER;
-        ranges[6].flags = nri::DescriptorRangeBits::PARTIALLY_BOUND;
-
-        ranges[7].baseRegisterIndex = 1;
+        ranges[7].baseRegisterIndex = 0;
         ranges[7].descriptorNum = 1;
         ranges[7].descriptorType = nri::DescriptorType::SAMPLER;
         ranges[7].shaderStages = nri::StageBits::FRAGMENT_SHADER;
         ranges[7].flags = nri::DescriptorRangeBits::PARTIALLY_BOUND;
 
+        ranges[8].baseRegisterIndex = 1;
+        ranges[8].descriptorNum = 1;
+        ranges[8].descriptorType = nri::DescriptorType::SAMPLER;
+        ranges[8].shaderStages = nri::StageBits::FRAGMENT_SHADER;
+        ranges[8].flags = nri::DescriptorRangeBits::PARTIALLY_BOUND;
+
         nri::DescriptorSetDesc descSet{};
         descSet.registerSpace = 1;
         descSet.ranges = ranges;
-        descSet.rangeNum = 8;
+        descSet.rangeNum = 9;
 
         nri::PipelineLayoutDesc layoutDesc{};
         layoutDesc.rootRegisterSpace = 0;
@@ -175,10 +175,16 @@ namespace Kite::Passes {
             return RenderPassResult::Failed("SubsurfaceScatteringPass: missing frame binding");
         }
         m_Recorder.Reset(&context);
+        nri::Descriptor* profileAtlasSRV = m_Frame->ProfileAtlasSRV
+            ? m_Frame->ProfileAtlasSRV
+            : RHIMaterial::GetDefaultWhiteTexture()->GetSRV();
         if (!GetOrCreateCompositePipeline(m_Frame->SceneTargetFormat) ||
             !m_Recorder.PrepareUniform("SSSBlurH", sizeof(RHISSSConstants)) ||
-            !m_Recorder.PrepareUniform("SSSBlurV", sizeof(RHISSSConstants))) {
-            return RenderPassResult::Failed("SubsurfaceScatteringPass: failed to prepare uniforms or composite pipeline");
+            !m_Recorder.PrepareUniform("SSSBlurV", sizeof(RHISSSConstants)) ||
+            (context.Graph && profileAtlasSRV &&
+             (!context.Graph->DeclareRead("SSSBlurH", profileAtlasSRV) ||
+              !context.Graph->DeclareRead("SSSBlurV", profileAtlasSRV)))) {
+            return RenderPassResult::Failed("SubsurfaceScatteringPass: failed to prepare uniforms, profile reads, or composite pipeline");
         }
         return {};
     }
@@ -195,7 +201,8 @@ namespace Kite::Passes {
             compositePipeline, m_Frame->Width, m_Frame->Height,
             m_Frame->OpaqueColor, m_Frame->OpaqueDepth, m_Frame->OpaqueNormal,
             m_Frame->NeedsColorCopy, m_Frame->NeedsDepthCopy, m_Frame->TempTarget,
-            m_Frame->DiffuseTarget, m_Frame->ControlTarget, m_Frame->CrispTarget};
+            m_Frame->DiffuseTarget, m_Frame->ControlTarget, m_Frame->CrispTarget,
+            m_Frame->ProfileAtlasSRV};
         return Record(*context.Commands, inputs, m_Recorder)
             ? RenderPassResult{}
             : RenderPassResult::Failed("SubsurfaceScatteringPass: recording failed");
@@ -214,17 +221,29 @@ namespace Kite::Passes {
             return false;
         }
         auto materialRequiresSSS = [](const RenderMaterialData& material) -> bool {
+            if (material.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile ||
+                !material.SubsurfaceProfilePath.empty()) {
+                return true;
+            }
             if (material.RHIMaterialAsset) {
                 const auto& desc = material.RHIMaterialAsset->GetDesc();
                 return desc.SurfaceType < SurfaceType::Transparent &&
-                       (material.UseCustomShader || material.UseMaterialGraph || (desc.SubsurfaceEnabled && desc.SubsurfaceRadius > 0.0f));
+                       (material.UseCustomShader || material.UseMaterialGraph ||
+                        desc.MaterialShadingModel == MaterialShadingModel::SubsurfaceProfile ||
+                        !desc.SubsurfaceProfilePath.empty() ||
+                        (desc.SubsurfaceEnabled && desc.SubsurfaceRadius > 0.0f));
             }
-            return material.SubsurfaceEnabled && material.SubsurfaceRadius > 0.0f;
+            return material.UseCustomShader || material.UseMaterialGraph ||
+                   (material.SubsurfaceEnabled && material.SubsurfaceRadius > 0.0f);
         };
         if (std::any_of(world.Meshes.begin(), world.Meshes.end(), [&](const auto& mesh) {
                 const auto* meshRec = world.FindMeshRecord(mesh);
-                return meshRec && meshRec->NativeView && meshRec->NativeView->IsValid() &&
-                       materialRequiresSSS(world.GetMaterialRecord(mesh));
+                if (!meshRec || !meshRec->NativeView || !meshRec->NativeView->IsValid()) return false;
+                if (materialRequiresSSS(world.GetMaterialRecord(mesh))) return true;
+                for (size_t sIdx = 0u; sIdx < mesh.SubmeshMaterialCount; ++sIdx) {
+                    if (materialRequiresSSS(world.GetSubmeshMaterialRecord(mesh, sIdx))) return true;
+                }
+                return false;
             })) {
             return true;
         }
@@ -300,6 +319,10 @@ namespace Kite::Passes {
         const nri::Viewport vp{0.0f, 0.0f, static_cast<float>(i.Width), static_cast<float>(i.Height), 0.0f, 1.0f};
         const nri::Rect scissor{0, 0, static_cast<nri::Dim_t>(i.Width), static_cast<nri::Dim_t>(i.Height)};
 
+        nri::Descriptor* profileAtlasSRV = i.ProfileAtlasSRV
+            ? i.ProfileAtlasSRV
+            : RHIMaterial::GetDefaultWhiteTexture()->GetSRV();
+
         // Horizontal Separable SSS Pass
         {
             if (!recorder.BeginPass("SSSBlurH")) return false;
@@ -311,8 +334,9 @@ namespace Kite::Passes {
                 !pool.UpdateTexture(blurHSet, 3, 0, sssControl->GetSRV()) ||
                 !pool.UpdateTexture(blurHSet, 4, 0, sceneColorCopy->GetSRV()) ||
                 !pool.UpdateTexture(blurHSet, 5, 0, sssCrisp->GetSRV()) ||
-                !pool.UpdateSampler(blurHSet, 6, 0, m_LinearSampler.GetNative()) ||
-                !pool.UpdateSampler(blurHSet, 7, 0, m_PointSampler.GetNative())) {
+                !pool.UpdateTexture(blurHSet, 6, 0, profileAtlasSRV) ||
+                !pool.UpdateSampler(blurHSet, 7, 0, m_LinearSampler.GetNative()) ||
+                !pool.UpdateSampler(blurHSet, 8, 0, m_PointSampler.GetNative())) {
                 return false;
             }
             nri::AttachmentDesc att{};
@@ -349,8 +373,9 @@ namespace Kite::Passes {
                 !pool.UpdateTexture(blurVSet, 3, 0, sssControl->GetSRV()) ||
                 !pool.UpdateTexture(blurVSet, 4, 0, sceneColorCopy->GetSRV()) ||
                 !pool.UpdateTexture(blurVSet, 5, 0, sssCrisp->GetSRV()) ||
-                !pool.UpdateSampler(blurVSet, 6, 0, m_LinearSampler.GetNative()) ||
-                !pool.UpdateSampler(blurVSet, 7, 0, m_PointSampler.GetNative())) {
+                !pool.UpdateTexture(blurVSet, 6, 0, profileAtlasSRV) ||
+                !pool.UpdateSampler(blurVSet, 7, 0, m_LinearSampler.GetNative()) ||
+                !pool.UpdateSampler(blurVSet, 8, 0, m_PointSampler.GetNative())) {
                 return false;
             }
             nri::AttachmentDesc att{};

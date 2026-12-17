@@ -97,6 +97,11 @@ namespace Kite {
         ss << "      EnablePOMPixelDepthOffset: " << (mat.EnablePOMPixelDepthOffset ? "true" : "false") << "\n";
         ss << "      PixelDepthOffsetScale: " << mat.PixelDepthOffsetScale << "\n";
         ss << "      MaterialShadingModel: " << MaterialShadingModelToString(mat.ShadingModelUE) << "\n";
+        if (!mat.SubsurfaceProfilePath.empty()) {
+            ss << "      SubsurfaceProfilePath: " << mat.SubsurfaceProfilePath << "\n";
+        }
+        ss << "      SubsurfaceOpacity: " << mat.SubsurfaceOpacity << "\n";
+        ss << "      SubsurfaceThickness: " << mat.SubsurfaceThickness << "\n";
         ss << "      CustomShaderPath: " << mat.CustomShaderPath << "\n";
         ss << "      TextureMode: " << TextureModeToString(mat.TextureMode) << "\n";
         ss << "      UseAOMap: " << (mat.UseAOMap ? "true" : "false") << "\n";
@@ -462,6 +467,12 @@ namespace Kite {
             } catch (...) {}
         } else if (trimmed.rfind("MaterialShadingModel:", 0) == 0) {
             mat.ShadingModelUE = StringToMaterialShadingModel(Trim(trimmed.substr(21)));
+        } else if (trimmed.rfind("SubsurfaceProfilePath:", 0) == 0) {
+            mat.SubsurfaceProfilePath = Trim(trimmed.substr(22));
+        } else if (trimmed.rfind("SubsurfaceOpacity:", 0) == 0) {
+            mat.SubsurfaceOpacity = std::stof(Trim(trimmed.substr(18)));
+        } else if (trimmed.rfind("SubsurfaceThickness:", 0) == 0) {
+            mat.SubsurfaceThickness = std::stof(Trim(trimmed.substr(20)));
         } else return false;
         return true;
     }

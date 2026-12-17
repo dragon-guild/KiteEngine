@@ -35,6 +35,8 @@ namespace Kite::Passes {
         SceneDrawPrepareContext ctx;
         ctx.Device = Device;
         ctx.MaterialTextures = MaterialTextures;
+        ctx.SubsurfaceProfiles = SubsurfaceProfiles;
+        ctx.SubsurfaceProfileAtlasSRV = SubsurfaceProfileAtlasSRV;
         ctx.FeedbackFilter = FeedbackFilter;
         ctx.ForwardPipelineLayout = &ForwardPass->GetPipelineLayout();
         ctx.ForwardDescriptorPool = &ForwardPass->GetDescriptorPool();
@@ -168,7 +170,7 @@ namespace Kite::Passes {
 
         std::string buildDiag;
         if (!DrawListBuilder->BuildQueues(*World, *Camera, SceneConstants, UseSSS, UseDDGI,
-                                          *ProgramCache, *Device, *ViewCtx, DrawList, &buildDiag, ViewOverrides, &Skinning, CaptureActive)) {
+                                          *ProgramCache, *Device, *ViewCtx, DrawList, &buildDiag, ViewOverrides, &Skinning, CaptureActive, SubsurfaceProfiles)) {
             QueuesPrepareError = buildDiag;
             return false;
         }
@@ -288,6 +290,7 @@ namespace Kite::Passes {
             }
         }
         if (!isPreOpaque && !UseVisibilityBuffer && UseRTShadows && RTShadowMaskSRV && !graph.DeclareRead(passName, RTShadowMaskSRV)) return false;
+        if (SubsurfaceProfileAtlasSRV && !graph.DeclareRead(passName, SubsurfaceProfileAtlasSRV)) return false;
         return true;
     }
 
@@ -416,6 +419,9 @@ namespace Kite::Passes {
             }
 
             if (ClusterCuller && !ClusterCuller->DeclareConsumerReads(graph, "DDGICapture", false)) {
+                return false;
+            }
+            if (SubsurfaceProfileAtlasSRV && !graph.DeclareRead("DDGICapture", SubsurfaceProfileAtlasSRV)) {
                 return false;
             }
         }

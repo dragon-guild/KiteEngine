@@ -42,6 +42,7 @@
 #include <Kite/Components.hpp>
 #include <Kite/LightingComponents.hpp>
 #include <Kite/MaterialTextureCache.hpp>
+#include <Kite/SubsurfaceProfileAtlas.hpp>
 #include <Kite/LightTextureCache.hpp>
 #include <Kite/CustomMaterialProgram.hpp>
 #include <Kite/ViewContext.hpp>
@@ -568,6 +569,9 @@ namespace Kite {
         RHI::RHITexture* GetSubsurfaceTempTarget() const {
             return m_SubsurfaceTempTarget ? m_SubsurfaceTempTarget : GetActiveTarget(RHI::RHIViewTarget::SubsurfaceTemp);
         }
+        SubsurfaceProfileAtlas& GetSubsurfaceProfileAtlas() { return m_SubsurfaceProfileAtlas; }
+        const SubsurfaceProfileAtlas& GetSubsurfaceProfileAtlas() const { return m_SubsurfaceProfileAtlas; }
+        nri::Descriptor* GetSubsurfaceProfileAtlasSRV() const { return m_SubsurfaceProfileAtlas.GetSRV(); }
         RenderTransientCache::CacheStats GetTransientCacheStats() const { return m_TransientCache.GetStats(); }
         RenderTransientBorrowScope::Diagnostics GetTransientDiagnostics() const { return m_TransientScope.GetDiagnostics(); }
         uint32_t GetLastFullResCopyCount() const { return m_LastFullResCopyCount; }
@@ -717,6 +721,7 @@ namespace Kite {
 
         CustomProgramCache m_CustomProgramCache;
         MaterialTextureCache m_MaterialTextures;
+        SubsurfaceProfileAtlas m_SubsurfaceProfileAtlas;
 
         RHI::RHITexture* m_OpaqueSceneColor = nullptr;
         RHI::RHITexture* m_OpaqueSceneDepth = nullptr;

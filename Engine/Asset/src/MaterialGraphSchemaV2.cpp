@@ -143,6 +143,8 @@ namespace {
         const MaterialDecalSettings defaultDecal{};
         return doc.Domain != "Surface" ||
                doc.ShadingModel == "FromExpression" ||
+               doc.ShadingModel == "SubsurfaceProfile" ||
+               !doc.SubsurfaceProfilePath.empty() ||
                !doc.ShadingModels.empty() ||
                !doc.BlendMode.empty() ||
                !doc.Usage.empty() ||

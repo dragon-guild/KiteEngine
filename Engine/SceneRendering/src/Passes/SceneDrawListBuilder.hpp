@@ -45,6 +45,7 @@
 
 namespace Kite {
     class UnifiedGeometryArena;
+    class SubsurfaceProfileAtlas;
 }
 
 namespace Kite::Passes {
@@ -246,6 +247,8 @@ namespace Kite::Passes {
     struct SceneDrawPrepareContext {
         const RHI::RHIDevice* Device = nullptr;
         MaterialTextureCache* MaterialTextures = nullptr;
+        SubsurfaceProfileAtlas* SubsurfaceProfiles = nullptr;
+        nri::Descriptor* SubsurfaceProfileAtlasSRV = nullptr;
         CaptureFeedbackFilter FeedbackFilter{};
         const RHI::RHIPipelineLayout* ForwardPipelineLayout = nullptr;
         RHI::RHIDescriptorPool* ForwardDescriptorPool = nullptr;
@@ -390,7 +393,8 @@ namespace Kite::Passes {
                          std::string* outFailureDiagnostic,
                          const RenderViewOverrides* overrides = nullptr,
                          const SkinningFrameData* skinning = nullptr,
-                         bool captureActive = false);
+                         bool captureActive = false,
+                         SubsurfaceProfileAtlas* subsurfaceProfiles = nullptr);
 
         static void SortOpaqueQueue(SceneDrawList& list);
         static void SortTransparentQueue(SceneDrawList& list);

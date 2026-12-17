@@ -633,7 +633,8 @@ namespace Kite {
                         base->SceneTargetFormat, base->Width, base->Height,
                         lt->SSSInSlot.Tex, lt->SSSDepthTex, bs->OpaqueSceneNormal,
                         lt->SSSNeedsColorCopy, lt->SSSNeedsDepthCopy, lt->SubsurfaceTempTex,
-                        lt->SubsurfaceDiffuseTex, lt->SubsurfaceControlTex, lt->SubsurfaceCrispTex
+                        lt->SubsurfaceDiffuseTex, lt->SubsurfaceControlTex, lt->SubsurfaceCrispTex,
+                        bs->SubsurfaceProfileAtlasSRV
                     });
                 }
                 if (bs->SSRPass) {

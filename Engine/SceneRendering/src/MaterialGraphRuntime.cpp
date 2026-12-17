@@ -696,6 +696,11 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
         surface->Surface.SubsurfaceEnabled = generation.Program.Graph.UsesSubsurface;
         if (generation.Program.Graph.UsesTwoSidedFoliage) {
             surface->Surface.ShadingModelUE = MaterialShadingModel::TwoSidedFoliage;
+        } else {
+            const MaterialShadingModel graphSM = StringToMaterialShadingModel(generation.Program.Graph.ShadingModel);
+            if (graphSM == MaterialShadingModel::SubsurfaceProfile || graphSM == MaterialShadingModel::FromExpression) {
+                surface->Surface.ShadingModelUE = graphSM;
+            }
         }
         surface->Surface.AbsorptionEnabled = generation.Program.Graph.UsesAbsorptionOrDispersion;
         if (!generation.Program.Graph.Warnings.empty()) {

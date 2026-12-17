@@ -26,6 +26,7 @@ namespace Kite {
         std::optional<std::string> SurfaceTypeOverride;
         std::optional<std::string> CullModeOverride;
         std::optional<bool> DepthWriteOverride;
+        std::optional<std::string> SubsurfaceProfileOverride;
         std::vector<MaterialLayerStackEntry> LayerStack;
 
         bool operator==(const MaterialInstanceDocument&) const = default;
@@ -60,6 +61,7 @@ namespace Kite {
         std::vector<MaterialLayerStackEntry> EffectiveLayerStack;
         std::string LayerStackKey;
         bool SingleLayerFastPath = false;
+        std::string EffectiveSubsurfaceProfilePath;
         std::vector<std::string> DependencyPaths;
         std::vector<MaterialGraphDiagnostic> Warnings;
     };

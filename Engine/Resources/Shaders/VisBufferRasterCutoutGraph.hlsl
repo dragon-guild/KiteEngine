@@ -106,6 +106,7 @@ struct MaterialSurface {
     float SpecularAAStrength;
     float PixelDepthOffset;
     uint ShadingModelID;
+    uint SubsurfaceProfileIndex;
 };
 
 static float3 g_KiteGraphWorldNormal = float3(0.0, 1.0, 0.0);

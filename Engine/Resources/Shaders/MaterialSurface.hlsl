@@ -562,6 +562,13 @@ float KiteResolveGraphOpacity(MaterialSurface surface) {
 ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_GRAPH_DEPTH_OUT) {
     KiteSetGraphSurfaceContext(input, isFrontFace);
     MaterialSurface surface = KiteEvaluateMaterial(input.TexCoord);
+    if (surface.SubsurfaceProfileIndex == 0u) {
+#ifdef KITE_MATERIAL_GRAPH_BINDLESS_SPACE9
+        surface.SubsurfaceProfileIndex = g_MaterialGraphParamHeap.Load(input.BindlessDrawMeta.w + 76u) & 0x3Fu;
+#else
+        surface.SubsurfaceProfileIndex = uint(clamp(round(frac(u_SubsurfaceObjectKey) * 64.0), 0.0, 63.0));
+#endif
+    }
     const uint effectiveSurfaceType = KiteResolveGraphSurfaceType(surface);
     const float alpha = KiteResolveGraphOpacity(surface);
     if (effectiveSurfaceType == 1u && alpha < 0.5) {

@@ -95,12 +95,18 @@ namespace Kite::Passes {
         RenderGraph::Resource PrevCorrespondence{};
         RenderGraph::Resource ReflectionEnvironment{};
         RenderGraph::Resource ReflectionResponse{};
+        RenderGraph::Resource SSSDiffuseRes = UINT32_MAX;
+        RenderGraph::Resource SSSControlRes = UINT32_MAX;
+        RenderGraph::Resource SSSCrispRes = UINT32_MAX;
         RenderGraph::Resource GTAOResolved{};
         RenderGraph::Resource OpaqueSceneDepth{};
         RenderGraph::Resource DDGIOutput{};
         RenderGraph::Resource DDGIDistanceOutput{};
         RHI::RHITexture* ReflectionEnvironmentTex = nullptr;
         RHI::RHITexture* ReflectionResponseTex = nullptr;
+        RHI::RHITexture* SubsurfaceDiffuseTex = nullptr;
+        RHI::RHITexture* SubsurfaceControlTex = nullptr;
+        RHI::RHITexture* SubsurfaceCrispTex = nullptr;
         std::vector<RenderGraph::Resource> HistoryHiZResources;
         std::vector<RenderGraph::Resource> CurrentHiZResources;
         RenderGraph::Resource FailOpenHiZResource = UINT32_MAX;

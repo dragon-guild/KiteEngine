@@ -23,6 +23,7 @@ add_library(KiteAsset OBJECT
     src/MaterialFunction.cpp
     src/MaterialLayer.cpp
     src/MaterialParameterCollection.cpp
+    src/SubsurfaceProfile.cpp
     src/BuiltinMasterMaterials.cpp
     src/TextureDescriptor.cpp
     src/ImageSource.cpp

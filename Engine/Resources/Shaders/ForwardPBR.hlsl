@@ -709,6 +709,12 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
     surface.FeatureFlags = KITE_SURFACE_FLAG_HAS_EXPLICIT_SPECULAR |
                            ((surface.MicroShadowStrength > 1e-4) ? KITE_SURFACE_FLAG_HAS_MICRO_SHADOW : 0u) |
                            (KiteReliefIsTwoSidedFoliage(reliefMeta) ? KITE_SURFACE_FLAG_TWO_SIDED_FOLIAGE : 0u);
+    if (((u_MaterialFlags.y >> 16u) & 0x1Fu) == 6u) {
+        surface.ShadingModelID = 6u;
+        surface.SubsurfaceProfileIndex = (u_MaterialFlags.y >> 8u) & 0x3Fu;
+        surface.Thickness = max(u_Refraction.z, 0.0);
+        albedo.a = saturate(float((u_MaterialFlags.y >> 24u) & 0xFFu) / 255.0);
+    }
 
     float3 dPdx = ddx(input.WorldPos);
     float3 dPdy = ddy(input.WorldPos);

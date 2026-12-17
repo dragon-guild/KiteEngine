@@ -124,6 +124,11 @@ namespace Kite {
         bool SubsurfaceEnabled = false;
         glm::vec3 SubsurfaceColor{ 1.0f, 0.8f, 0.7f };
         float SubsurfaceRadius = 1.0f;
+        std::string SubsurfaceProfilePath;
+        uint32_t SubsurfaceProfileIndex = 0u;
+        float SubsurfaceOpacity = 1.0f;
+        float SubsurfaceThickness = 0.06f;
+        MaterialShadingModel ShadingModelUE = MaterialShadingModel::DefaultLit;
         bool AbsorptionEnabled = false;
         glm::vec3 AbsorptionColor{ 0.0f };
         float Dispersion = 0.0f;

@@ -199,6 +199,7 @@ struct MaterialSurface {
     float SpecularAAStrength;
     float PixelDepthOffset;
     uint ShadingModelID;
+    uint SubsurfaceProfileIndex;
 };
 
 static float3 g_KiteGraphWorldNormal = float3(0.0, 1.0, 0.0);
@@ -887,7 +888,10 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
                 gbufferFlags |= KITE_VIS_GBUFFER_FLAG_DISABLE_MICRO_SHADOW;
             }
         } else if (shadingModelID == KITE_VIS_SHADING_MODEL_SUBSURFACE_PROFILE) {
-            gb3 = float4(0.0, saturate(max(surf.SubsurfaceRadius, 0.5)), 0.5, 0.5);
+            uint profIdx = (surf.SubsurfaceProfileIndex > 0u)
+                ? min(surf.SubsurfaceProfileIndex, 63u)
+                : uint(clamp(round(mat.SheenAndSSS.x), 0.0, 63.0));
+            gb3 = float4(float(profIdx), saturate(surf.Opacity), 0.5, clamp(surf.Thickness, 0.0, 1.0));
         } else if (shadingModelID == KITE_VIS_SHADING_MODEL_EYE) {
             gb3 = float4(KiteOctEncodeNormal(N), 1.0, 0.25);
         } else if (shadingModelID == KITE_VIS_SHADING_MODEL_HAIR) {

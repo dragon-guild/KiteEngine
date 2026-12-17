@@ -721,6 +721,16 @@ namespace Kite::Passes {
             in.OutReflectionEnvironment = b.ReflectionEnvironmentTex;
             in.OutReflectionResponse = b.ReflectionResponseTex;
         }
+        if (fs.UseSSS &&
+            b.SubsurfaceDiffuseTex && b.SubsurfaceDiffuseTex->IsValid() && b.SubsurfaceDiffuseTex->GetUAV() != nullptr &&
+            b.SubsurfaceControlTex && b.SubsurfaceControlTex->IsValid() && b.SubsurfaceControlTex->GetUAV() != nullptr &&
+            b.SubsurfaceCrispTex && b.SubsurfaceCrispTex->IsValid() && b.SubsurfaceCrispTex->GetUAV() != nullptr) {
+            in.ResolveConstants.ConfigParams.y |= kVisResolveFlagWriteSSSOutputs;
+            in.OutSubsurfaceDiffuse = b.SubsurfaceDiffuseTex;
+            in.OutSubsurfaceControl = b.SubsurfaceControlTex;
+            in.OutSubsurfaceCrisp = b.SubsurfaceCrispTex;
+        }
+        in.SubsurfaceProfileAtlasSRV = fs.SubsurfaceProfileAtlasSRV;
 
         in.SceneCBV = fs.ForwardPass->GetSceneConstantBuffer().GetCBV();
         in.MultiLightCBV = fs.ForwardPass->GetLightBuffer().GetCBV();

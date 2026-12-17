@@ -4,6 +4,11 @@
 #include "KiteDepthCommon.hlsli"
 #include "SurfaceNormalCommon.hlsli"
 #include "ShadingModels.hlsli"
+#include "SubsurfaceProfileCommon.hlsli"
+
+#if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
+Texture2D<float4> u_SubsurfaceProfileAtlas : register(t17, space4);
+#endif
 
 // Canonical shared forward PBR surface lighting kernel for both built-in materials
 // (ForwardPBR.hlsl) and authored Material Graph shaders (MaterialSurface.hlsl).
@@ -87,6 +92,7 @@ struct MaterialSurface {
     float SpecularAAStrength;
     float PixelDepthOffset;
     uint ShadingModelID;
+    uint SubsurfaceProfileIndex;
 };
 
 struct ForwardSurfaceEval {
@@ -338,6 +344,15 @@ struct KiteLocalLightEvalContext {
     uint   LightChannelMask;
     float4 RTShadowMask;
     uint4  RTShadowMeta;
+    bool   IsSubsurfaceProfile;
+    float  SkinRoughness0;
+    float  SkinRoughness1;
+    float  SkinLobeMix;
+    float3 SkinComp0;
+    float3 SkinComp1;
+    float3 SkinTransBase;
+    float  SkinNormalScale;
+    float  SkinScatterG;
 #ifdef KITE_VSM_ENABLED
     float3 VSMdPdx;
     float3 VSMdPdy;
@@ -486,6 +501,8 @@ void KiteAccumulatePointOrDir(
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
     if (ctx.HasSSS)
         diffLo += EvaluateDirectSubsurfaceDiffuse(ctx.N, ctx.V, L, ctx.Metallic, ctx.SSSTint, ctx.SSSGain) * radiance;
+    [branch] if (ctx.IsSubsurfaceProfile)
+        diffLo += KiteEvaluateSubsurfaceProfileTransmissionFast(ctx.N, ctx.V, L, ctx.SkinTransBase, ctx.SkinNormalScale, ctx.SkinScatterG) * radiance;
     if (ctx.IsTwoSidedFoliage)
         diffLo += KiteEvaluateTwoSidedFoliageTransmission(ctx.N, ctx.V, L, ctx.FoliageTint) * radiance;
 #endif
@@ -512,6 +529,12 @@ void KiteAccumulatePointOrDir(
     float3 pointDiff = diffuse * NdotL_Diff;
     float3 pointSpec = specular * NdotL;
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
+    [branch] if (ctx.IsSubsurfaceProfile) {
+        pointSpec = KiteEvaluateSkinDualLobeDirectSpec(
+            ctx.N, ctx.V, L, ctx.F0,
+            ctx.SkinRoughness0, ctx.SkinRoughness1, ctx.SkinLobeMix,
+            ctx.SkinComp0, ctx.SkinComp1, ctx.SpecularToggle);
+    }
     ApplyClearcoatSplit(pointDiff, pointSpec, ctx.N, ctx.V, L, NdotL, ctx.CoatStrength, ctx.CoatRoughness, ctx.SpecularToggle, ctx.CoatEnergyComp, ctx.CoatReflectance);
     ApplyCharlieSheenDirectSplit(pointDiff, pointSpec, ctx.N, H, NdotL, ctx.NdotV, ctx.SheenColor, ctx.SheenRoughness, ctx.SpecularToggle);
 #endif
@@ -586,6 +609,8 @@ void KiteAccumulateSpotLight(
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
     if (ctx.HasSSS)
         diffLo += EvaluateDirectSubsurfaceDiffuse(ctx.N, ctx.V, L, ctx.Metallic, ctx.SSSTint, ctx.SSSGain) * radiance;
+    [branch] if (ctx.IsSubsurfaceProfile)
+        diffLo += KiteEvaluateSubsurfaceProfileTransmissionFast(ctx.N, ctx.V, L, ctx.SkinTransBase, ctx.SkinNormalScale, ctx.SkinScatterG) * radiance;
     if (ctx.IsTwoSidedFoliage)
         diffLo += KiteEvaluateTwoSidedFoliageTransmission(ctx.N, ctx.V, L, ctx.FoliageTint) * radiance;
 #endif
@@ -612,6 +637,12 @@ void KiteAccumulateSpotLight(
     float3 spotDiff = diffuse * NdotL;
     float3 spotSpec = specular * NdotL;
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
+    [branch] if (ctx.IsSubsurfaceProfile) {
+        spotSpec = KiteEvaluateSkinDualLobeDirectSpec(
+            ctx.N, ctx.V, L, ctx.F0,
+            ctx.SkinRoughness0, ctx.SkinRoughness1, ctx.SkinLobeMix,
+            ctx.SkinComp0, ctx.SkinComp1, ctx.SpecularToggle);
+    }
     ApplyClearcoatSplit(spotDiff, spotSpec, ctx.N, ctx.V, L, NdotL, ctx.CoatStrength, ctx.CoatRoughness, ctx.SpecularToggle, ctx.CoatEnergyComp, ctx.CoatReflectance);
     ApplyCharlieSheenDirectSplit(spotDiff, spotSpec, ctx.N, H, NdotL, ctx.NdotV, ctx.SheenColor, ctx.SheenRoughness, ctx.SpecularToggle);
 #endif
@@ -629,6 +660,9 @@ void KiteAccumulateRectLight(
     inout float3 diffLo,
     inout float3 specLo) {
     if (!KiteLightChannelMatches(ctx.LightChannelMask, lightMask)) return;
+    float rectRough = ctx.IsSubsurfaceProfile
+        ? lerp(ctx.SkinRoughness0, ctx.SkinRoughness1, ctx.SkinLobeMix)
+        : ctx.Roughness;
     LTCAreaLightResult ltc = EvaluateLTCAreaLightTerms(
         rLight.PositionAndWidth,
         rLight.DirectionAndHeight,
@@ -639,7 +673,7 @@ void KiteAccumulateRectLight(
         ctx.V,
         ctx.Albedo,
         ctx.Metallic,
-        ctx.Roughness,
+        rectRough,
         ctx.F0,
         LOCAL_INTENSITY_SCALE);
     if (ltc.RangeAttenuation <= 0.0) return;
@@ -661,13 +695,16 @@ void KiteAccumulateRectLight(
 
     float3 areaDiff = ltc.DiffuseLighting;
     float3 areaSpecular = ltc.SpecularLighting;
-    if (abs(ctx.Anisotropy) > 0.00001) {
+    float3 areaSpec = areaSpecular * ctx.SpecularToggle * ctx.GGXEnergyComp;
+    if (ctx.IsSubsurfaceProfile) {
+        areaSpec = areaSpecular * ctx.SpecularToggle * lerp(ctx.SkinComp0, ctx.SkinComp1, ctx.SkinLobeMix);
+    } else if (abs(ctx.Anisotropy) > 0.00001) {
         float3 anisotropicSpecular = EvaluateAnisotropicAreaSpecular(rLight, ctx.WorldPos, ctx.N, ctx.V,
             ctx.Tangent, ctx.Bitangent, ctx.Roughness, ctx.Anisotropy, ctx.F0, ltc.DiffuseFormFactor);
         float anisotropyBlend = smoothstep(0.0, 0.1, abs(ctx.Anisotropy));
         areaSpecular = lerp(areaSpecular, anisotropicSpecular, anisotropyBlend * anisotropyBlend);
+        areaSpec = areaSpecular * ctx.SpecularToggle * ctx.GGXEnergyComp;
     }
-    float3 areaSpec = areaSpecular * ctx.SpecularToggle * ctx.GGXEnergyComp;
     float coat = ctx.CoatStrength * ctx.SpecularToggle;
     if (coat > 0.0) {
         LTCAreaLightResult coatLTC = EvaluateLTCAreaLightTerms(
@@ -818,7 +855,22 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         coatStrength = 0.0;
         sheenRoughnessEff = -1.0;
         isTwoSidedFoliage = true;
+    } else if (surface.ShadingModelID == 6u) {
+        coatStrength = 0.0;
+        sheenRoughnessEff = -1.0;
+        isTwoSidedFoliage = false;
     }
+    const bool isSubsurfaceProfile = (input.IsOpaqueSurface && surface.ShadingModelID == 6u);
+    float skinR0 = roughness;
+    float skinR1 = roughness;
+    float skinLobeMix = 0.0;
+    float2 skinDFG0 = ggxDFG;
+    float2 skinDFG1 = ggxDFG;
+    float3 skinComp0 = ggxEnergyCompensation;
+    float3 skinComp1 = ggxEnergyCompensation;
+    float3 skinTransBase = float3(0.0, 0.0, 0.0);
+    float skinNormalScale = 0.08;
+    float skinScatterG = 0.55;
     float coatEnergyComp = 1.0;
     float coatReflectance = 0.0;
     if (coatStrength > 0.0) {
@@ -843,10 +895,27 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     }
     float3 diffLo = float3(0.0, 0.0, 0.0);
     float3 specLo = float3(0.0, 0.0, 0.0);
-    const bool hasSSS = (input.IsOpaqueSurface && surface.SubsurfaceRadius > 0.001);
+    const bool hasSSS = (input.IsOpaqueSurface && !isSubsurfaceProfile && surface.SubsurfaceRadius > 0.001);
     const float sssGain = hasSSS ? min(surface.SubsurfaceRadius, 1.0) * 0.25 : 0.0;
     const float3 sssTint = saturate(surface.SubsurfaceColor);
     const float3 foliageTint = (dot(sssTint, float3(1.0, 1.0, 1.0)) > 1e-4) ? sssTint : (albedo.rgb * 0.75);
+    const float sssOpacity = saturate(input.Alpha);
+    const float sssThickness = surface.Thickness;
+#if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
+    [branch] if (isSubsurfaceProfile) {
+        KiteSubsurfaceProfileData ssp = KiteLoadSubsurfaceProfile(u_SubsurfaceProfileAtlas, surface.SubsurfaceProfileIndex);
+        KiteResolveSkinDualSpecLobes(roughness, ssp, -1.0, skinR0, skinR1, skinLobeMix);
+        skinDFG0 = u_BRDFLUT.SampleLevel(u_EnvironmentSampler, float2(NdotV, skinR0), 0.0).rg;
+        float e0 = clamp((isfinite(skinDFG0.x + skinDFG0.y) && (skinDFG0.x + skinDFG0.y) > 0.0) ? (skinDFG0.x + skinDFG0.y) : 1.0, 0.05, 1.0);
+        skinDFG1 = u_BRDFLUT.SampleLevel(u_EnvironmentSampler, float2(NdotV, skinR1), 0.0).rg;
+        float e1 = clamp((isfinite(skinDFG1.x + skinDFG1.y) && (skinDFG1.x + skinDFG1.y) > 0.0) ? (skinDFG1.x + skinDFG1.y) : 1.0, 0.05, 1.0);
+        skinComp0 = KiteComputeGGXEnergyCompensation(F0, e0, enableGGXEnergyComp);
+        skinComp1 = KiteComputeGGXEnergyCompensation(F0, e1, enableGGXEnergyComp);
+        skinTransBase = KiteComputeSubsurfaceProfileTransBase(albedo.rgb, metallic, sssOpacity, sssThickness, ssp);
+        skinNormalScale = ssp.NormalScale;
+        skinScatterG = ssp.ScatteringDistribution;
+    }
+#endif
 
     // 6. Primary Directional Sun Light (Physical Illuminance in Lux)
 #ifdef KITE_VSM_ENABLED
@@ -894,6 +963,8 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
     if (sunChannelMatch && hasSSS)
         diffLo += EvaluateDirectSubsurfaceDiffuse(N, V, sunDir, metallic, sssTint, sssGain) * sunRadiance;
+    [branch] if (sunChannelMatch && isSubsurfaceProfile)
+        diffLo += KiteEvaluateSubsurfaceProfileTransmissionFast(N, V, sunDir, skinTransBase, skinNormalScale, skinScatterG) * sunRadiance;
     if (sunChannelMatch && isTwoSidedFoliage)
         diffLo += KiteEvaluateTwoSidedFoliageTransmission(N, V, sunDir, foliageTint) * sunRadiance;
 #endif
@@ -921,6 +992,10 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         float3 sunDiff = diffuse * NdotL_Sun_Diff;
         float3 sunSpec = specular * NdotL_Sun;
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
+        [branch] if (isSubsurfaceProfile) {
+            sunSpec = KiteEvaluateSkinDualLobeDirectSpec(
+                N, V, sunDir, F0, skinR0, skinR1, skinLobeMix, skinComp0, skinComp1, specularToggle);
+        }
         ApplyClearcoatSplit(sunDiff, sunSpec, N, V, sunDir, NdotL_Sun, coatStrength, coatRoughness, specularToggle, coatEnergyComp, coatReflectance);
         ApplyCharlieSheenDirectSplit(sunDiff, sunSpec, N, H, NdotL_Sun, NdotV, surface.SheenColor, sheenRoughnessEff, specularToggle);
 #endif
@@ -961,6 +1036,15 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     localCtx.LightChannelMask = input.LightChannelMask;
     localCtx.RTShadowMask = rtShadowMask;
     localCtx.RTShadowMeta = rtShadowMeta;
+    localCtx.IsSubsurfaceProfile = isSubsurfaceProfile;
+    localCtx.SkinRoughness0 = skinR0;
+    localCtx.SkinRoughness1 = skinR1;
+    localCtx.SkinLobeMix = skinLobeMix;
+    localCtx.SkinComp0 = skinComp0;
+    localCtx.SkinComp1 = skinComp1;
+    localCtx.SkinTransBase = skinTransBase;
+    localCtx.SkinNormalScale = skinNormalScale;
+    localCtx.SkinScatterG = skinScatterG;
 #ifdef KITE_VSM_ENABLED
     localCtx.VSMdPdx = vsmDPdx;
     localCtx.VSMdPdy = vsmDPdy;
@@ -1108,6 +1192,16 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         float3 prefilteredColor = envBlend.BlendedEnvColor;
 
         specularAmbient = prefilteredColor * specIBLWeight;
+        [branch] if (isSubsurfaceProfile) {
+            float3 sW0 = min((F0 * skinDFG0.x + skinDFG0.y) * skinComp0, float3(1.0, 1.0, 1.0));
+            float3 sW1 = min((F0 * skinDFG1.x + skinDFG1.y) * skinComp1, float3(1.0, 1.0, 1.0));
+            float3 skyP0 = u_PrefilterMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(R), skinR0 * MAX_REFLECTION_LOD).rgb * envIntensity;
+            float3 skyP1 = u_PrefilterMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(R), skinR1 * MAX_REFLECTION_LOD).rgb * envIntensity;
+            float3 env0 = lerp(skyP0, envBlend.ProbeColor, envBlend.ProbeCoverage);
+            float3 env1 = lerp(skyP1, envBlend.ProbeColor, envBlend.ProbeCoverage);
+            specularAmbient = lerp(env0 * sW0, env1 * sW1, skinLobeMix);
+            specIBLWeight = lerp(sW0, sW1, skinLobeMix);
+        }
 
         float coatLayerF = (coatStrength > 0.0) ? saturate(coatStrength * coatReflectance) : 0.0;
         float coatSpecAO = (coatStrength > 0.0) ? ComputeSpecularOcclusion(NdotV, ao, coatRoughness) : specAO;
@@ -1128,6 +1222,22 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         float3 probeSpec = envBlend.ProbeColor * (ambientF * envBRDF.x + envBRDF.y) * ggxEnergyCompensation * envToggle;
         specularAmbient = lerp(analyticalSpec, probeSpec, envBlend.ProbeCoverage) * specAO;
         reflectionResponse = (ambientF * envBRDF.x + envBRDF.y) * ggxEnergyCompensation * envToggle * specAO;
+        [branch] if (isSubsurfaceProfile) {
+            float3 f0Env = FresnelSchlickRoughness(NdotV, F0, skinR0);
+            float3 f1Env = FresnelSchlickRoughness(NdotV, F0, skinR1);
+            float3 a0 = ambientColor * f0Env * (1.0 - skinR0 * 0.5) * envToggle * skinComp0 * (1.0 - saturate(u_LightReserved[0].z)) * envIntensity;
+            float3 a1 = ambientColor * f1Env * (1.0 - skinR1 * 0.5) * envToggle * skinComp1 * (1.0 - saturate(u_LightReserved[0].z)) * envIntensity;
+            float3 p0 = envBlend.ProbeColor * (F0 * skinDFG0.x + skinDFG0.y) * skinComp0 * envToggle;
+            float3 p1 = envBlend.ProbeColor * (F0 * skinDFG1.x + skinDFG1.y) * skinComp1 * envToggle;
+            float ao0 = ComputeSpecularOcclusion(NdotV, ao, skinR0);
+            float ao1 = ComputeSpecularOcclusion(NdotV, ao, skinR1);
+            specularAmbient = lerp(lerp(a0, p0, envBlend.ProbeCoverage) * ao0,
+                                   lerp(a1, p1, envBlend.ProbeCoverage) * ao1,
+                                   skinLobeMix);
+            reflectionResponse = lerp((F0 * skinDFG0.x + skinDFG0.y) * skinComp0 * ao0,
+                                      (F0 * skinDFG1.x + skinDFG1.y) * skinComp1 * ao1,
+                                      skinLobeMix) * envToggle;
+        }
         if (coatStrength > 0.0 && envBlend.ProbeCoverage > 0.0) {
             float coatF = coatStrength * (0.04 + 0.96 * pow(1.0 - NdotV, 5.0));
             float coatSpecAO = ComputeSpecularOcclusion(NdotV, ao, coatRoughness);
@@ -1160,7 +1270,10 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float3 diffuseTotal = clamp(diffuseAmbient + diffLo, 0.0, 65000.0);
     float3 crispSpecEmissive = clamp(specularAmbient + specLo + emissive, 0.0, 65000.0);
     float3 color = ambient + Lo + emissive;
-    float4 controlSSS = hasSSS ? float4(sssTint, clamp(surface.SubsurfaceRadius, 0.01, 16.0)) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 controlSSS = isSubsurfaceProfile
+        ? KitePackSubsurfaceProfileControl(surface.SubsurfaceProfileIndex, sssOpacity, skinLobeMix)
+        : (hasSSS ? float4(sssTint, clamp(surface.SubsurfaceRadius, 0.01, 16.0)) : float4(0.0, 0.0, 0.0, 0.0));
+    const bool emitSSSOutputs = hasSSS || isSubsurfaceProfile;
     color = clamp(color, 0.0, 65000.0);
 
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
@@ -1209,7 +1322,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         reflectionResponse,
         roughness,
         envToggle,
-        hasSSS ? diffuseTotal : float3(0.0, 0.0, 0.0),
+        emitSSSOutputs ? diffuseTotal : float3(0.0, 0.0, 0.0),
         controlSSS,
         crispSpecEmissive);
 }

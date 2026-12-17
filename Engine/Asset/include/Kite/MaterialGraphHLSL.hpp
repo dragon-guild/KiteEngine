@@ -57,6 +57,8 @@ namespace Kite {
 
     struct MaterialHLSLSource {
         std::string SurfaceType = "Opaque";
+        std::string ShadingModel = "DefaultLit";
+        std::string SubsurfaceProfilePath;
         std::string Declarations;
         std::string SurfaceFunction;
         std::string WPOFunction;
@@ -164,6 +166,8 @@ namespace Kite {
     struct DecalMaterialExtractedDesc {
         bool IsGraph = false;
         std::string SurfaceType = "Opaque";
+        std::string ShadingModel = "DefaultLit";
+        std::string SubsurfaceProfilePath;
         glm::vec4 BaseColor{ 1.0f, 1.0f, 1.0f, 1.0f };
         glm::vec3 EmissionColor{ 0.0f, 0.0f, 0.0f };
         float EmissionIntensity = 0.0f;

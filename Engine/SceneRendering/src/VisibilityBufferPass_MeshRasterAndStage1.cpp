@@ -298,7 +298,8 @@ namespace Kite {
             (inputs.DecalCorrespondenceHash && inputs.DecalCorrespondenceHash->IsValid()) ? inputs.DecalCorrespondenceHash->GetSRV() : m_FallbackUIntSRV.GetSRV(),
             inputs.DecalDBufferBaseColorSRV ? inputs.DecalDBufferBaseColorSRV : transparentBlack->GetSRV(),
             inputs.DecalDBufferNormalSRV ? inputs.DecalDBufferNormalSRV : transparentBlack->GetSRV(),
-            inputs.DecalDBufferRoughMetalSRV ? inputs.DecalDBufferRoughMetalSRV : transparentBlack->GetSRV()
+            inputs.DecalDBufferRoughMetalSRV ? inputs.DecalDBufferRoughMetalSRV : transparentBlack->GetSRV(),
+            inputs.SubsurfaceProfileAtlasSRV ? inputs.SubsurfaceProfileAtlasSRV : white->GetSRV()
         };
         for (const nri::Descriptor* d : readDescs) {
             if (d) ok = ok && graph.DeclareRead(passName, d);

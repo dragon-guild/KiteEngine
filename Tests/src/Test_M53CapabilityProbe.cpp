@@ -290,38 +290,42 @@ namespace {
             });
         }
 
-        // 11. Shading models (SubsurfaceProfile, Eye, Hair, ThinTranslucent, SingleLayerWater; FromExpression in S11)
+        // 11. Shading models (Eye, Hair, ThinTranslucent, SingleLayerWater; FromExpression in S11, SubsurfaceProfile in S12)
         {
-            const bool fromExprMapped =
-                (StringToMaterialShadingModel("FromExpression") == MaterialShadingModel::FromExpression);
+            const bool implementedS11S12 =
+                (StringToMaterialShadingModel("FromExpression") == MaterialShadingModel::FromExpression) &&
+                (StringToMaterialShadingModel("SubsurfaceProfile") == MaterialShadingModel::SubsurfaceProfile);
             const bool remainingMissing =
-                (StringToMaterialShadingModel("SubsurfaceProfile") == MaterialShadingModel::DefaultLit) &&
                 (StringToMaterialShadingModel("Eye") == MaterialShadingModel::DefaultLit) &&
                 (StringToMaterialShadingModel("Hair") == MaterialShadingModel::DefaultLit) &&
                 (StringToMaterialShadingModel("ThinTranslucent") == MaterialShadingModel::DefaultLit) &&
                 (StringToMaterialShadingModel("SingleLayerWater") == MaterialShadingModel::DefaultLit);
-            const bool partialOk = fromExprMapped && remainingMissing;
+            const bool partialOk = implementedS11S12 && remainingMissing;
             if (!partialOk) allValid = false;
             probes.push_back({
                 "shading_models_character_water_thin",
                 partialOk ? "partial" : "confirmed_gap",
-                "S12",
+                "S13",
                 partialOk
-                    ? "FromExpression implemented in S11 (Schema v2 + PBRMasterOutput.ShadingModel + ShadingModelId node); SubsurfaceProfile, Eye, Hair, ThinTranslucent, SingleLayerWater remain pending for S12-S15"
-                    : "Shading model mapping drifted from expected S11 partial state"
+                    ? "FromExpression (S11) and SubsurfaceProfile (S12) implemented; Eye, Hair, ThinTranslucent, SingleLayerWater remain pending for S13-S15"
+                    : "Shading model mapping drifted from expected S12 partial state"
             });
         }
 
         // 12. SubsurfaceProfile AssetKind
         {
             const std::string assetDsl = ReadRepoFile("Engine/Asset/include/Kite/AssetDSL.hpp");
-            const bool missingProfileKind = assetDsl.find("SubsurfaceProfile") == std::string::npos;
-            if (!missingProfileKind) allValid = false;
+            const bool hasProfileKind =
+                (assetDsl.find("SubsurfaceProfile") != std::string::npos) &&
+                (AssetDSL::StringToAssetKind("SubsurfaceProfile") == AssetKind::SubsurfaceProfile);
+            if (!hasProfileKind) allValid = false;
             probes.push_back({
                 "subsurface_profile_asset_kind",
-                missingProfileKind ? "confirmed_gap" : "already_present",
+                hasProfileKind ? "already_present" : "confirmed_gap",
                 "S12",
-                "AssetKind enum does not yet declare SubsurfaceProfile"
+                hasProfileKind
+                    ? "AssetKind::SubsurfaceProfile, SubsurfaceProfileCodec, 64x4 atlas, Burley SSS pass, dual-lobe skin, and M_Skin implemented in S12"
+                    : "AssetKind enum does not yet declare SubsurfaceProfile"
             });
         }
 

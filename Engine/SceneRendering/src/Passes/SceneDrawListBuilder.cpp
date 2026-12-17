@@ -1,6 +1,7 @@
 #include "SceneDrawListBuilderInternal.hpp"
 #include <Kite/MeshCulling.hpp>
 #include <Kite/Profiler.hpp>
+#include <Kite/SubsurfaceProfileAtlas.hpp>
 #include <array>
 #include <cmath>
 #include <iostream>
@@ -353,7 +354,8 @@ namespace Kite::Passes {
                                            std::string* outFailureDiagnostic,
                                            const RenderViewOverrides* overrides,
                                            const SkinningFrameData* skinning,
-                                           bool captureActive) {
+                                           bool captureActive,
+                                           SubsurfaceProfileAtlas* subsurfaceProfiles) {
         KITE_PROFILE_SCOPE_CAT("DrawList::BuildQueues", "Render");
         outList.OpaqueQueue.clear();
         outList.TransparentQueue.clear();
@@ -489,6 +491,17 @@ namespace Kite::Passes {
             } else {
                 item.Surface = MaterialResolver::Resolve(sourceMat);
             }
+            auto applySubsurfaceProfileSlot = [&](uint32_t slotIdx) {
+                item.Surface.SubsurfaceProfileIndex = slotIdx;
+                if (slotIdx > 0u && item.SubsurfaceObjectKey > 0.0f) {
+                    const float clampedBase = std::fmod(std::floor(item.SubsurfaceObjectKey), 262144.0f);
+                    item.SubsurfaceObjectKey = clampedBase + static_cast<float>(slotIdx & 0x3Fu) / 64.0f;
+                }
+            };
+            if (subsurfaceProfiles &&
+                (item.Surface.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile || !sourceMat.SubsurfaceProfilePath.empty())) {
+                applySubsurfaceProfileSlot(subsurfaceProfiles->ResolveOrRegisterPath(sourceMat.SubsurfaceProfilePath));
+            }
             item.BaseSurfaceGeneration = item.Surface.Generation;
             if (!item.Surface.Valid) {
                 m_MaterialDiagnostics[entityID] = item.Surface.Diagnostic;
@@ -595,7 +608,18 @@ namespace Kite::Passes {
                                 generation.Program.BindlessGraph.UsesSubsurface;
                             if (!graphUsesSubsurface) {
                                 item.SubsurfaceObjectKey = 0.0f;
+                            } else if (subsurfaceProfiles) {
+                                const std::string_view effectiveProfilePath = !sourceMat.SubsurfaceProfilePath.empty()
+                                    ? std::string_view(sourceMat.SubsurfaceProfilePath)
+                                    : std::string_view(generation.Program.Graph.SubsurfaceProfilePath);
+                                if (!effectiveProfilePath.empty() ||
+                                    StringToMaterialShadingModel(generation.Program.Graph.ShadingModel) == MaterialShadingModel::SubsurfaceProfile ||
+                                    StringToMaterialShadingModel(generation.Program.Graph.ShadingModel) == MaterialShadingModel::FromExpression ||
+                                    sourceMat.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile) {
+                                    applySubsurfaceProfileSlot(subsurfaceProfiles->ResolveOrRegisterPath(effectiveProfilePath));
+                                }
                             }
+                            const uint32_t resolvedSubsurfaceProfileSlot = item.Surface.SubsurfaceProfileIndex;
 
                             const FrameScratch::GraphTemplateKey tmplKey{
                                 generation.ID,
@@ -655,6 +679,11 @@ namespace Kite::Passes {
                                 if (allPatchable) {
                                     const auto& tmpl = tmplIt->second;
                                     item.Surface = tmpl.Surface;
+                                    if (sourceMat.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile &&
+                                        item.Surface.ShadingModelUE == MaterialShadingModel::DefaultLit) {
+                                        item.Surface.ShadingModelUE = MaterialShadingModel::SubsurfaceProfile;
+                                    }
+                                    item.Surface.SubsurfaceProfileIndex = resolvedSubsurfaceProfileSlot;
                                     item.PackedConstants = tmpl.PackedConstants;
                                     item.TextureRequests = tmpl.TextureRequests;
                                     if (worldMat != tmpl.WorldMat) {

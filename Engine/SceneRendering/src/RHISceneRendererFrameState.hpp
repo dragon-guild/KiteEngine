@@ -131,6 +131,7 @@ namespace Kite {
 
         MaterialTextureCache* MaterialTextures = nullptr;
         LightTextureCache* LightTextures = nullptr;
+        nri::Descriptor* SubsurfaceProfileAtlasSRV = nullptr;
         LightingService* LightingSvc = nullptr;
         ReflectionService* ReflectionSvc = nullptr;
         LightingFrame* OutLightingFrame = nullptr;

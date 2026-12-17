@@ -3,6 +3,7 @@
 
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialInstance.hpp>
+#include <Kite/SubsurfaceProfile.hpp>
 #include <glm/glm.hpp>
 #include <string>
 #include <string_view>
@@ -43,6 +44,7 @@ namespace Kite {
         static constexpr const char* kGlassRefraction = "builtin://materials/M_GlassRefraction";
         static constexpr const char* kFoliage = "builtin://materials/M_Foliage";
         static constexpr const char* kDecal = "builtin://materials/M_Decal";
+        static constexpr const char* kSkin = "builtin://materials/M_Skin";
         // Internal terrain master graph bound when Terrain layers use authored textures without a custom MaterialPath.
         // Intentionally outside kBuiltinPrefix / ListBuiltinPaths() so user master-material catalogs stay unchanged.
         static constexpr const char* kTerrainSplat = "builtin://terrain/M_TerrainSplat";
@@ -50,6 +52,7 @@ namespace Kite {
         KITE_API static bool IsBuiltinPath(std::string_view path);
         KITE_API static const MaterialGraphDocument* FindBuiltin(std::string_view path);
         KITE_API static std::vector<std::string> ListBuiltinPaths();
+        KITE_API static std::vector<std::string> ListAllBuiltinPaths();
 
         KITE_API static bool MigrateLegacyMaterialToInstance(
             const std::string& instanceName,

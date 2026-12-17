@@ -6,6 +6,7 @@
 // =============================================================================
 
 #include "KiteDepthCommon.hlsli"
+#include "SubsurfaceProfileCommon.hlsli"
 
 cbuffer SSSConstants : register(b0, space0) {
     float4x4 u_InvProjection;       // 64 bytes
@@ -21,6 +22,7 @@ Texture2D        u_NormalTex        : register(t2, space1);
 Texture2D        u_ControlTex       : register(t3, space1);
 Texture2D        u_SceneColorTex    : register(t4, space1);
 Texture2D        u_CrispTex         : register(t5, space1);
+Texture2D<float4> u_ProfileAtlasTex : register(t6, space1);
 SamplerState     u_LinearSampler    : register(s0, space1);
 SamplerState     u_PointSampler     : register(s1, space1);
 
@@ -143,6 +145,158 @@ float3 EvaluateSeparableSSS(float2 uv, float4 centerControl, float4 centerSample
     return accumColor / max(accumWeight, float3(1e-4, 1e-4, 1e-4));
 }
 
+float ComputeProfileBoundaryWeight(
+    float centerDepth,
+    float3 centerNormal,
+    uint centerProfileIdx,
+    float maxDistMeters,
+    float sampleDepth,
+    float3 sampleNormal,
+    float4 sampleControl) {
+    if (!KiteIsSubsurfaceProfileControl(sampleControl)) {
+        return 0.0;
+    }
+    if (KiteDecodeSubsurfaceProfileIndexFromControl(sampleControl) != centerProfileIdx) {
+        return 0.0;
+    }
+    float depthDelta = abs(centerDepth - sampleDepth);
+    float maxAllowedDepthStep = max(maxDistMeters * 2.5, 0.05);
+    if (depthDelta > maxAllowedDepthStep) {
+        return 0.0;
+    }
+    float depthWeight = exp(-depthDelta * (3.0 / maxAllowedDepthStep));
+
+    float ndot = dot(centerNormal, sampleNormal);
+    float normalMinDot = u_SSSParams.z;
+    if (ndot < normalMinDot) {
+        return 0.0;
+    }
+    float normalWeight = pow(saturate((ndot - normalMinDot) / max(1.0 - normalMinDot, 1e-4)), 2.0);
+    return depthWeight * normalWeight;
+}
+
+float3 EvaluateBurleySubsurfaceProfile(float2 uv, float4 centerControl, float4 centerSample, out float3 outSubsurfaceColor) {
+    outSubsurfaceColor = float3(1.0, 1.0, 1.0);
+    float3 centerDiffuse = centerSample.rgb;
+    float sssOpacity = saturate(centerControl.r);
+    if (sssOpacity <= 0.001) {
+        return centerDiffuse;
+    }
+
+    uint centerProfileIdx = KiteDecodeSubsurfaceProfileIndexFromControl(centerControl);
+    KiteSubsurfaceProfileData profile = KiteLoadSubsurfaceProfile(u_ProfileAtlasTex, centerProfileIdx);
+    outSubsurfaceColor = profile.SubsurfaceColor;
+    if (!profile.EnableBurley) {
+        return centerDiffuse;
+    }
+
+    float centerRawDepth = u_DepthTex.SampleLevel(u_PointSampler, uv, 0.0);
+    if (KiteIsSkyDepth(centerRawDepth)) {
+        return centerDiffuse;
+    }
+    float centerDepth = LinearizeViewDepth(centerRawDepth);
+    float3 centerNormal = SafeNormalizeNormal(u_NormalTex.SampleLevel(u_PointSampler, uv, 0.0).xyz);
+
+    float projectionW = (u_Reserved[0].x > 0.5) ? max(centerDepth, 0.1) : 1.0;
+    float axisTexel = dot(abs(u_DirectionAndProj.xy), u_ScreenSize.zw);
+    float uvPerMeter = u_DirectionAndProj.z / projectionW;
+    if (uvPerMeter <= 1e-6) {
+        return centerDiffuse;
+    }
+
+    float3 dRGB = max(profile.MeanFreePathColor * profile.MeanFreePathMeters, float3(1e-4, 1e-4, 1e-4));
+    float dMax = max(dRGB.r, max(dRGB.g, dRGB.b));
+    float maxUvRadius = max(u_SSSParams.x, 0.40) * min(u_ScreenSize.x, u_ScreenSize.y) * axisTexel;
+    float maxSupportMeters = min(8.0 * dMax, maxUvRadius / uvPerMeter);
+    if (maxSupportMeters * uvPerMeter <= axisTexel * 0.25) {
+        return centerDiffuse;
+    }
+
+    // 9-tap quadratic-spaced Christensen-Burley separable diffusion (normalized 1D CDF intervals)
+    static const int kHalfTaps = 4;
+    float prevMid = 0.5 * (1.0 / (float(kHalfTaps) * float(kHalfTaps))) * maxSupportMeters;
+    float3 invD = 1.0 / max(dRGB, float3(1e-5, 1e-5, 1e-5));
+    float3 invD3 = invD * (1.0 / 3.0);
+    float3 prevE1 = exp(-prevMid * invD);
+    float3 prevE2 = exp(-prevMid * invD3);
+    float3 centerW = 2.0 * (0.125 * (1.0 - prevE1) + 0.375 * (1.0 - prevE2));
+
+    float maxAllowedDepthStep = max(dMax * 2.5, 0.05);
+    float invMaxDepthStep = 3.0 / maxAllowedDepthStep;
+    float normalMinDot = u_SSSParams.z;
+    float invNormalSpan = 1.0 / max(1.0 - normalMinDot, 1e-4);
+
+    float3 accumColor = centerDiffuse * centerW;
+    float3 accumWeight = centerW;
+    float3 missedWeight = float3(0.0, 0.0, 0.0);
+
+    [unroll]
+    for (int k = 1; k <= kHalfTaps; ++k) {
+        float tCurr = float(k) / float(kHalfTaps);
+        float rCurr = (tCurr * tCurr) * maxSupportMeters;
+        float rNext = (k < kHalfTaps)
+            ? ((float(k + 1) / float(kHalfTaps)) * (float(k + 1) / float(kHalfTaps))) * maxSupportMeters
+            : maxSupportMeters;
+        float midNext = (k < kHalfTaps) ? (0.5 * (rCurr + rNext)) : maxSupportMeters;
+        float3 nextE1 = exp(-midNext * invD);
+        float3 nextE2 = exp(-midNext * invD3);
+        float3 intervalW = 0.125 * (prevE1 - nextE1) + 0.375 * (prevE2 - nextE2);
+        prevE1 = nextE1;
+        prevE2 = nextE2;
+
+        float2 offsetUV = u_DirectionAndProj.xy * (rCurr * uvPerMeter);
+
+        [unroll]
+        for (int s = -1; s <= 1; s += 2) {
+            float2 sampleUV = uv + offsetUV * float(s);
+            if (any(sampleUV < u_ScreenSize.zw * 0.5) || any(sampleUV > 1.0 - u_ScreenSize.zw * 0.5)) {
+                missedWeight += intervalW;
+                continue;
+            }
+            float4 sampleControl = u_ControlTex.SampleLevel(u_PointSampler, sampleUV, 0.0);
+            if (!KiteIsSubsurfaceProfileControl(sampleControl) ||
+                KiteDecodeSubsurfaceProfileIndexFromControl(sampleControl) != centerProfileIdx) {
+                missedWeight += intervalW;
+                continue;
+            }
+            float sampleRawDepth = u_DepthTex.SampleLevel(u_PointSampler, sampleUV, 0.0);
+            if (KiteIsSkyDepth(sampleRawDepth)) {
+                missedWeight += intervalW;
+                continue;
+            }
+            float depthDelta = abs(centerDepth - LinearizeViewDepth(sampleRawDepth));
+            if (depthDelta > maxAllowedDepthStep) {
+                missedWeight += intervalW;
+                continue;
+            }
+            float3 sampleNormal = SafeNormalizeNormal(u_NormalTex.SampleLevel(u_PointSampler, sampleUV, 0.0).xyz);
+            float ndot = dot(centerNormal, sampleNormal);
+            if (ndot < normalMinDot) {
+                missedWeight += intervalW;
+                continue;
+            }
+            float4 sampleDiffuse = u_InputDiffuse.SampleLevel(u_PointSampler, sampleUV, 0.0);
+            if (sampleDiffuse.a != centerSample.a) {
+                missedWeight += intervalW;
+                continue;
+            }
+            float nw = saturate((ndot - normalMinDot) * invNormalSpan);
+            float bilateral = exp(-depthDelta * invMaxDepthStep) * (nw * nw);
+
+            accumColor += sampleDiffuse.rgb * (intervalW * bilateral);
+            accumWeight += intervalW * bilateral;
+            missedWeight += intervalW * (1.0 - bilateral);
+        }
+    }
+
+    // Conservation across silhouette/profile boundaries: assign rejected mass back to center surface.
+    accumColor += centerDiffuse * missedWeight;
+    accumWeight += missedWeight;
+
+    float3 diffused = accumColor / max(accumWeight, float3(1e-4, 1e-4, 1e-4));
+    return lerp(centerDiffuse, diffused, sssOpacity);
+}
+
 float3 ToneMapACESSSS(float3 x) {
     const float a = 2.51;
     const float b = 0.03;
@@ -154,26 +308,42 @@ float3 ToneMapACESSSS(float3 x) {
 
 float4 PSBlurH(VSOutput input) : SV_Target0 {
     float4 centerControl = u_ControlTex.SampleLevel(u_PointSampler, input.TexCoord, 0.0);
-    if (centerControl.a <= 0.001) {
+    if (abs(centerControl.a) <= 0.001) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
     float4 centerSample = u_InputDiffuse.SampleLevel(u_PointSampler, input.TexCoord, 0.0);
     float centerKeyHi = u_CrispTex.SampleLevel(u_PointSampler, input.TexCoord, 0.0).a;
-    float3 blurred = EvaluateSeparableSSS(input.TexCoord, centerControl, centerSample, centerKeyHi);
+    float3 unusedSubsurfaceColor = float3(1.0, 1.0, 1.0);
+    float3 blurred = float3(0.0, 0.0, 0.0);
+    [branch]
+    if (KiteIsSubsurfaceProfileControl(centerControl)) {
+        blurred = EvaluateBurleySubsurfaceProfile(input.TexCoord, centerControl, centerSample, unusedSubsurfaceColor);
+    } else {
+        blurred = EvaluateSeparableSSS(input.TexCoord, centerControl, centerSample, centerKeyHi);
+    }
     return float4(clamp(blurred, 0.0, 65000.0), centerSample.a);
 }
 
 float4 PSBlurVComposite(VSOutput input) : SV_Target0 {
     float4 sceneColor = u_SceneColorTex.SampleLevel(u_PointSampler, input.TexCoord, 0.0);
     float4 centerControl = u_ControlTex.SampleLevel(u_PointSampler, input.TexCoord, 0.0);
-    if (centerControl.a <= 0.001) {
+    if (abs(centerControl.a) <= 0.001) {
         // Non-SSS opaque geometry & background sky remain completely untouched.
         return sceneColor;
     }
 
     float4 centerSample = u_InputDiffuse.SampleLevel(u_PointSampler, input.TexCoord, 0.0);
     float4 crisp = u_CrispTex.SampleLevel(u_PointSampler, input.TexCoord, 0.0);
-    float3 diffusedSSS = EvaluateSeparableSSS(input.TexCoord, centerControl, centerSample, crisp.a);
+    const bool isProfile = KiteIsSubsurfaceProfileControl(centerControl);
+    float3 subsurfaceColor = float3(1.0, 1.0, 1.0);
+    float3 diffusedSSS = float3(0.0, 0.0, 0.0);
+    [branch]
+    if (isProfile) {
+        diffusedSSS = EvaluateBurleySubsurfaceProfile(input.TexCoord, centerControl, centerSample, subsurfaceColor);
+        diffusedSSS *= lerp(float3(1.0, 1.0, 1.0), subsurfaceColor, saturate(centerControl.r));
+    } else {
+        diffusedSSS = EvaluateSeparableSSS(input.TexCoord, centerControl, centerSample, crisp.a);
+    }
     float3 combined = clamp(crisp.rgb + diffusedSSS, 0.0, 65000.0);
     if (u_SSSParams.w <= 0.0) {
         combined = pow(max(ToneMapACESSSS(combined), 0.0), 1.0 / 2.2);

@@ -209,6 +209,7 @@ namespace Kite {
         std::string Name;
         std::string ShadingModel = "DefaultLit";
         std::vector<std::string> ShadingModels;
+        std::string SubsurfaceProfilePath;
         std::string SurfaceType = "Opaque";
         std::string CullMode = "Back";
         bool DepthWrite = true;
@@ -253,6 +254,7 @@ namespace Kite {
         uint64_t OutputNode = 0;
         std::string ShadingModel = "DefaultLit";
         std::vector<std::string> ShadingModels;
+        std::string SubsurfaceProfilePath;
         std::string SurfaceType = "Opaque";
         std::string Domain = "Surface";
         std::string BlendMode = "Opaque";

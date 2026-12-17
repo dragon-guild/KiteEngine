@@ -202,10 +202,14 @@ namespace Kite {
                 ? graph.Import("VisPrevCorr", viewVis->Correspondence[prevSlot].GetNative(), true)
                 : vb.CurrCorrespondence;
             vb.ReflectionEnvironment = lt.ReflectionEnvironment; vb.ReflectionResponse = lt.ReflectionResponse;
+            vb.SSSDiffuseRes = lt.SSSDiffuseRes; vb.SSSControlRes = lt.SSSControlRes; vb.SSSCrispRes = lt.SSSCrispRes;
             vb.GTAOResolved = lt.GTAOResolvedStorage; vb.OpaqueSceneDepth = lt.GTAODepth;
             vb.DDGIOutput = lt.DDGIOutput; vb.DDGIDistanceOutput = lt.DDGIDistanceOutput;
             vb.ReflectionEnvironmentTex = lt.ReflectionEnvironmentTex;
             vb.ReflectionResponseTex = lt.ReflectionResponseTex;
+            vb.SubsurfaceDiffuseTex = lt.SubsurfaceDiffuseTex;
+            vb.SubsurfaceControlTex = lt.SubsurfaceControlTex;
+            vb.SubsurfaceCrispTex = lt.SubsurfaceCrispTex;
             const auto histPtrs = viewVis->OcclusionHiZ.GetHistoryLevelPtrs();
             const auto curPtrs = viewVis->OcclusionHiZ.GetCurrentLevelPtrs();
             vb.HistoryHiZResources.reserve(histPtrs.size());

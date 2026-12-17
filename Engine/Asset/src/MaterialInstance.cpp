@@ -195,6 +195,9 @@ namespace {
         if (doc.DepthWriteOverride) {
             ss << "    depthWriteOverride: " << (*doc.DepthWriteOverride ? "true" : "false") << "\n";
         }
+        if (doc.SubsurfaceProfileOverride && !doc.SubsurfaceProfileOverride->empty()) {
+            ss << "    subsurfaceProfile: " << AssetDSL::QuoteString(*doc.SubsurfaceProfileOverride) << "\n";
+        }
 
         if (!doc.ScalarOverrides.empty()) {
             ss << "\n    ScalarOverrides {\n";
@@ -341,6 +344,10 @@ namespace {
         }
         if (const auto* dwProp = doc.Root->GetProperty("depthWriteOverride")) {
             parsed.DepthWriteOverride = dwProp->AsBool(true);
+        }
+        if (const auto* sspProp = doc.Root->GetProperty("subsurfaceProfile")) {
+            std::string s = sspProp->AsString();
+            if (!s.empty()) parsed.SubsurfaceProfileOverride = std::move(s);
         }
 
         for (const auto& childPtr : doc.Root->Children) {
@@ -691,6 +698,7 @@ namespace {
         std::optional<std::string> mergedSurface;
         std::optional<std::string> mergedCull;
         std::optional<bool> mergedDepthWrite;
+        std::optional<std::string> mergedSubsurfaceProfile;
         std::vector<MaterialLayerStackEntry> mergedLayerStack;
         std::map<uint64_t, MaterialLayerStackEntry> parentLayerByID;
 
@@ -712,6 +720,9 @@ namespace {
             }
             if (it->DepthWriteOverride.has_value()) {
                 mergedDepthWrite = *it->DepthWriteOverride;
+            }
+            if (it->SubsurfaceProfileOverride && !it->SubsurfaceProfileOverride->empty()) {
+                mergedSubsurfaceProfile = *it->SubsurfaceProfileOverride;
             }
             if (!it->LayerStack.empty()) {
                 std::vector<MaterialLayerStackEntry> nextStack;
@@ -870,6 +881,10 @@ namespace {
         if (mergedSurface) effective.SurfaceType = *mergedSurface;
         if (mergedCull) effective.CullMode = *mergedCull;
         if (mergedDepthWrite.has_value()) effective.DepthWrite = *mergedDepthWrite;
+        if (mergedSubsurfaceProfile && !mergedSubsurfaceProfile->empty()) {
+            effective.SubsurfaceProfilePath = *mergedSubsurfaceProfile;
+        }
+        outResolved.EffectiveSubsurfaceProfilePath = effective.SubsurfaceProfilePath;
 
         outResolved.EffectiveMasterGraph = std::move(effective);
         outResolved.EffectiveScalarOverrides = std::move(mergedScalars);
@@ -886,6 +901,10 @@ namespace {
             if (!texPath.empty()) {
                 outResolved.DependencyPaths.push_back(NormalizeLookupKey(texPath));
             }
+        }
+        if (!outResolved.EffectiveSubsurfaceProfilePath.empty() &&
+            outResolved.EffectiveSubsurfaceProfilePath.rfind("builtin://", 0) != 0) {
+            outResolved.DependencyPaths.push_back(NormalizeLookupKey(outResolved.EffectiveSubsurfaceProfilePath));
         }
         return true;
     }

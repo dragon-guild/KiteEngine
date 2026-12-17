@@ -835,7 +835,7 @@ namespace {
                 return false;
             };
             const bool isTwoSidedFoliage = isNonDefault("TwoSidedFoliage", 0.0f);
-            if (ir.ShadingModel != "FromExpression" && !isTwoSidedFoliage && isNonDefault("SubsurfaceRadius", 0.0f) && isNonDefault("SubsurfaceColor", 0.0f)) {
+            if (ir.ShadingModel != "FromExpression" && ir.ShadingModel != "SubsurfaceProfile" && !isTwoSidedFoliage && isNonDefault("SubsurfaceRadius", 0.0f) && isNonDefault("SubsurfaceColor", 0.0f)) {
                 elig.Eligible = false;
                 elig.Reason = "MG_VIS_SUBSURFACE: Subsurface MaterialGraph routes cleanly to ForwardOpaquePass sharing SceneDepth";
                 return elig;
@@ -1530,7 +1530,8 @@ namespace {
                     function << "    MaterialSurface surface;\n";
                     function << "    surface.SurfaceType = " << surfaceTypeId << "u;\n";
                     function << "    surface.FeatureFlags = 768u; surface.SpecularAAStrength = 0.0;\n";
-                    function << "    surface.ShadingModelID = 0u;\n";
+                    function << "    surface.ShadingModelID = " << (ir.ShadingModel == "SubsurfaceProfile" ? 6u : 0u) << "u;\n";
+                    function << "    surface.SubsurfaceProfileIndex = 0u;\n";
                     for (const auto& field : requiredFields) {
                         function << "    surface." << field << " = " << attrSym << "." << field << ";\n";
                     }
@@ -1569,9 +1570,15 @@ namespace {
                         return false;
                     };
                     source.SurfaceType = ir.SurfaceType;
+                    source.ShadingModel = ir.ShadingModel;
+                    source.SubsurfaceProfilePath = ir.SubsurfaceProfilePath;
                     source.UsesAbsorptionOrDispersion = isTransparent && (attrNodeUsesChannel("AbsorptionColor", 0.0f) || attrNodeUsesChannel("Dispersion", 0.0f));
                     source.UsesRefraction = isTransparent && (attrNodeUsesChannel("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion);
-                    source.UsesSubsurface = !isTransparent && ir.SurfaceType != "Additive" && attrNodeUsesChannel("SubsurfaceRadius", 0.0f);
+                    const bool usesProfileSSS = (ir.ShadingModel == "SubsurfaceProfile") ||
+                        (ir.ShadingModel == "FromExpression" &&
+                         std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "SubsurfaceProfile") != ir.ShadingModels.end());
+                    source.UsesSubsurface = !isTransparent && ir.SurfaceType != "Additive" &&
+                        (usesProfileSSS || attrNodeUsesChannel("SubsurfaceRadius", 0.0f));
                     const bool hasCoat = attrNodeUsesChannel("Clearcoat", 0.0f) || attrNodeUsesChannel("Anisotropy", 0.0f);
                     const bool hasSheen = attrNodeUsesChannel("SheenColor", 0.0f);
                     source.UsesDualCoatAndSheen = (ir.ShadingModel == "FromExpression") ? false : (hasCoat && hasSheen);
@@ -1620,7 +1627,8 @@ namespace {
                 function << "    surface.AbsorptionColor = float3(0.0, 0.0, 0.0); surface.IOR = 1.5; surface.Dispersion = 0.0; surface.FeatureFlags = 0u;\n";
                 function << "    surface.Specular = 0.5; surface.MicroShadowStrength = 0.0;\n";
                 function << "    surface.PixelDepthOffset = 0.0;\n";
-                function << "    surface.ShadingModelID = 0u;\n";
+                function << "    surface.ShadingModelID = " << (ir.ShadingModel == "SubsurfaceProfile" ? 6u : 0u) << "u;\n";
+                function << "    surface.SubsurfaceProfileIndex = 0u;\n";
                 for (const auto& field : requiredFields) {
                     const auto expression = emission.Surface.find(field);
                     if (expression == emission.Surface.end() || expression->second.empty()) Fail("MG_HLSL_SURFACE", "Missing surface field", node.ID, field);
@@ -1689,9 +1697,15 @@ namespace {
                     }
                 }
                 source.SurfaceType = ir.SurfaceType;
+                source.ShadingModel = ir.ShadingModel;
+                source.SubsurfaceProfilePath = ir.SubsurfaceProfilePath;
                 source.UsesAbsorptionOrDispersion = isTransparent && (isNonDefaultPin("AbsorptionColor", 0.0f) || isNonDefaultPin("Dispersion", 0.0f));
                 source.UsesRefraction = isTransparent && (isNonDefaultPin("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion);
-                source.UsesSubsurface = !isTransparent && ir.SurfaceType != "Additive" && isNonDefaultPin("SubsurfaceRadius", 0.0f);
+                const bool usesProfileSSS = (ir.ShadingModel == "SubsurfaceProfile") ||
+                    (ir.ShadingModel == "FromExpression" &&
+                     std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "SubsurfaceProfile") != ir.ShadingModels.end());
+                source.UsesSubsurface = !isTransparent && ir.SurfaceType != "Additive" &&
+                    (usesProfileSSS || isNonDefaultPin("SubsurfaceRadius", 0.0f));
                 source.UsesTwoSidedFoliage = !isTransparent && ir.SurfaceType != "Additive" && isNonDefaultPin("TwoSidedFoliage", 0.0f);
                 const bool hasCoatOrAniso = isNonDefaultPin("Clearcoat", 0.0f) || isNonDefaultPin("Anisotropy", 0.0f);
                 bool hasSheenPin = isNonDefaultPin("SheenColor", 0.0f);

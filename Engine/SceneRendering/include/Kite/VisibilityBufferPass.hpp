@@ -69,6 +69,9 @@ namespace Kite {
         const RHI::RHITexture* OutCorrespondenceID = nullptr;  // Optional R32_UINT UAV
         const RHI::RHITexture* OutReflectionEnvironment = nullptr; // Optional RGBA16_SFLOAT UAV (u11, space2)
         const RHI::RHITexture* OutReflectionResponse = nullptr;    // Optional RGBA16_SFLOAT UAV (u12, space2)
+        const RHI::RHITexture* OutSubsurfaceDiffuse = nullptr;     // Optional RGBA16_SFLOAT UAV (u13, space2)
+        const RHI::RHITexture* OutSubsurfaceControl = nullptr;     // Optional RGBA16_SFLOAT UAV (u14, space2)
+        const RHI::RHITexture* OutSubsurfaceCrisp = nullptr;       // Optional RGBA16_SFLOAT UAV (u15, space2)
 
         // space0 shared CBVs (optional; internal fallbacks supplied when null)
         nri::Descriptor* SceneCBV = nullptr;
@@ -113,6 +116,7 @@ namespace Kite {
         nri::Descriptor* DecalDBufferNormalSRV = nullptr;
         nri::Descriptor* DecalDBufferRoughMetalSRV = nullptr;
         nri::Descriptor* RTShadowMaskSRV = nullptr;
+        nri::Descriptor* SubsurfaceProfileAtlasSRV = nullptr;
 
         // Optional M23-I1 wave/binning overrides
         uint32_t BinModeFlagsOverride = 0u;

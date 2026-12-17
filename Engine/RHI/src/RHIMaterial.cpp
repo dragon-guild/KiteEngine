@@ -162,7 +162,11 @@ namespace Kite::RHI {
 
     RHIMaterialConstants RHIMaterial::BuildConstants() const {
         RHIMaterialConstants data;
-        data.Refraction = glm::vec4(std::clamp(m_Desc.RefractionStrength,0.0f,1.0f),std::clamp(m_Desc.RefractionIOR,1.0f,3.0f),std::max(0.0f,m_Desc.RefractionThickness),m_Desc.RefractionEnabled?1.0f:0.0f);
+        const bool isSubsurfaceProfile = (m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::SubsurfaceProfile);
+        const float effThickness = isSubsurfaceProfile
+            ? std::clamp(m_Desc.SubsurfaceThickness, 0.0f, 100.0f)
+            : std::max(0.0f, m_Desc.RefractionThickness);
+        data.Refraction = glm::vec4(std::clamp(m_Desc.RefractionStrength,0.0f,1.0f),std::clamp(m_Desc.RefractionIOR,1.0f,3.0f),effThickness,m_Desc.RefractionEnabled?1.0f:0.0f);
         data.RefractionTint = glm::clamp(m_Desc.RefractionTint, glm::vec3(0), glm::vec3(1));
         const float clampedSpec = MaterialParameterBounds::ClampFinite(
             m_Desc.Specular, MaterialParameterBounds::MinSpecular,
@@ -222,7 +226,11 @@ namespace Kite::RHI {
             (m_Desc.TextureMode == Kite::TextureMode::PackedORM && m_Desc.UseORMMap &&
              (!m_Desc.ORMPath.empty() || HasTexture(RHITextureSlot::Roughness)));
         const bool usePomShadow = m_Desc.POMSelfShadowStrength > 1e-4f;
-        data.Flags.y = 1u;
+        const uint32_t opacityByte = static_cast<uint32_t>(std::lround(std::clamp(m_Desc.SubsurfaceOpacity, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
+        data.Flags.y = 1u |
+            ((std::min(m_Desc.SubsurfaceProfileIndex, 63u) & 0x3Fu) << 8u) |
+            ((isSubsurfaceProfile ? 6u : 0u) << 16u) |
+            (opacityByte << 24u);
         data.Flags.z = PackMaterialReliefMeta(
             static_cast<uint32_t>(m_Desc.ReliefMode),
             static_cast<uint32_t>(m_Desc.ParallaxMinSteps),
@@ -236,7 +244,8 @@ namespace Kite::RHI {
             clampedSpecAA > 1e-4f,
             m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::TwoSidedFoliage,
             false,
-            true);
+            true) |
+            (isSubsurfaceProfile ? kMaterialReliefFlagSubsurfaceProfile : 0u);
         const float clampedDispMag = MaterialParameterBounds::ClampFinite(
             m_Desc.DisplacementMagnitude, MaterialParameterBounds::MinDisplacementMagnitude,
             MaterialParameterBounds::MaxDisplacementMagnitude, MaterialParameterBounds::DefaultDisplacementMagnitude);

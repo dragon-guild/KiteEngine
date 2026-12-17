@@ -537,6 +537,8 @@ void KiteEvaluateRTHitBRDF(
     bool enableEnergyComp,
     out float3 outDiff,
     out float3 outSpec) {
+    // M53 S12 RT hit simplification: SubsurfaceProfile hits evaluate single-lobe GGX diffuse +
+    // multiscatter specular directly in reflection rays without screen-space Burley diffusion.
     float3 albedo = max(hit.Albedo.rgb, 0.0);
     float metallic = saturate(hit.Metallic);
     float3 diffuseColor = albedo * (1.0 - metallic);

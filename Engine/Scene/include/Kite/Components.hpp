@@ -174,6 +174,9 @@ namespace Kite {
         bool EnablePOMPixelDepthOffset = false;
         float PixelDepthOffsetScale = MaterialParameterBounds::DefaultPixelDepthOffsetScale;
         MaterialShadingModel ShadingModelUE = MaterialShadingModel::DefaultLit;
+        std::string SubsurfaceProfilePath;
+        float SubsurfaceOpacity = 1.0f;
+        float SubsurfaceThickness = 0.06f;
 
         glm::vec3 EmissionColor{ 0.0f, 0.0f, 0.0f };
         float EmissionIntensity = 0.0f;
@@ -476,6 +479,9 @@ namespace Kite {
                 PixelDepthOffsetScale, MaterialParameterBounds::MinPixelDepthOffsetScale,
                 MaterialParameterBounds::MaxPixelDepthOffsetScale, MaterialParameterBounds::DefaultPixelDepthOffsetScale);
             desc.MaterialShadingModel = ShadingModelUE;
+            desc.SubsurfaceProfilePath = SubsurfaceProfilePath;
+            desc.SubsurfaceOpacity = SubsurfaceOpacity;
+            desc.SubsurfaceThickness = SubsurfaceThickness;
             desc.ORMPath = UseORMMap ? ORMPath : "";
             bool hasMaps = !desc.DetailMaskPath.empty() || !desc.DetailNormalPath.empty() || !desc.AnisotropyFlowPath.empty() || !desc.ClearcoatPath.empty() || !desc.AlbedoPath.empty() || !desc.NormalPath.empty() || !desc.RoughnessPath.empty() ||
                 !desc.MetallicPath.empty() || !desc.AOPath.empty() || !desc.EmissivePath.empty() || !desc.HeightPath.empty();

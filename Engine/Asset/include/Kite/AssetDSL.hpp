@@ -39,7 +39,8 @@ namespace Kite {
         PoseSearchDatabase,
         VectorField,
         MaterialLayer,
-        MaterialLayerBlend
+        MaterialLayerBlend,
+        SubsurfaceProfile
     };
 
     using AssetSourceLocation = TextSourceLocation;

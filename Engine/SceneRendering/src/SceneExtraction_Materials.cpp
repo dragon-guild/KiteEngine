@@ -78,15 +78,23 @@ namespace Kite {
                     ? mat.MaterialAsset->GetSubsurfaceEnabled() : mat.SubsurfaceEnabled;
                 const float sssRadius = (mat.HasAsset() && mat.MaterialAsset)
                     ? mat.MaterialAsset->GetSubsurfaceRadius() : mat.SubsurfaceRadius;
+                const MaterialShadingModel shadingModel = (mat.HasAsset() && mat.MaterialAsset)
+                    ? mat.MaterialAsset->GetMaterialShadingModel() : mat.ShadingModelUE;
+                const bool usesSubsurfaceProfile =
+                    (shadingModel == MaterialShadingModel::SubsurfaceProfile) ||
+                    !mat.SubsurfaceProfilePath.empty();
                 const bool customSurface = mat.UseMaterialGraph ||
                     ((mat.HasAsset() && mat.MaterialAsset) ? mat.MaterialAsset->GetUseCustomShader() : mat.UseCustomShader);
-                if (surf < SurfaceType::Transparent && (customSurface || (sssEnabled && sssRadius > 0.0f))) {
+                if (surf < SurfaceType::Transparent &&
+                    (customSurface || usesSubsurfaceProfile || (sssEnabled && sssRadius > 0.0f))) {
                     return true;
                 }
             } else if (mc.RHIMaterialAsset) {
                 const auto& desc = mc.RHIMaterialAsset->GetDesc();
                 if (desc.SurfaceType < SurfaceType::Transparent &&
-                    desc.SubsurfaceEnabled && desc.SubsurfaceRadius > 0.0f) {
+                    (desc.MaterialShadingModel == MaterialShadingModel::SubsurfaceProfile ||
+                     !desc.SubsurfaceProfilePath.empty() ||
+                     (desc.SubsurfaceEnabled && desc.SubsurfaceRadius > 0.0f))) {
                     return true;
                 }
             }
@@ -637,6 +645,10 @@ namespace Kite {
                         matComp.SurfaceType = StringToSurfaceType(builtinDoc->SurfaceType);
                         matComp.CullMode = StringToCullMode(builtinDoc->CullMode);
                         matComp.DepthWrite = builtinDoc->DepthWrite;
+                        matComp.ShadingModelUE = StringToMaterialShadingModel(builtinDoc->ShadingModel);
+                        if (matComp.SubsurfaceProfilePath.empty() && !builtinDoc->SubsurfaceProfilePath.empty()) {
+                            matComp.SubsurfaceProfilePath = builtinDoc->SubsurfaceProfilePath;
+                        }
                         matComp.RenderQueue = (matComp.SurfaceType == SurfaceType::Transparent) ? 3000
                             : (matComp.SurfaceType == SurfaceType::Additive) ? 3100
                             : (matComp.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
@@ -650,6 +662,10 @@ namespace Kite {
                                 matComp.SurfaceType = StringToSurfaceType(loadedDoc.SurfaceType);
                                 matComp.CullMode = StringToCullMode(loadedDoc.CullMode);
                                 matComp.DepthWrite = loadedDoc.DepthWrite;
+                                matComp.ShadingModelUE = StringToMaterialShadingModel(loadedDoc.ShadingModel);
+                                if (matComp.SubsurfaceProfilePath.empty() && !loadedDoc.SubsurfaceProfilePath.empty()) {
+                                    matComp.SubsurfaceProfilePath = loadedDoc.SubsurfaceProfilePath;
+                                }
                                 matComp.RenderQueue = (matComp.SurfaceType == SurfaceType::Transparent) ? 3000
                                     : (matComp.SurfaceType == SurfaceType::Additive) ? 3100
                                     : (matComp.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
@@ -662,6 +678,10 @@ namespace Kite {
                                 matComp.SurfaceType = StringToSurfaceType(resolvedInstance.EffectiveMasterGraph.SurfaceType);
                                 matComp.CullMode = StringToCullMode(resolvedInstance.EffectiveMasterGraph.CullMode);
                                 matComp.DepthWrite = resolvedInstance.EffectiveMasterGraph.DepthWrite;
+                                matComp.ShadingModelUE = StringToMaterialShadingModel(resolvedInstance.EffectiveMasterGraph.ShadingModel);
+                                if (matComp.SubsurfaceProfilePath.empty() && !resolvedInstance.EffectiveSubsurfaceProfilePath.empty()) {
+                                    matComp.SubsurfaceProfilePath = resolvedInstance.EffectiveSubsurfaceProfilePath;
+                                }
                                 matComp.RenderQueue = (matComp.SurfaceType == SurfaceType::Transparent) ? 3000
                                     : (matComp.SurfaceType == SurfaceType::Additive) ? 3100
                                     : (matComp.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
@@ -782,6 +802,10 @@ namespace Kite {
                 out.Emission = matComp.EmissionIntensity;
                 out.TileScale = glm::vec2(mc.TileScale);
                 out.PatternMode = mc.PatternMode;
+                out.ShadingModelUE = matComp.ShadingModelUE;
+                out.SubsurfaceProfilePath = matComp.SubsurfaceProfilePath;
+                out.SubsurfaceOpacity = std::clamp(matComp.SubsurfaceOpacity, 0.0f, 1.0f);
+                out.SubsurfaceThickness = std::clamp(matComp.SubsurfaceThickness, 0.0f, 1.0f);
                 out.UsesDisplacement = usesDisplacement;
                 out.MaxDisplacementExtent = dispMagHint;
                 out.DisplacementCenter = dispCenterHint;
@@ -821,6 +845,10 @@ namespace Kite {
             out.AbsorptionEnabled = matComp.AbsorptionEnabled;
             out.AbsorptionColor = glm::max(matComp.AbsorptionColor, glm::vec3(0.0f));
             out.Dispersion = std::clamp(matComp.Dispersion, 0.0f, 1.0f);
+            out.ShadingModelUE = matComp.ShadingModelUE;
+            out.SubsurfaceProfilePath = matComp.SubsurfaceProfilePath;
+            out.SubsurfaceOpacity = std::clamp(matComp.SubsurfaceOpacity, 0.0f, 1.0f);
+            out.SubsurfaceThickness = std::clamp(matComp.SubsurfaceThickness, 0.0f, 1.0f);
             out.TileScale = glm::vec2(mc.TileScale);
             out.PatternMode = mc.PatternMode;
             const bool wantsTess = (matComp.ReliefMode == MaterialReliefMode::NaniteTessellation) ||

@@ -666,6 +666,32 @@ namespace Kite {
         fs.ViewCtx = &viewCtx;
         fs.ViewTargets = viewTargets;
         fs.MaterialTextures = &m_MaterialTextures;
+        fs.SubsurfaceProfiles = &m_SubsurfaceProfileAtlas;
+        fs.SubsurfaceProfileAtlasSRV = m_SubsurfaceProfileAtlas.GetSRV();
+        for (const auto& mat : world.MaterialTable) {
+            if (!mat.SubsurfaceProfilePath.empty()) {
+                m_SubsurfaceProfileAtlas.ResolveOrRegisterPath(mat.SubsurfaceProfilePath);
+            }
+            if (mat.RHIMaterialAsset) {
+                const auto& desc = mat.RHIMaterialAsset->GetDesc();
+                if (!desc.SubsurfaceProfilePath.empty()) {
+                    m_SubsurfaceProfileAtlas.ResolveOrRegisterPath(desc.SubsurfaceProfilePath);
+                }
+            }
+        }
+        for (const auto& skin : world.Skins) {
+            for (const auto& subMat : skin.SubmeshMaterials) {
+                if (!subMat.SubsurfaceProfilePath.empty()) {
+                    m_SubsurfaceProfileAtlas.ResolveOrRegisterPath(subMat.SubsurfaceProfilePath);
+                }
+                if (subMat.RHIMaterialAsset) {
+                    const auto& desc = subMat.RHIMaterialAsset->GetDesc();
+                    if (!desc.SubsurfaceProfilePath.empty()) {
+                        m_SubsurfaceProfileAtlas.ResolveOrRegisterPath(desc.SubsurfaceProfilePath);
+                    }
+                }
+            }
+        }
         fs.ProgramCache = &m_CustomProgramCache;
         fs.DrawListBuilder = m_DrawListBuilder.get();
         fs.ForwardPass = m_ForwardOpaquePass.get();

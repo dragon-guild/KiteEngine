@@ -313,7 +313,10 @@ namespace Kite::Passes {
 
         for (auto& item : fs.DrawList.OpaqueQueue) {
             const bool itemIsTwoSidedFoliage = (item.Surface.ShadingModelUE == MaterialShadingModel::TwoSidedFoliage);
-            const bool itemIsSSS = fs.UseSSS && !itemIsTwoSidedFoliage && item.Surface.SubsurfaceEnabled && item.Surface.SubsurfaceRadius > 0.0f;
+            const bool itemIsSubsurfaceProfile = (item.Surface.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile);
+            const bool itemIsFromExpression = (item.Surface.ShadingModelUE == MaterialShadingModel::FromExpression);
+            const bool itemIsSSS = fs.UseSSS && !itemIsTwoSidedFoliage && !itemIsSubsurfaceProfile && !itemIsFromExpression &&
+                                   item.Surface.SubsurfaceEnabled && item.Surface.SubsurfaceRadius > 0.0f;
             const bool itemDualCoatAndSheen =
                 ((item.Surface.ClearcoatStrength > 0.001f) || (std::abs(item.Surface.AnisotropyStrength) > 0.001f)) &&
                 item.Surface.SheenEnabled;
@@ -565,6 +568,9 @@ namespace Kite::Passes {
                         candHeightIdx = m_Owner->RegisterCachedBindlessTexture(reg, height.get());
                 }
                 GPUBindlessMaterialRecord matRec{};
+                if (itemIsSubsurfaceProfile || itemIsFromExpression || item.Surface.SubsurfaceProfileIndex > 0u) {
+                    matRec.SheenAndSSS.x = static_cast<float>(item.Surface.SubsurfaceProfileIndex & 0x3Fu);
+                }
                 const GPUMaterialReliefRecord reliefRec = m_Owner->BuildGraphReliefRecord(
                     reg, item.Surface, candHeightIdx, srcMatPtr, matRec);
                 matHandle = m_Owner->RegisterCachedBindlessGraphMaterial(
@@ -643,7 +649,14 @@ namespace Kite::Passes {
                 };
                 matRec.SheenAndSSS = surf.SheenEnabled
                     ? glm::vec4(surf.SheenColor, 0.0f)
-                    : ((surf.ShadingModelUE == MaterialShadingModel::TwoSidedFoliage) ? glm::vec4(surf.SubsurfaceColor, 0.0f) : glm::vec4(0.0f));
+                    : ((surf.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile)
+                        ? glm::vec4(static_cast<float>(surf.SubsurfaceProfileIndex & 0x3Fu),
+                                    std::clamp(surf.SubsurfaceOpacity, 0.0f, 1.0f),
+                                    0.5f,
+                                    std::clamp(surf.SubsurfaceThickness, 0.0f, 1.0f))
+                        : ((surf.ShadingModelUE == MaterialShadingModel::TwoSidedFoliage)
+                            ? glm::vec4(surf.SubsurfaceColor, 0.0f)
+                            : glm::vec4(0.0f)));
                 if (item.SurfaceType == SurfaceType::Cutout) {
                     matRec.SheenAndSSS.w = std::clamp(surf.AlphaCutoff, 0.0f, 1.0f);
                 }

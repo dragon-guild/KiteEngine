@@ -152,6 +152,7 @@ namespace Kite {
     inline constexpr uint32_t kVisResolveFlagWriteScratchAlphaMask   = 1u << 3;
     inline constexpr uint32_t kVisResolveFlagWriteReflectionOutputs  = 1u << 4;
     inline constexpr uint32_t kVisResolveFlagHasUnjitteredMatrices   = 1u << 5;
+    inline constexpr uint32_t kVisResolveFlagWriteSSSOutputs         = 1u << 6;
 
     struct ReceiverSurfaceStats {
         uint32_t Width = 0u;

@@ -375,7 +375,10 @@ namespace Kite::RHI {
             if (!depth &&
                 (slot == RHIViewTarget::HDR ||
                  slot == RHIViewTarget::ReflectionEnvironment ||
-                 slot == RHIViewTarget::ReflectionResponse) &&
+                 slot == RHIViewTarget::ReflectionResponse ||
+                 slot == RHIViewTarget::SubsurfaceDiffuse ||
+                 slot == RHIViewTarget::SubsurfaceControl ||
+                 slot == RHIViewTarget::SubsurfaceCrisp) &&
                 samples == 1u) {
                 native.Usage = static_cast<RHITextureUsage>(
                     static_cast<uint32_t>(native.Usage) | static_cast<uint32_t>(RHITextureUsage::Storage));

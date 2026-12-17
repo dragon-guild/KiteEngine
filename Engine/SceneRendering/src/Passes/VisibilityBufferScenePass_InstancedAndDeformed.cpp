@@ -2,6 +2,7 @@
 #include "GraphDisplacementMaps.hpp"
 #include "../DAGAdmission.hpp"
 #include <Kite/MaterialTextureCache.hpp>
+#include <Kite/SubsurfaceProfileAtlas.hpp>
 #include "VisibilityDetailNormal.hpp"
 #include <algorithm>
 #include <cctype>
@@ -371,11 +372,26 @@ namespace Kite::Passes {
                         matRec.ProceduralTextureOverrides, matRec.GraphTextureOverrides);
                     if (auto* gSurf = std::get_if<ResolvedShaderSurface>(&variant); gSurf && !gSurf->Surface.Fallback) {
                         resolvedGraph = std::move(*gSurf);
+                        if (fs.SubsurfaceProfiles &&
+                            (resolvedGraph.Surface.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile ||
+                             StringToMaterialShadingModel(mgGen->Program.Graph.ShadingModel) == MaterialShadingModel::SubsurfaceProfile ||
+                             !matRec.SubsurfaceProfilePath.empty() ||
+                             !mgGen->Program.Graph.SubsurfaceProfilePath.empty())) {
+                            const std::string_view effectiveProf = !matRec.SubsurfaceProfilePath.empty()
+                                ? std::string_view(matRec.SubsurfaceProfilePath)
+                                : std::string_view(mgGen->Program.Graph.SubsurfaceProfilePath);
+                            resolvedGraph.Surface.SubsurfaceProfileIndex = fs.SubsurfaceProfiles->ResolveOrRegisterPath(effectiveProf);
+                            if (resolvedGraph.Surface.ShadingModelUE == MaterialShadingModel::DefaultLit && !effectiveProf.empty()) {
+                                resolvedGraph.Surface.ShadingModelUE = MaterialShadingModel::SubsurfaceProfile;
+                            }
+                        }
                         hasGraphSurface = true;
                         batchSurfType = resolvedGraph.Surface.Surface;
                         batchCull = resolvedGraph.Surface.Cull;
                         isSSS = fs.UseSSS && resolvedGraph.Surface.SubsurfaceEnabled && resolvedGraph.Surface.SubsurfaceRadius > 0.0f &&
-                                (resolvedGraph.Surface.ShadingModelUE != MaterialShadingModel::TwoSidedFoliage);
+                                (resolvedGraph.Surface.ShadingModelUE != MaterialShadingModel::TwoSidedFoliage) &&
+                                (resolvedGraph.Surface.ShadingModelUE != MaterialShadingModel::SubsurfaceProfile) &&
+                                (resolvedGraph.Surface.ShadingModelUE != MaterialShadingModel::FromExpression);
                         isSupportedBindlessGraph =
                             mgGen->Native->HasVisMaterialEvalPass &&
                             mgGen->Native->VisMaterialEvalCSBytecode.IsValid() &&
@@ -386,10 +402,15 @@ namespace Kite::Passes {
                 }
             } else {
                 resolvedBuiltin = MaterialResolver::Resolve(matRec);
+                if (fs.SubsurfaceProfiles &&
+                    (resolvedBuiltin.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile || !matRec.SubsurfaceProfilePath.empty())) {
+                    resolvedBuiltin.SubsurfaceProfileIndex = fs.SubsurfaceProfiles->ResolveOrRegisterPath(matRec.SubsurfaceProfilePath);
+                }
                 batchSurfType = resolvedBuiltin.Surface;
                 batchCull = resolvedBuiltin.Cull;
                 isSSS = fs.UseSSS && resolvedBuiltin.SubsurfaceEnabled && resolvedBuiltin.SubsurfaceRadius > 0.0f &&
-                        (resolvedBuiltin.ShadingModelUE != MaterialShadingModel::TwoSidedFoliage);
+                        (resolvedBuiltin.ShadingModelUE != MaterialShadingModel::TwoSidedFoliage) &&
+                        (resolvedBuiltin.ShadingModelUE != MaterialShadingModel::SubsurfaceProfile);
             }
 
             const bool itemDualCoatAndSheen = !matRec.UseMaterialGraph &&
@@ -511,6 +532,10 @@ namespace Kite::Passes {
                 if (auto height = Detail::GraphHeightOverride(batch.Material, fs.MaterialTextures))
                     candHeightIdx = RegisterCachedBindlessTexture(reg, height.get());
                 GPUBindlessMaterialRecord gpRec{};
+                if (resolvedGraph.Surface.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile ||
+                    resolvedGraph.Surface.SubsurfaceProfileIndex > 0u) {
+                    gpRec.SheenAndSSS.x = static_cast<float>(resolvedGraph.Surface.SubsurfaceProfileIndex & 0x3Fu);
+                }
                 const GPUMaterialReliefRecord reliefRec = BuildGraphReliefRecord(
                     reg, resolvedGraph.Surface, candHeightIdx, &batch.Material, gpRec);
                 matHandle = RegisterCachedBindlessGraphMaterial(
@@ -594,7 +619,14 @@ namespace Kite::Passes {
                 };
                 gpRec.SheenAndSSS = resolvedBuiltin.SheenEnabled
                     ? glm::vec4(resolvedBuiltin.SheenColor, 0.0f)
-                    : ((resolvedBuiltin.ShadingModelUE == MaterialShadingModel::TwoSidedFoliage) ? glm::vec4(resolvedBuiltin.SubsurfaceColor, 0.0f) : glm::vec4(0.0f));
+                    : ((resolvedBuiltin.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile)
+                        ? glm::vec4(static_cast<float>(resolvedBuiltin.SubsurfaceProfileIndex & 0x3Fu),
+                                    std::clamp(resolvedBuiltin.SubsurfaceOpacity, 0.0f, 1.0f),
+                                    0.5f,
+                                    std::clamp(resolvedBuiltin.SubsurfaceThickness, 0.0f, 1.0f))
+                        : ((resolvedBuiltin.ShadingModelUE == MaterialShadingModel::TwoSidedFoliage)
+                            ? glm::vec4(resolvedBuiltin.SubsurfaceColor, 0.0f)
+                            : glm::vec4(0.0f)));
                 if (batchSurfType == SurfaceType::Cutout) {
                     gpRec.SheenAndSSS.w = std::clamp(resolvedBuiltin.AlphaCutoff, 0.0f, 1.0f);
                 }

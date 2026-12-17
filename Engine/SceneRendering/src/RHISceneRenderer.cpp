@@ -245,7 +245,8 @@ namespace Kite {
             return false;
         }
 
-        if (!m_ViewContext.Init() || !m_CaptureViewContext.Init(65536u, 1048576u, 6u) || !m_PlanarViewContext.Init()) {
+        if (!m_ViewContext.Init() || !m_CaptureViewContext.Init(65536u, 1048576u, 6u) || !m_PlanarViewContext.Init() ||
+            !m_SubsurfaceProfileAtlas.Init()) {
             Shutdown();
             return false;
         }
@@ -663,6 +664,7 @@ namespace Kite {
         m_SubRectCopyFrame = RHIFrameContext{};
 
         m_CustomProgramCache.Clear();
+        m_SubsurfaceProfileAtlas.Shutdown();
         m_LastPresentedPickWorld.Clear();
         m_LastPresentedPickCamera = PerspectiveCamera{};
         m_LastPresentedPickWidth = 0;
@@ -905,6 +907,7 @@ namespace Kite {
         }
         if (flags.CustomPrograms) {
             m_CustomProgramCache.Clear();
+        m_SubsurfaceProfileAtlas.Shutdown();
         }
         if (flags.Shadow && m_ShadowPass) {
             m_ShadowPass->Shutdown();

@@ -676,7 +676,7 @@ namespace Kite::Passes {
                             item.BindlessParamByteOffset,
                             item.DecalReceiverMask,
                             item.IsSkinned ? 2u : 1u,
-                            0u);
+                            item.Surface.SubsurfaceProfileIndex & 0x3Fu);
                         instRec.CustomData0 = glm::vec4(
                             item.CustomData[0], item.CustomData[1], item.CustomData[2], item.CustomData[3]);
                         instRec.CustomData1 = glm::vec4(
@@ -949,6 +949,7 @@ namespace Kite::Passes {
                                         else if (address.RegisterIndex == 14) descriptor = (!safePrepassSpace4 && ctx.DecalDBufferNormalSRV) ? ctx.DecalDBufferNormalSRV : RHIMaterial::GetDefaultTransparentBlackTexture()->GetSRV();
                                         else if (address.RegisterIndex == 15) descriptor = (!safePrepassSpace4 && ctx.DecalDBufferRoughMetalSRV) ? ctx.DecalDBufferRoughMetalSRV : RHIMaterial::GetDefaultTransparentBlackTexture()->GetSRV();
                                         else if (address.RegisterIndex == 16) descriptor = (!safePrepassSpace4 && ctx.UseRTShadows && ctx.RTShadowMaskSRV) ? ctx.RTShadowMaskSRV : RHIMaterial::GetDefaultTransparentBlackTexture()->GetSRV();
+                                        else if (address.RegisterIndex == 17) descriptor = ctx.SubsurfaceProfileAtlasSRV ? ctx.SubsurfaceProfileAtlasSRV : RHIMaterial::GetDefaultWhiteTexture()->GetSRV();
                                         else if (address.RegisterIndex >= 2 && address.RegisterIndex < 2u + MaxActiveReflectionProbes) {
                                             const uint32_t probeIdx = address.RegisterIndex - 2u;
                                             const auto& probeTex = probeIdx < ctx.ActiveReflectionProbePrefilters.size()

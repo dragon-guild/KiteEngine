@@ -164,6 +164,7 @@ namespace Kite::RHI {
     inline constexpr uint32_t kMaterialReliefFlagTwoSidedFoliage    = 1u << 27;
     inline constexpr uint32_t kMaterialReliefFlagTerrainAtlas       = 1u << 28;
     inline constexpr uint32_t kMaterialReliefFlagHasFidelityParams  = 1u << 29;
+    inline constexpr uint32_t kMaterialReliefFlagSubsurfaceProfile  = 1u << 30;
 
     inline constexpr uint32_t PackMaterialReliefMeta(
         uint32_t reliefMode,

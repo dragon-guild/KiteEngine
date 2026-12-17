@@ -25,6 +25,7 @@ namespace Kite {
     class ClusterLightCuller;
     class CustomProgramCache;
     class MaterialTextureCache;
+    class SubsurfaceProfileAtlas;
     class PerspectiveCamera;
     class RenderGraph;
     class RenderWorld;
@@ -71,6 +72,8 @@ namespace Kite::Passes {
         ViewContext* ViewCtx = nullptr;
         std::shared_ptr<RHI::RHIViewTargets> ViewTargets;
         MaterialTextureCache* MaterialTextures = nullptr;
+        SubsurfaceProfileAtlas* SubsurfaceProfiles = nullptr;
+        nri::Descriptor* SubsurfaceProfileAtlasSRV = nullptr;
         CustomProgramCache* ProgramCache = nullptr;
         SceneDrawListBuilder* DrawListBuilder = nullptr;
         ForwardOpaquePass* ForwardPass = nullptr;

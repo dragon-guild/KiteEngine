@@ -31,6 +31,7 @@ namespace Kite {
         MaterialParameterCollection,
         MaterialLayer,
         MaterialLayerBlend,
+        SubsurfaceProfile,
         MaterialGraph,
         Texture,
         TextureDescriptor,

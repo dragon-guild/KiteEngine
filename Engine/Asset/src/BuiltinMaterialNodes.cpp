@@ -937,6 +937,7 @@ namespace {
         };
         auto standard = withFidelity(sigCoreCutoutDisplacementPDO);
         auto extended = withFidelity(sigExtendedWPODisplacementPDO);
+        auto opticalFidelity = withFidelity(sigOpticalRefractionWPODisplacementPDO);
         auto foliage = sigSheenOpticalCutoutWPO;
         foliage.push_back(Input("TwoSidedFoliage", Type::Float, 0.0f));
         std::vector<MaterialNodePinDefinition> sigMaterialAttributes{
@@ -979,7 +980,8 @@ namespace {
             {std::move(sigMaterialAttributes), {}},
             {std::move(standard), {}},
             {std::move(extended), {}},
-            {std::move(foliage), {}}
+            {std::move(foliage), {}},
+            {std::move(opticalFidelity), {}}
         };
         Add(registry, std::move(surface));
     }

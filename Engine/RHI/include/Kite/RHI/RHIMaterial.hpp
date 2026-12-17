@@ -88,6 +88,10 @@ namespace Kite::RHI {
         bool SubsurfaceEnabled = false;
         glm::vec3 SubsurfaceColor{ 1.0f, 0.8f, 0.7f };
         float SubsurfaceRadius = 1.0f;
+        std::string SubsurfaceProfilePath;
+        uint32_t SubsurfaceProfileIndex = 0u;
+        float SubsurfaceOpacity = 1.0f;
+        float SubsurfaceThickness = 0.06f;
 
         bool AbsorptionEnabled = false;
         glm::vec3 AbsorptionColor{ 0.0f, 0.0f, 0.0f };
@@ -261,6 +265,18 @@ namespace Kite::RHI {
             m_Desc.SubsurfaceRadius = MaterialParameterBounds::ClampFinite(
                 val, MaterialParameterBounds::MinSubsurfaceRadius, MaterialParameterBounds::MaxSubsurfaceRadius,
                 MaterialParameterBounds::DefaultSubsurfaceRadius);
+        }
+        const std::string& GetSubsurfaceProfilePath() const { return m_Desc.SubsurfaceProfilePath; }
+        void SetSubsurfaceProfilePath(const std::string& path) { m_Desc.SubsurfaceProfilePath = path; }
+        uint32_t GetSubsurfaceProfileIndex() const { return m_Desc.SubsurfaceProfileIndex; }
+        void SetSubsurfaceProfileIndex(uint32_t idx) { m_Desc.SubsurfaceProfileIndex = std::min(idx, 63u); }
+        float GetSubsurfaceOpacity() const { return m_Desc.SubsurfaceOpacity; }
+        void SetSubsurfaceOpacity(float val) {
+            m_Desc.SubsurfaceOpacity = MaterialParameterBounds::ClampFinite(val, 0.0f, 1.0f, 1.0f);
+        }
+        float GetSubsurfaceThickness() const { return m_Desc.SubsurfaceThickness; }
+        void SetSubsurfaceThickness(float val) {
+            m_Desc.SubsurfaceThickness = MaterialParameterBounds::ClampFinite(val, 0.0f, 100.0f, 0.06f);
         }
 
         bool GetAbsorptionEnabled() const { return m_Desc.AbsorptionEnabled; }

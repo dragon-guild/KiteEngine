@@ -621,7 +621,7 @@ namespace {
                     "    float3 AbsorptionColor; float IOR; float Dispersion; uint FeatureFlags;\n"
                     "    float Opacity; float RefractionStrength; float Thickness; float3 RefractionTint;\n"
                     "    uint SurfaceType; float Specular; float MicroShadowStrength; float SpecularAAStrength;\n"
-                    "    float PixelDepthOffset; uint ShadingModelID;\n"
+                    "    float PixelDepthOffset; uint ShadingModelID; uint SubsurfaceProfileIndex;\n"
                     "};\n" +
                     forwardSrc.Declarations + "\n" +
                     forwardSrc.SurfaceFunction + "\n"

@@ -69,6 +69,9 @@ namespace Kite {
             if (resource.BindPoint == 16u && resource.Name == "u_RTShadowMask") {
                 return true;
             }
+            if (resource.BindPoint == 17u && resource.Name == "u_SubsurfaceProfileAtlas") {
+                return true;
+            }
             static constexpr std::string_view space4Names[]{
                 "u_ForwardOcclusion", "u_ForwardOcclusionDepth",
                 "u_ReflectionProbeCube0", "u_ReflectionProbeCube1",

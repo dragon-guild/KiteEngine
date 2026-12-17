@@ -482,6 +482,15 @@ namespace Kite::Passes {
             const auto fbRes = graph.Import("VisFallbackReflUAV", m_Owner->m_Pass.GetFallbackFloatUAVTexture().GetNative(), false);
             uses.push_back({ fbRes, RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::Write, RenderGraph::Load::None });
         }
+        if (b.FrameState && b.FrameState->UseSSS &&
+            b.SubsurfaceDiffuseTex && b.SubsurfaceDiffuseTex->IsValid() && b.SubsurfaceDiffuseTex->GetUAV() != nullptr &&
+            b.SubsurfaceControlTex && b.SubsurfaceControlTex->IsValid() && b.SubsurfaceControlTex->GetUAV() != nullptr &&
+            b.SubsurfaceCrispTex && b.SubsurfaceCrispTex->IsValid() && b.SubsurfaceCrispTex->GetUAV() != nullptr &&
+            b.SSSDiffuseRes != UINT32_MAX && b.SSSControlRes != UINT32_MAX && b.SSSCrispRes != UINT32_MAX) {
+            uses.push_back({ b.SSSDiffuseRes, RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::ReadWrite, RenderGraph::Load::None });
+            uses.push_back({ b.SSSControlRes, RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::ReadWrite, RenderGraph::Load::None });
+            uses.push_back({ b.SSSCrispRes, RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::ReadWrite, RenderGraph::Load::None });
+        }
         if (b.FrameState && b.FrameState->UseVSM && b.FrameState->ActiveVSMManager && b.FrameState->ActiveVSMManager->IsInitialized()) {
             const auto& vsmTex = b.FrameState->ActiveVSMManager->GetPhysicalPagePoolTexture();
             if (vsmTex.IsValid()) {

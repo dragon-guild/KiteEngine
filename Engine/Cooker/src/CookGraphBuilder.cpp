@@ -12,6 +12,7 @@
 #include <Kite/MaterialLayer.hpp>
 #include <Kite/MaterialParameterCollection.hpp>
 #include <Kite/BuiltinMasterMaterials.hpp>
+#include <Kite/SubsurfaceProfile.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/Plugin.hpp>
 #include <Kite/ProjectSerializer.hpp>
@@ -233,6 +234,7 @@ namespace Kite {
                         case AssetKind::MaterialParameterCollection: return CookTargetKind::MaterialParameterCollection;
                         case AssetKind::MaterialLayer: return CookTargetKind::MaterialLayer;
                         case AssetKind::MaterialLayerBlend: return CookTargetKind::MaterialLayerBlend;
+                        case AssetKind::SubsurfaceProfile: return CookTargetKind::SubsurfaceProfile;
                         case AssetKind::Texture: return CookTargetKind::TextureDescriptor;
                         case AssetKind::Canvas: return CookTargetKind::Canvas;
                         case AssetKind::Skeleton: return CookTargetKind::Skeleton;
@@ -1963,6 +1965,13 @@ namespace Kite {
                     }
                     MaterialHLSLSource hlsl;
                     const MaterialGraphDocument& loweredDoc = expandedDoc.Nodes.empty() ? graphDoc : expandedDoc;
+                    if (!loweredDoc.SubsurfaceProfilePath.empty() &&
+                        !BuiltinSubsurfaceProfiles::IsBuiltinPath(loweredDoc.SubsurfaceProfilePath)) {
+                        EmitReferenceEdge(file.EmbeddedUUID, file.RelativePath, dirRel,
+                                          "subsurfaceProfile", loweredDoc.SubsurfaceProfilePath,
+                                          CookTargetKind::SubsurfaceProfile,
+                                          AssetEdgeRequirement::RequiredRuntime);
+                    }
                     for (const auto& node : loweredDoc.Nodes) {
                         if (node.Type != "CollectionParameter") continue;
                         for (const auto& prop : node.Properties) {
@@ -2031,6 +2040,9 @@ namespace Kite {
                         } else if (keyLower == "customshader" || keyLower == "shaderpath" || keyLower == "customshaderpath") {
                             EmitReferenceEdge(file.EmbeddedUUID, file.RelativePath, dirRel, prop.Key, val,
                                               CookTargetKind::Shader, AssetEdgeRequirement::RequiredRuntime);
+                        } else if (keyLower == "subsurfaceprofile" && !BuiltinSubsurfaceProfiles::IsBuiltinPath(val)) {
+                            EmitReferenceEdge(file.EmbeddedUUID, file.RelativePath, dirRel, prop.Key, val,
+                                              CookTargetKind::SubsurfaceProfile, AssetEdgeRequirement::RequiredRuntime);
                         }
                     }
                     for (const auto& c : blk.Children) {
@@ -2119,6 +2131,14 @@ namespace Kite {
                     }
                 };
                 emitLayerEntryEdges(inst.LayerStack, "LayerStack");
+                if (inst.SubsurfaceProfileOverride &&
+                    !inst.SubsurfaceProfileOverride->empty() &&
+                    !BuiltinSubsurfaceProfiles::IsBuiltinPath(*inst.SubsurfaceProfileOverride)) {
+                    EmitReferenceEdge(file.EmbeddedUUID, file.RelativePath, dirRel,
+                                      "subsurfaceProfile", *inst.SubsurfaceProfileOverride,
+                                      CookTargetKind::SubsurfaceProfile,
+                                      AssetEdgeRequirement::RequiredRuntime);
+                }
 
                 auto instLookup = [this, &dirRel](std::string_view assetPath, UUID assetUUID) -> MaterialInstanceLoadedAsset {
                     MaterialInstanceLoadedAsset loaded;
@@ -2338,6 +2358,18 @@ namespace Kite {
                     return;
                 }
                 EmitMaterialGraphNodeEdges(file, dirRel, blendDoc.Nodes);
+            }
+
+            void InspectSubsurfaceProfileFile(const CookSnapshotFile& file) {
+                const std::string text = FileSystem::ReadTextFile(file.AbsolutePath);
+                SubsurfaceProfileDocument sspDoc{};
+                SubsurfaceProfileDiagnostic sspDiag{};
+                if (!SubsurfaceProfileCodec::Parse(text, sspDoc, &sspDiag)) {
+                    AddDiagnostic(CookGraphDiagnosticSeverity::Error, "M017",
+                                  file.RelativePath, sspDiag.Field.empty() ? "SubsurfaceProfile" : sspDiag.Field,
+                                  file.RelativePath, sspDiag.Message,
+                                  GetProvenance(file.NormalizedPath));
+                }
             }
 
             void InspectTextureDescriptorFile(const CookSnapshotFile& file) {
@@ -2600,6 +2632,9 @@ namespace Kite {
                         break;
                     case AssetKind::MaterialLayerBlend:
                         InspectMaterialLayerBlendFile(*file);
+                        break;
+                    case AssetKind::SubsurfaceProfile:
+                        InspectSubsurfaceProfileFile(*file);
                         break;
                     case AssetKind::Texture:
                         InspectTextureDescriptorFile(*file);

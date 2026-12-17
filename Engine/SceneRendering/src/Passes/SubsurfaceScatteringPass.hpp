@@ -46,6 +46,7 @@ namespace Kite::Passes {
         RHI::RHITexture* DiffuseTarget = nullptr;
         RHI::RHITexture* ControlTarget = nullptr;
         RHI::RHITexture* CrispTarget = nullptr;
+        nri::Descriptor* ProfileAtlasSRV = nullptr;
     };
 
     struct SubsurfaceFrameBinding {
@@ -69,6 +70,7 @@ namespace Kite::Passes {
         RHI::RHITexture* DiffuseTarget = nullptr;
         RHI::RHITexture* ControlTarget = nullptr;
         RHI::RHITexture* CrispTarget = nullptr;
+        nri::Descriptor* ProfileAtlasSRV = nullptr;
     };
 
     class SubsurfaceScatteringPass final : public IRenderPass {

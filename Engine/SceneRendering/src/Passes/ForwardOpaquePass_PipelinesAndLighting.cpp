@@ -482,6 +482,9 @@ namespace Kite::Passes {
         const auto viewTargets = fs.ViewTargets;
         auto* gtaoResolvedTex = fs.GTAOResolvedTex ? fs.GTAOResolvedTex
             : (viewTargets ? viewTargets->GetGTAOResolved() : nullptr);
+        nri::Descriptor* subsurfaceProfileSRV = fs.SubsurfaceProfileAtlasSRV
+            ? fs.SubsurfaceProfileAtlasSRV
+            : neutral->GetSRV();
         if (!activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.ForwardOcclusionDescriptorSet, 0, 0,
                 {fs.UseGTAO ? gtaoResolvedTex->GetSRV() : neutral->GetSRV(),
                  fs.UseGTAO ? fs.OpaqueSceneDepth->GetSRV() : neutral->GetSRV()}) ||
@@ -492,11 +495,13 @@ namespace Kite::Passes {
             !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.ForwardOcclusionDescriptorSet, 0, 13, dBufferSRVs) ||
             !activeSlot.DescriptorPool.UpdateTexture(activeSlot.ForwardOcclusionDescriptorSet, 0, 16,
                 (!fs.UseVisibilityBuffer && fs.UseRTShadows && fs.RTShadowMaskSRV) ? fs.RTShadowMaskSRV : fallbackTransparentBlack->GetSRV()) ||
+            !activeSlot.DescriptorPool.UpdateTexture(activeSlot.ForwardOcclusionDescriptorSet, 0, 17, subsurfaceProfileSRV) ||
             !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.DDGICaptureOcclusionSet, 0, 2, probeSRVs) ||
             !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.DDGICaptureOcclusionSet, 0, 7,
                 {neutral->GetSRV(), neutral->GetSRV()}) ||
             !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.DDGICaptureOcclusionSet, 0, 9, probeOctSRVs) ||
-            !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.DDGICaptureOcclusionSet, 0, 13, fallbackDBufferSRVs)) {
+            !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.DDGICaptureOcclusionSet, 0, 13, fallbackDBufferSRVs) ||
+            !activeSlot.DescriptorPool.UpdateTexture(activeSlot.DDGICaptureOcclusionSet, 0, 17, subsurfaceProfileSRV)) {
             return RenderPassResult::Failed("LightingAndShadows: occlusion/probe descriptor update failed");
         }
         {

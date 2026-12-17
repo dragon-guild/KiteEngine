@@ -275,7 +275,7 @@ namespace {
         const auto& root = *asset.Root;
         if (root.Type != "Material") Fail("MG_ROOT", "Expected Material root", root.Source);
         Fields(root,
-               {"schemaVersion", "name", "type", "shadingModel", "surfaceType", "cullMode", "depthWrite",
+               {"schemaVersion", "name", "type", "shadingModel", "subsurfaceProfile", "surfaceType", "cullMode", "depthWrite",
                 "domain", "blendMode", "translucencyLighting", "sortPriority", "renderAfterDOF"},
                {"Parameters", "Graph", "Usage", "ShadingModels", "PostProcess", "Decal"});
         MaterialGraphDocument doc;
@@ -292,6 +292,9 @@ namespace {
 
         if (const auto* domainProp = root.GetProperty("domain")) {
             doc.Domain = String(root, "domain");
+        }
+        if (root.GetProperty("subsurfaceProfile")) {
+            doc.SubsurfaceProfilePath = String(root, "subsurfaceProfile");
         }
         if (const auto* blendProp = root.GetProperty("blendMode")) {
             doc.BlendMode = String(root, "blendMode");
@@ -654,10 +657,10 @@ namespace {
         if (doc.SchemaVersion != 1 && doc.SchemaVersion != 2) Fail("MG_VERSION", "Unsupported Material Graph schemaVersion", doc.Source);
         if (doc.Name.empty()) Fail("MG_NAME", "Material name must not be empty", doc.Source);
         CheckString(doc.Name, doc.Source);
-        if ((doc.ShadingModel != "DefaultLit" && doc.ShadingModel != "FromExpression") ||
+        if ((doc.ShadingModel != "DefaultLit" && doc.ShadingModel != "SubsurfaceProfile" && doc.ShadingModel != "FromExpression") ||
             (doc.SurfaceType != "Opaque" && doc.SurfaceType != "Cutout" &&
              doc.SurfaceType != "Transparent" && doc.SurfaceType != "Additive"))
-            Fail("MG_SURFACE", "DefaultLit and FromExpression support Opaque, Cutout, Transparent, or Additive surfaces", doc.Source);
+            Fail("MG_SURFACE", "DefaultLit, SubsurfaceProfile, and FromExpression support Opaque, Cutout, Transparent, or Additive surfaces", doc.Source);
         {
             MaterialGraphDiagnostic seDiag{};
             if (!ValidateFromExpressionDocument(doc, &seDiag)) {
@@ -870,6 +873,7 @@ namespace {
         ir.SurfaceType = doc.SurfaceType;
         ir.ShadingModel = doc.ShadingModel;
         ir.ShadingModels = doc.ShadingModels;
+        ir.SubsurfaceProfilePath = doc.SubsurfaceProfilePath;
         ir.Domain = doc.Domain;
         ir.BlendMode = doc.BlendMode.empty() ? DeriveBlendModeFromSurfaceType(doc.SurfaceType) : doc.BlendMode;
         ir.Usage = doc.Usage;
@@ -945,6 +949,7 @@ namespace {
         root.SetString("shadingModel", doc.ShadingModel); root.SetString("surfaceType", doc.SurfaceType);
         root.SetString("cullMode", doc.CullMode); root.SetBool("depthWrite", doc.DepthWrite);
         if (writeV2) {
+            if (!doc.SubsurfaceProfilePath.empty()) root.SetString("subsurfaceProfile", doc.SubsurfaceProfilePath);
             if (doc.Domain != "Surface") root.SetString("domain", doc.Domain);
             if (!doc.BlendMode.empty()) root.SetString("blendMode", doc.BlendMode);
             if (doc.TranslucencyLighting != "SurfaceForward") root.SetString("translucencyLighting", doc.TranslucencyLighting);
