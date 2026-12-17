@@ -1,0 +1,180 @@
+# KiteFileIdentity: 1 14715342290765280925
+AnimatorController {
+    id: "anim-15546106397363572380"
+    name: "UE_Quinn_Controller"
+    version: 1
+    skeletonRef: "characters/UE_Quinn/UE_Quinn_Skeleton.kiteasset"
+    signature: "c9e4b983d6ba4b32"
+    entryStateId: "anim-17252407834887066000"
+
+    Parameter {
+        id: "anim-quinn-param-speed"
+        name: "Speed"
+        type: "Float"
+        default: 0
+    }
+
+    Parameter {
+        id: "anim-quinn-param-grounded"
+        name: "IsGrounded"
+        type: "Bool"
+        default: true
+    }
+
+    Parameter {
+        id: "anim-quinn-param-vertvel"
+        name: "VerticalVelocity"
+        type: "Float"
+        default: 0
+    }
+
+    State {
+        id: "anim-17252407834887066000"
+        name: "Idle"
+        nodeType: "Clip"
+        motionRef: "characters/UE_Quinn/MF_Idle_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: true
+        graphPosition: [120, 180]
+    }
+
+    State {
+        id: "anim-quinn-state-walk"
+        name: "Walk"
+        nodeType: "Clip"
+        motionRef: "characters/UE_Quinn/MF_Walk_Fwd_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: true
+        graphPosition: [420, 100]
+    }
+
+    State {
+        id: "anim-quinn-state-run"
+        name: "Run"
+        nodeType: "Clip"
+        motionRef: "characters/UE_Quinn/MF_Run_Fwd_Unreal_Take.kiteasset"
+        speedMultiplier: 0.9
+        loop: true
+        graphPosition: [420, 260]
+    }
+
+    Transition {
+        id: "anim-quinn-tr-idle-to-run"
+        fromState: "anim-17252407834887066000"
+        toState: "anim-quinn-state-run"
+        crossfadeSeconds: 0.16
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-quinn-param-speed"
+                operator: "Greater"
+                operandType: "Float"
+                operand: 3.80
+            }
+        }
+    }
+
+    Transition {
+        id: "anim-quinn-tr-idle-to-walk"
+        fromState: "anim-17252407834887066000"
+        toState: "anim-quinn-state-walk"
+        crossfadeSeconds: 0.16
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-quinn-param-speed"
+                operator: "Greater"
+                operandType: "Float"
+                operand: 0.15
+            }
+        }
+    }
+
+    Transition {
+        id: "anim-quinn-tr-walk-to-run"
+        fromState: "anim-quinn-state-walk"
+        toState: "anim-quinn-state-run"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-quinn-param-speed"
+                operator: "Greater"
+                operandType: "Float"
+                operand: 3.80
+            }
+        }
+    }
+
+    Transition {
+        id: "anim-quinn-tr-walk-to-idle"
+        fromState: "anim-quinn-state-walk"
+        toState: "anim-17252407834887066000"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-quinn-param-speed"
+                operator: "Less"
+                operandType: "Float"
+                operand: 0.10
+            }
+        }
+    }
+
+    Transition {
+        id: "anim-quinn-tr-run-to-idle"
+        fromState: "anim-quinn-state-run"
+        toState: "anim-17252407834887066000"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-quinn-param-speed"
+                operator: "Less"
+                operandType: "Float"
+                operand: 0.10
+            }
+        }
+    }
+
+    Transition {
+        id: "anim-quinn-tr-run-to-walk"
+        fromState: "anim-quinn-state-run"
+        toState: "anim-quinn-state-walk"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-quinn-param-speed"
+                operator: "Less"
+                operandType: "Float"
+                operand: 3.40
+            }
+        }
+    }
+}

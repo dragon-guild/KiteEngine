@@ -1,0 +1,21 @@
+# KiteFileIdentity: 1 13678629129380678859
+SkeletalMesh {
+    id: "anim-18011062571039980544"
+    name: "UE_Quinn_Mesh"
+    version: 1
+    skeletonRef: "characters/UE_Quinn/UE_Quinn_Skeleton.kiteasset"
+    geometryRef: "characters/UE_Quinn/UE_Quinn.skelgeom"
+    sourceImportPath: ""
+
+    MaterialSlot {
+        id: "slot_0"
+        name: "MI_Quinn_01"
+        defaultMaterialRef: "materials/UE_Quinn_Primary.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_1"
+        name: "MI_Quinn_02"
+        defaultMaterialRef: "materials/UE_Quinn_Secondary.kiteasset"
+    }
+}

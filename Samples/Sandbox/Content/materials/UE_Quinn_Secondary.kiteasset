@@ -1,0 +1,20 @@
+# KiteFileIdentity: 1 13688133086095612902
+Material {
+    name: "UE Quinn Secondary"
+    shader: "ForwardPBR"
+    useCustomShader: false
+    textureMode: "SeparateMaps"
+    surfaceType: "Opaque"
+    cullMode: "Back"
+    depthWrite: true
+    renderQueue: 2000
+    albedoColor: [0.16, 0.17, 0.19, 1]
+    metallic: 0.10
+    roughness: 0.56
+    ao: 1
+    emissionIntensity: 0
+    specularHighlights: true
+    environmentReflections: true
+    uvTiling: [1, 1]
+    uvOffset: [0, 0]
+}
