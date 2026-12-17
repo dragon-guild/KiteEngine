@@ -321,6 +321,10 @@ namespace {
 
         MaterialInstanceDocument parsed;
         parsed.Identity = identity;
+        if (doc.Root->GetProperty("domain") || doc.Root->GetProperty("domainOverride")) {
+            return SetDiag(outError, "MG_DOMAIN_INSTANCE_OVERRIDE",
+                           "MaterialInstance inherits Domain from its parent master and cannot change it");
+        }
         parsed.Name = doc.Root->GetString("name", "NewMaterialInstance");
         if (const auto* uuidProp = doc.Root->GetProperty("parentMaterialUUID")) {
             parsed.ParentMaterialUUID = UUID(uuidProp->AsUInt64(0ull));

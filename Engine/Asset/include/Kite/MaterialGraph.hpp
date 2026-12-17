@@ -126,6 +126,58 @@ namespace Kite {
         AssetSourceLocation Source;
     };
 
+    enum class MaterialDomain : uint8_t {
+        Surface = 0,
+        DeferredDecal,
+        PostProcess,
+        LightFunction,
+        UI,
+        Volume
+    };
+
+    enum class MaterialBlendMode : uint8_t {
+        Opaque = 0,
+        Masked,
+        Translucent,
+        Additive,
+        Modulate,
+        AlphaComposite,
+        AlphaHoldout
+    };
+
+    enum class MaterialTranslucencyLighting : uint8_t {
+        SurfaceForward = 0,
+        VolumetricNonDirectional
+    };
+
+    enum class MaterialPostProcessLocation : uint8_t {
+        BeforeTranslucency = 0,
+        BeforeBloom,
+        ReplacingTonemapper,
+        AfterTonemapping
+    };
+
+    enum class MaterialDecalOutputMask : uint32_t {
+        None = 0u,
+        Color = 1u << 0,
+        Normal = 1u << 1,
+        RoughnessMetallicSpecular = 1u << 2,
+        Emissive = 1u << 3,
+        All = Color | Normal | RoughnessMetallicSpecular | Emissive
+    };
+
+    struct MaterialPostProcessSettings {
+        std::string Location = "BeforeBloom";
+        int32_t Priority = 0;
+        bool operator==(const MaterialPostProcessSettings&) const = default;
+    };
+
+    struct MaterialDecalSettings {
+        uint32_t OutputMask = static_cast<uint32_t>(MaterialDecalOutputMask::All);
+        int32_t SortPriority = 0;
+        bool operator==(const MaterialDecalSettings&) const = default;
+    };
+
     // Authored state. Saving never removes unused nodes, parameters, or defaults.
     struct MaterialGraphDocument {
         uint64_t Identity = 0;
@@ -135,6 +187,15 @@ namespace Kite {
         std::string SurfaceType = "Opaque";
         std::string CullMode = "Back";
         bool DepthWrite = true;
+        // Additive Schema v2 fields (omitted when all hold default values so v1 saves byte-identically)
+        std::string Domain = "Surface";
+        std::string BlendMode;
+        std::vector<std::string> Usage;
+        std::string TranslucencyLighting = "SurfaceForward";
+        int32_t SortPriority = 0;
+        bool RenderAfterDOF = false;
+        MaterialPostProcessSettings PostProcess{};
+        MaterialDecalSettings Decal{};
         std::vector<MaterialGraphParameter> Parameters;
         std::vector<MaterialGraphNode> Nodes;
         std::vector<MaterialGraphConnection> Connections;
@@ -166,6 +227,9 @@ namespace Kite {
     struct MaterialGraphIR {
         uint64_t OutputNode = 0;
         std::string SurfaceType = "Opaque";
+        std::string Domain = "Surface";
+        std::string BlendMode = "Opaque";
+        std::vector<std::string> Usage;
         std::vector<MaterialIRNode> Nodes; // Reachable nodes, deterministic topological order.
         std::vector<MaterialGraphParameter> Parameters; // Used keys, sorted by name.
         std::vector<std::string> ReferencedFunctions;
@@ -173,6 +237,17 @@ namespace Kite {
         // Includes effective defaults and render state; excludes layout and unused data.
         std::string SemanticKey;
     };
+
+    KITE_API bool IsValidMaterialDomain(std::string_view domain);
+    KITE_API bool IsValidMaterialBlendMode(std::string_view blendMode);
+    KITE_API bool IsValidMaterialUsageFlag(std::string_view usage);
+    KITE_API bool IsValidMaterialTranslucencyLighting(std::string_view mode);
+    KITE_API bool IsValidMaterialPostProcessLocation(std::string_view loc);
+    KITE_API std::string DeriveBlendModeFromSurfaceType(std::string_view surfaceType);
+    KITE_API bool UsesMaterialGraphSchemaV2(const MaterialGraphDocument& doc);
+    KITE_API bool ValidateMaterialGraphDomainContract(
+        const MaterialGraphDocument& doc,
+        MaterialGraphDiagnostic* outError = nullptr);
 
     class MaterialGraph {
     public:

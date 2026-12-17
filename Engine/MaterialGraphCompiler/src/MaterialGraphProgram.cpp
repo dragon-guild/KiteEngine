@@ -78,6 +78,15 @@ namespace {
                                       CompiledMaterialGraphProgram& outProgram, MaterialGraphDiagnostic* error,
                                       const MaterialNodeRegistry& definitions, const MaterialHLSLRegistry& lowerings,
                                       MaterialGraphCompilerBackend compiler, RHI::RHIType backend) {
+        if (document.Domain != "Surface") {
+            MaterialGraphIR validatedIR;
+            if (!MaterialGraph::Validate(document, validatedIR, error, definitions)) {
+                return false;
+            }
+            return Fail(error, "MG_DOMAIN_UNIMPLEMENTED_COMPILER",
+                        "Domain '" + document.Domain + "' shader compilation is scheduled for M53 Wave 4",
+                        "domain", "Validation");
+        }
         CompiledMaterialGraphProgram candidate;
         if (!Prepare(document,format,candidate,error,definitions,lowerings,compiler,backend) ||
             !CompilePrepared(document,candidate,error) || !Finalize(candidate,error)) return false;
@@ -93,6 +102,10 @@ namespace {
         const MaterialHLSLRegistry& lowerings,
         RHI::RHIType backend) {
         outDescs.clear();
+        if (document.Domain != "Surface") {
+            MaterialGraphIR validatedIR;
+            return MaterialGraph::Validate(document, validatedIR, error, definitions);
+        }
         CompiledMaterialGraphProgram candidate;
         if (!Prepare(document, format, candidate, error, definitions, lowerings, MaterialGraphCompilerBackend::DXC, backend)) {
             return false;

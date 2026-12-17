@@ -251,17 +251,77 @@ namespace {
     MaterialGraphDocument Decode(const AssetDocument& asset, uint64_t identity, const MaterialNodeRegistry& registry) {
         const auto& root = *asset.Root;
         if (root.Type != "Material") Fail("MG_ROOT", "Expected Material root", root.Source);
-        Fields(root, {"schemaVersion", "name", "type", "shadingModel", "surfaceType", "cullMode", "depthWrite"}, {"Parameters", "Graph"});
+        Fields(root,
+               {"schemaVersion", "name", "type", "shadingModel", "surfaceType", "cullMode", "depthWrite",
+                "domain", "blendMode", "translucencyLighting", "sortPriority", "renderAfterDOF"},
+               {"Parameters", "Graph", "Usage", "PostProcess", "Decal"});
         MaterialGraphDocument doc;
         doc.Identity = identity; doc.Source = root.Source;
         const auto version = Unsigned(Property(root, "schemaVersion").RawValue, Property(root, "schemaVersion").Source);
-        if (version != 1) Fail("MG_VERSION", "Unsupported Material Graph schemaVersion", Property(root, "schemaVersion").Source);
+        if (version != 1 && version != 2) Fail("MG_VERSION", "Unsupported Material Graph schemaVersion", Property(root, "schemaVersion").Source);
+        doc.SchemaVersion = static_cast<uint32_t>(version);
         if (String(root, "type") != "Graph") Fail("MG_ROOT", "Material type must be Graph", Property(root, "type").Source);
         doc.Name = String(root, "name"); doc.ShadingModel = String(root, "shadingModel");
         doc.SurfaceType = String(root, "surfaceType"); doc.CullMode = String(root, "cullMode");
         const auto& depth = Property(root, "depthWrite");
         if (depth.RawValue != "true" && depth.RawValue != "false") Fail("MG_BOOL", "depthWrite must be true or false", depth.Source);
         doc.DepthWrite = depth.RawValue == "true";
+
+        if (const auto* domainProp = root.GetProperty("domain")) {
+            doc.Domain = String(root, "domain");
+        }
+        if (const auto* blendProp = root.GetProperty("blendMode")) {
+            doc.BlendMode = String(root, "blendMode");
+        }
+        if (const auto* transProp = root.GetProperty("translucencyLighting")) {
+            doc.TranslucencyLighting = String(root, "translucencyLighting");
+        }
+        if (const auto* sortProp = root.GetProperty("sortPriority")) {
+            doc.SortPriority = sortProp->AsInt(0);
+        }
+        if (const auto* dofProp = root.GetProperty("renderAfterDOF")) {
+            if (dofProp->RawValue != "true" && dofProp->RawValue != "false") {
+                Fail("MG_BOOL", "renderAfterDOF must be true or false", dofProp->Source);
+            }
+            doc.RenderAfterDOF = (dofProp->RawValue == "true");
+        }
+        if (const auto* usageBlock = Child(root, "Usage", false)) {
+            Fields(*usageBlock, {}, {"Entry"});
+            for (const auto& entry : usageBlock->Children) {
+                Fields(*entry, {"name"});
+                doc.Usage.push_back(String(*entry, "name"));
+            }
+        }
+        if (const auto* ppBlock = Child(root, "PostProcess", false)) {
+            Fields(*ppBlock, {"location", "priority"});
+            if (ppBlock->GetProperty("location")) {
+                doc.PostProcess.Location = String(*ppBlock, "location");
+            }
+            if (const auto* prio = ppBlock->GetProperty("priority")) {
+                doc.PostProcess.Priority = prio->AsInt(0);
+            }
+        }
+        if (const auto* decalBlock = Child(root, "Decal", false)) {
+            Fields(*decalBlock, {"color", "normal", "roughnessMetallicSpecular", "emissive", "sortPriority"});
+            uint32_t mask = static_cast<uint32_t>(MaterialDecalOutputMask::All);
+            auto applyFlag = [&](const char* key, MaterialDecalOutputMask bit) {
+                if (const auto* prop = decalBlock->GetProperty(key)) {
+                    if (prop->RawValue != "true" && prop->RawValue != "false") {
+                        Fail("MG_BOOL", std::string(key) + " must be true or false", prop->Source);
+                    }
+                    if (prop->RawValue == "true") mask |= static_cast<uint32_t>(bit);
+                    else mask &= ~static_cast<uint32_t>(bit);
+                }
+            };
+            applyFlag("color", MaterialDecalOutputMask::Color);
+            applyFlag("normal", MaterialDecalOutputMask::Normal);
+            applyFlag("roughnessMetallicSpecular", MaterialDecalOutputMask::RoughnessMetallicSpecular);
+            applyFlag("emissive", MaterialDecalOutputMask::Emissive);
+            doc.Decal.OutputMask = mask;
+            if (const auto* sp = decalBlock->GetProperty("sortPriority")) {
+                doc.Decal.SortPriority = sp->AsInt(0);
+            }
+        }
         const auto* parameters = Child(root, "Parameters");
         Fields(*parameters, {}, {"Parameter"});
         for (const auto& block : parameters->Children) {
@@ -493,7 +553,7 @@ namespace {
         }
         const MaterialGraphDocument& doc = hasFuncCalls ? expandedStorage : inputDoc;
         if (!doc.Identity) Fail("MG_IDENTITY", "Material identity must be nonzero", doc.Source);
-        if (doc.SchemaVersion != 1) Fail("MG_VERSION", "Unsupported Material Graph schemaVersion", doc.Source);
+        if (doc.SchemaVersion != 1 && doc.SchemaVersion != 2) Fail("MG_VERSION", "Unsupported Material Graph schemaVersion", doc.Source);
         if (doc.Name.empty()) Fail("MG_NAME", "Material name must not be empty", doc.Source);
         CheckString(doc.Name, doc.Source);
         if (doc.ShadingModel != "DefaultLit" ||
@@ -502,6 +562,12 @@ namespace {
             Fail("MG_SURFACE", "DefaultLit supports Opaque, Cutout, Transparent, or Additive surfaces", doc.Source);
         if (doc.CullMode != "Back" && doc.CullMode != "Front" && doc.CullMode != "None")
             Fail("MG_SURFACE", "Unsupported cullMode", doc.Source);
+        {
+            MaterialGraphDiagnostic domainDiag{};
+            if (!ValidateMaterialGraphDomainContract(doc, &domainDiag)) {
+                throw domainDiag;
+            }
+        }
         std::map<std::string, const MaterialGraphParameter*> parameters;
         for (const auto& parameter : doc.Parameters) {
             CheckString(parameter.Name, parameter.Source);
@@ -672,10 +738,19 @@ namespace {
             ir.Parameters.push_back(std::move(parameter));
         }
         ir.SurfaceType = doc.SurfaceType;
+        ir.Domain = doc.Domain;
+        ir.BlendMode = doc.BlendMode.empty() ? DeriveBlendModeFromSurfaceType(doc.SurfaceType) : doc.BlendMode;
+        ir.Usage = doc.Usage;
         ir.ReferencedFunctions = std::move(referencedFunctions);
         std::ostringstream key;
         key.imbue(std::locale::classic());
         key << "MaterialIR:1 " << doc.ShadingModel << ' ' << doc.SurfaceType << ' ' << doc.CullMode << ' ' << doc.DepthWrite << '\n';
+        if (UsesMaterialGraphSchemaV2(doc)) {
+            key << "V2 " << ir.Domain << ' ' << ir.BlendMode << ' ' << doc.TranslucencyLighting << ' '
+                << doc.SortPriority << ' ' << doc.RenderAfterDOF << ' '
+                << doc.PostProcess.Location << ':' << doc.PostProcess.Priority << ' '
+                << doc.Decal.OutputMask << ':' << doc.Decal.SortPriority << '\n';
+        }
         for (const auto& parameter : ir.Parameters)
             key << "P " << AssetDSL::QuoteString(parameter.Name) << ' ' << TypeName(parameter.Default.Type) << ' ' << FormatValue(parameter.Default) << '\n';
         for (const auto& node : ir.Nodes) {
@@ -710,9 +785,44 @@ namespace {
     std::string Encode(const MaterialGraphDocument& doc) {
         AssetDocument asset{AssetKind::Material, std::make_shared<AssetBlock>()};
         auto& root = *asset.Root; root.Type = "Material";
-        root.SetUInt("schemaVersion", doc.SchemaVersion); root.SetString("name", doc.Name); root.SetString("type", "Graph");
+        const bool writeV2 = UsesMaterialGraphSchemaV2(doc);
+        root.SetUInt("schemaVersion", writeV2 ? 2u : 1u); root.SetString("name", doc.Name); root.SetString("type", "Graph");
         root.SetString("shadingModel", doc.ShadingModel); root.SetString("surfaceType", doc.SurfaceType);
         root.SetString("cullMode", doc.CullMode); root.SetBool("depthWrite", doc.DepthWrite);
+        if (writeV2) {
+            if (doc.Domain != "Surface") root.SetString("domain", doc.Domain);
+            if (!doc.BlendMode.empty()) root.SetString("blendMode", doc.BlendMode);
+            if (doc.TranslucencyLighting != "SurfaceForward") root.SetString("translucencyLighting", doc.TranslucencyLighting);
+            if (doc.SortPriority != 0) root.SetInt("sortPriority", doc.SortPriority);
+            if (doc.RenderAfterDOF) root.SetBool("renderAfterDOF", true);
+            if (!doc.Usage.empty()) {
+                auto usageBlock = AddBlock(root, "Usage");
+                auto sortedUsage = doc.Usage;
+                std::sort(sortedUsage.begin(), sortedUsage.end());
+                for (const auto& flag : sortedUsage) {
+                    auto entry = AddBlock(*usageBlock, "Entry");
+                    entry->SetString("name", flag);
+                }
+            }
+            const MaterialPostProcessSettings defaultPost{};
+            if (doc.PostProcess != defaultPost) {
+                auto ppBlock = AddBlock(root, "PostProcess");
+                ppBlock->SetString("location", doc.PostProcess.Location);
+                ppBlock->SetInt("priority", doc.PostProcess.Priority);
+            }
+            const MaterialDecalSettings defaultDecal{};
+            if (doc.Decal != defaultDecal) {
+                auto decalBlock = AddBlock(root, "Decal");
+                auto hasFlag = [&](MaterialDecalOutputMask bit) {
+                    return (doc.Decal.OutputMask & static_cast<uint32_t>(bit)) != 0u;
+                };
+                decalBlock->SetBool("color", hasFlag(MaterialDecalOutputMask::Color));
+                decalBlock->SetBool("normal", hasFlag(MaterialDecalOutputMask::Normal));
+                decalBlock->SetBool("roughnessMetallicSpecular", hasFlag(MaterialDecalOutputMask::RoughnessMetallicSpecular));
+                decalBlock->SetBool("emissive", hasFlag(MaterialDecalOutputMask::Emissive));
+                decalBlock->SetInt("sortPriority", doc.Decal.SortPriority);
+            }
+        }
         auto parameters = AddBlock(root, "Parameters");
         for (const auto& parameter : doc.Parameters) {
             auto block = AddBlock(*parameters, "Parameter"); block->SetString("name", parameter.Name);

@@ -5,6 +5,7 @@ add_library(KiteAsset OBJECT
     src/AssetManager.cpp
     src/AssetDSL.cpp
     src/MaterialGraph.cpp
+    src/MaterialGraphSchemaV2.cpp
     src/MaterialNodeRegistry.cpp
     src/BuiltinMaterialNodes.cpp
     src/MaterialGraphHLSL.cpp

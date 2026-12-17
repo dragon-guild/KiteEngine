@@ -4617,3 +4617,23 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM53CapabilityProbeTests PROPERTIES LABELS "m53;material;cpu" TIMEOUT 60)
+
+add_executable(KiteM53SchemaV2Tests
+    src/Test_M53SchemaV2.cpp
+)
+target_link_libraries(KiteM53SchemaV2Tests PRIVATE Kite::Engine)
+target_compile_definitions(KiteM53SchemaV2Tests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53SchemaV2Tests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53SchemaV2Tests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53SchemaV2Tests
+    COMMAND KiteM53SchemaV2Tests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53SchemaV2Tests PROPERTIES LABELS "m53;material;schema;cpu" TIMEOUT 60)
