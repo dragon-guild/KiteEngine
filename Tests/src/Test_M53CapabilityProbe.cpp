@@ -147,15 +147,20 @@ namespace {
         {
             const std::string matCpp = ReadRepoFile("Engine/RHI/src/RHIBindless_Materials.cpp");
             const std::string rhiCpp = ReadRepoFile("Engine/RHI/src/RHIBindless.cpp");
-            const bool hasTempVectorAndHostUpload =
-                matCpp.find("std::vector<GPUBindlessMaterialRecord> packed") != std::string::npos &&
-                rhiCpp.find("RHIMemoryLocation::HostUpload") != std::string::npos;
-            if (!hasTempVectorAndHostUpload) allValid = false;
+            const bool stillLegacy =
+                matCpp.find("std::vector<GPUBindlessMaterialRecord> packed") != std::string::npos;
+            const bool hasDeviceLocalDirtyUpload =
+                !stillLegacy &&
+                matCpp.find("RecordMaterialHeapUploadsLocked") != std::string::npos &&
+                rhiCpp.find("HeapsDeviceLocal = true") != std::string::npos;
+            if (!stillLegacy && !hasDeviceLocalDirtyUpload) allValid = false;
             probes.push_back({
                 "bindless_heap_devicelocal_dirty_upload",
-                hasTempVectorAndHostUpload ? "confirmed_gap" : "already_present",
+                hasDeviceLocalDirtyUpload ? "already_present" : "confirmed_gap",
                 "S03B",
-                "RHIBindlessRegistry::FlushMaterialHeapLocked allocates temporary vectors and updates HostUpload buffers with full-buffer fallback"
+                hasDeviceLocalDirtyUpload
+                    ? "RHIBindlessRegistry uses Device-local Material/Relief/Param heaps with zero-alloc dirty-range staging ring uploads"
+                    : "RHIBindlessRegistry::FlushMaterialHeapLocked allocates temporary vectors and updates HostUpload buffers with full-buffer fallback"
             });
         }
 

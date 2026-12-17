@@ -5,6 +5,7 @@
 #include "Passes/VSMShadowRaster.hpp"
 
 #include <Kite/GeometryVisibilityPolicy.hpp>
+#include <Kite/RHI/RHIBindless.hpp>
 #include <Kite/RHI/RHIQueueTiming.hpp>
 #include <Kite/Log.hpp>
 
@@ -249,6 +250,15 @@ namespace Kite {
             viewCtx.SetAllowAsyncCompute(allowAsyncCompute);
             s.graph.SetQueueCapabilitiesOverride(allowAsyncCompute, m_Device && m_Device->HasHardwareCopyQueue());
             const bool validateBindings = !m_Device || m_Device->IsValidationEnabled();
+            if (auto* frameCmd = viewCtx.Commands();
+                frameCmd && frameCmd->IsRecording() &&
+                RHI::RHIBindlessRegistry::Get().IsInitialized() &&
+                RHI::RHIBindlessRegistry::Get().HasPendingHeapUploads()) {
+                if (!RHI::RHIBindlessRegistry::Get().RecordMaterialHeapUploads(*frameCmd)) {
+                    KITE_CORE_ERROR("RHIBindlessRegistry::RecordMaterialHeapUploads failed");
+                    return RenderPassResult::Failed("RHIBindlessRegistry::RecordMaterialHeapUploads failed");
+                }
+            }
             return m_PassScheduler.Execute(s.passContext, true, validateBindings);
         }();
         {

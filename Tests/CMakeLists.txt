@@ -4663,3 +4663,29 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM53BaselineAndLedgerTests_GPU PROPERTIES LABELS "m53;material;baseline;gpu;validation" TIMEOUT 300)
+
+add_executable(KiteM53BindlessHeapTests
+    src/Test_M53BindlessHeap.cpp
+)
+target_link_libraries(KiteM53BindlessHeapTests PRIVATE Kite::Engine)
+target_compile_definitions(KiteM53BindlessHeapTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53BindlessHeapTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53BindlessHeapTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53BindlessHeapTests
+    COMMAND KiteM53BindlessHeapTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53BindlessHeapTests PROPERTIES LABELS "m53;rhi;bindless;cpu" TIMEOUT 60)
+add_test(
+    NAME KiteM53BindlessHeapTests_GPU
+    COMMAND KiteM53BindlessHeapTests --gpu
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53BindlessHeapTests_GPU PROPERTIES LABELS "m53;rhi;bindless;gpu;validation" TIMEOUT 240)

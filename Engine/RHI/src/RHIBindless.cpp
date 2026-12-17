@@ -1,4 +1,5 @@
 #include <Kite/RHI/RHIBindless.hpp>
+#include <Kite/RHI/RHICommandBuffer.hpp>
 #include <Kite/RHI/RHIDevice.hpp>
 #include <Kite/RHI/RHIFaultInjection.hpp>
 #include <Kite/RHI/RHIMaterial.hpp>
@@ -207,27 +208,27 @@ namespace Kite::RHI {
             return fail();
         }
 
-        // 6. Initialize StructuredBuffer Material Heap (`t0, space9`), Param Heap (`t1, space9`) & Relief Heap (`t2, space9`)
-        std::vector<GPUBindlessMaterialRecord> initMats(m_Budget.MaxMaterials);
-        initMats[0].TextureIndices1AndMeta.w = 1u;
+        // 6. Initialize Device-local StructuredBuffer Material Heap (`t0, space9`), Param Heap (`t1, space9`) & Relief Heap (`t2, space9`)
+        m_MaterialHeapShadow.assign(m_Budget.MaxMaterials, GPUBindlessMaterialRecord{});
+        m_MaterialHeapShadow[0].TextureIndices1AndMeta.w = 1u;
         if (!m_MaterialHeapBuffer.Init(RHIBufferDesc::Structured(
                 m_Budget.MaxMaterials,
                 sizeof(GPUBindlessMaterialRecord),
                 false,
-                RHIMemoryLocation::HostUpload,
+                RHIMemoryLocation::Device,
                 "BindlessMaterialHeap"),
-                initMats.data())) {
+                m_MaterialHeapShadow.data())) {
             KITE_CORE_ERROR("RHIBindlessRegistry: Failed to create material heap buffer!");
             return fail();
         }
-        std::vector<GPUMaterialReliefRecord> initReliefs(m_Budget.MaxMaterials);
+        m_MaterialReliefShadow.assign(m_Budget.MaxMaterials, GPUMaterialReliefRecord{});
         if (!m_MaterialReliefHeapBuffer.Init(RHIBufferDesc::Structured(
                 m_Budget.MaxMaterials,
                 sizeof(GPUMaterialReliefRecord),
                 false,
-                RHIMemoryLocation::HostUpload,
+                RHIMemoryLocation::Device,
                 "BindlessMaterialReliefHeap"),
-                initReliefs.data())) {
+                m_MaterialReliefShadow.data())) {
             KITE_CORE_ERROR("RHIBindlessRegistry: Failed to create material relief heap buffer!");
             return fail();
         }
@@ -243,13 +244,49 @@ namespace Kite::RHI {
             paramDesc.StructureStride = 0u;
             paramDesc.ByteAddress = true;
             paramDesc.Usage = RHIBufferUsage::ShaderResource;
-            paramDesc.MemoryLocation = RHIMemoryLocation::HostUpload;
+            paramDesc.MemoryLocation = RHIMemoryLocation::Device;
             paramDesc.DebugName = "BindlessMaterialGraphParamHeap";
             if (!m_MaterialGraphParamHeapBuffer.Init(paramDesc, m_ParamHeapShadow.data())) {
                 KITE_CORE_ERROR("RHIBindlessRegistry: Failed to create MaterialGraph param heap buffer!");
                 return fail();
             }
         }
+        m_DirtyMaterialRanges.clear();
+        m_DirtyMaterialRanges.reserve(256u);
+        m_DirtyReliefRanges.clear();
+        m_DirtyReliefRanges.reserve(256u);
+        m_DirtyParamRanges.clear();
+        m_DirtyParamRanges.reserve(256u);
+
+        m_HeapStagingSize = 4u * 1024u * 1024u;
+        {
+            RHIBufferDesc stagingDesc{};
+            stagingDesc.Size = m_HeapStagingSize;
+            stagingDesc.Usage = RHIBufferUsage::None;
+            stagingDesc.MemoryLocation = RHIMemoryLocation::HostUpload;
+            stagingDesc.DebugName = "BindlessHeapStagingRing";
+            if (!m_HeapStagingBuffer.Init(stagingDesc)) {
+                KITE_CORE_ERROR("RHIBindlessRegistry: Failed to create bindless staging ring!");
+                return fail();
+            }
+            m_HeapStagingMapped = static_cast<uint8_t*>(m_HeapStagingBuffer.Map(0u, m_HeapStagingSize));
+            if (!m_HeapStagingMapped) {
+                KITE_CORE_ERROR("RHIBindlessRegistry: Failed to map bindless staging ring!");
+                return fail();
+            }
+        }
+        m_StagingHead = 0u;
+        m_StagingTail = 0u;
+        m_StagingInFlightHead = 0u;
+        m_StagingInFlightCount = 0u;
+        for (auto& slice : m_StagingInFlight) {
+            slice = {};
+        }
+        for (auto& slot : m_FlushCmdSlots) {
+            slot.Cmd = std::make_unique<RHICommandBuffer>();
+            slot.Token = {};
+        }
+        m_FlushCmdCursor = 0u;
         std::vector<nri::Descriptor*> space9HeapSRVs = {
             m_MaterialHeapBuffer.GetSRV(),
             m_MaterialGraphParamHeapBuffer.GetSRV(),
@@ -321,8 +358,8 @@ namespace Kite::RHI {
         }
 
         m_MaterialSlots.assign(m_Budget.MaxMaterials, {});
-        m_MaterialSlots[0].Record = initMats[0];
-        m_MaterialSlots[0].ReliefRecord = initReliefs[0];
+        m_MaterialSlots[0].Record = m_MaterialHeapShadow[0];
+        m_MaterialSlots[0].ReliefRecord = m_MaterialReliefShadow[0];
         m_MaterialSlots[0].Generation = 1u;
         m_MaterialSlots[0].Occupied = true;
         m_MaterialFreeList.clear();
@@ -335,6 +372,7 @@ namespace Kite::RHI {
         m_Diagnostics.ActiveTexturesCube = 1u;
         m_Diagnostics.ActiveTextures2DArray = 2u;
         m_Diagnostics.ActiveMaterials = 1u;
+        m_Diagnostics.HeapsDeviceLocal = true;
         m_MaterialHeapDirty = false;
         m_PopulatedSpace9Sets.clear();
         m_Initialized = true;
@@ -356,6 +394,32 @@ namespace Kite::RHI {
         m_Tex2DArrayFreeList.clear();
         m_MaterialSlots.clear();
         m_MaterialFreeList.clear();
+        m_MaterialHeapShadow.clear();
+        m_MaterialReliefShadow.clear();
+        m_DirtyMaterialRanges.clear();
+        m_DirtyReliefRanges.clear();
+        m_DirtyParamRanges.clear();
+        if (m_HeapStagingMapped && m_HeapStagingBuffer.IsValid()) {
+            m_HeapStagingBuffer.Unmap();
+        }
+        m_HeapStagingMapped = nullptr;
+        m_HeapStagingSize = 0u;
+        m_StagingHead = 0u;
+        m_StagingTail = 0u;
+        m_StagingInFlightHead = 0u;
+        m_StagingInFlightCount = 0u;
+        for (auto& slice : m_StagingInFlight) {
+            slice = {};
+        }
+        for (auto& slot : m_FlushCmdSlots) {
+            if (slot.Cmd) {
+                slot.Cmd->Shutdown();
+                slot.Cmd.reset();
+            }
+            slot.Token = {};
+        }
+        m_FlushCmdCursor = 0u;
+        m_HeapStagingBuffer.Shutdown();
         m_MaterialHeapBuffer.Shutdown();
         m_MaterialReliefHeapBuffer.Shutdown();
         m_MaterialGraphParamHeapBuffer.Shutdown();
@@ -931,7 +995,9 @@ namespace Kite::RHI {
                 ++slot.Generation;
                 if (m_Diagnostics.ActiveMaterials > 1u) --m_Diagnostics.ActiveMaterials;
                 m_MaterialFreeList.push_back(item.Index);
-                m_MaterialHeapDirty = true;
+                m_MaterialHeapShadow[item.Index] = {};
+                m_MaterialReliefShadow[item.Index] = {};
+                MarkMaterialSlotDirtyLocked(item.Index);
                 ++m_Diagnostics.ReclaimedRetirements;
             } else if (item.Domain == BindlessResourceDomain::MaterialGraphParamBlock && item.Index < m_ParamBlockRanges.size()) {
                 ParamBlockRange& range = m_ParamBlockRanges[item.Index];
@@ -943,7 +1009,7 @@ namespace Kite::RHI {
                 ++range.Generation;
                 if (range.Generation == 0u) range.Generation = 1u;
                 if (m_Diagnostics.ActiveParamBlocks > 0u) --m_Diagnostics.ActiveParamBlocks;
-                m_ParamHeapDirty = true;
+                MarkParamRangeDirtyLocked(range.Offset, range.Size);
                 ++m_Diagnostics.ReclaimedRetirements;
             }
         }

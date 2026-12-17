@@ -19,6 +19,8 @@
 
 namespace Kite::RHI {
 
+    class RHICommandBuffer;
+
     inline constexpr uint32_t kBindlessSpace9MatHeapBaseReg       = 0u;
     inline constexpr uint32_t kBindlessSpace9ParamHeapBaseReg     = 1u;
     inline constexpr uint32_t kBindlessSpace9MatReliefHeapBaseReg = 2u;
@@ -112,6 +114,12 @@ namespace Kite::RHI {
         uint32_t ActiveParamBlocks = 0u;
         uint64_t MaterialHeapUploads = 0ull;
         uint64_t ParamHeapUploads = 0ull;
+        uint64_t LastMaterialUploadBytes = 0ull;
+        uint64_t LastParamUploadBytes = 0ull;
+        uint64_t TotalMaterialUploadBytes = 0ull;
+        uint64_t TotalParamUploadBytes = 0ull;
+        uint64_t DirtyCopyBatches = 0ull;
+        bool HeapsDeviceLocal = false;
     };
 
     struct RHIBindlessDesc {
@@ -160,6 +168,7 @@ namespace Kite::RHI {
         uint64_t GetInitGeneration() const { return m_InitGeneration; }
         uint64_t GetResourceGeneration() const { return m_ResourceGeneration; }
         bool IsMaterialHeapDirty() const { return m_MaterialHeapDirty; }
+        bool HasPendingHeapUploads() const { return m_MaterialHeapDirty || m_ParamHeapDirty; }
         KITE_API BindlessRegistryDiagnostics GetDiagnostics() const;
 
         static constexpr uint32_t MaxMaterialGraphTexturesForTier(uint32_t tier) {
@@ -206,6 +215,7 @@ namespace Kite::RHI {
         KITE_API bool UpdateMaterialCollectionHeader(const void* data, uint32_t byteSize);
 
         KITE_API bool FlushMaterialHeap();
+        KITE_API bool RecordMaterialHeapUploads(RHICommandBuffer& cmdBuffer);
 
         KITE_API void ReclaimRetiredSlots();
         KITE_API bool PopulateSpace9DescriptorSet(RHIDescriptorPool& targetPool, nri::DescriptorSet* targetSet);
@@ -284,6 +294,28 @@ namespace Kite::RHI {
         void ReleaseResources();
         void ReclaimRetiredSlotsLocked();
         bool FlushMaterialHeapLocked();
+        void MarkMaterialSlotDirtyLocked(uint32_t slotIndex);
+        void MarkParamRangeDirtyLocked(uint32_t offset, uint32_t byteSize);
+        bool RecordMaterialHeapUploadsLocked(RHICommandBuffer& cmdBuffer, RHICompletionToken* outTokenForSlice = nullptr);
+        void ReclaimStagingSlicesLocked();
+        bool AllocateStagingSliceLocked(uint32_t byteSize, uint32_t& outOffset);
+
+        struct ByteRange {
+            uint32_t Offset = 0u;
+            uint32_t Size = 0u;
+        };
+
+        struct StagingInFlightSlice {
+            uint32_t Offset = 0u;
+            uint32_t Size = 0u;
+            RHICompletionToken Token{};
+            RHIResourceLease CmdLease;
+        };
+
+        struct FlushCmdSlot {
+            std::unique_ptr<RHICommandBuffer> Cmd;
+            RHICompletionToken Token{};
+        };
 
         bool m_Initialized = false;
         uint32_t m_Capacity = kBindlessMaxTextures2D;
@@ -297,14 +329,30 @@ namespace Kite::RHI {
         nri::DescriptorSet* m_DescriptorSet = nullptr;
         RHIBuffer m_MaterialHeapBuffer;
         RHIBuffer m_MaterialReliefHeapBuffer;
+        std::vector<GPUBindlessMaterialRecord> m_MaterialHeapShadow;
+        std::vector<GPUMaterialReliefRecord> m_MaterialReliefShadow;
+        std::vector<ByteRange> m_DirtyMaterialRanges;
+        std::vector<ByteRange> m_DirtyReliefRanges;
         bool m_MaterialHeapDirty = false;
 
         RHIBuffer m_MaterialGraphParamHeapBuffer;
         std::vector<uint8_t> m_ParamHeapShadow;
+        std::vector<ByteRange> m_DirtyParamRanges;
         uint32_t m_ParamHeapCursor = kMaterialCollectionHeaderBytes;
         bool m_ParamHeapDirty = false;
         std::vector<ParamBlockRange> m_ParamBlockRanges;
         std::unordered_map<uint32_t, size_t> m_ParamBlockByOffset;
+
+        RHIBuffer m_HeapStagingBuffer;
+        uint8_t* m_HeapStagingMapped = nullptr;
+        uint32_t m_HeapStagingSize = 0u;
+        uint32_t m_StagingHead = 0u;
+        uint32_t m_StagingTail = 0u;
+        std::array<StagingInFlightSlice, 64> m_StagingInFlight{};
+        uint32_t m_StagingInFlightHead = 0u;
+        uint32_t m_StagingInFlightCount = 0u;
+        std::array<FlushCmdSlot, 4> m_FlushCmdSlots{};
+        uint32_t m_FlushCmdCursor = 0u;
 
         RHISampler m_AnisoSampler;
         RHISampler m_LinearClampSampler;
