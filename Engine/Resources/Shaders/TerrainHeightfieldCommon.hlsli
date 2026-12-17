@@ -155,8 +155,28 @@ inline float3 KiteComputeTerrainNormalFiniteDiff(
     return (lenSq > 1e-12) ? (n * rsqrt(lenSq)) : float3(0.0, 1.0, 0.0);
 }
 
-inline uint KiteEncodeTerrainVisID(uint clipmapSlot, uint ringIdx) {
-    return KITE_VIS_TERRAIN_CLIPMAP_TAG | ((clipmapSlot & 0xFFu) << 16u) | ((ringIdx & 0xFu) << 12u);
+inline uint KiteEncodeTerrainVisID(uint clipmapSlot, uint ringIdx, float depthZO) {
+    uint depthKey23 = min(asuint(saturate(depthZO)) >> 7u, 0x007FFFFFu);
+    return KITE_VIS_TERRAIN_CLIPMAP_TAG |
+           ((clipmapSlot & 0xFu) << 27u) |
+           ((ringIdx & 0xFu) << 23u) |
+           depthKey23;
+}
+
+inline uint KiteDecodeTerrainVisClipSlot(uint packedVisID) {
+    return (packedVisID >> 27u) & 0xFu;
+}
+
+inline uint KiteDecodeTerrainVisRingIndex(uint packedVisID) {
+    return (packedVisID >> 23u) & 0xFu;
+}
+
+// Exact nearest-to-camera (Reversed-Z upper) bound for the rasterized terrain depth.
+// Guarantees terrainRefZ >= trueTerrainZ so genuine terrain pixels never self-reject,
+// while keeping ~15 ppm precision (0.06 mm at 4 m) to yield cleanly to closer Forward/Skeletal meshes.
+inline float KiteDecodeTerrainVisUpperDepthZO(uint packedVisID) {
+    uint depthKey23 = packedVisID & 0x007FFFFFu;
+    return asfloat((depthKey23 << 7u) | 0x7Fu);
 }
 
 inline uint KiteComputeTerrainCorrespondenceID(uint clipmapSlot) {

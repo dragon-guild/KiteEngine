@@ -163,7 +163,7 @@ void CheckHoleDiscard(float2 relXZ) {
 
 uint PSMainVis(VSOutput input) : SV_Target0 {
     CheckHoleDiscard(input.WorldRelXZ);
-    return KiteEncodeTerrainVisID(uint(u_Terrain.WetnessAndMeta.z), input.RingIndex);
+    return KiteEncodeTerrainVisID(uint(u_Terrain.WetnessAndMeta.z), input.RingIndex, input.PositionCS.z);
 }
 
 void EvaluateTerrainSurfaceData(
@@ -558,6 +558,19 @@ float4 PSMainForward(VSOutput input) : SV_Target0 {
     return float4(direct + skyAmb, 1.0);
 }
 
+void WriteEmptyOrSkippedTerrainPixel(int2 px, bool writeReceivers) {
+    out_GBuffer0[px] = float4(0.0, 0.0, 0.0, 0.0);
+    out_GBuffer1[px] = float4(0.0, 0.0, 0.5, 0.0);
+    out_GBuffer2[px] = float4(0.0, 0.0, 0.0, 0.0);
+    out_GBuffer3[px] = float4(0.0, 0.0, 0.0, 0.0);
+    if (writeReceivers) {
+        out_CorrespondenceID[px] = 0u;
+        out_ReceiverNormal[px] = float4(0.0, 0.0, 0.0, 0.0);
+        out_ReceiverMaterial[px] = float4(0.0, 0.0, 0.0, 0.0);
+        out_ReceiverMotionValidity[px] = float4(0.0, 0.0, 0.0, -2.0);
+    }
+}
+
 [numthreads(8, 8, 1)]
 void CSTerrainMaterialEval(uint3 dtid : SV_DispatchThreadID) {
     uint width = uint(u_Terrain.ViewportSize.x);
@@ -572,8 +585,16 @@ void CSTerrainMaterialEval(uint3 dtid : SV_DispatchThreadID) {
         return;
     }
 
+    const bool writeReceivers = (u_Terrain.WetnessAndMeta.w > 0.5);
     float depthZO = g_SceneDepthSRV.Load(int3(px, 0));
     if (depthZO <= 0.0 || depthZO >= 1.0) {
+        WriteEmptyOrSkippedTerrainPixel(px, writeReceivers);
+        return;
+    }
+
+    float terrainRefZ = KiteDecodeTerrainVisUpperDepthZO(packedVisID);
+    if (KiteBehindDepthOwner(terrainRefZ, depthZO, false)) {
+        WriteEmptyOrSkippedTerrainPixel(px, writeReceivers);
         return;
     }
 
@@ -582,8 +603,8 @@ void CSTerrainMaterialEval(uint3 dtid : SV_DispatchThreadID) {
     float4 worldH = mul(u_Terrain.InvViewProj, float4(ndcXY, depthZO, 1.0));
     float3 worldPos = worldH.xyz / (abs(worldH.w) > 1e-6 ? worldH.w : 1e-6);
 
-    uint clipSlot = (packedVisID >> 16u) & 0xFFu;
-    uint ringIdx  = (packedVisID >> 12u) & 0xFu;
+    uint clipSlot = KiteDecodeTerrainVisClipSlot(packedVisID);
+    uint ringIdx  = KiteDecodeTerrainVisRingIndex(packedVisID);
 
     float3 albedo, nrmWS, geomN;
     float roughness, metallic, ao;
@@ -598,7 +619,7 @@ void CSTerrainMaterialEval(uint3 dtid : SV_DispatchThreadID) {
     out_GBuffer2[px] = float4(0.0, 0.0, 0.0, KitePackGBufferShadingMeta(KITE_VIS_SHADING_MODEL_STANDARD_PBR, KITE_VIS_GBUFFER_FLAG_HAS_REFLECTION));
     out_GBuffer3[px] = float4(0.0, 0.0, 0.0, 0.0);
 
-    if (u_Terrain.WetnessAndMeta.w > 0.5) {
+    if (writeReceivers) {
         out_ReceiverNormal[px] = float4(nrmWS, 1.0);
         out_ReceiverMaterial[px] = float4(roughness, metallic, ao, 1.0);
         uint corrID = KiteComputeTerrainCorrespondenceID(clipSlot);
