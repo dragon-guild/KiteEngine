@@ -530,6 +530,22 @@ KiteRTHitSurface KiteTraceClosestHitSurface(
         allowCameraDBuffer);
 }
 
+void KiteEvaluateRTHitBRDF(
+    KiteRTHitSurface hit,
+    float3 V,
+    float3 L,
+    bool enableEnergyComp,
+    out float3 outDiff,
+    out float3 outSpec) {
+    float3 albedo = max(hit.Albedo.rgb, 0.0);
+    float metallic = saturate(hit.Metallic);
+    float3 diffuseColor = albedo * (1.0 - metallic);
+    float3 F0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
+    float NdotL = saturate(dot(hit.WorldNormal, L));
+    outDiff = diffuseColor * (1.0 / KITE_RT_PI) * NdotL;
+    outSpec = KiteEvaluateRTHitDirectSpecular(hit.WorldNormal, V, L, F0, hit.Roughness, enableEnergyComp);
+}
+
 #endif // KITE_RT_NO_SPACE9
 
 #endif // KITE_RAY_TRACING_COMMON_HLSLI

@@ -142,6 +142,8 @@ namespace {
         const MaterialPostProcessSettings defaultPost{};
         const MaterialDecalSettings defaultDecal{};
         return doc.Domain != "Surface" ||
+               doc.ShadingModel == "FromExpression" ||
+               !doc.ShadingModels.empty() ||
                !doc.BlendMode.empty() ||
                !doc.Usage.empty() ||
                doc.TranslucencyLighting != "SurfaceForward" ||

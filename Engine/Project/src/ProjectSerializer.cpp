@@ -194,6 +194,7 @@ namespace Kite {
         out << "    EnableClusteredLighting: " << (rs.EnableClusteredLighting ? "true" : "false") << "\n";
         out << "    EnableBindlessMaterials: " << (rs.EnableBindlessMaterials ? "true" : "false") << "\n";
         out << "    EnableDecals: " << (rs.EnableDecals ? "true" : "false") << "\n";
+        out << "    EnableGGXEnergyCompensation: " << (rs.EnableGGXEnergyCompensation ? "true" : "false") << "\n";
         out << "    EnableRayTracing: " << (rs.EnableRayTracing ? "true" : "false") << "\n";
         out << "    RTQualityPreset: " << rs.RTQualityPreset << "\n";
         out << "    EnableRTShadows: " << (rs.EnableRTShadows ? "true" : "false") << "\n";
@@ -381,6 +382,7 @@ namespace Kite {
         boolField("EnableClusteredLighting", rs.EnableClusteredLighting, def.EnableClusteredLighting);
         boolField("EnableBindlessMaterials", rs.EnableBindlessMaterials, def.EnableBindlessMaterials);
         boolField("EnableDecals", rs.EnableDecals, def.EnableDecals);
+        boolField("EnableGGXEnergyCompensation", rs.EnableGGXEnergyCompensation, def.EnableGGXEnergyCompensation);
         boolField("EnableRayTracing", rs.EnableRayTracing, def.EnableRayTracing);
         intField("RTQualityPreset", rs.RTQualityPreset, def.RTQualityPreset);
         boolField("EnableRTShadows", rs.EnableRTShadows, def.EnableRTShadows);
@@ -981,6 +983,7 @@ namespace Kite {
                             else if (key == "EnableClusteredLighting") rs.EnableClusteredLighting = parseBool(val);
                             else if (key == "EnableBindlessMaterials") rs.EnableBindlessMaterials = parseBool(val);
                             else if (key == "EnableDecals") rs.EnableDecals = parseBool(val);
+                            else if (key == "EnableGGXEnergyCompensation") rs.EnableGGXEnergyCompensation = parseBool(val);
                             else if (key == "EnableRayTracing") rs.EnableRayTracing = parseBool(val);
                             else if (key == "RTQualityPreset") rs.RTQualityPreset = std::stoi(val);
                             else if (key == "EnableRTShadows") rs.EnableRTShadows = parseBool(val);

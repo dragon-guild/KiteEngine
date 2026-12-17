@@ -86,6 +86,7 @@ struct MaterialSurface {
     float MicroShadowStrength;
     float SpecularAAStrength;
     float PixelDepthOffset;
+    uint ShadingModelID;
 };
 
 struct ForwardSurfaceEval {
@@ -321,6 +322,8 @@ struct KiteLocalLightEvalContext {
     float  SpecularToggle;
     float  CoatStrength;
     float  CoatRoughness;
+    float  CoatEnergyComp;
+    float  CoatReflectance;
     float  Anisotropy;
     float3 SheenColor;
     float  SheenRoughness;
@@ -509,7 +512,7 @@ void KiteAccumulatePointOrDir(
     float3 pointDiff = diffuse * NdotL_Diff;
     float3 pointSpec = specular * NdotL;
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
-    ApplyClearcoatSplit(pointDiff, pointSpec, ctx.N, ctx.V, L, NdotL, ctx.CoatStrength, ctx.CoatRoughness, ctx.SpecularToggle);
+    ApplyClearcoatSplit(pointDiff, pointSpec, ctx.N, ctx.V, L, NdotL, ctx.CoatStrength, ctx.CoatRoughness, ctx.SpecularToggle, ctx.CoatEnergyComp, ctx.CoatReflectance);
     ApplyCharlieSheenDirectSplit(pointDiff, pointSpec, ctx.N, H, NdotL, ctx.NdotV, ctx.SheenColor, ctx.SheenRoughness, ctx.SpecularToggle);
 #endif
     float pointMicroShadow = KiteComputeMicroShadowing(ctx.AO, NdotL, ctx.MicroShadowStrength);
@@ -609,7 +612,7 @@ void KiteAccumulateSpotLight(
     float3 spotDiff = diffuse * NdotL;
     float3 spotSpec = specular * NdotL;
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
-    ApplyClearcoatSplit(spotDiff, spotSpec, ctx.N, ctx.V, L, NdotL, ctx.CoatStrength, ctx.CoatRoughness, ctx.SpecularToggle);
+    ApplyClearcoatSplit(spotDiff, spotSpec, ctx.N, ctx.V, L, NdotL, ctx.CoatStrength, ctx.CoatRoughness, ctx.SpecularToggle, ctx.CoatEnergyComp, ctx.CoatReflectance);
     ApplyCharlieSheenDirectSplit(spotDiff, spotSpec, ctx.N, H, NdotL, ctx.NdotV, ctx.SheenColor, ctx.SheenRoughness, ctx.SpecularToggle);
 #endif
     float spotMicroShadow = KiteComputeMicroShadowing(ctx.AO, NdotL, ctx.MicroShadowStrength);
@@ -670,10 +673,13 @@ void KiteAccumulateRectLight(
         LTCAreaLightResult coatLTC = EvaluateLTCAreaLightTerms(
             rLight.PositionAndWidth, rLight.DirectionAndHeight, rLight.UpAndRange, rLight.ColorAndIntensity,
             ctx.WorldPos, ctx.N, ctx.V, 1.0, 1.0, ctx.CoatRoughness, 0.04, LOCAL_INTENSITY_SCALE);
-        float3 attenuation = 1.0 - coat * coatLTC.SpecularAlbedo;
-        float3 atten2 = attenuation * attenuation;
-        areaDiff *= atten2;
-        areaSpec = areaSpec * atten2 + coat * coatLTC.SpecularLighting;
+        float3 atten = (ctx.CoatReflectance >= 0.0)
+            ? float3(1.0 - saturate(coat * ctx.CoatReflectance),
+                     1.0 - saturate(coat * ctx.CoatReflectance),
+                     1.0 - saturate(coat * ctx.CoatReflectance))
+            : ((1.0 - coat * coatLTC.SpecularAlbedo) * (1.0 - coat * coatLTC.SpecularAlbedo));
+        areaDiff *= atten;
+        areaSpec = areaSpec * atten + coat * coatLTC.SpecularLighting * ctx.CoatEnergyComp;
     }
     ApplyCharlieSheenAreaSplit(
         areaDiff,
@@ -779,13 +785,14 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float3 F0 = float3(dielectricF0, dielectricF0, dielectricF0);
     F0 = lerp(F0, albedo.rgb, metallic);
 
-    // M14-U1.1: Kulla-Conty/Filament GGX energy compensation.
+    // M14-U1.1 / M53 S11: Kulla-Conty/Filament GGX energy compensation (preset-gated).
+    const bool enableGGXEnergyComp = ((u_ExtendedLightPadding[0].w & 1u) == 0u);
     float2 ggxDFG = u_BRDFLUT.SampleLevel(u_EnvironmentSampler, float2(NdotV, roughness), 0.0).rg;
     float ggxSingleScatterEnergy = ggxDFG.x + ggxDFG.y;
     if (!isfinite(ggxSingleScatterEnergy) || ggxSingleScatterEnergy <= 0.0)
         ggxSingleScatterEnergy = 1.0;
     ggxSingleScatterEnergy = clamp(ggxSingleScatterEnergy, 0.05, 1.0);
-    float3 ggxEnergyCompensation = min(1.0 + F0 * (1.0 / ggxSingleScatterEnergy - 1.0), 8.0);
+    float3 ggxEnergyCompensation = KiteComputeGGXEnergyCompensation(F0, ggxSingleScatterEnergy, enableGGXEnergyComp);
 
     // Direct Radiance Accumulation (split into diffuse + crisp specular for SSS)
     float2 screenVisibility = input.IsOpaqueSurface
@@ -795,7 +802,34 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float4 rtShadowMask = input.IsOpaqueSurface
         ? KiteSampleRTShadowMask(input.PositionCS.xyz, u_Projection, rtShadowMeta.x)
         : float4(1.0, 1.0, 1.0, 0.0);
-    const bool isTwoSidedFoliage = ((surface.FeatureFlags & KITE_SURFACE_FLAG_TWO_SIDED_FOLIAGE) != 0u);
+    bool isTwoSidedFoliage = ((surface.FeatureFlags & KITE_SURFACE_FLAG_TWO_SIDED_FOLIAGE) != 0u);
+    float sheenRoughnessEff = surface.SheenRoughness;
+    if (surface.ShadingModelID == 1u) {
+        coatStrength = 0.0;
+        sheenRoughnessEff = -1.0;
+        isTwoSidedFoliage = false;
+    } else if (surface.ShadingModelID == 2u) {
+        sheenRoughnessEff = -1.0;
+        isTwoSidedFoliage = false;
+    } else if (surface.ShadingModelID == 3u) {
+        coatStrength = 0.0;
+        isTwoSidedFoliage = false;
+    } else if (surface.ShadingModelID == 4u) {
+        coatStrength = 0.0;
+        sheenRoughnessEff = -1.0;
+        isTwoSidedFoliage = true;
+    }
+    float coatEnergyComp = 1.0;
+    float coatReflectance = 0.0;
+    if (coatStrength > 0.0) {
+        float2 coatDFG = u_BRDFLUT.SampleLevel(u_EnvironmentSampler, float2(NdotV, coatRoughness), 0.0).rg;
+        float coatSingleScatter = coatDFG.x + coatDFG.y;
+        if (!isfinite(coatSingleScatter) || coatSingleScatter <= 0.0)
+            coatSingleScatter = 1.0;
+        coatSingleScatter = clamp(coatSingleScatter, 0.05, 1.0);
+        coatEnergyComp = KiteComputeClearcoatEnergyCompensation(coatSingleScatter, enableGGXEnergyComp);
+        coatReflectance = saturate((0.04 * coatDFG.x + coatDFG.y) * coatEnergyComp);
+    }
     if (isTwoSidedFoliage) {
         screenVisibility.x = lerp(1.0, screenVisibility.x, 0.35);
         screenVisibility.y = lerp(1.0, screenVisibility.y, 0.20);
@@ -887,8 +921,8 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         float3 sunDiff = diffuse * NdotL_Sun_Diff;
         float3 sunSpec = specular * NdotL_Sun;
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
-        ApplyClearcoatSplit(sunDiff, sunSpec, N, V, sunDir, NdotL_Sun, coatStrength, coatRoughness, specularToggle);
-        ApplyCharlieSheenDirectSplit(sunDiff, sunSpec, N, H, NdotL_Sun, NdotV, surface.SheenColor, surface.SheenRoughness, specularToggle);
+        ApplyClearcoatSplit(sunDiff, sunSpec, N, V, sunDir, NdotL_Sun, coatStrength, coatRoughness, specularToggle, coatEnergyComp, coatReflectance);
+        ApplyCharlieSheenDirectSplit(sunDiff, sunSpec, N, H, NdotL_Sun, NdotV, surface.SheenColor, sheenRoughnessEff, specularToggle);
 #endif
         float sunMicroShadow = KiteComputeMicroShadowing(ao, NdotL_Sun, effMicroShadowStrength);
         diffLo += sunDiff * (sunRadiance * sunMicroShadow);
@@ -911,9 +945,11 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     localCtx.SpecularToggle = specularToggle;
     localCtx.CoatStrength = coatStrength;
     localCtx.CoatRoughness = coatRoughness;
+    localCtx.CoatEnergyComp = coatEnergyComp;
+    localCtx.CoatReflectance = coatReflectance;
     localCtx.Anisotropy = anisotropy;
     localCtx.SheenColor = surface.SheenColor;
-    localCtx.SheenRoughness = surface.SheenRoughness;
+    localCtx.SheenRoughness = sheenRoughnessEff;
     localCtx.HasSSS = hasSSS;
     localCtx.SSSTint = sssTint;
     localCtx.SSSGain = sssGain;
@@ -1032,13 +1068,15 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float specAO = ComputeSpecularOcclusion(NdotV, ao, roughness);
 #if defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) && (KITE_VIS_SIMPLE_PBR_FAST_PATH != 0)
     if (hasSplitSumIBL) {
+        float3 specIBLWeight = min((F0 * envBRDF.x + envBRDF.y) * ggxEnergyCompensation, float3(1.0, 1.0, 1.0));
+        float3 iblKD = (float3(1.0, 1.0, 1.0) - specIBLWeight) * (1.0 - metallic);
         float3 irradiance = u_IrradianceMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(N), 0.0).rgb;
-        diffuseAmbient = irradiance * albedo.rgb * ambientKD * envIntensity;
+        diffuseAmbient = irradiance * albedo.rgb * iblKD * envIntensity;
 
         float3 skyPrefilter = u_PrefilterMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(R), roughness * MAX_REFLECTION_LOD).rgb * envIntensity;
-        specularAmbient = skyPrefilter * (ambientF * envBRDF.x + envBRDF.y) * ggxEnergyCompensation * specAO * envToggle;
+        specularAmbient = skyPrefilter * specIBLWeight * specAO * envToggle;
         reflectionEnvironment = specularAmbient;
-        reflectionResponse = (ambientF * envBRDF.x + envBRDF.y) * ggxEnergyCompensation * specAO * envToggle;
+        reflectionResponse = specIBLWeight * specAO * envToggle;
     } else {
         float3 ambientColor = u_SunLight.AmbientColor.rgb;
         diffuseAmbient = ambientColor * albedo.rgb * ambientKD * envIntensity;
@@ -1057,26 +1095,31 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     }
 
     if (hasSplitSumIBL) {
+        float3 specIBLWeight = min((F0 * envBRDF.x + envBRDF.y) * ggxEnergyCompensation, float3(1.0, 1.0, 1.0));
+        float3 iblKD = (float3(1.0, 1.0, 1.0) - specIBLWeight) * (1.0 - metallic);
+        if (metallic < 0.9999) {
+            ddgiDiffuse = ddgiSample.rgb * albedo.rgb * iblKD;
+        }
         float3 irradiance = u_IrradianceMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(N), 0.0).rgb;
-        diffuseAmbient = lerp(irradiance * albedo.rgb * ambientKD * envIntensity, ddgiDiffuse, ddgiSample.a);
+        diffuseAmbient = lerp(irradiance * albedo.rgb * iblKD * envIntensity, ddgiDiffuse, ddgiSample.a);
 
         float3 skyPrefilter = u_PrefilterMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(R), roughness * MAX_REFLECTION_LOD).rgb * envIntensity;
         MultiProbeBlendResult envBlend = EvaluateMultiProbeBlendHLSL(input.WorldPos, R, roughness, u_EnvironmentSampler, skyPrefilter);
         float3 prefilteredColor = envBlend.BlendedEnvColor;
 
-        specularAmbient = prefilteredColor * (ambientF * envBRDF.x + envBRDF.y) * ggxEnergyCompensation;
+        specularAmbient = prefilteredColor * specIBLWeight;
 
-        float coatF = coatStrength * (0.04 + 0.96 * pow(1.0 - NdotV, 5.0));
-        float coatSpecAO = coatStrength > 0.0 ? ComputeSpecularOcclusion(NdotV, ao, coatRoughness) : specAO;
+        float coatLayerF = (coatStrength > 0.0) ? saturate(coatStrength * coatReflectance) : 0.0;
+        float coatSpecAO = (coatStrength > 0.0) ? ComputeSpecularOcclusion(NdotV, ao, coatRoughness) : specAO;
         float3 skyCoatEnv = u_PrefilterMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(R), coatRoughness * MAX_REFLECTION_LOD).rgb * envIntensity;
         float3 coatEnvironment = coatStrength > 0.0
             ? EvaluateMultiProbeBlendHLSL(input.WorldPos, R, coatRoughness, u_EnvironmentSampler, skyCoatEnv).BlendedEnvColor
             : float3(0.0, 0.0, 0.0);
-        diffuseAmbient *= (1.0 - coatF) * (1.0 - coatF);
-        specularAmbient = (specularAmbient * (1.0 - coatF) * (1.0 - coatF) * specAO + coatEnvironment * coatF * coatSpecAO) * envToggle;
+        float coatAtten = 1.0 - coatLayerF;
+        diffuseAmbient *= coatAtten;
+        specularAmbient = (specularAmbient * coatAtten * specAO + coatEnvironment * coatLayerF * coatSpecAO) * envToggle;
         reflectionEnvironment = specularAmbient;
-        reflectionResponse = ((ambientF * envBRDF.x + envBRDF.y) * ggxEnergyCompensation *
-            (1.0 - coatF) * (1.0 - coatF) * specAO + coatF * coatSpecAO) * envToggle;
+        reflectionResponse = (specIBLWeight * coatAtten * specAO + coatLayerF * coatSpecAO) * envToggle;
     } else {
         float3 ambientColor = u_SunLight.AmbientColor.rgb;
         diffuseAmbient = lerp(ambientColor * albedo.rgb * ambientKD * envIntensity, ddgiDiffuse, ddgiSample.a);
@@ -1098,11 +1141,11 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     }
     diffuseAmbient *= diffuseAO;
 
-    if (surface.SheenRoughness >= 0.0) {
-        float sheenRough = clamp(surface.SheenRoughness, 0.04, 1.0);
+    if (sheenRoughnessEff >= 0.0) {
+        float sheenRough = clamp(sheenRoughnessEff, 0.04, 1.0);
         float3 sheenSky = (hasSplitSumIBL ? u_PrefilterMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(R), sheenRough * MAX_REFLECTION_LOD).rgb : u_SunLight.AmbientColor.rgb) * envIntensity;
         float3 sheenEnv = EvaluateMultiProbeBlendHLSL(input.WorldPos, R, sheenRough, u_EnvironmentSampler, sheenSky).BlendedEnvColor;
-        ApplyCharlieSheenIBLSplit(diffuseAmbient, specularAmbient, reflectionEnvironment, reflectionResponse, sheenEnv, NdotV, ao, surface.SheenColor, surface.SheenRoughness, envToggle);
+        ApplyCharlieSheenIBLSplit(diffuseAmbient, specularAmbient, reflectionEnvironment, reflectionResponse, sheenEnv, NdotV, ao, surface.SheenColor, sheenRoughnessEff, envToggle);
     }
     if (hasSSS) {
         float3 sssEnv = (hasSplitSumIBL ? u_IrradianceMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(N), 0.0).rgb : u_SunLight.AmbientColor.rgb);

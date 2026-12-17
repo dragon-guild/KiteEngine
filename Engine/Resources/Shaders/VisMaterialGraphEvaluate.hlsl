@@ -198,6 +198,7 @@ struct MaterialSurface {
     float MicroShadowStrength;
     float SpecularAAStrength;
     float PixelDepthOffset;
+    uint ShadingModelID;
 };
 
 static float3 g_KiteGraphWorldNormal = float3(0.0, 1.0, 0.0);
@@ -868,7 +869,33 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     uint shadingModelID = KITE_VIS_SHADING_MODEL_STANDARD_PBR;
     uint gbufferFlags = KITE_VIS_GBUFFER_FLAG_HAS_REFLECTION | (negBitangent ? KITE_VIS_GBUFFER_FLAG_ANISO_SIGN_NEG : 0u);
     float4 gb3 = float4(0.0, 0.0, 0.0, 0.0);
-    if (hasCoatOrAniso) {
+    if (surf.ShadingModelID != 0u) {
+        shadingModelID = surf.ShadingModelID;
+        if (shadingModelID == KITE_VIS_SHADING_MODEL_CLEARCOAT_ANISO) {
+            gb3 = float4(
+                surf.Clearcoat,
+                clamp(surf.ClearcoatRoughness, 0.04, 1.0),
+                surf.Anisotropy,
+                KiteEncodeAnisoTangentAngle(N, tangent));
+        } else if (shadingModelID == KITE_VIS_SHADING_MODEL_SHEEN) {
+            gb3 = float4(
+                surf.SheenColor,
+                clamp(max(surf.SheenRoughness, 0.04), 0.04, 1.0));
+        } else if (shadingModelID == KITE_VIS_SHADING_MODEL_TWO_SIDED_FOLIAGE) {
+            gb3 = float4(surf.SubsurfaceColor, saturate(graphSpecular));
+            if (graphMicroShadow <= 1e-4) {
+                gbufferFlags |= KITE_VIS_GBUFFER_FLAG_DISABLE_MICRO_SHADOW;
+            }
+        } else if (shadingModelID == KITE_VIS_SHADING_MODEL_SUBSURFACE_PROFILE) {
+            gb3 = float4(0.0, saturate(max(surf.SubsurfaceRadius, 0.5)), 0.5, 0.5);
+        } else if (shadingModelID == KITE_VIS_SHADING_MODEL_EYE) {
+            gb3 = float4(KiteOctEncodeNormal(N), 1.0, 0.25);
+        } else if (shadingModelID == KITE_VIS_SHADING_MODEL_HAIR) {
+            gb3 = float4(KiteEncodeAnisoTangentAngle(N, tangent), 0.5, 0.25, saturate(graphSpecular));
+        } else if (graphMicroShadow <= 1e-4) {
+            gbufferFlags |= KITE_VIS_GBUFFER_FLAG_DISABLE_MICRO_SHADOW;
+        }
+    } else if (hasCoatOrAniso) {
         shadingModelID = KITE_VIS_SHADING_MODEL_CLEARCOAT_ANISO;
         gb3 = float4(
             surf.Clearcoat,

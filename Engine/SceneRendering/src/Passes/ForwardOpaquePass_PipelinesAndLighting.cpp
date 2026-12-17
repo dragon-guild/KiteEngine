@@ -586,15 +586,18 @@ namespace Kite::Passes {
         lightData.ReservedHeader[0].w = lighting.EnvironmentLighting && useIBL && world.Skybox.Type == 1 && std::isfinite(world.Skybox.EnvironmentRotation)
             ? glm::radians(world.Skybox.EnvironmentRotation) : 0.0f;
         lightData.LightCounts.w = useIBL ? 1u : 0u;
+        const uint32_t shadingFlags = settings.EnableGGXEnergyCompensation
+            ? 0u
+            : RHI::kLightFeatureFlagDisableGGXEnergyComp;
         if (fs.UseRTShadows && fs.RTShadowMaskFlags != 0u) {
             uint32_t rtFlags = fs.RTShadowMaskFlags & 7u;
             if (fs.UseGTAO) {
                 rtFlags |= 8u;
             }
             lightData.ExtendedLightPadding[0] = glm::uvec4(
-                rtFlags, fs.RTShadowLocalKey0, fs.RTShadowLocalKey1, 0u);
+                rtFlags, fs.RTShadowLocalKey0, fs.RTShadowLocalKey1, shadingFlags);
         } else {
-            lightData.ExtendedLightPadding[0] = glm::uvec4(0u);
+            lightData.ExtendedLightPadding[0] = glm::uvec4(0u, 0u, 0u, shadingFlags);
         }
 
         if (!m_Owner->GetLightBuffer().Update(lightData)) {

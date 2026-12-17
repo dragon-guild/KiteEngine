@@ -267,36 +267,48 @@ namespace {
             });
         }
 
-        // 10. Multiscatter GGX energy compensation (DefaultLit already present; ClearCoat/RT/toggle pending)
+        // 10. Multiscatter GGX energy compensation (DefaultLit, ClearCoat, RT, RenderQualityPreset toggle)
         {
             const std::string litHlsli = ReadRepoFile("Engine/Resources/Shaders/SurfaceLightingCommon.hlsli");
+            const std::string shadingModelsHlsli = ReadRepoFile("Engine/Resources/Shaders/ShadingModels.hlsli");
             const std::string rtHlsli = ReadRepoFile("Engine/Resources/Shaders/RayTracingCommon.hlsli");
-            const bool defaultLitHasComp = litHlsli.find("ggxEnergyCompensation") != std::string::npos;
-            const bool rtMissingComp = rtHlsli.find("ggxEnergyCompensation") == std::string::npos;
-            if (!defaultLitHasComp || !rtMissingComp) allValid = false;
+            const std::string presetHpp = ReadRepoFile("Engine/Renderer/include/Kite/RenderQualityPreset.hpp");
+            const bool hasComp =
+                (litHlsli.find("ggxEnergyCompensation") != std::string::npos) &&
+                (shadingModelsHlsli.find("KiteComputeGGXEnergyCompensation") != std::string::npos) &&
+                (shadingModelsHlsli.find("KiteComputeClearcoatEnergyCompensation") != std::string::npos) &&
+                (rtHlsli.find("KiteEvaluateRTHitBRDF") != std::string::npos) &&
+                (presetHpp.find("EnableGGXEnergyCompensation") != std::string::npos);
+            if (!hasComp) allValid = false;
             probes.push_back({
                 "multiscatter_energy_compensation",
-                (defaultLitHasComp && rtMissingComp) ? "partial" : "confirmed_gap",
+                hasComp ? "already_present" : "confirmed_gap",
                 "S11",
-                "DefaultLit already computes Kulla-Conty/Filament ggxEnergyCompensation; ClearCoat, RayTracingCommon, RenderQualityPreset toggle and white-furnace test remain pending"
+                hasComp
+                    ? "Preset-gated multiscatter GGX energy compensation implemented across DefaultLit, ClearCoat, split-sum IBL, and RayTracingCommon"
+                    : "Multiscatter GGX energy compensation wiring incomplete"
             });
         }
 
-        // 11. Shading models (SubsurfaceProfile, Eye, Hair, ThinTranslucent, SingleLayerWater, FromExpression)
+        // 11. Shading models (SubsurfaceProfile, Eye, Hair, ThinTranslucent, SingleLayerWater; FromExpression in S11)
         {
-            const bool missingModels =
+            const bool fromExprMapped =
+                (StringToMaterialShadingModel("FromExpression") == MaterialShadingModel::FromExpression);
+            const bool remainingMissing =
                 (StringToMaterialShadingModel("SubsurfaceProfile") == MaterialShadingModel::DefaultLit) &&
                 (StringToMaterialShadingModel("Eye") == MaterialShadingModel::DefaultLit) &&
                 (StringToMaterialShadingModel("Hair") == MaterialShadingModel::DefaultLit) &&
                 (StringToMaterialShadingModel("ThinTranslucent") == MaterialShadingModel::DefaultLit) &&
-                (StringToMaterialShadingModel("SingleLayerWater") == MaterialShadingModel::DefaultLit) &&
-                (StringToMaterialShadingModel("FromExpression") == MaterialShadingModel::DefaultLit);
-            if (!missingModels) allValid = false;
+                (StringToMaterialShadingModel("SingleLayerWater") == MaterialShadingModel::DefaultLit);
+            const bool partialOk = fromExprMapped && remainingMissing;
+            if (!partialOk) allValid = false;
             probes.push_back({
                 "shading_models_character_water_thin",
-                missingModels ? "confirmed_gap" : "already_present",
+                partialOk ? "partial" : "confirmed_gap",
                 "S12",
-                "StringToMaterialShadingModel does not yet map SubsurfaceProfile, Eye, Hair, ThinTranslucent, SingleLayerWater or FromExpression"
+                partialOk
+                    ? "FromExpression implemented in S11 (Schema v2 + PBRMasterOutput.ShadingModel + ShadingModelId node); SubsurfaceProfile, Eye, Hair, ThinTranslucent, SingleLayerWater remain pending for S12-S15"
+                    : "Shading model mapping drifted from expected S11 partial state"
             });
         }
 

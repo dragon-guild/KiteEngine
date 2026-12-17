@@ -68,6 +68,7 @@ namespace Kite {
         uint32_t NaniteTessellationMaxSubdiv = 4u;
         float NaniteTessellationFadeStart = 12.0f;
         float NaniteTessellationFadeEnd = 24.0f;
+        bool EnableGGXEnergyCompensation = true;
     };
 
     struct RenderQualityBudgetReport {

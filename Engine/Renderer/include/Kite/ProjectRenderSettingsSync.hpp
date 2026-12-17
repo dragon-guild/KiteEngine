@@ -209,6 +209,7 @@ namespace Kite::RenderSettingsSync {
         dst.EnableClusteredLighting = clamped.EnableClusteredLighting;
         dst.EnableBindlessMaterials = clamped.EnableBindlessMaterials;
         dst.EnableDecals = clamped.EnableDecals;
+        dst.EnableGGXEnergyCompensation = clamped.EnableGGXEnergyCompensation;
         dst.EnableRayTracing = clamped.EnableRayTracing;
         dst.RTQualityPreset = static_cast<RayTracingQualityPreset>(clamped.RTQualityPreset);
         dst.EnableRTShadows = clamped.EnableRTShadows;
@@ -307,6 +308,7 @@ namespace Kite::RenderSettingsSync {
         dst.EnableClusteredLighting = src.EnableClusteredLighting;
         dst.EnableBindlessMaterials = src.EnableBindlessMaterials;
         dst.EnableDecals = src.EnableDecals;
+        dst.EnableGGXEnergyCompensation = src.EnableGGXEnergyCompensation;
         dst.EnableRayTracing = src.EnableRayTracing;
         dst.RTQualityPreset = static_cast<int>(src.RTQualityPreset);
         dst.EnableRTShadows = src.EnableRTShadows;

@@ -208,6 +208,7 @@ namespace Kite {
         uint32_t SchemaVersion = 1;
         std::string Name;
         std::string ShadingModel = "DefaultLit";
+        std::vector<std::string> ShadingModels;
         std::string SurfaceType = "Opaque";
         std::string CullMode = "Back";
         bool DepthWrite = true;
@@ -250,6 +251,8 @@ namespace Kite {
     // Validated CPU compiler input; independent of RHI, Editor and shader languages.
     struct MaterialGraphIR {
         uint64_t OutputNode = 0;
+        std::string ShadingModel = "DefaultLit";
+        std::vector<std::string> ShadingModels;
         std::string SurfaceType = "Opaque";
         std::string Domain = "Surface";
         std::string BlendMode = "Opaque";

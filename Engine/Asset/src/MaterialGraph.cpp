@@ -2,6 +2,7 @@
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialInstanceAndCustomUV.hpp>
+#include <Kite/MaterialShadingModelFromExpression.hpp>
 #include <Kite/MaterialFunction.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <Kite/FileSystem.hpp>
@@ -276,7 +277,7 @@ namespace {
         Fields(root,
                {"schemaVersion", "name", "type", "shadingModel", "surfaceType", "cullMode", "depthWrite",
                 "domain", "blendMode", "translucencyLighting", "sortPriority", "renderAfterDOF"},
-               {"Parameters", "Graph", "Usage", "PostProcess", "Decal"});
+               {"Parameters", "Graph", "Usage", "ShadingModels", "PostProcess", "Decal"});
         MaterialGraphDocument doc;
         doc.Identity = identity; doc.Source = root.Source;
         const auto version = Unsigned(Property(root, "schemaVersion").RawValue, Property(root, "schemaVersion").Source);
@@ -312,6 +313,13 @@ namespace {
             for (const auto& entry : usageBlock->Children) {
                 Fields(*entry, {"name"});
                 doc.Usage.push_back(String(*entry, "name"));
+            }
+        }
+        if (const auto* shadingModelsBlock = Child(root, "ShadingModels", false)) {
+            Fields(*shadingModelsBlock, {}, {"Entry"});
+            for (const auto& entry : shadingModelsBlock->Children) {
+                Fields(*entry, {"name"});
+                doc.ShadingModels.push_back(String(*entry, "name"));
             }
         }
         if (const auto* ppBlock = Child(root, "PostProcess", false)) {
@@ -534,6 +542,7 @@ namespace {
             coreInputs.reserve(node.Inputs.size());
             std::vector<PinSpec> customUVSpecs;
             std::set<std::string> seenCustomUV;
+            bool seenShadingModelPin = false;
             for (const auto& pin : node.Inputs) {
                 uint32_t ch = 0u;
                 if (IsCustomUVPinName(pin.Name, ch)) {
@@ -545,6 +554,15 @@ namespace {
                     }
                     if (pin.Default) CheckValue(*pin.Default, pin.Type, pin.Source);
                     customUVSpecs.emplace_back(pin.Name, ValueType::Float2);
+                } else if (pin.Name == "ShadingModel") {
+                    if (seenShadingModelPin) {
+                        Fail("MG_PIN", "Duplicate ShadingModel pin on PBRMasterOutput", pin.Source, node.ID, pin.Name);
+                    }
+                    if (pin.Type != ValueType::Float) {
+                        Fail("MG_PIN", "ShadingModel pin on PBRMasterOutput must have type Float", pin.Source, node.ID, pin.Name);
+                    }
+                    if (pin.Default) CheckValue(*pin.Default, pin.Type, pin.Source);
+                    seenShadingModelPin = true;
                 } else {
                     coreInputs.push_back(pin);
                 }
@@ -556,9 +574,10 @@ namespace {
                 Fail("MG_PIN", "Declared pins do not match a registered node signature", node.Source, node.ID);
             }
             std::vector<PinSpec> expectedInputs;
-            expectedInputs.reserve(signature->Inputs.size() + customUVSpecs.size());
+            expectedInputs.reserve(signature->Inputs.size() + customUVSpecs.size() + (seenShadingModelPin ? 1u : 0u));
             for (const auto& pin : signature->Inputs) expectedInputs.emplace_back(pin.Name, *pin.Type);
             for (const auto& spec : customUVSpecs) expectedInputs.push_back(spec);
+            if (seenShadingModelPin) expectedInputs.emplace_back("ShadingModel", ValueType::Float);
             PinContract(node, node.Inputs, expectedInputs, false);
             PinContract(node, node.Outputs, {}, true);
             return resolved;
@@ -635,10 +654,16 @@ namespace {
         if (doc.SchemaVersion != 1 && doc.SchemaVersion != 2) Fail("MG_VERSION", "Unsupported Material Graph schemaVersion", doc.Source);
         if (doc.Name.empty()) Fail("MG_NAME", "Material name must not be empty", doc.Source);
         CheckString(doc.Name, doc.Source);
-        if (doc.ShadingModel != "DefaultLit" ||
+        if ((doc.ShadingModel != "DefaultLit" && doc.ShadingModel != "FromExpression") ||
             (doc.SurfaceType != "Opaque" && doc.SurfaceType != "Cutout" &&
              doc.SurfaceType != "Transparent" && doc.SurfaceType != "Additive"))
-            Fail("MG_SURFACE", "DefaultLit supports Opaque, Cutout, Transparent, or Additive surfaces", doc.Source);
+            Fail("MG_SURFACE", "DefaultLit and FromExpression support Opaque, Cutout, Transparent, or Additive surfaces", doc.Source);
+        {
+            MaterialGraphDiagnostic seDiag{};
+            if (!ValidateFromExpressionDocument(doc, &seDiag)) {
+                throw seDiag;
+            }
+        }
         if (doc.CullMode != "Back" && doc.CullMode != "Front" && doc.CullMode != "None")
             Fail("MG_SURFACE", "Unsupported cullMode", doc.Source);
         {
@@ -843,6 +868,8 @@ namespace {
             ir.Parameters.push_back(std::move(parameter));
         }
         ir.SurfaceType = doc.SurfaceType;
+        ir.ShadingModel = doc.ShadingModel;
+        ir.ShadingModels = doc.ShadingModels;
         ir.Domain = doc.Domain;
         ir.BlendMode = doc.BlendMode.empty() ? DeriveBlendModeFromSurfaceType(doc.SurfaceType) : doc.BlendMode;
         ir.Usage = doc.Usage;
@@ -855,6 +882,13 @@ namespace {
                 << doc.SortPriority << ' ' << doc.RenderAfterDOF << ' '
                 << doc.PostProcess.Location << ':' << doc.PostProcess.Priority << ' '
                 << doc.Decal.OutputMask << ':' << doc.Decal.SortPriority << '\n';
+            if (!doc.ShadingModels.empty()) {
+                key << "SE " << doc.ShadingModels.size();
+                for (const auto& sm : doc.ShadingModels) {
+                    key << ' ' << sm;
+                }
+                key << '\n';
+            }
         }
         for (const auto& parameter : ir.Parameters)
             key << "P " << AssetDSL::QuoteString(parameter.Name) << ' ' << TypeName(parameter.Default.Type) << ' ' << FormatValue(parameter.Default) << '\n';
@@ -923,6 +957,13 @@ namespace {
                 for (const auto& flag : sortedUsage) {
                     auto entry = AddBlock(*usageBlock, "Entry");
                     entry->SetString("name", flag);
+                }
+            }
+            if (!doc.ShadingModels.empty()) {
+                auto shadingModelsBlock = AddBlock(root, "ShadingModels");
+                for (const auto& model : doc.ShadingModels) {
+                    auto entry = AddBlock(*shadingModelsBlock, "Entry");
+                    entry->SetString("name", model);
                 }
             }
             const MaterialPostProcessSettings defaultPost{};

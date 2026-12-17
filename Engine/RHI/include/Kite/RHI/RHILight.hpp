@@ -142,6 +142,10 @@ namespace Kite::RHI {
     }; // 64 bytes
     static_assert(sizeof(RHIGPURectLight) == 64, "RHIGPURectLight must be 64 bytes!");
 
+    // Bitmask flags packed into RHIMultiLightBufferData::ExtendedLightPadding[0].w
+    // (0-bit preserves legacy/zero-initialized default with compensation ON)
+    inline constexpr uint32_t kLightFeatureFlagDisableGGXEnergyComp = 1u << 0u;
+
     struct alignas(256) RHIMultiLightBufferData {
         RHIGPUDirectionalLight SunLight;                            // 64 bytes (Offset 0)
         glm::uvec4 LightCounts{ 0, 0, 1, 0 };                       // 16 bytes (Offset 64) - x: NumPoint, y: NumSpot, z: HasSun, w: Mode

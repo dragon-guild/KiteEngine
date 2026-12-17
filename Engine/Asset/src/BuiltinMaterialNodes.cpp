@@ -2,6 +2,7 @@
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialInstanceAndCustomUV.hpp>
+#include <Kite/MaterialShadingModelFromExpression.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <stdexcept>
 
@@ -1144,6 +1145,7 @@ namespace {
             RegisterCustomHLSLNodeDefinition(result);
             RegisterSwitchAndDerivativeMaterialNodes(result);
             RegisterCustomDataAndUVMaterialNodes(result);
+            RegisterShadingModelFromExpressionNodes(result);
             return result;
         }();
         return registry;

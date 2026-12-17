@@ -343,11 +343,11 @@ namespace Kite {
         nri::Pipeline* GetOrCreateSkyboxPipeline(nri::Format colorFormat, nri::Format depthFormat = nri::Format::D32_SFLOAT, uint8_t sampleCount = 1, bool reflectionTerms = false, bool sssTerms = false);
 
         // Image-Based Lighting (IBL) configuration
-        void SetIBLMaps(const std::shared_ptr<RHI::RHITexture>& irradiance,
+        KITE_API void SetIBLMaps(const std::shared_ptr<RHI::RHITexture>& irradiance,
                         const std::shared_ptr<RHI::RHITexture>& prefilter,
                         const std::shared_ptr<RHI::RHITexture>& brdfLUT);
-        void SetUseIBL(bool useIBL);
-        bool IsIBLEnabled() const;
+        KITE_API void SetUseIBL(bool useIBL);
+        KITE_API bool IsIBLEnabled() const;
         RHILocalShadows& GetLocalShadows();
         RHIEnvironment& GetEnvironment();
         const RHIEnvironment& GetEnvironment() const;

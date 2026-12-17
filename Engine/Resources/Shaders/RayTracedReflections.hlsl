@@ -112,12 +112,15 @@ float3 RTReflEvaluateHit(KiteRTHitSurface hit, float3 rayOrigin, float3 viewDirF
     float3 albedo = max(hit.Albedo.rgb, 0.0);
     float3 diffuseColor = albedo * (1.0 - saturate(hit.Metallic));
     float3 F0 = lerp(float3(0.04, 0.04, 0.04), albedo, saturate(hit.Metallic));
-    float NdotL = saturate(dot(hit.WorldNormal, sunDir));
 
-    float3 directDiff = diffuseColor * (1.0 / KITE_RT_PI) * u_SunColorAndDayFactor.rgb * (NdotL * sunVis);
-    float3 directSpec = (sunVis > 0.0)
-        ? KiteEvaluateRTHitDirectSpecular(hit.WorldNormal, viewDirFromHit, sunDir, F0, hit.Roughness) * u_SunColorAndDayFactor.rgb
-        : float3(0.0, 0.0, 0.0);
+    bool enableEnergyComp = ((u_TraceParams.w & 1u) == 0u);
+    float3 directDiff = float3(0.0, 0.0, 0.0);
+    float3 directSpec = float3(0.0, 0.0, 0.0);
+    if (sunVis > 0.0) {
+        KiteEvaluateRTHitBRDF(hit, viewDirFromHit, sunDir, enableEnergyComp, directDiff, directSpec);
+        directDiff *= u_SunColorAndDayFactor.rgb * sunVis;
+        directSpec *= u_SunColorAndDayFactor.rgb;
+    }
 
     float3 ambient = diffuseColor * u_AmbientAndStrength.rgb * hit.AO + F0 * u_AmbientAndStrength.rgb * 0.35 * hit.AO;
     return clamp(directDiff + directSpec + ambient + max(hit.Emissive, 0.0), 0.0, 65000.0);

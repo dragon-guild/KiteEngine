@@ -2,6 +2,7 @@
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialInstanceAndCustomUV.hpp>
+#include <Kite/MaterialShadingModelFromExpression.hpp>
 #include <Kite/AssetDSL.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <cctype>
@@ -834,7 +835,7 @@ namespace {
                 return false;
             };
             const bool isTwoSidedFoliage = isNonDefault("TwoSidedFoliage", 0.0f);
-            if (!isTwoSidedFoliage && isNonDefault("SubsurfaceRadius", 0.0f) && isNonDefault("SubsurfaceColor", 0.0f)) {
+            if (ir.ShadingModel != "FromExpression" && !isTwoSidedFoliage && isNonDefault("SubsurfaceRadius", 0.0f) && isNonDefault("SubsurfaceColor", 0.0f)) {
                 elig.Eligible = false;
                 elig.Reason = "MG_VIS_SUBSURFACE: Subsurface MaterialGraph routes cleanly to ForwardOpaquePass sharing SceneDepth";
                 return elig;
@@ -850,7 +851,7 @@ namespace {
                     }
                 }
             }
-            if (hasCoatOrAniso && hasSheen) {
+            if (ir.ShadingModel != "FromExpression" && hasCoatOrAniso && hasSheen) {
                 elig.Eligible = false;
                 elig.Reason = "MG_VIS_DUAL_LOBE: Dual-lobe (Clearcoat/Anisotropy + Sheen) MaterialGraph routes cleanly to ForwardOpaquePass";
                 return elig;
@@ -1515,8 +1516,9 @@ namespace {
                     "Opacity", "RefractionStrength", "Thickness", "RefractionTint",
                     "PixelDepthOffset"
                 };
-                const bool singleAttrPin = (emission.Surface.size() == 1u && emission.Surface.contains("MaterialAttributes"));
-                if (singleAttrPin) {
+                const bool hasMatAttr = emission.Surface.contains("MaterialAttributes") &&
+                    (emission.Surface.size() == 1u || (emission.Surface.size() == 2u && emission.Surface.contains("ShadingModel")));
+                if (hasMatAttr) {
                     const bool isTransparent = (ir.SurfaceType == "Transparent");
                     uint32_t surfaceTypeId = 0u;
                     if (ir.SurfaceType == "Cutout" || ir.SurfaceType == "AlphaCutout") surfaceTypeId = 1u;
@@ -1528,6 +1530,7 @@ namespace {
                     function << "    MaterialSurface surface;\n";
                     function << "    surface.SurfaceType = " << surfaceTypeId << "u;\n";
                     function << "    surface.FeatureFlags = 768u; surface.SpecularAAStrength = 0.0;\n";
+                    function << "    surface.ShadingModelID = 0u;\n";
                     for (const auto& field : requiredFields) {
                         function << "    surface." << field << " = " << attrSym << "." << field << ";\n";
                     }
@@ -1571,12 +1574,25 @@ namespace {
                     source.UsesSubsurface = !isTransparent && ir.SurfaceType != "Additive" && attrNodeUsesChannel("SubsurfaceRadius", 0.0f);
                     const bool hasCoat = attrNodeUsesChannel("Clearcoat", 0.0f) || attrNodeUsesChannel("Anisotropy", 0.0f);
                     const bool hasSheen = attrNodeUsesChannel("SheenColor", 0.0f);
-                    source.UsesDualCoatAndSheen = hasCoat && hasSheen;
+                    source.UsesDualCoatAndSheen = (ir.ShadingModel == "FromExpression") ? false : (hasCoat && hasSheen);
+                    if (ir.ShadingModel == "FromExpression") {
+                        auto smIt = emission.Surface.find("ShadingModel");
+                        if (smIt == emission.Surface.end() || smIt->second.empty()) {
+                            Fail("MG_SHADING_MODEL_PIN", "Missing ShadingModel surface field", node.ID, "ShadingModel");
+                        }
+                        std::string shadingModelHLSL;
+                        MaterialGraphDiagnostic seDiag{};
+                        if (!EmitFromExpressionShadingModelHLSL(ir, smIt->second, shadingModelHLSL, &seDiag)) {
+                            throw seDiag;
+                        }
+                        function << shadingModelHLSL;
+                    }
                     surfaceEmitted = true;
                     continue;
                 }
                 auto isKnownSurfaceField = [&](const std::string& name) {
                     return name == "TwoSidedFoliage" || name == "SpecularAAStrength" ||
+                           name == "ShadingModel" ||
                            std::find(requiredFields.begin(), requiredFields.end(), name) != requiredFields.end() ||
                            std::find(optionalFields.begin(), optionalFields.end(), name) != optionalFields.end() ||
                            name == "WorldPositionOffset" ||
@@ -1604,6 +1620,7 @@ namespace {
                 function << "    surface.AbsorptionColor = float3(0.0, 0.0, 0.0); surface.IOR = 1.5; surface.Dispersion = 0.0; surface.FeatureFlags = 0u;\n";
                 function << "    surface.Specular = 0.5; surface.MicroShadowStrength = 0.0;\n";
                 function << "    surface.PixelDepthOffset = 0.0;\n";
+                function << "    surface.ShadingModelID = 0u;\n";
                 for (const auto& field : requiredFields) {
                     const auto expression = emission.Surface.find(field);
                     if (expression == emission.Surface.end() || expression->second.empty()) Fail("MG_HLSL_SURFACE", "Missing surface field", node.ID, field);
@@ -1687,7 +1704,19 @@ namespace {
                         }
                     }
                 }
-                source.UsesDualCoatAndSheen = hasCoatOrAniso && hasSheenPin;
+                source.UsesDualCoatAndSheen = (ir.ShadingModel == "FromExpression") ? false : (hasCoatOrAniso && hasSheenPin);
+                if (ir.ShadingModel == "FromExpression") {
+                    auto smIt = emission.Surface.find("ShadingModel");
+                    if (smIt == emission.Surface.end() || smIt->second.empty()) {
+                        Fail("MG_SHADING_MODEL_PIN", "Missing ShadingModel surface field", node.ID, "ShadingModel");
+                    }
+                    std::string shadingModelHLSL;
+                    MaterialGraphDiagnostic seDiag{};
+                    if (!EmitFromExpressionShadingModelHLSL(ir, smIt->second, shadingModelHLSL, &seDiag)) {
+                        throw seDiag;
+                    }
+                    function << shadingModelHLSL;
+                }
                 surfaceEmitted = true;
             } else if (!emission.Surface.empty()) Fail("MG_HLSL_SURFACE", "Only the surface output can emit surface fields", node.ID);
         }

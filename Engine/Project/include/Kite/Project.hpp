@@ -103,6 +103,7 @@ namespace Kite {
         bool EnableClusteredLighting = true;
         bool EnableBindlessMaterials = true;
         bool EnableDecals = true;
+        bool EnableGGXEnergyCompensation = true;
 
         // M47 Hardware Ray Tracing 2.0 Settings (Off by default for M30..M46 backward compatibility)
         bool EnableRayTracing = false;

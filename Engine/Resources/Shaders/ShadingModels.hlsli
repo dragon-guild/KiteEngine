@@ -48,12 +48,43 @@ float3 KiteFresnelSchlickRoughness(float cosTheta, float3 F0, float roughness) {
     return F0 + (maxRef - F0) * pow(saturate(1.0 - cosTheta), 5.0);
 }
 
+// Exact correlated Smith-GGX directional single-scatter albedo E_ss(NdotV, roughness)
+// indexed over rows = roughness in [0..1] (step 1/8) and cols = sqrt(NdotV) in [0..1] (step 1/8).
+static const float kKiteGGXEssTable[81] = {
+    0.88894, 0.99762, 0.99988, 1.00000, 1.00000, 1.00000, 1.00000, 1.00000, 1.00000,
+    0.97946, 0.88883, 0.96365, 0.99260, 0.99782, 0.99918, 0.99969, 0.99988, 0.99976,
+    0.98894, 0.94613, 0.88776, 0.91916, 0.96265, 0.98323, 0.99035, 0.99415, 0.99580,
+    0.99066, 0.96897, 0.91506, 0.87883, 0.88667, 0.92085, 0.94947, 0.96606, 0.97571,
+    0.99104, 0.97424, 0.92550, 0.86562, 0.83919, 0.84356, 0.86670, 0.89355, 0.91593,
+    0.99088, 0.97151, 0.91186, 0.84820, 0.79954, 0.76995, 0.76347, 0.77454, 0.79572,
+    0.99040, 0.96394, 0.88538, 0.81280, 0.74465, 0.69009, 0.65233, 0.63208, 0.62701,
+    0.98969, 0.95281, 0.85575, 0.76311, 0.67489, 0.59918, 0.53711, 0.48861, 0.45219,
+    0.98879, 0.93885, 0.82166, 0.70577, 0.59743, 0.50402, 0.42537, 0.36032, 0.30697
+};
+
+float KiteApproxGGXSingleScatterEnergy(float NdotV, float roughness) {
+    float u = sqrt(saturate(NdotV)) * 8.0;
+    float v = saturate(roughness) * 8.0;
+    uint i0 = min(uint(floor(u)), 7u);
+    uint j0 = min(uint(floor(v)), 7u);
+    float fx = saturate(u - float(i0));
+    float fy = saturate(v - float(j0));
+    uint idx00 = j0 * 9u + i0;
+    float a = lerp(kKiteGGXEssTable[idx00], kKiteGGXEssTable[idx00 + 1u], fx);
+    float b = lerp(kKiteGGXEssTable[idx00 + 9u], kKiteGGXEssTable[idx00 + 10u], fx);
+    return clamp(lerp(a, b, fy), 0.05, 1.0);
+}
+
 float3 KiteComputeGGXEnergyCompensation(float3 F0, float singleScatterEnergy, bool enableCompensation) {
     if (!enableCompensation) {
         return float3(1.0, 1.0, 1.0);
     }
-    float safeE = max(singleScatterEnergy, 1e-4);
+    float safeE = clamp(singleScatterEnergy, 0.05, 1.0);
     return min(1.0 + F0 * (1.0 / safeE - 1.0), 8.0);
+}
+
+float KiteComputeClearcoatEnergyCompensation(float coatSingleScatterEnergy, bool enableCompensation) {
+    return KiteComputeGGXEnergyCompensation(float3(0.04, 0.04, 0.04), coatSingleScatterEnergy, enableCompensation).x;
 }
 
 // Evaluates thin-leaf back-lit diffuse + forward-scatter transmission for TwoSidedFoliage surfaces.
@@ -110,15 +141,23 @@ void ApplyClearcoatSplit(
     float nl,
     float coatStrength,
     float coatRoughness,
-    float specularToggle) {
+    float specularToggle,
+    float coatEnergyComp = 1.0,
+    float coatDirectionalAlbedo = -1.0) {
     float coat = saturate(coatStrength) * specularToggle;
     if (coat <= 0.0) return;
     float r = clamp(coatRoughness, 0.04, 1.0);
-    float3 H = normalize(V + L);
+    float3 hSum = V + L;
+    float hLenSq = dot(hSum, hSum);
+    float3 H = (hLenSq > 1e-6) ? (hSum * rsqrt(hLenSq)) : N;
     float f = 0.04 + 0.96 * pow(1.0 - saturate(dot(V, H)), 5.0);
     float nv = max(dot(N, V), 0.001);
-    float coatBRDF = KiteDistributionGGX(N, H, r) * KiteGeometrySmith(N, V, L, r) * f / max(4.0 * nv * max(nl, 0.001), 0.0001);
-    float atten = (1.0 - coat * f) * (1.0 - coat * f);
+    float coatBRDF = KiteDistributionGGX(N, H, r) * GeometrySmithCorrelatedGGX(nv, max(nl, 0.001), r) * f /
+                     max(4.0 * nv * max(nl, 0.001), 0.0001);
+    coatBRDF *= coatEnergyComp;
+    float atten = (coatDirectionalAlbedo >= 0.0)
+        ? (1.0 - saturate(coat * coatDirectionalAlbedo))
+        : ((1.0 - coat * f) * (1.0 - coat * f));
     diffLighting *= atten;
     specLighting = specLighting * atten + coat * coatBRDF * nl;
 }
@@ -154,19 +193,24 @@ float3 KiteEvaluateRTHitDirectSpecular(
     float3 V,
     float3 L,
     float3 F0,
-    float roughness) {
+    float roughness,
+    bool enableEnergyCompensation = true) {
     float NdotL = saturate(dot(N, L));
-    float3 H = N + L + V;
+    float NdotV = max(dot(N, V), 0.001);
+    float3 H = V + L;
     float hLenSq = dot(H, H);
     if (NdotL <= 0.0 || hLenSq <= 1e-6) {
         return float3(0.0, 0.0, 0.0);
     }
     H = H * rsqrt(hLenSq);
-    float clampedR = sqrt(clamp(roughness * roughness, 0.02, 1.0));
-    float D = KiteDistributionGGX(N, H, clampedR);
+    float safeR = clamp(roughness, 0.04, 1.0);
+    float D = KiteDistributionGGX(N, H, safeR);
+    float G = GeometrySmithCorrelatedGGX(NdotV, NdotL, safeR);
     float VdotH = saturate(dot(V, H));
     float3 F = KiteFresnelSchlick(VdotH, F0);
-    return min(F * D * 0.25, float3(16.0, 16.0, 16.0)) * NdotL;
+    float3 energyComp = KiteComputeGGXEnergyCompensation(
+        F0, KiteApproxGGXSingleScatterEnergy(NdotV, safeR), enableEnergyCompensation);
+    return min((D * G * F / max(4.0 * NdotV * NdotL, 0.001)) * energyComp, float3(16.0, 16.0, 16.0)) * NdotL;
 }
 
 // =============================================================================

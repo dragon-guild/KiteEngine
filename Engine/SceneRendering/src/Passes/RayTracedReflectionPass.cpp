@@ -444,7 +444,8 @@ namespace Kite::Passes {
             tc.AtmoParams = glm::vec4(camAltKm, groundR, topR, skyIntensity);
             const float ambInt = f.Lighting ? f.Lighting->AmbientIntensity : 0.28f;
             tc.AmbientAndStrength = glm::vec4(glm::vec3(0.22f, 0.25f, 0.32f) * ambInt, std::clamp(settings.SSRStrength, 0.0f, 1.0f));
-            tc.TraceParams = glm::uvec4(static_cast<uint32_t>(f.FrameIndex & 0xFFFFFFFFull), hasAtmoSky ? 1u : 0u, 1u, 0u);
+            const uint32_t rtShadingFlags = settings.EnableGGXEnergyCompensation ? 0u : 1u;
+            tc.TraceParams = glm::uvec4(static_cast<uint32_t>(f.FrameIndex & 0xFFFFFFFFull), hasAtmoSky ? 1u : 0u, 1u, rtShadingFlags);
             tc.FallbackEnvColor = glm::vec4(0.15f, 0.18f, 0.24f, 0.02f);
 
             nri::Descriptor* skyViewSRV = hasAtmoSky ? f.Atmosphere->SkyViewLUT->GetSRV() : blackTex->GetSRV();

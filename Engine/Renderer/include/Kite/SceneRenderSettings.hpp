@@ -454,6 +454,9 @@ namespace Kite {
         bool EnableTerrainRVT = true;
         uint32_t TerrainRVTMaxBakesPerFrame = 8u;
         float TerrainRVTTileWorldSizeMeters = 16.0f;
+
+        // M53 S11: Multiscatter GGX energy compensation toggle (gated per RenderQualityPreset)
+        bool EnableGGXEnergyCompensation = true;
     };
 
     inline const char* ResolveMaterialQualityTierName(const SceneRenderSettings& settings) noexcept {
