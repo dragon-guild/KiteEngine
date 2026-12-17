@@ -237,14 +237,50 @@ namespace Kite {
     }
 
     uint32_t ComputeAutoPipelineLayoutRootDwords(const RHI::RHIAutoPipelineLayout& layout) {
+        auto mapVisibility = [](nri::StageBits stages) noexcept -> uint32_t {
+            if (stages == nri::StageBits::VERTEX_SHADER) return 1u;
+            if (stages == nri::StageBits::TESS_CONTROL_SHADER) return 2u;
+            if (stages == nri::StageBits::TESS_EVALUATION_SHADER) return 3u;
+            if (stages == nri::StageBits::GEOMETRY_SHADER) return 4u;
+            if (stages == nri::StageBits::FRAGMENT_SHADER) return 5u;
+            if (stages == nri::StageBits::TASK_SHADER) return 6u;
+            if (stages == nri::StageBits::MESH_SHADER) return 7u;
+            return 0u;
+        };
+        auto mapRangeGroup = [](nri::DescriptorType type) noexcept -> uint32_t {
+            switch (type) {
+                case nri::DescriptorType::SAMPLER:                   return 1u;
+                case nri::DescriptorType::CONSTANT_BUFFER:           return 2u;
+                case nri::DescriptorType::STORAGE_TEXTURE:
+                case nri::DescriptorType::STORAGE_BUFFER:
+                case nri::DescriptorType::STORAGE_STRUCTURED_BUFFER: return 3u;
+                default:                                             return 4u;
+            }
+        };
+
         uint32_t dwords = 0u;
         for (const auto& rc : layout.RootConstants) {
             dwords += (rc.size + 3u) / 4u;
         }
         dwords += static_cast<uint32_t>(layout.RootDescriptors.size()) * 2u;
         for (const auto& set : layout.DescriptorSets) {
-            // NRI D3D12 budgets 4 bytes per DescriptorRangeDesc alongside RootConstants.
-            dwords += static_cast<uint32_t>(set.Ranges.size());
+            // Match PipelineLayoutD3D12::Create: consecutive ranges sharing visibility and range group merge into one descriptor table (1 DWORD).
+            bool hasOpenTable = false;
+            uint32_t curVis = 0u;
+            uint32_t curGroup = 0u;
+            for (const auto& range : set.Ranges) {
+                if (range.descriptorType == nri::DescriptorType::MUTABLE) {
+                    continue;
+                }
+                const uint32_t vis = mapVisibility(range.shaderStages);
+                const uint32_t group = mapRangeGroup(range.descriptorType);
+                if (!hasOpenTable || vis != curVis || group != curGroup) {
+                    ++dwords;
+                    hasOpenTable = true;
+                    curVis = vis;
+                    curGroup = group;
+                }
+            }
         }
         return dwords;
     }

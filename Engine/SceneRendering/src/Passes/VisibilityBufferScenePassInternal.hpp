@@ -274,6 +274,47 @@ namespace Kite::Passes::Detail {
                    a.Dispersion == b.Dispersion;
         }
 
+        inline uint32_t ResolveBindlessSamplerIndexForPolicy(ShaderSamplerPolicy policy) noexcept {
+            switch (policy) {
+                case ShaderSamplerPolicy::LinearClamp:  return RHIBindlessRegistry::SamplerLinearClampIndex;
+                case ShaderSamplerPolicy::LinearRepeat: return RHIBindlessRegistry::SamplerLinearRepeatIndex;
+                case ShaderSamplerPolicy::PointClamp:   return RHIBindlessRegistry::SamplerPointClampIndex;
+                case ShaderSamplerPolicy::PointRepeat:  return RHIBindlessRegistry::SamplerPointRepeatIndex;
+                case ShaderSamplerPolicy::LinearMirror: return RHIBindlessRegistry::SamplerLinearMirrorIndex;
+                case ShaderSamplerPolicy::PointMirror:  return RHIBindlessRegistry::SamplerPointMirrorIndex;
+                default:                                return RHIBindlessRegistry::SamplerAniso16xIndex;
+            }
+        }
+
+        inline uint32_t BindlessHeaderTexDwordIndex(uint32_t slot) noexcept {
+            return (slot < 8u) ? slot : (16u + (slot - 8u));
+        }
+
+        inline uint32_t BindlessHeaderSmpDwordIndex(uint32_t slot) noexcept {
+            return (slot < 8u) ? (8u + slot) : (24u + (slot - 8u));
+        }
+
+        inline void InitBindlessParamHeader(uint32_t* header,
+                                            uint32_t headerBytes,
+                                            uint32_t fbTex,
+                                            uint32_t fbSmp) noexcept {
+            const uint32_t slots = (headerBytes >= 128u) ? 16u : 8u;
+            for (uint32_t s = 0u; s < slots; ++s) {
+                header[BindlessHeaderTexDwordIndex(s)] = fbTex;
+                header[BindlessHeaderSmpDwordIndex(s)] = fbSmp;
+            }
+        }
+
+        inline void PackBindlessParamHeaderSlot(uint32_t* header,
+                                                uint32_t slot,
+                                                uint32_t texIdx,
+                                                uint32_t smpIdx) noexcept {
+            if (slot < 16u) {
+                header[BindlessHeaderTexDwordIndex(slot)] = texIdx;
+                header[BindlessHeaderSmpDwordIndex(slot)] = smpIdx;
+            }
+        }
+
         /// Inspects bound MaterialGraph texture requests for a candidate Height/Displacement slot.
         inline uint32_t FindGraphCandidateHeightTexIdx(std::span<const TextureRequest> reqs,
                                                        const uint32_t* header,
@@ -289,8 +330,9 @@ namespace Kite::Passes::Detail {
             };
             for (const auto& req : reqs) {
                 const uint32_t slot = std::min<uint32_t>(req.Address.RegisterIndex, static_cast<uint32_t>(headerSlots - 1u));
-                if (header[slot] >= 4u && (containsHeightHint(req.SlotName) || containsHeightHint(req.ResourceName))) {
-                    candHeightIdx = header[slot];
+                const uint32_t texIdx = header[BindlessHeaderTexDwordIndex(slot)];
+                if (texIdx >= 4u && (containsHeightHint(req.SlotName) || containsHeightHint(req.ResourceName))) {
+                    candHeightIdx = texIdx;
                 }
             }
             return candHeightIdx;

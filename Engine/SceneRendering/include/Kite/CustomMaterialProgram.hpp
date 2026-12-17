@@ -118,6 +118,7 @@ namespace Kite {
         uint32_t BindlessTextureCount = 0u;
         uint32_t BindlessMinRequiredTier = 1u;
         uint64_t BindlessInitGeneration = 0ull;
+        uint32_t BindlessParamHeaderBytes = 64u;
         uint32_t BindlessParamPayloadBytes = 64u;
         std::vector<MaterialHLSLParamField> BindlessParamLayout;
         RHI::RHIShaderReflection BindlessReflection;
@@ -157,6 +158,7 @@ namespace Kite {
         bool HasVisMaterialEvalPass = false;
         uint64_t VisMaterialEvalLayoutHash = 0ull;
         uint32_t VisMaterialEvalLayoutHash32 = 0u;
+        uint32_t VisMaterialEvalParamHeaderBytes = 64u;
         uint32_t VisMaterialEvalParamPayloadBytes = 64u;
         std::vector<MaterialHLSLParamField> VisMaterialEvalParamLayout;
 

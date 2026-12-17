@@ -8,8 +8,8 @@
 #include <unordered_map>
 
 namespace Kite {
-    inline constexpr uint32_t kMaxMaterialGraphBindlessTexturesTier2 = 8u;
-    inline constexpr uint32_t kMaxMaterialGraphBindlessTexturesTier1 = 8u;
+    inline constexpr uint32_t kMaxMaterialGraphBindlessTexturesTier2 = 16u;
+    inline constexpr uint32_t kMaxMaterialGraphBindlessTexturesTier1 = 16u;
 
     struct MaterialGraphBindlessEligibility {
         bool Eligible = false;
@@ -83,6 +83,7 @@ namespace Kite {
         bool UsesSceneDepth = false;
         bool WritesPixelDepthOffset = false;
         std::vector<MaterialHLSLParamField> ComputeParamLayout;
+        uint32_t BindlessHeaderBytes = 64u;
         uint32_t ComputeParamPayloadBytes = 64u;
         uint64_t ComputeLayoutHash = 0ull;
         std::string ComputeLayoutHashHex;

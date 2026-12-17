@@ -8,6 +8,7 @@ add_library(KiteCookerLib STATIC
     src/AssetLinter_Atmosphere.cpp
     src/AssetLinter_OpenWorld.cpp
     src/AssetLinter_Material.cpp
+    src/AssetLinter_MaterialGraph.cpp
     src/AssetLinter_Nanite.cpp
     src/AssetLinter_RayTracing.cpp
     src/AssetLinter_Terrain.cpp

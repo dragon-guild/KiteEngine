@@ -163,19 +163,21 @@ namespace {
             });
         }
 
-        // 5. Bindless 16-texture budget
+        // 5. Bindless 16-texture budget (S06)
         {
-            const bool limitIs8 =
-                (kMaxMaterialGraphBindlessTexturesTier1 == 8u) &&
-                (kMaxMaterialGraphBindlessTexturesTier2 == 8u) &&
-                (RHI::RHIBindlessRegistry::MaxMaterialGraphTexturesForTier(1u) == 8u) &&
-                (RHI::RHIBindlessRegistry::MaxMaterialGraphTexturesForTier(2u) == 8u);
-            if (!limitIs8) allValid = false;
+            const bool budget16 =
+                (kMaxMaterialGraphBindlessTexturesTier1 == 16u) &&
+                (kMaxMaterialGraphBindlessTexturesTier2 == 16u) &&
+                (RHI::RHIBindlessRegistry::MaxMaterialGraphTexturesForTier(1u) == 16u) &&
+                (RHI::RHIBindlessRegistry::MaxMaterialGraphTexturesForTier(2u) == 16u);
+            if (!budget16) allValid = false;
             probes.push_back({
                 "bindless_16_texture_budget",
-                limitIs8 ? "confirmed_gap" : "already_present",
+                budget16 ? "already_present" : "confirmed_gap",
                 "S06",
-                "Per-graph bindless texture budget is still 8 on Tier1 and Tier2"
+                budget16
+                    ? "Per-graph bindless texture budget is 16 on Tier1 and Tier2 with dynamic 64B/128B param header and M016 lint"
+                    : "Per-graph bindless texture budget is not 16"
             });
         }
 

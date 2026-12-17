@@ -660,6 +660,19 @@ namespace {
         }
     }
 
+    void EmitBindlessHeaderLoadsHLSL(std::ostringstream& out, uint32_t headerBytes) {
+        out << "    uint4 mg_BindlessTex0 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 0u);\n"
+            << "    uint4 mg_BindlessTex1 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 16u);\n"
+            << "    uint4 mg_BindlessSmp0 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 32u);\n"
+            << "    uint4 mg_BindlessSmp1 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 48u);\n";
+        if (headerBytes >= 128u) {
+            out << "    uint4 mg_BindlessTex2 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 64u);\n"
+                << "    uint4 mg_BindlessTex3 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 80u);\n"
+                << "    uint4 mg_BindlessSmp2 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 96u);\n"
+                << "    uint4 mg_BindlessSmp3 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 112u);\n";
+        }
+    }
+
     MaterialGraphBindlessEligibility EvaluateBindlessEligibilityFromIR(const MaterialGraphIR& ir, const MaterialHLSLRegistry& lowerings) {
         MaterialGraphBindlessEligibility elig{};
         if (ir.SurfaceType != "Opaque" && ir.SurfaceType != "Cutout" &&
@@ -794,6 +807,11 @@ namespace {
         MaterialHLSLSource source;
         source.UsesBindlessSpace9 = emitBindlessSpace9 || emitBindlessCompute;
         source.UsesBindlessCompute = emitBindlessCompute;
+        const uint32_t bindlessHeaderBytes = (emitBindlessCompute || emitBindlessSpace9)
+            ? ((EvaluateBindlessEligibilityFromIR(ir, lowerings).TextureCount > 8u) ? 128u : 64u)
+            : 64u;
+        source.BindlessHeaderBytes = bindlessHeaderBytes;
+        source.ComputeParamPayloadBytes = bindlessHeaderBytes;
         std::map<std::string, std::string> parameterSymbols;
         std::ostringstream declarations;
         std::ostringstream computeParamLoads;
@@ -807,7 +825,7 @@ namespace {
                     if ((relOffset % 16u) + byteSize > 16u) {
                         relOffset = (relOffset + 15u) & ~15u;
                     }
-                    const uint32_t heapByteOffset = 64u + relOffset;
+                    const uint32_t heapByteOffset = bindlessHeaderBytes + relOffset;
                     relOffset += byteSize;
 
                     parameterSymbols.emplace(parameter.Name, symbol);
@@ -820,7 +838,7 @@ namespace {
                                       << "(mg_paramBase + " << heapByteOffset << "u));\n";
                 }
                 const uint32_t alignedParams = (relOffset + 15u) & ~15u;
-                source.ComputeParamPayloadBytes = 64u + alignedParams;
+                source.ComputeParamPayloadBytes = bindlessHeaderBytes + alignedParams;
             } else {
                 declarations << "cbuffer MaterialParameters : register(b2, space0) {\n";
                 for (const auto& parameter : ir.Parameters) {
@@ -963,10 +981,7 @@ namespace {
         if (emitBindlessCompute) {
             function << "MaterialSurface KiteEvaluateMaterialCompute(float2 graphUV, float2 graphUVdx, float2 graphUVdy, uint mg_paramBase) {\n";
             if (hasAnyTextureNode) {
-                function << "    uint4 mg_BindlessTex0 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 0u);\n"
-                         << "    uint4 mg_BindlessTex1 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 16u);\n"
-                         << "    uint4 mg_BindlessSmp0 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 32u);\n"
-                         << "    uint4 mg_BindlessSmp1 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 48u);\n";
+                EmitBindlessHeaderLoadsHLSL(function, bindlessHeaderBytes);
             }
             function << computeParamLoads.str();
         } else {
@@ -974,10 +989,7 @@ namespace {
             if (emitBindlessSpace9 && (hasAnyTextureNode || !ir.Parameters.empty())) {
                 function << "    const uint mg_paramBase = g_KiteBindlessParamBase;\n";
                 if (hasAnyTextureNode) {
-                    function << "    uint4 mg_BindlessTex0 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 0u);\n"
-                             << "    uint4 mg_BindlessTex1 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 16u);\n"
-                             << "    uint4 mg_BindlessSmp0 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 32u);\n"
-                             << "    uint4 mg_BindlessSmp1 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 48u);\n";
+                    EmitBindlessHeaderLoadsHLSL(function, bindlessHeaderBytes);
                 }
                 function << computeParamLoads.str();
             }
@@ -1057,16 +1069,16 @@ namespace {
                             Fail("MG_BINDLESS_TEXTURE2DARRAY", "Multi-slot Texture2DArray node is ineligible for VisBuffer compute path", node.ID);
                         }
                         if (binding >= kMaxMaterialGraphBindlessTexturesTier2) {
-                            Fail("MG_BINDLESS_TEXTURE_LIMIT", "Bindless graph exceeded max 8 texture slots", node.ID);
+                            Fail("MG_BINDLESS_TEXTURE_LIMIT",
+                                "Bindless graph exceeded max " + std::to_string(kMaxMaterialGraphBindlessTexturesTier2) + " texture slots",
+                                node.ID);
                         }
                         declarations << "// [BindlessSlot(" << binding << ")] [TextureColorSpace(" << slotTex.ColorSpace << ")] [TextureSampler(" << slotTex.SamplerSymbol << ", " << slotTex.Sampler << ")]\n";
-                        const char vecIdx = (binding < 4u) ? '0' : '1';
-                        static constexpr const char* kComponents[4] = { "x", "y", "z", "w" };
                         const char* texTable = slotSpec.IsTextureArray ? "g_BindlessTextures2DArray" : "g_BindlessTextures2D";
-                        const std::string texExpr = std::string(texTable) + "[NonUniformResourceIndex(mg_BindlessTex" +
-                            vecIdx + "." + kComponents[binding % 4u] + ")]";
-                        const std::string smpExpr = std::string("g_BindlessSamplers[NonUniformResourceIndex(mg_BindlessSmp") +
-                            vecIdx + "." + kComponents[binding % 4u] + ")]";
+                        const std::string texExpr = std::string(texTable) + "[NonUniformResourceIndex(" +
+                            MaterialGraphInternal::BindlessTexIdxExpr(binding) + ")]";
+                        const std::string smpExpr = std::string("g_BindlessSamplers[NonUniformResourceIndex(") +
+                            MaterialGraphInternal::BindlessSmpIdxExpr(binding) + ")]";
                         namedSlots.emplace(slotSpec.SlotName, std::pair<std::string, std::string>{texExpr, smpExpr});
                     } else {
                         declarations << "// [TextureColorSpace(" << slotTex.ColorSpace << ")] [TextureSampler(" << slotTex.SamplerSymbol << ", " << slotTex.Sampler << ")]\n";
@@ -1211,9 +1223,9 @@ namespace {
                 parameterSymbols.contains("SpecularAAStrength") && parameterSymbols.contains("NormalStrength")) {
                 const auto& [dx, dy] = inputUVGrads.at("uv");
                 const auto slot = texture->Binding;
-                const auto suffix = std::to_string(slot / 4) + "." + "xyzw"[slot % 4];
-                const std::string sample = "g_BindlessTextures2D[NonUniformResourceIndex(mg_BindlessTex" +
-                    suffix + ")].SampleGrad(g_BindlessSamplers[NonUniformResourceIndex(mg_BindlessSmp" + suffix + ")], ";
+                const std::string sample = "g_BindlessTextures2D[NonUniformResourceIndex(" +
+                    MaterialGraphInternal::BindlessTexIdxExpr(slot) + ")].SampleGrad(g_BindlessSamplers[NonUniformResourceIndex(" +
+                    MaterialGraphInternal::BindlessSmpIdxExpr(slot) + ")], ";
                 const std::string strength = parameterSymbols.at("NormalStrength");
                 normalVariance = nodeTemp + "_variance";
                 function << "    float " << normalVariance << " = 0.0;\n"
@@ -1561,10 +1573,7 @@ namespace {
                 wpoStream << "    const uint mg_paramBase = g_KiteBindlessParamBase;\n";
             }
             if ((emitBindlessCompute || emitBindlessSpace9) && wpoHasTex) {
-                wpoStream << "    uint4 mg_BindlessTex0 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 0u);\n"
-                          << "    uint4 mg_BindlessTex1 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 16u);\n"
-                          << "    uint4 mg_BindlessSmp0 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 32u);\n"
-                          << "    uint4 mg_BindlessSmp1 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 48u);\n";
+                EmitBindlessHeaderLoadsHLSL(wpoStream, bindlessHeaderBytes);
             }
             if (emitBindlessCompute || emitBindlessSpace9) {
                 wpoStream << computeParamLoads.str();
@@ -1706,10 +1715,7 @@ namespace {
                 dispStream << "    const uint mg_paramBase = g_KiteBindlessParamBase;\n";
             }
             if ((emitBindlessCompute || emitBindlessSpace9) && dispHasTex) {
-                dispStream << "    uint4 mg_BindlessTex0 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 0u);\n"
-                           << "    uint4 mg_BindlessTex1 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 16u);\n"
-                           << "    uint4 mg_BindlessSmp0 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 32u);\n"
-                           << "    uint4 mg_BindlessSmp1 = g_MaterialGraphParamHeap.Load4(mg_paramBase + 48u);\n";
+                EmitBindlessHeaderLoadsHLSL(dispStream, bindlessHeaderBytes);
             }
             if (emitBindlessCompute || emitBindlessSpace9) {
                 dispStream << computeParamLoads.str();

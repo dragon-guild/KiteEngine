@@ -32,6 +32,10 @@
 #include <vector>
 
 namespace Kite::Detail {
+void LintMaterialGraphContracts(const CookSnapshot& snapshot,
+                                const CookGraph& graph,
+                                std::vector<CookGraphDiagnostic>& outDiagnostics);
+
 namespace {
 
 std::string LowerAscii(std::string_view sv) {
@@ -999,6 +1003,9 @@ void ValidateM51MaterialAssets(const CookSnapshot& snapshot,
             }
         }
     }
+
+    // 2E. M016: Reachable MaterialGraph bindless texture budget audit
+    LintMaterialGraphContracts(snapshot, graph, outDiagnostics);
 
     // 3. M008: Shipping M51 Material 3.0 shader audit (DXIL + SPIR-V, <= 64 DWORDs, RayQuery, Prewarm)
     if (options.ValidateM37ShaderPrewarm && isShippingProfile) {

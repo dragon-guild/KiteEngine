@@ -67,6 +67,14 @@ namespace Kite::Passes::Detail {
                mat.HasTexture(RHI::RHITextureSlot::Roughness);
     }
 
+    inline uint32_t BindlessHeaderTexDwordIndexVSM(uint32_t slot) noexcept {
+        return (slot < 8u) ? slot : (16u + (slot - 8u));
+    }
+
+    inline uint32_t BindlessHeaderSmpDwordIndexVSM(uint32_t slot) noexcept {
+        return (slot < 8u) ? (8u + slot) : (24u + (slot - 8u));
+    }
+
     inline uint32_t FindVSMGraphHeightTexIdx(const std::vector<TextureRequest>& reqs,
                                              const uint32_t* header,
                                              size_t headerSlots) {
@@ -81,8 +89,9 @@ namespace Kite::Passes::Detail {
         };
         for (const auto& req : reqs) {
             const uint32_t slot = std::min<uint32_t>(req.Address.RegisterIndex, static_cast<uint32_t>(headerSlots - 1u));
-            if (header[slot] >= 4u && (hasHint(req.SlotName) || hasHint(req.ResourceName))) {
-                candIdx = header[slot];
+            const uint32_t texIdx = header[BindlessHeaderTexDwordIndexVSM(slot)];
+            if (texIdx >= 4u && (hasHint(req.SlotName) || hasHint(req.ResourceName))) {
+                candIdx = texIdx;
             }
         }
         return candIdx;

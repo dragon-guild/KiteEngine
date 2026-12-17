@@ -297,7 +297,7 @@ namespace Kite::Passes {
                     } else if (tryBindless) {
                         const uint32_t maxAllowed = RHI::RHIBindlessRegistry::MaxMaterialGraphTexturesForTier(
                             bindlessReg.GetTierBudget().Tier);
-                        if (item.TextureRequests.size() > maxAllowed || item.TextureRequests.size() > 8u) {
+                        if (item.TextureRequests.size() > maxAllowed || item.TextureRequests.size() > 16u) {
                             tryBindless = false;
                             viewCtx.Diagnostics().AddFallback(
                                 "BINDLESS_TIER_DOWNGRADE: Material Graph texture count exceeds active bindless tier; using fixed-slot space1");
@@ -331,10 +331,14 @@ namespace Kite::Passes {
                     }
 
                     struct alignas(16) BindlessGraphIndicesCBData {
-                        uint32_t Tex[8]{};
-                        uint32_t Smp[8]{};
+                        uint32_t Tex[16]{};
+                        uint32_t Smp[16]{};
                     } bindlessIndices{};
                     if (tryBindless && !item.TextureRequests.empty()) {
+                        for (uint32_t si = 0u; si < 16u; ++si) {
+                            bindlessIndices.Tex[si] = RHI::RHIBindlessRegistry::FallbackWhiteIndex;
+                            bindlessIndices.Smp[si] = RHI::RHIBindlessRegistry::SamplerAniso16xIndex;
+                        }
                         auto whiteTex = RHIMaterial::GetDefaultWhiteTexture();
                         auto whiteArrayTex = RHIMaterial::GetDefaultWhiteTexture2DArray();
                         auto prefilterCubeTex = RHIMaterial::GetDefaultPrefilterCubemap();
@@ -343,7 +347,7 @@ namespace Kite::Passes {
                         nri::Descriptor* whiteArraySRV = whiteArrayTex ? whiteArrayTex->GetSRV() : nullptr;
                         nri::Descriptor* prefilterCubeSRV = prefilterCubeTex ? prefilterCubeTex->GetSRV() : nullptr;
                         nri::Descriptor* white3DSRV = white3DTex ? white3DTex->GetSRV() : nullptr;
-                        for (size_t ti = 0; ti < item.TextureRequests.size() && ti < 8u; ++ti) {
+                        for (size_t ti = 0; ti < item.TextureRequests.size() && ti < 16u; ++ti) {
                             const auto& req = item.TextureRequests[ti];
                             const auto& texPtr = resolvedTextures[ti];
                             const bool isCube = req.TextureDimension == RHI::kRHITextureDimensionCube ||
@@ -376,7 +380,8 @@ namespace Kite::Passes {
                                     "BINDLESS_SLOT_EXHAUSTION: space9 texture slots exhausted; falling back to fixed-slot space1");
                                 break;
                             }
-                            const uint32_t slot = std::min<uint32_t>(req.Address.RegisterIndex, 7u);
+                            const uint32_t maxSlot = (generation.BindlessParamHeaderBytes >= 128u) ? 15u : 7u;
+                            const uint32_t slot = std::min<uint32_t>(req.Address.RegisterIndex, maxSlot);
                             bindlessIndices.Tex[slot] = handle.Index;
                             uint32_t smpIdx = RHI::RHIBindlessRegistry::SamplerAniso16xIndex;
                             for (const auto& sp : generation.BindingPlan.Samplers) {
@@ -490,11 +495,14 @@ namespace Kite::Passes {
                         }
                     }
                     if (!useBindlessGraph) {
-                        pipeline = CreateCustomMaterialPipeline(
-                            generation, ctx.SceneTargetFormat, ctx.DepthFormat, ctx.SampleCount,
-                            item.SurfaceType, item.CullMode, useStage1Item ? false : item.DepthWrite,
-                            false, reflectionMRT && item.SurfaceType < SurfaceType::Transparent,
-                            ctx.ReverseWinding, sssMRT, item.IsSkinned, false, stage1Equal);
+                        const auto& fallbackLayout = item.IsSkinned ? generation.SkinnedPipelineLayout : generation.PipelineLayout;
+                        if (fallbackLayout && fallbackLayout->IsValid()) {
+                            pipeline = CreateCustomMaterialPipeline(
+                                generation, ctx.SceneTargetFormat, ctx.DepthFormat, ctx.SampleCount,
+                                item.SurfaceType, item.CullMode, useStage1Item ? false : item.DepthWrite,
+                                false, reflectionMRT && item.SurfaceType < SurfaceType::Transparent,
+                                ctx.ReverseWinding, sssMRT, item.IsSkinned, false, stage1Equal);
+                        }
                     }
                     const auto& customLayout = useBindlessGraph ? generation.BindlessPipelineLayout
                                                                 : (item.IsSkinned ? generation.SkinnedPipelineLayout : generation.PipelineLayout);
@@ -545,11 +553,12 @@ namespace Kite::Passes {
                     uint32_t rvtParamsRelOff = UINT32_MAX;
                     uint32_t rvtOriginRelOff = UINT32_MAX;
                     if (ctx.TerrainRVTActive) {
+                        const uint32_t headerBytes = (generation.BindlessParamHeaderBytes >= 128u) ? 128u : 64u;
                         for (const auto& param : generation.BindlessParamLayout) {
-                            if (param.Name == "RVTParams" && param.ByteOffset >= 64u) {
-                                rvtParamsRelOff = param.ByteOffset - 64u;
-                            } else if (param.Name == "RVTOriginAndBorder" && param.ByteOffset >= 64u) {
-                                rvtOriginRelOff = param.ByteOffset - 64u;
+                            if (param.Name == "RVTParams" && param.ByteOffset >= headerBytes) {
+                                rvtParamsRelOff = param.ByteOffset - headerBytes;
+                            } else if (param.Name == "RVTOriginAndBorder" && param.ByteOffset >= headerBytes) {
+                                rvtOriginRelOff = param.ByteOffset - headerBytes;
                             }
                         }
                     }

@@ -180,7 +180,7 @@ namespace Kite::RHI {
         KITE_API BindlessRegistryDiagnostics GetDiagnostics() const;
 
         static constexpr uint32_t MaxMaterialGraphTexturesForTier(uint32_t tier) {
-            return tier >= 1u ? 8u : 0u;
+            return tier >= 1u ? 16u : 0u;
         }
         static constexpr uint32_t kMaterialCollectionHeaderBytes = 2560u; // 4 * 640 B global MPC header in t1, space9
 

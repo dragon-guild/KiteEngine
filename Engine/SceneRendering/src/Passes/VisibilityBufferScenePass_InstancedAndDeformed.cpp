@@ -454,16 +454,17 @@ namespace Kite::Passes {
 
             if (elig == MaterialVisibilityEligibility::EligibleSupportedMaterialGraph && hasGraphSurface && mgGen && mgGen->Native) {
                 const auto& native = *mgGen->Native;
-                const uint32_t payloadBytes = std::max(64u, native.VisMaterialEvalParamPayloadBytes);
+                const uint32_t headerBytes = (native.VisMaterialEvalParamHeaderBytes >= 128u) ? 128u : 64u;
+                const uint32_t payloadBytes = std::max(headerBytes, native.VisMaterialEvalParamPayloadBytes);
+                const uint32_t slotCount = (headerBytes >= 128u) ? 16u : 8u;
+                const uint32_t maxSlot = slotCount - 1u;
                 std::vector<uint8_t> paramBlock(payloadBytes, 0u);
                 auto* header = reinterpret_cast<uint32_t*>(paramBlock.data());
-                for (size_t s = 0u; s < 8u; ++s) {
-                    header[s] = reg.GetFallbackWhiteIndex();
-                    header[8u + s] = RHIBindlessRegistry::SamplerAniso16xIndex;
-                }
-                for (size_t ti = 0u; ti < resolvedGraph.Textures.size() && ti < 8u; ++ti) {
+                Detail::InitBindlessParamHeader(header, headerBytes,
+                    reg.GetFallbackWhiteIndex(), RHIBindlessRegistry::SamplerAniso16xIndex);
+                for (size_t ti = 0u; ti < resolvedGraph.Textures.size() && ti < slotCount; ++ti) {
                     auto& req = resolvedGraph.Textures[ti];
-                    const uint32_t slot = std::min<uint32_t>(req.Address.RegisterIndex, 7u);
+                    const uint32_t slot = std::min<uint32_t>(req.Address.RegisterIndex, maxSlot);
                     if ((!req.Native || !req.Native->IsValid()) && !req.ResolvedPath.empty() && fs.MaterialTextures) {
                         std::string diag;
                         auto tex = fs.MaterialTextures->Get(req.ResolvedPath, req.Role == TextureRole::Color, &diag);
@@ -472,31 +473,23 @@ namespace Kite::Passes {
                     if ((!req.Native || !req.Native->IsValid()) && req.FallbackNative && req.FallbackNative->IsValid()) {
                         req.Native = req.FallbackNative;
                     }
-                    uint32_t texIdx = 0u;
-                    if (TryRegisterCachedBindlessTexture(reg, req.Native.get(), texIdx)) {
-                        header[slot] = texIdx;
+                    uint32_t texIdx = reg.GetFallbackWhiteIndex();
+                    if (!TryRegisterCachedBindlessTexture(reg, req.Native.get(), texIdx)) {
+                        texIdx = reg.GetFallbackWhiteIndex();
                     }
                     uint32_t smpIdx = RHIBindlessRegistry::SamplerAniso16xIndex;
                     for (const auto& sp : mgGen->Program.BindingPlan.Samplers) {
                         if (sp.Address == ShaderAddress{ 1u, req.Address.RegisterIndex }) {
-                            switch (sp.Policy) {
-                                case ShaderSamplerPolicy::LinearClamp:  smpIdx = RHIBindlessRegistry::SamplerLinearClampIndex; break;
-                                case ShaderSamplerPolicy::LinearRepeat: smpIdx = RHIBindlessRegistry::SamplerLinearRepeatIndex; break;
-                                case ShaderSamplerPolicy::PointClamp:   smpIdx = RHIBindlessRegistry::SamplerPointClampIndex; break;
-                                case ShaderSamplerPolicy::PointRepeat:  smpIdx = RHIBindlessRegistry::SamplerPointRepeatIndex; break;
-                                case ShaderSamplerPolicy::LinearMirror: smpIdx = RHIBindlessRegistry::SamplerLinearMirrorIndex; break;
-                                case ShaderSamplerPolicy::PointMirror:  smpIdx = RHIBindlessRegistry::SamplerPointMirrorIndex; break;
-                                default:                                smpIdx = RHIBindlessRegistry::SamplerAniso16xIndex; break;
-                            }
+                            smpIdx = Detail::ResolveBindlessSamplerIndexForPolicy(sp.Policy);
                             break;
                         }
                     }
-                    header[8u + slot] = smpIdx;
+                    Detail::PackBindlessParamHeaderSlot(header, slot, texIdx, smpIdx);
                 }
                 for (const auto& cb : resolvedGraph.Constants.Buffers) {
-                    if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty() && payloadBytes > 64u) {
-                        const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - 64u);
-                        std::memcpy(paramBlock.data() + 64u, cb.Bytes.data(), copyBytes);
+                    if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty() && payloadBytes > headerBytes) {
+                        const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - headerBytes);
+                        std::memcpy(paramBlock.data() + headerBytes, cb.Bytes.data(), copyBytes);
                         break;
                     }
                 }
@@ -506,7 +499,7 @@ namespace Kite::Passes {
                 const float graphAlphaCutoff = (batchSurfType == SurfaceType::Cutout)
                     ? std::clamp(resolvedGraph.Surface.AlphaCutoff, 0.0f, 1.0f)
                     : 0.0f;
-                uint32_t candHeightIdx = Detail::FindGraphCandidateHeightTexIdx(resolvedGraph.Textures, header, 8u);
+                uint32_t candHeightIdx = Detail::FindGraphCandidateHeightTexIdx(resolvedGraph.Textures, header, slotCount);
                 if (auto height = Detail::GraphHeightOverride(batch.Material, fs.MaterialTextures))
                     candHeightIdx = RegisterCachedBindlessTexture(reg, height.get());
                 GPUBindlessMaterialRecord gpRec{};

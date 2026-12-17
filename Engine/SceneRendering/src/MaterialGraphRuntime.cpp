@@ -1,6 +1,7 @@
 #include <Kite/MaterialGraphRuntime.hpp>
 #include <Kite/MaterialSurfaceShader.hpp>
 #include <Kite/RHI/RHIBindless.hpp>
+#include <Extensions/NRIHelper.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -59,36 +60,67 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
     native->ReflectionPSBytecode=candidate.Program.ReflectionFragment;native->HasReflectionTerms=candidate.Program.ReflectionFragment.IsValid();
     native->SSSPSBytecode=candidate.Program.SSSFragment;native->ReflectionSSSPSBytecode=candidate.Program.ReflectionSSSFragment;
     native->HasSSSTerms=candidate.Program.SSSFragment.IsValid() && candidate.Program.ReflectionSSSFragment.IsValid();
+    const auto& nriDevDesc = device.GetNRICore().GetDeviceDesc(*device.GetNRIDevice());
+    auto fitsDeviceDescriptorRanges = [&](const RHI::RHIAutoPipelineLayout& layout) -> bool {
+        uint32_t rangeNum = 0u;
+        for (const auto& set : layout.DescriptorSets) {
+            rangeNum += static_cast<uint32_t>(set.Ranges.size());
+        }
+        uint32_t rootConstSize = 0u;
+        for (const auto& rc : layout.RootConstants) {
+            rootConstSize += rc.size;
+        }
+        nri::PipelineLayoutSettingsDesc settings{};
+        settings.descriptorSetNum = static_cast<uint32_t>(layout.DescriptorSets.size());
+        settings.descriptorRangeNum = rangeNum;
+        settings.rootConstantSize = rootConstSize;
+        settings.rootDescriptorNum = static_cast<uint32_t>(layout.RootDescriptors.size());
+        const nri::PipelineLayoutSettingsDesc fitted = nriFitPipelineLayoutSettingsIntoDeviceLimits(nriDevDesc, settings);
+        return settings.descriptorSetNum == fitted.descriptorSetNum &&
+               settings.descriptorRangeNum == fitted.descriptorRangeNum &&
+               settings.rootConstantSize == fitted.rootConstantSize &&
+               settings.rootDescriptorNum == fitted.rootDescriptorNum;
+    };
+    const bool canUseBindlessFallback = candidate.Program.BindlessEligibility.Eligible && candidate.Program.BindlessFragment.IsValid();
+    candidate.Native=native;
     uint32_t rootSpace=0;for(const auto& r:candidate.Program.Reflection.Resources)rootSpace=std::max(rootSpace,r.Space+1);
     native->LayoutDescription=candidate.Program.Reflection.BuildPipelineLayoutDesc(rootSpace);
     if(!native->LayoutDescription.RootConstants.empty())return Fail(error,"MG_RELOAD_LAYOUT","Graph cbuffers must use descriptors",{},"Layout");
-    if(previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch && previousReady->Program.LayoutKey==candidate.Program.LayoutKey &&
-       previousReady->Native && previousReady->Native->PipelineLayout->IsValid())native->PipelineLayout=previousReady->Native->PipelineLayout;
-    else {
-        native->PipelineLayout=std::make_shared<RHI::RHIPipelineLayout>();
-        if(layoutBuilds)++(*layoutBuilds);
-        if(!native->PipelineLayout->Init(native->LayoutDescription))return Fail(error,"MG_RELOAD_LAYOUT","Native graph layout creation failed",{},"Layout");
-    }
-    candidate.Native=native;
-    if(candidate.Program.SkinnedVertex.IsValid()) {
-        native->SkinnedVSBytecode=candidate.Program.SkinnedVertex;
-        native->HasSkinnedPass=true;
-        uint32_t skinnedRootSpace=0;for(const auto& r:candidate.Program.SkinnedReflection.Resources)skinnedRootSpace=std::max(skinnedRootSpace,r.Space+1);
-        native->SkinnedLayoutDescription=candidate.Program.SkinnedReflection.BuildPipelineLayoutDesc(skinnedRootSpace);
-        if(!native->SkinnedLayoutDescription.RootConstants.empty())return Fail(error,"MG_RELOAD_LAYOUT","Skinned graph cbuffers must use descriptors",{},"Layout");
+    if (fitsDeviceDescriptorRanges(native->LayoutDescription)) {
         if(previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch && previousReady->Program.LayoutKey==candidate.Program.LayoutKey &&
-           previousReady->Native && previousReady->Native->SkinnedPipelineLayout && previousReady->Native->SkinnedPipelineLayout->IsValid())
-            native->SkinnedPipelineLayout=previousReady->Native->SkinnedPipelineLayout;
+           previousReady->Native && previousReady->Native->PipelineLayout && previousReady->Native->PipelineLayout->IsValid())
+            native->PipelineLayout=previousReady->Native->PipelineLayout;
         else {
-            native->SkinnedPipelineLayout=std::make_shared<RHI::RHIPipelineLayout>();
-            if(!native->SkinnedPipelineLayout->Init(native->SkinnedLayoutDescription))return Fail(error,"MG_RELOAD_LAYOUT","Native skinned graph layout creation failed",{},"Layout");
+            native->PipelineLayout=std::make_shared<RHI::RHIPipelineLayout>();
+            if(layoutBuilds)++(*layoutBuilds);
+            if(!native->PipelineLayout->Init(native->LayoutDescription))return Fail(error,"MG_RELOAD_LAYOUT","Native graph layout creation failed",{},"Layout");
         }
+        if(!GetPipeline(candidate))return Fail(error,"MG_RELOAD_PIPELINE","Native graph pipeline validation failed",{},"NativePipeline");
+        if(candidate.Program.SkinnedVertex.IsValid()) {
+            uint32_t skinnedRootSpace=0;for(const auto& r:candidate.Program.SkinnedReflection.Resources)skinnedRootSpace=std::max(skinnedRootSpace,r.Space+1);
+            native->SkinnedLayoutDescription=candidate.Program.SkinnedReflection.BuildPipelineLayoutDesc(skinnedRootSpace);
+            if(!native->SkinnedLayoutDescription.RootConstants.empty())return Fail(error,"MG_RELOAD_LAYOUT","Skinned graph cbuffers must use descriptors",{},"Layout");
+            if (fitsDeviceDescriptorRanges(native->SkinnedLayoutDescription)) {
+                native->SkinnedVSBytecode=candidate.Program.SkinnedVertex;
+                native->HasSkinnedPass=true;
+                if(previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch && previousReady->Program.LayoutKey==candidate.Program.LayoutKey &&
+                   previousReady->Native && previousReady->Native->SkinnedPipelineLayout && previousReady->Native->SkinnedPipelineLayout->IsValid())
+                    native->SkinnedPipelineLayout=previousReady->Native->SkinnedPipelineLayout;
+                else {
+                    native->SkinnedPipelineLayout=std::make_shared<RHI::RHIPipelineLayout>();
+                    if(!native->SkinnedPipelineLayout->Init(native->SkinnedLayoutDescription))return Fail(error,"MG_RELOAD_LAYOUT","Native skinned graph layout creation failed",{},"Layout");
+                }
+                if(!CreateCustomMaterialPipeline(*native,candidate.Target.Color,candidate.Target.Depth,candidate.Target.Samples,
+                    Surface(candidate.Program.SurfaceType),Cull(candidate.Program.CullMode),candidate.Program.DepthWrite,
+                    false,false,false,false,true))
+                    return Fail(error,"MG_RELOAD_PIPELINE","Native skinned graph pipeline validation failed",{},"NativePipeline");
+            } else if (!canUseBindlessFallback) {
+                return Fail(error,"MG_RELOAD_LAYOUT","Native skinned graph layout exceeds device descriptor range limit",{},"Layout");
+            }
+        }
+    } else if (!canUseBindlessFallback) {
+        return Fail(error,"MG_RELOAD_LAYOUT","Native graph layout exceeds device descriptor range limit",{},"Layout");
     }
-    if(!GetPipeline(candidate))return Fail(error,"MG_RELOAD_PIPELINE","Native graph pipeline validation failed",{},"NativePipeline");
-    if(native->HasSkinnedPass && !CreateCustomMaterialPipeline(*native,candidate.Target.Color,candidate.Target.Depth,candidate.Target.Samples,
-        Surface(candidate.Program.SurfaceType),Cull(candidate.Program.CullMode),candidate.Program.DepthWrite,
-        false,false,false,false,true))
-        return Fail(error,"MG_RELOAD_PIPELINE","Native skinned graph pipeline validation failed",{},"NativePipeline");
     if (candidate.Program.BindlessEligibility.Eligible && candidate.Program.BindlessFragment.IsValid()) {
         native->BindlessVSBytecode = candidate.Program.BindlessVertex;
         native->BindlessIndirectVSBytecode = candidate.Program.BindlessIndirectVertex;
@@ -105,6 +137,7 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
         native->BindlessReflection = candidate.Program.BindlessReflection;
         native->BindlessTextureCount = candidate.Program.BindlessEligibility.TextureCount;
         native->BindlessMinRequiredTier = candidate.Program.BindlessEligibility.MinRequiredTier;
+        native->BindlessParamHeaderBytes = candidate.Program.BindlessGraph.BindlessHeaderBytes;
         native->BindlessParamPayloadBytes = candidate.Program.BindlessGraph.ComputeParamPayloadBytes;
         native->BindlessParamLayout = candidate.Program.BindlessGraph.ComputeParamLayout;
 
@@ -165,6 +198,9 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
             }
         }
     }
+    if ((!native->PipelineLayout || !native->PipelineLayout->IsValid()) && !native->HasBindlessPass) {
+        return Fail(error, "MG_RELOAD_LAYOUT", "Native graph layout creation failed", {}, "Layout");
+    }
     if (candidate.Program.ReceiverPrepFragment.IsValid() &&
         !candidate.Program.ReceiverPrepReflection.Resources.empty()) {
         native->ReceiverPrepPSBytecode = candidate.Program.ReceiverPrepFragment;
@@ -174,7 +210,8 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
             prepRootSpace = std::max(prepRootSpace, r.Space + 1u);
         }
         native->ReceiverPrepLayoutDescription = native->ReceiverPrepReflection.BuildPipelineLayoutDesc(prepRootSpace);
-        if (native->ReceiverPrepLayoutDescription.RootConstants.empty()) {
+        if (native->ReceiverPrepLayoutDescription.RootConstants.empty() &&
+            fitsDeviceDescriptorRanges(native->ReceiverPrepLayoutDescription)) {
             auto prepLayout = std::make_shared<RHI::RHIPipelineLayout>();
             if (prepLayout->Init(native->ReceiverPrepLayoutDescription)) {
                 native->ReceiverPrepPipelineLayout = std::move(prepLayout);
@@ -190,7 +227,8 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
             native->SkinnedReceiverPrepLayoutDescription =
                 candidate.Program.SkinnedReceiverPrepReflection.BuildPipelineLayoutDesc(skinPrepSpace);
             auto skinPrepLayout = std::make_shared<RHI::RHIPipelineLayout>();
-            if (skinPrepLayout->Init(native->SkinnedReceiverPrepLayoutDescription)) {
+            if (fitsDeviceDescriptorRanges(native->SkinnedReceiverPrepLayoutDescription) &&
+                skinPrepLayout->Init(native->SkinnedReceiverPrepLayoutDescription)) {
                 native->SkinnedReceiverPrepPipelineLayout = std::move(skinPrepLayout);
             } else {
                 native->HasReceiverPrepPass = false;
@@ -245,7 +283,8 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
             depthRootSpace = std::max(depthRootSpace, r.Space + 1u);
         }
         native->DepthOnlyLayoutDescription = native->DepthOnlyReflection.BuildPipelineLayoutDesc(depthRootSpace);
-        if (native->DepthOnlyLayoutDescription.RootConstants.empty()) {
+        if (native->DepthOnlyLayoutDescription.RootConstants.empty() &&
+            fitsDeviceDescriptorRanges(native->DepthOnlyLayoutDescription)) {
             auto depthLayout = std::make_shared<RHI::RHIPipelineLayout>();
             if (depthLayout->Init(native->DepthOnlyLayoutDescription)) {
                 native->DepthOnlyPipelineLayout = std::move(depthLayout);
@@ -261,7 +300,8 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
             native->SkinnedDepthOnlyLayoutDescription =
                 candidate.Program.SkinnedDepthOnlyReflection.BuildPipelineLayoutDesc(skinDepthSpace);
             auto skinDepthLayout = std::make_shared<RHI::RHIPipelineLayout>();
-            if (skinDepthLayout->Init(native->SkinnedDepthOnlyLayoutDescription)) {
+            if (fitsDeviceDescriptorRanges(native->SkinnedDepthOnlyLayoutDescription) &&
+                skinDepthLayout->Init(native->SkinnedDepthOnlyLayoutDescription)) {
                 native->SkinnedDepthOnlyPipelineLayout = std::move(skinDepthLayout);
             } else {
                 native->HasDepthOnlyPass = false;
@@ -345,6 +385,13 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
                 return Fail(error,"MG_RELOAD_LAYOUT","Particle graph descriptor set count exceeds Vulkan/D3D12 budget (7)",{},"Layout");
             if(ComputeAutoPipelineLayoutRootDwords(outAutoDesc)>64u)
                 return Fail(error,"MG_RELOAD_LAYOUT","Particle graph root signature exceeds 64 DWORD budget",{},"Layout");
+            if (!fitsDeviceDescriptorRanges(outAutoDesc)) {
+                if (native->HasBindlessPass) {
+                    outLayout.reset();
+                    return true;
+                }
+                return Fail(error,"MG_RELOAD_LAYOUT","Particle graph layout exceeds device descriptor range limit",{},"Layout");
+            }
             if(previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch && prevRefl && prevLayout &&
                prevLayout->IsValid() && sameParticleLayout(*prevRefl, refl)) {
                 outLayout=prevLayout;
@@ -361,28 +408,39 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
                 prevNative ? prevNative->ParticleBillboardPipelineLayout : nullptr,
                 native->ParticleBillboardLayoutDescription, native->ParticleBillboardPipelineLayout))
             return false;
-        if(!CreateCustomMaterialParticlePipeline(*native, VFXBlendMode::AlphaBlend,
-                candidate.Target.Color, candidate.Target.Depth, candidate.Target.Samples, false, VFXGeometryMode::Billboard))
-            return Fail(error,"MG_RELOAD_PIPELINE","Native particle billboard pipeline validation failed",{},"NativePipeline");
-        if(native->HasParticleRibbonPass) {
-            if(!buildParticleLayout(candidate.Program.ParticleRibbonReflection,
-                    prevNative ? &previousReady->Program.ParticleRibbonReflection : nullptr,
-                    prevNative ? prevNative->ParticleRibbonPipelineLayout : nullptr,
-                    native->ParticleRibbonLayoutDescription, native->ParticleRibbonPipelineLayout))
-                return false;
+        if (!native->ParticleBillboardPipelineLayout) {
+            native->HasParticleBillboardPass = false;
+            native->HasParticleRibbonPass = false;
+            native->HasParticleMeshPass = false;
+            native->HasParticleNormalPass = false;
+        } else {
             if(!CreateCustomMaterialParticlePipeline(*native, VFXBlendMode::AlphaBlend,
-                    candidate.Target.Color, candidate.Target.Depth, candidate.Target.Samples, false, VFXGeometryMode::Ribbon))
-                return Fail(error,"MG_RELOAD_PIPELINE","Native particle ribbon pipeline validation failed",{},"NativePipeline");
-        }
-        if(native->HasParticleMeshPass) {
-            if(!buildParticleLayout(candidate.Program.ParticleMeshReflection,
-                    prevNative ? &previousReady->Program.ParticleMeshReflection : nullptr,
-                    prevNative ? prevNative->ParticleMeshPipelineLayout : nullptr,
-                    native->ParticleMeshLayoutDescription, native->ParticleMeshPipelineLayout))
-                return false;
-            if(!CreateCustomMaterialParticlePipeline(*native, VFXBlendMode::AlphaBlend,
-                    candidate.Target.Color, candidate.Target.Depth, candidate.Target.Samples, false, VFXGeometryMode::Mesh))
-                return Fail(error,"MG_RELOAD_PIPELINE","Native particle mesh pipeline validation failed",{},"NativePipeline");
+                    candidate.Target.Color, candidate.Target.Depth, candidate.Target.Samples, false, VFXGeometryMode::Billboard))
+                return Fail(error,"MG_RELOAD_PIPELINE","Native particle billboard pipeline validation failed",{},"NativePipeline");
+            if(native->HasParticleRibbonPass) {
+                if(!buildParticleLayout(candidate.Program.ParticleRibbonReflection,
+                        prevNative ? &previousReady->Program.ParticleRibbonReflection : nullptr,
+                        prevNative ? prevNative->ParticleRibbonPipelineLayout : nullptr,
+                        native->ParticleRibbonLayoutDescription, native->ParticleRibbonPipelineLayout))
+                    return false;
+                if (!native->ParticleRibbonPipelineLayout) {
+                    native->HasParticleRibbonPass = false;
+                } else if(!CreateCustomMaterialParticlePipeline(*native, VFXBlendMode::AlphaBlend,
+                        candidate.Target.Color, candidate.Target.Depth, candidate.Target.Samples, false, VFXGeometryMode::Ribbon))
+                    return Fail(error,"MG_RELOAD_PIPELINE","Native particle ribbon pipeline validation failed",{},"NativePipeline");
+            }
+            if(native->HasParticleMeshPass) {
+                if(!buildParticleLayout(candidate.Program.ParticleMeshReflection,
+                        prevNative ? &previousReady->Program.ParticleMeshReflection : nullptr,
+                        prevNative ? prevNative->ParticleMeshPipelineLayout : nullptr,
+                        native->ParticleMeshLayoutDescription, native->ParticleMeshPipelineLayout))
+                    return false;
+                if (!native->ParticleMeshPipelineLayout) {
+                    native->HasParticleMeshPass = false;
+                } else if(!CreateCustomMaterialParticlePipeline(*native, VFXBlendMode::AlphaBlend,
+                        candidate.Target.Color, candidate.Target.Depth, candidate.Target.Samples, false, VFXGeometryMode::Mesh))
+                    return Fail(error,"MG_RELOAD_PIPELINE","Native particle mesh pipeline validation failed",{},"NativePipeline");
+            }
         }
     }
     native->UsesDisplacement = candidate.Program.Graph.UsesDisplacement;
@@ -397,6 +455,7 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
         native->VisMaterialEvalCSBytecode = candidate.Program.VisMaterialEvalCS;
         native->VisMaterialEvalLayoutHash = candidate.Program.VisMaterialEvalLayoutHash;
         native->VisMaterialEvalLayoutHash32 = candidate.Program.VisMaterialEvalLayoutHash32;
+        native->VisMaterialEvalParamHeaderBytes = candidate.Program.VisMaterialEvalGraph.BindlessHeaderBytes;
         native->VisMaterialEvalParamPayloadBytes = candidate.Program.VisMaterialEvalGraph.ComputeParamPayloadBytes;
         native->VisMaterialEvalParamLayout = candidate.Program.VisMaterialEvalGraph.ComputeParamLayout;
         native->HasVisMaterialEvalPass = true;

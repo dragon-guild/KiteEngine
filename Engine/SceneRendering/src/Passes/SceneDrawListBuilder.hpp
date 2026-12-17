@@ -542,8 +542,8 @@ namespace Kite::Passes {
                                          uint64_t& ioStreamedTransformBytes) const;
 
         bool PrepareBindlessCustomParamBlock(const CustomReadyGeneration& generation,
-                                             const uint32_t* texIndices8,
-                                             const uint32_t* smpIndices8,
+                                             const uint32_t* texIndices16,
+                                             const uint32_t* smpIndices16,
                                              const PackedMaterialResultData& packedConstants,
                                              bool hasTextureRequests,
                                              entt::entity entity,

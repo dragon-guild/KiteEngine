@@ -131,8 +131,8 @@ namespace Kite::Passes {
     }
 
     bool SceneDrawListBuilder::PrepareBindlessCustomParamBlock(const CustomReadyGeneration& generation,
-                                                               const uint32_t* texIndices8,
-                                                               const uint32_t* smpIndices8,
+                                                               const uint32_t* texIndices16,
+                                                               const uint32_t* smpIndices16,
                                                                const PackedMaterialResultData& packedConstants,
                                                                bool hasTextureRequests,
                                                                entt::entity entity,
@@ -164,7 +164,8 @@ namespace Kite::Passes {
             return true;
         }
 
-        const uint32_t payloadBytes = std::max<uint32_t>(64u, generation.BindlessParamPayloadBytes);
+        const uint32_t headerBytes = (generation.BindlessParamHeaderBytes >= 128u) ? 128u : 64u;
+        const uint32_t payloadBytes = std::max<uint32_t>(headerBytes, generation.BindlessParamPayloadBytes);
         std::array<uint8_t, 512> inlinePayload{};
         std::vector<uint8_t> overflowPayload;
         uint8_t* dst = nullptr;
@@ -176,27 +177,33 @@ namespace Kite::Passes {
             dst = overflowPayload.data();
         }
 
-        if (texIndices8) {
-            std::memcpy(dst + 0u, texIndices8, 32u);
+        if (texIndices16) {
+            std::memcpy(dst + 0u, texIndices16, 32u);
+            if (headerBytes >= 128u) {
+                std::memcpy(dst + 64u, texIndices16 + 8u, 32u);
+            }
         }
-        if (smpIndices8) {
-            std::memcpy(dst + 32u, smpIndices8, 32u);
+        if (smpIndices16) {
+            std::memcpy(dst + 32u, smpIndices16, 32u);
+            if (headerBytes >= 128u) {
+                std::memcpy(dst + 96u, smpIndices16 + 8u, 32u);
+            }
         }
-        if (payloadBytes > 64u) {
+        if (payloadBytes > headerBytes) {
             for (const auto& cb : packedConstants.Buffers) {
                 if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty()) {
-                    const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - 64u);
-                    std::memcpy(dst + 64u, cb.Bytes.data(), copyBytes);
+                    const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - headerBytes);
+                    std::memcpy(dst + headerBytes, cb.Bytes.data(), copyBytes);
                     break;
                 }
             }
             if (rvtParamsOverride || rvtOriginAndBorderOverride) {
                 for (const auto& param : generation.BindlessParamLayout) {
                     if (rvtParamsOverride && param.Name == "RVTParams" &&
-                        param.ByteOffset >= 64u && param.ByteOffset + sizeof(glm::vec4) <= payloadBytes) {
+                        param.ByteOffset >= headerBytes && param.ByteOffset + sizeof(glm::vec4) <= payloadBytes) {
                         std::memcpy(dst + param.ByteOffset, rvtParamsOverride, sizeof(glm::vec4));
                     } else if (rvtOriginAndBorderOverride && param.Name == "RVTOriginAndBorder" &&
-                               param.ByteOffset >= 64u && param.ByteOffset + sizeof(glm::vec4) <= payloadBytes) {
+                               param.ByteOffset >= headerBytes && param.ByteOffset + sizeof(glm::vec4) <= payloadBytes) {
                         std::memcpy(dst + param.ByteOffset, rvtOriginAndBorderOverride, sizeof(glm::vec4));
                     }
                 }

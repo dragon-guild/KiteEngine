@@ -218,22 +218,25 @@ namespace Kite::Passes {
             return 0u;
         }
 
-        const uint32_t payloadBytes = (std::max)(uint32_t{ 64u }, native.VisMaterialEvalParamPayloadBytes);
+        const uint32_t headerBytes = (native.VisMaterialEvalParamHeaderBytes >= 128u) ? 128u : 64u;
+        const uint32_t payloadBytes = (std::max)(headerBytes, native.VisMaterialEvalParamPayloadBytes);
+        const uint32_t slotCount = (headerBytes >= 128u) ? 16u : 8u;
+        const uint32_t maxSlot = slotCount - 1u;
         std::vector<uint8_t> paramBlock(payloadBytes, 0u);
-        uint32_t header[16]{};
-        for (uint32_t slot = 0u; slot < 8u; ++slot) {
-            header[slot] = reg.GetFallbackWhiteIndex();
-            header[8u + slot] = RHI::RHIBindlessRegistry::SamplerAniso16xIndex;
+        uint32_t header[32]{};
+        for (uint32_t slot = 0u; slot < slotCount; ++slot) {
+            header[BindlessHeaderTexDwordIndexVSM(slot)] = reg.GetFallbackWhiteIndex();
+            header[BindlessHeaderSmpDwordIndexVSM(slot)] = RHI::RHIBindlessRegistry::SamplerAniso16xIndex;
         }
 
         const RHI::RHITexture* firstAlbedoTex = nullptr;
         uint32_t firstAlbedoIdx = reg.GetFallbackWhiteIndex();
         uint16_t texFlags = 0u;
-        std::array<std::shared_ptr<const RHI::RHITexture>, 8u> resolvedTexPtrs{};
+        std::array<std::shared_ptr<const RHI::RHITexture>, 16u> resolvedTexPtrs{};
 
-        for (size_t i = 0u; i < surface->Textures.size() && i < 8u; ++i) {
+        for (size_t i = 0u; i < surface->Textures.size() && i < slotCount; ++i) {
             const auto& req = surface->Textures[i];
-            const uint32_t slot = std::min<uint32_t>(req.Address.RegisterIndex, 7u);
+            const uint32_t slot = std::min<uint32_t>(req.Address.RegisterIndex, maxSlot);
             std::shared_ptr<const RHI::RHITexture> texPtr = req.Native;
             if ((!texPtr || !texPtr->IsValid()) && !req.ResolvedPath.empty() && m_Frame->MaterialTextures) {
                 texPtr = m_Frame->MaterialTextures->Get(req.ResolvedPath, req.Role == TextureRole::Color);
@@ -264,20 +267,20 @@ namespace Kite::Passes {
                     break;
                 }
             }
-            header[8u + slot] = smpIdx;
+            header[BindlessHeaderSmpDwordIndexVSM(slot)] = smpIdx;
         }
 
         // Pack CB payload before computing cache key (texture slots in header hashed by pointer identity)
-        for (size_t i = 0u; i < 8u; ++i) {
+        for (uint32_t i = 0u; i < slotCount; ++i) {
             const auto& tp = resolvedTexPtrs[i];
             const uint64_t ptrVal = tp ? reinterpret_cast<uint64_t>(tp.get()) : 0ull;
-            header[i] = static_cast<uint32_t>(ptrVal ^ (ptrVal >> 32u));
+            header[BindlessHeaderTexDwordIndexVSM(i)] = static_cast<uint32_t>(ptrVal ^ (ptrVal >> 32u));
         }
-        std::memcpy(paramBlock.data(), header, sizeof(header));
+        std::memcpy(paramBlock.data(), header, headerBytes);
         for (const auto& cb : surface->Constants.Buffers) {
-            if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty() && payloadBytes > 64u) {
-                const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - 64u);
-                std::memcpy(paramBlock.data() + 64u, cb.Bytes.data(), copyBytes);
+            if (cb.Address == ShaderAddress{ 0u, 2u } && !cb.Bytes.empty() && payloadBytes > headerBytes) {
+                const size_t copyBytes = std::min<size_t>(cb.Bytes.size(), payloadBytes - headerBytes);
+                std::memcpy(paramBlock.data() + headerBytes, cb.Bytes.data(), copyBytes);
                 break;
             }
         }
@@ -342,7 +345,7 @@ namespace Kite::Passes {
         CachedCutoutMaterial entry{};
         entry.Generation = paramHash;
         entry.AlbedoTex = firstAlbedoTex;
-        for (size_t i = 0u; i < 8u; ++i) {
+        for (uint32_t i = 0u; i < slotCount; ++i) {
             uint32_t texIdx = reg.GetFallbackWhiteIndex();
             if (i < resolvedTexPtrs.size() && resolvedTexPtrs[i]) {
                 const auto th = reg.RegisterTextureAuto(*resolvedTexPtrs[i]);
@@ -356,9 +359,9 @@ namespace Kite::Passes {
                     }
                 }
             }
-            header[i] = texIdx;
+            header[BindlessHeaderTexDwordIndexVSM(i)] = texIdx;
         }
-        std::memcpy(paramBlock.data(), header, sizeof(header));
+        std::memcpy(paramBlock.data(), header, headerBytes);
         entry.ParamBlockBindless = reg.AllocateMaterialGraphParamBlock(paramBlock.data(), static_cast<uint32_t>(paramBlock.size()));
         if (!entry.ParamBlockBindless.IsValid()) {
             for (const auto& th : entry.ExtraTexBindless) {
@@ -385,7 +388,7 @@ namespace Kite::Passes {
         };
         entry.MaterialBindless = hasDisp
             ? [&]() {
-                  uint32_t hIdx = FindVSMGraphHeightTexIdx(surface->Textures, header, 8u);
+                  uint32_t hIdx = FindVSMGraphHeightTexIdx(surface->Textures, header, slotCount);
                   if (graphHeight) {
                       const auto handle = reg.RegisterTextureHandle(*graphHeight);
                       if (handle.IsValid()) {

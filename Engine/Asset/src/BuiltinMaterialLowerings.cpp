@@ -39,10 +39,8 @@ namespace {
     std::pair<std::string, std::string> ResolveTextureAndSamplerExpr(const MaterialHLSLNodeContext& context) {
         if (context.UseBindlessSpace9) {
             const uint32_t slot = context.BindlessTextureSlot;
-            const char vecIdx = (slot < 4u) ? '0' : '1';
-            static constexpr const char* kComponents[4] = { "x", "y", "z", "w" };
-            const std::string texIdxExpr = std::string("mg_BindlessTex") + vecIdx + "." + kComponents[slot % 4u];
-            const std::string smpIdxExpr = std::string("mg_BindlessSmp") + vecIdx + "." + kComponents[slot % 4u];
+            const std::string texIdxExpr = MaterialGraphInternal::BindlessTexIdxExpr(slot);
+            const std::string smpIdxExpr = MaterialGraphInternal::BindlessSmpIdxExpr(slot);
             return {
                 "g_BindlessTextures2D[NonUniformResourceIndex(" + texIdxExpr + ")]",
                 "g_BindlessSamplers[NonUniformResourceIndex(" + smpIdxExpr + ")]"
@@ -827,10 +825,8 @@ namespace {
                << p << "_outUV, " << p << "_outDepth, " << p << "_outShadow);\n";
         } else if (context.UseBindlessCompute) {
             const uint32_t slot = context.BindlessTextureSlot;
-            const char vecIdx = (slot < 4u) ? '0' : '1';
-            static constexpr const char* kComponents[4] = { "x", "y", "z", "w" };
-            const std::string texIdxExpr = std::string("mg_BindlessTex") + vecIdx + "." + kComponents[slot % 4u];
-            const std::string smpIdxExpr = std::string("mg_BindlessSmp") + vecIdx + "." + kComponents[slot % 4u];
+            const std::string texIdxExpr = MaterialGraphInternal::BindlessTexIdxExpr(slot);
+            const std::string smpIdxExpr = MaterialGraphInternal::BindlessSmpIdxExpr(slot);
             ss << "    KiteEvaluateParallaxOcclusionBindless(" << texIdxExpr << ", " << smpIdxExpr << ", false, false, "
                << p << "_minS, " << p << "_maxS, "
                << context.Inputs.at("heightScale") << ", " << context.Inputs.at("referencePlane") << ", "
