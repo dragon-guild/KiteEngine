@@ -1,4 +1,5 @@
 #include <Kite/MaterialGraph.hpp>
+#include <Kite/MaterialCustomHLSL.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <stdexcept>
 
@@ -1138,6 +1139,7 @@ namespace {
         static const MaterialNodeRegistry registry = [] {
             MaterialNodeRegistry result;
             RegisterInputs(result); RegisterArithmetic(result); RegisterChannels(result); RegisterTexture(result); RegisterM53SamplingNodes(result); RegisterParticle(result); RegisterSurface(result); RegisterMaterialAttributes(result);
+            RegisterCustomHLSLNodeDefinition(result);
             return result;
         }();
         return registry;

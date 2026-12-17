@@ -1,4 +1,5 @@
 #include <Kite/MaterialGraph.hpp>
+#include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialFunction.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <Kite/FileSystem.hpp>
@@ -503,6 +504,25 @@ namespace {
             checkDynamicPins(node.Outputs, true);
             return resolved;
         }
+        if (node.Type == "CustomHLSL") {
+            auto checkPinDefaults = [&](const std::vector<MaterialGraphPin>& pins, bool isOut) {
+                for (const auto& pin : pins) {
+                    if (pin.Default) {
+                        if (isOut || IsMaterialTextureObjectType(pin.Type)) {
+                            Fail("MG_PIN", "CustomHLSL outputs and texture inputs cannot have defaults", pin.Source, node.ID, pin.Name);
+                        }
+                        CheckValue(*pin.Default, pin.Type, pin.Source);
+                    }
+                }
+            };
+            checkPinDefaults(node.Inputs, false);
+            checkPinDefaults(node.Outputs, true);
+            MaterialGraphDiagnostic customDiag{};
+            if (!ValidateCustomHLSLNode(node, nullptr, &customDiag)) {
+                throw customDiag;
+            }
+            return resolved;
+        }
         const auto signature = std::find_if(definition->Signatures.begin(), definition->Signatures.end(), [&](const auto& s){
             return matches(node.Inputs, s.Inputs) && matches(node.Outputs, s.Outputs);
         });
@@ -753,7 +773,9 @@ namespace {
             }
             for (const auto& pin : source.Outputs) node.Outputs.emplace_back(pin.Name, pin.Type);
             std::sort(node.Inputs.begin(), node.Inputs.end(), [](const auto& a, const auto& b){return a.Name < b.Name;});
-            std::sort(node.Outputs.begin(), node.Outputs.end());
+            if (source.Type != "CustomHLSL") {
+                std::sort(node.Outputs.begin(), node.Outputs.end());
+            }
             ir.Nodes.push_back(std::move(node));
         }
         for (const auto& name : usedParameters) {

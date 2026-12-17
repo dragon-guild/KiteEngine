@@ -1,4 +1,5 @@
 #include <Kite/MaterialGraphHLSL.hpp>
+#include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/AssetDSL.hpp>
 #include "MaterialGraphInternal.hpp"
 #include <cctype>
@@ -341,6 +342,21 @@ namespace {
         }
         for (const auto& n : ir.Nodes) {
             if (!outNodeIds.contains(n.ID)) continue;
+            if (n.Type == "CustomHLSL") {
+                CustomHLSLAnalysis analysis{};
+                if (AnalyzeCustomHLSLIRNode(n, analysis, nullptr) && analysis.UsesRawSample) {
+                    if (outError) {
+                        *outError = {"MG_WPO_IMPLICIT_SAMPLE",
+                            "WorldPositionOffset CustomHLSL node cannot use raw .Sample(); use KITE_SAMPLE or KITE_SAMPLE_LEVEL",
+                            {}, n.ID, "WorldPositionOffset", "Validation"};
+                    } else {
+                        Fail("MG_WPO_IMPLICIT_SAMPLE",
+                            "WorldPositionOffset CustomHLSL node cannot use raw .Sample(); use KITE_SAMPLE or KITE_SAMPLE_LEVEL",
+                            n.ID, "WorldPositionOffset");
+                    }
+                    return false;
+                }
+            }
             if (n.Type == "SampleTexture2D" || n.Type == "TextureParameter2D" || n.Type == "TriplanarSample") {
                 if (outError) {
                     *outError = {"MG_WPO_IMPLICIT_SAMPLE",
@@ -590,6 +606,21 @@ namespace {
 
         for (const auto& n : ir.Nodes) {
             if (!outNodeIds.contains(n.ID)) continue;
+            if (n.Type == "CustomHLSL") {
+                CustomHLSLAnalysis analysis{};
+                if (AnalyzeCustomHLSLIRNode(n, analysis, nullptr) && analysis.UsesRawSample) {
+                    if (outError) {
+                        *outError = {"MG_DISP_TEX_LOD",
+                            "Displacement CustomHLSL node cannot use raw .Sample(); use KITE_SAMPLE or KITE_SAMPLE_LEVEL",
+                            {}, n.ID, "Displacement", "Validation"};
+                    } else {
+                        Fail("MG_DISP_TEX_LOD",
+                            "Displacement CustomHLSL node cannot use raw .Sample(); use KITE_SAMPLE or KITE_SAMPLE_LEVEL",
+                            n.ID, "Displacement");
+                    }
+                    return false;
+                }
+            }
             if (n.Type == "SampleTexture2D" || n.Type == "TextureParameter2D" || n.Type == "TriplanarSample") {
                 if (outError) {
                     *outError = {"MG_DISP_TEX_LOD",
@@ -706,12 +737,12 @@ namespace {
                 elig.Reason = "MG_BINDLESS_UNSUPPORTED_NODE: node '" + node.Type + "' lacks matching HLSL lowering";
                 return elig;
             }
-            const bool hasTexObjInput = std::any_of(node.Inputs.begin(), node.Inputs.end(), [](const MaterialIRInput& in) {
-                return in.Name == "texture" && IsMaterialTextureObjectType(in.Type);
-            });
-            if (hasTexObjInput) {
+            bool anyTexObj = false;
+            for (const auto& in : node.Inputs) {
+                if (!IsMaterialTextureObjectType(in.Type)) continue;
+                anyTexObj = true;
                 ResolvedTextureObjectInfo texObjInfo{};
-                if (ResolveTextureObjectInput(ir, node, "texture", texObjInfo, nullptr)) {
+                if (ResolveTextureObjectInput(ir, node, in.Name, texObjInfo, nullptr)) {
                     const std::string samplerSource = MaterialGraphInternal::FindNodeStringProp(node, "samplerSource", "FromAsset");
                     const std::string effectiveSampler = MaterialGraphInternal::ResolveEffectiveSampler(texObjInfo.Sampler, samplerSource);
                     const std::string slotKey = std::to_string(texObjInfo.SourceNodeID) + "|" + effectiveSampler;
@@ -721,10 +752,13 @@ namespace {
                 } else {
                     ++texCount;
                 }
-            } else if (!lowering->TextureSlots.empty()) {
-                texCount += static_cast<uint32_t>(lowering->TextureSlots.size());
-            } else if (lowering->TexturePathProperty) {
-                ++texCount;
+            }
+            if (!anyTexObj) {
+                if (!lowering->TextureSlots.empty()) {
+                    texCount += static_cast<uint32_t>(lowering->TextureSlots.size());
+                } else if (lowering->TexturePathProperty) {
+                    ++texCount;
+                }
             }
         }
         elig.TextureCount = texCount;
@@ -745,6 +779,14 @@ namespace {
             return elig;
         }
         for (const auto& node : ir.Nodes) {
+            if (node.Type == "CustomHLSL") {
+                CustomHLSLAnalysis customAnalysis{};
+                if (AnalyzeCustomHLSLIRNode(node, customAnalysis, nullptr) && customAnalysis.UsesRawSample) {
+                    elig.Eligible = false;
+                    elig.Reason = "MG_CUSTOM_HLSL_RAW_SAMPLE: CustomHLSL node uses raw .Sample() which requires pixel-stage implicit derivatives; use KITE_SAMPLE() for VisBuffer compute";
+                    return elig;
+                }
+            }
             const auto* lowering = lowerings.Find(node.Type);
             if (!lowering) continue;
             bool usesTerrainTexArray = (node.Type == "TerrainSplatBlend");
@@ -875,19 +917,20 @@ namespace {
             for (const auto& pin : node.Outputs) {
                 if (pin.second == MaterialValueType::MaterialAttributes) usesMaterialAttributes = true;
             }
-            const bool hasTexObjInput = std::any_of(node.Inputs.begin(), node.Inputs.end(), [](const MaterialIRInput& in) {
-                return in.Name == "texture" && IsMaterialTextureObjectType(in.Type);
-            });
-            const auto* l = lowerings.Find(node.Type);
-            if (hasTexObjInput) {
+            bool anyTexObjInput = false;
+            for (const auto& in : node.Inputs) {
+                if (!IsMaterialTextureObjectType(in.Type)) continue;
+                anyTexObjInput = true;
                 hasAnyTextureNode = true;
                 ResolvedTextureObjectInfo texObjInfo{};
-                if (ResolveTextureObjectInput(ir, node, "texture", texObjInfo, nullptr)) {
+                if (ResolveTextureObjectInput(ir, node, in.Name, texObjInfo, nullptr)) {
                     markTexDimUsed(TextureDimensionFromValueType(texObjInfo.TextureType));
                 } else {
                     hasAnyTex2DNode = true;
                 }
-            } else if (l && (l->TexturePathProperty || !l->TextureSlots.empty())) {
+            }
+            const auto* l = lowerings.Find(node.Type);
+            if (!anyTexObjInput && l && (l->TexturePathProperty || !l->TextureSlots.empty())) {
                 hasAnyTextureNode = true;
                 if (!l->TextureSlots.empty()) {
                     for (const auto& slot : l->TextureSlots) {
@@ -999,6 +1042,8 @@ namespace {
         std::unordered_map<uint64_t, MaterialHLSLTexture> nodeTextures;
         std::unordered_map<std::string, MaterialHLSLTexture> resolvedObjectSlots;
         std::unordered_map<uint64_t, std::map<std::string, std::pair<std::string, std::string>>> nodeNamedSlots;
+        std::set<std::string> emittedCustomIncludes;
+        std::set<std::string> emittedCustomDeclKeys;
         std::unordered_set<uint64_t> wpoNodeIds;
         const bool usesWPO = CollectWPONodeIds(ir, wpoNodeIds, nullptr);
         source.UsesWPO = usesWPO;
@@ -1090,57 +1135,74 @@ namespace {
                 }
             }
             const bool hasTexObjInput = std::any_of(node.Inputs.begin(), node.Inputs.end(), [](const MaterialIRInput& in) {
-                return in.Name == "texture" && IsMaterialTextureObjectType(in.Type);
+                return IsMaterialTextureObjectType(in.Type);
             });
             if (hasTexObjInput) {
-                ResolvedTextureObjectInfo texObjInfo{};
-                MaterialGraphDiagnostic texObjDiag{};
-                if (!ResolveTextureObjectInput(ir, node, "texture", texObjInfo, &texObjDiag)) {
-                    throw texObjDiag;
-                }
-                const std::string samplerSource = MaterialGraphInternal::FindNodeStringProp(node, "samplerSource", "FromAsset");
-                if (!MaterialGraphInternal::IsValidSamplerSource(samplerSource)) {
-                    Fail("MG_HLSL_SAMPLER", "Unsupported samplerSource '" + samplerSource + "'", node.ID, "samplerSource");
-                }
-                const std::string effectiveSampler = MaterialGraphInternal::ResolveEffectiveSampler(texObjInfo.Sampler, samplerSource);
-                if (!MaterialGraphInternal::IsValidMaterialSampler(effectiveSampler)) {
-                    Fail("MG_HLSL_SAMPLER", "Unsupported texture sampler", node.ID, "sampler");
-                }
-                const MaterialTextureDimension texDim = TextureDimensionFromValueType(texObjInfo.TextureType);
-                const std::string slotKey = std::to_string(texObjInfo.SourceNodeID) + "|" + effectiveSampler;
-                if (auto existingIt = resolvedObjectSlots.find(slotKey); existingIt != resolvedObjectSlots.end()) {
-                    texture = existingIt->second;
-                    nodeTextures.emplace(node.ID, *texture);
-                } else {
-                    const auto binding = static_cast<uint32_t>(source.Textures.size());
-                    texture = MaterialHLSLTexture{
-                        node.ID,
-                        texObjInfo.TexturePath,
-                        texObjInfo.ColorSpace,
-                        effectiveSampler,
-                        "mg_t" + std::to_string(binding),
-                        "mg_s" + std::to_string(binding),
-                        binding,
-                        texObjInfo.Fallback,
-                        texDim == MaterialTextureDimension::Texture2DArray,
-                        texDim,
-                        samplerSource,
-                        {},
-                        texObjInfo.ParameterName
-                    };
-                    if (emitBindlessSpace9 || emitBindlessCompute) {
-                        if (binding >= kMaxMaterialGraphBindlessTexturesTier2) {
-                            Fail("MG_BINDLESS_TEXTURE_LIMIT", "Bindless graph exceeded max texture slots", node.ID);
-                        }
-                        declarations << "// [BindlessSlot(" << binding << ")] [TextureColorSpace(" << texture->ColorSpace << ")] [TextureSampler(" << texture->SamplerSymbol << ", " << texture->Sampler << ")]\n";
-                    } else {
-                        declarations << "// [TextureColorSpace(" << texture->ColorSpace << ")] [TextureSampler(" << texture->SamplerSymbol << ", " << texture->Sampler << ")]\n";
-                        declarations << HLSLTextureTypeDecl(texture->Dimension) << texture->TextureSymbol << " : register(t" << binding << ", space1);\n";
-                        declarations << "SamplerState " << texture->SamplerSymbol << " : register(s" << binding << ", space1);\n";
+                for (const auto& in : node.Inputs) {
+                    if (!IsMaterialTextureObjectType(in.Type)) continue;
+                    ResolvedTextureObjectInfo texObjInfo{};
+                    MaterialGraphDiagnostic texObjDiag{};
+                    if (!ResolveTextureObjectInput(ir, node, in.Name, texObjInfo, &texObjDiag)) {
+                        throw texObjDiag;
                     }
-                    source.Textures.push_back(*texture);
-                    resolvedObjectSlots.emplace(slotKey, *texture);
-                    nodeTextures.emplace(node.ID, *texture);
+                    const std::string samplerSource = MaterialGraphInternal::FindNodeStringProp(node, "samplerSource", "FromAsset");
+                    if (!MaterialGraphInternal::IsValidSamplerSource(samplerSource)) {
+                        Fail("MG_HLSL_SAMPLER", "Unsupported samplerSource '" + samplerSource + "'", node.ID, "samplerSource");
+                    }
+                    const std::string effectiveSampler = MaterialGraphInternal::ResolveEffectiveSampler(texObjInfo.Sampler, samplerSource);
+                    if (!MaterialGraphInternal::IsValidMaterialSampler(effectiveSampler)) {
+                        Fail("MG_HLSL_SAMPLER", "Unsupported texture sampler", node.ID, "sampler");
+                    }
+                    const MaterialTextureDimension texDim = TextureDimensionFromValueType(texObjInfo.TextureType);
+                    const std::string slotKey = std::to_string(texObjInfo.SourceNodeID) + "|" + effectiveSampler;
+                    MaterialHLSLTexture resolvedTex{};
+                    if (auto existingIt = resolvedObjectSlots.find(slotKey); existingIt != resolvedObjectSlots.end()) {
+                        resolvedTex = existingIt->second;
+                    } else {
+                        const auto binding = static_cast<uint32_t>(source.Textures.size());
+                        resolvedTex = MaterialHLSLTexture{
+                            node.ID,
+                            texObjInfo.TexturePath,
+                            texObjInfo.ColorSpace,
+                            effectiveSampler,
+                            "mg_t" + std::to_string(binding),
+                            "mg_s" + std::to_string(binding),
+                            binding,
+                            texObjInfo.Fallback,
+                            texDim == MaterialTextureDimension::Texture2DArray,
+                            texDim,
+                            samplerSource,
+                            {},
+                            texObjInfo.ParameterName
+                        };
+                        if (emitBindlessSpace9 || emitBindlessCompute) {
+                            if (binding >= kMaxMaterialGraphBindlessTexturesTier2) {
+                                Fail("MG_BINDLESS_TEXTURE_LIMIT", "Bindless graph exceeded max texture slots", node.ID);
+                            }
+                            declarations << "// [BindlessSlot(" << binding << ")] [TextureColorSpace(" << resolvedTex.ColorSpace << ")] [TextureSampler(" << resolvedTex.SamplerSymbol << ", " << resolvedTex.Sampler << ")]\n";
+                        } else {
+                            declarations << "// [TextureColorSpace(" << resolvedTex.ColorSpace << ")] [TextureSampler(" << resolvedTex.SamplerSymbol << ", " << resolvedTex.Sampler << ")]\n";
+                            declarations << HLSLTextureTypeDecl(resolvedTex.Dimension) << resolvedTex.TextureSymbol << " : register(t" << binding << ", space1);\n";
+                            declarations << "SamplerState " << resolvedTex.SamplerSymbol << " : register(s" << binding << ", space1);\n";
+                        }
+                        source.Textures.push_back(resolvedTex);
+                        resolvedObjectSlots.emplace(slotKey, resolvedTex);
+                    }
+                    if (!texture) {
+                        texture = resolvedTex;
+                        nodeTextures.emplace(node.ID, resolvedTex);
+                    }
+                    if (emitBindlessSpace9 || emitBindlessCompute) {
+                        namedSlots.emplace(in.Name, std::pair<std::string, std::string>{
+                            MaterialGraphInternal::BindlessTexIdxExpr(resolvedTex.Binding),
+                            MaterialGraphInternal::BindlessSmpIdxExpr(resolvedTex.Binding)
+                        });
+                    } else {
+                        namedSlots.emplace(in.Name, std::pair<std::string, std::string>{
+                            resolvedTex.TextureSymbol,
+                            resolvedTex.SamplerSymbol
+                        });
+                    }
                 }
             } else if (lowering->TexturePathProperty) {
                 const auto binding = static_cast<uint32_t>(source.Textures.size());
@@ -1211,6 +1273,23 @@ namespace {
                 if (error.Message.empty()) error.Message = "Registered node lowering failed";
                 if (!error.NodeID) error.NodeID = node.ID;
                 throw error;
+            }
+            for (const auto& inc : emission.Includes) {
+                if (emittedCustomIncludes.insert(inc).second) {
+                    declarations << "#include \"" << inc << "\"\n";
+                }
+            }
+            if (!emission.Declarations.empty()) {
+                const std::string declKey = emission.DeclarationKey.empty()
+                    ? ("decl_" + std::to_string(node.ID))
+                    : emission.DeclarationKey;
+                if (emittedCustomDeclKeys.insert(declKey).second) {
+                    declarations << emission.Declarations;
+                    if (emission.Declarations.back() != '\n') declarations << '\n';
+                }
+            }
+            if (!emission.CompilerKeyContribution.empty()) {
+                revisionKey << emission.CompilerKeyContribution << ';';
             }
             const auto virtualSource = "mg_node_" + std::to_string(node.ID);
             source.NodeSources.emplace_back(node.ID, virtualSource);
@@ -1633,12 +1712,16 @@ namespace {
                 if (auto texIt = nodeTextures.find(node.ID); texIt != nodeTextures.end()) {
                     texOpt = texIt->second;
                 }
+                const std::map<std::string, std::pair<std::string, std::string>>* wpoNamedSlots = nullptr;
+                if (auto nsIt = nodeNamedSlots.find(node.ID); nsIt != nodeNamedSlots.end()) {
+                    wpoNamedSlots = &nsIt->second;
+                }
                 const std::string wpoTemp = "mg_wpo_n" + std::to_string(node.ID) + "_temp";
                 MaterialHLSLNodeContext wpoCtx{node, *definition, wpoInputs, parameterSymbols,
                     texOpt ? &texOpt->TextureSymbol : nullptr, texOpt ? &texOpt->SamplerSymbol : nullptr,
                     wpoTemp,
                     (emitBindlessSpace9 || emitBindlessCompute), texOpt ? texOpt->Binding : 0u,
-                    emitBindlessCompute, nullptr};
+                    emitBindlessCompute, nullptr, wpoNamedSlots};
                 wpoCtx.IsWPOStage = true;
                 MaterialHLSLNodeEmission wpoEmission;
                 MaterialGraphDiagnostic wpoDiag;
@@ -1647,6 +1730,20 @@ namespace {
                     if (wpoDiag.Message.empty()) wpoDiag.Message = "Registered node lowering failed in WPO";
                     if (!wpoDiag.NodeID) wpoDiag.NodeID = node.ID;
                     throw wpoDiag;
+                }
+                for (const auto& inc : wpoEmission.Includes) {
+                    if (emittedCustomIncludes.insert(inc).second) {
+                        declarations << "#include \"" << inc << "\"\n";
+                    }
+                }
+                if (!wpoEmission.Declarations.empty()) {
+                    const std::string declKey = wpoEmission.DeclarationKey.empty()
+                        ? ("wpo_decl_" + std::to_string(node.ID))
+                        : wpoEmission.DeclarationKey;
+                    if (emittedCustomDeclKeys.insert(declKey).second) {
+                        declarations << wpoEmission.Declarations;
+                        if (wpoEmission.Declarations.back() != '\n') declarations << '\n';
+                    }
                 }
                 wpoStream << wpoEmission.Statements;
                 if (!wpoEmission.Statements.empty() && wpoEmission.Statements.back() != '\n') wpoStream << '\n';
@@ -1791,6 +1888,20 @@ namespace {
                     if (dispDiag.Message.empty()) dispDiag.Message = "Registered node lowering failed in Displacement";
                     if (!dispDiag.NodeID) dispDiag.NodeID = node.ID;
                     throw dispDiag;
+                }
+                for (const auto& inc : dispEmission.Includes) {
+                    if (emittedCustomIncludes.insert(inc).second) {
+                        declarations << "#include \"" << inc << "\"\n";
+                    }
+                }
+                if (!dispEmission.Declarations.empty()) {
+                    const std::string declKey = dispEmission.DeclarationKey.empty()
+                        ? ("disp_decl_" + std::to_string(node.ID))
+                        : dispEmission.DeclarationKey;
+                    if (emittedCustomDeclKeys.insert(declKey).second) {
+                        declarations << dispEmission.Declarations;
+                        if (dispEmission.Declarations.back() != '\n') declarations << '\n';
+                    }
                 }
                 dispStream << dispEmission.Statements;
                 if (!dispEmission.Statements.empty() && dispEmission.Statements.back() != '\n') dispStream << '\n';

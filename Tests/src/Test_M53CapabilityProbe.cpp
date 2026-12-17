@@ -202,15 +202,19 @@ namespace {
             });
         }
 
-        // 7. Custom HLSL node
+        // 7. Custom HLSL node (S07)
         {
-            const bool missingCustom = (builtins.Find("CustomHLSL") == nullptr) && (builtins.Find("Custom") == nullptr);
-            if (!missingCustom) allValid = false;
+            const bool hasCustom =
+                (builtins.Find("CustomHLSL") != nullptr) &&
+                (MaterialHLSLRegistry::Builtins().Find("CustomHLSL") != nullptr);
+            if (!hasCustom) allValid = false;
             probes.push_back({
                 "custom_hlsl_node",
-                missingCustom ? "confirmed_gap" : "already_present",
+                hasCustom ? "already_present" : "confirmed_gap",
                 "S07",
-                "No sandboxed CustomHLSL node registered in MaterialNodeRegistry"
+                hasCustom
+                    ? "Sandboxed CustomHLSL node registered with KITE_SAMPLE macros, allowlisted includes, #line mapping, and M014 lint"
+                    : "No sandboxed CustomHLSL node registered in MaterialNodeRegistry"
             });
         }
 

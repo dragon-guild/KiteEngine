@@ -17,8 +17,36 @@ namespace {
         const auto position=error.Message.find(prefix);
         if (position!=std::string::npos) {
             const char* first=error.Message.data()+position+prefix.size();
-            uint64_t id=0; const auto parsed=std::from_chars(first,error.Message.data()+error.Message.size(),id);
-            if (parsed.ec==std::errc{}) for(const auto& node:document.Nodes) if(node.ID==id) {error.NodeID=id;error.Source=node.Source;break;}
+            const char* endPtr=error.Message.data()+error.Message.size();
+            uint64_t id=0; const auto parsed=std::from_chars(first,endPtr,id);
+            if (parsed.ec==std::errc{}) {
+                for(const auto& node:document.Nodes) {
+                    if(node.ID==id) {
+                        error.NodeID=id;
+                        error.Source=node.Source;
+                        if (node.Type == "CustomHLSL") {
+                            error.Field = "code";
+                        }
+                        break;
+                    }
+                }
+                const char* cur = parsed.ptr;
+                if (cur < endPtr && *cur == ':') {
+                    ++cur;
+                    uint32_t line = 0u;
+                    const auto parsedLine = std::from_chars(cur, endPtr, line);
+                    if (parsedLine.ec == std::errc{} && line > 0u) {
+                        error.Source.Line = line;
+                        if (parsedLine.ptr < endPtr && *parsedLine.ptr == ':') {
+                            uint32_t col = 0u;
+                            const auto parsedCol = std::from_chars(parsedLine.ptr + 1, endPtr, col);
+                            if (parsedCol.ec == std::errc{} && col > 0u) {
+                                error.Source.Column = col;
+                            }
+                        }
+                    }
+                }
+            }
         }
         return error;
     }

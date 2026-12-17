@@ -120,6 +120,10 @@ namespace Kite {
         std::map<std::string, std::string> Outputs;
         // The surface-output lowerer supplies expressions for the six surface fields.
         std::map<std::string, std::string> Surface;
+        std::vector<std::string> Includes;
+        std::string DeclarationKey;
+        std::string Declarations;
+        std::string CompilerKeyContribution;
     };
 
     using MaterialHLSLEmit = std::function<bool(const MaterialHLSLNodeContext&, MaterialHLSLNodeEmission&, MaterialGraphDiagnostic&)>;

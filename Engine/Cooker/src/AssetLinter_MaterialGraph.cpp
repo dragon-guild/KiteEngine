@@ -2,6 +2,7 @@
 #include <Kite/AssetDSL.hpp>
 #include <Kite/CookGraph.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/Path.hpp>
@@ -58,8 +59,33 @@ void LintMaterialGraphContracts(const CookSnapshot& snapshot,
 
         const std::string text = FileSystem::ReadTextFile(file.AbsolutePath);
         MaterialGraphDocument doc{};
-        if (!MaterialGraph::Parse(text, doc, nullptr)) {
+        MaterialGraphDiagnostic parseDiag{};
+        if (!MaterialGraph::Parse(text, doc, &parseDiag)) {
+            if (parseDiag.Code == "MG_CUSTOM_HLSL_FORBIDDEN" ||
+                parseDiag.Code == "MG_CUSTOM_HLSL_INCLUDE" ||
+                parseDiag.Code == "MG_CUSTOM_HLSL_CODE") {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "M014", file.RelativePath,
+                    "Node." + std::to_string(parseDiag.NodeID) + ".code", parseDiag.Code,
+                    parseDiag.Message,
+                    findProv(normKey, file.RelativePath)
+                });
+            }
             continue;
+        }
+
+        const auto prov = findProv(normKey, file.RelativePath);
+        for (const auto& node : doc.Nodes) {
+            if (node.Type != "CustomHLSL") continue;
+            MaterialGraphDiagnostic customDiag{};
+            if (!ValidateCustomHLSLNode(node, nullptr, &customDiag)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "M014", file.RelativePath,
+                    "Node." + std::to_string(node.ID) + ".code", customDiag.Code,
+                    customDiag.Message,
+                    prov
+                });
+            }
         }
 
         MaterialGraphBindlessEligibility elig{};
@@ -71,7 +97,7 @@ void LintMaterialGraphContracts(const CookSnapshot& snapshot,
                 "MaterialGraph samples " + std::to_string(elig.TextureCount) +
                     " textures (max " + std::to_string(kMaxMaterialGraphBindlessTexturesTier2) +
                     " for space9 bindless); asset will route to fixed-slot space1 fallback",
-                findProv(normKey, file.RelativePath)
+                prov
             });
         }
     }
