@@ -1,51 +1,66 @@
 # M53 · Material expression, domains and shading fidelity architecture
 
-**Phase 82 · Proposed** · [Implementation plan](PLAN.md) · [M52 architecture](../MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/ARCHITECTURE.md) · [M51 gap review](../../reviews/M51_MATERIAL_GAP_REVIEW.md) · [Roadmap](../../../ROADMAP.md)
+**Phase 82 · Proposed** · [Implementation plan](PLAN.md) · [M52 architecture](../MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/ARCHITECTURE.md) · [M52 closure report](../../reviews/M52_CLOSURE_REPORT.md) · [M54 closure report](../../reviews/M54_CLOSURE_REPORT.md) · [M51 gap review](../../reviews/M51_MATERIAL_GAP_REVIEW.md) · [Roadmap](../../../ROADMAP.md)
 
 M52 makes the existing surface material correct, calibrated and affordable. M53 widens what an artist can express and what the renderer can shade, so that a reviewed hero set reaches the look of comparable Unreal Engine 5 content. It keeps every M52 gate and data limit. It never claims full UE5 parity. A comparison with UE5 counts only when it follows the matched-capture protocol in [M52 §4](../MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/ARCHITECTURE.md#4-appearance-and-interaction).
 
 ## 1. Baseline and dependencies
 
-### Observed baseline at `dcbb32a9`
+### Observed baseline at `b45a2237`
 
 | Area | Current state | Source |
 |---|---|---|
 | Graph document | `ShadingModel`, `SurfaceType`, `CullMode` and `DepthWrite` only. No domain or usage fields. | [MaterialGraph.hpp](../../../Engine/Asset/include/Kite/MaterialGraph.hpp#L130-L142) |
 | Value types | `Float`–`Float4` and `MaterialAttributes`. No texture object, sampler or boolean values. | [MaterialGraph.hpp](../../../Engine/Asset/include/Kite/MaterialGraph.hpp#L16) |
-| Texture budget | Eight bindless textures per graph on both tiers. `Texture2DArray` exists only through terrain nodes. | [MaterialGraphHLSL.hpp](../../../Engine/Asset/include/Kite/MaterialGraphHLSL.hpp#L11-L12) |
+| Texture budget & `space9` bindless | Eight bindless textures per graph on both tiers (`64 B` texture/sampler header). Post-M54 `space9` already provides `g_MaterialGraphParamHeap` (`t1`, unified across Forward + VisBuffer via `16 B` root constants), `TextureCube` (`t16`, max `64`), `Texture2DArray` (`t512`, max `256`; bounded `[64]` in HLSL when coexisting with unbounded `Texture2D[]` per D3D12 SM 6.x), `Texture2D` (`t2048`, max `2048`), and `Sampler` (`s2600`, max `16`). **Remaining gaps:** no `Texture3D` bindless table in `space9` (free slot at `t1024`), and `MaterialGraphHLSL.cpp` opts `Texture2DArray` graphs out of compute VisBuffer (`MG_BINDLESS_TEXTURE2DARRAY`). | [MaterialGraphHLSL.hpp](../../../Engine/Asset/include/Kite/MaterialGraphHLSL.hpp#L11-L12), [RHIBindless.hpp](../../../Engine/RHI/include/Kite/RHI/RHIBindless.hpp#L22-L46), [RHIBindless.hpp](../../../Engine/RHI/include/Kite/RHI/RHIBindless.hpp#L165-L167), [MaterialGraphHLSL.cpp](../../../Engine/Asset/src/MaterialGraphHLSL.cpp#L703-L709), [MaterialGraphHLSL.cpp](../../../Engine/Asset/src/MaterialGraphHLSL.cpp#L893-L923) |
 | Shading models | `DefaultLit`, `TwoSidedFoliage`, `Subsurface`, `ClearCoat`, `Cloth`, `Unlit`. | [Types.hpp](../../../Engine/Core/include/Kite/Types.hpp#L117-L124) |
-| Blend modes | `Opaque`, `Cutout`, `Transparent`, `Additive`. | [Types.hpp](../../../Engine/Core/include/Kite/Types.hpp#L20) |
-| GBuffer meta | `GBuffer2.w` in `RGBA16_FLOAT`. Bits 0–2 hold six model IDs, bits 3–5 hold flags. IDs 6 and 7 are free. | [VisGBufferCommon.hlsli](../../../Engine/Resources/Shaders/VisGBufferCommon.hlsli#L6-L11), [VisibilityBufferData.hpp](../../../Engine/Renderer/include/Kite/VisibilityBufferData.hpp#L12-L15) |
-| Decals | Graphs are reduced to a fixed record of constants and six texture paths. Arbitrary graph logic cannot run inside a decal. | [MaterialGraphProgram.hpp](../../../Engine/MaterialGraphCompiler/include/Kite/MaterialGraphProgram.hpp#L96-L107) |
-| Subsurface | A screen-space separable filter without a profile asset. | [SSS.hlsl](../../../Engine/Resources/Shaders/SSS.hlsl#L86) |
-| Specular | Split-sum DFG lookup and specular occlusion exist. No multiscatter energy compensation. | [SurfaceLightingCommon.hlsli](../../../Engine/Resources/Shaders/SurfaceLightingCommon.hlsli#L1087) |
-| Precedents to reuse | Parallel instance SSBO (`GPUInstanceCullMeta`), light cookies through a profile resolver, RGBA16F curve atlas (`VCRV`), `RenderQualityPreset`. | [GPUInstanceCommon.hlsli](../../../Engine/Resources/Shaders/GPUInstanceCommon.hlsli#L37), [ClusteredLightData.hpp](../../../Engine/Renderer/include/Kite/ClusteredLightData.hpp#L384) |
+| Blend modes | `Opaque`, `Cutout`, `Transparent`, `Additive`. | [Types.hpp](../../../Engine/Core/include/Kite/Types.hpp#L20-L25) |
+| GBuffer meta | `GBuffer2.w` in `RGBA16_FLOAT`. HLSL defines IDs `0..5` (`TWO_SIDED_FOLIAGE=4`, `EXTENDED_PBR=5`) and flags `8`/`16`/`32`, with IDs `6` and `7` free. C++ `VisGBufferShadingModel` only mirrors `0..3` and flags `1<<3`, `1<<4` and must be synced in S10. | [VisGBufferCommon.hlsli](../../../Engine/Resources/Shaders/VisGBufferCommon.hlsli#L6-L15), [VisibilityBufferData.hpp](../../../Engine/Renderer/include/Kite/VisibilityBufferData.hpp#L17-L25) |
+| Decals | Graphs are reduced to a fixed record of constants and six texture paths. Arbitrary graph logic cannot run inside a decal. | [MaterialGraphProgram.hpp](../../../Engine/MaterialGraphCompiler/include/Kite/MaterialGraphProgram.hpp#L102-L113) |
+| Subsurface | A screen-space 11-tap separable Gaussian filter without `AssetKind::SubsurfaceProfile`. | [SSS.hlsl](../../../Engine/Resources/Shaders/SSS.hlsl#L86), [AssetDSL.hpp](../../../Engine/Asset/include/Kite/AssetDSL.hpp#L16-L43) |
+| Specular & energy compensation | Split-sum DFG lookup, specular occlusion, and Kulla-Conty/Filament GGX multiscatter energy compensation already exist for `DefaultLit` direct lights and IBL. **Remaining gaps:** `ApplyClearcoatSplit` and `RayTracingCommon.hlsli` lack multiscatter compensation, there is no `RenderQualityPreset` toggle, and no automated white-furnace gate. | [SurfaceLightingCommon.hlsli](../../../Engine/Resources/Shaders/SurfaceLightingCommon.hlsli#L848-L854), [SurfaceLightingCommon.hlsli](../../../Engine/Resources/Shaders/SurfaceLightingCommon.hlsli#L1095-L1153), [SurfaceLightingCommon.hlsli](../../../Engine/Resources/Shaders/SurfaceLightingCommon.hlsli#L331-L350), [RayTracingCommon.hlsli](../../../Engine/Resources/Shaders/RayTracingCommon.hlsli) |
+| AssetLinter codes | `M005`–`M013` are already active (`M013` is owned by M52 R23 `MaterialLayer`/`MaterialLayerBlend`). M53 therefore reserves **`M014`–`M021`**. | [AssetLinter_Material.cpp](../../../Engine/Cooker/src/AssetLinter_Material.cpp#L771-L994), [CookGraphBuilder.cpp](../../../Engine/Cooker/src/CookGraphBuilder.cpp#L2318-L2334) |
+| Bindless heap flush & `HostUpload` buffers | `RHIBindlessRegistry::FlushMaterialHeapLocked()` allocates two temporary `std::vector`s per dirty flush and falls back to re-uploading the entire `1 MB` `m_ParamHeapShadow` when `m_Lease` is in flight; `MaterialHeap`, `MaterialReliefHeap`, and `MaterialGraphParamHeap` reside in `HostUpload`. Addressed in **`S03B`** ahead of `S06` (`16` textures), `S09`, and `S12`. | [RHIBindless_Materials.cpp](../../../Engine/RHI/src/RHIBindless_Materials.cpp#L213-L246), [RHIBindless.cpp](../../../Engine/RHI/src/RHIBindless.cpp#L217-L246) |
+| Precedents & M54 invariants | `g_MaterialGraphParamHeap` (`t1, space9`), `IRenderFeature` + `RenderFrameBlackboard` + M54 P15 transient VRAM aliasing, M48 `WaterSurface.hlsl` optics, parallel instance SSBO (`GPUInstanceCullMeta`), light cookies through a profile resolver, RGBA16F curve atlas (`VCRV`), `RenderQualityPreset`, and M54's `841`-shader prewarm / `6`-case shipping baseline. | [RHIBindless.hpp](../../../Engine/RHI/include/Kite/RHI/RHIBindless.hpp#L202-L206), [RenderFeature.hpp](../../../Engine/SceneRendering/include/Kite/RenderFeature.hpp), [RenderRollout.hpp](../../../Engine/SceneRendering/include/Kite/RenderRollout.hpp), [WaterSurface.hlsl](../../../Engine/Resources/Shaders/WaterSurface.hlsl), [GPUInstanceCommon.hlsli](../../../Engine/Resources/Shaders/GPUInstanceCommon.hlsli#L37-L42), [ClusteredLightData.hpp](../../../Engine/Renderer/include/Kite/ClusteredLightData.hpp#L382-L494) |
 
-A static search found no post-process material, light function, UI or volume domain, custom HLSL node, scene-texture node, quality switch, custom depth buffer, local fog volume, Hair, Eye, Thin Translucent or Single Layer Water model, shader-complexity view, or node search and clipboard support in Material Studio. S01 confirms each item at runtime before work starts.
+A static search found no post-process material, light function, UI or volume domain, custom HLSL node, scene-texture node, quality switch, custom depth buffer, local fog volume, `Texture3D` bindless table, Hair, Eye, Thin Translucent or Single Layer Water model, shader-complexity view, or node search and clipboard support in Material Studio. S01 confirms each item at runtime before work starts.
 
-### Dependencies on M52
+### Dependencies on M52 and M54
 
-| M53 scope | Requires | Reason |
+| Dependency | Status at `b45a2237` | M53 usage / invariant |
 |---|---|---|
-| S01–S03 contracts and baselines | Nothing beyond the current mainline | Documents, schema tests and measurements only |
-| S04–S09 compiler work | M52 R17 merged, or explicit coordination on shared files | Both change graph lowering. S06 may move into M52 if R17 layer stacks need more than eight textures. Record the decision. |
-| Any visual acceptance | M52 R10 calibration and R12 gallery tooling | A beauty claim on an uncalibrated rig cannot be reviewed |
-| Every timing gate | M52 R02 instrumentation and §2 protocol | One measurement method across milestones |
-| S26 shader complexity | M52 R19 compiler reflection | Cost must come from reflection, never from estimates |
+| M52 `R02` timing instrumentation | **Merged** (`4a6e9043`) | One CPU/GPU measurement protocol across milestones |
+| M52 `R10` calibration & `R12` gallery | **Merged** (`2317121a`, `c74a8db7`; manual Wave 2 artist promotion remains independently `HOLD`) | Visual acceptance requires the calibrated rig and gallery tooling |
+| M52 `R17`–`R18` `MaterialLayer` / `LayerStack` | **Merged** (`5e9f4ef7`, `b7f76da6`) | M53 expression/compiler work builds directly on merged layer lowering |
+| M52 `R19` DXIL/SPIR-V reflection | **Merged** (`a98ab188`) | S26 shader complexity reads reflection directly, never estimates |
+| M52 `R23` Cooker & `M013` lint | **Merged** (`ce89785e`) | Preserved intact; M53 uses `M014`–`M021` |
+| M54 `P09`–`P14` `space9` bindless unification | **Merged** (`a85ba1ed`..`d3dc6f60`) | Preserve `16 B` root constants, view-shared `space0` (`space0_updates = 1`), and `g_MaterialGraphParamHeap` |
+| M54 `P15`–`P18` transient VRAM aliasing & retired `ParallelRecording` | **Merged** (`f7a13a99`..`6a9796fc`) | Any pass reading `SceneDepth`, `GBuffer`, or `CustomDepth` must declare `RenderGraph` / `RenderFrameBlackboard` lifetimes so aliasing stays safe |
+| M54 `P19`–`P24` Terrain RVT & `841`-shader prewarm | **Merged** (`087b33b5`..`95c909d2`) | Preserve `TerrainRVTFeature`, `<= 64` root DWORDs, `6`-case `verify_runtime_export.py`, and `check_architecture.py` (`0` violations) |
 
-Passing M53 cannot clear an M52 or M50 release blocker.
+Passing M53 cannot clear an M52 Wave 2 visual sign-off or M50 open-world pacing blocker.
+
+### Performance Guardrails & External Debt
+
+- **Absorbed into M53:**
+  1. `S03B`: zero-allocation dirty-range `DeviceLocal` staging upload for `RHIBindless` Material/Relief/Param heaps (`FlushMaterialHeapLocked`), removing per-flush `std::vector` churn and full-`1 MB` fallback uploads ahead of `S06`/`S09`/`S12`.
+  2. `S02`: domain-scoped shader compilation (`MaterialGraphProgram`) so non-Surface domains skip the ~25 Surface stages and avoid blowing up the `841`-shader prewarm baseline.
+  3. `S09`: `PerInstanceCustomData` `space8` SSBO allocated in `DeviceLocal` memory and updated via dirty-range staging copy (no `HostUpload` GPU shader reads).
+  4. `S12`, `S19`–`S24`: zero new mid-frame WDDM `AsyncCompute` submits on D3D12 (avoiding the `+0.75 ms` WDDM queue-transition tax measured in [wave3_command_record_eval.json](../MILESTONE_54_RENDER_AND_MATERIAL_PERFORMANCE_HARDENING/evidence/wave3_command_record_eval.json)) and zero new runtime `RHIDevice::WaitIdle()` calls.
+  5. `S27`: decoupled/throttled Active Material Preview rendering to eliminate the `+10 ms` Editor wall-time stall during active preview orbiting ([M52 Wave 3](../../reviews/M52_WAVE3.md)).
+- **Tracked outside M53 (Guardrails only — M53 must not regress):** M50 open-world `owner_minus_pump_extract` / `present p95 <= 16.67 ms` (`RenderView` 15K-entity CPU path), VSM GPU `5.2–6.5 ms` optimization (`M52 Wave 3`), existing `VirtualGeometryStreamer` grow / `RHIObjectPicker` `WaitIdle()`, and full `GPUInstanceStream` `DeviceLocal` migration.
 
 ## 2. Ownership and boundaries
 
 | Owner | Responsibility | Constraint |
 |---|---|---|
-| Engine/Core and Engine/Asset | Schema v2, value types, node registry, new asset kinds, lowering | v1 documents load and save byte for byte when no new field is used. No implicit asset rewrite. |
-| Engine/MaterialGraphCompiler | Domain entry points, permutation enumeration, layout validation | Keep the 128 B base record, 32 B relief record, 256 B constants, 256 B instance data and the 64-DWORD root limit |
+| Engine/Core and Engine/Asset | Schema v2, value types, node registry, new asset kinds, lowering | v1 documents load and save byte for byte when no new field is used. No implicit asset rewrite. Split new expression/domain logic into modular TUs rather than growing oversize files (`MaterialGraphHLSL.cpp`, `BuiltinMaterialLowerings.cpp`, `MaterialLayer.cpp`, `MaterialFunction.cpp`). |
+| Engine/MaterialGraphCompiler | Domain entry points, permutation enumeration, layout validation | Keep the 128 B base record, 32 B relief record, 256 B constants, 256 B instance data and the 64-DWORD root limit. Modularize per-domain entry points instead of growing `MaterialGraphProgram.cpp`. |
 | Engine/Scene and SceneData | New components, extraction of volumes, custom data and custom depth flags | M25 reflected codecs. No UI state in extraction. |
-| Engine/SceneRendering and shaders | Shading models, post-process and decal passes, light function atlas, froxel injection | New passes are `IRenderFeature` or `RenderGraph` passes using `RenderFrameBlackboard`. One shared BRDF source for forward, deferred and ray-query hits. |
-| Engine/Renderer (`CanvasRenderer`) | UI domain batching | No dependency from Engine/UI2D on SceneRendering |
-| Engine/Cooker | Usage-driven permutations, lint `M013`–`M020`, `ShaderPrewarmer::AuditM53MaterialShaders` | Shipping uses cooked bytecode only. No runtime compilation of custom code. |
-| Editor and Editor/UI | Studio UX, view modes, analyzer, volume and profile editors | Preview overrides never mutate assets |
+| Engine/SceneRendering and shaders | Shading models, post-process and decal passes, light function atlas, froxel injection | New passes are `IRenderFeature` or `RenderGraph` passes using `RenderFrameBlackboard` and preserving M54 transient VRAM aliasing lifetimes. One shared BRDF source (`ShadingModels.hlsli`, split out of `SurfaceLightingCommon.hlsli`) for forward, deferred and ray-query hits. |
+| Engine/Renderer (`CanvasRenderer`) | UI domain batching | Zero dependency from `Engine/UI2D` or `Engine/Renderer` on `Engine/SceneRendering` (`check_architecture.py` `0` violations). |
+| Engine/Cooker | Usage-driven permutations, lint `M014`–`M021`, `ShaderPrewarmer::AuditM53MaterialShaders` | Shipping uses cooked bytecode only. No runtime compilation of custom code. Preserve M52's `M013`. |
+| Editor and Editor/UI | Studio UX, view modes, analyzer, volume and profile editors | Preview overrides never mutate assets. Put new Studio tools in dedicated TUs rather than growing `MaterialGraphStudioPanel.cpp` or `MaterialInstanceEditorPanel.cpp`. |
 | Plugins | Unchanged consumers | Terrain, Foliage, Water and Spline materials keep working through the SDK with no plugin edits required |
 
 ```mermaid
@@ -88,7 +103,8 @@ Rules:
 - Add `Texture2D`, `Texture2DArray`, `TextureCube` and `Texture3D` object value types. Object values exist only at compile time. After function inlining every object pin must resolve to one texture parameter or asset. `Branch`, `Lerp` and arithmetic reject object inputs.
 - `TextureObjectParameter` nodes are overridable in instances, exactly like `TextureParameter2D`. Material functions accept texture objects as inputs.
 - Sampling nodes: `SampleTextureCube`, `SampleTexture2DArray` with a slice input, `SampleTexture3D`, `SampleTextureGrad`. Each sampling node has a `SamplerSource`: `FromAsset`, `Wrap`, `Clamp`, `Mirror`, or `SharedWrap` and `SharedClamp` to save sampler slots.
-- Budget: raise the per-graph bindless limit from 8 to 16 by storing texture indices in the existing parameter heap. Root DWORDs stay unchanged. Fixed-slot forward pipelines either fit within their measured root budget or reject the graph with `M016`. Report the count per route in Studio.
+- `space9` bindings: reuse the existing `TextureCube` (`t16`) and `Texture2DArray` (`t512`) bindless tables from M54, add `BindlessResourceDomain::Texture3D` at free slot `t1024, space9` (`kBindlessSpace9RangeCount` `5 -> 6`, declared bounded `[KITE_BINDLESS_TEX3D_CAPACITY]` when coexisting with unbounded `Texture2D[]` per D3D12 SM 6.x), and lift the `MG_BINDLESS_TEXTURE2DARRAY` VisBuffer compute opt-out for generic `SampleTexture2DArray` while keeping `TerrainSplatBlend`'s route intact.
+- Budget: raise the per-graph bindless limit from 8 to 16 (`kMaxMaterialGraphBindlessTexturesTier1/2` and `RHIBindlessRegistry::MaxMaterialGraphTexturesForTier`) atop `S03B`'s zero-alloc dirty-range `DeviceLocal` `g_MaterialGraphParamHeap` (`t1, space9`). Keep the existing `64 B` texture/sampler header for `<= 8`-texture graphs (zero regression) and expand to `128 B` for `9–16` textures. Root DWORDs stay unchanged (`16 B` root constants). Fixed-slot forward pipelines either fit within their measured root budget or reject the graph with `M016`. Report the count per route in Studio.
 
 ### Custom HLSL node
 
@@ -107,7 +123,7 @@ Rules:
 - `QualitySwitch` maps `Default`, `Low`, `Medium`, `High` and `Ultra` to `RenderQualityPreset`. `Custom` uses a project material-quality setting. `ShadingPathSwitch` selects `Forward`, `Visibility`, `Decal` or `Preview`. Both are static and enter the permutation key.
 - `DDX` and `DDY` are native in pixel stages. In the compute VisBuffer route the compiler evaluates the subgraph at the reconstructed attributes of the neighboring pixel in x or y and takes the difference. S08 measures the cost and states it in Studio.
 - `CustomizedUV0`–`3`: vertex-legal subgraphs (no implicit-gradient sampling). Forward evaluates them in the vertex shader. The VisBuffer route evaluates them at the three triangle vertices and interpolates with the existing barycentrics.
-- `PerInstanceCustomData`: eight floats per instance in a parallel SSBO in `space8`, indexed like `GPUInstanceCullMeta`. Authored through a reflected `MaterialCustomDataComponent`. `GPUInstanceData` stays 256 B.
+- `PerInstanceCustomData`: eight floats per instance in a parallel `DeviceLocal` SSBO in `space8` (updated via dirty-range staging copy, no `HostUpload` GPU reads), indexed like `GPUInstanceCullMeta`. Authored through a reflected `MaterialCustomDataComponent`. `GPUInstanceData` stays 256 B.
 
 ## 5. Shading models · S10–S15
 
@@ -120,7 +136,7 @@ bits 3–5  flags          (unchanged)
 bits 6–7  model ID high  (new)  → 5-bit model ID, 32 values
 ```
 
-Values below 64 decode exactly as today, so legacy pixels are unchanged. New IDs: 6 `SubsurfaceProfile`, 7 `Eye`, 8 `Hair`. `ThinTranslucent` and `SingleLayerWater` render in forward passes and never write the GBuffer. `GBuffer3` remains the per-model payload:
+Values below 64 decode exactly as today, so legacy pixels are unchanged. S10 also aligns C++ `VisGBufferShadingModel` and flags in [VisibilityBufferData.hpp](../../../Engine/Renderer/include/Kite/VisibilityBufferData.hpp#L17-L25) with [VisGBufferCommon.hlsli](../../../Engine/Resources/Shaders/VisGBufferCommon.hlsli#L6-L15) (`0..5`, flags `8/16/32`), then adds IDs: `6` `SubsurfaceProfile`, `7` `Eye`, `8` `Hair`. `ThinTranslucent` and `SingleLayerWater` render in forward passes and never write the GBuffer. `GBuffer3` remains the per-model payload:
 
 | Model | GBuffer3 payload |
 |---|---|
@@ -132,16 +148,16 @@ Values below 64 decode exactly as today, so legacy pixels are unchanged. New IDs
 
 ### Shared BRDF source
 
-All models live in one `ShadingModels.hlsli` consumed by `ForwardPBR`, `MaterialSurface`, `VisDeferredLighting` and `RayTracingCommon`. Ray-query hits may use documented simplifications, for example anisotropic GGX for hair in reflections. Each simplification is listed in the model's test.
+All models live in one `ShadingModels.hlsli` (extracted from `SurfaceLightingCommon.hlsli`) consumed by `ForwardPBR`, `MaterialSurface`, `VisDeferredLighting` and `RayTracingCommon`. Ray-query hits may use documented simplifications, for example anisotropic GGX for hair in reflections. Each simplification is listed in the model's test.
 
 | Model | Method | Asset or master |
 |---|---|---|
-| Energy compensation (S11) | Multiscatter GGX compensation from the existing split-sum DFG lookup for DefaultLit, ClearCoat and Subsurface | Quality preset toggle |
+| Energy compensation (S11) | Gate the existing `DefaultLit` Kulla-Conty/Filament multiscatter GGX compensation per `RenderQualityPreset`, extend compensation to `ClearCoat` (`ApplyClearcoatSplit`) and `RayTracingCommon`, and verify white-furnace `[0.97, 1.0]` | Quality preset toggle |
 | `FromExpression` (S11) | Per-pixel model chosen from a declared static set of at most four models | Any graph |
 | SubsurfaceProfile (S12) | Burley normalized diffusion in `SubsurfaceScatteringPass`, dual-lobe skin specular, thickness-based transmission | `AssetKind::SubsurfaceProfile`, profile atlas up to 64 entries, `M_Skin` |
 | Eye (S13) | Separate iris normal for diffuse, cornea refraction and iris parallax, limbus darkening, caustic approximation | `M_Eye`, `MF_EyeRefraction` |
 | Hair (S14) | Marschner R, TT and TRT lobes with a dual-scattering approximation for hair cards. Strands are out of scope. | `M_Hair` |
-| SingleLayerWater (S15) | Absorption, scattering, phase function and refraction against scene color and depth in a pass after opaque. Optics shared with `WaterSurface.hlsl`. | `M_SingleLayerWater` |
+| SingleLayerWater (S15) | Absorption, scattering, phase function and refraction against scene color and depth in a pass after opaque. Shared optical math extracted from `WaterSurface.hlsl` into an Engine `.hlsli` with zero `Plugins/Water` dependency. | `M_SingleLayerWater` |
 
 ## 6. Translucency · S16–S18
 
@@ -152,10 +168,12 @@ All models live in one `ShadingModels.hlsli` consumed by `ForwardPBR`, `Material
 
 ## 7. Material domains · S19–S24
 
+All new domain passes execute inline on existing queue batches with zero new mid-frame WDDM `AsyncCompute` submits on D3D12 and zero runtime `RHIDevice::WaitIdle()` calls.
+
 | Domain | Execution | Inputs and outputs | Fallback |
 |---|---|---|---|
-| Custom depth and stencil (S19) | Depth-only pass for primitives with `RenderCustomDepth` and a stencil value, reusing depth-only pipelines. Nanite meshes rasterize through the indexed LOD path into the separate target. | `SceneTexture:CustomDepth`, `CustomStencil` | Absent target reads far depth and stencil 0, with a warning |
-| Post process (S20) | Full-screen pass per location in the `PostProcessPass` chain. Locations before TAA run at `InternalRenderExtent`, later ones at `OutputDisplayExtent`. | `SceneTexture` (`PostProcessInput0`, `SceneColor`, `SceneDepth`, `WorldNormal`, `BaseColor`, `Roughness`, `Metallic`, `ShadingModel`, `Velocity`, `CustomDepth`, `CustomStencil`). Output `EmissiveColor` and `Opacity`. | A GBuffer input is unavailable on the forward route. Validation fails or substitutes a constant, as declared by the graph. |
+| Custom depth and stencil (S19) | Depth-only pass for primitives with `RenderCustomDepth` and a stencil value, reusing depth-only pipelines. Nanite meshes rasterize through the indexed LOD path into the separate target. Target lifetime is declared on `RenderFrameBlackboard` / `RenderGraph` for M54 transient aliasing safety. | `SceneTexture:CustomDepth`, `CustomStencil` | Absent target reads far depth and stencil 0, with a warning |
+| Post process (S20) | Full-screen pass per location in the `PostProcessPass` chain. Locations before TAA run at `InternalRenderExtent`, later ones at `OutputDisplayExtent`. `SceneTexture` reads extend the corresponding `RenderGraph` transient resource lifetimes safely under M54 aliasing. | `SceneTexture` (`PostProcessInput0`, `SceneColor`, `SceneDepth`, `WorldNormal`, `BaseColor`, `Roughness`, `Metallic`, `ShadingModel`, `Velocity`, `CustomDepth`, `CustomStencil`). Output `EmissiveColor` and `Opacity`. | A GBuffer input is unavailable on the forward route. Validation fails or substitutes a constant, as declared by the graph. |
 | Post-process volume (S20) | `PostProcessVolumeComponent`: unbound, box or sphere, blend radius, priority, weight, up to 8 blendables per location | Each blendable lerps between input and output by weight, in priority order | Weight 0 skips the pass |
 | Deferred decal (S21) | Full graph compiled to a decal fragment entry in `DecalBufferPass` writing the existing DBuffer targets. Emissive is added to HDR after lighting. | Surface outputs restricted by the decal output mask | Graphs matching the current fixed record keep the extracted fast path |
 | Light function (S22) | Material rendered into a slot of a dynamic light-function atlas, once for static graphs or per frame for time-varying graphs. Spot uses projective UVs, directional uses tiled world-plane UVs, point uses an octahedral slot. Sampled through the existing cookie path. | `LightVector`, world position, time. Output RGB attenuation. | At most 8 animated functions per frame. Others update round-robin. |
@@ -164,19 +182,20 @@ All models live in one `ShadingModels.hlsli` consumed by `ForwardPBR`, `Material
 
 ## 8. Usage, permutations and tooling · S25–S27
 
-- **Usage flags.** The editor sets a flag when a material is first assigned to a new primitive kind and marks the asset dirty. The cooker builds only flagged permutations. At runtime a missing flag draws the default material and logs once. Lint `M013`.
-- **Permutation ledger.** `EnumerateCompileDescs` counts compile descriptors per material by domain, usage, quality and static switches. S03 records the baseline. CI fails a hero material or the project total above its frozen budget (`M019`).
+- **Usage flags.** The editor sets a flag when a material is first assigned to a new primitive kind and marks the asset dirty. The cooker builds only flagged permutations. At runtime a missing flag draws the default material and logs once. Lint `M021` (M52 R23 owns `M013`).
+- **Permutation ledger.** `EnumerateCompileDescs` counts compile descriptors per material by domain, usage, quality and static switches, tracked against S03's post-M54 (`841`-shader) baseline. CI fails a hero material or the project total above its frozen budget (`M019`).
 - **View modes.** `MaterialDebugViewMode`: `Lit`, `BaseColor`, `LightingOnly`, `DetailLighting`, `WorldNormal`, `Roughness`, `Metallic`, `Specular`, `AO`, `ShadingModel`, `MaterialID`, `ShaderComplexity`, `QuadOverdraw` (forward only), `CustomDepth`, `CustomStencil`. Shader complexity uses M52 R19 reflection and labels the source per backend. An unavailable count shows as unavailable, never as zero.
-- **Studio.** Searchable node palette by category and keyword, copy and paste of subgraphs as serialized text, find-in-graph, parameter groups with sort priority, pin hover value preview, and a Material Analyzer listing where-used, duplicate or unused parameters, unused textures, usage flags and permutation count.
+- **Studio.** Searchable node palette by category and keyword, copy and paste of subgraphs as serialized text, find-in-graph, parameter groups with sort priority, pin hover value preview, a Material Analyzer listing where-used, duplicate or unused parameters, unused textures, usage flags and permutation count, and decoupled/throttled Active Material Preview rendering so live orbiting does not stall the main Editor frame loop (`M52 Wave 3`).
 
-Lint codes: `M013` missing usage, `M014` custom code violation, `M015` domain or output mismatch, `M016` texture budget, `M017` invalid subsurface profile, `M018` scene texture unavailable at location, `M019` permutation budget, `M020` light function, UI or volume misuse.
+Lint codes: `M014` custom code violation, `M015` domain or output mismatch, `M016` texture budget, `M017` invalid subsurface profile, `M018` scene texture unavailable at location, `M019` permutation budget, `M020` light function, UI or volume misuse, `M021` missing usage (`M013` remains reserved for M52 R23 `MaterialLayer`/`MaterialLayerBlend`).
 
 ## 9. Performance budgets
 
-Measure with the [M52 protocol](../MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/ARCHITECTURE.md#2-reproducible-measurement): RTX 3070 reference, Release, 1920×1080, D3D12 and Vulkan, three runs of 1,000 frames after warm-up, worst p95. S03 freezes these targets after the baseline. A later change needs a revision and a comparison with the original value.
+Measure with the [M52 protocol](../MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/ARCHITECTURE.md#2-reproducible-measurement): RTX 3070 reference, Release, 1920×1080, D3D12 and Vulkan, three runs of 1,000 frames after warm-up, worst p95. S03 freezes these targets on the post-M54 baseline at `b45a2237` and verifies that M54's `space0_updates = 1` and transient VRAM aliasing savings do not regress. A later change needs a revision and a comparison with the original value.
 
 | Workload | Target |
 |---|---|
+| `RHIBindless` dirty material/param flush (`S03B`) | `0` steady-state heap allocs per flush, dirty-range `DeviceLocal` upload (no full-`1 MB` fallback), `0` new mid-frame WDDM `AsyncCompute` submits or runtime `WaitIdle()` calls |
 | Legacy scene with only existing models | GPU p95 within 2% of the pre-M53 baseline, and identical GBuffer contents |
 | SubsurfaceProfile, 30% screen coverage | ≤ 0.8 ms for the scattering pass |
 | Hair cards, hero head at 50% screen | ≤ 1.5 ms extra shading over DefaultLit |
