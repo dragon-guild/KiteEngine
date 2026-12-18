@@ -716,6 +716,40 @@ namespace Kite {
                             DecalMaterialUsages.push_back({ sourcePath, nodePrefix + ".MaterialPath", normKey });
                         }
                     }
+                } else if (sectionName == "PostProcessVolumeComponent") {
+                    bool ppEditorOnly = false;
+                    std::vector<std::string> matPaths;
+                    for (const auto& l : lines) {
+                        std::string k, v;
+                        const std::string trimmed = Trim(l);
+                        if (trimmed.rfind("Blendable:", 0) == 0) {
+                            std::string rest = Trim(trimmed.substr(10));
+                            char* endW = nullptr;
+                            (void)std::strtof(rest.c_str(), &endW);
+                            if (endW && endW != rest.c_str()) {
+                                char* endE = nullptr;
+                                (void)std::strtol(endW, &endE, 10);
+                                if (endE && endE != endW) {
+                                    char* endH = nullptr;
+                                    (void)std::strtoull(endE, &endH, 10);
+                                    if (endH && endH != endE) {
+                                        const std::string matPath = Trim(endH);
+                                        if (!matPath.empty()) matPaths.push_back(matPath);
+                                    }
+                                }
+                            }
+                        } else if (getKV(l, k, v) && k == "EditorOnly") {
+                            const std::string lower = ToLowerAscii(v);
+                            ppEditorOnly = (lower == "true" || lower == "1");
+                        }
+                    }
+                    const AssetEdgeRequirement ppReq = (isEditorOnly || ppEditorOnly || VisitingEditorOnly)
+                        ? AssetEdgeRequirement::EditorOnly : AssetEdgeRequirement::RequiredRuntime;
+                    for (size_t i = 0; i < matPaths.size(); ++i) {
+                        EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel,
+                                          nodePrefix + ".Blendables." + std::to_string(i) + ".MaterialPath",
+                                          matPaths[i], CookTargetKind::Material, ppReq);
+                    }
                 } else if (sectionName == "AudioSourceComponent") {
                     for (const auto& l : lines) {
                         std::string k, v;
@@ -1190,6 +1224,17 @@ namespace Kite {
                             CookTargetKind::Material, decalReq);
                         if (decalReq == AssetEdgeRequirement::RequiredRuntime && !normKey.empty()) {
                             DecalMaterialUsages.push_back({ sourcePath, nodePrefix + ".MaterialPath", normKey });
+                        }
+                    }
+                } else if (compName == "PostProcessVolumeComponent") {
+                    const std::string edLower = ToLowerAscii(strProp("EditorOnly"));
+                    const bool ppEditorOnly = (edLower == "true" || edLower == "1");
+                    const AssetEdgeRequirement ppReq = (isEditorOnly || ppEditorOnly || VisitingEditorOnly)
+                        ? AssetEdgeRequirement::EditorOnly : AssetEdgeRequirement::RequiredRuntime;
+                    for (const auto& [k, v] : tree.Properties) {
+                        if (k.starts_with("Blendables.") && k.ends_with(".MaterialPath") && !v.AsString().empty()) {
+                            EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + "." + k,
+                                              v.AsString(), CookTargetKind::Material, ppReq);
                         }
                     }
                 } else if (compName == "AudioSourceComponent") {

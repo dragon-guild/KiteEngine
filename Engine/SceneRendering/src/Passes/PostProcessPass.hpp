@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PassShaderUtils.hpp"
+#include "PostProcessMaterialExecutor.hpp"
 #include <Kite/RenderGraph.hpp>
 #include <Kite/RenderPass.hpp>
 #include <Kite/ScenePassConstants.hpp>
@@ -56,6 +57,15 @@ namespace Kite::Passes {
         RenderGraph::Resource AtmoIBLCube = UINT32_MAX;
         bool UseSeparateTranslucency = false;
         RenderGraph::Resource SeparateTranslucency = UINT32_MAX;
+        PostProcessMaterialExecutor* MaterialExecutor = nullptr;
+        const PostProcessMaterialPlan* MaterialPlan = nullptr;
+        bool ReplacingTonemapperActive = false;
+        bool AfterTonemappingActive = false;
+        RenderGraph::Resource BeforeBloomTarget = UINT32_MAX;
+        RenderGraph::Resource MaterialPing = UINT32_MAX;
+        RenderGraph::Resource MaterialOutputPing0 = UINT32_MAX;
+        RenderGraph::Resource MaterialOutputPing1 = UINT32_MAX;
+        PostProcessMaterialSceneContext MaterialSceneContext{};
     };
 
     struct PostProcessRecordInputs {
@@ -114,6 +124,19 @@ namespace Kite::Passes {
         RHI::RHITexture* AtmoIBLCubeTarget = nullptr;
         bool UseSeparateTranslucency = false;
         RHI::RHITexture* SeparateTranslucencyTarget = nullptr;
+        PostProcessMaterialExecutor* MaterialExecutor = nullptr;
+        const PostProcessMaterialPlan* MaterialPlan = nullptr;
+        RHI::RHITexture* BeforeBloomTargetTex = nullptr;
+        nri::Texture* BeforeBloomTargetNative = nullptr;
+        nri::Descriptor* BeforeBloomTargetRTV = nullptr;
+        RHI::RHITexture* MaterialPingTex = nullptr;
+        RHI::RHITexture* MaterialOutputPing0Tex = nullptr;
+        RHI::RHITexture* MaterialOutputPing1Tex = nullptr;
+        RenderGraph::Resource BeforeBloomTargetRes = UINT32_MAX;
+        RenderGraph::Resource MaterialPingRes = UINT32_MAX;
+        RenderGraph::Resource MaterialOutputPing0Res = UINT32_MAX;
+        RenderGraph::Resource MaterialOutputPing1Res = UINT32_MAX;
+        PostProcessMaterialSceneContext MaterialSceneContext{};
     };
 
     struct PostProcessFrameBinding {
@@ -174,6 +197,19 @@ namespace Kite::Passes {
         RHI::RHITexture* AtmoIBLCubeTarget = nullptr;
         bool UseSeparateTranslucency = false;
         RHI::RHITexture* SeparateTranslucencyTarget = nullptr;
+        PostProcessMaterialExecutor* MaterialExecutor = nullptr;
+        const PostProcessMaterialPlan* MaterialPlan = nullptr;
+        RHI::RHITexture* BeforeBloomTargetTex = nullptr;
+        nri::Texture* BeforeBloomTargetNative = nullptr;
+        nri::Descriptor* BeforeBloomTargetRTV = nullptr;
+        RHI::RHITexture* MaterialPingTex = nullptr;
+        RHI::RHITexture* MaterialOutputPing0Tex = nullptr;
+        RHI::RHITexture* MaterialOutputPing1Tex = nullptr;
+        RenderGraph::Resource BeforeBloomTargetRes = UINT32_MAX;
+        RenderGraph::Resource MaterialPingRes = UINT32_MAX;
+        RenderGraph::Resource MaterialOutputPing0Res = UINT32_MAX;
+        RenderGraph::Resource MaterialOutputPing1Res = UINT32_MAX;
+        PostProcessMaterialSceneContext MaterialSceneContext{};
     };
 
     class PostProcessPass final : public IRenderPass {

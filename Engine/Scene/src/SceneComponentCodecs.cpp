@@ -1116,6 +1116,187 @@ namespace Kite {
             RegisterReflectedCodec<DecalVolumeComponent>(codecs, std::move(desc), std::move(overrides));
         }
 
+        // 7c. PostProcessVolumeComponent (Tier 2 Hooked Reflected + Blendables list)
+        {
+            TypeDescriptor desc;
+            desc.TypeName = "PostProcessVolumeComponent";
+            desc.DisplayName = "Post Process Volume";
+            desc.Category = "Rendering";
+            desc.Tier = ReflectionTier::HookedReflected;
+            desc.Properties = {
+                MakeProperty<PostProcessVolumeComponent, &PostProcessVolumeComponent::Enabled>("Enabled", PropertyType::Bool),
+                MakeProperty<PostProcessVolumeComponent, &PostProcessVolumeComponent::Unbound>("Unbound", PropertyType::Bool),
+                MakeProperty<PostProcessVolumeComponent, &PostProcessVolumeComponent::Shape>("Shape", PropertyType::Enum)
+                    .WithEnumNames({ "Box", "Sphere" })
+                    .WithEnumCodec(
+                        [](uint64_t v) -> std::string { return PostProcessVolumeShapeToString(static_cast<PostProcessVolumeShape>(v)); },
+                        [](std::string_view s, uint64_t& out) -> bool {
+                            out = static_cast<uint64_t>(StringToPostProcessVolumeShape(s));
+                            return true;
+                        }),
+                MakeProperty<PostProcessVolumeComponent, &PostProcessVolumeComponent::BoxExtents>("BoxExtents", PropertyType::Vec3),
+                MakeProperty<PostProcessVolumeComponent, &PostProcessVolumeComponent::SphereRadius>("SphereRadius", PropertyType::Float)
+                    .WithRange(0.01f, 10000.0f, 0.1f),
+                MakeProperty<PostProcessVolumeComponent, &PostProcessVolumeComponent::BlendRadius>("BlendRadius", PropertyType::Float)
+                    .WithRange(0.0f, 1000.0f, 0.1f),
+                MakeProperty<PostProcessVolumeComponent, &PostProcessVolumeComponent::Priority>("Priority", PropertyType::Int32),
+                MakeProperty<PostProcessVolumeComponent, &PostProcessVolumeComponent::BlendWeight>("BlendWeight", PropertyType::Float)
+                    .WithRange(0.0f, 1.0f, 0.01f),
+                MakeProperty<PostProcessVolumeComponent, &PostProcessVolumeComponent::EditorOnly>("EditorOnly", PropertyType::Bool)
+            };
+            ReflectedCodecOverrides overrides;
+            overrides.CustomWriteTreeFn = [](const ComponentWriteContext& ctx, ComponentPropertyTree& out) -> bool {
+                const TypeDescriptor* d = ReflectionRegistry::Get().FindType("PostProcessVolumeComponent");
+                if (!d || !ctx.Registry.valid(ctx.Entity) || !ctx.Registry.all_of<PostProcessVolumeComponent>(ctx.Entity)) {
+                    return false;
+                }
+                const auto& vol = ctx.Registry.get<PostProcessVolumeComponent>(ctx.Entity);
+                if (!ReflectedCodecDetail::WritePropertyTreeFromDescriptor(*d, &vol, out)) {
+                    return false;
+                }
+                const size_t count = std::min<size_t>(vol.Blendables.size(), kMaxPostProcessBlendablesPerVolume);
+                out.Properties["BlendableCount"] = PropertyValue::FromUInt64(static_cast<uint64_t>(count));
+                for (size_t i = 0; i < count; ++i) {
+                    const auto& e = vol.Blendables[i];
+                    const std::string prefix = "Blendables." + std::to_string(i) + ".";
+                    uint64_t handleVal = static_cast<uint64_t>(e.MaterialHandle);
+                    if (handleVal == 0 && !e.MaterialPath.empty() && ctx.IncludeRuntimeQueries) {
+                        handleVal = static_cast<uint64_t>(AssetManager::GetAssetUUID(FileSystem::ResolveAssetPath(PathFromUtf8(e.MaterialPath))));
+                    }
+                    out.Properties[prefix + "Weight"] = PropertyValue::FromFloat(e.Weight);
+                    out.Properties[prefix + "Enabled"] = PropertyValue::FromBool(e.Enabled);
+                    out.Properties[prefix + "MaterialHandle"] = PropertyValue::FromUInt64(handleVal);
+                    out.Properties[prefix + "MaterialPath"] = PropertyValue::FromString(e.MaterialPath);
+                }
+                return true;
+            };
+            overrides.CustomReadTreeFn = [](const ComponentReadContext& ctx, const ComponentPropertyTree& tree) -> bool {
+                const TypeDescriptor* d = ReflectionRegistry::Get().FindType("PostProcessVolumeComponent");
+                if (!d || !ctx.Registry.valid(ctx.Entity)) {
+                    return false;
+                }
+                auto& vol = EnsureComp<PostProcessVolumeComponent>(ctx.Registry, ctx.Entity);
+                if (!ReflectedCodecDetail::ReadPropertyTreeToDescriptor(*d, ctx, &vol, tree)) {
+                    return false;
+                }
+                vol.Blendables.clear();
+                uint64_t declaredCount = 0;
+                if (const auto countIt = tree.Properties.find("BlendableCount"); countIt != tree.Properties.end()) {
+                    declaredCount = countIt->second.AsUInt64(0);
+                }
+                const size_t maxProbe = std::min<size_t>(
+                    declaredCount > 0 ? static_cast<size_t>(declaredCount) : kMaxPostProcessBlendablesPerVolume,
+                    kMaxPostProcessBlendablesPerVolume);
+                for (size_t i = 0; i < maxProbe; ++i) {
+                    const std::string prefix = "Blendables." + std::to_string(i) + ".";
+                    const auto pathIt = tree.Properties.find(prefix + "MaterialPath");
+                    const auto handleIt = tree.Properties.find(prefix + "MaterialHandle");
+                    const auto weightIt = tree.Properties.find(prefix + "Weight");
+                    const auto enabledIt = tree.Properties.find(prefix + "Enabled");
+                    if (pathIt == tree.Properties.end() && handleIt == tree.Properties.end() &&
+                        weightIt == tree.Properties.end() && enabledIt == tree.Properties.end()) {
+                        if (declaredCount == 0) continue;
+                    }
+                    PostProcessBlendableEntry entry{};
+                    if (weightIt != tree.Properties.end()) entry.Weight = weightIt->second.AsFloat(1.0f);
+                    if (enabledIt != tree.Properties.end()) entry.Enabled = enabledIt->second.AsBool(true);
+                    if (handleIt != tree.Properties.end()) entry.MaterialHandle = UUID(handleIt->second.AsUInt64(0));
+                    if (pathIt != tree.Properties.end()) entry.MaterialPath = pathIt->second.AsString();
+                    if (ctx.ResolveResources && entry.MaterialHandle != 0) {
+                        AssetManager::TrackReferencedAsset(entry.MaterialHandle, entry.MaterialPath);
+                        const auto resolved = AssetManager::GetRelativeAssetPath(entry.MaterialHandle);
+                        if (!resolved.empty()) {
+                            entry.MaterialPath = resolved.generic_string();
+                        }
+                    }
+                    vol.Blendables.push_back(std::move(entry));
+                }
+                SanitizePostProcessVolumeComponent(vol);
+                return true;
+            };
+            overrides.CustomWriteYamlFn = [](const ComponentWriteContext& ctx, const ComponentPropertyTree& tree, std::ostream& out) -> bool {
+                PostProcessVolumeComponent temp;
+                const PostProcessVolumeComponent* src = nullptr;
+                if (ctx.Registry.valid(ctx.Entity) && ctx.Registry.all_of<PostProcessVolumeComponent>(ctx.Entity)) {
+                    src = &ctx.Registry.get<PostProcessVolumeComponent>(ctx.Entity);
+                } else {
+                    const TypeDescriptor* d = ReflectionRegistry::Get().FindType("PostProcessVolumeComponent");
+                    if (!d) return false;
+                    entt::registry tempReg;
+                    const auto tempEnt = tempReg.create();
+                    ComponentReadContext rctx{ tempReg, tempEnt, nullptr, false, nullptr };
+                    ReflectedCodecDetail::ReadPropertyTreeToDescriptor(*d, rctx, &temp, tree);
+                    for (size_t i = 0; i < kMaxPostProcessBlendablesPerVolume; ++i) {
+                        const std::string prefix = "Blendables." + std::to_string(i) + ".";
+                        const auto pathIt = tree.Properties.find(prefix + "MaterialPath");
+                        const auto handleIt = tree.Properties.find(prefix + "MaterialHandle");
+                        const auto weightIt = tree.Properties.find(prefix + "Weight");
+                        const auto enabledIt = tree.Properties.find(prefix + "Enabled");
+                        if (pathIt == tree.Properties.end() && handleIt == tree.Properties.end() &&
+                            weightIt == tree.Properties.end() && enabledIt == tree.Properties.end()) {
+                            continue;
+                        }
+                        PostProcessBlendableEntry entry{};
+                        if (weightIt != tree.Properties.end()) entry.Weight = weightIt->second.AsFloat(1.0f);
+                        if (enabledIt != tree.Properties.end()) entry.Enabled = enabledIt->second.AsBool(true);
+                        if (handleIt != tree.Properties.end()) entry.MaterialHandle = UUID(handleIt->second.AsUInt64(0));
+                        if (pathIt != tree.Properties.end()) entry.MaterialPath = pathIt->second.AsString();
+                        temp.Blendables.push_back(std::move(entry));
+                    }
+                    src = &temp;
+                }
+                out << "    PostProcessVolumeComponent:\n";
+                out << "      Enabled: " << (src->Enabled ? "true" : "false") << "\n";
+                out << "      Unbound: " << (src->Unbound ? "true" : "false") << "\n";
+                out << "      Shape: " << PostProcessVolumeShapeToString(src->Shape) << "\n";
+                CodecYaml::WriteVec3(out, "BoxExtents", src->BoxExtents);
+                out << "      SphereRadius: " << src->SphereRadius << "\n";
+                out << "      BlendRadius: " << src->BlendRadius << "\n";
+                out << "      Priority: " << src->Priority << "\n";
+                out << "      BlendWeight: " << src->BlendWeight << "\n";
+                out << "      EditorOnly: " << (src->EditorOnly ? "true" : "false") << "\n";
+                const size_t count = std::min<size_t>(src->Blendables.size(), kMaxPostProcessBlendablesPerVolume);
+                for (size_t i = 0; i < count; ++i) {
+                    const auto& e = src->Blendables[i];
+                    out << "      Blendable: " << e.Weight << " " << (e.Enabled ? 1 : 0) << " "
+                        << static_cast<uint64_t>(e.MaterialHandle) << " " << e.MaterialPath << "\n";
+                }
+                return true;
+            };
+            overrides.CustomReadYamlFn = [](const std::vector<std::string>& lines, ComponentPropertyTree& out) -> bool {
+                const TypeDescriptor* d = ReflectionRegistry::Get().FindType("PostProcessVolumeComponent");
+                if (!d || !ReflectedCodecDetail::ReadYamlLinesToDescriptor(*d, lines, out)) {
+                    return false;
+                }
+                size_t idx = 0;
+                for (const auto& line : lines) {
+                    const std::string trimmed = CodecYaml::Trim(line);
+                    if (trimmed.rfind("Blendable:", 0) == 0 && idx < kMaxPostProcessBlendablesPerVolume) {
+                        std::string rest = CodecYaml::Trim(trimmed.substr(10));
+                        char* endW = nullptr;
+                        const float weight = std::strtof(rest.c_str(), &endW);
+                        if (!endW || endW == rest.c_str()) continue;
+                        char* endE = nullptr;
+                        const long enabledInt = std::strtol(endW, &endE, 10);
+                        if (!endE || endE == endW) continue;
+                        char* endH = nullptr;
+                        const uint64_t handleU64 = std::strtoull(endE, &endH, 10);
+                        if (!endH || endH == endE) continue;
+                        const std::string matPath = CodecYaml::Trim(endH);
+                        const std::string prefix = "Blendables." + std::to_string(idx) + ".";
+                        out.Properties[prefix + "Weight"] = PropertyValue::FromFloat(std::isfinite(weight) ? weight : 1.0f);
+                        out.Properties[prefix + "Enabled"] = PropertyValue::FromBool(enabledInt != 0);
+                        out.Properties[prefix + "MaterialHandle"] = PropertyValue::FromUInt64(handleU64);
+                        out.Properties[prefix + "MaterialPath"] = PropertyValue::FromString(matPath);
+                        ++idx;
+                    }
+                }
+                out.Properties["BlendableCount"] = PropertyValue::FromUInt64(static_cast<uint64_t>(idx));
+                return true;
+            };
+            RegisterReflectedCodec<PostProcessVolumeComponent>(codecs, std::move(desc), std::move(overrides));
+        }
+
         // 8. RectLightComponent (Tier 2 Hooked Reflected)
         {
             TypeDescriptor desc;

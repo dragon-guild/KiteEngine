@@ -1,4 +1,5 @@
 #include "RHISceneRendererPasses.hpp"
+#include "Passes/PostProcessMaterialExecutor.hpp"
 #include <Kite/Log.hpp>
 #include <Kite/Profiler.hpp>
 
@@ -550,6 +551,47 @@ namespace Kite {
             });
         }
 
+        const auto* ppMatPlan = static_cast<const Passes::PostProcessMaterialPlan*>(pp.PostProcessMaterialPlanPtr);
+        if (ppMatPlan && ppMatPlan->HasAny()) {
+            if (ppMatPlan->GBufferLifetimeExtended && tp.ResVisGBuffers[0] != kInvalidTRes &&
+                tp.ResVisGBuffers[1] != kInvalidTRes && tp.ResVisGBuffers[2] != kInvalidTRes) {
+                addSeqPass("PostProcessMaterialGBufferRead", {
+                    { tp.ResVisGBuffers[0], TUsage::ShaderResource, TAccess::Read },
+                    { tp.ResVisGBuffers[1], TUsage::ShaderResource, TAccess::Read },
+                    { tp.ResVisGBuffers[2], TUsage::ShaderResource, TAccess::Read }
+                });
+            }
+            if (ppMatPlan->ScreenNormalLifetimeExtended && tp.ResScreenNormal != kInvalidTRes) {
+                addSeqPass("PostProcessMaterialNormalRead", {
+                    { tp.ResScreenNormal, TUsage::ShaderResource, TAccess::Read }
+                });
+            }
+            if (pp.UsePostProcessPing && tp.ResPostProcessPing != kInvalidTRes) {
+                addSeqPass("PostProcessInternalPingWrite", {
+                    { tp.ResPostProcessPing, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear }
+                });
+                addSeqPass("PostProcessInternalPingRead", {
+                    { tp.ResPostProcessPing, TUsage::ShaderResource, TAccess::Read }
+                });
+            }
+            if (pp.UsePostProcessOutputPing0 && tp.ResPostProcessOutputPing0 != kInvalidTRes) {
+                addSeqPass("PostProcessOutputPing0Write", {
+                    { tp.ResPostProcessOutputPing0, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear }
+                });
+                addSeqPass("PostProcessOutputPing0Read", {
+                    { tp.ResPostProcessOutputPing0, TUsage::ShaderResource, TAccess::Read }
+                });
+            }
+            if (pp.UsePostProcessOutputPing1 && tp.ResPostProcessOutputPing1 != kInvalidTRes) {
+                addSeqPass("PostProcessOutputPing1Write", {
+                    { tp.ResPostProcessOutputPing1, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear }
+                });
+                addSeqPass("PostProcessOutputPing1Read", {
+                    { tp.ResPostProcessOutputPing1, TUsage::ShaderResource, TAccess::Read }
+                });
+            }
+        }
+
         if (tp.AnyDeclared) {
             TGraph::Plan transientPlan;
             std::string transientCompileError;
@@ -570,6 +612,14 @@ namespace Kite {
             mixFlag(base.NeedsTransientScreenNormal, 23); mixFlag(vis.UsePostOpaqueSurfaceNormal, 48);
             mixFlag(pp.UseSeparateTranslucency, 49);
             if (pp.UseCustomDepth) sig ^= 0x9e3779b97f4a7c15ull;
+            if (ppMatPlan && ppMatPlan->HasAny()) {
+                sig ^= 0x6a09e667f3bcc909ull;
+                if (ppMatPlan->GBufferLifetimeExtended) sig ^= 0xbb67ae8584caa73bull;
+                if (ppMatPlan->ScreenNormalLifetimeExtended) sig ^= 0x3c6ef372fe94f82bull;
+                if (pp.UsePostProcessPing) sig ^= 0xa54ff53a5f1d36f1ull;
+                if (pp.UsePostProcessOutputPing0) sig ^= 0x510e527fade682d1ull;
+                if (pp.UsePostProcessOutputPing1) sig ^= 0x9b05688c2b3e6c1full;
+            }
             sig ^= static_cast<uint64_t>(s.inputs.sceneTargetFormat) << 24;
             sig ^= static_cast<uint64_t>(m_CurrentColorFormat) << 32;
             sig ^= static_cast<uint64_t>(m_CurrentDepthFormat) << 40;

@@ -215,7 +215,17 @@ namespace {
 
         // 5. Domain-scoped shader compilation guard
         {
-            for (const char* dom : { "DeferredDecal", "PostProcess", "LightFunction", "UI", "Volume" }) {
+            {
+                MaterialGraphDocument postDoc = MaterialGraph::Create("Guard_PostProcess");
+                postDoc.Domain = "PostProcess";
+                std::vector<RHI::RHIShaderCompileDesc> descs;
+                ok &= Check(MaterialGraphProgram::EnumerateCompileDescs(
+                                postDoc, RHI::RHIShaderFormat::DXIL, descs, &diag),
+                            "EnumerateCompileDescs should validate PostProcess domain: " + diag.Message);
+                ok &= Check(descs.size() == 2u,
+                            "PostProcess domain must emit exactly 2 shader descs (VSMain/PSMain)");
+            }
+            for (const char* dom : { "DeferredDecal", "LightFunction", "UI", "Volume" }) {
                 MaterialGraphDocument domDoc = MaterialGraph::Create(std::string("Guard_") + dom);
                 domDoc.Domain = dom;
                 std::vector<RHI::RHIShaderCompileDesc> descs;

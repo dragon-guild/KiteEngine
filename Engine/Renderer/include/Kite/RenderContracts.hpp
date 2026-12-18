@@ -780,4 +780,17 @@ namespace Kite {
         double PassCpuMs = 0.0;
     };
 
+    struct PostProcessMaterialFrameStats {
+        uint32_t ActiveVolumeCount = 0u;
+        uint32_t ActiveBlendableCount = 0u;
+        uint32_t BeforeTranslucencyPasses = 0u;
+        uint32_t BeforeBloomPasses = 0u;
+        bool ReplacingTonemapperActive = false;
+        uint32_t AfterTonemappingPasses = 0u;
+        uint32_t SceneTextureMaskUsed = 0u;
+        bool GBufferLifetimeExtended = false;
+        bool ScreenNormalLifetimeExtended = false;
+        bool CustomDepthLifetimeExtended = false;
+    };
+
 } // namespace Kite

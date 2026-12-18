@@ -1,6 +1,7 @@
 #include "RHISceneRendererPasses.hpp"
 #include "Passes/CaptureCoordinator.hpp"
 #include "Passes/CustomDepthPass.hpp"
+#include "Passes/PostProcessMaterialExecutor.hpp"
 #include "Passes/DDGIPass.hpp"
 #include "Passes/DecalBufferPass.hpp"
 #include "Passes/EnvironmentCoordinator.hpp"
@@ -163,6 +164,20 @@ namespace Kite {
                 m_CustomDepthPass->ClearFrameInputs();
                 m_CustomDepthPass->ResetLastStats();
             }
+        }
+        if (const auto* ppMatPlan = static_cast<const Passes::PostProcessMaterialPlan*>(pp.PostProcessMaterialPlanPtr)) {
+            m_LastPostProcessMaterialStats.ActiveVolumeCount = ppMatPlan->ActiveVolumeCount;
+            m_LastPostProcessMaterialStats.ActiveBlendableCount = ppMatPlan->ActiveBlendableCount;
+            m_LastPostProcessMaterialStats.BeforeTranslucencyPasses = static_cast<uint32_t>(ppMatPlan->BeforeTranslucency.size());
+            m_LastPostProcessMaterialStats.BeforeBloomPasses = static_cast<uint32_t>(ppMatPlan->BeforeBloom.size());
+            m_LastPostProcessMaterialStats.ReplacingTonemapperActive = ppMatPlan->ReplacingTonemapperActive;
+            m_LastPostProcessMaterialStats.AfterTonemappingPasses = static_cast<uint32_t>(ppMatPlan->AfterTonemapping.size());
+            m_LastPostProcessMaterialStats.SceneTextureMaskUsed = ppMatPlan->SceneTextureMaskUsed;
+            m_LastPostProcessMaterialStats.GBufferLifetimeExtended = ppMatPlan->GBufferLifetimeExtended;
+            m_LastPostProcessMaterialStats.ScreenNormalLifetimeExtended = ppMatPlan->ScreenNormalLifetimeExtended;
+            m_LastPostProcessMaterialStats.CustomDepthLifetimeExtended = ppMatPlan->CustomDepthLifetimeExtended;
+        } else {
+            m_LastPostProcessMaterialStats = {};
         }
         m_EnvironmentCoordinator->StampCompletion(frameCompletion);
         m_ForwardOpaquePass->MarkFrameSubmitted(frameCompletion);

@@ -15,6 +15,7 @@ namespace Kite {
     // Embeds the same PBR BRDF source used by ForwardPBR. No disk includes are
     // required at runtime; graph declarations/evaluation contain only surface logic.
     KITE_API std::string AssembleMaterialSurfaceShader(std::string_view declarations, std::string_view surfaceFunction);
+    KITE_API std::string AssembleMaterialPostProcessShader(std::string_view declarations, std::string_view postProcessFunction);
     KITE_API std::string AssembleVisMaterialGraphEvaluateShader(std::string_view declarations, std::string_view surfaceFunction);
     KITE_API std::string AssembleVisBufferWPORasterShader(std::string_view declarations, std::string_view wpoFunction);
     KITE_API std::string AssembleVisBufferWPOMeshShader(std::string_view declarations, std::string_view wpoFunction);

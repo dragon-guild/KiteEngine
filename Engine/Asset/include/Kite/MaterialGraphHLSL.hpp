@@ -56,6 +56,12 @@ namespace Kite {
     };
 
     struct MaterialHLSLSource {
+        std::string Domain = "Surface";
+        std::string PostProcessLocation = "BeforeBloom";
+        int32_t PostProcessPriority = 0;
+        uint32_t SceneTextureMask = 0u;
+        uint32_t SceneTextureErrorMask = 0u;
+        std::string PostProcessFunction;
         std::string SurfaceType = "Opaque";
         std::string BlendMode = "Opaque";
         TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;

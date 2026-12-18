@@ -349,17 +349,19 @@ namespace {
 
         // 14. Material domains (CustomDepth, PostProcess, LightFunction, UI, Volume)
         {
-            const bool missingDomains =
-                (builtins.Find("SceneTexture") == nullptr) &&
-                (builtins.Find("LightVector") == nullptr);
             const std::string ppFiles = ReadRepoFile("Engine/Scene/include/Kite/Components.hpp");
-            const bool missingPostVol = ppFiles.find("PostProcessVolumeComponent") == std::string::npos;
-            if (!missingDomains || !missingPostVol) allValid = false;
+            const bool hasPostProcess =
+                (builtins.Find("SceneTexture") != nullptr) &&
+                (ppFiles.find("PostProcessVolumeComponent") != std::string::npos);
+            const bool hasAllDomains = hasPostProcess && (builtins.Find("LightVector") != nullptr);
+            if (!hasPostProcess) allValid = false;
             probes.push_back({
                 "material_domains_extended",
-                (missingDomains && missingPostVol) ? "confirmed_gap" : "already_present",
+                hasAllDomains ? "already_present" : (hasPostProcess ? "partial" : "confirmed_gap"),
                 "S19",
-                "SceneTexture, LightVector and PostProcessVolumeComponent are absent"
+                hasPostProcess
+                    ? "CustomDepth (S19) and PostProcess/SceneTexture/PostProcessVolumeComponent (S20) implemented; remaining domains in S21-S24"
+                    : "SceneTexture, LightVector and PostProcessVolumeComponent are absent"
             });
         }
 

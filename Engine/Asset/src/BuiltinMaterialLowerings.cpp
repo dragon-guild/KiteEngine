@@ -1,4 +1,5 @@
 #include <Kite/MaterialGraphHLSL.hpp>
+#include <Kite/MaterialPostProcessDomain.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialInstanceAndCustomUV.hpp>
@@ -1740,6 +1741,7 @@ namespace {
             RegisterSwitchAndDerivativeMaterialLowerings(result);
             RegisterCustomDataAndUVMaterialLowerings(result);
             RegisterShadingModelFromExpressionLowerings(result);
+            RegisterPostProcessMaterialLowerings(result);
             return result;
         }();
         return registry;

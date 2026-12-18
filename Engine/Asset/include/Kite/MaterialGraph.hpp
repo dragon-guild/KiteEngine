@@ -258,6 +258,7 @@ namespace Kite {
         std::string TranslucencyLighting = "SurfaceForward";
         int32_t SortPriority = 0;
         bool RenderAfterDOF = false;
+        MaterialPostProcessSettings PostProcess{};
         std::vector<std::string> Usage;
         std::vector<MaterialIRNode> Nodes; // Reachable nodes, deterministic topological order.
         std::vector<MaterialGraphParameter> Parameters; // Used keys, sorted by name.

@@ -14,6 +14,7 @@
 #include "Passes/GeometrySurfacePass.hpp"
 #include "Passes/HiZGenerationPass.hpp"
 #include "Passes/PlanarReflectionPass.hpp"
+#include "Passes/PostProcessMaterialExecutor.hpp"
 #include "Passes/PostProcessPass.hpp"
 #include "Passes/RayTracedShadowPass.hpp"
 #include "Passes/RayTracedReflectionPass.hpp"
@@ -153,6 +154,8 @@ namespace Kite {
         bs.TransparentAndRefractionPass = m_TransparentAndRefractionPass.get();
         bs.SkyboxAndResolvePass = m_SkyboxAndResolvePass.get();
         bs.CustomDepthPass = m_CustomDepthPass.get();
+        bs.PostProcessMaterialExecutor = m_PostProcessMaterialExecutor.get();
+        bs.PostProcessBeforeTranslucencyPass = m_PostProcessBeforeTranslucencyPass.get();
         bs.PostProcessPass = m_PostProcessPass.get();
         bs.ReflectionCapturePass = m_ReflectionCapturePass.get();
 

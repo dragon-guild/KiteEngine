@@ -543,6 +543,23 @@ namespace Kite {
         RHI::RHITexture* CustomStencilTex = nullptr;
         RenderGraph::Resource CustomDepthRes = UINT32_MAX;
         RenderGraph::Resource CustomStencilRes = UINT32_MAX;
+
+        const void* PostProcessMaterialPlanPtr = nullptr;
+        bool UsePostProcessPing = false;
+        bool UsePostProcessOutputPing0 = false;
+        bool UsePostProcessOutputPing1 = false;
+        RHI::RHITexture* PostProcessPingTex = nullptr;
+        RHI::RHITexture* PostProcessOutputPing0Tex = nullptr;
+        RHI::RHITexture* PostProcessOutputPing1Tex = nullptr;
+        RenderGraph::Resource PostProcessPingRes = UINT32_MAX;
+        RenderGraph::Resource PostProcessOutputPing0Res = UINT32_MAX;
+        RenderGraph::Resource PostProcessOutputPing1Res = UINT32_MAX;
+        RHI::RHITexture* PreBloomTargetTex = nullptr;
+        RenderGraph::Resource PreBloomTargetRes = UINT32_MAX;
+        nri::Texture* PreBloomTargetNative = nullptr;
+        nri::Descriptor* PreBloomTargetRTV = nullptr;
+        RHI::RHITexture* ToneMapOutputPingTex = nullptr;
+        RenderGraph::Resource ToneMapOutputPingRes = UINT32_MAX;
     };
     static_assert(std::is_trivially_destructible_v<BlackboardPostProcess>,
                   "BlackboardPostProcess must remain trivially destructible");
@@ -725,6 +742,9 @@ namespace Kite {
         RenderTransientGraph::Resource ResMotionBlurColor = UINT32_MAX;
         RenderTransientGraph::Resource ResCustomDepth = UINT32_MAX;
         RenderTransientGraph::Resource ResCustomStencil = UINT32_MAX;
+        RenderTransientGraph::Resource ResPostProcessPing = UINT32_MAX;
+        RenderTransientGraph::Resource ResPostProcessOutputPing0 = UINT32_MAX;
+        RenderTransientGraph::Resource ResPostProcessOutputPing1 = UINT32_MAX;
 
         RenderTransientGraph::Resource AddTexture(std::string_view name,
                                                   RHI::RHITextureDesc desc,

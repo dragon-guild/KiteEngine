@@ -87,6 +87,9 @@ namespace Kite {
         class TerrainRVTBakePass;
         class TerrainShadowPass;
         class CustomDepthPass;
+        class PostProcessMaterialExecutor;
+        class PostProcessBeforeTranslucencyPass;
+        struct PostProcessMaterialPlan;
         class PostProcessPass;
         class ReflectionCapturePass;
         class DDGIPass;
@@ -123,6 +126,7 @@ namespace Kite {
         struct PlanarReflectionPolicy;
     }
 
+    struct MaterialGraphDocument;
     class Scene;
     class PhysicsScene;
     class RHIPhysicsDebugRenderer;
@@ -479,6 +483,10 @@ namespace Kite {
         KITE_API const RHI::RHITexture* GetLastCustomDepthTexture() const;
         KITE_API const RHI::RHITexture* GetLastCustomStencilTexture() const;
         KITE_API CustomDepthFrameStats GetLastCustomDepthStats() const;
+        KITE_API void RegisterPostProcessMaterialGraph(const std::string& virtualPath, const MaterialGraphDocument& document);
+        KITE_API void UnregisterPostProcessMaterialGraph(const std::string& virtualPath);
+        KITE_API void ClearPostProcessMaterialGraphs();
+        KITE_API PostProcessMaterialFrameStats GetLastPostProcessMaterialStats() const;
         KITE_API Passes::RayTracedShadowPass* GetRayTracedShadowPass() const { return m_RayTracedShadowPass.get(); }
         KITE_API Passes::RayTracedReflectionPass* GetRayTracedReflectionPass() const { return m_RayTracedReflectionPass.get(); }
         SkyboxComponent& GetSkyboxParameters();
@@ -789,6 +797,7 @@ namespace Kite {
         const RHI::RHITexture* m_LastCustomDepthTexture = nullptr;
         const RHI::RHITexture* m_LastCustomStencilTexture = nullptr;
         CustomDepthFrameStats m_LastCustomDepthStats{};
+        PostProcessMaterialFrameStats m_LastPostProcessMaterialStats{};
         RenderTransientCache m_TransientCache;
         RenderTransientBorrowScope m_TransientScope;
         std::array<uint64_t, static_cast<size_t>(RenderViewKind::Count)> m_TransientGenerationByView{};
@@ -820,6 +829,9 @@ namespace Kite {
         std::unique_ptr<Passes::TerrainShadowPass> m_TerrainShadowPass;
         std::unique_ptr<Passes::DDGIPass> m_DDGIPass;
         std::unique_ptr<Passes::CustomDepthPass> m_CustomDepthPass;
+        std::unique_ptr<Passes::PostProcessMaterialExecutor> m_PostProcessMaterialExecutor;
+        std::unique_ptr<Passes::PostProcessBeforeTranslucencyPass> m_PostProcessBeforeTranslucencyPass;
+        std::unique_ptr<Passes::PostProcessMaterialPlan> m_ActivePostProcessMaterialPlan;
         std::unique_ptr<Passes::PostProcessPass> m_PostProcessPass;
         std::unique_ptr<Passes::ShadowPass> m_ShadowPass;
         std::unique_ptr<Passes::SceneDrawListBuilder> m_DrawListBuilder;

@@ -1,4 +1,5 @@
 #include <Kite/MaterialGraph.hpp>
+#include <Kite/MaterialPostProcessDomain.hpp>
 
 #include <algorithm>
 #include <array>
@@ -214,6 +215,20 @@ namespace {
                 return SetDiag(outError, "MG_DOMAIN_ILLEGAL_NODE",
                                "Node '" + node.Type + "' is not legal in domain '" + doc.Domain + "'",
                                node.Source, node.ID, node.Type);
+            }
+            if (doc.Domain == "PostProcess" && node.Type == "SceneTexture") {
+                std::string texName = "PostProcessInput0";
+                for (const auto& prop : node.Properties) {
+                    if (prop.Name == "texture" && std::holds_alternative<std::string>(prop.Value)) {
+                        texName = std::get<std::string>(prop.Value);
+                    }
+                }
+                MaterialSceneTextureId dummyId = MaterialSceneTextureId::PostProcessInput0;
+                if (!TryParseMaterialSceneTextureId(texName, dummyId)) {
+                    return SetDiag(outError, "MG_POST_PROCESS_SCENE_TEXTURE_UNKNOWN",
+                                   "Unknown SceneTexture slot '" + texName + "'",
+                                   node.Source, node.ID, "texture");
+                }
             }
             if (node.Type == "PBRMasterOutput") {
                 outputNodeId = node.ID;

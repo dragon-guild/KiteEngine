@@ -47,6 +47,11 @@ namespace Kite {
         MaterialBindingPlan BindingPlan;
         std::string ShaderKey;
         std::string LayoutKey;
+        std::string Domain = "Surface";
+        std::string PostProcessLocation = "BeforeBloom";
+        int32_t PostProcessPriority = 0;
+        uint32_t SceneTextureMask = 0u;
+        uint32_t SceneTextureErrorMask = 0u;
         std::string SurfaceType = "Opaque";
         std::string BlendMode = "Opaque";
         TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;

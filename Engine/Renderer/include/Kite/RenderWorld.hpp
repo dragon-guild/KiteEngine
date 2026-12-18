@@ -476,6 +476,35 @@ namespace Kite {
         float DistanceToCamera = 0.0f;
     };
 
+    enum class RenderPostProcessVolumeShape : uint8_t {
+        Box = 0,
+        Sphere = 1
+    };
+
+    struct RenderPostProcessBlendable {
+        std::string MaterialPath;
+        UUID MaterialHandle = 0;
+        float Weight = 1.0f;
+        bool Enabled = true;
+    };
+
+    struct RenderPostProcessVolume {
+        uint32_t EntityID = 0;
+        UUID StableUUID = 0;
+        glm::mat4 WorldTransform{ 1.0f };
+        bool Enabled = true;
+        bool Unbound = false;
+        RenderPostProcessVolumeShape Shape = RenderPostProcessVolumeShape::Box;
+        glm::vec3 BoxExtents{ 5.0f, 5.0f, 5.0f };
+        float SphereRadius = 5.0f;
+        float BlendRadius = 1.0f;
+        int32_t Priority = 0;
+        float BlendWeight = 1.0f;
+        bool EditorOnly = false;
+        float EffectiveWeight = 1.0f;
+        std::vector<RenderPostProcessBlendable> Blendables;
+    };
+
     struct RenderVolumetricFog {
         bool Enabled = false;
         float Density = 0.02f;
@@ -944,6 +973,7 @@ namespace Kite {
             RectLights.clear();
             PlanarReflectors.clear();
             Decals.clear();
+            PostProcessVolumes.clear();
             VolumetricFog.reset();
             DDGIProbeGrid.reset();
             Wind = {};
@@ -1056,7 +1086,7 @@ namespace Kite {
             return inst.SubmeshMaterialCount;
         }
 
-        bool IsEmpty() const { return Meshes.empty() && Skins.empty() && InstancedBatches.empty() && WaterBodies.empty() && TerrainClipmaps.empty() && VFX.IsEmpty() && DebugLines.empty() && Decals.empty() && !PendingProceduralResources && !(Skybox.Authored && Skybox.Enabled) && !(VolumetricClouds.Authored && VolumetricClouds.Enabled) && PointLights.empty() && SpotLights.empty() && !DirectionalLight.has_value() && AdditionalDirectionalLights.empty(); }
+        bool IsEmpty() const { return Meshes.empty() && Skins.empty() && InstancedBatches.empty() && WaterBodies.empty() && TerrainClipmaps.empty() && VFX.IsEmpty() && DebugLines.empty() && Decals.empty() && PostProcessVolumes.empty() && !PendingProceduralResources && !(Skybox.Authored && Skybox.Enabled) && !(VolumetricClouds.Authored && VolumetricClouds.Enabled) && PointLights.empty() && SpotLights.empty() && !DirectionalLight.has_value() && AdditionalDirectionalLights.empty(); }
         size_t GetMeshCount() const { return Meshes.size(); }
         size_t GetPointLightCount() const { return PointLights.size(); }
         size_t GetSpotLightCount() const { return SpotLights.size(); }
@@ -1098,6 +1128,7 @@ namespace Kite {
         std::vector<RenderRectLight> RectLights;
         std::vector<RenderPlanarReflector> PlanarReflectors;
         std::vector<RenderDecalVolume> Decals;
+        std::vector<RenderPostProcessVolume> PostProcessVolumes;
         std::optional<RenderVolumetricFog> VolumetricFog;
         std::optional<RenderDDGIProbeGrid> DDGIProbeGrid;
         RenderSkyboxData Skybox;

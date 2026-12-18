@@ -5,6 +5,7 @@
 #include "Passes/EnvironmentCoordinator.hpp"
 #include "Passes/FroxelFogPass.hpp"
 #include "Passes/CustomDepthPass.hpp"
+#include "Passes/PostProcessMaterialExecutor.hpp"
 #include "Passes/PostProcessPass.hpp"
 #include "Passes/VolumetricCloudPass.hpp"
 #include "Passes/SkyboxAndResolvePass.hpp"
@@ -562,6 +563,10 @@ namespace Kite {
                           ? ColorSlot{ m_IntermediateFXAATarget, base.FXAA, m_IntermediateFXAATarget->GetNative(), m_IntermediateFXAATarget->GetRTV() }
                           : ColorSlot{ nullptr, output, inputs.colorTarget, inputs.colorRTV }))
             : slotA;
+        pp.PreBloomTargetTex = postCur.Tex;
+        pp.PreBloomTargetRes = postCur.Res;
+        pp.PreBloomTargetNative = postCur.Native;
+        pp.PreBloomTargetRTV = postCur.RTV;
         pp.AEInputTex = pp.UseAutoExposure
             ? ((postCur.Tex && postCur.Tex->GetSRV()) ? postCur.Tex : m_OpaqueSceneColor) : nullptr;
         pp.AEInputRes = pp.UseAutoExposure
@@ -639,6 +644,46 @@ namespace Kite {
                 pp.CustomStencilTex = csTex;
                 pp.CustomDepthRes = graph.Import("CustomDepth", cdTex->GetNative());
                 pp.CustomStencilRes = graph.Import("CustomStencil", csTex->GetNative());
+            }
+        }
+        const auto outputExtent = view.OutputDisplayExtent();
+        if (pp.UsePostProcessPing && m_PostProcessMaterialExecutor) {
+            RHITexture* pingTex = base.UseTransientIntermediates
+                ? pp.PostProcessPingTex
+                : m_PostProcessMaterialExecutor->EnsureFallbackInternalPing(
+                      width, height, FromNRIFormat(base.SceneTargetFormat));
+            if (pingTex && pingTex->IsValid() && pingTex->GetRTV() && pingTex->GetSRV()) {
+                pp.PostProcessPingTex = pingTex;
+                pp.PostProcessPingRes = graph.Import("PostProcessInternalPing", pingTex->GetNative());
+            } else {
+                pp.UsePostProcessPing = false;
+                pp.PostProcessPingTex = nullptr;
+            }
+        }
+        if (pp.UsePostProcessOutputPing0 && m_PostProcessMaterialExecutor) {
+            RHITexture* outPing0 = base.UseTransientIntermediates
+                ? pp.PostProcessOutputPing0Tex
+                : m_PostProcessMaterialExecutor->EnsureFallbackOutputPing0(
+                      outputExtent.x, outputExtent.y, FromNRIFormat(base.DisplayColorFormat));
+            if (outPing0 && outPing0->IsValid() && outPing0->GetRTV() && outPing0->GetSRV()) {
+                pp.PostProcessOutputPing0Tex = outPing0;
+                pp.PostProcessOutputPing0Res = graph.Import("PostProcessOutputPing0", outPing0->GetNative());
+            } else {
+                pp.UsePostProcessOutputPing0 = false;
+                pp.PostProcessOutputPing0Tex = nullptr;
+            }
+        }
+        if (pp.UsePostProcessOutputPing1 && m_PostProcessMaterialExecutor) {
+            RHITexture* outPing1 = base.UseTransientIntermediates
+                ? pp.PostProcessOutputPing1Tex
+                : m_PostProcessMaterialExecutor->EnsureFallbackOutputPing1(
+                      outputExtent.x, outputExtent.y, FromNRIFormat(base.DisplayColorFormat));
+            if (outPing1 && outPing1->IsValid() && outPing1->GetRTV() && outPing1->GetSRV()) {
+                pp.PostProcessOutputPing1Tex = outPing1;
+                pp.PostProcessOutputPing1Res = graph.Import("PostProcessOutputPing1", outPing1->GetNative());
+            } else {
+                pp.UsePostProcessOutputPing1 = false;
+                pp.PostProcessOutputPing1Tex = nullptr;
             }
         }
         if (pp.UseMotionBlur) {

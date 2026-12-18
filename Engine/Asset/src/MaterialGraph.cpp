@@ -884,6 +884,7 @@ namespace {
         ir.TranslucencyLighting = doc.TranslucencyLighting;
         ir.SortPriority = doc.SortPriority;
         ir.RenderAfterDOF = doc.RenderAfterDOF;
+        ir.PostProcess = doc.PostProcess;
         ir.Usage = doc.Usage;
         ir.ReferencedFunctions = std::move(referencedFunctions);
         std::ostringstream key;

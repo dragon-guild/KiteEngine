@@ -19,6 +19,7 @@
 #include "Passes/HiZGenerationPass.hpp"
 #include "Passes/PlanarReflectionPass.hpp"
 #include "Passes/CustomDepthPass.hpp"
+#include "Passes/PostProcessMaterialExecutor.hpp"
 #include "Passes/PostProcessPass.hpp"
 #include "Passes/RayTracedReflectionPass.hpp"
 #include "Passes/RayTracedShadowPass.hpp"
@@ -1035,6 +1036,54 @@ namespace Kite {
         vis.SWUsesBufferFallback = vis.WantVisBufferSW &&
             (m_VisibilityBufferScenePass->UsesSWBufferFallback() ||
              (settings.ForceNaniteSWBufferFallback && m_VisibilityBufferScenePass->SupportsSWBufferFallback()));
+
+        if (m_ActivePostProcessMaterialPlan) {
+            m_ActivePostProcessMaterialPlan->Clear();
+        }
+        pp.PostProcessMaterialPlanPtr = nullptr;
+        pp.UsePostProcessPing = false;
+        pp.UsePostProcessOutputPing0 = false;
+        pp.UsePostProcessOutputPing1 = false;
+
+        if (m_ActivePostProcessMaterialPlan && m_PostProcessMaterialExecutor &&
+            m_PostProcessMaterialExecutor->IsInitialized() &&
+            !base.CaptureActive && !base.PlanarActive && !world.PostProcessVolumes.empty()) {
+            const bool screenNormalPossible = vis.WantVisBufferGBuffer || vis.UseSurfaceNormal || hasValidNormalTarget;
+            m_PostProcessMaterialExecutor->BuildFramePlan(
+                world,
+                vis.WantVisBufferGBuffer,
+                screenNormalPossible,
+                pp.UseVelocity,
+                pp.UseCustomDepth,
+                *m_ActivePostProcessMaterialPlan);
+
+            if (m_ActivePostProcessMaterialPlan->HasAny()) {
+                if (!vis.WantVisBufferGBuffer && m_ActivePostProcessMaterialPlan->NeedsScreenNormal &&
+                    hasValidNormalTarget && !vis.UseSurfaceNormal) {
+                    vis.UsePostOpaqueSurfaceNormal = true;
+                    vis.UseSurfaceNormal = true;
+                    base.NeedsTransientScreenNormal = base.UseTransientIntermediates;
+                    vis.NormalPassName = vis.UseSurfaceNormalPrepass ? "SurfaceNormalPrepass" : "SurfaceNormal";
+                }
+                if (m_ActivePostProcessMaterialPlan->NeedsSceneDepth &&
+                    (!base.SceneDepthHasSRV || base.CopyRefraction || base.CopyVFXDepth) &&
+                    !base.PostOpaqueNeedsOwnDepth) {
+                    base.PostOpaqueNeedsOwnDepth = true;
+                    base.NeedsTransientOpaqueDepth = base.UseTransientIntermediates;
+                }
+                m_ActivePostProcessMaterialPlan->GBufferLifetimeExtended =
+                    m_ActivePostProcessMaterialPlan->NeedsGBuffer && vis.WantVisBufferGBuffer;
+                m_ActivePostProcessMaterialPlan->ScreenNormalLifetimeExtended =
+                    m_ActivePostProcessMaterialPlan->NeedsScreenNormal && !vis.WantVisBufferGBuffer && vis.UseSurfaceNormal;
+                m_ActivePostProcessMaterialPlan->CustomDepthLifetimeExtended =
+                    m_ActivePostProcessMaterialPlan->NeedsCustomDepth && pp.UseCustomDepth;
+
+                pp.PostProcessMaterialPlanPtr = m_ActivePostProcessMaterialPlan.get();
+                pp.UsePostProcessPing = m_ActivePostProcessMaterialPlan->NeedsInternalPing;
+                pp.UsePostProcessOutputPing0 = m_ActivePostProcessMaterialPlan->NeedsOutputPing0;
+                pp.UsePostProcessOutputPing1 = m_ActivePostProcessMaterialPlan->NeedsOutputPing1;
+            }
+        }
         return true;
     }
 

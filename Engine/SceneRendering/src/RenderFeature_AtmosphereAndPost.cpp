@@ -8,7 +8,10 @@
 #include "Passes/VolumetricCloudPass.hpp"
 #include "Passes/GeometrySurfacePass.hpp"
 #include "Passes/CustomDepthPass.hpp"
+#include "Passes/PostProcessMaterialExecutor.hpp"
 #include "Passes/PostProcessPass.hpp"
+#include "Passes/VisibilityBufferScenePass.hpp"
+#include <Kite/GeometryVisibilityPolicy.hpp>
 #include "Passes/RTDebugViewPass.hpp"
 #include "Passes/RayTracedShadowPass.hpp"
 #include "Passes/RayTracedReflectionPass.hpp"
@@ -98,6 +101,33 @@ namespace Kite {
                                    RHI::RHITextureUsage::CopySource;
                     tp->ResCustomStencil = tp->AddTexture("CustomStencil", std::move(csDesc), false);
                 }
+                if (pp->UsePostProcessPing) {
+                    auto pingDesc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->Width, tp->Height, tp->SceneColorFormat, "Transient_PostProcessInternalPing");
+                    pingDesc.Usage = RHI::RHITextureUsage::ShaderResource |
+                                     RHI::RHITextureUsage::ColorAttachment |
+                                     RHI::RHITextureUsage::CopySource |
+                                     RHI::RHITextureUsage::CopyDest;
+                    tp->ResPostProcessPing = tp->AddTexture("PostProcessInternalPing", std::move(pingDesc), true);
+                }
+                if (pp->UsePostProcessOutputPing0) {
+                    auto out0Desc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->OutputWidth, tp->OutputHeight, tp->DisplayColorFormat, "Transient_PostProcessOutputPing0");
+                    out0Desc.Usage = RHI::RHITextureUsage::ShaderResource |
+                                     RHI::RHITextureUsage::ColorAttachment |
+                                     RHI::RHITextureUsage::CopySource |
+                                     RHI::RHITextureUsage::CopyDest;
+                    tp->ResPostProcessOutputPing0 = tp->AddTexture("PostProcessOutputPing0", std::move(out0Desc), true);
+                }
+                if (pp->UsePostProcessOutputPing1) {
+                    auto out1Desc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->OutputWidth, tp->OutputHeight, tp->DisplayColorFormat, "Transient_PostProcessOutputPing1");
+                    out1Desc.Usage = RHI::RHITextureUsage::ShaderResource |
+                                     RHI::RHITextureUsage::ColorAttachment |
+                                     RHI::RHITextureUsage::CopySource |
+                                     RHI::RHITextureUsage::CopyDest;
+                    tp->ResPostProcessOutputPing1 = tp->AddTexture("PostProcessOutputPing1", std::move(out1Desc), true);
+                }
             }
             void BindRealizedTransients(RenderFeatureContext& ctx) override {
                 if (!ctx.Blackboard) return;
@@ -111,6 +141,9 @@ namespace Kite {
                 if (tp->ResMotionBlurColor != UINT32_MAX) pp->MotionBlurOutputTex = tp->Scope->GetTexture(tp->ResMotionBlurColor);
                 if (tp->ResCustomDepth != UINT32_MAX) pp->CustomDepthTex = tp->Scope->GetTexture(tp->ResCustomDepth);
                 if (tp->ResCustomStencil != UINT32_MAX) pp->CustomStencilTex = tp->Scope->GetTexture(tp->ResCustomStencil);
+                if (tp->ResPostProcessPing != UINT32_MAX) pp->PostProcessPingTex = tp->Scope->GetTexture(tp->ResPostProcessPing);
+                if (tp->ResPostProcessOutputPing0 != UINT32_MAX) pp->PostProcessOutputPing0Tex = tp->Scope->GetTexture(tp->ResPostProcessOutputPing0);
+                if (tp->ResPostProcessOutputPing1 != UINT32_MAX) pp->PostProcessOutputPing1Tex = tp->Scope->GetTexture(tp->ResPostProcessOutputPing1);
                 if (tp->ResFXAA != UINT32_MAX) base->IntermediateFXAATex = tp->Scope->GetTexture(tp->ResFXAA);
                 for (uint32_t level = 0; level < 6u; ++level) {
                     if (tp->ResBloomLevels[level] != UINT32_MAX) {
@@ -258,6 +291,86 @@ namespace Kite {
                     } else {
                         bs->CustomDepthPass->ClearFrameInputs();
                         bs->CustomDepthPass->ResetLastStats();
+                    }
+                }
+                const auto* ppMatPlan = static_cast<const Passes::PostProcessMaterialPlan*>(pp->PostProcessMaterialPlanPtr);
+                Passes::PostProcessMaterialSceneContext ppSceneCtx{};
+                if (bs->PostProcessMaterialExecutor && ppMatPlan && ppMatPlan->HasAny()) {
+                    bs->PostProcessMaterialExecutor->BeginFrame();
+                    const auto outputExtent = view.OutputDisplayExtent();
+                    const auto validRes = [&](RenderGraph::Resource res, const RHI::RHITexture* tex) -> RenderGraph::Resource {
+                        return (tex && tex->IsValid() && res != UINT32_MAX && res != base->Output) ? res : UINT32_MAX;
+                    };
+                    ppSceneCtx.SceneColorTex = (base->OpaqueSceneColorTex && base->OpaqueColor != base->Output)
+                        ? base->OpaqueSceneColorTex : nullptr;
+                    ppSceneCtx.SceneColorRes = validRes(base->OpaqueColor, ppSceneCtx.SceneColorTex);
+                    if (pp->TAADepthTex && pp->TAADepthTex->GetSRV() && pp->TAADepthRes != base->Output) {
+                        ppSceneCtx.SceneDepthTex = pp->TAADepthTex;
+                        ppSceneCtx.SceneDepthRes = validRes(pp->TAADepthRes, pp->TAADepthTex);
+                    } else if (base->OpaqueSceneDepthTex && base->OpaqueSceneDepthTex->GetSRV() && base->OpaqueDepth != base->Output) {
+                        ppSceneCtx.SceneDepthTex = base->OpaqueSceneDepthTex;
+                        ppSceneCtx.SceneDepthRes = validRes(base->OpaqueDepth, base->OpaqueSceneDepthTex);
+                    } else if (base->SceneDepthHasSRV && base->SceneDepthWrapper && base->SceneDepthWrapper->GetSRV()) {
+                        ppSceneCtx.SceneDepthTex = base->SceneDepthWrapper;
+                        ppSceneCtx.SceneDepthRes = validRes(base->SceneDepth, base->SceneDepthWrapper);
+                    }
+                    const bool isVisActive = (bs->EffectiveRoute && bs->EffectiveRoute->VisibilityBufferActive);
+                    if (!isVisActive && bs->OpaqueSceneNormal && base->SceneNormal != base->Output) {
+                        ppSceneCtx.WorldNormalTex = bs->OpaqueSceneNormal;
+                        ppSceneCtx.WorldNormalRes = validRes(base->SceneNormal, bs->OpaqueSceneNormal);
+                    }
+                    if (isVisActive && bs->VisBinding) {
+                        for (size_t gi = 0u; gi < 3u; ++gi) {
+                            ppSceneCtx.GBufferTex[gi] = bs->VisBinding->GBuffer[gi];
+                            ppSceneCtx.GBufferRes[gi] = validRes(bs->VisBinding->GBufferRes[gi], bs->VisBinding->GBuffer[gi]);
+                        }
+                    }
+                    if (pp->UseVelocity && pp->VelocityTex && pp->VelocityTarget != base->Output) {
+                        ppSceneCtx.VelocityTex = pp->VelocityTex;
+                        ppSceneCtx.VelocityRes = validRes(pp->VelocityTarget, pp->VelocityTex);
+                    }
+                    if (pp->UseCustomDepth) {
+                        ppSceneCtx.CustomDepthTex = pp->CustomDepthTex;
+                        ppSceneCtx.CustomDepthRes = validRes(pp->CustomDepthRes, pp->CustomDepthTex);
+                        ppSceneCtx.CustomStencilTex = pp->CustomStencilTex;
+                        ppSceneCtx.CustomStencilRes = validRes(pp->CustomStencilRes, pp->CustomStencilTex);
+                    }
+                    ppSceneCtx.InvViewProjectionZO = glm::inverse(bs->UnjitteredViewProjZO);
+                    ppSceneCtx.CameraPos = view.Camera.GetPosition();
+                    ppSceneCtx.CameraForward = view.Camera.GetOrientation() * glm::vec3(0.0f, 0.0f, -1.0f);
+                    if (bs->OutLightingFrame && ctx.World && ctx.World->DirectionalLight.has_value()) {
+                        ppSceneCtx.SunDir = ctx.World->DirectionalLight->Direction;
+                    }
+                    ppSceneCtx.TimeSeconds = ctx.World ? ctx.World->SceneTime : 0.0f;
+                    ppSceneCtx.NearPlane = view.Camera.GetNearClip();
+                    ppSceneCtx.FarPlane = view.Camera.GetFarClip();
+                    ppSceneCtx.IsVisBufferActive = (bs->EffectiveRoute && bs->EffectiveRoute->VisibilityBufferActive);
+                    ppSceneCtx.InternalWidth = base->Width;
+                    ppSceneCtx.InternalHeight = base->Height;
+                    ppSceneCtx.OutputWidth = outputExtent.x;
+                    ppSceneCtx.OutputHeight = outputExtent.y;
+                }
+                if (bs->PostProcessBeforeTranslucencyPass) {
+                    if (bs->PostProcessMaterialExecutor && ppMatPlan && !ppMatPlan->BeforeTranslucency.empty() &&
+                        base->SampleCount == 1u && pp->PostProcessPingTex && pp->PostProcessPingRes != UINT32_MAX) {
+                        Passes::PostProcessBeforeTranslucencyBinding btBinding{};
+                        btBinding.Executor = bs->PostProcessMaterialExecutor;
+                        btBinding.Plan = ppMatPlan;
+                        btBinding.Targets.InPlaceMode = true;
+                        btBinding.Targets.MainTex = base->ForwardOutSlot.Tex;
+                        btBinding.Targets.MainRes = base->ForwardOutSlot.Res;
+                        btBinding.Targets.MainNative = base->ForwardOutSlot.Native;
+                        btBinding.Targets.MainRTV = base->ForwardOutSlot.RTV;
+                        btBinding.Targets.TargetFormat = base->SceneTargetFormat;
+                        btBinding.Targets.Width = base->Width;
+                        btBinding.Targets.Height = base->Height;
+                        btBinding.Targets.PingTex = pp->PostProcessPingTex;
+                        btBinding.Targets.PingRes = pp->PostProcessPingRes;
+                        btBinding.SceneContext = ppSceneCtx;
+                        btBinding.DrawCallCount = bs->LastDrawCallCount;
+                        bs->PostProcessBeforeTranslucencyPass->SetFrameInputs(btBinding);
+                    } else {
+                        bs->PostProcessBeforeTranslucencyPass->ClearFrameInputs();
                     }
                 }
                 if (bs->TransparentAndRefractionPass) {
@@ -434,7 +547,12 @@ namespace Kite {
                           pp->DOFInputRes, pp->DOFDepthRes, pp->DOFOutputRes,
                           pp->MotionBlurInputRes, pp->MotionBlurDepthRes, pp->MotionBlurOutputRes,
                           atmoDebug, dbgTransRes, dbgSkyRes, dbgAerialRes, dbgIBLCubeRes,
-                          effectiveSeparateTranslucency, pp->SeparateTranslucencyRes },
+                          effectiveSeparateTranslucency, pp->SeparateTranslucencyRes,
+                          bs->PostProcessMaterialExecutor, ppMatPlan,
+                          ppMatPlan && base->UseToneMap && ppMatPlan->ReplacingTonemapperActive,
+                          ppMatPlan && !ppMatPlan->AfterTonemapping.empty(),
+                          pp->PreBloomTargetRes, pp->PostProcessPingRes, pp->PostProcessOutputPing0Res, pp->PostProcessOutputPing1Res,
+                          ppSceneCtx },
                         ctx.Settings, targets,
                         bs->TemporalSelection ? *bs->TemporalSelection : TemporalHistorySelection{},
                         bs->ViewProjZO, bs->UnjitteredViewProjZO,
@@ -462,7 +580,20 @@ namespace Kite {
                         (atmoDebug == AtmoDebugViewMode::AerialPerspectiveSlice && dbgAerialRes != UINT32_MAX) ? atmo->AerialPerspectiveLUT : nullptr,
                         (atmoDebug == AtmoDebugViewMode::DynamicSkyIBL && dbgIBLCubeRes != UINT32_MAX) ? dbgIBLCubeTex : nullptr,
                         effectiveSeparateTranslucency,
-                        pp->SeparateTranslucencyTex
+                        pp->SeparateTranslucencyTex,
+                        bs->PostProcessMaterialExecutor,
+                        ppMatPlan,
+                        pp->PreBloomTargetTex,
+                        pp->PreBloomTargetNative,
+                        pp->PreBloomTargetRTV,
+                        pp->PostProcessPingTex,
+                        pp->PostProcessOutputPing0Tex,
+                        pp->PostProcessOutputPing1Tex,
+                        pp->PreBloomTargetRes,
+                        pp->PostProcessPingRes,
+                        pp->PostProcessOutputPing0Res,
+                        pp->PostProcessOutputPing1Res,
+                        ppSceneCtx
                     });
                 }
             }
@@ -493,6 +624,9 @@ namespace Kite {
                     case RenderFrameSchedulePhase::TransparentAndRefraction:
                         if (bs->CustomDepthPass && pp && pp->UseCustomDepth) {
                             AddPass(scheduler, *bs, *bs->CustomDepthPass);
+                        }
+                        if (bs->PostProcessBeforeTranslucencyPass && pp && pp->PostProcessMaterialPlanPtr) {
+                            AddPass(scheduler, *bs, *bs->PostProcessBeforeTranslucencyPass);
                         }
                         if (bs->TransparentAndRefractionPass) {
                             AddPass(scheduler, *bs, *bs->TransparentAndRefractionPass);

@@ -673,6 +673,61 @@ namespace Kite {
             return a.EntityID < b.EntityID;
         });
 
+        // 4.1d. PostProcess Volumes extraction (M53 S20)
+        for (auto entity : registry.view<TransformComponent, PostProcessVolumeComponent>()) {
+            if (!IsEntityVisible(registry, entity, isGameplayView)) continue;
+            if (!PassesCullingMask(registry, entity, options.CullingMask)) continue;
+            PostProcessVolumeComponent vol = registry.get<PostProcessVolumeComponent>(entity);
+            if (!vol.Enabled) continue;
+            if (isGameplayView && vol.EditorOnly) continue;
+            SanitizePostProcessVolumeComponent(vol);
+            if (vol.BlendWeight <= 0.0f || vol.Blendables.empty()) continue;
+
+            const glm::mat4 entityWorld = motionResolver.ResolveWorld(entity);
+            const float effectiveWeight = ComputePostProcessVolumeWeight(vol, entityWorld, world.Camera.Position);
+            if (effectiveWeight <= 0.0f) continue;
+
+            RenderPostProcessVolume rvol;
+            rvol.EntityID = static_cast<uint32_t>(entity);
+            if (registry.all_of<IDComponent>(entity)) {
+                rvol.StableUUID = registry.get<IDComponent>(entity).ID;
+                world.EntityToStableUUID.Set(rvol.EntityID, rvol.StableUUID);
+            }
+            rvol.WorldTransform = entityWorld;
+            rvol.Enabled = vol.Enabled;
+            rvol.Unbound = vol.Unbound;
+            rvol.Shape = (vol.Shape == PostProcessVolumeShape::Sphere)
+                ? RenderPostProcessVolumeShape::Sphere
+                : RenderPostProcessVolumeShape::Box;
+            rvol.BoxExtents = vol.BoxExtents;
+            rvol.SphereRadius = vol.SphereRadius;
+            rvol.BlendRadius = vol.BlendRadius;
+            rvol.Priority = vol.Priority;
+            rvol.BlendWeight = vol.BlendWeight;
+            rvol.EditorOnly = vol.EditorOnly;
+            rvol.EffectiveWeight = effectiveWeight;
+            rvol.Blendables.reserve(vol.Blendables.size());
+            for (const auto& entry : vol.Blendables) {
+                if (!entry.Enabled || entry.Weight <= 0.0f) continue;
+                if (entry.MaterialPath.empty() && entry.MaterialHandle == 0) continue;
+                RenderPostProcessBlendable rb;
+                rb.MaterialPath = entry.MaterialPath;
+                rb.MaterialHandle = entry.MaterialHandle;
+                rb.Weight = entry.Weight;
+                rb.Enabled = entry.Enabled;
+                rvol.Blendables.push_back(std::move(rb));
+            }
+            if (!rvol.Blendables.empty()) {
+                world.PostProcessVolumes.push_back(std::move(rvol));
+            }
+        }
+        std::sort(world.PostProcessVolumes.begin(), world.PostProcessVolumes.end(),
+                  [](const RenderPostProcessVolume& a, const RenderPostProcessVolume& b) {
+                      if (a.Priority != b.Priority) return a.Priority < b.Priority;
+                      if (a.StableUUID != b.StableUUID) return a.StableUUID < b.StableUUID;
+                      return a.EntityID < b.EntityID;
+                  });
+
         // 4.2. Rect Lights extraction
         auto rectLightView = registry.view<TransformComponent, RectLightComponent>();
         for (auto entity : rectLightView) {

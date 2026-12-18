@@ -106,7 +106,7 @@ namespace {
                                       CompiledMaterialGraphProgram& outProgram, MaterialGraphDiagnostic* error,
                                       const MaterialNodeRegistry& definitions, const MaterialHLSLRegistry& lowerings,
                                       MaterialGraphCompilerBackend compiler, RHI::RHIType backend) {
-        if (document.Domain != "Surface") {
+        if (document.Domain != "Surface" && document.Domain != "PostProcess") {
             MaterialGraphIR validatedIR;
             if (!MaterialGraph::Validate(document, validatedIR, error, definitions)) {
                 return false;
@@ -130,13 +130,30 @@ namespace {
         const MaterialHLSLRegistry& lowerings,
         RHI::RHIType backend) {
         outDescs.clear();
-        if (document.Domain != "Surface") {
+        if (document.Domain != "Surface" && document.Domain != "PostProcess") {
             MaterialGraphIR validatedIR;
             return MaterialGraph::Validate(document, validatedIR, error, definitions);
         }
         CompiledMaterialGraphProgram candidate;
         if (!Prepare(document, format, candidate, error, definitions, lowerings, MaterialGraphCompilerBackend::DXC, backend)) {
             return false;
+        }
+        if (candidate.Domain == "PostProcess") {
+            const auto includeDirs = RHI::RHIShaderLibrary::Get().GetIncludeDirectories();
+            auto makePPDesc = [&](const char* entry, RHI::RHIShaderStage stage) {
+                RHI::RHIShaderCompileDesc desc;
+                desc.Source = candidate.HLSL;
+                desc.SourcePath = "mg_generated_postprocess.hlsl";
+                desc.IncludeDirs = includeDirs;
+                desc.Format = candidate.Vertex.Format;
+                desc.Stage = stage;
+                desc.EntryPoint = entry;
+                return desc;
+            };
+            outDescs.reserve(2);
+            outDescs.push_back(makePPDesc("VSMain", RHI::RHIShaderStage::Vertex));
+            outDescs.push_back(makePPDesc("PSMain", RHI::RHIShaderStage::Fragment));
+            return true;
         }
         auto makeDesc = [&](const char* entry, RHI::RHIShaderStage stage, std::vector<RHI::RHIShaderMacro> macros = {}) {
             RHI::RHIShaderCompileDesc desc;
@@ -323,6 +340,21 @@ namespace {
         if (!Prepare(document, format, candidate, error, definitions, lowerings, MaterialGraphCompilerBackend::DXC, backend)) {
             return false;
         }
+        if (candidate.Domain == "PostProcess") {
+            if (stageReflections.size() != 2u) {
+                if (error) {
+                    *error = CompileError(
+                        document,
+                        "Expected 2 PostProcess MaterialGraph stage reflections for validation (got " +
+                        std::to_string(stageReflections.size()) + ")",
+                        "MG_REFL_COUNT",
+                        "Validate");
+                }
+                return false;
+            }
+            candidate.Reflection = RHI::RHIShaderReflection::Merge({ stageReflections[0], stageReflections[1] });
+            return Finalize(candidate, error);
+        }
         const bool isCutout = (candidate.SurfaceType == "Cutout" || candidate.SurfaceType == "AlphaCutout");
         const bool hasBindlessFrag = candidate.BindlessEligibility.Eligible && !candidate.BindlessHLSL.empty();
         const bool hasVisEvalCS = candidate.VisMaterialEvalEligibility.Eligible && !candidate.VisMaterialEvalHLSL.empty();
@@ -410,6 +442,32 @@ namespace {
         if(compiler!=MaterialGraphCompilerBackend::DXC && compiler!=MaterialGraphCompilerBackend::Slang)
             return fail("Unknown material graph compiler backend","MG_SHADER_COMPILER");
         if(!MaterialGraphHLSL::Lower(document,candidate.Graph,error,definitions,lowerings)) return false;
+        if (document.Domain == "PostProcess") {
+            candidate.Domain = "PostProcess";
+            candidate.PostProcessLocation = candidate.Graph.PostProcessLocation;
+            candidate.PostProcessPriority = candidate.Graph.PostProcessPriority;
+            candidate.SceneTextureMask = candidate.Graph.SceneTextureMask;
+            candidate.SceneTextureErrorMask = candidate.Graph.SceneTextureErrorMask;
+            candidate.HLSL = AssembleMaterialPostProcessShader(
+                candidate.Graph.Declarations, candidate.Graph.PostProcessFunction);
+            candidate.ParameterSchema = document.Parameters;
+            candidate.SurfaceType = !candidate.Graph.SurfaceType.empty() ? candidate.Graph.SurfaceType : document.SurfaceType;
+            candidate.BlendMode = candidate.Graph.BlendMode;
+            candidate.Vertex.Format = candidate.Fragment.Format = format;
+            candidate.Compiler = compiler;
+            std::string compilerIdentity = "DXC:graph-contract-1";
+            if (compiler == MaterialGraphCompilerBackend::Slang) {
+                std::string unavailable;
+                if (!RHI::RHISlangCompiler::Get().IsAvailable(&unavailable)) return fail(unavailable, "MG_COMPILER_UNAVAILABLE");
+                compilerIdentity = RHI::RHISlangCompiler::Get().Identity();
+            }
+            candidate.ShaderKey = "MaterialPostProcessShader:1:" + std::to_string(compilerIdentity.size()) + ":" + compilerIdentity +
+                                  ":" + std::to_string(static_cast<unsigned>(format)) + ":" +
+                                  candidate.PostProcessLocation + ":" + std::to_string(candidate.SceneTextureMask) + ":" +
+                                  std::to_string(candidate.Graph.CompilerKey.size()) + ":" + candidate.Graph.CompilerKey + ":" +
+                                  candidate.HLSL;
+            return true;
+        }
         candidate.HLSL=AssembleMaterialSurfaceShader(candidate.Graph.Declarations,candidate.Graph.SurfaceFunction);
         if (compiler == MaterialGraphCompilerBackend::DXC) {
             MaterialGraphDiagnostic bindlessDiag;
@@ -517,6 +575,34 @@ namespace {
         auto fail=[&](std::string message,const char* code,std::string stage) {if(error)*error=CompileError(document,std::move(message),code,std::move(stage));return false;};
         auto& compiler=RHI::RHIShaderCompiler::Get();
         const bool slang=candidate.Compiler==MaterialGraphCompilerBackend::Slang;
+        if (candidate.Domain == "PostProcess") {
+            RHI::RHIShaderCompileDesc description;
+            description.Source = candidate.HLSL;
+            description.SourcePath = "mg_generated_postprocess.hlsl";
+            description.IncludeDirs = RHI::RHIShaderLibrary::Get().GetIncludeDirectories();
+            description.Format = candidate.Vertex.Format;
+            description.Stage = RHI::RHIShaderStage::Vertex;
+            description.EntryPoint = "VSMain";
+            auto compile = [&]() {
+                return slang ? RHI::RHISlangCompiler::Get().Compile(description) : compiler.Compile(description);
+            };
+            auto vertex = compile();
+            if (!vertex.Success || !vertex.Bytecode.IsValid()) {
+                return fail("PostProcess vertex compilation failed: " + vertex.ErrorMessage,
+                            slang ? "MG_SLANG_VERTEX" : "MG_DXC_VERTEX", "ShaderCompile:Vertex");
+            }
+            description.Stage = RHI::RHIShaderStage::Fragment;
+            description.EntryPoint = "PSMain";
+            auto fragment = compile();
+            if (!fragment.Success || !fragment.Bytecode.IsValid()) {
+                return fail("PostProcess fragment compilation failed: " + fragment.ErrorMessage,
+                            slang ? "MG_SLANG_FRAGMENT" : "MG_DXC_FRAGMENT", "ShaderCompile:Fragment");
+            }
+            candidate.Vertex = std::move(vertex.Bytecode);
+            candidate.Fragment = std::move(fragment.Bytecode);
+            candidate.Reflection = RHI::RHIShaderReflection::Merge({ vertex.Reflection, fragment.Reflection });
+            return true;
+        }
         RHI::RHIShaderCompileDesc description; description.Source=candidate.HLSL;
         description.SourcePath="mg_generated_material.hlsl"; description.Format=candidate.Vertex.Format;
         description.Stage=RHI::RHIShaderStage::Vertex; description.EntryPoint="VSMain";
@@ -858,6 +944,27 @@ namespace {
             });
         };
         sortReflection(candidate.Reflection);
+        if (candidate.Domain == "PostProcess") {
+            std::string collision;
+            if (CustomShaderInterface::HasVulkanBindingCollision(candidate.Reflection, collision)) {
+                if (error) *error = { "MG_LAYOUT", std::move(collision), {}, 0, {}, "Layout" };
+                return false;
+            }
+            const auto autoLayout = candidate.Reflection.BuildPipelineLayoutDesc(10u);
+            const uint32_t rootDwords = ComputeAutoPipelineLayoutRootDwords(autoLayout);
+            if (rootDwords > 64u) {
+                if (error) *error = { "MG_LAYOUT", "PostProcess MaterialGraph root signature exceeds 64 DWORD limit", {}, 0, {}, "Layout" };
+                return false;
+            }
+            std::string key = "MaterialPostProcessLayout:1:" + candidate.PostProcessLocation + ":" +
+                              std::to_string(candidate.SceneTextureMask) + ":";
+            for (const auto& r : candidate.Reflection.Resources) {
+                key += r.Name + "@" + std::to_string(r.Space) + ":" + std::to_string(r.BindPoint) + ";";
+            }
+            candidate.LayoutKey = std::move(key);
+            candidate.DefaultProperties = Defaults(candidate.Graph, candidate.Reflection);
+            return true;
+        }
         sortReflection(candidate.SkinnedReflection);
         sortReflection(candidate.ReceiverPrepReflection);
         sortReflection(candidate.SkinnedReceiverPrepReflection);

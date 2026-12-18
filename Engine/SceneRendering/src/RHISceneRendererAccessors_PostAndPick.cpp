@@ -18,6 +18,7 @@
 #include "Passes/HiZGenerationPass.hpp"
 #include "Passes/PassShaderUtils.hpp"
 #include "Passes/PlanarReflectionPass.hpp"
+#include "Passes/PostProcessMaterialExecutor.hpp"
 #include "Passes/PostProcessPass.hpp"
 #include "Passes/ReflectionCapturePass.hpp"
 #include "Passes/SceneDrawListBuilder.hpp"
@@ -209,6 +210,29 @@ namespace Kite {
 
     CustomDepthFrameStats RHISceneRenderer::GetLastCustomDepthStats() const {
         return m_LastCustomDepthStats;
+    }
+
+    void RHISceneRenderer::RegisterPostProcessMaterialGraph(const std::string& virtualPath,
+                                                            const MaterialGraphDocument& document) {
+        if (m_PostProcessMaterialExecutor) {
+            m_PostProcessMaterialExecutor->RegisterMaterialGraph(virtualPath, document);
+        }
+    }
+
+    void RHISceneRenderer::UnregisterPostProcessMaterialGraph(const std::string& virtualPath) {
+        if (m_PostProcessMaterialExecutor) {
+            m_PostProcessMaterialExecutor->UnregisterMaterialGraph(virtualPath);
+        }
+    }
+
+    void RHISceneRenderer::ClearPostProcessMaterialGraphs() {
+        if (m_PostProcessMaterialExecutor) {
+            m_PostProcessMaterialExecutor->ClearMaterialGraphs();
+        }
+    }
+
+    PostProcessMaterialFrameStats RHISceneRenderer::GetLastPostProcessMaterialStats() const {
+        return m_LastPostProcessMaterialStats;
     }
 
     nri::Pipeline* RHISceneRenderer::GetSkyboxPipeline() const {

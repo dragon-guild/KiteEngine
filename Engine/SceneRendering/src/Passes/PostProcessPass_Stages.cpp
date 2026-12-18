@@ -27,6 +27,94 @@ namespace Kite::Passes {
         }
         m_Recorder.Reset(&context);
         const auto& f = *m_Frame;
+        if (f.MaterialExecutor && f.MaterialPlan && f.MaterialPlan->HasAny()) {
+            const uint32_t outW = f.OutputWidth ? f.OutputWidth : f.Width;
+            const uint32_t outH = f.OutputHeight ? f.OutputHeight : f.Height;
+            const bool useFXAAStage = f.UseFXAA && !f.UseTAA;
+            const bool afterToneActive = !f.MaterialPlan->AfterTonemapping.empty();
+            const bool replacingToneActive = f.UseToneMap && f.MaterialPlan->ReplacingTonemapperActive;
+            if (!f.MaterialPlan->BeforeBloom.empty()) {
+                PostProcessLocationTargets bbTargets{};
+                bbTargets.InPlaceMode = true;
+                bbTargets.MainTex = f.BeforeBloomTargetTex;
+                bbTargets.MainRes = f.BeforeBloomTargetRes;
+                bbTargets.MainNative = f.BeforeBloomTargetNative;
+                bbTargets.MainRTV = f.BeforeBloomTargetRTV;
+                bbTargets.TargetFormat = f.SceneTargetFormat;
+                bbTargets.Width = f.Width;
+                bbTargets.Height = f.Height;
+                bbTargets.PingTex = f.MaterialPingTex;
+                bbTargets.PingRes = f.MaterialPingRes;
+                if (!f.MaterialExecutor->PrepareLocation(
+                        context, m_Recorder, PostProcessInjectionLocation::BeforeBloom,
+                        f.MaterialPlan->BeforeBloom, bbTargets, f.MaterialSceneContext)) {
+                    return RenderPassResult::Failed("PostProcessPass: failed to prepare BeforeBloom material passes");
+                }
+            }
+            if (replacingToneActive) {
+                auto* toneMapInputTex = f.ToneMapInputTarget ? f.ToneMapInputTarget : f.IntermediateHDRTarget;
+                const auto toneMapSourceRes = f.Resources.ExplicitTargets ? f.Resources.ToneMapInput : f.Resources.HDR;
+                nri::Texture* toneOutTexture = f.ColorTarget;
+                nri::Descriptor* toneOutRTV = f.ColorRTV;
+                RenderGraph::Resource toneOutRes = f.Resources.Output;
+                if (useFXAAStage && f.IntermediateFXAATarget) {
+                    toneOutTexture = f.IntermediateFXAATarget->GetNative();
+                    toneOutRTV = f.IntermediateFXAATarget->GetRTV();
+                    toneOutRes = f.Resources.FXAA;
+                } else if (afterToneActive && f.MaterialOutputPing0Tex) {
+                    toneOutTexture = f.MaterialOutputPing0Tex->GetNative();
+                    toneOutRTV = f.MaterialOutputPing0Tex->GetRTV();
+                    toneOutRes = f.MaterialOutputPing0Res;
+                }
+                PostProcessLocationTargets rtTargets{};
+                rtTargets.InPlaceMode = false;
+                rtTargets.SourceTex = toneMapInputTex;
+                rtTargets.SourceRes = toneMapSourceRes;
+                rtTargets.MainNative = toneOutTexture;
+                rtTargets.MainRTV = toneOutRTV;
+                rtTargets.MainRes = toneOutRes;
+                rtTargets.TargetFormat = f.ColorOutputFormat;
+                rtTargets.Width = outW;
+                rtTargets.Height = outH;
+                rtTargets.PingTex = (toneOutRes == f.MaterialOutputPing0Res) ? f.MaterialOutputPing1Tex : f.MaterialOutputPing0Tex;
+                rtTargets.PingRes = (toneOutRes == f.MaterialOutputPing0Res) ? f.MaterialOutputPing1Res : f.MaterialOutputPing0Res;
+                rtTargets.Ping2Tex = f.MaterialOutputPing1Tex;
+                rtTargets.Ping2Res = f.MaterialOutputPing1Res;
+                if (!f.MaterialExecutor->PrepareLocation(
+                        context, m_Recorder, PostProcessInjectionLocation::ReplacingTonemapper,
+                        f.MaterialPlan->ReplacingTonemapper, rtTargets, f.MaterialSceneContext)) {
+                    return RenderPassResult::Failed("PostProcessPass: failed to prepare ReplacingTonemapper material passes");
+                }
+            }
+            if (afterToneActive) {
+                const bool wrotePing0 = (f.UseToneMap || useFXAAStage) && f.MaterialOutputPing0Tex != nullptr;
+                RHI::RHITexture* afterSrcTex = wrotePing0
+                    ? f.MaterialOutputPing0Tex
+                    : (f.BeforeBloomTargetTex ? f.BeforeBloomTargetTex : f.OpaqueColor);
+                RenderGraph::Resource afterSrcRes = wrotePing0
+                    ? f.MaterialOutputPing0Res
+                    : (f.BeforeBloomTargetTex ? f.BeforeBloomTargetRes : f.Resources.SceneColor);
+                PostProcessLocationTargets atTargets{};
+                atTargets.InPlaceMode = false;
+                atTargets.SourceTex = afterSrcTex;
+                atTargets.SourceRes = afterSrcRes;
+                atTargets.MainNative = f.ColorTarget;
+                atTargets.MainRTV = f.ColorRTV;
+                atTargets.MainRes = f.Resources.Output;
+                atTargets.TargetFormat = f.ColorOutputFormat;
+                atTargets.Width = outW;
+                atTargets.Height = outH;
+                atTargets.PingTex = (afterSrcRes == f.MaterialOutputPing0Res) ? f.MaterialOutputPing1Tex : f.MaterialOutputPing0Tex;
+                atTargets.PingRes = (afterSrcRes == f.MaterialOutputPing0Res) ? f.MaterialOutputPing1Res : f.MaterialOutputPing0Res;
+                atTargets.Ping2Tex = f.MaterialOutputPing0Tex;
+                atTargets.Ping2Res = f.MaterialOutputPing0Res;
+                if (!f.MaterialExecutor->PrepareLocation(
+                        context, m_Recorder, PostProcessInjectionLocation::AfterTonemapping,
+                        f.MaterialPlan->AfterTonemapping, atTargets, f.MaterialSceneContext)) {
+                    return RenderPassResult::Failed("PostProcessPass: failed to prepare AfterTonemapping material passes");
+                }
+            }
+        }
         if (f.UseBloom) {
             if (!m_Recorder.PrepareUniform("BloomApply", sizeof(RHIBloomConstants))) {
                 return RenderPassResult::Failed("PostProcessPass: failed to prepare BloomApply uniform");
@@ -80,7 +168,7 @@ namespace Kite::Passes {
                 }
             }
         }
-        if (f.UseToneMap) {
+        if (f.UseToneMap && (!f.MaterialPlan || !f.MaterialPlan->ReplacingTonemapperActive)) {
             if (f.Settings) {
                 SyncColorGradingLUT(f.Settings->ColorLUTPath);
             }
@@ -195,7 +283,12 @@ namespace Kite::Passes {
             f.DOFInputTarget, f.DOFDepthTarget, f.DOFOutputTarget,
             f.MotionBlurInputTarget, f.MotionBlurDepthTarget, f.MotionBlurOutputTarget,
             f.AtmoTransLUTTarget, f.AtmoSkyViewLUTTarget, f.AtmoAerialLUTTarget, f.AtmoIBLCubeTarget,
-            f.UseSeparateTranslucency, f.SeparateTranslucencyTarget};
+            f.UseSeparateTranslucency, f.SeparateTranslucencyTarget,
+            f.MaterialExecutor, f.MaterialPlan,
+            f.BeforeBloomTargetTex, f.BeforeBloomTargetNative, f.BeforeBloomTargetRTV,
+            f.MaterialPingTex, f.MaterialOutputPing0Tex, f.MaterialOutputPing1Tex,
+            f.BeforeBloomTargetRes, f.MaterialPingRes, f.MaterialOutputPing0Res, f.MaterialOutputPing1Res,
+            f.MaterialSceneContext};
         return Record(*context.Commands, inputs, m_Recorder)
             ? RenderPassResult{}
             : RenderPassResult::Failed("PostProcessPass: recording failed");
@@ -220,6 +313,15 @@ namespace Kite::Passes {
         const auto taaSourceRes = r.ExplicitTargets ? r.TAAInput : (r.UseToneMap ? r.HDR : r.TAAColor);
         const auto taaDepthRes = r.ExplicitTargets ? r.TAADepthInput : r.TAADepth;
         const auto toneMapSourceRes = r.ExplicitTargets ? r.ToneMapInput : r.HDR;
+        if (r.MaterialExecutor && r.MaterialPlan && !r.MaterialPlan->BeforeBloom.empty()) {
+            PostProcessLocationTargets bbTargets{};
+            bbTargets.InPlaceMode = true;
+            bbTargets.MainRes = r.BeforeBloomTarget;
+            bbTargets.PingRes = r.MaterialPing;
+            r.MaterialExecutor->DeclareLocation(
+                graph, PostProcessInjectionLocation::BeforeBloom,
+                r.MaterialPlan->BeforeBloom, bbTargets, r.MaterialSceneContext);
+        }
 
         if (r.UseAutoExposure) {
             if (aeNeedsCopy) graph.AddPass("AutoExposureCopy", {
@@ -319,7 +421,24 @@ namespace Kite::Passes {
             }
             graph.AddPass("MotionBlur", std::move(mbUses));
         }
-        if (r.UseToneMap) {
+        const bool useFXAAStage = r.UseFXAA && !r.UseTAA;
+        const bool afterToneActive = r.AfterTonemappingActive && r.MaterialExecutor && r.MaterialPlan &&
+                                     !r.MaterialPlan->AfterTonemapping.empty();
+        const RenderGraph::Resource toneOutRes = useFXAAStage
+            ? r.FXAA
+            : ((afterToneActive && r.MaterialOutputPing0 != UINT32_MAX) ? r.MaterialOutputPing0 : r.Output);
+        if (r.UseToneMap && r.ReplacingTonemapperActive && r.MaterialExecutor && r.MaterialPlan &&
+            !r.MaterialPlan->ReplacingTonemapper.empty()) {
+            PostProcessLocationTargets rtTargets{};
+            rtTargets.InPlaceMode = false;
+            rtTargets.SourceRes = toneMapSourceRes;
+            rtTargets.MainRes = toneOutRes;
+            rtTargets.PingRes = (toneOutRes == r.MaterialOutputPing0) ? r.MaterialOutputPing1 : r.MaterialOutputPing0;
+            rtTargets.Ping2Res = r.MaterialOutputPing1;
+            r.MaterialExecutor->DeclareLocation(
+                graph, PostProcessInjectionLocation::ReplacingTonemapper,
+                r.MaterialPlan->ReplacingTonemapper, rtTargets, r.MaterialSceneContext);
+        } else if (r.UseToneMap) {
             std::vector<RenderGraph::Use> toneUses = {
                 {toneMapSourceRes, Layout::ShaderResource},
             };
@@ -335,11 +454,28 @@ namespace Kite::Passes {
             } else if (r.AtmoDebugView == AtmoDebugViewMode::DynamicSkyIBL && r.AtmoIBLCube != UINT32_MAX) {
                 toneUses.push_back({r.AtmoIBLCube, Layout::ShaderResource});
             }
-            toneUses.push_back({r.UseFXAA ? r.FXAA : r.Output, Layout::ColorAttachment, Access::Write, Load::Clear});
+            toneUses.push_back({toneOutRes, Layout::ColorAttachment, Access::Write, Load::Clear});
             graph.AddPass("ToneMapping", std::move(toneUses));
         }
-        if (r.UseFXAA && !r.UseTAA) graph.AddPass("FXAA", {
-            {r.FXAA, Layout::ShaderResource}, {r.Output, Layout::ColorAttachment, Access::Write, Load::Clear}});
+        const RenderGraph::Resource fxaaOutRes =
+            (afterToneActive && r.MaterialOutputPing0 != UINT32_MAX) ? r.MaterialOutputPing0 : r.Output;
+        if (useFXAAStage) {
+            graph.AddPass("FXAA", {
+                {r.FXAA, Layout::ShaderResource},
+                {fxaaOutRes, Layout::ColorAttachment, Access::Write, Load::Clear}});
+        }
+        if (afterToneActive) {
+            const bool wrotePing0 = (r.UseToneMap || useFXAAStage) && (r.MaterialOutputPing0 != UINT32_MAX);
+            PostProcessLocationTargets atTargets{};
+            atTargets.InPlaceMode = false;
+            atTargets.SourceRes = wrotePing0 ? r.MaterialOutputPing0 : r.BeforeBloomTarget;
+            atTargets.MainRes = r.Output;
+            atTargets.PingRes = (atTargets.SourceRes == r.MaterialOutputPing0) ? r.MaterialOutputPing1 : r.MaterialOutputPing0;
+            atTargets.Ping2Res = r.MaterialOutputPing0;
+            r.MaterialExecutor->DeclareLocation(
+                graph, PostProcessInjectionLocation::AfterTonemapping,
+                r.MaterialPlan->AfterTonemapping, atTargets, r.MaterialSceneContext);
+        }
     }
 
     bool PostProcessPass::Record(RHICommandBuffer& commands,
@@ -372,6 +508,26 @@ namespace Kite::Passes {
         };
         auto beginRendering = [&](const nri::RenderingDesc& desc) { recorder.BeginRendering(desc); };
         auto endRendering = [&]() { recorder.EndRendering(); };
+
+        // 7a. PostProcess MaterialGraph Location: BeforeBloom (InternalRenderExtent)
+        if (i.MaterialExecutor && i.MaterialPlan && !i.MaterialPlan->BeforeBloom.empty()) {
+            PostProcessLocationTargets bbTargets{};
+            bbTargets.InPlaceMode = true;
+            bbTargets.MainTex = i.BeforeBloomTargetTex;
+            bbTargets.MainRes = i.BeforeBloomTargetRes;
+            bbTargets.MainNative = i.BeforeBloomTargetNative;
+            bbTargets.MainRTV = i.BeforeBloomTargetRTV;
+            bbTargets.TargetFormat = sceneTargetFormat;
+            bbTargets.Width = width;
+            bbTargets.Height = height;
+            bbTargets.PingTex = i.MaterialPingTex;
+            bbTargets.PingRes = i.MaterialPingRes;
+            if (!i.MaterialExecutor->RecordLocation(
+                    commands, recorder, PostProcessInjectionLocation::BeforeBloom,
+                    i.MaterialPlan->BeforeBloom, bbTargets, i.MaterialSceneContext, i.DrawCallCount)) {
+                return false;
+            }
+        }
 
         // 7b. Histogram-based eye adaptation runs on clean linear HDR BEFORE Bloom/UI
         if (useAutoExposure) {
@@ -886,20 +1042,43 @@ namespace Kite::Passes {
             }
         }
 
-        // 8. Post-Processing Tone Mapping Pass
+        // 8. Post-Processing Tone Mapping Pass (or ReplacingTonemapper PostProcess MaterialGraph)
+        const bool afterToneActive = i.MaterialExecutor && i.MaterialPlan && !i.MaterialPlan->AfterTonemapping.empty();
         auto* toneMapInputTex = i.ToneMapInputTarget ? i.ToneMapInputTarget : i.IntermediateHDRTarget;
-        if (useToneMap && toneMapInputTex && toneMapInputTex->IsValid()) {
+        nri::Texture* toneOutTexture = colorTarget;
+        nri::Descriptor* toneOutRTV = colorRTV;
+        RenderGraph::Resource toneOutRes = i.MaterialSceneContext.SceneColorRes; // placeholder below if needed
+        (void)toneOutRes;
+        if (useFXAA && i.IntermediateFXAATarget) {
+            toneOutTexture = i.IntermediateFXAATarget->GetNative();
+            toneOutRTV = i.IntermediateFXAATarget->GetRTV();
+        } else if (afterToneActive && i.MaterialOutputPing0Tex) {
+            toneOutTexture = i.MaterialOutputPing0Tex->GetNative();
+            toneOutRTV = i.MaterialOutputPing0Tex->GetRTV();
+        }
+        if (useToneMap && toneMapInputTex && toneMapInputTex->IsValid() &&
+            i.MaterialExecutor && i.MaterialPlan && i.MaterialPlan->ReplacingTonemapperActive) {
+            PostProcessLocationTargets rtTargets{};
+            rtTargets.InPlaceMode = false;
+            rtTargets.SourceTex = toneMapInputTex;
+            rtTargets.MainNative = toneOutTexture;
+            rtTargets.MainRTV = toneOutRTV;
+            rtTargets.TargetFormat = i.ColorOutputFormat;
+            rtTargets.Width = outW;
+            rtTargets.Height = outH;
+            rtTargets.PingTex = (toneOutTexture == (i.MaterialOutputPing0Tex ? i.MaterialOutputPing0Tex->GetNative() : nullptr))
+                ? i.MaterialOutputPing1Tex : i.MaterialOutputPing0Tex;
+            rtTargets.Ping2Tex = i.MaterialOutputPing1Tex;
+            if (!i.MaterialExecutor->RecordLocation(
+                    commands, recorder, PostProcessInjectionLocation::ReplacingTonemapper,
+                    i.MaterialPlan->ReplacingTonemapper, rtTargets, i.MaterialSceneContext, i.DrawCallCount)) {
+                return false;
+            }
+        } else if (useToneMap && toneMapInputTex && toneMapInputTex->IsValid()) {
             if (!beginPass("ToneMapping")) return false;
             nri::Descriptor* activeLUTSRV = GetActiveColorLUTSRV();
             const RHIToneMappingConstants toneConstants =
                 BuildToneMappingConstants(settings, useAutoExposure, activeLUTSRV != nullptr);
-
-            nri::Texture* toneOutTexture = colorTarget;
-            nri::Descriptor* toneOutRTV = colorRTV;
-            if (useFXAA && i.IntermediateFXAATarget) {
-                toneOutTexture = i.IntermediateFXAATarget->GetNative();
-                toneOutRTV = i.IntermediateFXAATarget->GetRTV();
-            }
 
             auto srvOrNull = [](RHI::RHITexture* tex) -> nri::Descriptor* {
                 return (tex && tex->IsValid()) ? tex->GetSRV() : nullptr;
@@ -934,16 +1113,43 @@ namespace Kite::Passes {
             );
             fxaaConstants.FXAAParams = glm::vec4(settings.FXAASubpixQuality, settings.FXAAEdgeThreshold, settings.FXAAEdgeThresholdMin, 0.0f);
 
+            nri::Texture* fxaaOutTex = (afterToneActive && i.MaterialOutputPing0Tex)
+                ? i.MaterialOutputPing0Tex->GetNative() : colorTarget;
+            nri::Descriptor* fxaaOutRTV = (afterToneActive && i.MaterialOutputPing0Tex)
+                ? i.MaterialOutputPing0Tex->GetRTV() : colorRTV;
             if (!RenderFXAA(commands,
                             i.IntermediateFXAATarget->GetSRV(),
-                            colorTarget,
-                            colorRTV,
+                            fxaaOutTex,
+                            fxaaOutRTV,
                             outW, outH,
                             i.ColorOutputFormat,
                             fxaaConstants, nullptr, &passUniform())) {
                 return false;
             }
             ++i.DrawCallCount;
+        }
+
+        // 9b. PostProcess MaterialGraph Location: AfterTonemapping (OutputDisplayExtent)
+        if (afterToneActive) {
+            const bool wrotePing0 = (useToneMap || useFXAA) && i.MaterialOutputPing0Tex != nullptr;
+            RHI::RHITexture* afterSrcTex = wrotePing0
+                ? i.MaterialOutputPing0Tex
+                : (i.BeforeBloomTargetTex ? i.BeforeBloomTargetTex : i.OpaqueColor);
+            PostProcessLocationTargets atTargets{};
+            atTargets.InPlaceMode = false;
+            atTargets.SourceTex = afterSrcTex;
+            atTargets.MainNative = colorTarget;
+            atTargets.MainRTV = colorRTV;
+            atTargets.TargetFormat = i.ColorOutputFormat;
+            atTargets.Width = outW;
+            atTargets.Height = outH;
+            atTargets.PingTex = (afterSrcTex == i.MaterialOutputPing0Tex) ? i.MaterialOutputPing1Tex : i.MaterialOutputPing0Tex;
+            atTargets.Ping2Tex = i.MaterialOutputPing0Tex;
+            if (!i.MaterialExecutor->RecordLocation(
+                    commands, recorder, PostProcessInjectionLocation::AfterTonemapping,
+                    i.MaterialPlan->AfterTonemapping, atTargets, i.MaterialSceneContext, i.DrawCallCount)) {
+                return false;
+            }
         }
 
         return commands.IsRecording();

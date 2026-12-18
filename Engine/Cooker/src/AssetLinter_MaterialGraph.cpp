@@ -6,6 +6,7 @@
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/MaterialInstance.hpp>
+#include <Kite/MaterialPostProcessDomain.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/SubsurfaceProfile.hpp>
 
@@ -173,6 +174,27 @@ void LintMaterialGraphContracts(const CookSnapshot& snapshot,
                     " for space9 bindless); asset will route to fixed-slot space1 fallback",
                 prov
             });
+        }
+
+        if (doc.Domain == "PostProcess") {
+            MaterialGraphDiagnostic ppDiag{};
+            if (!ValidatePostProcessSceneTextures(doc, true, true, true, &ppDiag)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "M018", file.RelativePath,
+                    ppDiag.Field.empty() ? "PostProcess" : ppDiag.Field,
+                    ppDiag.Code,
+                    ppDiag.Message,
+                    prov
+                });
+            } else if (!ValidatePostProcessSceneTextures(doc, false, false, false, &ppDiag)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Warning, "M018", file.RelativePath,
+                    ppDiag.Field.empty() ? "PostProcess" : ppDiag.Field,
+                    ppDiag.Code,
+                    ppDiag.Message + " (consider fallback='Constant' for Forward compatibility)",
+                    prov
+                });
+            }
         }
     }
 }

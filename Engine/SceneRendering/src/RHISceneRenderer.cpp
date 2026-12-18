@@ -28,6 +28,7 @@
 #include "Passes/PassShaderUtils.hpp"
 #include "Passes/PlanarReflectionPass.hpp"
 #include "Passes/CustomDepthPass.hpp"
+#include "Passes/PostProcessMaterialExecutor.hpp"
 #include "Passes/PostProcessPass.hpp"
 #include "Passes/RayTracedShadowPass.hpp"
 #include "Passes/RayTracedReflectionPass.hpp"
@@ -168,6 +169,9 @@ namespace Kite {
           m_VolumetricCloudPass(std::make_unique<Passes::VolumetricCloudPass>()),
           m_DDGIPass(std::make_unique<Passes::DDGIPass>()),
           m_CustomDepthPass(std::make_unique<Passes::CustomDepthPass>()),
+          m_PostProcessMaterialExecutor(std::make_unique<Passes::PostProcessMaterialExecutor>()),
+          m_PostProcessBeforeTranslucencyPass(std::make_unique<Passes::PostProcessBeforeTranslucencyPass>()),
+          m_ActivePostProcessMaterialPlan(std::make_unique<Passes::PostProcessMaterialPlan>()),
           m_PostProcessPass(std::make_unique<Passes::PostProcessPass>()),
           m_ShadowPass(std::make_unique<Passes::ShadowPass>()),
           m_DrawListBuilder(std::make_unique<Passes::SceneDrawListBuilder>()),
@@ -349,6 +353,10 @@ namespace Kite {
         }
 
         if (!m_CustomDepthPass->Init(device)) {
+            Shutdown();
+            return false;
+        }
+        if (!m_PostProcessMaterialExecutor->Init(device)) {
             Shutdown();
             return false;
         }
@@ -618,6 +626,10 @@ namespace Kite {
         }
 
         if (m_CustomDepthPass) m_CustomDepthPass->Shutdown();
+        if (m_PostProcessBeforeTranslucencyPass) m_PostProcessBeforeTranslucencyPass->ClearFrameInputs();
+        if (m_PostProcessMaterialExecutor) m_PostProcessMaterialExecutor->Shutdown();
+        if (m_ActivePostProcessMaterialPlan) m_ActivePostProcessMaterialPlan->Clear();
+        m_LastPostProcessMaterialStats = {};
         if (m_PostProcessPass) m_PostProcessPass->Shutdown();
         m_IntermediateFXAATarget = nullptr;
 
@@ -1056,6 +1068,10 @@ namespace Kite {
         if (flags.PostProcess && m_CustomDepthPass) {
             m_CustomDepthPass->Shutdown();
             if (!m_CustomDepthPass->Init(*m_Device)) return false;
+        }
+        if (flags.PostProcess && m_PostProcessMaterialExecutor) {
+            m_PostProcessMaterialExecutor->Shutdown();
+            if (!m_PostProcessMaterialExecutor->Init(*m_Device)) return false;
         }
         if (flags.PostProcess && m_PostProcessPass) {
             m_PostProcessPass->Shutdown();

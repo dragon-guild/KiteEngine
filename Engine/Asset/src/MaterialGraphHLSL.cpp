@@ -1,5 +1,6 @@
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
+#include <Kite/MaterialPostProcessDomain.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialInstanceAndCustomUV.hpp>
 #include <Kite/MaterialShadingModelFromExpression.hpp>
@@ -1114,6 +1115,7 @@ namespace {
                 function << computeParamLoads.str();
             }
         }
+        const size_t functionBodyStart = static_cast<size_t>(function.tellp());
         std::map<std::pair<uint64_t, std::string>, std::string> outputs;
         std::map<std::pair<uint64_t, std::string>, std::pair<std::string, std::string>> outputUVGrads;
         std::unordered_map<uint64_t, MaterialHLSLTexture> nodeTextures;
@@ -1545,6 +1547,41 @@ namespace {
                 }
             }
             if (node.ID == ir.OutputNode) {
+                if (ir.Domain == "PostProcess") {
+                    const std::string bodyStr = function.str();
+                    const std::string preMasterStatements =
+                        (bodyStr.size() > functionBodyStart) ? bodyStr.substr(functionBodyStart) : std::string{};
+                    std::ostringstream ppFn;
+                    ppFn << "void KiteEvaluateMaterialPostProcess(float2 graphUV, out float3 outEmissive, out float outOpacity) {\n";
+                    ppFn << preMasterStatements;
+                    std::string emExpr = "float3(0.0, 0.0, 0.0)";
+                    std::string opExpr = "1.0";
+                    if (emission.Surface.contains("MaterialAttributes")) {
+                        const std::string attrRef = emission.Surface.at("MaterialAttributes");
+                        emExpr = attrRef + ".Emission";
+                        opExpr = attrRef + ".Opacity";
+                    } else {
+                        if (auto it = emission.Surface.find("EmissiveColor"); it != emission.Surface.end() && !it->second.empty()) {
+                            emExpr = it->second;
+                        } else if (auto it2 = emission.Surface.find("Emissive"); it2 != emission.Surface.end() && !it2->second.empty()) {
+                            emExpr = it2->second;
+                        } else if (auto it3 = emission.Surface.find("Emission"); it3 != emission.Surface.end() && !it3->second.empty()) {
+                            emExpr = it3->second;
+                        }
+                        if (auto oIt = emission.Surface.find("Opacity"); oIt != emission.Surface.end() && !oIt->second.empty()) {
+                            opExpr = oIt->second;
+                        }
+                    }
+                    ppFn << "    outEmissive = " << emExpr << ";\n";
+                    ppFn << "    outOpacity = saturate(" << opExpr << ");\n";
+                    ppFn << "}\n";
+                    source.PostProcessFunction = ppFn.str();
+                }
+                source.Domain = ir.Domain;
+                source.PostProcessLocation = ir.PostProcess.Location;
+                source.PostProcessPriority = ir.PostProcess.Priority;
+                AnalyzePostProcessSceneTexturesFromIR(ir, source.SceneTextureMask, source.SceneTextureErrorMask);
+
                 const std::vector<std::string> requiredFields{"BaseColor", "Metallic", "Roughness", "Normal", "Emission", "AO"};
                 const std::vector<std::string> optionalFields{
                     "Specular", "MicroShadowStrength",
@@ -1588,7 +1625,9 @@ namespace {
                     const bool usesThinTranslucent = (ir.ShadingModel == "ThinTranslucent");
                     function << "    surface.ShadingModelID = " << initialShadingModelId << "u;\n";
                     function << "    surface.SubsurfaceProfileIndex = 0u;\n";
-                    function << "    surface.TransmittanceColor = float3(1.0, 1.0, 1.0);\n";
+                    if (usesThinTranslucent) {
+                        function << "    surface.TransmittanceColor = float3(1.0, 1.0, 1.0);\n";
+                    }
                     if (usesSingleLayerWater) {
                         function << "    surface.WaterScattering = float3(0.02, 0.06, 0.10);\n";
                         function << "    surface.WaterPhaseG = 0.35;\n";
@@ -1719,7 +1758,6 @@ namespace {
                     function << "    surface.AbsorptionColor = float3(0.0, 0.0, 0.0); surface.IOR = 1.5; surface.Dispersion = 0.0; surface.FeatureFlags = 0u;\n";
                     function << "    surface.Specular = 0.5; surface.MicroShadowStrength = 0.0;\n";
                     function << "    surface.PixelDepthOffset = 0.0;\n";
-                    function << "    surface.TransmittanceColor = float3(1.0, 1.0, 1.0);\n";
                 const uint32_t initialShadingModelId =
                     (ir.ShadingModel == "SubsurfaceProfile") ? 6u
                     : ((ir.ShadingModel == "Eye") ? 7u
@@ -1736,6 +1774,9 @@ namespace {
                 const bool usesThinTranslucent = (ir.ShadingModel == "ThinTranslucent");
                 function << "    surface.ShadingModelID = " << initialShadingModelId << "u;\n";
                 function << "    surface.SubsurfaceProfileIndex = 0u;\n";
+                if (usesThinTranslucent) {
+                    function << "    surface.TransmittanceColor = float3(1.0, 1.0, 1.0);\n";
+                }
                 if (usesEyeShading) {
                     function << "    surface.IrisNormal = float3(0.0, 0.0, 1.0);\n";
                     function << "    surface.IrisMask = " << (ir.ShadingModel == "Eye" ? "1.0" : "0.0") << ";\n";
