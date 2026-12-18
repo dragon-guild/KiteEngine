@@ -107,6 +107,9 @@ struct MaterialSurface {
     float PixelDepthOffset;
     uint ShadingModelID;
     uint SubsurfaceProfileIndex;
+    float3 IrisNormal;
+    float IrisMask;
+    float IrisDistance;
 };
 
 static float3 g_KiteGraphWorldNormal = float3(0.0, 1.0, 0.0);

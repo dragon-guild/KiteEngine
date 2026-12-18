@@ -64,10 +64,12 @@ namespace Kite {
     class MaterialFunctionRegistry {
     public:
         static constexpr const char* kBuiltinPrefix = "builtin://functions/";
+        static constexpr const char* kEyeRefraction = "builtin://functions/MF_EyeRefraction";
 
         KITE_API static bool IsBuiltinPath(std::string_view path);
         KITE_API static const MaterialFunctionDocument* FindBuiltin(std::string_view path);
         KITE_API static std::vector<std::string> ListBuiltinPaths();
+        KITE_API static std::vector<std::string> ListAllBuiltinPaths();
         KITE_API static bool DefaultLookup(std::string_view functionPath,
                                            MaterialFunctionDocument& outDoc,
                                            MaterialGraphDiagnostic* outError = nullptr);

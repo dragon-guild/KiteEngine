@@ -679,9 +679,10 @@ namespace Kite::Passes {
                                 if (allPatchable) {
                                     const auto& tmpl = tmplIt->second;
                                     item.Surface = tmpl.Surface;
-                                    if (sourceMat.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile &&
+                                    if ((sourceMat.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile ||
+                                         sourceMat.ShadingModelUE == MaterialShadingModel::Eye) &&
                                         item.Surface.ShadingModelUE == MaterialShadingModel::DefaultLit) {
-                                        item.Surface.ShadingModelUE = MaterialShadingModel::SubsurfaceProfile;
+                                        item.Surface.ShadingModelUE = sourceMat.ShadingModelUE;
                                     }
                                     item.Surface.SubsurfaceProfileIndex = resolvedSubsurfaceProfileSlot;
                                     item.PackedConstants = tmpl.PackedConstants;

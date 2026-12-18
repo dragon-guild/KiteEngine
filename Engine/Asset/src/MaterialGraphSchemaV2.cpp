@@ -144,6 +144,7 @@ namespace {
         return doc.Domain != "Surface" ||
                doc.ShadingModel == "FromExpression" ||
                doc.ShadingModel == "SubsurfaceProfile" ||
+               doc.ShadingModel == "Eye" ||
                !doc.SubsurfaceProfilePath.empty() ||
                !doc.ShadingModels.empty() ||
                !doc.BlendMode.empty() ||

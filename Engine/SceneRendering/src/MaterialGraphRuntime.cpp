@@ -698,7 +698,9 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
             surface->Surface.ShadingModelUE = MaterialShadingModel::TwoSidedFoliage;
         } else {
             const MaterialShadingModel graphSM = StringToMaterialShadingModel(generation.Program.Graph.ShadingModel);
-            if (graphSM == MaterialShadingModel::SubsurfaceProfile || graphSM == MaterialShadingModel::FromExpression) {
+            if (graphSM == MaterialShadingModel::SubsurfaceProfile ||
+                graphSM == MaterialShadingModel::Eye ||
+                graphSM == MaterialShadingModel::FromExpression) {
                 surface->Surface.ShadingModelUE = graphSM;
             }
         }

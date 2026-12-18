@@ -1034,6 +1034,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     uint gbufferFlags = KITE_VIS_GBUFFER_FLAG_HAS_REFLECTION | (negBitangent ? KITE_VIS_GBUFFER_FLAG_ANISO_SIGN_NEG : 0u);
     float4 gb3 = float4(0.0, 0.0, 0.0, 0.0);
     const bool isSubsurfaceProfile = ((shadingReliefMeta & (1u << 30u)) != 0u);
+    const bool isEyeModel = ((shadingReliefMeta & (1u << 31u)) != 0u);
     if (isSubsurfaceProfile) {
         shadingModelID = KITE_VIS_SHADING_MODEL_SUBSURFACE_PROFILE;
         gb3 = float4(
@@ -1041,6 +1042,9 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
             saturate(shadingMat.SheenAndSSS.y),
             saturate(shadingMat.SheenAndSSS.z),
             clamp(shadingMat.SheenAndSSS.w, 0.0, 1.0));
+    } else if (isEyeModel) {
+        shadingModelID = KITE_VIS_SHADING_MODEL_EYE;
+        gb3 = float4(KiteOctEncodeNormal(N), 1.0, 0.25);
     } else if (hasCoatOrAniso) {
         shadingModelID = KITE_VIS_SHADING_MODEL_CLEARCOAT_ANISO;
         gb3 = float4(

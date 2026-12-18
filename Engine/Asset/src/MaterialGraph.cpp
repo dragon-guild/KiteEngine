@@ -657,10 +657,11 @@ namespace {
         if (doc.SchemaVersion != 1 && doc.SchemaVersion != 2) Fail("MG_VERSION", "Unsupported Material Graph schemaVersion", doc.Source);
         if (doc.Name.empty()) Fail("MG_NAME", "Material name must not be empty", doc.Source);
         CheckString(doc.Name, doc.Source);
-        if ((doc.ShadingModel != "DefaultLit" && doc.ShadingModel != "SubsurfaceProfile" && doc.ShadingModel != "FromExpression") ||
+        if ((doc.ShadingModel != "DefaultLit" && doc.ShadingModel != "SubsurfaceProfile" &&
+             doc.ShadingModel != "Eye" && doc.ShadingModel != "FromExpression") ||
             (doc.SurfaceType != "Opaque" && doc.SurfaceType != "Cutout" &&
              doc.SurfaceType != "Transparent" && doc.SurfaceType != "Additive"))
-            Fail("MG_SURFACE", "DefaultLit, SubsurfaceProfile, and FromExpression support Opaque, Cutout, Transparent, or Additive surfaces", doc.Source);
+            Fail("MG_SURFACE", "DefaultLit, SubsurfaceProfile, Eye, and FromExpression support Opaque, Cutout, Transparent, or Additive surfaces", doc.Source);
         {
             MaterialGraphDiagnostic seDiag{};
             if (!ValidateFromExpressionDocument(doc, &seDiag)) {

@@ -177,7 +177,8 @@ namespace Kite {
                 ShadingModelUE == MaterialShadingModel::TwoSidedFoliage,
                 false,
                 true) |
-                (ShadingModelUE == MaterialShadingModel::SubsurfaceProfile ? RHI::kMaterialReliefFlagSubsurfaceProfile : 0u),
+                (ShadingModelUE == MaterialShadingModel::SubsurfaceProfile ? RHI::kMaterialReliefFlagSubsurfaceProfile : 0u) |
+                (ShadingModelUE == MaterialShadingModel::Eye ? RHI::kMaterialReliefFlagEye : 0u),
             RHI::PackMaterialFidelityParams(clampedSpec, clampedMicroShadow, clampedSpecAA, clampedPdoScale));
         return relief;
     }

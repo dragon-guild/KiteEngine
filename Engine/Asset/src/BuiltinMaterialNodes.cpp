@@ -940,6 +940,15 @@ namespace {
         auto opticalFidelity = withFidelity(sigOpticalRefractionWPODisplacementPDO);
         auto foliage = sigSheenOpticalCutoutWPO;
         foliage.push_back(Input("TwoSidedFoliage", Type::Float, 0.0f));
+        auto eye = standard;
+        eye.push_back(Input("WorldPositionOffset", Type::Float3, 0.0f));
+        {
+            auto irisNormal = Input("IrisNormal", Type::Float3, 0.0f);
+            irisNormal.Default->Components = {0.0f, 0.0f, 1.0f};
+            eye.push_back(std::move(irisNormal));
+        }
+        eye.push_back(Input("IrisMask", Type::Float, 1.0f));
+        eye.push_back(Input("IrisDistance", Type::Float, 0.25f));
         std::vector<MaterialNodePinDefinition> sigMaterialAttributes{
             Input("MaterialAttributes", Type::MaterialAttributes, 0.0f)
         };
@@ -981,7 +990,8 @@ namespace {
             {std::move(standard), {}},
             {std::move(extended), {}},
             {std::move(foliage), {}},
-            {std::move(opticalFidelity), {}}
+            {std::move(opticalFidelity), {}},
+            {std::move(eye), {}}
         };
         Add(registry, std::move(surface));
     }
@@ -1061,6 +1071,7 @@ namespace {
             "SubsurfaceColor", "SubsurfaceRadius", "Anisotropy", "AnisotropyRotation",
             "SheenColor", "SheenRoughness", "AbsorptionColor", "IOR", "Dispersion",
             "RefractionStrength", "Thickness", "RefractionTint", "MicroShadowStrength",
+            "IrisNormal", "IrisMask", "IrisDistance",
             "WorldPositionOffset", "Displacement", "DisplacementMagnitude", "DisplacementCenter",
             "PixelDepthOffset"
         });

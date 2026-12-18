@@ -246,6 +246,14 @@ KiteEyePayload KiteUnpackEyeGBuffer3(float4 gb3) {
     return p;
 }
 
+// Concave cornea caustic approximation for Eye shading model (M53 S13).
+float KiteEvaluateEyeCausticFactor(float3 corneaN, float3 irisN, float3 L, float irisMask, float irisDistance) {
+    float corneaNdotL = saturate(dot(corneaN, L));
+    float irisNdotL = saturate(dot(irisN, L));
+    float focus = irisNdotL * irisNdotL * corneaNdotL;
+    return 1.0 + saturate(irisMask) * saturate(irisDistance * 2.0) * 0.30 * focus;
+}
+
 struct KiteHairPayload {
     float TangentAngle;
     float Scatter;

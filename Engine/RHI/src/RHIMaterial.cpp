@@ -227,9 +227,11 @@ namespace Kite::RHI {
              (!m_Desc.ORMPath.empty() || HasTexture(RHITextureSlot::Roughness)));
         const bool usePomShadow = m_Desc.POMSelfShadowStrength > 1e-4f;
         const uint32_t opacityByte = static_cast<uint32_t>(std::lround(std::clamp(m_Desc.SubsurfaceOpacity, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
+        const uint32_t packedShadingModelId =
+            isSubsurfaceProfile ? 6u : ((m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::Eye) ? 7u : 0u);
         data.Flags.y = 1u |
             ((std::min(m_Desc.SubsurfaceProfileIndex, 63u) & 0x3Fu) << 8u) |
-            ((isSubsurfaceProfile ? 6u : 0u) << 16u) |
+            (packedShadingModelId << 16u) |
             (opacityByte << 24u);
         data.Flags.z = PackMaterialReliefMeta(
             static_cast<uint32_t>(m_Desc.ReliefMode),
@@ -245,7 +247,8 @@ namespace Kite::RHI {
             m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::TwoSidedFoliage,
             false,
             true) |
-            (isSubsurfaceProfile ? kMaterialReliefFlagSubsurfaceProfile : 0u);
+            (isSubsurfaceProfile ? kMaterialReliefFlagSubsurfaceProfile : 0u) |
+            ((m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::Eye) ? kMaterialReliefFlagEye : 0u);
         const float clampedDispMag = MaterialParameterBounds::ClampFinite(
             m_Desc.DisplacementMagnitude, MaterialParameterBounds::MinDisplacementMagnitude,
             MaterialParameterBounds::MaxDisplacementMagnitude, MaterialParameterBounds::DefaultDisplacementMagnitude);

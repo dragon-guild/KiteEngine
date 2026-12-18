@@ -1,4 +1,5 @@
 #include <Kite/BuiltinMasterMaterials.hpp>
+#include <Kite/MaterialFunction.hpp>
 #include <Kite/UUID.hpp>
 
 #include <algorithm>
@@ -710,6 +711,145 @@ namespace {
         return doc;
     }
 
+    MaterialGraphDocument BuildM_Eye() {
+        MaterialGraphDocument doc{};
+        doc.Identity = 360310ull;
+        doc.SchemaVersion = 2u;
+        doc.Name = "M_Eye";
+        doc.ShadingModel = "Eye";
+        doc.SurfaceType = "Opaque";
+        doc.CullMode = "Back";
+        doc.DepthWrite = true;
+
+        doc.Parameters = {
+            { "IrisCenterUV", MakeVal(T::Float2, { 0.5f, 0.5f }) },
+            { "IrisRadius", MakeVal(T::Float, { 0.28f }) },
+            { "CorneaIOR", MakeVal(T::Float, { 1.336f }) },
+            { "IrisDepth", MakeVal(T::Float, { 0.18f }) },
+            { "LimbusDarkening", MakeVal(T::Float, { 0.45f }) },
+            { "IrisConcavity", MakeVal(T::Float, { 0.35f }) },
+            { "PupilRadius", MakeVal(T::Float, { 0.32f }) },
+            { "ScleraColor", MakeVal(T::Float3, { 0.88f, 0.85f, 0.82f }) },
+            { "IrisColor", MakeVal(T::Float3, { 0.18f, 0.42f, 0.62f }) },
+            { "CorneaRoughness", MakeVal(T::Float, { 0.05f }) },
+            { "ScleraRoughness", MakeVal(T::Float, { 0.28f }) },
+            { "CorneaSpecular", MakeVal(T::Float, { 0.55f }) },
+            { "IrisNormalBias", MakeVal(T::Float3, { 0.0f, 0.0f, 0.0f }) }
+        };
+
+        doc.Nodes.push_back(MakePBRMasterNodeWithPins(
+            { "BaseColor", "Roughness", "Specular", "WorldPositionOffset", "IrisNormal", "IrisMask", "IrisDistance" }));
+
+        doc.Nodes.push_back(MakeBuiltinNode(2u, "InputUV"));
+        doc.Nodes.push_back(MakeBuiltinNode(3u, "ViewDirection"));
+        doc.Nodes.push_back(MakeBuiltinNode(4u, "WorldNormal"));
+        doc.Nodes.push_back(MakeBuiltinNode(5u, "WorldTangent"));
+
+        doc.Nodes.push_back(MakeParamRef(6u, "IrisCenterUV", T::Float2));
+        doc.Nodes.push_back(MakeParamRef(7u, "IrisRadius", T::Float));
+        doc.Nodes.push_back(MakeParamRef(8u, "CorneaIOR", T::Float));
+        doc.Nodes.push_back(MakeParamRef(9u, "IrisDepth", T::Float));
+        doc.Nodes.push_back(MakeParamRef(10u, "LimbusDarkening", T::Float));
+        doc.Nodes.push_back(MakeParamRef(11u, "IrisConcavity", T::Float));
+        doc.Nodes.push_back(MakeParamRef(12u, "PupilRadius", T::Float));
+        doc.Nodes.push_back(MakeParamRef(13u, "ScleraColor", T::Float3));
+        doc.Nodes.push_back(MakeParamRef(14u, "IrisColor", T::Float3));
+        doc.Nodes.push_back(MakeParamRef(15u, "CorneaRoughness", T::Float));
+        doc.Nodes.push_back(MakeParamRef(16u, "ScleraRoughness", T::Float));
+        doc.Nodes.push_back(MakeParamRef(17u, "CorneaSpecular", T::Float));
+        doc.Nodes.push_back(MakeParamRef(18u, "IrisNormalBias", T::Float3));
+
+        MaterialGraphNode eyeCall{};
+        eyeCall.ID = 19u;
+        eyeCall.Type = "MaterialFunctionCall";
+        eyeCall.Properties = { { "functionPath", std::string(MaterialFunctionRegistry::kEyeRefraction), {} } };
+        eyeCall.Inputs = {
+            { "uv", T::Float2, MakeVal(T::Float2, { 0.5f, 0.5f }), {} },
+            { "viewDirWS", T::Float3, MakeVal(T::Float3, { 0.0f, 0.0f, 1.0f }), {} },
+            { "worldNormal", T::Float3, MakeVal(T::Float3, { 0.0f, 0.0f, 1.0f }), {} },
+            { "worldTangent", T::Float3, MakeVal(T::Float3, { 1.0f, 0.0f, 0.0f }), {} },
+            { "tangentSign", T::Float, MakeVal(T::Float, { 1.0f }), {} },
+            { "irisCenterUV", T::Float2, MakeVal(T::Float2, { 0.5f, 0.5f }), {} },
+            { "irisRadius", T::Float, MakeVal(T::Float, { 0.28f }), {} },
+            { "ior", T::Float, MakeVal(T::Float, { 1.336f }), {} },
+            { "irisDepth", T::Float, MakeVal(T::Float, { 0.18f }), {} },
+            { "limbusDarkening", T::Float, MakeVal(T::Float, { 0.45f }), {} },
+            { "irisConcavity", T::Float, MakeVal(T::Float, { 0.35f }), {} }
+        };
+        eyeCall.Outputs = {
+            { "refractedUV", T::Float2, {} },
+            { "irisMask", T::Float, {} },
+            { "limbusFactor", T::Float, {} },
+            { "irisDistance", T::Float, {} },
+            { "irisNormalTS", T::Float3, {} }
+        };
+        doc.Nodes.push_back(std::move(eyeCall));
+
+        // Refracted radial distance & pupil mask
+        doc.Nodes.push_back(MakeTypedNode(20u, "Subtract", { T::Float2, T::Float2 }));
+        doc.Nodes.push_back(MakeTypedNode(21u, "Length", { T::Float2 }));
+        doc.Nodes.push_back(MakeConst(22u, T::Float, { 0.001f }));
+        doc.Nodes.push_back(MakeTypedNode(23u, "Max", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(24u, "Divide", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeConst(25u, T::Float, { 0.04f }));
+        doc.Nodes.push_back(MakeTypedNode(26u, "Subtract", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(27u, "Add", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(28u, "Smoothstep", { T::Float, T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(29u, "Multiply", { T::Float, T::Float })); // pupil * limbusFactor
+        doc.Nodes.push_back(MakeTypedNode(30u, "Multiply", { T::Float3, T::Float })); // irisShaded
+        doc.Nodes.push_back(MakeTypedNode(31u, "Lerp", { T::Float3, T::Float3, T::Float })); // BaseColor
+        doc.Nodes.push_back(MakeTypedNode(32u, "Lerp", { T::Float, T::Float, T::Float }));   // Roughness
+
+        // IrisNormal = normalize(irisNormalTS + IrisNormalBias)
+        doc.Nodes.push_back(MakeTypedNode(33u, "Add", { T::Float3, T::Float3 }));
+        doc.Nodes.push_back(MakeTypedNode(34u, "Normalize", { T::Float3 }));
+
+        // Constants for Metallic=0, AO=1, Normal=(0,0,1)
+        doc.Nodes.push_back(MakeConst(35u, T::Float, { 0.0f }));
+        doc.Nodes.push_back(MakeConst(36u, T::Float, { 1.0f }));
+        doc.Nodes.push_back(MakeConst(37u, T::Float3, { 0.0f, 0.0f, 1.0f }));
+
+        doc.Connections = {
+            { { 2u, "uv" }, { 19u, "uv" } },
+            { { 3u, "direction" }, { 19u, "viewDirWS" } },
+            { { 4u, "normal" }, { 19u, "worldNormal" } },
+            { { 5u, "tangent" }, { 19u, "worldTangent" } },
+            { { 5u, "sign" }, { 19u, "tangentSign" } },
+            { { 6u, "value" }, { 19u, "irisCenterUV" } },
+            { { 7u, "value" }, { 19u, "irisRadius" } },
+            { { 8u, "value" }, { 19u, "ior" } },
+            { { 9u, "value" }, { 19u, "irisDepth" } },
+            { { 10u, "value" }, { 19u, "limbusDarkening" } },
+            { { 11u, "value" }, { 19u, "irisConcavity" } },
+
+            { { 19u, "refractedUV" }, { 20u, "a" } }, { { 6u, "value" }, { 20u, "b" } },
+            { { 20u, "result" }, { 21u, "x" } },
+            { { 7u, "value" }, { 23u, "a" } }, { { 22u, "value" }, { 23u, "b" } },
+            { { 21u, "result" }, { 24u, "a" } }, { { 23u, "result" }, { 24u, "b" } },
+            { { 12u, "value" }, { 26u, "a" } }, { { 25u, "value" }, { 26u, "b" } },
+            { { 12u, "value" }, { 27u, "a" } }, { { 25u, "value" }, { 27u, "b" } },
+            { { 26u, "result" }, { 28u, "min" } }, { { 27u, "result" }, { 28u, "max" } }, { { 24u, "result" }, { 28u, "x" } },
+            { { 28u, "result" }, { 29u, "a" } }, { { 19u, "limbusFactor" }, { 29u, "b" } },
+            { { 14u, "value" }, { 30u, "a" } }, { { 29u, "result" }, { 30u, "b" } },
+            { { 13u, "value" }, { 31u, "a" } }, { { 30u, "result" }, { 31u, "b" } }, { { 19u, "irisMask" }, { 31u, "alpha" } },
+            { { 16u, "value" }, { 32u, "a" } }, { { 15u, "value" }, { 32u, "b" } }, { { 19u, "irisMask" }, { 32u, "alpha" } },
+
+            { { 19u, "irisNormalTS" }, { 33u, "a" } }, { { 18u, "value" }, { 33u, "b" } },
+            { { 33u, "result" }, { 34u, "x" } },
+
+            { { 31u, "result" }, { 1u, "BaseColor" } },
+            { { 35u, "value" }, { 1u, "Metallic" } },
+            { { 32u, "result" }, { 1u, "Roughness" } },
+            { { 37u, "value" }, { 1u, "Normal" } },
+            { { 36u, "value" }, { 1u, "AO" } },
+            { { 17u, "value" }, { 1u, "Specular" } },
+            { { 34u, "result" }, { 1u, "IrisNormal" } },
+            { { 19u, "irisMask" }, { 1u, "IrisMask" } },
+            { { 19u, "irisDistance" }, { 1u, "IrisDistance" } }
+        };
+        return doc;
+    }
+
     const std::unordered_map<std::string, MaterialGraphDocument>& BuiltinMasterMap() {
         static const std::unordered_map<std::string, MaterialGraphDocument> map = [] {
             std::unordered_map<std::string, MaterialGraphDocument> m;
@@ -728,6 +868,7 @@ namespace {
         static const std::unordered_map<std::string, MaterialGraphDocument> map = [] {
             std::unordered_map<std::string, MaterialGraphDocument> m;
             m.emplace(BuiltinMasterMaterials::kSkin, BuildM_Skin());
+            m.emplace(BuiltinMasterMaterials::kEye, BuildM_Eye());
             return m;
         }();
         return map;

@@ -768,6 +768,188 @@ namespace {
         return doc;
     }
 
+    MaterialFunctionDocument BuildMF_EyeRefraction() {
+        using T = MaterialValueType;
+        MaterialFunctionDocument doc{};
+        doc.Identity = 360209ull;
+        doc.Name = "MF_EyeRefraction";
+        doc.Category = "Character";
+        doc.Inputs = {
+            { "uv", T::Float2, MakeVal(T::Float2, { 0.5f, 0.5f }) },
+            { "viewDirWS", T::Float3, MakeVal(T::Float3, { 0.0f, 0.0f, 1.0f }) },
+            { "worldNormal", T::Float3, MakeVal(T::Float3, { 0.0f, 0.0f, 1.0f }) },
+            { "worldTangent", T::Float3, MakeVal(T::Float3, { 1.0f, 0.0f, 0.0f }) },
+            { "tangentSign", T::Float, MakeVal(T::Float, { 1.0f }) },
+            { "irisCenterUV", T::Float2, MakeVal(T::Float2, { 0.5f, 0.5f }) },
+            { "irisRadius", T::Float, MakeVal(T::Float, { 0.28f }) },
+            { "ior", T::Float, MakeVal(T::Float, { 1.336f }) },
+            { "irisDepth", T::Float, MakeVal(T::Float, { 0.18f }) },
+            { "limbusDarkening", T::Float, MakeVal(T::Float, { 0.45f }) },
+            { "irisConcavity", T::Float, MakeVal(T::Float, { 0.35f }) }
+        };
+        doc.Outputs = {
+            { "refractedUV", T::Float2 },
+            { "irisMask", T::Float },
+            { "limbusFactor", T::Float },
+            { "irisDistance", T::Float },
+            { "irisNormalTS", T::Float3 }
+        };
+
+        doc.Nodes.push_back(MakeFuncInputNode(1, "uv", T::Float2, MakeVal(T::Float2, { 0.5f, 0.5f })));
+        doc.Nodes.push_back(MakeFuncInputNode(2, "viewDirWS", T::Float3, MakeVal(T::Float3, { 0.0f, 0.0f, 1.0f })));
+        doc.Nodes.push_back(MakeFuncInputNode(3, "worldNormal", T::Float3, MakeVal(T::Float3, { 0.0f, 0.0f, 1.0f })));
+        doc.Nodes.push_back(MakeFuncInputNode(4, "worldTangent", T::Float3, MakeVal(T::Float3, { 1.0f, 0.0f, 0.0f })));
+        doc.Nodes.push_back(MakeFuncInputNode(5, "tangentSign", T::Float, MakeVal(T::Float, { 1.0f })));
+        doc.Nodes.push_back(MakeFuncInputNode(6, "irisCenterUV", T::Float2, MakeVal(T::Float2, { 0.5f, 0.5f })));
+        doc.Nodes.push_back(MakeFuncInputNode(7, "irisRadius", T::Float, MakeVal(T::Float, { 0.28f })));
+        doc.Nodes.push_back(MakeFuncInputNode(8, "ior", T::Float, MakeVal(T::Float, { 1.336f })));
+        doc.Nodes.push_back(MakeFuncInputNode(9, "irisDepth", T::Float, MakeVal(T::Float, { 0.18f })));
+        doc.Nodes.push_back(MakeFuncInputNode(10, "limbusDarkening", T::Float, MakeVal(T::Float, { 0.45f })));
+        doc.Nodes.push_back(MakeFuncInputNode(11, "irisConcavity", T::Float, MakeVal(T::Float, { 0.35f })));
+
+        // Radial coordinates
+        doc.Nodes.push_back(MakeFnBuiltin(12, "Subtract", { T::Float2, T::Float2 }));
+        doc.Nodes.push_back(MakeFnBuiltin(13, "Length", { T::Float2 }));
+        doc.Nodes.push_back(MakeFnConst(14, T::Float, { 0.001f }));
+        doc.Nodes.push_back(MakeFnBuiltin(15, "Max", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(16, "Divide", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(17, "Saturate", { T::Float }));
+
+        // Iris mask
+        doc.Nodes.push_back(MakeFnConst(18, T::Float, { 0.92f }));
+        doc.Nodes.push_back(MakeFnConst(19, T::Float, { 1.0f }));
+        doc.Nodes.push_back(MakeFnBuiltin(20, "Smoothstep", { T::Float, T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(21, "OneMinus", { T::Float }));
+
+        // Cornea dome height -> irisDistance
+        doc.Nodes.push_back(MakeFnBuiltin(22, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(23, "OneMinus", { T::Float }));
+        doc.Nodes.push_back(MakeFnConst(24, T::Float, { 0.0f }));
+        doc.Nodes.push_back(MakeFnBuiltin(25, "Max", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(26, "Sqrt", { T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(27, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(28, "Multiply", { T::Float, T::Float }));
+
+        // Orthonormal TBN + view vector in TS
+        doc.Nodes.push_back(MakeFnBuiltin(29, "Normalize", { T::Float3 }));
+        doc.Nodes.push_back(MakeFnBuiltin(30, "Normalize", { T::Float3 }));
+        doc.Nodes.push_back(MakeFnBuiltin(31, "Normalize", { T::Float3 }));
+        doc.Nodes.push_back(MakeFnBuiltin(32, "Cross", { T::Float3, T::Float3 }));
+        doc.Nodes.push_back(MakeFnBuiltin(33, "Multiply", { T::Float3, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(34, "Dot", { T::Float3, T::Float3 }));
+        doc.Nodes.push_back(MakeFnBuiltin(35, "Dot", { T::Float3, T::Float3 }));
+        doc.Nodes.push_back(MakeFnBuiltin(36, "Dot", { T::Float3, T::Float3 }));
+        doc.Nodes.push_back(MakeFnConst(37, T::Float, { 0.05f }));
+        doc.Nodes.push_back(MakeFnBuiltin(38, "Clamp", { T::Float, T::Float, T::Float }));
+
+        // Snell cornea refraction & iris parallax offset
+        doc.Nodes.push_back(MakeFnBuiltin(39, "Max", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(40, "Divide", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(41, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(42, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(43, "OneMinus", { T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(44, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnConst(45, T::Float, { 0.96f }));
+        doc.Nodes.push_back(MakeFnBuiltin(46, "Min", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(47, "OneMinus", { T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(48, "Sqrt", { T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(49, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(50, "Divide", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(51, "Combine", { T::Float, T::Float, T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(52, "Multiply", { T::Float2, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(53, "Subtract", { T::Float2, T::Float2 }));
+
+        // Limbus darkening
+        doc.Nodes.push_back(MakeFnConst(54, T::Float, { 0.68f }));
+        doc.Nodes.push_back(MakeFnConst(55, T::Float, { 0.98f }));
+        doc.Nodes.push_back(MakeFnBuiltin(56, "Smoothstep", { T::Float, T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(57, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(58, "Saturate", { T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(59, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(60, "OneMinus", { T::Float }));
+
+        // Concave iris normal TS
+        doc.Nodes.push_back(MakeFnBuiltin(61, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnConst(62, T::Float, { -1.0f }));
+        doc.Nodes.push_back(MakeFnBuiltin(63, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(64, "Divide", { T::Float2, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(65, "Multiply", { T::Float2, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(66, "Split", { T::Float2 }));
+        doc.Nodes.push_back(MakeFnBuiltin(67, "Combine", { T::Float, T::Float, T::Float, T::Float }));
+        doc.Nodes.push_back(MakeFnBuiltin(68, "Normalize", { T::Float3 }));
+
+        doc.Nodes.push_back(MakeFuncOutputNode(69, "refractedUV", T::Float2, MakeVal(T::Float2, { 0.5f, 0.5f })));
+        doc.Nodes.push_back(MakeFuncOutputNode(70, "irisMask", T::Float, MakeVal(T::Float, { 0.0f })));
+        doc.Nodes.push_back(MakeFuncOutputNode(71, "limbusFactor", T::Float, MakeVal(T::Float, { 1.0f })));
+        doc.Nodes.push_back(MakeFuncOutputNode(72, "irisDistance", T::Float, MakeVal(T::Float, { 0.0f })));
+        doc.Nodes.push_back(MakeFuncOutputNode(73, "irisNormalTS", T::Float3, MakeVal(T::Float3, { 0.0f, 0.0f, 1.0f })));
+
+        doc.Connections = {
+            // Radial coordinates
+            { { 1, "value" }, { 12, "a" } }, { { 6, "value" }, { 12, "b" } },
+            { { 12, "result" }, { 13, "x" } },
+            { { 7, "value" }, { 15, "a" } }, { { 14, "value" }, { 15, "b" } },
+            { { 13, "result" }, { 16, "a" } }, { { 15, "result" }, { 16, "b" } },
+            { { 16, "result" }, { 17, "x" } },
+            // Iris mask
+            { { 18, "value" }, { 20, "min" } }, { { 19, "value" }, { 20, "max" } }, { { 16, "result" }, { 20, "x" } },
+            { { 20, "result" }, { 21, "x" } },
+            // Cornea dome height
+            { { 17, "result" }, { 22, "a" } }, { { 17, "result" }, { 22, "b" } },
+            { { 22, "result" }, { 23, "x" } },
+            { { 23, "result" }, { 25, "a" } }, { { 24, "value" }, { 25, "b" } },
+            { { 25, "result" }, { 26, "x" } },
+            { { 26, "result" }, { 27, "a" } }, { { 9, "value" }, { 27, "b" } },
+            { { 27, "result" }, { 28, "a" } }, { { 21, "result" }, { 28, "b" } },
+            // TBN & tangent view
+            { { 3, "value" }, { 29, "x" } },
+            { { 4, "value" }, { 30, "x" } },
+            { { 2, "value" }, { 31, "x" } },
+            { { 29, "result" }, { 32, "a" } }, { { 30, "result" }, { 32, "b" } },
+            { { 32, "result" }, { 33, "a" } }, { { 5, "value" }, { 33, "b" } },
+            { { 31, "result" }, { 34, "a" } }, { { 30, "result" }, { 34, "b" } },
+            { { 31, "result" }, { 35, "a" } }, { { 33, "result" }, { 35, "b" } },
+            { { 31, "result" }, { 36, "a" } }, { { 29, "result" }, { 36, "b" } },
+            { { 36, "result" }, { 38, "x" } }, { { 37, "value" }, { 38, "min" } }, { { 19, "value" }, { 38, "max" } },
+            // Snell refraction
+            { { 8, "value" }, { 39, "a" } }, { { 19, "value" }, { 39, "b" } },
+            { { 19, "value" }, { 40, "a" } }, { { 39, "result" }, { 40, "b" } },
+            { { 40, "result" }, { 41, "a" } }, { { 40, "result" }, { 41, "b" } },
+            { { 38, "result" }, { 42, "a" } }, { { 38, "result" }, { 42, "b" } },
+            { { 42, "result" }, { 43, "x" } },
+            { { 41, "result" }, { 44, "a" } }, { { 43, "result" }, { 44, "b" } },
+            { { 44, "result" }, { 46, "a" } }, { { 45, "value" }, { 46, "b" } },
+            { { 46, "result" }, { 47, "x" } },
+            { { 47, "result" }, { 48, "x" } },
+            { { 40, "result" }, { 49, "a" } }, { { 28, "result" }, { 49, "b" } },
+            { { 49, "result" }, { 50, "a" } }, { { 48, "result" }, { 50, "b" } },
+            { { 34, "result" }, { 51, "r" } }, { { 35, "result" }, { 51, "g" } },
+            { { 51, "rg" }, { 52, "a" } }, { { 50, "result" }, { 52, "b" } },
+            { { 1, "value" }, { 53, "a" } }, { { 52, "result" }, { 53, "b" } },
+            // Limbus darkening
+            { { 54, "value" }, { 56, "min" } }, { { 55, "value" }, { 56, "max" } }, { { 17, "result" }, { 56, "x" } },
+            { { 56, "result" }, { 57, "a" } }, { { 21, "result" }, { 57, "b" } },
+            { { 10, "value" }, { 58, "x" } },
+            { { 58, "result" }, { 59, "a" } }, { { 57, "result" }, { 59, "b" } },
+            { { 59, "result" }, { 60, "x" } },
+            // Concave iris normal
+            { { 11, "value" }, { 61, "a" } }, { { 21, "result" }, { 61, "b" } },
+            { { 61, "result" }, { 63, "a" } }, { { 62, "value" }, { 63, "b" } },
+            { { 12, "result" }, { 64, "a" } }, { { 15, "result" }, { 64, "b" } },
+            { { 64, "result" }, { 65, "a" } }, { { 63, "result" }, { 65, "b" } },
+            { { 65, "result" }, { 66, "in" } },
+            { { 66, "r" }, { 67, "r" } }, { { 66, "g" }, { 67, "g" } }, { { 19, "value" }, { 67, "b" } },
+            { { 67, "rgb" }, { 68, "x" } },
+            // Outputs
+            { { 53, "result" }, { 69, "value" } },
+            { { 21, "result" }, { 70, "value" } },
+            { { 60, "result" }, { 71, "value" } },
+            { { 28, "result" }, { 72, "value" } },
+            { { 68, "result" }, { 73, "value" } }
+        };
+        return doc;
+    }
+
     const std::unordered_map<std::string, MaterialFunctionDocument>& BuiltinFunctionMap() {
         static const std::unordered_map<std::string, MaterialFunctionDocument> map = [] {
             std::unordered_map<std::string, MaterialFunctionDocument> m;
@@ -779,6 +961,15 @@ namespace {
             m.emplace("builtin://functions/MF_MacroVariation", BuildMF_MacroVariation());
             m.emplace("builtin://functions/MF_DetailTexturing", BuildMF_DetailTexturing());
             m.emplace("builtin://functions/MF_ParallaxOcclusion", BuildMF_ParallaxOcclusion());
+            return m;
+        }();
+        return map;
+    }
+
+    const std::unordered_map<std::string, MaterialFunctionDocument>& ExtendedBuiltinFunctionMap() {
+        static const std::unordered_map<std::string, MaterialFunctionDocument> map = [] {
+            std::unordered_map<std::string, MaterialFunctionDocument> m;
+            m.emplace(MaterialFunctionRegistry::kEyeRefraction, BuildMF_EyeRefraction());
             return m;
         }();
         return map;
@@ -1333,12 +1524,24 @@ namespace {
         }
         const auto& m = BuiltinFunctionMap();
         auto it = m.find(lookupKey);
-        return (it != m.end()) ? &it->second : nullptr;
+        if (it != m.end()) return &it->second;
+        const auto& ext = ExtendedBuiltinFunctionMap();
+        auto extIt = ext.find(lookupKey);
+        return (extIt != ext.end()) ? &extIt->second : nullptr;
     }
 
     std::vector<std::string> MaterialFunctionRegistry::ListBuiltinPaths() {
         std::vector<std::string> paths;
         for (const auto& [k, _] : BuiltinFunctionMap()) {
+            paths.push_back(k);
+        }
+        std::sort(paths.begin(), paths.end());
+        return paths;
+    }
+
+    std::vector<std::string> MaterialFunctionRegistry::ListAllBuiltinPaths() {
+        std::vector<std::string> paths = ListBuiltinPaths();
+        for (const auto& [k, _] : ExtendedBuiltinFunctionMap()) {
             paths.push_back(k);
         }
         std::sort(paths.begin(), paths.end());

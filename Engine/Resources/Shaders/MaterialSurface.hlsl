@@ -575,6 +575,9 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
         discard;
     }
     float3 normal = KiteEvaluateWorldNormalFromTBN(input.Normal, input.Tangent, surface.Normal);
+    if (surface.ShadingModelID == 7u) {
+        surface.IrisNormal = KiteEvaluateWorldNormalFromTBN(input.Normal, input.Tangent, surface.IrisNormal);
+    }
     if (effectiveSurfaceType < 2u) {
         float3 geomN = KiteSafeNormal(input.Normal, float3(0.0, 1.0, 0.0));
         KiteApplyDecalDBuffer(int2(input.Position.xy), geomN, surface.BaseColor, normal, surface.Roughness, surface.Metallic);

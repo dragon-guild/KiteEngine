@@ -200,6 +200,9 @@ struct MaterialSurface {
     float PixelDepthOffset;
     uint ShadingModelID;
     uint SubsurfaceProfileIndex;
+    float3 IrisNormal;
+    float IrisMask;
+    float IrisDistance;
 };
 
 static float3 g_KiteGraphWorldNormal = float3(0.0, 1.0, 0.0);
@@ -893,7 +896,8 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
                 : uint(clamp(round(mat.SheenAndSSS.x), 0.0, 63.0));
             gb3 = float4(float(profIdx), saturate(surf.Opacity), 0.5, clamp(surf.Thickness, 0.0, 1.0));
         } else if (shadingModelID == KITE_VIS_SHADING_MODEL_EYE) {
-            gb3 = float4(KiteOctEncodeNormal(N), 1.0, 0.25);
+            float3 irisNWS = KiteEvaluateWorldNormalFromTBN(nrmWS, tangentWS, surf.IrisNormal);
+            gb3 = float4(KiteOctEncodeNormal(irisNWS), saturate(surf.IrisMask), max(surf.IrisDistance, 0.0));
         } else if (shadingModelID == KITE_VIS_SHADING_MODEL_HAIR) {
             gb3 = float4(KiteEncodeAnisoTangentAngle(N, tangent), 0.5, 0.25, saturate(graphSpecular));
         } else if (graphMicroShadow <= 1e-4) {

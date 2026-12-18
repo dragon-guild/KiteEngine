@@ -93,6 +93,9 @@ struct MaterialSurface {
     float PixelDepthOffset;
     uint ShadingModelID;
     uint SubsurfaceProfileIndex;
+    float3 IrisNormal;
+    float IrisMask;
+    float IrisDistance;
 };
 
 struct ForwardSurfaceEval {
@@ -353,6 +356,10 @@ struct KiteLocalLightEvalContext {
     float3 SkinTransBase;
     float  SkinNormalScale;
     float  SkinScatterG;
+    float3 DiffN;
+    bool   IsEye;
+    float  EyeIrisMask;
+    float  EyeIrisDistance;
 #ifdef KITE_VSM_ENABLED
     float3 VSMdPdx;
     float3 VSMdPdy;
@@ -496,8 +503,7 @@ void KiteAccumulatePointOrDir(
     }
 
     float NdotL = max(dot(ctx.N, L), 0.0);
-    float pWrap = 0.0;
-    float NdotL_Diff = saturate((dot(ctx.N, L) + pWrap) / ((1.0 + pWrap) * (1.0 + pWrap)));
+    float NdotL_Diff = max(dot(ctx.DiffN, L), 0.0);
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
     if (ctx.HasSSS)
         diffLo += EvaluateDirectSubsurfaceDiffuse(ctx.N, ctx.V, L, ctx.Metallic, ctx.SSSTint, ctx.SSSGain) * radiance;
@@ -511,7 +517,7 @@ void KiteAccumulatePointOrDir(
     float3 H = KiteSafeNormal(ctx.V + L, ctx.N);
 #if defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) && (KITE_VIS_SIMPLE_PBR_FAST_PATH != 0)
     float  NDF = DistributionGGX(ctx.N, H, ctx.Roughness);
-    float  G   = GeometrySmithCorrelatedGGX(ctx.NdotV, NdotL, ctx.Roughness);
+    float  G   = GeometrySmithCorrelatedGGX(ctx.NdotV, max(NdotL, 0.001), ctx.Roughness);
 #else
     float  NDF = MaterialDistribution(ctx.N, H, ctx.Tangent, ctx.Bitangent, ctx.Roughness, ctx.Anisotropy);
     float  G   = MaterialGeometry(ctx.N, ctx.V, L, ctx.Tangent, ctx.Bitangent, ctx.Roughness, ctx.Anisotropy);
@@ -520,7 +526,7 @@ void KiteAccumulatePointOrDir(
 
     float3 numerator   = NDF * G * F;
     float  denominator = BRDF_SPECULAR_DENOMINATOR_SCALE * ctx.NdotV * max(NdotL, 0.001) + 0.0001;
-    float3 specular    = numerator / denominator * ctx.SpecularToggle * ctx.GGXEnergyComp;
+    float3 specular    = (NdotL > 0.0) ? (numerator / denominator * ctx.SpecularToggle * ctx.GGXEnergyComp) : float3(0.0, 0.0, 0.0);
 
     float3 kS = F;
     float3 kD = (float3(1.0, 1.0, 1.0) - kS) * (1.0 - ctx.Metallic);
@@ -529,6 +535,9 @@ void KiteAccumulatePointOrDir(
     float3 pointDiff = diffuse * NdotL_Diff;
     float3 pointSpec = specular * NdotL;
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
+    if (ctx.IsEye && NdotL_Diff > 0.0) {
+        pointDiff *= KiteEvaluateEyeCausticFactor(ctx.N, ctx.DiffN, L, ctx.EyeIrisMask, ctx.EyeIrisDistance);
+    }
     [branch] if (ctx.IsSubsurfaceProfile) {
         pointSpec = KiteEvaluateSkinDualLobeDirectSpec(
             ctx.N, ctx.V, L, ctx.F0,
@@ -538,9 +547,10 @@ void KiteAccumulatePointOrDir(
     ApplyClearcoatSplit(pointDiff, pointSpec, ctx.N, ctx.V, L, NdotL, ctx.CoatStrength, ctx.CoatRoughness, ctx.SpecularToggle, ctx.CoatEnergyComp, ctx.CoatReflectance);
     ApplyCharlieSheenDirectSplit(pointDiff, pointSpec, ctx.N, H, NdotL, ctx.NdotV, ctx.SheenColor, ctx.SheenRoughness, ctx.SpecularToggle);
 #endif
-    float pointMicroShadow = KiteComputeMicroShadowing(ctx.AO, NdotL, ctx.MicroShadowStrength);
-    diffLo += pointDiff * (radiance * pointMicroShadow);
-    specLo += pointSpec * (radiance * pointMicroShadow);
+    float pointDiffMicro = KiteComputeMicroShadowing(ctx.AO, NdotL_Diff, ctx.MicroShadowStrength);
+    float pointSpecMicro = KiteComputeMicroShadowing(ctx.AO, NdotL, ctx.MicroShadowStrength);
+    diffLo += pointDiff * (radiance * pointDiffMicro);
+    specLo += pointSpec * (radiance * pointSpecMicro);
 }
 
 void KiteAccumulateSpotLight(
@@ -565,6 +575,7 @@ void KiteAccumulateSpotLight(
 
     float3 L = lightVec / dist;
     float NdotL = max(dot(ctx.N, L), 0.0);
+    float NdotL_Diff = max(dot(ctx.DiffN, L), 0.0);
 
     float3 spotDir = normalize(dirAndIntensity.xyz);
     float cosTheta = dot(-L, spotDir);
@@ -614,12 +625,12 @@ void KiteAccumulateSpotLight(
     if (ctx.IsTwoSidedFoliage)
         diffLo += KiteEvaluateTwoSidedFoliageTransmission(ctx.N, ctx.V, L, ctx.FoliageTint) * radiance;
 #endif
-    if (NdotL <= 0.0) return;
+    if (NdotL <= 0.0 && NdotL_Diff <= 0.0) return;
 
     float3 H = KiteSafeNormal(ctx.V + L, ctx.N);
 #if defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) && (KITE_VIS_SIMPLE_PBR_FAST_PATH != 0)
     float  NDF = DistributionGGX(ctx.N, H, ctx.Roughness);
-    float  G   = GeometrySmithCorrelatedGGX(ctx.NdotV, NdotL, ctx.Roughness);
+    float  G   = GeometrySmithCorrelatedGGX(ctx.NdotV, max(NdotL, 0.001), ctx.Roughness);
 #else
     float  NDF = MaterialDistribution(ctx.N, H, ctx.Tangent, ctx.Bitangent, ctx.Roughness, ctx.Anisotropy);
     float  G   = MaterialGeometry(ctx.N, ctx.V, L, ctx.Tangent, ctx.Bitangent, ctx.Roughness, ctx.Anisotropy);
@@ -628,15 +639,18 @@ void KiteAccumulateSpotLight(
 
     float3 numerator   = NDF * G * F;
     float  denominator = BRDF_SPECULAR_DENOMINATOR_SCALE * ctx.NdotV * max(NdotL, 0.001) + 0.0001;
-    float3 specular    = numerator / denominator * ctx.SpecularToggle * ctx.GGXEnergyComp;
+    float3 specular    = (NdotL > 0.0) ? (numerator / denominator * ctx.SpecularToggle * ctx.GGXEnergyComp) : float3(0.0, 0.0, 0.0);
 
     float3 kS = F;
     float3 kD = (float3(1.0, 1.0, 1.0) - kS) * (1.0 - ctx.Metallic);
     float3 diffuse = kD * ctx.Albedo * BRDF_DIFFUSE_NORMALIZATION;
 
-    float3 spotDiff = diffuse * NdotL;
+    float3 spotDiff = diffuse * NdotL_Diff;
     float3 spotSpec = specular * NdotL;
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
+    if (ctx.IsEye && NdotL_Diff > 0.0) {
+        spotDiff *= KiteEvaluateEyeCausticFactor(ctx.N, ctx.DiffN, L, ctx.EyeIrisMask, ctx.EyeIrisDistance);
+    }
     [branch] if (ctx.IsSubsurfaceProfile) {
         spotSpec = KiteEvaluateSkinDualLobeDirectSpec(
             ctx.N, ctx.V, L, ctx.F0,
@@ -646,9 +660,10 @@ void KiteAccumulateSpotLight(
     ApplyClearcoatSplit(spotDiff, spotSpec, ctx.N, ctx.V, L, NdotL, ctx.CoatStrength, ctx.CoatRoughness, ctx.SpecularToggle, ctx.CoatEnergyComp, ctx.CoatReflectance);
     ApplyCharlieSheenDirectSplit(spotDiff, spotSpec, ctx.N, H, NdotL, ctx.NdotV, ctx.SheenColor, ctx.SheenRoughness, ctx.SpecularToggle);
 #endif
-    float spotMicroShadow = KiteComputeMicroShadowing(ctx.AO, NdotL, ctx.MicroShadowStrength);
-    diffLo += spotDiff * (radiance * spotMicroShadow);
-    specLo += spotSpec * (radiance * spotMicroShadow);
+    float spotDiffMicro = KiteComputeMicroShadowing(ctx.AO, NdotL_Diff, ctx.MicroShadowStrength);
+    float spotSpecMicro = KiteComputeMicroShadowing(ctx.AO, NdotL, ctx.MicroShadowStrength);
+    diffLo += spotDiff * (radiance * spotDiffMicro);
+    specLo += spotSpec * (radiance * spotSpecMicro);
 }
 
 void KiteAccumulateRectLight(
@@ -855,12 +870,24 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         coatStrength = 0.0;
         sheenRoughnessEff = -1.0;
         isTwoSidedFoliage = true;
-    } else if (surface.ShadingModelID == 6u) {
+    } else if (surface.ShadingModelID == 6u || surface.ShadingModelID == 7u) {
         coatStrength = 0.0;
         sheenRoughnessEff = -1.0;
         isTwoSidedFoliage = false;
     }
     const bool isSubsurfaceProfile = (input.IsOpaqueSurface && surface.ShadingModelID == 6u);
+    const bool isEye = (input.IsOpaqueSurface && surface.ShadingModelID == 7u);
+    float3 diffN = N;
+    float eyeIrisMask = 0.0;
+    float eyeIrisDistance = 0.0;
+#if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
+    if (isEye) {
+        eyeIrisMask = saturate(surface.IrisMask);
+        eyeIrisDistance = max(surface.IrisDistance, 0.0);
+        float3 irisN = KiteSafeNormal(surface.IrisNormal, N);
+        diffN = KiteSafeNormal(lerp(N, irisN, eyeIrisMask), N);
+    }
+#endif
     float skinR0 = roughness;
     float skinR1 = roughness;
     float skinLobeMix = 0.0;
@@ -957,8 +984,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     }
 
     float NdotL_Sun = max(dot(N, sunDir), 0.0);
-    float sunWrap = 0.0;
-    float NdotL_Sun_Diff = saturate((dot(N, sunDir) + sunWrap) / ((1.0 + sunWrap) * (1.0 + sunWrap)));
+    float NdotL_Sun_Diff = max(dot(diffN, sunDir), 0.0);
 
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
     if (sunChannelMatch && hasSSS)
@@ -974,7 +1000,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         float sunConvolvedRoughness = sqrt(saturate(roughness * roughness + sunAngularRadius * sunAngularRadius));
 #if defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) && (KITE_VIS_SIMPLE_PBR_FAST_PATH != 0)
         float  NDF = DistributionGGX(N, H, sunConvolvedRoughness);
-        float  G   = GeometrySmithCorrelatedGGX(NdotV, NdotL_Sun, sunConvolvedRoughness);
+        float  G   = GeometrySmithCorrelatedGGX(NdotV, max(NdotL_Sun, 0.001), sunConvolvedRoughness);
 #else
         float  NDF = MaterialDistribution(N, H, tangent, bitangent, sunConvolvedRoughness, anisotropy);
         float  G   = MaterialGeometry(N, V, sunDir, tangent, bitangent, sunConvolvedRoughness, anisotropy);
@@ -983,7 +1009,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
 
         float3 numerator   = NDF * G * F;
         float  denominator = BRDF_SPECULAR_DENOMINATOR_SCALE * NdotV * max(NdotL_Sun, 0.001) + 0.0001;
-        float3 specular    = numerator / denominator * specularToggle * ggxEnergyCompensation;
+        float3 specular    = (NdotL_Sun > 0.0) ? (numerator / denominator * specularToggle * ggxEnergyCompensation) : float3(0.0, 0.0, 0.0);
 
         float3 kS = F;
         float3 kD = (float3(1.0, 1.0, 1.0) - kS) * (1.0 - metallic);
@@ -992,6 +1018,9 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         float3 sunDiff = diffuse * NdotL_Sun_Diff;
         float3 sunSpec = specular * NdotL_Sun;
 #if !defined(KITE_VIS_SIMPLE_PBR_FAST_PATH) || (KITE_VIS_SIMPLE_PBR_FAST_PATH == 0)
+        if (isEye && NdotL_Sun_Diff > 0.0) {
+            sunDiff *= KiteEvaluateEyeCausticFactor(N, diffN, sunDir, eyeIrisMask, eyeIrisDistance);
+        }
         [branch] if (isSubsurfaceProfile) {
             sunSpec = KiteEvaluateSkinDualLobeDirectSpec(
                 N, V, sunDir, F0, skinR0, skinR1, skinLobeMix, skinComp0, skinComp1, specularToggle);
@@ -999,9 +1028,10 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         ApplyClearcoatSplit(sunDiff, sunSpec, N, V, sunDir, NdotL_Sun, coatStrength, coatRoughness, specularToggle, coatEnergyComp, coatReflectance);
         ApplyCharlieSheenDirectSplit(sunDiff, sunSpec, N, H, NdotL_Sun, NdotV, surface.SheenColor, sheenRoughnessEff, specularToggle);
 #endif
-        float sunMicroShadow = KiteComputeMicroShadowing(ao, NdotL_Sun, effMicroShadowStrength);
-        diffLo += sunDiff * (sunRadiance * sunMicroShadow);
-        specLo += sunSpec * (sunRadiance * sunMicroShadow);
+        float sunDiffMicro = KiteComputeMicroShadowing(ao, NdotL_Sun_Diff, effMicroShadowStrength);
+        float sunSpecMicro = KiteComputeMicroShadowing(ao, NdotL_Sun, effMicroShadowStrength);
+        diffLo += sunDiff * (sunRadiance * sunDiffMicro);
+        specLo += sunSpec * (sunRadiance * sunSpecMicro);
     }
 
     // 7/8/8b. Local Lights (Clustered Forward+ space3 when active; legacy fixed arrays otherwise)
@@ -1045,6 +1075,10 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     localCtx.SkinTransBase = skinTransBase;
     localCtx.SkinNormalScale = skinNormalScale;
     localCtx.SkinScatterG = skinScatterG;
+    localCtx.DiffN = diffN;
+    localCtx.IsEye = isEye;
+    localCtx.EyeIrisMask = eyeIrisMask;
+    localCtx.EyeIrisDistance = eyeIrisDistance;
 #ifdef KITE_VSM_ENABLED
     localCtx.VSMdPdx = vsmDPdx;
     localCtx.VSMdPdy = vsmDPdy;
@@ -1174,7 +1208,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float4 ddgiSample = float4(0.0, 0.0, 0.0, 0.0);
     float3 ddgiDiffuse = float3(0.0, 0.0, 0.0);
     if (metallic < 0.9999) {
-        ddgiSample = DDGISampleVolumeIrradiance(u_DDGIIrradiance, u_DDGIDistance, u_EnvironmentSampler, input.WorldPos, N, V);
+        ddgiSample = DDGISampleVolumeIrradiance(u_DDGIIrradiance, u_DDGIDistance, u_EnvironmentSampler, input.WorldPos, diffN, V);
         ddgiDiffuse = ddgiSample.rgb * albedo.rgb * ambientKD;
     }
 
@@ -1184,7 +1218,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         if (metallic < 0.9999) {
             ddgiDiffuse = ddgiSample.rgb * albedo.rgb * iblKD;
         }
-        float3 irradiance = u_IrradianceMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(N), 0.0).rgb;
+        float3 irradiance = u_IrradianceMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(diffN), 0.0).rgb;
         diffuseAmbient = lerp(irradiance * albedo.rgb * iblKD * envIntensity, ddgiDiffuse, ddgiSample.a);
 
         float3 skyPrefilter = u_PrefilterMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(R), roughness * MAX_REFLECTION_LOD).rgb * envIntensity;

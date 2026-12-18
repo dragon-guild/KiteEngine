@@ -312,8 +312,10 @@ void EvaluateDeferredPixel(uint2 pixelCoord, uint width, uint height) {
             resolvedAlpha = sss.Opacity;
         } else if (shadingModelID == KITE_VIS_SHADING_MODEL_EYE) {
             KiteEyePayload eye = KiteUnpackEyeGBuffer3(g_GBuffer3.Load(int3(px, 0)));
-            // S13 adds cornea refraction and separate iris diffuse lighting atop GBuffer3 payload.
-            surface.Specular = lerp(surface.Specular, 0.75, eye.IrisMask);
+            surface.ShadingModelID = KITE_VIS_SHADING_MODEL_EYE;
+            surface.IrisNormal = KiteOctDecodeNormal(eye.IrisNormalOct);
+            surface.IrisMask = eye.IrisMask;
+            surface.IrisDistance = eye.IrisDistance;
         } else if (shadingModelID == KITE_VIS_SHADING_MODEL_HAIR) {
             KiteHairPayload hair = KiteUnpackHairGBuffer3(g_GBuffer3.Load(int3(px, 0)));
             bool negBitangent = (gbFlags & KITE_VIS_GBUFFER_FLAG_ANISO_SIGN_NEG) != 0u;

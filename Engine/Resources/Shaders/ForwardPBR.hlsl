@@ -714,6 +714,11 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
         surface.SubsurfaceProfileIndex = (u_MaterialFlags.y >> 8u) & 0x3Fu;
         surface.Thickness = max(u_Refraction.z, 0.0);
         albedo.a = saturate(float((u_MaterialFlags.y >> 24u) & 0xFFu) / 255.0);
+    } else if (((u_MaterialFlags.y >> 16u) & 0x1Fu) == 7u) {
+        surface.ShadingModelID = 7u;
+        surface.IrisNormal = N;
+        surface.IrisMask = 1.0;
+        surface.IrisDistance = 0.25;
     }
 
     float3 dPdx = ddx(input.WorldPos);

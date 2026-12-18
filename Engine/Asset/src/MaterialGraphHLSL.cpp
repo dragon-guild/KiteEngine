@@ -98,6 +98,9 @@ namespace {
             "    float  DisplacementMagnitude;\n"
             "    float  DisplacementCenter;\n"
             "    float  PixelDepthOffset;\n"
+            "    float3 IrisNormal;\n"
+            "    float  IrisMask;\n"
+            "    float  IrisDistance;\n"
             "};\n"
             "KiteMaterialAttributes KiteDefaultMaterialAttributes() {\n"
             "    KiteMaterialAttributes a;\n"
@@ -129,6 +132,9 @@ namespace {
             "    a.DisplacementMagnitude = 0.0;\n"
             "    a.DisplacementCenter = 0.5;\n"
             "    a.PixelDepthOffset = 0.0;\n"
+            "    a.IrisNormal = float3(0.0, 0.0, 1.0);\n"
+            "    a.IrisMask = 1.0;\n"
+            "    a.IrisDistance = 0.25;\n"
             "    return a;\n"
             "}\n"
             "#endif\n";
@@ -1514,7 +1520,7 @@ namespace {
                     "SheenColor", "SheenRoughness", "SubsurfaceColor", "SubsurfaceRadius",
                     "AbsorptionColor", "IOR", "Dispersion",
                     "Opacity", "RefractionStrength", "Thickness", "RefractionTint",
-                    "PixelDepthOffset"
+                    "PixelDepthOffset", "IrisNormal", "IrisMask", "IrisDistance"
                 };
                 const bool hasMatAttr = emission.Surface.contains("MaterialAttributes") &&
                     (emission.Surface.size() == 1u || (emission.Surface.size() == 2u && emission.Surface.contains("ShadingModel")));
@@ -1527,15 +1533,23 @@ namespace {
 
                     const std::string attrSym = "mg_surface_attr";
                     function << "    KiteMaterialAttributes " << attrSym << " = " << emission.Surface.at("MaterialAttributes") << ";\n";
-                    function << "    MaterialSurface surface;\n";
+                    function << "    MaterialSurface surface = (MaterialSurface)0;\n";
                     function << "    surface.SurfaceType = " << surfaceTypeId << "u;\n";
                     function << "    surface.FeatureFlags = 768u; surface.SpecularAAStrength = 0.0;\n";
-                    function << "    surface.ShadingModelID = " << (ir.ShadingModel == "SubsurfaceProfile" ? 6u : 0u) << "u;\n";
+                    const uint32_t initialShadingModelId =
+                        (ir.ShadingModel == "SubsurfaceProfile") ? 6u : ((ir.ShadingModel == "Eye") ? 7u : 0u);
+                    const bool usesEyeShading = (ir.ShadingModel == "Eye") ||
+                        (ir.ShadingModel == "FromExpression" &&
+                         std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Eye") != ir.ShadingModels.end());
+                    function << "    surface.ShadingModelID = " << initialShadingModelId << "u;\n";
                     function << "    surface.SubsurfaceProfileIndex = 0u;\n";
                     for (const auto& field : requiredFields) {
                         function << "    surface." << field << " = " << attrSym << "." << field << ";\n";
                     }
                     for (const auto& field : optionalFields) {
+                        if (!usesEyeShading && (field == "IrisNormal" || field == "IrisMask" || field == "IrisDistance")) {
+                            continue;
+                        }
                         function << "    surface." << field << " = " << attrSym << "." << field << ";\n";
                     }
                     function << "    if (surface.SheenRoughness >= 0.0 && any(surface.SheenColor > 0.0)) surface.FeatureFlags |= 1u;\n"
@@ -1617,7 +1631,7 @@ namespace {
                 else if (isTransparent) surfaceTypeId = 2u;
                 else if (ir.SurfaceType == "Additive") surfaceTypeId = 3u;
 
-                function << "    MaterialSurface surface;\n";
+                function << "    MaterialSurface surface = (MaterialSurface)0;\n";
                 function << "    surface.Opacity = 1.0; surface.RefractionStrength = 0.0; surface.Thickness = 0.1;\n";
                 function << "    surface.RefractionTint = float3(1.0, 1.0, 1.0); surface.SurfaceType = " << surfaceTypeId << "u;\n";
                 function << "    surface.Clearcoat = 0.0; surface.ClearcoatRoughness = 0.04;\n";
@@ -1627,14 +1641,27 @@ namespace {
                 function << "    surface.AbsorptionColor = float3(0.0, 0.0, 0.0); surface.IOR = 1.5; surface.Dispersion = 0.0; surface.FeatureFlags = 0u;\n";
                 function << "    surface.Specular = 0.5; surface.MicroShadowStrength = 0.0;\n";
                 function << "    surface.PixelDepthOffset = 0.0;\n";
-                function << "    surface.ShadingModelID = " << (ir.ShadingModel == "SubsurfaceProfile" ? 6u : 0u) << "u;\n";
+                const uint32_t initialShadingModelId =
+                    (ir.ShadingModel == "SubsurfaceProfile") ? 6u : ((ir.ShadingModel == "Eye") ? 7u : 0u);
+                const bool usesEyeShading = (ir.ShadingModel == "Eye") ||
+                    (ir.ShadingModel == "FromExpression" &&
+                     std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Eye") != ir.ShadingModels.end());
+                function << "    surface.ShadingModelID = " << initialShadingModelId << "u;\n";
                 function << "    surface.SubsurfaceProfileIndex = 0u;\n";
+                if (usesEyeShading) {
+                    function << "    surface.IrisNormal = float3(0.0, 0.0, 1.0);\n";
+                    function << "    surface.IrisMask = " << (ir.ShadingModel == "Eye" ? "1.0" : "0.0") << ";\n";
+                    function << "    surface.IrisDistance = 0.25;\n";
+                }
                 for (const auto& field : requiredFields) {
                     const auto expression = emission.Surface.find(field);
                     if (expression == emission.Surface.end() || expression->second.empty()) Fail("MG_HLSL_SURFACE", "Missing surface field", node.ID, field);
                     function << "    surface." << field << " = " << expression->second << ";\n";
                 }
                 for (const auto& field : optionalFields) {
+                    if (!usesEyeShading && (field == "IrisNormal" || field == "IrisMask" || field == "IrisDistance")) {
+                        continue;
+                    }
                     const auto expression = emission.Surface.find(field);
                     if (expression != emission.Surface.end()) {
                         function << "    surface." << field << " = " << expression->second << ";\n";

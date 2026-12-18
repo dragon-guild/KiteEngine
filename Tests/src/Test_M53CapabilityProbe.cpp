@@ -290,25 +290,25 @@ namespace {
             });
         }
 
-        // 11. Shading models (Eye, Hair, ThinTranslucent, SingleLayerWater; FromExpression in S11, SubsurfaceProfile in S12)
+        // 11. Shading models (Eye, Hair, ThinTranslucent, SingleLayerWater; FromExpression in S11, SubsurfaceProfile in S12, Eye in S13)
         {
-            const bool implementedS11S12 =
+            const bool implementedS11S13 =
                 (StringToMaterialShadingModel("FromExpression") == MaterialShadingModel::FromExpression) &&
-                (StringToMaterialShadingModel("SubsurfaceProfile") == MaterialShadingModel::SubsurfaceProfile);
+                (StringToMaterialShadingModel("SubsurfaceProfile") == MaterialShadingModel::SubsurfaceProfile) &&
+                (StringToMaterialShadingModel("Eye") == MaterialShadingModel::Eye);
             const bool remainingMissing =
-                (StringToMaterialShadingModel("Eye") == MaterialShadingModel::DefaultLit) &&
                 (StringToMaterialShadingModel("Hair") == MaterialShadingModel::DefaultLit) &&
                 (StringToMaterialShadingModel("ThinTranslucent") == MaterialShadingModel::DefaultLit) &&
                 (StringToMaterialShadingModel("SingleLayerWater") == MaterialShadingModel::DefaultLit);
-            const bool partialOk = implementedS11S12 && remainingMissing;
+            const bool partialOk = implementedS11S13 && remainingMissing;
             if (!partialOk) allValid = false;
             probes.push_back({
                 "shading_models_character_water_thin",
                 partialOk ? "partial" : "confirmed_gap",
-                "S13",
+                "S14",
                 partialOk
-                    ? "FromExpression (S11) and SubsurfaceProfile (S12) implemented; Eye, Hair, ThinTranslucent, SingleLayerWater remain pending for S13-S15"
-                    : "Shading model mapping drifted from expected S12 partial state"
+                    ? "FromExpression (S11), SubsurfaceProfile (S12), and Eye (S13) implemented; Hair, ThinTranslucent, SingleLayerWater remain pending for S14-S18"
+                    : "Shading model mapping drifted from expected S13 partial state"
             });
         }
 

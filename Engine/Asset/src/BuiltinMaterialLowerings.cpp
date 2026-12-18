@@ -629,12 +629,14 @@ namespace {
             "Clearcoat", "ClearcoatRoughness", "SubsurfaceColor", "SubsurfaceRadius",
             "Anisotropy", "AnisotropyRotation", "SheenColor", "SheenRoughness",
             "AbsorptionColor", "IOR", "Dispersion", "RefractionStrength", "Thickness",
-            "RefractionTint", "MicroShadowStrength", "WorldPositionOffset",
+            "RefractionTint", "MicroShadowStrength", "IrisMask", "IrisDistance", "WorldPositionOffset",
             "Displacement", "DisplacementMagnitude", "DisplacementCenter", "PixelDepthOffset"
         };
         for (const char* f : kLerpFields) {
             ss << "    " << p << "." << f << " = lerp(" << aVar << "." << f << ", " << bVar << "." << f << ", " << wVar << ");\n";
         }
+        ss << "    " << p << ".IrisNormal = KiteSafeNormal(lerp(" << aVar << ".IrisNormal, " << bVar << ".IrisNormal, " << wVar
+           << "), float3(0.0, 0.0, 1.0));\n";
         if (useRNM) {
             const std::string tVar = p + "_nt", uVar = p + "_nu", rnmVar = p + "_nrnm";
             ss << "    float3 " << tVar << " = " << aVar << ".Normal + float3(0.0, 0.0, 1.0);\n"
