@@ -229,8 +229,8 @@ Entities:
       IsGrounded: true
       VerticalVelocity: 0.000000
     CharacterControllerComponent:
-      WalkSpeed: 2.400000
-      RunSpeed: 5.400000
+      WalkSpeed: 1.0000
+      RunSpeed: 3.000000
       JumpSpeed: 6.000000
       TurnSmoothing: 10.000000
       OrientRotationToMovement: true
