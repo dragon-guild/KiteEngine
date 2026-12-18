@@ -184,8 +184,15 @@ namespace Kite {
         ResolvedSkeletalLODView ResolveLODLevel(uint32_t requestedLOD, const BoneLODPlan* activeBoneLODPlan = nullptr) const;
 
     private:
+        struct CachedLODValidation {
+            bool Valid = false;
+            std::string Error;
+        };
+
         explicit SkeletalMesh(SkeletalMeshData validatedData);
         SkeletalMeshData m_Data;
+        uint32_t m_BaseMaxReferencedJoint = 0u;
+        std::vector<CachedLODValidation> m_LODValidations;
     };
 
 }

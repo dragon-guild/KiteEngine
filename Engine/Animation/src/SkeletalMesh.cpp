@@ -342,6 +342,16 @@ namespace Kite {
 
     SkeletalMesh::SkeletalMesh(SkeletalMeshData validatedData)
         : m_Data(std::move(validatedData)) {
+        m_BaseMaxReferencedJoint = SkeletalMeshLODBuilder::ComputeMaxReferencedJoint(m_Data.Vertices);
+        if (m_Data.LODChain && !m_Data.LODChain->Levels.empty()) {
+            m_LODValidations.resize(m_Data.LODChain->Levels.size());
+            for (size_t i = 0; i < m_Data.LODChain->Levels.size(); ++i) {
+                std::string err;
+                const bool ok = SkeletalMeshLODBuilder::ValidateLevel(
+                    m_Data.LODChain->Levels[i], m_Data.SkeletonRef.get(), m_Data.MaterialSlots.size(), &err);
+                m_LODValidations[i] = { ok, std::move(err) };
+            }
+        }
     }
 
     uint32_t SkeletalMesh::GetLODCount() const {
@@ -358,7 +368,7 @@ namespace Kite {
         baseView.FellBackToBase = false;
         baseView.CompactPrefixPalette = false;
         baseView.ActiveBoneCount = static_cast<uint32_t>(GetBoneCount());
-        baseView.MaxReferencedJoint = SkeletalMeshLODBuilder::ComputeMaxReferencedJoint(m_Data.Vertices);
+        baseView.MaxReferencedJoint = m_BaseMaxReferencedJoint;
         baseView.BoneLODLayoutHash = 0ull;
         baseView.Vertices = m_Data.Vertices;
         baseView.Indices = m_Data.Indices;
@@ -388,12 +398,11 @@ namespace Kite {
         }
 
         const SkeletalMeshLODLevel& level = m_Data.LODChain->Levels[requestedLOD];
-        std::string valErr;
-        if (!SkeletalMeshLODBuilder::ValidateLevel(
-                level, m_Data.SkeletonRef.get(), m_Data.MaterialSlots.size(), &valErr)) {
+        if (requestedLOD < m_LODValidations.size() && !m_LODValidations[requestedLOD].Valid) {
             baseView.FellBackToBase = true;
             baseView.Diagnostic = "SKELETAL_LOD_FALLBACK_INCOMPATIBLE: LOD" +
-                std::to_string(requestedLOD) + " invalid (" + valErr + "); using base LOD0 representation";
+                std::to_string(requestedLOD) + " invalid (" + m_LODValidations[requestedLOD].Error +
+                "); using base LOD0 representation";
             return baseView;
         }
 

@@ -111,8 +111,26 @@ namespace Kite {
             if (!mesh || !RHI::RHIDevice::Get().CanCreateResources()) {
                 return nullptr;
             }
-            const ResolvedSkeletalLODView resolved = mesh->ResolveLODLevel(lodIndex);
             const uint64_t deviceEpoch = RHI::RHIDevice::Get().GetEpoch();
+            const SkinnedMeshCacheKey requestedKey{
+                reinterpret_cast<std::uintptr_t>(mesh.get()),
+                lodIndex,
+                deviceEpoch
+            };
+            {
+                std::lock_guard<std::mutex> lock(g_RHISkinnedMeshCacheMutex);
+                if (const auto hit = g_RHISkinnedMeshCache.find(requestedKey); hit != g_RHISkinnedMeshCache.end()) {
+                    if (!hit->second.Owner.expired() &&
+                        hit->second.DeviceEpoch == deviceEpoch &&
+                        hit->second.Mesh &&
+                        hit->second.Mesh->IsValid() &&
+                        hit->second.Mesh->GetDeviceEpoch() == deviceEpoch) {
+                        return hit->second.Mesh;
+                    }
+                }
+            }
+
+            const ResolvedSkeletalLODView resolved = mesh->ResolveLODLevel(lodIndex);
             const SkinnedMeshCacheKey key{
                 reinterpret_cast<std::uintptr_t>(mesh.get()),
                 resolved.SelectedLOD,
