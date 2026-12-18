@@ -4,12 +4,23 @@
 #include <Kite/UUID.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
+#include <mutex>
 #include <set>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace Kite {
 namespace {
+
+    struct MaterialFormatCacheEntry {
+        std::filesystem::file_time_type LastWriteTime{};
+        std::uintmax_t FileSize = 0;
+        MaterialAssetFormat Format = MaterialAssetFormat::Unknown;
+    };
+    std::mutex g_MaterialFormatCacheMutex;
+    std::unordered_map<std::string, MaterialFormatCacheEntry> g_MaterialFormatCache;
 
     bool Fail(MaterialGraphDiagnostic* error,
               std::string code,
@@ -349,9 +360,40 @@ namespace {
     }
 
     MaterialAssetFormat MaterialGraphSession::InspectMaterialAssetFile(const std::filesystem::path& path) {
+        std::error_code ecStatus;
+        const auto status = std::filesystem::status(path, ecStatus);
+        std::error_code ecTime;
+        std::error_code ecSize;
+        const bool isRegular = !ecStatus && std::filesystem::is_regular_file(status);
+        const auto mtime = isRegular ? std::filesystem::last_write_time(path, ecTime)
+                                     : std::filesystem::file_time_type{};
+        const auto fileSize = isRegular ? std::filesystem::file_size(path, ecSize) : 0u;
+        const bool canCache = isRegular && !ecTime && !ecSize;
+        std::string cacheKey;
+        if (canCache) {
+            cacheKey = path.lexically_normal().generic_string();
+            std::lock_guard<std::mutex> lock(g_MaterialFormatCacheMutex);
+            if (const auto hit = g_MaterialFormatCache.find(cacheKey);
+                hit != g_MaterialFormatCache.end() &&
+                hit->second.LastWriteTime == mtime &&
+                hit->second.FileSize == fileSize) {
+                return hit->second.Format;
+            }
+        }
+
         const std::string text = FileSystem::ReadTextFile(path);
-        if (text.empty()) return MaterialAssetFormat::Unknown;
-        return InspectMaterialAssetSource(text);
+        const MaterialAssetFormat format = text.empty()
+            ? MaterialAssetFormat::Unknown
+            : InspectMaterialAssetSource(text);
+
+        if (canCache) {
+            std::lock_guard<std::mutex> lock(g_MaterialFormatCacheMutex);
+            if (g_MaterialFormatCache.size() >= 4096u) {
+                g_MaterialFormatCache.clear();
+            }
+            g_MaterialFormatCache[cacheKey] = MaterialFormatCacheEntry{ mtime, fileSize, format };
+        }
+        return format;
     }
 
     void MaterialGraphSession::NewDocument(std::string name) {
