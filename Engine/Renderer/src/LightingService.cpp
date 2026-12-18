@@ -99,13 +99,19 @@ namespace Kite {
             frame.Sun.ShadowFilterRadius=primary.Light->ShadowFilterRadius;
             frame.Sun.SolarAngularRadius=std::clamp(primary.Light->SolarAngularRadius, 0.0f, 0.25f);
             frame.Sun.LightChannelMask=primary.Light->LightChannelMask;
-            frame.Sun.CookieBindlessIndex=primary.Light->CookieBindlessIndex != 0u
-                ? primary.Light->CookieBindlessIndex
-                : (profileResolver ? profileResolver->GetCookie(primary.Light->CookieTexturePath) : 0u);
+            const uint32_t primaryLFIdx = (!primary.Light->LightFunctionMaterialPath.empty() && profileResolver)
+                ? profileResolver->GetLightFunction(1u, MakeLightFunctionStableKey(1u, 0u, 0u), primary.Light->LightFunctionMaterialPath)
+                : 0u;
+            frame.Sun.CookieBindlessIndex = (primaryLFIdx != 0u)
+                ? primaryLFIdx
+                : (primary.Light->CookieBindlessIndex != 0u
+                    ? primary.Light->CookieBindlessIndex
+                    : (profileResolver ? profileResolver->GetCookie(primary.Light->CookieTexturePath) : 0u));
             frame.Sun.CookieScale=std::max(0.05f, primary.Light->CookieScale);
         }
 
         uint32_t pointIndex=0;
+        uint32_t addDirOrd = 0u;
         for (const auto& resolved : extras) {
             if (pointIndex >= MaxLightingPointLights) break;
             const auto& light = *resolved.Light;
@@ -115,13 +121,20 @@ namespace Kite {
             packed.Intensity=DirectionalIlluminance(light.Intensity)*0.000035f;
             packed.Directional=true;
             packed.LightChannelMask=light.LightChannelMask;
-            packed.CookieBindlessIndex=light.CookieBindlessIndex != 0u
-                ? light.CookieBindlessIndex
-                : (profileResolver ? profileResolver->GetCookie(light.CookieTexturePath) : 0u);
+            const uint32_t lfIdx = (!light.LightFunctionMaterialPath.empty() && profileResolver)
+                ? profileResolver->GetLightFunction(1u, MakeLightFunctionStableKey(1u, 0u, 1u + addDirOrd), light.LightFunctionMaterialPath)
+                : 0u;
+            packed.CookieBindlessIndex = (lfIdx != 0u)
+                ? lfIdx
+                : (light.CookieBindlessIndex != 0u
+                    ? light.CookieBindlessIndex
+                    : (profileResolver ? profileResolver->GetCookie(light.CookieTexturePath) : 0u));
             packed.CookieScale=std::max(0.05f, light.CookieScale);
+            ++addDirOrd;
         }
-        for (const auto& light : world.PointLights) {
+        for (size_t pi = 0u; pi < world.PointLights.size(); ++pi) {
             if (pointIndex >= MaxLightingPointLights) break;
+            const auto& light = world.PointLights[pi];
             auto& packed=frame.PointLights[pointIndex++];
             packed.Position=light.Position;
             packed.Radius=light.Radius;
@@ -133,12 +146,21 @@ namespace Kite {
             packed.IESBindlessIndex=light.IESBindlessIndex != 0u
                 ? light.IESBindlessIndex
                 : (profileResolver ? profileResolver->GetIES(light.IESProfilePath) : 0u);
+            const uint32_t lfIdx = (!light.LightFunctionMaterialPath.empty() && profileResolver)
+                ? profileResolver->GetLightFunction(2u, MakeLightFunctionStableKey(2u, light.EntityID, static_cast<uint32_t>(pi)), light.LightFunctionMaterialPath)
+                : 0u;
+            packed.CookieBindlessIndex = (lfIdx != 0u)
+                ? lfIdx
+                : (light.CookieBindlessIndex != 0u
+                    ? light.CookieBindlessIndex
+                    : (profileResolver ? profileResolver->GetCookie(light.CookieTexturePath) : 0u));
         }
         frame.PointCount=pointIndex;
 
         uint32_t spotIndex=0;
-        for (const auto& light : world.SpotLights) {
+        for (size_t si = 0u; si < world.SpotLights.size(); ++si) {
             if (spotIndex >= MaxLightingSpotLights) break;
+            const auto& light = world.SpotLights[si];
             auto& packed=frame.SpotLights[spotIndex++];
             packed.Position=light.Position;
             packed.Range=light.Range;
@@ -152,9 +174,14 @@ namespace Kite {
             packed.IESBindlessIndex=light.IESBindlessIndex != 0u
                 ? light.IESBindlessIndex
                 : (profileResolver ? profileResolver->GetIES(light.IESProfilePath) : 0u);
-            packed.CookieBindlessIndex=light.CookieBindlessIndex != 0u
-                ? light.CookieBindlessIndex
-                : (profileResolver ? profileResolver->GetCookie(light.CookieTexturePath) : 0u);
+            const uint32_t lfIdx = (!light.LightFunctionMaterialPath.empty() && profileResolver)
+                ? profileResolver->GetLightFunction(0u, MakeLightFunctionStableKey(0u, light.EntityID, static_cast<uint32_t>(si)), light.LightFunctionMaterialPath)
+                : 0u;
+            packed.CookieBindlessIndex = (lfIdx != 0u)
+                ? lfIdx
+                : (light.CookieBindlessIndex != 0u
+                    ? light.CookieBindlessIndex
+                    : (profileResolver ? profileResolver->GetCookie(light.CookieTexturePath) : 0u));
         }
         frame.SpotCount=spotIndex;
 

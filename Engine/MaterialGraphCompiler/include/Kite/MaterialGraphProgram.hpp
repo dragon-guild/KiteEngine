@@ -56,6 +56,8 @@ namespace Kite {
         int32_t DecalSortPriority = 0;
         bool HasDecalEmissive = false;
         RHI::RHIShaderBytecode DeferredDecalCompute;
+        RHI::RHIShaderBytecode LightFunctionCompute;
+        bool LightFunctionUsesTime = false;
         std::string SurfaceType = "Opaque";
         std::string BlendMode = "Opaque";
         TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;

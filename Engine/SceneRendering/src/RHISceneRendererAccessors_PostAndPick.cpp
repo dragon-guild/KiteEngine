@@ -3,6 +3,7 @@
 #include "Passes/CaptureCoordinator.hpp"
 #include "Passes/ClusterLightCullPass.hpp"
 #include "Passes/DecalBufferPass.hpp"
+#include "Passes/LightFunctionAtlasPass.hpp"
 #include "Passes/VSMRenderPass.hpp"
 #include "Passes/VSMClusterCull.hpp"
 #include "Passes/VSMShadowRaster.hpp"
@@ -134,6 +135,10 @@ namespace Kite {
 
     DecalOverflowTelemetry RHISceneRenderer::GetLastDecalOverflowTelemetry() const {
         return m_DecalBufferPass ? m_DecalBufferPass->GetLatestTelemetry() : DecalOverflowTelemetry{};
+    }
+
+    LightFunctionAtlasTelemetry RHISceneRenderer::GetLastLightFunctionAtlasTelemetry() const {
+        return m_LightFunctionAtlasPass ? m_LightFunctionAtlasPass->GetLatestTelemetry() : LightFunctionAtlasTelemetry{};
     }
 
     VSMRenderTelemetry RHISceneRenderer::GetVSMTelemetryForView(uint64_t viewKey) const {

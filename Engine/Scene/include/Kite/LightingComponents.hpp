@@ -49,6 +49,7 @@ namespace Kite {
         uint32_t LightChannelMask = 0xFFFFFFFFu;
         std::string CookieTexturePath;
         float CookieScale = 20.0f;
+        std::string LightFunctionMaterialPath;
 
         DirectionalLightComponent() = default;
         DirectionalLightComponent(const glm::vec3& color, float intensity = 1.0f, float ambient = 0.28f, float azimuth = 45.0f, float elevation = 50.0f, bool castShadows = true,
@@ -115,6 +116,7 @@ namespace Kite {
         float Falloff = 1.0f;
         uint32_t LightChannelMask = 0xFFFFFFFFu;
         std::string IESProfilePath;
+        std::string LightFunctionMaterialPath;
 
         PointLightComponent() = default;
         PointLightComponent(const glm::vec3& color, float intensity = 1.0f, float radius = 10.0f, float falloff = 1.0f)
@@ -133,6 +135,7 @@ namespace Kite {
         uint32_t LightChannelMask = 0xFFFFFFFFu;
         std::string IESProfilePath;
         std::string CookieTexturePath;
+        std::string LightFunctionMaterialPath;
 
         SpotLightComponent() = default;
         SpotLightComponent(const glm::vec3& color, float intensity = 8.0f, float range = 35.0f,

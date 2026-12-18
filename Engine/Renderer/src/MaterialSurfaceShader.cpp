@@ -207,6 +207,24 @@ namespace Kite {
         return body;
     }
 
+    std::string AssembleMaterialLightFunctionShader(std::string_view declarations, std::string_view lightFunction) {
+        auto& lib = RHI::RHIShaderLibrary::Get();
+        std::string body = lib.LoadShaderSource("MaterialLightFunction.hlsl");
+        if (body.empty()) {
+            throw std::runtime_error("Missing MaterialLightFunction.hlsl in RHIShaderLibrary");
+        }
+        auto replace = [&](std::string_view marker, std::string_view value) {
+            const auto position = body.find(marker);
+            if (position == std::string::npos) {
+                throw std::logic_error("Missing material light function template marker");
+            }
+            body.replace(position, marker.size(), value);
+        };
+        replace("// @KITE_GRAPH_LIGHT_FUNCTION@", lightFunction);
+        replace("// @KITE_GRAPH_DECLARATIONS@", declarations);
+        return body;
+    }
+
     std::string AssembleVisMaterialGraphEvaluateShader(std::string_view declarations, std::string_view surfaceFunction) {
         auto& lib = RHI::RHIShaderLibrary::Get();
         std::string body = lib.LoadShaderSource("VisMaterialGraphEvaluate.hlsl");

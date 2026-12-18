@@ -18,16 +18,44 @@ namespace Kite {
         bool CascadedAvailable=false, LocalAtlasAvailable=false;
         RHI::RHIResourceHandle CascadeGeneration, LocalGeneration;
     };
+    struct LightFunctionAtlasTelemetry {
+        uint32_t ActiveSlots = 0u;
+        uint32_t StaticSlots = 0u;
+        uint32_t AnimatedSlots = 0u;
+        uint32_t RenderedThisFrame = 0u;
+        uint32_t AnimatedRenderedThisFrame = 0u;
+        uint32_t DeferredRoundRobinCount = 0u;
+        uint32_t CacheHitSkippedCount = 0u;
+        uint32_t InvalidMaterialCount = 0u;
+    };
+
+    inline uint64_t MakeLightFunctionStableKey(uint32_t lightKind, uint32_t entityId, uint32_t listIndex) noexcept {
+        if (lightKind == 1u) {
+            return static_cast<uint64_t>(listIndex);
+        }
+        if (entityId != 0u) {
+            return static_cast<uint64_t>(entityId);
+        }
+        return (lightKind == 2u ? 0x2000000000000000ull : 0x1000000000000000ull) | static_cast<uint64_t>(listIndex);
+    }
+
     struct LightProfileResolver {
         uint32_t (*ResolveIES)(void*, const std::string&) = nullptr;
         uint32_t (*ResolveCookie)(void*, const std::string&) = nullptr;
         void* User = nullptr;
+        uint32_t (*ResolveLightFunction)(void*, uint32_t lightKind, uint64_t stableKey, const std::string&) = nullptr;
+        void* LightFunctionUser = nullptr;
 
         uint32_t GetIES(const std::string& path) const {
             return (ResolveIES && !path.empty()) ? ResolveIES(User, path) : 0u;
         }
         uint32_t GetCookie(const std::string& path) const {
             return (ResolveCookie && !path.empty()) ? ResolveCookie(User, path) : 0u;
+        }
+        uint32_t GetLightFunction(uint32_t lightKind, uint64_t stableKey, const std::string& path) const {
+            return (ResolveLightFunction && !path.empty())
+                ? ResolveLightFunction(LightFunctionUser, lightKind, stableKey, path)
+                : 0u;
         }
     };
     struct LightingDirectionalFrame {

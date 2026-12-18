@@ -684,6 +684,10 @@ namespace Kite {
                                    sectionName == "SpotLightComponent" || sectionName == "RectLightComponent")) {
                             EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".CookieTexturePath",
                                               v, CookTargetKind::Texture, optLightReq, TextureUsageTag::Color_sRGB);
+                        } else if (k == "LightFunctionMaterialPath" && (sectionName == "DirectionalLightComponent" ||
+                                   sectionName == "PointLightComponent" || sectionName == "SpotLightComponent")) {
+                            EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".LightFunctionMaterialPath",
+                                              v, CookTargetKind::Material, optLightReq);
                         }
                     }
                 } else if (sectionName == "ReflectionProbeComponent") {
@@ -1209,6 +1213,12 @@ namespace Kite {
                                                 compName == "SpotLightComponent" || compName == "RectLightComponent")) {
                         EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".CookieTexturePath",
                                           cookiePath, CookTargetKind::Texture, optLightReq, TextureUsageTag::Color_sRGB);
+                    }
+                    const std::string lfPath = strProp("LightFunctionMaterialPath");
+                    if (!lfPath.empty() && (compName == "DirectionalLightComponent" ||
+                                            compName == "PointLightComponent" || compName == "SpotLightComponent")) {
+                        EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".LightFunctionMaterialPath",
+                                          lfPath, CookTargetKind::Material, optLightReq);
                     }
                 } else if (compName == "ReflectionProbeComponent") {
                     EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".CubemapPath", strProp("CubemapPath"), CookTargetKind::Texture, req, TextureUsageTag::HDR);

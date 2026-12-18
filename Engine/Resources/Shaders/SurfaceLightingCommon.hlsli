@@ -431,6 +431,22 @@ float3 KiteSampleDirectionalCookie(uint cookieIdx, float3 worldPos, float3 sunDi
     return max(g_BindlessTextures2D[NonUniformResourceIndex(cookieIdx)].SampleLevel(g_BindlessSamplers[2], uv, 0.0).rgb, 0.0);
 }
 
+float2 KiteOctEncodeLightDir(float3 n) {
+    float3 d = KiteSafeNormal(n, float3(0.0, -1.0, 0.0));
+    float l1 = abs(d.x) + abs(d.y) + abs(d.z);
+    float2 enc = d.xy / max(l1, 1e-6);
+    if (d.z < 0.0) {
+        enc = (1.0 - abs(enc.yx)) * float2((enc.x >= 0.0) ? 1.0 : -1.0, (enc.y >= 0.0) ? 1.0 : -1.0);
+    }
+    return enc * 0.5 + 0.5;
+}
+
+float3 KiteSamplePointCookie(uint cookieIdx, float3 emitDir) {
+    if (cookieIdx == 0u) return float3(1.0, 1.0, 1.0);
+    float2 uv = KiteOctEncodeLightDir(emitDir);
+    return max(g_BindlessTextures2D[NonUniformResourceIndex(cookieIdx)].SampleLevel(g_BindlessSamplers[1], uv, 0.0).rgb, 0.0);
+}
+
 float3 KiteSampleRectCookie(uint cookieIdx, float3 worldPos, RectLightData rLight) {
     if (cookieIdx == 0u) return float3(1.0, 1.0, 1.0);
     float3 D = KiteSafeNormal(rLight.DirectionAndHeight.xyz, float3(0.0, 0.0, -1.0));
@@ -452,6 +468,9 @@ float3 KiteSampleSpotCookie(uint cookieIdx, float3 emitDir, float3 spotDir, floa
     return float3(1.0, 1.0, 1.0);
 }
 float3 KiteSampleDirectionalCookie(uint cookieIdx, float3 worldPos, float3 sunDirToLight, float cookieScale) {
+    return float3(1.0, 1.0, 1.0);
+}
+float3 KiteSamplePointCookie(uint cookieIdx, float3 emitDir) {
     return float3(1.0, 1.0, 1.0);
 }
 float3 KiteSampleRectCookie(uint cookieIdx, float3 worldPos, RectLightData rLight) {
@@ -514,7 +533,8 @@ void KiteAccumulatePointOrDir(
         float iesFactor = (iesIdx > 0u)
             ? KiteSampleIESProfile(iesIdx, -L, float3(0.0, -1.0, 0.0), float3(1.0, 0.0, 0.0), float3(0.0, 0.0, 1.0))
             : 1.0;
-        radiance = max(colorAndIntensity.rgb, 0.0) * (colorAndIntensity.w * attenuation * LOCAL_INTENSITY_SCALE * iesFactor) * shadowVis;
+        float3 cookieColor = (cookieIdx > 0u) ? KiteSamplePointCookie(cookieIdx, -L) : float3(1.0, 1.0, 1.0);
+        radiance = max(colorAndIntensity.rgb, 0.0) * cookieColor * (colorAndIntensity.w * attenuation * LOCAL_INTENSITY_SCALE * iesFactor) * shadowVis;
     }
 
     float NdotL = max(dot(ctx.N, L), 0.0);
@@ -827,7 +847,7 @@ void KiteAccumulateClusteredRecord(
             rec.PositionAndRange,
             float4(rec.ColorAndParam0.rgb, rec.DirectionAndIntensity.w),
             rec.ColorAndParam0.w, rec.AuxAndParam1.w, false, shadowSlot,
-            lightMask, iesIdx, 0u, 1.0,
+            lightMask, iesIdx, cookieIdx, 1.0,
             diffLo, specLo);
     } else if (lType == KITE_CLUSTER_LIGHT_TYPE_SPOT) {
         KiteAccumulateSpotLight(

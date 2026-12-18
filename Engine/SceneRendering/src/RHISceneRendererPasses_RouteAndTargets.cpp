@@ -1,6 +1,7 @@
 #include "RHISceneRendererPasses.hpp"
 #include "Passes/CaptureCoordinator.hpp"
 #include "Passes/DecalBufferPass.hpp"
+#include "Passes/LightFunctionAtlasPass.hpp"
 #include "Passes/ForwardOpaquePass.hpp"
 #include "Passes/FroxelFogPass.hpp"
 #include "Passes/PhysicalAtmospherePass.hpp"
@@ -331,23 +332,33 @@ namespace Kite {
             }
         }
         bool hasLightProfilesOrCookies = false;
-        if (world.DirectionalLight && (!world.DirectionalLight->CookieTexturePath.empty() || world.DirectionalLight->CookieBindlessIndex != 0u)) {
+        if (world.DirectionalLight && (!world.DirectionalLight->CookieTexturePath.empty() ||
+            world.DirectionalLight->CookieBindlessIndex != 0u ||
+            !world.DirectionalLight->LightFunctionMaterialPath.empty())) {
             hasLightProfilesOrCookies = true;
         }
         if (!hasLightProfilesOrCookies) {
             for (const auto& ad : world.AdditionalDirectionalLights) {
-                if (!ad.CookieTexturePath.empty() || ad.CookieBindlessIndex != 0u) { hasLightProfilesOrCookies = true; break; }
+                if (!ad.CookieTexturePath.empty() || ad.CookieBindlessIndex != 0u ||
+                    !ad.LightFunctionMaterialPath.empty()) {
+                    hasLightProfilesOrCookies = true; break;
+                }
             }
         }
         if (!hasLightProfilesOrCookies) {
             for (const auto& pt : world.PointLights) {
-                if (!pt.IESProfilePath.empty() || pt.IESBindlessIndex != 0u) { hasLightProfilesOrCookies = true; break; }
+                if (!pt.IESProfilePath.empty() || pt.IESBindlessIndex != 0u ||
+                    !pt.CookieTexturePath.empty() || pt.CookieBindlessIndex != 0u ||
+                    !pt.LightFunctionMaterialPath.empty()) {
+                    hasLightProfilesOrCookies = true; break;
+                }
             }
         }
         if (!hasLightProfilesOrCookies) {
             for (const auto& sp : world.SpotLights) {
                 if (!sp.IESProfilePath.empty() || !sp.CookieTexturePath.empty() ||
-                    sp.IESBindlessIndex != 0u || sp.CookieBindlessIndex != 0u) {
+                    sp.IESBindlessIndex != 0u || sp.CookieBindlessIndex != 0u ||
+                    !sp.LightFunctionMaterialPath.empty()) {
                     hasLightProfilesOrCookies = true;
                     break;
                 }
@@ -408,6 +419,10 @@ namespace Kite {
         if (vis.UseDecals) {
             (void)m_DecalBufferPass->PreResolveFrameDecals(
                 world, s.activeDecalIndices, &m_MaterialTextures, vis.UseDecalEmissive);
+        }
+        if (m_LightFunctionAtlasPass && m_LightFunctionAtlasPass->IsInitialized()) {
+            m_LightFunctionAtlasPass->PreResolveFrameLightFunctions(
+                world, &m_MaterialTextures, &m_CustomProgramCache, world.SceneTime, &viewCtx.Diagnostics());
         }
 
         vis.GeometrySurfaceReady = m_GeometrySurfacePass && m_GeometrySurfacePass->IsInitialized();
@@ -845,7 +860,11 @@ namespace Kite {
         const LightProfileResolver lightProfileResolver{
             [](void* u, const std::string& p) { return static_cast<LightTextureCache*>(u)->ResolveIESFile(p); },
             [](void* u, const std::string& p) { return static_cast<LightTextureCache*>(u)->ResolveCookieFile(p); },
-            &m_LightTextures
+            &m_LightTextures,
+            [](void* u, uint32_t kind, uint64_t key, const std::string&) -> uint32_t {
+                return u ? static_cast<Passes::LightFunctionAtlasPass*>(u)->ResolveFrameCookie(kind, key) : 0u;
+            },
+            m_LightFunctionAtlasPass.get()
         };
         s.lightingFrame = m_LightingService.BuildFrame(
             world, settings, {}, &lightProfileResolver, camera.GetPosition().y);

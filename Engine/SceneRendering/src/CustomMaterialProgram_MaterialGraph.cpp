@@ -227,6 +227,18 @@ namespace Kite {
         }
     }
 
+    bool CustomProgramCache::FindPublishedMaterialGraph(const std::string& rawAssetPath,
+                                                        MaterialGraphDocument& outDocument,
+                                                        uint64_t* outRevision) const {
+        const CustomProgramKey baseKey = MakeProgramKey(rawAssetPath, RHI::RHIType::None);
+        if (baseKey.ShaderPath.empty()) return false;
+        const auto it = m_PublishedGraphOverrides.find(baseKey.ShaderPath);
+        if (it == m_PublishedGraphOverrides.end()) return false;
+        outDocument = it->second.Document;
+        if (outRevision) *outRevision = it->second.Revision;
+        return true;
+    }
+
     std::string CustomProgramCache::ComputeMaterialGraphFingerprint(const std::string& rawAssetPath, RHI::RHIType backend) const {
         if (rawAssetPath == "__studio_private_preview__") return {};
         const CustomProgramKey key = MakeProgramKey(rawAssetPath, backend);

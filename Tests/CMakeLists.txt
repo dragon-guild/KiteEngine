@@ -5195,3 +5195,32 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM53DeferredDecalDomainTests_GPU PROPERTIES LABELS "m53;material;gpu;validation" TIMEOUT 420)
+
+add_executable(KiteM53LightFunctionDomainTests
+    src/Test_LightFunctionDomain.cpp
+)
+target_link_libraries(KiteM53LightFunctionDomainTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+)
+target_compile_definitions(KiteM53LightFunctionDomainTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53LightFunctionDomainTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53LightFunctionDomainTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53LightFunctionDomainTests
+    COMMAND KiteM53LightFunctionDomainTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53LightFunctionDomainTests PROPERTIES LABELS "m53;material;cpu" TIMEOUT 240)
+add_test(
+    NAME KiteM53LightFunctionDomainTests_GPU
+    COMMAND KiteM53LightFunctionDomainTests --gpu
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53LightFunctionDomainTests_GPU PROPERTIES LABELS "m53;material;gpu;validation" TIMEOUT 420)

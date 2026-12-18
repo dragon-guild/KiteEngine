@@ -344,6 +344,7 @@ namespace Kite {
         uint32_t CookieBindlessIndex = 0u;
         float CookieScale = 20.0f;
         std::string CookieTexturePath;
+        std::string LightFunctionMaterialPath;
     };
 
     struct RenderPointLight {
@@ -357,7 +358,10 @@ namespace Kite {
         float Falloff = 1.0f;
         uint32_t LightChannelMask = 0xFFFFFFFFu;
         uint32_t IESBindlessIndex = 0u;
+        uint32_t CookieBindlessIndex = 0u;
         std::string IESProfilePath;
+        std::string CookieTexturePath;
+        std::string LightFunctionMaterialPath;
     };
 
     struct RenderSpotLight {
@@ -376,6 +380,7 @@ namespace Kite {
         uint32_t CookieBindlessIndex = 0u;
         std::string IESProfilePath;
         std::string CookieTexturePath;
+        std::string LightFunctionMaterialPath;
     };
 
     struct RenderReflectionProbe {

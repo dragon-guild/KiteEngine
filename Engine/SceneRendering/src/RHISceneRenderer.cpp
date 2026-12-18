@@ -3,6 +3,7 @@
 #include "Passes/CaptureCoordinator.hpp"
 #include "Passes/ClusterLightCullPass.hpp"
 #include "Passes/DecalBufferPass.hpp"
+#include "Passes/LightFunctionAtlasPass.hpp"
 #include "Passes/VSMRenderPass.hpp"
 #include "Passes/VSMClusterCull.hpp"
 #include "Passes/VSMShadowRaster.hpp"
@@ -179,6 +180,7 @@ namespace Kite {
           m_ClusterLightCullPass(std::make_unique<Passes::ClusterLightCullPass>()),
           m_ClusterLightCuller(std::make_unique<ClusterLightCuller>()),
           m_DecalBufferPass(std::make_unique<Passes::DecalBufferPass>()),
+          m_LightFunctionAtlasPass(std::make_unique<Passes::LightFunctionAtlasPass>()),
           m_VSMRenderPass(std::make_unique<Passes::VSMRenderPass>()),
           m_VSMClusterCull(std::make_unique<Passes::VSMClusterCull>()),
           m_VSMShadowRaster(std::make_unique<Passes::VSMShadowRaster>()),
@@ -427,6 +429,9 @@ namespace Kite {
             KITE_CORE_WARN("RHISceneRenderer: DecalBufferPass init failed ({0}); projected decals will fall back to base surface",
                            m_DecalBufferPass->GetDiagnostic());
         }
+        if (m_LightFunctionAtlasPass && !m_LightFunctionAtlasPass->Init(device)) {
+            KITE_CORE_WARN("RHISceneRenderer: LightFunctionAtlasPass init failed; LightFunction materials will fall back to neutral cookie");
+        }
         if (m_VSMRenderPass && !m_VSMRenderPass->Init(device)) {
             KITE_CORE_WARN("RHISceneRenderer: VSMRenderPass init failed ({0}); VSM will fall back to M23 shadows",
                            m_VSMRenderPass->GetDiagnostic());
@@ -652,6 +657,7 @@ namespace Kite {
         if (m_SkyboxAndResolvePass) m_SkyboxAndResolvePass->Shutdown();
         if (m_ClusterLightCullPass) m_ClusterLightCullPass->SetFrameInputs({});
         if (m_ClusterLightCuller) m_ClusterLightCuller->Shutdown();
+        if (m_LightFunctionAtlasPass) m_LightFunctionAtlasPass->Shutdown();
         if (m_DecalBufferPass) m_DecalBufferPass->Shutdown();
         m_VSMManagersByView.clear();
         if (m_VSMRenderPass) m_VSMRenderPass->Shutdown();

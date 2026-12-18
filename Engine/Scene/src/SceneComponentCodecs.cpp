@@ -846,7 +846,9 @@ namespace Kite {
                 MakeProperty<DirectionalLightComponent, &DirectionalLightComponent::CookieTexturePath>("CookieTexturePath", PropertyType::String,
                     kDefaultPropertyFlags | PropertyFlags::AssetRef).WithAssetKind("Texture"),
                 MakeProperty<DirectionalLightComponent, &DirectionalLightComponent::CookieScale>("CookieScale", PropertyType::Float)
-                    .WithRange(0.05f, 500.0f, 0.5f)
+                    .WithRange(0.05f, 500.0f, 0.5f),
+                MakeProperty<DirectionalLightComponent, &DirectionalLightComponent::LightFunctionMaterialPath>("LightFunctionMaterialPath", PropertyType::String,
+                    kDefaultPropertyFlags | PropertyFlags::AssetRef).WithAssetKind("Material")
             };
             RegisterReflectedCodec<DirectionalLightComponent>(codecs, std::move(desc));
         }
@@ -868,7 +870,9 @@ namespace Kite {
                     .WithRange(0.1f, 8.0f, 0.05f),
                 MakeProperty<PointLightComponent, &PointLightComponent::LightChannelMask>("LightChannelMask", PropertyType::Bitmask),
                 MakeProperty<PointLightComponent, &PointLightComponent::IESProfilePath>("IESProfilePath", PropertyType::String,
-                    kDefaultPropertyFlags | PropertyFlags::AssetRef).WithAssetKind("IESProfile")
+                    kDefaultPropertyFlags | PropertyFlags::AssetRef).WithAssetKind("IESProfile"),
+                MakeProperty<PointLightComponent, &PointLightComponent::LightFunctionMaterialPath>("LightFunctionMaterialPath", PropertyType::String,
+                    kDefaultPropertyFlags | PropertyFlags::AssetRef).WithAssetKind("Material")
             };
             AppendLocalShadowProperties<PointLightComponent, &PointLightComponent::Shadows>(desc.Properties);
             RegisterReflectedCodec<PointLightComponent>(codecs, std::move(desc));
@@ -896,7 +900,9 @@ namespace Kite {
                 MakeProperty<SpotLightComponent, &SpotLightComponent::IESProfilePath>("IESProfilePath", PropertyType::String,
                     kDefaultPropertyFlags | PropertyFlags::AssetRef).WithAssetKind("IESProfile"),
                 MakeProperty<SpotLightComponent, &SpotLightComponent::CookieTexturePath>("CookieTexturePath", PropertyType::String,
-                    kDefaultPropertyFlags | PropertyFlags::AssetRef).WithAssetKind("Texture")
+                    kDefaultPropertyFlags | PropertyFlags::AssetRef).WithAssetKind("Texture"),
+                MakeProperty<SpotLightComponent, &SpotLightComponent::LightFunctionMaterialPath>("LightFunctionMaterialPath", PropertyType::String,
+                    kDefaultPropertyFlags | PropertyFlags::AssetRef).WithAssetKind("Material")
             };
             AppendLocalShadowProperties<SpotLightComponent, &SpotLightComponent::Shadows>(desc.Properties);
             RegisterReflectedCodec<SpotLightComponent>(codecs, std::move(desc));

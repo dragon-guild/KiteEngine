@@ -303,6 +303,9 @@ namespace Kite {
             bool& outRefraction, bool& outSubsurface, bool& outAbsorptionOrDispersion) const;
         KITE_API void SetPublishedMaterialGraph(const std::string& rawAssetPath, const MaterialGraphDocument& document);
         KITE_API void ClearPublishedMaterialGraph(const std::string& rawAssetPath);
+        KITE_API bool FindPublishedMaterialGraph(const std::string& rawAssetPath,
+                                                 MaterialGraphDocument& outDocument,
+                                                 uint64_t* outRevision = nullptr) const;
         std::string ComputeMaterialGraphFingerprint(const std::string& rawAssetPath, RHI::RHIType backend) const;
 
         KITE_API void SetAsyncMaterialGraphCompilation(bool enabled) { m_AsyncMaterialGraphCompilation = enabled; }

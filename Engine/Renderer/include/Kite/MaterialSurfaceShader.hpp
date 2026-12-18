@@ -17,6 +17,7 @@ namespace Kite {
     KITE_API std::string AssembleMaterialSurfaceShader(std::string_view declarations, std::string_view surfaceFunction);
     KITE_API std::string AssembleMaterialPostProcessShader(std::string_view declarations, std::string_view postProcessFunction);
     KITE_API std::string AssembleMaterialDeferredDecalShader(std::string_view declarations, std::string_view graphFunction);
+    KITE_API std::string AssembleMaterialLightFunctionShader(std::string_view declarations, std::string_view lightFunction);
     KITE_API std::string AssembleVisMaterialGraphEvaluateShader(std::string_view declarations, std::string_view surfaceFunction);
     KITE_API std::string AssembleVisBufferWPORasterShader(std::string_view declarations, std::string_view wpoFunction);
     KITE_API std::string AssembleVisBufferWPOMeshShader(std::string_view declarations, std::string_view wpoFunction);

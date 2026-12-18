@@ -4,6 +4,7 @@
 #include "Passes/PostProcessMaterialExecutor.hpp"
 #include "Passes/DDGIPass.hpp"
 #include "Passes/DecalBufferPass.hpp"
+#include "Passes/LightFunctionAtlasPass.hpp"
 #include "Passes/EnvironmentCoordinator.hpp"
 #include "Passes/ForwardOpaquePass.hpp"
 #include "Passes/FroxelFogPass.hpp"
@@ -183,6 +184,9 @@ namespace Kite {
         m_ForwardOpaquePass->MarkFrameSubmitted(frameCompletion);
         if (m_DecalBufferPass && (vis.UseDecals || vis.NeedDecalZeroClear)) {
             m_DecalBufferPass->StampCompletion(frameCompletion);
+        }
+        if (m_LightFunctionAtlasPass && m_LightFunctionAtlasPass->IsInitialized()) {
+            m_LightFunctionAtlasPass->StampCompletion(frameCompletion);
         }
         if (m_ComputeSkinningArena && m_ComputeSkinningArena->HasActiveDispatches()) {
             m_ComputeSkinningArena->MarkSlotSubmitted(frameCompletion);

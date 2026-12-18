@@ -4296,8 +4296,9 @@ namespace Kite {
             }
             if (edge.SourceFieldOrNode.ends_with(".IESProfilePath") ||
                 edge.SourceFieldOrNode.ends_with(".CookieTexturePath") ||
+                edge.SourceFieldOrNode.ends_with(".LightFunctionMaterialPath") ||
                 edge.SourceFieldOrNode == "RenderSettings.ColorLUTPath") {
-                continue; // Reported authoritatively by L001 / L002
+                continue; // Reported authoritatively by L001 / L002 / M020
             }
             if (edge.TargetPath.empty() || edge.TargetPath.rfind("rt://", 0) == 0 ||
                 edge.TargetPath.rfind("builtin://", 0) == 0 || edge.TargetPath.rfind("inline:", 0) == 0) {

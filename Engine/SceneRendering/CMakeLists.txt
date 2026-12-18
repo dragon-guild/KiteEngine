@@ -146,6 +146,8 @@ add_library(KiteSceneRendering OBJECT
     src/Passes/DecalBufferPass.cpp
     src/Passes/DecalBufferPass_Graph.cpp
     src/Passes/DecalBufferPass_Stages.cpp
+    src/Passes/LightFunctionAtlasPass.cpp
+    src/Passes/LightFunctionAtlasPass_Materials.cpp
     src/Passes/VSMRenderPass.cpp
     src/Passes/VSMClusterCull.cpp
     src/Passes/VSMShadowRaster.cpp

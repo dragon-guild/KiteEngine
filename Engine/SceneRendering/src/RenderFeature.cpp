@@ -4,6 +4,7 @@
 
 #include "Passes/ClusterLightCullPass.hpp"
 #include "Passes/ForwardOpaquePass.hpp"
+#include "Passes/LightFunctionAtlasPass.hpp"
 #include "Passes/GeometrySurfacePass.hpp"
 #include "Passes/SceneDrawListBuilder.hpp"
 #include "Passes/SceneFrameState.hpp"
@@ -235,7 +236,7 @@ namespace Kite {
                     bs->ForwardOpaquePass->LightingAndShadowsStage().SetFrameInputs({
                         fs, bs->MaterialTextures, bs->LightingSvc, bs->ReflectionSvc,
                         bs->Reflection, bs->OutLightingFrame, bs->OutReflectionFrame,
-                        bs->EffectiveReflectionSource, bs->LightTextures
+                        bs->EffectiveReflectionSource, bs->LightTextures, bs->LightFunctionAtlasPass
                     });
                 }
                 if (bs->ClusterLightCullPass && fs) {
@@ -305,6 +306,9 @@ namespace Kite {
                 switch (phase) {
                     case RenderFrameSchedulePhase::EarlyLightingCull:
                         AddPass(scheduler, *bs, bs->ForwardOpaquePass->LightingAndShadowsStage());
+                        if (bs->LightFunctionAtlasPass) {
+                            AddPass(scheduler, *bs, *bs->LightFunctionAtlasPass);
+                        }
                         if (bs->VFXParticleLightPass) {
                             AddPass(scheduler, *bs, *bs->VFXParticleLightPass);
                         }

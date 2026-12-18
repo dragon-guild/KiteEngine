@@ -142,6 +142,7 @@ namespace Kite {
         bs.RTDebugViewPass = m_RTDebugViewPass.get();
         bs.VisibilityBufferScenePass = m_VisibilityBufferScenePass.get();
         bs.DecalBufferPass = m_DecalBufferPass.get();
+        bs.LightFunctionAtlasPass = m_LightFunctionAtlasPass.get();
         bs.VSMRenderPass = m_VSMRenderPass.get();
         bs.VSMClusterCull = m_VSMClusterCull.get();
         bs.VSMShadowRaster = m_VSMShadowRaster.get();

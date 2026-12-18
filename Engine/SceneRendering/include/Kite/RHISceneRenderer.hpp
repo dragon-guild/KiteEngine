@@ -102,6 +102,7 @@ namespace Kite {
         class GeometrySurfacePass;
         class ClusterLightCullPass;
         class DecalBufferPass;
+        class LightFunctionAtlasPass;
         class VSMRenderPass;
         class VSMClusterCull;
         class VSMShadowRaster;
@@ -462,6 +463,7 @@ namespace Kite {
         KITE_API size_t GetDecalPendingRetiredLeaseCountForTest() const;
         KITE_API RHI::RHIResourceLayout GetLastDecalDBufferResourceLayout() const;
         KITE_API DecalOverflowTelemetry GetLastDecalOverflowTelemetry() const;
+        KITE_API LightFunctionAtlasTelemetry GetLastLightFunctionAtlasTelemetry() const;
         KITE_API VSMRenderTelemetry GetVSMTelemetryForView(uint64_t viewKey = 0ull) const;
         KITE_API VSMCullTelemetry GetVSMCullTelemetry() const;
         KITE_API bool ReadbackLastVSMCullTelemetryForTest(VSMCullTelemetry& outTelemetry) const;
@@ -840,6 +842,7 @@ namespace Kite {
         std::unique_ptr<Passes::ClusterLightCullPass> m_ClusterLightCullPass;
         std::unique_ptr<ClusterLightCuller> m_ClusterLightCuller;
         std::unique_ptr<Passes::DecalBufferPass> m_DecalBufferPass;
+        std::unique_ptr<Passes::LightFunctionAtlasPass> m_LightFunctionAtlasPass;
         std::unique_ptr<Passes::VSMRenderPass> m_VSMRenderPass;
         std::unique_ptr<Passes::VSMClusterCull> m_VSMClusterCull;
         std::unique_ptr<Passes::VSMShadowRaster> m_VSMShadowRaster;

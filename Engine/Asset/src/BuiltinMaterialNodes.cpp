@@ -1,5 +1,6 @@
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialPostProcessDomain.hpp>
+#include <Kite/MaterialLightFunctionDomain.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialInstanceAndCustomUV.hpp>
@@ -1190,6 +1191,7 @@ namespace {
             RegisterCustomDataAndUVMaterialNodes(result);
             RegisterShadingModelFromExpressionNodes(result);
             RegisterPostProcessMaterialNodes(result);
+            RegisterLightFunctionMaterialNodes(result);
             return result;
         }();
         return registry;

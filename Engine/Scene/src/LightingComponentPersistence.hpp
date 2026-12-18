@@ -46,6 +46,7 @@ namespace Kite {
         out << "      LightChannelMask: " << dlc.LightChannelMask << "\n";
         out << "      CookieTexturePath: " << dlc.CookieTexturePath << "\n";
         out << "      CookieScale: " << dlc.CookieScale << "\n";
+        out << "      LightFunctionMaterialPath: " << dlc.LightFunctionMaterialPath << "\n";
     }
 
     inline void ReadDirectionalLightComponentLine(const std::string& trimmed, DirectionalLightComponent& dlc) {
@@ -103,6 +104,8 @@ namespace Kite {
             dlc.CookieTexturePath = TrimLightingPersistenceText(trimmed.substr(18));
         } else if (trimmed.rfind("CookieScale:", 0) == 0) {
             try { float v = std::stof(TrimLightingPersistenceText(trimmed.substr(12))); if (std::isfinite(v)) dlc.CookieScale = (std::max)(0.05f, v); } catch (...) {}
+        } else if (trimmed.rfind("LightFunctionMaterialPath:", 0) == 0) {
+            dlc.LightFunctionMaterialPath = TrimLightingPersistenceText(trimmed.substr(26));
         }
     }
 

@@ -291,26 +291,30 @@ namespace Kite::Passes {
 
             if (fs.World) {
                 if (fs.World->DirectionalLight) {
-                    if (!fs.World->DirectionalLight->CookieTexturePath.empty()) {
+                    if (!fs.World->DirectionalLight->CookieTexturePath.empty() ||
+                        !fs.World->DirectionalLight->LightFunctionMaterialPath.empty()) {
                         forceExtended = true;
                     }
                     inspectChannel(fs.World->DirectionalLight->LightChannelMask);
                 }
                 for (const auto& dl : fs.World->AdditionalDirectionalLights) {
-                    if (!dl.CookieTexturePath.empty()) {
+                    if (!dl.CookieTexturePath.empty() || !dl.LightFunctionMaterialPath.empty()) {
                         forceExtended = true;
                     }
                     inspectChannel(dl.LightChannelMask);
                 }
                 for (const auto& pl : fs.World->PointLights) {
-                    if (pl.IESBindlessIndex != 0u || !pl.IESProfilePath.empty()) {
+                    if (pl.IESBindlessIndex != 0u || pl.CookieBindlessIndex != 0u ||
+                        !pl.IESProfilePath.empty() || !pl.CookieTexturePath.empty() ||
+                        !pl.LightFunctionMaterialPath.empty()) {
                         forceExtended = true;
                     }
                     inspectChannel(pl.LightChannelMask);
                 }
                 for (const auto& sl : fs.World->SpotLights) {
                     if (sl.IESBindlessIndex != 0u || sl.CookieBindlessIndex != 0u ||
-                        !sl.IESProfilePath.empty() || !sl.CookieTexturePath.empty()) {
+                        !sl.IESProfilePath.empty() || !sl.CookieTexturePath.empty() ||
+                        !sl.LightFunctionMaterialPath.empty()) {
                         forceExtended = true;
                     }
                     inspectChannel(sl.LightChannelMask);

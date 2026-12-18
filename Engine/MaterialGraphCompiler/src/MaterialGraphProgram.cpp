@@ -2,6 +2,7 @@
 #include <Kite/MaterialSurfaceShader.hpp>
 #include <Kite/CustomShaderInterface.hpp>
 #include <Kite/MaterialDecalDomain.hpp>
+#include <Kite/MaterialLightFunctionDomain.hpp>
 #include <Kite/MaterialBindingPlan.hpp>
 #include <Kite/VisibilityBufferData.hpp>
 #include <Kite/RHI/RHIShaderLibrary.hpp>
@@ -107,7 +108,8 @@ namespace {
                                       CompiledMaterialGraphProgram& outProgram, MaterialGraphDiagnostic* error,
                                       const MaterialNodeRegistry& definitions, const MaterialHLSLRegistry& lowerings,
                                       MaterialGraphCompilerBackend compiler, RHI::RHIType backend) {
-        if (document.Domain != "Surface" && document.Domain != "PostProcess" && document.Domain != "DeferredDecal") {
+        if (document.Domain != "Surface" && document.Domain != "PostProcess" &&
+            document.Domain != "DeferredDecal" && document.Domain != "LightFunction") {
             MaterialGraphIR validatedIR;
             if (!MaterialGraph::Validate(document, validatedIR, error, definitions)) {
                 return false;
@@ -131,7 +133,8 @@ namespace {
         const MaterialHLSLRegistry& lowerings,
         RHI::RHIType backend) {
         outDescs.clear();
-        if (document.Domain != "Surface" && document.Domain != "PostProcess" && document.Domain != "DeferredDecal") {
+        if (document.Domain != "Surface" && document.Domain != "PostProcess" &&
+            document.Domain != "DeferredDecal" && document.Domain != "LightFunction") {
             MaterialGraphIR validatedIR;
             return MaterialGraph::Validate(document, validatedIR, error, definitions);
         }
@@ -151,6 +154,20 @@ namespace {
             decalDesc.HLSLVersion = "2021";
             decalDesc.Macros = { { "KITE_BINDLESS_CUBE_CAPACITY", "64" } };
             outDescs.push_back(std::move(decalDesc));
+            return true;
+        }
+        if (candidate.Domain == "LightFunction") {
+            RHI::RHIShaderCompileDesc lfDesc;
+            lfDesc.Source = candidate.HLSL;
+            lfDesc.SourcePath = "mg_generated_light_function_" + candidate.VisMaterialEvalLayoutHashHex + ".hlsl";
+            lfDesc.IncludeDirs = RHI::RHIShaderLibrary::Get().GetIncludeDirectories();
+            lfDesc.Format = candidate.LightFunctionCompute.Format;
+            lfDesc.Stage = RHI::RHIShaderStage::Compute;
+            lfDesc.EntryPoint = "CSMain";
+            lfDesc.ShaderModel = "6_0";
+            lfDesc.HLSLVersion = "2021";
+            lfDesc.Macros = { { "KITE_BINDLESS_CUBE_CAPACITY", "64" } };
+            outDescs.push_back(std::move(lfDesc));
             return true;
         }
         if (candidate.Domain == "PostProcess") {
@@ -371,6 +388,22 @@ namespace {
             candidate.VisMaterialEvalReflection = stageReflections[0];
             return Finalize(candidate, error);
         }
+        if (candidate.Domain == "LightFunction") {
+            if (stageReflections.size() != 1u) {
+                if (error) {
+                    *error = CompileError(
+                        document,
+                        "Expected 1 LightFunction MaterialGraph stage reflection for validation (got " +
+                        std::to_string(stageReflections.size()) + ")",
+                        "MG_REFL_COUNT",
+                        "Validate");
+                }
+                return false;
+            }
+            candidate.Reflection = stageReflections[0];
+            candidate.VisMaterialEvalReflection = stageReflections[0];
+            return Finalize(candidate, error);
+        }
         if (candidate.Domain == "PostProcess") {
             if (stageReflections.size() != 2u) {
                 if (error) {
@@ -509,6 +542,49 @@ namespace {
                 compilerIdentity = RHI::RHISlangCompiler::Get().Identity();
             }
             candidate.ShaderKey = "MaterialDeferredDecalShader:1:" + std::to_string(compilerIdentity.size()) + ":" + compilerIdentity +
+                                  ":" + std::to_string(static_cast<unsigned>(format)) + ":" +
+                                  candidate.VisMaterialEvalLayoutHashHex + ":" +
+                                  std::to_string(candidate.Graph.CompilerKey.size()) + ":" + candidate.Graph.CompilerKey + ":" +
+                                  candidate.HLSL;
+            return true;
+        }
+        if (document.Domain == "LightFunction") {
+            MaterialGraphDiagnostic lfDiag{};
+            if (!ValidateLightFunctionGraph(document, &lfDiag, definitions)) {
+                return fail(lfDiag.Message, lfDiag.Code.empty() ? "MG_LIGHT_FUNCTION" : lfDiag.Code.c_str(), "Validation");
+            }
+            candidate.Domain = "LightFunction";
+            MaterialGraphBindlessEligibility elig{};
+            if (!MaterialGraphHLSL::EvaluateBindlessComputeEligibility(document, elig, &lfDiag, definitions, lowerings) ||
+                !MaterialGraphHLSL::LowerBindlessCompute(document, candidate.Graph, &elig, &lfDiag, definitions, lowerings)) {
+                return fail(lfDiag.Message.empty() ? elig.Reason : lfDiag.Message,
+                            lfDiag.Code.empty() ? "MG_LIGHT_FUNCTION_LOWER" : lfDiag.Code.c_str(), "Lowering");
+            }
+            candidate.LightFunctionUsesTime = candidate.Graph.UsesTime;
+            candidate.VisMaterialEvalEligibility = elig;
+            candidate.VisMaterialEvalGraph = candidate.Graph;
+            candidate.HLSL = AssembleMaterialLightFunctionShader(
+                candidate.Graph.Declarations, candidate.Graph.LightFunctionFunction);
+            candidate.VisMaterialEvalHLSL = candidate.HLSL;
+            candidate.VisMaterialEvalLayoutHash = candidate.Graph.ComputeLayoutHash;
+            candidate.VisMaterialEvalLayoutHashHex = candidate.Graph.ComputeLayoutHashHex;
+            const uint32_t folded = static_cast<uint32_t>(
+                (candidate.VisMaterialEvalLayoutHash & 0xFFFFFFFFull) ^
+                (candidate.VisMaterialEvalLayoutHash >> 32u));
+            candidate.VisMaterialEvalLayoutHash32 = (folded == 0u) ? 1u : folded;
+            candidate.ParameterSchema = document.Parameters;
+            candidate.SurfaceType = !candidate.Graph.SurfaceType.empty() ? candidate.Graph.SurfaceType : document.SurfaceType;
+            candidate.BlendMode = candidate.Graph.BlendMode;
+            candidate.VisMaterialEvalCS.Format = format;
+            candidate.LightFunctionCompute.Format = format;
+            candidate.Compiler = compiler;
+            std::string compilerIdentity = "DXC:graph-contract-1";
+            if (compiler == MaterialGraphCompilerBackend::Slang) {
+                std::string unavailable;
+                if (!RHI::RHISlangCompiler::Get().IsAvailable(&unavailable)) return fail(unavailable, "MG_COMPILER_UNAVAILABLE");
+                compilerIdentity = RHI::RHISlangCompiler::Get().Identity();
+            }
+            candidate.ShaderKey = "MaterialLightFunctionShader:1:" + std::to_string(compilerIdentity.size()) + ":" + compilerIdentity +
                                   ":" + std::to_string(static_cast<unsigned>(format)) + ":" +
                                   candidate.VisMaterialEvalLayoutHashHex + ":" +
                                   std::to_string(candidate.Graph.CompilerKey.size()) + ":" + candidate.Graph.CompilerKey + ":" +
@@ -667,6 +743,28 @@ namespace {
             }
             candidate.DeferredDecalCompute = std::move(cs.Bytecode);
             candidate.VisMaterialEvalCS = candidate.DeferredDecalCompute;
+            candidate.Reflection = std::move(cs.Reflection);
+            candidate.VisMaterialEvalReflection = candidate.Reflection;
+            return true;
+        }
+        if (candidate.Domain == "LightFunction") {
+            RHI::RHIShaderCompileDesc description;
+            description.Source = candidate.HLSL;
+            description.SourcePath = "mg_generated_light_function_" + candidate.VisMaterialEvalLayoutHashHex + ".hlsl";
+            description.IncludeDirs = RHI::RHIShaderLibrary::Get().GetIncludeDirectories();
+            description.Format = candidate.LightFunctionCompute.Format;
+            description.Stage = RHI::RHIShaderStage::Compute;
+            description.EntryPoint = "CSMain";
+            description.ShaderModel = "6_0";
+            description.HLSLVersion = "2021";
+            description.Macros = { { "KITE_BINDLESS_CUBE_CAPACITY", "64" } };
+            auto cs = slang ? RHI::RHISlangCompiler::Get().Compile(description) : compiler.Compile(description);
+            if (!cs.Success || !cs.Bytecode.IsValid()) {
+                return fail("LightFunction compute compilation failed: " + cs.ErrorMessage,
+                            slang ? "MG_SLANG_COMPUTE" : "MG_DXC_COMPUTE", "ShaderCompile:Compute");
+            }
+            candidate.LightFunctionCompute = std::move(cs.Bytecode);
+            candidate.VisMaterialEvalCS = candidate.LightFunctionCompute;
             candidate.Reflection = std::move(cs.Reflection);
             candidate.VisMaterialEvalReflection = candidate.Reflection;
             return true;
@@ -1054,6 +1152,24 @@ namespace {
                 return false;
             }
             candidate.LayoutKey = "MaterialDeferredDecalLayout:1:" + candidate.VisMaterialEvalLayoutHashHex;
+            candidate.VisMaterialEvalLayoutKey = candidate.LayoutKey;
+            candidate.DefaultProperties = Defaults(candidate.Graph, candidate.Reflection);
+            return true;
+        }
+        if (candidate.Domain == "LightFunction") {
+            sortReflection(candidate.VisMaterialEvalReflection);
+            std::string collision;
+            if (CustomShaderInterface::HasVulkanBindingCollision(candidate.Reflection, collision)) {
+                if (error) *error = { "MG_LAYOUT", std::move(collision), {}, 0, {}, "Layout" };
+                return false;
+            }
+            const auto autoLayout = candidate.Reflection.BuildPipelineLayoutDesc(9u);
+            const uint32_t rootDwords = ComputeAutoPipelineLayoutRootDwords(autoLayout);
+            if (rootDwords > 64u) {
+                if (error) *error = { "MG_LAYOUT", "LightFunction MaterialGraph root signature exceeds 64 DWORD limit", {}, 0, {}, "Layout" };
+                return false;
+            }
+            candidate.LayoutKey = "MaterialLightFunctionLayout:1:" + candidate.VisMaterialEvalLayoutHashHex;
             candidate.VisMaterialEvalLayoutKey = candidate.LayoutKey;
             candidate.DefaultProperties = Defaults(candidate.Graph, candidate.Reflection);
             return true;

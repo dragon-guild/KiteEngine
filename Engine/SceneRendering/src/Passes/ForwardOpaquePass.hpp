@@ -41,6 +41,7 @@ namespace Kite::Passes {
     class ShadowPass;
     class SceneDrawListBuilder;
     class SkyboxAndResolvePass;
+    class LightFunctionAtlasPass;
 
     struct LightingAndShadowsBinding {
         SceneFrameState* FrameState = nullptr;
@@ -52,6 +53,7 @@ namespace Kite::Passes {
         ReflectionFrame* OutReflectionFrame = nullptr;
         std::optional<RenderWorld::SceneIdentity> CaptureSource{};
         LightTextureCache* LightTextures = nullptr;
+        LightFunctionAtlasPass* LightFunctions = nullptr;
     };
 
     struct ForwardOpaqueBinding {

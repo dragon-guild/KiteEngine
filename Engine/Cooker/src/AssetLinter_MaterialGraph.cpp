@@ -6,6 +6,7 @@
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/MaterialInstance.hpp>
+#include <Kite/MaterialLightFunctionDomain.hpp>
 #include <Kite/MaterialPostProcessDomain.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/SubsurfaceProfile.hpp>
@@ -195,6 +196,68 @@ void LintMaterialGraphContracts(const CookSnapshot& snapshot,
                     prov
                 });
             }
+        }
+        if (doc.Domain == "LightFunction") {
+            MaterialGraphDiagnostic lfDiag{};
+            if (!ValidateLightFunctionGraph(doc, &lfDiag)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "M020", file.RelativePath,
+                    lfDiag.Field.empty() ? "LightFunction" : lfDiag.Field,
+                    lfDiag.Code,
+                    lfDiag.Message,
+                    prov
+                });
+            }
+        }
+    }
+
+    // M020: Validate LightFunctionMaterialPath edges on lights reference existing Domain="LightFunction" materials.
+    for (const auto& edge : graph.Edges) {
+        if (!edge.SourceFieldOrNode.ends_with(".LightFunctionMaterialPath") || edge.TargetPath.empty()) {
+            continue;
+        }
+        const auto edgeProv = findProv(NormKeyMG(edge.SourcePath), edge.SourcePath);
+        const std::string targetNorm = NormKeyMG(edge.TargetPath);
+        auto tIt = snapshot.FileIndexByKey.find(targetNorm);
+        if (tIt == snapshot.FileIndexByKey.end()) {
+            const std::filesystem::path relDir = PathFromUtf8(edge.SourcePath).parent_path();
+            if (!relDir.empty()) {
+                const std::string joined = NormKeyMG(PathToUtf8((relDir / PathFromUtf8(edge.TargetPath)).lexically_normal()));
+                tIt = snapshot.FileIndexByKey.find(joined);
+            }
+        }
+        if (tIt == snapshot.FileIndexByKey.end() || tIt->second >= snapshot.Files.size()) {
+            outDiagnostics.push_back(CookGraphDiagnostic{
+                CookGraphDiagnosticSeverity::Error, "M020", edge.SourcePath,
+                edge.SourceFieldOrNode, edge.TargetPath,
+                "Referenced LightFunction material '" + edge.TargetPath + "' is missing",
+                edgeProv
+            });
+            continue;
+        }
+        const CookSnapshotFile& targetFile = snapshot.Files[tIt->second];
+        if (AssetDSL::PeekAssetKindFromFile(targetFile.AbsolutePath) != AssetKind::Material) {
+            outDiagnostics.push_back(CookGraphDiagnostic{
+                CookGraphDiagnosticSeverity::Error, "M020", edge.SourcePath,
+                edge.SourceFieldOrNode, edge.TargetPath,
+                "Asset '" + edge.TargetPath + "' referenced by LightFunctionMaterialPath is not a Material asset",
+                edgeProv
+            });
+            continue;
+        }
+        MaterialGraphDocument lfDoc{};
+        MaterialGraphDiagnostic lfErr{};
+        const std::string lfText = FileSystem::ReadTextFile(targetFile.AbsolutePath);
+        if (!MaterialGraph::Parse(lfText, lfDoc, &lfErr) || lfDoc.Domain != "LightFunction" ||
+            !ValidateLightFunctionGraph(lfDoc, &lfErr)) {
+            outDiagnostics.push_back(CookGraphDiagnostic{
+                CookGraphDiagnosticSeverity::Error, "M020", edge.SourcePath,
+                edge.SourceFieldOrNode, edge.TargetPath,
+                lfErr.Message.empty()
+                    ? ("Material '" + edge.TargetPath + "' must use Domain = 'LightFunction'")
+                    : lfErr.Message,
+                edgeProv
+            });
         }
     }
 }

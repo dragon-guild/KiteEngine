@@ -1,6 +1,7 @@
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialPostProcessDomain.hpp>
+#include <Kite/MaterialLightFunctionDomain.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialInstanceAndCustomUV.hpp>
 #include <Kite/MaterialShadingModelFromExpression.hpp>
@@ -848,7 +849,8 @@ namespace {
                 return elig;
             }
         }
-        if (ir.Domain != "DeferredDecal" && ir.SurfaceType != "Opaque" && ir.SurfaceType != "Cutout") {
+        if (ir.Domain != "DeferredDecal" && ir.Domain != "LightFunction" &&
+            ir.SurfaceType != "Opaque" && ir.SurfaceType != "Cutout") {
             elig.Eligible = false;
             elig.Reason = "MG_VIS_SURFACE_TYPE: compute VisBuffer resolve only handles Opaque or Cutout graphs (got '" + ir.SurfaceType + "')";
             return elig;
@@ -1576,6 +1578,36 @@ namespace {
                     ppFn << "    outOpacity = saturate(" << opExpr << ");\n";
                     ppFn << "}\n";
                     source.PostProcessFunction = ppFn.str();
+                } else if (ir.Domain == "LightFunction") {
+                    source.UsesTime = IsLightFunctionTimeVaryingFromIR(ir);
+                    const std::string bodyStr = function.str();
+                    const std::string preMasterStatements =
+                        (bodyStr.size() > functionBodyStart) ? bodyStr.substr(functionBodyStart) : std::string{};
+                    std::ostringstream lfFn;
+                    lfFn << "float3 KiteEvaluateMaterialLightFunction(float2 graphUV, float2 graphUVdx, float2 graphUVdy, uint mg_paramBase) {\n";
+                    if (!emitBindlessCompute && emitBindlessSpace9 && (hasAnyTextureNode || !ir.Parameters.empty())) {
+                        lfFn << "    const uint mg_paramBase = g_KiteBindlessParamBase;\n";
+                    }
+                    if ((emitBindlessCompute || emitBindlessSpace9) && hasAnyTextureNode) {
+                        EmitBindlessHeaderLoadsHLSL(lfFn, bindlessHeaderBytes);
+                    }
+                    if (emitBindlessCompute || emitBindlessSpace9) {
+                        lfFn << computeParamLoads.str();
+                    }
+                    lfFn << preMasterStatements;
+                    std::string emExpr = "float3(1.0, 1.0, 1.0)";
+                    if (emission.Surface.contains("MaterialAttributes")) {
+                        emExpr = emission.Surface.at("MaterialAttributes") + ".Emission";
+                    } else if (auto it = emission.Surface.find("EmissiveColor"); it != emission.Surface.end() && !it->second.empty()) {
+                        emExpr = it->second;
+                    } else if (auto it2 = emission.Surface.find("Emissive"); it2 != emission.Surface.end() && !it2->second.empty()) {
+                        emExpr = it2->second;
+                    } else if (auto it3 = emission.Surface.find("Emission"); it3 != emission.Surface.end() && !it3->second.empty()) {
+                        emExpr = it3->second;
+                    }
+                    lfFn << "    return max(" << emExpr << ", float3(0.0, 0.0, 0.0));\n";
+                    lfFn << "}\n";
+                    source.LightFunctionFunction = lfFn.str();
                 }
                 source.Domain = ir.Domain;
                 source.PostProcessLocation = ir.PostProcess.Location;
@@ -2443,7 +2475,9 @@ namespace {
                                                                const MaterialHLSLRegistry& lowerings) {
         if (error) *error = {};
         outEligibility = {};
-        const std::string_view autoPath = (document.Domain == "DeferredDecal") ? "Decal" : "Visibility";
+        const std::string_view autoPath = (document.Domain == "DeferredDecal")
+            ? "Decal"
+            : ((document.Domain == "LightFunction") ? "LightFunction" : "Visibility");
         const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, autoPath, true);
         MaterialGraphIR ir;
         if (!MaterialGraph::Validate(routedDoc, ir, error, definitions)) {
@@ -2459,7 +2493,9 @@ namespace {
                                                  MaterialGraphDiagnostic* error,
                                                  const MaterialNodeRegistry& definitions, const MaterialHLSLRegistry& lowerings) {
         if (error) *error = {};
-        const std::string_view autoPath = (document.Domain == "DeferredDecal") ? "Decal" : "Visibility";
+        const std::string_view autoPath = (document.Domain == "DeferredDecal")
+            ? "Decal"
+            : ((document.Domain == "LightFunction") ? "LightFunction" : "Visibility");
         const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, autoPath, true);
         MaterialGraphIR ir;
         if (!MaterialGraph::Validate(routedDoc, ir, error, definitions)) {

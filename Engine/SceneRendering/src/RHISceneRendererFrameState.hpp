@@ -45,6 +45,7 @@ namespace Kite {
         class ClusterLightCullPass;
         class DDGIPass;
         class DecalBufferPass;
+        class LightFunctionAtlasPass;
         class EnvironmentCoordinator;
         class ForwardOpaquePass;
         class FroxelFogPass;
@@ -107,6 +108,7 @@ namespace Kite {
         Passes::RTDebugViewPass* RTDebugViewPass = nullptr;
         Passes::VisibilityBufferScenePass* VisibilityBufferScenePass = nullptr;
         Passes::DecalBufferPass* DecalBufferPass = nullptr;
+        Passes::LightFunctionAtlasPass* LightFunctionAtlasPass = nullptr;
         Passes::VSMRenderPass* VSMRenderPass = nullptr;
         Passes::VSMClusterCull* VSMClusterCull = nullptr;
         Passes::VSMShadowRaster* VSMShadowRaster = nullptr;

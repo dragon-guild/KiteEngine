@@ -13,6 +13,7 @@
 #include "Passes/VFXParticleLightPass.hpp"
 #include "Passes/VFXTranslucentPass.hpp"
 #include "Passes/VFXViewPreparePass.hpp"
+#include "Passes/LightFunctionAtlasPass.hpp"
 
 #include <Kite/ComputeSkinningArena.hpp>
 #include <Kite/GeometryVisibilityPolicy.hpp>
@@ -1123,7 +1124,11 @@ namespace Kite {
             const LightProfileResolver lightProfileResolver{
                 [](void* u, const std::string& p) { return static_cast<LightTextureCache*>(u)->ResolveIESFile(p); },
                 [](void* u, const std::string& p) { return static_cast<LightTextureCache*>(u)->ResolveCookieFile(p); },
-                &m_LightTextures
+                &m_LightTextures,
+                [](void* u, uint32_t kind, uint64_t key, const std::string&) -> uint32_t {
+                    return u ? static_cast<Passes::LightFunctionAtlasPass*>(u)->ResolveFrameCookie(kind, key) : 0u;
+                },
+                m_LightFunctionAtlasPass.get()
             };
             if (m_ClusterLightCuller->PrepareFromWorld(
                     world,

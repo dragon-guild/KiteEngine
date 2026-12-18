@@ -490,6 +490,7 @@ namespace Kite {
             rpl.Falloff = pl.Falloff;
             rpl.LightChannelMask = pl.LightChannelMask;
             rpl.IESProfilePath = pl.IESProfilePath;
+            rpl.LightFunctionMaterialPath = pl.LightFunctionMaterialPath;
             world.PointLights.push_back(rpl);
         }
 
@@ -513,6 +514,7 @@ namespace Kite {
             rsl.LightChannelMask = sl.LightChannelMask;
             rsl.IESProfilePath = sl.IESProfilePath;
             rsl.CookieTexturePath = sl.CookieTexturePath;
+            rsl.LightFunctionMaterialPath = sl.LightFunctionMaterialPath;
             world.SpotLights.push_back(rsl);
         }
 

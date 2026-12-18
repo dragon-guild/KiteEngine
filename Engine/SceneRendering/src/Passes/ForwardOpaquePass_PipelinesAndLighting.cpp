@@ -1,4 +1,5 @@
 #include "ForwardOpaquePassInternal.hpp"
+#include "LightFunctionAtlasPass.hpp"
 #include <Kite/RenderFrameBlackboard.hpp>
 
 namespace Kite::Passes {
@@ -353,10 +354,15 @@ namespace Kite::Passes {
         const LightProfileResolver lightProfileResolver{
             [](void* u, const std::string& p) { return static_cast<LightTextureCache*>(u)->ResolveIESFile(p); },
             [](void* u, const std::string& p) { return static_cast<LightTextureCache*>(u)->ResolveCookieFile(p); },
-            b.LightTextures
+            b.LightTextures,
+            [](void* u, uint32_t kind, uint64_t key, const std::string&) -> uint32_t {
+                return u ? static_cast<LightFunctionAtlasPass*>(u)->ResolveFrameCookie(kind, key) : 0u;
+            },
+            b.LightFunctions
         };
         fs.Lighting = b.LightingSvc->BuildFrame(
-            world, settings, shadowPublication, b.LightTextures ? &lightProfileResolver : nullptr);
+            world, settings, shadowPublication,
+            (b.LightTextures || b.LightFunctions) ? &lightProfileResolver : nullptr);
         if (b.OutLightingFrame) *b.OutLightingFrame = fs.Lighting;
         if (fs.Lighting.Status == LightingFrameStatus::Fallback && !fs.Lighting.Diagnostic.empty()) {
             viewCtx.Diagnostics().AddFallback(fs.Lighting.Diagnostic);

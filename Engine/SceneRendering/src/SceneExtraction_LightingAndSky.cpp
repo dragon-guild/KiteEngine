@@ -44,6 +44,7 @@ namespace Kite::Detail::SceneExtract {
             rdl.LightChannelMask = dl.LightChannelMask;
             rdl.CookieTexturePath = dl.CookieTexturePath;
             rdl.CookieScale = dl.CookieScale;
+            rdl.LightFunctionMaterialPath = dl.LightFunctionMaterialPath;
 
             if (dl.DirectionMode == SunDirectionMode::TransformRotation && registry.all_of<TransformComponent>(entity)) {
                 const glm::mat4 worldMat = motionResolver.ResolveWorld(entity);
