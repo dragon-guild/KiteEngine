@@ -112,6 +112,7 @@ namespace Kite::Passes {
         float DistanceSq = 0.0f;
         int RenderQueue = 2000;
         int32_t SortPriority = 0;
+        bool RenderAfterDOF = false;
         uint64_t BaseSurfaceGeneration = 0;
         float SubsurfaceObjectKey = 0.0f;
         ResolvedSurface Surface;
@@ -257,7 +258,7 @@ namespace Kite::Passes {
         RHI::RHIDescriptorPool* ForwardDescriptorPool = nullptr;
         nri::Pipeline* DefaultPipelineSDR = nullptr;
         nri::Pipeline* DefaultPipelineHDR = nullptr;
-        std::function<nri::Pipeline*(nri::Format, nri::Format, uint8_t, SurfaceType, CullMode, bool, bool, bool, bool, bool, bool, bool)> CreateBuiltinPipeline;
+        std::function<nri::Pipeline*(nri::Format, nri::Format, uint8_t, SurfaceType, CullMode, bool, bool, bool, bool, bool, bool, bool, bool)> CreateBuiltinPipeline;
         std::function<nri::Pipeline*(nri::Format, uint8_t, CullMode, bool, bool)> Stage1CreateBuiltinPipeline;
         std::function<nri::Pipeline*(nri::Format, uint8_t, CullMode, bool, bool)> DepthOnlyCreateBuiltinPipeline;
         bool Stage1PreOpaqueActive = false;
@@ -269,6 +270,7 @@ namespace Kite::Passes {
         bool UsePlanarResolve = false;
         bool UseSSS = false;
         bool UseFog = false;
+        bool SeparateTranslucencyActive = false;
         bool UseGTAO = false;
         bool UseDDGI = false;
         bool UseRTShadows = false;
@@ -478,13 +480,20 @@ namespace Kite::Passes {
                                        uint32_t& ioRenderedEntityCount,
                                        uint64_t& ioStreamedTransformBytes) const;
 
+        enum class TransparentPassFilter : uint8_t {
+            All = 0,
+            BeforeDOFOnly = 1,
+            AfterDOFOnly = 2
+        };
+
         bool RenderTransparentQueue(RHI::RHICommandBuffer& commands,
                                     const SceneDrawList& list,
                                     const ForwardDrawBindState& state,
                                     PassRecorder& recorder,
                                     uint32_t& ioDrawCallCount,
                                     uint32_t& ioRenderedEntityCount,
-                                    uint64_t& ioStreamedTransformBytes) const;
+                                    uint64_t& ioStreamedTransformBytes,
+                                    TransparentPassFilter filter = TransparentPassFilter::All) const;
 
         bool UpdateAllMaterialTextures(RHI::RHIDescriptorPool& forwardPool,
                                        nri::DescriptorSet* defaultSet,

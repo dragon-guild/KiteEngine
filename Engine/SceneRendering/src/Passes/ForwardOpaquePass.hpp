@@ -223,7 +223,8 @@ namespace Kite::Passes {
                                            bool sssTerms = false,
                                            bool skinned = false,
                                            bool depthEqual = false,
-                                           bool enablePDO = false);
+                                           bool enablePDO = false,
+                                           bool separateTranslucency = false);
         nri::Pipeline* GetOrCreateStage1Pipeline(nri::Format depthFormat = nri::Format::D32_SFLOAT,
                                                  uint8_t sampleCount = 1,
                                                  Kite::CullMode cullMode = Kite::CullMode::None,
@@ -363,7 +364,8 @@ namespace Kite::Passes {
                                                       bool skinned,
                                                       bool indirectArena,
                                                       bool depthEqual = false,
-                                                      bool enablePDO = false);
+                                                      bool enablePDO = false,
+                                                      bool separateTranslucency = false);
         bool DeclareForwardSceneReads(RenderGraph& graph, const char* passName, const SceneFrameState& fs);
         uint32_t SyncGrassBendBindlessTexture(const RenderGrassBendMapState& bendMap);
         bool BindCameraIndirectAndDraw(RHI::RHICommandBuffer& commands,

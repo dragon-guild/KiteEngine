@@ -582,12 +582,15 @@ namespace Kite::Passes {
                                                       PassRecorder& recorder,
                                                       uint32_t& ioDrawCallCount,
                                                       uint32_t& ioRenderedEntityCount,
-                                                      uint64_t& ioStreamedTransformBytes) const {
+                                                      uint64_t& ioStreamedTransformBytes,
+                                                      TransparentPassFilter filter) const {
         ForwardBindTracker tracker;
         tracker.Layout = state.ForwardPipelineLayout;
         tracker.InstanceCBV = state.DefaultInstanceCBV;
 
         for (const auto& item : list.TransparentQueue) {
+            if (filter == TransparentPassFilter::BeforeDOFOnly && item.RenderAfterDOF) continue;
+            if (filter == TransparentPassFilter::AfterDOFOnly && !item.RenderAfterDOF) continue;
             if (item.UseCustomShader) {
                 const auto& generation = *item.CustomGeneration;
                 const auto& customLayout = item.UseBindlessMaterialGraph

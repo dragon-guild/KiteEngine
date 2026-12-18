@@ -646,6 +646,8 @@ namespace Kite {
                         matComp.CullMode = StringToCullMode(builtinDoc->CullMode);
                         matComp.DepthWrite = builtinDoc->DepthWrite;
                         matComp.SortPriority = builtinDoc->SortPriority;
+                        matComp.TranslucencyLighting = StringToTranslucencyLightingMode(builtinDoc->TranslucencyLighting);
+                        matComp.RenderAfterDOF = builtinDoc->RenderAfterDOF;
                         matComp.ShadingModelUE = StringToMaterialShadingModel(builtinDoc->ShadingModel);
                         if (matComp.SubsurfaceProfilePath.empty() && !builtinDoc->SubsurfaceProfilePath.empty()) {
                             matComp.SubsurfaceProfilePath = builtinDoc->SubsurfaceProfilePath;
@@ -664,6 +666,8 @@ namespace Kite {
                                 matComp.CullMode = StringToCullMode(loadedDoc.CullMode);
                                 matComp.DepthWrite = loadedDoc.DepthWrite;
                                 matComp.SortPriority = loadedDoc.SortPriority;
+                                matComp.TranslucencyLighting = StringToTranslucencyLightingMode(loadedDoc.TranslucencyLighting);
+                                matComp.RenderAfterDOF = loadedDoc.RenderAfterDOF;
                                 matComp.ShadingModelUE = StringToMaterialShadingModel(loadedDoc.ShadingModel);
                                 if (matComp.SubsurfaceProfilePath.empty() && !loadedDoc.SubsurfaceProfilePath.empty()) {
                                     matComp.SubsurfaceProfilePath = loadedDoc.SubsurfaceProfilePath;
@@ -681,6 +685,8 @@ namespace Kite {
                                 matComp.CullMode = StringToCullMode(resolvedInstance.EffectiveMasterGraph.CullMode);
                                 matComp.DepthWrite = resolvedInstance.EffectiveMasterGraph.DepthWrite;
                                 matComp.SortPriority = resolvedInstance.EffectiveMasterGraph.SortPriority;
+                                matComp.TranslucencyLighting = StringToTranslucencyLightingMode(resolvedInstance.EffectiveMasterGraph.TranslucencyLighting);
+                                matComp.RenderAfterDOF = resolvedInstance.EffectiveMasterGraph.RenderAfterDOF;
                                 matComp.ShadingModelUE = StringToMaterialShadingModel(resolvedInstance.EffectiveMasterGraph.ShadingModel);
                                 if (matComp.SubsurfaceProfilePath.empty() && !resolvedInstance.EffectiveSubsurfaceProfilePath.empty()) {
                                     matComp.SubsurfaceProfilePath = resolvedInstance.EffectiveSubsurfaceProfilePath;
@@ -758,6 +764,8 @@ namespace Kite {
                 out.RHIMaterialAsset = matComp.RHIMaterialAsset;
                 out.UseMaterialGraph = true;
                 out.SortPriority = matComp.SortPriority;
+                out.TranslucencyLighting = matComp.TranslucencyLighting;
+                out.RenderAfterDOF = matComp.RenderAfterDOF;
 
                 std::map<std::string, MaterialValue> mergedScalars;
                 if (hasResolvedInstance) {
@@ -856,6 +864,8 @@ namespace Kite {
             out.TileScale = glm::vec2(mc.TileScale);
             out.PatternMode = mc.PatternMode;
             out.SortPriority = matComp.SortPriority;
+            out.TranslucencyLighting = matComp.TranslucencyLighting;
+            out.RenderAfterDOF = matComp.RenderAfterDOF;
             const bool wantsTess = (matComp.ReliefMode == MaterialReliefMode::NaniteTessellation) ||
                                    (matComp.ReliefMode == MaterialReliefMode::Auto && matComp.DisplacementMagnitude > 1e-5f);
             const bool hasHeightSource = (matComp.UseHeightMap && !matComp.HeightPath.empty()) ||
@@ -957,10 +967,14 @@ namespace Kite {
                     desc.CullMode = StringToCullMode(doc.CullMode);
                     desc.DepthWrite = doc.DepthWrite;
                     desc.SortPriority = doc.SortPriority;
+                    desc.TranslucencyLighting = StringToTranslucencyLightingMode(doc.TranslucencyLighting);
+                    desc.RenderAfterDOF = doc.RenderAfterDOF;
                     desc.RenderQueue = IsTranslucentSurfaceType(desc.SurfaceType)
                         ? ((desc.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
                         : (desc.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
                     out.SortPriority = desc.SortPriority;
+                    out.TranslucencyLighting = desc.TranslucencyLighting;
+                    out.RenderAfterDOF = desc.RenderAfterDOF;
                     out.RHIMaterialAsset = std::make_shared<RHI::RHIMaterial>(desc);
                 }
                 return true;
@@ -1005,10 +1019,14 @@ namespace Kite {
                 desc.CullMode = StringToCullMode(resolvedInstance.EffectiveMasterGraph.CullMode);
                 desc.DepthWrite = resolvedInstance.EffectiveMasterGraph.DepthWrite;
                 desc.SortPriority = resolvedInstance.EffectiveMasterGraph.SortPriority;
+                desc.TranslucencyLighting = StringToTranslucencyLightingMode(resolvedInstance.EffectiveMasterGraph.TranslucencyLighting);
+                desc.RenderAfterDOF = resolvedInstance.EffectiveMasterGraph.RenderAfterDOF;
                 desc.RenderQueue = IsTranslucentSurfaceType(desc.SurfaceType)
                     ? ((desc.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
                     : (desc.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
                 out.SortPriority = desc.SortPriority;
+                out.TranslucencyLighting = desc.TranslucencyLighting;
+                out.RenderAfterDOF = desc.RenderAfterDOF;
                 out.RHIMaterialAsset = std::make_shared<RHI::RHIMaterial>(desc);
                 return true;
             }

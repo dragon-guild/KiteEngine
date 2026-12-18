@@ -1133,6 +1133,7 @@ namespace {
         }
         source.CustomUVMask = customUVMask;
         std::ostringstream revisionKey;
+        revisionKey << "translucencyLighting=" << ir.TranslucencyLighting << ';';
         bool surfaceEmitted = false;
         std::string normalVariance;
         for (const auto& node : ir.Nodes) {
@@ -1639,9 +1640,10 @@ namespace {
                         return false;
                     };
                     source.SurfaceType = ir.SurfaceType;
-                    source.SurfaceType = ir.SurfaceType;
                     source.BlendMode = ir.BlendMode;
+                    source.TranslucencyLighting = StringToTranslucencyLightingMode(ir.TranslucencyLighting);
                     source.SortPriority = ir.SortPriority;
+                    source.RenderAfterDOF = ir.RenderAfterDOF;
                     source.ShadingModel = ir.ShadingModel;
                     source.SubsurfaceProfilePath = ir.SubsurfaceProfilePath;
                     source.UsesAbsorptionOrDispersion = usesSingleLayerWater || (surfaceTypeId == 2u && (attrNodeUsesChannel("AbsorptionColor", 0.0f) || attrNodeUsesChannel("Dispersion", 0.0f)));
@@ -1822,7 +1824,9 @@ namespace {
                 }
                 source.SurfaceType = ir.SurfaceType;
                 source.BlendMode = ir.BlendMode;
+                source.TranslucencyLighting = StringToTranslucencyLightingMode(ir.TranslucencyLighting);
                 source.SortPriority = ir.SortPriority;
+                source.RenderAfterDOF = ir.RenderAfterDOF;
                 source.ShadingModel = ir.ShadingModel;
                 source.SubsurfaceProfilePath = ir.SubsurfaceProfilePath;
                 source.UsesAbsorptionOrDispersion = usesSingleLayerWater || (surfaceTypeId == 2u && (isNonDefaultPin("AbsorptionColor", 0.0f) || isNonDefaultPin("Dispersion", 0.0f)));
@@ -2230,6 +2234,9 @@ namespace {
         }
         if (ir.ShadingModel == "SingleLayerWater") {
             function << "#ifndef KITE_SINGLE_LAYER_WATER_FAST_PATH\n#define KITE_SINGLE_LAYER_WATER_FAST_PATH 1\n#endif\n";
+        }
+        if (source.TranslucencyLighting == TranslucencyLightingMode::VolumetricNonDirectional) {
+            function << "#ifndef KITE_TRANSLUCENCY_VOLUMETRIC_NON_DIRECTIONAL\n#define KITE_TRANSLUCENCY_VOLUMETRIC_NON_DIRECTIONAL 1\n#endif\n";
         }
         {
             std::set<std::string> uniqueSamplers;

@@ -687,6 +687,8 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
     base.Cull = Cull(generation.Program.CullMode);
     base.DepthWrite = generation.Program.DepthWrite;
     base.SortPriority = generation.Program.SortPriority;
+    base.TranslucencyLighting = generation.Program.TranslucencyLighting;
+    base.RenderAfterDOF = generation.Program.RenderAfterDOF;
     base.Evaluation = SurfaceEvaluation::BuiltIn;
     if (!base.Generation) base.Generation = 1;
 
@@ -853,6 +855,8 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
     desc.CullMode = Cull(generation.Program.CullMode);
     desc.DepthWrite = generation.Program.DepthWrite;
     desc.SortPriority = generation.Program.SortPriority;
+    desc.TranslucencyLighting = generation.Program.TranslucencyLighting;
+    desc.RenderAfterDOF = generation.Program.RenderAfterDOF;
     return ResolveSurface(generation, MaterialResolver::Resolve(RHI::RHIMaterial(desc)), instance, view);
 }
 

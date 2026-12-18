@@ -177,12 +177,16 @@ namespace Kite::Detail::SceneExtract {
                     matComp.CullMode = StringToCullMode(builtinDoc->CullMode);
                     matComp.DepthWrite = builtinDoc->DepthWrite;
                     matComp.SortPriority = builtinDoc->SortPriority;
+                    matComp.TranslucencyLighting = StringToTranslucencyLightingMode(builtinDoc->TranslucencyLighting);
+                    matComp.RenderAfterDOF = builtinDoc->RenderAfterDOF;
                     matComp.RenderQueue = IsTranslucentSurfaceType(matComp.SurfaceType)
                         ? ((matComp.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
                         : (matComp.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
                     matComp.SyncToRHI();
                     baseRec.UseMaterialGraph = true;
                     baseRec.SortPriority = matComp.SortPriority;
+                    baseRec.TranslucencyLighting = matComp.TranslucencyLighting;
+                    baseRec.RenderAfterDOF = matComp.RenderAfterDOF;
                     baseRec.RHIMaterialAsset = matComp.RHIMaterialAsset;
                 } else {
                     const auto fmt = MaterialGraphSession::InspectMaterialAssetFile(resolvedMatPath);
@@ -196,6 +200,8 @@ namespace Kite::Detail::SceneExtract {
                             matComp.CullMode = StringToCullMode(doc.CullMode);
                             matComp.DepthWrite = doc.DepthWrite;
                             matComp.SortPriority = doc.SortPriority;
+                            matComp.TranslucencyLighting = StringToTranslucencyLightingMode(doc.TranslucencyLighting);
+                            matComp.RenderAfterDOF = doc.RenderAfterDOF;
                             matComp.RenderQueue = IsTranslucentSurfaceType(matComp.SurfaceType)
                                 ? ((matComp.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
                                 : (matComp.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
@@ -203,6 +209,8 @@ namespace Kite::Detail::SceneExtract {
                         matComp.SyncToRHI();
                         baseRec.UseMaterialGraph = true;
                         baseRec.SortPriority = matComp.SortPriority;
+                        baseRec.TranslucencyLighting = matComp.TranslucencyLighting;
+                        baseRec.RenderAfterDOF = matComp.RenderAfterDOF;
                         baseRec.RHIMaterialAsset = matComp.RHIMaterialAsset;
                     } else if (fmt == MaterialAssetFormat::Instance) {
                         ResolvedMaterialInstance resolvedInstance;
@@ -215,6 +223,8 @@ namespace Kite::Detail::SceneExtract {
                             matComp.CullMode = StringToCullMode(resolvedInstance.EffectiveMasterGraph.CullMode);
                             matComp.DepthWrite = resolvedInstance.EffectiveMasterGraph.DepthWrite;
                             matComp.SortPriority = resolvedInstance.EffectiveMasterGraph.SortPriority;
+                            matComp.TranslucencyLighting = StringToTranslucencyLightingMode(resolvedInstance.EffectiveMasterGraph.TranslucencyLighting);
+                            matComp.RenderAfterDOF = resolvedInstance.EffectiveMasterGraph.RenderAfterDOF;
                             matComp.RenderQueue = IsTranslucentSurfaceType(matComp.SurfaceType)
                                 ? ((matComp.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
                                 : (matComp.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
@@ -228,6 +238,8 @@ namespace Kite::Detail::SceneExtract {
                                 : resolvedInstance.PermutationKey;
                             baseRec.UseMaterialGraph = true;
                             baseRec.SortPriority = matComp.SortPriority;
+                            baseRec.TranslucencyLighting = matComp.TranslucencyLighting;
+                            baseRec.RenderAfterDOF = matComp.RenderAfterDOF;
                             baseRec.RHIMaterialAsset = matComp.RHIMaterialAsset;
                             for (const auto& [name, val] : resolvedInstance.EffectiveScalarOverrides) {
                                 RenderGraphOverride rgo;

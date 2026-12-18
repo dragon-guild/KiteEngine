@@ -518,8 +518,12 @@ namespace Kite {
 
         bool UseDOF = false;
         bool UseMotionBlur = false;
+        bool HasAfterDOFTranslucency = false;
+        bool UseSeparateTranslucency = false;
         bool DOFNeedsDepthCopy = false;
         bool MotionBlurNeedsDepthCopy = false;
+        RHI::RHITexture* SeparateTranslucencyTex = nullptr;
+        RenderGraph::Resource SeparateTranslucencyRes = UINT32_MAX;
         RHI::RHITexture* DOFInputTex = nullptr;
         RenderGraph::Resource DOFInputRes = UINT32_MAX;
         RHI::RHITexture* DOFDepthTex = nullptr;
@@ -710,6 +714,7 @@ namespace Kite {
             UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX
         };
         RenderTransientGraph::Resource ResDOFColor = UINT32_MAX;
+        RenderTransientGraph::Resource ResSeparateTranslucency = UINT32_MAX;
         RenderTransientGraph::Resource ResMotionBlurColor = UINT32_MAX;
 
         RenderTransientGraph::Resource AddTexture(std::string_view name,

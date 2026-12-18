@@ -600,7 +600,9 @@ namespace Kite::Passes {
                                 : std::string_view(generation.Program.SurfaceType);
                             const auto surfaceTypeResolved = StringToSurfaceType(effectiveSurfName);
                             item.Surface.Surface = surfaceTypeResolved;
+                            item.Surface.TranslucencyLighting = generation.Program.TranslucencyLighting;
                             item.Surface.SortPriority = generation.Program.SortPriority;
+                            item.Surface.RenderAfterDOF = generation.Program.RenderAfterDOF;
                             item.Surface.RenderQueue = IsTranslucentSurfaceType(surfaceTypeResolved)
                                 ? ((surfaceTypeResolved == Kite::SurfaceType::Additive) ? 3100 : 3000)
                                 : (surfaceTypeResolved == Kite::SurfaceType::Cutout ? 2450 : 2000);
@@ -858,6 +860,7 @@ namespace Kite::Passes {
             item.DepthWrite = item.Surface.DepthWrite;
             item.RenderQueue = item.Surface.RenderQueue;
             item.SortPriority = item.Surface.SortPriority;
+            item.RenderAfterDOF = IsTranslucentSurfaceType(item.SurfaceType) && item.Surface.RenderAfterDOF;
             return true;
         };
 

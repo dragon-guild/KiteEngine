@@ -402,6 +402,7 @@ namespace Kite::Passes {
         std::unordered_map<Detail::MaterialDedupeKey, Detail::CachedBuiltinSlot, Detail::MaterialDedupeKeyHash> BuiltinCache;
         std::unordered_map<SharedCustomViewSetKey, nri::DescriptorSet*, SharedCustomViewSetKeyHash> SharedViewSets;
         std::unordered_set<const void*> DeclaredMainReads;
+        std::unordered_set<const void*> DeclaredSeparateReads;
         std::unordered_set<const void*> DeclaredStage1Reads;
         std::unordered_map<SharedCustomCBVKey, std::vector<SharedCustomCBVEntry>, SharedCustomCBVKeyHash> SharedCustomCBVs;
         std::vector<PendingCBVCache> PendingCBVs;

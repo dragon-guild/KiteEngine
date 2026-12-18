@@ -58,7 +58,9 @@ namespace Kite {
     struct MaterialHLSLSource {
         std::string SurfaceType = "Opaque";
         std::string BlendMode = "Opaque";
+        TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;
         int32_t SortPriority = 0;
+        bool RenderAfterDOF = false;
         std::string ShadingModel = "DefaultLit";
         std::string SubsurfaceProfilePath;
         std::string Declarations;

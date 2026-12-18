@@ -38,6 +38,9 @@ namespace Kite::Passes {
         ViewPixelRect ViewportPixelRect{};
         bool NeedsDepthCopy = true;
         bool EnableRefractionCopy = true;
+        bool UseSeparateTranslucency = false;
+        RenderGraph::Resource SeparateTranslucency = UINT32_MAX;
+        RHI::RHITexture* SeparateTranslucencyTexture = nullptr;
     };
 
     class TransparentAndRefractionPass final : public IRenderPass {

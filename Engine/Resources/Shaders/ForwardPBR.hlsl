@@ -390,6 +390,7 @@ SamplerState g_BindlessSamplers[]   : register(s2600, space9);
 #define KITE_FOG_SAMPLER u_ScreenSampler
 #include "ShadingModels.hlsli"
 #include "SurfaceLightingCommon.hlsli"
+#include "TranslucencyLightingCommon.hlsli"
 
 // =============================================================================
 // PIXEL SHADER ENTRY POINT
@@ -779,7 +780,13 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
         : 0xFFFFFFFFu;
 #endif
 
-    ForwardSurfaceEval eval = KiteEvaluateSurfaceLighting(surface, lightInput);
+    const bool useVolumetricNonDirectional = ((u_MaterialFlags.y & 2u) != 0u) && (surfaceType >= 2);
+    ForwardSurfaceEval eval;
+    if (useVolumetricNonDirectional) {
+        eval = KiteEvaluateVolumetricNonDirectionalLighting(surface, lightInput);
+    } else {
+        eval = KiteEvaluateSurfaceLighting(surface, lightInput);
+    }
 
     if (hasRefractionBackground) {
         eval = KiteEvaluateScreenRefraction(

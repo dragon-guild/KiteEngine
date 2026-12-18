@@ -169,10 +169,7 @@ namespace Kite {
         AlphaHoldout
     };
 
-    enum class MaterialTranslucencyLighting : uint8_t {
-        SurfaceForward = 0,
-        VolumetricNonDirectional
-    };
+    using MaterialTranslucencyLighting = TranslucencyLightingMode;
 
     enum class MaterialPostProcessLocation : uint8_t {
         BeforeTranslucency = 0,
@@ -258,7 +255,9 @@ namespace Kite {
         std::string SurfaceType = "Opaque";
         std::string Domain = "Surface";
         std::string BlendMode = "Opaque";
+        std::string TranslucencyLighting = "SurfaceForward";
         int32_t SortPriority = 0;
+        bool RenderAfterDOF = false;
         std::vector<std::string> Usage;
         std::vector<MaterialIRNode> Nodes; // Reachable nodes, deterministic topological order.
         std::vector<MaterialGraphParameter> Parameters; // Used keys, sorted by name.

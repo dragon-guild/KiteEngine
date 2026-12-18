@@ -20,6 +20,7 @@
 #include <Kite/RHI/RHIViewTargets.hpp>
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <glm/mat4x4.hpp>
 #include <memory>
 #include <optional>
@@ -53,6 +54,8 @@ namespace Kite::Passes {
         RenderGraph::Resource AtmoSkyViewLUT = UINT32_MAX;
         RenderGraph::Resource AtmoAerialLUT = UINT32_MAX;
         RenderGraph::Resource AtmoIBLCube = UINT32_MAX;
+        bool UseSeparateTranslucency = false;
+        RenderGraph::Resource SeparateTranslucency = UINT32_MAX;
     };
 
     struct PostProcessRecordInputs {
@@ -109,6 +112,8 @@ namespace Kite::Passes {
         RHI::RHITexture* AtmoSkyViewLUTTarget = nullptr;
         RHI::RHITexture* AtmoAerialLUTTarget = nullptr;
         RHI::RHITexture* AtmoIBLCubeTarget = nullptr;
+        bool UseSeparateTranslucency = false;
+        RHI::RHITexture* SeparateTranslucencyTarget = nullptr;
     };
 
     struct PostProcessFrameBinding {
@@ -167,6 +172,8 @@ namespace Kite::Passes {
         RHI::RHITexture* AtmoSkyViewLUTTarget = nullptr;
         RHI::RHITexture* AtmoAerialLUTTarget = nullptr;
         RHI::RHITexture* AtmoIBLCubeTarget = nullptr;
+        bool UseSeparateTranslucency = false;
+        RHI::RHITexture* SeparateTranslucencyTarget = nullptr;
     };
 
     class PostProcessPass final : public IRenderPass {
@@ -207,6 +214,13 @@ namespace Kite::Passes {
         }
         RHI::RHITexture* EnsureFallbackDOFTarget(uint32_t width, uint32_t height);
         RHI::RHITexture* EnsureFallbackMotionBlurTarget(uint32_t width, uint32_t height);
+        RHI::RHITexture* EnsureFallbackSeparateTranslucencyTarget(uint32_t width, uint32_t height);
+        bool IsSeparateTranslucencyReady() const {
+            return m_SepTransPipelineLayout.IsValid() &&
+                   m_SepTransPipelineHDR != nullptr &&
+                   m_SepTransLinearSampler.IsValid() &&
+                   m_SepTransDescriptorRing.IsValid();
+        }
         bool IsToneMappingReady() const {
             return m_ToneMappingPipelineLayout.IsValid() && m_ToneMappingPipelineSDR != nullptr &&
                    m_ToneMappingPipelineHDR != nullptr && m_ToneMappingDescriptorRing.IsValid() &&
@@ -237,6 +251,7 @@ namespace Kite::Passes {
             m_AutoExposureDescriptorRing.StampAllActiveInUse(token);
             m_TAADescriptorRing.StampAllActiveInUse(token);
             m_DOFDescriptorRing.StampAllActiveInUse(token);
+            m_SepTransDescriptorRing.StampAllActiveInUse(token);
             m_MotionBlurDescriptorRing.StampAllActiveInUse(token);
             m_ToneMappingConstantRing.StampAllActiveInUse(token);
             m_FXAAConstantRing.StampAllActiveInUse(token);
@@ -258,6 +273,7 @@ namespace Kite::Passes {
         nri::Pipeline* GetOrCreateBloomApplyPipeline(nri::Format colorFormat);
         nri::Pipeline* GetOrCreateTAAPipeline(nri::Format colorFormat);
         nri::Pipeline* GetOrCreateDOFPipeline(nri::Format colorFormat);
+        nri::Pipeline* GetOrCreateSeparateTranslucencyCompositePipeline(nri::Format colorFormat);
         nri::Pipeline* GetOrCreateMotionBlurPipeline(nri::Format colorFormat);
         nri::Pipeline* GetOrCreateToneMappingPipeline(nri::Format colorFormat);
         nri::Pipeline* GetOrCreateFXAAPipeline(nri::Format colorFormat);
@@ -317,6 +333,16 @@ namespace Kite::Passes {
         bool InitTAA(const RHI::RHIDevice& device);
         bool InitDOF(const RHI::RHIDevice& device);
         bool InitMotionBlur(const RHI::RHIDevice& device);
+        bool InitSeparateTranslucencyComposite(const RHI::RHIDevice& device);
+        void ShutdownSeparateTranslucencyComposite();
+        bool RecordSeparateTranslucencyComposite(
+            RHI::RHICommandBuffer& commands,
+            RHI::RHITexture* separateTex,
+            RHI::RHITexture* dofOutputTarget,
+            const std::function<bool(std::string_view)>& beginPass,
+            const std::function<void(const nri::RenderingDesc&)>& beginRendering,
+            const std::function<void()>& endRendering,
+            const std::function<bool(uint32_t, nri::DescriptorSet*)>& bindDescriptorSet);
 
         // Tone Mapping
         RHI::RHIPipelineLayout m_ToneMappingPipelineLayout;
@@ -404,6 +430,16 @@ namespace Kite::Passes {
         RHI::RHISampler m_MotionBlurPointSampler;
         RHI::RHIDescriptorRing m_MotionBlurDescriptorRing;
         RHI::RHITexture m_FallbackMotionBlurTarget;
+
+        // Separate Translucency After-DOF Composite
+        RHI::RHIPipelineLayout m_SepTransPipelineLayout;
+        RHI::RHIResourceRef<nri::Pipeline> m_SepTransPipelineSDR;
+        RHI::RHIResourceRef<nri::Pipeline> m_SepTransPipelineHDR;
+        RHI::RHIShaderBytecode m_SepTransVertexShader;
+        RHI::RHIShaderBytecode m_SepTransPixelShader;
+        RHI::RHISampler m_SepTransLinearSampler;
+        RHI::RHIDescriptorRing m_SepTransDescriptorRing;
+        RHI::RHITexture m_FallbackSepTransTarget;
 
         bool m_Initialized = false;
         std::optional<PostProcessFrameBinding> m_Frame;

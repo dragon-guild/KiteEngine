@@ -605,6 +605,21 @@ namespace Kite {
                 postCur = { dofOut, pp.DOFOutputRes, dofOut->GetNative(), dofOut->GetRTV() };
             }
         }
+        if (!pp.UseDOF) {
+            pp.UseSeparateTranslucency = false;
+        }
+        if (pp.UseSeparateTranslucency) {
+            RHITexture* sepTex = base.UseTransientIntermediates
+                ? pp.SeparateTranslucencyTex
+                : m_PostProcessPass->EnsureFallbackSeparateTranslucencyTarget(width, height);
+            if (!sepTex || !sepTex->IsValid() || !sepTex->GetRTV() || !sepTex->GetSRV()) {
+                pp.UseSeparateTranslucency = false;
+                viewCtx.Diagnostics().AddFallback("separate_translucency_disabled: missing_target");
+            } else {
+                pp.SeparateTranslucencyTex = sepTex;
+                pp.SeparateTranslucencyRes = graph.Import("SeparateTranslucency", sepTex->GetNative());
+            }
+        }
         if (pp.UseMotionBlur) {
             RHITexture* mbOut = base.UseTransientIntermediates
                 ? pp.MotionBlurOutputTex
@@ -759,6 +774,7 @@ namespace Kite {
         fs.RTShadowLocalKey1 = 0xFFFFFFFFu;
         fs.RTShadowMaskSRV = nullptr;
         fs.UseTAA = pp.UseTAA;
+        fs.UseSeparateTranslucency = pp.UseSeparateTranslucency;
         fs.UseDecals = vis.UseDecals;
         fs.Atmosphere = &s.atmosphere;
         fs.ClearStage1Targets = false;

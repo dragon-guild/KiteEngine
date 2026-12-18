@@ -170,6 +170,63 @@ namespace Kite::RHI {
                 default:                                return Opaque();
             }
         }
+
+        // Blend modes into an RGBA16F SeparateTranslucency target cleared to (0, 0, 0, 1):
+        // .rgb stores accumulated premultiplied emission/color; .a stores remaining transmittance prod(1 - a).
+        static RHIBlendAttachmentDesc SeparateTranslucency(Kite::SurfaceType surfaceType) {
+            RHIBlendAttachmentDesc desc;
+            desc.BlendEnabled = true;
+            desc.ColorOp = nri::BlendOp::ADD;
+            desc.AlphaOp = nri::BlendOp::ADD;
+            switch (surfaceType) {
+                case Kite::SurfaceType::Additive:
+                    desc.SrcColor = nri::BlendFactor::SRC_ALPHA;
+                    desc.DstColor = nri::BlendFactor::ONE;
+                    desc.SrcAlpha = nri::BlendFactor::ZERO;
+                    desc.DstAlpha = nri::BlendFactor::ONE;
+                    break;
+                case Kite::SurfaceType::AlphaComposite:
+                    desc.SrcColor = nri::BlendFactor::ONE;
+                    desc.DstColor = nri::BlendFactor::ONE_MINUS_SRC_ALPHA;
+                    desc.SrcAlpha = nri::BlendFactor::ZERO;
+                    desc.DstAlpha = nri::BlendFactor::ONE_MINUS_SRC_ALPHA;
+                    break;
+                case Kite::SurfaceType::AlphaHoldout:
+                    desc.SrcColor = nri::BlendFactor::ZERO;
+                    desc.DstColor = nri::BlendFactor::ONE_MINUS_SRC_ALPHA;
+                    desc.SrcAlpha = nri::BlendFactor::ZERO;
+                    desc.DstAlpha = nri::BlendFactor::ONE_MINUS_SRC_ALPHA;
+                    break;
+                case Kite::SurfaceType::Modulate:
+                    desc.SrcColor = nri::BlendFactor::DST_COLOR;
+                    desc.DstColor = nri::BlendFactor::ZERO;
+                    desc.SrcAlpha = nri::BlendFactor::ZERO;
+                    desc.DstAlpha = nri::BlendFactor::ONE;
+                    break;
+                case Kite::SurfaceType::Transparent:
+                default:
+                    desc.SrcColor = nri::BlendFactor::SRC_ALPHA;
+                    desc.DstColor = nri::BlendFactor::ONE_MINUS_SRC_ALPHA;
+                    desc.SrcAlpha = nri::BlendFactor::ZERO;
+                    desc.DstAlpha = nri::BlendFactor::ONE_MINUS_SRC_ALPHA;
+                    break;
+            }
+            return desc;
+        }
+
+        // Composites SeparateTranslucency (.rgb = premul color, .a = transmittance) over DOF color:
+        // dst.rgb = dst.rgb * sep.a + sep.rgb, preserving dst.a.
+        static RHIBlendAttachmentDesc SeparateTranslucencyComposite() {
+            RHIBlendAttachmentDesc desc;
+            desc.BlendEnabled = true;
+            desc.SrcColor = nri::BlendFactor::ONE;
+            desc.DstColor = nri::BlendFactor::SRC_ALPHA;
+            desc.ColorOp = nri::BlendOp::ADD;
+            desc.SrcAlpha = nri::BlendFactor::ZERO;
+            desc.DstAlpha = nri::BlendFactor::ONE;
+            desc.AlphaOp = nri::BlendOp::ADD;
+            return desc;
+        }
     };
 
     struct RHIInputAssemblyDesc {

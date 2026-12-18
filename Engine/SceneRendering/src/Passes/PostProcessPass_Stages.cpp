@@ -116,6 +116,16 @@ namespace Kite::Passes {
                  !context.Graph->DeclareRead("DepthOfField", f.DOFDepthTarget->GetSRV()))) {
                 return RenderPassResult::Failed("PostProcessPass: failed to declare DepthOfField reads");
             }
+            if (f.UseSeparateTranslucency) {
+                if (!f.SeparateTranslucencyTarget || !f.SeparateTranslucencyTarget->IsValid() ||
+                    !f.SeparateTranslucencyTarget->GetSRV()) {
+                    return RenderPassResult::Failed("PostProcessPass: missing SeparateTranslucency target");
+                }
+                if (context.Graph &&
+                    !context.Graph->DeclareRead("SeparateTranslucencyComposite", f.SeparateTranslucencyTarget->GetSRV())) {
+                    return RenderPassResult::Failed("PostProcessPass: failed to declare SeparateTranslucencyComposite reads");
+                }
+            }
         }
         if (f.UseMotionBlur) {
             if (!f.MotionBlurInputTarget || !f.MotionBlurDepthTarget || !f.MotionBlurOutputTarget ||
@@ -184,7 +194,8 @@ namespace Kite::Passes {
             f.ProjectionZO, f.FrameIndex,
             f.DOFInputTarget, f.DOFDepthTarget, f.DOFOutputTarget,
             f.MotionBlurInputTarget, f.MotionBlurDepthTarget, f.MotionBlurOutputTarget,
-            f.AtmoTransLUTTarget, f.AtmoSkyViewLUTTarget, f.AtmoAerialLUTTarget, f.AtmoIBLCubeTarget};
+            f.AtmoTransLUTTarget, f.AtmoSkyViewLUTTarget, f.AtmoAerialLUTTarget, f.AtmoIBLCubeTarget,
+            f.UseSeparateTranslucency, f.SeparateTranslucencyTarget};
         return Record(*context.Commands, inputs, m_Recorder)
             ? RenderPassResult{}
             : RenderPassResult::Failed("PostProcessPass: recording failed");
@@ -286,6 +297,11 @@ namespace Kite::Passes {
                 {r.DOFInput, Layout::ShaderResource},
                 {r.DOFDepth, Layout::ShaderResource},
                 {r.DOFOutput, Layout::ColorAttachment, Access::Write, Load::Clear}});
+            if (r.UseSeparateTranslucency && r.SeparateTranslucency != UINT32_MAX) {
+                graph.AddPass("SeparateTranslucencyComposite", {
+                    {r.SeparateTranslucency, Layout::ShaderResource},
+                    {r.DOFOutput, Layout::ColorAttachment, Access::ReadWrite, Load::Load}});
+            }
         }
         if (r.UseMotionBlur) {
             if (r.MotionBlurNeedsDepthCopy) {
@@ -783,6 +799,14 @@ namespace Kite::Passes {
             commands.Draw(3, 1, 0, 0);
             endRendering();
             ++i.DrawCallCount;
+
+            if (i.UseSeparateTranslucency && i.SeparateTranslucencyTarget && i.SeparateTranslucencyTarget->IsValid()) {
+                if (!RecordSeparateTranslucencyComposite(commands, i.SeparateTranslucencyTarget, i.DOFOutputTarget,
+                                                         beginPass, beginRendering, endRendering, bindDescriptorSet)) {
+                    return false;
+                }
+                ++i.DrawCallCount;
+            }
         }
 
         // 7g. Per-Object & Camera Motion Blur (M26/M28 Velocity Buffer + Camera Fallback)
@@ -852,6 +876,14 @@ namespace Kite::Passes {
             commands.Draw(3, 1, 0, 0);
             endRendering();
             ++i.DrawCallCount;
+
+            if (i.UseSeparateTranslucency && i.SeparateTranslucencyTarget && i.SeparateTranslucencyTarget->IsValid()) {
+                if (!RecordSeparateTranslucencyComposite(commands, i.SeparateTranslucencyTarget, i.DOFOutputTarget,
+                                                         beginPass, beginRendering, endRendering, bindDescriptorSet)) {
+                    return false;
+                }
+                ++i.DrawCallCount;
+            }
         }
 
         // 8. Post-Processing Tone Mapping Pass

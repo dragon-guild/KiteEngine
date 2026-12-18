@@ -880,7 +880,9 @@ namespace {
         ir.ShadingModels = doc.ShadingModels;
         ir.SubsurfaceProfilePath = doc.SubsurfaceProfilePath;
         ir.Domain = doc.Domain;
+        ir.TranslucencyLighting = doc.TranslucencyLighting;
         ir.SortPriority = doc.SortPriority;
+        ir.RenderAfterDOF = doc.RenderAfterDOF;
         ir.Usage = doc.Usage;
         ir.ReferencedFunctions = std::move(referencedFunctions);
         std::ostringstream key;

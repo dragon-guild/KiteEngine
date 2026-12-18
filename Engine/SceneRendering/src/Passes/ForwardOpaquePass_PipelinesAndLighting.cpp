@@ -18,10 +18,11 @@ namespace Kite::Passes {
         bool sssTerms,
         bool skinned,
         bool depthEqual,
-        bool enablePDO) {
+        bool enablePDO,
+        bool separateTranslucency) {
         return CreateGraphicsPipelineInternal(
             colorFormat, depthFormat, sampleCount, surfaceType, cullMode,
-            depthWrite, reflectionTerms, reverseWinding, sssTerms, skinned, false, depthEqual, enablePDO);
+            depthWrite, reflectionTerms, reverseWinding, sssTerms, skinned, false, depthEqual, enablePDO, separateTranslucency);
     }
 
     nri::Pipeline* ForwardOpaquePass::GetOrCreateStage1Pipeline(
@@ -143,7 +144,8 @@ namespace Kite::Passes {
         bool skinned,
         bool indirectArena,
         bool depthEqual,
-        bool enablePDO) {
+        bool enablePDO,
+        bool separateTranslucency) {
         if (indirectArena) {
             if (!m_IndirectPipelineLayout.IsValid() || !m_VertexShaderIndirect.IsValid()) {
                 return nullptr;
@@ -172,7 +174,8 @@ namespace Kite::Passes {
             (skinned ? (1ull << 42u) : 0ull) |
             (indirectArena ? (1ull << 43u) : 0ull) |
             (depthEqual ? (1ull << 44u) : 0ull) |
-            ((enablePDO && !indirectArena) ? (1ull << 45u) : 0ull);
+            ((enablePDO && !indirectArena) ? (1ull << 45u) : 0ull) |
+            (separateTranslucency ? (1ull << 46u) : 0ull);
         if (const auto it = m_LocalPipelineCache.find(cacheKey); it != m_LocalPipelineCache.end()) {
             if (auto* cached = it->second.Get()) {
                 return cached;
@@ -204,7 +207,11 @@ namespace Kite::Passes {
         gfxDesc.DepthStencil.DepthCompareOp = (!depthWrite && depthEqual)
             ? nri::CompareOp::EQUAL
             : (!depthWrite && surfaceType < SurfaceType::Transparent ? nri::CompareOp::GREATER_EQUAL : nri::CompareOp::GREATER);
-        gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::ForSurfaceType(surfaceType) };
+        gfxDesc.ColorAttachments = {
+            separateTranslucency
+                ? RHIBlendAttachmentDesc::SeparateTranslucency(surfaceType)
+                : RHIBlendAttachmentDesc::ForSurfaceType(surfaceType)
+        };
         gfxDesc.ColorAttachmentFormats = { colorFormat };
         if (reflectionTerms) {
             for (int i = 0; i < 2; ++i) {

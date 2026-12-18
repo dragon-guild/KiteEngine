@@ -98,7 +98,11 @@ namespace Kite {
             DisplacementMagnitude, MaterialParameterBounds::MinDisplacementMagnitude,
             MaterialParameterBounds::MaxDisplacementMagnitude, MaterialParameterBounds::DefaultDisplacementMagnitude);
         const uint32_t opacityByte = static_cast<uint32_t>(std::lround(std::clamp(SubsurfaceOpacity, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
+        const bool isVolumetricNonDirectional =
+            IsTranslucentSurfaceType(Surface) &&
+            (TranslucencyLighting == TranslucencyLightingMode::VolumetricNonDirectional);
         const uint32_t flagsY = 1u |
+            (isVolumetricNonDirectional ? 2u : 0u) |
             ((std::min(SubsurfaceProfileIndex, 63u) & 0x3Fu) << 8u) |
             ((isSubsurfaceProfile ? 6u : 0u) << 16u) |
             (opacityByte << 24u);
@@ -206,6 +210,7 @@ namespace Kite {
         mix(desc.SubsurfaceEnabled); mix(desc.SubsurfaceColor); mix(desc.SubsurfaceRadius);
         mix(desc.AbsorptionEnabled); mix(desc.AbsorptionColor); mix(desc.Dispersion); mix(desc.TextureEnableMask);
         mix(desc.SurfaceType); mix(desc.CullMode); mix(desc.DepthWrite); mix(desc.RenderQueue); mix(desc.SortPriority);
+        mix(desc.TranslucencyLighting); mix(desc.RenderAfterDOF);
         mix(desc.ShadingModel); mix(desc.AlphaCutoff); mix(desc.TextureMode); mix(desc.UseORMMap);
         mix(desc.DetailUVScale); mix(desc.DetailUVOffset); mix(desc.DetailNormalStrength);
         mix(desc.RefractionTint); mix(desc.EnableSpecularHighlights); mix(desc.EnableEnvironmentReflections);
@@ -309,6 +314,8 @@ namespace Kite {
         result.Surface = desc.SurfaceType; result.Cull = desc.CullMode; result.DepthWrite = desc.DepthWrite;
         result.RenderQueue = desc.RenderQueue;
         result.SortPriority = desc.SortPriority;
+        result.TranslucencyLighting = desc.TranslucencyLighting;
+        result.RenderAfterDOF = desc.RenderAfterDOF;
         result.ShadingModel = desc.TextureMode == TextureMode::PackedORM
             ? RHI::RHIShadingModel::PackedORMTexturedPBR : desc.ShadingModel;
         result.AlphaCutoff = std::clamp(desc.AlphaCutoff, 0.0f, 1.0f);
@@ -337,6 +344,12 @@ namespace Kite {
             if (snapshot.SortPriority != 0 && result.SortPriority == 0) {
                 result.SortPriority = snapshot.SortPriority;
             }
+            if (snapshot.TranslucencyLighting != TranslucencyLightingMode::SurfaceForward) {
+                result.TranslucencyLighting = snapshot.TranslucencyLighting;
+            }
+            if (snapshot.RenderAfterDOF) {
+                result.RenderAfterDOF = true;
+            }
             if (snapshot.ContentRevision) {
                 result.Generation ^= snapshot.ContentRevision;
                 result.Generation *= 1099511628211ull;
@@ -347,6 +360,8 @@ namespace Kite {
         ResolvedSurface result;
         result.AuthoredMaterial = false;
         result.SortPriority = snapshot.SortPriority;
+        result.TranslucencyLighting = snapshot.TranslucencyLighting;
+        result.RenderAfterDOF = snapshot.RenderAfterDOF;
         result.BaseColor = snapshot.AlbedoColor;
         result.PatternSecondary = snapshot.SecondaryColor;
         result.UVScale = snapshot.TileScale;

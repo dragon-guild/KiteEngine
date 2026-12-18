@@ -73,6 +73,7 @@ add_library(KiteSceneRendering OBJECT
     src/Passes/VolumetricCloudPass.cpp
     src/Passes/PostProcessPass.cpp
     src/Passes/PostProcessPass_CinematicAndLUT.cpp
+    src/Passes/PostProcessPass_SeparateTranslucency.cpp
     src/Passes/PostProcessPass_Stages.cpp
     src/Passes/ReflectionCapturePass.cpp
     src/Passes/DDGIPass.cpp

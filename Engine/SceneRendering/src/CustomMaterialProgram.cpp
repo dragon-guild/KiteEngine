@@ -53,7 +53,7 @@ namespace Kite {
         nri::Format colorFormat, nri::Format depthFormat, uint8_t sampleCount,
         SurfaceType surfaceType, CullMode cullMode, bool depthWrite, bool normalPass, bool reflectionTerms,
         bool reverseWinding, bool sssTerms, bool skinned, bool bindless, bool stage1DepthEqual,
-        bool indirectInstanceStream) {
+        bool indirectInstanceStream, bool separateTranslucency) {
         using namespace RHI;
         if (bindless && (skinned || !generation.HasBindlessPass)) {
             return nullptr;
@@ -107,7 +107,8 @@ namespace Kite {
             skinned ? 1ull : 0ull,
             bindless ? 1ull : 0ull,
             stage1DepthEqual ? 1ull : 0ull,
-            indirectInstanceStream ? 1ull : 0ull
+            indirectInstanceStream ? 1ull : 0ull,
+            separateTranslucency ? 1ull : 0ull
         });
         if (nri::Pipeline* cached = LookupCachedCustomGraphicsPipeline(generation, variantKey)) {
             return cached;
@@ -142,7 +143,11 @@ namespace Kite {
                 : nri::CompareOp::GREATER);
         gfxDesc.DepthStencil.DepthStencilFormat = depthFormat;
 
-        gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::ForSurfaceType(surfaceType) };
+        gfxDesc.ColorAttachments = {
+            separateTranslucency
+                ? RHIBlendAttachmentDesc::SeparateTranslucency(surfaceType)
+                : RHIBlendAttachmentDesc::ForSurfaceType(surfaceType)
+        };
         gfxDesc.ColorAttachmentFormats = { colorFormat };
         if (reflectionTerms) {
             for (int i = 0; i < 2; ++i) {

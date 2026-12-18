@@ -63,6 +63,12 @@ namespace Kite {
                     desc.Usage = BlackboardTransientPlan::AliasedHDRUsage();
                     tp->ResDOFColor = tp->AddTexture("DOFColor", std::move(desc));
                 }
+                if (pp->UseSeparateTranslucency) {
+                    auto desc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->Width, tp->Height, RHI::RHITextureFormat::RGBA16_FLOAT, "Transient_SeparateTranslucency");
+                    desc.Usage = BlackboardTransientPlan::AliasedHDRUsage();
+                    tp->ResSeparateTranslucency = tp->AddTexture("SeparateTranslucency", std::move(desc));
+                }
                 if (pp->UseMotionBlur) {
                     const uint32_t postW = pp->UseTAA ? tp->OutputWidth : tp->Width;
                     const uint32_t postH = pp->UseTAA ? tp->OutputHeight : tp->Height;
@@ -85,6 +91,7 @@ namespace Kite {
                 if (!tp || !tp->Scope || !base || !pp) return;
 
                 if (tp->ResDOFColor != UINT32_MAX) pp->DOFOutputTex = tp->Scope->GetTexture(tp->ResDOFColor);
+                if (tp->ResSeparateTranslucency != UINT32_MAX) pp->SeparateTranslucencyTex = tp->Scope->GetTexture(tp->ResSeparateTranslucency);
                 if (tp->ResMotionBlurColor != UINT32_MAX) pp->MotionBlurOutputTex = tp->Scope->GetTexture(tp->ResMotionBlurColor);
                 if (tp->ResFXAA != UINT32_MAX) base->IntermediateFXAATex = tp->Scope->GetTexture(tp->ResFXAA);
                 for (uint32_t level = 0; level < 6u; ++level) {
@@ -224,7 +231,8 @@ namespace Kite {
                         base->BaseSceneTargetTexture, base->BaseSceneTargetRTV, bs->SceneDepthTexture, bs->SceneDepthDSV,
                         base->OpaqueSceneColorTex, base->OpaqueSceneDepthTex,
                         base->Width, base->Height, bs->ViewportPixelRect,
-                        pp->RefractionNeedsDepthCopy, base->TransparentNeedsRefraction
+                        pp->RefractionNeedsDepthCopy, base->TransparentNeedsRefraction,
+                        pp->UseSeparateTranslucency, pp->SeparateTranslucencyRes, pp->SeparateTranslucencyTex
                     });
                 }
                 if (bs->SkyboxAndResolvePass) {
@@ -291,6 +299,7 @@ namespace Kite {
                     bool effectiveBloom = pp->UseBloom;
                     bool effectiveAutoExp = pp->UseAutoExposure;
                     bool effectiveDOF = pp->UseDOF;
+                    bool effectiveSeparateTranslucency = pp->UseSeparateTranslucency;
                     bool effectiveMB = pp->UseMotionBlur;
                     if (rtDebugActive) {
                         RHI::RHITexture* rtDbgOut = bs->RTDebugViewPass->EnsureDebugTarget(base->Width, base->Height);
@@ -339,6 +348,7 @@ namespace Kite {
                             effectiveBloom = false;
                             effectiveAutoExp = false;
                             effectiveDOF = false;
+                            effectiveSeparateTranslucency = false;
                             effectiveMB = false;
                         } else {
                             bs->RTDebugViewPass->SetFrameInputs({});
@@ -385,7 +395,8 @@ namespace Kite {
                           effectiveDOF, effectiveMB, pp->DOFNeedsDepthCopy, pp->MotionBlurNeedsDepthCopy,
                           pp->DOFInputRes, pp->DOFDepthRes, pp->DOFOutputRes,
                           pp->MotionBlurInputRes, pp->MotionBlurDepthRes, pp->MotionBlurOutputRes,
-                          atmoDebug, dbgTransRes, dbgSkyRes, dbgAerialRes, dbgIBLCubeRes },
+                          atmoDebug, dbgTransRes, dbgSkyRes, dbgAerialRes, dbgIBLCubeRes,
+                          effectiveSeparateTranslucency, pp->SeparateTranslucencyRes },
                         ctx.Settings, targets,
                         bs->TemporalSelection ? *bs->TemporalSelection : TemporalHistorySelection{},
                         bs->ViewProjZO, bs->UnjitteredViewProjZO,
@@ -411,7 +422,9 @@ namespace Kite {
                         (atmoDebug == AtmoDebugViewMode::TransmittanceLUT && dbgTransRes != UINT32_MAX) ? atmo->TransmittanceLUT : nullptr,
                         (atmoDebug == AtmoDebugViewMode::SkyViewLUT && dbgSkyRes != UINT32_MAX) ? atmo->SkyViewLUT : nullptr,
                         (atmoDebug == AtmoDebugViewMode::AerialPerspectiveSlice && dbgAerialRes != UINT32_MAX) ? atmo->AerialPerspectiveLUT : nullptr,
-                        (atmoDebug == AtmoDebugViewMode::DynamicSkyIBL && dbgIBLCubeRes != UINT32_MAX) ? dbgIBLCubeTex : nullptr
+                        (atmoDebug == AtmoDebugViewMode::DynamicSkyIBL && dbgIBLCubeRes != UINT32_MAX) ? dbgIBLCubeTex : nullptr,
+                        effectiveSeparateTranslucency,
+                        pp->SeparateTranslucencyTex
                     });
                 }
             }

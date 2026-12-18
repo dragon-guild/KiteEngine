@@ -31,6 +31,26 @@ namespace Kite {
         return static_cast<uint32_t>(type) >= static_cast<uint32_t>(SurfaceType::Transparent);
     }
 
+    enum class TranslucencyLightingMode : uint8_t {
+        SurfaceForward = 0,
+        VolumetricNonDirectional = 1
+    };
+
+    inline const char* TranslucencyLightingModeToString(TranslucencyLightingMode mode) {
+        switch (mode) {
+            case TranslucencyLightingMode::VolumetricNonDirectional: return "VolumetricNonDirectional";
+            case TranslucencyLightingMode::SurfaceForward:
+            default:                                                 return "SurfaceForward";
+        }
+    }
+
+    inline TranslucencyLightingMode StringToTranslucencyLightingMode(std::string_view str) {
+        if (str == "VolumetricNonDirectional" || str == "volumetricnondirectional") {
+            return TranslucencyLightingMode::VolumetricNonDirectional;
+        }
+        return TranslucencyLightingMode::SurfaceForward;
+    }
+
     // Standard Rasterizer Face Culling Mode
     enum class CullMode : uint32_t {
         Back  = 0, // Default back-face culling

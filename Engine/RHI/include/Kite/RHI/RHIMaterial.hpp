@@ -103,6 +103,8 @@ namespace Kite::RHI {
         bool EnableEnvironmentReflections = true;
         int RenderQueue = 2000;
         int32_t SortPriority = 0;
+        Kite::TranslucencyLightingMode TranslucencyLighting = Kite::TranslucencyLightingMode::SurfaceForward;
+        bool RenderAfterDOF = false;
         RHIShadingModel ShadingModel = RHIShadingModel::MetallicRoughness;
 
         // M51 Surface Relief & Displacement
@@ -179,6 +181,12 @@ namespace Kite::RHI {
 
         int32_t GetSortPriority() const { return m_Desc.SortPriority; }
         void SetSortPriority(int32_t priority) { m_Desc.SortPriority = priority; }
+
+        Kite::TranslucencyLightingMode GetTranslucencyLighting() const { return m_Desc.TranslucencyLighting; }
+        void SetTranslucencyLighting(Kite::TranslucencyLightingMode mode) { m_Desc.TranslucencyLighting = mode; }
+
+        bool GetRenderAfterDOF() const { return m_Desc.RenderAfterDOF; }
+        void SetRenderAfterDOF(bool renderAfterDOF) { m_Desc.RenderAfterDOF = renderAfterDOF; }
 
         Kite::CullMode GetCullMode() const { return m_Desc.CullMode; }
         void SetCullMode(Kite::CullMode mode) { m_Desc.CullMode = mode; }

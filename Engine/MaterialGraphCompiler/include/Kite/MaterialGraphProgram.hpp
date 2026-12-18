@@ -49,7 +49,9 @@ namespace Kite {
         std::string LayoutKey;
         std::string SurfaceType = "Opaque";
         std::string BlendMode = "Opaque";
+        TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;
         int32_t SortPriority = 0;
+        bool RenderAfterDOF = false;
         std::string CullMode;
         bool DepthWrite = true;
 

@@ -16,7 +16,8 @@ namespace Kite::Passes {
             !InitAutoExposure(device) ||
             !InitTAA(device) ||
             !InitDOF(device) ||
-            !InitMotionBlur(device)) {
+            !InitMotionBlur(device) ||
+            !InitSeparateTranslucencyComposite(device)) {
             Shutdown();
             return false;
         }
@@ -108,6 +109,8 @@ namespace Kite::Passes {
         m_FallbackMotionBlurTarget.Shutdown();
         m_MotionBlurVertexShader = {};
         m_MotionBlurPixelShader = {};
+
+        ShutdownSeparateTranslucencyComposite();
 
         m_Initialized = false;
     }

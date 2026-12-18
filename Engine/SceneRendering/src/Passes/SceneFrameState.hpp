@@ -144,6 +144,7 @@ namespace Kite::Passes {
         uint32_t RTShadowLocalKey1 = 0xFFFFFFFFu;
         nri::Descriptor* RTShadowMaskSRV = nullptr;
         bool UseTAA = false;
+        bool UseSeparateTranslucency = false;
         bool UseDecals = false;
         bool UseVSM = false;
         bool VFXDepthHistoryCopied = false;

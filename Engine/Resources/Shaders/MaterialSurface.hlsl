@@ -159,6 +159,7 @@ cbuffer EngineRefraction : register(b9, space0) {
 #include "VSMCommon.hlsli"
 #include "ShadingModels.hlsli"
 #include "SurfaceLightingCommon.hlsli"
+#include "TranslucencyLightingCommon.hlsli"
 #include "WindCommon.hlsli"
 #include "FoliageFadeCommon.hlsli"
 #include "SurfaceParallaxCommon.hlsli"
@@ -581,6 +582,17 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
     if (effectiveSurfaceType == 6u) {
         return MakeForwardSurfaceEval(float4(0.0, 0.0, 0.0, alpha), 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0);
     }
+#if defined(KITE_TRANSLUCENCY_VOLUMETRIC_NON_DIRECTIONAL)
+    float3 normal = KiteSafeNormal((!isFrontFace && effectiveSurfaceType >= 2u) ? -input.Normal : input.Normal, float3(0.0, 1.0, 0.0));
+    const bool isSingleLayerWater = false;
+    float3 camPos = (length(u_CameraPosition.xyz) > 0.001) ? u_CameraPosition.xyz : float3(0.0, 5.0, 10.0);
+    float3 view = KiteSafeNormal(camPos - input.WorldPos, normal);
+    float3 cameraForward = mul((float3x3)u_FogInvView, float3(0.0, 0.0, -1.0));
+    float fogViewDepth = dot(input.WorldPos - u_CameraPosition.xyz, cameraForward);
+    float3 slwWorldPos = input.WorldPos;
+    float3 tangent = input.Tangent.xyz;
+    float3 bitangent = float3(0.0, 1.0, 0.0);
+#else
     float3 faceGeomNormal = (!isFrontFace && effectiveSurfaceType >= 2u) ? -input.Normal : input.Normal;
     float3 normal = KiteEvaluateWorldNormalFromTBN(faceGeomNormal, input.Tangent, surface.Normal);
     if (surface.ShadingModelID == 7u) {
@@ -621,6 +633,7 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
     float3 tangent, bitangent;
     KiteBuildShadingBasis(normal, input.Tangent, tangent, bitangent);
     KiteRotateAnisotropicBasis(tangent, bitangent, surface.AnisotropyRotation);
+#endif
 
 #if (!defined(KITE_MATERIAL_GRAPH_SURFACE) || defined(KITE_GRAPH_ALLOW_REFRACTION)) && !defined(KITE_STAGE1_RECEIVER_PREP)
     const bool hasRefractionBackground = (u_GraphRefractionFrame.z > 0.5) &&
@@ -651,7 +664,16 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
     lightInput.HasRefractionBackdrop = hasRefractionBackground;
     lightInput.LegacyLuxThreshold = true;
     lightInput.LightChannelMask = 0xFFFFFFFFu;
+#if defined(KITE_TRANSLUCENCY_VOLUMETRIC_NON_DIRECTIONAL)
+    ForwardSurfaceEval eval;
+    if (effectiveSurfaceType >= 2u) {
+        eval = KiteEvaluateVolumetricNonDirectionalLighting(surface, lightInput);
+    } else {
+        eval = KiteEvaluateSurfaceLighting(surface, lightInput);
+    }
+#else
     ForwardSurfaceEval eval = KiteEvaluateSurfaceLighting(surface, lightInput);
+#endif
 #if (!defined(KITE_MATERIAL_GRAPH_SURFACE) || defined(KITE_GRAPH_ALLOW_REFRACTION)) && !defined(KITE_STAGE1_RECEIVER_PREP)
     if (hasRefractionBackground) {
         if (isSingleLayerWater) {
@@ -1131,6 +1153,32 @@ float4 PSMainParticle(PSInput input) : SV_Target0 {
     }
 
     float3 shadedRGB = baseColor + emission;
+#if defined(KITE_TRANSLUCENCY_VOLUMETRIC_NON_DIRECTIONAL)
+    if (lightingEnabled && shadingModel != 0u) {
+        KiteSurfaceLightingInput lightInput;
+        lightInput.WorldPos = input.WorldPos;
+        lightInput.PositionCS = input.Position;
+        lightInput.Normal = KiteResolveParticleVertexNormal(input);
+        lightInput.ViewDir = float3(0.0, 0.0, 1.0);
+        lightInput.Tangent = input.Tangent.xyz;
+        lightInput.Bitangent = float3(0.0, 1.0, 0.0);
+        lightInput.SpecularToggle = 1.0;
+        lightInput.EnvToggle = 1.0;
+        lightInput.ShadowDepth = input.ParticleAux.y;
+        lightInput.FogViewDepth = input.ParticleAux.y;
+        lightInput.Alpha = alpha;
+        lightInput.SubsurfaceObjectKey = 0.0;
+        lightInput.IsOpaqueSurface = (blendMode == 3u);
+        lightInput.IsTransparent = (blendMode == 1u || blendMode == 4u || blendMode == 2u);
+        lightInput.IsAdditive = (blendMode == 0u);
+        lightInput.IsAlphaComposite = false;
+        lightInput.ApplyForwardFog = false;
+        lightInput.HasRefractionBackdrop = false;
+        lightInput.LegacyLuxThreshold = true;
+        lightInput.LightChannelMask = 0xFFFFFFFFu;
+        shadedRGB = KiteEvaluateVolumetricNonDirectionalLighting(surface, lightInput).Color.rgb;
+    }
+#else
     if (lightingEnabled && shadingModel == 1u) {
         shadedRGB = KiteEvaluateParticleVolumetricWrap(input, hdr, surface);
     } else if (lightingEnabled && shadingModel == 2u) {
@@ -1165,6 +1213,7 @@ float4 PSMainParticle(PSInput input) : SV_Target0 {
         lightInput.LightChannelMask = 0xFFFFFFFFu;
         shadedRGB = KiteEvaluateSurfaceLighting(surface, lightInput).Color.rgb;
     }
+#endif
 
     if (u_FogParams.x > 0.0) {
         float2 fogUV = input.Position.xy * u_FogScreenSize.zw;

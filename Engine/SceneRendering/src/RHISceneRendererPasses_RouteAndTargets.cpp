@@ -219,6 +219,29 @@ namespace Kite {
                 if (!skin.Visible || !skin.NativeView || !skin.NativeView->IsValid()) return false;
                 return std::any_of(skin.SubmeshMaterials.begin(), skin.SubmeshMaterials.end(), materialRequiresRefraction);
             });
+        auto materialRequiresAfterDOF = [](const RenderMaterialData& mat) -> bool {
+            const auto& rhiMat = mat.RHIMaterialAsset;
+            if (rhiMat) {
+                const auto& desc = rhiMat->GetDesc();
+                return IsTranslucentSurfaceType(desc.SurfaceType) && (desc.RenderAfterDOF || mat.RenderAfterDOF);
+            }
+            return false;
+        };
+        auto meshRequiresAfterDOF = [&](const RenderMeshInstance& mesh) -> bool {
+            const auto* meshRec = world.FindMeshRecord(mesh);
+            if (!meshRec || !meshRec->NativeView || !meshRec->NativeView->IsValid()) return false;
+            if (materialRequiresAfterDOF(world.GetMaterialRecord(mesh))) return true;
+            for (size_t sIdx = 0u; sIdx < mesh.SubmeshMaterialCount; ++sIdx) {
+                if (materialRequiresAfterDOF(world.GetSubmeshMaterialRecord(mesh, sIdx))) return true;
+            }
+            return false;
+        };
+        pp.HasAfterDOFTranslucency =
+            std::any_of(world.Meshes.begin(), world.Meshes.end(), meshRequiresAfterDOF) ||
+            std::any_of(world.Skins.begin(), world.Skins.end(), [&](const auto& skin) {
+                if (!skin.Visible || !skin.NativeView || !skin.NativeView->IsValid()) return false;
+                return std::any_of(skin.SubmeshMaterials.begin(), skin.SubmeshMaterials.end(), materialRequiresAfterDOF);
+            });
         const bool hasVisibleWaterBody = std::any_of(
             world.WaterBodies.begin(), world.WaterBodies.end(),
             [](const RenderWaterBody& wb) {
@@ -869,6 +892,9 @@ namespace Kite {
             (base.UseTransientIntermediates || (hasCommittedColor && hasCommittedDepth)) &&
             m_PostProcessPass && m_PostProcessPass->IsDOFReady() &&
             m_IntermediateHDRTarget && m_IntermediateHDRTarget->IsValid();
+        pp.UseSeparateTranslucency = pp.UseDOF && pp.HasAfterDOFTranslucency &&
+            base.AllowCaptureTransparent && m_PostProcessPass &&
+            m_PostProcessPass->IsSeparateTranslucencyReady();
         pp.UseMotionBlur = settings.EnableMotionBlur && base.UseToneMap &&
             base.SampleCount == 1 && !base.CaptureActive && !base.PlanarActive &&
             inputs.sceneDepthTexture && inputs.sceneDepthDSV &&

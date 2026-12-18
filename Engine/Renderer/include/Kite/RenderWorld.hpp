@@ -119,6 +119,8 @@ namespace Kite {
         bool MaterialInstanceError = false;
         std::string MaterialInstanceDiagnostic;
         int32_t SortPriority = 0;
+        TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;
+        bool RenderAfterDOF = false;
         bool SheenEnabled = false;
         glm::vec3 SheenColor{ 1.0f };
         float SheenRoughness = 0.5f;

@@ -45,43 +45,55 @@ namespace Kite::Passes {
             graph.AddPass("RefractionCopy", std::move(copyUses));
         }
 
+        auto appendSceneReads = [&](std::vector<RenderGraph::Use>& uses) {
+            if (b.SceneDepthDSV) {
+                uses.push_back({b.SceneDepth, Layout::DepthStencilWrite, Access::Write, Load::Load});
+            }
+            if (fs.Shadows.SampledLocalAtlas) uses.push_back({fs.Shadows.LocalShadowAtlas, Layout::ShaderResource});
+            if (fs.Shadows.SampledCascadeAtlas) uses.push_back({fs.Shadows.CascadeAtlas, Layout::ShaderResource});
+            if (fs.CopyRefraction && b.EnableRefractionCopy) {
+                uses.push_back({b.OpaqueColor, Layout::ShaderResource});
+                uses.push_back({b.OpaqueDepth, Layout::ShaderResource});
+            }
+            if (fs.UseFog) {
+                uses.push_back({b.FogIntegrated, Layout::ShaderResource});
+                uses.push_back({b.FogResolved, Layout::ShaderResource});
+            }
+            if (fs.UseFog && fs.Atmosphere && fs.Atmosphere->UsePhysicalAtmosphere &&
+                fs.Atmosphere->AerialPerspectiveIntensity > 0.0f &&
+                fs.Atmosphere->AerialPerspectiveRes != UINT32_MAX) {
+                uses.push_back({fs.Atmosphere->AerialPerspectiveRes, Layout::ShaderResource});
+                if (fs.Atmosphere->AerialTransmittanceRes != UINT32_MAX) {
+                    uses.push_back({fs.Atmosphere->AerialTransmittanceRes, Layout::ShaderResource});
+                }
+            }
+            if (fs.Atmosphere && fs.Atmosphere->UseCloudShadows && fs.Atmosphere->CloudShadowMapRes != UINT32_MAX) {
+                uses.push_back({fs.Atmosphere->CloudShadowMapRes, Layout::ShaderResource});
+            }
+            if (fs.UseDDGI) {
+                uses.push_back({b.DDGIOutput, Layout::ShaderResource});
+                uses.push_back({b.DDGIDistanceOutput, Layout::ShaderResource});
+            }
+            if (fs.UseVSM && fs.ActiveVSMManager && fs.ActiveVSMManager->IsInitialized()) {
+                const auto& vsmPoolTex = fs.ActiveVSMManager->GetPhysicalPagePoolTexture();
+                if (vsmPoolTex.IsValid()) {
+                    const auto vsmRes = graph.Import("VSMPhysicalPagePool", vsmPoolTex.GetNative(), true);
+                    uses.push_back({vsmRes, Layout::ShaderResource, Access::Read});
+                }
+            }
+        };
+
         std::vector<RenderGraph::Use> uses{{b.SceneColor, Layout::ColorAttachment, Access::Write, Load::Load}};
-        if (b.SceneDepthDSV) {
-            uses.push_back({b.SceneDepth, Layout::DepthStencilWrite, Access::Write, Load::Load});
-        }
-        if (fs.Shadows.SampledLocalAtlas) uses.push_back({fs.Shadows.LocalShadowAtlas, Layout::ShaderResource});
-        if (fs.Shadows.SampledCascadeAtlas) uses.push_back({fs.Shadows.CascadeAtlas, Layout::ShaderResource});
-        if (fs.CopyRefraction && b.EnableRefractionCopy) {
-            uses.push_back({b.OpaqueColor, Layout::ShaderResource});
-            uses.push_back({b.OpaqueDepth, Layout::ShaderResource});
-        }
-        if (fs.UseFog) {
-            uses.push_back({b.FogIntegrated, Layout::ShaderResource});
-            uses.push_back({b.FogResolved, Layout::ShaderResource});
-        }
-        if (fs.UseFog && fs.Atmosphere && fs.Atmosphere->UsePhysicalAtmosphere &&
-            fs.Atmosphere->AerialPerspectiveIntensity > 0.0f &&
-            fs.Atmosphere->AerialPerspectiveRes != UINT32_MAX) {
-            uses.push_back({fs.Atmosphere->AerialPerspectiveRes, Layout::ShaderResource});
-            if (fs.Atmosphere->AerialTransmittanceRes != UINT32_MAX) {
-                uses.push_back({fs.Atmosphere->AerialTransmittanceRes, Layout::ShaderResource});
-            }
-        }
-        if (fs.Atmosphere && fs.Atmosphere->UseCloudShadows && fs.Atmosphere->CloudShadowMapRes != UINT32_MAX) {
-            uses.push_back({fs.Atmosphere->CloudShadowMapRes, Layout::ShaderResource});
-        }
-        if (fs.UseDDGI) {
-            uses.push_back({b.DDGIOutput, Layout::ShaderResource});
-            uses.push_back({b.DDGIDistanceOutput, Layout::ShaderResource});
-        }
-        if (fs.UseVSM && fs.ActiveVSMManager && fs.ActiveVSMManager->IsInitialized()) {
-            const auto& vsmPoolTex = fs.ActiveVSMManager->GetPhysicalPagePoolTexture();
-            if (vsmPoolTex.IsValid()) {
-                const auto vsmRes = graph.Import("VSMPhysicalPagePool", vsmPoolTex.GetNative(), true);
-                uses.push_back({vsmRes, Layout::ShaderResource, Access::Read});
-            }
-        }
+        appendSceneReads(uses);
         graph.AddPass("Transparent", std::move(uses));
+
+        if (b.UseSeparateTranslucency && b.SeparateTranslucency != UINT32_MAX) {
+            std::vector<RenderGraph::Use> sepUses{
+                {b.SeparateTranslucency, Layout::ColorAttachment, Access::Write, Load::Clear}
+            };
+            appendSceneReads(sepUses);
+            graph.AddPass("SeparateTranslucency", std::move(sepUses));
+        }
     }
 
     RenderPassResult TransparentAndRefractionPass::Prepare(const RenderPassContext& context) {
@@ -98,10 +110,8 @@ namespace Kite::Passes {
                 ? "Transparent: scene queue preparation failed"
                 : fs.QueuesPrepareError);
         }
-        if (!fs.DeclareForwardPassReads(graph, "Transparent")) {
-            return RenderPassResult::Failed("Transparent: forward resource declaration failed");
-        }
-        if (fs.UseFog && !fs.DrawList.TransparentQueue.empty()) {
+        const bool updateFogSet = fs.UseFog && !fs.DrawList.TransparentQueue.empty();
+        if (updateFogSet) {
             auto& resources = fs.Device->GetResources();
             nri::DescriptorSet* chosenSet = nullptr;
             for (auto* candidate : b.ForwardPass->GetForwardFogSets()) {
@@ -136,21 +146,11 @@ namespace Kite::Passes {
                 ? fs.Atmosphere->AerialTransmittanceLUT->GetSRV()
                 : emptyFroxelSRV;
             if (!chosenSet || !cloudShadowSRV || !aerialSRV || !aerialTransSRV ||
-                !graph.DeclareRead("Transparent", fs.TransparentFogCBV) ||
                 !b.ForwardPass->GetDescriptorPool().UpdateTextureRange(chosenSet, 0, 0,
-                    { fs.FroxelIntegratedTex->GetSRV(), fs.ResolvedFogMediaTex->GetSRV(), cloudShadowSRV, aerialSRV, aerialTransSRV }) ||
-                !graph.DeclareRead("Transparent", chosenSet)) {
-                return RenderPassResult::Failed("Transparent: volumetric fog descriptor allocation/declaration failed");
+                    { fs.FroxelIntegratedTex->GetSRV(), fs.ResolvedFogMediaTex->GetSRV(), cloudShadowSRV, aerialSRV, aerialTransSRV })) {
+                return RenderPassResult::Failed("Transparent: volumetric fog descriptor allocation/update failed");
             }
             fs.TransparentFogSet = chosenSet;
-        } else {
-            if (!graph.DeclareRead("Transparent", b.ForwardPass->GetForwardFogFallbackDescriptorSet()) ||
-                !graph.DeclareRead("Transparent", b.ForwardPass->GetOpaqueFogConstantBuffer().GetCBV())) {
-                return RenderPassResult::Failed("Transparent: fallback fog declaration failed");
-            }
-        }
-        if (!graph.DeclareRead("Transparent", b.ForwardPass->GetDefaultInstanceBuffer().GetCBV())) {
-            return RenderPassResult::Failed("Transparent: default instance buffer declaration failed");
         }
         if (!b.ForwardPass->UpdateActiveVSMDescriptors(fs.UseVSM ? fs.ActiveVSMManager : nullptr) ||
             !b.ForwardPass->UpdateActiveBindlessDescriptors()) {
@@ -159,34 +159,60 @@ namespace Kite::Passes {
         nri::DescriptorSet* activeVsmSet = (fs.UseVSM && fs.ActiveVSMManager)
             ? b.ForwardPass->GetVSMDescriptorSet()
             : b.ForwardPass->GetVSMFallbackDescriptorSet();
-        if (activeVsmSet && !graph.DeclareRead("Transparent", activeVsmSet)) {
-            return RenderPassResult::Failed("Transparent: VSM descriptor set declaration failed");
-        }
-        if (auto* bindlessSet = b.ForwardPass->GetBindlessSpace9DescriptorSet()) {
-            if (!graph.DeclareRead("Transparent", bindlessSet)) {
-                return RenderPassResult::Failed("Transparent: bindless descriptor set declaration failed");
+        auto declarePassResources = [&](const char* passName) -> std::string {
+            if (!fs.DeclareForwardPassReads(graph, passName)) {
+                return std::string(passName) + ": forward resource declaration failed";
             }
-        }
-        {
+            if (updateFogSet) {
+                if (!graph.DeclareRead(passName, fs.TransparentFogCBV) ||
+                    !graph.DeclareRead(passName, fs.TransparentFogSet)) {
+                    return std::string(passName) + ": volumetric fog declaration failed";
+                }
+            } else {
+                if (!graph.DeclareRead(passName, b.ForwardPass->GetForwardFogFallbackDescriptorSet()) ||
+                    !graph.DeclareRead(passName, b.ForwardPass->GetOpaqueFogConstantBuffer().GetCBV())) {
+                    return std::string(passName) + ": fallback fog declaration failed";
+                }
+            }
+            if (!graph.DeclareRead(passName, b.ForwardPass->GetDefaultInstanceBuffer().GetCBV())) {
+                return std::string(passName) + ": default instance buffer declaration failed";
+            }
+            if (activeVsmSet && !graph.DeclareRead(passName, activeVsmSet)) {
+                return std::string(passName) + ": VSM descriptor set declaration failed";
+            }
+            if (auto* bindlessSet = b.ForwardPass->GetBindlessSpace9DescriptorSet()) {
+                if (!graph.DeclareRead(passName, bindlessSet)) {
+                    return std::string(passName) + ": bindless descriptor set declaration failed";
+                }
+            }
             auto& bindless = RHI::RHIBindlessRegistry::Get();
             if (bindless.IsInitialized()) {
                 if (bindless.GetMaterialHeapBuffer().IsValid() &&
-                    !graph.DeclareBuffer("Transparent", bindless.GetMaterialHeapBuffer().AcquireLease(), RHI::RHIAccess::ShaderResourceRead)) {
-                    return RenderPassResult::Failed("Transparent: bindless material heap declaration failed");
+                    !graph.DeclareBuffer(passName, bindless.GetMaterialHeapBuffer().AcquireLease(), RHI::RHIAccess::ShaderResourceRead)) {
+                    return std::string(passName) + ": bindless material heap declaration failed";
                 }
                 if (bindless.GetMaterialGraphParamHeapBuffer().IsValid() &&
-                    !graph.DeclareBuffer("Transparent", bindless.GetMaterialGraphParamHeapBuffer().AcquireLease(), RHI::RHIAccess::ShaderResourceRead)) {
-                    return RenderPassResult::Failed("Transparent: bindless param heap declaration failed");
+                    !graph.DeclareBuffer(passName, bindless.GetMaterialGraphParamHeapBuffer().AcquireLease(), RHI::RHIAccess::ShaderResourceRead)) {
+                    return std::string(passName) + ": bindless param heap declaration failed";
                 }
                 if (bindless.GetMaterialReliefHeapBuffer().IsValid() &&
-                    !graph.DeclareBuffer("Transparent", bindless.GetMaterialReliefHeapBuffer().AcquireLease(), RHI::RHIAccess::ShaderResourceRead)) {
-                    return RenderPassResult::Failed("Transparent: bindless relief heap declaration failed");
+                    !graph.DeclareBuffer(passName, bindless.GetMaterialReliefHeapBuffer().AcquireLease(), RHI::RHIAccess::ShaderResourceRead)) {
+                    return std::string(passName) + ": bindless relief heap declaration failed";
                 }
                 for (nri::Descriptor* srv : bindless.CollectActiveTextureSRVs()) {
-                    if (srv && !graph.DeclareRead("Transparent", srv)) {
-                        return RenderPassResult::Failed("Transparent: bindless texture declaration failed");
+                    if (srv && !graph.DeclareRead(passName, srv)) {
+                        return std::string(passName) + ": bindless texture declaration failed";
                     }
                 }
+            }
+            return {};
+        };
+        if (const std::string err = declarePassResources("Transparent"); !err.empty()) {
+            return RenderPassResult::Failed(err);
+        }
+        if (b.UseSeparateTranslucency && b.SeparateTranslucency != UINT32_MAX) {
+            if (const std::string err = declarePassResources("SeparateTranslucency"); !err.empty()) {
+                return RenderPassResult::Failed(err);
             }
         }
         return {};
@@ -292,14 +318,91 @@ namespace Kite::Passes {
             uint32_t& entityRef = fs.RenderedEntityCount ? *fs.RenderedEntityCount : localEntities;
             uint64_t& byteRef = fs.StreamedTransformBytes ? *fs.StreamedTransformBytes : localBytes;
 
+            const auto mainFilter = b.UseSeparateTranslucency
+                ? SceneDrawListBuilder::TransparentPassFilter::BeforeDOFOnly
+                : SceneDrawListBuilder::TransparentPassFilter::All;
             if (!b.DrawListBuilder->RenderTransparentQueue(commands, fs.DrawList, drawBindState, m_Recorder,
-                                                           drawRef, entityRef, byteRef)) {
+                                                           drawRef, entityRef, byteRef, mainFilter)) {
                 m_Recorder.EndRendering();
                 return RenderPassResult::Failed("Transparent: draw recording failed");
             }
         }
 
         m_Recorder.EndRendering();
+
+        if (b.UseSeparateTranslucency && b.SeparateTranslucencyTexture && b.SeparateTranslucencyTexture->GetRTV()) {
+            if (!m_Recorder.BeginPass("SeparateTranslucency")) {
+                return RenderPassResult::Failed("SeparateTranslucency: begin pass failed");
+            }
+            nri::AttachmentDesc sepColorAttachment{};
+            sepColorAttachment.descriptor = b.SeparateTranslucencyTexture->GetRTV();
+            sepColorAttachment.loadOp = nri::LoadOp::CLEAR;
+            sepColorAttachment.storeOp = nri::StoreOp::STORE;
+            sepColorAttachment.clearValue.color.f = {0.0f, 0.0f, 0.0f, 1.0f};
+            nri::RenderingDesc sepRenderingDesc{};
+            sepRenderingDesc.colors = &sepColorAttachment;
+            sepRenderingDesc.colorNum = 1;
+            if (b.SceneDepthDSV) {
+                sepRenderingDesc.depth = depthAttachment;
+            }
+            m_Recorder.BeginRendering(sepRenderingDesc);
+            commands.SetViewport({
+                static_cast<float>(vpRect.X),
+                static_cast<float>(vpRect.Y),
+                static_cast<float>(vpRect.Width),
+                static_cast<float>(vpRect.Height),
+                0.0f, 1.0f});
+            commands.SetScissor({
+                static_cast<int16_t>(vpRect.X),
+                static_cast<int16_t>(vpRect.Y),
+                static_cast<nri::Dim_t>(vpRect.Width),
+                static_cast<nri::Dim_t>(vpRect.Height)});
+            commands.SetPipelineLayout(nri::BindPoint::GRAPHICS, b.ForwardPass->GetPipelineLayout());
+            b.ForwardPass->GetDescriptorPool().Bind(commands.GetNative());
+            commands.SetRootDescriptor(0, b.ForwardPass->GetSceneConstantBuffer().GetCBV());
+            commands.SetRootDescriptor(1, b.ForwardPass->GetLightBuffer().GetCBV());
+            commands.SetRootDescriptor(3, fs.ShadowsPass->GetCascadedShadows().GetConstantsCBV());
+            commands.SetRootDescriptor(4, fs.ShadowsPass->GetLocalShadows().GetConstantsCBV());
+            commands.SetRootDescriptor(5, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV());
+            commands.SetRootDescriptor(6, activeFogCBV);
+            commands.SetRootDescriptor(7, fs.ActiveForwardDDGICBV);
+            commands.SetRootDescriptor(8, b.ForwardPass->GetDefaultInstanceBuffer().GetCBV());
+
+            if (!fs.DrawList.TransparentQueue.empty()) {
+                const ForwardDrawBindState sepBindState{
+                    &b.ForwardPass->GetPipelineLayout(),
+                    &b.ForwardPass->GetDescriptorPool(),
+                    b.ForwardPass->GetSceneConstantBuffer().GetCBV(),
+                    b.ForwardPass->GetLightBuffer().GetCBV(),
+                    fs.ShadowsPass->GetCascadedShadows().GetConstantsCBV(),
+                    fs.ShadowsPass->GetLocalShadows().GetConstantsCBV(),
+                    fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV(),
+                    activeFogCBV,
+                    fs.ActiveForwardDDGICBV,
+                    b.ForwardPass->GetDefaultInstanceBuffer().GetCBV(),
+                    b.ForwardPass->GetDDGICaptureOcclusionSet(),
+                    activeFogSet,
+                    fs.Skinning.ForwardSkinningSet,
+                    fs.Skinning.DrawConstantsCBV,
+                    fs.ActiveClusteredLightSet ? fs.ActiveClusteredLightSet : b.ForwardPass->GetClusteredLightFallbackDescriptorSet(),
+                    (fs.UseVSM && fs.ActiveVSMManager) ? b.ForwardPass->GetVSMDescriptorSet() : b.ForwardPass->GetVSMFallbackDescriptorSet(),
+                    b.ForwardPass->GetBindlessSpace9DescriptorSet()};
+
+                uint32_t localDraws = 0, localEntities = 0;
+                uint64_t localBytes = 0;
+                uint32_t& drawRef = fs.DrawCallCount ? *fs.DrawCallCount : localDraws;
+                uint32_t& entityRef = fs.RenderedEntityCount ? *fs.RenderedEntityCount : localEntities;
+                uint64_t& byteRef = fs.StreamedTransformBytes ? *fs.StreamedTransformBytes : localBytes;
+
+                if (!b.DrawListBuilder->RenderTransparentQueue(
+                        commands, fs.DrawList, sepBindState, m_Recorder, drawRef, entityRef, byteRef,
+                        SceneDrawListBuilder::TransparentPassFilter::AfterDOFOnly)) {
+                    m_Recorder.EndRendering();
+                    return RenderPassResult::Failed("SeparateTranslucency: draw recording failed");
+                }
+            }
+            m_Recorder.EndRendering();
+        }
         return {};
     }
 

@@ -46,9 +46,9 @@ namespace Kite::Passes {
         ctx.CreateBuiltinPipeline = [fwd](nri::Format colorFmt, nri::Format depthFmt, uint8_t samples,
                                           SurfaceType surface, CullMode cull, bool depthWrite,
                                           bool reflectionMRT, bool reverseWind, bool sssMRT, bool skinned,
-                                          bool stage1DepthEqual, bool enablePDO) {
+                                          bool stage1DepthEqual, bool enablePDO, bool separateTranslucency) {
             return fwd->GetOrCreatePipeline(colorFmt, depthFmt, samples, surface, cull, depthWrite,
-                                            reflectionMRT, reverseWind, sssMRT, skinned, stage1DepthEqual, enablePDO);
+                                            reflectionMRT, reverseWind, sssMRT, skinned, stage1DepthEqual, enablePDO, separateTranslucency);
         };
         ctx.Stage1PreOpaqueActive = UseDecals;
         ctx.Stage1CreateBuiltinPipeline = [fwd](nri::Format depthFmt, uint8_t samples,
@@ -67,6 +67,7 @@ namespace Kite::Passes {
         ctx.UsePlanarResolve = UsePlanarResolve;
         ctx.UseSSS = UseSSS;
         ctx.UseFog = UseFog;
+        ctx.SeparateTranslucencyActive = UseSeparateTranslucency;
         ctx.UseGTAO = UseGTAO;
         ctx.UseDDGI = UseDDGI;
         ctx.UseRTShadows = UseRTShadows && !UseVisibilityBuffer;

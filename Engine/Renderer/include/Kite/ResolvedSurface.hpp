@@ -104,6 +104,8 @@ namespace Kite {
         bool DepthWrite = true;
         int RenderQueue = 2000;
         int32_t SortPriority = 0;
+        TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;
+        bool RenderAfterDOF = false;
         RHI::RHIShadingModel ShadingModel = RHI::RHIShadingModel::MetallicRoughness;
         float AlphaCutoff = 0.5f;
         bool EnableSpecularHighlights = true;

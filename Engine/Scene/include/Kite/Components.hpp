@@ -83,6 +83,8 @@ namespace Kite {
         bool EnableEnvironmentReflections = true;
         int RenderQueue = 2000;
         int32_t SortPriority = 0;
+        TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;
+        bool RenderAfterDOF = false;
 
         // Custom HLSL Shader Overrides
         bool UseCustomShader = false;
@@ -448,6 +450,8 @@ namespace Kite {
             desc.RenderQueue = std::clamp(
                 RenderQueue, MaterialParameterBounds::MinRenderQueue, MaterialParameterBounds::MaxRenderQueue);
             desc.SortPriority = SortPriority;
+            desc.TranslucencyLighting = TranslucencyLighting;
+            desc.RenderAfterDOF = RenderAfterDOF;
             desc.UseORMMap = UseORMMap;
             desc.AlbedoPath = UseAlbedoMap ? AlbedoPath : "";
             desc.NormalPath = UseNormalMap ? NormalPath : "";

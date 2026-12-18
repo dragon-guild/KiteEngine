@@ -417,6 +417,12 @@ namespace Kite {
             addSeqPass("VFXTranslucent", std::move(vfxUses));
         }
 
+        if (pp.UseSeparateTranslucency && tp.ResSeparateTranslucency != kInvalidTRes) {
+            addSeqPass("SeparateTranslucency", {
+                { tp.ResSeparateTranslucency, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear }
+            });
+        }
+
         if (water.UseWater && water.UseUnderwater && tp.ResOpaqueColor != kInvalidTRes) {
             addSeqPass("UnderwaterCopy", { { tp.ResOpaqueColor, TUsage::CopyDest, TAccess::Write, TLoad::None } });
             std::vector<TGraph::Use> uwUses{
@@ -481,6 +487,15 @@ namespace Kite {
                 dofUses.push_back({ tp.ResDOFColor, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear });
             }
             addSeqPass("DepthOfField", std::move(dofUses));
+            if (pp.UseSeparateTranslucency && tp.ResSeparateTranslucency != kInvalidTRes) {
+                std::vector<TGraph::Use> sepCompUses{
+                    { tp.ResSeparateTranslucency, TUsage::ShaderResource, TAccess::Read }
+                };
+                if (tp.ResDOFColor != kInvalidTRes) {
+                    sepCompUses.push_back({ tp.ResDOFColor, TUsage::ColorAttachment, TAccess::ReadWrite, TLoad::Load });
+                }
+                addSeqPass("SeparateTranslucencyComposite", std::move(sepCompUses));
+            }
         }
 
         if (pp.UseMotionBlur) {
@@ -539,6 +554,7 @@ namespace Kite {
             mixFlag(pp.UseDOF, 18); mixFlag(pp.UseMotionBlur, 19); mixFlag(lt.UseRTReflections, 20);
             mixFlag(water.UseWater, 21); mixFlag(base.TransparentNeedsRefraction, 22);
             mixFlag(base.NeedsTransientScreenNormal, 23); mixFlag(vis.UsePostOpaqueSurfaceNormal, 48);
+            mixFlag(pp.UseSeparateTranslucency, 49);
             sig ^= static_cast<uint64_t>(s.inputs.sceneTargetFormat) << 24;
             sig ^= static_cast<uint64_t>(m_CurrentColorFormat) << 32;
             sig ^= static_cast<uint64_t>(m_CurrentDepthFormat) << 40;

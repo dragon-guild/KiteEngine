@@ -489,7 +489,9 @@ namespace {
         candidate.ParameterSchema=document.Parameters;
         candidate.SurfaceType=!candidate.Graph.SurfaceType.empty() ? candidate.Graph.SurfaceType : document.SurfaceType;
         candidate.BlendMode=candidate.Graph.BlendMode;
+        candidate.TranslucencyLighting=candidate.Graph.TranslucencyLighting;
         candidate.SortPriority=candidate.Graph.SortPriority;
+        candidate.RenderAfterDOF=candidate.Graph.RenderAfterDOF;
         candidate.CullMode=document.CullMode; candidate.DepthWrite=document.DepthWrite;
         candidate.Vertex.Format=candidate.SkinnedVertex.Format=candidate.ParticleBillboardVertex.Format=
             candidate.ParticleRibbonVertex.Format=candidate.ParticleMeshVertex.Format=candidate.Fragment.Format=format;
