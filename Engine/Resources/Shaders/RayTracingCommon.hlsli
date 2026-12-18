@@ -542,6 +542,7 @@ void KiteEvaluateRTHitBRDF(
     // - Eye (S13): dielectric corneal GGX specular + base diffuse without cornea refraction or iris parallax.
     // - Hair (S14): single-lobe GGX specular + base diffuse without Marschner TT/TRT or dual-scattering.
     // - SingleLayerWater (S15): smooth dielectric Fresnel reflection without screen-space column refraction or HG volume scattering.
+    // - ThinTranslucent (S18): dielectric Fresnel reflection evaluated as single-surface RT hit without multi-bounce thin-film transmittance.
     float3 albedo = max(hit.Albedo.rgb, 0.0);
     float metallic = saturate(hit.Metallic);
     float3 diffuseColor = albedo * (1.0 - metallic);

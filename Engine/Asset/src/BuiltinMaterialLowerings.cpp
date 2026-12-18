@@ -549,7 +549,7 @@ namespace {
     bool IsFloat3AttributeField(std::string_view field) {
         return field == "BaseColor" || field == "Normal" || field == "Emission" ||
                field == "SubsurfaceColor" || field == "SheenColor" ||
-               field == "AbsorptionColor" || field == "RefractionTint" ||
+               field == "AbsorptionColor" || field == "RefractionTint" || field == "TransmittanceColor" ||
                field == "WorldPositionOffset" || field == "IrisNormal" ||
                field == "Tangent" || field == "HairTangent" ||
                field == "ScatteringCoefficients" || field == "WaterScattering";
@@ -645,7 +645,7 @@ namespace {
             "Anisotropy", "AnisotropyRotation", "SheenColor", "SheenRoughness",
             "AbsorptionColor", "IOR", "Dispersion", "RefractionStrength", "Thickness",
             "RefractionTint", "MicroShadowStrength", "IrisMask", "IrisDistance", "HairScatter", "HairBacklit",
-            "WaterScattering", "WaterPhaseG",
+            "WaterScattering", "WaterPhaseG", "TransmittanceColor",
             "WorldPositionOffset", "Displacement", "DisplacementMagnitude", "DisplacementCenter", "PixelDepthOffset"
         };
         for (const char* f : kLerpFields) {

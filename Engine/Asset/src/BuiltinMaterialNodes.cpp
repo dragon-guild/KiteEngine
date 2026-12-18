@@ -965,6 +965,13 @@ namespace {
             singleLayerWater.push_back(std::move(scat));
         }
         singleLayerWater.push_back(Input("PhaseG", Type::Float, 0.35f));
+        auto thinTranslucent = standard;
+        thinTranslucent.push_back(Input("IOR", Type::Float, 1.5f));
+        {
+            auto tc = Input("TransmittanceColor", Type::Float3, 1.0f);
+            tc.Default->Components = {1.0f, 1.0f, 1.0f};
+            thinTranslucent.push_back(std::move(tc));
+        }
         std::vector<MaterialNodePinDefinition> sigMaterialAttributes{
             Input("MaterialAttributes", Type::MaterialAttributes, 0.0f)
         };
@@ -1009,7 +1016,8 @@ namespace {
             {std::move(opticalFidelity), {}},
             {std::move(eye), {}},
             {std::move(hair), {}},
-            {std::move(singleLayerWater), {}}
+            {std::move(singleLayerWater), {}},
+            {std::move(thinTranslucent), {}}
         };
         Add(registry, std::move(surface));
     }
@@ -1055,6 +1063,7 @@ namespace {
         pins.push_back(Input("MicroShadowStrength", Type::Float, 0.0f));
         pins.push_back(Input("DisplacementMagnitude", Type::Float, 0.0f));
         pins.push_back(Input("DisplacementCenter", Type::Float, 0.5f));
+        pins.push_back(MakeAttrVec3("TransmittanceColor", 1.0f, 1.0f, 1.0f));
         return pins;
     }
 
@@ -1091,7 +1100,7 @@ namespace {
             "RefractionStrength", "Thickness", "RefractionTint", "MicroShadowStrength",
             "IrisNormal", "IrisMask", "IrisDistance",
             "Tangent", "Scatter", "Backlit",
-            "ScatteringCoefficients", "PhaseG",
+            "ScatteringCoefficients", "PhaseG", "TransmittanceColor",
             "WorldPositionOffset", "Displacement", "DisplacementMagnitude", "DisplacementCenter",
             "PixelDepthOffset"
         });

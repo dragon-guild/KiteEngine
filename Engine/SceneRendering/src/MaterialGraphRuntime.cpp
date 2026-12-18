@@ -112,9 +112,11 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
                     native->SkinnedPipelineLayout=std::make_shared<RHI::RHIPipelineLayout>();
                     if(!native->SkinnedPipelineLayout->Init(native->SkinnedLayoutDescription))return Fail(error,"MG_RELOAD_LAYOUT","Native skinned graph layout creation failed",{},"Layout");
                 }
+                const bool isThinTranslucent = (candidate.Program.Graph.ShadingModel == "ThinTranslucent");
+                const bool isSeparate = candidate.Program.RenderAfterDOF;
                 if(!CreateCustomMaterialPipeline(*native,candidate.Target.Color,candidate.Target.Depth,candidate.Target.Samples,
                     Surface(candidate.Program.SurfaceType),Cull(candidate.Program.CullMode),candidate.Program.DepthWrite,
-                    false,false,false,false,true))
+                    false,false,false,false,true,false,false,false,isSeparate,isThinTranslucent))
                     return Fail(error,"MG_RELOAD_PIPELINE","Native skinned graph pipeline validation failed",{},"NativePipeline");
             } else if (!canUseBindlessFallback) {
                 return Fail(error,"MG_RELOAD_LAYOUT","Native skinned graph layout exceeds device descriptor range limit",{},"Layout");
@@ -189,10 +191,12 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
                 }
                 if (native->BindlessPipelineLayout && native->BindlessPipelineLayout->IsValid()) {
                     native->HasBindlessPass = true;
+                    const bool isThinTranslucent = (candidate.Program.Graph.ShadingModel == "ThinTranslucent");
+                    const bool isSeparate = candidate.Program.RenderAfterDOF;
                     if (!CreateCustomMaterialPipeline(*native, candidate.Target.Color, candidate.Target.Depth,
                             candidate.Target.Samples, Surface(candidate.Program.SurfaceType),
                             Cull(candidate.Program.CullMode), candidate.Program.DepthWrite,
-                            false, false, false, false, false, true)) {
+                            false, false, false, false, false, true, false, false, isSeparate, isThinTranslucent)) {
                         native->HasBindlessPass = false;
                         native->BindlessPipelineLayout.reset();
                     }
@@ -706,6 +710,7 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
                 graphSM == MaterialShadingModel::Eye ||
                 graphSM == MaterialShadingModel::Hair ||
                 graphSM == MaterialShadingModel::SingleLayerWater ||
+                graphSM == MaterialShadingModel::ThinTranslucent ||
                 graphSM == MaterialShadingModel::FromExpression) {
                 surface->Surface.ShadingModelUE = graphSM;
             }
@@ -863,8 +868,10 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
 nri::Pipeline* MaterialGraphRuntime::GetPipeline(const MaterialGraphReadyGeneration& generation) {
     const auto& device=RHI::RHIDevice::Get();
     if(!generation.Native || !device.CanSubmit() || generation.DeviceEpoch!=device.GetEpoch())return nullptr;
+    const bool isThinTranslucent = (generation.Program.Graph.ShadingModel == "ThinTranslucent");
     return CreateCustomMaterialPipeline(*generation.Native,generation.Target.Color,generation.Target.Depth,generation.Target.Samples,
-        EffectiveProgramSurface(generation.Program),Cull(generation.Program.CullMode),generation.Program.DepthWrite);
+        EffectiveProgramSurface(generation.Program),Cull(generation.Program.CullMode),generation.Program.DepthWrite,
+        false,false,false,false,false,false,false,false,generation.Program.RenderAfterDOF,isThinTranslucent);
 }
 
 void MaterialGraphRuntime::Clear() {m_Ready.reset();m_Shaders.clear();m_ShaderOrder.clear();m_Diagnostic={};}

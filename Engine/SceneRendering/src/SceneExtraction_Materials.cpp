@@ -312,6 +312,7 @@ namespace Kite {
                 MixBytes(h, m.GetAbsorptionEnabled());
                 MixBytes(h, m.GetAbsorptionColor());
                 MixBytes(h, m.GetDispersion());
+                MixBytes(h, m.GetTransmittanceColor());
                 MixBytes(h, m.GetAlbedoColor());
                 MixBytes(h, m.GetNormalStrength());
                 MixBytes(h, m.GetRoughness());
@@ -382,6 +383,7 @@ namespace Kite {
                 MixBytes(h, comp.AbsorptionEnabled);
                 MixBytes(h, comp.AbsorptionColor);
                 MixBytes(h, comp.Dispersion);
+                MixBytes(h, comp.TransmittanceColor);
                 MixBytes(h, comp.AlbedoColor);
                 MixBytes(h, comp.NormalStrength);
                 MixBytes(h, comp.Roughness);
@@ -857,6 +859,7 @@ namespace Kite {
             out.AbsorptionEnabled = matComp.AbsorptionEnabled;
             out.AbsorptionColor = glm::max(matComp.AbsorptionColor, glm::vec3(0.0f));
             out.Dispersion = std::clamp(matComp.Dispersion, 0.0f, 1.0f);
+            out.TransmittanceColor = glm::clamp(matComp.TransmittanceColor, glm::vec3(0.0f), glm::vec3(1.0f));
             out.ShadingModelUE = matComp.ShadingModelUE;
             out.SubsurfaceProfilePath = matComp.SubsurfaceProfilePath;
             out.SubsurfaceOpacity = std::clamp(matComp.SubsurfaceOpacity, 0.0f, 1.0f);
@@ -951,6 +954,8 @@ namespace Kite {
             out.AbsorptionEnabled = loaded.GetAbsorptionEnabled();
             out.AbsorptionColor = glm::max(loaded.GetAbsorptionColor(), glm::vec3(0.0f));
             out.Dispersion = std::clamp(loaded.GetDispersion(), 0.0f, 1.0f);
+            out.TransmittanceColor = glm::clamp(loaded.GetTransmittanceColor(), glm::vec3(0.0f), glm::vec3(1.0f));
+            out.ShadingModelUE = loaded.GetMaterialShadingModel();
         }
 
         bool ApplyGraphMaterialToSkinSnapshot(const std::filesystem::path& resolvedPath, RenderMaterialData& out) {

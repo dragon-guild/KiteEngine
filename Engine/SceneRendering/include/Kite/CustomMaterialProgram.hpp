@@ -218,7 +218,8 @@ namespace Kite {
         nri::Format colorFormat, nri::Format depthFormat, uint8_t samples,
         SurfaceType surface, CullMode cull, bool depthWrite, bool normalPass = false, bool reflectionTerms = false,
         bool reverseWinding = false, bool sssTerms = false, bool skinned = false, bool bindless = false,
-        bool stage1DepthEqual = false, bool indirectInstanceStream = false, bool separateTranslucency = false);
+        bool stage1DepthEqual = false, bool indirectInstanceStream = false, bool separateTranslucency = false,
+        bool thinTranslucent = false);
 
     nri::Pipeline* CreateCustomReceiverPrepPipeline(const CustomReadyGeneration& generation,
         nri::Format depthFormat, uint8_t samples, CullMode cull,

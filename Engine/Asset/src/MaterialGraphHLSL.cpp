@@ -106,6 +106,7 @@ namespace {
             "    float  HairBacklit;\n"
             "    float3 WaterScattering;\n"
             "    float  WaterPhaseG;\n"
+            "    float3 TransmittanceColor;\n"
             "};\n"
             "KiteMaterialAttributes KiteDefaultMaterialAttributes() {\n"
             "    KiteMaterialAttributes a;\n"
@@ -145,6 +146,7 @@ namespace {
             "    a.HairBacklit = 0.5;\n"
             "    a.WaterScattering = float3(0.02, 0.06, 0.10);\n"
             "    a.WaterPhaseG = 0.35;\n"
+            "    a.TransmittanceColor = float3(1.0, 1.0, 1.0);\n"
             "    return a;\n"
             "}\n"
             "#endif\n";
@@ -819,6 +821,11 @@ namespace {
             elig.Reason = "MG_BINDLESS_SINGLE_LAYER_WATER: SingleLayerWater never writes GBuffer and routes to post-opaque water/refraction pass";
             return elig;
         }
+        if (ir.ShadingModel == "ThinTranslucent") {
+            elig.Eligible = false;
+            elig.Reason = "MG_BINDLESS_THIN_TRANSLUCENT: ThinTranslucent never writes GBuffer and routes to TransparentAndRefractionPass";
+            return elig;
+        }
         for (const auto& node : ir.Nodes) {
             if (node.Type == "CustomHLSL") {
                 CustomHLSLAnalysis customAnalysis{};
@@ -1133,7 +1140,9 @@ namespace {
         }
         source.CustomUVMask = customUVMask;
         std::ostringstream revisionKey;
-        revisionKey << "translucencyLighting=" << ir.TranslucencyLighting << ';';
+        revisionKey << "translucencyLighting=" << ir.TranslucencyLighting
+                    << ";shadingModel=" << ir.ShadingModel
+                    << ";renderAfterDOF=" << (ir.RenderAfterDOF ? 1 : 0) << ';';
         bool surfaceEmitted = false;
         std::string normalVariance;
         for (const auto& node : ir.Nodes) {
@@ -1544,7 +1553,7 @@ namespace {
                     "AbsorptionColor", "IOR", "Dispersion",
                     "Opacity", "RefractionStrength", "Thickness", "RefractionTint",
                     "PixelDepthOffset", "IrisNormal", "IrisMask", "IrisDistance", "Tangent", "Scatter", "Backlit",
-                    "ScatteringCoefficients", "PhaseG"
+                    "ScatteringCoefficients", "PhaseG", "TransmittanceColor"
                 };
                 const bool hasMatAttr = emission.Surface.contains("MaterialAttributes") &&
                     (emission.Surface.size() == 1u || (emission.Surface.size() == 2u && emission.Surface.contains("ShadingModel")));
@@ -1567,7 +1576,8 @@ namespace {
                         (ir.ShadingModel == "SubsurfaceProfile") ? 6u
                         : ((ir.ShadingModel == "Eye") ? 7u
                         : ((ir.ShadingModel == "Hair") ? 8u
-                        : ((ir.ShadingModel == "SingleLayerWater") ? 9u : 0u)));
+                        : ((ir.ShadingModel == "SingleLayerWater") ? 9u
+                        : ((ir.ShadingModel == "ThinTranslucent") ? 10u : 0u))));
                     const bool usesEyeShading = (ir.ShadingModel == "Eye") ||
                         (ir.ShadingModel == "FromExpression" &&
                          std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Eye") != ir.ShadingModels.end());
@@ -1575,8 +1585,10 @@ namespace {
                         (ir.ShadingModel == "FromExpression" &&
                          std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Hair") != ir.ShadingModels.end());
                     const bool usesSingleLayerWater = (ir.ShadingModel == "SingleLayerWater");
+                    const bool usesThinTranslucent = (ir.ShadingModel == "ThinTranslucent");
                     function << "    surface.ShadingModelID = " << initialShadingModelId << "u;\n";
                     function << "    surface.SubsurfaceProfileIndex = 0u;\n";
+                    function << "    surface.TransmittanceColor = float3(1.0, 1.0, 1.0);\n";
                     if (usesSingleLayerWater) {
                         function << "    surface.WaterScattering = float3(0.02, 0.06, 0.10);\n";
                         function << "    surface.WaterPhaseG = 0.35;\n";
@@ -1592,6 +1604,9 @@ namespace {
                             continue;
                         }
                         if (!usesSingleLayerWater && (field == "ScatteringCoefficients" || field == "PhaseG")) {
+                            continue;
+                        }
+                        if (!usesThinTranslucent && field == "TransmittanceColor") {
                             continue;
                         }
                         if (field == "Tangent") {
@@ -1697,18 +1712,20 @@ namespace {
                 function << "    MaterialSurface surface = (MaterialSurface)0;\n";
                 function << "    surface.Opacity = 1.0; surface.RefractionStrength = 0.0; surface.Thickness = 0.1;\n";
                 function << "    surface.RefractionTint = float3(1.0, 1.0, 1.0); surface.SurfaceType = " << surfaceTypeId << "u;\n";
-                function << "    surface.Clearcoat = 0.0; surface.ClearcoatRoughness = 0.04;\n";
-                function << "    surface.Anisotropy = 0.0; surface.AnisotropyRotation = 0.0;\n";
-                function << "    surface.SheenColor = float3(0.0, 0.0, 0.0); surface.SheenRoughness = -1.0;\n";
-                function << "    surface.SubsurfaceColor = float3(0.0, 0.0, 0.0); surface.SubsurfaceRadius = 0.0;\n";
-                function << "    surface.AbsorptionColor = float3(0.0, 0.0, 0.0); surface.IOR = 1.5; surface.Dispersion = 0.0; surface.FeatureFlags = 0u;\n";
-                function << "    surface.Specular = 0.5; surface.MicroShadowStrength = 0.0;\n";
-                function << "    surface.PixelDepthOffset = 0.0;\n";
+                    function << "    surface.Clearcoat = 0.0; surface.ClearcoatRoughness = 0.04;\n";
+                    function << "    surface.Anisotropy = 0.0; surface.AnisotropyRotation = 0.0;\n";
+                    function << "    surface.SheenColor = float3(0.0, 0.0, 0.0); surface.SheenRoughness = -1.0;\n";
+                    function << "    surface.SubsurfaceColor = float3(0.0, 0.0, 0.0); surface.SubsurfaceRadius = 0.0;\n";
+                    function << "    surface.AbsorptionColor = float3(0.0, 0.0, 0.0); surface.IOR = 1.5; surface.Dispersion = 0.0; surface.FeatureFlags = 0u;\n";
+                    function << "    surface.Specular = 0.5; surface.MicroShadowStrength = 0.0;\n";
+                    function << "    surface.PixelDepthOffset = 0.0;\n";
+                    function << "    surface.TransmittanceColor = float3(1.0, 1.0, 1.0);\n";
                 const uint32_t initialShadingModelId =
                     (ir.ShadingModel == "SubsurfaceProfile") ? 6u
                     : ((ir.ShadingModel == "Eye") ? 7u
                     : ((ir.ShadingModel == "Hair") ? 8u
-                    : ((ir.ShadingModel == "SingleLayerWater") ? 9u : 0u)));
+                    : ((ir.ShadingModel == "SingleLayerWater") ? 9u
+                    : ((ir.ShadingModel == "ThinTranslucent") ? 10u : 0u))));
                 const bool usesEyeShading = (ir.ShadingModel == "Eye") ||
                     (ir.ShadingModel == "FromExpression" &&
                      std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Eye") != ir.ShadingModels.end());
@@ -1716,6 +1733,7 @@ namespace {
                     (ir.ShadingModel == "FromExpression" &&
                      std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Hair") != ir.ShadingModels.end());
                 const bool usesSingleLayerWater = (ir.ShadingModel == "SingleLayerWater");
+                const bool usesThinTranslucent = (ir.ShadingModel == "ThinTranslucent");
                 function << "    surface.ShadingModelID = " << initialShadingModelId << "u;\n";
                 function << "    surface.SubsurfaceProfileIndex = 0u;\n";
                 if (usesEyeShading) {
@@ -1747,6 +1765,9 @@ namespace {
                         continue;
                     }
                     if (!usesSingleLayerWater && (field == "ScatteringCoefficients" || field == "PhaseG")) {
+                        continue;
+                    }
+                    if (!usesThinTranslucent && field == "TransmittanceColor") {
                         continue;
                     }
                     const auto expression = emission.Surface.find(field);
@@ -1805,7 +1826,7 @@ namespace {
                     }
                     return false;
                 };
-                if (!isTransparent && !usesSingleLayerWater) {
+                if (!isTransparent && !usesSingleLayerWater && !usesThinTranslucent) {
                     if (isNonDefaultPin("AbsorptionColor", 0.0f) || isNonDefaultPin("IOR", 1.5f)) {
                         source.Warnings.push_back({"MG_UNSUPPORTED_OPAQUE_ABSORPTION",
                             "Absorption/IOR requires SurfaceType = Transparent; opaque/non-transparent MaterialSurface does not evaluate Beer-Lambert transmission",
@@ -2234,6 +2255,9 @@ namespace {
         }
         if (ir.ShadingModel == "SingleLayerWater") {
             function << "#ifndef KITE_SINGLE_LAYER_WATER_FAST_PATH\n#define KITE_SINGLE_LAYER_WATER_FAST_PATH 1\n#endif\n";
+        }
+        if (ir.ShadingModel == "ThinTranslucent" && !ir.RenderAfterDOF) {
+            function << "#ifndef KITE_THIN_TRANSLUCENT_DUAL_SRC\n#define KITE_THIN_TRANSLUCENT_DUAL_SRC 1\n#endif\n";
         }
         if (source.TranslucencyLighting == TranslucencyLightingMode::VolumetricNonDirectional) {
             function << "#ifndef KITE_TRANSLUCENCY_VOLUMETRIC_NON_DIRECTIONAL\n#define KITE_TRANSLUCENCY_VOLUMETRIC_NON_DIRECTIONAL 1\n#endif\n";

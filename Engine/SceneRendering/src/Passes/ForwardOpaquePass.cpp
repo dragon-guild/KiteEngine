@@ -686,6 +686,7 @@ namespace Kite::Passes {
         m_VertexShaderSkinned = {};
         m_VertexShaderIndirect = {};
         m_PixelShader = {};
+        m_ThinTranslucentPixelShader = {};
         m_ReflectionPixelShader = {};
         m_SSSPixelShader = {};
         m_ReflectionSSSPixelShader = {};
@@ -784,6 +785,7 @@ namespace Kite::Passes {
         addItem("VSMainSkinned", RHIShaderStage::Vertex, m_VertexShaderSkinned, "ForwardOpaquePass Skinned VS", skinnedMacros);
         addItem("VSMainIndirectArena", RHIShaderStage::Vertex, m_VertexShaderIndirect, "ForwardOpaquePass Indirect VS", indirectMacros);
         addItem("PSMain", RHIShaderStage::Fragment, m_PixelShader, "ForwardOpaquePass PS");
+        addItem("PSThinTranslucentMain", RHIShaderStage::Fragment, m_ThinTranslucentPixelShader, "ForwardOpaquePass ThinTranslucentPS");
         addItem("PSReflectionMain", RHIShaderStage::Fragment, m_ReflectionPixelShader, "ForwardOpaquePass ReflectionPS");
         addItem("PSSSSMain", RHIShaderStage::Fragment, m_SSSPixelShader, "ForwardOpaquePass SSSPS");
         addItem("PSReflectionSSSMain", RHIShaderStage::Fragment, m_ReflectionSSSPixelShader, "ForwardOpaquePass ReflectionSSSPS");

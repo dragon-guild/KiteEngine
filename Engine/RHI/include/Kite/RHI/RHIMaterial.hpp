@@ -96,6 +96,7 @@ namespace Kite::RHI {
         bool AbsorptionEnabled = false;
         glm::vec3 AbsorptionColor{ 0.0f, 0.0f, 0.0f };
         float Dispersion = 0.0f;
+        glm::vec3 TransmittanceColor{ 1.0f, 1.0f, 1.0f };
 
         uint32_t TextureEnableMask = (1u<<static_cast<uint32_t>(RHITextureSlot::Count))-1u;
         bool UseORMMap = true;
@@ -298,6 +299,10 @@ namespace Kite::RHI {
         void SetDispersion(float val) {
             m_Desc.Dispersion = MaterialParameterBounds::ClampFinite(
                 val, MaterialParameterBounds::MinDispersion, MaterialParameterBounds::MaxDispersion, 0.0f);
+        }
+        const glm::vec3& GetTransmittanceColor() const { return m_Desc.TransmittanceColor; }
+        void SetTransmittanceColor(const glm::vec3& val) {
+            m_Desc.TransmittanceColor = MaterialParameterBounds::ClampVec3(val, 0.0f, 1.0f, glm::vec3(1.0f));
         }
 
         // M51 Surface Relief & Displacement

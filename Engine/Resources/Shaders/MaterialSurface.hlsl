@@ -698,7 +698,17 @@ ReflectionSurfaceOutput EvaluateReflectionSurface(PSInput input, bool isFrontFac
     return MakeMaterialReflectionSurfaceOutput(eval.Color, eval.Environment, eval.Response, eval.Roughness, eval.ReflectionEnabled);
 }
 
+#if defined(KITE_THIN_TRANSLUCENT_DUAL_SRC) && !defined(KITE_STAGE1_RECEIVER_PREP)
+ThinTranslucentDualOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace KITE_GRAPH_DEPTH_PARAM) {
+    ForwardSurfaceEval eval = EvaluateForwardSurface(input, isFrontFace KITE_GRAPH_DEPTH_ARG);
+    ThinTranslucentDualOutput outDual;
+    outDual.Color0 = float4(eval.Color.rgb, eval.Color.a);
+    outDual.Color1 = float4(eval.ThinTransmittance, KiteThinTranslucentScalarTransmittance(eval.ThinTransmittance));
+    return outDual;
+}
+#else
 float4 PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace KITE_GRAPH_DEPTH_PARAM) : SV_Target0 { return EvaluateForwardSurface(input, isFrontFace KITE_GRAPH_DEPTH_ARG).Color; }
+#endif
 ReflectionSurfaceOutput PSReflectionMain(PSInput input, bool isFrontFace : SV_IsFrontFace KITE_GRAPH_DEPTH_PARAM) { return EvaluateReflectionSurface(input, isFrontFace KITE_GRAPH_DEPTH_ARG); }
 SubsurfaceSurfaceOutput PSSSSMain(PSInput input, bool isFrontFace : SV_IsFrontFace KITE_GRAPH_DEPTH_PARAM) {
     ForwardSurfaceEval eval = EvaluateForwardSurface(input, isFrontFace KITE_GRAPH_DEPTH_ARG);

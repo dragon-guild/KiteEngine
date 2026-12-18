@@ -208,8 +208,11 @@ namespace Kite::RHI {
         } else {
             data.Subsurface = glm::vec4(0.0f, 0.0f, 0.0f, 0.0f);
         }
+        const bool isThinTranslucent = (m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::ThinTranslucent);
         data.Absorption = glm::vec4(
-            m_Desc.AbsorptionEnabled ? glm::max(glm::vec3(0.0f), m_Desc.AbsorptionColor) : glm::vec3(0.0f),
+            isThinTranslucent
+                ? glm::clamp(m_Desc.TransmittanceColor, glm::vec3(0.0f), glm::vec3(1.0f))
+                : (m_Desc.AbsorptionEnabled ? glm::max(glm::vec3(0.0f), m_Desc.AbsorptionColor) : glm::vec3(0.0f)),
             (m_Desc.AbsorptionEnabled || m_Desc.RefractionEnabled) ? std::clamp(m_Desc.Dispersion, 0.0f, 1.0f) : 0.0f);
         for (uint32_t i = 0; i < static_cast<uint32_t>(RHITextureSlot::Count); ++i) {
             if ((m_Desc.TextureEnableMask & (1u << i)) && (!GetTexturePath(static_cast<RHITextureSlot>(i)).empty() || HasTexture(static_cast<RHITextureSlot>(i))))
@@ -231,7 +234,8 @@ namespace Kite::RHI {
             isSubsurfaceProfile ? 6u
             : ((m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::Eye) ? 7u
             : ((m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::Hair) ? 8u
-            : ((m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::SingleLayerWater) ? 9u : 0u)));
+            : ((m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::SingleLayerWater) ? 9u
+            : (isThinTranslucent ? 10u : 0u))));
         data.Flags.y = 1u |
             ((std::min(m_Desc.SubsurfaceProfileIndex, 63u) & 0x3Fu) << 8u) |
             (packedShadingModelId << 16u) |

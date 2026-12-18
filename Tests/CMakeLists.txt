@@ -5079,3 +5079,32 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM53TranslucencyLightingAndAfterDOFTests_GPU PROPERTIES LABELS "m53;material;gpu;validation" TIMEOUT 420)
+
+add_executable(KiteM53ThinTranslucentTests
+    src/Test_ThinTranslucent.cpp
+)
+target_link_libraries(KiteM53ThinTranslucentTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+)
+target_compile_definitions(KiteM53ThinTranslucentTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53ThinTranslucentTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53ThinTranslucentTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53ThinTranslucentTests
+    COMMAND KiteM53ThinTranslucentTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53ThinTranslucentTests PROPERTIES LABELS "m53;material;cpu" TIMEOUT 240)
+add_test(
+    NAME KiteM53ThinTranslucentTests_GPU
+    COMMAND KiteM53ThinTranslucentTests --gpu
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53ThinTranslucentTests_GPU PROPERTIES LABELS "m53;material;gpu;validation" TIMEOUT 420)

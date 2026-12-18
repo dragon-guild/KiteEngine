@@ -122,7 +122,8 @@ namespace Kite {
             fout << "    specularAAStrength: " << m_SpecularAAStrength << "\n";
             fout << "    enablePOMPixelDepthOffset: " << (m_EnablePOMPixelDepthOffset ? "true" : "false") << "\n";
             fout << "    pixelDepthOffsetScale: " << m_PixelDepthOffsetScale << "\n";
-            fout << "    materialShadingModel: \"" << MaterialShadingModelToString(m_MaterialShadingModel) << "\"\n\n";
+            fout << "    materialShadingModel: \"" << MaterialShadingModelToString(m_MaterialShadingModel) << "\"\n";
+            fout << "    transmittanceColor: [ " << m_TransmittanceColor.r << " , " << m_TransmittanceColor.g << " , " << m_TransmittanceColor.b << " ]\n\n";
             fout << "    // Emission & UV Scaling\n";
             fout << "    emissionColor: [ " << m_EmissionColor.r << " , " << m_EmissionColor.g << " , " << m_EmissionColor.b << " ]\n";
             fout << "    emissionIntensity: " << m_EmissionIntensity << "\n";
@@ -207,6 +208,7 @@ namespace Kite {
         fout << "  EnablePOMPixelDepthOffset: " << (m_EnablePOMPixelDepthOffset ? "true" : "false") << "\n";
         fout << "  PixelDepthOffsetScale: " << m_PixelDepthOffsetScale << "\n";
         fout << "  MaterialShadingModel: " << MaterialShadingModelToString(m_MaterialShadingModel) << "\n";
+        fout << "  TransmittanceColor: [ " << m_TransmittanceColor.r << " , " << m_TransmittanceColor.g << " , " << m_TransmittanceColor.b << " ]\n";
         fout << "  EmissionColor: [ " << m_EmissionColor.r << " , " << m_EmissionColor.g << " , " << m_EmissionColor.b << " ]\n";
         fout << "  EmissionIntensity: " << m_EmissionIntensity << "\n";
         fout << "  UVScale: [ " << m_UVScale.x << " , " << m_UVScale.y << " ]\n";
@@ -298,6 +300,11 @@ namespace Kite {
                 else if (trimmed.rfind("enablePOMPixelDepthOffset:", 0) == 0) m_EnablePOMPixelDepthOffset = parseBool(trimmed.substr(26));
                 else if (trimmed.rfind("pixelDepthOffsetScale:", 0) == 0) { try { SetPixelDepthOffsetScale(std::stof(Trim(trimmed.substr(22)))); } catch (...) {} }
                 else if (trimmed.rfind("materialShadingModel:", 0) == 0) m_MaterialShadingModel = StringToMaterialShadingModel(Unquote(Trim(trimmed.substr(21))));
+                else if (trimmed.rfind("transmittanceColor:", 0) == 0) {
+                    float r = 1.0f, g = 1.0f, b = 1.0f;
+                    std::sscanf(trimmed.c_str(), "transmittanceColor: [ %f , %f , %f ]", &r, &g, &b);
+                    SetTransmittanceColor(glm::vec3(r, g, b));
+                }
                 else if (trimmed.rfind("roughnessMap:", 0) == 0) {
                     std::string value = Unquote(Trim(trimmed.substr(13)));
                     loadRoughnessPath(value);
@@ -516,6 +523,11 @@ namespace Kite {
             else if (trimmed.rfind("EnablePOMPixelDepthOffset:", 0) == 0) m_EnablePOMPixelDepthOffset = (Trim(trimmed.substr(26)) == "true");
             else if (trimmed.rfind("PixelDepthOffsetScale:", 0) == 0) { try { SetPixelDepthOffsetScale(std::stof(Trim(trimmed.substr(22)))); } catch (...) {} }
             else if (trimmed.rfind("MaterialShadingModel:", 0) == 0) m_MaterialShadingModel = StringToMaterialShadingModel(Trim(trimmed.substr(21)));
+            else if (trimmed.rfind("TransmittanceColor:", 0) == 0) {
+                float r = 1.0f, g = 1.0f, b = 1.0f;
+                std::sscanf(trimmed.c_str(), "TransmittanceColor: [ %f , %f , %f ]", &r, &g, &b);
+                SetTransmittanceColor(glm::vec3(r, g, b));
+            }
             else if (trimmed.rfind("ClearcoatStrength:", 0) == 0) { try { m_ClearcoatStrength = std::clamp(std::stof(Trim(trimmed.substr(18))), 0.0f, 1.0f); } catch (...) {} }
             else if (trimmed.rfind("ClearcoatRoughness:", 0) == 0) { try { m_ClearcoatRoughness = std::clamp(std::stof(Trim(trimmed.substr(19))), 0.001f, 1.0f); } catch (...) {} }
             else if (trimmed.rfind("AnisotropyStrength:", 0) == 0) { try { m_AnisotropyStrength = std::clamp(std::stof(Trim(trimmed.substr(19))), -1.0f, 1.0f); } catch (...) {} }

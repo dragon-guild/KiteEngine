@@ -951,8 +951,11 @@ namespace Kite::Passes {
 
                 const bool isSingleLayerWater =
                     (item.Surface.ShadingModelUE == Kite::MaterialShadingModel::SingleLayerWater);
+                const bool isThinTranslucent =
+                    (item.Surface.ShadingModelUE == Kite::MaterialShadingModel::ThinTranslucent);
                 const bool isTransparent = (IsTranslucentSurfaceType(item.SurfaceType) ||
-                                            isSingleLayerWater);
+                                            isSingleLayerWater ||
+                                            isThinTranslucent);
                 if (isTransparent) {
                     ++outList.Stats.TotalTransparentCandidates;
                 } else {
@@ -1093,8 +1096,11 @@ namespace Kite::Passes {
 
                 const bool isSingleLayerWater =
                     (item.Surface.ShadingModelUE == Kite::MaterialShadingModel::SingleLayerWater);
+                const bool isThinTranslucent =
+                    (item.Surface.ShadingModelUE == Kite::MaterialShadingModel::ThinTranslucent);
                 const bool isTransparent = (IsTranslucentSurfaceType(item.SurfaceType) ||
-                                            isSingleLayerWater);
+                                            isSingleLayerWater ||
+                                            isThinTranslucent);
                 const uint8_t subMask = isTransparent
                     ? RenderSkinInstance::kSurfaceMaskTransparent
                     : RenderSkinInstance::kSurfaceMaskOpaqueCutout;

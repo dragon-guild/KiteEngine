@@ -494,14 +494,18 @@ namespace Kite::Passes {
                     nri::Pipeline* backFacePipeline = nullptr;
                     bool useBindlessGraph = false;
                     const bool stage1Equal = useStage1Item && prepPipeline != nullptr;
-                    const bool twoSidedTranslucent = transparent && IsTranslucentSurfaceType(item.SurfaceType) && item.CullMode == CullMode::None;
+                    const bool isThinTranslucent =
+                        (item.Surface.ShadingModelUE == Kite::MaterialShadingModel::ThinTranslucent);
+                    const bool twoSidedTranslucent = transparent &&
+                        (IsTranslucentSurfaceType(item.SurfaceType) || isThinTranslucent) &&
+                        item.CullMode == CullMode::None;
                     const CullMode mainCull = twoSidedTranslucent ? CullMode::Back : item.CullMode;
                     if (tryBindless) {
                         nri::Pipeline* candidateBindless = CreateCustomMaterialPipeline(
                             generation, itemColorFormat, ctx.DepthFormat, ctx.SampleCount,
                             item.SurfaceType, mainCull, useStage1Item ? false : item.DepthWrite,
                             false, needBindlessRefl, ctx.ReverseWinding, sssMRT, false, true, stage1Equal,
-                            false, isSeparateItem);
+                            false, isSeparateItem, isThinTranslucent);
                         if (candidateBindless && generation.BindlessPipelineLayout && generation.BindlessPipelineLayout->IsValid()) {
                             pipeline = candidateBindless;
                             useBindlessGraph = true;
@@ -515,7 +519,7 @@ namespace Kite::Passes {
                                 item.SurfaceType, mainCull, useStage1Item ? false : item.DepthWrite,
                                 false, reflectionMRT && !transparent && item.SurfaceType < SurfaceType::Transparent,
                                 ctx.ReverseWinding, sssMRT, item.IsSkinned, false, stage1Equal,
-                                false, isSeparateItem);
+                                false, isSeparateItem, isThinTranslucent);
                         }
                     }
                     const auto& customLayout = useBindlessGraph ? generation.BindlessPipelineLayout
@@ -530,13 +534,13 @@ namespace Kite::Passes {
                                   generation, itemColorFormat, ctx.DepthFormat, ctx.SampleCount,
                                   item.SurfaceType, CullMode::Front, useStage1Item ? false : item.DepthWrite,
                                   false, needBindlessRefl, ctx.ReverseWinding, sssMRT, false, true, stage1Equal,
-                                  false, isSeparateItem)
+                                  false, isSeparateItem, isThinTranslucent)
                             : CreateCustomMaterialPipeline(
                                   generation, itemColorFormat, ctx.DepthFormat, ctx.SampleCount,
                                   item.SurfaceType, CullMode::Front, useStage1Item ? false : item.DepthWrite,
                                   false, reflectionMRT && !transparent && item.SurfaceType < SurfaceType::Transparent,
                                   ctx.ReverseWinding, sssMRT, item.IsSkinned, false, stage1Equal,
-                                  false, isSeparateItem);
+                                  false, isSeparateItem, isThinTranslucent);
                         if (!backFacePipeline) return false;
                     }
 
@@ -562,7 +566,7 @@ namespace Kite::Passes {
                               generation, itemColorFormat, ctx.DepthFormat, ctx.SampleCount,
                               item.SurfaceType, item.CullMode, useStage1Item ? false : item.DepthWrite,
                               false, needBindlessRefl, ctx.ReverseWinding, sssMRT, false, true, stage1Equal, true,
-                              isSeparateItem)
+                              isSeparateItem, isThinTranslucent)
                         : nullptr;
                     resource.Stage1BindlessIndirectPipeline = nullptr;
 
@@ -1203,21 +1207,25 @@ namespace Kite::Passes {
             const bool sssMRT = ctx.UseSSS && item.SurfaceType < SurfaceType::Transparent;
             const bool mainDepthWrite = useStage1Item ? false : item.DepthWrite;
             const bool mainStage1Equal = useStage1Item;
-            const bool twoSidedTranslucent = transparent && IsTranslucentSurfaceType(item.SurfaceType) && item.CullMode == CullMode::None;
+            const bool isThinTranslucent =
+                (item.Surface.ShadingModelUE == Kite::MaterialShadingModel::ThinTranslucent);
+            const bool twoSidedTranslucent = transparent &&
+                (IsTranslucentSurfaceType(item.SurfaceType) || isThinTranslucent) &&
+                item.CullMode == CullMode::None;
             const CullMode mainCull = twoSidedTranslucent ? CullMode::Back : item.CullMode;
             nri::Pipeline* needed =
-                (!isSeparateItem && !useStage1Item && !enablePDO && !item.IsSkinned && !ctx.ReverseWinding && !reflectionMRT && !sssMRT && itemColorFormat == nri::Format::RGBA16_SFLOAT &&
+                (!isSeparateItem && !isThinTranslucent && !useStage1Item && !enablePDO && !item.IsSkinned && !ctx.ReverseWinding && !reflectionMRT && !sssMRT && itemColorFormat == nri::Format::RGBA16_SFLOAT &&
                  item.SurfaceType == Kite::SurfaceType::Opaque && mainCull == Kite::CullMode::None && item.DepthWrite &&
                  ctx.SampleCount == 1 && ctx.DefaultPipelineHDR)
                     ? ctx.DefaultPipelineHDR
-                    : (!isSeparateItem && !useStage1Item && !enablePDO && !item.IsSkinned && !ctx.ReverseWinding && !reflectionMRT && !sssMRT && itemColorFormat == nri::Format::RGBA8_UNORM &&
+                    : (!isSeparateItem && !isThinTranslucent && !useStage1Item && !enablePDO && !item.IsSkinned && !ctx.ReverseWinding && !reflectionMRT && !sssMRT && itemColorFormat == nri::Format::RGBA8_UNORM &&
                        item.SurfaceType == Kite::SurfaceType::Opaque && mainCull == Kite::CullMode::None && item.DepthWrite &&
                        ctx.SampleCount == 1 && ctx.DefaultPipelineSDR)
                         ? ctx.DefaultPipelineSDR
                         : ctx.CreateBuiltinPipeline(itemColorFormat, ctx.DepthFormat, ctx.SampleCount,
                               item.SurfaceType, mainCull, mainDepthWrite,
                               reflectionMRT && item.SurfaceType < SurfaceType::Transparent, ctx.ReverseWinding, sssMRT, item.IsSkinned,
-                              mainStage1Equal, enablePDO, isSeparateItem);
+                              mainStage1Equal, enablePDO, isSeparateItem, isThinTranslucent);
 
             if (!needed) {
                 if (outError) *outError = "built-in pipeline creation failed";
@@ -1227,7 +1235,7 @@ namespace Kite::Passes {
                 ? ctx.CreateBuiltinPipeline(itemColorFormat, ctx.DepthFormat, ctx.SampleCount,
                       item.SurfaceType, CullMode::Front, mainDepthWrite,
                       reflectionMRT && item.SurfaceType < SurfaceType::Transparent, ctx.ReverseWinding, sssMRT, item.IsSkinned,
-                      mainStage1Equal, enablePDO, isSeparateItem)
+                      mainStage1Equal, enablePDO, isSeparateItem, isThinTranslucent)
                 : nullptr;
             if (twoSidedTranslucent && !neededBackFace) {
                 if (outError) *outError = "built-in back-face translucent pipeline creation failed";

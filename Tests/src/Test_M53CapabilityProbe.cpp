@@ -290,25 +290,23 @@ namespace {
             });
         }
 
-        // 11. Shading models (Eye, Hair, ThinTranslucent, SingleLayerWater; FromExpression in S11, SubsurfaceProfile in S12, Eye in S13, Hair in S14, SingleLayerWater in S15)
+        // 11. Shading models (FromExpression S11, SubsurfaceProfile S12, Eye S13, Hair S14, SingleLayerWater S15, ThinTranslucent S18)
         {
-            const bool implementedS11S15 =
+            const bool implementedS11S18 =
                 (StringToMaterialShadingModel("FromExpression") == MaterialShadingModel::FromExpression) &&
                 (StringToMaterialShadingModel("SubsurfaceProfile") == MaterialShadingModel::SubsurfaceProfile) &&
                 (StringToMaterialShadingModel("Eye") == MaterialShadingModel::Eye) &&
                 (StringToMaterialShadingModel("Hair") == MaterialShadingModel::Hair) &&
-                (StringToMaterialShadingModel("SingleLayerWater") == MaterialShadingModel::SingleLayerWater);
-            const bool remainingMissing =
-                (StringToMaterialShadingModel("ThinTranslucent") == MaterialShadingModel::DefaultLit);
-            const bool partialOk = implementedS11S15 && remainingMissing;
-            if (!partialOk) allValid = false;
+                (StringToMaterialShadingModel("SingleLayerWater") == MaterialShadingModel::SingleLayerWater) &&
+                (StringToMaterialShadingModel("ThinTranslucent") == MaterialShadingModel::ThinTranslucent);
+            if (!implementedS11S18) allValid = false;
             probes.push_back({
                 "shading_models_character_water_thin",
-                partialOk ? "partial" : "confirmed_gap",
+                implementedS11S18 ? "already_present" : "confirmed_gap",
                 "S18",
-                partialOk
-                    ? "FromExpression (S11), SubsurfaceProfile (S12), Eye (S13), Hair (S14), and SingleLayerWater (S15) implemented; ThinTranslucent remains pending for S18"
-                    : "Shading model mapping drifted from expected S15 partial state"
+                implementedS11S18
+                    ? "FromExpression (S11), SubsurfaceProfile (S12), Eye (S13), Hair (S14), SingleLayerWater (S15), and ThinTranslucent (S18) implemented"
+                    : "Shading model mapping drifted from expected S18 complete state"
             });
         }
 

@@ -98,13 +98,20 @@ namespace Kite {
             DisplacementMagnitude, MaterialParameterBounds::MinDisplacementMagnitude,
             MaterialParameterBounds::MaxDisplacementMagnitude, MaterialParameterBounds::DefaultDisplacementMagnitude);
         const uint32_t opacityByte = static_cast<uint32_t>(std::lround(std::clamp(SubsurfaceOpacity, 0.0f, 1.0f) * 255.0f)) & 0xFFu;
+        const bool isThinTranslucent = (ShadingModelUE == MaterialShadingModel::ThinTranslucent);
         const bool isVolumetricNonDirectional =
             IsTranslucentSurfaceType(Surface) &&
             (TranslucencyLighting == TranslucencyLightingMode::VolumetricNonDirectional);
+        const uint32_t packedShadingModelId =
+            isSubsurfaceProfile ? 6u
+            : ((ShadingModelUE == MaterialShadingModel::Eye) ? 7u
+            : ((ShadingModelUE == MaterialShadingModel::Hair) ? 8u
+            : ((ShadingModelUE == MaterialShadingModel::SingleLayerWater) ? 9u
+            : (isThinTranslucent ? 10u : 0u))));
         const uint32_t flagsY = 1u |
             (isVolumetricNonDirectional ? 2u : 0u) |
             ((std::min(SubsurfaceProfileIndex, 63u) & 0x3Fu) << 8u) |
-            ((isSubsurfaceProfile ? 6u : 0u) << 16u) |
+            (packedShadingModelId << 16u) |
             (opacityByte << 24u);
         data.Flags = glm::uvec4(TextureFlags, flagsY, reliefMeta, RHI::FloatToRawUint(clampedDispMag));
         const float effThickness = isSubsurfaceProfile
@@ -122,7 +129,9 @@ namespace Kite {
         data.Subsurface = SubsurfaceEnabled ? glm::vec4(glm::clamp(SubsurfaceColor, glm::vec3(0.0f), glm::vec3(1.0f)), std::clamp(SubsurfaceRadius, 0.0f, 16.0f))
                                             : glm::vec4(0.0f);
         data.Absorption = glm::vec4(
-            AbsorptionEnabled ? glm::max(AbsorptionColor, glm::vec3(0.0f)) : glm::vec3(0.0f),
+            isThinTranslucent
+                ? glm::clamp(TransmittanceColor, glm::vec3(0.0f), glm::vec3(1.0f))
+                : (AbsorptionEnabled ? glm::max(AbsorptionColor, glm::vec3(0.0f)) : glm::vec3(0.0f)),
             (AbsorptionEnabled || RefractionEnabled) ? std::clamp(Dispersion, 0.0f, 1.0f) : 0.0f);
         return data;
     }
@@ -208,7 +217,7 @@ namespace Kite {
         mix(desc.RefractionEnabled); mix(desc.RefractionStrength); mix(desc.RefractionIOR); mix(desc.RefractionThickness);
         mix(desc.SheenEnabled); mix(desc.SheenColor); mix(desc.SheenRoughness);
         mix(desc.SubsurfaceEnabled); mix(desc.SubsurfaceColor); mix(desc.SubsurfaceRadius);
-        mix(desc.AbsorptionEnabled); mix(desc.AbsorptionColor); mix(desc.Dispersion); mix(desc.TextureEnableMask);
+        mix(desc.AbsorptionEnabled); mix(desc.AbsorptionColor); mix(desc.Dispersion); mix(desc.TransmittanceColor); mix(desc.TextureEnableMask);
         mix(desc.SurfaceType); mix(desc.CullMode); mix(desc.DepthWrite); mix(desc.RenderQueue); mix(desc.SortPriority);
         mix(desc.TranslucencyLighting); mix(desc.RenderAfterDOF);
         mix(desc.ShadingModel); mix(desc.AlphaCutoff); mix(desc.TextureMode); mix(desc.UseORMMap);
@@ -254,7 +263,7 @@ namespace Kite {
             !finite(desc.DetailNormalStrength) || !finite(desc.ClearcoatStrength) || !finite(desc.ClearcoatRoughness) ||
             !finite(desc.AnisotropyStrength) || !finite(desc.AnisotropyRotation) || !finite(desc.AlphaCutoff) ||
             !finite(desc.SheenColor) || !finite(desc.SheenRoughness) || !finite(desc.SubsurfaceColor) ||
-            !finite(desc.SubsurfaceRadius) || !finite(desc.AbsorptionColor) || !finite(desc.Dispersion) ||
+            !finite(desc.SubsurfaceRadius) || !finite(desc.AbsorptionColor) || !finite(desc.Dispersion) || !finite(desc.TransmittanceColor) ||
             !finite(desc.RefractionStrength) || !finite(desc.RefractionIOR) || !finite(desc.RefractionThickness) || !finite(desc.RefractionTint) ||
             !finite(desc.HeightScale) || !finite(desc.ParallaxReferencePlane) || !finite(desc.POMSelfShadowStrength) ||
             !finite(desc.DisplacementMagnitude) || !finite(desc.DisplacementCenter) ||
@@ -293,6 +302,7 @@ namespace Kite {
         result.SubsurfaceOpacity = std::clamp(desc.SubsurfaceOpacity, 0.0f, 1.0f);
         result.SubsurfaceThickness = std::clamp(desc.SubsurfaceThickness, 0.0f, 100.0f);
         result.AbsorptionEnabled = desc.AbsorptionEnabled; result.AbsorptionColor = glm::max(desc.AbsorptionColor, glm::vec3(0.0f)); result.Dispersion = std::clamp(desc.Dispersion, 0.0f, 1.0f);
+        result.TransmittanceColor = glm::clamp(desc.TransmittanceColor, glm::vec3(0.0f), glm::vec3(1.0f));
         result.ReliefMode = desc.ReliefMode;
         result.HeightScale = std::clamp(desc.HeightScale, MaterialParameterBounds::MinHeightScale, MaterialParameterBounds::MaxHeightScale);
         result.ParallaxMinSteps = std::clamp(desc.ParallaxMinSteps, MaterialParameterBounds::MinParallaxSteps, MaterialParameterBounds::MaxParallaxSteps);

@@ -659,7 +659,8 @@ namespace {
         CheckString(doc.Name, doc.Source);
         if ((doc.ShadingModel != "DefaultLit" && doc.ShadingModel != "SubsurfaceProfile" &&
              doc.ShadingModel != "Eye" && doc.ShadingModel != "Hair" &&
-             doc.ShadingModel != "SingleLayerWater" && doc.ShadingModel != "FromExpression") ||
+             doc.ShadingModel != "SingleLayerWater" && doc.ShadingModel != "ThinTranslucent" &&
+             doc.ShadingModel != "FromExpression") ||
             (doc.SurfaceType != "Opaque" && doc.SurfaceType != "Cutout" &&
              doc.SurfaceType != "Transparent" && doc.SurfaceType != "Additive" &&
              doc.SurfaceType != "Modulate" && doc.SurfaceType != "AlphaComposite" &&

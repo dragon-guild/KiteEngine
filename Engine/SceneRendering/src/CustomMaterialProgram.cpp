@@ -53,7 +53,7 @@ namespace Kite {
         nri::Format colorFormat, nri::Format depthFormat, uint8_t sampleCount,
         SurfaceType surfaceType, CullMode cullMode, bool depthWrite, bool normalPass, bool reflectionTerms,
         bool reverseWinding, bool sssTerms, bool skinned, bool bindless, bool stage1DepthEqual,
-        bool indirectInstanceStream, bool separateTranslucency) {
+        bool indirectInstanceStream, bool separateTranslucency, bool thinTranslucent) {
         using namespace RHI;
         if (bindless && (skinned || !generation.HasBindlessPass)) {
             return nullptr;
@@ -108,7 +108,8 @@ namespace Kite {
             bindless ? 1ull : 0ull,
             stage1DepthEqual ? 1ull : 0ull,
             indirectInstanceStream ? 1ull : 0ull,
-            separateTranslucency ? 1ull : 0ull
+            separateTranslucency ? 1ull : 0ull,
+            thinTranslucent ? 1ull : 0ull
         });
         if (nri::Pipeline* cached = LookupCachedCustomGraphicsPipeline(generation, variantKey)) {
             return cached;
@@ -143,10 +144,14 @@ namespace Kite {
                 : nri::CompareOp::GREATER);
         gfxDesc.DepthStencil.DepthStencilFormat = depthFormat;
 
+        const bool useDualSourceThinTranslucent = thinTranslucent && !separateTranslucency &&
+            !normalPass && !reflectionTerms && !sssTerms;
         gfxDesc.ColorAttachments = {
-            separateTranslucency
-                ? RHIBlendAttachmentDesc::SeparateTranslucency(surfaceType)
-                : RHIBlendAttachmentDesc::ForSurfaceType(surfaceType)
+            useDualSourceThinTranslucent
+                ? RHIBlendAttachmentDesc::ThinTranslucentDualSource()
+                : (separateTranslucency
+                    ? RHIBlendAttachmentDesc::SeparateTranslucency(thinTranslucent ? SurfaceType::AlphaComposite : surfaceType)
+                    : RHIBlendAttachmentDesc::ForSurfaceType(surfaceType))
         };
         gfxDesc.ColorAttachmentFormats = { colorFormat };
         if (reflectionTerms) {

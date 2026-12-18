@@ -224,7 +224,8 @@ namespace Kite::Passes {
                                            bool skinned = false,
                                            bool depthEqual = false,
                                            bool enablePDO = false,
-                                           bool separateTranslucency = false);
+                                           bool separateTranslucency = false,
+                                           bool thinTranslucent = false);
         nri::Pipeline* GetOrCreateStage1Pipeline(nri::Format depthFormat = nri::Format::D32_SFLOAT,
                                                  uint8_t sampleCount = 1,
                                                  Kite::CullMode cullMode = Kite::CullMode::None,
@@ -365,7 +366,8 @@ namespace Kite::Passes {
                                                       bool indirectArena,
                                                       bool depthEqual = false,
                                                       bool enablePDO = false,
-                                                      bool separateTranslucency = false);
+                                                      bool separateTranslucency = false,
+                                                      bool thinTranslucent = false);
         bool DeclareForwardSceneReads(RenderGraph& graph, const char* passName, const SceneFrameState& fs);
         uint32_t SyncGrassBendBindlessTexture(const RenderGrassBendMapState& bendMap);
         bool BindCameraIndirectAndDraw(RHI::RHICommandBuffer& commands,
@@ -413,6 +415,7 @@ namespace Kite::Passes {
         RHI::RHIShaderBytecode m_VertexShaderSkinned;
         RHI::RHIShaderBytecode m_VertexShaderIndirect;
         RHI::RHIShaderBytecode m_PixelShader;
+        RHI::RHIShaderBytecode m_ThinTranslucentPixelShader;
         RHI::RHIShaderBytecode m_ReflectionPixelShader;
         RHI::RHIShaderBytecode m_SSSPixelShader;
         RHI::RHIShaderBytecode m_ReflectionSSSPixelShader;

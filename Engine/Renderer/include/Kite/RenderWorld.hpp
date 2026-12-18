@@ -135,6 +135,7 @@ namespace Kite {
         bool AbsorptionEnabled = false;
         glm::vec3 AbsorptionColor{ 0.0f };
         float Dispersion = 0.0f;
+        glm::vec3 TransmittanceColor{ 1.0f };
         bool UsesDisplacement = false;
         float MaxDisplacementExtent = 0.0f;
         float DisplacementCenter = 0.5f;

@@ -163,6 +163,7 @@ namespace {
                doc.ShadingModel == "Eye" ||
                doc.ShadingModel == "Hair" ||
                doc.ShadingModel == "SingleLayerWater" ||
+               doc.ShadingModel == "ThinTranslucent" ||
                !doc.SubsurfaceProfilePath.empty() ||
                !doc.ShadingModels.empty() ||
                !doc.BlendMode.empty() ||

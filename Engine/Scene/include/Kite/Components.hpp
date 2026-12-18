@@ -131,6 +131,7 @@ namespace Kite {
         bool AbsorptionEnabled = false;
         glm::vec3 AbsorptionColor{ 0.0f, 0.0f, 0.0f };
         float Dispersion = 0.0f;
+        glm::vec3 TransmittanceColor{ 1.0f, 1.0f, 1.0f };
 
         // Local instance properties (active when MaterialHandle == 0 or when editing local values)
         std::string AlbedoPath;
@@ -447,6 +448,8 @@ namespace Kite {
             desc.Dispersion = MaterialParameterBounds::ClampFinite(
                 Dispersion, MaterialParameterBounds::MinDispersion,
                 MaterialParameterBounds::MaxDispersion, 0.0f);
+            desc.TransmittanceColor = MaterialParameterBounds::ClampVec3(
+                TransmittanceColor, 0.0f, 1.0f, glm::vec3(1.0f));
             desc.RenderQueue = std::clamp(
                 RenderQueue, MaterialParameterBounds::MinRenderQueue, MaterialParameterBounds::MaxRenderQueue);
             desc.SortPriority = SortPriority;

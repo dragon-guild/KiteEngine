@@ -735,6 +735,10 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
         surface.HairTangent = bitangent;
         surface.HairScatter = 0.35;
         surface.HairBacklit = 0.5;
+    } else if (((u_MaterialFlags.y >> 16u) & 0x1Fu) == 10u) {
+        surface.ShadingModelID = 10u;
+        surface.TransmittanceColor = saturate(u_Absorption.rgb);
+        surface.IOR = (u_Refraction.y > 1.0001) ? u_Refraction.y : 1.5;
     }
 
     float3 dPdx = ddx(input.WorldPos);
@@ -889,6 +893,13 @@ ForwardPDOReflectionSubsurfaceOutput PSReflectionSSSMain(PSInput input) {
 }
 #else
 float4 PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) : SV_Target0 { return EvaluateForwardSurface(input, false, isFrontFace).Color; }
+ThinTranslucentDualOutput PSThinTranslucentMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
+    ForwardSurfaceEval eval = EvaluateForwardSurface(input, false, isFrontFace);
+    ThinTranslucentDualOutput outDual;
+    outDual.Color0 = float4(eval.Color.rgb, eval.Color.a);
+    outDual.Color1 = float4(eval.ThinTransmittance, KiteThinTranslucentScalarTransmittance(eval.ThinTransmittance));
+    return outDual;
+}
 ReflectionSurfaceOutput PSReflectionMain(PSInput input) {
     ForwardSurfaceEval eval = EvaluateForwardSurface(input);
     return MakeMaterialReflectionSurfaceOutput(eval.Color, eval.Environment, eval.Response, eval.Roughness, eval.ReflectionEnabled);

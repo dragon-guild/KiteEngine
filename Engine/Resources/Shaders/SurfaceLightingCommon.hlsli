@@ -101,6 +101,7 @@ struct MaterialSurface {
     float HairBacklit;
     float3 WaterScattering;
     float WaterPhaseG;
+    float3 TransmittanceColor;
 };
 
 struct ForwardSurfaceEval {
@@ -112,6 +113,7 @@ struct ForwardSurfaceEval {
     float3 DiffuseSSS;
     float4 ControlSSS;
     float3 CrispSpecularAndEmissive;
+    float3 ThinTransmittance;
 };
 
 ForwardSurfaceEval MakeForwardSurfaceEval(
@@ -122,7 +124,8 @@ ForwardSurfaceEval MakeForwardSurfaceEval(
     float reflectionEnabled,
     float3 diffuseSSS,
     float4 controlSSS,
-    float3 crispSpecularAndEmissive) {
+    float3 crispSpecularAndEmissive,
+    float3 thinTransmittance = float3(0.0, 0.0, 0.0)) {
     ForwardSurfaceEval result;
     result.Color = color;
     result.Environment = environment;
@@ -132,6 +135,7 @@ ForwardSurfaceEval MakeForwardSurfaceEval(
     result.DiffuseSSS = diffuseSSS;
     result.ControlSSS = controlSSS;
     result.CrispSpecularAndEmissive = crispSpecularAndEmissive;
+    result.ThinTransmittance = thinTransmittance;
     return result;
 }
 
@@ -871,6 +875,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float3 bitangent = input.Bitangent;
 
     const bool isSingleLayerWater = (surface.ShadingModelID == 9u);
+    const bool isThinTranslucent = (surface.ShadingModelID == 10u);
     if (isSingleLayerWater) {
         metallic = 0.0;
     }
@@ -879,8 +884,9 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float effSpecular = ((surface.FeatureFlags & KITE_SURFACE_FLAG_HAS_EXPLICIT_SPECULAR) != 0u)
         ? clamp(surface.Specular, 0.0, 1.0)
         : 0.5;
-    float slwR0 = (max(surface.IOR, 1.0) - 1.0) / max(max(surface.IOR, 1.0) + 1.0, 1e-4);
-    float dielectricF0 = isSingleLayerWater ? (slwR0 * slwR0) : (0.08 * effSpecular);
+    float dielectricF0 = isSingleLayerWater
+        ? KiteEvaluateThinTranslucentF0(max(surface.IOR, 1.0))
+        : (isThinTranslucent ? KiteEvaluateThinTranslucentF0(surface.IOR) : (0.08 * effSpecular));
     float3 F0 = float3(dielectricF0, dielectricF0, dielectricF0);
     F0 = lerp(F0, albedo.rgb, metallic);
 
@@ -1388,7 +1394,10 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float3 Lo = diffLo + specLo;
     float3 diffuseTotal = clamp(diffuseAmbient + diffLo, 0.0, 65000.0);
     float3 crispSpecEmissive = clamp(specularAmbient + specLo + emissive, 0.0, 65000.0);
-    float3 color = input.IsAlphaComposite
+    float3 thinTransmittance = isThinTranslucent
+        ? KiteEvaluateThinTranslucentTransmittance(surface.TransmittanceColor, albedo.a, metallic, surface.IOR, NdotV)
+        : float3(0.0, 0.0, 0.0);
+    float3 color = (input.IsAlphaComposite || isThinTranslucent)
         ? (diffuseTotal * albedo.a + crispSpecEmissive)
         : (ambient + Lo + emissive);
     float4 controlSSS = isSubsurfaceProfile
@@ -1401,7 +1410,8 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     if (input.ApplyForwardFog && !input.HasRefractionBackdrop) {
         float2 fogUV = input.PositionCS.xy * u_FogScreenSize.zw;
         bool suppressAdd = input.IsAdditive || (u_FogParams.w > 0.5);
-        float addWeight = suppressAdd ? 0.0 : (input.IsAlphaComposite ? albedo.a : 1.0);
+        float thinWeight = isThinTranslucent ? saturate(1.0 - KiteThinTranslucentScalarTransmittance(thinTransmittance)) : 0.0;
+        float addWeight = suppressAdd ? 0.0 : (isThinTranslucent ? thinWeight : (input.IsAlphaComposite ? albedo.a : 1.0));
         if (u_FogParams.x > 0.0) {
             float4 fogSample = EvaluateFroxelFogSample(u_FroxelIntegrated, u_FroxelMedia, KITE_FOG_SAMPLER,
                 fogUV, input.FogViewDepth, u_FogInvView, u_FogInvProjection,
@@ -1409,6 +1419,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
             color = clamp(color * fogSample.a + fogSample.rgb * addWeight, 0.0, 65000.0);
             diffuseTotal = clamp(diffuseTotal * fogSample.a, 0.0, 65000.0);
             crispSpecEmissive = clamp(crispSpecEmissive * fogSample.a + fogSample.rgb * addWeight, 0.0, 65000.0);
+            thinTransmittance *= fogSample.a;
         }
 #ifdef KITE_HAS_AERIAL_PERSPECTIVE_RESOURCES
         if (u_FogTemporalParams.z > 0.0 && u_FogTemporalParams.w > 0.0) {
@@ -1420,6 +1431,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
             color = clamp(color * apSample.Transmittance + apAdd, 0.0, 65000.0);
             diffuseTotal = clamp(diffuseTotal * apSample.Transmittance, 0.0, 65000.0);
             crispSpecEmissive = clamp(crispSpecEmissive * apSample.Transmittance + apAdd, 0.0, 65000.0);
+            thinTransmittance *= apSample.Transmittance;
         }
 #endif
     }
@@ -1438,15 +1450,17 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         color = pow(color, float3(1.0 / 2.2, 1.0 / 2.2, 1.0 / 2.2));
     }
 
+    float outAlpha = isThinTranslucent ? saturate(1.0 - KiteThinTranslucentScalarTransmittance(thinTransmittance)) : albedo.a;
     return MakeForwardSurfaceEval(
-        float4(color, albedo.a),
+        float4(color, outAlpha),
         reflectionEnvironment,
         reflectionResponse,
         roughness,
         envToggle,
         emitSSSOutputs ? diffuseTotal : float3(0.0, 0.0, 0.0),
         controlSSS,
-        crispSpecEmissive);
+        crispSpecEmissive,
+        thinTransmittance);
 }
 
 #ifdef KITE_HAS_REFRACTION_RESOURCES

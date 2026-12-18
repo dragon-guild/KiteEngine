@@ -440,6 +440,12 @@ namespace Kite {
         MaterialShadingModel GetMaterialShadingModel() const { return m_MaterialShadingModel; }
         void SetMaterialShadingModel(MaterialShadingModel model) { m_MaterialShadingModel = model; }
 
+        const glm::vec3& GetTransmittanceColor() const { return m_TransmittanceColor; }
+        glm::vec3& GetTransmittanceColorRef() { return m_TransmittanceColor; }
+        void SetTransmittanceColor(const glm::vec3& value) {
+            m_TransmittanceColor = MaterialParameterBounds::ClampVec3(value, 0.0f, 1.0f, glm::vec3(1.0f));
+        }
+
         KITE_API void ResetTextures();
         KITE_API void ResetToDefault();
 
@@ -565,6 +571,7 @@ namespace Kite {
         bool m_EnablePOMPixelDepthOffset = false;
         float m_PixelDepthOffsetScale = MaterialParameterBounds::DefaultPixelDepthOffsetScale;
         MaterialShadingModel m_MaterialShadingModel = MaterialShadingModel::DefaultLit;
+        glm::vec3 m_TransmittanceColor{ 1.0f, 1.0f, 1.0f };
     };
 
 }

@@ -19,10 +19,11 @@ namespace Kite::Passes {
         bool skinned,
         bool depthEqual,
         bool enablePDO,
-        bool separateTranslucency) {
+        bool separateTranslucency,
+        bool thinTranslucent) {
         return CreateGraphicsPipelineInternal(
             colorFormat, depthFormat, sampleCount, surfaceType, cullMode,
-            depthWrite, reflectionTerms, reverseWinding, sssTerms, skinned, false, depthEqual, enablePDO, separateTranslucency);
+            depthWrite, reflectionTerms, reverseWinding, sssTerms, skinned, false, depthEqual, enablePDO, separateTranslucency, thinTranslucent);
     }
 
     nri::Pipeline* ForwardOpaquePass::GetOrCreateStage1Pipeline(
@@ -145,7 +146,8 @@ namespace Kite::Passes {
         bool indirectArena,
         bool depthEqual,
         bool enablePDO,
-        bool separateTranslucency) {
+        bool separateTranslucency,
+        bool thinTranslucent) {
         if (indirectArena) {
             if (!m_IndirectPipelineLayout.IsValid() || !m_VertexShaderIndirect.IsValid()) {
                 return nullptr;
@@ -175,7 +177,8 @@ namespace Kite::Passes {
             (indirectArena ? (1ull << 43u) : 0ull) |
             (depthEqual ? (1ull << 44u) : 0ull) |
             ((enablePDO && !indirectArena) ? (1ull << 45u) : 0ull) |
-            (separateTranslucency ? (1ull << 46u) : 0ull);
+            (separateTranslucency ? (1ull << 46u) : 0ull) |
+            (thinTranslucent ? (1ull << 47u) : 0ull);
         if (const auto it = m_LocalPipelineCache.find(cacheKey); it != m_LocalPipelineCache.end()) {
             if (auto* cached = it->second.Get()) {
                 return cached;
@@ -183,17 +186,22 @@ namespace Kite::Passes {
         }
         RHIGraphicsPipelineDesc gfxDesc;
         gfxDesc.Layout = indirectArena ? &m_IndirectPipelineLayout : &m_PipelineLayout;
-        const auto& pixelShader = indirectArena
-            ? ((sssTerms && reflectionTerms) ? m_ReflectionSSSPixelShaderIndirect :
-               sssTerms ? m_SSSPixelShaderIndirect :
-               reflectionTerms ? m_ReflectionPixelShaderIndirect : m_PixelShaderIndirect)
-            : (enablePDO
-                ? ((sssTerms && reflectionTerms) ? m_ReflectionSSSPixelShaderPDO :
-                   sssTerms ? m_SSSPixelShaderPDO :
-                   reflectionTerms ? m_ReflectionPixelShaderPDO : m_PixelShaderPDO)
-                : ((sssTerms && reflectionTerms) ? m_ReflectionSSSPixelShader :
-                   sssTerms ? m_SSSPixelShader :
-                   reflectionTerms ? m_ReflectionPixelShader : m_PixelShader));
+        const bool useDualSourceThinTranslucent = thinTranslucent && !separateTranslucency &&
+            !reflectionTerms && !sssTerms && !indirectArena && !enablePDO &&
+            m_ThinTranslucentPixelShader.IsValid();
+        const auto& pixelShader = useDualSourceThinTranslucent
+            ? m_ThinTranslucentPixelShader
+            : (indirectArena
+                ? ((sssTerms && reflectionTerms) ? m_ReflectionSSSPixelShaderIndirect :
+                   sssTerms ? m_SSSPixelShaderIndirect :
+                   reflectionTerms ? m_ReflectionPixelShaderIndirect : m_PixelShaderIndirect)
+                : (enablePDO
+                    ? ((sssTerms && reflectionTerms) ? m_ReflectionSSSPixelShaderPDO :
+                       sssTerms ? m_SSSPixelShaderPDO :
+                       reflectionTerms ? m_ReflectionPixelShaderPDO : m_PixelShaderPDO)
+                    : ((sssTerms && reflectionTerms) ? m_ReflectionSSSPixelShader :
+                       sssTerms ? m_SSSPixelShader :
+                       reflectionTerms ? m_ReflectionPixelShader : m_PixelShader)));
         const auto& vertexShader = indirectArena
             ? m_VertexShaderIndirect
             : (skinned ? m_VertexShaderSkinned : m_VertexShader);
@@ -208,9 +216,11 @@ namespace Kite::Passes {
             ? nri::CompareOp::EQUAL
             : (!depthWrite && surfaceType < SurfaceType::Transparent ? nri::CompareOp::GREATER_EQUAL : nri::CompareOp::GREATER);
         gfxDesc.ColorAttachments = {
-            separateTranslucency
-                ? RHIBlendAttachmentDesc::SeparateTranslucency(surfaceType)
-                : RHIBlendAttachmentDesc::ForSurfaceType(surfaceType)
+            useDualSourceThinTranslucent
+                ? RHIBlendAttachmentDesc::ThinTranslucentDualSource()
+                : (separateTranslucency
+                    ? RHIBlendAttachmentDesc::SeparateTranslucency(thinTranslucent ? SurfaceType::AlphaComposite : surfaceType)
+                    : RHIBlendAttachmentDesc::ForSurfaceType(surfaceType))
         };
         gfxDesc.ColorAttachmentFormats = { colorFormat };
         if (reflectionTerms) {

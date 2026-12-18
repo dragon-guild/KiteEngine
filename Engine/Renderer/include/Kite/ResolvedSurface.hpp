@@ -72,6 +72,7 @@ namespace Kite {
         bool AbsorptionEnabled = false;
         glm::vec3 AbsorptionColor{0.0f};
         float Dispersion = 0.0f;
+        glm::vec3 TransmittanceColor{1.0f};
 
         // M51 Surface Relief & Displacement
         MaterialReliefMode ReliefMode = MaterialReliefMode::None;

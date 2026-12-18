@@ -1040,6 +1040,55 @@ namespace {
         return doc;
     }
 
+    MaterialGraphDocument BuildM_ThinGlass() {
+        MaterialGraphDocument doc{};
+        doc.Identity = 360313ull;
+        doc.SchemaVersion = 2u;
+        doc.Name = "M_ThinGlass";
+        doc.ShadingModel = "ThinTranslucent";
+        doc.SurfaceType = "Transparent";
+        doc.BlendMode = "Translucent";
+        doc.CullMode = "None";
+        doc.DepthWrite = false;
+
+        doc.Parameters = {
+            { "BaseColor", MakeVal(T::Float3, { 0.92f, 0.98f, 0.94f }) },
+            { "Roughness", MakeVal(T::Float, { 0.04f }) },
+            { "Normal", MakeVal(T::Float3, { 0.0f, 0.0f, 1.0f }) },
+            { "Emission", MakeVal(T::Float3, { 0.0f, 0.0f, 0.0f }) },
+            { "Opacity", MakeVal(T::Float, { 0.02f }) },
+            { "IOR", MakeVal(T::Float, { 1.5f }) },
+            { "TransmittanceColor", MakeVal(T::Float3, { 0.18f, 0.78f, 0.34f }) }
+        };
+
+        doc.Nodes.push_back(MakePBRMasterNodeWithPins({
+            "BaseColor", "Roughness", "Normal", "Emission", "Opacity", "IOR", "TransmittanceColor"
+        }));
+
+        doc.Nodes.push_back(MakeParamRef(2u, "BaseColor", T::Float3));
+        doc.Nodes.push_back(MakeConst(3u, T::Float, { 0.0f })); // Metallic
+        doc.Nodes.push_back(MakeParamRef(4u, "Roughness", T::Float));
+        doc.Nodes.push_back(MakeParamRef(5u, "Normal", T::Float3));
+        doc.Nodes.push_back(MakeParamRef(6u, "Emission", T::Float3));
+        doc.Nodes.push_back(MakeConst(7u, T::Float, { 1.0f })); // AO
+        doc.Nodes.push_back(MakeParamRef(8u, "Opacity", T::Float));
+        doc.Nodes.push_back(MakeParamRef(9u, "IOR", T::Float));
+        doc.Nodes.push_back(MakeParamRef(10u, "TransmittanceColor", T::Float3));
+
+        doc.Connections = {
+            { { 2u, "value" }, { 1u, "BaseColor" } },
+            { { 3u, "value" }, { 1u, "Metallic" } },
+            { { 4u, "value" }, { 1u, "Roughness" } },
+            { { 5u, "value" }, { 1u, "Normal" } },
+            { { 6u, "value" }, { 1u, "Emission" } },
+            { { 7u, "value" }, { 1u, "AO" } },
+            { { 8u, "value" }, { 1u, "Opacity" } },
+            { { 9u, "value" }, { 1u, "IOR" } },
+            { { 10u, "value" }, { 1u, "TransmittanceColor" } }
+        };
+        return doc;
+    }
+
     const std::unordered_map<std::string, MaterialGraphDocument>& BuiltinMasterMap() {
         static const std::unordered_map<std::string, MaterialGraphDocument> map = [] {
             std::unordered_map<std::string, MaterialGraphDocument> m;
@@ -1061,6 +1110,7 @@ namespace {
             m.emplace(BuiltinMasterMaterials::kEye, BuildM_Eye());
             m.emplace(BuiltinMasterMaterials::kHair, BuildM_Hair());
             m.emplace(BuiltinMasterMaterials::kSingleLayerWater, BuildM_SingleLayerWater());
+            m.emplace(BuiltinMasterMaterials::kThinGlass, BuildM_ThinGlass());
             return m;
         }();
         return map;

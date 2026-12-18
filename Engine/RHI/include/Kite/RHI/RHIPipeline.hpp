@@ -158,6 +158,20 @@ namespace Kite::RHI {
             return desc;
         }
 
+        // Single-pass dual-source blend for ThinTranslucent (M53 S18):
+        // Result = Src0.rgb + Dst.rgb * Src1.rgb; Alpha = Dst.a * Src1.a.
+        static RHIBlendAttachmentDesc ThinTranslucentDualSource() {
+            RHIBlendAttachmentDesc desc;
+            desc.BlendEnabled = true;
+            desc.SrcColor = nri::BlendFactor::ONE;
+            desc.DstColor = nri::BlendFactor::SRC1_COLOR;
+            desc.ColorOp = nri::BlendOp::ADD;
+            desc.SrcAlpha = nri::BlendFactor::ZERO;
+            desc.DstAlpha = nri::BlendFactor::SRC1_ALPHA;
+            desc.AlphaOp = nri::BlendOp::ADD;
+            return desc;
+        }
+
         static RHIBlendAttachmentDesc ForSurfaceType(Kite::SurfaceType surfaceType) {
             switch (surfaceType) {
                 case Kite::SurfaceType::Transparent:    return AlphaBlend();
