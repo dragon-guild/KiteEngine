@@ -1035,7 +1035,11 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     float4 gb3 = float4(0.0, 0.0, 0.0, 0.0);
     const bool isSubsurfaceProfile = ((shadingReliefMeta & (1u << 30u)) != 0u);
     const bool isEyeModel = ((shadingReliefMeta & (1u << 31u)) != 0u);
-    if (isSubsurfaceProfile) {
+    if (isSubsurfaceProfile && isEyeModel) {
+        shadingModelID = KITE_VIS_SHADING_MODEL_HAIR;
+        float3 hairBitangent = normalize(cross(N, tangent) * (negBitangent ? -1.0 : 1.0));
+        gb3 = float4(KiteEncodeAnisoTangentAngle(N, hairBitangent), 0.35, 0.5, saturate(matSpecular));
+    } else if (isSubsurfaceProfile) {
         shadingModelID = KITE_VIS_SHADING_MODEL_SUBSURFACE_PROFILE;
         gb3 = float4(
             clamp(round(shadingMat.SheenAndSSS.x), 0.0, 63.0),

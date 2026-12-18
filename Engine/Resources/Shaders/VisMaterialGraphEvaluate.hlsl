@@ -203,6 +203,9 @@ struct MaterialSurface {
     float3 IrisNormal;
     float IrisMask;
     float IrisDistance;
+    float3 HairTangent;
+    float HairScatter;
+    float HairBacklit;
 };
 
 static float3 g_KiteGraphWorldNormal = float3(0.0, 1.0, 0.0);
@@ -899,7 +902,8 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
             float3 irisNWS = KiteEvaluateWorldNormalFromTBN(nrmWS, tangentWS, surf.IrisNormal);
             gb3 = float4(KiteOctEncodeNormal(irisNWS), saturate(surf.IrisMask), max(surf.IrisDistance, 0.0));
         } else if (shadingModelID == KITE_VIS_SHADING_MODEL_HAIR) {
-            gb3 = float4(KiteEncodeAnisoTangentAngle(N, tangent), 0.5, 0.25, saturate(graphSpecular));
+            float3 hairTWS = KiteEvaluateWorldNormalFromTBN(nrmWS, tangentWS, surf.HairTangent);
+            gb3 = float4(KiteEncodeAnisoTangentAngle(N, hairTWS), saturate(surf.HairScatter), saturate(surf.HairBacklit), saturate(graphSpecular));
         } else if (graphMicroShadow <= 1e-4) {
             gbufferFlags |= KITE_VIS_GBUFFER_FLAG_DISABLE_MICRO_SHADOW;
         }

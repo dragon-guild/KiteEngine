@@ -577,6 +577,9 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
     float3 normal = KiteEvaluateWorldNormalFromTBN(input.Normal, input.Tangent, surface.Normal);
     if (surface.ShadingModelID == 7u) {
         surface.IrisNormal = KiteEvaluateWorldNormalFromTBN(input.Normal, input.Tangent, surface.IrisNormal);
+    } else if (surface.ShadingModelID == 8u) {
+        surface.HairTangent = KiteEvaluateWorldNormalFromTBN(input.Normal, input.Tangent, surface.HairTangent);
+        surface.HairTangent = KiteSafeNormal(surface.HairTangent - normal * dot(normal, surface.HairTangent), input.Tangent.xyz);
     }
     if (effectiveSurfaceType < 2u) {
         float3 geomN = KiteSafeNormal(input.Normal, float3(0.0, 1.0, 0.0));

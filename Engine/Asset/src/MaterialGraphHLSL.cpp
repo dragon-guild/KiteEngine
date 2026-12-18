@@ -101,6 +101,9 @@ namespace {
             "    float3 IrisNormal;\n"
             "    float  IrisMask;\n"
             "    float  IrisDistance;\n"
+            "    float3 HairTangent;\n"
+            "    float  HairScatter;\n"
+            "    float  HairBacklit;\n"
             "};\n"
             "KiteMaterialAttributes KiteDefaultMaterialAttributes() {\n"
             "    KiteMaterialAttributes a;\n"
@@ -135,6 +138,9 @@ namespace {
             "    a.IrisNormal = float3(0.0, 0.0, 1.0);\n"
             "    a.IrisMask = 1.0;\n"
             "    a.IrisDistance = 0.25;\n"
+            "    a.HairTangent = float3(0.0, 1.0, 0.0);\n"
+            "    a.HairScatter = 0.35;\n"
+            "    a.HairBacklit = 0.5;\n"
             "    return a;\n"
             "}\n"
             "#endif\n";
@@ -1520,7 +1526,7 @@ namespace {
                     "SheenColor", "SheenRoughness", "SubsurfaceColor", "SubsurfaceRadius",
                     "AbsorptionColor", "IOR", "Dispersion",
                     "Opacity", "RefractionStrength", "Thickness", "RefractionTint",
-                    "PixelDepthOffset", "IrisNormal", "IrisMask", "IrisDistance"
+                    "PixelDepthOffset", "IrisNormal", "IrisMask", "IrisDistance", "Tangent", "Scatter", "Backlit"
                 };
                 const bool hasMatAttr = emission.Surface.contains("MaterialAttributes") &&
                     (emission.Surface.size() == 1u || (emission.Surface.size() == 2u && emission.Surface.contains("ShadingModel")));
@@ -1537,10 +1543,14 @@ namespace {
                     function << "    surface.SurfaceType = " << surfaceTypeId << "u;\n";
                     function << "    surface.FeatureFlags = 768u; surface.SpecularAAStrength = 0.0;\n";
                     const uint32_t initialShadingModelId =
-                        (ir.ShadingModel == "SubsurfaceProfile") ? 6u : ((ir.ShadingModel == "Eye") ? 7u : 0u);
+                        (ir.ShadingModel == "SubsurfaceProfile") ? 6u
+                        : ((ir.ShadingModel == "Eye") ? 7u : ((ir.ShadingModel == "Hair") ? 8u : 0u));
                     const bool usesEyeShading = (ir.ShadingModel == "Eye") ||
                         (ir.ShadingModel == "FromExpression" &&
                          std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Eye") != ir.ShadingModels.end());
+                    const bool usesHairShading = (ir.ShadingModel == "Hair") ||
+                        (ir.ShadingModel == "FromExpression" &&
+                         std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Hair") != ir.ShadingModels.end());
                     function << "    surface.ShadingModelID = " << initialShadingModelId << "u;\n";
                     function << "    surface.SubsurfaceProfileIndex = 0u;\n";
                     for (const auto& field : requiredFields) {
@@ -1550,7 +1560,18 @@ namespace {
                         if (!usesEyeShading && (field == "IrisNormal" || field == "IrisMask" || field == "IrisDistance")) {
                             continue;
                         }
-                        function << "    surface." << field << " = " << attrSym << "." << field << ";\n";
+                        if (!usesHairShading && (field == "Tangent" || field == "Scatter" || field == "Backlit")) {
+                            continue;
+                        }
+                        if (field == "Tangent") {
+                            function << "    surface.HairTangent = " << attrSym << ".HairTangent;\n";
+                        } else if (field == "Scatter") {
+                            function << "    surface.HairScatter = " << attrSym << ".HairScatter;\n";
+                        } else if (field == "Backlit") {
+                            function << "    surface.HairBacklit = " << attrSym << ".HairBacklit;\n";
+                        } else {
+                            function << "    surface." << field << " = " << attrSym << "." << field << ";\n";
+                        }
                     }
                     function << "    if (surface.SheenRoughness >= 0.0 && any(surface.SheenColor > 0.0)) surface.FeatureFlags |= 1u;\n"
                              << "    if (surface.SubsurfaceRadius > 0.0 && any(surface.SubsurfaceColor > 0.0)) surface.FeatureFlags |= 2u;\n"
@@ -1642,16 +1663,25 @@ namespace {
                 function << "    surface.Specular = 0.5; surface.MicroShadowStrength = 0.0;\n";
                 function << "    surface.PixelDepthOffset = 0.0;\n";
                 const uint32_t initialShadingModelId =
-                    (ir.ShadingModel == "SubsurfaceProfile") ? 6u : ((ir.ShadingModel == "Eye") ? 7u : 0u);
+                    (ir.ShadingModel == "SubsurfaceProfile") ? 6u
+                    : ((ir.ShadingModel == "Eye") ? 7u : ((ir.ShadingModel == "Hair") ? 8u : 0u));
                 const bool usesEyeShading = (ir.ShadingModel == "Eye") ||
                     (ir.ShadingModel == "FromExpression" &&
                      std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Eye") != ir.ShadingModels.end());
+                const bool usesHairShading = (ir.ShadingModel == "Hair") ||
+                    (ir.ShadingModel == "FromExpression" &&
+                     std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Hair") != ir.ShadingModels.end());
                 function << "    surface.ShadingModelID = " << initialShadingModelId << "u;\n";
                 function << "    surface.SubsurfaceProfileIndex = 0u;\n";
                 if (usesEyeShading) {
                     function << "    surface.IrisNormal = float3(0.0, 0.0, 1.0);\n";
                     function << "    surface.IrisMask = " << (ir.ShadingModel == "Eye" ? "1.0" : "0.0") << ";\n";
                     function << "    surface.IrisDistance = 0.25;\n";
+                }
+                if (usesHairShading) {
+                    function << "    surface.HairTangent = float3(0.0, 1.0, 0.0);\n";
+                    function << "    surface.HairScatter = 0.35;\n";
+                    function << "    surface.HairBacklit = 0.5;\n";
                 }
                 for (const auto& field : requiredFields) {
                     const auto expression = emission.Surface.find(field);
@@ -1662,9 +1692,20 @@ namespace {
                     if (!usesEyeShading && (field == "IrisNormal" || field == "IrisMask" || field == "IrisDistance")) {
                         continue;
                     }
+                    if (!usesHairShading && (field == "Tangent" || field == "Scatter" || field == "Backlit")) {
+                        continue;
+                    }
                     const auto expression = emission.Surface.find(field);
                     if (expression != emission.Surface.end()) {
-                        function << "    surface." << field << " = " << expression->second << ";\n";
+                        if (field == "Tangent") {
+                            function << "    surface.HairTangent = " << expression->second << ";\n";
+                        } else if (field == "Scatter") {
+                            function << "    surface.HairScatter = " << expression->second << ";\n";
+                        } else if (field == "Backlit") {
+                            function << "    surface.HairBacklit = " << expression->second << ";\n";
+                        } else {
+                            function << "    surface." << field << " = " << expression->second << ";\n";
+                        }
                     }
                 }
                 if (emission.Surface.contains("Specular")) function << "    surface.FeatureFlags |= 256u;\n";

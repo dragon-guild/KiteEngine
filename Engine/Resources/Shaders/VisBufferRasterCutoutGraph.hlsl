@@ -110,6 +110,9 @@ struct MaterialSurface {
     float3 IrisNormal;
     float IrisMask;
     float IrisDistance;
+    float3 HairTangent;
+    float HairScatter;
+    float HairBacklit;
 };
 
 static float3 g_KiteGraphWorldNormal = float3(0.0, 1.0, 0.0);

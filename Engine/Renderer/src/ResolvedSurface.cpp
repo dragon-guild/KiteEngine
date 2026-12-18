@@ -178,7 +178,8 @@ namespace Kite {
                 false,
                 true) |
                 (ShadingModelUE == MaterialShadingModel::SubsurfaceProfile ? RHI::kMaterialReliefFlagSubsurfaceProfile : 0u) |
-                (ShadingModelUE == MaterialShadingModel::Eye ? RHI::kMaterialReliefFlagEye : 0u),
+                (ShadingModelUE == MaterialShadingModel::Eye ? RHI::kMaterialReliefFlagEye : 0u) |
+                (ShadingModelUE == MaterialShadingModel::Hair ? RHI::kMaterialReliefFlagHair : 0u),
             RHI::PackMaterialFidelityParams(clampedSpec, clampedMicroShadow, clampedSpecAA, clampedPdoScale));
         return relief;
     }

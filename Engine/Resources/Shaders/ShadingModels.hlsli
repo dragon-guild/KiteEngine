@@ -1,6 +1,8 @@
 #ifndef KITE_SHADING_MODELS_INCLUDED
 #define KITE_SHADING_MODELS_INCLUDED
 
+#include "HairShadingCommon.hlsli"
+
 // =============================================================================
 // KiteEngine - Shared Zero-Binding BRDF & Shading Model Library (M53 S10)
 // Pure-math HLSL shared across ForwardPBR, MaterialSurface, VisDeferredLighting,

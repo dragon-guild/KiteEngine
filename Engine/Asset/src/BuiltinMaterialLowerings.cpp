@@ -550,7 +550,14 @@ namespace {
         return field == "BaseColor" || field == "Normal" || field == "Emission" ||
                field == "SubsurfaceColor" || field == "SheenColor" ||
                field == "AbsorptionColor" || field == "RefractionTint" ||
-               field == "WorldPositionOffset";
+               field == "WorldPositionOffset" || field == "IrisNormal" ||
+               field == "Tangent" || field == "HairTangent";
+    }
+    std::string MapSetAttributeFieldName(std::string_view attr) {
+        if (attr == "Tangent") return "HairTangent";
+        if (attr == "Scatter") return "HairScatter";
+        if (attr == "Backlit") return "HairBacklit";
+        return std::string(attr);
     }
     bool MakeMaterialAttributesNode(const MaterialHLSLNodeContext& context, MaterialHLSLNodeEmission& output, MaterialGraphDiagnostic&) {
         const std::string& p = context.Temporary;
@@ -592,12 +599,17 @@ namespace {
         }
         const std::string& p = context.Temporary;
         const std::string& valExpr = context.Inputs.at("value");
+        const std::string field = MapSetAttributeFieldName(attr);
         std::ostringstream ss;
         ss << "    KiteMaterialAttributes " << p << " = " << context.Inputs.at("attributes") << ";\n";
-        if (attr == "Normal") {
+        if (field == "Normal") {
             ss << "    " << p << ".Normal = KiteSafeNormal(" << valExpr << ", float3(0.0, 0.0, 1.0));\n";
+        } else if (field == "IrisNormal") {
+            ss << "    " << p << ".IrisNormal = KiteSafeNormal(" << valExpr << ", float3(0.0, 0.0, 1.0));\n";
+        } else if (field == "HairTangent") {
+            ss << "    " << p << ".HairTangent = KiteSafeNormal(" << valExpr << ", float3(0.0, 1.0, 0.0));\n";
         } else {
-            ss << "    " << p << "." << attr << " = " << valExpr << ";\n";
+            ss << "    " << p << "." << field << " = " << valExpr << ";\n";
         }
         output.Statements = ss.str();
         output.Outputs["attributes"] = p;
@@ -629,14 +641,16 @@ namespace {
             "Clearcoat", "ClearcoatRoughness", "SubsurfaceColor", "SubsurfaceRadius",
             "Anisotropy", "AnisotropyRotation", "SheenColor", "SheenRoughness",
             "AbsorptionColor", "IOR", "Dispersion", "RefractionStrength", "Thickness",
-            "RefractionTint", "MicroShadowStrength", "IrisMask", "IrisDistance", "WorldPositionOffset",
-            "Displacement", "DisplacementMagnitude", "DisplacementCenter", "PixelDepthOffset"
+            "RefractionTint", "MicroShadowStrength", "IrisMask", "IrisDistance", "HairScatter", "HairBacklit",
+            "WorldPositionOffset", "Displacement", "DisplacementMagnitude", "DisplacementCenter", "PixelDepthOffset"
         };
         for (const char* f : kLerpFields) {
             ss << "    " << p << "." << f << " = lerp(" << aVar << "." << f << ", " << bVar << "." << f << ", " << wVar << ");\n";
         }
         ss << "    " << p << ".IrisNormal = KiteSafeNormal(lerp(" << aVar << ".IrisNormal, " << bVar << ".IrisNormal, " << wVar
            << "), float3(0.0, 0.0, 1.0));\n";
+        ss << "    " << p << ".HairTangent = KiteSafeNormal(lerp(" << aVar << ".HairTangent, " << bVar << ".HairTangent, " << wVar
+           << "), float3(0.0, 1.0, 0.0));\n";
         if (useRNM) {
             const std::string tVar = p + "_nt", uVar = p + "_nu", rnmVar = p + "_nrnm";
             ss << "    float3 " << tVar << " = " << aVar << ".Normal + float3(0.0, 0.0, 1.0);\n"

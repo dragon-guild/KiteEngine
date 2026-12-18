@@ -166,6 +166,7 @@ namespace Kite::RHI {
     inline constexpr uint32_t kMaterialReliefFlagHasFidelityParams  = 1u << 29;
     inline constexpr uint32_t kMaterialReliefFlagSubsurfaceProfile  = 1u << 30;
     inline constexpr uint32_t kMaterialReliefFlagEye                = 1u << 31;
+    inline constexpr uint32_t kMaterialReliefFlagHair               = kMaterialReliefFlagSubsurfaceProfile | kMaterialReliefFlagEye;
 
     inline constexpr uint32_t PackMaterialReliefMeta(
         uint32_t reliefMode,

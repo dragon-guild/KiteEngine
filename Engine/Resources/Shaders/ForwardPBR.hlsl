@@ -719,6 +719,11 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
         surface.IrisNormal = N;
         surface.IrisMask = 1.0;
         surface.IrisDistance = 0.25;
+    } else if (((u_MaterialFlags.y >> 16u) & 0x1Fu) == 8u) {
+        surface.ShadingModelID = 8u;
+        surface.HairTangent = bitangent;
+        surface.HairScatter = 0.35;
+        surface.HairBacklit = 0.5;
     }
 
     float3 dPdx = ddx(input.WorldPos);

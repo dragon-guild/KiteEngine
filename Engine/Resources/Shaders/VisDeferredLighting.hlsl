@@ -320,6 +320,10 @@ void EvaluateDeferredPixel(uint2 pixelCoord, uint width, uint height) {
             KiteHairPayload hair = KiteUnpackHairGBuffer3(g_GBuffer3.Load(int3(px, 0)));
             bool negBitangent = (gbFlags & KITE_VIS_GBUFFER_FLAG_ANISO_SIGN_NEG) != 0u;
             KiteDecodeAnisoTangentFrame(N, hair.TangentAngle, negBitangent, tangent, bitangent);
+            surface.ShadingModelID = KITE_VIS_SHADING_MODEL_HAIR;
+            surface.HairTangent = tangent;
+            surface.HairScatter = hair.Scatter;
+            surface.HairBacklit = hair.Backlit;
             surface.Specular = hair.Specular;
         }
     }

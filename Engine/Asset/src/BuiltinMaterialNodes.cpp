@@ -949,6 +949,15 @@ namespace {
         }
         eye.push_back(Input("IrisMask", Type::Float, 1.0f));
         eye.push_back(Input("IrisDistance", Type::Float, 0.25f));
+        auto hair = standard;
+        hair.push_back(Input("WorldPositionOffset", Type::Float3, 0.0f));
+        {
+            auto hairTangent = Input("Tangent", Type::Float3, 0.0f);
+            hairTangent.Default->Components = {0.0f, 1.0f, 0.0f};
+            hair.push_back(std::move(hairTangent));
+        }
+        hair.push_back(Input("Scatter", Type::Float, 0.35f));
+        hair.push_back(Input("Backlit", Type::Float, 0.5f));
         std::vector<MaterialNodePinDefinition> sigMaterialAttributes{
             Input("MaterialAttributes", Type::MaterialAttributes, 0.0f)
         };
@@ -991,7 +1000,8 @@ namespace {
             {std::move(extended), {}},
             {std::move(foliage), {}},
             {std::move(opticalFidelity), {}},
-            {std::move(eye), {}}
+            {std::move(eye), {}},
+            {std::move(hair), {}}
         };
         Add(registry, std::move(surface));
     }
@@ -1072,6 +1082,7 @@ namespace {
             "SheenColor", "SheenRoughness", "AbsorptionColor", "IOR", "Dispersion",
             "RefractionStrength", "Thickness", "RefractionTint", "MicroShadowStrength",
             "IrisNormal", "IrisMask", "IrisDistance",
+            "Tangent", "Scatter", "Backlit",
             "WorldPositionOffset", "Displacement", "DisplacementMagnitude", "DisplacementCenter",
             "PixelDepthOffset"
         });

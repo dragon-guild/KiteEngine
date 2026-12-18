@@ -680,7 +680,8 @@ namespace Kite::Passes {
                                     const auto& tmpl = tmplIt->second;
                                     item.Surface = tmpl.Surface;
                                     if ((sourceMat.ShadingModelUE == MaterialShadingModel::SubsurfaceProfile ||
-                                         sourceMat.ShadingModelUE == MaterialShadingModel::Eye) &&
+                                         sourceMat.ShadingModelUE == MaterialShadingModel::Eye ||
+                                         sourceMat.ShadingModelUE == MaterialShadingModel::Hair) &&
                                         item.Surface.ShadingModelUE == MaterialShadingModel::DefaultLit) {
                                         item.Surface.ShadingModelUE = sourceMat.ShadingModelUE;
                                     }

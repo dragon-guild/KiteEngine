@@ -700,6 +700,7 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
             const MaterialShadingModel graphSM = StringToMaterialShadingModel(generation.Program.Graph.ShadingModel);
             if (graphSM == MaterialShadingModel::SubsurfaceProfile ||
                 graphSM == MaterialShadingModel::Eye ||
+                graphSM == MaterialShadingModel::Hair ||
                 graphSM == MaterialShadingModel::FromExpression) {
                 surface->Surface.ShadingModelUE = graphSM;
             }

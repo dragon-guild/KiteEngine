@@ -201,8 +201,16 @@ namespace {
         root.Type = "PBRMasterOutput";
         const auto* def = MaterialNodeRegistry::Builtins().Find("PBRMasterOutput");
         if (def && !def->Signatures.empty()) {
-            const auto& sig = def->Signatures.back();
-            for (const auto& pin : sig.Inputs) {
+            const auto* selectedSig = &def->Signatures.back();
+            for (const auto& candidate : def->Signatures) {
+                const bool hasIrisNormal = std::any_of(candidate.Inputs.begin(), candidate.Inputs.end(),
+                    [](const auto& p) { return p.Name == "IrisNormal"; });
+                if (hasIrisNormal) {
+                    selectedSig = &candidate;
+                    break;
+                }
+            }
+            for (const auto& pin : selectedSig->Inputs) {
                 root.Inputs.push_back({ pin.Name, *pin.Type, pin.Default, {} });
             }
         }

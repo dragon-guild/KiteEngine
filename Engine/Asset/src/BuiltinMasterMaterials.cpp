@@ -850,6 +850,140 @@ namespace {
         return doc;
     }
 
+    MaterialGraphDocument BuildM_Hair() {
+        MaterialGraphDocument doc{};
+        doc.Identity = 360311ull;
+        doc.SchemaVersion = 2u;
+        doc.Name = "M_Hair";
+        doc.ShadingModel = "Hair";
+        doc.SurfaceType = "Cutout";
+        doc.CullMode = "None";
+        doc.DepthWrite = true;
+
+        doc.Parameters = {
+            { "RootColor", MakeVal(T::Float3, { 0.08f, 0.04f, 0.02f }) },
+            { "TipColor", MakeVal(T::Float3, { 0.28f, 0.16f, 0.08f }) },
+            { "Roughness", MakeVal(T::Float, { 0.32f }) },
+            { "Specular", MakeVal(T::Float, { 0.5f }) },
+            { "Scatter", MakeVal(T::Float, { 0.35f }) },
+            { "Backlit", MakeVal(T::Float, { 0.5f }) },
+            { "TangentShift", MakeVal(T::Float, { 0.0f }) },
+            { "AlphaMaskCutoff", MakeVal(T::Float, { 0.35f }) },
+            { "StrandFrequency", MakeVal(T::Float, { 24.0f }) }
+        };
+
+        doc.Nodes.push_back(MakePBRMasterNodeWithPins(
+            { "BaseColor", "Roughness", "Opacity", "Specular", "WorldPositionOffset", "Tangent", "Scatter", "Backlit" }));
+
+        doc.Nodes.push_back(MakeBuiltinNode(2u, "InputUV"));
+        doc.Nodes.push_back(MakeTypedNode(3u, "Split", { T::Float2 }));
+        doc.Nodes.push_back(MakeParamRef(4u, "RootColor", T::Float3));
+        doc.Nodes.push_back(MakeParamRef(5u, "TipColor", T::Float3));
+        doc.Nodes.push_back(MakeParamRef(6u, "Roughness", T::Float));
+        doc.Nodes.push_back(MakeParamRef(7u, "Specular", T::Float));
+        doc.Nodes.push_back(MakeParamRef(8u, "Scatter", T::Float));
+        doc.Nodes.push_back(MakeParamRef(9u, "Backlit", T::Float));
+        doc.Nodes.push_back(MakeParamRef(10u, "TangentShift", T::Float));
+        doc.Nodes.push_back(MakeParamRef(11u, "AlphaMaskCutoff", T::Float));
+        doc.Nodes.push_back(MakeParamRef(12u, "StrandFrequency", T::Float));
+
+        // Root-to-tip blend along uv.y
+        doc.Nodes.push_back(MakeTypedNode(13u, "Saturate", { T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(14u, "Lerp", { T::Float3, T::Float3, T::Float }));
+
+        // Procedural hair strand pattern: 0.5 + 0.5 * sin(uv.x * StrandFrequency * 6.283185)
+        doc.Nodes.push_back(MakeConst(15u, T::Float, { 6.283185f }));
+        doc.Nodes.push_back(MakeTypedNode(16u, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(17u, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(18u, "Sin", { T::Float }));
+        doc.Nodes.push_back(MakeConst(19u, T::Float, { 0.5f }));
+        doc.Nodes.push_back(MakeTypedNode(20u, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(21u, "Add", { T::Float, T::Float })); // strandWave in [0, 1]
+
+        // BaseColor * lerp(0.82, 1.08, strandWave)
+        doc.Nodes.push_back(MakeConst(22u, T::Float, { 0.82f }));
+        doc.Nodes.push_back(MakeConst(23u, T::Float, { 1.08f }));
+        doc.Nodes.push_back(MakeTypedNode(24u, "Lerp", { T::Float, T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(25u, "Multiply", { T::Float3, T::Float }));
+
+        // Hair card cutout envelope: (1 - (2*|uv.x - 0.5|)^2) * (1 - 0.35 * uv.y^2)
+        doc.Nodes.push_back(MakeTypedNode(26u, "Subtract", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(27u, "Abs", { T::Float }));
+        doc.Nodes.push_back(MakeConst(28u, T::Float, { 2.0f }));
+        doc.Nodes.push_back(MakeTypedNode(29u, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(30u, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(31u, "OneMinus", { T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(32u, "Multiply", { T::Float, T::Float })); // v^2
+        doc.Nodes.push_back(MakeConst(33u, T::Float, { 0.35f }));
+        doc.Nodes.push_back(MakeTypedNode(34u, "Multiply", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(35u, "OneMinus", { T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(36u, "Multiply", { T::Float, T::Float })); // cardEnvelope
+
+        // strandCoverage = lerp(0.55, 1.0, strandWave) * cardEnvelope
+        doc.Nodes.push_back(MakeConst(37u, T::Float, { 0.55f }));
+        doc.Nodes.push_back(MakeConst(38u, T::Float, { 1.0f }));
+        doc.Nodes.push_back(MakeTypedNode(39u, "Lerp", { T::Float, T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(40u, "Multiply", { T::Float, T::Float }));
+
+        // Opacity = saturate(strandCoverage - AlphaMaskCutoff + 0.5)
+        doc.Nodes.push_back(MakeTypedNode(41u, "Subtract", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(42u, "Add", { T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(43u, "Saturate", { T::Float }));
+
+        // Tangent = normalize(float3(TangentShift, 1.0, 0.0))
+        doc.Nodes.push_back(MakeConst(44u, T::Float, { 0.0f }));
+        doc.Nodes.push_back(MakeTypedNode(45u, "Combine", { T::Float, T::Float, T::Float, T::Float }));
+        doc.Nodes.push_back(MakeTypedNode(46u, "Normalize", { T::Float3 }));
+        doc.Nodes.push_back(MakeConst(47u, T::Float3, { 0.0f, 0.0f, 1.0f }));
+
+        doc.Connections = {
+            { { 2u, "uv" }, { 3u, "in" } },
+            { { 3u, "g" }, { 13u, "x" } },
+            { { 4u, "value" }, { 14u, "a" } }, { { 5u, "value" }, { 14u, "b" } }, { { 13u, "result" }, { 14u, "alpha" } },
+
+            { { 3u, "r" }, { 16u, "a" } }, { { 12u, "value" }, { 16u, "b" } },
+            { { 16u, "result" }, { 17u, "a" } }, { { 15u, "value" }, { 17u, "b" } },
+            { { 17u, "result" }, { 18u, "x" } },
+            { { 18u, "result" }, { 20u, "a" } }, { { 19u, "value" }, { 20u, "b" } },
+            { { 20u, "result" }, { 21u, "a" } }, { { 19u, "value" }, { 21u, "b" } },
+
+            { { 22u, "value" }, { 24u, "a" } }, { { 23u, "value" }, { 24u, "b" } }, { { 21u, "result" }, { 24u, "alpha" } },
+            { { 14u, "result" }, { 25u, "a" } }, { { 24u, "result" }, { 25u, "b" } },
+
+            { { 3u, "r" }, { 26u, "a" } }, { { 19u, "value" }, { 26u, "b" } },
+            { { 26u, "result" }, { 27u, "x" } },
+            { { 27u, "result" }, { 29u, "a" } }, { { 28u, "value" }, { 29u, "b" } },
+            { { 29u, "result" }, { 30u, "a" } }, { { 29u, "result" }, { 30u, "b" } },
+            { { 30u, "result" }, { 31u, "x" } },
+            { { 13u, "result" }, { 32u, "a" } }, { { 13u, "result" }, { 32u, "b" } },
+            { { 32u, "result" }, { 34u, "a" } }, { { 33u, "value" }, { 34u, "b" } },
+            { { 34u, "result" }, { 35u, "x" } },
+            { { 31u, "result" }, { 36u, "a" } }, { { 35u, "result" }, { 36u, "b" } },
+
+            { { 37u, "value" }, { 39u, "a" } }, { { 38u, "value" }, { 39u, "b" } }, { { 21u, "result" }, { 39u, "alpha" } },
+            { { 39u, "result" }, { 40u, "a" } }, { { 36u, "result" }, { 40u, "b" } },
+            { { 40u, "result" }, { 41u, "a" } }, { { 11u, "value" }, { 41u, "b" } },
+            { { 41u, "result" }, { 42u, "a" } }, { { 19u, "value" }, { 42u, "b" } },
+            { { 42u, "result" }, { 43u, "x" } },
+
+            { { 10u, "value" }, { 45u, "r" } }, { { 38u, "value" }, { 45u, "g" } },
+            { { 44u, "value" }, { 45u, "b" } }, { { 44u, "value" }, { 45u, "a" } },
+            { { 45u, "rgb" }, { 46u, "x" } },
+
+            { { 25u, "result" }, { 1u, "BaseColor" } },
+            { { 44u, "value" }, { 1u, "Metallic" } },
+            { { 6u, "value" }, { 1u, "Roughness" } },
+            { { 47u, "value" }, { 1u, "Normal" } },
+            { { 38u, "value" }, { 1u, "AO" } },
+            { { 43u, "result" }, { 1u, "Opacity" } },
+            { { 7u, "value" }, { 1u, "Specular" } },
+            { { 46u, "result" }, { 1u, "Tangent" } },
+            { { 8u, "value" }, { 1u, "Scatter" } },
+            { { 9u, "value" }, { 1u, "Backlit" } }
+        };
+        return doc;
+    }
+
     const std::unordered_map<std::string, MaterialGraphDocument>& BuiltinMasterMap() {
         static const std::unordered_map<std::string, MaterialGraphDocument> map = [] {
             std::unordered_map<std::string, MaterialGraphDocument> m;
@@ -869,6 +1003,7 @@ namespace {
             std::unordered_map<std::string, MaterialGraphDocument> m;
             m.emplace(BuiltinMasterMaterials::kSkin, BuildM_Skin());
             m.emplace(BuiltinMasterMaterials::kEye, BuildM_Eye());
+            m.emplace(BuiltinMasterMaterials::kHair, BuildM_Hair());
             return m;
         }();
         return map;
