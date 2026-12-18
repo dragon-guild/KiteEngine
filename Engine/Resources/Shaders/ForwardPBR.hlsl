@@ -438,7 +438,7 @@ float4 EvaluateForwardBaseAlbedo(PSInput input,
     return albedo;
 }
 
-ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out float outWorldDepthOffset, out float3 outViewDir) {
+ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out float outWorldDepthOffset, out float3 outViewDir, bool isFrontFace = true) {
     outWorldDepthOffset = 0.0;
     outViewDir = float3(0.0, 0.0, 1.0);
     // 1. Unpack Shading Controls from Object Push Constants / Per-Instance Material Table
@@ -471,6 +471,9 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
     float2 uvDY = ddy(uv0);
     int surfaceType = (int)(matExtra.w + 0.5);
     float alphaCutoff = saturate(matExtra.z);
+    if (!isFrontFace && surfaceType >= 2) {
+        input.NormalWS = -input.NormalWS;
+    }
 
     uint reliefMeta = u_MaterialFlags.z;
     const bool flipNormalY = KiteReliefFlipNormalY(reliefMeta);
@@ -593,6 +596,13 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
     }
     if (surfaceType == 1 && albedo.a < alphaCutoff) {
         discard;
+    }
+    if (surfaceType == 4) {
+        float3 modColor = lerp(float3(1.0, 1.0, 1.0), clamp(max(albedo.rgb, 0.0) + max(emissive, 0.0), 0.0, 65000.0), saturate(albedo.a));
+        return MakeForwardSurfaceEval(float4(modColor, 1.0), 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, modColor);
+    }
+    if (surfaceType == 6) {
+        return MakeForwardSurfaceEval(float4(0.0, 0.0, 0.0, saturate(albedo.a)), 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0);
     }
 
     // 3. Normal Vector & Tangent Space Perturbation
@@ -757,7 +767,8 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
     lightInput.IsOpaqueSurface = (surfaceType < 2);
     lightInput.IsTransparent = (surfaceType == 2);
     lightInput.IsAdditive = (surfaceType == 3);
-    lightInput.ApplyForwardFog = (surfaceType == 2 || surfaceType == 3);
+    lightInput.IsAlphaComposite = (surfaceType == 5);
+    lightInput.ApplyForwardFog = (surfaceType == 2 || surfaceType == 3 || surfaceType == 5);
     lightInput.HasRefractionBackdrop = hasRefractionBackground;
     lightInput.LegacyLuxThreshold = false;
 #ifdef KITE_INDIRECT_ARENA_FORWARD
@@ -779,10 +790,10 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture, out f
     return eval;
 }
 
-ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture = false) {
+ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool ddgiCapture = false, bool isFrontFace = true) {
     float unusedPdo = 0.0;
     float3 unusedV = float3(0.0, 0.0, 1.0);
-    return EvaluateForwardSurface(input, ddgiCapture, unusedPdo, unusedV);
+    return EvaluateForwardSurface(input, ddgiCapture, unusedPdo, unusedV, isFrontFace);
 }
 
 float KiteComputeForwardPDODepth(PSInput input, float3 V, float worldDepthOffset) {
@@ -822,9 +833,9 @@ struct ForwardPDOReflectionSubsurfaceOutput {
     float Depth : SV_DepthLessEqual;
 };
 
-ForwardPDOColorOutput PSMain(PSInput input) {
+ForwardPDOColorOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     float pdo = 0.0; float3 V = float3(0.0, 0.0, 1.0);
-    ForwardSurfaceEval eval = EvaluateForwardSurface(input, false, pdo, V);
+    ForwardSurfaceEval eval = EvaluateForwardSurface(input, false, pdo, V, isFrontFace);
     ForwardPDOColorOutput outPdo;
     outPdo.Color = eval.Color;
     outPdo.Depth = KiteComputeForwardPDODepth(input, V, pdo);
@@ -870,7 +881,7 @@ ForwardPDOReflectionSubsurfaceOutput PSReflectionSSSMain(PSInput input) {
     return outPdo;
 }
 #else
-float4 PSMain(PSInput input) : SV_Target0 { return EvaluateForwardSurface(input).Color; }
+float4 PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) : SV_Target0 { return EvaluateForwardSurface(input, false, isFrontFace).Color; }
 ReflectionSurfaceOutput PSReflectionMain(PSInput input) {
     ForwardSurfaceEval eval = EvaluateForwardSurface(input);
     return MakeMaterialReflectionSurfaceOutput(eval.Color, eval.Environment, eval.Response, eval.Roughness, eval.ReflectionEnabled);

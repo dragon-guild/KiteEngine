@@ -449,7 +449,7 @@ namespace Kite {
             nri::DescriptorRangeDesc s5Range{ 0u, 3u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
 
             nri::DescriptorRangeDesc s8Ranges[4]{};
-            s8Ranges[0] = { 0u, 3u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
+            s8Ranges[0] = { 0u, 3u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
             s8Ranges[1] = { 3u, 5u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
             s8Ranges[2] = { 8u, 1u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::PARTIALLY_BOUND };
             s8Ranges[3] = { 9u, 4u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
@@ -465,13 +465,13 @@ namespace Kite {
                     { 12u, nri::DescriptorType::CONSTANT_BUFFER, cs }
                 };
                 nri::DescriptorRangeDesc meS2Ranges[2]{};
-                meS2Ranges[0] = { 0u, 8u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
+                meS2Ranges[0] = { 0u, 8u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
                 meS2Ranges[1] = { 10u, 1u, nri::DescriptorType::STORAGE_STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
 
                 nri::DescriptorSetDesc meSets[4]{};
-                meSets[0] = { 2u, meS2Ranges, 2u };
+                meSets[0] = { 2u, meS2Ranges, 2u, nri::DescriptorSetBits::ALLOW_UPDATE_AFTER_SET };
                 meSets[1] = { 4u, &s4Range, 1u };
-                meSets[2] = { 8u, s8Ranges, 4u };
+                meSets[2] = { 8u, s8Ranges, 4u, nri::DescriptorSetBits::ALLOW_UPDATE_AFTER_SET };
                 meSets[3] = { 9u, s9Ranges.data(), static_cast<uint32_t>(s9Ranges.size()) };
 
                 nri::PipelineLayoutDesc mePl{};
@@ -512,20 +512,20 @@ namespace Kite {
             {
                 nri::RootConstantDesc dlPush{ 9u, sizeof(VisDeferredLightPushConstants), cs };
                 nri::DescriptorRangeDesc dlS2Ranges[7]{};
-                dlS2Ranges[0] = { 0u, 1u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
-                dlS2Ranges[1] = { 11u, 2u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
-                dlS2Ranges[2] = { 1u, 10u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
+                dlS2Ranges[0] = { 0u, 1u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+                dlS2Ranges[1] = { 11u, 2u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+                dlS2Ranges[2] = { 1u, 10u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
                 dlS2Ranges[3] = { 13u, 1u, nri::DescriptorType::CONSTANT_BUFFER, cs, nri::DescriptorRangeBits::NONE };
                 dlS2Ranges[4] = { 14u, 1u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
                 dlS2Ranges[5] = { 15u, 2u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
-                dlS2Ranges[6] = { 17u, 3u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
+                dlS2Ranges[6] = { 17u, 3u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
 
                 nri::DescriptorRangeDesc dlS8Ranges[2]{};
                 dlS8Ranges[0] = { 0u, 1u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
                 dlS8Ranges[1] = { 4u, 4u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
 
                 nri::DescriptorSetDesc dlSets[6]{};
-                dlSets[0] = { 2u, dlS2Ranges, 7u };
+                dlSets[0] = { 2u, dlS2Ranges, 7u, nri::DescriptorSetBits::ALLOW_UPDATE_AFTER_SET };
                 dlSets[1] = { 3u, &s3Range, 1u };
                 dlSets[2] = { 4u, &s4Range, 1u };
                 dlSets[3] = { 5u, &s5Range, 1u };
@@ -571,8 +571,8 @@ namespace Kite {
                 nri::RootDescriptorDesc dcRootCB{ 0u, nri::DescriptorType::CONSTANT_BUFFER, cs };
 
                 nri::DescriptorRangeDesc dcS2Ranges[4]{};
-                dcS2Ranges[0] = { 0u, 1u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
-                dcS2Ranges[1] = { 11u, 2u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
+                dcS2Ranges[0] = { 0u, 1u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+                dcS2Ranges[1] = { 11u, 2u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
                 dcS2Ranges[2] = { 5u, 3u, nri::DescriptorType::STORAGE_STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
                 dcS2Ranges[3] = { 3u, 1u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
 
@@ -581,7 +581,7 @@ namespace Kite {
                 dcS8Ranges[1] = { 4u, 2u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
 
                 nri::DescriptorSetDesc dcSets[2]{};
-                dcSets[0] = { 2u, dcS2Ranges, 4u };
+                dcSets[0] = { 2u, dcS2Ranges, 4u, nri::DescriptorSetBits::ALLOW_UPDATE_AFTER_SET };
                 dcSets[1] = { 8u, dcS8Ranges, 2u };
 
                 nri::PipelineLayoutDesc dcPl{};
@@ -619,10 +619,10 @@ namespace Kite {
             nri::RootDescriptorDesc rootCB{ 0u, nri::DescriptorType::CONSTANT_BUFFER, cs };
 
             nri::DescriptorRangeDesc s2Ranges[4]{};
-            s2Ranges[0] = { 0u, 5u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
+            s2Ranges[0] = { 0u, 5u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
             s2Ranges[1] = { 5u, 3u, nri::DescriptorType::STORAGE_STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
-            s2Ranges[2] = { 11u, 2u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
-            s2Ranges[3] = { 8u, 1u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::NONE };
+            s2Ranges[2] = { 11u, 2u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+            s2Ranges[3] = { 8u, 1u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
 
             nri::DescriptorRangeDesc s8Ranges[2]{};
             s8Ranges[0] = { 0u, 1u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::NONE };
@@ -631,7 +631,7 @@ namespace Kite {
             nri::DescriptorRangeDesc s9Range{ 0u, 1u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
 
             nri::DescriptorSetDesc sets[3]{};
-            sets[0] = { 2u, s2Ranges, 4u };
+            sets[0] = { 2u, s2Ranges, 4u, nri::DescriptorSetBits::ALLOW_UPDATE_AFTER_SET };
             sets[1] = { 8u, s8Ranges, 2u };
             sets[2] = { 9u, &s9Range, 1u };
 

@@ -48,6 +48,8 @@ namespace Kite {
         std::string ShaderKey;
         std::string LayoutKey;
         std::string SurfaceType = "Opaque";
+        std::string BlendMode = "Opaque";
+        int32_t SortPriority = 0;
         std::string CullMode;
         bool DepthWrite = true;
 

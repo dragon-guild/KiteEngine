@@ -731,6 +731,10 @@ namespace {
             elig.Reason = "MG_BINDLESS_SURFACE_TYPE: surface type '" + ir.SurfaceType + "' uses fixed-slot path";
             return elig;
         }
+        if (ir.BlendMode == "Modulate" || ir.BlendMode == "AlphaComposite" || ir.BlendMode == "AlphaHoldout" || ir.BlendMode == "Additive") {
+            elig.Reason = "MG_BINDLESS_SURFACE_TYPE: blend mode '" + ir.BlendMode + "' uses fixed-slot path";
+            return elig;
+        }
         std::unordered_set<uint64_t> wpoNodeIds;
         MaterialGraphDiagnostic wpoErr;
         (void)CollectWPONodeIds(ir, wpoNodeIds, &wpoErr);
@@ -1549,6 +1553,9 @@ namespace {
                     if (ir.SurfaceType == "Cutout" || ir.SurfaceType == "AlphaCutout") surfaceTypeId = 1u;
                     else if (isTransparent) surfaceTypeId = 2u;
                     else if (ir.SurfaceType == "Additive") surfaceTypeId = 3u;
+                    else if (ir.SurfaceType == "Modulate" || ir.BlendMode == "Modulate") surfaceTypeId = 4u;
+                    else if (ir.SurfaceType == "AlphaComposite" || ir.BlendMode == "AlphaComposite") surfaceTypeId = 5u;
+                    else if (ir.SurfaceType == "AlphaHoldout" || ir.BlendMode == "AlphaHoldout") surfaceTypeId = 6u;
 
                     const std::string attrSym = "mg_surface_attr";
                     function << "    KiteMaterialAttributes " << attrSym << " = " << emission.Surface.at("MaterialAttributes") << ";\n";
@@ -1632,14 +1639,17 @@ namespace {
                         return false;
                     };
                     source.SurfaceType = ir.SurfaceType;
+                    source.SurfaceType = ir.SurfaceType;
+                    source.BlendMode = ir.BlendMode;
+                    source.SortPriority = ir.SortPriority;
                     source.ShadingModel = ir.ShadingModel;
                     source.SubsurfaceProfilePath = ir.SubsurfaceProfilePath;
-                    source.UsesAbsorptionOrDispersion = usesSingleLayerWater || (isTransparent && (attrNodeUsesChannel("AbsorptionColor", 0.0f) || attrNodeUsesChannel("Dispersion", 0.0f)));
-                    source.UsesRefraction = usesSingleLayerWater || (isTransparent && (attrNodeUsesChannel("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion));
+                    source.UsesAbsorptionOrDispersion = usesSingleLayerWater || (surfaceTypeId == 2u && (attrNodeUsesChannel("AbsorptionColor", 0.0f) || attrNodeUsesChannel("Dispersion", 0.0f)));
+                    source.UsesRefraction = usesSingleLayerWater || (surfaceTypeId == 2u && (attrNodeUsesChannel("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion));
                     const bool usesProfileSSS = (ir.ShadingModel == "SubsurfaceProfile") ||
                         (ir.ShadingModel == "FromExpression" &&
                          std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "SubsurfaceProfile") != ir.ShadingModels.end());
-                    source.UsesSubsurface = !isTransparent && ir.SurfaceType != "Additive" &&
+                    source.UsesSubsurface = surfaceTypeId < 2u &&
                         (usesProfileSSS || attrNodeUsesChannel("SubsurfaceRadius", 0.0f));
                     const bool hasCoat = attrNodeUsesChannel("Clearcoat", 0.0f) || attrNodeUsesChannel("Anisotropy", 0.0f);
                     const bool hasSheen = attrNodeUsesChannel("SheenColor", 0.0f);
@@ -1678,6 +1688,9 @@ namespace {
                 if (ir.SurfaceType == "Cutout" || ir.SurfaceType == "AlphaCutout") surfaceTypeId = 1u;
                 else if (isTransparent) surfaceTypeId = 2u;
                 else if (ir.SurfaceType == "Additive") surfaceTypeId = 3u;
+                else if (ir.SurfaceType == "Modulate" || ir.BlendMode == "Modulate") surfaceTypeId = 4u;
+                else if (ir.SurfaceType == "AlphaComposite" || ir.BlendMode == "AlphaComposite") surfaceTypeId = 5u;
+                else if (ir.SurfaceType == "AlphaHoldout" || ir.BlendMode == "AlphaHoldout") surfaceTypeId = 6u;
 
                 function << "    MaterialSurface surface = (MaterialSurface)0;\n";
                 function << "    surface.Opacity = 1.0; surface.RefractionStrength = 0.0; surface.Thickness = 0.1;\n";
@@ -1808,16 +1821,18 @@ namespace {
                     }
                 }
                 source.SurfaceType = ir.SurfaceType;
+                source.BlendMode = ir.BlendMode;
+                source.SortPriority = ir.SortPriority;
                 source.ShadingModel = ir.ShadingModel;
                 source.SubsurfaceProfilePath = ir.SubsurfaceProfilePath;
-                source.UsesAbsorptionOrDispersion = usesSingleLayerWater || (isTransparent && (isNonDefaultPin("AbsorptionColor", 0.0f) || isNonDefaultPin("Dispersion", 0.0f)));
-                source.UsesRefraction = usesSingleLayerWater || (isTransparent && (isNonDefaultPin("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion));
+                source.UsesAbsorptionOrDispersion = usesSingleLayerWater || (surfaceTypeId == 2u && (isNonDefaultPin("AbsorptionColor", 0.0f) || isNonDefaultPin("Dispersion", 0.0f)));
+                source.UsesRefraction = usesSingleLayerWater || (surfaceTypeId == 2u && (isNonDefaultPin("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion));
                 const bool usesProfileSSS = (ir.ShadingModel == "SubsurfaceProfile") ||
                     (ir.ShadingModel == "FromExpression" &&
                      std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "SubsurfaceProfile") != ir.ShadingModels.end());
-                source.UsesSubsurface = !isTransparent && ir.SurfaceType != "Additive" &&
+                source.UsesSubsurface = surfaceTypeId < 2u &&
                     (usesProfileSSS || isNonDefaultPin("SubsurfaceRadius", 0.0f));
-                source.UsesTwoSidedFoliage = !isTransparent && ir.SurfaceType != "Additive" && isNonDefaultPin("TwoSidedFoliage", 0.0f);
+                source.UsesTwoSidedFoliage = surfaceTypeId < 2u && isNonDefaultPin("TwoSidedFoliage", 0.0f);
                 const bool hasCoatOrAniso = isNonDefaultPin("Clearcoat", 0.0f) || isNonDefaultPin("Anisotropy", 0.0f);
                 bool hasSheenPin = isNonDefaultPin("SheenColor", 0.0f);
                 for (const auto& pin : node.Inputs) {

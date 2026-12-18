@@ -182,7 +182,7 @@ namespace Kite::Passes {
             }
             TransparentFogCBV = fogUniform->GetCBV();
             if (std::any_of(DrawList.TransparentQueue.begin(), DrawList.TransparentQueue.end(), [](const auto& item) {
-                    return item.UseCustomShader && item.SurfaceType == SurfaceType::Additive;
+                    return item.UseCustomShader && (item.SurfaceType == SurfaceType::Additive || item.SurfaceType == SurfaceType::Modulate || item.SurfaceType == SurfaceType::AlphaHoldout);
                 })) {
                 auto additiveFog = ActiveFogConstants;
                 additiveFog.FogParams.w = 1.0f;

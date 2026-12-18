@@ -30,10 +30,10 @@ namespace Kite::Passes {
         }
 
         SurfaceType ResolveGraphSurfaceType(const MaterialGraphReadyGeneration& gen) {
-            if (gen.Program.SurfaceType == "Cutout" || gen.Program.SurfaceType == "AlphaCutout") return SurfaceType::Cutout;
-            if (gen.Program.SurfaceType == "Transparent") return SurfaceType::Transparent;
-            if (gen.Program.SurfaceType == "Additive") return SurfaceType::Additive;
-            return SurfaceType::Opaque;
+            const std::string_view effectiveSurfName = !gen.Program.BlendMode.empty()
+                ? std::string_view(gen.Program.BlendMode)
+                : std::string_view(gen.Program.SurfaceType);
+            return StringToSurfaceType(effectiveSurfName);
         }
     } // namespace
 
@@ -352,9 +352,10 @@ namespace Kite::Passes {
                     ResolvedSurface baseSurface{};
                     baseSurface.Surface = ResolveGraphSurfaceType(*mgGen);
                     baseSurface.Cull = ResolveGraphCullMode(*mgGen, matRec.GraphTextureOverrides, matRec.ProceduralTextureOverrides);
-                    baseSurface.RenderQueue = (baseSurface.Surface == SurfaceType::Transparent) ? 3000
-                        : (baseSurface.Surface == SurfaceType::Additive) ? 3100
-                        : (baseSurface.Surface == SurfaceType::Cutout) ? 2450 : 2000;
+                    baseSurface.SortPriority = mgGen->Program.SortPriority;
+                    baseSurface.RenderQueue = IsTranslucentSurfaceType(baseSurface.Surface)
+                        ? ((baseSurface.Surface == SurfaceType::Additive) ? 3100 : 3000)
+                        : (baseSurface.Surface == SurfaceType::Cutout ? 2450 : 2000);
 
                     MaterialGraphInstance mgInst{};
                     for (const auto& ov : matRec.GraphOverrides) {

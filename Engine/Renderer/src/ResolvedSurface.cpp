@@ -205,7 +205,7 @@ namespace Kite {
         mix(desc.SheenEnabled); mix(desc.SheenColor); mix(desc.SheenRoughness);
         mix(desc.SubsurfaceEnabled); mix(desc.SubsurfaceColor); mix(desc.SubsurfaceRadius);
         mix(desc.AbsorptionEnabled); mix(desc.AbsorptionColor); mix(desc.Dispersion); mix(desc.TextureEnableMask);
-        mix(desc.SurfaceType); mix(desc.CullMode); mix(desc.DepthWrite); mix(desc.RenderQueue);
+        mix(desc.SurfaceType); mix(desc.CullMode); mix(desc.DepthWrite); mix(desc.RenderQueue); mix(desc.SortPriority);
         mix(desc.ShadingModel); mix(desc.AlphaCutoff); mix(desc.TextureMode); mix(desc.UseORMMap);
         mix(desc.DetailUVScale); mix(desc.DetailUVOffset); mix(desc.DetailNormalStrength);
         mix(desc.RefractionTint); mix(desc.EnableSpecularHighlights); mix(desc.EnableEnvironmentReflections);
@@ -259,7 +259,7 @@ namespace Kite {
             result.Diagnostic = "SURFACE_NONFINITE_INPUT: canonical material values must be finite";
             return result;
         }
-        if (static_cast<uint32_t>(desc.SurfaceType) > static_cast<uint32_t>(SurfaceType::Additive) ||
+        if (static_cast<uint32_t>(desc.SurfaceType) > static_cast<uint32_t>(SurfaceType::AlphaHoldout) ||
             static_cast<uint32_t>(desc.CullMode) > static_cast<uint32_t>(CullMode::None) ||
             static_cast<uint32_t>(desc.TextureMode) > static_cast<uint32_t>(TextureMode::PackedORM) ||
             static_cast<uint32_t>(desc.ReliefMode) > static_cast<uint32_t>(MaterialReliefMode::Auto) ||
@@ -308,6 +308,7 @@ namespace Kite {
         result.RefractionThickness = std::clamp(desc.RefractionThickness, 0.0f, 100.0f); result.RefractionTint = glm::clamp(desc.RefractionTint, glm::vec3(0.0f), glm::vec3(1.0f));
         result.Surface = desc.SurfaceType; result.Cull = desc.CullMode; result.DepthWrite = desc.DepthWrite;
         result.RenderQueue = desc.RenderQueue;
+        result.SortPriority = desc.SortPriority;
         result.ShadingModel = desc.TextureMode == TextureMode::PackedORM
             ? RHI::RHIShadingModel::PackedORMTexturedPBR : desc.ShadingModel;
         result.AlphaCutoff = std::clamp(desc.AlphaCutoff, 0.0f, 1.0f);
@@ -333,6 +334,9 @@ namespace Kite {
     ResolvedSurface MaterialResolver::Resolve(const RenderMaterialData& snapshot) {
         if (snapshot.RHIMaterialAsset) {
             auto result = Resolve(*snapshot.RHIMaterialAsset);
+            if (snapshot.SortPriority != 0 && result.SortPriority == 0) {
+                result.SortPriority = snapshot.SortPriority;
+            }
             if (snapshot.ContentRevision) {
                 result.Generation ^= snapshot.ContentRevision;
                 result.Generation *= 1099511628211ull;
@@ -342,6 +346,7 @@ namespace Kite {
         }
         ResolvedSurface result;
         result.AuthoredMaterial = false;
+        result.SortPriority = snapshot.SortPriority;
         result.BaseColor = snapshot.AlbedoColor;
         result.PatternSecondary = snapshot.SecondaryColor;
         result.UVScale = snapshot.TileScale;

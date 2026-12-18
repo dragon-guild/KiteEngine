@@ -111,12 +111,15 @@ namespace Kite::Passes {
         bool DepthWrite = true;
         float DistanceSq = 0.0f;
         int RenderQueue = 2000;
+        int32_t SortPriority = 0;
         uint64_t BaseSurfaceGeneration = 0;
         float SubsurfaceObjectKey = 0.0f;
         ResolvedSurface Surface;
         uint32_t DrawResourceIndex = 0;
         nri::Pipeline* PreparedPipeline = nullptr;
         RHI::RHIResourceLease PipelineLease;
+        nri::Pipeline* PreparedBackFacePipeline = nullptr;
+        RHI::RHIResourceLease BackFacePipelineLease;
         uint32_t DecalReceiverMask = 0xFFFFFFFFu;
         uint32_t LightChannelMask = 0xFFFFFFFFu;
         std::array<float, kMaxPerInstanceCustomDataFloats> CustomData{};

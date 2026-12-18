@@ -661,8 +661,10 @@ namespace {
              doc.ShadingModel != "Eye" && doc.ShadingModel != "Hair" &&
              doc.ShadingModel != "SingleLayerWater" && doc.ShadingModel != "FromExpression") ||
             (doc.SurfaceType != "Opaque" && doc.SurfaceType != "Cutout" &&
-             doc.SurfaceType != "Transparent" && doc.SurfaceType != "Additive"))
-            Fail("MG_SURFACE", "Supported ShadingModel values require Opaque, Cutout, Transparent, or Additive surfaces", doc.Source);
+             doc.SurfaceType != "Transparent" && doc.SurfaceType != "Additive" &&
+             doc.SurfaceType != "Modulate" && doc.SurfaceType != "AlphaComposite" &&
+             doc.SurfaceType != "AlphaHoldout"))
+            Fail("MG_SURFACE", "Supported ShadingModel values require Opaque, Cutout, Transparent, Additive, Modulate, AlphaComposite, or AlphaHoldout surfaces", doc.Source);
         {
             MaterialGraphDiagnostic seDiag{};
             if (!ValidateFromExpressionDocument(doc, &seDiag)) {
@@ -872,12 +874,13 @@ namespace {
             auto parameter = *parameters.at(name); parameter.Source = {};
             ir.Parameters.push_back(std::move(parameter));
         }
-        ir.SurfaceType = doc.SurfaceType;
+        ir.BlendMode = doc.BlendMode.empty() ? DeriveBlendModeFromSurfaceType(doc.SurfaceType) : doc.BlendMode;
+        ir.SurfaceType = !doc.BlendMode.empty() ? DeriveSurfaceTypeFromBlendMode(doc.BlendMode) : doc.SurfaceType;
         ir.ShadingModel = doc.ShadingModel;
         ir.ShadingModels = doc.ShadingModels;
         ir.SubsurfaceProfilePath = doc.SubsurfaceProfilePath;
         ir.Domain = doc.Domain;
-        ir.BlendMode = doc.BlendMode.empty() ? DeriveBlendModeFromSurfaceType(doc.SurfaceType) : doc.BlendMode;
+        ir.SortPriority = doc.SortPriority;
         ir.Usage = doc.Usage;
         ir.ReferencedFunctions = std::move(referencedFunctions);
         std::ostringstream key;

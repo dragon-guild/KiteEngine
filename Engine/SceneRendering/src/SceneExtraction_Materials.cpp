@@ -642,16 +642,17 @@ namespace Kite {
                 const MaterialGraphDocument* paramSchemaDoc = nullptr;
                 if (!matComp.AssetPath.empty() && matComp.AssetPath != "__studio_private_preview__") {
                     if (const auto* builtinDoc = BuiltinMasterMaterials::FindBuiltin(matComp.AssetPath)) {
-                        matComp.SurfaceType = StringToSurfaceType(builtinDoc->SurfaceType);
+                        matComp.SurfaceType = StringToSurfaceType(!builtinDoc->BlendMode.empty() ? std::string_view(builtinDoc->BlendMode) : std::string_view(builtinDoc->SurfaceType));
                         matComp.CullMode = StringToCullMode(builtinDoc->CullMode);
                         matComp.DepthWrite = builtinDoc->DepthWrite;
+                        matComp.SortPriority = builtinDoc->SortPriority;
                         matComp.ShadingModelUE = StringToMaterialShadingModel(builtinDoc->ShadingModel);
                         if (matComp.SubsurfaceProfilePath.empty() && !builtinDoc->SubsurfaceProfilePath.empty()) {
                             matComp.SubsurfaceProfilePath = builtinDoc->SubsurfaceProfilePath;
                         }
-                        matComp.RenderQueue = (matComp.SurfaceType == SurfaceType::Transparent) ? 3000
-                            : (matComp.SurfaceType == SurfaceType::Additive) ? 3100
-                            : (matComp.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
+                        matComp.RenderQueue = IsTranslucentSurfaceType(matComp.SurfaceType)
+                            ? ((matComp.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
+                            : (matComp.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
                         paramSchemaDoc = builtinDoc;
                         inspectDocDisplacement(*builtinDoc, &srcComp.GraphInstance.Overrides, nullptr);
                     } else {
@@ -659,32 +660,34 @@ namespace Kite {
                         const MaterialAssetFormat fmt = MaterialGraphSession::InspectMaterialAssetFile(resolvedPath);
                         if (fmt == MaterialAssetFormat::Graph) {
                             if (MaterialGraph::Load(resolvedPath, loadedDoc)) {
-                                matComp.SurfaceType = StringToSurfaceType(loadedDoc.SurfaceType);
+                                matComp.SurfaceType = StringToSurfaceType(!loadedDoc.BlendMode.empty() ? std::string_view(loadedDoc.BlendMode) : std::string_view(loadedDoc.SurfaceType));
                                 matComp.CullMode = StringToCullMode(loadedDoc.CullMode);
                                 matComp.DepthWrite = loadedDoc.DepthWrite;
+                                matComp.SortPriority = loadedDoc.SortPriority;
                                 matComp.ShadingModelUE = StringToMaterialShadingModel(loadedDoc.ShadingModel);
                                 if (matComp.SubsurfaceProfilePath.empty() && !loadedDoc.SubsurfaceProfilePath.empty()) {
                                     matComp.SubsurfaceProfilePath = loadedDoc.SubsurfaceProfilePath;
                                 }
-                                matComp.RenderQueue = (matComp.SurfaceType == SurfaceType::Transparent) ? 3000
-                                    : (matComp.SurfaceType == SurfaceType::Additive) ? 3100
-                                    : (matComp.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
+                                matComp.RenderQueue = IsTranslucentSurfaceType(matComp.SurfaceType)
+                                    ? ((matComp.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
+                                    : (matComp.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
                                 paramSchemaDoc = &loadedDoc;
                                 inspectDocDisplacement(loadedDoc, &srcComp.GraphInstance.Overrides, nullptr);
                             }
                         } else if (fmt == MaterialAssetFormat::Instance) {
                             if (MaterialInstanceResolver::ResolveFromPath(resolvedPath, resolvedInstance, &instanceDiag)) {
                                 hasResolvedInstance = true;
-                                matComp.SurfaceType = StringToSurfaceType(resolvedInstance.EffectiveMasterGraph.SurfaceType);
+                                matComp.SurfaceType = StringToSurfaceType(!resolvedInstance.EffectiveMasterGraph.BlendMode.empty() ? std::string_view(resolvedInstance.EffectiveMasterGraph.BlendMode) : std::string_view(resolvedInstance.EffectiveMasterGraph.SurfaceType));
                                 matComp.CullMode = StringToCullMode(resolvedInstance.EffectiveMasterGraph.CullMode);
                                 matComp.DepthWrite = resolvedInstance.EffectiveMasterGraph.DepthWrite;
+                                matComp.SortPriority = resolvedInstance.EffectiveMasterGraph.SortPriority;
                                 matComp.ShadingModelUE = StringToMaterialShadingModel(resolvedInstance.EffectiveMasterGraph.ShadingModel);
                                 if (matComp.SubsurfaceProfilePath.empty() && !resolvedInstance.EffectiveSubsurfaceProfilePath.empty()) {
                                     matComp.SubsurfaceProfilePath = resolvedInstance.EffectiveSubsurfaceProfilePath;
                                 }
-                                matComp.RenderQueue = (matComp.SurfaceType == SurfaceType::Transparent) ? 3000
-                                    : (matComp.SurfaceType == SurfaceType::Additive) ? 3100
-                                    : (matComp.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
+                                matComp.RenderQueue = IsTranslucentSurfaceType(matComp.SurfaceType)
+                                    ? ((matComp.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
+                                    : (matComp.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
                                 paramSchemaDoc = &resolvedInstance.EffectiveMasterGraph;
                                 inspectDocDisplacement(resolvedInstance.EffectiveMasterGraph, &srcComp.GraphInstance.Overrides, &resolvedInstance.EffectiveScalarOverrides);
                             } else {
@@ -754,6 +757,7 @@ namespace Kite {
                 }
                 out.RHIMaterialAsset = matComp.RHIMaterialAsset;
                 out.UseMaterialGraph = true;
+                out.SortPriority = matComp.SortPriority;
 
                 std::map<std::string, MaterialValue> mergedScalars;
                 if (hasResolvedInstance) {
@@ -851,6 +855,7 @@ namespace Kite {
             out.SubsurfaceThickness = std::clamp(matComp.SubsurfaceThickness, 0.0f, 1.0f);
             out.TileScale = glm::vec2(mc.TileScale);
             out.PatternMode = mc.PatternMode;
+            out.SortPriority = matComp.SortPriority;
             const bool wantsTess = (matComp.ReliefMode == MaterialReliefMode::NaniteTessellation) ||
                                    (matComp.ReliefMode == MaterialReliefMode::Auto && matComp.DisplacementMagnitude > 1e-5f);
             const bool hasHeightSource = (matComp.UseHeightMap && !matComp.HeightPath.empty()) ||
@@ -948,12 +953,14 @@ namespace Kite {
                 if (MaterialGraph::Load(resolvedPath, doc)) {
                     RHI::RHIMaterialDesc desc;
                     desc.Name = doc.Name.empty() ? PathToUtf8(resolvedPath.stem()) : doc.Name;
-                    desc.SurfaceType = StringToSurfaceType(doc.SurfaceType);
+                    desc.SurfaceType = StringToSurfaceType(!doc.BlendMode.empty() ? std::string_view(doc.BlendMode) : std::string_view(doc.SurfaceType));
                     desc.CullMode = StringToCullMode(doc.CullMode);
                     desc.DepthWrite = doc.DepthWrite;
-                    desc.RenderQueue = (desc.SurfaceType == SurfaceType::Transparent) ? 3000
-                        : (desc.SurfaceType == SurfaceType::Additive) ? 3100
-                        : (desc.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
+                    desc.SortPriority = doc.SortPriority;
+                    desc.RenderQueue = IsTranslucentSurfaceType(desc.SurfaceType)
+                        ? ((desc.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
+                        : (desc.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
+                    out.SortPriority = desc.SortPriority;
                     out.RHIMaterialAsset = std::make_shared<RHI::RHIMaterial>(desc);
                 }
                 return true;
@@ -994,12 +1001,14 @@ namespace Kite {
                 desc.Name = resolvedInstance.EffectiveMasterGraph.Name.empty()
                     ? PathToUtf8(resolvedPath.stem())
                     : resolvedInstance.EffectiveMasterGraph.Name;
-                desc.SurfaceType = StringToSurfaceType(resolvedInstance.EffectiveMasterGraph.SurfaceType);
+                desc.SurfaceType = StringToSurfaceType(!resolvedInstance.EffectiveMasterGraph.BlendMode.empty() ? std::string_view(resolvedInstance.EffectiveMasterGraph.BlendMode) : std::string_view(resolvedInstance.EffectiveMasterGraph.SurfaceType));
                 desc.CullMode = StringToCullMode(resolvedInstance.EffectiveMasterGraph.CullMode);
                 desc.DepthWrite = resolvedInstance.EffectiveMasterGraph.DepthWrite;
-                desc.RenderQueue = (desc.SurfaceType == SurfaceType::Transparent) ? 3000
-                    : (desc.SurfaceType == SurfaceType::Additive) ? 3100
-                    : (desc.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
+                desc.SortPriority = resolvedInstance.EffectiveMasterGraph.SortPriority;
+                desc.RenderQueue = IsTranslucentSurfaceType(desc.SurfaceType)
+                    ? ((desc.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
+                    : (desc.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
+                out.SortPriority = desc.SortPriority;
                 out.RHIMaterialAsset = std::make_shared<RHI::RHIMaterial>(desc);
                 return true;
             }

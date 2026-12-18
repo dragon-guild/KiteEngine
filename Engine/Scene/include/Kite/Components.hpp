@@ -82,6 +82,7 @@ namespace Kite {
         bool EnableSpecularHighlights = true;
         bool EnableEnvironmentReflections = true;
         int RenderQueue = 2000;
+        int32_t SortPriority = 0;
 
         // Custom HLSL Shader Overrides
         bool UseCustomShader = false;
@@ -446,6 +447,7 @@ namespace Kite {
                 MaterialParameterBounds::MaxDispersion, 0.0f);
             desc.RenderQueue = std::clamp(
                 RenderQueue, MaterialParameterBounds::MinRenderQueue, MaterialParameterBounds::MaxRenderQueue);
+            desc.SortPriority = SortPriority;
             desc.UseORMMap = UseORMMap;
             desc.AlbedoPath = UseAlbedoMap ? AlbedoPath : "";
             desc.NormalPath = UseNormalMap ? NormalPath : "";

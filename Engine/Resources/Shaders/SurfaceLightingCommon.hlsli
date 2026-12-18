@@ -315,6 +315,7 @@ struct KiteSurfaceLightingInput {
     bool IsOpaqueSurface;
     bool IsTransparent;
     bool IsAdditive;
+    bool IsAlphaComposite;
     bool ApplyForwardFog;
     bool HasRefractionBackdrop;
     bool LegacyLuxThreshold;
@@ -1387,7 +1388,9 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float3 Lo = diffLo + specLo;
     float3 diffuseTotal = clamp(diffuseAmbient + diffLo, 0.0, 65000.0);
     float3 crispSpecEmissive = clamp(specularAmbient + specLo + emissive, 0.0, 65000.0);
-    float3 color = ambient + Lo + emissive;
+    float3 color = input.IsAlphaComposite
+        ? (diffuseTotal * albedo.a + crispSpecEmissive)
+        : (ambient + Lo + emissive);
     float4 controlSSS = isSubsurfaceProfile
         ? KitePackSubsurfaceProfileControl(surface.SubsurfaceProfileIndex, sssOpacity, skinLobeMix)
         : (hasSSS ? float4(sssTint, clamp(surface.SubsurfaceRadius, 0.01, 16.0)) : float4(0.0, 0.0, 0.0, 0.0));
@@ -1398,13 +1401,14 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     if (input.ApplyForwardFog && !input.HasRefractionBackdrop) {
         float2 fogUV = input.PositionCS.xy * u_FogScreenSize.zw;
         bool suppressAdd = input.IsAdditive || (u_FogParams.w > 0.5);
+        float addWeight = suppressAdd ? 0.0 : (input.IsAlphaComposite ? albedo.a : 1.0);
         if (u_FogParams.x > 0.0) {
             float4 fogSample = EvaluateFroxelFogSample(u_FroxelIntegrated, u_FroxelMedia, KITE_FOG_SAMPLER,
                 fogUV, input.FogViewDepth, u_FogInvView, u_FogInvProjection,
                 u_FogParams, u_FogGridParams, u_FogDepthParams);
-            color = clamp(color * fogSample.a + (suppressAdd ? 0.0 : fogSample.rgb), 0.0, 65000.0);
+            color = clamp(color * fogSample.a + fogSample.rgb * addWeight, 0.0, 65000.0);
             diffuseTotal = clamp(diffuseTotal * fogSample.a, 0.0, 65000.0);
-            crispSpecEmissive = clamp(crispSpecEmissive * fogSample.a + (suppressAdd ? 0.0 : fogSample.rgb), 0.0, 65000.0);
+            crispSpecEmissive = clamp(crispSpecEmissive * fogSample.a + fogSample.rgb * addWeight, 0.0, 65000.0);
         }
 #ifdef KITE_HAS_AERIAL_PERSPECTIVE_RESOURCES
         if (u_FogTemporalParams.z > 0.0 && u_FogTemporalParams.w > 0.0) {
@@ -1412,7 +1416,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
                 u_AerialPerspectiveLUT, u_AerialTransmittanceLUT, u_CloudShadowMap, KITE_FOG_SAMPLER,
                 fogUV, input.FogViewDepth, u_FogInvView, u_FogInvProjection, u_FogGridParams,
                 u_FogSunDirectionIntensity, u_FogTemporalParams, u_FogCloudShadowParams, u_FogAerialExtraParams);
-            float3 apAdd = suppressAdd ? float3(0.0, 0.0, 0.0) : apSample.Inscatter;
+            float3 apAdd = apSample.Inscatter * addWeight;
             color = clamp(color * apSample.Transmittance + apAdd, 0.0, 65000.0);
             diffuseTotal = clamp(diffuseTotal * apSample.Transmittance, 0.0, 65000.0);
             crispSpecEmissive = clamp(crispSpecEmissive * apSample.Transmittance + apAdd, 0.0, 65000.0);

@@ -331,16 +331,21 @@ namespace {
 
         // 13. Extended blend modes (Modulate, AlphaComposite, AlphaHoldout)
         {
-            const bool missingBlends =
-                (StringToSurfaceType("Modulate") == SurfaceType::Opaque) &&
-                (StringToSurfaceType("AlphaComposite") == SurfaceType::Opaque) &&
-                (StringToSurfaceType("AlphaHoldout") == SurfaceType::Opaque);
-            if (!missingBlends) allValid = false;
+            const bool hasExtendedBlends =
+                (StringToSurfaceType("Modulate") == SurfaceType::Modulate) &&
+                (StringToSurfaceType("AlphaComposite") == SurfaceType::AlphaComposite) &&
+                (StringToSurfaceType("AlphaHoldout") == SurfaceType::AlphaHoldout) &&
+                IsTranslucentSurfaceType(SurfaceType::Modulate) &&
+                IsTranslucentSurfaceType(SurfaceType::AlphaComposite) &&
+                IsTranslucentSurfaceType(SurfaceType::AlphaHoldout);
+            if (!hasExtendedBlends) allValid = false;
             probes.push_back({
                 "blend_modes_extended",
-                missingBlends ? "confirmed_gap" : "already_present",
+                hasExtendedBlends ? "already_present" : "confirmed_gap",
                 "S16",
-                "StringToSurfaceType does not yet map Modulate, AlphaComposite or AlphaHoldout"
+                hasExtendedBlends
+                    ? "Modulate, AlphaComposite, AlphaHoldout, SortPriority, and two-sided back-face-first translucency implemented in S16"
+                    : "StringToSurfaceType does not yet map Modulate, AlphaComposite or AlphaHoldout"
             });
         }
 

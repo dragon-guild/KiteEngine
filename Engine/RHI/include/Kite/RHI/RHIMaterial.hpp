@@ -102,6 +102,7 @@ namespace Kite::RHI {
         bool EnableSpecularHighlights = true;
         bool EnableEnvironmentReflections = true;
         int RenderQueue = 2000;
+        int32_t SortPriority = 0;
         RHIShadingModel ShadingModel = RHIShadingModel::MetallicRoughness;
 
         // M51 Surface Relief & Displacement
@@ -173,9 +174,11 @@ namespace Kite::RHI {
         Kite::SurfaceType GetSurfaceType() const { return m_Desc.SurfaceType; }
         void SetSurfaceType(Kite::SurfaceType type) {
             m_Desc.SurfaceType = type;
-            if (type == Kite::SurfaceType::Transparent || type == Kite::SurfaceType::Additive) m_Desc.DepthWrite = false;
-            else m_Desc.DepthWrite = true;
+            m_Desc.DepthWrite = !Kite::IsTranslucentSurfaceType(type);
         }
+
+        int32_t GetSortPriority() const { return m_Desc.SortPriority; }
+        void SetSortPriority(int32_t priority) { m_Desc.SortPriority = priority; }
 
         Kite::CullMode GetCullMode() const { return m_Desc.CullMode; }
         void SetCullMode(Kite::CullMode mode) { m_Desc.CullMode = mode; }

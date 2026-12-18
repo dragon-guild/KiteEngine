@@ -356,6 +356,7 @@ void EvaluateDeferredPixel(uint2 pixelCoord, uint width, uint height) {
     lightInput.IsOpaqueSurface = true;
     lightInput.IsTransparent = false;
     lightInput.IsAdditive = false;
+    lightInput.IsAlphaComposite = false;
     lightInput.ApplyForwardFog = false;
     lightInput.HasRefractionBackdrop = false;
     lightInput.LegacyLuxThreshold = false;

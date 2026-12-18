@@ -118,6 +118,7 @@ namespace Kite {
         std::vector<RenderProceduralTextureOverride> ProceduralTextureOverrides;
         bool MaterialInstanceError = false;
         std::string MaterialInstanceDiagnostic;
+        int32_t SortPriority = 0;
         bool SheenEnabled = false;
         glm::vec3 SheenColor{ 1.0f };
         float SheenRoughness = 0.5f;

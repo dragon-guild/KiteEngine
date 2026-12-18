@@ -340,7 +340,7 @@ using namespace RHI;
                                std::span<const RenderSkinLODEntry> skinLODs = {},
                                bool lockSkinLOD = true) -> bool {
             const auto& material = materialData.RHIMaterialAsset;
-            if (material && (material->GetSurfaceType()==SurfaceType::Transparent || material->GetSurfaceType()==SurfaceType::Additive)) return true;
+            if (material && IsTranslucentSurfaceType(material->GetSurfaceType())) return true;
             if(m_CasterCount>=4096){m_Diagnostic="SHADOW_CASTERS: descriptor budget exhausted";return false;}
             if (m_CasterCount==m_Draws.size()) m_Draws.emplace_back();
             auto& draw=m_Draws[m_CasterCount++];
@@ -513,7 +513,7 @@ using namespace RHI;
             if (!instance.CastsShadows) continue;
             const auto& material = matRec.RHIMaterialAsset;
             const SurfaceType surf = material ? material->GetSurfaceType() : SurfaceType::Opaque;
-            if (surf == SurfaceType::Transparent || surf == SurfaceType::Additive) continue;
+            if (IsTranslucentSurfaceType(surf)) continue;
 
             if (canUseGPUIndirect && surf == SurfaceType::Opaque &&
                 gpuIndirect->Arena->IsMeshViewAdmitted(nativeView)) {

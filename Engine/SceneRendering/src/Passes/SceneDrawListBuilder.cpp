@@ -595,11 +595,15 @@ namespace Kite::Passes {
                                     texKeyHash = (texKeyHash ^ pov.ContentRevision) * 1099511628211ull;
                                 }
                             }
-                            const auto surfaceTypeResolved = StringToSurfaceType(generation.Program.SurfaceType);
+                            const std::string_view effectiveSurfName = !generation.Program.BlendMode.empty()
+                                ? std::string_view(generation.Program.BlendMode)
+                                : std::string_view(generation.Program.SurfaceType);
+                            const auto surfaceTypeResolved = StringToSurfaceType(effectiveSurfName);
                             item.Surface.Surface = surfaceTypeResolved;
-                            item.Surface.RenderQueue = (surfaceTypeResolved == Kite::SurfaceType::Transparent) ? 3000
-                                : (surfaceTypeResolved == Kite::SurfaceType::Additive) ? 3100
-                                : (surfaceTypeResolved == Kite::SurfaceType::Cutout) ? 2450 : 2000;
+                            item.Surface.SortPriority = generation.Program.SortPriority;
+                            item.Surface.RenderQueue = IsTranslucentSurfaceType(surfaceTypeResolved)
+                                ? ((surfaceTypeResolved == Kite::SurfaceType::Additive) ? 3100 : 3000)
+                                : (surfaceTypeResolved == Kite::SurfaceType::Cutout ? 2450 : 2000);
 
                             // Non-SSS MaterialGraph surfaces share SubsurfaceObjectKey == 0 so EngineScene
                             // CBVs and space0 descriptor sets can be shared and instanced/batched across draws.
@@ -853,6 +857,7 @@ namespace Kite::Passes {
             item.CullMode = item.Surface.Cull;
             item.DepthWrite = item.Surface.DepthWrite;
             item.RenderQueue = item.Surface.RenderQueue;
+            item.SortPriority = item.Surface.SortPriority;
             return true;
         };
 
@@ -943,8 +948,7 @@ namespace Kite::Passes {
 
                 const bool isSingleLayerWater =
                     (item.Surface.ShadingModelUE == Kite::MaterialShadingModel::SingleLayerWater);
-                const bool isTransparent = (item.SurfaceType == Kite::SurfaceType::Transparent ||
-                                            item.SurfaceType == Kite::SurfaceType::Additive ||
+                const bool isTransparent = (IsTranslucentSurfaceType(item.SurfaceType) ||
                                             isSingleLayerWater);
                 if (isTransparent) {
                     ++outList.Stats.TotalTransparentCandidates;
@@ -1086,8 +1090,7 @@ namespace Kite::Passes {
 
                 const bool isSingleLayerWater =
                     (item.Surface.ShadingModelUE == Kite::MaterialShadingModel::SingleLayerWater);
-                const bool isTransparent = (item.SurfaceType == Kite::SurfaceType::Transparent ||
-                                            item.SurfaceType == Kite::SurfaceType::Additive ||
+                const bool isTransparent = (IsTranslucentSurfaceType(item.SurfaceType) ||
                                             isSingleLayerWater);
                 const uint8_t subMask = isTransparent
                     ? RenderSkinInstance::kSurfaceMaskTransparent

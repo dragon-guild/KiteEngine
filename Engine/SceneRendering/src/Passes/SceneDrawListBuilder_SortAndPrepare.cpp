@@ -37,6 +37,7 @@ namespace Kite::Passes {
 
     void SceneDrawListBuilder::SortTransparentQueue(SceneDrawList& list) {
         std::sort(list.TransparentQueue.begin(), list.TransparentQueue.end(), [](const DrawItem& a, const DrawItem& b) {
+            if (a.SortPriority != b.SortPriority) return a.SortPriority < b.SortPriority;
             if (a.RenderQueue != b.RenderQueue) return a.RenderQueue < b.RenderQueue;
             if (a.DistanceSq != b.DistanceSq) return a.DistanceSq > b.DistanceSq;
             if (a.UseCustomShader != b.UseCustomShader) return !a.UseCustomShader;
@@ -169,8 +170,7 @@ namespace Kite::Passes {
                                                  static_cast<float>(surface.Surface), 1.0f);
         }
         materialData.Reserved[2].w = subsurfaceObjectKey;
-        resource.IsReactive = (surface.Surface == SurfaceType::Transparent ||
-                               surface.Surface == SurfaceType::Additive ||
+        resource.IsReactive = (IsTranslucentSurfaceType(surface.Surface) ||
                                emissiveStrength > 1.0f ||
                                std::abs(lodDitherParams.x) > 0.5f);
 
@@ -246,6 +246,8 @@ namespace Kite::Passes {
         bool pendingBindlessHeapFlush = false;
 
         for (auto& item : queue) {
+            item.PreparedBackFacePipeline = nullptr;
+            item.BackFacePipelineLease = {};
             item.Stage1PreparedPipeline = nullptr;
             item.Stage1PipelineLease = {};
             item.Stage1FallbackBuiltinResourceIndex = UINT32_MAX;
@@ -289,10 +291,10 @@ namespace Kite::Passes {
 
                     auto& bindlessReg = RHI::RHIBindlessRegistry::Get();
                     bool tryBindless = !forceFixedSlot && ctx.EnableBindlessMaterials && bindlessReg.IsInitialized() &&
-                        canBindlessVariants && !item.IsSkinned && item.SurfaceType != SurfaceType::Additive;
+                        canBindlessVariants && !item.IsSkinned && item.SurfaceType <= SurfaceType::Transparent;
                     if (!forceFixedSlot && ctx.EnableBindlessMaterials &&
                         item.Surface.Evaluation == SurfaceEvaluation::MaterialGraph && !item.IsSkinned &&
-                        item.SurfaceType != SurfaceType::Additive && !tryBindless) {
+                        item.SurfaceType <= SurfaceType::Transparent && !tryBindless) {
                         viewCtx.Diagnostics().AddFallback(
                             "BINDLESS_GRAPH_INELIGIBLE: Material Graph routed to fixed-slot space1 Forward path");
                     } else if (tryBindless) {
@@ -483,12 +485,15 @@ namespace Kite::Passes {
                     }
 
                     nri::Pipeline* pipeline = nullptr;
+                    nri::Pipeline* backFacePipeline = nullptr;
                     bool useBindlessGraph = false;
                     const bool stage1Equal = useStage1Item && prepPipeline != nullptr;
+                    const bool twoSidedTranslucent = transparent && IsTranslucentSurfaceType(item.SurfaceType) && item.CullMode == CullMode::None;
+                    const CullMode mainCull = twoSidedTranslucent ? CullMode::Back : item.CullMode;
                     if (tryBindless) {
                         nri::Pipeline* candidateBindless = CreateCustomMaterialPipeline(
                             generation, ctx.SceneTargetFormat, ctx.DepthFormat, ctx.SampleCount,
-                            item.SurfaceType, item.CullMode, useStage1Item ? false : item.DepthWrite,
+                            item.SurfaceType, mainCull, useStage1Item ? false : item.DepthWrite,
                             false, needBindlessRefl, ctx.ReverseWinding, sssMRT, false, true, stage1Equal);
                         if (candidateBindless && generation.BindlessPipelineLayout && generation.BindlessPipelineLayout->IsValid()) {
                             pipeline = candidateBindless;
@@ -500,7 +505,7 @@ namespace Kite::Passes {
                         if (fallbackLayout && fallbackLayout->IsValid()) {
                             pipeline = CreateCustomMaterialPipeline(
                                 generation, ctx.SceneTargetFormat, ctx.DepthFormat, ctx.SampleCount,
-                                item.SurfaceType, item.CullMode, useStage1Item ? false : item.DepthWrite,
+                                item.SurfaceType, mainCull, useStage1Item ? false : item.DepthWrite,
                                 false, reflectionMRT && !transparent && item.SurfaceType < SurfaceType::Transparent,
                                 ctx.ReverseWinding, sssMRT, item.IsSkinned, false, stage1Equal);
                         }
@@ -511,6 +516,19 @@ namespace Kite::Passes {
                                                                     : (item.IsSkinned ? generation.SkinnedLayoutDescription : generation.LayoutDescription);
                     const auto& customReflection = useBindlessGraph ? generation.BindlessReflection : generation.Reflection;
                     if (!pipeline || !customLayout || !customLayout->IsValid()) return false;
+                    if (twoSidedTranslucent) {
+                        backFacePipeline = useBindlessGraph
+                            ? CreateCustomMaterialPipeline(
+                                  generation, ctx.SceneTargetFormat, ctx.DepthFormat, ctx.SampleCount,
+                                  item.SurfaceType, CullMode::Front, useStage1Item ? false : item.DepthWrite,
+                                  false, needBindlessRefl, ctx.ReverseWinding, sssMRT, false, true, stage1Equal)
+                            : CreateCustomMaterialPipeline(
+                                  generation, ctx.SceneTargetFormat, ctx.DepthFormat, ctx.SampleCount,
+                                  item.SurfaceType, CullMode::Front, useStage1Item ? false : item.DepthWrite,
+                                  false, reflectionMRT && !transparent && item.SurfaceType < SurfaceType::Transparent,
+                                  ctx.ReverseWinding, sssMRT, item.IsSkinned, false, stage1Equal);
+                        if (!backFacePipeline) return false;
+                    }
 
                     auto& customDraws = ActiveCustomDraws();
                     if (m_CustomDrawCursor == customDraws.size()) {
@@ -886,8 +904,11 @@ namespace Kite::Passes {
                                         descriptor = safePrepassSpace2 ? ctx.FallbackVSMCBV : ctx.VSMReceiverCBV;
                                     }
                                     if (!descriptor && supportsFog && address == ShaderAddress{0, 7}) {
+                                        const bool disableFogAdd = (item.SurfaceType == SurfaceType::Additive ||
+                                                                    item.SurfaceType == SurfaceType::Modulate ||
+                                                                    item.SurfaceType == SurfaceType::AlphaHoldout);
                                         descriptor = !transparent ? ctx.DisabledFogCBV
-                                            : (item.SurfaceType == SurfaceType::Additive ? ctx.AdditiveFogCBV : ctx.TransparentFogCBV);
+                                            : (disableFogAdd ? ctx.AdditiveFogCBV : ctx.TransparentFogCBV);
                                     }
                                 } else if (range.descriptorType == nri::DescriptorType::STRUCTURED_BUFFER) {
                                     if (item.IsSkinned && address == ShaderAddress{6, 0}) {
@@ -1105,6 +1126,11 @@ namespace Kite::Passes {
                     item.UseBindlessMaterialGraph = useBindlessGraph;
                     item.PreparedPipeline = pipeline;
                     item.PipelineLease = ctx.Device->GetResources().AcquireNative(pipeline);
+                    item.PreparedBackFacePipeline = backFacePipeline;
+                    if (backFacePipeline) {
+                        item.BackFacePipelineLease = ctx.Device->GetResources().AcquireNative(backFacePipeline);
+                        if (!item.BackFacePipelineLease.IsLive()) return false;
+                    }
                     if (!item.HandledByVisibilityBuffer) {
                         if (useBindlessGraph) {
                             if (ctx.AnyBindlessGraphDraws) *ctx.AnyBindlessGraphDraws = true;
@@ -1166,22 +1192,34 @@ namespace Kite::Passes {
             const bool sssMRT = ctx.UseSSS && item.SurfaceType < SurfaceType::Transparent;
             const bool mainDepthWrite = useStage1Item ? false : item.DepthWrite;
             const bool mainStage1Equal = useStage1Item;
+            const bool twoSidedTranslucent = transparent && IsTranslucentSurfaceType(item.SurfaceType) && item.CullMode == CullMode::None;
+            const CullMode mainCull = twoSidedTranslucent ? CullMode::Back : item.CullMode;
             nri::Pipeline* needed =
                 (!useStage1Item && !enablePDO && !item.IsSkinned && !ctx.ReverseWinding && !reflectionMRT && !sssMRT && ctx.SceneTargetFormat == nri::Format::RGBA16_SFLOAT &&
-                 item.SurfaceType == Kite::SurfaceType::Opaque && item.CullMode == Kite::CullMode::None && item.DepthWrite &&
+                 item.SurfaceType == Kite::SurfaceType::Opaque && mainCull == Kite::CullMode::None && item.DepthWrite &&
                  ctx.SampleCount == 1 && ctx.DefaultPipelineHDR)
                     ? ctx.DefaultPipelineHDR
                     : (!useStage1Item && !enablePDO && !item.IsSkinned && !ctx.ReverseWinding && !reflectionMRT && !sssMRT && ctx.SceneTargetFormat == nri::Format::RGBA8_UNORM &&
-                       item.SurfaceType == Kite::SurfaceType::Opaque && item.CullMode == Kite::CullMode::None && item.DepthWrite &&
+                       item.SurfaceType == Kite::SurfaceType::Opaque && mainCull == Kite::CullMode::None && item.DepthWrite &&
                        ctx.SampleCount == 1 && ctx.DefaultPipelineSDR)
                         ? ctx.DefaultPipelineSDR
                         : ctx.CreateBuiltinPipeline(ctx.SceneTargetFormat, ctx.DepthFormat, ctx.SampleCount,
-                              item.SurfaceType, item.CullMode, mainDepthWrite,
+                              item.SurfaceType, mainCull, mainDepthWrite,
                               reflectionMRT && item.SurfaceType < SurfaceType::Transparent, ctx.ReverseWinding, sssMRT, item.IsSkinned,
                               mainStage1Equal, enablePDO);
 
             if (!needed) {
                 if (outError) *outError = "built-in pipeline creation failed";
+                return false;
+            }
+            nri::Pipeline* neededBackFace = twoSidedTranslucent
+                ? ctx.CreateBuiltinPipeline(ctx.SceneTargetFormat, ctx.DepthFormat, ctx.SampleCount,
+                      item.SurfaceType, CullMode::Front, mainDepthWrite,
+                      reflectionMRT && item.SurfaceType < SurfaceType::Transparent, ctx.ReverseWinding, sssMRT, item.IsSkinned,
+                      mainStage1Equal, enablePDO)
+                : nullptr;
+            if (twoSidedTranslucent && !neededBackFace) {
+                if (outError) *outError = "built-in back-face translucent pipeline creation failed";
                 return false;
             }
             nri::Pipeline* neededStage1 = nullptr;
@@ -1216,7 +1254,11 @@ namespace Kite::Passes {
                 }
                 item.PreparedPipeline = needed;
                 item.PipelineLease = ctx.Device->GetResources().AcquireNative(needed);
-                if (!item.PipelineLease.IsLive()) {
+                item.PreparedBackFacePipeline = neededBackFace;
+                if (neededBackFace) {
+                    item.BackFacePipelineLease = ctx.Device->GetResources().AcquireNative(neededBackFace);
+                }
+                if (!item.PipelineLease.IsLive() || (neededBackFace && !item.BackFacePipelineLease.IsLive())) {
                     if (outError) *outError = "pipeline lease expired";
                     return false;
                 }
@@ -1257,10 +1299,15 @@ namespace Kite::Passes {
             }
             item.PreparedPipeline = needed;
             item.PipelineLease = ctx.Device->GetResources().AcquireNative(needed);
+            item.PreparedBackFacePipeline = neededBackFace;
+            if (neededBackFace) {
+                item.BackFacePipelineLease = ctx.Device->GetResources().AcquireNative(neededBackFace);
+            }
             if (!item.PipelineLease.IsLive() ||
+                (neededBackFace && !item.BackFacePipelineLease.IsLive()) ||
                 !graph.DeclareRead(passName, resource.Constants.GetCBV()) ||
                 (declaredMainReads.insert(resource.Set).second && !graph.DeclareRead(passName, resource.Set))) {
-                if (outError) *outError = graph.GetError();
+                if (outError) *outError = graph.GetError().empty() ? "pipeline lease expired" : graph.GetError();
                 return false;
             }
             if (useStage1Item) {

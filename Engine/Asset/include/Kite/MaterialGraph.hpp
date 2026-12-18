@@ -258,6 +258,7 @@ namespace Kite {
         std::string SurfaceType = "Opaque";
         std::string Domain = "Surface";
         std::string BlendMode = "Opaque";
+        int32_t SortPriority = 0;
         std::vector<std::string> Usage;
         std::vector<MaterialIRNode> Nodes; // Reachable nodes, deterministic topological order.
         std::vector<MaterialGraphParameter> Parameters; // Used keys, sorted by name.
@@ -273,6 +274,7 @@ namespace Kite {
     KITE_API bool IsValidMaterialTranslucencyLighting(std::string_view mode);
     KITE_API bool IsValidMaterialPostProcessLocation(std::string_view loc);
     KITE_API std::string DeriveBlendModeFromSurfaceType(std::string_view surfaceType);
+    KITE_API std::string DeriveSurfaceTypeFromBlendMode(std::string_view blendMode);
     KITE_API bool UsesMaterialGraphSchemaV2(const MaterialGraphDocument& doc);
     KITE_API bool ValidateMaterialGraphDomainContract(
         const MaterialGraphDocument& doc,

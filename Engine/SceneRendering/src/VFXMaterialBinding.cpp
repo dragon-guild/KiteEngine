@@ -199,6 +199,18 @@ namespace Kite {
                 settings.BlendMode = VFXBlendMode::Additive;
                 settings.DepthWrite = false;
                 break;
+            case SurfaceType::Modulate:
+                settings.BlendMode = VFXBlendMode::Multiply;
+                settings.DepthWrite = false;
+                break;
+            case SurfaceType::AlphaComposite:
+                settings.BlendMode = VFXBlendMode::PremultipliedAlpha;
+                settings.DepthWrite = false;
+                break;
+            case SurfaceType::AlphaHoldout:
+                settings.BlendMode = VFXBlendMode::AlphaBlend;
+                settings.DepthWrite = false;
+                break;
             case SurfaceType::Transparent:
                 if (config.BlendMode == ParticleBlendMode::PremultipliedAlpha) {
                     settings.BlendMode = VFXBlendMode::PremultipliedAlpha;

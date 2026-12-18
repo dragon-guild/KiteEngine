@@ -228,20 +228,7 @@ namespace Kite {
     namespace SurfaceBlendContract {
 
         RHI::RHIBlendAttachmentDesc GetBlendAttachmentDesc(SurfaceType surface) {
-            switch (surface) {
-                case SurfaceType::Opaque:
-                case SurfaceType::Cutout:
-                    return RHI::RHIBlendAttachmentDesc::Opaque();
-
-                case SurfaceType::Transparent:
-                    return RHI::RHIBlendAttachmentDesc::AlphaBlend();
-
-                case SurfaceType::Additive:
-                    return RHI::RHIBlendAttachmentDesc::Additive();
-
-                default:
-                    return RHI::RHIBlendAttachmentDesc::Opaque();
-            }
+            return RHI::RHIBlendAttachmentDesc::ForSurfaceType(surface);
         }
 
         RHI::RHIDepthStencilDesc GetDepthStencilDesc(SurfaceType surface, bool depthWriteOverride) {
@@ -252,8 +239,8 @@ namespace Kite {
             desc.StencilEnable = false;
             desc.DepthStencilFormat = nri::Format::D32_SFLOAT;
 
-            // Only Opaque and Cutout write depth; Transparent and Additive do not
-            if (surface == SurfaceType::Transparent || surface == SurfaceType::Additive) {
+            // Only Opaque and Cutout write depth; translucent blend modes do not
+            if (IsTranslucentSurfaceType(surface)) {
                 desc.DepthWriteEnable = false;
             } else {
                 desc.DepthWriteEnable = depthWriteOverride;

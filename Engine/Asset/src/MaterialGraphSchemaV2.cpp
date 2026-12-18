@@ -135,6 +135,19 @@ namespace {
         if (surfaceType == "Cutout" || surfaceType == "AlphaCutout") return "Masked";
         if (surfaceType == "Transparent") return "Translucent";
         if (surfaceType == "Additive") return "Additive";
+        if (surfaceType == "Modulate") return "Modulate";
+        if (surfaceType == "AlphaComposite") return "AlphaComposite";
+        if (surfaceType == "AlphaHoldout") return "AlphaHoldout";
+        return "Opaque";
+    }
+
+    std::string DeriveSurfaceTypeFromBlendMode(std::string_view blendMode) {
+        if (blendMode == "Masked") return "Cutout";
+        if (blendMode == "Translucent") return "Transparent";
+        if (blendMode == "Additive") return "Additive";
+        if (blendMode == "Modulate") return "Modulate";
+        if (blendMode == "AlphaComposite") return "AlphaComposite";
+        if (blendMode == "AlphaHoldout") return "AlphaHoldout";
         return "Opaque";
     }
 
@@ -142,6 +155,9 @@ namespace {
         const MaterialPostProcessSettings defaultPost{};
         const MaterialDecalSettings defaultDecal{};
         return doc.Domain != "Surface" ||
+               doc.SurfaceType == "Modulate" ||
+               doc.SurfaceType == "AlphaComposite" ||
+               doc.SurfaceType == "AlphaHoldout" ||
                doc.ShadingModel == "FromExpression" ||
                doc.ShadingModel == "SubsurfaceProfile" ||
                doc.ShadingModel == "Eye" ||

@@ -76,10 +76,10 @@ namespace Kite::Passes {
                     mgGen = b.FrameState->ProgramCache->SelectMaterialGraph(matRec.MaterialPath, dev, tmpGraphFingerprints, matRec.GraphPermutationKey).Generation;
                 }
                 if (mgGen && mgGen->DeviceEpoch == dev.GetEpoch() && mgGen->Native) {
-                    surf = (mgGen->Program.SurfaceType == "Cutout" || mgGen->Program.SurfaceType == "AlphaCutout") ? SurfaceType::Cutout
-                        : (mgGen->Program.SurfaceType == "Transparent") ? SurfaceType::Transparent
-                        : (mgGen->Program.SurfaceType == "Additive") ? SurfaceType::Additive
-                        : SurfaceType::Opaque;
+                    const std::string_view effectiveSurfName = !mgGen->Program.BlendMode.empty()
+                        ? std::string_view(mgGen->Program.BlendMode)
+                        : std::string_view(mgGen->Program.SurfaceType);
+                    surf = StringToSurfaceType(effectiveSurfName);
                     if (mgGen->Program.Graph.Warnings.empty() &&
                         !HasUnresolvedGraphResourceWarnings(*mgGen, matRec.GraphTextureOverrides, matRec.ProceduralTextureOverrides)) {
                         cull = (mgGen->Program.CullMode == "Back") ? CullMode::Back

@@ -18,11 +18,18 @@ namespace Kite {
 
     // Standard Surface Type matching Unity & Unreal Material Models
     enum class SurfaceType : uint32_t {
-        Opaque      = 0, // Solid geometry (Writes depth, no blending)
-        Cutout      = 1, // Alpha testing / MASK (Foliage, fences, grates - writes depth if alpha >= cutoff)
-        Transparent = 2, // Standard Alpha Blending (Glass, tinted acrylic - back-to-front sorted, no depth write)
-        Additive    = 3  // Additive Blending (Neon glow, laser beams, fire particles, taillight bloom)
+        Opaque         = 0, // Solid geometry (Writes depth, no blending)
+        Cutout         = 1, // Alpha testing / MASK (Foliage, fences, grates - writes depth if alpha >= cutoff)
+        Transparent    = 2, // Standard Alpha Blending (Glass, tinted acrylic - back-to-front sorted, no depth write)
+        Additive       = 3, // Additive Blending (Neon glow, laser beams, fire particles, taillight bloom)
+        Modulate       = 4, // Multiplicative Blending (Unlit Src * Dst - stained glass / shadow tint, no depth write)
+        AlphaComposite = 5, // Premultiplied Alpha Blending (Src * 1 + Dst * (1 - a) - preserves emissive/specular)
+        AlphaHoldout   = 6  // Holdout Punch-Through (Dst * (1 - a) - unlit alpha cutout into background)
     };
+
+    inline constexpr bool IsTranslucentSurfaceType(SurfaceType type) noexcept {
+        return static_cast<uint32_t>(type) >= static_cast<uint32_t>(SurfaceType::Transparent);
+    }
 
     // Standard Rasterizer Face Culling Mode
     enum class CullMode : uint32_t {
@@ -33,18 +40,24 @@ namespace Kite {
 
     inline const char* SurfaceTypeToString(SurfaceType type) {
         switch (type) {
-            case SurfaceType::Opaque:      return "Opaque";
-            case SurfaceType::Cutout:      return "Cutout";
-            case SurfaceType::Transparent: return "Transparent";
-            case SurfaceType::Additive:    return "Additive";
-            default:                       return "Opaque";
+            case SurfaceType::Opaque:         return "Opaque";
+            case SurfaceType::Cutout:         return "Cutout";
+            case SurfaceType::Transparent:    return "Transparent";
+            case SurfaceType::Additive:       return "Additive";
+            case SurfaceType::Modulate:       return "Modulate";
+            case SurfaceType::AlphaComposite: return "AlphaComposite";
+            case SurfaceType::AlphaHoldout:   return "AlphaHoldout";
+            default:                          return "Opaque";
         }
     }
 
     inline SurfaceType StringToSurfaceType(std::string_view str) {
-        if (str == "Cutout" || str == "cutout") return SurfaceType::Cutout;
-        if (str == "Transparent" || str == "transparent") return SurfaceType::Transparent;
+        if (str == "Cutout" || str == "cutout" || str == "Masked" || str == "AlphaCutout") return SurfaceType::Cutout;
+        if (str == "Transparent" || str == "transparent" || str == "Translucent" || str == "translucent") return SurfaceType::Transparent;
         if (str == "Additive" || str == "additive") return SurfaceType::Additive;
+        if (str == "Modulate" || str == "modulate") return SurfaceType::Modulate;
+        if (str == "AlphaComposite" || str == "alphacomposite") return SurfaceType::AlphaComposite;
+        if (str == "AlphaHoldout" || str == "alphaholdout") return SurfaceType::AlphaHoldout;
         return SurfaceType::Opaque;
     }
 

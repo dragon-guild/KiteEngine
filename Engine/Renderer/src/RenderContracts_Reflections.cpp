@@ -280,8 +280,7 @@ namespace Kite {
                     continue;
                 }
                 const ResolvedSurface surface = MaterialResolver::Resolve(sourceWorld.GetMaterialRecord(mesh));
-                const bool isTransparent =
-                    (surface.Surface == SurfaceType::Transparent || surface.Surface == SurfaceType::Additive);
+                const bool isTransparent = IsTranslucentSurfaceType(surface.Surface);
                 if (isTransparent && !policy.IncludeTransparent) {
                     continue;
                 }

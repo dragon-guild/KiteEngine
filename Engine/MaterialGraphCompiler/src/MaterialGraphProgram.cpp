@@ -487,7 +487,9 @@ namespace {
             candidate.VisMaterialEvalEligibility.Reason = candidate.BindlessEligibility.Reason;
         }
         candidate.ParameterSchema=document.Parameters;
-        candidate.SurfaceType=document.SurfaceType;
+        candidate.SurfaceType=!candidate.Graph.SurfaceType.empty() ? candidate.Graph.SurfaceType : document.SurfaceType;
+        candidate.BlendMode=candidate.Graph.BlendMode;
+        candidate.SortPriority=candidate.Graph.SortPriority;
         candidate.CullMode=document.CullMode; candidate.DepthWrite=document.DepthWrite;
         candidate.Vertex.Format=candidate.SkinnedVertex.Format=candidate.ParticleBillboardVertex.Format=
             candidate.ParticleRibbonVertex.Format=candidate.ParticleMeshVertex.Format=candidate.Fragment.Format=format;

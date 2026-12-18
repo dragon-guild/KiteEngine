@@ -204,13 +204,7 @@ namespace Kite::Passes {
         gfxDesc.DepthStencil.DepthCompareOp = (!depthWrite && depthEqual)
             ? nri::CompareOp::EQUAL
             : (!depthWrite && surfaceType < SurfaceType::Transparent ? nri::CompareOp::GREATER_EQUAL : nri::CompareOp::GREATER);
-        if (surfaceType == SurfaceType::Transparent) {
-            gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::AlphaBlend() };
-        } else if (surfaceType == SurfaceType::Additive) {
-            gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::Additive() };
-        } else {
-            gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::Opaque() };
-        }
+        gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::ForSurfaceType(surfaceType) };
         gfxDesc.ColorAttachmentFormats = { colorFormat };
         if (reflectionTerms) {
             for (int i = 0; i < 2; ++i) {

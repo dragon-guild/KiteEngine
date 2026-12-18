@@ -24,17 +24,18 @@ namespace {
     }
     CullMode Cull(const std::string& mode) {return mode=="Back"?CullMode::Back:mode=="Front"?CullMode::Front:CullMode::None;}
     SurfaceType Surface(std::string_view mode) {
-        if (mode == "Transparent") return SurfaceType::Transparent;
-        if (mode == "Additive") return SurfaceType::Additive;
-        if (mode == "Cutout" || mode == "AlphaCutout") return SurfaceType::Cutout;
-        return SurfaceType::Opaque;
+        return StringToSurfaceType(mode);
+    }
+    SurfaceType EffectiveProgramSurface(const CompiledMaterialGraphProgram& program) {
+        return StringToSurfaceType(!program.BlendMode.empty() ? std::string_view(program.BlendMode) : std::string_view(program.SurfaceType));
     }
 }
 
 std::string MaterialGraphRuntime::BuildPipelineKey(const CompiledMaterialGraphProgram& program, const MaterialGraphTarget& target) {
     // Length prefixes make even adversarial registered source unambiguous.
     auto field=[](std::string_view s){return std::to_string(s.size())+":"+std::string(s);};
-    return "MaterialGraphPipeline:2"+field(program.ShaderKey)+field(program.LayoutKey)+field(program.CullMode)+
+    return "MaterialGraphPipeline:3"+field(program.ShaderKey)+field(program.LayoutKey)+field(program.CullMode)+
+        field(program.SurfaceType)+field(program.BlendMode)+
         field(std::to_string(program.DepthWrite))+field(std::to_string(static_cast<unsigned>(target.Color)))+
         field(std::to_string(static_cast<unsigned>(target.Depth)))+field(std::to_string(target.Samples))+
         field(std::to_string(static_cast<unsigned>(target.Backend)));
@@ -682,9 +683,10 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
         return MaterialBindingError{error.Code, {}, error.Field, error.Message};
 
     ResolvedSurface base = baseSurface;
-    base.Surface = Surface(generation.Program.SurfaceType);
+    base.Surface = EffectiveProgramSurface(generation.Program);
     base.Cull = Cull(generation.Program.CullMode);
     base.DepthWrite = generation.Program.DepthWrite;
+    base.SortPriority = generation.Program.SortPriority;
     base.Evaluation = SurfaceEvaluation::BuiltIn;
     if (!base.Generation) base.Generation = 1;
 
@@ -847,9 +849,10 @@ ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphRead
 ShaderSurfaceResult MaterialGraphRuntime::ResolveSurface(const MaterialGraphReadyGeneration& generation,
     const MaterialGraphInstance& instance, const EngineMaterialValues& view) {
     RHI::RHIMaterialDesc desc;
-    desc.SurfaceType = Surface(generation.Program.SurfaceType);
+    desc.SurfaceType = EffectiveProgramSurface(generation.Program);
     desc.CullMode = Cull(generation.Program.CullMode);
     desc.DepthWrite = generation.Program.DepthWrite;
+    desc.SortPriority = generation.Program.SortPriority;
     return ResolveSurface(generation, MaterialResolver::Resolve(RHI::RHIMaterial(desc)), instance, view);
 }
 
@@ -857,7 +860,7 @@ nri::Pipeline* MaterialGraphRuntime::GetPipeline(const MaterialGraphReadyGenerat
     const auto& device=RHI::RHIDevice::Get();
     if(!generation.Native || !device.CanSubmit() || generation.DeviceEpoch!=device.GetEpoch())return nullptr;
     return CreateCustomMaterialPipeline(*generation.Native,generation.Target.Color,generation.Target.Depth,generation.Target.Samples,
-        Surface(generation.Program.SurfaceType),Cull(generation.Program.CullMode),generation.Program.DepthWrite);
+        EffectiveProgramSurface(generation.Program),Cull(generation.Program.CullMode),generation.Program.DepthWrite);
 }
 
 void MaterialGraphRuntime::Clear() {m_Ready.reset();m_Shaders.clear();m_ShaderOrder.clear();m_Diagnostic={};}

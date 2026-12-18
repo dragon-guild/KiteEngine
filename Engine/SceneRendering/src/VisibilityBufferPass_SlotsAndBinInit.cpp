@@ -15,6 +15,7 @@ namespace Kite {
         ringDesc.PoolDesc.MaxStructuredBuffers = 1024u;
         ringDesc.PoolDesc.MaxStorageStructuredBuffers = 48u;
         ringDesc.PoolDesc.MaxSamplers = std::max(192u, 7u * m_Space9Budget.MaxSamplers + 16u);
+        ringDesc.PoolDesc.Flags = nri::DescriptorPoolBits::ALLOW_UPDATE_AFTER_SET;
         ringDesc.DebugName = m_Desc.DebugName + "_DescRing";
         if (!m_DescriptorRing.Init(ringDesc)) {
             m_Diagnostic = "VIS_BUFFER_PASS_INIT: failed initializing descriptor ring.";

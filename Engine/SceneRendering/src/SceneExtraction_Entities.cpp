@@ -173,14 +173,16 @@ namespace Kite::Detail::SceneExtract {
                     MaterialComponent matComp;
                     matComp.AssetPath = materialPath;
                     matComp.UseMaterialGraph = true;
-                    matComp.SurfaceType = StringToSurfaceType(builtinDoc->SurfaceType);
+                    matComp.SurfaceType = StringToSurfaceType(!builtinDoc->BlendMode.empty() ? std::string_view(builtinDoc->BlendMode) : std::string_view(builtinDoc->SurfaceType));
                     matComp.CullMode = StringToCullMode(builtinDoc->CullMode);
                     matComp.DepthWrite = builtinDoc->DepthWrite;
-                    matComp.RenderQueue = (matComp.SurfaceType == SurfaceType::Transparent) ? 3000
-                        : (matComp.SurfaceType == SurfaceType::Additive) ? 3100
-                        : (matComp.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
+                    matComp.SortPriority = builtinDoc->SortPriority;
+                    matComp.RenderQueue = IsTranslucentSurfaceType(matComp.SurfaceType)
+                        ? ((matComp.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
+                        : (matComp.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
                     matComp.SyncToRHI();
                     baseRec.UseMaterialGraph = true;
+                    baseRec.SortPriority = matComp.SortPriority;
                     baseRec.RHIMaterialAsset = matComp.RHIMaterialAsset;
                 } else {
                     const auto fmt = MaterialGraphSession::InspectMaterialAssetFile(resolvedMatPath);
@@ -190,15 +192,17 @@ namespace Kite::Detail::SceneExtract {
                         matComp.UseMaterialGraph = true;
                         MaterialGraphDocument doc;
                         if (MaterialGraph::Load(resolvedMatPath, doc)) {
-                            matComp.SurfaceType = StringToSurfaceType(doc.SurfaceType);
+                            matComp.SurfaceType = StringToSurfaceType(!doc.BlendMode.empty() ? std::string_view(doc.BlendMode) : std::string_view(doc.SurfaceType));
                             matComp.CullMode = StringToCullMode(doc.CullMode);
                             matComp.DepthWrite = doc.DepthWrite;
-                            matComp.RenderQueue = (matComp.SurfaceType == SurfaceType::Transparent) ? 3000
-                                : (matComp.SurfaceType == SurfaceType::Additive) ? 3100
-                                : (matComp.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
+                            matComp.SortPriority = doc.SortPriority;
+                            matComp.RenderQueue = IsTranslucentSurfaceType(matComp.SurfaceType)
+                                ? ((matComp.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
+                                : (matComp.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
                         }
                         matComp.SyncToRHI();
                         baseRec.UseMaterialGraph = true;
+                        baseRec.SortPriority = matComp.SortPriority;
                         baseRec.RHIMaterialAsset = matComp.RHIMaterialAsset;
                     } else if (fmt == MaterialAssetFormat::Instance) {
                         ResolvedMaterialInstance resolvedInstance;
@@ -207,12 +211,13 @@ namespace Kite::Detail::SceneExtract {
                             MaterialComponent matComp;
                             matComp.AssetPath = resolvedInstance.RootMasterPath;
                             matComp.UseMaterialGraph = true;
-                            matComp.SurfaceType = StringToSurfaceType(resolvedInstance.EffectiveMasterGraph.SurfaceType);
+                            matComp.SurfaceType = StringToSurfaceType(!resolvedInstance.EffectiveMasterGraph.BlendMode.empty() ? std::string_view(resolvedInstance.EffectiveMasterGraph.BlendMode) : std::string_view(resolvedInstance.EffectiveMasterGraph.SurfaceType));
                             matComp.CullMode = StringToCullMode(resolvedInstance.EffectiveMasterGraph.CullMode);
                             matComp.DepthWrite = resolvedInstance.EffectiveMasterGraph.DepthWrite;
-                            matComp.RenderQueue = (matComp.SurfaceType == SurfaceType::Transparent) ? 3000
-                                : (matComp.SurfaceType == SurfaceType::Additive) ? 3100
-                                : (matComp.SurfaceType == SurfaceType::Cutout) ? 2450 : 2000;
+                            matComp.SortPriority = resolvedInstance.EffectiveMasterGraph.SortPriority;
+                            matComp.RenderQueue = IsTranslucentSurfaceType(matComp.SurfaceType)
+                                ? ((matComp.SurfaceType == SurfaceType::Additive) ? 3100 : 3000)
+                                : (matComp.SurfaceType == SurfaceType::Cutout ? 2450 : 2000);
                             matComp.SyncToRHI();
                             baseRec.MaterialPath = resolvedInstance.HasLayerStack
                                 ? resolvedInstance.InstancePath
@@ -222,6 +227,7 @@ namespace Kite::Detail::SceneExtract {
                                 ? std::string{}
                                 : resolvedInstance.PermutationKey;
                             baseRec.UseMaterialGraph = true;
+                            baseRec.SortPriority = matComp.SortPriority;
                             baseRec.RHIMaterialAsset = matComp.RHIMaterialAsset;
                             for (const auto& [name, val] : resolvedInstance.EffectiveScalarOverrides) {
                                 RenderGraphOverride rgo;

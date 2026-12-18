@@ -201,10 +201,11 @@ namespace Kite::Passes {
         }
 
         ResolvedSurface baseSurface{};
-        baseSurface.Surface = StringToSurfaceType(gen.Program.SurfaceType);
-        baseSurface.RenderQueue = (baseSurface.Surface == SurfaceType::Transparent) ? 3000
-            : (baseSurface.Surface == SurfaceType::Additive) ? 3100
-            : (baseSurface.Surface == SurfaceType::Cutout) ? 2450 : 2000;
+        baseSurface.Surface = StringToSurfaceType(!gen.Program.BlendMode.empty() ? std::string_view(gen.Program.BlendMode) : std::string_view(gen.Program.SurfaceType));
+        baseSurface.SortPriority = gen.Program.SortPriority;
+        baseSurface.RenderQueue = IsTranslucentSurfaceType(baseSurface.Surface)
+            ? ((baseSurface.Surface == SurfaceType::Additive) ? 3100 : 3000)
+            : (baseSurface.Surface == SurfaceType::Cutout ? 2450 : 2000);
 
         EngineMaterialValues engineVals{};
         engineVals.Time = m_Frame->TimeSeconds;

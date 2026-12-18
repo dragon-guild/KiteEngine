@@ -468,8 +468,7 @@ namespace Kite {
                 uint32_t flags = kGPUInstanceFlagVisible | kGPUInstanceFlagHasLightChannelMask;
                 if (meshInst.CastsShadows &&
                     !matRec.UseCustomShader &&
-                    surf != SurfaceType::Transparent &&
-                    surf != SurfaceType::Additive) {
+                    !IsTranslucentSurfaceType(surf)) {
                     flags |= kGPUInstanceFlagCastsShadows;
                 }
                 if (meshInst.HasMotionHistory) flags |= kGPUInstanceFlagHasMotionHistory;
@@ -497,8 +496,7 @@ namespace Kite {
                     flags |= kGPUInstanceFlagArenaResident | kGPUInstanceFlagDeformedArena | kGPUInstanceFlagHasClusterDAG;
                     flags &= ~kGPUInstanceFlagHasMeshlets;
                     if (!matRec.UseCustomShader &&
-                        surf != SurfaceType::Transparent &&
-                        surf != SurfaceType::Additive) {
+                        !IsTranslucentSurfaceType(surf)) {
                         const uint32_t cullIdx = (cull == CullMode::Back)
                             ? 1u
                             : ((cull == CullMode::Front) ? 2u : 0u);
@@ -531,8 +529,7 @@ namespace Kite {
                     if (geo.HasMeshlets) flags |= kGPUInstanceFlagHasMeshlets;
                     if (geo.HierarchyByteSize > 0ull) flags |= kGPUInstanceFlagHasClusterDAG;
                     if (!matRec.UseCustomShader &&
-                        surf != SurfaceType::Transparent &&
-                        surf != SurfaceType::Additive) {
+                        !IsTranslucentSurfaceType(surf)) {
                         const uint32_t cullIdx = (cull == CullMode::Back)
                             ? 1u
                             : ((cull == CullMode::Front) ? 2u : 0u);
@@ -630,7 +627,7 @@ namespace Kite {
                              kGPUInstanceFlagHasClusterDAG |
                              kGPUInstanceFlagHasLightChannelMask;
             if (skin.CastsShadows && !isCustomNonGraph &&
-                surf != SurfaceType::Transparent && surf != SurfaceType::Additive) {
+                !IsTranslucentSurfaceType(surf)) {
                 flags |= kGPUInstanceFlagCastsShadows;
             }
             if (alloc.HasMotionHistory) flags |= kGPUInstanceFlagHasMotionHistory;

@@ -703,7 +703,7 @@ namespace Kite {
                            (surface == SurfaceType::Cutout && !allowDeformedCutout))) {
             return MaterialVisibilityEligibility::FallbackForwardSkeletal;
         }
-        if (surface == SurfaceType::Transparent || surface == SurfaceType::Additive) {
+        if (IsTranslucentSurfaceType(surface)) {
             return MaterialVisibilityEligibility::FallbackForwardTransparent;
         }
         if (isSubsurface) {

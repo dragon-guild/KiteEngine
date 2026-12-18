@@ -574,7 +574,15 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
     if (effectiveSurfaceType == 1u && alpha < 0.5) {
         discard;
     }
-    float3 normal = KiteEvaluateWorldNormalFromTBN(input.Normal, input.Tangent, surface.Normal);
+    if (effectiveSurfaceType == 4u) {
+        float3 modColor = lerp(float3(1.0, 1.0, 1.0), clamp(max(surface.BaseColor, 0.0) + max(surface.Emission, 0.0), 0.0, 65000.0), alpha);
+        return MakeForwardSurfaceEval(float4(modColor, 1.0), 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, modColor);
+    }
+    if (effectiveSurfaceType == 6u) {
+        return MakeForwardSurfaceEval(float4(0.0, 0.0, 0.0, alpha), 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    float3 faceGeomNormal = (!isFrontFace && effectiveSurfaceType >= 2u) ? -input.Normal : input.Normal;
+    float3 normal = KiteEvaluateWorldNormalFromTBN(faceGeomNormal, input.Tangent, surface.Normal);
     if (surface.ShadingModelID == 7u) {
         surface.IrisNormal = KiteEvaluateWorldNormalFromTBN(input.Normal, input.Tangent, surface.IrisNormal);
     } else if (surface.ShadingModelID == 8u) {
@@ -608,8 +616,8 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
     }
 #endif
     surface.Roughness = KiteApplyAnalyticalSpecularAA(ddx(normal), ddy(normal), surface.Roughness, surface.SpecularAAStrength);
-    normal = KiteEvaluateGrazingNormalSoftening(normal, input.Normal, view);
-    normal = KiteClampShadingNormalToView(normal, view, input.Normal);
+    normal = KiteEvaluateGrazingNormalSoftening(normal, faceGeomNormal, view);
+    normal = KiteClampShadingNormalToView(normal, view, faceGeomNormal);
     float3 tangent, bitangent;
     KiteBuildShadingBasis(normal, input.Tangent, tangent, bitangent);
     KiteRotateAnisotropicBasis(tangent, bitangent, surface.AnisotropyRotation);
@@ -638,7 +646,8 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
     lightInput.IsOpaqueSurface = (effectiveSurfaceType < 2u);
     lightInput.IsTransparent = (effectiveSurfaceType == 2u);
     lightInput.IsAdditive = (effectiveSurfaceType == 3u);
-    lightInput.ApplyForwardFog = (effectiveSurfaceType == 2u || effectiveSurfaceType == 3u || isSingleLayerWater);
+    lightInput.IsAlphaComposite = (effectiveSurfaceType == 5u);
+    lightInput.ApplyForwardFog = (effectiveSurfaceType == 2u || effectiveSurfaceType == 3u || effectiveSurfaceType == 5u || isSingleLayerWater);
     lightInput.HasRefractionBackdrop = hasRefractionBackground;
     lightInput.LegacyLuxThreshold = true;
     lightInput.LightChannelMask = 0xFFFFFFFFu;
@@ -1149,6 +1158,7 @@ float4 PSMainParticle(PSInput input) : SV_Target0 {
         lightInput.IsOpaqueSurface = (blendMode == 3u);
         lightInput.IsTransparent = (blendMode == 1u || blendMode == 4u || blendMode == 2u);
         lightInput.IsAdditive = (blendMode == 0u);
+        lightInput.IsAlphaComposite = false;
         lightInput.ApplyForwardFog = false;
         lightInput.HasRefractionBackdrop = false;
         lightInput.LegacyLuxThreshold = true;

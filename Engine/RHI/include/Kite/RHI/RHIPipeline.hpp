@@ -133,6 +133,43 @@ namespace Kite::RHI {
             desc.AlphaOp = nri::BlendOp::ADD;
             return desc;
         }
+
+        static RHIBlendAttachmentDesc Modulate() {
+            RHIBlendAttachmentDesc desc;
+            desc.BlendEnabled = true;
+            desc.SrcColor = nri::BlendFactor::DST_COLOR;
+            desc.DstColor = nri::BlendFactor::ZERO;
+            desc.ColorOp = nri::BlendOp::ADD;
+            desc.SrcAlpha = nri::BlendFactor::ZERO;
+            desc.DstAlpha = nri::BlendFactor::ONE;
+            desc.AlphaOp = nri::BlendOp::ADD;
+            return desc;
+        }
+
+        static RHIBlendAttachmentDesc AlphaHoldout() {
+            RHIBlendAttachmentDesc desc;
+            desc.BlendEnabled = true;
+            desc.SrcColor = nri::BlendFactor::ZERO;
+            desc.DstColor = nri::BlendFactor::ONE_MINUS_SRC_ALPHA;
+            desc.ColorOp = nri::BlendOp::ADD;
+            desc.SrcAlpha = nri::BlendFactor::ZERO;
+            desc.DstAlpha = nri::BlendFactor::ONE_MINUS_SRC_ALPHA;
+            desc.AlphaOp = nri::BlendOp::ADD;
+            return desc;
+        }
+
+        static RHIBlendAttachmentDesc ForSurfaceType(Kite::SurfaceType surfaceType) {
+            switch (surfaceType) {
+                case Kite::SurfaceType::Transparent:    return AlphaBlend();
+                case Kite::SurfaceType::Additive:       return Additive();
+                case Kite::SurfaceType::Modulate:       return Modulate();
+                case Kite::SurfaceType::AlphaComposite: return PremultipliedAlpha();
+                case Kite::SurfaceType::AlphaHoldout:   return AlphaHoldout();
+                case Kite::SurfaceType::Opaque:
+                case Kite::SurfaceType::Cutout:
+                default:                                return Opaque();
+            }
+        }
     };
 
     struct RHIInputAssemblyDesc {

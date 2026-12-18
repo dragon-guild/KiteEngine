@@ -599,22 +599,30 @@ namespace Kite::Passes {
                 for (size_t i = 0; i < resource.Sets.size(); ++i) {
                     if (!recorder.BindDescriptor(static_cast<uint32_t>(i), resource.Sets[i], nri::BindPoint::GRAPHICS)) return false;
                 }
-                commands.SetPipeline(item.PreparedPipeline);
                 if (item.UseBindlessMaterialGraph) {
                     CustomDrawResources::BindlessGraphPushConstants pushData{};
                     pushData.DrawMeta = glm::uvec4(item.BindlessInstanceRecordByteOffset, 0u, 0u, 0u);
                     commands.SetRootConstants(0u, &pushData, sizeof(pushData));
                     ioStreamedTransformBytes += sizeof(pushData);
                 }
-                if (item.IsSkinned) {
-                    item.SkinnedMesh->Bind(commands);
-                    item.SkinnedMesh->DrawSubmesh(commands, item.SubmeshIndex, 1u);
-                    ioDrawCallCount += 1u;
-                } else {
-                    item.Mesh->Bind(commands);
-                    item.Mesh->DrawLOD(commands, item.LODIndex);
-                    ioDrawCallCount += static_cast<uint32_t>(item.Mesh->GetSubmeshCount());
+                auto drawCustomGeometry = [&]() {
+                    if (item.IsSkinned) {
+                        item.SkinnedMesh->Bind(commands);
+                        item.SkinnedMesh->DrawSubmesh(commands, item.SubmeshIndex, 1u);
+                        ioDrawCallCount += 1u;
+                    } else {
+                        item.Mesh->Bind(commands);
+                        item.Mesh->DrawLOD(commands, item.LODIndex);
+                        ioDrawCallCount += static_cast<uint32_t>(item.Mesh->GetSubmeshCount());
+                    }
+                };
+                if (item.PreparedBackFacePipeline) {
+                    commands.SetPipeline(item.PreparedBackFacePipeline);
+                    drawCustomGeometry();
+                    if (!commands.IsRecording()) return false;
                 }
+                commands.SetPipeline(item.PreparedPipeline);
+                drawCustomGeometry();
                 if (!commands.IsRecording()) return false;
                 ++ioRenderedEntityCount;
                 tracker.Layout = customLayout.get();
@@ -648,10 +656,6 @@ namespace Kite::Passes {
                 tracker.SkinningSetBound = true;
             }
             const auto& resource = *ActiveMaterialDraws()[item.DrawResourceIndex];
-            if (tracker.Pipeline != item.PreparedPipeline) {
-                commands.SetPipeline(item.PreparedPipeline);
-                tracker.Pipeline = item.PreparedPipeline;
-            }
             if (tracker.MaterialCBV != resource.Constants.GetCBV()) {
                 commands.SetRootDescriptor(2, resource.Constants.GetCBV());
                 tracker.MaterialCBV = resource.Constants.GetCBV();
@@ -675,19 +679,37 @@ namespace Kite::Passes {
                     tracker.SkinnedMesh = item.SkinnedMesh.get();
                     tracker.Mesh = nullptr;
                 }
-                item.SkinnedMesh->DrawSubmesh(commands, item.SubmeshIndex, 1u);
-                if (!commands.IsRecording()) return false;
-                ioDrawCallCount += 1u;
             } else {
                 if (tracker.Mesh != item.Mesh.get()) {
                     item.Mesh->Bind(commands);
                     tracker.Mesh = item.Mesh.get();
                     tracker.SkinnedMesh = nullptr;
                 }
-                item.Mesh->DrawLOD(commands, item.LODIndex);
-                if (!commands.IsRecording()) return false;
-                ioDrawCallCount += static_cast<uint32_t>(item.Mesh->GetSubmeshCount());
             }
+            auto issueBuiltinDraw = [&]() -> bool {
+                if (item.IsSkinned) {
+                    item.SkinnedMesh->DrawSubmesh(commands, item.SubmeshIndex, 1u);
+                    if (!commands.IsRecording()) return false;
+                    ioDrawCallCount += 1u;
+                } else {
+                    item.Mesh->DrawLOD(commands, item.LODIndex);
+                    if (!commands.IsRecording()) return false;
+                    ioDrawCallCount += static_cast<uint32_t>(item.Mesh->GetSubmeshCount());
+                }
+                return true;
+            };
+            if (item.PreparedBackFacePipeline) {
+                if (tracker.Pipeline != item.PreparedBackFacePipeline) {
+                    commands.SetPipeline(item.PreparedBackFacePipeline);
+                    tracker.Pipeline = item.PreparedBackFacePipeline;
+                }
+                if (!issueBuiltinDraw()) return false;
+            }
+            if (tracker.Pipeline != item.PreparedPipeline) {
+                commands.SetPipeline(item.PreparedPipeline);
+                tracker.Pipeline = item.PreparedPipeline;
+            }
+            if (!issueBuiltinDraw()) return false;
             ++ioRenderedEntityCount;
         }
         return true;

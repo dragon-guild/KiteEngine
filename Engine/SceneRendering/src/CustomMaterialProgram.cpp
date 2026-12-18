@@ -142,13 +142,7 @@ namespace Kite {
                 : nri::CompareOp::GREATER);
         gfxDesc.DepthStencil.DepthStencilFormat = depthFormat;
 
-        if (surfaceType == Kite::SurfaceType::Transparent) {
-            gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::AlphaBlend() };
-        } else if (surfaceType == Kite::SurfaceType::Additive) {
-            gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::Additive() };
-        } else {
-            gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::Opaque() };
-        }
+        gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::ForSurfaceType(surfaceType) };
         gfxDesc.ColorAttachmentFormats = { colorFormat };
         if (reflectionTerms) {
             for (int i = 0; i < 2; ++i) {
