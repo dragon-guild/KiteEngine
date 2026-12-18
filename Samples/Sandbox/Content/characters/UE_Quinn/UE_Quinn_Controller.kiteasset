@@ -73,7 +73,7 @@ AnimatorController {
                 parameter: "anim-quinn-param-speed"
                 operator: "Greater"
                 operandType: "Float"
-                operand: 3.50
+                operand: 2.20
             }
         }
     }
@@ -113,7 +113,7 @@ AnimatorController {
                 parameter: "anim-quinn-param-speed"
                 operator: "Greater"
                 operandType: "Float"
-                operand: 3.50
+                operand: 2.20
             }
         }
     }
@@ -173,7 +173,7 @@ AnimatorController {
                 parameter: "anim-quinn-param-speed"
                 operator: "Less"
                 operandType: "Float"
-                operand: 3.10
+                operand: 1.80
             }
         }
     }
