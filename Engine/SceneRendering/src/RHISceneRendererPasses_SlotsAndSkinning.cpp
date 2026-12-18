@@ -4,6 +4,7 @@
 #include "Passes/ForwardOpaquePass.hpp"
 #include "Passes/EnvironmentCoordinator.hpp"
 #include "Passes/FroxelFogPass.hpp"
+#include "Passes/CustomDepthPass.hpp"
 #include "Passes/PostProcessPass.hpp"
 #include "Passes/VolumetricCloudPass.hpp"
 #include "Passes/SkyboxAndResolvePass.hpp"
@@ -618,6 +619,26 @@ namespace Kite {
             } else {
                 pp.SeparateTranslucencyTex = sepTex;
                 pp.SeparateTranslucencyRes = graph.Import("SeparateTranslucency", sepTex->GetNative());
+            }
+        }
+        if (pp.UseCustomDepth) {
+            RHITexture* cdTex = base.UseTransientIntermediates
+                ? pp.CustomDepthTex
+                : m_CustomDepthPass->EnsureFallbackDepthTarget(width, height);
+            RHITexture* csTex = base.UseTransientIntermediates
+                ? pp.CustomStencilTex
+                : m_CustomDepthPass->EnsureFallbackStencilTarget(width, height);
+            if (!cdTex || !cdTex->IsValid() || !cdTex->GetDSV() || !cdTex->GetSRV() ||
+                !csTex || !csTex->IsValid() || !csTex->GetRTV() || !csTex->GetSRV()) {
+                pp.UseCustomDepth = false;
+                pp.CustomDepthTex = nullptr;
+                pp.CustomStencilTex = nullptr;
+                viewCtx.Diagnostics().AddFallback("custom_depth_disabled: missing_target");
+            } else {
+                pp.CustomDepthTex = cdTex;
+                pp.CustomStencilTex = csTex;
+                pp.CustomDepthRes = graph.Import("CustomDepth", cdTex->GetNative());
+                pp.CustomStencilRes = graph.Import("CustomStencil", csTex->GetNative());
             }
         }
         if (pp.UseMotionBlur) {

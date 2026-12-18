@@ -771,4 +771,13 @@ namespace Kite {
         }
     }
 
+    struct CustomDepthFrameStats {
+        bool Active = false;
+        uint32_t TaggedMeshDraws = 0u;
+        uint32_t NaniteIndexedDraws = 0u;
+        uint32_t SkinnedDraws = 0u;
+        uint64_t AllocatedBytes = 0ull;
+        double PassCpuMs = 0.0;
+    };
+
 } // namespace Kite

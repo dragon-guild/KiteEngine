@@ -321,7 +321,10 @@ namespace Kite {
                             return true;
                         }),
                 MakeProperty<MeshInstance3D, &MeshInstance3D::CastRTShadows>("CastRTShadows", PropertyType::Bool),
-                MakeProperty<MeshInstance3D, &MeshInstance3D::VisibleInRTReflections>("VisibleInRTReflections", PropertyType::Bool)
+                MakeProperty<MeshInstance3D, &MeshInstance3D::VisibleInRTReflections>("VisibleInRTReflections", PropertyType::Bool),
+                MakeProperty<MeshInstance3D, &MeshInstance3D::RenderCustomDepth>("RenderCustomDepth", PropertyType::Bool),
+                MakeProperty<MeshInstance3D, &MeshInstance3D::CustomDepthStencilValue>("CustomDepthStencilValue", PropertyType::UInt32)
+                    .WithRange(0.0f, 255.0f, 1.0f)
             };
             RegisterWorldPartitionCodecs(codecs, std::move(desc));
         }
@@ -2149,6 +2152,9 @@ namespace Kite {
                         }),
                 MakeProperty<SkeletalMeshComponent, &SkeletalMeshComponent::CastRTShadows>("CastRTShadows", PropertyType::Bool),
                 MakeProperty<SkeletalMeshComponent, &SkeletalMeshComponent::VisibleInRTReflections>("VisibleInRTReflections", PropertyType::Bool),
+                MakeProperty<SkeletalMeshComponent, &SkeletalMeshComponent::RenderCustomDepth>("RenderCustomDepth", PropertyType::Bool),
+                MakeProperty<SkeletalMeshComponent, &SkeletalMeshComponent::CustomDepthStencilValue>("CustomDepthStencilValue", PropertyType::UInt32)
+                    .WithRange(0.0f, 255.0f, 1.0f),
                 MakeProperty<SkeletalMeshComponent, &SkeletalMeshComponent::Visible>("Visible", PropertyType::Bool),
                 MakeProperty<SkeletalMeshComponent, &SkeletalMeshComponent::ReceiveDecals>("ReceiveDecals", PropertyType::Bool),
                 MakeProperty<SkeletalMeshComponent, &SkeletalMeshComponent::DecalReceiverMask>("DecalReceiverMask", PropertyType::Bitmask),
@@ -2261,6 +2267,12 @@ namespace Kite {
                     << "\n";
                 out << "      CastRTShadows: " << (src->CastRTShadows ? "true" : "false") << "\n";
                 out << "      VisibleInRTReflections: " << (src->VisibleInRTReflections ? "true" : "false") << "\n";
+                if (src->RenderCustomDepth) {
+                    out << "      RenderCustomDepth: true\n";
+                }
+                if (src->CustomDepthStencilValue != 0u) {
+                    out << "      CustomDepthStencilValue: " << src->CustomDepthStencilValue << "\n";
+                }
                 out << "      Visible: " << (src->Visible ? "true" : "false") << "\n";
                 out << "      ReceiveDecals: " << (src->ReceiveDecals ? "true" : "false") << "\n";
                 out << "      DecalReceiverMask: " << src->DecalReceiverMask << "\n";

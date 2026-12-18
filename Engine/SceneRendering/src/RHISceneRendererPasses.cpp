@@ -152,6 +152,7 @@ namespace Kite {
         bs.VolumetricCloudPass = m_VolumetricCloudPass.get();
         bs.TransparentAndRefractionPass = m_TransparentAndRefractionPass.get();
         bs.SkyboxAndResolvePass = m_SkyboxAndResolvePass.get();
+        bs.CustomDepthPass = m_CustomDepthPass.get();
         bs.PostProcessPass = m_PostProcessPass.get();
         bs.ReflectionCapturePass = m_ReflectionCapturePass.get();
 

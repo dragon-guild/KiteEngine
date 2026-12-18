@@ -92,6 +92,7 @@ add_library(KiteSceneRendering OBJECT
     src/Passes/SceneDrawListBuilder_FinalizeAndDraw.cpp
     src/Passes/GeometrySurfacePass.cpp
     src/Passes/GeometrySurfacePass_MotionAndReactive.cpp
+    src/Passes/CustomDepthPass.cpp
     src/RHILocalShadows.cpp
     src/RHIShadowDepthAtlas.cpp
     src/RHICascadedShadows.cpp

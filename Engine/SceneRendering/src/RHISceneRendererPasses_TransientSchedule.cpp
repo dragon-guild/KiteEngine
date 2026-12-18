@@ -423,6 +423,13 @@ namespace Kite {
             });
         }
 
+        if (pp.UseCustomDepth && tp.ResCustomDepth != kInvalidTRes && tp.ResCustomStencil != kInvalidTRes) {
+            addSeqPass("CustomDepth", {
+                { tp.ResCustomDepth, TUsage::DepthAttachment, TAccess::Write, TLoad::Clear },
+                { tp.ResCustomStencil, TUsage::ColorAttachment, TAccess::Write, TLoad::Clear }
+            });
+        }
+
         if (water.UseWater && water.UseUnderwater && tp.ResOpaqueColor != kInvalidTRes) {
             addSeqPass("UnderwaterCopy", { { tp.ResOpaqueColor, TUsage::CopyDest, TAccess::Write, TLoad::None } });
             std::vector<TGraph::Use> uwUses{
@@ -536,6 +543,13 @@ namespace Kite {
             addSeqPass("FXAA", { { tp.ResFXAA, TUsage::ShaderResource, TAccess::Read } });
         }
 
+        if (pp.UseCustomDepth && tp.ResCustomDepth != kInvalidTRes && tp.ResCustomStencil != kInvalidTRes) {
+            addSeqPass("CustomDepthPostRead", {
+                { tp.ResCustomDepth, TUsage::ShaderResource, TAccess::Read },
+                { tp.ResCustomStencil, TUsage::ShaderResource, TAccess::Read }
+            });
+        }
+
         if (tp.AnyDeclared) {
             TGraph::Plan transientPlan;
             std::string transientCompileError;
@@ -555,6 +569,7 @@ namespace Kite {
             mixFlag(water.UseWater, 21); mixFlag(base.TransparentNeedsRefraction, 22);
             mixFlag(base.NeedsTransientScreenNormal, 23); mixFlag(vis.UsePostOpaqueSurfaceNormal, 48);
             mixFlag(pp.UseSeparateTranslucency, 49);
+            if (pp.UseCustomDepth) sig ^= 0x9e3779b97f4a7c15ull;
             sig ^= static_cast<uint64_t>(s.inputs.sceneTargetFormat) << 24;
             sig ^= static_cast<uint64_t>(m_CurrentColorFormat) << 32;
             sig ^= static_cast<uint64_t>(m_CurrentDepthFormat) << 40;

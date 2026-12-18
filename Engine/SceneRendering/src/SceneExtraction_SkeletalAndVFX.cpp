@@ -111,6 +111,8 @@ namespace Kite::Detail::SceneExtract {
             skin.RTParticipation = mesh.RTParticipation;
             skin.CastRTShadows = mesh.CastRTShadows;
             skin.VisibleInRTReflections = mesh.VisibleInRTReflections;
+            skin.RenderCustomDepth = mesh.RenderCustomDepth;
+            skin.CustomDepthStencilValue = std::min<uint32_t>(mesh.CustomDepthStencilValue, 255u);
             const uint32_t entityLayerBit = 1u << (GetEntityLayerIndex(registry, entity) & 31u);
             skin.DecalReceiverMask = mesh.ReceiveDecals ? (mesh.DecalReceiverMask & entityLayerBit) : 0u;
             skin.LightChannelMask = mesh.LightChannelMask;

@@ -18,6 +18,7 @@
 #include "Passes/GeometrySurfacePass.hpp"
 #include "Passes/HiZGenerationPass.hpp"
 #include "Passes/PlanarReflectionPass.hpp"
+#include "Passes/CustomDepthPass.hpp"
 #include "Passes/PostProcessPass.hpp"
 #include "Passes/RayTracedReflectionPass.hpp"
 #include "Passes/RayTracedShadowPass.hpp"
@@ -895,6 +896,21 @@ namespace Kite {
         pp.UseSeparateTranslucency = pp.UseDOF && pp.HasAfterDOFTranslucency &&
             base.AllowCaptureTransparent && m_PostProcessPass &&
             m_PostProcessPass->IsSeparateTranslucencyReady();
+        uint32_t taggedCustomDepth = 0u;
+        for (const auto& inst : world.Meshes) {
+            if (inst.RenderCustomDepth) {
+                ++taggedCustomDepth;
+            }
+        }
+        for (const auto& skin : world.Skins) {
+            if (skin.Visible && skin.RenderCustomDepth) {
+                ++taggedCustomDepth;
+            }
+        }
+        pp.CustomDepthTaggedCount = taggedCustomDepth;
+        pp.UseCustomDepth = (taggedCustomDepth > 0u) &&
+            !base.CaptureActive && !base.PlanarActive &&
+            m_CustomDepthPass && m_CustomDepthPass->IsInitialized();
         pp.UseMotionBlur = settings.EnableMotionBlur && base.UseToneMap &&
             base.SampleCount == 1 && !base.CaptureActive && !base.PlanarActive &&
             inputs.sceneDepthTexture && inputs.sceneDepthDSV &&

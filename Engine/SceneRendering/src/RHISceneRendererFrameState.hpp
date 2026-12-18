@@ -54,6 +54,7 @@ namespace Kite {
         class PhysicalAtmospherePass;
         class VolumetricCloudPass;
         class PlanarReflectionPass;
+        class CustomDepthPass;
         class PostProcessPass;
         class ReflectionCapturePass;
         class RayTracedShadowPass;
@@ -115,6 +116,7 @@ namespace Kite {
         Passes::VolumetricCloudPass* VolumetricCloudPass = nullptr;
         Passes::TransparentAndRefractionPass* TransparentAndRefractionPass = nullptr;
         Passes::SkyboxAndResolvePass* SkyboxAndResolvePass = nullptr;
+        Passes::CustomDepthPass* CustomDepthPass = nullptr;
         Passes::PostProcessPass* PostProcessPass = nullptr;
         Passes::ReflectionCapturePass* ReflectionCapturePass = nullptr;
 

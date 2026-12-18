@@ -86,6 +86,7 @@ namespace Kite {
         class TerrainHeightfieldPass;
         class TerrainRVTBakePass;
         class TerrainShadowPass;
+        class CustomDepthPass;
         class PostProcessPass;
         class ReflectionCapturePass;
         class DDGIPass;
@@ -475,6 +476,9 @@ namespace Kite {
         KITE_API uint64_t GetLastProductViewKeyForTest() const { return m_LastViewKey; }
         KITE_API uint32_t GetForwardPoolAllocatedSetsTotalForTest() const;
         KITE_API const RHI::RHITexture* GetLastOpaqueSceneNormalTexture() const;
+        KITE_API const RHI::RHITexture* GetLastCustomDepthTexture() const;
+        KITE_API const RHI::RHITexture* GetLastCustomStencilTexture() const;
+        KITE_API CustomDepthFrameStats GetLastCustomDepthStats() const;
         KITE_API Passes::RayTracedShadowPass* GetRayTracedShadowPass() const { return m_RayTracedShadowPass.get(); }
         KITE_API Passes::RayTracedReflectionPass* GetRayTracedReflectionPass() const { return m_RayTracedReflectionPass.get(); }
         SkyboxComponent& GetSkyboxParameters();
@@ -782,6 +786,9 @@ namespace Kite {
         uint32_t m_LastDecalDispatchWidth = 0u;
         uint32_t m_LastDecalDispatchHeight = 0u;
         const RHI::RHITexture* m_LastOpaqueSceneNormal = nullptr;
+        const RHI::RHITexture* m_LastCustomDepthTexture = nullptr;
+        const RHI::RHITexture* m_LastCustomStencilTexture = nullptr;
+        CustomDepthFrameStats m_LastCustomDepthStats{};
         RenderTransientCache m_TransientCache;
         RenderTransientBorrowScope m_TransientScope;
         std::array<uint64_t, static_cast<size_t>(RenderViewKind::Count)> m_TransientGenerationByView{};
@@ -812,6 +819,7 @@ namespace Kite {
         std::unique_ptr<Passes::TerrainRVTBakePass> m_TerrainRVTBakePass;
         std::unique_ptr<Passes::TerrainShadowPass> m_TerrainShadowPass;
         std::unique_ptr<Passes::DDGIPass> m_DDGIPass;
+        std::unique_ptr<Passes::CustomDepthPass> m_CustomDepthPass;
         std::unique_ptr<Passes::PostProcessPass> m_PostProcessPass;
         std::unique_ptr<Passes::ShadowPass> m_ShadowPass;
         std::unique_ptr<Passes::SceneDrawListBuilder> m_DrawListBuilder;

@@ -946,6 +946,8 @@ namespace Kite {
             rmi.RTParticipation = mc.RTParticipation;
             rmi.CastRTShadows = mc.CastRTShadows;
             rmi.VisibleInRTReflections = mc.VisibleInRTReflections;
+            rmi.RenderCustomDepth = mc.RenderCustomDepth;
+            rmi.CustomDepthStencilValue = std::min<uint32_t>(mc.CustomDepthStencilValue, 255u);
             if (const auto* customDataComp = registry.try_get<MaterialCustomDataComponent>(entity)) {
                 for (uint32_t ci = 0u; ci < 8u; ++ci) {
                     rmi.CustomData[ci] = customDataComp->Get(ci);

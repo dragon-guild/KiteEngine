@@ -1,5 +1,6 @@
 #include "RHISceneRendererPasses.hpp"
 #include "Passes/CaptureCoordinator.hpp"
+#include "Passes/CustomDepthPass.hpp"
 #include "Passes/DDGIPass.hpp"
 #include "Passes/DecalBufferPass.hpp"
 #include "Passes/EnvironmentCoordinator.hpp"
@@ -142,6 +143,27 @@ namespace Kite {
         m_LastDecalDispatchWidth = vis.UseDecals ? base.Width : 0u;
         m_LastDecalDispatchHeight = vis.UseDecals ? base.Height : 0u;
         m_LastOpaqueSceneNormal = vis.UseSurfaceNormal ? m_OpaqueSceneNormal : nullptr;
+        if (pp.UseCustomDepth && m_CustomDepthPass) {
+            m_LastCustomDepthTexture = pp.CustomDepthTex;
+            m_LastCustomStencilTexture = pp.CustomStencilTex;
+            m_LastCustomDepthStats = m_CustomDepthPass->GetLastStats();
+            uint64_t allocatedBytes = 0ull;
+            if (m_LastCustomDepthTexture && m_LastCustomDepthTexture->IsValid()) {
+                allocatedBytes += static_cast<uint64_t>(base.Width) * static_cast<uint64_t>(base.Height) * 4ull;
+            }
+            if (m_LastCustomStencilTexture && m_LastCustomStencilTexture->IsValid()) {
+                allocatedBytes += static_cast<uint64_t>(base.Width) * static_cast<uint64_t>(base.Height) * 1ull;
+            }
+            m_LastCustomDepthStats.AllocatedBytes = allocatedBytes;
+        } else {
+            m_LastCustomDepthTexture = nullptr;
+            m_LastCustomStencilTexture = nullptr;
+            m_LastCustomDepthStats = {};
+            if (m_CustomDepthPass) {
+                m_CustomDepthPass->ClearFrameInputs();
+                m_CustomDepthPass->ResetLastStats();
+            }
+        }
         m_EnvironmentCoordinator->StampCompletion(frameCompletion);
         m_ForwardOpaquePass->MarkFrameSubmitted(frameCompletion);
         if (m_DecalBufferPass && (vis.UseDecals || vis.NeedDecalZeroClear)) {

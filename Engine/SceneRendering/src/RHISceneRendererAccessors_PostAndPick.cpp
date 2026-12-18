@@ -199,6 +199,18 @@ namespace Kite {
         return m_LastOpaqueSceneNormal;
     }
 
+    const RHI::RHITexture* RHISceneRenderer::GetLastCustomDepthTexture() const {
+        return m_LastCustomDepthTexture;
+    }
+
+    const RHI::RHITexture* RHISceneRenderer::GetLastCustomStencilTexture() const {
+        return m_LastCustomStencilTexture;
+    }
+
+    CustomDepthFrameStats RHISceneRenderer::GetLastCustomDepthStats() const {
+        return m_LastCustomDepthStats;
+    }
+
     nri::Pipeline* RHISceneRenderer::GetSkyboxPipeline() const {
         return m_SkyboxAndResolvePass->GetSkyboxPipeline();
     }

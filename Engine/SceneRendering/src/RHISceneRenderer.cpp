@@ -27,6 +27,7 @@
 #include "Passes/HiZGenerationPass.hpp"
 #include "Passes/PassShaderUtils.hpp"
 #include "Passes/PlanarReflectionPass.hpp"
+#include "Passes/CustomDepthPass.hpp"
 #include "Passes/PostProcessPass.hpp"
 #include "Passes/RayTracedShadowPass.hpp"
 #include "Passes/RayTracedReflectionPass.hpp"
@@ -166,6 +167,7 @@ namespace Kite {
           m_PhysicalAtmospherePass(std::make_unique<Passes::PhysicalAtmospherePass>()),
           m_VolumetricCloudPass(std::make_unique<Passes::VolumetricCloudPass>()),
           m_DDGIPass(std::make_unique<Passes::DDGIPass>()),
+          m_CustomDepthPass(std::make_unique<Passes::CustomDepthPass>()),
           m_PostProcessPass(std::make_unique<Passes::PostProcessPass>()),
           m_ShadowPass(std::make_unique<Passes::ShadowPass>()),
           m_DrawListBuilder(std::make_unique<Passes::SceneDrawListBuilder>()),
@@ -346,6 +348,10 @@ namespace Kite {
             return false;
         }
 
+        if (!m_CustomDepthPass->Init(device)) {
+            Shutdown();
+            return false;
+        }
         if (!m_PostProcessPass->Init(device)) {
             Shutdown();
             return false;
@@ -611,6 +617,7 @@ namespace Kite {
             m_WaterSimulationPass.reset();
         }
 
+        if (m_CustomDepthPass) m_CustomDepthPass->Shutdown();
         if (m_PostProcessPass) m_PostProcessPass->Shutdown();
         m_IntermediateFXAATarget = nullptr;
 
@@ -711,6 +718,9 @@ namespace Kite {
         m_SimulateBindlessTierZeroForTest = false;
         m_ForceVSMHWIndexedFallbackForTest = false;
         m_LastOpaqueSceneNormal = nullptr;
+        m_LastCustomDepthTexture = nullptr;
+        m_LastCustomStencilTexture = nullptr;
+        m_LastCustomDepthStats = {};
         m_LastFullResCopyCount = 0;
         m_MaterialTextures.Clear();
         m_LightTextures.Shutdown();
@@ -1042,6 +1052,10 @@ namespace Kite {
         if (flags.PostProcess && m_RTDebugViewPass) {
             m_RTDebugViewPass->Shutdown();
             if (!m_RTDebugViewPass->Init(*m_Device)) return false;
+        }
+        if (flags.PostProcess && m_CustomDepthPass) {
+            m_CustomDepthPass->Shutdown();
+            if (!m_CustomDepthPass->Init(*m_Device)) return false;
         }
         if (flags.PostProcess && m_PostProcessPass) {
             m_PostProcessPass->Shutdown();

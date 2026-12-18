@@ -46,6 +46,8 @@ namespace Kite {
         RTParticipationMode RTParticipation = RTParticipationMode::Default;
         bool CastRTShadows = true;
         bool VisibleInRTReflections = true;
+        bool RenderCustomDepth = false;
+        uint32_t CustomDepthStencilValue = 0u;
         float MaxDrawDistance = 0.0f;
         float MinScreenSizePx = 0.0f;
         uint32_t WorldPartitionLayer = 0;

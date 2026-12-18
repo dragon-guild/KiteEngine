@@ -28,7 +28,8 @@ namespace Kite {
             using Usage = RHI::RHITextureUsage;
             uint32_t bytesPerTexel = 0;
             switch (desc.Format) {
-                case Format::R8_UNORM: bytesPerTexel = 1; break;
+                case Format::R8_UNORM:
+                case Format::R8_UINT: bytesPerTexel = 1; break;
                 case Format::R16_UNORM: bytesPerTexel = 2; break;
                 case Format::RGBA8_UNORM: case Format::RGBA8_SRGB: case Format::BGRA8_UNORM:
                 case Format::RG16_FLOAT:

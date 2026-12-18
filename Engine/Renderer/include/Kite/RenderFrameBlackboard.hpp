@@ -536,6 +536,13 @@ namespace Kite {
         RenderGraph::Resource MotionBlurDepthRes = UINT32_MAX;
         RHI::RHITexture* MotionBlurOutputTex = nullptr;
         RenderGraph::Resource MotionBlurOutputRes = UINT32_MAX;
+
+        bool UseCustomDepth = false;
+        uint32_t CustomDepthTaggedCount = 0u;
+        RHI::RHITexture* CustomDepthTex = nullptr;
+        RHI::RHITexture* CustomStencilTex = nullptr;
+        RenderGraph::Resource CustomDepthRes = UINT32_MAX;
+        RenderGraph::Resource CustomStencilRes = UINT32_MAX;
     };
     static_assert(std::is_trivially_destructible_v<BlackboardPostProcess>,
                   "BlackboardPostProcess must remain trivially destructible");
@@ -716,15 +723,19 @@ namespace Kite {
         RenderTransientGraph::Resource ResDOFColor = UINT32_MAX;
         RenderTransientGraph::Resource ResSeparateTranslucency = UINT32_MAX;
         RenderTransientGraph::Resource ResMotionBlurColor = UINT32_MAX;
+        RenderTransientGraph::Resource ResCustomDepth = UINT32_MAX;
+        RenderTransientGraph::Resource ResCustomStencil = UINT32_MAX;
 
         RenderTransientGraph::Resource AddTexture(std::string_view name,
                                                   RHI::RHITextureDesc desc,
                                                   bool allowAlias = true) {
             if (!Graph) return UINT32_MAX;
             const uint64_t bpp =
-                (desc.Format == RHI::RHITextureFormat::RGBA16_FLOAT || desc.Format == RHI::RHITextureFormat::R64_UINT)
-                    ? 8ull
-                    : (desc.Format == RHI::RHITextureFormat::RGBA32_FLOAT ? 16ull : 4ull);
+                (desc.Format == RHI::RHITextureFormat::R8_UNORM || desc.Format == RHI::RHITextureFormat::R8_UINT)
+                    ? 1ull
+                    : (desc.Format == RHI::RHITextureFormat::RGBA16_FLOAT || desc.Format == RHI::RHITextureFormat::R64_UINT)
+                        ? 8ull
+                        : (desc.Format == RHI::RHITextureFormat::RGBA32_FLOAT ? 16ull : 4ull);
             const uint64_t estBytes =
                 static_cast<uint64_t>((std::max)(desc.Width, 1u)) *
                 static_cast<uint64_t>((std::max)(desc.Height, 1u)) * bpp;

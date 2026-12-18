@@ -37,6 +37,8 @@ namespace Kite {
         bool CastShadows = true;
         bool CastRTShadows = true;
         bool VisibleInRTReflections = true;
+        bool RenderCustomDepth = false;
+        uint32_t CustomDepthStencilValue = 0u;
         RTParticipationMode RTParticipation = RTParticipationMode::Default;
         bool Visible = true;
         bool ReceiveDecals = true;

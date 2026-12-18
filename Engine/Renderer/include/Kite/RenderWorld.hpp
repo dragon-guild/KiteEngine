@@ -237,6 +237,8 @@ namespace Kite {
         HLODParticipationMode HLODParticipation = HLODParticipationMode::Include;
         uint32_t CandidateViewMask = UINT32_MAX;
         bool Selected = false;
+        bool RenderCustomDepth = false;
+        uint32_t CustomDepthStencilValue = 0u;
         bool IsHLODProxy = false;
         bool DisableHiZInstanceCull = false;
         bool DisableShadowDistanceCull = false;
@@ -652,6 +654,8 @@ namespace Kite {
         RTParticipationMode RTParticipation = RTParticipationMode::Default;
         bool CastRTShadows = true;
         bool VisibleInRTReflections = true;
+        bool RenderCustomDepth = false;
+        uint32_t CustomDepthStencilValue = 0u;
         bool Selected = false;
         bool Visible = true;
         bool EnableNaniteDeformation = false;

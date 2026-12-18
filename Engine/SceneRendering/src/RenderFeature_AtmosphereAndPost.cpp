@@ -7,6 +7,7 @@
 #include "Passes/PhysicalAtmospherePass.hpp"
 #include "Passes/VolumetricCloudPass.hpp"
 #include "Passes/GeometrySurfacePass.hpp"
+#include "Passes/CustomDepthPass.hpp"
 #include "Passes/PostProcessPass.hpp"
 #include "Passes/RTDebugViewPass.hpp"
 #include "Passes/RayTracedShadowPass.hpp"
@@ -82,6 +83,21 @@ namespace Kite {
                         tp->OutputWidth, tp->OutputHeight, tp->DisplayColorFormat, "Transient_FXAA");
                     tp->ResFXAA = tp->AddTexture("FXAA", std::move(desc));
                 }
+                if (pp->UseCustomDepth) {
+                    auto cdDesc = RHI::RHITextureDesc::DepthStencil2D(
+                        tp->Width, tp->Height, RHI::RHITextureFormat::D32_FLOAT, "Transient_CustomDepth");
+                    cdDesc.Usage = RHI::RHITextureUsage::DepthStencil |
+                                   RHI::RHITextureUsage::ShaderResource |
+                                   RHI::RHITextureUsage::CopySource;
+                    tp->ResCustomDepth = tp->AddTexture("CustomDepth", std::move(cdDesc), true);
+
+                    auto csDesc = RHI::RHITextureDesc::RenderTarget2D(
+                        tp->Width, tp->Height, RHI::RHITextureFormat::R8_UINT, "Transient_CustomStencil");
+                    csDesc.Usage = RHI::RHITextureUsage::ColorAttachment |
+                                   RHI::RHITextureUsage::ShaderResource |
+                                   RHI::RHITextureUsage::CopySource;
+                    tp->ResCustomStencil = tp->AddTexture("CustomStencil", std::move(csDesc), false);
+                }
             }
             void BindRealizedTransients(RenderFeatureContext& ctx) override {
                 if (!ctx.Blackboard) return;
@@ -93,6 +109,8 @@ namespace Kite {
                 if (tp->ResDOFColor != UINT32_MAX) pp->DOFOutputTex = tp->Scope->GetTexture(tp->ResDOFColor);
                 if (tp->ResSeparateTranslucency != UINT32_MAX) pp->SeparateTranslucencyTex = tp->Scope->GetTexture(tp->ResSeparateTranslucency);
                 if (tp->ResMotionBlurColor != UINT32_MAX) pp->MotionBlurOutputTex = tp->Scope->GetTexture(tp->ResMotionBlurColor);
+                if (tp->ResCustomDepth != UINT32_MAX) pp->CustomDepthTex = tp->Scope->GetTexture(tp->ResCustomDepth);
+                if (tp->ResCustomStencil != UINT32_MAX) pp->CustomStencilTex = tp->Scope->GetTexture(tp->ResCustomStencil);
                 if (tp->ResFXAA != UINT32_MAX) base->IntermediateFXAATex = tp->Scope->GetTexture(tp->ResFXAA);
                 for (uint32_t level = 0; level < 6u; ++level) {
                     if (tp->ResBloomLevels[level] != UINT32_MAX) {
@@ -221,6 +239,26 @@ namespace Kite {
                         useAerial ? atmo->AerialTransmittanceLUT : nullptr,
                         useCloudShadow ? atmo->CloudShadowMapTex : nullptr
                     });
+                }
+                if (bs->CustomDepthPass) {
+                    if (pp->UseCustomDepth && pp->CustomDepthTex && pp->CustomStencilTex &&
+                        pp->CustomDepthRes != UINT32_MAX && pp->CustomStencilRes != UINT32_MAX) {
+                        Passes::CustomDepthFrameBinding cdBinding{};
+                        cdBinding.Resources.UseCustomDepth = true;
+                        cdBinding.Resources.CustomDepth = pp->CustomDepthRes;
+                        cdBinding.Resources.CustomStencil = pp->CustomStencilRes;
+                        cdBinding.World = ctx.World;
+                        cdBinding.CustomDepthTexture = pp->CustomDepthTex;
+                        cdBinding.CustomStencilTexture = pp->CustomStencilTex;
+                        cdBinding.ViewProjectionZO = bs->ViewProjZO;
+                        cdBinding.Viewport = bs->ViewportPixelRect;
+                        cdBinding.ReverseWinding = base->ReverseWinding;
+                        cdBinding.DrawCallCount = bs->LastDrawCallCount;
+                        bs->CustomDepthPass->SetFrameInputs(cdBinding);
+                    } else {
+                        bs->CustomDepthPass->ClearFrameInputs();
+                        bs->CustomDepthPass->ResetLastStats();
+                    }
                 }
                 if (bs->TransparentAndRefractionPass) {
                     bs->TransparentAndRefractionPass->SetFrameInputs({
@@ -432,6 +470,7 @@ namespace Kite {
                                      RenderFeatureContext& ctx,
                                      RenderPassScheduler& scheduler) override {
                 auto* bs = ctx.Blackboard ? ctx.Blackboard->Find<BlackboardSceneBindings>() : nullptr;
+                const auto* pp = ctx.Blackboard ? ctx.Blackboard->Find<BlackboardPostProcess>() : nullptr;
                 if (!bs) return;
 
                 switch (phase) {
@@ -452,6 +491,9 @@ namespace Kite {
                         }
                         break;
                     case RenderFrameSchedulePhase::TransparentAndRefraction:
+                        if (bs->CustomDepthPass && pp && pp->UseCustomDepth) {
+                            AddPass(scheduler, *bs, *bs->CustomDepthPass);
+                        }
                         if (bs->TransparentAndRefractionPass) {
                             AddPass(scheduler, *bs, *bs->TransparentAndRefractionPass);
                         }
