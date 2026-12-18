@@ -83,8 +83,9 @@ namespace Kite::Passes {
                                      MaterialTextureCache& textures,
                                      std::string* outDiagnostic,
                                      const ShadowSkinningInputs* skinning,
-                                     const ShadowGPUIndirectInputs* gpuIndirect) {
-        if (!m_CascadedShadows.Prepare(world, camera, settings, textures, skinning, gpuIndirect)) {
+                                     const ShadowGPUIndirectInputs* gpuIndirect,
+                                     bool skipDirectionalCSM) {
+        if (!m_CascadedShadows.Prepare(world, camera, settings, textures, skinning, gpuIndirect, skipDirectionalCSM)) {
             if (outDiagnostic) *outDiagnostic = m_CascadedShadows.GetDiagnostic();
             return false;
         }

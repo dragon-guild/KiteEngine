@@ -32,7 +32,8 @@ namespace Kite {
         void Shutdown();
         bool Prepare(const RenderWorld&, const PerspectiveCamera&, const SceneRenderSettings&, MaterialTextureCache&,
                      const ShadowSkinningInputs* skinning = nullptr,
-                     const ShadowGPUIndirectInputs* gpuIndirect = nullptr);
+                     const ShadowGPUIndirectInputs* gpuIndirect = nullptr,
+                     bool skipDirectionalCSM = false);
         bool DeclareCullPass(RenderGraph& graph, std::string_view pass) const { return m_Depth.DeclareCullPass(graph, pass); }
         bool RecordCull(RHI::RHICommandBuffer& commands) { return m_Depth.RecordCull(commands); }
         bool Record(RHI::RHICommandBuffer&);

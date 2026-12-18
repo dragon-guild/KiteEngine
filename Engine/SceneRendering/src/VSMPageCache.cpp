@@ -606,8 +606,13 @@ namespace Kite {
         for (size_t i = 0u; i < world.Skins.size(); ++i) {
             const auto& skin = world.Skins[i];
             const uint64_t key = MakeSkinCasterKey(skin, i);
+            const auto defIt = m_DeformedBoundsByKey.find(key);
+            const bool isVSMCaster = (defIt != m_DeformedBoundsByKey.end()) || skin.EnableNaniteDeformation;
+            if (!isVSMCaster) {
+                continue;
+            }
             VSMTrackedCasterBounds bounds{};
-            if (const auto defIt = m_DeformedBoundsByKey.find(key); defIt != m_DeformedBoundsByKey.end()) {
+            if (defIt != m_DeformedBoundsByKey.end()) {
                 bounds.WorldMin = defIt->second.Min;
                 bounds.WorldMax = defIt->second.Max;
             } else if (skin.HasValidBounds) {
@@ -638,8 +643,19 @@ namespace Kite {
             if (skin.NativeView && skin.NativeView->IsValid()) {
                 bounds.GeometryFingerprint = HashMix64(bounds.GeometryFingerprint, skin.NativeView->GetVertexHandle().Generation);
             }
-            // Animated skeletal rigs invalidate overlapping tiles cleanly whenever pose/transform updates.
-            bounds.IsDynamic = !skin.CurrPalette.empty() || skin.HasMotionHistory || (bounds.MaxWPOExtent > 0.0f);
+            auto hashQuantizedVec4 = [&](const glm::vec4& v) {
+                for (int c = 0; c < 4; ++c) {
+                    const int32_t q = std::isfinite(v[c]) ? static_cast<int32_t>(std::lround(v[c] * 1000.0f)) : 0;
+                    bounds.GeometryFingerprint = HashMix64(bounds.GeometryFingerprint, static_cast<uint64_t>(static_cast<uint32_t>(q)));
+                }
+            };
+            for (const auto& mat : skin.CurrPalette) {
+                hashQuantizedVec4(mat.Row0);
+                hashQuantizedVec4(mat.Row1);
+                hashQuantizedVec4(mat.Row2);
+            }
+            // Invalidate VSM tiles on actual pose/bounds/transform changes rather than forcing dynamic invalidation while idle.
+            bounds.IsDynamic = (bounds.MaxWPOExtent > 0.0f);
             recordAndDiffCaster(
                 key,
                 bounds,

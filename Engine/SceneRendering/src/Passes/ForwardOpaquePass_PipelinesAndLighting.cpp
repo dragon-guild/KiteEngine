@@ -315,10 +315,14 @@ namespace Kite::Passes {
             shadowGPUIndirect.EnableGPUIndirect = true;
             shadowGPUIndirectPtr = &shadowGPUIndirect;
         }
+        const bool vsmHandlesDirectional =
+            fs.UseVSM && fs.ActiveVSMManager != nullptr &&
+            fs.ActiveVSMManager->IsInitialized() &&
+            fs.ActiveVSMManager->GetPhysicalPagePoolTexture().IsValid();
         std::string shadowDiag;
         if (!m_Owner->m_ShadowPass->PrepareShadowMaps(
                 *context.World, *context.Camera, *context.Settings, *m_Binding->MaterialTextures, &shadowDiag,
-                shadowSkinningPtr, shadowGPUIndirectPtr)) {
+                shadowSkinningPtr, shadowGPUIndirectPtr, vsmHandlesDirectional)) {
             return RenderPassResult::Failed(shadowDiag);
         }
         return {};
@@ -346,10 +350,17 @@ namespace Kite::Passes {
         const auto& settings = *context.Settings;
         auto& viewCtx = *context.View;
 
+        const bool vsmHandlesDirectional =
+            fs.UseVSM && fs.ActiveVSMManager != nullptr &&
+            fs.ActiveVSMManager->IsInitialized() &&
+            fs.ActiveVSMManager->GetPhysicalPagePoolTexture().IsValid();
+        const bool csmActive = shadowPass.GetCascadedShadows().IsActive();
         const ShadowPublication shadowPublication{
-            shadowPass.GetCascadedShadows().IsActive(),
+            csmActive || vsmHandlesDirectional,
             shadowPass.GetLocalShadows().IsActive(),
-            fs.Shadows.SampledCascadeAtlas ? fs.Shadows.SampledCascadeAtlas->GetHandle() : RHIResourceHandle{},
+            csmActive
+                ? (fs.Shadows.SampledCascadeAtlas ? fs.Shadows.SampledCascadeAtlas->GetHandle() : RHIResourceHandle{})
+                : (vsmHandlesDirectional ? fs.ActiveVSMManager->GetPhysicalPagePoolTexture().GetHandle() : RHIResourceHandle{}),
             fs.Shadows.SampledLocalAtlas ? fs.Shadows.SampledLocalAtlas->GetHandle() : RHIResourceHandle{}};
         const LightProfileResolver lightProfileResolver{
             [](void* u, const std::string& p) { return static_cast<LightTextureCache*>(u)->ResolveIESFile(p); },

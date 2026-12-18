@@ -15,12 +15,12 @@ bool RHICascadedShadows::Init() {
 }
 void RHICascadedShadows::Shutdown(){m_Depth.Shutdown();m_ReceiverRing.Shutdown();m_Constants={};m_Supported=false;m_Diagnostic.clear();}
 nri::Descriptor* RHICascadedShadows::GetSRV() const{return m_Depth.GetSRV();}
-bool RHICascadedShadows::Prepare(const RenderWorld& world,const PerspectiveCamera& camera,const SceneRenderSettings& settings,MaterialTextureCache& textures,const ShadowSkinningInputs* skinning,const ShadowGPUIndirectInputs* gpuIndirect) {
+bool RHICascadedShadows::Prepare(const RenderWorld& world,const PerspectiveCamera& camera,const SceneRenderSettings& settings,MaterialTextureCache& textures,const ShadowSkinningInputs* skinning,const ShadowGPUIndirectInputs* gpuIndirect,bool skipDirectionalCSM) {
     m_Constants={};m_Diagnostic.clear();std::vector<ShadowDepthView> views;
     auto* receiver = m_ReceiverRing.AcquireIdle();
     if (!receiver) return false;
     auto disabled=[&]{return m_Depth.Prepare(world,textures,views,0,false,false,skinning,ShadowLODSelectionPolicy{},nullptr)&&receiver->UpdateData(&m_Constants,sizeof(m_Constants));};
-    if(!settings.EnableShadows||!world.DirectionalLight||!world.DirectionalLight->CastsShadows)return disabled();
+    if(skipDirectionalCSM||!settings.EnableShadows||!world.DirectionalLight||!world.DirectionalLight->CastsShadows)return disabled();
     if(!m_Supported){m_Diagnostic="CSM_UNSUPPORTED_FORMAT: D32 depth sampling/attachment is unavailable; shadows disabled.";return disabled();}
     if(camera.GetNearClip()<=0){m_Diagnostic="CSM_CAMERA_RANGE: non-positive camera near clip has no positive-depth cascade policy; shadows disabled.";return disabled();}
     const auto& light=*world.DirectionalLight;

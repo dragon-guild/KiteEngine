@@ -63,7 +63,8 @@ namespace Kite::Passes {
                                MaterialTextureCache& textures,
                                std::string* outDiagnostic = nullptr,
                                const ShadowSkinningInputs* skinning = nullptr,
-                               const ShadowGPUIndirectInputs* gpuIndirect = nullptr);
+                               const ShadowGPUIndirectInputs* gpuIndirect = nullptr,
+                               bool skipDirectionalCSM = false);
         ShadowResources DeclareShadowAtlases(RenderGraph& graph);
         bool Record(RHI::RHICommandBuffer& commands,
                     PassRecorder& recorder,
