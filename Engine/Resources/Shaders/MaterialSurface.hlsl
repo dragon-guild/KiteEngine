@@ -581,12 +581,32 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
         surface.HairTangent = KiteEvaluateWorldNormalFromTBN(input.Normal, input.Tangent, surface.HairTangent);
         surface.HairTangent = KiteSafeNormal(surface.HairTangent - normal * dot(normal, surface.HairTangent), input.Tangent.xyz);
     }
-    if (effectiveSurfaceType < 2u) {
+    const bool isSingleLayerWater = (surface.ShadingModelID == 9u);
+    if (effectiveSurfaceType < 2u && !isSingleLayerWater) {
         float3 geomN = KiteSafeNormal(input.Normal, float3(0.0, 1.0, 0.0));
         KiteApplyDecalDBuffer(int2(input.Position.xy), geomN, surface.BaseColor, normal, surface.Roughness, surface.Metallic);
     }
     float3 camPos = (length(u_CameraPosition.xyz) > 0.001) ? u_CameraPosition.xyz : float3(0.0, 5.0, 10.0);
     float3 view = KiteSafeNormal(camPos - input.WorldPos, normal);
+    float3 cameraForward = mul((float3x3)u_FogInvView, float3(0.0, 0.0, -1.0));
+    float fogViewDepth = dot(input.WorldPos - u_CameraPosition.xyz, cameraForward);
+    float3 slwWorldPos = (surface.PixelDepthOffset > 1e-5)
+        ? (input.WorldPos - view * max(surface.PixelDepthOffset, 0.0))
+        : input.WorldPos;
+#ifdef KITE_GRAPH_WRITES_PDO
+    graphDepth = input.Position.z;
+    if (surface.PixelDepthOffset > 1e-5) {
+        float4 displaced = mul(u_ViewProjection, float4(slwWorldPos, 1.0));
+        if (displaced.w > 1e-6) graphDepth = min(graphDepth, saturate(displaced.z / displaced.w));
+    }
+#endif
+#if defined(KITE_SINGLE_LAYER_WATER_FAST_PATH) && !defined(KITE_STAGE1_RECEIVER_PREP) && (!defined(KITE_MATERIAL_GRAPH_SURFACE) || defined(KITE_GRAPH_ALLOW_REFRACTION))
+    if (isSingleLayerWater) {
+        return KiteEvaluateSingleLayerWaterFast(
+            surface, input.Position, slwWorldPos, view, KiteClampShadingNormalToView(normal, view, input.Normal),
+            fogViewDepth, u_GraphRefractionFrame.xy, u_GraphRefractionFrame.z > 0.5);
+    }
+#endif
     surface.Roughness = KiteApplyAnalyticalSpecularAA(ddx(normal), ddy(normal), surface.Roughness, surface.SpecularAAStrength);
     normal = KiteEvaluateGrazingNormalSoftening(normal, input.Normal, view);
     normal = KiteClampShadingNormalToView(normal, view, input.Normal);
@@ -594,26 +614,16 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
     KiteBuildShadingBasis(normal, input.Tangent, tangent, bitangent);
     KiteRotateAnisotropicBasis(tangent, bitangent, surface.AnisotropyRotation);
 
-    float3 cameraForward = mul((float3x3)u_FogInvView, float3(0.0, 0.0, -1.0));
-    float fogViewDepth = dot(input.WorldPos - u_CameraPosition.xyz, cameraForward);
 #if (!defined(KITE_MATERIAL_GRAPH_SURFACE) || defined(KITE_GRAPH_ALLOW_REFRACTION)) && !defined(KITE_STAGE1_RECEIVER_PREP)
-    const bool hasRefractionBackground = (effectiveSurfaceType == 2u && u_GraphRefractionFrame.z > 0.5 &&
-        (surface.RefractionStrength > 0.0 || any(surface.AbsorptionColor > 0.0) || surface.Dispersion > 0.0));
+    const bool hasRefractionBackground = (u_GraphRefractionFrame.z > 0.5) &&
+        (isSingleLayerWater || (effectiveSurfaceType == 2u &&
+            (surface.RefractionStrength > 0.0 || any(surface.AbsorptionColor > 0.0) || surface.Dispersion > 0.0)));
 #else
     const bool hasRefractionBackground = false;
 #endif
 
     KiteSurfaceLightingInput lightInput;
-    lightInput.WorldPos = (surface.PixelDepthOffset > 1e-5)
-        ? (input.WorldPos - view * max(surface.PixelDepthOffset, 0.0))
-        : input.WorldPos;
-#ifdef KITE_GRAPH_WRITES_PDO
-    graphDepth = input.Position.z;
-    if (surface.PixelDepthOffset > 1e-5) {
-        float4 displaced = mul(u_ViewProjection, float4(lightInput.WorldPos, 1.0));
-        if (displaced.w > 1e-6) graphDepth = min(graphDepth, saturate(displaced.z / displaced.w));
-    }
-#endif
+    lightInput.WorldPos = slwWorldPos;
     lightInput.PositionCS = input.Position;
     lightInput.Normal = normal;
     lightInput.ViewDir = view;
@@ -628,18 +638,25 @@ ForwardSurfaceEval EvaluateForwardSurface(PSInput input, bool isFrontFace KITE_G
     lightInput.IsOpaqueSurface = (effectiveSurfaceType < 2u);
     lightInput.IsTransparent = (effectiveSurfaceType == 2u);
     lightInput.IsAdditive = (effectiveSurfaceType == 3u);
-    lightInput.ApplyForwardFog = (effectiveSurfaceType == 2u || effectiveSurfaceType == 3u);
+    lightInput.ApplyForwardFog = (effectiveSurfaceType == 2u || effectiveSurfaceType == 3u || isSingleLayerWater);
     lightInput.HasRefractionBackdrop = hasRefractionBackground;
     lightInput.LegacyLuxThreshold = true;
     lightInput.LightChannelMask = 0xFFFFFFFFu;
     ForwardSurfaceEval eval = KiteEvaluateSurfaceLighting(surface, lightInput);
 #if (!defined(KITE_MATERIAL_GRAPH_SURFACE) || defined(KITE_GRAPH_ALLOW_REFRACTION)) && !defined(KITE_STAGE1_RECEIVER_PREP)
     if (hasRefractionBackground) {
-        eval = KiteEvaluateScreenRefraction(
-            eval, input.Position, input.WorldPos, view, normal, fogViewDepth,
-            u_GraphRefractionFrame.xy, surface.RefractionStrength, surface.IOR,
-            surface.Thickness, saturate(surface.RefractionTint),
-            max(surface.AbsorptionColor, 0.0), max(surface.Dispersion, 0.0));
+        if (isSingleLayerWater) {
+            eval = KiteEvaluateSingleLayerWater(
+                eval, input.Position, lightInput.WorldPos, view, normal, fogViewDepth,
+                u_GraphRefractionFrame.xy, surface.RefractionStrength, surface.IOR,
+                max(surface.AbsorptionColor, 0.0), max(surface.WaterScattering, 0.0), surface.WaterPhaseG);
+        } else {
+            eval = KiteEvaluateScreenRefraction(
+                eval, input.Position, input.WorldPos, view, normal, fogViewDepth,
+                u_GraphRefractionFrame.xy, surface.RefractionStrength, surface.IOR,
+                surface.Thickness, saturate(surface.RefractionTint),
+                max(surface.AbsorptionColor, 0.0), max(surface.Dispersion, 0.0));
+        }
     }
 #endif
     return eval;

@@ -984,6 +984,62 @@ namespace {
         return doc;
     }
 
+    MaterialGraphDocument BuildM_SingleLayerWater() {
+        MaterialGraphDocument doc{};
+        doc.Identity = 360312ull;
+        doc.SchemaVersion = 2u;
+        doc.Name = "M_SingleLayerWater";
+        doc.ShadingModel = "SingleLayerWater";
+        doc.SurfaceType = "Opaque";
+        doc.CullMode = "Back";
+        doc.DepthWrite = true;
+
+        doc.Parameters = {
+            { "BaseColor", MakeVal(T::Float3, { 0.05f, 0.25f, 0.30f }) },
+            { "Roughness", MakeVal(T::Float, { 0.06f }) },
+            { "Specular", MakeVal(T::Float, { 0.5f }) },
+            { "Normal", MakeVal(T::Float3, { 0.0f, 0.0f, 1.0f }) },
+            { "IOR", MakeVal(T::Float, { 1.333f }) },
+            { "RefractionStrength", MakeVal(T::Float, { 0.35f }) },
+            { "AbsorptionCoefficients", MakeVal(T::Float3, { 0.45f, 0.14f, 0.05f }) },
+            { "ScatteringCoefficients", MakeVal(T::Float3, { 0.02f, 0.06f, 0.10f }) },
+            { "PhaseG", MakeVal(T::Float, { 0.35f }) }
+        };
+
+        doc.Nodes.push_back(MakePBRMasterNodeWithPins({
+            "BaseColor", "Roughness", "Normal", "Specular",
+            "IOR", "RefractionStrength", "AbsorptionColor",
+            "ScatteringCoefficients", "PhaseG", "WorldPositionOffset"
+        }));
+
+        doc.Nodes.push_back(MakeParamRef(2u, "BaseColor", T::Float3));
+        doc.Nodes.push_back(MakeConst(3u, T::Float, { 0.0f })); // Metallic
+        doc.Nodes.push_back(MakeParamRef(4u, "Roughness", T::Float));
+        doc.Nodes.push_back(MakeParamRef(5u, "Normal", T::Float3));
+        doc.Nodes.push_back(MakeConst(6u, T::Float, { 1.0f })); // AO
+        doc.Nodes.push_back(MakeParamRef(7u, "Specular", T::Float));
+        doc.Nodes.push_back(MakeParamRef(8u, "IOR", T::Float));
+        doc.Nodes.push_back(MakeParamRef(9u, "RefractionStrength", T::Float));
+        doc.Nodes.push_back(MakeParamRef(10u, "AbsorptionCoefficients", T::Float3));
+        doc.Nodes.push_back(MakeParamRef(11u, "ScatteringCoefficients", T::Float3));
+        doc.Nodes.push_back(MakeParamRef(12u, "PhaseG", T::Float));
+
+        doc.Connections = {
+            { { 2u, "value" }, { 1u, "BaseColor" } },
+            { { 3u, "value" }, { 1u, "Metallic" } },
+            { { 4u, "value" }, { 1u, "Roughness" } },
+            { { 5u, "value" }, { 1u, "Normal" } },
+            { { 6u, "value" }, { 1u, "AO" } },
+            { { 7u, "value" }, { 1u, "Specular" } },
+            { { 8u, "value" }, { 1u, "IOR" } },
+            { { 9u, "value" }, { 1u, "RefractionStrength" } },
+            { { 10u, "value" }, { 1u, "AbsorptionColor" } },
+            { { 11u, "value" }, { 1u, "ScatteringCoefficients" } },
+            { { 12u, "value" }, { 1u, "PhaseG" } }
+        };
+        return doc;
+    }
+
     const std::unordered_map<std::string, MaterialGraphDocument>& BuiltinMasterMap() {
         static const std::unordered_map<std::string, MaterialGraphDocument> map = [] {
             std::unordered_map<std::string, MaterialGraphDocument> m;
@@ -1004,6 +1060,7 @@ namespace {
             m.emplace(BuiltinMasterMaterials::kSkin, BuildM_Skin());
             m.emplace(BuiltinMasterMaterials::kEye, BuildM_Eye());
             m.emplace(BuiltinMasterMaterials::kHair, BuildM_Hair());
+            m.emplace(BuiltinMasterMaterials::kSingleLayerWater, BuildM_SingleLayerWater());
             return m;
         }();
         return map;

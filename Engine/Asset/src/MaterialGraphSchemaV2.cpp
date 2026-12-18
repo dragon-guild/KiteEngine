@@ -146,6 +146,7 @@ namespace {
                doc.ShadingModel == "SubsurfaceProfile" ||
                doc.ShadingModel == "Eye" ||
                doc.ShadingModel == "Hair" ||
+               doc.ShadingModel == "SingleLayerWater" ||
                !doc.SubsurfaceProfilePath.empty() ||
                !doc.ShadingModels.empty() ||
                !doc.BlendMode.empty() ||

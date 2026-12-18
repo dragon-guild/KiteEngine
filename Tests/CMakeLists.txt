@@ -4992,3 +4992,32 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM53HairShadingTests_GPU PROPERTIES LABELS "m53;material;gpu;validation" TIMEOUT 420)
+
+add_executable(KiteM53SingleLayerWaterTests
+    src/Test_SingleLayerWater.cpp
+)
+target_link_libraries(KiteM53SingleLayerWaterTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+)
+target_compile_definitions(KiteM53SingleLayerWaterTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53SingleLayerWaterTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53SingleLayerWaterTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53SingleLayerWaterTests
+    COMMAND KiteM53SingleLayerWaterTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53SingleLayerWaterTests PROPERTIES LABELS "m53;material;cpu" TIMEOUT 240)
+add_test(
+    NAME KiteM53SingleLayerWaterTests_GPU
+    COMMAND KiteM53SingleLayerWaterTests --gpu
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53SingleLayerWaterTests_GPU PROPERTIES LABELS "m53;material;gpu;validation" TIMEOUT 420)

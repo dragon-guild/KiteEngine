@@ -230,7 +230,8 @@ namespace Kite::RHI {
         const uint32_t packedShadingModelId =
             isSubsurfaceProfile ? 6u
             : ((m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::Eye) ? 7u
-            : ((m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::Hair) ? 8u : 0u));
+            : ((m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::Hair) ? 8u
+            : ((m_Desc.MaterialShadingModel == Kite::MaterialShadingModel::SingleLayerWater) ? 9u : 0u)));
         data.Flags.y = 1u |
             ((std::min(m_Desc.SubsurfaceProfileIndex, 63u) & 0x3Fu) << 8u) |
             (packedShadingModelId << 16u) |

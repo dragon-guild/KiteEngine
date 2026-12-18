@@ -658,10 +658,11 @@ namespace {
         if (doc.Name.empty()) Fail("MG_NAME", "Material name must not be empty", doc.Source);
         CheckString(doc.Name, doc.Source);
         if ((doc.ShadingModel != "DefaultLit" && doc.ShadingModel != "SubsurfaceProfile" &&
-             doc.ShadingModel != "Eye" && doc.ShadingModel != "Hair" && doc.ShadingModel != "FromExpression") ||
+             doc.ShadingModel != "Eye" && doc.ShadingModel != "Hair" &&
+             doc.ShadingModel != "SingleLayerWater" && doc.ShadingModel != "FromExpression") ||
             (doc.SurfaceType != "Opaque" && doc.SurfaceType != "Cutout" &&
              doc.SurfaceType != "Transparent" && doc.SurfaceType != "Additive"))
-            Fail("MG_SURFACE", "DefaultLit, SubsurfaceProfile, Eye, Hair, and FromExpression support Opaque, Cutout, Transparent, or Additive surfaces", doc.Source);
+            Fail("MG_SURFACE", "Supported ShadingModel values require Opaque, Cutout, Transparent, or Additive surfaces", doc.Source);
         {
             MaterialGraphDiagnostic seDiag{};
             if (!ValidateFromExpressionDocument(doc, &seDiag)) {

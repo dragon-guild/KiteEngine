@@ -124,7 +124,8 @@ namespace Kite {
         FromExpression   = 6,
         SubsurfaceProfile = 7,
         Eye              = 8,
-        Hair             = 9
+        Hair             = 9,
+        SingleLayerWater = 10
     };
 
     inline const char* MaterialShadingModelToString(MaterialShadingModel model) {
@@ -138,6 +139,7 @@ namespace Kite {
             case MaterialShadingModel::SubsurfaceProfile: return "SubsurfaceProfile";
             case MaterialShadingModel::Eye:             return "Eye";
             case MaterialShadingModel::Hair:            return "Hair";
+            case MaterialShadingModel::SingleLayerWater: return "SingleLayerWater";
             case MaterialShadingModel::DefaultLit:
             default:                                    return "DefaultLit";
         }
@@ -153,6 +155,7 @@ namespace Kite {
         if (str == "SubsurfaceProfile" || str == "subsurfaceprofile") return MaterialShadingModel::SubsurfaceProfile;
         if (str == "Eye" || str == "eye") return MaterialShadingModel::Eye;
         if (str == "Hair" || str == "hair") return MaterialShadingModel::Hair;
+        if (str == "SingleLayerWater" || str == "singlelayerwater") return MaterialShadingModel::SingleLayerWater;
         return MaterialShadingModel::DefaultLit;
     }
 

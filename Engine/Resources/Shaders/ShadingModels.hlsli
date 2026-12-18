@@ -2,6 +2,7 @@
 #define KITE_SHADING_MODELS_INCLUDED
 
 #include "HairShadingCommon.hlsli"
+#include "WaterOpticalCommon.hlsli"
 
 // =============================================================================
 // KiteEngine - Shared Zero-Binding BRDF & Shading Model Library (M53 S10)

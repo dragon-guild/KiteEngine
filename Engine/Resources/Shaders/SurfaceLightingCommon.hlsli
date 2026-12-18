@@ -99,6 +99,8 @@ struct MaterialSurface {
     float3 HairTangent;
     float HairScatter;
     float HairBacklit;
+    float3 WaterScattering;
+    float WaterPhaseG;
 };
 
 struct ForwardSurfaceEval {
@@ -867,11 +869,17 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     float3 tangent = input.Tangent;
     float3 bitangent = input.Bitangent;
 
+    const bool isSingleLayerWater = (surface.ShadingModelID == 9u);
+    if (isSingleLayerWater) {
+        metallic = 0.0;
+    }
+
     // 5. Base Reflectivity F0 (Dielectric = 0.08 * Specular [0.04 default], Metal = Albedo)
     float effSpecular = ((surface.FeatureFlags & KITE_SURFACE_FLAG_HAS_EXPLICIT_SPECULAR) != 0u)
         ? clamp(surface.Specular, 0.0, 1.0)
         : 0.5;
-    float dielectricF0 = 0.08 * effSpecular;
+    float slwR0 = (max(surface.IOR, 1.0) - 1.0) / max(max(surface.IOR, 1.0) + 1.0, 1e-4);
+    float dielectricF0 = isSingleLayerWater ? (slwR0 * slwR0) : (0.08 * effSpecular);
     float3 F0 = float3(dielectricF0, dielectricF0, dielectricF0);
     F0 = lerp(F0, albedo.rgb, metallic);
 
@@ -908,7 +916,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
         coatStrength = 0.0;
         sheenRoughnessEff = -1.0;
         isTwoSidedFoliage = true;
-    } else if (surface.ShadingModelID == 6u || surface.ShadingModelID == 7u || surface.ShadingModelID == 8u) {
+    } else if (surface.ShadingModelID == 6u || surface.ShadingModelID == 7u || surface.ShadingModelID == 8u || surface.ShadingModelID == 9u) {
         coatStrength = 0.0;
         sheenRoughnessEff = -1.0;
         isTwoSidedFoliage = false;
@@ -1368,6 +1376,12 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
     }
 #endif
 
+    // SingleLayerWater (S15) suppresses opaque diffuse; underwater light comes from refracted scene + volume scattering.
+    if (isSingleLayerWater) {
+        diffLo = float3(0.0, 0.0, 0.0);
+        diffuseAmbient = float3(0.0, 0.0, 0.0);
+    }
+
     // 10. Total Radiance Accumulation (Linear HDR Radiance)
     float3 ambient = diffuseAmbient + specularAmbient;
     float3 Lo = diffLo + specLo;
@@ -1608,6 +1622,220 @@ ForwardSurfaceEval KiteEvaluateScreenRefraction(
     }
     eval.Color.rgb = color;
     return eval;
+}
+
+ForwardSurfaceEval KiteEvaluateSingleLayerWater(
+    ForwardSurfaceEval eval,
+    float4 positionCS,
+    float3 worldPos,
+    float3 V,
+    float3 N,
+    float viewDepth,
+    float2 screenSize,
+    float refractStrength,
+    float ior,
+    float3 absorptionSigma,
+    float3 scatteringSigma,
+    float phaseG) {
+    float2 safeScreen = max(screenSize, float2(1.0, 1.0));
+    float2 screenUV = positionCS.xy / safeScreen;
+    float2 invScreen = 1.0 / safeScreen;
+    float rawWaterNDCZ = clamp(positionCS.z, 0.0, 1.0);
+    float waterLinZ = KiteLinearizeSceneDepth(rawWaterNDCZ, u_Projection);
+    float camDist = length(worldPos - u_CameraPosition.xyz);
+    float rayPerZ = clamp(camDist / max(waterLinZ, 1e-4), 1.0, 16.0);
+
+    uint depthW = 1u, depthH = 1u;
+    u_OpaqueSceneDepth.GetDimensions(depthW, depthH);
+    int2 depthLimit = int2(max(int(depthW) - 1, 0), max(int(depthH) - 1, 0));
+    int2 centerPx = clamp(int2(floor(screenUV * float2(depthW, depthH))), int2(0, 0), depthLimit);
+    float rawCenterDepth = u_OpaqueSceneDepth.Load(int3(centerPx, 0)).r;
+    float centerWaterDepth = KiteIsValidSceneDepth(rawCenterDepth)
+        ? max(KiteLinearizeSceneDepth(rawCenterDepth, u_Projection) - waterLinZ, 0.0) * rayPerZ
+        : 50.0;
+
+    float2 refrUV = KiteWaterComputeGrazingStableRefractUV(
+        N, V, ior, refractStrength, centerWaterDepth, screenUV, invScreen);
+    int2 refrPx = clamp(int2(floor(refrUV * float2(depthW, depthH))), int2(0, 0), depthLimit);
+    float refrDepth = u_OpaqueSceneDepth.Load(int3(refrPx, 0)).r;
+    bool blockerHit = (KiteIsValidSceneDepth(refrDepth) && KiteDepthCloser(refrDepth, rawWaterNDCZ + 1e-5)) ||
+                      (KiteNearestRefractedDepth(refrUV) > rawWaterNDCZ + 1e-5);
+    float2 sampleUV = blockerHit ? screenUV : refrUV;
+    float sampleDepth = blockerHit ? rawCenterDepth : refrDepth;
+    float waterDepth = KiteIsValidSceneDepth(sampleDepth)
+        ? max(KiteLinearizeSceneDepth(sampleDepth, u_Projection) - waterLinZ, 0.0) * rayPerZ
+        : 50.0;
+
+    float3 refractedColor = max(u_OpaqueSceneColor.SampleLevel(u_ScreenSampler, sampleUV, 0.0).rgb, 0.0);
+    float3 surfaceRefl = max(eval.Color.rgb, 0.0);
+    if (u_CameraPosition.w <= 0.0) {
+        refractedColor = pow(refractedColor, 2.2);
+        surfaceRefl = pow(surfaceRefl, 2.2);
+    }
+
+    bool hasMultiLightSun = (u_LightCounts.z > 0u);
+    float3 sunDir = hasMultiLightSun
+        ? (length(u_SunLight.DirectionAndIlluminance.xyz) > 1e-4 ? normalize(u_SunLight.DirectionAndIlluminance.xyz) : float3(0.0, 1.0, 0.0))
+        : (length(u_SunDirection.xyz) > 1e-4 ? normalize(u_SunDirection.xyz) : float3(0.0, 1.0, 0.0));
+    float sunIntensity = hasMultiLightSun
+        ? max(u_SunLight.DirectionAndIlluminance.w, 0.0) * DIRECT_LUX_TO_RADIANCE
+        : (u_SunDirection.w > 10.0 ? u_SunDirection.w * DIRECT_LUX_TO_RADIANCE : max(u_SunDirection.w, 0.0));
+    float3 sunColor = (hasMultiLightSun ? max(u_SunLight.ColorAndAmbient.rgb, 0.0) : max(u_SunColor.rgb, 0.0)) * sunIntensity;
+    float3 ambientColor = max(u_SunLight.AmbientColor.rgb, 0.0);
+
+    float NdotV = saturate(dot(N, V));
+    float fresnel = KiteWaterFresnelIOR(NdotV, ior);
+    float3 waterColor = KiteEvaluateSingleLayerWaterVolume(
+        refractedColor, waterDepth, absorptionSigma, scatteringSigma, phaseG,
+        sunColor, sunDir, V, ambientColor, surfaceRefl, fresnel);
+
+    float2 fogScreenUV = positionCS.xy * u_FogScreenSize.zw;
+    if (u_FogParams.x > 0.0) {
+        float4 fogSample = EvaluateFroxelFogSample(u_FroxelIntegrated, u_FroxelMedia, u_ScreenSampler,
+            fogScreenUV, viewDepth, u_FogInvView, u_FogInvProjection,
+            u_FogParams, u_FogGridParams, u_FogDepthParams);
+        waterColor = waterColor * fogSample.a + fogSample.rgb;
+    }
+#ifdef KITE_HAS_AERIAL_PERSPECTIVE_RESOURCES
+    if (u_FogTemporalParams.z > 0.0 && u_FogTemporalParams.w > 0.0) {
+        KiteAerialPerspectiveSample frontAP = KiteEvaluateAerialAndCrepuscular(
+            u_AerialPerspectiveLUT, u_AerialTransmittanceLUT, u_CloudShadowMap, u_ScreenSampler,
+            fogScreenUV, viewDepth, u_FogInvView, u_FogInvProjection, u_FogGridParams,
+            u_FogSunDirectionIntensity, u_FogTemporalParams, u_FogCloudShadowParams, u_FogAerialExtraParams);
+        waterColor = waterColor * frontAP.Transmittance + frontAP.Inscatter;
+    }
+#endif
+    waterColor = clamp(waterColor, 0.0, 65000.0);
+    if (!all(isfinite(waterColor))) {
+        waterColor = float3(0.0, 0.0, 0.0);
+    }
+    if (u_CameraPosition.w <= 0.0) {
+        waterColor = pow(max(waterColor, 0.0), 1.0 / 2.2);
+    }
+    return MakeForwardSurfaceEval(float4(waterColor, 1.0), 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, waterColor);
+}
+
+// Lean dedicated SingleLayerWater shading kernel (S15 perf fast-path):
+// Bypasses DDGI, MultiProbe loops, Clustered/local light Uber-branches, Coat/Sheen/SSS/Eye/Hair,
+// and opaque diffuse while evaluating exact Beer-Lambert, HG phase scattering, Fresnel & sun/sky specular.
+ForwardSurfaceEval KiteEvaluateSingleLayerWaterFast(
+    MaterialSurface surface,
+    float4 positionCS,
+    float3 worldPos,
+    float3 V,
+    float3 N,
+    float viewDepth,
+    float2 screenSize,
+    bool hasRefractionBackdrop) {
+    float roughness = clamp(surface.Roughness, 0.04, 1.0);
+    float ior = max(surface.IOR, 1.0);
+    float NdotV = max(dot(N, V), 0.001);
+    float fresnel = KiteWaterFresnelIOR(NdotV, ior);
+
+    bool hasMultiLightSun = (u_LightCounts.z > 0u);
+    float3 sunDir = hasMultiLightSun
+        ? (length(u_SunLight.DirectionAndIlluminance.xyz) > 1e-4 ? normalize(u_SunLight.DirectionAndIlluminance.xyz) : float3(0.0, 1.0, 0.0))
+        : (length(u_SunDirection.xyz) > 1e-4 ? normalize(u_SunDirection.xyz) : float3(0.0, 1.0, 0.0));
+    float sunIntensity = hasMultiLightSun
+        ? max(u_SunLight.DirectionAndIlluminance.w, 0.0) * DIRECT_LUX_TO_RADIANCE
+        : (u_SunDirection.w > 10.0 ? u_SunDirection.w * DIRECT_LUX_TO_RADIANCE : max(u_SunDirection.w, 0.0));
+    float3 sunColor = (hasMultiLightSun ? max(u_SunLight.ColorAndAmbient.rgb, 0.0) : max(u_SunColor.rgb, 0.0)) * sunIntensity;
+    float3 ambientColor = max(u_SunLight.AmbientColor.rgb, 0.0);
+
+    float NdotL = saturate(dot(N, sunDir));
+    float3 specSun = float3(0.0, 0.0, 0.0);
+    if (NdotL > 0.0 && sunIntensity > 0.0) {
+        float3 H = normalize(V + sunDir);
+        float D = KiteDistributionGGX(N, H, roughness);
+        float G = GeometrySmithCorrelatedGGX(NdotV, NdotL, roughness);
+        float F = KiteWaterFresnelIOR(saturate(dot(H, V)), ior);
+        specSun = sunColor * ((D * G * F) / max(4.0 * NdotV * NdotL, 1e-4)) * NdotL;
+    }
+
+    float envIntensity = max(u_LightReserved[0].y, 0.0);
+    float3 R = reflect(-V, N);
+    float3 specEnv = float3(0.0, 0.0, 0.0);
+    if (u_LightCounts.w == 1u) {
+        uint envW = 0u, envH = 0u, envLevels = 1u;
+        u_PrefilterMap.GetDimensions(0, envW, envH, envLevels);
+        float maxLod = max(0.0, float(envLevels) - 1.0);
+        specEnv = u_PrefilterMap.SampleLevel(u_EnvironmentSampler, RotateEnvironmentDirection(R), roughness * maxLod).rgb * (envIntensity * fresnel);
+    } else {
+        specEnv = ambientColor * (envIntensity * fresnel);
+    }
+
+    float3 surfaceRefl = specSun + specEnv + max(surface.Emission, 0.0);
+    float3 waterColor = surfaceRefl;
+
+    if (hasRefractionBackdrop) {
+        float2 safeScreen = max(screenSize, float2(1.0, 1.0));
+        float2 screenUV = positionCS.xy / safeScreen;
+        float2 invScreen = 1.0 / safeScreen;
+        float rawWaterNDCZ = clamp(positionCS.z, 0.0, 1.0);
+        float waterLinZ = KiteLinearizeSceneDepth(rawWaterNDCZ, u_Projection);
+        float camDist = length(worldPos - u_CameraPosition.xyz);
+        float rayPerZ = clamp(camDist / max(waterLinZ, 1e-4), 1.0, 16.0);
+
+        uint depthW = 1u, depthH = 1u;
+        u_OpaqueSceneDepth.GetDimensions(depthW, depthH);
+        int2 depthLimit = int2(max(int(depthW) - 1, 0), max(int(depthH) - 1, 0));
+        int2 centerPx = clamp(int2(floor(screenUV * float2(depthW, depthH))), int2(0, 0), depthLimit);
+        float rawCenterDepth = u_OpaqueSceneDepth.Load(int3(centerPx, 0)).r;
+        float centerWaterDepth = KiteIsValidSceneDepth(rawCenterDepth)
+            ? max(KiteLinearizeSceneDepth(rawCenterDepth, u_Projection) - waterLinZ, 0.0) * rayPerZ
+            : 50.0;
+
+        float2 sampleUV = screenUV;
+        float sampleDepth = rawCenterDepth;
+        if (surface.RefractionStrength > 1e-4) {
+            float2 refrUV = KiteWaterComputeGrazingStableRefractUV(
+                N, V, ior, surface.RefractionStrength, centerWaterDepth, screenUV, invScreen);
+            int2 refrPx = clamp(int2(floor(refrUV * float2(depthW, depthH))), int2(0, 0), depthLimit);
+            float refrDepth = u_OpaqueSceneDepth.Load(int3(refrPx, 0)).r;
+            bool blockerHit = (KiteIsValidSceneDepth(refrDepth) && KiteDepthCloser(refrDepth, rawWaterNDCZ + 1e-5));
+            if (!blockerHit) {
+                sampleUV = refrUV;
+                sampleDepth = refrDepth;
+            }
+        }
+        float waterDepth = KiteIsValidSceneDepth(sampleDepth)
+            ? max(KiteLinearizeSceneDepth(sampleDepth, u_Projection) - waterLinZ, 0.0) * rayPerZ
+            : 50.0;
+
+        float3 refractedColor = max(u_OpaqueSceneColor.SampleLevel(u_ScreenSampler, sampleUV, 0.0).rgb, 0.0);
+        if (u_CameraPosition.w <= 0.0) {
+            refractedColor = pow(refractedColor, 2.2);
+        }
+
+        waterColor = KiteEvaluateSingleLayerWaterVolume(
+            refractedColor, waterDepth, max(surface.AbsorptionColor, 0.0), max(surface.WaterScattering, 0.0),
+            surface.WaterPhaseG, sunColor, sunDir, V, ambientColor, surfaceRefl, fresnel);
+    }
+
+    float2 fogScreenUV = positionCS.xy * u_FogScreenSize.zw;
+    if (u_FogParams.x > 0.0) {
+        float4 fogSample = EvaluateFroxelFogSample(u_FroxelIntegrated, u_FroxelMedia, u_ScreenSampler,
+            fogScreenUV, viewDepth, u_FogInvView, u_FogInvProjection,
+            u_FogParams, u_FogGridParams, u_FogDepthParams);
+        waterColor = waterColor * fogSample.a + fogSample.rgb;
+    }
+#ifdef KITE_HAS_AERIAL_PERSPECTIVE_RESOURCES
+    if (u_FogTemporalParams.z > 0.0 && u_FogTemporalParams.w > 0.0) {
+        KiteAerialPerspectiveSample frontAP = KiteEvaluateAerialAndCrepuscular(
+            u_AerialPerspectiveLUT, u_AerialTransmittanceLUT, u_CloudShadowMap, u_ScreenSampler,
+            fogScreenUV, viewDepth, u_FogInvView, u_FogInvProjection, u_FogGridParams,
+            u_FogSunDirectionIntensity, u_FogTemporalParams, u_FogCloudShadowParams, u_FogAerialExtraParams);
+        waterColor = waterColor * frontAP.Transmittance + frontAP.Inscatter;
+    }
+#endif
+    waterColor = clamp(waterColor, 0.0, 65000.0);
+    if (!all(isfinite(waterColor))) {
+        waterColor = float3(0.0, 0.0, 0.0);
+    }
+    if (u_CameraPosition.w <= 0.0) {
+        waterColor = pow(max(waterColor, 0.0), 1.0 / 2.2);
+    }
+    return MakeForwardSurfaceEval(float4(waterColor, 1.0), 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, waterColor);
 }
 #endif // KITE_HAS_REFRACTION_RESOURCES
 

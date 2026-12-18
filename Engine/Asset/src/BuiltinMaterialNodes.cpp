@@ -958,6 +958,13 @@ namespace {
         }
         hair.push_back(Input("Scatter", Type::Float, 0.35f));
         hair.push_back(Input("Backlit", Type::Float, 0.5f));
+        auto singleLayerWater = opticalFidelity;
+        {
+            auto scat = Input("ScatteringCoefficients", Type::Float3, 0.0f);
+            scat.Default->Components = {0.02f, 0.06f, 0.10f};
+            singleLayerWater.push_back(std::move(scat));
+        }
+        singleLayerWater.push_back(Input("PhaseG", Type::Float, 0.35f));
         std::vector<MaterialNodePinDefinition> sigMaterialAttributes{
             Input("MaterialAttributes", Type::MaterialAttributes, 0.0f)
         };
@@ -1001,7 +1008,8 @@ namespace {
             {std::move(foliage), {}},
             {std::move(opticalFidelity), {}},
             {std::move(eye), {}},
-            {std::move(hair), {}}
+            {std::move(hair), {}},
+            {std::move(singleLayerWater), {}}
         };
         Add(registry, std::move(surface));
     }
@@ -1083,6 +1091,7 @@ namespace {
             "RefractionStrength", "Thickness", "RefractionTint", "MicroShadowStrength",
             "IrisNormal", "IrisMask", "IrisDistance",
             "Tangent", "Scatter", "Backlit",
+            "ScatteringCoefficients", "PhaseG",
             "WorldPositionOffset", "Displacement", "DisplacementMagnitude", "DisplacementCenter",
             "PixelDepthOffset"
         });

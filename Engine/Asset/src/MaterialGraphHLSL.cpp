@@ -104,6 +104,8 @@ namespace {
             "    float3 HairTangent;\n"
             "    float  HairScatter;\n"
             "    float  HairBacklit;\n"
+            "    float3 WaterScattering;\n"
+            "    float  WaterPhaseG;\n"
             "};\n"
             "KiteMaterialAttributes KiteDefaultMaterialAttributes() {\n"
             "    KiteMaterialAttributes a;\n"
@@ -141,6 +143,8 @@ namespace {
             "    a.HairTangent = float3(0.0, 1.0, 0.0);\n"
             "    a.HairScatter = 0.35;\n"
             "    a.HairBacklit = 0.5;\n"
+            "    a.WaterScattering = float3(0.02, 0.06, 0.10);\n"
+            "    a.WaterPhaseG = 0.35;\n"
             "    return a;\n"
             "}\n"
             "#endif\n";
@@ -806,6 +810,11 @@ namespace {
         if (!elig.Eligible) {
             return elig;
         }
+        if (ir.ShadingModel == "SingleLayerWater") {
+            elig.Eligible = false;
+            elig.Reason = "MG_BINDLESS_SINGLE_LAYER_WATER: SingleLayerWater never writes GBuffer and routes to post-opaque water/refraction pass";
+            return elig;
+        }
         for (const auto& node : ir.Nodes) {
             if (node.Type == "CustomHLSL") {
                 CustomHLSLAnalysis customAnalysis{};
@@ -994,6 +1003,9 @@ namespace {
             }
         }
         source.UsesPerInstanceCustomData = usesCustomDataHelper;
+        if (ir.ShadingModel == "SingleLayerWater") {
+            usesSceneDepth = true;
+        }
         source.UsesSceneDepth = usesSceneDepth;
         // Follow only the active static branch. A runtime parameter remains
         // depth-capable even when its authored default is zero.
@@ -1526,7 +1538,8 @@ namespace {
                     "SheenColor", "SheenRoughness", "SubsurfaceColor", "SubsurfaceRadius",
                     "AbsorptionColor", "IOR", "Dispersion",
                     "Opacity", "RefractionStrength", "Thickness", "RefractionTint",
-                    "PixelDepthOffset", "IrisNormal", "IrisMask", "IrisDistance", "Tangent", "Scatter", "Backlit"
+                    "PixelDepthOffset", "IrisNormal", "IrisMask", "IrisDistance", "Tangent", "Scatter", "Backlit",
+                    "ScatteringCoefficients", "PhaseG"
                 };
                 const bool hasMatAttr = emission.Surface.contains("MaterialAttributes") &&
                     (emission.Surface.size() == 1u || (emission.Surface.size() == 2u && emission.Surface.contains("ShadingModel")));
@@ -1544,15 +1557,22 @@ namespace {
                     function << "    surface.FeatureFlags = 768u; surface.SpecularAAStrength = 0.0;\n";
                     const uint32_t initialShadingModelId =
                         (ir.ShadingModel == "SubsurfaceProfile") ? 6u
-                        : ((ir.ShadingModel == "Eye") ? 7u : ((ir.ShadingModel == "Hair") ? 8u : 0u));
+                        : ((ir.ShadingModel == "Eye") ? 7u
+                        : ((ir.ShadingModel == "Hair") ? 8u
+                        : ((ir.ShadingModel == "SingleLayerWater") ? 9u : 0u)));
                     const bool usesEyeShading = (ir.ShadingModel == "Eye") ||
                         (ir.ShadingModel == "FromExpression" &&
                          std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Eye") != ir.ShadingModels.end());
                     const bool usesHairShading = (ir.ShadingModel == "Hair") ||
                         (ir.ShadingModel == "FromExpression" &&
                          std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Hair") != ir.ShadingModels.end());
+                    const bool usesSingleLayerWater = (ir.ShadingModel == "SingleLayerWater");
                     function << "    surface.ShadingModelID = " << initialShadingModelId << "u;\n";
                     function << "    surface.SubsurfaceProfileIndex = 0u;\n";
+                    if (usesSingleLayerWater) {
+                        function << "    surface.WaterScattering = float3(0.02, 0.06, 0.10);\n";
+                        function << "    surface.WaterPhaseG = 0.35;\n";
+                    }
                     for (const auto& field : requiredFields) {
                         function << "    surface." << field << " = " << attrSym << "." << field << ";\n";
                     }
@@ -1563,12 +1583,19 @@ namespace {
                         if (!usesHairShading && (field == "Tangent" || field == "Scatter" || field == "Backlit")) {
                             continue;
                         }
+                        if (!usesSingleLayerWater && (field == "ScatteringCoefficients" || field == "PhaseG")) {
+                            continue;
+                        }
                         if (field == "Tangent") {
                             function << "    surface.HairTangent = " << attrSym << ".HairTangent;\n";
                         } else if (field == "Scatter") {
                             function << "    surface.HairScatter = " << attrSym << ".HairScatter;\n";
                         } else if (field == "Backlit") {
                             function << "    surface.HairBacklit = " << attrSym << ".HairBacklit;\n";
+                        } else if (field == "ScatteringCoefficients") {
+                            function << "    surface.WaterScattering = " << attrSym << ".WaterScattering;\n";
+                        } else if (field == "PhaseG") {
+                            function << "    surface.WaterPhaseG = " << attrSym << ".WaterPhaseG;\n";
                         } else {
                             function << "    surface." << field << " = " << attrSym << "." << field << ";\n";
                         }
@@ -1607,8 +1634,8 @@ namespace {
                     source.SurfaceType = ir.SurfaceType;
                     source.ShadingModel = ir.ShadingModel;
                     source.SubsurfaceProfilePath = ir.SubsurfaceProfilePath;
-                    source.UsesAbsorptionOrDispersion = isTransparent && (attrNodeUsesChannel("AbsorptionColor", 0.0f) || attrNodeUsesChannel("Dispersion", 0.0f));
-                    source.UsesRefraction = isTransparent && (attrNodeUsesChannel("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion);
+                    source.UsesAbsorptionOrDispersion = usesSingleLayerWater || (isTransparent && (attrNodeUsesChannel("AbsorptionColor", 0.0f) || attrNodeUsesChannel("Dispersion", 0.0f)));
+                    source.UsesRefraction = usesSingleLayerWater || (isTransparent && (attrNodeUsesChannel("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion));
                     const bool usesProfileSSS = (ir.ShadingModel == "SubsurfaceProfile") ||
                         (ir.ShadingModel == "FromExpression" &&
                          std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "SubsurfaceProfile") != ir.ShadingModels.end());
@@ -1664,13 +1691,16 @@ namespace {
                 function << "    surface.PixelDepthOffset = 0.0;\n";
                 const uint32_t initialShadingModelId =
                     (ir.ShadingModel == "SubsurfaceProfile") ? 6u
-                    : ((ir.ShadingModel == "Eye") ? 7u : ((ir.ShadingModel == "Hair") ? 8u : 0u));
+                    : ((ir.ShadingModel == "Eye") ? 7u
+                    : ((ir.ShadingModel == "Hair") ? 8u
+                    : ((ir.ShadingModel == "SingleLayerWater") ? 9u : 0u)));
                 const bool usesEyeShading = (ir.ShadingModel == "Eye") ||
                     (ir.ShadingModel == "FromExpression" &&
                      std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Eye") != ir.ShadingModels.end());
                 const bool usesHairShading = (ir.ShadingModel == "Hair") ||
                     (ir.ShadingModel == "FromExpression" &&
                      std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "Hair") != ir.ShadingModels.end());
+                const bool usesSingleLayerWater = (ir.ShadingModel == "SingleLayerWater");
                 function << "    surface.ShadingModelID = " << initialShadingModelId << "u;\n";
                 function << "    surface.SubsurfaceProfileIndex = 0u;\n";
                 if (usesEyeShading) {
@@ -1682,6 +1712,12 @@ namespace {
                     function << "    surface.HairTangent = float3(0.0, 1.0, 0.0);\n";
                     function << "    surface.HairScatter = 0.35;\n";
                     function << "    surface.HairBacklit = 0.5;\n";
+                }
+                if (usesSingleLayerWater) {
+                    function << "    surface.IOR = 1.333;\n";
+                    function << "    surface.AbsorptionColor = float3(0.45, 0.14, 0.05);\n";
+                    function << "    surface.WaterScattering = float3(0.02, 0.06, 0.10);\n";
+                    function << "    surface.WaterPhaseG = 0.35;\n";
                 }
                 for (const auto& field : requiredFields) {
                     const auto expression = emission.Surface.find(field);
@@ -1695,6 +1731,9 @@ namespace {
                     if (!usesHairShading && (field == "Tangent" || field == "Scatter" || field == "Backlit")) {
                         continue;
                     }
+                    if (!usesSingleLayerWater && (field == "ScatteringCoefficients" || field == "PhaseG")) {
+                        continue;
+                    }
                     const auto expression = emission.Surface.find(field);
                     if (expression != emission.Surface.end()) {
                         if (field == "Tangent") {
@@ -1703,6 +1742,10 @@ namespace {
                             function << "    surface.HairScatter = " << expression->second << ";\n";
                         } else if (field == "Backlit") {
                             function << "    surface.HairBacklit = " << expression->second << ";\n";
+                        } else if (field == "ScatteringCoefficients") {
+                            function << "    surface.WaterScattering = " << expression->second << ";\n";
+                        } else if (field == "PhaseG") {
+                            function << "    surface.WaterPhaseG = " << expression->second << ";\n";
                         } else {
                             function << "    surface." << field << " = " << expression->second << ";\n";
                         }
@@ -1747,7 +1790,7 @@ namespace {
                     }
                     return false;
                 };
-                if (!isTransparent) {
+                if (!isTransparent && !usesSingleLayerWater) {
                     if (isNonDefaultPin("AbsorptionColor", 0.0f) || isNonDefaultPin("IOR", 1.5f)) {
                         source.Warnings.push_back({"MG_UNSUPPORTED_OPAQUE_ABSORPTION",
                             "Absorption/IOR requires SurfaceType = Transparent; opaque/non-transparent MaterialSurface does not evaluate Beer-Lambert transmission",
@@ -1767,8 +1810,8 @@ namespace {
                 source.SurfaceType = ir.SurfaceType;
                 source.ShadingModel = ir.ShadingModel;
                 source.SubsurfaceProfilePath = ir.SubsurfaceProfilePath;
-                source.UsesAbsorptionOrDispersion = isTransparent && (isNonDefaultPin("AbsorptionColor", 0.0f) || isNonDefaultPin("Dispersion", 0.0f));
-                source.UsesRefraction = isTransparent && (isNonDefaultPin("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion);
+                source.UsesAbsorptionOrDispersion = usesSingleLayerWater || (isTransparent && (isNonDefaultPin("AbsorptionColor", 0.0f) || isNonDefaultPin("Dispersion", 0.0f)));
+                source.UsesRefraction = usesSingleLayerWater || (isTransparent && (isNonDefaultPin("RefractionStrength", 0.0f) || source.UsesAbsorptionOrDispersion));
                 const bool usesProfileSSS = (ir.ShadingModel == "SubsurfaceProfile") ||
                     (ir.ShadingModel == "FromExpression" &&
                      std::find(ir.ShadingModels.begin(), ir.ShadingModels.end(), "SubsurfaceProfile") != ir.ShadingModels.end());
@@ -2169,6 +2212,9 @@ namespace {
 
         if (source.UsesRefraction) {
             function << "#ifndef KITE_GRAPH_ALLOW_REFRACTION\n#define KITE_GRAPH_ALLOW_REFRACTION 1\n#endif\n";
+        }
+        if (ir.ShadingModel == "SingleLayerWater") {
+            function << "#ifndef KITE_SINGLE_LAYER_WATER_FAST_PATH\n#define KITE_SINGLE_LAYER_WATER_FAST_PATH 1\n#endif\n";
         }
         {
             std::set<std::string> uniqueSamplers;

@@ -551,12 +551,15 @@ namespace {
                field == "SubsurfaceColor" || field == "SheenColor" ||
                field == "AbsorptionColor" || field == "RefractionTint" ||
                field == "WorldPositionOffset" || field == "IrisNormal" ||
-               field == "Tangent" || field == "HairTangent";
+               field == "Tangent" || field == "HairTangent" ||
+               field == "ScatteringCoefficients" || field == "WaterScattering";
     }
     std::string MapSetAttributeFieldName(std::string_view attr) {
         if (attr == "Tangent") return "HairTangent";
         if (attr == "Scatter") return "HairScatter";
         if (attr == "Backlit") return "HairBacklit";
+        if (attr == "ScatteringCoefficients") return "WaterScattering";
+        if (attr == "PhaseG") return "WaterPhaseG";
         return std::string(attr);
     }
     bool MakeMaterialAttributesNode(const MaterialHLSLNodeContext& context, MaterialHLSLNodeEmission& output, MaterialGraphDiagnostic&) {
@@ -642,6 +645,7 @@ namespace {
             "Anisotropy", "AnisotropyRotation", "SheenColor", "SheenRoughness",
             "AbsorptionColor", "IOR", "Dispersion", "RefractionStrength", "Thickness",
             "RefractionTint", "MicroShadowStrength", "IrisMask", "IrisDistance", "HairScatter", "HairBacklit",
+            "WaterScattering", "WaterPhaseG",
             "WorldPositionOffset", "Displacement", "DisplacementMagnitude", "DisplacementCenter", "PixelDepthOffset"
         };
         for (const char* f : kLerpFields) {

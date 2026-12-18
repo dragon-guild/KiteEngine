@@ -280,9 +280,9 @@ namespace Kite::Passes {
                     if (ctx.UseFog && transparent && !supportsFog) {
                         viewCtx.Diagnostics().AddFallback("froxel_custom_transparency_unsupported: custom shader has no fog surface contract");
                     }
-                    const bool sssMRT = ctx.UseSSS && item.SurfaceType < SurfaceType::Transparent;
+                    const bool sssMRT = ctx.UseSSS && !transparent && item.SurfaceType < SurfaceType::Transparent;
 
-                    const bool needBindlessRefl = reflectionMRT && item.SurfaceType < SurfaceType::Transparent;
+                    const bool needBindlessRefl = reflectionMRT && !transparent && item.SurfaceType < SurfaceType::Transparent;
                     const bool canBindlessVariants = generation.HasBindlessPass &&
                         (!needBindlessRefl || generation.HasBindlessReflectionTerms) &&
                         (!sssMRT || (needBindlessRefl ? generation.HasBindlessReflectionSSSTerms : generation.HasBindlessSSSTerms));
@@ -501,7 +501,7 @@ namespace Kite::Passes {
                             pipeline = CreateCustomMaterialPipeline(
                                 generation, ctx.SceneTargetFormat, ctx.DepthFormat, ctx.SampleCount,
                                 item.SurfaceType, item.CullMode, useStage1Item ? false : item.DepthWrite,
-                                false, reflectionMRT && item.SurfaceType < SurfaceType::Transparent,
+                                false, reflectionMRT && !transparent && item.SurfaceType < SurfaceType::Transparent,
                                 ctx.ReverseWinding, sssMRT, item.IsSkinned, false, stage1Equal);
                         }
                     }

@@ -941,8 +941,11 @@ namespace Kite::Passes {
                 }
                 item.DistanceSq = distSq;
 
+                const bool isSingleLayerWater =
+                    (item.Surface.ShadingModelUE == Kite::MaterialShadingModel::SingleLayerWater);
                 const bool isTransparent = (item.SurfaceType == Kite::SurfaceType::Transparent ||
-                                            item.SurfaceType == Kite::SurfaceType::Additive);
+                                            item.SurfaceType == Kite::SurfaceType::Additive ||
+                                            isSingleLayerWater);
                 if (isTransparent) {
                     ++outList.Stats.TotalTransparentCandidates;
                 } else {
@@ -1081,8 +1084,11 @@ namespace Kite::Passes {
                     return false;
                 }
 
+                const bool isSingleLayerWater =
+                    (item.Surface.ShadingModelUE == Kite::MaterialShadingModel::SingleLayerWater);
                 const bool isTransparent = (item.SurfaceType == Kite::SurfaceType::Transparent ||
-                                            item.SurfaceType == Kite::SurfaceType::Additive);
+                                            item.SurfaceType == Kite::SurfaceType::Additive ||
+                                            isSingleLayerWater);
                 const uint8_t subMask = isTransparent
                     ? RenderSkinInstance::kSurfaceMaskTransparent
                     : RenderSkinInstance::kSurfaceMaskOpaqueCutout;

@@ -3,6 +3,7 @@
 
 #include "KiteDepthCommon.hlsli"
 #include "AtmosphereCommon.hlsli"
+#include "WaterOpticalCommon.hlsli"
 
 #ifndef KITE_WATER_PI
 #define KITE_WATER_PI 3.14159265358979323846
@@ -185,12 +186,7 @@ KiteWaterGerstnerResult KiteEvaluateWaterGerstner(
 }
 #endif
 
-float KiteWaterFresnelSchlick(float cosTheta, float ior) {
-    float r0 = (1.0 - ior) / max(1.0 + ior, 1e-4);
-    float f0 = clamp(r0 * r0, 0.02, 0.25);
-    float x = saturate(1.0 - saturate(cosTheta));
-    return f0 + (1.0 - f0) * (x * x * x * x * x);
-}
+// Optical Fresnel & Volume lighting live in shared zero-binding WaterOpticalCommon.hlsli.
 
 // High-frequency dual-phase procedural micro-ripple / river flow normal without tiling seams.
 float3 KiteWaterFlowCapillaryNormal(float2 worldXZ, float2 flowDirXZ, float flowSpeed, float simTime, float normalStrength) {
@@ -216,35 +212,6 @@ float3 KiteWaterFlowCapillaryNormal(float2 worldXZ, float2 flowDirXZ, float flow
 
     float2 grad = lerp(float2(dx0, dz0), float2(dx1, dz1), blend) * (0.08 * normalStrength);
     return normalize(float3(-grad.x, 1.0, -grad.y));
-}
-
-// Spectral Beer-Lambert absorption combined with suspended sediment scattering & wave crest SSS.
-float3 KiteWaterEvaluateVolumeLighting(
-    float3 refractedBg,
-    float3 skyIrradiance,
-    float3 sunColor,
-    float3 sunDir,
-    float3 viewDir,
-    float3 waveNormal,
-    float waterColumnMeters,
-    float crestFactor,
-    float3 absorptionRGB,
-    float3 scatterRGB,
-    float turbidity,
-    float sssStrength) {
-    float opticalDist = max(waterColumnMeters, 0.0);
-    float3 sigma = max(absorptionRGB, float3(0.01, 0.01, 0.01)) * (1.0 + turbidity * 2.2);
-    float3 transmittance = exp(-sigma * opticalDist);
-
-    float3 volumeAlbedo = scatterRGB * (1.0 + turbidity * 1.6);
-    float sunWrap = saturate(dot(waveNormal, sunDir) * 0.5 + 0.5);
-    float3 inscatter = volumeAlbedo * (skyIrradiance * 0.35 + sunColor * sunWrap * 0.45);
-
-    // Subsurface scattering through backlit thin wave crests toward viewer
-    float backScatter = pow(saturate(dot(viewDir, -sunDir + waveNormal * 0.45)), 3.0);
-    float3 sssRadiance = scatterRGB * sunColor * (backScatter * sssStrength * saturate(0.25 + crestFactor));
-
-    return refractedBg * transmittance + inscatter * (1.0 - transmittance) + sssRadiance;
 }
 
 // Reconstruct world-space sky reflection radiance using M46 SkyViewLUT or horizon fallback.

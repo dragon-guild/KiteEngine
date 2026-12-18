@@ -181,8 +181,9 @@ namespace Kite {
                 if (m_ActiveViewOverrides && m_ActiveViewOverrides->MaterialGraphGenerationOverride) {
                     auto directGen = std::static_pointer_cast<const MaterialGraphReadyGeneration>(m_ActiveViewOverrides->MaterialGraphGenerationOverride);
                     if (directGen && directGen->DeviceEpoch == base.DeviceEpoch &&
-                        directGen->Program.SurfaceType == "Transparent" &&
-                        (directGen->Program.Graph.UsesRefraction || directGen->Program.Graph.UsesSceneDepth)) {
+                        ((directGen->Program.SurfaceType == "Transparent" &&
+                          (directGen->Program.Graph.UsesRefraction || directGen->Program.Graph.UsesSceneDepth)) ||
+                         directGen->Program.Graph.ShadingModel == "SingleLayerWater")) {
                         return true;
                     }
                 }
@@ -190,14 +191,18 @@ namespace Kite {
                     if (it->second) return true;
                 } else {
                     const auto selected = m_CustomProgramCache.SelectMaterialGraph(mat.MaterialPath, *m_Device, refractionGraphFingerprints);
-                    const bool needs = selected.Generation && selected.Generation->Program.SurfaceType == "Transparent" &&
-                        (selected.Generation->Program.Graph.UsesRefraction || selected.Generation->Program.Graph.UsesSceneDepth);
+                    const bool needs = selected.Generation &&
+                        ((selected.Generation->Program.SurfaceType == "Transparent" &&
+                          (selected.Generation->Program.Graph.UsesRefraction || selected.Generation->Program.Graph.UsesSceneDepth)) ||
+                         selected.Generation->Program.Graph.ShadingModel == "SingleLayerWater");
                     refractionGraphDecision.emplace(mat.MaterialPath, needs);
                     if (needs) return true;
                 }
             }
             const auto& material = mat.RHIMaterialAsset;
-            return material && material->GetSurfaceType() == SurfaceType::Transparent && material->GetDesc().RefractionEnabled;
+            return material &&
+                ((material->GetSurfaceType() == SurfaceType::Transparent && material->GetDesc().RefractionEnabled) ||
+                 material->GetDesc().MaterialShadingModel == MaterialShadingModel::SingleLayerWater);
         };
         auto meshRequiresRefraction = [&](const RenderMeshInstance& mesh) -> bool {
             const auto* meshRec = world.FindMeshRecord(mesh);
