@@ -192,7 +192,10 @@ namespace Kite::Passes {
 
         if (m_Owner->m_BinnedResolveActive) {
             if (!m_Owner->m_Pass.RecordBinnedMaterialEvaluate(*context.Commands, m_Owner->m_PreparedResolveInputs, RHIBindlessRegistry::Get())) {
-                return RenderPassResult::Failed("VisMaterialEvaluate: RecordBinnedMaterialEvaluate failed: " + m_Owner->m_Pass.GetBinnedDiagnostic());
+                const std::string rgErr = (context.Graph && !context.Graph->GetError().empty())
+                    ? (" | RG: " + context.Graph->GetError())
+                    : "";
+                return RenderPassResult::Failed("VisMaterialEvaluate: RecordBinnedMaterialEvaluate failed: " + m_Owner->m_Pass.GetBinnedDiagnostic() + rgErr);
             }
             if (b.FrameState) {
                 b.FrameState->DispatchCount += kVisBinTotalDispatchSlots;

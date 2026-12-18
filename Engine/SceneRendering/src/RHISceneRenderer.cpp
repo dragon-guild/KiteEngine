@@ -714,6 +714,7 @@ namespace Kite {
         m_DecalDBufferBaseColorFallback.Shutdown();
         m_DecalDBufferNormalFallback.Shutdown();
         m_DecalDBufferRoughMetalFallback.Shutdown();
+        m_DecalDBufferEmissiveFallback.Shutdown();
         m_DecalCorrespondenceFallback.Shutdown();
         m_LastStage1ReceiverNormal = nullptr;
         m_LastStage1ReceiverMask = nullptr;

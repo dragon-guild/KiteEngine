@@ -1,6 +1,7 @@
 #include <Kite/MaterialGraphProgram.hpp>
 #include <Kite/MaterialSurfaceShader.hpp>
 #include <Kite/CustomShaderInterface.hpp>
+#include <Kite/MaterialDecalDomain.hpp>
 #include <Kite/MaterialBindingPlan.hpp>
 #include <Kite/VisibilityBufferData.hpp>
 #include <Kite/RHI/RHIShaderLibrary.hpp>
@@ -106,7 +107,7 @@ namespace {
                                       CompiledMaterialGraphProgram& outProgram, MaterialGraphDiagnostic* error,
                                       const MaterialNodeRegistry& definitions, const MaterialHLSLRegistry& lowerings,
                                       MaterialGraphCompilerBackend compiler, RHI::RHIType backend) {
-        if (document.Domain != "Surface" && document.Domain != "PostProcess") {
+        if (document.Domain != "Surface" && document.Domain != "PostProcess" && document.Domain != "DeferredDecal") {
             MaterialGraphIR validatedIR;
             if (!MaterialGraph::Validate(document, validatedIR, error, definitions)) {
                 return false;
@@ -130,13 +131,27 @@ namespace {
         const MaterialHLSLRegistry& lowerings,
         RHI::RHIType backend) {
         outDescs.clear();
-        if (document.Domain != "Surface" && document.Domain != "PostProcess") {
+        if (document.Domain != "Surface" && document.Domain != "PostProcess" && document.Domain != "DeferredDecal") {
             MaterialGraphIR validatedIR;
             return MaterialGraph::Validate(document, validatedIR, error, definitions);
         }
         CompiledMaterialGraphProgram candidate;
         if (!Prepare(document, format, candidate, error, definitions, lowerings, MaterialGraphCompilerBackend::DXC, backend)) {
             return false;
+        }
+        if (candidate.Domain == "DeferredDecal") {
+            RHI::RHIShaderCompileDesc decalDesc;
+            decalDesc.Source = candidate.HLSL;
+            decalDesc.SourcePath = "mg_generated_decal_" + candidate.VisMaterialEvalLayoutHashHex + ".hlsl";
+            decalDesc.IncludeDirs = RHI::RHIShaderLibrary::Get().GetIncludeDirectories();
+            decalDesc.Format = candidate.DeferredDecalCompute.Format;
+            decalDesc.Stage = RHI::RHIShaderStage::Compute;
+            decalDesc.EntryPoint = "CSMain";
+            decalDesc.ShaderModel = "6_0";
+            decalDesc.HLSLVersion = "2021";
+            decalDesc.Macros = { { "KITE_BINDLESS_CUBE_CAPACITY", "64" } };
+            outDescs.push_back(std::move(decalDesc));
+            return true;
         }
         if (candidate.Domain == "PostProcess") {
             const auto includeDirs = RHI::RHIShaderLibrary::Get().GetIncludeDirectories();
@@ -340,6 +355,22 @@ namespace {
         if (!Prepare(document, format, candidate, error, definitions, lowerings, MaterialGraphCompilerBackend::DXC, backend)) {
             return false;
         }
+        if (candidate.Domain == "DeferredDecal") {
+            if (stageReflections.size() != 1u) {
+                if (error) {
+                    *error = CompileError(
+                        document,
+                        "Expected 1 DeferredDecal MaterialGraph stage reflection for validation (got " +
+                        std::to_string(stageReflections.size()) + ")",
+                        "MG_REFL_COUNT",
+                        "Validate");
+                }
+                return false;
+            }
+            candidate.Reflection = stageReflections[0];
+            candidate.VisMaterialEvalReflection = stageReflections[0];
+            return Finalize(candidate, error);
+        }
         if (candidate.Domain == "PostProcess") {
             if (stageReflections.size() != 2u) {
                 if (error) {
@@ -441,6 +472,49 @@ namespace {
         (void)backend;
         if(compiler!=MaterialGraphCompilerBackend::DXC && compiler!=MaterialGraphCompilerBackend::Slang)
             return fail("Unknown material graph compiler backend","MG_SHADER_COMPILER");
+        if (document.Domain == "DeferredDecal") {
+            candidate.Domain = "DeferredDecal";
+            candidate.DecalOutputMask = document.Decal.OutputMask;
+            candidate.DecalSortPriority = document.Decal.SortPriority;
+            candidate.HasDecalEmissive = HasDecalEmissiveOutput(document);
+            MaterialGraphBindlessEligibility elig{};
+            MaterialGraphDiagnostic decalDiag{};
+            if (!MaterialGraphHLSL::EvaluateBindlessComputeEligibility(document, elig, &decalDiag, definitions, lowerings) ||
+                !MaterialGraphHLSL::LowerBindlessCompute(document, candidate.Graph, &elig, &decalDiag, definitions, lowerings)) {
+                return fail(decalDiag.Message.empty() ? elig.Reason : decalDiag.Message,
+                            decalDiag.Code.empty() ? "MG_DECAL_LOWER" : decalDiag.Code.c_str(), "Lowering");
+            }
+            candidate.VisMaterialEvalEligibility = elig;
+            candidate.VisMaterialEvalGraph = candidate.Graph;
+            candidate.HLSL = AssembleMaterialDeferredDecalShader(
+                candidate.Graph.Declarations, candidate.Graph.SurfaceFunction);
+            candidate.VisMaterialEvalHLSL = candidate.HLSL;
+            candidate.VisMaterialEvalLayoutHash = candidate.Graph.ComputeLayoutHash;
+            candidate.VisMaterialEvalLayoutHashHex = candidate.Graph.ComputeLayoutHashHex;
+            const uint32_t folded = static_cast<uint32_t>(
+                (candidate.VisMaterialEvalLayoutHash & 0xFFFFFFFFull) ^
+                (candidate.VisMaterialEvalLayoutHash >> 32u));
+            candidate.VisMaterialEvalLayoutHash32 = (folded == 0u) ? 1u : folded;
+            candidate.ParameterSchema = document.Parameters;
+            candidate.SurfaceType = !candidate.Graph.SurfaceType.empty() ? candidate.Graph.SurfaceType : document.SurfaceType;
+            candidate.BlendMode = candidate.Graph.BlendMode;
+            candidate.SortPriority = document.Decal.SortPriority;
+            candidate.VisMaterialEvalCS.Format = format;
+            candidate.DeferredDecalCompute.Format = format;
+            candidate.Compiler = compiler;
+            std::string compilerIdentity = "DXC:graph-contract-1";
+            if (compiler == MaterialGraphCompilerBackend::Slang) {
+                std::string unavailable;
+                if (!RHI::RHISlangCompiler::Get().IsAvailable(&unavailable)) return fail(unavailable, "MG_COMPILER_UNAVAILABLE");
+                compilerIdentity = RHI::RHISlangCompiler::Get().Identity();
+            }
+            candidate.ShaderKey = "MaterialDeferredDecalShader:1:" + std::to_string(compilerIdentity.size()) + ":" + compilerIdentity +
+                                  ":" + std::to_string(static_cast<unsigned>(format)) + ":" +
+                                  candidate.VisMaterialEvalLayoutHashHex + ":" +
+                                  std::to_string(candidate.Graph.CompilerKey.size()) + ":" + candidate.Graph.CompilerKey + ":" +
+                                  candidate.HLSL;
+            return true;
+        }
         if(!MaterialGraphHLSL::Lower(document,candidate.Graph,error,definitions,lowerings)) return false;
         if (document.Domain == "PostProcess") {
             candidate.Domain = "PostProcess";
@@ -575,6 +649,28 @@ namespace {
         auto fail=[&](std::string message,const char* code,std::string stage) {if(error)*error=CompileError(document,std::move(message),code,std::move(stage));return false;};
         auto& compiler=RHI::RHIShaderCompiler::Get();
         const bool slang=candidate.Compiler==MaterialGraphCompilerBackend::Slang;
+        if (candidate.Domain == "DeferredDecal") {
+            RHI::RHIShaderCompileDesc description;
+            description.Source = candidate.HLSL;
+            description.SourcePath = "mg_generated_decal_" + candidate.VisMaterialEvalLayoutHashHex + ".hlsl";
+            description.IncludeDirs = RHI::RHIShaderLibrary::Get().GetIncludeDirectories();
+            description.Format = candidate.DeferredDecalCompute.Format;
+            description.Stage = RHI::RHIShaderStage::Compute;
+            description.EntryPoint = "CSMain";
+            description.ShaderModel = "6_0";
+            description.HLSLVersion = "2021";
+            description.Macros = { { "KITE_BINDLESS_CUBE_CAPACITY", "64" } };
+            auto cs = slang ? RHI::RHISlangCompiler::Get().Compile(description) : compiler.Compile(description);
+            if (!cs.Success || !cs.Bytecode.IsValid()) {
+                return fail("DeferredDecal compute compilation failed: " + cs.ErrorMessage,
+                            slang ? "MG_SLANG_COMPUTE" : "MG_DXC_COMPUTE", "ShaderCompile:Compute");
+            }
+            candidate.DeferredDecalCompute = std::move(cs.Bytecode);
+            candidate.VisMaterialEvalCS = candidate.DeferredDecalCompute;
+            candidate.Reflection = std::move(cs.Reflection);
+            candidate.VisMaterialEvalReflection = candidate.Reflection;
+            return true;
+        }
         if (candidate.Domain == "PostProcess") {
             RHI::RHIShaderCompileDesc description;
             description.Source = candidate.HLSL;
@@ -944,6 +1040,24 @@ namespace {
             });
         };
         sortReflection(candidate.Reflection);
+        if (candidate.Domain == "DeferredDecal") {
+            sortReflection(candidate.VisMaterialEvalReflection);
+            std::string collision;
+            if (CustomShaderInterface::HasVulkanBindingCollision(candidate.Reflection, collision)) {
+                if (error) *error = { "MG_LAYOUT", std::move(collision), {}, 0, {}, "Layout" };
+                return false;
+            }
+            const auto autoLayout = candidate.Reflection.BuildPipelineLayoutDesc(9u);
+            const uint32_t rootDwords = ComputeAutoPipelineLayoutRootDwords(autoLayout);
+            if (rootDwords > 64u) {
+                if (error) *error = { "MG_LAYOUT", "DeferredDecal MaterialGraph root signature exceeds 64 DWORD limit", {}, 0, {}, "Layout" };
+                return false;
+            }
+            candidate.LayoutKey = "MaterialDeferredDecalLayout:1:" + candidate.VisMaterialEvalLayoutHashHex;
+            candidate.VisMaterialEvalLayoutKey = candidate.LayoutKey;
+            candidate.DefaultProperties = Defaults(candidate.Graph, candidate.Reflection);
+            return true;
+        }
         if (candidate.Domain == "PostProcess") {
             std::string collision;
             if (CustomShaderInterface::HasVulkanBindingCollision(candidate.Reflection, collision)) {

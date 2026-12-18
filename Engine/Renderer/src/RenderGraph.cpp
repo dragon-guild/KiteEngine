@@ -375,8 +375,10 @@ namespace Kite {
             }
         } else return true; // pipeline/layout/pool/sampler lifetime has no physical access
         const auto handle = input.Resource.GetHandle();
+        const std::string_view resName = input.Resource.GetName();
         return Fail(pass.Name + ": undeclared physical resource generation " + std::to_string(handle.Epoch) + ":" +
-            std::to_string(handle.Slot) + ":" + std::to_string(handle.Generation));
+            std::to_string(handle.Slot) + ":" + std::to_string(handle.Generation) +
+            (resName.empty() ? std::string{} : (" (" + std::string(resName) + ")")));
     }
 
     RenderGraph::Resource RenderGraph::Import(std::string name, nri::Texture* texture, bool defined) {

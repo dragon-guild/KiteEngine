@@ -189,6 +189,24 @@ namespace Kite {
         return body;
     }
 
+    std::string AssembleMaterialDeferredDecalShader(std::string_view declarations, std::string_view graphFunction) {
+        auto& lib = RHI::RHIShaderLibrary::Get();
+        std::string body = lib.LoadShaderSource("MaterialDeferredDecal.hlsl");
+        if (body.empty()) {
+            throw std::runtime_error("Missing MaterialDeferredDecal.hlsl in RHIShaderLibrary");
+        }
+        auto replace = [&](std::string_view marker, std::string_view value) {
+            const auto position = body.find(marker);
+            if (position == std::string::npos) {
+                throw std::logic_error("Missing material deferred decal template marker");
+            }
+            body.replace(position, marker.size(), value);
+        };
+        replace("// @KITE_GRAPH_FUNCTION@", graphFunction);
+        replace("// @KITE_GRAPH_DECLARATIONS@", declarations);
+        return body;
+    }
+
     std::string AssembleVisMaterialGraphEvaluateShader(std::string_view declarations, std::string_view surfaceFunction) {
         auto& lib = RHI::RHIShaderLibrary::Get();
         std::string body = lib.LoadShaderSource("VisMaterialGraphEvaluate.hlsl");

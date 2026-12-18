@@ -83,6 +83,8 @@ namespace Kite {
             ? graph.Import("DecalDBufferNormal", vis.DecalDBufferNormalTex->GetNative()) : output;
         vis.DecalDBufferRoughMetalRes = vis.UseDecals
             ? graph.Import("DecalDBufferRoughMetal", vis.DecalDBufferRoughMetalTex->GetNative()) : output;
+        vis.DecalDBufferEmissiveRes = (vis.UseDecals && vis.UseDecalEmissive && vis.DecalDBufferEmissiveTex && vis.DecalDBufferEmissiveTex->IsValid())
+            ? graph.Import("DecalDBufferEmissive", vis.DecalDBufferEmissiveTex->GetNative()) : output;
         vis.DecalCorrespondenceRes = vis.DecalHashActiveThisFrame
             ? graph.Import("DecalCorrespondenceHash", vis.DecalCorrespondenceTex->GetNative()) : output;
         vis.PrevDecalCorrespondenceRes = (vis.DecalHashActiveThisFrame && vis.PrevDecalCorrespondenceTex)

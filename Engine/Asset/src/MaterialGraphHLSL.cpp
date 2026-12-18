@@ -848,7 +848,7 @@ namespace {
                 return elig;
             }
         }
-        if (ir.SurfaceType != "Opaque" && ir.SurfaceType != "Cutout") {
+        if (ir.Domain != "DeferredDecal" && ir.SurfaceType != "Opaque" && ir.SurfaceType != "Cutout") {
             elig.Eligible = false;
             elig.Reason = "MG_VIS_SURFACE_TYPE: compute VisBuffer resolve only handles Opaque or Cutout graphs (got '" + ir.SurfaceType + "')";
             return elig;
@@ -2443,7 +2443,8 @@ namespace {
                                                                const MaterialHLSLRegistry& lowerings) {
         if (error) *error = {};
         outEligibility = {};
-        const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, "Visibility", true);
+        const std::string_view autoPath = (document.Domain == "DeferredDecal") ? "Decal" : "Visibility";
+        const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, autoPath, true);
         MaterialGraphIR ir;
         if (!MaterialGraph::Validate(routedDoc, ir, error, definitions)) {
             outEligibility.Reason = error ? error->Message : "Invalid material graph document";
@@ -2458,7 +2459,8 @@ namespace {
                                                  MaterialGraphDiagnostic* error,
                                                  const MaterialNodeRegistry& definitions, const MaterialHLSLRegistry& lowerings) {
         if (error) *error = {};
-        const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, "Visibility", true);
+        const std::string_view autoPath = (document.Domain == "DeferredDecal") ? "Decal" : "Visibility";
+        const MaterialGraphDocument routedDoc = MaterialGraph::ApplyShadingPathOverride(document, autoPath, true);
         MaterialGraphIR ir;
         if (!MaterialGraph::Validate(routedDoc, ir, error, definitions)) {
             if (outEligibility) {

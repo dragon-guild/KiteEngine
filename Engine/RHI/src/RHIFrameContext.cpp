@@ -1,3 +1,4 @@
+#include <Kite/Log.hpp>
 #include <Kite/RHI/RHIFrameContext.hpp>
 #include <Kite/RHI/RHIBuffer.hpp>
 #include <Kite/RHI/RHIDescriptorRing.hpp>
@@ -311,13 +312,22 @@ namespace Kite::RHI {
         frame.Active = false;
         frame.AccumulateCountersFrom(*activeCmd);
         frame.Sealed = activeCmd->End();
+        if (!frame.Sealed) {
+            KITE_CORE_ERROR("RHIFrameContext::End: activeCmd->End() failed (queue={})", static_cast<int>(frame.ActiveQueue));
+        }
         return frame.Sealed;
     }
     bool RHIFrameContext::Submit() {
-        if (!m_Storage || !m_Storage->Active().Sealed) return false;
+        if (!m_Storage || !m_Storage->Active().Sealed) {
+            KITE_CORE_ERROR("RHIFrameContext::Submit: frame not sealed");
+            return false;
+        }
         auto& frame = m_Storage->Active();
         auto* activeCmd = frame.CurrentCommands();
-        if (!activeCmd || !activeCmd->IsExecutable()) return false;
+        if (!activeCmd || !activeCmd->IsExecutable()) {
+            KITE_CORE_ERROR("RHIFrameContext::Submit: activeCmd missing or not executable");
+            return false;
+        }
         auto& device = RHIDevice::Get();
         const size_t curIdx = static_cast<size_t>(frame.ActiveQueue);
         auto* compFence = (frame.ActiveQueue == RHIQueueType::Graphics)
@@ -337,6 +347,7 @@ namespace Kite::RHI {
         }
         RHICompletionToken finalToken{};
         if (!device.SubmitWithWaits({activeCmd->GetNative()}, device.GetQueue(frame.ActiveQueue), frame.PendingWaits[curIdx], &finalToken)) {
+            KITE_CORE_ERROR("RHIFrameContext::Submit: SubmitWithWaits failed");
             return false;
         }
         frame.CrossQueueFenceWaits += static_cast<uint32_t>(frame.PendingWaits[curIdx].size());

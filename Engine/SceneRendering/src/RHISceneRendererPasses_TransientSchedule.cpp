@@ -87,6 +87,9 @@ namespace Kite {
                     { tp.ResDBufferNormal, TUsage::Storage, TAccess::Write, TLoad::None },
                     { tp.ResDBufferRoughMetal, TUsage::Storage, TAccess::Write, TLoad::None }
                 };
+                if (vis.UseDecalEmissive && tp.ResDBufferEmissive != kInvalidTRes) {
+                    s2Uses.push_back({ tp.ResDBufferEmissive, TUsage::Storage, TAccess::Write, TLoad::None });
+                }
                 if (lt.UseGTAO && tp.ResOpaqueDepth != kInvalidTRes) {
                     s2Uses.push_back({ tp.ResOpaqueDepth, TUsage::ShaderResource, TAccess::Read });
                 }
@@ -218,6 +221,11 @@ namespace Kite {
                 normUses.push_back({ tp.ResDBufferRoughMetal, TUsage::ShaderResource, TAccess::Read });
             }
             addSeqPass("SurfaceNormalPostOpaque", std::move(normUses));
+        }
+        if (vis.UseDecals && vis.UseDecalEmissive && tp.ResDBufferEmissive != kInvalidTRes) {
+            addSeqPass("DecalEmissiveComposite", {
+                { tp.ResDBufferEmissive, TUsage::ShaderResource, TAccess::Read }
+            });
         }
 
         bool depthPopulatedAfterOpaque = false;

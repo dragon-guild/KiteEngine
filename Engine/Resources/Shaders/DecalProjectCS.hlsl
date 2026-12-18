@@ -14,7 +14,19 @@ cbuffer DecalPassConstantsCB : register(b0, space0) {
     DecalPassConstants u_DecalPass;
 };
 
-// space2: DBuffer & Correspondence outputs (u0..u3) + Stage 1 inputs (t4..t7)
+#if defined(__spirv__)
+struct DecalRunPushConstants_t {
+    uint4 Params; // x = RunStartIdx, y = RunEndIdx, z = ProgramSlot (0=fast path), w = Flags
+};
+[[vk::push_constant]] DecalRunPushConstants_t DecalRunPushConstants;
+#define u_DecalRunRange (DecalRunPushConstants.Params)
+#else
+cbuffer DecalRunPushBuffer : register(b9, space0) {
+    uint4 u_DecalRunRange;
+};
+#endif
+
+// space2: DBuffer & Correspondence/Emissive outputs (u0..u4) + Stage 1 inputs (t5..t8)
 #if defined(__spirv__)
 [[vk::image_format("rgba16f")]]
 #endif
@@ -31,11 +43,15 @@ RWTexture2D<float4> out_DecalDBufferRoughMetalWeight : register(u2, space2);
 [[vk::image_format("r32ui")]]
 #endif
 RWTexture2D<uint>   out_DecalCorrespondenceHash      : register(u3, space2);
+#if defined(__spirv__)
+[[vk::image_format("rgba16f")]]
+#endif
+RWTexture2D<float4> out_DecalDBufferEmissive         : register(u4, space2);
 
-Texture2D<float>    g_SceneDepth           : register(t4, space2);
-Texture2D<float4>   g_Stage1GeomNormal     : register(t5, space2);
-Texture2D<uint>     g_Stage1LayerMask      : register(t6, space2);
-Texture2D<float4>   g_ReservedDecalInput   : register(t7, space2);
+Texture2D<float>    g_SceneDepth           : register(t5, space2);
+Texture2D<float4>   g_Stage1GeomNormal     : register(t6, space2);
+Texture2D<uint>     g_Stage1LayerMask      : register(t7, space2);
+Texture2D<float4>   g_ReservedDecalInput   : register(t8, space2);
 
 // space8: Culled view decals, tile lists, and per-decal fade metadata
 StructuredBuffer<GPUDecalVolume> g_DecalVolumes     : register(t0, space8);
@@ -126,28 +142,62 @@ float3 ComputeAnalyticPlanePixelDelta(
     return (planeLen > maxLen) ? (planeDelta * (maxLen / planeLen)) : planeDelta;
 }
 
+groupshared uint gs_RunHasDecal;
+
 [numthreads(16, 16, 1)]
-void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 groupId : SV_GroupID) {
+void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 groupId : SV_GroupID, uint groupIndex : SV_GroupIndex) {
     uint width = max(uint(u_DecalPass.ViewportAndTileParams.x + 0.5), 1u);
     uint height = max(uint(u_DecalPass.ViewportAndTileParams.y + 0.5), 1u);
+
+    uint tileCountX = max(u_DecalPass.TileGridAndCounts.x, 1u);
+    uint tileIdx = groupId.y * tileCountX + groupId.x;
+    uint tileCount = min(g_TileDecalCounts[tileIdx], KITE_MAX_DECALS_PER_TILE);
+    uint activeDecalCount = min(u_DecalPass.TileGridAndCounts.z, KITE_MAX_DECALS_PER_VIEW);
+
+    uint runStart = u_DecalRunRange.x;
+    uint runEnd = u_DecalRunRange.y;
+    bool isFirstRun = (u_DecalRunRange.w & 1u) != 0u;
+    bool hasEmissiveTarget = (u_DecalRunRange.w & 2u) != 0u;
+
+    if (!isFirstRun) {
+        if (groupIndex == 0u) {
+            uint found = 0u;
+            uint tileBaseCheck = tileIdx * KITE_MAX_DECALS_PER_TILE;
+            for (uint tiCheck = 0u; tiCheck < tileCount; ++tiCheck) {
+                uint dIdxCheck = g_TileDecalIndices[tileBaseCheck + tiCheck];
+                if (dIdxCheck < activeDecalCount && dIdxCheck >= runStart && dIdxCheck <= runEnd &&
+                    g_DecalVolumes[dIdxCheck].TextureHandlesAndFlags.z == 0u) {
+                    found = 1u;
+                    break;
+                }
+            }
+            gs_RunHasDecal = found;
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if (gs_RunHasDecal == 0u) {
+            return;
+        }
+    }
+
     if (dtid.x >= width || dtid.y >= height) {
         return;
     }
 
     int2 px = int2(dtid.xy);
-    uint tileCountX = max(u_DecalPass.TileGridAndCounts.x, 1u);
-    uint tileIdx = groupId.y * tileCountX + groupId.x;
-    uint tileCount = min(g_TileDecalCounts[tileIdx], KITE_MAX_DECALS_PER_TILE);
-
     uint receiverMask = g_Stage1LayerMask.Load(int3(px, 0));
     float depth = g_SceneDepth.Load(int3(px, 0));
     float4 geomSample = g_Stage1GeomNormal.Load(int3(px, 0));
     if (receiverMask == 0u || !KiteIsValidSceneDepth(depth) ||
         geomSample.w <= 1e-4 || tileCount == 0u) {
-        out_DecalDBufferBaseColor[px] = float4(0.0, 0.0, 0.0, 0.0);
-        out_DecalDBufferNormal[px] = float4(0.0, 0.0, 0.0, 0.0);
-        out_DecalDBufferRoughMetalWeight[px] = float4(0.0, 0.0, 0.0, 0.0);
-        out_DecalCorrespondenceHash[px] = 0u;
+        if (isFirstRun) {
+            out_DecalDBufferBaseColor[px] = float4(0.0, 0.0, 0.0, 0.0);
+            out_DecalDBufferNormal[px] = float4(0.0, 0.0, 0.0, 0.0);
+            out_DecalDBufferRoughMetalWeight[px] = float4(0.0, 0.0, 0.0, 0.0);
+            out_DecalCorrespondenceHash[px] = 0u;
+            if (hasEmissiveTarget) {
+                out_DecalDBufferEmissive[px] = float4(0.0, 0.0, 0.0, 0.0);
+            }
+        }
         return;
     }
 
@@ -169,7 +219,6 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 groupId : SV_GroupID) {
         u_DecalPass.Reserved0.y * float(height));
     float3 corrWorldPos = worldPos + dPdx * unjitDeltaPx.x + dPdy * unjitDeltaPx.y;
 
-    uint activeDecalCount = min(u_DecalPass.TileGridAndCounts.z, KITE_MAX_DECALS_PER_VIEW);
     uint tileBase = tileIdx * KITE_MAX_DECALS_PER_TILE;
 
     float3 accumColor = float3(0.0, 0.0, 0.0);
@@ -181,15 +230,44 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 groupId : SV_GroupID) {
     float  accumRoughA = 0.0;
     float  accumMetal = 0.0;
     float  accumMetalA = 0.0;
+    float3 accumEmissive = float3(0.0, 0.0, 0.0);
     uint   correspondenceHash = 0u;
+
+    if (!isFirstRun) {
+        float4 prevBase = out_DecalDBufferBaseColor[px];
+        accumColor = prevBase.rgb;
+        accumAlbedoA = prevBase.a;
+
+        float4 prevNrm = out_DecalDBufferNormal[px];
+        accumNormalA = prevNrm.a;
+        if (accumNormalA > 1e-5) {
+            accumNormal = KiteOctDecodeNormal(prevNrm.xy) * accumNormalA;
+            accumReplaceNumerator = prevNrm.b * accumNormalA;
+        }
+
+        float4 prevRM = out_DecalDBufferRoughMetalWeight[px];
+        accumRough = prevRM.r;
+        accumRoughA = prevRM.g;
+        accumMetal = prevRM.b;
+        accumMetalA = prevRM.a;
+        correspondenceHash = out_DecalCorrespondenceHash[px];
+        if (hasEmissiveTarget) {
+            accumEmissive = out_DecalDBufferEmissive[px].rgb;
+        }
+    }
+
+    bool anyWrittenThisRun = false;
 
     [loop]
     for (uint ti = 0u; ti < tileCount; ++ti) {
         uint decalIdx = g_TileDecalIndices[tileBase + ti];
-        if (decalIdx >= activeDecalCount) {
+        if (decalIdx >= activeDecalCount || decalIdx < runStart || decalIdx > runEnd) {
             continue;
         }
         GPUDecalVolume d = g_DecalVolumes[decalIdx];
+        if (d.TextureHandlesAndFlags.z != 0u) {
+            continue;
+        }
         if ((receiverMask & d.MaskAndCorrespondence.x) == 0u) {
             continue;
         }
@@ -263,7 +341,11 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 groupId : SV_GroupID) {
         if ((chMask & KITE_DECAL_CHANNEL_BASE_COLOR) != 0u) {
             accumColor = decalColor * alpha + accumColor * (1.0 - alpha);
             accumAlbedoA = alpha + accumAlbedoA * (1.0 - alpha);
+            if (hasEmissiveTarget) {
+                accumEmissive *= (1.0 - alpha);
+            }
         }
+        anyWrittenThisRun = true;
 
         bool needRoughChannel = (chMask & KITE_DECAL_CHANNEL_ROUGHNESS) != 0u;
         bool needMetalChannel = (chMask & KITE_DECAL_CHANNEL_METALLIC) != 0u;
@@ -361,17 +443,22 @@ void CSMain(uint3 dtid : SV_DispatchThreadID, uint3 groupId : SV_GroupID) {
         }
     }
 
-    out_DecalDBufferBaseColor[px] = float4(accumColor, saturate(accumAlbedoA));
-    float replaceWeight = (accumNormalA > 1e-4) ? saturate(accumReplaceNumerator / accumNormalA) : 0.0;
-    if (accumNormalA > 1e-4 && dot(accumNormal, accumNormal) > 1e-8) {
-        out_DecalDBufferNormal[px] = float4(KiteOctEncodeNormal(normalize(accumNormal)), replaceWeight, saturate(accumNormalA));
-    } else {
-        out_DecalDBufferNormal[px] = float4(0.0, 0.0, 0.0, 0.0);
+    if (isFirstRun || anyWrittenThisRun) {
+        out_DecalDBufferBaseColor[px] = float4(accumColor, saturate(accumAlbedoA));
+        float replaceWeight = (accumNormalA > 1e-4) ? saturate(accumReplaceNumerator / accumNormalA) : 0.0;
+        if (accumNormalA > 1e-4 && dot(accumNormal, accumNormal) > 1e-8) {
+            out_DecalDBufferNormal[px] = float4(KiteOctEncodeNormal(normalize(accumNormal)), replaceWeight, saturate(accumNormalA));
+        } else {
+            out_DecalDBufferNormal[px] = float4(0.0, 0.0, 0.0, 0.0);
+        }
+        out_DecalDBufferRoughMetalWeight[px] = float4(
+            saturate(accumRough),
+            saturate(accumRoughA),
+            saturate(accumMetal),
+            saturate(accumMetalA));
+        out_DecalCorrespondenceHash[px] = correspondenceHash;
+        if (hasEmissiveTarget) {
+            out_DecalDBufferEmissive[px] = float4(max(accumEmissive, 0.0), 0.0);
+        }
     }
-    out_DecalDBufferRoughMetalWeight[px] = float4(
-        saturate(accumRough),
-        saturate(accumRoughA),
-        saturate(accumMetal),
-        saturate(accumMetalA));
-    out_DecalCorrespondenceHash[px] = correspondenceHash;
 }

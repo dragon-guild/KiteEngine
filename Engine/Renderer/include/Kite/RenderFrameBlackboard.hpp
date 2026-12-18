@@ -309,6 +309,7 @@ namespace Kite {
         const RHI::RHITexture* VisReceiverMotionTex = nullptr;
 
         bool UseDecals = false;
+        bool UseDecalEmissive = false;
         bool NeedDecalZeroClear = false;
         bool DecalHashActiveThisFrame = false;
         RHI::RHITexture* Stage1GeomNormalTex = nullptr;
@@ -316,6 +317,7 @@ namespace Kite {
         RHI::RHITexture* DecalDBufferBaseColorTex = nullptr;
         RHI::RHITexture* DecalDBufferNormalTex = nullptr;
         RHI::RHITexture* DecalDBufferRoughMetalTex = nullptr;
+        RHI::RHITexture* DecalDBufferEmissiveTex = nullptr;
         RHI::RHITexture* DecalCorrespondenceTex = nullptr;
         RHI::RHITexture* PrevDecalCorrespondenceTex = nullptr;
 
@@ -324,6 +326,7 @@ namespace Kite {
         RenderGraph::Resource DecalDBufferBaseColorRes = UINT32_MAX;
         RenderGraph::Resource DecalDBufferNormalRes = UINT32_MAX;
         RenderGraph::Resource DecalDBufferRoughMetalRes = UINT32_MAX;
+        RenderGraph::Resource DecalDBufferEmissiveRes = UINT32_MAX;
         RenderGraph::Resource DecalCorrespondenceRes = UINT32_MAX;
         RenderGraph::Resource PrevDecalCorrespondenceRes = UINT32_MAX;
 
@@ -724,6 +727,7 @@ namespace Kite {
         RenderTransientGraph::Resource ResDBufferBaseColor = UINT32_MAX;
         RenderTransientGraph::Resource ResDBufferNormal = UINT32_MAX;
         RenderTransientGraph::Resource ResDBufferRoughMetal = UINT32_MAX;
+        RenderTransientGraph::Resource ResDBufferEmissive = UINT32_MAX;
         std::array<RenderTransientGraph::Resource, 4> ResVisGBuffers{
             UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX
         };

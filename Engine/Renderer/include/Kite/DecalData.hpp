@@ -75,6 +75,10 @@ namespace Kite {
         uint32_t OmittedViewDecals = 0u;
         uint32_t TileOverflowCount = 0u;
         uint32_t MaxTileDecalOccupancy = 0u;
+        uint32_t FastPathDecalCount = 0u;
+        uint32_t GraphDecalCount = 0u;
+        uint32_t EmissiveDecalCount = 0u;
+        uint32_t GraphDispatchCount = 0u;
     };
 
     struct DecalViewCandidateRank {

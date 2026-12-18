@@ -404,6 +404,11 @@ namespace Kite {
             base.SampleCount == 1 && inputs.sceneDepthTexture != nullptr && inputs.sceneDepthDSV != nullptr &&
             base.SceneDepthHasSRV && m_DecalBufferPass && m_DecalBufferPass->IsInitialized() &&
             m_DecalBufferPass->SupportsComputeDecals();
+        vis.UseDecalEmissive = false;
+        if (vis.UseDecals) {
+            (void)m_DecalBufferPass->PreResolveFrameDecals(
+                world, s.activeDecalIndices, &m_MaterialTextures, vis.UseDecalEmissive);
+        }
 
         vis.GeometrySurfaceReady = m_GeometrySurfacePass && m_GeometrySurfacePass->IsInitialized();
         const bool normalTargetAvailable = base.UseTransientIntermediates

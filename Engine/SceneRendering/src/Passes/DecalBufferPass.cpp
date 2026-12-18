@@ -5,24 +5,28 @@ namespace Kite::Passes {
 
 
     DecalBufferPass::DecalBufferPass()
-        : m_TileCullStage(*this), m_ProjectStage(*this), m_ClearCorrStage(*this) {}
+        : m_TileCullStage(*this), m_ProjectStage(*this), m_ClearCorrStage(*this), m_EmissiveCompositeStage(*this) {}
 
     DecalBufferPass::~DecalBufferPass() {
         Shutdown();
     }
 
     bool DecalBufferPass::CreateFallbackResources() {
-        auto makeTex = [](RHI::RHITexture& tex, RHI::RHITextureFormat fmt, const char* name) {
-            RHI::RHITextureDesc desc{};
+        auto makeTex = [](RHI::RHITexture& tex, RHI::RHITextureFormat fmt, const char* name, bool storage = false) {
+            RHI::RHITextureDesc desc = storage
+                ? RHI::RHITextureDesc::StorageTexture2D(1u, 1u, fmt, name)
+                : RHI::RHITextureDesc{};
             desc.Width = 1u;
             desc.Height = 1u;
             desc.Format = fmt;
-            desc.Usage = RHI::RHITextureUsage::ShaderResource | RHI::RHITextureUsage::CopyDest;
+            desc.Usage = RHI::RHITextureUsage::ShaderResource | RHI::RHITextureUsage::CopyDest |
+                         (storage ? RHI::RHITextureUsage::Storage : RHI::RHITextureUsage::None);
             desc.DebugName = name;
             return tex.Init(desc);
         };
         if (!makeTex(m_FallbackFloatTex, RHI::RHITextureFormat::RGBA8_UNORM, "DecalFallbackFloatTex") ||
-            !makeTex(m_FallbackUIntTex, RHI::RHITextureFormat::R32_UINT, "DecalFallbackUIntTex")) {
+            !makeTex(m_FallbackUIntTex, RHI::RHITextureFormat::R32_UINT, "DecalFallbackUIntTex") ||
+            !makeTex(m_FallbackEmissiveTex, RHI::RHITextureFormat::RGBA16_FLOAT, "DecalFallbackEmissiveTex", true)) {
             return false;
         }
         RHI::RHITextureDesc depthDesc = RHI::RHITextureDesc::DepthStencil2D(
@@ -152,14 +156,15 @@ namespace Kite::Passes {
             }
         }
 
-        // Project pipeline layout (space0 root CB0 + sets 0..2 = space2, space8, space9)
+        // Project pipeline layout (space0 root const 16B + root CB0 + sets 0..2 = space2, space8, space9)
         {
             const nri::StageBits cs = nri::StageBits::COMPUTE_SHADER;
+            nri::RootConstantDesc rootConst{ 9u, 16u, cs };
             nri::RootDescriptorDesc rootCB{ 0u, nri::DescriptorType::CONSTANT_BUFFER, cs };
 
             nri::DescriptorRangeDesc s2Ranges[2]{};
-            s2Ranges[0] = { 0u, 4u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
-            s2Ranges[1] = { 4u, 4u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+            s2Ranges[0] = { 0u, 5u, nri::DescriptorType::STORAGE_TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+            s2Ranges[1] = { 5u, 4u, nri::DescriptorType::TEXTURE, cs, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
 
             nri::DescriptorRangeDesc s8Range{ 0u, 4u, nri::DescriptorType::STRUCTURED_BUFFER, cs, nri::DescriptorRangeBits::NONE };
 
@@ -173,6 +178,8 @@ namespace Kite::Passes {
 
             nri::PipelineLayoutDesc pl{};
             pl.rootRegisterSpace = 0u;
+            pl.rootConstants = &rootConst;
+            pl.rootConstantNum = 1u;
             pl.rootDescriptors = &rootCB;
             pl.rootDescriptorNum = 1u;
             pl.descriptorSets = sets;
@@ -181,6 +188,7 @@ namespace Kite::Passes {
 
             RHI::RHIAutoPipelineLayout autoCheck{};
             autoCheck.ShaderStages = cs;
+            autoCheck.RootConstants.push_back(rootConst);
             autoCheck.RootDescriptors.push_back(rootCB);
             for (const auto& ds : sets) {
                 RHI::RHIAutoPipelineLayout::DescriptorSetStorage s{};
@@ -219,7 +227,7 @@ namespace Kite::Passes {
         }
 
         m_ComputeReady = true;
-        return CreateClearCorrespondencePipeline(device);
+        return CreateClearCorrespondencePipeline(device) && CreateEmissiveCompositePipeline(device);
     }
 
     bool DecalBufferPass::CreateClearCorrespondencePipeline(RHI::RHIDevice& device) {
@@ -296,6 +304,7 @@ namespace Kite::Passes {
         m_RetiredLeases.clear();
         m_ReportedDiagnostics.clear();
         m_ClearCorrFrame.reset();
+        m_EmissiveCompositeFrame.reset();
         m_Frame.reset();
         m_ActivePrepared = false;
         m_PendingSlotIndices.clear();
@@ -304,20 +313,26 @@ namespace Kite::Passes {
         m_Slots.clear();
         m_FallbackFloatTex.Shutdown();
         m_FallbackUIntTex.Shutdown();
+        m_FallbackEmissiveTex.Shutdown();
         m_FallbackDepthTex.Shutdown();
         m_ClearTelemetryPSO = nullptr;
         m_TileCullPSO = nullptr;
         m_ProjectPSO = nullptr;
         m_ClearCorrPSO = nullptr;
+        m_EmissiveCompositePSOs.clear();
         m_TileCullLayout.Shutdown();
         m_ProjectLayout.Shutdown();
         m_ClearCorrLayout.Shutdown();
+        m_EmissiveCompositeLayout.Shutdown();
         m_ClearTelemetryCS = {};
         m_TileCullCS = {};
         m_ProjectCS = {};
         m_ClearCorrCS = {};
+        m_EmissiveCompositeVS = {};
+        m_EmissiveCompositePS = {};
         m_ComputeReady = false;
         m_ClearCorrReady = false;
+        m_EmissiveCompositeReady = false;
         m_Initialized = false;
         m_DeviceEpoch = 0ull;
         m_CachedSourceGen = UINT64_MAX;
@@ -366,9 +381,11 @@ namespace Kite::Passes {
             slot.ProjectSpace8Set = slot.Pool.AllocateDescriptorSet(m_ProjectLayout, 1u);
             slot.ProjectSpace9Set = slot.Pool.AllocateDescriptorSet(m_ProjectLayout, 2u);
             slot.ClearCorrSpace2Set = m_ClearCorrLayout.IsValid() ? slot.Pool.AllocateDescriptorSet(m_ClearCorrLayout, 0u) : nullptr;
+            slot.EmissiveCompositeSet = m_EmissiveCompositeLayout.IsValid() ? slot.Pool.AllocateDescriptorSet(m_EmissiveCompositeLayout, 0u) : nullptr;
             if (!slot.CullSpace2Set || !slot.CullSpace8Set ||
                 !slot.ProjectSpace2Set || !slot.ProjectSpace8Set || !slot.ProjectSpace9Set ||
-                (m_ClearCorrLayout.IsValid() && !slot.ClearCorrSpace2Set)) {
+                (m_ClearCorrLayout.IsValid() && !slot.ClearCorrSpace2Set) ||
+                (m_EmissiveCompositeLayout.IsValid() && !slot.EmissiveCompositeSet)) {
                 return false;
             }
 
@@ -479,9 +496,24 @@ namespace Kite::Passes {
             if (entry.MaterialHandle.IsValid()) {
                 (void)bindless.UnregisterMaterialRecord(entry.MaterialHandle, token);
             }
+            if (entry.GraphParamHandle.IsValid()) {
+                (void)bindless.FreeMaterialGraphParamBlock(entry.GraphParamHandle, token);
+            }
             for (const auto& texH : entry.TextureHandles) {
-                if (texH.IsValid()) {
-                    (void)bindless.UnregisterTextureDeferred(texH, token);
+                if (!texH.IsValid()) continue;
+                switch (texH.Domain) {
+                    case RHI::BindlessResourceDomain::TextureCube:
+                        (void)bindless.UnregisterCubeTextureDeferred(texH, token);
+                        break;
+                    case RHI::BindlessResourceDomain::Texture2DArray:
+                        (void)bindless.UnregisterTexture2DArrayDeferred(texH, token);
+                        break;
+                    case RHI::BindlessResourceDomain::Texture3D:
+                        (void)bindless.UnregisterTexture3DDeferred(texH, token);
+                        break;
+                    default:
+                        (void)bindless.UnregisterTextureDeferred(texH, token);
+                        break;
                 }
             }
         }
@@ -493,6 +525,9 @@ namespace Kite::Passes {
             }
         }
         entry.MaterialHandle = {};
+        entry.GraphParamHandle = {};
+        entry.GraphParamByteOffset = 0u;
+        entry.GraphComputePSO = nullptr;
         entry.TextureHandles.clear();
     }
 
@@ -509,229 +544,22 @@ namespace Kite::Passes {
                                                         glm::vec2& outMatUVOffset,
                                                         uint32_t& outMatGeneration,
                                                         std::string& outDiagnostic) {
-        outDiagnostic.clear();
         outMatUVScale = { 1.0f, 1.0f };
         outMatUVOffset = { 0.0f, 0.0f };
         outMatGeneration = 0u;
-
-        if (decal.MaterialPath.empty()) {
-            outDiagnostic = "DECAL_MAT_MISSING: decal has no MaterialPath; leaving base surface unchanged";
+        const CachedDecalMaterial* entry = nullptr;
+        if (!ResolveDecalMaterial(decal, m_Frame ? m_Frame->MaterialTextures : nullptr, entry, outDiagnostic) || !entry) {
             return kInvalidDecalMaterialIndex;
+        }
+        outMatUVScale = entry->MaterialUVScale;
+        outMatUVOffset = entry->MaterialUVOffset;
+        outMatGeneration = std::max(1u, entry->MaterialGeneration);
+        if (entry->IsFullGraph) {
+            return entry->GraphParamByteOffset;
         }
         auto& bindless = RHI::RHIBindlessRegistry::Get();
-        if (!bindless.IsInitialized()) {
-            outDiagnostic = "decal_requires_bindless_space9_tier1";
-            return kInvalidDecalMaterialIndex;
-        }
-
-        const uint64_t srcGen = (FileSystem::GetSourceGeneration() * 1315423911ull) ^ FileSystem::GetContentRevision();
-        const uint64_t bGen = bindless.GetInitGeneration();
-        if (bGen != m_CachedBindlessGen) {
-            RetireMaterialCache(m_LastSubmittedToken);
-            m_ReportedDiagnostics.clear();
-            m_CachedBindlessGen = bGen;
-            m_CachedSourceGen = srcGen;
-        } else if (srcGen != m_CachedSourceGen) {
-            m_ReportedDiagnostics.clear();
-            m_CachedSourceGen = srcGen;
-        }
-
-        auto statMatches = [](const FileSystem::FileStatResult& a, const FileSystem::FileStatResult& b) {
-            return a.Exists == b.Exists && a.IsRegularFile == b.IsRegularFile &&
-                   a.Size == b.Size && a.LastWriteTicks == b.LastWriteTicks &&
-                   a.WriteRevision == b.WriteRevision;
-        };
-
-        auto existingIt = m_MaterialCache.find(decal.MaterialPath);
-        if (existingIt != m_MaterialCache.end()) {
-            bool unchanged = (existingIt->second.ResolvedSourceGen == srcGen);
-            if (unchanged && !existingIt->second.ResolvedPath.empty()) {
-                const auto curStat = FileSystem::StatFile(existingIt->second.ResolvedPath);
-                unchanged = statMatches(curStat, existingIt->second.LastStat);
-            }
-            if (unchanged) {
-                if (!existingIt->second.Eligible) {
-                    outDiagnostic = existingIt->second.Diagnostic;
-                    return kInvalidDecalMaterialIndex;
-                }
-                const uint32_t idx = bindless.ResolveMaterialIndex(existingIt->second.MaterialHandle);
-                if (idx != 0u && existingIt->second.MaterialHandle.IsValid()) {
-                    outMatUVScale = existingIt->second.MaterialUVScale;
-                    outMatUVOffset = existingIt->second.MaterialUVOffset;
-                    outMatGeneration = std::max(1u, existingIt->second.MaterialGeneration);
-                    return idx;
-                }
-                RetireMaterialEntry(existingIt->second, m_LastSubmittedToken);
-                m_MaterialCache.erase(existingIt);
-                existingIt = m_MaterialCache.end();
-            } else {
-                m_ReportedDiagnostics.clear();
-            }
-        }
-
-        std::filesystem::path resolved = FileSystem::ResolveAssetPath(PathFromUtf8(decal.MaterialPath));
-        if (resolved.empty() || !FileSystem::Exists(resolved)) {
-            const auto rawPath = PathFromUtf8(decal.MaterialPath);
-            if (FileSystem::Exists(rawPath)) {
-                resolved = rawPath;
-            }
-        }
-        const FileSystem::FileStatResult currentStat = (!resolved.empty())
-            ? FileSystem::StatFile(resolved) : FileSystem::FileStatResult{};
-
-        auto retainPriorOnReloadFailure = [&](const std::string& failureReason, uint32_t& outIdx) -> bool {
-            if (existingIt == m_MaterialCache.end() || !existingIt->second.Eligible || !existingIt->second.MaterialHandle.IsValid()) {
-                return false;
-            }
-            const uint32_t prevIdx = bindless.ResolveMaterialIndex(existingIt->second.MaterialHandle);
-            if (prevIdx == 0u) {
-                return false;
-            }
-            existingIt->second.ResolvedSourceGen = srcGen;
-            if (!resolved.empty()) {
-                existingIt->second.ResolvedPath = resolved;
-                existingIt->second.LastStat = currentStat;
-            } else {
-                existingIt->second.LastStat = {};
-            }
-            outMatUVScale = existingIt->second.MaterialUVScale;
-            outMatUVOffset = existingIt->second.MaterialUVOffset;
-            outMatGeneration = std::max(1u, existingIt->second.MaterialGeneration);
-            outDiagnostic = "DECAL_MAT_RELOAD_RETAINED: " + failureReason;
-            outIdx = prevIdx;
-            return true;
-        };
-
-        CachedDecalMaterial candidate{};
-        candidate.ResolvedSourceGen = srcGen;
-        candidate.ResolvedPath = resolved;
-        candidate.LastStat = currentStat;
-        if (resolved.empty() || !FileSystem::Exists(resolved)) {
-            const std::string failDiag = "DECAL_MAT_MISSING: Material asset not found: " + decal.MaterialPath;
-            uint32_t retainedIdx = kInvalidDecalMaterialIndex;
-            if (retainPriorOnReloadFailure(failDiag, retainedIdx)) {
-                return retainedIdx;
-            }
-            candidate.Eligible = false;
-            candidate.Diagnostic = failDiag;
-            outDiagnostic = candidate.Diagnostic;
-            m_MaterialCache.insert_or_assign(decal.MaterialPath, std::move(candidate));
-            return kInvalidDecalMaterialIndex;
-        }
-
-        const std::string sourceText = FileSystem::ReadTextFile(resolved);
-        DecalExtractedMaterialRecord extracted{};
-        MaterialGraphDiagnostic mgDiag{};
-        uint32_t failedTexFlagMask = 0u;
-        auto resolver = [&](const std::string& texPath, uint32_t slotIndex, uint32_t fallbackIdx) -> uint32_t {
-            if (texPath.empty() || !m_Frame || !m_Frame->MaterialTextures) {
-                return fallbackIdx;
-            }
-            std::string texDiag;
-            const bool isSRGB = (slotIndex == 0u);
-            auto tex = m_Frame->MaterialTextures->Get(texPath, isSRGB, &texDiag);
-            if (!texDiag.empty()) {
-                if (!candidate.Diagnostic.empty()) candidate.Diagnostic += "; ";
-                candidate.Diagnostic += texDiag;
-            }
-            if (!tex || !tex->IsValid() || !texDiag.empty()) {
-                if (slotIndex == 1u) failedTexFlagMask |= kVisMaterialFlagHasNormalTex;
-                else if (slotIndex == 2u) failedTexFlagMask |= (kVisMaterialFlagHasRoughTex | kVisMaterialFlagPackedORM);
-                else if (slotIndex == 3u) failedTexFlagMask |= kVisMaterialFlagHasMetalTex;
-                else if (slotIndex == 4u) failedTexFlagMask |= kVisMaterialFlagHasAOTex;
-                else if (slotIndex == 5u) failedTexFlagMask |= kVisMaterialFlagHasEmissiveTex;
-                return fallbackIdx;
-            }
-            const auto h = bindless.RegisterTextureHandle(*tex);
-            if (!h.IsValid()) {
-                return fallbackIdx;
-            }
-            candidate.TextureHandles.push_back(h);
-            candidate.TextureLeases.push_back(std::move(tex));
-            return h.Index;
-        };
-
-        if (!MaterialGraphProgram::ExtractDecalMaterialRecord(
-                sourceText,
-                extracted,
-                &mgDiag,
-                resolver,
-                bindless.GetFallbackWhiteIndex(),
-                bindless.GetFallbackFlatNormalIndex(),
-                bindless.GetFallbackHalfRoughnessIndex(),
-                bindless.GetFallbackBlackIndex())) {
-            const std::string failDiag = extracted.Eligibility.DiagnosticCode.empty()
-                ? ("DECAL_MAT_INELIGIBLE: " + decal.MaterialPath + ": " + mgDiag.Message)
-                : (extracted.Eligibility.DiagnosticCode + ": " + decal.MaterialPath + ": " + extracted.Eligibility.Reason);
-            for (const auto& texH : candidate.TextureHandles) {
-                if (texH.IsValid()) {
-                    (void)bindless.UnregisterTextureDeferred(texH, m_LastSubmittedToken);
-                }
-            }
-            candidate.TextureHandles.clear();
-            candidate.TextureLeases.clear();
-
-            uint32_t retainedIdx = kInvalidDecalMaterialIndex;
-            if (retainPriorOnReloadFailure(failDiag, retainedIdx)) {
-                return retainedIdx;
-            }
-            candidate.Eligible = false;
-            candidate.Diagnostic = failDiag;
-            outDiagnostic = candidate.Diagnostic;
-            m_MaterialCache.insert_or_assign(decal.MaterialPath, std::move(candidate));
-            return kInvalidDecalMaterialIndex;
-        }
-
-        if (failedTexFlagMask != 0u) {
-            uint32_t meta = extracted.BindlessRecord.TextureIndices1AndMeta.z;
-            const uint32_t sampler = meta & 0xFFu;
-            const uint32_t mode = (meta >> 8u) & 0xFFu;
-            const uint16_t flags = static_cast<uint16_t>(((meta >> 16u) & 0xFFFFu) & ~failedTexFlagMask);
-            extracted.BindlessRecord.TextureIndices1AndMeta.z = RHI::PackBindlessMaterialMeta(
-                static_cast<uint8_t>(sampler), static_cast<uint8_t>(mode), flags);
-        }
-
-        const auto matHandle = bindless.RegisterMaterialRecord(extracted.BindlessRecord);
-        if (!matHandle.IsValid()) {
-            const std::string failDiag = "DECAL_MAT_HEAP_FULL: failed allocating space9 GPUBindlessMaterialRecord";
-            for (const auto& texH : candidate.TextureHandles) {
-                if (texH.IsValid()) {
-                    (void)bindless.UnregisterTextureDeferred(texH, m_LastSubmittedToken);
-                }
-            }
-            candidate.TextureHandles.clear();
-            candidate.TextureLeases.clear();
-
-            uint32_t retainedIdx = kInvalidDecalMaterialIndex;
-            if (retainPriorOnReloadFailure(failDiag, retainedIdx)) {
-                return retainedIdx;
-            }
-            candidate.Eligible = false;
-            candidate.Diagnostic = failDiag;
-            outDiagnostic = candidate.Diagnostic;
-            m_MaterialCache.insert_or_assign(decal.MaterialPath, std::move(candidate));
-            return kInvalidDecalMaterialIndex;
-        }
-
-        uint32_t nextGen = 1u;
-        if (existingIt != m_MaterialCache.end()) {
-            if (existingIt->second.Eligible) {
-                nextGen = std::max(1u, existingIt->second.MaterialGeneration + 1u);
-            }
-            RetireMaterialEntry(existingIt->second, m_LastSubmittedToken);
-        }
-
-        candidate.Eligible = true;
-        candidate.MaterialHandle = matHandle;
-        candidate.MaterialUVScale = extracted.Eligibility.Extracted.UVScale;
-        candidate.MaterialUVOffset = extracted.Eligibility.Extracted.UVOffset;
-        candidate.MaterialGeneration = nextGen;
-        outMatUVScale = candidate.MaterialUVScale;
-        outMatUVOffset = candidate.MaterialUVOffset;
-        outMatGeneration = candidate.MaterialGeneration;
-        outDiagnostic = candidate.Diagnostic;
-        m_MaterialCache.insert_or_assign(decal.MaterialPath, std::move(candidate));
-        return matHandle.Index;
+        const uint32_t idx = bindless.ResolveMaterialIndex(entry->MaterialHandle);
+        return (idx != 0u) ? idx : kInvalidDecalMaterialIndex;
     }
 
     void DecalBufferPass::SetClearCorrespondenceTarget(RHI::RHITexture* tex,

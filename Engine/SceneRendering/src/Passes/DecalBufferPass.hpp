@@ -41,6 +41,7 @@ namespace Kite::Passes {
         glm::mat4 ViewProjectionZO{ 1.0f };
         glm::mat4 InvViewProjectionZO{ 1.0f };
         glm::vec2 Jitter{ 0.0f, 0.0f };
+        float TimeSeconds = 0.0f;
         uint32_t Width = 1u;
         uint32_t Height = 1u;
         RHI::RHITexture* SceneDepthTex = nullptr;
@@ -49,6 +50,7 @@ namespace Kite::Passes {
         RHI::RHITexture* DBufferBaseColorTex = nullptr;
         RHI::RHITexture* DBufferNormalTex = nullptr;
         RHI::RHITexture* DBufferRoughMetalTex = nullptr;
+        RHI::RHITexture* DBufferEmissiveTex = nullptr;
         RHI::RHITexture* CorrespondenceHashTex = nullptr;
         RenderGraph::Resource SceneDepthRes = UINT32_MAX;
         RenderGraph::Resource Stage1GeomNormalRes = UINT32_MAX;
@@ -56,9 +58,22 @@ namespace Kite::Passes {
         RenderGraph::Resource DBufferBaseColorRes = UINT32_MAX;
         RenderGraph::Resource DBufferNormalRes = UINT32_MAX;
         RenderGraph::Resource DBufferRoughMetalRes = UINT32_MAX;
+        RenderGraph::Resource DBufferEmissiveRes = UINT32_MAX;
         RenderGraph::Resource CorrespondenceHashRes = UINT32_MAX;
         uint32_t* DispatchCount = nullptr;
         RenderDiagnostics* Diagnostics = nullptr;
+    };
+
+    struct DecalEmissiveCompositeBinding {
+        bool Enabled = false;
+        RHI::RHITexture* DBufferEmissiveTex = nullptr;
+        RenderGraph::Resource DBufferEmissiveRes = UINT32_MAX;
+        RenderGraph::Resource EmissiveTargetRes = UINT32_MAX;
+        nri::Descriptor* EmissiveTargetRTV = nullptr;
+        RHI::RHITextureFormat EmissiveTargetFormat = RHI::RHITextureFormat::RGBA16_FLOAT;
+        uint32_t Width = 1u;
+        uint32_t Height = 1u;
+        uint32_t* DrawCallCount = nullptr;
     };
 
     /**
@@ -86,6 +101,12 @@ namespace Kite::Passes {
 
         void SetFrameInputs(DecalBufferFrameBinding binding);
         void ClearFrameInputs();
+        void SetEmissiveCompositeInputs(DecalEmissiveCompositeBinding binding);
+        void ClearEmissiveCompositeInputs();
+        bool PreResolveFrameDecals(const RenderWorld& world,
+                                   const std::vector<uint32_t>& activeDecalIndices,
+                                   MaterialTextureCache* materialTextures,
+                                   bool& outHasEmissiveDecals);
         void StampCompletion(RHI::RHICompletionToken token);
         void NotifyBindlessReset() {
             RetireMaterialCache(m_LastSubmittedToken);
@@ -113,11 +134,13 @@ namespace Kite::Passes {
         IRenderPass& TileCullStage() { return m_TileCullStage; }
         IRenderPass& ProjectStage() { return m_ProjectStage; }
         IRenderPass& ClearCorrespondenceStage() { return m_ClearCorrStage; }
+        IRenderPass& EmissiveCompositeStage() { return m_EmissiveCompositeStage; }
 
     private:
         friend class TileCullStagePass;
         friend class ProjectStagePass;
         friend class ClearCorrespondenceStagePass;
+        friend class EmissiveCompositeStagePass;
 
         class TileCullStagePass final : public IRenderPass {
         public:
@@ -161,6 +184,20 @@ namespace Kite::Passes {
             PassRecorder m_Recorder;
         };
 
+        class EmissiveCompositeStagePass final : public IRenderPass {
+        public:
+            explicit EmissiveCompositeStagePass(DecalBufferPass& owner) : m_Owner(owner) {}
+            const char* GetName() const override { return "DecalEmissiveComposite"; }
+            RenderPassResult Configure(const RenderPassContext& context) override;
+            void Declare(RenderGraph& graph) override;
+            RenderPassResult Prepare(const RenderPassContext& context) override;
+            RenderPassResult Record(const RenderPassContext& context) override;
+            void Finalize(const RenderPassContext& context, const RenderPassResult& result) override;
+        private:
+            DecalBufferPass& m_Owner;
+            PassRecorder m_Recorder;
+        };
+
         struct SlotResources {
             RHI::RHIDescriptorPool Pool;
             nri::DescriptorSet* CullSpace2Set = nullptr;
@@ -169,6 +206,7 @@ namespace Kite::Passes {
             nri::DescriptorSet* ProjectSpace8Set = nullptr;
             nri::DescriptorSet* ProjectSpace9Set = nullptr;
             nri::DescriptorSet* ClearCorrSpace2Set = nullptr;
+            nri::DescriptorSet* EmissiveCompositeSet = nullptr;
 
             RHI::RHIBuffer PassConstantsCB;
             RHI::RHIBuffer DecalVolumesBuf;
@@ -186,8 +224,11 @@ namespace Kite::Passes {
 
         struct CachedDecalMaterial {
             bool Eligible = false;
+            bool IsFullGraph = false;
             std::string Diagnostic;
             RHI::BindlessResourceHandle MaterialHandle{};
+            RHI::BindlessResourceHandle GraphParamHandle{};
+            uint32_t GraphParamByteOffset = 0u;
             std::vector<RHI::BindlessResourceHandle> TextureHandles;
             std::vector<std::shared_ptr<RHI::RHITexture>> TextureLeases;
             glm::vec2 MaterialUVScale{ 1.0f, 1.0f };
@@ -196,6 +237,18 @@ namespace Kite::Passes {
             FileSystem::FileStatResult LastStat{};
             uint64_t ResolvedSourceGen = UINT64_MAX;
             uint32_t MaterialGeneration = 1u;
+            uint32_t DecalOutputMask = 0xFu;
+            int32_t DecalSortPriority = 0;
+            bool HasEmissive = false;
+            nri::Pipeline* GraphComputePSO = nullptr;
+        };
+
+        struct DecalProgramRun {
+            uint32_t StartIdx = 0u;
+            uint32_t EndIdx = 0u;
+            uint32_t ProgramSlot = 0u;
+            uint32_t OutputMask = 0xFu;
+            nri::Pipeline* ComputePSO = nullptr;
         };
 
         struct RetiredMaterialLease {
@@ -205,10 +258,16 @@ namespace Kite::Passes {
 
         bool CreatePipelines(RHI::RHIDevice& device);
         bool CreateClearCorrespondencePipeline(RHI::RHIDevice& device);
+        bool CreateEmissiveCompositePipeline(RHI::RHIDevice& device);
+        nri::Pipeline* GetOrCreateEmissiveCompositePSO(RHI::RHITextureFormat colorFormat);
         bool CreateFallbackResources();
         bool EnsureSlotInitialized(SlotResources& slot, uint32_t tileCount);
         bool EnsureSlotTileCapacity(SlotResources& slot, uint32_t tileCount);
         bool AcquireActiveSlot(uint32_t tileCount);
+        bool ResolveDecalMaterial(const RenderDecalVolume& decal,
+                                  MaterialTextureCache* materialTextures,
+                                  const CachedDecalMaterial*& outEntry,
+                                  std::string& outDiagnostic);
         uint32_t ResolveDecalMaterialIndex(const RenderDecalVolume& decal,
                                            glm::vec2& outMatUVScale,
                                            glm::vec2& outMatUVOffset,
@@ -221,6 +280,7 @@ namespace Kite::Passes {
         bool m_Initialized = false;
         bool m_ComputeReady = false;
         bool m_ClearCorrReady = false;
+        bool m_EmissiveCompositeReady = false;
         uint64_t m_DeviceEpoch = 0ull;
         uint64_t m_CachedSourceGen = UINT64_MAX;
         uint64_t m_CachedBindlessGen = 0ull;
@@ -231,16 +291,21 @@ namespace Kite::Passes {
         RHI::RHIShaderBytecode m_TileCullCS;
         RHI::RHIShaderBytecode m_ProjectCS;
         RHI::RHIShaderBytecode m_ClearCorrCS;
+        RHI::RHIShaderBytecode m_EmissiveCompositeVS;
+        RHI::RHIShaderBytecode m_EmissiveCompositePS;
         RHI::RHIPipelineLayout m_TileCullLayout;
         RHI::RHIPipelineLayout m_ProjectLayout;
         RHI::RHIPipelineLayout m_ClearCorrLayout;
+        RHI::RHIPipelineLayout m_EmissiveCompositeLayout;
         nri::Pipeline* m_ClearTelemetryPSO = nullptr;
         nri::Pipeline* m_TileCullPSO = nullptr;
         nri::Pipeline* m_ProjectPSO = nullptr;
         nri::Pipeline* m_ClearCorrPSO = nullptr;
+        std::unordered_map<uint32_t, nri::Pipeline*> m_EmissiveCompositePSOs;
 
         RHI::RHITexture m_FallbackFloatTex;
         RHI::RHITexture m_FallbackUIntTex;
+        RHI::RHITexture m_FallbackEmissiveTex;
         RHI::RHITexture m_FallbackDepthTex;
 
         mutable std::vector<SlotResources> m_Slots;
@@ -262,6 +327,7 @@ namespace Kite::Passes {
             uint32_t* DispatchCount = nullptr;
         };
         std::optional<ClearCorrespondenceBinding> m_ClearCorrFrame;
+        std::optional<DecalEmissiveCompositeBinding> m_EmissiveCompositeFrame;
         bool m_ActivePrepared = false;
         uint32_t m_TileCountX = 1u;
         uint32_t m_TileCountY = 1u;
@@ -269,11 +335,13 @@ namespace Kite::Passes {
         DecalPassConstants m_PreparedConstants{};
         std::vector<GPUDecalVolume> m_PreparedVolumes;
         std::vector<glm::vec4> m_PreparedFadeParams;
+        std::vector<DecalProgramRun> m_PreparedRuns;
         mutable DecalOverflowTelemetry m_LatestTelemetry{};
 
         TileCullStagePass m_TileCullStage;
         ProjectStagePass m_ProjectStage;
         ClearCorrespondenceStagePass m_ClearCorrStage;
+        EmissiveCompositeStagePass m_EmissiveCompositeStage;
     };
 
 } // namespace Kite::Passes

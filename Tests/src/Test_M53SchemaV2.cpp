@@ -225,7 +225,17 @@ namespace {
                 ok &= Check(descs.size() == 2u,
                             "PostProcess domain must emit exactly 2 shader descs (VSMain/PSMain)");
             }
-            for (const char* dom : { "DeferredDecal", "LightFunction", "UI", "Volume" }) {
+            {
+                MaterialGraphDocument decalDoc = MaterialGraph::Create("Guard_DeferredDecal");
+                decalDoc.Domain = "DeferredDecal";
+                std::vector<RHI::RHIShaderCompileDesc> descs;
+                ok &= Check(MaterialGraphProgram::EnumerateCompileDescs(
+                                decalDoc, RHI::RHIShaderFormat::DXIL, descs, &diag),
+                            "EnumerateCompileDescs should validate DeferredDecal domain: " + diag.Message);
+                ok &= Check(descs.size() == 1u && descs[0].Stage == RHI::RHIShaderStage::Compute,
+                            "DeferredDecal domain must emit exactly 1 compute shader desc (CSMain)");
+            }
+            for (const char* dom : { "LightFunction", "UI", "Volume" }) {
                 MaterialGraphDocument domDoc = MaterialGraph::Create(std::string("Guard_") + dom);
                 domDoc.Domain = dom;
                 std::vector<RHI::RHIShaderCompileDesc> descs;

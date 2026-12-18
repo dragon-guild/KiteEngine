@@ -246,10 +246,11 @@ namespace Kite {
             }
             case M23PipelineFamily::DecalProjectCompute: {
                 layout.ShaderStages = nri::StageBits::COMPUTE_SHADER;
+                layout.RootConstants.push_back({ 9u, 16u, nri::StageBits::COMPUTE_SHADER });
                 layout.RootDescriptors.push_back({ 0u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::COMPUTE_SHADER });
                 auto& s2 = AddSet(layout, ShaderRegisterSpace::SharedSceneOrPassLocal);
-                AddRange(s2, nri::DescriptorType::STORAGE_TEXTURE, 0, 4, nri::StageBits::COMPUTE_SHADER);
-                AddRange(s2, nri::DescriptorType::TEXTURE, 4, 4, nri::StageBits::COMPUTE_SHADER);
+                AddRange(s2, nri::DescriptorType::STORAGE_TEXTURE, 0, 5, nri::StageBits::COMPUTE_SHADER);
+                AddRange(s2, nri::DescriptorType::TEXTURE, 5, 4, nri::StageBits::COMPUTE_SHADER);
                 auto& s8 = AddSet(layout, ShaderRegisterSpace::GeometryAndVisibility);
                 AddRange(s8, nri::DescriptorType::STRUCTURED_BUFFER, 0, 4, nri::StageBits::COMPUTE_SHADER);
                 auto& s9 = AddSet(layout, ShaderRegisterSpace::BindlessMaterials);

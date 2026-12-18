@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <optional>
 #include <span>
@@ -36,6 +37,7 @@ namespace Kite::RHI {
         KITE_API bool IsLive() const;
         explicit operator bool() const { return m_Generation != nullptr; }
         KITE_API RHIResourceHandle GetHandle() const;
+        KITE_API std::string_view GetName() const;
         void Reset() { m_Generation.reset(); }
     private:
         friend class RHIResourceService;

@@ -1,4 +1,5 @@
 #pragma once
+#include <Kite/Log.hpp>
 #include <Kite/RHI/RHIResource.hpp>
 #include <Kite/RHI/RHIDevice.hpp>
 #include <Kite/RHI/RHIFaultInjection.hpp>

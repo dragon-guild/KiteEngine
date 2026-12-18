@@ -52,6 +52,10 @@ namespace Kite {
         int32_t PostProcessPriority = 0;
         uint32_t SceneTextureMask = 0u;
         uint32_t SceneTextureErrorMask = 0u;
+        uint32_t DecalOutputMask = 0xFu;
+        int32_t DecalSortPriority = 0;
+        bool HasDecalEmissive = false;
+        RHI::RHIShaderBytecode DeferredDecalCompute;
         std::string SurfaceType = "Opaque";
         std::string BlendMode = "Opaque";
         TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;

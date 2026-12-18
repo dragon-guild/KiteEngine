@@ -754,6 +754,7 @@ namespace Kite {
         RHI::RHITexture m_DecalDBufferBaseColorFallback;
         RHI::RHITexture m_DecalDBufferNormalFallback;
         RHI::RHITexture m_DecalDBufferRoughMetalFallback;
+        RHI::RHITexture m_DecalDBufferEmissiveFallback;
         RHI::RHITexture m_DecalCorrespondenceFallback;
         const RHI::RHITexture* m_LastStage1ReceiverNormal = nullptr;
         const RHI::RHITexture* m_LastStage1ReceiverMask = nullptr;

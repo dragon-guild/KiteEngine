@@ -144,6 +144,7 @@ add_library(KiteSceneRendering OBJECT
     src/Passes/VisibilityBufferScenePass_ResolveAndVisualize.cpp
     src/Passes/VisibilityBufferScenePass_Streaming.cpp
     src/Passes/DecalBufferPass.cpp
+    src/Passes/DecalBufferPass_Graph.cpp
     src/Passes/DecalBufferPass_Stages.cpp
     src/Passes/VSMRenderPass.cpp
     src/Passes/VSMClusterCull.cpp

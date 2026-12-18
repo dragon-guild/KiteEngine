@@ -12,6 +12,7 @@ namespace Kite::RHI {
         return m_Generation && m_Generation->Live && m_Generation->Owner->Live;
     }
     RHIResourceHandle RHIResourceLease::GetHandle() const { return m_Generation ? m_Generation->Handle : RHIResourceHandle{}; }
+    std::string_view RHIResourceLease::GetName() const { return m_Generation ? std::string_view(m_Generation->Name) : std::string_view{}; }
 
     // An unresolved process-exit device is deliberately quarantined. Never invoke
     // native cleanup through a destroyed RHIDevice or release in-flight storage.

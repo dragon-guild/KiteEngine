@@ -66,6 +66,16 @@ namespace Kite {
             s.vis.DecalDBufferBaseColorTex = &m_DecalDBufferBaseColorFallback;
             s.vis.DecalDBufferNormalTex = &m_DecalDBufferNormalFallback;
             s.vis.DecalDBufferRoughMetalTex = &m_DecalDBufferRoughMetalFallback;
+            if (s.vis.UseDecalEmissive) {
+                if (!ensureFallbackTex(m_DecalDBufferEmissiveFallback, RHI::RHITextureFormat::RGBA16_FLOAT, "DecalDBufferEmissiveFallback")) {
+                    return false;
+                }
+                s.vis.DecalDBufferEmissiveTex = &m_DecalDBufferEmissiveFallback;
+            }
+        }
+        if (s.vis.UseDecals && s.vis.UseDecalEmissive &&
+            (!s.vis.DecalDBufferEmissiveTex || !s.vis.DecalDBufferEmissiveTex->IsValid())) {
+            return false;
         }
         if (s.vis.UseDecals &&
             (!s.vis.Stage1GeomNormalTex || !s.vis.Stage1GeomNormalTex->IsValid() ||

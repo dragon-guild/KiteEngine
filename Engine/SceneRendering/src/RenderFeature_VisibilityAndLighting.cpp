@@ -22,6 +22,7 @@
 #include "Passes/VisibilityBufferScenePass.hpp"
 
 #include <Kite/ComputeSkinningArena.hpp>
+#include <Kite/RHI/RHITexture.hpp>
 #include <Kite/DecalData.hpp>
 #include <Kite/GeometryVisibilityPolicy.hpp>
 #include <Kite/MemoryTelemetry.hpp>
@@ -90,6 +91,14 @@ namespace Kite {
                     dbRoughDesc.Usage = RHI::RHITextureUsage::ShaderResource | RHI::RHITextureUsage::Storage |
                                         RHI::RHITextureUsage::CopySource | RHI::RHITextureUsage::CopyDest;
                     tp->ResDBufferRoughMetal = tp->AddTexture("DBufferRoughMetal", std::move(dbRoughDesc), true);
+
+                    if (vis->UseDecalEmissive) {
+                        auto dbEmissiveDesc = RHI::RHITextureDesc::StorageTexture2D(
+                            tp->Width, tp->Height, RHI::RHITextureFormat::RGBA16_FLOAT, "Transient_DBufferEmissive");
+                        dbEmissiveDesc.Usage = RHI::RHITextureUsage::ShaderResource | RHI::RHITextureUsage::Storage |
+                                               RHI::RHITextureUsage::CopySource | RHI::RHITextureUsage::CopyDest;
+                        tp->ResDBufferEmissive = tp->AddTexture("DBufferEmissive", std::move(dbEmissiveDesc), true);
+                    }
                 }
 
                 if (vis->WantVisBufferGBuffer) {
@@ -128,6 +137,7 @@ namespace Kite {
                 if (tp->ResDBufferBaseColor != UINT32_MAX) vis->DecalDBufferBaseColorTex = tp->Scope->GetTexture(tp->ResDBufferBaseColor);
                 if (tp->ResDBufferNormal != UINT32_MAX) vis->DecalDBufferNormalTex = tp->Scope->GetTexture(tp->ResDBufferNormal);
                 if (tp->ResDBufferRoughMetal != UINT32_MAX) vis->DecalDBufferRoughMetalTex = tp->Scope->GetTexture(tp->ResDBufferRoughMetal);
+                if (tp->ResDBufferEmissive != UINT32_MAX) vis->DecalDBufferEmissiveTex = tp->Scope->GetTexture(tp->ResDBufferEmissive);
                 for (size_t gi = 0u; gi < 4u; ++gi) {
                     if (tp->ResVisGBuffers[gi] != UINT32_MAX) {
                         vis->VisGBufferTex[gi] = tp->Scope->GetTexture(tp->ResVisGBuffers[gi]);
@@ -173,6 +183,7 @@ namespace Kite {
                         decalBind.ViewProjectionZO = bs->ViewProjZO;
                         decalBind.InvViewProjectionZO = glm::inverse(bs->ViewProjZO);
                         decalBind.Jitter = ctx.View->GetInput().Jitter;
+                        decalBind.TimeSeconds = ctx.World ? ctx.World->SceneTime : 0.0f;
                         decalBind.Width = base->Width;
                         decalBind.Height = base->Height;
                         decalBind.SceneDepthTex = base->SceneDepthWrapper;
@@ -181,6 +192,7 @@ namespace Kite {
                         decalBind.DBufferBaseColorTex = vis->DecalDBufferBaseColorTex;
                         decalBind.DBufferNormalTex = vis->DecalDBufferNormalTex;
                         decalBind.DBufferRoughMetalTex = vis->DecalDBufferRoughMetalTex;
+                        decalBind.DBufferEmissiveTex = vis->UseDecalEmissive ? vis->DecalDBufferEmissiveTex : nullptr;
                         decalBind.CorrespondenceHashTex = vis->DecalCorrespondenceTex;
                         decalBind.SceneDepthRes = base->SceneDepth;
                         decalBind.Stage1GeomNormalRes = vis->Stage1GeomNormalRes;
@@ -188,6 +200,7 @@ namespace Kite {
                         decalBind.DBufferBaseColorRes = vis->DecalDBufferBaseColorRes;
                         decalBind.DBufferNormalRes = vis->DecalDBufferNormalRes;
                         decalBind.DBufferRoughMetalRes = vis->DecalDBufferRoughMetalRes;
+                        decalBind.DBufferEmissiveRes = vis->UseDecalEmissive ? vis->DecalDBufferEmissiveRes : UINT32_MAX;
                         decalBind.CorrespondenceHashRes = vis->DecalCorrespondenceRes;
                         decalBind.DispatchCount = fs ? &fs->DispatchCount : nullptr;
                         decalBind.Diagnostics = &ctx.View->Diagnostics();
@@ -197,6 +210,21 @@ namespace Kite {
                         vis->NeedDecalZeroClear ? vis->DecalCorrespondenceTex : nullptr,
                         vis->NeedDecalZeroClear ? vis->DecalCorrespondenceRes : UINT32_MAX,
                         base->Width, base->Height, fs ? &fs->DispatchCount : nullptr);
+
+                    Passes::DecalEmissiveCompositeBinding emissiveBind{};
+                    emissiveBind.Enabled = vis->UseDecals && vis->UseDecalEmissive &&
+                                           vis->DecalDBufferEmissiveTex && base->ForwardOutSlot.RTV;
+                    if (emissiveBind.Enabled) {
+                        emissiveBind.DBufferEmissiveTex = vis->DecalDBufferEmissiveTex;
+                        emissiveBind.DBufferEmissiveRes = vis->DecalDBufferEmissiveRes;
+                        emissiveBind.EmissiveTargetRes = base->ForwardOutSlot.Res;
+                        emissiveBind.EmissiveTargetRTV = base->ForwardOutSlot.RTV;
+                        emissiveBind.EmissiveTargetFormat = RHI::FromNRIFormat(base->SceneTargetFormat);
+                        emissiveBind.Width = base->Width;
+                        emissiveBind.Height = base->Height;
+                        emissiveBind.DrawCallCount = fs ? fs->DrawCallCount : nullptr;
+                    }
+                    bs->DecalBufferPass->SetEmissiveCompositeInputs(std::move(emissiveBind));
                 }
             }
             void RegisterPhasePasses(RenderFrameSchedulePhase phase,
@@ -264,6 +292,13 @@ namespace Kite {
                     }
                     if (bs->VGFeedbackPass && bs->SceneFrame && bs->SceneFrame->VGBindings.Active) {
                         AddPass(scheduler, *bs, *bs->VGFeedbackPass);
+                    }
+                    return;
+                }
+
+                if (phase == RenderFrameSchedulePhase::PostOpaqueSurfaceNormal) {
+                    if (vis->UseDecals && vis->UseDecalEmissive && bs->DecalBufferPass) {
+                        AddPass(scheduler, *bs, bs->DecalBufferPass->EmissiveCompositeStage());
                     }
                     return;
                 }

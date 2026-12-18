@@ -451,7 +451,11 @@ std::shared_ptr<RHIStateSubmission> RHIResourceService::PrepareSubmissionStates(
         const auto& pendingStates = command.m_Generation->PendingStates;
         result->Published.reserve(pendingStates.size());
         for (const auto& [target, pending] : pendingStates) {
-            if (!pending.Resource.IsLive() || pending.BaseVersion != target->State.Version) return {};
+            if (!pending.Resource.IsLive() || pending.BaseVersion != target->State.Version) {
+                KITE_CORE_ERROR("PrepareSubmissionStates conflict on '{}' (live={}, baseVer={}, currentVer={})",
+                                target->Name, pending.Resource.IsLive(), pending.BaseVersion, target->State.Version);
+                return {};
+            }
             result->Published.push_back(pending);
         }
         return result;
@@ -462,7 +466,11 @@ std::shared_ptr<RHIStateSubmission> RHIResourceService::PrepareSubmissionStates(
         for (const auto& [target, pending] : command.m_Generation->PendingStates) {
             auto it = predicted.find(target);
             const auto version = it == predicted.end() ? target->State.Version : result->Published[it->second].State.Version;
-            if (!pending.Resource.IsLive() || pending.BaseVersion != version) return {};
+            if (!pending.Resource.IsLive() || pending.BaseVersion != version) {
+                KITE_CORE_ERROR("PrepareSubmissionStates batch conflict on '{}' (live={}, baseVer={}, expectedVer={})",
+                                target->Name, pending.Resource.IsLive(), pending.BaseVersion, version);
+                return {};
+            }
             if (it == predicted.end()) { predicted[target] = result->Published.size(); result->Published.push_back(pending); }
             else result->Published[it->second] = pending;
         }

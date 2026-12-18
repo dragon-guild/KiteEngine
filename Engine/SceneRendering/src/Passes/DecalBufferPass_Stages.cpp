@@ -1,4 +1,5 @@
 #include "DecalBufferPassInternal.hpp"
+#include <Kite/MaterialDecalDomain.hpp>
 
 namespace Kite::Passes {
     using namespace Kite::Passes::Detail;
@@ -36,6 +37,7 @@ namespace Kite::Passes {
             return RenderPassResult::Failed("DecalTileCull: failed acquiring slot resources");
         }
 
+        // Resolve decal materials first so material-level SortPriority enters candidate ordering cleanly.
         // Order active view decals by ascending retention priority so DecalTileCullCS's
         // highest-index bitmap filter deterministically retains the top 32 highest-priority decals.
         struct OrderedDecalCandidate {
@@ -43,6 +45,7 @@ namespace Kite::Passes {
             int32_t PriorityRank = 0;
             float DistanceSq = 0.0f;
             uint32_t StableKey = 0u;
+            const CachedDecalMaterial* Material = nullptr;
         };
         const glm::vec3 camPos = f.Camera->GetPosition();
         std::vector<OrderedDecalCandidate> orderedCandidates;
@@ -55,12 +58,23 @@ namespace Kite::Passes {
             if (!d.AffectStaticMeshes && !d.AffectSkeletalMeshes) {
                 continue;
             }
+            const CachedDecalMaterial* matEntry = nullptr;
+            std::string matDiag;
+            (void)m_Owner.ResolveDecalMaterial(d, f.MaterialTextures, matEntry, matDiag);
+            if (!matDiag.empty() && m_Owner.m_ReportedDiagnostics.insert(matDiag).second) {
+                if (f.Diagnostics) {
+                    f.Diagnostics->AddFallback(matDiag);
+                } else {
+                    context.View->Diagnostics().AddFallback(matDiag);
+                }
+            }
             const glm::vec3 diff = d.BoundsCenter - camPos;
             const uint32_t stableKey = d.StableUUID != 0
                 ? static_cast<uint32_t>((d.StableUUID ^ (d.StableUUID >> 32)) & 0xFFFFFFFFu)
                 : (d.EntityID != 0 ? d.EntityID : srcIdx);
-            const int32_t priorityRank = ComputeEffectiveDecalSortOrder(d.Priority, d.SortOrder);
-            orderedCandidates.push_back({ srcIdx, priorityRank, glm::dot(diff, diff), stableKey });
+            const int32_t matSort = matEntry ? matEntry->DecalSortPriority : 0;
+            const int32_t priorityRank = ComputeEffectiveDecalSortOrder(d.Priority, d.SortOrder) + matSort;
+            orderedCandidates.push_back({ srcIdx, priorityRank, glm::dot(diff, diff), stableKey, matEntry });
         }
         std::sort(orderedCandidates.begin(), orderedCandidates.end(),
             [](const OrderedDecalCandidate& a, const OrderedDecalCandidate& b) {
@@ -70,27 +84,56 @@ namespace Kite::Passes {
                 return a.SrcIdx > b.SrcIdx;
             });
 
-        // Resolve decal materials and build CPU staging arrays before Declare() so space9 textures enter RenderGraph cleanly.
+        auto& bindless = RHI::RHIBindlessRegistry::Get();
+
         m_Owner.m_PreparedVolumes.clear();
         m_Owner.m_PreparedFadeParams.clear();
+        m_Owner.m_PreparedRuns.clear();
         const uint32_t cap = std::min<uint32_t>(static_cast<uint32_t>(orderedCandidates.size()), kMaxDecalsPerView);
         m_Owner.m_PreparedVolumes.reserve(cap);
         m_Owner.m_PreparedFadeParams.reserve(cap);
 
+        uint32_t fastCount = 0u;
+        uint32_t graphCount = 0u;
+        uint32_t emissiveCount = 0u;
+        std::unordered_map<nri::Pipeline*, uint32_t> graphPsoToSlot;
+        uint32_t nextProgramSlot = 1u;
+
         for (uint32_t i = 0u; i < cap; ++i) {
             const uint32_t srcIdx = orderedCandidates[i].SrcIdx;
             const RenderDecalVolume& d = f.World->Decals[srcIdx];
+            const CachedDecalMaterial* entry = orderedCandidates[i].Material;
 
             glm::vec2 matUVScale{ 1.0f, 1.0f };
             glm::vec2 matUVOffset{ 0.0f, 0.0f };
             uint32_t matGen = 0u;
-            std::string matDiag;
-            const uint32_t matIdx = m_Owner.ResolveDecalMaterialIndex(d, matUVScale, matUVOffset, matGen, matDiag);
-            if (!matDiag.empty() && m_Owner.m_ReportedDiagnostics.insert(matDiag).second) {
-                if (f.Diagnostics) {
-                    f.Diagnostics->AddFallback(matDiag);
+            uint32_t matOrParamIdx = kInvalidDecalMaterialIndex;
+            uint32_t programSlot = 0u;
+            nri::Pipeline* runPSO = m_Owner.m_ProjectPSO;
+            DecalChannelMask effChannelMask = d.ChannelMask;
+            uint32_t matOutputMask = static_cast<uint32_t>(MaterialDecalOutputMask::All);
+
+            if (entry && entry->Eligible) {
+                matUVScale = entry->MaterialUVScale;
+                matUVOffset = entry->MaterialUVOffset;
+                matGen = std::max(1u, entry->MaterialGeneration);
+                matOutputMask = entry->DecalOutputMask;
+                effChannelMask = static_cast<DecalChannelMask>(
+                    static_cast<uint32_t>(d.ChannelMask) &
+                    static_cast<uint32_t>(MaterialDecalOutputMaskToChannelMask(matOutputMask)));
+
+                if (entry->IsFullGraph && entry->GraphComputePSO && entry->GraphParamHandle.IsValid()) {
+                    matOrParamIdx = entry->GraphParamByteOffset;
+                    runPSO = entry->GraphComputePSO;
+                    auto [itSlot, inserted] = graphPsoToSlot.emplace(runPSO, nextProgramSlot);
+                    if (inserted) ++nextProgramSlot;
+                    programSlot = itSlot->second;
+                    ++graphCount;
+                    if (entry->HasEmissive) ++emissiveCount;
                 } else {
-                    context.View->Diagnostics().AddFallback(matDiag);
+                    const uint32_t bIdx = bindless.IsInitialized() ? bindless.ResolveMaterialIndex(entry->MaterialHandle) : 0u;
+                    matOrParamIdx = (bIdx != 0u) ? bIdx : kInvalidDecalMaterialIndex;
+                    if (matOrParamIdx != kInvalidDecalMaterialIndex) ++fastCount;
                 }
             }
 
@@ -111,13 +154,13 @@ namespace Kite::Passes {
                 std::max(d.NormalStrength, 0.0f),
                 std::clamp(d.AngleFadeEnd, 0.0f, 1.0f));
             gpu.TextureHandlesAndFlags = glm::uvec4(
-                matIdx,
-                (matIdx != kInvalidDecalMaterialIndex) ? std::max(1u, matGen) : 0u,
-                kInvalidDecalMaterialIndex,
+                matOrParamIdx,
+                (matOrParamIdx != kInvalidDecalMaterialIndex || programSlot != 0u) ? std::max(1u, matGen) : 0u,
+                programSlot,
                 PackDecalGPUFlags(
-                    d.ChannelMask,
+                    effChannelMask,
                     d.NormalBlendMode,
-                    ComputeEffectiveDecalSortOrder(d.Priority, d.SortOrder),
+                    orderedCandidates[i].PriorityRank,
                     d.AffectStaticMeshes,
                     d.AffectSkeletalMeshes,
                     d.OverrideRoughness,
@@ -125,13 +168,25 @@ namespace Kite::Passes {
             gpu.MaskAndCorrespondence = glm::uvec4(
                 d.LayerMask,
                 HashDecalCorrespondenceSeed(d, orderedCandidates[i].StableKey),
-                matIdx,
+                matOrParamIdx,
                 d.EntityID);
             gpu.UVScaleOffset = glm::vec4(
                 matUVScale.x * d.UVScale.x,
                 matUVScale.y * d.UVScale.y,
                 matUVOffset.x + d.UVOffset.x,
                 matUVOffset.y + d.UVOffset.y);
+
+            if (matOrParamIdx != kInvalidDecalMaterialIndex || programSlot != 0u) {
+                const uint32_t volIdx = static_cast<uint32_t>(m_Owner.m_PreparedVolumes.size());
+                if (m_Owner.m_PreparedRuns.empty() ||
+                    m_Owner.m_PreparedRuns.back().ProgramSlot != programSlot ||
+                    m_Owner.m_PreparedRuns.back().ComputePSO != runPSO ||
+                    m_Owner.m_PreparedRuns.back().OutputMask != matOutputMask) {
+                    m_Owner.m_PreparedRuns.push_back({ volIdx, volIdx, programSlot, matOutputMask, runPSO });
+                } else {
+                    m_Owner.m_PreparedRuns.back().EndIdx = volIdx;
+                }
+            }
 
             m_Owner.m_PreparedVolumes.push_back(gpu);
             m_Owner.m_PreparedFadeParams.emplace_back(
@@ -141,14 +196,22 @@ namespace Kite::Passes {
                 std::max(d.FadeRange, 0.0f));
         }
 
-        auto& bindless = RHI::RHIBindlessRegistry::Get();
-        if (bindless.IsInitialized()) {
-            (void)bindless.FlushMaterialHeap();
+        if (m_Owner.m_PreparedRuns.empty()) {
+            const uint32_t lastIdx = m_Owner.m_PreparedVolumes.empty()
+                ? 0u
+                : static_cast<uint32_t>(m_Owner.m_PreparedVolumes.size() - 1u);
+            m_Owner.m_PreparedRuns.push_back({ 0u, lastIdx, 0u, 0xFu, m_Owner.m_ProjectPSO });
         }
 
         m_Owner.m_ActiveDecalCount = static_cast<uint32_t>(m_Owner.m_PreparedVolumes.size());
         m_Owner.m_LatestTelemetry.ActiveViewDecals = m_Owner.m_ActiveDecalCount;
         m_Owner.m_LatestTelemetry.OmittedViewDecals = f.OmittedViewDecalCount;
+        m_Owner.m_LatestTelemetry.FastPathDecalCount = fastCount;
+        m_Owner.m_LatestTelemetry.GraphDecalCount = graphCount;
+        m_Owner.m_LatestTelemetry.EmissiveDecalCount = emissiveCount;
+        m_Owner.m_LatestTelemetry.GraphDispatchCount = (graphCount > 0u)
+            ? static_cast<uint32_t>(m_Owner.m_PreparedRuns.size())
+            : 0u;
 
         m_Owner.m_PreparedConstants = {};
         m_Owner.m_PreparedConstants.InvViewProjection = f.InvViewProjectionZO;
@@ -168,6 +231,8 @@ namespace Kite::Passes {
         const glm::vec3 camForward(-camView[0][2], -camView[1][2], -camView[2][2]);
         m_Owner.m_PreparedConstants.ViewForwardAndBias = glm::vec4(camForward, 0.0005f);
         m_Owner.m_PreparedConstants.Reserved0 = glm::vec4(f.Jitter.x, f.Jitter.y, 0.0f, 0.0f);
+        m_Owner.m_PreparedConstants.Reserved1 = glm::vec4(
+            f.TimeSeconds, 1.0f, f.Camera->GetNearClip(), f.Camera->GetFarClip());
 
         m_Owner.m_ActivePrepared = true;
         return {};
@@ -294,7 +359,7 @@ namespace Kite::Passes {
         const auto& f = *m_Owner.m_Frame;
         const auto& slot = m_Owner.m_Slots[m_Owner.m_ActiveSlot];
 
-        graph.AddPass(GetName(), {
+        std::vector<RenderGraph::Use> uses{
             { f.SceneDepthRes, RHI::RHIResourceLayout::ShaderResource, RenderGraph::Access::Read },
             { f.Stage1GeomNormalRes, RHI::RHIResourceLayout::ShaderResource, RenderGraph::Access::Read },
             { f.Stage1LayerMaskRes, RHI::RHIResourceLayout::ShaderResource, RenderGraph::Access::Read },
@@ -302,7 +367,17 @@ namespace Kite::Passes {
             { f.DBufferNormalRes, RHI::RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::Write, RenderGraph::Load::None, RenderGraph::Store::Preserve },
             { f.DBufferRoughMetalRes, RHI::RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::Write, RenderGraph::Load::None, RenderGraph::Store::Preserve },
             { f.CorrespondenceHashRes, RHI::RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::Write, RenderGraph::Load::None, RenderGraph::Store::Preserve }
-        }, { "DecalTileCull" });
+        };
+        if (f.DBufferEmissiveTex && f.DBufferEmissiveRes != UINT32_MAX) {
+            uses.push_back({ f.DBufferEmissiveRes, RHI::RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::Write, RenderGraph::Load::None, RenderGraph::Store::Preserve });
+        } else if (m_Owner.m_FallbackEmissiveTex.IsValid()) {
+            const RenderGraph::Resource fbEmissiveRes = graph.Import(
+                "DecalFallbackEmissive", m_Owner.m_FallbackEmissiveTex.GetNative(), false);
+            if (fbEmissiveRes != UINT32_MAX) {
+                uses.push_back({ fbEmissiveRes, RHI::RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::Write, RenderGraph::Load::None, RenderGraph::Store::Preserve });
+            }
+        }
+        graph.AddPass(GetName(), std::move(uses), { "DecalTileCull" });
 
         (void)graph.DeclareBuffer(GetName(), slot.PassConstantsCB.AcquireLease(), RHI::RHIAccess::ConstantBuffer);
         (void)graph.DeclareBuffer(GetName(), slot.DecalVolumesBuf.AcquireLease(), RHI::RHIAccess::ShaderResourceRead);
@@ -361,11 +436,15 @@ namespace Kite::Passes {
             }
         }
 
-        const std::array<nri::Descriptor*, 4> space2UAVs = {
+        nri::Descriptor* emissiveUAV = (f.DBufferEmissiveTex && f.DBufferEmissiveTex->IsValid() && f.DBufferEmissiveTex->GetUAV())
+            ? f.DBufferEmissiveTex->GetUAV()
+            : m_Owner.m_FallbackEmissiveTex.GetUAV();
+        const std::array<nri::Descriptor*, 5> space2UAVs = {
             f.DBufferBaseColorTex->GetUAV(),
             f.DBufferNormalTex->GetUAV(),
             f.DBufferRoughMetalTex->GetUAV(),
-            f.CorrespondenceHashTex->GetUAV()
+            f.CorrespondenceHashTex->GetUAV(),
+            emissiveUAV
         };
         const std::array<nri::Descriptor*, 4> space2SRVs = {
             f.SceneDepthTex->GetSRV(),
@@ -425,8 +504,33 @@ namespace Kite::Passes {
         RHI::RHIDescriptorPool::BindDescriptorSet(cmd.GetNative(), 1u, slot.ProjectSpace8Set, nri::BindPoint::COMPUTE);
         RHI::RHIDescriptorPool::BindDescriptorSet(cmd.GetNative(), 2u, slot.ProjectSpace9Set, nri::BindPoint::COMPUTE);
         cmd.SetRootDescriptor(0u, slot.PassConstantsCB.GetCBV(), 0u, nri::BindPoint::COMPUTE);
-        cmd.SetPipeline(m_Owner.m_ProjectPSO);
-        cmd.Dispatch(m_Owner.m_TileCountX, m_Owner.m_TileCountY, 1u);
+
+        const auto& f = *m_Owner.m_Frame;
+        const bool hasEmissiveTarget = (f.DBufferEmissiveTex && f.DBufferEmissiveTex->IsValid() && f.DBufferEmissiveRes != UINT32_MAX);
+        if (!hasEmissiveTarget && m_Owner.m_FallbackEmissiveTex.IsValid()) {
+            cmd.KeepAlive(m_Owner.m_FallbackEmissiveTex.AcquireLease());
+        }
+        for (size_t rIdx = 0u; rIdx < m_Owner.m_PreparedRuns.size(); ++rIdx) {
+            if (rIdx > 0u) {
+                RHI::RHIBarrierGroup runBarrier;
+                runBarrier.AddGlobal({
+                    RHI::RHIAccess::ShaderResourceStorage, RHI::RHIAccess::ShaderResourceStorage,
+                    RHI::RHIPipelineStage::ComputeShader, RHI::RHIPipelineStage::ComputeShader
+                });
+                cmd.PipelineBarrier(runBarrier);
+            }
+            const auto& run = m_Owner.m_PreparedRuns[rIdx];
+            const uint32_t runFlags = (rIdx == 0u ? 1u : 0u) |
+                                      (hasEmissiveTarget ? 2u : 0u) |
+                                      ((run.OutputMask & 0xFu) << 2u);
+            const uint32_t push[4] = { run.StartIdx, run.EndIdx, run.ProgramSlot, runFlags };
+            cmd.SetRootConstants(0u, push, sizeof(push), nri::BindPoint::COMPUTE);
+            cmd.SetPipeline(run.ComputePSO ? run.ComputePSO : m_Owner.m_ProjectPSO);
+            cmd.Dispatch(m_Owner.m_TileCountX, m_Owner.m_TileCountY, 1u);
+            if (m_Owner.m_Frame->DispatchCount) {
+                ++(*m_Owner.m_Frame->DispatchCount);
+            }
+        }
         if (!cmd.IsRecording()) {
             return RenderPassResult::Failed(context.Graph && !context.Graph->GetError().empty()
                 ? context.Graph->GetError()
@@ -434,9 +538,6 @@ namespace Kite::Passes {
         }
 
         m_Owner.m_LastRecordedSlot = m_Owner.m_ActiveSlot;
-        if (m_Owner.m_Frame->DispatchCount) {
-            ++(*m_Owner.m_Frame->DispatchCount);
-        }
         return {};
     }
 
