@@ -139,8 +139,10 @@ namespace Kite {
         }
 
         if (!m_CachedAssetMetadata.Stat.Exists) {
-            ImGui::Spacing();
-            ImGui::TextDisabled("Selected asset no longer exists.");
+            EditorWidgets::DrawEmptyState(
+                EditorIconId::Warning,
+                "Asset Not Found",
+                "The selected asset file no longer exists on disk.");
             return;
         }
 
@@ -277,36 +279,28 @@ namespace Kite {
                 ImGui::Separator();
                 ImGui::Spacing();
 
-                if (ImGui::CollapsingHeader("Texture Metadata", ImGuiTreeNodeFlags_DefaultOpen)) {
-                    ImGui::Columns(2, "TexMetaCols", false);
-                    ImGui::SetColumnWidth(0, 120.0f);
+                if (EditorWidgets::BeginComponentCardSvg("AssetTexMeta", "Texture Metadata", EditorIconId::Material, true)) {
+                    if (EditorWidgets::BeginPropertyGrid("##TexMetaGrid", 0.38f)) {
+                        EditorWidgets::PropertyRow("Dimensions");
+                        ImGui::Text("%u x %u px", m_LoadedTextureWidth, m_LoadedTextureHeight);
 
-                    ImGui::TextDisabled("Dimensions:");
-                    ImGui::NextColumn();
-                    ImGui::Text("%u x %u px", m_LoadedTextureWidth, m_LoadedTextureHeight);
-                    ImGui::NextColumn();
+                        EditorWidgets::PropertyRow("Aspect Ratio");
+                        ImGui::Text("%.2f:1", (float)m_LoadedTextureWidth / (float)std::max(1u, m_LoadedTextureHeight));
 
-                    ImGui::TextDisabled("Aspect Ratio:");
-                    ImGui::NextColumn();
-                    ImGui::Text("%.2f:1", (float)m_LoadedTextureWidth / (float)std::max(1u, m_LoadedTextureHeight));
-                    ImGui::NextColumn();
+                        EditorWidgets::PropertyRow("Channels");
+                        std::string chanStr = (m_LoadedTextureChannels == 4) ? "RGBA (4)" : ((m_LoadedTextureChannels == 3) ? "RGB (3)" : std::to_string(m_LoadedTextureChannels));
+                        ImGui::Text("%s", chanStr.c_str());
 
-                    ImGui::TextDisabled("Channels:");
-                    ImGui::NextColumn();
-                    std::string chanStr = (m_LoadedTextureChannels == 4) ? "RGBA (4)" : ((m_LoadedTextureChannels == 3) ? "RGB (3)" : std::to_string(m_LoadedTextureChannels));
-                    ImGui::Text("%s", chanStr.c_str());
-                    ImGui::NextColumn();
+                        EditorWidgets::PropertyRow("Renderer ID");
+                        if (m_TexturePreviewImGuiID != 0) {
+                            ImGui::Text("0x%llX", (unsigned long long)m_TexturePreviewImGuiID);
+                        } else {
+                            ImGui::TextDisabled("0");
+                        }
 
-                    ImGui::TextDisabled("Renderer ID:");
-                    ImGui::NextColumn();
-                    if (m_TexturePreviewImGuiID != 0) {
-                        ImGui::Text("0x%llX", (unsigned long long)m_TexturePreviewImGuiID);
-                    } else {
-                        ImGui::TextDisabled("0");
+                        EditorWidgets::EndPropertyGrid();
                     }
-                    ImGui::NextColumn();
-
-                    ImGui::Columns(1);
+                    EditorWidgets::EndComponentCard();
                 }
             }
             return;
@@ -317,27 +311,49 @@ namespace Kite {
             PhysicsMaterial physMat;
             if (PhysicsMaterial::Load(path, physMat)) {
                 bool changed = false;
-                if (ImGui::CollapsingHeader("Physics Surface Properties", ImGuiTreeNodeFlags_DefaultOpen)) {
-                    if (ImGui::SliderFloat("Friction (Grip)", &physMat.Friction, 0.0f, 2.0f, "%.2f")) changed = true;
-                    if (ImGui::SliderFloat("Restitution (Bounciness)", &physMat.Restitution, 0.0f, 1.0f, "%.2f")) changed = true;
-                    if (ImGui::DragFloat("Density (kg/m3)", &physMat.Density, 10.0f, 1.0f, 50000.0f, "%.1f")) changed = true;
-                    char tagBuf[128] = {};
-                    std::snprintf(tagBuf, sizeof(tagBuf), "%s", physMat.SurfaceTag.c_str());
-                    if (ImGui::InputText("Surface Tag", tagBuf, sizeof(tagBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                        physMat.SurfaceTag = tagBuf[0] ? std::string(tagBuf) : std::string("Default");
-                        changed = true;
+                if (EditorWidgets::BeginComponentCardSvg("AssetPhysMat", "Physics Surface Properties", EditorIconId::SphereCollider, true)) {
+                    if (EditorWidgets::BeginPropertyGrid("##PhysMatGrid", 0.42f)) {
+                        EditorWidgets::PropertyRow("Friction (Grip)");
+                        ImGui::SetNextItemWidth(-FLT_MIN);
+                        if (ImGui::SliderFloat("##PhysMatFriction", &physMat.Friction, 0.0f, 2.0f, "%.2f")) changed = true;
+
+                        EditorWidgets::PropertyRow("Restitution");
+                        ImGui::SetNextItemWidth(-FLT_MIN);
+                        if (ImGui::SliderFloat("##PhysMatRestitution", &physMat.Restitution, 0.0f, 1.0f, "%.2f")) changed = true;
+
+                        EditorWidgets::PropertyRow("Density (kg/m3)");
+                        ImGui::SetNextItemWidth(-FLT_MIN);
+                        if (ImGui::DragFloat("##PhysMatDensity", &physMat.Density, 10.0f, 1.0f, 50000.0f, "%.1f")) changed = true;
+
+                        EditorWidgets::PropertyRow("Surface Tag");
+                        char tagBuf[128] = {};
+                        std::snprintf(tagBuf, sizeof(tagBuf), "%s", physMat.SurfaceTag.c_str());
+                        ImGui::SetNextItemWidth(-FLT_MIN);
+                        if (ImGui::InputText("##PhysMatTag", tagBuf, sizeof(tagBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                            physMat.SurfaceTag = tagBuf[0] ? std::string(tagBuf) : std::string("Default");
+                            changed = true;
+                        }
+
+                        const char* combineNames[] = { "Average", "Min", "Max", "Multiply" };
+                        EditorWidgets::PropertyRow("Friction Combine");
+                        int fc = static_cast<int>(physMat.FrictionCombine);
+                        ImGui::SetNextItemWidth(-FLT_MIN);
+                        if (ImGui::Combo("##PhysMatFricCombine", &fc, combineNames, IM_ARRAYSIZE(combineNames))) {
+                            physMat.FrictionCombine = static_cast<PhysicsCombineMode>(fc);
+                            changed = true;
+                        }
+
+                        EditorWidgets::PropertyRow("Restitution Combine");
+                        int rc = static_cast<int>(physMat.RestitutionCombine);
+                        ImGui::SetNextItemWidth(-FLT_MIN);
+                        if (ImGui::Combo("##PhysMatRestCombine", &rc, combineNames, IM_ARRAYSIZE(combineNames))) {
+                            physMat.RestitutionCombine = static_cast<PhysicsCombineMode>(rc);
+                            changed = true;
+                        }
+
+                        EditorWidgets::EndPropertyGrid();
                     }
-                    const char* combineNames[] = { "Average", "Min", "Max", "Multiply" };
-                    int fc = static_cast<int>(physMat.FrictionCombine);
-                    if (ImGui::Combo("Friction Combine", &fc, combineNames, IM_ARRAYSIZE(combineNames))) {
-                        physMat.FrictionCombine = static_cast<PhysicsCombineMode>(fc);
-                        changed = true;
-                    }
-                    int rc = static_cast<int>(physMat.RestitutionCombine);
-                    if (ImGui::Combo("Restitution Combine", &rc, combineNames, IM_ARRAYSIZE(combineNames))) {
-                        physMat.RestitutionCombine = static_cast<PhysicsCombineMode>(rc);
-                        changed = true;
-                    }
+                    EditorWidgets::EndComponentCard();
                 }
                 if (changed) {
                     PhysicsMaterial::Save(path, physMat);
@@ -348,26 +364,38 @@ namespace Kite {
 
         if (isVFXAsset) {
             const std::string pathStr = PathToUtf8(path);
-            if (ImGui::CollapsingHeader("VFX Effect Summary", ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (EditorWidgets::BeginComponentCardSvg("AssetVfxSummary", "VFX Effect Summary", EditorIconId::VFX, true)) {
                 ParticleEffectDefinition def;
                 uint64_t identityUUID = 0;
                 std::vector<VFXDiagnostic> diags;
                 if (VFXAssetCodec::LoadFromFile(pathStr, def, &identityUUID, &diags, false)) {
-                    ImGui::Text("Name: %s  (Schema v%u)", def.Name.c_str(), def.SchemaVersion);
-                    ImGui::Text("Identity UUID: %llu", static_cast<unsigned long long>(identityUUID));
-                    ImGui::Text("Mode: %s  |  Duration: %.2fs  |  %s",
-                        def.AuthoringMode == VFXAuthoringMode::VisualGraph ? "VisualGraph" : "ModuleStack",
-                        def.Duration,
-                        def.Looping ? "Looping" : "OneShot");
-                    ImGui::Text("Emitters: %zu  |  Exposed Params: %zu  |  Event Links: %zu",
-                        def.Emitters.size(), def.ExposedParameters.size(), def.EventLinks.size());
-                    const auto deps = VFXAssetCodec::EnumerateVFXDependencies(def);
-                    size_t runtimeDeps = 0, editorDeps = 0;
-                    for (const auto& dep : deps) {
-                        if (dep.Role == VFXDependencyRole::RequiredForRuntime) ++runtimeDeps;
-                        else ++editorDeps;
+                    if (EditorWidgets::BeginPropertyGrid("##VfxSummaryGrid", 0.36f)) {
+                        EditorWidgets::PropertyRow("Name");
+                        ImGui::Text("%s (v%u)", def.Name.c_str(), def.SchemaVersion);
+
+                        EditorWidgets::PropertyRow("Identity UUID");
+                        ImGui::Text("%llu", static_cast<unsigned long long>(identityUUID));
+
+                        EditorWidgets::PropertyRow("Mode");
+                        ImGui::Text("%s  |  %.2fs  |  %s",
+                            def.AuthoringMode == VFXAuthoringMode::VisualGraph ? "VisualGraph" : "ModuleStack",
+                            def.Duration,
+                            def.Looping ? "Looping" : "OneShot");
+
+                        EditorWidgets::PropertyRow("Contents");
+                        ImGui::Text("%zu emitters  |  %zu params  |  %zu links",
+                            def.Emitters.size(), def.ExposedParameters.size(), def.EventLinks.size());
+
+                        const auto deps = VFXAssetCodec::EnumerateVFXDependencies(def);
+                        size_t runtimeDeps = 0, editorDeps = 0;
+                        for (const auto& dep : deps) {
+                            if (dep.Role == VFXDependencyRole::RequiredForRuntime) ++runtimeDeps;
+                            else ++editorDeps;
+                        }
+                        EditorWidgets::PropertyRow("Dependencies");
+                        ImGui::Text("%zu Runtime / %zu EditorOnly", runtimeDeps, editorDeps);
+                        EditorWidgets::EndPropertyGrid();
                     }
-                    ImGui::Text("Dependencies: %zu Runtime / %zu EditorOnly", runtimeDeps, editorDeps);
                     auto routeStr = [](VFXExecutionRoute r) -> const char* {
                         switch (r) {
                             case VFXExecutionRoute::Auto: return "Auto";
@@ -384,17 +412,22 @@ namespace Kite {
                         }
                         return "Billboard";
                     };
-                    for (const auto& em : def.Emitters) {
-                        ImGui::BulletText("%s [%s | %s]", em.Name.c_str(), routeStr(em.RequestedRoute), outStr(em.OutputKind));
+                    if (!def.Emitters.empty()) {
+                        ImGui::Spacing();
+                        for (const auto& em : def.Emitters) {
+                            ImGui::BulletText("%s [%s | %s]", em.Name.c_str(), routeStr(em.RequestedRoute), outStr(em.OutputKind));
+                        }
                     }
                 } else {
-                    for (const auto& diag : diags) {
-                        ImGui::TextColored(EditorTheme::StopRed, "%s", diag.Message.c_str());
+                    for (size_t i = 0; i < diags.size(); ++i) {
+                        const std::string badgeId = "##VfxDiag_" + std::to_string(i);
+                        EditorWidgets::DrawValidationBadge(badgeId.c_str(), EditorWidgets::ValidationSeverity::Error, diags[i].Message.c_str());
                     }
                     if (diags.empty()) {
-                        ImGui::TextColored(EditorTheme::StopRed, "Failed to load VFX asset.");
+                        EditorWidgets::DrawValidationBadge("##VfxDiagFail", EditorWidgets::ValidationSeverity::Error, "Failed to load VFX asset.");
                     }
                 }
+                EditorWidgets::EndComponentCard();
             }
             if (m_OnOpenVFXAssetCallback) {
                 ImGui::Spacing();
@@ -408,67 +441,104 @@ namespace Kite {
 
         if (isAnimationAsset) {
             const std::string pathStr = PathToUtf8(path);
-            if (ImGui::CollapsingHeader("Animation Asset Summary", ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (EditorWidgets::BeginComponentCardSvg("AssetAnimSummary", "Animation Asset Summary", EditorIconId::Animation, true)) {
                 if (dslKind == AssetKind::Skeleton) {
                     SkeletonDefinition def;
                     std::string err;
                     if (AnimationAssetCodec::LoadSkeleton(pathStr, def, &err)) {
-                        ImGui::Text("Name: %s", def.Name.c_str());
-                        ImGui::Text("Joints: %zu / %zu", def.Bones.size(), Skeleton::MaxSupportedJoints);
-                        ImGui::TextDisabled("Signature: %s", def.CompatibilitySignature.c_str());
+                        if (EditorWidgets::BeginPropertyGrid("##AnimSummaryGrid", 0.36f)) {
+                            EditorWidgets::PropertyRow("Name");
+                            ImGui::TextUnformatted(def.Name.c_str());
+                            EditorWidgets::PropertyRow("Joints");
+                            ImGui::Text("%zu / %zu", def.Bones.size(), Skeleton::MaxSupportedJoints);
+                            EditorWidgets::PropertyRow("Signature");
+                            ImGui::TextDisabled("%s", def.CompatibilitySignature.c_str());
+                            EditorWidgets::EndPropertyGrid();
+                        }
                     } else {
-                        ImGui::TextColored(EditorTheme::StopRed, "%s", err.c_str());
+                        EditorWidgets::DrawValidationBadge("##AnimSkelErr", EditorWidgets::ValidationSeverity::Error, err.c_str());
                     }
                 } else if (dslKind == AssetKind::SkeletalMesh) {
                     SkeletalMeshDefinition def;
                     std::string err;
                     if (AnimationAssetCodec::LoadSkeletalMesh(pathStr, def, &err)) {
-                        ImGui::Text("Name: %s", def.Name.c_str());
-                        ImGui::Text("Skeleton: %s", def.SkeletonRef.c_str());
-                        ImGui::Text("Geometry: %s", def.GeometryRef.c_str());
-                        ImGui::Text("Material Slots: %zu", def.MaterialSlots.size());
-                        if (!def.SourceImportPath.empty()) {
-                            ImGui::TextDisabled("Source (EditorOnly): %s", def.SourceImportPath.c_str());
+                        if (EditorWidgets::BeginPropertyGrid("##AnimSummaryGrid", 0.36f)) {
+                            EditorWidgets::PropertyRow("Name");
+                            ImGui::TextUnformatted(def.Name.c_str());
+                            EditorWidgets::PropertyRow("Skeleton");
+                            ImGui::TextUnformatted(def.SkeletonRef.c_str());
+                            EditorWidgets::PropertyRow("Geometry");
+                            ImGui::TextUnformatted(def.GeometryRef.c_str());
+                            EditorWidgets::PropertyRow("Material Slots");
+                            ImGui::Text("%zu", def.MaterialSlots.size());
+                            if (!def.SourceImportPath.empty()) {
+                                EditorWidgets::PropertyRow("Source");
+                                ImGui::TextDisabled("%s", def.SourceImportPath.c_str());
+                            }
+                            EditorWidgets::EndPropertyGrid();
                         }
                     } else {
-                        ImGui::TextColored(EditorTheme::StopRed, "%s", err.c_str());
+                        EditorWidgets::DrawValidationBadge("##AnimMeshErr", EditorWidgets::ValidationSeverity::Error, err.c_str());
                     }
                 } else if (dslKind == AssetKind::AnimationClip) {
                     AnimationClipDefinition def;
                     std::string err;
                     if (AnimationAssetCodec::LoadAnimationClip(pathStr, def, &err)) {
-                        ImGui::Text("Name: %s", def.Name.c_str());
-                        ImGui::Text("Duration: %.3f s  |  FPS: %.1f", def.Duration, def.FrameRate);
-                        ImGui::Text("Channels: %zu  |  Float Curves: %zu", def.Channels.size(), def.Curves.size());
-                        ImGui::Text("Events: %zu  |  SyncMarkers: %zu", def.Events.size(), def.SyncMarkers.size());
-                        ImGui::TextDisabled("Skeleton: %s", def.SkeletonRef.c_str());
+                        if (EditorWidgets::BeginPropertyGrid("##AnimSummaryGrid", 0.36f)) {
+                            EditorWidgets::PropertyRow("Name");
+                            ImGui::TextUnformatted(def.Name.c_str());
+                            EditorWidgets::PropertyRow("Duration / FPS");
+                            ImGui::Text("%.3f s  |  %.1f", def.Duration, def.FrameRate);
+                            EditorWidgets::PropertyRow("Tracks");
+                            ImGui::Text("%zu channels  |  %zu curves", def.Channels.size(), def.Curves.size());
+                            EditorWidgets::PropertyRow("Markers");
+                            ImGui::Text("%zu events  |  %zu sync", def.Events.size(), def.SyncMarkers.size());
+                            EditorWidgets::PropertyRow("Skeleton");
+                            ImGui::TextDisabled("%s", def.SkeletonRef.c_str());
+                            EditorWidgets::EndPropertyGrid();
+                        }
                     } else {
-                        ImGui::TextColored(EditorTheme::StopRed, "%s", err.c_str());
+                        EditorWidgets::DrawValidationBadge("##AnimClipErr", EditorWidgets::ValidationSeverity::Error, err.c_str());
                     }
                 } else if (dslKind == AssetKind::AnimatorController) {
                     AnimatorControllerDefinition def;
                     std::string err;
                     if (AnimationAssetCodec::LoadAnimatorController(pathStr, def, &err)) {
-                        ImGui::Text("Name: %s", def.Name.c_str());
-                        ImGui::Text("States: %zu  |  Transitions: %zu", def.States.size(), def.Transitions.size());
-                        ImGui::Text("Parameters: %zu  |  Layers: %zu  |  Actions: %zu",
-                                    def.Parameters.size(), def.Layers.size(), def.Actions.size());
-                        ImGui::TextDisabled("Skeleton: %s", def.SkeletonRef.c_str());
+                        if (EditorWidgets::BeginPropertyGrid("##AnimSummaryGrid", 0.36f)) {
+                            EditorWidgets::PropertyRow("Name");
+                            ImGui::TextUnformatted(def.Name.c_str());
+                            EditorWidgets::PropertyRow("Graph");
+                            ImGui::Text("%zu states  |  %zu transitions", def.States.size(), def.Transitions.size());
+                            EditorWidgets::PropertyRow("Authoring");
+                            ImGui::Text("%zu params  |  %zu layers  |  %zu actions",
+                                        def.Parameters.size(), def.Layers.size(), def.Actions.size());
+                            EditorWidgets::PropertyRow("Skeleton");
+                            ImGui::TextDisabled("%s", def.SkeletonRef.c_str());
+                            EditorWidgets::EndPropertyGrid();
+                        }
                     } else {
-                        ImGui::TextColored(EditorTheme::StopRed, "%s", err.c_str());
+                        EditorWidgets::DrawValidationBadge("##AnimCtrlErr", EditorWidgets::ValidationSeverity::Error, err.c_str());
                     }
                 } else if (dslKind == AssetKind::AnimationRetargetProfile) {
                     AnimationRetargetProfileDefinition def;
                     std::string err;
                     if (AnimationAssetCodec::LoadRetargetProfile(pathStr, def, &err)) {
-                        ImGui::Text("Name: %s", def.Name.c_str());
-                        ImGui::Text("Mappings: %zu (EditorOnly Asset)", def.JointMappings.size());
-                        ImGui::TextDisabled("Source Rig: %s", def.SourceSkeletonRef.c_str());
-                        ImGui::TextDisabled("Target Rig: %s", def.TargetSkeletonRef.c_str());
+                        if (EditorWidgets::BeginPropertyGrid("##AnimSummaryGrid", 0.36f)) {
+                            EditorWidgets::PropertyRow("Name");
+                            ImGui::TextUnformatted(def.Name.c_str());
+                            EditorWidgets::PropertyRow("Mappings");
+                            ImGui::Text("%zu (EditorOnly)", def.JointMappings.size());
+                            EditorWidgets::PropertyRow("Source Rig");
+                            ImGui::TextDisabled("%s", def.SourceSkeletonRef.c_str());
+                            EditorWidgets::PropertyRow("Target Rig");
+                            ImGui::TextDisabled("%s", def.TargetSkeletonRef.c_str());
+                            EditorWidgets::EndPropertyGrid();
+                        }
                     } else {
-                        ImGui::TextColored(EditorTheme::StopRed, "%s", err.c_str());
+                        EditorWidgets::DrawValidationBadge("##AnimRetargetErr", EditorWidgets::ValidationSeverity::Error, err.c_str());
                     }
                 }
+                EditorWidgets::EndComponentCard();
             }
             if (m_OnOpenAnimationStudioCallback) {
                 ImGui::Spacing();
@@ -511,41 +581,31 @@ namespace Kite {
             };
             countRecursive(prefabDoc.RootNode);
 
-            if (ImGui::CollapsingHeader("Prefab Specifications", ImGuiTreeNodeFlags_DefaultOpen)) {
-                ImGui::Columns(2, "PrefabSpecsColumns", false);
-                ImGui::SetColumnWidth(0, 130.0f);
+            if (EditorWidgets::BeginComponentCardSvg("AssetPrefabSpecs", "Prefab Specifications", EditorIconId::Prefab, true)) {
+                if (EditorWidgets::BeginPropertyGrid("##PrefabSpecsGrid", 0.38f)) {
+                    EditorWidgets::PropertyRow("Prefab Name");
+                    ImGui::Text("%s", prefabDoc.Name.empty() ? filenameStr.c_str() : prefabDoc.Name.c_str());
 
-                ImGui::TextDisabled("Prefab Name:");
-                ImGui::NextColumn();
-                ImGui::Text("%s", prefabDoc.Name.empty() ? filenameStr.c_str() : prefabDoc.Name.c_str());
-                ImGui::NextColumn();
+                    EditorWidgets::PropertyRow("Root Node");
+                    ImGui::Text("%s", prefabDoc.RootNode.Tag.c_str());
 
-                ImGui::TextDisabled("Root Node:");
-                ImGui::NextColumn();
-                ImGui::Text("%s", prefabDoc.RootNode.Tag.c_str());
-                ImGui::NextColumn();
+                    EditorWidgets::PropertyRow("Total Nodes");
+                    ImGui::Text("%zu nodes", totalParts);
 
-                ImGui::TextDisabled("Total Nodes:");
-                ImGui::NextColumn();
-                ImGui::Text("%zu nodes", totalParts);
-                ImGui::NextColumn();
+                    EditorWidgets::PropertyRow("Total Mass");
+                    ImGui::Text("%.1f kg", totalMass);
 
-                ImGui::TextDisabled("Total Mass:");
-                ImGui::NextColumn();
-                ImGui::Text("%.1f kg", totalMass);
-                ImGui::NextColumn();
+                    EditorWidgets::PropertyRow("Status");
+                    EditorWidgets::DrawValidationBadge("##PrefabValidBadge", EditorWidgets::ValidationSeverity::Success, "Valid Prefab");
 
-                ImGui::TextDisabled("Status:");
-                ImGui::NextColumn();
-                ImGui::TextColored(EditorTheme::PlayGreen, "Valid Prefab");
-                ImGui::NextColumn();
-
-                ImGui::Columns(1);
+                    EditorWidgets::EndPropertyGrid();
+                }
+                EditorWidgets::EndComponentCard();
             }
 
             ImGui::Spacing();
 
-            if (ImGui::CollapsingHeader("Node Structure Hierarchy", ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (EditorWidgets::BeginComponentCardSvg("AssetPrefabTree", "Node Structure Hierarchy", EditorIconId::Entity, true)) {
                 std::function<void(const PrefabNode&, int)> drawPartTree = [&](const PrefabNode& node, int depth) {
                     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
                     if (node.Children.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
@@ -571,6 +631,7 @@ namespace Kite {
                     ImGui::PopID();
                 };
                 drawPartTree(prefabDoc.RootNode, 0);
+                EditorWidgets::EndComponentCard();
             }
 
             ImGui::Spacing();
@@ -621,47 +682,38 @@ namespace Kite {
             size_t totalTriangles = m_AssetPreviewPanel->GetTotalTriangles();
             glm::vec3 boundsSize = m_AssetPreviewPanel->GetBoundsSize();
 
-            if (ImGui::CollapsingHeader("Mesh Geometry & Bounds", ImGuiTreeNodeFlags_DefaultOpen)) {
-                ImGui::Columns(2, "MeshGeomColumns", false);
-                ImGui::SetColumnWidth(0, 130.0f);
+            if (EditorWidgets::BeginComponentCardSvg("AssetMeshGeom", "Mesh Geometry & Bounds", EditorIconId::Mesh, true)) {
+                if (EditorWidgets::BeginPropertyGrid("##MeshGeomGrid", 0.38f)) {
+                    EditorWidgets::PropertyRow("Format");
+                    ImGui::Text("%s", pkg.IsPackage ? "Multi-Part Package" : "Single Mesh Asset");
 
-                ImGui::TextDisabled("Format:");
-                ImGui::NextColumn();
-                ImGui::Text("%s", pkg.IsPackage ? "Multi-Part Package" : "Single Mesh Asset");
-                ImGui::NextColumn();
+                    EditorWidgets::PropertyRow("Submeshes");
+                    ImGui::Text("%zu submesh%s", pkg.Parts.size(), pkg.Parts.size() == 1 ? "" : "es");
 
-                ImGui::TextDisabled("Submeshes:");
-                ImGui::NextColumn();
-                ImGui::Text("%zu submesh%s", pkg.Parts.size(), pkg.Parts.size() == 1 ? "" : "es");
-                ImGui::NextColumn();
+                    EditorWidgets::PropertyRow("Vertices");
+                    ImGui::Text("%zu", totalVertices);
 
-                ImGui::TextDisabled("Vertices:");
-                ImGui::NextColumn();
-                ImGui::Text("%zu", totalVertices);
-                ImGui::NextColumn();
+                    EditorWidgets::PropertyRow("Triangles");
+                    ImGui::Text("%zu", totalTriangles);
 
-                ImGui::TextDisabled("Triangles:");
-                ImGui::NextColumn();
-                ImGui::Text("%zu", totalTriangles);
-                ImGui::NextColumn();
+                    EditorWidgets::PropertyRow("Bounding Size");
+                    ImGui::Text("%.2fm x %.2fm x %.2fm", boundsSize.x, boundsSize.y, boundsSize.z);
 
-                ImGui::TextDisabled("Bounding Size:");
-                ImGui::NextColumn();
-                ImGui::Text("%.2fm x %.2fm x %.2fm", boundsSize.x, boundsSize.y, boundsSize.z);
-                ImGui::NextColumn();
-
-                ImGui::Columns(1);
+                    EditorWidgets::EndPropertyGrid();
+                }
+                EditorWidgets::EndComponentCard();
             }
 
             if (!pkg.Parts.empty()) {
                 ImGui::Spacing();
-                if (ImGui::CollapsingHeader("Submesh Breakdown", ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (EditorWidgets::BeginComponentCardSvg("AssetSubmeshes", "Submesh Breakdown", EditorIconId::MeshCube, true)) {
                     for (size_t i = 0; i < pkg.Parts.size(); ++i) {
                         const auto& part = pkg.Parts[i];
                         ImGui::BulletText("%s (%zu verts, %zu tris)", part.Name.c_str(),
                             part.LoadedMesh.SourceData.Vertices.size(),
                             part.LoadedMesh.SourceData.Indices.size() / 3);
                     }
+                    EditorWidgets::EndComponentCard();
                 }
             }
 
@@ -682,10 +734,20 @@ namespace Kite {
         } else if (isPrefab || isMesh) {
             ImGui::TextDisabled("Loading 3D asset metadata...");
         } else {
-            ImGui::TextDisabled("File Type: %s", ext.c_str());
-            ImGui::TextDisabled("File Size: %s", sizeStr.c_str());
-            ImGui::Spacing();
-            ImGui::TextWrapped("Click any entity in Scene Hierarchy to inspect its components.");
+            if (EditorWidgets::BeginComponentCardSvg("AssetFileInfo", "File Information", EditorIconId::Info, true)) {
+                if (EditorWidgets::BeginPropertyGrid("##FileInfoGrid", 0.38f)) {
+                    EditorWidgets::PropertyRow("File Type");
+                    ImGui::TextDisabled("%s", ext.empty() ? "Unknown" : ext.c_str());
+                    EditorWidgets::PropertyRow("File Size");
+                    ImGui::TextDisabled("%s", sizeStr.c_str());
+                    EditorWidgets::EndPropertyGrid();
+                }
+                EditorWidgets::EndComponentCard();
+            }
+            EditorWidgets::DrawEmptyState(
+                EditorIconId::Select,
+                "Select an Entity or Asset",
+                "Click any entity in Hierarchy or asset in Project to inspect its properties.");
         }
     }
 

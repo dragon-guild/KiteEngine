@@ -626,41 +626,70 @@ namespace Kite {
                 ImGui::TextColored(EditorTheme::TextMuted, " %zu %s", entityCount, entityCount == 1 ? "entity" : "entities");
                 ImGui::PopFont();
 
-                const ImGuiTableFlags outlinerFlags =
-                    ImGuiTableFlags_RowBg |
-                    ImGuiTableFlags_Resizable |
-                    ImGuiTableFlags_SizingStretchProp |
-                    ImGuiTableFlags_NoBordersInBodyUntilResize;
-
-                if (ImGui::BeginTable("OutlinerTreeTable", 3, outlinerFlags)) {
-                    ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthStretch, 0.56f);
-                    ImGui::TableSetupColumn("Components", ImGuiTableColumnFlags_WidthStretch, 0.34f);
-                    ImGui::TableSetupColumn("##Visibility", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize, 28.0f);
-                    ImGui::TableHeadersRow();
-
+                const bool hasSearchFilter = (m_SearchFilter[0] != '\0');
+                size_t searchMatchCount = 0;
+                if (hasSearchFilter && entityCount > 0) {
                     for (auto entityID : view) {
-                        Entity entity{ entityID, m_Scene };
+                        const auto& tag = view.get<TagComponent>(entityID).Tag;
+                        if (ContainsIgnoreCase(tag, m_SearchFilter)) {
+                            ++searchMatchCount;
+                        }
+                    }
+                }
 
-                        // Filter search: display all matching entities directly
-                        if (m_SearchFilter[0] != '\0') {
-                            const auto& tag = entity.GetComponent<TagComponent>().Tag;
-                            if (!ContainsIgnoreCase(tag, m_SearchFilter)) {
+                if (entityCount == 0) {
+                    if (EditorWidgets::DrawEmptyStateWithAction(
+                            EditorIconId::Entity,
+                            "Empty Scene",
+                            "Add an entity, light, or camera to start building.",
+                            "+ Create Entity")) {
+                        ImGui::OpenPopup("CreateEntityPopup");
+                    }
+                } else if (hasSearchFilter && searchMatchCount == 0) {
+                    if (EditorWidgets::DrawEmptyStateWithAction(
+                            EditorIconId::Search,
+                            "No Matching Entities",
+                            "No entities match the current search filter.",
+                            "Clear Search")) {
+                        m_SearchFilter[0] = '\0';
+                    }
+                } else {
+                    const ImGuiTableFlags outlinerFlags =
+                        ImGuiTableFlags_RowBg |
+                        ImGuiTableFlags_Resizable |
+                        ImGuiTableFlags_SizingStretchProp |
+                        ImGuiTableFlags_NoBordersInBodyUntilResize;
+
+                    if (ImGui::BeginTable("OutlinerTreeTable", 3, outlinerFlags)) {
+                        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthStretch, 0.56f);
+                        ImGui::TableSetupColumn("Components", ImGuiTableColumnFlags_WidthStretch, 0.34f);
+                        ImGui::TableSetupColumn("##Visibility", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize, 28.0f);
+                        ImGui::TableHeadersRow();
+
+                        for (auto entityID : view) {
+                            Entity entity{ entityID, m_Scene };
+
+                            // Filter search: display all matching entities directly
+                            if (hasSearchFilter) {
+                                const auto& tag = entity.GetComponent<TagComponent>().Tag;
+                                if (!ContainsIgnoreCase(tag, m_SearchFilter)) {
+                                    continue;
+                                }
+                                DrawEntityNode(entity);
                                 continue;
+                            }
+
+                            // Strict hierarchical tree view: render only root entities (no parent) at top level
+                            if (entity.HasComponent<HierarchyComponent>()) {
+                                auto& hc = entity.GetComponent<HierarchyComponent>();
+                                if (hc.Parent != entt::null && m_Scene->GetRegistry().valid(hc.Parent)) {
+                                    continue;
+                                }
                             }
                             DrawEntityNode(entity);
-                            continue;
                         }
-
-                        // Strict hierarchical tree view: render only root entities (no parent) at top level
-                        if (entity.HasComponent<HierarchyComponent>()) {
-                            auto& hc = entity.GetComponent<HierarchyComponent>();
-                            if (hc.Parent != entt::null && m_Scene->GetRegistry().valid(hc.Parent)) {
-                                continue;
-                            }
-                        }
-                        DrawEntityNode(entity);
+                        ImGui::EndTable();
                     }
-                    ImGui::EndTable();
                 }
 
                 // Right click blank space context menu
