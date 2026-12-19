@@ -869,9 +869,25 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         if (isTessDisplaced) {
             const float4 ownerClip = mul(u_ResolveViewProjection, float4(ownerApproxWorld, 1.0));
             baseOwnerDepth = (ownerClip.w > 1e-6) ? saturate(ownerClip.z / ownerClip.w) : 0.0;
-        } else if (c0.w > 1e-6 && c1.w > 1e-6 && c2.w > 1e-6) {
-            const float triMaxZ = max(c0.z / c0.w, max(c1.z / c1.w, c2.z / c2.w));
-            baseOwnerDepth = max(visDepthZO, saturate(triMaxZ));
+        } else {
+            const float3 cz = float3(c0.z, c1.z, c2.z);
+            const float3 cw = float3(c0.w, c1.w, c2.w);
+            const float wInterp = dot(lambda, cw);
+            if (abs(wInterp) > 1e-6) {
+                const float zInterp = dot(lambda, cz);
+                const float invW2 = 1.0 / (wInterp * wInterp);
+                const float dZdx = (dot(dLambdaDX, cz) * wInterp - zInterp * dot(dLambdaDX, cw)) * invW2;
+                const float dZdy = (dot(dLambdaDY, cz) * wInterp - zInterp * dot(dLambdaDY, cw)) * invW2;
+                const float pixelSlopeZ = abs(dZdx) + abs(dZdy);
+                if (isfinite(pixelSlopeZ)) {
+                    float boundZ = saturate(visDepthZO + pixelSlopeZ);
+                    if (c0.w > 1e-6 && c1.w > 1e-6 && c2.w > 1e-6) {
+                        const float triMaxZ = saturate(max(c0.z / c0.w, max(c1.z / c1.w, c2.z / c2.w)));
+                        boundZ = min(boundZ, triMaxZ);
+                    }
+                    baseOwnerDepth = max(visDepthZO, boundZ);
+                }
+            }
         }
         const float3 ownerCamPos = (length(u_CameraPosition.xyz) > 0.001) ? u_CameraPosition.xyz : u_ResolveCameraPosAndHDR.xyz;
         const float ownerRefDepthZO = KiteAdjustDepthOwnerRefForTessellation(
