@@ -283,7 +283,8 @@ void WorldStream::Impl::Mutate(std::chrono::steady_clock::time_point pumpStart) 
     KITE_PROFILE_SCOPE_CAT("WorldPartition::Mutate", "World");
     if (!Owner->CanMutate()) return;
     using Clock = std::chrono::steady_clock;
-    const uint64_t capUs = std::min<uint64_t>(Plan.Limits().MutationMicros, 1500ull);
+    const uint64_t limitUs = Plan.Limits().MutationMicros;
+    const uint64_t capUs = (limitUs <= 2000ull) ? std::min<uint64_t>(limitUs, 1500ull) : limitUs;
     const auto deadline = pumpStart + std::chrono::microseconds(capUs);
     auto canStartAnotherGroup = [&](bool anyChanged) {
         const auto now = Clock::now();
