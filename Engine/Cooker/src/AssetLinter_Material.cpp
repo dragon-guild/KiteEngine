@@ -1035,6 +1035,19 @@ void ValidateM51MaterialAssets(const CookSnapshot& snapshot,
                     });
                 }
             }
+            std::vector<M37ShaderAuditIssue> m53Issues;
+            if (!ShaderPrewarmer::AuditM53MaterialShaders(shaderDir, m53Issues, prewarmPtr)) {
+                for (const auto& issue : m53Issues) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Error, "M015",
+                        issue.Filename,
+                        issue.EntryPoint.empty() ? "ShaderPrewarm" : ("Shader." + issue.EntryPoint),
+                        issue.ReasonCode,
+                        issue.Message,
+                        projProv
+                    });
+                }
+            }
         }
     }
 }

@@ -115,6 +115,7 @@ namespace Kite {
                 { "VSMainSkinned", S::Vertex, { { "KITE_SKINNED_VERTEX", "1" } } },
                 { "VSMainIndirectArena", S::Vertex, { { "KITE_INDIRECT_ARENA_FORWARD", "1" } } },
                 { "PSMain", S::Fragment },
+                { "PSThinTranslucentMain", S::Fragment },
                 { "PSMain", S::Fragment, { { "KITE_ENABLE_POM_PDO", "1" } } },
                 { "PSMain", S::Fragment, { { "KITE_INDIRECT_ARENA_FORWARD", "1" } } },
                 { "PSReflectionMain", S::Fragment },
@@ -157,6 +158,31 @@ namespace Kite {
                 } },
                 { "SurfaceNormal.hlsl", {
                     { "PSMain", S::Fragment }
+                } },
+                { "CustomDepthPass.hlsl", {
+                    { "VSMain", S::Vertex },
+                    { "VSMainSkinned", S::Vertex },
+                    { "PSMain", S::Fragment }
+                } },
+                { "ForwardMaterialDebug.hlsl", {
+                    { "VSMain", S::Vertex },
+                    { "PSMain", S::Fragment },
+                    { "PSQuadOverdrawMain", S::Fragment }
+                } },
+                { "MaterialDebugView.hlsl", {
+                    { "CSMain", S::Compute },
+                    { "CSClearQuadOverdraw", S::Compute, { { "KITE_MAT_DEBUG_CLEAR_QUAD", "1" } } }
+                } },
+                { "DecalEmissiveComposite.hlsl", {
+                    { "VSMain", S::Vertex },
+                    { "PSMain", S::Fragment }
+                } },
+                { "SeparateTranslucencyComposite.hlsl", {
+                    { "VSMain", S::Vertex },
+                    { "PSMain", S::Fragment }
+                } },
+                { "LocalFogClearCounters.hlsl", {
+                    { "CSClear", S::Compute }
                 } },
                 { "Velocity.hlsl", {
                     { "VSBackground", S::Vertex },

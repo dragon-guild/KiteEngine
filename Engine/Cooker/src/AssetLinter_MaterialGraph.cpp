@@ -217,8 +217,28 @@ void LintMaterialGraphContracts(const CookSnapshot& snapshot,
                     parseDiag.Message,
                     prov
                 });
+            } else if (parseDiag.Code == "MG_DOMAIN_UNKNOWN" ||
+                       parseDiag.Code == "MG_DOMAIN_ILLEGAL_NODE" ||
+                       parseDiag.Code == "MG_DOMAIN_ILLEGAL_OUTPUT" ||
+                       parseDiag.Code == "MG_DECAL") {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "M015", file.RelativePath,
+                    parseDiag.Field.empty() ? "domain" : parseDiag.Field, parseDiag.Code,
+                    parseDiag.Message,
+                    prov
+                });
             }
             continue;
+        }
+
+        MaterialGraphDiagnostic domainDiag{};
+        if (!ValidateMaterialGraphDomainContract(doc, &domainDiag)) {
+            outDiagnostics.push_back(CookGraphDiagnostic{
+                CookGraphDiagnosticSeverity::Error, "M015", file.RelativePath,
+                domainDiag.Field.empty() ? "domain" : domainDiag.Field, domainDiag.Code,
+                domainDiag.Message,
+                prov
+            });
         }
 
         if (!doc.SubsurfaceProfilePath.empty()) {

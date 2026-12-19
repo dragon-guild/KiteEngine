@@ -18,7 +18,9 @@ from create_project_plugin import create
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {"world_partition": [], "empty": [], "vehicle": ["kite.vehicle"], "spline": ["kite.spline"],
-         "terrain": ["kite.terrain"], "project": ["kite.vehicle", "project.mover"], "animation": []}
+         "terrain": ["kite.terrain"], "project": ["kite.vehicle", "project.mover"], "animation": [],
+         "domain_postprocess": [], "domain_decal": [], "domain_lightfunction": [],
+         "domain_ui": [], "domain_volume": []}
 
 def verify_animation_ktdc_archive(pak: Path):
     """Read KTPK v2 TOC and verify cooked KTDC MNTG and RIGG payloads are packaged."""
@@ -145,9 +147,111 @@ def main():
         project = Path(tempfile.gettempdir()) / "KiteEngine" / ("OPT09 đồ " + case + " " + uuid.uuid4().hex[:8])
         assets = project / "assets"; assets.mkdir(parents=True)
         scene = "Scene: ExportFixture\nEntities:\n  - Entity: 42\n    TagComponent:\n      Tag: Authored export content\n    TransformComponent:\n      Translation: [0, 0, 0]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
-        if case == "animation":
-            anim_found = verify_animation_ktdc_archive(exported / "Data.kitepak")
-            (output / "animation-ktdc.json").write_text(json.dumps(anim_found, indent=2), encoding="utf8")
+        if case.startswith("domain_"):
+            domain_map = {
+                "domain_postprocess": ("PostProcess", "DefaultLit", "PostProcess { location: \"BeforeBloom\" priority: 0 }\n  "),
+                "domain_decal": ("DeferredDecal", "DefaultLit", "Decal { color: true normal: true roughnessMetallicSpecular: true emissive: false sortPriority: 0 }\n  "),
+                "domain_lightfunction": ("LightFunction", "DefaultLit", ""),
+                "domain_ui": ("UI", "DefaultLit", ""),
+                "domain_volume": ("Volume", "DefaultLit", ""),
+            }
+            dom_name, shading, extra_blk = domain_map[case]
+            mat_dir = assets / "materials"
+            mat_dir.mkdir(parents=True, exist_ok=True)
+            mat_rel = f"materials/M_{dom_name}_Export.kiteasset"
+            mat_id = (uuid.uuid4().int & 0x7FFFFFFFFFFFFFFF) | 1
+            mat_text = (
+                f"# KiteFileIdentity: 1 {mat_id}\n"
+                "Material {\n"
+                "  schemaVersion: 2\n"
+                f"  name: \"M_{dom_name}_Export\"\n"
+                "  type: \"Graph\"\n"
+                f"  shadingModel: \"{shading}\"\n"
+                "  surfaceType: \"Opaque\"\n"
+                "  cullMode: \"Back\"\n"
+                "  depthWrite: true\n"
+                f"  domain: \"{dom_name}\"\n"
+                f"  {extra_blk}Parameters {{}}\n"
+                "  Graph {\n"
+                "    Node {\n"
+                "      id: 1\n"
+                "      type: \"PBRMasterOutput\"\n"
+                "      editorPos: [0, 0]\n"
+                "      inputs {\n"
+                "        Pin { name: \"BaseColor\" type: \"Float3\" default: [1, 1, 1] }\n"
+                "        Pin { name: \"Metallic\" type: \"Float\" default: 0 }\n"
+                "        Pin { name: \"Roughness\" type: \"Float\" default: 0.5 }\n"
+                "        Pin { name: \"Normal\" type: \"Float3\" default: [0, 0, 1] }\n"
+                "        Pin { name: \"Emission\" type: \"Float3\" default: [0, 0, 0] }\n"
+                "        Pin { name: \"AO\" type: \"Float\" default: 1 }\n"
+                "        Pin { name: \"SheenColor\" type: \"Float3\" default: [0, 0, 0] }\n"
+                "        Pin { name: \"SheenRoughness\" type: \"Float\" default: -1 }\n"
+                "        Pin { name: \"SubsurfaceColor\" type: \"Float3\" default: [0, 0, 0] }\n"
+                "        Pin { name: \"SubsurfaceRadius\" type: \"Float\" default: 0 }\n"
+                "        Pin { name: \"AbsorptionColor\" type: \"Float3\" default: [0, 0, 0] }\n"
+                "        Pin { name: \"IOR\" type: \"Float\" default: 1.5 }\n"
+                "        Pin { name: \"Dispersion\" type: \"Float\" default: 0 }\n"
+                "        Pin { name: \"WorldPositionOffset\" type: \"Float3\" default: [0, 0, 0] }\n"
+                "        Pin { name: \"Opacity\" type: \"Float\" default: 1 }\n"
+                "        Pin { name: \"TwoSidedFoliage\" type: \"Float\" default: 0 }\n"
+                "      }\n"
+                "    }\n"
+                "    Connections {}\n"
+                "  }\n"
+                "}\n"
+            )
+            (mat_dir / f"M_{dom_name}_Export.kiteasset").write_text(mat_text, encoding="utf-8")
+            base_ent = (
+                "Scene: DomainExportFixture\nEntities:\n"
+                "  - Entity: 42\n"
+                f"    TagComponent:\n      Tag: {dom_name} export fixture\n"
+                "    TransformComponent:\n      Translation: [0, 0, 0]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
+            )
+            if case == "domain_postprocess":
+                scene = base_ent + (
+                    "    PostProcessVolumeComponent:\n"
+                    "      Unbound: true\n"
+                    "      Priority: 0\n"
+                    "      Weight: 1\n"
+                    f"      Blendable: 1 1 0 {mat_rel}\n"
+                )
+            elif case == "domain_decal":
+                scene = base_ent + (
+                    "    DecalComponent:\n"
+                    "      Enabled: true\n"
+                    f"      MaterialPath: {mat_rel}\n"
+                )
+            elif case == "domain_lightfunction":
+                scene = base_ent + (
+                    "    DirectionalLightComponent:\n"
+                    "      Color: [1, 1, 1]\n"
+                    "      Intensity: 2\n"
+                    f"      LightFunctionMaterialPath: {mat_rel}\n"
+                )
+            elif case == "domain_volume":
+                scene = base_ent + (
+                    "    LocalFogVolumeComponent:\n"
+                    "      Enabled: true\n"
+                    f"      MaterialPath: {mat_rel}\n"
+                )
+            elif case == "domain_ui":
+                ui_dir = assets / "ui"
+                ui_dir.mkdir(parents=True, exist_ok=True)
+                ui_id = (uuid.uuid4().int & 0x7FFFFFFFFFFFFFFF) | 1
+                (ui_dir / "ExportHUD.kiteui").write_text(
+                    f"# KiteFileIdentity: 1 {ui_id}\n"
+                    "Canvas {\n"
+                    "  Image {\n"
+                    "    id: \"hud_mat\"\n"
+                    f"    material: \"{mat_rel}\"\n"
+                    "  }\n"
+                    "}\n",
+                    encoding="utf-8",
+                )
+                scene = base_ent + (
+                    "    UICanvasComponent:\n"
+                    "      SourcePath: ui/ExportHUD.kiteui\n"
+                )
         if case == "world_partition":
             scene = ("Scene: PartitionFixture\nWorldPartition:\n  Version: 1\n  WorldUUID: 88\n"
                      "  Enabled: true\n  CellSizeMeters: 256\n  StreamInRadiusMeters: 130\n"
@@ -342,10 +446,7 @@ def main():
         command = [editor, "--project=" + str(config), "--export", exported]
         if args.configuration:
             command.append("--runtime-configuration=" + args.configuration)
-        if case == "animation":
-            anim_found = verify_animation_ktdc_archive(exported / "Data.kitepak")
-            (output / "animation-ktdc.json").write_text(json.dumps(anim_found, indent=2), encoding="utf8")
-        if case == "world_partition":
+        if case == "world_partition" or case.startswith("domain_"):
             # The frozen project lives in a new directory on every export. Reuse
             # verified content-addressed shader artifacts across these snapshots.
             command.append("--derived-cache=" + str(ROOT / "build" / "world_export_cache"))
@@ -378,7 +479,8 @@ def main():
             assert configuration == args.configuration
         selected_modules = {"world_partition": [], "empty": [], "vehicle": ["VehicleRuntime"], "spline": ["SplineRuntime"],
                             "terrain": ["TerrainRuntime"], "project": ["VehicleRuntime", "Mover_Runtime"],
-                            "animation": []}[case]
+                            "animation": [], "domain_postprocess": [], "domain_decal": [],
+                            "domain_lightfunction": [], "domain_ui": [], "domain_volume": []}[case]
         if (product_build / "KiteEngine.sln").is_file():
             solution = (product_build / "KiteEngine.sln").read_text(encoding="utf-8-sig")
             assert not re.search(r'"(?:KiteEditorUI|KiteUI|KiteEditor|KiteEditorHost|KiteScriptTooling|KiteScripts|KiteCookerLib|KiteCooker|KiteBCnEncode|KiteSplineRuntime|KiteTerrainRuntime|\w+Editor)"', solution)

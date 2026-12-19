@@ -11,6 +11,7 @@
 #include <Kite/RHI/RHIShaderLibrary.hpp>
 #include <Kite/Log.hpp>
 #include <Kite/MeshResourceResolver.hpp>
+#include <algorithm>
 #include <cmath>
 #include <string_view>
 
@@ -422,6 +423,9 @@ namespace Kite {
                 targetInput.IsSubCapture = false;
                 targetInput.WantsSubsurface = Passes::SubsurfaceScatteringPass::SceneRequiresSubsurfacePass(
                     prepared, settings, std::max<uint8_t>(1u, settings.MSAASamples));
+                targetInput.HasLocalFogVolumes = std::any_of(
+                    prepared.LocalFogVolumes.begin(), prepared.LocalFogVolumes.end(),
+                    [](const RenderLocalFogVolume& v) { return v.Enabled; });
                 targetInput.VolumetricFog = fog;
                 targetInput.DDGIProbeGrid = prepared.DDGIProbeGrid ? &*prepared.DDGIProbeGrid : nullptr;
                 const RHI::RHIViewTargetDesc desc = ViewTargetContract::BuildViewTargetDesc(settings, targetInput);
