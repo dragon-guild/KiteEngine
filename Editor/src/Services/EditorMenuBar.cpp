@@ -25,34 +25,52 @@ namespace {
                                bool enabled,
                                const char* tooltip,
                                float topY) {
-        constexpr float kBtnSize = 28.0f;
-        constexpr float kIconSize = 17.0f;
+        constexpr float kBtnW = 28.0f;
+        constexpr float kBtnH = 26.0f;
+        const float kIconSize = Kite::EditorTheme::IconToolbar;
         const ImVec2 cursor = ImGui::GetCursorScreenPos();
         const ImVec2 pMin(cursor.x, topY);
-        const ImVec2 pMax(cursor.x + kBtnSize, topY + kBtnSize);
+        const ImVec2 pMax(cursor.x + kBtnW, topY + kBtnH);
         ImGui::SetCursorScreenPos(pMin);
 
         if (!enabled) {
             ImGui::BeginDisabled();
         }
-        const bool clicked = ImGui::InvisibleButton(id, ImVec2(kBtnSize, kBtnSize));
+        const bool clicked = ImGui::InvisibleButton(id, ImVec2(kBtnW, kBtnH));
         const bool hovered = enabled && ImGui::IsItemHovered();
         const bool held = enabled && ImGui::IsItemActive();
 
-        if (active) {
-            dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::AccentPrimarySoft), 4.0f);
+        ImVec4 bg = Kite::EditorTheme::BgElevated;
+        ImVec4 border = Kite::EditorTheme::BorderStrong;
+        if (!enabled) {
+            bg = Kite::EditorTheme::BgDisabled;
+            border = Kite::EditorTheme::BorderSubtle;
+        } else if (active) {
+            bg = held ? Kite::EditorTheme::WithAlpha(Kite::EditorTheme::AccentPrimary, 0.38f)
+                      : (hovered ? Kite::EditorTheme::WithAlpha(Kite::EditorTheme::AccentPrimary, 0.32f)
+                                 : Kite::EditorTheme::WithAlpha(Kite::EditorTheme::AccentPrimary, 0.24f));
+            border = Kite::EditorTheme::WithAlpha(Kite::EditorTheme::AccentPrimary, 0.85f);
         } else if (held) {
-            dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::BgActive), 4.0f);
+            bg = Kite::EditorTheme::BgActive;
         } else if (hovered) {
-            dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::BgHover), 4.0f);
+            bg = Kite::EditorTheme::BgHover;
         }
+        const bool raised = enabled && !held;
+        Kite::EditorWidgets::DrawElevatedSurface(dl, pMin, pMax, bg, Kite::EditorTheme::RoundingMd, raised, raised, &border);
 
         const ImVec4 tintVec = !enabled
-            ? Kite::EditorTheme::WithAlpha(Kite::EditorTheme::TextMuted, 0.35f)
+            ? Kite::EditorTheme::IconDisabled
             : (active
                 ? Kite::EditorTheme::AccentPrimaryHover
-                : (hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::TextSecondary));
-        const ImVec2 iconPos(pMin.x + (kBtnSize - kIconSize) * 0.5f, pMin.y + (kBtnSize - kIconSize) * 0.5f);
+                : (hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::IconNeutral));
+        const float yShift = (held && enabled) ? 0.5f : 0.0f;
+        const ImVec2 iconPos(
+            std::floor(pMin.x + (kBtnW - kIconSize) * 0.5f),
+            std::floor(pMin.y + (kBtnH - kIconSize) * 0.5f) + yShift);
+        if (enabled) {
+            Kite::EditorIconAtlas::Get().Draw(dl, ImVec2(iconPos.x, iconPos.y + 1.0f), kIconSize, iconId,
+                                              Kite::EditorTheme::ToU32(Kite::EditorTheme::ShadowIcon, tintVec.w));
+        }
         Kite::EditorIconAtlas::Get().Draw(dl, iconPos, kIconSize, iconId, Kite::EditorTheme::ToU32(tintVec));
 
         if (!enabled) {
@@ -71,7 +89,7 @@ namespace {
                              const char* tooltip,
                              float topY) {
         constexpr float kBtnW = 28.0f;
-        constexpr float kBtnH = 24.0f;
+        constexpr float kBtnH = 26.0f;
         const ImVec2 cursor = ImGui::GetCursorScreenPos();
         const ImVec2 pMin(cursor.x, topY);
         const ImVec2 pMax(cursor.x + kBtnW, topY + kBtnH);
@@ -81,21 +99,21 @@ namespace {
         const bool hovered = ImGui::IsItemHovered();
         const bool held = ImGui::IsItemActive();
 
-        if (held) {
-            dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::BgActive), 4.0f);
-        } else if (hovered) {
-            dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::BgHover), 4.0f);
-        }
+        const ImVec4 bg = held ? Kite::EditorTheme::BgActive
+                               : (hovered ? Kite::EditorTheme::BgHover : Kite::EditorTheme::BgElevated);
+        const ImVec4 border = Kite::EditorTheme::BorderStrong;
+        Kite::EditorWidgets::DrawElevatedSurface(dl, pMin, pMax, bg, Kite::EditorTheme::RoundingMd, !held, !held, &border);
 
         // Pixel-snapped 15x12 mini layout wireframe
         const float boxW = 15.0f;
         const float boxH = 12.0f;
+        const float yShift = held ? 0.5f : 0.0f;
         const float bx0 = std::floor(pMin.x + (kBtnW - boxW) * 0.5f) + 0.5f;
-        const float by0 = std::floor(pMin.y + (kBtnH - boxH) * 0.5f) + 0.5f;
+        const float by0 = std::floor(pMin.y + (kBtnH - boxH) * 0.5f) + 0.5f + yShift;
         const float bx1 = bx0 + boxW;
         const float by1 = by0 + boxH;
 
-        const ImVec4 activeTint = hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::TextSecondary;
+        const ImVec4 activeTint = hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::IconNeutral;
         const ImU32 strokeCol = Kite::EditorTheme::ToU32(
             isOpen ? activeTint : (hovered ? Kite::EditorTheme::TextSecondary : Kite::EditorTheme::TextMuted));
         const ImU32 fillCol = Kite::EditorTheme::ToU32(
@@ -279,7 +297,7 @@ namespace {
 
 void EditorLayer::RenderToolbar(float yPos) {
     const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
-    const float toolbarHeight = 42.0f;
+    const float toolbarHeight = Kite::EditorTheme::ToolbarH;
 
     ImGui::SetNextWindowPos(ImVec2(mainViewport->WorkPos.x, yPos));
     ImGui::SetNextWindowSize(ImVec2(mainViewport->WorkSize.x, toolbarHeight));
@@ -294,7 +312,7 @@ void EditorLayer::RenderToolbar(float yPos) {
 
     m_HasStatusBarFpsAnchor = false;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 6.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 0.0f));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, Kite::EditorTheme::BgElevated);
 
     if (ImGui::Begin("##FixedTopToolbar", nullptr, toolbarFlags)) {
@@ -313,27 +331,30 @@ void EditorLayer::RenderToolbar(float yPos) {
                     Kite::EditorTheme::ToU32(Kite::EditorTheme::BorderStrong));
 
         const float btnH = Kite::EditorTheme::ViewportButtonH;
-        const float barPadY = (std::max)(2.0f, (toolbarHeight - (btnH + 4.0f)) * 0.5f);
+        const ImVec2 segPad(3.0f, 3.0f);
+        const float pillH = btnH + segPad.y * 2.0f;
+        const float barPadY = std::floor((toolbarHeight - pillH) * 0.5f);
+        const float dragPadY = (std::max)(2.0f, std::floor((pillH - ImGui::GetFontSize()) * 0.5f));
         ImGui::SetCursorPosY(barPadY);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, Kite::EditorTheme::RoundingMd);
 
-        // --- 1. LEFT CLUSTER: Save State / Project Breadcrumb / Add / Compile ---
+        // --- 1. LEFT CLUSTER: Save State / Add / Compile ---
         const bool sceneDirty = m_Scene && m_SceneHistory.IsDirty();
         ImDrawListSplitter leftSplitter;
-        Kite::EditorWidgets::BeginSegmentedGroup(leftSplitter, ImVec2(2.0f, 2.0f));
+        Kite::EditorWidgets::BeginSegmentedGroup(leftSplitter, segPad);
         {
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 0.0f));
             const Kite::EditorIconId saveIcon = Kite::EditorIconId::Save;
             if (Kite::EditorWidgets::SegmentedTextButton(
                     "##ToolbarSaveBtn", &saveIcon, sceneDirty ? "Save*" : "Saved",
-                    sceneDirty, "Save active scene (Ctrl+S)", 74.0f)) {
+                    sceneDirty, "Save active scene (Ctrl+S)", 80.0f)) {
                 SaveScene();
             }
             ImGui::SameLine();
             const Kite::EditorIconId addIcon = Kite::EditorIconId::Plus;
             if (Kite::EditorWidgets::SegmentedTextButton(
                     "##ToolbarAddBtn", &addIcon, "Add",
-                    false, "Quickly add Entity, Light, Camera, Mesh, or VFX to Scene", 68.0f, true)) {
+                    false, "Quickly add Entity, Light, Camera, Mesh, or VFX to Scene", 74.0f, true)) {
                 ImGui::OpenPopup("ToolbarAddEntityPopup");
             }
             ImGui::SameLine();
@@ -348,23 +369,23 @@ void EditorLayer::RenderToolbar(float yPos) {
                 const std::string compText = std::string("Compiling") + std::string(dotCount, '.');
                 Kite::EditorWidgets::SegmentedTextButton(
                     "##ToolbarCompileBtn", &compIcon, compText.c_str(),
-                    true, "Compiling C++ Scripts...", 104.0f, false, false, &compBg);
+                    true, "Compiling C++ Scripts...", 108.0f, false, false, &compBg);
             } else if (m_ScriptCompileStatusTimer > 0.0f) {
                 if (Kite::EditorWidgets::SegmentedTextButton(
                         "##ToolbarCompileBtn", &compIcon, m_ScriptCompileStatusText.c_str(),
-                        true, "Click to recompile scripts (F9 / Ctrl+B)", 104.0f, false, false, &m_ScriptCompileStatusColor)) {
+                        true, "Click to recompile scripts (F9 / Ctrl+B)", 108.0f, false, false, &m_ScriptCompileStatusColor)) {
                     TriggerScriptCompilationAndReload();
                 }
             } else {
                 if (Kite::EditorWidgets::SegmentedTextButton(
                         "##ToolbarCompileBtn", &compIcon, "Compile",
-                        false, "Compile C++ Scripts & Hot-Reload DLL (F9 / Ctrl+B)", 84.0f)) {
+                        false, "Compile C++ Scripts & Hot-Reload DLL (F9 / Ctrl+B)", 92.0f)) {
                     TriggerScriptCompilationAndReload();
                 }
             }
             ImGui::PopStyleVar();
         }
-        Kite::EditorWidgets::EndSegmentedGroup(leftSplitter, ImVec2(2.0f, 2.0f), 6.0f);
+        Kite::EditorWidgets::EndSegmentedGroup(leftSplitter, segPad, 6.0f);
 
         if (ImGui::BeginPopup("ToolbarAddEntityPopup")) {
             m_SceneHierarchyPanel.DrawCreateMenu();
@@ -372,8 +393,9 @@ void EditorLayer::RenderToolbar(float yPos) {
         }
 
         // --- 2. CENTER CLUSTER: Matte Segmented Transport Capsule + SimSpeed ---
-        const float transportPillWidth = 112.0f;
-        const float centerClusterWidth = transportPillWidth + 64.0f;
+        const float transportPillWidth = 34.0f * 3.0f + 3.0f * 2.0f + segPad.x * 2.0f;
+        const float simSpeedW = 62.0f;
+        const float centerClusterWidth = transportPillWidth + 8.0f + simSpeedW;
         const float centerTargetX = (mainViewport->WorkSize.x - centerClusterWidth) * 0.5f;
         if (ImGui::GetCursorPosX() + 10.0f < centerTargetX) {
             ImGui::SameLine(centerTargetX);
@@ -386,16 +408,16 @@ void EditorLayer::RenderToolbar(float yPos) {
         const bool paused = (m_SceneState == SceneState::Pause);
 
         ImDrawListSplitter transportSplitter;
-        Kite::EditorWidgets::BeginSegmentedGroup(transportSplitter, ImVec2(4.0f, 2.0f));
+        Kite::EditorWidgets::BeginSegmentedGroup(transportSplitter, segPad);
         {
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 0.0f));
             const ImVec4 playTint = playing ? Kite::EditorTheme::StopRed : Kite::EditorTheme::PlayGreen;
             if (Kite::EditorWidgets::SegmentedIconButton(
                     "##PlayStop",
                     playing ? Kite::EditorIconId::Stop : Kite::EditorIconId::Play,
                     playing,
                     playing ? "Stop Simulation (F5 / F7)" : "Play Simulation (F5)",
-                    ImVec2(32.0f, btnH),
+                    ImVec2(34.0f, btnH),
                     &playTint)) {
                 if (playing) OnSceneStop();
                 else OnScenePlay();
@@ -412,7 +434,7 @@ void EditorLayer::RenderToolbar(float yPos) {
                     Kite::EditorIconId::Pause,
                     paused,
                     paused ? "Resume Simulation (F6)" : "Pause Simulation (F6)",
-                    ImVec2(32.0f, btnH),
+                    ImVec2(34.0f, btnH),
                     &pauseTint)) {
                 if (paused) OnScenePlay();
                 else OnScenePause();
@@ -427,53 +449,62 @@ void EditorLayer::RenderToolbar(float yPos) {
                     Kite::EditorIconId::StepForward,
                     false,
                     "Step 1 Frame (O) - pause the simulation first",
-                    ImVec2(32.0f, btnH),
+                    ImVec2(34.0f, btnH),
                     &stepTint)) {
                 m_StepSingleFrame = true;
             }
             ImGui::EndDisabled();
             ImGui::PopStyleVar();
         }
-        Kite::EditorWidgets::EndSegmentedGroup(transportSplitter, ImVec2(4.0f, 2.0f), 6.0f);
+        Kite::EditorWidgets::EndSegmentedGroup(transportSplitter, segPad, 6.0f);
 
-        ImGui::SameLine(0.0f, 6.0f);
-        ImGui::SetCursorPosY(barPadY + 2.0f);
-        ImGui::SetNextItemWidth(58.0f);
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::SetCursorPosY(barPadY);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, dragPadY));
+        ImGui::SetNextItemWidth(simSpeedW);
         ImGui::DragFloat("##SimSpeed", &m_SimulationSpeed, 0.05f, 0.1f, 2.0f, "%.1fx");
+        ImGui::PopStyleVar();
         Kite::EditorWidgets::TooltipIfHovered("Simulation Speed Multiplier (0.1x - 2.0x)", nullptr, true);
 
-        // --- 3. RIGHT CLUSTER: Command Search Trigger + Plugins + Settings ---
-        const float searchW = (mainViewport->WorkSize.x >= 1180.0f) ? 200.0f : 148.0f;
-        const float pluginsW = 78.0f;
-        const float settingsW = 82.0f;
-        const float rightClusterWidth = searchW + 6.0f + pluginsW + 6.0f + settingsW + 12.0f;
+        // --- 3. RIGHT CLUSTER: Command Search Trigger + Segmented Plugins/Settings ---
+        const float searchW = (mainViewport->WorkSize.x >= 1180.0f) ? 188.0f : 144.0f;
+        const float pluginsW = 84.0f;
+        const float settingsW = 88.0f;
+        const float rightPillW = pluginsW + 3.0f + settingsW + segPad.x * 2.0f;
+        const float rightClusterWidth = searchW + 8.0f + rightPillW + 12.0f;
         const float rightTargetX = mainViewport->WorkSize.x - rightClusterWidth;
         if (ImGui::GetCursorPosX() + 8.0f < rightTargetX) {
             ImGui::SameLine(rightTargetX);
         } else {
             ImGui::SameLine(0.0f, 8.0f);
         }
-        ImGui::SetCursorPosY(barPadY + 2.0f);
+        ImGui::SetCursorPosY(barPadY);
 
-        if (Kite::EditorWidgets::CommandSearchTrigger("##ToolbarCmdSearch", "Search...", "Ctrl+K", searchW)) {
+        if (Kite::EditorWidgets::CommandSearchTrigger("##ToolbarCmdSearch", "Search...", "Ctrl+K", searchW, pillH)) {
             m_OpenCommandPaletteRequested = true;
         }
-        ImGui::SameLine(0.0f, 6.0f);
-        ImGui::SetCursorPosY(barPadY + 2.0f);
-        const Kite::EditorIconId pluginsIcon = Kite::EditorIconId::Plugins;
-        if (Kite::EditorWidgets::SegmentedTextButton(
-                "##ToolbarPluginsBtn", &pluginsIcon, "Plugins",
-                m_ShowPluginsPanel, "Open Engine & Project Plugins Manager", pluginsW)) {
-            m_ShowPluginsPanel = true;
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::SetCursorPosY(barPadY);
+        ImDrawListSplitter rightSplitter;
+        Kite::EditorWidgets::BeginSegmentedGroup(rightSplitter, segPad);
+        {
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 0.0f));
+            const Kite::EditorIconId pluginsIcon = Kite::EditorIconId::Plugins;
+            if (Kite::EditorWidgets::SegmentedTextButton(
+                    "##ToolbarPluginsBtn", &pluginsIcon, "Plugins",
+                    m_ShowPluginsPanel, "Open Engine & Project Plugins Manager", pluginsW)) {
+                m_ShowPluginsPanel = true;
+            }
+            ImGui::SameLine();
+            const Kite::EditorIconId settingsIcon = Kite::EditorIconId::Settings;
+            if (Kite::EditorWidgets::SegmentedTextButton(
+                    "##ToolbarSettingsBtn", &settingsIcon, "Settings",
+                    m_ShowProjectSettingsModal, "Open Project Settings & Graphics RHI Configuration (Ctrl+Shift+P)", settingsW)) {
+                m_ShowProjectSettingsModal = true;
+            }
+            ImGui::PopStyleVar();
         }
-        ImGui::SameLine(0.0f, 6.0f);
-        ImGui::SetCursorPosY(barPadY + 2.0f);
-        const Kite::EditorIconId settingsIcon = Kite::EditorIconId::Settings;
-        if (Kite::EditorWidgets::SegmentedTextButton(
-                "##ToolbarSettingsBtn", &settingsIcon, "Settings",
-                m_ShowProjectSettingsModal, "Open Project Settings & Graphics RHI Configuration (Ctrl+Shift+P)", settingsW)) {
-            m_ShowProjectSettingsModal = true;
-        }
+        Kite::EditorWidgets::EndSegmentedGroup(rightSplitter, segPad, 6.0f);
 
         ImGui::PopStyleVar(); // FrameRounding
     }
@@ -866,36 +897,36 @@ void EditorLayer::RenderMainMenuBar() {
             ImGui::EndMenu();
         }
 
-        // --- Left Zone Part 2: Divider + 5 Monochrome SVG Quick-Action Buttons ---
-        const float iconTopY = winMin.y + (winSize.y - 28.0f) * 0.5f;
+        // --- Left Zone Part 2: Divider + 5 Embossed SVG Quick-Action Buttons ---
+        const float btnTopY = std::floor(winMin.y + (winSize.y - 26.0f) * 0.5f);
         const float divLeftX = ImGui::GetCursorScreenPos().x + 4.0f;
         DrawMenuBarDivider(dl, divLeftX, midY);
-        ImGui::SetCursorScreenPos(ImVec2(divLeftX + 8.0f, iconTopY));
+        ImGui::SetCursorScreenPos(ImVec2(divLeftX + 8.0f, btnTopY));
 
         if (DrawTitlebarQuickIcon(dl, "##TitlebarSaveBtn", Kite::EditorIconId::Save,
-                                  false, true, "Save Scene (Ctrl+S)", iconTopY)) {
+                                  false, true, "Save Scene (Ctrl+S)", btnTopY)) {
             SaveScene();
         }
-        ImGui::SameLine(0.0f, 2.0f);
+        ImGui::SameLine(0.0f, 3.0f);
         const bool canUndoQuick = (m_SceneState == SceneState::Edit && !WorkFrozen() && m_SceneHistory.CanUndo());
         if (DrawTitlebarQuickIcon(dl, "##TitlebarUndoBtn", Kite::EditorIconId::Undo,
-                                  false, canUndoQuick, "Undo Last Edit (Ctrl+Z)", iconTopY)) {
+                                  false, canUndoQuick, "Undo Last Edit (Ctrl+Z)", btnTopY)) {
             UndoSceneEdit();
         }
-        ImGui::SameLine(0.0f, 2.0f);
+        ImGui::SameLine(0.0f, 3.0f);
         const bool compilingQuick = Kite::ScriptCompiler::Get().IsCompiling();
         if (DrawTitlebarQuickIcon(dl, "##TitlebarCompileBtn", Kite::EditorIconId::Compile,
-                                  compilingQuick, !compilingQuick, "Compile C++ Scripts & Hot-Reload (F9 / Ctrl+B)", iconTopY)) {
+                                  compilingQuick, !compilingQuick, "Compile C++ Scripts & Hot-Reload (F9 / Ctrl+B)", btnTopY)) {
             TriggerScriptCompilationAndReload();
         }
-        ImGui::SameLine(0.0f, 2.0f);
+        ImGui::SameLine(0.0f, 3.0f);
         if (DrawTitlebarQuickIcon(dl, "##TitlebarPluginsBtn", Kite::EditorIconId::Plugins,
-                                  m_ShowPluginsPanel, true, "Toggle Plugins Manager", iconTopY)) {
+                                  m_ShowPluginsPanel, true, "Toggle Plugins Manager", btnTopY)) {
             m_ShowPluginsPanel = !m_ShowPluginsPanel;
         }
-        ImGui::SameLine(0.0f, 2.0f);
+        ImGui::SameLine(0.0f, 3.0f);
         if (DrawTitlebarQuickIcon(dl, "##TitlebarSettingsBtn", Kite::EditorIconId::Settings,
-                                  m_ShowProjectSettingsModal, true, "Project Settings (Ctrl+Shift+P)", iconTopY)) {
+                                  m_ShowProjectSettingsModal, true, "Project Settings (Ctrl+Shift+P)", btnTopY)) {
             m_ShowProjectSettingsModal = true;
         }
 
@@ -905,12 +936,12 @@ void EditorLayer::RenderMainMenuBar() {
         auto& window = Kite::Application::Get().GetWindow();
         const bool hasCustomTitlebar = window.HasCustomTitlebar();
         constexpr float kToggleBtnW = 28.0f;
-        constexpr float kToggleGap = 2.0f;
+        constexpr float kToggleGap = 3.0f;
         constexpr float kCaptionBtnW = 46.0f;
         const float togglesTotalW = kToggleBtnW * 3.0f + kToggleGap * 2.0f;
         const float captionTotalW = hasCustomTitlebar ? (14.0f + kCaptionBtnW * 3.0f) : 10.0f;
         const float rightClusterStartX = winMax.x - togglesTotalW - captionTotalW;
-        const float dockTopY = winMin.y + (winSize.y - 24.0f) * 0.5f;
+        const float dockTopY = btnTopY;
 
         if (rightClusterStartX > winMin.x + leftInteractiveEndX + 8.0f) {
             ImGui::SetCursorScreenPos(ImVec2(rightClusterStartX, dockTopY));

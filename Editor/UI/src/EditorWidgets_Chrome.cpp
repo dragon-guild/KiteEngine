@@ -102,20 +102,6 @@ namespace Kite::EditorWidgets {
             ImGui::BeginDisabled(true);
         }
 
-        const ImVec4 baseBg = options.Disabled
-            ? EditorTheme::BgDisabled
-            : (options.Active ? EditorTheme::AccentPrimarySoft : EditorTheme::BgElevated);
-        const ImVec4 hoverBg = options.Active ? EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.28f) : EditorTheme::BgHover;
-        const ImVec4 activeBg = options.Active ? EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.36f) : EditorTheme::BgActive;
-        const ImVec4 borderCol = options.Active ? EditorTheme::AccentPrimary : EditorTheme::BorderSubtle;
-
-        ImGui::PushStyleColor(ImGuiCol_Button, baseBg);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hoverBg);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, activeBg);
-        ImGui::PushStyleColor(ImGuiCol_Border, borderCol);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, EditorTheme::RoundingMd);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, options.Active ? 1.0f : 0.0f);
-
         const auto& meta = GetEditorIconMetadata(iconId);
         const char* effectiveLabel = (options.AccessibleLabel && *options.AccessibleLabel)
             ? options.AccessibleLabel
@@ -125,14 +111,33 @@ namespace Kite::EditorWidgets {
             : ((options.AccessibleLabel && *options.AccessibleLabel) ? options.AccessibleLabel : meta.DefaultTooltip);
 
         std::string hiddenLabel = std::string("##") + (effectiveLabel ? effectiveLabel : "");
-        const bool clicked = ImGui::Button(hiddenLabel.c_str(), options.Size);
-        const bool hovered = ImGui::IsItemHovered();
+        const bool clicked = ImGui::InvisibleButton(hiddenLabel.c_str(), options.Size);
+        const bool hovered = !options.Disabled && ImGui::IsItemHovered();
+        const bool held = !options.Disabled && ImGui::IsItemActive();
         const bool focused = ImGui::IsItemFocused();
 
         const ImVec2 mn = ImGui::GetItemRectMin();
         const ImVec2 mx = ImGui::GetItemRectMax();
         const ImVec2 center((mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f);
         ImDrawList* dl = ImGui::GetWindowDrawList();
+
+        ImVec4 bg = EditorTheme::BgElevated;
+        ImVec4 border = EditorTheme::BorderStrong;
+        if (options.Disabled) {
+            bg = EditorTheme::BgDisabled;
+            border = EditorTheme::BorderSubtle;
+        } else if (options.Active) {
+            bg = held ? EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.38f)
+                      : (hovered ? EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.32f)
+                                 : EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.24f));
+            border = EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.85f);
+        } else if (held) {
+            bg = EditorTheme::BgActive;
+        } else if (hovered) {
+            bg = EditorTheme::BgHover;
+        }
+        const bool raised = !options.Disabled && !held;
+        DrawElevatedSurface(dl, mn, mx, bg, EditorTheme::RoundingMd, raised, raised, &border);
 
         EditorIconState iconState = EditorIconState::Normal;
         if (options.Disabled) {
@@ -145,7 +150,13 @@ namespace Kite::EditorWidgets {
         const ImVec4 iconTint = (options.CustomTint && !options.Disabled)
             ? *options.CustomTint
             : GetEditorIconTint(iconId, iconState);
-        EditorIconAtlas::Get().DrawCentered(dl, center, logicalIcon, iconId, EditorTheme::ToU32(iconTint));
+        const float yShift = held ? 0.5f : 0.0f;
+        if (!options.Disabled) {
+            EditorIconAtlas::Get().DrawCentered(dl, ImVec2(center.x, center.y + 1.0f), logicalIcon, iconId,
+                                                EditorTheme::ToU32(EditorTheme::ShadowIcon, iconTint.w));
+        }
+        EditorIconAtlas::Get().DrawCentered(dl, ImVec2(center.x, center.y + yShift), logicalIcon, iconId,
+                                            EditorTheme::ToU32(iconTint));
 
         if (focused && !options.Disabled) {
             dl->AddRect(
@@ -154,9 +165,6 @@ namespace Kite::EditorWidgets {
                 EditorTheme::ToU32(EditorTheme::FocusRing),
                 EditorTheme::RoundingMd + 1.0f, 0, 1.5f);
         }
-
-        ImGui::PopStyleVar(2);
-        ImGui::PopStyleColor(4);
 
         if (options.Disabled) {
             ImGui::EndDisabled();
@@ -323,23 +331,31 @@ namespace Kite::EditorWidgets {
         const bool focused = ImGui::IsItemFocused();
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (active || hovered || held) {
-            ImVec4 bg = held ? EditorTheme::BgActive : EditorTheme::BgHover;
-            ImVec4 border = EditorTheme::BorderStrong;
-            if (active) {
-                const ImVec4 baseFill = customActiveFill ? *customActiveFill : EditorTheme::AccentPrimary;
-                bg = held ? EditorTheme::WithAlpha(baseFill, 0.36f)
-                          : (hovered ? EditorTheme::WithAlpha(baseFill, 0.28f)
-                                     : EditorTheme::WithAlpha(baseFill, 0.20f));
-                border = EditorTheme::WithAlpha(baseFill, 0.65f);
-            }
-            DrawElevatedSurface(dl, pMin, pMax, bg, EditorTheme::RoundingSm + 0.5f, false, true, &border);
+        ImVec4 bg = EditorTheme::BgElevated;
+        ImVec4 border = EditorTheme::BorderStrong;
+        bool drawShadow = !held && !disabled;
+        bool drawHighlight = !held && !disabled;
+        if (disabled) {
+            bg = EditorTheme::BgDisabled;
+            border = EditorTheme::BorderSubtle;
+        } else if (active) {
+            const ImVec4 baseFill = customActiveFill ? *customActiveFill : EditorTheme::AccentPrimary;
+            bg = held ? EditorTheme::WithAlpha(baseFill, 0.38f)
+                      : (hovered ? EditorTheme::WithAlpha(baseFill, 0.32f)
+                                 : EditorTheme::WithAlpha(baseFill, 0.24f));
+            border = EditorTheme::WithAlpha(baseFill, 0.85f);
+        } else if (held) {
+            bg = EditorTheme::BgActive;
+        } else if (hovered) {
+            bg = EditorTheme::BgHover;
         }
+        DrawElevatedSurface(dl, pMin, pMax, bg, EditorTheme::RoundingMd, drawShadow, drawHighlight, &border);
 
         const float midY = (pMin.y + pMax.y) * 0.5f;
+        const float yShift = (held && !disabled) ? 0.5f : 0.0f;
         const float iconSize = EditorTheme::IconViewport;
         const ImVec2 textSz = (label && *label) ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
-        const float chevW = hasChevron ? (ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN).x + 2.0f) : 0.0f;
+        const float chevW = hasChevron ? (ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN).x + 4.0f) : 0.0f;
         const float iconSlot = optIcon ? EditorTheme::IconSlot : 0.0f;
         const float contentW = iconSlot + (optIcon && label && *label ? 4.0f : 0.0f) + textSz.x + chevW;
         float curX = pMin.x + std::max(5.0f, (width - contentW) * 0.5f);
@@ -347,23 +363,30 @@ namespace Kite::EditorWidgets {
         const ImVec4 fgCol = disabled
             ? EditorTheme::TextDisabled
             : (active ? (customActiveFill ? EditorTheme::TextPrimary : EditorTheme::AccentPrimaryHover)
-                      : (hovered ? EditorTheme::TextPrimary : EditorTheme::TextSecondary));
+                      : (hovered ? EditorTheme::TextPrimary : EditorTheme::IconNeutral));
         if (optIcon) {
             EditorIconState iconState = disabled ? EditorIconState::Disabled
                 : (active ? EditorIconState::Active : (hovered ? EditorIconState::Hovered : EditorIconState::Normal));
             const ImVec4 iconTint = (active && customActiveFill) ? EditorTheme::TextPrimary
                 : GetEditorIconTint(*optIcon, iconState);
             const float iconX = curX + (iconSlot - iconSize) * 0.5f;
-            EditorIconAtlas::Get().Draw(dl, ImVec2(iconX, midY - iconSize * 0.5f), iconSize,
+            const float iconY = std::floor(midY - iconSize * 0.5f) + yShift;
+            if (!disabled) {
+                EditorIconAtlas::Get().Draw(dl, ImVec2(iconX, iconY + 1.0f), iconSize,
+                                            *optIcon, EditorTheme::ToU32(EditorTheme::ShadowIcon, iconTint.w));
+            }
+            EditorIconAtlas::Get().Draw(dl, ImVec2(iconX, iconY), iconSize,
                                         *optIcon, EditorTheme::ToU32(iconTint));
             curX += iconSlot + (label && *label ? 4.0f : 0.0f);
         }
         if (label && *label) {
-            dl->AddText(ImVec2(curX, midY - textSz.y * 0.5f), EditorTheme::ToU32(fgCol), label);
+            const float textY = std::floor(midY - textSz.y * 0.5f) + yShift;
+            dl->AddText(ImVec2(curX, textY), EditorTheme::ToU32(fgCol), label);
         }
         if (hasChevron) {
             const ImVec2 chevSz = ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN);
-            dl->AddText(ImVec2(pMax.x - chevSz.x - 4.0f, midY - chevSz.y * 0.5f),
+            const float chevY = std::floor(midY - chevSz.y * 0.5f) + yShift;
+            dl->AddText(ImVec2(pMax.x - chevSz.x - 5.0f, chevY),
                         EditorTheme::ToU32(disabled ? EditorTheme::TextDisabled : EditorTheme::TextMuted),
                         KITE_ICON_CHEVRON_DOWN);
         }
@@ -380,8 +403,9 @@ namespace Kite::EditorWidgets {
     bool CommandSearchTrigger(const char* id,
                               const char* placeholder,
                               const char* shortcut,
-                              float width) {
-        const float h = EditorTheme::ViewportButtonH;
+                              float width,
+                              float height) {
+        const float h = (height > 0.0f) ? height : EditorTheme::ViewportButtonH;
         const ImVec2 pMin = ImGui::GetCursorScreenPos();
         const ImVec2 pMax(pMin.x + width, pMin.y + h);
         const bool clicked = ImGui::InvisibleButton(id ? id : "##CmdSearchTrigger", ImVec2(width, h));

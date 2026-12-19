@@ -254,6 +254,7 @@ namespace Kite::EditorWidgets {
     bool CommandSearchTrigger(const char* id,
                               const char* placeholder = "Search commands...",
                               const char* shortcut = "Ctrl+K",
-                              float width = 210.0f);
+                              float width = 210.0f,
+                              float height = 0.0f);
 
 } // namespace Kite::EditorWidgets

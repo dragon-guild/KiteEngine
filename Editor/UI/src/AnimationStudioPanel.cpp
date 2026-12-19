@@ -706,74 +706,15 @@ using namespace Kite::AnimationStudioInternal;
         RenderToolbar();
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
 
-        const float fullAvailW = ImGui::GetContentRegionAvail().x;
-        const float fullAvailH = std::max(140.0f, ImGui::GetContentRegionAvail().y);
+        const float availW = ImGui::GetContentRegionAvail().x;
+        const float availH = std::max(140.0f, ImGui::GetContentRegionAvail().y);
         constexpr float kSplitterPx = 6.0f;
-        const bool showLeftModeRail = (fullAvailW >= 960.0f);
-        constexpr float kModeRailW = 38.0f;
-        constexpr float kModeRailGap = 6.0f;
-
-        if (showLeftModeRail) {
-            const ImVec2 railPos = ImGui::GetCursorScreenPos();
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::BgPanel);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4.0f, 6.0f));
-            ImGui::BeginChild("##AnimStudioModeRail", ImVec2(kModeRailW, fullAvailH), false,
-                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-            ImDrawList* rdl = ImGui::GetWindowDrawList();
-            rdl->AddRectFilled(railPos, ImVec2(railPos.x + kModeRailW, railPos.y + fullAvailH),
-                               EditorTheme::ToU32(EditorTheme::BgPanel), 4.0f);
-            rdl->AddLine(ImVec2(railPos.x + kModeRailW - 1.0f, railPos.y),
-                         ImVec2(railPos.x + kModeRailW - 1.0f, railPos.y + fullAvailH),
-                         EditorTheme::ToU32(EditorTheme::BorderSubtle), 1.0f);
-
-            struct RailEntry { AnimationStudioMode Mode; EditorIconId Icon; const char* Tip; bool Dirty; };
-            const std::array<RailEntry, 6> railEntries = {{
-                { AnimationStudioMode::Rig,        EditorIconId::Entity,    "Rig & Skeleton",       false },
-                { AnimationStudioMode::Clip,       EditorIconId::Animation, "Clip Timeline",        m_ClipDoc.IsDirty() },
-                { AnimationStudioMode::Controller, EditorIconId::Controller,"Controller FSM Graph", m_ControllerDoc.IsDirty() },
-                { AnimationStudioMode::Retarget,   EditorIconId::Rotate,    "Retarget Mapping",     m_RetargetDoc.IsDirty() },
-                { AnimationStudioMode::Montage,    EditorIconId::Play,      "Montage Sections",     m_MontageDirty },
-                { AnimationStudioMode::RigGraph,   EditorIconId::Settings,  "RigGraph Solvers",     m_RigGraphDirty }
-            }};
-
-            for (size_t i = 0; i < railEntries.size(); ++i) {
-                const auto& e = railEntries[i];
-                const bool active = (m_Mode == e.Mode);
-                const ImVec2 btnPos = ImGui::GetCursorScreenPos();
-                ImGui::PushID(static_cast<int>(e.Mode));
-                EditorWidgets::IconButtonOptions opts;
-                opts.Active = active;
-                opts.Tooltip = e.Tip;
-                opts.Size = ImVec2(28.0f, 28.0f);
-                if (EditorWidgets::IconButton("##AnimRailBtn", e.Icon, opts)) {
-                    SetMode(e.Mode);
-                }
-                ImGui::PopID();
-                if (active) {
-                    rdl->AddRectFilled(ImVec2(railPos.x, btnPos.y + 4.0f),
-                                       ImVec2(railPos.x + 2.5f, btnPos.y + 24.0f),
-                                       EditorTheme::ToU32(EditorTheme::AccentPrimary), 1.0f);
-                }
-                if (e.Dirty) {
-                    rdl->AddCircleFilled(ImVec2(btnPos.x + 25.0f, btnPos.y + 4.0f), 2.5f,
-                                         EditorTheme::ToU32(EditorTheme::AccentPrimary));
-                }
-                ImGui::Dummy(ImVec2(0.0f, 4.0f));
-            }
-            ImGui::EndChild();
-            ImGui::PopStyleVar();
-            ImGui::PopStyleColor();
-            ImGui::SameLine(0.0f, kModeRailGap);
-        }
-
-        const float availW = showLeftModeRail ? std::max(240.0f, fullAvailW - kModeRailW - kModeRailGap) : fullAvailW;
-        const float availH = fullAvailH;
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
         ImGui::BeginChild("##AnimStudioBodyHost", ImVec2(availW, availH), false,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
         if (m_Mode == AnimationStudioMode::Clip && availH >= 320.0f) {
-            constexpr float kCollapsedDrawerH = 26.0f;
+            constexpr float kCollapsedDrawerH = 32.0f;
             if (!m_ShowClipBottomDrawer) {
                 const float topH = std::max(150.0f, availH - kCollapsedDrawerH - 4.0f);
                 if (m_ShowStudioInspectorPane) {
@@ -795,7 +736,7 @@ using namespace Kite::AnimationStudioInternal;
                 EditorWidgets::DrawElevatedSurface(ImGui::GetWindowDrawList(), barPos,
                                                    ImVec2(barPos.x + availW, barPos.y + kCollapsedDrawerH),
                                                    EditorTheme::BgPanel, 4.0f, false, true, &EditorTheme::BorderSubtle);
-                ImGui::SetCursorPos(ImVec2(10.0f, 4.0f));
+                ImGui::SetCursorPos(ImVec2(10.0f, 7.0f));
                 ImGui::TextColored(EditorTheme::TextSecondary, "Timeline Drawer (Collapsed)");
                 ImGui::SameLine(std::max(210.0f, availW - 86.0f));
                 ImGui::SetCursorPosY(2.0f);
@@ -833,15 +774,15 @@ using namespace Kite::AnimationStudioInternal;
 
             const ImVec2 timelinePos = ImGui::GetCursorScreenPos();
             const float timelineW = ImGui::GetContentRegionAvail().x;
-            constexpr float kHeaderH = 34.0f;
+            constexpr float kHeaderH = 36.0f;
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
             ImGui::BeginChild("##AnimClipTimelineContainer", ImVec2(timelineW, bottomH), false,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
             DrawStudioPaneShell(ImGui::GetWindowDrawList(), timelinePos,
                                 ImVec2(timelinePos.x + timelineW, timelinePos.y + bottomH), kHeaderH);
             {
-                // Clean 34px timeline header bar
-                ImGui::SetCursorPos(ImVec2(8.0f, 2.0f));
+                // Clean 36px timeline header bar
+                ImGui::SetCursorPos(ImVec2(8.0f, 3.0f));
                 int sub = static_cast<int>(m_ClipSubView);
                 static const StudioTabItem kTimelineTabs[] = {
                     { "Split",      KITE_ICON_COLUMNS, false },
@@ -853,16 +794,16 @@ using namespace Kite::AnimationStudioInternal;
                 }
 
                 ImGui::SameLine(0.0f, 10.0f);
-                ImGui::SetCursorPosY(6.0f);
+                ImGui::SetCursorPosY(9.0f);
                 EditorWidgets::ToolbarSeparator(18.0f);
                 ImGui::SameLine(0.0f, 8.0f);
-                ImGui::SetCursorPosY(5.0f);
+                ImGui::SetCursorPosY(6.0f);
                 EditorWidgets::SearchInput("##TimelineSearch", m_TimelineSearchBuf, sizeof(m_TimelineSearchBuf), "Filter tracks...", 132.0f);
 
                 // Compact track-group visibility filter pills
                 if (timelineW > 980.0f) {
                     ImGui::SameLine(0.0f, 6.0f);
-                    ImGui::SetCursorPosY(5.0f);
+                    ImGui::SetCursorPosY(4.0f);
                     if (EditorWidgets::SegmentedTextButton("##FilterBones", nullptr, "Bones", m_TimelineShowBones, "Show/Hide Bone Tracks", 44.0f, false, false))
                         m_TimelineShowBones = !m_TimelineShowBones;
                     ImGui::SameLine(0.0f, 2.0f);
@@ -881,7 +822,7 @@ using namespace Kite::AnimationStudioInternal;
 
                 if (!m_IsolatedTrack.empty() && timelineW > 900.0f) {
                     ImGui::SameLine(0.0f, 6.0f);
-                    ImGui::SetCursorPosY(5.0f);
+                    ImGui::SetCursorPosY(4.0f);
                     const std::string isoLbl = "Iso: " + m_IsolatedTrack + " x";
                     if (EditorWidgets::SegmentedTextButton("##ClearIsoTrack", nullptr, isoLbl.c_str(), true,
                                                            "Click to clear track isolation",
@@ -892,7 +833,7 @@ using namespace Kite::AnimationStudioInternal;
                 }
 
                 ImGui::SameLine(0.0f, 8.0f);
-                ImGui::SetCursorPosY(5.0f);
+                ImGui::SetCursorPosY(6.0f);
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
                 ImGui::PushStyleColor(ImGuiCol_Button, m_TimelineSnap ? EditorTheme::AccentPrimarySoft : EditorTheme::BgElevated);
@@ -908,7 +849,7 @@ using namespace Kite::AnimationStudioInternal;
                 }
 
                 ImGui::SameLine(0.0f, 6.0f);
-                ImGui::SetCursorPosY(5.0f);
+                ImGui::SetCursorPosY(6.0f);
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 0.0f));
                 if (ImGui::Button(KITE_ICON_ZOOM_OUT "##DopeZoomOut", ImVec2(24.0f, 24.0f))) {
@@ -934,7 +875,7 @@ using namespace Kite::AnimationStudioInternal;
                 } else {
                     ImGui::SameLine(0.0f, 10.0f);
                 }
-                ImGui::SetCursorPosY(5.0f);
+                ImGui::SetCursorPosY(6.0f);
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
                 ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::BgElevated);
@@ -995,7 +936,7 @@ using namespace Kite::AnimationStudioInternal;
                 ImGui::PopStyleColor(2);
                 ImGui::PopStyleVar(2);
                 ImGui::SameLine(0.0f, 6.0f);
-                ImGui::SetCursorPosY(5.0f);
+                ImGui::SetCursorPosY(4.0f);
                 if (EditorWidgets::SegmentedTextButton("##CollapseClipDrawer", nullptr, KITE_ICON_CHEVRON_DOWN, false,
                                                        "Collapse Timeline Drawer", 24.0f, false, false)) {
                     m_ShowClipBottomDrawer = false;

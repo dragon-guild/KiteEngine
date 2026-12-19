@@ -8,7 +8,6 @@
 #include "EditorLayer.hpp"
 #include "EditorRenderContext.hpp"
 #include <Kite/EditorAssetSpawnHelper.hpp>
-#include <Kite/EditorActivityRail.hpp>
 #include "RuntimeBuildConfig.hpp"
 #include <Kite/ProjectRenderSettingsSync.hpp>
 #include <Kite/Application.hpp>
@@ -908,7 +907,7 @@ void EditorLayer::OnImGuiRender() {
     }
 
     const float contentTopY = mainViewport->WorkPos.y + kWorkspaceTabBarHeight;
-    const float toolbarHeight = 42.0f;
+    const float toolbarHeight = Kite::EditorTheme::ToolbarH;
     const float statusBarHeight = 24.0f;
 
     // 2b. Render Fixed Toolbar directly beneath Workspace Tab Bar in Scene Workspace
@@ -916,88 +915,13 @@ void EditorLayer::OnImGuiRender() {
         RenderToolbar(contentTopY);
     }
 
-    // 2c. Unified Left Activity Rail (Core Domains + Plugin Viewport Modes)
-    const float railTopY = materialWorkspaceActive ? contentTopY : (contentTopY + toolbarHeight);
-    const float railHeight = std::max(
-        1.0f,
-        mainViewport->WorkSize.y - kWorkspaceTabBarHeight - (materialWorkspaceActive ? 0.0f : toolbarHeight) - statusBarHeight);
-
-    std::vector<Kite::ActivityRailItem> railItems;
-    railItems.reserve(12);
-    const auto activeKind = activeStudioTab ? activeStudioTab->Kind : WorkspaceTabKind::MaterialGraph;
-    railItems.push_back({ "scene", "Scene", "Scene Workspace", "", Kite::EditorIconId::Select, "", !materialWorkspaceActive, false, false, false });
-    railItems.push_back({ "material", "Material", "Material Graph Studio", "", Kite::EditorIconId::Material, "", materialWorkspaceActive && activeKind == WorkspaceTabKind::MaterialGraph, false, false, false });
-    railItems.push_back({ "canvas", "UI Canvas", "UI Canvas Studio", "", Kite::EditorIconId::UICanvas, "", materialWorkspaceActive && activeKind == WorkspaceTabKind::CanvasStudio, false, false, false });
-    railItems.push_back({ "vfx", "VFX", "VFX Studio", "", Kite::EditorIconId::VFX, "", materialWorkspaceActive && activeKind == WorkspaceTabKind::VFX, false, false, false });
-    railItems.push_back({ "animation", "Animation", "Animation Studio", "", Kite::EditorIconId::Animation, "", materialWorkspaceActive && activeKind == WorkspaceTabKind::Animation, false, false, false });
-    railItems.push_back({ "world", "World Partition", "Toggle World Partition Panel", "", Kite::EditorIconId::Globe, "", m_ShowWorldPartition, false, false, true });
-    railItems.push_back({ "plugins", "Plugins", "Toggle Plugins Manager", "", Kite::EditorIconId::Plugins, "", m_ShowPluginsPanel, false, false, false });
-
-    std::vector<Kite::RegisteredEditorPanelInfo> pluginPanels;
-    std::string activePluginModeId;
-    if (m_PluginSession && !WorkFrozen()) {
-        m_PluginSession->RuntimeServices().GetRegisteredEditorPanels(pluginPanels);
-        activePluginModeId = m_PluginSession->RuntimeServices().GetActiveViewportModePanelId();
-        bool firstPluginMode = true;
-        for (const auto& p : pluginPanels) {
-            if (p.Kind != Kite::SDK::EditorPanelKind::ViewportMode) continue;
-            Kite::ActivityRailItem item{};
-            item.Id = std::string("plugin:") + p.PanelId;
-            item.Label = p.ShortLabel.empty() ? p.Title : p.ShortLabel;
-            item.Tooltip = p.Tooltip.empty() ? p.Title : p.Tooltip;
-            if (m_SceneState != SceneState::Edit) {
-                item.Tooltip += " (Unavailable during Play)";
-            }
-            item.CoreIcon = Kite::ResolveEditorIconByName(p.IconName);
-            item.DynamicIconName = p.IconName;
-            item.Active = !materialWorkspaceActive && (activePluginModeId == p.PanelId);
-            item.Disabled = (m_SceneState != SceneState::Edit);
-            item.IsPlugin = true;
-            item.SeparatorBefore = firstPluginMode;
-            firstPluginMode = false;
-            railItems.push_back(std::move(item));
-        }
-    }
-
-    const auto railResult = Kite::DrawActivityRail(
-        "##EditorActivityRail", ImVec2(mainViewport->WorkPos.x, railTopY), railHeight, railItems);
-    const float railW = railResult.RailWidth;
-    if (!railResult.ClickedId.empty()) {
-        if (railResult.ClickedId == "scene") {
-            m_ActiveWorkspaceTabID = 0;
-        } else if (railResult.ClickedId == "material") {
-            ActivateOrCreateWorkspaceTab(WorkspaceTabKind::MaterialGraph);
-        } else if (railResult.ClickedId == "canvas") {
-            ActivateOrCreateWorkspaceTab(WorkspaceTabKind::CanvasStudio);
-        } else if (railResult.ClickedId == "vfx") {
-            ActivateOrCreateWorkspaceTab(WorkspaceTabKind::VFX);
-        } else if (railResult.ClickedId == "animation") {
-            ActivateOrCreateWorkspaceTab(WorkspaceTabKind::Animation);
-        } else if (railResult.ClickedId == "world") {
-            m_ShowWorldPartition = !m_ShowWorldPartition;
-        } else if (railResult.ClickedId == "plugins") {
-            m_ShowPluginsPanel = !m_ShowPluginsPanel;
-        } else if (railResult.ClickedId.rfind("plugin:", 0) == 0 && m_PluginSession && m_SceneState == SceneState::Edit) {
-            const std::string panelId = railResult.ClickedId.substr(7);
-            const std::uint64_t sceneId = m_Scene ? m_Scene->GetInstanceId() : 0ull;
-            const auto selEnt = m_SceneHierarchyPanel.GetSelectedEntity();
-            const std::uint64_t selUUID = selEnt ? static_cast<std::uint64_t>(selEnt.GetUUID()) : 0ull;
-            m_ActiveWorkspaceTabID = 0;
-            const char* nextId = (activePluginModeId == panelId) ? nullptr : panelId.c_str();
-            m_PluginSession->RuntimeServices().SetActiveViewportModePanel(nextId, sceneId, selUUID, false);
-            if (!nextId && selUUID != 0ull) {
-                m_SuppressedContextualModeEntityUUID = selUUID;
-            }
-        }
-    }
-
     // 3. Fullscreen DockSpace Container (KeepAliveOnly preserves Scene layout behind active Studio tabs)
     const ImVec2 dockspacePos = materialWorkspaceActive
-        ? ImVec2(mainViewport->WorkPos.x + railW, contentTopY)
-        : ImVec2(mainViewport->WorkPos.x + railW, contentTopY + toolbarHeight);
+        ? ImVec2(mainViewport->WorkPos.x, contentTopY)
+        : ImVec2(mainViewport->WorkPos.x, contentTopY + toolbarHeight);
     const ImVec2 dockspaceSize = materialWorkspaceActive
-        ? ImVec2(std::max(1.0f, mainViewport->WorkSize.x - railW), std::max(1.0f, mainViewport->WorkSize.y - kWorkspaceTabBarHeight - statusBarHeight))
-        : ImVec2(std::max(1.0f, mainViewport->WorkSize.x - railW), std::max(1.0f, mainViewport->WorkSize.y - kWorkspaceTabBarHeight - toolbarHeight - statusBarHeight));
+        ? ImVec2(std::max(1.0f, mainViewport->WorkSize.x), std::max(1.0f, mainViewport->WorkSize.y - kWorkspaceTabBarHeight - statusBarHeight))
+        : ImVec2(std::max(1.0f, mainViewport->WorkSize.x), std::max(1.0f, mainViewport->WorkSize.y - kWorkspaceTabBarHeight - toolbarHeight - statusBarHeight));
 
     ImGui::SetNextWindowPos(dockspacePos);
     ImGui::SetNextWindowSize(dockspaceSize);
