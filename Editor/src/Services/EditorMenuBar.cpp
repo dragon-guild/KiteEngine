@@ -831,6 +831,19 @@ void EditorLayer::RenderMainMenuBar() {
                     Kite::Application::Get().GetWindow().Maximize();
                 }
             }
+            if (ImGui::BeginMenu("Density")) {
+                const auto curDensity = Kite::EditorTheme::GetDensity();
+                if (ImGui::MenuItem("Comfortable", nullptr, curDensity == Kite::EditorTheme::EditorDensity::Comfortable)) {
+                    ApplyEditorDensity(Kite::EditorTheme::EditorDensity::Comfortable);
+                }
+                if (ImGui::MenuItem("Compact", nullptr, curDensity == Kite::EditorTheme::EditorDensity::Compact)) {
+                    ApplyEditorDensity(Kite::EditorTheme::EditorDensity::Compact);
+                }
+                ImGui::EndMenu();
+            }
+            if (ImGui::MenuItem("Command Palette...", "Ctrl+K")) {
+                m_OpenCommandPaletteRequested = true;
+            }
             if (ImGui::MenuItem("Reset Default Layout")) {
                 m_ResetLayout = true;
             }

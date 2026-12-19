@@ -1,5 +1,7 @@
 #pragma once
 #include "EditorPreferences.hpp"
+#include <Kite/EditorWorkspaceState.hpp>
+#include <Kite/EditorCommandPalette.hpp>
 #include <Kite/Layer.hpp>
 #include <Kite/PerspectiveCameraController.hpp>
 #include <Kite/Skybox.hpp>
@@ -499,8 +501,17 @@ private:
     bool m_ResetLayout = true;
     bool m_ShowViewportGrid = true;
     bool m_OpenCommandPaletteRequested = false;
+    bool m_KKeyWasPressed = false;
+    Kite::EditorWorkspaceState m_WorkspaceState;
+    std::string m_ProjectImGuiIniPath;
+    Kite::EditorCommandPalette m_CommandPalette;
     Kite::ViewportDebugDrawSettings m_ViewportDebugDraw;
     bool m_PinDebugOverlayPopup = false;
+
+    void LoadProjectWorkspaceState(const std::filesystem::path& projectPath);
+    void SaveProjectWorkspaceState();
+    void ApplyEditorDensity(Kite::EditorTheme::EditorDensity density);
+    void OpenCommandPaletteWithCurrentActions();
 
 public:
     void OpenUICanvasDesigner(const std::filesystem::path& path);

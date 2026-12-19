@@ -1,8 +1,12 @@
 #include <Kite/EditorActivityRail.hpp>
+#include <Kite/EditorCommandPalette.hpp>
 #include <Kite/EditorTheme.hpp>
+#include <Kite/EditorWorkspaceState.hpp>
 #include <imgui.h>
 
+#include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <vector>
 
 namespace {
@@ -50,6 +54,77 @@ int main() {
     const auto emptyRes = Kite::DrawActivityRail("##EmptyRail", ImVec2(0.0f, 36.0f), 600.0f, {});
     ImGui::Render();
     Check(emptyRes.RailWidth == 0.0f, "Empty ActivityRail collapses to 0 width");
+
+    // EditorWorkspaceState paths, clamping, and round-trip persistence
+    {
+        const std::filesystem::path fakeProj = std::filesystem::temp_directory_path() / "kite_m56_ws_test" / "Demo.kiteproj";
+        const auto stateDir = Kite::ResolveProjectStateDirectory(fakeProj);
+        const auto wsPath = Kite::ResolveProjectWorkspaceStatePath(fakeProj);
+        const auto iniPath = Kite::ResolveProjectImGuiIniPath(fakeProj);
+        Check(stateDir.filename() == ".kite", "State dir resolves to .kite");
+        Check(wsPath.filename() == "workspace_state.ini", "Workspace state filename matches");
+        Check(iniPath.filename() == "imgui_layout.ini", "ImGui layout filename matches");
+
+        std::error_code ec;
+        std::filesystem::remove_all(fakeProj.parent_path(), ec);
+
+        Kite::EditorWorkspaceState out{};
+        out.ActiveWorkspace = "animation";
+        out.Density = Kite::EditorTheme::EditorDensity::Compact;
+        out.ShowHierarchy = false;
+        out.ShowInspector = true;
+        out.ShowContentBrowser = false;
+        out.ShowConsole = true;
+        out.ShowViewportGrid = false;
+        out.SplitterLeftRatio = 0.02f;   // should clamp to 0.10f
+        out.SplitterRightRatio = 0.95f;  // should clamp to 0.50f
+        out.SplitterBottomRatio = 0.31f;
+        Check(Kite::SaveEditorWorkspaceState(wsPath, out), "SaveEditorWorkspaceState succeeded");
+
+        Kite::EditorWorkspaceState in{};
+        Check(Kite::LoadEditorWorkspaceState(wsPath, in), "LoadEditorWorkspaceState succeeded");
+        Check(in.ActiveWorkspace == "animation", "ActiveWorkspace round-trips");
+        Check(in.Density == Kite::EditorTheme::EditorDensity::Compact, "Density round-trips");
+        Check(in.ShowHierarchy == false && in.ShowInspector == true && in.ShowContentBrowser == false && in.ShowConsole == true,
+              "Panel visibility round-trips");
+        Check(in.ShowViewportGrid == false, "ShowViewportGrid round-trips");
+        Check(std::fabs(in.SplitterLeftRatio - 0.10f) < 1e-4f, "SplitterLeftRatio clamped to 0.10f");
+        Check(std::fabs(in.SplitterRightRatio - 0.50f) < 1e-4f, "SplitterRightRatio clamped to 0.50f");
+        Check(std::fabs(in.SplitterBottomRatio - 0.31f) < 1e-4f, "SplitterBottomRatio round-trips");
+
+        std::filesystem::remove_all(fakeProj.parent_path(), ec);
+    }
+
+    // EditorCommandPalette fuzzy ranking, ExecuteById, disabled guard, and headless RenderModal
+    {
+        Kite::EditorCommandPalette palette;
+        int executed = 0;
+        int disabledExecuted = 0;
+        std::vector<Kite::EditorCommandItem> cmds;
+        cmds.push_back({ "file.save", "Save Scene", "File", "Ctrl+S", Kite::EditorIconId::Save, true, [&] { ++executed; } });
+        cmds.push_back({ "file.save_as", "Save Scene As", "File", "Ctrl+Shift+S", Kite::EditorIconId::Save, true, [&] { ++executed; } });
+        cmds.push_back({ "view.grid", "Toggle Reference Grid", "View", "", Kite::EditorIconId::Grid, true, [&] { ++executed; } });
+        cmds.push_back({ "sim.stop", "Stop Simulation", "Simulation", "F7", Kite::EditorIconId::Stop, false, [&] { ++disabledExecuted; } });
+        palette.SetCommands(cmds);
+
+        const auto exact = palette.FilterCommands("Save Scene");
+        Check(!exact.empty() && palette.GetCommands()[exact[0]].Id == "file.save", "Exact title ranks first in Command Palette");
+
+        const auto fuzzy = palette.FilterCommands("trg");
+        Check(!fuzzy.empty() && palette.GetCommands()[fuzzy[0]].Id == "view.grid", "Fuzzy subsequence ranks matching command");
+
+        Check(!palette.ExecuteById("sim.stop") && disabledExecuted == 0, "Disabled command does not execute");
+        Check(palette.ExecuteById("file.save") && executed == 1, "Enabled command executes via ExecuteById");
+
+        palette.Open();
+        Check(palette.IsOpen(), "CommandPalette opens cleanly");
+        ImGui::NewFrame();
+        palette.RenderModal();
+        ImGui::Render();
+        Check(ImGui::GetDrawData() != nullptr && ImGui::GetDrawData()->Valid, "ImGui draw data valid for CommandPalette modal");
+        palette.Close();
+        Check(!palette.IsOpen(), "CommandPalette closes cleanly");
+    }
 
     ImGui::DestroyContext(ctx);
     if (g_Failures == 0) {

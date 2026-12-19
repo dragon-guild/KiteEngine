@@ -859,14 +859,10 @@ void EditorLayer::RenderViewportHeaderBar() {
         ImGui::TextDisabled("UI Density");
         const auto curDensity = Kite::EditorTheme::GetDensity();
         if (ImGui::MenuItem("Comfortable", nullptr, curDensity == Kite::EditorTheme::EditorDensity::Comfortable)) {
-            Kite::EditorTheme::SetDensity(Kite::EditorTheme::EditorDensity::Comfortable);
-            const float dpi = ImGui::GetMainViewport() ? ImGui::GetMainViewport()->DpiScale : 1.0f;
-            Kite::EditorTheme::ApplyObsidianMetrics(ImGui::GetStyle(), dpi, Kite::EditorTheme::EditorDensity::Comfortable);
+            ApplyEditorDensity(Kite::EditorTheme::EditorDensity::Comfortable);
         }
         if (ImGui::MenuItem("Compact", nullptr, curDensity == Kite::EditorTheme::EditorDensity::Compact)) {
-            Kite::EditorTheme::SetDensity(Kite::EditorTheme::EditorDensity::Compact);
-            const float dpi = ImGui::GetMainViewport() ? ImGui::GetMainViewport()->DpiScale : 1.0f;
-            Kite::EditorTheme::ApplyObsidianMetrics(ImGui::GetStyle(), dpi, Kite::EditorTheme::EditorDensity::Compact);
+            ApplyEditorDensity(Kite::EditorTheme::EditorDensity::Compact);
         }
         ImGui::EndPopup();
     }

@@ -109,6 +109,15 @@ void EditorLayer::HandleEditorShortcuts(Kite::Timestep ts) {
     // File Shortcut Hotkeys (Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N, Ctrl+B)
     const bool materialWorkspaceActive = IsStudioWorkspaceActive();
     if (isCtrlDown && !ImGui::GetIO().WantTextInput) {
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::K)) {
+            if (!m_KKeyWasPressed) {
+                m_OpenCommandPaletteRequested = true;
+                m_KKeyWasPressed = true;
+            }
+        } else {
+            m_KKeyWasPressed = false;
+        }
+
         if (Kite::Input::IsKeyPressed(Kite::KeyCode::B)) {
             if (!m_BKeyWasPressed) {
                 TriggerScriptCompilationAndReload();
@@ -188,6 +197,7 @@ void EditorLayer::HandleEditorShortcuts(Kite::Timestep ts) {
             m_YKeyWasPressed = false;
         }
     } else {
+        m_KKeyWasPressed = false;
         m_ZKeyWasPressed = false;
         m_YKeyWasPressed = false;
     }

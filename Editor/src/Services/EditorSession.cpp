@@ -330,6 +330,7 @@ bool EditorLayer::SaveScene(const std::filesystem::path& filepath) {
         m_SceneHistory.MarkSaved();
         m_CompileNotificationMessage = "Saved scene: " + Kite::PathToUtf8(targetPath.filename());
         m_CompileNotificationTimer = 3.5f;
+        SaveProjectWorkspaceState();
         UpdateWindowTitle();
         KITE_INFO("Editor: Successfully saved scene to '{0}'", Kite::PathToUtf8(targetPath));
         return true;
@@ -450,6 +451,7 @@ void EditorLayer::OpenProject(const std::filesystem::path& filepath) {
     auto project = Kite::Project::Load(target);
     if (project) {
         m_CurrentProjectPath = target;
+        LoadProjectWorkspaceState(m_CurrentProjectPath);
         Kite::AssetManager::SetAssetDirectory(Kite::Project::GetAssetDirectory());
         m_ContentBrowserPanel.SetRootPath(Kite::Project::GetAssetDirectory());
         SyncProjectScriptEnvironment();
@@ -486,6 +488,7 @@ void EditorLayer::SaveProject() {
         return;
     }
     if (Kite::Project::SaveActive(m_CurrentProjectPath)) {
+        SaveProjectWorkspaceState();
         m_CompileNotificationMessage = "Saved project configuration";
         m_CompileNotificationTimer = 3.5f;
         KITE_INFO("Editor: Saved project to '{0}'", Kite::PathToUtf8(m_CurrentProjectPath));

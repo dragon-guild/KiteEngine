@@ -527,7 +527,8 @@ void EditorLayer::OnDetach() {
     if (m_RuntimeBuildFuture.valid()) m_RuntimeBuildFuture.wait();
     if (m_ExportCookFuture.valid()) m_ExportCookFuture.wait();
     Kite::JobSystem::WaitForAll();
-    KITE_INFO("EditorLayer::OnDetach -> [1/14] UnlockCursor");
+    KITE_INFO("EditorLayer::OnDetach -> [1/14] Save workspace state & UnlockCursor");
+    SaveProjectWorkspaceState();
     UnlockCursor();
 
     KITE_INFO("EditorLayer::OnDetach -> [2/14] Stop Simulation & Drain RenderWorker");
@@ -1034,9 +1035,10 @@ void EditorLayer::OnImGuiRender() {
         ImGui::DockBuilderSetNodeSize(dockspaceID, dockspaceSize);
 
         ImGuiID dock_main = dockspaceID;
-        ImGuiID dock_left = ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Left, 0.20f, nullptr, &dock_main);
-        ImGuiID dock_right = ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Right, 0.28f, nullptr, &dock_main);
-        ImGuiID dock_bottom = ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Down, 0.28f, nullptr, &dock_main);
+        Kite::ClampEditorWorkspaceRatios(m_WorkspaceState);
+        ImGuiID dock_left = ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Left, m_WorkspaceState.SplitterLeftRatio, nullptr, &dock_main);
+        ImGuiID dock_right = ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Right, m_WorkspaceState.SplitterRightRatio, nullptr, &dock_main);
+        ImGuiID dock_bottom = ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Down, m_WorkspaceState.SplitterBottomRatio, nullptr, &dock_main);
         m_DockRightId = dock_right;
         m_DockBottomId = dock_bottom;
         m_PluginPanelHost.ResetDockCache();
@@ -1260,7 +1262,12 @@ void EditorLayer::OnImGuiRender() {
         ImGui::SetWindowFocus(m_PendingFocusWindow.c_str());
         m_PendingFocusWindow.clear();
     }
+    if (m_OpenCommandPaletteRequested) {
+        m_OpenCommandPaletteRequested = false;
+        OpenCommandPaletteWithCurrentActions();
+    }
     ImGui::EndDisabled();
+    m_CommandPalette.RenderModal();
     RenderDocumentDecision();
     if (m_PluginRestart.IsWaiting()) ImGui::OpenPopup("Restarting Editor");
     if (ImGui::BeginPopupModal("Restarting Editor", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -1323,4 +1330,163 @@ void EditorLayer::SyncContextualViewportMode() {
     } else if (activePanel && activePanel->DefaultSlot == Kite::SDK::EditorPanelSlot::ViewportToolbar) {
         m_PluginSession->RuntimeServices().SetActiveViewportModePanel(nullptr, sceneId, selUUID, false);
     }
+}
+
+void EditorLayer::ApplyEditorDensity(Kite::EditorTheme::EditorDensity density) {
+    m_WorkspaceState.Density = density;
+    Kite::EditorTheme::SetDensity(density);
+    if (ImGui::GetCurrentContext() != nullptr) {
+        const float dpi = ImGui::GetMainViewport() ? ImGui::GetMainViewport()->DpiScale : 1.0f;
+        Kite::EditorTheme::ApplyObsidianMetrics(ImGui::GetStyle(), dpi, density);
+    }
+}
+
+void EditorLayer::LoadProjectWorkspaceState(const std::filesystem::path& projectPath) {
+    if (projectPath.empty()) return;
+    std::error_code ec;
+    const auto stateDir = Kite::ResolveProjectStateDirectory(projectPath);
+    if (!stateDir.empty()) {
+        std::filesystem::create_directories(stateDir, ec);
+    }
+
+    const auto iniPath = Kite::ResolveProjectImGuiIniPath(projectPath);
+    m_ProjectImGuiIniPath = Kite::PathToUtf8(iniPath);
+    if (ImGui::GetCurrentContext() != nullptr && !m_ProjectImGuiIniPath.empty()) {
+        ImGui::GetIO().IniFilename = m_ProjectImGuiIniPath.c_str();
+        if (std::filesystem::exists(iniPath, ec)) {
+            ImGui::LoadIniSettingsFromDisk(m_ProjectImGuiIniPath.c_str());
+            m_ResetLayout = false;
+        }
+    }
+
+    const auto statePath = Kite::ResolveProjectWorkspaceStatePath(projectPath);
+    Kite::EditorWorkspaceState loaded = m_WorkspaceState;
+    if (Kite::LoadEditorWorkspaceState(statePath, loaded)) {
+        m_WorkspaceState = loaded;
+        m_ShowSceneHierarchy = m_WorkspaceState.ShowHierarchy;
+        m_ShowProperties = m_WorkspaceState.ShowInspector;
+        m_ShowContentBrowser = m_WorkspaceState.ShowContentBrowser;
+        m_ShowConsole = m_WorkspaceState.ShowConsole;
+        m_ShowUIPalette = m_WorkspaceState.ShowUIPalette;
+        m_ShowPrefabStudio = m_WorkspaceState.ShowPrefabStudio;
+        m_ShowPluginsPanel = m_WorkspaceState.ShowPluginsPanel;
+        m_ShowFpsOverlay = m_WorkspaceState.ShowFpsOverlay;
+        m_ShowWorldPartition = m_WorkspaceState.ShowWorldPartition;
+        m_ShowTelemetry = m_WorkspaceState.ShowTelemetry;
+        m_ShowNavMeshBaker = m_WorkspaceState.ShowNavMeshBaker;
+        m_ShowViewportGrid = m_WorkspaceState.ShowViewportGrid;
+        ApplyEditorDensity(m_WorkspaceState.Density);
+    }
+}
+
+void EditorLayer::SaveProjectWorkspaceState() {
+    if (m_CurrentProjectPath.empty()) return;
+
+    std::string activeWs = "scene";
+    if (const WorkspaceTab* activeTab = FindWorkspaceTab(m_ActiveWorkspaceTabID)) {
+        switch (activeTab->Kind) {
+            case WorkspaceTabKind::MaterialGraph: activeWs = "material"; break;
+            case WorkspaceTabKind::CanvasStudio: activeWs = "canvas"; break;
+            case WorkspaceTabKind::VFX: activeWs = "vfx"; break;
+            case WorkspaceTabKind::Animation: activeWs = "animation"; break;
+            case WorkspaceTabKind::Scene:
+            default: activeWs = "scene"; break;
+        }
+    }
+
+    m_WorkspaceState.ActiveWorkspace = activeWs;
+    m_WorkspaceState.Density = Kite::EditorTheme::GetDensity();
+    m_WorkspaceState.ShowHierarchy = m_ShowSceneHierarchy;
+    m_WorkspaceState.ShowInspector = m_ShowProperties;
+    m_WorkspaceState.ShowContentBrowser = m_ShowContentBrowser;
+    m_WorkspaceState.ShowConsole = m_ShowConsole;
+    m_WorkspaceState.ShowUIPalette = m_ShowUIPalette;
+    m_WorkspaceState.ShowPrefabStudio = m_ShowPrefabStudio;
+    m_WorkspaceState.ShowPluginsPanel = m_ShowPluginsPanel;
+    m_WorkspaceState.ShowFpsOverlay = m_ShowFpsOverlay;
+    m_WorkspaceState.ShowWorldPartition = m_ShowWorldPartition;
+    m_WorkspaceState.ShowTelemetry = m_ShowTelemetry;
+    m_WorkspaceState.ShowNavMeshBaker = m_ShowNavMeshBaker;
+    m_WorkspaceState.ShowViewportGrid = m_ShowViewportGrid;
+    Kite::ClampEditorWorkspaceRatios(m_WorkspaceState);
+
+    const auto statePath = Kite::ResolveProjectWorkspaceStatePath(m_CurrentProjectPath);
+    Kite::SaveEditorWorkspaceState(statePath, m_WorkspaceState);
+
+    if (ImGui::GetCurrentContext() != nullptr && !m_ProjectImGuiIniPath.empty()) {
+        ImGui::SaveIniSettingsToDisk(m_ProjectImGuiIniPath.c_str());
+    }
+}
+
+void EditorLayer::OpenCommandPaletteWithCurrentActions() {
+    std::vector<Kite::EditorCommandItem> cmds;
+    cmds.reserve(48);
+
+    const bool inEdit = (m_SceneState == SceneState::Edit);
+    const bool frozen = WorkFrozen();
+
+    cmds.push_back({ "ws.scene", "Switch to Scene Workspace", "Workspace", "", Kite::EditorIconId::Select, true, [this] { m_ActiveWorkspaceTabID = 0; } });
+    cmds.push_back({ "ws.material", "Open Material Graph Studio", "Workspace", "", Kite::EditorIconId::Material, true, [this] { ActivateOrCreateWorkspaceTab(WorkspaceTabKind::MaterialGraph); } });
+    cmds.push_back({ "ws.canvas", "Open UI Canvas Studio", "Workspace", "", Kite::EditorIconId::UICanvas, true, [this] { ActivateOrCreateWorkspaceTab(WorkspaceTabKind::CanvasStudio); } });
+    cmds.push_back({ "ws.vfx", "Open VFX Studio", "Workspace", "", Kite::EditorIconId::VFX, true, [this] { ActivateOrCreateWorkspaceTab(WorkspaceTabKind::VFX); } });
+    cmds.push_back({ "ws.animation", "Open Animation Studio", "Workspace", "", Kite::EditorIconId::Animation, true, [this] { ActivateOrCreateWorkspaceTab(WorkspaceTabKind::Animation); } });
+
+    cmds.push_back({ "file.new_scene", "New Scene", "File", "Ctrl+N", Kite::EditorIconId::Plus, !frozen, [this] { NewScene(); } });
+    cmds.push_back({ "file.open_scene", "Open Scene...", "File", "Ctrl+O", Kite::EditorIconId::Folder, !frozen, [this] { OpenScene(); } });
+    cmds.push_back({ "file.save_scene", "Save Scene", "File", "Ctrl+S", Kite::EditorIconId::Save, !frozen, [this] { SaveScene(); } });
+    cmds.push_back({ "file.save_scene_as", "Save Scene As...", "File", "Ctrl+Shift+S", Kite::EditorIconId::Save, !frozen, [this] { SaveSceneAs(); } });
+    cmds.push_back({ "file.save_project", "Save Project", "File", "", Kite::EditorIconId::Save, !frozen, [this] { SaveProject(); } });
+
+    cmds.push_back({ "edit.undo", "Undo Scene Edit", "Edit", "Ctrl+Z", Kite::EditorIconId::Undo, inEdit && !frozen && m_SceneHistory.CanUndo(), [this] { UndoSceneEdit(); } });
+    cmds.push_back({ "edit.redo", "Redo Scene Edit", "Edit", "Ctrl+Y", Kite::EditorIconId::ResetView, inEdit && !frozen && m_SceneHistory.CanRedo(), [this] { RedoSceneEdit(); } });
+
+    cmds.push_back({ "sim.play", "Play Simulation", "Simulation", "F5", Kite::EditorIconId::Play, m_SceneState != SceneState::Play && !frozen, [this] { OnScenePlay(); } });
+    cmds.push_back({ "sim.pause", m_SceneState == SceneState::Pause ? "Resume Simulation" : "Pause Simulation", "Simulation", "F6", Kite::EditorIconId::Pause, m_SceneState != SceneState::Edit, [this] { if (m_SceneState == SceneState::Pause) OnScenePlay(); else OnScenePause(); } });
+    cmds.push_back({ "sim.stop", "Stop Simulation", "Simulation", "F7", Kite::EditorIconId::Stop, m_SceneState != SceneState::Edit, [this] { OnSceneStop(); } });
+
+    cmds.push_back({ "view.hierarchy", "Toggle Hierarchy Panel", "View", "", Kite::EditorIconId::Entity, true, [this] { m_ShowSceneHierarchy = !m_ShowSceneHierarchy; } });
+    cmds.push_back({ "view.inspector", "Toggle Inspector Panel", "View", "", Kite::EditorIconId::Settings, true, [this] { m_ShowProperties = !m_ShowProperties; } });
+    cmds.push_back({ "view.project", "Toggle Project / Content Browser", "View", "", Kite::EditorIconId::Folder, true, [this] { m_ShowContentBrowser = !m_ShowContentBrowser; } });
+    cmds.push_back({ "view.console", "Toggle Console Panel", "View", "", Kite::EditorIconId::Info, true, [this] { m_ShowConsole = !m_ShowConsole; } });
+    cmds.push_back({ "view.world", "Toggle World Partition Panel", "View", "", Kite::EditorIconId::Globe, true, [this] { m_ShowWorldPartition = !m_ShowWorldPartition; } });
+    cmds.push_back({ "view.plugins", "Toggle Plugins Manager", "View", "", Kite::EditorIconId::Plugins, true, [this] { m_ShowPluginsPanel = !m_ShowPluginsPanel; } });
+    cmds.push_back({ "view.profiler", "Toggle Profiler & Diagnostics", "View", "", Kite::EditorIconId::Info, true, [this] { m_ShowTelemetry = !m_ShowTelemetry; } });
+    cmds.push_back({ "view.navmesh", "Toggle NavMesh Baker", "View", "", Kite::EditorIconId::Globe, true, [this] { m_ShowNavMeshBaker = !m_ShowNavMeshBaker; } });
+    cmds.push_back({ "view.grid", "Toggle Reference Grid", "View", "", Kite::EditorIconId::Grid, true, [this] { m_ShowViewportGrid = !m_ShowViewportGrid; } });
+    cmds.push_back({ "view.reset_layout", "Reset Default Dock Layout", "View", "", Kite::EditorIconId::Layout, true, [this] { m_ResetLayout = true; } });
+    cmds.push_back({ "view.density_comfortable", "Density: Comfortable", "View", "", Kite::EditorIconId::Settings, true, [this] { ApplyEditorDensity(Kite::EditorTheme::EditorDensity::Comfortable); } });
+    cmds.push_back({ "view.density_compact", "Density: Compact", "View", "", Kite::EditorIconId::Settings, true, [this] { ApplyEditorDensity(Kite::EditorTheme::EditorDensity::Compact); } });
+
+    cmds.push_back({ "build.scripts", "Compile C++ Scripts & Hot-Reload", "Build", "F9", Kite::EditorIconId::Compile, !Kite::ScriptCompiler::Get().IsCompiling(), [this] { TriggerScriptCompilationAndReload(); } });
+    cmds.push_back({ "build.assets", "Compile & Hot-Reload Assets", "Build", "", Kite::EditorIconId::ResetView, !frozen, [this] { CompileAndHotReloadAssets(false); } });
+    cmds.push_back({ "tools.project_settings", "Open Project Settings", "Tools", "", Kite::EditorIconId::Settings, true, [this] { m_ShowProjectSettingsModal = true; } });
+
+    if (m_Scene) {
+        auto view = m_Scene->GetRegistry().view<Kite::TagComponent>();
+        size_t added = 0;
+        for (auto e : view) {
+            if (added >= 40) break;
+            const auto& tag = view.get<Kite::TagComponent>(e).Tag;
+            if (tag.empty()) continue;
+            const std::uint32_t rawId = static_cast<std::uint32_t>(e);
+            cmds.push_back({
+                "entity." + std::to_string(rawId),
+                "Select Entity: " + tag,
+                "Entity",
+                "",
+                Kite::EditorIconId::MeshCube,
+                true,
+                [this, rawId] {
+                    if (m_Scene && m_Scene->GetRegistry().valid(static_cast<entt::entity>(rawId))) {
+                        m_ActiveWorkspaceTabID = 0;
+                        m_SceneHierarchyPanel.SetSelectedEntity(Kite::Entity(static_cast<entt::entity>(rawId), m_Scene.get()));
+                    }
+                }
+            });
+            ++added;
+        }
+    }
+
+    m_CommandPalette.SetCommands(std::move(cmds));
+    m_CommandPalette.Open();
 }
