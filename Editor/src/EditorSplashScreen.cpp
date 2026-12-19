@@ -25,8 +25,8 @@ namespace Kite {
         constexpr UINT_PTR kSplashTimerId = 1u;
         constexpr UINT kSplashTimerIntervalMs = 30u;
         constexpr UINT kMsgCloseSplash = WM_APP + 101u;
-        constexpr int kSplashWidth = 620;
-        constexpr int kSplashHeight = 336;
+        constexpr int kSplashWidth = 760;
+        constexpr int kSplashHeight = 430;
 
         std::wstring Utf8ToWide(std::string_view text) {
             if (text.empty()) return {};
@@ -91,19 +91,19 @@ namespace Kite {
                 DeleteObject(borderPen);
             }
 
-            // Header card
-            DrawRoundedFilledRect(hdc, 18, 18, w - 36, 78, 10, RGB(24, 24, 24), RGB(36, 36, 36));
+            // Left brand rail
+            DrawRoundedFilledRect(hdc, 20, 20, 214, h - 40, 10, RGB(24, 24, 24), RGB(36, 36, 36));
 
-            const int emblemCx = 54;
-            const int emblemCy = 57;
+            const int emblemCx = 127;
+            const int emblemCy = 76;
             {
-                DrawRoundedFilledRect(hdc, emblemCx - 19, emblemCy - 19, 38, 38, 9, RGB(32, 32, 32), RGB(216, 154, 60));
+                DrawRoundedFilledRect(hdc, emblemCx - 36, emblemCy - 36, 72, 72, 14, RGB(32, 32, 32), RGB(216, 154, 60));
 
                 POINT kiteOuter[4] = {
-                    { emblemCx, emblemCy - 13 },
-                    { emblemCx + 11, emblemCy - 1 },
-                    { emblemCx, emblemCy + 14 },
-                    { emblemCx - 11, emblemCy - 1 }
+                    { emblemCx, emblemCy - 24 },
+                    { emblemCx + 21, emblemCy - 2 },
+                    { emblemCx, emblemCy + 25 },
+                    { emblemCx - 21, emblemCy - 2 }
                 };
                 HBRUSH diamondBrush = CreateSolidBrush(RGB(216, 154, 60));
                 HPEN diamondPen = CreatePen(PS_SOLID, 1, RGB(229, 169, 76));
@@ -121,6 +121,9 @@ namespace Kite {
             HFONT titleFont = CreateFontW(-25, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                 DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+            HFONT brandFont = CreateFontW(-18, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
             HFONT badgeFont = CreateFontW(-11, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                 DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
@@ -133,36 +136,68 @@ namespace Kite {
             HFONT pctFont = CreateFontW(-22, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                 DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+            HFONT smallFont = CreateFontW(-10, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
-            // Title text
+            // Brand rail typography
             {
-                HGDIOBJ oldFont = SelectObject(hdc, titleFont);
+                HGDIOBJ oldFont = SelectObject(hdc, brandFont);
                 SetTextColor(hdc, RGB(244, 244, 246));
-                RECT titleRc{ 88, 30, w - 150, 62 };
-                DrawTextW(hdc, L"Kite Engine Editor", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                RECT titleRc{ 42, 142, 212, 170 };
+                DrawTextW(hdc, L"KITE ENGINE", -1, &titleRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                SelectObject(hdc, oldFont);
+            }
+            {
+                HGDIOBJ oldFont = SelectObject(hdc, badgeFont);
+                SetTextColor(hdc, RGB(229, 169, 76));
+                RECT editorRc{ 42, 171, 212, 194 };
+                DrawTextW(hdc, L"EDITOR", -1, &editorRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                SelectObject(hdc, oldFont);
+            }
+            {
+                HGDIOBJ oldFont = SelectObject(hdc, subFont);
+                SetTextColor(hdc, RGB(145, 145, 145));
+                RECT bodyRc{ 43, 226, 211, 292 };
+                DrawTextW(hdc, L"Build, preview, and author\nyour world in one focused\ncreative workspace.", -1, &bodyRc,
+                          DT_CENTER | DT_TOP | DT_WORDBREAK);
+                SelectObject(hdc, oldFont);
+            }
+            {
+                HGDIOBJ oldFont = SelectObject(hdc, smallFont);
+                SetTextColor(hdc, RGB(92, 92, 92));
+                RECT railRc{ 42, h - 56, 212, h - 34 };
+                DrawTextW(hdc, L"KITE EDITOR  /  01", -1, &railRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(hdc, oldFont);
             }
 
-            // Subtitle / Project + Backend line
+            const int contentX = 264;
+            const int contentW = w - contentX - 30;
+
+            // Main title and project context
             {
-                std::string metaLine = "Project: " + (snap.ProjectLabel.empty() ? std::string("Untitled") : snap.ProjectLabel);
-                if (!snap.BackendLabel.empty()) {
-                    metaLine += "   |   " + snap.BackendLabel;
-                }
+                HGDIOBJ oldFont = SelectObject(hdc, titleFont);
+                SetTextColor(hdc, RGB(244, 244, 246));
+                RECT titleRc{ contentX, 30, w - 160, 64 };
+                DrawTextW(hdc, L"Opening your workspace", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                SelectObject(hdc, oldFont);
+            }
+            {
+                std::string metaLine = "Project  /  " + (snap.ProjectLabel.empty() ? std::string("Untitled") : snap.ProjectLabel);
                 const std::wstring wMeta = Utf8ToWide(metaLine);
                 HGDIOBJ oldFont = SelectObject(hdc, subFont);
                 SetTextColor(hdc, RGB(158, 158, 158));
-                RECT metaRc{ 88, 61, w - 150, 83 };
+                RECT metaRc{ contentX, 67, w - 160, 90 };
                 DrawTextW(hdc, wMeta.c_str(), -1, &metaRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                 SelectObject(hdc, oldFont);
             }
 
             // Startup context badge
-            DrawRoundedFilledRect(hdc, w - 120, 38, 84, 24, 8, RGB(47, 38, 25), RGB(106, 78, 37));
+            DrawRoundedFilledRect(hdc, w - 132, 38, 102, 24, 8, RGB(47, 38, 25), RGB(106, 78, 37));
             {
                 HGDIOBJ oldFont = SelectObject(hdc, badgeFont);
                 SetTextColor(hdc, RGB(229, 169, 76));
-                RECT badgeRc{ w - 120, 38, w - 36, 62 };
+                RECT badgeRc{ w - 132, 38, w - 30, 62 };
                 DrawTextW(hdc, L"STARTUP", -1, &badgeRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(hdc, oldFont);
             }
@@ -177,20 +212,20 @@ namespace Kite {
                 HGDIOBJ oldFont = SelectObject(hdc, stageFont);
                 SetTextColor(hdc, RGB(228, 228, 228));
                 const std::wstring wStage = Utf8ToWide(snap.StageText);
-                RECT stageRc{ 30, 124, w - 110, 151 };
+                RECT stageRc{ contentX, 122, w - 130, 151 };
                 DrawTextW(hdc, wStage.c_str(), -1, &stageRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                 SelectObject(hdc, oldFont);
 
                 oldFont = SelectObject(hdc, pctFont);
                 SetTextColor(hdc, RGB(229, 169, 76));
-                RECT pctRc{ w - 100, 119, w - 30, 153 };
+                RECT pctRc{ w - 110, 117, w - 30, 153 };
                 DrawTextW(hdc, pctBuf, -1, &pctRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(hdc, oldFont);
             }
 
-            const int barX = 30;
+            const int barX = contentX;
             const int barY = 160;
-            const int barW = w - 60;
+            const int barW = contentW;
             const int barH = 10;
             DrawRoundedFilledRect(hdc, barX, barY, barW, barH, 5, RGB(24, 24, 24), RGB(51, 51, 51));
 
@@ -200,14 +235,51 @@ namespace Kite {
                 FillSolidRectRGB(hdc, fill, RGB(216, 154, 60));
             }
 
+            // Pipeline stage rail
+            const int stageY = 214;
+            const int stageStartX = contentX + 18;
+            const int stageEndX = w - 58;
+            const int stageGap = (stageEndX - stageStartX) / 4;
+            {
+                HPEN linePen = CreatePen(PS_SOLID, 2, RGB(51, 51, 51));
+                HGDIOBJ oldPen = SelectObject(hdc, linePen);
+                MoveToEx(hdc, stageStartX, stageY, nullptr);
+                LineTo(hdc, stageEndX, stageY);
+                SelectObject(hdc, oldPen);
+                DeleteObject(linePen);
+            }
+            const wchar_t* stageLabels[] = { L"PROJECT", L"GRAPHICS", L"EDITOR UI", L"ASSETS", L"READY" };
+            const int activeStage = std::clamp(static_cast<int>(clampedFrac * 5.0f), 0, 4);
+            for (int i = 0; i < 5; ++i) {
+                const int cx = stageStartX + stageGap * i;
+                const bool complete = i < activeStage;
+                const bool active = i == activeStage && clampedFrac < 1.0f;
+                const COLORREF fill = (complete || active) ? RGB(216, 154, 60) : RGB(36, 36, 36);
+                const COLORREF border = (complete || active) ? RGB(229, 169, 76) : RGB(80, 80, 80);
+                HBRUSH brush = CreateSolidBrush(fill);
+                HPEN pen = CreatePen(PS_SOLID, 1, border);
+                HGDIOBJ oldBrush = SelectObject(hdc, brush);
+                HGDIOBJ oldPen = SelectObject(hdc, pen);
+                Ellipse(hdc, cx - 6, stageY - 6, cx + 6, stageY + 6);
+                SelectObject(hdc, oldBrush);
+                SelectObject(hdc, oldPen);
+                DeleteObject(brush);
+                DeleteObject(pen);
+                HGDIOBJ oldFont = SelectObject(hdc, smallFont);
+                SetTextColor(hdc, (complete || active) ? RGB(211, 211, 211) : RGB(92, 92, 92));
+                RECT labelRc{ cx - 42, stageY + 14, cx + 42, stageY + 31 };
+                DrawTextW(hdc, stageLabels[i], -1, &labelRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                SelectObject(hdc, oldFont);
+            }
+
             // Current activity card
-            DrawRoundedFilledRect(hdc, 30, 190, w - 60, 56, 8, RGB(24, 24, 24), RGB(36, 36, 36));
+            DrawRoundedFilledRect(hdc, contentX, 278, contentW, 64, 8, RGB(24, 24, 24), RGB(36, 36, 36));
             {
                 HBRUSH dotBrush = CreateSolidBrush(RGB(216, 154, 60));
                 HPEN dotPen = CreatePen(PS_SOLID, 1, RGB(229, 169, 76));
                 HGDIOBJ oldBrush = SelectObject(hdc, dotBrush);
                 HGDIOBJ oldPen = SelectObject(hdc, dotPen);
-                Ellipse(hdc, 47, 212, 55, 220);
+                Ellipse(hdc, contentX + 18, 306, contentX + 26, 314);
                 SelectObject(hdc, oldBrush);
                 SelectObject(hdc, oldPen);
                 DeleteObject(dotBrush);
@@ -217,7 +289,7 @@ namespace Kite {
                 HGDIOBJ oldFont = SelectObject(hdc, subFont);
                 SetTextColor(hdc, RGB(158, 158, 158));
                 const std::wstring wDetail = Utf8ToWide(snap.DetailText);
-                RECT detailRc{ 66, 201, w - 50, 235 };
+                RECT detailRc{ contentX + 48, 290, w - 50, 330 };
                 DrawTextW(hdc, wDetail.c_str(), -1, &detailRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                 SelectObject(hdc, oldFont);
             }
@@ -232,7 +304,7 @@ namespace Kite {
                 const std::wstring wStats = Utf8ToWide(statsBuf);
                 HGDIOBJ oldFont = SelectObject(hdc, badgeFont);
                 SetTextColor(hdc, RGB(102, 102, 102));
-                RECT statsRc{ 32, 264, w - 32, 285 };
+                RECT statsRc{ contentX, 362, w - 30, 382 };
                 DrawTextW(hdc, wStats.c_str(), -1, &statsRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(hdc, oldFont);
             }
@@ -240,17 +312,19 @@ namespace Kite {
             {
                 HGDIOBJ oldFont = SelectObject(hdc, badgeFont);
                 SetTextColor(hdc, RGB(88, 88, 88));
-                RECT footerRc{ 30, h - 28, w - 30, h - 10 };
+                RECT footerRc{ contentX, h - 28, w - 30, h - 10 };
                 DrawTextW(hdc, L"KITE EDITOR  /  WORKSPACE INITIALIZATION", -1,
                           &footerRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(hdc, oldFont);
             }
 
             DeleteObject(titleFont);
+            DeleteObject(brandFont);
             DeleteObject(badgeFont);
             DeleteObject(subFont);
             DeleteObject(stageFont);
             DeleteObject(pctFont);
+            DeleteObject(smallFont);
         }
 
         LRESULT CALLBACK SplashWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
