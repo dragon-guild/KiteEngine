@@ -539,6 +539,11 @@ public:
     bool OpenAnimationAssetForCapture(const std::filesystem::path& path);
     bool OpenVFXAssetForCapture(const std::filesystem::path& path);
     void SetSceneWorkspaceActiveForCapture() { m_ActiveWorkspaceTabID = 0; }
+    void ApplyEditorDensityForCapture(Kite::EditorTheme::EditorDensity density) { ApplyEditorDensity(density); }
+    void OpenCommandPaletteForCapture() { OpenCommandPaletteWithCurrentActions(); }
+    void CloseCommandPaletteForCapture() { m_CommandPalette.Close(); }
+    void OpenShortcutHelpForCapture() { m_ShortcutHelpOverlay.Open(); }
+    void CloseShortcutHelpForCapture() { m_ShortcutHelpOverlay.Close(); }
     Kite::MaterialGraphStudioPanel& GetMaterialGraphStudioPanel();
     Kite::AnimationStudioPanel& GetAnimationStudioPanel();
     Kite::VFXStudioPanel& GetVFXStudioPanel();

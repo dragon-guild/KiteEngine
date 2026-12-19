@@ -679,12 +679,12 @@ void EditorLayer::RenderViewportHeaderBar() {
             ImDrawListSplitter modeSplitter;
             Kite::EditorWidgets::BeginSegmentedGroup(modeSplitter, ImVec2(2.0f, 2.0f));
             {
-                if (Kite::EditorWidgets::SegmentedTextButton("##Hud2DMode", nullptr, "2D", is2DMode, "Toggle Viewport 2D UI Edit Mode", 28.0f)) {
+                if (Kite::EditorWidgets::SegmentedTextButton("##Hud2DMode", nullptr, "2D", is2DMode, "Toggle Viewport 2D UI Edit Mode", 34.0f)) {
                     Set2DViewMode(!is2DMode);
                 }
                 ImGui::SameLine();
                 const Kite::EditorIconId uiIcon = Kite::EditorIconId::UICanvas;
-                if (Kite::EditorWidgets::SegmentedTextButton("##HudUIOverlay", &uiIcon, "UI", m_ShowUIOverlay, "Toggle UI Canvas Live Overlay Preview", 38.0f)) {
+                if (Kite::EditorWidgets::SegmentedTextButton("##HudUIOverlay", &uiIcon, "UI", m_ShowUIOverlay, "Toggle UI Canvas Live Overlay Preview", 50.0f)) {
                     m_ShowUIOverlay = !m_ShowUIOverlay;
                 }
                 ImGui::SameLine();

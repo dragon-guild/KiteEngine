@@ -989,9 +989,33 @@ private:
                 else if (cmd.Args == "clip") mode = AnimationStudioMode::Clip;
                 else if (cmd.Args == "controller") mode = AnimationStudioMode::Controller;
                 else if (cmd.Args == "retarget") mode = AnimationStudioMode::Retarget;
+                else if (cmd.Args == "montage") mode = AnimationStudioMode::Montage;
+                else if (cmd.Args == "riggraph") mode = AnimationStudioMode::RigGraph;
                 else throw std::runtime_error("VisualCapture: unknown anim_studio_mode: " + cmd.Args);
                 m_Editor->GetAnimationStudioPanel().SetMode(mode);
                 m_WaitFrames = 3;
+                return;
+            } else if (cmd.Op == "editor_density") {
+                if (cmd.Args == "compact") m_Editor->ApplyEditorDensityForCapture(EditorTheme::EditorDensity::Compact);
+                else if (cmd.Args == "comfortable") m_Editor->ApplyEditorDensityForCapture(EditorTheme::EditorDensity::Comfortable);
+                else throw std::runtime_error("VisualCapture: unknown editor_density: " + cmd.Args);
+                m_WaitFrames = 2;
+                return;
+            } else if (cmd.Op == "open_command_palette") {
+                m_Editor->OpenCommandPaletteForCapture();
+                m_WaitFrames = 2;
+                return;
+            } else if (cmd.Op == "close_command_palette") {
+                m_Editor->CloseCommandPaletteForCapture();
+                m_WaitFrames = 1;
+                return;
+            } else if (cmd.Op == "open_shortcut_help") {
+                m_Editor->OpenShortcutHelpForCapture();
+                m_WaitFrames = 2;
+                return;
+            } else if (cmd.Op == "close_shortcut_help") {
+                m_Editor->CloseShortcutHelpForCapture();
+                m_WaitFrames = 1;
                 return;
             } else if (cmd.Op == "open_vfx_studio") {
                 auto p = PathFromUtf8(cmd.Args);
