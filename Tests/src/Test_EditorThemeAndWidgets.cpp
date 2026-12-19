@@ -125,6 +125,11 @@ int main() {
         ImGui::Button("HoverTarget");
         Kite::EditorWidgets::TooltipIfHovered("Tooltip body", "Ctrl+K", true);
 
+        const Kite::EditorIconId addIco = Kite::EditorIconId::Plus;
+        (void)Kite::EditorWidgets::SegmentedTextButton("##SegAdd", &addIco, "Add", false, "Add item", 68.0f, true);
+        (void)Kite::EditorWidgets::SegmentedTextButton("##SegActive", &addIco, "Active", true, "Active item", 72.0f, false);
+        (void)Kite::EditorWidgets::CommandSearchTrigger("##CmdSearch", "Search...", "Ctrl+K", 180.0f);
+
         (void)Kite::EditorWidgets::DrawEmptyStateWithAction(
             Kite::EditorIconId::Entity, "No Entity Selected", "Pick an entity to inspect properties.", "Create Entity");
     }

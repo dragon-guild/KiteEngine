@@ -234,4 +234,26 @@ namespace Kite::EditorWidgets {
                                   const char* subtitle,
                                   const char* actionLabel);
 
+    /**
+     * @brief Shared segmented pill button with optional SVG icon, text label, chevron,
+     *        disabled state, focus ring, and standardized tooltip.
+     */
+    bool SegmentedTextButton(const char* id,
+                             const EditorIconId* optIcon,
+                             const char* label,
+                             bool active,
+                             const char* tooltip,
+                             float width,
+                             bool hasChevron = false,
+                             bool disabled = false,
+                             const ImVec4* customActiveFill = nullptr);
+
+    /**
+     * @brief Recessed command-search trigger pill ("Search commands..." + shortcut badge).
+     */
+    bool CommandSearchTrigger(const char* id,
+                              const char* placeholder = "Search commands...",
+                              const char* shortcut = "Ctrl+K",
+                              float width = 210.0f);
+
 } // namespace Kite::EditorWidgets

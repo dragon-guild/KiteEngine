@@ -303,4 +303,119 @@ namespace Kite::EditorWidgets {
         return AccentButton(actionLabel, EditorTheme::AccentPrimary, ImVec2(btnW, 0.0f));
     }
 
+    bool SegmentedTextButton(const char* id,
+                             const EditorIconId* optIcon,
+                             const char* label,
+                             bool active,
+                             const char* tooltip,
+                             float width,
+                             bool hasChevron,
+                             bool disabled,
+                             const ImVec4* customActiveFill) {
+        const float btnH = EditorTheme::ViewportButtonH;
+        const ImVec2 pMin = ImGui::GetCursorScreenPos();
+        const ImVec2 pMax(pMin.x + width, pMin.y + btnH);
+
+        if (disabled) ImGui::BeginDisabled(true);
+        const bool clicked = ImGui::InvisibleButton(id ? id : "##SegTextBtn", ImVec2(width, btnH));
+        const bool hovered = ImGui::IsItemHovered();
+        const bool held = ImGui::IsItemActive();
+        const bool focused = ImGui::IsItemFocused();
+
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (active || hovered || held) {
+            ImVec4 bg = held ? EditorTheme::BgActive : EditorTheme::BgHover;
+            ImVec4 border = EditorTheme::BorderStrong;
+            if (active) {
+                const ImVec4 baseFill = customActiveFill ? *customActiveFill : EditorTheme::AccentPrimary;
+                bg = held ? EditorTheme::WithAlpha(baseFill, 0.36f)
+                          : (hovered ? EditorTheme::WithAlpha(baseFill, 0.28f)
+                                     : EditorTheme::WithAlpha(baseFill, 0.20f));
+                border = EditorTheme::WithAlpha(baseFill, 0.65f);
+            }
+            DrawElevatedSurface(dl, pMin, pMax, bg, EditorTheme::RoundingSm + 0.5f, false, true, &border);
+        }
+
+        const float midY = (pMin.y + pMax.y) * 0.5f;
+        const float iconSize = EditorTheme::IconViewport;
+        const ImVec2 textSz = (label && *label) ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
+        const float chevW = hasChevron ? (ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN).x + 2.0f) : 0.0f;
+        const float iconSlot = optIcon ? EditorTheme::IconSlot : 0.0f;
+        const float contentW = iconSlot + (optIcon && label && *label ? 4.0f : 0.0f) + textSz.x + chevW;
+        float curX = pMin.x + std::max(5.0f, (width - contentW) * 0.5f);
+
+        const ImVec4 fgCol = disabled
+            ? EditorTheme::TextDisabled
+            : (active ? (customActiveFill ? EditorTheme::TextPrimary : EditorTheme::AccentPrimaryHover)
+                      : (hovered ? EditorTheme::TextPrimary : EditorTheme::TextSecondary));
+        if (optIcon) {
+            EditorIconState iconState = disabled ? EditorIconState::Disabled
+                : (active ? EditorIconState::Active : (hovered ? EditorIconState::Hovered : EditorIconState::Normal));
+            const ImVec4 iconTint = (active && customActiveFill) ? EditorTheme::TextPrimary
+                : GetEditorIconTint(*optIcon, iconState);
+            const float iconX = curX + (iconSlot - iconSize) * 0.5f;
+            EditorIconAtlas::Get().Draw(dl, ImVec2(iconX, midY - iconSize * 0.5f), iconSize,
+                                        *optIcon, EditorTheme::ToU32(iconTint));
+            curX += iconSlot + (label && *label ? 4.0f : 0.0f);
+        }
+        if (label && *label) {
+            dl->AddText(ImVec2(curX, midY - textSz.y * 0.5f), EditorTheme::ToU32(fgCol), label);
+        }
+        if (hasChevron) {
+            const ImVec2 chevSz = ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN);
+            dl->AddText(ImVec2(pMax.x - chevSz.x - 4.0f, midY - chevSz.y * 0.5f),
+                        EditorTheme::ToU32(disabled ? EditorTheme::TextDisabled : EditorTheme::TextMuted),
+                        KITE_ICON_CHEVRON_DOWN);
+        }
+        if (focused && !disabled) {
+            dl->AddRect(ImVec2(pMin.x - 1.0f, pMin.y - 1.0f), ImVec2(pMax.x + 1.0f, pMax.y + 1.0f),
+                        EditorTheme::ToU32(EditorTheme::FocusRing), EditorTheme::RoundingMd, 0, 1.5f);
+        }
+
+        if (disabled) ImGui::EndDisabled();
+        TooltipIfHovered(tooltip, nullptr, true);
+        return !disabled && clicked;
+    }
+
+    bool CommandSearchTrigger(const char* id,
+                              const char* placeholder,
+                              const char* shortcut,
+                              float width) {
+        const float h = EditorTheme::ViewportButtonH;
+        const ImVec2 pMin = ImGui::GetCursorScreenPos();
+        const ImVec2 pMax(pMin.x + width, pMin.y + h);
+        const bool clicked = ImGui::InvisibleButton(id ? id : "##CmdSearchTrigger", ImVec2(width, h));
+        const bool hovered = ImGui::IsItemHovered();
+        const bool focused = ImGui::IsItemFocused();
+
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        DrawRecessedWell(dl, pMin, pMax, EditorTheme::RoundingMd, focused, hovered);
+
+        const float midY = (pMin.y + pMax.y) * 0.5f;
+        const float iconSz = EditorTheme::IconInline;
+        EditorIconAtlas::Get().Draw(dl, ImVec2(pMin.x + 8.0f, midY - iconSz * 0.5f),
+                                    iconSz, EditorIconId::Search,
+                                    EditorTheme::ToU32(hovered ? EditorTheme::TextSecondary : EditorTheme::IconMuted));
+
+        const char* hintText = (placeholder && *placeholder) ? placeholder : "Search commands...";
+        const ImVec2 hintSz = ImGui::CalcTextSize(hintText);
+        dl->AddText(ImVec2(pMin.x + 8.0f + iconSz + 6.0f, midY - hintSz.y * 0.5f),
+                    EditorTheme::ToU32(hovered ? EditorTheme::TextSecondary : EditorTheme::TextMuted), hintText);
+
+        if (shortcut && *shortcut) {
+            ImFont* small = ImGuiLayer::GetSmallFont() ? ImGuiLayer::GetSmallFont() : ImGui::GetFont();
+            const float smallSz = ImGui::GetFontSize() * EditorTheme::FontScaleSmall;
+            const ImVec2 sSz = small->CalcTextSizeA(smallSz, FLT_MAX, -1.0f, shortcut);
+            const ImVec2 bMax(pMax.x - 5.0f, midY + sSz.y * 0.5f + 2.0f);
+            const ImVec2 bMin(bMax.x - sSz.x - 8.0f, midY - sSz.y * 0.5f - 2.0f);
+            dl->AddRectFilled(bMin, bMax, EditorTheme::ToU32(EditorTheme::BgElevated), EditorTheme::RoundingXs);
+            dl->AddRect(bMin, bMax, EditorTheme::ToU32(EditorTheme::BorderSubtle), EditorTheme::RoundingXs, 0, 1.0f);
+            dl->AddText(small, smallSz, ImVec2(bMin.x + 4.0f, bMin.y + 2.0f),
+                        EditorTheme::ToU32(EditorTheme::TextSecondary), shortcut);
+        }
+
+        TooltipIfHovered("Open Command Palette", shortcut, true);
+        return clicked;
+    }
+
 } // namespace Kite::EditorWidgets

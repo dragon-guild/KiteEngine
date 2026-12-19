@@ -497,6 +497,7 @@ private:
     bool m_ShowNavMeshBaker = false;
     Kite::PerformanceOverlayWidget m_FpsOverlay;
     bool m_ResetLayout = true;
+    bool m_OpenCommandPaletteRequested = false;
     Kite::ViewportDebugDrawSettings m_ViewportDebugDraw;
     bool m_PinDebugOverlayPopup = false;
 
