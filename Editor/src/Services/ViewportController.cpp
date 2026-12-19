@@ -566,9 +566,11 @@ void EditorLayer::RenderViewportHeaderBar() {
     bool openDebugPopup = false;
     bool openNanitePopup = false;
     bool openFXPopup = false;
+    bool openLayoutPopup = false;
     const bool debugOpen = ImGui::IsPopupOpen("ViewportDebugOverlayPopup");
     const bool naniteOpen = ImGui::IsPopupOpen("NaniteVisualizePopup");
     const bool fxOpen = ImGui::IsPopupOpen("RenderFXPopup");
+    const bool layoutOpen = ImGui::IsPopupOpen("ViewportLayoutPopup");
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, Kite::EditorTheme::BgElevated);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -583,62 +585,7 @@ void EditorLayer::RenderViewportHeaderBar() {
             Kite::EditorTheme::ToU32(Kite::EditorTheme::BgViewportHud),
             Kite::EditorTheme::ToU32(Kite::EditorTheme::BgViewportHud));
 
-        auto SegmentedTextBtn = [&](const char* id, const Kite::EditorIconId* optIcon, const char* label,
-                                    bool active, const char* tooltip, float width, bool hasChevron = false) -> bool {
-            const ImVec2 pMin = ImGui::GetCursorScreenPos();
-            const ImVec2 pMax(pMin.x + width, pMin.y + btnH);
-            const bool clicked = ImGui::InvisibleButton(id, ImVec2(width, btnH));
-            const bool hovered = ImGui::IsItemHovered();
-            const bool held = ImGui::IsItemActive();
-
-            if (active || hovered || held) {
-                const ImVec4 bg = active
-                    ? (held ? Kite::EditorTheme::WithAlpha(Kite::EditorTheme::AccentPrimary, 0.34f)
-                            : (hovered ? Kite::EditorTheme::WithAlpha(Kite::EditorTheme::AccentPrimary, 0.28f)
-                                       : Kite::EditorTheme::AccentPrimarySoft))
-                    : (held ? Kite::EditorTheme::BgActive : Kite::EditorTheme::BgHover);
-                const ImVec4 border = active
-                    ? Kite::EditorTheme::WithAlpha(Kite::EditorTheme::AccentPrimary, 0.65f)
-                    : Kite::EditorTheme::BorderStrong;
-                Kite::EditorWidgets::DrawElevatedSurface(dl, pMin, pMax, bg, 3.5f, false, true, &border);
-            }
-
-            const float midY = (pMin.y + pMax.y) * 0.5f;
-            const float iconSize = Kite::EditorTheme::IconViewport;
-            const ImVec2 textSz = (label && *label) ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
-            const float chevW = hasChevron ? (ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN).x + 2.0f) : 0.0f;
-            const float iconSlot = optIcon ? Kite::EditorTheme::IconSlot : 0.0f;
-            const float contentW = iconSlot + (optIcon && label && *label ? 4.0f : 0.0f) + textSz.x + chevW;
-            float curX = pMin.x + (std::max)(5.0f, (width - contentW) * 0.5f);
-
-            const ImVec4 fgCol = active
-                ? Kite::EditorTheme::AccentPrimaryHover
-                : (hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::TextSecondary);
-            if (optIcon) {
-                const ImVec4 iconTint = active
-                    ? Kite::EditorTheme::AccentPrimaryHover
-                    : (hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::IconNeutral);
-                const float iconX = curX + (iconSlot - iconSize) * 0.5f;
-                Kite::EditorIconAtlas::Get().Draw(dl, ImVec2(iconX, midY - iconSize * 0.5f), iconSize,
-                                                  *optIcon, Kite::EditorTheme::ToU32(iconTint));
-                curX += iconSlot + (label && *label ? 4.0f : 0.0f);
-            }
-            if (label && *label) {
-                dl->AddText(ImVec2(curX, midY - textSz.y * 0.5f), Kite::EditorTheme::ToU32(fgCol), label);
-                curX += textSz.x + 2.0f;
-            }
-            if (hasChevron) {
-                const ImVec2 chevSz = ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN);
-                dl->AddText(ImVec2(pMax.x - chevSz.x - 4.0f, midY - chevSz.y * 0.5f),
-                            Kite::EditorTheme::ToU32(Kite::EditorTheme::TextMuted), KITE_ICON_CHEVRON_DOWN);
-            }
-            if (tooltip && *tooltip && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-                ImGui::SetTooltip("%s", tooltip);
-            }
-            return clicked;
-        };
-
-        // --- Left Header Cluster: Segmented Gizmo Tools + Coordinate Space & Snap Pill ---
+        // --- Left Header Cluster: Segmented Gizmo Tools + Coordinate Space, Snap & Grid Pill ---
         ImGui::SetCursorScreenPos(ImVec2(barStart.x + padX, barStart.y + padY));
         ImGui::BeginGroup();
         {
@@ -679,15 +626,21 @@ void EditorLayer::RenderViewportHeaderBar() {
             Kite::EditorWidgets::BeginSegmentedGroup(spaceSplitter, ImVec2(3.0f, 3.0f));
             {
                 const Kite::EditorIconId spaceIcon = m_GizmoModeLocal ? Kite::EditorIconId::Space : Kite::EditorIconId::Globe;
-                if (SegmentedTextBtn("##HudGizmoSpace", &spaceIcon, m_GizmoModeLocal ? "Local" : "World",
+                if (Kite::EditorWidgets::SegmentedTextButton("##HudGizmoSpace", &spaceIcon, m_GizmoModeLocal ? "Local" : "World",
                         m_GizmoModeLocal, "Toggle Gizmo Coordinate Space: World vs Local", 68.0f)) {
                     m_GizmoModeLocal = !m_GizmoModeLocal;
                 }
                 ImGui::SameLine();
                 const Kite::EditorIconId snapIcon = Kite::EditorIconId::Snap;
-                if (SegmentedTextBtn("##HudSnapToggle", &snapIcon, "Snap",
-                        m_SnapEnabled, "Toggle Transform Grid Snapping", 64.0f)) {
+                if (Kite::EditorWidgets::SegmentedTextButton("##HudSnapToggle", &snapIcon, "Snap",
+                        m_SnapEnabled, "Toggle Transform Grid Snapping", 62.0f)) {
                     m_SnapEnabled = !m_SnapEnabled;
+                }
+                ImGui::SameLine();
+                const Kite::EditorIconId refGridIcon = Kite::EditorIconId::Grid;
+                if (Kite::EditorWidgets::SegmentedTextButton("##HudGridToggle", &refGridIcon, "Grid",
+                        m_ShowViewportGrid, "Toggle Viewport Reference Grid", 58.0f)) {
+                    m_ShowViewportGrid = !m_ShowViewportGrid;
                 }
             }
             Kite::EditorWidgets::EndSegmentedGroup(spaceSplitter, ImVec2(3.0f, 3.0f), 6.0f);
@@ -726,12 +679,12 @@ void EditorLayer::RenderViewportHeaderBar() {
             ImDrawListSplitter modeSplitter;
             Kite::EditorWidgets::BeginSegmentedGroup(modeSplitter, ImVec2(2.0f, 2.0f));
             {
-                if (SegmentedTextBtn("##Hud2DMode", nullptr, "2D", is2DMode, "Toggle Viewport 2D UI Edit Mode", 28.0f)) {
+                if (Kite::EditorWidgets::SegmentedTextButton("##Hud2DMode", nullptr, "2D", is2DMode, "Toggle Viewport 2D UI Edit Mode", 28.0f)) {
                     Set2DViewMode(!is2DMode);
                 }
                 ImGui::SameLine();
                 const Kite::EditorIconId uiIcon = Kite::EditorIconId::UICanvas;
-                if (SegmentedTextBtn("##HudUIOverlay", &uiIcon, "UI", m_ShowUIOverlay, "Toggle UI Canvas Live Overlay Preview", 38.0f)) {
+                if (Kite::EditorWidgets::SegmentedTextButton("##HudUIOverlay", &uiIcon, "UI", m_ShowUIOverlay, "Toggle UI Canvas Live Overlay Preview", 38.0f)) {
                     m_ShowUIOverlay = !m_ShowUIOverlay;
                 }
                 ImGui::SameLine();
@@ -741,8 +694,8 @@ void EditorLayer::RenderViewportHeaderBar() {
                                                    m_ViewportDebugDraw.ShowReflectionProbes ||
                                                    m_ViewportDebugDraw.ShowNavMesh ||
                                                    m_ViewportDebugDraw.ShowWindFieldGrid;
-                const Kite::EditorIconId gridIcon = Kite::EditorIconId::Grid;
-                if (SegmentedTextBtn("##HudDebugOverlayBtn", &gridIcon, "Debug",
+                const Kite::EditorIconId gridIcon = Kite::EditorIconId::Sparkles;
+                if (Kite::EditorWidgets::SegmentedTextButton("##HudDebugOverlayBtn", &gridIcon, "Debug",
                         anyDebugOverlayActive || debugOpen || m_PinDebugOverlayPopup,
                         "Configure Viewport Debug Overlays & Physics Wireframe [F1]", 74.0f, true) ||
                     (m_PinDebugOverlayPopup && !debugOpen)) {
@@ -750,7 +703,7 @@ void EditorLayer::RenderViewportHeaderBar() {
                 }
                 ImGui::SameLine();
                 const bool naniteActive = (m_NaniteVisualizeMode != Kite::NaniteVisualizeMode::None) || m_FreezeNaniteLODCut;
-                if (SegmentedTextBtn("##HudNaniteVisBtn", nullptr, "Nanite",
+                if (Kite::EditorWidgets::SegmentedTextButton("##HudNaniteVisBtn", nullptr, "Nanite",
                         naniteActive || naniteOpen,
                         "Select Nanite Virtual Geometry Diagnostic Visualization Mode", 62.0f, true)) {
                     openNanitePopup = true;
@@ -769,7 +722,7 @@ void EditorLayer::RenderViewportHeaderBar() {
             Kite::EditorWidgets::BeginSegmentedGroup(camSplitter, ImVec2(2.0f, 2.0f));
             {
                 const Kite::EditorIconId camIcon = Kite::EditorIconId::Camera;
-                if (SegmentedTextBtn("##HudCamSwitch", &camIcon, gameCamActive ? "Game" : "Fly",
+                if (Kite::EditorWidgets::SegmentedTextButton("##HudCamSwitch", &camIcon, gameCamActive ? "Game" : "Fly",
                         gameCamActive, camTooltip, 58.0f)) {
                     if (hasSceneCam || m_SceneState != SceneState::Play) {
                         m_UseEditorCameraInPlay = !m_UseEditorCameraInPlay;
@@ -780,11 +733,17 @@ void EditorLayer::RenderViewportHeaderBar() {
                 }
                 ImGui::SameLine();
                 const Kite::EditorIconId fxIcon = Kite::EditorIconId::Sparkles;
-                if (SegmentedTextBtn("##HudRenderFXBtn", &fxIcon, "Render FX",
+                if (Kite::EditorWidgets::SegmentedTextButton("##HudRenderFXBtn", &fxIcon, "Render FX",
                         fxOpen || m_PinRenderFXPopup,
-                        "Configure Viewport Post-Processing & Lighting FX", 96.0f, true) ||
+                        "Configure Viewport Post-Processing & Lighting FX", 94.0f, true) ||
                     (m_PinRenderFXPopup && !fxOpen)) {
                     openFXPopup = true;
+                }
+                ImGui::SameLine();
+                const Kite::EditorIconId layoutIcon = Kite::EditorIconId::Layout;
+                if (Kite::EditorWidgets::SegmentedTextButton("##HudLayoutBtn", &layoutIcon, "Layout",
+                        layoutOpen, "Camera View Presets, Dock Layout & Density", 76.0f, true)) {
+                    openLayoutPopup = true;
                 }
             }
             Kite::EditorWidgets::EndSegmentedGroup(camSplitter, ImVec2(2.0f, 2.0f), 5.0f);
@@ -853,10 +812,64 @@ void EditorLayer::RenderViewportHeaderBar() {
     if (openDebugPopup) ImGui::OpenPopup("ViewportDebugOverlayPopup");
     if (openNanitePopup) ImGui::OpenPopup("NaniteVisualizePopup");
     if (openFXPopup) ImGui::OpenPopup("RenderFXPopup");
+    if (openLayoutPopup) ImGui::OpenPopup("ViewportLayoutPopup");
 
     RenderFXPopup();
     RenderDebugOverlayPopup();
     RenderNaniteVisualizePopup();
+
+    if (ImGui::BeginPopup("ViewportLayoutPopup")) {
+        ImGui::TextDisabled("Camera Views");
+        if (ImGui::MenuItem("Reset Camera View")) {
+            if (m_CameraController) {
+                m_CameraController->SetPosition(glm::vec3(0.0f, 3.0f, 8.0f));
+                m_CameraController->SetRotation(glm::vec3(-15.0f, 0.0f, 0.0f));
+            }
+        }
+        if (ImGui::MenuItem("Frame Selected", "F")) {
+            if (m_Scene && m_CameraController) {
+                if (auto selected = m_SceneHierarchyPanel.GetSelectedEntity(); selected && !IsPilotingEntity(selected)) {
+                    glm::vec3 center(0.0f);
+                    float radius = 1.0f;
+                    if (ComputeEntitySelectionBounds(selected, center, radius)) {
+                        m_CameraController->FrameTarget(center, radius);
+                    }
+                }
+            }
+        }
+        if (ImGui::MenuItem("Top View") && m_CameraController) {
+            m_CameraController->SetPosition(glm::vec3(0.0f, 18.0f, 0.01f));
+            m_CameraController->SetRotation(glm::vec3(-89.0f, 0.0f, 0.0f));
+        }
+        if (ImGui::MenuItem("Front View") && m_CameraController) {
+            m_CameraController->SetPosition(glm::vec3(0.0f, 2.5f, 12.0f));
+            m_CameraController->SetRotation(glm::vec3(0.0f, 0.0f, 0.0f));
+        }
+        if (ImGui::MenuItem("Right View") && m_CameraController) {
+            m_CameraController->SetPosition(glm::vec3(12.0f, 2.5f, 0.0f));
+            m_CameraController->SetRotation(glm::vec3(0.0f, -90.0f, 0.0f));
+        }
+        ImGui::Separator();
+        ImGui::TextDisabled("Viewport & Layout");
+        ImGui::MenuItem("Show Reference Grid", nullptr, &m_ShowViewportGrid);
+        if (ImGui::MenuItem("Reset Default Dock Layout")) {
+            m_ResetLayout = true;
+        }
+        ImGui::Separator();
+        ImGui::TextDisabled("UI Density");
+        const auto curDensity = Kite::EditorTheme::GetDensity();
+        if (ImGui::MenuItem("Comfortable", nullptr, curDensity == Kite::EditorTheme::EditorDensity::Comfortable)) {
+            Kite::EditorTheme::SetDensity(Kite::EditorTheme::EditorDensity::Comfortable);
+            const float dpi = ImGui::GetMainViewport() ? ImGui::GetMainViewport()->DpiScale : 1.0f;
+            Kite::EditorTheme::ApplyObsidianMetrics(ImGui::GetStyle(), dpi, Kite::EditorTheme::EditorDensity::Comfortable);
+        }
+        if (ImGui::MenuItem("Compact", nullptr, curDensity == Kite::EditorTheme::EditorDensity::Compact)) {
+            Kite::EditorTheme::SetDensity(Kite::EditorTheme::EditorDensity::Compact);
+            const float dpi = ImGui::GetMainViewport() ? ImGui::GetMainViewport()->DpiScale : 1.0f;
+            Kite::EditorTheme::ApplyObsidianMetrics(ImGui::GetStyle(), dpi, Kite::EditorTheme::EditorDensity::Compact);
+        }
+        ImGui::EndPopup();
+    }
 }
 
 void EditorLayer::RenderNaniteVisualizePopup() {
