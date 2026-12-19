@@ -906,7 +906,7 @@ void EditorLayer::OnImGuiRender() {
     }
 
     const float contentTopY = mainViewport->WorkPos.y + kWorkspaceTabBarHeight;
-    const float toolbarHeight = 40.0f;
+    const float toolbarHeight = 42.0f;
     const float statusBarHeight = 24.0f;
 
     // 2b. Render Fixed Toolbar directly beneath Workspace Tab Bar in Scene Workspace

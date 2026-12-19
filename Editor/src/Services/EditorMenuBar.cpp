@@ -279,7 +279,7 @@ namespace {
 
 void EditorLayer::RenderToolbar(float yPos) {
     const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
-    const float toolbarHeight = 40.0f;
+    const float toolbarHeight = 42.0f;
 
     ImGui::SetNextWindowPos(ImVec2(mainViewport->WorkPos.x, yPos));
     ImGui::SetNextWindowSize(ImVec2(mainViewport->WorkSize.x, toolbarHeight));
@@ -301,8 +301,16 @@ void EditorLayer::RenderToolbar(float yPos) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 winMin = ImGui::GetWindowPos();
         const ImVec2 winMax(winMin.x + ImGui::GetWindowWidth(), winMin.y + toolbarHeight);
+        dl->AddRectFilledMultiColor(
+            winMin, winMax,
+            Kite::EditorTheme::ToU32(Kite::EditorTheme::BgToolbarTop),
+            Kite::EditorTheme::ToU32(Kite::EditorTheme::BgToolbarTop),
+            Kite::EditorTheme::ToU32(Kite::EditorTheme::BgToolbarBottom),
+            Kite::EditorTheme::ToU32(Kite::EditorTheme::BgToolbarBottom));
+        dl->AddLine(ImVec2(winMin.x, winMin.y + 1.0f), ImVec2(winMax.x, winMin.y + 1.0f),
+                    Kite::EditorTheme::ToU32(Kite::EditorTheme::HighlightTop));
         dl->AddLine(ImVec2(winMin.x, winMax.y - 1.0f), ImVec2(winMax.x, winMax.y - 1.0f),
-                    Kite::EditorTheme::ToU32(Kite::EditorTheme::BorderSubtle));
+                    Kite::EditorTheme::ToU32(Kite::EditorTheme::BorderStrong));
 
         const float btnH = Kite::EditorTheme::ToolbarButtonH;
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
@@ -338,20 +346,19 @@ void EditorLayer::RenderToolbar(float yPos) {
             const float iconSize = Kite::EditorTheme::IconToolbar;
             const float padL = 8.0f;
             const ImVec2 textSz = label ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
-            const float chevW = hasDropdownChevron ? ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN).x + 4.0f : 0.0f;
-            const float contentW = iconSize + (label ? 5.0f + textSz.x : 0.0f) + chevW;
-            const float startX = pMin.x + (std::max)(padL, (width - contentW) * 0.5f);
+            const float startX = pMin.x + (label ? padL : (std::max)(padL, (width - iconSize) * 0.5f));
             const float midY = (pMin.y + pMax.y) * 0.5f;
 
             const ImU32 finalIconTint = Kite::EditorTheme::ToU32(
                 hovered && !active ? Kite::EditorTheme::TextPrimary : iconTint);
-            Kite::EditorIconAtlas::Get().Draw(dl, ImVec2(startX, midY - iconSize * 0.5f), iconSize, iconId, finalIconTint);
+            const float iconX = label ? (startX + (Kite::EditorTheme::IconSlot - iconSize) * 0.5f) : startX;
+            Kite::EditorIconAtlas::Get().Draw(dl, ImVec2(iconX, midY - iconSize * 0.5f), iconSize, iconId, finalIconTint);
 
             if (label) {
                 const ImU32 textCol = Kite::EditorTheme::ToU32(
                     active ? Kite::EditorTheme::TextPrimary
                            : (hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::TextSecondary));
-                dl->AddText(ImVec2(startX + iconSize + 5.0f, midY - textSz.y * 0.5f), textCol, label);
+                dl->AddText(ImVec2(startX + Kite::EditorTheme::IconSlot + 5.0f, midY - textSz.y * 0.5f), textCol, label);
             }
             if (hasDropdownChevron) {
                 const ImVec2 chevSz = ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN);
@@ -408,7 +415,7 @@ void EditorLayer::RenderToolbar(float yPos) {
         }
 
         // --- 2. CENTER CLUSTER: Matte Segmented Transport Capsule + SimSpeed ---
-        const float transportPillWidth = 96.0f;
+        const float transportPillWidth = 112.0f;
         const float centerClusterWidth = transportPillWidth + 64.0f;
         const float centerTargetX = (mainViewport->WorkSize.x - centerClusterWidth) * 0.5f;
         if (ImGui::GetCursorPosX() + 10.0f < centerTargetX) {
@@ -421,7 +428,7 @@ void EditorLayer::RenderToolbar(float yPos) {
         const bool paused = (m_SceneState == SceneState::Pause);
 
         ImDrawListSplitter transportSplitter;
-        Kite::EditorWidgets::BeginSegmentedGroup(transportSplitter, ImVec2(3.0f, 2.0f));
+        Kite::EditorWidgets::BeginSegmentedGroup(transportSplitter, ImVec2(4.0f, 3.0f));
         {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 0.0f));
             const ImVec4 playTint = playing ? Kite::EditorTheme::StopRed : Kite::EditorTheme::PlayGreen;
@@ -430,7 +437,7 @@ void EditorLayer::RenderToolbar(float yPos) {
                     playing ? Kite::EditorIconId::Stop : Kite::EditorIconId::Play,
                     playing,
                     playing ? "Stop Simulation (F5 / F7)" : "Play Simulation (F5)",
-                    ImVec2(28.0f, 22.0f),
+                    ImVec2(32.0f, 26.0f),
                     &playTint)) {
                 if (playing) OnSceneStop();
                 else OnScenePlay();
@@ -447,7 +454,7 @@ void EditorLayer::RenderToolbar(float yPos) {
                     Kite::EditorIconId::Pause,
                     paused,
                     paused ? "Resume Simulation (F6)" : "Pause Simulation (F6)",
-                    ImVec2(28.0f, 22.0f),
+                    ImVec2(32.0f, 26.0f),
                     &pauseTint)) {
                 if (paused) OnScenePlay();
                 else OnScenePause();
@@ -464,17 +471,17 @@ void EditorLayer::RenderToolbar(float yPos) {
                     Kite::EditorIconId::StepForward,
                     false,
                     "Step 1 Frame (O) - pause the simulation first",
-                    ImVec2(28.0f, 22.0f),
+                    ImVec2(32.0f, 26.0f),
                     &stepTint)) {
                 m_StepSingleFrame = true;
             }
             ImGui::EndDisabled();
             ImGui::PopStyleVar();
         }
-        Kite::EditorWidgets::EndSegmentedGroup(transportSplitter, ImVec2(3.0f, 2.0f), 5.0f);
+        Kite::EditorWidgets::EndSegmentedGroup(transportSplitter, ImVec2(4.0f, 3.0f), 6.0f);
 
         ImGui::SameLine(0.0f, 6.0f);
-        ImGui::SetNextItemWidth(52.0f);
+        ImGui::SetNextItemWidth(58.0f);
         ImGui::DragFloat("##SimSpeed", &m_SimulationSpeed, 0.05f, 0.1f, 2.0f, "%.1fx");
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
             ImGui::SetTooltip("Simulation Speed Multiplier (0.1x - 2.0x)");

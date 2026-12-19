@@ -21,15 +21,18 @@ namespace Kite {
         inline constexpr ImVec4 BgHeader        = ImVec4(0.149f, 0.149f, 0.149f, 1.00f); // #262626 Section / table headers
         inline constexpr ImVec4 BgHover         = ImVec4(0.180f, 0.180f, 0.180f, 1.00f); // #2E2E2E Hovered interactive control
         inline constexpr ImVec4 BgActive        = ImVec4(0.212f, 0.212f, 0.212f, 1.00f); // #363636 Pressed / active neutral control
-        inline constexpr ImVec4 BgFloatingHud   = ImVec4(0.078f, 0.078f, 0.078f, 0.92f); // #141414 @ 92% Viewport floating pills
+        inline constexpr ImVec4 BgFloatingHud   = ImVec4(0.105f, 0.105f, 0.105f, 0.96f); // Raised viewport and transport pills
         inline constexpr ImVec4 BgCardThumb     = ImVec4(0.082f, 0.082f, 0.082f, 1.00f); // #151515 Asset card preview well
+        inline constexpr ImVec4 BgToolbarTop    = ImVec4(0.165f, 0.165f, 0.165f, 1.00f); // Raised chrome top edge
+        inline constexpr ImVec4 BgToolbarBottom = ImVec4(0.115f, 0.115f, 0.115f, 1.00f); // Receding chrome lower edge
+        inline constexpr ImVec4 BgViewportHud   = ImVec4(0.105f, 0.105f, 0.105f, 0.96f); // Floating viewport header
 
         // Hairline borders, bevel highlights & drop shadows
         inline constexpr ImVec4 BorderSubtle    = ImVec4(0.141f, 0.141f, 0.141f, 1.00f); // #242424
         inline constexpr ImVec4 BorderStrong    = ImVec4(0.200f, 0.200f, 0.200f, 1.00f); // #333333
         inline constexpr ImVec4 BorderHud       = ImVec4(1.000f, 1.000f, 1.000f, 0.08f); // Subtle glass rim
         inline constexpr ImVec4 HighlightTop    = ImVec4(1.000f, 1.000f, 1.000f, 0.055f);// Micro-bevel top edge highlight
-        inline constexpr ImVec4 ShadowDrop      = ImVec4(0.000f, 0.000f, 0.000f, 0.42f); // Soft drop shadow
+        inline constexpr ImVec4 ShadowDrop      = ImVec4(0.000f, 0.000f, 0.000f, 0.52f); // Soft drop shadow
         inline constexpr ImVec4 SeparatorLine   = ImVec4(0.133f, 0.133f, 0.133f, 1.00f); // #222222
 
         // Typography hierarchy
@@ -58,14 +61,15 @@ namespace Kite {
 
         // Shared chrome metrics. Keeping icon boxes and gaps consistent gives the editor
         // the compact, deliberate rhythm used by the Lucky Engine reference layout.
-        inline constexpr float IconToolbar       = 16.0f;
-        inline constexpr float IconViewport      = 16.0f;
-        inline constexpr float IconTab           = 15.0f;
-        inline constexpr float IconComponent     = 15.0f;
-        inline constexpr float IconInline        = 14.0f;
+        inline constexpr float IconToolbar       = 17.0f;
+        inline constexpr float IconViewport      = 18.0f;
+        inline constexpr float IconTab           = 16.0f;
+        inline constexpr float IconComponent     = 16.0f;
+        inline constexpr float IconInline        = 15.0f;
         inline constexpr float ChromeGap         = 6.0f;
-        inline constexpr float ToolbarButtonH    = 28.0f;
-        inline constexpr float ViewportButtonH   = 24.0f;
+        inline constexpr float ToolbarButtonH    = 30.0f;
+        inline constexpr float ViewportButtonH   = 26.0f;
+        inline constexpr float IconSlot          = 20.0f;
 
         // Transport, compile, diagnostics (restrained saturation)
         inline constexpr ImVec4 PlayGreen       = ImVec4(0.231f, 0.651f, 0.431f, 1.00f); // #3BA66E

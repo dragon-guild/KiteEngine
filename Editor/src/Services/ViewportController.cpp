@@ -575,6 +575,12 @@ void EditorLayer::RenderViewportHeaderBar() {
     if (ImGui::BeginChild("##ViewportHeaderBar", ImVec2(availW, headerBarH), ImGuiChildFlags_None,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilledMultiColor(
+            ImVec2(barStart.x, barStart.y), ImVec2(barStart.x + availW, barStart.y + headerBarH),
+            Kite::EditorTheme::ToU32(Kite::EditorTheme::BgToolbarTop),
+            Kite::EditorTheme::ToU32(Kite::EditorTheme::BgToolbarTop),
+            Kite::EditorTheme::ToU32(Kite::EditorTheme::BgViewportHud),
+            Kite::EditorTheme::ToU32(Kite::EditorTheme::BgViewportHud));
 
         auto SegmentedTextBtn = [&](const char* id, const Kite::EditorIconId* optIcon, const char* label,
                                     bool active, const char* tooltip, float width, bool hasChevron = false) -> bool {
@@ -600,7 +606,8 @@ void EditorLayer::RenderViewportHeaderBar() {
             const float iconSize = Kite::EditorTheme::IconViewport;
             const ImVec2 textSz = (label && *label) ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
             const float chevW = hasChevron ? (ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN).x + 2.0f) : 0.0f;
-            const float contentW = (optIcon ? (iconSize + (label && *label ? 4.0f : 0.0f)) : 0.0f) + textSz.x + chevW;
+            const float iconSlot = optIcon ? Kite::EditorTheme::IconSlot : 0.0f;
+            const float contentW = iconSlot + (optIcon && label && *label ? 4.0f : 0.0f) + textSz.x + chevW;
             float curX = pMin.x + (std::max)(5.0f, (width - contentW) * 0.5f);
 
             const ImVec4 fgCol = active
@@ -610,9 +617,10 @@ void EditorLayer::RenderViewportHeaderBar() {
                 const ImVec4 iconTint = active
                     ? Kite::EditorTheme::AccentPrimaryHover
                     : (hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::IconNeutral);
-                Kite::EditorIconAtlas::Get().Draw(dl, ImVec2(curX, midY - iconSize * 0.5f), iconSize,
+                const float iconX = curX + (iconSlot - iconSize) * 0.5f;
+                Kite::EditorIconAtlas::Get().Draw(dl, ImVec2(iconX, midY - iconSize * 0.5f), iconSize,
                                                   *optIcon, Kite::EditorTheme::ToU32(iconTint));
-                curX += iconSize + 4.0f;
+                curX += iconSlot + (label && *label ? 4.0f : 0.0f);
             }
             if (label && *label) {
                 dl->AddText(ImVec2(curX, midY - textSz.y * 0.5f), Kite::EditorTheme::ToU32(fgCol), label);
@@ -635,7 +643,7 @@ void EditorLayer::RenderViewportHeaderBar() {
         {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1.0f, 0.0f));
             ImDrawListSplitter gizmoSplitter;
-            Kite::EditorWidgets::BeginSegmentedGroup(gizmoSplitter, ImVec2(2.0f, 2.0f));
+            Kite::EditorWidgets::BeginSegmentedGroup(gizmoSplitter, ImVec2(3.0f, 3.0f));
             {
                 if (Kite::EditorWidgets::SegmentedIconButton("##HudToolSelect", Kite::EditorIconId::Select,
                         m_GizmoType == -1 && !is2DMode, "Select Tool (Q)", ImVec2(26.0f, btnH))) {
@@ -662,26 +670,26 @@ void EditorLayer::RenderViewportHeaderBar() {
                     Set2DViewMode(!is2DMode);
                 }
             }
-            Kite::EditorWidgets::EndSegmentedGroup(gizmoSplitter, ImVec2(2.0f, 2.0f), 5.0f);
+            Kite::EditorWidgets::EndSegmentedGroup(gizmoSplitter, ImVec2(3.0f, 3.0f), 6.0f);
 
             ImGui::SameLine(0.0f, 6.0f);
             ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, barStart.y + padY));
             ImDrawListSplitter spaceSplitter;
-            Kite::EditorWidgets::BeginSegmentedGroup(spaceSplitter, ImVec2(2.0f, 2.0f));
+            Kite::EditorWidgets::BeginSegmentedGroup(spaceSplitter, ImVec2(3.0f, 3.0f));
             {
                 const Kite::EditorIconId spaceIcon = m_GizmoModeLocal ? Kite::EditorIconId::Space : Kite::EditorIconId::Globe;
                 if (SegmentedTextBtn("##HudGizmoSpace", &spaceIcon, m_GizmoModeLocal ? "Local" : "World",
-                        m_GizmoModeLocal, "Toggle Gizmo Coordinate Space: World vs Local", 62.0f)) {
+                        m_GizmoModeLocal, "Toggle Gizmo Coordinate Space: World vs Local", 68.0f)) {
                     m_GizmoModeLocal = !m_GizmoModeLocal;
                 }
                 ImGui::SameLine();
                 const Kite::EditorIconId snapIcon = Kite::EditorIconId::Snap;
                 if (SegmentedTextBtn("##HudSnapToggle", &snapIcon, "Snap",
-                        m_SnapEnabled, "Toggle Transform Grid Snapping", 54.0f)) {
+                        m_SnapEnabled, "Toggle Transform Grid Snapping", 64.0f)) {
                     m_SnapEnabled = !m_SnapEnabled;
                 }
             }
-            Kite::EditorWidgets::EndSegmentedGroup(spaceSplitter, ImVec2(2.0f, 2.0f), 5.0f);
+            Kite::EditorWidgets::EndSegmentedGroup(spaceSplitter, ImVec2(3.0f, 3.0f), 6.0f);
 
             if (m_SnapEnabled) {
                 ImGui::SameLine(0.0f, 5.0f);

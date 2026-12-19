@@ -216,18 +216,19 @@ namespace Kite {
 
             const float iconSz = EditorTheme::IconToolbar;
             const ImVec2 textSz = (label && *label) ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
-            const float chevW = chevron ? (ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN).x + 2.0f) : 0.0f;
-            const float totalW = iconSz + (label && *label ? 5.0f + textSz.x : 0.0f) + chevW;
-            const float startX = pMin.x + (std::max)(6.0f, (width - totalW) * 0.5f);
+            const float startX = pMin.x + (label && *label ? 8.0f : (std::max)(6.0f, (width - iconSz) * 0.5f));
             const float midY = (pMin.y + pMax.y) * 0.5f;
 
             const ImVec4 finalIconTint = active ? EditorTheme::AccentPrimaryHover
                                        : (hovered ? EditorTheme::TextPrimary : iconTint);
-            EditorIconAtlas::Get().Draw(dl, ImVec2(startX, midY - iconSz * 0.5f), iconSz, iconId,
+            const float iconX = label && *label
+                ? (startX + (EditorTheme::IconSlot - iconSz) * 0.5f)
+                : startX;
+            EditorIconAtlas::Get().Draw(dl, ImVec2(iconX, midY - iconSz * 0.5f), iconSz, iconId,
                                         EditorTheme::ToU32(finalIconTint));
             if (label && *label) {
                 const ImVec4 textTint = (active || hovered) ? EditorTheme::TextPrimary : EditorTheme::TextSecondary;
-                dl->AddText(ImVec2(startX + iconSz + 5.0f, midY - textSz.y * 0.5f),
+                dl->AddText(ImVec2(startX + EditorTheme::IconSlot + 5.0f, midY - textSz.y * 0.5f),
                             EditorTheme::ToU32(textTint), label);
             }
             if (chevron) {
