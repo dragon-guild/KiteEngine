@@ -5366,3 +5366,31 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM53MaterialStudioAndAnalyzerTests PROPERTIES LABELS "m53;material;studio;cpu" TIMEOUT 120)
+
+add_executable(KiteM53HeroGalleryTests
+    src/Test_HeroGalleryAcceptance.cpp
+)
+target_link_libraries(KiteM53HeroGalleryTests PRIVATE
+    Kite::Engine
+)
+target_compile_definitions(KiteM53HeroGalleryTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53HeroGalleryTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53HeroGalleryTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53HeroGalleryTests
+    COMMAND KiteM53HeroGalleryTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53HeroGalleryTests PROPERTIES LABELS "m53;material;hero;cpu" TIMEOUT 120)
+add_test(
+    NAME KiteM53HeroGalleryTests_GPU
+    COMMAND KiteM53HeroGalleryTests --gpu
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53HeroGalleryTests_GPU PROPERTIES LABELS "m53;material;hero;gpu;validation" TIMEOUT 300)

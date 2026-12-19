@@ -1,0 +1,27 @@
+{
+  "milestone": "M53",
+  "checkpoint": "S28",
+  "resolution": "256x256",
+  "d3d12_nri_errors": 0,
+  "vulkan_nri_errors": 0,
+  "white_furnace_min": 1.0000,
+  "white_furnace_max": 1.0000,
+  "subsurface_radius_error_pct": 0.3341,
+  "hair_lobe_angle_error_deg": 0.0000,
+  "hair_lobe_energy_error_pct": 0.0000,
+  "legacy_gbuffer_meta_exact": true,
+  "ue5_comparison": "unavailable",
+  "manual_artist_review": "NOT RUN",
+  "heroes": [
+    {"id": "skin_head", "domain": "Surface", "shading_model": "SubsurfaceProfile", "master": "M_Skin", "psnr_db": 79.3350, "ssim": 1.0000, "lit_px_d3d12": 49048, "lit_px_vulkan": 49048},
+    {"id": "hero_eye", "domain": "Surface", "shading_model": "Eye", "master": "M_Eye", "psnr_db": 61.0516, "ssim": 1.0000, "lit_px_d3d12": 49048, "lit_px_vulkan": 49048},
+    {"id": "hair_cards", "domain": "Surface", "shading_model": "Hair", "master": "M_Hair", "psnr_db": 62.8687, "ssim": 1.0000, "lit_px_d3d12": 49048, "lit_px_vulkan": 49048},
+    {"id": "car_paint_flakes", "domain": "Surface", "shading_model": "ClearCoat", "master": "M_StandardPBR", "psnr_db": 52.3777, "ssim": 1.0000, "lit_px_d3d12": 49048, "lit_px_vulkan": 49048},
+    {"id": "thin_glass_bottle", "domain": "Surface", "shading_model": "ThinTranslucent", "master": "M_ThinGlass", "psnr_db": 66.0892, "ssim": 1.0000, "lit_px_d3d12": 49048, "lit_px_vulkan": 49048},
+    {"id": "wet_asphalt_decals", "domain": "DeferredDecal", "shading_model": "DefaultLit", "master": "M_StandardPBR", "psnr_db": 61.5729, "ssim": 1.0000, "lit_px_d3d12": 49048, "lit_px_vulkan": 49048},
+    {"id": "layered_rock_moss_16tex", "domain": "Surface", "shading_model": "DefaultLit", "master": "M_StandardPBR", "psnr_db": 77.0528, "ssim": 1.0000, "lit_px_d3d12": 49048, "lit_px_vulkan": 49048},
+    {"id": "single_layer_water_pool", "domain": "Surface", "shading_model": "SingleLayerWater", "master": "M_SingleLayerWater", "psnr_db": 63.6766, "ssim": 1.0000, "lit_px_d3d12": 49048, "lit_px_vulkan": 49048},
+    {"id": "velvet_cloth", "domain": "Surface", "shading_model": "Cloth", "master": "M_StandardPBR", "psnr_db": 85.2690, "ssim": 1.0000, "lit_px_d3d12": 49048, "lit_px_vulkan": 49048},
+    {"id": "stencil_outline_window_light", "domain": "PostProcess", "shading_model": "Unlit", "master": "M_StandardPBR", "psnr_db": 74.3274, "ssim": 1.0000, "lit_px_d3d12": 49048, "lit_px_vulkan": 49048}
+  ]
+}
