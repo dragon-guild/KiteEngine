@@ -4,6 +4,7 @@
 #include <Kite/MaterialBindingPlan.hpp>
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialGraphHLSL.hpp>
+#include <Kite/MaterialDebugViewTelemetry.hpp>
 #include <Kite/CustomShaderInterface.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/VFXRenderTypes.hpp>
@@ -85,6 +86,8 @@ namespace Kite {
         bool HasParticleNormalPass = false;
         uint32_t UsageMask = 0u;
         bool HasExplicitUsage = false;
+        MaterialShaderComplexityStats FragmentComplexity;
+        MaterialShaderComplexityStats VisEvalComplexity;
         RHI::RHIShaderReflection Reflection;
         RHI::RHIShaderReflection ParticleBillboardReflection;
         RHI::RHIShaderReflection ParticleRibbonReflection;
@@ -303,6 +306,8 @@ namespace Kite {
         std::string_view GetActiveMaterialQuality() const { return m_ActiveMaterialQuality; }
         bool PeekMaterialGraphFeatures(const std::string& rawAssetPath, RHI::RHIType backend,
             bool& outRefraction, bool& outSubsurface, bool& outAbsorptionOrDispersion) const;
+        bool PeekMaterialGraphComplexity(const std::string& rawAssetPath, RHI::RHIType backend,
+            MaterialShaderComplexityStats& outStats) const;
         KITE_API void SetPublishedMaterialGraph(const std::string& rawAssetPath, const MaterialGraphDocument& document);
         KITE_API void ClearPublishedMaterialGraph(const std::string& rawAssetPath);
         KITE_API bool FindPublishedMaterialGraph(const std::string& rawAssetPath,

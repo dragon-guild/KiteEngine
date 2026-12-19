@@ -88,6 +88,7 @@ add_library(KiteSceneRendering OBJECT
     src/Passes/RayTracedShadowPass.cpp
     src/Passes/RayTracedReflectionPass.cpp
     src/Passes/RTDebugViewPass.cpp
+    src/Passes/MaterialDebugViewPass.cpp
     src/Passes/ShadowPass.cpp
     src/Passes/SceneDrawListBuilder.cpp
     src/Passes/SceneDrawListBuilder_BindlessCustom.cpp
@@ -177,6 +178,7 @@ add_library(KiteSceneRendering OBJECT
     src/MaterialGraphRuntime.cpp
     src/MaterialGraphCompileQueue.cpp
     src/MaterialUsageFallback.cpp
+    src/MaterialShaderComplexity.cpp
     src/TextureStreamingManager.cpp
 )
 add_library(Kite::SceneRendering ALIAS KiteSceneRendering)

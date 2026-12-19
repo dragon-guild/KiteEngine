@@ -936,6 +936,7 @@ void EditorLayer::ResetRenderFXDefaults() {
     m_RayTracingMaxDistance = defaults.RayTracingMaxDistance;
     m_ForceRayTracingRasterFallback = false;
     m_RTDebugView = Kite::RTDebugViewMode::None;
+    m_MaterialDebugView = Kite::MaterialDebugViewMode::Lit;
     m_EnableWater = defaults.EnableWater;
     m_WaterQuality = defaults.WaterQuality;
     m_WaterDebugView = Kite::WaterDebugViewMode::None;

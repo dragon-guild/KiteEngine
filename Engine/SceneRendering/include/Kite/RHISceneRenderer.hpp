@@ -17,6 +17,7 @@
 #include <Kite/RHI/RHIViewTargets.hpp>
 #include <Kite/Types.hpp>
 #include <Kite/FroxelShaderConstants.hpp>
+#include <Kite/MaterialDebugViewTelemetry.hpp>
 #include <Kite/DDGIShaderConstants.hpp>
 #include <Kite/ScenePassConstants.hpp>
 #include <Kite/PerspectiveCamera.hpp>
@@ -96,6 +97,7 @@ namespace Kite {
         class RayTracedShadowPass;
         class RayTracedReflectionPass;
         class RTDebugViewPass;
+        class MaterialDebugViewPass;
         class SubsurfaceScatteringPass;
         class ShadowPass;
         class SceneDrawListBuilder;
@@ -465,6 +467,7 @@ namespace Kite {
         KITE_API DecalOverflowTelemetry GetLastDecalOverflowTelemetry() const;
         KITE_API LightFunctionAtlasTelemetry GetLastLightFunctionAtlasTelemetry() const;
         KITE_API LocalFogVolumeTelemetry GetLastLocalFogVolumeTelemetry() const;
+        KITE_API MaterialDebugViewTelemetry GetLastMaterialDebugTelemetry() const;
         KITE_API VSMRenderTelemetry GetVSMTelemetryForView(uint64_t viewKey = 0ull) const;
         KITE_API VSMCullTelemetry GetVSMCullTelemetry() const;
         KITE_API bool ReadbackLastVSMCullTelemetryForTest(VSMCullTelemetry& outTelemetry) const;
@@ -853,6 +856,7 @@ namespace Kite {
         std::unique_ptr<Passes::RayTracedShadowPass> m_RayTracedShadowPass;
         std::unique_ptr<Passes::RayTracedReflectionPass> m_RayTracedReflectionPass;
         std::unique_ptr<Passes::RTDebugViewPass> m_RTDebugViewPass;
+        std::unique_ptr<Passes::MaterialDebugViewPass> m_MaterialDebugViewPass;
         std::unique_ptr<Passes::VisibilityBufferScenePass> m_VisibilityBufferScenePass;
         EffectiveViewRouteDecision m_LastEffectiveViewRoute{};
         ReceiverSurfaceStats m_LastReceiverSurfaceStats{};

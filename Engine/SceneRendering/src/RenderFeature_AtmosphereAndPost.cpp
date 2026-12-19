@@ -13,6 +13,7 @@
 #include "Passes/VisibilityBufferScenePass.hpp"
 #include <Kite/GeometryVisibilityPolicy.hpp>
 #include "Passes/RTDebugViewPass.hpp"
+#include "Passes/MaterialDebugViewPass.hpp"
 #include "Passes/RayTracedShadowPass.hpp"
 #include "Passes/RayTracedReflectionPass.hpp"
 #include "Passes/SceneDrawListBuilder.hpp"
@@ -509,6 +510,59 @@ namespace Kite {
                         bs->RTDebugViewPass->SetFrameInputs({});
                     }
 
+                    const auto matDebug = ctx.Settings ? ctx.Settings->MaterialDebugView : MaterialDebugViewMode::Lit;
+                    const bool matDebugActive =
+                        (matDebug != MaterialDebugViewMode::Lit) &&
+                        !rtDebugActive &&
+                        (atmoDebug == AtmoDebugViewMode::None) &&
+                        bs->MaterialDebugViewPass && bs->MaterialDebugViewPass->IsInitialized() &&
+                        base->UseToneMap && base->SampleCount == 1u;
+                    if (matDebugActive) {
+                        RHI::RHITexture* matDbgOut = bs->MaterialDebugViewPass->EnsureDebugTarget(base->Width, base->Height);
+                        if (matDbgOut && matDbgOut->IsValid()) {
+                            const auto matDbgRes = ctx.Graph->Import("MaterialDebugViewOut", matDbgOut->GetNative(), false);
+                            const bool hasCustom = pp && pp->UseCustomDepth &&
+                                pp->CustomDepthTex && pp->CustomDepthTex->IsValid() &&
+                                pp->CustomStencilTex && pp->CustomStencilTex->IsValid();
+                            glm::vec3 sunDir(0.3f, 0.8f, 0.5f);
+                            if (bs->SceneFrame) {
+                                sunDir = bs->SceneFrame->SceneConstants.SunDirection;
+                            }
+                            bs->MaterialDebugViewPass->SetFrameInputs({
+                                true,
+                                matDebug,
+                                base->Width,
+                                base->Height,
+                                bs->ViewProjZO,
+                                sunDir,
+                                ctx.World,
+                                &view.Camera,
+                                bs->CustomProgramCachePtr,
+                                (base->UseToneMap && bs->IntermediateHDRTarget && base->HDR != UINT32_MAX) ? bs->IntermediateHDRTarget : nullptr,
+                                base->SceneDepthWrapper,
+                                hasCustom ? pp->CustomDepthTex : nullptr,
+                                hasCustom ? pp->CustomStencilTex : nullptr,
+                                (base->UseToneMap && bs->IntermediateHDRTarget && base->HDR != UINT32_MAX) ? base->HDR : UINT32_MAX,
+                                base->SceneDepth,
+                                hasCustom ? pp->CustomDepthRes : UINT32_MAX,
+                                hasCustom ? pp->CustomStencilRes : UINT32_MAX,
+                                matDbgRes,
+                                dispatchPtr
+                            });
+                            toneMapInputRes = matDbgRes;
+                            toneMapInputTex = matDbgOut;
+                            effectiveBloom = false;
+                            effectiveAutoExp = false;
+                            effectiveDOF = false;
+                            effectiveSeparateTranslucency = false;
+                            effectiveMB = false;
+                        } else {
+                            bs->MaterialDebugViewPass->SetFrameInputs({});
+                        }
+                    } else if (bs->MaterialDebugViewPass) {
+                        bs->MaterialDebugViewPass->SetFrameInputs({});
+                    }
+
                     const bool atmoValid = atmo && atmo->UsePhysicalAtmosphere;
                     const RenderGraph::Resource dbgTransRes =
                         (atmoValid && atmo->TransmittanceLUT && atmo->TransmittanceLUT->IsValid() && atmo->TransmittanceRes != UINT32_MAX)
@@ -644,6 +698,9 @@ namespace Kite {
                     case RenderFrameSchedulePhase::PostProcess:
                         if (bs->RTDebugViewPass) {
                             AddPass(scheduler, *bs, *bs->RTDebugViewPass);
+                        }
+                        if (bs->MaterialDebugViewPass) {
+                            AddPass(scheduler, *bs, *bs->MaterialDebugViewPass);
                         }
                         if (bs->PostProcessPass) {
                             AddPass(scheduler, *bs, *bs->PostProcessPass);

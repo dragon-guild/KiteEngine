@@ -143,6 +143,46 @@ namespace Kite {
         }
     }
 
+    enum class MaterialDebugViewMode : uint8_t {
+        Lit              = 0,
+        BaseColor        = 1,
+        LightingOnly     = 2,
+        DetailLighting   = 3,
+        WorldNormal      = 4,
+        Roughness        = 5,
+        Metallic         = 6,
+        Specular         = 7,
+        AO               = 8,
+        ShadingModel     = 9,
+        MaterialID       = 10,
+        ShaderComplexity = 11,
+        QuadOverdraw     = 12,
+        CustomDepth      = 13,
+        CustomStencil    = 14
+    };
+    inline constexpr uint32_t kMaterialDebugViewModeCount = 15u;
+
+    inline const char* MaterialDebugViewModeName(MaterialDebugViewMode mode) {
+        switch (mode) {
+            case MaterialDebugViewMode::Lit:              return "Lit";
+            case MaterialDebugViewMode::BaseColor:        return "BaseColor";
+            case MaterialDebugViewMode::LightingOnly:     return "LightingOnly";
+            case MaterialDebugViewMode::DetailLighting:   return "DetailLighting";
+            case MaterialDebugViewMode::WorldNormal:      return "WorldNormal";
+            case MaterialDebugViewMode::Roughness:        return "Roughness";
+            case MaterialDebugViewMode::Metallic:         return "Metallic";
+            case MaterialDebugViewMode::Specular:         return "Specular";
+            case MaterialDebugViewMode::AO:               return "AO";
+            case MaterialDebugViewMode::ShadingModel:     return "ShadingModel";
+            case MaterialDebugViewMode::MaterialID:       return "MaterialID";
+            case MaterialDebugViewMode::ShaderComplexity: return "ShaderComplexity";
+            case MaterialDebugViewMode::QuadOverdraw:     return "QuadOverdraw";
+            case MaterialDebugViewMode::CustomDepth:      return "CustomDepth";
+            case MaterialDebugViewMode::CustomStencil:    return "CustomStencil";
+            default:                                      return "Lit";
+        }
+    }
+
     enum class RayTracingQualityPreset : uint8_t {
         Off    = 0,
         Medium = 1,
@@ -457,6 +497,9 @@ namespace Kite {
 
         // M53 S11: Multiscatter GGX energy compensation toggle (gated per RenderQualityPreset)
         bool EnableGGXEnergyCompensation = true;
+
+        // M53 S26: Material debug view mode (default Lit = zero runtime overhead)
+        MaterialDebugViewMode MaterialDebugView = MaterialDebugViewMode::Lit;
     };
 
     inline const char* ResolveMaterialQualityTierName(const SceneRenderSettings& settings) noexcept {

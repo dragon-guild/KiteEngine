@@ -136,6 +136,7 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
     renderSettings.TerrainQuality = static_cast<Kite::TerrainQualityTier>(std::clamp(m_TerrainQuality, 0, 3));
     renderSettings.TerrainDebugView = m_TerrainDebugView;
     renderSettings.RTDebugView = m_RTDebugView;
+    renderSettings.MaterialDebugView = m_MaterialDebugView;
     renderSettings.ForceRayTracingRasterFallback = m_ForceRayTracingRasterFallback;
     renderSettings.EnableVirtualShadowMaps = m_EnableVirtualShadowMaps && renderSettings.EnableShadows;
     renderSettings.VSMFilter = static_cast<Kite::VSMFilterMode>(std::clamp(m_VSMFilterMode, 0, 3));

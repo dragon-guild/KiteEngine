@@ -490,6 +490,20 @@ namespace Kite {
         return true;
     }
 
+    bool CustomProgramCache::PeekMaterialGraphComplexity(const std::string& rawAssetPath, RHI::RHIType backend,
+        MaterialShaderComplexityStats& outStats) const {
+        outStats = {};
+        outStats.SourceLabel = "unavailable";
+        if (rawAssetPath.empty()) return false;
+        const auto it = m_MaterialGraphEntries.find(MakeProgramKey(rawAssetPath, backend));
+        if (it == m_MaterialGraphEntries.end() || !it->second || !it->second->ReadyGeneration ||
+            !it->second->ReadyGeneration->Native) {
+            return false;
+        }
+        outStats = it->second->ReadyGeneration->Native->FragmentComplexity;
+        return outStats.Available;
+    }
+
     CandidateBuildResult CustomProgramCache::DefaultBuildCandidate(const CustomProgramKey& key, const std::string& fingerprint) {
         CandidateBuildResult result;
         (void)fingerprint;

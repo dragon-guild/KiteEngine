@@ -328,6 +328,7 @@ private:
     int m_TerrainQuality = static_cast<int>(Kite::TerrainQualityTier::High);
     Kite::TerrainDebugViewMode m_TerrainDebugView = Kite::TerrainDebugViewMode::None;
     Kite::RTDebugViewMode m_RTDebugView = Kite::RTDebugViewMode::None;
+    Kite::MaterialDebugViewMode m_MaterialDebugView = Kite::MaterialDebugViewMode::Lit;
     int m_RTQualityPreset = 0;
     bool m_EnableRayTracing = false;
     bool m_EnableRTShadows = true;

@@ -58,6 +58,8 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
     native->GenerationID=candidate.ID;
     native->UsageMask=candidate.Program.UsageMask;
     native->HasExplicitUsage=candidate.Program.HasExplicitUsage;
+    native->FragmentComplexity=ExtractMaterialShaderComplexity(candidate.Program.Fragment);
+    native->VisEvalComplexity=ExtractMaterialShaderComplexity(candidate.Program.VisMaterialEvalCS);
     native->BindingPlan=candidate.Program.BindingPlan;native->Reflection=candidate.Program.Reflection;
     native->VSBytecode=candidate.Program.Vertex;native->PSBytecode=candidate.Program.Fragment;
     native->NormalPSBytecode=candidate.Program.NormalFragment;native->HasNormalPass=candidate.Program.NormalFragment.IsValid();

@@ -15,6 +15,7 @@
 namespace Kite {
 
     class ClusterLightCuller;
+    class CustomProgramCache;
     class ComputeSkinningArena;
     class RayTracingASManager;
     class GPUInstanceStream;
@@ -63,6 +64,7 @@ namespace Kite {
         class RayTracedShadowPass;
         class RayTracedReflectionPass;
         class RTDebugViewPass;
+        class MaterialDebugViewPass;
         class SceneDrawListBuilder;
         struct SceneFrameState;
         class ScreenSpaceReflectionPass;
@@ -106,6 +108,8 @@ namespace Kite {
         Passes::RayTracedShadowPass* RayTracedShadowPass = nullptr;
         Passes::RayTracedReflectionPass* RayTracedReflectionPass = nullptr;
         Passes::RTDebugViewPass* RTDebugViewPass = nullptr;
+        Passes::MaterialDebugViewPass* MaterialDebugViewPass = nullptr;
+        const CustomProgramCache* CustomProgramCachePtr = nullptr;
         Passes::VisibilityBufferScenePass* VisibilityBufferScenePass = nullptr;
         Passes::DecalBufferPass* DecalBufferPass = nullptr;
         Passes::LightFunctionAtlasPass* LightFunctionAtlasPass = nullptr;

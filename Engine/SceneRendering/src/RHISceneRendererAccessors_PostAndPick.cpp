@@ -4,6 +4,7 @@
 #include "Passes/ClusterLightCullPass.hpp"
 #include "Passes/DecalBufferPass.hpp"
 #include "Passes/LightFunctionAtlasPass.hpp"
+#include "Passes/MaterialDebugViewPass.hpp"
 #include "Passes/VSMRenderPass.hpp"
 #include "Passes/VSMClusterCull.hpp"
 #include "Passes/VSMShadowRaster.hpp"
@@ -143,6 +144,10 @@ namespace Kite {
 
     LocalFogVolumeTelemetry RHISceneRenderer::GetLastLocalFogVolumeTelemetry() const {
         return m_FroxelFogPass ? m_FroxelFogPass->GetLastLocalFogVolumeTelemetry() : LocalFogVolumeTelemetry{};
+    }
+
+    MaterialDebugViewTelemetry RHISceneRenderer::GetLastMaterialDebugTelemetry() const {
+        return m_MaterialDebugViewPass ? m_MaterialDebugViewPass->GetLatestTelemetry() : MaterialDebugViewTelemetry{};
     }
 
     VSMRenderTelemetry RHISceneRenderer::GetVSMTelemetryForView(uint64_t viewKey) const {
