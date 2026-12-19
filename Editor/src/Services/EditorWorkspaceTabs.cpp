@@ -1156,7 +1156,7 @@ void EditorLayer::RenderWorkspaceTabBar(float yPos, float height) {
         if (displayTitle.size() > 24) {
             displayTitle = displayTitle.substr(0, 21) + "...";
         }
-        const float iconSize = 14.0f;
+        const float iconSize = Kite::EditorTheme::IconTab;
         const float textW = ImGui::CalcTextSize(displayTitle.c_str()).x;
         const float dirtyW = dirty ? ImGui::CalcTextSize("*").x + 3.0f : 0.0f;
         const float closeW = closable ? 20.0f : 0.0f;
@@ -1247,7 +1247,7 @@ void EditorLayer::RenderWorkspaceTabBar(float yPos, float height) {
         }
 
         ImGui::PopID();
-        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::SameLine(0.0f, Kite::EditorTheme::ChromeGap - 2.0f);
     };
 
     // Tab 0: Level / Scene Workspace
@@ -1307,7 +1307,7 @@ void EditorLayer::RenderWorkspaceTabBar(float yPos, float height) {
         Kite::EditorIconAtlas::Get().DrawCentered(
             draw,
             ImVec2(plusMin.x + plusSize.x * 0.5f, plusMin.y + plusSize.y * 0.5f),
-            14.0f, Kite::EditorIconId::Plus,
+            Kite::EditorTheme::IconTab, Kite::EditorIconId::Plus,
             Kite::EditorTheme::ToU32(plusHovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::TextSecondary));
     }
     if (ImGui::IsItemHovered()) {

@@ -554,7 +554,7 @@ void EditorLayer::RenderViewportHeaderBar() {
     const bool is2DMode = m_CameraController ? m_CameraController->Is2DMode() : false;
     const float padX = 8.0f;
     const float padY = 4.0f;
-    const float btnH = 22.0f;
+    const float btnH = Kite::EditorTheme::ViewportButtonH;
     const float pillH = btnH + 4.0f;
     const float prevLeftW = (m_ViewportHudLeftRect.z > m_ViewportHudLeftRect.x)
         ? (m_ViewportHudLeftRect.z - m_ViewportHudLeftRect.x)
@@ -597,7 +597,7 @@ void EditorLayer::RenderViewportHeaderBar() {
             }
 
             const float midY = (pMin.y + pMax.y) * 0.5f;
-            const float iconSize = 13.0f;
+            const float iconSize = Kite::EditorTheme::IconViewport;
             const ImVec2 textSz = (label && *label) ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
             const float chevW = hasChevron ? (ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN).x + 2.0f) : 0.0f;
             const float contentW = (optIcon ? (iconSize + (label && *label ? 4.0f : 0.0f)) : 0.0f) + textSz.x + chevW;
@@ -638,27 +638,27 @@ void EditorLayer::RenderViewportHeaderBar() {
             Kite::EditorWidgets::BeginSegmentedGroup(gizmoSplitter, ImVec2(2.0f, 2.0f));
             {
                 if (Kite::EditorWidgets::SegmentedIconButton("##HudToolSelect", Kite::EditorIconId::Select,
-                        m_GizmoType == -1 && !is2DMode, "Select Tool (Q)", ImVec2(24.0f, btnH))) {
+                        m_GizmoType == -1 && !is2DMode, "Select Tool (Q)", ImVec2(26.0f, btnH))) {
                     m_GizmoType = -1;
                 }
                 ImGui::SameLine();
                 if (Kite::EditorWidgets::SegmentedIconButton("##HudToolMove", Kite::EditorIconId::Move,
-                        m_GizmoType == ImGuizmo::OPERATION::TRANSLATE, "Move Tool (W)", ImVec2(24.0f, btnH))) {
+                        m_GizmoType == ImGuizmo::OPERATION::TRANSLATE, "Move Tool (W)", ImVec2(26.0f, btnH))) {
                     m_GizmoType = ImGuizmo::OPERATION::TRANSLATE;
                 }
                 ImGui::SameLine();
                 if (Kite::EditorWidgets::SegmentedIconButton("##HudToolRotate", Kite::EditorIconId::Rotate,
-                        m_GizmoType == ImGuizmo::OPERATION::ROTATE, "Rotate Tool (E)", ImVec2(24.0f, btnH))) {
+                        m_GizmoType == ImGuizmo::OPERATION::ROTATE, "Rotate Tool (E)", ImVec2(26.0f, btnH))) {
                     m_GizmoType = ImGuizmo::OPERATION::ROTATE;
                 }
                 ImGui::SameLine();
                 if (Kite::EditorWidgets::SegmentedIconButton("##HudToolScale", Kite::EditorIconId::Scale,
-                        m_GizmoType == ImGuizmo::OPERATION::SCALE, "Scale Tool (R)", ImVec2(24.0f, btnH))) {
+                        m_GizmoType == ImGuizmo::OPERATION::SCALE, "Scale Tool (R)", ImVec2(26.0f, btnH))) {
                     m_GizmoType = ImGuizmo::OPERATION::SCALE;
                 }
                 ImGui::SameLine();
                 if (Kite::EditorWidgets::SegmentedIconButton("##HudToolRect", Kite::EditorIconId::RectTool,
-                        is2DMode, "Rect Tool / 2D UI Edit Mode (T)", ImVec2(24.0f, btnH))) {
+                        is2DMode, "Rect Tool / 2D UI Edit Mode (T)", ImVec2(26.0f, btnH))) {
                     Set2DViewMode(!is2DMode);
                 }
             }

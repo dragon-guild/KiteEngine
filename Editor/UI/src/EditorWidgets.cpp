@@ -231,7 +231,10 @@ namespace Kite::EditorWidgets {
             ? *customIconTint
             : (active ? EditorTheme::AccentPrimaryHover
                       : (hovered ? EditorTheme::TextPrimary : EditorTheme::IconNeutral));
-        const float iconSize = std::min(size.x, size.y) * 0.72f;
+        // Leave a deliberate breathing ring around the glyph while using most of the
+        // compact button box. This keeps SVG icons readable at 100% DPI.
+        const float iconSize = std::min(EditorTheme::IconViewport,
+                                        std::min(size.x, size.y) * 0.76f);
         const ImVec2 center((pMin.x + pMax.x) * 0.5f, (pMin.y + pMax.y) * 0.5f);
         EditorIconAtlas::Get().DrawCentered(dl, center, iconSize, iconId, EditorTheme::ToU32(tintVec));
 
@@ -296,7 +299,7 @@ namespace Kite::EditorWidgets {
 
         const bool hasText = (buf[0] != '\0');
         const float iconPadL = 8.0f;
-        const float iconSize = 14.0f;
+        const float iconSize = EditorTheme::IconInline;
         const float clearBtnW = hasText ? 22.0f : 6.0f;
 
         const ImVec2 rectMin = pos;

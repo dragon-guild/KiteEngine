@@ -165,7 +165,7 @@ namespace Kite {
         ImGui::PushID(PathToUtf8(dirPath).c_str());
         const bool opened = ImGui::TreeNodeEx("##FolderNode", flags, "     %s", label.c_str());
 
-        const float iconSize = 14.0f;
+        const float iconSize = EditorTheme::IconInline;
         const float iconX = rowStart.x + ImGui::GetTreeNodeToLabelSpacing();
         const float iconY = rowStart.y + (ImGui::GetFrameHeight() - iconSize) * 0.5f;
         const EditorIconId folderIcon = (isSelected || opened) ? EditorIconId::FolderOpen : EditorIconId::Folder;
@@ -214,7 +214,7 @@ namespace Kite {
                              : (hovered ? EditorTheme::BorderStrong : EditorTheme::BorderSubtle);
             EditorWidgets::DrawElevatedSurface(dl, pMin, pMax, bg, 4.0f, false, true, &rim);
 
-            const float iconSz = 13.0f;
+            const float iconSz = EditorTheme::IconToolbar;
             const ImVec2 textSz = (label && *label) ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
             const float chevW = chevron ? (ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN).x + 2.0f) : 0.0f;
             const float totalW = iconSz + (label && *label ? 5.0f + textSz.x : 0.0f) + chevW;
@@ -243,7 +243,7 @@ namespace Kite {
                 m_ShowFolderTree, "Toggle Folder Tree Sidebar", {}, ImVec2(28.0f, btnH))) {
             m_ShowFolderTree = !m_ShowFolderTree;
         }
-        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SameLine(0.0f, EditorTheme::ChromeGap);
 
         if (DrawMatteBarBtn("##CBAddBtn", EditorIconId::Plus, EditorTheme::IconNeutral,
                             "Add", 66.0f, ImGui::IsPopupOpen("ProjectCreatePopup"), true)) {

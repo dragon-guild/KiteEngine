@@ -25,8 +25,8 @@ namespace {
                                bool enabled,
                                const char* tooltip,
                                float topY) {
-        constexpr float kBtnSize = 26.0f;
-        constexpr float kIconSize = 16.0f;
+        constexpr float kBtnSize = 28.0f;
+        constexpr float kIconSize = 17.0f;
         const ImVec2 cursor = ImGui::GetCursorScreenPos();
         const ImVec2 pMin(cursor.x, topY);
         const ImVec2 pMax(cursor.x + kBtnSize, topY + kBtnSize);
@@ -279,7 +279,7 @@ namespace {
 
 void EditorLayer::RenderToolbar(float yPos) {
     const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
-    const float toolbarHeight = 38.0f;
+    const float toolbarHeight = 40.0f;
 
     ImGui::SetNextWindowPos(ImVec2(mainViewport->WorkPos.x, yPos));
     ImGui::SetNextWindowSize(ImVec2(mainViewport->WorkSize.x, toolbarHeight));
@@ -294,7 +294,7 @@ void EditorLayer::RenderToolbar(float yPos) {
 
     m_HasStatusBarFpsAnchor = false;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 5.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 6.0f));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, Kite::EditorTheme::BgElevated);
 
     if (ImGui::Begin("##FixedTopToolbar", nullptr, toolbarFlags)) {
@@ -304,7 +304,7 @@ void EditorLayer::RenderToolbar(float yPos) {
         dl->AddLine(ImVec2(winMin.x, winMax.y - 1.0f), ImVec2(winMax.x, winMax.y - 1.0f),
                     Kite::EditorTheme::ToU32(Kite::EditorTheme::BorderSubtle));
 
-        const float btnH = 26.0f;
+        const float btnH = Kite::EditorTheme::ToolbarButtonH;
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
 
         auto DrawToolbarBtn = [&](const char* id,
@@ -335,7 +335,7 @@ void EditorLayer::RenderToolbar(float yPos) {
             }
             Kite::EditorWidgets::DrawElevatedSurface(dl, pMin, pMax, bg, 4.0f, false, true, &border);
 
-            const float iconSize = 14.0f;
+            const float iconSize = Kite::EditorTheme::IconToolbar;
             const float padL = 8.0f;
             const ImVec2 textSz = label ? ImGui::CalcTextSize(label) : ImVec2(0.0f, 0.0f);
             const float chevW = hasDropdownChevron ? ImGui::CalcTextSize(KITE_ICON_CHEVRON_DOWN).x + 4.0f : 0.0f;
@@ -369,7 +369,7 @@ void EditorLayer::RenderToolbar(float yPos) {
             ImGui::SetTooltip("Save active scene (Ctrl+S)");
         }
 
-        ImGui::SameLine(0.0f, 5.0f);
+        ImGui::SameLine(0.0f, Kite::EditorTheme::ChromeGap - 1.0f);
         if (DrawToolbarBtn("##ToolbarAddBtn", Kite::EditorIconId::Plus, Kite::EditorTheme::IconNeutral, "Add", 72.0f, false, nullptr, true)) {
             ImGui::OpenPopup("ToolbarAddEntityPopup");
         }
@@ -381,7 +381,7 @@ void EditorLayer::RenderToolbar(float yPos) {
             ImGui::EndPopup();
         }
 
-        ImGui::SameLine(0.0f, 5.0f);
+        ImGui::SameLine(0.0f, Kite::EditorTheme::ChromeGap - 1.0f);
         auto& scriptCompiler = Kite::ScriptCompiler::Get();
         const bool isCompilingScripts = scriptCompiler.IsCompiling();
         if (isCompilingScripts) {
@@ -881,7 +881,7 @@ void EditorLayer::RenderMainMenuBar() {
         }
 
         // --- Left Zone Part 2: Divider + 5 Monochrome SVG Quick-Action Buttons ---
-        const float iconTopY = winMin.y + (winSize.y - 26.0f) * 0.5f;
+        const float iconTopY = winMin.y + (winSize.y - 28.0f) * 0.5f;
         const float divLeftX = ImGui::GetCursorScreenPos().x + 4.0f;
         DrawMenuBarDivider(dl, divLeftX, midY);
         ImGui::SetCursorScreenPos(ImVec2(divLeftX + 8.0f, iconTopY));

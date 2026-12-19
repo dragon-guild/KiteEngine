@@ -56,6 +56,17 @@ namespace Kite {
         inline constexpr ImVec4 IconCollider    = ImVec4(0.494f, 0.800f, 0.671f, 1.00f); // #7ECCAB
         inline constexpr ImVec4 IconTrigger     = ImVec4(0.725f, 0.651f, 0.918f, 1.00f); // #B9A6EA
 
+        // Shared chrome metrics. Keeping icon boxes and gaps consistent gives the editor
+        // the compact, deliberate rhythm used by the Lucky Engine reference layout.
+        inline constexpr float IconToolbar       = 16.0f;
+        inline constexpr float IconViewport      = 16.0f;
+        inline constexpr float IconTab           = 15.0f;
+        inline constexpr float IconComponent     = 15.0f;
+        inline constexpr float IconInline        = 14.0f;
+        inline constexpr float ChromeGap         = 6.0f;
+        inline constexpr float ToolbarButtonH    = 28.0f;
+        inline constexpr float ViewportButtonH   = 24.0f;
+
         // Transport, compile, diagnostics (restrained saturation)
         inline constexpr ImVec4 PlayGreen       = ImVec4(0.231f, 0.651f, 0.431f, 1.00f); // #3BA66E
         inline constexpr ImVec4 PlayGreenSoft   = ImVec4(0.231f, 0.651f, 0.431f, 0.20f);

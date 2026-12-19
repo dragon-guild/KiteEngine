@@ -1062,8 +1062,8 @@ namespace Kite {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 colStart = ImGui::GetCursorScreenPos();
             const float availCompW = ImGui::GetContentRegionAvail().x;
-            const float compIconSize = 14.0f;
-            const float compGap = 3.0f;
+            const float compIconSize = EditorTheme::IconComponent;
+            const float compGap = 4.0f;
             const float colMidY = colStart.y + (ImGui::GetFrameHeight() - compIconSize) * 0.5f;
             float curCompX = colStart.x;
 
