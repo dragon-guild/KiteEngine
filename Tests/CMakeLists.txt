@@ -5394,3 +5394,31 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM53HeroGalleryTests_GPU PROPERTIES LABELS "m53;material;hero;gpu;validation" TIMEOUT 300)
+
+add_executable(KiteM53CombinedTimingAndSoakTests
+    src/Test_CombinedTimingAndSoak.cpp
+)
+target_link_libraries(KiteM53CombinedTimingAndSoakTests PRIVATE
+    Kite::Engine
+)
+target_compile_definitions(KiteM53CombinedTimingAndSoakTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53CombinedTimingAndSoakTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53CombinedTimingAndSoakTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53CombinedTimingAndSoakTests
+    COMMAND KiteM53CombinedTimingAndSoakTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53CombinedTimingAndSoakTests PROPERTIES LABELS "m53;material;soak;cpu" TIMEOUT 120)
+add_test(
+    NAME KiteM53CombinedTimingAndSoakTests_GPU
+    COMMAND KiteM53CombinedTimingAndSoakTests --gpu --warmup 8 --frames 32 --soak-frames 40
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53CombinedTimingAndSoakTests_GPU PROPERTIES LABELS "m53;material;soak;gpu;validation" TIMEOUT 300)

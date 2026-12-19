@@ -1,0 +1,47 @@
+{
+  "milestone": "M53",
+  "checkpoint": "S29",
+  "validation_enabled": false,
+  "backends": {
+    "d3d12": {
+      "warmup_frames": 120,
+      "measured_frames": 1000,
+      "soak_frames": 1000,
+      "cpu_p50_ms": 5.2305,
+      "cpu_p95_ms": 5.7155,
+      "gpu_p50_ms": 4.5343,
+      "gpu_p95_ms": 4.7452,
+      "baseline_gpu_p95_ms": 4.3622,
+      "regression_ratio": 1.0878,
+      "transient_aliasing_ratio": 1.3551,
+      "pso_after_warmup": 268,
+      "pso_after_soak": 268,
+      "phys_bytes_after_warmup": 720677888,
+      "phys_bytes_after_soak": 720677888,
+      "stale_handles": 0,
+      "capacity_exhaustions": 0,
+      "heaps_device_local": true,
+      "nri_errors": 0
+    },
+    "vulkan": {
+      "warmup_frames": 120,
+      "measured_frames": 1000,
+      "soak_frames": 1000,
+      "cpu_p50_ms": 4.4822,
+      "cpu_p95_ms": 4.9308,
+      "gpu_p50_ms": 4.4276,
+      "gpu_p95_ms": 4.6797,
+      "baseline_gpu_p95_ms": 4.3946,
+      "regression_ratio": 1.0649,
+      "transient_aliasing_ratio": 1.3614,
+      "pso_after_warmup": 268,
+      "pso_after_soak": 268,
+      "phys_bytes_after_warmup": 784503680,
+      "phys_bytes_after_soak": 784503680,
+      "stale_handles": 0,
+      "capacity_exhaustions": 0,
+      "heaps_device_local": true,
+      "nri_errors": 0
+    }
+  }
+}
