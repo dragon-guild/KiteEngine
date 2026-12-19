@@ -169,7 +169,7 @@ namespace Kite::EditorWidgets {
             dl->AddLine(
                 ImVec2(min.x + inset, min.y + 1.0f),
                 ImVec2(max.x - inset, min.y + 1.0f),
-                IM_COL32(0, 0, 0, 70), 1.0f);
+                EditorTheme::ToU32(EditorTheme::InnerShadowTop), 1.0f);
         }
         const ImU32 borderCol = active
             ? EditorTheme::ToU32(EditorTheme::AccentPrimary)
@@ -506,7 +506,7 @@ namespace Kite::EditorWidgets {
             ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::WithAlpha(pillColor, 0.85f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, pillColor);
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, EditorTheme::WithAlpha(pillColor, 0.72f));
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.96f, 0.96f, 0.96f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::TextOnAccent);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, ImGui::GetStyle().FramePadding.y));
 
             ImFont* bold = ImGuiLayer::GetBoldFont();

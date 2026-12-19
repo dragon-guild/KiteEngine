@@ -1,4 +1,5 @@
 #include <Kite/EditorTheme.hpp>
+#include <Kite/EditorWidgets.hpp>
 #include <imgui.h>
 
 #include <cmath>
@@ -73,6 +74,61 @@ int main() {
         Kite::EditorTheme::TextPrimary, Kite::EditorTheme::BgPanel);
     Check(primaryContrast >= 7.0f, "TextPrimary vs BgPanel contrast >= 7.0");
     std::printf("[INFO] TextPrimary/BgPanel contrast = %.2f:1\n", primaryContrast);
+
+    // Headless ImGui frame smoke test for shared EditorWidgets chrome primitives (M56-A0.2)
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(1280.0f, 720.0f);
+    io.DeltaTime = 1.0f / 60.0f;
+    unsigned char* fontPixels = nullptr;
+    int fontW = 0;
+    int fontH = 0;
+    io.Fonts->GetTexDataAsRGBA32(&fontPixels, &fontW, &fontH);
+    io.Fonts->SetTexID(static_cast<ImTextureID>(1));
+    Kite::EditorTheme::ApplyObsidianTheme(ImGui::GetStyle(), 1.0f, Kite::EditorTheme::EditorDensity::Comfortable);
+
+    ImGui::NewFrame();
+    if (ImGui::Begin("M56WidgetSmoke", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (Kite::EditorWidgets::BeginWorkspaceBar("##SmokeBar")) {
+            Kite::EditorWidgets::IconButtonOptions normalOpts{};
+            normalOpts.Tooltip = "Select Tool";
+            normalOpts.Shortcut = "Q";
+            normalOpts.AccessibleLabel = "Select";
+            (void)Kite::EditorWidgets::IconButton("##BtnSelect", Kite::EditorIconId::Select, normalOpts);
+
+            ImGui::SameLine();
+            Kite::EditorWidgets::IconButtonOptions activeOpts = normalOpts;
+            activeOpts.Active = true;
+            (void)Kite::EditorWidgets::IconButton("##BtnMove", Kite::EditorIconId::Move, activeOpts);
+
+            ImGui::SameLine();
+            Kite::EditorWidgets::IconButtonOptions disabledOpts = normalOpts;
+            disabledOpts.Disabled = true;
+            (void)Kite::EditorWidgets::IconButton("##BtnSave", Kite::EditorIconId::Save, disabledOpts);
+        }
+        Kite::EditorWidgets::EndWorkspaceBar();
+
+        const bool secOpen = Kite::EditorWidgets::SectionHeader(
+            "##SmokeSection", "Transform", true, Kite::EditorIconId::Transform, "3");
+        Check(secOpen, "SectionHeader returns defaultOpen=true");
+
+        (void)Kite::EditorWidgets::DrawValidationBadge(
+            "##ValInfo", Kite::EditorWidgets::ValidationSeverity::Info, "Info status message");
+        (void)Kite::EditorWidgets::DrawValidationBadge(
+            "##ValWarn", Kite::EditorWidgets::ValidationSeverity::Warning, "Warning status message", "Fix");
+        (void)Kite::EditorWidgets::DrawValidationBadge(
+            "##ValErr", Kite::EditorWidgets::ValidationSeverity::Error, "Error status message", "Retry");
+        (void)Kite::EditorWidgets::DrawValidationBadge(
+            "##ValOk", Kite::EditorWidgets::ValidationSeverity::Success, "Success status message");
+
+        ImGui::Button("HoverTarget");
+        Kite::EditorWidgets::TooltipIfHovered("Tooltip body", "Ctrl+K", true);
+
+        (void)Kite::EditorWidgets::DrawEmptyStateWithAction(
+            Kite::EditorIconId::Entity, "No Entity Selected", "Pick an entity to inspect properties.", "Create Entity");
+    }
+    ImGui::End();
+    ImGui::Render();
+    Check(ImGui::GetDrawData() != nullptr && ImGui::GetDrawData()->Valid, "ImGui draw data valid after shared widgets");
 
     ImGui::DestroyContext(ctx);
     if (g_Failures == 0) {

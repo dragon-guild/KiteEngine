@@ -165,4 +165,73 @@ namespace Kite::EditorWidgets {
      */
     bool AccentButton(const char* label, const ImVec4& accentColor, ImVec2 size = ImVec2(0.0f, 0.0f));
 
+    /**
+     * @brief Semantic diagnostic severity for inline validation badges.
+     */
+    enum class ValidationSeverity : uint8_t {
+        Info = 0,
+        Warning = 1,
+        Error = 2,
+        Success = 3
+    };
+
+    /**
+     * @brief Unified options for focusable, disabled-aware icon buttons.
+     */
+    struct IconButtonOptions {
+        bool Active = false;
+        bool Disabled = false;
+        const char* Tooltip = nullptr;
+        const char* Shortcut = nullptr;
+        const char* AccessibleLabel = nullptr;
+        ImVec2 Size = ImVec2(26.0f, 24.0f);
+        float IconSize = 0.0f;
+        const ImVec4* CustomTint = nullptr;
+    };
+
+    /**
+     * @brief Calm horizontal workspace bar container (top app bar, studio toolbar, viewport header).
+     *        Always pair with EndWorkspaceBar().
+     */
+    bool BeginWorkspaceBar(const char* id, float height = 0.0f);
+    void EndWorkspaceBar();
+
+    /**
+     * @brief Standardized icon button with hover/active/disabled states, keyboard focus ring,
+     *        and accessible tooltip/shortcut hint.
+     */
+    bool IconButton(const char* id, EditorIconId iconId, const IconButtonOptions& options = {});
+
+    /**
+     * @brief Collapsible section header using EditorTheme tokens with optional SVG icon and right badge.
+     */
+    bool SectionHeader(const char* id,
+                       const char* title,
+                       bool defaultOpen = true,
+                       EditorIconId iconId = EditorIconId::Count,
+                       const char* badgeText = nullptr);
+
+    /**
+     * @brief Inline semantic validation pill with optional clickable recovery action link.
+     *        Returns true when the action button is clicked.
+     */
+    bool DrawValidationBadge(const char* id,
+                             ValidationSeverity severity,
+                             const char* message,
+                             const char* actionLabel = nullptr);
+
+    /**
+     * @brief Standardized tooltip helper with delay, optional shortcut hint, and disabled-item support.
+     */
+    void TooltipIfHovered(const char* text, const char* shortcut = nullptr, bool allowWhenDisabled = true);
+
+    /**
+     * @brief Centered empty state with optional primary recovery/create action button.
+     *        Returns true when the action button is clicked.
+     */
+    bool DrawEmptyStateWithAction(EditorIconId iconId,
+                                  const char* title,
+                                  const char* subtitle,
+                                  const char* actionLabel);
+
 } // namespace Kite::EditorWidgets

@@ -10,6 +10,7 @@ add_library(KiteEditorUI STATIC
     src/EditorTheme.cpp
     src/EditorIconAtlas.cpp
     src/EditorWidgets.cpp
+    src/EditorWidgets_Chrome.cpp
     src/EditorAssetSpawnHelper.cpp
     src/PerformanceOverlayWidget.cpp
     src/ProfilerPanel.cpp
