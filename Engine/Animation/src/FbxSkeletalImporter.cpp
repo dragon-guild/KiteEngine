@@ -334,6 +334,8 @@ bool SkeletalMeshImporter::LoadFBX(const std::filesystem::path& path, SkeletalMe
         }
     }
     for (size_t i=0;i<vertices.size();++i) {
+        vertices[i].JointIndices = glm::uvec4(0u);
+        vertices[i].JointWeights = glm::vec4(0.0f);
         auto& weights = influences[i]; std::stable_sort(weights.begin(),weights.end(),[](const auto& a,const auto& b) { return a.second>b.second; });
         for (size_t w=0;w<std::min<size_t>(4,weights.size());++w) {
             vertices[i].AddBoneData(oldToNew[static_cast<size_t>(weights[w].first)], weights[w].second);

@@ -44,7 +44,7 @@ namespace Kite {
         glm::vec2 TexCoord{ 0.0f };
         glm::vec4 Color{ 1.0f };
         glm::uvec4 JointIndices{ 0u };
-        glm::vec4 JointWeights{ 1.0f, 0.0f, 0.0f, 0.0f };
+        glm::vec4 JointWeights{ 0.0f, 0.0f, 0.0f, 0.0f };
         glm::vec2 TexCoord1{ 0.0f };
         uint32_t MorphVertexIndexOrAux = 0u;
 

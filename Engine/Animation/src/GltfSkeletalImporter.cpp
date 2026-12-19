@@ -406,6 +406,8 @@ bool SkeletalMeshImporter::LoadGLTF(const std::filesystem::path& path, SkeletalM
                     influences[int(ids[i])] += values[i];
                 }
             }
+            vertex.JointIndices = glm::uvec4(0u);
+            vertex.JointWeights = glm::vec4(0.0f);
             std::vector<std::pair<int,float>> sorted(influences.begin(), influences.end());
             std::sort(sorted.begin(), sorted.end(), [](auto a, auto b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
             for (size_t i = 0; i < std::min(size_t(4), sorted.size()); ++i) vertex.AddBoneData(oldToNew[static_cast<size_t>(sorted[i].first)], sorted[i].second);

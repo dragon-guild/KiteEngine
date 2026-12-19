@@ -667,6 +667,50 @@ namespace {
         return ok;
     }
 
+    bool TestSkeletalVertexDefaultWeightsAndAddBoneData() {
+        using namespace Kite;
+        bool ok = true;
+
+        // 1. Default-constructed SkeletalVertexUnpacked must start with zero weights
+        //    so AddBoneData does not retain a phantom bone-0 weight.
+        SkeletalVertexUnpacked v2{};
+        v2.AddBoneData(3, 0.6f);
+        v2.AddBoneData(7, 0.4f);
+        v2.NormalizeWeights(0);
+        ok &= Check(v2.JointIndices == glm::uvec4(3u, 7u, 0u, 0u),
+                    "AddBoneData(3, 0.6) + AddBoneData(7, 0.4) must yield JointIndices {3, 7, 0, 0}");
+        ok &= Check(std::abs(v2.JointWeights.x - 0.6f) < 1e-5f &&
+                    std::abs(v2.JointWeights.y - 0.4f) < 1e-5f &&
+                    v2.JointWeights.z == 0.0f &&
+                    v2.JointWeights.w == 0.0f,
+                    "AddBoneData(3, 0.6) + AddBoneData(7, 0.4) must yield JointWeights {0.6, 0.4, 0, 0}");
+
+        // 2. Four distinct non-zero bones must all be preserved without bone-0 contamination.
+        SkeletalVertexUnpacked v4{};
+        v4.AddBoneData(3, 0.4f);
+        v4.AddBoneData(7, 0.3f);
+        v4.AddBoneData(12, 0.2f);
+        v4.AddBoneData(19, 0.1f);
+        v4.NormalizeWeights(0);
+        ok &= Check(v4.JointIndices == glm::uvec4(3u, 7u, 12u, 19u),
+                    "Four non-zero AddBoneData calls must preserve all 4 joint indices");
+        ok &= Check(std::abs(v4.JointWeights.x - 0.4f) < 1e-5f &&
+                    std::abs(v4.JointWeights.y - 0.3f) < 1e-5f &&
+                    std::abs(v4.JointWeights.z - 0.2f) < 1e-5f &&
+                    std::abs(v4.JointWeights.w - 0.1f) < 1e-5f,
+                    "Four non-zero AddBoneData calls must preserve all 4 weights");
+
+        // 3. Untouched SkeletalVertexUnpacked passed to FromUnpacked must still fall back to (0, 255).
+        const SkeletalVertex packedFallback = SkeletalVertex::FromUnpacked(SkeletalVertexUnpacked{});
+        ok &= Check(packedFallback.JointIndices[0] == 0u &&
+                    packedFallback.JointWeights[0] == 255u &&
+                    packedFallback.JointWeights[1] == 0u &&
+                    packedFallback.JointWeights[2] == 0u &&
+                    packedFallback.JointWeights[3] == 0u,
+                    "Untouched SkeletalVertexUnpacked packed via FromUnpacked must fall back to (0, 255)");
+        return ok;
+    }
+
 } // namespace
 
 int main() {
@@ -674,6 +718,7 @@ int main() {
     allPassed &= TestKTDCAnimationCompressionAndTelemetry();
     allPassed &= TestAnimationClipCookerAndStrictVFSLoader();
     allPassed &= Test48BVertexPackingAndSkelGeomV4Upgrade();
+    allPassed &= TestSkeletalVertexDefaultWeightsAndAddBoneData();
     allPassed &= VerifyBackendShadersAndSkinningPSNR(Kite::RHI::RHIType::Direct3D12);
     allPassed &= VerifyBackendShadersAndSkinningPSNR(Kite::RHI::RHIType::Vulkan);
 
