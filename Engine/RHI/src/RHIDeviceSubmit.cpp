@@ -157,7 +157,7 @@ namespace Kite::RHI {
 
     bool RHIDevice::PrepareCrossQueueSubmitHandoff(RHIQueueType qType, const nri::QueueSubmitDesc& desc) {
         if (m_CrossQueueSyncMode != RHICrossQueueSyncMode::HostGuardedComputeToGraphicsHandoff ||
-            qType != RHIQueueType::Graphics ||
+            (qType != RHIQueueType::Graphics && qType != RHIQueueType::AsyncCompute) ||
             desc.commandBufferNum == 0 ||
             desc.waitFenceNum == 0 ||
             !desc.waitFences ||
@@ -166,46 +166,49 @@ namespace Kite::RHI {
         }
 
         // D3D12 cross-queue hardening: on NVIDIA RTX 3070 driver 32.0.16.1088 without the Debug Layer,
-        // Graphics ExecuteCommandLists can synchronously transition GetDeviceRemovedReason() to
+        // ExecuteCommandLists can synchronously transition GetDeviceRemovedReason() to
         // DXGI_ERROR_DEVICE_REMOVED (0x887A0005) when submitting a command list that waits on an
-        // unsignaled AsyncCompute timeline fence. All dependencies of the compute batch are already
-        // submitted, so host-waiting here is deadlock-free and preserves full AsyncCompute overlap
-        // with independent Graphics batches while keeping GPU waitFences intact for ordering/validation.
-        auto& compTimeline = m_QueueTimelines[QueueIndex(RHIQueueType::AsyncCompute)];
-        auto& gfxTimeline = m_QueueTimelines[QueueIndex(RHIQueueType::Graphics)];
-        if (!compTimeline.Fence || compTimeline.Queue == m_GraphicsQueue || compTimeline.Fence == gfxTimeline.Fence) {
+        // unsignaled timeline fence from the peer queue (Graphics <-> AsyncCompute). All dependencies
+        // of the waited batch are already submitted, so host-waiting here is deadlock-free and keeps
+        // GPU waitFences intact for ordering/validation.
+        const RHIQueueType peerType = (qType == RHIQueueType::Graphics)
+            ? RHIQueueType::AsyncCompute
+            : RHIQueueType::Graphics;
+        auto& peerTimeline = m_QueueTimelines[QueueIndex(peerType)];
+        auto& selfTimeline = m_QueueTimelines[QueueIndex(qType)];
+        if (!peerTimeline.Fence || peerTimeline.Queue == selfTimeline.Queue || peerTimeline.Fence == selfTimeline.Fence) {
             return true;
         }
 
-        uint64_t requiredCompWait = 0;
+        uint64_t requiredPeerWait = 0;
         for (uint32_t i = 0; i < desc.waitFenceNum; ++i) {
             const auto& w = desc.waitFences[i];
-            if (w.fence == compTimeline.Fence && w.value > requiredCompWait && w.value <= compTimeline.SubmittedValue) {
-                requiredCompWait = w.value;
+            if (w.fence == peerTimeline.Fence && w.value > requiredPeerWait && w.value <= peerTimeline.SubmittedValue) {
+                requiredPeerWait = w.value;
             }
         }
-        if (requiredCompWait == 0) {
+        if (requiredPeerWait == 0) {
             return true;
         }
 
-        const uint64_t completedComp = m_NRI.Core.GetFenceValue(*compTimeline.Fence);
-        if (completedComp == UINT64_MAX) {
-            return ObserveResult(nri::Result::DEVICE_LOST, "QueueSubmit", "AsyncCompute fence lost");
+        const uint64_t completedPeer = m_NRI.Core.GetFenceValue(*peerTimeline.Fence);
+        if (completedPeer == UINT64_MAX) {
+            return ObserveResult(nri::Result::DEVICE_LOST, "QueueSubmit", "Cross-queue peer fence lost");
         }
-        if (completedComp >= requiredCompWait) {
-            if (completedComp > compTimeline.CompletedValue) {
-                compTimeline.CompletedValue = completedComp;
+        if (completedPeer >= requiredPeerWait) {
+            if (completedPeer > peerTimeline.CompletedValue) {
+                peerTimeline.CompletedValue = completedPeer;
             }
             ++m_CrossQueueSyncTelemetry.HostGuardedHandoffAlreadyComplete;
             return true;
         }
 
         const auto t0 = std::chrono::steady_clock::now();
-        if (!WaitForFence(compTimeline.Fence, requiredCompWait, 5000u)) {
+        if (!WaitForFence(peerTimeline.Fence, requiredPeerWait, 5000u)) {
             return false;
         }
-        if (requiredCompWait > compTimeline.CompletedValue) {
-            compTimeline.CompletedValue = requiredCompWait;
+        if (requiredPeerWait > peerTimeline.CompletedValue) {
+            peerTimeline.CompletedValue = requiredPeerWait;
         }
         ++m_CrossQueueSyncTelemetry.HostGuardedHandoffWaits;
         m_CrossQueueSyncTelemetry.TotalHostWaitMicroseconds += static_cast<uint64_t>(

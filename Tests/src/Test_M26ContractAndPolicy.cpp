@@ -355,6 +355,7 @@ namespace {
         settings.EnableShadows = false;
         settings.EnableSkybox = false;
         settings.EnableGTAO = false;
+        settings.EnableContactShadows = false;
         settings.EnableSSR = false;
         settings.EnableBloom = false;
         settings.EnableTAA = false;
