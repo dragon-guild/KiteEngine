@@ -161,6 +161,11 @@ namespace Kite::EditorWidgets {
     void ToolbarSeparator(float height = 18.0f);
 
     /**
+     * @brief Subtle 1px hairline vertical divider centered inside a segmented capsule.
+     */
+    void SegmentedDivider(float height = 14.0f);
+
+    /**
      * @brief Helper to render a subdued tinted accent button cleanly.
      */
     bool AccentButton(const char* label, const ImVec4& accentColor, ImVec2 size = ImVec2(0.0f, 0.0f));

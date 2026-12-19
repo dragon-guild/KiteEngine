@@ -140,30 +140,17 @@ namespace Kite::EditorWidgets {
         if (!dl) return;
         if (drawShadow) {
             dl->AddRectFilled(
-                ImVec2(min.x + 0.5f, min.y + 1.5f),
-                ImVec2(max.x + 0.5f, max.y + 2.5f),
-                EditorTheme::ToU32(EditorTheme::ShadowDrop, 0.85f), rounding);
-            dl->AddRectFilled(
                 ImVec2(min.x, min.y + 1.0f),
-                ImVec2(max.x, max.y + 1.5f),
-                EditorTheme::ToU32(EditorTheme::ShadowDrop, 0.55f), rounding);
+                ImVec2(max.x, max.y + 2.0f),
+                EditorTheme::ToU32(EditorTheme::ShadowDrop, 0.48f), rounding);
         }
         dl->AddRectFilled(min, max, EditorTheme::ToU32(bg), rounding);
         if (drawTopHighlight && (max.x - min.x) > 8.0f && (max.y - min.y) > 6.0f) {
-            const float midY = std::floor((min.y + max.y) * 0.5f);
-            dl->AddRectFilled(min, ImVec2(max.x, midY),
-                              EditorTheme::ToU32(EditorTheme::TopSheen), rounding, ImDrawFlags_RoundCornersTop);
-            dl->AddRectFilled(ImVec2(min.x, midY), max,
-                              EditorTheme::ToU32(EditorTheme::BottomShade), rounding, ImDrawFlags_RoundCornersBottom);
             const float inset = std::min(rounding, 3.0f);
             dl->AddLine(
                 ImVec2(min.x + inset, min.y + 1.0f),
                 ImVec2(max.x - inset, min.y + 1.0f),
                 EditorTheme::ToU32(EditorTheme::HighlightTop), 1.0f);
-            dl->AddLine(
-                ImVec2(min.x + inset, max.y - 1.0f),
-                ImVec2(max.x - inset, max.y - 1.0f),
-                EditorTheme::ToU32(EditorTheme::BevelBottom), 1.0f);
         }
         const ImVec4 borderCol = borderOverride ? *borderOverride : EditorTheme::BorderSubtle;
         dl->AddRect(min, max, EditorTheme::ToU32(borderCol), rounding, 0, 1.0f);
@@ -196,7 +183,15 @@ namespace Kite::EditorWidgets {
         splitter.SetCurrentChannel(dl, 1);
         ImGui::BeginGroup();
         const ImVec2 pos = ImGui::GetCursorScreenPos();
-        ImGui::SetCursorScreenPos(ImVec2(pos.x + padding.x, pos.y + padding.y));
+        const ImVec2 innerPos(std::floor(pos.x + padding.x), std::floor(pos.y + padding.y));
+        ImGui::SetCursorScreenPos(innerPos);
+        // Reset outer SameLine state so the first item inside the group defines the inner line baseline
+        // instead of inheriting the outer CursorPosPrevLine.y (which lacks padding.y and causes a vertical jump).
+        if (ImGuiWindow* win = ImGui::GetCurrentWindow()) {
+            win->DC.IsSameLine = false;
+            win->DC.CursorPosPrevLine = innerPos;
+            win->DC.CurrLineTextBaseOffset = 0.0f;
+        }
         ImGui::BeginGroup();
     }
 
@@ -204,8 +199,8 @@ namespace Kite::EditorWidgets {
         ImGui::EndGroup();
         const ImVec2 contentMin = ImGui::GetItemRectMin();
         const ImVec2 contentMax = ImGui::GetItemRectMax();
-        const ImVec2 pillMin(contentMin.x - padding.x, contentMin.y - padding.y);
-        const ImVec2 pillMax(contentMax.x + padding.x, contentMax.y + padding.y);
+        const ImVec2 pillMin(std::floor(contentMin.x - padding.x), std::floor(contentMin.y - padding.y));
+        const ImVec2 pillMax(std::floor(contentMax.x + padding.x), std::floor(contentMax.y + padding.y));
 
         ImGui::SetCursorScreenPos(pillMax);
         ImGui::Dummy(ImVec2(0.0f, 0.0f));
@@ -213,14 +208,7 @@ namespace Kite::EditorWidgets {
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
         splitter.SetCurrentChannel(dl, 0);
-        DrawRecessedWell(dl, pillMin, pillMax, rounding, false, false);
-        if ((pillMax.x - pillMin.x) > 12.0f) {
-            const float inset = std::min(rounding, 3.0f);
-            dl->AddLine(
-                ImVec2(pillMin.x + inset, pillMax.y + 0.5f),
-                ImVec2(pillMax.x - inset, pillMax.y + 0.5f),
-                EditorTheme::ToU32(EditorTheme::RimCatchLight), 1.0f);
-        }
+        DrawElevatedSurface(dl, pillMin, pillMax, EditorTheme::BgElevated, rounding, true, true, &EditorTheme::BorderSubtle);
         splitter.Merge(dl);
     }
 
@@ -231,35 +219,38 @@ namespace Kite::EditorWidgets {
                              ImVec2 size,
                              const ImVec4* customIconTint) {
         ImGui::PushID(id);
-        const ImVec2 pMin = ImGui::GetCursorScreenPos();
-        const ImVec2 pMax(pMin.x + size.x, pMin.y + size.y);
+        const ImVec2 rawMin = ImGui::GetCursorScreenPos();
+        const ImVec2 pMin(std::floor(rawMin.x), std::floor(rawMin.y));
+        const ImVec2 pMax(pMin.x + std::floor(size.x), pMin.y + std::floor(size.y));
         const bool clicked = ImGui::InvisibleButton("##seg_btn", size);
         const bool hovered = ImGui::IsItemHovered();
         const bool held = ImGui::IsItemActive();
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        const ImVec4 bg = active
-            ? (held ? EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.38f)
-                    : (hovered ? EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.32f)
-                               : EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.24f)))
-            : (held ? EditorTheme::BgActive : (hovered ? EditorTheme::BgHover : EditorTheme::BgElevated));
-        const ImVec4 border = active ? EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.85f) : EditorTheme::BorderStrong;
-        DrawElevatedSurface(dl, pMin, pMax, bg, EditorTheme::RoundingMd, !held, !held, &border);
+        if (active) {
+            const ImVec4 bg = held ? EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.34f)
+                                   : (hovered ? EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.28f)
+                                              : EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.22f));
+            const ImVec4 border = EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.72f);
+            DrawElevatedSurface(dl, pMin, pMax, bg, 3.5f, false, true, &border);
+        } else if (held) {
+            dl->AddRectFilled(pMin, pMax, EditorTheme::ToU32(EditorTheme::BgActive), 3.5f);
+        } else if (hovered) {
+            dl->AddRectFilled(pMin, pMax, EditorTheme::ToU32(EditorTheme::BgHover), 3.5f);
+            if ((pMax.x - pMin.x) > 8.0f) {
+                dl->AddLine(ImVec2(pMin.x + 3.0f, pMin.y + 1.0f), ImVec2(pMax.x - 3.0f, pMin.y + 1.0f),
+                            EditorTheme::ToU32(EditorTheme::HighlightTop), 1.0f);
+            }
+        }
 
         const ImVec4 tintVec = customIconTint
             ? *customIconTint
             : (active ? EditorTheme::AccentPrimaryHover
                       : (hovered ? EditorTheme::TextPrimary : EditorTheme::IconNeutral));
-        // Leave a deliberate breathing ring around the glyph while using most of the
-        // compact button box. This keeps SVG icons crisp on both 1080p and 2K displays.
         const float iconSize = std::min(EditorTheme::IconViewport,
-                                        std::floor(std::min(size.x, size.y) * 0.72f));
+                                        std::floor(std::min(size.x, size.y) * 0.66f));
         const ImVec2 center((pMin.x + pMax.x) * 0.5f, (pMin.y + pMax.y) * 0.5f);
-        const float yShift = held ? 0.5f : 0.0f;
-        EditorIconAtlas::Get().DrawCentered(dl, ImVec2(center.x, center.y + 1.0f), iconSize, iconId,
-                                            EditorTheme::ToU32(EditorTheme::ShadowIcon, tintVec.w));
-        EditorIconAtlas::Get().DrawCentered(dl, ImVec2(center.x, center.y + yShift), iconSize, iconId,
-                                            EditorTheme::ToU32(tintVec));
+        EditorIconAtlas::Get().DrawCentered(dl, center, iconSize, iconId, EditorTheme::ToU32(tintVec));
 
         if (tooltip && *tooltip && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
             ImGui::SetTooltip("%s", tooltip);
@@ -833,6 +824,19 @@ namespace Kite::EditorWidgets {
             ImVec2(pos.x + 2.5f, top),
             ImVec2(pos.x + 2.5f, top + h),
             EditorTheme::ToU32(EditorTheme::BorderStrong), 1.0f);
+    }
+
+    void SegmentedDivider(float height) {
+        const float btnH = EditorTheme::ViewportButtonH;
+        const float h = std::min(height, btnH - 6.0f);
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(1.0f, btnH));
+        const float x = std::floor(pos.x) + 0.5f;
+        const float y0 = std::floor(pos.y + (btnH - h) * 0.5f);
+        ImGui::GetWindowDrawList()->AddLine(
+            ImVec2(x, y0),
+            ImVec2(x, y0 + h),
+            EditorTheme::ToU32(EditorTheme::BorderStrong, 0.55f), 1.0f);
     }
 
     bool AccentButton(const char* label, const ImVec4& accentColor, ImVec2 size) {

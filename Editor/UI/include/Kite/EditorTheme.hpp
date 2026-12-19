@@ -53,16 +53,11 @@ namespace Kite {
         inline constexpr ImVec4 TextOnAccent        = ImVec4(0.960f, 0.960f, 0.960f, 1.00f);
 
         // Hairline borders, bevel highlights & drop shadows
-        inline constexpr ImVec4 BorderSubtle    = ImVec4(0.173f, 0.173f, 0.173f, 1.00f); // #2C2C2C
-        inline constexpr ImVec4 BorderStrong    = ImVec4(0.255f, 0.255f, 0.255f, 1.00f); // #414141
+        inline constexpr ImVec4 BorderSubtle    = ImVec4(0.168f, 0.168f, 0.168f, 1.00f); // #2B2B2B
+        inline constexpr ImVec4 BorderStrong    = ImVec4(0.231f, 0.231f, 0.231f, 1.00f); // #3B3B3B
         inline constexpr ImVec4 BorderHud       = ImVec4(1.000f, 1.000f, 1.000f, 0.08f); // Subtle glass rim
-        inline constexpr ImVec4 HighlightTop    = ImVec4(1.000f, 1.000f, 1.000f, 0.115f);// Micro-bevel top edge highlight
-        inline constexpr ImVec4 BevelBottom     = ImVec4(0.000f, 0.000f, 0.000f, 0.48f); // Inner dark lower bevel
+        inline constexpr ImVec4 HighlightTop    = ImVec4(1.000f, 1.000f, 1.000f, 0.065f);// Micro-bevel top edge highlight
         inline constexpr ImVec4 ShadowDrop      = ImVec4(0.000f, 0.000f, 0.000f, 0.52f); // Soft drop shadow
-        inline constexpr ImVec4 ShadowIcon      = ImVec4(0.000f, 0.000f, 0.000f, 0.65f); // Crisp icon relief shadow
-        inline constexpr ImVec4 TopSheen        = ImVec4(1.000f, 1.000f, 1.000f, 0.045f);// Keycap upper sculptural sheen
-        inline constexpr ImVec4 BottomShade     = ImVec4(0.000f, 0.000f, 0.000f, 0.14f); // Keycap lower sculptural shade
-        inline constexpr ImVec4 RimCatchLight   = ImVec4(1.000f, 1.000f, 1.000f, 0.06f); // Recessed tray bottom rim catch-light
         inline constexpr ImVec4 SeparatorLine   = ImVec4(0.133f, 0.133f, 0.133f, 1.00f); // #222222
 
         // Typography hierarchy
@@ -85,25 +80,24 @@ namespace Kite {
         inline constexpr ImVec4 AccentBlueDim   = AccentPrimaryDim;
 
         // Semantic icon tints
-        inline constexpr ImVec4 IconNeutral     = ImVec4(0.875f, 0.875f, 0.875f, 1.00f); // #DFDFDF
+        inline constexpr ImVec4 IconNeutral     = ImVec4(0.863f, 0.863f, 0.863f, 1.00f); // #DCDCDC
         inline constexpr ImVec4 IconMuted       = ImVec4(0.478f, 0.478f, 0.478f, 1.00f); // #7A7A7A
         inline constexpr ImVec4 IconDisabled    = ImVec4(0.340f, 0.340f, 0.340f, 0.55f); // Disabled icon tint
         inline constexpr ImVec4 IconLight       = ImVec4(0.890f, 0.725f, 0.467f, 1.00f); // #E3B977
         inline constexpr ImVec4 IconCollider    = ImVec4(0.494f, 0.800f, 0.671f, 1.00f); // #7ECCAB
         inline constexpr ImVec4 IconTrigger     = ImVec4(0.725f, 0.651f, 0.918f, 1.00f); // #B9A6EA
 
-        // Shared chrome metrics. Keeping icon boxes and gaps consistent gives the editor
-        // the compact, deliberate rhythm used by the Lucky Engine reference layout.
-        inline constexpr float IconToolbar       = 18.0f;
-        inline constexpr float IconViewport      = 19.0f;
-        inline constexpr float IconTab           = 17.0f;
-        inline constexpr float IconComponent     = 17.0f;
-        inline constexpr float IconInline        = 16.0f;
+        // Shared chrome metrics tuned to UE5/Unity 6 matte proportions.
+        inline constexpr float IconToolbar       = 16.0f;
+        inline constexpr float IconViewport      = 17.0f;
+        inline constexpr float IconTab           = 15.0f;
+        inline constexpr float IconComponent     = 16.0f;
+        inline constexpr float IconInline        = 15.0f;
         inline constexpr float ChromeGap         = 6.0f;
-        inline constexpr float ToolbarButtonH    = 30.0f;
-        inline constexpr float ViewportButtonH   = 28.0f;
-        inline constexpr float ToolbarH          = 44.0f;
-        inline constexpr float IconSlot          = 21.0f;
+        inline constexpr float ToolbarButtonH    = 28.0f;
+        inline constexpr float ViewportButtonH   = 26.0f;
+        inline constexpr float ToolbarH          = 40.0f;
+        inline constexpr float IconSlot          = 19.0f;
         inline constexpr float WorkspaceBarH     = 34.0f;
         inline constexpr float ActivityRailW     = 42.0f;
         inline constexpr float StatusBarH        = 24.0f;

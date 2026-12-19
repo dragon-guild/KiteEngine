@@ -714,7 +714,7 @@ using namespace Kite::AnimationStudioInternal;
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
         if (m_Mode == AnimationStudioMode::Clip && availH >= 320.0f) {
-            constexpr float kCollapsedDrawerH = 32.0f;
+            constexpr float kCollapsedDrawerH = 30.0f;
             if (!m_ShowClipBottomDrawer) {
                 const float topH = std::max(150.0f, availH - kCollapsedDrawerH - 4.0f);
                 if (m_ShowStudioInspectorPane) {
@@ -774,15 +774,15 @@ using namespace Kite::AnimationStudioInternal;
 
             const ImVec2 timelinePos = ImGui::GetCursorScreenPos();
             const float timelineW = ImGui::GetContentRegionAvail().x;
-            constexpr float kHeaderH = 36.0f;
+            constexpr float kHeaderH = 34.0f;
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
             ImGui::BeginChild("##AnimClipTimelineContainer", ImVec2(timelineW, bottomH), false,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
             DrawStudioPaneShell(ImGui::GetWindowDrawList(), timelinePos,
                                 ImVec2(timelinePos.x + timelineW, timelinePos.y + bottomH), kHeaderH);
             {
-                // Clean 36px timeline header bar
-                ImGui::SetCursorPos(ImVec2(8.0f, 3.0f));
+                // Clean 34px timeline header bar
+                ImGui::SetCursorPos(ImVec2(8.0f, 2.0f));
                 int sub = static_cast<int>(m_ClipSubView);
                 static const StudioTabItem kTimelineTabs[] = {
                     { "Split",      KITE_ICON_COLUMNS, false },
