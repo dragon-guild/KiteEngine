@@ -38,86 +38,78 @@
 namespace Kite {
 
     namespace {
-        struct IconMeta {
-            EditorIconId Id;
-            const char* Filename;
-            ImVec4 SemanticColor;
+        constexpr EditorIconMetadata kFallbackMeta = {
+            EditorIconId::Count, "", "", "Unknown", "", EditorTheme::IconNeutral, EditorTheme::IconTab
         };
 
-        // Neutral, Warm Gold (Lights/Anim/VFX), Sage Mint (Colliders/Material/Decal), Soft Lavender (Triggers/Joints/Audio/UI)
-        constexpr ImVec4 kNeutralCol  = EditorTheme::IconNeutral;
-        constexpr ImVec4 kGoldCol     = EditorTheme::IconLight;
-        constexpr ImVec4 kSageCol     = EditorTheme::IconCollider;
-        constexpr ImVec4 kLavenderCol = EditorTheme::IconTrigger;
+        constexpr EditorIconMetadata kIconTable[] = {
+            { EditorIconId::Select,           "select",           "select.svg",           "Select",           "Select Tool",              EditorTheme::IconNeutral,  EditorTheme::IconViewport },
+            { EditorIconId::Move,             "move",             "move.svg",             "Move",             "Move Tool",                EditorTheme::IconNeutral,  EditorTheme::IconViewport },
+            { EditorIconId::Rotate,           "rotate",           "rotate.svg",           "Rotate",           "Rotate Tool",              EditorTheme::IconNeutral,  EditorTheme::IconViewport },
+            { EditorIconId::Scale,            "scale",            "scale.svg",            "Scale",            "Scale Tool",               EditorTheme::IconNeutral,  EditorTheme::IconViewport },
+            { EditorIconId::Transform,        "transform",        "transform.svg",        "Transform",        "Transform",                EditorTheme::IconNeutral,  EditorTheme::IconComponent },
+            { EditorIconId::Space,            "space",            "space.svg",            "Space",            "Toggle World/Local Space", EditorTheme::IconNeutral,  EditorTheme::IconViewport },
+            { EditorIconId::Layout,           "layout",           "layout.svg",           "Layout",           "Workspace Layout",         EditorTheme::IconNeutral,  EditorTheme::IconToolbar },
 
-        constexpr IconMeta kIconTable[] = {
-            { EditorIconId::Select,           "select.svg",           kNeutralCol },
-            { EditorIconId::Move,             "move.svg",             kNeutralCol },
-            { EditorIconId::Rotate,           "rotate.svg",           kNeutralCol },
-            { EditorIconId::Scale,            "scale.svg",            kNeutralCol },
-            { EditorIconId::Transform,        "transform.svg",        kNeutralCol },
-            { EditorIconId::Space,            "space.svg",            kNeutralCol },
-            { EditorIconId::Layout,           "layout.svg",           kNeutralCol },
+            { EditorIconId::SkyLight,         "sky-light",        "sky-light.svg",        "Sky Light",        "Sky Light / Atmosphere",   EditorTheme::IconLight,    EditorTheme::IconComponent },
+            { EditorIconId::PointLight,       "point-light",      "point-light.svg",      "Point Light",      "Point Light",              EditorTheme::IconLight,    EditorTheme::IconComponent },
+            { EditorIconId::SpotLight,        "spot-light",       "spot-light.svg",       "Spot Light",       "Spot Light",               EditorTheme::IconLight,    EditorTheme::IconComponent },
+            { EditorIconId::Controller,       "controller",       "controller.svg",       "Controller",       "Character Controller",     EditorTheme::IconNeutral,  EditorTheme::IconComponent },
+            { EditorIconId::Script,           "script",           "script.svg",           "Script",           "Script Component",         EditorTheme::IconNeutral,  EditorTheme::IconComponent },
+            { EditorIconId::Camera,           "camera",           "camera.svg",           "Camera",           "Camera",                   EditorTheme::IconNeutral,  EditorTheme::IconComponent },
+            { EditorIconId::Mesh,             "mesh",             "mesh.svg",             "Mesh",             "Static Mesh",              EditorTheme::IconNeutral,  EditorTheme::IconComponent },
+            { EditorIconId::BoxCollider,      "box-collider",     "box-collider.svg",     "Box Collider",     "Box Collider",             EditorTheme::IconCollider, EditorTheme::IconComponent },
+            { EditorIconId::SphereCollider,   "sphere-collider",  "sphere-collider.svg",  "Sphere Collider",  "Sphere Collider",          EditorTheme::IconCollider, EditorTheme::IconComponent },
+            { EditorIconId::Trigger,          "trigger",          "trigger.svg",          "Trigger",          "Trigger Volume",           EditorTheme::IconTrigger,  EditorTheme::IconComponent },
+            { EditorIconId::Joint,            "joint",            "joint.svg",            "Joint",            "Physics Joint",            EditorTheme::IconTrigger,  EditorTheme::IconComponent },
+            { EditorIconId::Entity,           "entity",           "entity.svg",           "Entity",           "Entity",                   EditorTheme::IconNeutral,  EditorTheme::IconComponent },
+            { EditorIconId::Visible,          "visible",          "visible.svg",          "Visible",          "Toggle Visibility (On)",   EditorTheme::IconNeutral,  EditorTheme::IconInline },
+            { EditorIconId::Hidden,           "hidden",           "hidden.svg",           "Hidden",           "Toggle Visibility (Off)",  EditorTheme::IconMuted,    EditorTheme::IconInline },
 
-            { EditorIconId::SkyLight,         "sky-light.svg",        kGoldCol },
-            { EditorIconId::PointLight,       "point-light.svg",      kGoldCol },
-            { EditorIconId::SpotLight,        "spot-light.svg",       kGoldCol },
-            { EditorIconId::Controller,       "controller.svg",       kNeutralCol },
-            { EditorIconId::Script,           "script.svg",           kNeutralCol },
-            { EditorIconId::Camera,           "camera.svg",           kNeutralCol },
-            { EditorIconId::Mesh,             "mesh.svg",             kNeutralCol },
-            { EditorIconId::BoxCollider,      "box-collider.svg",     kSageCol },
-            { EditorIconId::SphereCollider,   "sphere-collider.svg",  kSageCol },
-            { EditorIconId::Trigger,          "trigger.svg",          kLavenderCol },
-            { EditorIconId::Joint,            "joint.svg",            kLavenderCol },
-            { EditorIconId::Entity,           "entity.svg",           kNeutralCol },
-            { EditorIconId::Visible,          "visible.svg",          kNeutralCol },
-            { EditorIconId::Hidden,           "hidden.svg",           kNeutralCol },
+            { EditorIconId::Play,             "play",             "play.svg",             "Play",             "Play Simulation",          EditorTheme::PlayGreen,    EditorTheme::IconToolbar },
+            { EditorIconId::Pause,            "pause",            "pause.svg",            "Pause",            "Pause Simulation",         EditorTheme::PauseAmber,   EditorTheme::IconToolbar },
+            { EditorIconId::Stop,             "stop",             "stop.svg",             "Stop",             "Stop Simulation",          EditorTheme::StopRed,      EditorTheme::IconToolbar },
+            { EditorIconId::StepForward,      "step-forward",     "step-forward.svg",     "Step Forward",     "Step One Frame",           EditorTheme::IconNeutral,  EditorTheme::IconToolbar },
 
-            { EditorIconId::Play,             "play.svg",             kNeutralCol },
-            { EditorIconId::Pause,            "pause.svg",            kNeutralCol },
-            { EditorIconId::Stop,             "stop.svg",             kNeutralCol },
-            { EditorIconId::StepForward,      "step-forward.svg",     kNeutralCol },
+            { EditorIconId::RectTool,         "rect-tool",        "rect-tool.svg",        "Rect Tool",        "Rect Transform Tool",      EditorTheme::IconNeutral,  EditorTheme::IconViewport },
+            { EditorIconId::Snap,             "snap",             "snap.svg",             "Snap",             "Toggle Snapping",          EditorTheme::IconNeutral,  EditorTheme::IconViewport },
+            { EditorIconId::Grid,             "grid",             "grid.svg",             "Grid",             "Toggle Grid",              EditorTheme::IconNeutral,  EditorTheme::IconViewport },
+            { EditorIconId::Globe,            "globe",            "globe.svg",            "World",            "World / Environment",      EditorTheme::IconNeutral,  EditorTheme::IconToolbar },
+            { EditorIconId::ResetView,        "reset-view",       "reset-view.svg",       "Reset View",       "Reset Camera View",        EditorTheme::IconNeutral,  EditorTheme::IconViewport },
+            { EditorIconId::Sparkles,         "sparkles",         "sparkles.svg",         "Effects",          "Render Effects",           EditorTheme::IconNeutral,  EditorTheme::IconViewport },
 
-            { EditorIconId::RectTool,         "rect-tool.svg",        kNeutralCol },
-            { EditorIconId::Snap,             "snap.svg",             kNeutralCol },
-            { EditorIconId::Grid,             "grid.svg",             kNeutralCol },
-            { EditorIconId::Globe,            "globe.svg",            kNeutralCol },
-            { EditorIconId::ResetView,        "reset-view.svg",       kNeutralCol },
-            { EditorIconId::Sparkles,         "sparkles.svg",         kNeutralCol },
+            { EditorIconId::DirectionalLight, "directional-light","directional-light.svg","Directional Light","Directional Light",        EditorTheme::IconLight,    EditorTheme::IconComponent },
+            { EditorIconId::AreaLight,        "area-light",       "area-light.svg",       "Area Light",       "Area Light",               EditorTheme::IconLight,    EditorTheme::IconComponent },
+            { EditorIconId::Audio,            "audio",            "audio.svg",            "Audio",            "Audio Source",             EditorTheme::IconTrigger,  EditorTheme::IconComponent },
+            { EditorIconId::VFX,              "vfx",              "vfx.svg",              "VFX",              "VFX Particle System",      EditorTheme::IconLight,    EditorTheme::IconComponent },
+            { EditorIconId::Decal,            "decal",            "decal.svg",            "Decal",            "Projected Decal",          EditorTheme::IconCollider, EditorTheme::IconComponent },
+            { EditorIconId::Material,         "material",         "material.svg",         "Material",         "Material Asset",           EditorTheme::IconCollider, EditorTheme::IconComponent },
+            { EditorIconId::Animation,        "animation",        "animation.svg",        "Animation",        "Animation Asset",          EditorTheme::IconLight,    EditorTheme::IconComponent },
+            { EditorIconId::UICanvas,         "ui-canvas",        "ui-canvas.svg",        "UI Canvas",        "UI Canvas",                EditorTheme::IconTrigger,  EditorTheme::IconComponent },
+            { EditorIconId::Prefab,           "prefab",           "prefab.svg",           "Prefab",           "Prefab Asset",             EditorTheme::IconNeutral,  EditorTheme::IconComponent },
+            { EditorIconId::ReflectionProbe,  "reflection-probe", "reflection-probe.svg", "Reflection Probe", "Reflection Probe",         EditorTheme::IconNeutral,  EditorTheme::IconComponent },
+            { EditorIconId::RigidBody,        "rigidbody",        "rigidbody.svg",        "Rigid Body",       "RigidBody 3D",             EditorTheme::IconCollider, EditorTheme::IconComponent },
 
-            { EditorIconId::DirectionalLight, "directional-light.svg",kGoldCol },
-            { EditorIconId::AreaLight,        "area-light.svg",       kGoldCol },
-            { EditorIconId::Audio,            "audio.svg",            kLavenderCol },
-            { EditorIconId::VFX,              "vfx.svg",              kGoldCol },
-            { EditorIconId::Decal,            "decal.svg",            kSageCol },
-            { EditorIconId::Material,         "material.svg",         kSageCol },
-            { EditorIconId::Animation,        "animation.svg",        kGoldCol },
-            { EditorIconId::UICanvas,         "ui-canvas.svg",        kLavenderCol },
-            { EditorIconId::Prefab,           "prefab.svg",           kNeutralCol },
-            { EditorIconId::ReflectionProbe,  "reflection-probe.svg", kNeutralCol },
-            { EditorIconId::RigidBody,        "rigidbody.svg",        kSageCol },
+            { EditorIconId::MeshSphere,       "mesh-sphere",      "mesh-sphere.svg",      "Sphere",           "Preview Sphere Mesh",      EditorTheme::IconNeutral,  EditorTheme::IconInline },
+            { EditorIconId::MeshCube,         "mesh-cube",        "mesh-cube.svg",        "Cube",             "Preview Cube Mesh",        EditorTheme::IconNeutral,  EditorTheme::IconInline },
+            { EditorIconId::MeshPlane,        "mesh-plane",       "mesh-plane.svg",       "Plane",            "Preview Plane Mesh",       EditorTheme::IconNeutral,  EditorTheme::IconInline },
+            { EditorIconId::LightKey,         "light-key",        "light-key.svg",        "Key Light",        "Toggle Preview Key Light", EditorTheme::IconLight,    EditorTheme::IconInline },
+            { EditorIconId::LightFill,        "light-fill",       "light-fill.svg",       "Fill Light",       "Toggle Preview Fill Light",EditorTheme::IconLight,    EditorTheme::IconInline },
 
-            { EditorIconId::MeshSphere,       "mesh-sphere.svg",      kNeutralCol },
-            { EditorIconId::MeshCube,         "mesh-cube.svg",        kNeutralCol },
-            { EditorIconId::MeshPlane,        "mesh-plane.svg",       kNeutralCol },
-            { EditorIconId::LightKey,         "light-key.svg",        kGoldCol },
-            { EditorIconId::LightFill,        "light-fill.svg",       kGoldCol },
-
-            { EditorIconId::Save,             "save.svg",             kNeutralCol },
-            { EditorIconId::Plus,             "plus.svg",             kNeutralCol },
-            { EditorIconId::Compile,          "compile.svg",          kNeutralCol },
-            { EditorIconId::Search,           "search.svg",           kNeutralCol },
-            { EditorIconId::Folder,           "folder.svg",           kNeutralCol },
-            { EditorIconId::FolderOpen,       "folder-open.svg",      kNeutralCol },
-            { EditorIconId::Settings,         "settings.svg",         kNeutralCol },
-            { EditorIconId::Plugins,          "plugins.svg",          kNeutralCol },
-            { EditorIconId::Info,             "info.svg",             kNeutralCol },
-            { EditorIconId::Warning,          "warning.svg",          kGoldCol },
-            { EditorIconId::Error,            "error.svg",            kNeutralCol },
-            { EditorIconId::Undo,             "undo.svg",             kNeutralCol },
-            { EditorIconId::Lock,             "lock.svg",             kNeutralCol },
-            { EditorIconId::Unlock,           "unlock.svg",           kNeutralCol },
+            { EditorIconId::Save,             "save",             "save.svg",             "Save",             "Save",                     EditorTheme::IconNeutral,  EditorTheme::IconToolbar },
+            { EditorIconId::Plus,             "plus",             "plus.svg",             "Add",              "Add New",                  EditorTheme::IconNeutral,  EditorTheme::IconToolbar },
+            { EditorIconId::Compile,          "compile",          "compile.svg",          "Compile",          "Compile / Build",          EditorTheme::CompileCyan,  EditorTheme::IconToolbar },
+            { EditorIconId::Search,           "search",           "search.svg",           "Search",           "Search",                   EditorTheme::IconNeutral,  EditorTheme::IconInline },
+            { EditorIconId::Folder,           "folder",           "folder.svg",           "Folder",           "Folder",                   EditorTheme::CatFolder,    EditorTheme::IconComponent },
+            { EditorIconId::FolderOpen,       "folder-open",      "folder-open.svg",      "Open Folder",      "Expanded Folder",          EditorTheme::CatFolder,    EditorTheme::IconComponent },
+            { EditorIconId::Settings,         "settings",         "settings.svg",         "Settings",         "Settings",                 EditorTheme::IconNeutral,  EditorTheme::IconToolbar },
+            { EditorIconId::Plugins,          "plugins",          "plugins.svg",          "Plugins",          "Plugins",                  EditorTheme::IconNeutral,  EditorTheme::IconToolbar },
+            { EditorIconId::Info,             "info",             "info.svg",             "Info",             "Information",              EditorTheme::InfoBlue,     EditorTheme::IconInline },
+            { EditorIconId::Warning,          "warning",          "warning.svg",          "Warning",          "Warning",                  EditorTheme::WarningAmber, EditorTheme::IconInline },
+            { EditorIconId::Error,            "error",            "error.svg",            "Error",            "Error",                    EditorTheme::ErrorRed,     EditorTheme::IconInline },
+            { EditorIconId::Undo,             "undo",             "undo.svg",             "Undo",             "Undo",                     EditorTheme::IconNeutral,  EditorTheme::IconToolbar },
+            { EditorIconId::Lock,             "lock",             "lock.svg",             "Lock",             "Locked",                   EditorTheme::IconNeutral,  EditorTheme::IconInline },
+            { EditorIconId::Unlock,           "unlock",           "unlock.svg",           "Unlock",           "Unlocked",                 EditorTheme::IconNeutral,  EditorTheme::IconInline },
         };
 
         static_assert(sizeof(kIconTable) / sizeof(kIconTable[0]) == static_cast<size_t>(EditorIconId::Count),
@@ -159,16 +151,31 @@ namespace Kite {
         }
     } // namespace
 
-    const char* GetEditorIconFilename(EditorIconId id) {
+    const EditorIconMetadata& GetEditorIconMetadata(EditorIconId id) {
         const size_t idx = static_cast<size_t>(id);
-        if (idx >= static_cast<size_t>(EditorIconId::Count)) return "";
-        return kIconTable[idx].Filename;
+        if (idx >= static_cast<size_t>(EditorIconId::Count)) return kFallbackMeta;
+        return kIconTable[idx];
+    }
+
+    ImVec4 GetEditorIconTint(EditorIconId id, EditorIconState state, bool useSemanticColor) {
+        if (state == EditorIconState::Disabled) {
+            return EditorTheme::IconDisabled;
+        }
+        if (state == EditorIconState::Active) {
+            return EditorTheme::AccentPrimaryHover;
+        }
+        if (state == EditorIconState::Hovered) {
+            return useSemanticColor ? GetEditorIconSemanticColor(id) : EditorTheme::TextPrimary;
+        }
+        return useSemanticColor ? GetEditorIconSemanticColor(id) : EditorTheme::IconNeutral;
+    }
+
+    const char* GetEditorIconFilename(EditorIconId id) {
+        return GetEditorIconMetadata(id).Filename;
     }
 
     ImVec4 GetEditorIconSemanticColor(EditorIconId id) {
-        const size_t idx = static_cast<size_t>(id);
-        if (idx >= static_cast<size_t>(EditorIconId::Count)) return kNeutralCol;
-        return kIconTable[idx].SemanticColor;
+        return GetEditorIconMetadata(id).SemanticColor;
     }
 
     EditorIconId ResolveComponentEditorIcon(std::string_view componentName) {
@@ -205,30 +212,42 @@ namespace Kite {
         return EditorIconId::Entity;
     }
 
-    EditorIconId ResolveEditorIconByName(std::string_view iconName) {
+    bool TryResolveEditorIconByName(std::string_view iconName, EditorIconId& outId) {
         std::string lower(iconName);
         std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
-            return static_cast<char>(std::tolower(c));
+            return (c == '_' || c == ' ') ? '-' : static_cast<char>(std::tolower(c));
         });
-        if (lower == "select")    return EditorIconId::Select;
-        if (lower == "move")      return EditorIconId::Move;
-        if (lower == "rotate")    return EditorIconId::Rotate;
-        if (lower == "scale")     return EditorIconId::Scale;
-        if (lower == "settings")  return EditorIconId::Settings;
-        if (lower == "sparkles")  return EditorIconId::Sparkles;
-        if (lower == "vfx")       return EditorIconId::VFX;
-        if (lower == "decal")     return EditorIconId::Decal;
-        if (lower == "camera")    return EditorIconId::Camera;
-        if (lower == "mesh")      return EditorIconId::Mesh;
-        if (lower == "entity")    return EditorIconId::Entity;
-        if (lower == "script")    return EditorIconId::Script;
-        if (lower == "audio")     return EditorIconId::Audio;
-        if (lower == "animation") return EditorIconId::Animation;
-        if (lower == "prefab")    return EditorIconId::Prefab;
-        if (lower == "material")  return EditorIconId::Material;
-        if (lower == "globe")     return EditorIconId::Globe;
-        if (lower == "grid")      return EditorIconId::Grid;
-        if (lower == "plugins")   return EditorIconId::Plugins;
+        for (const auto& entry : kIconTable) {
+            if (lower == entry.Name) {
+                outId = entry.Id;
+                return true;
+            }
+            // Also accept filename stem and compact alphanumeric match (e.g., "boxcollider", "ui-canvas")
+            std::string compact;
+            for (const char* p = entry.Name; *p; ++p) {
+                if (*p != '-') compact.push_back(*p);
+            }
+            if (lower == compact) {
+                outId = entry.Id;
+                return true;
+            }
+            std::string stem(entry.Filename);
+            if (stem.size() > 4 && stem.ends_with(".svg")) {
+                stem.resize(stem.size() - 4);
+            }
+            if (lower == stem) {
+                outId = entry.Id;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    EditorIconId ResolveEditorIconByName(std::string_view iconName) {
+        EditorIconId resolved = EditorIconId::Plugins;
+        if (TryResolveEditorIconByName(iconName, resolved)) {
+            return resolved;
+        }
         return EditorIconId::Plugins;
     }
 

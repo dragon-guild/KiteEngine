@@ -122,9 +122,31 @@ namespace Kite {
         std::array<std::vector<GlyphEntry>, kLogicalBuckets.size()> Buckets;
     };
 
+    enum class EditorIconState : uint8_t {
+        Normal = 0,
+        Hovered = 1,
+        Active = 2,
+        Disabled = 3
+    };
+
+    struct EditorIconMetadata {
+        EditorIconId Id = EditorIconId::Count;
+        const char* Name = "";
+        const char* Filename = "";
+        const char* DisplayLabel = "";
+        const char* DefaultTooltip = "";
+        ImVec4 SemanticColor{ 1.0f, 1.0f, 1.0f, 1.0f };
+        float DefaultLogicalSize = 16.0f;
+    };
+
+    const EditorIconMetadata& GetEditorIconMetadata(EditorIconId id);
+    ImVec4 GetEditorIconTint(EditorIconId id,
+                             EditorIconState state = EditorIconState::Normal,
+                             bool useSemanticColor = false);
     const char* GetEditorIconFilename(EditorIconId id);
     ImVec4 GetEditorIconSemanticColor(EditorIconId id);
     EditorIconId ResolveComponentEditorIcon(std::string_view componentName);
+    bool TryResolveEditorIconByName(std::string_view iconName, EditorIconId& outId);
     EditorIconId ResolveEditorIconByName(std::string_view iconName);
 
     /**

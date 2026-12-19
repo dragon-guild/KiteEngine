@@ -116,8 +116,15 @@ namespace Kite::EditorWidgets {
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, EditorTheme::RoundingMd);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, options.Active ? 1.0f : 0.0f);
 
-        const char* btnLabel = (options.AccessibleLabel && *options.AccessibleLabel) ? options.AccessibleLabel : "";
-        std::string hiddenLabel = std::string("##") + btnLabel;
+        const auto& meta = GetEditorIconMetadata(iconId);
+        const char* effectiveLabel = (options.AccessibleLabel && *options.AccessibleLabel)
+            ? options.AccessibleLabel
+            : meta.DisplayLabel;
+        const char* effectiveTooltip = (options.Tooltip && *options.Tooltip)
+            ? options.Tooltip
+            : ((options.AccessibleLabel && *options.AccessibleLabel) ? options.AccessibleLabel : meta.DefaultTooltip);
+
+        std::string hiddenLabel = std::string("##") + (effectiveLabel ? effectiveLabel : "");
         const bool clicked = ImGui::Button(hiddenLabel.c_str(), options.Size);
         const bool hovered = ImGui::IsItemHovered();
         const bool focused = ImGui::IsItemFocused();
@@ -127,16 +134,17 @@ namespace Kite::EditorWidgets {
         const ImVec2 center((mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f);
         ImDrawList* dl = ImGui::GetWindowDrawList();
 
-        ImVec4 iconTint = EditorTheme::IconNeutral;
+        EditorIconState iconState = EditorIconState::Normal;
         if (options.Disabled) {
-            iconTint = EditorTheme::IconDisabled;
-        } else if (options.CustomTint) {
-            iconTint = *options.CustomTint;
+            iconState = EditorIconState::Disabled;
         } else if (options.Active) {
-            iconTint = EditorTheme::AccentPrimaryHover;
+            iconState = EditorIconState::Active;
         } else if (hovered) {
-            iconTint = EditorTheme::TextPrimary;
+            iconState = EditorIconState::Hovered;
         }
+        const ImVec4 iconTint = (options.CustomTint && !options.Disabled)
+            ? *options.CustomTint
+            : GetEditorIconTint(iconId, iconState);
         EditorIconAtlas::Get().DrawCentered(dl, center, logicalIcon, iconId, EditorTheme::ToU32(iconTint));
 
         if (focused && !options.Disabled) {
@@ -154,7 +162,7 @@ namespace Kite::EditorWidgets {
             ImGui::EndDisabled();
         }
 
-        TooltipIfHovered(options.Tooltip ? options.Tooltip : options.AccessibleLabel, options.Shortcut, true);
+        TooltipIfHovered(effectiveTooltip, options.Shortcut, true);
         ImGui::PopID();
         return !options.Disabled && clicked;
     }

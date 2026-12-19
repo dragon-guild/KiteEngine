@@ -1,9 +1,11 @@
+#include <Kite/EditorIconAtlas.hpp>
 #include <Kite/EditorTheme.hpp>
 #include <Kite/EditorWidgets.hpp>
 #include <imgui.h>
 
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <vector>
 
 namespace {
@@ -129,6 +131,51 @@ int main() {
     ImGui::End();
     ImGui::Render();
     Check(ImGui::GetDrawData() != nullptr && ImGui::GetDrawData()->Valid, "ImGui draw data valid after shared widgets");
+
+    // EditorIconAtlas metadata, lookup, tint states & DPI buckets (M56-A1.2)
+    constexpr size_t kIconCount = static_cast<size_t>(Kite::EditorIconId::Count);
+    Check(kIconCount == 61u, "EditorIconId::Count == 61");
+    for (size_t i = 0; i < kIconCount; ++i) {
+        const auto id = static_cast<Kite::EditorIconId>(i);
+        const auto& meta = Kite::GetEditorIconMetadata(id);
+        Check(meta.Id == id, "Icon metadata Id matches enum");
+        Check(meta.Name && *meta.Name, "Icon metadata Name non-empty");
+        Check(meta.Filename && *meta.Filename, "Icon metadata Filename non-empty");
+        Check(meta.DisplayLabel && *meta.DisplayLabel, "Icon metadata DisplayLabel non-empty");
+        Check(meta.DefaultTooltip && *meta.DefaultTooltip, "Icon metadata DefaultTooltip non-empty");
+        Check(meta.DefaultLogicalSize > 0.0f, "Icon metadata DefaultLogicalSize positive");
+
+        Kite::EditorIconId resolved = Kite::EditorIconId::Count;
+        Check(Kite::TryResolveEditorIconByName(meta.Name, resolved) && resolved == id,
+              "TryResolveEditorIconByName round-trips canonical icon name");
+
+        const ImVec4 normalTint = Kite::GetEditorIconTint(id, Kite::EditorIconState::Normal);
+        const ImVec4 disabledTint = Kite::GetEditorIconTint(id, Kite::EditorIconState::Disabled);
+        const ImVec4 activeTint = Kite::GetEditorIconTint(id, Kite::EditorIconState::Active);
+        Check(disabledTint.w < normalTint.w, "Disabled icon tint alpha < Normal tint alpha");
+        Check(activeTint.x == Kite::EditorTheme::AccentPrimaryHover.x, "Active icon tint uses AccentPrimaryHover");
+    }
+
+    auto colorEq = [](const ImVec4& a, const ImVec4& b) {
+        return std::fabs(a.x - b.x) < 0.002f && std::fabs(a.y - b.y) < 0.002f &&
+               std::fabs(a.z - b.z) < 0.002f && std::fabs(a.w - b.w) < 0.002f;
+    };
+    Check(colorEq(Kite::GetEditorIconSemanticColor(Kite::EditorIconId::Error), Kite::EditorTheme::ErrorRed),
+          "Error icon semantic color matches EditorTheme::ErrorRed");
+    Check(colorEq(Kite::GetEditorIconSemanticColor(Kite::EditorIconId::Warning), Kite::EditorTheme::WarningAmber),
+          "Warning icon semantic color matches EditorTheme::WarningAmber");
+    Check(colorEq(Kite::GetEditorIconSemanticColor(Kite::EditorIconId::Info), Kite::EditorTheme::InfoBlue),
+          "Info icon semantic color matches EditorTheme::InfoBlue");
+
+    const std::filesystem::path svgDir = std::filesystem::path(KITE_SOURCE_DIR) / "Editor" / "Resources" / "Icons" / "svg";
+    uint32_t prevPx = 0u;
+    for (float dpi : dpiScales) {
+        Kite::EditorIconCpuAtlas atlas;
+        Check(Kite::EditorIconAtlas::BuildCpuAtlas(dpi, svgDir, atlas), "BuildCpuAtlas succeeds across DPI scales");
+        const uint32_t px = atlas.Buckets[3][static_cast<size_t>(Kite::EditorIconId::Select)].PixelSize;
+        Check(px > prevPx, "Icon atlas DPI bucket pixel size increases monotonically");
+        prevPx = px;
+    }
 
     ImGui::DestroyContext(ctx);
     if (g_Failures == 0) {
