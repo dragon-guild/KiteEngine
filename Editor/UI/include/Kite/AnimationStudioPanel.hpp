@@ -45,6 +45,12 @@ namespace Kite {
         RigGraph = 5
     };
 
+    enum class AnimationBoneDisplayStyle : uint8_t {
+        Octahedral = 0,
+        Stick = 1,
+        Wire = 2
+    };
+
     enum class ClipTrackKind : uint8_t {
         Position = 0,
         Rotation = 1,
@@ -251,6 +257,8 @@ namespace Kite {
 
         void SetShowBones(bool show) { m_ShowBones = show; }
         bool GetShowBones() const noexcept { return m_ShowBones; }
+        void SetBoneDisplayStyle(AnimationBoneDisplayStyle style) noexcept { m_BoneDisplayStyle = style; }
+        AnimationBoneDisplayStyle GetBoneDisplayStyle() const noexcept { return m_BoneDisplayStyle; }
         void SetShowInfluenceAABBs(bool show) { m_ShowInfluenceAABBs = show; }
         bool GetShowInfluenceAABBs() const noexcept { return m_ShowInfluenceAABBs; }
         void SetShowIKAndSpringGizmos(bool show) noexcept { m_ShowIKAndSpringGizmos = show; }
@@ -539,6 +547,18 @@ namespace Kite {
         void ComputeSourcePreviewDebugLines(std::vector<RenderDebugLine>& outLines) const;
         std::vector<glm::mat4> GetCurrentPreviewGlobalMatrices() const;
         std::vector<glm::mat4> GetCurrentSourcePreviewGlobalMatrices() const;
+        void RenderViewportBoneOverlay(ImDrawList* drawList,
+                                       const ImVec2& imgMin,
+                                       const ImVec2& imgMax,
+                                       const Skeleton* skel,
+                                       const Scene* scene,
+                                       Entity actor,
+                                       const std::vector<glm::mat4>& globals,
+                                       const PerspectiveCamera& camera,
+                                       float focusRadius,
+                                       const std::string& selectedBone,
+                                       const std::string& hoveredBone,
+                                       bool isSourceViewport = false) const;
         void NotifyPublished(const std::filesystem::path& path);
         static bool PathsReferToSameFile(const std::filesystem::path& a, const std::filesystem::path& b);
 
@@ -720,6 +740,7 @@ namespace Kite {
         bool m_PreviewSceneDirty = true;
         bool m_PreviewCameraReset = true;
         bool m_ShowBones = true;
+        AnimationBoneDisplayStyle m_BoneDisplayStyle = AnimationBoneDisplayStyle::Octahedral;
         bool m_ShowInfluenceAABBs = false;
         bool m_ShowIKAndSpringGizmos = true;
         bool m_RetargetLiveRuntimePreview = false;

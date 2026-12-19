@@ -198,6 +198,15 @@ using namespace Kite::AnimationStudioInternal;
             }
             ImGui::SameLine();
             ImGui::Checkbox("Bones", &m_ShowBones);
+            if (m_ShowBones) {
+                ImGui::SameLine();
+                const char* styleNames[] = { "Octahedral", "Stick", "Wire" };
+                int styleIdx = static_cast<int>(m_BoneDisplayStyle);
+                ImGui::SetNextItemWidth(88.0f);
+                if (ImGui::Combo("##BoneDisplayStyle", &styleIdx, styleNames, 3)) {
+                    m_BoneDisplayStyle = static_cast<AnimationBoneDisplayStyle>(styleIdx);
+                }
+            }
             ImGui::SameLine();
             ImGui::Checkbox("AABBs", &m_ShowInfluenceAABBs);
             ImGui::SameLine();
@@ -280,6 +289,16 @@ using namespace Kite::AnimationStudioInternal;
                     m_HoveredBoneName = hoverPick.Hit ? hoverPick.BoneName : std::string{};
                 } else {
                     m_HoveredBoneName.clear();
+                }
+
+                if (m_ShowBones && m_Skeleton && imgSize.x > 1.0f && imgSize.y > 1.0f) {
+                    const float aspect = imgSize.x / std::max(1.0f, imgSize.y);
+                    const PerspectiveCamera overlayCam = BuildPreviewCamera(aspect, m_PreviewFocusCenter, m_PreviewFocusRadius);
+                    RenderViewportBoneOverlay(
+                        ImGui::GetWindowDrawList(), imgMin, imgMax,
+                        m_Skeleton.get(), m_PreviewScene.get(), m_PreviewActor,
+                        GetCurrentPreviewGlobalMatrices(), overlayCam, m_PreviewFocusRadius,
+                        m_SelectedBoneName, m_HoveredBoneName, false);
                 }
             }
 

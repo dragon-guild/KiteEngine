@@ -539,6 +539,21 @@ using namespace Kite::AnimationStudioInternal;
                     ImGui::Dummy(viewSize);
                 }
 
+                const ImVec2 srcImgMin = ImGui::GetItemRectMin();
+                const ImVec2 srcImgMax = ImGui::GetItemRectMax();
+                const ImVec2 srcImgSize(srcImgMax.x - srcImgMin.x, srcImgMax.y - srcImgMin.y);
+                if (m_ShowBones && m_SourceSkeleton && srcImgSize.x > 1.0f && srcImgSize.y > 1.0f) {
+                    const float srcAspect = srcImgSize.x / std::max(1.0f, srcImgSize.y);
+                    const PerspectiveCamera srcCam = m_RetargetSyncCamera
+                        ? BuildOrbitCamera(srcAspect, m_SourceFocusCenter, m_SourceFocusRadius, m_CameraYaw, m_CameraPitch, m_CameraZoom, m_CameraPanOffset)
+                        : BuildOrbitCamera(srcAspect, m_SourceFocusCenter, m_SourceFocusRadius, m_SourceCameraYaw, m_SourceCameraPitch, m_SourceCameraZoom, m_SourceCameraPanOffset);
+                    RenderViewportBoneOverlay(
+                        ImGui::GetWindowDrawList(), srcImgMin, srcImgMax,
+                        m_SourceSkeleton.get(), m_SourcePreviewScene.get(), m_SourcePreviewActor,
+                        GetCurrentSourcePreviewGlobalMatrices(), srcCam, m_SourceFocusRadius,
+                        {}, {}, true);
+                }
+
                 if (!m_RetargetSyncCamera && ImGui::IsItemHovered()) {
                     const ImGuiIO& io = ImGui::GetIO();
                     const bool altDrag = io.KeyAlt && ImGui::IsMouseDragging(ImGuiMouseButton_Left);

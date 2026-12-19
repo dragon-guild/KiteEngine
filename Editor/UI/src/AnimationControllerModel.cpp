@@ -477,7 +477,9 @@ using namespace Kite::AnimationStudioInternal;
             auto& ac = m_PreviewActor.GetComponent<AnimatorComponent>();
             ac.AllowSceneEventDispatch = false;
             ac.ApplyRootMotion = false;
+            ac.HasPresentationHistory = false;
             ac.AnimatorInstance = m_PreviewControllerAnimator;
+            ++ac.ExecutedPoseEvalCount;
         }
         SyncPreviewSocketProp();
     }
