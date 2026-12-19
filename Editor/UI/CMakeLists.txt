@@ -14,6 +14,7 @@ add_library(KiteEditorUI STATIC
     src/EditorActivityRail.cpp
     src/EditorWorkspaceState.cpp
     src/EditorCommandPalette.cpp
+    src/EditorShortcutHelpOverlay.cpp
     src/EditorAssetSpawnHelper.cpp
     src/PerformanceOverlayWidget.cpp
     src/ProfilerPanel.cpp

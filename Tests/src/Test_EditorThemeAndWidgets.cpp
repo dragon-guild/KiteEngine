@@ -1,4 +1,5 @@
 #include <Kite/EditorIconAtlas.hpp>
+#include <Kite/EditorShortcutHelpOverlay.hpp>
 #include <Kite/EditorTheme.hpp>
 #include <Kite/EditorWidgets.hpp>
 #include <imgui.h>
@@ -71,11 +72,64 @@ int main() {
     Check(!Kite::EditorTheme::ValidateThemeTokens(mutated, &mutIssues),
           "ValidateThemeTokens rejects undefined mutated Button");
 
-    // Contrast ratio sanity
+    // Contrast ratio & WCAG accessibility checks (M56-D0.1)
     const float primaryContrast = Kite::EditorTheme::ComputeContrastRatio(
         Kite::EditorTheme::TextPrimary, Kite::EditorTheme::BgPanel);
+    const float primaryElevatedContrast = Kite::EditorTheme::ComputeContrastRatio(
+        Kite::EditorTheme::TextPrimary, Kite::EditorTheme::BgElevated);
+    const float primaryInputContrast = Kite::EditorTheme::ComputeContrastRatio(
+        Kite::EditorTheme::TextPrimary, Kite::EditorTheme::BgInput);
+    const float secondaryContrast = Kite::EditorTheme::ComputeContrastRatio(
+        Kite::EditorTheme::TextSecondary, Kite::EditorTheme::BgPanel);
+    const float greenContrast = Kite::EditorTheme::ComputeContrastRatio(
+        Kite::EditorTheme::PlayGreen, Kite::EditorTheme::BgPanel);
+    const float amberContrast = Kite::EditorTheme::ComputeContrastRatio(
+        Kite::EditorTheme::WarningAmber, Kite::EditorTheme::BgPanel);
+    const float redContrast = Kite::EditorTheme::ComputeContrastRatio(
+        Kite::EditorTheme::ErrorRed, Kite::EditorTheme::BgPanel);
+    const float blueContrast = Kite::EditorTheme::ComputeContrastRatio(
+        Kite::EditorTheme::InfoBlue, Kite::EditorTheme::BgPanel);
+    const float accentContrast = Kite::EditorTheme::ComputeContrastRatio(
+        Kite::EditorTheme::AccentPrimary, Kite::EditorTheme::BgPanel);
+
     Check(primaryContrast >= 7.0f, "TextPrimary vs BgPanel contrast >= 7.0");
-    std::printf("[INFO] TextPrimary/BgPanel contrast = %.2f:1\n", primaryContrast);
+    Check(primaryElevatedContrast >= 7.0f, "TextPrimary vs BgElevated contrast >= 7.0");
+    Check(primaryInputContrast >= 7.0f, "TextPrimary vs BgInput contrast >= 7.0");
+    Check(secondaryContrast >= 4.5f, "TextSecondary vs BgPanel contrast >= 4.5");
+    Check(greenContrast >= 3.0f, "PlayGreen vs BgPanel contrast >= 3.0");
+    Check(amberContrast >= 3.0f, "WarningAmber vs BgPanel contrast >= 3.0");
+    Check(redContrast >= 3.0f, "ErrorRed vs BgPanel contrast >= 3.0");
+    Check(blueContrast >= 3.0f, "InfoBlue vs BgPanel contrast >= 3.0");
+    Check(accentContrast >= 3.0f, "AccentPrimary vs BgPanel contrast >= 3.0");
+    std::printf("[INFO] Contrast ratios on BgPanel: TextPrimary=%.2f:1 TextSecondary=%.2f:1 Accent=%.2f:1 Play=%.2f:1 Warn=%.2f:1 Err=%.2f:1 Info=%.2f:1\n",
+                primaryContrast, secondaryContrast, accentContrast, greenContrast, amberContrast, redContrast, blueContrast);
+
+    // DPI monotonic metric scaling across 100%-200% for Comfortable & Compact densities
+    for (auto density : { Kite::EditorTheme::EditorDensity::Comfortable, Kite::EditorTheme::EditorDensity::Compact }) {
+        float prevFramePadY = 0.0f;
+        float prevItemSpaceX = 0.0f;
+        float prevIndent = 0.0f;
+        float prevScrollbar = 0.0f;
+        for (float dpi : dpiScales) {
+            ImGuiStyle s;
+            Kite::EditorTheme::ApplyObsidianTheme(s, dpi, density);
+            Check(s.FramePadding.y > 0.0f && s.FramePadding.y >= prevFramePadY, "FramePadding.y monotonically scales with DPI");
+            Check(s.ItemSpacing.x > 0.0f && s.ItemSpacing.x >= prevItemSpaceX, "ItemSpacing.x monotonically scales with DPI");
+            Check(s.IndentSpacing > 0.0f && s.IndentSpacing >= prevIndent, "IndentSpacing monotonically scales with DPI");
+            Check(s.ScrollbarSize > 0.0f && s.ScrollbarSize >= prevScrollbar, "ScrollbarSize monotonically scales with DPI");
+            prevFramePadY = s.FramePadding.y;
+            prevItemSpaceX = s.ItemSpacing.x;
+            prevIndent = s.IndentSpacing;
+            prevScrollbar = s.ScrollbarSize;
+
+            if (density == Kite::EditorTheme::EditorDensity::Compact) {
+                ImGuiStyle comfy;
+                Kite::EditorTheme::ApplyObsidianTheme(comfy, dpi, Kite::EditorTheme::EditorDensity::Comfortable);
+                Check(s.FramePadding.y <= comfy.FramePadding.y + 1e-4f, "Compact FramePadding.y <= Comfortable at same DPI");
+                Check(s.ItemSpacing.x <= comfy.ItemSpacing.x + 1e-4f, "Compact ItemSpacing.x <= Comfortable at same DPI");
+            }
+        }
+    }
 
     // Headless ImGui frame smoke test for shared EditorWidgets chrome primitives (M56-A0.2)
     ImGuiIO& io = ImGui::GetIO();
@@ -180,6 +234,21 @@ int main() {
         const uint32_t px = atlas.Buckets[3][static_cast<size_t>(Kite::EditorIconId::Select)].PixelSize;
         Check(px > prevPx, "Icon atlas DPI bucket pixel size increases monotonically");
         prevPx = px;
+    }
+
+    // Shortcut help overlay smoke test (M56-D0.1)
+    {
+        Kite::EditorShortcutHelpOverlay overlay;
+        Check(overlay.GetShortcuts().size() >= 18u, "ShortcutHelpOverlay defines >= 18 shortcuts");
+        overlay.Open();
+        Check(overlay.IsOpen(), "ShortcutHelpOverlay opens cleanly");
+        ImGui::NewFrame();
+        overlay.RenderModal();
+        ImGui::Render();
+        Check(ImGui::GetDrawData() != nullptr && ImGui::GetDrawData()->Valid,
+              "ImGui draw data valid for ShortcutHelpOverlay");
+        overlay.Close();
+        Check(!overlay.IsOpen(), "ShortcutHelpOverlay closes cleanly");
     }
 
     ImGui::DestroyContext(ctx);

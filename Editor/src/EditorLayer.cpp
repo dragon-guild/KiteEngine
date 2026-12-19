@@ -1266,8 +1266,13 @@ void EditorLayer::OnImGuiRender() {
         m_OpenCommandPaletteRequested = false;
         OpenCommandPaletteWithCurrentActions();
     }
+    if (m_OpenShortcutHelpRequested) {
+        m_OpenShortcutHelpRequested = false;
+        m_ShortcutHelpOverlay.Open();
+    }
     ImGui::EndDisabled();
     m_CommandPalette.RenderModal();
+    m_ShortcutHelpOverlay.RenderModal();
     RenderDocumentDecision();
     if (m_PluginRestart.IsWaiting()) ImGui::OpenPopup("Restarting Editor");
     if (ImGui::BeginPopupModal("Restarting Editor", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -1460,6 +1465,7 @@ void EditorLayer::OpenCommandPaletteWithCurrentActions() {
     cmds.push_back({ "build.scripts", "Compile C++ Scripts & Hot-Reload", "Build", "F9", Kite::EditorIconId::Compile, !Kite::ScriptCompiler::Get().IsCompiling(), [this] { TriggerScriptCompilationAndReload(); } });
     cmds.push_back({ "build.assets", "Compile & Hot-Reload Assets", "Build", "", Kite::EditorIconId::ResetView, !frozen, [this] { CompileAndHotReloadAssets(false); } });
     cmds.push_back({ "tools.project_settings", "Open Project Settings", "Tools", "", Kite::EditorIconId::Settings, true, [this] { m_ShowProjectSettingsModal = true; } });
+    cmds.push_back({ "help.shortcuts", "Keyboard Shortcuts Reference", "Help", "Ctrl+/", Kite::EditorIconId::Info, true, [this] { m_OpenShortcutHelpRequested = true; } });
 
     if (m_Scene) {
         auto view = m_Scene->GetRegistry().view<Kite::TagComponent>();

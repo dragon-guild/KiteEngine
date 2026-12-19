@@ -2,6 +2,7 @@
 #include "EditorPreferences.hpp"
 #include <Kite/EditorWorkspaceState.hpp>
 #include <Kite/EditorCommandPalette.hpp>
+#include <Kite/EditorShortcutHelpOverlay.hpp>
 #include <Kite/Layer.hpp>
 #include <Kite/PerspectiveCameraController.hpp>
 #include <Kite/Skybox.hpp>
@@ -501,10 +502,13 @@ private:
     bool m_ResetLayout = true;
     bool m_ShowViewportGrid = true;
     bool m_OpenCommandPaletteRequested = false;
+    bool m_OpenShortcutHelpRequested = false;
     bool m_KKeyWasPressed = false;
+    bool m_SlashKeyWasPressed = false;
     Kite::EditorWorkspaceState m_WorkspaceState;
     std::string m_ProjectImGuiIniPath;
     Kite::EditorCommandPalette m_CommandPalette;
+    Kite::EditorShortcutHelpOverlay m_ShortcutHelpOverlay;
     Kite::ViewportDebugDrawSettings m_ViewportDebugDraw;
     bool m_PinDebugOverlayPopup = false;
 

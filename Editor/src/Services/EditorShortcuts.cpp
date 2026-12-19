@@ -268,6 +268,15 @@ void EditorLayer::HandleEditorShortcuts(Kite::Timestep ts) {
         m_F1KeyWasPressed = false;
     }
 
+    if (!ImGui::GetIO().WantTextInput && (isCtrlDown || isShiftDown) && Kite::Input::IsKeyPressed(Kite::KeyCode::Slash)) {
+        if (!m_SlashKeyWasPressed) {
+            m_OpenShortcutHelpRequested = true;
+            m_SlashKeyWasPressed = true;
+        }
+    } else if (!Kite::Input::IsKeyPressed(Kite::KeyCode::Slash)) {
+        m_SlashKeyWasPressed = false;
+    }
+
     if (Kite::Input::IsKeyPressed(Kite::KeyCode::F11)) {
         if (!m_F11KeyWasPressed) {
             auto& window = Kite::Application::Get().GetWindow();

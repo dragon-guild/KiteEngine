@@ -844,6 +844,9 @@ void EditorLayer::RenderMainMenuBar() {
             if (ImGui::MenuItem("Command Palette...", "Ctrl+K")) {
                 m_OpenCommandPaletteRequested = true;
             }
+            if (ImGui::MenuItem("Keyboard Shortcuts...", "Ctrl+/")) {
+                m_OpenShortcutHelpRequested = true;
+            }
             if (ImGui::MenuItem("Reset Default Layout")) {
                 m_ResetLayout = true;
             }
