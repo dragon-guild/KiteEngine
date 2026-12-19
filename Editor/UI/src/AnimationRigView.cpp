@@ -4,11 +4,42 @@ namespace Kite {
 using namespace Kite::AnimationStudioInternal;
 
     void AnimationStudioPanel::RenderToolbar() {
+        const float toolbarHeight = 52.0f;
+        const ImVec2 toolbarPos = ImGui::GetCursorScreenPos();
+        const float toolbarWidth = ImGui::GetContentRegionAvail().x;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimationStudioToolbar", ImVec2(0.0f, toolbarHeight), false,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImDrawList* toolbarDraw = ImGui::GetWindowDrawList();
+        EditorWidgets::DrawElevatedSurface(
+            toolbarDraw, toolbarPos,
+            ImVec2(toolbarPos.x + toolbarWidth, toolbarPos.y + toolbarHeight),
+            EditorTheme::BgPanel, 6.0f, true, true, &EditorTheme::BorderStrong);
+        toolbarDraw->AddRectFilledMultiColor(
+            toolbarPos, ImVec2(toolbarPos.x + toolbarWidth, toolbarPos.y + 34.0f),
+            EditorTheme::ToU32(EditorTheme::BgToolbarTop),
+            EditorTheme::ToU32(EditorTheme::BgToolbarTop),
+            EditorTheme::ToU32(EditorTheme::BgToolbarBottom),
+            EditorTheme::ToU32(EditorTheme::BgToolbarBottom));
+        toolbarDraw->AddLine(
+            ImVec2(toolbarPos.x, toolbarPos.y + 34.0f),
+            ImVec2(toolbarPos.x + toolbarWidth, toolbarPos.y + 34.0f),
+            EditorTheme::ToU32(EditorTheme::BorderSubtle));
+
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 5.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::BgElevated);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::BgHover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, EditorTheme::BgActive);
+        ImGui::PushStyleColor(ImGuiCol_Border, EditorTheme::BorderSubtle);
+
         ImGui::BeginGroup();
 
         // Shared Rig Context Pill
         std::string rigLabel = m_Skeleton ? (m_SkeletonDef.Name + " (" + std::to_string(m_Skeleton->GetBoneCount()) + " joints)") : "No Rig Loaded";
-        EditorWidgets::CategoryBadge(rigLabel.c_str(), EditorTheme::CatAnimation, false);
+        EditorWidgets::CategoryBadge(rigLabel.c_str(), EditorTheme::CatAnimation, true);
         ImGui::SameLine();
 
         // Active Document Undo / Redo / Save / Save All
@@ -34,7 +65,7 @@ using namespace Kite::AnimationStudioInternal;
         }
 
         ImGui::BeginDisabled(!canUndo);
-        if (ImGui::Button(KITE_ICON_UNDO "##AnimUndo")) {
+        if (EditorWidgets::HudSvgButton("##AnimUndo", EditorIconId::Undo, false, "Undo", ImVec2(30.0f, 30.0f))) {
             if (m_Mode == AnimationStudioMode::Clip && m_ClipDoc.Undo()) {
                 RepairClipKeySelection();
                 m_ClipPreviewRev = 0;
@@ -49,7 +80,7 @@ using namespace Kite::AnimationStudioInternal;
         ImGui::SameLine();
 
         ImGui::BeginDisabled(!canRedo);
-        if (ImGui::Button(KITE_ICON_REDO "##AnimRedo")) {
+        if (ImGui::Button(KITE_ICON_REDO "##AnimRedo", ImVec2(30.0f, 30.0f))) {
             if (m_Mode == AnimationStudioMode::Clip && m_ClipDoc.Redo()) {
                 RepairClipKeySelection();
                 m_ClipPreviewRev = 0;
@@ -110,7 +141,7 @@ using namespace Kite::AnimationStudioInternal;
             { AnimationStudioMode::RigGraph,   "RigGraph",   m_RigGraphDirty }
         }};
 
-        float switcherWidth = 420.0f;
+        float switcherWidth = 438.0f;
         const float availW = ImGui::GetContentRegionAvail().x;
         if (availW > switcherWidth + 20.0f) {
             ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - switcherWidth);
@@ -128,7 +159,7 @@ using namespace Kite::AnimationStudioInternal;
                 ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::CatAnimation);
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.08f, 0.08f, 0.08f, 1.0f));
             }
-            if (ImGui::Button(btnLabel.c_str(), ImVec2(66.0f, 0.0f))) {
+            if (ImGui::Button(btnLabel.c_str(), ImVec2(68.0f, 30.0f))) {
                 SetMode(modes[i].Mode);
             }
             if (active) ImGui::PopStyleColor(2);
@@ -139,23 +170,37 @@ using namespace Kite::AnimationStudioInternal;
         if (!m_StatusBanner.empty()) {
             ImGui::TextColored(m_StatusIsError ? EditorTheme::StopRed : EditorTheme::PlayGreen, "%s", m_StatusBanner.c_str());
         }
+
+        ImGui::PopStyleColor(4);
+        ImGui::PopStyleVar(4);
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
     void AnimationStudioPanel::RenderTransportBar() {
-        ImGui::BeginGroup();
-        if (ImGui::Button(m_Playing ? KITE_ICON_PAUSE " Pause" : KITE_ICON_PLAY " Play")) {
+        ImDrawListSplitter transportSplitter;
+        EditorWidgets::BeginSegmentedGroup(transportSplitter, ImVec2(4.0f, 3.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 5.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+        ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::BgElevated);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::BgHover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, EditorTheme::BgActive);
+        ImGui::PushStyleColor(ImGuiCol_Border, EditorTheme::BorderSubtle);
+
+        if (ImGui::Button(m_Playing ? KITE_ICON_PAUSE "  Pause" : KITE_ICON_PLAY "  Play", ImVec2(86.0f, 30.0f))) {
             m_Playing = !m_Playing;
         }
         ImGui::SameLine();
-        if (ImGui::Button(KITE_ICON_SKIP_FORWARD " ResetPose")) {
+        if (ImGui::Button(KITE_ICON_SKIP_FORWARD "  Reset Pose", ImVec2(106.0f, 30.0f))) {
             ResetPreviewPose();
         }
         ImGui::SameLine();
-        if (ImGui::Button("<Step")) {
+        if (ImGui::Button(KITE_ICON_CHEVRON_LEFT "##AnimStepBack", ImVec2(30.0f, 30.0f))) {
             StepFrame(-1);
         }
         ImGui::SameLine();
-        if (ImGui::Button("Step>")) {
+        if (ImGui::Button(KITE_ICON_CHEVRON_RIGHT "##AnimStepForward", ImVec2(30.0f, 30.0f))) {
             StepFrame(1);
         }
         ImGui::SameLine();
@@ -175,11 +220,23 @@ using namespace Kite::AnimationStudioInternal;
             m_Playing = false;
             SetPreviewTimeSeconds(t);
         }
-        ImGui::EndGroup();
+        ImGui::PopStyleColor(4);
+        ImGui::PopStyleVar(3);
+        EditorWidgets::EndSegmentedGroup(transportSplitter, ImVec2(4.0f, 3.0f), 6.0f);
     }
 
     void AnimationStudioPanel::RenderSharedPreviewPane(float width, float height) {
-        ImGui::BeginChild("##AnimStudioPreviewPane", ImVec2(width, height), true);
+        const ImVec2 panePos = ImGui::GetCursorScreenPos();
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimStudioPreviewPane", ImVec2(width, height), false);
+        EditorWidgets::DrawElevatedSurface(
+            ImGui::GetWindowDrawList(), panePos,
+            ImVec2(panePos.x + width, panePos.y + height),
+            EditorTheme::BgPanel, 6.0f, true, true, &EditorTheme::BorderStrong);
+        ImGui::GetWindowDrawList()->AddLine(
+            ImVec2(panePos.x, panePos.y + 34.0f),
+            ImVec2(panePos.x + width, panePos.y + 34.0f),
+            EditorTheme::ToU32(EditorTheme::BorderSubtle));
         {
             // Preview Mesh & Debug Overlays Header
             ImGui::TextDisabled("Mesh:");
@@ -305,6 +362,7 @@ using namespace Kite::AnimationStudioInternal;
             RenderTransportBar();
         }
         ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
     void AnimationStudioPanel::RenderRigMode(float height) {

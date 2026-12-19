@@ -516,7 +516,18 @@ using namespace Kite::AnimationStudioInternal;
             ImGui::SameLine();
             RenderClipMode(topH);
 
-            ImGui::BeginChild("##AnimClipTimelineContainer", ImVec2(0.0f, bottomH), true);
+            const ImVec2 timelinePos = ImGui::GetCursorScreenPos();
+            const float timelineW = ImGui::GetContentRegionAvail().x;
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+            ImGui::BeginChild("##AnimClipTimelineContainer", ImVec2(0.0f, bottomH), false);
+            EditorWidgets::DrawElevatedSurface(
+                ImGui::GetWindowDrawList(), timelinePos,
+                ImVec2(timelinePos.x + timelineW, timelinePos.y + bottomH),
+                EditorTheme::BgPanel, 6.0f, true, true, &EditorTheme::BorderStrong);
+            ImGui::GetWindowDrawList()->AddLine(
+                ImVec2(timelinePos.x, timelinePos.y + 34.0f),
+                ImVec2(timelinePos.x + timelineW, timelinePos.y + 34.0f),
+                EditorTheme::ToU32(EditorTheme::BorderSubtle));
             {
                 const int sub = static_cast<int>(m_ClipSubView);
                 if (ImGui::SmallButton(sub == 0 ? "[Split]" : "Split")) m_ClipSubView = ClipEditorSubView::Split;
@@ -586,6 +597,7 @@ using namespace Kite::AnimationStudioInternal;
                 }
             }
             ImGui::EndChild();
+            ImGui::PopStyleColor();
         } else if (m_Mode == AnimationStudioMode::Controller && availW >= 820.0f && availH >= 320.0f) {
             const float leftW = std::clamp(availW * 0.30f, 240.0f, 420.0f);
             const float rightW = std::clamp(availW * 0.32f, 260.0f, 420.0f);
