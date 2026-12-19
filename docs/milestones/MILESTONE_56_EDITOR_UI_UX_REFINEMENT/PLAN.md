@@ -1,6 +1,6 @@
 # Milestone 56 — Editor UI & UX Refinement Plan
 
-- **Status:** Proposed (`16` checkpoints across Waves A–D).
+- **Status:** Completed & Verified (`16/16` checkpoints across Waves A–D; [`Scorecard`](../../reviews/M56_UI_UX_SCORECARD.md) · [`Closure Report`](../../reviews/M56_CLOSURE_REPORT.md)).
 - **Architecture:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Verification policy:** Use the repository watchdog for multi-second builds, tests, and visual capture scripts. Keep GPU visual tests sequential.
 
