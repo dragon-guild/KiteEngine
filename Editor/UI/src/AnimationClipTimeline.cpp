@@ -170,15 +170,22 @@ using namespace Kite::AnimationStudioInternal;
 
 
     void AnimationStudioPanel::RenderClipSelectedKeyInspector() {
-        ImGui::TextColored(EditorTheme::CatAnimation, "Selection & Keyframe Details");
-        ImGui::Separator();
-        if (m_SelectedKeys.empty()) {
-            ImGui::TextDisabled("Click a keyframe diamond, FloatCurve point, Event, or SyncMarker.");
+        if (!EditorWidgets::BeginComponentCardSvg("ClipSelectionCard", "Selected Keyframe", EditorIconId::Animation, true)) {
             return;
         }
-        ImGui::Text("Selected Keys: %zu", m_SelectedKeys.size());
+        if (m_SelectedKeys.empty()) {
+            EditorWidgets::DrawEmptyState(EditorIconId::Select, "No Keyframe Selected",
+                                          "Click a diamond key, curve point, event, or marker in the timeline.");
+            EditorWidgets::EndComponentCard();
+            return;
+        }
         if (m_SelectedKeys.size() > 1) {
+            char selBuf[32];
+            std::snprintf(selBuf, sizeof(selBuf), "%zu keys", m_SelectedKeys.size());
+            DrawStudioMetricPill("Selected", selBuf, &EditorTheme::AccentPrimary);
+            ImGui::Spacing();
             ImGui::TextDisabled("Multi-key selection active. Drag in Dope Sheet, Copy (Ctrl+C), or Delete.");
+            EditorWidgets::EndComponentCard();
             return;
         }
 
@@ -187,66 +194,86 @@ using namespace Kite::AnimationStudioInternal;
 
         if (ref.TrackKind == ClipTrackKind::Position || ref.TrackKind == ClipTrackKind::Scale) {
             const auto* ch = FindConstChannel(def, ref.TrackName);
-            if (!ch) return;
+            if (!ch) { EditorWidgets::EndComponentCard(); return; }
             const auto& vec = (ref.TrackKind == ClipTrackKind::Position) ? ch->Positions : ch->Scales;
-            if (ref.KeyIndex >= vec.size()) return;
-            ImGui::Text("%s (%s) @ %.3f s", ref.TrackName.c_str(),
-                        ref.TrackKind == ClipTrackKind::Position ? "Position" : "Scale",
-                        vec[ref.KeyIndex].TimeStamp);
-            glm::vec3 val = vec[ref.KeyIndex].Value;
-            if (ImGui::DragFloat3("Value##SelVec3", glm::value_ptr(val), 0.01f)) {
-                EditSelectedVec3Key(val);
+            if (ref.KeyIndex >= vec.size()) { EditorWidgets::EndComponentCard(); return; }
+            if (EditorWidgets::BeginPropertyGrid("##SelKeyVec3Grid", 0.32f)) {
+                EditorWidgets::PropertyRow("Track");
+                ImGui::TextColored(EditorTheme::TextPrimary, "%s (%s)", ref.TrackName.c_str(),
+                                   ref.TrackKind == ClipTrackKind::Position ? "Pos" : "Scale");
+                EditorWidgets::PropertyRow("Time");
+                ImGui::TextColored(EditorTheme::TextSecondary, "%.3f s", vec[ref.KeyIndex].TimeStamp);
+                EditorWidgets::PropertyRow("Value");
+                glm::vec3 val = vec[ref.KeyIndex].Value;
+                if (EditorWidgets::DrawVec3Control("##SelVec3", glm::value_ptr(val),
+                                                   ref.TrackKind == ClipTrackKind::Scale ? 1.0f : 0.0f, 0.01f)) {
+                    EditSelectedVec3Key(val);
+                }
+                EditorWidgets::EndPropertyGrid();
             }
         } else if (ref.TrackKind == ClipTrackKind::Rotation) {
             const auto* ch = FindConstChannel(def, ref.TrackName);
-            if (!ch || ref.KeyIndex >= ch->Rotations.size()) return;
-            ImGui::Text("%s (Rotation) @ %.3f s", ref.TrackName.c_str(), ch->Rotations[ref.KeyIndex].TimeStamp);
-            glm::vec3 eulerDeg = glm::degrees(glm::eulerAngles(ch->Rotations[ref.KeyIndex].Value));
-            if (ImGui::DragFloat3("Euler (deg)##SelRot", glm::value_ptr(eulerDeg), 0.5f)) {
-                EditSelectedQuatKey(glm::quat(glm::radians(eulerDeg)));
+            if (!ch || ref.KeyIndex >= ch->Rotations.size()) { EditorWidgets::EndComponentCard(); return; }
+            if (EditorWidgets::BeginPropertyGrid("##SelKeyRotGrid", 0.32f)) {
+                EditorWidgets::PropertyRow("Track");
+                ImGui::TextColored(EditorTheme::TextPrimary, "%s (Rot)", ref.TrackName.c_str());
+                EditorWidgets::PropertyRow("Time");
+                ImGui::TextColored(EditorTheme::TextSecondary, "%.3f s", ch->Rotations[ref.KeyIndex].TimeStamp);
+                EditorWidgets::PropertyRow("Euler (deg)");
+                glm::vec3 eulerDeg = glm::degrees(glm::eulerAngles(ch->Rotations[ref.KeyIndex].Value));
+                if (EditorWidgets::DrawVec3Control("##SelRot", glm::value_ptr(eulerDeg), 0.0f, 0.5f)) {
+                    EditSelectedQuatKey(glm::quat(glm::radians(eulerDeg)));
+                }
+                EditorWidgets::EndPropertyGrid();
             }
         } else if (ref.TrackKind == ClipTrackKind::FloatCurve) {
             const auto* c = FindConstCurve(def, ref.TrackName);
-            if (!c || ref.KeyIndex >= c->Keys.size()) return;
+            if (!c || ref.KeyIndex >= c->Keys.size()) { EditorWidgets::EndComponentCard(); return; }
             const auto& k = c->Keys[ref.KeyIndex];
-            ImGui::Text("Curve %s @ %.3f s", c->Name.c_str(), k.TimeStamp);
             float t = k.TimeStamp;
             float v = k.Value;
             float inT = k.InTangent.x;
             float outT = k.OutTangent.x;
-            bool edit = ImGui::DragFloat("Time##SelCurveT", &t, 0.01f, 0.0f, std::max(0.001f, def.Duration));
-            edit |= ImGui::DragFloat("Value##SelCurveV", &v, 0.01f);
-            if (c->Interpolation == AnimationInterpolation::CubicSpline) {
-                edit |= ImGui::DragFloat("InTangent##SelCurveIT", &inT, 0.05f);
-                edit |= ImGui::DragFloat("OutTangent##SelCurveOT", &outT, 0.05f);
+            bool edit = false;
+            if (EditorWidgets::BeginPropertyGrid("##SelKeyCurveGrid", 0.34f)) {
+                EditorWidgets::PropertyRow("Curve");
+                ImGui::TextColored(EditorTheme::TextPrimary, "%s", c->Name.c_str());
+                EditorWidgets::PropertyRow("Time");
+                edit |= ImGui::DragFloat("##SelCurveT", &t, 0.01f, 0.0f, std::max(0.001f, def.Duration), "%.3f s");
+                EditorWidgets::PropertyRow("Value");
+                edit |= ImGui::DragFloat("##SelCurveV", &v, 0.01f);
+                if (c->Interpolation == AnimationInterpolation::CubicSpline) {
+                    EditorWidgets::PropertyRow("In Tangent");
+                    edit |= ImGui::DragFloat("##SelCurveIT", &inT, 0.05f);
+                    EditorWidgets::PropertyRow("Out Tangent");
+                    edit |= ImGui::DragFloat("##SelCurveOT", &outT, 0.05f);
+                }
+                EditorWidgets::EndPropertyGrid();
             }
             if (edit) {
                 EditFloatCurveKey(c->Name, ref.KeyIndex, t, v, inT, outT);
             }
         } else if (ref.TrackKind == ClipTrackKind::Event) {
-            if (ref.KeyIndex >= def.Events.size()) return;
+            if (ref.KeyIndex >= def.Events.size()) { EditorWidgets::EndComponentCard(); return; }
             AnimationEventDefinition ev = def.Events[ref.KeyIndex];
-            char nameBuf[128]{};
-            std::snprintf(nameBuf, sizeof(nameBuf), "%s", ev.Name.c_str());
-            char strBuf[128]{};
-            std::snprintf(strBuf, sizeof(strBuf), "%s", ev.StringParam.c_str());
-            char jointBuf[128]{};
-            std::snprintf(jointBuf, sizeof(jointBuf), "%s", ev.JointRef.c_str());
+            char nameBuf[128]{}; std::snprintf(nameBuf, sizeof(nameBuf), "%s", ev.Name.c_str());
+            char strBuf[128]{};  std::snprintf(strBuf, sizeof(strBuf), "%s", ev.StringParam.c_str());
+            char jointBuf[128]{};std::snprintf(jointBuf, sizeof(jointBuf), "%s", ev.JointRef.c_str());
             bool changed = false;
-            if (ImGui::InputText("Event Name##SelEv", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                ev.Name = nameBuf;
-                changed = true;
-            }
-            changed |= ImGui::DragFloat("Time##SelEv", &ev.Time, 0.01f, 0.0f, std::max(0.001f, def.Duration));
-            if (ImGui::InputText("StringParam##SelEv", strBuf, sizeof(strBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                ev.StringParam = strBuf;
-                changed = true;
-            }
-            changed |= ImGui::DragFloat("FloatParam##SelEv", &ev.FloatParam, 0.05f);
-            changed |= ImGui::InputInt("IntParam##SelEv", &ev.IntParam);
-            if (ImGui::InputText("JointRef##SelEv", jointBuf, sizeof(jointBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                ev.JointRef = jointBuf;
-                changed = true;
+            if (EditorWidgets::BeginPropertyGrid("##SelKeyEventGrid", 0.34f)) {
+                EditorWidgets::PropertyRow("Event Name");
+                if (ImGui::InputText("##SelEvName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { ev.Name = nameBuf; changed = true; }
+                EditorWidgets::PropertyRow("Time");
+                changed |= ImGui::DragFloat("##SelEvTime", &ev.Time, 0.01f, 0.0f, std::max(0.001f, def.Duration), "%.3f s");
+                EditorWidgets::PropertyRow("String Param");
+                if (ImGui::InputText("##SelEvStr", strBuf, sizeof(strBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { ev.StringParam = strBuf; changed = true; }
+                EditorWidgets::PropertyRow("Float Param");
+                changed |= ImGui::DragFloat("##SelEvFlt", &ev.FloatParam, 0.05f);
+                EditorWidgets::PropertyRow("Int Param");
+                changed |= ImGui::InputInt("##SelEvInt", &ev.IntParam);
+                EditorWidgets::PropertyRow("Joint Ref");
+                if (ImGui::InputText("##SelEvJnt", jointBuf, sizeof(jointBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { ev.JointRef = jointBuf; changed = true; }
+                EditorWidgets::EndPropertyGrid();
             }
             if (changed) {
                 ev.Time = std::clamp(ev.Time, 0.0f, std::max(0.0f, def.Duration));
@@ -254,44 +281,47 @@ using namespace Kite::AnimationStudioInternal;
                 m_ClipPreviewRev = 0;
             }
         } else if (ref.TrackKind == ClipTrackKind::SyncMarker) {
-            if (ref.KeyIndex >= def.SyncMarkers.size()) return;
+            if (ref.KeyIndex >= def.SyncMarkers.size()) { EditorWidgets::EndComponentCard(); return; }
             SyncMarkerDefinition mk = def.SyncMarkers[ref.KeyIndex];
-            char nameBuf[128]{};
-            std::snprintf(nameBuf, sizeof(nameBuf), "%s", mk.Name.c_str());
+            char nameBuf[128]{}; std::snprintf(nameBuf, sizeof(nameBuf), "%s", mk.Name.c_str());
             bool changed = false;
-            if (ImGui::InputText("Marker Name##SelMk", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                mk.Name = nameBuf;
-                changed = true;
+            if (EditorWidgets::BeginPropertyGrid("##SelKeyMkGrid", 0.34f)) {
+                EditorWidgets::PropertyRow("Marker Name");
+                if (ImGui::InputText("##SelMkName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { mk.Name = nameBuf; changed = true; }
+                EditorWidgets::PropertyRow("Time");
+                changed |= ImGui::DragFloat("##SelMkTime", &mk.Time, 0.01f, 0.0f, std::max(0.001f, def.Duration), "%.3f s");
+                EditorWidgets::EndPropertyGrid();
             }
-            changed |= ImGui::DragFloat("Time##SelMk", &mk.Time, 0.01f, 0.0f, std::max(0.001f, def.Duration));
             if (changed) {
                 mk.Time = std::clamp(mk.Time, 0.0f, std::max(0.0f, def.Duration));
                 m_ClipDoc.UpdateSyncMarker(mk);
                 m_ClipPreviewRev = 0;
             }
         } else if (ref.TrackKind == ClipTrackKind::MotionWarp) {
-            if (ref.KeyIndex >= def.MotionWarpWindows.size()) return;
+            if (ref.KeyIndex >= def.MotionWarpWindows.size()) { EditorWidgets::EndComponentCard(); return; }
             MotionWarpWindowDefinition mw = def.MotionWarpWindows[ref.KeyIndex];
-            char winBuf[128]{};
-            std::snprintf(winBuf, sizeof(winBuf), "%s", mw.WindowName.c_str());
-            char tgtBuf[128]{};
-            std::snprintf(tgtBuf, sizeof(tgtBuf), "%s", mw.WarpTargetName.c_str());
+            char winBuf[128]{}; std::snprintf(winBuf, sizeof(winBuf), "%s", mw.WindowName.c_str());
+            char tgtBuf[128]{}; std::snprintf(tgtBuf, sizeof(tgtBuf), "%s", mw.WarpTargetName.c_str());
             bool changed = false;
-            if (ImGui::InputText("Window Name##SelMW", winBuf, sizeof(winBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                mw.WindowName = winBuf;
-                changed = true;
+            if (EditorWidgets::BeginPropertyGrid("##SelKeyMWGrid", 0.36f)) {
+                EditorWidgets::PropertyRow("Window Name");
+                if (ImGui::InputText("##SelMWName", winBuf, sizeof(winBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { mw.WindowName = winBuf; changed = true; }
+                EditorWidgets::PropertyRow("Warp Target");
+                if (ImGui::InputText("##SelMWTgt", tgtBuf, sizeof(tgtBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { mw.WarpTargetName = tgtBuf; changed = true; }
+                EditorWidgets::PropertyRow("Start");
+                changed |= ImGui::DragFloat("##SelMWStart", &mw.StartTime, 0.01f, 0.0f, std::max(0.001f, def.Duration), "%.3f s");
+                EditorWidgets::PropertyRow("End");
+                changed |= ImGui::DragFloat("##SelMWEnd", &mw.EndTime, 0.01f, 0.0f, std::max(0.001f, def.Duration), "%.3f s");
+                EditorWidgets::PropertyRow("Translation");
+                changed |= ImGui::Checkbox("##SelMWTr", &mw.WarpTranslation);
+                EditorWidgets::PropertyRow("Rotation");
+                changed |= ImGui::Checkbox("##SelMWRo", &mw.WarpRotation);
+                EditorWidgets::PropertyRow("Max Speed");
+                changed |= ImGui::DragFloat("##SelMWSpd", &mw.MaxTranslationSpeed, 0.1f, 0.0f, 100.0f);
+                EditorWidgets::PropertyRow("Weight");
+                changed |= ImGui::DragFloat("##SelMWW", &mw.WarpWeight, 0.02f, 0.0f, 1.0f);
+                EditorWidgets::EndPropertyGrid();
             }
-            if (ImGui::InputText("Warp Target##SelMW", tgtBuf, sizeof(tgtBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                mw.WarpTargetName = tgtBuf;
-                changed = true;
-            }
-            changed |= ImGui::DragFloat("Start (s)##SelMW", &mw.StartTime, 0.01f, 0.0f, std::max(0.001f, def.Duration));
-            changed |= ImGui::DragFloat("End (s)##SelMW", &mw.EndTime, 0.01f, 0.0f, std::max(0.001f, def.Duration));
-            changed |= ImGui::Checkbox("Warp Translation##SelMW", &mw.WarpTranslation);
-            ImGui::SameLine();
-            changed |= ImGui::Checkbox("Warp Rotation##SelMW", &mw.WarpRotation);
-            changed |= ImGui::DragFloat("Max Speed##SelMW", &mw.MaxTranslationSpeed, 0.1f, 0.0f, 100.0f);
-            changed |= ImGui::DragFloat("Weight##SelMW", &mw.WarpWeight, 0.02f, 0.0f, 1.0f);
             if (changed) {
                 mw.StartTime = std::clamp(mw.StartTime, 0.0f, std::max(0.0f, def.Duration));
                 mw.EndTime = std::clamp(mw.EndTime, mw.StartTime + 1e-3f, std::max(1e-3f, def.Duration));
@@ -303,42 +333,91 @@ using namespace Kite::AnimationStudioInternal;
                 m_ClipPreviewRev = 0;
             }
         }
+        EditorWidgets::EndComponentCard();
     }
 
     void AnimationStudioPanel::RenderClipDopeSheet(float width, float height) {
-        ImGui::BeginChild("##AnimClipDopeSheet", ImVec2(width, height), true);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::BgInput);
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
+        ImGui::BeginChild("##AnimClipDopeSheet", ImVec2(width, height), false);
         const AnimationClipDefinition* txCand = m_ClipDoc.IsInTransaction()
             ? const_cast<AnimationEditorDocument&>(m_ClipDoc).GetTransactionCandidate()
             : nullptr;
         const AnimationClipDefinition& def = txCand ? *txCand : m_ClipDoc.GetDefinition();
         const float duration = std::max(0.001f, def.Duration);
-        const float labelColW = 180.0f;
-        const float timelineVisW = std::max(120.0f, ImGui::GetContentRegionAvail().x - labelColW - 8.0f);
+        const float labelColW = 192.0f;
+        const float timelineVisW = std::max(120.0f, ImGui::GetContentRegionAvail().x - labelColW - 6.0f);
         const float trackW = timelineVisW * std::max(0.25f, m_TimelineZoom);
         const float rowH = 22.0f;
-        const float rulerH = 22.0f;
+        const float rulerH = 24.0f;
 
-        const auto rows = BuildDopeSheetRows(def);
+        auto allRows = BuildDopeSheetRows(def);
+        std::string filterLow = m_TimelineSearchBuf;
+        std::transform(filterLow.begin(), filterLow.end(), filterLow.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        std::vector<DopeSheetRow> rows;
+        rows.reserve(allRows.size());
+        for (auto& r : allRows) {
+            if (filterLow.empty() ||
+                r.Kind == ClipTrackKind::Event ||
+                r.Kind == ClipTrackKind::SyncMarker ||
+                r.Kind == ClipTrackKind::MotionWarp) {
+                rows.push_back(std::move(r));
+                continue;
+            }
+            std::string low = r.Label;
+            std::transform(low.begin(), low.end(), low.begin(),
+                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (low.find(filterLow) != std::string::npos) {
+                rows.push_back(std::move(r));
+            }
+        }
         const float contentH = rulerH + static_cast<float>(rows.size()) * rowH;
 
         ImGui::BeginChild("##DopeSheetScroll", ImVec2(0.0f, 0.0f), false, ImGuiWindowFlags_HorizontalScrollbar);
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 canvasSize(labelColW + trackW, std::max(contentH, ImGui::GetContentRegionAvail().y));
+        ImFont* smallFont = ImGuiLayer::GetSmallFont() ? ImGuiLayer::GetSmallFont() : ImGui::GetFont();
+        const float smallSz = ImGui::GetFontSize() * 0.88f;
 
-        // Time ruler background
+        // Matte Graphite Time Ruler
         const ImVec2 rulerMin(origin.x + labelColW, origin.y);
         const ImVec2 rulerMax(origin.x + labelColW + trackW, origin.y + rulerH);
-        dl->AddRectFilled(origin, ImVec2(origin.x + labelColW, origin.y + rulerH), IM_COL32(28, 31, 38, 255));
-        dl->AddText(ImVec2(origin.x + 6.0f, origin.y + 4.0f), IM_COL32(180, 190, 210, 255), "Track");
-        dl->AddRectFilled(rulerMin, rulerMax, IM_COL32(22, 24, 30, 255));
-        for (int tick = 0; tick <= 10; ++tick) {
-            const float f = static_cast<float>(tick) * 0.1f;
-            const float x = rulerMin.x + f * trackW;
-            dl->AddLine(ImVec2(x, rulerMin.y), ImVec2(x, origin.y + canvasSize.y), IM_COL32(42, 46, 56, 150));
-            char tbuf[32];
-            std::snprintf(tbuf, sizeof(tbuf), "%.2fs", f * duration);
-            dl->AddText(ImVec2(x + 2.0f, rulerMin.y + 3.0f), IM_COL32(160, 170, 185, 220), tbuf);
+        dl->AddRectFilled(origin, ImVec2(origin.x + labelColW, origin.y + rulerH), EditorTheme::ToU32(EditorTheme::BgElevated));
+        dl->AddText(smallFont, smallSz, ImVec2(origin.x + 10.0f, origin.y + (rulerH - smallSz) * 0.5f),
+                    EditorTheme::ToU32(EditorTheme::TextSecondary), "TRACK");
+        dl->AddRectFilled(rulerMin, rulerMax, EditorTheme::ToU32(EditorTheme::BgPanel));
+        dl->AddLine(ImVec2(origin.x, rulerMax.y), ImVec2(rulerMax.x, rulerMax.y),
+                    EditorTheme::ToU32(EditorTheme::BorderStrong), 1.0f);
+        dl->AddLine(ImVec2(rulerMin.x, origin.y), ImVec2(rulerMin.x, origin.y + canvasSize.y),
+                    EditorTheme::ToU32(EditorTheme::BorderSubtle), 1.0f);
+
+        // Adaptive nice-interval major & minor ruler ticks
+        const float pxPerSec = trackW / duration;
+        static constexpr float kNiceSteps[] = { 0.05f, 0.1f, 0.2f, 0.25f, 0.5f, 1.0f, 2.0f, 5.0f, 10.0f };
+        float majorStep = 1.0f;
+        for (float s : kNiceSteps) {
+            if (s * pxPerSec >= 64.0f) { majorStep = s; break; }
+        }
+        const float minorStep = majorStep * 0.25f;
+        for (float t = 0.0f; t <= duration + 1e-4f; t += minorStep) {
+            const float x = rulerMin.x + (t / duration) * trackW;
+            const float rem = std::fmod(t + 1e-4f, majorStep);
+            const bool isMajor = (rem < 0.002f || (majorStep - rem) < 0.002f);
+            if (isMajor) {
+                dl->AddLine(ImVec2(x, rulerMax.y - 8.0f), ImVec2(x, rulerMax.y),
+                            EditorTheme::ToU32(EditorTheme::TextMuted, 0.9f), 1.0f);
+                dl->AddLine(ImVec2(x, rulerMax.y), ImVec2(x, origin.y + canvasSize.y),
+                            EditorTheme::ToU32(EditorTheme::BorderSubtle, 0.55f), 1.0f);
+                char tbuf[24];
+                std::snprintf(tbuf, sizeof(tbuf), majorStep < 1.0f ? "%.2fs" : "%.1fs", t);
+                dl->AddText(smallFont, smallSz, ImVec2(x + 4.0f, rulerMin.y + 4.0f),
+                            EditorTheme::ToU32(EditorTheme::TextMuted), tbuf);
+            } else {
+                dl->AddLine(ImVec2(x, rulerMax.y - 4.0f), ImVec2(x, rulerMax.y),
+                            EditorTheme::ToU32(EditorTheme::BorderStrong, 0.8f), 1.0f);
+            }
         }
 
         // Draw rows & keyframes
@@ -355,23 +434,52 @@ using namespace Kite::AnimationStudioInternal;
                 m_ScrollToSelectedTrack = false;
             }
 
-            const ImU32 labelBg = isRevealed ? IM_COL32(55, 68, 45, 230) : ((r & 1) ? IM_COL32(26, 28, 34, 255) : IM_COL32(30, 33, 40, 255));
-            const ImU32 trackBg = isRevealed ? IM_COL32(38, 46, 36, 220) : ((r & 1) ? IM_COL32(20, 22, 27, 255) : IM_COL32(24, 26, 32, 255));
+            const ImU32 labelBg = isRevealed
+                ? EditorTheme::ToU32(EditorTheme::AccentPrimaryDim)
+                : ((r & 1) ? IM_COL32(22, 22, 22, 255) : IM_COL32(26, 26, 26, 255));
+            const ImU32 trackBg = isRevealed
+                ? IM_COL32(34, 29, 22, 255)
+                : ((r & 1) ? IM_COL32(16, 16, 16, 255) : IM_COL32(20, 20, 20, 255));
             dl->AddRectFilled(ImVec2(origin.x, ry0), ImVec2(origin.x + labelColW, ry1), labelBg);
             dl->AddRectFilled(ImVec2(rulerMin.x, ry0), ImVec2(rulerMax.x, ry1), trackBg);
-            dl->AddLine(ImVec2(origin.x, ry1), ImVec2(origin.x + labelColW + trackW, ry1), IM_COL32(38, 42, 50, 180));
-            dl->AddText(ImVec2(origin.x + 6.0f, ry0 + 4.0f),
-                        isRevealed ? IM_COL32(255, 225, 110, 255) : IM_COL32(205, 212, 224, 240),
-                        rows[r].Label.c_str());
+            dl->AddLine(ImVec2(origin.x, ry1), ImVec2(origin.x + labelColW + trackW, ry1),
+                        EditorTheme::ToU32(EditorTheme::BorderSubtle, 0.55f));
+
+            // 3px semantic left accent strip on label column
+            ImU32 stripCol = IM_COL32(90, 90, 90, 200);
+            const char* typeTag = nullptr;
+            std::string displayName = rows[r].TrackName;
+            switch (rows[r].Kind) {
+                case ClipTrackKind::Event:      stripCol = EditorTheme::ToU32(EditorTheme::AccentPrimary); break;
+                case ClipTrackKind::SyncMarker: stripCol = EditorTheme::ToU32(EditorTheme::PlayGreen); break;
+                case ClipTrackKind::MotionWarp: stripCol = EditorTheme::ToU32(EditorTheme::CompileCyan); break;
+                case ClipTrackKind::FloatCurve: stripCol = EditorTheme::ToU32(EditorTheme::InfoBlue); typeTag = "C"; break;
+                case ClipTrackKind::Position:   stripCol = EditorTheme::ToU32(EditorTheme::AxisX, 0.85f); typeTag = "P"; break;
+                case ClipTrackKind::Rotation:   stripCol = EditorTheme::ToU32(EditorTheme::AxisY, 0.85f); typeTag = "R"; break;
+                case ClipTrackKind::Scale:      stripCol = EditorTheme::ToU32(EditorTheme::AxisZ, 0.85f); typeTag = "S"; break;
+            }
+            dl->AddRectFilled(ImVec2(origin.x, ry0 + 2.0f), ImVec2(origin.x + 3.0f, ry1 - 2.0f), stripCol, 1.0f);
+            dl->AddText(ImVec2(origin.x + 10.0f, ry0 + (rowH - ImGui::GetFontSize()) * 0.5f),
+                        EditorTheme::ToU32(isRevealed ? EditorTheme::AccentPrimaryHover : EditorTheme::TextPrimary),
+                        displayName.c_str());
+            if (typeTag) {
+                const ImVec2 bMin(origin.x + labelColW - 22.0f, ry0 + 4.0f);
+                const ImVec2 bMax(origin.x + labelColW - 6.0f, ry1 - 4.0f);
+                dl->AddRectFilled(bMin, bMax, EditorTheme::ToU32(EditorTheme::BgInput), 3.0f);
+                const ImVec2 ts = smallFont->CalcTextSizeA(smallSz * 0.9f, FLT_MAX, -1.0f, typeTag);
+                dl->AddText(smallFont, smallSz * 0.9f,
+                            ImVec2((bMin.x + bMax.x - ts.x) * 0.5f, (bMin.y + bMax.y - ts.y) * 0.5f),
+                            stripCol, typeTag);
+            }
 
             auto drawKeyAt = [&](size_t keyIdx, float t, ImU32 baseCol) {
                 const float kx = rulerMin.x + std::clamp(t / duration, 0.0f, 1.0f) * trackW;
                 const ClipKeyRef ref{ rows[r].Kind, rows[r].TrackName, keyIdx };
                 const bool sel = std::find(m_SelectedKeys.begin(), m_SelectedKeys.end(), ref) != m_SelectedKeys.end();
-                const float half = sel ? 5.5f : 4.5f;
-                const ImU32 col = sel ? IM_COL32(255, 210, 60, 255) : baseCol;
+                const float half = sel ? 5.2f : 4.2f;
+                const ImU32 col = sel ? EditorTheme::ToU32(EditorTheme::AccentPrimaryHover) : baseCol;
                 dl->AddQuadFilled(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), col);
-                dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), IM_COL32(12, 14, 18, 255));
+                dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), IM_COL32(10, 10, 10, 240));
 
                 if (!m_ClipDragActive && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                     const float dx = io.MousePos.x - kx;
@@ -383,9 +491,7 @@ using namespace Kite::AnimationStudioInternal;
                             TryGetClipKeyTime(def, m_SelectedKeys.back(), tPrev);
                             SelectKeyRange(rows[r].Kind, rows[r].TrackName, tPrev, t, io.KeyCtrl);
                         } else {
-                            if (!sel) {
-                                SelectKey(ref, io.KeyCtrl);
-                            }
+                            if (!sel) SelectKey(ref, io.KeyCtrl);
                             m_DopeKeyDragging = true;
                             m_DopeKeyDragStartMouseX = io.MousePos.x;
                             m_DopeKeyDragLastDelta = 0.0f;
@@ -396,10 +502,10 @@ using namespace Kite::AnimationStudioInternal;
 
             switch (rows[r].Kind) {
                 case ClipTrackKind::Event:
-                    for (size_t i = 0; i < def.Events.size(); ++i) drawKeyAt(i, def.Events[i].Time, IM_COL32(245, 165, 55, 255));
+                    for (size_t i = 0; i < def.Events.size(); ++i) drawKeyAt(i, def.Events[i].Time, EditorTheme::ToU32(EditorTheme::AccentPrimary));
                     break;
                 case ClipTrackKind::SyncMarker:
-                    for (size_t i = 0; i < def.SyncMarkers.size(); ++i) drawKeyAt(i, def.SyncMarkers[i].Time, IM_COL32(95, 225, 130, 255));
+                    for (size_t i = 0; i < def.SyncMarkers.size(); ++i) drawKeyAt(i, def.SyncMarkers[i].Time, EditorTheme::ToU32(EditorTheme::PlayGreen));
                     break;
                 case ClipTrackKind::MotionWarp:
                     for (size_t i = 0; i < def.MotionWarpWindows.size(); ++i) {
@@ -408,10 +514,10 @@ using namespace Kite::AnimationStudioInternal;
                         const float x1 = std::max(x0 + 6.0f, rulerMin.x + std::clamp(mw.EndTime / duration, 0.0f, 1.0f) * trackW);
                         const ClipKeyRef ref{ ClipTrackKind::MotionWarp, "MotionWarp", i };
                         const bool sel = std::find(m_SelectedKeys.begin(), m_SelectedKeys.end(), ref) != m_SelectedKeys.end();
-                        const ImU32 barCol = sel ? IM_COL32(255, 210, 60, 210) : IM_COL32(75, 195, 190, 175);
+                        const ImU32 barCol = sel ? EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.88f) : EditorTheme::ToU32(EditorTheme::CompileCyan, 0.72f);
                         dl->AddRectFilled(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), barCol, 3.0f);
-                        dl->AddRect(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), IM_COL32(14, 18, 24, 240), 3.0f);
-                        dl->AddText(ImVec2(x0 + 4.0f, ry0 + 4.0f), IM_COL32(15, 18, 22, 245), mw.WindowName.c_str());
+                        dl->AddRect(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), IM_COL32(10, 10, 10, 220), 3.0f);
+                        dl->AddText(smallFont, smallSz, ImVec2(x0 + 4.0f, ry0 + 4.0f), IM_COL32(14, 14, 14, 245), mw.WindowName.c_str());
                         if (!m_ClipDragActive && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
                             io.MousePos.x >= x0 && io.MousePos.x <= x1 &&
                             io.MousePos.y >= ry0 && io.MousePos.y <= ry1) {
@@ -422,30 +528,39 @@ using namespace Kite::AnimationStudioInternal;
                     break;
                 case ClipTrackKind::FloatCurve:
                     if (const auto* c = FindConstCurve(def, rows[r].TrackName)) {
-                        for (size_t i = 0; i < c->Keys.size(); ++i) drawKeyAt(i, c->Keys[i].TimeStamp, IM_COL32(90, 200, 255, 255));
+                        for (size_t i = 0; i < c->Keys.size(); ++i) drawKeyAt(i, c->Keys[i].TimeStamp, EditorTheme::ToU32(EditorTheme::InfoBlue));
                     }
                     break;
                 case ClipTrackKind::Position:
                     if (const auto* ch = FindConstChannel(def, rows[r].TrackName)) {
-                        for (size_t i = 0; i < ch->Positions.size(); ++i) drawKeyAt(i, ch->Positions[i].TimeStamp, IM_COL32(235, 105, 105, 255));
+                        for (size_t i = 0; i < ch->Positions.size(); ++i) drawKeyAt(i, ch->Positions[i].TimeStamp, EditorTheme::ToU32(EditorTheme::AxisX));
                     }
                     break;
                 case ClipTrackKind::Rotation:
                     if (const auto* ch = FindConstChannel(def, rows[r].TrackName)) {
-                        for (size_t i = 0; i < ch->Rotations.size(); ++i) drawKeyAt(i, ch->Rotations[i].TimeStamp, IM_COL32(115, 215, 120, 255));
+                        for (size_t i = 0; i < ch->Rotations.size(); ++i) drawKeyAt(i, ch->Rotations[i].TimeStamp, EditorTheme::ToU32(EditorTheme::AxisY));
                     }
                     break;
                 case ClipTrackKind::Scale:
                     if (const auto* ch = FindConstChannel(def, rows[r].TrackName)) {
-                        for (size_t i = 0; i < ch->Scales.size(); ++i) drawKeyAt(i, ch->Scales[i].TimeStamp, IM_COL32(110, 160, 250, 255));
+                        for (size_t i = 0; i < ch->Scales.size(); ++i) drawKeyAt(i, ch->Scales[i].TimeStamp, EditorTheme::ToU32(EditorTheme::AxisZ));
                     }
                     break;
             }
         }
 
-        // Playhead line
+        // Playhead needle with crisp Warm Amber pentagon cap
         const float playheadX = rulerMin.x + std::clamp(m_PreviewTimeSeconds / duration, 0.0f, 1.0f) * trackW;
-        dl->AddLine(ImVec2(playheadX, rulerMin.y), ImVec2(playheadX, origin.y + canvasSize.y), IM_COL32(235, 70, 70, 240), 1.8f);
+        const ImU32 phCol = EditorTheme::ToU32(EditorTheme::AccentPrimary);
+        const ImVec2 cap[5] = {
+            ImVec2(playheadX - 5.5f, rulerMin.y + 4.0f),
+            ImVec2(playheadX + 5.5f, rulerMin.y + 4.0f),
+            ImVec2(playheadX + 5.5f, rulerMax.y - 7.0f),
+            ImVec2(playheadX,        rulerMax.y),
+            ImVec2(playheadX - 5.5f, rulerMax.y - 7.0f)
+        };
+        dl->AddConvexPolyFilled(cap, 5, phCol);
+        dl->AddLine(ImVec2(playheadX, rulerMax.y), ImVec2(playheadX, origin.y + canvasSize.y), phCol, 1.6f);
 
         // Interactive canvas capture for ruler scrub, box selection, key drag & double-click insert
         ImGui::SetCursorScreenPos(origin);
@@ -459,9 +574,7 @@ using namespace Kite::AnimationStudioInternal;
         }
 
         if (m_DopeKeyDragging && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f)) {
-            if (!m_ClipDragActive) {
-                BeginKeyDrag();
-            }
+            if (!m_ClipDragActive) BeginKeyDrag();
             if (m_ClipDragActive) {
                 const float rawDelta = ((io.MousePos.x - m_DopeKeyDragStartMouseX) / std::max(1.0f, trackW)) * duration;
                 if (std::abs(rawDelta - m_DopeKeyDragLastDelta) > 1e-6f) {
@@ -471,9 +584,7 @@ using namespace Kite::AnimationStudioInternal;
             }
         }
         if (m_DopeKeyDragging && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-            if (m_ClipDragActive) {
-                EndKeyDrag("Move Keyframes");
-            }
+            if (m_ClipDragActive) EndKeyDrag("Move Keyframes");
             m_DopeKeyDragging = false;
         }
 
@@ -524,8 +635,8 @@ using namespace Kite::AnimationStudioInternal;
         if (m_DopeBoxSelecting) {
             const ImVec2 bMin(std::min(m_DopeBoxAnchorScreen.x, io.MousePos.x), std::min(m_DopeBoxAnchorScreen.y, io.MousePos.y));
             const ImVec2 bMax(std::max(m_DopeBoxAnchorScreen.x, io.MousePos.x), std::max(m_DopeBoxAnchorScreen.y, io.MousePos.y));
-            dl->AddRectFilled(bMin, bMax, IM_COL32(80, 175, 255, 45));
-            dl->AddRect(bMin, bMax, IM_COL32(80, 175, 255, 200));
+            dl->AddRectFilled(bMin, bMax, EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.16f));
+            dl->AddRect(bMin, bMax, EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.85f));
             if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
                 const float t0 = std::clamp(((bMin.x - rulerMin.x) / std::max(1.0f, trackW)) * duration, 0.0f, duration);
                 const float t1 = std::clamp(((bMax.x - rulerMin.x) / std::max(1.0f, trackW)) * duration, 0.0f, duration);
@@ -538,20 +649,23 @@ using namespace Kite::AnimationStudioInternal;
 
         ImGui::EndChild();
         ImGui::EndChild();
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
     }
 
     void AnimationStudioPanel::RenderClipFloatCurveEditor(float height) {
-        ImGui::BeginChild("##AnimClipFloatCurves", ImVec2(0.0f, height), true);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::BgInput);
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
+        ImGui::BeginChild("##AnimClipFloatCurves", ImVec2(0.0f, height), false);
         AnimationClipDefinition* txCand = m_ClipDoc.IsInTransaction() ? m_ClipDoc.GetTransactionCandidate() : nullptr;
         AnimationClipDefinition& activeDef = txCand ? *txCand : const_cast<AnimationClipDefinition&>(m_ClipDoc.GetDefinition());
 
-        ImGui::TextColored(EditorTheme::CatAnimation, "Float Curves");
-        ImGui::SameLine();
+        ImGui::SetCursorPos(ImVec2(8.0f, 6.0f));
         if (m_ActiveCurveName.empty() && !activeDef.Curves.empty()) {
             m_ActiveCurveName = activeDef.Curves.front().Name;
         }
-        ImGui::SetNextItemWidth(160.0f);
-        if (ImGui::BeginCombo("##ActiveCurveSelect", m_ActiveCurveName.empty() ? "<None>" : m_ActiveCurveName.c_str())) {
+        ImGui::SetNextItemWidth(136.0f);
+        if (ImGui::BeginCombo("##ActiveCurveSelect", m_ActiveCurveName.empty() ? "No Curve" : m_ActiveCurveName.c_str())) {
             for (const auto& c : activeDef.Curves) {
                 const bool sel = (c.Name == m_ActiveCurveName);
                 if (ImGui::Selectable(c.Name.c_str(), sel)) {
@@ -561,23 +675,26 @@ using namespace Kite::AnimationStudioInternal;
             }
             ImGui::EndCombo();
         }
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(110.0f);
-        ImGui::InputText("##NewCurveName", m_NewCurveNameBuf, sizeof(m_NewCurveNameBuf));
-        ImGui::SameLine();
-        if (ImGui::SmallButton("+ Curve")) {
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::SetNextItemWidth(104.0f);
+        ImGui::InputTextWithHint("##NewCurveName", "Curve name...", m_NewCurveNameBuf, sizeof(m_NewCurveNameBuf));
+        ImGui::SameLine(0.0f, 4.0f);
+        if (EditorWidgets::AccentButton(KITE_ICON_PLUS " Curve", EditorTheme::AccentPrimary, ImVec2(72.0f, ImGui::GetFrameHeight()))) {
             AddFloatCurve(m_NewCurveNameBuf[0] ? m_NewCurveNameBuf : "CustomCurve", AnimationInterpolation::Linear);
         }
 
         AnimationFloatCurve* liveCurve = m_ActiveCurveName.empty() ? nullptr : FindMutableCurve(activeDef, m_ActiveCurveName);
         if (!liveCurve) {
-            ImGui::TextDisabled("Create or select a Float Curve to edit keys and tangents.");
+            EditorWidgets::DrawEmptyState(EditorIconId::Animation, "No Float Curves",
+                                          "Add a float curve above to author blend weights or custom attributes.");
             ImGui::EndChild();
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor();
             return;
         }
 
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(100.0f);
+        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SetNextItemWidth(96.0f);
         if (ImGui::BeginCombo("##CurveInterp", InterpolationLabel(liveCurve->Interpolation))) {
             for (auto m : { AnimationInterpolation::Step, AnimationInterpolation::Linear, AnimationInterpolation::CubicSpline, AnimationInterpolation::StepNext }) {
                 if (ImGui::Selectable(InterpolationLabel(m), liveCurve->Interpolation == m)) {
@@ -586,12 +703,13 @@ using namespace Kite::AnimationStudioInternal;
             }
             ImGui::EndCombo();
         }
-        ImGui::SameLine();
-        ImGui::TextDisabled("Val@%.2fs = %.3f", m_PreviewTimeSeconds, liveCurve->Evaluate(m_PreviewTimeSeconds));
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::TextColored(EditorTheme::TextSecondary, "%.3f @ %.2fs",
+                           liveCurve->Evaluate(m_PreviewTimeSeconds), m_PreviewTimeSeconds);
 
         AnimationFloatCurve scratchCurve = *liveCurve;
         AnimationFloatCurve& curveToDraw = m_CurveDragActive ? *liveCurve : scratchCurve;
-        const float canvasH = std::max(70.0f, ImGui::GetContentRegionAvail().y - 8.0f);
+        const float canvasH = std::max(70.0f, ImGui::GetContentRegionAvail().y - 6.0f);
         const int prevSelectedCurveKey = m_SelectedCurveKeyIndex;
         const AnimationCurveEditResult res = CurveEditorWidget::DrawAnimationFloatCurve(
             liveCurve->Name.c_str(),
@@ -617,34 +735,25 @@ using namespace Kite::AnimationStudioInternal;
                 m_CurveDragActive = true;
                 m_CurveDragName = liveCurve->Name;
                 if (auto* cand = m_ClipDoc.GetTransactionCandidate()) {
-                    if (auto* txC = FindMutableCurve(*cand, m_CurveDragName)) {
-                        *txC = draggedState;
-                    }
+                    if (auto* txC = FindMutableCurve(*cand, m_CurveDragName)) *txC = draggedState;
                 }
                 UpdateClipPreviewPose(m_PreviewTimeSeconds);
             }
         } else if (res.Dragging && m_CurveDragActive && m_ClipDoc.IsInTransaction()) {
             if (auto* cand = m_ClipDoc.GetTransactionCandidate()) {
-                if (auto* txC = FindMutableCurve(*cand, m_CurveDragName)) {
-                    *txC = curveToDraw;
-                }
+                if (auto* txC = FindMutableCurve(*cand, m_CurveDragName)) *txC = curveToDraw;
             }
             UpdateClipPreviewPose(m_PreviewTimeSeconds);
         }
         if (res.DragFinished) {
             if (m_CurveDragActive && m_ClipDoc.IsInTransaction()) {
                 if (auto* cand = m_ClipDoc.GetTransactionCandidate()) {
-                    if (auto* txC = FindMutableCurve(*cand, m_CurveDragName)) {
-                        *txC = curveToDraw;
-                    }
+                    if (auto* txC = FindMutableCurve(*cand, m_CurveDragName)) *txC = curveToDraw;
                 }
                 EndCurveKeyDrag("Edit Float Curve Key");
             } else if (!m_ClipDoc.IsInTransaction()) {
                 m_ClipDoc.Modify("Insert Float Curve Key", [&](AnimationClipDefinition& d) {
-                    if (auto* c = FindMutableCurve(d, liveCurve->Name)) {
-                        *c = curveToDraw;
-                        return true;
-                    }
+                    if (auto* c = FindMutableCurve(d, liveCurve->Name)) { *c = curveToDraw; return true; }
                     return false;
                 });
                 m_ClipPreviewRev = 0;
@@ -653,81 +762,119 @@ using namespace Kite::AnimationStudioInternal;
         }
 
         ImGui::EndChild();
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
     }
 
     void AnimationStudioPanel::RenderClipMode(float height) {
-        ImGui::BeginChild("##AnimClipInspector", ImVec2(0.0f, height), true);
+        const float paneW = ImGui::GetContentRegionAvail().x;
+        const ImVec2 panePos = ImGui::GetCursorScreenPos();
+        constexpr float kHeaderH = 34.0f;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimClipInspector", ImVec2(paneW, height), false);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        DrawStudioPaneShell(dl, panePos, ImVec2(panePos.x + paneW, panePos.y + height), kHeaderH);
+
         const auto& def = m_ClipDoc.GetDefinition();
-        ImGui::TextColored(EditorTheme::CatAnimation, "Clip Inspector");
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 62.0f);
-        if (ImGui::SmallButton("Reload")) {
+        ImFont* boldFont = ImGuiLayer::GetBoldFont() ? ImGuiLayer::GetBoldFont() : ImGui::GetFont();
+        const float fontSize = ImGui::GetFontSize();
+        const std::string hdrTitle = def.Name.empty() ? "Clip Inspector" : def.Name;
+        const ImVec2 hSz = boldFont->CalcTextSizeA(fontSize, FLT_MAX, -1.0f, hdrTitle.c_str());
+        dl->AddText(boldFont, fontSize, ImVec2(panePos.x + 12.0f, panePos.y + (kHeaderH - hSz.y) * 0.5f),
+                    EditorTheme::ToU32(EditorTheme::TextPrimary), hdrTitle.c_str());
+
+        ImGui::SetCursorPos(ImVec2(paneW - 34.0f, (kHeaderH - 24.0f) * 0.5f));
+        if (EditorWidgets::HudIconButton("##ClipReloadBtn", KITE_ICON_REFRESH, false, "Reload Clip from Disk", {}, ImVec2(24.0f, 24.0f))) {
             ReloadClipDocument(false);
         }
-        ImGui::Separator();
 
-        float dur = def.Duration;
-        float fps = def.FrameRate;
-        ImGui::SetNextItemWidth(90.0f);
-        if (ImGui::DragFloat("Duration (s)", &dur, 0.05f, 0.01f, 3600.0f, "%.3f")) {
-            m_ClipDoc.Modify("Set Clip Duration", [&](AnimationClipDefinition& d) {
-                if (!std::isfinite(dur) || dur <= 0.0f) return false;
-                d.Duration = dur;
-                return true;
-            });
-            m_ClipPreviewRev = 0;
-            UpdateClipPreviewPose(m_PreviewTimeSeconds);
-        }
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(70.0f);
-        if (ImGui::DragFloat("FPS", &fps, 1.0f, 1.0f, 240.0f, "%.1f")) {
-            m_ClipDoc.Modify("Set Clip FPS", [&](AnimationClipDefinition& d) {
-                if (!std::isfinite(fps) || fps <= 0.0f) return false;
-                d.FrameRate = fps;
-                return true;
-            });
-        }
-        ImGui::Text("Channels: %zu  |  Float Curves: %zu  |  Events: %zu  |  Markers: %zu",
-                    def.Channels.size(), def.Curves.size(), def.Events.size(), def.SyncMarkers.size());
+        ImGui::SetCursorPos(ImVec2(10.0f, kHeaderH + 8.0f));
+        ImGui::BeginChild("##AnimClipBodyScroll", ImVec2(std::max(64.0f, paneW - 20.0f), std::max(64.0f, height - kHeaderH - 12.0f)), false);
 
-        // Add Bone Track or Key at Playhead
-        if (m_Skeleton && ImGui::BeginCombo("+ Add Bone Key @ Playhead",
-                                            m_SelectedBoneName.empty() ? "<Choose Bone>" : m_SelectedBoneName.c_str())) {
-            for (const auto& b : m_Skeleton->GetBones()) {
-                if (ImGui::Selectable(b.Name.c_str(), b.Name == m_SelectedBoneName)) {
-                    m_SelectedBoneName = b.Name;
-                    m_RevealedBoneTrack = b.Name;
-                    BoneTransform bind;
-                    b.GetBindTransform(bind);
-                    InsertPositionKey(b.Name, SnapTimeIfEnabled(m_PreviewTimeSeconds), bind.Translation);
+        if (EditorWidgets::BeginComponentCardSvg("ClipPropertiesCard", "Clip Properties", EditorIconId::Animation, true)) {
+            char chBuf[16], cvBuf[16], evBuf[16], mkBuf[16];
+            std::snprintf(chBuf, sizeof(chBuf), "%zu", def.Channels.size());
+            std::snprintf(cvBuf, sizeof(cvBuf), "%zu", def.Curves.size());
+            std::snprintf(evBuf, sizeof(evBuf), "%zu", def.Events.size());
+            std::snprintf(mkBuf, sizeof(mkBuf), "%zu", def.SyncMarkers.size());
+            DrawStudioMetricPill("Channels", chBuf); ImGui::SameLine(0.0f, 4.0f);
+            DrawStudioMetricPill("Curves", cvBuf); ImGui::SameLine(0.0f, 4.0f);
+            DrawStudioMetricPill("Events", evBuf); ImGui::SameLine(0.0f, 4.0f);
+            DrawStudioMetricPill("Markers", mkBuf);
+            ImGui::Spacing();
+
+            if (EditorWidgets::BeginPropertyGrid("##ClipPropsGrid", 0.36f)) {
+                EditorWidgets::PropertyRow("Duration");
+                float dur = def.Duration;
+                if (ImGui::DragFloat("##ClipDur", &dur, 0.05f, 0.01f, 3600.0f, "%.3f s")) {
+                    m_ClipDoc.Modify("Set Clip Duration", [&](AnimationClipDefinition& d) {
+                        if (!std::isfinite(dur) || dur <= 0.0f) return false;
+                        d.Duration = dur;
+                        return true;
+                    });
+                    m_ClipPreviewRev = 0;
+                    UpdateClipPreviewPose(m_PreviewTimeSeconds);
                 }
-            }
-            ImGui::EndCombo();
-        }
 
-        // Track Interpolation Settings
-        if (!m_SelectedBoneName.empty()) {
-            if (const auto* ch = FindConstChannel(def, m_SelectedBoneName)) {
-                ImGui::TextDisabled("Active Bone Track: %s", ch->BoneName.c_str());
-                auto drawInterp = [&](const char* lbl, ClipTrackKind tk, AnimationInterpolation cur) {
-                    ImGui::SetNextItemWidth(95.0f);
-                    if (ImGui::BeginCombo(lbl, InterpolationLabel(cur))) {
-                        for (auto m : { AnimationInterpolation::Step, AnimationInterpolation::Linear, AnimationInterpolation::CubicSpline, AnimationInterpolation::StepNext }) {
-                            if (ImGui::Selectable(InterpolationLabel(m), cur == m)) {
-                                SetTrackInterpolation(ch->BoneName, tk, m);
+                EditorWidgets::PropertyRow("Frame Rate");
+                float fps = def.FrameRate;
+                if (ImGui::DragFloat("##ClipFps", &fps, 1.0f, 1.0f, 240.0f, "%.1f fps")) {
+                    m_ClipDoc.Modify("Set Clip FPS", [&](AnimationClipDefinition& d) {
+                        if (!std::isfinite(fps) || fps <= 0.0f) return false;
+                        d.FrameRate = fps;
+                        return true;
+                    });
+                }
+
+                if (m_Skeleton) {
+                    EditorWidgets::PropertyRow("Add Bone Key");
+                    if (ImGui::BeginCombo("##ClipAddBoneKey",
+                                          m_SelectedBoneName.empty() ? "Choose bone..." : m_SelectedBoneName.c_str())) {
+                        for (const auto& b : m_Skeleton->GetBones()) {
+                            if (ImGui::Selectable(b.Name.c_str(), b.Name == m_SelectedBoneName)) {
+                                m_SelectedBoneName = b.Name;
+                                m_RevealedBoneTrack = b.Name;
+                                BoneTransform bind;
+                                b.GetBindTransform(bind);
+                                InsertPositionKey(b.Name, SnapTimeIfEnabled(m_PreviewTimeSeconds), bind.Translation);
                             }
                         }
                         ImGui::EndCombo();
                     }
-                };
-                drawInterp("Pos Interp##Trk", ClipTrackKind::Position, ch->PositionsInterpolation);
-                drawInterp("Rot Interp##Trk", ClipTrackKind::Rotation, ch->RotationsInterpolation);
-                drawInterp("Scale Interp##Trk", ClipTrackKind::Scale, ch->ScalesInterpolation);
+                }
+                EditorWidgets::EndPropertyGrid();
             }
+
+            if (!m_SelectedBoneName.empty()) {
+                if (const auto* ch = FindConstChannel(def, m_SelectedBoneName)) {
+                    ImGui::Spacing();
+                    ImGui::TextColored(EditorTheme::TextSecondary, "Interpolation  ·  %s", ch->BoneName.c_str());
+                    if (EditorWidgets::BeginPropertyGrid("##ClipInterpGrid", 0.36f)) {
+                        auto drawInterpRow = [&](const char* rowLbl, const char* comboId, ClipTrackKind tk, AnimationInterpolation cur) {
+                            EditorWidgets::PropertyRow(rowLbl);
+                            if (ImGui::BeginCombo(comboId, InterpolationLabel(cur))) {
+                                for (auto m : { AnimationInterpolation::Step, AnimationInterpolation::Linear, AnimationInterpolation::CubicSpline, AnimationInterpolation::StepNext }) {
+                                    if (ImGui::Selectable(InterpolationLabel(m), cur == m)) {
+                                        SetTrackInterpolation(ch->BoneName, tk, m);
+                                    }
+                                }
+                                ImGui::EndCombo();
+                            }
+                        };
+                        drawInterpRow("Position", "##TrkPosInterp", ClipTrackKind::Position, ch->PositionsInterpolation);
+                        drawInterpRow("Rotation", "##TrkRotInterp", ClipTrackKind::Rotation, ch->RotationsInterpolation);
+                        drawInterpRow("Scale", "##TrkSclInterp", ClipTrackKind::Scale, ch->ScalesInterpolation);
+                        EditorWidgets::EndPropertyGrid();
+                    }
+                }
+            }
+            EditorWidgets::EndComponentCard();
         }
 
-        ImGui::Separator();
         RenderClipSelectedKeyInspector();
         ImGui::EndChild();
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
 

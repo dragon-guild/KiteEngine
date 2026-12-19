@@ -778,6 +778,16 @@ namespace Kite {
         bool m_RequestOpenSaveAs = false;
         char m_SaveAsPathBuf[512]{};
 
+        // Resizable Studio Layout & Filter State
+        float m_PreviewSplitRatio = 0.65f;
+        float m_ClipTimelineRatio = 0.38f;
+        float m_ClipDopeSplitRatio = 0.60f;
+        float m_CtrlLeftRatio = 0.28f;
+        float m_CtrlRightRatio = 0.28f;
+        float m_CtrlPreviewHeightRatio = 0.60f;
+        char m_TimelineSearchBuf[128]{};
+        int m_RigTreeExpandCmd = 0; // 0=none, 1=expand all, -1=collapse to roots
+
         std::function<void(const std::filesystem::path&)> m_OnPublished;
         std::function<void(const std::filesystem::path&)> m_OnOpenClip;
     };

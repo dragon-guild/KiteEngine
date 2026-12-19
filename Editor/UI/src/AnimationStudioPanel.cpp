@@ -61,7 +61,7 @@ namespace AnimationStudioInternal {
         s.EnableVirtualShadowMaps = false;
         s.EnableSubsurfaceScattering = false;
         s.MSAASamples = 1;
-        s.ClearColor = glm::vec4(0.08f, 0.10f, 0.13f, 1.0f);
+        s.ClearColor = glm::vec4(0.070f, 0.072f, 0.078f, 1.0f);
         return s;
     }
 
@@ -458,6 +458,203 @@ namespace AnimationStudioInternal {
         }
         return PathToUtf8(p);
     }
+
+    std::string StripAssetExtension(std::string_view filename) {
+        static constexpr std::string_view kExt = ".kiteasset";
+        if (filename.size() > kExt.size() &&
+            filename.substr(filename.size() - kExt.size()) == kExt) {
+            return std::string(filename.substr(0, filename.size() - kExt.size()));
+        }
+        return std::string(filename);
+    }
+
+    void DrawStudioPaneShell(ImDrawList* dl, ImVec2 min, ImVec2 max, float headerHeight) {
+        if (!dl) return;
+        const float rounding = 6.0f;
+        EditorWidgets::DrawElevatedSurface(
+            dl, min, max, EditorTheme::BgPanel, rounding, true, true, &EditorTheme::BorderSubtle);
+        if (headerHeight > 0.0f && (max.y - min.y) > headerHeight + 2.0f) {
+            dl->AddRectFilled(
+                ImVec2(min.x + 1.0f, min.y + 1.0f),
+                ImVec2(max.x - 1.0f, min.y + headerHeight),
+                EditorTheme::ToU32(EditorTheme::BgElevated),
+                rounding, ImDrawFlags_RoundCornersTop);
+            dl->AddLine(
+                ImVec2(min.x + 1.0f, min.y + headerHeight),
+                ImVec2(max.x - 1.0f, min.y + headerHeight),
+                EditorTheme::ToU32(EditorTheme::BorderSubtle), 1.0f);
+        }
+    }
+
+    bool DrawVerticalSplitter(const char* id, float& ratioInOut, float totalWidth,
+                              float minLeftPx, float minRightPx, float height) {
+        const float hitW = 6.0f;
+        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton(id, ImVec2(hitW, std::max(16.0f, height)));
+        const bool hovered = ImGui::IsItemHovered();
+        const bool active = ImGui::IsItemActive();
+        if (hovered || active) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        }
+        bool changed = false;
+        if (active && totalWidth > (minLeftPx + minRightPx + hitW)) {
+            const float dx = ImGui::GetIO().MouseDelta.x;
+            if (std::abs(dx) > 0.01f) {
+                const float usable = totalWidth - hitW;
+                const float newLeft = std::clamp(ratioInOut * usable + dx, minLeftPx, usable - minRightPx);
+                ratioInOut = std::clamp(newLeft / usable, 0.1f, 0.9f);
+                changed = true;
+            }
+        }
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float cx = std::floor(p0.x + hitW * 0.5f) + 0.5f;
+        const ImU32 col = (hovered || active)
+            ? EditorTheme::ToU32(EditorTheme::AccentPrimary, active ? 0.95f : 0.72f)
+            : EditorTheme::ToU32(EditorTheme::BorderSubtle, 0.75f);
+        const float thick = (hovered || active) ? 2.0f : 1.0f;
+        dl->AddLine(ImVec2(cx, p0.y + 6.0f), ImVec2(cx, p0.y + height - 6.0f), col, thick);
+        return changed;
+    }
+
+    bool DrawHorizontalSplitter(const char* id, float& ratioInOut, float totalHeight,
+                                float minTopPx, float minBottomPx, float width) {
+        const float hitH = 6.0f;
+        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton(id, ImVec2(std::max(16.0f, width), hitH));
+        const bool hovered = ImGui::IsItemHovered();
+        const bool active = ImGui::IsItemActive();
+        if (hovered || active) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+        }
+        bool changed = false;
+        if (active && totalHeight > (minTopPx + minBottomPx + hitH)) {
+            const float dy = ImGui::GetIO().MouseDelta.y;
+            if (std::abs(dy) > 0.01f) {
+                const float usable = totalHeight - hitH;
+                const float newTop = std::clamp(ratioInOut * usable + dy, minTopPx, usable - minBottomPx);
+                ratioInOut = std::clamp(newTop / usable, 0.1f, 0.9f);
+                changed = true;
+            }
+        }
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float cy = std::floor(p0.y + hitH * 0.5f) + 0.5f;
+        const ImU32 col = (hovered || active)
+            ? EditorTheme::ToU32(EditorTheme::AccentPrimary, active ? 0.95f : 0.72f)
+            : EditorTheme::ToU32(EditorTheme::BorderSubtle, 0.75f);
+        const float thick = (hovered || active) ? 2.0f : 1.0f;
+        dl->AddLine(ImVec2(p0.x + 6.0f, cy), ImVec2(p0.x + width - 6.0f, cy), col, thick);
+        return changed;
+    }
+
+    bool DrawUnderlineTabStrip(const char* id, const StudioTabItem* items, size_t count,
+                               int& activeIndexInOut, float height) {
+        if (!items || count == 0) return false;
+        bool changed = false;
+        ImGui::PushID(id);
+        ImFont* boldFont = ImGuiLayer::GetBoldFont() ? ImGuiLayer::GetBoldFont() : ImGui::GetFont();
+        ImFont* regFont = ImGuiLayer::GetRegularFont() ? ImGuiLayer::GetRegularFont() : ImGui::GetFont();
+        const float fontSize = ImGui::GetFontSize();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+
+        for (size_t i = 0; i < count; ++i) {
+            if (i > 0) ImGui::SameLine(0.0f, 4.0f);
+            const bool active = (static_cast<int>(i) == activeIndexInOut);
+            const char* label = items[i].Label ? items[i].Label : "";
+            const char* icon = items[i].Icon;
+            ImFont* f = active ? boldFont : regFont;
+            const ImVec2 labelSz = f->CalcTextSizeA(fontSize, FLT_MAX, -1.0f, label);
+            const ImVec2 iconSz = (icon && *icon) ? regFont->CalcTextSizeA(fontSize, FLT_MAX, -1.0f, icon) : ImVec2(0.0f, 0.0f);
+            const float padX = 9.0f;
+            const float iconGap = (icon && *icon) ? 5.0f : 0.0f;
+            const float dirtySpace = items[i].Dirty ? 8.0f : 0.0f;
+            const float tabW = std::ceil(padX * 2.0f + iconSz.x + iconGap + labelSz.x + dirtySpace);
+
+            const ImVec2 p0 = ImGui::GetCursorScreenPos();
+            const ImVec2 p1(p0.x + tabW, p0.y + height);
+            ImGui::PushID(static_cast<int>(i));
+            const bool clicked = ImGui::InvisibleButton("##tab", ImVec2(tabW, height));
+            const bool hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+
+            if (hovered && !active) {
+                dl->AddRectFilled(ImVec2(p0.x + 2.0f, p0.y + 4.0f), ImVec2(p1.x - 2.0f, p1.y - 4.0f),
+                                  EditorTheme::ToU32(EditorTheme::BgHover, 0.55f), 4.0f);
+            }
+
+            float curX = p0.x + padX;
+            const float midY = (p0.y + p1.y) * 0.5f;
+            const ImU32 textCol = active
+                ? EditorTheme::ToU32(EditorTheme::TextPrimary)
+                : EditorTheme::ToU32(hovered ? EditorTheme::TextPrimary : EditorTheme::TextSecondary);
+            if (icon && *icon) {
+                dl->AddText(regFont, fontSize, ImVec2(curX, midY - iconSz.y * 0.5f),
+                            active ? EditorTheme::ToU32(EditorTheme::AccentPrimary) : textCol, icon);
+                curX += iconSz.x + iconGap;
+            }
+            dl->AddText(f, fontSize, ImVec2(curX, midY - labelSz.y * 0.5f), textCol, label);
+            if (items[i].Dirty) {
+                dl->AddCircleFilled(ImVec2(p1.x - padX + 2.0f, midY - 3.0f), 2.5f,
+                                    EditorTheme::ToU32(EditorTheme::AccentPrimary));
+            }
+            if (active) {
+                dl->AddRectFilled(ImVec2(p0.x + 6.0f, p1.y - 2.0f), ImVec2(p1.x - 6.0f, p1.y),
+                                  EditorTheme::ToU32(EditorTheme::AccentPrimary), 1.0f);
+            }
+            if (clicked && activeIndexInOut != static_cast<int>(i)) {
+                activeIndexInOut = static_cast<int>(i);
+                changed = true;
+            }
+        }
+        ImGui::PopID();
+        return changed;
+    }
+
+    void DrawStudioMetricPill(const char* label, const char* value, const ImVec4* accent) {
+        ImFont* regFont = ImGuiLayer::GetRegularFont() ? ImGuiLayer::GetRegularFont() : ImGui::GetFont();
+        ImFont* smallFont = ImGuiLayer::GetSmallFont() ? ImGuiLayer::GetSmallFont() : regFont;
+        const float valSz = ImGui::GetFontSize();
+        const float lblSz = smallFont ? (valSz * 0.88f) : valSz;
+        const ImVec2 lSize = (label && *label) ? smallFont->CalcTextSizeA(lblSz, FLT_MAX, -1.0f, label) : ImVec2(0.0f, 0.0f);
+        const ImVec2 vSize = (value && *value) ? regFont->CalcTextSizeA(valSz, FLT_MAX, -1.0f, value) : ImVec2(0.0f, 0.0f);
+        const float padX = 7.0f;
+        const float gap = (lSize.x > 0.0f && vSize.x > 0.0f) ? 4.0f : 0.0f;
+        const float h = 22.0f;
+        const float w = padX * 2.0f + lSize.x + gap + vSize.x;
+
+        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+        const ImVec2 p1(p0.x + w, p0.y + h);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::BgInput), 4.0f);
+        dl->AddRect(p0, p1, EditorTheme::ToU32(EditorTheme::BorderSubtle), 4.0f);
+        float cx = p0.x + padX;
+        const float midY = (p0.y + p1.y) * 0.5f;
+        if (label && *label) {
+            dl->AddText(smallFont, lblSz, ImVec2(cx, midY - lSize.y * 0.5f),
+                        EditorTheme::ToU32(EditorTheme::TextMuted), label);
+            cx += lSize.x + gap;
+        }
+        if (value && *value) {
+            dl->AddText(regFont, valSz, ImVec2(cx, midY - vSize.y * 0.5f),
+                        EditorTheme::ToU32(accent ? *accent : EditorTheme::TextPrimary), value);
+        }
+        ImGui::Dummy(ImVec2(w, h));
+    }
+
+    void DrawMiniProgressBar(float fraction, float height, const ImVec4& fillColor) {
+        const float w = std::max(24.0f, ImGui::GetContentRegionAvail().x);
+        const float h = std::max(3.0f, height);
+        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+        const ImVec2 p1(p0.x + w, p0.y + h);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float r = h * 0.5f;
+        dl->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::BgInput), r);
+        const float clamped = std::clamp(fraction, 0.0f, 1.0f);
+        if (clamped > 0.005f) {
+            dl->AddRectFilled(p0, ImVec2(p0.x + std::max(h, w * clamped), p1.y),
+                              EditorTheme::ToU32(fillColor), r);
+        }
+        ImGui::Dummy(ImVec2(w, h));
+    }
 } // namespace AnimationStudioInternal
 
 using namespace Kite::AnimationStudioInternal;
@@ -489,6 +686,10 @@ using namespace Kite::AnimationStudioInternal;
                 } else if (m_Mode == AnimationStudioMode::Retarget && m_RetargetDoc.Redo()) {
                     RefreshRetargetAfterUndoRedo();
                 }
+            } else if (ImGui::IsKeyPressed(ImGuiKey_Space)) {
+                m_Playing = !m_Playing;
+            } else if (ImGui::IsKeyPressed(ImGuiKey_F)) {
+                FocusPreviewBounds();
             } else if (m_Mode == AnimationStudioMode::Clip) {
                 if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C)) {
                     CopySelectedKeys();
@@ -502,62 +703,127 @@ using namespace Kite::AnimationStudioInternal;
         }
 
         RenderToolbar();
-        ImGui::Separator();
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
 
         const float availW = ImGui::GetContentRegionAvail().x;
-        const float availH = std::max(120.0f, ImGui::GetContentRegionAvail().y);
-        const float previewW = std::clamp(availW * 0.56f, 260.0f, std::max(260.0f, availW - 220.0f));
+        const float availH = std::max(140.0f, ImGui::GetContentRegionAvail().y);
+        constexpr float kSplitterPx = 6.0f;
 
         if (m_Mode == AnimationStudioMode::Clip && availH >= 320.0f) {
-            const float bottomH = std::clamp(availH * 0.42f, 170.0f, 340.0f);
-            const float topH = std::max(110.0f, availH - bottomH - 6.0f);
+            const float minTopH = 150.0f;
+            const float minBottomH = 150.0f;
+            const float usableH = std::max(100.0f, availH - kSplitterPx);
+            const float bottomH = std::clamp(usableH * m_ClipTimelineRatio, minBottomH, std::max(minBottomH, usableH - minTopH));
+            const float topH = std::max(minTopH, usableH - bottomH);
+
+            const float usableTopW = std::max(200.0f, availW - kSplitterPx);
+            const float previewW = std::clamp(usableTopW * m_PreviewSplitRatio, 260.0f, std::max(260.0f, usableTopW - 250.0f));
 
             RenderSharedPreviewPane(previewW, topH);
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, 0.0f);
+            DrawVerticalSplitter("##ClipTopSplit", m_PreviewSplitRatio, availW, 260.0f, 250.0f, topH);
+            ImGui::SameLine(0.0f, 0.0f);
             RenderClipMode(topH);
+
+            // Draggable horizontal splitter between viewport and timeline (invert delta logic by editing top ratio)
+            float topRatio = 1.0f - m_ClipTimelineRatio;
+            if (DrawHorizontalSplitter("##ClipTimelineSplit", topRatio, availH, minTopH, minBottomH, availW)) {
+                m_ClipTimelineRatio = std::clamp(1.0f - topRatio, 0.18f, 0.65f);
+            }
 
             const ImVec2 timelinePos = ImGui::GetCursorScreenPos();
             const float timelineW = ImGui::GetContentRegionAvail().x;
+            constexpr float kHeaderH = 34.0f;
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-            ImGui::BeginChild("##AnimClipTimelineContainer", ImVec2(0.0f, bottomH), false);
-            EditorWidgets::DrawElevatedSurface(
-                ImGui::GetWindowDrawList(), timelinePos,
-                ImVec2(timelinePos.x + timelineW, timelinePos.y + bottomH),
-                EditorTheme::BgPanel, 6.0f, true, true, &EditorTheme::BorderStrong);
-            ImGui::GetWindowDrawList()->AddLine(
-                ImVec2(timelinePos.x, timelinePos.y + 34.0f),
-                ImVec2(timelinePos.x + timelineW, timelinePos.y + 34.0f),
-                EditorTheme::ToU32(EditorTheme::BorderSubtle));
+            ImGui::BeginChild("##AnimClipTimelineContainer", ImVec2(timelineW, bottomH), false,
+                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            DrawStudioPaneShell(ImGui::GetWindowDrawList(), timelinePos,
+                                ImVec2(timelinePos.x + timelineW, timelinePos.y + bottomH), kHeaderH);
             {
-                const int sub = static_cast<int>(m_ClipSubView);
-                if (ImGui::SmallButton(sub == 0 ? "[Split]" : "Split")) m_ClipSubView = ClipEditorSubView::Split;
+                // Clean 34px timeline header bar
+                ImGui::SetCursorPos(ImVec2(8.0f, 2.0f));
+                int sub = static_cast<int>(m_ClipSubView);
+                static const StudioTabItem kTimelineTabs[] = {
+                    { "Split",      KITE_ICON_COLUMNS, false },
+                    { "Dope Sheet", KITE_ICON_LIST,    false },
+                    { "Curves",     KITE_ICON_ACTIVITY,false }
+                };
+                if (DrawUnderlineTabStrip("##ClipSubViewTabs", kTimelineTabs, 3, sub, 30.0f)) {
+                    m_ClipSubView = static_cast<ClipEditorSubView>(sub);
+                }
+
+                ImGui::SameLine(0.0f, 10.0f);
+                ImGui::SetCursorPosY(6.0f);
+                EditorWidgets::ToolbarSeparator(18.0f);
+                ImGui::SameLine(0.0f, 8.0f);
+                ImGui::SetCursorPosY(5.0f);
+                EditorWidgets::SearchInput("##TimelineSearch", m_TimelineSearchBuf, sizeof(m_TimelineSearchBuf), "Filter tracks...", 148.0f);
+
+                ImGui::SameLine(0.0f, 8.0f);
+                ImGui::SetCursorPosY(5.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+                ImGui::PushStyleColor(ImGuiCol_Button, m_TimelineSnap ? EditorTheme::AccentPrimarySoft : EditorTheme::BgElevated);
+                ImGui::PushStyleColor(ImGuiCol_Border, m_TimelineSnap ? EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.55f) : EditorTheme::BorderSubtle);
+                ImGui::PushStyleColor(ImGuiCol_Text, m_TimelineSnap ? EditorTheme::AccentPrimaryHover : EditorTheme::TextSecondary);
+                if (ImGui::Button(KITE_ICON_MAGNET "##DopeSnapBtn", ImVec2(26.0f, 24.0f))) {
+                    m_TimelineSnap = !m_TimelineSnap;
+                }
+                ImGui::PopStyleColor(3);
+                ImGui::PopStyleVar(2);
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+                    ImGui::SetTooltip(m_TimelineSnap ? "Frame Snap: ON" : "Frame Snap: OFF");
+                }
+
+                ImGui::SameLine(0.0f, 6.0f);
+                ImGui::SetCursorPosY(5.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 0.0f));
+                if (ImGui::Button(KITE_ICON_ZOOM_OUT "##DopeZoomOut", ImVec2(24.0f, 24.0f))) {
+                    m_TimelineZoom = std::clamp(m_TimelineZoom - 0.25f, 0.5f, 6.0f);
+                }
                 ImGui::SameLine();
-                if (ImGui::SmallButton(sub == 1 ? "[Dope Sheet]" : "Dope Sheet")) m_ClipSubView = ClipEditorSubView::DopeSheet;
+                char zoomBuf[16];
+                std::snprintf(zoomBuf, sizeof(zoomBuf), "%.1fx", m_TimelineZoom);
+                if (ImGui::Button(zoomBuf, ImVec2(42.0f, 24.0f))) {
+                    m_TimelineZoom = 1.0f;
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Reset Zoom (1.0x)");
                 ImGui::SameLine();
-                if (ImGui::SmallButton(sub == 2 ? "[Float Curves]" : "Float Curves")) m_ClipSubView = ClipEditorSubView::FloatCurves;
-                ImGui::SameLine();
-                ImGui::Checkbox("Snap##DopeSnap", &m_TimelineSnap);
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth(80.0f);
-                ImGui::SliderFloat("Zoom##DopeZoom", &m_TimelineZoom, 0.5f, 6.0f, "%.1fx");
-                ImGui::SameLine();
-                if (ImGui::SmallButton("+ Event##Bar")) {
+                if (ImGui::Button(KITE_ICON_ZOOM_IN "##DopeZoomIn", ImVec2(24.0f, 24.0f))) {
+                    m_TimelineZoom = std::clamp(m_TimelineZoom + 0.25f, 0.5f, 6.0f);
+                }
+                ImGui::PopStyleVar(2);
+
+                // Right-aligned authoring & edit tools
+                const float rightClusterW = 294.0f;
+                if (timelineW > 760.0f) {
+                    ImGui::SameLine(timelineW - rightClusterW - 8.0f);
+                } else {
+                    ImGui::SameLine(0.0f, 10.0f);
+                }
+                ImGui::SetCursorPosY(5.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+                ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::BgElevated);
+                ImGui::PushStyleColor(ImGuiCol_Border, EditorTheme::BorderSubtle);
+                if (ImGui::Button(KITE_ICON_PLUS " Event##Bar", ImVec2(64.0f, 24.0f))) {
                     AnimationEventDefinition ev;
                     ev.Id = GenerateAnimationId();
                     ev.Name = m_NewEventNameBuf[0] ? m_NewEventNameBuf : "Event";
                     ev.Time = SnapTimeIfEnabled(m_PreviewTimeSeconds);
                     InsertEvent(ev);
                 }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("+ SyncMarker##Bar")) {
+                ImGui::SameLine(0.0f, 4.0f);
+                if (ImGui::Button(KITE_ICON_PLUS " Marker##Bar", ImVec2(68.0f, 24.0f))) {
                     SyncMarkerDefinition mk;
                     mk.Id = GenerateAnimationId();
                     mk.Name = m_NewMarkerNameBuf[0] ? m_NewMarkerNameBuf : "Sync";
                     mk.Time = SnapTimeIfEnabled(m_PreviewTimeSeconds);
                     InsertSyncMarker(mk);
                 }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("+ MotionWarp##Bar")) {
+                ImGui::SameLine(0.0f, 4.0f);
+                if (ImGui::Button(KITE_ICON_PLUS " Warp##Bar", ImVec2(58.0f, 24.0f))) {
                     MotionWarpWindowDefinition mw;
                     mw.Id = GenerateAnimationId();
                     mw.WindowName = "WarpWindow";
@@ -566,73 +832,111 @@ using namespace Kite::AnimationStudioInternal;
                     mw.EndTime = std::min(std::max(0.05f, m_ClipDoc.GetDefinition().Duration), mw.StartTime + 0.25f);
                     AddClipMotionWarpWindow(mw);
                 }
-                ImGui::SameLine();
+                ImGui::SameLine(0.0f, 8.0f);
                 ImGui::BeginDisabled(m_SelectedKeys.empty());
-                if (ImGui::SmallButton("Copy")) CopySelectedKeys();
+                if (ImGui::Button(KITE_ICON_COPY "##ClipCopyKeys", ImVec2(26.0f, 24.0f))) CopySelectedKeys();
                 ImGui::EndDisabled();
-                ImGui::SameLine();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) {
+                    ImGui::SetTooltip("Copy Keys (Ctrl+C)");
+                }
+                ImGui::SameLine(0.0f, 3.0f);
                 ImGui::BeginDisabled(!m_Clipboard.HasData());
-                if (ImGui::SmallButton("Paste")) {
+                if (ImGui::Button(KITE_ICON_CLIPBOARD "##ClipPasteKeys", ImVec2(26.0f, 24.0f))) {
                     const std::string target = (m_Clipboard.Kind == ClipTrackKind::FloatCurve)
                         ? m_ActiveCurveName
                         : (!m_SelectedKeys.empty() ? m_SelectedKeys.front().TrackName : m_SelectedBoneName);
                     PasteKeys(m_Clipboard.Kind, target, SnapTimeIfEnabled(m_PreviewTimeSeconds));
                 }
                 ImGui::EndDisabled();
-                ImGui::SameLine();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) {
+                    ImGui::SetTooltip("Paste Keys (Ctrl+V)");
+                }
+                ImGui::SameLine(0.0f, 3.0f);
                 ImGui::BeginDisabled(m_SelectedKeys.empty());
-                if (ImGui::SmallButton("Delete")) DeleteSelectedKeys();
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::WithAlpha(EditorTheme::StopRed, 0.28f));
+                if (ImGui::Button(KITE_ICON_TRASH "##ClipDeleteKeys", ImVec2(26.0f, 24.0f))) DeleteSelectedKeys();
+                ImGui::PopStyleColor();
                 ImGui::EndDisabled();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) {
+                    ImGui::SetTooltip("Delete Keys (Del)");
+                }
+                ImGui::PopStyleColor(2);
+                ImGui::PopStyleVar(2);
 
-                const float areaH = std::max(80.0f, ImGui::GetContentRegionAvail().y);
-                const float areaW = ImGui::GetContentRegionAvail().x;
-                if (m_ClipSubView == ClipEditorSubView::Split && areaW >= 420.0f) {
-                    RenderClipDopeSheet(areaW * 0.57f, areaH);
-                    ImGui::SameLine();
+                ImGui::SetCursorPos(ImVec2(1.0f, kHeaderH));
+                const float areaH = std::max(80.0f, bottomH - kHeaderH - 2.0f);
+                const float areaW = std::max(120.0f, timelineW - 2.0f);
+                if (m_ClipSubView == ClipEditorSubView::Split && areaW >= 460.0f) {
+                    const float usableDopeW = std::max(100.0f, areaW - kSplitterPx);
+                    const float dopeW = std::clamp(usableDopeW * m_ClipDopeSplitRatio, 240.0f, std::max(240.0f, usableDopeW - 200.0f));
+                    RenderClipDopeSheet(dopeW, areaH);
+                    ImGui::SameLine(0.0f, 0.0f);
+                    DrawVerticalSplitter("##ClipDopeSplit", m_ClipDopeSplitRatio, areaW, 240.0f, 200.0f, areaH);
+                    ImGui::SameLine(0.0f, 0.0f);
                     RenderClipFloatCurveEditor(areaH);
                 } else if (m_ClipSubView == ClipEditorSubView::FloatCurves) {
                     RenderClipFloatCurveEditor(areaH);
                 } else {
-                    RenderClipDopeSheet(0.0f, areaH);
+                    RenderClipDopeSheet(areaW, areaH);
                 }
             }
             ImGui::EndChild();
             ImGui::PopStyleColor();
         } else if (m_Mode == AnimationStudioMode::Controller && availW >= 820.0f && availH >= 320.0f) {
-            const float leftW = std::clamp(availW * 0.30f, 240.0f, 420.0f);
-            const float rightW = std::clamp(availW * 0.32f, 260.0f, 420.0f);
-            const float centerW = std::max(240.0f, availW - leftW - rightW - 12.0f);
-            const float previewH = std::clamp(availH * 0.58f, 160.0f, availH - 120.0f);
-            const float telH = std::max(80.0f, availH - previewH - 6.0f);
+            const float usableW = std::max(300.0f, availW - kSplitterPx * 2.0f);
+            const float leftW = std::clamp(usableW * m_CtrlLeftRatio, 250.0f, std::max(250.0f, usableW * 0.42f));
+            const float rightW = std::clamp(usableW * m_CtrlRightRatio, 260.0f, std::max(260.0f, usableW * 0.42f));
+            const float centerW = std::max(240.0f, usableW - leftW - rightW);
+
+            const float usableLeftH = std::max(140.0f, availH - kSplitterPx);
+            const float previewH = std::clamp(usableLeftH * m_CtrlPreviewHeightRatio, 180.0f, std::max(180.0f, usableLeftH - 120.0f));
+            const float telH = std::max(110.0f, usableLeftH - previewH);
 
             ImGui::BeginGroup();
             RenderSharedPreviewPane(leftW, previewH);
-            ImGui::BeginChild("##AnimControllerTelemetryLeft", ImVec2(leftW, telH), true);
+            DrawHorizontalSplitter("##CtrlLeftVertSplit", m_CtrlPreviewHeightRatio, availH, 180.0f, 120.0f, leftW);
+            const ImVec2 telPos = ImGui::GetCursorScreenPos();
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+            ImGui::BeginChild("##AnimControllerTelemetryLeft", ImVec2(leftW, telH), false);
+            DrawStudioPaneShell(ImGui::GetWindowDrawList(), telPos, ImVec2(telPos.x + leftW, telPos.y + telH), 32.0f);
             RenderControllerTelemetrySection();
             ImGui::EndChild();
+            ImGui::PopStyleColor();
             ImGui::EndGroup();
 
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, 0.0f);
+            DrawVerticalSplitter("##CtrlSplitLeft", m_CtrlLeftRatio, usableW + kSplitterPx, 250.0f, 500.0f, availH);
+            ImGui::SameLine(0.0f, 0.0f);
             RenderControllerFSMGraphPane(centerW, availH);
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, 0.0f);
+            float rightInvRatio = 1.0f - m_CtrlRightRatio;
+            if (DrawVerticalSplitter("##CtrlSplitRight", rightInvRatio, usableW + kSplitterPx, 500.0f, 260.0f, availH)) {
+                m_CtrlRightRatio = std::clamp(1.0f - rightInvRatio, 0.18f, 0.42f);
+            }
+            ImGui::SameLine(0.0f, 0.0f);
             RenderControllerAuthoringPane(availH);
         } else if (m_Mode == AnimationStudioMode::Retarget && availW >= 820.0f && availH >= 280.0f) {
-            const float dualW = std::clamp(availW * 0.33f, 240.0f, 460.0f);
+            const float dualW = std::clamp((availW - kSplitterPx * 2.0f) * 0.34f, 250.0f, 480.0f);
             RenderSourcePreviewPane(dualW, availH);
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, kSplitterPx);
             RenderSharedPreviewPane(dualW, availH);
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, kSplitterPx);
             RenderRetargetMode(availH);
         } else if (m_Mode == AnimationStudioMode::Retarget) {
             const float topH = std::max(140.0f, availH * 0.50f);
-            const float halfW = std::max(140.0f, (availW - 8.0f) * 0.5f);
+            const float halfW = std::max(140.0f, (availW - kSplitterPx) * 0.5f);
             RenderSourcePreviewPane(halfW, topH);
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, kSplitterPx);
             RenderSharedPreviewPane(halfW, topH);
-            RenderRetargetMode(std::max(100.0f, availH - topH - 6.0f));
+            ImGui::Dummy(ImVec2(0.0f, kSplitterPx));
+            RenderRetargetMode(std::max(100.0f, availH - topH - kSplitterPx));
         } else {
+            const float usableW = std::max(200.0f, availW - kSplitterPx);
+            const float previewW = std::clamp(usableW * m_PreviewSplitRatio, 260.0f, std::max(260.0f, usableW - 260.0f));
             RenderSharedPreviewPane(previewW, availH);
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, 0.0f);
+            DrawVerticalSplitter("##StudioMainSplit", m_PreviewSplitRatio, availW, 260.0f, 260.0f, availH);
+            ImGui::SameLine(0.0f, 0.0f);
 
             switch (m_Mode) {
                 case AnimationStudioMode::Rig:        RenderRigMode(availH); break;

@@ -30,17 +30,21 @@ using namespace Kite::AnimationStudioInternal;
     }
 
     void AnimationStudioPanel::RenderRigMorphPreviewSection() {
-        if (!ImGui::CollapsingHeader("Morph Targets (M38)##RigMorphs", ImGuiTreeNodeFlags_DefaultOpen)) {
+        const bool hasMesh = (m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<SkeletalMeshComponent>());
+        const SkeletalMorphTargetData* morphData = (hasMesh && m_PreviewActor.GetComponent<SkeletalMeshComponent>().Mesh)
+            ? m_PreviewActor.GetComponent<SkeletalMeshComponent>().Mesh->GetMorphData() : nullptr;
+        const bool hasMorphs = (morphData && !morphData->Targets.empty());
+        if (!EditorWidgets::BeginComponentCardSvg("RigMorphsCard", "Morph Targets", EditorIconId::Sparkles, hasMorphs)) {
             return;
         }
-        if (!m_PreviewScene || !m_PreviewActor || !m_PreviewActor.HasComponent<SkeletalMeshComponent>()) {
+        if (!hasMesh) {
             ImGui::TextDisabled("No preview SkeletalMesh loaded.");
+            EditorWidgets::EndComponentCard();
             return;
         }
-        const auto& skm = m_PreviewActor.GetComponent<SkeletalMeshComponent>();
-        const SkeletalMorphTargetData* morphData = skm.Mesh ? skm.Mesh->GetMorphData() : nullptr;
-        if (!morphData || morphData->Targets.empty()) {
-            ImGui::TextDisabled("Mesh has no MRPH morph targets.");
+        if (!hasMorphs) {
+            ImGui::TextDisabled("No morph targets authored on this mesh.");
+            EditorWidgets::EndComponentCard();
             return;
         }
 
@@ -50,12 +54,14 @@ using namespace Kite::AnimationStudioInternal;
             if (std::isfinite(w) && std::abs(w) > 1e-5f) ++activeCount;
         }
         const ImVec4 badgeCol = (activeCount > kMaxActiveMorphTargetsPerDraw) ? EditorTheme::WarningAmber : EditorTheme::PlayGreen;
-        ImGui::TextColored(badgeCol, "Targets: %zu  |  Active: %zu / %u",
-                           morphData->Targets.size(), activeCount, kMaxActiveMorphTargetsPerDraw);
-        ImGui::SameLine();
+        char cntBuf[48];
+        std::snprintf(cntBuf, sizeof(cntBuf), "%zu / %u active", activeCount, kMaxActiveMorphTargetsPerDraw);
+        DrawStudioMetricPill("Morphs", cntBuf, &badgeCol);
+        ImGui::SameLine(0.0f, 6.0f);
         if (ImGui::SmallButton("Reset All##RigMorphReset")) {
             ClearPreviewMorphWeights();
         }
+        ImGui::Spacing();
 
         for (size_t i = 0; i < morphData->Targets.size(); ++i) {
             const auto& meta = morphData->Targets[i];
@@ -64,11 +70,13 @@ using namespace Kite::AnimationStudioInternal;
                 weight = it->second;
             }
             ImGui::PushID(static_cast<int>(i));
-            if (ImGui::SliderFloat(meta.Name.c_str(), &weight, -1.0f, 2.0f, "%.2f")) {
+            ImGui::TextColored(EditorTheme::TextSecondary, "%s", meta.Name.c_str());
+            if (EditorWidgets::CleanSliderFloat("##MorphW", &weight, -1.0f, 2.0f, "%.2f")) {
                 SetPreviewMorphWeight(meta.Name, weight);
             }
             ImGui::PopID();
         }
+        EditorWidgets::EndComponentCard();
     }
 
     void AnimationStudioPanel::AppendPreviewIKAndSpringGizmos(std::vector<RenderDebugLine>& outLines) const {
@@ -248,29 +256,36 @@ using namespace Kite::AnimationStudioInternal;
             }
         }
         if (!hasMM) return;
-        if (!ImGui::CollapsingHeader("Pose Search Debugger (M38)##PoseSearchDbg", ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (!EditorWidgets::BeginComponentCardSvg("PoseSearchDbgCard", "Pose Search Debugger", EditorIconId::Search, true)) {
             return;
         }
         if (mmState && mmState->PoseDatabase) {
-            ImGui::Text("Database: %s  (%zu poses, %zu clips)",
-                        mmState->PoseDatabase->GetName().c_str(),
-                        mmState->PoseDatabase->GetEntryCount(),
-                        mmState->PoseDatabase->GetClipCount());
+            ImGui::TextColored(EditorTheme::TextSecondary, "%s  ·  %zu poses  ·  %zu clips",
+                               mmState->PoseDatabase->GetName().c_str(),
+                               mmState->PoseDatabase->GetEntryCount(),
+                               mmState->PoseDatabase->GetClipCount());
         } else {
             ImGui::TextColored(EditorTheme::WarningAmber, "PoseSearchDatabase not resolved (fallback active)");
         }
         if (m_PreviewControllerAnimator && m_PreviewControllerAnimator->GetStateMachine()) {
             const auto& inst = m_PreviewControllerAnimator->GetStateMachine()->GetInstanceState();
             const PoseSearchResult& res = inst.GetLastMotionMatchResult();
-            ImGui::Text("Matched Clip: %d @ %.3fs  |  Cost: %.3f  |  Jumps: %u",
-                        inst.GetMotionMatchActiveClipIndex(), inst.GetMotionMatchActiveTime(),
-                        res.Valid ? res.Cost : 0.0f, inst.GetMotionMatchJumpCount());
+            ImGui::TextColored(EditorTheme::TextSecondary, "Clip %d @ %.2fs  ·  Cost %.3f  ·  Jumps %u",
+                               inst.GetMotionMatchActiveClipIndex(), inst.GetMotionMatchActiveTime(),
+                               res.Valid ? res.Cost : 0.0f, inst.GetMotionMatchJumpCount());
         }
-        bool changed = ImGui::SliderFloat("Traj Yaw (deg)##PSD", &m_PoseSearchDebugYawDeg, -180.0f, 180.0f, "%.0f");
-        changed |= ImGui::SliderFloat("Traj Speed (m/s)##PSD", &m_PoseSearchDebugSpeed, 0.0f, 6.0f, "%.2f");
+        bool changed = false;
+        if (EditorWidgets::BeginPropertyGrid("##PoseSearchGrid", 0.38f)) {
+            EditorWidgets::PropertyRow("Traj Yaw");
+            changed |= EditorWidgets::CleanSliderFloat("##PSDYaw", &m_PoseSearchDebugYawDeg, -180.0f, 180.0f, "%.0f deg");
+            EditorWidgets::PropertyRow("Traj Speed");
+            changed |= EditorWidgets::CleanSliderFloat("##PSDSpd", &m_PoseSearchDebugSpeed, 0.0f, 6.0f, "%.2f m/s");
+            EditorWidgets::EndPropertyGrid();
+        }
         if (changed) {
             SetPreviewMotionMatchDirection(m_PoseSearchDebugYawDeg, m_PoseSearchDebugSpeed);
         }
+        EditorWidgets::EndComponentCard();
     }
 
 } // namespace Kite

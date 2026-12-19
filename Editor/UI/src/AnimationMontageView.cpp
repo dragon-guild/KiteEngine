@@ -129,74 +129,97 @@ using namespace Kite::AnimationStudioInternal;
     }
 
     void AnimationStudioPanel::RenderMontageMode(float height) {
-        ImGui::BeginChild("##AnimMontageAuthoring", ImVec2(0.0f, height), true);
-        ImGui::TextColored(EditorTheme::CatAnimation, "Action Montage (M55)");
-        ImGui::SameLine();
-        if (ImGui::SmallButton("New Montage")) {
+        const float paneW = ImGui::GetContentRegionAvail().x;
+        const ImVec2 panePos = ImGui::GetCursorScreenPos();
+        constexpr float kHeaderH = 34.0f;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimMontageAuthoring", ImVec2(paneW, height), false);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        DrawStudioPaneShell(dl, panePos, ImVec2(panePos.x + paneW, panePos.y + height), kHeaderH);
+
+        ImFont* boldFont = ImGuiLayer::GetBoldFont() ? ImGuiLayer::GetBoldFont() : ImGui::GetFont();
+        const float fontSize = ImGui::GetFontSize();
+        const char* hdr = "Action Montage";
+        const ImVec2 hSz = boldFont->CalcTextSizeA(fontSize, FLT_MAX, -1.0f, hdr);
+        dl->AddText(boldFont, fontSize, ImVec2(panePos.x + 12.0f, panePos.y + (kHeaderH - hSz.y) * 0.5f),
+                    EditorTheme::ToU32(EditorTheme::TextPrimary), hdr);
+
+        ImGui::SetCursorPos(ImVec2(paneW - 92.0f, 5.0f));
+        if (EditorWidgets::AccentButton(KITE_ICON_PLUS " Montage", EditorTheme::AccentPrimary, ImVec2(82.0f, 24.0f))) {
             NewMontageDocument("NewMontage");
         }
-        ImGui::Separator();
 
-        char nameBuf[128]{};
-        std::snprintf(nameBuf, sizeof(nameBuf), "%s", m_MontageDef.Name.c_str());
-        if (ImGui::InputText("Name##MtgName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-            m_MontageDef.Name = nameBuf;
-            m_MontageDirty = true;
-        }
-        char slotBuf[128]{};
-        std::snprintf(slotBuf, sizeof(slotBuf), "%s", m_MontageDef.SlotName.c_str());
-        if (ImGui::InputText("Slot Name##MtgSlot", slotBuf, sizeof(slotBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-            m_MontageDef.SlotName = slotBuf;
-            m_MontageDirty = true;
-        }
-        char clipBuf[256]{};
-        std::snprintf(clipBuf, sizeof(clipBuf), "%s", m_MontageDef.ClipRef.c_str());
-        if (ImGui::InputText("Clip Ref##MtgClip", clipBuf, sizeof(clipBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-            m_MontageDef.ClipRef = clipBuf;
-            m_MontageDirty = true;
+        ImGui::SetCursorPos(ImVec2(10.0f, kHeaderH + 8.0f));
+        ImGui::BeginChild("##AnimMontageBody", ImVec2(std::max(40.0f, paneW - 20.0f), std::max(40.0f, height - kHeaderH - 12.0f)), false);
+
+        if (EditorWidgets::BeginComponentCardSvg("MontagePropsCard", "Montage Settings", EditorIconId::Animation, true)) {
+            if (EditorWidgets::BeginPropertyGrid("##MontagePropsGrid", 0.38f)) {
+                char nameBuf[128]{}; std::snprintf(nameBuf, sizeof(nameBuf), "%s", m_MontageDef.Name.c_str());
+                EditorWidgets::PropertyRow("Name");
+                if (ImGui::InputText("##MtgName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                    m_MontageDef.Name = nameBuf; m_MontageDirty = true;
+                }
+                char slotBuf[128]{}; std::snprintf(slotBuf, sizeof(slotBuf), "%s", m_MontageDef.SlotName.c_str());
+                EditorWidgets::PropertyRow("Slot");
+                if (ImGui::InputText("##MtgSlot", slotBuf, sizeof(slotBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                    m_MontageDef.SlotName = slotBuf; m_MontageDirty = true;
+                }
+                char clipBuf[256]{}; std::snprintf(clipBuf, sizeof(clipBuf), "%s", m_MontageDef.ClipRef.c_str());
+                EditorWidgets::PropertyRow("Clip Ref");
+                if (ImGui::InputText("##MtgClip", clipBuf, sizeof(clipBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                    m_MontageDef.ClipRef = clipBuf; m_MontageDirty = true;
+                }
+                EditorWidgets::PropertyRow("Blend In");
+                m_MontageDirty |= ImGui::DragFloat("##MtgBI", &m_MontageDef.BlendInSeconds, 0.01f, 0.0f, 5.0f, "%.2f s");
+                EditorWidgets::PropertyRow("Blend Out");
+                m_MontageDirty |= ImGui::DragFloat("##MtgBO", &m_MontageDef.BlendOutSeconds, 0.01f, 0.0f, 5.0f, "%.2f s");
+                EditorWidgets::PropertyRow("Play Rate");
+                m_MontageDirty |= ImGui::DragFloat("##MtgPR", &m_MontageDef.PlayRate, 0.02f, 0.05f, 4.0f, "%.2fx");
+                EditorWidgets::PropertyRow("Priority");
+                m_MontageDirty |= ImGui::InputInt("##MtgPrio", &m_MontageDef.Priority);
+                EditorWidgets::PropertyRow("Root Motion");
+                m_MontageDirty |= ImGui::Checkbox("##MtgRMD", &m_MontageDef.RootMotionDominance);
+                EditorWidgets::EndPropertyGrid();
+            }
+            EditorWidgets::EndComponentCard();
         }
 
-        m_MontageDirty |= ImGui::DragFloat("Blend In (s)##MtgBI", &m_MontageDef.BlendInSeconds, 0.01f, 0.0f, 5.0f);
-        m_MontageDirty |= ImGui::DragFloat("Blend Out (s)##MtgBO", &m_MontageDef.BlendOutSeconds, 0.01f, 0.0f, 5.0f);
-        m_MontageDirty |= ImGui::DragFloat("Play Rate##MtgPR", &m_MontageDef.PlayRate, 0.02f, 0.05f, 4.0f);
-        m_MontageDirty |= ImGui::InputInt("Priority##MtgPrio", &m_MontageDef.Priority);
-        m_MontageDirty |= ImGui::Checkbox("Root Motion Dominance##MtgRMD", &m_MontageDef.RootMotionDominance);
-
-        ImGui::Separator();
         float maxDur = 1.0f;
         for (const auto& s : m_MontageDef.Sections) maxDur = std::max(maxDur, s.EndTime);
         for (const auto& ns : m_MontageDef.NotifyStates) maxDur = std::max(maxDur, ns.EndTime);
         for (const auto& mw : m_MontageDef.MotionWarpWindows) maxDur = std::max(maxDur, mw.EndTime);
 
-        // Visual NotifyState & Section timeline strip
+        // Matte Graphite Section & NotifyState timeline strip
         const float stripW = std::max(140.0f, ImGui::GetContentRegionAvail().x);
         const ImVec2 p0 = ImGui::GetCursorScreenPos();
         const ImVec2 p1(p0.x + stripW, p0.y + 52.0f);
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p0, p1, IM_COL32(20, 23, 29, 255), 4.0f);
-        dl->AddRect(p0, p1, IM_COL32(58, 65, 78, 255), 4.0f);
+        ImDrawList* bdl = ImGui::GetWindowDrawList();
+        bdl->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::BgInput), 5.0f);
+        bdl->AddRect(p0, p1, EditorTheme::ToU32(EditorTheme::BorderSubtle), 5.0f);
         for (size_t i = 0; i < m_MontageDef.Sections.size(); ++i) {
             const auto& sec = m_MontageDef.Sections[i];
             const float x0 = p0.x + (sec.StartTime / maxDur) * stripW;
             const float x1 = std::max(x0 + 4.0f, p0.x + (sec.EndTime / maxDur) * stripW);
             const ImU32 col = (static_cast<int>(i) == m_SelectedMontageSectionIdx)
-                ? IM_COL32(95, 175, 255, 210) : IM_COL32(60, 125, 195, 170);
-            dl->AddRectFilled(ImVec2(x0, p0.y + 4.0f), ImVec2(x1, p0.y + 24.0f), col, 3.0f);
-            dl->AddText(ImVec2(x0 + 3.0f, p0.y + 6.0f), IM_COL32(240, 244, 250, 255), sec.Name.c_str());
+                ? EditorTheme::ToU32(EditorTheme::CompileCyan)
+                : EditorTheme::ToU32(EditorTheme::CompileCyan, 0.65f);
+            bdl->AddRectFilled(ImVec2(x0, p0.y + 4.0f), ImVec2(x1, p0.y + 24.0f), col, 3.0f);
+            bdl->AddText(ImVec2(x0 + 4.0f, p0.y + 6.0f), EditorTheme::ToU32(EditorTheme::TextPrimary), sec.Name.c_str());
         }
         for (size_t i = 0; i < m_MontageDef.NotifyStates.size(); ++i) {
             const auto& ns = m_MontageDef.NotifyStates[i];
             const float x0 = p0.x + (ns.StartTime / maxDur) * stripW;
             const float x1 = std::max(x0 + 4.0f, p0.x + (ns.EndTime / maxDur) * stripW);
             const ImU32 col = (static_cast<int>(i) == m_SelectedNotifyStateIdx)
-                ? IM_COL32(255, 190, 65, 220) : IM_COL32(220, 140, 50, 180);
-            dl->AddRectFilled(ImVec2(x0, p0.y + 28.0f), ImVec2(x1, p0.y + 48.0f), col, 3.0f);
-            dl->AddText(ImVec2(x0 + 3.0f, p0.y + 30.0f), IM_COL32(16, 18, 22, 255), ns.NotifyName.c_str());
+                ? EditorTheme::ToU32(EditorTheme::AccentPrimaryHover)
+                : EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.72f);
+            bdl->AddRectFilled(ImVec2(x0, p0.y + 28.0f), ImVec2(x1, p0.y + 48.0f), col, 3.0f);
+            bdl->AddText(ImVec2(x0 + 4.0f, p0.y + 30.0f), IM_COL32(14, 14, 14, 255), ns.NotifyName.c_str());
         }
-        ImGui::Dummy(ImVec2(stripW, 56.0f));
+        ImGui::Dummy(ImVec2(stripW, 58.0f));
 
-        if (ImGui::CollapsingHeader("Sections", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (ImGui::SmallButton("+ Section")) {
+        if (EditorWidgets::BeginComponentCardSvg("MontageSectionsCard", "Sections", EditorIconId::Layout, true)) {
+            if (ImGui::SmallButton(KITE_ICON_PLUS " Section")) {
                 MontageSectionDefinition sec;
                 sec.Name = "Section_" + std::to_string(m_MontageDef.Sections.size());
                 sec.StartTime = m_MontageDef.Sections.empty() ? 0.0f : m_MontageDef.Sections.back().EndTime;
@@ -206,10 +229,10 @@ using namespace Kite::AnimationStudioInternal;
             for (size_t i = 0; i < m_MontageDef.Sections.size(); ++i) {
                 ImGui::PushID(static_cast<int>(i) + 100);
                 auto& sec = m_MontageDef.Sections[i];
-                ImGui::Text("[%zu] %s (%.2f -> %.2f)%s%s", i, sec.Name.c_str(), sec.StartTime, sec.EndTime,
-                            sec.NextSectionName.empty() ? "" : " -> ", sec.NextSectionName.c_str());
+                ImGui::TextColored(EditorTheme::TextSecondary, "[%zu] %s (%.2f -> %.2f)%s%s", i, sec.Name.c_str(), sec.StartTime, sec.EndTime,
+                                   sec.NextSectionName.empty() ? "" : " -> ", sec.NextSectionName.c_str());
                 ImGui::SameLine();
-                if (ImGui::SmallButton("Del##Sec")) {
+                if (ImGui::SmallButton(KITE_ICON_TRASH "##Sec")) {
                     m_MontageDef.Sections.erase(m_MontageDef.Sections.begin() + static_cast<ptrdiff_t>(i));
                     m_MontageDirty = true;
                     ImGui::PopID();
@@ -217,10 +240,11 @@ using namespace Kite::AnimationStudioInternal;
                 }
                 ImGui::PopID();
             }
+            EditorWidgets::EndComponentCard();
         }
 
-        if (ImGui::CollapsingHeader("NotifyStates", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (ImGui::SmallButton("+ NotifyState")) {
+        if (EditorWidgets::BeginComponentCardSvg("MontageNotifyCard", "Notify States", EditorIconId::Info, true)) {
+            if (ImGui::SmallButton(KITE_ICON_PLUS " Notify State")) {
                 AnimationNotifyStateDefinition ns;
                 ns.NotifyName = "ActiveWindow_" + std::to_string(m_MontageDef.NotifyStates.size());
                 ns.StartTime = 0.1f;
@@ -232,18 +256,21 @@ using namespace Kite::AnimationStudioInternal;
                 auto& ns = m_MontageDef.NotifyStates[i];
                 float st = ns.StartTime;
                 float en = ns.EndTime;
-                ImGui::Text("%s", ns.NotifyName.c_str());
-                ImGui::SetNextItemWidth(75.0f);
-                bool ch = ImGui::DragFloat("Start##NS", &st, 0.01f, 0.0f, 100.0f);
+                ImGui::TextColored(EditorTheme::TextPrimary, "%s", ns.NotifyName.c_str());
+                ImGui::SetNextItemWidth(78.0f);
+                bool ch = ImGui::DragFloat("Start##NS", &st, 0.01f, 0.0f, 100.0f, "%.2fs");
                 ImGui::SameLine();
-                ImGui::SetNextItemWidth(75.0f);
-                ch |= ImGui::DragFloat("End##NS", &en, 0.01f, 0.01f, 100.0f);
+                ImGui::SetNextItemWidth(78.0f);
+                ch |= ImGui::DragFloat("End##NS", &en, 0.01f, 0.01f, 100.0f, "%.2fs");
                 if (ch) ResizeMontageNotifyState(i, st, en);
                 ImGui::PopID();
             }
+            EditorWidgets::EndComponentCard();
         }
 
         ImGui::EndChild();
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
 } // namespace Kite

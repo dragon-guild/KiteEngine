@@ -531,8 +531,8 @@ using namespace Kite::AnimationStudioInternal;
             anyNode.Subtitle = "Global Transitions";
             anyNode.Position = { -260.0f, -80.0f };
             anyNode.MinWidth = 152.0f;
-            anyNode.HeaderColor = IM_COL32(102, 58, 126, 255);
-            anyNode.Outputs.push_back({ "Out", "Transition", IM_COL32(220, 150, 250, 255), false, "" });
+            anyNode.HeaderColor = IM_COL32(78, 54, 88, 255);
+            anyNode.Outputs.push_back({ "Out", "Transition", IM_COL32(198, 168, 214, 255), false, "" });
             model.Nodes.push_back(std::move(anyNode));
         }
 
@@ -559,13 +559,13 @@ using namespace Kite::AnimationStudioInternal;
 
             const bool isEntry = (def.EntryStateId == st.Id);
             if (isEntry) {
-                node.HeaderColor = IM_COL32(52, 110, 74, 255);
+                node.HeaderColor = IM_COL32(46, 86, 62, 255);
             } else if (st.NodeType == AnimationNodeType::BlendSpace1D) {
-                node.HeaderColor = IM_COL32(64, 92, 134, 255);
+                node.HeaderColor = IM_COL32(52, 74, 96, 255);
             } else if (st.NodeType == AnimationNodeType::BlendSpace2D) {
-                node.HeaderColor = IM_COL32(50, 108, 126, 255);
+                node.HeaderColor = IM_COL32(44, 82, 92, 255);
             } else {
-                node.HeaderColor = IM_COL32(56, 84, 122, 255);
+                node.HeaderColor = IM_COL32(54, 68, 86, 255);
             }
 
             node.Selected = (sel.Kind == ControllerSelectionKind::State && sel.SelectedId == st.Id);
@@ -612,8 +612,8 @@ using namespace Kite::AnimationStudioInternal;
             w.Directed = true;
             w.Selected = (sel.Kind == ControllerSelectionKind::Transition && sel.SelectedId == tr.Id);
             w.Color = (tr.BlendMode == TransitionBlendMode::Inertialize)
-                ? IM_COL32(140, 212, 255, 240)
-                : IM_COL32(215, 220, 230, 230);
+                ? IM_COL32(216, 154, 60, 225)
+                : IM_COL32(168, 174, 184, 215);
 
             char labelBuf[48];
             std::snprintf(labelBuf, sizeof(labelBuf), "%s %.2fs",

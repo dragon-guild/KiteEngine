@@ -33,11 +33,11 @@ using namespace Kite::AnimationStudioInternal;
         const ImVec2 size(w, 46.0f);
         const ImVec2 p1(p0.x + size.x, p0.y + size.y);
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p0, p1, IM_COL32(20, 24, 30, 255), 4.0f);
-        dl->AddRect(p0, p1, IM_COL32(60, 68, 82, 255), 4.0f);
+        dl->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::BgInput), 4.0f);
+        dl->AddRect(p0, p1, EditorTheme::ToU32(EditorTheme::BorderSubtle), 4.0f);
 
         const float midY = (p0.y + p1.y) * 0.5f;
-        dl->AddLine(ImVec2(p0.x + 8.0f, midY), ImVec2(p1.x - 8.0f, midY), IM_COL32(90, 98, 112, 220), 2.0f);
+        dl->AddLine(ImVec2(p0.x + 8.0f, midY), ImVec2(p1.x - 8.0f, midY), EditorTheme::ToU32(EditorTheme::BorderStrong), 2.0f);
 
         auto valToX = [&](float v) {
             const float f = std::clamp((v - minV) / std::max(1e-4f, maxV - minV), 0.0f, 1.0f);
@@ -46,14 +46,14 @@ using namespace Kite::AnimationStudioInternal;
 
         for (size_t i = 0; i < state.BlendPoints.size(); ++i) {
             const float x = valToX(state.BlendPoints[i].Value);
-            dl->AddCircleFilled(ImVec2(x, midY), 5.0f, IM_COL32(80, 200, 255, 255));
+            dl->AddCircleFilled(ImVec2(x, midY), 4.5f, EditorTheme::ToU32(EditorTheme::CompileCyan));
             char bbuf[24];
             std::snprintf(bbuf, sizeof(bbuf), "%.2f", state.BlendPoints[i].Value);
-            dl->AddText(ImVec2(x - 12.0f, p0.y + 3.0f), IM_COL32(190, 200, 215, 220), bbuf);
+            dl->AddText(ImVec2(x - 12.0f, p0.y + 3.0f), EditorTheme::ToU32(EditorTheme::TextSecondary), bbuf);
         }
 
         const float curX = valToX(paramX);
-        dl->AddLine(ImVec2(curX, p0.y + 2.0f), ImVec2(curX, p1.y - 2.0f), IM_COL32(255, 205, 65, 255), 2.0f);
+        dl->AddLine(ImVec2(curX, p0.y + 2.0f), ImVec2(curX, p1.y - 2.0f), EditorTheme::ToU32(EditorTheme::AccentPrimary), 2.0f);
 
         ImGui::InvisibleButton("##BS1DPlot", size);
         if ((ImGui::IsItemHovered() || ImGui::IsItemActive()) && ImGui::IsMouseDown(ImGuiMouseButton_Left) && !state.BlendParameterX.empty()) {
@@ -92,8 +92,8 @@ using namespace Kite::AnimationStudioInternal;
         const ImVec2 p0 = ImGui::GetCursorScreenPos();
         const ImVec2 p1(p0.x + w, p0.y + h);
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p0, p1, IM_COL32(18, 22, 28, 255), 4.0f);
-        dl->AddRect(p0, p1, IM_COL32(60, 68, 82, 255), 4.0f);
+        dl->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::BgInput), 4.0f);
+        dl->AddRect(p0, p1, EditorTheme::ToU32(EditorTheme::BorderSubtle), 4.0f);
 
         auto toScreen = [&](glm::vec2 v) -> ImVec2 {
             const float nx = std::clamp((v.x - minP.x) / std::max(1e-4f, maxP.x - minP.x), 0.0f, 1.0f);
@@ -104,11 +104,11 @@ using namespace Kite::AnimationStudioInternal;
         // Origin crosshairs
         if (minP.x <= 0.0f && maxP.x >= 0.0f) {
             const float ox = toScreen({ 0.0f, 0.0f }).x;
-            dl->AddLine(ImVec2(ox, p0.y), ImVec2(ox, p1.y), IM_COL32(55, 62, 74, 180));
+            dl->AddLine(ImVec2(ox, p0.y), ImVec2(ox, p1.y), EditorTheme::ToU32(EditorTheme::BorderStrong));
         }
         if (minP.y <= 0.0f && maxP.y >= 0.0f) {
             const float oy = toScreen({ 0.0f, 0.0f }).y;
-            dl->AddLine(ImVec2(p0.x, oy), ImVec2(p1.x, oy), IM_COL32(55, 62, 74, 180));
+            dl->AddLine(ImVec2(p0.x, oy), ImVec2(p1.x, oy), EditorTheme::ToU32(EditorTheme::BorderStrong));
         }
 
         // Delaunay triangulation preview (either from compiled program or transient CPU BlendSpace2D)
@@ -256,7 +256,8 @@ using namespace Kite::AnimationStudioInternal;
         if (sel.Kind == ControllerSelectionKind::State) {
             const StateDefinition* stPtr = def.FindState(sel.SelectedId);
             if (!stPtr) {
-                ImGui::TextDisabled("Select a State node or Transition wire.");
+                EditorWidgets::DrawEmptyState(EditorIconId::Controller, "No Node Selected",
+                                              "Select a State node or Transition wire in the FSM graph to inspect.");
                 return;
             }
             StateDefinition st = *stPtr;
@@ -781,77 +782,164 @@ using namespace Kite::AnimationStudioInternal;
     void AnimationStudioPanel::RenderControllerTelemetrySection() {
         const auto& def = m_ControllerDoc.GetDefinition();
         const ControllerLiveTelemetry tel = GetControllerTelemetry();
+        const float paneW = ImGui::GetContentRegionAvail().x;
+        const ImVec2 startPos = ImGui::GetCursorScreenPos();
+        constexpr float kHeaderH = 32.0f;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImFont* boldFont = ImGuiLayer::GetBoldFont() ? ImGuiLayer::GetBoldFont() : ImGui::GetFont();
+        ImFont* smallFont = ImGuiLayer::GetSmallFont() ? ImGuiLayer::GetSmallFont() : ImGui::GetFont();
+        const float fontSize = ImGui::GetFontSize();
+
+        // Clean 32px header matching DrawStudioPaneShell in RenderWorkspaceContents
+        const char* hdr = "Live Runtime";
+        const ImVec2 hSz = boldFont->CalcTextSizeA(fontSize, FLT_MAX, -1.0f, hdr);
+        dl->AddText(boldFont, fontSize, ImVec2(startPos.x + 12.0f, startPos.y + (kHeaderH - hSz.y) * 0.5f),
+                    EditorTheme::ToU32(EditorTheme::TextPrimary), hdr);
+
+        const char* statusTxt = !m_ControllerErrors.empty() ? "Error" : (tel.HasValidProgram ? "Compiled" : "Idle");
+        const ImVec4 statusCol = !m_ControllerErrors.empty() ? EditorTheme::StopRed : (tel.HasValidProgram ? EditorTheme::PlayGreen : EditorTheme::TextMuted);
+        const float statusTextW = ImGui::CalcTextSize(statusTxt).x;
+        ImGui::SetCursorPos(ImVec2(std::max(110.0f, paneW - statusTextW - 26.0f), (kHeaderH - 22.0f) * 0.5f));
+        DrawStudioMetricPill(nullptr, statusTxt, &statusCol);
+
+        ImGui::SetCursorPos(ImVec2(10.0f, kHeaderH + 8.0f));
+        ImGui::BeginChild("##CtrlLiveRuntimeBody", ImVec2(std::max(40.0f, paneW - 20.0f), std::max(40.0f, ImGui::GetContentRegionAvail().y - 10.0f)), false);
 
         if (!m_ControllerErrors.empty()) {
             for (const auto& err : m_ControllerErrors) {
-                ImGui::TextColored(EditorTheme::StopRed, "%s", err.c_str());
+                ImGui::TextColored(EditorTheme::ErrorRed, "%s", err.c_str());
             }
-            ImGui::Separator();
+            ImGui::Spacing();
         }
 
+        // Active State card well with Warm Amber phase bar
         if (tel.HasValidProgram) {
-            ImGui::TextColored(EditorTheme::PlayGreen, "VM: %u active / %u total (%u pruned) | %u regs",
-                               tel.ExecutedOps, tel.TotalOps, tel.PrunedOps, tel.RequiredRegisters);
-            ImGui::Text("State: %s (phase %.2f)", tel.ActiveStateName.c_str(), tel.NormalizedPhase);
-            if (tel.IsTransitioning || tel.IsInertializing) {
-                ImGui::TextColored(ImVec4(0.35f, 0.90f, 1.0f, 1.0f), "%s (%.0f%%)",
-                                   tel.IsInertializing ? "Inertializing" : "Crossfading",
-                                   (tel.IsInertializing ? tel.InertializeProgress : tel.TransitionProgress) * 100.0f);
+            const ImVec2 wMin = ImGui::GetCursorScreenPos();
+            const float ww = std::max(40.0f, ImGui::GetContentRegionAvail().x);
+            const bool blending = (tel.IsTransitioning || tel.IsInertializing);
+            const float wh = blending ? 62.0f : 44.0f;
+            ImGui::Dummy(ImVec2(ww, wh));
+            ImDrawList* bdl = ImGui::GetWindowDrawList();
+            EditorWidgets::DrawRecessedWell(bdl, wMin, ImVec2(wMin.x + ww, wMin.y + wh), 5.0f, false, false);
+            const char* stateLbl = tel.ActiveStateName.empty() ? "-" : tel.ActiveStateName.c_str();
+            bdl->AddText(boldFont, fontSize, ImVec2(wMin.x + 10.0f, wMin.y + 7.0f),
+                         EditorTheme::ToU32(EditorTheme::TextPrimary), stateLbl);
+            char phBuf[24];
+            std::snprintf(phBuf, sizeof(phBuf), "%.0f%%", std::clamp(tel.NormalizedPhase, 0.0f, 1.0f) * 100.0f);
+            const ImVec2 phSz = smallFont->CalcTextSizeA(fontSize * 0.88f, FLT_MAX, -1.0f, phBuf);
+            bdl->AddText(smallFont, fontSize * 0.88f, ImVec2(wMin.x + ww - phSz.x - 10.0f, wMin.y + 8.0f),
+                         EditorTheme::ToU32(EditorTheme::TextSecondary), phBuf);
+            const ImVec2 b0(wMin.x + 10.0f, wMin.y + 29.0f);
+            const ImVec2 b1(wMin.x + ww - 10.0f, wMin.y + 34.0f);
+            bdl->AddRectFilled(b0, b1, EditorTheme::ToU32(EditorTheme::BgElevated), 2.5f);
+            const float f = std::clamp(tel.NormalizedPhase, 0.0f, 1.0f);
+            if (f > 0.005f) {
+                bdl->AddRectFilled(b0, ImVec2(b0.x + std::max(5.0f, (b1.x - b0.x) * f), b1.y),
+                                   EditorTheme::ToU32(EditorTheme::AccentPrimary), 2.5f);
             }
-        } else {
-            ImGui::TextDisabled("No valid CompiledPoseProgram yet.");
-        }
-
-        // Live Parameter Drivers
-        if (m_PreviewControllerAnimator && !def.Parameters.empty() && ImGui::CollapsingHeader("Live Parameters", ImGuiTreeNodeFlags_DefaultOpen)) {
-            for (const auto& p : def.Parameters) {
-                ImGui::PushID(p.Id.c_str());
-                if (p.Type == AnimatorParameterType::Float) {
-                    float v = m_PreviewControllerAnimator->GetFloat(p.Name, 0.0f);
-                    if (ImGui::DragFloat(p.Name.c_str(), &v, 0.02f)) {
-                        SetPreviewControllerParameterFloat(p.Name, v);
-                    }
-                } else if (p.Type == AnimatorParameterType::Int) {
-                    int v = m_PreviewControllerAnimator->GetInt(p.Name, 0);
-                    if (ImGui::InputInt(p.Name.c_str(), &v)) {
-                        SetPreviewControllerParameterInt(p.Name, static_cast<int32_t>(v));
-                    }
-                } else if (p.Type == AnimatorParameterType::Bool) {
-                    bool v = m_PreviewControllerAnimator->GetBool(p.Name, false);
-                    if (ImGui::Checkbox(p.Name.c_str(), &v)) {
-                        SetPreviewControllerParameterBool(p.Name, v);
-                    }
-                } else if (p.Type == AnimatorParameterType::Trigger) {
-                    if (ImGui::SmallButton(("Trigger: " + p.Name).c_str())) {
-                        TriggerPreviewControllerParameter(p.Name);
-                    }
+            if (blending) {
+                const float bp = std::clamp(tel.IsInertializing ? tel.InertializeProgress : tel.TransitionProgress, 0.0f, 1.0f);
+                char trLbl[48];
+                std::snprintf(trLbl, sizeof(trLbl), "%s  %.0f%%",
+                              tel.IsInertializing ? "Inertializing" : "Crossfading", bp * 100.0f);
+                bdl->AddText(smallFont, fontSize * 0.85f, ImVec2(wMin.x + 10.0f, wMin.y + 39.0f),
+                             EditorTheme::ToU32(EditorTheme::CompileCyan), trLbl);
+                const ImVec2 tb0(wMin.x + 10.0f, wMin.y + 53.0f);
+                const ImVec2 tb1(wMin.x + ww - 10.0f, wMin.y + 56.0f);
+                bdl->AddRectFilled(tb0, tb1, EditorTheme::ToU32(EditorTheme::BgElevated), 1.5f);
+                if (bp > 0.005f) {
+                    bdl->AddRectFilled(tb0, ImVec2(tb0.x + std::max(3.0f, (tb1.x - tb0.x) * bp), tb1.y),
+                                       EditorTheme::ToU32(EditorTheme::CompileCyan), 1.5f);
                 }
-                ImGui::PopID();
             }
+            ImGui::Spacing();
+        } else {
+            ImGui::TextDisabled("No compiled controller program active.");
+            ImGui::Spacing();
         }
 
-        if (!tel.CurveValues.empty() && ImGui::CollapsingHeader("Evaluated Float Curves", ImGuiTreeNodeFlags_DefaultOpen)) {
-            for (const auto& [name, val] : tel.CurveValues) {
-                ImGui::BulletText("%s = %.3f", name.c_str(), val);
+        // Live Parameter Drivers in clean PropertyGrid card
+        if (m_PreviewControllerAnimator && !def.Parameters.empty() &&
+            EditorWidgets::BeginComponentCardSvg("CtrlLiveParamsCard", "Live Parameters", EditorIconId::Controller, true)) {
+            if (EditorWidgets::BeginPropertyGrid("##CtrlLiveParamsGrid", 0.44f)) {
+                for (const auto& p : def.Parameters) {
+                    ImGui::PushID(p.Id.c_str());
+                    EditorWidgets::PropertyRow(p.Name.c_str());
+                    if (p.Type == AnimatorParameterType::Float) {
+                        float v = m_PreviewControllerAnimator->GetFloat(p.Name, 0.0f);
+                        if (ImGui::DragFloat("##ValF", &v, 0.02f, 0.0f, 0.0f, "%.2f")) {
+                            SetPreviewControllerParameterFloat(p.Name, v);
+                        }
+                    } else if (p.Type == AnimatorParameterType::Int) {
+                        int v = m_PreviewControllerAnimator->GetInt(p.Name, 0);
+                        if (ImGui::InputInt("##ValI", &v)) {
+                            SetPreviewControllerParameterInt(p.Name, static_cast<int32_t>(v));
+                        }
+                    } else if (p.Type == AnimatorParameterType::Bool) {
+                        bool v = m_PreviewControllerAnimator->GetBool(p.Name, false);
+                        if (ImGui::Checkbox("##ValB", &v)) {
+                            SetPreviewControllerParameterBool(p.Name, v);
+                        }
+                    } else if (p.Type == AnimatorParameterType::Trigger) {
+                        if (EditorWidgets::AccentButton("Fire", EditorTheme::AccentPrimary, ImVec2(56.0f, ImGui::GetFrameHeight()))) {
+                            TriggerPreviewControllerParameter(p.Name);
+                        }
+                    }
+                    ImGui::PopID();
+                }
+                EditorWidgets::EndPropertyGrid();
             }
+            EditorWidgets::EndComponentCard();
         }
 
-        if (!m_PreviewRecentEvents.empty() && ImGui::CollapsingHeader("Preview Gameplay Events", ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (!tel.CurveValues.empty() &&
+            EditorWidgets::BeginComponentCardSvg("CtrlCurvesCard", "Float Curves", EditorIconId::Animation, false)) {
+            if (EditorWidgets::BeginPropertyGrid("##CtrlLiveCurvesGrid", 0.55f)) {
+                for (const auto& [name, val] : tel.CurveValues) {
+                    EditorWidgets::PropertyRow(name.c_str());
+                    ImGui::TextColored(EditorTheme::TextSecondary, "%.3f", val);
+                }
+                EditorWidgets::EndPropertyGrid();
+            }
+            EditorWidgets::EndComponentCard();
+        }
+
+        if (!m_PreviewRecentEvents.empty() &&
+            EditorWidgets::BeginComponentCardSvg("CtrlEventsCard", "Recent Events", EditorIconId::Info, false)) {
             for (auto it = m_PreviewRecentEvents.rbegin(); it != m_PreviewRecentEvents.rend(); ++it) {
-                ImGui::BulletText("%s", it->c_str());
+                ImGui::TextColored(EditorTheme::TextSecondary, "%s", it->c_str());
             }
+            EditorWidgets::EndComponentCard();
         }
+
         RenderPoseSearchDebuggerSection();
+
+        if (tel.HasValidProgram &&
+            EditorWidgets::BeginComponentCardSvg("CtrlVMStatsCard", "VM Diagnostics", EditorIconId::Settings, false)) {
+            ImGui::TextColored(EditorTheme::TextSecondary, "%u / %u active ops  ·  %u pruned  ·  %u regs",
+                               tel.ExecutedOps, tel.TotalOps, tel.PrunedOps, tel.RequiredRegisters);
+            EditorWidgets::EndComponentCard();
+        }
+
+        ImGui::EndChild();
     }
 
     void AnimationStudioPanel::RenderControllerFSMGraphPane(float width, float height) {
-        ImGui::BeginChild("##AnimControllerFSMGraph", ImVec2(width, height), true);
+        const ImVec2 panePos = ImGui::GetCursorScreenPos();
+        constexpr float kHeaderH = 34.0f;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimControllerFSMGraph", ImVec2(width, height), false,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        DrawStudioPaneShell(dl, panePos, ImVec2(panePos.x + width, panePos.y + height), kHeaderH);
         const auto& def = m_ControllerDoc.GetDefinition();
 
-        ImGui::SetNextItemWidth(120.0f);
-        ImGui::InputText("##NewStateName", m_NewStateNameBuf, sizeof(m_NewStateNameBuf));
-        ImGui::SameLine();
-        if (ImGui::SmallButton("+ State##FSM")) {
+        // Clean 34px graph toolbar
+        ImGui::SetCursorPos(ImVec2(10.0f, 5.0f));
+        ImGui::SetNextItemWidth(136.0f);
+        ImGui::InputTextWithHint("##NewStateName", "State name...", m_NewStateNameBuf, sizeof(m_NewStateNameBuf));
+        ImGui::SameLine(0.0f, 5.0f);
+        if (EditorWidgets::AccentButton(KITE_ICON_PLUS " State##FSM", EditorTheme::AccentPrimary, ImVec2(72.0f, 24.0f))) {
             StateDefinition s;
             s.Id = GenerateAnimationId();
             s.Name = m_NewStateNameBuf[0] ? m_NewStateNameBuf : ("State_" + std::to_string(def.States.size() + 1));
@@ -860,10 +948,22 @@ using namespace Kite::AnimationStudioInternal;
             s.GraphPosition = { 40.0f + static_cast<float>(def.States.size()) * 220.0f, 40.0f };
             AddControllerState(s);
         }
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Frame All##FSM")) {
+        ImGui::SameLine(0.0f, 5.0f);
+        if (EditorWidgets::HudIconButton("##FSMFrameAll", KITE_ICON_MAXIMIZE, false, "Frame All States", {}, ImVec2(26.0f, 24.0f))) {
             m_ControllerCanvas.FrameAll(BuildControllerCanvasModel(), 60.0f);
         }
+
+        if (width >= 420.0f) {
+            char countBuf[64];
+            std::snprintf(countBuf, sizeof(countBuf), "%zu states · %zu transitions", def.States.size(), def.Transitions.size());
+            const float countPillW = ImGui::CalcTextSize(countBuf).x + 18.0f;
+            ImGui::SameLine(std::max(260.0f, width - countPillW - 10.0f));
+            ImGui::SetCursorPosY(6.0f);
+            DrawStudioMetricPill(nullptr, countBuf, &EditorTheme::TextSecondary);
+        }
+
+        ImGui::SetCursorPos(ImVec2(1.0f, kHeaderH));
+        ImGui::BeginChild("##AnimFSMCanvasWrap", ImVec2(std::max(32.0f, width - 2.0f), std::max(32.0f, height - kHeaderH - 1.0f)), false);
 
         const NodeCanvasModel model = BuildControllerCanvasModel();
         NodeCanvasCallbacks cb;
@@ -954,33 +1054,38 @@ using namespace Kite::AnimationStudioInternal;
 
         m_ControllerCanvas.Draw("##AnimFSMCanvas", model, cb);
         ImGui::EndChild();
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
     void AnimationStudioPanel::RenderControllerAuthoringPane(float height) {
-        ImGui::BeginChild("##AnimControllerAuthoringPane", ImVec2(0.0f, height), true);
-        struct TabDef { ControllerAuthoringTab Tab; const char* Label; };
-        const TabDef tabs[] = {
-            { ControllerAuthoringTab::Inspector,  "Inspector" },
-            { ControllerAuthoringTab::Parameters, "Params" },
-            { ControllerAuthoringTab::Masks,      "Masks" },
-            { ControllerAuthoringTab::Layers,     "Layers" },
-            { ControllerAuthoringTab::Actions,    "Actions" }
+        const float paneW = ImGui::GetContentRegionAvail().x;
+        const ImVec2 panePos = ImGui::GetCursorScreenPos();
+        constexpr float kHeaderH = 34.0f;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimControllerAuthoringPane", ImVec2(paneW, height), false);
+        DrawStudioPaneShell(ImGui::GetWindowDrawList(), panePos, ImVec2(panePos.x + paneW, panePos.y + height), kHeaderH);
+
+        ImGui::SetCursorPos(ImVec2(4.0f, 2.0f));
+        static const StudioTabItem kCtrlTabs[] = {
+            { "Inspector", nullptr, false },
+            { "Params",    nullptr, false },
+            { "Masks",     nullptr, false },
+            { "Layers",    nullptr, false },
+            { "Actions",   nullptr, false }
         };
-        for (size_t i = 0; i < 5; ++i) {
-            if (i > 0) ImGui::SameLine(0.0f, 3.0f);
-            const bool active = (m_ControllerTab == tabs[i].Tab);
-            if (active) ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::CatAnimation);
-            if (ImGui::SmallButton((std::string(tabs[i].Label) + "##CtrlTab").c_str())) {
-                m_ControllerTab = tabs[i].Tab;
-            }
-            if (active) ImGui::PopStyleColor();
+        int activeTab = static_cast<int>(m_ControllerTab);
+        if (DrawUnderlineTabStrip("##CtrlAuthTabs", kCtrlTabs, 5, activeTab, 30.0f)) {
+            m_ControllerTab = static_cast<ControllerAuthoringTab>(activeTab);
         }
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Reload##Ctrl")) {
+
+        ImGui::SetCursorPos(ImVec2(paneW - 32.0f, 5.0f));
+        if (EditorWidgets::HudIconButton("##CtrlReloadBtn", KITE_ICON_REFRESH, false, "Reload Controller", {}, ImVec2(24.0f, 24.0f))) {
             ReloadControllerDocument(false);
         }
-        ImGui::Separator();
 
+        ImGui::SetCursorPos(ImVec2(10.0f, kHeaderH + 8.0f));
+        ImGui::BeginChild("##AnimCtrlAuthBody", ImVec2(std::max(40.0f, paneW - 20.0f), std::max(40.0f, height - kHeaderH - 12.0f)), false);
         switch (m_ControllerTab) {
             case ControllerAuthoringTab::Inspector:  RenderControllerInspectorTab(); break;
             case ControllerAuthoringTab::Parameters: RenderControllerParametersTab(); break;
@@ -989,6 +1094,8 @@ using namespace Kite::AnimationStudioInternal;
             case ControllerAuthoringTab::Actions:    RenderControllerActionsTab(); break;
         }
         ImGui::EndChild();
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
     void AnimationStudioPanel::RenderControllerMode(float height) {

@@ -506,143 +506,241 @@ using namespace Kite::AnimationStudioInternal;
 
 
     void AnimationStudioPanel::RenderSourcePreviewPane(float width, float height) {
-        ImGui::BeginChild("##AnimSourcePreviewPane", ImVec2(width, height), true);
+        const ImVec2 panePos = ImGui::GetCursorScreenPos();
+        constexpr float kDockH = 44.0f;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimSourcePreviewPane", ImVec2(width, height), false,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        DrawStudioPaneShell(dl, panePos, ImVec2(panePos.x + width, panePos.y + height), 0.0f);
+
+        const float viewW = std::max(32.0f, width - 2.0f);
+        const float viewH = std::max(64.0f, height - kDockH - 2.0f);
+        ImGui::SetCursorPos(ImVec2(1.0f, 1.0f));
+        SetSourcePreviewSize(static_cast<uint32_t>(viewW), static_cast<uint32_t>(viewH));
+        RenderSourcePreviewToTarget();
+
+        const ImVec2 viewSize(viewW, viewH);
+        if (RHI::RHIDevice::Get().IsNativeReady() &&
+            m_SourcePreviewRHIViewport && m_SourcePreviewRHIViewport->GetImTextureID()) {
+            ImGui::Image((ImTextureID)m_SourcePreviewRHIViewport->GetImTextureID(), viewSize);
+        } else {
+            ImGui::Dummy(viewSize);
+        }
+
+        const ImVec2 srcImgMin = ImGui::GetItemRectMin();
+        const ImVec2 srcImgMax = ImGui::GetItemRectMax();
+        const ImVec2 srcImgSize(srcImgMax.x - srcImgMin.x, srcImgMax.y - srcImgMin.y);
+        const bool srcImgHovered = ImGui::IsItemHovered();
+
+        if (m_ShowBones && m_SourceSkeleton && srcImgSize.x > 1.0f && srcImgSize.y > 1.0f) {
+            const float srcAspect = srcImgSize.x / std::max(1.0f, srcImgSize.y);
+            const PerspectiveCamera srcCam = m_RetargetSyncCamera
+                ? BuildOrbitCamera(srcAspect, m_SourceFocusCenter, m_SourceFocusRadius, m_CameraYaw, m_CameraPitch, m_CameraZoom, m_CameraPanOffset)
+                : BuildOrbitCamera(srcAspect, m_SourceFocusCenter, m_SourceFocusRadius, m_SourceCameraYaw, m_SourceCameraPitch, m_SourceCameraZoom, m_SourceCameraPanOffset);
+            RenderViewportBoneOverlay(
+                dl, srcImgMin, srcImgMax,
+                m_SourceSkeleton.get(), m_SourcePreviewScene.get(), m_SourcePreviewActor,
+                GetCurrentSourcePreviewGlobalMatrices(), srcCam, m_SourceFocusRadius,
+                {}, {}, true);
+        } else if (!m_SourceSkeleton) {
+            ImGui::SetCursorScreenPos(ImVec2(srcImgMin.x, srcImgMin.y + std::max(12.0f, viewH * 0.30f)));
+            EditorWidgets::DrawEmptyState(EditorIconId::Joint, "No Source Rig",
+                                          "Select a source Skeleton in Setup to compare.");
+        }
+
+        // Top-Left Floating HUD Pill: Source Tag + Mesh Combo
+        bool hudHovered = false;
+        ImGui::SetCursorScreenPos(ImVec2(srcImgMin.x + 10.0f, srcImgMin.y + 10.0f));
+        ImDrawListSplitter srcLeftSplit;
+        EditorWidgets::BeginFloatingHudPill(srcLeftSplit, ImVec2(6.0f, 3.0f));
         {
-            ImGui::TextColored(EditorTheme::CatAnimation, "Source Rig Preview");
-            ImGui::SameLine();
-            std::string curSrcMesh = m_SourceMeshPath.empty() ? "<None>" : PathToUtf8(m_SourceMeshPath.filename());
-            ImGui::SetNextItemWidth(130.0f);
+            const std::string curSrcMesh = m_SourceMeshPath.empty()
+                ? "Source"
+                : StripAssetExtension(PathToUtf8(m_SourceMeshPath.filename()));
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, EditorTheme::BgHover);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 2.0f));
+            ImGui::SetNextItemWidth(std::clamp(srcImgSize.x - 165.0f, 68.0f, 150.0f));
             if (ImGui::BeginCombo("##RetargetSrcMeshCombo", curSrcMesh.c_str())) {
                 for (const auto& candidate : m_CompatibleSourceMeshPaths) {
                     const bool selected = PathsReferToSameFile(candidate, m_SourceMeshPath);
-                    if (ImGui::Selectable(PathToUtf8(candidate.filename()).c_str(), selected)) {
+                    if (ImGui::Selectable(StripAssetExtension(PathToUtf8(candidate.filename())).c_str(), selected)) {
                         SetRetargetSourceMeshPath(candidate);
                     }
                 }
                 ImGui::EndCombo();
             }
-            ImGui::SameLine();
-            ImGui::Checkbox("Sync Play", &m_RetargetSyncPlayback);
-            ImGui::SameLine();
-            ImGui::Checkbox("Sync Cam", &m_RetargetSyncCamera);
-
-            ImVec2 viewSize = ImGui::GetContentRegionAvail();
-            viewSize.y = std::max(64.0f, viewSize.y - 34.0f);
-            if (viewSize.x >= 32.0f && viewSize.y >= 32.0f) {
-                SetSourcePreviewSize(static_cast<uint32_t>(viewSize.x), static_cast<uint32_t>(viewSize.y));
-                RenderSourcePreviewToTarget();
-
-                if (RHI::RHIDevice::Get().IsNativeReady() &&
-                    m_SourcePreviewRHIViewport && m_SourcePreviewRHIViewport->GetImTextureID()) {
-                    ImGui::Image((ImTextureID)m_SourcePreviewRHIViewport->GetImTextureID(), viewSize);
-                } else {
-                    ImGui::Dummy(viewSize);
-                }
-
-                const ImVec2 srcImgMin = ImGui::GetItemRectMin();
-                const ImVec2 srcImgMax = ImGui::GetItemRectMax();
-                const ImVec2 srcImgSize(srcImgMax.x - srcImgMin.x, srcImgMax.y - srcImgMin.y);
-                if (m_ShowBones && m_SourceSkeleton && srcImgSize.x > 1.0f && srcImgSize.y > 1.0f) {
-                    const float srcAspect = srcImgSize.x / std::max(1.0f, srcImgSize.y);
-                    const PerspectiveCamera srcCam = m_RetargetSyncCamera
-                        ? BuildOrbitCamera(srcAspect, m_SourceFocusCenter, m_SourceFocusRadius, m_CameraYaw, m_CameraPitch, m_CameraZoom, m_CameraPanOffset)
-                        : BuildOrbitCamera(srcAspect, m_SourceFocusCenter, m_SourceFocusRadius, m_SourceCameraYaw, m_SourceCameraPitch, m_SourceCameraZoom, m_SourceCameraPanOffset);
-                    RenderViewportBoneOverlay(
-                        ImGui::GetWindowDrawList(), srcImgMin, srcImgMax,
-                        m_SourceSkeleton.get(), m_SourcePreviewScene.get(), m_SourcePreviewActor,
-                        GetCurrentSourcePreviewGlobalMatrices(), srcCam, m_SourceFocusRadius,
-                        {}, {}, true);
-                }
-
-                if (!m_RetargetSyncCamera && ImGui::IsItemHovered()) {
-                    const ImGuiIO& io = ImGui::GetIO();
-                    const bool altDrag = io.KeyAlt && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
-                    if (ImGui::IsMouseDragging(ImGuiMouseButton_Right) || altDrag) {
-                        const ImGuiMouseButton btn = altDrag ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
-                        const ImVec2 delta = ImGui::GetMouseDragDelta(btn);
-                        ImGui::ResetMouseDragDelta(btn);
-                        m_SourceCameraYaw += delta.x * 0.45f;
-                        m_SourceCameraPitch = std::clamp(m_SourceCameraPitch + delta.y * 0.45f, -85.0f, 85.0f);
-                    }
-                    const float wheel = io.MouseWheel;
-                    if (std::abs(wheel) > 1e-3f) {
-                        m_SourceCameraZoom = std::clamp(m_SourceCameraZoom * (1.0f - wheel * 0.1f), 0.2f, 5.0f);
-                    }
-                }
-            }
-
-            const float srcDur = std::max(0.001f, m_SourceClipRuntime ? m_SourceClipDef.Duration : 1.0f);
-            float srcT = m_SourcePreviewTimeSeconds;
-            ImGui::SetNextItemWidth(std::max(120.0f, width - 85.0f));
-            if (ImGui::SliderFloat("##SrcTimeScrub", &srcT, 0.0f, srcDur, "Src %.3fs")) {
-                m_Playing = false;
-                SetSourcePreviewTimeSeconds(srcT);
-            }
-            ImGui::SameLine();
-            ImGui::TextDisabled("%.2fs", srcDur);
+            hudHovered |= ImGui::IsItemHovered() || ImGui::IsPopupOpen("##RetargetSrcMeshCombo");
+            ImGui::PopStyleVar(2);
+            ImGui::PopStyleColor(2);
         }
+        EditorWidgets::EndFloatingHudPill(srcLeftSplit, ImVec2(6.0f, 3.0f), 6.0f);
+
+        // Top-Right Floating HUD Pill: Sync Play / Sync Cam
+        if (srcImgSize.x >= 210.0f) {
+            ImGui::SetCursorScreenPos(ImVec2(srcImgMax.x - 134.0f, srcImgMin.y + 10.0f));
+            ImDrawListSplitter srcRightSplit;
+            EditorWidgets::BeginFloatingHudPill(srcRightSplit, ImVec2(4.0f, 3.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
+            auto syncChip = [&](const char* lbl, bool& flag, const char* tip) {
+                if (flag) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::AccentPrimarySoft);
+                    ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::AccentPrimaryHover);
+                } else {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+                    ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::TextSecondary);
+                }
+                if (ImGui::SmallButton(lbl)) flag = !flag;
+                hudHovered |= ImGui::IsItemHovered();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", tip);
+                ImGui::PopStyleColor(2);
+            };
+            syncChip("Sync Play", m_RetargetSyncPlayback, "Synchronize source & target timeline playback");
+            ImGui::SameLine();
+            syncChip("Cam", m_RetargetSyncCamera, "Synchronize camera orbit with target viewport");
+            ImGui::PopStyleVar(2);
+            EditorWidgets::EndFloatingHudPill(srcRightSplit, ImVec2(4.0f, 3.0f), 6.0f);
+        }
+
+        if (!m_RetargetSyncCamera && srcImgHovered && !hudHovered) {
+            const ImGuiIO& io = ImGui::GetIO();
+            const bool altDrag = io.KeyAlt && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
+            if (ImGui::IsMouseDragging(ImGuiMouseButton_Right) || altDrag) {
+                const ImGuiMouseButton btn = altDrag ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
+                const ImVec2 delta = ImGui::GetMouseDragDelta(btn);
+                ImGui::ResetMouseDragDelta(btn);
+                m_SourceCameraYaw += delta.x * 0.45f;
+                m_SourceCameraPitch = std::clamp(m_SourceCameraPitch + delta.y * 0.45f, -85.0f, 85.0f);
+            }
+            const float wheel = io.MouseWheel;
+            if (std::abs(wheel) > 1e-3f) {
+                m_SourceCameraZoom = std::clamp(m_SourceCameraZoom * (1.0f - wheel * 0.1f), 0.2f, 5.0f);
+            }
+        }
+
+        // Bottom matte scrub dock
+        const ImVec2 dockMin(panePos.x + 1.0f, panePos.y + viewH + 1.0f);
+        const ImVec2 dockMax(panePos.x + width - 1.0f, panePos.y + height - 1.0f);
+        dl->AddRectFilled(dockMin, dockMax, EditorTheme::ToU32(EditorTheme::BgElevated), 6.0f, ImDrawFlags_RoundCornersBottom);
+        dl->AddLine(ImVec2(dockMin.x, dockMin.y), ImVec2(dockMax.x, dockMin.y),
+                    EditorTheme::ToU32(EditorTheme::BorderSubtle), 1.0f);
+
+        const float srcDur = std::max(0.001f, m_SourceClipRuntime ? m_SourceClipDef.Duration : 1.0f);
+        float srcT = m_SourcePreviewTimeSeconds;
+        ImGui::SetCursorPos(ImVec2(10.0f, viewH + 6.0f));
+        ImGui::TextColored(EditorTheme::TextSecondary, "Source  ·  %.2fs / %.2fs", srcT, srcDur);
+        ImGui::SetCursorPos(ImVec2(10.0f, viewH + 25.0f));
+        const float railW = std::max(32.0f, width - 20.0f);
+        const ImVec2 railPos = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("##SrcScrubRail", ImVec2(railW, 12.0f));
+        if (ImGui::IsItemActive()) {
+            const float f = std::clamp((ImGui::GetIO().MousePos.x - railPos.x) / railW, 0.0f, 1.0f);
+            m_Playing = false;
+            SetSourcePreviewTimeSeconds(f * srcDur);
+        }
+        const float sf = std::clamp(m_SourcePreviewTimeSeconds / srcDur, 0.0f, 1.0f);
+        const float rMid = railPos.y + 6.0f;
+        dl->AddRectFilled(ImVec2(railPos.x, rMid - 2.0f), ImVec2(railPos.x + railW, rMid + 2.0f),
+                          EditorTheme::ToU32(EditorTheme::BgInput), 2.0f);
+        if (sf > 0.002f) {
+            dl->AddRectFilled(ImVec2(railPos.x, rMid - 2.0f), ImVec2(railPos.x + sf * railW, rMid + 2.0f),
+                              EditorTheme::ToU32(EditorTheme::CompileCyan), 2.0f);
+        }
+        dl->AddRectFilled(ImVec2(railPos.x + sf * railW - 2.0f, rMid - 4.5f),
+                          ImVec2(railPos.x + sf * railW + 2.0f, rMid + 4.5f),
+                          EditorTheme::ToU32(EditorTheme::TextPrimary), 2.0f);
+
         ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
     void AnimationStudioPanel::RenderRetargetSetupTab() {
         const auto& def = m_RetargetDoc.GetDefinition();
-        ImGui::Text("Profile: %s", def.Name.c_str());
-        ImGui::TextDisabled("Source Skel: %s", m_SourceSkeletonPath.empty() ? "<Unassigned>" : PathToUtf8(m_SourceSkeletonPath.filename()).c_str());
-        ImGui::TextDisabled("Target Skel: %s", m_SkeletonPath.empty() ? "<Unassigned>" : PathToUtf8(m_SkeletonPath.filename()).c_str());
+        const std::string srcSkelName = m_SourceSkeletonPath.empty() ? "Unassigned" : StripAssetExtension(PathToUtf8(m_SourceSkeletonPath.filename()));
+        const std::string tgtSkelName = m_SkeletonPath.empty() ? "Unassigned" : StripAssetExtension(PathToUtf8(m_SkeletonPath.filename()));
 
-        if (ImGui::Button("Pick Source Skeleton...")) {
-            const auto dir = !m_SourceSkeletonPath.empty() ? m_SourceSkeletonPath.parent_path() : FileSystem::GetAssetDirectory();
-            const std::string picked = FileDialogs::OpenFile("Skeleton Asset (*.kiteasset)\0*.kiteasset\0", PathToUtf8(dir).c_str());
-            if (!picked.empty()) SetRetargetSourceSkeleton(PathFromUtf8(picked));
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Pick Target Skeleton...")) {
-            const auto dir = !m_SkeletonPath.empty() ? m_SkeletonPath.parent_path() : FileSystem::GetAssetDirectory();
-            const std::string picked = FileDialogs::OpenFile("Skeleton Asset (*.kiteasset)\0*.kiteasset\0", PathToUtf8(dir).c_str());
-            if (!picked.empty()) SetRetargetTargetSkeleton(PathFromUtf8(picked));
+        if (EditorWidgets::BeginComponentCardSvg("RetargetRigCard", "Skeletons & Source Clip", EditorIconId::Joint, true)) {
+            if (EditorWidgets::BeginPropertyGrid("##RetargetRigGrid", 0.34f)) {
+                EditorWidgets::PropertyRow("Profile");
+                ImGui::TextColored(EditorTheme::TextPrimary, "%s", def.Name.c_str());
+
+                EditorWidgets::PropertyRow("Source Skeleton");
+                ImGui::TextColored(m_SourceSkeletonPath.empty() ? EditorTheme::TextMuted : EditorTheme::TextPrimary,
+                                   "%s", srcSkelName.c_str());
+                ImGui::SameLine(0.0f, 8.0f);
+                if (ImGui::SmallButton("Pick...##PickSrcSkel")) {
+                    const auto dir = !m_SourceSkeletonPath.empty() ? m_SourceSkeletonPath.parent_path() : FileSystem::GetAssetDirectory();
+                    const std::string picked = FileDialogs::OpenFile("Skeleton Asset (*.kiteasset)\0*.kiteasset\0", PathToUtf8(dir).c_str());
+                    if (!picked.empty()) SetRetargetSourceSkeleton(PathFromUtf8(picked));
+                }
+
+                EditorWidgets::PropertyRow("Target Skeleton");
+                ImGui::TextColored(m_SkeletonPath.empty() ? EditorTheme::TextMuted : EditorTheme::TextPrimary,
+                                   "%s", tgtSkelName.c_str());
+                ImGui::SameLine(0.0f, 8.0f);
+                if (ImGui::SmallButton("Pick...##PickTgtSkel")) {
+                    const auto dir = !m_SkeletonPath.empty() ? m_SkeletonPath.parent_path() : FileSystem::GetAssetDirectory();
+                    const std::string picked = FileDialogs::OpenFile("Skeleton Asset (*.kiteasset)\0*.kiteasset\0", PathToUtf8(dir).c_str());
+                    if (!picked.empty()) SetRetargetTargetSkeleton(PathFromUtf8(picked));
+                }
+
+                EditorWidgets::PropertyRow("Source Clip");
+                const std::string clipLabel = m_SourceClipPath.empty() ? "<Select Clip>" : StripAssetExtension(PathToUtf8(m_SourceClipPath.filename()));
+                const float browseW = 68.0f;
+                ImGui::SetNextItemWidth(std::max(80.0f, ImGui::GetContentRegionAvail().x - browseW - 6.0f));
+                if (ImGui::BeginCombo("##RetargetSrcClipCombo", clipLabel.c_str())) {
+                    for (const auto& candidate : m_CompatibleSourceClipPaths) {
+                        const bool selected = PathsReferToSameFile(candidate, m_SourceClipPath);
+                        if (ImGui::Selectable(StripAssetExtension(PathToUtf8(candidate.filename())).c_str(), selected)) {
+                            SetRetargetSourceClip(candidate);
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::SameLine(0.0f, 6.0f);
+                if (ImGui::Button("Browse##RetargetClipBrowse", ImVec2(browseW, 0.0f))) {
+                    const auto dir = !m_SourceClipPath.empty() ? m_SourceClipPath.parent_path() : FileSystem::GetAssetDirectory();
+                    const std::string picked = FileDialogs::OpenFile("Clip Asset (*.kiteasset)\0*.kiteasset\0", PathToUtf8(dir).c_str());
+                    if (!picked.empty()) SetRetargetSourceClip(PathFromUtf8(picked));
+                }
+
+                EditorWidgets::PropertyRow("Live Preview");
+                ImGui::Checkbox("##RetargetLivePrevToggle", &m_RetargetLiveRuntimePreview);
+                EditorWidgets::EndPropertyGrid();
+            }
+            EditorWidgets::EndComponentCard();
         }
 
-        ImGui::Separator();
-        ImGui::TextDisabled("Source Clip:");
-        ImGui::SameLine();
-        const std::string clipLabel = m_SourceClipPath.empty() ? "<Select Clip>" : PathToUtf8(m_SourceClipPath.filename());
-        ImGui::SetNextItemWidth(180.0f);
-        if (ImGui::BeginCombo("##RetargetSrcClipCombo", clipLabel.c_str())) {
-            for (const auto& candidate : m_CompatibleSourceClipPaths) {
-                const bool selected = PathsReferToSameFile(candidate, m_SourceClipPath);
-                if (ImGui::Selectable(PathToUtf8(candidate.filename()).c_str(), selected)) {
-                    SetRetargetSourceClip(candidate);
+        if (EditorWidgets::BeginComponentCardSvg("RetargetBakeCard", "Bake Output", EditorIconId::Animation, true)) {
+            if (EditorWidgets::BeginPropertyGrid("##RetargetBakeGrid", 0.34f)) {
+                EditorWidgets::PropertyRow("Clip Name");
+                ImGui::InputTextWithHint("##RetargetBakeName", "Baked clip name...", m_BakeOutputNameBuf, sizeof(m_BakeOutputNameBuf));
+
+                EditorWidgets::PropertyRow("Output Path");
+                ImGui::InputTextWithHint("##RetargetBakeOut", "animations/baked.kiteasset", m_BakeOutputPathBuf, sizeof(m_BakeOutputPathBuf));
+                EditorWidgets::EndPropertyGrid();
+            }
+            ImGui::Spacing();
+            if (EditorWidgets::AccentButton("Bake / Rebake Target Clip", EditorTheme::AccentPrimary, ImVec2(190.0f, 26.0f))) {
+                if (m_BakeOutputPathBuf[0] != '\0') {
+                    BakeRetargetTargetClip(PathFromUtf8(m_BakeOutputPathBuf), m_BakeOutputNameBuf);
                 }
             }
-            ImGui::EndCombo();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Browse Clip...")) {
-            const auto dir = !m_SourceClipPath.empty() ? m_SourceClipPath.parent_path() : FileSystem::GetAssetDirectory();
-            const std::string picked = FileDialogs::OpenFile("Clip Asset (*.kiteasset)\0*.kiteasset\0", PathToUtf8(dir).c_str());
-            if (!picked.empty()) SetRetargetSourceClip(PathFromUtf8(picked));
-        }
-
-        ImGui::Separator();
-        ImGui::TextDisabled("Target Clip Bake & Atomic Rebake:");
-        ImGui::InputText("Clip Name##RetargetBakeName", m_BakeOutputNameBuf, sizeof(m_BakeOutputNameBuf));
-        ImGui::InputText("Output Path##RetargetBakeOut", m_BakeOutputPathBuf, sizeof(m_BakeOutputPathBuf));
-        if (ImGui::Button("Bake / Rebake Target Clip")) {
-            if (m_BakeOutputPathBuf[0] != '\0') {
-                BakeRetargetTargetClip(PathFromUtf8(m_BakeOutputPathBuf), m_BakeOutputNameBuf);
+            ImGui::SameLine(0.0f, 6.0f);
+            ImGui::BeginDisabled(m_LastBakedClipPath.empty());
+            if (ImGui::Button("Open Baked Clip", ImVec2(126.0f, 26.0f))) {
+                OpenBakedRetargetClipInClipMode();
             }
+            ImGui::EndDisabled();
+            if (!m_LastBakedClipPath.empty()) {
+                ImGui::Spacing();
+                ImGui::TextColored(EditorTheme::PlayGreen, "Last Baked: %s", PathToUtf8(m_LastBakedClipPath.filename()).c_str());
+            }
+            EditorWidgets::EndComponentCard();
         }
-        ImGui::SameLine();
-        ImGui::BeginDisabled(m_LastBakedClipPath.empty());
-        if (ImGui::Button("Open Baked Clip")) {
-            OpenBakedRetargetClipInClipMode();
-        }
-        ImGui::EndDisabled();
-        if (!m_LastBakedClipPath.empty()) {
-            ImGui::TextColored(EditorTheme::PlayGreen, "Last Baked: %s", PathToUtf8(m_LastBakedClipPath.filename()).c_str());
-        }
-        ImGui::Separator();
-        ImGui::Checkbox("Live Runtime Retarget Preview", &m_RetargetLiveRuntimePreview);
     }
 
     void AnimationStudioPanel::RenderRetargetMappingsTab() {
@@ -786,29 +884,32 @@ using namespace Kite::AnimationStudioInternal;
     }
 
     void AnimationStudioPanel::RenderRetargetMode(float height) {
-        ImGui::BeginChild("##AnimRetargetInspector", ImVec2(0.0f, height), true);
-        struct TabDef { RetargetAuthoringTab Tab; const char* Label; };
-        const TabDef tabs[] = {
-            { RetargetAuthoringTab::Setup,       "Setup" },
-            { RetargetAuthoringTab::Mappings,    "Mappings" },
-            { RetargetAuthoringTab::Alignment,   "Alignment" },
-            { RetargetAuthoringTab::Diagnostics, "Diag" }
+        const float paneW = ImGui::GetContentRegionAvail().x;
+        const ImVec2 panePos = ImGui::GetCursorScreenPos();
+        constexpr float kHeaderH = 34.0f;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimRetargetInspector", ImVec2(paneW, height), false);
+        DrawStudioPaneShell(ImGui::GetWindowDrawList(), panePos, ImVec2(panePos.x + paneW, panePos.y + height), kHeaderH);
+
+        ImGui::SetCursorPos(ImVec2(4.0f, 2.0f));
+        static const StudioTabItem kRetargetTabs[] = {
+            { "Setup",     nullptr, false },
+            { "Mappings",  nullptr, false },
+            { "Alignment", nullptr, false },
+            { "Diag",      nullptr, false }
         };
-        for (size_t i = 0; i < 4; ++i) {
-            if (i > 0) ImGui::SameLine(0.0f, 3.0f);
-            const bool active = (m_RetargetTab == tabs[i].Tab);
-            if (active) ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::CatAnimation);
-            if (ImGui::SmallButton((std::string(tabs[i].Label) + "##RetargetTab").c_str())) {
-                m_RetargetTab = tabs[i].Tab;
-            }
-            if (active) ImGui::PopStyleColor();
+        int activeTab = static_cast<int>(m_RetargetTab);
+        if (DrawUnderlineTabStrip("##RetargetTabs", kRetargetTabs, 4, activeTab, 30.0f)) {
+            m_RetargetTab = static_cast<RetargetAuthoringTab>(activeTab);
         }
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Reload##Retarget")) {
+
+        ImGui::SetCursorPos(ImVec2(paneW - 32.0f, 5.0f));
+        if (EditorWidgets::HudIconButton("##RetargetReloadBtn", KITE_ICON_REFRESH, false, "Reload Retarget Profile", {}, ImVec2(24.0f, 24.0f))) {
             ReloadRetargetDocument(false);
         }
-        ImGui::Separator();
 
+        ImGui::SetCursorPos(ImVec2(10.0f, kHeaderH + 8.0f));
+        ImGui::BeginChild("##AnimRetargetBody", ImVec2(std::max(40.0f, paneW - 20.0f), std::max(40.0f, height - kHeaderH - 12.0f)), false);
         switch (m_RetargetTab) {
             case RetargetAuthoringTab::Setup:       RenderRetargetSetupTab(); break;
             case RetargetAuthoringTab::Mappings:    RenderRetargetMappingsTab(); break;
@@ -816,6 +917,8 @@ using namespace Kite::AnimationStudioInternal;
             case RetargetAuthoringTab::Diagnostics: RenderRetargetDiagnosticsTab(); break;
         }
         ImGui::EndChild();
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
 

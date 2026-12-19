@@ -163,12 +163,25 @@ namespace {
     }
 
     void AnimationStudioPanel::RenderRigGraphMode(float height) {
-        ImGui::BeginChild("##AnimRigGraphAuthoring", ImVec2(0.0f, height), true);
-        ImGui::TextColored(EditorTheme::CatAnimation, "Control Rig Graph VM (M55)");
-        ImGui::SameLine();
+        const float paneW = ImGui::GetContentRegionAvail().x;
+        const ImVec2 panePos = ImGui::GetCursorScreenPos();
+        constexpr float kHeaderH = 34.0f;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimRigGraphAuthoring", ImVec2(paneW, height), false);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        DrawStudioPaneShell(dl, panePos, ImVec2(panePos.x + paneW, panePos.y + height), kHeaderH);
+
+        ImFont* boldFont = ImGuiLayer::GetBoldFont() ? ImGuiLayer::GetBoldFont() : ImGui::GetFont();
+        const float fontSize = ImGui::GetFontSize();
+        const char* hdr = "Control Rig Graph";
+        const ImVec2 hSz = boldFont->CalcTextSizeA(fontSize, FLT_MAX, -1.0f, hdr);
+        dl->AddText(boldFont, fontSize, ImVec2(panePos.x + 12.0f, panePos.y + (kHeaderH - hSz.y) * 0.5f),
+                    EditorTheme::ToU32(EditorTheme::TextPrimary), hdr);
+
+        ImGui::SetCursorPos(ImVec2(paneW - 140.0f, 5.0f));
         if (ImGui::SmallButton("New##RG")) NewRigGraphDocument("NewRigGraph");
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Compile##RG")) {
+        ImGui::SameLine(0.0f, 4.0f);
+        if (EditorWidgets::AccentButton("Compile##RG", EditorTheme::AccentPrimary, ImVec2(72.0f, 24.0f))) {
             std::string err;
             if (!CompilePreviewRigGraph(&err)) {
                 m_StatusBanner = err;
@@ -179,15 +192,24 @@ namespace {
             }
         }
 
+        ImGui::SetCursorPos(ImVec2(10.0f, kHeaderH + 8.0f));
+        ImGui::BeginChild("##AnimRigGraphBody", ImVec2(std::max(40.0f, paneW - 20.0f), std::max(40.0f, height - kHeaderH - 12.0f)), false);
+
         const size_t opCount = m_RigGraphDef.Nodes.size();
         const ImVec4 budgetCol = (opCount > 512) ? EditorTheme::WarningAmber : EditorTheme::PlayGreen;
-        ImGui::TextColored(budgetCol, "Ops: %zu / %u", opCount, kRigGraphHardOpLimit);
-        if (!m_RigGraphCompileError.empty()) {
-            ImGui::TextColored(EditorTheme::StopRed, "%s", m_RigGraphCompileError.c_str());
-        }
-        ImGui::Separator();
+        char opBuf[48];
+        std::snprintf(opBuf, sizeof(opBuf), "%zu / %u ops", opCount, kRigGraphHardOpLimit);
+        DrawStudioMetricPill("Budget", opBuf, &budgetCol);
+        ImGui::Spacing();
+        DrawMiniProgressBar(static_cast<float>(opCount) / static_cast<float>(std::max<uint32_t>(1u, kRigGraphHardOpLimit)), 4.0f, budgetCol);
+        ImGui::Spacing();
 
-        if (ImGui::CollapsingHeader("RigGraph Node Palette", ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (!m_RigGraphCompileError.empty()) {
+            ImGui::TextColored(EditorTheme::ErrorRed, "%s", m_RigGraphCompileError.c_str());
+            ImGui::Spacing();
+        }
+
+        if (EditorWidgets::BeginComponentCardSvg("RigGraphPaletteCard", "Node Palette", EditorIconId::Plus, true)) {
             static const RigGraphOpCode kOps[] = {
                 RigGraphOpCode::GetBoneLocal, RigGraphOpCode::GetBoneModel,
                 RigGraphOpCode::SetBoneLocal, RigGraphOpCode::SetBoneModel,
@@ -201,8 +223,8 @@ namespace {
                 RigGraphOpCode::CurveEval, RigGraphOpCode::WriteCurve
             };
             for (size_t i = 0; i < std::size(kOps); ++i) {
-                if ((i % 3) != 0) ImGui::SameLine();
-                const std::string lbl = std::string("+ ") + RigOpLabel(kOps[i]) + "##RGP";
+                if ((i % 2) != 0) ImGui::SameLine(0.0f, 4.0f);
+                const std::string lbl = std::string(KITE_ICON_PLUS " ") + RigOpLabel(kOps[i]) + "##RGP";
                 if (ImGui::SmallButton(lbl.c_str())) {
                     RigGraphNodeDefinition n;
                     n.OpCode = kOps[i];
@@ -214,39 +236,52 @@ namespace {
                     AddRigGraphNode(n);
                 }
             }
+            EditorWidgets::EndComponentCard();
         }
 
-        ImGui::Separator();
-        for (size_t i = 0; i < m_RigGraphDef.Nodes.size(); ++i) {
-            const auto& n = m_RigGraphDef.Nodes[i];
-            ImGui::PushID(static_cast<int>(i));
-            const std::string itemLbl = "[" + std::to_string(i) + "] " + n.Id + " (" + RigOpLabel(n.OpCode) + ")";
-            if (ImGui::Selectable(itemLbl.c_str(), static_cast<int>(i) == m_SelectedRigNodeIdx)) {
-                m_SelectedRigNodeIdx = static_cast<int>(i);
+        if (EditorWidgets::BeginComponentCardSvg("RigGraphNodesCard", "Graph Nodes", EditorIconId::Joint, true)) {
+            if (m_RigGraphDef.Nodes.empty()) {
+                EditorWidgets::DrawEmptyState(EditorIconId::Joint, "No Rig Nodes", "Add a node from the palette above to build a procedural rig.");
+            } else {
+                for (size_t i = 0; i < m_RigGraphDef.Nodes.size(); ++i) {
+                    const auto& n = m_RigGraphDef.Nodes[i];
+                    ImGui::PushID(static_cast<int>(i));
+                    const std::string itemLbl = n.Id + "  ·  " + RigOpLabel(n.OpCode);
+                    if (ImGui::Selectable(itemLbl.c_str(), static_cast<int>(i) == m_SelectedRigNodeIdx)) {
+                        m_SelectedRigNodeIdx = static_cast<int>(i);
+                    }
+                    ImGui::PopID();
+                }
             }
-            ImGui::PopID();
+            EditorWidgets::EndComponentCard();
         }
 
-        if (m_SelectedRigNodeIdx >= 0 && static_cast<size_t>(m_SelectedRigNodeIdx) < m_RigGraphDef.Nodes.size()) {
+        if (m_SelectedRigNodeIdx >= 0 && static_cast<size_t>(m_SelectedRigNodeIdx) < m_RigGraphDef.Nodes.size() &&
+            EditorWidgets::BeginComponentCardSvg("RigGraphNodePropsCard", "Selected Node", EditorIconId::Settings, true)) {
             auto& sel = m_RigGraphDef.Nodes[static_cast<size_t>(m_SelectedRigNodeIdx)];
-            ImGui::Separator();
-            char boneA[128]{};
-            std::snprintf(boneA, sizeof(boneA), "%s", sel.PrimaryBone.c_str());
-            if (ImGui::InputText("Primary Bone##RG", boneA, sizeof(boneA), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                sel.PrimaryBone = boneA;
-                m_RigGraphDirty = true;
+            if (EditorWidgets::BeginPropertyGrid("##RGNodePropsGrid", 0.38f)) {
+                char boneA[128]{}; std::snprintf(boneA, sizeof(boneA), "%s", sel.PrimaryBone.c_str());
+                EditorWidgets::PropertyRow("Primary Bone");
+                if (ImGui::InputText("##RGBoneA", boneA, sizeof(boneA), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                    sel.PrimaryBone = boneA; m_RigGraphDirty = true;
+                }
+                char boneB[128]{}; std::snprintf(boneB, sizeof(boneB), "%s", sel.SecondaryBone.c_str());
+                EditorWidgets::PropertyRow("Secondary Bone");
+                if (ImGui::InputText("##RGBoneB", boneB, sizeof(boneB), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                    sel.SecondaryBone = boneB; m_RigGraphDirty = true;
+                }
+                EditorWidgets::PropertyRow("Weight");
+                m_RigGraphDirty |= EditorWidgets::CleanSliderFloat("##RGWeight", &sel.Weight, 0.0f, 1.0f, "%.2f");
+                EditorWidgets::PropertyRow("Allow Missing");
+                m_RigGraphDirty |= ImGui::Checkbox("##RGAllowMiss", &sel.AllowMissingOptional);
+                EditorWidgets::EndPropertyGrid();
             }
-            char boneB[128]{};
-            std::snprintf(boneB, sizeof(boneB), "%s", sel.SecondaryBone.c_str());
-            if (ImGui::InputText("Secondary Bone##RG", boneB, sizeof(boneB), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                sel.SecondaryBone = boneB;
-                m_RigGraphDirty = true;
-            }
-            m_RigGraphDirty |= ImGui::DragFloat("Weight##RG", &sel.Weight, 0.02f, 0.0f, 1.0f);
-            m_RigGraphDirty |= ImGui::Checkbox("Allow Missing Optional##RG", &sel.AllowMissingOptional);
+            EditorWidgets::EndComponentCard();
         }
 
         ImGui::EndChild();
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
 } // namespace Kite

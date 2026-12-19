@@ -202,20 +202,20 @@ using namespace Kite::AnimationStudioInternal;
     void AnimationStudioPanel::SyncPreviewLighting(Scene& targetScene) {
         Entity fill = targetScene.CreateEntity("StudioFillLight");
         auto& dlc2 = fill.AddComponent<DirectionalLightComponent>();
-        dlc2.Azimuth = 225.0f;
-        dlc2.Elevation = 30.0f;
-        dlc2.Color = glm::vec3(0.85f, 0.90f, 1.0f);
-        dlc2.Intensity = 0.5f;
-        dlc2.AmbientIntensity = 0.05f;
+        dlc2.Azimuth = 220.0f;
+        dlc2.Elevation = 28.0f;
+        dlc2.Color = glm::vec3(0.82f, 0.88f, 1.0f);
+        dlc2.Intensity = 0.45f;
+        dlc2.AmbientIntensity = 0.06f;
         dlc2.CastShadows = false;
 
         Entity key = targetScene.CreateEntity("StudioKeyLight");
         auto& dlc1 = key.AddComponent<DirectionalLightComponent>();
-        dlc1.Azimuth = 45.0f;
-        dlc1.Elevation = 50.0f;
-        dlc1.Color = glm::vec3(1.0f);
-        dlc1.Intensity = 1.4f;
-        dlc1.AmbientIntensity = 0.35f;
+        dlc1.Azimuth = 42.0f;
+        dlc1.Elevation = 48.0f;
+        dlc1.Color = glm::vec3(1.0f, 0.98f, 0.95f);
+        dlc1.Intensity = 1.15f;
+        dlc1.AmbientIntensity = 0.28f;
         dlc1.CastShadows = false;
 
         if (&targetScene == m_PreviewScene.get()) {
@@ -237,9 +237,15 @@ using namespace Kite::AnimationStudioInternal;
             auto& mc = pedestal.AddComponent<MeshInstance3D>();
             mc.AssetPath = "builtin://plane";
             mc.PatternMode = 1;
-            mc.TileScale = 4.0f;
-            mc.Color1 = glm::vec4(0.14f, 0.16f, 0.20f, 1.0f);
-            mc.Color2 = glm::vec4(0.09f, 0.11f, 0.14f, 1.0f);
+            mc.TileScale = 5.0f;
+            mc.Color1 = glm::vec4(0.145f, 0.148f, 0.155f, 1.0f);
+            mc.Color2 = glm::vec4(0.115f, 0.118f, 0.124f, 1.0f);
+            auto& mat = pedestal.AddComponent<MaterialComponent>();
+            mat.AlbedoColor = mc.Color1;
+            mat.Roughness = 0.92f;
+            mat.Metallic = 0.0f;
+            mat.EnableSpecularHighlights = false;
+            mat.EnableEnvironmentReflections = false;
         }
 
         m_SourcePreviewActor = m_SourcePreviewScene->CreateEntity("SourceRetargetCharacter");
@@ -325,9 +331,15 @@ using namespace Kite::AnimationStudioInternal;
             auto& mc = m_PreviewPedestal.AddComponent<MeshInstance3D>();
             mc.AssetPath = "builtin://plane";
             mc.PatternMode = 1;
-            mc.TileScale = 4.0f;
-            mc.Color1 = glm::vec4(0.14f, 0.16f, 0.20f, 1.0f);
-            mc.Color2 = glm::vec4(0.09f, 0.11f, 0.14f, 1.0f);
+            mc.TileScale = 5.0f;
+            mc.Color1 = glm::vec4(0.145f, 0.148f, 0.155f, 1.0f);
+            mc.Color2 = glm::vec4(0.115f, 0.118f, 0.124f, 1.0f);
+            auto& mat = m_PreviewPedestal.AddComponent<MaterialComponent>();
+            mat.AlbedoColor = mc.Color1;
+            mat.Roughness = 0.92f;
+            mat.Metallic = 0.0f;
+            mat.EnableSpecularHighlights = false;
+            mat.EnableEnvironmentReflections = false;
         }
 
         m_PreviewActor = m_PreviewScene->CreateEntity("StudioCharacter");

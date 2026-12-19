@@ -132,4 +132,19 @@ namespace Kite::AnimationStudioInternal {
     const char* LayerModeLabel(AnimationLayerMode m) noexcept;
     std::string ToPreferredAssetRef(const std::filesystem::path& p);
 
+    // Shared Matte Graphite & Warm Amber Studio UI Helpers
+    struct StudioTabItem {
+        const char* Label = "";
+        const char* Icon = nullptr;
+        bool Dirty = false;
+    };
+
+    void DrawStudioPaneShell(ImDrawList* dl, ImVec2 min, ImVec2 max, float headerHeight = 0.0f);
+    bool DrawVerticalSplitter(const char* id, float& ratioInOut, float totalWidth, float minLeftPx, float minRightPx, float height);
+    bool DrawHorizontalSplitter(const char* id, float& ratioInOut, float totalHeight, float minTopPx, float minBottomPx, float width);
+    bool DrawUnderlineTabStrip(const char* id, const StudioTabItem* items, size_t count, int& activeIndexInOut, float height = 30.0f);
+    void DrawStudioMetricPill(const char* label, const char* value, const ImVec4* accent = nullptr);
+    void DrawMiniProgressBar(float fraction, float height, const ImVec4& fillColor);
+    std::string StripAssetExtension(std::string_view filename);
+
 } // namespace Kite::AnimationStudioInternal
