@@ -7,8 +7,10 @@
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/MaterialInstance.hpp>
 #include <Kite/MaterialLightFunctionDomain.hpp>
+#include <Kite/MaterialPermutationLedger.hpp>
 #include <Kite/MaterialPostProcessDomain.hpp>
 #include <Kite/MaterialUIDomain.hpp>
+#include <Kite/MaterialUsageFlags.hpp>
 #include <Kite/MaterialVolumeDomain.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/SubsurfaceProfile.hpp>
@@ -42,10 +44,79 @@ std::string NormKeyMG(std::string_view raw) {
     return s;
 }
 
+MaterialUsageFlag ClassifyPrimitiveUsageFromEdgeField(std::string_view field) {
+    if (field.find("SkeletalMeshComponent") != std::string_view::npos) return MaterialUsageFlag::SkeletalMesh;
+    if (field.find("VFXComponent") != std::string_view::npos || field.find("VFXEmitter") != std::string_view::npos || field.find("ParticleEmitter") != std::string_view::npos) return MaterialUsageFlag::Particles;
+    if (field.find("DecalComponent") != std::string_view::npos) return MaterialUsageFlag::Decal;
+    if (field.find("Terrain") != std::string_view::npos) return MaterialUsageFlag::Terrain;
+    if (field.find("Foliage") != std::string_view::npos) return MaterialUsageFlag::InstancedFoliage;
+    if (field.find("Spline") != std::string_view::npos) return MaterialUsageFlag::SplineMesh;
+    if (field.find("Nanite") != std::string_view::npos) return MaterialUsageFlag::Nanite;
+    if (field.find("MeshInstance3D") != std::string_view::npos || field.find("MaterialComponent") != std::string_view::npos) {
+        return MaterialUsageFlag::StaticMesh;
+    }
+    return MaterialUsageFlag::None;
+}
+
+const CookSnapshotFile* ResolveSnapshotFileForEdge(const CookSnapshot& snapshot,
+                                                   std::string_view sourcePath,
+                                                   std::string_view targetPath) {
+    const std::string targetNorm = NormKeyMG(targetPath);
+    auto tIt = snapshot.FileIndexByKey.find(targetNorm);
+    if (tIt == snapshot.FileIndexByKey.end()) {
+        const std::filesystem::path relDir = PathFromUtf8(sourcePath).parent_path();
+        if (!relDir.empty()) {
+            const std::string joined = NormKeyMG(PathToUtf8((relDir / PathFromUtf8(targetPath)).lexically_normal()));
+            tIt = snapshot.FileIndexByKey.find(joined);
+        }
+    }
+    if (tIt == snapshot.FileIndexByKey.end() || tIt->second >= snapshot.Files.size()) {
+        return nullptr;
+    }
+    return &snapshot.Files[tIt->second];
+}
+
 } // namespace
+
+std::unordered_map<std::string, uint32_t> InferMaterialUsageMasksFromCookGraph(
+    const CookSnapshot& snapshot,
+    const CookGraph& graph) {
+    std::unordered_map<std::string, uint32_t> masks;
+    auto resolveToMasterKey = [&](const CookSnapshotFile& file) -> std::string {
+        const AssetKind kind = AssetDSL::PeekAssetKindFromFile(file.AbsolutePath);
+        if (kind == AssetKind::Material) {
+            return file.NormalizedPath;
+        }
+        if (kind == AssetKind::MaterialInstance) {
+            ResolvedMaterialInstance resolved{};
+            if (MaterialInstanceResolver::ResolveFromPath(file.AbsolutePath, resolved, nullptr) &&
+                !resolved.RootMasterPath.empty()) {
+                return NormKeyMG(resolved.RootMasterPath);
+            }
+        }
+        return {};
+    };
+    for (const auto& edge : graph.Edges) {
+        if (edge.TargetKind != CookTargetKind::Material &&
+            edge.TargetKind != CookTargetKind::MaterialInstance &&
+            edge.TargetKind != CookTargetKind::MaterialGraph) {
+            continue;
+        }
+        const MaterialUsageFlag flag = ClassifyPrimitiveUsageFromEdgeField(edge.SourceFieldOrNode);
+        if (flag == MaterialUsageFlag::None) continue;
+        const CookSnapshotFile* target = ResolveSnapshotFileForEdge(snapshot, edge.SourcePath, edge.TargetPath);
+        if (!target) continue;
+        const std::string masterKey = resolveToMasterKey(*target);
+        if (!masterKey.empty()) {
+            masks[masterKey] |= static_cast<uint32_t>(flag);
+        }
+    }
+    return masks;
+}
 
 void LintMaterialGraphContracts(const CookSnapshot& snapshot,
                                 const CookGraph& graph,
+                                const AssetLintOptions& options,
                                 std::vector<CookGraphDiagnostic>& outDiagnostics) {
     auto findProv = [&](const std::string& normKey, const std::string& relPath) -> std::vector<std::string> {
         if (const auto it = graph.ProvenanceByAsset.find(normKey);
@@ -438,6 +509,93 @@ void LintMaterialGraphContracts(const CookSnapshot& snapshot,
                 edgeProv
             });
         }
+    }
+
+    // M021: Missing explicit Usage flag for primitive assignments (preserving M52 R23's M013).
+    const auto inferredMasks = InferMaterialUsageMasksFromCookGraph(snapshot, graph);
+    for (const auto& edge : graph.Edges) {
+        if (edge.TargetKind != CookTargetKind::Material &&
+            edge.TargetKind != CookTargetKind::MaterialInstance &&
+            edge.TargetKind != CookTargetKind::MaterialGraph) {
+            continue;
+        }
+        const MaterialUsageFlag requiredFlag = ClassifyPrimitiveUsageFromEdgeField(edge.SourceFieldOrNode);
+        if (requiredFlag == MaterialUsageFlag::None) continue;
+        const CookSnapshotFile* target = ResolveSnapshotFileForEdge(snapshot, edge.SourcePath, edge.TargetPath);
+        if (!target) continue;
+
+        MaterialGraphDocument masterDoc{};
+        const AssetKind kind = AssetDSL::PeekAssetKindFromFile(target->AbsolutePath);
+        if (kind == AssetKind::Material) {
+            if (!MaterialGraph::Parse(FileSystem::ReadTextFile(target->AbsolutePath), masterDoc, nullptr)) continue;
+        } else if (kind == AssetKind::MaterialInstance) {
+            ResolvedMaterialInstance resolved{};
+            if (!MaterialInstanceResolver::ResolveFromPath(target->AbsolutePath, resolved, nullptr)) continue;
+            masterDoc = std::move(resolved.EffectiveMasterGraph);
+        } else {
+            continue;
+        }
+        if (masterDoc.Domain != "Surface" || masterDoc.Usage.empty()) {
+            continue;
+        }
+        const uint32_t mask = MaterialUsageMaskFromList(masterDoc.Usage);
+        if (!HasMaterialUsage(mask, true, requiredFlag)) {
+            const auto edgeProv = findProv(NormKeyMG(edge.SourcePath), edge.SourcePath);
+            outDiagnostics.push_back(CookGraphDiagnostic{
+                CookGraphDiagnosticSeverity::Error, "M021", edge.SourcePath,
+                edge.SourceFieldOrNode, edge.TargetPath,
+                std::string("MaterialGraph '") + masterDoc.Name + "' declares explicit Usage but is missing required flag '" +
+                    MaterialUsageFlagName(requiredFlag) + "' for primitive assignment",
+                edgeProv
+            });
+        }
+    }
+
+    // M019: Permutation ledger budget enforcement across reachable MaterialGraphs.
+    size_t totalProjectDescs = 0u;
+    for (const auto& relPath : graph.ReachableRuntimeAssets) {
+        const std::string normKey = NormKeyMG(relPath);
+        const auto idxIt = snapshot.FileIndexByKey.find(normKey);
+        if (idxIt == snapshot.FileIndexByKey.end() || idxIt->second >= snapshot.Files.size()) continue;
+        const CookSnapshotFile& file = snapshot.Files[idxIt->second];
+        if (LowerAsciiMG(PathToUtf8(PathFromUtf8(file.RelativePath).extension())) != ".kiteasset") continue;
+        if (AssetDSL::PeekAssetKindFromFile(file.AbsolutePath) != AssetKind::Material) continue;
+
+        MaterialGraphDocument doc{};
+        if (!MaterialGraph::Parse(FileSystem::ReadTextFile(file.AbsolutePath), doc, nullptr)) continue;
+        uint32_t maskOverride = 0u;
+        if (doc.Usage.empty()) {
+            if (auto mIt = inferredMasks.find(normKey); mIt != inferredMasks.end()) {
+                maskOverride = mIt->second;
+            }
+        }
+        MaterialPermutationEntry entry{};
+        if (!ComputeMaterialPermutationEntry(doc, file.RelativePath, entry, nullptr, maskOverride)) {
+            continue;
+        }
+        totalProjectDescs += entry.TotalDescs;
+        if (options.MaxMaterialPermutationsPerMaterial > 0u &&
+            entry.TotalDescs > options.MaxMaterialPermutationsPerMaterial) {
+            outDiagnostics.push_back(CookGraphDiagnostic{
+                CookGraphDiagnosticSeverity::Error, "M019", file.RelativePath,
+                "PermutationBudget", std::to_string(entry.TotalDescs),
+                "MaterialGraph '" + doc.Name + "' exceeds per-material permutation budget (" +
+                    std::to_string(entry.TotalDescs) + " > " +
+                    std::to_string(options.MaxMaterialPermutationsPerMaterial) + " descs)",
+                findProv(normKey, file.RelativePath)
+            });
+        }
+    }
+    if (options.MaxProjectMaterialPermutations > 0u &&
+        totalProjectDescs > options.MaxProjectMaterialPermutations) {
+        outDiagnostics.push_back(CookGraphDiagnostic{
+            CookGraphDiagnosticSeverity::Error, "M019", "",
+            "ProjectPermutationBudget", std::to_string(totalProjectDescs),
+            "Project total MaterialGraph permutation count exceeds budget (" +
+                std::to_string(totalProjectDescs) + " > " +
+                std::to_string(options.MaxProjectMaterialPermutations) + " descs)",
+            {}
+        });
     }
 }
 

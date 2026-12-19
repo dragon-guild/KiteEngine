@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -39,6 +40,9 @@ namespace Kite {
         std::vector<std::filesystem::path> MaterialInstanceAssets;
         std::vector<std::filesystem::path> ParticleEmitterAssets;
         std::vector<std::filesystem::path> CustomShaderAssets;
+        // Optional normalized-path -> MaterialUsageFlag bitmask for usage-driven cooking
+        // of legacy empty-Usage MaterialGraphs.
+        std::unordered_map<std::string, uint32_t> EffectiveUsageMaskByMaterial;
         bool IncludeEngineShaders = true;
         bool StrictEngineInventory = false;
         DerivedCacheStore* DerivedCache = nullptr;

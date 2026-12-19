@@ -62,6 +62,8 @@ namespace Kite {
         bool VolumeUsesTime = false;
         std::string SurfaceType = "Opaque";
         std::string BlendMode = "Opaque";
+        uint32_t UsageMask = 0u;
+        bool HasExplicitUsage = false;
         TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;
         int32_t SortPriority = 0;
         bool RenderAfterDOF = false;

@@ -538,6 +538,7 @@ namespace Kite {
             std::vector<std::filesystem::path> prewarmMaterialInstances;
             std::vector<std::filesystem::path> prewarmParticleEmitters;
             std::vector<std::filesystem::path> prewarmCustomShaders;
+            std::unordered_map<std::string, uint32_t> inferredUsageMasksByMaterial;
 
             // 2. Asset Directory Traversal
             const auto& assetDir = effectiveAssets;
@@ -586,6 +587,7 @@ namespace Kite {
                     gOpts.EnginePluginRoot = settings.EnginePluginRoot;
                     gOpts.ValidateScriptSymbols = false;
                     CookGraphBuilder::BuildFromProject(projFile, discSnap, discoveredGraph, gOpts);
+                    inferredUsageMasksByMaterial = Detail::InferMaterialUsageMasksFromCookGraph(discSnap, discoveredGraph);
                 }
 
                 CookManifest cookManifest;
@@ -2229,6 +2231,7 @@ namespace Kite {
                     prewarmReq.MaterialInstanceAssets = prewarmMaterialInstances;
                     prewarmReq.ParticleEmitterAssets = prewarmParticleEmitters;
                     prewarmReq.CustomShaderAssets = prewarmCustomShaders;
+                    prewarmReq.EffectiveUsageMaskByMaterial = inferredUsageMasksByMaterial;
                     prewarmReq.IncludeEngineShaders = !resolvedShaderDir.empty();
                     prewarmReq.StrictEngineInventory = false;
                     prewarmReq.DerivedCache = derivedCache.get();

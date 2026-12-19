@@ -1,4 +1,5 @@
 #include <Kite/MaterialGraphProgram.hpp>
+#include <Kite/MaterialUsageFlags.hpp>
 #include <Kite/MaterialSurfaceShader.hpp>
 #include <Kite/CustomShaderInterface.hpp>
 #include <Kite/MaterialDecalDomain.hpp>
@@ -15,6 +16,36 @@
 
 namespace Kite {
 namespace {
+    struct SurfaceUsagePlan {
+        bool WantsSkinned = true;
+        bool WantsParticles = true;
+        bool WantsBindlessMesh = true;
+        bool WantsVisEval = true;
+    };
+
+    SurfaceUsagePlan ComputeSurfaceUsagePlan(const CompiledMaterialGraphProgram& candidate) {
+        SurfaceUsagePlan plan{};
+        if (!candidate.HasExplicitUsage) {
+            return plan;
+        }
+        plan.WantsSkinned = HasMaterialUsage(candidate.UsageMask, true, MaterialUsageFlag::SkeletalMesh);
+        plan.WantsParticles = HasMaterialUsage(candidate.UsageMask, true, MaterialUsageFlag::Particles);
+        const uint32_t bindlessMeshMask =
+            MaterialUsageFlag::StaticMesh |
+            MaterialUsageFlag::Nanite |
+            MaterialUsageFlag::InstancedFoliage |
+            MaterialUsageFlag::SplineMesh |
+            MaterialUsageFlag::Terrain;
+        const uint32_t visEvalMask =
+            MaterialUsageFlag::StaticMesh |
+            MaterialUsageFlag::Nanite |
+            MaterialUsageFlag::InstancedFoliage |
+            MaterialUsageFlag::SplineMesh;
+        plan.WantsBindlessMesh = (candidate.UsageMask & bindlessMeshMask) != 0u;
+        plan.WantsVisEval = (candidate.UsageMask & visEvalMask) != 0u;
+        return plan;
+    }
+
     MaterialGraphDiagnostic CompileError(const MaterialGraphDocument& document, std::string message, const char* code, std::string stage = {}) {
         MaterialGraphDiagnostic error{code, std::move(message), document.Source, 0, {}, std::move(stage)};
         constexpr std::string_view prefix="mg_node_";
@@ -209,23 +240,28 @@ namespace {
             desc.Macros = std::move(macros);
             return desc;
         };
+        const SurfaceUsagePlan usagePlan = ComputeSurfaceUsagePlan(candidate);
         outDescs.reserve(16);
         outDescs.push_back(makeDesc("VSMain", RHI::RHIShaderStage::Vertex));
-        outDescs.push_back(makeDesc("VSMainSkinned", RHI::RHIShaderStage::Vertex, {{"KITE_SKINNED_VERTEX", "1"}}));
+        if (usagePlan.WantsSkinned) {
+            outDescs.push_back(makeDesc("VSMainSkinned", RHI::RHIShaderStage::Vertex, {{"KITE_SKINNED_VERTEX", "1"}}));
+        }
         outDescs.push_back(makeDesc("PSMain", RHI::RHIShaderStage::Fragment));
         outDescs.push_back(makeDesc("PSNormalMain", RHI::RHIShaderStage::Fragment, {{"KITE_NORMAL_PASS", "1"}}));
         outDescs.push_back(makeDesc("PSReflectionMain", RHI::RHIShaderStage::Fragment));
         outDescs.push_back(makeDesc("PSSSSMain", RHI::RHIShaderStage::Fragment));
         outDescs.push_back(makeDesc("PSReflectionSSSMain", RHI::RHIShaderStage::Fragment));
-        outDescs.push_back(makeDesc("VSMainParticleBillboard", RHI::RHIShaderStage::Vertex,
-            {{"KITE_PARTICLE_VERTEX", "1"}, {"KITE_PARTICLE_BILLBOARD_VERTEX", "1"}}));
-        outDescs.push_back(makeDesc("VSMainParticleRibbon", RHI::RHIShaderStage::Vertex,
-            {{"KITE_PARTICLE_VERTEX", "1"}, {"KITE_PARTICLE_RIBBON_VERTEX", "1"}}));
-        outDescs.push_back(makeDesc("VSMainParticleMesh", RHI::RHIShaderStage::Vertex,
-            {{"KITE_PARTICLE_VERTEX", "1"}, {"KITE_PARTICLE_MESH_VERTEX", "1"}}));
-        outDescs.push_back(makeDesc("PSMainParticle", RHI::RHIShaderStage::Fragment, {{"KITE_PARTICLE_VERTEX", "1"}}));
-        outDescs.push_back(makeDesc("PSParticleReactiveMain", RHI::RHIShaderStage::Fragment, {{"KITE_PARTICLE_VERTEX", "1"}}));
-        outDescs.push_back(makeDesc("PSParticleNormalMain", RHI::RHIShaderStage::Fragment, {{"KITE_PARTICLE_VERTEX", "1"}}));
+        if (usagePlan.WantsParticles) {
+            outDescs.push_back(makeDesc("VSMainParticleBillboard", RHI::RHIShaderStage::Vertex,
+                {{"KITE_PARTICLE_VERTEX", "1"}, {"KITE_PARTICLE_BILLBOARD_VERTEX", "1"}}));
+            outDescs.push_back(makeDesc("VSMainParticleRibbon", RHI::RHIShaderStage::Vertex,
+                {{"KITE_PARTICLE_VERTEX", "1"}, {"KITE_PARTICLE_RIBBON_VERTEX", "1"}}));
+            outDescs.push_back(makeDesc("VSMainParticleMesh", RHI::RHIShaderStage::Vertex,
+                {{"KITE_PARTICLE_VERTEX", "1"}, {"KITE_PARTICLE_MESH_VERTEX", "1"}}));
+            outDescs.push_back(makeDesc("PSMainParticle", RHI::RHIShaderStage::Fragment, {{"KITE_PARTICLE_VERTEX", "1"}}));
+            outDescs.push_back(makeDesc("PSParticleReactiveMain", RHI::RHIShaderStage::Fragment, {{"KITE_PARTICLE_VERTEX", "1"}}));
+            outDescs.push_back(makeDesc("PSParticleNormalMain", RHI::RHIShaderStage::Fragment, {{"KITE_PARTICLE_VERTEX", "1"}}));
+        }
         outDescs.push_back(makeDesc("PSReceiverPrepMain", RHI::RHIShaderStage::Fragment,
             {{"KITE_STAGE1_RECEIVER_PREP", "1"}}));
         const bool isCutout = (candidate.SurfaceType == "Cutout" || candidate.SurfaceType == "AlphaCutout");
@@ -233,7 +269,7 @@ namespace {
             outDescs.push_back(makeDesc("PSDepthOnlyMain", RHI::RHIShaderStage::Fragment,
                 {{"KITE_DEPTH_ONLY_PREPASS", "1"}}));
         }
-        if (candidate.BindlessEligibility.Eligible && !candidate.BindlessHLSL.empty()) {
+        if (usagePlan.WantsBindlessMesh && candidate.BindlessEligibility.Eligible && !candidate.BindlessHLSL.empty()) {
             auto makeBindlessDesc = [&](const char* entry, RHI::RHIShaderStage stage,
                                         std::vector<RHI::RHIShaderMacro> macros = {}) {
                 RHI::RHIShaderCompileDesc d;
@@ -261,7 +297,7 @@ namespace {
                 outDescs.push_back(makeBindlessDesc("PSDepthOnlyMain", RHI::RHIShaderStage::Fragment, {{"KITE_DEPTH_ONLY_PREPASS", "1"}}));
             }
         }
-        if (candidate.VisMaterialEvalEligibility.Eligible && !candidate.VisMaterialEvalHLSL.empty()) {
+        if (usagePlan.WantsVisEval && candidate.VisMaterialEvalEligibility.Eligible && !candidate.VisMaterialEvalHLSL.empty()) {
             RHI::RHIShaderCompileDesc visEvalDesc;
             visEvalDesc.Source = candidate.VisMaterialEvalHLSL;
             visEvalDesc.SourcePath = "VisMaterialGraphEvaluate_" + candidate.VisMaterialEvalLayoutHashHex + ".hlsl";
@@ -449,15 +485,17 @@ namespace {
             candidate.Reflection = RHI::RHIShaderReflection::Merge({ stageReflections[0], stageReflections[1] });
             return Finalize(candidate, error);
         }
+        const SurfaceUsagePlan usagePlan = ComputeSurfaceUsagePlan(candidate);
         const bool isCutout = (candidate.SurfaceType == "Cutout" || candidate.SurfaceType == "AlphaCutout");
-        const bool hasBindlessFrag = candidate.BindlessEligibility.Eligible && !candidate.BindlessHLSL.empty();
-        const bool hasVisEvalCS = candidate.VisMaterialEvalEligibility.Eligible && !candidate.VisMaterialEvalHLSL.empty();
+        const bool hasBindlessFrag = usagePlan.WantsBindlessMesh && candidate.BindlessEligibility.Eligible && !candidate.BindlessHLSL.empty();
+        const bool hasVisEvalCS = usagePlan.WantsVisEval && candidate.VisMaterialEvalEligibility.Eligible && !candidate.VisMaterialEvalHLSL.empty();
         const bool hasVisWPO = hasVisEvalCS && candidate.HasVisWPO &&
                                !candidate.VisWPORasterHLSL.empty() && !candidate.VisWPOMeshHLSL.empty() &&
                                !candidate.VisStage1ExtractWPOHLSL.empty();
         const bool hasVSMWPO = hasVisWPO && !candidate.VSMWPORasterHLSL.empty();
         const bool hasVisCutout = hasVisEvalCS && candidate.HasVisCutout && !candidate.VisCutoutGraphHLSL.empty();
-        const size_t expectedCount = 14u + (isCutout ? 1u : 0u) +
+        const size_t baseCount = 7u + (usagePlan.WantsSkinned ? 1u : 0u) + (usagePlan.WantsParticles ? 6u : 0u);
+        const size_t expectedCount = baseCount + (isCutout ? 1u : 0u) +
                                      (hasBindlessFrag ? (isCutout ? 9u : 8u) : 0u) +
                                      (hasVisEvalCS ? 1u : 0u) +
                                      (hasVisWPO ? (hasVSMWPO ? 5u : 3u) : 0u) +
@@ -473,23 +511,50 @@ namespace {
             }
             return false;
         }
-        candidate.ParticleBillboardVertex.Data = { 1 };
-        candidate.ParticleRibbonVertex.Data = { 1 };
-        candidate.ParticleMeshVertex.Data = { 1 };
-        candidate.Reflection = RHI::RHIShaderReflection::Merge({ stageReflections[0], stageReflections[2] });
-        candidate.SkinnedReflection = RHI::RHIShaderReflection::Merge({ stageReflections[1], stageReflections[2] });
-        candidate.ReceiverPrepReflection = RHI::RHIShaderReflection::Merge({ stageReflections[0], stageReflections[13] });
-        candidate.SkinnedReceiverPrepReflection = RHI::RHIShaderReflection::Merge({ stageReflections[1], stageReflections[13] });
-        size_t nextIdx = 14u;
+        size_t cursor = 0u;
+        const size_t vsIdx = cursor++;
+        const size_t skinnedVsIdx = usagePlan.WantsSkinned ? cursor++ : vsIdx;
+        const size_t psIdx = cursor++;
+        ++cursor; // PSNormalMain
+        ++cursor; // PSReflectionMain
+        ++cursor; // PSSSSMain
+        ++cursor; // PSReflectionSSSMain
+        size_t partBbIdx = 0u, partRibIdx = 0u, partMeshIdx = 0u, partPsIdx = 0u;
+        if (usagePlan.WantsParticles) {
+            partBbIdx = cursor++;
+            partRibIdx = cursor++;
+            partMeshIdx = cursor++;
+            partPsIdx = cursor++;
+            ++cursor; // PSParticleReactiveMain
+            ++cursor; // PSParticleNormalMain
+        }
+        const size_t recvPrepIdx = cursor++;
+        candidate.Reflection = RHI::RHIShaderReflection::Merge({ stageReflections[vsIdx], stageReflections[psIdx] });
+        if (usagePlan.WantsSkinned) {
+            candidate.SkinnedVertex.Data = { 1 };
+            candidate.SkinnedReflection = RHI::RHIShaderReflection::Merge({ stageReflections[skinnedVsIdx], stageReflections[psIdx] });
+        }
+        candidate.ReceiverPrepReflection = RHI::RHIShaderReflection::Merge({ stageReflections[vsIdx], stageReflections[recvPrepIdx] });
+        if (usagePlan.WantsSkinned) {
+            candidate.SkinnedReceiverPrepReflection = RHI::RHIShaderReflection::Merge({ stageReflections[skinnedVsIdx], stageReflections[recvPrepIdx] });
+        }
+        size_t nextIdx = cursor;
         if (isCutout) {
             candidate.DepthOnlyFragment.Data = { 1 };
-            candidate.DepthOnlyReflection = RHI::RHIShaderReflection::Merge({ stageReflections[0], stageReflections[nextIdx] });
-            candidate.SkinnedDepthOnlyReflection = RHI::RHIShaderReflection::Merge({ stageReflections[1], stageReflections[nextIdx] });
+            candidate.DepthOnlyReflection = RHI::RHIShaderReflection::Merge({ stageReflections[vsIdx], stageReflections[nextIdx] });
+            if (usagePlan.WantsSkinned) {
+                candidate.SkinnedDepthOnlyReflection = RHI::RHIShaderReflection::Merge({ stageReflections[skinnedVsIdx], stageReflections[nextIdx] });
+            }
             ++nextIdx;
         }
-        candidate.ParticleBillboardReflection = RHI::RHIShaderReflection::Merge({ stageReflections[7], stageReflections[10] });
-        candidate.ParticleRibbonReflection = RHI::RHIShaderReflection::Merge({ stageReflections[8], stageReflections[10] });
-        candidate.ParticleMeshReflection = RHI::RHIShaderReflection::Merge({ stageReflections[9], stageReflections[10] });
+        if (usagePlan.WantsParticles) {
+            candidate.ParticleBillboardVertex.Data = { 1 };
+            candidate.ParticleRibbonVertex.Data = { 1 };
+            candidate.ParticleMeshVertex.Data = { 1 };
+            candidate.ParticleBillboardReflection = RHI::RHIShaderReflection::Merge({ stageReflections[partBbIdx], stageReflections[partPsIdx] });
+            candidate.ParticleRibbonReflection = RHI::RHIShaderReflection::Merge({ stageReflections[partRibIdx], stageReflections[partPsIdx] });
+            candidate.ParticleMeshReflection = RHI::RHIShaderReflection::Merge({ stageReflections[partMeshIdx], stageReflections[partPsIdx] });
+        }
         if (hasBindlessFrag) {
             const size_t bindlessVsIdx = nextIdx++;
             candidate.BindlessVertex.Data = { 1 };
@@ -535,6 +600,8 @@ namespace {
         (void)backend;
         if(compiler!=MaterialGraphCompilerBackend::DXC && compiler!=MaterialGraphCompilerBackend::Slang)
             return fail("Unknown material graph compiler backend","MG_SHADER_COMPILER");
+        candidate.HasExplicitUsage = !document.Usage.empty();
+        candidate.UsageMask = MaterialUsageMaskFromList(document.Usage);
         if (document.Domain == "DeferredDecal") {
             candidate.Domain = "DeferredDecal";
             candidate.DecalOutputMask = document.Decal.OutputMask;
@@ -839,17 +906,21 @@ namespace {
             candidate.Reflection = RHI::RHIShaderReflection::Merge({ vertex.Reflection, fragment.Reflection });
             return true;
         }
+        const SurfaceUsagePlan usagePlan = ComputeSurfaceUsagePlan(candidate);
         RHI::RHIShaderCompileDesc description; description.Source=candidate.HLSL;
         description.SourcePath="mg_generated_material.hlsl"; description.Format=candidate.Vertex.Format;
         description.Stage=RHI::RHIShaderStage::Vertex; description.EntryPoint="VSMain";
         auto compile=[&](){return slang?RHI::RHISlangCompiler::Get().Compile(description):compiler.Compile(description);};
         auto vertex=compile();
         if(!vertex.Success || !vertex.Bytecode.IsValid()) return fail("Vertex compilation failed: "+vertex.ErrorMessage,slang?"MG_SLANG_VERTEX":"MG_DXC_VERTEX","ShaderCompile:Vertex");
-        description.EntryPoint="VSMainSkinned";
-        description.Macros={{"KITE_SKINNED_VERTEX","1"}};
-        auto skinnedVertex=compile();
-        description.Macros.clear();
-        if(!skinnedVertex.Success || !skinnedVertex.Bytecode.IsValid()) return fail("Skinned vertex compilation failed: "+skinnedVertex.ErrorMessage,slang?"MG_SLANG_VERTEX":"MG_DXC_VERTEX","ShaderCompile:VertexSkinned");
+        RHI::RHIShaderCompileResult skinnedVertex;
+        if (usagePlan.WantsSkinned) {
+            description.EntryPoint="VSMainSkinned";
+            description.Macros={{"KITE_SKINNED_VERTEX","1"}};
+            skinnedVertex=compile();
+            description.Macros.clear();
+            if(!skinnedVertex.Success || !skinnedVertex.Bytecode.IsValid()) return fail("Skinned vertex compilation failed: "+skinnedVertex.ErrorMessage,slang?"MG_SLANG_VERTEX":"MG_DXC_VERTEX","ShaderCompile:VertexSkinned");
+        }
         description.EntryPoint="PSMain";
         description.Stage=RHI::RHIShaderStage::Fragment;
         auto fragment=compile();
@@ -882,35 +953,42 @@ namespace {
         description.EntryPoint="PSReflectionSSSMain";
         auto reflectionSSSFrag=compile();
         if(!reflectionSSSFrag.Success || !reflectionSSSFrag.Bytecode.IsValid()) return fail("Reflection SSS fragment compilation failed: "+reflectionSSSFrag.ErrorMessage,slang?"MG_SLANG_REFLECTION_SSS":"MG_DXC_REFLECTION_SSS","ShaderCompile:ReflectionSSS");
-        description.Stage=RHI::RHIShaderStage::Vertex;
-        description.EntryPoint="VSMainParticleBillboard";
-        description.Macros={{"KITE_PARTICLE_VERTEX","1"},{"KITE_PARTICLE_BILLBOARD_VERTEX","1"}};
-        auto particleBillboardVS=compile();
-        if(!particleBillboardVS.Success || !particleBillboardVS.Bytecode.IsValid()) return fail("Particle billboard vertex compilation failed: "+particleBillboardVS.ErrorMessage,slang?"MG_SLANG_VERTEX":"MG_DXC_VERTEX","ShaderCompile:VertexParticleBillboard");
-        description.EntryPoint="VSMainParticleRibbon";
-        description.Macros={{"KITE_PARTICLE_VERTEX","1"},{"KITE_PARTICLE_RIBBON_VERTEX","1"}};
-        auto particleRibbonVS=compile();
-        if(!particleRibbonVS.Success || !particleRibbonVS.Bytecode.IsValid()) return fail("Particle ribbon vertex compilation failed: "+particleRibbonVS.ErrorMessage,slang?"MG_SLANG_VERTEX":"MG_DXC_VERTEX","ShaderCompile:VertexParticleRibbon");
-        description.EntryPoint="VSMainParticleMesh";
-        description.Macros={{"KITE_PARTICLE_VERTEX","1"},{"KITE_PARTICLE_MESH_VERTEX","1"}};
-        auto particleMeshVS=compile();
-        if(!particleMeshVS.Success || !particleMeshVS.Bytecode.IsValid()) return fail("Particle mesh vertex compilation failed: "+particleMeshVS.ErrorMessage,slang?"MG_SLANG_VERTEX":"MG_DXC_VERTEX","ShaderCompile:VertexParticleMesh");
-        description.Stage=RHI::RHIShaderStage::Fragment;
-        description.EntryPoint="PSMainParticle";
-        description.Macros={{"KITE_PARTICLE_VERTEX","1"}};
-        auto particleFrag=compile();
-        if(!particleFrag.Success || !particleFrag.Bytecode.IsValid()) return fail("Particle fragment compilation failed: "+particleFrag.ErrorMessage,slang?"MG_SLANG_FRAGMENT":"MG_DXC_FRAGMENT","ShaderCompile:ParticleFragment");
-        description.EntryPoint="PSParticleReactiveMain";
-        auto particleReactiveFrag=compile();
-        if(!particleReactiveFrag.Success || !particleReactiveFrag.Bytecode.IsValid()) return fail("Particle reactive fragment compilation failed: "+particleReactiveFrag.ErrorMessage,slang?"MG_SLANG_FRAGMENT":"MG_DXC_FRAGMENT","ShaderCompile:ParticleReactive");
-        description.EntryPoint="PSParticleNormalMain";
-        auto particleNormalFrag=compile();
-        description.Macros.clear();
-        if(!particleNormalFrag.Success || !particleNormalFrag.Bytecode.IsValid()) return fail("Particle normal fragment compilation failed: "+particleNormalFrag.ErrorMessage,slang?"MG_SLANG_NORMAL":"MG_DXC_NORMAL","ShaderCompile:ParticleNormal");
-        candidate.Vertex=std::move(vertex.Bytecode); candidate.SkinnedVertex=std::move(skinnedVertex.Bytecode);
-        candidate.ParticleBillboardVertex=std::move(particleBillboardVS.Bytecode);
-        candidate.ParticleRibbonVertex=std::move(particleRibbonVS.Bytecode);
-        candidate.ParticleMeshVertex=std::move(particleMeshVS.Bytecode);
+        RHI::RHIShaderCompileResult particleBillboardVS, particleRibbonVS, particleMeshVS;
+        RHI::RHIShaderCompileResult particleFrag, particleReactiveFrag, particleNormalFrag;
+        if (usagePlan.WantsParticles) {
+            description.Stage=RHI::RHIShaderStage::Vertex;
+            description.EntryPoint="VSMainParticleBillboard";
+            description.Macros={{"KITE_PARTICLE_VERTEX","1"},{"KITE_PARTICLE_BILLBOARD_VERTEX","1"}};
+            particleBillboardVS=compile();
+            if(!particleBillboardVS.Success || !particleBillboardVS.Bytecode.IsValid()) return fail("Particle billboard vertex compilation failed: "+particleBillboardVS.ErrorMessage,slang?"MG_SLANG_VERTEX":"MG_DXC_VERTEX","ShaderCompile:VertexParticleBillboard");
+            description.EntryPoint="VSMainParticleRibbon";
+            description.Macros={{"KITE_PARTICLE_VERTEX","1"},{"KITE_PARTICLE_RIBBON_VERTEX","1"}};
+            particleRibbonVS=compile();
+            if(!particleRibbonVS.Success || !particleRibbonVS.Bytecode.IsValid()) return fail("Particle ribbon vertex compilation failed: "+particleRibbonVS.ErrorMessage,slang?"MG_SLANG_VERTEX":"MG_DXC_VERTEX","ShaderCompile:VertexParticleRibbon");
+            description.EntryPoint="VSMainParticleMesh";
+            description.Macros={{"KITE_PARTICLE_VERTEX","1"},{"KITE_PARTICLE_MESH_VERTEX","1"}};
+            particleMeshVS=compile();
+            if(!particleMeshVS.Success || !particleMeshVS.Bytecode.IsValid()) return fail("Particle mesh vertex compilation failed: "+particleMeshVS.ErrorMessage,slang?"MG_SLANG_VERTEX":"MG_DXC_VERTEX","ShaderCompile:VertexParticleMesh");
+            description.Stage=RHI::RHIShaderStage::Fragment;
+            description.EntryPoint="PSMainParticle";
+            description.Macros={{"KITE_PARTICLE_VERTEX","1"}};
+            particleFrag=compile();
+            if(!particleFrag.Success || !particleFrag.Bytecode.IsValid()) return fail("Particle fragment compilation failed: "+particleFrag.ErrorMessage,slang?"MG_SLANG_FRAGMENT":"MG_DXC_FRAGMENT","ShaderCompile:ParticleFragment");
+            description.EntryPoint="PSParticleReactiveMain";
+            particleReactiveFrag=compile();
+            if(!particleReactiveFrag.Success || !particleReactiveFrag.Bytecode.IsValid()) return fail("Particle reactive fragment compilation failed: "+particleReactiveFrag.ErrorMessage,slang?"MG_SLANG_FRAGMENT":"MG_DXC_FRAGMENT","ShaderCompile:ParticleReactive");
+            description.EntryPoint="PSParticleNormalMain";
+            particleNormalFrag=compile();
+            description.Macros.clear();
+            if(!particleNormalFrag.Success || !particleNormalFrag.Bytecode.IsValid()) return fail("Particle normal fragment compilation failed: "+particleNormalFrag.ErrorMessage,slang?"MG_SLANG_NORMAL":"MG_DXC_NORMAL","ShaderCompile:ParticleNormal");
+        }
+        candidate.Vertex=std::move(vertex.Bytecode);
+        if (usagePlan.WantsSkinned) candidate.SkinnedVertex=std::move(skinnedVertex.Bytecode);
+        if (usagePlan.WantsParticles) {
+            candidate.ParticleBillboardVertex=std::move(particleBillboardVS.Bytecode);
+            candidate.ParticleRibbonVertex=std::move(particleRibbonVS.Bytecode);
+            candidate.ParticleMeshVertex=std::move(particleMeshVS.Bytecode);
+        }
         candidate.Fragment=std::move(fragment.Bytecode); candidate.NormalFragment=std::move(normal.Bytecode);
         candidate.ReceiverPrepFragment=std::move(receiverPrepFrag.Bytecode);
         if (isCutoutGraph) {
@@ -919,21 +997,29 @@ namespace {
         candidate.ReflectionFragment=std::move(reflectionFrag.Bytecode);
         candidate.SSSFragment=std::move(sssFrag.Bytecode);
         candidate.ReflectionSSSFragment=std::move(reflectionSSSFrag.Bytecode);
-        candidate.ParticleFragment=std::move(particleFrag.Bytecode);
-        candidate.ParticleReactiveFragment=std::move(particleReactiveFrag.Bytecode);
-        candidate.ParticleNormalFragment=std::move(particleNormalFrag.Bytecode);
+        if (usagePlan.WantsParticles) {
+            candidate.ParticleFragment=std::move(particleFrag.Bytecode);
+            candidate.ParticleReactiveFragment=std::move(particleReactiveFrag.Bytecode);
+            candidate.ParticleNormalFragment=std::move(particleNormalFrag.Bytecode);
+        }
         candidate.Reflection=RHI::RHIShaderReflection::Merge({vertex.Reflection,fragment.Reflection});
-        candidate.SkinnedReflection=RHI::RHIShaderReflection::Merge({skinnedVertex.Reflection,fragment.Reflection});
+        if (usagePlan.WantsSkinned) {
+            candidate.SkinnedReflection=RHI::RHIShaderReflection::Merge({skinnedVertex.Reflection,fragment.Reflection});
+            candidate.SkinnedReceiverPrepReflection=RHI::RHIShaderReflection::Merge({skinnedVertex.Reflection,receiverPrepFrag.Reflection});
+        }
         candidate.ReceiverPrepReflection=RHI::RHIShaderReflection::Merge({vertex.Reflection,receiverPrepFrag.Reflection});
-        candidate.SkinnedReceiverPrepReflection=RHI::RHIShaderReflection::Merge({skinnedVertex.Reflection,receiverPrepFrag.Reflection});
         if (isCutoutGraph) {
             candidate.DepthOnlyReflection=RHI::RHIShaderReflection::Merge({vertex.Reflection,depthOnlyFrag.Reflection});
-            candidate.SkinnedDepthOnlyReflection=RHI::RHIShaderReflection::Merge({skinnedVertex.Reflection,depthOnlyFrag.Reflection});
+            if (usagePlan.WantsSkinned) {
+                candidate.SkinnedDepthOnlyReflection=RHI::RHIShaderReflection::Merge({skinnedVertex.Reflection,depthOnlyFrag.Reflection});
+            }
         }
-        candidate.ParticleBillboardReflection=RHI::RHIShaderReflection::Merge({particleBillboardVS.Reflection,particleFrag.Reflection});
-        candidate.ParticleRibbonReflection=RHI::RHIShaderReflection::Merge({particleRibbonVS.Reflection,particleFrag.Reflection});
-        candidate.ParticleMeshReflection=RHI::RHIShaderReflection::Merge({particleMeshVS.Reflection,particleFrag.Reflection});
-        if (candidate.BindlessEligibility.Eligible && !candidate.BindlessHLSL.empty()) {
+        if (usagePlan.WantsParticles) {
+            candidate.ParticleBillboardReflection=RHI::RHIShaderReflection::Merge({particleBillboardVS.Reflection,particleFrag.Reflection});
+            candidate.ParticleRibbonReflection=RHI::RHIShaderReflection::Merge({particleRibbonVS.Reflection,particleFrag.Reflection});
+            candidate.ParticleMeshReflection=RHI::RHIShaderReflection::Merge({particleMeshVS.Reflection,particleFrag.Reflection});
+        }
+        if (usagePlan.WantsBindlessMesh && candidate.BindlessEligibility.Eligible && !candidate.BindlessHLSL.empty()) {
             RHI::RHIShaderCompileDesc bindlessVsDesc;
             bindlessVsDesc.Source = candidate.BindlessHLSL;
             bindlessVsDesc.SourcePath = "mg_generated_bindless_material.hlsl";
@@ -1016,7 +1102,7 @@ namespace {
                     (!bindlessVS.Success ? bindlessVS.ErrorMessage : bindlessFrag.ErrorMessage);
             }
         }
-        if (candidate.VisMaterialEvalEligibility.Eligible && !candidate.VisMaterialEvalHLSL.empty()) {
+        if (usagePlan.WantsVisEval && candidate.VisMaterialEvalEligibility.Eligible && !candidate.VisMaterialEvalHLSL.empty()) {
             RHI::RHIShaderCompileDesc visEvalDesc;
             visEvalDesc.Source = candidate.VisMaterialEvalHLSL;
             visEvalDesc.SourcePath = "VisMaterialGraphEvaluate_" + candidate.VisMaterialEvalLayoutHashHex + ".hlsl";

@@ -5282,3 +5282,36 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM53VolumeDomainTests_GPU PROPERTIES LABELS "m53;material;volume;gpu;validation" TIMEOUT 420)
+
+add_executable(KiteM53UsageFlagsAndLedgerTests
+    src/Test_UsageFlagsAndLedger.cpp
+    ${CMAKE_SOURCE_DIR}/Editor/UI/src/MaterialUsageEditorService.cpp
+)
+target_include_directories(KiteM53UsageFlagsAndLedgerTests PRIVATE
+    ${CMAKE_SOURCE_DIR}/Editor/UI/include
+)
+target_link_libraries(KiteM53UsageFlagsAndLedgerTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+)
+target_compile_definitions(KiteM53UsageFlagsAndLedgerTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM53UsageFlagsAndLedgerTests WITH_DXC)
+endif()
+if(MSVC)
+    target_compile_options(KiteM53UsageFlagsAndLedgerTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM53UsageFlagsAndLedgerTests
+    COMMAND KiteM53UsageFlagsAndLedgerTests --cpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53UsageFlagsAndLedgerTests PROPERTIES LABELS "m53;material;usage;cpu" TIMEOUT 240)
+add_test(
+    NAME KiteM53UsageFlagsAndLedgerTests_GPU
+    COMMAND KiteM53UsageFlagsAndLedgerTests --gpu
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM53UsageFlagsAndLedgerTests_GPU PROPERTIES LABELS "m53;material;usage;gpu;validation" TIMEOUT 420)

@@ -18,6 +18,7 @@
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialGraphSession.hpp>
 #include <Kite/MaterialInstance.hpp>
+#include <Kite/MaterialUsageEditorService.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/Window.hpp>
 #include <Kite/AudioEngine.hpp>
@@ -770,6 +771,11 @@ namespace Kite {
             if (!MaterialGraph::Load(resolved, doc)) return false;
             UUID handle = doc.Identity ? UUID(doc.Identity) : AssetManager::GetAssetUUID(resolved);
             PopulateGraphComponentMetadata(mat, doc, handle, ResolveStoredMaterialPath(resolved, handle));
+            if (doc.Domain == "Surface" && !doc.Usage.empty()) {
+                bool dirtied = false;
+                (void)MaterialUsageEditorService::EnsureUsageOnAssign(
+                    resolved, MaterialUsageFlag::StaticMesh, &dirtied, false, nullptr);
+            }
             return true;
         }
         auto m = std::make_shared<Material>(PathToUtf8(path.stem()));
@@ -794,6 +800,11 @@ namespace Kite {
             UUID handle = AssetManager::GetAssetUUID(resolved);
             if (handle == 0 && doc.Identity != 0) handle = UUID(doc.Identity);
             PopulateGraphComponentMetadata(mat, doc, handle, ResolveStoredMaterialPath(resolved, handle));
+            if (doc.Domain == "Surface" && !doc.Usage.empty()) {
+                bool dirtied = false;
+                (void)MaterialUsageEditorService::EnsureUsageOnAssign(
+                    resolved, MaterialUsageFlag::StaticMesh, &dirtied, false, nullptr);
+            }
             return true;
         }
         if (format == MaterialAssetFormat::Instance) {

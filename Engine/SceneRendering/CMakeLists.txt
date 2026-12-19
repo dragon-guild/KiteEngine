@@ -176,6 +176,7 @@ add_library(KiteSceneRendering OBJECT
     src/MaterialGraphResources.cpp
     src/MaterialGraphRuntime.cpp
     src/MaterialGraphCompileQueue.cpp
+    src/MaterialUsageFallback.cpp
     src/TextureStreamingManager.cpp
 )
 add_library(Kite::SceneRendering ALIAS KiteSceneRendering)

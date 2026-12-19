@@ -1,4 +1,5 @@
 #include "SceneDrawListBuilderInternal.hpp"
+#include <Kite/MaterialUsageFallback.hpp>
 #include <Kite/MeshCulling.hpp>
 #include <Kite/Profiler.hpp>
 #include <Kite/SubsurfaceProfileAtlas.hpp>
@@ -568,8 +569,27 @@ namespace Kite::Passes {
                     }
                     if (selected.Generation && selected.Generation->Native) {
                         const auto& generation = *selected.Generation;
-                        if (isSkinned && (!generation.Native->HasSkinnedPass || !generation.Native->SkinnedPipelineLayout ||
-                                          !generation.Native->SkinnedPipelineLayout->IsValid())) {
+                        const MaterialUsageFlag requiredUsage = isSkinned
+                            ? MaterialUsageFlag::SkeletalMesh
+                            : MaterialUsageFlag::StaticMesh;
+                        const bool usageAllowed = HasMaterialUsage(
+                            generation.Native->UsageMask,
+                            generation.Native->HasExplicitUsage,
+                            requiredUsage);
+                        if (!usageAllowed) {
+                            item.Surface.Fallback = true;
+                            item.Surface.Evaluation = SurfaceEvaluation::BuiltIn;
+                            item.Surface.ShaderGeneration = 0;
+                            item.CustomGeneration.reset();
+                            item.UseCustomShader = false;
+                            item.Surface.Diagnostic = std::string("MATERIAL_USAGE_MISSING: MaterialGraph lacks required usage flag '") +
+                                MaterialUsageFlagName(requiredUsage) + "'; using built-in PBR";
+                            if (RecordMissingMaterialUsageFallback(mat.MaterialPath, requiredUsage)) {
+                                diagnostic(item.Surface.Diagnostic);
+                                viewCtx.Diagnostics().AddFallback(item.Surface.Diagnostic);
+                            }
+                        } else if (isSkinned && (!generation.Native->HasSkinnedPass || !generation.Native->SkinnedPipelineLayout ||
+                                                 !generation.Native->SkinnedPipelineLayout->IsValid())) {
                             item.Surface.Fallback = true;
                             item.Surface.Evaluation = SurfaceEvaluation::BuiltIn;
                             item.Surface.ShaderGeneration = 0;

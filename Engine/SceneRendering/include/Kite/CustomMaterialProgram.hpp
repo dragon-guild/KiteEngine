@@ -83,6 +83,8 @@ namespace Kite {
         bool HasParticleRibbonPass = false;
         bool HasParticleMeshPass = false;
         bool HasParticleNormalPass = false;
+        uint32_t UsageMask = 0u;
+        bool HasExplicitUsage = false;
         RHI::RHIShaderReflection Reflection;
         RHI::RHIShaderReflection ParticleBillboardReflection;
         RHI::RHIShaderReflection ParticleRibbonReflection;

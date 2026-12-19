@@ -34,6 +34,7 @@
 namespace Kite::Detail {
 void LintMaterialGraphContracts(const CookSnapshot& snapshot,
                                 const CookGraph& graph,
+                                const AssetLintOptions& options,
                                 std::vector<CookGraphDiagnostic>& outDiagnostics);
 
 namespace {
@@ -1004,8 +1005,8 @@ void ValidateM51MaterialAssets(const CookSnapshot& snapshot,
         }
     }
 
-    // 2E. M016: Reachable MaterialGraph bindless texture budget audit
-    LintMaterialGraphContracts(snapshot, graph, outDiagnostics);
+    // 2E. M014/M016/M017/M018/M019/M020/M021: Reachable MaterialGraph contract & ledger audits
+    LintMaterialGraphContracts(snapshot, graph, options, outDiagnostics);
 
     // 3. M008: Shipping M51 Material 3.0 shader audit (DXIL + SPIR-V, <= 64 DWORDs, RayQuery, Prewarm)
     if (options.ValidateM37ShaderPrewarm && isShippingProfile) {

@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -30,6 +31,8 @@ namespace Kite {
         uint32_t NaniteStreamingWarningTriangleThreshold = 50000u;
         uint64_t TextureStreamingPoolBudgetBytes = 256ull * 1024ull * 1024ull;
         uint64_t DDGICascadeAtlasBudgetBytes = 64ull * 1024ull * 1024ull;
+        size_t MaxMaterialPermutationsPerMaterial = 64u;
+        size_t MaxProjectMaterialPermutations = 841u;
         std::unordered_set<std::string> PrewarmedShaderVirtualPaths;
         CookGraphBuildOptions GraphOptions;
     };
@@ -76,5 +79,11 @@ namespace Kite {
                                        std::string& outError,
                                        AssetLintReport* outReport = nullptr);
     };
+
+    namespace Detail {
+        std::unordered_map<std::string, uint32_t> InferMaterialUsageMasksFromCookGraph(
+            const CookSnapshot& snapshot,
+            const CookGraph& graph);
+    }
 
 } // namespace Kite

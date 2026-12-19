@@ -7,6 +7,7 @@
 #include <Kite/MaterialGraphHLSL.hpp>
 #include <Kite/MaterialGraphProgram.hpp>
 #include <Kite/MaterialInstance.hpp>
+#include <Kite/MaterialUsageFlags.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/RHI/RHIPresentationContext.hpp>
 #include <Kite/RHI/RHIShader.hpp>
@@ -1059,6 +1060,44 @@ namespace Kite {
             return true;
         };
 
+        auto applyUsageOverride = [&](MaterialGraphDocument& doc, const std::filesystem::path& assetPath) {
+            if (!doc.Usage.empty() || request.EffectiveUsageMaskByMaterial.empty()) {
+                return;
+            }
+            std::string key = PathToUtf8(assetPath);
+            for (char& ch : key) {
+                if (ch == '\\') ch = '/';
+            }
+            std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) {
+                return static_cast<char>(std::tolower(c));
+            });
+            auto it = request.EffectiveUsageMaskByMaterial.find(key);
+            if (it == request.EffectiveUsageMaskByMaterial.end() && !request.AssetDirectory.empty()) {
+                std::error_code ec;
+                const auto rel = std::filesystem::relative(assetPath, request.AssetDirectory, ec);
+                if (!ec && !rel.empty()) {
+                    std::string relKey = PathToUtf8(rel.lexically_normal());
+                    for (char& ch : relKey) {
+                        if (ch == '\\') ch = '/';
+                    }
+                    std::transform(relKey.begin(), relKey.end(), relKey.begin(), [](unsigned char c) {
+                        return static_cast<char>(std::tolower(c));
+                    });
+                    it = request.EffectiveUsageMaskByMaterial.find(relKey);
+                }
+            }
+            if (it == request.EffectiveUsageMaskByMaterial.end()) {
+                std::string fileKey = PathToUtf8(assetPath.filename());
+                std::transform(fileKey.begin(), fileKey.end(), fileKey.begin(), [](unsigned char c) {
+                    return static_cast<char>(std::tolower(c));
+                });
+                it = request.EffectiveUsageMaskByMaterial.find(fileKey);
+            }
+            if (it != request.EffectiveUsageMaskByMaterial.end() && it->second != 0u) {
+                doc.Usage = MaterialUsageListFromMask(it->second);
+            }
+        };
+
         for (const auto& mgPath : request.MaterialGraphAssets) {
             if (IsCancelled(request)) {
                 result.Cancelled = true;
@@ -1071,6 +1110,7 @@ namespace Kite {
                 result.ErrorMessage = "ShaderCompileError [MaterialGraph " + PathToUtf8(mgPath) + "]: " + diag.Code + ": " + diag.Message;
                 return result;
             }
+            applyUsageOverride(doc, mgPath);
             if (!prewarmMaterialGraphDoc(doc, PathToUtf8(mgPath.filename()))) {
                 return result;
             }
@@ -1150,6 +1190,8 @@ namespace Kite {
                 result.ErrorMessage = "ShaderCompileError [MaterialInstance " + PathToUtf8(miPath) + "]: " + diag.Code + ": " + diag.Message;
                 return result;
             }
+            applyUsageOverride(resolvedInst.EffectiveMasterGraph,
+                               !resolvedInst.RootMasterPath.empty() ? PathFromUtf8(resolvedInst.RootMasterPath) : miPath);
             if (!prewarmMaterialGraphDoc(resolvedInst.EffectiveMasterGraph, PathToUtf8(miPath.filename()))) {
                 return result;
             }

@@ -61,6 +61,7 @@ add_library(KiteEditorUI STATIC
     src/HLSLStudioPanel.cpp
     src/CustomShaderPicker.cpp
     src/MaterialInspectorControls.cpp
+    src/MaterialUsageEditorService.cpp
     ${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui.cpp
     ${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui_draw.cpp
     ${CMAKE_SOURCE_DIR}/ThirdParty/imgui/imgui_tables.cpp

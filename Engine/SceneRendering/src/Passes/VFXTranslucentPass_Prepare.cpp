@@ -1,4 +1,5 @@
 #include "VFXTranslucentPassInternal.hpp"
+#include <Kite/MaterialUsageFallback.hpp>
 
 namespace Kite::Passes {
     using namespace Kite::RHI;
@@ -489,6 +490,13 @@ namespace Kite::Passes {
                         }
                     }
 
+                    if (nativePtr && !HasMaterialUsage(nativePtr->UsageMask, nativePtr->HasExplicitUsage, MaterialUsageFlag::Particles)) {
+                        if (RecordMissingMaterialUsageFallback(batch.Material.MaterialPath, MaterialUsageFlag::Particles)) {
+                            viewCtx.Diagnostics().AddFallback(
+                                "MATERIAL_USAGE_MISSING: MaterialGraph lacks required usage flag 'Particles'; skipping custom particle shader");
+                        }
+                        continue;
+                    }
                     if (!selected.Generation || !nativePtr || !hasModePass || !modeLayout || !modeLayout->IsValid()) {
                         viewCtx.Diagnostics().AddFallback("vfx_material_graph_fallback: " +
                             (selected.Diagnostic.empty() ? "generation unavailable" : selected.Diagnostic));
