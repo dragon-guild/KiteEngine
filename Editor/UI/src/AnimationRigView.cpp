@@ -60,13 +60,30 @@ namespace {
         EditorIconAtlas::Get().Draw(dl, iconPos, 18.0f, EditorIconId::Animation,
                                     EditorTheme::ToU32(EditorTheme::AccentPrimary));
 
-        const std::string titleStr = m_Skeleton
+        const std::string rigTitle = m_Skeleton
             ? (m_SkeletonDef.Name.empty() ? StripAssetExtension(PathToUtf8(m_SkeletonPath.filename())) : m_SkeletonDef.Name)
             : "Animation Studio";
+        std::string activeDocLabel;
+        switch (m_Mode) {
+            case AnimationStudioMode::Rig:        activeDocLabel = "Skeleton & Mesh"; break;
+            case AnimationStudioMode::Clip:       activeDocLabel = m_ClipDoc.GetDefinition().Name.empty() ? "Clip" : m_ClipDoc.GetDefinition().Name; break;
+            case AnimationStudioMode::Controller: activeDocLabel = m_ControllerDoc.GetDefinition().Name.empty() ? "Controller" : m_ControllerDoc.GetDefinition().Name; break;
+            case AnimationStudioMode::Retarget:   activeDocLabel = m_RetargetDoc.GetDefinition().Name.empty() ? "Retarget" : m_RetargetDoc.GetDefinition().Name; break;
+            case AnimationStudioMode::Montage:    activeDocLabel = m_MontageDef.Name.empty() ? "Montage" : m_MontageDef.Name; break;
+            case AnimationStudioMode::RigGraph:   activeDocLabel = m_RigGraphDef.Name.empty() ? "RigGraph" : m_RigGraphDef.Name; break;
+        }
+        const float maxBreadcrumbW = std::clamp(toolbarWidth * 0.24f, 120.0f, 320.0f);
+        const std::string rawBreadcrumb = m_Skeleton ? (rigTitle + "  /  " + activeDocLabel) : rigTitle;
+        const std::string titleStr = ElideMiddleOrEnd(rawBreadcrumb, boldFont, fontSize, maxBreadcrumbW);
         const ImVec2 titleSz = boldFont->CalcTextSizeA(fontSize, FLT_MAX, -1.0f, titleStr.c_str());
         dl->AddText(boldFont, fontSize,
                     ImVec2(toolbarPos.x + 34.0f, toolbarPos.y + (toolbarHeight - titleSz.y) * 0.5f),
                     EditorTheme::ToU32(EditorTheme::TextPrimary), titleStr.c_str());
+        if (ImGui::IsMouseHoveringRect(
+                ImVec2(toolbarPos.x + 34.0f, toolbarPos.y + 4.0f),
+                ImVec2(toolbarPos.x + 34.0f + titleSz.x, toolbarPos.y + toolbarHeight - 4.0f))) {
+            ImGui::SetTooltip("%s", rawBreadcrumb.c_str());
+        }
 
         float cursorX = 34.0f + titleSz.x + 10.0f;
         ImGui::SetCursorPos(ImVec2(cursorX, (toolbarHeight - 22.0f) * 0.5f));
@@ -225,7 +242,9 @@ namespace {
             switcherInnerW += modes[i].Width + (i > 0 ? kModeGap : 0.0f);
         }
         const float switcherTotalW = switcherInnerW + kTrackPad * 2.0f;
-        const float switcherX = std::max(cursorX + 10.0f, toolbarWidth - switcherTotalW - 8.0f);
+        const bool showTimelineToggle = (m_Mode == AnimationStudioMode::Clip);
+        const float shellTogglesW = showTimelineToggle ? 128.0f : 66.0f;
+        const float switcherX = std::max(cursorX + 10.0f, toolbarWidth - switcherTotalW - shellTogglesW - 14.0f);
 
         // Inline subtle status pill in leftover center space (never wraps or adds a 2nd row!)
         const float statusAvailW = switcherX - cursorX - 16.0f;
@@ -287,6 +306,31 @@ namespace {
                 SetMode(modes[i].Mode);
             }
             mx += modes[i].Width + kModeGap;
+        }
+
+        // Far-right shell pane toggles (Inspector & Clip Timeline drawer)
+        float shellX = switcherX + switcherTotalW + 8.0f;
+        const float shellY = (toolbarHeight - 24.0f) * 0.5f;
+        if (shellX + shellTogglesW <= toolbarWidth - 2.0f) {
+            ImGui::SetCursorPos(ImVec2(shellX, shellY));
+            if (EditorWidgets::SegmentedTextButton(
+                    "##AnimToggleInspector", nullptr, "Inspector",
+                    m_ShowStudioInspectorPane,
+                    m_ShowStudioInspectorPane ? "Hide Context Inspector Pane" : "Show Context Inspector Pane",
+                    60.0f, false, false)) {
+                m_ShowStudioInspectorPane = !m_ShowStudioInspectorPane;
+            }
+            shellX += 64.0f;
+            if (showTimelineToggle) {
+                ImGui::SetCursorPos(ImVec2(shellX, shellY));
+                if (EditorWidgets::SegmentedTextButton(
+                        "##AnimToggleTimeline", nullptr, "Timeline",
+                        m_ShowClipBottomDrawer,
+                        m_ShowClipBottomDrawer ? "Collapse Clip Timeline Drawer" : "Expand Clip Timeline Drawer",
+                        58.0f, false, false)) {
+                    m_ShowClipBottomDrawer = !m_ShowClipBottomDrawer;
+                }
+            }
         }
 
         ImGui::EndChild();

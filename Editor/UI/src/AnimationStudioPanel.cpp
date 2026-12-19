@@ -706,25 +706,124 @@ using namespace Kite::AnimationStudioInternal;
         RenderToolbar();
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
 
-        const float availW = ImGui::GetContentRegionAvail().x;
-        const float availH = std::max(140.0f, ImGui::GetContentRegionAvail().y);
+        const float fullAvailW = ImGui::GetContentRegionAvail().x;
+        const float fullAvailH = std::max(140.0f, ImGui::GetContentRegionAvail().y);
         constexpr float kSplitterPx = 6.0f;
+        const bool showLeftModeRail = (fullAvailW >= 960.0f);
+        constexpr float kModeRailW = 38.0f;
+        constexpr float kModeRailGap = 6.0f;
+
+        if (showLeftModeRail) {
+            const ImVec2 railPos = ImGui::GetCursorScreenPos();
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::BgPanel);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4.0f, 6.0f));
+            ImGui::BeginChild("##AnimStudioModeRail", ImVec2(kModeRailW, fullAvailH), false,
+                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImDrawList* rdl = ImGui::GetWindowDrawList();
+            rdl->AddRectFilled(railPos, ImVec2(railPos.x + kModeRailW, railPos.y + fullAvailH),
+                               EditorTheme::ToU32(EditorTheme::BgPanel), 4.0f);
+            rdl->AddLine(ImVec2(railPos.x + kModeRailW - 1.0f, railPos.y),
+                         ImVec2(railPos.x + kModeRailW - 1.0f, railPos.y + fullAvailH),
+                         EditorTheme::ToU32(EditorTheme::BorderSubtle), 1.0f);
+
+            struct RailEntry { AnimationStudioMode Mode; EditorIconId Icon; const char* Tip; bool Dirty; };
+            const std::array<RailEntry, 6> railEntries = {{
+                { AnimationStudioMode::Rig,        EditorIconId::Entity,    "Rig & Skeleton",       false },
+                { AnimationStudioMode::Clip,       EditorIconId::Animation, "Clip Timeline",        m_ClipDoc.IsDirty() },
+                { AnimationStudioMode::Controller, EditorIconId::Controller,"Controller FSM Graph", m_ControllerDoc.IsDirty() },
+                { AnimationStudioMode::Retarget,   EditorIconId::Rotate,    "Retarget Mapping",     m_RetargetDoc.IsDirty() },
+                { AnimationStudioMode::Montage,    EditorIconId::Play,      "Montage Sections",     m_MontageDirty },
+                { AnimationStudioMode::RigGraph,   EditorIconId::Settings,  "RigGraph Solvers",     m_RigGraphDirty }
+            }};
+
+            for (size_t i = 0; i < railEntries.size(); ++i) {
+                const auto& e = railEntries[i];
+                const bool active = (m_Mode == e.Mode);
+                const ImVec2 btnPos = ImGui::GetCursorScreenPos();
+                ImGui::PushID(static_cast<int>(e.Mode));
+                EditorWidgets::IconButtonOptions opts;
+                opts.Active = active;
+                opts.Tooltip = e.Tip;
+                opts.Size = ImVec2(28.0f, 28.0f);
+                if (EditorWidgets::IconButton("##AnimRailBtn", e.Icon, opts)) {
+                    SetMode(e.Mode);
+                }
+                ImGui::PopID();
+                if (active) {
+                    rdl->AddRectFilled(ImVec2(railPos.x, btnPos.y + 4.0f),
+                                       ImVec2(railPos.x + 2.5f, btnPos.y + 24.0f),
+                                       EditorTheme::ToU32(EditorTheme::AccentPrimary), 1.0f);
+                }
+                if (e.Dirty) {
+                    rdl->AddCircleFilled(ImVec2(btnPos.x + 25.0f, btnPos.y + 4.0f), 2.5f,
+                                         EditorTheme::ToU32(EditorTheme::AccentPrimary));
+                }
+                ImGui::Dummy(ImVec2(0.0f, 4.0f));
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor();
+            ImGui::SameLine(0.0f, kModeRailGap);
+        }
+
+        const float availW = showLeftModeRail ? std::max(240.0f, fullAvailW - kModeRailW - kModeRailGap) : fullAvailW;
+        const float availH = fullAvailH;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimStudioBodyHost", ImVec2(availW, availH), false,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
         if (m_Mode == AnimationStudioMode::Clip && availH >= 320.0f) {
+            constexpr float kCollapsedDrawerH = 26.0f;
+            if (!m_ShowClipBottomDrawer) {
+                const float topH = std::max(150.0f, availH - kCollapsedDrawerH - 4.0f);
+                if (m_ShowStudioInspectorPane) {
+                    const float usableTopW = std::max(200.0f, availW - kSplitterPx);
+                    const float previewW = std::clamp(usableTopW * m_PreviewSplitRatio, 260.0f, std::max(260.0f, usableTopW - 250.0f));
+                    RenderSharedPreviewPane(previewW, topH);
+                    ImGui::SameLine(0.0f, 0.0f);
+                    DrawVerticalSplitter("##ClipTopSplit", m_PreviewSplitRatio, availW, 260.0f, 250.0f, topH);
+                    ImGui::SameLine(0.0f, 0.0f);
+                    RenderClipMode(topH);
+                } else {
+                    RenderSharedPreviewPane(availW, topH);
+                }
+                ImGui::Dummy(ImVec2(0.0f, 4.0f));
+                const ImVec2 barPos = ImGui::GetCursorScreenPos();
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::BgPanel);
+                ImGui::BeginChild("##AnimClipDrawerCollapsed", ImVec2(availW, kCollapsedDrawerH), false,
+                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                EditorWidgets::DrawElevatedSurface(ImGui::GetWindowDrawList(), barPos,
+                                                   ImVec2(barPos.x + availW, barPos.y + kCollapsedDrawerH),
+                                                   EditorTheme::BgPanel, 4.0f, false, true, &EditorTheme::BorderSubtle);
+                ImGui::SetCursorPos(ImVec2(10.0f, 4.0f));
+                ImGui::TextColored(EditorTheme::TextSecondary, "Timeline Drawer (Collapsed)");
+                ImGui::SameLine(std::max(210.0f, availW - 86.0f));
+                ImGui::SetCursorPosY(2.0f);
+                if (EditorWidgets::SegmentedTextButton("##ExpandClipDrawer", nullptr, "Expand", false,
+                                                       "Expand Clip Timeline Drawer", 76.0f, false, false)) {
+                    m_ShowClipBottomDrawer = true;
+                }
+                ImGui::EndChild();
+                ImGui::PopStyleColor();
+            } else {
             const float minTopH = 150.0f;
             const float minBottomH = 150.0f;
             const float usableH = std::max(100.0f, availH - kSplitterPx);
             const float bottomH = std::clamp(usableH * m_ClipTimelineRatio, minBottomH, std::max(minBottomH, usableH - minTopH));
             const float topH = std::max(minTopH, usableH - bottomH);
 
-            const float usableTopW = std::max(200.0f, availW - kSplitterPx);
-            const float previewW = std::clamp(usableTopW * m_PreviewSplitRatio, 260.0f, std::max(260.0f, usableTopW - 250.0f));
+            if (m_ShowStudioInspectorPane) {
+                const float usableTopW = std::max(200.0f, availW - kSplitterPx);
+                const float previewW = std::clamp(usableTopW * m_PreviewSplitRatio, 260.0f, std::max(260.0f, usableTopW - 250.0f));
 
-            RenderSharedPreviewPane(previewW, topH);
-            ImGui::SameLine(0.0f, 0.0f);
-            DrawVerticalSplitter("##ClipTopSplit", m_PreviewSplitRatio, availW, 260.0f, 250.0f, topH);
-            ImGui::SameLine(0.0f, 0.0f);
-            RenderClipMode(topH);
+                RenderSharedPreviewPane(previewW, topH);
+                ImGui::SameLine(0.0f, 0.0f);
+                DrawVerticalSplitter("##ClipTopSplit", m_PreviewSplitRatio, availW, 260.0f, 250.0f, topH);
+                ImGui::SameLine(0.0f, 0.0f);
+                RenderClipMode(topH);
+            } else {
+                RenderSharedPreviewPane(availW, topH);
+            }
 
             // Draggable horizontal splitter between viewport and timeline (invert delta logic by editing top ratio)
             float topRatio = 1.0f - m_ClipTimelineRatio;
@@ -797,8 +896,8 @@ using namespace Kite::AnimationStudioInternal;
                 ImGui::PopStyleVar(2);
 
                 // Right-aligned authoring & edit tools
-                const float rightClusterW = 294.0f;
-                if (timelineW > 760.0f) {
+                const float rightClusterW = 326.0f;
+                if (timelineW > 790.0f) {
                     ImGui::SameLine(timelineW - rightClusterW - 8.0f);
                 } else {
                     ImGui::SameLine(0.0f, 10.0f);
@@ -863,6 +962,12 @@ using namespace Kite::AnimationStudioInternal;
                 }
                 ImGui::PopStyleColor(2);
                 ImGui::PopStyleVar(2);
+                ImGui::SameLine(0.0f, 6.0f);
+                ImGui::SetCursorPosY(5.0f);
+                if (EditorWidgets::SegmentedTextButton("##CollapseClipDrawer", nullptr, KITE_ICON_CHEVRON_DOWN, false,
+                                                       "Collapse Timeline Drawer", 24.0f, false, false)) {
+                    m_ShowClipBottomDrawer = false;
+                }
 
                 ImGui::SetCursorPos(ImVec2(1.0f, kHeaderH));
                 const float areaH = std::max(80.0f, bottomH - kHeaderH - 2.0f);
@@ -883,10 +988,13 @@ using namespace Kite::AnimationStudioInternal;
             }
             ImGui::EndChild();
             ImGui::PopStyleColor();
+            }
         } else if (m_Mode == AnimationStudioMode::Controller && availW >= 820.0f && availH >= 320.0f) {
-            const float usableW = std::max(300.0f, availW - kSplitterPx * 2.0f);
+            const float usableW = std::max(300.0f, availW - kSplitterPx * (m_ShowStudioInspectorPane ? 2.0f : 1.0f));
             const float leftW = std::clamp(usableW * m_CtrlLeftRatio, 250.0f, std::max(250.0f, usableW * 0.42f));
-            const float rightW = std::clamp(usableW * m_CtrlRightRatio, 260.0f, std::max(260.0f, usableW * 0.42f));
+            const float rightW = m_ShowStudioInspectorPane
+                ? std::clamp(usableW * m_CtrlRightRatio, 260.0f, std::max(260.0f, usableW * 0.42f))
+                : 0.0f;
             const float centerW = std::max(240.0f, usableW - leftW - rightW);
 
             const float usableLeftH = std::max(140.0f, availH - kSplitterPx);
@@ -909,13 +1017,15 @@ using namespace Kite::AnimationStudioInternal;
             DrawVerticalSplitter("##CtrlSplitLeft", m_CtrlLeftRatio, usableW + kSplitterPx, 250.0f, 500.0f, availH);
             ImGui::SameLine(0.0f, 0.0f);
             RenderControllerFSMGraphPane(centerW, availH);
-            ImGui::SameLine(0.0f, 0.0f);
-            float rightInvRatio = 1.0f - m_CtrlRightRatio;
-            if (DrawVerticalSplitter("##CtrlSplitRight", rightInvRatio, usableW + kSplitterPx, 500.0f, 260.0f, availH)) {
-                m_CtrlRightRatio = std::clamp(1.0f - rightInvRatio, 0.18f, 0.42f);
+            if (m_ShowStudioInspectorPane) {
+                ImGui::SameLine(0.0f, 0.0f);
+                float rightInvRatio = 1.0f - m_CtrlRightRatio;
+                if (DrawVerticalSplitter("##CtrlSplitRight", rightInvRatio, usableW + kSplitterPx, 500.0f, 260.0f, availH)) {
+                    m_CtrlRightRatio = std::clamp(1.0f - rightInvRatio, 0.18f, 0.42f);
+                }
+                ImGui::SameLine(0.0f, 0.0f);
+                RenderControllerAuthoringPane(availH);
             }
-            ImGui::SameLine(0.0f, 0.0f);
-            RenderControllerAuthoringPane(availH);
         } else if (m_Mode == AnimationStudioMode::Retarget && availW >= 820.0f && availH >= 280.0f) {
             const float dualW = std::clamp((availW - kSplitterPx * 2.0f) * 0.34f, 250.0f, 480.0f);
             RenderSourcePreviewPane(dualW, availH);
@@ -932,22 +1042,29 @@ using namespace Kite::AnimationStudioInternal;
             ImGui::Dummy(ImVec2(0.0f, kSplitterPx));
             RenderRetargetMode(std::max(100.0f, availH - topH - kSplitterPx));
         } else {
-            const float usableW = std::max(200.0f, availW - kSplitterPx);
-            const float previewW = std::clamp(usableW * m_PreviewSplitRatio, 260.0f, std::max(260.0f, usableW - 260.0f));
-            RenderSharedPreviewPane(previewW, availH);
-            ImGui::SameLine(0.0f, 0.0f);
-            DrawVerticalSplitter("##StudioMainSplit", m_PreviewSplitRatio, availW, 260.0f, 260.0f, availH);
-            ImGui::SameLine(0.0f, 0.0f);
+            if (!m_ShowStudioInspectorPane) {
+                RenderSharedPreviewPane(availW, availH);
+            } else {
+                const float usableW = std::max(200.0f, availW - kSplitterPx);
+                const float previewW = std::clamp(usableW * m_PreviewSplitRatio, 260.0f, std::max(260.0f, usableW - 260.0f));
+                RenderSharedPreviewPane(previewW, availH);
+                ImGui::SameLine(0.0f, 0.0f);
+                DrawVerticalSplitter("##StudioMainSplit", m_PreviewSplitRatio, availW, 260.0f, 260.0f, availH);
+                ImGui::SameLine(0.0f, 0.0f);
 
-            switch (m_Mode) {
-                case AnimationStudioMode::Rig:        RenderRigMode(availH); break;
-                case AnimationStudioMode::Clip:       RenderClipMode(availH); break;
-                case AnimationStudioMode::Controller: RenderControllerMode(availH); break;
-                case AnimationStudioMode::Retarget:   RenderRetargetMode(availH); break;
-                case AnimationStudioMode::Montage:    RenderMontageMode(availH); break;
-                case AnimationStudioMode::RigGraph:   RenderRigGraphMode(availH); break;
+                switch (m_Mode) {
+                    case AnimationStudioMode::Rig:        RenderRigMode(availH); break;
+                    case AnimationStudioMode::Clip:       RenderClipMode(availH); break;
+                    case AnimationStudioMode::Controller: RenderControllerMode(availH); break;
+                    case AnimationStudioMode::Retarget:   RenderRetargetMode(availH); break;
+                    case AnimationStudioMode::Montage:    RenderMontageMode(availH); break;
+                    case AnimationStudioMode::RigGraph:   RenderRigGraphMode(availH); break;
+                }
             }
         }
+
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
     void AnimationStudioPanel::OnImGuiRender(bool* p_open) {

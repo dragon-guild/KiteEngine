@@ -474,6 +474,12 @@ namespace Kite {
         const std::string& GetPreviewDiagnostic() const noexcept { return m_PreviewDiagnostic; }
         const std::string& GetStatusMessage() const noexcept { return m_StatusBanner; }
 
+        // Resizable Studio Layout & Shell Visibility (M56)
+        void SetShowClipBottomDrawer(bool show) noexcept { m_ShowClipBottomDrawer = show; }
+        bool IsClipBottomDrawerVisible() const noexcept { return m_ShowClipBottomDrawer; }
+        void SetShowStudioInspectorPane(bool show) noexcept { m_ShowStudioInspectorPane = show; }
+        bool IsStudioInspectorPaneVisible() const noexcept { return m_ShowStudioInspectorPane; }
+
         // Test & Diagnostic Telemetry
         uint64_t GetPreviewRenderCount() const noexcept { return m_PreviewRenderCount; }
         uint64_t GetBackgroundTickCount() const noexcept { return m_BackgroundTickCount; }
@@ -786,6 +792,8 @@ namespace Kite {
         float m_CtrlLeftRatio = 0.28f;
         float m_CtrlRightRatio = 0.28f;
         float m_CtrlPreviewHeightRatio = 0.60f;
+        bool m_ShowClipBottomDrawer = true;
+        bool m_ShowStudioInspectorPane = true;
         char m_TimelineSearchBuf[128]{};
         std::unordered_set<std::string> m_CollapsedDopeBones;
         int m_RigTreeExpandCmd = 0; // 0=none, 1=expand all, -1=collapse to roots
