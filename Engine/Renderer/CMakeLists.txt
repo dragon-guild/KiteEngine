@@ -20,7 +20,9 @@ add_library(KiteRenderer OBJECT
     src/RenderContracts_Reflections.cpp
     src/RenderContracts_PlanarReflection.cpp
     src/RenderContracts_FroxelAndGI.cpp
+    src/CanvasMaterial.cpp
     src/CanvasRenderer.cpp
+    src/CanvasRenderer_Materials.cpp
     src/CanvasRenderPacket.cpp
     src/RenderGraph.cpp
     src/RenderGraphCompile.cpp

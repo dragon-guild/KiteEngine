@@ -245,7 +245,19 @@ namespace {
                 ok &= Check(descs.size() == 1u && descs[0].Stage == RHI::RHIShaderStage::Compute,
                             "LightFunction domain must emit exactly 1 compute shader desc (CSMain)");
             }
-            for (const char* dom : { "UI", "Volume" }) {
+            {
+                MaterialGraphDocument uiDoc = MaterialGraph::Create("Guard_UI");
+                uiDoc.Domain = "UI";
+                std::vector<RHI::RHIShaderCompileDesc> descs;
+                ok &= Check(MaterialGraphProgram::EnumerateCompileDescs(
+                                uiDoc, RHI::RHIShaderFormat::DXIL, descs, &diag),
+                            "EnumerateCompileDescs should validate UI domain: " + diag.Message);
+                ok &= Check(descs.size() == 2u &&
+                                descs[0].Stage == RHI::RHIShaderStage::Vertex &&
+                                descs[1].Stage == RHI::RHIShaderStage::Fragment,
+                            "UI domain must emit exactly 2 shader descs (VSMain/PSMain)");
+            }
+            for (const char* dom : { "Volume" }) {
                 MaterialGraphDocument domDoc = MaterialGraph::Create(std::string("Guard_") + dom);
                 domDoc.Domain = dom;
                 std::vector<RHI::RHIShaderCompileDesc> descs;

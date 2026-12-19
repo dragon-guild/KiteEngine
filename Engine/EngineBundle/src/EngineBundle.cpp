@@ -10,6 +10,7 @@
 #include <Kite/PhysicsMaterial.hpp>
 #include <Kite/AnimationResources.hpp>
 #include <Kite/RuntimeRenderTargetRegistry.hpp>
+#include <Kite/UIMaterialResolver.hpp>
 #include <Kite/ScriptHotReloadManager.hpp>
 #include <Kite/RHIMeshRegistry.hpp>
 #include <Kite/RenderService.hpp>
@@ -118,6 +119,7 @@ namespace Kite {
 #endif
 
         ReflectionRegistry::RegisterSubsystem();
+        UIMaterialResolver::RegisterDefaultResolver();
 
         RegisterIfMissing("ComponentCodecRegistry",
             []() -> bool {

@@ -39,6 +39,10 @@ namespace Kite {
         bool      ClipChildren  = false;
         bool      Optional = false;
 
+        std::string MaterialPath;
+        bool        MaterialOptional = false;
+        std::vector<std::pair<std::string, glm::vec4>> MaterialParams;
+
         RectTransform Transform{};
 
         glm::vec2 DesiredSize{ 0.0f };

@@ -102,7 +102,7 @@ namespace {
             return !IsEmissivePin(pin);
         }
         if (domain == "UI") {
-            return pin != "BaseColor" && !IsEmissivePin(pin) && pin != "Opacity";
+            return pin != "BaseColor" && pin != "FinalColor" && !IsEmissivePin(pin) && pin != "Opacity";
         }
         if (domain == "Volume") {
             return pin != "BaseColor" && !IsEmissivePin(pin) && pin != "Opacity";

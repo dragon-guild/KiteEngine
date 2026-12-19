@@ -14,6 +14,7 @@ add_library(KiteAsset OBJECT
     src/MaterialPostProcessDomain.cpp
     src/MaterialDecalDomain.cpp
     src/MaterialLightFunctionDomain.cpp
+    src/MaterialUIDomain.cpp
     src/MaterialNodeRegistry.cpp
     src/BuiltinMaterialNodes.cpp
     src/BuiltinMaterialSamplingNodes.cpp

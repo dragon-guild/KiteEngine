@@ -28,7 +28,8 @@ namespace Kite {
         Image = 0,
         Font = 1,
         CanvasTemplate = 2,
-        RuntimeTarget = 3
+        RuntimeTarget = 3,
+        Material = 4
     };
 
     struct UIDependency {
@@ -147,6 +148,11 @@ namespace Kite {
         bool VerticalScroll = true;
         bool ShowScrollbar = true;
         float ScrollSensitivity = 24.0f;
+
+        // UI Material Domain (optional per-node shader override)
+        std::string MaterialPath;
+        bool MaterialOptional = false;
+        std::vector<std::pair<std::string, glm::vec4>> MaterialParams;
 
         static UINodeDef CreateDefault(UINodeType type, UINodeUID uid = kInvalidNodeUID);
         bool operator==(const UINodeDef&) const = default;

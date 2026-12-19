@@ -330,6 +330,15 @@ namespace Kite {
                     !node.FontOptional
                 });
             }
+            if (!node.MaterialPath.empty() && !IsBindingExpressionText(node.MaterialPath)) {
+                deps.push_back(UIDependency{
+                    node.UID,
+                    "material",
+                    UIDependencyKind::Material,
+                    node.MaterialPath,
+                    !node.MaterialOptional
+                });
+            }
         }
         return deps;
     }

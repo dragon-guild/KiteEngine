@@ -316,6 +316,40 @@ namespace Kite {
                 }
                 return true;
             }
+            if (key == "material" || key == "materialPath") {
+                if (!isString) return FailAt(outError, "'" + key + "' must be a string literal", prop.Source, node.UID);
+                node.MaterialPath = strVal;
+                return true;
+            }
+            if (key == "materialOptional") {
+                if (!ParseStrictBool(prop.RawValue, node.MaterialOptional)) {
+                    return FailAt(outError, "'materialOptional' expects true or false", prop.Source, node.UID);
+                }
+                return true;
+            }
+            if (key.rfind("materialParam.", 0) == 0 && key.size() > 14) {
+                const std::string paramName = key.substr(14);
+                glm::vec4 parsedVal(0.0f);
+                float arr4[4]{};
+                float s = 0.0f;
+                if (ParseFloatArray(prop.RawValue, 4, arr4)) {
+                    parsedVal = { arr4[0], arr4[1], arr4[2], arr4[3] };
+                } else if (ParseFloatArray(prop.RawValue, 3, arr4)) {
+                    parsedVal = { arr4[0], arr4[1], arr4[2], 0.0f };
+                } else if (ParseFloatArray(prop.RawValue, 2, arr4)) {
+                    parsedVal = { arr4[0], arr4[1], 0.0f, 0.0f };
+                } else if (ParseStrictFloat(prop.RawValue, s)) {
+                    parsedVal = { s, 0.0f, 0.0f, 0.0f };
+                } else if (!ParseColorProperty(isString ? strVal : prop.RawValue, parsedVal)) {
+                    return FailAt(outError, "Invalid material parameter value for '" + key + "'", prop.Source, node.UID);
+                }
+                bool updated = false;
+                for (auto& kv : node.MaterialParams) {
+                    if (kv.first == paramName) { kv.second = parsedVal; updated = true; break; }
+                }
+                if (!updated) node.MaterialParams.emplace_back(paramName, parsedVal);
+                return true;
+            }
 
             auto parseVec2 = [&](glm::vec2& out) -> bool {
                 float vals[2]{};
@@ -738,6 +772,15 @@ namespace Kite {
             }
             if (node.MaxSize != glm::vec2(0.0f)) {
                 ss << propInd << "maxSize: [" << FormatFloat(node.MaxSize.x) << ", " << FormatFloat(node.MaxSize.y) << "]\n";
+            }
+            if (!node.MaterialPath.empty()) {
+                ss << propInd << "material: " << BlockText::QuoteString(node.MaterialPath) << "\n";
+                if (node.MaterialOptional) ss << propInd << "materialOptional: true\n";
+            }
+            for (const auto& [pName, pVal] : node.MaterialParams) {
+                ss << propInd << "materialParam." << pName << ": ["
+                   << FormatFloat(pVal.x) << ", " << FormatFloat(pVal.y) << ", "
+                   << FormatFloat(pVal.z) << ", " << FormatFloat(pVal.w) << "]\n";
             }
 
             switch (node.Type) {

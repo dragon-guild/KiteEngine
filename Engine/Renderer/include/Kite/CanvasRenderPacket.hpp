@@ -1,6 +1,8 @@
 #pragma once
+#include <Kite/CanvasMaterial.hpp>
 #include <Kite/CanvasRenderer.hpp>
 #include <Kite/DecodedImage.hpp>
+#include <Kite/Export.hpp>
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <memory>
@@ -15,6 +17,7 @@ namespace Kite {
         uint32_t IndexCount = 0;
         uint32_t TextureIndex = 0;
         glm::vec4 ScissorRect{ 0.0f }; // x, y, width, height in physical pixels
+        uint32_t MaterialIndex = 0;    // 0 = default Canvas2D.hlsl, 1 + i = Materials[i]
     };
 
     /// @brief Immutable Canvas2D frame submission packet produced on CPU and consumed by CanvasRenderer.
@@ -25,24 +28,27 @@ namespace Kite {
         std::vector<uint32_t> Indices;
         std::vector<ImageSourceData> Images;
         std::vector<std::string> RuntimeTargets;
+        std::vector<CanvasMaterialInstanceSpec> Materials;
         std::vector<CanvasDrawBatch> Batches;
+        float TimeSeconds = 0.0f;
         bool ClearTarget = false;
         glm::vec4 ClearColor{ 0.0f };
     };
 
     class UICanvasPacketBuilder {
     public:
-        static glm::vec4 ClampScissorToExtent(const glm::vec4& rect, uint32_t extentW, uint32_t extentH) noexcept;
+        KITE_API static glm::vec4 ClampScissorToExtent(const glm::vec4& rect, uint32_t extentW, uint32_t extentH) noexcept;
 
-        /// @brief Coalesces adjacent quads with identical (TextureIndex, ClippedScissorRect) into contiguous batches.
-        static std::vector<CanvasDrawBatch> BuildBatches(
+        /// @brief Coalesces adjacent quads with identical (MaterialIndex, TextureIndex, ClippedScissorRect) into contiguous batches.
+        KITE_API static std::vector<CanvasDrawBatch> BuildBatches(
             std::span<const CanvasVertex> vertices,
             std::span<const uint32_t> indices,
             std::span<const glm::vec4> quadClips,
-            const glm::vec2& extent
+            const glm::vec2& extent,
+            std::span<const uint32_t> quadMaterials = {}
         );
 
-        static std::shared_ptr<const CanvasRenderPacket> BuildPacket(
+        KITE_API static std::shared_ptr<const CanvasRenderPacket> BuildPacket(
             uint64_t generation,
             const glm::vec2& extent,
             std::vector<CanvasVertex> vertices,
@@ -51,7 +57,10 @@ namespace Kite {
             std::vector<std::string> runtimeTargets,
             std::span<const glm::vec4> quadClips,
             bool clearTarget = false,
-            const glm::vec4& clearColor = glm::vec4(0.0f)
+            const glm::vec4& clearColor = glm::vec4(0.0f),
+            std::vector<CanvasMaterialInstanceSpec> materials = {},
+            std::span<const uint32_t> quadMaterials = {},
+            float timeSeconds = 0.0f
         );
     };
 

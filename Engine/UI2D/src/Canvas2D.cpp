@@ -28,7 +28,7 @@ namespace Kite {
         m_Vertices.clear();
         m_Indices.clear();
         m_ClipStack.clear();
-        m_Images.clear(); m_RuntimeTargets.clear(); m_QuadClips.clear();
+        m_Images.clear(); m_RuntimeTargets.clear(); m_Materials.clear(); m_QuadMaterials.clear(); m_QuadClips.clear();
         m_BuiltPacket.reset();
         m_Stats = Canvas2DStats{};
         m_Renderer.reset();
@@ -41,7 +41,7 @@ namespace Kite {
         m_Vertices.clear();
         m_Indices.clear();
         m_ClipStack.clear();
-        m_Images.clear(); m_RuntimeTargets.clear(); m_QuadClips.clear();
+        m_Images.clear(); m_RuntimeTargets.clear(); m_Materials.clear(); m_QuadMaterials.clear(); m_QuadClips.clear();
         m_BuiltPacket.reset();
         m_Stats = Canvas2DStats{};
     }
@@ -72,7 +72,10 @@ namespace Kite {
             m_RuntimeTargets,
             clips,
             clearTarget,
-            clearColor);
+            clearColor,
+            m_Materials,
+            m_QuadMaterials,
+            m_TimeSeconds);
     }
 
     bool Canvas2D::Submit(RHI::RHITexture* target, bool clearTarget, const glm::vec4& clearColor) {
@@ -92,6 +95,15 @@ namespace Kite {
         if (!draws.Success) return false;
         m_Stats.BatchCount = static_cast<uint32_t>(packet.Batches.size());
         m_Stats.DrawCalls = draws.DrawCalls;
+        m_Stats.DefaultPathDrawCalls = draws.DefaultPathDrawCalls;
+        m_Stats.MaterialDrawCalls = draws.MaterialDrawCalls;
+        m_Stats.MaterialBatchBreaks = draws.MaterialBatchBreaks;
+        m_Stats.ScissorBatchBreaks = draws.ScissorBatchBreaks;
+        m_Stats.TextureBatchBreaks = draws.TextureBatchBreaks;
+        m_Stats.FallbackMaterialCount = draws.FallbackMaterialCount;
+        m_Stats.CpuSubmitMs = draws.CpuSubmitMs;
+        m_Stats.GpuMs = draws.GpuMs;
+        m_Stats.GpuTimingValid = draws.GpuTimingValid;
         return true;
     }
     uint32_t Canvas2D::RegisterImage(const ImageSourceData& image) {
@@ -110,6 +122,30 @@ namespace Kite {
         }
         m_RuntimeTargets.push_back(normalized);
         return kCanvasRuntimeTargetFlag | static_cast<uint32_t>(m_RuntimeTargets.size() - 1);
+    }
+    uint32_t Canvas2D::RegisterMaterial(std::string_view materialPath,
+                                        std::span<const std::pair<std::string, glm::vec4>> params) {
+        if (materialPath.empty()) return 0u;
+        CanvasMaterialInstanceSpec spec{};
+        spec.MaterialPath = std::string(materialPath);
+        spec.Params.assign(params.begin(), params.end());
+        for (size_t i = 0; i < m_Materials.size(); ++i) {
+            if (m_Materials[i] == spec) {
+                return static_cast<uint32_t>(i + 1u);
+            }
+        }
+        m_Materials.push_back(std::move(spec));
+        return static_cast<uint32_t>(m_Materials.size());
+    }
+    void Canvas2D::DrawMaterialQuad(const UIRect& rect,
+                                    std::string_view materialPath,
+                                    std::span<const std::pair<std::string, glm::vec4>> params,
+                                    const glm::vec4& tint,
+                                    const glm::vec4& uvBounds) {
+        const uint32_t matIdx = RegisterMaterial(materialPath, params);
+        EmitQuad(rect, uvBounds, tint, glm::vec4(0.0f),
+                 0.0f, 0.0f, glm::vec2(0.0f),
+                 0u, UIPrimitiveType::Sprite, matIdx);
     }
     void Canvas2D::DrawImage(const UIRect& rect, const std::string& path, const glm::vec4& tint) {
         if (RuntimeRenderTargetRegistry::IsRuntimeTargetPath(path)) {
@@ -239,7 +275,7 @@ namespace Kite {
     void Canvas2D::EmitQuad(const UIRect& unscaledRect, const glm::vec4& uvBounds,
                             const glm::vec4& color, const glm::vec4& borderColor,
                             float cornerRadius, float borderWidth, const glm::vec2& angleRange,
-                            uint32_t texIndex, UIPrimitiveType type) {
+                            uint32_t texIndex, UIPrimitiveType type, uint32_t materialIndex) {
         if (m_Vertices.size() + 4 > MaxVertices || m_Indices.size() + 6 > MaxIndices) {
             return;
         }
@@ -328,6 +364,7 @@ namespace Kite {
         m_Indices.push_back(baseIdx + 0);
 
         m_QuadClips.push_back(GetCurrentClipRect());
+        m_QuadMaterials.push_back(materialIndex);
         m_Stats.QuadCount++;
         m_Stats.VertexCount += 4;
         m_Stats.IndexCount += 6;

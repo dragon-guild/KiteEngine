@@ -63,6 +63,7 @@ namespace Kite {
         uint32_t SceneTextureErrorMask = 0u;
         std::string PostProcessFunction;
         std::string LightFunctionFunction;
+        std::string UIFunction;
         bool UsesTime = false;
         std::string SurfaceType = "Opaque";
         std::string BlendMode = "Opaque";

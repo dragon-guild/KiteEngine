@@ -71,10 +71,45 @@ namespace Kite {
         return StringToUIAnchor(anchorStr);
     }
 
+    namespace {
+        void SetMaterialParamValue(std::vector<std::pair<std::string, glm::vec4>>& params,
+                                   std::string_view name,
+                                   const glm::vec4& value) {
+            for (auto& kv : params) {
+                if (kv.first == name) {
+                    kv.second = value;
+                    return;
+                }
+            }
+            params.emplace_back(std::string(name), value);
+        }
+
+        std::vector<std::pair<std::string, glm::vec4>> BuildProgressBarMaterialParams(
+            const std::vector<std::pair<std::string, glm::vec4>>& baseParams,
+            float progressValue) {
+            auto merged = baseParams;
+            const float clamped = std::clamp(progressValue, 0.0f, 1.0f);
+            SetMaterialParamValue(merged, "FillAmount", glm::vec4(clamped, 0.0f, 0.0f, 0.0f));
+            SetMaterialParamValue(merged, "Progress", glm::vec4(clamped, 0.0f, 0.0f, 0.0f));
+            return merged;
+        }
+    } // namespace
+
     bool UINode::SetProperty(std::string_view propName, std::string_view strVal) {
         if (propName == "id" || propName == "name") {
             ID = std::string(strVal);
             return true;
+        }
+        if (propName == "material" || propName == "materialPath") {
+            MaterialPath = std::string(strVal);
+            return true;
+        }
+        if (propName.rfind("materialParam.", 0) == 0 && propName.size() > 14) {
+            glm::vec4 color{};
+            if (TryParseHexColor(strVal, color)) {
+                SetMaterialParamValue(MaterialParams, propName.substr(14), color);
+                return true;
+            }
         }
         return false;
     }
@@ -84,6 +119,10 @@ namespace Kite {
         if (propName == "zIndex") { ZIndex = static_cast<int32_t>(val); return true; }
         if (propName == "margin") { Margin = glm::vec4(val); return true; }
         if (propName == "padding") { Padding = glm::vec4(val); return true; }
+        if (propName.rfind("materialParam.", 0) == 0 && propName.size() > 14) {
+            SetMaterialParamValue(MaterialParams, propName.substr(14), glm::vec4(val, 0.0f, 0.0f, 0.0f));
+            return true;
+        }
         return false;
     }
 
@@ -93,6 +132,7 @@ namespace Kite {
         if (propName == "raycastTarget") { RaycastTarget = val; return true; }
         if (propName == "clipChildren") { ClipChildren = val; return true; }
         if (propName == "optional") { Optional = val; return true; }
+        if (propName == "materialOptional") { MaterialOptional = val; return true; }
         return false;
     }
 
@@ -111,6 +151,10 @@ namespace Kite {
     bool UINode::SetPropertyVec4(std::string_view propName, const glm::vec4& val) {
         if (propName == "margin") { Margin = val; return true; }
         if (propName == "padding") { Padding = val; return true; }
+        if (propName.rfind("materialParam.", 0) == 0 && propName.size() > 14) {
+            SetMaterialParamValue(MaterialParams, propName.substr(14), val);
+            return true;
+        }
         return false;
     }
 
@@ -172,6 +216,10 @@ namespace Kite {
     void UIRectangleNode::OnDraw(Canvas2D& canvas, const std::shared_ptr<UIFont>& defaultFont) {
         (void)defaultFont;
         if (!Visible) return;
+        if (!MaterialPath.empty()) {
+            canvas.DrawMaterialQuad(ComputedRect, MaterialPath, MaterialParams, Style.BackgroundColor);
+            return;
+        }
         canvas.DrawRect(ComputedRect, Style);
     }
 
@@ -225,6 +273,10 @@ namespace Kite {
     void UIImageNode::OnDraw(Canvas2D& canvas, const std::shared_ptr<UIFont>& defaultFont) {
         (void)defaultFont;
         if (!Visible) return;
+        if (!MaterialPath.empty()) {
+            canvas.DrawMaterialQuad(ComputedRect, MaterialPath, MaterialParams, TintColor);
+            return;
+        }
         if (!TexturePath.empty()) canvas.DrawImage(ComputedRect, TexturePath, TintColor);
         else canvas.DrawSprite(ComputedRect, BindlessTextureIndex, TintColor);
     }
@@ -251,6 +303,12 @@ namespace Kite {
     void UIProgressBarNode::OnDraw(Canvas2D& canvas, const std::shared_ptr<UIFont>& defaultFont) {
         (void)defaultFont;
         if (!Visible) return;
+
+        if (!MaterialPath.empty()) {
+            const auto params = BuildProgressBarMaterialParams(MaterialParams, Value);
+            canvas.DrawMaterialQuad(ComputedRect, MaterialPath, params, FillColor);
+            return;
+        }
 
         canvas.DrawRect(ComputedRect, UIStyle{
             .BackgroundColor = BackgroundColor,
@@ -411,6 +469,11 @@ namespace Kite {
             currentStyle.BackgroundColor = HoverColor;
         } else {
             currentStyle.BackgroundColor = NormalColor;
+        }
+
+        if (!MaterialPath.empty()) {
+            canvas.DrawMaterialQuad(ComputedRect, MaterialPath, MaterialParams, currentStyle.BackgroundColor);
+            return;
         }
 
         canvas.DrawRect(ComputedRect, currentStyle);

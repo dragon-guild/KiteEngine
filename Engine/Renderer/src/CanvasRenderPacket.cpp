@@ -33,7 +33,8 @@ namespace Kite {
         std::span<const CanvasVertex> vertices,
         std::span<const uint32_t> indices,
         std::span<const glm::vec4> quadClips,
-        const glm::vec2& extent
+        const glm::vec2& extent,
+        std::span<const uint32_t> quadMaterials
     ) {
         std::vector<CanvasDrawBatch> batches;
         if (extent.x <= 0.0f || extent.y <= 0.0f || !std::isfinite(extent.x) || !std::isfinite(extent.y)) {
@@ -53,18 +54,20 @@ namespace Kite {
                 continue;
             }
             const uint32_t texIndex = vertices[q * 4u].TextureIndex;
+            const uint32_t matIndex = (q < quadMaterials.size()) ? quadMaterials[q] : 0u;
             const uint32_t idxStart = static_cast<uint32_t>(q * 6u);
 
             if (!batches.empty()) {
                 auto& back = batches.back();
                 if (back.IndexStart + back.IndexCount == idxStart &&
+                    back.MaterialIndex == matIndex &&
                     back.TextureIndex == texIndex &&
                     ScissorEqual(back.ScissorRect, scissor)) {
                     back.IndexCount += 6u;
                     continue;
                 }
             }
-            batches.push_back(CanvasDrawBatch{ idxStart, 6u, texIndex, scissor });
+            batches.push_back(CanvasDrawBatch{ idxStart, 6u, texIndex, scissor, matIndex });
         }
         return batches;
     }
@@ -78,16 +81,21 @@ namespace Kite {
         std::vector<std::string> runtimeTargets,
         std::span<const glm::vec4> quadClips,
         bool clearTarget,
-        const glm::vec4& clearColor
+        const glm::vec4& clearColor,
+        std::vector<CanvasMaterialInstanceSpec> materials,
+        std::span<const uint32_t> quadMaterials,
+        float timeSeconds
     ) {
         auto packet = std::make_shared<CanvasRenderPacket>();
         packet->Generation = generation;
         packet->Extent = extent;
-        packet->Batches = BuildBatches(vertices, indices, quadClips, extent);
+        packet->Batches = BuildBatches(vertices, indices, quadClips, extent, quadMaterials);
         packet->Vertices = std::move(vertices);
         packet->Indices = std::move(indices);
         packet->Images = std::move(images);
         packet->RuntimeTargets = std::move(runtimeTargets);
+        packet->Materials = std::move(materials);
+        packet->TimeSeconds = timeSeconds;
         packet->ClearTarget = clearTarget;
         packet->ClearColor = clearColor;
         return packet;

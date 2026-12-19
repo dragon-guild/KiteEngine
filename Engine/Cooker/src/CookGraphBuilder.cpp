@@ -2496,6 +2496,14 @@ namespace Kite {
                                               commonOptional ? AssetEdgeRequirement::OptionalWithFallback : AssetEdgeRequirement::RequiredRuntime);
                         }
                     }
+                    std::string matRef = blk.GetString("material");
+                    if (matRef.empty()) matRef = blk.GetString("materialPath");
+                    if (!matRef.empty() && !isBinding(matRef)) {
+                        const bool matOpt = commonOptional || blk.GetBool("materialOptional", false);
+                        EmitReferenceEdge(file.EmbeddedUUID, file.RelativePath, dirRel,
+                                          "UI[" + idLabel + "].material", matRef, CookTargetKind::Material,
+                                          matOpt ? AssetEdgeRequirement::OptionalWithFallback : AssetEdgeRequirement::RequiredRuntime);
+                    }
                     for (const auto& c : blk.Children) {
                         if (c) self(self, *c);
                     }

@@ -3,6 +3,7 @@
 #include <Kite/CustomShaderInterface.hpp>
 #include <Kite/MaterialDecalDomain.hpp>
 #include <Kite/MaterialLightFunctionDomain.hpp>
+#include <Kite/UIMaterialResolver.hpp>
 #include <Kite/MaterialBindingPlan.hpp>
 #include <Kite/VisibilityBufferData.hpp>
 #include <Kite/RHI/RHIShaderLibrary.hpp>
@@ -109,7 +110,8 @@ namespace {
                                       const MaterialNodeRegistry& definitions, const MaterialHLSLRegistry& lowerings,
                                       MaterialGraphCompilerBackend compiler, RHI::RHIType backend) {
         if (document.Domain != "Surface" && document.Domain != "PostProcess" &&
-            document.Domain != "DeferredDecal" && document.Domain != "LightFunction") {
+            document.Domain != "DeferredDecal" && document.Domain != "LightFunction" &&
+            document.Domain != "UI") {
             MaterialGraphIR validatedIR;
             if (!MaterialGraph::Validate(document, validatedIR, error, definitions)) {
                 return false;
@@ -134,7 +136,8 @@ namespace {
         RHI::RHIType backend) {
         outDescs.clear();
         if (document.Domain != "Surface" && document.Domain != "PostProcess" &&
-            document.Domain != "DeferredDecal" && document.Domain != "LightFunction") {
+            document.Domain != "DeferredDecal" && document.Domain != "LightFunction" &&
+            document.Domain != "UI") {
             MaterialGraphIR validatedIR;
             return MaterialGraph::Validate(document, validatedIR, error, definitions);
         }
@@ -168,6 +171,10 @@ namespace {
             lfDesc.HLSLVersion = "2021";
             lfDesc.Macros = { { "KITE_BINDLESS_CUBE_CAPACITY", "64" } };
             outDescs.push_back(std::move(lfDesc));
+            return true;
+        }
+        if (candidate.Domain == "UI") {
+            MaterialGraphProgramUI::AppendCompileDescs(candidate, outDescs);
             return true;
         }
         if (candidate.Domain == "PostProcess") {
@@ -404,6 +411,21 @@ namespace {
             candidate.VisMaterialEvalReflection = stageReflections[0];
             return Finalize(candidate, error);
         }
+        if (candidate.Domain == "UI") {
+            if (stageReflections.size() != 2u) {
+                if (error) {
+                    *error = CompileError(
+                        document,
+                        "Expected 2 UI MaterialGraph stage reflections for validation (got " +
+                        std::to_string(stageReflections.size()) + ")",
+                        "MG_REFL_COUNT",
+                        "Validate");
+                }
+                return false;
+            }
+            candidate.Reflection = RHI::RHIShaderReflection::Merge({ stageReflections[0], stageReflections[1] });
+            return Finalize(candidate, error);
+        }
         if (candidate.Domain == "PostProcess") {
             if (stageReflections.size() != 2u) {
                 if (error) {
@@ -591,6 +613,9 @@ namespace {
                                   candidate.HLSL;
             return true;
         }
+        if (document.Domain == "UI") {
+            return MaterialGraphProgramUI::Prepare(document, format, candidate, error, definitions, lowerings, compiler, backend);
+        }
         if(!MaterialGraphHLSL::Lower(document,candidate.Graph,error,definitions,lowerings)) return false;
         if (document.Domain == "PostProcess") {
             candidate.Domain = "PostProcess";
@@ -768,6 +793,9 @@ namespace {
             candidate.Reflection = std::move(cs.Reflection);
             candidate.VisMaterialEvalReflection = candidate.Reflection;
             return true;
+        }
+        if (candidate.Domain == "UI") {
+            return MaterialGraphProgramUI::CompilePrepared(document, candidate, error);
         }
         if (candidate.Domain == "PostProcess") {
             RHI::RHIShaderCompileDesc description;
@@ -1173,6 +1201,9 @@ namespace {
             candidate.VisMaterialEvalLayoutKey = candidate.LayoutKey;
             candidate.DefaultProperties = Defaults(candidate.Graph, candidate.Reflection);
             return true;
+        }
+        if (candidate.Domain == "UI") {
+            return MaterialGraphProgramUI::Finalize(candidate, error);
         }
         if (candidate.Domain == "PostProcess") {
             std::string collision;

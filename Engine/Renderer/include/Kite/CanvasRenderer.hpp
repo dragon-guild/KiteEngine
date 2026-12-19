@@ -1,7 +1,9 @@
 #pragma once
+#include <Kite/CanvasMaterial.hpp>
 #include <Kite/Export.hpp>
 #include <Kite/DecodedImage.hpp>
 #include <glm/glm.hpp>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
@@ -35,11 +37,23 @@ namespace Kite {
         bool ClearTarget = false;
         glm::vec4 ClearColor{ 0.0f, 0.0f, 0.0f, 0.0f };
         std::span<const std::string> RuntimeTargets{};
+        std::span<const CanvasMaterialInstanceSpec> Materials{};
+        std::span<const uint32_t> QuadMaterials{};
+        float TimeSeconds = 0.0f;
     };
 
     struct CanvasSubmission {
         bool Success = false;
         uint32_t DrawCalls = 0;
+        uint32_t DefaultPathDrawCalls = 0;
+        uint32_t MaterialDrawCalls = 0;
+        uint32_t MaterialBatchBreaks = 0;
+        uint32_t ScissorBatchBreaks = 0;
+        uint32_t TextureBatchBreaks = 0;
+        uint32_t FallbackMaterialCount = 0;
+        double CpuSubmitMs = 0.0;
+        double GpuMs = 0.0;
+        bool GpuTimingValid = false;
     };
 
     class CanvasRenderer {

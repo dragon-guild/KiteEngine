@@ -776,7 +776,9 @@ namespace Kite {
         Input::SetGameplayInputBlocked(uiResult.ConsumedPointer || uiResult.HandledKeyboardNav);
         SceneUISystem::DrainUIActions(*m_Scene, m_PendingUIActions);
 
-        const bool hasUI = SceneUISystem::EvaluateAndRender(*m_Scene, m_Canvas, viewportSize, 1.0f, true, false);
+        const float runtimeTimeSec = static_cast<float>(m_SimulationDriver.GetClock().GetDiagnostics().TotalSimulationTime);
+        const bool hasUI = SceneUISystem::EvaluateAndRender(
+            *m_Scene, m_Canvas, viewportSize, 1.0f, true, false, "", runtimeTimeSec);
         auto* rc = dynamic_cast<RuntimeRenderContext*>(Application::Get().GetRenderContext());
 
         if (!m_CaptureFramePath.empty() && !m_CaptureCompleted.load(std::memory_order_acquire) && !m_CaptureRequested &&

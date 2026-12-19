@@ -291,6 +291,9 @@ namespace Kite {
             dst.VerticalScroll = src.VerticalScroll;
             dst.ShowScrollbar = src.ShowScrollbar;
             dst.ScrollSensitivity = src.ScrollSensitivity;
+            dst.MaterialPath = src.MaterialPath;
+            dst.MaterialOptional = src.MaterialOptional;
+            dst.MaterialParams = src.MaterialParams;
 
             if (dst.Type == UINodeType::Text && !dst.FontPath.empty()) {
                 std::string fontDiag;
@@ -389,8 +392,28 @@ namespace Kite {
         }
 
         void DrawNodeInstance(const UINodeInstance& node, Canvas2D& canvas, const std::shared_ptr<UIFont>& defaultFont) {
+            auto drawWithProgressParams = [&](const glm::vec4& tint) {
+                auto params = node.MaterialParams;
+                const float clamped = std::clamp(node.ProgressValue, 0.0f, 1.0f);
+                auto setParam = [&](std::string_view name, const glm::vec4& value) {
+                    for (auto& kv : params) {
+                        if (kv.first == name) {
+                            kv.second = value;
+                            return;
+                        }
+                    }
+                    params.emplace_back(std::string(name), value);
+                };
+                setParam("FillAmount", glm::vec4(clamped, 0.0f, 0.0f, 0.0f));
+                setParam("Progress", glm::vec4(clamped, 0.0f, 0.0f, 0.0f));
+                canvas.DrawMaterialQuad(node.ComputedRect, node.MaterialPath, params, tint);
+            };
             switch (node.Type) {
                 case UINodeType::Panel:
+                    if (!node.MaterialPath.empty()) {
+                        canvas.DrawMaterialQuad(node.ComputedRect, node.MaterialPath, node.MaterialParams, node.Style.BackgroundColor);
+                        break;
+                    }
                     canvas.DrawRect(node.ComputedRect, node.Style);
                     break;
                 case UINodeType::Button: {
@@ -399,6 +422,10 @@ namespace Kite {
                     else if (node.IsPressed) style.BackgroundColor = node.PressedColor;
                     else if (node.IsHovered || node.IsFocused) style.BackgroundColor = node.HoverColor;
                     else style.BackgroundColor = node.NormalColor;
+                    if (!node.MaterialPath.empty()) {
+                        canvas.DrawMaterialQuad(node.ComputedRect, node.MaterialPath, node.MaterialParams, style.BackgroundColor);
+                        break;
+                    }
                     canvas.DrawRect(node.ComputedRect, style);
                     break;
                 }
@@ -410,10 +437,18 @@ namespace Kite {
                     break;
                 }
                 case UINodeType::Image:
+                    if (!node.MaterialPath.empty()) {
+                        canvas.DrawMaterialQuad(node.ComputedRect, node.MaterialPath, node.MaterialParams, node.TintColor);
+                        break;
+                    }
                     if (!node.TexturePath.empty()) canvas.DrawImage(node.ComputedRect, node.TexturePath, node.TintColor);
                     else canvas.DrawSprite(node.ComputedRect, node.BindlessTextureIndex, node.TintColor);
                     break;
                 case UINodeType::ProgressBar: {
+                    if (!node.MaterialPath.empty()) {
+                        drawWithProgressParams(node.FillColor);
+                        break;
+                    }
                     canvas.DrawRect(node.ComputedRect, UIStyle{ node.BackgroundColor, glm::vec4(0.0f), node.CornerRadius, 0.0f });
                     const float fillW = node.ComputedRect.Width * std::clamp(node.ProgressValue, 0.0f, 1.0f);
                     if (fillW > 0.0f) {

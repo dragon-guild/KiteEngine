@@ -98,6 +98,9 @@ namespace Kite {
             d.MinSize = node->MinSize;
             d.MaxSize = node->MaxSize;
             d.Transform = node->Transform;
+            d.MaterialPath = node->MaterialPath;
+            d.MaterialOptional = node->MaterialOptional;
+            d.MaterialParams = node->MaterialParams;
 
             if (const auto* canvas = dynamic_cast<const UICanvasNode*>(node)) {
                 d.ReferenceResolution = canvas->ReferenceResolution;
@@ -298,6 +301,9 @@ namespace Kite {
             created->MinSize = src.MinSize;
             created->MaxSize = src.MaxSize;
             created->Transform = src.Transform;
+            created->MaterialPath = src.MaterialPath;
+            created->MaterialOptional = src.MaterialOptional;
+            created->MaterialParams = src.MaterialParams;
 
             UINode* rawPtr = created.get();
             if (parent) {

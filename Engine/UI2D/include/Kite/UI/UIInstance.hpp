@@ -34,6 +34,10 @@ namespace Kite {
         bool ClipChildren = false;
         int32_t ZIndex = 0;
 
+        std::string MaterialPath;
+        bool MaterialOptional = false;
+        std::vector<std::pair<std::string, glm::vec4>> MaterialParams;
+
         glm::vec4 Margin{ 0.0f };
         glm::vec4 Padding{ 0.0f };
         glm::vec2 MinSize{ 0.0f, 0.0f };

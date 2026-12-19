@@ -1,6 +1,8 @@
 add_library(KiteMaterialGraphCompiler OBJECT
     src/MaterialGraphProgram.cpp
+    src/MaterialGraphProgram_UI.cpp
     src/MaterialGraphLayout.cpp
+    src/UIMaterialResolver.cpp
 )
 add_library(Kite::MaterialGraphCompiler ALIAS KiteMaterialGraphCompiler)
 

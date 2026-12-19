@@ -2,6 +2,7 @@
 #include <Kite/MaterialCustomHLSL.hpp>
 #include <Kite/MaterialPostProcessDomain.hpp>
 #include <Kite/MaterialLightFunctionDomain.hpp>
+#include <Kite/MaterialUIDomain.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialInstanceAndCustomUV.hpp>
 #include <Kite/MaterialShadingModelFromExpression.hpp>
@@ -1608,6 +1609,57 @@ namespace {
                     lfFn << "    return max(" << emExpr << ", float3(0.0, 0.0, 0.0));\n";
                     lfFn << "}\n";
                     source.LightFunctionFunction = lfFn.str();
+                } else if (ir.Domain == "UI") {
+                    source.UsesTime = IsUIMaterialTimeVaryingFromIR(ir);
+                    const std::string bodyStr = function.str();
+                    const std::string preMasterStatements =
+                        (bodyStr.size() > functionBodyStart) ? bodyStr.substr(functionBodyStart) : std::string{};
+                    std::ostringstream uiFn;
+                    uiFn << "void KiteEvaluateMaterialUI(float2 graphUV, out float3 outFinalColor, out float outOpacity) {\n";
+                    uiFn << preMasterStatements;
+                    std::string colExpr = "float3(1.0, 1.0, 1.0)";
+                    std::string opExpr = "1.0";
+                    if (emission.Surface.contains("MaterialAttributes")) {
+                        const std::string attrRef = emission.Surface.at("MaterialAttributes");
+                        colExpr = "(" + attrRef + ".BaseColor + " + attrRef + ".Emission)";
+                        opExpr = attrRef + ".Opacity";
+                    } else if (auto fIt = emission.Surface.find("FinalColor"); fIt != emission.Surface.end() && !fIt->second.empty()) {
+                        colExpr = fIt->second;
+                    } else {
+                        auto hasConnectedPin = [&](std::string_view pinName) {
+                            for (const auto& p : node.Inputs) {
+                                if (p.Name == pinName && p.Connection.has_value()) return true;
+                            }
+                            return false;
+                        };
+                        std::string emExpr;
+                        if (hasConnectedPin("EmissiveColor")) {
+                            if (auto it = emission.Surface.find("EmissiveColor"); it != emission.Surface.end() && !it->second.empty()) emExpr = it->second;
+                        } else if (hasConnectedPin("Emissive")) {
+                            if (auto it = emission.Surface.find("Emissive"); it != emission.Surface.end() && !it->second.empty()) emExpr = it->second;
+                        } else if (hasConnectedPin("Emission")) {
+                            if (auto it = emission.Surface.find("Emission"); it != emission.Surface.end() && !it->second.empty()) emExpr = it->second;
+                        }
+                        const bool hasBase = hasConnectedPin("BaseColor");
+                        std::string baseExpr;
+                        if (auto bIt = emission.Surface.find("BaseColor"); bIt != emission.Surface.end() && !bIt->second.empty()) {
+                            baseExpr = bIt->second;
+                        }
+                        if (!emExpr.empty() && hasBase && !baseExpr.empty()) {
+                            colExpr = "(" + baseExpr + " + " + emExpr + ")";
+                        } else if (!emExpr.empty()) {
+                            colExpr = emExpr;
+                        } else if (!baseExpr.empty()) {
+                            colExpr = baseExpr;
+                        }
+                    }
+                    if (auto oIt = emission.Surface.find("Opacity"); oIt != emission.Surface.end() && !oIt->second.empty()) {
+                        opExpr = oIt->second;
+                    }
+                    uiFn << "    outFinalColor = max(" << colExpr << ", float3(0.0, 0.0, 0.0));\n";
+                    uiFn << "    outOpacity = saturate(" << opExpr << ");\n";
+                    uiFn << "}\n";
+                    source.UIFunction = uiFn.str();
                 }
                 source.Domain = ir.Domain;
                 source.PostProcessLocation = ir.PostProcess.Location;

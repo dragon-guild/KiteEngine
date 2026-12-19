@@ -8,6 +8,7 @@
 #include <Kite/MaterialInstance.hpp>
 #include <Kite/MaterialLightFunctionDomain.hpp>
 #include <Kite/MaterialPostProcessDomain.hpp>
+#include <Kite/MaterialUIDomain.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/SubsurfaceProfile.hpp>
 
@@ -209,6 +210,18 @@ void LintMaterialGraphContracts(const CookSnapshot& snapshot,
                 });
             }
         }
+        if (doc.Domain == "UI") {
+            MaterialGraphDiagnostic uiDiag{};
+            if (!ValidateUIMaterialGraph(doc, &uiDiag)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error, "M020", file.RelativePath,
+                    uiDiag.Field.empty() ? "UI" : uiDiag.Field,
+                    uiDiag.Code,
+                    uiDiag.Message,
+                    prov
+                });
+            }
+        }
     }
 
     // M020: Validate LightFunctionMaterialPath edges on lights reference existing Domain="LightFunction" materials.
@@ -256,6 +269,88 @@ void LintMaterialGraphContracts(const CookSnapshot& snapshot,
                 lfErr.Message.empty()
                     ? ("Material '" + edge.TargetPath + "' must use Domain = 'LightFunction'")
                     : lfErr.Message,
+                edgeProv
+            });
+        }
+    }
+
+    // M020: Validate UI[...].material edges reference existing Domain="UI" materials/instances.
+    for (const auto& edge : graph.Edges) {
+        if (!edge.SourceFieldOrNode.starts_with("UI[") ||
+            !edge.SourceFieldOrNode.ends_with(".material") ||
+            edge.TargetPath.empty()) {
+            continue;
+        }
+        const auto edgeProv = findProv(NormKeyMG(edge.SourcePath), edge.SourcePath);
+        const CookGraphDiagnosticSeverity sev =
+            (edge.Requirement == AssetEdgeRequirement::OptionalWithFallback)
+                ? CookGraphDiagnosticSeverity::Warning
+                : CookGraphDiagnosticSeverity::Error;
+        const std::string targetNorm = NormKeyMG(edge.TargetPath);
+        auto tIt = snapshot.FileIndexByKey.find(targetNorm);
+        if (tIt == snapshot.FileIndexByKey.end()) {
+            const std::filesystem::path relDir = PathFromUtf8(edge.SourcePath).parent_path();
+            if (!relDir.empty()) {
+                const std::string joined = NormKeyMG(PathToUtf8((relDir / PathFromUtf8(edge.TargetPath)).lexically_normal()));
+                tIt = snapshot.FileIndexByKey.find(joined);
+            }
+        }
+        if (tIt == snapshot.FileIndexByKey.end() || tIt->second >= snapshot.Files.size()) {
+            outDiagnostics.push_back(CookGraphDiagnostic{
+                sev, "M020", edge.SourcePath,
+                edge.SourceFieldOrNode, edge.TargetPath,
+                "Referenced UI material '" + edge.TargetPath + "' is missing",
+                edgeProv
+            });
+            continue;
+        }
+        const CookSnapshotFile& targetFile = snapshot.Files[tIt->second];
+        const AssetKind kind = AssetDSL::PeekAssetKindFromFile(targetFile.AbsolutePath);
+        MaterialGraphDocument uiDoc{};
+        MaterialGraphDiagnostic uiErr{};
+        if (kind == AssetKind::MaterialInstance) {
+            ResolvedMaterialInstance resolved{};
+            if (!MaterialInstanceResolver::ResolveFromPath(targetFile.AbsolutePath, resolved, &uiErr)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    sev, "M020", edge.SourcePath,
+                    edge.SourceFieldOrNode, edge.TargetPath,
+                    uiErr.Message.empty()
+                        ? ("Failed to resolve UI MaterialInstance '" + edge.TargetPath + "'")
+                        : uiErr.Message,
+                    edgeProv
+                });
+                continue;
+            }
+            uiDoc = std::move(resolved.EffectiveMasterGraph);
+        } else if (kind == AssetKind::Material) {
+            const std::string uiText = FileSystem::ReadTextFile(targetFile.AbsolutePath);
+            if (!MaterialGraph::Parse(uiText, uiDoc, &uiErr)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    sev, "M020", edge.SourcePath,
+                    edge.SourceFieldOrNode, edge.TargetPath,
+                    uiErr.Message.empty()
+                        ? ("Failed to parse UI material '" + edge.TargetPath + "'")
+                        : uiErr.Message,
+                    edgeProv
+                });
+                continue;
+            }
+        } else {
+            outDiagnostics.push_back(CookGraphDiagnostic{
+                sev, "M020", edge.SourcePath,
+                edge.SourceFieldOrNode, edge.TargetPath,
+                "Asset '" + edge.TargetPath + "' referenced by UI material is not a Material or MaterialInstance asset",
+                edgeProv
+            });
+            continue;
+        }
+        if (uiDoc.Domain != "UI" || !ValidateUIMaterialGraph(uiDoc, &uiErr)) {
+            outDiagnostics.push_back(CookGraphDiagnostic{
+                sev, "M020", edge.SourcePath,
+                edge.SourceFieldOrNode, edge.TargetPath,
+                uiErr.Message.empty()
+                    ? ("Material '" + edge.TargetPath + "' must use Domain = 'UI'")
+                    : uiErr.Message,
                 edgeProv
             });
         }

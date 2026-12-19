@@ -20,6 +20,15 @@ namespace Kite {
         uint32_t IndexCount  = 0;
         uint32_t BatchCount  = 0;
         uint32_t DrawCalls   = 0;
+        uint32_t DefaultPathDrawCalls  = 0;
+        uint32_t MaterialDrawCalls     = 0;
+        uint32_t MaterialBatchBreaks   = 0;
+        uint32_t ScissorBatchBreaks    = 0;
+        uint32_t TextureBatchBreaks    = 0;
+        uint32_t FallbackMaterialCount = 0;
+        double   CpuSubmitMs           = 0.0;
+        double   GpuMs                 = 0.0;
+        bool     GpuTimingValid        = false;
     };
 
     class Canvas2D {
@@ -44,9 +53,20 @@ namespace Kite {
 
         KITE_API uint32_t RegisterImage(const ImageSourceData& image);
         KITE_API uint32_t RegisterRuntimeTarget(std::string_view targetId);
+        KITE_API uint32_t RegisterMaterial(std::string_view materialPath,
+                                           std::span<const std::pair<std::string, glm::vec4>> params = {});
         KITE_API void DrawImage(const UIRect& rect, const std::string& path, const glm::vec4& tint);
+        KITE_API void DrawMaterialQuad(const UIRect& rect,
+                                       std::string_view materialPath,
+                                       std::span<const std::pair<std::string, glm::vec4>> params = {},
+                                       const glm::vec4& tint = glm::vec4(1.0f),
+                                       const glm::vec4& uvBounds = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f));
         const auto& GetImages() const { return m_Images; }
         const auto& GetQuadClips() const { return m_QuadClips; }
+        const auto& GetMaterials() const { return m_Materials; }
+        const auto& GetQuadMaterials() const { return m_QuadMaterials; }
+        void SetTimeSeconds(float timeSeconds) { m_TimeSeconds = timeSeconds; }
+        float GetTimeSeconds() const { return m_TimeSeconds; }
 
         KITE_API void DrawRect(const UIRect& rect, const UIStyle& style);
         KITE_API void DrawSprite(const UIRect& rect, uint32_t bindlessTexIndex, const glm::vec4& tint = glm::vec4(1.0f),
@@ -71,7 +91,7 @@ namespace Kite {
         KITE_API void EmitQuad(const UIRect& unscaledRect, const glm::vec4& uvBounds,
                       const glm::vec4& color, const glm::vec4& borderColor,
                       float cornerRadius, float borderWidth, const glm::vec2& angleRange,
-                      uint32_t texIndex, UIPrimitiveType type);
+                      uint32_t texIndex, UIPrimitiveType type, uint32_t materialIndex = 0u);
 
     private:
         bool m_Initialized = false;
@@ -84,7 +104,10 @@ namespace Kite {
         Canvas2DStats         m_Stats{};
         std::vector<ImageSourceData> m_Images;
         std::vector<std::string> m_RuntimeTargets;
+        std::vector<CanvasMaterialInstanceSpec> m_Materials;
+        std::vector<uint32_t> m_QuadMaterials;
         std::vector<UIRect> m_QuadClips;
+        float m_TimeSeconds = 0.0f;
         uint64_t m_PacketGeneration = 0;
         std::shared_ptr<const CanvasRenderPacket> m_BuiltPacket;
         std::unique_ptr<CanvasRenderer> m_Renderer;

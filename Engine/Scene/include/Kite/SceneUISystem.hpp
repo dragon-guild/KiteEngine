@@ -114,7 +114,8 @@ namespace Kite {
             float dpiScale = 1.0f,
             bool isRuntimeView = true,
             bool allowHotReload = false,
-            std::string_view renderTargetFilter = ""
+            std::string_view renderTargetFilter = "",
+            float timeSeconds = 0.0f
         );
     };
 

@@ -221,7 +221,8 @@ namespace Kite {
                 return true;
             }
             const std::string kindLabel = (dep.Kind == UIDependencyKind::Font) ? "Font"
-                : (dep.Kind == UIDependencyKind::Image ? "Image" : "CanvasTemplate");
+                : (dep.Kind == UIDependencyKind::Image ? "Image"
+                : (dep.Kind == UIDependencyKind::Material ? "Material" : "CanvasTemplate"));
             const std::string msg = ownerLabel + ": missing " + (dep.Required ? "required " : "optional ") +
                 kindLabel + " dependency '" + dep.AssetRef + "' (node UID " + std::to_string(dep.OwnerNodeUID) + ")";
             if (outDiagnostics) {
@@ -526,7 +527,8 @@ namespace Kite {
         float dpiScale,
         bool isRuntimeView,
         bool allowHotReload,
-        std::string_view renderTargetFilter
+        std::string_view renderTargetFilter,
+        float timeSeconds
     ) {
         if (viewportSize.x <= 0.0f || viewportSize.y <= 0.0f) return false;
 
@@ -534,9 +536,17 @@ namespace Kite {
             scene, viewportSize, { 0.0f, 0.0f }, dpiScale, isRuntimeView, allowHotReload, renderTargetFilter);
         if (canvases.empty()) return false;
 
+        float effectiveTime = timeSeconds;
+        if (effectiveTime == 0.0f) {
+            if (const auto* val = scene.GetUIDataContext().Get("Engine.Time")) {
+                if (const auto* f = std::get_if<float>(val)) effectiveTime = *f;
+            }
+        }
+
         canvas.Init();
         const glm::vec2 physicalExtent = viewportSize * ((dpiScale > 0.0f) ? dpiScale : 1.0f);
         canvas.BeginCanvas(physicalExtent, 1.0f);
+        canvas.SetTimeSeconds(effectiveTime);
 
         bool renderedAny = false;
         for (auto& entry : canvases) {
