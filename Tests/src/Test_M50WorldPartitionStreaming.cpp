@@ -679,6 +679,119 @@ void Traversal() {
           scene.GetRegistry().view<IDComponent>().empty(), "final inventory");
     std::cout << "M50-24 traversals=2 delayed coverage, teleport rollback, receipts=" << releases << " PASS\n";
 }
+
+void MultiSubsystemAndMigration() {
+    // Gate 04/05: 5 subsystem receipts (physics, nav, audio, script, plugin) under multi-source
+    // eviction, mid-activation failure, and boundary-crossing safety deadline.
+    struct SubsystemLedger {
+        int Active = 0;
+        int Released = 0;
+    };
+    std::array<SubsystemLedger, 5> ledgers{}; // 0=physics,1=nav,2=audio,3=script,4=plugin
+    int failAtSubsystem = -1;
+    bool renderReady = true;
+    Scene scene;
+    auto& stream = WorldStream::Attach(scene);
+    auto world = Fixture(2);
+    world.Cells[0].ExpandedBytes = 16000;
+    world.Cells[1].ExpandedBytes = 16000;
+    WorldLimits limits;
+    limits.MutationMicros = 500000;
+    WorldServices services;
+    services.Dispatch = [](auto f) { f(); };
+    services.Read = [](const auto& c, auto, auto) {
+        return WorldRead{{}, "Entities:\n  - Entity: " + std::to_string(500 + c.Key.Tile.X) + "\n"};
+    };
+    services.Prepare = [&](auto, auto, Entity, WorldRelease& release) {
+        int acquired = 0;
+        std::vector<WorldRelease> cleanups;
+        for (int s = 0; s < 5; ++s) {
+            if (s == failAtSubsystem) {
+                for (int r = acquired - 1; r >= 0; --r) cleanups[size_t(r)]();
+                return false;
+            }
+            ++ledgers[size_t(s)].Active;
+            cleanups.push_back([&ledgers, s] {
+                --ledgers[size_t(s)].Active;
+                ++ledgers[size_t(s)].Released;
+            });
+            ++acquired;
+        }
+        release = [cleanups = std::move(cleanups)]() mutable {
+            for (auto it = cleanups.rbegin(); it != cleanups.rend(); ++it) (*it)();
+        };
+        return true;
+    };
+    services.RenderReady = [&](auto k, auto) { return k == Key(0) || renderReady; };
+    Check(stream.Open(world, services, limits), "multi-subsystem open");
+    std::array twoSources{WorldSource{1, {0,0,0}}, WorldSource{2, {256,0,0}}};
+    stream.Pump(twoSources);
+    stream.Pump(twoSources);
+    Check(stream.Ready(Key(0)) && stream.Ready(Key(1)), "both cells resident with 5 subsystems");
+    for (int s = 0; s < 5; ++s) Check(ledgers[size_t(s)].Active == 2, "5 subsystems active per cell");
+
+    // Evict one source; cell 1 stays resident, cell 0 releases all 5 subsystems in reverse order.
+    std::array oneSource{WorldSource{2, {256,0,0}}};
+    stream.Pump(oneSource);
+    Check(!stream.Ready(Key(0)) && stream.Ready(Key(1)), "multi-source partial eviction");
+    for (int s = 0; s < 5; ++s) Check(ledgers[size_t(s)].Active == 1 && ledgers[size_t(s)].Released == 1, "subsystem release on eviction");
+
+    // Fail script subsystem (#3) when cell 0 re-activates; physics/nav/audio must roll back immediately.
+    failAtSubsystem = 3;
+    stream.Pump(twoSources);
+    stream.Pump(twoSources);
+    Check(stream.Status(Key(0)).Failure == WorldFailure::Registration && !stream.Ready(Key(0)), "script failure quarantined");
+    for (int s = 0; s < 5; ++s) Check(ledgers[size_t(s)].Active == 1, "zero leaked subsystem handles after rollback");
+    failAtSubsystem = -1;
+
+    // Boundary-crossing vehicle safety deadline: delayed render keeps active cell support and fails cleanly on deadline.
+    Check(stream.Open(world, services, limits), "boundary reopen");
+    for (int s = 0; s < 5; ++s) ledgers[size_t(s)] = {};
+    auto veh = stream.SetSource({77, {0,0,0}});
+    stream.FixedTick();
+    stream.FixedTick();
+    Check(stream.Ready(Key(0)), "vehicle initial cell ready");
+    renderReady = false;
+    auto crossing = stream.RequestDestination(Key(1), 3);
+    for (int i = 0; i < 4; ++i) stream.FixedTick();
+    Check(stream.Poll(crossing) == DestinationState::Failed && stream.Ready(Key(0)) && !stream.Ready(Key(1)),
+          "boundary crossing deadline keeps origin support");
+    stream.Release(crossing);
+    renderReady = true;
+    auto retryCross = stream.RequestDestination(Key(1), 8);
+    for (int i = 0; i < 4; ++i) stream.FixedTick();
+    Check(stream.Poll(retryCross) == DestinationState::Ready, "boundary crossing succeeds once ready");
+    stream.SetSource({77, {256,0,0}});
+    stream.Release(retryCross);
+    stream.FixedTick();
+    stream.Release(veh);
+    stream.Stop();
+    for (int s = 0; s < 5; ++s) Check(ledgers[size_t(s)].Active == 0 && ledgers[size_t(s)].Released > 0, "clean plugin/subsystem unload");
+
+    // Gate 06/07: world revision migration check & mandatory dependency closure check.
+    WorldBuild built;
+    std::string error;
+    const auto withRequired = Header() + Record(10, 0) +
+        "    KitePlugin_746573742f526571:\n      Schema: 1\n      Required: true\n      EntityReferences: false\n      Payload: 09\n" +
+        Record(20, 256);
+    Check(!WorldPartitionBuilder::Build(withRequired, built, error), "missing mandatory plugin must fail build");
+    Check(WorldPartitionBuilder::Build(withRequired, built, error,
+          [](std::string_view p) { return p == "test/Req"; }), "available mandatory plugin passes build");
+    const auto dir = std::filesystem::temp_directory_path() / ("kite-m50-mig-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(dir);
+    auto savePath = dir / "mig.kws";
+    Check(stream.Open(world, services, limits), "migration save open");
+    stream.Pump(oneSource);
+    stream.Pump(oneSource);
+    Check(stream.Save(savePath, error), "save rev 17");
+    auto newer = world;
+    newer.Revision = 99;
+    Check(stream.Open(newer, services, limits) && !stream.Restore(savePath, error), "rev mismatch refused");
+    stream.Stop();
+    std::filesystem::remove_all(dir);
+    std::cout << "M50-GATE04..07 5-subsystem receipts, rollback, boundary deadline, plugin closure & rev migration PASS\n";
+}
 }
 
 int main() {
@@ -696,6 +809,7 @@ int main() {
         Builder();
         CookedRecovery();
         Traversal();
+        MultiSubsystemAndMigration();
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "[M50] FAIL " << e.what() << '\n';

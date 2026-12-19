@@ -498,6 +498,92 @@ namespace {
                 stats.InstancesRetained == 2, "Mutually exclusive counters");
         std::cout << "[M50-05] PASS WPO, scaled motion, spline, M51 displacement, unique input=6 broad=1 distance=1 size=1 frustum=1 retained=2\n";
     }
+
+    void TestLegacyOptOutAndAuxViewParity() {
+        Scene legacy;
+        for (uint32_t i = 1; i <= 128; ++i) {
+            auto e = legacy.CreateEntityWithUUID(UUID(i));
+            e.GetComponent<TransformComponent>().SetTranslationD({ double(i % 16) * 4.0, 0.0, double(i / 16) * 4.0 });
+            e.AddComponent<MeshInstance3D>().AssetPath = "builtin:cube";
+        }
+        SceneRenderSettings optOutSettings, m50Settings;
+        m50Settings.EnableSpatialGridExtraction = true;
+        m50Settings.EnableSmallFeatureInstanceCull = true;
+        PerspectiveCamera mainCam(60.0f, 16.0f / 9.0f, 0.1f, 500.0f);
+        mainCam.SetViewMatrix(glm::lookAt(glm::vec3(28.0f, 12.0f, 60.0f), glm::vec3(28.0f, 0.0f, 16.0f), glm::vec3(0.0f, 1.0f, 0.0f)),
+                              glm::vec3(28.0f, 12.0f, 60.0f));
+        SceneExtractionOptions optOutOpts, m50Opts;
+        optOutOpts.Settings = &optOutSettings;
+        optOutOpts.CameraOverride = &mainCam;
+        m50Opts.Settings = &m50Settings;
+        m50Opts.CameraOverride = &mainCam;
+        RenderWorld wOff, wOn;
+        ExtractRenderWorldInto(legacy, wOff, optOutOpts);
+        ExtractRenderWorldInto(legacy, wOn, m50Opts);
+        Require(!wOff.MeshExtraction.UsedGrid && !wOn.MeshExtraction.UsedGrid &&
+                wOff.MeshExtraction.RequestedMask == 0u && wOn.MeshExtraction.RequestedMask != 0u &&
+                wOff.Meshes.size() == wOn.Meshes.size() && wOff.Meshes.size() == 128,
+                "Legacy scene below threshold stays identical with opt-in enabled");
+        for (size_t i = 0; i < wOff.Meshes.size(); ++i) {
+            Require(wOff.Meshes[i].StableUUID == wOn.Meshes[i].StableUUID &&
+                    wOff.Meshes[i].CandidateViewMask == UINT32_MAX &&
+                    (wOn.Meshes[i].CandidateViewMask & wOn.MeshExtraction.RequestedMask) == wOn.Meshes[i].CandidateViewMask &&
+                    wOn.Meshes[i].CandidateViewMask != 0u &&
+                    wOff.Meshes[i].WorldTransform == wOn.Meshes[i].WorldTransform,
+                    "Legacy opt-out vs M50-enabled mismatch");
+        }
+
+        // Explicit non-axis-aligned perspective/ortho shadow, probe, and auxiliary views above grid threshold.
+        Scene large;
+        for (uint32_t i = 1; i <= 4200; ++i) {
+            auto e = large.CreateEntityWithUUID(UUID(i));
+            const double x = double(int(i % 70) - 35) * 6.0;
+            const double z = double(int(i / 70) - 30) * 6.0;
+            e.GetComponent<TransformComponent>().SetTranslationD({ x, double((i % 5) * 2.0), z });
+            e.AddComponent<MeshInstance3D>().AssetPath = "builtin:cube";
+        }
+        PerspectiveCamera shadowCam;
+        shadowCam.SetOrthographic(80.0f, 1.0f, 0.1f, 300.0f);
+        shadowCam.SetViewMatrix(glm::lookAt(glm::vec3(-60.0f, 45.0f, -40.0f), glm::vec3(0.0f, 4.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f)),
+                                glm::vec3(-60.0f, 45.0f, -40.0f));
+        PerspectiveCamera probeCam(90.0f, 1.0f, 0.1f, 120.0f);
+        probeCam.SetViewMatrix(glm::lookAt(glm::vec3(40.0f, 12.0f, 30.0f), glm::vec3(0.0f, 4.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f)),
+                               glm::vec3(40.0f, 12.0f, 30.0f));
+        PerspectiveCamera auxCam(55.0f, 16.0f / 9.0f, 0.5f, 150.0f);
+        auxCam.SetViewMatrix(glm::lookAt(glm::vec3(0.0f, 15.0f, -80.0f), glm::vec3(0.0f, 4.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f)),
+                             glm::vec3(0.0f, 15.0f, -80.0f));
+
+        const std::array auxViews{
+            SpatialView::FromClipZO(MeshView::Main, glm::dmat4(mainCam.MakeRelativeToOrigin(mainCam.GetPositionD()).GetViewProjectionMatrixZO()), mainCam.GetPositionD()),
+            SpatialView::FromClipZO(MeshView::Shadow, glm::dmat4(shadowCam.MakeRelativeToOrigin(shadowCam.GetPositionD()).GetViewProjectionMatrixZO()), shadowCam.GetPositionD()),
+            SpatialView::FromClipZO(MeshView::Probe, glm::dmat4(probeCam.MakeRelativeToOrigin(probeCam.GetPositionD()).GetViewProjectionMatrixZO()), probeCam.GetPositionD()),
+            SpatialView::FromClipZO(MeshView::Reflection, glm::dmat4(auxCam.MakeRelativeToOrigin(auxCam.GetPositionD()).GetViewProjectionMatrixZO()), auxCam.GetPositionD()),
+        };
+        SceneExtractionOptions gridOpts;
+        gridOpts.Settings = &m50Settings;
+        gridOpts.MeshViews = auxViews;
+        gridOpts.ViewOriginOverrideD = mainCam.GetPositionD();
+        RenderWorld refWorld, gridWorld;
+        gridOpts.ForceMeshReferenceScan = true;
+        ExtractRenderWorldInto(large, refWorld, gridOpts);
+        gridOpts.ForceMeshReferenceScan = false;
+        ExtractRenderWorldInto(large, gridWorld, gridOpts);
+        Require(gridWorld.MeshExtraction.UsedGrid && !gridWorld.MeshExtraction.ScratchFallback,
+                "Auxiliary view parity test must execute spatial grid");
+        Require(gridWorld.Meshes.size() == refWorld.Meshes.size(), "Auxiliary view candidate count mismatch");
+        uint32_t shadowCount = 0, probeCount = 0, auxCount = 0;
+        for (size_t i = 0; i < gridWorld.Meshes.size(); ++i) {
+            Require(gridWorld.Meshes[i].StableUUID == refWorld.Meshes[i].StableUUID &&
+                    gridWorld.Meshes[i].CandidateViewMask == refWorld.Meshes[i].CandidateViewMask,
+                    "Auxiliary view per-entity ID/mask mismatch");
+            shadowCount += (gridWorld.Meshes[i].CandidateViewMask & MeshView::Shadow) != 0u;
+            probeCount += (gridWorld.Meshes[i].CandidateViewMask & MeshView::Probe) != 0u;
+            auxCount += (gridWorld.Meshes[i].CandidateViewMask & MeshView::Reflection) != 0u;
+        }
+        Require(shadowCount > 0u && probeCount > 0u && auxCount > 0u, "Auxiliary views must select non-empty sets");
+        std::cout << "[M50-05B] PASS opt-out parity (128) and rotated aux views shadow=" << shadowCount
+                  << " probe=" << probeCount << " aux=" << auxCount << '\n';
+    }
 }
 
 void RunM50Scale(std::string_view layout);
@@ -522,6 +608,7 @@ int main(int argc, char** argv) {
             TestCandidateUnion();
             TestProjectedBounds();
             TestConservativeDeformation();
+            TestLegacyOptOutAndAuxViewParity();
         }
     } catch (const std::exception& e) {
         std::cerr << "[M50] FAIL " << e.what() << '\n';

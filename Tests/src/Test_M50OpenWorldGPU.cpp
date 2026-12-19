@@ -15,6 +15,9 @@
 #include <Kite/RHI/RHIShader.hpp>
 #include "Test_MinimalRenderSettings.hpp"
 #include "Test_M50Readback.hpp"
+#include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -128,7 +131,7 @@ namespace {
         std::cout << "M50-27 streamed forward, reverse, edited group and layer eviction PASS\n";
     }
 
-    void Compare(const HLODBakeRequest& req, const HLODBakeResult& product) {
+    void Compare(const HLODBakeRequest& req, const HLODBakeResult& product, std::string_view backend = {}) {
         auto& device = RHIDevice::Get();
         RHISceneRenderer renderer;
         Require(renderer.Init(device,false),"renderer init");
@@ -198,6 +201,31 @@ namespace {
         Require(total > 90000 && total < 125000 && iou >= 0.98 && mae <= 0.05 &&
                 full[540*width+840] != full[540*width+1080] &&
                 p.ErrorMeters * req.FocalPixels / req.SwitchMeters <= 2, "proxy image gates");
+        if (!backend.empty()) {
+            const auto dir = std::filesystem::temp_directory_path();
+            const auto selfPath = dir / ("kite_m50_proxy_" + std::string(backend) + ".rgba");
+            const auto peerName = (backend == "Vulkan") ? "D3D12" : "Vulkan";
+            const auto peerPath = dir / ("kite_m50_proxy_" + std::string(peerName) + ".rgba");
+            {
+                std::ofstream out(selfPath, std::ios::binary);
+                out.write(reinterpret_cast<const char*>(low.data()), std::streamsize(low.size() * sizeof(uint32_t)));
+            }
+            if (std::filesystem::exists(peerPath) && std::filesystem::file_size(peerPath) == low.size() * sizeof(uint32_t)) {
+                std::vector<uint32_t> peer(low.size());
+                std::ifstream in(peerPath, std::ios::binary);
+                in.read(reinterpret_cast<char*>(peer.data()), std::streamsize(peer.size() * sizeof(uint32_t)));
+                double sqErr = 0.0;
+                for (size_t i = 0; i < low.size(); ++i) {
+                    for (int shift : {0, 8, 16}) {
+                        const double d = (double((low[i] >> shift) & 255) - double((peer[i] >> shift) & 255)) / 255.0;
+                        sqErr += d * d;
+                    }
+                }
+                const double psnr = sqErr > 0.0 ? (-10.0 * std::log10(sqErr / (3.0 * double(low.size())))) : 120.0;
+                std::cout << "M50-26 cross-API PSNR (" << backend << " vs " << peerName << ")=" << psnr << " dB\n";
+                Require(psnr >= 45.0, "cross-API proxy PSNR below 45 dB");
+            }
+        }
     }
 }
 
@@ -220,7 +248,7 @@ void CheckProxyGPU(std::string_view backend, const HLODBakeRequest& request, con
         } cleanup;
         Require(RHIShaderCompiler::Get().Init(), "compiler init");
         const auto errors = GetRHIValidationErrorCount();
-        Compare(request,product);
+        Compare(request,product,backend);
         StreamedHandoff();
         Require(errors == GetRHIValidationErrorCount(),"RHI validation error");
         std::cout << "M50-26 " << backend << " PASS\n";
