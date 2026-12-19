@@ -224,12 +224,23 @@ namespace Kite::Passes {
         MeshCullStats MeshCulling;
     };
 
+    struct SurfaceNormalBatch {
+        uint32_t Count = 0;
+        RHI::RHIBuffer* InstanceCB = nullptr; // Non-null when Count > 1 ("SurfNormBatch_*")
+        std::shared_ptr<const RHI::RHIMeshView> Mesh;
+        uint32_t LODIndex = 0;
+        uint32_t DrawResourceIndex = 0;
+        Kite::CullMode CullMode = Kite::CullMode::None;
+        RHI::RHIObjectPushConstants PushConsts{};
+    };
+
     struct SceneDrawList {
         std::vector<DrawItem> OpaqueQueue;
         std::vector<DrawItem> TransparentQueue;
         std::vector<DrawItem> DDGIOpaqueCulledQueue;
         std::vector<CulledMaterialRecord> CulledMaterialRecords;
         std::vector<OpaqueBatch> OpaqueBatches;
+        std::vector<SurfaceNormalBatch> SurfaceNormalBatches;
         DrawBatchTelemetry Stats{};
     };
 

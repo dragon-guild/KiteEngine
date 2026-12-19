@@ -570,7 +570,74 @@ namespace Kite::Passes {
         recorder.Reset(&context);
         switch (f.Mode) {
             case GeometrySurfaceMode::SurfaceNormals:
-                if (f.FrameState && !f.FrameState->OpaqueBatchesPrepared && f.FrameState->DrawListBuilder && context.View) {
+                if (f.FrameState) {
+                    f.FrameState->DrawList.SurfaceNormalBatches.clear();
+                }
+                if (f.FrameState && !f.SkipVisibilityBufferItems && f.FrameState->DeferOpaqueBatchPrep && context.View) {
+                    // Build index-independent instanced batches for SurfaceNormalPrepass so VisBufferDAGSelect
+                    // can freely re-sort OpaqueQueue and rebuild OpaqueBatches without wiping normal batching.
+                    SceneDrawListBuilder::SortOpaqueQueue(f.FrameState->DrawList);
+                    auto& queue = f.FrameState->DrawList.OpaqueQueue;
+                    auto& outBatches = f.FrameState->DrawList.SurfaceNormalBatches;
+                    const size_t total = queue.size();
+                    uint32_t batchSlot = 0u;
+                    auto canBatchNormal = [](const DrawItem& a, const DrawItem& b, uint32_t count) {
+                        if (count >= MaxInstancedBatchCount) return false;
+                        if (a.IsSkinned || b.IsSkinned || a.UseCustomShader || b.UseCustomShader) return false;
+                        if (!a.DepthWrite || !b.DepthWrite) return false;
+                        if (!a.Mesh || !b.Mesh || !a.Mesh->IsValid() || !b.Mesh->IsValid()) return false;
+                        if (a.Mesh->GetVertexHandle() != b.Mesh->GetVertexHandle() ||
+                            a.Mesh->GetIndexHandle() != b.Mesh->GetIndexHandle()) return false;
+                        if (a.LODIndex != b.LODIndex || a.CullMode != b.CullMode ||
+                            a.DrawResourceIndex != b.DrawResourceIndex || a.SubmeshIndex != b.SubmeshIndex) return false;
+                        if (std::abs(a.LODDitherParams.x) > 0.5f || std::abs(b.LODDitherParams.x) > 0.5f) return false;
+                        return a.SubsurfaceObjectKey == 0.0f && b.SubsurfaceObjectKey == 0.0f;
+                    };
+                    size_t idx = 0u;
+                    while (idx < total) {
+                        const auto& first = queue[idx];
+                        if (!first.DepthWrite || first.IsSkinned || first.UseCustomShader ||
+                            !first.Mesh || !first.Mesh->IsValid()) {
+                            ++idx;
+                            continue;
+                        }
+                        size_t end = idx + 1u;
+                        while (end < total && canBatchNormal(first, queue[end], static_cast<uint32_t>(end - idx))) {
+                            ++end;
+                        }
+                        const uint32_t count = static_cast<uint32_t>(end - idx);
+                        if (count > 1u) {
+                            RHI::RHIBuffer* cb = context.View->PreparePassUniform(
+                                "SurfNormBatch_" + std::to_string(batchSlot++), sizeof(RHIBatchInstanceConstants));
+                            if (!cb) return RenderPassResult::Failed("GeometrySurfacePass: SurfaceNormal batch CB failed");
+                            RHIBatchInstanceConstants data{};
+                            data.BatchInfo.x = count;
+                            for (uint32_t inst = 0u; inst < count; ++inst) {
+                                data.Models[inst] = queue[idx + inst].PushConsts.Model;
+                            }
+                            if (!cb->UpdateData(&data, sizeof(data))) {
+                                return RenderPassResult::Failed("GeometrySurfacePass: SurfaceNormal batch upload failed");
+                            }
+                            outBatches.push_back({count, cb, first.Mesh, first.LODIndex, first.DrawResourceIndex, first.CullMode, first.PushConsts});
+                        } else {
+                            outBatches.push_back({1u, nullptr, first.Mesh, first.LODIndex, first.DrawResourceIndex, first.CullMode, first.PushConsts});
+                        }
+                        idx = end;
+                    }
+                    // Keep SurfaceNormalBatches only when every drawable item in the queue was captured.
+                    bool capturedAll = true;
+                    for (const auto& item : queue) {
+                        if (item.DepthWrite && (item.IsSkinned || item.UseCustomShader)) {
+                            capturedAll = false;
+                            break;
+                        }
+                    }
+                    if (!capturedAll) {
+                        outBatches.clear();
+                    }
+                }
+                if (f.FrameState && f.FrameState->DrawList.SurfaceNormalBatches.empty() &&
+                    !f.FrameState->OpaqueBatchesPrepared && f.FrameState->DrawListBuilder && context.View) {
                     SceneDrawListBuilder::SortOpaqueQueue(f.FrameState->DrawList);
                     if (!f.FrameState->DrawListBuilder->PrepareOpaqueBatches(*context.View, f.FrameState->DrawList)) {
                         return RenderPassResult::Failed("GeometrySurfacePass: opaque batch preparation failed");

@@ -332,11 +332,25 @@ namespace Kite {
         std::vector<std::shared_ptr<const RHI::RHISkinnedMeshView>> retainedSkinned;
         std::vector<std::shared_ptr<const RHI::RHIMaterial>> retainedMaterials;
         std::vector<RHI::RHIResourceLease> retainedArenaLeases;
-        retainedMeshes.reserve(world.Meshes.size());
+        retainedMeshes.reserve(world.MeshTable.size() + world.InstancedBatches.size());
         retainedSkinned.reserve(world.Skins.size());
-        retainedMaterials.reserve(world.Meshes.size() + world.Skins.size());
+        retainedMaterials.reserve(world.MaterialTable.size() + world.Skins.size() + world.InstancedBatches.size());
         bool arenaAdmittedAny = false;
         bool deformedArenaUsed = false;
+
+        struct CachedMeshEntry {
+            bool Seen = false;
+            ArenaGeometryHandle ArenaGeo{};
+        };
+        struct CachedMatEntry {
+            bool Seen = false;
+            SurfaceType Surf = SurfaceType::Opaque;
+            CullMode Cull = CullMode::None;
+            uint64_t MatGen64 = 0ull;
+            uint32_t MatGen = 0u;
+        };
+        std::vector<CachedMeshEntry> meshTableCache(world.MeshTable.size());
+        std::vector<CachedMatEntry> matTableCache(world.MaterialTable.size());
 
         size_t instCursor = 0u;
         auto ensureCapacityForIndex = [&](size_t idx) {
@@ -360,7 +374,23 @@ namespace Kite {
             CullMode cull = CullMode::None;
             uint32_t matGen = 0u;
             uint64_t matGen64 = 0ull;
-            if (matRec.RHIMaterialAsset) {
+            if (meshInst.MaterialIndex < matTableCache.size()) {
+                auto& mc = matTableCache[meshInst.MaterialIndex];
+                if (!mc.Seen) {
+                    mc.Seen = true;
+                    if (const auto& rhiMat = matRec.RHIMaterialAsset) {
+                        mc.Surf = rhiMat->GetSurfaceType();
+                        mc.Cull = rhiMat->GetDesc().CullMode;
+                        mc.MatGen64 = MaterialResolver::ComputeGeneration(*rhiMat);
+                        mc.MatGen = static_cast<uint32_t>(mc.MatGen64 ^ (mc.MatGen64 >> 32u));
+                        retainedMaterials.push_back(rhiMat);
+                    }
+                }
+                surf = mc.Surf;
+                cull = mc.Cull;
+                matGen64 = mc.MatGen64;
+                matGen = mc.MatGen;
+            } else if (matRec.RHIMaterialAsset) {
                 const auto& rhiMat = matRec.RHIMaterialAsset;
                 surf = rhiMat->GetSurfaceType();
                 cull = rhiMat->GetDesc().CullMode;
@@ -369,14 +399,27 @@ namespace Kite {
                 retainedMaterials.push_back(rhiMat);
             }
 
+            const uint8_t lodCount = static_cast<uint8_t>(std::min<uint32_t>(nativeView->GetLODCount(), 255u));
             uint8_t selectedLOD = 0u;
-            if (viewCtx) {
+            if (viewCtx && lodCount > 1u) {
                 if (const auto sel = viewCtx->FindLastLODSelection(meshInst.EntityID, meshInst.StableUUID); sel.has_value()) {
                     selectedLOD = static_cast<uint8_t>(std::min<uint32_t>(sel->PrimaryLOD, 255u));
                 }
             }
 
-            const ArenaGeometryHandle geo = arena ? arena->AdmitMeshView(nativeView, uploadCmd) : ArenaGeometryHandle{};
+            ArenaGeometryHandle geo{};
+            if (meshInst.MeshIndex < meshTableCache.size()) {
+                auto& mec = meshTableCache[meshInst.MeshIndex];
+                if (!mec.Seen) {
+                    mec.Seen = true;
+                    mec.ArenaGeo = arena ? arena->AdmitMeshView(nativeView, uploadCmd) : ArenaGeometryHandle{};
+                    retainedMeshes.push_back(nativeView);
+                }
+                geo = mec.ArenaGeo;
+            } else {
+                geo = arena ? arena->AdmitMeshView(nativeView, uploadCmd) : ArenaGeometryHandle{};
+                retainedMeshes.push_back(nativeView);
+            }
             if (geo.Valid) {
                 vs.WorldArena[meshIdx] = geo;
                 arenaAdmittedAny = true;
@@ -394,7 +437,6 @@ namespace Kite {
             std::memcpy(&maxWPOBits, &totalOffsetExtent, sizeof(maxWPOBits));
             const uint64_t geomGen64 = nativeView->GetGeometryGeneration();
             const uint32_t geomGen = static_cast<uint32_t>(geomGen64 & 0xFFFFFFFFull);
-            const uint8_t lodCount = static_cast<uint8_t>(std::min<uint32_t>(nativeView->GetLODCount(), 255u));
             const uint32_t packedSurfCull = PackLODSurfaceCull(lodCount, selectedLOD, surf, cull);
             const uintptr_t vertexBufNative = reinterpret_cast<uintptr_t>(nativeView->GetVertexBufferNative());
             const uintptr_t indexBufNative = reinterpret_cast<uintptr_t>(nativeView->GetIndexBufferNative());
@@ -569,7 +611,6 @@ namespace Kite {
             }
 
             vs.WorldToInst[meshIdx] = static_cast<uint32_t>(slotOut);
-            retainedMeshes.push_back(nativeView);
             ++staticCursor;
         }
         vs.StaticMeta.resize(staticCursor);

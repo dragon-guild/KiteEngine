@@ -363,6 +363,7 @@ namespace Kite::Passes {
         outList.DDGIOpaqueCulledQueue.clear();
         outList.CulledMaterialRecords.clear();
         outList.OpaqueBatches.clear();
+        outList.SurfaceNormalBatches.clear();
         outList.Stats = {};
         auto& meshStats = outList.Stats.MeshCulling;
         meshStats = BeginMeshCullStats(world);
@@ -881,8 +882,17 @@ namespace Kite::Passes {
             item.RenderQueue = item.Surface.RenderQueue;
             item.SortPriority = item.Surface.SortPriority;
             item.RenderAfterDOF = IsTranslucentSurfaceType(item.SurfaceType) && item.Surface.RenderAfterDOF;
+            if (!item.UseCustomShader &&
+                !item.Surface.SubsurfaceEnabled &&
+                item.Surface.ShadingModelUE != MaterialShadingModel::SubsurfaceProfile &&
+                item.Surface.SubsurfaceProfileIndex == 0u) {
+                item.SubsurfaceObjectKey = 0.0f;
+            }
             return true;
         };
+
+        outList.OpaqueQueue.reserve(world.Meshes.size() + world.Skins.size());
+        outList.CulledMaterialRecords.reserve(world.Meshes.size());
 
         for (size_t meshIdx = 0u; meshIdx < world.Meshes.size(); ++meshIdx) {
             const auto& meshInst = world.Meshes[meshIdx];

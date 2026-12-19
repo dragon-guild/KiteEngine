@@ -547,14 +547,26 @@ namespace Kite::Passes {
             return false;
         }
         std::unordered_set<const void*> declaredReadSets;
+        std::unordered_set<const void*> declaredMeshes;
+        const void* lastMesh = nullptr;
         for (const auto& item : drawList.OpaqueQueue) {
             if (skipVisibilityBufferItems && item.HandledByVisibilityBuffer) {
                 continue;
             }
             if (item.IsSkinned) {
-                if (!item.SkinnedMesh || !SceneDrawListBuilder::DeclareSkinnedMesh(graph, device, passName, *item.SkinnedMesh)) return false;
+                if (!item.SkinnedMesh) return false;
+                const void* mp = item.SkinnedMesh.get();
+                if (mp != lastMesh && declaredMeshes.insert(mp).second) {
+                    if (!SceneDrawListBuilder::DeclareSkinnedMesh(graph, device, passName, *item.SkinnedMesh)) return false;
+                    lastMesh = mp;
+                }
             } else {
-                if (!item.Mesh || !SceneDrawListBuilder::DeclareMesh(graph, device, passName, *item.Mesh)) return false;
+                if (!item.Mesh) return false;
+                const void* mp = item.Mesh.get();
+                if (mp != lastMesh && declaredMeshes.insert(mp).second) {
+                    if (!SceneDrawListBuilder::DeclareMesh(graph, device, passName, *item.Mesh)) return false;
+                    lastMesh = mp;
+                }
             }
             const bool customNormalCapable = item.UseCustomShader && item.CustomGeneration &&
                 (item.UseBindlessMaterialGraph ? item.CustomGeneration->HasBindlessNormalPass : item.CustomGeneration->HasNormalPass);
@@ -580,11 +592,18 @@ namespace Kite::Passes {
                 }
             } else if (!item.UseCustomShader) {
                 if (const auto* matRes = builder.GetMaterialDraw(item.DrawResourceIndex)) {
-                    if (!graph.DeclareRead(passName, matRes->Constants.GetCBV()) ||
+                    nri::Descriptor* cbv = matRes->Constants.GetCBV();
+                    if ((cbv && declaredReadSets.insert(cbv).second && !graph.DeclareRead(passName, cbv)) ||
                         (declaredReadSets.insert(matRes->Set).second && !graph.DeclareRead(passName, matRes->Set))) {
                         return false;
                     }
                 }
+            }
+        }
+        for (const auto& nb : drawList.SurfaceNormalBatches) {
+            if (nb.InstanceCB && declaredReadSets.insert(nb.InstanceCB).second &&
+                !graph.DeclareRead(passName, nb.InstanceCB->GetCBV())) {
+                return false;
             }
         }
         return SceneDrawListBuilder::DeclareOpaqueBatches(graph, passName, drawList);
@@ -874,7 +893,52 @@ namespace Kite::Passes {
             return true;
         };
 
-        if (!i.DrawList->OpaqueBatches.empty()) {
+        if (!i.SkipVisibilityBufferItems && !i.DrawList->SurfaceNormalBatches.empty()) {
+            for (const auto& nb : i.DrawList->SurfaceNormalBatches) {
+                if (nb.Count == 0u || !nb.Mesh || !nb.Mesh->IsValid()) continue;
+                if (!ensureForwardLayoutAndGlobals()) {
+                    recorder.EndRendering();
+                    return false;
+                }
+                auto* itemNormalPipeline = GetOrCreateSurfaceNormalPipeline(
+                    normalFormat, i.DepthFormat, i.UseGTAO, nb.CullMode, i.ReverseWinding, false);
+                if (!itemNormalPipeline) {
+                    recorder.EndRendering();
+                    return false;
+                }
+                if (boundPipeline != itemNormalPipeline) {
+                    commands.SetPipeline(itemNormalPipeline);
+                    boundPipeline = itemNormalPipeline;
+                }
+                if (const auto* matRes = i.Builder->GetMaterialDraw(nb.DrawResourceIndex)) {
+                    if (boundMatCBV != matRes->Constants.GetCBV()) {
+                        commands.SetRootDescriptor(2, matRes->Constants.GetCBV());
+                        boundMatCBV = matRes->Constants.GetCBV();
+                    }
+                    if (boundMatSet != matRes->Set) {
+                        if (!recorder.BindDescriptor(0, matRes->Set, nri::BindPoint::GRAPHICS)) {
+                            recorder.EndRendering();
+                            return false;
+                        }
+                        boundMatSet = matRes->Set;
+                    }
+                }
+                nri::Descriptor* targetInstCBV = (nb.Count > 1u && nb.InstanceCB) ? nb.InstanceCB->GetCBV() : i.DefaultInstanceCBV;
+                if (targetInstCBV && (boundInstanceCBV != targetInstCBV || boundInstanceCBOffset != 0)) {
+                    commands.SetRootDescriptor(8, targetInstCBV, 0);
+                    boundInstanceCBV = targetInstCBV;
+                    boundInstanceCBOffset = 0;
+                }
+                commands.SetRootConstants(0, &nb.PushConsts, sizeof(nb.PushConsts));
+                if (boundMesh != nb.Mesh.get()) {
+                    nb.Mesh->Bind(commands);
+                    boundMesh = nb.Mesh.get();
+                    boundSkinnedMesh = nullptr;
+                }
+                nb.Mesh->DrawLOD(commands, nb.LODIndex, nb.Count);
+                i.DrawCallCount += static_cast<uint32_t>(nb.Mesh->GetSubmeshCount());
+            }
+        } else if (!i.DrawList->OpaqueBatches.empty()) {
             for (const auto& batch : i.DrawList->OpaqueBatches) {
                 if (batch.Count == 0) continue;
                 uint32_t unhandledCount = 0u;

@@ -7,8 +7,43 @@ namespace Kite::Passes {
     using namespace Kite::Passes::Detail;
 
 
+    namespace {
+        template<class Compare>
+        void IndexSortDrawQueue(std::vector<DrawItem>& queue, Compare&& cmp) {
+            const size_t n = queue.size();
+            if (n <= 1u) return;
+            // Fast path: check if already sorted before allocating index array.
+            bool sorted = true;
+            for (size_t i = 1u; i < n; ++i) {
+                if (cmp(queue[i], queue[i - 1u])) {
+                    sorted = false;
+                    break;
+                }
+            }
+            if (sorted) return;
+            std::vector<uint32_t> order(n);
+            for (size_t i = 0u; i < n; ++i) order[i] = static_cast<uint32_t>(i);
+            std::sort(order.begin(), order.end(), [&](uint32_t ia, uint32_t ib) {
+                return cmp(queue[ia], queue[ib]);
+            });
+            for (size_t i = 0u; i < n; ++i) {
+                if (order[i] == static_cast<uint32_t>(i)) continue;
+                DrawItem tmp = std::move(queue[i]);
+                size_t cur = i;
+                while (order[cur] != static_cast<uint32_t>(i)) {
+                    const size_t next = order[cur];
+                    queue[cur] = std::move(queue[next]);
+                    order[cur] = static_cast<uint32_t>(cur);
+                    cur = next;
+                }
+                queue[cur] = std::move(tmp);
+                order[cur] = static_cast<uint32_t>(cur);
+            }
+        }
+    }
+
     void SceneDrawListBuilder::SortOpaqueQueue(SceneDrawList& list) {
-        std::sort(list.OpaqueQueue.begin(), list.OpaqueQueue.end(), [](const DrawItem& a, const DrawItem& b) {
+        IndexSortDrawQueue(list.OpaqueQueue, [](const DrawItem& a, const DrawItem& b) {
             if (a.HandledByVisibilityBuffer != b.HandledByVisibilityBuffer) return !a.HandledByVisibilityBuffer;
             if (a.RenderQueue != b.RenderQueue) return a.RenderQueue < b.RenderQueue;
             if (a.UseCustomShader != b.UseCustomShader) return !a.UseCustomShader;
@@ -36,7 +71,7 @@ namespace Kite::Passes {
     }
 
     void SceneDrawListBuilder::SortTransparentQueue(SceneDrawList& list) {
-        std::sort(list.TransparentQueue.begin(), list.TransparentQueue.end(), [](const DrawItem& a, const DrawItem& b) {
+        IndexSortDrawQueue(list.TransparentQueue, [](const DrawItem& a, const DrawItem& b) {
             if (a.SortPriority != b.SortPriority) return a.SortPriority < b.SortPriority;
             if (a.RenderQueue != b.RenderQueue) return a.RenderQueue < b.RenderQueue;
             if (a.DistanceSq != b.DistanceSq) return a.DistanceSq > b.DistanceSq;
@@ -238,14 +273,45 @@ namespace Kite::Passes {
         auto& declaredMainReads = scratch.DeclaredMainReads;
         auto& declaredSeparateReads = scratch.DeclaredSeparateReads;
         auto& declaredStage1Reads = scratch.DeclaredStage1Reads;
+        auto& declaredMainMeshes = scratch.DeclaredMainMeshes;
+        auto& declaredSeparateMeshes = scratch.DeclaredSeparateMeshes;
+        auto& declaredStage1Meshes = scratch.DeclaredStage1Meshes;
+        auto& builtinPipelineCache = scratch.BuiltinPipelineCache;
+        auto& pipelineLeaseCache = scratch.PipelineLeaseCache;
         auto& sharedCustomCBVs = scratch.SharedCustomCBVs;
         builtinCache.clear();
         sharedViewSets.clear();
         declaredMainReads.clear();
         declaredSeparateReads.clear();
         declaredStage1Reads.clear();
+        declaredMainMeshes.clear();
+        declaredSeparateMeshes.clear();
+        declaredStage1Meshes.clear();
+        builtinPipelineCache.clear();
+        pipelineLeaseCache.clear();
         sharedCustomCBVs.clear();
         bool pendingBindlessHeapFlush = false;
+
+        const void* lastMainMesh = nullptr;
+        const void* lastSeparateMesh = nullptr;
+        const void* lastStage1Mesh = nullptr;
+        const nri::Pipeline* lastPipelinePtr = nullptr;
+        RHIResourceLease lastPipelineLease;
+        auto acquirePipelineLease = [&](nri::Pipeline* pipe) -> const RHIResourceLease& {
+            if (pipe == lastPipelinePtr && lastPipelineLease.IsLive()) {
+                return lastPipelineLease;
+            }
+            if (auto it = pipelineLeaseCache.find(pipe); it != pipelineLeaseCache.end()) {
+                lastPipelinePtr = pipe;
+                lastPipelineLease = it->second;
+                return it->second;
+            }
+            auto lease = ctx.Device->GetResources().AcquireNative(pipe);
+            auto [it, _] = pipelineLeaseCache.emplace(pipe, std::move(lease));
+            lastPipelinePtr = pipe;
+            lastPipelineLease = it->second;
+            return it->second;
+        };
 
         for (auto& item : queue) {
             item.PreparedBackFacePipeline = nullptr;
@@ -258,6 +324,8 @@ namespace Kite::Passes {
             const std::string_view itemPassName = isSeparateItem ? std::string_view("SeparateTranslucency") : passName;
             const nri::Format itemColorFormat = isSeparateItem ? nri::Format::RGBA16_SFLOAT : ctx.SceneTargetFormat;
             auto& itemDeclaredReads = isSeparateItem ? declaredSeparateReads : declaredMainReads;
+            auto& itemDeclaredMeshes = isSeparateItem ? declaredSeparateMeshes : declaredMainMeshes;
+            const void*& itemLastMesh = isSeparateItem ? lastSeparateMesh : lastMainMesh;
             const bool enablePDO = (!item.UseCustomShader || item.Surface.Evaluation == SurfaceEvaluation::MaterialGraph) &&
                                    item.Surface.EnablePOMPixelDepthOffset &&
                                    (item.SurfaceType == SurfaceType::Opaque) &&
@@ -266,15 +334,45 @@ namespace Kite::Passes {
             const bool useStage1Item = stage1PassActive && item.DepthWrite && !enablePDO;
 
             if (item.IsSkinned) {
-                if (!item.SkinnedMesh || !DeclareSkinnedMesh(graph, *ctx.Device, itemPassName, *item.SkinnedMesh) ||
-                    (useStage1Item && !DeclareSkinnedMesh(graph, *ctx.Device, kStage1PassName, *item.SkinnedMesh))) {
-                    if (outError) *outError = graph.GetError().empty() ? "skinned mesh unavailable" : graph.GetError();
+                if (!item.SkinnedMesh) {
+                    if (outError) *outError = "skinned mesh unavailable";
                     return false;
                 }
-            } else if (!item.Mesh || !DeclareMesh(graph, *ctx.Device, itemPassName, *item.Mesh) ||
-                       (useStage1Item && !DeclareMesh(graph, *ctx.Device, kStage1PassName, *item.Mesh))) {
-                if (outError) *outError = graph.GetError().empty() ? "mesh unavailable" : graph.GetError();
-                return false;
+                const void* mp = item.SkinnedMesh.get();
+                if (mp != itemLastMesh && itemDeclaredMeshes.insert(mp).second) {
+                    if (!DeclareSkinnedMesh(graph, *ctx.Device, itemPassName, *item.SkinnedMesh)) {
+                        if (outError) *outError = graph.GetError().empty() ? "skinned mesh unavailable" : graph.GetError();
+                        return false;
+                    }
+                    itemLastMesh = mp;
+                }
+                if (useStage1Item && mp != lastStage1Mesh && declaredStage1Meshes.insert(mp).second) {
+                    if (!DeclareSkinnedMesh(graph, *ctx.Device, kStage1PassName, *item.SkinnedMesh)) {
+                        if (outError) *outError = graph.GetError().empty() ? "skinned mesh unavailable" : graph.GetError();
+                        return false;
+                    }
+                    lastStage1Mesh = mp;
+                }
+            } else {
+                if (!item.Mesh) {
+                    if (outError) *outError = "mesh unavailable";
+                    return false;
+                }
+                const void* mp = item.Mesh.get();
+                if (mp != itemLastMesh && itemDeclaredMeshes.insert(mp).second) {
+                    if (!DeclareMesh(graph, *ctx.Device, itemPassName, *item.Mesh)) {
+                        if (outError) *outError = graph.GetError().empty() ? "mesh unavailable" : graph.GetError();
+                        return false;
+                    }
+                    itemLastMesh = mp;
+                }
+                if (useStage1Item && mp != lastStage1Mesh && declaredStage1Meshes.insert(mp).second) {
+                    if (!DeclareMesh(graph, *ctx.Device, kStage1PassName, *item.Mesh)) {
+                        if (outError) *outError = graph.GetError().empty() ? "mesh unavailable" : graph.GetError();
+                        return false;
+                    }
+                    lastStage1Mesh = mp;
+                }
             }
 
             bool customReady = false;
@@ -1213,6 +1311,27 @@ namespace Kite::Passes {
                 (IsTranslucentSurfaceType(item.SurfaceType) || isThinTranslucent) &&
                 item.CullMode == CullMode::None;
             const CullMode mainCull = twoSidedTranslucent ? CullMode::Back : item.CullMode;
+            auto getBuiltinPipeline = [&](nri::Format fmt, SurfaceType st, CullMode cm, bool dw, bool refl, bool sss, bool sk, bool s1eq, bool pdo, bool sep, bool thin) -> nri::Pipeline* {
+                const uint64_t pkey =
+                    (static_cast<uint64_t>(fmt) & 0xFFFull) |
+                    ((static_cast<uint64_t>(st) & 0xFull) << 12u) |
+                    ((static_cast<uint64_t>(cm) & 0x7ull) << 16u) |
+                    (dw ? (1ull << 19u) : 0ull) |
+                    (refl ? (1ull << 20u) : 0ull) |
+                    (sss ? (1ull << 21u) : 0ull) |
+                    (sk ? (1ull << 22u) : 0ull) |
+                    (s1eq ? (1ull << 23u) : 0ull) |
+                    (pdo ? (1ull << 24u) : 0ull) |
+                    (sep ? (1ull << 25u) : 0ull) |
+                    (thin ? (1ull << 26u) : 0ull);
+                if (auto it = builtinPipelineCache.find(pkey); it != builtinPipelineCache.end()) {
+                    return it->second;
+                }
+                nri::Pipeline* p = ctx.CreateBuiltinPipeline(
+                    fmt, ctx.DepthFormat, ctx.SampleCount, st, cm, dw, refl, ctx.ReverseWinding, sss, sk, s1eq, pdo, sep, thin);
+                builtinPipelineCache.emplace(pkey, p);
+                return p;
+            };
             nri::Pipeline* needed =
                 (!isSeparateItem && !isThinTranslucent && !useStage1Item && !enablePDO && !item.IsSkinned && !ctx.ReverseWinding && !reflectionMRT && !sssMRT && itemColorFormat == nri::Format::RGBA16_SFLOAT &&
                  item.SurfaceType == Kite::SurfaceType::Opaque && mainCull == Kite::CullMode::None && item.DepthWrite &&
@@ -1222,9 +1341,9 @@ namespace Kite::Passes {
                        item.SurfaceType == Kite::SurfaceType::Opaque && mainCull == Kite::CullMode::None && item.DepthWrite &&
                        ctx.SampleCount == 1 && ctx.DefaultPipelineSDR)
                         ? ctx.DefaultPipelineSDR
-                        : ctx.CreateBuiltinPipeline(itemColorFormat, ctx.DepthFormat, ctx.SampleCount,
+                        : getBuiltinPipeline(itemColorFormat,
                               item.SurfaceType, mainCull, mainDepthWrite,
-                              reflectionMRT && item.SurfaceType < SurfaceType::Transparent, ctx.ReverseWinding, sssMRT, item.IsSkinned,
+                              reflectionMRT && item.SurfaceType < SurfaceType::Transparent, sssMRT, item.IsSkinned,
                               mainStage1Equal, enablePDO, isSeparateItem, isThinTranslucent);
 
             if (!needed) {
@@ -1232,9 +1351,9 @@ namespace Kite::Passes {
                 return false;
             }
             nri::Pipeline* neededBackFace = twoSidedTranslucent
-                ? ctx.CreateBuiltinPipeline(itemColorFormat, ctx.DepthFormat, ctx.SampleCount,
+                ? getBuiltinPipeline(itemColorFormat,
                       item.SurfaceType, CullMode::Front, mainDepthWrite,
-                      reflectionMRT && item.SurfaceType < SurfaceType::Transparent, ctx.ReverseWinding, sssMRT, item.IsSkinned,
+                      reflectionMRT && item.SurfaceType < SurfaceType::Transparent, sssMRT, item.IsSkinned,
                       mainStage1Equal, enablePDO, isSeparateItem, isThinTranslucent)
                 : nullptr;
             if (twoSidedTranslucent && !neededBackFace) {
@@ -1263,7 +1382,9 @@ namespace Kite::Passes {
             if (const auto cached = builtinCache.find(dedupeKey); cached != builtinCache.end()) {
                 item.DrawResourceIndex = cached->second.DrawResourceIndex;
                 for (size_t slot = 0; slot < cached->second.Textures.size(); ++slot) {
-                    item.Surface.Textures[slot].Native = cached->second.Textures[slot];
+                    if (item.Surface.Textures[slot].Native.get() != cached->second.Textures[slot].get()) {
+                        item.Surface.Textures[slot].Native = cached->second.Textures[slot];
+                    }
                 }
                 item.Surface.TextureFlags = cached->second.FinalTextureFlags;
                 item.Surface.Generation = cached->second.FinalizedGeneration;
@@ -1272,10 +1393,10 @@ namespace Kite::Passes {
                     item.Surface.Diagnostic = cached->second.Diagnostic;
                 }
                 item.PreparedPipeline = needed;
-                item.PipelineLease = ctx.Device->GetResources().AcquireNative(needed);
+                item.PipelineLease = acquirePipelineLease(needed);
                 item.PreparedBackFacePipeline = neededBackFace;
                 if (neededBackFace) {
-                    item.BackFacePipelineLease = ctx.Device->GetResources().AcquireNative(neededBackFace);
+                    item.BackFacePipelineLease = acquirePipelineLease(neededBackFace);
                 }
                 if (!item.PipelineLease.IsLive() || (neededBackFace && !item.BackFacePipelineLease.IsLive())) {
                     if (outError) *outError = "pipeline lease expired";
@@ -1294,10 +1415,12 @@ namespace Kite::Passes {
                 if (useStage1Item) {
                     const auto& cachedRes = *ActiveMaterialDraws()[item.DrawResourceIndex];
                     item.Stage1PreparedPipeline = neededStage1;
-                    item.Stage1PipelineLease = ctx.Device->GetResources().AcquireNative(neededStage1);
+                    item.Stage1PipelineLease = acquirePipelineLease(neededStage1);
                     if (!item.Stage1PipelineLease.IsLive() ||
-                        !graph.DeclareRead(kStage1PassName, cachedRes.Constants.GetCBV()) ||
-                        (declaredStage1Reads.insert(cachedRes.Set).second && !graph.DeclareRead(kStage1PassName, cachedRes.Set))) {
+                        (declaredStage1Reads.insert(cachedRes.Constants.GetCBV()).second &&
+                         !graph.DeclareRead(kStage1PassName, cachedRes.Constants.GetCBV())) ||
+                        (declaredStage1Reads.insert(cachedRes.Set).second &&
+                         !graph.DeclareRead(kStage1PassName, cachedRes.Set))) {
                         if (outError) *outError = graph.GetError().empty() ? "Stage 1 cached pipeline/resource lease failed" : graph.GetError();
                         return false;
                     }
@@ -1327,10 +1450,10 @@ namespace Kite::Passes {
                 return false;
             }
             item.PreparedPipeline = needed;
-            item.PipelineLease = ctx.Device->GetResources().AcquireNative(needed);
+            item.PipelineLease = acquirePipelineLease(needed);
             item.PreparedBackFacePipeline = neededBackFace;
             if (neededBackFace) {
-                item.BackFacePipelineLease = ctx.Device->GetResources().AcquireNative(neededBackFace);
+                item.BackFacePipelineLease = acquirePipelineLease(neededBackFace);
             }
             if (!item.PipelineLease.IsLive() ||
                 (neededBackFace && !item.BackFacePipelineLease.IsLive()) ||
@@ -1343,10 +1466,12 @@ namespace Kite::Passes {
             }
             if (useStage1Item) {
                 item.Stage1PreparedPipeline = neededStage1;
-                item.Stage1PipelineLease = ctx.Device->GetResources().AcquireNative(neededStage1);
+                item.Stage1PipelineLease = acquirePipelineLease(neededStage1);
                 if (!item.Stage1PipelineLease.IsLive() ||
-                    !graph.DeclareRead(kStage1PassName, resource.Constants.GetCBV()) ||
-                    (declaredStage1Reads.insert(resource.Set).second && !graph.DeclareRead(kStage1PassName, resource.Set))) {
+                    (declaredStage1Reads.insert(resource.Constants.GetCBV()).second &&
+                     !graph.DeclareRead(kStage1PassName, resource.Constants.GetCBV())) ||
+                    (declaredStage1Reads.insert(resource.Set).second &&
+                     !graph.DeclareRead(kStage1PassName, resource.Set))) {
                     if (outError) *outError = graph.GetError().empty() ? "Stage 1 pipeline/resource lease failed" : graph.GetError();
                     return false;
                 }

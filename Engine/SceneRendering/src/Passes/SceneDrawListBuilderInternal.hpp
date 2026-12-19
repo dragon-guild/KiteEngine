@@ -404,6 +404,11 @@ namespace Kite::Passes {
         std::unordered_set<const void*> DeclaredMainReads;
         std::unordered_set<const void*> DeclaredSeparateReads;
         std::unordered_set<const void*> DeclaredStage1Reads;
+        std::unordered_set<const void*> DeclaredMainMeshes;
+        std::unordered_set<const void*> DeclaredSeparateMeshes;
+        std::unordered_set<const void*> DeclaredStage1Meshes;
+        std::unordered_map<uint64_t, nri::Pipeline*> BuiltinPipelineCache;
+        std::unordered_map<const nri::Pipeline*, RHI::RHIResourceLease> PipelineLeaseCache;
         std::unordered_map<SharedCustomCBVKey, std::vector<SharedCustomCBVEntry>, SharedCustomCBVKeyHash> SharedCustomCBVs;
         std::vector<PendingCBVCache> PendingCBVs;
         using PackedBufferVec = decltype(PackedMaterialResultData::Buffers);

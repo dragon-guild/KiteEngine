@@ -10,6 +10,26 @@
 #include <stdexcept>
 
 namespace Kite {
+namespace {
+void PredecodeStaticHLOD(StaticHLOD&& product, WorldProxyInput& input) {
+    constexpr CookedPixelFormat formats[]{
+        CookedPixelFormat::BC7_SRGB, CookedPixelFormat::BC5_UNORM, CookedPixelFormat::BC7_UNORM
+    };
+    auto predecoded = std::make_shared<WorldProxyPredecoded>();
+    for (size_t i = 0; i < product.Pages.size(); ++i) {
+        std::string decodeErr;
+        if (!CookedTextureCodec::Deserialize(input.Pages[i], predecoded->Pages[i], &decodeErr) ||
+            !predecoded->Pages[i] || predecoded->Pages[i]->Format != formats[i] ||
+            predecoded->Pages[i]->Mips.size() != 10 || predecoded->Pages[i]->Mips.front().Width != 512 ||
+            predecoded->Pages[i]->Mips.front().Height != 512) {
+            return;
+        }
+    }
+    predecoded->Product = std::move(product);
+    input.Predecoded = std::move(predecoded);
+}
+}
+
 WorldRead WorldStream::ReadPackage(const WorldCellSpec& spec, uint64_t world, uint64_t revision) {
     auto bytes = FileSystem::ReadBinaryFile(spec.Path);
     if (bytes.empty()) return {WorldFailure::IO, {}, spec.Path};
@@ -50,25 +70,7 @@ WorldRead WorldStream::ReadPackage(const WorldCellSpec& spec, uint64_t world, ui
             p.X != spec.Key.Tile.X || p.Z != spec.Key.Tile.Z) return result;
         for (size_t i = 0; i < p.Pages.size(); ++i)
             if (!read(p.PagePath(i),input->Pages[i]) || SHA256Hasher::Compute(input->Pages[i]) != p.Pages[i]) return result;
-        constexpr CookedPixelFormat formats[]{
-            CookedPixelFormat::BC7_SRGB, CookedPixelFormat::BC5_UNORM, CookedPixelFormat::BC7_UNORM
-        };
-        auto predecoded = std::make_shared<WorldProxyPredecoded>();
-        bool decodedAll = true;
-        for (size_t i = 0; i < p.Pages.size(); ++i) {
-            std::string decodeErr;
-            if (!CookedTextureCodec::Deserialize(input->Pages[i], predecoded->Pages[i], &decodeErr) ||
-                !predecoded->Pages[i] || predecoded->Pages[i]->Format != formats[i] ||
-                predecoded->Pages[i]->Mips.size() != 10 || predecoded->Pages[i]->Mips.front().Width != 512 ||
-                predecoded->Pages[i]->Mips.front().Height != 512) {
-                decodedAll = false;
-                break;
-            }
-        }
-        if (decodedAll) {
-            predecoded->Product = std::move(p);
-            input->Predecoded = std::move(predecoded);
-        }
+        PredecodeStaticHLOD(std::move(p), *input);
         result.Proxy = std::move(input);
     }
     return result;
@@ -177,6 +179,9 @@ void WorldStream::Impl::Start(WorldCellKey key) {
                         else {
                             done.Proxy->Authored.clear();
                             for (auto& m : p.Members) done.Proxy->Authored.try_emplace(m.Entity);
+                            if (!done.Proxy->Predecoded) {
+                                PredecodeStaticHLOD(std::move(p), *done.Proxy);
+                            }
                         }
                     }
                 }

@@ -13,6 +13,7 @@ namespace Kite::Passes {
         std::array<std::shared_ptr<const RHITexture>, static_cast<size_t>(RHITextureSlot::Count)> builtinTextures;
         std::array<std::shared_ptr<const RHITexture>, 16> inlineCustomTextures{};
         std::vector<std::shared_ptr<const RHITexture>> overflowCustomTextures;
+        std::unordered_set<MaterialDedupeKey, MaterialDedupeKeyHash> resolvedBuiltinKeys;
         for (auto& culled : list.CulledMaterialRecords) {
             if (culled.Transparent && !includeTransparent) continue;
             if (culled.UseCustomShader) {
@@ -28,6 +29,23 @@ namespace Kite::Passes {
                     return false;
                 }
             } else {
+                MaterialDedupeKey key{};
+                key.Generation = culled.Surface.Generation;
+                key.TextureFlags = culled.Surface.TextureFlags;
+                for (size_t s = 0; s < key.TextureHandles.size(); ++s) {
+                    if ((culled.Surface.TextureFlags & (1u << s)) != 0u) {
+                        const auto& binding = culled.Surface.Textures[s];
+                        if (binding.Native) {
+                            const auto h = binding.Native->GetHandle();
+                            key.TextureHandles[s] = (1ull << 63) | (static_cast<uint64_t>(h.Slot) << 32) | h.Generation;
+                        } else {
+                            key.TextureHandles[s] = HashTextureBindingPath(binding.Path);
+                        }
+                    }
+                }
+                if (!resolvedBuiltinKeys.insert(key).second) {
+                    continue;
+                }
                 uint32_t effectiveFlags = culled.Surface.TextureFlags;
                 if (!ResolveBuiltinTextureBindings(culled.Surface, ctx.MaterialTextures, ctx.FeedbackFilter,
                                                    builtinTextures, effectiveFlags)) {
