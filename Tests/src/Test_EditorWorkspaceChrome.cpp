@@ -1,3 +1,4 @@
+#include <Kite/ConsolePanel.hpp>
 #include <Kite/EditorActivityRail.hpp>
 #include <Kite/EditorCommandPalette.hpp>
 #include <Kite/EditorTheme.hpp>
@@ -124,6 +125,16 @@ int main() {
         Check(ImGui::GetDrawData() != nullptr && ImGui::GetDrawData()->Valid, "ImGui draw data valid for CommandPalette modal");
         palette.Close();
         Check(!palette.IsOpen(), "CommandPalette closes cleanly");
+    }
+
+    // ConsolePanel headless smoke test (empty state + valid draw data)
+    {
+        Kite::ConsolePanel console;
+        console.Clear();
+        ImGui::NewFrame();
+        console.OnImGuiRender(nullptr);
+        ImGui::Render();
+        Check(ImGui::GetDrawData() != nullptr && ImGui::GetDrawData()->Valid, "ImGui draw data valid for ConsolePanel empty state");
     }
 
     ImGui::DestroyContext(ctx);

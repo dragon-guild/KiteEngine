@@ -59,6 +59,7 @@ namespace Kite {
         friend struct ContentBrowserAccess;
         void RenderTopBar();
         void RenderBreadcrumb();
+        void RenderFilterBar();
         void RenderFolderTree(float height);
         void DrawFolderTreeNode(const std::filesystem::path& dirPath);
         void RenderDirectoryContents(size_t* outFolderCount = nullptr, size_t* outFileCount = nullptr, float height = 0.0f);
@@ -71,6 +72,7 @@ namespace Kite {
         std::filesystem::path m_SelectedEntry;
 
         char m_SearchFilter[64] = "";
+        int m_AssetTypeFilter = 0; // 0=All, 1=Scenes, 2=Models, 3=Materials, 4=Textures, 5=Anim, 6=Scripts
         float m_Padding = 14.0f;
         float m_ThumbnailSize = 88.0f;
         bool m_ShowHiddenFiles = false;

@@ -101,6 +101,7 @@ namespace Kite {
         RenderTopBar();
         ImGui::Spacing();
         RenderBreadcrumb();
+        RenderFilterBar();
         ImGui::Separator();
 
         size_t folderCount = 0;
@@ -338,6 +339,43 @@ namespace Kite {
         ImGui::PopStyleVar();
     }
 
+    void ContentBrowserPanel::RenderFilterBar() {
+        static constexpr const char* kFilterLabels[] = {
+            "All", "Scenes", "Models", "Materials", "Textures", "Anim", "Scripts"
+        };
+        static constexpr float kFilterWidths[] = {
+            36.0f, 52.0f, 52.0f, 64.0f, 60.0f, 44.0f, 52.0f
+        };
+        constexpr int kFilterCount = static_cast<int>(sizeof(kFilterLabels) / sizeof(kFilterLabels[0]));
+
+        const float startX = ImGui::GetCursorPosX();
+        const float maxX = startX + ImGui::GetContentRegionAvail().x;
+        for (int i = 0; i < kFilterCount; ++i) {
+            if (i > 0) {
+                const float nextRight = ImGui::GetCursorPosX() + kFilterWidths[i] + 4.0f;
+                if (nextRight < maxX) {
+                    ImGui::SameLine(0.0f, 4.0f);
+                }
+            }
+            const std::string id = std::string("##CBFilter_") + kFilterLabels[i];
+            if (EditorWidgets::SegmentedTextButton(
+                    id.c_str(), nullptr, kFilterLabels[i],
+                    m_AssetTypeFilter == i, nullptr, kFilterWidths[i], false, false)) {
+                m_AssetTypeFilter = i;
+            }
+        }
+
+        if (m_AssetTypeFilter != 0 || m_SearchFilter[0] != '\0') {
+            ImGui::SameLine(0.0f, 8.0f);
+            if (EditorWidgets::SegmentedTextButton(
+                    "##CBFilterReset", nullptr, "Reset", false,
+                    "Clear asset type and search filters", 46.0f, false, false)) {
+                m_AssetTypeFilter = 0;
+                m_SearchFilter[0] = '\0';
+            }
+        }
+    }
+
     void ContentBrowserPanel::RenderStatusBar(size_t folderCount, size_t fileCount) {
         ImGui::Separator();
 
@@ -394,8 +432,25 @@ namespace Kite {
             if (entry.path().extension() == ".meta") continue;
             if (m_SearchFilter[0] != '\0' && !CaseInsensitiveFindCB(filename, m_SearchFilter)) continue;
 
-            if (entry.is_directory()) directories.push_back(entry);
-            else files.push_back(entry);
+            if (entry.is_directory()) {
+                directories.push_back(entry);
+            } else {
+                if (m_AssetTypeFilter != 0) {
+                    const auto meta = GetAssetVisualMeta(entry);
+                    bool keep = false;
+                    switch (m_AssetTypeFilter) {
+                        case 1: keep = (meta.Kind == CBAssetKind::Scene); break;
+                        case 2: keep = (meta.Kind == CBAssetKind::Model3D || meta.Kind == CBAssetKind::Assembly); break;
+                        case 3: keep = (meta.Kind == CBAssetKind::Material); break;
+                        case 4: keep = (meta.Kind == CBAssetKind::Texture); break;
+                        case 5: keep = (meta.IconId == EditorIconId::Animation); break;
+                        case 6: keep = (meta.Kind == CBAssetKind::Script || meta.Kind == CBAssetKind::Shader); break;
+                        default: keep = true; break;
+                    }
+                    if (!keep) continue;
+                }
+                files.push_back(entry);
+            }
         }
 
         std::sort(directories.begin(), directories.end(), [](const auto& a, const auto& b) {
@@ -415,8 +470,25 @@ namespace Kite {
 
         if (allEntries.empty()) {
             if (ImGui::BeginChild("CBGridChild", ImVec2(0.0f, height), false)) {
-                ImGui::Spacing();
-                ImGui::TextColored(EditorTheme::TextMuted, "  This folder is empty.");
+                if (m_SearchFilter[0] != '\0' || m_AssetTypeFilter != 0) {
+                    if (EditorWidgets::DrawEmptyStateWithAction(
+                            EditorIconId::Search,
+                            "No Matching Assets",
+                            "Clear or adjust your asset filter.",
+                            "Reset Filters")) {
+                        m_SearchFilter[0] = '\0';
+                        m_AssetTypeFilter = 0;
+                    }
+                } else {
+                    if (EditorWidgets::DrawEmptyStateWithAction(
+                            EditorIconId::FolderOpen,
+                            "Folder Is Empty",
+                            "Create a new folder or drag assets here to import.",
+                            "+ New Folder")) {
+                        CreateNewFolder(m_CurrentDirectory);
+                        RefreshThumbnails();
+                    }
+                }
             }
             ImGui::EndChild();
             return;

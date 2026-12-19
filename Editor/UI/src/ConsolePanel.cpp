@@ -264,6 +264,27 @@ namespace Kite {
 
         ImGui::BeginChild("LogScrollingRegion", ImVec2(0.0f, listHeight), false);
 
+        if (displayEntries.empty()) {
+            if (messages.empty()) {
+                EditorWidgets::DrawEmptyState(
+                    EditorIconId::Info,
+                    "Console Is Clean",
+                    "Runtime, script, and editor diagnostics appear here.");
+            } else {
+                if (EditorWidgets::DrawEmptyStateWithAction(
+                        EditorIconId::Search,
+                        "No Matching Logs",
+                        "No log entries match the active severity or search filters.",
+                        "Reset Filters")) {
+                    m_ShowInfo = true;
+                    m_ShowTrace = true;
+                    m_ShowWarn = true;
+                    m_ShowError = true;
+                    m_SearchFilter[0] = '\0';
+                }
+            }
+        }
+
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 2.0f));
 
         for (size_t i = 0; i < displayEntries.size(); ++i) {
@@ -361,11 +382,27 @@ namespace Kite {
             const auto& selMsg = messages[m_SelectedMessageIndex];
 
             ImGui::BeginChild("LogDetailRegion", ImVec2(0.0f, detailPaneHeight - 6.0f), false);
+            EditorWidgets::ValidationSeverity badgeSev = EditorWidgets::ValidationSeverity::Info;
+            const char* sevLabel = "Info";
+            if (selMsg.Level == LogLevel::Warn) {
+                badgeSev = EditorWidgets::ValidationSeverity::Warning;
+                sevLabel = "Warning";
+            } else if (selMsg.Level == LogLevel::Error || selMsg.Level == LogLevel::Critical) {
+                badgeSev = EditorWidgets::ValidationSeverity::Error;
+                sevLabel = "Error";
+            }
+            EditorWidgets::DrawValidationBadge("##LogDetailSeverity", badgeSev, sevLabel);
+            ImGui::SameLine(0.0f, 8.0f);
             ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::TextMuted);
             ImGui::Text("Timestamp: %s | Logger: %s", selMsg.Timestamp.c_str(), selMsg.LoggerName.c_str());
             ImGui::PopStyleColor();
 
-            ImGui::SameLine(ImGui::GetWindowWidth() - 30.0f);
+            const float rightCtrlX = std::max(ImGui::GetCursorPosX() + 8.0f, ImGui::GetWindowWidth() - 80.0f);
+            ImGui::SameLine(rightCtrlX);
+            if (ImGui::SmallButton("Copy##CopyDetail")) {
+                ImGui::SetClipboardText(selMsg.Message.c_str());
+            }
+            ImGui::SameLine(0.0f, 4.0f);
             if (ImGui::SmallButton(KITE_ICON_CLOSE "##CloseDetail")) {
                 m_SelectedMessageIndex = -1;
             }
