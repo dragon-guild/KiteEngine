@@ -58,6 +58,8 @@ namespace Kite {
         std::string Name;
         MaterialValue Default;
         AssetSourceLocation Source;
+        std::string Group;
+        int32_t SortPriority = 0;
     };
 
     struct MaterialGraphPin {

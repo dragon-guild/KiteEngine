@@ -421,17 +421,17 @@ namespace Kite {
                     m_ViewportWidth = width;
                     m_ViewportHeight = height;
                     const uint64_t deviceEpoch = RHI::RHIDevice::Get().GetEpoch();
-                    const bool needsRender =
-                        m_PreviewRenderDirty ||
-                        !m_HasValidPreviewFrame ||
-                        m_SceneNeedsRebuild ||
-                        m_PendingHistoryReset ||
-                        resized ||
-                        (m_EnvironmentMode == PreviewEnvironmentMode::MatchScene) ||
-                        (m_RHIViewport->GetImTextureID() == 0) ||
-                        (deviceEpoch != m_LastPreviewDeviceEpoch);
-                    if (needsRender) {
+                    const double nowSec = ImGui::GetTime();
+                    MaterialPreviewScheduleInput sched{};
+                    sched.Dirty = m_PreviewRenderDirty || m_SceneNeedsRebuild || m_PendingHistoryReset;
+                    sched.HasValidFrame = m_HasValidPreviewFrame;
+                    sched.SizeChanged = resized || (m_RHIViewport->GetImTextureID() == 0);
+                    sched.DeviceChanged = (deviceEpoch != m_LastPreviewDeviceEpoch);
+                    sched.MatchSceneActive = (m_EnvironmentMode == PreviewEnvironmentMode::MatchScene);
+                    sched.NowSeconds = nowSec;
+                    if (m_PreviewScheduler.ShouldRender(sched)) {
                         RenderPreview(availW, viewportH);
+                        m_PreviewScheduler.MarkRendered(nowSec);
                     }
                 } else {
                     m_RenderDiagnostic = "Preview target resize failed";

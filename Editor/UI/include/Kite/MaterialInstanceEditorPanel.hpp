@@ -4,6 +4,7 @@
 #include <Kite/MaterialGraphCompileQueue.hpp>
 #include <Kite/MaterialInstance.hpp>
 #include <Kite/MaterialPreviewEnvironment.hpp>
+#include <Kite/MaterialPreviewScheduler.hpp>
 #include <Kite/RenderService.hpp>
 #include <Kite/RHIViewportDescriptor.hpp>
 #include <Kite/Scene.hpp>
@@ -166,6 +167,7 @@ namespace Kite {
         bool m_PreviewSceneDirty = true;
         bool m_PreviewRenderDirty = true;
         bool m_HasValidPreviewFrame = false;
+        MaterialPreviewScheduler m_PreviewScheduler;
         uint64_t m_LastPreviewDeviceEpoch = 0;
         bool m_PreviewTurntable = false;
         bool m_PreviewHistoryReset = true;

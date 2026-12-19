@@ -155,6 +155,8 @@ namespace {
     bool UsesMaterialGraphSchemaV2(const MaterialGraphDocument& doc) {
         const MaterialPostProcessSettings defaultPost{};
         const MaterialDecalSettings defaultDecal{};
+        const bool hasParamMetadata = std::any_of(doc.Parameters.begin(), doc.Parameters.end(),
+            [](const MaterialGraphParameter& p) { return !p.Group.empty() || p.SortPriority != 0; });
         return doc.Domain != "Surface" ||
                doc.SurfaceType == "Modulate" ||
                doc.SurfaceType == "AlphaComposite" ||
@@ -173,7 +175,8 @@ namespace {
                doc.SortPriority != 0 ||
                doc.RenderAfterDOF ||
                doc.PostProcess != defaultPost ||
-               doc.Decal != defaultDecal;
+               doc.Decal != defaultDecal ||
+               hasParamMetadata;
     }
 
     bool ValidateMaterialGraphDomainContract(const MaterialGraphDocument& doc, MaterialGraphDiagnostic* outError) {

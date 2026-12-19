@@ -29,6 +29,7 @@ add_library(KiteEditorUI STATIC
     src/ContentBrowserActions.cpp
     src/AssetThumbnailManager.cpp
     src/MaterialPreviewEnvironment.cpp
+    src/MaterialPreviewScheduler.cpp
     src/AssetPreviewPanel.cpp
     src/AssetPreviewPanel_Render.cpp
     src/PrefabStudioPanel.cpp
@@ -40,6 +41,7 @@ add_library(KiteEditorUI STATIC
     src/NodeCanvasWidget.cpp
     src/MaterialGraphStudioPanel.cpp
     src/MaterialGraphStudioPanel_GraphInspector.cpp
+    src/MaterialGraphStudioPanel_Tools.cpp
     src/MaterialGraphStudioPanel_Viewport.cpp
     src/MaterialInstanceEditorPanel.cpp
     src/AnimationStudioPanel.cpp

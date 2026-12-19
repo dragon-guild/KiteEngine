@@ -358,10 +358,17 @@ namespace {
         const auto* parameters = Child(root, "Parameters");
         Fields(*parameters, {}, {"Parameter"});
         for (const auto& block : parameters->Children) {
-            Fields(*block, {"name", "type", "default"});
+            Fields(*block, {"name", "type", "default", "group", "sortPriority"});
             const auto type = ParseType(String(*block, "type"), Property(*block, "type").Source);
             const auto& value = Property(*block, "default");
-            doc.Parameters.push_back({String(*block, "name"), Value(value.RawValue, type, value.Source), block->Source});
+            MaterialGraphParameter param{String(*block, "name"), Value(value.RawValue, type, value.Source), block->Source};
+            if (const auto* grp = block->GetProperty("group")) {
+                param.Group = grp->AsString();
+            }
+            if (const auto* sp = block->GetProperty("sortPriority")) {
+                param.SortPriority = sp->AsInt(0);
+            }
+            doc.Parameters.push_back(std::move(param));
         }
         const auto* graph = Child(root, "Graph");
         Fields(*graph, {}, {"Node", "Connections"});
@@ -1003,6 +1010,8 @@ namespace {
         for (const auto& parameter : doc.Parameters) {
             auto block = AddBlock(*parameters, "Parameter"); block->SetString("name", parameter.Name);
             block->SetString("type", TypeName(parameter.Default.Type)); block->Properties.push_back({"default", FormatValue(parameter.Default)});
+            if (!parameter.Group.empty()) block->SetString("group", parameter.Group);
+            if (parameter.SortPriority != 0) block->SetInt("sortPriority", parameter.SortPriority);
         }
         auto graph = AddBlock(root, "Graph");
         for (const auto& node : doc.Nodes) {

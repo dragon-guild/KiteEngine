@@ -2,6 +2,7 @@
 
 #include <Kite/AssetPreviewPanel.hpp>
 #include <Kite/MaterialPreviewEnvironment.hpp>
+#include <Kite/MaterialPreviewScheduler.hpp>
 #include <Kite/MaterialGraphCompileQueue.hpp>
 #include <Kite/MaterialGraphProgram.hpp>
 #include <Kite/MaterialGraphRuntime.hpp>
@@ -172,6 +173,10 @@ namespace Kite {
         void SetPreviewTurntable(bool active) { m_PreviewTurntable = active; }
         void SetPreviewObjectAngles(float yawDeg, float pitchDeg);
         void ResetPreviewCamera();
+        void SetMainViewportInteracting(bool interacting) noexcept { m_MainViewportInteracting = interacting; }
+        void MarkPreviewDirty() noexcept { m_PreviewRenderDirty = true; }
+        bool CopySelectedSubgraph();
+        bool PasteSubgraphFromClipboard();
 
         bool RenderPreviewToTarget();
         PerspectiveCamera BuildPreviewCamera(float aspect) const;
@@ -261,6 +266,9 @@ namespace Kite {
         void RenderInspector();
         void RenderDocumentInspector();
         void RenderNodeInspector(uint64_t nodeID);
+        void RenderStudioToolsBar();
+        void RenderGroupedBlackboardParameters();
+        void RenderMaterialAnalyzerSection();
 
         uint64_t CreateNodeFromEntry(const NodeCanvasCreateEntry& entry,
                                      std::array<float, 2> graphPos,
@@ -348,7 +356,11 @@ namespace Kite {
         float m_PreviewSunAzimuth = 38.0f;
         float m_PreviewSunElevation = 32.0f;
         bool m_PreviewTurntable = false;
-        bool m_PreviewEnableTessellation = true;
+        bool m_PreviewEnableTessellation = false;
+        bool m_PreviewRenderDirty = true;
+        bool m_HasValidPreviewFrame = false;
+        bool m_MainViewportInteracting = false;
+        MaterialPreviewScheduler m_PreviewScheduler;
         bool m_PreviewHistoryReset = true;
         RenderResult m_LastPreviewResult{};
         std::optional<double> m_LastPreviewRenderCpuMs;
@@ -361,6 +373,10 @@ namespace Kite {
         std::string m_RenamingParam;
         char m_RenameParamBuf[128]{};
         char m_PaletteFilter[128]{};
+        char m_FindQuery[128]{};
+        char m_ParamGroupBuf[64]{};
+        int32_t m_ParamSortPriorityEdit = 0;
+        std::string m_SubgraphClipboard;
         char m_SavePathBuf[512]{};
         bool m_OpenSaveAsPopup = false;
 

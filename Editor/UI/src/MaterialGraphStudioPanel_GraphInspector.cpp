@@ -419,71 +419,12 @@ using namespace Kite::MaterialGraphStudioInternal;
             }
 
             ImGui::Separator();
-            const auto paramsCopy = m_Session.Document().Parameters;
-            for (size_t i = 0; i < paramsCopy.size(); ++i) {
-                const auto& param = paramsCopy[i];
-                ImGui::PushID(static_cast<int>(i));
+            RenderGroupedBlackboardParameters();
+        }
 
-                if (m_RenamingParam == param.Name) {
-                    ImGui::SetNextItemWidth(160.0f);
-                    const bool commit = ImGui::InputText("##RenameParam", m_RenameParamBuf, sizeof(m_RenameParamBuf),
-                                                         ImGuiInputTextFlags_EnterReturnsTrue);
-                    ImGui::SameLine();
-                    if (ImGui::SmallButton("OK") || commit) {
-                        RenameParameterAtomic(param.Name, m_RenameParamBuf);
-                        m_RenamingParam.clear();
-                    }
-                } else {
-                    const std::string label = param.Name + " (" + ValueTypeLabel(param.Default.Type) + ")";
-                    ImGui::Selectable(label.c_str(), false);
-                    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
-                        ImGui::SetDragDropPayload("KITE_MAT_PARAM", param.Name.c_str(), param.Name.size() + 1);
-                        ImGui::Text("Parameter: %s", param.Name.c_str());
-                        ImGui::EndDragDropSource();
-                    }
-                    if (ImGui::BeginPopupContextItem("##ParamCtx")) {
-                        if (ImGui::MenuItem("Rename")) {
-                            m_RenamingParam = param.Name;
-                            CopyBufferSafe(m_RenameParamBuf, sizeof(m_RenameParamBuf), param.Name);
-                        }
-                        if (ImGui::MenuItem("Add ParameterRef to Graph")) {
-                            CreateNodeFromEntry({"ParameterRef", param.Name, "Parameters", {}, param.Name},
-                                                {180.0f, 100.0f + static_cast<float>(i) * 40.0f}, std::nullopt);
-                        }
-                        if (ImGui::MenuItem("Remove (with Refs)")) {
-                            MaterialGraphDiagnostic diag;
-                            if (!m_Session.RemoveParameter(param.Name, true, &diag)) {
-                                m_StatusBanner = diag.Message;
-                                m_StatusIsError = true;
-                            } else {
-                                RebuildCatalog();
-                            }
-                        }
-                        ImGui::EndPopup();
-                    }
-                }
-
-                // Inline default value editor for Parameter
-                MaterialValue editVal = param.Default;
-                bool edited = false;
-                ImGui::SetNextItemWidth(-1.0f);
-                if (editVal.Type == MaterialValueType::Float && editVal.Components.size() >= 1u) {
-                    edited = ImGui::DragFloat("##ParamVal", &editVal.Components[0], 0.01f, -1e6f, 1e6f, "%.3f");
-                } else if (editVal.Type == MaterialValueType::Float2 && editVal.Components.size() >= 2u) {
-                    edited = ImGui::DragFloat2("##ParamVal", editVal.Components.data(), 0.01f, -1e6f, 1e6f, "%.3f");
-                } else if (editVal.Type == MaterialValueType::Float3 && editVal.Components.size() >= 3u) {
-                    edited = ImGui::DragFloat3("##ParamVal", editVal.Components.data(), 0.01f, -1e6f, 1e6f, "%.3f");
-                } else if (editVal.Type == MaterialValueType::Float4 && editVal.Components.size() >= 4u) {
-                    edited = ImGui::DragFloat4("##ParamVal", editVal.Components.data(), 0.01f, -1e6f, 1e6f, "%.3f");
-                } else if (editVal.Type == MaterialValueType::MaterialAttributes) {
-                    ImGui::TextDisabled("(MaterialAttributes)");
-                }
-                if (ImGui::IsItemActivated()) m_Session.BeginTransaction("Edit Parameter Default");
-                if (edited) m_Session.SetParameterDefault(param.Name, editVal);
-                if (ImGui::IsItemDeactivatedAfterEdit() || ImGui::IsItemDeactivated()) m_Session.CommitTransaction();
-
-                ImGui::PopID();
-            }
+        ImGui::Separator();
+        if (ImGui::CollapsingHeader("Studio Tools & Find", ImGuiTreeNodeFlags_DefaultOpen)) {
+            RenderStudioToolsBar();
         }
 
         ImGui::Separator();
@@ -956,6 +897,8 @@ using namespace Kite::MaterialGraphStudioInternal;
             ImGui::Separator();
             ImGui::TextDisabled("%zu nodes selected", sel.size());
         }
+        ImGui::Separator();
+        RenderMaterialAnalyzerSection();
         ImGui::EndChild();
     }
 

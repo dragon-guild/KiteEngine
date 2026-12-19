@@ -189,6 +189,10 @@ namespace Kite {
         KITE_API bool SetParameterDefault(std::string_view name,
                                  MaterialValue defaultValue,
                                  MaterialGraphDiagnostic* error = nullptr);
+        KITE_API bool SetParameterMetadata(std::string_view name,
+                                  std::string group,
+                                  int32_t sortPriority,
+                                  MaterialGraphDiagnostic* error = nullptr);
         KITE_API bool RenameParameter(std::string_view oldName,
                              std::string_view newName,
                              MaterialGraphDiagnostic* error = nullptr);

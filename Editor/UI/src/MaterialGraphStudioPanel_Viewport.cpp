@@ -706,14 +706,18 @@ using namespace Kite::MaterialGraphStudioInternal;
                 ImGui::SameLine();
                 ImGui::Checkbox("Auto##MGPvAuto", &m_PreviewTurntable);
                 ImGui::SameLine();
-                ImGui::Checkbox("Tess##MGPvTess", &m_PreviewEnableTessellation);
+                if (ImGui::Checkbox("Tess##MGPvTess", &m_PreviewEnableTessellation)) {
+                    m_PreviewRenderDirty = true;
+                }
                 if (ImGui::IsItemHovered()) {
                     ImGui::SetTooltip("Enable Nanite micropolygon tessellation for Displacement preview (use Subdiv Plane or Sphere).");
                 }
 
+                bool previewOrbiting = false;
                 if (m_PreviewTurntable && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
                     m_PreviewObjectYaw += ImGui::GetIO().DeltaTime * 30.0f;
                     if (m_PreviewObjectYaw > 360.0f) m_PreviewObjectYaw -= 360.0f;
+                    previewOrbiting = true;
                 }
 
                 const float footerH = 18.0f;
@@ -724,8 +728,36 @@ using namespace Kite::MaterialGraphStudioInternal;
                 const ImVec2 p1(p0.x + vpW, p0.y + vpH);
                 ImDrawList* drawList = ImGui::GetWindowDrawList();
 
-                SetPreviewSize(static_cast<uint32_t>(vpW), static_cast<uint32_t>(vpH));
-                const bool rendered = (RenderService::Get().IsInitialized() && RenderPreviewToTarget());
+                const uint32_t nextW = static_cast<uint32_t>(vpW);
+                const uint32_t nextH = static_cast<uint32_t>(vpH);
+                const bool sizeChanged = !m_PreviewRHIViewport ||
+                                         m_PreviewRHIViewport->GetWidth() != nextW ||
+                                         m_PreviewRHIViewport->GetHeight() != nextH ||
+                                         m_PreviewRHIViewport->GetImTextureID() == 0;
+                const bool deviceChanged = RHI::RHIDevice::Get().IsNativeReady() &&
+                                           (CurrentDeviceEpoch() != m_LastQueuedDeviceEpoch);
+                SetPreviewSize(nextW, nextH);
+
+                const double nowSec = ImGui::GetTime();
+                MaterialPreviewScheduleInput sched{};
+                sched.Dirty = m_PreviewRenderDirty || m_PreviewSceneDirty || m_PreviewHistoryReset;
+                sched.HasValidFrame = m_HasValidPreviewFrame;
+                sched.SizeChanged = sizeChanged;
+                sched.DeviceChanged = deviceChanged;
+                sched.OrbitingOrTurntable = previewOrbiting;
+                sched.MatchSceneActive = (m_PreviewEnvironmentMode == PreviewEnvironmentMode::MatchScene);
+                sched.MainViewportInteracting = m_MainViewportInteracting;
+                sched.NowSeconds = nowSec;
+                const bool shouldRender = m_PreviewScheduler.ShouldRender(sched);
+                bool rendered = m_HasValidPreviewFrame;
+                if (RenderService::Get().IsInitialized() && shouldRender) {
+                    rendered = RenderPreviewToTarget();
+                    if (rendered) {
+                        m_PreviewScheduler.MarkRendered(nowSec);
+                        m_PreviewRenderDirty = false;
+                        m_HasValidPreviewFrame = true;
+                    }
+                }
 
                 if (m_LastEffectivePreviewSettings.ClearColor.a < 0.5f) {
                     const float tile = 16.0f;
@@ -767,6 +799,7 @@ using namespace Kite::MaterialGraphStudioInternal;
                     const float wheel = ImGui::GetIO().MouseWheel;
                     if (wheel != 0.0f) {
                         m_PreviewZoom = std::clamp(m_PreviewZoom - wheel * 0.12f, 0.25f, 4.0f);
+                        m_PreviewRenderDirty = true;
                     }
                 }
                 if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
@@ -778,6 +811,7 @@ using namespace Kite::MaterialGraphStudioInternal;
                         m_PreviewObjectYaw += delta.x * 0.75f;
                         m_PreviewObjectPitch = std::clamp(m_PreviewObjectPitch + delta.y * 0.75f, -85.0f, 85.0f);
                     }
+                    m_PreviewRenderDirty = true;
                 }
                 if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {
                     const ImVec2 delta = ImGui::GetIO().MouseDelta;
@@ -786,6 +820,7 @@ using namespace Kite::MaterialGraphStudioInternal;
                     const glm::vec3 right(std::cos(cy), 0.0f, -std::sin(cy));
                     const glm::vec3 up(-std::sin(cp) * std::sin(cy), std::cos(cp), -std::sin(cp) * std::cos(cy));
                     m_PreviewPanOffset += (right * delta.x - up * delta.y) * 0.005f * m_PreviewMaxDim;
+                    m_PreviewRenderDirty = true;
                 }
 
                 const std::string& statusNote = !m_PreviewEnvironmentFallbackReason.empty()

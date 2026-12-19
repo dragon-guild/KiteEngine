@@ -57,7 +57,8 @@ namespace {
     }
 
     bool ParametersEqual(const MaterialGraphParameter& a, const MaterialGraphParameter& b) {
-        return a.Name == b.Name && a.Default == b.Default;
+        return a.Name == b.Name && a.Default == b.Default &&
+               a.Group == b.Group && a.SortPriority == b.SortPriority;
     }
 
     bool PinsEqual(const MaterialGraphPin& a, const MaterialGraphPin& b) {
@@ -1202,6 +1203,21 @@ namespace {
             }
         }
         return ValidateAndCommit(std::move(candidate), "Edit Parameter Default", error);
+    }
+
+    bool MaterialGraphSession::SetParameterMetadata(std::string_view name,
+                                                    std::string group,
+                                                    int32_t sortPriority,
+                                                    MaterialGraphDiagnostic* error) {
+        if (error) *error = {};
+        MaterialGraphDocument candidate = m_Working;
+        auto* param = FindDocParameter(candidate, name);
+        if (!param) {
+            return Fail(error, "MG_PARAMETER", "Unknown parameter '" + std::string(name) + "'", 0, std::string(name));
+        }
+        param->Group = std::move(group);
+        param->SortPriority = sortPriority;
+        return ValidateAndCommit(std::move(candidate), "Edit Parameter Metadata", error);
     }
 
     bool MaterialGraphSession::RenameParameter(std::string_view oldName,

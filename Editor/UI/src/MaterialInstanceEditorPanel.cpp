@@ -1040,15 +1040,19 @@ namespace Kite {
                                    (RHI::RHIDevice::Get().GetEpoch() != m_LastPreviewDeviceEpoch);
         m_PreviewWidth = nextW;
         m_PreviewHeight = nextH;
-        const bool needsRender =
-            m_PreviewRenderDirty ||
-            !m_HasValidPreviewFrame ||
-            m_PreviewSceneDirty ||
-            m_PreviewHistoryReset ||
-            sizeChanged ||
-            deviceChanged ||
-            (m_LookDevConfig.Preset == MaterialPreviewPreset::MatchScene);
+        const double nowSec = ImGui::GetTime();
+        MaterialPreviewScheduleInput sched{};
+        sched.Dirty = m_PreviewRenderDirty || m_PreviewSceneDirty || m_PreviewHistoryReset;
+        sched.HasValidFrame = m_HasValidPreviewFrame;
+        sched.SizeChanged = sizeChanged;
+        sched.DeviceChanged = deviceChanged;
+        sched.MatchSceneActive = (m_LookDevConfig.Preset == MaterialPreviewPreset::MatchScene);
+        sched.NowSeconds = nowSec;
+        const bool needsRender = m_PreviewScheduler.ShouldRender(sched);
         const bool rendered = needsRender ? RenderPreviewToTarget() : m_HasValidPreviewFrame;
+        if (needsRender && rendered) {
+            m_PreviewScheduler.MarkRendered(nowSec);
+        }
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         drawList->AddRectFilled(p0, p1, IM_COL32(20, 22, 26, 255));

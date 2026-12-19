@@ -2,6 +2,7 @@
 #include <Kite/Types.hpp>
 #include <Kite/AssetSerializer.hpp>
 #include <Kite/MaterialPreviewEnvironment.hpp>
+#include <Kite/MaterialPreviewScheduler.hpp>
 #include <Kite/PrefabSerializer.hpp>
 #include <Kite/SceneRenderSettings.hpp>
 #include <Kite/SceneSerializer.hpp>
@@ -181,6 +182,7 @@ namespace Kite {
         bool m_PendingHistoryReset = false;
         bool m_PreviewRenderDirty = true;
         bool m_HasValidPreviewFrame = false;
+        MaterialPreviewScheduler m_PreviewScheduler;
         uint64_t m_LastPreviewDeviceEpoch = 0;
         std::string m_EnvironmentFallbackReason;
         std::vector<Entity> m_MatchedEnvEntities;
