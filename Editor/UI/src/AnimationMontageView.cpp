@@ -1,4 +1,5 @@
 #include "AnimationStudioInternal.hpp"
+#include <Kite/EditorTheme.hpp>
 
 namespace Kite {
 using namespace Kite::AnimationStudioInternal;
@@ -214,7 +215,7 @@ using namespace Kite::AnimationStudioInternal;
                 ? EditorTheme::ToU32(EditorTheme::AccentPrimaryHover)
                 : EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.72f);
             bdl->AddRectFilled(ImVec2(x0, p0.y + 28.0f), ImVec2(x1, p0.y + 48.0f), col, 3.0f);
-            bdl->AddText(ImVec2(x0 + 4.0f, p0.y + 30.0f), IM_COL32(14, 14, 14, 255), ns.NotifyName.c_str());
+            bdl->AddText(ImVec2(x0 + 4.0f, p0.y + 30.0f), EditorTheme::ToU32(EditorTheme::BgVoid), ns.NotifyName.c_str());
         }
         ImGui::Dummy(ImVec2(stripW, 58.0f));
 

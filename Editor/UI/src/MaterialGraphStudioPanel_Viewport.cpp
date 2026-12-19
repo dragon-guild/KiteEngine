@@ -1,4 +1,5 @@
 #include "MaterialGraphStudioInternal.hpp"
+#include <Kite/EditorTheme.hpp>
 
 #include "PreviewShadowView.hpp"
 #include <chrono>
@@ -765,12 +766,12 @@ using namespace Kite::MaterialGraphStudioInternal;
                         for (float x = p0.x; x < p1.x; x += tile) {
                             const int cx = static_cast<int>((x - p0.x) / tile);
                             const int cy = static_cast<int>((y - p0.y) / tile);
-                            const ImU32 col = ((cx + cy) % 2 == 0) ? IM_COL32(118, 118, 118, 255) : IM_COL32(64, 64, 64, 255);
+                            const ImU32 col = ((cx + cy) % 2 == 0) ? EditorTheme::ToU32(EditorTheme::TextMuted, 0.75f) : EditorTheme::ToU32(EditorTheme::BgHeader);
                             drawList->AddRectFilled(ImVec2(x, y), ImVec2(std::min(x + tile, p1.x), std::min(y + tile, p1.y)), col);
                         }
                     }
                 } else {
-                    drawList->AddRectFilled(p0, p1, IM_COL32(20, 22, 26, 255));
+                    drawList->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::BgCardThumb));
                 }
 
                 if (rendered && RHI::RHIDevice::Get().IsNativeReady() &&
@@ -785,7 +786,7 @@ using namespace Kite::MaterialGraphStudioInternal;
                     const char* msg = RHI::RHIDevice::Get().IsNativeReady() ? "Preview initializing..." : "GPU Preview unavailable";
                     const ImVec2 sz = ImGui::CalcTextSize(msg);
                     drawList->AddText(ImVec2(p0.x + (vpW - sz.x) * 0.5f, p0.y + (vpH - sz.y) * 0.5f),
-                                      IM_COL32(215, 220, 228, 255), msg);
+                                      EditorTheme::ToU32(EditorTheme::TextPrimary, 0.94f), msg);
                 }
 
                 ImGui::SetCursorScreenPos(p0);
@@ -827,7 +828,7 @@ using namespace Kite::MaterialGraphStudioInternal;
                     ? m_PreviewEnvironmentFallbackReason
                     : m_PreviewDiagnostic;
                 if (!statusNote.empty()) {
-                    ImGui::TextColored(ImVec4(0.98f, 0.78f, 0.35f, 1.0f), "%s", statusNote.c_str());
+                    ImGui::TextColored(EditorTheme::WarningAmber, "%s", statusNote.c_str());
                 } else {
                     const auto& er = m_LastPreviewResult.EffectiveRoute;
                     MaterialPreviewLookDevConfig cfg{};
@@ -859,7 +860,7 @@ using namespace Kite::MaterialGraphStudioInternal;
                     std::string decalSummary;
                     const bool eligOk = EvaluateCurrentDecalEligibility(elig, &decalSummary);
                     ImGui::TextColored(
-                        eligOk ? ImVec4(0.46f, 0.86f, 0.56f, 1.0f) : ImVec4(0.96f, 0.62f, 0.34f, 1.0f),
+                        eligOk ? EditorTheme::PlayGreen : EditorTheme::WarningAmber,
                         "Decal: %s", decalSummary.c_str());
                     ImGui::EndTooltip();
                 }

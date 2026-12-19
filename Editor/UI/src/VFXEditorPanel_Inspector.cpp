@@ -1,4 +1,5 @@
 #include "VFXEditorInternal.hpp"
+#include <Kite/EditorTheme.hpp>
 
 namespace Kite {
 
@@ -222,7 +223,7 @@ namespace Kite {
             if (ImGui::DragInt("Periodic Count", &periodicCount, 1, 0, 20000)) m_Config.BurstCount = std::max(0, periodicCount);
             ImGui::DragFloat("Periodic Interval", &m_Config.BurstInterval, 0.01f, 0, 100);
             ImGui::Spacing();
-            ImGui::TextColored(ImVec4(0.4f, 0.85f, 1.0f, 1.0f), "Bursts (One-shot & Periodic):");
+            ImGui::TextColored(EditorTheme::InfoBlue, "Bursts (One-shot & Periodic):");
             ImGui::SameLine(ImGui::GetContentRegionAvail().x - 70.0f);
             if (ImGui::SmallButton("+ Add Burst")) {
                 m_Config.Bursts.emplace_back(0.0f, 1, 1, 1, 0.0f, 1.0f);
@@ -298,11 +299,11 @@ namespace Kite {
                         SyncCurrentStackConfig();
                     }
                     if (m_Config.Shape.MeshSampler && m_Config.Shape.MeshSampler->IsValid()) {
-                        ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.4f, 1.0f), "Mesh Loaded: %zu triangles, Surface Area: %.2f",
+                        ImGui::TextColored(EditorTheme::PlayGreen, "Mesh Loaded: %zu triangles, Surface Area: %.2f",
                             m_Config.Shape.MeshSampler->GetTriangleCount(),
                             m_Config.Shape.MeshSampler->GetTotalArea());
                     } else if (!m_Config.Shape.MeshPath.empty()) {
-                        ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.2f, 1.0f), "Warning: Mesh failed to load or has degenerate geometry; falling back to origin point.");
+                        ImGui::TextColored(EditorTheme::ErrorRed, "Warning: Mesh failed to load or has degenerate geometry; falling back to origin point.");
                     } else {
                         ImGui::TextDisabled("No mesh assigned (fallback: emits at origin)");
                     }
@@ -370,7 +371,7 @@ namespace Kite {
                 const float x1 = stripPos.x + (stripW * static_cast<float>(b + 1)) / static_cast<float>(bands);
                 dl->AddRectFilled(ImVec2(x0, stripPos.y), ImVec2(x1, stripPos.y + stripH), colU32);
             }
-            dl->AddRect(stripPos, ImVec2(stripPos.x + stripW, stripPos.y + stripH), IM_COL32(180, 180, 180, 140));
+            dl->AddRect(stripPos, ImVec2(stripPos.x + stripW, stripPos.y + stripH), EditorTheme::ToU32(EditorTheme::BorderStrong, 0.55f));
             ImGui::Dummy(ImVec2(stripW, stripH + 4.0f));
         }
         if (BeginModule(ParticleModule::Rotation)) {
@@ -739,7 +740,7 @@ namespace Kite {
                 // Check for invalid target or self-reference
                 auto* curStack = GetCurrentEmitterStack();
                 if (curStack && sub.TargetEmitterName == curStack->Id) {
-                    ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Warning: Self-referencing sub-emitter target!");
+                    ImGui::TextColored(EditorTheme::ErrorRed, "Warning: Self-referencing sub-emitter target!");
                 } else if (!sub.TargetEmitterName.empty()) {
                     bool targetExists = false;
                     for (const auto& stack : m_EmitterStacks) {
@@ -749,7 +750,7 @@ namespace Kite {
                         }
                     }
                     if (!targetExists) {
-                        ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.2f, 1.0f), "Warning: Target emitter not found!");
+                        ImGui::TextColored(EditorTheme::WarningAmber, "Warning: Target emitter not found!");
                     }
                 }
 

@@ -1,4 +1,5 @@
 #include "EntityInspectorInternal.hpp"
+#include <Kite/EditorTheme.hpp>
 
 #include <Kite/AnimationComponents.hpp>
 #include <Kite/AnimationSceneBinding.hpp>
@@ -283,7 +284,7 @@ namespace Kite {
             const auto& pic = entity.GetComponent<PrefabInstanceComponent>();
             selectedNodeUUID = pic.InstanceNodeUUID;
             Entity instanceRoot = PrefabComposer::FindPrefabInstanceRoot(entity);
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.2f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::WarningAmber);
             ImGui::Text(pic.IsRoot ? "[Prefab Instance]" : "[Prefab Member]");
             ImGui::PopStyleColor();
             ImGui::SameLine();
@@ -353,8 +354,8 @@ namespace Kite {
 
         // Quick drop target when entity has no MeshInstance3D
         if (!entity.HasComponent<MeshInstance3D>()) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.18f, 0.24f, 0.65f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.22f, 0.30f, 0.42f, 0.90f));
+            ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::BgElevated);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::BgHover);
             ImGui::Button("+ Drop 3D model (.obj) here to add Mesh", ImVec2(-1.0f, 28.0f));
             ImGui::PopStyleColor(2);
             if (ImGui::BeginDragDropTarget()) {

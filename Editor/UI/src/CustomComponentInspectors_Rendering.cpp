@@ -1,4 +1,5 @@
 #include "EntityInspectorInternal.hpp"
+#include <Kite/EditorTheme.hpp>
 
 #include <Kite/AssetDSL.hpp>
 #include <Kite/AssetManager.hpp>
@@ -324,10 +325,10 @@ namespace Kite {
 
                     if (mat.HasAsset()) {
                         const auto assetFmt = MaterialGraphSession::InspectMaterialAssetFile(resolvedGraphPath);
-                        ImGui::TextColored(ImVec4(0.22f, 0.80f, 0.68f, 1.0f),
+                        ImGui::TextColored(EditorTheme::IconCollider,
                             assetFmt == MaterialAssetFormat::Instance ? "[MATERIAL INSTANCE]" : "[MATERIAL GRAPH]");
                     } else {
-                        ImGui::TextColored(ImVec4(0.22f, 0.80f, 0.68f, 1.0f), "[MATERIAL GRAPH]");
+                        ImGui::TextColored(EditorTheme::IconCollider, "[MATERIAL GRAPH]");
                     }
                     if (graphCache.Loaded) {
                         const auto& doc = graphCache.Document;
@@ -357,7 +358,7 @@ namespace Kite {
                             }
                         }
                     } else if (!graphCache.Error.empty()) {
-                        ImGui::TextColored(ImVec4(1.0f, 0.42f, 0.35f, 1.0f), "%s", graphCache.Error.c_str());
+                        ImGui::TextColored(EditorTheme::ErrorRed, "%s", graphCache.Error.c_str());
                     }
                     return;
                 }
@@ -448,8 +449,8 @@ namespace Kite {
                 DecalMaterialEligibility diagElig{};
                 const bool matEligible = SceneHierarchyPanel::ValidateDecalMaterialDiagnostic(dvc, &diagMsg, &diagCode, &diagElig);
                 dvc.BindingDiagnostic = matEligible ? std::string{} : (diagCode + ": " + diagMsg);
-                if (matEligible) ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f), "Material Status: %s", diagMsg.c_str());
-                else ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.34f, 1.0f), "%s: %s", diagCode.c_str(), diagMsg.c_str());
+                if (matEligible) ImGui::TextColored(EditorTheme::PlayGreen, "Material Status: %s", diagMsg.c_str());
+                else ImGui::TextColored(EditorTheme::ErrorRed, "%s: %s", diagCode.c_str(), diagMsg.c_str());
 
                 if (ImGui::DragFloat3("Box Extents (m)##DecalExtents", glm::value_ptr(dvc.BoxExtents), 0.05f, 0.01f, 500.0f, "%.2f")) SanitizeDecalVolumeComponent(dvc);
                 if (ImGui::DragInt("Priority##DecalPriority", &dvc.Priority, 1.0f, -32768, 32767)) SanitizeDecalVolumeComponent(dvc);
@@ -762,7 +763,7 @@ namespace Kite {
                                     dt.CoarseLODCaptureEnabled ? "On" : "Off");
             }
             if (d.BackendMode == DDGIBackendMode::RTDDGI || dt.RTRequestedFallbackActive) {
-                ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.25f, 1.0f),
+                ImGui::TextColored(EditorTheme::WarningAmber,
                                    "RTDDGI is deferred to M16 Ray Tracing; deterministically falling back to RasterCapture.");
             }
         };

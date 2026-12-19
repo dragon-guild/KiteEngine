@@ -45,10 +45,10 @@ namespace Kite {
         };
 
         // Neutral, Warm Gold (Lights/Anim/VFX), Sage Mint (Colliders/Material/Decal), Soft Lavender (Triggers/Joints/Audio/UI)
-        constexpr ImVec4 kNeutralCol  = ImVec4(0.824f, 0.824f, 0.824f, 1.0f); // #D2D2D2
-        constexpr ImVec4 kGoldCol     = ImVec4(0.890f, 0.725f, 0.467f, 1.0f); // #E3B977
-        constexpr ImVec4 kSageCol     = ImVec4(0.494f, 0.800f, 0.671f, 1.0f); // #7ECCAB
-        constexpr ImVec4 kLavenderCol = ImVec4(0.725f, 0.651f, 0.918f, 1.0f); // #B9A6EA
+        constexpr ImVec4 kNeutralCol  = EditorTheme::IconNeutral;
+        constexpr ImVec4 kGoldCol     = EditorTheme::IconLight;
+        constexpr ImVec4 kSageCol     = EditorTheme::IconCollider;
+        constexpr ImVec4 kLavenderCol = EditorTheme::IconTrigger;
 
         constexpr IconMeta kIconTable[] = {
             { EditorIconId::Select,           "select.svg",           kNeutralCol },

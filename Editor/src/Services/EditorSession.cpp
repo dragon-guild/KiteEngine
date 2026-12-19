@@ -96,7 +96,7 @@ void EditorLayer::TriggerScriptCompilationAndReload() {
     request.Target = "KiteScripts";
 
     m_ScriptCompileStatusText = "Compiling...";
-    m_ScriptCompileStatusColor = ImVec4(0.95f, 0.75f, 0.15f, 1.0f);
+    m_ScriptCompileStatusColor = Kite::EditorTheme::WarningAmber;
     KITE_INFO("Editor: Starting background script compilation from '{0}' into '{1}' ({2})...",
         Kite::PathToUtf8(scriptsDir), Kite::PathToUtf8(intermediateDir), request.BuildConfig);
 
@@ -120,7 +120,7 @@ void EditorLayer::TriggerScriptCompilationAndReload() {
                 char buf[64];
                 snprintf(buf, sizeof(buf), "[OK] Reloaded in %.2fs", result.DurationSeconds);
                 m_ScriptCompileStatusText = buf;
-                m_ScriptCompileStatusColor = ImVec4(0.20f, 0.75f, 0.35f, 1.0f);
+                m_ScriptCompileStatusColor = Kite::EditorTheme::PlayGreen;
                 m_CompileNotificationTimer = 4.0f;
                 m_CompileNotificationMessage = m_ScriptCompileStatusText;
                 KITE_INFO("Editor: C++ Scripts recompiled and hot-reloaded successfully in {0:.2f}s ({1} script(s) active).",
@@ -128,14 +128,14 @@ void EditorLayer::TriggerScriptCompilationAndReload() {
             } else {
                 if (reloadResult.RequiresSimulationStop && m_SceneState == SceneState::Play) OnScenePause();
                 m_ScriptCompileStatusText = "[!] Reload Failed";
-                m_ScriptCompileStatusColor = ImVec4(0.95f, 0.35f, 0.20f, 1.0f);
+                m_ScriptCompileStatusColor = Kite::EditorTheme::WarningAmber;
                 KITE_ERROR("Editor: Script reload failed: {0}", reloadResult.Message);
             }
         } else {
             char buf[64];
             snprintf(buf, sizeof(buf), "[X] Failed (%d errors)", result.ErrorCount);
             m_ScriptCompileStatusText = buf;
-            m_ScriptCompileStatusColor = ImVec4(0.95f, 0.20f, 0.20f, 1.0f);
+            m_ScriptCompileStatusColor = Kite::EditorTheme::ErrorRed;
             KITE_ERROR("Editor: Script compilation failed with {0} errors, {1} warnings.",
                 result.ErrorCount, result.WarningCount);
         }

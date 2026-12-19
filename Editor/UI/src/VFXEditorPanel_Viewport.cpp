@@ -1,4 +1,5 @@
 #include "VFXEditorInternal.hpp"
+#include <Kite/EditorTheme.hpp>
 
 namespace Kite {
 
@@ -209,7 +210,7 @@ namespace Kite {
         {
             std::string docTitle = m_Document.GetDefinition().Name;
             if (m_Document.IsDirty()) docTitle += " *";
-            ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "%s", docTitle.c_str());
+            ImGui::TextColored(EditorTheme::InfoBlue, "%s", docTitle.c_str());
 
             if (ImGui::Button("New", ImVec2(38, 20))) {
                 NewDocument();
@@ -255,7 +256,7 @@ namespace Kite {
                 SyncStacksFromDocument();
             }
             ImGui::Separator();
-            ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.2f, 1.0f), "Emitter Stacks");
+            ImGui::TextColored(EditorTheme::WarningAmber, "Emitter Stacks");
             ImGui::SameLine(ImGui::GetContentRegionAvail().x - 24.0f);
             if (ImGui::Button("+", ImVec2(22.0f, 20.0f))) {
                 std::string newName = "Emitter " + std::to_string(m_EmitterStacks.size() + 1);
@@ -435,13 +436,13 @@ namespace Kite {
                     ImVec2 p0 = ImGui::GetCursorScreenPos();
                     ImVec2 p1 = ImVec2(p0.x + avail.x, p0.y + avail.y);
                     ImDrawList* drawList = ImGui::GetWindowDrawList();
-                    drawList->AddRectFilled(p0, p1, IM_COL32(18, 20, 24, 255));
-                    drawList->AddRect(p0, p1, IM_COL32(40, 44, 52, 255));
+                    drawList->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::BgCardThumb));
+                    drawList->AddRect(p0, p1, EditorTheme::ToU32(EditorTheme::BorderStrong));
 
                     const char *txt = "VFX preview renderer unavailable";
                     ImVec2 txtSize = ImGui::CalcTextSize(txt);
                     ImVec2 txtPos = ImVec2(p0.x + (avail.x - txtSize.x) * 0.5f, p0.y + 12.0f);
-                    drawList->AddText(txtPos, IM_COL32(100, 200, 255, 255), txt);
+                    drawList->AddText(txtPos, EditorTheme::ToU32(EditorTheme::InfoBlue), txt);
                 }
 
                 // Own preview drags so ImGui does not treat the image as window background.
@@ -489,12 +490,12 @@ namespace Kite {
                         for (int i = 0; i < 8; ++i) for (int bit = 1; bit <= 4; bit *= 2) {
                             const int j = i ^ bit;
                             if (i < j && corners[i].w > 0.01f && corners[j].w > 0.01f)
-                                draw->AddLine(project(corners[i]), project(corners[j]), IM_COL32(100, 205, 240, 220));
+                                draw->AddLine(project(corners[i]), project(corners[j]), EditorTheme::ToU32(EditorTheme::InfoBlue, 0.86f));
                         }
                     }
                 }
                 draw->AddText(ImVec2(origin.x + 8, origin.y + avail.y - ImGui::GetTextLineHeight() - 6),
-                              IM_COL32(180, 185, 190, 220), "LMB orbit | RMB/MMB pan | Wheel zoom | F frame");
+                              EditorTheme::ToU32(EditorTheme::TextSecondary, 0.86f), "LMB orbit | RMB/MMB pan | Wheel zoom | F frame");
                 if (m_ShowTelemetryOverlay) {
                     DrawViewportTelemetryOverlay(draw, origin, avail);
                 }
@@ -584,10 +585,10 @@ namespace Kite {
         const ImVec2 sz2 = ImGui::CalcTextSize(line2);
         const float boxW = std::max(sz1.x, sz2.x) + 16.0f;
         const float boxH = ImGui::GetTextLineHeight() * 2.0f + 12.0f;
-        draw->AddRectFilled(boxMin, ImVec2(boxMin.x + boxW, boxMin.y + boxH), IM_COL32(14, 17, 23, 200), 4.0f);
-        draw->AddRect(boxMin, ImVec2(boxMin.x + boxW, boxMin.y + boxH), IM_COL32(72, 96, 130, 180), 4.0f);
-        draw->AddText(ImVec2(boxMin.x + 8.0f, boxMin.y + 4.0f), IM_COL32(220, 230, 245, 255), line1);
-        draw->AddText(ImVec2(boxMin.x + 8.0f, boxMin.y + 6.0f + ImGui::GetTextLineHeight()), IM_COL32(160, 200, 230, 255), line2);
+        draw->AddRectFilled(boxMin, ImVec2(boxMin.x + boxW, boxMin.y + boxH), EditorTheme::ToU32(EditorTheme::BgFloatingHud, 0.78f), 4.0f);
+        draw->AddRect(boxMin, ImVec2(boxMin.x + boxW, boxMin.y + boxH), EditorTheme::ToU32(EditorTheme::BorderStrong, 0.70f), 4.0f);
+        draw->AddText(ImVec2(boxMin.x + 8.0f, boxMin.y + 4.0f), EditorTheme::ToU32(EditorTheme::TextPrimary), line1);
+        draw->AddText(ImVec2(boxMin.x + 8.0f, boxMin.y + 6.0f + ImGui::GetTextLineHeight()), EditorTheme::ToU32(EditorTheme::InfoBlue), line2);
     }
 
 

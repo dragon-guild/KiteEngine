@@ -1,4 +1,5 @@
 #include <Kite/MaterialGraphStudioPanel.hpp>
+#include <Kite/EditorTheme.hpp>
 #include <Kite/MaterialGraphStudioTools.hpp>
 
 #include <imgui.h>
@@ -181,15 +182,15 @@ namespace {
         ImGui::Text("Static Switches: %u | Est. Permutations: %u",
                     report.StaticSwitchCount, report.EstimatedPermutations);
         if (!report.DuplicateParameters.empty()) {
-            ImGui::TextColored(ImVec4(0.96f, 0.42f, 0.36f, 1.0f), "Duplicate Params (%zu):", report.DuplicateParameters.size());
+            ImGui::TextColored(EditorTheme::ErrorRed, "Duplicate Params (%zu):", report.DuplicateParameters.size());
             for (const auto& d : report.DuplicateParameters) ImGui::BulletText("%s", d.c_str());
         }
         if (!report.UnusedParameters.empty()) {
-            ImGui::TextColored(ImVec4(0.98f, 0.78f, 0.35f, 1.0f), "Unused Params (%zu):", report.UnusedParameters.size());
+            ImGui::TextColored(EditorTheme::WarningAmber, "Unused Params (%zu):", report.UnusedParameters.size());
             for (const auto& u : report.UnusedParameters) ImGui::BulletText("%s", u.c_str());
         }
         if (!report.UnusedTextureSlots.empty()) {
-            ImGui::TextColored(ImVec4(0.98f, 0.78f, 0.35f, 1.0f), "Unused Textures (%zu):", report.UnusedTextureSlots.size());
+            ImGui::TextColored(EditorTheme::WarningAmber, "Unused Textures (%zu):", report.UnusedTextureSlots.size());
             for (const auto& [nid, path] : report.UnusedTextureSlots) {
                 ImGui::BulletText("#%llu: %s", static_cast<unsigned long long>(nid), path.c_str());
             }

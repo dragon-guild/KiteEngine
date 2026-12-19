@@ -154,7 +154,7 @@ namespace {
             if (held) {
                 dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::BgActive));
             } else if (hovered) {
-                dl->AddRectFilled(pMin, pMax, IM_COL32(38, 38, 38, 255));
+                dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::BgHeader));
             }
             const ImU32 glyphCol = Kite::EditorTheme::ToU32(
                 hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::TextSecondary);
@@ -179,7 +179,7 @@ namespace {
             if (held) {
                 dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::BgActive));
             } else if (hovered) {
-                dl->AddRectFilled(pMin, pMax, IM_COL32(38, 38, 38, 255));
+                dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::BgHeader));
             }
             const ImU32 glyphCol = Kite::EditorTheme::ToU32(
                 hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::TextSecondary);
@@ -189,7 +189,7 @@ namespace {
                 // Overlapping Win11 restore squares
                 dl->AddRect(ImVec2(cx - 2.0f, cy - 5.0f), ImVec2(cx + 5.0f, cy + 2.0f), glyphCol, 0.0f, 0, 1.0f);
                 dl->AddRectFilled(ImVec2(cx - 5.0f, cy - 2.0f), ImVec2(cx + 2.0f, cy + 5.0f),
-                                  hovered ? IM_COL32(38, 38, 38, 255) : Kite::EditorTheme::ToU32(Kite::EditorTheme::BgVoid));
+                                  hovered ? Kite::EditorTheme::ToU32(Kite::EditorTheme::BgHeader) : Kite::EditorTheme::ToU32(Kite::EditorTheme::BgVoid));
                 dl->AddRect(ImVec2(cx - 5.0f, cy - 2.0f), ImVec2(cx + 2.0f, cy + 5.0f), glyphCol, 0.0f, 0, 1.0f);
             } else {
                 dl->AddRect(ImVec2(cx - 4.5f, cy - 4.5f), ImVec2(cx + 4.5f, cy + 4.5f), glyphCol, 0.0f, 0, 1.0f);
@@ -208,9 +208,9 @@ namespace {
             const bool hovered = ImGui::IsItemHovered();
             const bool held = ImGui::IsItemActive();
             if (held) {
-                dl->AddRectFilled(pMin, pMax, IM_COL32(168, 36, 23, 255));
+                dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::StopRed, 0.85f));
             } else if (hovered) {
-                dl->AddRectFilled(pMin, pMax, IM_COL32(196, 43, 28, 255));
+                dl->AddRectFilled(pMin, pMax, Kite::EditorTheme::ToU32(Kite::EditorTheme::StopRed));
             }
             const ImU32 glyphCol = Kite::EditorTheme::ToU32(
                 hovered ? Kite::EditorTheme::TextPrimary : Kite::EditorTheme::TextSecondary);
@@ -256,8 +256,8 @@ namespace {
         const float regY = winMin.y + ((winMax.y - winMin.y) - regSize) * 0.5f;
         const float boldY = winMin.y + ((winMax.y - winMin.y) - boldSize) * 0.5f;
 
-        const ImU32 mutedCol = IM_COL32(158, 158, 158, 255);
-        const ImU32 sceneCol = IM_COL32(196, 196, 196, 255);
+        const ImU32 mutedCol = Kite::EditorTheme::ToU32(Kite::EditorTheme::TextSecondary);
+        const ImU32 sceneCol = Kite::EditorTheme::ToU32(Kite::EditorTheme::TextPrimary);
 
         dl->PushClipRect(ImVec2(centerMinX, winMin.y), ImVec2(centerMaxX, winMax.y), true);
         float curX = textX;

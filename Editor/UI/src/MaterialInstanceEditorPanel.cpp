@@ -1055,7 +1055,7 @@ namespace Kite {
         }
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        drawList->AddRectFilled(p0, p1, IM_COL32(20, 22, 26, 255));
+        drawList->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::BgCardThumb));
         if (rendered && m_PreviewRHIViewport && m_PreviewRHIViewport->IsValid() &&
             m_PreviewRHIViewport->GetImTextureID() != 0) {
             const glm::vec2 uv0 = m_PreviewRHIViewport->GetUV0();
@@ -1065,7 +1065,7 @@ namespace Kite {
                 p0, p1, ImVec2(uv0.x, uv0.y), ImVec2(uv1.x, uv1.y));
         } else {
             const char* msg = m_PreviewDiagnostic.empty() ? "3D Look-Dev Preview" : m_PreviewDiagnostic.c_str();
-            drawList->AddText(ImVec2(p0.x + 8.0f, p0.y + vpH * 0.5f - 8.0f), IM_COL32(190, 196, 208, 255), msg);
+            drawList->AddText(ImVec2(p0.x + 8.0f, p0.y + vpH * 0.5f - 8.0f), EditorTheme::ToU32(EditorTheme::TextSecondary), msg);
         }
 
         ImGui::SetCursorScreenPos(p0);
@@ -1115,7 +1115,7 @@ namespace Kite {
         if (!m_Loaded) {
             ImGui::TextDisabled("No Material Instance asset loaded.");
             if (!m_Diagnostic.empty()) {
-                ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s", m_Diagnostic.c_str());
+                ImGui::TextColored(EditorTheme::ErrorRed, "%s", m_Diagnostic.c_str());
             }
             ImGui::End();
             return;
@@ -1152,7 +1152,7 @@ namespace Kite {
         ImGui::Separator();
 
         if (!m_Diagnostic.empty()) {
-            ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s", m_Diagnostic.c_str());
+            ImGui::TextColored(EditorTheme::ErrorRed, "%s", m_Diagnostic.c_str());
             ImGui::Separator();
         }
 
@@ -1207,7 +1207,7 @@ namespace Kite {
 
         auto drawResetButton = [](bool isOverridden) -> bool {
             if (isOverridden) {
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.96f, 0.78f, 0.24f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::WarningAmber);
             }
             ImGui::BeginDisabled(!isOverridden);
             const bool clicked = ImGui::Button("<-", ImVec2(34.0f, 0.0f));
@@ -1482,7 +1482,7 @@ namespace Kite {
                 if (ImGui::SmallButton("+ PBR")) AddLayer("builtin://layers/ML_SimplePBR", "builtin://blends/MLB_WeightBlend", "PBR");
                 if (m_Resolved.SingleLayerFastPath) {
                     ImGui::SameLine();
-                    ImGui::TextColored(ImVec4(0.46f, 0.86f, 0.56f, 1.0f), "[Single-Layer Fast Path]");
+                    ImGui::TextColored(EditorTheme::PlayGreen, "[Single-Layer Fast Path]");
                 }
                 ImGui::Separator();
 

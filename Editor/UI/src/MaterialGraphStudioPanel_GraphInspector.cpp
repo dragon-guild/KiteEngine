@@ -1,4 +1,5 @@
 #include "MaterialGraphStudioInternal.hpp"
+#include <Kite/EditorTheme.hpp>
 
 namespace Kite {
 using namespace Kite::MaterialGraphStudioInternal;
@@ -134,7 +135,7 @@ using namespace Kite::MaterialGraphStudioInternal;
 
             view.Position = node.EditorPosition;
             view.HeaderColor = (m_PreviewingNodeID && *m_PreviewingNodeID == node.ID)
-                ? IM_COL32(215, 145, 36, 255)
+                ? EditorTheme::ToU32(EditorTheme::AccentPrimary)
                 : HeaderColorForNode(node, m_Session.Registry());
             view.Selected = std::find(sel.begin(), sel.end(), node.ID) != sel.end();
 
@@ -176,7 +177,7 @@ using namespace Kite::MaterialGraphStudioInternal;
         }
 
         for (const auto& conn : doc.Connections) {
-            ImU32 wireCol = IM_COL32(208, 214, 224, 255);
+            ImU32 wireCol = EditorTheme::ToU32(EditorTheme::TextPrimary, 0.92f);
             if (const auto* fromNode = m_Session.FindNode(conn.From.NodeID)) {
                 for (const auto& outPin : fromNode->Outputs) {
                     if (outPin.Name == conn.From.Pin) {
@@ -327,29 +328,29 @@ using namespace Kite::MaterialGraphStudioInternal;
         ImGui::TextDisabled("[%s]", TargetFormatLabel(activeTarget.Format));
         ImGui::SameLine();
         if (m_IsCompiling) {
-            ImGui::TextColored(ImVec4(0.45f, 0.78f, 0.98f, 1.0f),
+            ImGui::TextColored(EditorTheme::InfoBlue,
                                "[Compiling rev %llu...]",
                                static_cast<unsigned long long>(m_PendingCompileRevision));
         } else if (m_LastFailedRevision) {
             if (m_ActivePreviewGeneration) {
-                ImGui::TextColored(ImVec4(0.96f, 0.56f, 0.34f, 1.0f),
+                ImGui::TextColored(EditorTheme::WarningAmber,
                                    "[Failed rev %llu | Retained rev %llu]",
                                    static_cast<unsigned long long>(*m_LastFailedRevision),
                                    static_cast<unsigned long long>(m_ActivePreviewRevision));
             } else {
-                ImGui::TextColored(ImVec4(0.95f, 0.40f, 0.40f, 1.0f),
+                ImGui::TextColored(EditorTheme::ErrorRed,
                                    "[Failed rev %llu]",
                                    static_cast<unsigned long long>(*m_LastFailedRevision));
             }
         } else if (m_ActivePreviewGeneration) {
-            ImGui::TextColored(ImVec4(0.45f, 0.86f, 0.56f, 1.0f),
+            ImGui::TextColored(EditorTheme::PlayGreen,
                                "[Ready rev %llu]",
                                static_cast<unsigned long long>(m_ActivePreviewRevision));
         } else {
             ImGui::TextDisabled("[Idle]");
         }
         ImGui::SameLine();
-        ImGui::TextColored(m_Session.IsDirty() ? ImVec4(0.98f, 0.76f, 0.34f, 1.0f) : ImVec4(0.45f, 0.86f, 0.56f, 1.0f),
+        ImGui::TextColored(m_Session.IsDirty() ? EditorTheme::WarningAmber : EditorTheme::PlayGreen,
                            m_Session.IsDirty() ? "[Modified]" : "[Clean]");
         if (m_Session.FilePath()) {
             ImGui::SameLine();
@@ -357,12 +358,12 @@ using namespace Kite::MaterialGraphStudioInternal;
         }
         if (!m_StatusBanner.empty()) {
             ImGui::SameLine();
-            ImGui::TextColored(m_StatusIsError ? ImVec4(0.95f, 0.42f, 0.42f, 1.0f) : ImVec4(0.68f, 0.82f, 0.96f, 1.0f),
+            ImGui::TextColored(m_StatusIsError ? EditorTheme::ErrorRed : EditorTheme::InfoBlue,
                                "| %s", m_StatusBanner.c_str());
         }
         if (m_PreviewingNodeID) {
             ImGui::SameLine();
-            ImGui::TextColored(ImVec4(0.98f, 0.72f, 0.24f, 1.0f),
+            ImGui::TextColored(EditorTheme::WarningAmber,
                                "[Solo Preview: #%llu.%s]",
                                static_cast<unsigned long long>(*m_PreviewingNodeID),
                                m_PreviewingPinName.c_str());
@@ -483,14 +484,14 @@ using namespace Kite::MaterialGraphStudioInternal;
             ImGui::TextDisabled("Diagnostics (%zu)", m_Diagnostics.size());
             ImGui::Separator();
             if (m_Diagnostics.empty()) {
-                ImGui::TextColored(ImVec4(0.46f, 0.86f, 0.56f, 1.0f), "No errors or warnings.");
+                ImGui::TextColored(EditorTheme::PlayGreen, "No errors or warnings.");
             } else {
                 for (size_t i = 0; i < m_Diagnostics.size(); ++i) {
                     const auto& d = m_Diagnostics[i];
                     ImGui::PushID(static_cast<int>(i));
                     const ImVec4 col = (d.Severity == "Error")
-                        ? ImVec4(0.95f, 0.40f, 0.40f, 1.0f)
-                        : ImVec4(0.96f, 0.78f, 0.36f, 1.0f);
+                        ? EditorTheme::ErrorRed
+                        : EditorTheme::WarningAmber;
                     ImGui::PushStyleColor(ImGuiCol_Text, col);
                     std::string rowText = "[Rev " + std::to_string(d.Revision) + "]";
                     if (!d.Stage.empty()) rowText += " [" + d.Stage + "]";
@@ -586,7 +587,7 @@ using namespace Kite::MaterialGraphStudioInternal;
             std::string decalSummary;
             const bool decalOk = EvaluateCurrentDecalEligibility(eligibility, &decalSummary);
             ImGui::TextColored(
-                decalOk ? ImVec4(0.46f, 0.86f, 0.56f, 1.0f) : ImVec4(0.96f, 0.62f, 0.34f, 1.0f),
+                decalOk ? EditorTheme::PlayGreen : EditorTheme::WarningAmber,
                 "Decal Eligibility: %s", decalSummary.c_str());
         }
 
@@ -600,7 +601,7 @@ using namespace Kite::MaterialGraphStudioInternal;
                             stats.TargetFormatLabel.c_str(),
                             stats.ActiveVariantLabel.c_str());
                 ImGui::TextColored(
-                    stats.VisBufferEligible ? ImVec4(0.46f, 0.86f, 0.56f, 1.0f) : ImVec4(0.96f, 0.68f, 0.34f, 1.0f),
+                    stats.VisBufferEligible ? EditorTheme::PlayGreen : EditorTheme::WarningAmber,
                     "VisBuffer: %s", stats.VisBufferReason.c_str());
                 ImGui::TextDisabled("Bindless: %s%s", stats.BindlessReason.c_str(),
                                     stats.SoloPreviewActive ? " | [Solo Preview Active]" : "");
@@ -816,7 +817,7 @@ using namespace Kite::MaterialGraphStudioInternal;
                 }
                 if (!m_FocusedDiagnosticField.empty() && m_FocusedDiagnosticField == propDef.Name) {
                     ImGui::SameLine();
-                    ImGui::TextColored(ImVec4(0.96f, 0.46f, 0.36f, 1.0f), "[Diagnostic]");
+                    ImGui::TextColored(EditorTheme::ErrorRed, "[Diagnostic]");
                 }
                 ImGui::PopID();
             }
@@ -875,7 +876,7 @@ using namespace Kite::MaterialGraphStudioInternal;
             if (ImGui::IsItemDeactivatedAfterEdit() || ImGui::IsItemDeactivated()) m_Session.CommitTransaction();
             if (!m_FocusedDiagnosticField.empty() && m_FocusedDiagnosticField == pin.Name) {
                 ImGui::SameLine();
-                ImGui::TextColored(ImVec4(0.96f, 0.46f, 0.36f, 1.0f), "[Diagnostic]");
+                ImGui::TextColored(EditorTheme::ErrorRed, "[Diagnostic]");
             }
             ImGui::PopID();
         }

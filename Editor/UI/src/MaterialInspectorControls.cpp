@@ -1,4 +1,5 @@
 #include <Kite/MaterialInspectorControls.hpp>
+#include <Kite/EditorTheme.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/Material.hpp>
 #include <Kite/AssetManager.hpp>
@@ -269,7 +270,7 @@ namespace Kite {
                 m.SubsurfaceEnabled && m.SubsurfaceRadius > 0.0f,
                 m.AbsorptionEnabled || m.Dispersion > 0.0f);
             for (const auto& msg : diags) {
-                ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.28f, 1.0f), "%s", msg.c_str());
+                ImGui::TextColored(EditorTheme::WarningAmber, "%s", msg.c_str());
             }
             if (!diags.empty()) ImGui::Spacing();
         }

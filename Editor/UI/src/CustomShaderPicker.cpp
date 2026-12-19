@@ -1,4 +1,5 @@
 #include <Kite/CustomShaderPicker.hpp>
+#include <Kite/EditorTheme.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/HLSLStudioPanel.hpp>
@@ -132,7 +133,7 @@ namespace Kite {
         const auto policy = RenderBackendPolicy::FromDevice(RHI::RHIDevice::Get().GetCapabilities());
         if (material.UseCustomShader &&
             policy.GetBackend() != RHI::RHIType::Direct3D12 && policy.GetBackend() != RHI::RHIType::Vulkan) {
-            ImGui::TextColored(ImVec4(0.95f, 0.55f, 0.35f, 1.0f),
+            ImGui::TextColored(EditorTheme::WarningAmber,
                 "Custom HLSL shaders require an active Direct3D 12 or Vulkan device.");
         }
         const auto& diagnostic=material.MaterialAsset?material.MaterialAsset->GetCustomShaderDiagnostic():material.CustomShaderDiagnostic;
@@ -208,8 +209,8 @@ namespace Kite {
         }
 
         if (!stacked) ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.40f, 0.28f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.50f, 0.35f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::PlayGreenSoft);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::WithAlpha(EditorTheme::PlayGreen, 0.32f));
         if (ImGui::Button("+ Create HLSL", ImVec2(createWidth, 0))) {
             std::snprintf(m_Name, sizeof(m_Name), "%s", suggestedName.empty() ? "CustomShader" : suggestedName.c_str());
             m_CreateError.clear();

@@ -1,4 +1,5 @@
 #include "EntityInspectorInternal.hpp"
+#include <Kite/EditorTheme.hpp>
 
 #include <Kite/AssetManager.hpp>
 #include <Kite/AudioClip.hpp>
@@ -70,7 +71,7 @@ namespace Kite {
                         if (cs.ShapeType == CollisionShapeType::Mesh &&
                             entity.HasComponent<RigidBody3D>() &&
                             entity.GetComponent<RigidBody3D>().MotionType != BodyMotionType::Static) {
-                            ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.3f, 1.0f), "[!] Static Mesh collider cannot be Dynamic/Kinematic.");
+                            ImGui::TextColored(EditorTheme::ErrorRed, "[!] Static Mesh collider cannot be Dynamic/Kinematic.");
                         } else {
                             ImGui::TextDisabled("Uses active MeshInstance3D / CookedShapePath geometry");
                         }
@@ -283,7 +284,7 @@ namespace Kite {
                     ? ScenePhysicsBridge::HasAnyColliderShape(*ctx.ScenePtr, static_cast<entt::entity>(entity))
                     : (entity.HasComponent<CollisionShape3D>() || entity.HasComponent<CompoundCollider3D>());
                 if (!hasShapes) {
-                    ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "[!] No CollisionShape3D attached.");
+                    ImGui::TextColored(EditorTheme::WarningAmber, "[!] No CollisionShape3D attached.");
                     if (ImGui::Button("+ Add CollisionShape3D")) {
                         entity.AddComponent<CollisionShape3D>();
                         if (ctx.ScenePtr && ctx.PhysicsPtr) ScenePhysicsBridge::RebuildBodyForEntity(*ctx.ScenePtr, static_cast<entt::entity>(entity), ctx.PhysicsPtr);
@@ -294,7 +295,7 @@ namespace Kite {
 
                 if (ctx.PhysicsPtr && !rb.RuntimeBodyID.IsInvalid() && ctx.PhysicsPtr->IsBodyAlive(rb.RuntimeBodyID)) {
                     const bool isActive = ctx.PhysicsPtr->IsActive(rb.RuntimeBodyID);
-                    ImGui::TextColored(isActive ? ImVec4(0.2f, 0.9f, 0.3f, 1.0f) : ImVec4(0.6f, 0.6f, 0.6f, 1.0f),
+                    ImGui::TextColored(isActive ? EditorTheme::PlayGreen : EditorTheme::TextSecondary,
                         isActive ? "State: ACTIVE" : "State: SLEEPING");
                     if (rb.MotionType == BodyMotionType::Dynamic) {
                         if (ImGui::Button("Wake Up")) ctx.PhysicsPtr->ActivateBody(rb.RuntimeBodyID);
@@ -319,7 +320,7 @@ namespace Kite {
             DrawCustomComponentCard<AudioSourceComponent>("Audio Source", ctx.SelectedEntity, [&](AudioSourceComponent& asc) {
                 ImGui::Text("Audio Clip:");
                 std::string displayName = asc.AssetPath.empty() ? "(None - Drop .wav / .mp3 here)" : std::filesystem::path(asc.AssetPath).filename().string();
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.22f, 0.28f, 0.85f));
+                ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::BgElevated);
                 ImGui::Button(displayName.c_str(), ImVec2(-32.0f, 26.0f));
                 ImGui::PopStyleColor();
                 if (ImGui::BeginDragDropTarget()) {
@@ -405,7 +406,7 @@ namespace Kite {
             CustomInspectorEntry entry;
             entry.PostReflectedDrawFn = [](const InspectorDrawContext&, void* compPtr) {
                 const auto& j = *static_cast<const JointT*>(compPtr);
-                if (j.Broken) ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "Status: BROKEN");
+                if (j.Broken) ImGui::TextColored(EditorTheme::ErrorRed, "Status: BROKEN");
                 else if (j.RuntimeHandle.IsValid()) ImGui::Text("Status: ACTIVE (#%u)", j.RuntimeHandle.Index);
             };
             entry.OnRemovedFn = [](const InspectorDrawContext& ctx, void*) {

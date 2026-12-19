@@ -244,7 +244,7 @@ namespace Kite {
         if (isTexture) {
             LoadTexturePreview(path);
             if (m_LoadedTextureWidth > 0 && m_LoadedTextureHeight > 0) {
-                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.09f, 0.11f, 0.14f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::BgInput);
                 ImGui::BeginChild("TexturePreviewViewport", ImVec2(0.0f, 220.0f), true);
                 {
                     float availW = ImGui::GetContentRegionAvail().x;
@@ -537,7 +537,7 @@ namespace Kite {
 
                 ImGui::TextDisabled("Status:");
                 ImGui::NextColumn();
-                ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.55f, 1.0f), "Valid Prefab");
+                ImGui::TextColored(EditorTheme::PlayGreen, "Valid Prefab");
                 ImGui::NextColumn();
 
                 ImGui::Columns(1);
@@ -579,9 +579,9 @@ namespace Kite {
 
             // Quick Actions
             float availW = ImGui::GetContentRegionAvail().x;
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.15f, 0.55f, 0.30f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.68f, 0.38f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.10f, 0.45f, 0.22f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::PlayGreenSoft);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::WithAlpha(EditorTheme::PlayGreen, 0.30f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, EditorTheme::WithAlpha(EditorTheme::PlayGreen, 0.42f));
             if (ImGui::Button("+ Spawn into Active Scene", ImVec2(availW, 30.0f))) {
                 if (m_OnSpawnAssetCallback) {
                     m_OnSpawnAssetCallback(path);
@@ -670,9 +670,9 @@ namespace Kite {
             ImGui::Spacing();
 
             float availW = ImGui::GetContentRegionAvail().x;
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.48f, 0.78f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.58f, 0.90f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.40f, 0.68f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::AccentPrimarySoft);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.30f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.42f));
             if (ImGui::Button("+ Spawn into Active Scene", ImVec2(availW, 30.0f))) {
                 if (m_OnSpawnAssetCallback) {
                     m_OnSpawnAssetCallback(path);
@@ -883,7 +883,7 @@ namespace Kite {
         if (!m_MaterialAssetLoaded) {
             if ((m_LoadedMaterialFormat == MaterialAssetFormat::Graph || m_LoadedMaterialFormat == MaterialAssetFormat::Instance) &&
                 !m_MaterialGraphError.empty()) {
-                ImGui::TextColored(ImVec4(1.0f, 0.40f, 0.35f, 1.0f), "%s", m_MaterialGraphError.c_str());
+                ImGui::TextColored(EditorTheme::ErrorRed, "%s", m_MaterialGraphError.c_str());
             } else {
                 ImGui::TextWrapped("This material format cannot be edited here yet, or the file could not be read.");
             }
@@ -896,9 +896,9 @@ namespace Kite {
 
         if (m_LoadedMaterialFormat == MaterialAssetFormat::Instance) {
             float availW = ImGui::GetContentRegionAvail().x;
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.56f, 0.48f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.18f, 0.68f, 0.58f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.11f, 0.44f, 0.38f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::WithAlpha(EditorTheme::IconCollider, 0.20f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::WithAlpha(EditorTheme::IconCollider, 0.32f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, EditorTheme::WithAlpha(EditorTheme::IconCollider, 0.44f));
             if (ImGui::Button(KITE_ICON_PALETTE "  Open in Material Instance Editor", ImVec2(availW, 28.0f))) {
                 if (m_OnOpenMaterialInstanceCallback) {
                     m_OnOpenMaterialInstanceCallback(path);
@@ -928,9 +928,9 @@ namespace Kite {
 
         if (m_LoadedMaterialFormat == MaterialAssetFormat::Graph) {
             float availW = ImGui::GetContentRegionAvail().x;
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.56f, 0.48f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.18f, 0.68f, 0.58f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.11f, 0.44f, 0.38f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::WithAlpha(EditorTheme::IconCollider, 0.20f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::WithAlpha(EditorTheme::IconCollider, 0.32f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, EditorTheme::WithAlpha(EditorTheme::IconCollider, 0.44f));
             if (ImGui::Button(KITE_ICON_PALETTE "  Open in Material Studio Tab", ImVec2(availW, 28.0f))) {
                 if (m_OnOpenMaterialGraphCallback) {
                     m_OnOpenMaterialGraphCallback(path);
@@ -1030,9 +1030,9 @@ namespace Kite {
         ImGui::Spacing();
 
         float availW = ImGui::GetContentRegionAvail().x;
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.40f, 0.65f, 0.85f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.26f, 0.50f, 0.80f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.16f, 0.35f, 0.58f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::InfoBlueSoft);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::WithAlpha(EditorTheme::InfoBlue, 0.30f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, EditorTheme::WithAlpha(EditorTheme::InfoBlue, 0.42f));
         if (ImGui::Button("Save Material Asset", ImVec2(availW, 26.0f)) || changed) {
             if (SaveMaterialAsset(path, m_ActiveMaterialAsset)) {
                 m_CachedAssetMetadata.HasStat = false;
@@ -1044,9 +1044,9 @@ namespace Kite {
 
         if (m_OnOpenFlatMaterialInStudioCallback) {
             ImGui::Spacing();
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.56f, 0.48f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.18f, 0.68f, 0.58f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.11f, 0.44f, 0.38f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::WithAlpha(EditorTheme::IconCollider, 0.20f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::WithAlpha(EditorTheme::IconCollider, 0.32f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, EditorTheme::WithAlpha(EditorTheme::IconCollider, 0.44f));
             if (ImGui::Button(KITE_ICON_PALETTE "  Open in Material Studio Tab (Convert to Graph)", ImVec2(availW, 26.0f))) {
                 m_OnOpenFlatMaterialInStudioCallback(path, &m_ActiveMaterialAsset);
             }

@@ -1,4 +1,5 @@
 #include "AnimationStudioInternal.hpp"
+#include <Kite/EditorTheme.hpp>
 
 namespace Kite {
 using namespace Kite::AnimationStudioInternal;
@@ -450,17 +451,17 @@ using namespace Kite::AnimationStudioInternal;
 
             const ImU32 labelBg = isRevealed
                 ? EditorTheme::ToU32(EditorTheme::AccentPrimaryDim)
-                : ((r & 1) ? IM_COL32(22, 22, 22, 255) : IM_COL32(26, 26, 26, 255));
+                : ((r & 1) ? EditorTheme::ToU32(EditorTheme::BgPanel) : EditorTheme::ToU32(EditorTheme::BgHeader));
             const ImU32 trackBg = isRevealed
-                ? IM_COL32(34, 29, 22, 255)
-                : ((r & 1) ? IM_COL32(16, 16, 16, 255) : IM_COL32(20, 20, 20, 255));
+                ? EditorTheme::ToU32(EditorTheme::AccentPrimaryDim)
+                : ((r & 1) ? EditorTheme::ToU32(EditorTheme::BgInput) : EditorTheme::ToU32(EditorTheme::BgCardThumb));
             dl->AddRectFilled(ImVec2(origin.x, ry0), ImVec2(origin.x + labelColW, ry1), labelBg);
             dl->AddRectFilled(ImVec2(rulerMin.x, ry0), ImVec2(rulerMax.x, ry1), trackBg);
             dl->AddLine(ImVec2(origin.x, ry1), ImVec2(origin.x + labelColW + trackW, ry1),
                         EditorTheme::ToU32(EditorTheme::BorderSubtle, isBoneChild ? 0.32f : 0.55f));
 
             // 3px semantic left accent strip on label column
-            ImU32 stripCol = IM_COL32(90, 90, 90, 200);
+            ImU32 stripCol = EditorTheme::ToU32(EditorTheme::TextMuted, 0.78f);
             const char* typeTag = nullptr;
             const char* subLabel = nullptr;
             switch (rows[r].Kind) {
@@ -536,7 +537,7 @@ using namespace Kite::AnimationStudioInternal;
                 const float half = sel ? 5.2f : 4.2f;
                 const ImU32 col = sel ? EditorTheme::ToU32(EditorTheme::AccentPrimaryHover) : baseCol;
                 dl->AddQuadFilled(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), col);
-                dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), IM_COL32(10, 10, 10, 240));
+                dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), EditorTheme::ToU32(EditorTheme::BgVoid, 0.94f));
 
                 if (!m_ClipDragActive && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                     const float dx = io.MousePos.x - kx;
@@ -573,8 +574,8 @@ using namespace Kite::AnimationStudioInternal;
                         const bool sel = std::find(m_SelectedKeys.begin(), m_SelectedKeys.end(), ref) != m_SelectedKeys.end();
                         const ImU32 barCol = sel ? EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.88f) : EditorTheme::ToU32(EditorTheme::CompileCyan, 0.72f);
                         dl->AddRectFilled(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), barCol, 3.0f);
-                        dl->AddRect(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), IM_COL32(10, 10, 10, 220), 3.0f);
-                        dl->AddText(smallFont, smallSz, ImVec2(x0 + 4.0f, ry0 + 4.0f), IM_COL32(14, 14, 14, 245), mw.WindowName.c_str());
+                        dl->AddRect(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), EditorTheme::ToU32(EditorTheme::BgVoid, 0.86f), 3.0f);
+                        dl->AddText(smallFont, smallSz, ImVec2(x0 + 4.0f, ry0 + 4.0f), EditorTheme::ToU32(EditorTheme::BgVoid, 0.96f), mw.WindowName.c_str());
                         if (!m_ClipDragActive && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
                             io.MousePos.x >= x0 && io.MousePos.x <= x1 &&
                             io.MousePos.y >= ry0 && io.MousePos.y <= ry1) {
@@ -596,7 +597,7 @@ using namespace Kite::AnimationStudioInternal;
                                 const float half = 3.6f;
                                 const ImU32 sumCol = EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.72f);
                                 dl->AddQuadFilled(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), sumCol);
-                                dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), IM_COL32(10, 10, 10, 200));
+                                dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), EditorTheme::ToU32(EditorTheme::BgVoid, 0.78f));
                             };
                             for (const auto& k : ch->Positions) drawSummaryDiamond(k.TimeStamp);
                             for (const auto& k : ch->Rotations) drawSummaryDiamond(k.TimeStamp);

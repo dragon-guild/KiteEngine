@@ -447,12 +447,12 @@ namespace Kite {
                 for (float x = p0.x; x < p1.x; x += tileSize) {
                     const int cx = static_cast<int>((x - p0.x) / tileSize);
                     const int cy = static_cast<int>((y - p0.y) / tileSize);
-                    const ImU32 col = ((cx + cy) % 2 == 0) ? IM_COL32(118, 118, 118, 255) : IM_COL32(64, 64, 64, 255);
+                    const ImU32 col = ((cx + cy) % 2 == 0) ? EditorTheme::ToU32(EditorTheme::TextMuted, 0.75f) : EditorTheme::ToU32(EditorTheme::BgHeader);
                     drawList->AddRectFilled(ImVec2(x, y), ImVec2(std::min(x + tileSize, p1.x), std::min(y + tileSize, p1.y)), col);
                 }
             }
         } else {
-            drawList->AddRectFilled(p0, p1, IM_COL32(20, 22, 26, 255));
+            drawList->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::BgCardThumb));
         }
 
         if (RHI::RHIDevice::Get().IsNativeReady() && m_RHIViewport && m_RHIViewport->IsValid() && m_RHIViewport->GetImTextureID() != 0) {
@@ -469,8 +469,8 @@ namespace Kite {
                 const float badgeH = txtSz.y + pad.y * 2.0f;
                 const ImVec2 boxMin(imgMin.x + 8.0f, imgMin.y + viewportH - badgeH - 8.0f);
                 const ImVec2 boxMax(boxMin.x + txtSz.x + pad.x * 2.0f, boxMin.y + badgeH);
-                dl->AddRectFilled(boxMin, boxMax, IM_COL32(20, 20, 20, 205), 4.0f);
-                dl->AddText(ImVec2(boxMin.x + pad.x, boxMin.y + pad.y), IM_COL32(228, 168, 72, 255), loadingLabel);
+                dl->AddRectFilled(boxMin, boxMax, EditorTheme::ToU32(EditorTheme::BgCardThumb, 0.80f), 4.0f);
+                dl->AddText(ImVec2(boxMin.x + pad.x, boxMin.y + pad.y), EditorTheme::ToU32(EditorTheme::AccentPrimary), loadingLabel);
             }
         } else {
             ImGui::Dummy(ImVec2(availW, viewportH));
@@ -518,7 +518,7 @@ namespace Kite {
             drawList->AddRect(position, pMax, EditorTheme::ToU32(pillBorder), 5.0f * uiScale, 0, 1.0f);
 
             const ImU32 tint = enabled ? EditorTheme::ToU32(GetEditorIconSemanticColor(iconId))
-                                       : (hovered ? IM_COL32(235, 235, 235, 245) : IM_COL32(190, 190, 190, 225));
+                                       : (hovered ? EditorTheme::ToU32(EditorTheme::TextPrimary, 0.96f) : EditorTheme::ToU32(EditorTheme::TextSecondary, 0.90f));
             const ImVec2 iconPos(position.x + (buttonSize - iconSize) * 0.5f,
                                  position.y + (buttonSize - iconSize) * 0.5f);
             if (!EditorIconAtlas::Get().Draw(drawList, iconPos, iconSize, iconId, tint)) {
@@ -557,9 +557,9 @@ namespace Kite {
             const ImVec2 badgeSz = ImGui::CalcTextSize(m_CachedTelemetryText.c_str());
             const ImVec2 bMin(p0.x + 6.0f * uiScale, p1.y - badgeSz.y - 10.0f * uiScale);
             const ImVec2 bMax(std::min(p1.x - 6.0f * uiScale, bMin.x + badgeSz.x + 10.0f * uiScale), p1.y - 4.0f * uiScale);
-            drawList->AddRectFilled(bMin, bMax, IM_COL32(16, 18, 22, 200), 3.0f * uiScale);
+            drawList->AddRectFilled(bMin, bMax, EditorTheme::ToU32(EditorTheme::BgFloatingHud, 0.78f), 3.0f * uiScale);
             drawList->AddText(ImVec2(bMin.x + 5.0f * uiScale, bMin.y + 3.0f * uiScale),
-                              IM_COL32(205, 218, 236, 240), m_CachedTelemetryText.c_str());
+                              EditorTheme::ToU32(EditorTheme::TextPrimary, 0.94f), m_CachedTelemetryText.c_str());
         }
         drawList->PopClipRect();
         ImGui::SetCursorScreenPos(savedCursor);
@@ -624,9 +624,9 @@ namespace Kite {
             const ImVec2 msgSize = ImGui::CalcTextSize(m_EnvironmentFallbackReason.c_str());
             const ImVec2 boxMin(p0.x + 8.0f * uiScale, p0.y + 8.0f * uiScale);
             const ImVec2 boxMax(boxMin.x + msgSize.x + 12.0f * uiScale, boxMin.y + msgSize.y + 8.0f * uiScale);
-            drawList->AddRectFilled(boxMin, boxMax, IM_COL32(28, 24, 16, 215), 3.0f * uiScale);
+            drawList->AddRectFilled(boxMin, boxMax, EditorTheme::ToU32(EditorTheme::WarningAmberSoft), 3.0f * uiScale);
             drawList->AddText(ImVec2(boxMin.x + 6.0f * uiScale, boxMin.y + 4.0f * uiScale),
-                              IM_COL32(255, 200, 90, 255), m_EnvironmentFallbackReason.c_str());
+                              EditorTheme::ToU32(EditorTheme::WarningAmber), m_EnvironmentFallbackReason.c_str());
             drawList->PopClipRect();
         }
 
@@ -649,7 +649,7 @@ namespace Kite {
         EditorIconAtlas::Get().Draw(drawList, iconPos, iconSize, footerIcon,
                                     EditorTheme::ToU32(GetEditorIconSemanticColor(footerIcon)));
         drawList->AddText(ImVec2(labelX + iconSize + 6.0f * uiScale, footer0.y + (footerHeight - textSize.y) * 0.5f),
-                          IM_COL32(210, 210, 210, 255), badgeText.c_str());
+                          EditorTheme::ToU32(EditorTheme::TextPrimary, 0.90f), badgeText.c_str());
         ImGui::SetCursorScreenPos(footer0);
         ImGui::Dummy(ImVec2(availW, footerHeight));
         if (ImGui::IsItemHovered()) {
@@ -668,7 +668,7 @@ namespace Kite {
             }
             if (!m_LastMaterialDecalSummary.empty()) {
                 ImGui::TextColored(
-                    m_LastMaterialDecalEligible ? ImVec4(0.46f, 0.86f, 0.56f, 1.0f) : ImVec4(0.96f, 0.62f, 0.34f, 1.0f),
+                    m_LastMaterialDecalEligible ? EditorTheme::PlayGreen : EditorTheme::WarningAmber,
                     "Decal Eligibility: %s", m_LastMaterialDecalSummary.c_str());
             }
             if (!m_RenderDiagnostic.empty()) {
@@ -728,7 +728,7 @@ namespace Kite {
         if (!m_HasAsset) {
             ImGui::Spacing();
             ImGui::Spacing();
-            ImGui::TextColored(ImVec4(0.45f, 0.70f, 0.95f, 1.0f), "  No 3D Asset Selected");
+            ImGui::TextColored(EditorTheme::InfoBlue, "  No 3D Asset Selected");
             ImGui::Spacing();
             ImGui::TextDisabled("  Click any 3D model asset (.kiteasset, .glb, .obj)\n  in the Content Browser to inspect it in 3D.");
             ImGui::End();
@@ -739,8 +739,8 @@ namespace Kite {
 
         ImGui::Spacing();
 
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.48f, 0.78f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.58f, 0.90f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::AccentPrimarySoft);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.30f));
         if (ImGui::Button("+ Instantiate into Scene", ImVec2(-1.0f, 28.0f))) {
             SpawnCurrentAssetIntoScene();
         }

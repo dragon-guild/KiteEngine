@@ -39,11 +39,11 @@ namespace Kite {
         constexpr float kMaxChartSampleFps = 2000.0f;
 
         // Semi-transparent frosted glass palette so underlying panels or viewport remain readable.
-        inline constexpr ImVec4 kTranslucentCardBg     = ImVec4(0.055f, 0.055f, 0.062f, 0.64f);
-        inline constexpr ImVec4 kTranslucentChartBg    = ImVec4(0.025f, 0.025f, 0.030f, 0.45f);
-        inline constexpr ImVec4 kTranslucentTrackBg    = ImVec4(0.030f, 0.030f, 0.035f, 0.52f);
-        inline constexpr ImVec4 kTranslucentCellBg     = ImVec4(0.080f, 0.082f, 0.092f, 0.52f);
-        inline constexpr ImVec4 kTranslucentCardBorder = ImVec4(1.000f, 1.000f, 1.000f, 0.14f);
+        inline const ImVec4 kTranslucentCardBg     = EditorTheme::WithAlpha(EditorTheme::BgVoid, 0.64f);
+        inline const ImVec4 kTranslucentChartBg    = EditorTheme::WithAlpha(EditorTheme::BgVoid, 0.45f);
+        inline const ImVec4 kTranslucentTrackBg    = EditorTheme::WithAlpha(EditorTheme::BgVoid, 0.52f);
+        inline const ImVec4 kTranslucentCellBg     = EditorTheme::WithAlpha(EditorTheme::BgPanel, 0.52f);
+        inline const ImVec4 kTranslucentCardBorder = EditorTheme::WithAlpha(EditorTheme::TextPrimary, 0.14f);
 
         std::string ToLowerAscii(std::string_view text) {
             std::string out(text);
@@ -1085,7 +1085,7 @@ namespace Kite {
             // Soft drop shadow + translucent smoked-glass backdrop + hairline rim
             dl->AddRectFilled(ImVec2(winMin.x + 1.0f, winMin.y + 3.0f),
                               ImVec2(winMax.x + 1.0f, winMax.y + 4.0f),
-                              IM_COL32(0, 0, 0, 72), 8.0f);
+                              EditorTheme::ToU32(EditorTheme::InnerShadowTop), 8.0f);
             dl->AddRectFilled(winMin, winMax, EditorTheme::ToU32(kTranslucentCardBg), 7.0f);
             dl->AddRect(winMin, winMax, EditorTheme::ToU32(kTranslucentCardBorder), 7.0f, 0, 1.0f);
 
@@ -1208,7 +1208,7 @@ namespace Kite {
             if (stats.ScaleMaxFps > 65.0f) {
                 const float y60 = fpsToY(60.0f);
                 dl->AddLine(ImVec2(chartMin.x + 2.0f, y60), ImVec2(chartMax.x - 2.0f, y60),
-                            IM_COL32(255, 255, 255, 28), 1.0f);
+                            EditorTheme::ToU32(EditorTheme::TextPrimary, 0.12f), 1.0f);
             }
 
             if (m_HistoryCount >= 2u) {
@@ -1253,8 +1253,8 @@ namespace Kite {
                     }
                     const ImVec2 hp = points[nearest];
                     dl->AddLine(ImVec2(hp.x, chartMin.y + 2.0f), ImVec2(hp.x, plotBottom),
-                                IM_COL32(255, 255, 255, 90), 1.0f);
-                    dl->AddCircleFilled(hp, 2.5f, IM_COL32(255, 255, 255, 240));
+                                EditorTheme::ToU32(EditorTheme::TextPrimary, 0.35f), 1.0f);
+                    dl->AddCircleFilled(hp, 2.5f, EditorTheme::ToU32(EditorTheme::TextPrimary, 0.94f));
                     const float sampleFps = samples[nearest];
                     const float sampleMs = (sampleFps > 0.01f) ? (1000.0f / sampleFps) : 0.0f;
                     ImGui::SetTooltip("%.0f FPS (%.1f ms) | Min %.0f | Max %.0f",

@@ -361,7 +361,7 @@ namespace Kite {
             const auto& selMsg = messages[m_SelectedMessageIndex];
 
             ImGui::BeginChild("LogDetailRegion", ImVec2(0.0f, detailPaneHeight - 6.0f), false);
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.50f, 0.50f, 0.50f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::TextMuted);
             ImGui::Text("Timestamp: %s | Logger: %s", selMsg.Timestamp.c_str(), selMsg.LoggerName.c_str());
             ImGui::PopStyleColor();
 
@@ -370,7 +370,7 @@ namespace Kite {
                 m_SelectedMessageIndex = -1;
             }
 
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.92f, 0.92f, 0.92f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::TextPrimary);
             ImGui::TextWrapped("%s", selMsg.Message.c_str());
             ImGui::PopStyleColor();
 

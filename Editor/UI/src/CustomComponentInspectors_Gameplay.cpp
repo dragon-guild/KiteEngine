@@ -1,4 +1,5 @@
 #include "EntityInspectorInternal.hpp"
+#include <Kite/EditorTheme.hpp>
 
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationComponents.hpp>
@@ -284,7 +285,7 @@ namespace Kite {
 
                 if (vfx.BindingMode == VFXBindingMode::Reference) {
                     ImGui::TextWrapped("Shared effect: %s (UUID %llu)", vfx.AssetPath.c_str(), static_cast<unsigned long long>(vfx.EffectAsset));
-                    if (!vfx.LastDiagnostic.empty()) ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), "%s", vfx.LastDiagnostic.c_str());
+                    if (!vfx.LastDiagnostic.empty()) ImGui::TextColored(EditorTheme::ErrorRed, "%s", vfx.LastDiagnostic.c_str());
                     if (ImGui::Button("Make Unique")) {
                         ParticleEffectDefinition uniqueDef;
                         if (const auto* inst = vfxSys ? vfxSys->GetEntityInstance(*scene, static_cast<entt::entity>(entity)) : nullptr) {

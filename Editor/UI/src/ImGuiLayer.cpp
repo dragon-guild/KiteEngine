@@ -537,9 +537,9 @@ namespace Kite {
         ImDrawList* fgDraw = ImGui::GetForegroundDrawList();
         if (fgDraw) {
             fgDraw->AddRectFilled(targetPos, ImVec2(targetPos.x + targetSize.x, targetPos.y + targetSize.y),
-                IM_COL32(0, 120, 215, 45), 6.0f);
+                EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.18f), 6.0f);
             fgDraw->AddRect(targetPos, ImVec2(targetPos.x + targetSize.x, targetPos.y + targetSize.y),
-                IM_COL32(0, 120, 215, 180), 6.0f, 0, 2.0f);
+                EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.72f), 6.0f, 0, 2.0f);
         }
 
         // When mouse button released, commit snapping

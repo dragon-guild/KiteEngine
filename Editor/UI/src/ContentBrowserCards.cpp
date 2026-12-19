@@ -177,8 +177,8 @@ namespace Kite {
         const ImVec2 iconCenter((wellMin.x + wellMax.x) * 0.5f, (wellMin.y + wellMax.y) * 0.5f);
 
         // Dark vertical gradient thumbnail well (Lucky Engine aesthetic)
-        const ImU32 wellTopCol = IM_COL32(16, 16, 16, 255);
-        const ImU32 wellBotCol = IM_COL32(28, 28, 28, 255);
+        const ImU32 wellTopCol = EditorTheme::ToU32(EditorTheme::BgInput);
+        const ImU32 wellBotCol = EditorTheme::ToU32(EditorTheme::BgCardThumb);
         drawList->AddRectFilledMultiColor(wellMin, wellMax, wellTopCol, wellTopCol, wellBotCol, wellBotCol);
 
         auto* thumbManager = ContentBrowserAccess::ThumbManager(panel);
