@@ -1,0 +1,325 @@
+{
+  "schema": 1,
+  "trials": [
+    {
+      "backend": "d3d12",
+      "trial": 1,
+      "stats": {
+        "present_ms": {
+          "p50": 10.1689,
+          "p95": 13.8033,
+          "p99": 16.3047,
+          "max": 35.2836
+        },
+        "pump_ms": {
+          "p50": 0.9472,
+          "p95": 1.3809,
+          "p99": 1.8914,
+          "max": 3.0121
+        },
+        "gpu_ms": {
+          "p50": 4.89574,
+          "p95": 5.58285,
+          "p99": 6.23206,
+          "max": 9.0368
+        },
+        "owner_ms": {
+          "p50": 9.8058,
+          "p95": 13.4046,
+          "p99": 15.6621,
+          "max": 34.9529
+        },
+        "extract_ms": {
+          "p50": 1.7847,
+          "p95": 3.4931,
+          "p99": 3.8824,
+          "max": 22.7437
+        }
+      },
+      "failures": [],
+      "unverified": [
+        "collision_deadlines",
+        "gpu_residency",
+        "independent_visibility",
+        "human_walkthrough"
+      ],
+      "frame_sha256": "64ffa803c8a38f7eaee7924ccfbe51c58abae82154418413fe7bc15c1351c687",
+      "route_sha256": "a801b03b29b4b06b42a54860ade4603571040bf69dbc26fb14e145167c709804",
+      "cells_sha256": "3c1a70be3172cfccf193aa02979481919e4791eb1ea9cf990a2129bd5af49fbe",
+      "forward": 1,
+      "reverse": 1,
+      "peak_reserved_bytes": 59047884,
+      "drained_bytes": 0,
+      "remaining_entities": 0,
+      "grid_frames": 1000,
+      "over_50ms": []
+    },
+    {
+      "backend": "d3d12",
+      "trial": 2,
+      "stats": {
+        "present_ms": {
+          "p50": 10.0332,
+          "p95": 12.4816,
+          "p99": 13.8108,
+          "max": 34.1773
+        },
+        "pump_ms": {
+          "p50": 0.9568,
+          "p95": 1.3041,
+          "p99": 1.649,
+          "max": 2.2458
+        },
+        "gpu_ms": {
+          "p50": 4.69299,
+          "p95": 5.32992,
+          "p99": 5.8624,
+          "max": 6.68563
+        },
+        "owner_ms": {
+          "p50": 9.6619,
+          "p95": 12.0915,
+          "p99": 13.4582,
+          "max": 33.8395
+        },
+        "extract_ms": {
+          "p50": 1.7505,
+          "p95": 3.2277,
+          "p99": 3.6662,
+          "max": 22.368
+        }
+      },
+      "failures": [],
+      "unverified": [
+        "collision_deadlines",
+        "gpu_residency",
+        "independent_visibility",
+        "human_walkthrough"
+      ],
+      "frame_sha256": "55d4576661682ca9eb57c8ed059fc687a98d7ba344d08b9322508c98dd23ef4b",
+      "route_sha256": "a801b03b29b4b06b42a54860ade4603571040bf69dbc26fb14e145167c709804",
+      "cells_sha256": "3c1a70be3172cfccf193aa02979481919e4791eb1ea9cf990a2129bd5af49fbe",
+      "forward": 1,
+      "reverse": 1,
+      "peak_reserved_bytes": 59047884,
+      "drained_bytes": 0,
+      "remaining_entities": 0,
+      "grid_frames": 1000,
+      "over_50ms": []
+    },
+    {
+      "backend": "d3d12",
+      "trial": 3,
+      "stats": {
+        "present_ms": {
+          "p50": 10.0148,
+          "p95": 12.5946,
+          "p99": 13.957,
+          "max": 36.1235
+        },
+        "pump_ms": {
+          "p50": 0.9568,
+          "p95": 1.2677,
+          "p99": 1.7055,
+          "max": 2.3375
+        },
+        "gpu_ms": {
+          "p50": 4.73395,
+          "p95": 5.35245,
+          "p99": 5.93306,
+          "max": 7.73427
+        },
+        "owner_ms": {
+          "p50": 9.6774,
+          "p95": 12.2563,
+          "p99": 13.5268,
+          "max": 35.7761
+        },
+        "extract_ms": {
+          "p50": 1.7709,
+          "p95": 3.3506,
+          "p99": 3.6996,
+          "max": 23.7584
+        }
+      },
+      "failures": [],
+      "unverified": [
+        "collision_deadlines",
+        "gpu_residency",
+        "independent_visibility",
+        "human_walkthrough"
+      ],
+      "frame_sha256": "df4357532ea065f26d56ae4ff6e63c6622b0aaf71b502f95380a92a033b9b116",
+      "route_sha256": "a801b03b29b4b06b42a54860ade4603571040bf69dbc26fb14e145167c709804",
+      "cells_sha256": "3c1a70be3172cfccf193aa02979481919e4791eb1ea9cf990a2129bd5af49fbe",
+      "forward": 1,
+      "reverse": 1,
+      "peak_reserved_bytes": 59047884,
+      "drained_bytes": 0,
+      "remaining_entities": 0,
+      "grid_frames": 1000,
+      "over_50ms": []
+    },
+    {
+      "backend": "vulkan",
+      "trial": 1,
+      "stats": {
+        "present_ms": {
+          "p50": 11.4294,
+          "p95": 13.9185,
+          "p99": 15.7969,
+          "max": 22.0094
+        },
+        "pump_ms": {
+          "p50": 0.9474,
+          "p95": 1.3633,
+          "p99": 1.7387,
+          "max": 2.1601
+        },
+        "gpu_ms": {
+          "p50": 4.3704,
+          "p95": 4.98189,
+          "p99": 5.45862,
+          "max": 7.69757
+        },
+        "owner_ms": {
+          "p50": 8.5199,
+          "p95": 10.7904,
+          "p99": 13.1033,
+          "max": 18.5968
+        },
+        "extract_ms": {
+          "p50": 1.8079,
+          "p95": 3.2046,
+          "p99": 3.6505,
+          "max": 9.9079
+        }
+      },
+      "failures": [],
+      "unverified": [
+        "collision_deadlines",
+        "gpu_residency",
+        "independent_visibility",
+        "human_walkthrough"
+      ],
+      "frame_sha256": "d00aa606b81f32b8ab6d8c7eba41d57660723d1868095331609fd9d92655de8e",
+      "route_sha256": "a801b03b29b4b06b42a54860ade4603571040bf69dbc26fb14e145167c709804",
+      "cells_sha256": "3c1a70be3172cfccf193aa02979481919e4791eb1ea9cf990a2129bd5af49fbe",
+      "forward": 1,
+      "reverse": 1,
+      "peak_reserved_bytes": 59047884,
+      "drained_bytes": 0,
+      "remaining_entities": 0,
+      "grid_frames": 1000,
+      "over_50ms": []
+    },
+    {
+      "backend": "vulkan",
+      "trial": 2,
+      "stats": {
+        "present_ms": {
+          "p50": 11.1026,
+          "p95": 13.781,
+          "p99": 14.7065,
+          "max": 21.6733
+        },
+        "pump_ms": {
+          "p50": 0.9507,
+          "p95": 1.2988,
+          "p99": 1.8156,
+          "max": 2.2335
+        },
+        "gpu_ms": {
+          "p50": 4.29811,
+          "p95": 4.82928,
+          "p99": 5.11302,
+          "max": 6.29414
+        },
+        "owner_ms": {
+          "p50": 8.2154,
+          "p95": 10.8805,
+          "p99": 11.7457,
+          "max": 18.5581
+        },
+        "extract_ms": {
+          "p50": 1.7489,
+          "p95": 3.296,
+          "p99": 3.692,
+          "max": 9.8912
+        }
+      },
+      "failures": [],
+      "unverified": [
+        "collision_deadlines",
+        "gpu_residency",
+        "independent_visibility",
+        "human_walkthrough"
+      ],
+      "frame_sha256": "6ab856c5850a2c92349d13b3a18eba1af031e2205e326fe8050e3601a48d0932",
+      "route_sha256": "a801b03b29b4b06b42a54860ade4603571040bf69dbc26fb14e145167c709804",
+      "cells_sha256": "3c1a70be3172cfccf193aa02979481919e4791eb1ea9cf990a2129bd5af49fbe",
+      "forward": 1,
+      "reverse": 1,
+      "peak_reserved_bytes": 59047884,
+      "drained_bytes": 0,
+      "remaining_entities": 0,
+      "grid_frames": 1000,
+      "over_50ms": []
+    },
+    {
+      "backend": "vulkan",
+      "trial": 3,
+      "stats": {
+        "present_ms": {
+          "p50": 11.395,
+          "p95": 14.1653,
+          "p99": 15.1555,
+          "max": 20.8366
+        },
+        "pump_ms": {
+          "p50": 0.9366,
+          "p95": 1.2992,
+          "p99": 1.8753,
+          "max": 2.2265
+        },
+        "gpu_ms": {
+          "p50": 4.30461,
+          "p95": 4.87994,
+          "p99": 5.2825,
+          "max": 5.79526
+        },
+        "owner_ms": {
+          "p50": 8.442,
+          "p95": 11.3135,
+          "p99": 12.2972,
+          "max": 17.7378
+        },
+        "extract_ms": {
+          "p50": 1.7771,
+          "p95": 3.6738,
+          "p99": 3.9508,
+          "max": 9.7395
+        }
+      },
+      "failures": [],
+      "unverified": [
+        "collision_deadlines",
+        "gpu_residency",
+        "independent_visibility",
+        "human_walkthrough"
+      ],
+      "frame_sha256": "c341a1406affb1090c378e28691b13a693efd5cdf9b9bf59aaf07fa73cb3d89c",
+      "route_sha256": "a801b03b29b4b06b42a54860ade4603571040bf69dbc26fb14e145167c709804",
+      "cells_sha256": "3c1a70be3172cfccf193aa02979481919e4791eb1ea9cf990a2129bd5af49fbe",
+      "forward": 1,
+      "reverse": 1,
+      "peak_reserved_bytes": 59047884,
+      "drained_bytes": 0,
+      "remaining_entities": 0,
+      "grid_frames": 1000,
+      "over_50ms": []
+    }
+  ],
+  "errors": [],
+  "measured_pass": true
+}

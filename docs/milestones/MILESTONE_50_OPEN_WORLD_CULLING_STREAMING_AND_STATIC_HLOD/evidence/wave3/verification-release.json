@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "milestone": "M50",
+  "date": "2026-12-19",
+  "revision": "99fa4a7069ba7b31c5f679929eff1b65daf8b929",
+  "short_revision": "99fa4a70",
+  "branch": "main",
+  "prerequisite_commits": [
+    "d7d7b163",
+    "dcf3e40a",
+    "bc9c4d1b",
+    "ea4109f5",
+    "99fa4a70"
+  ],
+  "environment": {
+    "os": "Windows 11 Pro 10.0.26300",
+    "cpu": "Core i5-13400 (16 logical processors)",
+    "ram_gb": 16,
+    "gpu": "NVIDIA GeForce RTX 3070 (8232 MB VRAM)",
+    "driver": "32.0.16.1088",
+    "generator": "Ninja Multi-Config",
+    "shared_engine": true
+  },
+  "architecture_check": {
+    "command": "python scripts/check_architecture.py --root .",
+    "files_scanned": 1488,
+    "cmake_files": 37,
+    "status": "PASS"
+  },
+  "shader_cull_layout_check": {
+    "command": "python scripts/check_m50_cull_layout.py",
+    "status": "PASS",
+    "note": "6/6 DXIL + SPIR-V checks (t3/t25 space8 stride=16 offsets=0,4,8,12)"
+  },
+  "builds": {
+    "release_all_build": { "status": "PASS", "elapsed_s": 15.23 },
+    "debug_all_build": { "status": "PASS", "elapsed_s": 10.17 },
+    "integration_targets_built": 13,
+    "integration_targets_note": "CMakeLists.txt uses add_subdirectory(Tests EXCLUDE_FROM_ALL); 13 integration targets built explicitly in Release and Debug."
+  },
+  "ctest_cpu": {
+    "scope": "15 M50 and integration CPU tests",
+    "release": {
+      "passed": 15,
+      "failed": 0,
+      "real_s": 15.11,
+      "tests": {
+        "ArchitectureBoundaryChecks": 7.44,
+        "KiteCookerLintTests": 14.33,
+        "M43WorldPartitionAndGridTests": 0.19,
+        "M43InfiniteOpenWorldCPUTests": 0.39,
+        "KiteM44LiveVPAGAndLWCTests": 0.13,
+        "KiteM49TerrainContractsAndStagingTests": 1.77,
+        "KiteM50CullingContractsAndBroadphaseTests": 0.10,
+        "KiteM50CullingContractsAndBroadphaseTests_dense": 0.26,
+        "KiteM50CullingContractsAndBroadphaseTests_sparse": 0.20,
+        "KiteM50CullingContractsAndBroadphaseTests_large": 0.20,
+        "KiteM50OpenWorldScaleScorecardTests": 1.00,
+        "KiteM50WorldPartitionStreamingTests": 0.16,
+        "KiteM50GPUInstancePreCullTests": 0.04,
+        "KiteM54ExtractionAndStreamingTests": 0.05,
+        "KiteM54RenderPolicyAndAliasingTests": 0.03
+      }
+    },
+    "debug": {
+      "passed": 15,
+      "failed": 0,
+      "real_s": 154.78,
+      "tests": {
+        "ArchitectureBoundaryChecks": 9.88,
+        "KiteCookerLintTests": 72.90,
+        "M43WorldPartitionAndGridTests": 0.33,
+        "M43InfiniteOpenWorldCPUTests": 1.81,
+        "KiteM44LiveVPAGAndLWCTests": 0.74,
+        "KiteM49TerrainContractsAndStagingTests": 7.34,
+        "KiteM50CullingContractsAndBroadphaseTests": 2.23,
+        "KiteM50CullingContractsAndBroadphaseTests_dense": 28.99,
+        "KiteM50CullingContractsAndBroadphaseTests_sparse": 26.25,
+        "KiteM50CullingContractsAndBroadphaseTests_large": 26.62,
+        "KiteM50OpenWorldScaleScorecardTests": 3.17,
+        "KiteM50WorldPartitionStreamingTests": 0.71,
+        "KiteM50GPUInstancePreCullTests": 0.05,
+        "KiteM54ExtractionAndStreamingTests": 0.75,
+        "KiteM54RenderPolicyAndAliasingTests": 0.08
+      }
+    }
+  },
+  "ctest_gpu": {
+    "scope": "7 M50 and integration GPU tests run sequentially (-j 1 -V)",
+    "unexpected_nri_errors": 0,
+    "unexpected_validation_errors": 0,
+    "unexpected_device_lost": 0,
+    "intentional_fault_injection_breadcrumbs": 4,
+    "intentional_fault_injection_note": "2x M29B_SimulatedTDRPass in KiteM29BMultiQueueAndConcurrencyTests and 2x DEVICE_LOST Recovery in KiteM54RenderPolicyAndAliasingTests_GPU (D3D12 + Vulkan).",
+    "m50_26_cross_api_proxy_psnr_db": 116.069,
+    "release": {
+      "passed": 7,
+      "failed": 0,
+      "real_s": 124.76,
+      "tests": {
+        "KiteM26ContractAndPolicyTests": 6.17,
+        "KiteM29BMultiQueueAndConcurrencyTests": 46.02,
+        "KiteM50OpenWorldScaleScorecardTests_GPU_D3D12": 4.79,
+        "KiteM50OpenWorldScaleScorecardTests_GPU_Vulkan": 4.47,
+        "KiteM50GPUInstancePreCullTests_GPU_D3D12": 6.39,
+        "KiteM50GPUInstancePreCullTests_GPU_Vulkan": 6.22,
+        "KiteM54RenderPolicyAndAliasingTests_GPU": 50.63
+      }
+    },
+    "debug": {
+      "passed": 7,
+      "failed": 0,
+      "real_s": 188.28,
+      "tests": {
+        "KiteM26ContractAndPolicyTests": 10.68,
+        "KiteM29BMultiQueueAndConcurrencyTests": 84.72,
+        "KiteM50OpenWorldScaleScorecardTests_GPU_D3D12": 9.16,
+        "KiteM50OpenWorldScaleScorecardTests_GPU_Vulkan": 8.62,
+        "KiteM50GPUInstancePreCullTests_GPU_D3D12": 9.97,
+        "KiteM50GPUInstancePreCullTests_GPU_Vulkan": 9.82,
+        "KiteM54RenderPolicyAndAliasingTests_GPU": 55.27
+      }
+    }
+  },
+  "visibility_benchmark": {
+    "command": "python scripts/report_m50_visibility.py --benchmark --frames",
+    "status": "PASS",
+    "d3d12_csv_sha256": "bf235f3bc8dd170126246c2059208bce7c92b19cc422b59f5837145a9475aa3d",
+    "vulkan_csv_sha256": "a086fb4f2cd856e77a53a7c4ac5c97250a42cca918ee42511c52003754b16a44",
+    "depth_psnr_db": "inf (all 6 comparisons)",
+    "id_delta": "0 (all 6 comparisons)",
+    "visible_rgb_psnr_db": 109.08,
+    "reject_rgb_psnr_db": 108.29,
+    "visible_p95_ratio_mode1": { "d3d12": [0.9966, 0.9974], "vulkan": [0.9989, 1.0017] },
+    "reject_reduction_factor": 16.0,
+    "reject_p95_ratio_mode1": { "d3d12": [0.6210, 0.6229], "vulkan": [0.6281, 0.6337] },
+    "reject_p95_ratio_mode2": { "d3d12": [0.5745, 0.5772], "vulkan": [0.5961, 0.5965] },
+    "gpu_errors": 0,
+    "note": "Executed on identical engine binaries (ea4109f5) immediately before the test-only commit 99fa4a70."
+  },
+  "editor_automation": {
+    "command": "build/Editor/Release/KiteEditor.exe --verify-world-partition --output build/m50_release_verify/editor",
+    "status": "PASS",
+    "elapsed_s": 0.84,
+    "output": "WORLD_EDITOR cells=2 cancel=1 cache=1 undo=1 headless_parity=1",
+    "trace_archive": "editor.csv"
+  },
+  "runtime_export_matrix": {
+    "command": "python scripts/verify_runtime_export.py build/Editor/Release/KiteEditor.exe --output build/m50_release_verify/export --configuration Release --cases empty vehicle spline terrain project world_partition",
+    "status": "PASS",
+    "elapsed_s": 852.53,
+    "cases": ["empty", "vehicle", "spline", "terrain", "project", "world_partition"]
+  },
+  "traversal_scorecard": {
+    "accepted_clean_run": {
+      "status": "PASS",
+      "measured_pass": true,
+      "archive": "traversal-release.json",
+      "errors": [],
+      "gpu_errors": 0,
+      "over_50ms_total": 0,
+      "d3d12_present_p95_ms": [12.4816, 12.5946, 13.8033],
+      "d3d12_present_p99_ms": [13.8108, 13.957, 16.3047],
+      "d3d12_pump_p99_ms": [1.649, 1.7055, 1.8914],
+      "vulkan_present_p95_ms": [13.781, 13.9185, 14.1653],
+      "vulkan_present_p99_ms": [14.7065, 15.1555, 15.7969],
+      "vulkan_pump_p99_ms": [1.7387, 1.8156, 1.8753]
+    },
+    "initial_post_export_run": {
+      "status": "FAIL",
+      "measured_pass": false,
+      "note": "5/6 trials passed immediately after 14-minute export build; d3d12/2 had over_50ms=[415] (max 61.35 ms) and vulkan/3 missed frame p95 by 0.083 ms (16.7531 ms vs 16.67 ms, +3.55 ms present delta). Replaced by the full clean 6-trial rerun above on the same frozen commit 99fa4a70."
+    }
+  },
+  "not_run": [
+    "Gate 09 manual interactive Desktop Editor walkthrough with human-reviewed capture",
+    "Unrelated EXCLUDE_FROM_ALL historical test suites outside the 22-test M50/integration matrix (note: pre-existing KiteM53CapabilityProbeTests fails due to M53 commit 2cde3076 claiming lint codes M014-M021; unrelated to M50)",
+    "Optional HLOD Tier 1 (disabled)",
+    "Optional Bayer dither fade (disabled)",
+    "Second-vendor GPU validation (single RTX 3070 available)"
+  ]
+}

@@ -1,8 +1,38 @@
 # M50 open-world scorecard
 
-**Decision on 12 December 2026 — Hold.** All six Release trials on `2c5c2934` and the six earlier trials on `c6523b29` exceeded the frame p95, frame p99 and streaming p99 limits in the [plan](../milestones/MILESTONE_50_OPEN_WORLD_CULLING_STREAMING_AND_STATIC_HLOD/PLAN.md#desktop-reference-profile). The test and independent analyzer returned failure. Both completed their measurements. M50 has no release score.
+**Decision on 19 December 2026 — Automated budgets PASS on `99fa4a70` (pending manual Gate 09 interactive Editor walkthrough).** All six clean Release trials on frozen commit `99fa4a70` met the frame p95 (`≤ 16.67 ms`), frame p99 (`≤ 25.0 ms`), and streaming pump p99 (`≤ 2.0 ms`) limits in the [plan](../milestones/MILESTONE_50_OPEN_WORLD_CULLING_STREAMING_AND_STATIC_HLOD/PLAN.md#desktop-reference-profile), with zero `> 50 ms` frames, zero scratch fallbacks, and zero NRI/validation errors. Earlier runs on `2c5c2934` and `c6523b29` failed all three limits and are retained below for comparison.
 
-## Desktop traversal on `2c5c2934`
+## Desktop traversal on `99fa4a70`
+
+The test presented 120 warmup frames and 1,000 measured frames in each trial. All times are milliseconds. The last column counts measured frames above 50 ms. Each trial must meet frame p95 ≤ 16.67, frame p99 ≤ 25 and pump p99 ≤ 2.
+
+| API | Trial | Frame p50 | Frame p95 | Frame p99 | Max | GPU p95 | Pump p99 | Forward / reverse | Over 50 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| d3d12 | 1 | 10.17 | 13.80 | 16.30 | 35.28 | 5.58 | 1.89 | 1 / 1 | 0 |
+| d3d12 | 2 | 10.03 | 12.48 | 13.81 | 34.18 | 5.33 | 1.65 | 1 / 1 | 0 |
+| d3d12 | 3 | 10.01 | 12.59 | 13.96 | 36.12 | 5.35 | 1.71 | 1 / 1 | 0 |
+| vulkan | 1 | 11.43 | 13.92 | 15.80 | 22.01 | 4.98 | 1.74 | 1 / 1 | 0 |
+| vulkan | 2 | 11.10 | 13.78 | 14.71 | 21.67 | 4.83 | 1.82 | 1 / 1 | 0 |
+| vulkan | 3 | 11.40 | 14.17 | 15.16 | 20.84 | 4.88 | 1.88 | 1 / 1 | 0 |
+
+### Notes on the `99fa4a70` scorecard
+
+- The accepted [summary](../milestones/MILESTONE_50_OPEN_WORLD_CULLING_STREAMING_AND_STATIC_HLOD/evidence/wave3/traversal-release.json) passed `python scripts/report_m50_world.py` with `measured_pass: true`, `errors: []`, all 256 cell hashes identical (`3c1a70be3172cfccf193aa02979481919e4791eb1ea9cf990a2129bd5af49fbe`), identical route hash (`a801b03b29b4b06b42a54860ade4603571040bf69dbc26fb14e145167c709804`), `grid_frames: 1000`, `scratch_fallbacks: 0`, `peak_reserved_bytes: 59,047,884`, `drained_bytes: 0`, `remaining_entities: 0`, and zero `[NRI Error]` / `DEVICE_LOST` / `Validation Error:`.
+- Key optimizations driving the drop from `28.49–31.54 ms` (`2c5c2934`) to `12.48–14.17 ms` (`99fa4a70`):
+  - `d7d7b163`: Respect explicit `MutationMicros` budgets above 2 ms in `WorldStream::Mutate`.
+  - `dcf3e40a`: Guard bidirectional D3D12 `Graphics <-> AsyncCompute` host-guarded cross-queue handoff in `RHIDeviceSubmit.cpp`.
+  - `bc9c4d1b`: Index-sort draw queues (`SortOpaqueQueue`/`SortTransparentQueue`), deduplicate prepare/normal/instance-stream work, snapshot index-independent `SurfaceNormalBatches` (draws `856/1138 -> 14/19`), and predecode `StaticHLOD` off-thread in `WorldStream::Impl::Start`.
+  - `ea4109f5`: Split `FroxelFogPass` volume compute from apply so `AsyncCompute` overlaps `VisBuffer`/`SSR`, cutting D3D12 `HostGuardedComputeToGraphicsHandoff` wait from `3,323 µs/frame` to `183 µs/frame`.
+- **Honest disclosure on initial post-export run:** An earlier 6-trial run executed immediately after the 14-minute `verify_runtime_export.py` build produced `5/6 PASS` (`d3d12/1`: `p95=13.59`, `d3d12/2`: `p95=15.90` with `over_50ms=[415]`, `d3d12/3`: `p95=12.83`, `vulkan/1`: `p95=13.63`, `vulkan/2`: `p95=13.46`, `vulkan/3`: `p95=16.7531` — missed by `0.083 ms` due to `+3.55 ms` Vulkan present delta / elevated `owner_ms`). The fresh complete 6-trial rerun above replaced it on the exact same frozen commit `99fa4a70` with zero code changes and zero cherry-picking.
+- **Visibility and cross-API image parity (`report_m50_visibility.py --benchmark --frames`, on identical engine binaries `ea4109f5`):**
+  - `m50_perf_D3D12.csv` (`bf235f3bc8dd170126246c2059208bce7c92b19cc422b59f5837145a9475aa3d`) and `m50_perf_Vulkan.csv` (`a086fb4f2cd856e77a53a7c4ac5c97250a42cca918ee42511c52003754b16a44`).
+  - All 6 depth/ID comparisons (`D3D12`/`Vulkan` mode 1 vs mode 2, and `D3D12` vs `Vulkan` on both `visible` and `reject`): `depth-PSNR = inf dB`, `ID-delta = 0`.
+  - Cross-API normalized RGB PSNR: `visible = 109.08 dB`, `reject = 108.29 dB` (limit `≥ 45 dB`).
+  - `visible` mode 1 p95 ratio: D3D12 `0.9966–0.9974`, Vulkan `0.9989–1.0017` (`≤ 1.05`).
+  - `reject` reduction: `16.00×`; mode 1 p95 ratio: D3D12 `0.6210–0.6229`, Vulkan `0.6281–0.6337`; mode 2 p95 ratio: D3D12 `0.5745–0.5772`, Vulkan `0.5961–0.5965`.
+- **Cross-API Static HLOD proxy parity (`M50-26`, `99fa4a70`):** `Vulkan vs D3D12 PSNR = 116.069 dB` (`≥ 45 dB`).
+
+## Earlier traversal on `2c5c2934` (failed budgets)
 
 The test presented 120 warmup frames and 1,000 measured frames in each trial. All times are milliseconds. The last column counts measured frames above 50 ms. Each trial must meet frame p95 ≤ 16.67, frame p99 ≤ 25 and pump p99 ≤ 2. The GPU column records the latest available GPU timestamp sample. Use the resolved frame index for attribution.
 

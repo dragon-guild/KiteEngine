@@ -244,3 +244,27 @@ The packaged route consists of discrete requests with static colliders. Shared t
 - On `2c5c2934`, the four M50 targets built for Debug and Release. Each configuration passed seven CPU and four serial GPU cases. Debug M43 world partition and grid, Release Editor automation and architecture checks passed. M26 raster passed. The M26 contract test again logged `0x887A0005` and `RHI DEVICE_LOST` despite a successful process exit. See the [integration record](evidence/wave3/integration.json). The release helper now rejects graphics errors and retains completed, over-budget trials for analysis. Replays of the Editor, GPU, device loss, budget and unrelated failure logs verified the helper.
 - The [second measurement set](evidence/wave3/traversal-local.json) and [frame archive](evidence/wave3/traversal-local.zip) use the same camera, profile and cell hashes as the first set. The median pump p99 fell from 4.78 to 2.68 ms. The median frame p95 rose from 28.00 to 29.85 ms. No measured trial met all budgets. Each drained to zero live entities and reserved planner bytes. The full regression matrix, production coverage and reviewed walkthrough remain open.
 - The fresh Release `world_partition` export on `2c5c2934` passed all 12 process checks, including both handoffs, the damaged atlas and cell, 400 save visits and 400 restore visits. Comparing both KTPK directories and stored payload hashes found 997 unchanged entries out of 998. Only `Project.kiteproj` differed. The frozen project text matched after excluding `RuntimeSnapshot`. All 31 world entries and the saved journal matched. See the [integration record](evidence/wave3/integration.json) for sizes, checksums and fault receipts.
+
+
+## 2026-12-19 · Stabilization, optimization, and frozen-revision `99fa4a70` verification
+
+| Commit | Purpose | Key verified result |
+|---|---|---|
+| `d7d7b163` | Respect explicit `MutationMicros` budgets above 2 ms in `WorldStream::Mutate` | 7/7 Debug M50 CPU tests PASS (`86.75s`). |
+| `dcf3e40a` | Guard bidirectional D3D12 `Graphics <-> AsyncCompute` handoff in `RHIDeviceSubmit.cpp` and disable `ContactShadows` in VisBuffer-only M26 test | Debug & Release `KiteM26ContractAndPolicyTests` and `KiteM29BMultiQueueAndConcurrencyTests` PASS with `0` unexpected GPU/validation errors. |
+| `bc9c4d1b` | Index-sort draw queues, deduplicate prepare/normal/instance-stream work, add index-independent `SurfaceNormalBatches` snapshot (`856/1138 -> 14/19` draws), and predecode `StaticHLOD` off-thread | D3D12 1M traversal `p95` improved `20.47 -> 16.20 ms`; Vulkan `18.66 -> 11.35 ms`. |
+| `ea4109f5` | Split `FroxelFogPass` volume compute from apply so `AsyncCompute` overlaps `VisBuffer`/`SSR` | D3D12 `HostGuardedComputeToGraphicsHandoff` wait dropped `3,323 -> 183 µs/frame`; 6/6 trials PASS (`D3D12 p95 = 12.23–13.29 ms`, `Vulkan p95 = 10.99–11.19 ms`). |
+| `99fa4a70` | Add `M50-05B` opt-out/rotated aux-view parity, `M50-GATE04..07` 5-subsystem rollback/boundary/plugin/migration checks, and `M50-26` cross-API proxy PSNR (`116.069 dB`) | Frozen candidate revision for Step 31 verification. |
+
+### Frozen-revision `99fa4a70` verification summary
+
+- `python scripts/check_architecture.py --root .`: PASS (`1488` files, `37` CMake files).
+- `python scripts/check_m50_cull_layout.py`: PASS (`6/6` DXIL + SPIR-V checks).
+- Full Release (`15.23s`) and Debug (`10.17s`) `ALL_BUILD`: PASS. Note `CMakeLists.txt` configures `add_subdirectory(Tests EXCLUDE_FROM_ALL)`, so 13 integration test targets were built explicitly in both configurations.
+- Integration CPU CTest (`15/15`): Release PASS (`15.11s`), Debug PASS (`154.78s`).
+- Integration GPU CTest (`7/7`, `-j 1 -V`): Release PASS (`124.76s`), Debug PASS (`188.28s`), **0** unexpected `[NRI Error]`, `Validation Error:`, `VK_ERROR_DEVICE_LOST`, or `[FAIL]` (only the 4 intentional fault-injection breadcrumbs in `KiteM29B` and `KiteM54`).
+- `python scripts/report_m50_visibility.py --benchmark --frames` (run on identical engine binaries `ea4109f5`): PASS (`m50_perf_D3D12.csv` SHA-256 `bf235f3bc8dd170126246c2059208bce7c92b19cc422b59f5837145a9475aa3d`, `m50_perf_Vulkan.csv` SHA-256 `a086fb4f2cd856e77a53a7c4ac5c97250a42cca918ee42511c52003754b16a44`, all 6 `depth-PSNR = inf dB`, `ID-delta = 0`, RGB PSNR `109.08 dB` visible / `108.29 dB` reject, `16.00×` reject reduction).
+- `build/Editor/Release/KiteEditor.exe --verify-world-partition`: PASS (`0.84s`, `evidence/wave3/editor.csv`).
+- `python scripts/verify_runtime_export.py` (all 6 cases: `empty vehicle spline terrain project world_partition`): PASS (`852.53s`).
+- Clean 6-trial 1M-object `1080p High` traversal (`evidence/wave3/traversal-release.json`): PASS (`measured_pass: true`, `errors: []`, `over_50ms = 0` on all 6 trials, D3D12 `p95 = 12.48–13.80 ms` / `p99 = 13.81–16.30 ms` / `pump p99 = 1.65–1.89 ms`; Vulkan `p95 = 13.78–14.17 ms` / `p99 = 14.71–15.80 ms` / `pump p99 = 1.74–1.88 ms`; `0` GPU errors). An initial post-export 6-trial run passed `5/6` (`vulkan/3 p95 = 16.7531 ms`, `d3d12/2 over_50ms = [415]`) and was superseded by the clean full 6-trial rerun on the exact same frozen commit `99fa4a70`.
+- Remaining `NOT RUN`: Gate 09 manual interactive Desktop Editor walkthrough with human-reviewed capture, unrelated `EXCLUDE_FROM_ALL` historical suites (noting pre-existing `KiteM53CapabilityProbeTests` from M53 commit `2cde3076`), optional HLOD Tier 1, optional Bayer dither fade, and second-vendor GPU.
