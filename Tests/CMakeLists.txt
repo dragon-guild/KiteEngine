@@ -2511,6 +2511,28 @@ if(KITE_BUILD_EDITOR)
     )
     set_tests_properties(KiteM40EditorIconRasterTests PROPERTIES LABELS "editor-ui;cpu;m40" TIMEOUT 60)
 
+    add_executable(KiteM56ThemeAndWidgetsTests
+        src/Test_EditorThemeAndWidgets.cpp
+    )
+    target_link_libraries(KiteM56ThemeAndWidgetsTests PRIVATE
+        Kite::EditorUI
+    )
+    target_compile_definitions(KiteM56ThemeAndWidgetsTests PRIVATE
+        KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    )
+    if(KITE_BUILD_SHARED_ENGINE)
+        kite_stage_runtime_dlls(KiteM56ThemeAndWidgetsTests)
+    endif()
+    if(MSVC)
+        target_compile_options(KiteM56ThemeAndWidgetsTests PRIVATE /FS)
+    endif()
+    add_test(
+        NAME KiteM56ThemeAndWidgetsTests
+        COMMAND KiteM56ThemeAndWidgetsTests
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    )
+    set_tests_properties(KiteM56ThemeAndWidgetsTests PROPERTIES LABELS "editor-ui;cpu;m56" TIMEOUT 60)
+
     add_executable(KitePerformanceOverlayTests
         src/Test_PerformanceOverlay.cpp
     )

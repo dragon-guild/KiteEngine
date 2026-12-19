@@ -1,7 +1,9 @@
 #pragma once
 
 #include <imgui.h>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace Kite {
 
@@ -11,6 +13,16 @@ namespace Kite {
      *        top-edge bevel highlights, warm amber active accents, and asset category colors across KiteEditor.
      */
     namespace EditorTheme {
+
+        enum class EditorDensity : uint8_t {
+            Compact = 0,
+            Comfortable = 1
+        };
+
+        struct ThemeValidationIssue {
+            std::string TokenName;
+            std::string Reason;
+        };
 
         // 5-tier Neutral Matte Graphite surfaces (achromatic R == G == B, zero purple/indigo cast)
         inline constexpr ImVec4 BgVoid          = ImVec4(0.047f, 0.047f, 0.047f, 1.00f); // #0C0C0C Dockspace / outer frame
@@ -26,6 +38,19 @@ namespace Kite {
         inline constexpr ImVec4 BgToolbarTop    = ImVec4(0.165f, 0.165f, 0.165f, 1.00f); // Raised chrome top edge
         inline constexpr ImVec4 BgToolbarBottom = ImVec4(0.115f, 0.115f, 0.115f, 1.00f); // Receding chrome lower edge
         inline constexpr ImVec4 BgViewportHud   = ImVec4(0.105f, 0.105f, 0.105f, 0.96f); // Floating viewport header
+        inline constexpr ImVec4 BgDisabled      = ImVec4(0.082f, 0.082f, 0.082f, 0.65f); // Disabled interactive surface
+
+        // Chrome, scrollbar, table & modal detail tokens
+        inline constexpr ImVec4 ScrollbarGrab       = ImVec4(0.220f, 0.220f, 0.220f, 1.00f);
+        inline constexpr ImVec4 ScrollbarGrabHover  = ImVec4(0.300f, 0.300f, 0.300f, 1.00f);
+        inline constexpr ImVec4 ScrollbarGrabActive = ImVec4(0.400f, 0.400f, 0.400f, 1.00f);
+        inline constexpr ImVec4 ResizeGrip          = ImVec4(0.260f, 0.260f, 0.260f, 0.35f);
+        inline constexpr ImVec4 TabDimmedSelected   = ImVec4(0.115f, 0.115f, 0.115f, 1.00f);
+        inline constexpr ImVec4 TableRowAlt         = ImVec4(1.000f, 1.000f, 1.000f, 0.015f);
+        inline constexpr ImVec4 NavWindowDim        = ImVec4(0.020f, 0.020f, 0.020f, 0.55f);
+        inline constexpr ImVec4 ModalDim            = ImVec4(0.020f, 0.020f, 0.020f, 0.65f);
+        inline constexpr ImVec4 InnerShadowTop      = ImVec4(0.000f, 0.000f, 0.000f, 0.275f);
+        inline constexpr ImVec4 TextOnAccent        = ImVec4(0.960f, 0.960f, 0.960f, 1.00f);
 
         // Hairline borders, bevel highlights & drop shadows
         inline constexpr ImVec4 BorderSubtle    = ImVec4(0.141f, 0.141f, 0.141f, 1.00f); // #242424
@@ -39,12 +64,14 @@ namespace Kite {
         inline constexpr ImVec4 TextPrimary     = ImVec4(0.894f, 0.894f, 0.894f, 1.00f); // #E4E4E4
         inline constexpr ImVec4 TextSecondary   = ImVec4(0.620f, 0.620f, 0.620f, 1.00f); // #9E9E9E
         inline constexpr ImVec4 TextMuted       = ImVec4(0.400f, 0.400f, 0.400f, 1.00f); // #666666
+        inline constexpr ImVec4 TextDisabled    = ImVec4(0.365f, 0.365f, 0.365f, 1.00f); // #5D5D5D
 
         // Brand & interactive accents (Lucky Engine Warm Amber / Gold)
         inline constexpr ImVec4 AccentPrimary      = ImVec4(0.847f, 0.604f, 0.235f, 1.00f); // #D89A3C
         inline constexpr ImVec4 AccentPrimaryHover = ImVec4(0.898f, 0.663f, 0.298f, 1.00f); // #E5A94C
         inline constexpr ImVec4 AccentPrimarySoft  = ImVec4(0.847f, 0.604f, 0.235f, 0.20f); // Subtle active/selected fill
         inline constexpr ImVec4 AccentPrimaryDim   = ImVec4(0.847f, 0.604f, 0.235f, 0.12f);
+        inline constexpr ImVec4 FocusRing          = ImVec4(0.898f, 0.663f, 0.298f, 0.92f); // Keyboard focus indicator
 
         // Compatibility aliases so existing callers immediately adopt Warm Amber without bright blue leaks
         inline constexpr ImVec4 AccentBlue      = AccentPrimary;
@@ -55,6 +82,7 @@ namespace Kite {
         // Semantic icon tints
         inline constexpr ImVec4 IconNeutral     = ImVec4(0.824f, 0.824f, 0.824f, 1.00f); // #D2D2D2
         inline constexpr ImVec4 IconMuted       = ImVec4(0.478f, 0.478f, 0.478f, 1.00f); // #7A7A7A
+        inline constexpr ImVec4 IconDisabled    = ImVec4(0.340f, 0.340f, 0.340f, 0.55f); // Disabled icon tint
         inline constexpr ImVec4 IconLight       = ImVec4(0.890f, 0.725f, 0.467f, 1.00f); // #E3B977
         inline constexpr ImVec4 IconCollider    = ImVec4(0.494f, 0.800f, 0.671f, 1.00f); // #7ECCAB
         inline constexpr ImVec4 IconTrigger     = ImVec4(0.725f, 0.651f, 0.918f, 1.00f); // #B9A6EA
@@ -70,16 +98,38 @@ namespace Kite {
         inline constexpr float ToolbarButtonH    = 30.0f;
         inline constexpr float ViewportButtonH   = 26.0f;
         inline constexpr float IconSlot          = 20.0f;
+        inline constexpr float WorkspaceBarH     = 34.0f;
+        inline constexpr float ActivityRailW     = 42.0f;
+        inline constexpr float StatusBarH        = 24.0f;
+
+        // Rounding, spacing & typography scale tokens
+        inline constexpr float RoundingNone      = 0.0f;
+        inline constexpr float RoundingXs        = 2.0f;
+        inline constexpr float RoundingSm        = 3.0f;
+        inline constexpr float RoundingMd        = 4.0f;
+        inline constexpr float RoundingLg        = 6.0f;
+        inline constexpr float SpaceXs           = 2.0f;
+        inline constexpr float SpaceSm           = 4.0f;
+        inline constexpr float SpaceMd           = 6.0f;
+        inline constexpr float SpaceLg           = 8.0f;
+        inline constexpr float SpaceXl           = 12.0f;
+        inline constexpr float FontScaleSmall    = 0.85f;
+        inline constexpr float FontScaleBody     = 1.00f;
+        inline constexpr float FontScaleTitle    = 1.12f;
 
         // Transport, compile, diagnostics (restrained saturation)
-        inline constexpr ImVec4 PlayGreen       = ImVec4(0.231f, 0.651f, 0.431f, 1.00f); // #3BA66E
-        inline constexpr ImVec4 PlayGreenSoft   = ImVec4(0.231f, 0.651f, 0.431f, 0.20f);
-        inline constexpr ImVec4 PauseAmber      = ImVec4(0.847f, 0.604f, 0.235f, 1.00f); // #D89A3C
-        inline constexpr ImVec4 StopRed         = ImVec4(0.788f, 0.294f, 0.294f, 1.00f); // #C94B4B
-        inline constexpr ImVec4 CompileCyan     = ImVec4(0.345f, 0.600f, 0.722f, 1.00f); // #5899B8
-        inline constexpr ImVec4 InfoBlue        = ImVec4(0.361f, 0.604f, 0.839f, 1.00f); // #5C9AD6
-        inline constexpr ImVec4 WarningAmber    = ImVec4(0.875f, 0.651f, 0.255f, 1.00f); // #DFA641
-        inline constexpr ImVec4 ErrorRed        = ImVec4(0.839f, 0.310f, 0.310f, 1.00f); // #D64F4F
+        inline constexpr ImVec4 PlayGreen        = ImVec4(0.231f, 0.651f, 0.431f, 1.00f); // #3BA66E
+        inline constexpr ImVec4 PlayGreenSoft    = ImVec4(0.231f, 0.651f, 0.431f, 0.20f);
+        inline constexpr ImVec4 PauseAmber       = ImVec4(0.847f, 0.604f, 0.235f, 1.00f); // #D89A3C
+        inline constexpr ImVec4 StopRed          = ImVec4(0.788f, 0.294f, 0.294f, 1.00f); // #C94B4B
+        inline constexpr ImVec4 CompileCyan      = ImVec4(0.345f, 0.600f, 0.722f, 1.00f); // #5899B8
+        inline constexpr ImVec4 CompileCyanSoft  = ImVec4(0.345f, 0.600f, 0.722f, 0.18f);
+        inline constexpr ImVec4 InfoBlue         = ImVec4(0.361f, 0.604f, 0.839f, 1.00f); // #5C9AD6
+        inline constexpr ImVec4 InfoBlueSoft     = ImVec4(0.361f, 0.604f, 0.839f, 0.18f);
+        inline constexpr ImVec4 WarningAmber     = ImVec4(0.875f, 0.651f, 0.255f, 1.00f); // #DFA641
+        inline constexpr ImVec4 WarningAmberSoft = ImVec4(0.875f, 0.651f, 0.255f, 0.18f);
+        inline constexpr ImVec4 ErrorRed         = ImVec4(0.839f, 0.310f, 0.310f, 1.00f); // #D64F4F
+        inline constexpr ImVec4 ErrorRedSoft     = ImVec4(0.839f, 0.310f, 0.310f, 0.18f);
 
         // Transform axis colors (restrained ergonomic RGB pills)
         inline constexpr ImVec4 AxisX           = ImVec4(0.745f, 0.267f, 0.267f, 1.00f); // #BE4444
@@ -102,10 +152,21 @@ namespace Kite {
         inline constexpr ImVec4 CatScript       = ImVec4(0.533f, 0.627f, 0.718f, 1.00f);
         inline constexpr ImVec4 CatDefault      = ImVec4(0.460f, 0.460f, 0.460f, 1.00f);
 
+        // Density control
+        void SetDensity(EditorDensity density);
+        EditorDensity GetDensity();
+        float GetDensityScale(EditorDensity density);
+
         // Apply the full Matte Graphite & Warm Amber palette + layout metrics to ImGuiStyle
         void ApplyObsidianTheme(ImGuiStyle& style, float dpiScale = 1.0f);
+        void ApplyObsidianTheme(ImGuiStyle& style, float dpiScale, EditorDensity density);
         void ApplyObsidianColors(ImGuiStyle& style);
         void ApplyObsidianMetrics(ImGuiStyle& style, float dpiScale = 1.0f);
+        void ApplyObsidianMetrics(ImGuiStyle& style, float dpiScale, EditorDensity density);
+
+        // Token validation & accessibility contrast helpers
+        float ComputeContrastRatio(const ImVec4& fg, const ImVec4& bg);
+        bool ValidateThemeTokens(const ImGuiStyle& style, std::vector<ThemeValidationIssue>* outIssues = nullptr);
 
         // Color & asset helpers
         ImU32 ToU32(const ImVec4& col, float alphaScale = 1.0f);
