@@ -61,6 +61,7 @@ namespace AnimationStudioInternal {
         s.EnableVirtualShadowMaps = false;
         s.EnableSubsurfaceScattering = false;
         s.MSAASamples = 1;
+        s.PhysicsDepthBias = 0.0f;
         s.ClearColor = glm::vec4(0.070f, 0.072f, 0.078f, 1.0f);
         return s;
     }

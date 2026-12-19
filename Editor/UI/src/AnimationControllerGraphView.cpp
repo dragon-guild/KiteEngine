@@ -165,15 +165,15 @@ using namespace Kite::AnimationStudioInternal;
 
     void AnimationStudioPanel::RenderControllerParametersTab() {
         const auto& def = m_ControllerDoc.GetDefinition();
-        ImGui::SetNextItemWidth(130.0f);
-        ImGui::InputText("##NewParamName", m_NewParamNameBuf, sizeof(m_NewParamNameBuf));
-        ImGui::SameLine();
+        ImGui::SetNextItemWidth(std::max(80.0f, ImGui::GetContentRegionAvail().x - 156.0f));
+        ImGui::InputTextWithHint("##NewParamName", "Param name...", m_NewParamNameBuf, sizeof(m_NewParamNameBuf));
+        ImGui::SameLine(0.0f, 4.0f);
         static int s_NewParamType = 0;
         const char* pTypes[] = { "Float", "Int", "Bool", "Trigger" };
-        ImGui::SetNextItemWidth(80.0f);
+        ImGui::SetNextItemWidth(76.0f);
         ImGui::Combo("##NewParamType", &s_NewParamType, pTypes, 4);
-        ImGui::SameLine();
-        if (ImGui::SmallButton("+ Add##Param")) {
+        ImGui::SameLine(0.0f, 4.0f);
+        if (EditorWidgets::AccentButton(KITE_ICON_PLUS " Add##Param", EditorTheme::AccentPrimary, ImVec2(66.0f, ImGui::GetFrameHeight()))) {
             ParameterDefinition p;
             p.Id = GenerateAnimationId();
             p.Name = m_NewParamNameBuf[0] ? m_NewParamNameBuf : ("Param_" + std::to_string(def.Parameters.size() + 1));
@@ -183,52 +183,75 @@ using namespace Kite::AnimationStudioInternal;
             else p.Default = false;
             AddControllerParameter(p);
         }
-        ImGui::Separator();
+        ImGui::Spacing();
+
+        if (def.Parameters.empty()) {
+            EditorWidgets::DrawEmptyState(EditorIconId::Controller, "No Parameters",
+                                          "Add a Float, Int, Bool, or Trigger parameter to drive transitions.");
+            return;
+        }
 
         for (size_t i = 0; i < def.Parameters.size(); ++i) {
             ParameterDefinition p = def.Parameters[i];
             ImGui::PushID(p.Id.c_str());
             const bool selected = (m_ControllerDoc.GetSelection().Kind == ControllerSelectionKind::Parameter &&
                                    m_ControllerDoc.GetSelection().SelectedId == p.Id);
-            if (ImGui::Selectable((p.Name + " [" + ParamTypeLabel(p.Type) + "]").c_str(), selected, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::GetContentRegionAvail().x - 28.0f, 0.0f))) {
+            if (ImGui::Selectable((p.Name + "  [" + ParamTypeLabel(p.Type) + "]").c_str(), selected, ImGuiSelectableFlags_AllowOverlap, ImVec2(std::max(60.0f, ImGui::GetContentRegionAvail().x - 28.0f), 0.0f))) {
                 m_ControllerDoc.SelectParameter(p.Id);
             }
-            ImGui::SameLine();
-            if (ImGui::SmallButton("X##DelParam")) {
+            ImGui::SameLine(0.0f, 4.0f);
+            if (EditorWidgets::HudIconButton("##DelParam", KITE_ICON_TRASH, false, "Delete Parameter", {}, ImVec2(22.0f, 20.0f))) {
                 RemoveControllerParameter(p.Id);
                 ImGui::PopID();
                 break;
             }
-            if (selected) {
-                char nameBuf[128]{};
-                std::snprintf(nameBuf, sizeof(nameBuf), "%s", p.Name.c_str());
-                if (ImGui::InputText("Name##EditP", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                    p.Name = nameBuf;
-                    UpdateControllerParameter(p);
-                }
-                if (p.Type == AnimatorParameterType::Float) {
-                    float fDef = std::holds_alternative<float>(p.Default) ? std::get<float>(p.Default) : 0.0f;
-                    bool mod = ImGui::DragFloat("Default##EditP", &fDef, 0.05f);
-                    mod |= ImGui::DragFloat("Damping (s)##EditP", &p.DampingSeconds, 0.01f, 0.0f, 5.0f);
-                    if (mod) {
-                        p.Default = fDef;
-                        UpdateControllerParameter(p);
+            ImGui::PopID();
+        }
+
+        if (m_ControllerDoc.GetSelection().Kind == ControllerSelectionKind::Parameter) {
+            const ParameterDefinition* selParam = def.FindParameter(m_ControllerDoc.GetSelection().SelectedId);
+            if (selParam) {
+                ParameterDefinition p = *selParam;
+                ImGui::Spacing();
+                if (EditorWidgets::BeginComponentCardSvg("CtrlParamEditCard", "Selected Parameter", EditorIconId::Settings, true)) {
+                    if (EditorWidgets::BeginPropertyGrid("##CtrlParamEditGrid", 0.38f)) {
+                        EditorWidgets::PropertyRow("Name");
+                        char nameBuf[128]{};
+                        std::snprintf(nameBuf, sizeof(nameBuf), "%s", p.Name.c_str());
+                        if (ImGui::InputText("##EditPName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                            p.Name = nameBuf;
+                            UpdateControllerParameter(p);
+                        }
+                        if (p.Type == AnimatorParameterType::Float) {
+                            float fDef = std::holds_alternative<float>(p.Default) ? std::get<float>(p.Default) : 0.0f;
+                            EditorWidgets::PropertyRow("Default");
+                            bool mod = ImGui::DragFloat("##EditPDefF", &fDef, 0.05f);
+                            EditorWidgets::PropertyRow("Damping");
+                            mod |= ImGui::DragFloat("##EditPDamp", &p.DampingSeconds, 0.01f, 0.0f, 5.0f, "%.2f s");
+                            if (mod) {
+                                p.Default = fDef;
+                                UpdateControllerParameter(p);
+                            }
+                        } else if (p.Type == AnimatorParameterType::Int) {
+                            int iDef = std::holds_alternative<int32_t>(p.Default) ? std::get<int32_t>(p.Default) : 0;
+                            EditorWidgets::PropertyRow("Default");
+                            if (ImGui::InputInt("##EditPDefI", &iDef)) {
+                                p.Default = static_cast<int32_t>(iDef);
+                                UpdateControllerParameter(p);
+                            }
+                        } else if (p.Type == AnimatorParameterType::Bool) {
+                            bool bDef = std::holds_alternative<bool>(p.Default) ? std::get<bool>(p.Default) : false;
+                            EditorWidgets::PropertyRow("Default");
+                            if (ImGui::Checkbox("##EditPDefB", &bDef)) {
+                                p.Default = bDef;
+                                UpdateControllerParameter(p);
+                            }
+                        }
+                        EditorWidgets::EndPropertyGrid();
                     }
-                } else if (p.Type == AnimatorParameterType::Int) {
-                    int iDef = std::holds_alternative<int32_t>(p.Default) ? std::get<int32_t>(p.Default) : 0;
-                    if (ImGui::InputInt("Default##EditP", &iDef)) {
-                        p.Default = static_cast<int32_t>(iDef);
-                        UpdateControllerParameter(p);
-                    }
-                } else if (p.Type == AnimatorParameterType::Bool) {
-                    bool bDef = std::holds_alternative<bool>(p.Default) ? std::get<bool>(p.Default) : false;
-                    if (ImGui::Checkbox("Default##EditP", &bDef)) {
-                        p.Default = bDef;
-                        UpdateControllerParameter(p);
-                    }
+                    EditorWidgets::EndComponentCard();
                 }
             }
-            ImGui::PopID();
         }
     }
 
@@ -501,22 +524,29 @@ using namespace Kite::AnimationStudioInternal;
             return;
         }
 
-        ImGui::TextDisabled("Click any State node or Transition wire in the FSM Graph to edit.");
+        EditorWidgets::DrawEmptyState(EditorIconId::Controller, "No Node Selected",
+                                      "Select a State node or Transition wire in the FSM graph to edit.");
     }
 
     void AnimationStudioPanel::RenderControllerMasksTab() {
         const auto& def = m_ControllerDoc.GetDefinition();
-        ImGui::SetNextItemWidth(140.0f);
-        ImGui::InputText("##NewMaskName", m_NewMaskNameBuf, sizeof(m_NewMaskNameBuf));
-        ImGui::SameLine();
-        if (ImGui::SmallButton("+ Mask")) {
+        ImGui::SetNextItemWidth(std::max(80.0f, ImGui::GetContentRegionAvail().x - 76.0f));
+        ImGui::InputTextWithHint("##NewMaskName", "Mask name...", m_NewMaskNameBuf, sizeof(m_NewMaskNameBuf));
+        ImGui::SameLine(0.0f, 4.0f);
+        if (EditorWidgets::AccentButton(KITE_ICON_PLUS " Mask##AddMask", EditorTheme::AccentPrimary, ImVec2(70.0f, ImGui::GetFrameHeight()))) {
             AvatarMaskDefinition m;
             m.Id = GenerateAnimationId();
             m.Name = m_NewMaskNameBuf[0] ? m_NewMaskNameBuf : ("Mask_" + std::to_string(def.Masks.size() + 1));
             m.DefaultIncluded = false;
             AddControllerMask(m);
         }
-        ImGui::Separator();
+        ImGui::Spacing();
+
+        if (def.Masks.empty()) {
+            EditorWidgets::DrawEmptyState(EditorIconId::Joint, "No Avatar Masks",
+                                          "Create a mask to isolate bones for layered blending or actions.");
+            return;
+        }
 
         for (const auto& m : def.Masks) {
             const bool sel = (m.Id == m_SelectedMaskId);
@@ -533,41 +563,51 @@ using namespace Kite::AnimationStudioInternal;
         if (!curPtr) return;
 
         AvatarMaskDefinition cur = *curPtr;
-        ImGui::Separator();
-        if (ImGui::SmallButton("Delete Selected Mask")) {
-            RemoveControllerMask(cur.Id);
-            return;
-        }
-        bool changed = ImGui::Checkbox("Default Included##MaskDef", &cur.DefaultIncluded);
-        if (m_Skeleton) {
-            ImGui::TextDisabled("Joint Checklist (%zu bones):", m_Skeleton->GetBoneCount());
-            ImGui::BeginChild("##MaskJointList", ImVec2(0.0f, 180.0f), true);
-            for (const auto& bone : m_Skeleton->GetBones()) {
-                auto it = std::find_if(cur.BoneWeights.begin(), cur.BoneWeights.end(),
-                    [&](const AvatarMaskWeight& bw) { return bw.BoneName == bone.Name; });
-                bool included = (it != cur.BoneWeights.end()) ? (it->Weight > 0.5f) : cur.DefaultIncluded;
-                if (ImGui::Checkbox(bone.Name.c_str(), &included)) {
-                    if (it != cur.BoneWeights.end()) {
-                        it->Weight = included ? 1.0f : 0.0f;
-                    } else {
-                        cur.BoneWeights.push_back({ bone.Name, included ? 1.0f : 0.0f });
+        ImGui::Spacing();
+        if (EditorWidgets::BeginComponentCardSvg("CtrlMaskEditCard", "Selected Mask", EditorIconId::Joint, true)) {
+            if (EditorWidgets::BeginPropertyGrid("##CtrlMaskEditGrid", 0.44f)) {
+                EditorWidgets::PropertyRow("Default Included");
+                bool changed = ImGui::Checkbox("##MaskDef", &cur.DefaultIncluded);
+                EditorWidgets::EndPropertyGrid();
+                if (m_Skeleton) {
+                    ImGui::Spacing();
+                    ImGui::TextColored(EditorTheme::TextSecondary, "Joint Checklist (%zu bones)", m_Skeleton->GetBoneCount());
+                    ImGui::BeginChild("##MaskJointList", ImVec2(0.0f, 180.0f), true);
+                    for (const auto& bone : m_Skeleton->GetBones()) {
+                        auto it = std::find_if(cur.BoneWeights.begin(), cur.BoneWeights.end(),
+                            [&](const AvatarMaskWeight& bw) { return bw.BoneName == bone.Name; });
+                        bool included = (it != cur.BoneWeights.end()) ? (it->Weight > 0.5f) : cur.DefaultIncluded;
+                        if (ImGui::Checkbox(bone.Name.c_str(), &included)) {
+                            if (it != cur.BoneWeights.end()) {
+                                it->Weight = included ? 1.0f : 0.0f;
+                            } else {
+                                cur.BoneWeights.push_back({ bone.Name, included ? 1.0f : 0.0f });
+                            }
+                            changed = true;
+                        }
                     }
-                    changed = true;
+                    ImGui::EndChild();
+                }
+                if (changed) {
+                    UpdateControllerMask(cur);
                 }
             }
-            ImGui::EndChild();
-        }
-        if (changed) {
-            UpdateControllerMask(cur);
+            ImGui::Spacing();
+            if (ImGui::SmallButton("Delete Mask")) {
+                RemoveControllerMask(cur.Id);
+                EditorWidgets::EndComponentCard();
+                return;
+            }
+            EditorWidgets::EndComponentCard();
         }
     }
 
     void AnimationStudioPanel::RenderControllerLayersTab() {
         const auto& def = m_ControllerDoc.GetDefinition();
-        ImGui::SetNextItemWidth(140.0f);
-        ImGui::InputText("##NewLayerName", m_NewLayerNameBuf, sizeof(m_NewLayerNameBuf));
-        ImGui::SameLine();
-        if (ImGui::SmallButton("+ Layer")) {
+        ImGui::SetNextItemWidth(std::max(80.0f, ImGui::GetContentRegionAvail().x - 78.0f));
+        ImGui::InputTextWithHint("##NewLayerName", "Layer name...", m_NewLayerNameBuf, sizeof(m_NewLayerNameBuf));
+        ImGui::SameLine(0.0f, 4.0f);
+        if (EditorWidgets::AccentButton(KITE_ICON_PLUS " Layer##AddLayer", EditorTheme::AccentPrimary, ImVec2(72.0f, ImGui::GetFrameHeight()))) {
             AnimationLayerDefinition l;
             l.Id = GenerateAnimationId();
             l.Name = m_NewLayerNameBuf[0] ? m_NewLayerNameBuf : ("Layer_" + std::to_string(def.Layers.size() + 1));
@@ -576,18 +616,32 @@ using namespace Kite::AnimationStudioInternal;
             if (!m_CompatibleClipPaths.empty()) l.ClipRef = ToPreferredAssetRef(m_CompatibleClipPaths.front());
             AddControllerLayer(l);
         }
-        ImGui::Separator();
+        ImGui::Spacing();
+
+        if (def.Layers.empty()) {
+            EditorWidgets::DrawEmptyState(EditorIconId::Animation, "No Layers",
+                                          "Add override or additive layers to compose animations.");
+            return;
+        }
 
         for (size_t i = 0; i < def.Layers.size(); ++i) {
             const auto& l = def.Layers[i];
             ImGui::PushID(l.Id.c_str());
-            if (ImGui::Selectable((std::to_string(i) + ": " + l.Name + " [" + LayerModeLabel(l.Mode) + "]").c_str(), l.Id == m_SelectedLayerId, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::GetContentRegionAvail().x - 64.0f, 0.0f))) {
+            if (ImGui::Selectable((std::to_string(i) + ": " + l.Name + "  [" + LayerModeLabel(l.Mode) + "]").c_str(), l.Id == m_SelectedLayerId, ImGuiSelectableFlags_AllowOverlap, ImVec2(std::max(60.0f, ImGui::GetContentRegionAvail().x - 54.0f), 0.0f))) {
                 m_SelectedLayerId = l.Id;
             }
-            ImGui::SameLine();
-            if (i > 0 && ImGui::SmallButton("^")) { ReorderControllerLayers(i, i - 1); ImGui::PopID(); return; }
-            ImGui::SameLine();
-            if (i + 1 < def.Layers.size() && ImGui::SmallButton("v")) { ReorderControllerLayers(i, i + 1); ImGui::PopID(); return; }
+            ImGui::SameLine(0.0f, 2.0f);
+            if (i > 0 && EditorWidgets::HudIconButton("##LayerUp", KITE_ICON_CHEVRON_UP, false, "Move Up", {}, ImVec2(22.0f, 20.0f))) {
+                ReorderControllerLayers(i, i - 1);
+                ImGui::PopID();
+                return;
+            }
+            ImGui::SameLine(0.0f, 2.0f);
+            if (i + 1 < def.Layers.size() && EditorWidgets::HudIconButton("##LayerDown", KITE_ICON_CHEVRON_DOWN, false, "Move Down", {}, ImVec2(22.0f, 20.0f))) {
+                ReorderControllerLayers(i, i + 1);
+                ImGui::PopID();
+                return;
+            }
             ImGui::PopID();
         }
 
@@ -599,84 +653,98 @@ using namespace Kite::AnimationStudioInternal;
         if (!curPtr) return;
 
         AnimationLayerDefinition l = *curPtr;
-        ImGui::Separator();
-        if (ImGui::SmallButton("Delete Layer")) {
-            RemoveControllerLayer(l.Id);
-            return;
-        }
-        bool mod = false;
-        int lMode = static_cast<int>(l.Mode);
-        const char* lModes[] = { "Override", "Additive" };
-        if (ImGui::Combo("Blend Mode##Layer", &lMode, lModes, 2)) {
-            l.Mode = static_cast<AnimationLayerMode>(lMode);
-            mod = true;
-        }
-        mod |= ImGui::SliderFloat("Default Weight##Layer", &l.DefaultWeight, 0.0f, 1.0f, "%.2f");
-        if (ImGui::BeginCombo("Weight Parameter##Layer", l.WeightParameter.empty() ? "<Fixed Default>" : l.WeightParameter.c_str())) {
-            if (ImGui::Selectable("<Fixed Default>", l.WeightParameter.empty())) {
-                l.WeightParameter.clear();
-                mod = true;
-            }
-            for (const auto& p : def.Parameters) {
-                if (p.Type != AnimatorParameterType::Float) continue;
-                if (ImGui::Selectable(p.Name.c_str(), l.WeightParameter == p.Name)) {
-                    l.WeightParameter = p.Name;
+        ImGui::Spacing();
+        if (EditorWidgets::BeginComponentCardSvg("CtrlLayerEditCard", "Selected Layer", EditorIconId::Animation, true)) {
+            bool mod = false;
+            if (EditorWidgets::BeginPropertyGrid("##CtrlLayerEditGrid", 0.40f)) {
+                EditorWidgets::PropertyRow("Blend Mode");
+                int lMode = static_cast<int>(l.Mode);
+                const char* lModes[] = { "Override", "Additive" };
+                if (ImGui::Combo("##LayerMode", &lMode, lModes, 2)) {
+                    l.Mode = static_cast<AnimationLayerMode>(lMode);
                     mod = true;
                 }
-            }
-            ImGui::EndCombo();
-        }
-        const auto* maskDef = l.MaskId.empty() ? nullptr : def.FindMask(l.MaskId);
-        if (ImGui::BeginCombo("AvatarMask##Layer", maskDef ? maskDef->Name.c_str() : "<Whole Body>")) {
-            if (ImGui::Selectable("<Whole Body>", l.MaskId.empty())) {
-                l.MaskId.clear();
-                mod = true;
-            }
-            for (const auto& m : def.Masks) {
-                if (ImGui::Selectable(m.Name.c_str(), l.MaskId == m.Id)) {
-                    l.MaskId = m.Id;
-                    mod = true;
-                }
-            }
-            ImGui::EndCombo();
-        }
-        if (ImGui::BeginCombo("Clip##Layer", l.ClipRef.empty() ? "<None>" : PathToUtf8(PathFromUtf8(l.ClipRef).filename()).c_str())) {
-            for (const auto& cp : m_CompatibleClipPaths) {
-                const std::string ref = ToPreferredAssetRef(cp);
-                if (ImGui::Selectable(PathToUtf8(cp.filename()).c_str(), ref == l.ClipRef)) {
-                    l.ClipRef = ref;
-                    mod = true;
-                }
-            }
-            ImGui::EndCombo();
-        }
-        if (l.Mode == AnimationLayerMode::Additive) {
-            if (ImGui::BeginCombo("Reference Clip##Layer", l.ReferencePoseClipRef.empty() ? "<Rig Bind Pose>" : PathToUtf8(PathFromUtf8(l.ReferencePoseClipRef).filename()).c_str())) {
-                if (ImGui::Selectable("<Rig Bind Pose>", l.ReferencePoseClipRef.empty())) {
-                    l.ReferencePoseClipRef.clear();
-                    mod = true;
-                }
-                for (const auto& cp : m_CompatibleClipPaths) {
-                    const std::string ref = ToPreferredAssetRef(cp);
-                    if (ImGui::Selectable(PathToUtf8(cp.filename()).c_str(), ref == l.ReferencePoseClipRef)) {
-                        l.ReferencePoseClipRef = ref;
+                EditorWidgets::PropertyRow("Default Weight");
+                mod |= EditorWidgets::CleanSliderFloat("##LayerDefW", &l.DefaultWeight, 0.0f, 1.0f, "%.2f");
+                EditorWidgets::PropertyRow("Weight Param");
+                if (ImGui::BeginCombo("##LayerWeightParam", l.WeightParameter.empty() ? "<Fixed Default>" : l.WeightParameter.c_str())) {
+                    if (ImGui::Selectable("<Fixed Default>", l.WeightParameter.empty())) {
+                        l.WeightParameter.clear();
                         mod = true;
                     }
+                    for (const auto& p : def.Parameters) {
+                        if (p.Type != AnimatorParameterType::Float) continue;
+                        if (ImGui::Selectable(p.Name.c_str(), l.WeightParameter == p.Name)) {
+                            l.WeightParameter = p.Name;
+                            mod = true;
+                        }
+                    }
+                    ImGui::EndCombo();
                 }
-                ImGui::EndCombo();
+                EditorWidgets::PropertyRow("Avatar Mask");
+                const auto* maskDef = l.MaskId.empty() ? nullptr : def.FindMask(l.MaskId);
+                if (ImGui::BeginCombo("##LayerMask", maskDef ? maskDef->Name.c_str() : "<Whole Body>")) {
+                    if (ImGui::Selectable("<Whole Body>", l.MaskId.empty())) {
+                        l.MaskId.clear();
+                        mod = true;
+                    }
+                    for (const auto& m : def.Masks) {
+                        if (ImGui::Selectable(m.Name.c_str(), l.MaskId == m.Id)) {
+                            l.MaskId = m.Id;
+                            mod = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                EditorWidgets::PropertyRow("Clip");
+                if (ImGui::BeginCombo("##LayerClip", l.ClipRef.empty() ? "<None>" : StripAssetExtension(PathToUtf8(PathFromUtf8(l.ClipRef).filename())).c_str())) {
+                    for (const auto& cp : m_CompatibleClipPaths) {
+                        const std::string ref = ToPreferredAssetRef(cp);
+                        if (ImGui::Selectable(StripAssetExtension(PathToUtf8(cp.filename())).c_str(), ref == l.ClipRef)) {
+                            l.ClipRef = ref;
+                            mod = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                if (l.Mode == AnimationLayerMode::Additive) {
+                    EditorWidgets::PropertyRow("Ref Clip");
+                    if (ImGui::BeginCombo("##LayerRefClip", l.ReferencePoseClipRef.empty() ? "<Rig Bind Pose>" : StripAssetExtension(PathToUtf8(PathFromUtf8(l.ReferencePoseClipRef).filename())).c_str())) {
+                        if (ImGui::Selectable("<Rig Bind Pose>", l.ReferencePoseClipRef.empty())) {
+                            l.ReferencePoseClipRef.clear();
+                            mod = true;
+                        }
+                        for (const auto& cp : m_CompatibleClipPaths) {
+                            const std::string ref = ToPreferredAssetRef(cp);
+                            if (ImGui::Selectable(StripAssetExtension(PathToUtf8(cp.filename())).c_str(), ref == l.ReferencePoseClipRef)) {
+                                l.ReferencePoseClipRef = ref;
+                                mod = true;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                }
+                EditorWidgets::PropertyRow("Max LOD");
+                int maxLod = static_cast<int>(l.MaxLOD);
+                if (ImGui::SliderInt("##LayerMaxLOD", &maxLod, 0, 255)) {
+                    l.MaxLOD = static_cast<uint8_t>(std::clamp(maxLod, 0, 255));
+                    mod = true;
+                }
+                EditorWidgets::EndPropertyGrid();
             }
-        }
-        int maxLod = static_cast<int>(l.MaxLOD);
-        if (ImGui::SliderInt("MaxLOD (Prune > MaxLOD)##Layer", &maxLod, 0, 255)) {
-            l.MaxLOD = static_cast<uint8_t>(std::clamp(maxLod, 0, 255));
-            mod = true;
-        }
-        if (mod) {
-            UpdateControllerLayer(l);
+            if (mod) {
+                UpdateControllerLayer(l);
+            }
+            ImGui::Spacing();
+            if (ImGui::SmallButton("Delete Layer")) {
+                RemoveControllerLayer(l.Id);
+                EditorWidgets::EndComponentCard();
+                return;
+            }
+            EditorWidgets::EndComponentCard();
         }
 
-        ImGui::Separator();
-        if (ImGui::CollapsingHeader("Composable PoseVM Nodes (M55)", ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (EditorWidgets::BeginComponentCardSvg("CtrlPoseVMCard", "PoseVM Nodes", EditorIconId::Settings, false)) {
             static const char* kPoseVMNodeTypes[] = {
                 "EvaluateSlot",
                 "InvokeLinkedLayer",
@@ -702,21 +770,23 @@ using namespace Kite::AnimationStudioInternal;
                 }
             }
             const auto& nodes = m_ControllerDoc.GetDefinition().PoseGraphNodes;
-            ImGui::Text("PoseGraph Nodes: %zu  |  LayerInterfaces: %zu",
-                        nodes.size(), m_ControllerDoc.GetDefinition().LayerInterfaces.size());
+            ImGui::Spacing();
+            ImGui::TextColored(EditorTheme::TextSecondary, "PoseGraph Nodes: %zu  ·  LayerInterfaces: %zu",
+                               nodes.size(), m_ControllerDoc.GetDefinition().LayerInterfaces.size());
             if (!m_ControllerDoc.GetDefinition().ImplementsInterfaceName.empty()) {
                 ImGui::TextDisabled("Implements Interface: %s",
                                     m_ControllerDoc.GetDefinition().ImplementsInterfaceName.c_str());
             }
+            EditorWidgets::EndComponentCard();
         }
     }
 
     void AnimationStudioPanel::RenderControllerActionsTab() {
         const auto& def = m_ControllerDoc.GetDefinition();
-        ImGui::SetNextItemWidth(140.0f);
-        ImGui::InputText("##NewActName", m_NewActionNameBuf, sizeof(m_NewActionNameBuf));
-        ImGui::SameLine();
-        if (ImGui::SmallButton("+ Action")) {
+        ImGui::SetNextItemWidth(std::max(80.0f, ImGui::GetContentRegionAvail().x - 84.0f));
+        ImGui::InputTextWithHint("##NewActName", "Action name...", m_NewActionNameBuf, sizeof(m_NewActionNameBuf));
+        ImGui::SameLine(0.0f, 4.0f);
+        if (EditorWidgets::AccentButton(KITE_ICON_PLUS " Action##AddAct", EditorTheme::AccentPrimary, ImVec2(78.0f, ImGui::GetFrameHeight()))) {
             OneShotActionDefinition a;
             a.Id = GenerateAnimationId();
             a.Name = m_NewActionNameBuf[0] ? m_NewActionNameBuf : ("Action_" + std::to_string(def.Actions.size() + 1));
@@ -724,10 +794,16 @@ using namespace Kite::AnimationStudioInternal;
             if (!m_CompatibleClipPaths.empty()) a.ClipRef = ToPreferredAssetRef(m_CompatibleClipPaths.front());
             AddControllerAction(a);
         }
-        ImGui::Separator();
+        ImGui::Spacing();
+
+        if (def.Actions.empty()) {
+            EditorWidgets::DrawEmptyState(EditorIconId::Play, "No One-Shot Actions",
+                                          "Add an action to trigger layered or inertialized clips on demand.");
+            return;
+        }
 
         for (const auto& a : def.Actions) {
-            if (ImGui::Selectable((a.Name + " [" + BlendModeLabel(a.FadeMode) + "]").c_str(), a.Id == m_SelectedActionId)) {
+            if (ImGui::Selectable((a.Name + "  [" + BlendModeLabel(a.FadeMode) + "]").c_str(), a.Id == m_SelectedActionId)) {
                 m_SelectedActionId = a.Id;
             }
         }
@@ -740,42 +816,56 @@ using namespace Kite::AnimationStudioInternal;
         if (!curPtr) return;
 
         OneShotActionDefinition a = *curPtr;
-        ImGui::Separator();
-        if (ImGui::SmallButton("Test Play Action")) {
-            TriggerPreviewControllerAction(a.Name);
-        }
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Delete Action")) {
-            RemoveControllerAction(a.Id);
-            return;
-        }
-        bool mod = false;
-        int fMode = static_cast<int>(a.FadeMode);
-        const char* fModes[] = { "Crossfade", "Inertialize" };
-        if (ImGui::Combo("Fade Mode##Act", &fMode, fModes, 2)) {
-            a.FadeMode = static_cast<TransitionBlendMode>(fMode);
-            mod = true;
-        }
-        mod |= ImGui::InputInt("Priority##Act", &a.Priority);
-        mod |= ImGui::DragFloat("Fade In (s)##Act", &a.FadeInSeconds, 0.02f, 0.0f, 3.0f);
-        mod |= ImGui::DragFloat("Fade Out (s)##Act", &a.FadeOutSeconds, 0.02f, 0.0f, 3.0f);
-        const auto* maskDef = a.MaskId.empty() ? nullptr : def.FindMask(a.MaskId);
-        if (ImGui::BeginCombo("Mask##Act", maskDef ? maskDef->Name.c_str() : "<Whole Body>")) {
-            if (ImGui::Selectable("<Whole Body>", a.MaskId.empty())) { a.MaskId.clear(); mod = true; }
-            for (const auto& m : def.Masks) {
-                if (ImGui::Selectable(m.Name.c_str(), a.MaskId == m.Id)) { a.MaskId = m.Id; mod = true; }
+        ImGui::Spacing();
+        if (EditorWidgets::BeginComponentCardSvg("CtrlActionEditCard", "Selected Action", EditorIconId::Play, true)) {
+            bool mod = false;
+            if (EditorWidgets::BeginPropertyGrid("##CtrlActionEditGrid", 0.38f)) {
+                EditorWidgets::PropertyRow("Fade Mode");
+                int fMode = static_cast<int>(a.FadeMode);
+                const char* fModes[] = { "Crossfade", "Inertialize" };
+                if (ImGui::Combo("##ActFadeMode", &fMode, fModes, 2)) {
+                    a.FadeMode = static_cast<TransitionBlendMode>(fMode);
+                    mod = true;
+                }
+                EditorWidgets::PropertyRow("Priority");
+                mod |= ImGui::InputInt("##ActPriority", &a.Priority);
+                EditorWidgets::PropertyRow("Fade In");
+                mod |= ImGui::DragFloat("##ActFadeIn", &a.FadeInSeconds, 0.02f, 0.0f, 3.0f, "%.2f s");
+                EditorWidgets::PropertyRow("Fade Out");
+                mod |= ImGui::DragFloat("##ActFadeOut", &a.FadeOutSeconds, 0.02f, 0.0f, 3.0f, "%.2f s");
+                EditorWidgets::PropertyRow("Mask");
+                const auto* maskDef = a.MaskId.empty() ? nullptr : def.FindMask(a.MaskId);
+                if (ImGui::BeginCombo("##ActMask", maskDef ? maskDef->Name.c_str() : "<Whole Body>")) {
+                    if (ImGui::Selectable("<Whole Body>", a.MaskId.empty())) { a.MaskId.clear(); mod = true; }
+                    for (const auto& m : def.Masks) {
+                        if (ImGui::Selectable(m.Name.c_str(), a.MaskId == m.Id)) { a.MaskId = m.Id; mod = true; }
+                    }
+                    ImGui::EndCombo();
+                }
+                EditorWidgets::PropertyRow("Clip");
+                if (ImGui::BeginCombo("##ActClip", a.ClipRef.empty() ? "<None>" : StripAssetExtension(PathToUtf8(PathFromUtf8(a.ClipRef).filename())).c_str())) {
+                    for (const auto& cp : m_CompatibleClipPaths) {
+                        const std::string ref = ToPreferredAssetRef(cp);
+                        if (ImGui::Selectable(StripAssetExtension(PathToUtf8(cp.filename())).c_str(), ref == a.ClipRef)) { a.ClipRef = ref; mod = true; }
+                    }
+                    ImGui::EndCombo();
+                }
+                EditorWidgets::EndPropertyGrid();
             }
-            ImGui::EndCombo();
-        }
-        if (ImGui::BeginCombo("Clip##Act", a.ClipRef.empty() ? "<None>" : PathToUtf8(PathFromUtf8(a.ClipRef).filename()).c_str())) {
-            for (const auto& cp : m_CompatibleClipPaths) {
-                const std::string ref = ToPreferredAssetRef(cp);
-                if (ImGui::Selectable(PathToUtf8(cp.filename()).c_str(), ref == a.ClipRef)) { a.ClipRef = ref; mod = true; }
+            if (mod) {
+                UpdateControllerAction(a);
             }
-            ImGui::EndCombo();
-        }
-        if (mod) {
-            UpdateControllerAction(a);
+            ImGui::Spacing();
+            if (EditorWidgets::AccentButton("Test Play", EditorTheme::AccentPrimary, ImVec2(92.0f, 24.0f))) {
+                TriggerPreviewControllerAction(a.Name);
+            }
+            ImGui::SameLine(0.0f, 6.0f);
+            if (ImGui::SmallButton("Delete Action")) {
+                RemoveControllerAction(a.Id);
+                EditorWidgets::EndComponentCard();
+                return;
+            }
+            EditorWidgets::EndComponentCard();
         }
     }
 

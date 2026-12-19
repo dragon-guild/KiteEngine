@@ -233,7 +233,7 @@ using namespace Kite::AnimationStudioInternal;
             Entity pedestal = m_SourcePreviewScene->CreateEntity("StudioSourcePedestal");
             auto& tc = pedestal.GetComponent<TransformComponent>();
             tc.Translation = glm::vec3(0.0f, -0.01f, 0.0f);
-            tc.Scale = glm::vec3(5.0f, 1.0f, 5.0f);
+            tc.Scale = glm::vec3(6.0f, 1.0f, 6.0f);
             auto& mc = pedestal.AddComponent<MeshInstance3D>();
             mc.AssetPath = "builtin://plane";
             mc.PatternMode = 1;
@@ -327,7 +327,7 @@ using namespace Kite::AnimationStudioInternal;
             m_PreviewPedestal = m_PreviewScene->CreateEntity("StudioPedestal");
             auto& tc = m_PreviewPedestal.GetComponent<TransformComponent>();
             tc.Translation = glm::vec3(0.0f, -0.01f, 0.0f);
-            tc.Scale = glm::vec3(5.0f, 1.0f, 5.0f);
+            tc.Scale = glm::vec3(6.0f, 1.0f, 6.0f);
             auto& mc = m_PreviewPedestal.AddComponent<MeshInstance3D>();
             mc.AssetPath = "builtin://plane";
             mc.PatternMode = 1;
@@ -756,7 +756,12 @@ using namespace Kite::AnimationStudioInternal;
                                                                  float pitchDeg,
                                                                  float zoom,
                                                                  const glm::vec3& panOffset) const {
-        const float distance = std::max(0.6f, radius * 2.5f) * zoom;
+        const float safeAspect = std::max(0.15f, aspect);
+        const float tanHalfV = std::tan(glm::radians(22.5f));
+        const float tanHalfH = tanHalfV * safeAspect;
+        const float minTan = std::min(tanHalfV, tanHalfH * 1.35f);
+        const float fitDist = std::max(radius * 2.65f, (radius / std::max(0.08f, minTan)) * 1.10f);
+        const float distance = std::max(0.6f, fitDist) * zoom;
         const float radYaw = glm::radians(yawDeg);
         const float radPitch = glm::radians(pitchDeg);
         const glm::vec3 target = center + panOffset;
@@ -916,6 +921,28 @@ using namespace Kite::AnimationStudioInternal;
             if (!BuildOctahedron(head, tail, focusRadius, isHelper, highlighted, oct)) return;
             for (const auto& e : kOctaEdges) {
                 outLines.push_back({ nullptr, oct.V[e[0]], oct.V[e[1]], col });
+            }
+        }
+
+        void AppendStudioFloorGrid(std::vector<RenderDebugLine>& outLines) {
+            constexpr float kHalf = 2.5f;
+            constexpr float kStep = 0.5f;
+            constexpr float kY = 0.001f;
+            const glm::vec4 majorCol(0.040f, 0.044f, 0.052f, 0.58f);
+            const glm::vec4 minorCol(0.060f, 0.064f, 0.072f, 0.35f);
+            const glm::vec4 axisXCol(0.550f, 0.140f, 0.130f, 0.68f);
+            const glm::vec4 axisZCol(0.130f, 0.280f, 0.550f, 0.68f);
+
+            for (int i = -5; i <= 5; ++i) {
+                const float p = static_cast<float>(i) * kStep;
+                const bool isAxis = (i == 0);
+                const bool isMajor = ((i % 2) == 0);
+                const glm::vec4 lineCol = isMajor ? majorCol : minorCol;
+
+                // Line parallel to X (constant Z = p)
+                outLines.push_back({ nullptr, glm::vec3(-kHalf, kY, p), glm::vec3(kHalf, kY, p), isAxis ? axisXCol : lineCol });
+                // Line parallel to Z (constant X = p)
+                outLines.push_back({ nullptr, glm::vec3(p, kY, -kHalf), glm::vec3(p, kY, kHalf), isAxis ? axisZCol : lineCol });
             }
         }
 
@@ -1406,6 +1433,9 @@ using namespace Kite::AnimationStudioInternal;
     }
 
     void AnimationStudioPanel::ComputePreviewDebugLines(std::vector<RenderDebugLine>& outLines) const {
+        if (m_ShowPedestal) {
+            AppendStudioFloorGrid(outLines);
+        }
         if (!m_Skeleton) return;
         const std::vector<glm::mat4> globals = GetCurrentPreviewGlobalMatrices();
         const bool emit3DBones = (m_ShowBones && m_ImGuiLayer == nullptr);
@@ -1424,6 +1454,9 @@ using namespace Kite::AnimationStudioInternal;
     }
 
     void AnimationStudioPanel::ComputeSourcePreviewDebugLines(std::vector<RenderDebugLine>& outLines) const {
+        if (m_ShowPedestal) {
+            AppendStudioFloorGrid(outLines);
+        }
         if (!m_SourceSkeleton) return;
         const std::vector<glm::mat4> globals = GetCurrentSourcePreviewGlobalMatrices();
         const bool emit3DBones = (m_ShowBones && m_ImGuiLayer == nullptr);

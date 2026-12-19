@@ -32,6 +32,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace Kite {
@@ -786,6 +787,7 @@ namespace Kite {
         float m_CtrlRightRatio = 0.28f;
         float m_CtrlPreviewHeightRatio = 0.60f;
         char m_TimelineSearchBuf[128]{};
+        std::unordered_set<std::string> m_CollapsedDopeBones;
         int m_RigTreeExpandCmd = 0; // 0=none, 1=expand all, -1=collapse to roots
 
         std::function<void(const std::filesystem::path&)> m_OnPublished;

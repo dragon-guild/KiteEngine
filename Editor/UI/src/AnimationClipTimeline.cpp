@@ -355,22 +355,31 @@ using namespace Kite::AnimationStudioInternal;
         std::string filterLow = m_TimelineSearchBuf;
         std::transform(filterLow.begin(), filterLow.end(), filterLow.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        auto isBoneKind = [](ClipTrackKind k) {
+            return k == ClipTrackKind::Position || k == ClipTrackKind::Rotation || k == ClipTrackKind::Scale;
+        };
         std::vector<DopeSheetRow> rows;
         rows.reserve(allRows.size());
+        std::unordered_set<std::string> emittedCollapsedBones;
         for (auto& r : allRows) {
-            if (filterLow.empty() ||
-                r.Kind == ClipTrackKind::Event ||
-                r.Kind == ClipTrackKind::SyncMarker ||
-                r.Kind == ClipTrackKind::MotionWarp) {
-                rows.push_back(std::move(r));
+            if (!filterLow.empty() &&
+                r.Kind != ClipTrackKind::Event &&
+                r.Kind != ClipTrackKind::SyncMarker &&
+                r.Kind != ClipTrackKind::MotionWarp) {
+                std::string low = r.Label;
+                std::transform(low.begin(), low.end(), low.begin(),
+                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (low.find(filterLow) == std::string::npos) {
+                    continue;
+                }
+            }
+            if (isBoneKind(r.Kind) && m_CollapsedDopeBones.count(r.TrackName) > 0) {
+                if (emittedCollapsedBones.insert(r.TrackName).second) {
+                    rows.push_back(std::move(r));
+                }
                 continue;
             }
-            std::string low = r.Label;
-            std::transform(low.begin(), low.end(), low.begin(),
-                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            if (low.find(filterLow) != std::string::npos) {
-                rows.push_back(std::move(r));
-            }
+            rows.push_back(std::move(r));
         }
         const float contentH = rulerH + static_cast<float>(rows.size()) * rowH;
 
@@ -423,12 +432,17 @@ using namespace Kite::AnimationStudioInternal;
         // Draw rows & keyframes
         bool clickedAnyKey = false;
         const ImGuiIO& io = ImGui::GetIO();
+        std::unordered_set<std::string> seenBoneHeaders;
         for (size_t r = 0; r < rows.size(); ++r) {
             const float ry0 = origin.y + rulerH + static_cast<float>(r) * rowH;
             const float ry1 = ry0 + rowH;
             const float cy = 0.5f * (ry0 + ry1);
+            const bool isBoneRow = isBoneKind(rows[r].Kind);
+            const bool isBoneCollapsed = isBoneRow && (m_CollapsedDopeBones.count(rows[r].TrackName) > 0);
+            const bool isBoneHeader = isBoneRow && seenBoneHeaders.insert(rows[r].TrackName).second;
+            const bool isBoneChild = isBoneRow && !isBoneHeader;
             const bool isRevealed = (!m_RevealedBoneTrack.empty() && rows[r].TrackName == m_RevealedBoneTrack);
-            if (m_ScrollToSelectedTrack && isRevealed && rows[r].Kind == ClipTrackKind::Position) {
+            if (m_ScrollToSelectedTrack && isRevealed && isBoneHeader) {
                 ImGui::SetCursorScreenPos(ImVec2(origin.x, ry0));
                 ImGui::SetScrollHereY(0.35f);
                 m_ScrollToSelectedTrack = false;
@@ -443,26 +457,57 @@ using namespace Kite::AnimationStudioInternal;
             dl->AddRectFilled(ImVec2(origin.x, ry0), ImVec2(origin.x + labelColW, ry1), labelBg);
             dl->AddRectFilled(ImVec2(rulerMin.x, ry0), ImVec2(rulerMax.x, ry1), trackBg);
             dl->AddLine(ImVec2(origin.x, ry1), ImVec2(origin.x + labelColW + trackW, ry1),
-                        EditorTheme::ToU32(EditorTheme::BorderSubtle, 0.55f));
+                        EditorTheme::ToU32(EditorTheme::BorderSubtle, isBoneChild ? 0.32f : 0.55f));
 
             // 3px semantic left accent strip on label column
             ImU32 stripCol = IM_COL32(90, 90, 90, 200);
             const char* typeTag = nullptr;
-            std::string displayName = rows[r].TrackName;
+            const char* subLabel = nullptr;
             switch (rows[r].Kind) {
                 case ClipTrackKind::Event:      stripCol = EditorTheme::ToU32(EditorTheme::AccentPrimary); break;
                 case ClipTrackKind::SyncMarker: stripCol = EditorTheme::ToU32(EditorTheme::PlayGreen); break;
                 case ClipTrackKind::MotionWarp: stripCol = EditorTheme::ToU32(EditorTheme::CompileCyan); break;
                 case ClipTrackKind::FloatCurve: stripCol = EditorTheme::ToU32(EditorTheme::InfoBlue); typeTag = "C"; break;
-                case ClipTrackKind::Position:   stripCol = EditorTheme::ToU32(EditorTheme::AxisX, 0.85f); typeTag = "P"; break;
-                case ClipTrackKind::Rotation:   stripCol = EditorTheme::ToU32(EditorTheme::AxisY, 0.85f); typeTag = "R"; break;
-                case ClipTrackKind::Scale:      stripCol = EditorTheme::ToU32(EditorTheme::AxisZ, 0.85f); typeTag = "S"; break;
+                case ClipTrackKind::Position:   stripCol = EditorTheme::ToU32(EditorTheme::AxisX, 0.85f); typeTag = "P"; subLabel = "Position"; break;
+                case ClipTrackKind::Rotation:   stripCol = EditorTheme::ToU32(EditorTheme::AxisY, 0.85f); typeTag = "R"; subLabel = "Rotation"; break;
+                case ClipTrackKind::Scale:      stripCol = EditorTheme::ToU32(EditorTheme::AxisZ, 0.85f); typeTag = "S"; subLabel = "Scale"; break;
             }
-            dl->AddRectFilled(ImVec2(origin.x, ry0 + 2.0f), ImVec2(origin.x + 3.0f, ry1 - 2.0f), stripCol, 1.0f);
-            dl->AddText(ImVec2(origin.x + 10.0f, ry0 + (rowH - ImGui::GetFontSize()) * 0.5f),
-                        EditorTheme::ToU32(isRevealed ? EditorTheme::AccentPrimaryHover : EditorTheme::TextPrimary),
-                        displayName.c_str());
-            if (typeTag) {
+            dl->AddRectFilled(ImVec2(origin.x, ry0 + 2.0f), ImVec2(origin.x + 3.0f, ry1 - 2.0f),
+                              isBoneCollapsed ? EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.65f) : stripCol, 1.0f);
+
+            if (isBoneHeader) {
+                const char* chev = isBoneCollapsed ? KITE_ICON_CHEVRON_RIGHT : KITE_ICON_CHEVRON_DOWN;
+                const ImVec2 chevSz = smallFont->CalcTextSizeA(smallSz, FLT_MAX, -1.0f, chev);
+                dl->AddText(smallFont, smallSz,
+                            ImVec2(origin.x + 7.0f, ry0 + (rowH - chevSz.y) * 0.5f),
+                            EditorTheme::ToU32(EditorTheme::TextMuted), chev);
+                dl->AddText(ImVec2(origin.x + 22.0f, ry0 + (rowH - ImGui::GetFontSize()) * 0.5f),
+                            EditorTheme::ToU32(isRevealed ? EditorTheme::AccentPrimaryHover : EditorTheme::TextPrimary),
+                            rows[r].TrackName.c_str());
+            } else if (isBoneChild) {
+                dl->AddLine(ImVec2(origin.x + 12.0f, ry0), ImVec2(origin.x + 12.0f, ry1),
+                            EditorTheme::ToU32(EditorTheme::BorderStrong, 0.55f), 1.0f);
+                dl->AddLine(ImVec2(origin.x + 12.0f, cy), ImVec2(origin.x + 20.0f, cy),
+                            EditorTheme::ToU32(EditorTheme::BorderStrong, 0.55f), 1.0f);
+                dl->AddText(smallFont, smallSz, ImVec2(origin.x + 24.0f, ry0 + (rowH - smallSz) * 0.5f),
+                            EditorTheme::ToU32(isRevealed ? EditorTheme::TextPrimary : EditorTheme::TextSecondary),
+                            subLabel ? subLabel : rows[r].TrackName.c_str());
+            } else {
+                dl->AddText(ImVec2(origin.x + 10.0f, ry0 + (rowH - ImGui::GetFontSize()) * 0.5f),
+                            EditorTheme::ToU32(isRevealed ? EditorTheme::AccentPrimaryHover : EditorTheme::TextPrimary),
+                            rows[r].TrackName.c_str());
+            }
+
+            if (isBoneCollapsed) {
+                const ImVec2 bMin(origin.x + labelColW - 34.0f, ry0 + 4.0f);
+                const ImVec2 bMax(origin.x + labelColW - 6.0f, ry1 - 4.0f);
+                dl->AddRectFilled(bMin, bMax, EditorTheme::ToU32(EditorTheme::BgInput), 3.0f);
+                const char* badge = "PRS";
+                const ImVec2 ts = smallFont->CalcTextSizeA(smallSz * 0.85f, FLT_MAX, -1.0f, badge);
+                dl->AddText(smallFont, smallSz * 0.85f,
+                            ImVec2((bMin.x + bMax.x - ts.x) * 0.5f, (bMin.y + bMax.y - ts.y) * 0.5f),
+                            EditorTheme::ToU32(EditorTheme::TextMuted), badge);
+            } else if (typeTag) {
                 const ImVec2 bMin(origin.x + labelColW - 22.0f, ry0 + 4.0f);
                 const ImVec2 bMax(origin.x + labelColW - 6.0f, ry1 - 4.0f);
                 dl->AddRectFilled(bMin, bMax, EditorTheme::ToU32(EditorTheme::BgInput), 3.0f);
@@ -470,6 +515,18 @@ using namespace Kite::AnimationStudioInternal;
                 dl->AddText(smallFont, smallSz * 0.9f,
                             ImVec2((bMin.x + bMax.x - ts.x) * 0.5f, (bMin.y + bMax.y - ts.y) * 0.5f),
                             stripCol, typeTag);
+            }
+
+            if (isBoneHeader && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+                io.MousePos.y >= ry0 && io.MousePos.y < ry1 &&
+                io.MousePos.x >= origin.x && io.MousePos.x < origin.x + labelColW) {
+                if (io.MousePos.x < origin.x + 22.0f) {
+                    if (isBoneCollapsed) m_CollapsedDopeBones.erase(rows[r].TrackName);
+                    else m_CollapsedDopeBones.insert(rows[r].TrackName);
+                } else {
+                    m_SelectedBoneName = rows[r].TrackName;
+                    m_RevealedBoneTrack = rows[r].TrackName;
+                }
             }
 
             auto drawKeyAt = [&](size_t keyIdx, float t, ImU32 baseCol) {
@@ -533,7 +590,20 @@ using namespace Kite::AnimationStudioInternal;
                     break;
                 case ClipTrackKind::Position:
                     if (const auto* ch = FindConstChannel(def, rows[r].TrackName)) {
-                        for (size_t i = 0; i < ch->Positions.size(); ++i) drawKeyAt(i, ch->Positions[i].TimeStamp, EditorTheme::ToU32(EditorTheme::AxisX));
+                        if (isBoneCollapsed) {
+                            auto drawSummaryDiamond = [&](float t) {
+                                const float kx = rulerMin.x + std::clamp(t / duration, 0.0f, 1.0f) * trackW;
+                                const float half = 3.6f;
+                                const ImU32 sumCol = EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.72f);
+                                dl->AddQuadFilled(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), sumCol);
+                                dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), IM_COL32(10, 10, 10, 200));
+                            };
+                            for (const auto& k : ch->Positions) drawSummaryDiamond(k.TimeStamp);
+                            for (const auto& k : ch->Rotations) drawSummaryDiamond(k.TimeStamp);
+                            for (const auto& k : ch->Scales) drawSummaryDiamond(k.TimeStamp);
+                        } else {
+                            for (size_t i = 0; i < ch->Positions.size(); ++i) drawKeyAt(i, ch->Positions[i].TimeStamp, EditorTheme::ToU32(EditorTheme::AxisX));
+                        }
                     }
                     break;
                 case ClipTrackKind::Rotation:
@@ -598,7 +668,9 @@ using namespace Kite::AnimationStudioInternal;
                 if (rowIdx >= 0 && rowIdx < static_cast<int>(rows.size())) {
                     const float tClick = SnapTimeIfEnabled(std::clamp(((io.MousePos.x - rulerMin.x) / std::max(1.0f, trackW)) * duration, 0.0f, duration));
                     const auto& row = rows[rowIdx];
-                    if (row.Kind == ClipTrackKind::FloatCurve) {
+                    if (isBoneKind(row.Kind) && m_CollapsedDopeBones.count(row.TrackName) > 0) {
+                        m_CollapsedDopeBones.erase(row.TrackName);
+                    } else if (row.Kind == ClipTrackKind::FloatCurve) {
                         const auto* c = FindConstCurve(def, row.TrackName);
                         InsertFloatCurveKey(row.TrackName, tClick, c ? c->Evaluate(tClick) : 0.0f);
                     } else if (row.Kind == ClipTrackKind::Event) {

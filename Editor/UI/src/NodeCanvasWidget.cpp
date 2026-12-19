@@ -432,7 +432,7 @@ namespace {
 
         float signedOffset = 0.0f;
         if (hasReverse) {
-            signedOffset += 24.0f * z;
+            signedOffset += 30.0f * z;
         }
         if (sameDirCount > 1) {
             signedOffset += (static_cast<float>(sameDirRank) - 0.5f * static_cast<float>(sameDirCount - 1)) * 18.0f * z;
@@ -488,6 +488,9 @@ namespace {
         ImFont* font = ImGui::GetFont();
         const float labelFontSize = std::clamp(ImGui::GetFontSize() * m_View.Zoom * 0.85f, 7.0f, 18.0f);
 
+        std::vector<ImVec4> placedLabelRects;
+        placedLabelRects.reserve(model.Wires.size());
+
         for (size_t wi = 0; wi < model.Wires.size(); ++wi) {
             const auto& wire = model.Wires[wi];
             WireGeometry geom;
@@ -529,12 +532,58 @@ namespace {
             }
 
             if (!wire.Label.empty() && m_View.Zoom >= 0.45f) {
+                bool hasReverse = false;
+                if (wire.FromNodeID != wire.ToNodeID) {
+                    for (const auto& other : model.Wires) {
+                        if (other.FromNodeID == wire.ToNodeID && other.ToNodeID == wire.FromNodeID) {
+                            hasReverse = true;
+                            break;
+                        }
+                    }
+                }
+                const float tLabel = hasReverse ? 0.34f : 0.50f;
+                const ImVec2 anchor = EvalCubicBezier(geom.P1, geom.P2, geom.P3, geom.P4, tLabel);
                 const ImVec2 txtSize = font->CalcTextSizeA(labelFontSize, FLT_MAX, 0.0f, wire.Label.c_str());
-                const ImVec2 lblCenter = AddVec2(geom.Midpoint, MulVec2(geom.Perp, 12.0f * m_View.Zoom));
-                const ImVec2 bgMin{ lblCenter.x - txtSize.x * 0.5f - 4.0f, lblCenter.y - txtSize.y * 0.5f - 2.0f };
-                const ImVec2 bgMax{ lblCenter.x + txtSize.x * 0.5f + 4.0f, lblCenter.y + txtSize.y * 0.5f + 2.0f };
-                drawList->AddRectFilled(bgMin, bgMax, IM_COL32(18, 22, 28, 210), 3.0f);
-                drawList->AddText(font, labelFontSize, { bgMin.x + 4.0f, bgMin.y + 2.0f }, IM_COL32(226, 232, 240, 240), wire.Label.c_str());
+                const ImVec2 baseCenter = AddVec2(anchor, MulVec2(geom.Perp, (hasReverse ? 10.0f : 12.0f) * m_View.Zoom));
+                const float halfW = txtSize.x * 0.5f + 5.0f;
+                const float halfH = txtSize.y * 0.5f + 2.0f;
+                const float rectH = halfH * 2.0f;
+
+                ImVec2 lblCenter = baseCenter;
+                auto overlapsAny = [&](const ImVec2& c) {
+                    const float minX = c.x - halfW - 2.0f;
+                    const float minY = c.y - halfH - 2.0f;
+                    const float maxX = c.x + halfW + 2.0f;
+                    const float maxY = c.y + halfH + 2.0f;
+                    for (const auto& r : placedLabelRects) {
+                        if (maxX > r.x && minX < r.z && maxY > r.y && minY < r.w) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                if (overlapsAny(lblCenter)) {
+                    for (int iter = 1; iter <= 6; ++iter) {
+                        const int step = (iter + 1) / 2;
+                        const float sign = (iter & 1) ? 1.0f : -1.0f;
+                        const ImVec2 candidate{ baseCenter.x, baseCenter.y + sign * static_cast<float>(step) * (rectH + 4.0f) };
+                        if (!overlapsAny(candidate)) {
+                            lblCenter = candidate;
+                            break;
+                        }
+                    }
+                }
+
+                const ImVec2 bgMin{ lblCenter.x - halfW, lblCenter.y - halfH };
+                const ImVec2 bgMax{ lblCenter.x + halfW, lblCenter.y + halfH };
+                placedLabelRects.push_back(ImVec4{ bgMin.x, bgMin.y, bgMax.x, bgMax.y });
+
+                const ImU32 borderCol = isSelected
+                    ? IM_COL32(235, 170, 56, 235)
+                    : (isHovered ? IM_COL32(140, 152, 170, 210) : IM_COL32(58, 64, 74, 200));
+                drawList->AddRectFilled(bgMin, bgMax, IM_COL32(18, 20, 24, 225), 3.0f);
+                drawList->AddRect(bgMin, bgMax, borderCol, 3.0f, 0, 1.0f);
+                drawList->AddText(font, labelFontSize, { bgMin.x + 5.0f, bgMin.y + 2.0f }, IM_COL32(226, 232, 240, 240), wire.Label.c_str());
             }
         }
     }

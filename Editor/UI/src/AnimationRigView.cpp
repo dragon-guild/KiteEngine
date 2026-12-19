@@ -488,10 +488,11 @@ namespace {
         const ImVec2 imgMax = ImGui::GetItemRectMax();
         const bool viewportImageHovered = ImGui::IsItemHovered();
 
+        const float aspect = imgSize.x / std::max(1.0f, imgSize.y);
+        const PerspectiveCamera overlayCam = BuildPreviewCamera(aspect, m_PreviewFocusCenter, m_PreviewFocusRadius);
+
         // Draw Blender-style bones on top of the rendered image (before floating HUD pills!)
         if (m_ShowBones && m_Skeleton && imgSize.x > 1.0f && imgSize.y > 1.0f) {
-            const float aspect = imgSize.x / std::max(1.0f, imgSize.y);
-            const PerspectiveCamera overlayCam = BuildPreviewCamera(aspect, m_PreviewFocusCenter, m_PreviewFocusRadius);
             RenderViewportBoneOverlay(
                 dl, imgMin, imgMax,
                 m_Skeleton.get(), m_PreviewScene.get(), m_PreviewActor,
@@ -633,6 +634,108 @@ namespace {
             presetBtn("Back", 180.0f, 8.0f); ImGui::SameLine(0.0f, 3.0f);
             presetBtn("Top", 0.0f, 82.0f);
             ImGui::EndPopup();
+        }
+
+        // --- Interactive 3D Orientation Gizmo (Bottom-Right) ---
+        if (imgSize.x >= 260.0f && imgSize.y >= 180.0f) {
+            constexpr float kGizmoSize = 64.0f;
+            constexpr float kAxisRadius = 22.0f;
+            const ImVec2 gCenter(imgMax.x - 42.0f, imgMax.y - 42.0f);
+            ImGui::SetCursorScreenPos(ImVec2(gCenter.x - kGizmoSize * 0.5f, gCenter.y - kGizmoSize * 0.5f));
+            const bool gizmoClicked = ImGui::InvisibleButton("##AnimViewportAxisGizmo", ImVec2(kGizmoSize, kGizmoSize));
+            const bool gizmoHovered = ImGui::IsItemHovered();
+            hudHovered |= gizmoHovered;
+
+            const glm::mat3 viewRot = glm::mat3(overlayCam.GetViewMatrix());
+            struct AxisDef {
+                const char* Label;
+                const char* Tooltip;
+                glm::vec3 Dir;
+                ImVec4 Color;
+                bool Positive;
+                float SnapYaw;
+                float SnapPitch;
+            };
+            static constexpr AxisDef kAxes[6] = {
+                { "X", "Snap View: +X", {  1.0f,  0.0f,  0.0f }, ImVec4(0.88f, 0.32f, 0.30f, 1.0f), true,   90.0f,   0.0f },
+                { "X", "Snap View: -X", { -1.0f,  0.0f,  0.0f }, ImVec4(0.62f, 0.25f, 0.24f, 0.72f), false, -90.0f,  0.0f },
+                { "Y", "Snap View: +Y", {  0.0f,  1.0f,  0.0f }, ImVec4(0.45f, 0.80f, 0.36f, 1.0f), true,    0.0f,  85.0f },
+                { "Y", "Snap View: -Y", {  0.0f, -1.0f,  0.0f }, ImVec4(0.32f, 0.56f, 0.26f, 0.72f), false,   0.0f, -85.0f },
+                { "Z", "Snap View: +Z", {  0.0f,  0.0f,  1.0f }, ImVec4(0.30f, 0.58f, 0.92f, 1.0f), true,    0.0f,   0.0f },
+                { "Z", "Snap View: -Z", {  0.0f,  0.0f, -1.0f }, ImVec4(0.24f, 0.42f, 0.66f, 0.72f), false, 180.0f,   0.0f }
+            };
+            struct AxisProj {
+                int Index;
+                ImVec2 Screen;
+                float Depth;
+            };
+            AxisProj projs[6];
+            for (int ai = 0; ai < 6; ++ai) {
+                const glm::vec3 v = viewRot * kAxes[ai].Dir;
+                projs[ai] = {
+                    ai,
+                    ImVec2(gCenter.x + v.x * kAxisRadius, gCenter.y - v.y * kAxisRadius),
+                    v.z
+                };
+            }
+            std::sort(std::begin(projs), std::end(projs), [](const AxisProj& a, const AxisProj& b) {
+                return a.Depth < b.Depth;
+            });
+
+            int hoveredAxisIdx = -1;
+            if (gizmoHovered) {
+                const ImVec2 mp = ImGui::GetIO().MousePos;
+                float bestDistSq = 81.0f; // 9px radius
+                for (int pi = 5; pi >= 0; --pi) {
+                    const float dx = mp.x - projs[pi].Screen.x;
+                    const float dy = mp.y - projs[pi].Screen.y;
+                    const float dSq = dx * dx + dy * dy;
+                    if (dSq <= bestDistSq) {
+                        bestDistSq = dSq;
+                        hoveredAxisIdx = projs[pi].Index;
+                        break;
+                    }
+                }
+            }
+
+            dl->AddCircleFilled(gCenter, 30.0f, IM_COL32(18, 20, 24, gizmoHovered ? 165 : 95), 24);
+            if (gizmoHovered) {
+                dl->AddCircle(gCenter, 30.0f, IM_COL32(120, 128, 142, 110), 24, 1.0f);
+            }
+
+            ImFont* boldFont = ImGuiLayer::GetBoldFont() ? ImGuiLayer::GetBoldFont() : ImGui::GetFont();
+            const float lblSz = ImGui::GetFontSize() * 0.78f;
+            for (int pi = 0; pi < 6; ++pi) {
+                const auto& ap = projs[pi];
+                const auto& ad = kAxes[ap.Index];
+                const bool isAxisHov = (ap.Index == hoveredAxisIdx);
+                const ImU32 colU32 = EditorTheme::ToU32(ad.Color);
+                if (ad.Positive) {
+                    dl->AddLine(gCenter, ap.Screen, colU32, isAxisHov ? 2.4f : 1.8f);
+                    dl->AddCircleFilled(ap.Screen, isAxisHov ? 8.5f : 7.5f, colU32, 14);
+                    if (isAxisHov) {
+                        dl->AddCircle(ap.Screen, 8.5f, IM_COL32(255, 255, 255, 235), 14, 1.4f);
+                    }
+                    const ImVec2 tSz = boldFont->CalcTextSizeA(lblSz, FLT_MAX, -1.0f, ad.Label);
+                    dl->AddText(boldFont, lblSz,
+                                ImVec2(ap.Screen.x - tSz.x * 0.5f, ap.Screen.y - tSz.y * 0.5f),
+                                IM_COL32(14, 16, 20, 255), ad.Label);
+                } else {
+                    dl->AddCircleFilled(ap.Screen, isAxisHov ? 6.0f : 5.0f, colU32, 12);
+                    dl->AddCircle(ap.Screen, isAxisHov ? 6.0f : 5.0f,
+                                  isAxisHov ? IM_COL32(255, 255, 255, 230) : IM_COL32(215, 222, 234, 120),
+                                  12, isAxisHov ? 1.4f : 1.0f);
+                }
+            }
+
+            if (hoveredAxisIdx >= 0) {
+                ImGui::SetTooltip("%s", kAxes[hoveredAxisIdx].Tooltip);
+                if (gizmoClicked) {
+                    m_CameraYaw = kAxes[hoveredAxisIdx].SnapYaw;
+                    m_CameraPitch = kAxes[hoveredAxisIdx].SnapPitch;
+                    m_CameraPanOffset = glm::vec3(0.0f);
+                }
+            }
         }
 
         // --- Viewport Orbit / Pan / Zoom / Bone Picking (blocked when hovering HUD pills) ---

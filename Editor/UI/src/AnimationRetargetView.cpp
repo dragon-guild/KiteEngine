@@ -745,37 +745,41 @@ using namespace Kite::AnimationStudioInternal;
 
     void AnimationStudioPanel::RenderRetargetMappingsTab() {
         const auto& def = m_RetargetDoc.GetDefinition();
-        if (ImGui::Button("Auto-Map Joints")) {
+        if (EditorWidgets::AccentButton("Auto-Map Joints", EditorTheme::AccentPrimary, ImVec2(126.0f, 24.0f))) {
             AutoMapRetargetBones();
         }
-        ImGui::SameLine();
-        ImGui::TextDisabled("(%zu mappings)", def.JointMappings.size());
+        ImGui::SameLine(0.0f, 8.0f);
+        char mappedBuf[16];
+        std::snprintf(mappedBuf, sizeof(mappedBuf), "%zu", def.JointMappings.size());
+        DrawStudioMetricPill("Mapped", mappedBuf);
 
         if (m_SourceSkeleton && m_Skeleton &&
             !m_SourceSkeleton->GetBones().empty() && !m_Skeleton->GetBones().empty()) {
+            ImGui::Spacing();
             const auto& srcBones = m_SourceSkeleton->GetBones();
             const auto& tgtBones = m_Skeleton->GetBones();
             m_NewMapSourceIdx = std::clamp(m_NewMapSourceIdx, 0, static_cast<int>(srcBones.size()) - 1);
             m_NewMapTargetIdx = std::clamp(m_NewMapTargetIdx, 0, static_cast<int>(tgtBones.size()) - 1);
-            ImGui::SetNextItemWidth(110.0f);
+            const float comboW = std::max(80.0f, (ImGui::GetContentRegionAvail().x - 130.0f) * 0.5f);
+            ImGui::SetNextItemWidth(comboW);
             if (ImGui::BeginCombo("##NewMapSrc", srcBones[m_NewMapSourceIdx].Name.c_str())) {
                 for (int i = 0; i < static_cast<int>(srcBones.size()); ++i) {
                     if (ImGui::Selectable(srcBones[i].Name.c_str(), i == m_NewMapSourceIdx)) m_NewMapSourceIdx = i;
                 }
                 ImGui::EndCombo();
             }
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(110.0f);
+            ImGui::SameLine(0.0f, 4.0f);
+            ImGui::SetNextItemWidth(comboW);
             if (ImGui::BeginCombo("##NewMapTgt", tgtBones[m_NewMapTargetIdx].Name.c_str())) {
                 for (int i = 0; i < static_cast<int>(tgtBones.size()); ++i) {
                     if (ImGui::Selectable(tgtBones[i].Name.c_str(), i == m_NewMapTargetIdx)) m_NewMapTargetIdx = i;
                 }
                 ImGui::EndCombo();
             }
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, 6.0f);
             ImGui::Checkbox("Req##NewMapReq", &m_NewMapRequired);
-            ImGui::SameLine();
-            if (ImGui::SmallButton("+ Map")) {
+            ImGui::SameLine(0.0f, 6.0f);
+            if (EditorWidgets::AccentButton(KITE_ICON_PLUS " Map##AddMap", EditorTheme::AccentPrimary, ImVec2(56.0f, ImGui::GetFrameHeight()))) {
                 RetargetJointMapping m;
                 m.MappingId = GenerateAnimationId();
                 m.SourceBoneName = srcBones[m_NewMapSourceIdx].Name;
@@ -786,17 +790,23 @@ using namespace Kite::AnimationStudioInternal;
             }
         }
 
-        ImGui::Separator();
+        ImGui::Spacing();
+        if (def.JointMappings.empty()) {
+            EditorWidgets::DrawEmptyState(EditorIconId::Joint, "No Joint Mappings",
+                                          "Bind Source and Target skeletons, then click Auto-Map Joints.");
+            return;
+        }
+
         ImGui::BeginChild("##RetargetMappingList", ImVec2(0.0f, 0.0f), false);
         for (const auto& m : def.JointMappings) {
             ImGui::PushID(m.MappingId.c_str());
             const bool selected = (m_SelectedMappingId == m.MappingId);
-            std::string row = m.SourceBoneName + " -> " + m.TargetBoneName + " [" + RetargetChainRoleLabel(m.ChainRole) + "]";
-            if (ImGui::Selectable(row.c_str(), selected, 0, ImVec2(std::max(100.0f, ImGui::GetContentRegionAvail().x - 28.0f), 0.0f))) {
+            std::string row = m.SourceBoneName + "  ->  " + m.TargetBoneName + "  [" + RetargetChainRoleLabel(m.ChainRole) + "]";
+            if (ImGui::Selectable(row.c_str(), selected, ImGuiSelectableFlags_AllowOverlap, ImVec2(std::max(80.0f, ImGui::GetContentRegionAvail().x - 28.0f), 0.0f))) {
                 m_SelectedMappingId = m.MappingId;
             }
-            ImGui::SameLine();
-            if (ImGui::SmallButton("X")) {
+            ImGui::SameLine(0.0f, 4.0f);
+            if (EditorWidgets::HudIconButton("##DelMapBtn", KITE_ICON_TRASH, false, "Remove Mapping", {}, ImVec2(22.0f, 20.0f))) {
                 RemoveRetargetMapping(m.MappingId);
                 ImGui::PopID();
                 break;
@@ -808,78 +818,114 @@ using namespace Kite::AnimationStudioInternal;
 
     void AnimationStudioPanel::RenderRetargetAlignmentTab() {
         const auto& def = m_RetargetDoc.GetDefinition();
-        int strictIdx = static_cast<int>(def.TransformStrictness);
-        const char* strictItems[] = { "StrictRotationOnly", "PreserveTargetOffsets" };
-        if (ImGui::Combo("Strictness", &strictIdx, strictItems, 2)) {
-            UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, def.SourceToTargetBasisRotation,
-                                   static_cast<RetargetTransformStrictness>(strictIdx),
-                                   def.RootTranslationPolicy, def.RootTranslationScale,
-                                   def.SampleRate, def.UseExplicitReferencePoses);
+        if (EditorWidgets::BeginComponentCardSvg("RetargetAlignCard", "Alignment & Root Policy", EditorIconId::Settings, true)) {
+            if (EditorWidgets::BeginPropertyGrid("##RetargetAlignGrid", 0.36f)) {
+                EditorWidgets::PropertyRow("Strictness");
+                int strictIdx = static_cast<int>(def.TransformStrictness);
+                const char* strictItems[] = { "StrictRotationOnly", "PreserveTargetOffsets" };
+                if (ImGui::Combo("##RetargetStrict", &strictIdx, strictItems, 2)) {
+                    UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, def.SourceToTargetBasisRotation,
+                                           static_cast<RetargetTransformStrictness>(strictIdx),
+                                           def.RootTranslationPolicy, def.RootTranslationScale,
+                                           def.SampleRate, def.UseExplicitReferencePoses);
+                }
+
+                EditorWidgets::PropertyRow("Root Policy");
+                int policyIdx = static_cast<int>(def.RootTranslationPolicy);
+                const char* policyItems[] = { "InPlace", "TransferScaled", "TransferProportional" };
+                if (ImGui::Combo("##RetargetRootPolicy", &policyIdx, policyItems, 3)) {
+                    UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, def.SourceToTargetBasisRotation,
+                                           def.TransformStrictness, static_cast<RetargetRootTranslationPolicy>(policyIdx),
+                                           def.RootTranslationScale, def.SampleRate, def.UseExplicitReferencePoses);
+                }
+
+                EditorWidgets::PropertyRow("Root Scale");
+                float scale = def.RootTranslationScale;
+                if (ImGui::DragFloat("##RetargetRootScale", &scale, 0.02f, 0.01f, 10.0f, "%.2f")) {
+                    UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, def.SourceToTargetBasisRotation,
+                                           def.TransformStrictness, def.RootTranslationPolicy,
+                                           std::max(0.01f, scale), def.SampleRate, def.UseExplicitReferencePoses);
+                }
+
+                EditorWidgets::PropertyRow("Sample Rate");
+                int sampleRate = static_cast<int>(def.SampleRate);
+                if (ImGui::DragInt("##RetargetSampleRate", &sampleRate, 1.0f, 5, 120, "%d Hz")) {
+                    UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, def.SourceToTargetBasisRotation,
+                                           def.TransformStrictness, def.RootTranslationPolicy,
+                                           def.RootTranslationScale, static_cast<uint32_t>(std::max(5, sampleRate)), def.UseExplicitReferencePoses);
+                }
+
+                EditorWidgets::PropertyRow("Basis Rot");
+                const glm::vec3 basisEuler = glm::degrees(glm::eulerAngles(def.SourceToTargetBasisRotation));
+                float basisArr[3] = { basisEuler.x, basisEuler.y, basisEuler.z };
+                if (EditorWidgets::DrawVec3Control("##RetargetBasisRot", basisArr, 0.0f, 1.0f)) {
+                    const glm::quat q = glm::normalize(glm::quat(glm::radians(glm::vec3(basisArr[0], basisArr[1], basisArr[2]))));
+                    UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, q,
+                                           def.TransformStrictness, def.RootTranslationPolicy,
+                                           def.RootTranslationScale, def.SampleRate, def.UseExplicitReferencePoses);
+                }
+                EditorWidgets::EndPropertyGrid();
+            }
+            EditorWidgets::EndComponentCard();
         }
 
-        int policyIdx = static_cast<int>(def.RootTranslationPolicy);
-        const char* policyItems[] = { "InPlace", "TransferScaled", "TransferProportional" };
-        if (ImGui::Combo("Root Policy", &policyIdx, policyItems, 3)) {
-            UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, def.SourceToTargetBasisRotation,
-                                   def.TransformStrictness, static_cast<RetargetRootTranslationPolicy>(policyIdx),
-                                   def.RootTranslationScale, def.SampleRate, def.UseExplicitReferencePoses);
+        if (EditorWidgets::BeginComponentCardSvg("RetargetRefPoseCard", "Reference Pose Overrides", EditorIconId::Joint, true)) {
+            if (EditorWidgets::BeginPropertyGrid("##RetargetRefPoseGrid", 0.44f)) {
+                EditorWidgets::PropertyRow("Explicit Ref Poses");
+                bool explicitRef = def.UseExplicitReferencePoses;
+                if (ImGui::Checkbox("##RetargetExplicitRef", &explicitRef)) {
+                    UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, def.SourceToTargetBasisRotation,
+                                           def.TransformStrictness, def.RootTranslationPolicy,
+                                           def.RootTranslationScale, def.SampleRate, explicitRef);
+                }
+                EditorWidgets::PropertyRow("Override Count");
+                ImGui::TextColored(EditorTheme::TextSecondary, "Src: %zu  ·  Tgt: %zu",
+                                   def.SourceReferencePose.size(), def.TargetReferencePose.size());
+                EditorWidgets::EndPropertyGrid();
+            }
+            ImGui::Spacing();
+            if (ImGui::SmallButton("Clear Src Ref")) ClearRetargetReferencePoseOverrides(true);
+            ImGui::SameLine(0.0f, 6.0f);
+            if (ImGui::SmallButton("Clear Tgt Ref")) ClearRetargetReferencePoseOverrides(false);
+            EditorWidgets::EndComponentCard();
         }
-
-        float scale = def.RootTranslationScale;
-        if (ImGui::DragFloat("Root Scale", &scale, 0.02f, 0.01f, 10.0f)) {
-            UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, def.SourceToTargetBasisRotation,
-                                   def.TransformStrictness, def.RootTranslationPolicy,
-                                   std::max(0.01f, scale), def.SampleRate, def.UseExplicitReferencePoses);
-        }
-
-        int sampleRate = static_cast<int>(def.SampleRate);
-        if (ImGui::DragInt("Sample Rate (Hz)", &sampleRate, 1.0f, 5, 120)) {
-            UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, def.SourceToTargetBasisRotation,
-                                   def.TransformStrictness, def.RootTranslationPolicy,
-                                   def.RootTranslationScale, static_cast<uint32_t>(std::max(5, sampleRate)), def.UseExplicitReferencePoses);
-        }
-
-        glm::vec3 basisEuler = glm::degrees(glm::eulerAngles(def.SourceToTargetBasisRotation));
-        if (ImGui::DragFloat3("Basis Rot (deg)", &basisEuler.x, 1.0f, -180.0f, 180.0f)) {
-            const glm::quat q = glm::normalize(glm::quat(glm::radians(basisEuler)));
-            UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, q,
-                                   def.TransformStrictness, def.RootTranslationPolicy,
-                                   def.RootTranslationScale, def.SampleRate, def.UseExplicitReferencePoses);
-        }
-
-        bool explicitRef = def.UseExplicitReferencePoses;
-        if (ImGui::Checkbox("Use Explicit Reference Poses", &explicitRef)) {
-            UpdateRetargetSettings(def.SourceRootBoneName, def.TargetRootBoneName, def.SourceToTargetBasisRotation,
-                                   def.TransformStrictness, def.RootTranslationPolicy,
-                                   def.RootTranslationScale, def.SampleRate, explicitRef);
-        }
-        ImGui::TextDisabled("Ref Overrides: Src=%zu, Tgt=%zu",
-                            def.SourceReferencePose.size(), def.TargetReferencePose.size());
-        if (ImGui::SmallButton("Clear Src Ref")) ClearRetargetReferencePoseOverrides(true);
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Clear Tgt Ref")) ClearRetargetReferencePoseOverrides(false);
     }
 
     void AnimationStudioPanel::RenderRetargetDiagnosticsTab() {
         const auto& errs = m_RetargetDoc.GetLastBakeErrors();
         const auto& diags = m_RetargetDoc.GetLastBakeDiagnostics();
         const auto* ready = m_RetargetDoc.GetLastReadyBakedClip();
-        if (ready) {
-            ImGui::TextColored(EditorTheme::PlayGreen, "Preview Ready: %s (%zu ch, %zu curves, %zu events)",
-                               ready->Name.c_str(), ready->Channels.size(), ready->Curves.size(), ready->Events.size());
-        } else {
-            ImGui::TextDisabled("Preview not baked yet.");
-        }
-        ImGui::Separator();
-        if (errs.empty()) {
-            ImGui::TextColored(EditorTheme::PlayGreen, "Validation Errors: 0");
-        } else {
-            for (const auto& e : errs) {
-                ImGui::TextColored(EditorTheme::StopRed, "[Error] %s", e.c_str());
+        if (EditorWidgets::BeginComponentCardSvg("RetargetDiagCard", "Bake Diagnostics", EditorIconId::Info, true)) {
+            char chBuf[16], cvBuf[16], evBuf[16], erBuf[16];
+            std::snprintf(chBuf, sizeof(chBuf), "%zu", ready ? ready->Channels.size() : size_t(0));
+            std::snprintf(cvBuf, sizeof(cvBuf), "%zu", ready ? ready->Curves.size() : size_t(0));
+            std::snprintf(evBuf, sizeof(evBuf), "%zu", ready ? ready->Events.size() : size_t(0));
+            std::snprintf(erBuf, sizeof(erBuf), "%zu", errs.size());
+            const ImVec4 errCol = errs.empty() ? EditorTheme::PlayGreen : EditorTheme::StopRed;
+            DrawStudioMetricPill("Channels", chBuf); ImGui::SameLine(0.0f, 4.0f);
+            DrawStudioMetricPill("Curves", cvBuf); ImGui::SameLine(0.0f, 4.0f);
+            DrawStudioMetricPill("Events", evBuf); ImGui::SameLine(0.0f, 4.0f);
+            DrawStudioMetricPill("Errors", erBuf, &errCol);
+            ImGui::Spacing();
+
+            if (ready) {
+                ImGui::TextColored(EditorTheme::PlayGreen, "Preview Ready: %s", ready->Name.c_str());
+            } else {
+                ImGui::TextDisabled("Preview not baked yet.");
             }
-        }
-        for (const auto& d : diags) {
-            ImGui::TextColored(EditorTheme::WarningAmber, "[Info] %s", d.c_str());
+            if (!errs.empty()) {
+                ImGui::Spacing();
+                for (const auto& e : errs) {
+                    ImGui::TextColored(EditorTheme::StopRed, "[Error] %s", e.c_str());
+                }
+            }
+            if (!diags.empty()) {
+                ImGui::Spacing();
+                for (const auto& d : diags) {
+                    ImGui::TextColored(EditorTheme::WarningAmber, "[Info] %s", d.c_str());
+                }
+            }
+            EditorWidgets::EndComponentCard();
         }
     }
 
