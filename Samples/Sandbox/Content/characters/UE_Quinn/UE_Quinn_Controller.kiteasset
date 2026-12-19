@@ -53,7 +53,7 @@ AnimatorController {
         name: "Run"
         nodeType: "Clip"
         motionRef: "characters/UE_Quinn/MF_Run_Fwd_Unreal_Take.kiteasset"
-        speedMultiplier: 0.9
+        speedMultiplier: 1
         loop: true
         graphPosition: [420, 260]
     }
@@ -73,7 +73,7 @@ AnimatorController {
                 parameter: "anim-quinn-param-speed"
                 operator: "Greater"
                 operandType: "Float"
-                operand: 2.20
+                operand: 3.20
             }
         }
     }
@@ -113,7 +113,7 @@ AnimatorController {
                 parameter: "anim-quinn-param-speed"
                 operator: "Greater"
                 operandType: "Float"
-                operand: 2.20
+                operand: 3.20
             }
         }
     }
@@ -173,7 +173,7 @@ AnimatorController {
                 parameter: "anim-quinn-param-speed"
                 operator: "Less"
                 operandType: "Float"
-                operand: 1.80
+                operand: 2.80
             }
         }
     }
