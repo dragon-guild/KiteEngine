@@ -2555,6 +2555,28 @@ if(KITE_BUILD_EDITOR)
     )
     set_tests_properties(KiteM56WorkspaceChromeTests PROPERTIES LABELS "editor-ui;cpu;m56" TIMEOUT 60)
 
+    add_executable(KiteM56LayoutContractTests
+        src/Test_EditorLayoutContracts.cpp
+    )
+    target_link_libraries(KiteM56LayoutContractTests PRIVATE
+        Kite::EditorUI
+    )
+    target_compile_definitions(KiteM56LayoutContractTests PRIVATE
+        KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    )
+    if(KITE_BUILD_SHARED_ENGINE)
+        kite_stage_runtime_dlls(KiteM56LayoutContractTests)
+    endif()
+    if(MSVC)
+        target_compile_options(KiteM56LayoutContractTests PRIVATE /FS)
+    endif()
+    add_test(
+        NAME KiteM56LayoutContractTests
+        COMMAND KiteM56LayoutContractTests
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    )
+    set_tests_properties(KiteM56LayoutContractTests PROPERTIES LABELS "editor-ui;cpu;m56" TIMEOUT 60)
+
     add_executable(KitePerformanceOverlayTests
         src/Test_PerformanceOverlay.cpp
     )
