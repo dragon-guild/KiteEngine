@@ -480,6 +480,34 @@ namespace Kite {
         void SetShowStudioInspectorPane(bool show) noexcept { m_ShowStudioInspectorPane = show; }
         bool IsStudioInspectorPaneVisible() const noexcept { return m_ShowStudioInspectorPane; }
 
+        // Clip Timeline Track View Filters & Pin/Mute/Lock/Isolate (M56)
+        void SetTimelineShowBones(bool show) noexcept { m_TimelineShowBones = show; }
+        bool GetTimelineShowBones() const noexcept { return m_TimelineShowBones; }
+        void SetTimelineShowCurves(bool show) noexcept { m_TimelineShowCurves = show; }
+        bool GetTimelineShowCurves() const noexcept { return m_TimelineShowCurves; }
+        void SetTimelineShowEvents(bool show) noexcept { m_TimelineShowEvents = show; }
+        bool GetTimelineShowEvents() const noexcept { return m_TimelineShowEvents; }
+        void SetTimelineShowMarkers(bool show) noexcept { m_TimelineShowMarkers = show; }
+        bool GetTimelineShowMarkers() const noexcept { return m_TimelineShowMarkers; }
+        void SetTimelineShowMotionWarp(bool show) noexcept { m_TimelineShowMotionWarp = show; }
+        bool GetTimelineShowMotionWarp() const noexcept { return m_TimelineShowMotionWarp; }
+
+        void ToggleTrackPinned(const std::string& trackName) {
+            if (!m_PinnedTracks.insert(trackName).second) m_PinnedTracks.erase(trackName);
+        }
+        void ToggleTrackMuted(const std::string& trackName) {
+            if (!m_MutedTracks.insert(trackName).second) m_MutedTracks.erase(trackName);
+        }
+        void ToggleTrackLocked(const std::string& trackName) {
+            if (!m_LockedTracks.insert(trackName).second) m_LockedTracks.erase(trackName);
+        }
+        bool IsTrackPinned(const std::string& trackName) const { return m_PinnedTracks.count(trackName) > 0; }
+        bool IsTrackMuted(const std::string& trackName) const { return m_MutedTracks.count(trackName) > 0; }
+        bool IsTrackLocked(const std::string& trackName) const { return m_LockedTracks.count(trackName) > 0; }
+        void SetIsolatedTrack(const std::string& trackName) { m_IsolatedTrack = trackName; }
+        void ClearIsolatedTrack() { m_IsolatedTrack.clear(); }
+        const std::string& GetIsolatedTrack() const noexcept { return m_IsolatedTrack; }
+
         // Test & Diagnostic Telemetry
         uint64_t GetPreviewRenderCount() const noexcept { return m_PreviewRenderCount; }
         uint64_t GetBackgroundTickCount() const noexcept { return m_BackgroundTickCount; }
@@ -794,6 +822,16 @@ namespace Kite {
         float m_CtrlPreviewHeightRatio = 0.60f;
         bool m_ShowClipBottomDrawer = true;
         bool m_ShowStudioInspectorPane = true;
+        bool m_TimelineShowBones = true;
+        bool m_TimelineShowCurves = true;
+        bool m_TimelineShowEvents = true;
+        bool m_TimelineShowMarkers = true;
+        bool m_TimelineShowMotionWarp = true;
+        std::unordered_set<std::string> m_PinnedTracks;
+        std::unordered_set<std::string> m_MutedTracks;
+        std::unordered_set<std::string> m_LockedTracks;
+        std::string m_IsolatedTrack;
+        std::string m_ContextMenuTrackName;
         char m_TimelineSearchBuf[128]{};
         std::unordered_set<std::string> m_CollapsedDopeBones;
         int m_RigTreeExpandCmd = 0; // 0=none, 1=expand all, -1=collapse to roots

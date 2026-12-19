@@ -915,14 +915,16 @@ using namespace Kite::AnimationStudioInternal;
             }
             if (!errs.empty()) {
                 ImGui::Spacing();
-                for (const auto& e : errs) {
-                    ImGui::TextColored(EditorTheme::StopRed, "[Error] %s", e.c_str());
+                for (size_t ei = 0; ei < errs.size(); ++ei) {
+                    const std::string bid = "##RetargetErr_" + std::to_string(ei);
+                    EditorWidgets::DrawValidationBadge(bid.c_str(), EditorWidgets::ValidationSeverity::Error, errs[ei].c_str());
                 }
             }
             if (!diags.empty()) {
                 ImGui::Spacing();
-                for (const auto& d : diags) {
-                    ImGui::TextColored(EditorTheme::WarningAmber, "[Info] %s", d.c_str());
+                for (size_t di = 0; di < diags.size(); ++di) {
+                    const std::string bid = "##RetargetDiag_" + std::to_string(di);
+                    EditorWidgets::DrawValidationBadge(bid.c_str(), EditorWidgets::ValidationSeverity::Warning, diags[di].c_str());
                 }
             }
             EditorWidgets::EndComponentCard();

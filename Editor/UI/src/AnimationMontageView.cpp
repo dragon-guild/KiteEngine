@@ -227,6 +227,9 @@ using namespace Kite::AnimationStudioInternal;
                 sec.EndTime = sec.StartTime + 0.4f;
                 AddMontageSection(sec);
             }
+            if (m_MontageDef.Sections.empty()) {
+                EditorWidgets::DrawEmptyState(EditorIconId::Layout, "No Montage Sections", "Click '+ Section' to add a branching playback segment.");
+            }
             for (size_t i = 0; i < m_MontageDef.Sections.size(); ++i) {
                 ImGui::PushID(static_cast<int>(i) + 100);
                 auto& sec = m_MontageDef.Sections[i];
@@ -251,6 +254,9 @@ using namespace Kite::AnimationStudioInternal;
                 ns.StartTime = 0.1f;
                 ns.EndTime = 0.4f;
                 AddMontageNotifyState(ns);
+            }
+            if (m_MontageDef.NotifyStates.empty()) {
+                EditorWidgets::DrawEmptyState(EditorIconId::Info, "No Notify States", "Click '+ Notify State' to author an active interval window.");
             }
             for (size_t i = 0; i < m_MontageDef.NotifyStates.size(); ++i) {
                 ImGui::PushID(static_cast<int>(i) + 500);

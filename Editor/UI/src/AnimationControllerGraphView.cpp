@@ -896,8 +896,9 @@ using namespace Kite::AnimationStudioInternal;
         ImGui::BeginChild("##CtrlLiveRuntimeBody", ImVec2(std::max(40.0f, paneW - 20.0f), std::max(40.0f, ImGui::GetContentRegionAvail().y - 10.0f)), false);
 
         if (!m_ControllerErrors.empty()) {
-            for (const auto& err : m_ControllerErrors) {
-                ImGui::TextColored(EditorTheme::ErrorRed, "%s", err.c_str());
+            for (size_t ei = 0; ei < m_ControllerErrors.size(); ++ei) {
+                const std::string bid = "##CtrlErr_" + std::to_string(ei);
+                EditorWidgets::DrawValidationBadge(bid.c_str(), EditorWidgets::ValidationSeverity::Error, m_ControllerErrors[ei].c_str());
             }
             ImGui::Spacing();
         }
@@ -944,8 +945,7 @@ using namespace Kite::AnimationStudioInternal;
             }
             ImGui::Spacing();
         } else {
-            ImGui::TextDisabled("No compiled controller program active.");
-            ImGui::Spacing();
+            EditorWidgets::DrawEmptyState(EditorIconId::Controller, "No Compiled Controller", "Add states and compile to inspect live runtime telemetry.");
         }
 
         // Live Parameter Drivers in clean PropertyGrid card

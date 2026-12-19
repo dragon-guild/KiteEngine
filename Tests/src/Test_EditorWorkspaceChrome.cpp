@@ -1,3 +1,4 @@
+#include <Kite/AnimationStudioPanel.hpp>
 #include <Kite/ConsolePanel.hpp>
 #include <Kite/EditorActivityRail.hpp>
 #include <Kite/EditorCommandPalette.hpp>
@@ -135,6 +136,44 @@ int main() {
         console.OnImGuiRender(nullptr);
         ImGui::Render();
         Check(ImGui::GetDrawData() != nullptr && ImGui::GetDrawData()->Valid, "ImGui draw data valid for ConsolePanel empty state");
+    }
+
+    // AnimationStudioPanel shell toggles & Clip timeline track state (pure CPU, no RHI init)
+    {
+        Kite::AnimationStudioPanel studio;
+        Check(studio.IsClipBottomDrawerVisible(), "Clip bottom drawer visible by default");
+        Check(studio.IsStudioInspectorPaneVisible(), "Studio inspector pane visible by default");
+        studio.SetShowClipBottomDrawer(false);
+        studio.SetShowStudioInspectorPane(false);
+        Check(!studio.IsClipBottomDrawerVisible(), "Clip bottom drawer toggles off");
+        Check(!studio.IsStudioInspectorPaneVisible(), "Studio inspector pane toggles off");
+
+        studio.SetTimelineShowBones(false);
+        studio.SetTimelineShowCurves(false);
+        studio.SetTimelineShowEvents(false);
+        studio.SetTimelineShowMarkers(false);
+        studio.SetTimelineShowMotionWarp(false);
+        Check(!studio.GetTimelineShowBones() && !studio.GetTimelineShowCurves() &&
+              !studio.GetTimelineShowEvents() && !studio.GetTimelineShowMarkers() &&
+              !studio.GetTimelineShowMotionWarp(), "Timeline filter setters update state");
+        studio.SetTimelineShowBones(true);
+        Check(studio.GetTimelineShowBones(), "Timeline Bones filter toggles back on");
+
+        studio.ToggleTrackPinned("Hips");
+        studio.ToggleTrackMuted("Spine");
+        studio.ToggleTrackLocked("Head");
+        studio.SetIsolatedTrack("LeftArm");
+        Check(studio.IsTrackPinned("Hips"), "Track pin toggles on");
+        Check(studio.IsTrackMuted("Spine"), "Track mute toggles on");
+        Check(studio.IsTrackLocked("Head"), "Track lock toggles on");
+        Check(studio.GetIsolatedTrack() == "LeftArm", "Isolated track sets cleanly");
+        studio.ToggleTrackPinned("Hips");
+        studio.ToggleTrackMuted("Spine");
+        studio.ToggleTrackLocked("Head");
+        studio.ClearIsolatedTrack();
+        Check(!studio.IsTrackPinned("Hips") && !studio.IsTrackMuted("Spine") &&
+              !studio.IsTrackLocked("Head") && studio.GetIsolatedTrack().empty(),
+              "Track pin/mute/lock/isolate clear cleanly");
     }
 
     ImGui::DestroyContext(ctx);

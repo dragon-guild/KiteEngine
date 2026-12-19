@@ -205,7 +205,7 @@ namespace {
         ImGui::Spacing();
 
         if (!m_RigGraphCompileError.empty()) {
-            ImGui::TextColored(EditorTheme::ErrorRed, "%s", m_RigGraphCompileError.c_str());
+            EditorWidgets::DrawValidationBadge("##RigGraphErr", EditorWidgets::ValidationSeverity::Error, m_RigGraphCompileError.c_str());
             ImGui::Spacing();
         }
 

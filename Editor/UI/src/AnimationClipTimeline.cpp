@@ -363,7 +363,18 @@ using namespace Kite::AnimationStudioInternal;
         rows.reserve(allRows.size());
         std::unordered_set<std::string> emittedCollapsedBones;
         for (auto& r : allRows) {
-            if (!filterLow.empty() &&
+            const bool isPinned = (m_PinnedTracks.count(r.TrackName) > 0);
+            if (!isPinned) {
+                if (!m_IsolatedTrack.empty() && r.TrackName != m_IsolatedTrack) {
+                    continue;
+                }
+                if (isBoneKind(r.Kind) && !m_TimelineShowBones) continue;
+                if (r.Kind == ClipTrackKind::FloatCurve && !m_TimelineShowCurves) continue;
+                if (r.Kind == ClipTrackKind::Event && !m_TimelineShowEvents) continue;
+                if (r.Kind == ClipTrackKind::SyncMarker && !m_TimelineShowMarkers) continue;
+                if (r.Kind == ClipTrackKind::MotionWarp && !m_TimelineShowMotionWarp) continue;
+            }
+            if (!filterLow.empty() && !isPinned &&
                 r.Kind != ClipTrackKind::Event &&
                 r.Kind != ClipTrackKind::SyncMarker &&
                 r.Kind != ClipTrackKind::MotionWarp) {
@@ -382,6 +393,9 @@ using namespace Kite::AnimationStudioInternal;
             }
             rows.push_back(std::move(r));
         }
+        std::stable_partition(rows.begin(), rows.end(), [this, &isBoneKind](const DopeSheetRow& r) {
+            return isBoneKind(r.Kind) && m_PinnedTracks.count(r.TrackName) > 0;
+        });
         const float contentH = rulerH + static_cast<float>(rows.size()) * rowH;
 
         ImGui::BeginChild("##DopeSheetScroll", ImVec2(0.0f, 0.0f), false, ImGuiWindowFlags_HorizontalScrollbar);
@@ -499,6 +513,10 @@ using namespace Kite::AnimationStudioInternal;
                             rows[r].TrackName.c_str());
             }
 
+            const bool isRowPinned = (m_PinnedTracks.count(rows[r].TrackName) > 0);
+            const bool isRowMuted = (m_MutedTracks.count(rows[r].TrackName) > 0);
+            const bool isRowLocked = (m_LockedTracks.count(rows[r].TrackName) > 0);
+
             if (isBoneCollapsed) {
                 const ImVec2 bMin(origin.x + labelColW - 34.0f, ry0 + 4.0f);
                 const ImVec2 bMax(origin.x + labelColW - 6.0f, ry1 - 4.0f);
@@ -518,6 +536,30 @@ using namespace Kite::AnimationStudioInternal;
                             stripCol, typeTag);
             }
 
+            if ((isBoneHeader || !isBoneRow) && (isRowPinned || isRowMuted || isRowLocked)) {
+                float badgeRightX = origin.x + labelColW - (isBoneCollapsed ? 38.0f : (typeTag ? 26.0f : 6.0f));
+                auto drawMiniFlag = [&](const char* ch, const ImVec4& col) {
+                    const ImVec2 bMax(badgeRightX, ry1 - 4.0f);
+                    const ImVec2 bMin(badgeRightX - 13.0f, ry0 + 4.0f);
+                    dl->AddRectFilled(bMin, bMax, EditorTheme::ToU32(col, 0.22f), 2.0f);
+                    const ImVec2 ts = smallFont->CalcTextSizeA(smallSz * 0.82f, FLT_MAX, -1.0f, ch);
+                    dl->AddText(smallFont, smallSz * 0.82f,
+                                ImVec2((bMin.x + bMax.x - ts.x) * 0.5f, (bMin.y + bMax.y - ts.y) * 0.5f),
+                                EditorTheme::ToU32(col), ch);
+                    badgeRightX -= 15.0f;
+                };
+                if (isRowLocked) drawMiniFlag("L", EditorTheme::WarningAmber);
+                if (isRowMuted)  drawMiniFlag("M", EditorTheme::StopRed);
+                if (isRowPinned) drawMiniFlag("P", EditorTheme::AccentPrimary);
+            }
+
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) &&
+                io.MousePos.y >= ry0 && io.MousePos.y < ry1 &&
+                io.MousePos.x >= origin.x && io.MousePos.x < origin.x + labelColW) {
+                m_ContextMenuTrackName = rows[r].TrackName;
+                ImGui::OpenPopup("##DopeTrackCtx");
+            }
+
             if (isBoneHeader && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
                 io.MousePos.y >= ry0 && io.MousePos.y < ry1 &&
                 io.MousePos.x >= origin.x && io.MousePos.x < origin.x + labelColW) {
@@ -535,7 +577,11 @@ using namespace Kite::AnimationStudioInternal;
                 const ClipKeyRef ref{ rows[r].Kind, rows[r].TrackName, keyIdx };
                 const bool sel = std::find(m_SelectedKeys.begin(), m_SelectedKeys.end(), ref) != m_SelectedKeys.end();
                 const float half = sel ? 5.2f : 4.2f;
-                const ImU32 col = sel ? EditorTheme::ToU32(EditorTheme::AccentPrimaryHover) : baseCol;
+                ImU32 col = sel ? EditorTheme::ToU32(EditorTheme::AccentPrimaryHover) : baseCol;
+                if (isRowMuted) {
+                    const ImVec4 mutedV = ImGui::ColorConvertU32ToFloat4(col);
+                    col = EditorTheme::ToU32(EditorTheme::WithAlpha(mutedV, mutedV.w * 0.38f));
+                }
                 dl->AddQuadFilled(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), col);
                 dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), EditorTheme::ToU32(EditorTheme::BgVoid, 0.94f));
 
@@ -550,9 +596,11 @@ using namespace Kite::AnimationStudioInternal;
                             SelectKeyRange(rows[r].Kind, rows[r].TrackName, tPrev, t, io.KeyCtrl);
                         } else {
                             if (!sel) SelectKey(ref, io.KeyCtrl);
-                            m_DopeKeyDragging = true;
-                            m_DopeKeyDragStartMouseX = io.MousePos.x;
-                            m_DopeKeyDragLastDelta = 0.0f;
+                            if (!isRowLocked) {
+                                m_DopeKeyDragging = true;
+                                m_DopeKeyDragStartMouseX = io.MousePos.x;
+                                m_DopeKeyDragLastDelta = 0.0f;
+                            }
                         }
                     }
                 }
@@ -669,7 +717,9 @@ using namespace Kite::AnimationStudioInternal;
                 if (rowIdx >= 0 && rowIdx < static_cast<int>(rows.size())) {
                     const float tClick = SnapTimeIfEnabled(std::clamp(((io.MousePos.x - rulerMin.x) / std::max(1.0f, trackW)) * duration, 0.0f, duration));
                     const auto& row = rows[rowIdx];
-                    if (isBoneKind(row.Kind) && m_CollapsedDopeBones.count(row.TrackName) > 0) {
+                    if (m_LockedTracks.count(row.TrackName) > 0) {
+                        // Locked track: block double-click insertion
+                    } else if (isBoneKind(row.Kind) && m_CollapsedDopeBones.count(row.TrackName) > 0) {
                         m_CollapsedDopeBones.erase(row.TrackName);
                     } else if (row.Kind == ClipTrackKind::FloatCurve) {
                         const auto* c = FindConstCurve(def, row.TrackName);
@@ -718,6 +768,37 @@ using namespace Kite::AnimationStudioInternal;
                 SelectKeysInBox(t0, t1, r0, r1, io.KeyCtrl);
                 m_DopeBoxSelecting = false;
             }
+        }
+
+        if (ImGui::BeginPopup("##DopeTrackCtx")) {
+            if (!m_ContextMenuTrackName.empty()) {
+                ImGui::TextDisabled("%s", m_ContextMenuTrackName.c_str());
+                ImGui::Separator();
+                const bool pinned = IsTrackPinned(m_ContextMenuTrackName);
+                const bool muted = IsTrackMuted(m_ContextMenuTrackName);
+                const bool locked = IsTrackLocked(m_ContextMenuTrackName);
+                const bool isolated = (m_IsolatedTrack == m_ContextMenuTrackName);
+                if (ImGui::MenuItem(pinned ? "Unpin Track" : "Pin Track")) {
+                    ToggleTrackPinned(m_ContextMenuTrackName);
+                }
+                if (ImGui::MenuItem(muted ? "Unmute Track" : "Mute Track")) {
+                    ToggleTrackMuted(m_ContextMenuTrackName);
+                }
+                if (ImGui::MenuItem(locked ? "Unlock Track" : "Lock Track")) {
+                    ToggleTrackLocked(m_ContextMenuTrackName);
+                }
+                ImGui::Separator();
+                if (isolated) {
+                    if (ImGui::MenuItem("Clear Isolation")) {
+                        ClearIsolatedTrack();
+                    }
+                } else {
+                    if (ImGui::MenuItem("Isolate Track")) {
+                        SetIsolatedTrack(m_ContextMenuTrackName);
+                    }
+                }
+            }
+            ImGui::EndPopup();
         }
 
         ImGui::EndChild();

@@ -857,7 +857,39 @@ using namespace Kite::AnimationStudioInternal;
                 EditorWidgets::ToolbarSeparator(18.0f);
                 ImGui::SameLine(0.0f, 8.0f);
                 ImGui::SetCursorPosY(5.0f);
-                EditorWidgets::SearchInput("##TimelineSearch", m_TimelineSearchBuf, sizeof(m_TimelineSearchBuf), "Filter tracks...", 148.0f);
+                EditorWidgets::SearchInput("##TimelineSearch", m_TimelineSearchBuf, sizeof(m_TimelineSearchBuf), "Filter tracks...", 132.0f);
+
+                // Compact track-group visibility filter pills
+                if (timelineW > 980.0f) {
+                    ImGui::SameLine(0.0f, 6.0f);
+                    ImGui::SetCursorPosY(5.0f);
+                    if (EditorWidgets::SegmentedTextButton("##FilterBones", nullptr, "Bones", m_TimelineShowBones, "Show/Hide Bone Tracks", 44.0f, false, false))
+                        m_TimelineShowBones = !m_TimelineShowBones;
+                    ImGui::SameLine(0.0f, 2.0f);
+                    if (EditorWidgets::SegmentedTextButton("##FilterCurves", nullptr, "Curves", m_TimelineShowCurves, "Show/Hide Float Curve Tracks", 48.0f, false, false))
+                        m_TimelineShowCurves = !m_TimelineShowCurves;
+                    ImGui::SameLine(0.0f, 2.0f);
+                    if (EditorWidgets::SegmentedTextButton("##FilterEvents", nullptr, "Events", m_TimelineShowEvents, "Show/Hide Event Tracks", 48.0f, false, false))
+                        m_TimelineShowEvents = !m_TimelineShowEvents;
+                    ImGui::SameLine(0.0f, 2.0f);
+                    if (EditorWidgets::SegmentedTextButton("##FilterMarkers", nullptr, "Markers", m_TimelineShowMarkers, "Show/Hide Sync Marker Tracks", 52.0f, false, false))
+                        m_TimelineShowMarkers = !m_TimelineShowMarkers;
+                    ImGui::SameLine(0.0f, 2.0f);
+                    if (EditorWidgets::SegmentedTextButton("##FilterWarp", nullptr, "Warp", m_TimelineShowMotionWarp, "Show/Hide Motion Warp Tracks", 40.0f, false, false))
+                        m_TimelineShowMotionWarp = !m_TimelineShowMotionWarp;
+                }
+
+                if (!m_IsolatedTrack.empty() && timelineW > 900.0f) {
+                    ImGui::SameLine(0.0f, 6.0f);
+                    ImGui::SetCursorPosY(5.0f);
+                    const std::string isoLbl = "Iso: " + m_IsolatedTrack + " x";
+                    if (EditorWidgets::SegmentedTextButton("##ClearIsoTrack", nullptr, isoLbl.c_str(), true,
+                                                           "Click to clear track isolation",
+                                                           std::clamp(ImGui::CalcTextSize(isoLbl.c_str()).x + 14.0f, 68.0f, 150.0f),
+                                                           false, false)) {
+                        ClearIsolatedTrack();
+                    }
+                }
 
                 ImGui::SameLine(0.0f, 8.0f);
                 ImGui::SetCursorPosY(5.0f);
