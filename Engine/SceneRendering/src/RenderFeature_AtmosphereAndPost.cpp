@@ -657,8 +657,11 @@ namespace Kite {
                                      RenderPassScheduler& scheduler) override {
                 auto* bs = ctx.Blackboard ? ctx.Blackboard->Find<BlackboardSceneBindings>() : nullptr;
                 const auto* pp = ctx.Blackboard ? ctx.Blackboard->Find<BlackboardPostProcess>() : nullptr;
+                const auto* sh = ctx.Blackboard ? ctx.Blackboard->Find<BlackboardShadow>() : nullptr;
                 if (!bs) return;
 
+                const bool splitFog = pp && pp->UseFog && bs->FroxelFogPass != nullptr;
+                const bool fogNeedsVSM = sh && sh->UseVSM;
                 switch (phase) {
                     case RenderFrameSchedulePhase::EarlyLightingCull:
                         if (bs->PhysicalAtmospherePass) {
@@ -668,12 +671,29 @@ namespace Kite {
                             AddPass(scheduler, *bs, bs->VolumetricCloudPass->CloudShadowStage());
                         }
                         break;
+                    case RenderFrameSchedulePhase::PrePassAOAndGI:
+                        // Coalesce froxel fog volume compute onto AsyncCompute right after GTAO
+                        // when VSM does not write the physical page pool later in VirtualShadow.
+                        if (splitFog && !fogNeedsVSM) {
+                            AddPass(scheduler, *bs, bs->FroxelFogPass->VolumeStage());
+                        }
+                        break;
+                    case RenderFrameSchedulePhase::VirtualShadow:
+                        // Overlap froxel fog volume compute with VisBuffer + lighting + SSR once VSM finishes.
+                        if (splitFog && fogNeedsVSM) {
+                            AddPass(scheduler, *bs, bs->FroxelFogPass->VolumeStage());
+                        }
+                        break;
                     case RenderFrameSchedulePhase::VolumetricsFog:
                         if (bs->VolumetricCloudPass) {
                             AddPass(scheduler, *bs, bs->VolumetricCloudPass->CloudRenderStage());
                         }
                         if (bs->FroxelFogPass) {
-                            AddPass(scheduler, *bs, *bs->FroxelFogPass);
+                            if (splitFog) {
+                                AddPass(scheduler, *bs, bs->FroxelFogPass->ApplyStage());
+                            } else {
+                                AddPass(scheduler, *bs, *bs->FroxelFogPass);
+                            }
                         }
                         break;
                     case RenderFrameSchedulePhase::TransparentAndRefraction:

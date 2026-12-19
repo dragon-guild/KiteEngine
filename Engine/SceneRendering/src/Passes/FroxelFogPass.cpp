@@ -458,8 +458,102 @@ namespace Kite::Passes {
         return {};
     }
 
-    void FroxelFogPass::Declare(RenderGraph& graph) {
-        if (!m_Frame.has_value() || !m_Frame->Enabled) return;
+    struct FroxelFogPass::VolumeStagePass final : IRenderPass {
+        FroxelFogPass& Owner;
+        explicit VolumeStagePass(FroxelFogPass& owner) : Owner(owner) {}
+        const char* GetName() const override { return "FroxelFogVolumePass"; }
+        RenderPassResult Configure(const RenderPassContext& context) override { return Owner.Configure(context); }
+        void Declare(RenderGraph& graph) override {
+            if (!Owner.m_Frame.has_value() || !Owner.m_Frame->Enabled) return;
+            FroxelFogPass::DeclareVolume(graph, Owner.ResolveDeclareResources(graph));
+        }
+        RenderPassResult Prepare(const RenderPassContext& context) override {
+            if (!Owner.m_Frame.has_value() || !Owner.m_Frame->Enabled) {
+                return RenderPassResult::Failed("FroxelFogVolumePass: missing frame binding");
+            }
+            Owner.m_ActiveResolved = nullptr;
+            Owner.m_VolumeDescriptorReady = false;
+            Owner.m_Recorder.Reset(&context);
+            return Owner.PrepareVolume(context, Owner.m_Recorder);
+        }
+        RenderPassResult Record(const RenderPassContext& context) override {
+            if (!context.Commands || !Owner.m_Frame.has_value()) {
+                return RenderPassResult::Failed("FroxelFogVolumePass: missing frame inputs");
+            }
+            if (Owner.m_Frame->FrameState) {
+                Owner.m_Frame->FrameState->ObserveMaterialGenerationOnce();
+            }
+            Owner.m_Recorder.SetContext(&context);
+            Owner.m_LocalDispatchCount = 0u;
+            uint32_t& dispatchRef = Owner.m_Frame->DispatchCount ? *Owner.m_Frame->DispatchCount : Owner.m_LocalDispatchCount;
+            FroxelFogContract::FroxelShaderConstants constants{};
+            const RHI::RHITexture* historyRead = nullptr;
+            const auto inputs = Owner.BuildRecordInputs(dispatchRef, constants, historyRead);
+            return Owner.RecordVolume(inputs, Owner.m_Recorder, Owner.m_ActiveResolved)
+                ? RenderPassResult{}
+                : RenderPassResult::Failed("FroxelFogVolumePass: recording failed");
+        }
+        void Finalize(const RenderPassContext&, const RenderPassResult&) override {
+            Owner.m_Recorder.Reset();
+        }
+    };
+
+    struct FroxelFogPass::ApplyStagePass final : IRenderPass {
+        FroxelFogPass& Owner;
+        explicit ApplyStagePass(FroxelFogPass& owner) : Owner(owner) {}
+        const char* GetName() const override { return "FroxelFogApplyPass"; }
+        RenderPassResult Configure(const RenderPassContext& context) override { return Owner.Configure(context); }
+        void Declare(RenderGraph& graph) override {
+            if (!Owner.m_Frame.has_value() || !Owner.m_Frame->Enabled) return;
+            FroxelFogPass::DeclareApply(graph, Owner.ResolveDeclareResources(graph));
+        }
+        RenderPassResult Prepare(const RenderPassContext& context) override {
+            if (!Owner.m_Frame.has_value() || !Owner.m_Frame->Enabled) {
+                return RenderPassResult::Failed("FroxelFogApplyPass: missing frame binding");
+            }
+            Owner.m_ApplyRecorder.Reset(&context);
+            return Owner.PrepareApply(context, Owner.m_ApplyRecorder, false);
+        }
+        RenderPassResult Record(const RenderPassContext& context) override {
+            if (!context.Commands || !Owner.m_Frame.has_value()) {
+                return RenderPassResult::Failed("FroxelFogApplyPass: missing frame inputs");
+            }
+            if (Owner.m_Frame->FrameState) {
+                Owner.m_Frame->FrameState->ObserveMaterialGenerationOnce();
+            }
+            Owner.m_ApplyRecorder.SetContext(&context);
+            uint32_t& dispatchRef = Owner.m_Frame->DispatchCount ? *Owner.m_Frame->DispatchCount : Owner.m_LocalDispatchCount;
+            FroxelFogContract::FroxelShaderConstants constants{};
+            const RHI::RHITexture* historyRead = nullptr;
+            const auto inputs = Owner.BuildRecordInputs(dispatchRef, constants, historyRead);
+            const RHI::RHITexture* fallbackResolved = Owner.m_Frame->HistoryWrite
+                ? Owner.m_Frame->HistoryWrite
+                : (Owner.m_Frame->Targets ? Owner.m_Frame->Targets->GetFroxelScattering() : nullptr);
+            const RHI::RHITexture* resolved = Owner.m_ActiveResolved ? Owner.m_ActiveResolved : fallbackResolved;
+            return Owner.RecordApply(inputs, Owner.m_ApplyRecorder, resolved)
+                ? RenderPassResult{}
+                : RenderPassResult::Failed("FroxelFogApplyPass: recording failed");
+        }
+        void Finalize(const RenderPassContext&, const RenderPassResult&) override {
+            Owner.m_ApplyRecorder.EndRendering();
+            Owner.m_ApplyRecorder.Reset();
+            Owner.m_ActiveResolved = nullptr;
+            Owner.m_VolumeDescriptorReady = false;
+            Owner.m_Frame.reset();
+        }
+    };
+
+    IRenderPass& FroxelFogPass::VolumeStage() {
+        if (!m_VolumeStage) m_VolumeStage = std::make_unique<VolumeStagePass>(*this);
+        return *m_VolumeStage;
+    }
+
+    IRenderPass& FroxelFogPass::ApplyStage() {
+        if (!m_ApplyStage) m_ApplyStage = std::make_unique<ApplyStagePass>(*this);
+        return *m_ApplyStage;
+    }
+
+    FroxelFogResources FroxelFogPass::ResolveDeclareResources(RenderGraph& graph) const {
         FroxelFogResources res = m_Frame->Resources;
         if (m_Frame->FrameState) {
             const auto& s = m_Frame->FrameState->Shadows;
@@ -487,36 +581,28 @@ namespace Kite::Passes {
                 }
             }
         }
-        Declare(graph, res);
+        return res;
     }
 
-    RenderPassResult FroxelFogPass::Prepare(const RenderPassContext& context) {
-        if (!m_Frame.has_value() || !m_Frame->Enabled) {
-            return RenderPassResult::Failed("FroxelFogPass: missing frame binding");
+    void FroxelFogPass::Declare(RenderGraph& graph) {
+        if (!m_Frame.has_value() || !m_Frame->Enabled) return;
+        Declare(graph, ResolveDeclareResources(graph));
+    }
+
+    RenderPassResult FroxelFogPass::PrepareVolume(const RenderPassContext& context, PassRecorder& recorder) {
+        if (!EnsureDescriptorSets()) {
+            return RenderPassResult::Failed("FroxelFogPass: failed to prepare descriptor sets");
         }
-        m_Recorder.Reset(&context);
-        if (!EnsureDescriptorSets() || !GetOrCreateApplyPipeline(m_Frame->SceneTargetFormat)) {
-            return RenderPassResult::Failed("FroxelFogPass: failed to prepare descriptor sets or pipeline");
-        }
-        if (!m_Recorder.PrepareUniform("FogInject", sizeof(RHIVolumetricFogConstants)) ||
-            !m_Recorder.PrepareUniform("FogIntegrate", sizeof(RHIVolumetricFogConstants)) ||
-            !m_Recorder.PrepareUniform("FogApply", sizeof(RHIVolumetricFogConstants))) {
-            return RenderPassResult::Failed("FroxelFogPass: failed to prepare fog uniforms");
+        m_VolumeDescriptorReady = true;
+        if (!recorder.PrepareUniform("FogInject", sizeof(RHIVolumetricFogConstants)) ||
+            !recorder.PrepareUniform("FogIntegrate", sizeof(RHIVolumetricFogConstants))) {
+            return RenderPassResult::Failed("FroxelFogPass: failed to prepare fog volume uniforms");
         }
         if (m_Frame->Resources.Reproject &&
-            !m_Recorder.PrepareUniform("FogReproject", sizeof(RHIVolumetricFogConstants))) {
+            !recorder.PrepareUniform("FogReproject", sizeof(RHIVolumetricFogConstants))) {
             return RenderPassResult::Failed("FroxelFogPass: failed to prepare reprojection uniform");
         }
         if (context.Graph) {
-            if (!m_Frame->Resources.UseAerialPerspective &&
-                (!context.Graph->DeclareRead("FogApply", m_FallbackNeutralAerial3D.GetSRV()) ||
-                 !context.Graph->DeclareRead("FogApply", m_FallbackWhite3D.GetSRV()))) {
-                return RenderPassResult::Failed("FroxelFogPass: aerial fallback declaration failed");
-            }
-            if (!m_Frame->Resources.UseCloudShadow && RHIMaterial::GetDefaultWhiteTexture() &&
-                !context.Graph->DeclareRead("FogApply", RHIMaterial::GetDefaultWhiteTexture()->GetSRV())) {
-                return RenderPassResult::Failed("FroxelFogPass: cloud shadow apply fallback declaration failed");
-            }
             if (m_Frame->FrameState) {
                 if (m_Frame->FrameState->ForwardPass) {
                     m_Frame->LightCBV = m_Frame->FrameState->ForwardPass->GetLightBuffer().GetCBV();
@@ -580,6 +666,72 @@ namespace Kite::Passes {
         return {};
     }
 
+    RenderPassResult FroxelFogPass::PrepareApply(const RenderPassContext& context, PassRecorder& recorder, bool ensureDescriptors) {
+        if ((ensureDescriptors && !EnsureDescriptorSets()) || !GetOrCreateApplyPipeline(m_Frame->SceneTargetFormat)) {
+            return RenderPassResult::Failed("FroxelFogPass: failed to prepare descriptor sets or pipeline");
+        }
+        if (!recorder.PrepareUniform("FogApply", sizeof(RHIVolumetricFogConstants))) {
+            return RenderPassResult::Failed("FroxelFogPass: failed to prepare fog apply uniform");
+        }
+        if (context.Graph) {
+            if (!m_Frame->Resources.UseAerialPerspective &&
+                (!context.Graph->DeclareRead("FogApply", m_FallbackNeutralAerial3D.GetSRV()) ||
+                 !context.Graph->DeclareRead("FogApply", m_FallbackWhite3D.GetSRV()))) {
+                return RenderPassResult::Failed("FroxelFogPass: aerial fallback declaration failed");
+            }
+            if (!m_Frame->Resources.UseCloudShadow && RHIMaterial::GetDefaultWhiteTexture() &&
+                !context.Graph->DeclareRead("FogApply", RHIMaterial::GetDefaultWhiteTexture()->GetSRV())) {
+                return RenderPassResult::Failed("FroxelFogPass: cloud shadow apply fallback declaration failed");
+            }
+        }
+        return {};
+    }
+
+    RenderPassResult FroxelFogPass::Prepare(const RenderPassContext& context) {
+        if (!m_Frame.has_value() || !m_Frame->Enabled) {
+            return RenderPassResult::Failed("FroxelFogPass: missing frame binding");
+        }
+        m_VolumeDescriptorReady = false;
+        m_Recorder.Reset(&context);
+        if (auto r = PrepareVolume(context, m_Recorder); !r) return r;
+        return PrepareApply(context, m_Recorder, false);
+    }
+
+    FroxelFogRecordInputs FroxelFogPass::BuildRecordInputs(
+        uint32_t& dispatchRef,
+        FroxelFogContract::FroxelShaderConstants& outConstants,
+        const RHI::RHITexture*& outHistoryRead) const {
+        outConstants = m_Frame->Constants;
+        outHistoryRead = m_Frame->HistoryRead;
+        if (m_Frame->FrameState && m_Frame->FrameState->ViewCtx) {
+            const bool reuseFog = outHistoryRead && m_Frame->FrameState->ViewCtx->GetFroxelHistory().Valid;
+            if (!reuseFog) {
+                outConstants.TemporalParams.x = 0.0f;
+                outConstants.TemporalParams.y = 0.0f;
+                outHistoryRead = nullptr;
+            } else {
+                outConstants.TemporalParams.y = std::fmod(
+                    static_cast<float>(m_Frame->FrameState->ViewCtx->GetFrameIndex()) * 0.61803398875f, 1.0f);
+            }
+        }
+        RHI::RHITexture* cascadeAtlas = m_Frame->CascadeAtlas;
+        RHI::RHITexture* localAtlas = m_Frame->LocalShadowAtlas;
+        if (m_Frame->FrameState) {
+            cascadeAtlas = m_Frame->FrameState->Shadows.SampledCascadeAtlas;
+            localAtlas = m_Frame->FrameState->Shadows.SampledLocalAtlas;
+        }
+        return FroxelFogRecordInputs{
+            outConstants, m_Frame->Targets,
+            outHistoryRead, m_Frame->HistoryWrite,
+            m_Frame->SceneTarget, m_Frame->SceneDepthTarget, m_Frame->SceneTargetRTV,
+            m_Frame->SceneTargetFormat, m_Frame->Width, m_Frame->Height, dispatchRef,
+            m_Frame->OpaqueColor, m_Frame->OpaqueDepth,
+            m_Frame->LightCBV, m_Frame->CascadeCBV, m_Frame->LocalShadowCBV,
+            cascadeAtlas, localAtlas, m_Frame->FrameState,
+            m_Frame->NeedsColorCopy, m_Frame->NeedsDepthCopy,
+            m_Frame->AerialPerspectiveLUT, m_Frame->AerialTransmittanceLUT, m_Frame->CloudShadowMap};
+    }
+
     RenderPassResult FroxelFogPass::Record(const RenderPassContext& context) {
         if (!context.Commands || !m_Frame.has_value()) {
             return RenderPassResult::Failed("FroxelFogPass: missing frame inputs");
@@ -590,35 +742,9 @@ namespace Kite::Passes {
         m_Recorder.SetContext(&context);
         uint32_t localDispatch = 0;
         uint32_t& dispatchRef = m_Frame->DispatchCount ? *m_Frame->DispatchCount : localDispatch;
-        auto constants = m_Frame->Constants;
-        const RHI::RHITexture* historyRead = m_Frame->HistoryRead;
-        if (m_Frame->FrameState && m_Frame->FrameState->ViewCtx) {
-            const bool reuseFog = historyRead && m_Frame->FrameState->ViewCtx->GetFroxelHistory().Valid;
-            if (!reuseFog) {
-                constants.TemporalParams.x = 0.0f;
-                constants.TemporalParams.y = 0.0f;
-                historyRead = nullptr;
-            } else {
-                constants.TemporalParams.y = std::fmod(
-                    static_cast<float>(m_Frame->FrameState->ViewCtx->GetFrameIndex()) * 0.61803398875f, 1.0f);
-            }
-        }
-        RHI::RHITexture* cascadeAtlas = m_Frame->CascadeAtlas;
-        RHI::RHITexture* localAtlas = m_Frame->LocalShadowAtlas;
-        if (m_Frame->FrameState) {
-            cascadeAtlas = m_Frame->FrameState->Shadows.SampledCascadeAtlas;
-            localAtlas = m_Frame->FrameState->Shadows.SampledLocalAtlas;
-        }
-        const FroxelFogRecordInputs inputs{
-            constants, m_Frame->Targets,
-            historyRead, m_Frame->HistoryWrite,
-            m_Frame->SceneTarget, m_Frame->SceneDepthTarget, m_Frame->SceneTargetRTV,
-            m_Frame->SceneTargetFormat, m_Frame->Width, m_Frame->Height, dispatchRef,
-            m_Frame->OpaqueColor, m_Frame->OpaqueDepth,
-            m_Frame->LightCBV, m_Frame->CascadeCBV, m_Frame->LocalShadowCBV,
-            cascadeAtlas, localAtlas, m_Frame->FrameState,
-            m_Frame->NeedsColorCopy, m_Frame->NeedsDepthCopy,
-            m_Frame->AerialPerspectiveLUT, m_Frame->AerialTransmittanceLUT, m_Frame->CloudShadowMap};
+        FroxelFogContract::FroxelShaderConstants constants{};
+        const RHI::RHITexture* historyRead = nullptr;
+        const auto inputs = BuildRecordInputs(dispatchRef, constants, historyRead);
         return Record(*context.Commands, inputs, m_Recorder)
             ? RenderPassResult{}
             : RenderPassResult::Failed("FroxelFogPass: recording failed");
@@ -627,6 +753,8 @@ namespace Kite::Passes {
     void FroxelFogPass::Finalize(const RenderPassContext&, const RenderPassResult&) {
         m_Recorder.EndRendering();
         m_Recorder.Reset();
+        m_ActiveResolved = nullptr;
+        m_VolumeDescriptorReady = false;
         m_Frame.reset();
     }
 
@@ -670,22 +798,9 @@ namespace Kite::Passes {
         return constants;
     }
 
-    void FroxelFogPass::Declare(RenderGraph& graph, const FroxelFogResources& r) {
+    void FroxelFogPass::DeclareVolume(RenderGraph& graph, const FroxelFogResources& r) {
         using Layout = RHI::RHIResourceLayout;
         using Access = RenderGraph::Access;
-        using Load = RenderGraph::Load;
-        if (r.NeedsColorCopy || r.NeedsDepthCopy) {
-            std::vector<RenderGraph::Use> copyUses;
-            if (r.NeedsColorCopy) {
-                copyUses.push_back({r.SceneColor, Layout::CopySource});
-                copyUses.push_back({r.Input, Layout::CopyDest, Access::Write});
-            }
-            if (r.NeedsDepthCopy) {
-                copyUses.push_back({r.SceneDepth, Layout::CopySource});
-                copyUses.push_back({r.Depth, Layout::CopyDest, Access::Write});
-            }
-            graph.AddPass("FogCopy", std::move(copyUses));
-        }
         std::vector<RenderGraph::Use> injectUsages;
         injectUsages.reserve(3);
         if (r.UseCascadeAtlas) {
@@ -716,6 +831,25 @@ namespace Kite::Passes {
         graph.AddPass("FogIntegrate", RenderGraph::PassQueue::AsyncCompute, {
             {media, Layout::ShaderResource},
             {r.FroxelIntegrated, Layout::ShaderResourceStorage, Access::Write}});
+    }
+
+    void FroxelFogPass::DeclareApply(RenderGraph& graph, const FroxelFogResources& r) {
+        using Layout = RHI::RHIResourceLayout;
+        using Access = RenderGraph::Access;
+        using Load = RenderGraph::Load;
+        if (r.NeedsColorCopy || r.NeedsDepthCopy) {
+            std::vector<RenderGraph::Use> copyUses;
+            if (r.NeedsColorCopy) {
+                copyUses.push_back({r.SceneColor, Layout::CopySource});
+                copyUses.push_back({r.Input, Layout::CopyDest, Access::Write});
+            }
+            if (r.NeedsDepthCopy) {
+                copyUses.push_back({r.SceneDepth, Layout::CopySource});
+                copyUses.push_back({r.Depth, Layout::CopyDest, Access::Write});
+            }
+            graph.AddPass("FogCopy", std::move(copyUses));
+        }
+        const auto media = r.Reproject ? r.HistoryWrite : r.FroxelScattering;
         std::vector<RenderGraph::Use> applyUses{
             {r.Input, Layout::ShaderResource},
             {r.Depth, Layout::ShaderResource},
@@ -734,19 +868,52 @@ namespace Kite::Passes {
         graph.AddPass("FogApply", std::move(applyUses));
     }
 
-    bool FroxelFogPass::Record(RHICommandBuffer& commands, const FroxelFogRecordInputs& i,
-                               PassRecorder& recorder) {
-        auto* color = i.OpaqueColor;
-        auto* depth = i.OpaqueDepth;
+    void FroxelFogPass::Declare(RenderGraph& graph, const FroxelFogResources& r) {
+        using Layout = RHI::RHIResourceLayout;
+        using Access = RenderGraph::Access;
+        if (r.NeedsColorCopy || r.NeedsDepthCopy) {
+            std::vector<RenderGraph::Use> copyUses;
+            if (r.NeedsColorCopy) {
+                copyUses.push_back({r.SceneColor, Layout::CopySource});
+                copyUses.push_back({r.Input, Layout::CopyDest, Access::Write});
+            }
+            if (r.NeedsDepthCopy) {
+                copyUses.push_back({r.SceneDepth, Layout::CopySource});
+                copyUses.push_back({r.Depth, Layout::CopyDest, Access::Write});
+            }
+            graph.AddPass("FogCopy", std::move(copyUses));
+        }
+        DeclareVolume(graph, r);
+        using Load = RenderGraph::Load;
+        const auto media = r.Reproject ? r.HistoryWrite : r.FroxelScattering;
+        std::vector<RenderGraph::Use> applyUses{
+            {r.Input, Layout::ShaderResource},
+            {r.Depth, Layout::ShaderResource},
+            {r.FroxelIntegrated, Layout::ShaderResource},
+            {media, Layout::ShaderResource},
+            {r.SceneColor, Layout::ColorAttachment, Access::Write, Load::Clear}};
+        if (r.UseAerialPerspective) {
+            applyUses.push_back({r.AerialPerspectiveLUT, Layout::ShaderResource});
+            if (r.AerialTransmittanceLUT != UINT32_MAX) {
+                applyUses.push_back({r.AerialTransmittanceLUT, Layout::ShaderResource});
+            }
+        }
+        if (r.UseCloudShadow && r.CloudShadowMap != UINT32_MAX) {
+            applyUses.push_back({r.CloudShadowMap, Layout::ShaderResource});
+        }
+        graph.AddPass("FogApply", std::move(applyUses));
+    }
+
+    bool FroxelFogPass::RecordVolume(const FroxelFogRecordInputs& i, PassRecorder& recorder,
+                                     const RHI::RHITexture*& outResolved) {
         auto* scattering = i.Targets ? i.Targets->GetFroxelScattering() : nullptr;
         auto* integrated = i.Targets ? i.Targets->GetFroxelIntegrated() : nullptr;
-        if (!IsInitialized() || !color || !depth || !scattering || !integrated ||
-            !color->IsValid() || !depth->IsValid() || !scattering->IsValid() || !integrated->IsValid() ||
+        if (!IsInitialized() || !scattering || !integrated ||
+            !scattering->IsValid() || !integrated->IsValid() ||
             !scattering->GetUAV() || !scattering->GetSRV() || !integrated->GetUAV() || !integrated->GetSRV() ||
-            !i.SceneTarget || !i.SceneDepthTarget || !i.SceneTargetRTV || i.Width == 0 || i.Height == 0) {
+            i.Width == 0 || i.Height == 0) {
             return false;
         }
-
         const uint32_t gridW = scattering->GetWidth();
         const uint32_t gridH = scattering->GetHeight();
         const uint32_t gridD = scattering->GetDepth();
@@ -754,16 +921,8 @@ namespace Kite::Passes {
             integrated->GetWidth() != gridW || integrated->GetHeight() != gridH || integrated->GetDepth() != gridD) {
             return false;
         }
-
         const auto& constants = i.Constants;
-
-        if (i.NeedsColorCopy || i.NeedsDepthCopy) {
-            if (!recorder.BeginPass("FogCopy")) return false;
-            if (i.NeedsColorCopy) recorder.Commands().CopyTexture(*color->GetNative(), nullptr, *i.SceneTarget, nullptr);
-            if (i.NeedsDepthCopy) recorder.Commands().CopyTexture(*depth->GetNative(), nullptr, *i.SceneDepthTarget, nullptr);
-        }
-
-        if (!EnsureDescriptorSets()) return false;
+        if (!m_VolumeDescriptorReady && !EnsureDescriptorSets()) return false;
         auto* poolPtr = m_FogDescriptorRing.GetActivePool();
         auto& sets = m_FogDescriptorRing.GetActiveSets();
         if (!poolPtr || sets.size() < 8u) return false;
@@ -775,7 +934,6 @@ namespace Kite::Passes {
         auto* reprojectStorageSet = sets[3];
         auto* integrateTextureSet = sets[4];
         auto* integrateStorageSet = sets[5];
-        auto* applyDescriptorSet = sets[6];
         nri::Descriptor* lightCBV = i.LightCBV;
         if (!lightCBV || !injectStorageSet || !injectClusterSet) {
             return false;
@@ -846,7 +1004,6 @@ namespace Kite::Passes {
 
         const auto* resolved = scattering;
         if (i.HistoryWrite) {
-            // Seed frames bind the already-defined current volume in place of unread history.
             const auto* previous = i.HistoryRead ? i.HistoryRead : scattering;
             if (!HasReprojectionSupport() || !reprojectTextureSet || !reprojectStorageSet ||
                 !recorder.BeginPass("FogReproject") || !recorder.Uniform().UpdateData(&constants, sizeof(constants)) ||
@@ -885,6 +1042,32 @@ namespace Kite::Passes {
         }
         integrateCmd.Dispatch((gridW + 7u) / 8u, (gridH + 7u) / 8u, 1u);
         ++i.DispatchCount;
+        outResolved = resolved;
+        return integrateCmd.IsRecording();
+    }
+
+    bool FroxelFogPass::RecordApply(const FroxelFogRecordInputs& i, PassRecorder& recorder,
+                                    const RHI::RHITexture* resolved) {
+        auto* color = i.OpaqueColor;
+        auto* depth = i.OpaqueDepth;
+        auto* integrated = i.Targets ? i.Targets->GetFroxelIntegrated() : nullptr;
+        if (!IsInitialized() || !color || !depth || !integrated || !resolved ||
+            !color->IsValid() || !depth->IsValid() || !integrated->IsValid() || !resolved->IsValid() ||
+            !integrated->GetSRV() || !resolved->GetSRV() ||
+            !i.SceneTarget || !i.SceneDepthTarget || !i.SceneTargetRTV || i.Width == 0 || i.Height == 0) {
+            return false;
+        }
+        if (i.NeedsColorCopy || i.NeedsDepthCopy) {
+            if (!recorder.BeginPass("FogCopy")) return false;
+            if (i.NeedsColorCopy) recorder.Commands().CopyTexture(*color->GetNative(), nullptr, *i.SceneTarget, nullptr);
+            if (i.NeedsDepthCopy) recorder.Commands().CopyTexture(*depth->GetNative(), nullptr, *i.SceneDepthTarget, nullptr);
+        }
+        auto* poolPtr = m_FogDescriptorRing.GetActivePool();
+        auto& sets = m_FogDescriptorRing.GetActiveSets();
+        if (!poolPtr || sets.size() < 8u) return false;
+        auto& pool = *poolPtr;
+        auto* applyDescriptorSet = sets[6];
+        const auto& constants = i.Constants;
 
         nri::Descriptor* aerialSRV = (i.AerialPerspectiveLUT && i.AerialPerspectiveLUT->IsValid() && i.AerialPerspectiveLUT->GetSRV())
             ? i.AerialPerspectiveLUT->GetSRV()
@@ -931,5 +1114,26 @@ namespace Kite::Passes {
         applyCmd.Draw(3, 1, 0, 0);
         recorder.EndRendering();
         return applyCmd.IsRecording();
+    }
+
+    bool FroxelFogPass::Record(RHICommandBuffer&, const FroxelFogRecordInputs& i,
+                               PassRecorder& recorder) {
+        auto* color = i.OpaqueColor;
+        auto* depth = i.OpaqueDepth;
+        if (!color || !depth || !color->IsValid() || !depth->IsValid() ||
+            !i.SceneTarget || !i.SceneDepthTarget) {
+            return false;
+        }
+        if (i.NeedsColorCopy || i.NeedsDepthCopy) {
+            if (!recorder.BeginPass("FogCopy")) return false;
+            if (i.NeedsColorCopy) recorder.Commands().CopyTexture(*color->GetNative(), nullptr, *i.SceneTarget, nullptr);
+            if (i.NeedsDepthCopy) recorder.Commands().CopyTexture(*depth->GetNative(), nullptr, *i.SceneDepthTarget, nullptr);
+        }
+        const RHI::RHITexture* resolved = nullptr;
+        if (!RecordVolume(i, recorder, resolved)) return false;
+        FroxelFogRecordInputs applyInputs = i;
+        applyInputs.NeedsColorCopy = false;
+        applyInputs.NeedsDepthCopy = false;
+        return RecordApply(applyInputs, recorder, resolved);
     }
 }

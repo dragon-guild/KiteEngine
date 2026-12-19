@@ -136,6 +136,8 @@ namespace Kite::Passes {
 
         const char* GetName() const override { return "FroxelFogPass"; }
         void SetFrameInputs(const FroxelFogFrameBinding& binding) { m_Frame = binding; }
+        IRenderPass& VolumeStage();
+        IRenderPass& ApplyStage();
         RenderPassResult Configure(const RenderPassContext& context) override;
         void Declare(RenderGraph& graph) override;
         RenderPassResult Prepare(const RenderPassContext& context) override;
@@ -153,11 +155,23 @@ namespace Kite::Passes {
             uint32_t width,
             uint32_t height);
         static void Declare(RenderGraph& graph, const FroxelFogResources& resources);
+        static void DeclareVolume(RenderGraph& graph, const FroxelFogResources& resources);
+        static void DeclareApply(RenderGraph& graph, const FroxelFogResources& resources);
         bool Record(RHI::RHICommandBuffer& commands,
                     const FroxelFogRecordInputs& inputs,
                     PassRecorder& recorder);
 
     private:
+        struct VolumeStagePass;
+        struct ApplyStagePass;
+        FroxelFogResources ResolveDeclareResources(RenderGraph& graph) const;
+        RenderPassResult PrepareVolume(const RenderPassContext& context, PassRecorder& recorder);
+        RenderPassResult PrepareApply(const RenderPassContext& context, PassRecorder& recorder, bool ensureDescriptors);
+        bool RecordVolume(const FroxelFogRecordInputs& inputs, PassRecorder& recorder, const RHI::RHITexture*& outResolved);
+        bool RecordApply(const FroxelFogRecordInputs& inputs, PassRecorder& recorder, const RHI::RHITexture* resolved);
+        FroxelFogRecordInputs BuildRecordInputs(uint32_t& dispatchRef,
+                                                FroxelFogContract::FroxelShaderConstants& outConstants,
+                                                const RHI::RHITexture*& outHistoryRead) const;
         bool CompileShaders(const RHI::RHIDevice& device);
         bool CreatePipelineLayouts();
         bool CreatePipelines();
@@ -193,5 +207,11 @@ namespace Kite::Passes {
 
         std::optional<FroxelFogFrameBinding> m_Frame;
         PassRecorder m_Recorder;
+        PassRecorder m_ApplyRecorder;
+        const RHI::RHITexture* m_ActiveResolved = nullptr;
+        uint32_t m_LocalDispatchCount = 0u;
+        bool m_VolumeDescriptorReady = false;
+        std::unique_ptr<VolumeStagePass> m_VolumeStage;
+        std::unique_ptr<ApplyStagePass> m_ApplyStage;
     };
 }
