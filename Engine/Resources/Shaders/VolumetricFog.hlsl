@@ -794,7 +794,7 @@ float4 PSMain(VSOutput input) : SV_Target {
     int2 pixelCoord = clamp(int2(input.Position.xy), int2(0, 0), maxCoord);
     float4 sceneColor = u_SceneColor.Load(int3(pixelCoord, 0));
 
-    const bool fogActive = (u_FogParams.x > 0.0);
+    const bool fogActive = (u_FogParams.x > 0.0 || u_FogParams.w > 0.0);
     const bool aerialActive = (u_TemporalParams.z > 0.0 && u_TemporalParams.w > 0.0);
     if (!fogActive && !aerialActive) {
         return sceneColor;

@@ -3,6 +3,7 @@
 #include <Kite/MaterialPostProcessDomain.hpp>
 #include <Kite/MaterialLightFunctionDomain.hpp>
 #include <Kite/MaterialUIDomain.hpp>
+#include <Kite/MaterialVolumeDomain.hpp>
 #include <Kite/MaterialSwitchAndDerivatives.hpp>
 #include <Kite/MaterialInstanceAndCustomUV.hpp>
 #include <Kite/MaterialShadingModelFromExpression.hpp>
@@ -850,7 +851,7 @@ namespace {
                 return elig;
             }
         }
-        if (ir.Domain != "DeferredDecal" && ir.Domain != "LightFunction" &&
+        if (ir.Domain != "DeferredDecal" && ir.Domain != "LightFunction" && ir.Domain != "Volume" &&
             ir.SurfaceType != "Opaque" && ir.SurfaceType != "Cutout") {
             elig.Eligible = false;
             elig.Reason = "MG_VIS_SURFACE_TYPE: compute VisBuffer resolve only handles Opaque or Cutout graphs (got '" + ir.SurfaceType + "')";
@@ -1660,6 +1661,57 @@ namespace {
                     uiFn << "    outOpacity = saturate(" << opExpr << ");\n";
                     uiFn << "}\n";
                     source.UIFunction = uiFn.str();
+                } else if (ir.Domain == "Volume") {
+                    source.UsesTime = IsVolumeMaterialTimeVaryingFromIR(ir);
+                    const std::string bodyStr = function.str();
+                    const std::string preMasterStatements =
+                        (bodyStr.size() > functionBodyStart) ? bodyStr.substr(functionBodyStart) : std::string{};
+                    std::ostringstream volFn;
+                    volFn << "void KiteEvaluateMaterialVolume(float3 worldPos, float3 localUVW, uint mg_paramBase, out float3 outAlbedo, out float outExtinction, out float3 outEmissive) {\n";
+                    volFn << "    const float2 graphUV = localUVW.xy;\n";
+                    volFn << "    const float2 graphUVdx = float2(0.0, 0.0);\n";
+                    volFn << "    const float2 graphUVdy = float2(0.0, 0.0);\n";
+                    if ((emitBindlessCompute || emitBindlessSpace9) && hasAnyTextureNode) {
+                        EmitBindlessHeaderLoadsHLSL(volFn, bindlessHeaderBytes);
+                    }
+                    if (emitBindlessCompute || emitBindlessSpace9) {
+                        volFn << computeParamLoads.str();
+                    }
+                    volFn << preMasterStatements;
+                    auto hasConnectedPin = [&](std::string_view pinName) {
+                        for (const auto& p : node.Inputs) {
+                            if (p.Name == pinName && p.Connection.has_value()) return true;
+                        }
+                        return false;
+                    };
+                    std::string albedoExpr = "float3(1.0, 1.0, 1.0)";
+                    std::string extExpr = "1.0";
+                    std::string emExpr = "float3(0.0, 0.0, 0.0)";
+                    if (emission.Surface.contains("MaterialAttributes")) {
+                        const std::string attrRef = emission.Surface.at("MaterialAttributes");
+                        albedoExpr = attrRef + ".BaseColor";
+                        extExpr = attrRef + ".Opacity";
+                        emExpr = attrRef + ".Emission";
+                    } else {
+                        if (auto bIt = emission.Surface.find("BaseColor"); bIt != emission.Surface.end() && !bIt->second.empty()) {
+                            albedoExpr = bIt->second;
+                        }
+                        if (auto oIt = emission.Surface.find("Opacity"); oIt != emission.Surface.end() && !oIt->second.empty()) {
+                            extExpr = oIt->second;
+                        }
+                        if (hasConnectedPin("EmissiveColor")) {
+                            if (auto it = emission.Surface.find("EmissiveColor"); it != emission.Surface.end() && !it->second.empty()) emExpr = it->second;
+                        } else if (hasConnectedPin("Emissive")) {
+                            if (auto it = emission.Surface.find("Emissive"); it != emission.Surface.end() && !it->second.empty()) emExpr = it->second;
+                        } else if (hasConnectedPin("Emission")) {
+                            if (auto it = emission.Surface.find("Emission"); it != emission.Surface.end() && !it->second.empty()) emExpr = it->second;
+                        }
+                    }
+                    volFn << "    outAlbedo = saturate(" << albedoExpr << ");\n";
+                    volFn << "    outExtinction = max(" << extExpr << ", 0.0);\n";
+                    volFn << "    outEmissive = max(" << emExpr << ", float3(0.0, 0.0, 0.0));\n";
+                    volFn << "}\n";
+                    source.VolumeFunction = volFn.str();
                 }
                 source.Domain = ir.Domain;
                 source.PostProcessLocation = ir.PostProcess.Location;

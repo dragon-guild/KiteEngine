@@ -700,6 +700,9 @@ namespace Kite {
         targetInput.IsSubCapture = isSubCapture;
         targetInput.WantsSubsurface = !isSubCapture &&
             Passes::SubsurfaceScatteringPass::SceneRequiresSubsurfacePass(world, settings, activeSampleCount);
+        targetInput.HasLocalFogVolumes = std::any_of(
+            world.LocalFogVolumes.begin(), world.LocalFogVolumes.end(),
+            [](const RenderLocalFogVolume& v) { return v.Enabled; });
         targetInput.VolumetricFog = fog;
         targetInput.DDGIProbeGrid = world.DDGIProbeGrid ? &*world.DDGIProbeGrid : nullptr;
         const RHIViewTargetDesc targetDesc = ViewTargetContract::BuildViewTargetDesc(settings, targetInput);

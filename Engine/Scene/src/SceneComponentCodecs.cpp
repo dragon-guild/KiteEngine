@@ -1303,6 +1303,131 @@ namespace Kite {
             RegisterReflectedCodec<PostProcessVolumeComponent>(codecs, std::move(desc), std::move(overrides));
         }
 
+        // 7d. LocalFogVolumeComponent (Tier 2 Hooked Reflected)
+        {
+            TypeDescriptor desc;
+            desc.TypeName = "LocalFogVolumeComponent";
+            desc.DisplayName = "Local Fog Volume";
+            desc.Category = "Rendering";
+            desc.Tier = ReflectionTier::HookedReflected;
+            desc.Properties = {
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::Enabled>("Enabled", PropertyType::Bool),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::Shape>("Shape", PropertyType::Enum)
+                    .WithEnumNames({ "Box", "Sphere" })
+                    .WithEnumCodec(
+                        [](uint64_t v) -> std::string { return LocalFogVolumeShapeToString(static_cast<LocalFogVolumeShape>(v)); },
+                        [](std::string_view s, uint64_t& out) -> bool {
+                            out = static_cast<uint64_t>(StringToLocalFogVolumeShape(s));
+                            return true;
+                        }),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::Extents>("Extents", PropertyType::Vec3),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::Radius>("Radius", PropertyType::Float)
+                    .WithRange(0.05f, 10000.0f, 0.1f),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::EdgeSoftness>("EdgeSoftness", PropertyType::Float)
+                    .WithRange(0.0f, 1.0f, 0.01f),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::Density>("Density", PropertyType::Float)
+                    .WithRange(0.0f, 100.0f, 0.05f),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::Intensity>("Intensity", PropertyType::Float)
+                    .WithRange(0.0f, 100.0f, 0.05f),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::AnisotropyG>("AnisotropyG", PropertyType::Float)
+                    .WithRange(-0.95f, 0.95f, 0.01f),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::EmissiveScale>("EmissiveScale", PropertyType::Float)
+                    .WithRange(0.0f, 100.0f, 0.05f),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::Color>("Color", PropertyType::Vec3),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::Priority>("Priority", PropertyType::Int32),
+                MakeProperty<LocalFogVolumeComponent, &LocalFogVolumeComponent::MaterialPath>("MaterialPath", PropertyType::String)
+            };
+            ReflectedCodecOverrides overrides;
+            overrides.CustomWriteTreeFn = [](const ComponentWriteContext& ctx, ComponentPropertyTree& out) -> bool {
+                const TypeDescriptor* d = ReflectionRegistry::Get().FindType("LocalFogVolumeComponent");
+                if (!d || !ctx.Registry.valid(ctx.Entity) || !ctx.Registry.all_of<LocalFogVolumeComponent>(ctx.Entity)) {
+                    return false;
+                }
+                const auto& vol = ctx.Registry.get<LocalFogVolumeComponent>(ctx.Entity);
+                if (!ReflectedCodecDetail::WritePropertyTreeFromDescriptor(*d, &vol, out)) {
+                    return false;
+                }
+                uint64_t handleVal = static_cast<uint64_t>(vol.MaterialHandle);
+                if (handleVal == 0 && !vol.MaterialPath.empty() && ctx.IncludeRuntimeQueries) {
+                    handleVal = static_cast<uint64_t>(AssetManager::GetAssetUUID(FileSystem::ResolveAssetPath(PathFromUtf8(vol.MaterialPath))));
+                }
+                out.Properties["MaterialHandle"] = PropertyValue::FromUInt64(handleVal);
+                return true;
+            };
+            overrides.CustomReadTreeFn = [](const ComponentReadContext& ctx, const ComponentPropertyTree& tree) -> bool {
+                const TypeDescriptor* d = ReflectionRegistry::Get().FindType("LocalFogVolumeComponent");
+                if (!d || !ctx.Registry.valid(ctx.Entity)) {
+                    return false;
+                }
+                auto& vol = EnsureComp<LocalFogVolumeComponent>(ctx.Registry, ctx.Entity);
+                if (!ReflectedCodecDetail::ReadPropertyTreeToDescriptor(*d, ctx, &vol, tree)) {
+                    return false;
+                }
+                if (const auto it = tree.Properties.find("MaterialHandle"); it != tree.Properties.end()) {
+                    vol.MaterialHandle = UUID(it->second.AsUInt64(0));
+                }
+                if (ctx.ResolveResources && vol.MaterialHandle != 0) {
+                    AssetManager::TrackReferencedAsset(vol.MaterialHandle, vol.MaterialPath);
+                    const auto resolved = AssetManager::GetRelativeAssetPath(vol.MaterialHandle);
+                    if (!resolved.empty()) {
+                        vol.MaterialPath = resolved.generic_string();
+                    }
+                }
+                SanitizeLocalFogVolumeComponent(vol);
+                return true;
+            };
+            overrides.CustomWriteYamlFn = [](const ComponentWriteContext& ctx, const ComponentPropertyTree& tree, std::ostream& out) -> bool {
+                LocalFogVolumeComponent temp;
+                const LocalFogVolumeComponent* src = nullptr;
+                if (ctx.Registry.valid(ctx.Entity) && ctx.Registry.all_of<LocalFogVolumeComponent>(ctx.Entity)) {
+                    src = &ctx.Registry.get<LocalFogVolumeComponent>(ctx.Entity);
+                } else {
+                    const TypeDescriptor* d = ReflectionRegistry::Get().FindType("LocalFogVolumeComponent");
+                    if (!d) return false;
+                    entt::registry tempReg;
+                    const auto tempEnt = tempReg.create();
+                    ComponentReadContext rctx{ tempReg, tempEnt, nullptr, false, nullptr };
+                    ReflectedCodecDetail::ReadPropertyTreeToDescriptor(*d, rctx, &temp, tree);
+                    if (const auto it = tree.Properties.find("MaterialHandle"); it != tree.Properties.end()) {
+                        temp.MaterialHandle = UUID(it->second.AsUInt64(0));
+                    }
+                    src = &temp;
+                }
+                out << "    LocalFogVolumeComponent:\n";
+                out << "      Enabled: " << (src->Enabled ? "true" : "false") << "\n";
+                out << "      Shape: " << LocalFogVolumeShapeToString(src->Shape) << "\n";
+                CodecYaml::WriteVec3(out, "Extents", src->Extents);
+                out << "      Radius: " << src->Radius << "\n";
+                out << "      EdgeSoftness: " << src->EdgeSoftness << "\n";
+                out << "      Density: " << src->Density << "\n";
+                out << "      Intensity: " << src->Intensity << "\n";
+                out << "      AnisotropyG: " << src->AnisotropyG << "\n";
+                out << "      EmissiveScale: " << src->EmissiveScale << "\n";
+                CodecYaml::WriteVec3(out, "Color", src->Color);
+                out << "      Priority: " << src->Priority << "\n";
+                out << "      MaterialPath: " << src->MaterialPath << "\n";
+                out << "      MaterialHandle: " << static_cast<uint64_t>(src->MaterialHandle) << "\n";
+                return true;
+            };
+            overrides.CustomReadYamlFn = [](const std::vector<std::string>& lines, ComponentPropertyTree& out) -> bool {
+                const TypeDescriptor* d = ReflectionRegistry::Get().FindType("LocalFogVolumeComponent");
+                if (!d || !ReflectedCodecDetail::ReadYamlLinesToDescriptor(*d, lines, out)) {
+                    return false;
+                }
+                for (const auto& line : lines) {
+                    const std::string trimmed = CodecYaml::Trim(line);
+                    if (trimmed.rfind("MaterialHandle:", 0) == 0) {
+                        const std::string val = CodecYaml::Trim(trimmed.substr(15));
+                        if (!val.empty()) {
+                            out.Properties["MaterialHandle"] = PropertyValue::FromUInt64(std::strtoull(val.c_str(), nullptr, 10));
+                        }
+                    }
+                }
+                return true;
+            };
+            RegisterReflectedCodec<LocalFogVolumeComponent>(codecs, std::move(desc), std::move(overrides));
+        }
+
         // 8. RectLightComponent (Tier 2 Hooked Reflected)
         {
             TypeDescriptor desc;

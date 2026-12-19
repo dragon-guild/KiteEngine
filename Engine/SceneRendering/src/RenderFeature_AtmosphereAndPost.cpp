@@ -246,6 +246,7 @@ namespace Kite {
                         useAerial ? atmo->AerialPerspectiveStartDistMeters : 0.0f,
                         (useAerial && useCloudShadow) ? atmo->CrepuscularRayIntensity : 0.0f,
                         0.0f, 0.0f);
+                    fogConstants.FogParams.w = bs->FroxelFogPass->HasActiveLocalFogVolumes() ? 1.0f : 0.0f;
                     bs->FroxelFogPass->SetFrameInputs({
                         pp->UseFog,
                         { pp->FogOutSlot.Res, pp->FogInSlot.Res, base->SceneDepth, pp->FogDepthRes,

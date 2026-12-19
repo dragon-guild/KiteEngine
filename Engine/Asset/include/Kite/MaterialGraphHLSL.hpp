@@ -64,6 +64,7 @@ namespace Kite {
         std::string PostProcessFunction;
         std::string LightFunctionFunction;
         std::string UIFunction;
+        std::string VolumeFunction;
         bool UsesTime = false;
         std::string SurfaceType = "Opaque";
         std::string BlendMode = "Opaque";

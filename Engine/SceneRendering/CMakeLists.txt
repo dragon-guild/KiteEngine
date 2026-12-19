@@ -68,6 +68,8 @@ add_library(KiteSceneRendering OBJECT
     src/Passes/SubsurfaceScatteringPass.cpp
     src/Passes/PlanarReflectionPass.cpp
     src/Passes/FroxelFogPass.cpp
+    src/Passes/FroxelFogPass_LocalVolumes.cpp
+    src/Passes/FroxelFogPass_LocalVolumeMaterials.cpp
     src/Passes/PhysicalAtmospherePass.cpp
     src/Passes/PhysicalAtmospherePass_RecordAndIBL.cpp
     src/Passes/VolumetricCloudPass.cpp

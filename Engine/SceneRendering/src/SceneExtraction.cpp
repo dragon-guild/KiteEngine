@@ -723,6 +723,43 @@ namespace Kite {
                 world.PostProcessVolumes.push_back(std::move(rvol));
             }
         }
+
+        // 4.1e. Local Fog Volumes extraction (M53 S24)
+        for (auto entity : registry.view<TransformComponent, LocalFogVolumeComponent>()) {
+            if (!IsEntityVisible(registry, entity, isGameplayView)) continue;
+            if (!PassesCullingMask(registry, entity, options.CullingMask)) continue;
+            LocalFogVolumeComponent vol = registry.get<LocalFogVolumeComponent>(entity);
+            if (!vol.Enabled) continue;
+            SanitizeLocalFogVolumeComponent(vol);
+
+            RenderLocalFogVolume rvol;
+            rvol.EntityID = static_cast<uint32_t>(entity);
+            if (registry.all_of<IDComponent>(entity)) {
+                rvol.StableUUID = registry.get<IDComponent>(entity).ID;
+                world.EntityToStableUUID.Set(rvol.EntityID, rvol.StableUUID);
+            }
+            rvol.Enabled = vol.Enabled;
+            rvol.Shape = (vol.Shape == LocalFogVolumeShape::Sphere)
+                ? RenderLocalFogVolumeShape::Sphere
+                : RenderLocalFogVolumeShape::Box;
+            rvol.WorldTransform = motionResolver.ResolveWorld(entity);
+            rvol.Extents = vol.Extents;
+            rvol.Radius = vol.Radius;
+            rvol.EdgeSoftness = vol.EdgeSoftness;
+            rvol.Density = vol.Density;
+            rvol.Intensity = vol.Intensity;
+            rvol.AnisotropyG = vol.AnisotropyG;
+            rvol.EmissiveScale = vol.EmissiveScale;
+            rvol.Color = vol.Color;
+            rvol.Priority = vol.Priority;
+            rvol.MaterialPath = vol.MaterialPath;
+            world.LocalFogVolumes.push_back(std::move(rvol));
+        }
+        std::sort(world.LocalFogVolumes.begin(), world.LocalFogVolumes.end(),
+            [](const RenderLocalFogVolume& a, const RenderLocalFogVolume& b) {
+                if (a.Priority != b.Priority) return a.Priority > b.Priority;
+                return a.EntityID < b.EntityID;
+            });
         std::sort(world.PostProcessVolumes.begin(), world.PostProcessVolumes.end(),
                   [](const RenderPostProcessVolume& a, const RenderPostProcessVolume& b) {
                       if (a.Priority != b.Priority) return a.Priority < b.Priority;

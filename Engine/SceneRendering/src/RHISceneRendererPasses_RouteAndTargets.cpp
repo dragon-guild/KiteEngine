@@ -424,6 +424,10 @@ namespace Kite {
             m_LightFunctionAtlasPass->PreResolveFrameLightFunctions(
                 world, &m_MaterialTextures, &m_CustomProgramCache, world.SceneTime, &viewCtx.Diagnostics());
         }
+        if (m_FroxelFogPass && m_FroxelFogPass->IsInitialized()) {
+            m_FroxelFogPass->PreResolveLocalFogVolumes(
+                world, &m_MaterialTextures, &m_CustomProgramCache, world.SceneTime, &viewCtx.Diagnostics());
+        }
 
         vis.GeometrySurfaceReady = m_GeometrySurfacePass && m_GeometrySurfacePass->IsInitialized();
         const bool normalTargetAvailable = base.UseTransientIntermediates
@@ -877,11 +881,12 @@ namespace Kite {
                 world, s.lightingFrame.Scene, settings,
                 atmo.UsePhysicalAtmosphere, allowIBLCycleAdvance, base.DeviceEpoch);
         }
-        const bool wantsAerialOnlyFogPass = !settings.EnableVolumetricFog &&
-            atmo.UsePhysicalAtmosphere && atmo.AerialPerspectiveIntensity > 0.0f;
+        const bool hasLocalFogVolumes = m_FroxelFogPass && m_FroxelFogPass->HasActiveLocalFogVolumes();
+        const bool wantsLocalOrAerialOnlyFogPass = !settings.EnableVolumetricFog &&
+            (hasLocalFogVolumes || (atmo.UsePhysicalAtmosphere && atmo.AerialPerspectiveIntensity > 0.0f));
         if (settings.EnableVolumetricFog) {
             s.froxelMedia = FroxelFogContract::ResolveMediaState(world, settings, s.lightingFrame);
-        } else if (wantsAerialOnlyFogPass) {
+        } else if (wantsLocalOrAerialOnlyFogPass) {
             SceneRenderSettings aerialFogSettings = settings;
             aerialFogSettings.EnableVolumetricFog = true;
             s.froxelMedia = FroxelFogContract::ResolveMediaState(world, aerialFogSettings, s.lightingFrame);
@@ -898,7 +903,7 @@ namespace Kite {
         const bool fogPipelinesReady = m_FroxelFogPass && m_FroxelFogPass->IsInitialized() &&
             m_ForwardOpaquePass->GetLightBuffer().IsValid() && m_ForwardOpaquePass->GetLightBuffer().GetCBV() != nullptr;
         pp.InjectFogShadows = m_FroxelFogPass && m_FroxelFogPass->SupportsShadowInjection();
-        const bool wantsFogOrAerial = settings.EnableVolumetricFog || wantsAerialOnlyFogPass;
+        const bool wantsFogOrAerial = settings.EnableVolumetricFog || wantsLocalOrAerialOnlyFogPass;
         pp.UseFog = wantsFogOrAerial && s.froxelMedia.Valid && base.SampleCount == 1 &&
             inputs.sceneDepthTexture && inputs.sceneDepthDSV &&
             (base.UseTransientIntermediates || (hasCommittedColor && hasCommittedDepth)) &&

@@ -7,6 +7,7 @@
 #include <Kite/Material.hpp>
 #include <Kite/MaterialGraphProgram.hpp>
 #include <Kite/PostProcessVolumeComponent.hpp>
+#include <Kite/LocalFogVolumeComponent.hpp>
 #include <Kite/FileSystem.hpp>
 
 #include <glm/glm.hpp>

@@ -1,4 +1,5 @@
 #include "FroxelFogPass.hpp"
+#include "FroxelFogPass_LocalVolumes.hpp"
 #include "ForwardOpaquePass.hpp"
 #include "SceneFrameState.hpp"
 #include <Kite/ClusterLightCuller.hpp>
@@ -16,6 +17,12 @@
 
 namespace Kite::Passes {
     using namespace RHI;
+
+    FroxelFogPass::FroxelFogPass() = default;
+
+    FroxelFogPass::~FroxelFogPass() {
+        Shutdown();
+    }
 
     bool FroxelFogPass::Init(const RHIDevice& device) {
         Shutdown();
@@ -106,11 +113,17 @@ namespace Kite::Passes {
                 return false;
             }
         }
+        m_LocalVolumeExecutor = std::make_unique<LocalFogVolumeExecutor>();
+        if (!m_LocalVolumeExecutor->Init(const_cast<RHIDevice&>(device))) {
+            KITE_CORE_WARN("FroxelFogPass: LocalFogVolumeExecutor initialization failed; local fog volumes disabled.");
+            m_LocalVolumeExecutor.reset();
+        }
         m_Initialized = true;
         return true;
     }
 
     void FroxelFogPass::Shutdown() {
+        m_LocalVolumeExecutor.reset();
         m_Frame.reset();
         m_Recorder.Reset();
         m_InjectPipeline = nullptr;
@@ -140,6 +153,31 @@ namespace Kite::Passes {
         m_FallbackNeutralAerial3D.Shutdown();
         m_FallbackWhite3D.Shutdown();
         m_Initialized = false;
+    }
+
+    void FroxelFogPass::StampCompletion(RHICompletionToken token) {
+        m_FogDescriptorRing.StampAllActiveInUse(token);
+        if (m_LocalVolumeExecutor) {
+            m_LocalVolumeExecutor->StampCompletion(token);
+        }
+    }
+
+    void FroxelFogPass::PreResolveLocalFogVolumes(const RenderWorld& world,
+                                                  MaterialTextureCache* materialTextures,
+                                                  const CustomProgramCache* programCache,
+                                                  float sceneTime,
+                                                  RenderDiagnostics* diag) {
+        if (m_LocalVolumeExecutor) {
+            m_LocalVolumeExecutor->PreResolveFrameVolumes(world, materialTextures, programCache, sceneTime, diag);
+        }
+    }
+
+    bool FroxelFogPass::HasActiveLocalFogVolumes() const {
+        return m_LocalVolumeExecutor && m_LocalVolumeExecutor->HasActiveVolumes();
+    }
+
+    LocalFogVolumeTelemetry FroxelFogPass::GetLastLocalFogVolumeTelemetry() const {
+        return m_LocalVolumeExecutor ? m_LocalVolumeExecutor->GetLatestTelemetry() : LocalFogVolumeTelemetry{};
     }
 
     bool FroxelFogPass::CompileShaders(const RHIDevice& device) {
@@ -438,6 +476,17 @@ namespace Kite::Passes {
                 }
             }
         }
+        if (m_LocalVolumeExecutor && m_LocalVolumeExecutor->HasActiveVolumes()) {
+            const auto* scatTex = m_Frame->Targets ? m_Frame->Targets->GetFroxelScattering() : nullptr;
+            if (scatTex && scatTex->IsValid()) {
+                if (auto* vcTex = m_LocalVolumeExecutor->EnsureVolumeCountTextureForDeclare(
+                        scatTex->GetWidth(), scatTex->GetHeight(), scatTex->GetDepth())) {
+                    res.LocalFogVolumeCount = graph.Import("LocalFogVolumeCount3D", vcTex->GetNative(),
+                                                           m_LocalVolumeExecutor->IsVolumeCountInitialized());
+                    res.UseLocalFogVolumeCount = true;
+                }
+            }
+        }
         Declare(graph, res);
     }
 
@@ -519,6 +568,12 @@ namespace Kite::Passes {
                         !context.Graph->DeclareRead("FogInject", m_FallbackVSMBuffer.GetSRV())) {
                         return RenderPassResult::Failed("FroxelFogPass: VSM fallback declaration failed");
                     }
+                }
+            }
+            if (m_LocalVolumeExecutor && m_LocalVolumeExecutor->HasActiveVolumes()) {
+                const RHI::RHITexture* scatTex = m_Frame->Targets ? m_Frame->Targets->GetFroxelScattering() : nullptr;
+                if (!m_LocalVolumeExecutor->Prepare(*context.Graph, "FogInject", scatTex)) {
+                    return RenderPassResult::Failed("FroxelFogPass: local fog volume prepare failed");
                 }
             }
         }
@@ -644,6 +699,9 @@ namespace Kite::Passes {
         }
         if (r.UseCloudShadow) {
             injectUsages.push_back({r.CloudShadowMap, Layout::ShaderResource});
+        }
+        if (r.UseLocalFogVolumeCount && r.LocalFogVolumeCount != UINT32_MAX) {
+            injectUsages.push_back({r.LocalFogVolumeCount, Layout::ShaderResourceStorage, Access::Write});
         }
         injectUsages.push_back({r.FroxelScattering, Layout::ShaderResourceStorage, Access::Write});
         graph.AddPass("FogInject", RenderGraph::PassQueue::AsyncCompute, std::move(injectUsages));
@@ -778,6 +836,13 @@ namespace Kite::Passes {
         }
         injectCmd.Dispatch((gridW + 3u) / 4u, (gridH + 3u) / 4u, (gridD + 3u) / 4u);
         ++i.DispatchCount;
+
+        if (m_LocalVolumeExecutor && m_LocalVolumeExecutor->HasActiveVolumes()) {
+            if (!m_LocalVolumeExecutor->RecordInlineInFogInject(
+                    injectCmd, constants, recorder.Uniform().GetCBV(), lightCBV, *scattering, i.DispatchCount)) {
+                return false;
+            }
+        }
 
         const auto* resolved = scattering;
         if (i.HistoryWrite) {

@@ -520,6 +520,40 @@ namespace Kite {
         float Intensity = 1.0f;
     };
 
+    enum class RenderLocalFogVolumeShape : uint8_t {
+        Box = 0,
+        Sphere = 1
+    };
+
+    struct RenderLocalFogVolume {
+        uint32_t EntityID = 0;
+        UUID StableUUID = 0;
+        bool Enabled = true;
+        RenderLocalFogVolumeShape Shape = RenderLocalFogVolumeShape::Box;
+        glm::mat4 WorldTransform{ 1.0f };
+        glm::vec3 Extents{ 1.0f, 1.0f, 1.0f };
+        float Radius = 1.0f;
+        float EdgeSoftness = 0.25f;
+        float Density = 0.5f;
+        float Intensity = 1.0f;
+        float AnisotropyG = 0.2f;
+        float EmissiveScale = 1.0f;
+        glm::vec3 Color{ 1.0f, 1.0f, 1.0f };
+        int32_t Priority = 0;
+        std::string MaterialPath;
+        std::vector<RenderProceduralTextureOverride> ProceduralTextureOverrides;
+    };
+
+    struct LocalFogVolumeTelemetry {
+        uint32_t ActiveVolumeCount = 0u;
+        uint32_t DispatchedVolumeCount = 0u;
+        uint32_t EvaluatedFroxelVolumeCount = 0u;
+        uint32_t SkippedOverlapCount = 0u;
+        uint32_t FallbackCount = 0u;
+        double GpuMs = 0.0;
+        bool HasValidGpuTimestamp = false;
+    };
+
     struct RenderDDGIProbeGrid {
         bool Enabled = false;
         glm::ivec3 GridDimensions{ 16, 8, 16 };
@@ -979,6 +1013,7 @@ namespace Kite {
             PlanarReflectors.clear();
             Decals.clear();
             PostProcessVolumes.clear();
+            LocalFogVolumes.clear();
             VolumetricFog.reset();
             DDGIProbeGrid.reset();
             Wind = {};
@@ -1091,7 +1126,7 @@ namespace Kite {
             return inst.SubmeshMaterialCount;
         }
 
-        bool IsEmpty() const { return Meshes.empty() && Skins.empty() && InstancedBatches.empty() && WaterBodies.empty() && TerrainClipmaps.empty() && VFX.IsEmpty() && DebugLines.empty() && Decals.empty() && PostProcessVolumes.empty() && !PendingProceduralResources && !(Skybox.Authored && Skybox.Enabled) && !(VolumetricClouds.Authored && VolumetricClouds.Enabled) && PointLights.empty() && SpotLights.empty() && !DirectionalLight.has_value() && AdditionalDirectionalLights.empty(); }
+        bool IsEmpty() const { return Meshes.empty() && Skins.empty() && InstancedBatches.empty() && WaterBodies.empty() && TerrainClipmaps.empty() && VFX.IsEmpty() && DebugLines.empty() && Decals.empty() && PostProcessVolumes.empty() && LocalFogVolumes.empty() && !PendingProceduralResources && !(Skybox.Authored && Skybox.Enabled) && !(VolumetricClouds.Authored && VolumetricClouds.Enabled) && PointLights.empty() && SpotLights.empty() && !DirectionalLight.has_value() && AdditionalDirectionalLights.empty(); }
         size_t GetMeshCount() const { return Meshes.size(); }
         size_t GetPointLightCount() const { return PointLights.size(); }
         size_t GetSpotLightCount() const { return SpotLights.size(); }
@@ -1134,6 +1169,7 @@ namespace Kite {
         std::vector<RenderPlanarReflector> PlanarReflectors;
         std::vector<RenderDecalVolume> Decals;
         std::vector<RenderPostProcessVolume> PostProcessVolumes;
+        std::vector<RenderLocalFogVolume> LocalFogVolumes;
         std::optional<RenderVolumetricFog> VolumetricFog;
         std::optional<RenderDDGIProbeGrid> DDGIProbeGrid;
         RenderSkyboxData Skybox;

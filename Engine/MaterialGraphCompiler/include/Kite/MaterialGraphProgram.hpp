@@ -58,6 +58,8 @@ namespace Kite {
         RHI::RHIShaderBytecode DeferredDecalCompute;
         RHI::RHIShaderBytecode LightFunctionCompute;
         bool LightFunctionUsesTime = false;
+        RHI::RHIShaderBytecode VolumeCompute;
+        bool VolumeUsesTime = false;
         std::string SurfaceType = "Opaque";
         std::string BlendMode = "Opaque";
         TranslucencyLightingMode TranslucencyLighting = TranslucencyLightingMode::SurfaceForward;

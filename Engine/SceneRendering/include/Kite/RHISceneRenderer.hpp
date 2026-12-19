@@ -464,6 +464,7 @@ namespace Kite {
         KITE_API RHI::RHIResourceLayout GetLastDecalDBufferResourceLayout() const;
         KITE_API DecalOverflowTelemetry GetLastDecalOverflowTelemetry() const;
         KITE_API LightFunctionAtlasTelemetry GetLastLightFunctionAtlasTelemetry() const;
+        KITE_API LocalFogVolumeTelemetry GetLastLocalFogVolumeTelemetry() const;
         KITE_API VSMRenderTelemetry GetVSMTelemetryForView(uint64_t viewKey = 0ull) const;
         KITE_API VSMCullTelemetry GetVSMCullTelemetry() const;
         KITE_API bool ReadbackLastVSMCullTelemetryForTest(VSMCullTelemetry& outTelemetry) const;

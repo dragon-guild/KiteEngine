@@ -17,6 +17,10 @@
 #include <memory>
 #include <optional>
 
+namespace Kite {
+    class MaterialTextureCache;
+    class CustomProgramCache;
+}
 namespace Kite::FroxelFogContract { struct FroxelMediaState; }
 
 namespace Kite::Passes {
@@ -38,6 +42,8 @@ namespace Kite::Passes {
         bool UseAerialPerspective = false;
         RenderGraph::Resource CloudShadowMap{};
         bool UseCloudShadow = false;
+        RenderGraph::Resource LocalFogVolumeCount = UINT32_MAX;
+        bool UseLocalFogVolumeCount = false;
     };
 
     struct FroxelFogRecordInputs {
@@ -96,10 +102,11 @@ namespace Kite::Passes {
         const RHI::RHITexture* CloudShadowMap = nullptr;
     };
 
+    class LocalFogVolumeExecutor;
     class FroxelFogPass final : public IRenderPass {
     public:
-        FroxelFogPass() = default;
-        ~FroxelFogPass() override { Shutdown(); }
+        FroxelFogPass();
+        ~FroxelFogPass() override;
 
         FroxelFogPass(const FroxelFogPass&) = delete;
         FroxelFogPass& operator=(const FroxelFogPass&) = delete;
@@ -117,7 +124,14 @@ namespace Kite::Passes {
             return m_ReprojectPipeline != nullptr;
         }
         bool EnsureDescriptorSets();
-        void StampCompletion(RHI::RHICompletionToken token) { m_FogDescriptorRing.StampAllActiveInUse(token); }
+        void StampCompletion(RHI::RHICompletionToken token);
+        void PreResolveLocalFogVolumes(const RenderWorld& world,
+                                       MaterialTextureCache* materialTextures,
+                                       const CustomProgramCache* programCache,
+                                       float sceneTime,
+                                       RenderDiagnostics* diag);
+        bool HasActiveLocalFogVolumes() const;
+        LocalFogVolumeTelemetry GetLastLocalFogVolumeTelemetry() const;
         nri::Pipeline* GetOrCreateApplyPipeline(nri::Format colorFormat);
 
         const char* GetName() const override { return "FroxelFogPass"; }
@@ -174,6 +188,7 @@ namespace Kite::Passes {
         RHI::RHIBuffer m_FallbackClusterLights;
         RHI::RHITexture m_FallbackNeutralAerial3D;
         RHI::RHITexture m_FallbackWhite3D;
+        std::unique_ptr<LocalFogVolumeExecutor> m_LocalVolumeExecutor;
         bool m_Initialized = false;
 
         std::optional<FroxelFogFrameBinding> m_Frame;

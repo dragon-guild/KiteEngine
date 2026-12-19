@@ -4,6 +4,7 @@
 #include <Kite/MaterialDecalDomain.hpp>
 #include <Kite/MaterialLightFunctionDomain.hpp>
 #include <Kite/UIMaterialResolver.hpp>
+#include <Kite/VolumeMaterialCompiler.hpp>
 #include <Kite/MaterialBindingPlan.hpp>
 #include <Kite/VisibilityBufferData.hpp>
 #include <Kite/RHI/RHIShaderLibrary.hpp>
@@ -111,7 +112,7 @@ namespace {
                                       MaterialGraphCompilerBackend compiler, RHI::RHIType backend) {
         if (document.Domain != "Surface" && document.Domain != "PostProcess" &&
             document.Domain != "DeferredDecal" && document.Domain != "LightFunction" &&
-            document.Domain != "UI") {
+            document.Domain != "UI" && document.Domain != "Volume") {
             MaterialGraphIR validatedIR;
             if (!MaterialGraph::Validate(document, validatedIR, error, definitions)) {
                 return false;
@@ -137,7 +138,7 @@ namespace {
         outDescs.clear();
         if (document.Domain != "Surface" && document.Domain != "PostProcess" &&
             document.Domain != "DeferredDecal" && document.Domain != "LightFunction" &&
-            document.Domain != "UI") {
+            document.Domain != "UI" && document.Domain != "Volume") {
             MaterialGraphIR validatedIR;
             return MaterialGraph::Validate(document, validatedIR, error, definitions);
         }
@@ -175,6 +176,10 @@ namespace {
         }
         if (candidate.Domain == "UI") {
             MaterialGraphProgramUI::AppendCompileDescs(candidate, outDescs);
+            return true;
+        }
+        if (candidate.Domain == "Volume") {
+            MaterialGraphProgramVolume::AppendCompileDescs(candidate, outDescs);
             return true;
         }
         if (candidate.Domain == "PostProcess") {
@@ -426,6 +431,9 @@ namespace {
             candidate.Reflection = RHI::RHIShaderReflection::Merge({ stageReflections[0], stageReflections[1] });
             return Finalize(candidate, error);
         }
+        if (candidate.Domain == "Volume") {
+            return MaterialGraphProgramVolume::ValidateReflections(document, candidate, stageReflections, error);
+        }
         if (candidate.Domain == "PostProcess") {
             if (stageReflections.size() != 2u) {
                 if (error) {
@@ -616,6 +624,9 @@ namespace {
         if (document.Domain == "UI") {
             return MaterialGraphProgramUI::Prepare(document, format, candidate, error, definitions, lowerings, compiler, backend);
         }
+        if (document.Domain == "Volume") {
+            return MaterialGraphProgramVolume::Prepare(document, format, candidate, error, definitions, lowerings, compiler, backend);
+        }
         if(!MaterialGraphHLSL::Lower(document,candidate.Graph,error,definitions,lowerings)) return false;
         if (document.Domain == "PostProcess") {
             candidate.Domain = "PostProcess";
@@ -796,6 +807,9 @@ namespace {
         }
         if (candidate.Domain == "UI") {
             return MaterialGraphProgramUI::CompilePrepared(document, candidate, error);
+        }
+        if (candidate.Domain == "Volume") {
+            return MaterialGraphProgramVolume::CompilePrepared(document, candidate, error);
         }
         if (candidate.Domain == "PostProcess") {
             RHI::RHIShaderCompileDesc description;
@@ -1204,6 +1218,13 @@ namespace {
         }
         if (candidate.Domain == "UI") {
             return MaterialGraphProgramUI::Finalize(candidate, error);
+        }
+        if (candidate.Domain == "Volume") {
+            if (!MaterialGraphProgramVolume::Finalize(candidate, error)) {
+                return false;
+            }
+            candidate.DefaultProperties = Defaults(candidate.Graph, candidate.Reflection);
+            return true;
         }
         if (candidate.Domain == "PostProcess") {
             std::string collision;

@@ -138,10 +138,11 @@ namespace Kite {
         }
 
         void ResolveViewTargetOptions(const SceneRenderSettings& settings, bool isSubCapture, bool hasDepth,
-                                      bool& outEnable, uint8_t& outQuality, const RenderVolumetricFog* authored) {
+                                      bool& outEnable, uint8_t& outQuality, const RenderVolumetricFog* authored,
+                                      bool hasLocalFogVolumes) {
             float nearZ = 0.0f, farZ = 0.0f;
             bool usedFallback = false;
-            outEnable = settings.EnableVolumetricFog && !isSubCapture && hasDepth && settings.MSAASamples == 1u &&
+            outEnable = (settings.EnableVolumetricFog || hasLocalFogVolumes) && !isSubCapture && hasDepth && settings.MSAASamples == 1u &&
                 ResolveMediaDepthRange(settings, authored, nearZ, farZ, usedFallback);
             outQuality = outEnable ? ResolveQualityTier(settings.FogQuality) : RHI::RHIViewTargets::DefaultFroxelQualityTier;
         }
@@ -751,13 +752,14 @@ namespace Kite {
 
             FroxelFogContract::ResolveViewTargetOptions(
                 resolvedSettings, input.IsSubCapture, desc.EnableDepth,
-                desc.EnableVolumetricFog, desc.FroxelQuality, input.VolumetricFog);
+                desc.EnableVolumetricFog, desc.FroxelQuality, input.VolumetricFog,
+                input.HasLocalFogVolumes);
 
             desc.EnableNormal = desc.EnableGTAO || resolvedSettings.EnableSSR ||
                 enablePlanarTargets || desc.EnableSubsurface;
             desc.EnableScreenStorage = desc.EnableGTAO || resolvedSettings.EnableSSR;
             desc.HDR = resolvedSettings.EnableToneMapping || desc.EnableReflectionTerms ||
-                (desc.EnableVolumetricFog && FroxelFogContract::RequiresLinearColor(resolvedSettings, input.VolumetricFog));
+                (desc.EnableVolumetricFog && (input.HasLocalFogVolumes || FroxelFogContract::RequiresLinearColor(resolvedSettings, input.VolumetricFog)));
 
             if (resolvedSettings.EnableTAA) {
                 desc.HistoryCount = 2;

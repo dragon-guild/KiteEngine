@@ -545,7 +545,8 @@ namespace Kite {
         bool ValidateResourcePolicy(const RHI::RHIViewTargetDesc& desc, const FroxelFogResourcePolicy& policy, std::string* outReason = nullptr);
         // Use backend-resolved settings so every owner builds the same target generation.
         void ResolveViewTargetOptions(const SceneRenderSettings& settings, bool isSubCapture, bool hasDepth,
-                                      bool& outEnable, uint8_t& outQuality, const RenderVolumetricFog* authored = nullptr);
+                                      bool& outEnable, uint8_t& outQuality, const RenderVolumetricFog* authored = nullptr,
+                                      bool hasLocalFogVolumes = false);
         bool RequiresLinearColor(const SceneRenderSettings& settings, const RenderVolumetricFog* authored);
 
         // U6-B physical medium, lighting & analytic/quadrature reference evaluators.
@@ -689,6 +690,7 @@ namespace Kite {
             bool RenderAuxiliary = true;
             bool IsSubCapture = false;
             bool WantsSubsurface = false;
+            bool HasLocalFogVolumes = false;
             const RenderVolumetricFog* VolumetricFog = nullptr;
             const RenderDDGIProbeGrid* DDGIProbeGrid = nullptr;
         };

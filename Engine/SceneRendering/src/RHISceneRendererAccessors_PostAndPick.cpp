@@ -141,6 +141,10 @@ namespace Kite {
         return m_LightFunctionAtlasPass ? m_LightFunctionAtlasPass->GetLatestTelemetry() : LightFunctionAtlasTelemetry{};
     }
 
+    LocalFogVolumeTelemetry RHISceneRenderer::GetLastLocalFogVolumeTelemetry() const {
+        return m_FroxelFogPass ? m_FroxelFogPass->GetLastLocalFogVolumeTelemetry() : LocalFogVolumeTelemetry{};
+    }
+
     VSMRenderTelemetry RHISceneRenderer::GetVSMTelemetryForView(uint64_t viewKey) const {
         if (const auto it = m_VSMManagersByView.find(viewKey); it != m_VSMManagersByView.end() && it->second) {
             const_cast<VirtualShadowMapManager*>(it->second.get())->PollCompletedReadbacks();

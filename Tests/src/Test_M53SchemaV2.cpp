@@ -257,15 +257,15 @@ namespace {
                                 descs[1].Stage == RHI::RHIShaderStage::Fragment,
                             "UI domain must emit exactly 2 shader descs (VSMain/PSMain)");
             }
-            for (const char* dom : { "Volume" }) {
-                MaterialGraphDocument domDoc = MaterialGraph::Create(std::string("Guard_") + dom);
-                domDoc.Domain = dom;
+            {
+                MaterialGraphDocument volDoc = MaterialGraph::Create("Guard_Volume");
+                volDoc.Domain = "Volume";
                 std::vector<RHI::RHIShaderCompileDesc> descs;
                 ok &= Check(MaterialGraphProgram::EnumerateCompileDescs(
-                                domDoc, RHI::RHIShaderFormat::DXIL, descs, &diag),
-                            std::string("EnumerateCompileDescs should validate non-Surface domain ") + dom + ": " + diag.Message);
-                ok &= Check(descs.empty(),
-                            std::string("Non-Surface domain must emit 0 Surface descs before Wave 4: ") + dom);
+                                volDoc, RHI::RHIShaderFormat::DXIL, descs, &diag),
+                            "EnumerateCompileDescs should validate Volume domain: " + diag.Message);
+                ok &= Check(descs.size() == 1u && descs[0].Stage == RHI::RHIShaderStage::Compute,
+                            "Volume domain must emit exactly 1 compute shader desc (CSMain)");
             }
             MaterialGraphDocument surfDoc = MaterialGraph::Create("Guard_Surface");
             std::vector<RHI::RHIShaderCompileDesc> surfDescs;

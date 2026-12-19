@@ -720,6 +720,13 @@ namespace Kite {
                             DecalMaterialUsages.push_back({ sourcePath, nodePrefix + ".MaterialPath", normKey });
                         }
                     }
+                } else if (sectionName == "LocalFogVolumeComponent") {
+                    for (const auto& l : lines) {
+                        std::string k, v;
+                        if (getKV(l, k, v) && k == "MaterialPath" && !v.empty()) {
+                            EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".MaterialPath", v, CookTargetKind::Material, req);
+                        }
+                    }
                 } else if (sectionName == "PostProcessVolumeComponent") {
                     bool ppEditorOnly = false;
                     std::vector<std::string> matPaths;
@@ -1235,6 +1242,11 @@ namespace Kite {
                         if (decalReq == AssetEdgeRequirement::RequiredRuntime && !normKey.empty()) {
                             DecalMaterialUsages.push_back({ sourcePath, nodePrefix + ".MaterialPath", normKey });
                         }
+                    }
+                } else if (compName == "LocalFogVolumeComponent") {
+                    const std::string matPath = strProp("MaterialPath");
+                    if (!matPath.empty()) {
+                        EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".MaterialPath", matPath, CookTargetKind::Material, req);
                     }
                 } else if (compName == "PostProcessVolumeComponent") {
                     const std::string edLower = ToLowerAscii(strProp("EditorOnly"));

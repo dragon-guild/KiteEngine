@@ -84,7 +84,7 @@ float4 EvaluateFroxelFogSample(Texture3D<float4> integratedVol,
                                float4 fogParams,
                                float4 froxelGridParams,
                                float4 froxelDepthParams) {
-    if (fogParams.x <= 0.0) {
+    if (fogParams.x <= 0.0 && fogParams.w <= 0.0) {
         return float4(0.0, 0.0, 0.0, 1.0);
     }
 
