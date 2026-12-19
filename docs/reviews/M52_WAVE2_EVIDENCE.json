@@ -1,5 +1,7 @@
 {
-  "decision": "HOLD",
+  "decision": "PASS",
+  "approved_reference": "../KiteEngine-Evidence/M52/Wave2/final-rev-20261213-191440",
+  "approved_date": "2026-12-19",
   "synthetic": {
     "measurements": {
       "gray18": {

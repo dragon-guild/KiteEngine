@@ -1,6 +1,6 @@
 # M52 Material Quality, Performance & Authoring — Closure Report
 
-**Status:** **24/24 implementation checkpoints completed (`R01`–`R24`) · Promotion on `HOLD`** (pending Wave 2 manual artist visual sign-off & interactive UI review; M50 release blockers remain independently on `HOLD`).  
+**Status:** **24/24 implementation checkpoints completed (`R01`–`R24`) · Promoted (`PASS`)** (Wave 2 visual baseline `../KiteEngine-Evidence/M52/Wave2/final-rev-20261213-191440` signed off on 2026-12-19; M50 automated verification PASS on `99fa4a70` with Gate 09 manual walkthrough `NOT RUN`).  
 **Scope:** Baseline instrumentation, reference material import & PBR fidelity fixes, preview transfer & lighting calibration, performance budgets & adaptive fallback, `MaterialLayer`/`MaterialLayerBlend` authoring & runtime MID/MPC workflows, streaming residency (`M49`/`M50`), backward compatibility, Shipping package/lint closure, and documentation.  
 **Hardware / Backends Verified (Waves 1–5):** Windows 11, RTX 3070, Direct3D 12 (DXIL) and Vulkan 1.3 (SPIR-V) with NRI Validation enabled where noted.
 
@@ -60,11 +60,11 @@ All Wave 5 checks below were executed cleanly in both **Debug** and **Release** 
 | Gate | Status | Notes |
 |---|---|---|
 | Wave 1 automated correctness & height/PBR parity (`R05`–`R08`) | **PASS** | See [`M52_WAVE1.md`](M52_WAVE1.md) (`0b37a556`) |
-| Wave 2 calibration & isolated shadow/ground checks (`R09`–`R12`) | **HOLD** | Automated metrics recorded in [`M52_WAVE2.md`](M52_WAVE2.md); manual artist visual sign-off still open |
+| Wave 2 calibration & isolated shadow/ground checks (`R09`–`R12`) | **PASS** | Automated metrics & approved `--reference` baseline `final-rev-20261213-191440` signed off on 2026-12-19 in [`M52_WAVE2.md`](M52_WAVE2.md) (minor Studio sphere dark patches & mesh tessellation patch hairlines accepted as non-blocking) |
 | Wave 3 frame budgets, preview I/O & preset costs (`R13`–`R16`) | **PASS** | See [`M52_WAVE3.md`](M52_WAVE3.md) & [`M52_WAVE3_EVIDENCE.json`](M52_WAVE3_EVIDENCE.json) |
 | Wave 4 authoring, layers, reflection stats & runtime (`R17`–`R20`) | **PASS** | `MaterialLayer`/`LayerStack`, DXIL/SPIR-V reflection, MID/MPC, `0` leaked bindless slots |
 | Wave 5 residency, compatibility, Shipping export & docs (`R21`–`R24`) | **PASS** | D3D12/Vulkan StrictPackageMode GPU + 5/5 `verify_runtime_export.py` + `KITE_ARCH_CHECK PASS` |
-| **Promotion Decision** | **HOLD** | Implementation is `24/24` complete; release promotion awaits manual Wave 2 artist visual sign-off |
+| **Promotion Decision** | **PASS** | `24/24` complete; Wave 2 baseline `final-rev-20261213-191440` approved 2026-12-19 (see `NOT RUN` items below) |
 
 ### Explicitly `NOT RUN` Items
 
@@ -72,7 +72,7 @@ All Wave 5 checks below were executed cleanly in both **Debug** and **Release** 
 - **M51 closure binary (`97ea4d23`) side-by-side capture** against live mainline previews.
 - **AMD / Intel GPU hardware validation** (all GPU verification ran on a single NVIDIA RTX 3070 Windows system).
 - **Matched UE5 scene side-by-side timing/visual comparison** (engine-internal fidelity & preset budgets were measured; external UE5 frame/appearance parity requires a matched external UE5 fixture).
-- **M50 Open-World Release Blockers**: tracked independently under [`M50_OPEN_WORLD_SCORECARD.md`](M50_OPEN_WORLD_SCORECARD.md) (`HOLD`).
+- **M50 Open-World Release Status**: automated verification & 6/6 Release traversal scorecard PASS on `99fa4a70` ([`M50_OPEN_WORLD_SCORECARD.md`](M50_OPEN_WORLD_SCORECARD.md)); Gate 09 manual interactive Editor walkthrough remains `NOT RUN`.
 
 ---
 

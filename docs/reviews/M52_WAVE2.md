@@ -1,6 +1,6 @@
 # M52 Wave 2 appearance review
 
-**Decision · HOLD (technical checks passed; awaiting independent visual review and `--reference` approval)**. R09 through R12 have implementation commits plus post-R12 cross-backend sampler, clipmap shadow, preview VSM isolation, and capture-automation fixes. See the [measurement extract](M52_WAVE2_EVIDENCE.json), [acceptance contract](../milestones/MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/ARCHITECTURE.md#4-appearance-and-interaction) and [plan](../milestones/MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/PLAN.md). Raw local captures, source copy, masks, depth, manifests and logs are in the sibling directory `../KiteEngine-Evidence/M52/Wave2` (`final-rev-20261213-191440` for the single-revision run) outside the build tree. The evidence extract records file hashes. Licensed textures stay local.
+**Decision · PASS (approved baseline: `../KiteEngine-Evidence/M52/Wave2/final-rev-20261213-191440` on 2026-12-19)**. R09 through R12 have implementation commits plus post-R12 cross-backend sampler, clipmap shadow, preview VSM isolation, and capture-automation fixes. See the [measurement extract](M52_WAVE2_EVIDENCE.json), [acceptance contract](../milestones/MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/ARCHITECTURE.md#4-appearance-and-interaction) and [plan](../milestones/MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/PLAN.md). Raw local captures, source copy, masks, depth, manifests and logs are in the sibling directory `../KiteEngine-Evidence/M52/Wave2` (`final-rev-20261213-191440` for the single-revision run) outside the build tree. The evidence extract records file hashes. Licensed textures stay local.
 
 ## What to compare
 
@@ -69,7 +69,7 @@ foreach ($api in 'dx12','vulkan') {
 Invoke-MaterialCheck @("uv", "run", "--with", "numpy", "--with", "pillow", "python", "scripts/m52_gallery.py", $out, "--asset-pair", "7")
 ```
 
-## Remaining acceptance work
+## Sign-off status (2026-12-19)
 
-1. Independent visual review of the candidate gallery, Grass 4K sphere, ground relief, Field, Terrain, and UI captures; supply an approved baseline directory via `--reference` once signed off.
-2. Wave 3 (`R13`–`R16` frame budget recovery & quality presets), Wave 4 (`R17`–`R20` authoring, or post-R16 deferral decision), and Wave 5 (`R21`–`R24` open-world integration & release).
+1. `../KiteEngine-Evidence/M52/Wave2/final-rev-20261213-191440` was reviewed and approved as the Wave 2 `--reference` baseline on 2026-12-19 (prioritizing runtime performance; the two minor non-blocking visual observations — dark patches on the Material Studio sphere in `ui-dx12/studio.png` & `ui-vulkan/studio.png`, and subtle mesh tessellation patch hairlines in `fielddx12/field_low_00.png` — are recorded and accepted as non-blocking backlog items).
+2. Waves 3–5 (`R13`–`R24`) are completed and verified. See [M52_CLOSURE_REPORT.md](M52_CLOSURE_REPORT.md) for remaining explicitly `NOT RUN` items (interactive Desktop Editor GUI walkthrough, external UE5 capture, M51 `97ea4d23` binary comparison, and AMD/Intel GPU hardware).

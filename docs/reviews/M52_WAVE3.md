@@ -1,8 +1,8 @@
 # M52 Wave 3 · Frame cost recovery, preset budgets and evidence
 
-**2026-12-13 · PERFORMANCE GATES PASS (Promotion HOLD pending Wave 2 visual sign-off)** · [Plan](../milestones/MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/PLAN.md) · [Frozen gates](../milestones/MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/ARCHITECTURE.md#5-performance-and-release-decisions) · [Machine-readable evidence](M52_WAVE3_EVIDENCE.json)
+**2026-12-13 · PERFORMANCE GATES PASS (Wave 2 visual sign-off granted 2026-12-19 on `final-rev-20261213-191440`)** · [Plan](../milestones/MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/PLAN.md) · [Frozen gates](../milestones/MILESTONE_52_MATERIAL_QUALITY_AND_PERFORMANCE/ARCHITECTURE.md#5-performance-and-release-decisions) · [Machine-readable evidence](M52_WAVE3_EVIDENCE.json)
 
-Wave 3 (`R13`–`R16`) resolves the two primary bottlenecks isolated in [Wave 0](M52_WAVE0.md): static asset-preview UI/disk overhead in `ImGuiRender` and serial micro-triangle tessellation bottlenecks in `VisBufferSWRaster`. All §5 numerical performance, static-preview delta, Debug regression, and heavy displacement budgets pass on both D3D12 and Vulkan (`0` validation errors, `0` leaks). Promotion remains `HOLD` only for manual/art visual sign-off carried over from [Wave 2](M52_WAVE2.md).
+Wave 3 (`R13`–`R16`) resolves the two primary bottlenecks isolated in [Wave 0](M52_WAVE0.md): static asset-preview UI/disk overhead in `ImGuiRender` and serial micro-triangle tessellation bottlenecks in `VisBufferSWRaster`. All §5 numerical performance, static-preview delta, Debug regression, and heavy displacement budgets pass on both D3D12 and Vulkan (`0` validation errors, `0` leaks). Wave 2 visual sign-off was completed on 2026-12-19 using `../KiteEngine-Evidence/M52/Wave2/final-rev-20261213-191440` (see [Wave 2](M52_WAVE2.md)).
 
 ## 1. Delivered checkpoints (`R13`–`R16`)
 
@@ -88,4 +88,4 @@ Each preset applies `ApplyRenderQualityPreset(settings, preset, false)` (keeping
 - **Debug Editor (`<= +10%` vs Wave 0)**: **PASS** (D3D12 `−14.0%`, Vulkan `−9.6%`).
 - **Heavy Scorecard (`<= +5%` p95 / `<= +10%` p99 vs Wave 0, `0` leaks/errors)**: **PASS** (`−80.0%` p95 D3D12, `−83.6%` p95 Vulkan; `VisBufferSWRaster` 13× faster on both backends).
 - **Scoped regression tests**: Post-fix `fae41179` verified `M52TessellationBudgetTests_GPU`, `KiteM51NaniteDisplacementSilhouetteTests_GPU`, `KiteM51MaterialScorecardTests`, `m52_wave1_geometry.py`, and `M52MeasurementContracts`; earlier Wave 3 runs (prior to the `FlagsAndArena.z` slot fix) verified `KiteM49TerrainClipmapRenderingTests_GPU`, `M52POMBudgetTests_GPU`, `KiteM51TessellationAndTerrainSyncTests_GPU`, `KiteM51StudioPreviewTests_GPU`, and CPU `5/5`.
-- **Untested / NOT RUN**: M51 closure `97ea4d23` binary (`NOT RUN`), AMD/Intel GPU hardware (`NOT RUN`), interactive artist sign-off on visual gallery (`HOLD` from Wave 2). Proceed cleanly to **Wave 4 (`R17`–`R20`)** material authoring and diagnostics.
+- **Untested / NOT RUN**: M51 closure `97ea4d23` binary (`NOT RUN`), AMD/Intel GPU hardware (`NOT RUN`). Wave 2 visual baseline `final-rev-20261213-191440` was signed off on 2026-12-19; Waves 4–5 (`R17`–`R24`) are completed.
