@@ -480,6 +480,7 @@ namespace Kite::Passes {
             { b.SceneDepth, RHIResourceLayout::ShaderResource, RenderGraph::Access::Read, RenderGraph::Load::None },
             { hdrRes, RHIResourceLayout::ShaderResourceStorage, hdrAccess, RenderGraph::Load::None }
         };
+        bool addedFallbackFloat = false;
         if (b.FrameState && (b.FrameState->UseSSR || b.FrameState->UsePlanarResolve) &&
             b.ReflectionEnvironmentTex && b.ReflectionEnvironmentTex->IsValid() && b.ReflectionEnvironmentTex->GetUAV() != nullptr &&
             b.ReflectionResponseTex && b.ReflectionResponseTex->IsValid() && b.ReflectionResponseTex->GetUAV() != nullptr) {
@@ -488,6 +489,7 @@ namespace Kite::Passes {
         } else if (m_Owner->m_Pass.GetFallbackFloatUAVTexture().IsValid()) {
             const auto fbRes = graph.Import("VisFallbackReflUAV", m_Owner->m_Pass.GetFallbackFloatUAVTexture().GetNative(), false);
             uses.push_back({ fbRes, RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::Write, RenderGraph::Load::None });
+            addedFallbackFloat = true;
         }
         if (b.FrameState && b.FrameState->UseSSS &&
             b.SubsurfaceDiffuseTex && b.SubsurfaceDiffuseTex->IsValid() && b.SubsurfaceDiffuseTex->GetUAV() != nullptr &&
@@ -497,6 +499,9 @@ namespace Kite::Passes {
             uses.push_back({ b.SSSDiffuseRes, RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::ReadWrite, RenderGraph::Load::None });
             uses.push_back({ b.SSSControlRes, RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::ReadWrite, RenderGraph::Load::None });
             uses.push_back({ b.SSSCrispRes, RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::ReadWrite, RenderGraph::Load::None });
+        } else if (!addedFallbackFloat && m_Owner->m_Pass.GetFallbackFloatUAVTexture().IsValid()) {
+            const auto fbRes = graph.Import("VisFallbackSSSUAV", m_Owner->m_Pass.GetFallbackFloatUAVTexture().GetNative(), false);
+            uses.push_back({ fbRes, RHIResourceLayout::ShaderResourceStorage, RenderGraph::Access::Write, RenderGraph::Load::None });
         }
         if (b.FrameState && b.FrameState->UseVSM && b.FrameState->ActiveVSMManager && b.FrameState->ActiveVSMManager->IsInitialized()) {
             const auto& vsmTex = b.FrameState->ActiveVSMManager->GetPhysicalPagePoolTexture();
