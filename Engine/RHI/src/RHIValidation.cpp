@@ -1,11 +1,16 @@
 #include <Kite/RHI/RHIDevice.hpp>
 #include <Kite/RHI/RHIQueueTiming.hpp>
+#include <Kite/Log.hpp>
 #include <vector>
 #include <cstring>
+#include <sstream>
+#include <iomanip>
+#include <algorithm>
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#undef ERROR
 #include <d3d12.h>
 #include <d3d12sdklayers.h>
 #include <dxgi1_3.h>
@@ -111,5 +116,244 @@ namespace Kite::RHI {
         }
 #endif
         return false;
+    }
+
+    void EnableD3D12DREDIfRequested() {
+#if defined(_WIN32)
+        char envBuf[16]{};
+        const DWORD dredLen = GetEnvironmentVariableA("KITE_D3D12_DRED", envBuf, static_cast<DWORD>(sizeof(envBuf)));
+        const bool enableDred = (dredLen > 0 && std::strcmp(envBuf, "1") == 0);
+
+        char gbvBuf[16]{};
+        const DWORD gbvLen = GetEnvironmentVariableA("KITE_D3D12_GBV", gbvBuf, static_cast<DWORD>(sizeof(gbvBuf)));
+        const bool enableGbv = (gbvLen > 0 && std::strcmp(gbvBuf, "1") == 0);
+
+        if (!enableDred && !enableGbv) return;
+
+        HMODULE d3d = GetModuleHandleW(L"d3d12.dll");
+        if (!d3d) d3d = LoadLibraryW(L"d3d12.dll"); // Keep loaded so D3D12 process settings persist into nriCreateDevice.
+        if (!d3d) return;
+        auto debugInterface = reinterpret_cast<decltype(&D3D12GetDebugInterface)>(
+            GetProcAddress(d3d, "D3D12GetDebugInterface"));
+        if (!debugInterface) return;
+
+        if (enableGbv) {
+            ID3D12Debug1* debug1 = nullptr;
+            if (SUCCEEDED(debugInterface(IID_PPV_ARGS(&debug1))) && debug1) {
+                debug1->EnableDebugLayer();
+                debug1->SetEnableGPUBasedValidation(TRUE);
+                debug1->Release();
+                KITE_CORE_INFO("RHIDevice: Enabled D3D12 GPU-Based Validation (KITE_D3D12_GBV=1)");
+            } else {
+                KITE_CORE_WARN("RHIDevice: D3D12 ID3D12Debug1 interface unavailable for KITE_D3D12_GBV=1");
+            }
+        }
+
+        if (enableDred) {
+            ID3D12DeviceRemovedExtendedDataSettings* dredSettings = nullptr;
+            if (SUCCEEDED(debugInterface(IID_PPV_ARGS(&dredSettings))) && dredSettings) {
+                dredSettings->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+                dredSettings->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+                dredSettings->Release();
+                KITE_CORE_INFO("RHIDevice: Enabled D3D12 DRED (AutoBreadcrumbs + PageFault)");
+            } else {
+                KITE_CORE_WARN("RHIDevice: D3D12 DRED settings interface unavailable");
+            }
+        }
+#endif
+    }
+
+    void LogD3D12DeviceRemovedDiagnostics(const nri::CoreInterface& core, nri::Device* device) {
+#if defined(_WIN32)
+        if (!device || !core.GetDeviceNativeObject) return;
+        auto* native = static_cast<ID3D12Device*>(core.GetDeviceNativeObject(device));
+        if (!native) return;
+
+        const HRESULT reason = native->GetDeviceRemovedReason();
+        auto reasonName = [](HRESULT hr) -> const char* {
+            switch (hr) {
+                case S_OK: return "S_OK";
+                case DXGI_ERROR_DEVICE_HUNG: return "DXGI_ERROR_DEVICE_HUNG";
+                case DXGI_ERROR_DEVICE_RESET: return "DXGI_ERROR_DEVICE_RESET";
+                case DXGI_ERROR_DEVICE_REMOVED: return "DXGI_ERROR_DEVICE_REMOVED";
+                case DXGI_ERROR_DRIVER_INTERNAL_ERROR: return "DXGI_ERROR_DRIVER_INTERNAL_ERROR";
+                case DXGI_ERROR_INVALID_CALL: return "DXGI_ERROR_INVALID_CALL";
+                case E_OUTOFMEMORY: return "E_OUTOFMEMORY";
+                default: return "UNKNOWN";
+            }
+        };
+        KITE_CORE_ERROR("D3D12 GetDeviceRemovedReason: 0x{:08X} ({})",
+                        static_cast<uint32_t>(reason), reasonName(reason));
+
+        auto narrowUtf16 = [](const wchar_t* wstr, const char* astr) -> std::string {
+            if (wstr && wstr[0] != L'\0') {
+                const int bytes = WideCharToMultiByte(CP_UTF8, 0, wstr, -1, nullptr, 0, nullptr, nullptr);
+                if (bytes > 1) {
+                    std::string out(static_cast<size_t>(bytes - 1), '\0');
+                    WideCharToMultiByte(CP_UTF8, 0, wstr, -1, out.data(), bytes, nullptr, nullptr);
+                    return out;
+                }
+            }
+            return (astr && astr[0] != '\0') ? std::string(astr) : std::string("<unnamed>");
+        };
+
+        auto breadcrumbOpName = [](D3D12_AUTO_BREADCRUMB_OP op) -> const char* {
+            switch (static_cast<uint32_t>(op)) {
+                case 0: return "SetMarker";
+                case 1: return "BeginEvent";
+                case 2: return "EndEvent";
+                case 3: return "DrawInstanced";
+                case 4: return "DrawIndexedInstanced";
+                case 5: return "ExecuteIndirect";
+                case 6: return "Dispatch";
+                case 7: return "CopyBufferRegion";
+                case 8: return "CopyTextureRegion";
+                case 9: return "CopyResource";
+                case 15: return "ClearDepthStencilView";
+                case 16: return "ClearRenderTargetView";
+                case 17: return "ClearUnorderedAccessViewUint";
+                case 18: return "ClearUnorderedAccessViewFloat";
+                case 21: return "ResolveSubresource";
+                case 23: return "ResourceBarrier";
+                case 24: return "ExecuteBundle";
+                case 31: return "BeginRenderPass";
+                case 32: return "EndRenderPass";
+                case 33: return "DispatchRays";
+                case 35: return "DispatchMesh";
+                default: return nullptr;
+            }
+        };
+
+        ID3D12DeviceRemovedExtendedData* dred = nullptr;
+        if (FAILED(native->QueryInterface(IID_PPV_ARGS(&dred))) || !dred) {
+            return;
+        }
+
+        D3D12_DRED_PAGE_FAULT_OUTPUT pf{};
+        const HRESULT pfHr = dred->GetPageFaultAllocationOutput(&pf);
+        if (SUCCEEDED(pfHr)) {
+            KITE_CORE_ERROR("D3D12 DRED PageFault VA=0x{:016X}", static_cast<uint64_t>(pf.PageFaultVA));
+            auto logAllocList = [&](const char* label, const D3D12_DRED_ALLOCATION_NODE* head) {
+                uint32_t idx = 0;
+                for (const auto* node = head; node && idx < 16u; node = node->pNext, ++idx) {
+                    const std::string name = narrowUtf16(node->ObjectNameW, node->ObjectNameA);
+                    KITE_CORE_ERROR("D3D12 DRED PageFault {}[{}]: type={}, name='{}'",
+                                    label, idx, static_cast<int>(node->AllocationType), name);
+                }
+            };
+            logAllocList("Existing", pf.pHeadExistingAllocationNode);
+            logAllocList("RecentFreed", pf.pHeadRecentFreedAllocationNode);
+        } else {
+            KITE_CORE_ERROR("D3D12 DRED GetPageFaultAllocationOutput failed: 0x{:08X}",
+                            static_cast<uint32_t>(pfHr));
+        }
+
+        auto logOpsWindow = [&](std::ostringstream& ops, const D3D12_AUTO_BREADCRUMB_OP* history,
+                                UINT32 completed, UINT32 total) {
+            if (!history || total == 0u) return;
+            const UINT32 clampedCompleted = (std::min)(completed, total);
+            const UINT32 lo = clampedCompleted > 4u ? (clampedCompleted - 4u) : 0u;
+            const UINT32 hi = (std::min)(total, clampedCompleted + 5u);
+            for (UINT32 i = lo; i < hi; ++i) {
+                if (i > lo) ops << ' ';
+                if (i == completed) ops << '>';
+                ops << i << ':';
+                if (const char* name = breadcrumbOpName(history[i])) {
+                    ops << name;
+                } else {
+                    ops << static_cast<uint32_t>(history[i]);
+                }
+            }
+        };
+
+        uint32_t totalNodes = 0u;
+        uint32_t completedNodes = 0u;
+        uint32_t incompleteNodes = 0u;
+        uint32_t loggedIncomplete = 0u;
+
+        ID3D12DeviceRemovedExtendedData1* dred1 = nullptr;
+        if (SUCCEEDED(native->QueryInterface(IID_PPV_ARGS(&dred1))) && dred1) {
+            D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT1 ab1{};
+            const HRESULT ab1Hr = dred1->GetAutoBreadcrumbsOutput1(&ab1);
+            if (SUCCEEDED(ab1Hr)) {
+                for (const auto* node = ab1.pHeadAutoBreadcrumbNode;
+                     node && totalNodes < 4096u;
+                     node = node->pNext, ++totalNodes) {
+                    const UINT32 total = node->BreadcrumbCount;
+                    const UINT32 completed = node->pLastBreadcrumbValue ? *node->pLastBreadcrumbValue : 0u;
+                    if (total == 0u || (completed == total && node->pLastBreadcrumbValue != nullptr)) {
+                        ++completedNodes;
+                        continue;
+                    }
+                    ++incompleteNodes;
+                    if (loggedIncomplete < 32u) {
+                        const std::string cmdName = narrowUtf16(node->pCommandListDebugNameW, node->pCommandListDebugNameA);
+                        const std::string qName = narrowUtf16(node->pCommandQueueDebugNameW, node->pCommandQueueDebugNameA);
+                        std::ostringstream ops;
+                        logOpsWindow(ops, node->pCommandHistory, completed, total);
+                        std::ostringstream ctxStr;
+                        if (node->pBreadcrumbContexts && node->BreadcrumbContextsCount > 0u) {
+                            const UINT32 lo = completed > 4u ? (completed - 4u) : 0u;
+                            const UINT32 hi = (std::min)(total, completed + 5u);
+                            bool firstCtx = true;
+                            for (UINT32 c = 0; c < node->BreadcrumbContextsCount; ++c) {
+                                const auto& bc = node->pBreadcrumbContexts[c];
+                                if (bc.BreadcrumbIndex >= lo && bc.BreadcrumbIndex < hi && bc.pContextString) {
+                                    if (!firstCtx) ctxStr << ", ";
+                                    firstCtx = false;
+                                    ctxStr << bc.BreadcrumbIndex << "='" << narrowUtf16(bc.pContextString, nullptr) << "'";
+                                }
+                            }
+                        }
+                        KITE_CORE_ERROR(
+                            "D3D12 DRED AutoBreadcrumb[node={}]: queue='{}', cmd='{}', completed={}/{}, ops=[{}], contexts=[{}]",
+                            totalNodes, qName, cmdName, completed, total, ops.str(), ctxStr.str());
+                        ++loggedIncomplete;
+                    }
+                }
+                KITE_CORE_ERROR("D3D12 DRED AutoBreadcrumbs summary: totalNodes={}, completedNodes={}, incompleteNodes={}",
+                                totalNodes, completedNodes, incompleteNodes);
+            } else {
+                KITE_CORE_ERROR("D3D12 DRED GetAutoBreadcrumbsOutput1 failed: 0x{:08X}",
+                                static_cast<uint32_t>(ab1Hr));
+            }
+            dred1->Release();
+        } else {
+            D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT ab{};
+            const HRESULT abHr = dred->GetAutoBreadcrumbsOutput(&ab);
+            if (SUCCEEDED(abHr)) {
+                for (const auto* node = ab.pHeadAutoBreadcrumbNode;
+                     node && totalNodes < 4096u;
+                     node = node->pNext, ++totalNodes) {
+                    const UINT32 total = node->BreadcrumbCount;
+                    const UINT32 completed = node->pLastBreadcrumbValue ? *node->pLastBreadcrumbValue : 0u;
+                    if (total == 0u || (completed == total && node->pLastBreadcrumbValue != nullptr)) {
+                        ++completedNodes;
+                        continue;
+                    }
+                    ++incompleteNodes;
+                    if (loggedIncomplete < 32u) {
+                        const std::string cmdName = narrowUtf16(node->pCommandListDebugNameW, node->pCommandListDebugNameA);
+                        const std::string qName = narrowUtf16(node->pCommandQueueDebugNameW, node->pCommandQueueDebugNameA);
+                        std::ostringstream ops;
+                        logOpsWindow(ops, node->pCommandHistory, completed, total);
+                        KITE_CORE_ERROR("D3D12 DRED AutoBreadcrumb[node={}]: queue='{}', cmd='{}', completed={}/{}, ops=[{}]",
+                                        totalNodes, qName, cmdName, completed, total, ops.str());
+                        ++loggedIncomplete;
+                    }
+                }
+                KITE_CORE_ERROR("D3D12 DRED AutoBreadcrumbs summary: totalNodes={}, completedNodes={}, incompleteNodes={}",
+                                totalNodes, completedNodes, incompleteNodes);
+            } else {
+                KITE_CORE_ERROR("D3D12 DRED GetAutoBreadcrumbsOutput failed: 0x{:08X}",
+                                static_cast<uint32_t>(abHr));
+            }
+        }
+
+        dred->Release();
+#else
+        (void)core;
+        (void)device;
+#endif
     }
 }

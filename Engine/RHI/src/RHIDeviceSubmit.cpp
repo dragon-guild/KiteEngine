@@ -155,6 +155,64 @@ namespace Kite::RHI {
         return true;
     }
 
+    bool RHIDevice::PrepareCrossQueueSubmitHandoff(RHIQueueType qType, const nri::QueueSubmitDesc& desc) {
+        if (m_CrossQueueSyncMode != RHICrossQueueSyncMode::HostGuardedComputeToGraphicsHandoff ||
+            qType != RHIQueueType::Graphics ||
+            desc.commandBufferNum == 0 ||
+            desc.waitFenceNum == 0 ||
+            !desc.waitFences ||
+            !m_NRI.Core.GetFenceValue) {
+            return true;
+        }
+
+        // D3D12 cross-queue hardening: on NVIDIA RTX 3070 driver 32.0.16.1088 without the Debug Layer,
+        // Graphics ExecuteCommandLists can synchronously transition GetDeviceRemovedReason() to
+        // DXGI_ERROR_DEVICE_REMOVED (0x887A0005) when submitting a command list that waits on an
+        // unsignaled AsyncCompute timeline fence. All dependencies of the compute batch are already
+        // submitted, so host-waiting here is deadlock-free and preserves full AsyncCompute overlap
+        // with independent Graphics batches while keeping GPU waitFences intact for ordering/validation.
+        auto& compTimeline = m_QueueTimelines[QueueIndex(RHIQueueType::AsyncCompute)];
+        auto& gfxTimeline = m_QueueTimelines[QueueIndex(RHIQueueType::Graphics)];
+        if (!compTimeline.Fence || compTimeline.Queue == m_GraphicsQueue || compTimeline.Fence == gfxTimeline.Fence) {
+            return true;
+        }
+
+        uint64_t requiredCompWait = 0;
+        for (uint32_t i = 0; i < desc.waitFenceNum; ++i) {
+            const auto& w = desc.waitFences[i];
+            if (w.fence == compTimeline.Fence && w.value > requiredCompWait && w.value <= compTimeline.SubmittedValue) {
+                requiredCompWait = w.value;
+            }
+        }
+        if (requiredCompWait == 0) {
+            return true;
+        }
+
+        const uint64_t completedComp = m_NRI.Core.GetFenceValue(*compTimeline.Fence);
+        if (completedComp == UINT64_MAX) {
+            return ObserveResult(nri::Result::DEVICE_LOST, "QueueSubmit", "AsyncCompute fence lost");
+        }
+        if (completedComp >= requiredCompWait) {
+            if (completedComp > compTimeline.CompletedValue) {
+                compTimeline.CompletedValue = completedComp;
+            }
+            ++m_CrossQueueSyncTelemetry.HostGuardedHandoffAlreadyComplete;
+            return true;
+        }
+
+        const auto t0 = std::chrono::steady_clock::now();
+        if (!WaitForFence(compTimeline.Fence, requiredCompWait, 5000u)) {
+            return false;
+        }
+        if (requiredCompWait > compTimeline.CompletedValue) {
+            compTimeline.CompletedValue = requiredCompWait;
+        }
+        ++m_CrossQueueSyncTelemetry.HostGuardedHandoffWaits;
+        m_CrossQueueSyncTelemetry.TotalHostWaitMicroseconds += static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count());
+        return true;
+    }
+
     bool RHIDevice::Submit(const nri::QueueSubmitDesc& desc, nri::Queue* queue, RHICompletionToken* completion, RHIRecordingLease externalUses) {
         if (completion) *completion = {};
         if (!queue) queue = m_GraphicsQueue;
@@ -165,6 +223,7 @@ namespace Kite::RHI {
         const RHIQueueType qType = ResolveQueueType(queue);
         auto& timeline = m_QueueTimelines[QueueIndex(qType)];
         if (timeline.SubmittedValue == UINT64_MAX) return false;
+        if (!PrepareCrossQueueSubmitHandoff(qType, desc)) return false;
 
         std::vector<const void*> commands;
         for (uint32_t i = 0; i < desc.commandBufferNum; ++i) commands.push_back(desc.commandBuffers[i]);
@@ -428,6 +487,8 @@ namespace Kite::RHI {
         }
         m_IdleValue = 0;
         m_QueueDrainCount = 0;
+        m_CrossQueueSyncMode = RHICrossQueueSyncMode::GpuTimelineWait;
+        m_CrossQueueSyncTelemetry = {};
         m_Resources.CloseAfterDrain();
         m_Device = nullptr;
 

@@ -214,6 +214,13 @@ namespace {
 
         ok &= Check(device.HasHardwareComputeQueue(), std::string(label) + ": HasHardwareComputeQueue() must be true");
         ok &= Check(device.HasHardwareCopyQueue(), std::string(label) + ": HasHardwareCopyQueue() must be true");
+        if (device.GetBackend() == RHI::RHIType::Direct3D12) {
+            ok &= Check(device.GetCrossQueueSyncMode() == RHI::RHICrossQueueSyncMode::HostGuardedComputeToGraphicsHandoff,
+                        std::string(label) + ": D3D12 with hardware AsyncCompute must default to HostGuardedComputeToGraphicsHandoff");
+        } else if (device.GetBackend() == RHI::RHIType::Vulkan) {
+            ok &= Check(device.GetCrossQueueSyncMode() == RHI::RHICrossQueueSyncMode::GpuTimelineWait,
+                        std::string(label) + ": Vulkan must use GpuTimelineWait");
+        }
 
         auto& svc = RenderService::Get();
         ok &= Check(svc.Init(), std::string(label) + ": RenderService::Init must succeed");

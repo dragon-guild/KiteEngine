@@ -133,6 +133,25 @@ namespace Kite::RHI {
         uint64_t TimestampFrequencyHz = 0;
     };
 
+    enum class RHICrossQueueSyncMode : uint8_t {
+        GpuTimelineWait = 0,
+        HostGuardedComputeToGraphicsHandoff = 1
+    };
+
+    inline constexpr const char* RHICrossQueueSyncModeToString(RHICrossQueueSyncMode mode) noexcept {
+        switch (mode) {
+            case RHICrossQueueSyncMode::GpuTimelineWait:                    return "GpuTimelineWait";
+            case RHICrossQueueSyncMode::HostGuardedComputeToGraphicsHandoff: return "HostGuardedComputeToGraphicsHandoff";
+            default:                                                        return "Unknown";
+        }
+    }
+
+    struct RHICrossQueueSyncTelemetry {
+        uint64_t HostGuardedHandoffWaits = 0;
+        uint64_t HostGuardedHandoffAlreadyComplete = 0;
+        uint64_t TotalHostWaitMicroseconds = 0;
+    };
+
     struct RHIDeviceDesc {
         RHIType PreferredBackend = RHIType::Direct3D12;
         bool EnableValidation = false;

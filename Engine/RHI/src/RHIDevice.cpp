@@ -9,6 +9,7 @@
 #include <Kite/Path.hpp>
 
 #include <cstring>
+#include <cstdlib>
 #include <algorithm>
 #include <chrono>
 #include <thread>
@@ -22,6 +23,9 @@
 #endif
 
 namespace Kite::RHI {
+    void EnableD3D12DREDIfRequested();
+    void LogD3D12DeviceRemovedDiagnostics(const nri::CoreInterface& core, nri::Device* device);
+
     static std::atomic<uint64_t> s_ValidationErrors{0};
     uint64_t GetRHIValidationErrorCount() noexcept { return s_ValidationErrors.load(); }
 
@@ -164,6 +168,8 @@ namespace Kite::RHI {
         }
 
         m_FirstError.reset();
+        m_CrossQueueSyncMode = RHICrossQueueSyncMode::GpuTimelineWait;
+        m_CrossQueueSyncTelemetry = {};
         SetState(RHIDeviceState::Uninitialized);
         m_Desc = desc;
         m_Adapters = EnumerateAdapters();
@@ -292,6 +298,7 @@ namespace Kite::RHI {
         }
         nri::DeviceCreationDesc creationDesc = {};
         if (backend == RHIType::Direct3D12) {
+            EnableD3D12DREDIfRequested();
             creationDesc.graphicsAPI = nri::GraphicsAPI::D3D12;
         } else if (backend == RHIType::Vulkan) {
             creationDesc.graphicsAPI = nri::GraphicsAPI::VK;
@@ -555,6 +562,24 @@ namespace Kite::RHI {
         m_Capabilities.SupportsPipelineCacheControl = modernBackend && desc.features.pipelineCacheControl;
         m_Capabilities.SupportsAsyncCompute = modernBackend && HasHardwareComputeQueue();
         m_Capabilities.SupportsAsyncCopy = modernBackend && HasHardwareCopyQueue();
+
+        // Resolve cross-queue synchronization policy.
+        // On D3D12 (observed on NVIDIA GeForce RTX 3070 driver 32.0.16.1088 without the Debug Layer),
+        // Graphics ExecuteCommandLists can synchronously return DXGI_ERROR_DEVICE_REMOVED (0x887A0005)
+        // when submitting a dependent command list against an unsignaled AsyncCompute timeline fence.
+        // Default D3D12 with a hardware AsyncCompute queue to HostGuardedComputeToGraphicsHandoff while
+        // keeping Vulkan on pure GpuTimelineWait. Allow explicit override via KITE_D3D12_CROSS_QUEUE_SYNC.
+        m_CrossQueueSyncMode = RHICrossQueueSyncMode::GpuTimelineWait;
+        if (m_Capabilities.ActiveBackend == RHIType::Direct3D12 && HasHardwareComputeQueue()) {
+            m_CrossQueueSyncMode = RHICrossQueueSyncMode::HostGuardedComputeToGraphicsHandoff;
+            if (const char* overrideMode = std::getenv("KITE_D3D12_CROSS_QUEUE_SYNC")) {
+                if (std::strcmp(overrideMode, "gpu") == 0) {
+                    m_CrossQueueSyncMode = RHICrossQueueSyncMode::GpuTimelineWait;
+                } else if (std::strcmp(overrideMode, "host") == 0) {
+                    m_CrossQueueSyncMode = RHICrossQueueSyncMode::HostGuardedComputeToGraphicsHandoff;
+                }
+            }
+        }
         m_Capabilities.SupportsInt64BufferAtomics = modernBackend && desc.shaderFeatures.atomicsBufferI64;
         m_Capabilities.SupportsInt64SharedAtomics = modernBackend && desc.shaderFeatures.atomicsSharedI64;
         const auto r64Support = modernBackend ? m_NRI.Core.GetFormatSupport(*m_Device, nri::Format::R64_UINT)
@@ -600,9 +625,10 @@ namespace Kite::RHI {
         KITE_CORE_INFO("  Placed Resource Primitives: {0}; Transient Aliasing: {1}",
             m_Capabilities.HasPlacedResourcePrimitives ? "AVAILABLE" : "UNSUPPORTED",
             m_Capabilities.SupportsTransientResourceAliasing ? "AVAILABLE" : "PROBE REQUIRED");
-        KITE_CORE_INFO("  Hardware Queues: Graphics=YES, AsyncCompute={0}, AsyncCopy={1}",
+        KITE_CORE_INFO("  Hardware Queues: Graphics=YES, AsyncCompute={0}, AsyncCopy={1}, CrossQueueSync={2}",
             m_Capabilities.SupportsAsyncCompute ? "HARDWARE" : "FALLBACK_GRAPHICS",
-            m_Capabilities.SupportsAsyncCopy ? "HARDWARE" : "FALLBACK_GRAPHICS");
+            m_Capabilities.SupportsAsyncCopy ? "HARDWARE" : "FALLBACK_GRAPHICS",
+            RHICrossQueueSyncModeToString(m_CrossQueueSyncMode));
         KITE_CORE_INFO("  Max Texture 2D: {0}x{0}", m_Capabilities.MaxTextureDimension2D);
         KITE_CORE_INFO("  Max Compute Group Invocations: {0}", m_Capabilities.MaxComputeWorkGroupInvocations);
         KITE_CORE_INFO("  Max Compute Shared Memory: {0} KB", m_Capabilities.MaxComputeSharedMemorySize / 1024);
@@ -662,6 +688,10 @@ namespace Kite::RHI {
                 KITE_CORE_ERROR("RHI DEVICE_LOST Breadcrumbs (op={0}, res={1}): {2}",
                                 operation, resource, summary);
             }
+        }
+        if (m_Initialized && result == nri::Result::DEVICE_LOST &&
+            GetBackend() == RHIType::Direct3D12 && m_Device && GetState() != RHIDeviceState::Lost) {
+            LogD3D12DeviceRemovedDiagnostics(m_NRI.Core, m_Device);
         }
         if (m_Initialized) {
             if (result == nri::Result::DEVICE_LOST) SetState(RHIDeviceState::Lost);

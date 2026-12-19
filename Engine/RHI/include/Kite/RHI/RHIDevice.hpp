@@ -130,6 +130,8 @@ namespace Kite::RHI {
         nri::Queue* GetCopyQueue() const { return m_CopyQueue ? m_CopyQueue : m_GraphicsQueue; }
         bool HasHardwareComputeQueue() const { return m_ComputeQueue && m_ComputeQueue != m_GraphicsQueue; }
         bool HasHardwareCopyQueue() const { return m_CopyQueue && m_CopyQueue != m_GraphicsQueue; }
+        RHICrossQueueSyncMode GetCrossQueueSyncMode() const { return m_CrossQueueSyncMode; }
+        const RHICrossQueueSyncTelemetry& GetCrossQueueSyncTelemetry() const { return m_CrossQueueSyncTelemetry; }
         KITE_API RHIQueueType ResolveQueueType(const nri::Queue* queue) const;
         const nri::CoreInterface& GetNRICore() const { return m_NRI.Core; }
         const nri::HelperInterface& GetNRIHelper() const { return m_NRI.Helper; }
@@ -169,6 +171,7 @@ namespace Kite::RHI {
         KITE_API void SetState(RHIDeviceState state);
         KITE_API bool TryInitNRI(RHIType backend, const RHIDeviceDesc& desc, const nri::AdapterDesc* adapterDesc);
         KITE_API void PopulateCapabilities();
+        bool PrepareCrossQueueSubmitHandoff(RHIQueueType qType, const nri::QueueSubmitDesc& desc);
 
     private:
         bool m_Initialized = false;
@@ -199,6 +202,8 @@ namespace Kite::RHI {
         };
         static constexpr size_t QueueIndex(RHIQueueType type) { return static_cast<size_t>(type); }
         QueueTimelineState m_QueueTimelines[3]{};
+        RHICrossQueueSyncMode m_CrossQueueSyncMode = RHICrossQueueSyncMode::GpuTimelineWait;
+        RHICrossQueueSyncTelemetry m_CrossQueueSyncTelemetry{};
         uint64_t m_QueueDrainCount = 0;
         std::vector<RHIRecordingLease> m_AmbiguousSubmissions;
         RHIDriverPipelineCache m_DriverPipelineCache;
