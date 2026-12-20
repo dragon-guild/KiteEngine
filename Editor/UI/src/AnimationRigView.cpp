@@ -834,7 +834,11 @@ namespace {
             if (!m_ViewportClickMoved && !io.KeyAlt && !m_CameraNavigating && imgSize.x > 1.0f && imgSize.y > 1.0f) {
                 const float nx = (io.MousePos.x - imgMin.x) / imgSize.x;
                 const float ny = (io.MousePos.y - imgMin.y) / imgSize.y;
-                PickAndSelectPreviewBoneAtNormalized(nx, ny);
+                const bool pickedCtrl = (m_Mode == AnimationStudioMode::RigGraph) &&
+                                        PickAndSelectPreviewControlAtNormalized(nx, ny);
+                if (!pickedCtrl) {
+                    PickAndSelectPreviewBoneAtNormalized(nx, ny);
+                }
             }
             m_ViewportClickDown = false;
             m_ViewportClickMoved = false;
@@ -843,10 +847,17 @@ namespace {
         if (viewportImageHovered && !hudHovered && !m_CameraNavigating && imgSize.x > 1.0f && imgSize.y > 1.0f) {
             const float nx = (io.MousePos.x - imgMin.x) / imgSize.x;
             const float ny = (io.MousePos.y - imgMin.y) / imgSize.y;
+            if (m_Mode == AnimationStudioMode::RigGraph) {
+                const ControlPickResult ctrlHover = PickPreviewControlAtNormalized(nx, ny);
+                m_HoveredRigControlName = ctrlHover.Hit ? ctrlHover.ControlName : std::string{};
+            } else {
+                m_HoveredRigControlName.clear();
+            }
             const BonePickResult hoverPick = PickPreviewBoneAtNormalized(nx, ny);
             m_HoveredBoneName = hoverPick.Hit ? hoverPick.BoneName : std::string{};
         } else {
             m_HoveredBoneName.clear();
+            m_HoveredRigControlName.clear();
         }
 
         // --- Bottom Transport Dock ---

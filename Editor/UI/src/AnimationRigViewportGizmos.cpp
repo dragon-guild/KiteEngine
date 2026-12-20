@@ -139,4 +139,120 @@ namespace {
         }
     }
 
+    bool AnimationStudioPanel::ProjectControlToNormalized(const std::string& controlName, glm::vec2& outNormXY) const {
+        if (!m_Skeleton || !m_CompiledPreviewRigGraph || controlName.empty()) return false;
+        const int32_t cIdx = m_CompiledPreviewRigGraph->FindControlIndex(controlName);
+        if (cIdx < 0) return false;
+
+        AnimationPose pose(m_Skeleton->GetBoneCount());
+        if (m_HasRigGraphEvaluatedPose && m_RigGraphEvaluatedPose.Transforms.size() == m_Skeleton->GetBoneCount()) {
+            pose = m_RigGraphEvaluatedPose;
+        } else {
+            pose.InitFromSkeletonBindPose(*m_Skeleton);
+        }
+        const glm::mat4 actorWorld = (m_PreviewScene && m_PreviewActor)
+            ? m_PreviewScene->GetWorldTransform(m_PreviewActor)
+            : glm::mat4(1.0f);
+        std::vector<glm::mat4> ctrlWorlds;
+        if (!RigGraphVM::ComputeControlWorldTransforms(*m_CompiledPreviewRigGraph, *m_Skeleton, pose,
+                                                       &m_PreviewRigControlState, actorWorld, ctrlWorlds) ||
+            static_cast<size_t>(cIdx) >= ctrlWorlds.size()) {
+            return false;
+        }
+
+        const float aspect = (m_PreviewHeight > 0)
+            ? (static_cast<float>(m_PreviewWidth) / static_cast<float>(m_PreviewHeight))
+            : 1.0f;
+        const PerspectiveCamera cam = BuildPreviewCamera(aspect, m_PreviewFocusCenter, m_PreviewFocusRadius);
+        const glm::vec3 wPos = glm::vec3(ctrlWorlds[static_cast<size_t>(cIdx)][3]);
+        const glm::vec4 clip = cam.GetViewProjectionMatrix() * glm::vec4(wPos, 1.0f);
+        if (clip.w <= 1e-5f) return false;
+        const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+        outNormXY = glm::vec2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+        return true;
+    }
+
+    ControlPickResult AnimationStudioPanel::PickPreviewControlAtNormalized(float normX, float normY, float pickRadiusPx) const {
+        ControlPickResult best;
+        if (!m_Skeleton || !m_CompiledPreviewRigGraph || m_PreviewWidth == 0 || m_PreviewHeight == 0) return best;
+        if (m_CompiledPreviewRigGraph->Controls.empty()) return best;
+
+        AnimationPose pose(m_Skeleton->GetBoneCount());
+        if (m_HasRigGraphEvaluatedPose && m_RigGraphEvaluatedPose.Transforms.size() == m_Skeleton->GetBoneCount()) {
+            pose = m_RigGraphEvaluatedPose;
+        } else {
+            pose.InitFromSkeletonBindPose(*m_Skeleton);
+        }
+        const glm::mat4 actorWorld = (m_PreviewScene && m_PreviewActor)
+            ? m_PreviewScene->GetWorldTransform(m_PreviewActor)
+            : glm::mat4(1.0f);
+        std::vector<glm::mat4> ctrlWorlds;
+        if (!RigGraphVM::ComputeControlWorldTransforms(*m_CompiledPreviewRigGraph, *m_Skeleton, pose,
+                                                       &m_PreviewRigControlState, actorWorld, ctrlWorlds)) {
+            return best;
+        }
+
+        const float widthF = static_cast<float>(m_PreviewWidth);
+        const float heightF = static_cast<float>(m_PreviewHeight);
+        const float aspect = widthF / std::max(1.0f, heightF);
+        const PerspectiveCamera cam = BuildPreviewCamera(aspect, m_PreviewFocusCenter, m_PreviewFocusRadius);
+        const glm::mat4 vp = cam.GetViewProjectionMatrix();
+        const glm::mat4 invVp = glm::inverse(vp);
+        const glm::vec2 clickPx(normX * widthF, normY * heightF);
+
+        // Compute world-space ray for sphere intersection alongside screen-space radius test.
+        const float ndcX = normX * 2.0f - 1.0f;
+        const float ndcY = 1.0f - normY * 2.0f;
+        glm::vec4 nearW = invVp * glm::vec4(ndcX, ndcY, 0.0f, 1.0f);
+        glm::vec4 farW  = invVp * glm::vec4(ndcX, ndcY, 1.0f, 1.0f);
+        glm::vec3 rayO(0.0f), rayD(0.0f, 0.0f, -1.0f);
+        if (std::abs(nearW.w) > 1e-6f && std::abs(farW.w) > 1e-6f) {
+            nearW /= nearW.w;
+            farW  /= farW.w;
+            rayO = glm::vec3(nearW);
+            const glm::vec3 dir = glm::vec3(farW - nearW);
+            const float len = glm::length(dir);
+            if (len > 1e-6f) rayD = dir / len;
+        }
+
+        const auto& ctrls = m_CompiledPreviewRigGraph->Controls;
+        for (size_t i = 0; i < ctrls.size() && i < ctrlWorlds.size(); ++i) {
+            const auto& c = ctrls[i];
+            if (!c.Visible) continue;
+            const glm::vec3 center = glm::vec3(ctrlWorlds[i][3]);
+            const glm::vec4 clip = vp * glm::vec4(center, 1.0f);
+            if (clip.w <= 1e-5f) continue;
+            const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+            const glm::vec2 sp((ndc.x * 0.5f + 0.5f) * widthF, (0.5f - ndc.y * 0.5f) * heightF);
+            const float distPx = glm::length(sp - clickPx);
+
+            // Ray-sphere test against ShapeScale
+            const glm::vec3 oc = rayO - center;
+            const float b = glm::dot(oc, rayD);
+            const float r = std::max(0.03f, c.ShapeScale);
+            const float disc = b * b - (glm::dot(oc, oc) - r * r);
+            const bool sphereHit = (disc >= 0.0f && (-b + std::sqrt(std::max(0.0f, disc))) > 0.0f);
+
+            if (!sphereHit && distPx > pickRadiusPx) continue;
+            const float depth = clip.w;
+            if (!best.Hit || depth < best.Depth - 1e-3f || (std::abs(depth - best.Depth) <= 1e-3f && distPx < best.DistancePx)) {
+                best.Hit = true;
+                best.ControlName = c.Name;
+                best.ControlIndex = static_cast<int>(i);
+                best.DistancePx = distPx;
+                best.Depth = depth;
+            }
+        }
+        return best;
+    }
+
+    bool AnimationStudioPanel::PickAndSelectPreviewControlAtNormalized(float normX, float normY, float pickRadiusPx) {
+        const ControlPickResult pick = PickPreviewControlAtNormalized(normX, normY, pickRadiusPx);
+        if (!pick.Hit) return false;
+        m_SelectedRigControlName = pick.ControlName;
+        m_SelectedRigNullName.clear();
+        m_SelectedRigNodeIdx = -1;
+        return true;
+    }
+
 } // namespace Kite

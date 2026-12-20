@@ -98,6 +98,14 @@ namespace Kite {
         float ScreenDistancePx = 0.0f;
     };
 
+    struct ControlPickResult {
+        bool Hit = false;
+        std::string ControlName;
+        int ControlIndex = -1;
+        float DistancePx = 0.0f;
+        float Depth = 0.0f;
+    };
+
     enum class ControllerAuthoringTab : uint8_t {
         Inspector = 0,
         Parameters = 1,
@@ -234,6 +242,9 @@ namespace Kite {
                                         std::string* outError = nullptr);
         void AppendRigGraphConstraintGizmos(std::vector<RenderDebugLine>& outLines) const;
         void AppendRigControlShapeGizmos(std::vector<RenderDebugLine>& outLines) const;
+        bool ProjectControlToNormalized(const std::string& controlName, glm::vec2& outNormXY) const;
+        ControlPickResult PickPreviewControlAtNormalized(float normX, float normY, float pickRadiusPx = 18.0f) const;
+        bool PickAndSelectPreviewControlAtNormalized(float normX, float normY, float pickRadiusPx = 18.0f);
 
         bool SaveActiveDocument(std::string* outError = nullptr);
         bool SaveAllDocuments(std::string* outError = nullptr);
