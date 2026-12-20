@@ -15,6 +15,8 @@ public:
     float CrouchSpeed = 3.0f;
     float TurnSpeed = 12.0f;
     float MouseSensitivity = 0.18f;
+    bool InvertMouseX = false;
+    bool InvertMouseY = false;
     float MeshForwardYawOffsetDeg = 0.0f;
 
     static void RegisterFields(Kite::ScriptFieldRegistry& reg);
@@ -24,8 +26,10 @@ public:
 
 private:
     bool m_IsCrouching = false;
+    bool m_FootIKUserEnabled = true;
     bool m_AnimPaused = false;
     float m_PlaybackSpeed = 1.0f;
     float m_ShowcaseTime = 0.0f;
     glm::vec3 m_DesiredFaceDir{ 0.0f, 0.0f, -1.0f };
+    glm::vec2 m_LastBlendParam{ 0.0f, 3.0f };
 };

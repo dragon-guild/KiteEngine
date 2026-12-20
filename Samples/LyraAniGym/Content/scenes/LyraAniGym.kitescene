@@ -174,7 +174,7 @@ Entities:
       Foot_1_MaxSlopeRadians: 0.785398
       Foot_1_Weight: 1.000000
     LookAtIKComponent:
-      Enabled: true
+      Enabled: false
       ConfigEnabled: true
       MasterWeight: 0.850000
       SmoothSpeed: 10.000000
@@ -196,7 +196,7 @@ Entities:
       Bone2_MaxYawRadians: 1.150000
       Bone2_MaxPitchRadians: 0.650000
     LocomotionWarpingComponent:
-      Enabled: true
+      Enabled: false
       ConfigEnabled: true
       PelvisBoneName: pelvis
       SpineRootBoneName: spine_01
@@ -204,7 +204,7 @@ Entities:
       MinStrideScale: 0.350000
       MaxStrideScale: 2.000000
       StrideWeight: 0.750000
-      OrientationWeight: 0.650000
+      OrientationWeight: 0.000000
       MaxOrientationWarpRadians: 0.785398
       SpineCounterRotationRatio: 0.750000
       HipHeightCompensationScale: 0.150000

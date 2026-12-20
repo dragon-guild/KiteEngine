@@ -20,15 +20,19 @@ void LyraControlScript::RegisterFields(Kite::ScriptFieldRegistry& reg) {
     reg.AddField("CrouchSpeed", &LyraControlScript::CrouchSpeed, 0.5f, 6.0f, "Crouch walk speed (m/s) matching Lyra Crouch clips (~3.0)");
     reg.AddField("TurnSpeed", &LyraControlScript::TurnSpeed, 1.0f, 30.0f, "Facing slerp rate (1/s)");
     reg.AddField("MouseSensitivity", &LyraControlScript::MouseSensitivity, 0.02f, 2.0f, "Right-mouse camera orbit sensitivity");
+    reg.AddField("InvertMouseX", &LyraControlScript::InvertMouseX, "Invert horizontal mouse look");
+    reg.AddField("InvertMouseY", &LyraControlScript::InvertMouseY, "Invert vertical mouse look");
     reg.AddField("MeshForwardYawOffsetDeg", &LyraControlScript::MeshForwardYawOffsetDeg, -180.0f, 180.0f, "Extra yaw offset for skeletal rest pose forward axis");
 }
 
 void LyraControlScript::OnCreate() {
     m_IsCrouching = false;
+    m_FootIKUserEnabled = true;
     m_AnimPaused = false;
     m_PlaybackSpeed = 1.0f;
     m_ShowcaseTime = 0.0f;
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
+    m_LastBlendParam = glm::vec2(0.0f, WalkSpeed);
 
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
@@ -48,7 +52,7 @@ void LyraControlScript::OnCreate() {
         anim.SetBool("IsCrouching", false);
     }
 
-    KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, RMB/Q/E camera, Tab strafe, P showcase, F1 FootIK, F2 Warping, F3 LookAtIK, O/-/=/0 speed");
+    KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, P showcase, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), O/-/=/0 speed");
 }
 
 void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
@@ -67,77 +71,88 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     }
     auto& pawn = GetComponent<Kite::PawnControlInputComponent>();
 
+    const bool gameplayBlocked = Kite::Input::IsGameplayInputBlocked();
+
     // Mode & feature toggles
-    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::P)) {
+    if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::P)) {
         AutoShowcase = !AutoShowcase;
         m_ShowcaseTime = 0.0f;
         KITE_INFO("LyraControlScript: AutoShowcase = {}", AutoShowcase ? "ON" : "OFF");
     }
-    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::Tab)) {
+    if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::Tab)) {
         StrafeMode = !StrafeMode;
         KITE_INFO("LyraControlScript: StrafeMode = {}", StrafeMode ? "ON (Lyra TPS)" : "OFF (Orient-to-Move)");
     }
-    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::C) || Kite::Input::IsKeyJustPressed(Kite::KeyCode::LeftControl)) {
+    if (!gameplayBlocked && (Kite::Input::IsKeyJustPressed(Kite::KeyCode::C) || Kite::Input::IsKeyJustPressed(Kite::KeyCode::LeftControl))) {
         m_IsCrouching = !m_IsCrouching;
         KITE_INFO("LyraControlScript: Crouch = {}", m_IsCrouching ? "ON" : "OFF");
     }
-    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::F1) && HasComponent<Kite::FootIKComponent>()) {
-        auto& ik = GetComponent<Kite::FootIKComponent>();
-        ik.Enabled = !ik.Enabled;
-        KITE_INFO("LyraControlScript: FootIK = {}", ik.Enabled ? "ON" : "OFF");
+    if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::F1) && HasComponent<Kite::FootIKComponent>()) {
+        m_FootIKUserEnabled = !m_FootIKUserEnabled;
+        KITE_INFO("LyraControlScript: FootIK = {}", m_FootIKUserEnabled ? "ON" : "OFF");
     }
-    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::F2) && HasComponent<Kite::LocomotionWarpingComponent>()) {
+    if (HasComponent<Kite::FootIKComponent>()) {
+        GetComponent<Kite::FootIKComponent>().Enabled = m_FootIKUserEnabled && ccc.IsGrounded;
+    }
+    if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::F2) && HasComponent<Kite::LocomotionWarpingComponent>()) {
         auto& lw = GetComponent<Kite::LocomotionWarpingComponent>();
         lw.Enabled = !lw.Enabled;
         KITE_INFO("LyraControlScript: LocomotionWarping = {}", lw.Enabled ? "ON" : "OFF");
     }
-    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::F3) && HasComponent<Kite::LookAtIKComponent>()) {
+    if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::F3) && HasComponent<Kite::LookAtIKComponent>()) {
         auto& lk = GetComponent<Kite::LookAtIKComponent>();
         lk.Enabled = !lk.Enabled;
         KITE_INFO("LyraControlScript: LookAtIK = {}", lk.Enabled ? "ON" : "OFF");
     }
 
     // Playback speed controls
-    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::O)) {
+    if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::O)) {
         m_AnimPaused = !m_AnimPaused;
         KITE_INFO("LyraControlScript: Animation {}", m_AnimPaused ? "PAUSED" : "RESUMED");
     }
-    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::Minus)) {
+    if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::Minus)) {
         m_PlaybackSpeed = std::clamp(m_PlaybackSpeed - 0.15f, 0.1f, 3.0f);
         KITE_INFO("LyraControlScript: PlaybackSpeed = {:.2f}x", m_PlaybackSpeed);
     }
-    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::Equal)) {
+    if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::Equal)) {
         m_PlaybackSpeed = std::clamp(m_PlaybackSpeed + 0.15f, 0.1f, 3.0f);
         KITE_INFO("LyraControlScript: PlaybackSpeed = {:.2f}x", m_PlaybackSpeed);
     }
-    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D0)) {
+    if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::D0)) {
         m_PlaybackSpeed = 1.0f;
         KITE_INFO("LyraControlScript: PlaybackSpeed reset to 1.00x");
     }
 
-    // Camera orbit via Right Mouse drag or Q/E
-    if (Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight)) {
+    // Camera orbit via locked cursor (Click for Mouse Control), Right Mouse drag, or Q/E
+    const bool allowMouseLook = !gameplayBlocked &&
+        ((Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) ||
+         Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight));
+    if (allowMouseLook) {
         const auto delta = Kite::Input::GetMouseDelta();
-        pawn.ControlEulerDeg.y -= delta.first * MouseSensitivity;
-        pawn.ControlEulerDeg.x = std::clamp(pawn.ControlEulerDeg.x - delta.second * MouseSensitivity, -55.0f, 25.0f);
+        const float signX = InvertMouseX ? -1.0f : 1.0f;
+        const float signY = InvertMouseY ? -1.0f : 1.0f;
+        pawn.ControlEulerDeg.y -= delta.first * MouseSensitivity * signX;
+        pawn.ControlEulerDeg.x = std::clamp(pawn.ControlEulerDeg.x - delta.second * MouseSensitivity * signY, -55.0f, 25.0f);
     }
-    if (Kite::Input::IsKeyPressed(Kite::KeyCode::Q)) {
+    if (!gameplayBlocked && Kite::Input::IsKeyPressed(Kite::KeyCode::Q)) {
         pawn.ControlEulerDeg.y += 90.0f * dt;
     }
-    if (Kite::Input::IsKeyPressed(Kite::KeyCode::E)) {
+    if (!gameplayBlocked && Kite::Input::IsKeyPressed(Kite::KeyCode::E)) {
         pawn.ControlEulerDeg.y -= 90.0f * dt;
     }
 
     // Manual movement input
     float forwardInput = 0.0f;
     float rightInput = 0.0f;
-    if (Kite::Input::IsKeyPressed(Kite::KeyCode::W) || Kite::Input::IsKeyPressed(Kite::KeyCode::Up)) forwardInput += 1.0f;
-    if (Kite::Input::IsKeyPressed(Kite::KeyCode::S) || Kite::Input::IsKeyPressed(Kite::KeyCode::Down)) forwardInput -= 1.0f;
-    if (Kite::Input::IsKeyPressed(Kite::KeyCode::D) || Kite::Input::IsKeyPressed(Kite::KeyCode::Right)) rightInput += 1.0f;
-    if (Kite::Input::IsKeyPressed(Kite::KeyCode::A) || Kite::Input::IsKeyPressed(Kite::KeyCode::Left)) rightInput -= 1.0f;
+    if (!gameplayBlocked) {
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::W) || Kite::Input::IsKeyPressed(Kite::KeyCode::Up)) forwardInput += 1.0f;
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::S) || Kite::Input::IsKeyPressed(Kite::KeyCode::Down)) forwardInput -= 1.0f;
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::D) || Kite::Input::IsKeyPressed(Kite::KeyCode::Right)) rightInput += 1.0f;
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::A) || Kite::Input::IsKeyPressed(Kite::KeyCode::Left)) rightInput -= 1.0f;
+    }
 
-    const bool sprintInput = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftShift) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightShift);
-    const bool jumpPressed = Kite::Input::IsKeyJustPressed(Kite::KeyCode::Space);
+    const bool sprintInput = !gameplayBlocked && (Kite::Input::IsKeyPressed(Kite::KeyCode::LeftShift) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightShift));
+    const bool jumpPressed = !gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::Space);
     const bool hasManualInput = (std::abs(forwardInput) > 0.01f) || (std::abs(rightInput) > 0.01f) || jumpPressed;
 
     if (hasManualInput && AutoShowcase) {
@@ -202,40 +217,70 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     ccc.WalkSpeed = activeCrouch ? CrouchSpeed : WalkSpeed;
     ccc.RunSpeed = activeCrouch ? CrouchSpeed : JogSpeed;
 
+    // Compute world-space wish direction once (shared by facing and BlendSpace2D)
+    const glm::vec3 wishWorld = camRight * moveAxis.x + (-camViewForward) * moveAxis.y;
+    const float wishLen = glm::length(wishWorld);
+
     // Facing rotation: Strafe Lock faces camera forward; Orient-to-Move faces movement direction
     glm::vec3 targetFaceDir = m_DesiredFaceDir;
     if (StrafeMode) {
         targetFaceDir = camViewForward;
-    } else {
-        const glm::vec3 wishWorld = camRight * moveAxis.x + (-camViewForward) * moveAxis.y;
-        if (glm::length(wishWorld) > 0.05f) {
-            targetFaceDir = glm::normalize(wishWorld);
+        if (wishLen > 0.05f) {
+            const glm::vec3 wishDir = wishWorld / wishLen;
+            const float wishFwd = glm::dot(wishDir, camViewForward);
+            const float wishRight = glm::dot(wishDir, camRight);
+            // Lyra combat clips pair forward-striding (Fwd + Right) and backward-striding (Bwd + Left).
+            // For the two cross-stride diagonals (W+A and S+D), bank facing +45 deg into the stride axis
+            // so the legs drive pure Fwd (W+A) or pure Bwd (S+D) with zero opposite-cycle tangling.
+            if (wishFwd > 0.15f && wishRight < -0.15f) {
+                targetFaceDir = wishDir;       // W+A: face Forward-Left, play clean Fwd
+            } else if (wishFwd < -0.15f && wishRight > 0.15f) {
+                targetFaceDir = -wishDir;      // S+D: back toward Backward-Right, play clean Bwd
+            }
         }
+    } else if (wishLen > 0.05f) {
+        targetFaceDir = wishWorld / wishLen;
     }
+    glm::quat targetRot = tc.Rotation;
     if (glm::length(targetFaceDir) > 1e-4f) {
         m_DesiredFaceDir = glm::normalize(targetFaceDir);
         const float targetYaw = std::atan2(m_DesiredFaceDir.x, m_DesiredFaceDir.z) + glm::radians(MeshForwardYawOffsetDeg);
-        const glm::quat targetRot = glm::angleAxis(targetYaw, glm::vec3(0.0f, 1.0f, 0.0f));
+        targetRot = glm::angleAxis(targetYaw, glm::vec3(0.0f, 1.0f, 0.0f));
         const float alpha = 1.0f - std::exp(-TurnSpeed * dt);
         tc.Rotation = glm::normalize(glm::slerp(tc.Rotation, targetRot, std::clamp(alpha, 0.0f, 1.0f)));
     }
 
-    // Project horizontal velocity into character local basis (+Z forward, -X right in right-handed Y-up)
+    // Project movement into target character local basis (+Z forward, -X right in right-handed Y-up)
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         anim.Playing = !m_AnimPaused;
         anim.PlaybackSpeed = m_PlaybackSpeed;
 
-        const glm::quat basisRot = glm::angleAxis(glm::radians(-MeshForwardYawOffsetDeg), glm::vec3(0.0f, 1.0f, 0.0f)) * tc.Rotation;
-        const glm::vec3 charForward = basisRot * glm::vec3(0.0f, 0.0f, 1.0f);
-        const glm::vec3 charRight = basisRot * glm::vec3(-1.0f, 0.0f, 0.0f);
+        const glm::quat targetBasisRot = glm::angleAxis(glm::radians(-MeshForwardYawOffsetDeg), glm::vec3(0.0f, 1.0f, 0.0f)) * targetRot;
+        const glm::vec3 charForward = targetBasisRot * glm::vec3(0.0f, 0.0f, 1.0f);
+        const glm::vec3 charRight = targetBasisRot * glm::vec3(-1.0f, 0.0f, 0.0f);
         const glm::vec3 horizVel(ccc.Velocity.x, 0.0f, ccc.Velocity.z);
 
-        const float forwardSpeed = glm::dot(horizVel, charForward);
-        const float strafeSpeed = glm::dot(horizVel, charRight);
+        const float targetSpeed = activeCrouch ? CrouchSpeed : (pawn.SprintHeld ? JogSpeed : WalkSpeed);
+        const float minBlendRadius = activeCrouch ? CrouchSpeed : WalkSpeed;
+        const float maxBlendRadius = activeCrouch ? CrouchSpeed : JogSpeed;
+        const glm::vec3 animVel = (wishLen > 0.05f) ? (wishWorld * targetSpeed) : horizVel;
 
-        anim.SetFloat("ForwardSpeed", forwardSpeed);
-        anim.SetFloat("StrafeSpeed", strafeSpeed);
+        glm::vec2 blendParam(glm::dot(animVel, charRight), glm::dot(animVel, charForward));
+        const float len = glm::length(blendParam);
+        if (len > 0.05f) {
+            const float desiredSpeed = std::clamp(len, minBlendRadius, maxBlendRadius);
+            const float l1Norm = std::abs(blendParam.x) + std::abs(blendParam.y);
+            if (l1Norm > 1e-5f) {
+                blendParam *= (desiredSpeed / l1Norm);
+            }
+            m_LastBlendParam = blendParam;
+        } else {
+            blendParam = m_LastBlendParam;
+        }
+
+        anim.SetFloat("StrafeSpeed", blendParam.x);
+        anim.SetFloat("ForwardSpeed", blendParam.y);
         anim.SetFloat("Speed", glm::length(horizVel));
         anim.SetBool("IsCrouching", activeCrouch);
     }

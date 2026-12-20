@@ -123,7 +123,9 @@ namespace Kite {
                 const float cosSlope = std::clamp(glm::dot(unitNormal, glm::vec3(0.0f, 1.0f, 0.0f)), -1.0f, 1.0f);
                 const float slopeAngle = std::acos(cosSlope);
                 sample.Walkable = (slopeAngle <= chain.MaxSlopeRadians);
-                sample.FootTargetWorldY = sample.ContactWorldPoint.y + chain.FootSoleHeight;
+                const float actorRootWorldY = entityWorldMatrix[3].y;
+                const float animFootLift = std::max(0.0f, (ankleWorld.y - actorRootWorldY) - chain.FootSoleHeight);
+                sample.FootTargetWorldY = sample.ContactWorldPoint.y + chain.FootSoleHeight + animFootLift;
                 sample.RequiredVerticalShift = sample.FootTargetWorldY - ankleWorld.y;
 
                 if (sample.Walkable) {
