@@ -208,6 +208,12 @@ namespace Kite {
         const RigControlStateBuffer& PreviewRigControlState() const noexcept { return m_PreviewRigControlState; }
         bool UpdateRigGraphPreviewPose();
         bool AddRigGraphNode(const RigGraphNodeDefinition& node, std::string* outError = nullptr);
+        bool RemoveRigGraphNode(const std::string& nodeId, bool backward = false, std::string* outError = nullptr);
+        bool ConnectRigGraphNodes(const std::string& fromNodeId, const std::string& toNodeId, bool backward = false, std::string* outError = nullptr);
+        bool DisconnectRigGraphInput(const std::string& toNodeId, const std::string& fromNodeId, bool backward = false);
+        NodeCanvasModel BuildRigGraphCanvasModel() const;
+        NodeCanvasWidget& RigGraphCanvas() noexcept { return m_RigGraphCanvas; }
+        const NodeCanvasWidget& RigGraphCanvas() const noexcept { return m_RigGraphCanvas; }
         bool AddRigControl(const RigControlDefinition& ctrl, std::string* outError = nullptr);
         bool CreateRigControlFromBone(const std::string& boneName, std::string* outError = nullptr);
         bool RemoveRigControl(const std::string& name, std::string* outError = nullptr);
@@ -661,6 +667,8 @@ namespace Kite {
         std::string m_SelectedRigNullName;
         int m_ActiveRigSolveTab = 0; // 0 = Forward Solve, 1 = Backward Solve
         std::string m_RigHierarchyFilter;
+        NodeCanvasWidget m_RigGraphCanvas;
+        std::string m_RigGraphErrorNodeId;
         std::shared_ptr<const AnimationClip> m_CompiledPreviewClip;
         std::shared_ptr<const CompiledControllerProgram> m_ClipPreviewProgram;
         std::shared_ptr<Animator> m_ClipPreviewAnimator;

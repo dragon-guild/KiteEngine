@@ -18,7 +18,7 @@
 
 - [x] **M57-B0.1 (`C57-05`)** — Add pure-CPU `RigGraphEditorDocument` (bounded Undo/Redo + coalesced transactions) and live `UpdateRigGraphPreviewPose()` bridge in `AnimationStudioPanel`.
 - [x] **M57-B0.2 (`C57-06`)** — Implement `AnimationRigHierarchyView.cpp` (Bones / Controls / Null Spaces tree, search, *+ Control from Bone*, *+ Null*, *Mirror L/R*, Delete).
-- [ ] **M57-B1.1 (`C57-07`)** — Implement `AnimationRigGraphCanvas.cpp` using `NodeCanvasWidget` with typed colored pins, Forward/Backward Solve tabs, wire connect/disconnect, cycle rejection, and wire-drop create popup.
+- [x] **M57-B1.1 (`C57-07`)** — Implement `AnimationRigGraphCanvas.cpp` using `NodeCanvasWidget` with typed colored pins, Forward/Backward Solve tabs, wire connect/disconnect, cycle rejection, and wire-drop create popup.
 - [ ] **M57-B1.2 (`C57-08`)** — Implement full opcode & control property inspectors (incl. live test sliders), compile error node badges, and `KiteM57ControlRigUITests` (Wave 2 UI model checks).
 
 ## Wave 3 — Interactive 3D Viewport Control Gizmos & Pose Tools (`M57-C0.1`..`M57-C1.2`)
