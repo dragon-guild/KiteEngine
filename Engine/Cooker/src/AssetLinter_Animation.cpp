@@ -562,13 +562,21 @@ void ValidateM38AnimationAssets(const CookSnapshot& snapshot,
                 }
             }
         } else if (kind == AssetKind::AnimationRigGraph) {
-            // A007 (Error) & A008 (Warning): Validate RigGraph DAG compilation, bones, op cap, and 512-node soft warning.
+            // A007 (Error), A008 (Warning), A009 (Error: Controls/Limits/Hierarchy), A010 (Warning: Fwd/Bwd coverage).
             RigGraphDefinition rgDef;
             std::string rgErr;
             if (!AnimationAssetCodec::LoadRigGraph(PathToUtf8(file.AbsolutePath), rgDef, &rgErr)) {
+                const bool isControlErr =
+                    rgErr.find("control") != std::string::npos ||
+                    rgErr.find("Control") != std::string::npos ||
+                    rgErr.find("MinTranslation") != std::string::npos ||
+                    rgErr.find("MinRotationDeg") != std::string::npos ||
+                    rgErr.find("MinScale") != std::string::npos ||
+                    rgErr.find("MinScalar") != std::string::npos ||
+                    rgErr.find("Cyclic parent hierarchy") != std::string::npos;
                 outDiagnostics.push_back(CookGraphDiagnostic{
-                    CookGraphDiagnosticSeverity::Error, "A007",
-                    file.RelativePath, "AnimationRigGraph", file.RelativePath,
+                    CookGraphDiagnosticSeverity::Error, isControlErr ? "A009" : "A007",
+                    file.RelativePath, isControlErr ? "AnimationRigGraph.Controls" : "AnimationRigGraph", file.RelativePath,
                     rgErr.empty() ? "Invalid AnimationRigGraph definition" : rgErr,
                     prov
                 });
@@ -576,11 +584,10 @@ void ValidateM38AnimationAssets(const CookSnapshot& snapshot,
             }
             std::vector<std::string> rgValErrs;
             if (!rgDef.Validate(&rgValErrs)) {
+                const std::string msg = rgValErrs.empty() ? "AnimationRigGraph validation failed" : rgValErrs.front();
                 outDiagnostics.push_back(CookGraphDiagnostic{
                     CookGraphDiagnosticSeverity::Error, "A007",
-                    file.RelativePath, "AnimationRigGraph", file.RelativePath,
-                    rgValErrs.empty() ? "AnimationRigGraph validation failed" : rgValErrs.front(),
-                    prov
+                    file.RelativePath, "AnimationRigGraph", file.RelativePath, msg, prov
                 });
             }
             const auto rig = loadSkelFromFile(ResolveSnapshotFile(snapshot, rgDef.SkeletonRef, dirRel));
@@ -592,6 +599,39 @@ void ValidateM38AnimationAssets(const CookSnapshot& snapshot,
                     prov
                 });
             } else {
+                // A009: Explicit Control parent / limit integrity checks.
+                std::unordered_set<std::string> ctrlNames, nullNames;
+                for (const auto& c : rgDef.Controls) ctrlNames.insert(c.Name);
+                for (const auto& n : rgDef.Nulls) nullNames.insert(n.Name);
+                for (const auto& c : rgDef.Controls) {
+                    if (!c.ParentName.empty()) {
+                        bool missingParent = false;
+                        if (c.ParentSpace == RigSpaceType::ParentBone && rig->FindBoneIndex(c.ParentName) < 0) missingParent = true;
+                        else if (c.ParentSpace == RigSpaceType::ParentControl && !ctrlNames.contains(c.ParentName)) missingParent = true;
+                        else if (c.ParentSpace == RigSpaceType::NullAnchor && !nullNames.contains(c.ParentName)) missingParent = true;
+                        if (missingParent) {
+                            outDiagnostics.push_back(CookGraphDiagnostic{
+                                CookGraphDiagnosticSeverity::Error, "A009",
+                                file.RelativePath, "AnimationRigGraph.Controls", c.Name,
+                                "RigControl '" + c.Name + "' references missing parent '" + c.ParentName + "'",
+                                prov
+                            });
+                        }
+                    }
+                    const auto& lim = c.Limits;
+                    if ((lim.ClampTranslation && (lim.MinTranslation.x > lim.MaxTranslation.x || lim.MinTranslation.y > lim.MaxTranslation.y || lim.MinTranslation.z > lim.MaxTranslation.z)) ||
+                        (lim.ClampRotationEulerDeg && (lim.MinRotationDeg.x > lim.MaxRotationDeg.x || lim.MinRotationDeg.y > lim.MaxRotationDeg.y || lim.MinRotationDeg.z > lim.MaxRotationDeg.z)) ||
+                        (lim.ClampScale && (lim.MinScale.x > lim.MaxScale.x || lim.MinScale.y > lim.MaxScale.y || lim.MinScale.z > lim.MaxScale.z)) ||
+                        (lim.ClampScalar && lim.MinScalar > lim.MaxScalar)) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "A009",
+                            file.RelativePath, "AnimationRigGraph.Controls.Limits", c.Name,
+                            "RigControl '" + c.Name + "' has inverted limits (Min > Max)",
+                            prov
+                        });
+                    }
+                }
+
                 const std::string rigSig = SkeletonDefinition::ComputeSignature(rig->GetBones());
                 if (!rgDef.CompatibilitySignature.empty() && rgDef.CompatibilitySignature != rigSig) {
                     outDiagnostics.push_back(CookGraphDiagnostic{
@@ -608,6 +648,25 @@ void ValidateM38AnimationAssets(const CookSnapshot& snapshot,
                         CookGraphDiagnosticSeverity::Error, "A007",
                         file.RelativePath, "AnimationRigGraph.Nodes", rgDef.Name,
                         "AnimationRigGraph compile error: " + (compErr.empty() ? "invalid graph" : compErr),
+                        prov
+                    });
+                }
+            }
+            // A010 (Warning): ForwardSolve vs BackwardSolve control coverage mismatch when BackwardNodes is present.
+            if (!rgDef.BackwardNodes.empty()) {
+                std::unordered_set<std::string> fwdCtrls, bwdCtrls;
+                for (const auto& n : rgDef.Nodes) {
+                    if (!n.ControlName.empty()) fwdCtrls.insert(n.ControlName);
+                }
+                for (const auto& n : rgDef.BackwardNodes) {
+                    if (!n.ControlName.empty()) bwdCtrls.insert(n.ControlName);
+                }
+                if (fwdCtrls != bwdCtrls) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Warning, "A010",
+                        file.RelativePath, "AnimationRigGraph.BackwardNodes", rgDef.Name,
+                        "BackwardSolve control coverage (" + std::to_string(bwdCtrls.size()) +
+                            ") does not match ForwardSolve controls (" + std::to_string(fwdCtrls.size()) + ")",
                         prov
                     });
                 }

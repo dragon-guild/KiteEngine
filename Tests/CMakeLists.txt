@@ -3481,6 +3481,23 @@ if(KITE_BUILD_EDITOR AND TARGET KiteEditorUI)
     set_tests_properties(KiteM57ControlRigUITests PROPERTIES LABELS "m57;editor-ui;controlrig;cpu" TIMEOUT 120)
 endif()
 
+add_executable(KiteM57ControlRigBakingAndLinterTests
+    src/Test_M57ControlRigBakingAndLinter.cpp
+)
+target_link_libraries(KiteM57ControlRigBakingAndLinterTests PRIVATE Kite::Engine Kite::Cooker)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM57ControlRigBakingAndLinterTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM57ControlRigBakingAndLinterTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM57ControlRigBakingAndLinterTests
+    COMMAND KiteM57ControlRigBakingAndLinterTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM57ControlRigBakingAndLinterTests PROPERTIES LABELS "m57;animation;controlrig;cooker;linter;cpu" TIMEOUT 180)
+
 add_executable(KiteGeometrySurfaceSteadyStateTests
     src/Test_GeometrySurfaceSteadyState.cpp
 )

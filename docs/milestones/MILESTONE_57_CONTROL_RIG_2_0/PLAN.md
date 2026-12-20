@@ -1,6 +1,6 @@
 # Milestone 57 — Control Rig 2.0 Plan
 
-- **Status:** In Progress (`0/16` checkpoints — Waves 1–4, Phase `86.0`–`86.3`).
+- **Status:** Completed & Verified (`16/16` checkpoints — Waves 1–4, Phase `86.0`–`86.3`; [Scorecard](../../reviews/M57_CONTROL_RIG_SCORECARD.md) · [Closure Report](../../reviews/M57_CLOSURE_REPORT.md)).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches (`M57-A0`..`M57-D1`) / 16 Atomic Checkpoints (`M57-A0.1`..`M57-D1.2`)**.
 - **Watchdog Governance:** Wrap every multi-second build/test command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds & pure-CPU CTest (`-L cpu -j 8`).
@@ -33,7 +33,7 @@
 - [x] **M57-D0.1 (`C57-13`)** — Add pure-CPU `RigGraphSequence` (`RigControlTrack` keyframes + Linear/Stepped/CubicSpline evaluation) and timeline Auto-Key workflow in `AnimationStudioPanel`.
 - [x] **M57-D0.2 (`C57-14`)** — Implement `RigGraphBackwardSolver::SolveFromClip()` (`AnimationClip` → `RigGraphSequence`) and `ImportClipToControlRig()` UI action.
 - [x] **M57-D1.1 (`C57-15`)** — Implement `RigGraphClipBaker::BakeToClip()` (`ForwardSolve` → `AnimationClipDefinition` with linear key reduction) and `BakeRigSequenceToClip()` UI action.
-- [ ] **M57-D1.2 (`C57-16`)** — Add `AssetLinter` rules **`A009`–`A010`**, `KiteM57ControlRigBakingAndLinterTests` (end-to-end round-trip, linter, 500-actor Release crowd regression), run Debug/Release verification + `check_architecture.py`, and publish `M57_CONTROL_RIG_SCORECARD.md` & `M57_CLOSURE_REPORT.md`.
+- [x] **M57-D1.2 (`C57-16`)** — Add `AssetLinter` rules **`A009`–`A010`**, `KiteM57ControlRigBakingAndLinterTests` (end-to-end round-trip, linter, 500-actor Release crowd regression), run Debug/Release verification + `check_architecture.py`, and publish `M57_CONTROL_RIG_SCORECARD.md` & `M57_CLOSURE_REPORT.md`.
 
 ---
 
@@ -41,8 +41,8 @@
 
 | Gate | Command / Evidence | Status |
 |---|---|---|
-| Build & CPU CTest (`Debug`) | `KiteM55*` + `KiteM57*` under `run_with_watchdog.py` | Pending |
-| Build & CPU CTest (`Release`) | `KiteM55*` + `KiteM57*` under `run_with_watchdog.py` | Pending |
-| `500`-Actor Crowd Benchmark (`Release`) | `KiteM57ControlRigBakingAndLinterTests.exe --actors 500 --frames 30` (`< 2.0 ms/frame`) | Pending |
-| Architecture Check | `python scripts/check_architecture.py --root .` (`0` violations) | Pending |
+| Build & CPU CTest (`Debug`) | `KiteM55*` + `KiteM57*` under `run_with_watchdog.py` (`8/8`, `3.23 sec` real) | PASS |
+| Build & CPU CTest (`Release`) | `KiteM55*` + `KiteM57*` under `run_with_watchdog.py` (`8/8`, `0.69 sec` real) | PASS |
+| `500`-Actor Crowd Benchmark (`Release`) | `KiteM57ControlRigBakingAndLinterTests.exe --actors 500 --frames 30` (`0.574403 ms/frame < 2.0 ms/frame`) | PASS |
+| Architecture Check | `python scripts/check_architecture.py --root .` (`1506` files, `37` CMake files, `0` violations) | PASS |
 | Interactive Desktop GUI Walkthrough | Live mouse/keyboard inspection in `KiteEditor` window | `NOT RUN` (headless environment) |
