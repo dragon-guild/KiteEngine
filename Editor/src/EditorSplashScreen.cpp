@@ -661,7 +661,7 @@ namespace Kite {
             const int posY = workArea.top + std::max(0, (static_cast<int>(workArea.bottom - workArea.top) - winH) / 2);
 
             HWND hwnd = CreateWindowExW(
-                WS_EX_APPWINDOW | WS_EX_LAYERED,
+                WS_EX_APPWINDOW | WS_EX_LAYERED | WS_EX_TOPMOST,
                 kClassName,
                 L"Kite Engine Editor",
                 WS_POPUP | WS_VISIBLE,

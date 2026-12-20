@@ -466,7 +466,6 @@ int EditorMain(int argc, char** argv) {
             return false;
         }();
         const bool suppressSplash = noSplashEnv ||
-                                    restarting ||
                                     verifyEmptyStartup ||
                                     verifyStartup ||
                                     verifyProfilerPanel ||
@@ -599,9 +598,33 @@ int EditorMain(int argc, char** argv) {
             }
             if (!suppressSplash) {
                 Kite::RHI::RHIShaderCompiler::Get().SetCompileEventCallback({});
-                splash.SetProgress(1.0f, "Ready — launching Kite Editor...", {});
-                splash.Close();
-                app->GetWindow().Show();
+                splash.SetProgress(0.99f, "Finalizing first frame...", {});
+                if (!restarting) {
+                    // Keep the splash visible until the Editor has finished at least one
+                    // presented frame (including async RenderWorker first Present) so there
+                    // is zero blank/frozen gap after the splash closes.
+                    struct SplashDismissLayer final : Kite::Layer {
+                        Kite::EditorSplashScreen& Splash;
+                        bool Dismissed = false;
+                        explicit SplashDismissLayer(Kite::EditorSplashScreen& s) : Splash(s) {}
+                        void OnImGuiRender() override {
+                            if (Dismissed) return;
+                            auto& appInst = Kite::Application::Get();
+                            if (appInst.GetCompletedFrameCount() < 1) return;
+                            if (auto* rc = dynamic_cast<Kite::EditorRenderContext*>(appInst.GetRenderContext())) {
+                                if (rc->IsAsyncWorkerActive() && rc->GetPresentCount() == 0) {
+                                    return;
+                                }
+                            }
+                            if (appInst.GetCompletedFrameCount() < 2) return;
+                            Dismissed = true;
+                            Splash.SetProgress(1.0f, "Ready", {});
+                            appInst.GetWindow().Show();
+                            Splash.Close();
+                        }
+                    };
+                    app->PushLayer(std::make_shared<SplashDismissLayer>(splash));
+                }
             }
             if (restarting) {
                 const auto* session = editorLayer->GetPluginSession();
@@ -614,20 +637,43 @@ int EditorMain(int argc, char** argv) {
                     { KITE_ERROR("Restart rejected: requested graphics backend did not initialize"); return 1; }
                 struct RestartHandshake final : Kite::Layer {
                     Kite::PluginRestartChild& Child;
+                    Kite::EditorSplashScreen* Splash;
                     bool Committed = false;
+                    bool Revealed = false;
                     bool ExitAfterCommit;
-                    RestartHandshake(Kite::PluginRestartChild& child, bool exitAfterCommit) : Child(child), ExitAfterCommit(exitAfterCommit) {}
+                    RestartHandshake(Kite::PluginRestartChild& child, Kite::EditorSplashScreen* splash, bool exitAfterCommit)
+                        : Child(child), Splash(splash), ExitAfterCommit(exitAfterCommit) {}
                     void OnImGuiRender() override {
+                        auto& appInst = Kite::Application::Get();
+                        if (!Revealed && !ExitAfterCommit && Splash && appInst.GetCompletedFrameCount() >= 2) {
+                            bool presented = true;
+                            if (auto* rc = dynamic_cast<Kite::EditorRenderContext*>(appInst.GetRenderContext())) {
+                                if (rc->IsAsyncWorkerActive() && rc->GetPresentCount() == 0) {
+                                    presented = false;
+                                }
+                            }
+                            if (presented) {
+                                Revealed = true;
+                                Splash->SetProgress(1.0f, "Ready", {});
+                                appInst.GetWindow().Show();
+                                Splash->Close();
+                            }
+                        }
                         if (Committed) return;
                         std::string error;
-                        if (Kite::Application::Get().GetCompletedFrameCount() >= 5 && !Child.Ready(error)) throw std::runtime_error(error);
+                        if (appInst.GetCompletedFrameCount() >= 5 && !Child.Ready(error)) throw std::runtime_error(error);
                         const auto state = Child.Poll(error);
                         if (state == Kite::PluginRestartChild::Result::Failed) throw std::runtime_error(error);
                         Committed = state == Kite::PluginRestartChild::Result::Committed;
-                        if (Committed && ExitAfterCommit) Kite::Application::Get().Close();
+                        if (Committed && Splash && !Revealed) {
+                            Revealed = true;
+                            if (!ExitAfterCommit) appInst.GetWindow().Show();
+                            Splash->Close();
+                        }
+                        if (Committed && ExitAfterCommit) appInst.Close();
                     }
                 };
-                app->PushLayer(std::make_shared<RestartHandshake>(restartChild, verifyRestartExit));
+                app->PushLayer(std::make_shared<RestartHandshake>(restartChild, suppressSplash ? nullptr : &splash, verifyRestartExit));
             }
             productReady = true;
             if (!startupRejection.empty() && !startupRejected) throw std::runtime_error("Startup rejection probe did not reach the requested operation");
@@ -731,6 +777,7 @@ int EditorMain(int argc, char** argv) {
             }
             KITE_INFO("Main: Application run loop completed, now destroying app object...");
         }
+        splash.Close();
 
         if (Kite::RHI::RHIDevice::Get().IsInitialized()) {
             Kite::RHIMeshRegistry::Get().Shutdown();
