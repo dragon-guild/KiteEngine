@@ -30,6 +30,16 @@ using namespace Kite::AnimationStudioInternal;
             return;
         }
 
+        if (m_Mode == AnimationStudioMode::RigGraph) {
+            const float rigDur = std::max(0.01f, m_RigSequence.Duration);
+            m_PreviewTimeSeconds = wrapOrClamp(timeSeconds, rigDur);
+            if (m_CompiledPreviewRigGraph && !m_RigSequence.Tracks.empty()) {
+                m_RigSequence.SampleAtTime(m_PreviewTimeSeconds, *m_CompiledPreviewRigGraph, m_PreviewRigControlState);
+                UpdateRigGraphPreviewPose();
+            }
+            return;
+        }
+
         const float duration = std::max(0.001f, m_ClipDoc.GetDefinition().Duration);
         m_PreviewTimeSeconds = wrapOrClamp(timeSeconds, duration);
         if (m_Mode == AnimationStudioMode::Clip) {

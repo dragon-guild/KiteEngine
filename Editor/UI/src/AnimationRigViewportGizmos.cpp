@@ -324,6 +324,11 @@ namespace {
         if (!m_PreviewRigControlState.SetTransform(*m_CompiledPreviewRigGraph, controlName, localXf, true)) {
             return false;
         }
+        if (m_RigAutoKey) {
+            if (const auto* val = m_PreviewRigControlState.GetValue(*m_CompiledPreviewRigGraph, controlName)) {
+                m_RigSequence.InsertControlKey(controlName, m_PreviewTimeSeconds, *val);
+            }
+        }
         UpdateRigGraphPreviewPose();
         return true;
     }
@@ -552,6 +557,20 @@ namespace {
         }
         UpdateRigGraphPreviewPose();
         return true;
+    }
+
+    void AnimationStudioPanel::KeySelectedRigControl(float timeSeconds) {
+        if (!m_CompiledPreviewRigGraph || m_SelectedRigControlName.empty()) return;
+        const auto* val = m_PreviewRigControlState.GetValue(*m_CompiledPreviewRigGraph, m_SelectedRigControlName);
+        if (val) m_RigSequence.InsertControlKey(m_SelectedRigControlName, timeSeconds, *val);
+    }
+
+    void AnimationStudioPanel::KeyAllRigControls(float timeSeconds) {
+        if (!m_CompiledPreviewRigGraph) return;
+        const auto& ctrls = m_CompiledPreviewRigGraph->Controls;
+        for (size_t i = 0; i < ctrls.size() && i < m_PreviewRigControlState.Values.size(); ++i) {
+            m_RigSequence.InsertControlKey(ctrls[i].Name, timeSeconds, m_PreviewRigControlState.Values[i]);
+        }
     }
 
 } // namespace Kite

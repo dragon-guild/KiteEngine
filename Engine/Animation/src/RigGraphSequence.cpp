@@ -1,0 +1,161 @@
+#include <Kite/RigGraphSequence.hpp>
+#include <algorithm>
+#include <cmath>
+#include <unordered_set>
+
+namespace Kite {
+
+namespace {
+
+    template<typename T>
+    void UpsertKeyframe(std::vector<Keyframe<T>>& keys, float t, const T& val, float eps = 1e-4f) {
+        for (auto& k : keys) {
+            if (std::abs(k.TimeStamp - t) <= eps) {
+                k.TimeStamp = t;
+                k.Value = val;
+                return;
+            }
+        }
+        Keyframe<T> kf;
+        kf.TimeStamp = t;
+        kf.Value = val;
+        auto it = std::upper_bound(keys.begin(), keys.end(), t,
+            [](float timeVal, const Keyframe<T>& existing) { return timeVal < existing.TimeStamp; });
+        keys.insert(it, kf);
+    }
+
+    template<typename T>
+    bool RemoveKeyframeNear(std::vector<Keyframe<T>>& keys, float t, float eps) {
+        const size_t before = keys.size();
+        keys.erase(std::remove_if(keys.begin(), keys.end(),
+            [&](const Keyframe<T>& k) { return std::abs(k.TimeStamp - t) <= eps; }), keys.end());
+        return keys.size() != before;
+    }
+
+    template<typename T>
+    T EvalCatmullRom(const T& p0, const T& p1, const T& p2, const T& p3, float u) {
+        const float u2 = u * u;
+        const float u3 = u2 * u;
+        return 0.5f * ((2.0f * p1) +
+                       (-p0 + p2) * u +
+                       (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * u2 +
+                       (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * u3);
+    }
+
+    template<typename T>
+    T SampleScalarOrVecTrack(const std::vector<Keyframe<T>>& keys, float t, AnimationInterpolation interp, const T& fallback) {
+        if (keys.empty()) return fallback;
+        if (keys.size() == 1u || t <= keys.front().TimeStamp) return keys.front().Value;
+        if (t >= keys.back().TimeStamp) return keys.back().Value;
+
+        size_t i1 = 1u;
+        while (i1 < keys.size() && keys[i1].TimeStamp < t) ++i1;
+        const size_t i0 = i1 - 1u;
+        if (interp == AnimationInterpolation::Step) {
+            return keys[i0].Value;
+        }
+        const float dt = keys[i1].TimeStamp - keys[i0].TimeStamp;
+        const float u = (dt > 1e-6f) ? std::clamp((t - keys[i0].TimeStamp) / dt, 0.0f, 1.0f) : 0.0f;
+        if (interp == AnimationInterpolation::CubicSpline && keys.size() >= 4u) {
+            const size_t im1 = (i0 > 0u) ? (i0 - 1u) : 0u;
+            const size_t ip2 = (i1 + 1u < keys.size()) ? (i1 + 1u) : (keys.size() - 1u);
+            return EvalCatmullRom(keys[im1].Value, keys[i0].Value, keys[i1].Value, keys[ip2].Value, u);
+        }
+        return keys[i0].Value + (keys[i1].Value - keys[i0].Value) * u;
+    }
+
+    glm::quat SampleQuatTrack(const std::vector<Keyframe<glm::quat>>& keys, float t, AnimationInterpolation interp, const glm::quat& fallback) {
+        if (keys.empty()) return fallback;
+        if (keys.size() == 1u || t <= keys.front().TimeStamp) return glm::normalize(keys.front().Value);
+        if (t >= keys.back().TimeStamp) return glm::normalize(keys.back().Value);
+
+        size_t i1 = 1u;
+        while (i1 < keys.size() && keys[i1].TimeStamp < t) ++i1;
+        const size_t i0 = i1 - 1u;
+        if (interp == AnimationInterpolation::Step) {
+            return glm::normalize(keys[i0].Value);
+        }
+        const float dt = keys[i1].TimeStamp - keys[i0].TimeStamp;
+        const float u = (dt > 1e-6f) ? std::clamp((t - keys[i0].TimeStamp) / dt, 0.0f, 1.0f) : 0.0f;
+        glm::quat q0 = glm::normalize(keys[i0].Value);
+        glm::quat q1 = glm::normalize(keys[i1].Value);
+        if (glm::dot(q0, q1) < 0.0f) q1 = -q1;
+        return glm::normalize(glm::slerp(q0, q1, u));
+    }
+
+} // namespace
+
+    RigControlTrack* RigGraphSequence::FindTrack(const std::string& controlName) noexcept {
+        for (auto& tr : Tracks) {
+            if (tr.ControlName == controlName) return &tr;
+        }
+        return nullptr;
+    }
+
+    const RigControlTrack* RigGraphSequence::FindTrack(const std::string& controlName) const noexcept {
+        for (const auto& tr : Tracks) {
+            if (tr.ControlName == controlName) return &tr;
+        }
+        return nullptr;
+    }
+
+    void RigGraphSequence::Clear() noexcept {
+        Tracks.clear();
+    }
+
+    void RigGraphSequence::InsertControlKey(const std::string& controlName,
+                                            float timeSeconds,
+                                            const RigControlValue& value,
+                                            AnimationInterpolation interp) {
+        if (controlName.empty() || !std::isfinite(timeSeconds)) return;
+        const float clampedT = std::max(0.0f, timeSeconds);
+        if (clampedT > Duration) Duration = clampedT;
+
+        RigControlTrack* tr = FindTrack(controlName);
+        if (!tr) {
+            RigControlTrack created;
+            created.ControlName = controlName;
+            created.Interp = interp;
+            Tracks.push_back(std::move(created));
+            tr = &Tracks.back();
+        }
+        UpsertKeyframe(tr->Positions, clampedT, value.Transform.Translation);
+        UpsertKeyframe(tr->Rotations, clampedT, glm::normalize(value.Transform.Rotation));
+        UpsertKeyframe(tr->Scales, clampedT, value.Transform.Scale);
+        UpsertKeyframe(tr->Scalars, clampedT, value.Scalar);
+    }
+
+    bool RigGraphSequence::RemoveControlKey(const std::string& controlName, float timeSeconds, float timeTolerance) {
+        RigControlTrack* tr = FindTrack(controlName);
+        if (!tr) return false;
+        bool removed = false;
+        removed |= RemoveKeyframeNear(tr->Positions, timeSeconds, timeTolerance);
+        removed |= RemoveKeyframeNear(tr->Rotations, timeSeconds, timeTolerance);
+        removed |= RemoveKeyframeNear(tr->Scales, timeSeconds, timeTolerance);
+        removed |= RemoveKeyframeNear(tr->Scalars, timeSeconds, timeTolerance);
+        return removed;
+    }
+
+    void RigGraphSequence::SampleAtTime(float timeSeconds,
+                                        const RigGraphProgram& program,
+                                        RigControlStateBuffer& outState) const {
+        if (outState.Values.size() != program.Controls.size()) {
+            outState.InitializeFromProgram(program);
+        }
+        for (const auto& tr : Tracks) {
+            const int32_t idx = program.FindControlIndex(tr.ControlName);
+            if (idx < 0 || static_cast<size_t>(idx) >= outState.Values.size()) continue;
+            const auto& cc = program.Controls[static_cast<size_t>(idx)];
+            auto& dst = outState.Values[static_cast<size_t>(idx)];
+            BoneTransform xf;
+            xf.Translation = SampleScalarOrVecTrack(tr.Positions, timeSeconds, tr.Interp, cc.DefaultTransform.Translation);
+            xf.Rotation = SampleQuatTrack(tr.Rotations, timeSeconds, tr.Interp, cc.DefaultTransform.Rotation);
+            xf.Scale = SampleScalarOrVecTrack(tr.Scales, timeSeconds, tr.Interp, cc.DefaultTransform.Scale);
+            dst.Transform = RigControlStateBuffer::ClampTransformToLimits(xf, cc.Limits);
+            const float sc = SampleScalarOrVecTrack(tr.Scalars, timeSeconds, tr.Interp, cc.DefaultScalar);
+            dst.Scalar = cc.Limits.ClampScalar ? std::clamp(sc, cc.Limits.MinScalar, cc.Limits.MaxScalar) : sc;
+            dst.HasOverride = true;
+        }
+    }
+
+} // namespace Kite

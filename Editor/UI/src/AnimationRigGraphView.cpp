@@ -307,6 +307,20 @@ namespace {
         ImGui::SetCursorPos(ImVec2(8.0f, kHeaderH + 6.0f));
         ImGui::BeginChild("##RigInspScroll", ImVec2(std::max(40.0f, width - 16.0f), std::max(40.0f, height - kHeaderH - 12.0f)), false);
 
+        if (EditorWidgets::BeginComponentCardSvg("RigSequenceCard", "Control Timeline", EditorIconId::Play, true)) {
+            ImGui::Checkbox("Auto-Key", &m_RigAutoKey);
+            ImGui::SameLine(0.0f, 6.0f);
+            if (ImGui::SmallButton("Key Sel")) KeySelectedRigControl(m_PreviewTimeSeconds);
+            ImGui::SameLine(0.0f, 3.0f);
+            if (ImGui::SmallButton("Key All")) KeyAllRigControls(m_PreviewTimeSeconds);
+            float t = m_PreviewTimeSeconds;
+            if (ImGui::SliderFloat("Time##RGSeq", &t, 0.0f, std::max(0.1f, m_RigSequence.Duration), "%.2fs")) {
+                SetPreviewTimeSeconds(t);
+            }
+            ImGui::TextDisabled("Tracks: %zu  |  Duration: %.2fs", m_RigSequence.Tracks.size(), m_RigSequence.Duration);
+            EditorWidgets::EndComponentCard();
+        }
+
         if (EditorWidgets::BeginComponentCardSvg("RigPoseToolsCard", "Pose Tools", EditorIconId::Settings, true)) {
             if (ImGui::SmallButton("Reset")) ResetSelectedRigControl();
             ImGui::SameLine(0.0f, 3.0f);

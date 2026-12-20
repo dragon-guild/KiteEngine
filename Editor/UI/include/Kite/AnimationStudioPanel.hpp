@@ -4,6 +4,7 @@
 #include <Kite/AnimationDefinition.hpp>
 #include <Kite/AnimationMontage.hpp>
 #include <Kite/RigGraph.hpp>
+#include <Kite/RigGraphSequence.hpp>
 #include <Kite/RigGraphEditorDocument.hpp>
 #include <Kite/AnimationEditorDocument.hpp>
 #include <Kite/AnimationResources.hpp>
@@ -255,6 +256,12 @@ namespace Kite {
         bool PasteRigControlPose();
         bool SaveRigPosePreset(const std::string& name, std::string* outError = nullptr);
         bool ApplyRigPosePreset(const std::string& name, std::string* outError = nullptr);
+        RigGraphSequence& RigSequence() noexcept { return m_RigSequence; }
+        const RigGraphSequence& RigSequence() const noexcept { return m_RigSequence; }
+        void SetRigAutoKey(bool enabled) noexcept { m_RigAutoKey = enabled; }
+        bool IsRigAutoKeyEnabled() const noexcept { return m_RigAutoKey; }
+        void KeySelectedRigControl(float timeSeconds);
+        void KeyAllRigControls(float timeSeconds);
         bool CanUndoRigControlPose() const noexcept { return !m_ControlPoseUndoStack.empty(); }
         bool CanRedoRigControlPose() const noexcept { return !m_ControlPoseRedoStack.empty(); }
         void SetRigGizmoOperation(int op) noexcept { m_RigGizmoOperation = std::clamp(op, 0, 2); }
@@ -711,6 +718,8 @@ namespace Kite {
         std::vector<RigControlStateBuffer> m_ControlPoseRedoStack;
         std::unordered_map<std::string, RigControlValue> m_RigControlPoseClipboard;
         std::string m_RigPosePresetNameBuf = "Pose_1";
+        RigGraphSequence m_RigSequence;
+        bool m_RigAutoKey = false;
         std::shared_ptr<const AnimationClip> m_CompiledPreviewClip;
         std::shared_ptr<const CompiledControllerProgram> m_ClipPreviewProgram;
         std::shared_ptr<Animator> m_ClipPreviewAnimator;
