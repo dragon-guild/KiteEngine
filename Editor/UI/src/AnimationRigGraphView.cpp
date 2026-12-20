@@ -307,6 +307,36 @@ namespace {
         ImGui::SetCursorPos(ImVec2(8.0f, kHeaderH + 6.0f));
         ImGui::BeginChild("##RigInspScroll", ImVec2(std::max(40.0f, width - 16.0f), std::max(40.0f, height - kHeaderH - 12.0f)), false);
 
+        if (EditorWidgets::BeginComponentCardSvg("RigPoseToolsCard", "Pose Tools", EditorIconId::Settings, true)) {
+            if (ImGui::SmallButton("Reset")) ResetSelectedRigControl();
+            ImGui::SameLine(0.0f, 3.0f);
+            if (ImGui::SmallButton("Reset All")) ResetAllRigControls();
+            ImGui::SameLine(0.0f, 3.0f);
+            if (ImGui::SmallButton("Mirror L/R")) MirrorRigControlPose();
+            if (ImGui::SmallButton("Copy Pose")) CopyRigControlPose();
+            ImGui::SameLine(0.0f, 3.0f);
+            if (ImGui::SmallButton("Paste Pose")) PasteRigControlPose();
+            ImGui::SameLine(0.0f, 3.0f);
+            ImGui::BeginDisabled(!CanUndoRigControlPose());
+            if (ImGui::SmallButton("Undo Pose")) UndoRigControlPose();
+            ImGui::EndDisabled();
+
+            char pBuf[64]{};
+            std::snprintf(pBuf, sizeof(pBuf), "%s", m_RigPosePresetNameBuf.c_str());
+            ImGui::SetNextItemWidth(std::max(60.0f, width - 110.0f));
+            if (ImGui::InputText("##RGPresetName", pBuf, sizeof(pBuf))) m_RigPosePresetNameBuf = pBuf;
+            ImGui::SameLine(0.0f, 3.0f);
+            if (ImGui::SmallButton("Save##RGP")) SaveRigPosePreset(m_RigPosePresetNameBuf);
+            for (const auto& pr : m_RigGraphDoc.GetDefinition().PosePresets) {
+                ImGui::PushID(pr.Name.c_str());
+                if (ImGui::SmallButton(pr.Name.c_str())) ApplyRigPosePreset(pr.Name);
+                ImGui::SameLine(0.0f, 3.0f);
+                ImGui::PopID();
+            }
+            ImGui::NewLine();
+            EditorWidgets::EndComponentCard();
+        }
+
         if (!m_RigGraphCompileError.empty()) {
             EditorWidgets::DrawValidationBadge("##RigGraphErr", EditorWidgets::ValidationSeverity::Error, m_RigGraphCompileError.c_str());
             ImGui::Spacing();

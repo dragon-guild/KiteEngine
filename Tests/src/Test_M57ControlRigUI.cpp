@@ -161,6 +161,54 @@ namespace {
         Check(panel.DisconnectRigGraphInput("set_hl", "get_hl", false), "Disconnect wire");
         Check(panel.BuildRigGraphCanvasModel().Wires.empty(), "Wire removed");
 
+        // --- Wave 3: 3D shapes, CPU ray-picking, ApplyControlWorldEdit, Pose Tools & Presets ---
+        panel.SetShowIKAndSpringGizmos(true);
+        Check(panel.CompilePreviewRigGraph(&err), "Recompile for Wave 3 gizmos");
+        // Test all 5 shape types generate wireframe segments.
+        panel.RigGraphDefinitionRef().Controls[0].Shape = RigControlShape::Box;
+        panel.RigGraphDefinitionRef().Controls[1].Shape = RigControlShape::Arrow;
+        Check(panel.CompilePreviewRigGraph(&err), "Recompile with Box/Arrow shapes");
+        std::vector<RenderDebugLine> shapeLines;
+        panel.AppendRigControlShapeGizmos(shapeLines);
+        Check(shapeLines.size() >= 17u, "3D Control shapes emitted wireframe segments (Box=12 + Arrow=5)");
+
+        // Test CPU projection & picking.
+        panel.SetPreviewSize(640u, 480u);
+        panel.ResetPreviewCamera();
+        glm::vec2 normXY(0.0f);
+        if (panel.ProjectControlToNormalized("ctrl_Hand_L", normXY)) {
+            const ControlPickResult pick = panel.PickPreviewControlAtNormalized(normXY.x, normXY.y, 24.0f);
+            Check(pick.Hit && pick.ControlName == "ctrl_Hand_L", "CPU ray-picking hit ctrl_Hand_L at projected coords");
+        }
+
+        // Test ApplyControlWorldEdit with translation clamping.
+        panel.RigGraphDefinitionRef().Controls[0].Limits.ClampTranslation = true;
+        panel.RigGraphDefinitionRef().Controls[0].Limits.MinTranslation = glm::vec3(-0.3f);
+        panel.RigGraphDefinitionRef().Controls[0].Limits.MaxTranslation = glm::vec3(0.3f);
+        Check(panel.CompilePreviewRigGraph(&err), "Recompile with limits");
+        const glm::mat4 bigWorld = glm::translate(glm::mat4(1.0f), glm::vec3(50.0f, 50.0f, 50.0f));
+        Check(panel.ApplyControlWorldEdit("ctrl_Hand_L", bigWorld), "ApplyControlWorldEdit succeeded");
+        const auto* clampedL = panel.PreviewRigControlState().GetValue(*panel.GetCompiledPreviewRigGraph(), "ctrl_Hand_L");
+        Check(clampedL && clampedL->Transform.Translation.x <= 0.301f && clampedL->Transform.Translation.y <= 0.301f,
+              "ApplyControlWorldEdit clamped control to limits");
+
+        // Test Copy/Paste, Mirror L<->R, Pose Preset, and Reset.
+        BoneTransform testPoseL;
+        testPoseL.Translation = glm::vec3(0.2f, 0.1f, -0.05f);
+        panel.PreviewRigControlState().SetTransform(*panel.GetCompiledPreviewRigGraph(), "ctrl_Hand_L", testPoseL, true);
+        panel.CopyRigControlPose();
+        Check(panel.SaveRigPosePreset("AimReady", &err), "SaveRigPosePreset");
+        panel.MirrorRigControlPose();
+        const auto* mirR = panel.PreviewRigControlState().GetValue(*panel.GetCompiledPreviewRigGraph(), "ctrl_Hand_R");
+        Check(mirR && std::abs(mirR->Transform.Translation.x - (-0.2f)) < 1e-3f, "MirrorRigControlPose flipped X onto ctrl_Hand_R");
+        Check(panel.UndoRigControlPose(), "UndoRigControlPose restored pre-mirror pose");
+        panel.ResetAllRigControls();
+        Check(panel.ApplyRigPosePreset("AimReady", &err), "ApplyRigPosePreset");
+        const auto* restoredL = panel.PreviewRigControlState().GetValue(*panel.GetCompiledPreviewRigGraph(), "ctrl_Hand_L");
+        Check(restoredL && std::abs(restoredL->Transform.Translation.x - 0.2f) < 1e-3f, "Pose preset restored ctrl_Hand_L");
+        panel.ResetAllRigControls();
+        Check(panel.PasteRigControlPose(), "PasteRigControlPose");
+
         std::filesystem::remove_all(tempDir);
     }
 

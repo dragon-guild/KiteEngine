@@ -26,7 +26,7 @@
 - [x] **M57-C0.1 (`C57-09`)** — Implement `AnimationRigViewportGizmos.cpp` rendering 3D wireframe control shapes (`Circle`, `Box`, `Sphere`, `Diamond`, `Arrow`) with hover/selected highlights.
 - [x] **M57-C0.2 (`C57-10`)** — Add CPU ray-picking (`PickPreviewControlAtNormalized` / `PickAndSelectPreviewControlAtNormalized`) with viewport hover & click selection.
 - [x] **M57-C1.1 (`C57-11`)** — Integrate `ImGuizmo` 3D manipulation (`W`/`E`/`R`, `X` Local/World), `ApplyControlWorldEdit()` with limit clamping, orbit suppression, and coalesced Control Pose Undo/Redo.
-- [ ] **M57-C1.2 (`C57-12`)** — Add Pose Tools (`Reset`, `Mirror L/R`, `Copy/Paste`, named `PosePresets` in v2 schema) and expand `KiteM57ControlRigUITests` for Wave 3.
+- [x] **M57-C1.2 (`C57-12`)** — Add Pose Tools (`Reset`, `Mirror L/R`, `Copy/Paste`, named `PosePresets` in v2 schema) and expand `KiteM57ControlRigUITests` for Wave 3.
 
 ## Wave 4 — Timeline Keyframing, Backward Solve, Clip Baking & Closure (`M57-D0.1`..`M57-D1.2`)
 

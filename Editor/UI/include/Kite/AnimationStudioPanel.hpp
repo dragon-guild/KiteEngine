@@ -248,6 +248,13 @@ namespace Kite {
         bool ApplyControlWorldEdit(const std::string& controlName, const glm::mat4& newWorldMat);
         bool UndoRigControlPose();
         bool RedoRigControlPose();
+        void ResetSelectedRigControl();
+        void ResetAllRigControls();
+        void MirrorRigControlPose();
+        void CopyRigControlPose();
+        bool PasteRigControlPose();
+        bool SaveRigPosePreset(const std::string& name, std::string* outError = nullptr);
+        bool ApplyRigPosePreset(const std::string& name, std::string* outError = nullptr);
         bool CanUndoRigControlPose() const noexcept { return !m_ControlPoseUndoStack.empty(); }
         bool CanRedoRigControlPose() const noexcept { return !m_ControlPoseRedoStack.empty(); }
         void SetRigGizmoOperation(int op) noexcept { m_RigGizmoOperation = std::clamp(op, 0, 2); }
@@ -702,6 +709,8 @@ namespace Kite {
         RigControlStateBuffer m_RigGizmoDragStartState;
         std::vector<RigControlStateBuffer> m_ControlPoseUndoStack;
         std::vector<RigControlStateBuffer> m_ControlPoseRedoStack;
+        std::unordered_map<std::string, RigControlValue> m_RigControlPoseClipboard;
+        std::string m_RigPosePresetNameBuf = "Pose_1";
         std::shared_ptr<const AnimationClip> m_CompiledPreviewClip;
         std::shared_ptr<const CompiledControllerProgram> m_ClipPreviewProgram;
         std::shared_ptr<Animator> m_ClipPreviewAnimator;

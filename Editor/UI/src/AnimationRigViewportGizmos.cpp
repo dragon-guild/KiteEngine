@@ -257,6 +257,12 @@ namespace {
         return true;
     }
 
+    glm::mat4 ComposeMatrixTRSLocal(const BoneTransform& xf) noexcept {
+        return glm::translate(glm::mat4(1.0f), xf.Translation) *
+               glm::mat4_cast(glm::normalize(xf.Rotation)) *
+               glm::scale(glm::mat4(1.0f), xf.Scale);
+    }
+
     BoneTransform DecomposeMatrixTRSLocal(const glm::mat4& m) noexcept {
         BoneTransform out;
         out.Translation = glm::vec3(m[3]);
@@ -303,7 +309,7 @@ namespace {
             if (n.ParentBoneIndex >= 0 && static_cast<size_t>(n.ParentBoneIndex) < boneGlobals.size()) {
                 nParent = boneGlobals[static_cast<size_t>(n.ParentBoneIndex)];
             }
-            parentMat = nParent * n.OffsetTransform.ToMatrix();
+            parentMat = nParent * ComposeMatrixTRSLocal(n.OffsetTransform);
         } else if (cc.ParentSpace == RigSpaceType::ParentControl && cc.ParentIndex >= 0) {
             std::vector<glm::mat4> ctrlWorlds;
             if (RigGraphVM::ComputeControlWorldTransforms(*m_CompiledPreviewRigGraph, *m_Skeleton, pose,
@@ -313,7 +319,7 @@ namespace {
             }
         }
 
-        const glm::mat4 refMat = parentMat * cc.OffsetTransform.ToMatrix();
+        const glm::mat4 refMat = parentMat * ComposeMatrixTRSLocal(cc.OffsetTransform);
         const BoneTransform localXf = DecomposeMatrixTRSLocal(glm::inverse(refMat) * newModelMat);
         if (!m_PreviewRigControlState.SetTransform(*m_CompiledPreviewRigGraph, controlName, localXf, true)) {
             return false;
@@ -407,6 +413,145 @@ namespace {
             }
             m_ControlPoseRedoStack.clear();
         }
+    }
+
+    namespace {
+        std::string MirrorControlPairName(const std::string& name) {
+            static const std::pair<std::string_view, std::string_view> kPairs[] = {
+                { "_L", "_R" }, { "_R", "_L" }, { "_l", "_r" }, { "_r", "_l" },
+                { ".L", ".R" }, { ".R", ".L" }, { "Left", "Right" }, { "Right", "Left" }
+            };
+            for (const auto& [a, b] : kPairs) {
+                const size_t p = name.rfind(a);
+                if (p != std::string::npos) {
+                    std::string out = name;
+                    out.replace(p, a.size(), b);
+                    return out;
+                }
+            }
+            if (name.ends_with("L")) return name.substr(0, name.size() - 1) + "R";
+            if (name.ends_with("R")) return name.substr(0, name.size() - 1) + "L";
+            return name;
+        }
+
+        BoneTransform MirrorPoseTransformX(const BoneTransform& xf) noexcept {
+            BoneTransform out = xf;
+            out.Translation.x = -out.Translation.x;
+            out.Rotation = glm::normalize(glm::quat(xf.Rotation.w, xf.Rotation.x, -xf.Rotation.y, -xf.Rotation.z));
+            return out;
+        }
+    } // namespace
+
+    void AnimationStudioPanel::ResetSelectedRigControl() {
+        if (!m_CompiledPreviewRigGraph || m_SelectedRigControlName.empty()) return;
+        m_ControlPoseUndoStack.push_back(m_PreviewRigControlState);
+        m_ControlPoseRedoStack.clear();
+        m_PreviewRigControlState.ResetControl(*m_CompiledPreviewRigGraph, m_SelectedRigControlName);
+        UpdateRigGraphPreviewPose();
+    }
+
+    void AnimationStudioPanel::ResetAllRigControls() {
+        if (!m_CompiledPreviewRigGraph) return;
+        m_ControlPoseUndoStack.push_back(m_PreviewRigControlState);
+        m_ControlPoseRedoStack.clear();
+        m_PreviewRigControlState.ResetToDefaults(*m_CompiledPreviewRigGraph);
+        UpdateRigGraphPreviewPose();
+    }
+
+    void AnimationStudioPanel::MirrorRigControlPose() {
+        if (!m_CompiledPreviewRigGraph) return;
+        m_ControlPoseUndoStack.push_back(m_PreviewRigControlState);
+        m_ControlPoseRedoStack.clear();
+
+        const RigControlStateBuffer snapshot = m_PreviewRigControlState;
+        const auto& ctrls = m_CompiledPreviewRigGraph->Controls;
+        for (size_t i = 0; i < ctrls.size() && i < snapshot.Values.size(); ++i) {
+            const std::string& name = ctrls[i].Name;
+            const std::string pairName = MirrorControlPairName(name);
+            const int32_t pairIdx = m_CompiledPreviewRigGraph->FindControlIndex(pairName);
+            const size_t dstIdx = (pairIdx >= 0) ? static_cast<size_t>(pairIdx) : i;
+            if (dstIdx >= m_PreviewRigControlState.Values.size()) continue;
+            RigControlValue mirrored = snapshot.Values[i];
+            mirrored.Transform = MirrorPoseTransformX(mirrored.Transform);
+            m_PreviewRigControlState.Values[dstIdx] = mirrored;
+        }
+        UpdateRigGraphPreviewPose();
+    }
+
+    void AnimationStudioPanel::CopyRigControlPose() {
+        m_RigControlPoseClipboard.clear();
+        if (!m_CompiledPreviewRigGraph) return;
+        const auto& ctrls = m_CompiledPreviewRigGraph->Controls;
+        for (size_t i = 0; i < ctrls.size() && i < m_PreviewRigControlState.Values.size(); ++i) {
+            m_RigControlPoseClipboard[ctrls[i].Name] = m_PreviewRigControlState.Values[i];
+        }
+    }
+
+    bool AnimationStudioPanel::PasteRigControlPose() {
+        if (!m_CompiledPreviewRigGraph || m_RigControlPoseClipboard.empty()) return false;
+        m_ControlPoseUndoStack.push_back(m_PreviewRigControlState);
+        m_ControlPoseRedoStack.clear();
+        bool anyApplied = false;
+        for (const auto& [name, val] : m_RigControlPoseClipboard) {
+            const int32_t idx = m_CompiledPreviewRigGraph->FindControlIndex(name);
+            if (idx < 0 || static_cast<size_t>(idx) >= m_PreviewRigControlState.Values.size()) continue;
+            m_PreviewRigControlState.Values[static_cast<size_t>(idx)] = val;
+            anyApplied = true;
+        }
+        if (anyApplied) UpdateRigGraphPreviewPose();
+        return anyApplied;
+    }
+
+    bool AnimationStudioPanel::SaveRigPosePreset(const std::string& name, std::string* outError) {
+        if (name.empty()) {
+            if (outError) *outError = "Pose preset name cannot be empty.";
+            return false;
+        }
+        if (!m_CompiledPreviewRigGraph) {
+            if (outError) *outError = "Compile RigGraph before saving pose preset.";
+            return false;
+        }
+        RigPosePresetDefinition preset;
+        preset.Name = name;
+        const auto& ctrls = m_CompiledPreviewRigGraph->Controls;
+        for (size_t i = 0; i < ctrls.size() && i < m_PreviewRigControlState.Values.size(); ++i) {
+            const auto& v = m_PreviewRigControlState.Values[i];
+            preset.Entries.push_back({ ctrls[i].Name, v.Transform, v.Scalar, v.BoolValue });
+        }
+        return m_RigGraphDoc.Modify("Save Rig Pose Preset", [&](RigGraphDefinition& def) {
+            auto it = std::find_if(def.PosePresets.begin(), def.PosePresets.end(),
+                                   [&](const RigPosePresetDefinition& p) { return p.Name == name; });
+            if (it != def.PosePresets.end()) *it = preset;
+            else def.PosePresets.push_back(preset);
+            def.SchemaVersion = kRigGraphSchemaVersion;
+            return true;
+        }, outError);
+    }
+
+    bool AnimationStudioPanel::ApplyRigPosePreset(const std::string& name, std::string* outError) {
+        if (!m_CompiledPreviewRigGraph) {
+            if (outError) *outError = "Compile RigGraph before applying pose preset.";
+            return false;
+        }
+        const auto& presets = m_RigGraphDoc.GetDefinition().PosePresets;
+        auto it = std::find_if(presets.begin(), presets.end(),
+                               [&](const RigPosePresetDefinition& p) { return p.Name == name; });
+        if (it == presets.end()) {
+            if (outError) *outError = "Pose preset not found: " + name;
+            return false;
+        }
+        m_ControlPoseUndoStack.push_back(m_PreviewRigControlState);
+        m_ControlPoseRedoStack.clear();
+        for (const auto& e : it->Entries) {
+            m_PreviewRigControlState.SetTransform(*m_CompiledPreviewRigGraph, e.ControlName, e.Transform, true);
+            const int32_t idx = m_CompiledPreviewRigGraph->FindControlIndex(e.ControlName);
+            if (idx >= 0 && static_cast<size_t>(idx) < m_PreviewRigControlState.Values.size()) {
+                m_PreviewRigControlState.Values[static_cast<size_t>(idx)].Scalar = e.Scalar;
+                m_PreviewRigControlState.Values[static_cast<size_t>(idx)].BoolValue = e.BoolValue;
+            }
+        }
+        UpdateRigGraphPreviewPose();
+        return true;
     }
 
 } // namespace Kite
