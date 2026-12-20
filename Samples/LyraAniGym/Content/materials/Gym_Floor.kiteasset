@@ -1,0 +1,37 @@
+# KiteFileIdentity: 1 7100000000001000003
+Material {
+    name: "Gym_Floor"
+    shader: "ForwardPBR"
+    useCustomShader: false
+
+    textureMode: "SeparateMaps"
+    surfaceType: "Opaque"
+    cullMode: "Back"
+    alphaCutoff: 0.5
+    depthWrite: true
+    specularHighlights: true
+    environmentReflections: true
+    renderQueue: 2000
+
+    albedoColor: [ 0.72 , 0.74 , 0.77 , 1 ]
+    albedoMap: ""
+
+    metallic: 0.0
+    roughness: 0.85
+    normalStrength: 1
+    detailNormalStrength: 1
+    detailUVScale: [ 1 , 1 ]
+    detailUVOffset: [ 0 , 0 ]
+    occlusionStrength: 1
+    emissionColor: [ 0 , 0 , 0 ]
+    emissionIntensity: 0
+    uvTiling: [ 1 , 1 ]
+    uvOffset: [ 0 , 0 ]
+    useORMMap: false
+    useAlbedoMap: false
+    useNormalMap: false
+    useRoughnessMap: false
+    useMetallicMap: false
+    useAOMap: false
+    useEmissiveMap: false
+}

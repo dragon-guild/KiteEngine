@@ -1,0 +1,37 @@
+# KiteFileIdentity: 1 7100000000001000002
+Material {
+    name: "Lyra_Manny_Secondary"
+    shader: "ForwardPBR"
+    useCustomShader: false
+
+    textureMode: "SeparateMaps"
+    surfaceType: "Opaque"
+    cullMode: "Back"
+    alphaCutoff: 0.5
+    depthWrite: true
+    specularHighlights: true
+    environmentReflections: true
+    renderQueue: 2000
+
+    albedoColor: [ 0.14 , 0.19 , 0.28 , 1 ]
+    albedoMap: ""
+
+    metallic: 0.18
+    roughness: 0.56
+    normalStrength: 1
+    detailNormalStrength: 1
+    detailUVScale: [ 1 , 1 ]
+    detailUVOffset: [ 0 , 0 ]
+    occlusionStrength: 1
+    emissionColor: [ 0 , 0 , 0 ]
+    emissionIntensity: 0
+    uvTiling: [ 1 , 1 ]
+    uvOffset: [ 0 , 0 ]
+    useORMMap: false
+    useAlbedoMap: false
+    useNormalMap: false
+    useRoughnessMap: false
+    useMetallicMap: false
+    useAOMap: false
+    useEmissiveMap: false
+}

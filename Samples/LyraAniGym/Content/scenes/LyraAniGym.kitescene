@@ -1,0 +1,750 @@
+# KiteFileIdentity: 1 7100000000001000008
+# Kite Scene Definition File
+Scene: LyraAniGym
+Entities:
+  - Entity: 7100000000000000001
+    TagComponent:
+      Tag: FollowCamera
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 7100000000000000002
+      InheritTransform: true
+      InheritScale: true
+    CameraComponent:
+      Projection: Perspective
+      Primary: true
+      Priority: 0
+      FOV: 52.000000
+      OrthoSize: 10.000000
+      NearClip: 0.100000
+      FarClip: 300.000000
+      AspectMode: MatchViewport
+      FixedAspectRatio: 1.777778
+      CullingMask: 4294967295
+      ViewportRect: [0.000000, 0.000000, 1.000000, 1.000000]
+      ClearMode: ClearColorAndDepth
+      TargetTextureId: 
+      TargetTextureWidth: 512
+      TargetTextureHeight: 512
+      BlendTime: 0.500000
+      BlendCurve: SmoothStep
+      OverridePostProcess: false
+      OverrideExposure: false
+      Exposure: 1.000000
+      OverrideToneMappingMode: false
+      ToneMappingMode: 0
+      OverrideBloomIntensity: false
+      BloomIntensity: 0.800000
+      OverrideBloomThreshold: false
+      BloomThreshold: 1.000000
+      OverrideBloomTint: false
+      BloomTint: [1.000000, 1.000000, 1.000000]
+      OverrideGamma: false
+      Gamma: 2.200000
+      OverrideWhitePoint: false
+      WhitePoint: 4.000000
+  - Entity: 7100000000000000002
+    TagComponent:
+      Tag: CameraBoom
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 7100000000000000003
+      InheritTransform: true
+      InheritScale: true
+    SpringArmComponent:
+      TargetLength: 3.800000
+      MinLength: 1.200000
+      ProbeRadius: 0.250000
+      TargetOffset: [0.000000, 1.350000, 0.000000]
+      SocketOffset: [0.000000, 0.200000, 0.000000]
+      PositionLagSpeed: 18.000000
+      RotationLagSpeed: 16.000000
+      CollisionLayerMask: 4294967295
+      DoCollisionTest: true
+      UsePawnControlRotation: true
+      InheritPitch: true
+      InheritYaw: true
+      InheritRoll: false
+      ExtendRate: 4.000000
+  - Entity: 7100000000000000003
+    TagComponent:
+      Tag: LyraHero
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.001000 , 0.000000 ]
+      Rotation: [ 0.000000 , 0.000000 , 1.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    ScriptStackComponent:
+      - Slot: 7100000000000000091
+        ScriptName: LyraControlScript
+        Enabled: true
+        ExecutionOrder: 0
+    SkeletalMeshComponent:
+      AssetPath: characters/Lyra_Manny/Lyra_Manny_Mesh.kiteasset
+      SkeletonPath: characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset
+      PatternMode: 3
+      TileScale: 1.000000
+      Color1: [ 0.720000 , 0.760000 , 0.820000 , 1.000000 ]
+      Color2: [ 0.140000 , 0.190000 , 0.280000 , 1.000000 ]
+      CastShadows: true
+      Visible: true
+    AnimatorComponent:
+      ControllerPath: characters/Lyra_Manny/Lyra_Manny_Controller.kiteasset
+      IsUnique: false
+      Playing: true
+      PlaybackSpeed: 1.000000
+      ApplyRootMotion: false
+      AllowSceneEventDispatch: true
+      RequiresPrePhysicsPose: false
+      Speed: 0.000000
+      IsGrounded: true
+      VerticalVelocity: 0.000000
+    CharacterControllerComponent:
+      WalkSpeed: 3.000000
+      RunSpeed: 6.000000
+      JumpSpeed: 6.200000
+      TurnSmoothing: 12.000000
+      OrientRotationToMovement: false
+      Radius: 0.350000
+      HalfHeight: 0.550000
+      Mass: 75.000000
+      MaxSlopeAngle: 0.872665
+      StepOffset: 0.350000
+      ConsumeRootMotion: false
+    FootIKComponent:
+      Enabled: true
+      ConfigEnabled: true
+      PelvisBoneName: pelvis
+      MaxPelvisStepDown: 0.450000
+      MaxPelvisStepUp: 0.250000
+      PelvisSmoothSpeed: 14.000000
+      FootSmoothSpeed: 18.000000
+      MaxReachRatio: 0.995000
+      FootCount: 2
+      Foot_0_Label: LeftFoot
+      Foot_0_HipBoneName: thigh_l
+      Foot_0_KneeBoneName: calf_l
+      Foot_0_AnkleBoneName: foot_l
+      Foot_0_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
+      Foot_0_FootSoleHeight: 0.085000
+      Foot_0_TraceStartAboveAnkle: 0.450000
+      Foot_0_TraceMaxDistance: 1.200000
+      Foot_0_SphereRadius: 0.040000
+      Foot_0_MaxSlopeRadians: 0.785398
+      Foot_0_Weight: 1.000000
+      Foot_1_Label: RightFoot
+      Foot_1_HipBoneName: thigh_r
+      Foot_1_KneeBoneName: calf_r
+      Foot_1_AnkleBoneName: foot_r
+      Foot_1_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
+      Foot_1_FootSoleHeight: 0.085000
+      Foot_1_TraceStartAboveAnkle: 0.450000
+      Foot_1_TraceMaxDistance: 1.200000
+      Foot_1_SphereRadius: 0.040000
+      Foot_1_MaxSlopeRadians: 0.785398
+      Foot_1_Weight: 1.000000
+    LookAtIKComponent:
+      Enabled: true
+      ConfigEnabled: true
+      MasterWeight: 0.850000
+      SmoothSpeed: 10.000000
+      LocalForwardAxis: [ 0.000000 , -1.000000 , 0.000000 ]
+      LocalUpAxis: [ 1.000000 , 0.000000 , 0.000000 ]
+      TargetEntityUUID: 7100000000000000010
+      TargetActive: true
+      BoneCount: 3
+      Bone0_BoneName: "spine_03"
+      Bone0_Weight: 0.250000
+      Bone0_MaxYawRadians: 0.350000
+      Bone0_MaxPitchRadians: 0.200000
+      Bone1_BoneName: "neck_01"
+      Bone1_Weight: 0.400000
+      Bone1_MaxYawRadians: 0.600000
+      Bone1_MaxPitchRadians: 0.400000
+      Bone2_BoneName: "head"
+      Bone2_Weight: 0.850000
+      Bone2_MaxYawRadians: 1.150000
+      Bone2_MaxPitchRadians: 0.650000
+    LocomotionWarpingComponent:
+      Enabled: true
+      ConfigEnabled: true
+      PelvisBoneName: pelvis
+      SpineRootBoneName: spine_01
+      ReferenceClipSpeed: 3.000000
+      MinStrideScale: 0.350000
+      MaxStrideScale: 2.000000
+      StrideWeight: 0.750000
+      OrientationWeight: 0.650000
+      MaxOrientationWarpRadians: 0.785398
+      SpineCounterRotationRatio: 0.750000
+      HipHeightCompensationScale: 0.150000
+      SpeedSmoothRate: 12.000000
+      OrientationSmoothRate: 12.000000
+      EnableFootLocking: false
+      LockCurveThreshold: 0.500000
+      LockReleaseBlendRate: 18.000000
+      MaxFootLockDistance: 0.650000
+      TeleportResetDistance: 2.500000
+      LocalForwardAxis: [ 0.000000 , 0.000000 , 1.000000 ]
+      LocalUpAxis: [ 0.000000 , 1.000000 , 0.000000 ]
+      FootCount: 2
+      Foot0_Label: "LeftFoot"
+      Foot0_HipBoneName: "thigh_l"
+      Foot0_KneeBoneName: "calf_l"
+      Foot0_AnkleBoneName: "foot_l"
+      Foot0_LockCurveName: ""
+      Foot0_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
+      Foot0_MaxReachRatio: 0.995000
+      Foot0_Weight: 1.000000
+      Foot1_Label: "RightFoot"
+      Foot1_HipBoneName: "thigh_r"
+      Foot1_KneeBoneName: "calf_r"
+      Foot1_AnkleBoneName: "foot_r"
+      Foot1_LockCurveName: ""
+      Foot1_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
+      Foot1_MaxReachRatio: 0.995000
+      Foot1_Weight: 1.000000
+  - Entity: 7100000000000000010
+    TagComponent:
+      Tag: LookAtTarget
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 1.650000 , -4.500000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 0.350000 , 0.350000 , 0.350000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    ScriptStackComponent:
+      - Slot: 7100000000000000092
+        ScriptName: LookAtOrbitScript
+        Enabled: true
+        ExecutionOrder: 0
+    MeshInstance3D:
+      AssetPath: builtin://sphere
+      PatternMode: 3
+      TileScale: 1.000000
+      Color1: [ 0.980000 , 0.640000 , 0.160000 , 1.000000 ]
+      Color2: [ 0.980000 , 0.640000 , 0.160000 , 1.000000 ]
+    MaterialComponent:
+      AssetPath: materials/Gym_Target.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000020
+    TagComponent:
+      Tag: ArenaFloor
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , -0.500000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 60.000000 , 1.000000 , 60.000000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 1
+      TileScale: 30.000000
+      Color1: [ 0.780000 , 0.800000 , 0.830000 , 1.000000 ]
+      Color2: [ 0.640000 , 0.670000 , 0.710000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+      LinearDamping: 0.050000
+      AngularDamping: 0.050000
+      GravityFactor: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 30.000000 , 0.500000 , 30.000000 ]
+      Radius: 0.500000
+      HalfHeight: 0.500000
+      Offset: [ 0.000000 , 0.000000 , 0.000000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7100000000000000031
+    TagComponent:
+      Tag: StairStep_1
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.090000 , -7.500000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.180000 , 0.800000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 2.000000 , 0.090000 , 0.400000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MaterialComponent:
+      AssetPath: materials/Gym_Step.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000032
+    TagComponent:
+      Tag: StairStep_2
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.180000 , -8.300000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.360000 , 0.800000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 2.000000 , 0.180000 , 0.400000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MaterialComponent:
+      AssetPath: materials/Gym_Step.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000033
+    TagComponent:
+      Tag: StairStep_3
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.270000 , -9.100000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.540000 , 0.800000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 2.000000 , 0.270000 , 0.400000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MaterialComponent:
+      AssetPath: materials/Gym_Step.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000034
+    TagComponent:
+      Tag: StairStep_4
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.360000 , -9.900000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.720000 , 0.800000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 2.000000 , 0.360000 , 0.400000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MaterialComponent:
+      AssetPath: materials/Gym_Step.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000035
+    TagComponent:
+      Tag: StairLanding
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.450000 , -11.500000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.900000 , 2.400000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 2.000000 , 0.450000 , 1.200000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MaterialComponent:
+      AssetPath: materials/Gym_Step.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000040
+    TagComponent:
+      Tag: SlopeRamp
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 7.000000 , 0.650000 , -7.500000 ]
+      Rotation: [ 0.990268 , 0.139173 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.240000 , 6.500000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 2.000000 , 0.120000 , 3.250000 ]
+      Friction: 0.750000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MaterialComponent:
+      AssetPath: materials/Gym_Step.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000051
+    TagComponent:
+      Tag: GymPillar_1
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -12.000000 , 1.500000 , -12.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.200000 , 3.000000 , 1.200000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 4.000000
+      Color1: [ 0.340000 , 0.380000 , 0.440000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.280000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.600000 , 1.500000 , 0.600000 ]
+      Friction: 0.500000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MaterialComponent:
+      AssetPath: materials/Gym_Pillar.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000052
+    TagComponent:
+      Tag: GymPillar_2
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 12.000000 , 1.500000 , -12.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.200000 , 3.000000 , 1.200000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 4.000000
+      Color1: [ 0.340000 , 0.380000 , 0.440000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.280000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.600000 , 1.500000 , 0.600000 ]
+      Friction: 0.500000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MaterialComponent:
+      AssetPath: materials/Gym_Pillar.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000053
+    TagComponent:
+      Tag: GymPillar_3
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -12.000000 , 1.500000 , 12.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.200000 , 3.000000 , 1.200000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 4.000000
+      Color1: [ 0.340000 , 0.380000 , 0.440000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.280000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.600000 , 1.500000 , 0.600000 ]
+      Friction: 0.500000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MaterialComponent:
+      AssetPath: materials/Gym_Pillar.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000054
+    TagComponent:
+      Tag: GymPillar_4
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 12.000000 , 1.500000 , 12.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.200000 , 3.000000 , 1.200000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 4.000000
+      Color1: [ 0.340000 , 0.380000 , 0.440000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.280000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.600000 , 1.500000 , 0.600000 ]
+      Friction: 0.500000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MaterialComponent:
+      AssetPath: materials/Gym_Pillar.kiteasset
+      SurfaceType: Opaque
+      CullMode: Back
+      DepthWrite: true
+  - Entity: 7100000000000000060
+    TagComponent:
+      Tag: SunLight
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 16.000000 , 0.000000 ]
+      Rotation: [ 0.853553 , -0.353553 , 0.353553 , 0.146447 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    DirectionalLightComponent:
+      Color: [ 1.000000 , 0.980000 , 0.940000 ]
+      Intensity: 3.100000
+      AmbientIntensity: 0.350000
+      SourceAngleDeg: 0.530000
+      AtmosphereSunLight: true
+      AtmosphereSunIndex: 0
+  - Entity: 7100000000000000061
+    TagComponent:
+      Tag: Atmospheric Skybox
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    SkyboxComponent:
+      Type: PhysicalAtmosphere
+      SkyTint: [ 0.500000 , 0.700000 , 1.000000 ]
+      GroundColor: [ 0.350000 , 0.340000 , 0.320000 ]
+      AtmosphereThickness: 1.000000
+      Exposure: 1.000000
+      SunIntensity: 1.000000

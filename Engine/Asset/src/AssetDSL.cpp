@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <iomanip>
 #include <cmath>
+#include <cstdint>
+#include <vector>
 
 namespace Kite {
 
@@ -119,11 +121,11 @@ namespace Kite {
     std::string AssetDSL::StripComments(std::string_view source) { return BlockText::StripComments(source); }
     std::string AssetDSL::QuoteString(std::string_view value) { return BlockText::QuoteString(value); }
 
-    AssetKind AssetDSL::PeekAssetKind(std::string_view source) {
-        std::string clean = StripComments(source);
+    static AssetKind PeekAssetKindBounded(std::string_view source) {
+        std::string clean = AssetDSL::StripComments(source);
         std::string_view src = clean;
         std::string_view rootWord = ReadWord(src);
-        const AssetKind kind = StringToAssetKind(rootWord);
+        const AssetKind kind = AssetDSL::StringToAssetKind(rootWord);
         if (kind != AssetKind::Unknown) {
             return kind;
         }
@@ -135,13 +137,38 @@ namespace Kite {
             if (typeWord == "Mesh" || typeWord == "ModelPackage") {
                 return AssetKind::Mesh;
             }
-            return StringToAssetKind(typeWord);
+            return AssetDSL::StringToAssetKind(typeWord);
         }
         return AssetKind::Unknown;
     }
 
+    AssetKind AssetDSL::PeekAssetKind(std::string_view source) {
+        constexpr size_t kPeekLimit = 4096u;
+        if (source.size() > kPeekLimit) {
+            const AssetKind headKind = PeekAssetKindBounded(source.substr(0, kPeekLimit));
+            if (headKind != AssetKind::Unknown) {
+                return headKind;
+            }
+        }
+        return PeekAssetKindBounded(source);
+    }
+
     AssetKind AssetDSL::PeekAssetKindFromFile(const std::string& filepath) {
-        const auto content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        constexpr uint64_t kPeekBytes = 4096ull;
+        const auto path = PathFromUtf8(filepath);
+        const auto st = FileSystem::StatFile(path);
+        if (st.Exists && st.Size > 0u) {
+            std::vector<uint8_t> head;
+            const uint64_t peekBytes = std::min<uint64_t>(st.Size, kPeekBytes);
+            if (FileSystem::ReadFileRange(path, 0u, peekBytes, head) && !head.empty()) {
+                const AssetKind headKind = PeekAssetKindBounded(
+                    std::string_view(reinterpret_cast<const char*>(head.data()), head.size()));
+                if (headKind != AssetKind::Unknown || st.Size <= kPeekBytes) {
+                    return headKind;
+                }
+            }
+        }
+        const auto content = FileSystem::ReadTextFile(path);
         return PeekAssetKind(content);
     }
 

@@ -1,0 +1,37 @@
+# KiteFileIdentity: 1 7100000000001000006
+Material {
+    name: "Gym_Target"
+    shader: "ForwardPBR"
+    useCustomShader: false
+
+    textureMode: "SeparateMaps"
+    surfaceType: "Opaque"
+    cullMode: "Back"
+    alphaCutoff: 0.5
+    depthWrite: true
+    specularHighlights: true
+    environmentReflections: true
+    renderQueue: 2000
+
+    albedoColor: [ 0.98 , 0.64 , 0.16 , 1 ]
+    albedoMap: ""
+
+    metallic: 0.1
+    roughness: 0.25
+    normalStrength: 1
+    detailNormalStrength: 1
+    detailUVScale: [ 1 , 1 ]
+    detailUVOffset: [ 0 , 0 ]
+    occlusionStrength: 1
+    emissionColor: [ 1.0 , 0.58 , 0.12 ]
+    emissionIntensity: 2.5
+    uvTiling: [ 1 , 1 ]
+    uvOffset: [ 0 , 0 ]
+    useORMMap: false
+    useAlbedoMap: false
+    useNormalMap: false
+    useRoughnessMap: false
+    useMetallicMap: false
+    useAOMap: false
+    useEmissiveMap: false
+}

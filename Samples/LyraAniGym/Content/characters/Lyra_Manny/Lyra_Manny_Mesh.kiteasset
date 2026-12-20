@@ -1,0 +1,21 @@
+# KiteFileIdentity: 1 6331467315411118519
+SkeletalMesh {
+    id: "anim-8708669610141846865"
+    name: "Lyra_Manny_Mesh"
+    version: 1
+    skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
+    geometryRef: "characters/Lyra_Manny/Lyra_Manny.skelgeom"
+    sourceImportPath: ""
+
+    MaterialSlot {
+        id: "slot_0"
+        name: "MI_Manny_02_Blue"
+        defaultMaterialRef: "materials/Lyra_Manny_Secondary.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_1"
+        name: "MI_Manny_01_Blue"
+        defaultMaterialRef: "materials/Lyra_Manny_Primary.kiteasset"
+    }
+}
