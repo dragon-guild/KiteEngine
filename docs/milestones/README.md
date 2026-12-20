@@ -1,6 +1,6 @@
 # KiteEngine Milestones Directory
 
-This directory organizes the milestone plans and technical architecture specifications from **M24 through M56** (`M24`–`M26`, `M28`–`M29E`, `M30`–`M36`, `M36B`, `M37`, `M37B`, `M38`–`M56`). Earlier completed milestones (`M01`–`M23`, `M27`) and historical reviews are archived in Git history. Milestones `M01`–`M49`, `M51` (`Waves 0–9`, Part I + Part II), `M53` (`31/31` commits, Waves 0–6; [Closure](MILESTONE_53_MATERIAL_EXPRESSION_DOMAINS_AND_SHADING/CLOSURE_REPORT.md)), and `M54` have published completion reports (see [`ROADMAP.md`](../../ROADMAP.md), [`M49_CLOSURE_REPORT.md`](../reviews/M49_CLOSURE_REPORT.md), [`M51_CLOSURE_REPORT.md`](../reviews/M51_CLOSURE_REPORT.md), and [`M54_CLOSURE_REPORT.md`](../reviews/M54_CLOSURE_REPORT.md)); `M50` is in progress with [measured release blockers](../reviews/M50_OPEN_WORLD_SCORECARD.md). M52 is complete for implementation with Wave 2 visual sign-off on hold. M55 is complete (`20/20` checkpoints). M56 is complete (`16/16` checkpoints, Waves A–D; [Scorecard](../reviews/M56_UI_UX_SCORECARD.md) · [Closure Report](../reviews/M56_CLOSURE_REPORT.md)) for Editor UI and UX refinement across the workspace shell, core panels, and Animation Studio.
+This directory organizes the milestone plans and technical architecture specifications from **M24 through M57** (`M24`–`M26`, `M28`–`M29E`, `M30`–`M36`, `M36B`, `M37`, `M37B`, `M38`–`M57`). Earlier completed milestones (`M01`–`M23`, `M27`) and historical reviews are archived in Git history. Milestones `M01`–`M49`, `M51` (`Waves 0–9`, Part I + Part II), `M53` (`31/31` commits, Waves 0–6; [Closure](MILESTONE_53_MATERIAL_EXPRESSION_DOMAINS_AND_SHADING/CLOSURE_REPORT.md)), and `M54` have published completion reports (see [`ROADMAP.md`](../../ROADMAP.md), [`M49_CLOSURE_REPORT.md`](../reviews/M49_CLOSURE_REPORT.md), [`M51_CLOSURE_REPORT.md`](../reviews/M51_CLOSURE_REPORT.md), and [`M54_CLOSURE_REPORT.md`](../reviews/M54_CLOSURE_REPORT.md)); `M50` is in progress with [measured release blockers](../reviews/M50_OPEN_WORLD_SCORECARD.md). M52 is complete for implementation with Wave 2 visual sign-off on hold. M55 is complete (`20/20` checkpoints). M56 is complete (`16/16` checkpoints, Waves A–D; [Scorecard](../reviews/M56_UI_UX_SCORECARD.md) · [Closure Report](../reviews/M56_CLOSURE_REPORT.md)) for Editor UI and UX refinement across the workspace shell, core panels, and Animation Studio. M57 is in progress (`0/16` checkpoints, Waves 1–4) for Control Rig 2.0.
 
 Each milestone directory owns two canonical planning documents:
 
@@ -9,7 +9,7 @@ Each milestone directory owns two canonical planning documents:
 
 Root [`ROADMAP.md`](../../ROADMAP.md) is the master index and single source of truth for milestone execution order.
 
-## Tracked Milestone Specifications (`M24`–`M56`)
+## Tracked Milestone Specifications (`M24`–`M57`)
 
 | Milestone | Phase | Plan | Architecture |
 | --- | :---: | --- | --- |
@@ -51,6 +51,7 @@ Root [`ROADMAP.md`](../../ROADMAP.md) is the master index and single source of t
 | M54 Render & Material Performance Hardening, Bindless Unification & Terrain RVT · Complete (`24/24` commits, 6 waves) | 83 | [Plan](MILESTONE_54_RENDER_AND_MATERIAL_PERFORMANCE_HARDENING/PLAN.md) · [Scorecard](../reviews/M54_PERFORMANCE_HARDENING_SCORECARD.md) · [Closure Report](../reviews/M54_CLOSURE_REPORT.md) | [Architecture](MILESTONE_54_RENDER_AND_MATERIAL_PERFORMANCE_HARDENING/ARCHITECTURE.md) |
 | M55 Animation Architecture 3.0 (Composable `PoseVM`, Sync Groups, Montages, Linked Layers & Pure-CPU `RigGraphVM`) · Proposed · 0/20 checkpoints | 84 | [Plan](MILESTONE_55_ANIMATION_ARCHITECTURE_3_0/PLAN.md) | [Architecture](MILESTONE_55_ANIMATION_ARCHITECTURE_3_0/ARCHITECTURE.md) |
 | M56 Editor UI & UX Refinement (Matte Graphite Visual System, Workspace Chrome, Core Panels & Animation Studio) · Complete (`16/16` checkpoints, 4 waves) | 85 | [Plan](MILESTONE_56_EDITOR_UI_UX_REFINEMENT/PLAN.md) · [Scorecard](../reviews/M56_UI_UX_SCORECARD.md) · [Closure Report](../reviews/M56_CLOSURE_REPORT.md) | [Architecture](MILESTONE_56_EDITOR_UI_UX_REFINEMENT/ARCHITECTURE.md) |
+| M57 Control Rig 2.0 (Controls Hierarchy, Interactive 2D/3D Authoring, Backward Solve & Clip Baking) · In Progress (`0/16` checkpoints, 4 waves) | 86 | [Plan](MILESTONE_57_CONTROL_RIG_2_0/PLAN.md) | [Architecture](MILESTONE_57_CONTROL_RIG_2_0/ARCHITECTURE.md) |
 
 ## Previous Numbering Traceability
 
