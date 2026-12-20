@@ -65,6 +65,7 @@ namespace Kite {
         bool IsVisible() const { return m_Data.Visible; }
         KITE_API bool IsMaximized() const;
         KITE_API bool IsMinimized() const;
+        KITE_API bool IsFocused() const;
         KITE_API void GetFramebufferSize(u32& outWidth, u32& outHeight) const;
         KITE_API f32 GetContentScale() const;
         bool HasCustomTitlebar() const { return m_Data.CustomTitlebar; }

@@ -113,7 +113,7 @@ void EditorLayer::RenderSceneViewportWindow() {
                                  pointInHudRect(m_CameraPiPRect) ||
                                  ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
 
-    m_ViewportFocused = ImGui::IsWindowFocused();
+    m_ViewportFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
     m_ViewportHovered = ImGui::IsWindowHovered() && !overViewportHud;
     Kite::Input::SetViewportHovered(m_ViewportHovered);
 
@@ -783,17 +783,79 @@ void EditorLayer::RenderSceneViewportWindow() {
 
     HandleViewportSunOrbit(viewportMin, viewportMax);
 
-    // 5. Viewport Mouse Picking (Click on 3D meshes to select entity; suppressed in active Gameplay Play mode, Alt+LMB Orbit, Ctrl+L sun orbit, or active plugin tool capture)
+    // 5. Play-Mode Canvas2D UI input & UE-style PIE cursor lock (keep cursor locked until Esc / Shift+F1 / OS focus loss)
     const bool activeGameplayPlayView =
         (m_SceneState == SceneState::Play) && !IsEditorFreeFlyActive() && HasActiveSceneCamera();
-    if (activeGameplayPlayView && m_ViewportHovered && !m_PlayUIConsumedMouse &&
+    const bool osWindowFocused = Kite::Application::Get().GetWindow().IsFocused();
+    bool uiHandledKeyboardNav = false;
+    m_PlayUIConsumedMouse = false;
+    if (m_Scene && (m_SceneState == SceneState::Play || m_SceneState == SceneState::Pause)) {
+        const bool pointerAllowedForUI = m_ViewportHovered && !(activeGameplayPlayView && IsCursorLocked());
+        const bool isDown = pointerAllowedForUI && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        const bool isJustPressed = isDown && !m_PrevPlayMouseDown;
+        const bool isJustReleased = !isDown && m_PrevPlayMouseDown;
+        m_PrevPlayMouseDown = isDown;
+
+        const ImVec2 mousePos = ImGui::GetMousePos();
+        const float mouseX = mousePos.x - viewportMin.x;
+        const float mouseY = mousePos.y - viewportMin.y;
+        const bool insideViewport = pointerAllowedForUI &&
+            mouseX >= 0.0f && mouseX < viewportBounds.x &&
+            mouseY >= 0.0f && mouseY < viewportBounds.y;
+
+        glm::vec2 targetSize(std::max(1.0f, viewportBounds.x), std::max(1.0f, viewportBounds.y));
+        if (m_RHIViewport && m_RHIViewport->IsValid()) {
+            targetSize = glm::vec2(static_cast<float>(m_RHIViewport->GetWidth()), static_cast<float>(m_RHIViewport->GetHeight()));
+        }
+
+        const bool allowKeyboardNav = m_ViewportFocused && !ImGui::GetIO().WantTextInput;
+        Kite::SceneUIPointerState uiInput;
+        uiInput.ViewportPos = insideViewport
+            ? glm::vec2(mouseX * (targetSize.x / std::max(1.0f, viewportBounds.x)),
+                        mouseY * (targetSize.y / std::max(1.0f, viewportBounds.y)))
+            : glm::vec2(-100000.0f, -100000.0f);
+        uiInput.PointerInsideViewport = insideViewport;
+        uiInput.MouseDown = isDown && insideViewport;
+        uiInput.MouseJustPressed = isJustPressed && insideViewport;
+        uiInput.MouseJustReleased = isJustReleased;
+        uiInput.WheelDeltaY = insideViewport ? ImGui::GetIO().MouseWheel : 0.0f;
+        uiInput.NavUp = allowKeyboardNav && ImGui::IsKeyPressed(ImGuiKey_UpArrow, false);
+        uiInput.NavDown = allowKeyboardNav && ImGui::IsKeyPressed(ImGuiKey_DownArrow, false);
+        uiInput.NavLeft = allowKeyboardNav && ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false);
+        uiInput.NavRight = allowKeyboardNav && ImGui::IsKeyPressed(ImGuiKey_RightArrow, false);
+        uiInput.NavActivate = allowKeyboardNav && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false));
+
+        const auto uiResult = Kite::SceneUISystem::ProcessInputAndQueueActions(
+            *m_Scene, uiInput, targetSize, 1.0f, m_PendingPlayUIActions, true, false);
+        m_PlayUIConsumedMouse = insideViewport && uiResult.ConsumedPointer;
+        uiHandledKeyboardNav = uiResult.HandledKeyboardNav;
+        Kite::SceneUISystem::DrainUIActions(*m_Scene, m_PendingPlayUIActions);
+    } else {
+        m_PendingPlayUIActions.clear();
+        m_PrevPlayMouseDown = false;
+    }
+
+    if (activeGameplayPlayView && osWindowFocused && m_ViewportHovered && !m_PlayUIConsumedMouse &&
         !IsCursorLocked() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         ImGui::SetWindowFocus();
         m_ViewportFocused = true;
         m_PreCaptureMousePos = glm::vec2(Kite::Input::GetMouseX(), Kite::Input::GetMouseY());
         Kite::Input::SetCursorMode(Kite::CursorMode::Locked);
         m_CursorCaptured = true;
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse;
     }
+
+    if (m_Scene && (m_SceneState == SceneState::Play || m_SceneState == SceneState::Pause)) {
+        if (!osWindowFocused && !IsEditorFreeFlyActive() && IsCursorLocked()) {
+            UnlockCursor();
+        }
+        const bool blockGameplay = (!m_ViewportFocused && !IsCursorLocked()) || ImGui::GetIO().WantTextInput || m_PlayUIConsumedMouse || uiHandledKeyboardNav;
+        Kite::Input::SetGameplayInputBlocked(blockGameplay);
+    } else {
+        Kite::Input::SetGameplayInputBlocked(false);
+    }
+
+    // 6. Viewport Mouse Picking (Click on 3D meshes to select entity; suppressed in active Gameplay Play mode, Alt+LMB Orbit, Ctrl+L sun orbit, or active plugin tool capture)
 
     const bool altOrbitHeld = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftAlt) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightAlt);
     if (!activeGameplayPlayView && m_ViewportHovered && !m_PlayUIConsumedMouse && !altOrbitHeld && !m_SunOrbitActive && !m_ActivePluginToolCapturedViewport && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -944,59 +1006,6 @@ void EditorLayer::RenderSceneViewportWindow() {
                 }
             }
         }
-    }
-
-    // Process interactive Canvas2D UI input during Play / Pause modes via shared SceneUISystem
-    m_PlayUIConsumedMouse = false;
-    if (m_Scene && (m_SceneState == SceneState::Play || m_SceneState == SceneState::Pause)) {
-        const bool isDown = m_ViewportHovered && ImGui::IsMouseDown(ImGuiMouseButton_Left);
-        const bool isJustPressed = isDown && !m_PrevPlayMouseDown;
-        const bool isJustReleased = !isDown && m_PrevPlayMouseDown;
-        m_PrevPlayMouseDown = isDown;
-
-        const ImVec2 mousePos = ImGui::GetMousePos();
-        const float mouseX = mousePos.x - viewportMin.x;
-        const float mouseY = mousePos.y - viewportMin.y;
-        const bool insideViewport = m_ViewportHovered &&
-            mouseX >= 0.0f && mouseX < viewportBounds.x &&
-            mouseY >= 0.0f && mouseY < viewportBounds.y;
-
-        glm::vec2 targetSize(std::max(1.0f, viewportBounds.x), std::max(1.0f, viewportBounds.y));
-        if (m_RHIViewport && m_RHIViewport->IsValid()) {
-            targetSize = glm::vec2(static_cast<float>(m_RHIViewport->GetWidth()), static_cast<float>(m_RHIViewport->GetHeight()));
-        }
-
-        const bool allowKeyboardNav = m_ViewportFocused && !ImGui::GetIO().WantTextInput;
-        Kite::SceneUIPointerState uiInput;
-        uiInput.ViewportPos = insideViewport
-            ? glm::vec2(mouseX * (targetSize.x / std::max(1.0f, viewportBounds.x)),
-                        mouseY * (targetSize.y / std::max(1.0f, viewportBounds.y)))
-            : glm::vec2(-100000.0f, -100000.0f);
-        uiInput.PointerInsideViewport = insideViewport;
-        uiInput.MouseDown = isDown && insideViewport;
-        uiInput.MouseJustPressed = isJustPressed && insideViewport;
-        uiInput.MouseJustReleased = isJustReleased;
-        uiInput.WheelDeltaY = insideViewport ? ImGui::GetIO().MouseWheel : 0.0f;
-        uiInput.NavUp = allowKeyboardNav && ImGui::IsKeyPressed(ImGuiKey_UpArrow, false);
-        uiInput.NavDown = allowKeyboardNav && ImGui::IsKeyPressed(ImGuiKey_DownArrow, false);
-        uiInput.NavLeft = allowKeyboardNav && ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false);
-        uiInput.NavRight = allowKeyboardNav && ImGui::IsKeyPressed(ImGuiKey_RightArrow, false);
-        uiInput.NavActivate = allowKeyboardNav && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false));
-
-        const auto uiResult = Kite::SceneUISystem::ProcessInputAndQueueActions(
-            *m_Scene, uiInput, targetSize, 1.0f, m_PendingPlayUIActions, true, false);
-        m_PlayUIConsumedMouse = insideViewport && uiResult.ConsumedPointer;
-        Kite::SceneUISystem::DrainUIActions(*m_Scene, m_PendingPlayUIActions);
-
-        const bool blockGameplay = (!m_ViewportFocused && !IsCursorLocked()) || ImGui::GetIO().WantTextInput || m_PlayUIConsumedMouse || uiResult.HandledKeyboardNav;
-        Kite::Input::SetGameplayInputBlocked(blockGameplay);
-        if (!m_ViewportFocused && !IsEditorFreeFlyActive() && IsCursorLocked()) {
-            UnlockCursor();
-        }
-    } else {
-        m_PendingPlayUIActions.clear();
-        m_PrevPlayMouseDown = false;
-        Kite::Input::SetGameplayInputBlocked(false);
     }
 
     // Collapsible Camera PiP Preview Inset

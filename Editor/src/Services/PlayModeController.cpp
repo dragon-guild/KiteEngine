@@ -13,10 +13,12 @@ void EditorLayer::OnScenePlay() {
     }
     if (m_SceneState == SceneState::Pause) {
         m_SceneState = SceneState::Play;
-    if (m_PluginSession && m_Scene) {
-        m_PluginSession->RuntimeServices().SetViewportModeSuspendedForPlay(true, m_Scene->GetInstanceId(), 0ull);
-    }
+        if (m_PluginSession && m_Scene) {
+            m_PluginSession->RuntimeServices().SetViewportModeSuspendedForPlay(true, m_Scene->GetInstanceId(), 0ull);
+        }
         m_SimulationDriver.Resume();
+        Kite::Input::SetGameplayInputBlocked(false);
+        RequestFocusWindow("Scene");
         return;
     }
 
@@ -141,6 +143,8 @@ void EditorLayer::OnScenePlay() {
     m_SimulationDriver.SetSpeed(m_SimulationSpeed);
     m_SimulationDriver.Resume();
     m_UseEditorCameraInPlay = false;
+    Kite::Input::SetGameplayInputBlocked(false);
+    RequestFocusWindow("Scene");
     KITE_INFO("Simulation started (Play Mode). Ephemeral Runtime Scene cloned from pristine Editor Scene.");
 }
 

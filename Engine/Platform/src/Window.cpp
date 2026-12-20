@@ -495,6 +495,13 @@ namespace Kite {
         return false;
     }
 
+    bool Window::IsFocused() const {
+        if (m_Window) {
+            return glfwGetWindowAttrib(m_Window, GLFW_FOCUSED) == GLFW_TRUE;
+        }
+        return false;
+    }
+
     void Window::GetFramebufferSize(u32& outWidth, u32& outHeight) const {
         outWidth = 0;
         outHeight = 0;

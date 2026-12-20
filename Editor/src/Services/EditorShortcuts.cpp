@@ -17,14 +17,15 @@ void EditorLayer::HandleEditorShortcuts(Kite::Timestep ts) {
         }
     }
 
-    // Safety: Emergency Escape or Shift+F1 Unlock (Unreal Engine PIE standard)
+    // Safety: Emergency Escape / Shift+F1 Unlock (Unreal Engine PIE standard), or OS window focus loss (Alt+Tab)
     const bool isShiftDownEscape = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftShift) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightShift);
     const bool isF1Down = Kite::Input::IsKeyPressed(Kite::KeyCode::F1);
     const bool isEscapeDown = Kite::Input::IsKeyPressed(Kite::KeyCode::Escape);
+    const bool osWindowFocused = Kite::Application::Get().GetWindow().IsFocused();
     bool escapeConsumed = false;
-    if ((isEscapeDown || (isShiftDownEscape && isF1Down)) && IsCursorLocked()) {
+    if ((!osWindowFocused || isEscapeDown || (isShiftDownEscape && isF1Down)) && IsCursorLocked()) {
         UnlockCursor();
-        if (isEscapeDown) {
+        if (osWindowFocused && isEscapeDown) {
             escapeConsumed = true;
             m_EscKeyWasPressed = true;
         }
