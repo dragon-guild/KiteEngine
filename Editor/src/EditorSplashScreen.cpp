@@ -245,12 +245,16 @@ namespace Kite {
             DrawHeroBackground(g, ctx.HeroBitmap.get(), w, h);
 
             // 2. Left vignette scrim for crisp white typography readability
+            // Match brush endpoints to FillRectangle and use TileFlipX so DPI rounding
+            // never wraps alpha=0 back to alpha=196 (GDI+ LinearGradientBrush ignores Clamp).
             {
+                constexpr float kLeftScrimW = 520.0f;
                 Gdiplus::LinearGradientBrush leftScrim(
                     Gdiplus::PointF(0.0f, 0.0f),
-                    Gdiplus::PointF(500.0f, 0.0f),
+                    Gdiplus::PointF(kLeftScrimW, 0.0f),
                     Gdiplus::Color(196, 10, 10, 12),
                     Gdiplus::Color(0, 10, 10, 12));
+                leftScrim.SetWrapMode(Gdiplus::WrapModeTileFlipX);
                 Gdiplus::Color colors[3] = {
                     Gdiplus::Color(196, 10, 10, 12),
                     Gdiplus::Color(105, 10, 10, 12),
@@ -258,7 +262,7 @@ namespace Kite {
                 };
                 Gdiplus::REAL positions[3] = { 0.0f, 0.48f, 1.0f };
                 leftScrim.SetInterpolationColors(colors, positions, 3);
-                g.FillRectangle(&leftScrim, 0.0f, 0.0f, 520.0f, h);
+                g.FillRectangle(&leftScrim, 0.0f, 0.0f, kLeftScrimW, h);
             }
 
             // 3. Bottom editorial scrim for loading footer
@@ -268,6 +272,7 @@ namespace Kite {
                     Gdiplus::PointF(0.0f, h),
                     Gdiplus::Color(0, 9, 9, 11),
                     Gdiplus::Color(250, 9, 9, 11));
+                botScrim.SetWrapMode(Gdiplus::WrapModeTileFlipY);
                 Gdiplus::Color colors[3] = {
                     Gdiplus::Color(0, 9, 9, 11),
                     Gdiplus::Color(212, 9, 9, 11),
@@ -410,6 +415,7 @@ namespace Kite {
                     Gdiplus::PointF(std::max(2.0f, fillW), barY),
                     Gdiplus::Color(255, 158, 100, 24),
                     Gdiplus::Color(255, 247, 209, 136));
+                barBrush.SetWrapMode(Gdiplus::WrapModeTileFlipX);
                 Gdiplus::Color barCols[3] = {
                     Gdiplus::Color(255, 158, 100, 24),
                     Gdiplus::Color(255, 229, 169, 76),
@@ -427,6 +433,7 @@ namespace Kite {
                     Gdiplus::PointF(glowX, barY),
                     Gdiplus::Color(0, 229, 169, 76),
                     Gdiplus::Color(68, 229, 169, 76));
+                glowVBrush.SetWrapMode(Gdiplus::WrapModeTileFlipY);
                 g.FillRectangle(&glowVBrush, glowX, barY - 10.0f, glowW, 10.0f);
             }
 
