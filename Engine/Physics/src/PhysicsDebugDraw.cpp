@@ -3,6 +3,13 @@
 #ifdef JPH_DEBUG_RENDERER
 #include <Jolt/Renderer/DebugRenderer.h>
 #include <Jolt/Renderer/DebugRendererSimple.h>
+#include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
+#include <Jolt/Physics/Collision/Shape/ScaledShape.h>
+#include <Jolt/Physics/Collision/Shape/CompoundShape.h>
 #endif
 
 #include <algorithm>
@@ -11,6 +18,175 @@
 #include <mutex>
 
 namespace Kite {
+
+#ifdef JPH_DEBUG_RENDERER
+    namespace {
+        JPH::Color GetSemanticBodyColor(const JPH::Body& body) {
+            // UE5 / Unity-inspired high-contrast collider palette
+            if (body.IsSensor()) {
+                return JPH::Color(255, 170, 35, 255); // Trigger / Sensor: Amber Orange
+            }
+            switch (body.GetMotionType()) {
+                case JPH::EMotionType::Static:
+                    return JPH::Color(55, 225, 95, 255); // Static: Unity Emerald Green
+                case JPH::EMotionType::Kinematic:
+                    return JPH::Color(225, 95, 255, 255); // Kinematic: Magenta
+                case JPH::EMotionType::Dynamic:
+                    return body.IsActive()
+                        ? JPH::Color(45, 195, 255, 255)   // Dynamic (active): Sky Cyan
+                        : JPH::Color(125, 145, 175, 190); // Dynamic (sleeping): Muted Slate
+                default:
+                    return JPH::Color(255, 255, 255, 255);
+            }
+        }
+
+        void DrawCleanBoxOutline(JPH::DebugRenderer& renderer,
+                                 const JPH::RMat44& transform,
+                                 const JPH::Vec3& halfExtent,
+                                 JPH::ColorArg color) {
+            const float hx = std::abs(halfExtent.GetX());
+            const float hy = std::abs(halfExtent.GetY());
+            const float hz = std::abs(halfExtent.GetZ());
+            const std::array<JPH::RVec3, 8> c = {
+                transform * JPH::Vec3(-hx, -hy, -hz),
+                transform * JPH::Vec3( hx, -hy, -hz),
+                transform * JPH::Vec3(-hx,  hy, -hz),
+                transform * JPH::Vec3( hx,  hy, -hz),
+                transform * JPH::Vec3(-hx, -hy,  hz),
+                transform * JPH::Vec3( hx, -hy,  hz),
+                transform * JPH::Vec3(-hx,  hy,  hz),
+                transform * JPH::Vec3( hx,  hy,  hz)
+            };
+            static constexpr int kEdges[12][2] = {
+                {0,1},{1,3},{3,2},{2,0},
+                {4,5},{5,7},{7,6},{6,4},
+                {0,4},{1,5},{2,6},{3,7}
+            };
+            for (const auto& e : kEdges) {
+                renderer.DrawLine(c[e[0]], c[e[1]], color);
+            }
+        }
+
+        void DrawCleanSphereOutline(JPH::DebugRenderer& renderer,
+                                    const JPH::RMat44& transform,
+                                    float radius,
+                                    JPH::ColorArg color) {
+            constexpr int kSegments = 28;
+            constexpr float kTwoPi = 6.28318530718f;
+            for (int i = 0; i < kSegments; ++i) {
+                const float a0 = (static_cast<float>(i) / kSegments) * kTwoPi;
+                const float a1 = (static_cast<float>(i + 1) / kSegments) * kTwoPi;
+                const float c0 = std::cos(a0) * radius, s0 = std::sin(a0) * radius;
+                const float c1 = std::cos(a1) * radius, s1 = std::sin(a1) * radius;
+                renderer.DrawLine(transform * JPH::Vec3(c0, s0, 0.0f), transform * JPH::Vec3(c1, s1, 0.0f), color);
+                renderer.DrawLine(transform * JPH::Vec3(c0, 0.0f, s0), transform * JPH::Vec3(c1, 0.0f, s1), color);
+                renderer.DrawLine(transform * JPH::Vec3(0.0f, c0, s0), transform * JPH::Vec3(0.0f, c1, s1), color);
+            }
+        }
+
+        void DrawCleanCapsuleOutline(JPH::DebugRenderer& renderer,
+                                     const JPH::RMat44& transform,
+                                     float halfHeight,
+                                     float radius,
+                                     JPH::ColorArg color) {
+            constexpr int kSegments = 24;
+            constexpr int kArcSegments = 12;
+            constexpr float kPi = 3.14159265359f;
+            constexpr float kTwoPi = 6.28318530718f;
+            const JPH::Vec3 top(0.0f, halfHeight, 0.0f);
+            const JPH::Vec3 bot(0.0f, -halfHeight, 0.0f);
+
+            // Top and bottom cylinder rings
+            for (int i = 0; i < kSegments; ++i) {
+                const float a0 = (static_cast<float>(i) / kSegments) * kTwoPi;
+                const float a1 = (static_cast<float>(i + 1) / kSegments) * kTwoPi;
+                const float c0 = std::cos(a0) * radius, s0 = std::sin(a0) * radius;
+                const float c1 = std::cos(a1) * radius, s1 = std::sin(a1) * radius;
+                renderer.DrawLine(transform * (top + JPH::Vec3(c0, 0.0f, s0)), transform * (top + JPH::Vec3(c1, 0.0f, s1)), color);
+                renderer.DrawLine(transform * (bot + JPH::Vec3(c0, 0.0f, s0)), transform * (bot + JPH::Vec3(c1, 0.0f, s1)), color);
+            }
+            // Four vertical ribs
+            const JPH::Vec3 dirs[4] = {
+                JPH::Vec3(radius, 0.0f, 0.0f), JPH::Vec3(-radius, 0.0f, 0.0f),
+                JPH::Vec3(0.0f, 0.0f, radius), JPH::Vec3(0.0f, 0.0f, -radius)
+            };
+            for (const auto& d : dirs) {
+                renderer.DrawLine(transform * (top + d), transform * (bot + d), color);
+            }
+            // Hemisphere arcs in XY and YZ planes
+            for (int i = 0; i < kArcSegments; ++i) {
+                const float a0 = (static_cast<float>(i) / kArcSegments) * kPi;
+                const float a1 = (static_cast<float>(i + 1) / kArcSegments) * kPi;
+                const float c0 = std::cos(a0) * radius, s0 = std::sin(a0) * radius;
+                const float c1 = std::cos(a1) * radius, s1 = std::sin(a1) * radius;
+                renderer.DrawLine(transform * (top + JPH::Vec3(c0, s0, 0.0f)), transform * (top + JPH::Vec3(c1, s1, 0.0f)), color);
+                renderer.DrawLine(transform * (top + JPH::Vec3(0.0f, s0, c0)), transform * (top + JPH::Vec3(0.0f, s1, c1)), color);
+                renderer.DrawLine(transform * (bot + JPH::Vec3(c0, -s0, 0.0f)), transform * (bot + JPH::Vec3(c1, -s1, 0.0f)), color);
+                renderer.DrawLine(transform * (bot + JPH::Vec3(0.0f, -s0, c0)), transform * (bot + JPH::Vec3(0.0f, -s1, c1)), color);
+            }
+        }
+
+        void DrawCleanShapeWireframe(JPH::DebugRenderer& renderer,
+                                     const JPH::Shape* shape,
+                                     const JPH::RMat44& worldTransform,
+                                     const JPH::Vec3& scale,
+                                     JPH::ColorArg color,
+                                     int depth = 0) {
+            if (!shape || depth > 8) return;
+            switch (shape->GetSubType()) {
+                case JPH::EShapeSubType::Box: {
+                    const auto* box = static_cast<const JPH::BoxShape*>(shape);
+                    DrawCleanBoxOutline(renderer, worldTransform, box->GetHalfExtent() * scale, color);
+                    return;
+                }
+                case JPH::EShapeSubType::Sphere: {
+                    const auto* sph = static_cast<const JPH::SphereShape*>(shape);
+                    const float maxScale = std::max({ std::abs(scale.GetX()), std::abs(scale.GetY()), std::abs(scale.GetZ()) });
+                    DrawCleanSphereOutline(renderer, worldTransform, sph->GetRadius() * maxScale, color);
+                    return;
+                }
+                case JPH::EShapeSubType::Capsule: {
+                    const auto* cap = static_cast<const JPH::CapsuleShape*>(shape);
+                    const float radScale = std::max(std::abs(scale.GetX()), std::abs(scale.GetZ()));
+                    const float hhScale = std::abs(scale.GetY());
+                    DrawCleanCapsuleOutline(renderer, worldTransform, cap->GetHalfHeightOfCylinder() * hhScale, cap->GetRadius() * radScale, color);
+                    return;
+                }
+                case JPH::EShapeSubType::RotatedTranslated: {
+                    const auto* rt = static_cast<const JPH::RotatedTranslatedShape*>(shape);
+                    const JPH::RMat44 child = worldTransform * JPH::Mat44::sRotationTranslation(rt->GetRotation(), rt->GetPosition() * scale);
+                    DrawCleanShapeWireframe(renderer, rt->GetInnerShape(), child, scale, color, depth + 1);
+                    return;
+                }
+                case JPH::EShapeSubType::OffsetCenterOfMass: {
+                    const auto* ocom = static_cast<const JPH::OffsetCenterOfMassShape*>(shape);
+                    const JPH::RMat44 child = worldTransform * JPH::Mat44::sTranslation(ocom->GetOffset() * scale);
+                    DrawCleanShapeWireframe(renderer, ocom->GetInnerShape(), child, scale, color, depth + 1);
+                    return;
+                }
+                case JPH::EShapeSubType::Scaled: {
+                    const auto* sc = static_cast<const JPH::ScaledShape*>(shape);
+                    DrawCleanShapeWireframe(renderer, sc->GetInnerShape(), worldTransform, scale * sc->GetScale(), color, depth + 1);
+                    return;
+                }
+                case JPH::EShapeSubType::StaticCompound:
+                case JPH::EShapeSubType::MutableCompound: {
+                    const auto* comp = static_cast<const JPH::CompoundShape*>(shape);
+                    const JPH::uint count = comp->GetNumSubShapes();
+                    for (JPH::uint i = 0; i < count; ++i) {
+                        const auto& sub = comp->GetSubShape(i);
+                        const JPH::RMat44 child = worldTransform * JPH::Mat44::sRotationTranslation(sub.GetRotation(), sub.GetPositionCOM() * scale);
+                        DrawCleanShapeWireframe(renderer, sub.mShape.GetPtr(), child, scale, color, depth + 1);
+                    }
+                    return;
+                }
+                default:
+                    shape->Draw(&renderer, worldTransform, scale, color, false, true);
+                    return;
+            }
+        }
+    } // namespace
+#endif
 
     void PhysicsScene::DrawDebug(JPH::DebugRenderer& renderer, const PhysicsDrawSettings& settings) {
 #ifndef JPH_DEBUG_RENDERER
@@ -30,9 +206,25 @@ namespace Kite {
             }
         } scopedInstance(&renderer);
 
+        const bool useCleanSemanticWireframe =
+            settings.DrawWireframe && !settings.DrawShapes && !settings.DrawSleepState && !settings.DrawMaterialColors;
+
+        if (useCleanSemanticWireframe) {
+            JPH::BodyIDVector bodyIDs;
+            m_PhysicsSystem.GetBodies(bodyIDs);
+            const JPH::BodyLockInterface& lockInterface = m_PhysicsSystem.GetBodyLockInterfaceNoLock();
+            for (const JPH::BodyID& id : bodyIDs) {
+                JPH::BodyLockRead lock(lockInterface, id);
+                if (!lock.Succeeded()) continue;
+                const JPH::Body& body = lock.GetBody();
+                const JPH::Color col = GetSemanticBodyColor(body);
+                DrawCleanShapeWireframe(renderer, body.GetShape(), body.GetCenterOfMassTransform(), JPH::Vec3::sReplicate(1.0f), col);
+            }
+        }
+
         JPH::BodyManager::DrawSettings joltSettings;
         joltSettings.mDrawShape = settings.DrawShapes;
-        joltSettings.mDrawShapeWireframe = settings.DrawWireframe;
+        joltSettings.mDrawShapeWireframe = useCleanSemanticWireframe ? false : settings.DrawWireframe;
         joltSettings.mDrawBoundingBox = settings.DrawBoundingBoxes;
         joltSettings.mDrawVelocity = settings.DrawVelocity;
         joltSettings.mDrawCenterOfMassTransform = settings.DrawCenterOfMass;
@@ -45,7 +237,7 @@ namespace Kite {
             joltSettings.mDrawShapeColor = JPH::BodyManager::EShapeColor::MotionTypeColor;
         }
 
-        if (settings.DrawShapes || settings.DrawWireframe || settings.DrawBoundingBoxes ||
+        if (joltSettings.mDrawShape || joltSettings.mDrawShapeWireframe || settings.DrawBoundingBoxes ||
             settings.DrawVelocity || settings.DrawCenterOfMass || settings.DrawWorldTransforms) {
             m_PhysicsSystem.DrawBodies(joltSettings, &renderer);
         }
