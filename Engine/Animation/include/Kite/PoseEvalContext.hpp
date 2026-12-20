@@ -11,6 +11,8 @@
 
 namespace Kite {
 
+    struct RigControlStateBuffer;
+
     /// Pure-CPU per-evaluation world/component context passed into PoseVM without Scene/Physics/RHI dependencies.
     struct PoseEvalContext {
         float FixedDt = 0.0f;
@@ -58,6 +60,9 @@ namespace Kite {
 
         // Motion Warping (M55 Wave 1)
         std::span<const MotionWarpTarget> MotionWarpTargets{};
+
+        // Control Rig 2.0 (M57 Wave 1)
+        RigControlStateBuffer* RigControlState = nullptr;
     };
 
 } // namespace Kite

@@ -1546,6 +1546,8 @@ namespace {
                         rgCtx.EvalOrder = &m_Program->EvalOrder;
                         rgCtx.CurveNames = &m_Program->CurveNames;
                         rgCtx.Curves = &dstReg.Curves;
+                        rgCtx.ControlState = evalContext ? evalContext->RigControlState : nullptr;
+                        rgCtx.ReadOnlyControlState = rgCtx.ControlState;
                         RigGraphVM::Execute(*rg, rig, dstReg.Pose, scratch.RigScratch, rgCtx);
                     }
                 }

@@ -260,6 +260,13 @@ namespace Kite {
                                     std::string* outDiagnostic = nullptr);
         KITE_API bool UnlinkAnimLayer(const std::string& slotName, float blendSeconds = 0.15f);
         KITE_API bool IsAnimLayerLinked(const std::string& slotName) const;
+        KITE_API bool SetRigControlTransform(const std::string& controlName,
+                                             const glm::vec3& position,
+                                             const glm::quat& rotation,
+                                             const glm::vec3& scale = glm::vec3(1.0f));
+        KITE_API bool SetRigControlFloat(const std::string& controlName, float value);
+        KITE_API bool ResetRigControl(const std::string& controlName);
+        KITE_API void ResetAllRigControls();
 
         // Unified Actor State, Layer & GameplayTag Helpers
         void SetEnabled(bool enabled) { m_Entity.SetEnabled(enabled); }

@@ -11,7 +11,7 @@
 
 - [x] **M57-A0.1 (`C57-01`)** — `RigGraph` v2 Controls, Nulls, Limits, PosePresets & Dual-Solve schema + backward-compatible v1/v2 DSL codec (`RigGraph.hpp`, `RigGraphAssetCodec.cpp`, `RigGraphCompiler.cpp` `Validate()`).
 - [x] **M57-A0.2 (`C57-02`)** — Compile `ForwardOps`/`BackwardOps`, add opcodes `GetControl`, `SetControl`, `SpaceSwitch`, `TransformMul`, `TransformInverse`, `FullBodyIK`, `RigControlStateBuffer`, `RigGraphVM::ExecuteBackward()`, `RigGraphVM::ComputeControlWorldTransforms()`, and `KTDC RIGG` v1/v2 serialization.
-- [ ] **M57-A1.1 (`C57-03`)** — Zero-alloc runtime control bridge through `PoseEvalContext`, `PoseVMExecutor`, `AnimatorComponent`, `SceneAnimationSystem`, and `ScriptableEntity` (`SetRigControlTransform`, `SetRigControlFloat`, `ResetRigControl`, `ResetAllRigControls`).
+- [x] **M57-A1.1 (`C57-03`)** — Zero-alloc runtime control bridge through `PoseEvalContext`, `PoseVMExecutor`, `AnimatorComponent`, `SceneAnimationSystem`, and `ScriptableEntity` (`SetRigControlTransform`, `SetRigControlFloat`, `ResetRigControl`, `ResetAllRigControls`).
 - [ ] **M57-A1.2 (`C57-04`)** — Bump `RigGraphCooker` to `ProducerSchemaVersion = 2u` (`KiteRigGraphCookV2`) and add `KiteM57ControlRigRuntimeTests` (v1/v2 round-trip, opcodes, limits, FBIK, BackwardSolve, cooker, ScriptableEntity bridge, zero-alloc check).
 
 ## Wave 2 — 2D Node Graph Canvas & Rig Hierarchy UI (`M57-B0.1`..`M57-B1.2`)

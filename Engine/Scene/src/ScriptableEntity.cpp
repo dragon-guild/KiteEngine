@@ -992,4 +992,47 @@ namespace Kite {
         return ac.AnimatorInstance ? ac.AnimatorInstance->IsLayerLinked(slotName) : false;
     }
 
+    bool ScriptableEntity::SetRigControlTransform(const std::string& controlName,
+                                                  const glm::vec3& position,
+                                                  const glm::quat& rotation,
+                                                  const glm::vec3& scale) {
+        if (!m_Entity || controlName.empty() || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        BoneTransform xf;
+        xf.Translation = position;
+        xf.Rotation = rotation;
+        xf.Scale = scale;
+        ac.PendingRigControlTransforms[controlName] = xf;
+        ac.RigControlStateDirty = true;
+        return true;
+    }
+
+    bool ScriptableEntity::SetRigControlFloat(const std::string& controlName, float value) {
+        if (!m_Entity || controlName.empty() || !std::isfinite(value) || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        ac.PendingRigControlScalars[controlName] = value;
+        ac.RigControlStateDirty = true;
+        return true;
+    }
+
+    bool ScriptableEntity::ResetRigControl(const std::string& controlName) {
+        if (!m_Entity || controlName.empty() || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        ac.PendingRigControlTransforms.erase(controlName);
+        ac.PendingRigControlScalars.erase(controlName);
+        ac.PendingRigControlResets.push_back(controlName);
+        ac.RigControlStateDirty = true;
+        return true;
+    }
+
+    void ScriptableEntity::ResetAllRigControls() {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        ac.PendingRigControlTransforms.clear();
+        ac.PendingRigControlScalars.clear();
+        ac.PendingRigControlResets.clear();
+        ac.PendingRigControlResetAll = true;
+        ac.RigControlStateDirty = true;
+    }
+
 }

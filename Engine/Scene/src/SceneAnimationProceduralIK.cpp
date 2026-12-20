@@ -464,7 +464,7 @@ namespace Kite::SceneAnimationDetail {
         for (entt::entity entityID : playableActors) {
             const auto& ac = registry.get<AnimatorComponent>(entityID);
             const auto prog = ac.AnimatorInstance ? ac.AnimatorInstance->GetCompiledProgram() : nullptr;
-            if (prog && prog->HasInlineProceduralOps()) {
+            if (prog && (prog->HasInlineProceduralOps() || !prog->RigGraphs.empty())) {
                 anyInline = true;
                 break;
             }
@@ -483,7 +483,8 @@ namespace Kite::SceneAnimationDetail {
             const entt::entity entityID = playableActors[idx];
             auto& ac = registry.get<AnimatorComponent>(entityID);
             const auto prog = ac.AnimatorInstance ? ac.AnimatorInstance->GetCompiledProgram() : nullptr;
-            if (!prog || !prog->HasInlineProceduralOps() ||
+            const bool hasRigGraphs = prog && !prog->RigGraphs.empty();
+            if (!prog || (!prog->HasInlineProceduralOps() && !hasRigGraphs) ||
                 !IsEntityActive(registry, entityID, isRuntime) ||
                 SceneRagdollBridge::IsEntityDrivenByFullRagdoll(scene, entityID)) {
                 continue;
@@ -493,6 +494,33 @@ namespace Kite::SceneAnimationDetail {
             bundle.Active = true;
             bundle.Context.FixedDt = dt;
             bundle.Context.WorldTimeSeconds = windSimTime;
+
+            if (hasRigGraphs) {
+                const auto& primaryRig = prog->RigGraphs.front();
+                if (primaryRig && !primaryRig->Controls.empty()) {
+                    if (ac.RigControlOverrides.Values.size() != primaryRig->Controls.size()) {
+                        ac.RigControlOverrides.InitializeFromProgram(*primaryRig);
+                    }
+                    if (ac.RigControlStateDirty) {
+                        if (ac.PendingRigControlResetAll) {
+                            ac.RigControlOverrides.ResetToDefaults(*primaryRig);
+                            ac.PendingRigControlResetAll = false;
+                        }
+                        for (const auto& name : ac.PendingRigControlResets) {
+                            ac.RigControlOverrides.ResetControl(*primaryRig, name);
+                        }
+                        ac.PendingRigControlResets.clear();
+                        for (const auto& [name, xf] : ac.PendingRigControlTransforms) {
+                            ac.RigControlOverrides.SetTransform(*primaryRig, name, xf, true);
+                        }
+                        for (const auto& [name, val] : ac.PendingRigControlScalars) {
+                            ac.RigControlOverrides.SetScalar(*primaryRig, name, val, true);
+                        }
+                        ac.RigControlStateDirty = false;
+                    }
+                    bundle.Context.RigControlState = &ac.RigControlOverrides;
+                }
+            }
 
             glm::mat4 actorWorld(1.0f);
             const glm::dvec3 actorWorldPosD = ReadSyncedEntityWorldTranslationD(scene, entityID, actorWorld);

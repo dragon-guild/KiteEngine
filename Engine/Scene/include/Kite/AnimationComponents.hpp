@@ -4,6 +4,7 @@
 #include <Kite/RayTracingData.hpp>
 #include <Kite/SkeletalMesh.hpp>
 #include <Kite/Animator.hpp>
+#include <Kite/RigGraph.hpp>
 #include <Kite/AnimationIK.hpp>
 #include <Kite/LocomotionWarping.hpp>
 #include <Kite/SpringBoneSolver.hpp>
@@ -140,6 +141,14 @@ namespace Kite {
         std::unordered_map<std::string, float> FloatOverrides;
         std::unordered_map<std::string, int32_t> IntOverrides;
         std::unordered_map<std::string, bool> BoolOverrides;
+
+        // M57 Control Rig 2.0 runtime control state (synced to RigControlOverrides once per tick before parallel PoseVM eval).
+        RigControlStateBuffer RigControlOverrides;
+        std::unordered_map<std::string, BoneTransform> PendingRigControlTransforms;
+        std::unordered_map<std::string, float> PendingRigControlScalars;
+        std::vector<std::string> PendingRigControlResets;
+        bool PendingRigControlResetAll = false;
+        bool RigControlStateDirty = false;
 
         AnimatorComponent() = default;
         explicit AnimatorComponent(const std::shared_ptr<Animator>& animator)
