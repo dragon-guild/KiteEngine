@@ -452,7 +452,8 @@ namespace Kite {
         bool EnableVirtualShadowMaps = true;
         bool ForceM23Shadows = false;
         uint32_t VSMDirectionalClipmapCount = 4u;
-        float VSMClipmap0WorldExtent = 16.0f;
+        // 32m clipmap0 (256m at clipmap3, 2m/page) keeps standard outdoor arenas inside the 64 MB / 1024-page pool.
+        float VSMClipmap0WorldExtent = 32.0f;
         uint32_t VSMPhysicalPoolBudgetMB = 64u;
         VSMFilterMode VSMFilter = VSMFilterMode::SoftPCF;
         float VSMClipmapTransitionFraction = 0.10f;

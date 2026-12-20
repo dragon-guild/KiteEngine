@@ -184,7 +184,7 @@ namespace Kite::RHI {
         });
 
         SHA256Hasher hasher;
-        hasher.UpdateLengthFramed("AXSHDR_V1");
+        hasher.UpdateLengthFramed("AXSHDR_V2");
         hasher.UpdateLengthFramed(normalizedSource);
         hasher.UpdateLengthFramed(desc.EntryPoint);
         hasher.UpdateU32(static_cast<uint32_t>(desc.Stage));

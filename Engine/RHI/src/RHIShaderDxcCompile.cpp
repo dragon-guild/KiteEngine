@@ -150,9 +150,12 @@ namespace Kite::RHI {
             wargs.push_back(ToWide(desc.HLSLVersion));
         }
 
-        // Optimization level
+        // Optimization level: use -O2 instead of -O3 because DXC 1.9.2609.5 -O3 emits
+        // extra empty trampoline basic blocks on large compute shaders (e.g.
+        // VisDeferredLighting.hlsl CSMainSimplePBR) that trigger a D3D12 driver
+        // miscompilation causing dropped CSM shadows and darkened output.
         if (desc.Optimization) {
-            wargs.push_back(L"-O3");
+            wargs.push_back(L"-O2");
         } else {
             wargs.push_back(L"-O0");
         }

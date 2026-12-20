@@ -57,7 +57,7 @@ namespace Kite::RHI {
         std::string HLSLVersion = "2021";            // "2016", "2017", "2018", "2021"
         std::vector<RHIShaderMacro> Macros;          // Preprocessor macro definitions
         std::vector<std::string> IncludeDirs;        // Additional include directories
-        bool Optimization = true;                    // Enable -O3 optimization
+        bool Optimization = true;                    // Enable -O2 optimization
         bool GenerateDebugInfo = false;              // Embed debug symbols
         bool EnableVulkanDXLayout = true;            // -fvk-use-dx-layout for SPIR-V
         std::string VulkanTargetEnv = "vulkan1.3";   // -fspv-target-env=vulkan1.3
