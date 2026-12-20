@@ -4,6 +4,7 @@
 #include <Kite/AnimationDefinition.hpp>
 #include <Kite/AnimationMontage.hpp>
 #include <Kite/RigGraph.hpp>
+#include <Kite/RigGraphEditorDocument.hpp>
 #include <Kite/AnimationEditorDocument.hpp>
 #include <Kite/AnimationResources.hpp>
 #include <Kite/AnimationRetargeter.hpp>
@@ -189,7 +190,7 @@ namespace Kite {
         bool IsControllerDirty() const noexcept { return m_ControllerDoc.IsDirty(); }
         bool IsRetargetDirty() const noexcept { return m_RetargetDoc.IsDirty(); }
         bool IsMontageDirty() const noexcept { return m_MontageDirty; }
-        bool IsRigGraphDirty() const noexcept { return m_RigGraphDirty; }
+        bool IsRigGraphDirty() const noexcept { return m_RigGraphDoc.IsDirty(); }
         bool IsDirty() const noexcept { return IsClipDirty() || IsControllerDirty() || IsRetargetDirty() || IsMontageDirty() || IsRigGraphDirty(); }
 
         AnimationMontageDefinition& MontageDefinition() noexcept { return m_MontageDef; }
@@ -199,8 +200,13 @@ namespace Kite {
         bool ResizeMontageNotifyState(size_t index, float newStart, float newEnd, std::string* outError = nullptr);
         bool AddClipMotionWarpWindow(const MotionWarpWindowDefinition& mw, std::string* outError = nullptr);
 
-        RigGraphDefinition& RigGraphDefinitionRef() noexcept { return m_RigGraphDef; }
-        const RigGraphDefinition& RigGraphDefinitionRef() const noexcept { return m_RigGraphDef; }
+        RigGraphEditorDocument& RigGraphDocument() noexcept { return m_RigGraphDoc; }
+        const RigGraphEditorDocument& RigGraphDocument() const noexcept { return m_RigGraphDoc; }
+        RigGraphDefinition& RigGraphDefinitionRef() noexcept { return m_RigGraphDoc.GetMutableDefinition(); }
+        const RigGraphDefinition& RigGraphDefinitionRef() const noexcept { return m_RigGraphDoc.GetDefinition(); }
+        RigControlStateBuffer& PreviewRigControlState() noexcept { return m_PreviewRigControlState; }
+        const RigControlStateBuffer& PreviewRigControlState() const noexcept { return m_PreviewRigControlState; }
+        bool UpdateRigGraphPreviewPose();
         bool AddRigGraphNode(const RigGraphNodeDefinition& node, std::string* outError = nullptr);
         bool CompilePreviewRigGraph(std::string* outError = nullptr);
         const std::shared_ptr<const RigGraphProgram>& GetCompiledPreviewRigGraph() const noexcept { return m_CompiledPreviewRigGraph; }
@@ -626,12 +632,16 @@ namespace Kite {
         int m_SelectedMontageSectionIdx = -1;
         int m_SelectedNotifyStateIdx = -1;
         int m_SelectedWarpWindowIdx = -1;
-        RigGraphDefinition m_RigGraphDef;
+        RigGraphEditorDocument m_RigGraphDoc;
         std::filesystem::path m_RigGraphPath;
-        bool m_RigGraphDirty = false;
         int m_SelectedRigNodeIdx = -1;
         std::shared_ptr<const RigGraphProgram> m_CompiledPreviewRigGraph;
         std::string m_RigGraphCompileError;
+        RigControlStateBuffer m_PreviewRigControlState;
+        RigGraphScratch m_PreviewRigGraphScratch;
+        AnimationPose m_RigGraphEvaluatedPose;
+        std::vector<glm::mat4> m_RigGraphEvaluatedGlobals;
+        bool m_HasRigGraphEvaluatedPose = false;
         std::shared_ptr<const AnimationClip> m_CompiledPreviewClip;
         std::shared_ptr<const CompiledControllerProgram> m_ClipPreviewProgram;
         std::shared_ptr<Animator> m_ClipPreviewAnimator;

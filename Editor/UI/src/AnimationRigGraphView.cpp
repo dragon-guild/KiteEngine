@@ -34,22 +34,18 @@ namespace {
 } // namespace
 
     void AnimationStudioPanel::NewRigGraphDocument(const std::string& name) {
-        m_RigGraphDef = RigGraphDefinition{};
-        m_RigGraphDef.Id = GenerateAnimationId();
-        m_RigGraphDef.Name = name.empty() ? "NewRigGraph" : name;
+        std::string skelRef;
         if (!m_SkeletonPath.empty()) {
-            std::string skelRef;
             if (!FileSystem::MakeAssetReference(m_SkeletonPath, skelRef)) {
                 skelRef = PathToUtf8(m_SkeletonPath);
             }
-            m_RigGraphDef.SkeletonRef = skelRef;
-            m_RigGraphDef.CompatibilitySignature = m_RigSignature;
         }
+        m_RigGraphDoc.NewDocument(name.empty() ? "NewRigGraph" : name, skelRef, !m_SkeletonPath.empty() ? m_RigSignature : "");
         m_RigGraphPath.clear();
-        m_RigGraphDirty = false;
         m_SelectedRigNodeIdx = -1;
         m_CompiledPreviewRigGraph.reset();
         m_RigGraphCompileError.clear();
+        m_HasRigGraphEvaluatedPose = false;
     }
 
     bool AnimationStudioPanel::SaveRigGraphDocument(std::string* outError) {
@@ -65,34 +61,39 @@ namespace {
 
     bool AnimationStudioPanel::SaveRigGraphDocumentAs(const std::filesystem::path& path, std::string* outError) {
         std::string err;
-        if (!AnimationAssetCodec::SaveRigGraph(PathToUtf8(path), m_RigGraphDef, &err)) {
+        const auto& def = m_RigGraphDoc.GetDefinition();
+        if (!AnimationAssetCodec::SaveRigGraph(PathToUtf8(path), def, &err)) {
             if (outError) *outError = err;
             m_StatusBanner = err.empty() ? "Failed saving AnimationRigGraph" : err;
             m_StatusIsError = true;
             return false;
         }
         m_RigGraphPath = path;
-        m_RigGraphDirty = false;
+        m_RigGraphDoc.MarkSaved(PathToUtf8(path));
         AssetManager::GetOrCreateMetadata(path);
         NotifyPublished(path);
-        m_StatusBanner = "Saved RigGraph: " + m_RigGraphDef.Name;
+        m_StatusBanner = "Saved RigGraph: " + def.Name;
         m_StatusIsError = false;
         return true;
     }
 
     bool AnimationStudioPanel::AddRigGraphNode(const RigGraphNodeDefinition& node, std::string* outError) {
         RigGraphNodeDefinition item = node;
-        if (item.Id.empty()) item.Id = "rig_node_" + std::to_string(m_RigGraphDef.Nodes.size() + 1);
-        for (const auto& ex : m_RigGraphDef.Nodes) {
-            if (ex.Id == item.Id) {
-                if (outError) *outError = "Duplicate RigGraph node Id: " + item.Id;
-                return false;
+        bool ok = m_RigGraphDoc.Modify("Add RigGraph Node", [&](RigGraphDefinition& def) {
+            if (item.Id.empty()) item.Id = "rig_node_" + std::to_string(def.Nodes.size() + 1);
+            for (const auto& ex : def.Nodes) {
+                if (ex.Id == item.Id) {
+                    if (outError) *outError = "Duplicate RigGraph node Id: " + item.Id;
+                    return false;
+                }
             }
+            def.Nodes.push_back(item);
+            return true;
+        }, outError);
+        if (ok) {
+            m_SelectedRigNodeIdx = static_cast<int>(m_RigGraphDoc.GetDefinition().Nodes.size()) - 1;
         }
-        m_RigGraphDef.Nodes.push_back(std::move(item));
-        m_SelectedRigNodeIdx = static_cast<int>(m_RigGraphDef.Nodes.size()) - 1;
-        m_RigGraphDirty = true;
-        return true;
+        return ok;
     }
 
     bool AnimationStudioPanel::CompilePreviewRigGraph(std::string* outError) {
@@ -105,18 +106,22 @@ namespace {
             return false;
         }
         std::shared_ptr<RigGraphProgram> compiled;
-        if (!RigGraphProgram::Compile(m_RigGraphDef, *m_Skeleton, compiled, &m_RigGraphCompileError)) {
+        if (!RigGraphProgram::Compile(m_RigGraphDoc.GetDefinition(), *m_Skeleton, compiled, &m_RigGraphCompileError)) {
             if (outError) *outError = m_RigGraphCompileError;
             m_CompiledPreviewRigGraph.reset();
             return false;
         }
         m_CompiledPreviewRigGraph = std::move(compiled);
+        if (m_PreviewRigControlState.Values.size() != m_CompiledPreviewRigGraph->Controls.size()) {
+            m_PreviewRigControlState.InitializeFromProgram(*m_CompiledPreviewRigGraph);
+        }
         return true;
     }
 
     void AnimationStudioPanel::AppendRigGraphConstraintGizmos(std::vector<RenderDebugLine>& outLines) const {
         if (!m_ShowIKAndSpringGizmos || !m_PreviewScene || !m_PreviewActor || !m_Skeleton) return;
-        if (m_RigGraphDef.Nodes.empty()) return;
+        const auto& def = m_RigGraphDoc.GetDefinition();
+        if (def.Nodes.empty()) return;
 
         const std::vector<glm::mat4> globals = GetCurrentPreviewGlobalMatrices();
         const glm::mat4 worldMat = m_PreviewScene->GetWorldTransform(m_PreviewActor);
@@ -129,7 +134,7 @@ namespace {
             return true;
         };
 
-        for (const auto& node : m_RigGraphDef.Nodes) {
+        for (const auto& node : def.Nodes) {
             if (node.OpCode == RigGraphOpCode::AimConstraint) {
                 glm::vec3 originPos(0.0f);
                 if (jointWorldPos(node.PrimaryBone, originPos)) {
@@ -195,7 +200,8 @@ namespace {
         ImGui::SetCursorPos(ImVec2(10.0f, kHeaderH + 8.0f));
         ImGui::BeginChild("##AnimRigGraphBody", ImVec2(std::max(40.0f, paneW - 20.0f), std::max(40.0f, height - kHeaderH - 12.0f)), false);
 
-        const size_t opCount = m_RigGraphDef.Nodes.size();
+        auto& rigDef = m_RigGraphDoc.GetMutableDefinition();
+        const size_t opCount = rigDef.Nodes.size();
         const ImVec4 budgetCol = (opCount > 512) ? EditorTheme::WarningAmber : EditorTheme::PlayGreen;
         char opBuf[48];
         std::snprintf(opBuf, sizeof(opBuf), "%zu / %u ops", opCount, kRigGraphHardOpLimit);
@@ -220,7 +226,10 @@ namespace {
                 RigGraphOpCode::SpringStep, RigGraphOpCode::MathScalar,
                 RigGraphOpCode::MathVec3, RigGraphOpCode::MathQuat,
                 RigGraphOpCode::Clamp, RigGraphOpCode::Remap,
-                RigGraphOpCode::CurveEval, RigGraphOpCode::WriteCurve
+                RigGraphOpCode::CurveEval, RigGraphOpCode::WriteCurve,
+                RigGraphOpCode::GetControl, RigGraphOpCode::SetControl,
+                RigGraphOpCode::SpaceSwitch, RigGraphOpCode::TransformMul,
+                RigGraphOpCode::TransformInverse, RigGraphOpCode::FullBodyIK
             };
             for (size_t i = 0; i < std::size(kOps); ++i) {
                 if ((i % 2) != 0) ImGui::SameLine(0.0f, 4.0f);
@@ -240,11 +249,11 @@ namespace {
         }
 
         if (EditorWidgets::BeginComponentCardSvg("RigGraphNodesCard", "Graph Nodes", EditorIconId::Joint, true)) {
-            if (m_RigGraphDef.Nodes.empty()) {
+            if (rigDef.Nodes.empty()) {
                 EditorWidgets::DrawEmptyState(EditorIconId::Joint, "No Rig Nodes", "Add a node from the palette above to build a procedural rig.");
             } else {
-                for (size_t i = 0; i < m_RigGraphDef.Nodes.size(); ++i) {
-                    const auto& n = m_RigGraphDef.Nodes[i];
+                for (size_t i = 0; i < rigDef.Nodes.size(); ++i) {
+                    const auto& n = rigDef.Nodes[i];
                     ImGui::PushID(static_cast<int>(i));
                     const std::string itemLbl = n.Id + "  ·  " + RigOpLabel(n.OpCode);
                     if (ImGui::Selectable(itemLbl.c_str(), static_cast<int>(i) == m_SelectedRigNodeIdx)) {
@@ -256,24 +265,24 @@ namespace {
             EditorWidgets::EndComponentCard();
         }
 
-        if (m_SelectedRigNodeIdx >= 0 && static_cast<size_t>(m_SelectedRigNodeIdx) < m_RigGraphDef.Nodes.size() &&
+        if (m_SelectedRigNodeIdx >= 0 && static_cast<size_t>(m_SelectedRigNodeIdx) < rigDef.Nodes.size() &&
             EditorWidgets::BeginComponentCardSvg("RigGraphNodePropsCard", "Selected Node", EditorIconId::Settings, true)) {
-            auto& sel = m_RigGraphDef.Nodes[static_cast<size_t>(m_SelectedRigNodeIdx)];
+            auto& sel = rigDef.Nodes[static_cast<size_t>(m_SelectedRigNodeIdx)];
             if (EditorWidgets::BeginPropertyGrid("##RGNodePropsGrid", 0.38f)) {
                 char boneA[128]{}; std::snprintf(boneA, sizeof(boneA), "%s", sel.PrimaryBone.c_str());
                 EditorWidgets::PropertyRow("Primary Bone");
                 if (ImGui::InputText("##RGBoneA", boneA, sizeof(boneA), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                    sel.PrimaryBone = boneA; m_RigGraphDirty = true;
+                    sel.PrimaryBone = boneA; m_RigGraphDoc.MarkDirty();
                 }
                 char boneB[128]{}; std::snprintf(boneB, sizeof(boneB), "%s", sel.SecondaryBone.c_str());
                 EditorWidgets::PropertyRow("Secondary Bone");
                 if (ImGui::InputText("##RGBoneB", boneB, sizeof(boneB), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                    sel.SecondaryBone = boneB; m_RigGraphDirty = true;
+                    sel.SecondaryBone = boneB; m_RigGraphDoc.MarkDirty();
                 }
                 EditorWidgets::PropertyRow("Weight");
-                m_RigGraphDirty |= EditorWidgets::CleanSliderFloat("##RGWeight", &sel.Weight, 0.0f, 1.0f, "%.2f");
+                if (EditorWidgets::CleanSliderFloat("##RGWeight", &sel.Weight, 0.0f, 1.0f, "%.2f")) m_RigGraphDoc.MarkDirty();
                 EditorWidgets::PropertyRow("Allow Missing");
-                m_RigGraphDirty |= ImGui::Checkbox("##RGAllowMiss", &sel.AllowMissingOptional);
+                if (ImGui::Checkbox("##RGAllowMiss", &sel.AllowMissingOptional)) m_RigGraphDoc.MarkDirty();
                 EditorWidgets::EndPropertyGrid();
             }
             EditorWidgets::EndComponentCard();

@@ -70,7 +70,7 @@ namespace {
             case AnimationStudioMode::Controller: activeDocLabel = m_ControllerDoc.GetDefinition().Name.empty() ? "Controller" : m_ControllerDoc.GetDefinition().Name; break;
             case AnimationStudioMode::Retarget:   activeDocLabel = m_RetargetDoc.GetDefinition().Name.empty() ? "Retarget" : m_RetargetDoc.GetDefinition().Name; break;
             case AnimationStudioMode::Montage:    activeDocLabel = m_MontageDef.Name.empty() ? "Montage" : m_MontageDef.Name; break;
-            case AnimationStudioMode::RigGraph:   activeDocLabel = m_RigGraphDef.Name.empty() ? "RigGraph" : m_RigGraphDef.Name; break;
+            case AnimationStudioMode::RigGraph:   activeDocLabel = m_RigGraphDoc.GetDefinition().Name.empty() ? "RigGraph" : m_RigGraphDoc.GetDefinition().Name; break;
         }
         const float maxBreadcrumbW = std::clamp(toolbarWidth * 0.24f, 120.0f, 320.0f);
         const std::string rawBreadcrumb = m_Skeleton ? (rigTitle + "  /  " + activeDocLabel) : rigTitle;
@@ -119,7 +119,9 @@ namespace {
         } else if (m_Mode == AnimationStudioMode::Montage) {
             activeDirty = m_MontageDirty;
         } else if (m_Mode == AnimationStudioMode::RigGraph) {
-            activeDirty = m_RigGraphDirty;
+            canUndo = m_RigGraphDoc.CanUndo();
+            canRedo = m_RigGraphDoc.CanRedo();
+            activeDirty = m_RigGraphDoc.IsDirty();
         }
 
         const int dirtyDocCount =
@@ -127,7 +129,7 @@ namespace {
             (m_ControllerDoc.IsDirty() ? 1 : 0) +
             (m_RetargetDoc.IsDirty() ? 1 : 0) +
             (m_MontageDirty ? 1 : 0) +
-            (m_RigGraphDirty ? 1 : 0);
+            (m_RigGraphDoc.IsDirty() ? 1 : 0);
 
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
@@ -149,6 +151,9 @@ namespace {
                 RefreshControllerAfterUndoRedo();
             } else if (m_Mode == AnimationStudioMode::Retarget && m_RetargetDoc.Undo()) {
                 RefreshRetargetAfterUndoRedo();
+            } else if (m_Mode == AnimationStudioMode::RigGraph && m_RigGraphDoc.Undo()) {
+                CompilePreviewRigGraph();
+                UpdateRigGraphPreviewPose();
             }
         }
         ImGui::EndDisabled();
@@ -165,6 +170,9 @@ namespace {
                 RefreshControllerAfterUndoRedo();
             } else if (m_Mode == AnimationStudioMode::Retarget && m_RetargetDoc.Redo()) {
                 RefreshRetargetAfterUndoRedo();
+            } else if (m_Mode == AnimationStudioMode::RigGraph && m_RigGraphDoc.Redo()) {
+                CompilePreviewRigGraph();
+                UpdateRigGraphPreviewPose();
             }
         }
         ImGui::EndDisabled();
@@ -233,7 +241,7 @@ namespace {
             { AnimationStudioMode::Controller, "Controller", 82.0f, m_ControllerDoc.IsDirty() },
             { AnimationStudioMode::Retarget,   "Retarget",   70.0f, m_RetargetDoc.IsDirty() },
             { AnimationStudioMode::Montage,    "Montage",    70.0f, m_MontageDirty },
-            { AnimationStudioMode::RigGraph,   "RigGraph",   74.0f, m_RigGraphDirty }
+            { AnimationStudioMode::RigGraph,   "RigGraph",   74.0f, m_RigGraphDoc.IsDirty() }
         }};
         constexpr float kModeGap = 2.0f;
         constexpr float kTrackPad = 3.0f;

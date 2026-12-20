@@ -376,6 +376,10 @@ using namespace Kite::AnimationStudioInternal;
     }
 
     std::vector<glm::mat4> AnimationStudioPanel::GetCurrentPreviewGlobalMatrices() const {
+        if (m_Mode == AnimationStudioMode::RigGraph && m_HasRigGraphEvaluatedPose && m_Skeleton &&
+            m_RigGraphEvaluatedGlobals.size() == m_Skeleton->GetBoneCount()) {
+            return m_RigGraphEvaluatedGlobals;
+        }
         std::vector<glm::mat4> globals;
         std::shared_ptr<const Skeleton> skel = m_Skeleton;
         if (m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<AnimatorComponent>()) {
@@ -1635,6 +1639,47 @@ using namespace Kite::AnimationStudioInternal;
             }
         }
         return false;
+    }
+
+    bool AnimationStudioPanel::UpdateRigGraphPreviewPose() {
+        if (!m_Skeleton || m_Skeleton->GetBoneCount() == 0) {
+            m_HasRigGraphEvaluatedPose = false;
+            return false;
+        }
+        m_RigGraphEvaluatedPose.Transforms.resize(m_Skeleton->GetBoneCount());
+        m_RigGraphEvaluatedPose.InitFromSkeletonBindPose(*m_Skeleton);
+
+        if (m_CompiledPreviewRigGraph) {
+            if (m_PreviewRigControlState.Values.size() != m_CompiledPreviewRigGraph->Controls.size()) {
+                m_PreviewRigControlState.InitializeFromProgram(*m_CompiledPreviewRigGraph);
+            }
+            RigGraphExecutionContext rgCtx;
+            rgCtx.FixedDt = 1.0f / 60.0f;
+            rgCtx.ControlState = &m_PreviewRigControlState;
+            rgCtx.ReadOnlyControlState = &m_PreviewRigControlState;
+            RigGraphVM::Execute(*m_CompiledPreviewRigGraph, *m_Skeleton, m_RigGraphEvaluatedPose,
+                                m_PreviewRigGraphScratch, rgCtx, &m_RigGraphCompileError);
+        }
+
+        m_RigGraphEvaluatedPose.ComputeGlobalMatrices(*m_Skeleton, m_RigGraphEvaluatedGlobals);
+        m_HasRigGraphEvaluatedPose = true;
+
+        if (m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<AnimatorComponent>()) {
+            auto& ac = m_PreviewActor.GetComponent<AnimatorComponent>();
+            if (ac.AnimatorInstance) {
+                const AnimationPose& evaluated = m_RigGraphEvaluatedPose;
+                ac.AnimatorInstance->ApplyPostEvaluationModifier(
+                    [&](AnimationPose& pose, const Skeleton&, const std::vector<size_t>&) {
+                        if (pose.Transforms.size() != evaluated.Transforms.size()) return false;
+                        pose.Transforms = evaluated.Transforms;
+                        return true;
+                    });
+                ac.HasPresentationHistory = false;
+                ++ac.ExecutedPoseEvalCount;
+            }
+        }
+        SyncPreviewSocketProp();
+        return true;
     }
 
     void AnimationStudioPanel::SetPreviewSocketTest(bool enabled,

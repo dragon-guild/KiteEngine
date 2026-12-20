@@ -669,17 +669,17 @@ using namespace Kite::AnimationStudioInternal;
                     m_StatusIsError = true;
                     return false;
                 }
-                m_RigGraphDef = std::move(rDef);
+                m_RigGraphDoc.LoadDefinition(std::move(rDef), resolvedStr);
                 m_RigGraphPath = resolved;
-                m_RigGraphDirty = false;
-                m_SelectedRigNodeIdx = m_RigGraphDef.Nodes.empty() ? -1 : 0;
-                LoadRigFromReference(m_RigGraphDef.SkeletonRef, resolvedStr);
+                m_SelectedRigNodeIdx = m_RigGraphDoc.GetDefinition().Nodes.empty() ? -1 : 0;
+                LoadRigFromReference(m_RigGraphDoc.GetDefinition().SkeletonRef, resolvedStr);
                 CompilePreviewRigGraph();
                 SetMode(AnimationStudioMode::RigGraph);
                 if (m_PreviewSceneDirty || !m_PreviewScene) {
                     RebuildPreviewScene();
                 }
-                m_StatusBanner = "Opened RigGraph: " + m_RigGraphDef.Name;
+                UpdateRigGraphPreviewPose();
+                m_StatusBanner = "Opened RigGraph: " + m_RigGraphDoc.GetDefinition().Name;
                 return true;
             }
             default:
