@@ -9,14 +9,89 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace Kite {
 
     inline constexpr const char* kRigGraphKTDCDomain = "RIGG";
     inline constexpr const char* kRigGraphSectionFourCC = "RIGG";
-    inline constexpr uint32_t kRigGraphSchemaVersion = 1u;
+    inline constexpr uint32_t kRigGraphSchemaVersionV1 = 1u;
+    inline constexpr uint32_t kRigGraphSchemaVersion = 2u;
     inline constexpr uint32_t kRigGraphHardOpLimit = 4096u;
+
+    enum class RigControlValueType : uint8_t {
+        Transform = 0,
+        Position = 1,
+        Rotation = 2,
+        Float = 3,
+        Bool = 4
+    };
+
+    enum class RigControlShape : uint8_t {
+        Circle = 0,
+        Box = 1,
+        Sphere = 2,
+        Diamond = 3,
+        Arrow = 4
+    };
+
+    enum class RigSpaceType : uint8_t {
+        RigModel = 0,
+        ParentBone = 1,
+        ParentControl = 2,
+        NullAnchor = 3
+    };
+
+    struct RigControlLimits {
+        bool ClampTranslation = false;
+        glm::vec3 MinTranslation{ -10.0f };
+        glm::vec3 MaxTranslation{ 10.0f };
+        bool ClampRotationEulerDeg = false;
+        glm::vec3 MinRotationDeg{ -180.0f };
+        glm::vec3 MaxRotationDeg{ 180.0f };
+        bool ClampScale = false;
+        glm::vec3 MinScale{ 0.01f };
+        glm::vec3 MaxScale{ 10.0f };
+        bool ClampScalar = false;
+        float MinScalar = 0.0f;
+        float MaxScalar = 1.0f;
+    };
+
+    struct RigControlDefinition {
+        std::string Name;
+        std::string ParentName;
+        RigSpaceType ParentSpace = RigSpaceType::RigModel;
+        RigControlValueType ValueType = RigControlValueType::Transform;
+        BoneTransform OffsetTransform{};
+        BoneTransform DefaultTransform{};
+        float DefaultScalar = 0.0f;
+        bool DefaultBool = false;
+        RigControlLimits Limits{};
+        RigControlShape Shape = RigControlShape::Circle;
+        float ShapeScale = 0.12f;
+        glm::vec4 ShapeColor{ 0.95f, 0.72f, 0.22f, 1.0f };
+        bool Visible = true;
+    };
+
+    struct RigNullDefinition {
+        std::string Name;
+        std::string ParentBone;
+        BoneTransform OffsetTransform{};
+    };
+
+    struct RigPosePresetEntry {
+        std::string ControlName;
+        BoneTransform Transform{};
+        float Scalar = 0.0f;
+        bool BoolValue = false;
+    };
+
+    struct RigPosePresetDefinition {
+        std::string Name;
+        std::vector<RigPosePresetEntry> Entries;
+    };
 
     enum class RigGraphOpCode : uint8_t {
         GetBoneLocal = 0,
@@ -38,7 +113,13 @@ namespace Kite {
         Clamp = 16,
         Remap = 17,
         CurveEval = 18,
-        WriteCurve = 19
+        WriteCurve = 19,
+        GetControl = 20,
+        SetControl = 21,
+        SpaceSwitch = 22,
+        TransformMul = 23,
+        TransformInverse = 24,
+        FullBodyIK = 25
     };
 
     enum class RigMathSubOp : uint8_t {
@@ -70,8 +151,12 @@ namespace Kite {
         std::string EndBone;
         std::vector<std::string> ChainBones;
         std::string TargetName;
+        std::string ControlName;
+        std::string SpaceName;
+        glm::vec2 EditorPos{ 0.0f, 0.0f };
         bool AllowMissingOptional = false;
         std::vector<std::string> InputNodeIds;
+        std::vector<std::string> InputPinNames;
 
         float Weight = 1.0f;
         float ScalarA = 0.0f;
@@ -97,7 +182,14 @@ namespace Kite {
         std::string Name;
         std::string SkeletonRef;
         std::string CompatibilitySignature;
-        std::vector<RigGraphNodeDefinition> Nodes;
+        std::vector<RigControlDefinition> Controls;
+        std::vector<RigNullDefinition> Nulls;
+        std::vector<RigGraphNodeDefinition> Nodes;          // ForwardSolve nodes (v1 compatible)
+        std::vector<RigGraphNodeDefinition> BackwardNodes;  // BackwardSolve nodes (Bone -> Control)
+        std::vector<RigPosePresetDefinition> PosePresets;
+
+        const std::vector<RigGraphNodeDefinition>& ForwardNodes() const noexcept { return Nodes; }
+        std::vector<RigGraphNodeDefinition>& ForwardNodes() noexcept { return Nodes; }
 
         KITE_API bool Validate(std::vector<std::string>* outErrors = nullptr) const;
     };

@@ -57,6 +57,10 @@ namespace {
         return std::isfinite(q.x) && std::isfinite(q.y) && std::isfinite(q.z) && std::isfinite(q.w);
     }
 
+    bool IsFiniteTransformLocal(const BoneTransform& xf) {
+        return IsFiniteVec3(xf.Translation) && IsFiniteQuat(xf.Rotation) && IsFiniteVec3(xf.Scale);
+    }
+
 } // namespace
 
     bool RigGraphDefinition::Validate(std::vector<std::string>* outErrors) const {
@@ -66,7 +70,7 @@ namespace {
             if (outErrors) outErrors->push_back(msg);
         };
 
-        if (SchemaVersion != kRigGraphSchemaVersion) {
+        if (SchemaVersion != kRigGraphSchemaVersionV1 && SchemaVersion != kRigGraphSchemaVersion) {
             report("RigGraph unsupported schemaVersion");
         }
         if (Id.empty()) {
@@ -75,28 +79,119 @@ namespace {
         if (Name.empty()) {
             report("RigGraph Name cannot be empty");
         }
-        if (Nodes.size() > kRigGraphHardOpLimit) {
-            report("RigGraph exceeds hard op limit (" + std::to_string(kRigGraphHardOpLimit) + ")");
+
+        std::unordered_set<std::string> nullNames;
+        nullNames.reserve(Nulls.size());
+        for (size_t i = 0; i < Nulls.size(); ++i) {
+            const auto& n = Nulls[i];
+            if (n.Name.empty()) {
+                report("RigGraph null at index " + std::to_string(i) + " has empty Name");
+            } else if (!nullNames.insert(n.Name).second) {
+                report("Duplicate RigGraph null Name: " + n.Name);
+            }
+            if (!IsFiniteTransformLocal(n.OffsetTransform)) {
+                report("RigGraph null '" + n.Name + "' has non-finite OffsetTransform");
+            }
         }
 
-        std::unordered_set<std::string> nodeIds;
-        nodeIds.reserve(Nodes.size());
-        for (size_t i = 0; i < Nodes.size(); ++i) {
-            const auto& n = Nodes[i];
-            if (n.Id.empty()) {
-                report("RigGraph node at index " + std::to_string(i) + " has empty Id");
-            } else if (!nodeIds.insert(n.Id).second) {
-                report("Duplicate RigGraph node Id: " + n.Id);
+        std::unordered_map<std::string, size_t> controlByName;
+        controlByName.reserve(Controls.size());
+        for (size_t i = 0; i < Controls.size(); ++i) {
+            const auto& c = Controls[i];
+            if (c.Name.empty()) {
+                report("RigGraph control at index " + std::to_string(i) + " has empty Name");
+            } else if (!controlByName.emplace(c.Name, i).second) {
+                report("Duplicate RigGraph control Name: " + c.Name);
             }
-            if (!std::isfinite(n.Weight) || !std::isfinite(n.ScalarA) || !std::isfinite(n.ScalarB) ||
-                !std::isfinite(n.ScalarC) || !std::isfinite(n.ScalarD) ||
-                !std::isfinite(n.ClampMin) || !std::isfinite(n.ClampMax) ||
-                !std::isfinite(n.ConeAngleDegrees) || !std::isfinite(n.SpringStiffness) ||
-                !std::isfinite(n.SpringDamping) || !IsFiniteVec3(n.VecA) || !IsFiniteVec3(n.VecB) ||
-                !IsFiniteVec3(n.VecC) || !IsFiniteQuat(n.QuatA) || !IsFiniteQuat(n.QuatB)) {
-                report("RigGraph node '" + n.Id + "' contains non-finite scalar/vector/quaternion constant");
+            if (!IsFiniteTransformLocal(c.OffsetTransform) || !IsFiniteTransformLocal(c.DefaultTransform) ||
+                !std::isfinite(c.DefaultScalar) || !std::isfinite(c.ShapeScale) ||
+                !IsFiniteVec3(glm::vec3(c.ShapeColor)) || !std::isfinite(c.ShapeColor.w)) {
+                report("RigGraph control '" + c.Name + "' contains non-finite transform/visual fields");
+            }
+            if (c.ShapeScale <= 0.0f) {
+                report("RigGraph control '" + c.Name + "' ShapeScale must be > 0");
+            }
+            const auto& lim = c.Limits;
+            if (!IsFiniteVec3(lim.MinTranslation) || !IsFiniteVec3(lim.MaxTranslation) ||
+                !IsFiniteVec3(lim.MinRotationDeg) || !IsFiniteVec3(lim.MaxRotationDeg) ||
+                !IsFiniteVec3(lim.MinScale) || !IsFiniteVec3(lim.MaxScale) ||
+                !std::isfinite(lim.MinScalar) || !std::isfinite(lim.MaxScalar)) {
+                report("RigGraph control '" + c.Name + "' contains non-finite limits");
+            } else {
+                if (lim.ClampTranslation &&
+                    (lim.MinTranslation.x > lim.MaxTranslation.x ||
+                     lim.MinTranslation.y > lim.MaxTranslation.y ||
+                     lim.MinTranslation.z > lim.MaxTranslation.z)) {
+                    report("RigGraph control '" + c.Name + "' has MinTranslation > MaxTranslation");
+                }
+                if (lim.ClampRotationEulerDeg &&
+                    (lim.MinRotationDeg.x > lim.MaxRotationDeg.x ||
+                     lim.MinRotationDeg.y > lim.MaxRotationDeg.y ||
+                     lim.MinRotationDeg.z > lim.MaxRotationDeg.z)) {
+                    report("RigGraph control '" + c.Name + "' has MinRotationDeg > MaxRotationDeg");
+                }
+                if (lim.ClampScale &&
+                    (lim.MinScale.x > lim.MaxScale.x ||
+                     lim.MinScale.y > lim.MaxScale.y ||
+                     lim.MinScale.z > lim.MaxScale.z)) {
+                    report("RigGraph control '" + c.Name + "' has MinScale > MaxScale");
+                }
+                if (lim.ClampScalar && lim.MinScalar > lim.MaxScalar) {
+                    report("RigGraph control '" + c.Name + "' has MinScalar > MaxScalar");
+                }
             }
         }
+
+        // Detect cycles in control parent hierarchy.
+        std::vector<uint8_t> visitState(Controls.size(), 0u);
+        for (size_t i = 0; i < Controls.size(); ++i) {
+            if (visitState[i] != 0u) continue;
+            size_t cur = i;
+            std::vector<size_t> chain;
+            while (true) {
+                if (visitState[cur] == 1u) {
+                    report("Cyclic parent hierarchy detected on RigGraph control '" + Controls[cur].Name + "'");
+                    break;
+                }
+                if (visitState[cur] == 2u) break;
+                visitState[cur] = 1u;
+                chain.push_back(cur);
+                const auto& c = Controls[cur];
+                if (c.ParentSpace != RigSpaceType::ParentControl || c.ParentName.empty()) break;
+                auto it = controlByName.find(c.ParentName);
+                if (it == controlByName.end()) break;
+                cur = it->second;
+            }
+            for (size_t idx : chain) visitState[idx] = 2u;
+        }
+
+        auto validateNodeList = [&](const std::vector<RigGraphNodeDefinition>& list, const char* label) {
+            if (list.size() > kRigGraphHardOpLimit) {
+                report(std::string(label) + " exceeds hard op limit (" + std::to_string(kRigGraphHardOpLimit) + ")");
+            }
+            std::unordered_set<std::string> nodeIds;
+            nodeIds.reserve(list.size());
+            for (size_t i = 0; i < list.size(); ++i) {
+                const auto& n = list[i];
+                if (n.Id.empty()) {
+                    report(std::string(label) + " node at index " + std::to_string(i) + " has empty Id");
+                } else if (!nodeIds.insert(n.Id).second) {
+                    report(std::string("Duplicate ") + label + " node Id: " + n.Id);
+                }
+                if (!std::isfinite(n.Weight) || !std::isfinite(n.ScalarA) || !std::isfinite(n.ScalarB) ||
+                    !std::isfinite(n.ScalarC) || !std::isfinite(n.ScalarD) ||
+                    !std::isfinite(n.ClampMin) || !std::isfinite(n.ClampMax) ||
+                    !std::isfinite(n.ConeAngleDegrees) || !std::isfinite(n.SpringStiffness) ||
+                    !std::isfinite(n.SpringDamping) || !IsFiniteVec3(n.VecA) || !IsFiniteVec3(n.VecB) ||
+                    !IsFiniteVec3(n.VecC) || !IsFiniteQuat(n.QuatA) || !IsFiniteQuat(n.QuatB) ||
+                    !std::isfinite(n.EditorPos.x) || !std::isfinite(n.EditorPos.y)) {
+                    report(std::string(label) + " node '" + n.Id + "' contains non-finite constant");
+                }
+            }
+        };
+
+        validateNodeList(Nodes, "RigGraph");
+        validateNodeList(BackwardNodes, "RigGraph Backward");
         return valid;
     }
 

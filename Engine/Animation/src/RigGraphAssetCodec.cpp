@@ -64,6 +64,12 @@ namespace {
             case RigGraphOpCode::Remap: return "Remap";
             case RigGraphOpCode::CurveEval: return "CurveEval";
             case RigGraphOpCode::WriteCurve: return "WriteCurve";
+            case RigGraphOpCode::GetControl: return "GetControl";
+            case RigGraphOpCode::SetControl: return "SetControl";
+            case RigGraphOpCode::SpaceSwitch: return "SpaceSwitch";
+            case RigGraphOpCode::TransformMul: return "TransformMul";
+            case RigGraphOpCode::TransformInverse: return "TransformInverse";
+            case RigGraphOpCode::FullBodyIK: return "FullBodyIK";
             default: return "MathScalar";
         }
     }
@@ -89,7 +95,132 @@ namespace {
         if (str == "Remap") return RigGraphOpCode::Remap;
         if (str == "CurveEval") return RigGraphOpCode::CurveEval;
         if (str == "WriteCurve") return RigGraphOpCode::WriteCurve;
+        if (str == "GetControl") return RigGraphOpCode::GetControl;
+        if (str == "SetControl") return RigGraphOpCode::SetControl;
+        if (str == "SpaceSwitch") return RigGraphOpCode::SpaceSwitch;
+        if (str == "TransformMul") return RigGraphOpCode::TransformMul;
+        if (str == "TransformInverse") return RigGraphOpCode::TransformInverse;
+        if (str == "FullBodyIK") return RigGraphOpCode::FullBodyIK;
         return RigGraphOpCode::MathScalar;
+    }
+
+    void EncodeTransformFields(AssetBlock& blk, const char* prefix, const BoneTransform& xf) {
+        SetPreciseNumber(blk, std::string(prefix) + "Pos", xf.Translation);
+        SetPreciseNumber(blk, std::string(prefix) + "Rot", glm::vec4(xf.Rotation.x, xf.Rotation.y, xf.Rotation.z, xf.Rotation.w));
+        SetPreciseNumber(blk, std::string(prefix) + "Scale", xf.Scale);
+    }
+
+    BoneTransform DecodeTransformFields(const AssetBlock& blk, const char* prefix) {
+        BoneTransform xf;
+        xf.Translation = blk.GetVec3(std::string(prefix) + "Pos", glm::vec3(0.0f));
+        const glm::vec4 q = blk.GetVec4(std::string(prefix) + "Rot", glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+        xf.Rotation = glm::quat(q.w, q.x, q.y, q.z);
+        xf.Scale = blk.GetVec3(std::string(prefix) + "Scale", glm::vec3(1.0f));
+        return xf;
+    }
+
+    std::shared_ptr<AssetBlock> EncodeRigNodeBlock(const char* blockType, const RigGraphNodeDefinition& node) {
+        auto nBlock = std::make_shared<AssetBlock>();
+        nBlock->Type = blockType;
+        nBlock->SetString("id", node.Id);
+        nBlock->SetString("opCode", RigOpCodeToString(node.OpCode));
+        nBlock->SetUInt("mathOp", static_cast<uint32_t>(node.MathOp));
+        if (!node.PrimaryBone.empty()) nBlock->SetString("primaryBone", node.PrimaryBone);
+        if (!node.SecondaryBone.empty()) nBlock->SetString("secondaryBone", node.SecondaryBone);
+        if (!node.EndBone.empty()) nBlock->SetString("endBone", node.EndBone);
+        if (!node.TargetName.empty()) nBlock->SetString("targetName", node.TargetName);
+        if (!node.ControlName.empty()) nBlock->SetString("controlName", node.ControlName);
+        if (!node.SpaceName.empty()) nBlock->SetString("spaceName", node.SpaceName);
+        if (node.EditorPos.x != 0.0f || node.EditorPos.y != 0.0f) {
+            SetPreciseNumber(*nBlock, "editorPos", node.EditorPos);
+        }
+        if (node.AllowMissingOptional) nBlock->SetBool("allowMissingOptional", true);
+        SetPreciseNumber(*nBlock, "weight", node.Weight);
+        SetPreciseNumber(*nBlock, "scalarA", node.ScalarA);
+        SetPreciseNumber(*nBlock, "scalarB", node.ScalarB);
+        SetPreciseNumber(*nBlock, "scalarC", node.ScalarC);
+        SetPreciseNumber(*nBlock, "scalarD", node.ScalarD);
+        SetPreciseNumber(*nBlock, "clampMin", node.ClampMin);
+        SetPreciseNumber(*nBlock, "clampMax", node.ClampMax);
+        SetPreciseNumber(*nBlock, "coneAngleDegrees", node.ConeAngleDegrees);
+        SetPreciseNumber(*nBlock, "springStiffness", node.SpringStiffness);
+        SetPreciseNumber(*nBlock, "springDamping", node.SpringDamping);
+        nBlock->SetUInt("iterations", node.Iterations);
+        SetPreciseNumber(*nBlock, "vecA", node.VecA);
+        SetPreciseNumber(*nBlock, "vecB", node.VecB);
+        SetPreciseNumber(*nBlock, "vecC", node.VecC);
+        SetPreciseNumber(*nBlock, "quatA", glm::vec4(node.QuatA.x, node.QuatA.y, node.QuatA.z, node.QuatA.w));
+        SetPreciseNumber(*nBlock, "quatB", glm::vec4(node.QuatB.x, node.QuatB.y, node.QuatB.z, node.QuatB.w));
+
+        if (!node.ChainBones.empty()) {
+            nBlock->SetUInt("chainCount", static_cast<uint32_t>(node.ChainBones.size()));
+            for (size_t i = 0; i < node.ChainBones.size(); ++i) {
+                nBlock->SetString("chain_" + std::to_string(i), node.ChainBones[i]);
+            }
+        }
+        if (!node.InputNodeIds.empty()) {
+            nBlock->SetUInt("inputCount", static_cast<uint32_t>(node.InputNodeIds.size()));
+            for (size_t i = 0; i < node.InputNodeIds.size(); ++i) {
+                nBlock->SetString("input_" + std::to_string(i), node.InputNodeIds[i]);
+            }
+        }
+        if (!node.InputPinNames.empty()) {
+            nBlock->SetUInt("inputPinCount", static_cast<uint32_t>(node.InputPinNames.size()));
+            for (size_t i = 0; i < node.InputPinNames.size(); ++i) {
+                nBlock->SetString("inputPin_" + std::to_string(i), node.InputPinNames[i]);
+            }
+        }
+        return nBlock;
+    }
+
+    RigGraphNodeDefinition DecodeRigNodeBlock(const AssetBlock& child) {
+        RigGraphNodeDefinition node;
+        node.Id = child.GetString("id");
+        node.OpCode = StringToRigOpCode(child.GetString("opCode"));
+        node.MathOp = static_cast<RigMathSubOp>(child.GetUInt("mathOp", 0u));
+        node.PrimaryBone = child.GetString("primaryBone");
+        node.SecondaryBone = child.GetString("secondaryBone");
+        node.EndBone = child.GetString("endBone");
+        node.TargetName = child.GetString("targetName");
+        node.ControlName = child.GetString("controlName");
+        node.SpaceName = child.GetString("spaceName");
+        node.EditorPos = child.GetVec2("editorPos", glm::vec2(0.0f));
+        node.AllowMissingOptional = child.GetBool("allowMissingOptional", false);
+        node.Weight = child.GetFloat("weight", 1.0f);
+        node.ScalarA = child.GetFloat("scalarA", 0.0f);
+        node.ScalarB = child.GetFloat("scalarB", 1.0f);
+        node.ScalarC = child.GetFloat("scalarC", 0.0f);
+        node.ScalarD = child.GetFloat("scalarD", 1.0f);
+        node.ClampMin = child.GetFloat("clampMin", 0.0f);
+        node.ClampMax = child.GetFloat("clampMax", 1.0f);
+        node.ConeAngleDegrees = child.GetFloat("coneAngleDegrees", 45.0f);
+        node.SpringStiffness = child.GetFloat("springStiffness", 120.0f);
+        node.SpringDamping = child.GetFloat("springDamping", 14.0f);
+        node.Iterations = child.GetUInt("iterations", 8u);
+        node.VecA = child.GetVec3("vecA", glm::vec3(0.0f));
+        node.VecB = child.GetVec3("vecB", glm::vec3(0.0f, 1.0f, 0.0f));
+        node.VecC = child.GetVec3("vecC", glm::vec3(0.0f));
+        const glm::vec4 qA = child.GetVec4("quatA", glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+        const glm::vec4 qB = child.GetVec4("quatB", glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+        node.QuatA = glm::quat(qA.w, qA.x, qA.y, qA.z);
+        node.QuatB = glm::quat(qB.w, qB.x, qB.y, qB.z);
+
+        const uint32_t chainCount = std::min<uint32_t>(1024u, child.GetUInt("chainCount", 0u));
+        node.ChainBones.reserve(chainCount);
+        for (uint32_t i = 0; i < chainCount; ++i) {
+            node.ChainBones.push_back(child.GetString("chain_" + std::to_string(i)));
+        }
+        const uint32_t inputCount = std::min<uint32_t>(64u, child.GetUInt("inputCount", 0u));
+        node.InputNodeIds.reserve(inputCount);
+        for (uint32_t i = 0; i < inputCount; ++i) {
+            node.InputNodeIds.push_back(child.GetString("input_" + std::to_string(i)));
+        }
+        const uint32_t inputPinCount = std::min<uint32_t>(64u, child.GetUInt("inputPinCount", 0u));
+        node.InputPinNames.reserve(inputPinCount);
+        for (uint32_t i = 0; i < inputPinCount; ++i) {
+            node.InputPinNames.push_back(child.GetString("inputPin_" + std::to_string(i)));
+        }
+        return node;
     }
 
 } // namespace
@@ -105,47 +236,66 @@ namespace {
         if (!def.SkeletonRef.empty()) root->SetString("skeletonRef", def.SkeletonRef);
         if (!def.CompatibilitySignature.empty()) root->SetString("signature", def.CompatibilitySignature);
 
-        for (const auto& node : def.Nodes) {
-            auto nBlock = std::make_shared<AssetBlock>();
-            nBlock->Type = "RigNode";
-            nBlock->SetString("id", node.Id);
-            nBlock->SetString("opCode", RigOpCodeToString(node.OpCode));
-            nBlock->SetUInt("mathOp", static_cast<uint32_t>(node.MathOp));
-            if (!node.PrimaryBone.empty()) nBlock->SetString("primaryBone", node.PrimaryBone);
-            if (!node.SecondaryBone.empty()) nBlock->SetString("secondaryBone", node.SecondaryBone);
-            if (!node.EndBone.empty()) nBlock->SetString("endBone", node.EndBone);
-            if (!node.TargetName.empty()) nBlock->SetString("targetName", node.TargetName);
-            if (node.AllowMissingOptional) nBlock->SetBool("allowMissingOptional", true);
-            SetPreciseNumber(*nBlock, "weight", node.Weight);
-            SetPreciseNumber(*nBlock, "scalarA", node.ScalarA);
-            SetPreciseNumber(*nBlock, "scalarB", node.ScalarB);
-            SetPreciseNumber(*nBlock, "scalarC", node.ScalarC);
-            SetPreciseNumber(*nBlock, "scalarD", node.ScalarD);
-            SetPreciseNumber(*nBlock, "clampMin", node.ClampMin);
-            SetPreciseNumber(*nBlock, "clampMax", node.ClampMax);
-            SetPreciseNumber(*nBlock, "coneAngleDegrees", node.ConeAngleDegrees);
-            SetPreciseNumber(*nBlock, "springStiffness", node.SpringStiffness);
-            SetPreciseNumber(*nBlock, "springDamping", node.SpringDamping);
-            nBlock->SetUInt("iterations", node.Iterations);
-            SetPreciseNumber(*nBlock, "vecA", node.VecA);
-            SetPreciseNumber(*nBlock, "vecB", node.VecB);
-            SetPreciseNumber(*nBlock, "vecC", node.VecC);
-            SetPreciseNumber(*nBlock, "quatA", glm::vec4(node.QuatA.x, node.QuatA.y, node.QuatA.z, node.QuatA.w));
-            SetPreciseNumber(*nBlock, "quatB", glm::vec4(node.QuatB.x, node.QuatB.y, node.QuatB.z, node.QuatB.w));
+        for (const auto& ctrl : def.Controls) {
+            auto cBlock = std::make_shared<AssetBlock>();
+            cBlock->Type = "RigControl";
+            cBlock->SetString("name", ctrl.Name);
+            if (!ctrl.ParentName.empty()) cBlock->SetString("parentName", ctrl.ParentName);
+            cBlock->SetUInt("parentSpace", static_cast<uint32_t>(ctrl.ParentSpace));
+            cBlock->SetUInt("valueType", static_cast<uint32_t>(ctrl.ValueType));
+            EncodeTransformFields(*cBlock, "offset", ctrl.OffsetTransform);
+            EncodeTransformFields(*cBlock, "default", ctrl.DefaultTransform);
+            SetPreciseNumber(*cBlock, "defaultScalar", ctrl.DefaultScalar);
+            if (ctrl.DefaultBool) cBlock->SetBool("defaultBool", true);
+            cBlock->SetBool("clampTrans", ctrl.Limits.ClampTranslation);
+            SetPreciseNumber(*cBlock, "minTrans", ctrl.Limits.MinTranslation);
+            SetPreciseNumber(*cBlock, "maxTrans", ctrl.Limits.MaxTranslation);
+            cBlock->SetBool("clampRot", ctrl.Limits.ClampRotationEulerDeg);
+            SetPreciseNumber(*cBlock, "minRotDeg", ctrl.Limits.MinRotationDeg);
+            SetPreciseNumber(*cBlock, "maxRotDeg", ctrl.Limits.MaxRotationDeg);
+            cBlock->SetBool("clampScale", ctrl.Limits.ClampScale);
+            SetPreciseNumber(*cBlock, "minScale", ctrl.Limits.MinScale);
+            SetPreciseNumber(*cBlock, "maxScale", ctrl.Limits.MaxScale);
+            cBlock->SetBool("clampScalar", ctrl.Limits.ClampScalar);
+            SetPreciseNumber(*cBlock, "minScalar", ctrl.Limits.MinScalar);
+            SetPreciseNumber(*cBlock, "maxScalar", ctrl.Limits.MaxScalar);
+            cBlock->SetUInt("shape", static_cast<uint32_t>(ctrl.Shape));
+            SetPreciseNumber(*cBlock, "shapeScale", ctrl.ShapeScale);
+            SetPreciseNumber(*cBlock, "shapeColor", ctrl.ShapeColor);
+            cBlock->SetBool("visible", ctrl.Visible);
+            root->Children.push_back(std::move(cBlock));
+        }
 
-            if (!node.ChainBones.empty()) {
-                nBlock->SetUInt("chainCount", static_cast<uint32_t>(node.ChainBones.size()));
-                for (size_t i = 0; i < node.ChainBones.size(); ++i) {
-                    nBlock->SetString("chain_" + std::to_string(i), node.ChainBones[i]);
-                }
+        for (const auto& n : def.Nulls) {
+            auto nb = std::make_shared<AssetBlock>();
+            nb->Type = "RigNull";
+            nb->SetString("name", n.Name);
+            if (!n.ParentBone.empty()) nb->SetString("parentBone", n.ParentBone);
+            EncodeTransformFields(*nb, "offset", n.OffsetTransform);
+            root->Children.push_back(std::move(nb));
+        }
+
+        for (const auto& node : def.Nodes) {
+            root->Children.push_back(EncodeRigNodeBlock("RigNode", node));
+        }
+        for (const auto& node : def.BackwardNodes) {
+            root->Children.push_back(EncodeRigNodeBlock("BackwardRigNode", node));
+        }
+
+        for (const auto& preset : def.PosePresets) {
+            auto pBlock = std::make_shared<AssetBlock>();
+            pBlock->Type = "RigPosePreset";
+            pBlock->SetString("name", preset.Name);
+            for (const auto& e : preset.Entries) {
+                auto eBlock = std::make_shared<AssetBlock>();
+                eBlock->Type = "Entry";
+                eBlock->SetString("controlName", e.ControlName);
+                EncodeTransformFields(*eBlock, "xf", e.Transform);
+                SetPreciseNumber(*eBlock, "scalar", e.Scalar);
+                if (e.BoolValue) eBlock->SetBool("boolValue", true);
+                pBlock->Children.push_back(std::move(eBlock));
             }
-            if (!node.InputNodeIds.empty()) {
-                nBlock->SetUInt("inputCount", static_cast<uint32_t>(node.InputNodeIds.size()));
-                for (size_t i = 0; i < node.InputNodeIds.size(); ++i) {
-                    nBlock->SetString("input_" + std::to_string(i), node.InputNodeIds[i]);
-                }
-            }
-            root->Children.push_back(std::move(nBlock));
+            root->Children.push_back(std::move(pBlock));
         }
 
         outDoc.Root = std::move(root);
@@ -158,53 +308,65 @@ namespace {
             return false;
         }
         RigGraphDefinition candidate;
-        candidate.SchemaVersion = doc.Root->GetUInt("version", kRigGraphSchemaVersion);
+        candidate.SchemaVersion = doc.Root->GetUInt("version", kRigGraphSchemaVersionV1);
         candidate.Id = doc.Root->GetString("id");
         candidate.Name = doc.Root->GetString("name");
         candidate.SkeletonRef = doc.Root->GetString("skeletonRef");
         candidate.CompatibilitySignature = doc.Root->GetString("signature");
 
         for (const auto& child : doc.Root->Children) {
-            if (child->Type != "RigNode") continue;
-            RigGraphNodeDefinition node;
-            node.Id = child->GetString("id");
-            node.OpCode = StringToRigOpCode(child->GetString("opCode"));
-            node.MathOp = static_cast<RigMathSubOp>(child->GetUInt("mathOp", 0u));
-            node.PrimaryBone = child->GetString("primaryBone");
-            node.SecondaryBone = child->GetString("secondaryBone");
-            node.EndBone = child->GetString("endBone");
-            node.TargetName = child->GetString("targetName");
-            node.AllowMissingOptional = child->GetBool("allowMissingOptional", false);
-            node.Weight = child->GetFloat("weight", 1.0f);
-            node.ScalarA = child->GetFloat("scalarA", 0.0f);
-            node.ScalarB = child->GetFloat("scalarB", 1.0f);
-            node.ScalarC = child->GetFloat("scalarC", 0.0f);
-            node.ScalarD = child->GetFloat("scalarD", 1.0f);
-            node.ClampMin = child->GetFloat("clampMin", 0.0f);
-            node.ClampMax = child->GetFloat("clampMax", 1.0f);
-            node.ConeAngleDegrees = child->GetFloat("coneAngleDegrees", 45.0f);
-            node.SpringStiffness = child->GetFloat("springStiffness", 120.0f);
-            node.SpringDamping = child->GetFloat("springDamping", 14.0f);
-            node.Iterations = child->GetUInt("iterations", 8u);
-            node.VecA = child->GetVec3("vecA", glm::vec3(0.0f));
-            node.VecB = child->GetVec3("vecB", glm::vec3(0.0f, 1.0f, 0.0f));
-            node.VecC = child->GetVec3("vecC", glm::vec3(0.0f));
-            const glm::vec4 qA = child->GetVec4("quatA", glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
-            const glm::vec4 qB = child->GetVec4("quatB", glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
-            node.QuatA = glm::quat(qA.w, qA.x, qA.y, qA.z);
-            node.QuatB = glm::quat(qB.w, qB.x, qB.y, qB.z);
-
-            const uint32_t chainCount = std::min<uint32_t>(1024u, child->GetUInt("chainCount", 0u));
-            node.ChainBones.reserve(chainCount);
-            for (uint32_t i = 0; i < chainCount; ++i) {
-                node.ChainBones.push_back(child->GetString("chain_" + std::to_string(i)));
+            if (!child) continue;
+            if (child->Type == "RigControl") {
+                RigControlDefinition ctrl;
+                ctrl.Name = child->GetString("name");
+                ctrl.ParentName = child->GetString("parentName");
+                ctrl.ParentSpace = static_cast<RigSpaceType>(child->GetUInt("parentSpace", 0u));
+                ctrl.ValueType = static_cast<RigControlValueType>(child->GetUInt("valueType", 0u));
+                ctrl.OffsetTransform = DecodeTransformFields(*child, "offset");
+                ctrl.DefaultTransform = DecodeTransformFields(*child, "default");
+                ctrl.DefaultScalar = child->GetFloat("defaultScalar", 0.0f);
+                ctrl.DefaultBool = child->GetBool("defaultBool", false);
+                ctrl.Limits.ClampTranslation = child->GetBool("clampTrans", false);
+                ctrl.Limits.MinTranslation = child->GetVec3("minTrans", glm::vec3(-10.0f));
+                ctrl.Limits.MaxTranslation = child->GetVec3("maxTrans", glm::vec3(10.0f));
+                ctrl.Limits.ClampRotationEulerDeg = child->GetBool("clampRot", false);
+                ctrl.Limits.MinRotationDeg = child->GetVec3("minRotDeg", glm::vec3(-180.0f));
+                ctrl.Limits.MaxRotationDeg = child->GetVec3("maxRotDeg", glm::vec3(180.0f));
+                ctrl.Limits.ClampScale = child->GetBool("clampScale", false);
+                ctrl.Limits.MinScale = child->GetVec3("minScale", glm::vec3(0.01f));
+                ctrl.Limits.MaxScale = child->GetVec3("maxScale", glm::vec3(10.0f));
+                ctrl.Limits.ClampScalar = child->GetBool("clampScalar", false);
+                ctrl.Limits.MinScalar = child->GetFloat("minScalar", 0.0f);
+                ctrl.Limits.MaxScalar = child->GetFloat("maxScalar", 1.0f);
+                ctrl.Shape = static_cast<RigControlShape>(child->GetUInt("shape", 0u));
+                ctrl.ShapeScale = child->GetFloat("shapeScale", 0.12f);
+                ctrl.ShapeColor = child->GetVec4("shapeColor", glm::vec4(0.95f, 0.72f, 0.22f, 1.0f));
+                ctrl.Visible = child->GetBool("visible", true);
+                candidate.Controls.push_back(std::move(ctrl));
+            } else if (child->Type == "RigNull") {
+                RigNullDefinition n;
+                n.Name = child->GetString("name");
+                n.ParentBone = child->GetString("parentBone");
+                n.OffsetTransform = DecodeTransformFields(*child, "offset");
+                candidate.Nulls.push_back(std::move(n));
+            } else if (child->Type == "RigNode") {
+                candidate.Nodes.push_back(DecodeRigNodeBlock(*child));
+            } else if (child->Type == "BackwardRigNode") {
+                candidate.BackwardNodes.push_back(DecodeRigNodeBlock(*child));
+            } else if (child->Type == "RigPosePreset") {
+                RigPosePresetDefinition preset;
+                preset.Name = child->GetString("name");
+                for (const auto& eb : child->Children) {
+                    if (!eb || eb->Type != "Entry") continue;
+                    RigPosePresetEntry e;
+                    e.ControlName = eb->GetString("controlName");
+                    e.Transform = DecodeTransformFields(*eb, "xf");
+                    e.Scalar = eb->GetFloat("scalar", 0.0f);
+                    e.BoolValue = eb->GetBool("boolValue", false);
+                    preset.Entries.push_back(std::move(e));
+                }
+                candidate.PosePresets.push_back(std::move(preset));
             }
-            const uint32_t inputCount = std::min<uint32_t>(64u, child->GetUInt("inputCount", 0u));
-            node.InputNodeIds.reserve(inputCount);
-            for (uint32_t i = 0; i < inputCount; ++i) {
-                node.InputNodeIds.push_back(child->GetString("input_" + std::to_string(i)));
-            }
-            candidate.Nodes.push_back(std::move(node));
         }
 
         std::vector<std::string> errors;
