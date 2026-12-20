@@ -1,0 +1,54 @@
+#pragma once
+
+#include <Kite/RigGraph.hpp>
+#include <cmath>
+
+namespace Kite::RigGraphDetail {
+
+    inline bool IsFiniteVec3(const glm::vec3& v) noexcept {
+        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+    }
+
+    inline bool IsFiniteQuat(const glm::quat& q) noexcept {
+        return std::isfinite(q.x) && std::isfinite(q.y) && std::isfinite(q.z) && std::isfinite(q.w);
+    }
+
+    inline bool IsFiniteTransform(const BoneTransform& xf) noexcept {
+        return IsFiniteVec3(xf.Translation) && IsFiniteQuat(xf.Rotation) && IsFiniteVec3(xf.Scale);
+    }
+
+    inline glm::quat SafeNormalizeQuat(const glm::quat& q) noexcept {
+        const float len2 = glm::dot(q, q);
+        if (!std::isfinite(len2) || len2 < 1e-12f) {
+            return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        return q * (1.0f / std::sqrt(len2));
+    }
+
+    inline int32_t FindCurveIndex(const RigGraphExecutionContext& ctx, const std::string& name) noexcept {
+        if (!ctx.CurveNames || name.empty()) return -1;
+        for (size_t i = 0; i < ctx.CurveNames->size(); ++i) {
+            if ((*ctx.CurveNames)[i] == name) {
+                return static_cast<int32_t>(i);
+            }
+        }
+        return -1;
+    }
+
+    RigControlValue ResolveControlValue(const RigGraphProgram& program,
+                                        int32_t ctrlIdx,
+                                        const RigControlStateBuffer* mutableState,
+                                        const RigControlStateBuffer* readOnlyState) noexcept;
+
+    void ComputeNullAndControlModelGlobals(const RigGraphProgram& program,
+                                           const std::vector<glm::mat4>& boneGlobals,
+                                           const RigControlStateBuffer* mutableState,
+                                           const RigControlStateBuffer* readOnlyState,
+                                           std::vector<glm::mat4>& outNullGlobals,
+                                           std::vector<glm::mat4>& outControlGlobals);
+
+    glm::mat4 ComputeSpaceMatrix(int32_t spaceIndex,
+                                 const std::vector<glm::mat4>& boneGlobals,
+                                 const std::vector<glm::mat4>& nullGlobals) noexcept;
+
+} // namespace Kite::RigGraphDetail

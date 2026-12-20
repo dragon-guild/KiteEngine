@@ -41,6 +41,7 @@ add_library(KiteAnimation OBJECT
     src/RigGraphCompiler.cpp
     src/RigGraphAssetCodec.cpp
     src/RigGraphVM.cpp
+    src/RigGraphVM_Controls.cpp
     src/RetargetEditorDocument.cpp
     src/AnimationEditorDocument.cpp
     src/AnimatorEditorDocument.cpp

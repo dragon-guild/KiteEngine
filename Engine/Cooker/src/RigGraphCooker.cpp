@@ -10,7 +10,7 @@ namespace Kite {
                                                            const SHA256Digest& sourceContentHash,
                                                            const SHA256Digest& cookProfileHash) {
         SHA256Hasher h;
-        h.UpdateLengthFramed("KiteRigGraphCookV1");
+        h.UpdateLengthFramed("KiteRigGraphCookV2");
         h.UpdateU32(ProducerSchemaVersion);
         h.UpdateU64(canonicalUUID);
         h.UpdateLengthFramed(normalizedPath);
