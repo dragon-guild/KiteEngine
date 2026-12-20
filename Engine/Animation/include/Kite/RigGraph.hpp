@@ -194,6 +194,28 @@ namespace Kite {
         KITE_API bool Validate(std::vector<std::string>* outErrors = nullptr) const;
     };
 
+    struct CompiledRigControl {
+        std::string Name;
+        RigSpaceType ParentSpace = RigSpaceType::RigModel;
+        int32_t ParentIndex = -1; // bone index, control index, or null index depending on ParentSpace
+        RigControlValueType ValueType = RigControlValueType::Transform;
+        BoneTransform OffsetTransform{};
+        BoneTransform DefaultTransform{};
+        float DefaultScalar = 0.0f;
+        bool DefaultBool = false;
+        RigControlLimits Limits{};
+        RigControlShape Shape = RigControlShape::Circle;
+        float ShapeScale = 0.12f;
+        glm::vec4 ShapeColor{ 0.95f, 0.72f, 0.22f, 1.0f };
+        bool Visible = true;
+    };
+
+    struct CompiledRigNull {
+        std::string Name;
+        int32_t ParentBoneIndex = -1;
+        BoneTransform OffsetTransform{};
+    };
+
     struct CompiledRigOp {
         RigGraphOpCode OpCode = RigGraphOpCode::MathScalar;
         RigMathSubOp MathOp = RigMathSubOp::Add;
@@ -204,6 +226,8 @@ namespace Kite {
         int32_t BoneIndex = -1;
         int32_t SecondaryBoneIndex = -1;
         int32_t EndBoneIndex = -1;
+        int32_t ControlIndex = -1;
+        int32_t SpaceIndex = -1;
         std::vector<int32_t> ChainBoneIndices;
         std::string TargetName;
         bool AllowMissingOptional = false;
@@ -234,7 +258,17 @@ namespace Kite {
         std::string CompatibilitySignature;
         uint32_t RegisterCount = 1u;
         uint32_t SpringSlotCount = 0u;
-        std::vector<CompiledRigOp> Ops;
+        uint32_t BackwardRegisterCount = 1u;
+        uint32_t BackwardSpringSlotCount = 0u;
+        std::vector<CompiledRigControl> Controls;
+        std::vector<CompiledRigNull> Nulls;
+        std::vector<uint32_t> ControlEvalOrder; // Topological order for ParentControl chains
+        std::unordered_map<std::string, int32_t> ControlNameToIndex;
+        std::vector<CompiledRigOp> Ops;         // ForwardSolve ops
+        std::vector<CompiledRigOp> BackwardOps; // BackwardSolve ops
+
+        KITE_API int32_t FindControlIndex(std::string_view name) const noexcept;
+        KITE_API int32_t FindNullIndex(std::string_view name) const noexcept;
 
         KITE_API static bool Compile(const RigGraphDefinition& def,
                                      const Skeleton& rig,
@@ -250,6 +284,36 @@ namespace Kite {
                                                  std::string* outError = nullptr);
     };
 
+    struct RigControlValue {
+        BoneTransform Transform{};
+        float Scalar = 0.0f;
+        bool BoolValue = false;
+        bool HasOverride = false;
+    };
+
+    struct RigControlStateBuffer {
+        std::vector<RigControlValue> Values;
+
+        KITE_API void InitializeFromProgram(const RigGraphProgram& program);
+        KITE_API void ResetToDefaults(const RigGraphProgram& program);
+        KITE_API bool SetTransform(const RigGraphProgram& program,
+                                   std::string_view name,
+                                   const BoneTransform& xf,
+                                   bool clampToLimits = true);
+        KITE_API bool SetScalar(const RigGraphProgram& program,
+                                std::string_view name,
+                                float value,
+                                bool clampToLimits = true);
+        KITE_API bool SetBool(const RigGraphProgram& program,
+                              std::string_view name,
+                              bool value);
+        KITE_API bool ResetControl(const RigGraphProgram& program, std::string_view name);
+        KITE_API const RigControlValue* GetValue(const RigGraphProgram& program,
+                                                 std::string_view name) const noexcept;
+        KITE_API static BoneTransform ClampTransformToLimits(const BoneTransform& xf,
+                                                             const RigControlLimits& limits) noexcept;
+    };
+
     struct RigGraphScratch {
         struct SpringBoneState {
             glm::vec3 Position{ 0.0f };
@@ -263,10 +327,17 @@ namespace Kite {
         std::vector<BoneTransform> TransformRegs;
         std::vector<glm::mat4> ModelGlobals;
         std::vector<BoneTransform> SnapshotPose;
+        std::vector<glm::mat4> ControlModelGlobals;
+        std::vector<glm::mat4> NullModelGlobals;
         std::vector<SpringBoneState> SpringStates;
         bool GlobalsDirty = true;
+        bool ControlsDirty = true;
 
-        KITE_API void EnsureCapacity(uint32_t regCount, size_t boneCount, size_t springCount = 0u);
+        KITE_API void EnsureCapacity(uint32_t regCount,
+                                     size_t boneCount,
+                                     size_t springCount = 0u,
+                                     size_t controlCount = 0u,
+                                     size_t nullCount = 0u);
         KITE_API uint64_t GetMemoryUsageBytes() const noexcept;
     };
 
@@ -276,6 +347,8 @@ namespace Kite {
         const std::vector<size_t>* EvalOrder = nullptr;
         const std::vector<std::string>* CurveNames = nullptr;
         std::vector<float>* Curves = nullptr;
+        RigControlStateBuffer* ControlState = nullptr;
+        const RigControlStateBuffer* ReadOnlyControlState = nullptr;
     };
 
     class RigGraphVM {
@@ -286,6 +359,21 @@ namespace Kite {
                                      RigGraphScratch& scratch,
                                      const RigGraphExecutionContext& ctx,
                                      std::string* outDiagnostic = nullptr);
+
+        KITE_API static bool ExecuteBackward(const RigGraphProgram& program,
+                                             const Skeleton& rig,
+                                             const AnimationPose& inPose,
+                                             RigControlStateBuffer& outControls,
+                                             RigGraphScratch& scratch,
+                                             const RigGraphExecutionContext& ctx,
+                                             std::string* outDiagnostic = nullptr);
+
+        KITE_API static bool ComputeControlWorldTransforms(const RigGraphProgram& program,
+                                                           const Skeleton& rig,
+                                                           const AnimationPose& pose,
+                                                           const RigControlStateBuffer* controls,
+                                                           const glm::mat4& actorWorldMatrix,
+                                                           std::vector<glm::mat4>& outControlWorlds);
     };
 
 } // namespace Kite
