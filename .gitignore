@@ -110,3 +110,4 @@ test_output/
 # Generated per-project intermediate caches and saved runtime/editor outputs (UE-style project layout)
 **/Intermediate/
 **/Saved/
+**/.kite/
