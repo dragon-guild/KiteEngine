@@ -290,7 +290,7 @@ namespace {
 
     bool TestAnimationImporterWorkflow() {
         bool ok = true;
-        const std::filesystem::path soldierGlb = std::filesystem::path(KITE_SOURCE_DIR) / "Samples/AnimationDemo/RawAssets/Soldier_Unified.glb";
+        const std::filesystem::path soldierGlb = std::filesystem::path(KITE_SOURCE_DIR) / "Tests/Fixtures/Soldier_Unified.glb";
         if (!std::filesystem::exists(soldierGlb)) {
             std::cerr << "[SKIP] Soldier.glb sample missing at " << soldierGlb << "\n";
             return true;

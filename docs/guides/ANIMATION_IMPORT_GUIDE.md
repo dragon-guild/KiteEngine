@@ -20,7 +20,7 @@
 ```powershell
 python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe import-animation `
   --project Samples\AnimationDemo\AnimationDemo.kiteproj `
-  --source Samples\AnimationDemo\RawAssets\Soldier_Unified.glb `
+  --source Tests\Fixtures\Soldier_Unified.glb `
   --dry-run --format json
 ```
 
