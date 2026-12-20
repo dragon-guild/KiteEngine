@@ -197,7 +197,8 @@ float3 RotateEnvironmentDirection(float3 direction) {
 
 float CascadeVisibility(uint cascade, float3 world, float3 normal, float3 sun) {
     float ndl = saturate(dot(normal, sun));
-    float3 offset = normal * u_CascadeBias.z * (1 - ndl);
+    float cascadeScale = 1.0 + float(cascade) * 1.25;
+    float3 offset = normal * (u_CascadeBias.z * cascadeScale) * (1 - ndl);
     float4 clipPosition = mul(u_CascadeMatrices[cascade], float4(world + offset, 1));
     if (clipPosition.w <= 0) return 1;
     float3 clip = clipPosition.xyz / clipPosition.w;
@@ -206,7 +207,7 @@ float CascadeVisibility(uint cascade, float3 world, float3 normal, float3 sun) {
     float2 tile = float2(cascade % 2, cascade / 2) * .5;
     float2 uv = tile + local * .5;
     float halfTexel = u_CascadeAtlas.y * .5;
-    float reference = clip.z - u_CascadeBias.x - u_CascadeBias.y * (1 - ndl);
+    float reference = clip.z - u_CascadeBias.x - (u_CascadeBias.y * cascadeScale) * (1 - ndl);
     static const float2 kPoisson12[12] = {
         float2(-0.326212, -0.405810),
         float2(-0.840144, -0.073580),

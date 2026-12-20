@@ -239,6 +239,11 @@ bool KiteVSMSampleView(uint viewIndex,
     }
 
     float baseBias = clamp(u_VSMBiasParams.x, 0.00005, 0.0035) + texelWorld * 0.00025 * (1.0 - NdotL);
+    if (view.TableLayoutAndFlags.z == 0u) {
+        float depthRange = max(abs(view.ProjectionParams.z - view.ProjectionParams.y), 1.0);
+        float worldBias = clamp(u_VSMBiasParams.x * 10.0, 0.001, 0.03) + texelWorld * (1.5 + 2.0 * (1.0 - NdotL));
+        baseBias = clamp(worldBias / depthRange, 0.000015, 0.0015);
+    }
     float2 rpdbSlope = KiteVSMComputeReceiverPlaneSlope(view, biasedPos, centerUV, receiverDepth, dPdx, dPdy);
 
     uint filterMode = uint(u_VSMSoftShadowParams.w + 0.5);
@@ -390,6 +395,11 @@ bool KiteVSMSampleLocalView(uint viewIndex,
     }
 
     float baseBias = clamp(u_VSMBiasParams.x, 0.00005, 0.0035) + texelWorld * 0.00025 * (1.0 - NdotL);
+    if (view.TableLayoutAndFlags.z == 0u) {
+        float depthRange = max(abs(view.ProjectionParams.z - view.ProjectionParams.y), 1.0);
+        float worldBias = clamp(u_VSMBiasParams.x * 10.0, 0.001, 0.03) + texelWorld * (1.5 + 2.0 * (1.0 - NdotL));
+        baseBias = clamp(worldBias / depthRange, 0.000015, 0.0015);
+    }
     float2 rpdbSlope = KiteVSMComputeReceiverPlaneSlope(view, biasedPos, centerUV, receiverDepth, dPdx, dPdy);
 
     uint filterMode = uint(u_VSMSoftShadowParams.w + 0.5);
@@ -567,6 +577,11 @@ bool KiteVSMSampleAreaView(uint viewIndex,
     }
 
     float baseBias = clamp(u_VSMBiasParams.x, 0.00005, 0.0035) + texelWorld * 0.00025 * (1.0 - NdotL);
+    if (view.TableLayoutAndFlags.z == 0u) {
+        float depthRange = max(abs(view.ProjectionParams.z - view.ProjectionParams.y), 1.0);
+        float worldBias = clamp(u_VSMBiasParams.x * 10.0, 0.001, 0.03) + texelWorld * (1.5 + 2.0 * (1.0 - NdotL));
+        baseBias = clamp(worldBias / depthRange, 0.000015, 0.0015);
+    }
     float2 rpdbSlope = KiteVSMComputeReceiverPlaneSlope(view, biasedPos, centerUV, receiverDepth, dPdx, dPdy);
 
     float virtualDimF = float(max(dim * u_VSMPoolParams.y, 1u));

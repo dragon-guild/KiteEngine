@@ -33,7 +33,17 @@ bool RHICascadedShadows::Prepare(const RenderWorld& world,const PerspectiveCamer
     }
     const auto size=config.Resolution*2;
     m_Constants.Atlas={config.CascadeCount,1.f/size,config.Resolution,config.NearClip};
-    m_Constants.Bias={config.DepthBias,config.SlopeBias,config.NormalBias,std::min(light.ShadowFilterRadius,2.f)};
+    constexpr float kReferenceOrthoDepthRange = 12.0f;
+    const float cascade0DepthRange = (config.CascadeCount > 0u)
+        ? std::max(m_CPU.GetCascade(0).DepthRange, 1.0f)
+        : kReferenceOrthoDepthRange;
+    const float depthBiasScale = std::min(1.0f, kReferenceOrthoDepthRange / cascade0DepthRange);
+    m_Constants.Bias = {
+        config.DepthBias * depthBiasScale,
+        config.SlopeBias * depthBiasScale,
+        config.NormalBias,
+        std::min(light.ShadowFilterRadius, 2.0f)
+    };
     for(uint32_t c=0;c<config.CascadeCount;++c){
         const auto& cascade=m_CPU.GetCascade(c);
         m_Constants.Matrices[c]=cascade.LightViewProjection;
