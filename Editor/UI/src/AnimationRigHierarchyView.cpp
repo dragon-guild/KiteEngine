@@ -44,6 +44,21 @@ namespace {
         return out;
     }
 
+    BoneTransform DecomposeTRSLocally(const glm::mat4& m) noexcept {
+        BoneTransform out;
+        out.Translation = glm::vec3(m[3]);
+        const glm::vec3 sx = glm::vec3(m[0]);
+        const glm::vec3 sy = glm::vec3(m[1]);
+        const glm::vec3 sz = glm::vec3(m[2]);
+        out.Scale = glm::vec3(glm::length(sx), glm::length(sy), glm::length(sz));
+        glm::mat3 rot(1.0f);
+        if (out.Scale.x > 1e-6f) rot[0] = sx / out.Scale.x;
+        if (out.Scale.y > 1e-6f) rot[1] = sy / out.Scale.y;
+        if (out.Scale.z > 1e-6f) rot[2] = sz / out.Scale.z;
+        out.Rotation = glm::normalize(glm::quat_cast(rot));
+        return out;
+    }
+
     const char* ControlValueTypeBadge(RigControlValueType t) noexcept {
         switch (t) {
             case RigControlValueType::Transform: return "XF";
@@ -106,7 +121,7 @@ namespace {
         ctrl.ParentSpace = RigSpaceType::RigModel;
         ctrl.ValueType = RigControlValueType::Transform;
         if (static_cast<size_t>(bIdx) < bindGlobals.size()) {
-            ctrl.OffsetTransform = BoneTransform::FromMatrix(bindGlobals[static_cast<size_t>(bIdx)]);
+            ctrl.OffsetTransform = DecomposeTRSLocally(bindGlobals[static_cast<size_t>(bIdx)]);
         }
         ctrl.Shape = RigControlShape::Circle;
         ctrl.ShapeScale = std::clamp(m_PreviewFocusRadius * 0.08f, 0.06f, 0.22f);

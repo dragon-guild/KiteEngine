@@ -27,8 +27,115 @@ namespace {
             case RigGraphOpCode::Remap: return "Remap";
             case RigGraphOpCode::CurveEval: return "CurveEval";
             case RigGraphOpCode::WriteCurve: return "WriteCurve";
+            case RigGraphOpCode::GetControl: return "GetControl";
+            case RigGraphOpCode::SetControl: return "SetControl";
+            case RigGraphOpCode::SpaceSwitch: return "SpaceSwitch";
+            case RigGraphOpCode::TransformMul: return "TransformMul";
+            case RigGraphOpCode::TransformInverse: return "TransformInverse";
+            case RigGraphOpCode::FullBodyIK: return "FullBodyIK";
         }
         return "MathScalar";
+    }
+
+    const char* MathSubOpLabel(RigMathSubOp op) noexcept {
+        switch (op) {
+            case RigMathSubOp::Add: return "Add";
+            case RigMathSubOp::Sub: return "Sub";
+            case RigMathSubOp::Mul: return "Mul";
+            case RigMathSubOp::Div: return "Div";
+            case RigMathSubOp::Min: return "Min";
+            case RigMathSubOp::Max: return "Max";
+            case RigMathSubOp::Abs: return "Abs";
+            case RigMathSubOp::Sin: return "Sin";
+            case RigMathSubOp::Cos: return "Cos";
+            case RigMathSubOp::Sqrt: return "Sqrt";
+            case RigMathSubOp::Lerp: return "Lerp";
+            case RigMathSubOp::Normalize: return "Normalize";
+            case RigMathSubOp::Dot: return "Dot";
+            case RigMathSubOp::Cross: return "Cross";
+            case RigMathSubOp::Slerp: return "Slerp";
+            case RigMathSubOp::Inverse: return "Inverse";
+            case RigMathSubOp::FromAxisAngle: return "FromAxisAngle";
+        }
+        return "Add";
+    }
+
+    bool DrawBoneCombo(const char* id, std::string& ioName, const Skeleton* skel) {
+        bool changed = false;
+        const char* preview = ioName.empty() ? "<none>" : ioName.c_str();
+        if (ImGui::BeginCombo(id, preview)) {
+            if (ImGui::Selectable("<none>", ioName.empty())) {
+                ioName.clear();
+                changed = true;
+            }
+            if (skel) {
+                for (const auto& b : skel->GetBones()) {
+                    const bool sel = (ioName == b.Name);
+                    if (ImGui::Selectable(b.Name.c_str(), sel)) {
+                        ioName = b.Name;
+                        changed = true;
+                    }
+                }
+            }
+            ImGui::EndCombo();
+        }
+        return changed;
+    }
+
+    bool DrawControlCombo(const char* id, std::string& ioName, const RigGraphDefinition& def) {
+        bool changed = false;
+        const char* preview = ioName.empty() ? "<none>" : ioName.c_str();
+        if (ImGui::BeginCombo(id, preview)) {
+            if (ImGui::Selectable("<none>", ioName.empty())) {
+                ioName.clear();
+                changed = true;
+            }
+            for (const auto& c : def.Controls) {
+                if (ImGui::Selectable(c.Name.c_str(), ioName == c.Name)) {
+                    ioName = c.Name;
+                    changed = true;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        return changed;
+    }
+
+    bool DrawSpaceCombo(const char* id, std::string& ioName, const RigGraphDefinition& def, const Skeleton* skel) {
+        bool changed = false;
+        const char* preview = ioName.empty() ? "<RigModel>" : ioName.c_str();
+        if (ImGui::BeginCombo(id, preview)) {
+            if (ImGui::Selectable("<RigModel>", ioName.empty())) {
+                ioName.clear();
+                changed = true;
+            }
+            for (const auto& n : def.Nulls) {
+                if (ImGui::Selectable((n.Name + " (Null)").c_str(), ioName == n.Name)) {
+                    ioName = n.Name;
+                    changed = true;
+                }
+            }
+            if (skel) {
+                for (const auto& b : skel->GetBones()) {
+                    if (ImGui::Selectable((b.Name + " (Bone)").c_str(), ioName == b.Name)) {
+                        ioName = b.Name;
+                        changed = true;
+                    }
+                }
+            }
+            ImGui::EndCombo();
+        }
+        return changed;
+    }
+
+    bool DrawEulerQuatRow(const char* label, const char* id, glm::quat& ioQuat) {
+        glm::vec3 euler = glm::degrees(glm::eulerAngles(glm::normalize(ioQuat)));
+        EditorWidgets::PropertyRow(label);
+        if (ImGui::DragFloat3(id, &euler.x, 0.5f, -180.0f, 180.0f, "%.1f")) {
+            ioQuat = glm::normalize(glm::quat(glm::radians(euler)));
+            return true;
+        }
+        return false;
     }
 
 } // namespace
@@ -43,8 +150,11 @@ namespace {
         m_RigGraphDoc.NewDocument(name.empty() ? "NewRigGraph" : name, skelRef, !m_SkeletonPath.empty() ? m_RigSignature : "");
         m_RigGraphPath.clear();
         m_SelectedRigNodeIdx = -1;
+        m_SelectedRigControlName.clear();
+        m_SelectedRigNullName.clear();
         m_CompiledPreviewRigGraph.reset();
         m_RigGraphCompileError.clear();
+        m_RigGraphErrorNodeId.clear();
         m_HasRigGraphEvaluatedPose = false;
     }
 
@@ -79,19 +189,25 @@ namespace {
 
     bool AnimationStudioPanel::AddRigGraphNode(const RigGraphNodeDefinition& node, std::string* outError) {
         RigGraphNodeDefinition item = node;
+        const bool isBw = (m_ActiveRigSolveTab == 1);
         bool ok = m_RigGraphDoc.Modify("Add RigGraph Node", [&](RigGraphDefinition& def) {
-            if (item.Id.empty()) item.Id = "rig_node_" + std::to_string(def.Nodes.size() + 1);
-            for (const auto& ex : def.Nodes) {
+            auto& list = isBw ? def.BackwardNodes : def.Nodes;
+            if (item.Id.empty()) item.Id = (isBw ? "bw_node_" : "rig_node_") + std::to_string(list.size() + 1);
+            for (const auto& ex : list) {
                 if (ex.Id == item.Id) {
                     if (outError) *outError = "Duplicate RigGraph node Id: " + item.Id;
                     return false;
                 }
             }
-            def.Nodes.push_back(item);
+            list.push_back(item);
             return true;
         }, outError);
         if (ok) {
-            m_SelectedRigNodeIdx = static_cast<int>(m_RigGraphDoc.GetDefinition().Nodes.size()) - 1;
+            const auto& list = isBw ? m_RigGraphDoc.GetDefinition().BackwardNodes
+                                    : m_RigGraphDoc.GetDefinition().Nodes;
+            m_SelectedRigNodeIdx = static_cast<int>(list.size()) - 1;
+            m_SelectedRigControlName.clear();
+            m_SelectedRigNullName.clear();
         }
         return ok;
     }
@@ -99,6 +215,7 @@ namespace {
     bool AnimationStudioPanel::CompilePreviewRigGraph(std::string* outError) {
         if (outError) outError->clear();
         m_RigGraphCompileError.clear();
+        m_RigGraphErrorNodeId.clear();
         if (!m_Skeleton) {
             m_RigGraphCompileError = "Skeleton rig is required to compile RigGraph.";
             if (outError) *outError = m_RigGraphCompileError;
@@ -108,6 +225,13 @@ namespace {
         std::shared_ptr<RigGraphProgram> compiled;
         if (!RigGraphProgram::Compile(m_RigGraphDoc.GetDefinition(), *m_Skeleton, compiled, &m_RigGraphCompileError)) {
             if (outError) *outError = m_RigGraphCompileError;
+            const size_t q1 = m_RigGraphCompileError.find('\'');
+            if (q1 != std::string::npos) {
+                const size_t q2 = m_RigGraphCompileError.find('\'', q1 + 1);
+                if (q2 != std::string::npos) {
+                    m_RigGraphErrorNodeId = m_RigGraphCompileError.substr(q1 + 1, q2 - q1 - 1);
+                }
+            }
             m_CompiledPreviewRigGraph.reset();
             return false;
         }
@@ -167,130 +291,264 @@ namespace {
         }
     }
 
-    void AnimationStudioPanel::RenderRigGraphMode(float height) {
-        const float paneW = ImGui::GetContentRegionAvail().x;
+    void AnimationStudioPanel::RenderRigGraphInspectorPane(float width, float height) {
         const ImVec2 panePos = ImGui::GetCursorScreenPos();
-        constexpr float kHeaderH = 34.0f;
+        constexpr float kHeaderH = 30.0f;
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-        ImGui::BeginChild("##AnimRigGraphAuthoring", ImVec2(paneW, height), false);
+        ImGui::BeginChild("##RigGraphInspectorPane", ImVec2(width, height), false);
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        DrawStudioPaneShell(dl, panePos, ImVec2(panePos.x + paneW, panePos.y + height), kHeaderH);
+        DrawStudioPaneShell(dl, panePos, ImVec2(panePos.x + width, panePos.y + height), kHeaderH);
 
         ImFont* boldFont = ImGuiLayer::GetBoldFont() ? ImGuiLayer::GetBoldFont() : ImGui::GetFont();
         const float fontSize = ImGui::GetFontSize();
-        const char* hdr = "Control Rig Graph";
-        const ImVec2 hSz = boldFont->CalcTextSizeA(fontSize, FLT_MAX, -1.0f, hdr);
-        dl->AddText(boldFont, fontSize, ImVec2(panePos.x + 12.0f, panePos.y + (kHeaderH - hSz.y) * 0.5f),
-                    EditorTheme::ToU32(EditorTheme::TextPrimary), hdr);
+        dl->AddText(boldFont, fontSize, ImVec2(panePos.x + 10.0f, panePos.y + (kHeaderH - fontSize) * 0.5f),
+                    EditorTheme::ToU32(EditorTheme::TextPrimary), "Rig Inspector");
 
-        ImGui::SetCursorPos(ImVec2(paneW - 140.0f, 5.0f));
-        if (ImGui::SmallButton("New##RG")) NewRigGraphDocument("NewRigGraph");
-        ImGui::SameLine(0.0f, 4.0f);
-        if (EditorWidgets::AccentButton("Compile##RG", EditorTheme::AccentPrimary, ImVec2(72.0f, 24.0f))) {
-            std::string err;
-            if (!CompilePreviewRigGraph(&err)) {
-                m_StatusBanner = err;
-                m_StatusIsError = true;
-            } else {
-                m_StatusBanner = "RigGraph compiled (" + std::to_string(m_CompiledPreviewRigGraph->Ops.size()) + " ops)";
-                m_StatusIsError = false;
-            }
-        }
-
-        ImGui::SetCursorPos(ImVec2(10.0f, kHeaderH + 8.0f));
-        ImGui::BeginChild("##AnimRigGraphBody", ImVec2(std::max(40.0f, paneW - 20.0f), std::max(40.0f, height - kHeaderH - 12.0f)), false);
-
-        auto& rigDef = m_RigGraphDoc.GetMutableDefinition();
-        const size_t opCount = rigDef.Nodes.size();
-        const ImVec4 budgetCol = (opCount > 512) ? EditorTheme::WarningAmber : EditorTheme::PlayGreen;
-        char opBuf[48];
-        std::snprintf(opBuf, sizeof(opBuf), "%zu / %u ops", opCount, kRigGraphHardOpLimit);
-        DrawStudioMetricPill("Budget", opBuf, &budgetCol);
-        ImGui::Spacing();
-        DrawMiniProgressBar(static_cast<float>(opCount) / static_cast<float>(std::max<uint32_t>(1u, kRigGraphHardOpLimit)), 4.0f, budgetCol);
-        ImGui::Spacing();
+        ImGui::SetCursorPos(ImVec2(8.0f, kHeaderH + 6.0f));
+        ImGui::BeginChild("##RigInspScroll", ImVec2(std::max(40.0f, width - 16.0f), std::max(40.0f, height - kHeaderH - 12.0f)), false);
 
         if (!m_RigGraphCompileError.empty()) {
             EditorWidgets::DrawValidationBadge("##RigGraphErr", EditorWidgets::ValidationSeverity::Error, m_RigGraphCompileError.c_str());
             ImGui::Spacing();
         }
 
-        if (EditorWidgets::BeginComponentCardSvg("RigGraphPaletteCard", "Node Palette", EditorIconId::Plus, true)) {
-            static const RigGraphOpCode kOps[] = {
-                RigGraphOpCode::GetBoneLocal, RigGraphOpCode::GetBoneModel,
-                RigGraphOpCode::SetBoneLocal, RigGraphOpCode::SetBoneModel,
-                RigGraphOpCode::PropagateChildrenFK, RigGraphOpCode::AimConstraint,
-                RigGraphOpCode::ParentConstraint, RigGraphOpCode::TwistDistribute,
-                RigGraphOpCode::CorrectivePoseDriver, RigGraphOpCode::TwoBoneIK,
-                RigGraphOpCode::FABRIK, RigGraphOpCode::FBIKPelvisConstraint,
-                RigGraphOpCode::SpringStep, RigGraphOpCode::MathScalar,
-                RigGraphOpCode::MathVec3, RigGraphOpCode::MathQuat,
-                RigGraphOpCode::Clamp, RigGraphOpCode::Remap,
-                RigGraphOpCode::CurveEval, RigGraphOpCode::WriteCurve,
-                RigGraphOpCode::GetControl, RigGraphOpCode::SetControl,
-                RigGraphOpCode::SpaceSwitch, RigGraphOpCode::TransformMul,
-                RigGraphOpCode::TransformInverse, RigGraphOpCode::FullBodyIK
-            };
-            for (size_t i = 0; i < std::size(kOps); ++i) {
-                if ((i % 2) != 0) ImGui::SameLine(0.0f, 4.0f);
-                const std::string lbl = std::string(KITE_ICON_PLUS " ") + RigOpLabel(kOps[i]) + "##RGP";
-                if (ImGui::SmallButton(lbl.c_str())) {
-                    RigGraphNodeDefinition n;
-                    n.OpCode = kOps[i];
-                    if (m_Skeleton && m_Skeleton->GetBoneCount() > 0) {
-                        n.PrimaryBone = m_SelectedBoneName.empty()
-                            ? m_Skeleton->GetBones().front().Name
-                            : m_SelectedBoneName;
-                    }
-                    AddRigGraphNode(n);
-                }
-            }
-            EditorWidgets::EndComponentCard();
-        }
+        auto& def = m_RigGraphDoc.GetMutableDefinition();
+        const bool isBw = (m_ActiveRigSolveTab == 1);
+        auto& nodeList = isBw ? def.BackwardNodes : def.Nodes;
 
-        if (EditorWidgets::BeginComponentCardSvg("RigGraphNodesCard", "Graph Nodes", EditorIconId::Joint, true)) {
-            if (rigDef.Nodes.empty()) {
-                EditorWidgets::DrawEmptyState(EditorIconId::Joint, "No Rig Nodes", "Add a node from the palette above to build a procedural rig.");
-            } else {
-                for (size_t i = 0; i < rigDef.Nodes.size(); ++i) {
-                    const auto& n = rigDef.Nodes[i];
+        // 1. Selected Control Inspector (+ Live Test Value driving preview pose!)
+        if (!m_SelectedRigControlName.empty()) {
+            auto it = std::find_if(def.Controls.begin(), def.Controls.end(),
+                                   [&](const RigControlDefinition& c) { return c.Name == m_SelectedRigControlName; });
+            if (it != def.Controls.end() &&
+                EditorWidgets::BeginComponentCardSvg("RigCtrlInspCard", it->Name.c_str(), EditorIconId::Joint, true)) {
+                bool dirty = false;
+                if (EditorWidgets::BeginPropertyGrid("##RGCtrlGrid", 0.40f)) {
+                    static const char* kValTypes[] = { "Transform", "Position", "Rotation", "Float", "Bool" };
+                    int vt = static_cast<int>(it->ValueType);
+                    EditorWidgets::PropertyRow("Value Type");
+                    if (ImGui::Combo("##RGCtrlVT", &vt, kValTypes, 5)) { it->ValueType = static_cast<RigControlValueType>(vt); dirty = true; }
+
+                    static const char* kSpaces[] = { "RigModel", "ParentBone", "ParentControl", "NullAnchor" };
+                    int sp = static_cast<int>(it->ParentSpace);
+                    EditorWidgets::PropertyRow("Parent Space");
+                    if (ImGui::Combo("##RGCtrlSP", &sp, kSpaces, 4)) { it->ParentSpace = static_cast<RigSpaceType>(sp); dirty = true; }
+
+                    if (it->ParentSpace == RigSpaceType::ParentBone) {
+                        EditorWidgets::PropertyRow("Parent Bone");
+                        dirty |= DrawBoneCombo("##RGCtrlPB", it->ParentName, m_Skeleton.get());
+                    } else if (it->ParentSpace == RigSpaceType::ParentControl) {
+                        EditorWidgets::PropertyRow("Parent Ctrl");
+                        dirty |= DrawControlCombo("##RGCtrlPC", it->ParentName, def);
+                    } else if (it->ParentSpace == RigSpaceType::NullAnchor) {
+                        EditorWidgets::PropertyRow("Null Anchor");
+                        dirty |= DrawSpaceCombo("##RGCtrlPN", it->ParentName, def, m_Skeleton.get());
+                    }
+
+                    static const char* kShapes[] = { "Circle", "Box", "Sphere", "Diamond", "Arrow" };
+                    int sh = static_cast<int>(it->Shape);
+                    EditorWidgets::PropertyRow("Shape");
+                    if (ImGui::Combo("##RGCtrlSh", &sh, kShapes, 5)) { it->Shape = static_cast<RigControlShape>(sh); dirty = true; }
+                    EditorWidgets::PropertyRow("Shape Scale");
+                    dirty |= ImGui::DragFloat("##RGCtrlScale", &it->ShapeScale, 0.01f, 0.01f, 5.0f, "%.2f");
+                    EditorWidgets::PropertyRow("Shape Color");
+                    dirty |= ImGui::ColorEdit4("##RGCtrlCol", &it->ShapeColor.x, ImGuiColorEditFlags_NoInputs);
+                    EditorWidgets::PropertyRow("Visible");
+                    dirty |= ImGui::Checkbox("##RGCtrlVis", &it->Visible);
+
+                    EditorWidgets::PropertyRow("Offset Pos");
+                    dirty |= ImGui::DragFloat3("##RGCtrlOffP", &it->OffsetTransform.Translation.x, 0.01f);
+                    dirty |= DrawEulerQuatRow("Offset Rot", "##RGCtrlOffR", it->OffsetTransform.Rotation);
+
+                    EditorWidgets::PropertyRow("Clamp Pos");
+                    dirty |= ImGui::Checkbox("##RGCtrlLimT", &it->Limits.ClampTranslation);
+                    if (it->Limits.ClampTranslation) {
+                        EditorWidgets::PropertyRow("Min Pos");
+                        dirty |= ImGui::DragFloat3("##RGCtrlMinT", &it->Limits.MinTranslation.x, 0.02f);
+                        EditorWidgets::PropertyRow("Max Pos");
+                        dirty |= ImGui::DragFloat3("##RGCtrlMaxT", &it->Limits.MaxTranslation.x, 0.02f);
+                    }
+                    EditorWidgets::PropertyRow("Clamp Rot");
+                    dirty |= ImGui::Checkbox("##RGCtrlLimR", &it->Limits.ClampRotationEulerDeg);
+                    if (it->Limits.ClampRotationEulerDeg) {
+                        EditorWidgets::PropertyRow("Min Deg");
+                        dirty |= ImGui::DragFloat3("##RGCtrlMinR", &it->Limits.MinRotationDeg.x, 1.0f, -180.0f, 180.0f);
+                        EditorWidgets::PropertyRow("Max Deg");
+                        dirty |= ImGui::DragFloat3("##RGCtrlMaxR", &it->Limits.MaxRotationDeg.x, 1.0f, -180.0f, 180.0f);
+                    }
+                    EditorWidgets::PropertyRow("Clamp Scalar");
+                    dirty |= ImGui::Checkbox("##RGCtrlLimF", &it->Limits.ClampScalar);
+                    if (it->Limits.ClampScalar) {
+                        EditorWidgets::PropertyRow("Min / Max");
+                        dirty |= ImGui::DragFloat2("##RGCtrlMinMaxF", &it->Limits.MinScalar, 0.02f);
+                    }
+                    EditorWidgets::EndPropertyGrid();
+                }
+                if (dirty) {
+                    m_RigGraphDoc.MarkDirty();
+                    CompilePreviewRigGraph();
+                    UpdateRigGraphPreviewPose();
+                }
+
+                // Live test value controls driving preview runtime state directly.
+                if (m_CompiledPreviewRigGraph && ImGui::CollapsingHeader("Live Test Value", ImGuiTreeNodeFlags_DefaultOpen)) {
+                    const auto* cur = m_PreviewRigControlState.GetValue(*m_CompiledPreviewRigGraph, it->Name);
+                    BoneTransform liveXf = cur ? cur->Transform : it->DefaultTransform;
+                    float liveF = cur ? cur->Scalar : it->DefaultScalar;
+                    bool liveB = cur ? cur->BoolValue : it->DefaultBool;
+                    bool changed = false;
+                    if (it->ValueType == RigControlValueType::Float) {
+                        changed |= ImGui::DragFloat("Scalar##LiveF", &liveF, 0.01f);
+                        if (changed) m_PreviewRigControlState.SetScalar(*m_CompiledPreviewRigGraph, it->Name, liveF, true);
+                    } else if (it->ValueType == RigControlValueType::Bool) {
+                        changed |= ImGui::Checkbox("Bool##LiveB", &liveB);
+                        if (changed) m_PreviewRigControlState.SetBool(*m_CompiledPreviewRigGraph, it->Name, liveB);
+                    } else {
+                        changed |= ImGui::DragFloat3("Pos##LiveP", &liveXf.Translation.x, 0.01f);
+                        glm::vec3 euler = glm::degrees(glm::eulerAngles(glm::normalize(liveXf.Rotation)));
+                        if (ImGui::DragFloat3("Rot##LiveR", &euler.x, 0.5f)) {
+                            liveXf.Rotation = glm::normalize(glm::quat(glm::radians(euler)));
+                            changed = true;
+                        }
+                        if (changed) m_PreviewRigControlState.SetTransform(*m_CompiledPreviewRigGraph, it->Name, liveXf, true);
+                    }
+                    if (changed) UpdateRigGraphPreviewPose();
+                }
+                EditorWidgets::EndComponentCard();
+            }
+        }
+        // 2. Selected Null Inspector
+        else if (!m_SelectedRigNullName.empty()) {
+            auto it = std::find_if(def.Nulls.begin(), def.Nulls.end(),
+                                   [&](const RigNullDefinition& n) { return n.Name == m_SelectedRigNullName; });
+            if (it != def.Nulls.end() &&
+                EditorWidgets::BeginComponentCardSvg("RigNullInspCard", it->Name.c_str(), EditorIconId::Settings, true)) {
+                bool dirty = false;
+                if (EditorWidgets::BeginPropertyGrid("##RGNullGrid", 0.38f)) {
+                    EditorWidgets::PropertyRow("Parent Bone");
+                    dirty |= DrawBoneCombo("##RGNullPB", it->ParentBone, m_Skeleton.get());
+                    EditorWidgets::PropertyRow("Offset Pos");
+                    dirty |= ImGui::DragFloat3("##RGNullOffP", &it->OffsetTransform.Translation.x, 0.01f);
+                    dirty |= DrawEulerQuatRow("Offset Rot", "##RGNullOffR", it->OffsetTransform.Rotation);
+                    EditorWidgets::EndPropertyGrid();
+                }
+                if (dirty) { m_RigGraphDoc.MarkDirty(); CompilePreviewRigGraph(); UpdateRigGraphPreviewPose(); }
+                EditorWidgets::EndComponentCard();
+            }
+        }
+        // 3. Selected Node Inspector (exposes full opcode fields!)
+        else if (m_SelectedRigNodeIdx >= 0 && static_cast<size_t>(m_SelectedRigNodeIdx) < nodeList.size() &&
+                 EditorWidgets::BeginComponentCardSvg("RigGraphNodePropsCard", RigOpLabel(nodeList[static_cast<size_t>(m_SelectedRigNodeIdx)].OpCode), EditorIconId::Settings, true)) {
+            auto& sel = nodeList[static_cast<size_t>(m_SelectedRigNodeIdx)];
+            bool dirty = false;
+            if (EditorWidgets::BeginPropertyGrid("##RGNodePropsGrid", 0.40f)) {
+                EditorWidgets::PropertyRow("Node Id");
+                ImGui::TextDisabled("%s", sel.Id.c_str());
+
+                EditorWidgets::PropertyRow("Primary Bone");
+                dirty |= DrawBoneCombo("##RGBoneA", sel.PrimaryBone, m_Skeleton.get());
+                EditorWidgets::PropertyRow("Secondary Bone");
+                dirty |= DrawBoneCombo("##RGBoneB", sel.SecondaryBone, m_Skeleton.get());
+                EditorWidgets::PropertyRow("End Bone");
+                dirty |= DrawBoneCombo("##RGBoneEnd", sel.EndBone, m_Skeleton.get());
+                EditorWidgets::PropertyRow("Control");
+                dirty |= DrawControlCombo("##RGCtrlRef", sel.ControlName, def);
+                EditorWidgets::PropertyRow("Space");
+                dirty |= DrawSpaceCombo("##RGSpaceRef", sel.SpaceName, def, m_Skeleton.get());
+
+                if (sel.OpCode == RigGraphOpCode::MathScalar || sel.OpCode == RigGraphOpCode::MathVec3 || sel.OpCode == RigGraphOpCode::MathQuat) {
+                    int mOp = static_cast<int>(sel.MathOp);
+                    EditorWidgets::PropertyRow("Math Op");
+                    if (ImGui::BeginCombo("##RGMathOp", MathSubOpLabel(sel.MathOp))) {
+                        for (int i = 0; i <= static_cast<int>(RigMathSubOp::FromAxisAngle); ++i) {
+                            if (ImGui::Selectable(MathSubOpLabel(static_cast<RigMathSubOp>(i)), mOp == i)) {
+                                sel.MathOp = static_cast<RigMathSubOp>(i);
+                                dirty = true;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                }
+
+                EditorWidgets::PropertyRow("Weight");
+                dirty |= EditorWidgets::CleanSliderFloat("##RGWeight", &sel.Weight, 0.0f, 1.0f, "%.2f");
+                EditorWidgets::PropertyRow("Scalar A/B");
+                float ab[2] = { sel.ScalarA, sel.ScalarB };
+                if (ImGui::DragFloat2("##RGScAB", ab, 0.02f)) { sel.ScalarA = ab[0]; sel.ScalarB = ab[1]; dirty = true; }
+                EditorWidgets::PropertyRow("Scalar C/D");
+                float cd[2] = { sel.ScalarC, sel.ScalarD };
+                if (ImGui::DragFloat2("##RGScCD", cd, 0.02f)) { sel.ScalarC = cd[0]; sel.ScalarD = cd[1]; dirty = true; }
+                EditorWidgets::PropertyRow("Clamp Min/Max");
+                float cl[2] = { sel.ClampMin, sel.ClampMax };
+                if (ImGui::DragFloat2("##RGClamp", cl, 0.02f)) { sel.ClampMin = cl[0]; sel.ClampMax = cl[1]; dirty = true; }
+                EditorWidgets::PropertyRow("Cone Deg");
+                dirty |= ImGui::DragFloat("##RGCone", &sel.ConeAngleDegrees, 0.5f, 1.0f, 180.0f);
+                EditorWidgets::PropertyRow("Stiff / Damp");
+                float sd[2] = { sel.SpringStiffness, sel.SpringDamping };
+                if (ImGui::DragFloat2("##RGSpring", sd, 1.0f, 0.0f, 2000.0f)) { sel.SpringStiffness = sd[0]; sel.SpringDamping = sd[1]; dirty = true; }
+                EditorWidgets::PropertyRow("Iterations");
+                int iters = static_cast<int>(sel.Iterations);
+                if (ImGui::DragInt("##RGIters", &iters, 1, 1, 64)) { sel.Iterations = static_cast<uint32_t>(std::max(1, iters)); dirty = true; }
+                EditorWidgets::PropertyRow("Vec A");
+                dirty |= ImGui::DragFloat3("##RGVecA", &sel.VecA.x, 0.01f);
+                EditorWidgets::PropertyRow("Vec B");
+                dirty |= ImGui::DragFloat3("##RGVecB", &sel.VecB.x, 0.01f);
+                EditorWidgets::PropertyRow("Vec C");
+                dirty |= ImGui::DragFloat3("##RGVecC", &sel.VecC.x, 0.01f);
+                dirty |= DrawEulerQuatRow("Quat A", "##RGQuatA", sel.QuatA);
+                dirty |= DrawEulerQuatRow("Quat B", "##RGQuatB", sel.QuatB);
+
+                char tgtBuf[128]{};
+                std::snprintf(tgtBuf, sizeof(tgtBuf), "%s", sel.TargetName.c_str());
+                EditorWidgets::PropertyRow("Target / Curve");
+                if (ImGui::InputText("##RGTarget", tgtBuf, sizeof(tgtBuf))) { sel.TargetName = tgtBuf; dirty = true; }
+                EditorWidgets::PropertyRow("Allow Missing");
+                dirty |= ImGui::Checkbox("##RGAllowMiss", &sel.AllowMissingOptional);
+                EditorWidgets::EndPropertyGrid();
+            }
+
+            if (ImGui::CollapsingHeader("Chain Bones")) {
+                if (ImGui::SmallButton(KITE_ICON_PLUS " Add Chain Bone##RG") && m_Skeleton && m_Skeleton->GetBoneCount() > 0) {
+                    sel.ChainBones.push_back(m_SelectedBoneName.empty() ? m_Skeleton->GetBones().front().Name : m_SelectedBoneName);
+                    dirty = true;
+                }
+                for (size_t i = 0; i < sel.ChainBones.size(); ++i) {
                     ImGui::PushID(static_cast<int>(i));
-                    const std::string itemLbl = n.Id + "  ·  " + RigOpLabel(n.OpCode);
-                    if (ImGui::Selectable(itemLbl.c_str(), static_cast<int>(i) == m_SelectedRigNodeIdx)) {
-                        m_SelectedRigNodeIdx = static_cast<int>(i);
+                    dirty |= DrawBoneCombo("##CB", sel.ChainBones[i], m_Skeleton.get());
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("X")) {
+                        sel.ChainBones.erase(sel.ChainBones.begin() + static_cast<ptrdiff_t>(i));
+                        dirty = true;
+                        ImGui::PopID();
+                        break;
                     }
                     ImGui::PopID();
                 }
             }
+            if (dirty) m_RigGraphDoc.MarkDirty();
             EditorWidgets::EndComponentCard();
-        }
-
-        if (m_SelectedRigNodeIdx >= 0 && static_cast<size_t>(m_SelectedRigNodeIdx) < rigDef.Nodes.size() &&
-            EditorWidgets::BeginComponentCardSvg("RigGraphNodePropsCard", "Selected Node", EditorIconId::Settings, true)) {
-            auto& sel = rigDef.Nodes[static_cast<size_t>(m_SelectedRigNodeIdx)];
-            if (EditorWidgets::BeginPropertyGrid("##RGNodePropsGrid", 0.38f)) {
-                char boneA[128]{}; std::snprintf(boneA, sizeof(boneA), "%s", sel.PrimaryBone.c_str());
-                EditorWidgets::PropertyRow("Primary Bone");
-                if (ImGui::InputText("##RGBoneA", boneA, sizeof(boneA), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                    sel.PrimaryBone = boneA; m_RigGraphDoc.MarkDirty();
-                }
-                char boneB[128]{}; std::snprintf(boneB, sizeof(boneB), "%s", sel.SecondaryBone.c_str());
-                EditorWidgets::PropertyRow("Secondary Bone");
-                if (ImGui::InputText("##RGBoneB", boneB, sizeof(boneB), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                    sel.SecondaryBone = boneB; m_RigGraphDoc.MarkDirty();
-                }
-                EditorWidgets::PropertyRow("Weight");
-                if (EditorWidgets::CleanSliderFloat("##RGWeight", &sel.Weight, 0.0f, 1.0f, "%.2f")) m_RigGraphDoc.MarkDirty();
-                EditorWidgets::PropertyRow("Allow Missing");
-                if (ImGui::Checkbox("##RGAllowMiss", &sel.AllowMissingOptional)) m_RigGraphDoc.MarkDirty();
-                EditorWidgets::EndPropertyGrid();
-            }
-            EditorWidgets::EndComponentCard();
+        } else {
+            EditorWidgets::DrawEmptyState(EditorIconId::Joint, "Nothing Selected",
+                "Select a Control, Null Space, or RigGraph node to inspect and edit its properties.");
         }
 
         ImGui::EndChild();
         ImGui::EndChild();
         ImGui::PopStyleColor();
+    }
+
+    void AnimationStudioPanel::RenderRigGraphMode(float height) {
+        const float totalW = std::max(320.0f, ImGui::GetContentRegionAvail().x);
+        const float hierW = std::clamp(totalW * 0.20f, 170.0f, 240.0f);
+        const float inspW = std::clamp(totalW * 0.26f, 220.0f, 320.0f);
+        const float gap = 6.0f;
+        const float canvasW = std::max(160.0f, totalW - hierW - inspW - gap * 2.0f);
+
+        RenderRigHierarchyPane(hierW, height);
+        ImGui::SameLine(0.0f, gap);
+        RenderRigGraphCanvasPane(canvasW, height);
+        ImGui::SameLine(0.0f, gap);
+        RenderRigGraphInspectorPane(inspW, height);
     }
 
 } // namespace Kite
