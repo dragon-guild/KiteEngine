@@ -573,4 +573,30 @@ namespace {
         }
     }
 
+    bool AnimationStudioPanel::ImportClipToControlRig(const std::filesystem::path& clipPath, std::string* outError) {
+        if (!m_Skeleton || !m_CompiledPreviewRigGraph) {
+            if (outError) *outError = "Skeleton and compiled RigGraph are required to import clip.";
+            return false;
+        }
+        AnimationClipDefinition clipDef;
+        if (!AnimationAssetCodec::LoadAnimationClip(PathToUtf8(clipPath), clipDef, outError)) {
+            return false;
+        }
+        auto runtimeClip = BuildRuntimeClipFromDef(clipDef, m_Skeleton);
+        if (!runtimeClip) {
+            if (outError) *outError = "Failed building runtime AnimationClip.";
+            return false;
+        }
+        if (!RigGraphBackwardSolver::SolveFromClip(*m_CompiledPreviewRigGraph, *m_Skeleton, *runtimeClip,
+                                                   clipDef.FrameRate, m_RigSequence, outError)) {
+            return false;
+        }
+        m_PreviewTimeSeconds = 0.0f;
+        m_RigSequence.SampleAtTime(0.0f, *m_CompiledPreviewRigGraph, m_PreviewRigControlState);
+        UpdateRigGraphPreviewPose();
+        m_StatusBanner = "Imported clip into Control Rig (" + std::to_string(m_RigSequence.Tracks.size()) + " tracks)";
+        m_StatusIsError = false;
+        return true;
+    }
+
 } // namespace Kite

@@ -318,6 +318,15 @@ namespace {
                 SetPreviewTimeSeconds(t);
             }
             ImGui::TextDisabled("Tracks: %zu  |  Duration: %.2fs", m_RigSequence.Tracks.size(), m_RigSequence.Duration);
+            if (!m_CompatibleClipPaths.empty()) {
+                if (ImGui::SmallButton("Import Clip (Bwd)##RGSeq")) {
+                    std::string err;
+                    if (!ImportClipToControlRig(m_CompatibleClipPaths.front(), &err)) {
+                        m_StatusBanner = err;
+                        m_StatusIsError = true;
+                    }
+                }
+            }
             EditorWidgets::EndComponentCard();
         }
 

@@ -262,6 +262,8 @@ namespace Kite {
         bool IsRigAutoKeyEnabled() const noexcept { return m_RigAutoKey; }
         void KeySelectedRigControl(float timeSeconds);
         void KeyAllRigControls(float timeSeconds);
+        bool ImportClipToControlRig(const std::filesystem::path& clipPath, std::string* outError = nullptr);
+        bool BakeRigSequenceToClip(const std::filesystem::path& outClipPath, const RigBakeOptions& opts, std::string* outError = nullptr);
         bool CanUndoRigControlPose() const noexcept { return !m_ControlPoseUndoStack.empty(); }
         bool CanRedoRigControlPose() const noexcept { return !m_ControlPoseRedoStack.empty(); }
         void SetRigGizmoOperation(int op) noexcept { m_RigGizmoOperation = std::clamp(op, 0, 2); }

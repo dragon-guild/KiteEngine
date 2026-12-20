@@ -158,4 +158,89 @@ namespace {
         }
     }
 
+    bool RigGraphBackwardSolver::SolveFromClip(const RigGraphProgram& program,
+                                               const Skeleton& rig,
+                                               const AnimationClip& sourceClip,
+                                               float sampleRate,
+                                               RigGraphSequence& outSequence,
+                                               std::string* outError) {
+        if (outError) outError->clear();
+        if (!rig.IsValid() || rig.GetBoneCount() == 0) {
+            if (outError) *outError = "RigGraphBackwardSolver requires a valid Skeleton.";
+            return false;
+        }
+        if (program.Controls.empty()) {
+            if (outError) *outError = "RigGraphProgram has no Controls to solve into.";
+            return false;
+        }
+
+        const float fps = (sampleRate > 1e-3f) ? sampleRate
+                        : (sourceClip.GetTicksPerSecond() > 1e-3f ? sourceClip.GetTicksPerSecond() : 30.0f);
+        const float duration = std::max(0.0f, sourceClip.GetDuration());
+        const size_t frameCount = std::max<size_t>(1u, static_cast<size_t>(std::ceil(duration * fps)) + 1u);
+
+        outSequence.Clear();
+        outSequence.Duration = duration;
+        outSequence.FrameRate = fps;
+
+        AnimationPose pose(rig.GetBoneCount());
+        std::vector<glm::mat4> boneGlobals;
+        RigGraphScratch scratch;
+        RigControlStateBuffer ctrlState;
+        ctrlState.InitializeFromProgram(program);
+
+        std::vector<size_t> evalOrder;
+        rig.BuildEvaluationOrder(evalOrder);
+        RigGraphExecutionContext ctx;
+        ctx.FixedDt = 1.0f / fps;
+        ctx.EvalOrder = &evalOrder;
+
+        const bool hasAuthoredBackward = !program.BackwardOps.empty();
+        std::vector<int32_t> fallbackBoneMap(program.Controls.size(), -1);
+        if (!hasAuthoredBackward) {
+            for (size_t i = 0; i < program.Controls.size(); ++i) {
+                const auto& c = program.Controls[i];
+                if (c.ParentSpace == RigSpaceType::ParentBone && c.ParentIndex >= 0) {
+                    fallbackBoneMap[i] = c.ParentIndex;
+                } else if (c.Name.starts_with("ctrl_")) {
+                    fallbackBoneMap[i] = rig.FindBoneIndex(c.Name.substr(5));
+                } else {
+                    fallbackBoneMap[i] = rig.FindBoneIndex(c.Name);
+                }
+            }
+        }
+
+        for (size_t f = 0; f < frameCount; ++f) {
+            const float t = std::min(duration, static_cast<float>(f) / fps);
+            pose.InitFromSkeletonBindPose(rig);
+            sourceClip.SamplePose(t, rig, pose, false);
+
+            if (hasAuthoredBackward) {
+                if (!RigGraphVM::ExecuteBackward(program, rig, pose, ctrlState, scratch, ctx, outError)) {
+                    return false;
+                }
+                for (size_t i = 0; i < program.Controls.size(); ++i) {
+                    if (ctrlState.Values[i].HasOverride) {
+                        outSequence.InsertControlKey(program.Controls[i].Name, t, ctrlState.Values[i]);
+                    }
+                }
+            } else {
+                pose.ComputeGlobalMatricesWithOrder(rig, evalOrder, boneGlobals);
+                for (size_t i = 0; i < program.Controls.size(); ++i) {
+                    const int32_t bIdx = fallbackBoneMap[i];
+                    if (bIdx < 0 || static_cast<size_t>(bIdx) >= boneGlobals.size()) continue;
+                    const auto& cc = program.Controls[i];
+                    const glm::mat4 refMat = cc.OffsetTransform.ToMatrix();
+                    const BoneTransform localXf = BoneTransform::FromMatrix(
+                        glm::inverse(refMat) * boneGlobals[static_cast<size_t>(bIdx)]);
+                    RigControlValue v;
+                    v.Transform = RigControlStateBuffer::ClampTransformToLimits(localXf, cc.Limits);
+                    v.HasOverride = true;
+                    outSequence.InsertControlKey(cc.Name, t, v);
+                }
+            }
+        }
+        return true;
+    }
+
 } // namespace Kite
