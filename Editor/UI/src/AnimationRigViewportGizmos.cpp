@@ -1,4 +1,6 @@
 #include "AnimationStudioInternal.hpp"
+#include <ImGuizmo.h>
+#include <glm/gtc/type_ptr.hpp>
 #include <cmath>
 
 namespace Kite {
@@ -253,6 +255,158 @@ namespace {
         m_SelectedRigNullName.clear();
         m_SelectedRigNodeIdx = -1;
         return true;
+    }
+
+    BoneTransform DecomposeMatrixTRSLocal(const glm::mat4& m) noexcept {
+        BoneTransform out;
+        out.Translation = glm::vec3(m[3]);
+        const glm::vec3 sx = glm::vec3(m[0]);
+        const glm::vec3 sy = glm::vec3(m[1]);
+        const glm::vec3 sz = glm::vec3(m[2]);
+        out.Scale = glm::vec3(glm::length(sx), glm::length(sy), glm::length(sz));
+        glm::mat3 rot(1.0f);
+        if (out.Scale.x > 1e-6f) rot[0] = sx / out.Scale.x;
+        if (out.Scale.y > 1e-6f) rot[1] = sy / out.Scale.y;
+        if (out.Scale.z > 1e-6f) rot[2] = sz / out.Scale.z;
+        out.Rotation = glm::normalize(glm::quat_cast(rot));
+        return out;
+    }
+
+    bool AnimationStudioPanel::ApplyControlWorldEdit(const std::string& controlName, const glm::mat4& newWorldMat) {
+        if (!m_Skeleton || !m_CompiledPreviewRigGraph || controlName.empty()) return false;
+        const int32_t cIdx = m_CompiledPreviewRigGraph->FindControlIndex(controlName);
+        if (cIdx < 0) return false;
+
+        AnimationPose pose(m_Skeleton->GetBoneCount());
+        if (m_HasRigGraphEvaluatedPose && m_RigGraphEvaluatedPose.Transforms.size() == m_Skeleton->GetBoneCount()) {
+            pose = m_RigGraphEvaluatedPose;
+        } else {
+            pose.InitFromSkeletonBindPose(*m_Skeleton);
+        }
+        std::vector<glm::mat4> boneGlobals;
+        if (!pose.ComputeGlobalMatrices(*m_Skeleton, boneGlobals)) return false;
+
+        const glm::mat4 actorWorld = (m_PreviewScene && m_PreviewActor)
+            ? m_PreviewScene->GetWorldTransform(m_PreviewActor)
+            : glm::mat4(1.0f);
+        const glm::mat4 newModelMat = glm::inverse(actorWorld) * newWorldMat;
+
+        const auto& cc = m_CompiledPreviewRigGraph->Controls[static_cast<size_t>(cIdx)];
+        glm::mat4 parentMat(1.0f);
+        if (cc.ParentSpace == RigSpaceType::ParentBone && cc.ParentIndex >= 0 &&
+            static_cast<size_t>(cc.ParentIndex) < boneGlobals.size()) {
+            parentMat = boneGlobals[static_cast<size_t>(cc.ParentIndex)];
+        } else if (cc.ParentSpace == RigSpaceType::NullAnchor && cc.ParentIndex >= 0 &&
+                   static_cast<size_t>(cc.ParentIndex) < m_CompiledPreviewRigGraph->Nulls.size()) {
+            const auto& n = m_CompiledPreviewRigGraph->Nulls[static_cast<size_t>(cc.ParentIndex)];
+            glm::mat4 nParent(1.0f);
+            if (n.ParentBoneIndex >= 0 && static_cast<size_t>(n.ParentBoneIndex) < boneGlobals.size()) {
+                nParent = boneGlobals[static_cast<size_t>(n.ParentBoneIndex)];
+            }
+            parentMat = nParent * n.OffsetTransform.ToMatrix();
+        } else if (cc.ParentSpace == RigSpaceType::ParentControl && cc.ParentIndex >= 0) {
+            std::vector<glm::mat4> ctrlWorlds;
+            if (RigGraphVM::ComputeControlWorldTransforms(*m_CompiledPreviewRigGraph, *m_Skeleton, pose,
+                                                          &m_PreviewRigControlState, glm::mat4(1.0f), ctrlWorlds) &&
+                static_cast<size_t>(cc.ParentIndex) < ctrlWorlds.size()) {
+                parentMat = ctrlWorlds[static_cast<size_t>(cc.ParentIndex)];
+            }
+        }
+
+        const glm::mat4 refMat = parentMat * cc.OffsetTransform.ToMatrix();
+        const BoneTransform localXf = DecomposeMatrixTRSLocal(glm::inverse(refMat) * newModelMat);
+        if (!m_PreviewRigControlState.SetTransform(*m_CompiledPreviewRigGraph, controlName, localXf, true)) {
+            return false;
+        }
+        UpdateRigGraphPreviewPose();
+        return true;
+    }
+
+    bool AnimationStudioPanel::UndoRigControlPose() {
+        if (m_ControlPoseUndoStack.empty()) return false;
+        m_ControlPoseRedoStack.push_back(m_PreviewRigControlState);
+        m_PreviewRigControlState = std::move(m_ControlPoseUndoStack.back());
+        m_ControlPoseUndoStack.pop_back();
+        UpdateRigGraphPreviewPose();
+        return true;
+    }
+
+    bool AnimationStudioPanel::RedoRigControlPose() {
+        if (m_ControlPoseRedoStack.empty()) return false;
+        m_ControlPoseUndoStack.push_back(m_PreviewRigControlState);
+        m_PreviewRigControlState = std::move(m_ControlPoseRedoStack.back());
+        m_ControlPoseRedoStack.pop_back();
+        UpdateRigGraphPreviewPose();
+        return true;
+    }
+
+    void AnimationStudioPanel::DrawRigControlImGuizmo(ImDrawList* dl,
+                                                      const ImVec2& imgMin,
+                                                      const ImVec2& imgMax,
+                                                      const PerspectiveCamera& cam,
+                                                      bool& inOutHudHovered) {
+        if (m_Mode != AnimationStudioMode::RigGraph || !m_Skeleton || !m_CompiledPreviewRigGraph) return;
+        if (m_SelectedRigControlName.empty()) return;
+        const int32_t cIdx = m_CompiledPreviewRigGraph->FindControlIndex(m_SelectedRigControlName);
+        if (cIdx < 0 || !m_CompiledPreviewRigGraph->Controls[static_cast<size_t>(cIdx)].Visible) return;
+
+        // Keyboard hotkeys when viewport isn't typing into a text input.
+        if (!ImGui::GetIO().WantTextInput) {
+            if (ImGui::IsKeyPressed(ImGuiKey_W, false)) m_RigGizmoOperation = 0;
+            if (ImGui::IsKeyPressed(ImGuiKey_E, false)) m_RigGizmoOperation = 1;
+            if (ImGui::IsKeyPressed(ImGuiKey_R, false)) m_RigGizmoOperation = 2;
+            if (ImGui::IsKeyPressed(ImGuiKey_X, false)) m_RigGizmoWorldSpace = !m_RigGizmoWorldSpace;
+        }
+
+        AnimationPose pose(m_Skeleton->GetBoneCount());
+        if (m_HasRigGraphEvaluatedPose && m_RigGraphEvaluatedPose.Transforms.size() == m_Skeleton->GetBoneCount()) {
+            pose = m_RigGraphEvaluatedPose;
+        } else {
+            pose.InitFromSkeletonBindPose(*m_Skeleton);
+        }
+        const glm::mat4 actorWorld = (m_PreviewScene && m_PreviewActor)
+            ? m_PreviewScene->GetWorldTransform(m_PreviewActor)
+            : glm::mat4(1.0f);
+        std::vector<glm::mat4> ctrlWorlds;
+        if (!RigGraphVM::ComputeControlWorldTransforms(*m_CompiledPreviewRigGraph, *m_Skeleton, pose,
+                                                       &m_PreviewRigControlState, actorWorld, ctrlWorlds) ||
+            static_cast<size_t>(cIdx) >= ctrlWorlds.size()) {
+            return;
+        }
+
+        ImGuizmo::SetDrawlist(dl);
+        ImGuizmo::SetRect(imgMin.x, imgMin.y, std::max(1.0f, imgMax.x - imgMin.x), std::max(1.0f, imgMax.y - imgMin.y));
+        const ImGuizmo::OPERATION op = (m_RigGizmoOperation == 1) ? ImGuizmo::ROTATE
+                                     : (m_RigGizmoOperation == 2) ? ImGuizmo::SCALE
+                                                                  : ImGuizmo::TRANSLATE;
+        const ImGuizmo::MODE mode = m_RigGizmoWorldSpace ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
+        glm::mat4 editMat = ctrlWorlds[static_cast<size_t>(cIdx)];
+        const glm::mat4 view = cam.GetViewMatrix();
+        const glm::mat4 proj = cam.GetProjectionMatrix();
+
+        const bool changed = ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj),
+                                                  op, mode, glm::value_ptr(editMat));
+        const bool usingGizmo = ImGuizmo::IsUsing();
+        const bool overGizmo = ImGuizmo::IsOver();
+        if (usingGizmo || overGizmo) {
+            inOutHudHovered = true;
+        }
+
+        if (usingGizmo && !m_RigGizmoDragging) {
+            m_RigGizmoDragging = true;
+            m_RigGizmoDragStartState = m_PreviewRigControlState;
+        }
+        if (changed) {
+            ApplyControlWorldEdit(m_SelectedRigControlName, editMat);
+        }
+        if (!usingGizmo && m_RigGizmoDragging) {
+            m_RigGizmoDragging = false;
+            m_ControlPoseUndoStack.push_back(m_RigGizmoDragStartState);
+            if (m_ControlPoseUndoStack.size() > 64u) {
+                m_ControlPoseUndoStack.erase(m_ControlPoseUndoStack.begin());
+            }
+            m_ControlPoseRedoStack.clear();
+        }
     }
 
 } // namespace Kite

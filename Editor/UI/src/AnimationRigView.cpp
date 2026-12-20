@@ -562,6 +562,7 @@ namespace {
 
         // --- Floating Top-Left HUD Pill: Preview Mesh Selector ---
         bool hudHovered = false;
+        DrawRigControlImGuizmo(dl, imgMin, imgMax, overlayCam, hudHovered);
         ImGui::SetCursorScreenPos(ImVec2(imgMin.x + 10.0f, imgMin.y + 10.0f));
         ImDrawListSplitter leftHudSplit;
         EditorWidgets::BeginFloatingHudPill(leftHudSplit, ImVec2(6.0f, 3.0f));

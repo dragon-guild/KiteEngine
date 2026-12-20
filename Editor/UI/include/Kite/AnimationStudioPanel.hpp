@@ -245,6 +245,20 @@ namespace Kite {
         bool ProjectControlToNormalized(const std::string& controlName, glm::vec2& outNormXY) const;
         ControlPickResult PickPreviewControlAtNormalized(float normX, float normY, float pickRadiusPx = 18.0f) const;
         bool PickAndSelectPreviewControlAtNormalized(float normX, float normY, float pickRadiusPx = 18.0f);
+        bool ApplyControlWorldEdit(const std::string& controlName, const glm::mat4& newWorldMat);
+        bool UndoRigControlPose();
+        bool RedoRigControlPose();
+        bool CanUndoRigControlPose() const noexcept { return !m_ControlPoseUndoStack.empty(); }
+        bool CanRedoRigControlPose() const noexcept { return !m_ControlPoseRedoStack.empty(); }
+        void SetRigGizmoOperation(int op) noexcept { m_RigGizmoOperation = std::clamp(op, 0, 2); }
+        int GetRigGizmoOperation() const noexcept { return m_RigGizmoOperation; }
+        void SetRigGizmoWorldSpace(bool world) noexcept { m_RigGizmoWorldSpace = world; }
+        bool IsRigGizmoWorldSpace() const noexcept { return m_RigGizmoWorldSpace; }
+        void DrawRigControlImGuizmo(ImDrawList* dl,
+                                    const ImVec2& imgMin,
+                                    const ImVec2& imgMax,
+                                    const PerspectiveCamera& cam,
+                                    bool& inOutHudHovered);
 
         bool SaveActiveDocument(std::string* outError = nullptr);
         bool SaveAllDocuments(std::string* outError = nullptr);
@@ -682,6 +696,12 @@ namespace Kite {
         NodeCanvasWidget m_RigGraphCanvas;
         std::string m_RigGraphErrorNodeId;
         std::string m_HoveredRigControlName;
+        int m_RigGizmoOperation = 0; // 0 = Translate, 1 = Rotate, 2 = Scale
+        bool m_RigGizmoWorldSpace = true;
+        bool m_RigGizmoDragging = false;
+        RigControlStateBuffer m_RigGizmoDragStartState;
+        std::vector<RigControlStateBuffer> m_ControlPoseUndoStack;
+        std::vector<RigControlStateBuffer> m_ControlPoseRedoStack;
         std::shared_ptr<const AnimationClip> m_CompiledPreviewClip;
         std::shared_ptr<const CompiledControllerProgram> m_ClipPreviewProgram;
         std::shared_ptr<Animator> m_ClipPreviewAnimator;
