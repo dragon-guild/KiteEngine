@@ -262,4 +262,13 @@ namespace Kite::EditorWidgets {
                               float width = 210.0f,
                               float height = 0.0f);
 
+    /**
+     * @brief Draws the official 4-quadrant concave KiteEngine brand mark (normalized from 256x256 SVG).
+     */
+    void DrawKiteLogo(ImDrawList* dl,
+                      ImVec2 pos,
+                      float size,
+                      bool monochrome = false,
+                      float alpha = 1.0f);
+
 } // namespace Kite::EditorWidgets

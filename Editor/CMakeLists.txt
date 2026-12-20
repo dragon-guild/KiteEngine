@@ -36,6 +36,10 @@ add_executable(KiteEditor
     src/DocumentGuard.cpp
 )
 
+if(WIN32)
+    target_sources(KiteEditor PRIVATE Resources/KiteEditor.rc)
+endif()
+
 target_include_directories(KiteEditor PRIVATE
     src
 )

@@ -73,6 +73,12 @@ namespace Kite {
         inline constexpr ImVec4 AccentPrimaryDim   = ImVec4(0.847f, 0.604f, 0.235f, 0.12f);
         inline constexpr ImVec4 FocusRing          = ImVec4(0.898f, 0.663f, 0.298f, 0.92f); // Keyboard focus indicator
 
+        // KiteEngine brand mark palette (concave 4-quadrant kite)
+        inline constexpr ImVec4 BrandSilverLight   = ImVec4(0.910f, 0.910f, 0.910f, 1.00f); // #E8E8E8
+        inline constexpr ImVec4 BrandAmberLight    = ImVec4(0.910f, 0.686f, 0.333f, 1.00f); // #E8AF55
+        inline constexpr ImVec4 BrandAmberPrimary  = AccentPrimary;                         // #D89A3C
+        inline constexpr ImVec4 BrandSilverShade   = ImVec4(0.741f, 0.741f, 0.741f, 1.00f); // #BDBDBD
+
         // Compatibility aliases so existing callers immediately adopt Warm Amber without bright blue leaks
         inline constexpr ImVec4 AccentBlue      = AccentPrimary;
         inline constexpr ImVec4 AccentBlueHover = AccentPrimaryHover;

@@ -542,6 +542,19 @@ void EditorLayer::RenderMainMenuBar() {
         dl->AddLine(ImVec2(winMin.x, winMax.y - 0.5f), ImVec2(winMax.x, winMax.y - 0.5f),
                     Kite::EditorTheme::ToU32(Kite::EditorTheme::BorderSubtle), 1.0f);
         dl->PopClipRect();
+
+        // Left brand mark in custom titlebar
+        constexpr float kLogoSize = 18.0f;
+        const float logoX = std::floor(winMin.x + 10.0f);
+        const float logoY = std::floor(winMin.y + (winSize.y - kLogoSize) * 0.5f);
+        Kite::EditorWidgets::DrawKiteLogo(dl, ImVec2(logoX, logoY), kLogoSize);
+        ImGui::SetCursorScreenPos(ImVec2(logoX, winMin.y));
+        ImGui::Dummy(ImVec2(kLogoSize + 4.0f, winSize.y));
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+            ImGui::SetTooltip("KiteEngine");
+        }
+        ImGui::SameLine(0.0f, 4.0f);
+
         if (ImGui::BeginMenu("File")) {
             // Project Management
             if (ImGui::MenuItem("New Project...")) {

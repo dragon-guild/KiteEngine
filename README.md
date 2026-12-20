@@ -1,16 +1,24 @@
-# KiteEngine
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/kite_logo_lockup_dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/kite_logo_lockup_light.svg">
+    <img alt="KiteEngine" src="docs/assets/kite_logo_lockup_dark.svg" width="380">
+  </picture>
+</p>
 
-[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B20)
-[![Direct3D 12](https://img.shields.io/badge/D3D12-NVIDIA%20NRI-0078D4.svg)](https://docs.microsoft.com/en-us/windows/win32/direct3d12/direct3d-12-graphics)
-[![Vulkan](https://img.shields.io/badge/Vulkan-1.3%20NRI-red.svg)](https://www.vulkan.org/)
-[![Hardware Ray Tracing](https://img.shields.io/badge/Ray%20Tracing-Inline%20RayQuery%20%2B%20SVGF-76B900.svg)](docs/reviews/M47_CLOSURE_REPORT.md)
-[![Nanite 2.0](https://img.shields.io/badge/Geometry-Nanite%202.0%20%2B%20VSM-8A2BE2.svg)](docs/reviews/M44_NANITE_2_0_SCORECARD.md)
-[![Jolt Physics](https://img.shields.io/badge/Physics-Jolt%205.2-orange.svg)](https://github.com/jrouwe/JoltPhysics)
-[![EnTT ECS](https://img.shields.io/badge/ECS-EnTT%20v3.14-purple.svg)](https://github.com/skypjack/entt)
-[![miniaudio](https://img.shields.io/badge/Audio-miniaudio-yellow.svg)](https://miniaud.io/)
-[![CMake](https://img.shields.io/badge/CMake-3.22%2B-red.svg)](https://cmake.org/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20(MSVC)-lightgrey.svg)](docs/architecture/ENGINE_LAYERS.md)
-[![Architecture](https://img.shields.io/badge/Architecture-Zero%20Allowance%20(PASS)-brightgreen.svg)](scripts/check_architecture.py)
+<p align="center">
+  <a href="https://en.wikipedia.org/wiki/C%2B%2B20"><img alt="C++20" src="https://img.shields.io/badge/C%2B%2B-20-blue.svg"></a>
+  <a href="https://docs.microsoft.com/en-us/windows/win32/direct3d12/direct3d-12-graphics"><img alt="Direct3D 12" src="https://img.shields.io/badge/D3D12-NVIDIA%20NRI-0078D4.svg"></a>
+  <a href="https://www.vulkan.org/"><img alt="Vulkan" src="https://img.shields.io/badge/Vulkan-1.3%20NRI-red.svg"></a>
+  <a href="docs/reviews/M47_CLOSURE_REPORT.md"><img alt="Hardware Ray Tracing" src="https://img.shields.io/badge/Ray%20Tracing-Inline%20RayQuery%20%2B%20SVGF-76B900.svg"></a>
+  <a href="docs/reviews/M44_NANITE_2_0_SCORECARD.md"><img alt="Nanite 2.0" src="https://img.shields.io/badge/Geometry-Nanite%202.0%20%2B%20VSM-8A2BE2.svg"></a>
+  <a href="https://github.com/jrouwe/JoltPhysics"><img alt="Jolt Physics" src="https://img.shields.io/badge/Physics-Jolt%205.2-orange.svg"></a>
+  <a href="https://github.com/skypjack/entt"><img alt="EnTT ECS" src="https://img.shields.io/badge/ECS-EnTT%20v3.14-purple.svg"></a>
+  <a href="https://miniaud.io/"><img alt="miniaudio" src="https://img.shields.io/badge/Audio-miniaudio-yellow.svg"></a>
+  <a href="https://cmake.org/"><img alt="CMake" src="https://img.shields.io/badge/CMake-3.22%2B-red.svg"></a>
+  <a href="docs/architecture/ENGINE_LAYERS.md"><img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20x64%20(MSVC)-lightgrey.svg"></a>
+  <a href="scripts/check_architecture.py"><img alt="Architecture" src="https://img.shields.io/badge/Architecture-Zero%20Allowance%20(PASS)-brightgreen.svg"></a>
+</p>
 
 **KiteEngine** is a modular, data-oriented **3D Game Engine & Authoring IDE** written in **C++20**.
 

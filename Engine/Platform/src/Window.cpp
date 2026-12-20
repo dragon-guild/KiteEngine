@@ -151,6 +151,22 @@ namespace Kite {
         }
 
         FreeLibrary(dwmapi);
+
+        HINSTANCE hInst = GetModuleHandleW(nullptr);
+        if (hInst) {
+            if (HICON hIconBig = static_cast<HICON>(LoadImageW(
+                    hInst, MAKEINTRESOURCEW(101), IMAGE_ICON,
+                    GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
+                    LR_SHARED | LR_DEFAULTCOLOR))) {
+                SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hIconBig));
+            }
+            if (HICON hIconSmall = static_cast<HICON>(LoadImageW(
+                    hInst, MAKEINTRESOURCEW(101), IMAGE_ICON,
+                    GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
+                    LR_SHARED | LR_DEFAULTCOLOR))) {
+                SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hIconSmall));
+            }
+        }
 #else
         (void)window;
 #endif

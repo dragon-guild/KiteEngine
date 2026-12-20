@@ -852,4 +852,45 @@ namespace Kite::EditorWidgets {
         return clicked;
     }
 
+    void DrawKiteLogo(ImDrawList* dl, ImVec2 pos, float size, bool monochrome, float alpha) {
+        if (!dl || size <= 0.0f || alpha <= 0.0f) return;
+
+        struct KiteQuad {
+            ImVec2 In;
+            ImVec2 Start;
+            ImVec2 Ctrl;
+            ImVec2 End;
+        };
+
+        // Exact CW-wound normalized (viewBox 256x256 -> [0, 1]) coordinates from kite_logo.svg (k=0.05, gap=0.024)
+        constexpr KiteQuad kQuads[4] = {
+            { { 0.497070f, 0.383516f }, { 0.171289f, 0.195430f }, { 0.428203f, 0.161875f }, { 0.673359f, 0.078125f } },
+            { { 0.523555f, 0.398828f }, { 0.699844f, 0.093398f }, { 0.749883f, 0.347617f }, { 0.849297f, 0.586875f } },
+            { { 0.481758f, 0.410000f }, { 0.195078f, 0.906602f }, { 0.207266f, 0.560508f }, { 0.150703f, 0.218867f } },
+            { { 0.508242f, 0.425312f }, { 0.839297f, 0.616445f }, { 0.515156f, 0.738281f }, { 0.221562f, 0.921875f } },
+        };
+
+        const ImVec4 colors[4] = {
+            monochrome ? EditorTheme::TextPrimary : EditorTheme::BrandSilverLight,
+            monochrome ? EditorTheme::TextPrimary : EditorTheme::BrandAmberLight,
+            monochrome ? EditorTheme::TextPrimary : EditorTheme::BrandAmberPrimary,
+            monochrome ? EditorTheme::TextPrimary : EditorTheme::BrandSilverShade,
+        };
+
+        constexpr int kSteps = 8;
+        ImVec2 pts[kSteps + 2];
+        for (int q = 0; q < 4; ++q) {
+            const KiteQuad& quad = kQuads[q];
+            pts[0] = ImVec2(pos.x + quad.In.x * size, pos.y + quad.In.y * size);
+            for (int i = 0; i <= kSteps; ++i) {
+                const float t = static_cast<float>(i) / static_cast<float>(kSteps);
+                const float mt = 1.0f - t;
+                const float x = mt * mt * quad.Start.x + 2.0f * mt * t * quad.Ctrl.x + t * t * quad.End.x;
+                const float y = mt * mt * quad.Start.y + 2.0f * mt * t * quad.Ctrl.y + t * t * quad.End.y;
+                pts[i + 1] = ImVec2(pos.x + x * size, pos.y + y * size);
+            }
+            dl->AddConcavePolyFilled(pts, kSteps + 2, EditorTheme::ToU32(colors[q], alpha));
+        }
+    }
+
 } // namespace Kite::EditorWidgets

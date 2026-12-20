@@ -20,6 +20,9 @@ add_library(KiteRuntimePlayer STATIC
 add_library(Kite::RuntimePlayer ALIAS KiteRuntimePlayer)
 
 add_executable(KiteRuntime EXCLUDE_FROM_ALL src/Main.cpp)
+if(WIN32)
+    target_sources(KiteRuntime PRIVATE Resources/KiteRuntime.rc)
+endif()
 if(KITE_RUNTIME_OUTPUT_DIRECTORY)
     set_target_properties(KiteRuntime PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${KITE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>")
 endif()
