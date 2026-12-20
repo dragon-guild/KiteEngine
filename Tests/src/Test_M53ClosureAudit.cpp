@@ -119,7 +119,7 @@ int main() {
 
     // 3. Legacy 6-scene compatibility matrix
     const std::array<const char*, 6> kLegacyScenes = {
-        "Samples/AnimationDemo/assets/scenes/HumanoidLocomotion.kitescene",
+        "Samples/AnimationDemo/Content/scenes/HumanoidLocomotion.kitescene",
         "Samples/Sandbox/Content/scenes/Island_Map.kitescene",
         "Samples/Sandbox/Content/scenes/M15_Showcase.kitescene",
         "Samples/Sandbox/Content/scenes/Test.kitescene",

@@ -5,7 +5,7 @@ SkeletalMesh {
     version: 1
     skeletonRef: "characters/Soldier_Skeleton.kiteasset"
     geometryRef: "characters/Soldier.skelgeom"
-    sourceImportPath: "D:/WorkSpace/KiteEngine/Samples/AnimationDemo/Source/Soldier_Unified.glb"
+    sourceImportPath: "Samples/AnimationDemo/RawAssets/Soldier_Unified.glb"
 
     MaterialSlot {
         id: "slot_0"

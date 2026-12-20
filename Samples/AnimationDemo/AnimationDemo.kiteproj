@@ -3,6 +3,6 @@ Project:
   SchemaVersion: 2
   Name: AnimationDemo
   StartScene: scenes/HumanoidLocomotion.kitescene
-  AssetDirectory: assets
+  AssetDirectory: Content
   RHIBackend: Direct3D12
   Plugins:

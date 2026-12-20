@@ -547,7 +547,7 @@ Entities:
         };
         const std::filesystem::path root = GetSourceRoot();
         const std::vector<SampleSceneEntry> sampleScenes = {
-            { root / "Samples" / "AnimationDemo", root / "Samples" / "AnimationDemo" / "assets" / "scenes" / "HumanoidLocomotion.kitescene" },
+            { root / "Samples" / "AnimationDemo", root / "Samples" / "AnimationDemo" / "Content" / "scenes" / "HumanoidLocomotion.kitescene" },
             { root / "Samples" / "Sandbox",       root / "Samples" / "Sandbox"       / "Content" / "scenes" / "M15_Showcase.kitescene" },
             { root / "Samples" / "Sandbox",       root / "Samples" / "Sandbox"       / "Content" / "scenes" / "Test.kitescene" },
             { root / "Samples" / "VFXDemo",       root / "Samples" / "VFXDemo"       / "assets" / "scenes" / "VFXGallery.kitescene" },
