@@ -32,7 +32,7 @@
 
 - [x] **M57-D0.1 (`C57-13`)** — Add pure-CPU `RigGraphSequence` (`RigControlTrack` keyframes + Linear/Stepped/CubicSpline evaluation) and timeline Auto-Key workflow in `AnimationStudioPanel`.
 - [x] **M57-D0.2 (`C57-14`)** — Implement `RigGraphBackwardSolver::SolveFromClip()` (`AnimationClip` → `RigGraphSequence`) and `ImportClipToControlRig()` UI action.
-- [ ] **M57-D1.1 (`C57-15`)** — Implement `RigGraphClipBaker::BakeToClip()` (`ForwardSolve` → `AnimationClipDefinition` with linear key reduction) and `BakeRigSequenceToClip()` UI action.
+- [x] **M57-D1.1 (`C57-15`)** — Implement `RigGraphClipBaker::BakeToClip()` (`ForwardSolve` → `AnimationClipDefinition` with linear key reduction) and `BakeRigSequenceToClip()` UI action.
 - [ ] **M57-D1.2 (`C57-16`)** — Add `AssetLinter` rules **`A009`–`A010`**, `KiteM57ControlRigBakingAndLinterTests` (end-to-end round-trip, linter, 500-actor Release crowd regression), run Debug/Release verification + `check_architecture.py`, and publish `M57_CONTROL_RIG_SCORECARD.md` & `M57_CLOSURE_REPORT.md`.
 
 ---

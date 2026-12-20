@@ -326,6 +326,18 @@ namespace {
                         m_StatusIsError = true;
                     }
                 }
+                ImGui::SameLine(0.0f, 3.0f);
+            }
+            if (ImGui::SmallButton("Bake to Clip##RGSeq") && !m_RigGraphPath.empty()) {
+                RigBakeOptions opts;
+                opts.ClipName = m_RigGraphDoc.GetDefinition().Name + "_Baked";
+                opts.SkeletonRef = m_RigGraphDoc.GetDefinition().SkeletonRef;
+                const auto outPath = m_RigGraphPath.parent_path() / (opts.ClipName + ".kiteasset");
+                std::string err;
+                if (!BakeRigSequenceToClip(outPath, opts, &err)) {
+                    m_StatusBanner = err;
+                    m_StatusIsError = true;
+                }
             }
             EditorWidgets::EndComponentCard();
         }

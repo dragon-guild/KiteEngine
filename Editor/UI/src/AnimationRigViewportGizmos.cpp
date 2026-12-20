@@ -599,4 +599,25 @@ namespace {
         return true;
     }
 
+    bool AnimationStudioPanel::BakeRigSequenceToClip(const std::filesystem::path& outClipPath,
+                                                     const RigBakeOptions& opts,
+                                                     std::string* outError) {
+        if (!m_Skeleton || !m_CompiledPreviewRigGraph) {
+            if (outError) *outError = "Skeleton and compiled RigGraph are required to bake clip.";
+            return false;
+        }
+        AnimationClipDefinition baked;
+        if (!RigGraphClipBaker::BakeToClip(*m_CompiledPreviewRigGraph, *m_Skeleton, m_RigSequence, opts, baked, outError)) {
+            return false;
+        }
+        if (!AnimationAssetCodec::SaveAnimationClip(PathToUtf8(outClipPath), baked, outError)) {
+            return false;
+        }
+        AssetManager::GetOrCreateMetadata(outClipPath);
+        NotifyPublished(outClipPath);
+        m_StatusBanner = "Baked Control Rig clip: " + baked.Name;
+        m_StatusIsError = false;
+        return true;
+    }
+
 } // namespace Kite

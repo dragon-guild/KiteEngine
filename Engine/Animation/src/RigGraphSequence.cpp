@@ -243,4 +243,157 @@ namespace {
         return true;
     }
 
+namespace {
+
+    template<typename T, typename DistFn, typename LerpFn>
+    void ReduceLinearKeys(std::vector<Keyframe<T>>& keys, float tol, DistFn distFn, LerpFn lerpFn) {
+        if (keys.size() <= 2u) return;
+        std::vector<Keyframe<T>> kept;
+        kept.reserve(keys.size());
+        kept.push_back(keys.front());
+        size_t anchorIdx = 0u;
+        for (size_t i = 1u; i + 1u < keys.size(); ++i) {
+            const size_t nextIdx = i + 1u;
+            const float span = keys[nextIdx].TimeStamp - keys[anchorIdx].TimeStamp;
+            bool needKey = false;
+            for (size_t j = anchorIdx + 1u; j < nextIdx; ++j) {
+                const float u = (span > 1e-6f) ? std::clamp((keys[j].TimeStamp - keys[anchorIdx].TimeStamp) / span, 0.0f, 1.0f) : 0.0f;
+                const T interp = lerpFn(keys[anchorIdx].Value, keys[nextIdx].Value, u);
+                if (distFn(interp, keys[j].Value) > tol) {
+                    needKey = true;
+                    break;
+                }
+            }
+            if (needKey) {
+                kept.push_back(keys[i]);
+                anchorIdx = i;
+            }
+        }
+        kept.push_back(keys.back());
+        keys = std::move(kept);
+    }
+
+} // namespace
+
+    bool RigGraphClipBaker::BakeToClip(const RigGraphProgram& program,
+                                       const Skeleton& rig,
+                                       const RigGraphSequence& sequence,
+                                       const RigBakeOptions& opts,
+                                       AnimationClipDefinition& outClipDef,
+                                       std::string* outError) {
+        if (outError) outError->clear();
+        if (!rig.IsValid() || rig.GetBoneCount() == 0) {
+            if (outError) *outError = "RigGraphClipBaker requires a valid Skeleton.";
+            return false;
+        }
+        const float fps = std::max(1.0f, opts.SampleRate);
+        const float duration = std::max(0.0f, sequence.Duration);
+        const size_t frameCount = std::max<size_t>(1u, static_cast<size_t>(std::ceil(duration * fps)) + 1u);
+        const size_t boneCount = rig.GetBoneCount();
+
+        outClipDef = AnimationClipDefinition{};
+        outClipDef.SchemaVersion = 1u;
+        outClipDef.Id = "baked_" + (program.Id.empty() ? "rig" : program.Id);
+        outClipDef.Name = opts.ClipName.empty() ? "BakedRigClip" : opts.ClipName;
+        outClipDef.Duration = duration;
+        outClipDef.FrameRate = fps;
+        outClipDef.SkeletonRef = opts.SkeletonRef;
+        outClipDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig.GetBones());
+
+        outClipDef.Channels.resize(boneCount);
+        for (size_t b = 0; b < boneCount; ++b) {
+            auto& ch = outClipDef.Channels[b];
+            ch.BoneName = rig.GetBones()[b].Name;
+            ch.BoneIndex = static_cast<int32_t>(b);
+            ch.Positions.reserve(frameCount);
+            ch.Rotations.reserve(frameCount);
+            ch.Scales.reserve(frameCount);
+        }
+
+        // Gather curve target names written by ForwardOps.
+        std::vector<std::string> curveNames;
+        std::unordered_set<std::string> seenCurves;
+        for (const auto& op : program.Ops) {
+            if (!op.TargetName.empty() &&
+                (op.OpCode == RigGraphOpCode::WriteCurve || op.OpCode == RigGraphOpCode::CorrectivePoseDriver)) {
+                if (seenCurves.insert(op.TargetName).second) {
+                    curveNames.push_back(op.TargetName);
+                }
+            }
+        }
+        std::vector<float> curveValues(curveNames.size(), 0.0f);
+        outClipDef.Curves.resize(curveNames.size());
+        for (size_t c = 0; c < curveNames.size(); ++c) {
+            outClipDef.Curves[c].Id = "curve_" + curveNames[c];
+            outClipDef.Curves[c].Name = curveNames[c];
+            outClipDef.Curves[c].Keys.reserve(frameCount);
+        }
+
+        std::vector<size_t> evalOrder;
+        rig.BuildEvaluationOrder(evalOrder);
+        AnimationPose pose(boneCount);
+        RigGraphScratch scratch;
+        RigControlStateBuffer ctrlState;
+        ctrlState.InitializeFromProgram(program);
+
+        RigGraphExecutionContext ctx;
+        ctx.FixedDt = 1.0f / fps;
+        ctx.EvalOrder = &evalOrder;
+        ctx.ControlState = &ctrlState;
+        ctx.ReadOnlyControlState = &ctrlState;
+        ctx.CurveNames = curveNames.empty() ? nullptr : &curveNames;
+        ctx.Curves = curveNames.empty() ? nullptr : &curveValues;
+
+        for (size_t f = 0; f < frameCount; ++f) {
+            const float t = std::min(duration, static_cast<float>(f) / fps);
+            pose.InitFromSkeletonBindPose(rig);
+            if (opts.BaseClip) {
+                opts.BaseClip->SamplePose(t, rig, pose, false);
+            }
+            sequence.SampleAtTime(t, program, ctrlState);
+            std::fill(curveValues.begin(), curveValues.end(), 0.0f);
+
+            if (!RigGraphVM::Execute(program, rig, pose, scratch, ctx, outError)) {
+                return false;
+            }
+
+            for (size_t b = 0; b < boneCount; ++b) {
+                const BoneTransform& xf = pose.Transforms[b];
+                outClipDef.Channels[b].Positions.push_back({ t, xf.Translation });
+                outClipDef.Channels[b].Rotations.push_back({ t, glm::normalize(xf.Rotation) });
+                outClipDef.Channels[b].Scales.push_back({ t, xf.Scale });
+            }
+            for (size_t c = 0; c < curveNames.size(); ++c) {
+                outClipDef.Curves[c].Keys.push_back({ t, curveValues[c] });
+            }
+        }
+
+        if (opts.EnableKeyReduction) {
+            auto vecDist = [](const glm::vec3& a, const glm::vec3& b) { return glm::length(a - b); };
+            auto vecLerp = [](const glm::vec3& a, const glm::vec3& b, float u) { return a + (b - a) * u; };
+            auto quatDist = [](const glm::quat& a, const glm::quat& b) {
+                const float d = std::clamp(std::abs(glm::dot(glm::normalize(a), glm::normalize(b))), 0.0f, 1.0f);
+                return 2.0f * std::acos(d);
+            };
+            auto quatLerp = [](const glm::quat& a, const glm::quat& b, float u) {
+                glm::quat qa = glm::normalize(a);
+                glm::quat qb = glm::normalize(b);
+                if (glm::dot(qa, qb) < 0.0f) qb = -qb;
+                return glm::normalize(glm::slerp(qa, qb, u));
+            };
+            auto fltDist = [](float a, float b) { return std::abs(a - b); };
+            auto fltLerp = [](float a, float b, float u) { return a + (b - a) * u; };
+
+            for (auto& ch : outClipDef.Channels) {
+                ReduceLinearKeys(ch.Positions, opts.PositionTolerance, vecDist, vecLerp);
+                ReduceLinearKeys(ch.Rotations, opts.RotationToleranceRad, quatDist, quatLerp);
+                ReduceLinearKeys(ch.Scales, opts.ScaleTolerance, vecDist, vecLerp);
+            }
+            for (auto& crv : outClipDef.Curves) {
+                ReduceLinearKeys(crv.Keys, opts.CurveTolerance, fltDist, fltLerp);
+            }
+        }
+        return true;
+    }
+
 } // namespace Kite
