@@ -176,6 +176,9 @@ using namespace Kite::AnimationStudioInternal;
         }
 
         AppendRigGraphConstraintGizmos(outLines);
+        if (m_Mode == AnimationStudioMode::RigGraph) {
+            AppendRigControlShapeGizmos(outLines);
+        }
     }
 
     bool AnimationStudioPanel::EvaluateLiveRuntimeRetargetPreview(std::string* outError) {

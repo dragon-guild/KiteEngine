@@ -233,6 +233,7 @@ namespace Kite {
                                         const std::string& targetRef = "",
                                         std::string* outError = nullptr);
         void AppendRigGraphConstraintGizmos(std::vector<RenderDebugLine>& outLines) const;
+        void AppendRigControlShapeGizmos(std::vector<RenderDebugLine>& outLines) const;
 
         bool SaveActiveDocument(std::string* outError = nullptr);
         bool SaveAllDocuments(std::string* outError = nullptr);
@@ -669,6 +670,7 @@ namespace Kite {
         std::string m_RigHierarchyFilter;
         NodeCanvasWidget m_RigGraphCanvas;
         std::string m_RigGraphErrorNodeId;
+        std::string m_HoveredRigControlName;
         std::shared_ptr<const AnimationClip> m_CompiledPreviewClip;
         std::shared_ptr<const CompiledControllerProgram> m_ClipPreviewProgram;
         std::shared_ptr<Animator> m_ClipPreviewAnimator;

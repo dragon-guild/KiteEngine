@@ -61,6 +61,7 @@ add_library(KiteEditorUI STATIC
     src/AnimationRigGraphView.cpp
     src/AnimationRigHierarchyView.cpp
     src/AnimationRigGraphCanvas.cpp
+    src/AnimationRigViewportGizmos.cpp
     src/AnimationRetargetView.cpp
     src/AnimationStudioM38Tools.cpp
     src/RHIViewportDescriptor.cpp
