@@ -208,6 +208,18 @@ namespace Kite {
         const RigControlStateBuffer& PreviewRigControlState() const noexcept { return m_PreviewRigControlState; }
         bool UpdateRigGraphPreviewPose();
         bool AddRigGraphNode(const RigGraphNodeDefinition& node, std::string* outError = nullptr);
+        bool AddRigControl(const RigControlDefinition& ctrl, std::string* outError = nullptr);
+        bool CreateRigControlFromBone(const std::string& boneName, std::string* outError = nullptr);
+        bool RemoveRigControl(const std::string& name, std::string* outError = nullptr);
+        bool AddRigNull(const RigNullDefinition& nullDef, std::string* outError = nullptr);
+        bool RemoveRigNull(const std::string& name, std::string* outError = nullptr);
+        bool MirrorRigControlDefinition(const std::string& name, std::string* outError = nullptr);
+        void SetSelectedRigControlName(const std::string& name) { m_SelectedRigControlName = name; if (!name.empty()) m_SelectedRigNullName.clear(); }
+        const std::string& GetSelectedRigControlName() const noexcept { return m_SelectedRigControlName; }
+        void SetSelectedRigNullName(const std::string& name) { m_SelectedRigNullName = name; if (!name.empty()) m_SelectedRigControlName.clear(); }
+        const std::string& GetSelectedRigNullName() const noexcept { return m_SelectedRigNullName; }
+        void SetActiveRigSolveTab(int tab) noexcept { m_ActiveRigSolveTab = (tab == 1) ? 1 : 0; }
+        int GetActiveRigSolveTab() const noexcept { return m_ActiveRigSolveTab; }
         bool CompilePreviewRigGraph(std::string* outError = nullptr);
         const std::shared_ptr<const RigGraphProgram>& GetCompiledPreviewRigGraph() const noexcept { return m_CompiledPreviewRigGraph; }
         bool AddControllerPoseGraphNode(const std::string& nodeType,
@@ -556,6 +568,9 @@ namespace Kite {
         void RenderRetargetDiagnosticsTab();
         void RenderMontageMode(float height);
         void RenderRigGraphMode(float height);
+        void RenderRigHierarchyPane(float width, float height);
+        void RenderRigGraphCanvasPane(float width, float height);
+        void RenderRigGraphInspectorPane(float width, float height);
 
         void LoadRigFromReference(const std::string& skeletonRef, const std::string& ownerPath);
         void LoadSourceRigFromReference(const std::string& skeletonRef, const std::string& ownerPath);
@@ -642,6 +657,10 @@ namespace Kite {
         AnimationPose m_RigGraphEvaluatedPose;
         std::vector<glm::mat4> m_RigGraphEvaluatedGlobals;
         bool m_HasRigGraphEvaluatedPose = false;
+        std::string m_SelectedRigControlName;
+        std::string m_SelectedRigNullName;
+        int m_ActiveRigSolveTab = 0; // 0 = Forward Solve, 1 = Backward Solve
+        std::string m_RigHierarchyFilter;
         std::shared_ptr<const AnimationClip> m_CompiledPreviewClip;
         std::shared_ptr<const CompiledControllerProgram> m_ClipPreviewProgram;
         std::shared_ptr<Animator> m_ClipPreviewAnimator;
