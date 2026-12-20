@@ -48,6 +48,19 @@ namespace Kite::Passes::Detail {
     };
     static_assert(sizeof(VSMHWRasterPushConstants) == 32u, "VSMHWRasterPushConstants must be 32 bytes");
 
+    struct alignas(16) VSMSkinnedPushConstants {
+        glm::mat4 Model = glm::mat4(1.0f);
+        uint32_t VSMViewIndex = 0u;
+        uint32_t VirtualPageCoordPacked = 0u;
+        uint32_t PhysicalTileCoordPacked = 0u;
+        uint32_t PoolDim = kVSMPhysicalPoolDim;
+        uint32_t PageSizeTexels = kVSMPageSizeTexels;
+        uint32_t TilesPerAxis = kVSMPhysicalPoolTilesPerAxis;
+        uint32_t Pad0 = 0u;
+        uint32_t Pad1 = 0u;
+    };
+    static_assert(sizeof(VSMSkinnedPushConstants) == 96u, "VSMSkinnedPushConstants must be 96 bytes");
+
     inline uint32_t PackShaderTimeBits(float seconds) noexcept {
         const float safe = std::isfinite(seconds) ? seconds : 0.0f;
         uint32_t bits = 0u;

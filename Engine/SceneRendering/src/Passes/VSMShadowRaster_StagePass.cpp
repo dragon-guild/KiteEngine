@@ -1,5 +1,7 @@
 #include "VSMShadowRaster.hpp"
+#include "SceneDrawListBuilder.hpp"
 
+#include <Kite/ComputeSkinningArena.hpp>
 #include <Kite/CustomMaterialProgram.hpp>
 #include <Kite/GeometryVisibilityPolicy.hpp>
 #include <Kite/Log.hpp>
@@ -8,8 +10,10 @@
 #include "GraphDisplacementMaps.hpp"
 #include <Kite/RenderBackendPolicy.hpp>
 #include <Kite/ResolvedSurface.hpp>
+#include <Kite/VSMPageCache.hpp>
 #include <Kite/RHI/RHIBarrier.hpp>
 #include <Kite/RHI/RHIShaderLibrary.hpp>
+#include <Kite/RHI/RHISkinnedMesh.hpp>
 
 #include "VSMShadowRasterInternal.hpp"
 
@@ -18,11 +22,123 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <limits>
+#include <unordered_set>
 #include <vector>
 
 namespace Kite::Passes {
 
     using namespace Kite::Passes::Detail;
+
+    namespace {
+
+        void TransformSkinLocalAABBToWorld(const glm::vec3& localMin,
+                                           const glm::vec3& localMax,
+                                           const glm::mat4& transform,
+                                           glm::vec3& outWorldMin,
+                                           glm::vec3& outWorldMax) noexcept {
+            glm::vec3 mn(std::numeric_limits<float>::max());
+            glm::vec3 mx(-std::numeric_limits<float>::max());
+            for (int c = 0; c < 8; ++c) {
+                const glm::vec3 p(
+                    (c & 1) ? localMax.x : localMin.x,
+                    (c & 2) ? localMax.y : localMin.y,
+                    (c & 4) ? localMax.z : localMin.z);
+                const glm::vec3 wp3(transform * glm::vec4(p, 1.0f));
+                mn = glm::min(mn, wp3);
+                mx = glm::max(mx, wp3);
+            }
+            outWorldMin = mn;
+            outWorldMax = mx;
+        }
+
+        bool ProjectWorldAABBToVSMViewPages(const glm::vec3& worldMin,
+                                            const glm::vec3& worldMax,
+                                            const VSMViewDesc& view,
+                                            int32_t& outMinPX,
+                                            int32_t& outMinPY,
+                                            int32_t& outMaxPX,
+                                            int32_t& outMaxPY) noexcept {
+            const uint32_t dim = view.TableLayoutAndFlags.y;
+            if (dim == 0u || (view.TableLayoutAndFlags.w & kVSMViewFlagActive) == 0u) {
+                return false;
+            }
+            const bool isDirectional = (view.TableLayoutAndFlags.z == static_cast<uint32_t>(VSMViewType::DirectionalClipmap));
+            if (!isDirectional) {
+                const glm::vec3 center = 0.5f * (worldMin + worldMax);
+                const float halfDiag = 0.5f * glm::length(worldMax - worldMin);
+                const float maxRange = view.LightPositionOrDir.w;
+                if (glm::length(center - glm::vec3(view.LightPositionOrDir)) > (maxRange + halfDiag)) {
+                    return false;
+                }
+            }
+
+            float minU = 1e9f, minV = 1e9f, maxU = -1e9f, maxV = -1e9f;
+            bool anyInFront = false;
+            bool anyBehindCamera = false;
+            int validZCount = 0;
+
+            for (int c = 0; c < 8; ++c) {
+                const glm::vec3 p(
+                    (c & 1) ? worldMax.x : worldMin.x,
+                    (c & 2) ? worldMax.y : worldMin.y,
+                    (c & 4) ? worldMax.z : worldMin.z);
+                const glm::vec4 clip = view.LightViewProjection * glm::vec4(p, 1.0f);
+                if (clip.w <= 1e-5f) {
+                    anyBehindCamera = true;
+                    continue;
+                }
+                anyInFront = true;
+                const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+                if (ndc.z >= -0.25f && ndc.z <= 1.25f) {
+                    ++validZCount;
+                }
+                const float u = ndc.x * 0.5f + 0.5f;
+                const float v = 0.5f - ndc.y * 0.5f;
+                minU = std::min(minU, u);
+                minV = std::min(minV, v);
+                maxU = std::max(maxU, u);
+                maxV = std::max(maxV, v);
+            }
+
+            if (!anyInFront) {
+                return false;
+            }
+            if (anyBehindCamera) {
+                outMinPX = 0;
+                outMinPY = 0;
+                outMaxPX = static_cast<int32_t>(dim) - 1;
+                outMaxPY = static_cast<int32_t>(dim) - 1;
+                return true;
+            }
+            if (validZCount == 0 || maxU < 0.0f || minU > 1.0f || maxV < 0.0f || minV > 1.0f) {
+                return false;
+            }
+
+            const float fDim = static_cast<float>(dim);
+            const int32_t iDim = static_cast<int32_t>(dim);
+            outMinPX = std::clamp(static_cast<int32_t>(std::floor(minU * fDim)), 0, iDim - 1);
+            outMinPY = std::clamp(static_cast<int32_t>(std::floor(minV * fDim)), 0, iDim - 1);
+            outMaxPX = std::clamp(static_cast<int32_t>(std::floor(maxU * fDim)), 0, iDim - 1);
+            outMaxPY = std::clamp(static_cast<int32_t>(std::floor(maxV * fDim)), 0, iDim - 1);
+            return outMinPX <= outMaxPX && outMinPY <= outMaxPY;
+        }
+
+        uint32_t ResolveVSMPageTableIndex(const VSMViewDesc& view, int32_t linearX, int32_t linearY) noexcept {
+            const uint32_t dim = view.TableLayoutAndFlags.y;
+            const uint32_t base = view.TableLayoutAndFlags.x;
+            const bool isDir = (view.TableLayoutAndFlags.z == static_cast<uint32_t>(VSMViewType::DirectionalClipmap));
+            if (isDir) {
+                const glm::ivec2 wrapped = WrapToroidalPageCoord(
+                    glm::ivec2(linearX, linearY),
+                    glm::ivec2(view.ToroidalPageOffset.x, view.ToroidalPageOffset.y),
+                    dim);
+                return base + static_cast<uint32_t>(wrapped.y) * dim + static_cast<uint32_t>(wrapped.x);
+            }
+            return base + static_cast<uint32_t>(linearY) * dim + static_cast<uint32_t>(linearX);
+        }
+
+    } // namespace
 
     uint32_t VSMShadowRaster::ResolveCutoutMaterialIndex(const RHI::RHIMaterial& mat, bool& outDisplaced) {
         outDisplaced = false;
@@ -623,6 +739,156 @@ namespace Kite::Passes {
                 }
             }
         }
+
+        // Collect Space-6 (non-Nanite-deformed) skeletal shadow draws targeting dirty VSM tiles
+        m_Owner->m_FrameSkinnedDraws.clear();
+        if (f.World && f.Skinning && f.Skinning->PaletteSRV && f.Skinning->DrawConstantsCBV &&
+            m_Owner->m_RasterSkinnedPSO && !mgr->GetViews().empty()) {
+            const auto& views = mgr->GetViews();
+            const auto& pageTable = mgr->GetCPUPageTable();
+            const uint32_t tilesPerAxis = std::max(mgr->GetPoolConfig().TilesPerAxis, 1u);
+            std::vector<uint32_t> opaqueSubmeshes;
+            std::unordered_set<uint64_t> declaredSkinBuffers;
+            auto packResKey = [](const RHI::RHIResourceHandle& h) -> uint64_t {
+                return (static_cast<uint64_t>(h.Epoch & 0xFFFFu) << 48u) ^
+                       (static_cast<uint64_t>(h.Slot & 0xFFFFFFu) << 24u) ^
+                       static_cast<uint64_t>(h.Generation);
+            };
+            auto& resources = RHI::RHIDevice::Get().GetResources();
+
+            for (size_t skinIdx = 0u; skinIdx < f.World->Skins.size(); ++skinIdx) {
+                const auto& skin = f.World->Skins[skinIdx];
+                if (!skin.Visible || !skin.CastsShadows || !skin.NativeView || !skin.NativeView->IsValid()) {
+                    continue;
+                }
+                if ((skin.CaptureSurfaceMask & RenderSkinInstance::kSurfaceMaskOpaqueCutout) == 0u) {
+                    continue;
+                }
+                if (f.DeformedSkins &&
+                    skinIdx < f.DeformedSkins->SkinAllocations.size() &&
+                    f.DeformedSkins->SkinAllocations[skinIdx].Valid) {
+                    continue;
+                }
+                if (skinIdx >= f.Skinning->SkinAllocations.size() ||
+                    !f.Skinning->SkinAllocations[skinIdx].Valid) {
+                    continue;
+                }
+
+                opaqueSubmeshes.clear();
+                const uint32_t subCount = static_cast<uint32_t>(std::max<size_t>(1u, skin.NativeView->GetSubmeshCount()));
+                for (uint32_t subIdx = 0u; subIdx < subCount; ++subIdx) {
+                    const RenderMaterialData* subMat = nullptr;
+                    if (subIdx < skin.SubmeshMaterials.size()) {
+                        subMat = &skin.SubmeshMaterials[subIdx];
+                    } else if (!skin.SubmeshMaterials.empty()) {
+                        subMat = &skin.SubmeshMaterials[0];
+                    }
+                    if (subMat && subMat->RHIMaterialAsset &&
+                        IsTranslucentSurfaceType(subMat->RHIMaterialAsset->GetSurfaceType())) {
+                        continue;
+                    }
+                    opaqueSubmeshes.push_back(subIdx);
+                }
+                if (opaqueSubmeshes.empty()) {
+                    continue;
+                }
+
+                glm::vec3 wMin(0.0f);
+                glm::vec3 wMax(0.0f);
+                if (skin.HasValidBounds) {
+                    wMin = skin.WorldBoundsMin;
+                    wMax = skin.WorldBoundsMax;
+                } else {
+                    TransformSkinLocalAABBToWorld(
+                        skin.NativeView->GetBoundingMin(),
+                        skin.NativeView->GetBoundingMax(),
+                        skin.WorldTransform,
+                        wMin,
+                        wMax);
+                }
+                const float wpoPad = std::max(0.0f, skin.MaxWPOExtent);
+                if (wpoPad > 0.0f) {
+                    wMin -= glm::vec3(wpoPad);
+                    wMax += glm::vec3(wpoPad);
+                }
+
+                const uint32_t drawCBOffset = f.Skinning->SkinAllocations[skinIdx].DrawCBOffsetBytes;
+                const size_t drawsBeforeSkin = m_Owner->m_FrameSkinnedDraws.size();
+                for (size_t vi = 0u; vi < views.size(); ++vi) {
+                    const auto& view = views[vi];
+                    int32_t minPX = 0, minPY = 0, maxPX = -1, maxPY = -1;
+                    if (!ProjectWorldAABBToVSMViewPages(wMin, wMax, view, minPX, minPY, maxPX, maxPY)) {
+                        continue;
+                    }
+                    for (int32_t py = minPY; py <= maxPY; ++py) {
+                        for (int32_t px = minPX; px <= maxPX; ++px) {
+                            const uint32_t entryIdx = ResolveVSMPageTableIndex(view, px, py);
+                            if (entryIdx >= pageTable.size()) {
+                                continue;
+                            }
+                            const uint32_t entry = pageTable[entryIdx];
+                            if (!VSMIsPageMapped(entry) || !VSMIsPageDirty(entry)) {
+                                continue;
+                            }
+                            const uint32_t physTile = VSMGetPhysicalPageIndex(entry);
+                            const glm::uvec2 tileXY = VSMPhysicalPageToTileXY(physTile, tilesPerAxis);
+                            const uint32_t vPagePacked =
+                                (static_cast<uint32_t>(px) & 0xFFFFu) | ((static_cast<uint32_t>(py) & 0xFFFFu) << 16u);
+                            const uint32_t pTilePacked =
+                                (tileXY.x & 0xFFFFu) | ((tileXY.y & 0xFFFFu) << 16u);
+                            for (const uint32_t subIdx : opaqueSubmeshes) {
+                                m_Owner->m_FrameSkinnedDraws.push_back(SkinnedTileDraw{
+                                    static_cast<uint32_t>(skinIdx),
+                                    subIdx,
+                                    static_cast<uint32_t>(vi),
+                                    vPagePacked,
+                                    pTilePacked,
+                                    drawCBOffset
+                                });
+                            }
+                        }
+                    }
+                }
+
+                if (m_Owner->m_FrameSkinnedDraws.size() > drawsBeforeSkin) {
+                    const auto vbH = skin.NativeView->GetVertexHandle();
+                    const auto ibH = skin.NativeView->GetIndexHandle();
+                    if (vbH) {
+                        const uint64_t key = (packResKey(vbH) << 1u);
+                        if (declaredSkinBuffers.insert(key).second) {
+                            (void)graph.DeclareBuffer(GetName(), resources.Acquire(vbH), RHI::RHIAccess::VertexBuffer);
+                        }
+                    }
+                    if (ibH) {
+                        const uint64_t key = (packResKey(ibH) << 1u) | 1ull;
+                        if (declaredSkinBuffers.insert(key).second) {
+                            (void)graph.DeclareBuffer(GetName(), resources.Acquire(ibH), RHI::RHIAccess::IndexBuffer);
+                        }
+                    }
+                }
+            }
+
+            if (!m_Owner->m_FrameSkinnedDraws.empty()) {
+                if (f.Skinning->PaletteBuffer && f.Skinning->PaletteBuffer->IsValid()) {
+                    (void)graph.DeclareBuffer(
+                        GetName(), f.Skinning->PaletteBuffer->AcquireLease(), RHI::RHIAccess::ShaderResourceRead);
+                } else {
+                    (void)graph.DeclareRead(GetName(), f.Skinning->PaletteSRV);
+                }
+                if (f.Skinning->MorphDeltaArenaSRV && f.Skinning->MorphDeltaArenaSRV != f.Skinning->PaletteSRV) {
+                    (void)graph.DeclareRead(GetName(), f.Skinning->MorphDeltaArenaSRV);
+                }
+                if (f.Skinning->MorphActiveWeightsSRV && f.Skinning->MorphActiveWeightsSRV != f.Skinning->PaletteSRV) {
+                    (void)graph.DeclareRead(GetName(), f.Skinning->MorphActiveWeightsSRV);
+                }
+                if (f.Skinning->DrawConstantsBuffer && f.Skinning->DrawConstantsBuffer->IsValid()) {
+                    (void)graph.DeclareBuffer(
+                        GetName(), f.Skinning->DrawConstantsBuffer->AcquireLease(), RHI::RHIAccess::ConstantBuffer);
+                } else {
+                    (void)graph.DeclareRead(GetName(), f.Skinning->DrawConstantsCBV);
+                }
+            }
+        }
     }
 
     RenderPassResult VSMShadowRaster::ShadowRasterStagePass::Prepare(const RenderPassContext&) {
@@ -754,6 +1020,45 @@ namespace Kite::Passes {
         }
         if (m_Owner->m_FrameHasSpace9Casters && (!hwS9 || !m_Space9Ready))
             return RenderPassResult::Failed("VSMShadowRaster: failed populating HW space9 descriptor set");
+
+        if (!m_Owner->m_FrameSkinnedDraws.empty() && f.Skinning &&
+            slot.SkinnedSpace2Set && slot.SkinnedSpace6Set) {
+            if (!f.Skinning->PaletteSRV || !f.Skinning->DrawConstantsCBV) {
+                return RenderPassResult::Failed("VSMShadowRaster: missing Space-6 skinning descriptors");
+            }
+            if (slot.LastSkinnedPoolUAV != poolUav[0]) {
+                if (!slot.Pool.UpdateTextureRange(slot.SkinnedSpace2Set, 0u, 0u, poolUav)) {
+                    return RenderPassResult::Failed("VSMShadowRaster: failed updating skinned pool UAV descriptor");
+                }
+                slot.LastSkinnedPoolUAV = poolUav[0];
+            }
+            const std::array<nri::Descriptor*, 1> skinnedViewSrv = { mgrSlot.ViewDescUploadBuffer.GetSRV() };
+            if (slot.LastSkinnedViewSRV != skinnedViewSrv[0]) {
+                if (!slot.Pool.UpdateBufferRange(slot.SkinnedSpace2Set, 1u, 0u, skinnedViewSrv)) {
+                    return RenderPassResult::Failed("VSMShadowRaster: failed updating skinned view SRV descriptor");
+                }
+                slot.LastSkinnedViewSRV = skinnedViewSrv[0];
+            }
+            nri::Descriptor* morphDeltaSRV = f.Skinning->MorphDeltaArenaSRV
+                ? f.Skinning->MorphDeltaArenaSRV
+                : f.Skinning->PaletteSRV;
+            nri::Descriptor* morphWeightsSRV = f.Skinning->MorphActiveWeightsSRV
+                ? f.Skinning->MorphActiveWeightsSRV
+                : f.Skinning->PaletteSRV;
+            const std::array<nri::Descriptor*, 3> skinnedS6Srvs = {
+                f.Skinning->PaletteSRV,
+                morphDeltaSRV,
+                morphWeightsSRV
+            };
+            if (slot.LastSkinnedS6SRVs[0] != skinnedS6Srvs[0] ||
+                slot.LastSkinnedS6SRVs[1] != skinnedS6Srvs[1] ||
+                slot.LastSkinnedS6SRVs[2] != skinnedS6Srvs[2]) {
+                if (!slot.Pool.UpdateBufferRange(slot.SkinnedSpace6Set, 0u, 0u, skinnedS6Srvs)) {
+                    return RenderPassResult::Failed("VSMShadowRaster: failed updating skinned space6 SRVs");
+                }
+                slot.LastSkinnedS6SRVs = skinnedS6Srvs;
+            }
+        }
         return {};
     }
 
@@ -820,6 +1125,7 @@ namespace Kite::Passes {
 
         const auto& cfg = mgr->GetPoolConfig();
         const bool canDrawHW = !m_Owner->m_HWSpace9Enabled || space9Ready;
+        bool physicalPoolAtFragmentStage = false;
         if (f.InstanceCount > 0u && !mgr->GetViews().empty()) {
             // 1. Compute SW micro-cluster raster
             const VSMSWRasterPushConstants swPc{ cfg.PoolDim, cfg.PageSizeTexels, cfg.TilesPerAxis, kVSMMaxTileBins };
@@ -843,6 +1149,7 @@ namespace Kite::Passes {
                     RHI::RHIPipelineStage::ComputeShader,
                     RHI::RHIPipelineStage::FragmentShader });
                 cmd.PipelineBarrier(csToFs);
+                physicalPoolAtFragmentStage = true;
 
                 // 3. Attachmentless UAV-only HW tile raster (MeshShader preferred, VS fallback supported; Opaque PSO skips space9)
                 const bool useMeshHW = !f.ForceHWIndexedFallback && (m_Owner->m_RasterHWMeshPSO != nullptr) &&
@@ -921,6 +1228,73 @@ namespace Kite::Passes {
 
             if (f.DispatchCount) {
                 *f.DispatchCount += canDrawHW ? 2u : 1u;
+            }
+        }
+
+        // 3b. Native VSM raster for Space-6 (non-Nanite-deformed) skeletal shadow casters
+        if (!m_Owner->m_FrameSkinnedDraws.empty() && f.World && f.Skinning &&
+            m_Owner->m_RasterSkinnedPSO && slot.SkinnedSpace2Set && slot.SkinnedSpace6Set) {
+            if (f.Skinning->PaletteBuffer && f.Skinning->PaletteBuffer->IsValid()) {
+                cmd.KeepAlive(f.Skinning->PaletteBuffer->AcquireLease());
+            }
+            if (f.Skinning->DrawConstantsBuffer && f.Skinning->DrawConstantsBuffer->IsValid()) {
+                cmd.KeepAlive(f.Skinning->DrawConstantsBuffer->AcquireLease());
+            }
+            if (!physicalPoolAtFragmentStage) {
+                RHI::RHIBarrierGroup csToFs;
+                csToFs.AddTexture({
+                    mgr->GetPhysicalPagePoolTexture().GetNative(),
+                    RHI::RHIResourceLayout::ShaderResourceStorage,
+                    RHI::RHIResourceLayout::ShaderResourceStorage,
+                    RHI::RHIAccess::ShaderResourceStorage,
+                    RHI::RHIAccess::ShaderResourceStorage,
+                    RHI::RHIPipelineStage::ComputeShader,
+                    RHI::RHIPipelineStage::FragmentShader });
+                cmd.PipelineBarrier(csToFs);
+            }
+
+            const nri::RenderingDesc emptyRender{};
+            cmd.BeginRendering(emptyRender);
+            cmd.SetViewport({ 0.0f, 0.0f, static_cast<float>(cfg.PoolDim), static_cast<float>(cfg.PoolDim), 0.0f, 1.0f });
+            cmd.SetPipelineLayout(nri::BindPoint::GRAPHICS, m_Owner->m_SkinnedLayout);
+            slot.Pool.Bind(cmd.GetNative());
+            RHI::RHIDescriptorPool::BindDescriptorSet(cmd.GetNative(), 0u, slot.SkinnedSpace2Set, nri::BindPoint::GRAPHICS);
+            RHI::RHIDescriptorPool::BindDescriptorSet(cmd.GetNative(), 1u, slot.SkinnedSpace6Set, nri::BindPoint::GRAPHICS);
+            cmd.SetPipeline(m_Owner->m_RasterSkinnedPSO);
+
+            uint32_t boundSkinIdx = UINT32_MAX;
+            for (const auto& draw : m_Owner->m_FrameSkinnedDraws) {
+                const auto& skin = f.World->Skins[draw.SkinIndex];
+                if (draw.SkinIndex != boundSkinIdx) {
+                    skin.NativeView->Bind(cmd);
+                    cmd.SetRootDescriptor(0u, f.Skinning->DrawConstantsCBV, draw.DrawCBOffsetBytes, nri::BindPoint::GRAPHICS);
+                    boundSkinIdx = draw.SkinIndex;
+                }
+                const uint32_t tileX = draw.PhysicalTileCoordPacked & 0xFFFFu;
+                const uint32_t tileY = (draw.PhysicalTileCoordPacked >> 16u) & 0xFFFFu;
+                cmd.SetScissor({
+                    static_cast<int16_t>(tileX * cfg.PageSizeTexels),
+                    static_cast<int16_t>(tileY * cfg.PageSizeTexels),
+                    static_cast<nri::Dim_t>(cfg.PageSizeTexels),
+                    static_cast<nri::Dim_t>(cfg.PageSizeTexels)
+                });
+                const VSMSkinnedPushConstants pc{
+                    skin.WorldTransform,
+                    draw.ViewIndex,
+                    draw.VirtualPageCoordPacked,
+                    draw.PhysicalTileCoordPacked,
+                    cfg.PoolDim,
+                    cfg.PageSizeTexels,
+                    cfg.TilesPerAxis,
+                    0u,
+                    0u
+                };
+                cmd.SetRootConstants(0u, &pc, sizeof(pc), nri::BindPoint::GRAPHICS);
+                skin.NativeView->DrawSubmesh(cmd, draw.SubmeshIndex, 1u);
+            }
+            cmd.EndRendering();
+            if (f.DispatchCount) {
+                *f.DispatchCount += 1u;
             }
         }
 

@@ -998,6 +998,50 @@ namespace {
             ok &= Check(optInVisPixelsIndexed >= 200u && pixelDiff <= maxAllowedDiff,
                         std::string(tag) + ": Check 2b MeshShader vs IndexedIndirect parity mismatch (MS=" +
                         std::to_string(optInVisPixels) + ", Idx=" + std::to_string(optInVisPixelsIndexed) + ")");
+
+            // Check 6: Non-Nanite Space-6 Skeletal VSM Shadow Casting & Dirty-Tile Invalidation
+            {
+                settings.GeometryRouteMode = GeometryVisibilityMode::VisibilityMeshShader;
+                settings.EnableVirtualShadowMaps = true;
+                settings.VSMAllowM23ExhaustionFallback = false;
+
+                world.Skins[1].CastsShadows = true;
+                world.Skins[1].BoneMatrices = { idBone, poseB };
+                world.Skins[1].CurrPalette = { PackMat3x4(idBone), PackMat3x4(poseB) };
+
+                renderer.RenderWorldView(world, cam, &col, &dep, settings, nullptr, viewTargets, false);
+                ok &= Check(device.WaitIdle() && renderer.WasLastRenderSuccessful(),
+                            std::string(tag) + ": Check 6 Space-6 VSM render failed");
+
+                const auto& routeS6 = renderer.GetLastEffectiveViewRoute();
+                const auto vsmTele6 = renderer.GetVSMTelemetryForView(0ull);
+                ok &= Check(routeS6.ShadowRoute == EffectiveShadowRoute::VirtualShadowMaps,
+                            std::string(tag) + ": Check 6 must use VirtualShadowMaps route");
+                ok &= Check(vsmTele6.Active && vsmTele6.DirtyPagesInvalidated > 0u,
+                            std::string(tag) + ": Check 6 Space-6 caster must invalidate VSM dirty pages (got " +
+                            std::to_string(vsmTele6.DirtyPagesInvalidated) + ")");
+
+                std::vector<uint32_t> colPx6;
+                ok &= Check(ReadbackTexture(device, col, RHI::RHIResourceLayout::ColorAttachment, colPx6),
+                            std::string(tag) + ": Check 6 color texture readback failed");
+
+                const glm::vec3 s6LimbWorld =
+                    glm::vec3(1.65f, 0.0f, -2.0f) + glm::vec3(poseB * glm::vec4(0.0f, 1.85f, 0.0f, 1.0f));
+                const glm::vec3 s6ShadowWorld =
+                    s6LimbWorld - (s6LimbWorld.y / world.DirectionalLight->Direction.y) * world.DirectionalLight->Direction;
+                const glm::vec3 s6LitWorld{ -2.10f, 0.0f, s6ShadowWorld.z };
+                int s6ShPx = 0, s6ShPy = 0, s6LitPx = 0, s6LitPy = 0;
+                const float s6ShadowLuma = SamplePatchLuma(colPx6, kW, kH, cam, s6ShadowWorld, s6ShPx, s6ShPy);
+                const float s6LitLuma = SamplePatchLuma(colPx6, kW, kH, cam, s6LitWorld, s6LitPx, s6LitPy);
+
+                std::cout << "[DIAG-M29-SPACE6-VSM] " << tag
+                          << " DirtyInvalidated=" << vsmTele6.DirtyPagesInvalidated
+                          << " ShadowLuma(" << s6ShPx << "," << s6ShPy << ")=" << s6ShadowLuma
+                          << " LitLuma(" << s6LitPx << "," << s6LitPy << ")=" << s6LitLuma << "\n";
+
+                ok &= Check(s6LitLuma > 0.10f && s6ShadowLuma >= 0.0f && s6ShadowLuma < s6LitLuma * 0.78f,
+                            std::string(tag) + ": Check 6 Space-6 VSM shadow must darken floor beneath animated upper limb");
+            }
         }
 
         const uint64_t valErrorsDelta = RHI::GetRHIValidationErrorCount() - valErrorsBefore;

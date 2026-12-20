@@ -607,10 +607,6 @@ namespace Kite {
             const auto& skin = world.Skins[i];
             const uint64_t key = MakeSkinCasterKey(skin, i);
             const auto defIt = m_DeformedBoundsByKey.find(key);
-            const bool isVSMCaster = (defIt != m_DeformedBoundsByKey.end()) || skin.EnableNaniteDeformation;
-            if (!isVSMCaster) {
-                continue;
-            }
             VSMTrackedCasterBounds bounds{};
             if (defIt != m_DeformedBoundsByKey.end()) {
                 bounds.WorldMin = defIt->second.Min;

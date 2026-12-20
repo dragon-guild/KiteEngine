@@ -26,9 +26,12 @@
 namespace Kite {
     class CustomProgramCache;
     class MaterialTextureCache;
+    struct ComputeSkinningFrameSlice;
 }
 
 namespace Kite::Passes {
+
+    struct SkinningFrameData;
 
     struct ActiveVSMWPOGraphPass {
         uint32_t LayoutHash32 = 0u;
@@ -46,6 +49,8 @@ namespace Kite::Passes {
         const RHI::RHIBuffer* DeformedArenaBuffer = nullptr;
         const RHI::RHIBuffer* VGPagePoolBuffer = nullptr;
         const RHI::RHIBuffer* InstancesBuffer = nullptr;
+        const SkinningFrameData* Skinning = nullptr;
+        const ComputeSkinningFrameSlice* DeformedSkins = nullptr;
         nri::Descriptor* WindCBV = nullptr;
         CustomProgramCache* ProgramCache = nullptr;
         MaterialTextureCache* MaterialTextures = nullptr;
@@ -110,6 +115,8 @@ namespace Kite::Passes {
             nri::DescriptorSet* HWFallbackOpaqueSpace8Set = nullptr;
             nri::DescriptorSet* HWMeshOpaqueSpace2Set = nullptr;
             nri::DescriptorSet* HWMeshOpaqueSpace8Set = nullptr;
+            nri::DescriptorSet* SkinnedSpace2Set = nullptr;
+            nri::DescriptorSet* SkinnedSpace6Set = nullptr;
             RHI::RHIBuffer InstanceMaterialIndexBuffer;
             uint32_t InstanceMaterialCapacity = 0u;
             RHI::RHIBuffer WindCB;
@@ -122,6 +129,9 @@ namespace Kite::Passes {
             std::array<std::array<nri::Descriptor*, 5>, 4> LastHWS8SRVs{};
             std::array<uint64_t, 2> HWSpace9InitGen{};
             std::array<uint64_t, 2> HWSpace9ResGen{};
+            nri::Descriptor* LastSkinnedPoolUAV = nullptr;
+            nri::Descriptor* LastSkinnedViewSRV = nullptr;
+            std::array<nri::Descriptor*, 3> LastSkinnedS6SRVs{};
             RHI::RHICompletionToken Completion{};
             bool InFlight = false;
 
@@ -135,7 +145,19 @@ namespace Kite::Passes {
                 LastHWS8SRVs = {};
                 HWSpace9InitGen = {};
                 HWSpace9ResGen = {};
+                LastSkinnedPoolUAV = nullptr;
+                LastSkinnedViewSRV = nullptr;
+                LastSkinnedS6SRVs = {};
             }
+        };
+
+        struct SkinnedTileDraw {
+            uint32_t SkinIndex = 0u;
+            uint32_t SubmeshIndex = 0u;
+            uint32_t ViewIndex = 0u;
+            uint32_t VirtualPageCoordPacked = 0u;
+            uint32_t PhysicalTileCoordPacked = 0u;
+            uint32_t DrawCBOffsetBytes = 0u;
         };
 
         struct CachedCutoutMaterial {
@@ -153,6 +175,7 @@ namespace Kite::Passes {
 
         bool CreateSWPipeline(RHI::RHIDevice& device);
         bool CreateHWPipelines(RHI::RHIDevice& device);
+        bool CreateSkinnedPipeline(RHI::RHIDevice& device);
         nri::Pipeline* GetOrCreateWPOGraphHWPipeline(uint32_t layoutHash32,
                                                    bool meshShader,
                                                    const RHI::RHIShaderBytecode& vsOrMs);
@@ -186,6 +209,8 @@ namespace Kite::Passes {
         RHI::RHIShaderBytecode m_RasterHWFallbackOpaquePS;
         RHI::RHIShaderBytecode m_RasterHWMeshOpaqueMS;
         RHI::RHIShaderBytecode m_RasterHWMeshOpaquePS;
+        RHI::RHIShaderBytecode m_RasterSkinnedVS;
+        RHI::RHIShaderBytecode m_RasterSkinnedPS;
 
         RHI::RHIPipelineLayout m_SWLayout;
         RHI::RHIPipelineLayout m_FinalizePTLayout;
@@ -193,6 +218,7 @@ namespace Kite::Passes {
         RHI::RHIPipelineLayout m_HWMeshLayout;
         RHI::RHIPipelineLayout m_HWFallbackOpaqueLayout;
         RHI::RHIPipelineLayout m_HWMeshOpaqueLayout;
+        RHI::RHIPipelineLayout m_SkinnedLayout;
 
         nri::Pipeline* m_RasterSWPSO = nullptr;
         nri::Pipeline* m_FinalizePTPSO = nullptr;
@@ -200,6 +226,7 @@ namespace Kite::Passes {
         nri::Pipeline* m_RasterHWMeshPSO = nullptr;
         nri::Pipeline* m_RasterHWFallbackOpaquePSO = nullptr;
         nri::Pipeline* m_RasterHWMeshOpaquePSO = nullptr;
+        nri::Pipeline* m_RasterSkinnedPSO = nullptr;
 
         RHI::RHIBuffer m_FallbackSpace8Buffer;
         std::array<RasterSlot, VirtualShadowMapManager::FrameSlotCount> m_Slots{};
@@ -214,6 +241,7 @@ namespace Kite::Passes {
         std::unordered_map<std::string, std::string> m_FrameGraphFingerprints;
         std::vector<ActiveVSMWPOGraphPass> m_FrameWPOGraphPasses;
         std::vector<uint32_t> m_FrameInstMatIndices;
+        std::vector<SkinnedTileDraw> m_FrameSkinnedDraws;
     };
 
 } // namespace Kite::Passes

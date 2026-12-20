@@ -102,6 +102,7 @@ namespace Kite {
             case M23PipelineFamily::VSMShadowRasterHW:
                 return SpaceBit(ShaderRegisterSpace::PerDrawAndView) |
                        SpaceBit(ShaderRegisterSpace::SharedSceneOrPassLocal) |
+                       SpaceBit(ShaderRegisterSpace::HardwareSkinning) |
                        SpaceBit(ShaderRegisterSpace::GeometryAndVisibility) |
                        SpaceBit(ShaderRegisterSpace::BindlessMaterials);
             case M23PipelineFamily::ComputeSkeletalSkinning:

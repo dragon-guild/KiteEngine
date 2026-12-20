@@ -6,6 +6,7 @@
 #include <Kite/MaterialGraphRuntime.hpp>
 #include <Kite/MaterialTextureCache.hpp>
 #include <Kite/RenderBackendPolicy.hpp>
+#include <Kite/RenderContracts.hpp>
 #include <Kite/RHI/RHIBarrier.hpp>
 #include <Kite/RHI/RHIShaderLibrary.hpp>
 
@@ -54,7 +55,7 @@ namespace Kite::Passes {
             Shutdown();
             return false;
         }
-        if (!CreateSWPipeline(device) || !CreateHWPipelines(device) || !InitSlots()) {
+        if (!CreateSWPipeline(device) || !CreateHWPipelines(device) || !CreateSkinnedPipeline(device) || !InitSlots()) {
             Shutdown();
             return false;
         }
@@ -119,6 +120,8 @@ namespace Kite::Passes {
             slot.HWFallbackOpaqueSpace8Set = nullptr;
             slot.HWMeshOpaqueSpace2Set = nullptr;
             slot.HWMeshOpaqueSpace8Set = nullptr;
+            slot.SkinnedSpace2Set = nullptr;
+            slot.SkinnedSpace6Set = nullptr;
             slot.Completion = {};
             slot.InFlight = false;
             slot.ResetDescriptorCache();
@@ -127,18 +130,23 @@ namespace Kite::Passes {
         m_WPOGraphPSOs.clear();
         m_FrameWPOGraphPasses.clear();
         m_FrameGraphFingerprints.clear();
+        m_FrameSkinnedDraws.clear();
+        m_RasterSkinnedPSO = nullptr;
         m_RasterHWMeshOpaquePSO = nullptr;
         m_RasterHWFallbackOpaquePSO = nullptr;
         m_RasterHWMeshPSO = nullptr;
         m_RasterHWFallbackPSO = nullptr;
         m_FinalizePTPSO = nullptr;
         m_RasterSWPSO = nullptr;
+        m_SkinnedLayout.Shutdown();
         m_HWMeshOpaqueLayout.Shutdown();
         m_HWFallbackOpaqueLayout.Shutdown();
         m_HWMeshLayout.Shutdown();
         m_HWFallbackLayout.Shutdown();
         m_FinalizePTLayout.Shutdown();
         m_SWLayout.Shutdown();
+        m_RasterSkinnedPS = {};
+        m_RasterSkinnedVS = {};
         m_RasterHWMeshOpaqueMS = {};
         m_RasterHWMeshOpaquePS = {};
         m_RasterHWFallbackOpaqueVS = {};
@@ -485,6 +493,108 @@ namespace Kite::Passes {
         return pso;
     }
 
+    bool VSMShadowRaster::CreateSkinnedPipeline(RHI::RHIDevice& device) {
+        const nri::StageBits stages = nri::StageBits::VERTEX_SHADER | nri::StageBits::FRAGMENT_SHADER;
+        const RHI::RHIShaderFormat fmt = (device.GetBackend() == RHI::RHIType::Vulkan)
+            ? RHI::RHIShaderFormat::SPIRV
+            : RHI::RHIShaderFormat::DXIL;
+
+        nri::RootConstantDesc rootConst{ 0u, sizeof(VSMSkinnedPushConstants), stages };
+        nri::RootDescriptorDesc rootSkinCB{ 2u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::VERTEX_SHADER };
+
+        std::array<nri::DescriptorRangeDesc, 2> s2Ranges{};
+        s2Ranges[0] = { 0u, 1u, nri::DescriptorType::STORAGE_TEXTURE, nri::StageBits::FRAGMENT_SHADER, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+        s2Ranges[1] = { 1u, 1u, nri::DescriptorType::STRUCTURED_BUFFER, nri::StageBits::VERTEX_SHADER, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+        nri::DescriptorRangeDesc s6Range{ 0u, 3u, nri::DescriptorType::STRUCTURED_BUFFER, nri::StageBits::VERTEX_SHADER, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+
+        std::array<nri::DescriptorSetDesc, 2> sets{};
+        sets[0] = { 2u, s2Ranges.data(), static_cast<uint32_t>(s2Ranges.size()), nri::DescriptorSetBits::ALLOW_UPDATE_AFTER_SET };
+        sets[1] = { 6u, &s6Range, 1u, nri::DescriptorSetBits::ALLOW_UPDATE_AFTER_SET };
+
+        nri::PipelineLayoutDesc pl{};
+        pl.rootRegisterSpace = 0u;
+        pl.rootConstants = &rootConst;
+        pl.rootConstantNum = 1u;
+        pl.rootDescriptors = &rootSkinCB;
+        pl.rootDescriptorNum = 1u;
+        pl.descriptorSets = sets.data();
+        pl.descriptorSetNum = static_cast<uint32_t>(sets.size());
+        pl.shaderStages = stages;
+
+        RHI::RHIAutoPipelineLayout autoCheck{};
+        autoCheck.ShaderStages = stages;
+        autoCheck.RootConstants.push_back(rootConst);
+        autoCheck.RootDescriptors.push_back(rootSkinCB);
+        for (const auto& ds : sets) {
+            RHI::RHIAutoPipelineLayout::DescriptorSetStorage storage{};
+            storage.RegisterSpace = ds.registerSpace;
+            storage.Ranges.assign(ds.ranges, ds.ranges + ds.rangeNum);
+            autoCheck.DescriptorSets.push_back(std::move(storage));
+        }
+        const auto val = ValidateM23PipelineRootSignature(autoCheck, M23PipelineFamily::VSMShadowRasterHW);
+        if (!val.Valid || !m_SkinnedLayout.Init(pl)) {
+            m_Diagnostic = std::string("VSMShadowRasterSkinned layout invalid: ") + val.Diagnostic;
+            KITE_CORE_ERROR("{0}", m_Diagnostic);
+            return false;
+        }
+
+        RHI::LoadedShaderSource loaded;
+        std::string loadErr;
+        if (!RHI::RHIShaderLibrary::Get().LoadShader("VSMSkinnedShadow.hlsl", loaded, &loadErr)) {
+            m_Diagnostic = "VSMSkinnedShadow.hlsl load failed: " + loadErr;
+            KITE_CORE_ERROR("{0}", m_Diagnostic);
+            return false;
+        }
+
+        auto compileSkinned = [&](const char* entry, RHI::RHIShaderStage stage, RHI::RHIShaderBytecode& outBytecode) -> bool {
+            RHI::RHIShaderCompileDesc cd{};
+            cd.Source = loaded.Source;
+            cd.SourcePath = loaded.VirtualPath;
+            cd.IncludeDirs = loaded.IncludeDirs;
+            cd.EntryPoint = entry;
+            cd.Stage = stage;
+            cd.Format = fmt;
+            cd.ShaderModel = "6_0";
+            cd.HLSLVersion = "2021";
+            const auto res = RHI::RHIShaderCompiler::Get().Compile(cd);
+            if (!res.Success) {
+                m_Diagnostic = std::string("VSMSkinnedShadow ") + entry + " compile failed: " + res.ErrorMessage;
+                KITE_CORE_ERROR("{0}", m_Diagnostic);
+                return false;
+            }
+            outBytecode = res.Bytecode;
+            return true;
+        };
+
+        if (!compileSkinned("VSMain", RHI::RHIShaderStage::Vertex, m_RasterSkinnedVS) ||
+            !compileSkinned("PSMain", RHI::RHIShaderStage::Fragment, m_RasterSkinnedPS)) {
+            return false;
+        }
+
+        RHI::RHIGraphicsPipelineDesc gfx{};
+        gfx.Layout = &m_SkinnedLayout;
+        gfx.Shaders = { m_RasterSkinnedVS, m_RasterSkinnedPS };
+        gfx.VertexInput = VertexLayoutContract::GetCanonicalSkinnedVertexInputDesc();
+        gfx.InputAssembly.Topology = nri::Topology::TRIANGLE_LIST;
+        gfx.Rasterizer.FillMode = nri::FillMode::SOLID;
+        gfx.Rasterizer.CullMode = nri::CullMode::NONE;
+        gfx.Rasterizer.FrontCounterClockwise = true;
+        gfx.Rasterizer.DepthClamp = false;
+        gfx.DepthStencil.DepthTestEnable = false;
+        gfx.DepthStencil.DepthWriteEnable = false;
+        gfx.DepthStencil.StencilEnable = false;
+        gfx.DepthStencil.DepthStencilFormat = nri::Format::UNKNOWN;
+        gfx.SampleCount = 1u;
+
+        m_RasterSkinnedPSO = RHI::RHIPipelineCache::Get().GetOrCreateGraphicsPipeline(gfx);
+        if (!m_RasterSkinnedPSO) {
+            m_Diagnostic = "VSMSkinnedShadow PSO creation failed.";
+            KITE_CORE_ERROR("{0}", m_Diagnostic);
+            return false;
+        }
+        return true;
+    }
+
     bool VSMShadowRaster::InitSlots() {
         for (size_t i = 0u; i < m_Slots.size(); ++i) {
             auto& slot = m_Slots[i];
@@ -511,6 +621,8 @@ namespace Kite::Passes {
             slot.FinalizeSpace2Set = slot.Pool.AllocateDescriptorSet(m_FinalizePTLayout, 0u);
             slot.HWFallbackSpace2Set = slot.Pool.AllocateDescriptorSet(m_HWFallbackLayout, 0u);
             slot.HWFallbackSpace8Set = slot.Pool.AllocateDescriptorSet(m_HWFallbackLayout, 1u);
+            slot.SkinnedSpace2Set = slot.Pool.AllocateDescriptorSet(m_SkinnedLayout, 0u);
+            slot.SkinnedSpace6Set = slot.Pool.AllocateDescriptorSet(m_SkinnedLayout, 1u);
             if (m_HWSpace9Enabled) {
                 slot.HWFallbackSpace9Set = slot.Pool.AllocateDescriptorSet(m_HWFallbackLayout, 2u);
                 slot.HWFallbackOpaqueSpace2Set = slot.Pool.AllocateDescriptorSet(m_HWFallbackOpaqueLayout, 0u);
@@ -518,6 +630,7 @@ namespace Kite::Passes {
             }
             if (!slot.SWSpace2Set || !slot.SWSpace8Set || !slot.FinalizeSpace2Set ||
                 !slot.HWFallbackSpace2Set || !slot.HWFallbackSpace8Set ||
+                !slot.SkinnedSpace2Set || !slot.SkinnedSpace6Set ||
                 (m_HWSpace9Enabled && (!slot.HWFallbackSpace9Set || !slot.HWFallbackOpaqueSpace2Set || !slot.HWFallbackOpaqueSpace8Set))) {
                 return false;
             }
