@@ -1,6 +1,6 @@
 # Milestone 58 — Animation Studio UX Overhaul, Control Rig Studio & Retarget Tool
 
-- **Status:** Proposed (`Phase 87.0`–`87.3` — `4` Release Waves / `8` Batches `M58-A0`..`M58-D1` / `16` Atomic Checkpoints `M58-A0.1`..`M58-D1.2`, covering `16` Canonical Requirements `C58-01`..`C58-16`).
+- **Status:** Completed & Verified (`16/16` checkpoints — `Phase 87.0`–`87.3`, `4` Release Waves / `8` Batches `M58-A0`..`M58-D1` / `16` Atomic Checkpoints `M58-A0.1`..`M58-D1.2`, covering `16` Canonical Requirements `C58-01`..`C58-16`; interactive desktop GUI walkthrough `NOT RUN`; see [`M58_CLOSURE_REPORT.md`](../../reviews/M58_CLOSURE_REPORT.md)).
 - **Baseline:** Post-M55 (`PoseVM`, `AnimationMontage`, `RigGraphVM`), M56 (`EditorTheme` Matte Graphite & Warm Amber, `EditorWidgets_Chrome`, workspace shell), and M57 (Control Rig 2.0 `RigGraphEditorDocument`, `RigGraphSequence`, `RigGraphBackwardSolver`, `RigGraphClipBaker`).
 - **Primary Outcome:** Eliminate beginner friction and god-class bloat in `AnimationStudioPanel` by decomposing animation authoring into three focused, approachable studios backed by one reusable `SkeletalPreviewViewport` host:
   1. A streamlined 3-mode **Animation Studio** (`Skeleton | Animations | Animator`) with an inline Character Asset Browser and direct 3D manipulation.

@@ -352,6 +352,99 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestRetargetToolWizardAndBatchBake() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_rt_wizard_test";
+        std::filesystem::create_directories(tempDir);
+
+        auto srcRig = std::make_shared<Skeleton>("M58SrcRig");
+        const int sRoot = srcRig->AddBone(MakeBone("Root", -1, { 0.0f, 0.0f, 0.0f }));
+        const int sPelvis = srcRig->AddBone(MakeBone("Pelvis", sRoot, { 0.0f, 1.0f, 0.0f }));
+        srcRig->AddBone(MakeBone("Spine", sPelvis, { 0.0f, 0.35f, 0.0f }));
+        srcRig->RebuildDerivedData();
+
+        auto tgtRig = std::make_shared<Skeleton>("M58TgtRig");
+        const int tRoot = tgtRig->AddBone(MakeBone("Root", -1, { 0.0f, 0.0f, 0.0f }));
+        const int tPelvis = tgtRig->AddBone(MakeBone("Pelvis", tRoot, { 0.0f, 1.15f, 0.0f }));
+        tgtRig->AddBone(MakeBone("Spine", tPelvis, { 0.0f, 0.40f, 0.0f }));
+        tgtRig->RebuildDerivedData();
+
+        SkeletonDefinition srcDef, tgtDef;
+        srcDef.Id = "skel_m58_src"; srcDef.Name = "M58SrcRig";
+        srcDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(srcRig->GetBones());
+        srcDef.Bones = srcRig->GetBones();
+        tgtDef.Id = "skel_m58_tgt"; tgtDef.Name = "M58TgtRig";
+        tgtDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(tgtRig->GetBones());
+        tgtDef.Bones = tgtRig->GetBones();
+
+        const auto srcSkelPath = tempDir / "src_rig.kiteasset";
+        const auto tgtSkelPath = tempDir / "tgt_rig.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(srcSkelPath.string(), srcDef), "Save RT source skeleton");
+        Check(AnimationAssetCodec::SaveSkeleton(tgtSkelPath.string(), tgtDef), "Save RT target skeleton");
+
+        auto makeClip = [&](const char* name, const char* filename) {
+            AnimationClipDefinition c;
+            c.Id = std::string("clip_") + name;
+            c.Name = name;
+            c.SkeletonRef = srcSkelPath.string();
+            c.CompatibilitySignature = srcDef.CompatibilitySignature;
+            c.Duration = 0.5f;
+            c.FrameRate = 30.0f;
+            AnimationChannel ch;
+            ch.BoneName = "Pelvis";
+            ch.Positions.push_back({ 0.0f, glm::vec3(0.0f, 1.0f, 0.0f) });
+            ch.Positions.push_back({ 0.5f, glm::vec3(0.0f, 1.05f, 0.0f) });
+            ch.Rotations.push_back({ 0.0f, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) });
+            ch.Rotations.push_back({ 0.5f, glm::angleAxis(glm::radians(15.0f), glm::vec3(0.0f, 1.0f, 0.0f)) });
+            c.Channels.push_back(ch);
+            const auto p = tempDir / filename;
+            Check(AnimationAssetCodec::SaveAnimationClip(p.string(), c), "Save RT source clip");
+            return p;
+        };
+        const auto clip1 = makeClip("Walk", "walk.kiteasset");
+        const auto clip2 = makeClip("Run", "run.kiteasset");
+
+        RetargetToolPanel rt;
+        Check(!rt.IsStep1Ready(), "Retarget Step 1 not ready initially");
+        std::string err;
+        Check(rt.SetSourceSkeleton(srcSkelPath, &err), "SetSourceSkeleton");
+        Check(rt.SetTargetSkeleton(tgtSkelPath, &err), "SetTargetSkeleton");
+        Check(rt.IsStep1Ready(), "Retarget Step 1 ready once both skeletons bound");
+        Check(rt.SetSourceClip(clip1, &err), "SetSourceClip");
+
+        Check(rt.AutoMapBones(&err) >= 2u, "AutoMapBones maps >= 2 bones");
+        Check(rt.IsStep2Ready(), "Retarget Step 2 ready after AutoMapBones");
+
+        BoneTransform refXf;
+        refXf.Rotation = glm::angleAxis(glm::radians(10.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+        Check(rt.SetReferencePoseOverride(true, "Spine", refXf, &err), "SetReferencePoseOverride");
+        Check(rt.Document().GetDefinition().UseExplicitReferencePoses, "Explicit reference poses enabled");
+        Check(rt.ClearReferencePoseOverrides(true, &err), "ClearReferencePoseOverrides");
+        Check(!rt.Document().GetDefinition().UseExplicitReferencePoses, "Explicit reference poses cleared");
+
+        rt.SetLiveRuntimePreview(true);
+        Check(rt.EvaluateLiveRuntimeRetargetPreview(&err) && rt.GetLastRuntimeRetargetTable() != nullptr,
+              "EvaluateLiveRuntimeRetargetPreview compiles runtime table");
+
+        const auto singleOut = tempDir / "walk_single.kiteasset";
+        const RetargetBakeResult singleRes = rt.BakeTargetClip(singleOut, "WalkSingle", &err);
+        Check(singleRes.Success && std::filesystem::exists(singleOut), "Single BakeTargetClip writes file");
+
+        std::filesystem::path openedClip;
+        rt.SetOnOpenClipInAnimationStudioCallback([&](const std::filesystem::path& p) { openedClip = p; });
+        Check(rt.OpenBakedClipInAnimationStudio(&err) && openedClip == singleOut,
+              "OpenBakedClipInAnimationStudio invokes callback with baked clip");
+
+        const auto batchDir = tempDir / "batch_out";
+        const auto batchRes = rt.BatchBakeClips({ clip1, clip2 }, batchDir, "_Tgt");
+        Check(batchRes.size() == 2u && batchRes[0].Success && batchRes[1].Success,
+              "BatchBakeClips succeeds for 2 clips");
+        Check(std::filesystem::exists(batchRes[0].OutputClipPath) && std::filesystem::exists(batchRes[1].OutputClipPath),
+              "BatchBakeClips output files exist on disk");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main() {
@@ -359,6 +452,7 @@ int main() {
     TestSkeletalPreviewViewportFoundation();
     TestStudioShellLifecyclesAndMontageRouting();
     TestControlRigStudioWizardsAndBake();
+    TestRetargetToolWizardAndBatchBake();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;
