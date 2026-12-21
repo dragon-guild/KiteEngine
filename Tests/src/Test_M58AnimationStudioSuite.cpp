@@ -1,0 +1,245 @@
+#include <Kite/AnimationAssetCodec.hpp>
+#include <Kite/AnimationStudioPanel.hpp>
+#include <Kite/ControlRigStudioPanel.hpp>
+#include <Kite/RetargetToolPanel.hpp>
+#include <Kite/SkeletalPreviewViewport.hpp>
+#include <Kite/Skeleton.hpp>
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include <cmath>
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace Kite;
+
+namespace {
+
+    int g_Failures = 0;
+
+    void Check(bool cond, const char* msg) {
+        if (!cond) {
+            std::cerr << "[FAIL] " << msg << "\n";
+            ++g_Failures;
+        }
+    }
+
+    Bone MakeBone(const char* name, int32_t parentId, const glm::vec3& localPos) {
+        Bone b;
+        b.Name = name;
+        b.ParentID = parentId;
+        b.LocalTransform = glm::translate(glm::mat4(1.0f), localPos);
+        b.InverseBindMatrix = glm::mat4(1.0f);
+        return b;
+    }
+
+    std::shared_ptr<Skeleton> BuildTestRig() {
+        auto rig = std::make_shared<Skeleton>("M58TestRig");
+        const int root = rig->AddBone(MakeBone("Root", -1, { 0.0f, 0.0f, 0.0f }));
+        const int pelvis = rig->AddBone(MakeBone("Pelvis", root, { 0.0f, 1.0f, 0.0f }));
+        const int spine = rig->AddBone(MakeBone("Spine", pelvis, { 0.0f, 0.35f, 0.0f }));
+        rig->AddBone(MakeBone("Head", spine, { 0.0f, 0.45f, 0.0f }));
+
+        const size_t n = rig->GetBoneCount();
+        std::vector<glm::mat4> globals(n, glm::mat4(1.0f));
+        for (size_t i = 0; i < n; ++i) {
+            const auto* b = rig->GetBone(static_cast<int>(i));
+            globals[i] = (b->ParentID >= 0) ? (globals[static_cast<size_t>(b->ParentID)] * b->LocalTransform) : b->LocalTransform;
+            if (auto* mut = rig->GetBone(static_cast<int>(i))) {
+                mut->InverseBindMatrix = glm::inverse(globals[i]);
+            }
+        }
+        rig->RebuildDerivedData();
+        return rig;
+    }
+
+    void TestSkeletalPreviewViewportFoundation() {
+        auto rig = BuildTestRig();
+        std::vector<glm::mat4> bindGlobals;
+        rig->ComputeBindPoseGlobalTransforms(bindGlobals);
+
+        SkeletalPreviewViewport vp;
+        vp.SetSize(640, 480);
+        vp.SetSkeleton(rig);
+        vp.FocusBounds(bindGlobals);
+
+        // Camera state & reset
+        SkeletalPreviewCameraState camState;
+        camState.YawDeg = 75.0f;
+        camState.PitchDeg = 22.0f;
+        camState.Zoom = 1.5f;
+        camState.PanOffset = glm::vec3(0.2f, 0.1f, 0.0f);
+        vp.SetCameraState(camState);
+        Check(std::abs(vp.GetCameraState().YawDeg - 75.0f) < 1e-4f, "Camera yaw updated");
+        Check(std::abs(vp.GetCameraState().Zoom - 1.5f) < 1e-4f, "Camera zoom updated");
+
+        bool syncCalled = false;
+        vp.SetCameraSyncCallback([&](const SkeletalPreviewCameraState&) { syncCalled = true; });
+        (void)syncCalled;
+
+        vp.ResetCamera();
+        Check(std::abs(vp.GetCameraState().YawDeg - 35.0f) < 1e-4f, "Camera reset restores default yaw");
+
+        // Morph weight round-trip
+        vp.SetMorphWeight("Blink_L", 0.75f);
+        Check(vp.GetMorphWeights().count("Blink_L") == 1u &&
+              std::abs(vp.GetMorphWeights().at("Blink_L") - 0.75f) < 1e-4f, "Morph weight stored");
+        vp.SetMorphWeight("Blink_L", 0.0f);
+        Check(vp.GetMorphWeights().empty(), "Zero morph weight cleared");
+        vp.SetMorphWeight("Smile", 0.5f);
+        vp.ClearMorphWeights();
+        Check(vp.GetMorphWeights().empty(), "ClearMorphWeights empties map");
+
+        // Socket preview world transform
+        SkeletalSocketPreviewDesc sock;
+        sock.Enabled = true;
+        sock.BoneName = "Head";
+        sock.LocalPos = glm::vec3(0.0f, 0.2f, 0.0f);
+        sock.LocalScale = glm::vec3(1.0f);
+        vp.SetSocketPreview(sock);
+        glm::mat4 sockWorld(1.0f);
+        Check(vp.GetSocketWorldTransform(sockWorld, bindGlobals), "Socket world transform computed");
+        Check(std::abs(sockWorld[3].y - 2.0f) < 1e-3f, "Socket sits at Head Y (1.8) + offset (0.2) = 2.0");
+
+        // Bone projection & CPU picking
+        glm::vec2 headNorm(0.0f);
+        Check(vp.ProjectBoneToNormalized("Head", bindGlobals, headNorm), "ProjectBoneToNormalized(Head)");
+        const SkeletalBonePickResult pick = vp.PickBoneAtNormalized(headNorm.x, headNorm.y, bindGlobals, 18.0f);
+        Check(pick.Hit && pick.BoneName == "Head", "PickBoneAtNormalized hits Head at projected screen coordinate");
+
+        // FK bone pose overrides
+        AnimationPose basePose(rig->GetBoneCount());
+        basePose.InitFromSkeletonBindPose(*rig);
+        std::vector<glm::mat4> posedGlobals;
+        FKBoneOverride spineOv;
+        spineOv.RotationDelta = glm::angleAxis(glm::radians(45.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+        spineOv.HasRotation = true;
+        vp.SetFKBoneOverride("Spine", spineOv);
+        Check(vp.HasAnyFKBoneOverrides(), "HasAnyFKBoneOverrides true after Spine rotation");
+        Check(vp.ComputePosedGlobalsWithOverrides(basePose, posedGlobals), "ComputePosedGlobalsWithOverrides");
+        const int headIdx = rig->FindBoneIndex("Head");
+        const glm::vec3 bindHeadPos(bindGlobals[static_cast<size_t>(headIdx)][3]);
+        const glm::vec3 posedHeadPos(posedGlobals[static_cast<size_t>(headIdx)][3]);
+        Check(glm::length(posedHeadPos - bindHeadPos) > 0.1f, "Rotating Spine FK override moves Head world position");
+
+        vp.ResetBoneOverride("Spine");
+        Check(!vp.HasAnyFKBoneOverrides(), "ResetBoneOverride clears Spine");
+        vp.SetFKBoneOverride("Pelvis", spineOv);
+        vp.ResetAllBoneOverrides();
+        Check(!vp.HasAnyFKBoneOverrides(), "ResetAllBoneOverrides clears all overrides");
+
+        // Debug line provider hook
+        bool providerCalled = false;
+        vp.SetDebugLineProvider([&](std::vector<RenderDebugLine>&) { providerCalled = true; });
+        (void)providerCalled;
+        std::vector<RenderDebugLine> lines;
+        vp.ComputeDebugLines(lines, bindGlobals, "Head", "");
+        Check(!lines.empty(), "ComputeDebugLines emits floor grid / socket lines");
+
+        // Background release
+        vp.ReleaseResources();
+        Check(!vp.IsAllocated(), "ReleaseResources leaves viewport unallocated");
+    }
+
+    void TestStudioShellLifecyclesAndMontageRouting() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_test";
+        std::filesystem::create_directories(tempDir);
+
+        auto rig = BuildTestRig();
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m58";
+        skelDef.Name = "M58TestRig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "m58_rig.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save test skeleton");
+
+        // ControlRigStudioPanel shell lifecycle
+        RigGraphDefinition rgDef;
+        rgDef.SchemaVersion = kRigGraphSchemaVersion;
+        rgDef.Id = "rg_m58";
+        rgDef.Name = "M58ControlRig";
+        rgDef.SkeletonRef = skelPath.string();
+        rgDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        const auto rgPath = tempDir / "m58_ctrlrig.kiteasset";
+        Check(AnimationAssetCodec::SaveRigGraph(rgPath.string(), rgDef), "Save test RigGraph");
+
+        ControlRigStudioPanel crPanel;
+        Check(crPanel.OpenAsset(rgPath), "ControlRigStudioPanel::OpenAsset");
+        Check(crPanel.GetWorkspaceTitle() == "M58ControlRig", "ControlRig title matches asset name");
+        Check(crPanel.GetCurrentPath().has_value() && *crPanel.GetCurrentPath() == rgPath, "ControlRig path tracked");
+        Check(!crPanel.IsDirty(), "ControlRig clean after open");
+        const auto rgSaveAsPath = tempDir / "m58_ctrlrig_copy.kiteasset";
+        Check(crPanel.SaveDocumentAs(rgSaveAsPath), "ControlRig SaveDocumentAs");
+        Check(crPanel.DiscardChanges(), "ControlRig DiscardChanges");
+        crPanel.TickBackground();
+        Check(!crPanel.PreviewViewport().IsAllocated(), "ControlRig TickBackground keeps viewport unallocated");
+
+        // RetargetToolPanel shell lifecycle
+        AnimationRetargetProfileDefinition retDef;
+        retDef.Id = "ret_m58";
+        retDef.Name = "M58Retarget";
+        retDef.SourceSkeletonRef = skelPath.string();
+        retDef.TargetSkeletonRef = skelPath.string();
+        retDef.SourceRigSignature = skelDef.CompatibilitySignature;
+        retDef.TargetRigSignature = skelDef.CompatibilitySignature;
+        retDef.SourceRootBoneName = "Root";
+        retDef.TargetRootBoneName = "Root";
+        RetargetJointMapping rootMap;
+        rootMap.MappingId = "map_root";
+        rootMap.SourceBoneName = "Root";
+        rootMap.TargetBoneName = "Root";
+        rootMap.ChainRole = RetargetChainRole::Root;
+        rootMap.Required = true;
+        retDef.JointMappings.push_back(rootMap);
+        const auto retPath = tempDir / "m58_retarget.kiteasset";
+        Check(AnimationAssetCodec::SaveRetargetProfile(retPath.string(), retDef), "Save test RetargetProfile");
+
+        RetargetToolPanel retPanel;
+        Check(retPanel.OpenAsset(retPath), "RetargetToolPanel::OpenAsset");
+        Check(retPanel.GetWorkspaceTitle() == "M58Retarget", "Retarget title matches asset name");
+        Check(retPanel.GetStep() == RetargetWizardStep::SourceAndTarget, "Retarget opens at Step 1");
+        Check(retPanel.GetCurrentPath().has_value(), "Retarget path tracked");
+        Check(!retPanel.IsDirty(), "Retarget clean after open");
+        const auto retSaveAsPath = tempDir / "m58_retarget_copy.kiteasset";
+        Check(retPanel.SaveDocumentAs(retSaveAsPath), "Retarget SaveDocumentAs");
+        Check(retPanel.DiscardChanges(), "Retarget DiscardChanges");
+        retPanel.TickBackground();
+        Check(!retPanel.SourceViewport().IsAllocated() && !retPanel.TargetViewport().IsAllocated(),
+              "Retarget TickBackground releases both viewports");
+
+        // Montage HasOpenAssetPath fix check
+        AnimationMontageDefinition mntDef;
+        mntDef.Id = "mnt_m58";
+        mntDef.Name = "M58ComboMontage";
+        mntDef.SkeletonRef = skelPath.string();
+        mntDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        mntDef.SlotName = "DefaultSlot";
+        const auto mntPath = tempDir / "m58_montage.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimationMontage(mntPath.string(), mntDef), "Save test Montage");
+
+        AnimationStudioPanel animPanel;
+        Check(animPanel.OpenAsset(mntPath), "AnimationStudioPanel::OpenAsset(Montage)");
+        Check(animPanel.HasOpenAssetPath(mntPath), "HasOpenAssetPath returns true for open Montage");
+        Check(animPanel.HasOpenAssetPath(skelPath), "HasOpenAssetPath returns true for Montage skeleton");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
+} // namespace
+
+int main() {
+    std::cout << "[M58] Running KiteM58AnimationStudioSuiteTests...\n";
+    TestSkeletalPreviewViewportFoundation();
+    TestStudioShellLifecyclesAndMontageRouting();
+    if (g_Failures != 0) {
+        std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
+        return 1;
+    }
+    std::cout << "[M58] PASS\n";
+    return 0;
+}
