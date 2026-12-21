@@ -110,10 +110,13 @@ using namespace Kite::AnimationStudioInternal;
         if (m_Mode == mode) return;
         m_Mode = mode;
         if (m_Mode == AnimationStudioMode::Controller) {
-            RecompileControllerForPreview();
+            if (m_HasExplicitControllerDoc) {
+                RecompileControllerForPreview();
+            }
         } else if (m_Mode == AnimationStudioMode::Clip) {
-            m_ClipPreviewRev = 0; // force re-sample clip into preview actor
-            UpdateClipPreviewPose(m_PreviewTimeSeconds);
+            if (m_HasExplicitClipDoc) {
+                UpdateClipPreviewPose(m_PreviewTimeSeconds);
+            }
         } else if (m_Mode == AnimationStudioMode::Rig) {
             ResetPreviewPose();
         }
@@ -121,6 +124,7 @@ using namespace Kite::AnimationStudioInternal;
 
     bool AnimationStudioPanel::PathsReferToSameFile(const std::filesystem::path& a, const std::filesystem::path& b) {
         if (a.empty() || b.empty()) return false;
+        if (a == b) return true;
         std::error_code ec;
         if (std::filesystem::equivalent(a, b, ec) && !ec) return true;
         auto ca = std::filesystem::weakly_canonical(a, ec);
@@ -233,6 +237,11 @@ using namespace Kite::AnimationStudioInternal;
         const std::filesystem::path resolvedSkelPath = ResolveRefToAbsolute(skeletonRef, ownerPath);
         if (resolvedSkelPath.empty()) return;
 
+        if (m_Skeleton && !m_SkeletonPath.empty() && PathsReferToSameFile(m_SkeletonPath, resolvedSkelPath)) {
+            if (!m_PreviewScene) m_PreviewSceneDirty = true;
+            return;
+        }
+
         SkeletonDefinition def;
         std::string err;
         if (!AnimationAssetCodec::LoadSkeleton(PathToUtf8(resolvedSkelPath), def, &err)) {
@@ -259,8 +268,7 @@ using namespace Kite::AnimationStudioInternal;
             m_HoveredBoneName.clear();
             m_RevealedBoneTrack.clear();
         }
-        DiscoverCompatiblePreviewMeshes();
-        DiscoverCompatibleClipPaths();
+        RefreshCompatibleAssets();
         if (m_PreviewMeshPath.empty() && !m_CompatibleMeshPaths.empty()) {
             m_PreviewMeshPath = m_CompatibleMeshPaths.front();
         }
@@ -278,78 +286,21 @@ using namespace Kite::AnimationStudioInternal;
         }
     }
 
-    namespace {
-        void ScanCompatibleAnimationAssets(const std::filesystem::path& skelPath,
-                                           const std::string& rigSig,
-                                           AssetKind kind,
-                                           std::vector<std::filesystem::path>& outPaths) {
-            outPaths.clear();
-            const std::filesystem::path assetRoot = FileSystem::GetAssetDirectory();
-            std::vector<std::filesystem::path> scanRoots;
-            if (!assetRoot.empty()) scanRoots.push_back(assetRoot);
-            if (!skelPath.empty()) {
-                const auto skelDir = skelPath.parent_path();
-                if (!skelDir.empty() && skelDir != assetRoot) scanRoots.push_back(skelDir);
-            }
-
-            std::error_code ec;
-            for (const auto& root : scanRoots) {
-                if (!std::filesystem::exists(root, ec)) continue;
-                for (const auto& entry : std::filesystem::recursive_directory_iterator(
-                         root, std::filesystem::directory_options::skip_permission_denied, ec)) {
-                    if (ec || !entry.is_regular_file(ec)) continue;
-                    if (entry.path().extension() != ".kiteasset") continue;
-                    if (AssetDSL::PeekAssetKindFromFile(PathToUtf8(entry.path())) != kind) continue;
-
-                    std::filesystem::path refSkelPath;
-                    std::string sig;
-                    if (kind == AssetKind::AnimationClip) {
-                        AnimationClipDefinition clipDef;
-                        if (!AnimationAssetCodec::LoadAnimationClip(PathToUtf8(entry.path()), clipDef)) continue;
-                        refSkelPath = ResolveRefToAbsolute(clipDef.SkeletonRef, PathToUtf8(entry.path()));
-                        sig = clipDef.CompatibilitySignature;
-                    } else if (kind == AssetKind::SkeletalMesh) {
-                        SkeletalMeshDefinition meshDef;
-                        if (!AnimationAssetCodec::LoadSkeletalMesh(PathToUtf8(entry.path()), meshDef)) continue;
-                        refSkelPath = ResolveRefToAbsolute(meshDef.SkeletonRef, PathToUtf8(entry.path()));
-                    } else if (kind == AssetKind::AnimationMontage) {
-                        AnimationMontageDefinition mntDef;
-                        if (!AnimationAssetCodec::LoadAnimationMontage(PathToUtf8(entry.path()), mntDef)) continue;
-                        refSkelPath = ResolveRefToAbsolute(mntDef.SkeletonRef, PathToUtf8(entry.path()));
-                        sig = mntDef.CompatibilitySignature;
-                    } else if (kind == AssetKind::AnimatorController) {
-                        AnimatorControllerDefinition ctrlDef;
-                        if (!AnimationAssetCodec::LoadAnimatorController(PathToUtf8(entry.path()), ctrlDef)) continue;
-                        refSkelPath = ResolveRefToAbsolute(ctrlDef.SkeletonRef, PathToUtf8(entry.path()));
-                        sig = ctrlDef.CompatibilitySignature;
-                    } else {
-                        continue;
-                    }
-
-                    const bool sigMatches = (kind != AssetKind::SkeletalMesh && !rigSig.empty() && !sig.empty() && sig == rigSig);
-                    const bool pathMatches = (!skelPath.empty() && !refSkelPath.empty() &&
-                                              std::filesystem::weakly_canonical(refSkelPath, ec) == std::filesystem::weakly_canonical(skelPath, ec));
-                    if (sigMatches || pathMatches) {
-                        const bool dup = std::any_of(outPaths.begin(), outPaths.end(), [&](const auto& existing) {
-                            std::error_code de;
-                            return std::filesystem::weakly_canonical(existing, de) == std::filesystem::weakly_canonical(entry.path(), de);
-                        });
-                        if (!dup) outPaths.push_back(entry.path());
-                    }
-                }
-            }
-            std::sort(outPaths.begin(), outPaths.end());
-        }
+    void AnimationStudioPanel::RefreshCompatibleAssets() {
+        ScannedRigAssets scanned;
+        ScanCompatibleRigAssetsSinglePass(m_SkeletonPath, m_RigSignature, scanned, false);
+        m_CompatibleMeshPaths = std::move(scanned.Meshes);
+        m_CompatibleClipPaths = std::move(scanned.Clips);
+        m_CompatibleMontagePaths = std::move(scanned.Montages);
+        m_CompatibleControllerPaths = std::move(scanned.Controllers);
     }
 
     void AnimationStudioPanel::DiscoverCompatibleClipPaths() {
-        ScanCompatibleAnimationAssets(m_SkeletonPath, m_RigSignature, AssetKind::AnimationClip, m_CompatibleClipPaths);
-        ScanCompatibleAnimationAssets(m_SkeletonPath, m_RigSignature, AssetKind::AnimationMontage, m_CompatibleMontagePaths);
-        ScanCompatibleAnimationAssets(m_SkeletonPath, m_RigSignature, AssetKind::AnimatorController, m_CompatibleControllerPaths);
+        RefreshCompatibleAssets();
     }
 
     void AnimationStudioPanel::DiscoverCompatiblePreviewMeshes() {
-        ScanCompatibleAnimationAssets(m_SkeletonPath, m_RigSignature, AssetKind::SkeletalMesh, m_CompatibleMeshPaths);
+        RefreshCompatibleAssets();
     }
 
     bool AnimationStudioPanel::OpenAsset(const std::filesystem::path& path, std::string* outError) {
@@ -390,8 +341,7 @@ using namespace Kite::AnimationStudioInternal;
                 m_SkeletonDef = std::move(def);
                 m_Skeleton = std::move(skel);
                 m_RigSignature = m_SkeletonDef.CompatibilitySignature;
-                DiscoverCompatiblePreviewMeshes();
-                DiscoverCompatibleClipPaths();
+                RefreshCompatibleAssets();
                 m_PreviewMeshDef = {};
                 if (!m_CompatibleMeshPaths.empty()) {
                     m_PreviewMeshPath = m_CompatibleMeshPaths.front();

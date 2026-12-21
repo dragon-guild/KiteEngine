@@ -445,6 +445,137 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestFastAssetHeaderPeekAndNoRedundantReload() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_fast_peek_test";
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+        std::filesystem::create_directories(tempDir);
+
+        auto rig = std::make_shared<Skeleton>("M58PeekRig");
+        const int root = rig->AddBone(MakeBone("Root", -1, { 0.0f, 0.0f, 0.0f }));
+        rig->AddBone(MakeBone("Spine", root, { 0.0f, 0.5f, 0.0f }));
+        rig->RebuildDerivedData();
+
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m58_peek";
+        skelDef.Name = "M58PeekRig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "peek_skel.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save peek skeleton");
+
+        SkeletalMeshDefinition meshDef;
+        meshDef.Id = "mesh_m58_peek";
+        meshDef.Name = "M58PeekMesh";
+        meshDef.SkeletonRef = skelPath.string();
+        meshDef.GeometryRef = "peek.skelgeom";
+        const auto meshPath = tempDir / "peek_mesh.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeletalMesh(meshPath.string(), meshDef), "Save peek skeletal mesh");
+
+        AnimationClipDefinition clipDef;
+        clipDef.Id = "clip_m58_peek";
+        clipDef.Name = "M58PeekClip";
+        clipDef.SkeletonRef = skelPath.string();
+        clipDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        clipDef.Duration = 1.0f;
+        clipDef.FrameRate = 30.0f;
+        const auto clipPath = tempDir / "peek_clip.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimationClip(clipPath.string(), clipDef), "Save peek clip");
+
+        AnimationMontageDefinition mntDef;
+        mntDef.Id = "mnt_m58_peek";
+        mntDef.Name = "M58PeekMontage";
+        mntDef.SkeletonRef = skelPath.string();
+        mntDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        mntDef.ClipRef = clipPath.string();
+        mntDef.SlotName = "DefaultSlot";
+        const auto mntPath = tempDir / "peek_montage.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimationMontage(mntPath.string(), mntDef), "Save peek montage");
+
+        AnimatorControllerDefinition ctrlDef;
+        ctrlDef.Id = "ctrl_m58_peek";
+        ctrlDef.Name = "M58PeekCtrl";
+        ctrlDef.SkeletonRef = skelPath.string();
+        ctrlDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        StateDefinition idle;
+        idle.Id = "st_idle";
+        idle.Name = "Idle";
+        idle.NodeType = AnimationNodeType::Clip;
+        idle.MotionAssetRef = clipPath.string();
+        idle.Loop = true;
+        ctrlDef.EntryStateId = idle.Id;
+        ctrlDef.States.push_back(idle);
+        const auto ctrlPath = tempDir / "peek_ctrl.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimatorController(ctrlPath.string(), ctrlDef), "Save peek controller");
+
+        RigGraphDefinition rgDef;
+        rgDef.Id = "rg_m58_peek";
+        rgDef.Name = "M58PeekRigGraph";
+        rgDef.SkeletonRef = skelPath.string();
+        rgDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        const auto rgPath = tempDir / "peek_riggraph.kiteasset";
+        Check(AnimationAssetCodec::SaveRigGraph(rgPath.string(), rgDef), "Save peek rig graph");
+
+        // 1. Verify header peek matches full metadata for all 6 asset kinds
+        AnimationAssetHeaderInfo hdr;
+        Check(AnimationStudioPanel::PeekAnimationAssetHeader(skelPath, hdr) &&
+              hdr.Kind == AssetKind::Skeleton && hdr.Name == "M58PeekRig" &&
+              hdr.CompatibilitySignature == skelDef.CompatibilitySignature,
+              "PeekAnimationAssetHeader Skeleton");
+        Check(AnimationStudioPanel::PeekAnimationAssetHeader(meshPath, hdr) &&
+              hdr.Kind == AssetKind::SkeletalMesh && hdr.SkeletonRef == skelPath.string(),
+              "PeekAnimationAssetHeader SkeletalMesh");
+        Check(AnimationStudioPanel::PeekAnimationAssetHeader(clipPath, hdr) &&
+              hdr.Kind == AssetKind::AnimationClip && hdr.SkeletonRef == skelPath.string() &&
+              hdr.CompatibilitySignature == skelDef.CompatibilitySignature,
+              "PeekAnimationAssetHeader AnimationClip");
+        Check(AnimationStudioPanel::PeekAnimationAssetHeader(mntPath, hdr) &&
+              hdr.Kind == AssetKind::AnimationMontage && hdr.SkeletonRef == skelPath.string() &&
+              hdr.CompatibilitySignature == skelDef.CompatibilitySignature,
+              "PeekAnimationAssetHeader AnimationMontage (compatibilitySignature)");
+        Check(AnimationStudioPanel::PeekAnimationAssetHeader(ctrlPath, hdr) &&
+              hdr.Kind == AssetKind::AnimatorController && hdr.SkeletonRef == skelPath.string() &&
+              hdr.CompatibilitySignature == skelDef.CompatibilitySignature,
+              "PeekAnimationAssetHeader AnimatorController");
+        Check(AnimationStudioPanel::PeekAnimationAssetHeader(rgPath, hdr) &&
+              hdr.Kind == AssetKind::AnimationRigGraph && hdr.SkeletonRef == skelPath.string() &&
+              hdr.CompatibilitySignature == skelDef.CompatibilitySignature,
+              "PeekAnimationAssetHeader AnimationRigGraph");
+
+        // 2. Verify opening Clip/Controller on same skeleton reuses loaded Skeleton pointer without reload
+        AnimationStudioPanel panel;
+        Check(panel.OpenAsset(skelPath), "Open peek skeleton");
+        const Skeleton* initialSkelPtr = panel.GetSkeleton().get();
+        Check(initialSkelPtr != nullptr, "Initial skeleton loaded");
+        Check(panel.GetCompatibleClipPaths().size() == 1u, "Single-pass discovers exactly 1 clip (no dup)");
+        Check(panel.GetCompatibleMontagePaths().size() == 1u, "Single-pass discovers exactly 1 montage (no dup)");
+        Check(panel.GetCompatibleControllerPaths().size() == 1u, "Single-pass discovers exactly 1 controller (no dup)");
+        Check(panel.GetCompatibleMeshPaths().size() == 1u, "Single-pass discovers exactly 1 mesh (no dup)");
+
+        // 3. Mode switching without explicit docs does not create phantom docs or errors
+        panel.SetMode(AnimationStudioMode::Clip);
+        Check(!panel.HasExplicitClipDocument(), "SetMode(Clip) does not invent explicit Clip doc");
+        panel.SetMode(AnimationStudioMode::Controller);
+        Check(!panel.HasExplicitControllerDocument(), "SetMode(Controller) does not invent explicit Controller doc");
+        panel.SetMode(AnimationStudioMode::Rig);
+
+        // 4. Repeated cached PreviewClipInPlace stays in Rig mode without dirtying ClipDoc
+        std::string previewErr;
+        Check(panel.PreviewClipInPlace(clipPath, &previewErr), "First PreviewClipInPlace (cache fill)");
+        Check(panel.PreviewClipInPlace(clipPath, &previewErr), "Second PreviewClipInPlace (cache hit)");
+        Check(panel.GetMode() == AnimationStudioMode::Rig && !panel.HasExplicitClipDocument() && !panel.IsClipDirty(),
+              "PreviewClipInPlace stays clean in Rig mode");
+        panel.ClearInPlacePreview();
+
+        // 5. Open clip & controller on same skeleton keeps exact same Skeleton instance pointer
+        Check(panel.OpenAsset(clipPath), "Open peek clip");
+        Check(panel.GetSkeleton().get() == initialSkelPtr, "Opening same-rig Clip skips Skeleton reload");
+        Check(panel.OpenAsset(ctrlPath), "Open peek controller");
+        Check(panel.GetSkeleton().get() == initialSkelPtr, "Opening same-rig Controller skips Skeleton reload");
+
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main() {
@@ -453,6 +584,7 @@ int main() {
     TestStudioShellLifecyclesAndMontageRouting();
     TestControlRigStudioWizardsAndBake();
     TestRetargetToolWizardAndBatchBake();
+    TestFastAssetHeaderPeekAndNoRedundantReload();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

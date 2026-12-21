@@ -112,6 +112,13 @@ namespace Kite {
         Diagnostics = 3
     };
 
+    struct AnimationAssetHeaderInfo {
+        AssetKind Kind = AssetKind::Unknown;
+        std::string Name;
+        std::string SkeletonRef;
+        std::string CompatibilitySignature;
+    };
+
     struct ControllerLiveTelemetry {
         bool HasValidProgram = false;
         std::string ActiveStateName;
@@ -401,7 +408,8 @@ namespace Kite {
         const std::vector<std::filesystem::path>& GetCompatibleMeshPaths() const noexcept { return m_CompatibleMeshPaths; }
         const std::vector<std::filesystem::path>& GetCompatibleMontagePaths() const noexcept { return m_CompatibleMontagePaths; }
         const std::vector<std::filesystem::path>& GetCompatibleControllerPaths() const noexcept { return m_CompatibleControllerPaths; }
-        void RefreshCompatibleAssets() { DiscoverCompatiblePreviewMeshes(); DiscoverCompatibleClipPaths(); }
+        void RefreshCompatibleAssets();
+        static bool PeekAnimationAssetHeader(const std::filesystem::path& path, AnimationAssetHeaderInfo& outInfo);
 
         // In-place clip preview from Character Asset Browser (M58-B0.2)
         bool PreviewClipInPlace(const std::filesystem::path& clipPath, std::string* outError = nullptr);

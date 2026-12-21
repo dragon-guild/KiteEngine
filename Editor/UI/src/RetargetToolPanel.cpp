@@ -10,6 +10,7 @@ namespace {
 
     bool PathsEqualRT(const std::filesystem::path& a, const std::filesystem::path& b) {
         if (a.empty() || b.empty()) return false;
+        if (a == b) return true;
         std::error_code ec;
         if (std::filesystem::equivalent(a, b, ec) && !ec) return true;
         ec.clear();
@@ -17,55 +18,6 @@ namespace {
         std::error_code ec2;
         const auto cb = std::filesystem::weakly_canonical(b, ec2);
         return (!ec && !ec2 && ca == cb);
-    }
-
-    void ScanMatchingAssetsRT(const std::filesystem::path& skelPath,
-                              const std::string& rigSig,
-                              AssetKind targetKind,
-                              std::vector<std::filesystem::path>& outPaths) {
-        outPaths.clear();
-        std::vector<std::filesystem::path> roots;
-        if (!skelPath.empty() && skelPath.has_parent_path()) roots.push_back(skelPath.parent_path());
-        const std::filesystem::path assetsRoot = FileSystem::GetAssetDirectory();
-        if (!assetsRoot.empty() && std::filesystem::exists(assetsRoot)) {
-            const bool dup = std::any_of(roots.begin(), roots.end(), [&](const auto& r) { return PathsEqualRT(r, assetsRoot); });
-            if (!dup) roots.push_back(assetsRoot);
-        }
-
-        std::error_code ec;
-        for (const auto& root : roots) {
-            if (!std::filesystem::exists(root, ec)) continue;
-            for (std::filesystem::recursive_directory_iterator it(root, std::filesystem::directory_options::skip_permission_denied, ec), end;
-                 it != end && !ec; it.increment(ec)) {
-                if (!it->is_regular_file(ec) || it->path().extension() != ".kiteasset") continue;
-                const std::string pStr = PathToUtf8(it->path());
-                if (AssetDSL::PeekAssetKindFromFile(pStr) != targetKind) continue;
-
-                std::string skelRef;
-                std::string sig;
-                if (targetKind == AssetKind::SkeletalMesh) {
-                    SkeletalMeshDefinition d;
-                    if (!AnimationAssetCodec::LoadSkeletalMesh(pStr, d)) continue;
-                    skelRef = d.SkeletonRef;
-                } else if (targetKind == AssetKind::AnimationClip) {
-                    AnimationClipDefinition d;
-                    if (!AnimationAssetCodec::LoadAnimationClip(pStr, d)) continue;
-                    skelRef = d.SkeletonRef;
-                    sig = d.CompatibilitySignature;
-                } else {
-                    continue;
-                }
-
-                const std::filesystem::path refPath = skelRef.empty() ? std::filesystem::path{} : ResolveRefToAbsolute(skelRef, pStr);
-                const bool sigMatch = (targetKind != AssetKind::SkeletalMesh && !rigSig.empty() && !sig.empty() && sig == rigSig);
-                const bool pathMatch = (!skelPath.empty() && !refPath.empty() && PathsEqualRT(refPath, skelPath));
-                if (sigMatch || pathMatch) {
-                    const bool dup = std::any_of(outPaths.begin(), outPaths.end(), [&](const auto& ex) { return PathsEqualRT(ex, it->path()); });
-                    if (!dup) outPaths.push_back(it->path());
-                }
-            }
-        }
-        std::sort(outPaths.begin(), outPaths.end());
     }
 
 } // namespace
@@ -128,29 +80,17 @@ namespace {
     }
 
     void RetargetToolPanel::DiscoverAllSkeletonPaths() {
-        m_AllSkeletonPaths.clear();
-        const std::filesystem::path assetsRoot = FileSystem::GetAssetDirectory();
-        if (assetsRoot.empty()) return;
-        std::error_code ec;
-        if (!std::filesystem::exists(assetsRoot, ec)) return;
-        for (std::filesystem::recursive_directory_iterator it(assetsRoot, std::filesystem::directory_options::skip_permission_denied, ec), end;
-             it != end && !ec; it.increment(ec)) {
-            if (!it->is_regular_file(ec) || it->path().extension() != ".kiteasset") continue;
-            if (AssetDSL::PeekAssetKindFromFile(PathToUtf8(it->path())) == AssetKind::Skeleton) {
-                m_AllSkeletonPaths.push_back(it->path());
-            }
-        }
-        std::sort(m_AllSkeletonPaths.begin(), m_AllSkeletonPaths.end());
+        ScannedRigAssets scanned;
+        ScanCompatibleRigAssetsSinglePass({}, {}, scanned, false);
+        m_AllSkeletonPaths = std::move(scanned.AllSkeletons);
     }
 
     void RetargetToolPanel::RefreshCompatibleAssets() {
-        ScanMatchingAssetsRT(m_SourceSkeletonPath, m_SourceSkeletonDef.CompatibilitySignature,
-                             AssetKind::SkeletalMesh, m_CompatibleSourceMeshPaths);
-        ScanMatchingAssetsRT(m_SourceSkeletonPath, m_SourceSkeletonDef.CompatibilitySignature,
-                             AssetKind::AnimationClip, m_CompatibleSourceClipPaths);
-        ScanMatchingAssetsRT(m_TargetSkeletonPath, m_TargetSkeletonDef.CompatibilitySignature,
-                             AssetKind::SkeletalMesh, m_CompatibleTargetMeshPaths);
-        DiscoverAllSkeletonPaths();
+        ScanRetargetRigAssetsSinglePass(
+            m_SourceSkeletonPath, m_SourceSkeletonDef.CompatibilitySignature,
+            m_TargetSkeletonPath, m_TargetSkeletonDef.CompatibilitySignature,
+            m_AllSkeletonPaths, m_CompatibleSourceMeshPaths,
+            m_CompatibleSourceClipPaths, m_CompatibleTargetMeshPaths);
     }
 
     void RetargetToolPanel::NewProfile(const std::string& name) {
@@ -184,6 +124,34 @@ namespace {
             m_StatusIsError = true;
             return false;
         }
+        auto& sidePath = isSource ? m_SourceSkeletonPath : m_TargetSkeletonPath;
+        auto& sideDef  = isSource ? m_SourceSkeletonDef  : m_TargetSkeletonDef;
+        auto& sideSkel = isSource ? m_SourceSkeleton     : m_TargetSkeleton;
+        auto& sideVp   = isSource ? m_SourceViewport     : m_TargetViewport;
+        auto& sideMesh = isSource ? m_SourceMeshPath     : m_TargetMeshPath;
+        auto& sideMeshes = isSource ? m_CompatibleSourceMeshPaths : m_CompatibleTargetMeshPaths;
+
+        if (sideSkel && !sidePath.empty() && PathsEqualRT(sidePath, resolved)) {
+            if (updateDocument) {
+                const std::string resolvedRef = ToPreferredAssetRef(resolved);
+                m_Document.Modify(isSource ? "Set Source Skeleton" : "Set Target Skeleton", [&](AnimationRetargetProfileDefinition& prof) {
+                    auto& refField = isSource ? prof.SourceSkeletonRef : prof.TargetSkeletonRef;
+                    auto& sigField = isSource ? prof.SourceRigSignature : prof.TargetRigSignature;
+                    auto& rootField = isSource ? prof.SourceRootBoneName : prof.TargetRootBoneName;
+                    refField = resolvedRef;
+                    sigField = sideDef.CompatibilitySignature;
+                    if (!sideDef.Bones.empty() && (rootField.empty() || sideSkel->FindBoneIndex(rootField) < 0)) {
+                        rootField = sideDef.Bones.front().Name;
+                    }
+                    return true;
+                }, outError);
+            }
+            RefreshAfterUndoRedo();
+            m_StatusMessage = (isSource ? "Source Skeleton: " : "Target Skeleton: ") + sideDef.Name;
+            m_StatusIsError = false;
+            return true;
+        }
+
         SkeletonDefinition def;
         std::string err;
         if (!AnimationAssetCodec::LoadSkeleton(PathToUtf8(resolved), def, &err)) {
@@ -199,13 +167,6 @@ namespace {
             m_StatusIsError = true;
             return false;
         }
-
-        auto& sidePath = isSource ? m_SourceSkeletonPath : m_TargetSkeletonPath;
-        auto& sideDef  = isSource ? m_SourceSkeletonDef  : m_TargetSkeletonDef;
-        auto& sideSkel = isSource ? m_SourceSkeleton     : m_TargetSkeleton;
-        auto& sideVp   = isSource ? m_SourceViewport     : m_TargetViewport;
-        auto& sideMesh = isSource ? m_SourceMeshPath     : m_TargetMeshPath;
-        auto& sideMeshes = isSource ? m_CompatibleSourceMeshPaths : m_CompatibleTargetMeshPaths;
 
         const bool changed = !sideSkel || !PathsEqualRT(sidePath, resolved);
         sidePath = resolved;

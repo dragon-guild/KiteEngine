@@ -92,44 +92,31 @@ EditorLayer::WorkspaceTab* EditorLayer::FindWorkspaceTabByPath(WorkspaceTabKind 
 }
 
 EditorLayer::WorkspaceTab* EditorLayer::FindCompatibleAnimationTab(const std::filesystem::path& path) {
-    const std::string pathStr = Kite::PathToUtf8(path);
-    const auto kind = Kite::AssetDSL::PeekAssetKindFromFile(pathStr);
-    std::string skelRef;
-    std::string rigSig;
-    if (kind == Kite::AssetKind::Skeleton) {
-        Kite::SkeletonDefinition def;
-        if (Kite::AnimationAssetCodec::LoadSkeleton(pathStr, def)) {
-            for (auto& tab : m_WorkspaceTabs) {
-                if (tab.Kind == WorkspaceTabKind::Animation && tab.AnimationPanel &&
-                    tab.AnimationPanel->MatchesRigContext(path, def.CompatibilitySignature)) {
-                    return &tab;
-                }
+    Kite::AnimationAssetHeaderInfo hdr;
+    if (!Kite::AnimationStudioPanel::PeekAnimationAssetHeader(path, hdr)) {
+        return nullptr;
+    }
+    if (hdr.Kind == Kite::AssetKind::Skeleton) {
+        for (auto& tab : m_WorkspaceTabs) {
+            if (tab.Kind == WorkspaceTabKind::Animation && tab.AnimationPanel &&
+                tab.AnimationPanel->MatchesRigContext(path, hdr.CompatibilitySignature)) {
+                return &tab;
             }
         }
         return nullptr;
-    } else if (kind == Kite::AssetKind::SkeletalMesh) {
-        Kite::SkeletalMeshDefinition def;
-        if (Kite::AnimationAssetCodec::LoadSkeletalMesh(pathStr, def)) skelRef = def.SkeletonRef;
-    } else if (kind == Kite::AssetKind::AnimationClip) {
-        Kite::AnimationClipDefinition def;
-        if (Kite::AnimationAssetCodec::LoadAnimationClip(pathStr, def)) {
-            skelRef = def.SkeletonRef;
-            rigSig = def.CompatibilitySignature;
-        }
-    } else if (kind == Kite::AssetKind::AnimationMontage) {
-        Kite::AnimationMontageDefinition def;
-        if (Kite::AnimationAssetCodec::LoadAnimationMontage(pathStr, def)) {
-            skelRef = def.SkeletonRef;
-            rigSig = def.CompatibilitySignature;
-        }
-    } else if (kind == Kite::AssetKind::AnimatorController) {
-        Kite::AnimatorControllerDefinition def;
-        if (Kite::AnimationAssetCodec::LoadAnimatorController(pathStr, def)) {
-            skelRef = def.SkeletonRef;
-            rigSig = def.CompatibilitySignature;
-        }
     }
+    if (hdr.Kind != Kite::AssetKind::SkeletalMesh &&
+        hdr.Kind != Kite::AssetKind::AnimationClip &&
+        hdr.Kind != Kite::AssetKind::AnimationMontage &&
+        hdr.Kind != Kite::AssetKind::AnimatorController) {
+        return nullptr;
+    }
+    const std::string& skelRef = hdr.SkeletonRef;
+    const std::string& rigSig = (hdr.Kind == Kite::AssetKind::SkeletalMesh)
+        ? std::string{}
+        : hdr.CompatibilitySignature;
     if (skelRef.empty() && rigSig.empty()) return nullptr;
+    const std::string pathStr = Kite::PathToUtf8(path);
     const std::string resolvedSkel = skelRef.empty() ? std::string{} : Kite::ResolveAnimationReference(skelRef, pathStr);
     const std::filesystem::path skelPath = resolvedSkel.empty()
         ? (skelRef.empty() ? std::filesystem::path{} : Kite::FileSystem::ResolveAssetPath(Kite::PathFromUtf8(skelRef)))

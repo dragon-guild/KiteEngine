@@ -1,6 +1,9 @@
 #include "AnimationStudioInternal.hpp"
+#include <Kite/QuantizedAnimationClip.hpp>
 #include <algorithm>
 #include <cctype>
+#include <cstring>
+#include <unordered_set>
 
 namespace Kite {
 using namespace Kite::AnimationStudioInternal;
@@ -20,7 +23,422 @@ namespace {
         return name.find(filterLower) != std::string::npos;
     }
 
+    std::string_view TrimView(std::string_view sv) {
+        while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front()))) sv.remove_prefix(1);
+        while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back()))) sv.remove_suffix(1);
+        return sv;
+    }
+
+    std::string UnquoteDSLValue(std::string_view raw) {
+        raw = TrimView(raw);
+        if (raw.size() >= 2 && raw.front() == '"' && raw.back() == '"') {
+            std::string out;
+            out.reserve(raw.size() - 2);
+            for (size_t i = 1; i + 1 < raw.size(); ++i) {
+                if (raw[i] == '\\' && i + 2 < raw.size()) {
+                    const char next = raw[i + 1];
+                    if (next == '"' || next == '\\') {
+                        out.push_back(next);
+                        ++i;
+                        continue;
+                    }
+                }
+                out.push_back(raw[i]);
+            }
+            return out;
+        }
+        return std::string(raw);
+    }
+
+    bool IsSupportedAnimationHeaderKind(AssetKind kind) noexcept {
+        switch (kind) {
+            case AssetKind::Skeleton:
+            case AssetKind::SkeletalMesh:
+            case AssetKind::AnimationClip:
+            case AssetKind::AnimatorController:
+            case AssetKind::AnimationMontage:
+            case AssetKind::AnimationRigGraph:
+            case AssetKind::AnimationRetargetProfile:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // Parses only root-level DSL properties (brace depth == 1) and stops at the first child block.
+    // Returns false if the buffer ended while still inside root header before seeing any child block.
+    bool ParseAnimationHeaderText(std::string_view text, AnimationAssetHeaderInfo& outInfo, bool& outReachedChildOrEnd) {
+        outReachedChildOrEnd = false;
+        const AssetKind kind = AssetDSL::PeekAssetKind(text);
+        if (!IsSupportedAnimationHeaderKind(kind)) {
+            outReachedChildOrEnd = true;
+            return false;
+        }
+        outInfo.Kind = kind;
+
+        int braceDepth = 0;
+        bool enteredRoot = false;
+        bool inString = false;
+        bool escape = false;
+        bool inBlockComment = false;
+        std::string currentLine;
+        currentLine.reserve(128);
+
+        auto processLine = [&](std::string_view line) {
+            if (braceDepth != 1) return;
+            const size_t colon = line.find(':');
+            if (colon == std::string_view::npos) return;
+            const std::string_view key = TrimView(line.substr(0, colon));
+            const std::string val = UnquoteDSLValue(line.substr(colon + 1));
+            if (key == "name") {
+                outInfo.Name = val;
+            } else if (key == "skeletonRef") {
+                outInfo.SkeletonRef = val;
+            } else if (key == "signature" || key == "compatibilitySignature") {
+                outInfo.CompatibilitySignature = val;
+            }
+        };
+
+        for (size_t i = 0; i < text.size(); ++i) {
+            const char c = text[i];
+            const char next = (i + 1 < text.size()) ? text[i + 1] : '\0';
+
+            if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false;
+                    ++i;
+                }
+                continue;
+            }
+            if (!inString) {
+                if (c == '/' && next == '*') {
+                    inBlockComment = true;
+                    ++i;
+                    continue;
+                }
+                if (c == '#' || (c == '/' && next == '/')) {
+                    while (i < text.size() && text[i] != '\n' && text[i] != '\r') ++i;
+                    processLine(currentLine);
+                    currentLine.clear();
+                    continue;
+                }
+            }
+            if (c == '\r' || c == '\n') {
+                if (!inString) {
+                    processLine(currentLine);
+                    currentLine.clear();
+                }
+                continue;
+            }
+            if (escape) {
+                currentLine.push_back(c);
+                escape = false;
+                continue;
+            }
+            if (c == '\\' && inString) {
+                currentLine.push_back(c);
+                escape = true;
+                continue;
+            }
+            if (c == '"') {
+                inString = !inString;
+                currentLine.push_back(c);
+                continue;
+            }
+            if (!inString && c == '{') {
+                processLine(currentLine);
+                currentLine.clear();
+                ++braceDepth;
+                if (braceDepth == 1) {
+                    enteredRoot = true;
+                } else if (braceDepth > 1) {
+                    outReachedChildOrEnd = true;
+                    return true;
+                }
+                continue;
+            }
+            if (!inString && c == '}') {
+                processLine(currentLine);
+                currentLine.clear();
+                if (braceDepth > 0) --braceDepth;
+                if (enteredRoot && braceDepth == 0) {
+                    outReachedChildOrEnd = true;
+                    return true;
+                }
+                continue;
+            }
+            if (braceDepth == 1) {
+                currentLine.push_back(c);
+            }
+        }
+        if (!inString && braceDepth == 1 && !currentLine.empty()) {
+            processLine(currentLine);
+        }
+        return true;
+    }
+
+    std::string CanonicalKeyOnce(const std::filesystem::path& p) {
+        if (p.empty()) return {};
+        std::error_code ec;
+        const auto canon = std::filesystem::weakly_canonical(p, ec);
+        return NormalizePathKeyFast(ec ? p : canon);
+    }
+
+    bool IsPathEqualOrInsideRoot(const std::filesystem::path& candidateCanon,
+                                 const std::filesystem::path& rootCanon) {
+        if (candidateCanon.empty() || rootCanon.empty()) return false;
+        const std::string candKey = NormalizePathKeyFast(candidateCanon);
+        const std::string rootKey = NormalizePathKeyFast(rootCanon);
+        if (candKey == rootKey) return true;
+        std::error_code ec;
+        const auto rel = candidateCanon.lexically_relative(rootCanon);
+        if (rel.empty() || rel.is_absolute()) return false;
+        return *rel.begin() != "..";
+    }
+
+    std::vector<std::filesystem::path> BuildDeduplicatedScanRoots(const std::vector<std::filesystem::path>& extraDirs) {
+        std::vector<std::filesystem::path> roots;
+        std::vector<std::filesystem::path> canonRoots;
+        std::error_code ec;
+
+        auto tryAddRoot = [&](const std::filesystem::path& rawDir) {
+            if (rawDir.empty() || !std::filesystem::exists(rawDir, ec)) return;
+            ec.clear();
+            const auto canon = std::filesystem::weakly_canonical(rawDir, ec);
+            const std::filesystem::path resolved = ec ? rawDir.lexically_normal() : canon;
+            for (const auto& existingCanon : canonRoots) {
+                if (IsPathEqualOrInsideRoot(resolved, existingCanon)) return;
+            }
+            roots.push_back(rawDir);
+            canonRoots.push_back(resolved);
+        };
+
+        const std::filesystem::path assetsRoot = FileSystem::GetAssetDirectory();
+        if (!assetsRoot.empty()) {
+            tryAddRoot(assetsRoot);
+        }
+        for (const auto& dir : extraDirs) {
+            tryAddRoot(dir);
+        }
+        return roots;
+    }
+
+    bool MatchesSkeletonRefOrSig(const AnimationAssetHeaderInfo& hdr,
+                                 const std::string& assetPathStr,
+                                 const std::filesystem::path& skelPath,
+                                 const std::string& skelCanonKey,
+                                 const std::string& rigSig,
+                                 bool allowSigMatch) {
+        if (allowSigMatch && !rigSig.empty() && !hdr.CompatibilitySignature.empty() &&
+            hdr.CompatibilitySignature == rigSig) {
+            return true;
+        }
+        if (skelCanonKey.empty() || hdr.SkeletonRef.empty()) return false;
+        const std::filesystem::path refPath = ResolveRefToAbsolute(hdr.SkeletonRef, assetPathStr);
+        if (refPath.empty()) return false;
+        const std::string refKey = NormalizePathKeyFast(refPath);
+        if (refKey == skelCanonKey) return true;
+        if (refKey == NormalizePathKeyFast(skelPath)) return true;
+        return CanonicalKeyOnce(refPath) == skelCanonKey;
+    }
+
 } // namespace
+
+namespace AnimationStudioInternal {
+
+    std::string NormalizePathKeyFast(const std::filesystem::path& p) {
+        if (p.empty()) return {};
+        std::string s = p.lexically_normal().generic_string();
+        if (s.size() > 1 && s.back() == '/') {
+            // Preserve Windows drive root like "d:/"
+            if (!(s.size() == 3 && s[1] == ':')) {
+                s.pop_back();
+            }
+        }
+#ifdef _WIN32
+        std::transform(s.begin(), s.end(), s.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+#endif
+        return s;
+    }
+
+    void ScanCompatibleRigAssetsSinglePass(const std::filesystem::path& skelPath,
+                                           const std::string& rigSig,
+                                           ScannedRigAssets& outAssets,
+                                           bool matchAllWhenNoSkeleton) {
+        outAssets = {};
+        std::vector<std::filesystem::path> extraDirs;
+        if (!skelPath.empty() && skelPath.has_parent_path()) {
+            extraDirs.push_back(skelPath.parent_path());
+        }
+        const auto scanRoots = BuildDeduplicatedScanRoots(extraDirs);
+        const std::string skelCanonKey = CanonicalKeyOnce(skelPath);
+        std::unordered_set<std::string> visitedKeys;
+
+        std::error_code ec;
+        for (const auto& root : scanRoots) {
+            ec.clear();
+            for (std::filesystem::recursive_directory_iterator it(
+                     root, std::filesystem::directory_options::skip_permission_denied, ec), end;
+                 it != end && !ec; it.increment(ec)) {
+                std::error_code fe;
+                if (!it->is_regular_file(fe) || fe) continue;
+                const auto& p = it->path();
+                if (p.extension() != ".kiteasset") continue;
+                const std::string pKey = NormalizePathKeyFast(p);
+                if (!visitedKeys.insert(pKey).second) continue;
+
+                AnimationAssetHeaderInfo hdr;
+                if (!AnimationStudioPanel::PeekAnimationAssetHeader(p, hdr)) continue;
+                if (hdr.Kind == AssetKind::Skeleton) {
+                    outAssets.AllSkeletons.push_back(p);
+                    continue;
+                }
+
+                const bool allowAll = matchAllWhenNoSkeleton && skelPath.empty();
+                const std::string pStr = PathToUtf8(p);
+                const bool isMesh = (hdr.Kind == AssetKind::SkeletalMesh);
+                const bool matches = allowAll ||
+                    MatchesSkeletonRefOrSig(hdr, pStr, skelPath, skelCanonKey, rigSig, !isMesh);
+                if (!matches) continue;
+
+                switch (hdr.Kind) {
+                    case AssetKind::SkeletalMesh:       outAssets.Meshes.push_back(p); break;
+                    case AssetKind::AnimationClip:      outAssets.Clips.push_back(p); break;
+                    case AssetKind::AnimationMontage:   outAssets.Montages.push_back(p); break;
+                    case AssetKind::AnimatorController: outAssets.Controllers.push_back(p); break;
+                    case AssetKind::AnimationRigGraph:  outAssets.RigGraphs.push_back(p); break;
+                    default: break;
+                }
+            }
+        }
+
+        std::sort(outAssets.AllSkeletons.begin(), outAssets.AllSkeletons.end());
+        std::sort(outAssets.Meshes.begin(), outAssets.Meshes.end());
+        std::sort(outAssets.Clips.begin(), outAssets.Clips.end());
+        std::sort(outAssets.Montages.begin(), outAssets.Montages.end());
+        std::sort(outAssets.Controllers.begin(), outAssets.Controllers.end());
+        std::sort(outAssets.RigGraphs.begin(), outAssets.RigGraphs.end());
+    }
+
+    void ScanRetargetRigAssetsSinglePass(const std::filesystem::path& srcSkelPath,
+                                         const std::string& srcRigSig,
+                                         const std::filesystem::path& tgtSkelPath,
+                                         const std::string& tgtRigSig,
+                                         std::vector<std::filesystem::path>& outAllSkeletons,
+                                         std::vector<std::filesystem::path>& outSrcMeshes,
+                                         std::vector<std::filesystem::path>& outSrcClips,
+                                         std::vector<std::filesystem::path>& outTgtMeshes) {
+        outAllSkeletons.clear();
+        outSrcMeshes.clear();
+        outSrcClips.clear();
+        outTgtMeshes.clear();
+
+        std::vector<std::filesystem::path> extraDirs;
+        if (!srcSkelPath.empty() && srcSkelPath.has_parent_path()) extraDirs.push_back(srcSkelPath.parent_path());
+        if (!tgtSkelPath.empty() && tgtSkelPath.has_parent_path()) extraDirs.push_back(tgtSkelPath.parent_path());
+        const auto scanRoots = BuildDeduplicatedScanRoots(extraDirs);
+        const std::string srcCanonKey = CanonicalKeyOnce(srcSkelPath);
+        const std::string tgtCanonKey = CanonicalKeyOnce(tgtSkelPath);
+        std::unordered_set<std::string> visitedKeys;
+
+        std::error_code ec;
+        for (const auto& root : scanRoots) {
+            ec.clear();
+            for (std::filesystem::recursive_directory_iterator it(
+                     root, std::filesystem::directory_options::skip_permission_denied, ec), end;
+                 it != end && !ec; it.increment(ec)) {
+                std::error_code fe;
+                if (!it->is_regular_file(fe) || fe) continue;
+                const auto& p = it->path();
+                if (p.extension() != ".kiteasset") continue;
+                const std::string pKey = NormalizePathKeyFast(p);
+                if (!visitedKeys.insert(pKey).second) continue;
+
+                AnimationAssetHeaderInfo hdr;
+                if (!AnimationStudioPanel::PeekAnimationAssetHeader(p, hdr)) continue;
+                if (hdr.Kind == AssetKind::Skeleton) {
+                    outAllSkeletons.push_back(p);
+                    continue;
+                }
+                if (hdr.Kind != AssetKind::SkeletalMesh && hdr.Kind != AssetKind::AnimationClip) {
+                    continue;
+                }
+
+                const std::string pStr = PathToUtf8(p);
+                if (hdr.Kind == AssetKind::SkeletalMesh) {
+                    if (!srcCanonKey.empty() && MatchesSkeletonRefOrSig(hdr, pStr, srcSkelPath, srcCanonKey, srcRigSig, false)) {
+                        outSrcMeshes.push_back(p);
+                    }
+                    if (!tgtCanonKey.empty() && MatchesSkeletonRefOrSig(hdr, pStr, tgtSkelPath, tgtCanonKey, tgtRigSig, false)) {
+                        outTgtMeshes.push_back(p);
+                    }
+                } else if (hdr.Kind == AssetKind::AnimationClip) {
+                    if ((!srcCanonKey.empty() || !srcRigSig.empty()) &&
+                        MatchesSkeletonRefOrSig(hdr, pStr, srcSkelPath, srcCanonKey, srcRigSig, true)) {
+                        outSrcClips.push_back(p);
+                    }
+                }
+            }
+        }
+
+        std::sort(outAllSkeletons.begin(), outAllSkeletons.end());
+        std::sort(outSrcMeshes.begin(), outSrcMeshes.end());
+        std::sort(outSrcClips.begin(), outSrcClips.end());
+        std::sort(outTgtMeshes.begin(), outTgtMeshes.end());
+    }
+
+} // namespace AnimationStudioInternal
+
+    bool AnimationStudioPanel::PeekAnimationAssetHeader(const std::filesystem::path& path, AnimationAssetHeaderInfo& outInfo) {
+        outInfo = {};
+        if (path.empty()) return false;
+        const auto st = FileSystem::StatFile(path);
+        if (!st.Exists || st.Size == 0u) return false;
+
+        constexpr uint64_t kFirstPeekBytes = 4096ull;
+        constexpr uint64_t kRetryPeekBytes = 16384ull;
+        std::vector<uint8_t> head;
+        const uint64_t firstRead = std::min<uint64_t>(st.Size, kFirstPeekBytes);
+        if (!FileSystem::ReadFileRange(path, 0u, firstRead, head) || head.empty()) {
+            return false;
+        }
+
+        if (head.size() >= 4u && std::memcmp(head.data(), "KTDC", 4) == 0) {
+            outInfo.Kind = AssetKind::AnimationClip;
+            const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(path);
+            std::shared_ptr<QuantizedAnimationClip> quantized;
+            if (QuantizedAnimationClip::DeserializeFromKTDC(rawBytes, quantized) && quantized) {
+                outInfo.Name = quantized->GetName();
+                outInfo.CompatibilitySignature = quantized->GetCompatibilitySignature();
+            }
+            return true;
+        }
+
+        bool reachedEndOrChild = false;
+        std::string_view sv(reinterpret_cast<const char*>(head.data()), head.size());
+        if (!ParseAnimationHeaderText(sv, outInfo, reachedEndOrChild)) {
+            return false;
+        }
+        if (!reachedEndOrChild && st.Size > kFirstPeekBytes) {
+            const uint64_t retryRead = std::min<uint64_t>(st.Size, kRetryPeekBytes);
+            if (FileSystem::ReadFileRange(path, 0u, retryRead, head) && !head.empty()) {
+                outInfo = {};
+                sv = std::string_view(reinterpret_cast<const char*>(head.data()), head.size());
+                if (!ParseAnimationHeaderText(sv, outInfo, reachedEndOrChild)) {
+                    return false;
+                }
+            }
+        }
+        if (outInfo.Kind == AssetKind::Skeleton && outInfo.CompatibilitySignature.empty()) {
+            SkeletonDefinition skelDef;
+            if (AnimationAssetCodec::LoadSkeleton(PathToUtf8(path), skelDef)) {
+                outInfo.Name = skelDef.Name;
+                outInfo.CompatibilitySignature = skelDef.CompatibilitySignature;
+            }
+        }
+        return true;
+    }
 
     void AnimationStudioPanel::ClearInPlacePreview() {
         m_InPlacePreviewClipPath.clear();
@@ -38,38 +456,51 @@ namespace {
             return true;
         }
         const std::filesystem::path resolved = clipPath.is_absolute() ? clipPath : FileSystem::ResolveAssetPath(clipPath);
-        AnimationClipDefinition def;
-        std::string err;
-        if (!AnimationAssetCodec::LoadAnimationClip(PathToUtf8(resolved), def, &err)) {
-            if (outError) *outError = err;
-            m_StatusBanner = err.empty() ? "Failed loading clip for preview" : err;
-            m_StatusIsError = true;
-            return false;
-        }
+        const std::string resolvedStr = PathToUtf8(resolved);
         if (!m_Skeleton) {
-            LoadRigFromReference(def.SkeletonRef, PathToUtf8(resolved));
+            AnimationAssetHeaderInfo hdr;
+            if (!PeekAnimationAssetHeader(resolved, hdr)) {
+                const std::string err = "Failed reading clip header: " + resolvedStr;
+                if (outError) *outError = err;
+                m_StatusBanner = err;
+                m_StatusIsError = true;
+                return false;
+            }
+            LoadRigFromReference(hdr.SkeletonRef, resolvedStr);
         }
         if (!m_Skeleton) {
             if (outError) *outError = "No skeleton loaded for clip preview.";
             return false;
         }
-        auto runtimeClip = BuildRuntimeClipFromDef(def, m_Skeleton);
+        std::string err;
+        auto runtimeClip = LoadAnimationClipResource(resolvedStr, m_Skeleton, resolvedStr, &err);
         if (!runtimeClip) {
-            if (outError) *outError = "Failed building runtime clip for preview.";
+            if (outError) *outError = err.empty() ? "Failed loading clip for preview." : err;
+            m_StatusBanner = err.empty() ? "Failed loading clip for preview" : err;
+            m_StatusIsError = true;
             return false;
         }
+        AnimationClipDefinition defMeta;
+        defMeta.Name = runtimeClip->GetName().empty()
+            ? StripAssetExtension(PathToUtf8(resolved.filename()))
+            : runtimeClip->GetName();
+        defMeta.Duration = runtimeClip->GetDuration();
+        defMeta.FrameRate = runtimeClip->GetTicksPerSecond() > 0.0f ? runtimeClip->GetTicksPerSecond() : 30.0f;
+        defMeta.SkeletonRef = m_SkeletonPath.empty() ? std::string{} : ToPreferredAssetRef(m_SkeletonPath);
+        defMeta.CompatibilitySignature = m_RigSignature;
+
         std::shared_ptr<const CompiledControllerProgram> prog;
         std::shared_ptr<Animator> anim;
         BuildSingleClipPreviewProgramAndAnimator(
-            def, m_Skeleton, m_SkeletonDef, m_SkeletonPath, runtimeClip, m_Looping, prog, anim);
+            defMeta, m_Skeleton, m_SkeletonDef, m_SkeletonPath, runtimeClip, m_Looping, prog, anim);
         if (!anim) {
             if (outError) *outError = "Failed creating preview animator for clip.";
             return false;
         }
 
         m_InPlacePreviewClipPath = resolved;
-        m_InPlacePreviewClipName = def.Name.empty() ? StripAssetExtension(PathToUtf8(resolved.filename())) : def.Name;
-        m_InPlacePreviewClipDef = std::move(def);
+        m_InPlacePreviewClipName = defMeta.Name;
+        m_InPlacePreviewClipDef = std::move(defMeta);
         m_InPlacePreviewClipRuntime = std::move(runtimeClip);
         m_InPlacePreviewProgram = std::move(prog);
         m_InPlacePreviewAnimator = std::move(anim);
@@ -129,6 +560,16 @@ namespace {
             ImGui::Spacing();
             ImGui::TextWrapped("Open a Skeleton or SkeletalMesh to browse compatible assets.");
         } else {
+            // Precompute normalized comparison keys once per frame (zero filesystem syscalls per row).
+            const std::string activeMeshKey = NormalizePathKeyFast(m_PreviewMeshPath);
+            const std::string previewClipKey = NormalizePathKeyFast(m_InPlacePreviewClipPath);
+            const std::string editClipKey = (m_HasExplicitClipDoc && !m_ClipDoc.GetFilePath().empty())
+                ? NormalizePathKeyFast(PathFromUtf8(m_ClipDoc.GetFilePath())) : std::string{};
+            const std::string activeMontageKey = m_HasExplicitMontageDoc
+                ? NormalizePathKeyFast(m_MontagePath) : std::string{};
+            const std::string activeCtrlKey = (m_HasExplicitControllerDoc && !m_ControllerDoc.GetFilePath().empty())
+                ? NormalizePathKeyFast(PathFromUtf8(m_ControllerDoc.GetFilePath())) : std::string{};
+
             // --- Meshes ---
             if (ImGui::CollapsingHeader(("Meshes (" + std::to_string(m_CompatibleMeshPaths.size()) + ")").c_str(),
                                         ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -138,7 +579,7 @@ namespace {
                 for (const auto& p : m_CompatibleMeshPaths) {
                     if (!MatchesSearch(p, filterLower)) continue;
                     const std::string label = StripAssetExtension(PathToUtf8(p.filename()));
-                    const bool active = PathsReferToSameFile(p, m_PreviewMeshPath);
+                    const bool active = !activeMeshKey.empty() && NormalizePathKeyFast(p) == activeMeshKey;
                     if (ImGui::Selectable((std::string(KITE_ICON_BOX " ") + label + "##mesh_" + label).c_str(), active)) {
                         SetPreviewMeshPath(p);
                     }
@@ -162,9 +603,9 @@ namespace {
                     for (const auto& p : m_CompatibleClipPaths) {
                         if (!MatchesSearch(p, filterLower)) continue;
                         const std::string label = StripAssetExtension(PathToUtf8(p.filename()));
-                        const bool isPreviewed = PathsReferToSameFile(p, m_InPlacePreviewClipPath);
-                        const bool isEditing = m_HasExplicitClipDoc && !m_ClipDoc.GetFilePath().empty() &&
-                                               PathsReferToSameFile(p, PathFromUtf8(m_ClipDoc.GetFilePath()));
+                        const std::string pKey = NormalizePathKeyFast(p);
+                        const bool isPreviewed = !previewClipKey.empty() && pKey == previewClipKey;
+                        const bool isEditing = !editClipKey.empty() && pKey == editClipKey;
                         const std::string itemLbl = (isPreviewed ? (std::string(KITE_ICON_PLAY " ") + label) : (std::string(KITE_ICON_FILM " ") + label))
                                                     + "##clip_" + PathToUtf8(p);
                         if (ImGui::Selectable(itemLbl.c_str(), isEditing || isPreviewed, ImGuiSelectableFlags_AllowDoubleClick)) {
@@ -206,7 +647,7 @@ namespace {
                     for (const auto& p : m_CompatibleMontagePaths) {
                         if (!MatchesSearch(p, filterLower)) continue;
                         const std::string label = StripAssetExtension(PathToUtf8(p.filename()));
-                        const bool active = m_HasExplicitMontageDoc && PathsReferToSameFile(p, m_MontagePath);
+                        const bool active = !activeMontageKey.empty() && NormalizePathKeyFast(p) == activeMontageKey;
                         if (ImGui::Selectable((std::string(KITE_ICON_LIST " ") + label + "##mnt_" + PathToUtf8(p)).c_str(), active)) {
                             ClearInPlacePreview();
                             OpenAsset(p);
@@ -232,8 +673,7 @@ namespace {
                     for (const auto& p : m_CompatibleControllerPaths) {
                         if (!MatchesSearch(p, filterLower)) continue;
                         const std::string label = StripAssetExtension(PathToUtf8(p.filename()));
-                        const bool active = m_HasExplicitControllerDoc && !m_ControllerDoc.GetFilePath().empty() &&
-                                            PathsReferToSameFile(p, PathFromUtf8(m_ControllerDoc.GetFilePath()));
+                        const bool active = !activeCtrlKey.empty() && NormalizePathKeyFast(p) == activeCtrlKey;
                         if (ImGui::Selectable((std::string(KITE_ICON_ACTIVITY " ") + label + "##ctrl_" + PathToUtf8(p)).c_str(), active)) {
                             ClearInPlacePreview();
                             OpenAsset(p);

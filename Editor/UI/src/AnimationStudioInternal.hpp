@@ -146,5 +146,29 @@ namespace Kite::AnimationStudioInternal {
     void DrawStudioMetricPill(const char* label, const char* value, const ImVec4* accent = nullptr);
     void DrawMiniProgressBar(float fraction, float height, const ImVec4& fillColor);
     std::string StripAssetExtension(std::string_view filename);
+    std::string NormalizePathKeyFast(const std::filesystem::path& p);
+
+    struct ScannedRigAssets {
+        std::vector<std::filesystem::path> AllSkeletons;
+        std::vector<std::filesystem::path> Meshes;
+        std::vector<std::filesystem::path> Clips;
+        std::vector<std::filesystem::path> Montages;
+        std::vector<std::filesystem::path> Controllers;
+        std::vector<std::filesystem::path> RigGraphs;
+    };
+
+    void ScanCompatibleRigAssetsSinglePass(const std::filesystem::path& skelPath,
+                                           const std::string& rigSig,
+                                           ScannedRigAssets& outAssets,
+                                           bool matchAllWhenNoSkeleton = false);
+
+    void ScanRetargetRigAssetsSinglePass(const std::filesystem::path& srcSkelPath,
+                                         const std::string& srcRigSig,
+                                         const std::filesystem::path& tgtSkelPath,
+                                         const std::string& tgtRigSig,
+                                         std::vector<std::filesystem::path>& outAllSkeletons,
+                                         std::vector<std::filesystem::path>& outSrcMeshes,
+                                         std::vector<std::filesystem::path>& outSrcClips,
+                                         std::vector<std::filesystem::path>& outTgtMeshes);
 
 } // namespace Kite::AnimationStudioInternal

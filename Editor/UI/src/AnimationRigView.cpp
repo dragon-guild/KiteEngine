@@ -579,8 +579,9 @@ namespace {
             ImGui::SetNextItemWidth(comboW);
             const std::string comboDisplay = std::string(KITE_ICON_BOX " ") + curMeshLabel;
             if (ImGui::BeginCombo("##AnimPreviewMeshCombo", comboDisplay.c_str())) {
+                const std::string activeMeshKey = NormalizePathKeyFast(m_PreviewMeshPath);
                 for (const auto& candidate : m_CompatibleMeshPaths) {
-                    const bool selected = PathsReferToSameFile(candidate, m_PreviewMeshPath);
+                    const bool selected = !activeMeshKey.empty() && NormalizePathKeyFast(candidate) == activeMeshKey;
                     const std::string itemName = StripAssetExtension(PathToUtf8(candidate.filename()));
                     if (ImGui::Selectable(itemName.c_str(), selected)) {
                         SetPreviewMeshPath(candidate);

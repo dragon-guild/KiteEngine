@@ -17,6 +17,7 @@ namespace {
 
     bool PathsEqualCR(const std::filesystem::path& a, const std::filesystem::path& b) {
         if (a.empty() || b.empty()) return false;
+        if (a == b) return true;
         std::error_code ec;
         if (std::filesystem::equivalent(a, b, ec) && !ec) return true;
         ec.clear();
@@ -24,66 +25,6 @@ namespace {
         std::error_code ec2;
         const auto cb = std::filesystem::weakly_canonical(b, ec2);
         return (!ec && !ec2 && ca == cb);
-    }
-
-    void ScanMatchingAssetsCR(const std::filesystem::path& skelPath,
-                              const std::string& rigSig,
-                              AssetKind targetKind,
-                              std::vector<std::filesystem::path>& outPaths) {
-        outPaths.clear();
-        std::vector<std::filesystem::path> roots;
-        if (!skelPath.empty() && skelPath.has_parent_path()) {
-            roots.push_back(skelPath.parent_path());
-        }
-        const std::filesystem::path assetsRoot = FileSystem::GetAssetDirectory();
-        if (!assetsRoot.empty() && std::filesystem::exists(assetsRoot)) {
-            const bool dup = std::any_of(roots.begin(), roots.end(),
-                                         [&](const auto& r) { return PathsEqualCR(r, assetsRoot); });
-            if (!dup) roots.push_back(assetsRoot);
-        }
-
-        std::error_code ec;
-        for (const auto& root : roots) {
-            if (!std::filesystem::exists(root, ec)) continue;
-            for (std::filesystem::recursive_directory_iterator it(root, std::filesystem::directory_options::skip_permission_denied, ec), end;
-                 it != end && !ec; it.increment(ec)) {
-                if (!it->is_regular_file(ec)) continue;
-                const auto& p = it->path();
-                if (p.extension() != ".kiteasset") continue;
-                const std::string pStr = PathToUtf8(p);
-                if (AssetDSL::PeekAssetKindFromFile(pStr) != targetKind) continue;
-
-                std::string skelRef;
-                std::string sig;
-                if (targetKind == AssetKind::SkeletalMesh) {
-                    SkeletalMeshDefinition d;
-                    if (!AnimationAssetCodec::LoadSkeletalMesh(pStr, d)) continue;
-                    skelRef = d.SkeletonRef;
-                } else if (targetKind == AssetKind::AnimationClip) {
-                    AnimationClipDefinition d;
-                    if (!AnimationAssetCodec::LoadAnimationClip(pStr, d)) continue;
-                    skelRef = d.SkeletonRef;
-                    sig = d.CompatibilitySignature;
-                } else if (targetKind == AssetKind::AnimationRigGraph) {
-                    RigGraphDefinition d;
-                    if (!AnimationAssetCodec::LoadRigGraph(pStr, d)) continue;
-                    skelRef = d.SkeletonRef;
-                    sig = d.CompatibilitySignature;
-                } else {
-                    continue;
-                }
-
-                const std::filesystem::path refPath = skelRef.empty() ? std::filesystem::path{} : ResolveRefToAbsolute(skelRef, pStr);
-                const bool sigMatch = (targetKind != AssetKind::SkeletalMesh && !rigSig.empty() && !sig.empty() && sig == rigSig);
-                const bool pathMatch = (!skelPath.empty() && !refPath.empty() && PathsEqualCR(refPath, skelPath));
-                if (skelPath.empty() || sigMatch || pathMatch) {
-                    const bool dup = std::any_of(outPaths.begin(), outPaths.end(),
-                                                 [&](const auto& ex) { return PathsEqualCR(ex, p); });
-                    if (!dup) outPaths.push_back(p);
-                }
-            }
-        }
-        std::sort(outPaths.begin(), outPaths.end());
     }
 
     std::string FindFirstBoneMatching(const Skeleton& skel, const std::vector<std::string_view>& candidates) {
@@ -142,32 +83,30 @@ namespace {
     }
 
     void ControlRigStudioPanel::DiscoverAllSkeletonPaths() {
-        m_AllSkeletonPaths.clear();
-        const std::filesystem::path assetsRoot = FileSystem::GetAssetDirectory();
-        if (assetsRoot.empty()) return;
-        std::error_code ec;
-        if (!std::filesystem::exists(assetsRoot, ec)) return;
-        for (std::filesystem::recursive_directory_iterator it(assetsRoot, std::filesystem::directory_options::skip_permission_denied, ec), end;
-             it != end && !ec; it.increment(ec)) {
-            if (!it->is_regular_file(ec)) continue;
-            if (it->path().extension() != ".kiteasset") continue;
-            if (AssetDSL::PeekAssetKindFromFile(PathToUtf8(it->path())) == AssetKind::Skeleton) {
-                m_AllSkeletonPaths.push_back(it->path());
-            }
-        }
-        std::sort(m_AllSkeletonPaths.begin(), m_AllSkeletonPaths.end());
+        ScannedRigAssets scanned;
+        ScanCompatibleRigAssetsSinglePass({}, {}, scanned, false);
+        m_AllSkeletonPaths = std::move(scanned.AllSkeletons);
     }
 
     void ControlRigStudioPanel::RefreshCompatibleAssets() {
-        ScanMatchingAssetsCR(m_SkeletonPath, m_RigSignature, AssetKind::SkeletalMesh, m_CompatibleMeshPaths);
-        ScanMatchingAssetsCR(m_SkeletonPath, m_RigSignature, AssetKind::AnimationClip, m_CompatibleClipPaths);
-        ScanMatchingAssetsCR(m_SkeletonPath, m_RigSignature, AssetKind::AnimationRigGraph, m_DiscoveredRigGraphPaths);
-        DiscoverAllSkeletonPaths();
+        ScannedRigAssets scanned;
+        ScanCompatibleRigAssetsSinglePass(m_SkeletonPath, m_RigSignature, scanned, true);
+        m_CompatibleMeshPaths = std::move(scanned.Meshes);
+        m_CompatibleClipPaths = std::move(scanned.Clips);
+        m_DiscoveredRigGraphPaths = std::move(scanned.RigGraphs);
+        m_AllSkeletonPaths = std::move(scanned.AllSkeletons);
     }
 
     bool ControlRigStudioPanel::SetTargetSkeletonPath(const std::filesystem::path& skelPath, std::string* outError) {
         if (outError) outError->clear();
         const std::filesystem::path resolved = skelPath.is_absolute() ? skelPath : FileSystem::ResolveAssetPath(skelPath);
+        if (m_Skeleton && !m_SkeletonPath.empty() && PathsEqualCR(m_SkeletonPath, resolved)) {
+            if (m_HasExplicitDocument) CompilePreviewRigGraph();
+            UpdatePreviewPose();
+            m_StatusMessage = "Target Skeleton: " + m_SkeletonDef.Name;
+            m_StatusIsError = false;
+            return true;
+        }
         SkeletonDefinition def;
         std::string err;
         if (!AnimationAssetCodec::LoadSkeleton(PathToUtf8(resolved), def, &err)) {
@@ -632,8 +571,9 @@ namespace {
                                                     : "<Select Skeleton>";
         ImGui::SetNextItemWidth(cardW);
         if (ImGui::BeginCombo("##CRTargetSkelCombo", curSkelLabel.c_str())) {
+            const std::string activeSkelKey = NormalizePathKeyFast(m_SkeletonPath);
             for (const auto& sp : m_AllSkeletonPaths) {
-                const bool sel = PathsEqualCR(sp, m_SkeletonPath);
+                const bool sel = !activeSkelKey.empty() && NormalizePathKeyFast(sp) == activeSkelKey;
                 if (ImGui::Selectable(PathToUtf8(sp.filename()).c_str(), sel)) {
                     SetTargetSkeletonPath(sp);
                 }
