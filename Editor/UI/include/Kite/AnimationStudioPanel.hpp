@@ -19,6 +19,7 @@
 #include <Kite/SceneRenderSettings.hpp>
 #include <Kite/SceneSerializer.hpp>
 #include <Kite/Skeleton.hpp>
+#include <Kite/StudioTransformGizmo.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <imgui.h>
 #include <cstdint>
@@ -429,6 +430,14 @@ namespace Kite {
         bool IsFKPoseGizmoEnabled() const noexcept { return m_StudioFKGizmoEnabled; }
         void SetFKGizmoOperation(int op) noexcept { m_StudioFKGizmoOp = (op == 0) ? 0 : 1; }
         int GetFKGizmoOperation() const noexcept { return m_StudioFKGizmoOp; }
+        void SetFKGizmoSpace(StudioGizmoSpace space) noexcept { m_StudioFKGizmoSpace = space; }
+        StudioGizmoSpace GetFKGizmoSpace() const noexcept { return m_StudioFKGizmoSpace; }
+        void SetFKSnapEnabled(bool enabled) noexcept { m_StudioFKSnapEnabled = enabled; }
+        bool IsFKSnapEnabled() const noexcept { return m_StudioFKSnapEnabled; }
+        void SetFKRotateSnapDegrees(float deg) noexcept { m_StudioFKRotateSnapDeg = std::clamp(deg, 1.0f, 90.0f); }
+        float GetFKRotateSnapDegrees() const noexcept { return m_StudioFKRotateSnapDeg; }
+        void SetFKTranslateSnapMeters(float step) noexcept { m_StudioFKTranslateSnapMeters = std::clamp(step, 0.001f, 5.0f); }
+        float GetFKTranslateSnapMeters() const noexcept { return m_StudioFKTranslateSnapMeters; }
         void SetFKAutoKey(bool enabled) noexcept { m_StudioFKAutoKey = enabled; }
         bool IsFKAutoKeyEnabled() const noexcept { return m_StudioFKAutoKey; }
 
@@ -486,6 +495,11 @@ namespace Kite {
                                       const ImVec2& imgMax,
                                       const PerspectiveCamera& cam,
                                       bool& inOutHudHovered);
+        void DrawStudioGizmoMiniHud(const ImVec2& imgMin,
+                                    const ImVec2& imgSize,
+                                    float leftPillRightX,
+                                    float rightPillLeftX,
+                                    bool& inOutHudHovered);
         void ApplyStudioFKBoneOverridesToActor();
         void ApplyStudioFKBoneOverridesFromBasePose();
         void RenderRigMorphPreviewSection();
@@ -739,6 +753,11 @@ namespace Kite {
         std::shared_ptr<Animator> m_StudioFKBindAnimator;
         bool m_StudioFKGizmoEnabled = true;
         int m_StudioFKGizmoOp = 1; // 0 = Translate, 1 = Rotate
+        StudioGizmoSpace m_StudioFKGizmoSpace = StudioGizmoSpace::Local;
+        bool m_StudioFKSnapEnabled = false;
+        float m_StudioFKRotateSnapDeg = 15.0f;
+        float m_StudioFKTranslateSnapMeters = 0.05f;
+        StudioGizmoState m_StudioFKGizmoState{};
         bool m_StudioFKAutoKey = false;
         bool m_StudioFKDragging = false;
         std::string m_StudioFKDragBone;

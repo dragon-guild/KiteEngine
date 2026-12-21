@@ -543,7 +543,8 @@ void EditorLayer::RenderSceneViewportWindow() {
     const glm::mat4& cameraView = m_CameraController->GetCamera().GetViewMatrix();
     const glm::mat4& cameraProj = m_CameraController->GetCamera().GetProjectionMatrixZO();
 
-    // 1. 3D Transform Gizmo Manipulation for Selected Entity (Active in Edit & Pause modes, suppressed in 2D mode, while piloting selected, or during active plugin viewport mode)
+    // 1. 3D Transform Gizmo Manipulation for Selected Entity (UE5-style StudioTransformGizmo; active in Edit & Pause modes)
+    bool drewSceneGizmo = false;
     if (m_SceneState != SceneState::Play && !Is2DViewMode() &&
         !m_ActivePluginToolCapturedViewport && !hasAnyActiveViewportMode) {
         auto selectedEntity = m_SceneHierarchyPanel.GetSelectedEntity();
@@ -551,27 +552,55 @@ void EditorLayer::RenderSceneViewportWindow() {
             selectedEntity = {};
         }
         if (selectedEntity && selectedEntity.HasComponent<Kite::TransformComponent>() && m_GizmoType != -1) {
+            drewSceneGizmo = true;
+            const std::uint64_t selUUID = static_cast<std::uint64_t>(selectedEntity.GetUUID());
+            if (m_SceneGizmoEntityUUID != selUUID) {
+                m_SceneTransformGizmoState = {};
+                m_SceneGizmoEntityUUID = selUUID;
+            }
+
             auto& tc = selectedEntity.GetComponent<Kite::TransformComponent>();
-            glm::mat4 worldTransform = m_Scene->GetWorldTransform(selectedEntity);
-            glm::mat4 transform = worldTransform;
+            const glm::mat4 worldTransform = m_Scene->GetWorldTransform(selectedEntity);
+            const glm::vec3 worldPos(worldTransform[3]);
+            const float wsx = std::max(1e-6f, glm::length(glm::vec3(worldTransform[0])));
+            const float wsy = std::max(1e-6f, glm::length(glm::vec3(worldTransform[1])));
+            const float wsz = std::max(1e-6f, glm::length(glm::vec3(worldTransform[2])));
+            glm::mat3 worldRotM(1.0f);
+            worldRotM[0] = glm::vec3(worldTransform[0]) / wsx;
+            worldRotM[1] = glm::vec3(worldTransform[1]) / wsy;
+            worldRotM[2] = glm::vec3(worldTransform[2]) / wsz;
+            const glm::quat worldRot = glm::normalize(glm::quat_cast(worldRotM));
 
-            ImGuizmo::MODE mode = m_GizmoModeLocal ? ImGuizmo::MODE::LOCAL : ImGuizmo::MODE::WORLD;
+            Kite::StudioGizmoParams gp;
             if (m_GizmoType == ImGuizmo::OPERATION::SCALE) {
-                mode = ImGuizmo::MODE::LOCAL;
+                gp.Operation = Kite::StudioGizmoOp::Scale;
+            } else if (m_GizmoType == ImGuizmo::OPERATION::ROTATE) {
+                gp.Operation = Kite::StudioGizmoOp::Rotate;
+            } else {
+                gp.Operation = Kite::StudioGizmoOp::Translate;
             }
+            gp.Space = (gp.Operation == Kite::StudioGizmoOp::Scale || m_GizmoModeLocal)
+                ? Kite::StudioGizmoSpace::Local
+                : Kite::StudioGizmoSpace::World;
+            gp.SnapEnabled = m_SnapEnabled;
+            gp.TranslateSnapStep = m_SnapTranslation;
+            gp.RotateSnapDegrees = m_SnapRotation;
+            gp.ScaleSnapStep = m_SnapScale;
+            gp.CurrentScale = tc.Scale;
+            gp.ScreenRadiusPx = 82.0f;
+            const bool altHeldNow = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftAlt) ||
+                                    Kite::Input::IsKeyPressed(Kite::KeyCode::RightAlt);
+            gp.AllowInput = m_ViewportHovered && !m_PlayUIConsumedMouse && !m_SunOrbitActive &&
+                            !ImGui::IsMouseDown(ImGuiMouseButton_Right) &&
+                            !ImGui::IsMouseDown(ImGuiMouseButton_Middle) && !altHeldNow;
 
-            float snapValues[3] = { 0.0f, 0.0f, 0.0f };
-            if (m_SnapEnabled) {
-                if (m_GizmoType == ImGuizmo::OPERATION::TRANSLATE) {
-                    snapValues[0] = snapValues[1] = snapValues[2] = m_SnapTranslation;
-                } else if (m_GizmoType == ImGuizmo::OPERATION::ROTATE) {
-                    snapValues[0] = snapValues[1] = snapValues[2] = m_SnapRotation;
-                } else if (m_GizmoType == ImGuizmo::OPERATION::SCALE) {
-                    snapValues[0] = snapValues[1] = snapValues[2] = m_SnapScale;
-                }
-            }
+            const ImVec2 imgMin = viewportMin;
+            const ImVec2 imgMax(viewportMin.x + viewportBounds.x, viewportMin.y + viewportBounds.y);
+            const Kite::StudioGizmoResult res = Kite::ManipulateStudioTransformGizmo(
+                ImGui::GetWindowDrawList(), imgMin, imgMax, m_CameraController->GetCamera(),
+                worldPos, worldRot, gp, m_SceneTransformGizmoState);
 
-            if (m_SceneState == SceneState::Edit && ImGuizmo::IsUsing() && !m_GizmoTransactionActive && selectedEntity) {
+            if (m_SceneState == SceneState::Edit && (res.Using || res.Changed) && !m_GizmoTransactionActive) {
                 m_SceneHistory.BeginEntityTransaction(
                     *m_Scene,
                     selectedEntity,
@@ -582,49 +611,41 @@ void EditorLayer::RenderSceneViewportWindow() {
                 m_GizmoTransactionActive = true;
             }
 
-            if (ImGuizmo::Manipulate(
-                    glm::value_ptr(cameraView),
-                    glm::value_ptr(cameraProj),
-                    static_cast<ImGuizmo::OPERATION>(m_GizmoType),
-                    mode,
-                    glm::value_ptr(transform),
-                    nullptr,
-                    m_SnapEnabled ? snapValues : nullptr
-                )) {
-                if (m_SceneState == SceneState::Edit && !m_GizmoTransactionActive && selectedEntity) {
-                    m_SceneHistory.BeginEntityTransaction(
-                        *m_Scene,
-                        selectedEntity,
-                        "Transform Gizmo",
-                        std::to_string(static_cast<Kite::u64>(selectedEntity.GetUUID())) + "|TransformComponent|Gizmo",
-                        m_PhysicsScene.get(),
-                        &m_SerializerContext);
-                    m_GizmoTransactionActive = true;
-                }
-                if (selectedEntity.HasComponent<Kite::HierarchyComponent>() &&
-                    selectedEntity.GetComponent<Kite::HierarchyComponent>().InheritTransform &&
-                    selectedEntity.GetComponent<Kite::HierarchyComponent>().Parent != entt::null &&
-                    m_Scene->GetRegistry().valid(selectedEntity.GetComponent<Kite::HierarchyComponent>().Parent)) {
-
-                    entt::entity parentID = selectedEntity.GetComponent<Kite::HierarchyComponent>().Parent;
-                    glm::mat4 parentWorld = m_Scene->GetWorldTransform(parentID);
-                    glm::mat4 localMat = glm::inverse(parentWorld) * transform;
-
-                    float translation[3], rotation[3], scale[3];
-                    ImGuizmo::DecomposeMatrixToComponents(glm::value_ptr(localMat), translation, rotation, scale);
-                    tc.Translation = glm::vec3(translation[0], translation[1], translation[2]);
-                    tc.Rotation = glm::quat(glm::radians(glm::vec3(rotation[0], rotation[1], rotation[2])));
-                    tc.Scale = glm::vec3(scale[0], scale[1], scale[2]);
+            if (res.Changed) {
+                if (gp.Operation == Kite::StudioGizmoOp::Scale) {
+                    tc.Scale = glm::max(glm::vec3(0.001f), res.NewScale);
                 } else {
-                    float translation[3], rotation[3], scale[3];
-                    ImGuizmo::DecomposeMatrixToComponents(glm::value_ptr(transform), translation, rotation, scale);
-                    tc.Translation = glm::vec3(translation[0], translation[1], translation[2]);
-                    tc.Rotation = glm::quat(glm::radians(glm::vec3(rotation[0], rotation[1], rotation[2])));
-                    tc.Scale = glm::vec3(scale[0], scale[1], scale[2]);
+                    const glm::mat3 newRotM = glm::mat3_cast(glm::normalize(res.NewWorldRot));
+                    glm::mat4 newWorldMat(1.0f);
+                    newWorldMat[0] = glm::vec4(newRotM[0] * wsx, 0.0f);
+                    newWorldMat[1] = glm::vec4(newRotM[1] * wsy, 0.0f);
+                    newWorldMat[2] = glm::vec4(newRotM[2] * wsz, 0.0f);
+                    newWorldMat[3] = glm::vec4(res.NewWorldPos, 1.0f);
+
+                    if (selectedEntity.HasComponent<Kite::HierarchyComponent>() &&
+                        selectedEntity.GetComponent<Kite::HierarchyComponent>().InheritTransform &&
+                        selectedEntity.GetComponent<Kite::HierarchyComponent>().Parent != entt::null &&
+                        m_Scene->GetRegistry().valid(selectedEntity.GetComponent<Kite::HierarchyComponent>().Parent)) {
+                        const entt::entity parentID = selectedEntity.GetComponent<Kite::HierarchyComponent>().Parent;
+                        const glm::mat4 parentWorld = m_Scene->GetWorldTransform(parentID);
+                        const glm::mat4 localMat = glm::inverse(parentWorld) * newWorldMat;
+                        tc.Translation = glm::vec3(localMat[3]);
+                        const float lsx = std::max(1e-6f, glm::length(glm::vec3(localMat[0])));
+                        const float lsy = std::max(1e-6f, glm::length(glm::vec3(localMat[1])));
+                        const float lsz = std::max(1e-6f, glm::length(glm::vec3(localMat[2])));
+                        glm::mat3 localRotM(1.0f);
+                        localRotM[0] = glm::vec3(localMat[0]) / lsx;
+                        localRotM[1] = glm::vec3(localMat[1]) / lsy;
+                        localRotM[2] = glm::vec3(localMat[2]) / lsz;
+                        tc.Rotation = glm::normalize(glm::quat_cast(localRotM));
+                    } else {
+                        tc.Translation = res.NewWorldPos;
+                        tc.Rotation = glm::normalize(res.NewWorldRot);
+                    }
                 }
 
                 selectedEntity.RecomputeWorldTransform();
-                if ((m_GizmoType == ImGuizmo::OPERATION::ROTATE || m_GizmoType == ImGuizmo::OPERATION::UNIVERSAL) &&
+                if (gp.Operation == Kite::StudioGizmoOp::Rotate &&
                     selectedEntity.HasComponent<Kite::DirectionalLightComponent>()) {
                     selectedEntity.GetComponent<Kite::DirectionalLightComponent>().DirectionMode =
                         Kite::SunDirectionMode::TransformRotation;
@@ -644,12 +665,22 @@ void EditorLayer::RenderSceneViewportWindow() {
                     }
                 }
             }
-            if (m_GizmoTransactionActive && (!ImGuizmo::IsUsing() || m_SceneState != SceneState::Edit)) {
+            if (m_GizmoTransactionActive && (!res.Using || m_SceneState != SceneState::Edit)) {
                 if (m_SceneHistory.CommitTransaction(*m_Scene, m_PhysicsScene.get(), &m_SerializerContext, false)) {
                     UpdateWindowTitle();
                 }
                 m_GizmoTransactionActive = false;
             }
+        }
+    }
+    if (!drewSceneGizmo) {
+        m_SceneTransformGizmoState = {};
+        m_SceneGizmoEntityUUID = 0ull;
+        if (m_GizmoTransactionActive) {
+            if (m_SceneHistory.CommitTransaction(*m_Scene, m_PhysicsScene.get(), &m_SerializerContext, false)) {
+                UpdateWindowTitle();
+            }
+            m_GizmoTransactionActive = false;
         }
     }
 
@@ -860,9 +891,11 @@ void EditorLayer::RenderSceneViewportWindow() {
     const bool altOrbitHeld = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftAlt) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightAlt);
     if (!activeGameplayPlayView && m_ViewportHovered && !m_PlayUIConsumedMouse && !altOrbitHeld && !m_SunOrbitActive && !m_ActivePluginToolCapturedViewport && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         bool over2DGizmo = m_Viewport2DGizmo.IsOver() || m_Viewport2DGizmo.IsUsing();
+        const bool over3DGizmo = IsSceneTransformGizmoHovered() || ImGuizmo::IsOver();
+        const bool using3DGizmo = IsSceneTransformGizmoUsing() || ImGuizmo::IsUsing();
         KITE_INFO("[PICK] Left click detected in Viewport. Hovered=true, IsOverGizmo={}, IsUsingGizmo={}, Over2DGizmo={}, RMBPressed={}",
-            ImGuizmo::IsOver(), ImGuizmo::IsUsing(), over2DGizmo, Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight));
-        if (!ImGuizmo::IsOver() && !ImGuizmo::IsUsing() && !over2DGizmo && !Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight)) {
+            over3DGizmo, using3DGizmo, over2DGizmo, Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight));
+        if (!over3DGizmo && !using3DGizmo && !over2DGizmo && !Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight)) {
             ImVec2 mousePos = ImGui::GetMousePos();
             float mouseX = mousePos.x - viewportMin.x;
             float mouseY = mousePos.y - viewportMin.y;

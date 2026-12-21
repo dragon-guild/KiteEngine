@@ -611,6 +611,47 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestUE5StudioGizmoMathAndState() {
+        PerspectiveCamera cam(45.0f, 16.0f / 9.0f, 0.1f, 100.0f);
+        cam.SetViewMatrix(glm::lookAt(glm::vec3(0.0f, 1.0f, 4.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f)),
+                          glm::vec3(0.0f, 1.0f, 4.0f));
+        const ImVec2 imgMin(0.0f, 0.0f);
+        const ImVec2 imgMax(1280.0f, 720.0f);
+        glm::vec3 orig(0.0f), dirCenter(0.0f), dirLeft(0.0f), dirRight(0.0f);
+        Check(ComputeStudioGizmoRay(cam, imgMin, imgMax, ImVec2(640.0f, 360.0f), orig, dirCenter),
+              "ComputeStudioGizmoRay center succeeds");
+        Check(std::abs(glm::length(dirCenter) - 1.0f) < 1e-4f && dirCenter.z < -0.99f,
+              "Center ray is normalized -Z forward");
+        Check(ComputeStudioGizmoRay(cam, imgMin, imgMax, ImVec2(320.0f, 360.0f), orig, dirLeft) &&
+              ComputeStudioGizmoRay(cam, imgMin, imgMax, ImVec2(960.0f, 360.0f), orig, dirRight),
+              "Off-center rays succeed");
+        Check(std::abs(dirLeft.x + dirRight.x) < 1e-4f && std::abs(dirLeft.z - dirRight.z) < 1e-4f,
+              "Left and right rays are symmetric");
+
+        Check(std::abs(SnapStudioGizmoScalar(22.0f, 15.0f) - 15.0f) < 1e-4f, "Snap 22 deg -> 15");
+        Check(std::abs(SnapStudioGizmoScalar(23.0f, 15.0f) - 30.0f) < 1e-4f, "Snap 23 deg -> 30");
+        Check(std::abs(SnapStudioGizmoScalar(-23.0f, 15.0f) + 30.0f) < 1e-4f, "Snap -23 deg -> -30");
+        Check(std::abs(SnapStudioGizmoScalar(0.074f, 0.05f) - 0.05f) < 1e-4f, "Snap 0.074m -> 0.05m");
+        Check(std::abs(SnapStudioGizmoScalar(0.076f, 0.05f) - 0.10f) < 1e-4f, "Snap 0.076m -> 0.10m");
+        Check(std::abs(SnapStudioGizmoScalar(1.24f, 0.1f) - 1.2f) < 1e-4f, "Snap scale 1.24 -> 1.2");
+        Check(std::abs(SnapStudioGizmoScalar(1.26f, 0.1f) - 1.3f) < 1e-4f, "Snap scale 1.26 -> 1.3");
+        StudioGizmoParams defaultGp;
+        Check(glm::length(defaultGp.CurrentScale - glm::vec3(1.0f)) < 1e-5f, "StudioGizmoParams default CurrentScale is (1,1,1)");
+        StudioGizmoState defaultGs;
+        Check(glm::length(defaultGs.DragCurrentScaleFactor - glm::vec3(1.0f)) < 1e-5f, "StudioGizmoState default scale factor is (1,1,1)");
+
+        AnimationStudioPanel panel;
+        Check(panel.GetFKGizmoSpace() == StudioGizmoSpace::Local, "Default gizmo space is Local");
+        panel.SetFKGizmoSpace(StudioGizmoSpace::World);
+        Check(panel.GetFKGizmoSpace() == StudioGizmoSpace::World, "Gizmo space toggles to World");
+        panel.SetFKSnapEnabled(true);
+        panel.SetFKRotateSnapDegrees(500.0f);
+        panel.SetFKTranslateSnapMeters(-1.0f);
+        Check(panel.IsFKSnapEnabled(), "FK snap enables cleanly");
+        Check(std::abs(panel.GetFKRotateSnapDegrees() - 90.0f) < 1e-4f, "Rotate snap clamped to 90");
+        Check(std::abs(panel.GetFKTranslateSnapMeters() - 0.001f) < 1e-5f, "Translate snap clamped to 0.001");
+    }
+
 } // namespace
 
 int main() {
@@ -620,6 +661,7 @@ int main() {
     TestControlRigStudioWizardsAndBake();
     TestRetargetToolWizardAndBatchBake();
     TestFastAssetHeaderPeekAndNoRedundantReload();
+    TestUE5StudioGizmoMathAndState();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

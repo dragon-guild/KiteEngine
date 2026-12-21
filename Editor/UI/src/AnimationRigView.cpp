@@ -563,15 +563,15 @@ namespace {
 
         // --- Floating Top-Left HUD Pill: Preview Mesh Selector ---
         bool hudHovered = false;
-        DrawStudioFKBoneImGuizmo(dl, imgMin, imgMax, overlayCam, hudHovered);
         ImGui::SetCursorScreenPos(ImVec2(imgMin.x + 10.0f, imgMin.y + 10.0f));
+        const float comboW = std::clamp(imgSize.x - 190.0f, 82.0f, 175.0f);
+        const float leftPillRightX = imgMin.x + 10.0f + comboW + 12.0f;
         ImDrawListSplitter leftHudSplit;
         EditorWidgets::BeginFloatingHudPill(leftHudSplit, ImVec2(6.0f, 3.0f));
         {
             const std::string curMeshLabel = m_PreviewMeshPath.empty()
                 ? "No Mesh"
                 : StripAssetExtension(PathToUtf8(m_PreviewMeshPath.filename()));
-            const float comboW = std::clamp(imgSize.x - 190.0f, 82.0f, 175.0f);
             ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
             ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, EditorTheme::BgHover);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
@@ -598,6 +598,7 @@ namespace {
         // --- Floating Top-Right HUD Pill: Bones / Style / Display Popover / Focus ---
         const bool showStyleInline = (m_ShowBones && imgSize.x >= 420.0f);
         const float rightPillW = showStyleInline ? 168.0f : 98.0f;
+        const float rightPillLeftX = (imgSize.x >= 220.0f) ? (imgMax.x - rightPillW - 10.0f) : (imgMax.x - 10.0f);
         if (imgSize.x >= 220.0f) {
             ImGui::SetCursorScreenPos(ImVec2(imgMax.x - rightPillW - 10.0f, imgMin.y + 10.0f));
             ImDrawListSplitter rightHudSplit;
@@ -690,6 +691,9 @@ namespace {
             presetBtn("Top", 0.0f, 82.0f);
             ImGui::EndPopup();
         }
+
+        // --- Floating Gizmo Mini-HUD (Move/Rotate, Local/World, Snap, Reset) ---
+        DrawStudioGizmoMiniHud(imgMin, imgSize, leftPillRightX, rightPillLeftX, hudHovered);
 
         // --- Interactive 3D Orientation Gizmo (Bottom-Right) ---
         if (imgSize.x >= 260.0f && imgSize.y >= 180.0f) {
@@ -793,7 +797,10 @@ namespace {
             }
         }
 
-        // --- Viewport Orbit / Pan / Zoom / Bone Picking (blocked when hovering HUD pills) ---
+        // --- UE5-Style 3D FK Bone Gizmo (runs after HUD pills so pills always win input) ---
+        DrawStudioFKBoneImGuizmo(dl, imgMin, imgMax, overlayCam, hudHovered);
+
+        // --- Viewport Orbit / Pan / Zoom / Bone Picking (blocked when hovering HUD pills or gizmo) ---
         const ImGuiIO& io = ImGui::GetIO();
         m_CameraNavigating = false;
         if (viewportImageHovered && !hudHovered) {

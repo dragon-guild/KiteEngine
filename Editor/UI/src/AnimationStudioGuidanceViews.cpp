@@ -1,7 +1,7 @@
 #include "AnimationStudioInternal.hpp"
-#include <ImGuizmo.h>
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 
 namespace Kite {
 using namespace Kite::AnimationStudioInternal;
@@ -288,42 +288,40 @@ namespace {
             ? (actorWorld * globals[static_cast<size_t>(bone->ParentID)])
             : actorWorld;
 
-        // Pass a unit-scale orthonormal matrix to ImGuizmo so CM-scaled rigs (e.g. 0.01) do not lose precision.
+        // Pass a unit-scale orthonormal pose to StudioTransformGizmo so CM-scaled rigs (e.g. 0.01) stay crisp.
         const glm::mat4 worldMat = actorWorld * globals[static_cast<size_t>(boneIdx)];
         const glm::vec3 worldPos(worldMat[3]);
         const float wsx = std::max(1e-6f, glm::length(glm::vec3(worldMat[0])));
         const float wsy = std::max(1e-6f, glm::length(glm::vec3(worldMat[1])));
         const float wsz = std::max(1e-6f, glm::length(glm::vec3(worldMat[2])));
-        glm::mat3 worldRot(1.0f);
-        worldRot[0] = glm::vec3(worldMat[0]) / wsx;
-        worldRot[1] = glm::vec3(worldMat[1]) / wsy;
-        worldRot[2] = glm::vec3(worldMat[2]) / wsz;
-        glm::mat4 gizmoMat(worldRot);
-        gizmoMat[3] = glm::vec4(worldPos, 1.0f);
+        glm::mat3 worldRotM(1.0f);
+        worldRotM[0] = glm::vec3(worldMat[0]) / wsx;
+        worldRotM[1] = glm::vec3(worldMat[1]) / wsy;
+        worldRotM[2] = glm::vec3(worldMat[2]) / wsz;
+        const glm::quat worldRot = glm::normalize(glm::quat_cast(worldRotM));
 
-        const glm::mat4 view = cam.GetViewMatrix();
-        const glm::mat4 proj = cam.GetProjectionMatrix();
+        StudioGizmoParams gizmoParams;
+        gizmoParams.Operation = (m_StudioFKGizmoOp == 0) ? StudioGizmoOp::Translate : StudioGizmoOp::Rotate;
+        gizmoParams.Space = m_StudioFKGizmoSpace;
+        gizmoParams.SnapEnabled = m_StudioFKSnapEnabled;
+        gizmoParams.TranslateSnapStep = m_StudioFKTranslateSnapMeters;
+        gizmoParams.RotateSnapDegrees = m_StudioFKRotateSnapDeg;
+        gizmoParams.ScreenRadiusPx = 76.0f;
+        gizmoParams.AllowInput = !inOutHudHovered;
 
-        ImGuizmo::SetOrthographic(false);
-        ImGuizmo::SetDrawlist(dl);
-        ImGuizmo::SetRect(imgMin.x, imgMin.y,
-                          std::max(1.0f, imgMax.x - imgMin.x),
-                          std::max(1.0f, imgMax.y - imgMin.y));
-        const ImGuizmo::OPERATION op = (m_StudioFKGizmoOp == 0) ? ImGuizmo::TRANSLATE : ImGuizmo::ROTATE;
-        const bool changed = ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj),
-                                                  op, ImGuizmo::LOCAL, glm::value_ptr(gizmoMat));
-        const bool usingGizmo = ImGuizmo::IsUsing();
-        if (usingGizmo || ImGuizmo::IsOver()) {
+        const StudioGizmoResult res = ManipulateStudioTransformGizmo(
+            dl, imgMin, imgMax, cam, worldPos, worldRot, gizmoParams, m_StudioFKGizmoState);
+        if (res.Hovered || res.Using) {
             inOutHudHovered = true;
         }
 
-        if (changed) {
-            const glm::vec3 gx(gizmoMat[0]), gy(gizmoMat[1]), gz(gizmoMat[2]);
+        if (res.Changed) {
+            const glm::mat3 newRotM = glm::mat3_cast(glm::normalize(res.NewWorldRot));
             glm::mat4 newWorldMat(1.0f);
-            newWorldMat[0] = glm::vec4(glm::normalize(gx) * wsx, 0.0f);
-            newWorldMat[1] = glm::vec4(glm::normalize(gy) * wsy, 0.0f);
-            newWorldMat[2] = glm::vec4(glm::normalize(gz) * wsz, 0.0f);
-            newWorldMat[3] = gizmoMat[3];
+            newWorldMat[0] = glm::vec4(newRotM[0] * wsx, 0.0f);
+            newWorldMat[1] = glm::vec4(newRotM[1] * wsy, 0.0f);
+            newWorldMat[2] = glm::vec4(newRotM[2] * wsz, 0.0f);
+            newWorldMat[3] = glm::vec4(res.NewWorldPos, 1.0f);
 
             const glm::mat4 newLocalMat = glm::inverse(parentWorld) * newWorldMat;
             BoneTransform newLocal;
@@ -349,13 +347,119 @@ namespace {
             m_StudioFKDragging = true;
             m_StudioFKDragBone = m_SelectedBoneName;
             m_StudioFKLastLocal = newLocal;
-        } else if (m_StudioFKDragging && !usingGizmo) {
+        } else if (m_StudioFKDragging && !res.Using) {
             m_StudioFKDragging = false;
             if (m_Mode == AnimationStudioMode::Clip && m_StudioFKAutoKey && !m_StudioFKDragBone.empty()) {
                 KeySelectedBoneAtCurrentTime(true);
             }
             m_StudioFKDragBone.clear();
         }
+    }
+
+    void AnimationStudioPanel::DrawStudioGizmoMiniHud(const ImVec2& imgMin,
+                                                      const ImVec2& imgSize,
+                                                      float leftPillRightX,
+                                                      float rightPillLeftX,
+                                                      bool& inOutHudHovered) {
+        if (!m_Skeleton) return;
+        if (m_Mode != AnimationStudioMode::Rig &&
+            !(m_Mode == AnimationStudioMode::Clip && m_HasExplicitClipDoc)) {
+            return;
+        }
+        if (imgSize.x < 260.0f || imgSize.y < 140.0f) return;
+
+        const bool isMove = (m_StudioFKGizmoOp == 0);
+        const bool isLocal = (m_StudioFKGizmoSpace == StudioGizmoSpace::Local);
+        char snapStepBuf[24];
+        if (isMove) {
+            std::snprintf(snapStepBuf, sizeof(snapStepBuf), "%.2fm", m_StudioFKTranslateSnapMeters);
+        } else {
+            std::snprintf(snapStepBuf, sizeof(snapStepBuf), "%.0f deg", m_StudioFKRotateSnapDeg);
+        }
+
+        constexpr float kEstimatedPillW = 248.0f;
+        const bool fitsTopRow = (rightPillLeftX - leftPillRightX) >= (kEstimatedPillW + 16.0f);
+        const ImVec2 pillPos = fitsTopRow
+            ? ImVec2(leftPillRightX + 8.0f, imgMin.y + 10.0f)
+            : ImVec2(imgMin.x + 10.0f, imgMin.y + 44.0f);
+
+        ImGui::SetCursorScreenPos(pillPos);
+        ImDrawListSplitter miniSplit;
+        EditorWidgets::BeginFloatingHudPill(miniSplit, ImVec2(4.0f, 3.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 0.0f));
+
+        if (EditorWidgets::HudIconButton("##GizmoHudMove", KITE_ICON_MOVE, isMove,
+                                         "Move Bone (W)", {}, ImVec2(26.0f, 22.0f))) {
+            m_StudioFKGizmoOp = 0;
+        }
+        inOutHudHovered |= ImGui::IsItemHovered();
+
+        ImGui::SameLine();
+        if (EditorWidgets::HudIconButton("##GizmoHudRotate", KITE_ICON_ROTATE, !isMove,
+                                         "Rotate Bone (E)", {}, ImVec2(26.0f, 22.0f))) {
+            m_StudioFKGizmoOp = 1;
+        }
+        inOutHudHovered |= ImGui::IsItemHovered();
+
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3.0f);
+        EditorWidgets::ToolbarSeparator(16.0f);
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 3.0f);
+
+        const char* spaceLbl = isLocal ? (KITE_ICON_AXIS_3D " Local") : (KITE_ICON_GLOBE " World");
+        if (EditorWidgets::SegmentedTextButton("##GizmoHudSpace", nullptr, spaceLbl, false,
+                                               "Toggle Coordinate Space: Local / World (Q)", 64.0f, false, false)) {
+            m_StudioFKGizmoSpace = isLocal ? StudioGizmoSpace::World : StudioGizmoSpace::Local;
+        }
+        inOutHudHovered |= ImGui::IsItemHovered();
+
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3.0f);
+        EditorWidgets::ToolbarSeparator(16.0f);
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 3.0f);
+
+        if (EditorWidgets::HudIconButton("##GizmoHudSnap", KITE_ICON_MAGNET, m_StudioFKSnapEnabled,
+                                         "Toggle Transform Snap", {}, ImVec2(24.0f, 22.0f))) {
+            m_StudioFKSnapEnabled = !m_StudioFKSnapEnabled;
+        }
+        inOutHudHovered |= ImGui::IsItemHovered();
+
+        ImGui::SameLine();
+        if (EditorWidgets::SegmentedTextButton("##GizmoHudSnapStep", nullptr, snapStepBuf, m_StudioFKSnapEnabled,
+                                               isMove ? "Cycle Move Snap (0.01 / 0.05 / 0.10m)"
+                                                      : "Cycle Rotate Snap (5 / 15 / 45 deg)",
+                                               52.0f, false, false)) {
+            if (isMove) {
+                if (m_StudioFKTranslateSnapMeters < 0.03f) m_StudioFKTranslateSnapMeters = 0.05f;
+                else if (m_StudioFKTranslateSnapMeters < 0.08f) m_StudioFKTranslateSnapMeters = 0.10f;
+                else m_StudioFKTranslateSnapMeters = 0.01f;
+            } else {
+                if (m_StudioFKRotateSnapDeg < 10.0f) m_StudioFKRotateSnapDeg = 15.0f;
+                else if (m_StudioFKRotateSnapDeg < 30.0f) m_StudioFKRotateSnapDeg = 45.0f;
+                else m_StudioFKRotateSnapDeg = 5.0f;
+            }
+        }
+        inOutHudHovered |= ImGui::IsItemHovered();
+
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3.0f);
+        EditorWidgets::ToolbarSeparator(16.0f);
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 3.0f);
+
+        const bool hasOverrides = HasAnyStudioFKBoneOverrides();
+        ImGui::BeginDisabled(!hasOverrides);
+        if (EditorWidgets::HudIconButton("##GizmoHudReset", KITE_ICON_ROTATE_CCW, false,
+                                         "Reset All Test Pose Overrides", {}, ImVec2(24.0f, 22.0f))) {
+            ResetAllStudioBoneOverrides();
+        }
+        inOutHudHovered |= ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+        ImGui::EndDisabled();
+
+        ImGui::PopStyleVar();
+        EditorWidgets::EndFloatingHudPill(miniSplit, ImVec2(4.0f, 3.0f), 6.0f);
     }
 
     void AnimationStudioPanel::RenderAnimationsEmptyState(float width, float height) {

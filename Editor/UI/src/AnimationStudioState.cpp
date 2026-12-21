@@ -91,6 +91,7 @@ using namespace Kite::AnimationStudioInternal;
         m_StudioFKBoneOverrides.clear();
         m_StudioFKBindAnimator.reset();
         m_HasStudioFKBasePose = false;
+        m_StudioFKGizmoState = {};
     }
 
     void AnimationStudioPanel::Shutdown() {
@@ -233,6 +234,7 @@ using namespace Kite::AnimationStudioInternal;
         m_StudioFKBoneOverrides.clear();
         m_StudioFKBindAnimator.reset();
         m_HasStudioFKBasePose = false;
+        m_StudioFKGizmoState = {};
         m_Mode = AnimationStudioMode::Rig;
         m_PreviewSceneDirty = true;
         m_PreviewCameraReset = true;
@@ -275,6 +277,7 @@ using namespace Kite::AnimationStudioInternal;
             m_StudioFKBoneOverrides.clear();
             m_StudioFKBindAnimator.reset();
             m_HasStudioFKBasePose = false;
+            m_StudioFKGizmoState = {};
             m_RevealedBoneTrack.clear();
         }
         RefreshCompatibleAssets();

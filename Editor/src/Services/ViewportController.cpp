@@ -80,7 +80,7 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
     // Editor Free-Fly Camera (Active in Edit mode, Pause mode, Eject mode, or Play mode when scene has no CameraComponent)
     if (!materialWorkspaceActive && IsEditorFreeFlyActive()) {
         if ((m_ViewportHovered || m_ViewportFocused || m_CursorCaptured || IsCursorLocked()) && !ImGui::GetIO().WantTextInput) {
-            const bool isManipulatingGizmo = (m_SceneState == SceneState::Edit) && ImGuizmo::IsUsing();
+            const bool isManipulatingGizmo = (m_SceneState == SceneState::Edit) && (IsSceneTransformGizmoUsing() || ImGuizmo::IsUsing());
             if (!isManipulatingGizmo && !m_ActivePluginToolCapturedViewport && !m_SunOrbitActive) {
                 m_CameraController->OnUpdate(ts);
                 if (m_SceneState == SceneState::Edit && IsPilotingCamera()) {

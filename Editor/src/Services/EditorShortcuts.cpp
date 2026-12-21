@@ -228,7 +228,7 @@ void EditorLayer::HandleEditorShortcuts(Kite::Timestep ts) {
     }
 
     if (!materialWorkspaceActive && (m_ViewportHovered || m_ViewportFocused) &&
-        !ImGui::GetIO().WantTextInput && !ImGuizmo::IsUsing() && m_SceneState != SceneState::Play &&
+        !ImGui::GetIO().WantTextInput && !IsSceneTransformGizmoUsing() && !ImGuizmo::IsUsing() && m_SceneState != SceneState::Play &&
         !isCtrlDown && Kite::Input::IsKeyPressed(Kite::KeyCode::F)) {
         if (!m_FKeyWasPressed) {
             if (m_Scene && m_CameraController) {

@@ -27,6 +27,7 @@
 #include <Kite/SkeletalMeshImporter.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/StudioTransformGizmo.hpp>
 #include <Kite/RenderService.hpp>
 #include <Kite/RenderWorker.hpp>
 #include <Kite/ViewportDebugDrawSettings.hpp>
@@ -622,6 +623,12 @@ private:
     Kite::PluginRestart m_PluginRestart;
     Kite::DocumentGuard m_DocumentGuard;
     Kite::SceneTransactionHistory m_SceneHistory;
+    bool IsSceneTransformGizmoUsing() const noexcept { return m_SceneTransformGizmoState.Active != Kite::StudioGizmoHandle::None; }
+    bool IsSceneTransformGizmoHovered() const noexcept {
+        return m_SceneTransformGizmoState.Hovered != Kite::StudioGizmoHandle::None || IsSceneTransformGizmoUsing();
+    }
+    Kite::StudioGizmoState m_SceneTransformGizmoState{};
+    std::uint64_t m_SceneGizmoEntityUUID = 0ull;
     bool m_GizmoTransactionActive = false;
     bool m_SunOrbitActive = false;
     bool m_SunOrbitTransactionActive = false;

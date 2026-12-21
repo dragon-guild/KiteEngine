@@ -695,6 +695,12 @@ using namespace Kite::AnimationStudioInternal;
                        (m_Mode == AnimationStudioMode::Rig || m_Mode == AnimationStudioMode::Clip) &&
                        ImGui::IsKeyPressed(ImGuiKey_E)) {
                 m_StudioFKGizmoOp = 1;
+            } else if (!io.KeyCtrl && !io.KeyAlt &&
+                       (m_Mode == AnimationStudioMode::Rig || m_Mode == AnimationStudioMode::Clip) &&
+                       ImGui::IsKeyPressed(ImGuiKey_Q)) {
+                m_StudioFKGizmoSpace = (m_StudioFKGizmoSpace == StudioGizmoSpace::Local)
+                    ? StudioGizmoSpace::World
+                    : StudioGizmoSpace::Local;
             } else if (m_Mode == AnimationStudioMode::Clip) {
                 if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C)) {
                     CopySelectedKeys();
