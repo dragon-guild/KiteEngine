@@ -9,6 +9,10 @@ using namespace Kite::AnimationStudioInternal;
         m_RetargetDoc.NewProfile("NewRetargetProfile");
         NewMontageDocument("NewMontage");
         NewRigGraphDocument("NewRigGraph");
+        // Leave explicit document flags false so opening a Skeleton does not silently expose phantom empty docs.
+        m_HasExplicitClipDoc = false;
+        m_HasExplicitControllerDoc = false;
+        m_HasExplicitMontageDoc = false;
     }
 
     AnimationStudioPanel::~AnimationStudioPanel() {
@@ -17,14 +21,14 @@ using namespace Kite::AnimationStudioInternal;
 
     const char* AnimationStudioPanel::ModeLabel(AnimationStudioMode mode) noexcept {
         switch (mode) {
-            case AnimationStudioMode::Rig:        return "Rig";
-            case AnimationStudioMode::Clip:       return "Clip";
-            case AnimationStudioMode::Controller: return "Controller";
+            case AnimationStudioMode::Rig:        return "Skeleton";
+            case AnimationStudioMode::Clip:       return "Animations";
+            case AnimationStudioMode::Controller: return "Animator";
             case AnimationStudioMode::Retarget:   return "Retarget";
             case AnimationStudioMode::Montage:    return "Montage";
             case AnimationStudioMode::RigGraph:   return "RigGraph";
         }
-        return "Rig";
+        return "Skeleton";
     }
 
     std::optional<AnimationStudioMode> AnimationStudioPanel::ModeForAssetKind(AssetKind kind) noexcept {
@@ -208,6 +212,7 @@ using namespace Kite::AnimationStudioInternal;
             }
             m_ClipPreviewRev = 0;
             m_PreviewTimeSeconds = 0.0f;
+            m_HasExplicitClipDoc = true;
             m_Mode = AnimationStudioMode::Clip;
             m_PreviewSceneDirty = true;
         }
@@ -223,6 +228,7 @@ using namespace Kite::AnimationStudioInternal;
                 m_ControllerDoc.SetControllerProperties(name.empty() ? "NewController" : name, skelRef, m_RigSignature);
             }
             m_ControllerCompiledRev = 0;
+            m_HasExplicitControllerDoc = true;
             m_Mode = AnimationStudioMode::Controller;
             m_PreviewSceneDirty = true;
         }
@@ -266,6 +272,11 @@ using namespace Kite::AnimationStudioInternal;
         m_PreviewMeshPath.clear();
         m_CompatibleMeshPaths.clear();
         m_CompatibleClipPaths.clear();
+        m_CompatibleMontagePaths.clear();
+        m_CompatibleControllerPaths.clear();
+        m_HasExplicitClipDoc = false;
+        m_HasExplicitControllerDoc = false;
+        m_HasExplicitMontageDoc = false;
         m_SelectedBoneName.clear();
         m_HoveredBoneName.clear();
         m_RevealedBoneTrack.clear();
@@ -395,11 +406,21 @@ using namespace Kite::AnimationStudioInternal;
                         SkeletalMeshDefinition meshDef;
                         if (!AnimationAssetCodec::LoadSkeletalMesh(PathToUtf8(entry.path()), meshDef)) continue;
                         refSkelPath = ResolveRefToAbsolute(meshDef.SkeletonRef, PathToUtf8(entry.path()));
+                    } else if (kind == AssetKind::AnimationMontage) {
+                        AnimationMontageDefinition mntDef;
+                        if (!AnimationAssetCodec::LoadAnimationMontage(PathToUtf8(entry.path()), mntDef)) continue;
+                        refSkelPath = ResolveRefToAbsolute(mntDef.SkeletonRef, PathToUtf8(entry.path()));
+                        sig = mntDef.CompatibilitySignature;
+                    } else if (kind == AssetKind::AnimatorController) {
+                        AnimatorControllerDefinition ctrlDef;
+                        if (!AnimationAssetCodec::LoadAnimatorController(PathToUtf8(entry.path()), ctrlDef)) continue;
+                        refSkelPath = ResolveRefToAbsolute(ctrlDef.SkeletonRef, PathToUtf8(entry.path()));
+                        sig = ctrlDef.CompatibilitySignature;
                     } else {
                         continue;
                     }
 
-                    const bool sigMatches = (kind == AssetKind::AnimationClip && !rigSig.empty() && !sig.empty() && sig == rigSig);
+                    const bool sigMatches = (kind != AssetKind::SkeletalMesh && !rigSig.empty() && !sig.empty() && sig == rigSig);
                     const bool pathMatches = (!skelPath.empty() && !refSkelPath.empty() &&
                                               std::filesystem::weakly_canonical(refSkelPath, ec) == std::filesystem::weakly_canonical(skelPath, ec));
                     if (sigMatches || pathMatches) {
@@ -417,6 +438,8 @@ using namespace Kite::AnimationStudioInternal;
 
     void AnimationStudioPanel::DiscoverCompatibleClipPaths() {
         ScanCompatibleAnimationAssets(m_SkeletonPath, m_RigSignature, AssetKind::AnimationClip, m_CompatibleClipPaths);
+        ScanCompatibleAnimationAssets(m_SkeletonPath, m_RigSignature, AssetKind::AnimationMontage, m_CompatibleMontagePaths);
+        ScanCompatibleAnimationAssets(m_SkeletonPath, m_RigSignature, AssetKind::AnimatorController, m_CompatibleControllerPaths);
     }
 
     void AnimationStudioPanel::DiscoverCompatiblePreviewMeshes() {
@@ -564,6 +587,7 @@ using namespace Kite::AnimationStudioInternal;
                     return false;
                 }
                 m_ClipDoc = std::move(candidate);
+                m_HasExplicitClipDoc = true;
                 m_SelectedKeys.clear();
                 m_RevealedBoneTrack.clear();
                 m_ActiveCurveName = m_ClipDoc.GetDefinition().Curves.empty() ? std::string{} : m_ClipDoc.GetDefinition().Curves.front().Name;
@@ -589,6 +613,7 @@ using namespace Kite::AnimationStudioInternal;
                     return false;
                 }
                 m_ControllerDoc = std::move(candidate);
+                m_HasExplicitControllerDoc = true;
                 m_ControllerErrors.clear();
                 m_ControllerErrorNodeIds.clear();
                 m_PreviewRecentEvents.clear();
@@ -651,6 +676,7 @@ using namespace Kite::AnimationStudioInternal;
                 m_MontageDef = std::move(mDef);
                 m_MontagePath = resolved;
                 m_MontageDirty = false;
+                m_HasExplicitMontageDoc = true;
                 m_SelectedMontageSectionIdx = m_MontageDef.Sections.empty() ? -1 : 0;
                 m_SelectedNotifyStateIdx = m_MontageDef.NotifyStates.empty() ? -1 : 0;
                 m_SelectedWarpWindowIdx = m_MontageDef.MotionWarpWindows.empty() ? -1 : 0;

@@ -64,13 +64,38 @@ namespace {
             ? (m_SkeletonDef.Name.empty() ? StripAssetExtension(PathToUtf8(m_SkeletonPath.filename())) : m_SkeletonDef.Name)
             : "Animation Studio";
         std::string activeDocLabel;
+        const char* docKindPill = "No Rig";
+        bool hasEditableActiveDoc = false;
         switch (m_Mode) {
-            case AnimationStudioMode::Rig:        activeDocLabel = "Skeleton & Mesh"; break;
-            case AnimationStudioMode::Clip:       activeDocLabel = m_ClipDoc.GetDefinition().Name.empty() ? "Clip" : m_ClipDoc.GetDefinition().Name; break;
-            case AnimationStudioMode::Controller: activeDocLabel = m_ControllerDoc.GetDefinition().Name.empty() ? "Controller" : m_ControllerDoc.GetDefinition().Name; break;
-            case AnimationStudioMode::Retarget:   activeDocLabel = m_RetargetDoc.GetDefinition().Name.empty() ? "Retarget" : m_RetargetDoc.GetDefinition().Name; break;
-            case AnimationStudioMode::Montage:    activeDocLabel = m_MontageDef.Name.empty() ? "Montage" : m_MontageDef.Name; break;
-            case AnimationStudioMode::RigGraph:   activeDocLabel = m_RigGraphDoc.GetDefinition().Name.empty() ? "RigGraph" : m_RigGraphDoc.GetDefinition().Name; break;
+            case AnimationStudioMode::Rig:
+                activeDocLabel = "Skeleton & Mesh";
+                docKindPill = m_Skeleton ? "Read-Only" : "No Rig";
+                break;
+            case AnimationStudioMode::Clip:
+                activeDocLabel = m_HasExplicitClipDoc ? (m_ClipDoc.GetDefinition().Name.empty() ? "Clip" : m_ClipDoc.GetDefinition().Name) : "Select Animation";
+                docKindPill = m_HasExplicitClipDoc ? "Clip" : "No Asset";
+                hasEditableActiveDoc = m_HasExplicitClipDoc;
+                break;
+            case AnimationStudioMode::Montage:
+                activeDocLabel = m_HasExplicitMontageDoc ? (m_MontageDef.Name.empty() ? "Montage" : m_MontageDef.Name) : "Select Montage";
+                docKindPill = m_HasExplicitMontageDoc ? "Montage" : "No Asset";
+                hasEditableActiveDoc = m_HasExplicitMontageDoc;
+                break;
+            case AnimationStudioMode::Controller:
+                activeDocLabel = m_HasExplicitControllerDoc ? (m_ControllerDoc.GetDefinition().Name.empty() ? "Controller" : m_ControllerDoc.GetDefinition().Name) : "Select Controller";
+                docKindPill = m_HasExplicitControllerDoc ? "Controller" : "No Asset";
+                hasEditableActiveDoc = m_HasExplicitControllerDoc;
+                break;
+            case AnimationStudioMode::Retarget:
+                activeDocLabel = m_RetargetDoc.GetDefinition().Name.empty() ? "Retarget" : m_RetargetDoc.GetDefinition().Name;
+                docKindPill = "Retarget";
+                hasEditableActiveDoc = true;
+                break;
+            case AnimationStudioMode::RigGraph:
+                activeDocLabel = m_RigGraphDoc.GetDefinition().Name.empty() ? "RigGraph" : m_RigGraphDoc.GetDefinition().Name;
+                docKindPill = "RigGraph";
+                hasEditableActiveDoc = true;
+                break;
         }
         const float maxBreadcrumbW = std::clamp(toolbarWidth * 0.24f, 120.0f, 320.0f);
         const std::string rawBreadcrumb = m_Skeleton ? (rigTitle + "  /  " + activeDocLabel) : rigTitle;
@@ -87,13 +112,8 @@ namespace {
 
         float cursorX = 34.0f + titleSz.x + 10.0f;
         ImGui::SetCursorPos(ImVec2(cursorX, (toolbarHeight - 22.0f) * 0.5f));
-        if (m_Skeleton) {
-            char jBuf[32];
-            std::snprintf(jBuf, sizeof(jBuf), "%zu joints", m_Skeleton->GetBoneCount());
-            DrawStudioMetricPill(nullptr, jBuf, &EditorTheme::TextSecondary);
-        } else {
-            DrawStudioMetricPill(nullptr, "No Rig", &EditorTheme::TextMuted);
-        }
+        DrawStudioMetricPill(nullptr, docKindPill,
+                             hasEditableActiveDoc ? &EditorTheme::AccentPrimary : &EditorTheme::TextMuted);
         cursorX += ImGui::GetItemRectSize().x + 10.0f;
 
         ImGui::SetCursorPos(ImVec2(cursorX, (toolbarHeight - 18.0f) * 0.5f));
@@ -181,14 +201,15 @@ namespace {
         }
         cursorX += 34.0f;
 
-        // Save button (subtle Warm Amber outline when dirty)
+        // Save button (disabled cleanly when inspecting read-only Skeleton or empty mode)
         ImGui::SetCursorPos(ImVec2(cursorX, (toolbarHeight - 26.0f) * 0.5f));
-        if (activeDirty) {
+        ImGui::BeginDisabled(!hasEditableActiveDoc);
+        if (activeDirty && hasEditableActiveDoc) {
             ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::AccentPrimarySoft);
             ImGui::PushStyleColor(ImGuiCol_Border, EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.72f));
             ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::AccentPrimaryHover);
         }
-        const char* saveLabel = activeDirty ? (KITE_ICON_SAVE " Save*") : (KITE_ICON_SAVE " Save");
+        const char* saveLabel = (activeDirty && hasEditableActiveDoc) ? (KITE_ICON_SAVE " Save*") : (KITE_ICON_SAVE " Save");
         if (ImGui::Button(saveLabel, ImVec2(66.0f, 26.0f))) {
             const auto pathOpt = GetActiveDocumentPath();
             if (pathOpt.has_value() && !pathOpt->empty()) {
@@ -205,10 +226,12 @@ namespace {
                 }
             }
         }
-        if (activeDirty) ImGui::PopStyleColor(3);
+        if (activeDirty && hasEditableActiveDoc) ImGui::PopStyleColor(3);
+        ImGui::EndDisabled();
         cursorX += 70.0f;
 
         ImGui::SetCursorPos(ImVec2(cursorX, (toolbarHeight - 26.0f) * 0.5f));
+        ImGui::BeginDisabled(!hasEditableActiveDoc);
         if (ImGui::Button("Save As...", ImVec2(76.0f, 26.0f))) {
             const std::filesystem::path root = FileSystem::GetAssetDirectory();
             const std::string picked = FileDialogs::SaveFile("Animation Asset (*.kiteasset)\0*.kiteasset\0", PathToUtf8(root).c_str(), "kiteasset");
@@ -220,6 +243,7 @@ namespace {
                 else if (m_Mode == AnimationStudioMode::RigGraph) SaveRigGraphDocumentAs(PathFromUtf8(picked));
             }
         }
+        ImGui::EndDisabled();
         cursorX += 80.0f;
 
         if (dirtyDocCount > 1) {
@@ -233,15 +257,15 @@ namespace {
         ImGui::PopStyleColor(4);
         ImGui::PopStyleVar(3);
 
-        // --- Right Cluster: Segmented Mode Switcher in Recessed Well ---
-        struct ModeBtn { AnimationStudioMode Mode; const char* Text; float Width; bool Dirty; };
-        const std::array<ModeBtn, 6> modes = {{
-            { AnimationStudioMode::Rig,        "Rig",        50.0f, false },
-            { AnimationStudioMode::Clip,       "Clip",       52.0f, m_ClipDoc.IsDirty() },
-            { AnimationStudioMode::Controller, "Controller", 82.0f, m_ControllerDoc.IsDirty() },
-            { AnimationStudioMode::Retarget,   "Retarget",   70.0f, m_RetargetDoc.IsDirty() },
-            { AnimationStudioMode::Montage,    "Montage",    70.0f, m_MontageDirty },
-            { AnimationStudioMode::RigGraph,   "RigGraph",   74.0f, m_RigGraphDoc.IsDirty() }
+        // --- Right Cluster: Calm 3-Mode Segmented Switcher (Skeleton | Animations | Animator) ---
+        struct ModeBtn { AnimationStudioMode Mode; const char* Text; float Width; bool Dirty; bool Active; };
+        const std::array<ModeBtn, 3> modes = {{
+            { AnimationStudioMode::Rig,        "Skeleton",   76.0f, false,
+              m_Mode == AnimationStudioMode::Rig },
+            { AnimationStudioMode::Clip,       "Animations", 86.0f, m_ClipDoc.IsDirty() || m_MontageDirty,
+              m_Mode == AnimationStudioMode::Clip || m_Mode == AnimationStudioMode::Montage },
+            { AnimationStudioMode::Controller, "Animator",   76.0f, m_ControllerDoc.IsDirty(),
+              m_Mode == AnimationStudioMode::Controller }
         }};
         constexpr float kModeGap = 2.0f;
         constexpr float kTrackPad = 3.0f;
@@ -250,8 +274,8 @@ namespace {
             switcherInnerW += modes[i].Width + (i > 0 ? kModeGap : 0.0f);
         }
         const float switcherTotalW = switcherInnerW + kTrackPad * 2.0f;
-        const bool showTimelineToggle = (m_Mode == AnimationStudioMode::Clip);
-        const float shellTogglesW = showTimelineToggle ? 128.0f : 66.0f;
+        const bool showTimelineToggle = (m_Mode == AnimationStudioMode::Clip && m_HasExplicitClipDoc);
+        const float shellTogglesW = showTimelineToggle ? 182.0f : 120.0f;
         const float switcherX = std::max(cursorX + 10.0f, toolbarWidth - switcherTotalW - shellTogglesW - 14.0f);
 
         // Inline subtle status pill in leftover center space (never wraps or adds a 2nd row!)
@@ -282,7 +306,7 @@ namespace {
         float mx = switcherX + kTrackPad;
         const float my = (toolbarHeight - 22.0f) * 0.5f;
         for (size_t i = 0; i < modes.size(); ++i) {
-            const bool active = (m_Mode == modes[i].Mode);
+            const bool active = modes[i].Active;
             const ImVec2 bMin(toolbarPos.x + mx, toolbarPos.y + my);
             const ImVec2 bMax(bMin.x + modes[i].Width, bMin.y + 22.0f);
             ImGui::SetCursorPos(ImVec2(mx, my));
@@ -316,10 +340,19 @@ namespace {
             mx += modes[i].Width + kModeGap;
         }
 
-        // Far-right shell pane toggles (Inspector & Clip Timeline drawer)
+        // Far-right shell pane toggles (Shelf, Inspector & Clip Timeline drawer)
         float shellX = switcherX + switcherTotalW + 8.0f;
         const float shellY = (toolbarHeight - 24.0f) * 0.5f;
         if (shellX + shellTogglesW <= toolbarWidth - 2.0f) {
+            ImGui::SetCursorPos(ImVec2(shellX, shellY));
+            if (EditorWidgets::SegmentedTextButton(
+                    "##AnimToggleShelf", nullptr, "Shelf",
+                    m_ShowAssetShelf,
+                    m_ShowAssetShelf ? "Hide Character Asset Browser" : "Show Character Asset Browser",
+                    50.0f, false, false)) {
+                m_ShowAssetShelf = !m_ShowAssetShelf;
+            }
+            shellX += 54.0f;
             ImGui::SetCursorPos(ImVec2(shellX, shellY));
             if (EditorWidgets::SegmentedTextButton(
                     "##AnimToggleInspector", nullptr, "Inspector",

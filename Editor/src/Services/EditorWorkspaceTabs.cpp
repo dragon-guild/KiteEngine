@@ -240,6 +240,16 @@ EditorLayer::WorkspaceTab& EditorLayer::CreateAnimationStudioTab(bool activate) 
     tab.AnimationPanel->SetOnPublishedCallback([this](const std::filesystem::path&) {
         m_ContentBrowserPanel.RefreshThumbnails();
     });
+    tab.AnimationPanel->SetOnOpenControlRigCallback([this](const std::filesystem::path&) {
+        ActivateOrCreateWorkspaceTab(WorkspaceTabKind::ControlRig);
+    });
+    tab.AnimationPanel->SetOnOpenRetargetCallback([this](const std::filesystem::path& skelPath) {
+        ActivateOrCreateWorkspaceTab(WorkspaceTabKind::Retarget);
+        if (auto* active = FindWorkspaceTab(m_ActiveWorkspaceTabID);
+            active && active->Kind == WorkspaceTabKind::Retarget && active->RetargetPanel && !skelPath.empty()) {
+            active->RetargetPanel->SetTargetSkeletonPath(skelPath);
+        }
+    });
     tab.AnimationPanel->SetOpen(true);
 
     m_WorkspaceTabs.push_back(std::move(tab));

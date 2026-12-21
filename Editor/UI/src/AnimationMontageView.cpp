@@ -19,6 +19,7 @@ using namespace Kite::AnimationStudioInternal;
         }
         m_MontagePath.clear();
         m_MontageDirty = false;
+        m_HasExplicitMontageDoc = true;
         m_SelectedMontageSectionIdx = -1;
         m_SelectedNotifyStateIdx = -1;
         m_SelectedWarpWindowIdx = -1;

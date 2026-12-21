@@ -48,6 +48,12 @@ namespace Kite {
         RigGraph = 5
     };
 
+    enum class AnimationActiveDocKind : uint8_t {
+        None = 0,
+        Clip = 1,
+        Montage = 2
+    };
+
     enum class AnimationBoneDisplayStyle : uint8_t {
         Octahedral = 0,
         Stick = 1,
@@ -540,11 +546,29 @@ namespace Kite {
         const std::string& GetPreviewDiagnostic() const noexcept { return m_PreviewDiagnostic; }
         const std::string& GetStatusMessage() const noexcept { return m_StatusBanner; }
 
-        // Resizable Studio Layout & Shell Visibility (M56)
+        // Resizable Studio Layout & Shell Visibility (M56 / M58)
         void SetShowClipBottomDrawer(bool show) noexcept { m_ShowClipBottomDrawer = show; }
         bool IsClipBottomDrawerVisible() const noexcept { return m_ShowClipBottomDrawer; }
         void SetShowStudioInspectorPane(bool show) noexcept { m_ShowStudioInspectorPane = show; }
         bool IsStudioInspectorPaneVisible() const noexcept { return m_ShowStudioInspectorPane; }
+        void SetShowAssetShelf(bool show) noexcept { m_ShowAssetShelf = show; }
+        bool IsAssetShelfVisible() const noexcept { return m_ShowAssetShelf; }
+        void SetRigMainBonesOnly(bool mainOnly) noexcept { m_RigMainBonesOnly = mainOnly; }
+        bool IsRigMainBonesOnly() const noexcept { return m_RigMainBonesOnly; }
+
+        bool HasExplicitClipDocument() const noexcept { return m_HasExplicitClipDoc; }
+        bool HasExplicitControllerDocument() const noexcept { return m_HasExplicitControllerDoc; }
+        bool HasExplicitMontageDocument() const noexcept { return m_HasExplicitMontageDoc; }
+        AnimationActiveDocKind GetActiveAnimationDocKind() const noexcept {
+            if (m_Mode == AnimationStudioMode::Montage && m_HasExplicitMontageDoc) return AnimationActiveDocKind::Montage;
+            if (m_HasExplicitClipDoc) return AnimationActiveDocKind::Clip;
+            if (m_HasExplicitMontageDoc) return AnimationActiveDocKind::Montage;
+            return AnimationActiveDocKind::None;
+        }
+        const std::vector<std::filesystem::path>& GetCompatibleMeshPaths() const noexcept { return m_CompatibleMeshPaths; }
+        const std::vector<std::filesystem::path>& GetCompatibleMontagePaths() const noexcept { return m_CompatibleMontagePaths; }
+        const std::vector<std::filesystem::path>& GetCompatibleControllerPaths() const noexcept { return m_CompatibleControllerPaths; }
+        void RefreshCompatibleAssets() { DiscoverCompatiblePreviewMeshes(); DiscoverCompatibleClipPaths(); }
 
         // Clip Timeline Track View Filters & Pin/Mute/Lock/Isolate (M56)
         void SetTimelineShowBones(bool show) noexcept { m_TimelineShowBones = show; }
@@ -584,6 +608,8 @@ namespace Kite {
 
         void SetOnPublishedCallback(std::function<void(const std::filesystem::path&)> cb) { m_OnPublished = std::move(cb); }
         void SetOnOpenClipCallback(std::function<void(const std::filesystem::path&)> cb) { m_OnOpenClip = std::move(cb); }
+        void SetOnOpenControlRigCallback(std::function<void(const std::filesystem::path&)> cb) { m_OnOpenControlRig = std::move(cb); }
+        void SetOnOpenRetargetCallback(std::function<void(const std::filesystem::path&)> cb) { m_OnOpenRetarget = std::move(cb); }
 
     private:
         void RenderWorkspaceContents();
@@ -679,6 +705,8 @@ namespace Kite {
         std::filesystem::path m_PreviewMeshPath;
         std::vector<std::filesystem::path> m_CompatibleMeshPaths;
         std::vector<std::filesystem::path> m_CompatibleClipPaths;
+        std::vector<std::filesystem::path> m_CompatibleMontagePaths;
+        std::vector<std::filesystem::path> m_CompatibleControllerPaths;
         std::string m_SelectedBoneName;
         std::string m_HoveredBoneName;
         std::string m_RevealedBoneTrack;
@@ -912,6 +940,13 @@ namespace Kite {
         float m_CtrlPreviewHeightRatio = 0.60f;
         bool m_ShowClipBottomDrawer = true;
         bool m_ShowStudioInspectorPane = true;
+        bool m_ShowAssetShelf = true;
+        bool m_RigMainBonesOnly = true;
+        bool m_HasExplicitClipDoc = false;
+        bool m_HasExplicitControllerDoc = false;
+        bool m_HasExplicitMontageDoc = false;
+        float m_AssetShelfWidth = 220.0f;
+        char m_AssetShelfSearchBuf[128]{};
         bool m_TimelineShowBones = true;
         bool m_TimelineShowCurves = true;
         bool m_TimelineShowEvents = true;
@@ -928,6 +963,8 @@ namespace Kite {
 
         std::function<void(const std::filesystem::path&)> m_OnPublished;
         std::function<void(const std::filesystem::path&)> m_OnOpenClip;
+        std::function<void(const std::filesystem::path&)> m_OnOpenControlRig;
+        std::function<void(const std::filesystem::path&)> m_OnOpenRetarget;
     };
 
 }
