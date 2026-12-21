@@ -478,6 +478,9 @@ namespace Kite {
         bool GetTimelineShowMarkers() const noexcept { return m_TimelineShowMarkers; }
         void SetTimelineShowMotionWarp(bool show) noexcept { m_TimelineShowMotionWarp = show; }
         bool GetTimelineShowMotionWarp() const noexcept { return m_TimelineShowMotionWarp; }
+        void CollapseAllDopeBones();
+        void ExpandAllDopeBones();
+        size_t GetCollapsedDopeBoneCount() const noexcept { return m_CollapsedDopeBones.size(); }
 
         void ToggleTrackPinned(const std::string& trackName) {
             if (!m_PinnedTracks.insert(trackName).second) m_PinnedTracks.erase(trackName);

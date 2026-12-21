@@ -4,6 +4,17 @@
 namespace Kite {
 using namespace Kite::AnimationStudioInternal;
 
+    void AnimationStudioPanel::CollapseAllDopeBones() {
+        const auto& def = m_ClipDoc.GetDefinition();
+        for (const auto& ch : def.Channels) {
+            m_CollapsedDopeBones.insert(ch.BoneName);
+        }
+    }
+
+    void AnimationStudioPanel::ExpandAllDopeBones() {
+        m_CollapsedDopeBones.clear();
+    }
+
     void AnimationStudioPanel::CancelKeyDrag() {
         if (m_ClipDragActive) {
             m_SelectedKeys = m_ClipDragAnchorSelection;
@@ -450,7 +461,32 @@ using namespace Kite::AnimationStudioInternal;
             }
         }
 
-        // Draw rows & keyframes
+        // Draw rows & keyframes (with O(1) lookup maps, vertical/horizontal scroll culling, and dense-key decimation)
+        std::unordered_map<std::string_view, const AnimationChannel*> channelMap;
+        channelMap.reserve(def.Channels.size());
+        for (const auto& ch : def.Channels) {
+            channelMap.emplace(ch.BoneName, &ch);
+        }
+        std::unordered_map<std::string_view, const AnimationFloatCurve*> curveMap;
+        curveMap.reserve(def.Curves.size() * 2u);
+        for (const auto& cv : def.Curves) {
+            if (!cv.Name.empty()) curveMap.emplace(cv.Name, &cv);
+            if (!cv.Id.empty()) curveMap.emplace(cv.Id, &cv);
+        }
+
+        const ImVec2 scrollWinPos = ImGui::GetWindowPos();
+        const ImVec2 scrollWinSize = ImGui::GetWindowSize();
+        const float visMinY = scrollWinPos.y - rowH;
+        const float visMaxY = scrollWinPos.y + scrollWinSize.y + rowH;
+        const float visMinX = scrollWinPos.x + labelColW - 10.0f;
+        const float visMaxX = scrollWinPos.x + scrollWinSize.x + 10.0f;
+        const bool anyMouseLeftClick = (!m_ClipDragActive && ImGui::IsMouseClicked(ImGuiMouseButton_Left));
+        const bool hasSelectedKeys = !m_SelectedKeys.empty();
+        const ImU32 bgVoidOutline = EditorTheme::ToU32(EditorTheme::BgVoid, 0.94f);
+        const ImU32 bgVoidSummaryOutline = EditorTheme::ToU32(EditorTheme::BgVoid, 0.78f);
+        const ImU32 selKeyColor = EditorTheme::ToU32(EditorTheme::AccentPrimaryHover);
+        const ImU32 summaryColor = EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.72f);
+
         bool clickedAnyKey = false;
         const ImGuiIO& io = ImGui::GetIO();
         std::unordered_set<std::string> seenBoneHeaders;
@@ -467,6 +503,9 @@ using namespace Kite::AnimationStudioInternal;
                 ImGui::SetCursorScreenPos(ImVec2(origin.x, ry0));
                 ImGui::SetScrollHereY(0.35f);
                 m_ScrollToSelectedTrack = false;
+            }
+            if (ry1 < visMinY || ry0 > visMaxY) {
+                continue;
             }
 
             const ImU32 labelBg = isRevealed
@@ -578,23 +617,33 @@ using namespace Kite::AnimationStudioInternal;
                 }
             }
 
+            const bool rowClickedLeft = anyMouseLeftClick && (io.MousePos.y >= ry0 && io.MousePos.y < ry1);
+            float lastDrawnX = -1e9f;
             auto drawKeyAt = [&](size_t keyIdx, float t, ImU32 baseCol) {
                 const float kx = rulerMin.x + std::clamp(t / duration, 0.0f, 1.0f) * trackW;
-                const ClipKeyRef ref{ rows[r].Kind, rows[r].TrackName, keyIdx };
-                const bool sel = std::find(m_SelectedKeys.begin(), m_SelectedKeys.end(), ref) != m_SelectedKeys.end();
-                const float half = sel ? 5.2f : 4.2f;
-                ImU32 col = sel ? EditorTheme::ToU32(EditorTheme::AccentPrimaryHover) : baseCol;
-                if (isRowMuted) {
-                    const ImVec4 mutedV = ImGui::ColorConvertU32ToFloat4(col);
-                    col = EditorTheme::ToU32(EditorTheme::WithAlpha(mutedV, mutedV.w * 0.38f));
-                }
-                dl->AddQuadFilled(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), col);
-                dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), EditorTheme::ToU32(EditorTheme::BgVoid, 0.94f));
+                if (kx < visMinX || kx > visMaxX) return;
 
-                if (!m_ClipDragActive && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                const bool sel = hasSelectedKeys &&
+                    std::find(m_SelectedKeys.begin(), m_SelectedKeys.end(),
+                              ClipKeyRef{ rows[r].Kind, rows[r].TrackName, keyIdx }) != m_SelectedKeys.end();
+
+                if (sel || rowClickedLeft || std::abs(kx - lastDrawnX) >= 3.5f) {
+                    const float half = sel ? 5.2f : 4.2f;
+                    ImU32 col = sel ? selKeyColor : baseCol;
+                    if (isRowMuted) {
+                        const ImVec4 mutedV = ImGui::ColorConvertU32ToFloat4(col);
+                        col = EditorTheme::ToU32(EditorTheme::WithAlpha(mutedV, mutedV.w * 0.38f));
+                    }
+                    dl->AddQuadFilled(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), col);
+                    dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), bgVoidOutline);
+                    lastDrawnX = kx;
+                }
+
+                if (rowClickedLeft) {
                     const float dx = io.MousePos.x - kx;
                     const float dy = io.MousePos.y - cy;
                     if (dx * dx + dy * dy <= 49.0f) {
+                        const ClipKeyRef ref{ rows[r].Kind, rows[r].TrackName, keyIdx };
                         clickedAnyKey = true;
                         if (io.KeyShift && !m_SelectedKeys.empty()) {
                             float tPrev = t;
@@ -624,51 +673,60 @@ using namespace Kite::AnimationStudioInternal;
                         const auto& mw = def.MotionWarpWindows[i];
                         const float x0 = rulerMin.x + std::clamp(mw.StartTime / duration, 0.0f, 1.0f) * trackW;
                         const float x1 = std::max(x0 + 6.0f, rulerMin.x + std::clamp(mw.EndTime / duration, 0.0f, 1.0f) * trackW);
+                        if (x1 < visMinX || x0 > visMaxX) continue;
                         const ClipKeyRef ref{ ClipTrackKind::MotionWarp, "MotionWarp", i };
-                        const bool sel = std::find(m_SelectedKeys.begin(), m_SelectedKeys.end(), ref) != m_SelectedKeys.end();
+                        const bool sel = hasSelectedKeys && std::find(m_SelectedKeys.begin(), m_SelectedKeys.end(), ref) != m_SelectedKeys.end();
                         const ImU32 barCol = sel ? EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.88f) : EditorTheme::ToU32(EditorTheme::CompileCyan, 0.72f);
                         dl->AddRectFilled(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), barCol, 3.0f);
                         dl->AddRect(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), EditorTheme::ToU32(EditorTheme::BgVoid, 0.86f), 3.0f);
                         dl->AddText(smallFont, smallSz, ImVec2(x0 + 4.0f, ry0 + 4.0f), EditorTheme::ToU32(EditorTheme::BgVoid, 0.96f), mw.WindowName.c_str());
-                        if (!m_ClipDragActive && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-                            io.MousePos.x >= x0 && io.MousePos.x <= x1 &&
-                            io.MousePos.y >= ry0 && io.MousePos.y <= ry1) {
+                        if (rowClickedLeft && io.MousePos.x >= x0 && io.MousePos.x <= x1) {
                             clickedAnyKey = true;
                             SelectKey(ref, io.KeyCtrl);
                         }
                     }
                     break;
                 case ClipTrackKind::FloatCurve:
-                    if (const auto* c = FindConstCurve(def, rows[r].TrackName)) {
-                        for (size_t i = 0; i < c->Keys.size(); ++i) drawKeyAt(i, c->Keys[i].TimeStamp, EditorTheme::ToU32(EditorTheme::InfoBlue));
+                    if (const auto it = curveMap.find(rows[r].TrackName); it != curveMap.end()) {
+                        const auto* c = it->second;
+                        const ImU32 col = EditorTheme::ToU32(EditorTheme::InfoBlue);
+                        for (size_t i = 0; i < c->Keys.size(); ++i) drawKeyAt(i, c->Keys[i].TimeStamp, col);
                     }
                     break;
                 case ClipTrackKind::Position:
-                    if (const auto* ch = FindConstChannel(def, rows[r].TrackName)) {
+                    if (const auto it = channelMap.find(rows[r].TrackName); it != channelMap.end()) {
+                        const auto* ch = it->second;
                         if (isBoneCollapsed) {
+                            float lastSummaryX = -1e9f;
                             auto drawSummaryDiamond = [&](float t) {
                                 const float kx = rulerMin.x + std::clamp(t / duration, 0.0f, 1.0f) * trackW;
+                                if (kx < visMinX || kx > visMaxX || std::abs(kx - lastSummaryX) < 3.5f) return;
                                 const float half = 3.6f;
-                                const ImU32 sumCol = EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.72f);
-                                dl->AddQuadFilled(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), sumCol);
-                                dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), EditorTheme::ToU32(EditorTheme::BgVoid, 0.78f));
+                                dl->AddQuadFilled(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), summaryColor);
+                                dl->AddQuad(ImVec2(kx, cy - half), ImVec2(kx + half, cy), ImVec2(kx, cy + half), ImVec2(kx - half, cy), bgVoidSummaryOutline);
+                                lastSummaryX = kx;
                             };
                             for (const auto& k : ch->Positions) drawSummaryDiamond(k.TimeStamp);
                             for (const auto& k : ch->Rotations) drawSummaryDiamond(k.TimeStamp);
                             for (const auto& k : ch->Scales) drawSummaryDiamond(k.TimeStamp);
                         } else {
-                            for (size_t i = 0; i < ch->Positions.size(); ++i) drawKeyAt(i, ch->Positions[i].TimeStamp, EditorTheme::ToU32(EditorTheme::AxisX));
+                            const ImU32 col = EditorTheme::ToU32(EditorTheme::AxisX);
+                            for (size_t i = 0; i < ch->Positions.size(); ++i) drawKeyAt(i, ch->Positions[i].TimeStamp, col);
                         }
                     }
                     break;
                 case ClipTrackKind::Rotation:
-                    if (const auto* ch = FindConstChannel(def, rows[r].TrackName)) {
-                        for (size_t i = 0; i < ch->Rotations.size(); ++i) drawKeyAt(i, ch->Rotations[i].TimeStamp, EditorTheme::ToU32(EditorTheme::AxisY));
+                    if (const auto it = channelMap.find(rows[r].TrackName); it != channelMap.end()) {
+                        const auto* ch = it->second;
+                        const ImU32 col = EditorTheme::ToU32(EditorTheme::AxisY);
+                        for (size_t i = 0; i < ch->Rotations.size(); ++i) drawKeyAt(i, ch->Rotations[i].TimeStamp, col);
                     }
                     break;
                 case ClipTrackKind::Scale:
-                    if (const auto* ch = FindConstChannel(def, rows[r].TrackName)) {
-                        for (size_t i = 0; i < ch->Scales.size(); ++i) drawKeyAt(i, ch->Scales[i].TimeStamp, EditorTheme::ToU32(EditorTheme::AxisZ));
+                    if (const auto it = channelMap.find(rows[r].TrackName); it != channelMap.end()) {
+                        const auto* ch = it->second;
+                        const ImU32 col = EditorTheme::ToU32(EditorTheme::AxisZ);
+                        for (size_t i = 0; i < ch->Scales.size(); ++i) drawKeyAt(i, ch->Scales[i].TimeStamp, col);
                     }
                     break;
             }

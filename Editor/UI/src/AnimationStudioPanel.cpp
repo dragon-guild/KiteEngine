@@ -834,6 +834,23 @@ using namespace Kite::AnimationStudioInternal;
                 ImGui::SameLine(0.0f, 8.0f);
                 ImGui::SetCursorPosY(6.0f);
                 EditorWidgets::SearchInput("##TimelineSearch", m_TimelineSearchBuf, sizeof(m_TimelineSearchBuf), "Filter tracks...", 132.0f);
+                ImGui::SameLine(0.0f, 4.0f);
+                ImGui::SetCursorPosY(6.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+                ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::BgElevated);
+                ImGui::PushStyleColor(ImGuiCol_Border, EditorTheme::BorderSubtle);
+                if (ImGui::Button(KITE_ICON_CODICON_EXPAND "##DopeExpandAll", ImVec2(24.0f, 22.0f))) {
+                    ExpandAllDopeBones();
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Expand All Bone Tracks");
+                ImGui::SameLine(0.0f, 2.0f);
+                if (ImGui::Button(KITE_ICON_CODICON_COLLAPSE "##DopeCollapseAll", ImVec2(24.0f, 22.0f))) {
+                    CollapseAllDopeBones();
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Collapse All Bone Tracks");
+                ImGui::PopStyleColor(2);
+                ImGui::PopStyleVar(2);
 
                 // Compact track-group visibility filter pills
                 if (timelineW > 980.0f) {
