@@ -49,6 +49,8 @@ add_library(KiteEditorUI STATIC
     src/MaterialGraphStudioPanel_Tools.cpp
     src/MaterialGraphStudioPanel_Viewport.cpp
     src/MaterialInstanceEditorPanel.cpp
+    src/SkeletalPreviewViewport.cpp
+    src/SkeletalPreviewOverlay.cpp
     src/AnimationStudioPanel.cpp
     src/AnimationStudioState.cpp
     src/AnimationStudioPreview.cpp
