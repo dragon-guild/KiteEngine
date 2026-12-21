@@ -55,6 +55,13 @@ namespace Kite {
         glm::vec3 LocalScale{ 0.12f, 0.12f, 0.12f };
     };
 
+    struct FKBoneOverride {
+        glm::vec3 TranslationDelta{ 0.0f };
+        glm::quat RotationDelta{ 1.0f, 0.0f, 0.0f, 0.0f };
+        bool HasTranslation = false;
+        bool HasRotation = false;
+    };
+
     /**
      * Reusable isolated 3D skeletal preview host shared by Animation Studio,
      * Control Rig Studio, and Retarget Tool.
@@ -139,6 +146,34 @@ namespace Kite {
         const SkeletalSocketPreviewDesc& GetSocketPreview() const noexcept { return m_Socket; }
         bool GetSocketWorldTransform(glm::mat4& outTransform, const std::vector<glm::mat4>& globals) const;
         void SyncSocketProp(const std::vector<glm::mat4>& globals);
+
+        // Interactive FK bone pose overrides & ImGuizmo hook (M58-A0.2)
+        void SetFKBoneOverride(const std::string& boneName, const FKBoneOverride& ov);
+        const FKBoneOverride* GetFKBoneOverride(const std::string& boneName) const;
+        bool HasAnyFKBoneOverrides() const noexcept { return !m_FKBoneOverrides.empty(); }
+        void ResetBoneOverride(const std::string& boneName);
+        void ResetAllBoneOverrides();
+        void ApplyFKOverridesToPose(AnimationPose& inOutPose) const;
+        bool ComputePosedGlobalsWithOverrides(const AnimationPose& basePose, std::vector<glm::mat4>& outGlobals) const;
+
+        void SetFKGizmoEnabled(bool enabled) noexcept { m_FKGizmoEnabled = enabled; }
+        bool IsFKGizmoEnabled() const noexcept { return m_FKGizmoEnabled; }
+        void SetFKGizmoOperation(int op) noexcept { m_FKGizmoOperation = (op == 0) ? 0 : 1; } // 0=Translate, 1=Rotate
+        int GetFKGizmoOperation() const noexcept { return m_FKGizmoOperation; }
+        void SetOnFKPoseCommittedCallback(std::function<void(const std::string&, const BoneTransform&)> cb) {
+            m_OnFKPoseCommitted = std::move(cb);
+        }
+        void SetDebugLineProvider(std::function<void(std::vector<RenderDebugLine>&)> cb) {
+            m_DebugLineProvider = std::move(cb);
+        }
+
+        void DrawFKBoneImGuizmo(ImDrawList* dl,
+                                const ImVec2& imgMin,
+                                const ImVec2& imgMax,
+                                const PerspectiveCamera& cam,
+                                const std::string& selectedBone,
+                                const AnimationPose& basePose,
+                                bool& inOutHudHovered);
 
         // Rendering & picking
         bool RenderToTarget(const std::vector<glm::mat4>& globals,
@@ -239,6 +274,15 @@ namespace Kite {
 
         std::unordered_map<std::string, float> m_MorphWeights;
         SkeletalSocketPreviewDesc m_Socket{};
+
+        std::unordered_map<std::string, FKBoneOverride> m_FKBoneOverrides;
+        bool m_FKGizmoEnabled = false;
+        int m_FKGizmoOperation = 1; // 0=Translate, 1=Rotate (default Rotate for intuitive posing)
+        bool m_FKGizmoDragging = false;
+        std::string m_FKGizmoDragBone;
+        BoneTransform m_FKGizmoLastLocal{};
+        std::function<void(const std::string&, const BoneTransform&)> m_OnFKPoseCommitted;
+        std::function<void(std::vector<RenderDebugLine>&)> m_DebugLineProvider;
 
         bool m_CameraNavigating = false;
         bool m_ClickDown = false;

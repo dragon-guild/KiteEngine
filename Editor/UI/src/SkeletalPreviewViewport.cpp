@@ -438,6 +438,9 @@ using namespace Kite::AnimationStudioInternal;
             request.ExtraDebugLines.insert(
                 request.ExtraDebugLines.end(), extraDebugLines.begin(), extraDebugLines.end());
         }
+        if (m_DebugLineProvider) {
+            m_DebugLineProvider(request.ExtraDebugLines);
+        }
 
         if (!RHI::RHIDevice::Get().IsNativeReady()) {
             m_Diagnostic = "No GPU rendering context available";
