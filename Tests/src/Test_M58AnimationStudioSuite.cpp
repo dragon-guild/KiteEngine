@@ -797,6 +797,106 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestAnimationsTabGroup1Upgrades() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_anim_group1_test";
+        std::filesystem::create_directories(tempDir);
+
+        auto rig = BuildTestRig();
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m58_g1";
+        skelDef.Name = "M58Group1Rig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "m58_g1_rig.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save G1 test skeleton");
+
+        // Build an animated clip where Spine rotates 60 deg around X over 1.0s
+        AnimationClipDefinition clipDef;
+        clipDef.Id = "clip_m58_g1_swing";
+        clipDef.Name = "SwingClip";
+        clipDef.SkeletonRef = skelPath.string();
+        clipDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        clipDef.Duration = 1.0f;
+        clipDef.FrameRate = 30.0f;
+        AnimationChannel spineCh;
+        spineCh.BoneName = "Spine";
+        spineCh.Rotations.push_back({ 0.0f, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) });
+        spineCh.Rotations.push_back({ 1.0f, glm::angleAxis(glm::radians(60.0f), glm::vec3(1.0f, 0.0f, 0.0f)) });
+        clipDef.Channels.push_back(spineCh);
+        AnimationChannel headCh;
+        headCh.BoneName = "Head";
+        headCh.Positions.push_back({ 0.0f, glm::vec3(0.0f, 0.45f, 0.0f) });
+        clipDef.Channels.push_back(headCh);
+        const auto clipPath = tempDir / "m58_g1_swing.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimationClip(clipPath.string(), clipDef), "Save G1 animated clip");
+
+        AnimationStudioPanel panel;
+        Check(panel.OpenAsset(clipPath), "Open G1 clip");
+
+        // 1. Dope Sheet CollapseAll / ExpandAll
+        Check(panel.GetCollapsedDopeBoneCount() == 0u, "Dope Sheet starts expanded");
+        panel.CollapseAllDopeBones();
+        Check(panel.GetCollapsedDopeBoneCount() == 2u, "CollapseAllDopeBones collapses Spine + Head");
+        panel.ExpandAllDopeBones();
+        Check(panel.GetCollapsedDopeBoneCount() == 0u, "ExpandAllDopeBones clears collapsed set");
+
+        // 2. Montage 3D Clip Preview + Transport Duration sync
+        panel.NewMontageDocument("ComboMontage");
+        panel.MontageDefinition().ClipRef = clipPath.string();
+        panel.SetMode(AnimationStudioMode::Montage);
+        Check(panel.UpdateMontagePreviewPose(0.5f), "UpdateMontagePreviewPose succeeds with valid ClipRef");
+        Check(std::abs(panel.GetActiveTransportDuration() - 1.0f) < 1e-3f,
+              "GetActiveTransportDuration syncs to Montage clip duration (1.0s)");
+        panel.SetPreviewTimeSeconds(0.5f);
+        AnimationPose posed;
+        Check(panel.GetPreviewPose(posed) && posed.Transforms.size() == rig->GetBoneCount(),
+              "Montage preview outputs valid posed transforms");
+        const int spineIdx = rig->FindBoneIndex("Spine");
+        const glm::quat spineRot = glm::normalize(posed.Transforms[static_cast<size_t>(spineIdx)].Rotation);
+        Check(std::abs(spineRot.w) < 0.99f,
+              "Montage preview rotates Spine away from identity bind pose at t=0.5s");
+
+        // 3. Montage Section & Notify State full editing APIs
+        MontageSectionDefinition secA;
+        secA.Name = "Attack1";
+        secA.StartTime = 0.0f;
+        secA.EndTime = 0.4f;
+        Check(panel.AddMontageSection(secA), "AddMontageSection(Attack1)");
+        MontageSectionDefinition secB;
+        secB.Name = "Attack2";
+        secB.StartTime = 0.4f;
+        secB.EndTime = 0.9f;
+        Check(panel.AddMontageSection(secB), "AddMontageSection(Attack2)");
+
+        MontageSectionDefinition editedA = panel.MontageDefinition().Sections[0];
+        editedA.Name = "Slash1";
+        editedA.NextSectionName = "Attack2";
+        editedA.EndTime = 0.45f;
+        Check(panel.UpdateMontageSection(0, editedA), "UpdateMontageSection renames and links NextSectionName");
+        Check(panel.MontageDefinition().Sections[0].Name == "Slash1" &&
+              panel.MontageDefinition().Sections[0].NextSectionName == "Attack2",
+              "Updated Montage section fields persisted");
+
+        MontageSectionDefinition badSec = editedA;
+        badSec.Name.clear();
+        Check(!panel.UpdateMontageSection(0, badSec), "UpdateMontageSection rejects empty name");
+
+        AnimationNotifyStateDefinition ns;
+        ns.NotifyName = "ActiveWindow_0";
+        ns.StartTime = 0.1f;
+        ns.EndTime = 0.35f;
+        Check(panel.AddMontageNotifyState(ns), "AddMontageNotifyState");
+        Check(panel.RenameMontageNotifyState(0, "SwordHitbox"), "RenameMontageNotifyState");
+        Check(!panel.RenameMontageNotifyState(0, ""), "RenameMontageNotifyState rejects empty name");
+        Check(panel.ResizeMontageNotifyState(0, 0.15f, 0.55f), "ResizeMontageNotifyState");
+        Check(panel.MontageDefinition().NotifyStates[0].NotifyName == "SwordHitbox" &&
+              std::abs(panel.MontageDefinition().NotifyStates[0].EndTime - 0.55f) < 1e-4f,
+              "NotifyState rename and resize persisted");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main() {
@@ -808,6 +908,7 @@ int main() {
     TestFastAssetHeaderPeekAndNoRedundantReload();
     TestUE5StudioGizmoMathAndState();
     TestSkeletonTabErgonomicsAndHealth();
+    TestAnimationsTabGroup1Upgrades();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

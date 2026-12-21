@@ -75,6 +75,41 @@ using namespace Kite::AnimationStudioInternal;
         return true;
     }
 
+    bool AnimationStudioPanel::UpdateMontageSection(size_t index, const MontageSectionDefinition& updated, std::string* outError) {
+        if (index >= m_MontageDef.Sections.size()) {
+            if (outError) *outError = "Montage section index out of range";
+            return false;
+        }
+        MontageSectionDefinition item = updated;
+        if (item.Id.empty()) item.Id = m_MontageDef.Sections[index].Id;
+        if (item.Name.empty()) {
+            if (outError) *outError = "Montage section Name cannot be empty";
+            return false;
+        }
+        std::vector<std::string> errs;
+        if (!item.Validate(0.0f, &errs)) {
+            if (outError) *outError = errs.empty() ? "Invalid Montage section" : errs.front();
+            return false;
+        }
+        m_MontageDef.Sections[index] = std::move(item);
+        m_MontageDirty = true;
+        return true;
+    }
+
+    bool AnimationStudioPanel::RenameMontageNotifyState(size_t index, const std::string& newName, std::string* outError) {
+        if (index >= m_MontageDef.NotifyStates.size()) {
+            if (outError) *outError = "NotifyState index out of range";
+            return false;
+        }
+        if (newName.empty()) {
+            if (outError) *outError = "NotifyState NotifyName cannot be empty";
+            return false;
+        }
+        m_MontageDef.NotifyStates[index].NotifyName = newName;
+        m_MontageDirty = true;
+        return true;
+    }
+
     bool AnimationStudioPanel::AddMontageNotifyState(const AnimationNotifyStateDefinition& ns, std::string* outError) {
         AnimationNotifyStateDefinition item = ns;
         if (item.Id.empty()) item.Id = GenerateAnimationId();
@@ -209,46 +244,169 @@ using namespace Kite::AnimationStudioInternal;
             EditorWidgets::EndComponentCard();
         }
 
-        float maxDur = 1.0f;
+        float maxDur = GetActiveTransportDuration();
         for (const auto& s : m_MontageDef.Sections) maxDur = std::max(maxDur, s.EndTime);
         for (const auto& ns : m_MontageDef.NotifyStates) maxDur = std::max(maxDur, ns.EndTime);
         for (const auto& mw : m_MontageDef.MotionWarpWindows) maxDur = std::max(maxDur, mw.EndTime);
+        maxDur = std::max(0.001f, maxDur);
 
-        // Matte Graphite Section & NotifyState timeline strip
+        // Interactive Matte Graphite Section & NotifyState timeline strip with ruler & playhead
         const float stripW = std::max(140.0f, ImGui::GetContentRegionAvail().x);
+        constexpr float kStripH = 66.0f;
+        constexpr float kRulerH = 16.0f;
         const ImVec2 p0 = ImGui::GetCursorScreenPos();
-        const ImVec2 p1(p0.x + stripW, p0.y + 52.0f);
+        const ImVec2 p1(p0.x + stripW, p0.y + kStripH);
         ImDrawList* bdl = ImGui::GetWindowDrawList();
+        ImFont* smallFont = ImGuiLayer::GetSmallFont() ? ImGuiLayer::GetSmallFont() : ImGui::GetFont();
+        const float smallSz = ImGui::GetFontSize() * 0.80f;
+
         bdl->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::BgInput), 5.0f);
         bdl->AddRect(p0, p1, EditorTheme::ToU32(EditorTheme::BorderSubtle), 5.0f);
+        bdl->AddLine(ImVec2(p0.x, p0.y + kRulerH), ImVec2(p1.x, p0.y + kRulerH),
+                     EditorTheme::ToU32(EditorTheme::BorderSubtle), 1.0f);
+
+        // Ruler ticks
+        const float pxPerSec = stripW / maxDur;
+        static constexpr float kNiceSteps[] = { 0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 5.0f, 10.0f };
+        float majorStep = 1.0f;
+        for (float step : kNiceSteps) {
+            if (step * pxPerSec >= 54.0f) { majorStep = step; break; }
+        }
+        for (float t = 0.0f; t <= maxDur + 1e-4f; t += majorStep) {
+            const float x = p0.x + (t / maxDur) * stripW;
+            bdl->AddLine(ImVec2(x, p0.y + kRulerH - 5.0f), ImVec2(x, p0.y + kRulerH),
+                         EditorTheme::ToU32(EditorTheme::TextMuted, 0.85f), 1.0f);
+            bdl->AddLine(ImVec2(x, p0.y + kRulerH), ImVec2(x, p1.y),
+                         EditorTheme::ToU32(EditorTheme::BorderSubtle, 0.45f), 1.0f);
+            char tbuf[16];
+            std::snprintf(tbuf, sizeof(tbuf), majorStep < 1.0f ? "%.2fs" : "%.1fs", t);
+            bdl->AddText(smallFont, smallSz, ImVec2(x + 3.0f, p0.y + 2.0f),
+                         EditorTheme::ToU32(EditorTheme::TextMuted), tbuf);
+        }
+
+        // Sections band (top)
+        const float secY0 = p0.y + kRulerH + 3.0f;
+        const float secY1 = secY0 + 20.0f;
         for (size_t i = 0; i < m_MontageDef.Sections.size(); ++i) {
             const auto& sec = m_MontageDef.Sections[i];
-            const float x0 = p0.x + (sec.StartTime / maxDur) * stripW;
-            const float x1 = std::max(x0 + 4.0f, p0.x + (sec.EndTime / maxDur) * stripW);
-            const ImU32 col = (static_cast<int>(i) == m_SelectedMontageSectionIdx)
+            const float x0 = p0.x + std::clamp(sec.StartTime / maxDur, 0.0f, 1.0f) * stripW;
+            const float x1 = std::max(x0 + 6.0f, p0.x + std::clamp(sec.EndTime / maxDur, 0.0f, 1.0f) * stripW);
+            const bool isSel = (static_cast<int>(i) == m_SelectedMontageSectionIdx);
+            const ImU32 col = isSel
                 ? EditorTheme::ToU32(EditorTheme::CompileCyan)
                 : EditorTheme::ToU32(EditorTheme::CompileCyan, 0.65f);
-            bdl->AddRectFilled(ImVec2(x0, p0.y + 4.0f), ImVec2(x1, p0.y + 24.0f), col, 3.0f);
-            bdl->AddText(ImVec2(x0 + 4.0f, p0.y + 6.0f), EditorTheme::ToU32(EditorTheme::TextPrimary), sec.Name.c_str());
+            bdl->AddRectFilled(ImVec2(x0, secY0), ImVec2(x1, secY1), col, 3.0f);
+            if (isSel) {
+                bdl->AddRect(ImVec2(x0, secY0), ImVec2(x1, secY1), EditorTheme::ToU32(EditorTheme::TextPrimary, 0.88f), 3.0f);
+            }
+            bdl->AddText(smallFont, smallSz, ImVec2(x0 + 4.0f, secY0 + 3.5f),
+                         EditorTheme::ToU32(EditorTheme::TextPrimary), sec.Name.c_str());
         }
+
+        // Notify States band (bottom)
+        const float nsY0 = secY1 + 4.0f;
+        const float nsY1 = nsY0 + 20.0f;
         for (size_t i = 0; i < m_MontageDef.NotifyStates.size(); ++i) {
             const auto& ns = m_MontageDef.NotifyStates[i];
-            const float x0 = p0.x + (ns.StartTime / maxDur) * stripW;
-            const float x1 = std::max(x0 + 4.0f, p0.x + (ns.EndTime / maxDur) * stripW);
-            const ImU32 col = (static_cast<int>(i) == m_SelectedNotifyStateIdx)
+            const float x0 = p0.x + std::clamp(ns.StartTime / maxDur, 0.0f, 1.0f) * stripW;
+            const float x1 = std::max(x0 + 6.0f, p0.x + std::clamp(ns.EndTime / maxDur, 0.0f, 1.0f) * stripW);
+            const bool isSel = (static_cast<int>(i) == m_SelectedNotifyStateIdx);
+            const ImU32 col = isSel
                 ? EditorTheme::ToU32(EditorTheme::AccentPrimaryHover)
                 : EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.72f);
-            bdl->AddRectFilled(ImVec2(x0, p0.y + 28.0f), ImVec2(x1, p0.y + 48.0f), col, 3.0f);
-            bdl->AddText(ImVec2(x0 + 4.0f, p0.y + 30.0f), EditorTheme::ToU32(EditorTheme::BgVoid), ns.NotifyName.c_str());
+            bdl->AddRectFilled(ImVec2(x0, nsY0), ImVec2(x1, nsY1), col, 3.0f);
+            if (isSel) {
+                bdl->AddRect(ImVec2(x0, nsY0), ImVec2(x1, nsY1), EditorTheme::ToU32(EditorTheme::TextPrimary, 0.88f), 3.0f);
+            }
+            bdl->AddText(smallFont, smallSz, ImVec2(x0 + 4.0f, nsY0 + 3.5f),
+                         EditorTheme::ToU32(EditorTheme::BgVoid), ns.NotifyName.c_str());
         }
-        ImGui::Dummy(ImVec2(stripW, 58.0f));
+
+        // Playhead needle
+        const float phX = p0.x + std::clamp(m_PreviewTimeSeconds / maxDur, 0.0f, 1.0f) * stripW;
+        const ImU32 phCol = EditorTheme::ToU32(EditorTheme::AccentPrimary);
+        const ImVec2 phCap[5] = {
+            ImVec2(phX - 4.5f, p0.y + 2.0f),
+            ImVec2(phX + 4.5f, p0.y + 2.0f),
+            ImVec2(phX + 4.5f, p0.y + kRulerH - 5.0f),
+            ImVec2(phX,        p0.y + kRulerH),
+            ImVec2(phX - 4.5f, p0.y + kRulerH - 5.0f)
+        };
+        bdl->AddConvexPolyFilled(phCap, 5, phCol);
+        bdl->AddLine(ImVec2(phX, p0.y + kRulerH), ImVec2(phX, p1.y), phCol, 1.6f);
+
+        // Scrubbing & click-selection on strip
+        ImGui::SetCursorScreenPos(p0);
+        ImGui::InvisibleButton("##MontageTimelineStrip", ImVec2(stripW, kStripH));
+        const bool stripClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+        if (ImGui::IsItemActive()) {
+            const float mx = ImGui::GetIO().MousePos.x;
+            const float scrubT = std::clamp(((mx - p0.x) / std::max(1.0f, stripW)) * maxDur, 0.0f, maxDur);
+            m_Playing = false;
+            SetPreviewTimeSeconds(scrubT);
+        }
+        if (stripClicked) {
+            const ImVec2 mp = ImGui::GetIO().MousePos;
+            const float tClick = std::clamp(((mp.x - p0.x) / std::max(1.0f, stripW)) * maxDur, 0.0f, maxDur);
+            if (mp.y >= secY0 && mp.y <= secY1) {
+                for (size_t i = 0; i < m_MontageDef.Sections.size(); ++i) {
+                    if (tClick >= m_MontageDef.Sections[i].StartTime && tClick <= m_MontageDef.Sections[i].EndTime) {
+                        m_SelectedMontageSectionIdx = static_cast<int>(i);
+                        break;
+                    }
+                }
+            } else if (mp.y >= nsY0 && mp.y <= nsY1) {
+                for (size_t i = 0; i < m_MontageDef.NotifyStates.size(); ++i) {
+                    if (tClick >= m_MontageDef.NotifyStates[i].StartTime && tClick <= m_MontageDef.NotifyStates[i].EndTime) {
+                        m_SelectedNotifyStateIdx = static_cast<int>(i);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Compact live active Section / Notify readout at current playhead
+        std::string activeSecName;
+        for (const auto& s : m_MontageDef.Sections) {
+            if (m_PreviewTimeSeconds >= s.StartTime && m_PreviewTimeSeconds <= s.EndTime) {
+                activeSecName = s.Name;
+                break;
+            }
+        }
+        std::string activeNotifyNames;
+        for (const auto& ns : m_MontageDef.NotifyStates) {
+            if (m_PreviewTimeSeconds >= ns.StartTime && m_PreviewTimeSeconds <= ns.EndTime) {
+                if (!activeNotifyNames.empty()) activeNotifyNames += ", ";
+                activeNotifyNames += ns.NotifyName;
+            }
+        }
+        if (!activeSecName.empty() || !activeNotifyNames.empty()) {
+            if (!activeSecName.empty()) {
+                ImGui::TextColored(EditorTheme::CompileCyan, "Section: %s", activeSecName.c_str());
+                if (!activeNotifyNames.empty()) ImGui::SameLine(0.0f, 12.0f);
+            }
+            if (!activeNotifyNames.empty()) {
+                ImGui::TextColored(EditorTheme::AccentPrimaryHover, "Active Notify: %s", activeNotifyNames.c_str());
+            }
+        }
+        ImGui::Spacing();
 
         if (EditorWidgets::BeginComponentCardSvg("MontageSectionsCard", "Sections", EditorIconId::Layout, true)) {
             if (ImGui::SmallButton(KITE_ICON_PLUS " Section")) {
                 MontageSectionDefinition sec;
                 sec.Name = "Section_" + std::to_string(m_MontageDef.Sections.size());
                 sec.StartTime = m_MontageDef.Sections.empty() ? 0.0f : m_MontageDef.Sections.back().EndTime;
-                sec.EndTime = sec.StartTime + 0.4f;
+                sec.EndTime = std::max(sec.StartTime + 0.1f, std::min(maxDur, sec.StartTime + 0.4f));
+                if (sec.EndTime <= sec.StartTime) sec.EndTime = sec.StartTime + 0.4f;
+                AddMontageSection(sec);
+            }
+            ImGui::SameLine(0.0f, 6.0f);
+            if (ImGui::SmallButton(KITE_ICON_PLUS " At Playhead##SecPH")) {
+                MontageSectionDefinition sec;
+                sec.Name = "Section_" + std::to_string(m_MontageDef.Sections.size());
+                sec.StartTime = std::clamp(m_PreviewTimeSeconds, 0.0f, std::max(0.0f, maxDur - 0.05f));
+                sec.EndTime = std::min(maxDur, sec.StartTime + 0.4f);
+                if (sec.EndTime <= sec.StartTime) sec.EndTime = sec.StartTime + 0.25f;
                 AddMontageSection(sec);
             }
             if (m_MontageDef.Sections.empty()) {
@@ -256,17 +414,95 @@ using namespace Kite::AnimationStudioInternal;
             }
             for (size_t i = 0; i < m_MontageDef.Sections.size(); ++i) {
                 ImGui::PushID(static_cast<int>(i) + 100);
-                auto& sec = m_MontageDef.Sections[i];
-                ImGui::TextColored(EditorTheme::TextSecondary, "[%zu] %s (%.2f -> %.2f)%s%s", i, sec.Name.c_str(), sec.StartTime, sec.EndTime,
-                                   sec.NextSectionName.empty() ? "" : " -> ", sec.NextSectionName.c_str());
-                ImGui::SameLine();
+                const auto& sec = m_MontageDef.Sections[i];
+                const bool isSel = (static_cast<int>(i) == m_SelectedMontageSectionIdx);
+                char rowBuf[192];
+                std::snprintf(rowBuf, sizeof(rowBuf), "%s  (%.2fs - %.2fs)%s%s",
+                              sec.Name.c_str(), sec.StartTime, sec.EndTime,
+                              sec.NextSectionName.empty() ? "" : "  ->  ",
+                              sec.NextSectionName.c_str());
+                const float availRowW = ImGui::GetContentRegionAvail().x;
+                if (ImGui::Selectable(rowBuf, isSel, 0, ImVec2(std::max(80.0f, availRowW - 54.0f), 0.0f))) {
+                    m_SelectedMontageSectionIdx = static_cast<int>(i);
+                }
+                ImGui::SameLine(0.0f, 4.0f);
+                if (ImGui::SmallButton(KITE_ICON_PLAY "##SecJump")) {
+                    m_Playing = false;
+                    SetPreviewTimeSeconds(sec.StartTime);
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Jump playhead to start");
+                ImGui::SameLine(0.0f, 2.0f);
                 if (ImGui::SmallButton(KITE_ICON_TRASH "##Sec")) {
                     m_MontageDef.Sections.erase(m_MontageDef.Sections.begin() + static_cast<ptrdiff_t>(i));
+                    if (m_SelectedMontageSectionIdx >= static_cast<int>(m_MontageDef.Sections.size())) {
+                        m_SelectedMontageSectionIdx = static_cast<int>(m_MontageDef.Sections.size()) - 1;
+                    }
                     m_MontageDirty = true;
                     ImGui::PopID();
                     break;
                 }
                 ImGui::PopID();
+            }
+
+            if (m_SelectedMontageSectionIdx >= 0 &&
+                static_cast<size_t>(m_SelectedMontageSectionIdx) < m_MontageDef.Sections.size()) {
+                const size_t selIdx = static_cast<size_t>(m_SelectedMontageSectionIdx);
+                MontageSectionDefinition editSec = m_MontageDef.Sections[selIdx];
+                bool secChanged = false;
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
+                if (EditorWidgets::BeginPropertyGrid("##MtgSelSecGrid", 0.34f)) {
+                    char sNameBuf[128]{};
+                    std::snprintf(sNameBuf, sizeof(sNameBuf), "%s", editSec.Name.c_str());
+                    EditorWidgets::PropertyRow("Name");
+                    if (ImGui::InputText("##MtgSecName", sNameBuf, sizeof(sNameBuf)) && sNameBuf[0] != '\0') {
+                        editSec.Name = sNameBuf;
+                        secChanged = true;
+                    }
+
+                    EditorWidgets::PropertyRow("Start");
+                    ImGui::SetNextItemWidth(std::max(60.0f, ImGui::GetContentRegionAvail().x - 28.0f));
+                    secChanged |= ImGui::DragFloat("##MtgSecStart", &editSec.StartTime, 0.01f, 0.0f, std::max(0.01f, editSec.EndTime - 0.01f), "%.2fs");
+                    ImGui::SameLine(0.0f, 3.0f);
+                    if (ImGui::SmallButton("[##SecSetS")) {
+                        editSec.StartTime = std::clamp(m_PreviewTimeSeconds, 0.0f, std::max(0.0f, editSec.EndTime - 0.01f));
+                        secChanged = true;
+                    }
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Set Start = Playhead");
+
+                    EditorWidgets::PropertyRow("End");
+                    ImGui::SetNextItemWidth(std::max(60.0f, ImGui::GetContentRegionAvail().x - 28.0f));
+                    secChanged |= ImGui::DragFloat("##MtgSecEnd", &editSec.EndTime, 0.01f, editSec.StartTime + 0.01f, std::max(100.0f, maxDur), "%.2fs");
+                    ImGui::SameLine(0.0f, 3.0f);
+                    if (ImGui::SmallButton("]##SecSetE")) {
+                        editSec.EndTime = std::max(editSec.StartTime + 0.01f, m_PreviewTimeSeconds);
+                        secChanged = true;
+                    }
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Set End = Playhead");
+
+                    EditorWidgets::PropertyRow("Next");
+                    const char* nextLbl = editSec.NextSectionName.empty() ? "<None (End)>" : editSec.NextSectionName.c_str();
+                    if (ImGui::BeginCombo("##MtgSecNext", nextLbl)) {
+                        if (ImGui::Selectable("<None (End)>", editSec.NextSectionName.empty())) {
+                            editSec.NextSectionName.clear();
+                            secChanged = true;
+                        }
+                        for (const auto& cand : m_MontageDef.Sections) {
+                            if (cand.Name.empty()) continue;
+                            const bool isCur = (editSec.NextSectionName == cand.Name);
+                            if (ImGui::Selectable(cand.Name.c_str(), isCur)) {
+                                editSec.NextSectionName = cand.Name;
+                                secChanged = true;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                    EditorWidgets::EndPropertyGrid();
+                }
+                if (secChanged) {
+                    UpdateMontageSection(selIdx, editSec);
+                }
             }
             EditorWidgets::EndComponentCard();
         }
@@ -276,7 +512,17 @@ using namespace Kite::AnimationStudioInternal;
                 AnimationNotifyStateDefinition ns;
                 ns.NotifyName = "ActiveWindow_" + std::to_string(m_MontageDef.NotifyStates.size());
                 ns.StartTime = 0.1f;
-                ns.EndTime = 0.4f;
+                ns.EndTime = std::min(maxDur, 0.4f);
+                if (ns.EndTime <= ns.StartTime) ns.EndTime = ns.StartTime + 0.25f;
+                AddMontageNotifyState(ns);
+            }
+            ImGui::SameLine(0.0f, 6.0f);
+            if (ImGui::SmallButton(KITE_ICON_PLUS " At Playhead##NsPH")) {
+                AnimationNotifyStateDefinition ns;
+                ns.NotifyName = "ActiveWindow_" + std::to_string(m_MontageDef.NotifyStates.size());
+                ns.StartTime = std::clamp(m_PreviewTimeSeconds, 0.0f, std::max(0.0f, maxDur - 0.05f));
+                ns.EndTime = std::min(maxDur, ns.StartTime + 0.25f);
+                if (ns.EndTime <= ns.StartTime) ns.EndTime = ns.StartTime + 0.2f;
                 AddMontageNotifyState(ns);
             }
             if (m_MontageDef.NotifyStates.empty()) {
@@ -284,16 +530,51 @@ using namespace Kite::AnimationStudioInternal;
             }
             for (size_t i = 0; i < m_MontageDef.NotifyStates.size(); ++i) {
                 ImGui::PushID(static_cast<int>(i) + 500);
-                auto& ns = m_MontageDef.NotifyStates[i];
+                const auto& ns = m_MontageDef.NotifyStates[i];
+                char nsNameBuf[128]{};
+                std::snprintf(nsNameBuf, sizeof(nsNameBuf), "%s", ns.NotifyName.c_str());
+                const float availRowW = ImGui::GetContentRegionAvail().x;
+                ImGui::SetNextItemWidth(std::max(80.0f, availRowW - 28.0f));
+                if (ImGui::InputText("##NSName", nsNameBuf, sizeof(nsNameBuf)) && nsNameBuf[0] != '\0') {
+                    RenameMontageNotifyState(i, nsNameBuf);
+                    m_SelectedNotifyStateIdx = static_cast<int>(i);
+                }
+                ImGui::SameLine(0.0f, 4.0f);
+                if (ImGui::SmallButton(KITE_ICON_TRASH "##NSDel")) {
+                    m_MontageDef.NotifyStates.erase(m_MontageDef.NotifyStates.begin() + static_cast<ptrdiff_t>(i));
+                    if (m_SelectedNotifyStateIdx >= static_cast<int>(m_MontageDef.NotifyStates.size())) {
+                        m_SelectedNotifyStateIdx = static_cast<int>(m_MontageDef.NotifyStates.size()) - 1;
+                    }
+                    m_MontageDirty = true;
+                    ImGui::PopID();
+                    break;
+                }
+
                 float st = ns.StartTime;
                 float en = ns.EndTime;
-                ImGui::TextColored(EditorTheme::TextPrimary, "%s", ns.NotifyName.c_str());
-                ImGui::SetNextItemWidth(78.0f);
-                bool ch = ImGui::DragFloat("Start##NS", &st, 0.01f, 0.0f, 100.0f, "%.2fs");
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth(78.0f);
-                ch |= ImGui::DragFloat("End##NS", &en, 0.01f, 0.01f, 100.0f, "%.2fs");
-                if (ch) ResizeMontageNotifyState(i, st, en);
+                bool ch = false;
+                ImGui::SetNextItemWidth(68.0f);
+                ch |= ImGui::DragFloat("##NSStart", &st, 0.01f, 0.0f, std::max(0.01f, en - 0.01f), "%.2fs");
+                ImGui::SameLine(0.0f, 2.0f);
+                if (ImGui::SmallButton("[##NSSetS")) {
+                    st = std::clamp(m_PreviewTimeSeconds, 0.0f, std::max(0.0f, en - 0.01f));
+                    ch = true;
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Set Start = Playhead");
+                ImGui::SameLine(0.0f, 8.0f);
+                ImGui::SetNextItemWidth(68.0f);
+                ch |= ImGui::DragFloat("##NSEnd", &en, 0.01f, st + 0.01f, std::max(100.0f, maxDur), "%.2fs");
+                ImGui::SameLine(0.0f, 2.0f);
+                if (ImGui::SmallButton("]##NSSetE")) {
+                    en = std::max(st + 0.01f, m_PreviewTimeSeconds);
+                    ch = true;
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Set End = Playhead");
+                if (ch) {
+                    ResizeMontageNotifyState(i, st, en);
+                    m_SelectedNotifyStateIdx = static_cast<int>(i);
+                }
+                ImGui::Spacing();
                 ImGui::PopID();
             }
             EditorWidgets::EndComponentCard();

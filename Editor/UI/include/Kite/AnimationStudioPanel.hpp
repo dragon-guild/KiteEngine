@@ -211,7 +211,9 @@ namespace Kite {
         AnimationMontageDefinition& MontageDefinition() noexcept { return m_MontageDef; }
         const AnimationMontageDefinition& MontageDefinition() const noexcept { return m_MontageDef; }
         bool AddMontageSection(const MontageSectionDefinition& sec, std::string* outError = nullptr);
+        bool UpdateMontageSection(size_t index, const MontageSectionDefinition& updated, std::string* outError = nullptr);
         bool AddMontageNotifyState(const AnimationNotifyStateDefinition& ns, std::string* outError = nullptr);
+        bool RenameMontageNotifyState(size_t index, const std::string& newName, std::string* outError = nullptr);
         bool ResizeMontageNotifyState(size_t index, float newStart, float newEnd, std::string* outError = nullptr);
         bool AddClipMotionWarpWindow(const MotionWarpWindowDefinition& mw, std::string* outError = nullptr);
 
