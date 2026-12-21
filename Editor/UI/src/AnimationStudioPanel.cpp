@@ -985,6 +985,8 @@ using namespace Kite::AnimationStudioInternal;
             ImGui::EndChild();
             ImGui::PopStyleColor();
             }
+        } else if (m_Mode == AnimationStudioMode::Controller && !m_HasExplicitControllerDoc) {
+            RenderAnimatorEmptyState(availW, availH);
         } else if (m_Mode == AnimationStudioMode::Controller && availW >= 820.0f && availH >= 320.0f) {
             const float usableW = std::max(300.0f, availW - kSplitterPx * (m_ShowStudioInspectorPane ? 2.0f : 1.0f));
             const float leftW = std::clamp(usableW * m_CtrlLeftRatio, 250.0f, std::max(250.0f, usableW * 0.42f));

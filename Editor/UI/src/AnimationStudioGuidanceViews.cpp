@@ -267,4 +267,128 @@ namespace {
         ImGui::PopStyleColor();
     }
 
+    bool AnimationStudioPanel::NewLocomotionStarterController(const std::string& name, std::string* outError) {
+        if (outError) outError->clear();
+        NewControllerDocument(name.empty() ? "LocomotionController" : name);
+
+        auto findMatchingClipRef = [&](std::string_view token) -> std::string {
+            for (const auto& p : m_CompatibleClipPaths) {
+                const std::string stemLower = LowerName(StripAssetExtension(PathToUtf8(p.filename())));
+                if (stemLower.find(token) != std::string::npos) {
+                    return ToPreferredAssetRef(p);
+                }
+            }
+            return {};
+        };
+
+        ParameterDefinition pSpeed;
+        pSpeed.Id = "param_speed";
+        pSpeed.Name = "Speed";
+        pSpeed.Type = AnimatorParameterType::Float;
+        pSpeed.Default = 0.0f;
+
+        ParameterDefinition pGrounded;
+        pGrounded.Id = "param_grounded";
+        pGrounded.Name = "IsGrounded";
+        pGrounded.Type = AnimatorParameterType::Bool;
+        pGrounded.Default = true;
+
+        std::string err;
+        bool ok = true;
+        ok &= AddControllerParameter(pSpeed, &err);
+        ok &= AddControllerParameter(pGrounded, &err);
+
+        auto makeState = [&](const char* id, const char* stateName, const char* matchToken, const glm::vec2& pos) {
+            StateDefinition s;
+            s.Id = id;
+            s.Name = stateName;
+            s.NodeType = AnimationNodeType::Clip;
+            s.MotionAssetRef = findMatchingClipRef(matchToken);
+            s.Loop = true;
+            s.SpeedMultiplier = 1.0f;
+            s.GraphPosition = pos;
+            return s;
+        };
+
+        ok &= AddControllerState(makeState("st_idle", "Idle", "idle", { 80.0f, 140.0f }), &err);
+        ok &= AddControllerState(makeState("st_walk", "Walk", "walk", { 340.0f, 140.0f }), &err);
+        ok &= AddControllerState(makeState("st_run",  "Run",  "run",  { 600.0f, 140.0f }), &err);
+        ok &= SetControllerEntryState("st_idle", &err);
+
+        auto makeTrans = [&](const char* id, const char* from, const char* to, ConditionOperator op, float threshold) {
+            TransitionDefinition t;
+            t.Id = id;
+            t.FromState = from;
+            t.ToState = to;
+            t.CrossfadeSeconds = 0.18f;
+            t.BlendMode = TransitionBlendMode::Inertialize;
+            ConditionDefinition cond;
+            cond.Parameter = "param_speed";
+            cond.Operator = op;
+            cond.Operand = threshold;
+            t.AllConditions.push_back(cond);
+            return t;
+        };
+
+        ok &= AddControllerTransition(makeTrans("tr_idle_walk", "st_idle", "st_walk", ConditionOperator::Greater, 0.1f), &err);
+        ok &= AddControllerTransition(makeTrans("tr_walk_idle", "st_walk", "st_idle", ConditionOperator::LessOrEqual, 0.1f), &err);
+        ok &= AddControllerTransition(makeTrans("tr_walk_run",  "st_walk", "st_run",  ConditionOperator::Greater, 3.5f), &err);
+        ok &= AddControllerTransition(makeTrans("tr_run_walk",  "st_run",  "st_walk", ConditionOperator::LessOrEqual, 3.5f), &err);
+
+        if (!ok && outError) *outError = err;
+        m_StatusBanner = ok ? "Created Locomotion Starter Controller" : (err.empty() ? "Failed creating starter controller" : err);
+        m_StatusIsError = !ok;
+        return ok;
+    }
+
+    void AnimationStudioPanel::RenderAnimatorEmptyState(float width, float height) {
+        const ImVec2 panePos = ImGui::GetCursorScreenPos();
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::BeginChild("##AnimCtrlEmptyStartCard", ImVec2(width, height), false);
+        DrawStudioPaneShell(ImGui::GetWindowDrawList(), panePos, ImVec2(panePos.x + width, panePos.y + height), 0.0f);
+
+        const float cardW = std::min(540.0f, std::max(300.0f, width - 48.0f));
+        const float startX = std::max(24.0f, (width - cardW) * 0.5f);
+        const float startY = std::max(28.0f, height * 0.14f);
+
+        ImGui::SetCursorPos(ImVec2(startX, startY));
+        ImGui::BeginGroup();
+        EditorWidgets::DrawEmptyState(
+            EditorIconId::Controller,
+            "No Animator Controller Open",
+            "Start with a ready-made Idle/Walk/Run state machine, a blank controller, or open an existing asset.");
+        ImGui::Spacing();
+
+        ImGui::SetCursorPosX(startX + (cardW - 368.0f) * 0.5f);
+        if (EditorWidgets::AccentButton(KITE_ICON_PLUS "  Locomotion Starter (Idle/Walk/Run)", EditorTheme::AccentPrimary, ImVec2(224.0f, 30.0f))) {
+            ClearInPlacePreview();
+            NewLocomotionStarterController("LocomotionController");
+        }
+        ImGui::SameLine(0.0f, 8.0f);
+        if (ImGui::Button(KITE_ICON_PLUS "  Blank Controller", ImVec2(136.0f, 30.0f))) {
+            ClearInPlacePreview();
+            NewControllerDocument("NewController");
+        }
+
+        if (!m_CompatibleControllerPaths.empty()) {
+            ImGui::Spacing();
+            ImGui::Spacing();
+            ImGui::TextColored(EditorTheme::TextSecondary, "Compatible Controllers on this Skeleton");
+            ImGui::Separator();
+            const size_t maxShow = 8;
+            for (size_t i = 0; i < m_CompatibleControllerPaths.size() && i < maxShow; ++i) {
+                const auto& p = m_CompatibleControllerPaths[i];
+                const std::string lbl = std::string(KITE_ICON_ACTIVITY "  ") + StripAssetExtension(PathToUtf8(p.filename()));
+                if (ImGui::Selectable(lbl.c_str(), false, 0, ImVec2(cardW, 24.0f))) {
+                    ClearInPlacePreview();
+                    OpenAsset(p);
+                }
+            }
+        }
+        ImGui::EndGroup();
+
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+    }
+
 } // namespace Kite

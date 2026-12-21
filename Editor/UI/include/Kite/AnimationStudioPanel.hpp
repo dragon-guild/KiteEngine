@@ -173,6 +173,7 @@ namespace Kite {
 
         void NewClipDocument(const std::string& name = "NewClip");
         void NewControllerDocument(const std::string& name = "NewController");
+        bool NewLocomotionStarterController(const std::string& name = "LocomotionController", std::string* outError = nullptr);
         void NewRetargetDocument(const std::string& name = "NewRetargetProfile");
         void NewMontageDocument(const std::string& name = "NewMontage");
         void NewRigGraphDocument(const std::string& name = "NewRigGraph");
@@ -640,6 +641,7 @@ namespace Kite {
         void RenderTransportBar();
         void RenderRigMode(float height);
         void RenderAnimationsEmptyState(float width, float height);
+        void RenderAnimatorEmptyState(float width, float height);
         void DrawStudioFKBoneImGuizmo(ImDrawList* dl,
                                       const ImVec2& imgMin,
                                       const ImVec2& imgMax,

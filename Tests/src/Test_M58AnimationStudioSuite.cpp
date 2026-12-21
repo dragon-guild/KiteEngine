@@ -272,6 +272,20 @@ namespace {
         Check(!shelfPanel.HasAnyStudioFKBoneOverrides(), "FK override cleared after keying bone");
         Check(!shelfPanel.ClipDocument().GetDefinition().Channels.empty(), "Bone channel added with keyframes");
 
+        // M58-B1.2 Animator Locomotion Starter template
+        AnimationStudioPanel ctrlPanel;
+        Check(ctrlPanel.OpenAsset(skelPath), "Open skeleton in controller panel");
+        Check(!ctrlPanel.HasExplicitControllerDocument(), "Opening skeleton leaves Controller empty state");
+        std::string ctrlErr;
+        Check(ctrlPanel.NewLocomotionStarterController("HeroLocomotion", &ctrlErr), "NewLocomotionStarterController succeeds");
+        Check(ctrlPanel.HasExplicitControllerDocument(), "Starter marks Controller doc explicit");
+        const auto& cDef = ctrlPanel.ControllerDocument().GetDefinition();
+        Check(cDef.States.size() == 3u, "Starter creates 3 states (Idle/Walk/Run)");
+        Check(cDef.Transitions.size() == 4u, "Starter creates 4 transitions");
+        Check(cDef.Parameters.size() == 2u, "Starter creates Speed & IsGrounded params");
+        Check(cDef.EntryStateId == "st_idle", "Starter entry state is Idle");
+        Check(!cDef.States[0].MotionAssetRef.empty(), "Starter auto-binds compatible M58Idle clip");
+
         std::error_code ec;
         std::filesystem::remove_all(tempDir, ec);
     }

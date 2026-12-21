@@ -1143,6 +1143,23 @@ using namespace Kite::AnimationStudioInternal;
         };
 
         m_ControllerCanvas.Draw("##AnimFSMCanvas", model, cb);
+        if (ImGui::BeginDragDropTarget()) {
+            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ANIM_SHELF_CLIP_PATH")) {
+                if (payload->Data && payload->DataSize > 1) {
+                    const std::filesystem::path droppedPath(PathFromUtf8(static_cast<const char*>(payload->Data)));
+                    StateDefinition st;
+                    st.Id = GenerateAnimationId();
+                    st.Name = StripAssetExtension(PathToUtf8(droppedPath.filename()));
+                    st.NodeType = AnimationNodeType::Clip;
+                    st.MotionAssetRef = ToPreferredAssetRef(droppedPath);
+                    st.Loop = true;
+                    const float offset = static_cast<float>(m_ControllerDoc.GetDefinition().States.size() % 5) * 32.0f;
+                    st.GraphPosition = glm::vec2(140.0f + offset, 120.0f + offset);
+                    AddControllerState(st);
+                }
+            }
+            ImGui::EndDragDropTarget();
+        }
         ImGui::EndChild();
         ImGui::EndChild();
         ImGui::PopStyleColor();
