@@ -983,6 +983,16 @@ private:
                     throw std::runtime_error("VisualCapture: animation asset not found: " + cmd.Args);
                 m_WaitFrames = 3;
                 return;
+            } else if (cmd.Op == "open_control_rig_studio") {
+                if (!m_Editor->OpenAnimationAssetForCapture(PathFromUtf8(cmd.Args)))
+                    throw std::runtime_error("VisualCapture: control rig asset not found: " + cmd.Args);
+                m_WaitFrames = 3;
+                return;
+            } else if (cmd.Op == "open_retarget_tool") {
+                if (!m_Editor->OpenAnimationAssetForCapture(PathFromUtf8(cmd.Args)))
+                    throw std::runtime_error("VisualCapture: retarget asset not found: " + cmd.Args);
+                m_WaitFrames = 3;
+                return;
             } else if (cmd.Op == "anim_studio_mode") {
                 AnimationStudioMode mode = AnimationStudioMode::Rig;
                 if (cmd.Args == "rig") mode = AnimationStudioMode::Rig;

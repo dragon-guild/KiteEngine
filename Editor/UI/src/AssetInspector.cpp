@@ -156,7 +156,8 @@ namespace Kite {
         bool isMaterialInstance = (dslKind == AssetKind::MaterialInstance);
         bool isMaterialFunction = (dslKind == AssetKind::MaterialFunction);
         bool isAnimationAsset = (dslKind == AssetKind::Skeleton || dslKind == AssetKind::SkeletalMesh ||
-                                 dslKind == AssetKind::AnimationClip || dslKind == AssetKind::AnimatorController ||
+                                 dslKind == AssetKind::AnimationClip || dslKind == AssetKind::AnimationMontage ||
+                                 dslKind == AssetKind::AnimatorController || dslKind == AssetKind::AnimationRigGraph ||
                                  dslKind == AssetKind::AnimationRetargetProfile || dslKind == AssetKind::PoseSearchDatabase);
         bool isVFXAsset = (dslKind == AssetKind::ParticleEmitter);
         bool isVectorFieldAsset = (dslKind == AssetKind::VectorField || ext == ".fga");
@@ -180,7 +181,9 @@ namespace Kite {
         else if (dslKind == AssetKind::Skeleton) badgeLabel = "SKELETON";
         else if (dslKind == AssetKind::SkeletalMesh) badgeLabel = "SKEL MESH";
         else if (dslKind == AssetKind::AnimationClip) badgeLabel = "ANIM CLIP";
+        else if (dslKind == AssetKind::AnimationMontage) badgeLabel = "MONTAGE";
         else if (dslKind == AssetKind::AnimatorController) badgeLabel = "ANIM CTRL";
+        else if (dslKind == AssetKind::AnimationRigGraph) badgeLabel = "CTRL RIG";
         else if (dslKind == AssetKind::AnimationRetargetProfile) badgeLabel = "RETARGET";
         else if (dslKind == AssetKind::PoseSearchDatabase) badgeLabel = "POSE DB";
         else if (isMesh) badgeLabel = "3D MESH";
@@ -542,7 +545,13 @@ namespace Kite {
             }
             if (m_OnOpenAnimationStudioCallback) {
                 ImGui::Spacing();
-                if (EditorWidgets::AccentButton(KITE_ICON_FILM "  Open in Animation Studio", EditorTheme::CatAnimation,
+                const char* openLabel = KITE_ICON_FILM "  Open in Animation Studio";
+                if (dslKind == AssetKind::AnimationRigGraph) {
+                    openLabel = KITE_ICON_FILM "  Open in Control Rig Studio";
+                } else if (dslKind == AssetKind::AnimationRetargetProfile) {
+                    openLabel = KITE_ICON_FILM "  Open in Retarget Tool";
+                }
+                if (EditorWidgets::AccentButton(openLabel, EditorTheme::CatAnimation,
                                                 ImVec2(ImGui::GetContentRegionAvail().x, 28.0f))) {
                     m_OnOpenAnimationStudioCallback(path);
                 }

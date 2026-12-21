@@ -777,6 +777,22 @@ void EditorLayer::RenderMainMenuBar() {
             if (ImGui::MenuItem("New Animation Studio Tab")) {
                 CreateAnimationStudioTab(true);
             }
+            const bool controlRigActive = (activeStudio && activeStudio->Kind == WorkspaceTabKind::ControlRig);
+            if (ImGui::MenuItem("Control Rig Studio", nullptr, controlRigActive)) {
+                if (controlRigActive) {
+                    m_ActiveWorkspaceTabID = 0;
+                } else {
+                    ActivateOrCreateWorkspaceTab(WorkspaceTabKind::ControlRig);
+                }
+            }
+            const bool retargetActive = (activeStudio && activeStudio->Kind == WorkspaceTabKind::Retarget);
+            if (ImGui::MenuItem("Animation Retarget Tool", nullptr, retargetActive)) {
+                if (retargetActive) {
+                    m_ActiveWorkspaceTabID = 0;
+                } else {
+                    ActivateOrCreateWorkspaceTab(WorkspaceTabKind::Retarget);
+                }
+            }
             const bool vfxWorkspaceActive = (activeStudio && activeStudio->Kind == WorkspaceTabKind::VFX);
             if (ImGui::MenuItem("VFX Studio", nullptr, vfxWorkspaceActive)) {
                 if (vfxWorkspaceActive) {

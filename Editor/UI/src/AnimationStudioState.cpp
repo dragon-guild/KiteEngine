@@ -192,6 +192,8 @@ using namespace Kite::AnimationStudioInternal;
         if (!m_ClipDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_ClipDoc.GetFilePath()), path)) return true;
         if (!m_ControllerDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_ControllerDoc.GetFilePath()), path)) return true;
         if (!m_RetargetDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_RetargetDoc.GetFilePath()), path)) return true;
+        if (!m_MontagePath.empty() && PathsReferToSameFile(m_MontagePath, path)) return true;
+        if (!m_RigGraphPath.empty() && PathsReferToSameFile(m_RigGraphPath, path)) return true;
         return false;
     }
 

@@ -22,6 +22,8 @@
 #include <Kite/MaterialGraphStudioPanel.hpp>
 #include <Kite/MaterialInstanceEditorPanel.hpp>
 #include <Kite/AnimationStudioPanel.hpp>
+#include <Kite/ControlRigStudioPanel.hpp>
+#include <Kite/RetargetToolPanel.hpp>
 #include <Kite/SkeletalMeshImporter.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
@@ -458,7 +460,9 @@ public:
         MaterialGraph,
         CanvasStudio,
         VFX,
-        Animation
+        Animation,
+        ControlRig,
+        Retarget
     };
 private:
     struct WorkspaceTab {
@@ -467,6 +471,8 @@ private:
         std::unique_ptr<Kite::MaterialGraphStudioPanel> MaterialPanel;
         std::unique_ptr<Kite::UICanvasDesignerPanel> CanvasPanel;
         std::unique_ptr<Kite::AnimationStudioPanel> AnimationPanel;
+        std::unique_ptr<Kite::ControlRigStudioPanel> ControlRigPanel;
+        std::unique_ptr<Kite::RetargetToolPanel> RetargetPanel;
         std::unique_ptr<Kite::VFXStudioPanel> VFXPanel;
     };
     std::vector<WorkspaceTab> m_WorkspaceTabs;
@@ -546,6 +552,8 @@ public:
     void CloseShortcutHelpForCapture() { m_ShortcutHelpOverlay.Close(); }
     Kite::MaterialGraphStudioPanel& GetMaterialGraphStudioPanel();
     Kite::AnimationStudioPanel& GetAnimationStudioPanel();
+    Kite::ControlRigStudioPanel& GetControlRigStudioPanel();
+    Kite::RetargetToolPanel& GetRetargetToolPanel();
     Kite::VFXStudioPanel& GetVFXStudioPanel();
     Kite::FramePerformanceStats GetPerfOverlayStatsForTest() const { return m_FpsOverlay.GetStatsSnapshot(); }
     void SetPerfThreadsExpandedForTest(bool expanded) { m_FpsOverlay.SetThreadsExpanded(expanded); }
@@ -570,6 +578,8 @@ private:
     void OpenFlatMaterialInStudioTab(const std::filesystem::path& path, const Kite::MaterialComponent* component = nullptr);
     void ConvertFlatMaterialToStandardInstance(const std::filesystem::path& path, const Kite::MaterialComponent* component = nullptr);
     void OpenAnimationDocument(const std::filesystem::path& path);
+    void OpenControlRigDocument(const std::filesystem::path& path);
+    void OpenRetargetDocument(const std::filesystem::path& path);
 
     WorkspaceTab* FindWorkspaceTab(uint64_t tabID);
     const WorkspaceTab* FindWorkspaceTab(uint64_t tabID) const;
@@ -583,6 +593,10 @@ private:
     WorkspaceTab& AcquireTargetCanvasStudioTab();
     WorkspaceTab& CreateAnimationStudioTab(bool activate = true);
     WorkspaceTab& AcquireTargetAnimationStudioTab();
+    WorkspaceTab& CreateControlRigStudioTab(bool activate = true);
+    WorkspaceTab& AcquireTargetControlRigStudioTab();
+    WorkspaceTab& CreateRetargetToolTab(bool activate = true);
+    WorkspaceTab& AcquireTargetRetargetToolTab();
     WorkspaceTab& CreateVFXStudioTab(bool activate = true);
     WorkspaceTab& AcquireTargetVFXStudioTab();
     void OpenVFXEntity(Kite::Entity entity);

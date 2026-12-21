@@ -41,6 +41,10 @@ namespace {
                 return {"VFX", Kite::EditorIconId::VFX, Kite::EditorTheme::AccentPrimary, "vfx-studio"};
             case EditorLayer::WorkspaceTabKind::Animation:
                 return {"Animation", Kite::EditorIconId::Animation, Kite::EditorTheme::AccentPrimary, "animation-studio"};
+            case EditorLayer::WorkspaceTabKind::ControlRig:
+                return {"Control Rig", Kite::EditorIconId::Joint, Kite::EditorTheme::AccentPrimary, "control-rig"};
+            case EditorLayer::WorkspaceTabKind::Retarget:
+                return {"Retarget", Kite::EditorIconId::ResetView, Kite::EditorTheme::AccentPrimary, "retarget-tool"};
         }
         return {"Studio", Kite::EditorIconId::Layout, Kite::EditorTheme::AccentPrimary, "studio"};
     }
@@ -112,17 +116,17 @@ EditorLayer::WorkspaceTab* EditorLayer::FindCompatibleAnimationTab(const std::fi
             skelRef = def.SkeletonRef;
             rigSig = def.CompatibilitySignature;
         }
+    } else if (kind == Kite::AssetKind::AnimationMontage) {
+        Kite::AnimationMontageDefinition def;
+        if (Kite::AnimationAssetCodec::LoadAnimationMontage(pathStr, def)) {
+            skelRef = def.SkeletonRef;
+            rigSig = def.CompatibilitySignature;
+        }
     } else if (kind == Kite::AssetKind::AnimatorController) {
         Kite::AnimatorControllerDefinition def;
         if (Kite::AnimationAssetCodec::LoadAnimatorController(pathStr, def)) {
             skelRef = def.SkeletonRef;
             rigSig = def.CompatibilitySignature;
-        }
-    } else if (kind == Kite::AssetKind::AnimationRetargetProfile) {
-        Kite::AnimationRetargetProfileDefinition def;
-        if (Kite::AnimationAssetCodec::LoadRetargetProfile(pathStr, def)) {
-            skelRef = def.TargetSkeletonRef;
-            rigSig = def.TargetRigSignature;
         }
     }
     if (skelRef.empty() && rigSig.empty()) return nullptr;
@@ -262,6 +266,88 @@ EditorLayer::WorkspaceTab& EditorLayer::AcquireTargetAnimationStudioTab() {
     return CreateAnimationStudioTab(true);
 }
 
+EditorLayer::WorkspaceTab& EditorLayer::CreateControlRigStudioTab(bool activate) {
+    WorkspaceTab tab;
+    tab.TabID = m_NextWorkspaceTabID++;
+    tab.Kind = WorkspaceTabKind::ControlRig;
+    tab.ControlRigPanel = std::make_unique<Kite::ControlRigStudioPanel>();
+    if (m_ImGuiLayer) {
+        tab.ControlRigPanel->InitRHI(m_ImGuiLayer);
+    }
+    tab.ControlRigPanel->SetSceneContext(m_Scene.get(), &m_SerializerContext);
+    tab.ControlRigPanel->SetSceneRenderSettings(m_LastRenderSettings);
+    tab.ControlRigPanel->SetOnPublishedCallback([this](const std::filesystem::path&) {
+        m_ContentBrowserPanel.RefreshThumbnails();
+    });
+    tab.ControlRigPanel->SetOnOpenInAnimationStudioCallback([this](const std::filesystem::path& path) {
+        OpenAnimationDocument(path);
+    });
+    tab.ControlRigPanel->SetOpen(true);
+
+    m_WorkspaceTabs.push_back(std::move(tab));
+    auto& ref = m_WorkspaceTabs.back();
+    if (activate) {
+        m_ActiveWorkspaceTabID = ref.TabID;
+        m_LastActiveStudioTabID = ref.TabID;
+    }
+    return ref;
+}
+
+EditorLayer::WorkspaceTab& EditorLayer::AcquireTargetControlRigStudioTab() {
+    for (auto& tab : m_WorkspaceTabs) {
+        if (tab.Kind == WorkspaceTabKind::ControlRig && tab.ControlRigPanel &&
+            !tab.ControlRigPanel->GetCurrentPath().has_value() &&
+            !tab.ControlRigPanel->IsDirty()) {
+            m_ActiveWorkspaceTabID = tab.TabID;
+            m_LastActiveStudioTabID = tab.TabID;
+            tab.ControlRigPanel->SetOpen(true);
+            return tab;
+        }
+    }
+    return CreateControlRigStudioTab(true);
+}
+
+EditorLayer::WorkspaceTab& EditorLayer::CreateRetargetToolTab(bool activate) {
+    WorkspaceTab tab;
+    tab.TabID = m_NextWorkspaceTabID++;
+    tab.Kind = WorkspaceTabKind::Retarget;
+    tab.RetargetPanel = std::make_unique<Kite::RetargetToolPanel>();
+    if (m_ImGuiLayer) {
+        tab.RetargetPanel->InitRHI(m_ImGuiLayer);
+    }
+    tab.RetargetPanel->SetSceneContext(m_Scene.get(), &m_SerializerContext);
+    tab.RetargetPanel->SetSceneRenderSettings(m_LastRenderSettings);
+    tab.RetargetPanel->SetOnPublishedCallback([this](const std::filesystem::path&) {
+        m_ContentBrowserPanel.RefreshThumbnails();
+    });
+    tab.RetargetPanel->SetOnOpenClipInAnimationStudioCallback([this](const std::filesystem::path& path) {
+        OpenAnimationDocument(path);
+    });
+    tab.RetargetPanel->SetOpen(true);
+
+    m_WorkspaceTabs.push_back(std::move(tab));
+    auto& ref = m_WorkspaceTabs.back();
+    if (activate) {
+        m_ActiveWorkspaceTabID = ref.TabID;
+        m_LastActiveStudioTabID = ref.TabID;
+    }
+    return ref;
+}
+
+EditorLayer::WorkspaceTab& EditorLayer::AcquireTargetRetargetToolTab() {
+    for (auto& tab : m_WorkspaceTabs) {
+        if (tab.Kind == WorkspaceTabKind::Retarget && tab.RetargetPanel &&
+            !tab.RetargetPanel->GetCurrentPath().has_value() &&
+            !tab.RetargetPanel->IsDirty()) {
+            m_ActiveWorkspaceTabID = tab.TabID;
+            m_LastActiveStudioTabID = tab.TabID;
+            tab.RetargetPanel->SetOpen(true);
+            return tab;
+        }
+    }
+    return CreateRetargetToolTab(true);
+}
+
 EditorLayer::WorkspaceTab& EditorLayer::CreateVFXStudioTab(bool activate) {
     WorkspaceTab tab;
     tab.TabID = m_NextWorkspaceTabID++;
@@ -363,6 +449,10 @@ void EditorLayer::ActivateOrCreateWorkspaceTab(WorkspaceTabKind kind) {
         CreateCanvasStudioTab(true);
     } else if (kind == WorkspaceTabKind::Animation) {
         CreateAnimationStudioTab(true);
+    } else if (kind == WorkspaceTabKind::ControlRig) {
+        CreateControlRigStudioTab(true);
+    } else if (kind == WorkspaceTabKind::Retarget) {
+        CreateRetargetToolTab(true);
     } else if (kind == WorkspaceTabKind::VFX) {
         CreateVFXStudioTab(true);
     }
@@ -784,6 +874,12 @@ void EditorLayer::CloseWorkspaceTab(uint64_t tabID) {
     } else if (it->Kind == WorkspaceTabKind::Animation && it->AnimationPanel) {
         it->AnimationPanel->SetSceneContext(nullptr, nullptr);
         it->AnimationPanel->Shutdown();
+    } else if (it->Kind == WorkspaceTabKind::ControlRig && it->ControlRigPanel) {
+        it->ControlRigPanel->SetSceneContext(nullptr, nullptr);
+        it->ControlRigPanel->Shutdown();
+    } else if (it->Kind == WorkspaceTabKind::Retarget && it->RetargetPanel) {
+        it->RetargetPanel->SetSceneContext(nullptr, nullptr);
+        it->RetargetPanel->Shutdown();
     } else if (it->Kind == WorkspaceTabKind::VFX && it->VFXPanel) {
         it->VFXPanel->SetSceneContext(nullptr);
         it->VFXPanel->Shutdown();
@@ -835,6 +931,10 @@ std::optional<std::filesystem::path> EditorLayer::GetWorkspaceTabPath(const Work
             return std::nullopt;
         case WorkspaceTabKind::Animation:
             return tab.AnimationPanel ? tab.AnimationPanel->GetActiveDocumentPath() : std::nullopt;
+        case WorkspaceTabKind::ControlRig:
+            return tab.ControlRigPanel ? tab.ControlRigPanel->GetCurrentPath() : std::nullopt;
+        case WorkspaceTabKind::Retarget:
+            return tab.RetargetPanel ? tab.RetargetPanel->GetCurrentPath() : std::nullopt;
         case WorkspaceTabKind::VFX:
             return tab.VFXPanel ? tab.VFXPanel->GetCurrentPath() : std::nullopt;
         case WorkspaceTabKind::Scene:
@@ -868,6 +968,10 @@ std::string EditorLayer::GetWorkspaceTabTitle(const WorkspaceTab& tab) const {
             return tab.VFXPanel ? tab.VFXPanel->GetWorkspaceTitle() : "Untitled VFX";
         case WorkspaceTabKind::Animation:
             return tab.AnimationPanel ? tab.AnimationPanel->GetWorkspaceTitle() : "Animation Studio";
+        case WorkspaceTabKind::ControlRig:
+            return tab.ControlRigPanel ? tab.ControlRigPanel->GetWorkspaceTitle() : "Control Rig Studio";
+        case WorkspaceTabKind::Retarget:
+            return tab.RetargetPanel ? tab.RetargetPanel->GetWorkspaceTitle() : "Retarget Tool";
         case WorkspaceTabKind::Scene:
             return "Scene";
     }
@@ -882,6 +986,10 @@ bool EditorLayer::IsWorkspaceTabDirty(const WorkspaceTab& tab) const {
             return tab.CanvasPanel && tab.CanvasPanel->IsDirty();
         case WorkspaceTabKind::Animation:
             return tab.AnimationPanel && tab.AnimationPanel->IsDirty();
+        case WorkspaceTabKind::ControlRig:
+            return tab.ControlRigPanel && tab.ControlRigPanel->IsDirty();
+        case WorkspaceTabKind::Retarget:
+            return tab.RetargetPanel && tab.RetargetPanel->IsDirty();
         case WorkspaceTabKind::VFX:
             return tab.VFXPanel && tab.VFXPanel->IsDirty();
         case WorkspaceTabKind::Scene:
@@ -917,6 +1025,24 @@ bool EditorLayer::SaveWorkspaceTab(WorkspaceTab& tab, std::string& err) {
             if (!tab.AnimationPanel) return true;
             return tab.AnimationPanel->SaveAllDocuments(&err);
         }
+        case WorkspaceTabKind::ControlRig: {
+            if (!tab.ControlRigPanel) return true;
+            if (tab.ControlRigPanel->GetCurrentPath().has_value()) {
+                return tab.ControlRigPanel->SaveDocument(&err);
+            }
+            const auto root = Kite::PathToUtf8(Kite::FileSystem::GetAssetDirectory());
+            auto savePath = Kite::FileDialogs::SaveFile("Control Rig (*.kiteasset)\0*.kiteasset\0", root.c_str(), "kiteasset");
+            return !savePath.empty() && tab.ControlRigPanel->SaveDocumentAs(Kite::PathFromUtf8(savePath), &err);
+        }
+        case WorkspaceTabKind::Retarget: {
+            if (!tab.RetargetPanel) return true;
+            if (tab.RetargetPanel->GetCurrentPath().has_value()) {
+                return tab.RetargetPanel->SaveDocument(&err);
+            }
+            const auto root = Kite::PathToUtf8(Kite::FileSystem::GetAssetDirectory());
+            auto savePath = Kite::FileDialogs::SaveFile("Retarget Profile (*.kiteasset)\0*.kiteasset\0", root.c_str(), "kiteasset");
+            return !savePath.empty() && tab.RetargetPanel->SaveDocumentAs(Kite::PathFromUtf8(savePath), &err);
+        }
         case WorkspaceTabKind::VFX: {
             if (!tab.VFXPanel) return true;
             if (tab.VFXPanel->GetCurrentPath().has_value()) {
@@ -947,6 +1073,10 @@ bool EditorLayer::DiscardWorkspaceTab(WorkspaceTab& tab, std::string& err) {
             return true;
         case WorkspaceTabKind::Animation:
             return !tab.AnimationPanel || tab.AnimationPanel->DiscardAllChanges(&err);
+        case WorkspaceTabKind::ControlRig:
+            return !tab.ControlRigPanel || tab.ControlRigPanel->DiscardChanges(&err);
+        case WorkspaceTabKind::Retarget:
+            return !tab.RetargetPanel || tab.RetargetPanel->DiscardChanges(&err);
         case WorkspaceTabKind::VFX:
             return !tab.VFXPanel || tab.VFXPanel->DiscardChanges(&err);
         case WorkspaceTabKind::Scene:
@@ -965,6 +1095,12 @@ void EditorLayer::RelocateCleanWorkspaceTab(WorkspaceTab& tab, const std::filesy
             break;
         case WorkspaceTabKind::VFX:
             if (tab.VFXPanel) tab.VFXPanel->RelocateCleanDocument(newPath);
+            break;
+        case WorkspaceTabKind::ControlRig:
+            if (tab.ControlRigPanel) tab.ControlRigPanel->RelocateCleanDocument(newPath);
+            break;
+        case WorkspaceTabKind::Retarget:
+            if (tab.RetargetPanel) tab.RetargetPanel->RelocateCleanDocument(newPath);
             break;
         case WorkspaceTabKind::Animation:
         case WorkspaceTabKind::Scene:
@@ -992,6 +1128,18 @@ void EditorLayer::RenderActiveWorkspaceTab(WorkspaceTab& tab, const ImVec2& pos,
                 tab.AnimationPanel->RenderWorkspaceView(pos, size, windowID);
             }
             break;
+        case WorkspaceTabKind::ControlRig:
+            if (tab.ControlRigPanel) {
+                const std::string windowID = std::to_string(tab.TabID);
+                tab.ControlRigPanel->RenderWorkspaceView(pos, size, windowID);
+            }
+            break;
+        case WorkspaceTabKind::Retarget:
+            if (tab.RetargetPanel) {
+                const std::string windowID = std::to_string(tab.TabID);
+                tab.RetargetPanel->RenderWorkspaceView(pos, size, windowID);
+            }
+            break;
         case WorkspaceTabKind::VFX:
             if (tab.VFXPanel) {
                 tab.VFXPanel->SetSceneContext(m_Scene.get());
@@ -1014,6 +1162,12 @@ void EditorLayer::TickBackgroundWorkspaceTab(WorkspaceTab& tab) {
         case WorkspaceTabKind::Animation:
             if (tab.AnimationPanel) tab.AnimationPanel->TickBackground();
             break;
+        case WorkspaceTabKind::ControlRig:
+            if (tab.ControlRigPanel) tab.ControlRigPanel->TickBackground();
+            break;
+        case WorkspaceTabKind::Retarget:
+            if (tab.RetargetPanel) tab.RetargetPanel->TickBackground();
+            break;
         case WorkspaceTabKind::VFX:
             if (tab.VFXPanel) tab.VFXPanel->TickBackground();
             break;
@@ -1028,6 +1182,10 @@ void EditorLayer::PropagateSceneContextToWorkspaceTabs() {
             tab.MaterialPanel->SetSceneContext(m_Scene.get(), &m_SerializerContext);
         } else if (tab.Kind == WorkspaceTabKind::Animation && tab.AnimationPanel) {
             tab.AnimationPanel->SetSceneContext(m_Scene.get(), &m_SerializerContext);
+        } else if (tab.Kind == WorkspaceTabKind::ControlRig && tab.ControlRigPanel) {
+            tab.ControlRigPanel->SetSceneContext(m_Scene.get(), &m_SerializerContext);
+        } else if (tab.Kind == WorkspaceTabKind::Retarget && tab.RetargetPanel) {
+            tab.RetargetPanel->SetSceneContext(m_Scene.get(), &m_SerializerContext);
         } else if (tab.Kind == WorkspaceTabKind::VFX && tab.VFXPanel) {
             tab.VFXPanel->SetSceneContext(m_Scene.get());
             tab.VFXPanel->SetPhysicsScene(m_PhysicsScene.get());
@@ -1041,6 +1199,10 @@ void EditorLayer::PropagateRenderSettingsToWorkspaceTabs(const Kite::SceneRender
             tab.MaterialPanel->SetSceneRenderSettings(settings);
         } else if (tab.Kind == WorkspaceTabKind::Animation && tab.AnimationPanel) {
             tab.AnimationPanel->SetSceneRenderSettings(settings);
+        } else if (tab.Kind == WorkspaceTabKind::ControlRig && tab.ControlRigPanel) {
+            tab.ControlRigPanel->SetSceneRenderSettings(settings);
+        } else if (tab.Kind == WorkspaceTabKind::Retarget && tab.RetargetPanel) {
+            tab.RetargetPanel->SetSceneRenderSettings(settings);
         } else if (tab.Kind == WorkspaceTabKind::VFX && tab.VFXPanel) {
             tab.VFXPanel->SetSceneRenderSettings(settings);
         }
@@ -1057,6 +1219,12 @@ void EditorLayer::ShutdownWorkspaceTabs() {
         } else if (tab.Kind == WorkspaceTabKind::Animation && tab.AnimationPanel) {
             tab.AnimationPanel->SetSceneContext(nullptr, nullptr);
             tab.AnimationPanel->Shutdown();
+        } else if (tab.Kind == WorkspaceTabKind::ControlRig && tab.ControlRigPanel) {
+            tab.ControlRigPanel->SetSceneContext(nullptr, nullptr);
+            tab.ControlRigPanel->Shutdown();
+        } else if (tab.Kind == WorkspaceTabKind::Retarget && tab.RetargetPanel) {
+            tab.RetargetPanel->SetSceneContext(nullptr, nullptr);
+            tab.RetargetPanel->Shutdown();
         } else if (tab.Kind == WorkspaceTabKind::VFX && tab.VFXPanel) {
             tab.VFXPanel->SetSceneContext(nullptr);
             tab.VFXPanel->Shutdown();
@@ -1098,6 +1266,28 @@ Kite::AnimationStudioPanel& EditorLayer::GetAnimationStudioPanel() {
         if (tab.Kind == WorkspaceTabKind::Animation && tab.AnimationPanel) return *tab.AnimationPanel;
     }
     return *CreateAnimationStudioTab(false).AnimationPanel;
+}
+
+Kite::ControlRigStudioPanel& EditorLayer::GetControlRigStudioPanel() {
+    if (auto* active = FindWorkspaceTab(m_ActiveWorkspaceTabID);
+        active && active->Kind == WorkspaceTabKind::ControlRig && active->ControlRigPanel) {
+        return *active->ControlRigPanel;
+    }
+    for (auto& tab : m_WorkspaceTabs) {
+        if (tab.Kind == WorkspaceTabKind::ControlRig && tab.ControlRigPanel) return *tab.ControlRigPanel;
+    }
+    return *CreateControlRigStudioTab(false).ControlRigPanel;
+}
+
+Kite::RetargetToolPanel& EditorLayer::GetRetargetToolPanel() {
+    if (auto* active = FindWorkspaceTab(m_ActiveWorkspaceTabID);
+        active && active->Kind == WorkspaceTabKind::Retarget && active->RetargetPanel) {
+        return *active->RetargetPanel;
+    }
+    for (auto& tab : m_WorkspaceTabs) {
+        if (tab.Kind == WorkspaceTabKind::Retarget && tab.RetargetPanel) return *tab.RetargetPanel;
+    }
+    return *CreateRetargetToolTab(false).RetargetPanel;
 }
 
 Kite::VFXStudioPanel& EditorLayer::GetVFXStudioPanel() {

@@ -150,6 +150,28 @@ std::vector<Kite::GuardedDocument> EditorLayer::CollectDocuments() {
                 &Kite::AnimationStudioPanel::SaveControllerDocument,
                 &Kite::AnimationStudioPanel::SaveControllerDocumentAs,
                 &Kite::AnimationStudioPanel::DiscardControllerChanges);
+            {
+                const std::string montageDocId = "animation-studio/" + std::to_string(tabID) + "/montage";
+                const std::string montageLabel = "Animation Studio (" + tabTitle + " - Montage)";
+                documents.push_back({montageDocId, montageLabel, std::filesystem::path{},
+                    [this, tabID] {
+                        const auto* t = FindWorkspaceTab(tabID);
+                        return t != nullptr && t->AnimationPanel && t->AnimationPanel->IsMontageDirty();
+                    },
+                    [this, tabID](std::string& err) {
+                        auto* t = FindWorkspaceTab(tabID);
+                        if (!t || !t->AnimationPanel) return true;
+                        if (t->AnimationPanel->SaveMontageDocument(&err)) return true;
+                        const auto root = PathToUtf8(FileSystem::GetAssetDirectory());
+                        auto savePath = FileDialogs::SaveFile("Animation Montage (*.kiteasset)\0*.kiteasset\0", root.c_str(), "kiteasset");
+                        return !savePath.empty() && t->AnimationPanel->SaveMontageDocumentAs(PathFromUtf8(savePath), &err);
+                    },
+                    [this, tabID](std::string&) {
+                        auto* t = FindWorkspaceTab(tabID);
+                        if (t && t->AnimationPanel) t->AnimationPanel->NewMontageDocument("NewMontage");
+                        return true;
+                    }});
+            }
             addAnimSubDoc("retarget", "Retarget", tab.AnimationPanel->RetargetDocument().GetFilePath(),
                 &Kite::AnimationStudioPanel::IsRetargetDirty,
                 &Kite::AnimationStudioPanel::SaveRetargetDocument,
@@ -165,6 +187,12 @@ std::vector<Kite::GuardedDocument> EditorLayer::CollectDocuments() {
         } else if (tab.Kind == WorkspaceTabKind::VFX) {
             keyPrefix = "vfx-studio";
             domainLabel = "VFX Studio";
+        } else if (tab.Kind == WorkspaceTabKind::ControlRig) {
+            keyPrefix = "control-rig";
+            domainLabel = "Control Rig Studio";
+        } else if (tab.Kind == WorkspaceTabKind::Retarget) {
+            keyPrefix = "retarget-tool";
+            domainLabel = "Retarget Tool";
         }
         const std::string label = domainLabel + " (" + GetWorkspaceTabTitle(tab) + ")";
         documents.push_back({keyPrefix + "/" + std::to_string(tabID), label,
@@ -353,15 +381,47 @@ void EditorLayer::OpenMaterialGraphDocument(const std::filesystem::path& path) {
     const auto resolved = path.is_absolute() ? path : Kite::FileSystem::ResolveAssetPath(path);
     (void)OpenMaterialGraphResolved(resolved);
 }
+void EditorLayer::OpenControlRigDocument(const std::filesystem::path& path) {
+    const auto resolved = path.is_absolute() ? path : Kite::FileSystem::ResolveAssetPath(path);
+    if (auto* existing = FindWorkspaceTabByPath(WorkspaceTabKind::ControlRig, resolved); existing && existing->ControlRigPanel) {
+        m_ActiveWorkspaceTabID = existing->TabID;
+        m_LastActiveStudioTabID = existing->TabID;
+        return;
+    }
+    WorkspaceTab& targetTab = AcquireTargetControlRigStudioTab();
+    if (targetTab.ControlRigPanel) {
+        targetTab.ControlRigPanel->OpenAsset(resolved);
+    }
+}
+void EditorLayer::OpenRetargetDocument(const std::filesystem::path& path) {
+    const auto resolved = path.is_absolute() ? path : Kite::FileSystem::ResolveAssetPath(path);
+    if (auto* existing = FindWorkspaceTabByPath(WorkspaceTabKind::Retarget, resolved); existing && existing->RetargetPanel) {
+        m_ActiveWorkspaceTabID = existing->TabID;
+        m_LastActiveStudioTabID = existing->TabID;
+        return;
+    }
+    WorkspaceTab& targetTab = AcquireTargetRetargetToolTab();
+    if (targetTab.RetargetPanel) {
+        targetTab.RetargetPanel->OpenAsset(resolved);
+    }
+}
 void EditorLayer::OpenAnimationDocument(const std::filesystem::path& path) {
     const auto resolved = path.is_absolute() ? path : Kite::FileSystem::ResolveAssetPath(path);
+    const auto assetKind = Kite::AssetDSL::PeekAssetKindFromFile(Kite::PathToUtf8(resolved));
+    if (assetKind == Kite::AssetKind::AnimationRigGraph) {
+        OpenControlRigDocument(resolved);
+        return;
+    }
+    if (assetKind == Kite::AssetKind::AnimationRetargetProfile) {
+        OpenRetargetDocument(resolved);
+        return;
+    }
     if (auto* exact = FindWorkspaceTabByPath(WorkspaceTabKind::Animation, resolved); exact && exact->AnimationPanel) {
         m_ActiveWorkspaceTabID = exact->TabID;
         m_LastActiveStudioTabID = exact->TabID;
         exact->AnimationPanel->OpenAsset(resolved);
         return;
     }
-    const auto assetKind = Kite::AssetDSL::PeekAssetKindFromFile(Kite::PathToUtf8(resolved));
     if (auto* compat = FindCompatibleAnimationTab(resolved); compat && compat->AnimationPanel) {
         const uint64_t tabID = compat->TabID;
         std::string subKey;
@@ -369,12 +429,12 @@ void EditorLayer::OpenAnimationDocument(const std::filesystem::path& path) {
         if (assetKind == Kite::AssetKind::AnimationClip && compat->AnimationPanel->IsClipDirty()) {
             subKey = "clip";
             subLabel = "Animation Clip";
+        } else if (assetKind == Kite::AssetKind::AnimationMontage && compat->AnimationPanel->IsMontageDirty()) {
+            subKey = "montage";
+            subLabel = "Animation Montage";
         } else if (assetKind == Kite::AssetKind::AnimatorController && compat->AnimationPanel->IsControllerDirty()) {
             subKey = "controller";
             subLabel = "Animator Controller";
-        } else if (assetKind == Kite::AssetKind::AnimationRetargetProfile && compat->AnimationPanel->IsRetargetDirty()) {
-            subKey = "retarget";
-            subLabel = "Retarget Profile";
         }
         if (!subKey.empty()) {
             const std::string docId = "animation-studio/" + std::to_string(tabID) + "/" + subKey;

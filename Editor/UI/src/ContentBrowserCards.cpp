@@ -83,10 +83,14 @@ namespace Kite {
                     return { CBAssetKind::Model3D, EditorIconId::Animation, "Skeletal Mesh", "SKEL MESH", EditorTheme::ToU32(EditorTheme::CatAnimation) };
                 case Kite::AssetKind::AnimationClip:
                     return { CBAssetKind::Other, EditorIconId::Animation, "Animation Clip", "ANIM CLIP", EditorTheme::ToU32(EditorTheme::CatAnimation) };
+                case Kite::AssetKind::AnimationMontage:
+                    return { CBAssetKind::Other, EditorIconId::Animation, "Animation Montage", "MONTAGE", EditorTheme::ToU32(EditorTheme::CatAnimation) };
                 case Kite::AssetKind::AnimatorController:
                     return { CBAssetKind::Other, EditorIconId::Animation, "Animator Controller", "ANIM CTRL", EditorTheme::ToU32(EditorTheme::CatAnimation) };
+                case Kite::AssetKind::AnimationRigGraph:
+                    return { CBAssetKind::Other, EditorIconId::Joint, "Control Rig Graph", "CTRL RIG", EditorTheme::ToU32(EditorTheme::CatAnimation) };
                 case Kite::AssetKind::AnimationRetargetProfile:
-                    return { CBAssetKind::Other, EditorIconId::Animation, "Retarget Profile", "RETARGET", EditorTheme::ToU32(EditorTheme::CatAnimation) };
+                    return { CBAssetKind::Other, EditorIconId::ResetView, "Retarget Profile", "RETARGET", EditorTheme::ToU32(EditorTheme::CatAnimation) };
                 case Kite::AssetKind::Prefab:
                     return { CBAssetKind::Assembly, EditorIconId::Prefab, "Prefab Asset", "PREFAB", EditorTheme::ToU32(EditorTheme::CatPrefab) };
                 case Kite::AssetKind::VectorField:

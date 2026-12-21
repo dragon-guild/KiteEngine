@@ -174,11 +174,18 @@ namespace Kite {
                 return true;
             }
             if (kind == AssetKind::Skeleton || kind == AssetKind::SkeletalMesh ||
-                kind == AssetKind::AnimationClip || kind == AssetKind::AnimatorController ||
+                kind == AssetKind::AnimationClip || kind == AssetKind::AnimationMontage ||
+                kind == AssetKind::AnimatorController || kind == AssetKind::AnimationRigGraph ||
                 kind == AssetKind::AnimationRetargetProfile) {
                 if (m_OnOpenAnimationStudioCallback) {
                     m_OnOpenAnimationStudioCallback(path);
-                    SetStatusNotification("Opened Animation Studio: " + PathToUtf8(path.filename()));
+                    if (kind == AssetKind::AnimationRigGraph) {
+                        SetStatusNotification("Opened Control Rig Studio: " + PathToUtf8(path.filename()));
+                    } else if (kind == AssetKind::AnimationRetargetProfile) {
+                        SetStatusNotification("Opened Retarget Tool: " + PathToUtf8(path.filename()));
+                    } else {
+                        SetStatusNotification("Opened Animation Studio: " + PathToUtf8(path.filename()));
+                    }
                     return true;
                 }
                 return false;
@@ -621,9 +628,19 @@ namespace Kite {
                 }
                 ImGui::Separator();
             } else if (assetKind == AssetKind::Skeleton || assetKind == AssetKind::SkeletalMesh ||
-                       assetKind == AssetKind::AnimationClip || assetKind == AssetKind::AnimatorController ||
-                       assetKind == AssetKind::AnimationRetargetProfile) {
+                       assetKind == AssetKind::AnimationClip || assetKind == AssetKind::AnimationMontage ||
+                       assetKind == AssetKind::AnimatorController) {
                 if (ImGui::MenuItem(KITE_ICON_FILM "  Open in Animation Studio")) {
+                    if (auto& fn = ContentBrowserAccess::OnOpenAnimationStudio(panel)) fn(path);
+                }
+                ImGui::Separator();
+            } else if (assetKind == AssetKind::AnimationRigGraph) {
+                if (ImGui::MenuItem(KITE_ICON_FILM "  Open in Control Rig Studio")) {
+                    if (auto& fn = ContentBrowserAccess::OnOpenAnimationStudio(panel)) fn(path);
+                }
+                ImGui::Separator();
+            } else if (assetKind == AssetKind::AnimationRetargetProfile) {
+                if (ImGui::MenuItem(KITE_ICON_FILM "  Open in Retarget Tool")) {
                     if (auto& fn = ContentBrowserAccess::OnOpenAnimationStudio(panel)) fn(path);
                 }
                 ImGui::Separator();

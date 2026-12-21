@@ -1318,6 +1318,8 @@ void EditorLayer::SaveProjectWorkspaceState() {
             case WorkspaceTabKind::CanvasStudio: activeWs = "canvas"; break;
             case WorkspaceTabKind::VFX: activeWs = "vfx"; break;
             case WorkspaceTabKind::Animation: activeWs = "animation"; break;
+            case WorkspaceTabKind::ControlRig: activeWs = "controlrig"; break;
+            case WorkspaceTabKind::Retarget: activeWs = "retarget"; break;
             case WorkspaceTabKind::Scene:
             default: activeWs = "scene"; break;
         }
@@ -1359,6 +1361,8 @@ void EditorLayer::OpenCommandPaletteWithCurrentActions() {
     cmds.push_back({ "ws.canvas", "Open UI Canvas Studio", "Workspace", "", Kite::EditorIconId::UICanvas, true, [this] { ActivateOrCreateWorkspaceTab(WorkspaceTabKind::CanvasStudio); } });
     cmds.push_back({ "ws.vfx", "Open VFX Studio", "Workspace", "", Kite::EditorIconId::VFX, true, [this] { ActivateOrCreateWorkspaceTab(WorkspaceTabKind::VFX); } });
     cmds.push_back({ "ws.animation", "Open Animation Studio", "Workspace", "", Kite::EditorIconId::Animation, true, [this] { ActivateOrCreateWorkspaceTab(WorkspaceTabKind::Animation); } });
+    cmds.push_back({ "ws.control_rig", "Open Control Rig Studio", "Workspace", "", Kite::EditorIconId::Joint, true, [this] { ActivateOrCreateWorkspaceTab(WorkspaceTabKind::ControlRig); } });
+    cmds.push_back({ "ws.retarget", "Open Animation Retarget Tool", "Workspace", "", Kite::EditorIconId::ResetView, true, [this] { ActivateOrCreateWorkspaceTab(WorkspaceTabKind::Retarget); } });
 
     cmds.push_back({ "file.new_scene", "New Scene", "File", "Ctrl+N", Kite::EditorIconId::Plus, !frozen, [this] { NewScene(); } });
     cmds.push_back({ "file.open_scene", "Open Scene...", "File", "Ctrl+O", Kite::EditorIconId::Folder, !frozen, [this] { OpenScene(); } });
