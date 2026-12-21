@@ -55,6 +55,8 @@ add_library(KiteEditorUI STATIC
     src/AnimationAssetShelfView.cpp
     src/AnimationStudioGuidanceViews.cpp
     src/ControlRigStudioPanel.cpp
+    src/ControlRigHierarchyView.cpp
+    src/ControlRigViewportGizmos.cpp
     src/RetargetToolPanel.cpp
     src/AnimationStudioState.cpp
     src/AnimationStudioPreview.cpp

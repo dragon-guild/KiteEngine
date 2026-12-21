@@ -793,42 +793,12 @@ namespace {
         ImGui::PopStyleVar(3);
     }
 
-    // ---- Temporary stubs replaced by ControlRigHierarchyView/Gizmos/GraphCanvas/Inspector/Timeline (C0.2 & C1.1) ----
-    bool ControlRigStudioPanel::AddRigControl(const RigControlDefinition&, std::string*) { return false; }
-    bool ControlRigStudioPanel::CreateRigControlFromBone(const std::string&, std::string*) { return false; }
-    bool ControlRigStudioPanel::RemoveRigControl(const std::string&, std::string*) { return false; }
-    bool ControlRigStudioPanel::AddRigNull(const RigNullDefinition&, std::string*) { return false; }
-    bool ControlRigStudioPanel::RemoveRigNull(const std::string&, std::string*) { return false; }
-    bool ControlRigStudioPanel::MirrorRigControlDefinition(const std::string&, std::string*) { return false; }
-    bool ControlRigStudioPanel::AddTwoBoneIKChainWizard(const std::string&, const std::string&, const std::string&, const std::string&, std::string*) { return false; }
-    bool ControlRigStudioPanel::AddAimConstraintWizard(const std::string&, const std::string&, std::string*) { return false; }
+    // ---- Temporary stubs replaced by ControlRigGraphCanvas/Inspector/Timeline (C1.1) ----
     bool ControlRigStudioPanel::AddRigGraphNode(const RigGraphNodeDefinition&, std::string*) { return false; }
     bool ControlRigStudioPanel::RemoveRigGraphNode(const std::string&, bool, std::string*) { return false; }
     bool ControlRigStudioPanel::ConnectRigGraphNodes(const std::string&, const std::string&, bool, std::string*) { return false; }
     bool ControlRigStudioPanel::DisconnectRigGraphInput(const std::string&, const std::string&, bool) { return false; }
     NodeCanvasModel ControlRigStudioPanel::BuildRigGraphCanvasModel() const { return {}; }
-    void ControlRigStudioPanel::AppendRigGraphConstraintGizmos(std::vector<RenderDebugLine>&) const {}
-    void ControlRigStudioPanel::AppendRigControlShapeGizmos(std::vector<RenderDebugLine>&) const {}
-    bool ControlRigStudioPanel::ProjectControlToNormalized(const std::string&, glm::vec2&) const { return false; }
-    ControlRigPickResult ControlRigStudioPanel::PickPreviewControlAtNormalized(float, float, float) const { return {}; }
-    bool ControlRigStudioPanel::PickAndSelectPreviewControlAtNormalized(float, float, float) { return false; }
-    bool ControlRigStudioPanel::ApplyControlWorldEdit(const std::string&, const glm::mat4&) { return false; }
-    void ControlRigStudioPanel::DrawRigControlImGuizmo(ImDrawList*, const ImVec2&, const ImVec2&, const PerspectiveCamera&, bool&) {}
-    bool ControlRigStudioPanel::UndoRigControlPose() { return false; }
-    bool ControlRigStudioPanel::RedoRigControlPose() { return false; }
-    void ControlRigStudioPanel::ResetSelectedRigControl() {}
-    void ControlRigStudioPanel::ResetAllRigControls() {}
-    void ControlRigStudioPanel::MirrorRigControlPose() {}
-    void ControlRigStudioPanel::CopyRigControlPose() {}
-    bool ControlRigStudioPanel::PasteRigControlPose() { return false; }
-    bool ControlRigStudioPanel::SaveRigPosePreset(const std::string&, std::string*) { return false; }
-    bool ControlRigStudioPanel::ApplyRigPosePreset(const std::string&, std::string*) { return false; }
-    void ControlRigStudioPanel::KeySelectedRigControl(float) {}
-    void ControlRigStudioPanel::KeyAllRigControls(float) {}
-    bool ControlRigStudioPanel::ImportClipToControlRig(const std::filesystem::path&, std::string*) { return false; }
-    bool ControlRigStudioPanel::BakeRigSequenceToClip(const std::filesystem::path&, const RigBakeOptions&, std::string*) { return false; }
-    bool ControlRigStudioPanel::BakeAndOpenInAnimationStudio(const std::filesystem::path&, const RigBakeOptions&, std::string*) { return false; }
-    void ControlRigStudioPanel::RenderHierarchyPane(float width, float height) { ImGui::Dummy(ImVec2(width, height)); }
     void ControlRigStudioPanel::RenderBottomDrawerPane(float width, float height) { ImGui::Dummy(ImVec2(width, height)); }
     void ControlRigStudioPanel::RenderGraphCanvasPane(float width, float height) { ImGui::Dummy(ImVec2(width, height)); }
     void ControlRigStudioPanel::RenderSequenceTimelinePane(float width, float height) { ImGui::Dummy(ImVec2(width, height)); }
