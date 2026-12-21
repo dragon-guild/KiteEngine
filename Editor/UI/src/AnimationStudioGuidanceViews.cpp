@@ -15,6 +15,48 @@ namespace {
         return out;
     }
 
+    void DrawStartCardHeader(EditorIconId iconId, const char* title, const char* subtitle, float cardW) {
+        const float iconSize = 32.0f;
+        ImFont* boldFont = ImGuiLayer::GetBoldFont() ? ImGuiLayer::GetBoldFont() : ImGui::GetFont();
+        ImFont* smallFont = ImGuiLayer::GetSmallFont() ? ImGuiLayer::GetSmallFont() : ImGui::GetFont();
+        const float titleSize = ImGui::GetFontSize() * 1.12f;
+        const float subSize = smallFont ? (ImGui::GetFontSize() * 0.90f) : ImGui::GetFontSize();
+        const float wrapW = std::max(120.0f, cardW - 12.0f);
+
+        const ImVec2 titleSz = (title && *title)
+            ? (boldFont ? boldFont->CalcTextSizeA(titleSize, FLT_MAX, -1.0f, title) : ImGui::CalcTextSize(title))
+            : ImVec2(0.0f, 0.0f);
+        const ImVec2 subSz = (subtitle && *subtitle)
+            ? (smallFont ? smallFont->CalcTextSizeA(subSize, wrapW, wrapW, subtitle) : ImGui::CalcTextSize(subtitle))
+            : ImVec2(0.0f, 0.0f);
+
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        const float centerX = start.x + cardW * 0.5f;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+
+        EditorIconAtlas::Get().DrawCentered(
+            dl,
+            ImVec2(centerX, start.y + iconSize * 0.5f),
+            iconSize,
+            iconId,
+            EditorTheme::ToU32(EditorTheme::AccentPrimary));
+
+        float curY = start.y + iconSize + 10.0f;
+        if (title && *title) {
+            dl->AddText(boldFont, titleSize, ImVec2(centerX - titleSz.x * 0.5f, curY),
+                        EditorTheme::ToU32(EditorTheme::TextPrimary), title);
+            curY += titleSz.y + 6.0f;
+        }
+        if (subtitle && *subtitle) {
+            dl->AddText(smallFont, subSize, ImVec2(centerX - subSz.x * 0.5f, curY),
+                        EditorTheme::ToU32(EditorTheme::TextSecondary), subtitle, nullptr, wrapW);
+            curY += subSz.y;
+        }
+
+        const float headerH = std::max(iconSize, curY - start.y) + 8.0f;
+        ImGui::Dummy(ImVec2(cardW, headerH));
+    }
+
 } // namespace
 
     bool AnimationStudioPanel::IsMainAnatomicalBone(std::string_view boneName) {
@@ -210,59 +252,101 @@ namespace {
     void AnimationStudioPanel::RenderAnimationsEmptyState(float width, float height) {
         const ImVec2 panePos = ImGui::GetCursorScreenPos();
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-        ImGui::BeginChild("##AnimEmptyStartCard", ImVec2(width, height), false);
-        DrawStudioPaneShell(ImGui::GetWindowDrawList(), panePos, ImVec2(panePos.x + width, panePos.y + height), 0.0f);
+        ImGui::BeginChild("##AnimEmptyStartCard", ImVec2(width, height), false,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImDrawList* outerDl = ImGui::GetWindowDrawList();
+        DrawStudioPaneShell(outerDl, panePos, ImVec2(panePos.x + width, panePos.y + height), 0.0f);
 
-        const float cardW = std::min(520.0f, std::max(280.0f, width - 48.0f));
-        const float startX = std::max(24.0f, (width - cardW) * 0.5f);
-        const float startY = std::max(28.0f, height * 0.14f);
+        const float cardW = std::clamp(width - 64.0f, 320.0f, 560.0f);
+        const float cardH = std::min(std::max(160.0f, height - 48.0f), 420.0f);
+        const float cardX = std::max(16.0f, (width - cardW) * 0.5f);
+        const float cardY = std::max(24.0f, (height - cardH) * 0.36f);
+        const ImVec2 cardMin(panePos.x + cardX, panePos.y + cardY);
+        const ImVec2 cardMax(cardMin.x + cardW, cardMin.y + cardH);
 
-        ImGui::SetCursorPos(ImVec2(startX, startY));
-        ImGui::BeginGroup();
-        EditorWidgets::DrawEmptyState(
+        outerDl->AddRectFilled(cardMin, cardMax, EditorTheme::ToU32(EditorTheme::BgElevated), 8.0f);
+        outerDl->AddRect(cardMin, cardMax, EditorTheme::ToU32(EditorTheme::BorderSubtle), 8.0f, 0, 1.0f);
+
+        const float pad = 20.0f;
+        const float innerW = std::max(120.0f, cardW - pad * 2.0f);
+        const float innerH = std::max(80.0f, cardH - pad * 2.0f);
+        ImGui::SetCursorPos(ImVec2(cardX + pad, cardY + pad));
+        ImGui::BeginChild("##AnimStartCardInner", ImVec2(innerW, innerH), false);
+
+        DrawStartCardHeader(
             EditorIconId::Animation,
             "No Animation Open",
-            "Pick an existing Clip or Montage below, or create a new animation for this skeleton.");
+            "Pick an existing Clip or Montage below, or create a new animation for this skeleton.",
+            innerW);
         ImGui::Spacing();
 
-        ImGui::SetCursorPosX(startX + (cardW - 316.0f) * 0.5f);
-        if (EditorWidgets::AccentButton(KITE_ICON_PLUS "  New Animation Clip", EditorTheme::AccentPrimary, ImVec2(154.0f, 30.0f))) {
+        const float gap = 8.0f;
+        const float idealW1 = 172.0f;
+        const float idealW2 = 148.0f;
+        const float btnScale = (idealW1 + gap + idealW2 > innerW)
+            ? std::max(0.5f, (innerW - gap) / (idealW1 + idealW2))
+            : 1.0f;
+        const float btnW1 = std::floor(idealW1 * btnScale);
+        const float btnW2 = std::floor(idealW2 * btnScale);
+        const float btnRowW = btnW1 + gap + btnW2;
+        ImGui::SetCursorPosX(std::max(0.0f, (innerW - btnRowW) * 0.5f));
+        if (EditorWidgets::AccentButton(KITE_ICON_PLUS "  New Animation Clip", EditorTheme::AccentPrimary, ImVec2(btnW1, 30.0f))) {
             ClearInPlacePreview();
             NewClipDocument("NewClip");
         }
-        ImGui::SameLine(0.0f, 8.0f);
-        if (ImGui::Button(KITE_ICON_PLUS "  New Montage", ImVec2(154.0f, 30.0f))) {
+        ImGui::SameLine(0.0f, gap);
+        if (ImGui::Button(KITE_ICON_PLUS "  New Montage", ImVec2(btnW2, 30.0f))) {
             ClearInPlacePreview();
             NewMontageDocument("NewMontage");
             SetMode(AnimationStudioMode::Montage);
         }
 
-        if (!m_CompatibleClipPaths.empty() || !m_CompatibleMontagePaths.empty()) {
+        ImGui::Spacing();
+        ImGui::Spacing();
+        ImGui::TextColored(EditorTheme::TextSecondary, "Compatible Assets on this Skeleton");
+        ImGui::Separator();
+
+        const float listH = std::max(48.0f, ImGui::GetContentRegionAvail().y);
+        ImGui::BeginChild("##AnimCompatAssets", ImVec2(innerW, listH), false);
+        if (m_CompatibleClipPaths.empty() && m_CompatibleMontagePaths.empty()) {
             ImGui::Spacing();
-            ImGui::Spacing();
-            ImGui::TextColored(EditorTheme::TextSecondary, "Compatible Assets on this Skeleton");
-            ImGui::Separator();
-            const size_t maxShow = 6;
-            size_t shown = 0;
-            for (const auto& p : m_CompatibleClipPaths) {
-                if (shown++ >= maxShow) break;
-                const std::string lbl = std::string(KITE_ICON_FILM "  ") + StripAssetExtension(PathToUtf8(p.filename())) + "  [Clip]";
-                if (ImGui::Selectable(lbl.c_str(), false, 0, ImVec2(cardW, 24.0f))) {
+            ImGui::TextColored(EditorTheme::TextMuted, "No clips or montages found on this skeleton yet.");
+        } else {
+            auto drawAssetRow = [&](const std::filesystem::path& p, const char* icon, const char* badge, int rowIdx) {
+                ImGui::PushID(rowIdx);
+                const float rowW = std::max(80.0f, ImGui::GetContentRegionAvail().x);
+                const std::string stem = StripAssetExtension(PathToUtf8(p.filename()));
+                const std::string lbl = std::string(icon) + "  " + stem;
+                const bool clicked = ImGui::Selectable(lbl.c_str(), false, 0, ImVec2(rowW, 26.0f));
+                const ImVec2 rowMax = ImGui::GetItemRectMax();
+                const ImVec2 rowMin = ImGui::GetItemRectMin();
+                const char* openText = "Open";
+                const std::string rightTag = std::string(badge) + "  ·  " + openText;
+                const ImVec2 tagSz = ImGui::CalcTextSize(rightTag.c_str());
+                const ImU32 tagCol = ImGui::IsItemHovered()
+                    ? EditorTheme::ToU32(EditorTheme::AccentPrimary)
+                    : EditorTheme::ToU32(EditorTheme::TextMuted);
+                ImGui::GetWindowDrawList()->AddText(
+                    ImVec2(rowMax.x - tagSz.x - 8.0f, rowMin.y + (rowMax.y - rowMin.y - tagSz.y) * 0.5f),
+                    tagCol, rightTag.c_str());
+                if (clicked) {
                     ClearInPlacePreview();
                     OpenAsset(p);
                 }
+                ImGui::PopID();
+            };
+
+            int rowIdx = 0;
+            for (const auto& p : m_CompatibleClipPaths) {
+                drawAssetRow(p, KITE_ICON_FILM, "Clip", rowIdx++);
             }
             for (const auto& p : m_CompatibleMontagePaths) {
-                if (shown++ >= maxShow + 3) break;
-                const std::string lbl = std::string(KITE_ICON_LIST "  ") + StripAssetExtension(PathToUtf8(p.filename())) + "  [Montage]";
-                if (ImGui::Selectable(lbl.c_str(), false, 0, ImVec2(cardW, 24.0f))) {
-                    ClearInPlacePreview();
-                    OpenAsset(p);
-                }
+                drawAssetRow(p, KITE_ICON_LIST, "Montage", rowIdx++);
             }
         }
-        ImGui::EndGroup();
+        ImGui::EndChild();
 
+        ImGui::EndChild();
         ImGui::EndChild();
         ImGui::PopStyleColor();
     }
@@ -344,49 +428,91 @@ namespace {
     void AnimationStudioPanel::RenderAnimatorEmptyState(float width, float height) {
         const ImVec2 panePos = ImGui::GetCursorScreenPos();
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-        ImGui::BeginChild("##AnimCtrlEmptyStartCard", ImVec2(width, height), false);
-        DrawStudioPaneShell(ImGui::GetWindowDrawList(), panePos, ImVec2(panePos.x + width, panePos.y + height), 0.0f);
+        ImGui::BeginChild("##AnimCtrlEmptyStartCard", ImVec2(width, height), false,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImDrawList* outerDl = ImGui::GetWindowDrawList();
+        DrawStudioPaneShell(outerDl, panePos, ImVec2(panePos.x + width, panePos.y + height), 0.0f);
 
-        const float cardW = std::min(540.0f, std::max(300.0f, width - 48.0f));
-        const float startX = std::max(24.0f, (width - cardW) * 0.5f);
-        const float startY = std::max(28.0f, height * 0.14f);
+        const float cardW = std::clamp(width - 64.0f, 320.0f, 560.0f);
+        const float cardH = std::min(std::max(160.0f, height - 48.0f), 420.0f);
+        const float cardX = std::max(16.0f, (width - cardW) * 0.5f);
+        const float cardY = std::max(24.0f, (height - cardH) * 0.36f);
+        const ImVec2 cardMin(panePos.x + cardX, panePos.y + cardY);
+        const ImVec2 cardMax(cardMin.x + cardW, cardMin.y + cardH);
 
-        ImGui::SetCursorPos(ImVec2(startX, startY));
-        ImGui::BeginGroup();
-        EditorWidgets::DrawEmptyState(
+        outerDl->AddRectFilled(cardMin, cardMax, EditorTheme::ToU32(EditorTheme::BgElevated), 8.0f);
+        outerDl->AddRect(cardMin, cardMax, EditorTheme::ToU32(EditorTheme::BorderSubtle), 8.0f, 0, 1.0f);
+
+        const float pad = 20.0f;
+        const float innerW = std::max(120.0f, cardW - pad * 2.0f);
+        const float innerH = std::max(80.0f, cardH - pad * 2.0f);
+        ImGui::SetCursorPos(ImVec2(cardX + pad, cardY + pad));
+        ImGui::BeginChild("##AnimCtrlStartCardInner", ImVec2(innerW, innerH), false);
+
+        DrawStartCardHeader(
             EditorIconId::Controller,
             "No Animator Controller Open",
-            "Start with a ready-made Idle/Walk/Run state machine, a blank controller, or open an existing asset.");
+            "Start with a ready-made Idle/Walk/Run state machine, a blank controller, or open an existing asset.",
+            innerW);
         ImGui::Spacing();
 
-        ImGui::SetCursorPosX(startX + (cardW - 368.0f) * 0.5f);
-        if (EditorWidgets::AccentButton(KITE_ICON_PLUS "  Locomotion Starter (Idle/Walk/Run)", EditorTheme::AccentPrimary, ImVec2(224.0f, 30.0f))) {
+        const float gap = 8.0f;
+        const float idealW1 = 248.0f;
+        const float idealW2 = 142.0f;
+        const float btnScale = (idealW1 + gap + idealW2 > innerW)
+            ? std::max(0.5f, (innerW - gap) / (idealW1 + idealW2))
+            : 1.0f;
+        const float btnW1 = std::floor(idealW1 * btnScale);
+        const float btnW2 = std::floor(idealW2 * btnScale);
+        const float btnRowW = btnW1 + gap + btnW2;
+        ImGui::SetCursorPosX(std::max(0.0f, (innerW - btnRowW) * 0.5f));
+        if (EditorWidgets::AccentButton(KITE_ICON_PLUS "  Locomotion Starter (Idle/Walk/Run)", EditorTheme::AccentPrimary, ImVec2(btnW1, 30.0f))) {
             ClearInPlacePreview();
             NewLocomotionStarterController("LocomotionController");
         }
-        ImGui::SameLine(0.0f, 8.0f);
-        if (ImGui::Button(KITE_ICON_PLUS "  Blank Controller", ImVec2(136.0f, 30.0f))) {
+        ImGui::SameLine(0.0f, gap);
+        if (ImGui::Button(KITE_ICON_PLUS "  Blank Controller", ImVec2(btnW2, 30.0f))) {
             ClearInPlacePreview();
             NewControllerDocument("NewController");
         }
 
-        if (!m_CompatibleControllerPaths.empty()) {
+        ImGui::Spacing();
+        ImGui::Spacing();
+        ImGui::TextColored(EditorTheme::TextSecondary, "Compatible Controllers on this Skeleton");
+        ImGui::Separator();
+
+        const float listH = std::max(48.0f, ImGui::GetContentRegionAvail().y);
+        ImGui::BeginChild("##AnimCtrlCompatAssets", ImVec2(innerW, listH), false);
+        if (m_CompatibleControllerPaths.empty()) {
             ImGui::Spacing();
-            ImGui::Spacing();
-            ImGui::TextColored(EditorTheme::TextSecondary, "Compatible Controllers on this Skeleton");
-            ImGui::Separator();
-            const size_t maxShow = 8;
-            for (size_t i = 0; i < m_CompatibleControllerPaths.size() && i < maxShow; ++i) {
+            ImGui::TextColored(EditorTheme::TextMuted, "No controllers found on this skeleton yet.");
+        } else {
+            for (size_t i = 0; i < m_CompatibleControllerPaths.size(); ++i) {
+                ImGui::PushID(static_cast<int>(i));
                 const auto& p = m_CompatibleControllerPaths[i];
+                const float rowW = std::max(80.0f, ImGui::GetContentRegionAvail().x);
                 const std::string lbl = std::string(KITE_ICON_ACTIVITY "  ") + StripAssetExtension(PathToUtf8(p.filename()));
-                if (ImGui::Selectable(lbl.c_str(), false, 0, ImVec2(cardW, 24.0f))) {
+                const bool clicked = ImGui::Selectable(lbl.c_str(), false, 0, ImVec2(rowW, 26.0f));
+                const ImVec2 rowMax = ImGui::GetItemRectMax();
+                const ImVec2 rowMin = ImGui::GetItemRectMin();
+                const char* openText = "Open";
+                const ImVec2 tagSz = ImGui::CalcTextSize(openText);
+                const ImU32 tagCol = ImGui::IsItemHovered()
+                    ? EditorTheme::ToU32(EditorTheme::AccentPrimary)
+                    : EditorTheme::ToU32(EditorTheme::TextMuted);
+                ImGui::GetWindowDrawList()->AddText(
+                    ImVec2(rowMax.x - tagSz.x - 8.0f, rowMin.y + (rowMax.y - rowMin.y - tagSz.y) * 0.5f),
+                    tagCol, openText);
+                if (clicked) {
                     ClearInPlacePreview();
                     OpenAsset(p);
                 }
+                ImGui::PopID();
             }
         }
-        ImGui::EndGroup();
+        ImGui::EndChild();
 
+        ImGui::EndChild();
         ImGui::EndChild();
         ImGui::PopStyleColor();
     }
