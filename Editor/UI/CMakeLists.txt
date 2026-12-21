@@ -62,6 +62,8 @@ add_library(KiteEditorUI STATIC
     src/ControlRigSequenceTimeline.cpp
     src/RetargetToolPanel.cpp
     src/RetargetStepSetupView.cpp
+    src/RetargetStepMappingView.cpp
+    src/RetargetStepBakeView.cpp
     src/AnimationStudioState.cpp
     src/AnimationStudioPreview.cpp
     src/AnimationRigView.cpp
