@@ -570,6 +570,12 @@ namespace Kite {
         const std::vector<std::filesystem::path>& GetCompatibleControllerPaths() const noexcept { return m_CompatibleControllerPaths; }
         void RefreshCompatibleAssets() { DiscoverCompatiblePreviewMeshes(); DiscoverCompatibleClipPaths(); }
 
+        // In-place clip preview from Character Asset Browser (M58-B0.2)
+        bool PreviewClipInPlace(const std::filesystem::path& clipPath, std::string* outError = nullptr);
+        void ClearInPlacePreview();
+        const std::filesystem::path& GetPreviewedClipPath() const noexcept { return m_InPlacePreviewClipPath; }
+        const std::string& GetPreviewedClipName() const noexcept { return m_InPlacePreviewClipName; }
+
         // Clip Timeline Track View Filters & Pin/Mute/Lock/Isolate (M56)
         void SetTimelineShowBones(bool show) noexcept { m_TimelineShowBones = show; }
         bool GetTimelineShowBones() const noexcept { return m_TimelineShowBones; }
@@ -614,6 +620,7 @@ namespace Kite {
     private:
         void RenderWorkspaceContents();
         void RenderToolbar();
+        void RenderAssetShelfPane(float width, float height);
         void RenderSharedPreviewPane(float width, float height);
         void RenderTransportBar();
         void RenderRigMode(float height);
@@ -947,6 +954,12 @@ namespace Kite {
         bool m_HasExplicitMontageDoc = false;
         float m_AssetShelfWidth = 220.0f;
         char m_AssetShelfSearchBuf[128]{};
+        std::filesystem::path m_InPlacePreviewClipPath;
+        std::string m_InPlacePreviewClipName;
+        AnimationClipDefinition m_InPlacePreviewClipDef{};
+        std::shared_ptr<const AnimationClip> m_InPlacePreviewClipRuntime;
+        std::shared_ptr<const CompiledControllerProgram> m_InPlacePreviewProgram;
+        std::shared_ptr<Animator> m_InPlacePreviewAnimator;
         bool m_TimelineShowBones = true;
         bool m_TimelineShowCurves = true;
         bool m_TimelineShowEvents = true;

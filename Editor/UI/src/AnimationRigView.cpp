@@ -484,6 +484,14 @@ namespace {
             ImGui::SetTooltip(m_Looping ? "Looping: ON" : "Looping: OFF");
         }
 
+        // Center subtle active preview clip label (M58-B0.2)
+        if (!m_InPlacePreviewClipName.empty() && availW >= 460.0f) {
+            const std::string clipLbl = "Preview: " + m_InPlacePreviewClipName;
+            ImGui::SameLine(padX + 148.0f);
+            ImGui::SetCursorPosY(rowStartY + 5.0f);
+            ImGui::TextColored(EditorTheme::AccentPrimaryHover, "%s", clipLbl.c_str());
+        }
+
         // Right-aligned adaptive timecode + speed pill (zero clipping at narrow widths!)
         char speedBuf[16];
         std::snprintf(speedBuf, sizeof(speedBuf), "%.2gx", m_PlaybackSpeed);

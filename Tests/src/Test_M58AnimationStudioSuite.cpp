@@ -225,6 +225,33 @@ namespace {
         Check(animPanel.OpenAsset(mntPath), "AnimationStudioPanel::OpenAsset(Montage)");
         Check(animPanel.HasOpenAssetPath(mntPath), "HasOpenAssetPath returns true for open Montage");
         Check(animPanel.HasOpenAssetPath(skelPath), "HasOpenAssetPath returns true for Montage skeleton");
+        Check(animPanel.HasExplicitMontageDocument(), "HasExplicitMontageDocument true after opening Montage");
+
+        // Wave 2 Asset Shelf discovery & in-place clip preview check
+        AnimationClipDefinition clipDef;
+        clipDef.Id = "clip_m58";
+        clipDef.Name = "M58Idle";
+        clipDef.SkeletonRef = skelPath.string();
+        clipDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        clipDef.Duration = 1.0f;
+        clipDef.FrameRate = 30.0f;
+        const auto clipPath = tempDir / "m58_idle.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimationClip(clipPath.string(), clipDef), "Save test AnimationClip");
+
+        AnimationStudioPanel shelfPanel;
+        Check(shelfPanel.OpenAsset(skelPath), "Open skeleton in shelf panel");
+        Check(!shelfPanel.HasExplicitClipDocument(), "Opening skeleton does not silently open Clip doc");
+        Check(!shelfPanel.HasExplicitControllerDocument(), "Opening skeleton does not silently open Controller doc");
+        Check(!shelfPanel.HasExplicitMontageDocument(), "Opening skeleton does not silently open Montage doc");
+        Check(shelfPanel.IsAssetShelfVisible(), "Character Asset Browser visible by default");
+        Check(!shelfPanel.GetCompatibleClipPaths().empty(), "Discovers compatible Clip");
+        Check(!shelfPanel.GetCompatibleMontagePaths().empty(), "Discovers compatible Montage");
+        Check(shelfPanel.PreviewClipInPlace(clipPath), "PreviewClipInPlace succeeds in Skeleton mode");
+        Check(shelfPanel.GetMode() == AnimationStudioMode::Rig, "PreviewClipInPlace stays in Skeleton mode");
+        Check(!shelfPanel.HasExplicitClipDocument(), "PreviewClipInPlace does not create dirty edit doc");
+        Check(shelfPanel.GetPreviewedClipName() == "M58Idle", "Previewed clip name tracked");
+        shelfPanel.ClearInPlacePreview();
+        Check(shelfPanel.GetPreviewedClipName().empty(), "ClearInPlacePreview clears active preview");
 
         std::error_code ec;
         std::filesystem::remove_all(tempDir, ec);

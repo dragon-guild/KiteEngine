@@ -706,12 +706,31 @@ using namespace Kite::AnimationStudioInternal;
         RenderToolbar();
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
 
-        const float availW = ImGui::GetContentRegionAvail().x;
+        const float totalAvailW = ImGui::GetContentRegionAvail().x;
         const float availH = std::max(140.0f, ImGui::GetContentRegionAvail().y);
         constexpr float kSplitterPx = 6.0f;
+        const bool showShelf = m_ShowAssetShelf && totalAvailW >= 780.0f &&
+                               m_Mode != AnimationStudioMode::Retarget &&
+                               m_Mode != AnimationStudioMode::RigGraph;
+        const float shelfW = showShelf ? std::clamp(m_AssetShelfWidth, 175.0f, std::min(300.0f, totalAvailW * 0.28f)) : 0.0f;
+        const float availW = showShelf ? std::max(260.0f, totalAvailW - shelfW - kSplitterPx) : totalAvailW;
+
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-        ImGui::BeginChild("##AnimStudioBodyHost", ImVec2(availW, availH), false,
+        ImGui::BeginChild("##AnimStudioBodyHost", ImVec2(totalAvailW, availH), false,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
+        if (showShelf) {
+            RenderAssetShelfPane(shelfW, availH);
+            ImGui::SameLine(0.0f, 0.0f);
+            float shelfRatio = shelfW / std::max(1.0f, totalAvailW - kSplitterPx);
+            if (DrawVerticalSplitter("##AnimShelfSplit", shelfRatio, totalAvailW, 175.0f, 400.0f, availH)) {
+                m_AssetShelfWidth = std::clamp(shelfRatio * (totalAvailW - kSplitterPx), 175.0f, 300.0f);
+            }
+            ImGui::SameLine(0.0f, 0.0f);
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+            ImGui::BeginChild("##AnimStudioMainArea", ImVec2(availW, availH), false,
+                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        }
 
         if (m_Mode == AnimationStudioMode::Clip && availH >= 320.0f) {
             constexpr float kCollapsedDrawerH = 30.0f;
@@ -1036,6 +1055,10 @@ using namespace Kite::AnimationStudioInternal;
             }
         }
 
+        if (showShelf) {
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+        }
         ImGui::EndChild();
         ImGui::PopStyleColor();
     }

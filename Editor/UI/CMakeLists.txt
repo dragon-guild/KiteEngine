@@ -52,6 +52,7 @@ add_library(KiteEditorUI STATIC
     src/SkeletalPreviewViewport.cpp
     src/SkeletalPreviewOverlay.cpp
     src/AnimationStudioPanel.cpp
+    src/AnimationAssetShelfView.cpp
     src/ControlRigStudioPanel.cpp
     src/RetargetToolPanel.cpp
     src/AnimationStudioState.cpp

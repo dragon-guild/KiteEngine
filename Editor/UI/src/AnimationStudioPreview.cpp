@@ -699,6 +699,18 @@ using namespace Kite::AnimationStudioInternal;
             } else {
                 UpdateRetargetPreviewPoses(m_PreviewTimeSeconds, m_SourcePreviewTimeSeconds);
             }
+        } else if (m_Mode == AnimationStudioMode::Rig && m_InPlacePreviewAnimator) {
+            const float dur = std::max(0.001f, m_InPlacePreviewClipDef.Duration);
+            if (m_Playing && dt > 0.0f) {
+                const float nextT = m_PreviewTimeSeconds + dt * m_PlaybackSpeed;
+                m_PreviewTimeSeconds = m_Looping ? std::fmod(nextT, dur) : std::clamp(nextT, 0.0f, dur);
+            }
+            ac.AnimatorInstance = m_InPlacePreviewAnimator;
+            ac.AnimatorInstance->Reset();
+            ac.AnimatorInstance->Update(m_PreviewTimeSeconds);
+            ac.HasPresentationHistory = false;
+            ++ac.ExecutedPoseEvalCount;
+            SyncPreviewSocketProp();
         } else if (m_Mode == AnimationStudioMode::Rig) {
             if (ac.AnimatorInstance) {
                 ac.AnimatorInstance.reset();
