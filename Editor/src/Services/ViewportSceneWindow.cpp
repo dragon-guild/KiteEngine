@@ -587,7 +587,7 @@ void EditorLayer::RenderSceneViewportWindow() {
             gp.RotateSnapDegrees = m_SnapRotation;
             gp.ScaleSnapStep = m_SnapScale;
             gp.CurrentScale = tc.Scale;
-            gp.ScreenRadiusPx = 82.0f;
+            gp.ScreenRadiusPx = 62.0f;
             const bool altHeldNow = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftAlt) ||
                                     Kite::Input::IsKeyPressed(Kite::KeyCode::RightAlt);
             gp.AllowInput = m_ViewportHovered && !m_PlayUIConsumedMouse && !m_SunOrbitActive &&
