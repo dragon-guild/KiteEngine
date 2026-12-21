@@ -686,7 +686,11 @@ using namespace Kite::AnimationStudioInternal;
             } else if (ImGui::IsKeyPressed(ImGuiKey_Space)) {
                 m_Playing = !m_Playing;
             } else if (ImGui::IsKeyPressed(ImGuiKey_F)) {
-                FocusPreviewBounds();
+                if (io.KeyShift && !m_SelectedBoneName.empty()) {
+                    FocusSelectedBone();
+                } else {
+                    FocusPreviewBounds();
+                }
             } else if (!io.KeyCtrl && !io.KeyAlt &&
                        (m_Mode == AnimationStudioMode::Rig || m_Mode == AnimationStudioMode::Clip) &&
                        ImGui::IsKeyPressed(ImGuiKey_W)) {

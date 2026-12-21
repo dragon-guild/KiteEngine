@@ -146,6 +146,60 @@ using namespace Kite::AnimationStudioInternal;
         m_CameraZoom = 1.0f;
     }
 
+    bool AnimationStudioPanel::FocusBone(const std::string& boneName) {
+        if (!m_Skeleton || boneName.empty()) return false;
+        const int boneIdx = m_Skeleton->FindBoneIndex(boneName);
+        if (boneIdx < 0) return false;
+        const std::vector<glm::mat4> globals = GetCurrentPreviewGlobalMatrices();
+        if (static_cast<size_t>(boneIdx) >= globals.size()) return false;
+
+        const glm::mat4 actorWorld = (m_PreviewScene && m_PreviewActor)
+            ? m_PreviewScene->GetWorldTransform(m_PreviewActor)
+            : glm::mat4(1.0f);
+        const glm::vec3 bonePos = glm::vec3(actorWorld * globals[static_cast<size_t>(boneIdx)][3]);
+        if (!IsFiniteVec3(bonePos)) return false;
+
+        const auto& bones = m_Skeleton->GetBones();
+        float mainChildSpan = 0.0f;
+        float anyChildSpan = 0.0f;
+        for (size_t i = 0; i < bones.size() && i < globals.size(); ++i) {
+            if (bones[i].ParentID != boneIdx) continue;
+            const glm::vec3 childPos = glm::vec3(actorWorld * globals[i][3]);
+            if (!IsFiniteVec3(childPos)) continue;
+            const float d = glm::length(childPos - bonePos);
+            if (!std::isfinite(d) || d <= 1e-4f) continue;
+            anyChildSpan = std::max(anyChildSpan, d);
+            if (IsMainAnatomicalBone(bones[i].Name)) {
+                mainChildSpan = std::max(mainChildSpan, d);
+            }
+        }
+
+        float boneSpan = (mainChildSpan > 1e-4f) ? mainChildSpan : anyChildSpan;
+        if (boneSpan <= 1e-4f) {
+            const int parentIdx = bones[static_cast<size_t>(boneIdx)].ParentID;
+            if (parentIdx >= 0 && static_cast<size_t>(parentIdx) < globals.size()) {
+                const glm::vec3 parentPos = glm::vec3(actorWorld * globals[static_cast<size_t>(parentIdx)][3]);
+                if (IsFiniteVec3(parentPos)) {
+                    boneSpan = glm::length(bonePos - parentPos);
+                }
+            }
+        }
+        if (!std::isfinite(boneSpan) || boneSpan <= 1e-4f) {
+            boneSpan = m_PreviewFocusRadius * 0.18f;
+        }
+
+        const float desiredDist = std::clamp(boneSpan * 4.5f, 0.22f, std::max(0.6f, m_PreviewFocusRadius * 1.4f));
+        const float baseDist = std::max(0.6f, m_PreviewFocusRadius * 2.75f);
+        m_CameraPanOffset = bonePos - m_PreviewFocusCenter;
+        m_CameraZoom = std::clamp(desiredDist / baseDist, 0.08f, 0.85f);
+        m_PreviewCameraReset = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::FocusSelectedBone() {
+        return FocusBone(m_SelectedBoneName);
+    }
+
     void AnimationStudioPanel::SetPreviewSize(uint32_t width, uint32_t height) {
         m_PreviewWidth = std::max(32u, width);
         m_PreviewHeight = std::max(32u, height);
@@ -532,7 +586,7 @@ using namespace Kite::AnimationStudioInternal;
         const float tanHalfH = tanHalfV * safeAspect;
         const float minTan = std::min(tanHalfV, tanHalfH * 1.35f);
         const float fitDist = std::max(radius * 2.65f, (radius / std::max(0.08f, minTan)) * 1.10f);
-        const float distance = std::max(0.6f, fitDist) * zoom;
+        const float distance = std::max(0.08f, std::max(0.6f, fitDist) * zoom);
         const float radYaw = glm::radians(yawDeg);
         const float radPitch = glm::radians(pitchDeg);
         const glm::vec3 target = center + panOffset;
@@ -541,7 +595,7 @@ using namespace Kite::AnimationStudioInternal;
         eye.y = target.y + distance * std::sin(radPitch);
         eye.z = target.z + distance * std::cos(radPitch) * std::cos(radYaw);
 
-        const float nearClip = std::clamp(distance * 0.005f, 0.01f, 0.5f);
+        const float nearClip = std::clamp(distance * 0.01f, 0.002f, 0.5f);
         const float farClip = std::max(200.0f, distance * 10.0f + radius * 4.0f);
         PerspectiveCamera cam(45.0f, std::max(0.05f, aspect), nearClip, farClip);
         cam.SetViewMatrix(glm::lookAt(eye, target, glm::vec3(0.0f, 1.0f, 0.0f)), eye);

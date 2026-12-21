@@ -413,6 +413,7 @@ using namespace Kite::AnimationStudioInternal;
         const ImU32 selectedBorder = EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::AccentPrimaryHover, 0.96f));
         const ImU32 hoveredBorder = EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::BrandAmberLight, 0.96f));
 
+        if (m_ShowBones) {
         // Draw subtle dashed root anchor lines + floor diamond
         for (const auto& seg : segments) {
             if (!seg.IsRootAnchor) continue;
@@ -614,8 +615,69 @@ using namespace Kite::AnimationStudioInternal;
                 }
             }
         }
+        } // end if (m_ShowBones)
+
+        // Local bone axes triad overlay (RGB = X/Y/Z)
+        if (m_ShowBoneAxes) {
+            ImFont* smallFont = ImGuiLayer::GetSmallFont() ? ImGuiLayer::GetSmallFont() : ImGui::GetFont();
+            const float axisLblSz = ImGui::GetFontSize() * 0.76f;
+            const ImU32 colX = EditorTheme::ToU32(EditorTheme::AxisX);
+            const ImU32 colY = EditorTheme::ToU32(EditorTheme::AxisY);
+            const ImU32 colZ = EditorTheme::ToU32(EditorTheme::AxisZ);
+
+            for (size_t i = 0; i < count; ++i) {
+                if (!visible[i] || isContainer[i]) continue;
+                const bool selected = (!selectedBone.empty() && bones[i].Name == selectedBone);
+                const bool hovered = (!hoveredBone.empty() && bones[i].Name == hoveredBone);
+                if (m_RigMainBonesOnly && (isVirtualIK[i] || isHelper[i]) && !selected && !hovered) {
+                    continue;
+                }
+                const glm::mat4 m = worldMat * globals[i];
+                const glm::vec3 origin = glm::vec3(m[3]);
+                const glm::vec3 c0(m[0]), c1(m[1]), c2(m[2]);
+                const float l0 = glm::length(c0), l1 = glm::length(c1), l2 = glm::length(c2);
+
+                float span = focusRadius * 0.12f;
+                const int parentIdx = bones[i].ParentID;
+                if (parentIdx >= 0 && static_cast<size_t>(parentIdx) < count) {
+                    const float pDist = glm::length(positions[i] - positions[static_cast<size_t>(parentIdx)]);
+                    if (std::isfinite(pDist) && pDist > 1e-4f) span = pDist;
+                }
+                const float axisLen = selected
+                    ? std::clamp(focusRadius * 0.09f, 0.04f, 0.16f)
+                    : std::clamp(span * 0.35f, focusRadius * 0.025f, focusRadius * 0.065f);
+                const float thick = selected ? 2.2f : 1.4f;
+
+                ImVec2 sOrigin;
+                float dOrigin = 0.0f;
+                if (!projectPoint(origin, sOrigin, dOrigin)) continue;
+
+                auto drawAxis = [&](const glm::vec3& colVec, float colLen, ImU32 col, const char* lbl) {
+                    if (colLen <= 1e-6f) return;
+                    const glm::vec3 dir = colVec / colLen;
+                    ImVec2 sTip;
+                    float dTip = 0.0f;
+                    if (!projectPoint(origin + dir * axisLen, sTip, dTip)) return;
+                    drawList->AddLine(sOrigin, sTip, col, thick);
+                    if (selected) {
+                        const ImVec2 tSz = smallFont->CalcTextSizeA(axisLblSz, FLT_MAX, -1.0f, lbl);
+                        drawList->AddText(smallFont, axisLblSz,
+                                          ImVec2(sTip.x - tSz.x * 0.5f + 5.0f, sTip.y - tSz.y * 0.5f - 4.0f),
+                                          col, lbl);
+                    }
+                };
+                drawAxis(c0, l0, colX, "X");
+                drawAxis(c1, l1, colY, "Y");
+                drawAxis(c2, l2, colZ, "Z");
+            }
+        }
 
         // Floating bone name pills for hovered & selected bones
+        std::vector<ImVec4> placedLabelRects;
+        auto rectOverlaps = [](const ImVec4& a, const ImVec4& b, float margin) {
+            return !(a.z + margin < b.x || b.z + margin < a.x || a.w + margin < b.y || b.w + margin < a.y);
+        };
+
         auto drawBonePill = [&](const std::string& name, bool isSelected) {
             if (name.empty()) return;
             const int idx = skel->FindBoneIndex(name);
@@ -643,6 +705,7 @@ using namespace Kite::AnimationStudioInternal;
                               isSelected ? EditorTheme::ToU32(EditorTheme::AccentPrimaryHover)
                                          : EditorTheme::ToU32(EditorTheme::BrandAmberLight),
                               name.c_str());
+            placedLabelRects.push_back(ImVec4(boxMin.x, boxMin.y, boxMax.x, boxMax.y));
         };
 
         if (!hoveredBone.empty() && hoveredBone != selectedBone) {
@@ -650,6 +713,52 @@ using namespace Kite::AnimationStudioInternal;
         }
         if (!selectedBone.empty()) {
             drawBonePill(selectedBone, true);
+        }
+
+        // Non-overlapping Show Bone Names overlay (nearest-to-camera priority)
+        if (m_ShowBoneNames) {
+            ImFont* smallFont = ImGuiLayer::GetSmallFont() ? ImGuiLayer::GetSmallFont() : ImGui::GetFont();
+            const float lblSz = ImGui::GetFontSize() * 0.78f;
+            const ImU32 bgCol = EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::BgVoid, 0.72f));
+            const ImU32 txtCol = EditorTheme::ToU32(EditorTheme::TextSecondary);
+
+            std::vector<size_t> candidates;
+            candidates.reserve(count);
+            for (size_t i = 0; i < count; ++i) {
+                if (!visible[i] || isContainer[i]) continue;
+                if (m_RigMainBonesOnly && (isVirtualIK[i] || isHelper[i])) continue;
+                if (bones[i].Name == selectedBone || bones[i].Name == hoveredBone) continue;
+                candidates.push_back(i);
+            }
+            std::sort(candidates.begin(), candidates.end(), [&](size_t a, size_t b) {
+                return distSq[a] < distSq[b];
+            });
+
+            for (size_t idx : candidates) {
+                const ImVec2 anchor = screenPos[idx];
+                const char* name = bones[idx].Name.c_str();
+                const ImVec2 tSz = smallFont->CalcTextSizeA(lblSz, FLT_MAX, -1.0f, name);
+                const float padX = 4.0f;
+                const float padY = 1.5f;
+                ImVec2 bMin(anchor.x + 8.0f, anchor.y - tSz.y * 0.5f - padY);
+                ImVec2 bMax(bMin.x + tSz.x + padX * 2.0f, bMin.y + tSz.y + padY * 2.0f);
+                if (bMin.x < imgMin.x + 2.0f || bMax.x > imgMax.x - 2.0f ||
+                    bMin.y < imgMin.y + 2.0f || bMax.y > imgMax.y - 2.0f) {
+                    continue;
+                }
+                const ImVec4 candRect(bMin.x, bMin.y, bMax.x, bMax.y);
+                bool overlaps = false;
+                for (const auto& existing : placedLabelRects) {
+                    if (rectOverlaps(candRect, existing, 2.0f)) {
+                        overlaps = true;
+                        break;
+                    }
+                }
+                if (overlaps) continue;
+                drawList->AddRectFilled(bMin, bMax, bgCol, 3.0f);
+                drawList->AddText(smallFont, lblSz, ImVec2(bMin.x + padX, bMin.y + padY), txtCol, name);
+                placedLabelRects.push_back(candRect);
+            }
         }
 
         drawList->PopClipRect();
@@ -667,6 +776,31 @@ using namespace Kite::AnimationStudioInternal;
             outLines, m_Skeleton.get(), m_PreviewScene.get(), m_PreviewActor, globals,
             m_PreviewFocusRadius, emit3DBones, m_ShowInfluenceAABBs,
             m_SelectedBoneName, m_HoveredBoneName, glm::vec4(0.25f, 0.85f, 0.95f, 1.0f));
+
+        if (m_ShowBoneAxes && m_ImGuiLayer == nullptr) {
+            const glm::mat4 worldMat = (m_PreviewScene && m_PreviewActor)
+                ? m_PreviewScene->GetWorldTransform(m_PreviewActor)
+                : glm::mat4(1.0f);
+            const auto& bones = m_Skeleton->GetBones();
+            const size_t count = std::min(bones.size(), globals.size());
+            const float axisLen = std::clamp(m_PreviewFocusRadius * 0.06f, 0.03f, 0.14f);
+            for (size_t i = 0; i < count; ++i) {
+                const std::string low = ToLowerAscii(bones[i].Name);
+                if (IsRootContainerBone(low)) continue;
+                if (m_RigMainBonesOnly && (IsVirtualOrIKBone(low) || IsHelperOrTwistBone(low))) continue;
+                const glm::mat4 m = worldMat * globals[i];
+                const float lx = glm::length(glm::vec3(m[0]));
+                const float ly = glm::length(glm::vec3(m[1]));
+                const float lz = glm::length(glm::vec3(m[2]));
+                if (lx <= 1e-6f || ly <= 1e-6f || lz <= 1e-6f) continue;
+                glm::mat4 ortho(1.0f);
+                ortho[0] = glm::vec4(glm::vec3(m[0]) / lx, 0.0f);
+                ortho[1] = glm::vec4(glm::vec3(m[1]) / ly, 0.0f);
+                ortho[2] = glm::vec4(glm::vec3(m[2]) / lz, 0.0f);
+                ortho[3] = m[3];
+                AppendWireTriad(outLines, ortho, axisLen);
+            }
+        }
 
         if (m_TestSocketEnabled) {
             glm::mat4 socketWorld(1.0f);

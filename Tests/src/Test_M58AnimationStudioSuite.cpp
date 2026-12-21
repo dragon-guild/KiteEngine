@@ -652,6 +652,144 @@ namespace {
         Check(std::abs(panel.GetFKTranslateSnapMeters() - 0.001f) < 1e-5f, "Translate snap clamped to 0.001");
     }
 
+    void TestSkeletonTabErgonomicsAndHealth() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_skel_ux_test";
+        std::filesystem::create_directories(tempDir);
+
+        auto buildRig = []() {
+            auto rig = std::make_shared<Skeleton>("M58SkelUxRig");
+            const int root = rig->AddBone(MakeBone("root", -1, { 0.0f, 0.0f, 0.0f }));
+            const int pelvis = rig->AddBone(MakeBone("pelvis", root, { 0.0f, 1.0f, 0.0f }));
+            const int spine = rig->AddBone(MakeBone("spine_01", pelvis, { 0.0f, 0.35f, 0.0f }));
+            rig->AddBone(MakeBone("head", spine, { 0.0f, 0.45f, 0.0f }));
+            const int uArmL = rig->AddBone(MakeBone("UpperArm_L", spine, { -0.2f, 0.25f, 0.0f }));
+            const int lArmL = rig->AddBone(MakeBone("LowerArm_L", uArmL, { -0.25f, 0.0f, 0.0f }));
+            const int handL = rig->AddBone(MakeBone("LeftHand", lArmL, { -0.25f, 0.0f, 0.0f }));
+            rig->AddBone(MakeBone("middle_02_l", handL, { -0.08f, 0.0f, 0.0f }));
+            const int uArmR = rig->AddBone(MakeBone("UpperArm_R", spine, { 0.2f, 0.25f, 0.0f }));
+            const int lArmR = rig->AddBone(MakeBone("LowerArm_R", uArmR, { 0.25f, 0.0f, 0.0f }));
+            const int handR = rig->AddBone(MakeBone("RightHand", lArmR, { 0.25f, 0.0f, 0.0f }));
+            rig->AddBone(MakeBone("middle_02_r", handR, { 0.08f, 0.0f, 0.0f }));
+            rig->AddBone(MakeBone("ik_foot_l", root, { -0.1f, 0.0f, 0.0f }));
+
+            const size_t n = rig->GetBoneCount();
+            std::vector<glm::mat4> globals(n, glm::mat4(1.0f));
+            for (size_t i = 0; i < n; ++i) {
+                const auto* b = rig->GetBone(static_cast<int>(i));
+                globals[i] = (b->ParentID >= 0) ? (globals[static_cast<size_t>(b->ParentID)] * b->LocalTransform) : b->LocalTransform;
+                if (auto* mut = rig->GetBone(static_cast<int>(i))) mut->InverseBindMatrix = glm::inverse(globals[i]);
+            }
+            rig->RebuildDerivedData();
+            return rig;
+        };
+
+        auto rig = buildRig();
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m58_ux";
+        skelDef.Name = "M58SkelUxRig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "m58_skel_ux.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save UX test skeleton");
+
+        AnimationStudioPanel panel;
+        Check(panel.OpenAsset(skelPath), "Open UX test skeleton");
+
+        // 1. FocusBone / FocusSelectedBone
+        panel.FocusPreviewBounds();
+        const float fullZoom = panel.GetCameraZoom();
+        Check(panel.FocusBone("middle_02_l"), "FocusBone(middle_02_l) succeeds");
+        Check(panel.GetCameraZoom() < fullZoom, "FocusBone zooms closer for small finger bone");
+        Check(panel.GetCameraZoom() < 0.5f, "FocusBone applies tight close-up zoom");
+        Check(!panel.FocusBone("nonexistent_bone"), "FocusBone returns false for unknown bone");
+        panel.SetSelectedBoneName("head");
+        Check(panel.FocusSelectedBone(), "FocusSelectedBone succeeds");
+
+        // 2. Opposite bone lookup (_l<->_r, _L<->_R, Left<->Right, center->empty)
+        Check(panel.FindOppositeBoneName("middle_02_l") == "middle_02_r", "Opposite middle_02_l -> middle_02_r");
+        Check(panel.FindOppositeBoneName("middle_02_r") == "middle_02_l", "Opposite middle_02_r -> middle_02_l");
+        Check(panel.FindOppositeBoneName("UpperArm_L") == "UpperArm_R", "Opposite UpperArm_L -> UpperArm_R");
+        Check(panel.FindOppositeBoneName("UpperArm_R") == "UpperArm_L", "Opposite UpperArm_R -> UpperArm_L");
+        Check(panel.FindOppositeBoneName("LeftHand") == "RightHand", "Opposite LeftHand -> RightHand");
+        Check(panel.FindOppositeBoneName("RightHand") == "LeftHand", "Opposite RightHand -> LeftHand");
+        Check(panel.FindOppositeBoneName("pelvis").empty(), "Opposite pelvis is empty");
+        panel.SetSelectedBoneName("UpperArm_L");
+        Check(panel.SelectOppositeBone() && panel.GetSelectedBoneName() == "UpperArm_R", "SelectOppositeBone switches selection");
+
+        // 3. Display toggles
+        Check(!panel.GetShowBoneAxes(), "ShowBoneAxes defaults to false");
+        Check(!panel.GetShowBoneNames(), "ShowBoneNames defaults to false");
+        panel.SetShowBoneAxes(true);
+        panel.SetShowBoneNames(true);
+        Check(panel.GetShowBoneAxes() && panel.GetShowBoneNames(), "ShowBoneAxes/Names toggle on");
+
+        // 4. Numeric Test Pose Rotation (degrees)
+        auto getHandLPos = [&]() {
+            const auto sk = panel.GetSkeleton();
+            AnimationPose p(sk->GetBoneCount());
+            if (!panel.GetPreviewPose(p) || p.Transforms.size() != sk->GetBoneCount()) {
+                p.InitFromSkeletonBindPose(*sk);
+            }
+            std::vector<glm::mat4> g;
+            p.ComputeGlobalMatrices(*sk, g);
+            return glm::vec3(g[static_cast<size_t>(sk->FindBoneIndex("LeftHand"))][3]);
+        };
+        const glm::vec3 bindHandL = getHandLPos();
+        panel.SetStudioFKBoneRotationEulerDeg("UpperArm_L", glm::vec3(0.0f, 0.0f, 90.0f));
+        const glm::vec3 rotRead = panel.GetStudioFKBoneRotationEulerDeg("UpperArm_L");
+        Check(glm::length(rotRead - glm::vec3(0.0f, 0.0f, 90.0f)) < 1e-3f,
+              "GetStudioFKBoneRotationEulerDeg returns exact (0, 0, 90)");
+        const glm::vec3 posedHandL = getHandLPos();
+        Check(glm::length(posedHandL - bindHandL) > 0.2f,
+              "Numeric 90 deg rotation moves child hand bone");
+
+        // 5. Subtree Reset (Reset Bone & Children)
+        panel.SetStudioFKBoneRotationEulerDeg("LowerArm_L", glm::vec3(0.0f, 45.0f, 0.0f));
+        panel.SetStudioFKBoneRotationEulerDeg("UpperArm_R", glm::vec3(0.0f, 0.0f, -45.0f));
+        Check(panel.HasStudioFKBoneOverridesInSubtree("UpperArm_L"), "HasStudioFKBoneOverridesInSubtree true for UpperArm_L");
+        const size_t resetCount = panel.ResetStudioBoneAndChildrenOverrides("UpperArm_L");
+        Check(resetCount == 2u, "ResetStudioBoneAndChildrenOverrides clears UpperArm_L + LowerArm_L");
+        Check(!panel.HasStudioFKBoneOverridesInSubtree("UpperArm_L"), "Subtree cleared after reset");
+        Check(glm::length(panel.GetStudioFKBoneRotationEulerDeg("UpperArm_L")) < 1e-4f, "UpperArm_L rotation reset to 0");
+        Check(std::abs(panel.GetStudioFKBoneRotationEulerDeg("UpperArm_R").z + 45.0f) < 1e-3f, "Sibling UpperArm_R unaffected");
+        panel.ResetAllStudioBoneOverrides();
+
+        // 6. Rig Health Report (healthy vs anomalies)
+        const RigHealthReport healthy = panel.ComputeRigHealthReport();
+        Check(healthy.IsHealthy(), "Healthy rig reports zero warnings");
+        Check(std::abs(healthy.CharacterHeightMeters - 1.80f) < 0.05f, "Healthy rig height ~1.80m");
+        Check(healthy.NegativeScaleBoneCount == 0u, "Healthy rig has 0 negative scale bones");
+        Check(healthy.DegenerateBindBoneCount == 0u, "Healthy rig has 0 degenerate bind bones");
+        Check(healthy.TotalBoneCount == 13u && healthy.HelperOrUnweightedBoneCount == 1u,
+              "Healthy rig counts ik_foot_l as helper/IK bone");
+
+        auto badRig = buildRig();
+        if (auto* bNeg = badRig->GetBone(badRig->FindBoneIndex("UpperArm_R"))) {
+            bNeg->LocalTransform = bNeg->LocalTransform * glm::scale(glm::mat4(1.0f), glm::vec3(-1.0f, 1.0f, 1.0f));
+        }
+        if (auto* bHead = badRig->GetBone(badRig->FindBoneIndex("head"))) {
+            bHead->LocalTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 180.0f, 0.0f));
+        }
+        SkeletonDefinition badDef;
+        badDef.Id = "skel_m58_bad";
+        badDef.Name = "M58BadRig";
+        badDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(badRig->GetBones());
+        badDef.Bones = badRig->GetBones();
+        const auto badPath = tempDir / "m58_skel_bad.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(badPath.string(), badDef), "Save anomalous test skeleton");
+
+        AnimationStudioPanel badPanel;
+        Check(badPanel.OpenAsset(badPath), "Open anomalous test skeleton");
+        const RigHealthReport badHealth = badPanel.ComputeRigHealthReport();
+        Check(!badHealth.IsHealthy(), "Anomalous rig reports warnings");
+        Check(badHealth.NegativeScaleBoneCount == 1u, "Detects 1 negative scale bone");
+        Check(badHealth.CharacterHeightMeters > 100.0f, "Reports unscaled character height (>100m)");
+        Check(badHealth.Warnings.size() >= 2u, "Reports both negative-scale and height warnings");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main() {
@@ -662,6 +800,7 @@ int main() {
     TestRetargetToolWizardAndBatchBake();
     TestFastAssetHeaderPeekAndNoRedundantReload();
     TestUE5StudioGizmoMathAndState();
+    TestSkeletonTabErgonomicsAndHealth();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

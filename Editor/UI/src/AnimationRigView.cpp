@@ -544,8 +544,8 @@ namespace {
         const float aspect = imgSize.x / std::max(1.0f, imgSize.y);
         const PerspectiveCamera overlayCam = BuildPreviewCamera(aspect, m_PreviewFocusCenter, m_PreviewFocusRadius);
 
-        // Draw Blender-style bones on top of the rendered image (before floating HUD pills!)
-        if (m_ShowBones && m_Skeleton && imgSize.x > 1.0f && imgSize.y > 1.0f) {
+        // Draw Blender-style bones / axes / names on top of the rendered image (before floating HUD pills!)
+        if ((m_ShowBones || m_ShowBoneAxes || m_ShowBoneNames) && m_Skeleton && imgSize.x > 1.0f && imgSize.y > 1.0f) {
             RenderViewportBoneOverlay(
                 dl, imgMin, imgMax,
                 m_Skeleton.get(), m_PreviewScene.get(), m_PreviewActor,
@@ -638,7 +638,7 @@ namespace {
 
             ImGui::SameLine();
             if (EditorWidgets::HudIconButton("##HudFocusBtn", KITE_ICON_CROSSHAIR, false,
-                                             "Frame Character (F)", {}, ImVec2(26.0f, 22.0f))) {
+                                             "Frame Character (F)  ·  Focus Bone (Shift+F)", {}, ImVec2(26.0f, 22.0f))) {
                 FocusPreviewBounds();
             }
             hudHovered |= ImGui::IsItemHovered();
@@ -668,6 +668,8 @@ namespace {
             ImGui::Spacing();
             ImGui::TextColored(EditorTheme::TextSecondary, "Overlays");
             ImGui::Checkbox("Show Bones", &m_ShowBones);
+            ImGui::Checkbox("Show Bone Axes", &m_ShowBoneAxes);
+            ImGui::Checkbox("Show Bone Names", &m_ShowBoneNames);
             ImGui::Checkbox("Influence AABBs", &m_ShowInfluenceAABBs);
             ImGui::Checkbox("IK & Spring Gizmos", &m_ShowIKAndSpringGizmos);
             if (ImGui::Checkbox("Studio Pedestal", &m_ShowPedestal)) m_PreviewSceneDirty = true;
@@ -823,7 +825,22 @@ namespace {
             }
             const float wheel = io.MouseWheel;
             if (std::abs(wheel) > 1e-3f) {
-                m_CameraZoom = std::clamp(m_CameraZoom * (1.0f - wheel * 0.1f), 0.2f, 5.0f);
+                m_CameraZoom = std::clamp(m_CameraZoom * (1.0f - wheel * 0.1f), 0.06f, 5.0f);
+            }
+        }
+
+        if (viewportImageHovered && !hudHovered && !m_CameraNavigating && !io.KeyAlt &&
+            ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && imgSize.x > 1.0f && imgSize.y > 1.0f) {
+            const float nx = (io.MousePos.x - imgMin.x) / imgSize.x;
+            const float ny = (io.MousePos.y - imgMin.y) / imgSize.y;
+            const BonePickResult dblPick = PickPreviewBoneAtNormalized(nx, ny);
+            if (dblPick.Hit) {
+                m_SelectedBoneName = dblPick.BoneName;
+                m_RevealedBoneTrack = dblPick.BoneName;
+                m_ScrollToSelectedTrack = true;
+                FocusBone(dblPick.BoneName);
+                m_ViewportClickDown = false;
+                m_ViewportClickMoved = false;
             }
         }
 
@@ -1011,6 +1028,34 @@ namespace {
             const std::string nodeId = "##BoneNode_" + std::to_string(boneIdx);
             const bool opened = ImGui::TreeNodeEx(nodeId.c_str(), flags);
             const bool clicked = ImGui::IsItemClicked();
+            const bool doubleClicked = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                m_SelectedBoneName = bone.Name;
+            }
+            if (ImGui::BeginPopupContextItem()) {
+                ImGui::TextColored(EditorTheme::TextSecondary, "%s", bone.Name.c_str());
+                ImGui::Separator();
+                if (ImGui::MenuItem("Copy Bone Name")) {
+                    ImGui::SetClipboardText(bone.Name.c_str());
+                    m_StatusBanner = "Copied: " + bone.Name;
+                    m_StatusIsError = false;
+                }
+                if (ImGui::MenuItem("Focus Bone", "Shift+F")) {
+                    m_SelectedBoneName = bone.Name;
+                    FocusBone(bone.Name);
+                }
+                const std::string opp = FindOppositeBoneName(bone.Name);
+                const std::string oppLabel = opp.empty() ? "Select Opposite Bone" : ("Select Opposite (" + opp + ")");
+                if (ImGui::MenuItem(oppLabel.c_str(), nullptr, false, !opp.empty())) {
+                    m_SelectedBoneName = opp;
+                }
+                ImGui::Separator();
+                const bool hasSubtreeOv = HasStudioFKBoneOverridesInSubtree(bone.Name);
+                if (ImGui::MenuItem("Reset Bone & Children", nullptr, false, hasSubtreeOv)) {
+                    ResetStudioBoneAndChildrenOverrides(bone.Name);
+                }
+                ImGui::EndPopup();
+            }
             const ImVec2 itemMin = ImGui::GetItemRectMin();
             const ImVec2 itemMax = ImGui::GetItemRectMax();
             const float midY = (itemMin.y + itemMax.y) * 0.5f;
@@ -1036,6 +1081,10 @@ namespace {
 
             if (clicked) {
                 m_SelectedBoneName = bone.Name;
+            }
+            if (doubleClicked) {
+                m_SelectedBoneName = bone.Name;
+                FocusBone(bone.Name);
             }
             if (hasVisibleChildren && opened) {
                 for (int ch : children[boneIdx]) self(self, ch, depth + 1);
@@ -1099,6 +1148,12 @@ namespace {
                         ResetAllStudioBoneOverrides();
                     }
 
+                    EditorWidgets::PropertyRow("Pose Rot (deg)");
+                    glm::vec3 poseRotDeg = GetStudioFKBoneRotationEulerDeg(b.Name);
+                    if (EditorWidgets::DrawVec3Control("##RigTestPoseRot", glm::value_ptr(poseRotDeg), 0.0f, 0.5f)) {
+                        SetStudioFKBoneRotationEulerDeg(b.Name, poseRotDeg);
+                    }
+
                     if (m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<SkeletalMeshComponent>()) {
                         const auto& skm = m_PreviewActor.GetComponent<SkeletalMeshComponent>();
                         if (skm.Mesh && static_cast<size_t>(selIdx) < skm.Mesh->GetJointBounds().size()) {
@@ -1114,6 +1169,56 @@ namespace {
                     }
                     EditorWidgets::EndPropertyGrid();
                 }
+            }
+            EditorWidgets::EndComponentCard();
+        }
+
+        // Rig Stats & Health Card (cached per skeleton / mesh / joint bounds)
+        size_t currentJointBoundsCount = 0;
+        if (m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<SkeletalMeshComponent>()) {
+            const auto& skm = m_PreviewActor.GetComponent<SkeletalMeshComponent>();
+            if (skm.Mesh) {
+                currentJointBoundsCount = skm.Mesh->GetJointBounds().size();
+            }
+        }
+        if (m_CachedRigHealthSkeleton != m_Skeleton.get() ||
+            m_CachedRigHealthMeshPath != m_PreviewMeshPath ||
+            m_CachedRigHealthJointBoundsCount != currentJointBoundsCount) {
+            m_CachedRigHealth = ComputeRigHealthReport();
+            m_CachedRigHealthSkeleton = m_Skeleton.get();
+            m_CachedRigHealthMeshPath = m_PreviewMeshPath;
+            m_CachedRigHealthJointBoundsCount = currentJointBoundsCount;
+        }
+        const RigHealthReport& health = m_CachedRigHealth;
+        if (EditorWidgets::BeginComponentCardSvg("RigHealthCard", "Rig Stats & Health",
+                                                 health.IsHealthy() ? EditorIconId::Info : EditorIconId::Warning, true)) {
+            if (EditorWidgets::BeginPropertyGrid("##RigHealthGrid", 0.36f)) {
+                EditorWidgets::PropertyRow("Status");
+                char warnCountBuf[32];
+                std::snprintf(warnCountBuf, sizeof(warnCountBuf), "%zu warning(s)", health.Warnings.size());
+                DrawStudioMetricPill(nullptr, health.IsHealthy() ? "Healthy" : warnCountBuf,
+                                     health.IsHealthy() ? &EditorTheme::PlayGreen : &EditorTheme::WarningAmber);
+
+                EditorWidgets::PropertyRow("Height");
+                ImGui::TextColored(EditorTheme::TextSecondary, "%.2f m", health.CharacterHeightMeters);
+
+                EditorWidgets::PropertyRow("Bones");
+                if (health.HasMeshSkinningData) {
+                    ImGui::TextColored(EditorTheme::TextSecondary, "%zu skinned  ·  %zu helper/IK",
+                                       health.SkinnedBoneCount, health.HelperOrUnweightedBoneCount);
+                } else {
+                    ImGui::TextColored(EditorTheme::TextSecondary, "%zu main  ·  %zu helper/IK",
+                                       health.SkinnedBoneCount, health.HelperOrUnweightedBoneCount);
+                }
+                EditorWidgets::EndPropertyGrid();
+            }
+            if (!health.Warnings.empty()) {
+                ImGui::Spacing();
+                ImGui::PushTextWrapPos(0.0f);
+                for (const auto& w : health.Warnings) {
+                    ImGui::TextColored(EditorTheme::WarningAmber, KITE_ICON_WARNING " %s", w.c_str());
+                }
+                ImGui::PopTextWrapPos();
             }
             EditorWidgets::EndComponentCard();
         }

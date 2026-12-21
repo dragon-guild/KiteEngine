@@ -172,6 +172,47 @@ namespace {
             ov.RotationDelta = glm::normalize(rotDelta);
             ov.HasTranslation = hasTrans;
             ov.HasRotation = hasRot;
+            if (hasRot) {
+                glm::vec3 deg = glm::degrees(glm::eulerAngles(ov.RotationDelta));
+                if (std::abs(deg.x) < 1e-4f) deg.x = 0.0f;
+                if (std::abs(deg.y) < 1e-4f) deg.y = 0.0f;
+                if (std::abs(deg.z) < 1e-4f) deg.z = 0.0f;
+                ov.RotationDeltaEulerDeg = deg;
+            } else {
+                ov.RotationDeltaEulerDeg = glm::vec3(0.0f);
+            }
+            m_StudioFKBoneOverrides[boneName] = ov;
+        }
+        ApplyStudioFKBoneOverridesFromBasePose();
+    }
+
+    glm::vec3 AnimationStudioPanel::GetStudioFKBoneRotationEulerDeg(const std::string& boneName) const {
+        const auto it = m_StudioFKBoneOverrides.find(boneName);
+        if (it == m_StudioFKBoneOverrides.end() || !it->second.HasRotation) {
+            return glm::vec3(0.0f);
+        }
+        return it->second.RotationDeltaEulerDeg;
+    }
+
+    void AnimationStudioPanel::SetStudioFKBoneRotationEulerDeg(const std::string& boneName, const glm::vec3& eulerDeg) {
+        if (boneName.empty() || !IsFiniteVec3(eulerDeg)) return;
+        StudioFKOverride ov;
+        if (const auto it = m_StudioFKBoneOverrides.find(boneName); it != m_StudioFKBoneOverrides.end()) {
+            ov = it->second;
+        }
+        glm::vec3 cleanDeg = eulerDeg;
+        if (std::abs(cleanDeg.x) < 1e-4f) cleanDeg.x = 0.0f;
+        if (std::abs(cleanDeg.y) < 1e-4f) cleanDeg.y = 0.0f;
+        if (std::abs(cleanDeg.z) < 1e-4f) cleanDeg.z = 0.0f;
+        const bool hasRot = (std::abs(cleanDeg.x) > 1e-4f || std::abs(cleanDeg.y) > 1e-4f || std::abs(cleanDeg.z) > 1e-4f);
+        ov.RotationDeltaEulerDeg = cleanDeg;
+        ov.HasRotation = hasRot;
+        ov.RotationDelta = hasRot
+            ? glm::normalize(glm::quat(glm::radians(cleanDeg)))
+            : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        if (!ov.HasTranslation && !ov.HasRotation) {
+            m_StudioFKBoneOverrides.erase(boneName);
+        } else {
             m_StudioFKBoneOverrides[boneName] = ov;
         }
         ApplyStudioFKBoneOverridesFromBasePose();
@@ -183,11 +224,297 @@ namespace {
         ApplyStudioFKBoneOverridesFromBasePose();
     }
 
+    bool AnimationStudioPanel::HasStudioFKBoneOverridesInSubtree(const std::string& boneName) const {
+        if (boneName.empty() || m_StudioFKBoneOverrides.empty()) return false;
+        if (!m_Skeleton) return m_StudioFKBoneOverrides.count(boneName) > 0;
+        const int rootIdx = m_Skeleton->FindBoneIndex(boneName);
+        if (rootIdx < 0) return m_StudioFKBoneOverrides.count(boneName) > 0;
+
+        const auto& bones = m_Skeleton->GetBones();
+        std::vector<int> stack;
+        std::vector<uint8_t> visited(bones.size(), 0);
+        stack.push_back(rootIdx);
+        while (!stack.empty()) {
+            const int cur = stack.back();
+            stack.pop_back();
+            if (cur < 0 || static_cast<size_t>(cur) >= bones.size() || visited[static_cast<size_t>(cur)]) continue;
+            visited[static_cast<size_t>(cur)] = 1;
+            if (m_StudioFKBoneOverrides.count(bones[static_cast<size_t>(cur)].Name) > 0) {
+                return true;
+            }
+            for (int ch : bones[static_cast<size_t>(cur)].Children) {
+                if (ch >= 0 && static_cast<size_t>(ch) < bones.size() && !visited[static_cast<size_t>(ch)]) {
+                    stack.push_back(ch);
+                }
+            }
+            for (size_t i = 0; i < bones.size(); ++i) {
+                if (bones[i].ParentID == cur && !visited[i]) {
+                    stack.push_back(static_cast<int>(i));
+                }
+            }
+        }
+        return false;
+    }
+
+    size_t AnimationStudioPanel::ResetStudioBoneAndChildrenOverrides(const std::string& boneName) {
+        if (boneName.empty()) return 0;
+        if (!m_Skeleton) {
+            const size_t erased = m_StudioFKBoneOverrides.erase(boneName);
+            if (erased > 0) ApplyStudioFKBoneOverridesFromBasePose();
+            return erased;
+        }
+        const int rootIdx = m_Skeleton->FindBoneIndex(boneName);
+        if (rootIdx < 0) {
+            const size_t erased = m_StudioFKBoneOverrides.erase(boneName);
+            if (erased > 0) ApplyStudioFKBoneOverridesFromBasePose();
+            return erased;
+        }
+
+        const auto& bones = m_Skeleton->GetBones();
+        std::vector<int> stack;
+        std::vector<uint8_t> visited(bones.size(), 0);
+        stack.push_back(rootIdx);
+        size_t erasedCount = 0;
+        while (!stack.empty()) {
+            const int cur = stack.back();
+            stack.pop_back();
+            if (cur < 0 || static_cast<size_t>(cur) >= bones.size() || visited[static_cast<size_t>(cur)]) continue;
+            visited[static_cast<size_t>(cur)] = 1;
+            const std::string& name = bones[static_cast<size_t>(cur)].Name;
+            if (m_StudioFKBoneOverrides.erase(name) > 0) {
+                ++erasedCount;
+            }
+            if (m_StudioFKDragging && m_StudioFKDragBone == name) {
+                m_StudioFKDragging = false;
+                m_StudioFKDragBone.clear();
+            }
+            for (int ch : bones[static_cast<size_t>(cur)].Children) {
+                if (ch >= 0 && static_cast<size_t>(ch) < bones.size() && !visited[static_cast<size_t>(ch)]) {
+                    stack.push_back(ch);
+                }
+            }
+            for (size_t i = 0; i < bones.size(); ++i) {
+                if (bones[i].ParentID == cur && !visited[i]) {
+                    stack.push_back(static_cast<int>(i));
+                }
+            }
+        }
+        if (erasedCount > 0) {
+            ApplyStudioFKBoneOverridesFromBasePose();
+        }
+        return erasedCount;
+    }
+
     void AnimationStudioPanel::ResetAllStudioBoneOverrides() {
         m_StudioFKBoneOverrides.clear();
         m_StudioFKDragging = false;
         m_StudioFKDragBone.clear();
         ApplyStudioFKBoneOverridesFromBasePose();
+    }
+
+    std::string AnimationStudioPanel::FindOppositeBoneName(const std::string& boneName) const {
+        if (!m_Skeleton || boneName.empty()) return {};
+        const auto& bones = m_Skeleton->GetBones();
+
+        auto findCandidate = [&](const std::string& candidate) -> std::string {
+            if (candidate.empty() || candidate == boneName) return {};
+            const int exactIdx = m_Skeleton->FindBoneIndex(candidate);
+            if (exactIdx >= 0 && static_cast<size_t>(exactIdx) < bones.size()) {
+                return bones[static_cast<size_t>(exactIdx)].Name;
+            }
+            const std::string candLow = LowerName(candidate);
+            for (const auto& b : bones) {
+                if (b.Name != boneName && LowerName(b.Name) == candLow) {
+                    return b.Name;
+                }
+            }
+            return {};
+        };
+
+        struct SwapPair { const char* From; const char* To; };
+        static constexpr SwapPair kSuffixSwaps[] = {
+            { "_l", "_r" }, { "_r", "_l" }, { "_L", "_R" }, { "_R", "_L" },
+            { ".l", ".r" }, { ".r", ".l" }, { ".L", ".R" }, { ".R", ".L" },
+            { "_left", "_right" }, { "_right", "_left" }, { "_Left", "_Right" }, { "_Right", "_Left" },
+            { ".left", ".right" }, { ".right", ".left" }, { ".Left", ".Right" }, { ".Right", ".Left" }
+        };
+        for (const auto& sw : kSuffixSwaps) {
+            const std::string_view from(sw.From);
+            if (boneName.size() > from.size() &&
+                boneName.compare(boneName.size() - from.size(), from.size(), from) == 0) {
+                std::string cand = boneName.substr(0, boneName.size() - from.size()) + sw.To;
+                if (std::string hit = findCandidate(cand); !hit.empty()) return hit;
+            }
+        }
+
+        const size_t colonPos = boneName.rfind(':');
+        const std::string prefix = (colonPos != std::string::npos) ? boneName.substr(0, colonPos + 1) : std::string{};
+        const std::string stem = (colonPos != std::string::npos) ? boneName.substr(colonPos + 1) : boneName;
+        static constexpr SwapPair kPrefixSwaps[] = {
+            { "l_", "r_" }, { "r_", "l_" }, { "L_", "R_" }, { "R_", "L_" },
+            { "left_", "right_" }, { "right_", "left_" }, { "Left_", "Right_" }, { "Right_", "Left_" }
+        };
+        for (const auto& sw : kPrefixSwaps) {
+            const std::string_view from(sw.From);
+            if (stem.size() > from.size() && stem.compare(0, from.size(), from) == 0) {
+                std::string cand = prefix + sw.To + stem.substr(from.size());
+                if (std::string hit = findCandidate(cand); !hit.empty()) return hit;
+            }
+        }
+
+        static constexpr SwapPair kInfixSwaps[] = {
+            { "_l_", "_r_" }, { "_r_", "_l_" }, { "_L_", "_R_" }, { "_R_", "_L_" },
+            { ".l.", ".r." }, { ".r.", ".l." }, { ".L.", ".R." }, { ".R.", ".L." },
+            { "Left", "Right" }, { "Right", "Left" },
+            { "left", "right" }, { "right", "left" },
+            { "LEFT", "RIGHT" }, { "RIGHT", "LEFT" }
+        };
+        for (const auto& sw : kInfixSwaps) {
+            const std::string_view from(sw.From);
+            size_t pos = 0;
+            while ((pos = boneName.find(from, pos)) != std::string::npos) {
+                std::string cand = boneName;
+                cand.replace(pos, from.size(), sw.To);
+                if (std::string hit = findCandidate(cand); !hit.empty()) return hit;
+                pos += from.size();
+            }
+        }
+        return {};
+    }
+
+    bool AnimationStudioPanel::SelectOppositeBone() {
+        const std::string opp = FindOppositeBoneName(m_SelectedBoneName);
+        if (opp.empty()) return false;
+        m_SelectedBoneName = opp;
+        return true;
+    }
+
+    RigHealthReport AnimationStudioPanel::ComputeRigHealthReport() const {
+        RigHealthReport report;
+        if (!m_Skeleton) return report;
+
+        const auto& bones = m_Skeleton->GetBones();
+        report.TotalBoneCount = bones.size();
+
+        std::vector<glm::mat4> bindGlobals;
+        m_Skeleton->ComputeBindPoseGlobalTransforms(bindGlobals);
+
+        std::shared_ptr<const SkeletalMesh> previewMesh;
+        if (m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<SkeletalMeshComponent>()) {
+            previewMesh = m_PreviewActor.GetComponent<SkeletalMeshComponent>().Mesh;
+        }
+
+        bool hasHeight = false;
+        if (previewMesh && !previewMesh->GetJointBounds().empty() && !bindGlobals.empty()) {
+            glm::vec3 bMin(0.0f), bMax(0.0f);
+            if (AnimationPose::ComputeDeformedBounds(*m_Skeleton, previewMesh->GetJointBounds(), bindGlobals, bMin, bMax)) {
+                report.CharacterHeightMeters = std::max(0.0f, bMax.y - bMin.y);
+                hasHeight = true;
+            }
+        }
+        if (!hasHeight && !bindGlobals.empty()) {
+            bool anyY = false;
+            float minY = 0.0f;
+            float maxY = 0.0f;
+            for (const glm::mat4& m : bindGlobals) {
+                const float y = m[3].y;
+                if (!std::isfinite(y)) continue;
+                if (!anyY) { minY = maxY = y; anyY = true; }
+                else { minY = std::min(minY, y); maxY = std::max(maxY, y); }
+            }
+            if (anyY) {
+                report.CharacterHeightMeters = std::max(0.0f, maxY - minY);
+            }
+        }
+
+        if (previewMesh && !previewMesh->GetJointBounds().empty()) {
+            report.HasMeshSkinningData = true;
+            const auto& jBounds = previewMesh->GetJointBounds();
+            size_t skinned = 0;
+            for (size_t i = 0; i < bones.size() && i < jBounds.size(); ++i) {
+                if (jBounds[i].Valid) ++skinned;
+            }
+            report.SkinnedBoneCount = skinned;
+            report.HelperOrUnweightedBoneCount = (bones.size() >= skinned) ? (bones.size() - skinned) : 0;
+        } else {
+            report.HasMeshSkinningData = false;
+            size_t mainCount = 0;
+            for (const auto& b : bones) {
+                if (IsMainAnatomicalBone(b.Name)) ++mainCount;
+            }
+            report.SkinnedBoneCount = mainCount;
+            report.HelperOrUnweightedBoneCount = (bones.size() >= mainCount) ? (bones.size() - mainCount) : 0;
+        }
+
+        auto isMatFinite = [](const glm::mat4& m) {
+            for (int c = 0; c < 4; ++c) {
+                for (int r = 0; r < 4; ++r) {
+                    if (!std::isfinite(m[c][r])) return false;
+                }
+            }
+            return true;
+        };
+
+        std::vector<std::string> negScaleSamples;
+        std::vector<std::string> degenSamples;
+        for (const auto& b : bones) {
+            bool localFinite = isMatFinite(b.LocalTransform);
+            bool invBindFinite = isMatFinite(b.InverseBindMatrix);
+            if (!localFinite || !invBindFinite) {
+                ++report.DegenerateBindBoneCount;
+                if (degenSamples.size() < 3) degenSamples.push_back(b.Name);
+                continue;
+            }
+
+            BoneTransform bind;
+            b.GetBindTransform(bind);
+            const glm::mat3 rotScale(b.LocalTransform);
+            const float det = glm::determinant(rotScale);
+            if (det < -1e-5f || bind.Scale.x < -1e-4f || bind.Scale.y < -1e-4f || bind.Scale.z < -1e-4f) {
+                ++report.NegativeScaleBoneCount;
+                if (negScaleSamples.size() < 3) negScaleSamples.push_back(b.Name);
+            }
+
+            const float sx = glm::length(glm::vec3(b.LocalTransform[0]));
+            const float sy = glm::length(glm::vec3(b.LocalTransform[1]));
+            const float sz = glm::length(glm::vec3(b.LocalTransform[2]));
+            const float invDet = std::abs(glm::determinant(b.InverseBindMatrix));
+            if (sx < 1e-5f || sy < 1e-5f || sz < 1e-5f || invDet < 1e-12f) {
+                ++report.DegenerateBindBoneCount;
+                if (degenSamples.size() < 3) degenSamples.push_back(b.Name);
+            }
+        }
+
+        auto joinSamples = [](const std::vector<std::string>& samples) {
+            std::string out;
+            for (size_t i = 0; i < samples.size(); ++i) {
+                if (i > 0) out += ", ";
+                out += samples[i];
+            }
+            return out;
+        };
+
+        if (report.NegativeScaleBoneCount > 0) {
+            report.Warnings.push_back(
+                std::to_string(report.NegativeScaleBoneCount) + " bone(s) with negative scale: " +
+                joinSamples(negScaleSamples) +
+                (report.NegativeScaleBoneCount > negScaleSamples.size() ? ", ..." : ""));
+        }
+        if (report.DegenerateBindBoneCount > 0) {
+            report.Warnings.push_back(
+                std::to_string(report.DegenerateBindBoneCount) + " bone(s) with degenerate/non-finite bind pose: " +
+                joinSamples(degenSamples) +
+                (report.DegenerateBindBoneCount > degenSamples.size() ? ", ..." : ""));
+        }
+        if (report.CharacterHeightMeters > 0.0f &&
+            (report.CharacterHeightMeters < 0.05f || report.CharacterHeightMeters > 25.0f)) {
+            char buf[96];
+            std::snprintf(buf, sizeof(buf), "Unusual rig height (%.2f m) - check import unit scale",
+                          report.CharacterHeightMeters);
+            report.Warnings.emplace_back(buf);
+        }
+
+        return report;
     }
 
     bool AnimationStudioPanel::KeySelectedBoneAtCurrentTime(bool autoKey, std::string* outError) {

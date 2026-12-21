@@ -120,6 +120,19 @@ namespace Kite {
         std::string CompatibilitySignature;
     };
 
+    struct RigHealthReport {
+        float CharacterHeightMeters = 0.0f;
+        size_t TotalBoneCount = 0;
+        size_t SkinnedBoneCount = 0;
+        size_t HelperOrUnweightedBoneCount = 0;
+        size_t NegativeScaleBoneCount = 0;
+        size_t DegenerateBindBoneCount = 0;
+        bool HasMeshSkinningData = false;
+        std::vector<std::string> Warnings;
+
+        bool IsHealthy() const noexcept { return Warnings.empty(); }
+    };
+
     struct ControllerLiveTelemetry {
         bool HasValidProgram = false;
         std::string ActiveStateName;
@@ -233,13 +246,15 @@ namespace Kite {
         void ResetPreviewPose();
         void ResetPreviewCamera();
         void FocusPreviewBounds();
+        bool FocusBone(const std::string& boneName);
+        bool FocusSelectedBone();
         void SetPreviewCameraOrbit(float yawDeg,
                                    float pitchDeg,
                                    float zoom,
                                    const glm::vec3& panOffset = glm::vec3(0.0f)) {
             m_CameraYaw = yawDeg;
             m_CameraPitch = pitchDeg;
-            m_CameraZoom = std::clamp(zoom, 0.25f, 4.0f);
+            m_CameraZoom = std::clamp(zoom, 0.06f, 5.0f);
             m_CameraPanOffset = panOffset;
             m_PreviewCameraReset = false;
         }
@@ -250,6 +265,10 @@ namespace Kite {
 
         void SetShowBones(bool show) { m_ShowBones = show; }
         bool GetShowBones() const noexcept { return m_ShowBones; }
+        void SetShowBoneAxes(bool show) noexcept { m_ShowBoneAxes = show; }
+        bool GetShowBoneAxes() const noexcept { return m_ShowBoneAxes; }
+        void SetShowBoneNames(bool show) noexcept { m_ShowBoneNames = show; }
+        bool GetShowBoneNames() const noexcept { return m_ShowBoneNames; }
         void SetBoneDisplayStyle(AnimationBoneDisplayStyle style) noexcept { m_BoneDisplayStyle = style; }
         AnimationBoneDisplayStyle GetBoneDisplayStyle() const noexcept { return m_BoneDisplayStyle; }
         void SetShowInfluenceAABBs(bool show) { m_ShowInfluenceAABBs = show; }
@@ -422,9 +441,16 @@ namespace Kite {
         static bool IsMainAnatomicalBone(std::string_view boneName);
         void SetStudioFKBoneOverride(const std::string& boneName, const glm::vec3& transDelta, const glm::quat& rotDelta,
                                      bool hasTrans, bool hasRot);
+        glm::vec3 GetStudioFKBoneRotationEulerDeg(const std::string& boneName) const;
+        void SetStudioFKBoneRotationEulerDeg(const std::string& boneName, const glm::vec3& eulerDeg);
         bool HasAnyStudioFKBoneOverrides() const noexcept { return !m_StudioFKBoneOverrides.empty(); }
+        bool HasStudioFKBoneOverridesInSubtree(const std::string& boneName) const;
         void ResetStudioBoneOverride(const std::string& boneName);
+        size_t ResetStudioBoneAndChildrenOverrides(const std::string& boneName);
         void ResetAllStudioBoneOverrides();
+        std::string FindOppositeBoneName(const std::string& boneName) const;
+        bool SelectOppositeBone();
+        RigHealthReport ComputeRigHealthReport() const;
         bool KeySelectedBoneAtCurrentTime(bool autoKey = false, std::string* outError = nullptr);
         void SetFKPoseGizmoEnabled(bool enabled) noexcept { m_StudioFKGizmoEnabled = enabled; }
         bool IsFKPoseGizmoEnabled() const noexcept { return m_StudioFKGizmoEnabled; }
@@ -684,6 +710,8 @@ namespace Kite {
         bool m_PreviewSceneDirty = true;
         bool m_PreviewCameraReset = true;
         bool m_ShowBones = true;
+        bool m_ShowBoneAxes = false;
+        bool m_ShowBoneNames = false;
         AnimationBoneDisplayStyle m_BoneDisplayStyle = AnimationBoneDisplayStyle::Octahedral;
         bool m_ShowInfluenceAABBs = false;
         bool m_ShowIKAndSpringGizmos = true;
@@ -744,6 +772,7 @@ namespace Kite {
         struct StudioFKOverride {
             glm::vec3 TranslationDelta{ 0.0f };
             glm::quat RotationDelta{ 1.0f, 0.0f, 0.0f, 0.0f };
+            glm::vec3 RotationDeltaEulerDeg{ 0.0f };
             bool HasTranslation = false;
             bool HasRotation = false;
         };
@@ -775,6 +804,10 @@ namespace Kite {
         char m_TimelineSearchBuf[128]{};
         std::unordered_set<std::string> m_CollapsedDopeBones;
         int m_RigTreeExpandCmd = 0; // 0=none, 1=expand all, -1=collapse to roots
+        mutable const Skeleton* m_CachedRigHealthSkeleton = nullptr;
+        mutable std::filesystem::path m_CachedRigHealthMeshPath;
+        mutable size_t m_CachedRigHealthJointBoundsCount = 0;
+        mutable RigHealthReport m_CachedRigHealth;
 
         std::function<void(const std::filesystem::path&)> m_OnPublished;
         std::function<void(const std::filesystem::path&)> m_OnOpenClip;
