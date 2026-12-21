@@ -995,12 +995,11 @@ private:
                 return;
             } else if (cmd.Op == "anim_studio_mode") {
                 AnimationStudioMode mode = AnimationStudioMode::Rig;
-                if (cmd.Args == "rig") mode = AnimationStudioMode::Rig;
-                else if (cmd.Args == "clip") mode = AnimationStudioMode::Clip;
-                else if (cmd.Args == "controller") mode = AnimationStudioMode::Controller;
+                if (cmd.Args == "rig" || cmd.Args == "skeleton") mode = AnimationStudioMode::Rig;
+                else if (cmd.Args == "clip" || cmd.Args == "animations") mode = AnimationStudioMode::Clip;
+                else if (cmd.Args == "controller" || cmd.Args == "animator") mode = AnimationStudioMode::Controller;
                 else if (cmd.Args == "retarget") mode = AnimationStudioMode::Retarget;
                 else if (cmd.Args == "montage") mode = AnimationStudioMode::Montage;
-                else if (cmd.Args == "riggraph") mode = AnimationStudioMode::RigGraph;
                 else throw std::runtime_error("VisualCapture: unknown anim_studio_mode: " + cmd.Args);
                 m_Editor->GetAnimationStudioPanel().SetMode(mode);
                 m_WaitFrames = 3;

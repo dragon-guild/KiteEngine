@@ -712,8 +712,7 @@ using namespace Kite::AnimationStudioInternal;
         const float availH = std::max(140.0f, ImGui::GetContentRegionAvail().y);
         constexpr float kSplitterPx = 6.0f;
         const bool showShelf = m_ShowAssetShelf && totalAvailW >= 780.0f &&
-                               m_Mode != AnimationStudioMode::Retarget &&
-                               m_Mode != AnimationStudioMode::RigGraph;
+                               m_Mode != AnimationStudioMode::Retarget;
         const float shelfW = showShelf ? std::clamp(m_AssetShelfWidth, 175.0f, std::min(300.0f, totalAvailW * 0.28f)) : 0.0f;
         const float availW = showShelf ? std::max(260.0f, totalAvailW - shelfW - kSplitterPx) : totalAvailW;
 
@@ -1056,7 +1055,6 @@ using namespace Kite::AnimationStudioInternal;
                     case AnimationStudioMode::Controller: RenderControllerMode(availH); break;
                     case AnimationStudioMode::Retarget:   RenderRetargetMode(availH); break;
                     case AnimationStudioMode::Montage:    RenderMontageMode(availH); break;
-                    case AnimationStudioMode::RigGraph:   RenderRigGraphMode(availH); break;
                 }
             }
         }

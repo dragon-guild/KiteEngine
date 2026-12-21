@@ -3,9 +3,6 @@
 #include <Kite/AnimationClip.hpp>
 #include <Kite/AnimationDefinition.hpp>
 #include <Kite/AnimationMontage.hpp>
-#include <Kite/RigGraph.hpp>
-#include <Kite/RigGraphSequence.hpp>
-#include <Kite/RigGraphEditorDocument.hpp>
 #include <Kite/AnimationEditorDocument.hpp>
 #include <Kite/AnimationResources.hpp>
 #include <Kite/AnimationRetargeter.hpp>
@@ -44,8 +41,7 @@ namespace Kite {
         Clip = 1,
         Controller = 2,
         Retarget = 3,
-        Montage = 4,
-        RigGraph = 5
+        Montage = 4
     };
 
     enum class AnimationActiveDocKind : uint8_t {
@@ -103,14 +99,6 @@ namespace Kite {
         int BoneIndex = -1;
         std::string BoneName;
         float ScreenDistancePx = 0.0f;
-    };
-
-    struct ControlPickResult {
-        bool Hit = false;
-        std::string ControlName;
-        int ControlIndex = -1;
-        float DistancePx = 0.0f;
-        float Depth = 0.0f;
     };
 
     enum class ControllerAuthoringTab : uint8_t {
@@ -176,7 +164,6 @@ namespace Kite {
         bool NewLocomotionStarterController(const std::string& name = "LocomotionController", std::string* outError = nullptr);
         void NewRetargetDocument(const std::string& name = "NewRetargetProfile");
         void NewMontageDocument(const std::string& name = "NewMontage");
-        void NewRigGraphDocument(const std::string& name = "NewRigGraph");
         bool OpenAsset(const std::filesystem::path& path, std::string* outError = nullptr);
         void ResetToUntitled();
 
@@ -206,8 +193,7 @@ namespace Kite {
         bool IsControllerDirty() const noexcept { return m_ControllerDoc.IsDirty(); }
         bool IsRetargetDirty() const noexcept { return m_RetargetDoc.IsDirty(); }
         bool IsMontageDirty() const noexcept { return m_MontageDirty; }
-        bool IsRigGraphDirty() const noexcept { return m_RigGraphDoc.IsDirty(); }
-        bool IsDirty() const noexcept { return IsClipDirty() || IsControllerDirty() || IsRetargetDirty() || IsMontageDirty() || IsRigGraphDirty(); }
+        bool IsDirty() const noexcept { return IsClipDirty() || IsControllerDirty() || IsRetargetDirty() || IsMontageDirty(); }
 
         AnimationMontageDefinition& MontageDefinition() noexcept { return m_MontageDef; }
         const AnimationMontageDefinition& MontageDefinition() const noexcept { return m_MontageDef; }
@@ -216,72 +202,10 @@ namespace Kite {
         bool ResizeMontageNotifyState(size_t index, float newStart, float newEnd, std::string* outError = nullptr);
         bool AddClipMotionWarpWindow(const MotionWarpWindowDefinition& mw, std::string* outError = nullptr);
 
-        RigGraphEditorDocument& RigGraphDocument() noexcept { return m_RigGraphDoc; }
-        const RigGraphEditorDocument& RigGraphDocument() const noexcept { return m_RigGraphDoc; }
-        RigGraphDefinition& RigGraphDefinitionRef() noexcept { return m_RigGraphDoc.GetMutableDefinition(); }
-        const RigGraphDefinition& RigGraphDefinitionRef() const noexcept { return m_RigGraphDoc.GetDefinition(); }
-        RigControlStateBuffer& PreviewRigControlState() noexcept { return m_PreviewRigControlState; }
-        const RigControlStateBuffer& PreviewRigControlState() const noexcept { return m_PreviewRigControlState; }
-        bool UpdateRigGraphPreviewPose();
-        bool AddRigGraphNode(const RigGraphNodeDefinition& node, std::string* outError = nullptr);
-        bool RemoveRigGraphNode(const std::string& nodeId, bool backward = false, std::string* outError = nullptr);
-        bool ConnectRigGraphNodes(const std::string& fromNodeId, const std::string& toNodeId, bool backward = false, std::string* outError = nullptr);
-        bool DisconnectRigGraphInput(const std::string& toNodeId, const std::string& fromNodeId, bool backward = false);
-        NodeCanvasModel BuildRigGraphCanvasModel() const;
-        NodeCanvasWidget& RigGraphCanvas() noexcept { return m_RigGraphCanvas; }
-        const NodeCanvasWidget& RigGraphCanvas() const noexcept { return m_RigGraphCanvas; }
-        bool AddRigControl(const RigControlDefinition& ctrl, std::string* outError = nullptr);
-        bool CreateRigControlFromBone(const std::string& boneName, std::string* outError = nullptr);
-        bool RemoveRigControl(const std::string& name, std::string* outError = nullptr);
-        bool AddRigNull(const RigNullDefinition& nullDef, std::string* outError = nullptr);
-        bool RemoveRigNull(const std::string& name, std::string* outError = nullptr);
-        bool MirrorRigControlDefinition(const std::string& name, std::string* outError = nullptr);
-        void SetSelectedRigControlName(const std::string& name) { m_SelectedRigControlName = name; if (!name.empty()) m_SelectedRigNullName.clear(); }
-        const std::string& GetSelectedRigControlName() const noexcept { return m_SelectedRigControlName; }
-        void SetSelectedRigNullName(const std::string& name) { m_SelectedRigNullName = name; if (!name.empty()) m_SelectedRigControlName.clear(); }
-        const std::string& GetSelectedRigNullName() const noexcept { return m_SelectedRigNullName; }
-        void SetActiveRigSolveTab(int tab) noexcept { m_ActiveRigSolveTab = (tab == 1) ? 1 : 0; }
-        int GetActiveRigSolveTab() const noexcept { return m_ActiveRigSolveTab; }
-        bool CompilePreviewRigGraph(std::string* outError = nullptr);
-        const std::shared_ptr<const RigGraphProgram>& GetCompiledPreviewRigGraph() const noexcept { return m_CompiledPreviewRigGraph; }
         bool AddControllerPoseGraphNode(const std::string& nodeType,
                                         const std::string& name,
                                         const std::string& targetRef = "",
                                         std::string* outError = nullptr);
-        void AppendRigGraphConstraintGizmos(std::vector<RenderDebugLine>& outLines) const;
-        void AppendRigControlShapeGizmos(std::vector<RenderDebugLine>& outLines) const;
-        bool ProjectControlToNormalized(const std::string& controlName, glm::vec2& outNormXY) const;
-        ControlPickResult PickPreviewControlAtNormalized(float normX, float normY, float pickRadiusPx = 18.0f) const;
-        bool PickAndSelectPreviewControlAtNormalized(float normX, float normY, float pickRadiusPx = 18.0f);
-        bool ApplyControlWorldEdit(const std::string& controlName, const glm::mat4& newWorldMat);
-        bool UndoRigControlPose();
-        bool RedoRigControlPose();
-        void ResetSelectedRigControl();
-        void ResetAllRigControls();
-        void MirrorRigControlPose();
-        void CopyRigControlPose();
-        bool PasteRigControlPose();
-        bool SaveRigPosePreset(const std::string& name, std::string* outError = nullptr);
-        bool ApplyRigPosePreset(const std::string& name, std::string* outError = nullptr);
-        RigGraphSequence& RigSequence() noexcept { return m_RigSequence; }
-        const RigGraphSequence& RigSequence() const noexcept { return m_RigSequence; }
-        void SetRigAutoKey(bool enabled) noexcept { m_RigAutoKey = enabled; }
-        bool IsRigAutoKeyEnabled() const noexcept { return m_RigAutoKey; }
-        void KeySelectedRigControl(float timeSeconds);
-        void KeyAllRigControls(float timeSeconds);
-        bool ImportClipToControlRig(const std::filesystem::path& clipPath, std::string* outError = nullptr);
-        bool BakeRigSequenceToClip(const std::filesystem::path& outClipPath, const RigBakeOptions& opts, std::string* outError = nullptr);
-        bool CanUndoRigControlPose() const noexcept { return !m_ControlPoseUndoStack.empty(); }
-        bool CanRedoRigControlPose() const noexcept { return !m_ControlPoseRedoStack.empty(); }
-        void SetRigGizmoOperation(int op) noexcept { m_RigGizmoOperation = std::clamp(op, 0, 2); }
-        int GetRigGizmoOperation() const noexcept { return m_RigGizmoOperation; }
-        void SetRigGizmoWorldSpace(bool world) noexcept { m_RigGizmoWorldSpace = world; }
-        bool IsRigGizmoWorldSpace() const noexcept { return m_RigGizmoWorldSpace; }
-        void DrawRigControlImGuizmo(ImDrawList* dl,
-                                    const ImVec2& imgMin,
-                                    const ImVec2& imgMax,
-                                    const PerspectiveCamera& cam,
-                                    bool& inOutHudHovered);
 
         bool SaveActiveDocument(std::string* outError = nullptr);
         bool SaveAllDocuments(std::string* outError = nullptr);
@@ -296,8 +220,6 @@ namespace Kite {
         bool DiscardRetargetChanges(std::string* outError = nullptr);
         bool SaveMontageDocument(std::string* outError = nullptr);
         bool SaveMontageDocumentAs(const std::filesystem::path& path, std::string* outError = nullptr);
-        bool SaveRigGraphDocument(std::string* outError = nullptr);
-        bool SaveRigGraphDocumentAs(const std::filesystem::path& path, std::string* outError = nullptr);
         bool DiscardAllChanges(std::string* outError = nullptr);
         void RelocateCleanDocuments(const std::filesystem::path& oldAssets, const std::filesystem::path& newAssets);
 
@@ -671,10 +593,6 @@ namespace Kite {
         void RenderRetargetAlignmentTab();
         void RenderRetargetDiagnosticsTab();
         void RenderMontageMode(float height);
-        void RenderRigGraphMode(float height);
-        void RenderRigHierarchyPane(float width, float height);
-        void RenderRigGraphCanvasPane(float width, float height);
-        void RenderRigGraphInspectorPane(float width, float height);
 
         void LoadRigFromReference(const std::string& skeletonRef, const std::string& ownerPath);
         void LoadSourceRigFromReference(const std::string& skeletonRef, const std::string& ownerPath);
@@ -753,33 +671,6 @@ namespace Kite {
         int m_SelectedMontageSectionIdx = -1;
         int m_SelectedNotifyStateIdx = -1;
         int m_SelectedWarpWindowIdx = -1;
-        RigGraphEditorDocument m_RigGraphDoc;
-        std::filesystem::path m_RigGraphPath;
-        int m_SelectedRigNodeIdx = -1;
-        std::shared_ptr<const RigGraphProgram> m_CompiledPreviewRigGraph;
-        std::string m_RigGraphCompileError;
-        RigControlStateBuffer m_PreviewRigControlState;
-        RigGraphScratch m_PreviewRigGraphScratch;
-        AnimationPose m_RigGraphEvaluatedPose;
-        std::vector<glm::mat4> m_RigGraphEvaluatedGlobals;
-        bool m_HasRigGraphEvaluatedPose = false;
-        std::string m_SelectedRigControlName;
-        std::string m_SelectedRigNullName;
-        int m_ActiveRigSolveTab = 0; // 0 = Forward Solve, 1 = Backward Solve
-        std::string m_RigHierarchyFilter;
-        NodeCanvasWidget m_RigGraphCanvas;
-        std::string m_RigGraphErrorNodeId;
-        std::string m_HoveredRigControlName;
-        int m_RigGizmoOperation = 0; // 0 = Translate, 1 = Rotate, 2 = Scale
-        bool m_RigGizmoWorldSpace = true;
-        bool m_RigGizmoDragging = false;
-        RigControlStateBuffer m_RigGizmoDragStartState;
-        std::vector<RigControlStateBuffer> m_ControlPoseUndoStack;
-        std::vector<RigControlStateBuffer> m_ControlPoseRedoStack;
-        std::unordered_map<std::string, RigControlValue> m_RigControlPoseClipboard;
-        std::string m_RigPosePresetNameBuf = "Pose_1";
-        RigGraphSequence m_RigSequence;
-        bool m_RigAutoKey = false;
         std::shared_ptr<const AnimationClip> m_CompiledPreviewClip;
         std::shared_ptr<const CompiledControllerProgram> m_ClipPreviewProgram;
         std::shared_ptr<Animator> m_ClipPreviewAnimator;

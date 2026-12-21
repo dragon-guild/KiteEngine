@@ -8,7 +8,6 @@ using namespace Kite::AnimationStudioInternal;
         m_ControllerDoc.NewController("NewController");
         m_RetargetDoc.NewProfile("NewRetargetProfile");
         NewMontageDocument("NewMontage");
-        NewRigGraphDocument("NewRigGraph");
         // Leave explicit document flags false so opening a Skeleton does not silently expose phantom empty docs.
         m_HasExplicitClipDoc = false;
         m_HasExplicitControllerDoc = false;
@@ -26,7 +25,6 @@ using namespace Kite::AnimationStudioInternal;
             case AnimationStudioMode::Controller: return "Animator";
             case AnimationStudioMode::Retarget:   return "Retarget";
             case AnimationStudioMode::Montage:    return "Montage";
-            case AnimationStudioMode::RigGraph:   return "RigGraph";
         }
         return "Skeleton";
     }
@@ -44,8 +42,6 @@ using namespace Kite::AnimationStudioInternal;
                 return AnimationStudioMode::Retarget;
             case AssetKind::AnimationMontage:
                 return AnimationStudioMode::Montage;
-            case AssetKind::AnimationRigGraph:
-                return AnimationStudioMode::RigGraph;
             default:
                 return std::nullopt;
         }
@@ -197,7 +193,6 @@ using namespace Kite::AnimationStudioInternal;
         if (!m_ControllerDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_ControllerDoc.GetFilePath()), path)) return true;
         if (!m_RetargetDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_RetargetDoc.GetFilePath()), path)) return true;
         if (!m_MontagePath.empty() && PathsReferToSameFile(m_MontagePath, path)) return true;
-        if (!m_RigGraphPath.empty() && PathsReferToSameFile(m_RigGraphPath, path)) return true;
         return false;
     }
 
@@ -689,26 +684,11 @@ using namespace Kite::AnimationStudioInternal;
                 return true;
             }
             case AssetKind::AnimationRigGraph: {
-                RigGraphDefinition rDef;
-                std::string err;
-                if (!AnimationAssetCodec::LoadRigGraph(resolvedStr, rDef, &err)) {
-                    if (outError) *outError = err;
-                    m_StatusBanner = err;
-                    m_StatusIsError = true;
-                    return false;
-                }
-                m_RigGraphDoc.LoadDefinition(std::move(rDef), resolvedStr);
-                m_RigGraphPath = resolved;
-                m_SelectedRigNodeIdx = m_RigGraphDoc.GetDefinition().Nodes.empty() ? -1 : 0;
-                LoadRigFromReference(m_RigGraphDoc.GetDefinition().SkeletonRef, resolvedStr);
-                CompilePreviewRigGraph();
-                SetMode(AnimationStudioMode::RigGraph);
-                if (m_PreviewSceneDirty || !m_PreviewScene) {
-                    RebuildPreviewScene();
-                }
-                UpdateRigGraphPreviewPose();
-                m_StatusBanner = "Opened RigGraph: " + m_RigGraphDoc.GetDefinition().Name;
-                return true;
+                const std::string err = "AnimationRigGraph assets open in Control Rig Studio.";
+                if (outError) *outError = err;
+                m_StatusBanner = err;
+                m_StatusIsError = false;
+                return false;
             }
             default:
                 return false;
@@ -753,8 +733,6 @@ using namespace Kite::AnimationStudioInternal;
                 return m_RetargetDoc.GetFilePath().empty() ? std::nullopt : std::optional<std::filesystem::path>(PathFromUtf8(m_RetargetDoc.GetFilePath()));
             case AnimationStudioMode::Montage:
                 return m_MontagePath.empty() ? std::nullopt : std::optional<std::filesystem::path>(m_MontagePath);
-            case AnimationStudioMode::RigGraph:
-                return m_RigGraphPath.empty() ? std::nullopt : std::optional<std::filesystem::path>(m_RigGraphPath);
         }
         return std::nullopt;
     }
@@ -928,7 +906,6 @@ using namespace Kite::AnimationStudioInternal;
             case AnimationStudioMode::Controller: return SaveControllerDocument(outError);
             case AnimationStudioMode::Retarget:   return SaveRetargetDocument(outError);
             case AnimationStudioMode::Montage:    return SaveMontageDocument(outError);
-            case AnimationStudioMode::RigGraph:   return SaveRigGraphDocument(outError);
             case AnimationStudioMode::Rig:
             default:
                 return SaveAllDocuments(outError);
@@ -940,7 +917,6 @@ using namespace Kite::AnimationStudioInternal;
         if (IsControllerDirty() && !SaveControllerDocument(outError)) return false;
         if (IsRetargetDirty() && !SaveRetargetDocument(outError)) return false;
         if (IsMontageDirty() && !SaveMontageDocument(outError)) return false;
-        if (IsRigGraphDirty() && !SaveRigGraphDocument(outError)) return false;
         return true;
     }
 

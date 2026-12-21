@@ -30,6 +30,7 @@
 
 #ifdef KITE_TEST_HAS_EDITOR_UI
 #include <Kite/AnimationStudioPanel.hpp>
+#include <Kite/ControlRigStudioPanel.hpp>
 #endif
 
 #include <glm/glm.hpp>
@@ -649,10 +650,10 @@ namespace {
         ok &= Check(panel.AddControllerPoseGraphNode("ExecuteRigGraph", "PostRig", "HeroRig.kiteasset", &err),
                     ("Studio AddControllerPoseGraphNode(ExecuteRigGraph): " + err).c_str());
 
-        // RigGraph authoring, live compilation & 3D gizmos
-        panel.NewRigGraphDocument("HeroPostRig");
-        panel.SetMode(Kite::AnimationStudioMode::RigGraph);
-        ok &= Check(panel.GetMode() == Kite::AnimationStudioMode::RigGraph, "NewRigGraphDocument switches to RigGraph mode");
+        // Control Rig authoring, live compilation & 3D gizmos (migrated to ControlRigStudioPanel in M58)
+        Kite::ControlRigStudioPanel crPanel;
+        ok &= Check(crPanel.SetTargetSkeletonPath(assetsDir / "Rig.kiteasset"), "ControlRig SetTargetSkeletonPath");
+        crPanel.NewDocument("HeroPostRig");
         Kite::RigGraphNodeDefinition aim;
         aim.Id = "aim_head";
         aim.OpCode = Kite::RigGraphOpCode::AimConstraint;
@@ -661,14 +662,14 @@ namespace {
         aim.VecA = glm::vec3(0.0f, 1.7f, 2.0f);
         aim.VecB = glm::vec3(0.0f, 0.0f, 1.0f);
         aim.Weight = 1.0f;
-        ok &= Check(panel.AddRigGraphNode(aim, &err), ("Studio AddRigGraphNode: " + err).c_str());
-        ok &= Check(panel.CompilePreviewRigGraph(&err) && panel.GetCompiledPreviewRigGraph() != nullptr,
-                    ("Studio CompilePreviewRigGraph: " + err).c_str());
+        ok &= Check(crPanel.AddRigGraphNode(aim, &err), ("ControlRig AddRigGraphNode: " + err).c_str());
+        ok &= Check(crPanel.CompilePreviewRigGraph(&err) && crPanel.GetCompiledPreviewRigGraph() != nullptr,
+                    ("ControlRig CompilePreviewRigGraph: " + err).c_str());
 
         std::vector<Kite::RenderDebugLine> lines;
-        panel.SetShowIKAndSpringGizmos(true);
-        panel.AppendPreviewIKAndSpringGizmos(lines);
-        ok &= Check(!lines.empty(), "AppendPreviewIKAndSpringGizmos emits RigGraph constraint gizmos");
+        crPanel.SetShowControlGizmos(true);
+        crPanel.AppendRigGraphConstraintGizmos(lines);
+        ok &= Check(!lines.empty(), "AppendRigGraphConstraintGizmos emits RigGraph constraint gizmos");
 #endif
         return ok;
     }

@@ -91,11 +91,6 @@ namespace {
                 docKindPill = "Retarget";
                 hasEditableActiveDoc = true;
                 break;
-            case AnimationStudioMode::RigGraph:
-                activeDocLabel = m_RigGraphDoc.GetDefinition().Name.empty() ? "RigGraph" : m_RigGraphDoc.GetDefinition().Name;
-                docKindPill = "RigGraph";
-                hasEditableActiveDoc = true;
-                break;
         }
         const float maxBreadcrumbW = std::clamp(toolbarWidth * 0.24f, 120.0f, 320.0f);
         const std::string rawBreadcrumb = m_Skeleton ? (rigTitle + "  /  " + activeDocLabel) : rigTitle;
@@ -138,18 +133,13 @@ namespace {
             activeDirty = m_RetargetDoc.IsDirty();
         } else if (m_Mode == AnimationStudioMode::Montage) {
             activeDirty = m_MontageDirty;
-        } else if (m_Mode == AnimationStudioMode::RigGraph) {
-            canUndo = m_RigGraphDoc.CanUndo();
-            canRedo = m_RigGraphDoc.CanRedo();
-            activeDirty = m_RigGraphDoc.IsDirty();
         }
 
         const int dirtyDocCount =
             (m_ClipDoc.IsDirty() ? 1 : 0) +
             (m_ControllerDoc.IsDirty() ? 1 : 0) +
             (m_RetargetDoc.IsDirty() ? 1 : 0) +
-            (m_MontageDirty ? 1 : 0) +
-            (m_RigGraphDoc.IsDirty() ? 1 : 0);
+            (m_MontageDirty ? 1 : 0);
 
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
@@ -171,9 +161,6 @@ namespace {
                 RefreshControllerAfterUndoRedo();
             } else if (m_Mode == AnimationStudioMode::Retarget && m_RetargetDoc.Undo()) {
                 RefreshRetargetAfterUndoRedo();
-            } else if (m_Mode == AnimationStudioMode::RigGraph && m_RigGraphDoc.Undo()) {
-                CompilePreviewRigGraph();
-                UpdateRigGraphPreviewPose();
             }
         }
         ImGui::EndDisabled();
@@ -190,9 +177,6 @@ namespace {
                 RefreshControllerAfterUndoRedo();
             } else if (m_Mode == AnimationStudioMode::Retarget && m_RetargetDoc.Redo()) {
                 RefreshRetargetAfterUndoRedo();
-            } else if (m_Mode == AnimationStudioMode::RigGraph && m_RigGraphDoc.Redo()) {
-                CompilePreviewRigGraph();
-                UpdateRigGraphPreviewPose();
             }
         }
         ImGui::EndDisabled();
@@ -222,7 +206,6 @@ namespace {
                     else if (m_Mode == AnimationStudioMode::Controller) SaveControllerDocumentAs(PathFromUtf8(picked));
                     else if (m_Mode == AnimationStudioMode::Retarget) SaveRetargetDocumentAs(PathFromUtf8(picked));
                     else if (m_Mode == AnimationStudioMode::Montage) SaveMontageDocumentAs(PathFromUtf8(picked));
-                    else if (m_Mode == AnimationStudioMode::RigGraph) SaveRigGraphDocumentAs(PathFromUtf8(picked));
                 }
             }
         }
@@ -240,7 +223,6 @@ namespace {
                 else if (m_Mode == AnimationStudioMode::Controller) SaveControllerDocumentAs(PathFromUtf8(picked));
                 else if (m_Mode == AnimationStudioMode::Retarget) SaveRetargetDocumentAs(PathFromUtf8(picked));
                 else if (m_Mode == AnimationStudioMode::Montage) SaveMontageDocumentAs(PathFromUtf8(picked));
-                else if (m_Mode == AnimationStudioMode::RigGraph) SaveRigGraphDocumentAs(PathFromUtf8(picked));
             }
         }
         ImGui::EndDisabled();
@@ -603,7 +585,6 @@ namespace {
 
         // --- Floating Top-Left HUD Pill: Preview Mesh Selector ---
         bool hudHovered = false;
-        DrawRigControlImGuizmo(dl, imgMin, imgMax, overlayCam, hudHovered);
         DrawStudioFKBoneImGuizmo(dl, imgMin, imgMax, overlayCam, hudHovered);
         ImGui::SetCursorScreenPos(ImVec2(imgMin.x + 10.0f, imgMin.y + 10.0f));
         ImDrawListSplitter leftHudSplit;
@@ -877,11 +858,7 @@ namespace {
             if (!m_ViewportClickMoved && !io.KeyAlt && !m_CameraNavigating && imgSize.x > 1.0f && imgSize.y > 1.0f) {
                 const float nx = (io.MousePos.x - imgMin.x) / imgSize.x;
                 const float ny = (io.MousePos.y - imgMin.y) / imgSize.y;
-                const bool pickedCtrl = (m_Mode == AnimationStudioMode::RigGraph) &&
-                                        PickAndSelectPreviewControlAtNormalized(nx, ny);
-                if (!pickedCtrl) {
-                    PickAndSelectPreviewBoneAtNormalized(nx, ny);
-                }
+                PickAndSelectPreviewBoneAtNormalized(nx, ny);
             }
             m_ViewportClickDown = false;
             m_ViewportClickMoved = false;
@@ -890,17 +867,10 @@ namespace {
         if (viewportImageHovered && !hudHovered && !m_CameraNavigating && imgSize.x > 1.0f && imgSize.y > 1.0f) {
             const float nx = (io.MousePos.x - imgMin.x) / imgSize.x;
             const float ny = (io.MousePos.y - imgMin.y) / imgSize.y;
-            if (m_Mode == AnimationStudioMode::RigGraph) {
-                const ControlPickResult ctrlHover = PickPreviewControlAtNormalized(nx, ny);
-                m_HoveredRigControlName = ctrlHover.Hit ? ctrlHover.ControlName : std::string{};
-            } else {
-                m_HoveredRigControlName.clear();
-            }
             const BonePickResult hoverPick = PickPreviewBoneAtNormalized(nx, ny);
             m_HoveredBoneName = hoverPick.Hit ? hoverPick.BoneName : std::string{};
         } else {
             m_HoveredBoneName.clear();
-            m_HoveredRigControlName.clear();
         }
 
         // --- Bottom Transport Dock ---

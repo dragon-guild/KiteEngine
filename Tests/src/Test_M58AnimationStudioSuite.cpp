@@ -290,12 +290,75 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestControlRigStudioWizardsAndBake() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_cr_wizard_test";
+        std::filesystem::create_directories(tempDir);
+
+        auto rig = std::make_shared<Skeleton>("M58Humanoid");
+        const int root = rig->AddBone(MakeBone("Root", -1, { 0.0f, 0.0f, 0.0f }));
+        const int pelvis = rig->AddBone(MakeBone("Pelvis", root, { 0.0f, 1.0f, 0.0f }));
+        const int spine = rig->AddBone(MakeBone("Spine", pelvis, { 0.0f, 0.35f, 0.0f }));
+        rig->AddBone(MakeBone("Head", spine, { 0.0f, 0.45f, 0.0f }));
+        const int uArmL = rig->AddBone(MakeBone("UpperArm_L", spine, { -0.2f, 0.25f, 0.0f }));
+        const int lArmL = rig->AddBone(MakeBone("LowerArm_L", uArmL, { -0.25f, 0.0f, 0.0f }));
+        rig->AddBone(MakeBone("Hand_L", lArmL, { -0.25f, 0.0f, 0.0f }));
+        const int uArmR = rig->AddBone(MakeBone("UpperArm_R", spine, { 0.2f, 0.25f, 0.0f }));
+        const int lArmR = rig->AddBone(MakeBone("LowerArm_R", uArmR, { 0.25f, 0.0f, 0.0f }));
+        rig->AddBone(MakeBone("Hand_R", lArmR, { 0.25f, 0.0f, 0.0f }));
+
+        const size_t n = rig->GetBoneCount();
+        std::vector<glm::mat4> globals(n, glm::mat4(1.0f));
+        for (size_t i = 0; i < n; ++i) {
+            const auto* b = rig->GetBone(static_cast<int>(i));
+            globals[i] = (b->ParentID >= 0) ? (globals[static_cast<size_t>(b->ParentID)] * b->LocalTransform) : b->LocalTransform;
+            if (auto* mut = rig->GetBone(static_cast<int>(i))) mut->InverseBindMatrix = glm::inverse(globals[i]);
+        }
+        rig->RebuildDerivedData();
+
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m58_hum";
+        skelDef.Name = "M58Humanoid";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "m58_hum.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save humanoid skeleton");
+
+        ControlRigStudioPanel cr;
+        Check(cr.SetTargetSkeletonPath(skelPath), "ControlRig SetTargetSkeletonPath");
+        std::string err;
+        Check(cr.NewStarterHumanoidIKRig("HumIKRig", &err), "NewStarterHumanoidIKRig succeeds");
+        Check(cr.GetCompiledPreviewRigGraph() != nullptr, "Starter Humanoid IK rig compiles");
+        Check(cr.RigGraphDefinitionRef().Controls.size() >= 4u, "Starter created Pelvis + Arm L/R IK + Head Aim controls");
+
+        Check(cr.AddTwoBoneIKChainWizard("UpperArm_L", "LowerArm_L", "Hand_L", "ExtraArmL", &err),
+              "AddTwoBoneIKChainWizard creates IK chain");
+        Check(cr.AddAimConstraintWizard("Head", "ExtraHead", &err),
+              "AddAimConstraintWizard creates Aim constraint");
+        Check(cr.CompilePreviewRigGraph(&err), "ControlRig recompiles after wizards");
+
+        cr.KeyAllRigControls(0.0f);
+        cr.KeyAllRigControls(0.5f);
+        std::filesystem::path handedOffPath;
+        cr.SetOnOpenInAnimationStudioCallback([&](const std::filesystem::path& p) { handedOffPath = p; });
+        const auto outClipPath = tempDir / "hum_baked.kiteasset";
+        RigBakeOptions opts;
+        opts.ClipName = "HumBaked";
+        opts.SkeletonRef = skelPath.string();
+        Check(cr.BakeAndOpenInAnimationStudio(outClipPath, opts, &err), "BakeAndOpenInAnimationStudio succeeds");
+        Check(std::filesystem::exists(outClipPath), "Baked clip file created on disk");
+        Check(handedOffPath == outClipPath, "OnOpenInAnimationStudio callback invoked with baked clip path");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main() {
     std::cout << "[M58] Running KiteM58AnimationStudioSuiteTests...\n";
     TestSkeletalPreviewViewportFoundation();
     TestStudioShellLifecyclesAndMontageRouting();
+    TestControlRigStudioWizardsAndBake();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

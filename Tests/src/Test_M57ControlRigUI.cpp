@@ -1,5 +1,5 @@
 #include <Kite/AnimationAssetCodec.hpp>
-#include <Kite/AnimationStudioPanel.hpp>
+#include <Kite/ControlRigStudioPanel.hpp>
 #include <Kite/RigGraphEditorDocument.hpp>
 #include <Kite/Skeleton.hpp>
 
@@ -96,10 +96,9 @@ namespace {
         const auto skelPath = tempDir / "ui_rig.kiteasset";
         Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save UI test skeleton");
 
-        AnimationStudioPanel panel;
-        Check(panel.OpenAsset(skelPath), "Open skeleton in AnimationStudioPanel");
-        panel.SetMode(AnimationStudioMode::RigGraph);
-        panel.NewRigGraphDocument("UIControlRig");
+        ControlRigStudioPanel panel;
+        Check(panel.SetTargetSkeletonPath(skelPath), "Set target skeleton in ControlRigStudioPanel");
+        panel.NewDocument("UIControlRig");
 
         std::string err;
         Check(panel.CreateRigControlFromBone("Hand_L", &err), "CreateRigControlFromBone Hand_L");
@@ -136,7 +135,7 @@ namespace {
         Check(fwdModel.Catalog.size() == 26u, "Canvas catalog exposes all 26 opcodes");
 
         Check(panel.CompilePreviewRigGraph(&err), "CompilePreviewRigGraph succeeds");
-        Check(panel.UpdateRigGraphPreviewPose(), "UpdateRigGraphPreviewPose succeeds");
+        Check(panel.UpdatePreviewPose(), "UpdatePreviewPose succeeds");
 
         // Error node badge highlighting.
         RigGraphNodeDefinition badNode;
@@ -162,7 +161,7 @@ namespace {
         Check(panel.BuildRigGraphCanvasModel().Wires.empty(), "Wire removed");
 
         // --- Wave 3: 3D shapes, CPU ray-picking, ApplyControlWorldEdit, Pose Tools & Presets ---
-        panel.SetShowIKAndSpringGizmos(true);
+        panel.SetShowControlGizmos(true);
         Check(panel.CompilePreviewRigGraph(&err), "Recompile for Wave 3 gizmos");
         // Test all 5 shape types generate wireframe segments.
         panel.RigGraphDefinitionRef().Controls[0].Shape = RigControlShape::Box;
@@ -173,11 +172,11 @@ namespace {
         Check(shapeLines.size() >= 17u, "3D Control shapes emitted wireframe segments (Box=12 + Arrow=5)");
 
         // Test CPU projection & picking.
-        panel.SetPreviewSize(640u, 480u);
-        panel.ResetPreviewCamera();
+        panel.PreviewViewport().SetSize(640u, 480u);
+        panel.PreviewViewport().ResetCamera();
         glm::vec2 normXY(0.0f);
         if (panel.ProjectControlToNormalized("ctrl_Hand_L", normXY)) {
-            const ControlPickResult pick = panel.PickPreviewControlAtNormalized(normXY.x, normXY.y, 24.0f);
+            const ControlRigPickResult pick = panel.PickPreviewControlAtNormalized(normXY.x, normXY.y, 24.0f);
             Check(pick.Hit && pick.ControlName == "ctrl_Hand_L", "CPU ray-picking hit ctrl_Hand_L at projected coords");
         }
 
