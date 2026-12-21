@@ -88,6 +88,7 @@ using namespace Kite::AnimationStudioInternal;
         m_ClipPreviewProgram.reset();
         m_ClipPreviewAnimator.reset();
         m_ClipPreviewSkeleton.reset();
+        ClearMontagePreviewCache();
         m_StudioFKBoneOverrides.clear();
         m_StudioFKBindAnimator.reset();
         m_HasStudioFKBasePose = false;
@@ -121,6 +122,8 @@ using namespace Kite::AnimationStudioInternal;
             if (m_HasExplicitClipDoc) {
                 UpdateClipPreviewPose(m_PreviewTimeSeconds);
             }
+        } else if (m_Mode == AnimationStudioMode::Montage) {
+            UpdateMontagePreviewPose(m_PreviewTimeSeconds);
         } else if (m_Mode == AnimationStudioMode::Rig) {
             ResetPreviewPose();
         }
@@ -220,6 +223,7 @@ using namespace Kite::AnimationStudioInternal;
         m_ClipPreviewProgram.reset();
         m_ClipPreviewAnimator.reset();
         m_ClipPreviewSkeleton.reset();
+        ClearMontagePreviewCache();
         m_LastValidProgram.reset();
         m_PreviewControllerAnimator.reset();
         m_ControllerErrors.clear();
@@ -473,6 +477,10 @@ using namespace Kite::AnimationStudioInternal;
                 m_HasExplicitMontageDoc = true;
                 m_SelectedMontageSectionIdx = m_MontageDef.Sections.empty() ? -1 : 0;
                 m_SelectedNotifyStateIdx = m_MontageDef.NotifyStates.empty() ? -1 : 0;
+                ClearMontagePreviewCache();
+                m_PreviewTimeSeconds = 0.0f;
+                SetMode(AnimationStudioMode::Montage);
+                UpdateMontagePreviewPose(0.0f);
                 m_SelectedWarpWindowIdx = m_MontageDef.MotionWarpWindows.empty() ? -1 : 0;
                 LoadRigFromReference(m_MontageDef.SkeletonRef, resolvedStr);
                 SetMode(AnimationStudioMode::Montage);

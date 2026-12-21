@@ -7,6 +7,114 @@ using namespace Kite::AnimationStudioInternal;
         m_PlaybackSpeed = std::clamp(speed, 0.0f, 8.0f);
     }
 
+    float AnimationStudioPanel::GetActiveTransportDuration() const {
+        if (m_Mode == AnimationStudioMode::Montage && m_MontagePreviewClipRuntime) {
+            return std::max(0.001f, m_MontagePreviewClipDef.Duration);
+        }
+        if (m_Mode == AnimationStudioMode::Rig && m_InPlacePreviewAnimator) {
+            return std::max(0.001f, m_InPlacePreviewClipDef.Duration);
+        }
+        return std::max(0.001f, m_ClipDoc.GetDefinition().Duration);
+    }
+
+    float AnimationStudioPanel::GetActiveTransportFrameRate() const {
+        if (m_Mode == AnimationStudioMode::Montage && m_MontagePreviewClipRuntime) {
+            return m_MontagePreviewClipDef.FrameRate > 0.0f ? m_MontagePreviewClipDef.FrameRate : 30.0f;
+        }
+        if (m_Mode == AnimationStudioMode::Rig && m_InPlacePreviewAnimator) {
+            return m_InPlacePreviewClipDef.FrameRate > 0.0f ? m_InPlacePreviewClipDef.FrameRate : 30.0f;
+        }
+        return m_ClipDoc.GetDefinition().FrameRate > 0.0f ? m_ClipDoc.GetDefinition().FrameRate : 30.0f;
+    }
+
+    void AnimationStudioPanel::ClearMontagePreviewCache() {
+        m_MontagePreviewClipRef.clear();
+        m_MontagePreviewClipDef = {};
+        m_MontagePreviewClipRuntime.reset();
+        m_MontagePreviewProgram.reset();
+        m_MontagePreviewAnimator.reset();
+        m_MontagePreviewSkeleton.reset();
+    }
+
+    bool AnimationStudioPanel::UpdateMontagePreviewPose(float timeSeconds) {
+        if (!m_Skeleton) return false;
+        if (m_PreviewSceneDirty || !m_PreviewScene) {
+            RebuildPreviewScene();
+        }
+        if (!m_PreviewScene || !m_PreviewActor || !m_PreviewActor.HasComponent<AnimatorComponent>()) {
+            return false;
+        }
+
+        auto& ac = m_PreviewActor.GetComponent<AnimatorComponent>();
+        if (m_MontageDef.ClipRef.empty()) {
+            const bool wasBound = (ac.AnimatorInstance && ac.AnimatorInstance == m_MontagePreviewAnimator);
+            ClearMontagePreviewCache();
+            if (wasBound) {
+                ac.AnimatorInstance.reset();
+                ac.HasPresentationHistory = false;
+                ++ac.ExecutedPoseEvalCount;
+                SyncPreviewSocketProp();
+            }
+            return false;
+        }
+
+        const bool needReload = !m_MontagePreviewAnimator ||
+                                m_MontagePreviewClipRef != m_MontageDef.ClipRef ||
+                                m_MontagePreviewSkeleton != m_Skeleton ||
+                                m_MontagePreviewLooping != m_Looping;
+        if (needReload) {
+            const std::string ownerPath = !m_MontagePath.empty()
+                ? PathToUtf8(m_MontagePath)
+                : PathToUtf8(m_SkeletonPath);
+            const std::filesystem::path clipPath = ResolveRefToAbsolute(m_MontageDef.ClipRef, ownerPath);
+            std::string err;
+            auto runtimeClip = LoadAnimationClipResource(PathToUtf8(clipPath), m_Skeleton, ownerPath, &err);
+            if (!runtimeClip) {
+                ClearMontagePreviewCache();
+                if (!err.empty()) {
+                    m_StatusBanner = err;
+                    m_StatusIsError = true;
+                }
+                return false;
+            }
+            AnimationClipDefinition defMeta;
+            defMeta.Name = runtimeClip->GetName().empty()
+                ? StripAssetExtension(PathToUtf8(clipPath.filename()))
+                : runtimeClip->GetName();
+            defMeta.Duration = std::max(0.001f, runtimeClip->GetDuration());
+            defMeta.FrameRate = runtimeClip->GetTicksPerSecond() > 0.0f ? runtimeClip->GetTicksPerSecond() : 30.0f;
+            defMeta.SkeletonRef = m_SkeletonPath.empty() ? std::string{} : ToPreferredAssetRef(m_SkeletonPath);
+            defMeta.CompatibilitySignature = m_RigSignature;
+
+            std::shared_ptr<const CompiledControllerProgram> prog;
+            std::shared_ptr<Animator> anim;
+            BuildSingleClipPreviewProgramAndAnimator(
+                defMeta, m_Skeleton, m_SkeletonDef, m_SkeletonPath, runtimeClip, m_Looping, prog, anim);
+            if (!anim) {
+                ClearMontagePreviewCache();
+                return false;
+            }
+            m_MontagePreviewClipRef = m_MontageDef.ClipRef;
+            m_MontagePreviewClipDef = std::move(defMeta);
+            m_MontagePreviewClipRuntime = std::move(runtimeClip);
+            m_MontagePreviewProgram = std::move(prog);
+            m_MontagePreviewAnimator = std::move(anim);
+            m_MontagePreviewSkeleton = m_Skeleton;
+            m_MontagePreviewLooping = m_Looping;
+        }
+
+        if (!m_MontagePreviewAnimator) return false;
+        m_MontagePreviewAnimator->Reset();
+        m_MontagePreviewAnimator->Update(std::max(0.0f, timeSeconds));
+        ac.AllowSceneEventDispatch = false;
+        ac.ApplyRootMotion = false;
+        ac.HasPresentationHistory = false;
+        ac.AnimatorInstance = m_MontagePreviewAnimator;
+        ++ac.ExecutedPoseEvalCount;
+        SyncPreviewSocketProp();
+        return true;
+    }
+
     void AnimationStudioPanel::SetPreviewTimeSeconds(float timeSeconds) {
         auto wrapOrClamp = [&](float t, float duration) {
             const float d = std::max(0.001f, duration);
@@ -18,15 +126,26 @@ using namespace Kite::AnimationStudioInternal;
             return std::clamp(t, 0.0f, d);
         };
 
-        const float duration = std::max(0.001f, m_ClipDoc.GetDefinition().Duration);
+        const float duration = GetActiveTransportDuration();
         m_PreviewTimeSeconds = wrapOrClamp(timeSeconds, duration);
         if (m_Mode == AnimationStudioMode::Clip) {
             UpdateClipPreviewPose(m_PreviewTimeSeconds);
+        } else if (m_Mode == AnimationStudioMode::Montage) {
+            UpdateMontagePreviewPose(m_PreviewTimeSeconds);
+        } else if (m_Mode == AnimationStudioMode::Rig && m_InPlacePreviewAnimator &&
+                   m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<AnimatorComponent>()) {
+            auto& ac = m_PreviewActor.GetComponent<AnimatorComponent>();
+            ac.AnimatorInstance = m_InPlacePreviewAnimator;
+            ac.AnimatorInstance->Reset();
+            ac.AnimatorInstance->Update(m_PreviewTimeSeconds);
+            ac.HasPresentationHistory = false;
+            ++ac.ExecutedPoseEvalCount;
+            SyncPreviewSocketProp();
         }
     }
 
     void AnimationStudioPanel::StepFrame(int deltaFrames) {
-        const float fps = (m_ClipDoc.GetDefinition().FrameRate > 0.0f ? m_ClipDoc.GetDefinition().FrameRate : 30.0f);
+        const float fps = GetActiveTransportFrameRate();
         const float dt = static_cast<float>(deltaFrames) / fps;
         if (m_Mode == AnimationStudioMode::Controller) {
             m_Playing = false;
@@ -62,6 +181,8 @@ using namespace Kite::AnimationStudioInternal;
         }
         if (m_Mode == AnimationStudioMode::Clip) {
             UpdateClipPreviewPose(0.0f);
+        } else if (m_Mode == AnimationStudioMode::Montage) {
+            UpdateMontagePreviewPose(0.0f);
         } else {
             SyncPreviewSocketProp();
         }
@@ -513,6 +634,13 @@ using namespace Kite::AnimationStudioInternal;
                 SetPreviewTimeSeconds(m_PreviewTimeSeconds + dt * m_PlaybackSpeed);
             } else {
                 UpdateClipPreviewPose(m_PreviewTimeSeconds);
+            }
+        } else if (m_Mode == AnimationStudioMode::Montage) {
+            if (m_Playing && dt > 0.0f) {
+                const float playRate = std::max(0.05f, m_MontageDef.PlayRate);
+                SetPreviewTimeSeconds(m_PreviewTimeSeconds + dt * m_PlaybackSpeed * playRate);
+            } else {
+                UpdateMontagePreviewPose(m_PreviewTimeSeconds);
             }
         } else if (m_Mode == AnimationStudioMode::Controller) {
             if (m_ControllerCompiledRev != m_ControllerDoc.GetCurrentRevision()) {

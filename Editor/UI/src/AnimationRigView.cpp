@@ -385,8 +385,8 @@ namespace {
 
     void AnimationStudioPanel::RenderTransportBar() {
         const float availW = std::max(120.0f, ImGui::GetContentRegionAvail().x);
-        const float duration = std::max(0.001f, m_ClipDoc.GetDefinition().Duration);
-        const float fps = (m_ClipDoc.GetDefinition().FrameRate > 0.0f ? m_ClipDoc.GetDefinition().FrameRate : 30.0f);
+        const float duration = GetActiveTransportDuration();
+        const float fps = GetActiveTransportFrameRate();
         const float frac = std::clamp(m_PreviewTimeSeconds / duration, 0.0f, 1.0f);
 
         ImGui::BeginGroup();

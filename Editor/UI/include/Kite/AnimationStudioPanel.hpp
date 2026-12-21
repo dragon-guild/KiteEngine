@@ -242,6 +242,9 @@ namespace Kite {
         float GetPlaybackSpeed() const noexcept { return m_PlaybackSpeed; }
         void SetPreviewTimeSeconds(float timeSeconds);
         float GetPreviewTimeSeconds() const noexcept { return m_PreviewTimeSeconds; }
+        float GetActiveTransportDuration() const;
+        float GetActiveTransportFrameRate() const;
+        bool UpdateMontagePreviewPose(float timeSeconds);
         void StepFrame(int deltaFrames);
         void ResetPreviewPose();
         void ResetPreviewCamera();
@@ -559,6 +562,7 @@ namespace Kite {
         void SyncPreviewSocketProp();
         void AdvancePreviewPose(float dt);
         void UpdateClipPreviewPose(float timeSeconds);
+        void ClearMontagePreviewCache();
         void RecompileControllerForPreview();
         void RefreshControllerAfterUndoRedo();
         void RepairClipKeySelection();
@@ -772,6 +776,13 @@ namespace Kite {
         std::shared_ptr<const AnimationClip> m_InPlacePreviewClipRuntime;
         std::shared_ptr<const CompiledControllerProgram> m_InPlacePreviewProgram;
         std::shared_ptr<Animator> m_InPlacePreviewAnimator;
+        std::string m_MontagePreviewClipRef;
+        AnimationClipDefinition m_MontagePreviewClipDef{};
+        std::shared_ptr<const AnimationClip> m_MontagePreviewClipRuntime;
+        std::shared_ptr<const CompiledControllerProgram> m_MontagePreviewProgram;
+        std::shared_ptr<Animator> m_MontagePreviewAnimator;
+        std::shared_ptr<const Skeleton> m_MontagePreviewSkeleton;
+        bool m_MontagePreviewLooping = true;
         struct StudioFKOverride {
             glm::vec3 TranslationDelta{ 0.0f };
             glm::quat RotationDelta{ 1.0f, 0.0f, 0.0f, 0.0f };

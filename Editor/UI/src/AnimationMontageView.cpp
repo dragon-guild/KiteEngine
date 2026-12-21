@@ -23,6 +23,7 @@ using namespace Kite::AnimationStudioInternal;
         m_SelectedMontageSectionIdx = -1;
         m_SelectedNotifyStateIdx = -1;
         m_SelectedWarpWindowIdx = -1;
+        ClearMontagePreviewCache();
     }
 
     bool AnimationStudioPanel::SaveMontageDocument(std::string* outError) {
@@ -179,6 +180,8 @@ using namespace Kite::AnimationStudioInternal;
                             if (ImGui::Selectable((itemName + "##" + ref).c_str(), selected)) {
                                 m_MontageDef.ClipRef = ref;
                                 m_MontageDirty = true;
+                                m_PreviewTimeSeconds = 0.0f;
+                                UpdateMontagePreviewPose(0.0f);
                             }
                         }
                         ImGui::EndCombo();
@@ -186,7 +189,9 @@ using namespace Kite::AnimationStudioInternal;
                 } else {
                     char clipBuf[256]{}; std::snprintf(clipBuf, sizeof(clipBuf), "%s", m_MontageDef.ClipRef.c_str());
                     if (ImGui::InputText("##MtgClip", clipBuf, sizeof(clipBuf))) {
-                        m_MontageDef.ClipRef = clipBuf; m_MontageDirty = true;
+                        m_MontageDef.ClipRef = clipBuf;
+                        m_MontageDirty = true;
+                        UpdateMontagePreviewPose(m_PreviewTimeSeconds);
                     }
                 }
                 EditorWidgets::PropertyRow("Blend In");
