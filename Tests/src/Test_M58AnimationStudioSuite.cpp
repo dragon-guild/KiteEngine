@@ -246,6 +246,13 @@ namespace {
         Check(shelfPanel.IsAssetShelfVisible(), "Character Asset Browser visible by default");
         Check(!shelfPanel.GetCompatibleClipPaths().empty(), "Discovers compatible Clip");
         Check(!shelfPanel.GetCompatibleMontagePaths().empty(), "Discovers compatible Montage");
+        const size_t montageCountBeforeSave = shelfPanel.GetCompatibleMontagePaths().size();
+        shelfPanel.NewMontageDocument("FreshSavedMontage");
+        const auto freshMontagePath = tempDir / "m58_fresh_montage.kiteasset";
+        Check(shelfPanel.SaveMontageDocumentAs(freshMontagePath), "SaveMontageDocumentAs succeeds");
+        Check(shelfPanel.GetCompatibleMontagePaths().size() == montageCountBeforeSave + 1u,
+              "Saving a Montage auto-refreshes Character Assets shelf");
+        shelfPanel.SetMode(AnimationStudioMode::Rig);
         Check(shelfPanel.PreviewClipInPlace(clipPath), "PreviewClipInPlace succeeds in Skeleton mode");
         Check(shelfPanel.GetMode() == AnimationStudioMode::Rig, "PreviewClipInPlace stays in Skeleton mode");
         Check(!shelfPanel.HasExplicitClipDocument(), "PreviewClipInPlace does not create dirty edit doc");

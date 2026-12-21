@@ -535,6 +535,9 @@ using namespace Kite::AnimationStudioInternal;
     }
 
     void AnimationStudioPanel::NotifyPublished(const std::filesystem::path& path) {
+        if (!path.empty() && m_Skeleton) {
+            RefreshCompatibleAssets();
+        }
         if (m_OnPublished && !path.empty()) {
             m_OnPublished(path);
         }
