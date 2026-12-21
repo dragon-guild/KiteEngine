@@ -800,7 +800,7 @@ namespace {
                 const ImGuiMouseButton btn = altDrag ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
                 const ImVec2 delta = ImGui::GetMouseDragDelta(btn);
                 ImGui::ResetMouseDragDelta(btn);
-                m_CameraYaw += delta.x * 0.45f;
+                m_CameraYaw -= delta.x * 0.45f;
                 m_CameraPitch = std::clamp(m_CameraPitch + delta.y * 0.45f, -85.0f, 85.0f);
                 m_CameraNavigating = true;
                 m_ViewportClickDown = false;

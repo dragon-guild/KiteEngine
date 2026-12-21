@@ -612,7 +612,7 @@ using namespace Kite::AnimationStudioInternal;
                 const ImGuiMouseButton btn = altDrag ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
                 const ImVec2 delta = ImGui::GetMouseDragDelta(btn);
                 ImGui::ResetMouseDragDelta(btn);
-                m_SourceCameraYaw += delta.x * 0.45f;
+                m_SourceCameraYaw -= delta.x * 0.45f;
                 m_SourceCameraPitch = std::clamp(m_SourceCameraPitch + delta.y * 0.45f, -85.0f, 85.0f);
             }
             const float wheel = io.MouseWheel;
