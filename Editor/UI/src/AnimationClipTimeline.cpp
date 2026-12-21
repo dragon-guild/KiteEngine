@@ -263,17 +263,20 @@ using namespace Kite::AnimationStudioInternal;
             bool changed = false;
             if (EditorWidgets::BeginPropertyGrid("##SelKeyEventGrid", 0.34f)) {
                 EditorWidgets::PropertyRow("Event Name");
-                if (ImGui::InputText("##SelEvName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { ev.Name = nameBuf; changed = true; }
+                const bool evNameEnter = ImGui::InputText("##SelEvName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+                if (evNameEnter || ImGui::IsItemDeactivatedAfterEdit()) { ev.Name = nameBuf; changed = true; }
                 EditorWidgets::PropertyRow("Time");
                 changed |= ImGui::DragFloat("##SelEvTime", &ev.Time, 0.01f, 0.0f, std::max(0.001f, def.Duration), "%.3f s");
                 EditorWidgets::PropertyRow("String Param");
-                if (ImGui::InputText("##SelEvStr", strBuf, sizeof(strBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { ev.StringParam = strBuf; changed = true; }
+                const bool evStrEnter = ImGui::InputText("##SelEvStr", strBuf, sizeof(strBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+                if (evStrEnter || ImGui::IsItemDeactivatedAfterEdit()) { ev.StringParam = strBuf; changed = true; }
                 EditorWidgets::PropertyRow("Float Param");
                 changed |= ImGui::DragFloat("##SelEvFlt", &ev.FloatParam, 0.05f);
                 EditorWidgets::PropertyRow("Int Param");
                 changed |= ImGui::InputInt("##SelEvInt", &ev.IntParam);
                 EditorWidgets::PropertyRow("Joint Ref");
-                if (ImGui::InputText("##SelEvJnt", jointBuf, sizeof(jointBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { ev.JointRef = jointBuf; changed = true; }
+                const bool evJntEnter = ImGui::InputText("##SelEvJnt", jointBuf, sizeof(jointBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+                if (evJntEnter || ImGui::IsItemDeactivatedAfterEdit()) { ev.JointRef = jointBuf; changed = true; }
                 EditorWidgets::EndPropertyGrid();
             }
             if (changed) {
@@ -288,7 +291,8 @@ using namespace Kite::AnimationStudioInternal;
             bool changed = false;
             if (EditorWidgets::BeginPropertyGrid("##SelKeyMkGrid", 0.34f)) {
                 EditorWidgets::PropertyRow("Marker Name");
-                if (ImGui::InputText("##SelMkName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { mk.Name = nameBuf; changed = true; }
+                const bool mkNameEnter = ImGui::InputText("##SelMkName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+                if (mkNameEnter || ImGui::IsItemDeactivatedAfterEdit()) { mk.Name = nameBuf; changed = true; }
                 EditorWidgets::PropertyRow("Time");
                 changed |= ImGui::DragFloat("##SelMkTime", &mk.Time, 0.01f, 0.0f, std::max(0.001f, def.Duration), "%.3f s");
                 EditorWidgets::EndPropertyGrid();
@@ -306,9 +310,11 @@ using namespace Kite::AnimationStudioInternal;
             bool changed = false;
             if (EditorWidgets::BeginPropertyGrid("##SelKeyMWGrid", 0.36f)) {
                 EditorWidgets::PropertyRow("Window Name");
-                if (ImGui::InputText("##SelMWName", winBuf, sizeof(winBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { mw.WindowName = winBuf; changed = true; }
+                const bool mwNameEnter = ImGui::InputText("##SelMWName", winBuf, sizeof(winBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+                if (mwNameEnter || ImGui::IsItemDeactivatedAfterEdit()) { mw.WindowName = winBuf; changed = true; }
                 EditorWidgets::PropertyRow("Warp Target");
-                if (ImGui::InputText("##SelMWTgt", tgtBuf, sizeof(tgtBuf), ImGuiInputTextFlags_EnterReturnsTrue)) { mw.WarpTargetName = tgtBuf; changed = true; }
+                const bool mwTgtEnter = ImGui::InputText("##SelMWTgt", tgtBuf, sizeof(tgtBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+                if (mwTgtEnter || ImGui::IsItemDeactivatedAfterEdit()) { mw.WarpTargetName = tgtBuf; changed = true; }
                 EditorWidgets::PropertyRow("Start");
                 changed |= ImGui::DragFloat("##SelMWStart", &mw.StartTime, 0.01f, 0.0f, std::max(0.001f, def.Duration), "%.3f s");
                 EditorWidgets::PropertyRow("End");

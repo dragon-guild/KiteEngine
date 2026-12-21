@@ -218,7 +218,8 @@ using namespace Kite::AnimationStudioInternal;
                         EditorWidgets::PropertyRow("Name");
                         char nameBuf[128]{};
                         std::snprintf(nameBuf, sizeof(nameBuf), "%s", p.Name.c_str());
-                        if (ImGui::InputText("##EditPName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                        const bool pNameEnter = ImGui::InputText("##EditPName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+                        if (pNameEnter || ImGui::IsItemDeactivatedAfterEdit()) {
                             p.Name = nameBuf;
                             UpdateControllerParameter(p);
                         }
@@ -288,7 +289,8 @@ using namespace Kite::AnimationStudioInternal;
 
             char sNameBuf[128]{};
             std::snprintf(sNameBuf, sizeof(sNameBuf), "%s", st.Name.c_str());
-            if (ImGui::InputText("Name##CtrlSt", sNameBuf, sizeof(sNameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+            const bool sNameEnter = ImGui::InputText("Name##CtrlSt", sNameBuf, sizeof(sNameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+            if (sNameEnter || ImGui::IsItemDeactivatedAfterEdit()) {
                 st.Name = sNameBuf;
                 UpdateControllerState(st);
             }

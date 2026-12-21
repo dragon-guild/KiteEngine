@@ -158,12 +158,12 @@ using namespace Kite::AnimationStudioInternal;
             if (EditorWidgets::BeginPropertyGrid("##MontagePropsGrid", 0.38f)) {
                 char nameBuf[128]{}; std::snprintf(nameBuf, sizeof(nameBuf), "%s", m_MontageDef.Name.c_str());
                 EditorWidgets::PropertyRow("Name");
-                if (ImGui::InputText("##MtgName", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                if (ImGui::InputText("##MtgName", nameBuf, sizeof(nameBuf))) {
                     m_MontageDef.Name = nameBuf; m_MontageDirty = true;
                 }
                 char slotBuf[128]{}; std::snprintf(slotBuf, sizeof(slotBuf), "%s", m_MontageDef.SlotName.c_str());
                 EditorWidgets::PropertyRow("Slot");
-                if (ImGui::InputText("##MtgSlot", slotBuf, sizeof(slotBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                if (ImGui::InputText("##MtgSlot", slotBuf, sizeof(slotBuf))) {
                     m_MontageDef.SlotName = slotBuf; m_MontageDirty = true;
                 }
                 EditorWidgets::PropertyRow("Clip Ref");
@@ -185,7 +185,7 @@ using namespace Kite::AnimationStudioInternal;
                     }
                 } else {
                     char clipBuf[256]{}; std::snprintf(clipBuf, sizeof(clipBuf), "%s", m_MontageDef.ClipRef.c_str());
-                    if (ImGui::InputText("##MtgClip", clipBuf, sizeof(clipBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                    if (ImGui::InputText("##MtgClip", clipBuf, sizeof(clipBuf))) {
                         m_MontageDef.ClipRef = clipBuf; m_MontageDirty = true;
                     }
                 }
