@@ -127,12 +127,6 @@ std::vector<Kite::GuardedDocument> EditorLayer::CollectDocuments() {
                             auto savePath = FileDialogs::SaveFile("Animator Controller (*.kiteasset)\0*.kiteasset\0", root.c_str(), "kiteasset");
                             return !savePath.empty() && (t->AnimationPanel.get()->*saveAsFn)(PathFromUtf8(savePath), &err);
                         }
-                        if (t->AnimationPanel->RetargetDocument().GetFilePath().empty() &&
-                            saveFn == &Kite::AnimationStudioPanel::SaveRetargetDocument) {
-                            const auto root = PathToUtf8(FileSystem::GetAssetDirectory());
-                            auto savePath = FileDialogs::SaveFile("Retarget Profile (*.kiteasset)\0*.kiteasset\0", root.c_str(), "kiteasset");
-                            return !savePath.empty() && (t->AnimationPanel.get()->*saveAsFn)(PathFromUtf8(savePath), &err);
-                        }
                         return (t->AnimationPanel.get()->*saveFn)(&err);
                     },
                     [this, tabID, discardFn](std::string& err) {
@@ -172,11 +166,6 @@ std::vector<Kite::GuardedDocument> EditorLayer::CollectDocuments() {
                         return true;
                     }});
             }
-            addAnimSubDoc("retarget", "Retarget", tab.AnimationPanel->RetargetDocument().GetFilePath(),
-                &Kite::AnimationStudioPanel::IsRetargetDirty,
-                &Kite::AnimationStudioPanel::SaveRetargetDocument,
-                &Kite::AnimationStudioPanel::SaveRetargetDocumentAs,
-                &Kite::AnimationStudioPanel::DiscardRetargetChanges);
             continue;
         }
         std::string keyPrefix = "material-graph";

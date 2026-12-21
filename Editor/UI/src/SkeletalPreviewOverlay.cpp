@@ -469,11 +469,11 @@ namespace {
 
         drawList->PushClipRect(imgMin, imgMax, true);
 
-        const ImU32 darkOutline = IM_COL32(12, 16, 22, 230);
-        const ImU32 softOutline = IM_COL32(12, 16, 22, 125);
-        const ImU32 selectedBorder = IM_COL32(255, 226, 128, 245);
-        const ImU32 hoveredBorder = IM_COL32(255, 250, 210, 245);
-        const ImU32 extBorder = IM_COL32(120, 255, 235, 245);
+        const ImU32 darkOutline = EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::BgVoid, 0.90f));
+        const ImU32 softOutline = EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::BgVoid, 0.49f));
+        const ImU32 selectedBorder = EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::AccentPrimaryHover, 0.96f));
+        const ImU32 hoveredBorder = EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::BrandAmberLight, 0.96f));
+        const ImU32 extBorder = EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::CompileCyan, 0.96f));
 
         for (const auto& seg : segments) {
             if (seg.IsRootAnchor) {
@@ -485,8 +485,8 @@ namespace {
                     ImVec2(s0.x, s0.y - r), ImVec2(s0.x + r, s0.y),
                     ImVec2(s0.x, s0.y + r), ImVec2(s0.x - r, s0.y)
                 };
-                drawList->AddPolyline(diamond, 4, IM_COL32(18, 22, 28, 190), ImDrawFlags_Closed, 2.4f);
-                drawList->AddPolyline(diamond, 4, IM_COL32(170, 195, 220, 190), ImDrawFlags_Closed, 1.2f);
+                drawList->AddPolyline(diamond, 4, EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::BgVoid, 0.75f)), ImDrawFlags_Closed, 2.4f);
+                drawList->AddPolyline(diamond, 4, EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::InfoBlue, 0.75f)), ImDrawFlags_Closed, 1.2f);
                 continue;
             }
             const bool hi = seg.Selected || seg.Hovered || seg.ExternalHi;
@@ -589,19 +589,19 @@ namespace {
             }
             bMin.y = std::clamp(bMin.y, imgMin.y + 4.0f, imgMax.y - (textSize.y + padY * 2.0f) - 4.0f);
             bMax.y = bMin.y + textSize.y + padY * 2.0f;
-            drawList->AddRectFilled(bMin, bMax, IM_COL32(14, 18, 24, 220), 4.0f);
+            drawList->AddRectFilled(bMin, bMax, EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::BgVoid, 0.86f)), 4.0f);
             drawList->AddRect(bMin, bMax, borderCol, 4.0f, 0, 1.2f);
             drawList->AddText(ImVec2(bMin.x + padX, bMin.y + padY), textCol, name.c_str());
         };
 
         if (!externalHighlightBone.empty() && externalHighlightBone != selectedBone) {
-            drawPill(externalHighlightBone, extBorder, IM_COL32(180, 255, 245, 255));
+            drawPill(externalHighlightBone, extBorder, EditorTheme::ToU32(EditorTheme::CompileCyan));
         }
         if (!hoveredBone.empty() && hoveredBone != selectedBone && hoveredBone != externalHighlightBone) {
-            drawPill(hoveredBone, hoveredBorder, IM_COL32(255, 248, 200, 255));
+            drawPill(hoveredBone, hoveredBorder, EditorTheme::ToU32(EditorTheme::BrandAmberLight));
         }
         if (!selectedBone.empty()) {
-            drawPill(selectedBone, selectedBorder, IM_COL32(255, 220, 120, 255));
+            drawPill(selectedBone, selectedBorder, EditorTheme::ToU32(EditorTheme::AccentPrimaryHover));
         }
 
         drawList->PopClipRect();

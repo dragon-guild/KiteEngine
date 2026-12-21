@@ -5,7 +5,6 @@
 #include <Kite/AnimationMontage.hpp>
 #include <Kite/AnimationEditorDocument.hpp>
 #include <Kite/AnimationResources.hpp>
-#include <Kite/AnimationRetargeter.hpp>
 #include <Kite/Animator.hpp>
 #include <Kite/AnimatorEditorDocument.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
@@ -16,12 +15,10 @@
 #include <Kite/PerspectiveCamera.hpp>
 #include <Kite/RHIViewportDescriptor.hpp>
 #include <Kite/RenderService.hpp>
-#include <Kite/RetargetEditorDocument.hpp>
 #include <Kite/Scene.hpp>
 #include <Kite/SceneRenderSettings.hpp>
 #include <Kite/SceneSerializer.hpp>
 #include <Kite/Skeleton.hpp>
-#include <Kite/RuntimeRetargetTable.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <imgui.h>
 #include <cstdint>
@@ -40,7 +37,6 @@ namespace Kite {
         Rig = 0,
         Clip = 1,
         Controller = 2,
-        Retarget = 3,
         Montage = 4
     };
 
@@ -162,7 +158,6 @@ namespace Kite {
         void NewClipDocument(const std::string& name = "NewClip");
         void NewControllerDocument(const std::string& name = "NewController");
         bool NewLocomotionStarterController(const std::string& name = "LocomotionController", std::string* outError = nullptr);
-        void NewRetargetDocument(const std::string& name = "NewRetargetProfile");
         void NewMontageDocument(const std::string& name = "NewMontage");
         bool OpenAsset(const std::filesystem::path& path, std::string* outError = nullptr);
         void ResetToUntitled();
@@ -186,14 +181,11 @@ namespace Kite {
         const AnimationEditorDocument& ClipDocument() const noexcept { return m_ClipDoc; }
         AnimatorEditorDocument& ControllerDocument() noexcept { return m_ControllerDoc; }
         const AnimatorEditorDocument& ControllerDocument() const noexcept { return m_ControllerDoc; }
-        RetargetEditorDocument& RetargetDocument() noexcept { return m_RetargetDoc; }
-        const RetargetEditorDocument& RetargetDocument() const noexcept { return m_RetargetDoc; }
 
         bool IsClipDirty() const noexcept { return m_ClipDoc.IsDirty(); }
         bool IsControllerDirty() const noexcept { return m_ControllerDoc.IsDirty(); }
-        bool IsRetargetDirty() const noexcept { return m_RetargetDoc.IsDirty(); }
         bool IsMontageDirty() const noexcept { return m_MontageDirty; }
-        bool IsDirty() const noexcept { return IsClipDirty() || IsControllerDirty() || IsRetargetDirty() || IsMontageDirty(); }
+        bool IsDirty() const noexcept { return IsClipDirty() || IsControllerDirty() || IsMontageDirty(); }
 
         AnimationMontageDefinition& MontageDefinition() noexcept { return m_MontageDef; }
         const AnimationMontageDefinition& MontageDefinition() const noexcept { return m_MontageDef; }
@@ -215,9 +207,6 @@ namespace Kite {
         bool SaveControllerDocument(std::string* outError = nullptr);
         bool SaveControllerDocumentAs(const std::filesystem::path& path, std::string* outError = nullptr);
         bool DiscardControllerChanges(std::string* outError = nullptr);
-        bool SaveRetargetDocument(std::string* outError = nullptr);
-        bool SaveRetargetDocumentAs(const std::filesystem::path& path, std::string* outError = nullptr);
-        bool DiscardRetargetChanges(std::string* outError = nullptr);
         bool SaveMontageDocument(std::string* outError = nullptr);
         bool SaveMontageDocumentAs(const std::filesystem::path& path, std::string* outError = nullptr);
         bool DiscardAllChanges(std::string* outError = nullptr);
@@ -261,16 +250,11 @@ namespace Kite {
         bool GetShowIKAndSpringGizmos() const noexcept { return m_ShowIKAndSpringGizmos; }
         void AppendPreviewIKAndSpringGizmos(std::vector<RenderDebugLine>& outLines) const;
 
-        // M38 Morph Preview, Live Runtime Retarget & Pose Search Debugger
+        // M38 Morph Preview & Pose Search Debugger
         void SetPreviewMorphWeight(const std::string& targetName, float weight);
         void ClearPreviewMorphWeights();
         const std::unordered_map<std::string, float>& GetPreviewMorphWeights() const noexcept { return m_PreviewMorphWeights; }
         void ApplyPreviewMorphWeightsToActor();
-
-        void SetRetargetLiveRuntimePreview(bool enabled) noexcept { m_RetargetLiveRuntimePreview = enabled; }
-        bool IsRetargetLiveRuntimePreview() const noexcept { return m_RetargetLiveRuntimePreview; }
-        bool EvaluateLiveRuntimeRetargetPreview(std::string* outError = nullptr);
-        const std::shared_ptr<const RuntimeRetargetTable>& GetLastRuntimeRetargetTable() const noexcept { return m_RuntimeRetargetTable; }
 
         void SetPreviewMotionMatchDirection(float yawDegrees, float speed);
         void SetSelectedBoneName(const std::string& boneName) { m_SelectedBoneName = boneName; }
@@ -385,86 +369,12 @@ namespace Kite {
         const std::vector<std::string>& GetControllerErrorNodeIds() const noexcept { return m_ControllerErrorNodeIds; }
         const std::vector<std::filesystem::path>& GetCompatibleClipPaths() const noexcept { return m_CompatibleClipPaths; }
 
-        // Retarget Mode Authoring, Dual 3D Previews & Atomic Rebake (M19-B2.2)
-        bool SetRetargetSourceSkeleton(const std::filesystem::path& skelPath, std::string* outError = nullptr);
-        bool SetRetargetTargetSkeleton(const std::filesystem::path& skelPath, std::string* outError = nullptr);
-        bool SetRetargetSourceClip(const std::filesystem::path& clipPath, std::string* outError = nullptr);
-        void SetRetargetSourceMeshPath(const std::filesystem::path& meshPath);
-
-        const std::filesystem::path& GetRetargetSourceSkeletonPath() const noexcept { return m_SourceSkeletonPath; }
-        const SkeletonDefinition& GetRetargetSourceSkeletonDefinition() const noexcept { return m_SourceSkeletonDef; }
-        const std::shared_ptr<const Skeleton>& GetRetargetSourceSkeleton() const noexcept { return m_SourceSkeleton; }
-        const std::filesystem::path& GetRetargetSourceMeshPath() const noexcept { return m_SourceMeshPath; }
-        const std::filesystem::path& GetRetargetSourceClipPath() const noexcept { return m_SourceClipPath; }
-        const AnimationClipDefinition& GetRetargetSourceClipDefinition() const noexcept { return m_SourceClipDef; }
-        const std::filesystem::path& GetLastBakedRetargetClipPath() const noexcept { return m_LastBakedClipPath; }
-        const std::vector<std::filesystem::path>& GetCompatibleSourceMeshPaths() const noexcept { return m_CompatibleSourceMeshPaths; }
-        const std::vector<std::filesystem::path>& GetCompatibleSourceClipPaths() const noexcept { return m_CompatibleSourceClipPaths; }
-
-        void SetRetargetSyncPlayback(bool sync) noexcept { m_RetargetSyncPlayback = sync; }
-        bool GetRetargetSyncPlayback() const noexcept { return m_RetargetSyncPlayback; }
-        void SetRetargetSyncCamera(bool sync) noexcept { m_RetargetSyncCamera = sync; }
-        bool GetRetargetSyncCamera() const noexcept { return m_RetargetSyncCamera; }
-        void SetSourcePreviewTimeSeconds(float timeSeconds);
-        float GetSourcePreviewTimeSeconds() const noexcept { return m_SourcePreviewTimeSeconds; }
-        void SetSourcePreviewSize(uint32_t width, uint32_t height);
-        void SetSourcePreviewCameraOrbit(float yawDeg,
-                                         float pitchDeg,
-                                         float zoom,
-                                         const glm::vec3& panOffset = glm::vec3(0.0f)) {
-            m_SourceCameraYaw = yawDeg;
-            m_SourceCameraPitch = pitchDeg;
-            m_SourceCameraZoom = std::clamp(zoom, 0.25f, 4.0f);
-            m_SourceCameraPanOffset = panOffset;
-        }
-        float GetSourceCameraYaw() const noexcept { return m_SourceCameraYaw; }
-        float GetSourceCameraPitch() const noexcept { return m_SourceCameraPitch; }
-        float GetSourceCameraZoom() const noexcept { return m_SourceCameraZoom; }
-        const glm::vec3& GetSourceCameraPanOffset() const noexcept { return m_SourceCameraPanOffset; }
-        bool GetSourcePreviewPose(AnimationPose& outPose) const;
-        const RenderResult& GetLastSourcePreviewRenderResult() const noexcept { return m_LastSourcePreviewResult; }
-        uint64_t GetSourcePreviewRenderCount() const noexcept { return m_SourcePreviewRenderCount; }
-
-        bool AddRetargetMapping(const RetargetJointMapping& mapping, std::string* outError = nullptr);
-        bool UpdateRetargetMapping(const RetargetJointMapping& mapping, std::string* outError = nullptr);
-        bool RemoveRetargetMapping(const AnimationId& mappingId, std::string* outError = nullptr);
-        size_t AutoMapRetargetBones(std::string* outError = nullptr);
-        bool UpdateRetargetSettings(const std::string& sourceRootBone,
-                                    const std::string& targetRootBone,
-                                    const glm::quat& basisRotation,
-                                    RetargetTransformStrictness strictness,
-                                    RetargetRootTranslationPolicy rootPolicy,
-                                    float rootTranslationScale,
-                                    uint32_t sampleRate,
-                                    bool useExplicitRefPoses,
-                                    std::string* outError = nullptr);
-        bool SetRetargetReferencePoseOverride(bool isSource,
-                                              const std::string& boneName,
-                                              const BoneTransform& localTransform,
-                                              std::string* outError = nullptr);
-        bool ClearRetargetReferencePoseOverrides(bool isSource, std::string* outError = nullptr);
-        bool EvaluateRetargetPreview();
-        RetargetBakeResult BakeRetargetTargetClip(const std::filesystem::path& outputPath,
-                                                  const std::string& outputClipName = "",
-                                                  std::string* outError = nullptr);
-        bool OpenBakedRetargetClipInClipMode(std::string* outError = nullptr);
-        bool ReloadRetargetDocument(bool discardDirty = false, std::string* outError = nullptr);
-
-        RetargetAuthoringTab GetRetargetTab() const noexcept { return m_RetargetTab; }
-        void SetRetargetTab(RetargetAuthoringTab tab) noexcept { m_RetargetTab = tab; }
-        const std::vector<std::string>& GetRetargetBakeErrors() const noexcept { return m_RetargetDoc.GetLastBakeErrors(); }
-        const std::vector<std::string>& GetRetargetBakeDiagnostics() const noexcept { return m_RetargetDoc.GetLastBakeDiagnostics(); }
-        const AnimationClipDefinition* GetLastReadyBakedRetargetClip() const noexcept { return m_RetargetDoc.GetLastReadyBakedClip(); }
-
         void SetPreviewSize(uint32_t width, uint32_t height);
         bool RenderPreviewToTarget();
-        bool RenderSourcePreviewToTarget();
-        void ReleaseSourcePreviewResources();
 
         RHI::RHITexture* GetPreviewColorTexture() const;
         RHIViewportDescriptor* GetPreviewRHIViewport() const noexcept { return m_PreviewRHIViewport.get(); }
         Scene* GetPreviewScene() const noexcept { return m_PreviewScene.get(); }
-        Scene* GetSourcePreviewScene() const noexcept { return m_SourcePreviewScene.get(); }
         const RenderResult& GetLastPreviewRenderResult() const noexcept { return m_LastPreviewResult; }
         const std::string& GetPreviewDiagnostic() const noexcept { return m_PreviewDiagnostic; }
         const std::string& GetStatusMessage() const noexcept { return m_StatusBanner; }
@@ -545,7 +455,6 @@ namespace Kite {
         // Test & Diagnostic Telemetry
         uint64_t GetPreviewRenderCount() const noexcept { return m_PreviewRenderCount; }
         uint64_t GetBackgroundTickCount() const noexcept { return m_BackgroundTickCount; }
-        bool IsSourcePreviewAllocated() const noexcept;
         std::vector<glm::mat4> GetPreviewSkinningMatrices() const;
         bool GetPreviewPose(AnimationPose& outPose) const;
         const std::vector<std::string>& GetControllerCompileErrors() const noexcept { return m_ControllerErrors; }
@@ -586,33 +495,21 @@ namespace Kite {
         void RenderControllerLayersTab();
         void RenderControllerActionsTab();
         void RenderControllerTelemetrySection();
-        void RenderSourcePreviewPane(float width, float height);
-        void RenderRetargetMode(float height);
-        void RenderRetargetSetupTab();
-        void RenderRetargetMappingsTab();
-        void RenderRetargetAlignmentTab();
-        void RenderRetargetDiagnosticsTab();
         void RenderMontageMode(float height);
 
         void LoadRigFromReference(const std::string& skeletonRef, const std::string& ownerPath);
-        void LoadSourceRigFromReference(const std::string& skeletonRef, const std::string& ownerPath);
         void DiscoverCompatiblePreviewMeshes();
         void DiscoverCompatibleClipPaths();
-        void DiscoverCompatibleSourceAssets();
         void RebuildPreviewScene();
-        void RebuildSourcePreviewScene();
         void ShutdownPreviewScene();
         void SyncPreviewLighting(Scene& targetScene);
         void SyncPreviewSocketProp();
         void AdvancePreviewPose(float dt);
         void UpdateClipPreviewPose(float timeSeconds);
-        void UpdateRetargetPreviewPoses(float targetTimeSeconds, float sourceTimeSeconds);
         void RecompileControllerForPreview();
         void RefreshControllerAfterUndoRedo();
-        void RefreshRetargetAfterUndoRedo();
         void RepairClipKeySelection();
         void EnsurePrimaryPreviewTargets(uint32_t width, uint32_t height);
-        void EnsureSourcePreviewTargets(uint32_t width, uint32_t height);
         PerspectiveCamera BuildPreviewCamera(float aspect, const glm::vec3& center, float radius) const;
         PerspectiveCamera BuildOrbitCamera(float aspect,
                                            const glm::vec3& center,
@@ -622,9 +519,7 @@ namespace Kite {
                                            float zoom,
                                            const glm::vec3& panOffset) const;
         void ComputePreviewDebugLines(std::vector<RenderDebugLine>& outLines) const;
-        void ComputeSourcePreviewDebugLines(std::vector<RenderDebugLine>& outLines) const;
         std::vector<glm::mat4> GetCurrentPreviewGlobalMatrices() const;
-        std::vector<glm::mat4> GetCurrentSourcePreviewGlobalMatrices() const;
         void RenderViewportBoneOverlay(ImDrawList* drawList,
                                        const ImVec2& imgMin,
                                        const ImVec2& imgMax,
@@ -664,7 +559,6 @@ namespace Kite {
         // Transactional Documents (M19-B1.1 / B1.2 / B2.1 / B2.2)
         AnimationEditorDocument m_ClipDoc;
         AnimatorEditorDocument m_ControllerDoc;
-        RetargetEditorDocument m_RetargetDoc;
         AnimationMontageDefinition m_MontageDef;
         std::filesystem::path m_MontagePath;
         bool m_MontageDirty = false;
@@ -736,46 +630,6 @@ namespace Kite {
         char m_NewLayerNameBuf[128]{ "Overlay" };
         char m_NewActionNameBuf[128]{ "Reload" };
 
-        // Secondary Source Rig Context (only active in Retarget mode)
-        RetargetAuthoringTab m_RetargetTab = RetargetAuthoringTab::Setup;
-        std::filesystem::path m_SourceSkeletonPath;
-        std::filesystem::path m_SourceMeshPath;
-        std::filesystem::path m_SourceClipPath;
-        std::filesystem::path m_LastBakedClipPath;
-        std::vector<std::filesystem::path> m_CompatibleSourceMeshPaths;
-        std::vector<std::filesystem::path> m_CompatibleSourceClipPaths;
-        SkeletonDefinition m_SourceSkeletonDef;
-        std::shared_ptr<const Skeleton> m_SourceSkeleton;
-        AnimationClipDefinition m_SourceClipDef;
-        std::shared_ptr<const AnimationClip> m_SourceClipRuntime;
-        std::shared_ptr<const CompiledControllerProgram> m_SourcePreviewProgram;
-        std::shared_ptr<Animator> m_SourcePreviewAnimator;
-        std::shared_ptr<const AnimationClip> m_RetargetBakedPreviewClip;
-        std::shared_ptr<const CompiledControllerProgram> m_RetargetTargetProgram;
-        std::shared_ptr<Animator> m_RetargetTargetAnimator;
-        uint64_t m_RetargetEvaluatedRev = 0;
-        bool m_SourcePreviewSceneDirty = true;
-        bool m_RetargetSyncPlayback = true;
-        bool m_RetargetSyncCamera = true;
-        float m_SourcePreviewTimeSeconds = 0.0f;
-        float m_SourceCameraYaw = 35.0f;
-        float m_SourceCameraPitch = 18.0f;
-        float m_SourceCameraZoom = 1.0f;
-        glm::vec3 m_SourceCameraPanOffset{ 0.0f };
-        glm::vec3 m_SourceFocusCenter{ 0.0f, 0.9f, 0.0f };
-        float m_SourceFocusRadius = 1.6f;
-        RenderResult m_LastSourcePreviewResult{};
-        uint64_t m_SourcePreviewRenderCount = 0;
-        char m_BakeOutputPathBuf[512]{};
-        char m_BakeOutputNameBuf[128]{};
-        int m_NewMapSourceIdx = 0;
-        int m_NewMapTargetIdx = 0;
-        int m_NewMapRoleIdx = 0;
-        bool m_NewMapRequired = true;
-        int m_RefPoseBoneIdx = 0;
-        bool m_RefPoseTargetIsSource = true;
-        std::string m_SelectedMappingId;
-
         // Primary Isolated 3D Preview Scene & Render Targets
         Scene* m_HostScene = nullptr;
         const SceneSerializerContext* m_SerializerContext = nullptr;
@@ -798,14 +652,6 @@ namespace Kite {
         RenderResult m_LastPreviewResult{};
         std::string m_PreviewDiagnostic;
 
-        // Secondary Isolated Source Preview (Retarget mode only; hibernated outside)
-        std::shared_ptr<Scene> m_SourcePreviewScene;
-        Entity m_SourcePreviewActor;
-        std::unique_ptr<RHIViewportDescriptor> m_SourcePreviewRHIViewport;
-        std::shared_ptr<RHI::RHIViewTargets> m_SourceHeadlessPreviewTargets;
-        uint32_t m_SourcePreviewWidth = 320;
-        uint32_t m_SourcePreviewHeight = 280;
-
         // Transport & Viewport Controls
         bool m_Playing = false;
         bool m_Looping = true;
@@ -817,10 +663,7 @@ namespace Kite {
         AnimationBoneDisplayStyle m_BoneDisplayStyle = AnimationBoneDisplayStyle::Octahedral;
         bool m_ShowInfluenceAABBs = false;
         bool m_ShowIKAndSpringGizmos = true;
-        bool m_RetargetLiveRuntimePreview = false;
         std::unordered_map<std::string, float> m_PreviewMorphWeights;
-        std::shared_ptr<const RuntimeRetargetTable> m_RuntimeRetargetTable;
-        uint64_t m_RuntimeRetargetRev = 0;
         float m_PoseSearchDebugYawDeg = 0.0f;
         float m_PoseSearchDebugSpeed = 1.5f;
         bool m_ShowPedestal = true;

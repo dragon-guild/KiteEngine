@@ -86,11 +86,6 @@ namespace {
                 docKindPill = m_HasExplicitControllerDoc ? "Controller" : "No Asset";
                 hasEditableActiveDoc = m_HasExplicitControllerDoc;
                 break;
-            case AnimationStudioMode::Retarget:
-                activeDocLabel = m_RetargetDoc.GetDefinition().Name.empty() ? "Retarget" : m_RetargetDoc.GetDefinition().Name;
-                docKindPill = "Retarget";
-                hasEditableActiveDoc = true;
-                break;
         }
         const float maxBreadcrumbW = std::clamp(toolbarWidth * 0.24f, 120.0f, 320.0f);
         const std::string rawBreadcrumb = m_Skeleton ? (rigTitle + "  /  " + activeDocLabel) : rigTitle;
@@ -127,10 +122,6 @@ namespace {
             canUndo = m_ControllerDoc.CanUndo();
             canRedo = m_ControllerDoc.CanRedo();
             activeDirty = m_ControllerDoc.IsDirty();
-        } else if (m_Mode == AnimationStudioMode::Retarget) {
-            canUndo = m_RetargetDoc.CanUndo();
-            canRedo = m_RetargetDoc.CanRedo();
-            activeDirty = m_RetargetDoc.IsDirty();
         } else if (m_Mode == AnimationStudioMode::Montage) {
             activeDirty = m_MontageDirty;
         }
@@ -138,7 +129,6 @@ namespace {
         const int dirtyDocCount =
             (m_ClipDoc.IsDirty() ? 1 : 0) +
             (m_ControllerDoc.IsDirty() ? 1 : 0) +
-            (m_RetargetDoc.IsDirty() ? 1 : 0) +
             (m_MontageDirty ? 1 : 0);
 
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
@@ -159,8 +149,6 @@ namespace {
                 UpdateClipPreviewPose(m_PreviewTimeSeconds);
             } else if (m_Mode == AnimationStudioMode::Controller && m_ControllerDoc.Undo()) {
                 RefreshControllerAfterUndoRedo();
-            } else if (m_Mode == AnimationStudioMode::Retarget && m_RetargetDoc.Undo()) {
-                RefreshRetargetAfterUndoRedo();
             }
         }
         ImGui::EndDisabled();
@@ -175,8 +163,6 @@ namespace {
                 UpdateClipPreviewPose(m_PreviewTimeSeconds);
             } else if (m_Mode == AnimationStudioMode::Controller && m_ControllerDoc.Redo()) {
                 RefreshControllerAfterUndoRedo();
-            } else if (m_Mode == AnimationStudioMode::Retarget && m_RetargetDoc.Redo()) {
-                RefreshRetargetAfterUndoRedo();
             }
         }
         ImGui::EndDisabled();
@@ -204,7 +190,6 @@ namespace {
                 if (!picked.empty()) {
                     if (m_Mode == AnimationStudioMode::Clip) SaveClipDocumentAs(PathFromUtf8(picked));
                     else if (m_Mode == AnimationStudioMode::Controller) SaveControllerDocumentAs(PathFromUtf8(picked));
-                    else if (m_Mode == AnimationStudioMode::Retarget) SaveRetargetDocumentAs(PathFromUtf8(picked));
                     else if (m_Mode == AnimationStudioMode::Montage) SaveMontageDocumentAs(PathFromUtf8(picked));
                 }
             }
@@ -221,7 +206,6 @@ namespace {
             if (!picked.empty()) {
                 if (m_Mode == AnimationStudioMode::Clip) SaveClipDocumentAs(PathFromUtf8(picked));
                 else if (m_Mode == AnimationStudioMode::Controller) SaveControllerDocumentAs(PathFromUtf8(picked));
-                else if (m_Mode == AnimationStudioMode::Retarget) SaveRetargetDocumentAs(PathFromUtf8(picked));
                 else if (m_Mode == AnimationStudioMode::Montage) SaveMontageDocumentAs(PathFromUtf8(picked));
             }
         }
@@ -362,14 +346,8 @@ namespace {
 
     void AnimationStudioPanel::RenderTransportBar() {
         const float availW = std::max(120.0f, ImGui::GetContentRegionAvail().x);
-        const float duration = (m_Mode == AnimationStudioMode::Retarget)
-            ? std::max(0.001f, m_RetargetDoc.GetLastReadyBakedClip()
-                                   ? m_RetargetDoc.GetLastReadyBakedClip()->Duration
-                                   : (m_SourceClipRuntime ? m_SourceClipDef.Duration : 1.0f))
-            : std::max(0.001f, m_ClipDoc.GetDefinition().Duration);
-        const float fps = (m_Mode == AnimationStudioMode::Retarget)
-            ? (m_SourceClipDef.FrameRate > 0.0f ? m_SourceClipDef.FrameRate : 30.0f)
-            : (m_ClipDoc.GetDefinition().FrameRate > 0.0f ? m_ClipDoc.GetDefinition().FrameRate : 30.0f);
+        const float duration = std::max(0.001f, m_ClipDoc.GetDefinition().Duration);
+        const float fps = (m_ClipDoc.GetDefinition().FrameRate > 0.0f ? m_ClipDoc.GetDefinition().FrameRate : 30.0f);
         const float frac = std::clamp(m_PreviewTimeSeconds / duration, 0.0f, 1.0f);
 
         ImGui::BeginGroup();

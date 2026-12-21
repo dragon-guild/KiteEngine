@@ -66,13 +66,13 @@ add_library(KiteEditorUI STATIC
     src/RetargetStepBakeView.cpp
     src/AnimationStudioState.cpp
     src/AnimationStudioPreview.cpp
+    src/AnimationStudioPreviewOverlay.cpp
     src/AnimationRigView.cpp
     src/AnimationClipEditing.cpp
     src/AnimationClipTimeline.cpp
     src/AnimationControllerModel.cpp
     src/AnimationControllerGraphView.cpp
     src/AnimationMontageView.cpp
-    src/AnimationRetargetView.cpp
     src/AnimationStudioM38Tools.cpp
     src/RHIViewportDescriptor.cpp
     src/RectTransformGizmo.cpp

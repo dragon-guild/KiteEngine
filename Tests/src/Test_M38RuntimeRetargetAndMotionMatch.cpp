@@ -25,6 +25,7 @@
 
 #ifdef KITE_TEST_HAS_EDITOR_UI
 #include <Kite/AnimationStudioPanel.hpp>
+#include <Kite/RetargetToolPanel.hpp>
 #endif
 
 #include <glm/glm.hpp>
@@ -877,18 +878,19 @@ namespace {
         ok &= Check(Kite::AnimationAssetCodec::SaveSkeleton((assetsDir / "TgtRig.kiteasset").string(), tgtDef), "Save studio TgtRig");
         ok &= Check(Kite::AnimationAssetCodec::SaveAnimationClip((assetsDir / "ClipA.kiteasset").string(), clipDef), "Save studio ClipA");
 
-        Kite::AnimationStudioPanel panel;
-        panel.NewRetargetDocument("LivePreviewProf");
-        ok &= Check(panel.SetRetargetSourceSkeleton(assetsDir / "SrcRig.kiteasset"), "Studio SetRetargetSourceSkeleton");
-        ok &= Check(panel.SetRetargetTargetSkeleton(assetsDir / "TgtRig.kiteasset"), "Studio SetRetargetTargetSkeleton");
-        ok &= Check(panel.SetRetargetSourceClip(assetsDir / "ClipA.kiteasset"), "Studio SetRetargetSourceClip");
-        ok &= Check(panel.AutoMapRetargetBones() >= 2u, "Studio AutoMapRetargetBones maps >= 2 core joints");
+        Kite::RetargetToolPanel retPanel;
+        retPanel.NewProfile("LivePreviewProf");
+        ok &= Check(retPanel.SetSourceSkeleton(assetsDir / "SrcRig.kiteasset"), "Retarget SetSourceSkeleton");
+        ok &= Check(retPanel.SetTargetSkeleton(assetsDir / "TgtRig.kiteasset"), "Retarget SetTargetSkeleton");
+        ok &= Check(retPanel.SetSourceClip(assetsDir / "ClipA.kiteasset"), "Retarget SetSourceClip");
+        ok &= Check(retPanel.AutoMapBones() >= 2u, "Retarget AutoMapBones maps >= 2 core joints");
 
-        panel.SetRetargetLiveRuntimePreview(true);
+        retPanel.SetLiveRuntimePreview(true);
         std::string evalErr;
-        ok &= Check(panel.EvaluateLiveRuntimeRetargetPreview(&evalErr) && panel.GetLastRuntimeRetargetTable() != nullptr,
-                    ("Studio EvaluateLiveRuntimeRetargetPreview compiles live table: " + evalErr).c_str());
+        ok &= Check(retPanel.EvaluateLiveRuntimeRetargetPreview(&evalErr) && retPanel.GetLastRuntimeRetargetTable() != nullptr,
+                    ("Retarget EvaluateLiveRuntimeRetargetPreview compiles live table: " + evalErr).c_str());
 
+        Kite::AnimationStudioPanel panel;
         panel.SetPreviewMorphWeight("Smile", 0.75f);
         ok &= Check(panel.GetPreviewMorphWeights().contains("Smile") &&
                     std::abs(panel.GetPreviewMorphWeights().at("Smile") - 0.75f) < 1e-4f,

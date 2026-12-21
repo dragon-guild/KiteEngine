@@ -176,56 +176,6 @@ using namespace Kite::AnimationStudioInternal;
         }
     }
 
-    bool AnimationStudioPanel::EvaluateLiveRuntimeRetargetPreview(std::string* outError) {
-        if (outError) outError->clear();
-        if (!m_SourceSkeleton || !m_Skeleton) {
-            if (outError) *outError = "Source and target skeletons are required for live runtime retargeting";
-            return false;
-        }
-        std::string diag;
-        std::vector<std::string> warns;
-        auto table = RuntimeRetargetTable::Compile(m_RetargetDoc.GetDefinition(), m_SourceSkeleton, m_Skeleton, &diag, &warns);
-        if (!table) {
-            if (outError) *outError = diag;
-            return false;
-        }
-        m_RuntimeRetargetTable = std::move(table);
-        m_RuntimeRetargetRev = m_RetargetDoc.GetCurrentRevision();
-
-        AnimatorControllerDefinition ctrlDef;
-        ctrlDef.SchemaVersion = 1u;
-        ctrlDef.Id = GenerateAnimationId();
-        ctrlDef.Name = "LiveRuntimeRetargetPreview";
-        ctrlDef.CompatibilitySignature = m_RigSignature;
-
-        PoseGraphNodeDefinition rtNodeDef;
-        rtNodeDef.Id = GenerateAnimationId();
-        rtNodeDef.Name = "RuntimeRetarget";
-        rtNodeDef.NodeType = "RuntimeRetarget";
-        rtNodeDef.TargetRef = "preview://runtime_retarget";
-        ctrlDef.PoseGraphNodes.push_back(rtNodeDef);
-
-        ControllerCompileExtras extras;
-        extras.RuntimeRetargetTables["preview://runtime_retarget"] = m_RuntimeRetargetTable;
-        if (m_SourceClipRuntime) {
-            extras.RetargetSourceClips["preview://runtime_retarget"] = m_SourceClipRuntime;
-        }
-
-        std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> emptyClips;
-        m_RetargetTargetProgram = CompiledControllerProgram::Compile(ctrlDef, m_Skeleton, emptyClips, &diag, &extras);
-        if (!m_RetargetTargetProgram) {
-            if (outError) *outError = diag;
-            return false;
-        }
-        auto sm = std::make_shared<AnimationStateMachine>("LiveRuntimeRetargetSM");
-        sm->SetResourceRig(m_Skeleton);
-        sm->BindCompiledProgram(m_RetargetTargetProgram);
-        m_RetargetTargetAnimator = std::make_shared<Animator>(m_Skeleton);
-        m_RetargetTargetAnimator->SetStateMachine(std::move(sm));
-        m_RetargetTargetAnimator->Update(0.0f);
-        return true;
-    }
-
     void AnimationStudioPanel::SetPreviewMotionMatchDirection(float yawDegrees, float speed) {
         m_PoseSearchDebugYawDeg = yawDegrees;
         m_PoseSearchDebugSpeed = std::max(0.0f, speed);

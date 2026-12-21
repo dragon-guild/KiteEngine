@@ -998,7 +998,6 @@ private:
                 if (cmd.Args == "rig" || cmd.Args == "skeleton") mode = AnimationStudioMode::Rig;
                 else if (cmd.Args == "clip" || cmd.Args == "animations") mode = AnimationStudioMode::Clip;
                 else if (cmd.Args == "controller" || cmd.Args == "animator") mode = AnimationStudioMode::Controller;
-                else if (cmd.Args == "retarget") mode = AnimationStudioMode::Retarget;
                 else if (cmd.Args == "montage") mode = AnimationStudioMode::Montage;
                 else throw std::runtime_error("VisualCapture: unknown anim_studio_mode: " + cmd.Args);
                 m_Editor->GetAnimationStudioPanel().SetMode(mode);

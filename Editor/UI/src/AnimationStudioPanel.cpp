@@ -674,8 +674,6 @@ using namespace Kite::AnimationStudioInternal;
                     UpdateClipPreviewPose(m_PreviewTimeSeconds);
                 } else if (m_Mode == AnimationStudioMode::Controller && m_ControllerDoc.Undo()) {
                     RefreshControllerAfterUndoRedo();
-                } else if (m_Mode == AnimationStudioMode::Retarget && m_RetargetDoc.Undo()) {
-                    RefreshRetargetAfterUndoRedo();
                 }
             } else if (io.KeyCtrl && (ImGui::IsKeyPressed(ImGuiKey_Y) || (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z)))) {
                 if (m_Mode == AnimationStudioMode::Clip && m_ClipDoc.Redo()) {
@@ -684,8 +682,6 @@ using namespace Kite::AnimationStudioInternal;
                     UpdateClipPreviewPose(m_PreviewTimeSeconds);
                 } else if (m_Mode == AnimationStudioMode::Controller && m_ControllerDoc.Redo()) {
                     RefreshControllerAfterUndoRedo();
-                } else if (m_Mode == AnimationStudioMode::Retarget && m_RetargetDoc.Redo()) {
-                    RefreshRetargetAfterUndoRedo();
                 }
             } else if (ImGui::IsKeyPressed(ImGuiKey_Space)) {
                 m_Playing = !m_Playing;
@@ -711,8 +707,7 @@ using namespace Kite::AnimationStudioInternal;
         const float totalAvailW = ImGui::GetContentRegionAvail().x;
         const float availH = std::max(140.0f, ImGui::GetContentRegionAvail().y);
         constexpr float kSplitterPx = 6.0f;
-        const bool showShelf = m_ShowAssetShelf && totalAvailW >= 780.0f &&
-                               m_Mode != AnimationStudioMode::Retarget;
+        const bool showShelf = m_ShowAssetShelf && totalAvailW >= 780.0f;
         const float shelfW = showShelf ? std::clamp(m_AssetShelfWidth, 175.0f, std::min(300.0f, totalAvailW * 0.28f)) : 0.0f;
         const float availW = showShelf ? std::max(260.0f, totalAvailW - shelfW - kSplitterPx) : totalAvailW;
 
@@ -1023,21 +1018,6 @@ using namespace Kite::AnimationStudioInternal;
                 ImGui::SameLine(0.0f, 0.0f);
                 RenderControllerAuthoringPane(availH);
             }
-        } else if (m_Mode == AnimationStudioMode::Retarget && availW >= 820.0f && availH >= 280.0f) {
-            const float dualW = std::clamp((availW - kSplitterPx * 2.0f) * 0.34f, 250.0f, 480.0f);
-            RenderSourcePreviewPane(dualW, availH);
-            ImGui::SameLine(0.0f, kSplitterPx);
-            RenderSharedPreviewPane(dualW, availH);
-            ImGui::SameLine(0.0f, kSplitterPx);
-            RenderRetargetMode(availH);
-        } else if (m_Mode == AnimationStudioMode::Retarget) {
-            const float topH = std::max(140.0f, availH * 0.50f);
-            const float halfW = std::max(140.0f, (availW - kSplitterPx) * 0.5f);
-            RenderSourcePreviewPane(halfW, topH);
-            ImGui::SameLine(0.0f, kSplitterPx);
-            RenderSharedPreviewPane(halfW, topH);
-            ImGui::Dummy(ImVec2(0.0f, kSplitterPx));
-            RenderRetargetMode(std::max(100.0f, availH - topH - kSplitterPx));
         } else {
             if (!m_ShowStudioInspectorPane) {
                 RenderSharedPreviewPane(availW, availH);
@@ -1053,7 +1033,6 @@ using namespace Kite::AnimationStudioInternal;
                     case AnimationStudioMode::Rig:        RenderRigMode(availH); break;
                     case AnimationStudioMode::Clip:       RenderClipMode(availH); break;
                     case AnimationStudioMode::Controller: RenderControllerMode(availH); break;
-                    case AnimationStudioMode::Retarget:   RenderRetargetMode(availH); break;
                     case AnimationStudioMode::Montage:    RenderMontageMode(availH); break;
                 }
             }

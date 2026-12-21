@@ -6,7 +6,6 @@ using namespace Kite::AnimationStudioInternal;
     AnimationStudioPanel::AnimationStudioPanel() {
         m_ClipDoc.NewClip("NewClip");
         m_ControllerDoc.NewController("NewController");
-        m_RetargetDoc.NewProfile("NewRetargetProfile");
         NewMontageDocument("NewMontage");
         // Leave explicit document flags false so opening a Skeleton does not silently expose phantom empty docs.
         m_HasExplicitClipDoc = false;
@@ -23,7 +22,6 @@ using namespace Kite::AnimationStudioInternal;
             case AnimationStudioMode::Rig:        return "Skeleton";
             case AnimationStudioMode::Clip:       return "Animations";
             case AnimationStudioMode::Controller: return "Animator";
-            case AnimationStudioMode::Retarget:   return "Retarget";
             case AnimationStudioMode::Montage:    return "Montage";
         }
         return "Skeleton";
@@ -38,8 +36,6 @@ using namespace Kite::AnimationStudioInternal;
                 return AnimationStudioMode::Clip;
             case AssetKind::AnimatorController:
                 return AnimationStudioMode::Controller;
-            case AssetKind::AnimationRetargetProfile:
-                return AnimationStudioMode::Retarget;
             case AssetKind::AnimationMontage:
                 return AnimationStudioMode::Montage;
             default:
@@ -76,30 +72,7 @@ using namespace Kite::AnimationStudioInternal;
         m_HasHostRenderSettings = true;
     }
 
-    void AnimationStudioPanel::ReleaseSourcePreviewResources() {
-        m_SourcePreviewActor = {};
-        if (m_SourcePreviewScene) {
-            m_SourcePreviewScene->Clear();
-            m_SourcePreviewScene.reset();
-        }
-        if (m_SourcePreviewRHIViewport) {
-            m_SourcePreviewRHIViewport->Shutdown();
-            m_SourcePreviewRHIViewport.reset();
-        }
-        m_SourceHeadlessPreviewTargets.reset();
-        m_SourcePreviewProgram.reset();
-        m_SourcePreviewAnimator.reset();
-        m_SourcePreviewSceneDirty = true;
-    }
-
-    bool AnimationStudioPanel::IsSourcePreviewAllocated() const noexcept {
-        return m_SourcePreviewScene != nullptr ||
-               m_SourcePreviewRHIViewport != nullptr ||
-               m_SourceHeadlessPreviewTargets != nullptr;
-    }
-
     void AnimationStudioPanel::ShutdownPreviewScene() {
-        ReleaseSourcePreviewResources();
         m_PreviewActor = {};
         m_PreviewKeyLight = {};
         m_PreviewFillLight = {};
@@ -115,9 +88,6 @@ using namespace Kite::AnimationStudioInternal;
         m_ClipPreviewProgram.reset();
         m_ClipPreviewAnimator.reset();
         m_ClipPreviewSkeleton.reset();
-        m_RetargetBakedPreviewClip.reset();
-        m_RetargetTargetProgram.reset();
-        m_RetargetTargetAnimator.reset();
     }
 
     void AnimationStudioPanel::Shutdown() {
@@ -134,29 +104,16 @@ using namespace Kite::AnimationStudioInternal;
     void AnimationStudioPanel::TickBackground() {
         ++m_BackgroundTickCount;
         // Never dispatch offscreen 3D GPU preview passes while inactive in another workspace tab.
-        // Also release any secondary Source preview targets left from Retarget mode.
-        if (IsSourcePreviewAllocated()) {
-            ReleaseSourcePreviewResources();
-        }
     }
 
     void AnimationStudioPanel::SetMode(AnimationStudioMode mode) {
         if (m_Mode == mode) return;
-        const bool leavingRetarget = (m_Mode == AnimationStudioMode::Retarget && mode != AnimationStudioMode::Retarget);
         m_Mode = mode;
-        if (leavingRetarget) {
-            ReleaseSourcePreviewResources();
-        }
         if (m_Mode == AnimationStudioMode::Controller) {
             RecompileControllerForPreview();
         } else if (m_Mode == AnimationStudioMode::Clip) {
             m_ClipPreviewRev = 0; // force re-sample clip into preview actor
             UpdateClipPreviewPose(m_PreviewTimeSeconds);
-        } else if (m_Mode == AnimationStudioMode::Retarget) {
-            m_SourcePreviewSceneDirty = true;
-            m_RetargetEvaluatedRev = 0;
-            EvaluateRetargetPreview();
-            UpdateRetargetPreviewPoses(m_PreviewTimeSeconds, m_SourcePreviewTimeSeconds);
         } else if (m_Mode == AnimationStudioMode::Rig) {
             ResetPreviewPose();
         }
@@ -191,7 +148,6 @@ using namespace Kite::AnimationStudioInternal;
         if (PathsReferToSameFile(m_PreviewMeshPath, path)) return true;
         if (!m_ClipDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_ClipDoc.GetFilePath()), path)) return true;
         if (!m_ControllerDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_ControllerDoc.GetFilePath()), path)) return true;
-        if (!m_RetargetDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_RetargetDoc.GetFilePath()), path)) return true;
         if (!m_MontagePath.empty() && PathsReferToSameFile(m_MontagePath, path)) return true;
         return false;
     }
@@ -229,32 +185,6 @@ using namespace Kite::AnimationStudioInternal;
         }
     }
 
-    void AnimationStudioPanel::NewRetargetDocument(const std::string& name) {
-        if (m_RetargetDoc.NewProfile(name) == LifecycleResult::Executed) {
-            if (m_Skeleton && !m_SkeletonPath.empty()) {
-                std::string tgtRef;
-                if (!FileSystem::MakeAssetReference(m_SkeletonPath, tgtRef)) {
-                    tgtRef = PathToUtf8(m_SkeletonPath);
-                }
-                const std::string rootName = m_SkeletonDef.Bones.empty()
-                    ? std::string{}
-                    : m_SkeletonDef.Bones.front().Name;
-                m_RetargetDoc.Modify("Initialize Target Rig", [&](AnimationRetargetProfileDefinition& def) {
-                    def.TargetSkeletonRef = tgtRef;
-                    def.TargetRigSignature = m_RigSignature;
-                    if (def.TargetRootBoneName.empty()) def.TargetRootBoneName = rootName;
-                    return true;
-                });
-            }
-            m_RetargetBakedPreviewClip.reset();
-            m_RetargetTargetProgram.reset();
-            m_RetargetTargetAnimator.reset();
-            m_RetargetEvaluatedRev = 0;
-            m_SourcePreviewSceneDirty = true;
-            SetMode(AnimationStudioMode::Retarget);
-        }
-    }
-
     void AnimationStudioPanel::ResetToUntitled() {
         m_ClipDoc.CancelTransaction();
         m_ClipDragActive = false;
@@ -278,7 +208,6 @@ using namespace Kite::AnimationStudioInternal;
         m_SelectedKeys.clear();
         m_ClipDoc.NewClip("NewClip");
         m_ControllerDoc.NewController("NewController");
-        m_RetargetDoc.NewProfile("NewRetargetProfile");
         m_CompiledPreviewClip.reset();
         m_ClipPreviewProgram.reset();
         m_ClipPreviewAnimator.reset();
@@ -294,24 +223,6 @@ using namespace Kite::AnimationStudioInternal;
         m_PreviewFloatCache.clear();
         m_PreviewIntCache.clear();
         m_PreviewBoolCache.clear();
-        m_SourceSkeletonPath.clear();
-        m_SourceMeshPath.clear();
-        m_SourceClipPath.clear();
-        m_LastBakedClipPath.clear();
-        m_CompatibleSourceMeshPaths.clear();
-        m_CompatibleSourceClipPaths.clear();
-        m_SourceSkeletonDef = {};
-        m_SourceSkeleton.reset();
-        m_SourceClipDef = {};
-        m_SourceClipRuntime.reset();
-        m_SourcePreviewProgram.reset();
-        m_SourcePreviewAnimator.reset();
-        m_RetargetBakedPreviewClip.reset();
-        m_RetargetTargetProgram.reset();
-        m_RetargetTargetAnimator.reset();
-        m_RetargetEvaluatedRev = 0;
-        m_SourcePreviewTimeSeconds = 0.0f;
-        m_SourcePreviewSceneDirty = true;
         m_Mode = AnimationStudioMode::Rig;
         m_PreviewSceneDirty = true;
         m_PreviewCameraReset = true;
@@ -439,57 +350,6 @@ using namespace Kite::AnimationStudioInternal;
 
     void AnimationStudioPanel::DiscoverCompatiblePreviewMeshes() {
         ScanCompatibleAnimationAssets(m_SkeletonPath, m_RigSignature, AssetKind::SkeletalMesh, m_CompatibleMeshPaths);
-    }
-
-    void AnimationStudioPanel::DiscoverCompatibleSourceAssets() {
-        ScanCompatibleAnimationAssets(
-            m_SourceSkeletonPath, m_SourceSkeletonDef.CompatibilitySignature, AssetKind::SkeletalMesh, m_CompatibleSourceMeshPaths);
-        ScanCompatibleAnimationAssets(
-            m_SourceSkeletonPath, m_SourceSkeletonDef.CompatibilitySignature, AssetKind::AnimationClip, m_CompatibleSourceClipPaths);
-    }
-
-    void AnimationStudioPanel::LoadSourceRigFromReference(const std::string& skeletonRef, const std::string& ownerPath) {
-        if (skeletonRef.empty()) return;
-        const std::filesystem::path resolvedSkelPath = ResolveRefToAbsolute(skeletonRef, ownerPath);
-        if (resolvedSkelPath.empty()) return;
-
-        SkeletonDefinition def;
-        std::string err;
-        if (!AnimationAssetCodec::LoadSkeleton(PathToUtf8(resolvedSkelPath), def, &err)) {
-            m_StatusBanner = err.empty() ? "Failed loading source skeleton" : err;
-            m_StatusIsError = true;
-            return;
-        }
-        auto skel = BuildAnimationSkeleton(def, &err);
-        if (!skel) {
-            m_StatusBanner = err.empty() ? "Invalid source skeleton resource" : err;
-            m_StatusIsError = true;
-            return;
-        }
-
-        const bool changedRig = (!m_SourceSkeleton) || !PathsReferToSameFile(m_SourceSkeletonPath, resolvedSkelPath);
-        m_SourceSkeletonPath = resolvedSkelPath;
-        m_SourceSkeletonDef = std::move(def);
-        m_SourceSkeleton = std::move(skel);
-        if (changedRig) {
-            m_SourceMeshPath.clear();
-            m_SourceClipPath.clear();
-            m_SourceClipDef = {};
-            m_SourceClipRuntime.reset();
-            m_SourcePreviewProgram.reset();
-            m_SourcePreviewAnimator.reset();
-        }
-        DiscoverCompatibleSourceAssets();
-        if (m_SourceMeshPath.empty() && !m_CompatibleSourceMeshPaths.empty()) {
-            m_SourceMeshPath = m_CompatibleSourceMeshPaths.front();
-        }
-        if (m_SourceClipPath.empty() && !m_CompatibleSourceClipPaths.empty()) {
-            std::string clipErr;
-            SetRetargetSourceClip(m_CompatibleSourceClipPaths.front(), &clipErr);
-        }
-        if (changedRig || !m_SourcePreviewScene) {
-            m_SourcePreviewSceneDirty = true;
-        }
     }
 
     bool AnimationStudioPanel::OpenAsset(const std::filesystem::path& path, std::string* outError) {
@@ -630,34 +490,11 @@ using namespace Kite::AnimationStudioInternal;
                 return true;
             }
             case AssetKind::AnimationRetargetProfile: {
-                std::string err;
-                RetargetEditorDocument candidate;
-                if (candidate.OpenProfile(resolvedStr, &err) != LifecycleResult::Executed) {
-                    if (outError) *outError = err;
-                    m_StatusBanner = err;
-                    m_StatusIsError = true;
-                    return false;
-                }
-                m_RetargetDoc = std::move(candidate);
-                m_RetargetBakedPreviewClip.reset();
-                m_RetargetTargetProgram.reset();
-                m_RetargetTargetAnimator.reset();
-                m_RetargetEvaluatedRev = 0;
-                const auto& def = m_RetargetDoc.GetDefinition();
-                LoadRigFromReference(def.TargetSkeletonRef, resolvedStr);
-                if (!def.SourceSkeletonRef.empty()) {
-                    LoadSourceRigFromReference(def.SourceSkeletonRef, resolvedStr);
-                }
-                if (m_BakeOutputPathBuf[0] == '\0' && !resolved.empty()) {
-                    const std::filesystem::path defaultOut = resolved.parent_path() / (def.Name + "_BakedClip.kiteasset");
-                    std::snprintf(m_BakeOutputPathBuf, sizeof(m_BakeOutputPathBuf), "%s", PathToUtf8(defaultOut).c_str());
-                }
-                SetMode(AnimationStudioMode::Retarget);
-                m_PreviewSceneDirty = true;
-                m_SourcePreviewSceneDirty = true;
-                EvaluateRetargetPreview();
-                m_StatusBanner = "Opened Retarget Profile: " + m_RetargetDoc.GetDefinition().Name;
-                return true;
+                const std::string err = "AnimationRetargetProfile assets open in Retarget Tool.";
+                if (outError) *outError = err;
+                m_StatusBanner = err;
+                m_StatusIsError = false;
+                return false;
             }
             case AssetKind::AnimationMontage: {
                 AnimationMontageDefinition mDef;
@@ -729,8 +566,6 @@ using namespace Kite::AnimationStudioInternal;
                 return m_ClipDoc.GetFilePath().empty() ? std::nullopt : std::optional<std::filesystem::path>(PathFromUtf8(m_ClipDoc.GetFilePath()));
             case AnimationStudioMode::Controller:
                 return m_ControllerDoc.GetFilePath().empty() ? std::nullopt : std::optional<std::filesystem::path>(PathFromUtf8(m_ControllerDoc.GetFilePath()));
-            case AnimationStudioMode::Retarget:
-                return m_RetargetDoc.GetFilePath().empty() ? std::nullopt : std::optional<std::filesystem::path>(PathFromUtf8(m_RetargetDoc.GetFilePath()));
             case AnimationStudioMode::Montage:
                 return m_MontagePath.empty() ? std::nullopt : std::optional<std::filesystem::path>(m_MontagePath);
         }
@@ -859,52 +694,10 @@ using namespace Kite::AnimationStudioInternal;
         return !m_ControllerDoc.IsDirty();
     }
 
-    bool AnimationStudioPanel::SaveRetargetDocument(std::string* outError) {
-        std::string err;
-        if (!m_RetargetDoc.Save(&err)) {
-            if (outError) *outError = err;
-            m_StatusBanner = err;
-            m_StatusIsError = true;
-            return false;
-        }
-        NotifyPublished(PathFromUtf8(m_RetargetDoc.GetFilePath()));
-        m_StatusBanner = "Saved Retarget Profile: " + m_RetargetDoc.GetDefinition().Name;
-        m_StatusIsError = false;
-        return true;
-    }
-
-    bool AnimationStudioPanel::SaveRetargetDocumentAs(const std::filesystem::path& path, std::string* outError) {
-        std::string err;
-        if (!m_RetargetDoc.SaveAs(PathToUtf8(path), &err)) {
-            if (outError) *outError = err;
-            m_StatusBanner = err;
-            m_StatusIsError = true;
-            return false;
-        }
-        AssetManager::GetOrCreateMetadata(path);
-        NotifyPublished(path);
-        m_StatusBanner = "Saved Retarget Profile As: " + PathToUtf8(path.filename());
-        m_StatusIsError = false;
-        return true;
-    }
-
-    bool AnimationStudioPanel::DiscardRetargetChanges(std::string* outError) {
-        if (m_RetargetDoc.GetFilePath().empty()) {
-            m_RetargetDoc = RetargetEditorDocument{};
-            m_RetargetDoc.NewProfile("NewRetargetProfile");
-            return true;
-        }
-        if (m_RetargetDoc.Reload(outError) == LifecycleResult::PendingConfirmation) {
-            return m_RetargetDoc.ConfirmDiscardAndProceed(outError) == LifecycleResult::Executed;
-        }
-        return !m_RetargetDoc.IsDirty();
-    }
-
     bool AnimationStudioPanel::SaveActiveDocument(std::string* outError) {
         switch (m_Mode) {
             case AnimationStudioMode::Clip:       return SaveClipDocument(outError);
             case AnimationStudioMode::Controller: return SaveControllerDocument(outError);
-            case AnimationStudioMode::Retarget:   return SaveRetargetDocument(outError);
             case AnimationStudioMode::Montage:    return SaveMontageDocument(outError);
             case AnimationStudioMode::Rig:
             default:
@@ -915,7 +708,6 @@ using namespace Kite::AnimationStudioInternal;
     bool AnimationStudioPanel::SaveAllDocuments(std::string* outError) {
         if (IsClipDirty() && !SaveClipDocument(outError)) return false;
         if (IsControllerDirty() && !SaveControllerDocument(outError)) return false;
-        if (IsRetargetDirty() && !SaveRetargetDocument(outError)) return false;
         if (IsMontageDirty() && !SaveMontageDocument(outError)) return false;
         return true;
     }
@@ -923,7 +715,6 @@ using namespace Kite::AnimationStudioInternal;
     bool AnimationStudioPanel::DiscardAllChanges(std::string* outError) {
         if (IsClipDirty() && !DiscardClipChanges(outError)) return false;
         if (IsControllerDirty() && !DiscardControllerChanges(outError)) return false;
-        if (IsRetargetDirty() && !DiscardRetargetChanges(outError)) return false;
         return true;
     }
 
