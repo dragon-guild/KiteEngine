@@ -1,4 +1,4 @@
-﻿#include "AnimationStudioInternal.hpp"
+#include "AnimationStudioInternal.hpp"
 
 namespace Kite {
 using namespace Kite::AnimationStudioInternal;
@@ -492,6 +492,7 @@ using namespace Kite::AnimationStudioInternal;
             }
             SyncPreviewSocketProp();
         }
+        ApplyStudioFKBoneOverridesToActor();
         ApplyPreviewMorphWeightsToActor();
     }
 

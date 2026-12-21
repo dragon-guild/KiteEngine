@@ -1072,10 +1072,18 @@ namespace {
                         ImGui::TextColored(EditorTheme::TextSecondary, "%.3f, %.3f, %.3f", gPos.x, gPos.y, gPos.z);
                     }
                     EditorWidgets::PropertyRow("Test Pose");
-                    if (ImGui::SmallButton(m_StudioFKGizmoOp == 1 ? "Rotate" : "Move")) {
-                        m_StudioFKGizmoOp = (m_StudioFKGizmoOp == 1) ? 0 : 1;
-                    }
-                    ImGui::SameLine(0.0f, 4.0f);
+                    const bool isMove = (m_StudioFKGizmoOp == 0);
+                    if (isMove) ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::AccentPrimarySoft);
+                    if (ImGui::SmallButton("Move")) m_StudioFKGizmoOp = 0;
+                    if (isMove) ImGui::PopStyleColor();
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Move Bone (W)");
+                    ImGui::SameLine(0.0f, 3.0f);
+                    const bool isRotate = (m_StudioFKGizmoOp == 1);
+                    if (isRotate) ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::AccentPrimarySoft);
+                    if (ImGui::SmallButton("Rotate")) m_StudioFKGizmoOp = 1;
+                    if (isRotate) ImGui::PopStyleColor();
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Rotate Bone (E)");
+                    ImGui::SameLine(0.0f, 6.0f);
                     if (ImGui::SmallButton("Reset Bone")) {
                         ResetStudioBoneOverride(b.Name);
                     }

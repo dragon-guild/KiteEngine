@@ -76,6 +76,88 @@ namespace {
         return true;
     }
 
+    void AnimationStudioPanel::ApplyStudioFKBoneOverridesFromBasePose() {
+        if (m_Mode != AnimationStudioMode::Rig && m_Mode != AnimationStudioMode::Clip) return;
+        if (!m_Skeleton || !m_PreviewScene || !m_PreviewActor || !m_PreviewActor.HasComponent<AnimatorComponent>()) return;
+
+        auto& ac = m_PreviewActor.GetComponent<AnimatorComponent>();
+        if (!m_HasStudioFKBasePose || m_StudioFKBasePose.Transforms.size() != m_Skeleton->GetBoneCount()) {
+            if (ac.AnimatorInstance && ac.AnimatorInstance->GetStateMachine()) {
+                m_StudioFKBasePose = ac.AnimatorInstance->GetCurrentPose();
+            }
+            if (m_StudioFKBasePose.Transforms.size() != m_Skeleton->GetBoneCount()) {
+                m_StudioFKBasePose.InitFromSkeletonBindPose(*m_Skeleton);
+            }
+            m_HasStudioFKBasePose = true;
+        }
+
+        if (m_StudioFKBoneOverrides.empty()) {
+            if (m_Mode == AnimationStudioMode::Rig && !m_InPlacePreviewAnimator) {
+                ac.AnimatorInstance.reset();
+                ac.HasPresentationHistory = false;
+                ++ac.ExecutedPoseEvalCount;
+                SyncPreviewSocketProp();
+            } else if (ac.AnimatorInstance) {
+                const AnimationPose cleanBase = m_StudioFKBasePose;
+                ac.AnimatorInstance->ApplyPostEvaluationModifier(
+                    [&](AnimationPose& pose, const Skeleton&, const std::vector<size_t>&) {
+                        pose = cleanBase;
+                        return true;
+                    });
+                ac.HasPresentationHistory = false;
+                ++ac.ExecutedPoseEvalCount;
+                SyncPreviewSocketProp();
+            }
+            return;
+        }
+
+        if (!ac.AnimatorInstance) {
+            if (!m_StudioFKBindAnimator || m_StudioFKBindAnimator->GetSkeleton() != m_Skeleton) {
+                m_StudioFKBindAnimator = std::make_shared<Animator>(m_Skeleton);
+            }
+            ac.AnimatorInstance = m_StudioFKBindAnimator;
+        }
+
+        ac.AnimatorInstance->ApplyPostEvaluationModifier(
+            [&](AnimationPose& pose, const Skeleton& skel, const std::vector<size_t>&) {
+                pose = m_StudioFKBasePose;
+                for (const auto& [name, ov] : m_StudioFKBoneOverrides) {
+                    const int idx = skel.FindBoneIndex(name);
+                    if (idx < 0 || static_cast<size_t>(idx) >= pose.Transforms.size()) continue;
+                    if (ov.HasTranslation) {
+                        pose.Transforms[static_cast<size_t>(idx)].Translation += ov.TranslationDelta;
+                    }
+                    if (ov.HasRotation) {
+                        pose.Transforms[static_cast<size_t>(idx)].Rotation =
+                            glm::normalize(ov.RotationDelta * pose.Transforms[static_cast<size_t>(idx)].Rotation);
+                    }
+                }
+                return true;
+            });
+        ac.HasPresentationHistory = false;
+        ++ac.ExecutedPoseEvalCount;
+        SyncPreviewSocketProp();
+    }
+
+    void AnimationStudioPanel::ApplyStudioFKBoneOverridesToActor() {
+        if (m_Mode != AnimationStudioMode::Rig && m_Mode != AnimationStudioMode::Clip) return;
+        if (!m_Skeleton || !m_PreviewScene || !m_PreviewActor || !m_PreviewActor.HasComponent<AnimatorComponent>()) return;
+
+        auto& ac = m_PreviewActor.GetComponent<AnimatorComponent>();
+        if (ac.AnimatorInstance && ac.AnimatorInstance->GetStateMachine()) {
+            m_StudioFKBasePose = ac.AnimatorInstance->GetCurrentPose();
+            if (m_StudioFKBasePose.Transforms.size() != m_Skeleton->GetBoneCount()) {
+                m_StudioFKBasePose.InitFromSkeletonBindPose(*m_Skeleton);
+            }
+        } else {
+            m_StudioFKBasePose.InitFromSkeletonBindPose(*m_Skeleton);
+        }
+        m_HasStudioFKBasePose = true;
+
+        if (m_StudioFKBoneOverrides.empty()) return;
+        ApplyStudioFKBoneOverridesFromBasePose();
+    }
+
     void AnimationStudioPanel::SetStudioFKBoneOverride(const std::string& boneName,
                                                        const glm::vec3& transDelta,
                                                        const glm::quat& rotDelta,
@@ -84,25 +166,28 @@ namespace {
         if (boneName.empty()) return;
         if (!hasTrans && !hasRot) {
             m_StudioFKBoneOverrides.erase(boneName);
-            return;
+        } else {
+            StudioFKOverride ov;
+            ov.TranslationDelta = transDelta;
+            ov.RotationDelta = glm::normalize(rotDelta);
+            ov.HasTranslation = hasTrans;
+            ov.HasRotation = hasRot;
+            m_StudioFKBoneOverrides[boneName] = ov;
         }
-        StudioFKOverride ov;
-        ov.TranslationDelta = transDelta;
-        ov.RotationDelta = glm::normalize(rotDelta);
-        ov.HasTranslation = hasTrans;
-        ov.HasRotation = hasRot;
-        m_StudioFKBoneOverrides[boneName] = ov;
+        ApplyStudioFKBoneOverridesFromBasePose();
     }
 
     void AnimationStudioPanel::ResetStudioBoneOverride(const std::string& boneName) {
         if (boneName.empty()) return;
         m_StudioFKBoneOverrides.erase(boneName);
+        ApplyStudioFKBoneOverridesFromBasePose();
     }
 
     void AnimationStudioPanel::ResetAllStudioBoneOverrides() {
         m_StudioFKBoneOverrides.clear();
         m_StudioFKDragging = false;
         m_StudioFKDragBone.clear();
+        ApplyStudioFKBoneOverridesFromBasePose();
     }
 
     bool AnimationStudioPanel::KeySelectedBoneAtCurrentTime(bool autoKey, std::string* outError) {
@@ -121,7 +206,9 @@ namespace {
         }
 
         AnimationPose pose(m_Skeleton->GetBoneCount());
-        if (!GetPreviewPose(pose) || pose.Transforms.size() != m_Skeleton->GetBoneCount()) {
+        if (m_HasStudioFKBasePose && m_StudioFKBasePose.Transforms.size() == m_Skeleton->GetBoneCount()) {
+            pose = m_StudioFKBasePose;
+        } else if (!GetPreviewPose(pose) || pose.Transforms.size() != m_Skeleton->GetBoneCount()) {
             pose.InitFromSkeletonBindPose(*m_Skeleton);
         }
         BoneTransform targetXf = pose.Transforms[static_cast<size_t>(boneIdx)];
@@ -173,7 +260,9 @@ namespace {
         }
 
         AnimationPose basePose(m_Skeleton->GetBoneCount());
-        if (!GetPreviewPose(basePose) || basePose.Transforms.size() != m_Skeleton->GetBoneCount()) {
+        if (m_HasStudioFKBasePose && m_StudioFKBasePose.Transforms.size() == m_Skeleton->GetBoneCount()) {
+            basePose = m_StudioFKBasePose;
+        } else if (!GetPreviewPose(basePose) || basePose.Transforms.size() != m_Skeleton->GetBoneCount()) {
             basePose.InitFromSkeletonBindPose(*m_Skeleton);
         }
         AnimationPose posed = basePose;
@@ -199,24 +288,44 @@ namespace {
             ? (actorWorld * globals[static_cast<size_t>(bone->ParentID)])
             : actorWorld;
 
-        glm::mat4 editMat = actorWorld * globals[static_cast<size_t>(boneIdx)];
+        // Pass a unit-scale orthonormal matrix to ImGuizmo so CM-scaled rigs (e.g. 0.01) do not lose precision.
+        const glm::mat4 worldMat = actorWorld * globals[static_cast<size_t>(boneIdx)];
+        const glm::vec3 worldPos(worldMat[3]);
+        const float wsx = std::max(1e-6f, glm::length(glm::vec3(worldMat[0])));
+        const float wsy = std::max(1e-6f, glm::length(glm::vec3(worldMat[1])));
+        const float wsz = std::max(1e-6f, glm::length(glm::vec3(worldMat[2])));
+        glm::mat3 worldRot(1.0f);
+        worldRot[0] = glm::vec3(worldMat[0]) / wsx;
+        worldRot[1] = glm::vec3(worldMat[1]) / wsy;
+        worldRot[2] = glm::vec3(worldMat[2]) / wsz;
+        glm::mat4 gizmoMat(worldRot);
+        gizmoMat[3] = glm::vec4(worldPos, 1.0f);
+
         const glm::mat4 view = cam.GetViewMatrix();
         const glm::mat4 proj = cam.GetProjectionMatrix();
 
+        ImGuizmo::SetOrthographic(false);
         ImGuizmo::SetDrawlist(dl);
         ImGuizmo::SetRect(imgMin.x, imgMin.y,
                           std::max(1.0f, imgMax.x - imgMin.x),
                           std::max(1.0f, imgMax.y - imgMin.y));
         const ImGuizmo::OPERATION op = (m_StudioFKGizmoOp == 0) ? ImGuizmo::TRANSLATE : ImGuizmo::ROTATE;
         const bool changed = ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj),
-                                                  op, ImGuizmo::LOCAL, glm::value_ptr(editMat));
+                                                  op, ImGuizmo::LOCAL, glm::value_ptr(gizmoMat));
         const bool usingGizmo = ImGuizmo::IsUsing();
         if (usingGizmo || ImGuizmo::IsOver()) {
             inOutHudHovered = true;
         }
 
         if (changed) {
-            const glm::mat4 newLocalMat = glm::inverse(parentWorld) * editMat;
+            const glm::vec3 gx(gizmoMat[0]), gy(gizmoMat[1]), gz(gizmoMat[2]);
+            glm::mat4 newWorldMat(1.0f);
+            newWorldMat[0] = glm::vec4(glm::normalize(gx) * wsx, 0.0f);
+            newWorldMat[1] = glm::vec4(glm::normalize(gy) * wsy, 0.0f);
+            newWorldMat[2] = glm::vec4(glm::normalize(gz) * wsz, 0.0f);
+            newWorldMat[3] = gizmoMat[3];
+
+            const glm::mat4 newLocalMat = glm::inverse(parentWorld) * newWorldMat;
             BoneTransform newLocal;
             newLocal.Translation = glm::vec3(newLocalMat[3]);
             const glm::vec3 sx(newLocalMat[0]), sy(newLocalMat[1]), sz(newLocalMat[2]);

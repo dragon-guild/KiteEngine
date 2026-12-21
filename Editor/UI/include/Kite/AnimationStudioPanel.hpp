@@ -486,6 +486,8 @@ namespace Kite {
                                       const ImVec2& imgMax,
                                       const PerspectiveCamera& cam,
                                       bool& inOutHudHovered);
+        void ApplyStudioFKBoneOverridesToActor();
+        void ApplyStudioFKBoneOverridesFromBasePose();
         void RenderRigMorphPreviewSection();
         void RenderPoseSearchDebuggerSection();
         void RenderClipMode(float height);
@@ -732,6 +734,9 @@ namespace Kite {
             bool HasRotation = false;
         };
         std::unordered_map<std::string, StudioFKOverride> m_StudioFKBoneOverrides;
+        AnimationPose m_StudioFKBasePose;
+        bool m_HasStudioFKBasePose = false;
+        std::shared_ptr<Animator> m_StudioFKBindAnimator;
         bool m_StudioFKGizmoEnabled = true;
         int m_StudioFKGizmoOp = 1; // 0 = Translate, 1 = Rotate
         bool m_StudioFKAutoKey = false;

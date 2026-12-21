@@ -687,6 +687,14 @@ using namespace Kite::AnimationStudioInternal;
                 m_Playing = !m_Playing;
             } else if (ImGui::IsKeyPressed(ImGuiKey_F)) {
                 FocusPreviewBounds();
+            } else if (!io.KeyCtrl && !io.KeyAlt &&
+                       (m_Mode == AnimationStudioMode::Rig || m_Mode == AnimationStudioMode::Clip) &&
+                       ImGui::IsKeyPressed(ImGuiKey_W)) {
+                m_StudioFKGizmoOp = 0;
+            } else if (!io.KeyCtrl && !io.KeyAlt &&
+                       (m_Mode == AnimationStudioMode::Rig || m_Mode == AnimationStudioMode::Clip) &&
+                       ImGui::IsKeyPressed(ImGuiKey_E)) {
+                m_StudioFKGizmoOp = 1;
             } else if (m_Mode == AnimationStudioMode::Clip) {
                 if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C)) {
                     CopySelectedKeys();

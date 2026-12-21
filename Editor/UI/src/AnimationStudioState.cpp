@@ -88,6 +88,9 @@ using namespace Kite::AnimationStudioInternal;
         m_ClipPreviewProgram.reset();
         m_ClipPreviewAnimator.reset();
         m_ClipPreviewSkeleton.reset();
+        m_StudioFKBoneOverrides.clear();
+        m_StudioFKBindAnimator.reset();
+        m_HasStudioFKBasePose = false;
     }
 
     void AnimationStudioPanel::Shutdown() {
@@ -227,6 +230,9 @@ using namespace Kite::AnimationStudioInternal;
         m_PreviewFloatCache.clear();
         m_PreviewIntCache.clear();
         m_PreviewBoolCache.clear();
+        m_StudioFKBoneOverrides.clear();
+        m_StudioFKBindAnimator.reset();
+        m_HasStudioFKBasePose = false;
         m_Mode = AnimationStudioMode::Rig;
         m_PreviewSceneDirty = true;
         m_PreviewCameraReset = true;
@@ -266,6 +272,9 @@ using namespace Kite::AnimationStudioInternal;
             m_PreviewMeshDef = {};
             m_SelectedBoneName.clear();
             m_HoveredBoneName.clear();
+            m_StudioFKBoneOverrides.clear();
+            m_StudioFKBindAnimator.reset();
+            m_HasStudioFKBasePose = false;
             m_RevealedBoneTrack.clear();
         }
         RefreshCompatibleAssets();

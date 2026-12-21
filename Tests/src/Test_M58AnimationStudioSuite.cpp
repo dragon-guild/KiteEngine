@@ -262,10 +262,45 @@ namespace {
         Check(!AnimationStudioPanel::IsMainAnatomicalBone("FBX_Node_0"), "FBX_Node_0 filtered out");
         Check(shelfPanel.IsRigMainBonesOnly(), "Main Bones filter enabled by default");
 
+        // M58 FK bone override applies live to preview global & skinning matrices without double-application
+        const auto skel = shelfPanel.GetSkeleton();
+        const int spineIdx = skel->FindBoneIndex("Spine");
+        Check(spineIdx >= 0, "Spine bone exists");
+        auto getSpineGlobalPos = [&]() {
+            AnimationPose p(skel->GetBoneCount());
+            if (!shelfPanel.GetPreviewPose(p) || p.Transforms.size() != skel->GetBoneCount()) {
+                p.InitFromSkeletonBindPose(*skel);
+            }
+            std::vector<glm::mat4> g;
+            p.ComputeGlobalMatrices(*skel, g);
+            return glm::vec3(g[static_cast<size_t>(spineIdx)][3]);
+        };
+        const glm::vec3 bindSpinePos = getSpineGlobalPos();
         shelfPanel.SetSelectedBoneName("Spine");
-        shelfPanel.SetStudioFKBoneOverride("Spine", glm::vec3(0.0f),
-            glm::angleAxis(glm::radians(25.0f), glm::vec3(0.0f, 1.0f, 0.0f)), false, true);
+        shelfPanel.SetStudioFKBoneOverride("Spine", glm::vec3(0.0f, 0.25f, 0.0f),
+            glm::angleAxis(glm::radians(25.0f), glm::vec3(0.0f, 1.0f, 0.0f)), true, true);
         Check(shelfPanel.HasAnyStudioFKBoneOverrides(), "Studio FK override recorded");
+        const glm::vec3 movedSpinePos = getSpineGlobalPos();
+        Check(std::abs((movedSpinePos.y - bindSpinePos.y) - 0.25f) < 1e-3f,
+              "Studio FK translation override immediately moves Spine global matrix");
+        const auto movedSkins = shelfPanel.GetPreviewSkinningMatrices();
+        Check(movedSkins.size() > static_cast<size_t>(spineIdx) &&
+              glm::length(glm::vec3(movedSkins[static_cast<size_t>(spineIdx)][3])) > 0.01f,
+              "Studio FK override updates skinning matrices");
+        // Re-applying same override must stay idempotent (no double-delta feedback loop)
+        shelfPanel.SetStudioFKBoneOverride("Spine", glm::vec3(0.0f, 0.25f, 0.0f),
+            glm::angleAxis(glm::radians(25.0f), glm::vec3(0.0f, 1.0f, 0.0f)), true, true);
+        const glm::vec3 movedSpinePos2 = getSpineGlobalPos();
+        Check(glm::length(movedSpinePos2 - movedSpinePos) < 1e-4f,
+              "Studio FK override is idempotent (no delta doubling)");
+        // Reset snaps Spine back to exact bind pose position before re-applying for keyframe test
+        shelfPanel.ResetAllStudioBoneOverrides();
+        Check(!shelfPanel.HasAnyStudioFKBoneOverrides(), "ResetAllStudioBoneOverrides clears overrides");
+        const glm::vec3 resetSpinePos = getSpineGlobalPos();
+        Check(glm::length(resetSpinePos - bindSpinePos) < 1e-4f,
+              "ResetAllStudioBoneOverrides restores exact bind pose global position");
+        shelfPanel.SetStudioFKBoneOverride("Spine", glm::vec3(0.0f, 0.25f, 0.0f),
+            glm::angleAxis(glm::radians(25.0f), glm::vec3(0.0f, 1.0f, 0.0f)), true, true);
         std::string keyErr;
         Check(shelfPanel.KeySelectedBoneAtCurrentTime(false, &keyErr), "KeySelectedBoneAtCurrentTime succeeds");
         Check(shelfPanel.HasExplicitClipDocument(), "Direct keyframing creates explicit clip document");
