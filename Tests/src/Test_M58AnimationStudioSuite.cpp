@@ -253,6 +253,25 @@ namespace {
         shelfPanel.ClearInPlacePreview();
         Check(shelfPanel.GetPreviewedClipName().empty(), "ClearInPlacePreview clears active preview");
 
+        // M58-B1.1 Main Bones smart filter & direct FK keyframing
+        Check(AnimationStudioPanel::IsMainAnatomicalBone("pelvis"), "pelvis is main bone");
+        Check(AnimationStudioPanel::IsMainAnatomicalBone("upperarm_l"), "upperarm_l is main bone");
+        Check(!AnimationStudioPanel::IsMainAnatomicalBone("ik_foot_l"), "ik_foot_l filtered out");
+        Check(!AnimationStudioPanel::IsMainAnatomicalBone("vb_curves"), "vb_curves filtered out");
+        Check(!AnimationStudioPanel::IsMainAnatomicalBone("lowerarm_twist_01_r"), "twist bone filtered out");
+        Check(!AnimationStudioPanel::IsMainAnatomicalBone("FBX_Node_0"), "FBX_Node_0 filtered out");
+        Check(shelfPanel.IsRigMainBonesOnly(), "Main Bones filter enabled by default");
+
+        shelfPanel.SetSelectedBoneName("Spine");
+        shelfPanel.SetStudioFKBoneOverride("Spine", glm::vec3(0.0f),
+            glm::angleAxis(glm::radians(25.0f), glm::vec3(0.0f, 1.0f, 0.0f)), false, true);
+        Check(shelfPanel.HasAnyStudioFKBoneOverrides(), "Studio FK override recorded");
+        std::string keyErr;
+        Check(shelfPanel.KeySelectedBoneAtCurrentTime(false, &keyErr), "KeySelectedBoneAtCurrentTime succeeds");
+        Check(shelfPanel.HasExplicitClipDocument(), "Direct keyframing creates explicit clip document");
+        Check(!shelfPanel.HasAnyStudioFKBoneOverrides(), "FK override cleared after keying bone");
+        Check(!shelfPanel.ClipDocument().GetDefinition().Channels.empty(), "Bone channel added with keyframes");
+
         std::error_code ec;
         std::filesystem::remove_all(tempDir, ec);
     }

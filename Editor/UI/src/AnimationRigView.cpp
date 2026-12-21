@@ -604,6 +604,7 @@ namespace {
         // --- Floating Top-Left HUD Pill: Preview Mesh Selector ---
         bool hudHovered = false;
         DrawRigControlImGuizmo(dl, imgMin, imgMax, overlayCam, hudHovered);
+        DrawStudioFKBoneImGuizmo(dl, imgMin, imgMax, overlayCam, hudHovered);
         ImGui::SetCursorScreenPos(ImVec2(imgMin.x + 10.0f, imgMin.y + 10.0f));
         ImDrawListSplitter leftHudSplit;
         EditorWidgets::BeginFloatingHudPill(leftHudSplit, ImVec2(6.0f, 3.0f));
@@ -954,11 +955,19 @@ namespace {
 
         const auto& bones = m_Skeleton->GetBones();
 
-        // Search row + Expand All / Collapse All buttons
+        // Search row + Main/All smart filter + Expand/Collapse buttons (M58-B1.1)
         const float searchRowAvail = ImGui::GetContentRegionAvail().x;
-        const float btnW = 26.0f;
+        const float btnW = 24.0f;
+        const float filterPillW = 76.0f;
         EditorWidgets::SearchInput("##RigBoneSearch", m_RigSearchBuf, sizeof(m_RigSearchBuf),
-                                   "Search joints...", std::max(80.0f, searchRowAvail - btnW * 2.0f - 10.0f));
+                                   "Search joints...", std::max(60.0f, searchRowAvail - filterPillW - btnW * 2.0f - 16.0f));
+        ImGui::SameLine(0.0f, 4.0f);
+        if (EditorWidgets::SegmentedTextButton("##RigFilterMain", nullptr, m_RigMainBonesOnly ? "Main" : "All",
+                                               m_RigMainBonesOnly,
+                                               m_RigMainBonesOnly ? "Showing main anatomical bones (click for All)" : "Showing all bones (click for Main only)",
+                                               filterPillW, false, false)) {
+            m_RigMainBonesOnly = !m_RigMainBonesOnly;
+        }
         ImGui::SameLine(0.0f, 4.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
@@ -994,13 +1003,16 @@ namespace {
         }
 
         std::vector<uint8_t> subtreeMatches(bones.size(), 1);
-        if (!searchLower.empty()) {
+        const bool applyFilter = (!searchLower.empty() || m_RigMainBonesOnly);
+        if (applyFilter) {
             std::fill(subtreeMatches.begin(), subtreeMatches.end(), 0);
             for (int i = static_cast<int>(bones.size()) - 1; i >= 0; --i) {
                 std::string nameLower = bones[i].Name;
                 std::transform(nameLower.begin(), nameLower.end(), nameLower.begin(),
                     [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                bool match = (nameLower.find(searchLower) != std::string::npos);
+                const bool searchOk = searchLower.empty() || (nameLower.find(searchLower) != std::string::npos);
+                const bool mainOk = !m_RigMainBonesOnly || IsMainAnatomicalBone(bones[i].Name);
+                bool match = searchOk && mainOk;
                 if (!match) {
                     for (int ch : children[i]) {
                         if (subtreeMatches[ch]) { match = true; break; }
@@ -1109,6 +1121,18 @@ namespace {
                         const glm::vec3 gPos(globals[selIdx][3]);
                         EditorWidgets::PropertyRow("Posed Pos");
                         ImGui::TextColored(EditorTheme::TextSecondary, "%.3f, %.3f, %.3f", gPos.x, gPos.y, gPos.z);
+                    }
+                    EditorWidgets::PropertyRow("Test Pose");
+                    if (ImGui::SmallButton(m_StudioFKGizmoOp == 1 ? "Rotate" : "Move")) {
+                        m_StudioFKGizmoOp = (m_StudioFKGizmoOp == 1) ? 0 : 1;
+                    }
+                    ImGui::SameLine(0.0f, 4.0f);
+                    if (ImGui::SmallButton("Reset Bone")) {
+                        ResetStudioBoneOverride(b.Name);
+                    }
+                    ImGui::SameLine(0.0f, 4.0f);
+                    if (ImGui::SmallButton("Reset All")) {
+                        ResetAllStudioBoneOverrides();
                     }
 
                     if (m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<SkeletalMeshComponent>()) {

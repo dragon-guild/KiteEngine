@@ -576,6 +576,21 @@ namespace Kite {
         const std::filesystem::path& GetPreviewedClipPath() const noexcept { return m_InPlacePreviewClipPath; }
         const std::string& GetPreviewedClipName() const noexcept { return m_InPlacePreviewClipName; }
 
+        // Smart bone filter, FK pose test & direct keyframing (M58-B1.1)
+        static bool IsMainAnatomicalBone(std::string_view boneName);
+        void SetStudioFKBoneOverride(const std::string& boneName, const glm::vec3& transDelta, const glm::quat& rotDelta,
+                                     bool hasTrans, bool hasRot);
+        bool HasAnyStudioFKBoneOverrides() const noexcept { return !m_StudioFKBoneOverrides.empty(); }
+        void ResetStudioBoneOverride(const std::string& boneName);
+        void ResetAllStudioBoneOverrides();
+        bool KeySelectedBoneAtCurrentTime(bool autoKey = false, std::string* outError = nullptr);
+        void SetFKPoseGizmoEnabled(bool enabled) noexcept { m_StudioFKGizmoEnabled = enabled; }
+        bool IsFKPoseGizmoEnabled() const noexcept { return m_StudioFKGizmoEnabled; }
+        void SetFKGizmoOperation(int op) noexcept { m_StudioFKGizmoOp = (op == 0) ? 0 : 1; }
+        int GetFKGizmoOperation() const noexcept { return m_StudioFKGizmoOp; }
+        void SetFKAutoKey(bool enabled) noexcept { m_StudioFKAutoKey = enabled; }
+        bool IsFKAutoKeyEnabled() const noexcept { return m_StudioFKAutoKey; }
+
         // Clip Timeline Track View Filters & Pin/Mute/Lock/Isolate (M56)
         void SetTimelineShowBones(bool show) noexcept { m_TimelineShowBones = show; }
         bool GetTimelineShowBones() const noexcept { return m_TimelineShowBones; }
@@ -624,6 +639,12 @@ namespace Kite {
         void RenderSharedPreviewPane(float width, float height);
         void RenderTransportBar();
         void RenderRigMode(float height);
+        void RenderAnimationsEmptyState(float width, float height);
+        void DrawStudioFKBoneImGuizmo(ImDrawList* dl,
+                                      const ImVec2& imgMin,
+                                      const ImVec2& imgMax,
+                                      const PerspectiveCamera& cam,
+                                      bool& inOutHudHovered);
         void RenderRigMorphPreviewSection();
         void RenderPoseSearchDebuggerSection();
         void RenderClipMode(float height);
@@ -960,6 +981,19 @@ namespace Kite {
         std::shared_ptr<const AnimationClip> m_InPlacePreviewClipRuntime;
         std::shared_ptr<const CompiledControllerProgram> m_InPlacePreviewProgram;
         std::shared_ptr<Animator> m_InPlacePreviewAnimator;
+        struct StudioFKOverride {
+            glm::vec3 TranslationDelta{ 0.0f };
+            glm::quat RotationDelta{ 1.0f, 0.0f, 0.0f, 0.0f };
+            bool HasTranslation = false;
+            bool HasRotation = false;
+        };
+        std::unordered_map<std::string, StudioFKOverride> m_StudioFKBoneOverrides;
+        bool m_StudioFKGizmoEnabled = true;
+        int m_StudioFKGizmoOp = 1; // 0 = Translate, 1 = Rotate
+        bool m_StudioFKAutoKey = false;
+        bool m_StudioFKDragging = false;
+        std::string m_StudioFKDragBone;
+        BoneTransform m_StudioFKLastLocal{};
         bool m_TimelineShowBones = true;
         bool m_TimelineShowCurves = true;
         bool m_TimelineShowEvents = true;

@@ -699,6 +699,8 @@ using namespace Kite::AnimationStudioInternal;
                     PasteKeys(m_Clipboard.Kind, target, SnapTimeIfEnabled(m_PreviewTimeSeconds));
                 } else if (ImGui::IsKeyPressed(ImGuiKey_Delete) && !m_SelectedKeys.empty()) {
                     DeleteSelectedKeys();
+                } else if (ImGui::IsKeyPressed(ImGuiKey_K) && !m_SelectedBoneName.empty()) {
+                    KeySelectedBoneAtCurrentTime(false);
                 }
             }
         }
@@ -732,7 +734,9 @@ using namespace Kite::AnimationStudioInternal;
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         }
 
-        if (m_Mode == AnimationStudioMode::Clip && availH >= 320.0f) {
+        if (m_Mode == AnimationStudioMode::Clip && !m_HasExplicitClipDoc && !m_HasExplicitMontageDoc) {
+            RenderAnimationsEmptyState(availW, availH);
+        } else if (m_Mode == AnimationStudioMode::Clip && availH >= 320.0f) {
             constexpr float kCollapsedDrawerH = 30.0f;
             if (!m_ShowClipBottomDrawer) {
                 const float topH = std::max(150.0f, availH - kCollapsedDrawerH - 4.0f);
