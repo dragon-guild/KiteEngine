@@ -5,6 +5,7 @@
 #include <Kite/RenderService.hpp>
 #include <Kite/RHI/RHIDevice.hpp>
 #include <Kite/RHIObjectPicker.hpp>
+#include <Kite/SceneExtraction.hpp>
 #include <Kite/Window.hpp>
 #include <stdexcept>
 #include <thread>
@@ -285,7 +286,7 @@ namespace Kite {
             }
             if (pendingPick && pendingPick->World) {
                 uint32_t pickedId = RHIObjectPicker::InvalidEntityID;
-                if (service.CanPickEntity()) {
+                if (service.CanPickEntity() && ResolveRenderWorldResources(*pendingPick->World)) {
                     pickedId = service.PickEntity(*pendingPick->World, pendingPick->Camera,
                                                   pendingPick->Width, pendingPick->Height,
                                                   pendingPick->X, pendingPick->Y);

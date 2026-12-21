@@ -10,6 +10,7 @@
 #include <Kite/RHI/RHITexture.hpp>
 #include <Kite/RenderService.hpp>
 #include <Kite/RenderWorker.hpp>
+#include <Kite/RHIObjectPicker.hpp>
 #include <Kite/SceneExtraction.hpp>
 #include <Kite/Window.hpp>
 #include <GLFW/glfw3.h>
@@ -451,6 +452,27 @@ namespace {
             std::atomic<uint32_t> deferredReleasesFired{0u};
             bool pickExecuted = false;
             uint32_t pickEntityResult = 0u;
+            uint32_t unresolvedPickResult = RHIObjectPicker::InvalidEntityID;
+            uint32_t inPlaceResolvedPickResult = RHIObjectPicker::InvalidEntityID;
+
+            Scene pickTestScene;
+            Entity centerCube = pickTestScene.CreateEntity("PickCenterCube");
+            auto& centerCubeMesh = centerCube.AddComponent<MeshInstance3D>();
+            centerCubeMesh.AssetPath = "builtin://cube";
+            auto& centerCubeTr = centerCube.GetComponent<TransformComponent>();
+            centerCubeTr.Translation = { 0.0f, 0.0f, 0.0f };
+            centerCubeTr.Scale = { 1.0f, 1.0f, 1.0f };
+            pickTestScene.MarkTransformDirty(static_cast<entt::entity>(centerCube));
+            const uint32_t expectedCubePickId = static_cast<uint32_t>(static_cast<entt::entity>(centerCube));
+            PerspectiveCamera pickCam;
+            pickCam.SetPerspective(60.0f, static_cast<float>(W) / static_cast<float>(H), 0.1f, 100.0f);
+            const glm::vec3 pickEye{ 0.0f, 0.0f, 4.0f };
+            pickCam.SetViewMatrix(glm::lookAt(pickEye, glm::vec3{ 0.0f, 0.0f, 0.0f }, glm::vec3{ 0.0f, 1.0f, 0.0f }), pickEye);
+            SceneExtractionOptions pickExtractOpts{};
+            pickExtractOpts.CameraOverride = &pickCam;
+            pickExtractOpts.UpdateTransforms = true;
+            pickExtractOpts.FallbackAspectRatio = static_cast<float>(W) / static_cast<float>(H);
+            pickExtractOpts.ResolveResources = false;
 
 #if defined(KITE_M37B_HAS_EDITOR_UI)
             ImGuiContext* prevCtx = ImGui::GetCurrentContext();
@@ -548,12 +570,19 @@ namespace {
 
                     const bool doPickHere = (runSnapshotAndPick && i == 1u);
                     std::shared_ptr<RenderWorld> pickWorld;
+                    std::shared_ptr<RenderWorld> unresolvedPickWorld;
+                    std::shared_ptr<RenderWorld> inPlaceResolvedPickWorld;
                     if (doPickHere) {
                         pickWorld = std::make_shared<RenderWorld>();
                         ExtractRenderWorldInto(scene, *pickWorld, extractOpts);
+                        unresolvedPickWorld = std::make_shared<RenderWorld>();
+                        ExtractRenderWorldInto(pickTestScene, *unresolvedPickWorld, pickExtractOpts);
+                        inPlaceResolvedPickWorld = std::make_shared<RenderWorld>();
+                        ExtractRenderWorldInto(pickTestScene, *inPlaceResolvedPickWorld, pickExtractOpts);
                     }
 
-                    wf.PostRenderCallback = [&, expectedViewport, doPickHere, pickWorld
+                    wf.PostRenderCallback = [&, expectedViewport, doPickHere, pickWorld,
+                                             unresolvedPickWorld, inPlaceResolvedPickWorld
 #if defined(KITE_M37B_HAS_EDITOR_UI)
                                              , snap
 #endif
@@ -578,6 +607,12 @@ namespace {
 #endif
                         if (doPickHere && pickWorld && postSvc.CanPickEntity()) {
                             pickEntityResult = postSvc.PickEntity(*pickWorld, cam, W, H, W / 2u, H / 2u);
+                            if (unresolvedPickWorld) {
+                                unresolvedPickResult = postSvc.PickEntity(*unresolvedPickWorld, pickCam, W, H, W / 2u, H / 2u);
+                            }
+                            if (inPlaceResolvedPickWorld && ResolveRenderWorldResources(*inPlaceResolvedPickWorld)) {
+                                inPlaceResolvedPickResult = postSvc.PickEntity(*inPlaceResolvedPickWorld, pickCam, W, H, W / 2u, H / 2u);
+                            }
                             pickExecuted = true;
                         }
                         return true;
@@ -601,6 +636,16 @@ namespace {
                             std::string(label) + " Subtest2: PostRenderCallback did not run on worker owner thread");
                 ok &= Check(pickExecuted,
                             std::string(label) + " Subtest2: async PickEntity inside PostRenderCallback did not execute");
+                ok &= Check(unresolvedPickResult != RHIObjectPicker::InvalidEntityID &&
+                            unresolvedPickResult == expectedCubePickId,
+                            std::string(label) + " Subtest2: unresolved RenderWorld PickEntity failed (got=" +
+                            std::to_string(unresolvedPickResult) + ", expected=" +
+                            std::to_string(expectedCubePickId) + ")");
+                ok &= Check(inPlaceResolvedPickResult != RHIObjectPicker::InvalidEntityID &&
+                            inPlaceResolvedPickResult == expectedCubePickId,
+                            std::string(label) + " Subtest2: in-place resolved RenderWorld PickEntity failed (got=" +
+                            std::to_string(inPlaceResolvedPickResult) + ", expected=" +
+                            std::to_string(expectedCubePickId) + ")");
 #if defined(KITE_M37B_HAS_EDITOR_UI)
                 ok &= Check(snapshotChecksPassed.load() == 6u && deferredReleasesFired.load() == 6u,
                             std::string(label) + " Subtest2: ImGuiDrawDataSnapshot deep-copy/release checks failed (snapshot=" +

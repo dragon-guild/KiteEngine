@@ -426,7 +426,16 @@ namespace Kite {
         if (!m_ObjectPicker || !m_ObjectPicker->IsInitialized()) {
             return RHIObjectPicker::InvalidEntityID;
         }
-        return m_ObjectPicker->Pick(world, camera, width, height, x, y, &m_MaterialTextures);
+        const RenderWorld* targetWorld = &world;
+        RenderWorld resolvedWorld;
+        if (RenderWorldNeedsResourceResolution(world, true)) {
+            resolvedWorld = world;
+            if (!ResolveRenderWorldResources(resolvedWorld)) {
+                return RHIObjectPicker::InvalidEntityID;
+            }
+            targetWorld = &resolvedWorld;
+        }
+        return m_ObjectPicker->Pick(*targetWorld, camera, width, height, x, y, &m_MaterialTextures);
     }
 
     uint32_t RHISceneRenderer::PickEntity(const std::shared_ptr<Scene>& scene, const PerspectiveCamera& camera,
