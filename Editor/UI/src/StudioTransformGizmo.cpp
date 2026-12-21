@@ -159,7 +159,7 @@ namespace StudioGizmoInternal {
             if (!ProjectWorldToScreen(vp, imgMin, imgSize, ringW[i], ringS[i])) return;
         }
         const glm::vec3 lightDir = glm::normalize(camPos - tipPt);
-        const ImU32 outlineCol = EditorTheme::ToU32(EditorTheme::BgVoid, 0.55f * alphaScale);
+        const ImU32 outlineCol = EditorTheme::ToU32(EditorTheme::BgVoid, 0.72f * alphaScale);
         struct Face { int Index; float Depth; float Shade; };
         std::array<Face, kSegs> faces{};
         for (int i = 0; i < kSegs; ++i) {
@@ -169,11 +169,39 @@ namespace StudioGizmoInternal {
             faces[i] = { i, glm::length(camPos - mid), 0.58f + 0.42f * std::abs(glm::dot(n, lightDir)) };
         }
         std::sort(faces.begin(), faces.end(), [](const Face& a, const Face& b) { return a.Depth > b.Depth; });
+
+        // Disable AA fill during sharp cone wedge fills to prevent ImGui miter spikes at the apex.
+        const ImDrawListFlags prevFlags = dl->Flags;
+        dl->Flags &= ~ImDrawListFlags_AntiAliasedFill;
         for (const auto& f : faces) {
             const int j = (f.Index + 1) % kSegs;
             dl->AddTriangleFilled(ringS[f.Index], ringS[j], tipScr, EditorTheme::ToU32(ScaleRgb(baseCol, f.Shade, alphaScale)));
-            dl->AddLine(ringS[f.Index], tipScr, outlineCol, 0.6f);
         }
+        dl->Flags = prevFlags;
+
+        // Clean AA outer silhouette: 2 extremal side edges to apex + base rim.
+        ImVec2 baseScr;
+        if (ProjectWorldToScreen(vp, imgMin, imgSize, basePt, baseScr)) {
+            const float ax = tipScr.x - baseScr.x;
+            const float ay = tipScr.y - baseScr.y;
+            const float len = std::sqrt(ax * ax + ay * ay);
+            if (len > 1e-3f) {
+                const float px = -ay / len;
+                const float py = ax / len;
+                int minIdx = 0;
+                int maxIdx = 0;
+                float minProj = 1e9f;
+                float maxProj = -1e9f;
+                for (int i = 0; i < kSegs; ++i) {
+                    const float proj = (ringS[i].x - baseScr.x) * px + (ringS[i].y - baseScr.y) * py;
+                    if (proj < minProj) { minProj = proj; minIdx = i; }
+                    if (proj > maxProj) { maxProj = proj; maxIdx = i; }
+                }
+                dl->AddLine(ringS[minIdx], tipScr, outlineCol, 1.0f);
+                dl->AddLine(ringS[maxIdx], tipScr, outlineCol, 1.0f);
+            }
+        }
+        dl->AddPolyline(ringS.data(), kSegs, outlineCol, ImDrawFlags_Closed, 0.9f);
     }
 
     void DrawShadedCubeHandle(ImDrawList* dl, const glm::mat4& vp, const ImVec2& imgMin, const ImVec2& imgSize,

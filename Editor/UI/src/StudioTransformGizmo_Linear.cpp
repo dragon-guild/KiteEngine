@@ -30,10 +30,8 @@ namespace {
                           std::array<PlaneDef, 3>& planes) {
         for (auto& pl : planes) {
             if (std::abs(glm::dot(axes[pl.N], toCam)) < 0.16f) continue;
-            const float sa = (glm::dot(axes[pl.A], toCam) >= 0.0f) ? 1.0f : -1.0f;
-            const float sb = (glm::dot(axes[pl.B], toCam) >= 0.0f) ? 1.0f : -1.0f;
-            const glm::vec3 da = axes[pl.A] * sa;
-            const glm::vec3 db = axes[pl.B] * sb;
+            const glm::vec3 da = axes[pl.A];
+            const glm::vec3 db = axes[pl.B];
             pl.Visible =
                 ProjectWorldToScreen(vp, imgMin, imgSize, worldPos + da * p0 + db * p0, pl.Quad[0]) &&
                 ProjectWorldToScreen(vp, imgMin, imgSize, worldPos + da * p1 + db * p0, pl.Quad[1]) &&
