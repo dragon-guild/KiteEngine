@@ -589,7 +589,7 @@ namespace AnimationStudioInternal {
             // --- Clips ---
             {
                 const std::string hdrLabel = "Clips (" + std::to_string(m_CompatibleClipPaths.size()) + ")###ShelfClips";
-                const bool open = ImGui::CollapsingHeader(hdrLabel.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+                const bool open = ImGui::CollapsingHeader(hdrLabel.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
                 ImGui::SameLine(std::max(90.0f, ImGui::GetContentRegionMax().x - 22.0f));
                 if (ImGui::SmallButton("+##NewClipShelf")) {
                     ClearInPlacePreview();
@@ -632,7 +632,7 @@ namespace AnimationStudioInternal {
             // --- Montages ---
             {
                 const std::string hdrLabel = "Montages (" + std::to_string(m_CompatibleMontagePaths.size()) + ")###ShelfMontages";
-                const bool open = ImGui::CollapsingHeader(hdrLabel.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+                const bool open = ImGui::CollapsingHeader(hdrLabel.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
                 ImGui::SameLine(std::max(90.0f, ImGui::GetContentRegionMax().x - 22.0f));
                 if (ImGui::SmallButton("+##NewMontageShelf")) {
                     ClearInPlacePreview();
@@ -659,7 +659,7 @@ namespace AnimationStudioInternal {
             // --- Controllers ---
             {
                 const std::string hdrLabel = "Controllers (" + std::to_string(m_CompatibleControllerPaths.size()) + ")###ShelfCtrls";
-                const bool open = ImGui::CollapsingHeader(hdrLabel.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+                const bool open = ImGui::CollapsingHeader(hdrLabel.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
                 ImGui::SameLine(std::max(90.0f, ImGui::GetContentRegionMax().x - 22.0f));
                 if (ImGui::SmallButton("+##NewCtrlShelf")) {
                     ClearInPlacePreview();

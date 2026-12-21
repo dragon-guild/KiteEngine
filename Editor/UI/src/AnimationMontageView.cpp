@@ -166,10 +166,28 @@ using namespace Kite::AnimationStudioInternal;
                 if (ImGui::InputText("##MtgSlot", slotBuf, sizeof(slotBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
                     m_MontageDef.SlotName = slotBuf; m_MontageDirty = true;
                 }
-                char clipBuf[256]{}; std::snprintf(clipBuf, sizeof(clipBuf), "%s", m_MontageDef.ClipRef.c_str());
                 EditorWidgets::PropertyRow("Clip Ref");
-                if (ImGui::InputText("##MtgClip", clipBuf, sizeof(clipBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                    m_MontageDef.ClipRef = clipBuf; m_MontageDirty = true;
+                if (!m_CompatibleClipPaths.empty()) {
+                    const std::string curLabel = m_MontageDef.ClipRef.empty()
+                        ? "Select Clip..."
+                        : StripAssetExtension(PathToUtf8(PathFromUtf8(m_MontageDef.ClipRef).filename()));
+                    if (ImGui::BeginCombo("##MtgClipCombo", curLabel.c_str())) {
+                        for (const auto& cp : m_CompatibleClipPaths) {
+                            const std::string ref = ToPreferredAssetRef(cp);
+                            const std::string itemName = StripAssetExtension(PathToUtf8(cp.filename()));
+                            const bool selected = (m_MontageDef.ClipRef == ref);
+                            if (ImGui::Selectable((itemName + "##" + ref).c_str(), selected)) {
+                                m_MontageDef.ClipRef = ref;
+                                m_MontageDirty = true;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                } else {
+                    char clipBuf[256]{}; std::snprintf(clipBuf, sizeof(clipBuf), "%s", m_MontageDef.ClipRef.c_str());
+                    if (ImGui::InputText("##MtgClip", clipBuf, sizeof(clipBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                        m_MontageDef.ClipRef = clipBuf; m_MontageDirty = true;
+                    }
                 }
                 EditorWidgets::PropertyRow("Blend In");
                 m_MontageDirty |= ImGui::DragFloat("##MtgBI", &m_MontageDef.BlendInSeconds, 0.01f, 0.0f, 5.0f, "%.2f s");

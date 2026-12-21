@@ -101,10 +101,41 @@ namespace {
         }
 
         float cursorX = 34.0f + titleSz.x + 10.0f;
-        ImGui::SetCursorPos(ImVec2(cursorX, (toolbarHeight - 22.0f) * 0.5f));
-        DrawStudioMetricPill(nullptr, docKindPill,
-                             hasEditableActiveDoc ? &EditorTheme::AccentPrimary : &EditorTheme::TextMuted);
-        cursorX += ImGui::GetItemRectSize().x + 10.0f;
+        if (m_Mode == AnimationStudioMode::Clip || m_Mode == AnimationStudioMode::Montage) {
+            const bool isClipActive = (m_Mode == AnimationStudioMode::Clip);
+            ImGui::SetCursorPos(ImVec2(cursorX, (toolbarHeight - 24.0f) * 0.5f));
+            if (EditorWidgets::SegmentedTextButton(
+                    "##AnimKindClip", nullptr, "Clip", isClipActive,
+                    "Switch to Animation Clip editor", 46.0f, false, false)) {
+                ClearInPlacePreview();
+                SetMode(AnimationStudioMode::Clip);
+            }
+            cursorX += 48.0f;
+            ImGui::SetCursorPos(ImVec2(cursorX, (toolbarHeight - 24.0f) * 0.5f));
+            if (EditorWidgets::SegmentedTextButton(
+                    "##AnimKindMontage", nullptr, "Montage", !isClipActive,
+                    m_HasExplicitMontageDoc ? "Switch to Animation Montage editor" : "Create and edit a Montage from the current Clip",
+                    64.0f, false, false)) {
+                ClearInPlacePreview();
+                if (!m_HasExplicitMontageDoc) {
+                    const std::string baseName = (m_HasExplicitClipDoc && !m_ClipDoc.GetDefinition().Name.empty())
+                        ? (m_ClipDoc.GetDefinition().Name + "_Montage")
+                        : "NewMontage";
+                    NewMontageDocument(baseName);
+                    if (m_HasExplicitClipDoc && !m_ClipDoc.GetFilePath().empty()) {
+                        m_MontageDef.ClipRef = ToPreferredAssetRef(PathFromUtf8(m_ClipDoc.GetFilePath()));
+                        m_MontageDirty = true;
+                    }
+                }
+                SetMode(AnimationStudioMode::Montage);
+            }
+            cursorX += 72.0f;
+        } else {
+            ImGui::SetCursorPos(ImVec2(cursorX, (toolbarHeight - 22.0f) * 0.5f));
+            DrawStudioMetricPill(nullptr, docKindPill,
+                                 hasEditableActiveDoc ? &EditorTheme::AccentPrimary : &EditorTheme::TextMuted);
+            cursorX += ImGui::GetItemRectSize().x + 10.0f;
+        }
 
         ImGui::SetCursorPos(ImVec2(cursorX, (toolbarHeight - 18.0f) * 0.5f));
         EditorWidgets::ToolbarSeparator(18.0f);
@@ -301,7 +332,15 @@ namespace {
                                     EditorTheme::ToU32(EditorTheme::AccentPrimary));
             }
             if (clicked) {
-                SetMode(modes[i].Mode);
+                if (modes[i].Mode == AnimationStudioMode::Clip) {
+                    if (m_Mode != AnimationStudioMode::Clip && m_Mode != AnimationStudioMode::Montage) {
+                        SetMode((!m_HasExplicitClipDoc && m_HasExplicitMontageDoc)
+                            ? AnimationStudioMode::Montage
+                            : AnimationStudioMode::Clip);
+                    }
+                } else {
+                    SetMode(modes[i].Mode);
+                }
             }
             mx += modes[i].Width + kModeGap;
         }

@@ -746,7 +746,7 @@ using namespace Kite::AnimationStudioInternal;
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         }
 
-        if (m_Mode == AnimationStudioMode::Clip && !m_HasExplicitClipDoc && !m_HasExplicitMontageDoc) {
+        if (m_Mode == AnimationStudioMode::Clip && !m_HasExplicitClipDoc) {
             RenderAnimationsEmptyState(availW, availH);
         } else if (m_Mode == AnimationStudioMode::Clip && availH >= 320.0f) {
             constexpr float kCollapsedDrawerH = 30.0f;
