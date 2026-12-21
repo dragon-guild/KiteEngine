@@ -793,15 +793,4 @@ namespace {
         ImGui::PopStyleVar(3);
     }
 
-    // ---- Temporary stubs replaced by ControlRigGraphCanvas/Inspector/Timeline (C1.1) ----
-    bool ControlRigStudioPanel::AddRigGraphNode(const RigGraphNodeDefinition&, std::string*) { return false; }
-    bool ControlRigStudioPanel::RemoveRigGraphNode(const std::string&, bool, std::string*) { return false; }
-    bool ControlRigStudioPanel::ConnectRigGraphNodes(const std::string&, const std::string&, bool, std::string*) { return false; }
-    bool ControlRigStudioPanel::DisconnectRigGraphInput(const std::string&, const std::string&, bool) { return false; }
-    NodeCanvasModel ControlRigStudioPanel::BuildRigGraphCanvasModel() const { return {}; }
-    void ControlRigStudioPanel::RenderBottomDrawerPane(float width, float height) { ImGui::Dummy(ImVec2(width, height)); }
-    void ControlRigStudioPanel::RenderGraphCanvasPane(float width, float height) { ImGui::Dummy(ImVec2(width, height)); }
-    void ControlRigStudioPanel::RenderSequenceTimelinePane(float width, float height) { ImGui::Dummy(ImVec2(width, height)); }
-    void ControlRigStudioPanel::RenderInspectorPane(float width, float height) { ImGui::Dummy(ImVec2(width, height)); }
-
 } // namespace Kite
