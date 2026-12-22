@@ -584,6 +584,106 @@ namespace {
               "Redo should restore grouped SubStateMachine");
     }
 
+    void TestVisualPoseGraphCanvasAndDAGCompile() {
+        std::cout << "[Test] TestVisualPoseGraphCanvasAndDAGCompile\n";
+        auto rig = BuildTestRig();
+
+        AnimationStudioPanel panel;
+        panel.NewControllerDocument("PoseGraphTest");
+        Check(panel.AddControllerState(MakeClipState("st_idle", "Idle", "idle.kiteasset")), "Add Idle state failed");
+        Check(panel.SetControllerEntryState("st_idle"), "Set Entry Idle failed");
+
+        std::string err;
+        Check(panel.InitializeDefaultPoseGraph(&err), "InitializeDefaultPoseGraph failed");
+        Check(panel.AddControllerPoseGraphNode("SaveCachedPose", "CacheBase", ""), "Add SaveCachedPose failed");
+        Check(panel.AddControllerPoseGraphNode("ApplyFootIK", "FootIK", ""), "Add ApplyFootIK failed");
+        Check(panel.AddControllerPoseGraphNode("UseCachedPose", "ReuseBase", ""), "Add UseCachedPose failed");
+
+        // Grab node IDs and bind matching CacheName for SaveCachedPose / UseCachedPose
+        AnimationId idSM, idOut, idSave, idFootIK, idUse;
+        const auto& pgNodes = panel.ControllerDocument().GetDefinition().PoseGraphNodes;
+        for (size_t i = 0; i < pgNodes.size(); ++i) {
+            const auto& n = pgNodes[i];
+            if (n.NodeType == "StateMachine") idSM = n.Id;
+            else if (n.NodeType == "OutputPose") idOut = n.Id;
+            else if (n.NodeType == "SaveCachedPose") {
+                idSave = n.Id;
+                PoseGraphNodeDefinition upd = n;
+                upd.CacheName = "BasePose";
+                Check(panel.UpdateControllerPoseGraphNode(i, upd, &err), "Set SaveCachedPose CacheName failed");
+            } else if (n.NodeType == "ApplyFootIK") idFootIK = n.Id;
+            else if (n.NodeType == "UseCachedPose") {
+                idUse = n.Id;
+                PoseGraphNodeDefinition upd = n;
+                upd.CacheName = "BasePose";
+                Check(panel.UpdateControllerPoseGraphNode(i, upd, &err), "Set UseCachedPose CacheName failed");
+            }
+        }
+        Check(!idSM.empty() && !idOut.empty() && !idSave.empty() && !idFootIK.empty() && !idUse.empty(),
+              "All PoseGraph node IDs must be populated");
+
+        // Wire: StateMachine -> SaveCachedPose -> ApplyFootIK -> OutputPose, plus SaveCachedPose -> UseCachedPose
+        Check(panel.AddControllerPoseGraphLink(idSM, idSave, "Input", &err), "Link SM->SaveCachedPose failed");
+        Check(panel.AddControllerPoseGraphLink(idSave, idFootIK, "Input", &err), "Link SaveCachedPose->ApplyFootIK failed");
+        Check(panel.AddControllerPoseGraphLink(idFootIK, idOut, "Input", &err), "Link ApplyFootIK->OutputPose failed");
+        Check(panel.AddControllerPoseGraphLink(idSave, idUse, "Input", &err), "Link SaveCachedPose->UseCachedPose failed");
+
+        // Cycle link must be rejected by editor helper
+        Check(!panel.AddControllerPoseGraphLink(idFootIK, idSave, "Input", &err),
+              "Cycle link ApplyFootIK->SaveCachedPose must be rejected");
+
+        // Verify PoseGraph canvas model properties
+        panel.SetControllerGraphSubMode(ControllerGraphSubMode::PoseGraph);
+        Check(panel.GetControllerGraphSubMode() == ControllerGraphSubMode::PoseGraph, "SubMode switch to PoseGraph failed");
+        const NodeCanvasModel pgModel = panel.BuildPoseGraphCanvasModel();
+        Check(!pgModel.StateMachineEdgeRouting, "PoseGraph canvas must use data-flow routing (StateMachineEdgeRouting=false)");
+        Check(pgModel.Nodes.size() == 5, "PoseGraph canvas should have 5 authored nodes");
+        Check(pgModel.Wires.size() == 4, "PoseGraph canvas should have 4 explicit links");
+        Check(pgModel.Catalog.size() >= 14, "PoseGraph catalog must expose >= 14 PoseVM node types");
+
+        // Round-trip save/load .kiteasset and compile DAG
+        const std::filesystem::path tmpPath = std::filesystem::temp_directory_path() / "kite_m59_posegraph_test.kiteasset";
+        std::string ioErr;
+        Check(AnimationAssetCodec::SaveAnimatorController(tmpPath.string(), panel.ControllerDocument().GetDefinition(), &ioErr),
+              "Save PoseGraph controller failed");
+        AnimatorControllerDefinition loaded;
+        Check(AnimationAssetCodec::LoadAnimatorController(tmpPath.string(), loaded, &ioErr),
+              "Load PoseGraph controller failed");
+        std::error_code ec;
+        std::filesystem::remove(tmpPath, ec);
+        Check(loaded.PoseGraphNodes.size() == 5 && loaded.PoseGraphLinks.size() == 4,
+              "Round-tripped PoseGraph nodes/links count mismatch");
+
+        std::string diag;
+        auto prog = CompiledControllerProgram::Compile(loaded, rig, MakeClipMap(loaded), &diag);
+        Check(prog != nullptr, "Compiled PoseGraph DAG should succeed");
+        if (!prog) {
+            std::cerr << "  posegraph compile diag: " << diag << "\n";
+        }
+        if (prog) {
+            Check(prog->PoseNodeToOpIndex.count(idSave) > 0 && prog->PoseNodeToOpIndex.at(idSave) >= 0,
+                  "SaveCachedPose should map to compiled PoseVM op index");
+            Check(prog->PoseNodeToOpIndex.count(idFootIK) > 0 && prog->PoseNodeToOpIndex.at(idFootIK) >= 0,
+                  "ApplyFootIK should map to compiled PoseVM op index");
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            inst.StepFixed(1.0f / 60.0f);
+            Check(inst.GetCurrentStateName() == "Idle", "Runtime stepping PoseGraph controller should stay on Idle");
+        }
+
+        // Cyclic raw definition must fail CompiledControllerProgram::Compile
+        AnimatorControllerDefinition cyclic = loaded;
+        PoseGraphLinkDefinition badLink;
+        badLink.Id = "bad_cycle_lk";
+        badLink.FromNodeId = idFootIK;
+        badLink.ToNodeId = idSave;
+        badLink.InputPin = "Input";
+        cyclic.PoseGraphLinks.push_back(badLink);
+        std::string cycDiag;
+        Check(CompiledControllerProgram::Compile(cyclic, rig, MakeClipMap(cyclic), &cycDiag) == nullptr,
+              "Cyclic PoseGraph DAG must fail compilation");
+    }
+
 } // namespace
 
 int main() {
@@ -592,11 +692,12 @@ int main() {
     TestWave1EditorAuthoringAndCanvas();
     TestSubStateMachineMultiLevelFlattening();
     TestSubStateMachineCycleAndGrouping();
+    TestVisualPoseGraphCanvasAndDAGCompile();
 
     if (g_Failures > 0) {
         std::cerr << "\nKiteM59AnimatorArchitectureTests FAILED with " << g_Failures << " failure(s).\n";
         return 1;
     }
-    std::cout << "\nKiteM59AnimatorArchitectureTests PASSED (Waves 1 & 2).\n";
+    std::cout << "\nKiteM59AnimatorArchitectureTests PASSED (Waves 1, 2 & 3).\n";
     return 0;
 }

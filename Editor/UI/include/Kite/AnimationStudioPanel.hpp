@@ -106,6 +106,11 @@ namespace Kite {
         Actions = 4
     };
 
+    enum class ControllerGraphSubMode : uint8_t {
+        StateMachine = 0,
+        PoseGraph = 1
+    };
+
     enum class RetargetAuthoringTab : uint8_t {
         Setup = 0,
         Mappings = 1,
@@ -143,6 +148,10 @@ namespace Kite {
     struct ControllerLiveTelemetry {
         bool HasValidProgram = false;
         std::string ActiveStateName;
+        std::string ActiveHierarchyPath;
+        AnimationId ActiveTransitionSourceId;
+        AnimationId ActiveTransitionAliasId;
+        std::vector<AnimationId> ActiveTransitionConduitIds;
         float NormalizedPhase = 0.0f;
         bool IsTransitioning = false;
         float TransitionProgress = 0.0f;
@@ -445,6 +454,19 @@ namespace Kite {
         NodeCanvasModel BuildControllerCanvasModel() const;
         NodeCanvasWidget& ControllerCanvas() noexcept { return m_ControllerCanvas; }
         const NodeCanvasWidget& ControllerCanvas() const noexcept { return m_ControllerCanvas; }
+        ControllerGraphSubMode GetControllerGraphSubMode() const noexcept { return m_ControllerGraphSubMode; }
+        void SetControllerGraphSubMode(ControllerGraphSubMode mode) noexcept { m_ControllerGraphSubMode = mode; }
+        NodeCanvasModel BuildPoseGraphCanvasModel() const;
+        NodeCanvasWidget& PoseGraphCanvas() noexcept { return m_PoseGraphCanvas; }
+        const NodeCanvasWidget& PoseGraphCanvas() const noexcept { return m_PoseGraphCanvas; }
+        bool InitializeDefaultPoseGraph(std::string* outError = nullptr);
+        bool AddControllerPoseGraphLink(const AnimationId& fromNodeId,
+                                        const AnimationId& toNodeId,
+                                        const std::string& inputPin = "Input",
+                                        std::string* outError = nullptr);
+        bool RemoveControllerPoseGraphLink(const AnimationId& linkId, std::string* outError = nullptr);
+        bool MoveControllerPoseGraphNodePositions(const std::vector<std::pair<AnimationId, glm::vec2>>& positions,
+                                                  std::string* outError = nullptr);
         ControllerAuthoringTab GetControllerTab() const noexcept { return m_ControllerTab; }
         void SetControllerTab(ControllerAuthoringTab tab) noexcept { m_ControllerTab = tab; }
         ControllerLiveTelemetry GetControllerTelemetry() const;
@@ -608,6 +630,8 @@ namespace Kite {
         void RenderClipSelectedKeyInspector();
         void RenderControllerMode(float height);
         void RenderControllerFSMGraphPane(float width, float height);
+        void RenderControllerPoseGraphPane(float width, float height);
+        void RenderPoseGraphNodeInspector();
         void RenderControllerAuthoringPane(float height);
         bool RenderControllerBlendSpace1DPlot(StateDefinition& state);
         bool RenderControllerBlendSpace2DPlot(StateDefinition& state);
@@ -740,6 +764,9 @@ namespace Kite {
 
         // Controller Mode UI & Canvas State
         NodeCanvasWidget m_ControllerCanvas;
+        NodeCanvasWidget m_PoseGraphCanvas;
+        ControllerGraphSubMode m_ControllerGraphSubMode = ControllerGraphSubMode::StateMachine;
+        bool m_PoseGraphNodeDragActive = false;
         ControllerAuthoringTab m_ControllerTab = ControllerAuthoringTab::Inspector;
         std::vector<AnimationId> m_ControllerCanvasNodeMap; // Canvas NodeID -> AnimationId ("__ANY__" for ID 1)
         std::vector<AnimationId> m_ControllerCanvasWireMap; // Wire index -> Transition Id

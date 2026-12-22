@@ -603,6 +603,7 @@ namespace {
         if (definition.PoseGraphLinks.empty()) {
             for (size_t nIdx = 0; nIdx < definition.PoseGraphNodes.size(); ++nIdx) {
                 const auto& node = definition.PoseGraphNodes[nIdx];
+                const size_t opBefore = outProgram.Ops.size();
                 uint16_t unusedOut = ioAccReg;
                 std::unordered_map<std::string, uint16_t> emptyPins;
                 if (!CompileSinglePoseGraphNode(
@@ -611,6 +612,15 @@ namespace {
                         ioNextVReg, false, unusedOut, outProgram, diagnostic)) {
                     return false;
                 }
+                if (outProgram.PoseOpSourceNodeIds.size() < outProgram.Ops.size()) {
+                    outProgram.PoseOpSourceNodeIds.resize(outProgram.Ops.size());
+                }
+                for (size_t oi = opBefore; oi < outProgram.Ops.size(); ++oi) {
+                    outProgram.PoseOpSourceNodeIds[oi] = node.Id;
+                }
+                outProgram.PoseNodeToOpIndex[node.Id] = (outProgram.Ops.size() > opBefore)
+                    ? static_cast<int32_t>(outProgram.Ops.size() - 1)
+                    : -1;
                 ioAccReg = unusedOut;
             }
             return true;
@@ -686,6 +696,7 @@ namespace {
                 defaultInReg = nodeOutReg[incoming[u].front().second];
             }
 
+            const size_t opBefore = outProgram.Ops.size();
             uint16_t outReg = ioAccReg;
             if (!CompileSinglePoseGraphNode(
                     node, u, effectiveMaxLOD[u], defaultInReg, pinRegs,
@@ -693,6 +704,15 @@ namespace {
                     ioNextVReg, true, outReg, outProgram, diagnostic)) {
                 return false;
             }
+            if (outProgram.PoseOpSourceNodeIds.size() < outProgram.Ops.size()) {
+                outProgram.PoseOpSourceNodeIds.resize(outProgram.Ops.size());
+            }
+            for (size_t oi = opBefore; oi < outProgram.Ops.size(); ++oi) {
+                outProgram.PoseOpSourceNodeIds[oi] = node.Id;
+            }
+            outProgram.PoseNodeToOpIndex[node.Id] = (outProgram.Ops.size() > opBefore)
+                ? static_cast<int32_t>(outProgram.Ops.size() - 1)
+                : -1;
             nodeOutReg[u] = outReg;
             if (node.NodeType == "OutputPose") {
                 outputNodeIdx = u;

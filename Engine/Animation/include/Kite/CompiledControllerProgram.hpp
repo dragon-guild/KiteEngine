@@ -437,6 +437,8 @@ namespace Kite {
         std::vector<std::shared_ptr<const RigGraphProgram>> RigGraphs;
 
         std::vector<CompiledPoseOp> Ops;
+        std::vector<AnimationId> PoseOpSourceNodeIds; // Optional parallel map: Ops[i] -> PoseGraphNodeDefinition::Id
+        std::unordered_map<AnimationId, int32_t> PoseNodeToOpIndex; // PoseGraphNodeDefinition::Id -> Ops index (-1 for passthrough)
         uint32_t InlineProceduralMask = InlineProc_None;
         uint32_t RequiredPoseRegisters = 1;
         uint32_t VirtualRegisterCount = 1;

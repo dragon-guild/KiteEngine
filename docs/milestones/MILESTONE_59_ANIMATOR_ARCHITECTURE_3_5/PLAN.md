@@ -1,6 +1,6 @@
 # Milestone 59 — Animator Architecture 3.5 Plan
 
-- **Status:** In Progress (`8/16` checkpoints — `Phase 88.0`–`88.3`, `4` Release Waves / `8` Batches `M59-A0`..`M59-D1` / `16` Atomic Checkpoints `M59-A0.1`..`M59-D1.2`).
+- **Status:** In Progress (`12/16` checkpoints — `Phase 88.0`–`88.3`, `4` Release Waves / `8` Batches `M59-A0`..`M59-D1` / `16` Atomic Checkpoints `M59-A0.1`..`M59-D1.2`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, spanning additive schema/compiler flattening (`Engine/Animation`), `AssetLinter` diagnostics (`Engine/Cooker`), visual authoring UI (`Editor/UI`), and unit/integration verification (`Tests`). Zero runtime `PoseVM` opcode overhead and zero `RHI`/`Scene`/`imgui` leakage into `Engine/Animation`.
 - **Watchdog Governance:** Wrap every multi-second build/test command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
@@ -23,10 +23,10 @@
 
 ## Wave 3 — Visual `PoseVM / AnimGraph` Canvas (`M59-C0.1`..`M59-C1.2`)
 
-- [ ] **M59-C0.1 (`C59-09`)** — Add a **`State Machine | Pose Graph`** sub-mode switcher inside Animator's center pane and implement `BuildPoseGraphCanvasModel()` over `AnimatorControllerDefinition::PoseGraphNodes` / `PoseGraphLinks` with typed `Pose` pins, a `Root StateMachine` source node, and an `OutputPose` sink node (reusing `NodeCanvasWidget` with `StateMachineEdgeRouting = false`).
-- [ ] **M59-C0.2 (`C59-10`)** — Wire full interactive `Pose Graph` authoring callbacks (`OnCreateNode` catalog for all 14+ PoseVM op types, `CanConnect`/`OnConnect` typed `Pose` link validation + DAG cycle guard, `OnMoveNodes`, `OnDeleteSelected`, `OnDisconnectWire`, and Inspector property editing).
-- [ ] **M59-C1.1 (`C59-11`)** — Upgrade `ControllerCompiler.cpp` to compile explicit `PoseGraphLinks` DAG topology (falling back to legacy sequential `PoseGraphNodes` order when `PoseGraphLinks` is empty) and display live per-node active/pruned badges during Preview.
-- [ ] **M59-C1.2 (`C59-12`)** — Add Wave 3 unit tests covering visual `PoseGraph` compilation, DAG cycle rejection, `SaveCachedPose`/`UseCachedPose` round-trip, and live node telemetry diagnostics.
+- [x] **M59-C0.1 (`C59-09`)** — Add a **`State Machine | Pose Graph`** sub-mode switcher inside Animator's center pane and implement `BuildPoseGraphCanvasModel()` over `AnimatorControllerDefinition::PoseGraphNodes` / `PoseGraphLinks` with typed `Pose` pins, a `Root StateMachine` source node, and an `OutputPose` sink node (reusing `NodeCanvasWidget` with `StateMachineEdgeRouting = false`).
+- [x] **M59-C0.2 (`C59-10`)** — Wire full interactive `Pose Graph` authoring callbacks (`OnCreateNode` catalog for all 14+ PoseVM op types, `CanConnect`/`OnConnect` typed `Pose` link validation + DAG cycle guard, `OnMoveNodes`, `OnDeleteSelected`, `OnDisconnectWire`, and Inspector property editing).
+- [x] **M59-C1.1 (`C59-11`)** — Upgrade `ControllerCompiler.cpp` to compile explicit `PoseGraphLinks` DAG topology (falling back to legacy sequential `PoseGraphNodes` order when `PoseGraphLinks` is empty) and display live per-node active/pruned badges during Preview.
+- [x] **M59-C1.2 (`C59-12`)** — Add Wave 3 unit tests covering visual `PoseGraph` compilation, DAG cycle rejection, `SaveCachedPose`/`UseCachedPose` round-trip, and live node telemetry diagnostics.
 
 ## Wave 4 — Live Breadcrumb Tracing, Linter `A009`–`A012`, Sample & Closure (`M59-D0.1`..`M59-D1.2`)
 

@@ -623,6 +623,11 @@ using namespace Kite::AnimationStudioInternal;
             EditorWidgets::EndComponentCard();
         };
 
+        if (sel.Kind == ControllerSelectionKind::PoseGraphNode) {
+            RenderPoseGraphNodeInspector();
+            return;
+        }
+
         if (sel.Kind == ControllerSelectionKind::StateAlias) {
             const StateAliasDefinition* aliasPtr = def.FindStateAlias(sel.SelectedId);
             if (!aliasPtr) {
@@ -1778,7 +1783,17 @@ using namespace Kite::AnimationStudioInternal;
 
         // Clean 34px graph toolbar
         ImGui::SetCursorPos(ImVec2(10.0f, 5.0f));
-        ImGui::SetNextItemWidth(136.0f);
+        if (EditorWidgets::SegmentedTextButton("##SubModeFSM", nullptr, "FSM", true,
+                                               "State Machine Graph", 42.0f, true, false)) {
+            m_ControllerGraphSubMode = ControllerGraphSubMode::StateMachine;
+        }
+        ImGui::SameLine(0.0f, 1.0f);
+        if (EditorWidgets::SegmentedTextButton("##SubModePose", nullptr, "Pose", false,
+                                               "Visual PoseVM / AnimGraph Canvas", 46.0f, false, true)) {
+            m_ControllerGraphSubMode = ControllerGraphSubMode::PoseGraph;
+        }
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::SetNextItemWidth(120.0f);
         ImGui::InputTextWithHint("##NewStateName", "State name...", m_NewStateNameBuf, sizeof(m_NewStateNameBuf));
         ImGui::SameLine(0.0f, 5.0f);
         if (EditorWidgets::AccentButton(KITE_ICON_PLUS " State##FSM", EditorTheme::AccentPrimary, ImVec2(72.0f, 24.0f))) {

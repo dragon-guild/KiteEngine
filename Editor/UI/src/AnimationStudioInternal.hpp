@@ -132,16 +132,19 @@ namespace Kite::AnimationStudioInternal {
     const char* LayerModeLabel(AnimationLayerMode m) noexcept;
     std::string ToPreferredAssetRef(const std::filesystem::path& p);
 
-    // Deterministic tagged canvas node IDs for Animator FSM graph (zero side-tables).
+    // Deterministic tagged canvas node IDs for Animator FSM & PoseGraph canvases (zero side-tables).
     inline constexpr uint64_t kCanvasNodeAnyState    = 1ULL;
     inline constexpr uint64_t kCanvasNodeSubEntry    = 2ULL;
     inline constexpr uint64_t kCanvasNodeSubExit     = 3ULL;
+    inline constexpr uint64_t kCanvasNodePoseRootSM  = 10ULL;
+    inline constexpr uint64_t kCanvasNodePoseOutput  = 11ULL;
     inline constexpr uint64_t kCanvasTagMask         = 0xF0000000ULL;
     inline constexpr uint64_t kCanvasIndexMask       = 0x0FFFFFFFULL;
     inline constexpr uint64_t kCanvasTagState        = 0x10000000ULL;
     inline constexpr uint64_t kCanvasTagAlias        = 0x20000000ULL;
     inline constexpr uint64_t kCanvasTagConduit      = 0x30000000ULL;
     inline constexpr uint64_t kCanvasTagSubMachine   = 0x40000000ULL;
+    inline constexpr uint64_t kCanvasTagPoseNode     = 0x50000000ULL;
 
     enum class CanvasNodeKind : uint8_t {
         Invalid = 0,
@@ -151,25 +154,32 @@ namespace Kite::AnimationStudioInternal {
         State,
         StateAlias,
         Conduit,
-        SubStateMachine
+        SubStateMachine,
+        PoseRootSM,
+        PoseOutput,
+        PoseGraphNode
     };
 
     inline constexpr uint64_t EncodeCanvasStateId(size_t index) noexcept { return kCanvasTagState | static_cast<uint64_t>(index); }
     inline constexpr uint64_t EncodeCanvasAliasId(size_t index) noexcept { return kCanvasTagAlias | static_cast<uint64_t>(index); }
     inline constexpr uint64_t EncodeCanvasConduitId(size_t index) noexcept { return kCanvasTagConduit | static_cast<uint64_t>(index); }
     inline constexpr uint64_t EncodeCanvasSubMachineId(size_t index) noexcept { return kCanvasTagSubMachine | static_cast<uint64_t>(index); }
+    inline constexpr uint64_t EncodeCanvasPoseNodeId(size_t index) noexcept { return kCanvasTagPoseNode | static_cast<uint64_t>(index); }
 
     inline bool DecodeCanvasNodeId(uint64_t nid, CanvasNodeKind& outKind, size_t& outIndex) noexcept {
         outIndex = 0;
-        if (nid == kCanvasNodeAnyState) { outKind = CanvasNodeKind::AnyState; return true; }
-        if (nid == kCanvasNodeSubEntry) { outKind = CanvasNodeKind::SubEntry; return true; }
-        if (nid == kCanvasNodeSubExit)  { outKind = CanvasNodeKind::SubExit;  return true; }
+        if (nid == kCanvasNodeAnyState)   { outKind = CanvasNodeKind::AnyState;   return true; }
+        if (nid == kCanvasNodeSubEntry)   { outKind = CanvasNodeKind::SubEntry;   return true; }
+        if (nid == kCanvasNodeSubExit)    { outKind = CanvasNodeKind::SubExit;    return true; }
+        if (nid == kCanvasNodePoseRootSM) { outKind = CanvasNodeKind::PoseRootSM; return true; }
+        if (nid == kCanvasNodePoseOutput) { outKind = CanvasNodeKind::PoseOutput; return true; }
         const uint64_t tag = nid & kCanvasTagMask;
         const uint64_t idx = nid & kCanvasIndexMask;
         if (tag == kCanvasTagState)      { outKind = CanvasNodeKind::State;           outIndex = static_cast<size_t>(idx); return true; }
         if (tag == kCanvasTagAlias)      { outKind = CanvasNodeKind::StateAlias;      outIndex = static_cast<size_t>(idx); return true; }
         if (tag == kCanvasTagConduit)    { outKind = CanvasNodeKind::Conduit;         outIndex = static_cast<size_t>(idx); return true; }
         if (tag == kCanvasTagSubMachine) { outKind = CanvasNodeKind::SubStateMachine; outIndex = static_cast<size_t>(idx); return true; }
+        if (tag == kCanvasTagPoseNode)   { outKind = CanvasNodeKind::PoseGraphNode;   outIndex = static_cast<size_t>(idx); return true; }
         outKind = CanvasNodeKind::Invalid;
         return false;
     }
@@ -187,6 +197,8 @@ namespace Kite::AnimationStudioInternal {
                 return (idx < def.Conduits.size()) ? def.Conduits[idx].Id : AnimationId{};
             case CanvasNodeKind::SubStateMachine:
                 return (idx < def.SubStateMachines.size()) ? def.SubStateMachines[idx].Id : AnimationId{};
+            case CanvasNodeKind::PoseGraphNode:
+                return (idx < def.PoseGraphNodes.size()) ? def.PoseGraphNodes[idx].Id : AnimationId{};
             default:
                 return {};
         }

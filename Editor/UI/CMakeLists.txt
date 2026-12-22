@@ -74,6 +74,7 @@ add_library(KiteEditorUI STATIC
     src/AnimationClipTimeline.cpp
     src/AnimationControllerModel.cpp
     src/AnimationControllerGraphView.cpp
+    src/AnimationPoseGraphView.cpp
     src/AnimationMontageView.cpp
     src/AnimationStudioM38Tools.cpp
     src/RHIViewportDescriptor.cpp

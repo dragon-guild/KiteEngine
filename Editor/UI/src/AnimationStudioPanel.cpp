@@ -1048,7 +1048,11 @@ using namespace Kite::AnimationStudioInternal;
             ImGui::SameLine(0.0f, 0.0f);
             DrawVerticalSplitter("##CtrlSplitLeft", m_CtrlLeftRatio, usableW + kSplitterPx, 250.0f, 500.0f, availH);
             ImGui::SameLine(0.0f, 0.0f);
-            RenderControllerFSMGraphPane(centerW, availH);
+            if (m_ControllerGraphSubMode == ControllerGraphSubMode::PoseGraph) {
+                RenderControllerPoseGraphPane(centerW, availH);
+            } else {
+                RenderControllerFSMGraphPane(centerW, availH);
+            }
             if (m_ShowStudioInspectorPane) {
                 ImGui::SameLine(0.0f, 0.0f);
                 float rightInvRatio = 1.0f - m_CtrlRightRatio;
