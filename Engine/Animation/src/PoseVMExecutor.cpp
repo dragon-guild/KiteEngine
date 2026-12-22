@@ -742,10 +742,10 @@ namespace {
                     AnimationLayerMode layerMode = AnimationLayerMode::Override;
                     const AnimationPose* additiveRefPose = nullptr;
                     const bool isCompiledLayer = (slotIdx < m_Program->Layers.size());
-                    if (isCompiledLayer && cw > 1e-6f) {
+                    if (isCompiledLayer && (cw > 1e-6f || aw > 1e-6f)) {
                         const auto& layerDef = m_Program->Layers[slotIdx];
                         layerMode = layerDef.Mode;
-                        layerWeight = (aw > 1e-6f) ? std::max(cw, aw) : cw;
+                        layerWeight = (cw > 1e-6f && aw > 1e-6f) ? std::max(cw, aw) : ((cw > 1e-6f) ? cw : aw);
                         if (layerDef.Mode == AnimationLayerMode::Additive) {
                             additiveRefPose = &layerDef.ReferencePose;
                         }

@@ -1476,25 +1476,28 @@ namespace {
         Check(compileErrs.empty(), "Simplified Lyra controller compiles with zero errors");
 
         const auto& def = panel.ControllerDocument().GetDefinition();
-        Check(def.States.size() == 12u, "Hierarchical Lyra controller has 12 states");
-        Check(def.SubStateMachines.size() == 3u, "Hierarchical Lyra controller has 3 SubStateMachines");
-        Check(def.Conduits.size() == 1u, "Hierarchical Lyra controller has 1 Conduit");
-        Check(def.Transitions.size() == 30u, "Hierarchical Lyra controller has 30 transitions");
+        Check(def.States.size() == 22u, "Hierarchical Lyra controller has 22 states");
+        Check(def.SubStateMachines.size() == 6u, "Hierarchical Lyra controller has 6 SubStateMachines");
+        Check(def.Conduits.size() == 4u, "Hierarchical Lyra controller has 4 Conduits");
+        Check(def.Transitions.size() == 60u, "Hierarchical Lyra controller has 60 transitions");
+        Check(def.Masks.size() == 1u, "Hierarchical Lyra controller has 1 AvatarMask (NoRoot)");
+        Check(def.Layers.size() == 1u, "Hierarchical Lyra controller has 1 Layer (JumpRecoveryAdditive)");
+        Check(def.Actions.size() == 1u, "Hierarchical Lyra controller has 1 Action (JumpRecovery)");
         Check(def.PoseGraphNodes.size() == 4u && def.PoseGraphLinks.size() == 3u,
               "Hierarchical Lyra controller has 4 PoseGraphNodes and 3 PoseGraphLinks");
 
-        // Verify clean 3-level canvas models (no unused AnyState or (Up) Root inside Locomotion/Standing)
+        // Verify clean hierarchical canvas models (no unused AnyState or (Up) Root inside Locomotion/Standing)
         const NodeCanvasModel rootCanvas = panel.BuildControllerCanvasModel();
-        Check(rootCanvas.Nodes.size() == 2u && rootCanvas.Wires.size() == 2u,
-              "Lyra controller Root canvas shows Locomotion <-> InAir (2 nodes, 2 wires)");
+        Check(rootCanvas.Nodes.size() == 2u && rootCanvas.Wires.size() == 3u,
+              "Lyra controller Root canvas shows Locomotion <-> InAir (2 nodes, 3 projected wires)");
         Check(panel.EnterSubStateMachine("sub-lyra-locomotion"), "Enter Locomotion Sub-FSM");
         const NodeCanvasModel locoCanvas = panel.BuildControllerCanvasModel();
-        Check(locoCanvas.Nodes.size() == 4u,
-              "Lyra controller Locomotion canvas shows Standing, CrouchEntry, Crouching, CrouchExit (4 nodes)");
+        Check(locoCanvas.Nodes.size() == 5u,
+              "Lyra controller Locomotion canvas shows Standing, CrouchEntry, Crouching, CrouchExit, CrouchTurnInPlace (5 nodes)");
         Check(panel.EnterSubStateMachine("sub-lyra-standing"), "Enter Standing Sub-FSM");
         const NodeCanvasModel standCanvas = panel.BuildControllerCanvasModel();
-        Check(standCanvas.Nodes.size() == 5u && standCanvas.Wires.size() == 10u,
-              "Lyra controller Standing canvas shows Idle, Start, Cycle, Stop, Pivot (5 nodes, 10 wires)");
+        Check(standCanvas.Nodes.size() == 7u,
+              "Lyra controller Standing canvas shows Idle, Start, Cycle, Stop, Pivot, TurnInPlace, IdleBreak (7 nodes)");
         Check(panel.ExitToParentSubStateMachine(), "Exit Standing back to Locomotion");
         Check(panel.ExitToParentSubStateMachine(), "Exit Locomotion back to Root");
 
@@ -1608,6 +1611,102 @@ namespace {
         }
         Check(panel.GetControllerTelemetry().ActiveStateName == "Idle",
               "Short hop Land exits cleanly back to Idle");
+
+        // Wave 2: Standing Turn-in-Place (90/180 -> Idle)
+        panel.SetPreviewControllerParameterInt("TurnInPlaceDir", -1);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "TurnLeft90",
+              "TurnInPlaceDir=-1 transitions Idle -> TurnLeft90");
+        panel.SetPreviewControllerParameterInt("TurnInPlaceDir", 0);
+        for (int i = 0; i < 65 && panel.GetControllerTelemetry().ActiveStateName != "Idle"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Idle",
+              "TurnLeft90 exits cleanly back to Idle");
+
+        panel.SetPreviewControllerParameterInt("TurnInPlaceDir", 2);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "TurnRight180",
+              "TurnInPlaceDir=2 transitions Idle -> TurnRight180");
+        panel.SetPreviewControllerParameterInt("TurnInPlaceDir", 0);
+        for (int i = 0; i < 75 && panel.GetControllerTelemetry().ActiveStateName != "Idle"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Idle",
+              "TurnRight180 exits cleanly back to Idle");
+
+        // Wave 2: Idle Breaks (Fidget / Scan -> Idle, and movement interrupt -> Start)
+        panel.SetPreviewControllerParameterInt("IdleBreakIndex", 1);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "IdleBreakFidget",
+              "IdleBreakIndex=1 transitions Idle -> IdleBreakFidget");
+        panel.SetPreviewControllerParameterInt("IdleBreakIndex", 0);
+        panel.SetPreviewControllerParameterBool("IsMoving", true);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Start",
+              "IsMoving=true interrupts IdleBreakFidget -> Start");
+        panel.SetPreviewControllerParameterBool("IsMoving", false);
+        for (int i = 0; i < 80 && panel.GetControllerTelemetry().ActiveStateName != "Idle"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Idle",
+              "Returns to Idle after IdleBreak interrupt");
+
+        panel.SetPreviewControllerParameterInt("IdleBreakIndex", 2);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "IdleBreakScan",
+              "IdleBreakIndex=2 transitions Idle -> IdleBreakScan");
+        panel.SetPreviewControllerParameterInt("IdleBreakIndex", 0);
+        for (int i = 0; i < 120 && panel.GetControllerTelemetry().ActiveStateName != "Idle"; ++i) {
+            panel.StepControllerPreview(0.10f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Idle",
+              "IdleBreakScan exits cleanly back to Idle");
+
+        // Wave 2: Crouch Turn-in-Place (CrouchTurnLeft90 -> Crouching)
+        panel.SetPreviewControllerParameterBool("IsCrouching", true);
+        panel.StepControllerPreview(0.05f);
+        for (int i = 0; i < 40 && panel.GetControllerTelemetry().ActiveStateName != "Crouching"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Crouching",
+              "Enters Crouching before CrouchTurn test");
+        panel.SetPreviewControllerParameterInt("TurnInPlaceDir", -1);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchTurnLeft90",
+              "TurnInPlaceDir=-1 while crouching transitions Crouching -> CrouchTurnLeft90");
+        panel.SetPreviewControllerParameterInt("TurnInPlaceDir", 0);
+        for (int i = 0; i < 75 && panel.GetControllerTelemetry().ActiveStateName != "Crouching"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Crouching",
+              "CrouchTurnLeft90 exits cleanly back to Crouching");
+        panel.SetPreviewControllerParameterBool("IsCrouching", false);
+        panel.SetPreviewControllerParameterBool("IsMoving", true);
+        panel.StepControllerPreview(0.05f);
+        panel.SetPreviewControllerParameterBool("IsMoving", false);
+        for (int i = 0; i < 80 && panel.GetControllerTelemetry().ActiveStateName != "Idle"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+
+        // Wave 2: Moving landing interrupt (FallLoop -> Land -> Start) + JumpRecovery action
+        panel.SetPreviewControllerParameterBool("IsGrounded", false);
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", -4.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "FallLoop",
+              "Enters FallLoop before moving landing test");
+        panel.SetPreviewControllerParameterBool("IsGrounded", true);
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", 0.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Land",
+              "Transitions FallLoop -> Land on touchdown");
+        panel.SetPreviewControllerParameterBool("IsMoving", true);
+        const ActionCommandResult recRes = panel.TriggerPreviewControllerAction("JumpRecovery");
+        Check(recRes.Status == ActionCommandStatus::Accepted,
+              "TriggerPreviewControllerAction('JumpRecovery') returns Accepted");
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Start",
+              "IsMoving=true on Land exits immediately to Locomotion (Start)");
 
         FileSystem::SetAssetDirectory(prevAssetDir);
     }

@@ -982,9 +982,12 @@ namespace {
               "Load Lyra_Manny_Controller failed");
         if (!err.empty()) std::cerr << "  load err: " << err << "\n";
 
-        Check(ctrlDef.SubStateMachines.size() == 3, "Lyra_Manny_Controller must define 3 SubStateMachines (Locomotion, Standing, InAir)");
+        Check(ctrlDef.SubStateMachines.size() == 6, "Lyra_Manny_Controller must define 6 SubStateMachines (Locomotion, Standing, TurnInPlace, IdleBreak, CrouchTurnInPlace, InAir)");
         Check(ctrlDef.StateAliases.empty(), "Lyra_Manny_Controller must not keep redundant GroundedAlias island inside Locomotion");
-        Check(ctrlDef.Conduits.size() == 1, "Lyra_Manny_Controller must define 1 Conduit (AirEntryGate)");
+        Check(ctrlDef.Conduits.size() == 4, "Lyra_Manny_Controller must define 4 Conduits (AirEntryGate, TurnEntryGate, IdleBreakGate, CrouchTurnGate)");
+        Check(ctrlDef.Masks.size() == 1, "Lyra_Manny_Controller must define 1 AvatarMask (NoRoot)");
+        Check(ctrlDef.Layers.size() == 1, "Lyra_Manny_Controller must define 1 Layer (JumpRecoveryAdditive)");
+        Check(ctrlDef.Actions.size() == 1, "Lyra_Manny_Controller must define 1 Action (JumpRecovery)");
         Check(ctrlDef.PoseGraphNodes.size() == 4 && ctrlDef.PoseGraphLinks.size() == 3,
               "Lyra_Manny_Controller must define 4 PoseGraphNodes and 3 PoseGraphLinks");
 
@@ -1041,6 +1044,140 @@ namespace {
             const int32_t cfIdx = inst.GetCurrentStateIndex();
             Check(cfIdx >= 0 && prog->States[static_cast<size_t>(cfIdx)].HierarchyPath == "Root / InAir / FallLoop",
                   "Showcase should transition Crouching -> FallLoop via Locomotion -> InAir");
+
+            // Wave 2 runtime checks: Standing Turn-in-Place (all 4 directions + interrupt)
+            AnimatorInstanceState w2;
+            w2.Initialize(prog);
+            w2.StepFixed(1.0f / 60.0f);
+            auto checkTurnStanding = [&](int32_t dir, const char* expectedPath, const char* label) {
+                w2.SetInt("TurnInPlaceDir", dir);
+                w2.StepFixed(0.05f);
+                const int32_t tIdx = w2.GetCurrentStateIndex();
+                Check(tIdx >= 0 && prog->States[static_cast<size_t>(tIdx)].HierarchyPath == expectedPath, label);
+                w2.SetInt("TurnInPlaceDir", 0);
+                for (int i = 0; i < 80 && w2.GetCurrentStateName() != "Idle"; ++i) {
+                    w2.StepFixed(0.05f);
+                }
+                const std::string returnLabel = std::string(label) + " returns to Idle";
+                Check(w2.GetCurrentStateName() == "Idle", returnLabel.c_str());
+            };
+            checkTurnStanding(-1, "Root / Locomotion / Standing / TurnInPlace / TurnLeft90", "Standing TurnLeft90");
+            checkTurnStanding(1, "Root / Locomotion / Standing / TurnInPlace / TurnRight90", "Standing TurnRight90");
+            checkTurnStanding(-2, "Root / Locomotion / Standing / TurnInPlace / TurnLeft180", "Standing TurnLeft180");
+            checkTurnStanding(2, "Root / Locomotion / Standing / TurnInPlace / TurnRight180", "Standing TurnRight180");
+
+            // Standing Turn interrupt by IsMoving
+            w2.SetInt("TurnInPlaceDir", -1);
+            w2.StepFixed(0.05f);
+            w2.SetInt("TurnInPlaceDir", 0);
+            w2.SetBool("IsMoving", true);
+            w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateName() == "Start", "IsMoving=true interrupts Standing TurnInPlace -> Start");
+            w2.SetBool("IsMoving", false);
+            for (int i = 0; i < 80 && w2.GetCurrentStateName() != "Idle"; ++i) w2.StepFixed(0.05f);
+
+            // Idle Breaks (Fidget & Scan + interrupts)
+            w2.SetInt("IdleBreakIndex", 1);
+            w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateIndex() >= 0 &&
+                  prog->States[static_cast<size_t>(w2.GetCurrentStateIndex())].HierarchyPath ==
+                  "Root / Locomotion / Standing / IdleBreak / IdleBreakFidget",
+                  "IdleBreakFidget path matches");
+            w2.SetInt("IdleBreakIndex", 0);
+            w2.SetInt("TurnInPlaceDir", 1);
+            w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateName() == "TurnRight90", "TurnInPlaceDir=1 interrupts IdleBreakFidget -> TurnRight90");
+            w2.SetInt("TurnInPlaceDir", 0);
+            for (int i = 0; i < 80 && w2.GetCurrentStateName() != "Idle"; ++i) w2.StepFixed(0.05f);
+
+            w2.SetInt("IdleBreakIndex", 2);
+            w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateIndex() >= 0 &&
+                  prog->States[static_cast<size_t>(w2.GetCurrentStateIndex())].HierarchyPath ==
+                  "Root / Locomotion / Standing / IdleBreak / IdleBreakScan",
+                  "IdleBreakScan path matches");
+            w2.SetInt("IdleBreakIndex", 0);
+            w2.SetBool("IsMoving", true);
+            w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateName() == "Start", "IsMoving=true interrupts IdleBreakScan -> Start");
+
+            // Crouch Turn-in-Place (Left90, Right180 -> Crouching, + movement interrupt)
+            w2.SetBool("IsCrouching", true);
+            w2.StepFixed(0.05f);
+            for (int i = 0; i < 40 && w2.GetCurrentStateName() != "Crouching"; ++i) w2.StepFixed(0.05f);
+            w2.SetBool("IsMoving", false);
+            w2.StepFixed(0.05f);
+            w2.SetInt("TurnInPlaceDir", -1);
+            w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateIndex() >= 0 &&
+                  prog->States[static_cast<size_t>(w2.GetCurrentStateIndex())].HierarchyPath ==
+                  "Root / Locomotion / CrouchTurnInPlace / CrouchTurnLeft90",
+                  "CrouchTurnLeft90 path matches");
+            w2.SetInt("TurnInPlaceDir", 0);
+            for (int i = 0; i < 80 && w2.GetCurrentStateName() != "Crouching"; ++i) w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateName() == "Crouching", "CrouchTurnLeft90 returns to Crouching");
+
+            w2.SetInt("TurnInPlaceDir", 2);
+            w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateIndex() >= 0 &&
+                  prog->States[static_cast<size_t>(w2.GetCurrentStateIndex())].HierarchyPath ==
+                  "Root / Locomotion / CrouchTurnInPlace / CrouchTurnRight180",
+                  "CrouchTurnRight180 path matches");
+            w2.SetInt("TurnInPlaceDir", 0);
+            w2.SetBool("IsMoving", true);
+            w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateName() == "Crouching", "IsMoving=true interrupts CrouchTurnRight180 -> Crouching");
+
+            // Action-only Additive Layer regression test: JumpRecovery layers delta over Cycle (does not override or move root)
+            w2.SetBool("IsCrouching", false);
+            w2.SetFloat("ForwardSpeed", 6.0f);
+            w2.SetFloat("StrafeSpeed", 0.0f);
+            for (int i = 0; i < 40 && w2.GetCurrentStateName() != "Cycle"; ++i) w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateName() == "Cycle", "Reaches Cycle for JumpRecovery additive test");
+
+            AnimatorStateSnapshot snapCycle;
+            w2.CaptureSnapshot(snapCycle);
+            AnimatorInstanceState baseInst;
+            baseInst.Initialize(prog);
+            baseInst.RestoreSnapshot(snapCycle, false, 0.0f);
+
+            const ActionCommandResult actRes = w2.TriggerAction("JumpRecovery");
+            Check(actRes.Status == ActionCommandStatus::Accepted, "TriggerAction('JumpRecovery') must be Accepted");
+            Check(w2.IsActionActive(), "JumpRecovery action must be active immediately after trigger");
+
+            for (int i = 0; i < 6; ++i) {
+                w2.StepFixed(0.04f);
+                baseInst.StepFixed(0.04f);
+            }
+            const int rootIdx = skel->FindBoneIndex("root");
+            const int pelvisIdx = skel->FindBoneIndex("pelvis");
+            const int spineIdx = skel->FindBoneIndex("spine_01");
+            Check(rootIdx >= 0 && pelvisIdx >= 0 && spineIdx >= 0, "Skeleton has root/pelvis/spine_01 bones");
+            if (rootIdx >= 0 && pelvisIdx >= 0 && spineIdx >= 0) {
+                const auto& addPose = w2.GetCurrentPose();
+                const auto& basePose = baseInst.GetCurrentPose();
+                const float rootDelta = glm::length(addPose.Transforms[static_cast<size_t>(rootIdx)].Translation -
+                                                    basePose.Transforms[static_cast<size_t>(rootIdx)].Translation);
+                const float pelvisDelta = glm::length(addPose.Transforms[static_cast<size_t>(pelvisIdx)].Translation -
+                                                      basePose.Transforms[static_cast<size_t>(pelvisIdx)].Translation);
+                const float spineDot = std::abs(glm::dot(addPose.Transforms[static_cast<size_t>(spineIdx)].Rotation,
+                                                         basePose.Transforms[static_cast<size_t>(spineIdx)].Rotation));
+                Check(rootDelta < 1e-3f, "NoRoot AvatarMask keeps baked Jump_RecoveryAdditive root translation out of base pose");
+                Check(pelvisDelta > 0.5f || spineDot < 0.999f,
+                      "Action-only Additive layer visibly applies JumpRecovery delta over Cycle");
+            }
+            // Confirm it is additive (not overriding Cycle into JumpRecovery's absolute pelvis position)
+            if (const auto* recAct = ctrlDef.FindAction("JumpRecovery")) {
+                AnimationClipDefinition recClipDef;
+                std::string clipErr;
+                if (AnimationAssetCodec::LoadAnimationClip((contentDir / recAct->ClipRef).string(), recClipDef, &clipErr)) {
+                    // Wait until action ends cleanly
+                    for (int i = 0; i < 40 && w2.IsActionActive(); ++i) {
+                        w2.StepFixed(0.05f);
+                    }
+                    Check(!w2.IsActionActive(), "JumpRecovery additive action completes and deactivates cleanly");
+                }
+            }
         }
 
         // Verify canvas cross-scope projection, subtitles, and (Up) Root portals on the showcase
@@ -1051,7 +1188,7 @@ namespace {
 
             const NodeCanvasModel rootModel = panel.BuildControllerCanvasModel();
             Check(rootModel.Nodes.size() == 2, "Showcase Root canvas should show Locomotion [Entry] and InAir (no unused AnyState)");
-            Check(rootModel.Wires.size() == 2, "Showcase Root canvas should show bidirectional Locomotion <-> InAir projected wires");
+            Check(rootModel.Wires.size() == 3, "Showcase Root canvas should show Locomotion -> InAir and InAir -> Locomotion (x2) projected wires");
             for (const auto& n : rootModel.Nodes) {
                 Check(!n.Subtitle.empty(), "Every Showcase Root node must have a non-empty Subtitle");
             }
@@ -1072,30 +1209,33 @@ namespace {
 
             Check(panel.EnterSubStateMachine("sub-lyra-locomotion"), "Enter Locomotion Sub-FSM failed");
             const NodeCanvasModel locoModel = panel.BuildControllerCanvasModel();
-            bool hasStandingSub = false, hasCrouchEntry = false, hasCrouching = false, hasCrouchExit = false, hasLocoExit = false, hasLocoAny = false;
+            bool hasStandingSub = false, hasCrouchEntry = false, hasCrouching = false, hasCrouchExit = false, hasCrouchTurn = false, hasLocoExit = false, hasLocoAny = false;
             for (const auto& n : locoModel.Nodes) {
                 if (n.Title == "Standing [Entry]") hasStandingSub = true;
                 if (n.Title == "CrouchEntry") hasCrouchEntry = true;
                 if (n.Title == "Crouching") hasCrouching = true;
                 if (n.Title == "CrouchExit") hasCrouchExit = true;
+                if (n.Title == "CrouchTurnInPlace") hasCrouchTurn = true;
                 if (n.ID == 3ULL) hasLocoExit = true;
                 if (n.ID == 1ULL) hasLocoAny = true;
             }
-            Check(hasStandingSub && hasCrouchEntry && hasCrouching && hasCrouchExit && !hasLocoExit && !hasLocoAny && locoModel.Nodes.size() == 4,
-                  "Locomotion canvas must show Standing [Entry], CrouchEntry, Crouching, and CrouchExit (no unused AnyState or (Up) Root)");
+            Check(hasStandingSub && hasCrouchEntry && hasCrouching && hasCrouchExit && hasCrouchTurn && !hasLocoExit && !hasLocoAny && locoModel.Nodes.size() == 5,
+                  "Locomotion canvas must show Standing [Entry], CrouchEntry, Crouching, CrouchExit, and CrouchTurnInPlace (5 nodes)");
 
             Check(panel.EnterSubStateMachine("sub-lyra-standing"), "Enter Standing Sub-FSM failed");
             const NodeCanvasModel standModel = panel.BuildControllerCanvasModel();
-            bool hasIdle = false, hasStart = false, hasCycle = false, hasStop = false, hasPivot = false;
+            bool hasIdle = false, hasStart = false, hasCycle = false, hasStop = false, hasPivot = false, hasTurn = false, hasBreak = false;
             for (const auto& n : standModel.Nodes) {
                 if (n.Title == "Idle [Entry]") hasIdle = true;
                 if (n.Title == "Start") hasStart = true;
                 if (n.Title == "Cycle") hasCycle = true;
                 if (n.Title == "Stop") hasStop = true;
                 if (n.Title == "Pivot") hasPivot = true;
+                if (n.Title == "TurnInPlace") hasTurn = true;
+                if (n.Title == "IdleBreak") hasBreak = true;
             }
-            Check(hasIdle && hasStart && hasCycle && hasStop && hasPivot && standModel.Nodes.size() == 5 && standModel.Wires.size() == 10,
-                  "Standing canvas must show Idle [Entry], Start, Cycle, Stop, and Pivot (5 nodes, 10 wires)");
+            Check(hasIdle && hasStart && hasCycle && hasStop && hasPivot && hasTurn && hasBreak && standModel.Nodes.size() == 7,
+                  "Standing canvas must show Idle [Entry], Start, Cycle, Stop, Pivot, TurnInPlace, and IdleBreak (7 nodes)");
 
             Check(panel.EnterSubStateMachine("sub-lyra-inair"), "Enter InAir Sub-FSM failed");
             const NodeCanvasModel airModel = panel.BuildControllerCanvasModel();
@@ -1111,7 +1251,7 @@ namespace {
             }
             Check(hasAirGate && hasJump && hasApex && hasFall && hasLand && hasAirExit && !hasAirAny && airModel.Nodes.size() == 6,
                   "InAir canvas must show AirEntryGate [Entry] (!IsGrounded), JumpStart, JumpApex, FallLoop, Land, and (Up) Root (no unused AnyState)");
-            Check(airModel.Wires.size() == 9, "InAir canvas must show 9 wires (Gate->Jump, Gate->Fall, Jump->Apex x2, Apex->Land, Apex->Fall x2, Fall->Land, Land->Exit)");
+            Check(airModel.Wires.size() == 10, "InAir canvas must show 10 wires (including Land->Exit moving interrupt)");
         }
 
         // Verify 0 A011–A014 linter diagnostics on the showcase

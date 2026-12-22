@@ -4,6 +4,7 @@
 #include <Kite/ScriptRegistry.hpp>
 #include <Kite/ScriptField.hpp>
 
+#include <cstdint>
 #include <glm/glm.hpp>
 
 class LyraControlScript : public Kite::ScriptableEntity {
@@ -37,4 +38,24 @@ private:
     glm::vec3 m_PrevPosition{ 0.0f };
     bool m_HasPrevPosition = false;
     bool m_WasMoving = false;
+
+    // Wave 2: Turn-in-Place (root bone bakes +/-90 or +/-180 deg rotation inside the clip)
+    int32_t m_TurnInPlaceDir = 0;
+    float m_TurnPulseTimer = 0.0f;
+    float m_TurnInPlaceTimer = 0.0f;
+    float m_TurnStartYaw = 0.0f;
+    float m_TurnTargetYaw = 0.0f;
+    bool m_TurnActive = false;
+    bool m_TurnStateEntered = false;
+    float m_LastCameraYawDeg = 0.0f;
+
+    // Wave 2: Idle breaks (Fidget / Scan alternating after standing idle)
+    float m_IdleTimer = 0.0f;
+    float m_IdleBreakPulseTimer = 0.0f;
+    int32_t m_NextIdleBreak = 1;
+    int32_t m_ActiveIdleBreak = 0;
+
+    // Wave 2: Jump recovery additive action on landing
+    bool m_WasGrounded = true;
+    float m_AirTime = 0.0f;
 };

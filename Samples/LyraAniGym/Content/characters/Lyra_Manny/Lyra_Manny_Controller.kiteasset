@@ -100,6 +100,20 @@ AnimatorController {
         default: 0
     }
 
+    Parameter {
+        id: "anim-lyra-param-turn-dir"
+        name: "TurnInPlaceDir"
+        type: "Int"
+        default: 0
+    }
+
+    Parameter {
+        id: "anim-lyra-param-idle-break"
+        name: "IdleBreakIndex"
+        type: "Int"
+        default: 0
+    }
+
     SubStateMachine {
         id: "sub-lyra-locomotion"
         name: "Locomotion"
@@ -113,6 +127,30 @@ AnimatorController {
         entryStateId: "anim-lyra-state-idle"
         parentSubMachineId: "sub-lyra-locomotion"
         graphPosition: [80, 140]
+    }
+
+    SubStateMachine {
+        id: "sub-lyra-turn-in-place"
+        name: "TurnInPlace"
+        entryStateId: "conduit-lyra-turn-gate"
+        parentSubMachineId: "sub-lyra-standing"
+        graphPosition: [40, 340]
+    }
+
+    SubStateMachine {
+        id: "sub-lyra-idle-break"
+        name: "IdleBreak"
+        entryStateId: "conduit-lyra-idle-break-gate"
+        parentSubMachineId: "sub-lyra-standing"
+        graphPosition: [40, -20]
+    }
+
+    SubStateMachine {
+        id: "sub-lyra-crouch-turn"
+        name: "CrouchTurnInPlace"
+        entryStateId: "conduit-lyra-crouch-turn-gate"
+        parentSubMachineId: "sub-lyra-locomotion"
+        graphPosition: [760, 320]
     }
 
     SubStateMachine {
@@ -500,6 +538,164 @@ AnimatorController {
     }
 
     Conduit {
+        id: "conduit-lyra-turn-gate"
+        name: "TurnEntryGate"
+        parentSubMachineId: "sub-lyra-turn-in-place"
+        graphPosition: [40, 180]
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "NotEqual"
+                operandType: "Int"
+                operand: 0
+            }
+        }
+    }
+
+    State {
+        id: "anim-lyra-state-turn-l90"
+        name: "TurnLeft90"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_TurnLeft_90_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-turn-in-place"
+        graphPosition: [360, 20]
+    }
+
+    State {
+        id: "anim-lyra-state-turn-r90"
+        name: "TurnRight90"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_TurnRight_90_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-turn-in-place"
+        graphPosition: [360, 120]
+    }
+
+    State {
+        id: "anim-lyra-state-turn-l180"
+        name: "TurnLeft180"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_TurnLeft_180_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-turn-in-place"
+        graphPosition: [360, 220]
+    }
+
+    State {
+        id: "anim-lyra-state-turn-r180"
+        name: "TurnRight180"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_TurnRight_180_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-turn-in-place"
+        graphPosition: [360, 320]
+    }
+
+    Conduit {
+        id: "conduit-lyra-idle-break-gate"
+        name: "IdleBreakGate"
+        parentSubMachineId: "sub-lyra-idle-break"
+        graphPosition: [40, 120]
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-idle-break"
+                operator: "Greater"
+                operandType: "Int"
+                operand: 0
+            }
+        }
+    }
+
+    State {
+        id: "anim-lyra-state-idle-fidget"
+        name: "IdleBreakFidget"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_IdleBreak_Fidget_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-idle-break"
+        graphPosition: [360, 60]
+    }
+
+    State {
+        id: "anim-lyra-state-idle-scan"
+        name: "IdleBreakScan"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_IdleBreak_Scan_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-idle-break"
+        graphPosition: [360, 180]
+    }
+
+    Conduit {
+        id: "conduit-lyra-crouch-turn-gate"
+        name: "CrouchTurnGate"
+        parentSubMachineId: "sub-lyra-crouch-turn"
+        graphPosition: [40, 180]
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "NotEqual"
+                operandType: "Int"
+                operand: 0
+            }
+        }
+    }
+
+    State {
+        id: "anim-lyra-state-crouch-turn-l90"
+        name: "CrouchTurnLeft90"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Crouch_TurnLeft_90_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-crouch-turn"
+        graphPosition: [360, 20]
+    }
+
+    State {
+        id: "anim-lyra-state-crouch-turn-r90"
+        name: "CrouchTurnRight90"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Crouch_TurnRight_90_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-crouch-turn"
+        graphPosition: [360, 120]
+    }
+
+    State {
+        id: "anim-lyra-state-crouch-turn-l180"
+        name: "CrouchTurnLeft180"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Crouch_TurnLeft_180_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-crouch-turn"
+        graphPosition: [360, 220]
+    }
+
+    State {
+        id: "anim-lyra-state-crouch-turn-r180"
+        name: "CrouchTurnRight180"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Crouch_TurnRight_180_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-crouch-turn"
+        graphPosition: [360, 320]
+    }
+
+    Conduit {
         id: "conduit-lyra-air-gate"
         name: "AirEntryGate"
         parentSubMachineId: "sub-lyra-inair"
@@ -565,12 +761,304 @@ AnimatorController {
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
-        priority: 0
+        priority: 2
 
         ConditionGroup {
             Condition {
                 parameter: "anim-lyra-param-moving"
                 operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-idle-to-turn"
+        fromState: "anim-lyra-state-idle"
+        toState: "sub-lyra-turn-in-place"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "NotEqual"
+                operandType: "Int"
+                operand: 0
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-idle-to-idle-break"
+        fromState: "anim-lyra-state-idle"
+        toState: "sub-lyra-idle-break"
+        crossfadeSeconds: 0.22
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-idle-break"
+                operator: "Greater"
+                operandType: "Int"
+                operand: 0
+            }
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsFalse"
+            }
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "Equal"
+                operandType: "Int"
+                operand: 0
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-turn-gate-to-l90"
+        fromState: "conduit-lyra-turn-gate"
+        toState: "anim-lyra-state-turn-l90"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "Equal"
+                operandType: "Int"
+                operand: -1
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-turn-gate-to-r90"
+        fromState: "conduit-lyra-turn-gate"
+        toState: "anim-lyra-state-turn-r90"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "Equal"
+                operandType: "Int"
+                operand: 1
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-turn-gate-to-l180"
+        fromState: "conduit-lyra-turn-gate"
+        toState: "anim-lyra-state-turn-l180"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "Equal"
+                operandType: "Int"
+                operand: -2
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-turn-gate-to-r180"
+        fromState: "conduit-lyra-turn-gate"
+        toState: "anim-lyra-state-turn-r180"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "Equal"
+                operandType: "Int"
+                operand: 2
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-turn-l90-to-idle"
+        fromState: "anim-lyra-state-turn-l90"
+        toState: "anim-lyra-state-idle"
+        crossfadeSeconds: 0
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.98
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-turn-r90-to-idle"
+        fromState: "anim-lyra-state-turn-r90"
+        toState: "anim-lyra-state-idle"
+        crossfadeSeconds: 0
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.98
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-turn-l180-to-idle"
+        fromState: "anim-lyra-state-turn-l180"
+        toState: "anim-lyra-state-idle"
+        crossfadeSeconds: 0
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.98
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-turn-r180-to-idle"
+        fromState: "anim-lyra-state-turn-r180"
+        toState: "anim-lyra-state-idle"
+        crossfadeSeconds: 0
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.98
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-turn-to-start"
+        fromState: "sub-lyra-turn-in-place"
+        toState: "anim-lyra-state-start"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-idle-break-gate-to-fidget"
+        fromState: "conduit-lyra-idle-break-gate"
+        toState: "anim-lyra-state-idle-fidget"
+        crossfadeSeconds: 0.22
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-idle-break"
+                operator: "Equal"
+                operandType: "Int"
+                operand: 1
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-idle-break-gate-to-scan"
+        fromState: "conduit-lyra-idle-break-gate"
+        toState: "anim-lyra-state-idle-scan"
+        crossfadeSeconds: 0.22
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-idle-break"
+                operator: "Equal"
+                operandType: "Int"
+                operand: 2
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-idle-fidget-to-idle"
+        fromState: "anim-lyra-state-idle-fidget"
+        toState: "anim-lyra-state-idle"
+        crossfadeSeconds: 0.25
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.90
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-idle-scan-to-idle"
+        fromState: "anim-lyra-state-idle-scan"
+        toState: "anim-lyra-state-idle"
+        crossfadeSeconds: 0.25
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.90
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-idle-break-to-start"
+        fromState: "sub-lyra-idle-break"
+        toState: "anim-lyra-state-start"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-idle-break-to-turn"
+        fromState: "sub-lyra-idle-break"
+        toState: "sub-lyra-turn-in-place"
+        crossfadeSeconds: 0.16
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "NotEqual"
+                operandType: "Int"
+                operand: 0
             }
         }
     }
@@ -873,6 +1361,216 @@ AnimatorController {
     }
 
     Transition {
+        id: "tr-crouching-to-crouch-turn"
+        fromState: "anim-lyra-state-crouching"
+        toState: "sub-lyra-crouch-turn"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsFalse"
+            }
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "NotEqual"
+                operandType: "Int"
+                operand: 0
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-turn-gate-to-l90"
+        fromState: "conduit-lyra-crouch-turn-gate"
+        toState: "anim-lyra-state-crouch-turn-l90"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "Equal"
+                operandType: "Int"
+                operand: -1
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-turn-gate-to-r90"
+        fromState: "conduit-lyra-crouch-turn-gate"
+        toState: "anim-lyra-state-crouch-turn-r90"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "Equal"
+                operandType: "Int"
+                operand: 1
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-turn-gate-to-l180"
+        fromState: "conduit-lyra-crouch-turn-gate"
+        toState: "anim-lyra-state-crouch-turn-l180"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "Equal"
+                operandType: "Int"
+                operand: -2
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-turn-gate-to-r180"
+        fromState: "conduit-lyra-crouch-turn-gate"
+        toState: "anim-lyra-state-crouch-turn-r180"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "Equal"
+                operandType: "Int"
+                operand: 2
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-turn-l90-to-crouching"
+        fromState: "anim-lyra-state-crouch-turn-l90"
+        toState: "anim-lyra-state-crouching"
+        crossfadeSeconds: 0
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.98
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-crouch-turn-r90-to-crouching"
+        fromState: "anim-lyra-state-crouch-turn-r90"
+        toState: "anim-lyra-state-crouching"
+        crossfadeSeconds: 0
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.98
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-crouch-turn-l180-to-crouching"
+        fromState: "anim-lyra-state-crouch-turn-l180"
+        toState: "anim-lyra-state-crouching"
+        crossfadeSeconds: 0
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.98
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-crouch-turn-r180-to-crouching"
+        fromState: "anim-lyra-state-crouch-turn-r180"
+        toState: "anim-lyra-state-crouching"
+        crossfadeSeconds: 0
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.98
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-crouch-turn-to-crouching-move"
+        fromState: "sub-lyra-crouch-turn"
+        toState: "anim-lyra-state-crouching"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-turn-to-crouch-exit"
+        fromState: "sub-lyra-crouch-turn"
+        toState: "anim-lyra-state-crouch-exit"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-crouch"
+                operator: "IsFalse"
+            }
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsFalse"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-turn-to-standing-move"
+        fromState: "sub-lyra-crouch-turn"
+        toState: "sub-lyra-standing"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 3
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-crouch"
+                operator: "IsFalse"
+            }
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
         id: "tr-crouch-exit-to-standing-exit"
         fromState: "anim-lyra-state-crouch-exit"
         toState: "sub-lyra-standing"
@@ -1091,6 +1789,62 @@ AnimatorController {
                 operator: "IsTrue"
             }
         }
+    }
+
+    Transition {
+        id: "tr-land-to-locomotion-move"
+        fromState: "anim-lyra-state-land"
+        toState: "sub-lyra-locomotion"
+        crossfadeSeconds: 0.10
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-grounded"
+                operator: "IsTrue"
+            }
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    AvatarMask {
+        id: "mask-lyra-no-root"
+        name: "NoRoot"
+        defaultIncluded: true
+
+        MaskBone {
+            bone: "root"
+            weight: 0
+        }
+    }
+
+    Layer {
+        id: "layer-lyra-jump-recovery"
+        name: "JumpRecoveryAdditive"
+        mode: "Additive"
+        defaultWeight: 1
+        maskId: "mask-lyra-no-root"
+        referencePoseClipRef: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+    }
+
+    Action {
+        id: "action-lyra-jump-recovery"
+        name: "JumpRecovery"
+        clipRef: "characters/Lyra_Manny/clips/MM_Unarmed_Jump_RecoveryAdditive_Unreal_Take.kiteasset"
+        layerId: "layer-lyra-jump-recovery"
+        priority: 10
+        fadeInSeconds: 0.04
+        fadeOutSeconds: 0.18
+        speedMultiplier: 1
+        emitGameplayEvents: false
     }
 
     PoseGraphNode {

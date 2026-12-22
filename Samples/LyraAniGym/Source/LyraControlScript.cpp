@@ -40,6 +40,23 @@ void LyraControlScript::OnCreate() {
     m_HasPrevPosition = false;
     m_WasMoving = false;
 
+    m_TurnInPlaceDir = 0;
+    m_TurnPulseTimer = 0.0f;
+    m_TurnInPlaceTimer = 0.0f;
+    m_TurnStartYaw = 0.0f;
+    m_TurnTargetYaw = 0.0f;
+    m_TurnActive = false;
+    m_TurnStateEntered = false;
+    m_LastCameraYawDeg = 0.0f;
+
+    m_IdleTimer = 0.0f;
+    m_IdleBreakPulseTimer = 0.0f;
+    m_NextIdleBreak = 1;
+    m_ActiveIdleBreak = 0;
+
+    m_WasGrounded = true;
+    m_AirTime = 0.0f;
+
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
         ccc.WalkSpeed = WalkSpeed;
@@ -66,6 +83,8 @@ void LyraControlScript::OnCreate() {
         anim.SetBool("IsMoving", false);
         anim.SetBool("IsPivoting", false);
         anim.SetBool("IsCrouching", false);
+        anim.SetInt("TurnInPlaceDir", 0);
+        anim.SetInt("IdleBreakIndex", 0);
     }
 
     KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, P showcase, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), O/-/=/0 speed");
@@ -236,37 +255,137 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     // Compute world-space wish direction once (shared by facing and BlendSpace2D)
     const glm::vec3 wishWorld = camRight * moveAxis.x + (-camViewForward) * moveAxis.y;
     const float wishLen = glm::length(wishWorld);
+    const bool isMoving = (wishLen > 0.05f);
 
-    // Facing rotation: Strafe Lock faces camera forward; Orient-to-Move faces movement direction
+    // Detect camera yaw activity for idle breaks
+    const bool cameraMoved = std::abs(pawn.ControlEulerDeg.y - m_LastCameraYawDeg) > 0.1f;
+    m_LastCameraYawDeg = pawn.ControlEulerDeg.y;
+
+    // Facing rotation:
+    // - StrafeMode while stationary & grounded uses UE5 Lyra Turn-in-Place clips (which bake +/-90 or +/-180 deg
+    //   into the root bone, then hold that angle until exitPhase 0.98). We hold tc.Rotation fixed while a Turn clip
+    //   plays so there is zero double-rotation, then snap tc.Rotation by the exact +/-90 or +/-180 step on the exact
+    //   frame the FSM cuts (crossfadeSeconds = 0) back to Idle or Crouching.
+    // - StrafeMode while moving faces camera forward (banking +/-45 deg on diagonals).
+    // - Orient-to-Move faces movement direction.
+    auto isTurnStateName = [](const std::string& name) -> bool {
+        return name == "TurnLeft90" || name == "TurnRight90" ||
+               name == "TurnLeft180" || name == "TurnRight180" ||
+               name == "CrouchTurnLeft90" || name == "CrouchTurnRight90" ||
+               name == "CrouchTurnLeft180" || name == "CrouchTurnRight180";
+    };
+
+    const std::string activeAnimState = (HasComponent<Kite::AnimatorComponent>() && GetComponent<Kite::AnimatorComponent>().AnimatorInstance)
+        ? GetComponent<Kite::AnimatorComponent>().AnimatorInstance->GetCurrentStateName()
+        : std::string();
+    const bool inTurnAnimState = isTurnStateName(activeAnimState);
+    if (inTurnAnimState) {
+        m_TurnStateEntered = true;
+    }
+
+    m_TurnPulseTimer = std::max(0.0f, m_TurnPulseTimer - dt);
+    m_TurnInPlaceTimer = std::max(0.0f, m_TurnInPlaceTimer - dt);
+
+    bool holdRotationForTurn = false;
+    bool snappedTurnExit = false;
     glm::vec3 targetFaceDir = m_DesiredFaceDir;
-    if (StrafeMode) {
-        targetFaceDir = camViewForward;
-        if (wishLen > 0.05f) {
-            const glm::vec3 wishDir = wishWorld / wishLen;
-            const float wishFwd = glm::dot(wishDir, camViewForward);
-            const float wishRight = glm::dot(wishDir, camRight);
-            // Lyra cardinal locomotion clips have incompatible stride counts/phases and pelvis yaw
-            // for 50/50 2D blending (e.g. Walk_Bwd 3 cycles vs Walk_Left 2 cycles, Walk_Fwd vs Walk_Right).
-            // For all four diagonals (W+A, W+D, S+A, S+D), bank facing +/-45 deg into the travel axis
-            // so the legs drive pure Fwd or pure Bwd with zero beat-frequency cancellation.
-            if (std::abs(wishRight) > 0.15f) {
-                if (wishFwd > 0.15f) {
-                    targetFaceDir = wishDir;   // W+A / W+D: bank +/-45 deg forward, play clean Fwd
-                } else if (wishFwd < -0.15f) {
-                    targetFaceDir = -wishDir;  // S+A / S+D: back +/-45 deg toward travel, play clean Bwd
+
+    if (m_TurnActive && !inTurnAnimState && m_TurnPulseTimer <= 0.0f) {
+        if (m_TurnStateEntered && (activeAnimState == "Idle" || activeAnimState == "Crouching")) {
+            // Exact completion cut (crossfadeSeconds = 0): snap transform yaw to match clip's baked root rotation.
+            const float faceYaw = m_TurnTargetYaw - glm::radians(MeshForwardYawOffsetDeg);
+            m_DesiredFaceDir = glm::vec3(std::sin(faceYaw), 0.0f, std::cos(faceYaw));
+            tc.Rotation = glm::normalize(glm::angleAxis(m_TurnTargetYaw, glm::vec3(0.0f, 1.0f, 0.0f)));
+            snappedTurnExit = true;
+        }
+        m_TurnActive = false;
+        m_TurnStateEntered = false;
+        m_TurnInPlaceDir = 0;
+        m_TurnInPlaceTimer = 0.0f;
+    }
+
+    if (StrafeMode && !isMoving && ccc.IsGrounded && !AutoShowcase) {
+        holdRotationForTurn = true;
+        const bool canStartTurn = activeAnimState == "Idle" || activeAnimState == "Crouching" ||
+                                  activeAnimState == "IdleBreakFidget" || activeAnimState == "IdleBreakScan";
+        if (!m_TurnActive && m_TurnPulseTimer <= 0.0f && canStartTurn) {
+            const float dotVal = std::clamp(glm::dot(m_DesiredFaceDir, camViewForward), -1.0f, 1.0f);
+            // Right-handed Y-up crossY = a.z * b.x - a.x * b.z: positive means camera is CCW (Left) of character.
+            const float crossY = m_DesiredFaceDir.z * camViewForward.x - m_DesiredFaceDir.x * camViewForward.z;
+            const float yawDeltaDeg = glm::degrees(std::atan2(crossY, dotVal));
+            if (std::abs(yawDeltaDeg) >= 50.0f) {
+                float stepDeg = 0.0f;
+                if (std::abs(yawDeltaDeg) >= 135.0f) {
+                    m_TurnInPlaceDir = (yawDeltaDeg > 0.0f) ? -2 : 2;
+                    stepDeg = (yawDeltaDeg > 0.0f) ? 180.0f : -180.0f;
+                    m_TurnInPlaceTimer = activeCrouch ? 2.40f : 2.40f;
+                } else {
+                    m_TurnInPlaceDir = (yawDeltaDeg > 0.0f) ? -1 : 1;
+                    stepDeg = (yawDeltaDeg > 0.0f) ? 90.0f : -90.0f;
+                    m_TurnInPlaceTimer = activeCrouch ? 2.45f : 1.80f;
                 }
+                m_TurnPulseTimer = 0.14f;
+                m_TurnStartYaw = std::atan2(m_DesiredFaceDir.x, m_DesiredFaceDir.z) + glm::radians(MeshForwardYawOffsetDeg);
+                m_TurnTargetYaw = m_TurnStartYaw + glm::radians(stepDeg);
+                m_TurnActive = true;
+                m_TurnStateEntered = false;
             }
         }
-    } else if (wishLen > 0.05f) {
-        targetFaceDir = wishWorld / wishLen;
+        targetFaceDir = m_DesiredFaceDir;
+    } else {
+        m_TurnActive = false;
+        m_TurnStateEntered = false;
+        m_TurnInPlaceDir = 0;
+        m_TurnPulseTimer = 0.0f;
+        m_TurnInPlaceTimer = 0.0f;
+        if (StrafeMode) {
+            targetFaceDir = camViewForward;
+            if (isMoving) {
+                const glm::vec3 wishDir = wishWorld / wishLen;
+                const float wishFwd = glm::dot(wishDir, camViewForward);
+                const float wishRight = glm::dot(wishDir, camRight);
+                // Lyra cardinal locomotion clips have incompatible stride counts/phases and pelvis yaw
+                // for 50/50 2D blending (e.g. Walk_Bwd 3 cycles vs Walk_Left 2 cycles, Walk_Fwd vs Walk_Right).
+                // For all four diagonals (W+A, W+D, S+A, S+D), bank facing +/-45 deg into the travel axis
+                // so the legs drive pure Fwd or pure Bwd with zero beat-frequency cancellation.
+                if (std::abs(wishRight) > 0.15f) {
+                    if (wishFwd > 0.15f) {
+                        targetFaceDir = wishDir;   // W+A / W+D: bank +/-45 deg forward, play clean Fwd
+                    } else if (wishFwd < -0.15f) {
+                        targetFaceDir = -wishDir;  // S+A / S+D: back +/-45 deg toward travel, play clean Bwd
+                    }
+                }
+            }
+        } else if (isMoving) {
+            targetFaceDir = wishWorld / wishLen;
+        }
     }
+
     glm::quat targetRot = tc.Rotation;
     if (glm::length(targetFaceDir) > 1e-4f) {
         m_DesiredFaceDir = glm::normalize(targetFaceDir);
         const float targetYaw = std::atan2(m_DesiredFaceDir.x, m_DesiredFaceDir.z) + glm::radians(MeshForwardYawOffsetDeg);
         targetRot = glm::angleAxis(targetYaw, glm::vec3(0.0f, 1.0f, 0.0f));
-        const float alpha = 1.0f - std::exp(-TurnSpeed * dt);
-        tc.Rotation = glm::normalize(glm::slerp(tc.Rotation, targetRot, std::clamp(alpha, 0.0f, 1.0f)));
+        if (!holdRotationForTurn && !snappedTurnExit) {
+            const float alpha = 1.0f - std::exp(-TurnSpeed * dt);
+            tc.Rotation = glm::normalize(glm::slerp(tc.Rotation, targetRot, std::clamp(alpha, 0.0f, 1.0f)));
+        }
+    }
+
+    // Idle breaks (alternate Fidget / Scan after standing still without camera movement)
+    m_IdleBreakPulseTimer = std::max(0.0f, m_IdleBreakPulseTimer - dt);
+    if (!isMoving && !activeCrouch && ccc.IsGrounded && !m_TurnActive && m_TurnPulseTimer <= 0.0f && !AutoShowcase && !cameraMoved) {
+        m_IdleTimer += dt;
+        if (m_IdleTimer >= 5.5f) {
+            m_ActiveIdleBreak = m_NextIdleBreak;
+            m_NextIdleBreak = (m_NextIdleBreak == 1) ? 2 : 1;
+            m_IdleBreakPulseTimer = 0.16f;
+            m_IdleTimer = -4.0f;
+        }
+    } else {
+        m_IdleTimer = 0.0f;
+        m_IdleBreakPulseTimer = 0.0f;
+        m_ActiveIdleBreak = 0;
     }
 
     // Project movement into target character local basis (+Z forward, -X right in right-handed Y-up)
@@ -274,6 +393,17 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         anim.Playing = !m_AnimPaused;
         anim.PlaybackSpeed = m_PlaybackSpeed;
+
+        // Trigger additive JumpRecovery compression on touchdown so it layers cleanly even while running
+        if (!ccc.IsGrounded) {
+            m_AirTime += dt;
+        } else {
+            if (!m_WasGrounded && m_AirTime > 0.15f) {
+                anim.PlayAction("JumpRecovery");
+            }
+            m_AirTime = 0.0f;
+        }
+        m_WasGrounded = ccc.IsGrounded;
 
         const glm::quat targetBasisRot = glm::angleAxis(glm::radians(-MeshForwardYawOffsetDeg), glm::vec3(0.0f, 1.0f, 0.0f)) * targetRot;
         const glm::vec3 charForward = targetBasisRot * glm::vec3(0.0f, 0.0f, 1.0f);
@@ -283,9 +413,8 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         const float targetSpeed = activeCrouch ? CrouchSpeed : (pawn.SprintHeld ? JogSpeed : WalkSpeed);
         const float minBlendRadius = activeCrouch ? CrouchSpeed : WalkSpeed;
         const float maxBlendRadius = activeCrouch ? CrouchSpeed : JogSpeed;
-        const glm::vec3 animVel = (wishLen > 0.05f) ? (wishWorld * targetSpeed) : horizVel;
+        const glm::vec3 animVel = isMoving ? (wishWorld * targetSpeed) : horizVel;
 
-        const bool isMoving = (wishLen > 0.05f);
         const float horizSpeed = glm::length(horizVel);
         m_PivotTimer = std::max(0.0f, m_PivotTimer - dt);
         m_PivotCooldown = std::max(0.0f, m_PivotCooldown - dt);
@@ -354,6 +483,8 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetBool("IsMoving", isMoving);
         anim.SetBool("IsPivoting", m_PivotTimer > 0.0f);
         anim.SetBool("IsCrouching", activeCrouch);
+        anim.SetInt("TurnInPlaceDir", (m_TurnPulseTimer > 0.0f) ? m_TurnInPlaceDir : 0);
+        anim.SetInt("IdleBreakIndex", (m_IdleBreakPulseTimer > 0.0f) ? m_ActiveIdleBreak : 0);
     }
 }
 
