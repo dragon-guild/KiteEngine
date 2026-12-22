@@ -90,6 +90,74 @@ void LyraControlScript::OnCreate() {
     KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, P showcase, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), O/-/=/0 speed");
 }
 
+namespace {
+
+    bool IsTurnStateName(const std::string& name) {
+        return name == "TurnLeft90" || name == "TurnRight90" ||
+               name == "TurnLeft180" || name == "TurnRight180" ||
+               name == "CrouchTurnLeft90" || name == "CrouchTurnRight90" ||
+               name == "CrouchTurnLeft180" || name == "CrouchTurnRight180";
+    }
+
+} // namespace
+
+bool LyraControlScript::CompleteTurnSnapIfNeeded() {
+    if (!HasComponent<Kite::AnimatorComponent>() || !HasComponent<Kite::TransformComponent>()) {
+        return false;
+    }
+    auto& anim = GetComponent<Kite::AnimatorComponent>();
+    if (!anim.AnimatorInstance) {
+        return false;
+    }
+
+    const std::string activeAnimState = anim.AnimatorInstance->GetCurrentStateName();
+    const bool inTurnAnimState = IsTurnStateName(activeAnimState);
+    if (inTurnAnimState) {
+        m_TurnStateEntered = true;
+        return false;
+    }
+
+    if (m_TurnActive && m_TurnStateEntered) {
+        bool snapped = false;
+        if (activeAnimState == "Idle" || activeAnimState == "Crouching") {
+            auto& tc = GetComponent<Kite::TransformComponent>();
+            const float faceYaw = m_TurnTargetYaw - glm::radians(MeshForwardYawOffsetDeg);
+            m_DesiredFaceDir = glm::vec3(std::sin(faceYaw), 0.0f, std::cos(faceYaw));
+            tc.Rotation = glm::normalize(glm::angleAxis(m_TurnTargetYaw, glm::vec3(0.0f, 1.0f, 0.0f)));
+            if (HasComponent<Kite::CharacterControllerComponent>()) {
+                auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+                if (ccc.RuntimeController) {
+                    ccc.RuntimeController->SetRotation(tc.Rotation);
+                }
+            }
+            anim.CurrTickWorldTransform = tc.GetTransform();
+            // Flush transform history and pose history so presentation cuts atomically to (newYaw, Idle root=0)
+            // with zero 1-frame backwards flicker and zero TAA velocity smear.
+            NotifyTransformDiscontinuity();
+            snapped = true;
+        }
+        m_TurnActive = false;
+        m_TurnStateEntered = false;
+        m_TurnInPlaceDir = 0;
+        m_TurnPulseTimer = 0.0f;
+        m_TurnInPlaceTimer = 0.0f;
+        return snapped;
+    }
+
+    if (m_TurnActive && !m_TurnStateEntered && m_TurnPulseTimer <= 0.0f) {
+        m_TurnActive = false;
+        m_TurnInPlaceDir = 0;
+        m_TurnInPlaceTimer = 0.0f;
+    }
+    return false;
+}
+
+void LyraControlScript::OnLateUpdate(Kite::Timestep /*ts*/) {
+    // Run right after ExecuteAnimationVFXPhase and before world-transform update / rendering so
+    // Turn* -> Idle/Crouching snaps tc.Rotation on the exact same frame the root bone resets to 0.
+    CompleteTurnSnapIfNeeded();
+}
+
 void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     const float dt = std::max(0.0f, ts.GetSeconds());
     if (!HasComponent<Kite::CharacterControllerComponent>() || !HasComponent<Kite::TransformComponent>()) {
@@ -263,46 +331,22 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
 
     // Facing rotation:
     // - StrafeMode while stationary & grounded uses UE5 Lyra Turn-in-Place clips (which bake +/-90 or +/-180 deg
-    //   into the root bone, then hold that angle until exitPhase 0.98). We hold tc.Rotation fixed while a Turn clip
-    //   plays so there is zero double-rotation, then snap tc.Rotation by the exact +/-90 or +/-180 step on the exact
-    //   frame the FSM cuts (crossfadeSeconds = 0) back to Idle or Crouching.
+    //   into the root bone, then hold that angle until exitPhase 0.92). We hold tc.Rotation fixed while a Turn clip
+    //   plays so there is zero double-rotation, then snap tc.Rotation + NotifyTransformDiscontinuity() in
+    //   CompleteTurnSnapIfNeeded() (invoked in both OnLateUpdate and OnFixedUpdate) on the exact frame the FSM
+    //   cuts (crossfadeSeconds = 0) back to Idle or Crouching.
     // - StrafeMode while moving faces camera forward (banking +/-45 deg on diagonals).
     // - Orient-to-Move faces movement direction.
-    auto isTurnStateName = [](const std::string& name) -> bool {
-        return name == "TurnLeft90" || name == "TurnRight90" ||
-               name == "TurnLeft180" || name == "TurnRight180" ||
-               name == "CrouchTurnLeft90" || name == "CrouchTurnRight90" ||
-               name == "CrouchTurnLeft180" || name == "CrouchTurnRight180";
-    };
-
-    const std::string activeAnimState = (HasComponent<Kite::AnimatorComponent>() && GetComponent<Kite::AnimatorComponent>().AnimatorInstance)
-        ? GetComponent<Kite::AnimatorComponent>().AnimatorInstance->GetCurrentStateName()
-        : std::string();
-    const bool inTurnAnimState = isTurnStateName(activeAnimState);
-    if (inTurnAnimState) {
-        m_TurnStateEntered = true;
-    }
-
     m_TurnPulseTimer = std::max(0.0f, m_TurnPulseTimer - dt);
     m_TurnInPlaceTimer = std::max(0.0f, m_TurnInPlaceTimer - dt);
 
-    bool holdRotationForTurn = false;
-    bool snappedTurnExit = false;
-    glm::vec3 targetFaceDir = m_DesiredFaceDir;
+    const bool snappedTurnExit = CompleteTurnSnapIfNeeded();
+    const std::string activeAnimState = (HasComponent<Kite::AnimatorComponent>() && GetComponent<Kite::AnimatorComponent>().AnimatorInstance)
+        ? GetComponent<Kite::AnimatorComponent>().AnimatorInstance->GetCurrentStateName()
+        : std::string();
 
-    if (m_TurnActive && !inTurnAnimState && m_TurnPulseTimer <= 0.0f) {
-        if (m_TurnStateEntered && (activeAnimState == "Idle" || activeAnimState == "Crouching")) {
-            // Exact completion cut (crossfadeSeconds = 0): snap transform yaw to match clip's baked root rotation.
-            const float faceYaw = m_TurnTargetYaw - glm::radians(MeshForwardYawOffsetDeg);
-            m_DesiredFaceDir = glm::vec3(std::sin(faceYaw), 0.0f, std::cos(faceYaw));
-            tc.Rotation = glm::normalize(glm::angleAxis(m_TurnTargetYaw, glm::vec3(0.0f, 1.0f, 0.0f)));
-            snappedTurnExit = true;
-        }
-        m_TurnActive = false;
-        m_TurnStateEntered = false;
-        m_TurnInPlaceDir = 0;
-        m_TurnInPlaceTimer = 0.0f;
-    }
+    bool holdRotationForTurn = false;
+    glm::vec3 targetFaceDir = m_DesiredFaceDir;
 
     if (StrafeMode && !isMoving && ccc.IsGrounded && !AutoShowcase) {
         holdRotationForTurn = true;

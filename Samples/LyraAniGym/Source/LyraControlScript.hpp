@@ -24,8 +24,11 @@ public:
 
     void OnCreate() override;
     void OnFixedUpdate(Kite::Timestep ts) override;
+    void OnLateUpdate(Kite::Timestep ts) override;
 
 private:
+    bool CompleteTurnSnapIfNeeded();
+
     bool m_IsCrouching = false;
     bool m_FootIKUserEnabled = true;
     bool m_AnimPaused = false;

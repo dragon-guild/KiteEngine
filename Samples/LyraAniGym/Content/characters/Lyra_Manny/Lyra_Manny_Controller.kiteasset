@@ -908,7 +908,7 @@ AnimatorController {
         crossfadeSeconds: 0
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.98
+        exitPhase: 0.92
         priority: 0
     }
 
@@ -919,7 +919,7 @@ AnimatorController {
         crossfadeSeconds: 0
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.98
+        exitPhase: 0.92
         priority: 0
     }
 
@@ -930,7 +930,7 @@ AnimatorController {
         crossfadeSeconds: 0
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.98
+        exitPhase: 0.92
         priority: 0
     }
 
@@ -941,7 +941,7 @@ AnimatorController {
         crossfadeSeconds: 0
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.98
+        exitPhase: 0.92
         priority: 0
     }
 
@@ -1471,7 +1471,7 @@ AnimatorController {
         crossfadeSeconds: 0
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.98
+        exitPhase: 0.92
         priority: 0
     }
 
@@ -1482,7 +1482,7 @@ AnimatorController {
         crossfadeSeconds: 0
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.98
+        exitPhase: 0.92
         priority: 0
     }
 
@@ -1493,7 +1493,7 @@ AnimatorController {
         crossfadeSeconds: 0
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.98
+        exitPhase: 0.92
         priority: 0
     }
 
@@ -1504,7 +1504,7 @@ AnimatorController {
         crossfadeSeconds: 0
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.98
+        exitPhase: 0.92
         priority: 0
     }
 
