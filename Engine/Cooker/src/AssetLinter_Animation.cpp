@@ -685,7 +685,68 @@ void ValidateM38AnimationAssets(const CookSnapshot& snapshot,
             AnimatorControllerDefinition ctrlDef;
             std::string ctrlErr;
             if (!AnimationAssetCodec::LoadAnimatorController(PathToUtf8(file.AbsolutePath), ctrlDef, &ctrlErr)) {
-                continue;
+                // Parse raw DSL blocks when strict LoadAnimatorController rejects invalid topology
+                // so M59 linter rules A011–A014 still emit precise diagnostics instead of silently skipping.
+                const std::string rawText = FileSystem::ReadTextFile(file.AbsolutePath);
+                AssetDocument doc;
+                if (!AssetDSL::ParseSource(rawText, doc) || !doc.Root || doc.Kind != AssetKind::AnimatorController) {
+                    continue;
+                }
+                ctrlDef.Name = doc.Root->GetString("name", file.RelativePath);
+                ctrlDef.SkeletonRef = doc.Root->GetString("skeletonRef");
+                for (const auto& child : doc.Root->Children) {
+                    if (!child) continue;
+                    if (child->Type == "State") {
+                        StateDefinition s;
+                        s.Id = child->GetString("id");
+                        s.Name = child->GetString("name");
+                        s.ParentSubMachineId = child->GetString("parentSubMachineId");
+                        ctrlDef.States.push_back(std::move(s));
+                    } else if (child->Type == "StateAlias") {
+                        StateAliasDefinition a;
+                        a.Id = child->GetString("id");
+                        a.Name = child->GetString("name");
+                        a.GlobalAllStates = child->GetBool("globalAllStates", false);
+                        a.ParentSubMachineId = child->GetString("parentSubMachineId");
+                        for (const auto& mc : child->Children) {
+                            if (mc && mc->Type == "Member") a.MemberStateIds.push_back(mc->GetString("stateId"));
+                        }
+                        ctrlDef.StateAliases.push_back(std::move(a));
+                    } else if (child->Type == "Conduit") {
+                        ConduitDefinition c;
+                        c.Id = child->GetString("id");
+                        c.Name = child->GetString("name");
+                        c.ParentSubMachineId = child->GetString("parentSubMachineId");
+                        ctrlDef.Conduits.push_back(std::move(c));
+                    } else if (child->Type == "SubStateMachine") {
+                        SubStateMachineDefinition sub;
+                        sub.Id = child->GetString("id");
+                        sub.Name = child->GetString("name");
+                        sub.ParentSubMachineId = child->GetString("parentSubMachineId");
+                        sub.EntryStateId = child->GetString("entryStateId");
+                        ctrlDef.SubStateMachines.push_back(std::move(sub));
+                    } else if (child->Type == "Transition") {
+                        TransitionDefinition tr;
+                        tr.Id = child->GetString("id");
+                        tr.FromState = child->GetString("fromState");
+                        tr.ToState = child->GetString("toState");
+                        tr.IsAnyState = child->GetBool("isAnyState", false);
+                        ctrlDef.Transitions.push_back(std::move(tr));
+                    } else if (child->Type == "PoseGraphNode") {
+                        PoseGraphNodeDefinition pg;
+                        pg.Id = child->GetString("id");
+                        pg.Name = child->GetString("name");
+                        pg.NodeType = child->GetString("nodeType");
+                        ctrlDef.PoseGraphNodes.push_back(std::move(pg));
+                    } else if (child->Type == "PoseGraphLink") {
+                        PoseGraphLinkDefinition lk;
+                        lk.Id = child->GetString("id");
+                        lk.FromNodeId = child->GetString("fromNodeId");
+                        lk.ToNodeId = child->GetString("toNodeId");
+                        lk.InputPin = child->GetString("inputPin", "Input");
+                        ctrlDef.PoseGraphLinks.push_back(std::move(lk));
+                    }
+                }
             }
 
             std::unordered_set<std::string> declaredParams;
@@ -825,6 +886,193 @@ void ValidateM38AnimationAssets(const CookSnapshot& snapshot,
                             ") mixes markerless clips or diverging SyncMarker names",
                         prov
                     });
+                }
+            }
+
+            // M59 Animator Architecture rules A011–A014 (A009/A010 are reserved for M57 Control Rig).
+            std::unordered_set<std::string> regularStateIds;
+            std::unordered_set<std::string> subMachineIds;
+            std::unordered_set<std::string> conduitIds;
+            std::unordered_map<std::string, const SubStateMachineDefinition*> subById;
+            for (const auto& s : ctrlDef.States) regularStateIds.insert(s.Id);
+            for (const auto& sub : ctrlDef.SubStateMachines) {
+                subMachineIds.insert(sub.Id);
+                subById[sub.Id] = &sub;
+            }
+            for (const auto& c : ctrlDef.Conduits) conduitIds.insert(c.Id);
+
+            // A011: StateAlias empty member list (Warning) or dangling member reference (Error).
+            for (const auto& alias : ctrlDef.StateAliases) {
+                if (!alias.GlobalAllStates && alias.MemberStateIds.empty()) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Warning, "A011",
+                        file.RelativePath, "AnimatorController.StateAliases[" + alias.Name + "]", alias.Id,
+                        "StateAlias '" + alias.Name + "' is not GlobalAllStates and has no MemberStateIds",
+                        prov
+                    });
+                }
+                for (const auto& mid : alias.MemberStateIds) {
+                    if (!regularStateIds.contains(mid) && !subMachineIds.contains(mid)) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "A011",
+                            file.RelativePath, "AnimatorController.StateAliases[" + alias.Name + "].MemberStateIds", mid,
+                            "StateAlias '" + alias.Name + "' references missing state/sub-machine '" + mid + "'",
+                            prov
+                        });
+                    }
+                }
+            }
+
+            // A012: Conduit dead-end (Warning) or conduit-only cycle (Error).
+            std::unordered_map<std::string, std::vector<std::string>> conduitOut;
+            for (const auto& tr : ctrlDef.Transitions) {
+                if (!tr.IsAnyState && conduitIds.contains(tr.FromState)) {
+                    conduitOut[tr.FromState].push_back(tr.ToState);
+                }
+            }
+            for (const auto& c : ctrlDef.Conduits) {
+                auto it = conduitOut.find(c.Id);
+                if (it == conduitOut.end() || it->second.empty()) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Warning, "A012",
+                        file.RelativePath, "AnimatorController.Conduits[" + c.Name + "]", c.Id,
+                        "Conduit '" + c.Name + "' has no outgoing transitions (dead-end gate)",
+                        prov
+                    });
+                }
+            }
+            {
+                std::unordered_map<std::string, int> color; // 0=white, 1=gray, 2=black
+                std::unordered_set<std::string> reportedCycles;
+                auto dfsConduit = [&](auto&& self, const std::string& cid) -> void {
+                    color[cid] = 1;
+                    if (auto it = conduitOut.find(cid); it != conduitOut.end()) {
+                        for (const auto& nxt : it->second) {
+                            if (!conduitIds.contains(nxt)) continue;
+                            if (color[nxt] == 1) {
+                                if (reportedCycles.insert(nxt).second) {
+                                    outDiagnostics.push_back(CookGraphDiagnostic{
+                                        CookGraphDiagnosticSeverity::Error, "A012",
+                                        file.RelativePath, "AnimatorController.Conduits", nxt,
+                                        "Conduit cycle detected involving '" + nxt + "'",
+                                        prov
+                                    });
+                                }
+                            } else if (color[nxt] == 0) {
+                                self(self, nxt);
+                            }
+                        }
+                    }
+                    color[cid] = 2;
+                };
+                for (const auto& c : ctrlDef.Conduits) {
+                    if (color[c.Id] == 0) dfsConduit(dfsConduit, c.Id);
+                }
+            }
+
+            // A013: SubStateMachine missing/invalid EntryStateId, missing parent, or cyclic parent chain (Error).
+            for (const auto& sub : ctrlDef.SubStateMachines) {
+                if (sub.EntryStateId.empty() ||
+                    (!regularStateIds.contains(sub.EntryStateId) &&
+                     !subMachineIds.contains(sub.EntryStateId) &&
+                     !conduitIds.contains(sub.EntryStateId))) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Error, "A013",
+                        file.RelativePath, "AnimatorController.SubStateMachines[" + sub.Name + "].EntryStateId", sub.EntryStateId,
+                        "SubStateMachine '" + sub.Name + "' has missing or invalid EntryStateId",
+                        prov
+                    });
+                }
+                if (!sub.ParentSubMachineId.empty()) {
+                    if (!subById.contains(sub.ParentSubMachineId)) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "A013",
+                            file.RelativePath, "AnimatorController.SubStateMachines[" + sub.Name + "].ParentSubMachineId", sub.ParentSubMachineId,
+                            "SubStateMachine '" + sub.Name + "' references missing parent '" + sub.ParentSubMachineId + "'",
+                            prov
+                        });
+                    } else {
+                        std::unordered_set<std::string> visited;
+                        const SubStateMachineDefinition* cur = &sub;
+                        while (cur) {
+                            if (!visited.insert(cur->Id).second) {
+                                outDiagnostics.push_back(CookGraphDiagnostic{
+                                    CookGraphDiagnosticSeverity::Error, "A013",
+                                    file.RelativePath, "AnimatorController.SubStateMachines[" + sub.Name + "]", sub.Id,
+                                    "SubStateMachine hierarchy cycle involving '" + sub.Name + "'",
+                                    prov
+                                });
+                                break;
+                            }
+                            if (cur->ParentSubMachineId.empty()) break;
+                            auto pit = subById.find(cur->ParentSubMachineId);
+                            cur = (pit != subById.end()) ? pit->second : nullptr;
+                        }
+                    }
+                }
+            }
+
+            // A014: PoseGraph unknown link endpoint or DAG cycle (Error), disconnected OutputPose (Warning).
+            if (!ctrlDef.PoseGraphLinks.empty()) {
+                const size_t nCount = ctrlDef.PoseGraphNodes.size();
+                std::unordered_map<std::string, size_t> pgIdToIdx;
+                for (size_t i = 0; i < nCount; ++i) pgIdToIdx[ctrlDef.PoseGraphNodes[i].Id] = i;
+
+                std::vector<std::vector<size_t>> adj(nCount);
+                std::vector<uint32_t> inDeg(nCount, 0u);
+                bool linkEndpointErr = false;
+                for (const auto& lk : ctrlDef.PoseGraphLinks) {
+                    auto itF = pgIdToIdx.find(lk.FromNodeId);
+                    auto itT = pgIdToIdx.find(lk.ToNodeId);
+                    if (itF == pgIdToIdx.end() || itT == pgIdToIdx.end()) {
+                        linkEndpointErr = true;
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "A014",
+                            file.RelativePath, "AnimatorController.PoseGraphLinks", lk.Id,
+                            "PoseGraphLink '" + lk.Id + "' references unknown node ID",
+                            prov
+                        });
+                    } else {
+                        adj[itF->second].push_back(itT->second);
+                        ++inDeg[itT->second];
+                    }
+                }
+                if (!linkEndpointErr) {
+                    std::vector<size_t> q;
+                    for (size_t i = 0; i < nCount; ++i) {
+                        if (inDeg[i] == 0u) q.push_back(i);
+                    }
+                    for (size_t head = 0; head < q.size(); ++head) {
+                        const size_t u = q[head];
+                        for (size_t v : adj[u]) {
+                            if (--inDeg[v] == 0u) q.push_back(v);
+                        }
+                    }
+                    if (q.size() != nCount) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "A014",
+                            file.RelativePath, "AnimatorController.PoseGraphLinks", ctrlDef.Name,
+                            "PoseGraph DAG contains a cycle",
+                            prov
+                        });
+                    }
+                    for (size_t i = 0; i < nCount; ++i) {
+                        if (ctrlDef.PoseGraphNodes[i].NodeType == "OutputPose") {
+                            bool hasIncoming = false;
+                            for (const auto& lk : ctrlDef.PoseGraphLinks) {
+                                if (lk.ToNodeId == ctrlDef.PoseGraphNodes[i].Id) { hasIncoming = true; break; }
+                            }
+                            if (!hasIncoming) {
+                                outDiagnostics.push_back(CookGraphDiagnostic{
+                                    CookGraphDiagnosticSeverity::Warning, "A014",
+                                    file.RelativePath, "AnimatorController.PoseGraphNodes[" + ctrlDef.PoseGraphNodes[i].Name + "]",
+                                    ctrlDef.PoseGraphNodes[i].Id,
+                                    "OutputPose node '" + ctrlDef.PoseGraphNodes[i].Name + "' has no incoming pose link",
+                                    prov
+                                });
+                            }
+                        }
+                    }
                 }
             }
         }

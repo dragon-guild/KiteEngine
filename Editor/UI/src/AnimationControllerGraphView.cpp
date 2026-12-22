@@ -1680,6 +1680,18 @@ using namespace Kite::AnimationStudioInternal;
                                        EditorTheme::ToU32(EditorTheme::CompileCyan), 1.5f);
                 }
             }
+            if (!tel.ActiveHierarchyPath.empty()) {
+                ImGui::TextColored(EditorTheme::TextMuted, "%s", tel.ActiveHierarchyPath.c_str());
+                if (const StateDefinition* activeStDef = def.FindStateByName(tel.ActiveStateName)) {
+                    if (activeStDef->ParentSubMachineId != m_ActiveSubMachineId) {
+                        ImGui::SameLine();
+                        if (ImGui::SmallButton("Jump##LiveTraceJump")) {
+                            m_ControllerGraphSubMode = ControllerGraphSubMode::StateMachine;
+                            EnterSubStateMachine(activeStDef->ParentSubMachineId);
+                        }
+                    }
+                }
+            }
             ImGui::Spacing();
         } else {
             EditorWidgets::DrawEmptyState(EditorIconId::Controller, "No Compiled Controller", "Add states and compile to inspect live runtime telemetry.");

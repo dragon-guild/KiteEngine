@@ -567,6 +567,20 @@ using namespace Kite::AnimationStudioInternal;
                     matchedSpecific = true;
                 }
             }
+            auto flagIfMatch = [&](const AnimationId& id, const std::string& name) {
+                const bool hitId = (!id.empty() && diagMsg.find(id) != std::string::npos);
+                const bool hitName = (!name.empty() && diagMsg.find(name) != std::string::npos);
+                if (hitId || hitName) {
+                    if (std::find(m_ControllerErrorNodeIds.begin(), m_ControllerErrorNodeIds.end(), id) == m_ControllerErrorNodeIds.end()) {
+                        m_ControllerErrorNodeIds.push_back(id);
+                    }
+                    matchedSpecific = true;
+                }
+            };
+            for (const auto& a : def.StateAliases) flagIfMatch(a.Id, a.Name);
+            for (const auto& c : def.Conduits) flagIfMatch(c.Id, c.Name);
+            for (const auto& sub : def.SubStateMachines) flagIfMatch(sub.Id, sub.Name);
+            for (const auto& pg : def.PoseGraphNodes) flagIfMatch(pg.Id, pg.Name);
             if (!matchedSpecific && !def.States.empty()) {
                 const AnimationId& fallbackId = !def.EntryStateId.empty() ? def.EntryStateId : def.States.front().Id;
                 if (std::find(m_ControllerErrorNodeIds.begin(), m_ControllerErrorNodeIds.end(), fallbackId) == m_ControllerErrorNodeIds.end()) {

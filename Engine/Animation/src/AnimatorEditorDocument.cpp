@@ -575,7 +575,12 @@ namespace Kite {
 
     bool AnimatorEditorDocument::SetEntryState(const AnimationId& stateId) {
         auto mutator = [&](AnimatorControllerDefinition& def) {
-            if (!stateId.empty() && !def.FindState(stateId)) return false;
+            if (!stateId.empty() &&
+                !def.FindState(stateId) &&
+                !def.FindSubStateMachine(stateId) &&
+                !def.FindConduit(stateId)) {
+                return false;
+            }
             def.EntryStateId = stateId;
             return true;
         };

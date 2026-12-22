@@ -3519,7 +3519,7 @@ if(KITE_BUILD_EDITOR AND TARGET KiteEditorUI)
     add_executable(KiteM59AnimatorArchitectureTests
         src/Test_M59AnimatorArchitecture.cpp
     )
-    target_link_libraries(KiteM59AnimatorArchitectureTests PRIVATE Kite::Engine Kite::EditorUI)
+    target_link_libraries(KiteM59AnimatorArchitectureTests PRIVATE Kite::Engine Kite::EditorUI Kite::Cooker)
     if(KITE_BUILD_SHARED_ENGINE)
         kite_stage_runtime_dlls(KiteM59AnimatorArchitectureTests)
     endif()
@@ -3531,7 +3531,7 @@ if(KITE_BUILD_EDITOR AND TARGET KiteEditorUI)
         COMMAND KiteM59AnimatorArchitectureTests
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     )
-    set_tests_properties(KiteM59AnimatorArchitectureTests PROPERTIES LABELS "m59;editor-ui;animation;cpu" TIMEOUT 120)
+    set_tests_properties(KiteM59AnimatorArchitectureTests PROPERTIES LABELS "m59;editor-ui;animation;cooker;linter;cpu" TIMEOUT 120)
 endif()
 
 add_executable(KiteGeometrySurfaceSteadyStateTests

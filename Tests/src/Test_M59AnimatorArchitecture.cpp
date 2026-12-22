@@ -1,11 +1,15 @@
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationStudioPanel.hpp>
+#include <Kite/AssetLinter.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
+#include <Kite/FileSystem.hpp>
 #include <Kite/Skeleton.hpp>
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -684,20 +688,274 @@ namespace {
               "Cyclic PoseGraph DAG must fail compilation");
     }
 
+    void TestAssetLinterA011ToA014() {
+        std::cout << "[Test] TestAssetLinterA011ToA014\n";
+        const std::filesystem::path scratch = std::filesystem::temp_directory_path() / "kite_m59_linter_test";
+        std::error_code ec;
+        std::filesystem::remove_all(scratch, ec);
+        const std::filesystem::path assetsDir = scratch / "assets";
+        std::filesystem::create_directories(assetsDir);
+
+        auto rig = BuildTestRig();
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m59_lint";
+        skelDef.Name = "M59LintRig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        Check(AnimationAssetCodec::SaveSkeleton((assetsDir / "Rig.kiteasset").string(), skelDef), "Save lint rig failed");
+
+        const std::string sceneYaml =
+            "Scene: Main\n"
+            "Entities:\n"
+            "  - Entity: 1\n"
+            "    TagComponent:\n      Tag: Actor\n"
+            "    TransformComponent:\n      Translation: [0, 0, 0]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
+            "    AnimatorComponent:\n      ControllerPath: Ctrl.kiteasset\n";
+        FileSystem::WriteTextFile((assetsDir / "Start.kitescene").string(), sceneYaml);
+
+        const std::filesystem::path projPath = scratch / "Project.kiteproj";
+        FileSystem::WriteTextFile(projPath.string(),
+            "Project:\n"
+            "  SchemaVersion: 2\n"
+            "  Name: M59Lint\n"
+            "  StartScene: Start.kitescene\n"
+            "  AssetDirectory: assets\n");
+
+        auto hasDiag = [](const AssetLintReport& rep, CookGraphDiagnosticSeverity sev, const char* code) {
+            for (const auto& d : rep.Diagnostics) {
+                if (d.Severity == sev && d.Code == code) return true;
+            }
+            return false;
+        };
+        auto hasAnyM59Diag = [](const AssetLintReport& rep) {
+            for (const auto& d : rep.Diagnostics) {
+                if (d.Code == "A011" || d.Code == "A012" || d.Code == "A013" || d.Code == "A014") return true;
+            }
+            return false;
+        };
+
+        // Valid hierarchical controller must emit 0 A011–A014 diagnostics.
+        AnimatorControllerDefinition validCtrl;
+        validCtrl.Id = "ctrl_valid_m59";
+        validCtrl.Name = "ValidM59";
+        validCtrl.SkeletonRef = "Rig.kiteasset";
+        validCtrl.CompatibilitySignature = skelDef.CompatibilitySignature;
+        SubStateMachineDefinition vSub;
+        vSub.Id = "sub_v"; vSub.Name = "Loco"; vSub.EntryStateId = "st_v1";
+        validCtrl.SubStateMachines.push_back(vSub);
+        StateDefinition vSt1 = MakeClipState("st_v1", "Idle", "");
+        vSt1.ParentSubMachineId = "sub_v";
+        StateDefinition vSt2 = MakeClipState("st_v2", "Walk", "");
+        validCtrl.States = { vSt1, vSt2 };
+        validCtrl.EntryStateId = "sub_v";
+        StateAliasDefinition vAlias;
+        vAlias.Id = "al_v"; vAlias.Name = "VAlias"; vAlias.MemberStateIds = { "st_v1" };
+        validCtrl.StateAliases.push_back(vAlias);
+        ConduitDefinition vCond;
+        vCond.Id = "cd_v"; vCond.Name = "VGate";
+        validCtrl.Conduits.push_back(vCond);
+        TransitionDefinition vT1; vT1.Id = "vt1"; vT1.FromState = "al_v"; vT1.ToState = "cd_v";
+        TransitionDefinition vT2; vT2.Id = "vt2"; vT2.FromState = "cd_v"; vT2.ToState = "st_v2";
+        validCtrl.Transitions = { vT1, vT2 };
+        PoseGraphNodeDefinition pSM; pSM.Id = "p_sm"; pSM.Name = "SM"; pSM.NodeType = "StateMachine";
+        PoseGraphNodeDefinition pOut; pOut.Id = "p_out"; pOut.Name = "Out"; pOut.NodeType = "OutputPose";
+        validCtrl.PoseGraphNodes = { pSM, pOut };
+        validCtrl.PoseGraphLinks.push_back({ "pl_1", "p_sm", "p_out", "Input" });
+        Check(AnimationAssetCodec::SaveAnimatorController((assetsDir / "Ctrl.kiteasset").string(), validCtrl), "Save valid ctrl failed");
+        const AssetLintReport repValid = AssetLinter::LintProject(projPath);
+        Check(!hasAnyM59Diag(repValid), "Valid M59 controller must produce 0 A011-A014 diagnostics");
+
+        // Negative DSL file bypassing Validate() to trigger all A011-A014 checks.
+        const std::string badCtrlDsl =
+            "AnimatorController {\n"
+            "    version: 1\n"
+            "    id: \"ctrl_bad_m59\"\n"
+            "    name: \"BadM59\"\n"
+            "    skeletonRef: \"Rig.kiteasset\"\n"
+            "    entryState: \"st_a\"\n"
+            "    State {\n        id: \"st_a\"\n        name: \"A\"\n        nodeType: \"Clip\"\n    }\n"
+            "    StateAlias {\n        id: \"al_empty\"\n        name: \"EmptyAlias\"\n    }\n"
+            "    StateAlias {\n        id: \"al_dang\"\n        name: \"DanglingAlias\"\n"
+            "        Member { stateId: \"st_missing\" }\n"
+            "    }\n"
+            "    Conduit {\n        id: \"cd_dead\"\n        name: \"DeadConduit\"\n    }\n"
+            "    Conduit {\n        id: \"cd_c1\"\n        name: \"C1\"\n    }\n"
+            "    Conduit {\n        id: \"cd_c2\"\n        name: \"C2\"\n    }\n"
+            "    SubStateMachine {\n        id: \"sub_noentry\"\n        name: \"NoEntry\"\n    }\n"
+            "    SubStateMachine {\n        id: \"sub_cyc1\"\n        name: \"S1\"\n        parentSubMachineId: \"sub_cyc2\"\n        entryStateId: \"st_a\"\n    }\n"
+            "    SubStateMachine {\n        id: \"sub_cyc2\"\n        name: \"S2\"\n        parentSubMachineId: \"sub_cyc1\"\n        entryStateId: \"st_a\"\n    }\n"
+            "    Transition {\n        id: \"tc1\"\n        fromState: \"cd_c1\"\n        toState: \"cd_c2\"\n    }\n"
+            "    Transition {\n        id: \"tc2\"\n        fromState: \"cd_c2\"\n        toState: \"cd_c1\"\n    }\n"
+            "    PoseGraphNode {\n        id: \"pg_1\"\n        name: \"N1\"\n        nodeType: \"ApplyFootIK\"\n    }\n"
+            "    PoseGraphNode {\n        id: \"pg_2\"\n        name: \"N2\"\n        nodeType: \"ApplyLookAtIK\"\n    }\n"
+            "    PoseGraphNode {\n        id: \"pg_out\"\n        name: \"Output\"\n        nodeType: \"OutputPose\"\n    }\n"
+            "    PoseGraphLink {\n        id: \"lk_1\"\n        fromNodeId: \"pg_1\"\n        toNodeId: \"pg_2\"\n        inputPin: \"Input\"\n    }\n"
+            "    PoseGraphLink {\n        id: \"lk_2\"\n        fromNodeId: \"pg_2\"\n        toNodeId: \"pg_1\"\n        inputPin: \"Input\"\n    }\n"
+            "}\n";
+        FileSystem::WriteIdentifiedTextFile((assetsDir / "Ctrl.kiteasset").string(), badCtrlDsl);
+        const AssetLintReport repBad = AssetLinter::LintProject(projPath);
+        Check(hasDiag(repBad, CookGraphDiagnosticSeverity::Warning, "A011"), "Empty StateAlias must emit Warning A011");
+        Check(hasDiag(repBad, CookGraphDiagnosticSeverity::Error, "A011"), "Dangling StateAlias must emit Error A011");
+        Check(hasDiag(repBad, CookGraphDiagnosticSeverity::Warning, "A012"), "Dead-end Conduit must emit Warning A012");
+        Check(hasDiag(repBad, CookGraphDiagnosticSeverity::Error, "A012"), "Cyclic Conduit must emit Error A012");
+        Check(hasDiag(repBad, CookGraphDiagnosticSeverity::Error, "A013"), "Missing Entry / Cyclic SubFSM must emit Error A013");
+        Check(hasDiag(repBad, CookGraphDiagnosticSeverity::Error, "A014"), "Cyclic PoseGraph must emit Error A014");
+        Check(hasDiag(repBad, CookGraphDiagnosticSeverity::Warning, "A014"), "Disconnected OutputPose must emit Warning A014");
+
+        std::filesystem::remove_all(scratch, ec);
+    }
+
+    void TestLiveBreadcrumbTracing() {
+        std::cout << "[Test] TestLiveBreadcrumbTracing\n";
+        const std::filesystem::path scratch = std::filesystem::temp_directory_path() / "kite_m59_trace_test";
+        std::error_code ec;
+        std::filesystem::remove_all(scratch, ec);
+        std::filesystem::create_directories(scratch);
+
+        auto rig = BuildTestRig();
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m59_trace";
+        skelDef.Name = "M59TraceRig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = scratch / "Rig.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save trace rig failed");
+
+        AnimationClipDefinition clipDef;
+        clipDef.Id = "clip_trace";
+        clipDef.Name = "TraceClip";
+        clipDef.SkeletonRef = skelPath.string();
+        clipDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        clipDef.Duration = 1.0f;
+        clipDef.FrameRate = 30.0f;
+        const auto clipPath = scratch / "TraceClip.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimationClip(clipPath.string(), clipDef), "Save trace clip failed");
+
+        AnimationStudioPanel panel;
+        Check(panel.OpenAsset(skelPath), "Open trace skeleton failed");
+        panel.NewControllerDocument("TraceCtrl");
+        SubStateMachineDefinition subLoco;
+        subLoco.Id = "sub_loco"; subLoco.Name = "Locomotion";
+        Check(panel.AddControllerSubStateMachine(subLoco), "Add Locomotion SubFSM failed");
+        StateDefinition walk = MakeClipState("st_walk", "Walk", clipPath.string().c_str());
+        walk.ParentSubMachineId = "sub_loco";
+        Check(panel.AddControllerState(walk), "Add Walk state failed");
+        subLoco.EntryStateId = "st_walk";
+        Check(panel.UpdateControllerSubStateMachine(subLoco), "Update Locomotion EntryStateId failed");
+        Check(panel.SetControllerEntryState("sub_loco"), "Set Entry sub_loco failed");
+
+        panel.StepControllerPreview(1.0f / 60.0f);
+        const ControllerLiveTelemetry tel = panel.GetControllerTelemetry();
+        Check(tel.HasValidProgram, "Live trace controller must compile");
+        Check(tel.ActiveHierarchyPath == "Root / Locomotion / Walk",
+              "ActiveHierarchyPath must equal 'Root / Locomotion / Walk'");
+
+        const NodeCanvasModel rootModel = panel.BuildControllerCanvasModel();
+        bool sawActiveSub = false;
+        for (const auto& n : rootModel.Nodes) {
+            if ((n.ID & 0xF0000000ULL) == 0x40000000ULL && n.IsActive) {
+                sawActiveSub = true;
+            }
+        }
+        Check(sawActiveSub, "Root canvas must highlight active parent Sub-FSM container");
+
+        std::filesystem::remove_all(scratch, ec);
+    }
+
+    void TestCrowdParityBenchmark(int actorCount, int frameCount) {
+        std::cout << "[Test] TestCrowdParityBenchmark (actors=" << actorCount << ", frames=" << frameCount << ")\n";
+        auto rig = BuildTestRig();
+        const std::string rigSig = SkeletonDefinition::ComputeSignature(rig->GetBones());
+
+        // Flat baseline controller
+        AnimatorControllerDefinition flatDef;
+        flatDef.Id = "ctrl_flat_bench";
+        flatDef.Name = "FlatBench";
+        flatDef.CompatibilitySignature = rigSig;
+        flatDef.Parameters.push_back(MakeFloatParam("p_spd", "Speed", 0.0f));
+        flatDef.States = {
+            MakeClipState("st_idle", "Idle", "idle.kiteasset"),
+            MakeClipState("st_walk", "Walk", "walk.kiteasset"),
+            MakeClipState("st_fall", "Fall", "fall.kiteasset")
+        };
+        flatDef.EntryStateId = "st_idle";
+        TransitionDefinition ft1; ft1.Id = "ft1"; ft1.FromState = "st_idle"; ft1.ToState = "st_walk";
+        ft1.ConditionGroups.push_back(MakeFloatGreaterGroup("p_spd", 0.5f));
+        TransitionDefinition ft2; ft2.Id = "ft2"; ft2.FromState = "st_walk"; ft2.ToState = "st_fall";
+        ft2.ConditionGroups.push_back(MakeFloatGreaterGroup("p_spd", 5.0f));
+        flatDef.Transitions = { ft1, ft2 };
+
+        // Equivalent M59 hierarchical + alias + conduit controller
+        AnimatorControllerDefinition m59Def = flatDef;
+        m59Def.Id = "ctrl_m59_bench";
+        m59Def.Name = "M59Bench";
+        SubStateMachineDefinition subLoco; subLoco.Id = "sub_loco"; subLoco.Name = "Loco"; subLoco.EntryStateId = "st_idle";
+        m59Def.SubStateMachines.push_back(subLoco);
+        m59Def.States[0].ParentSubMachineId = "sub_loco";
+        m59Def.States[1].ParentSubMachineId = "sub_loco";
+        m59Def.EntryStateId = "sub_loco";
+        StateAliasDefinition al; al.Id = "al_ground"; al.Name = "Ground"; al.MemberStateIds = { "st_walk" };
+        m59Def.StateAliases.push_back(al);
+        ConduitDefinition cd; cd.Id = "cd_air"; cd.Name = "AirGate";
+        m59Def.Conduits.push_back(cd);
+        TransitionDefinition mt2; mt2.Id = "mt2"; mt2.FromState = "al_ground"; mt2.ToState = "cd_air";
+        TransitionDefinition mt3; mt3.Id = "mt3"; mt3.FromState = "cd_air"; mt3.ToState = "st_fall";
+        mt3.ConditionGroups.push_back(MakeFloatGreaterGroup("p_spd", 5.0f));
+        m59Def.Transitions = { ft1, mt2, mt3 };
+
+        auto flatProg = CompiledControllerProgram::Compile(flatDef, rig, MakeClipMap(flatDef));
+        auto m59Prog = CompiledControllerProgram::Compile(m59Def, rig, MakeClipMap(m59Def));
+        Check(flatProg != nullptr && m59Prog != nullptr, "Benchmark controllers must compile");
+        if (!flatProg || !m59Prog) return;
+        Check(m59Prog->Ops.size() == flatProg->Ops.size(), "Flattened M59 controller must emit identical PoseVM op count");
+
+        auto runBench = [&](const std::shared_ptr<const CompiledControllerProgram>& prog) -> double {
+            std::vector<AnimatorInstanceState> crowd(static_cast<size_t>(actorCount));
+            for (auto& inst : crowd) {
+                inst.Initialize(prog);
+                inst.SetFloat("Speed", 1.2f);
+            }
+            // Warmup tick
+            for (auto& inst : crowd) inst.StepFixed(1.0f / 60.0f);
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            for (int f = 0; f < frameCount; ++f) {
+                for (auto& inst : crowd) inst.StepFixed(1.0f / 60.0f);
+            }
+            const auto t1 = std::chrono::high_resolution_clock::now();
+            return std::chrono::duration<double, std::milli>(t1 - t0).count();
+        };
+
+        const double flatMs = runBench(flatProg);
+        const double m59Ms = runBench(m59Prog);
+        const double ratio = (flatMs > 1e-6) ? (m59Ms / flatMs) : 1.0;
+        std::cout << "  [Bench] flat=" << flatMs << " ms, m59_flattened=" << m59Ms << " ms, ratio=" << ratio << "x\n";
+    }
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    int actors = 32;
+    int frames = 10;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg(argv[i]);
+        if (arg == "--actors" && i + 1 < argc) actors = std::max(1, std::atoi(argv[++i]));
+        else if (arg == "--frames" && i + 1 < argc) frames = std::max(1, std::atoi(argv[++i]));
+    }
+
     TestStateAliasCodecAndFlattening();
     TestConduitContractionAndCycleRejection();
     TestWave1EditorAuthoringAndCanvas();
     TestSubStateMachineMultiLevelFlattening();
     TestSubStateMachineCycleAndGrouping();
     TestVisualPoseGraphCanvasAndDAGCompile();
+    TestAssetLinterA011ToA014();
+    TestLiveBreadcrumbTracing();
+    TestCrowdParityBenchmark(actors, frames);
 
     if (g_Failures > 0) {
         std::cerr << "\nKiteM59AnimatorArchitectureTests FAILED with " << g_Failures << " failure(s).\n";
         return 1;
     }
-    std::cout << "\nKiteM59AnimatorArchitectureTests PASSED (Waves 1, 2 & 3).\n";
+    std::cout << "\nKiteM59AnimatorArchitectureTests PASSED (Waves 1-4).\n";
     return 0;
 }

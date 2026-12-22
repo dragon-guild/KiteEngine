@@ -1234,6 +1234,24 @@ using namespace Kite::AnimationStudioInternal;
             t.ExecutedOps = ist.GetLastActiveOpCount();
             t.PrunedOps = ist.GetLastPrunedOpCount();
             if (m_LastValidProgram) {
+                const int32_t curIdx = ist.GetCurrentStateIndex();
+                if (curIdx >= 0 && static_cast<size_t>(curIdx) < m_LastValidProgram->States.size()) {
+                    t.ActiveHierarchyPath = m_LastValidProgram->States[static_cast<size_t>(curIdx)].HierarchyPath;
+                }
+                if (t.ActiveHierarchyPath.empty() && !t.ActiveStateName.empty()) {
+                    t.ActiveHierarchyPath = "Root / " + t.ActiveStateName;
+                }
+                const int32_t tgtIdx = ist.GetTargetStateIndex();
+                if (t.IsTransitioning && tgtIdx >= 0) {
+                    for (const auto& ct : m_LastValidProgram->Transitions) {
+                        if ((ct.FromStateIndex == curIdx || ct.IsAnyState) && ct.ToStateIndex == tgtIdx) {
+                            t.ActiveTransitionSourceId = ct.SourceTransitionId;
+                            t.ActiveTransitionAliasId = ct.SourceAliasId;
+                            t.ActiveTransitionConduitIds = ct.SourceConduitIds;
+                            break;
+                        }
+                    }
+                }
                 const auto& curveVals = ist.GetCurveValues();
                 for (size_t c = 0; c < m_LastValidProgram->CurveNames.size() && c < curveVals.size(); ++c) {
                     t.CurveValues.emplace_back(m_LastValidProgram->CurveNames[c], curveVals[c]);
@@ -1496,6 +1514,23 @@ using namespace Kite::AnimationStudioInternal;
             model.Nodes.push_back(std::move(node));
         }
 
+        const bool isFading = (sm && sm->IsTransitioning());
+        const float fadeProg = isFading ? sm->GetTransitionProgress() : 0.0f;
+
+        AnimationId activeTrSourceId;
+        AnimationId activeTrAliasId;
+        std::vector<AnimationId> activeTrConduitIds;
+        if (isFading && m_LastValidProgram && targetIdx >= 0) {
+            for (const auto& ct : m_LastValidProgram->Transitions) {
+                if ((ct.FromStateIndex == activeIdx || ct.IsAnyState) && ct.ToStateIndex == targetIdx) {
+                    activeTrSourceId = ct.SourceTransitionId;
+                    activeTrAliasId = ct.SourceAliasId;
+                    activeTrConduitIds = ct.SourceConduitIds;
+                    break;
+                }
+            }
+        }
+
         // State Alias fan-out source nodes in active scope
         for (size_t i = 0; i < def.StateAliases.size(); ++i) {
             const auto& alias = def.StateAliases[i];
@@ -1513,6 +1548,7 @@ using namespace Kite::AnimationStudioInternal;
             node.MinWidth = 172.0f;
             node.HeaderColor = IM_COL32(96, 52, 110, 255);
             node.Selected = (sel.Kind == ControllerSelectionKind::StateAlias && sel.SelectedId == alias.Id);
+            node.IsActive = (!activeTrAliasId.empty() && alias.Id == activeTrAliasId);
             node.HasError = std::find(m_ControllerErrorNodeIds.begin(), m_ControllerErrorNodeIds.end(), alias.Id) != m_ControllerErrorNodeIds.end();
             node.Outputs.push_back({ "Out", "Transition", IM_COL32(214, 174, 228, 255), false, alias.GlobalAllStates ? "All States" : "" });
             model.Nodes.push_back(std::move(node));
@@ -1533,6 +1569,7 @@ using namespace Kite::AnimationStudioInternal;
             node.MinWidth = 172.0f;
             node.HeaderColor = IM_COL32(46, 92, 96, 255);
             node.Selected = (sel.Kind == ControllerSelectionKind::Conduit && sel.SelectedId == conduit.Id);
+            node.IsActive = (std::find(activeTrConduitIds.begin(), activeTrConduitIds.end(), conduit.Id) != activeTrConduitIds.end());
             node.HasError = std::find(m_ControllerErrorNodeIds.begin(), m_ControllerErrorNodeIds.end(), conduit.Id) != m_ControllerErrorNodeIds.end();
             node.Inputs.push_back({ "In", "Transition", IM_COL32(168, 214, 218, 255), false, "Gate" });
             node.Outputs.push_back({ "Out", "Transition", IM_COL32(168, 214, 218, 255), false, FormatConditionGroupsSummary(def, conduit.ConditionGroups, 20) });
@@ -1571,9 +1608,6 @@ using namespace Kite::AnimationStudioInternal;
             model.Nodes.push_back(std::move(node));
         }
 
-        const bool isFading = (sm && sm->IsTransitioning());
-        const float fadeProg = isFading ? sm->GetTransitionProgress() : 0.0f;
-
         for (size_t ti = 0; ti < def.Transitions.size(); ++ti) {
             const auto& tr = def.Transitions[ti];
             if (tr.IsAnyState && tr.ScopeSubMachineId != activeScope) continue;
@@ -1603,7 +1637,9 @@ using namespace Kite::AnimationStudioInternal;
             w.Label = FormatTransitionConditionSummary(def, tr, 26);
             w.Tooltip = FormatTransitionTooltip(def, tr);
 
-            if (isFading && sm && !tr.IsAnyState) {
+            if (isFading && !activeTrSourceId.empty() && tr.Id == activeTrSourceId) {
+                w.FadeHighlight = fadeProg;
+            } else if (isFading && sm && !tr.IsAnyState) {
                 const auto* fromSt = def.FindState(tr.FromState);
                 if (fromSt && sm->GetCurrentStateName() == fromSt->Name &&
                     m_LastValidProgram && targetIdx >= 0 && static_cast<size_t>(targetIdx) < m_LastValidProgram->States.size() &&
