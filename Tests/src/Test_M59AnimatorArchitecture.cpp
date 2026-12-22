@@ -960,9 +960,9 @@ namespace {
         std::cout << "[Test] TestLyraHierarchicalShowcase\n";
         const std::filesystem::path contentDir = std::filesystem::current_path() / "Samples/LyraAniGym/Content";
         const std::filesystem::path skelPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset";
-        const std::filesystem::path ctrlPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Hierarchical_Showcase.kiteasset";
+        const std::filesystem::path ctrlPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Controller.kiteasset";
         if (!std::filesystem::exists(ctrlPath) || !std::filesystem::exists(skelPath)) {
-            std::cerr << "[FAIL] Lyra hierarchical showcase or skeleton missing at " << ctrlPath << "\n";
+            std::cerr << "[FAIL] Lyra controller or skeleton missing at " << ctrlPath << "\n";
             ++g_Failures;
             return;
         }
@@ -978,19 +978,19 @@ namespace {
 
         AnimatorControllerDefinition ctrlDef;
         Check(AnimationAssetCodec::LoadAnimatorController(ctrlPath.string(), ctrlDef, &err),
-              "Load Lyra_Manny_Hierarchical_Showcase failed");
+              "Load Lyra_Manny_Controller failed");
         if (!err.empty()) std::cerr << "  load err: " << err << "\n";
 
-        Check(ctrlDef.SubStateMachines.size() == 2, "Showcase must define 2 SubStateMachines (Locomotion, InAir)");
-        Check(ctrlDef.StateAliases.empty(), "Showcase must not keep redundant GroundedAlias island inside Locomotion");
-        Check(ctrlDef.Conduits.size() == 1, "Showcase must define 1 Conduit (AirEntryGate)");
+        Check(ctrlDef.SubStateMachines.size() == 2, "Lyra_Manny_Controller must define 2 SubStateMachines (Locomotion, InAir)");
+        Check(ctrlDef.StateAliases.empty(), "Lyra_Manny_Controller must not keep redundant GroundedAlias island inside Locomotion");
+        Check(ctrlDef.Conduits.size() == 1, "Lyra_Manny_Controller must define 1 Conduit (AirEntryGate)");
         Check(ctrlDef.PoseGraphNodes.size() == 4 && ctrlDef.PoseGraphLinks.size() == 3,
-              "Showcase must define 4 PoseGraphNodes and 3 PoseGraphLinks");
+              "Lyra_Manny_Controller must define 4 PoseGraphNodes and 3 PoseGraphLinks");
 
         std::string compileDiag;
         auto sm = AnimationAssetCodec::CompileStateMachineFromDefinition(ctrlDef, skel, ctrlPath.string(), &compileDiag);
         Check(sm != nullptr && sm->GetCompiledProgram() != nullptr,
-              "Lyra_Manny_Hierarchical_Showcase compile failed");
+              "Lyra_Manny_Controller compile failed");
         if (!sm && !compileDiag.empty()) std::cerr << "  compile diag: " << compileDiag << "\n";
 
         if (sm && sm->GetCompiledProgram()) {
@@ -1067,7 +1067,7 @@ namespace {
             }
             Check(hasLocoToAir && hasAirToLoco, "Showcase Root wires must project Locomotion -> InAir and InAir -> Locomotion");
 
-            Check(panel.EnterSubStateMachine("sub-lyra-show-locomotion"), "Enter Locomotion Sub-FSM failed");
+            Check(panel.EnterSubStateMachine("sub-lyra-locomotion"), "Enter Locomotion Sub-FSM failed");
             const NodeCanvasModel locoModel = panel.BuildControllerCanvasModel();
             bool hasStanding = false, hasCrouching = false, hasAlias = false, hasLocoExit = false, hasLocoAny = false;
             for (const auto& n : locoModel.Nodes) {
@@ -1081,7 +1081,7 @@ namespace {
                   "Locomotion canvas must show only Standing [Entry] and Crouching (no unused AnyState, Alias, or (Up) Root)");
             Check(locoModel.Wires.size() == 2, "Locomotion canvas must show 2 clean wires (Standing <-> Crouching)");
 
-            Check(panel.EnterSubStateMachine("sub-lyra-show-inair"), "Enter InAir Sub-FSM failed");
+            Check(panel.EnterSubStateMachine("sub-lyra-inair"), "Enter InAir Sub-FSM failed");
             const NodeCanvasModel airModel = panel.BuildControllerCanvasModel();
             bool hasAirGate = false, hasJump = false, hasFall = false, hasLand = false, hasAirExit = false, hasAirAny = false;
             for (const auto& n : airModel.Nodes) {
@@ -1094,7 +1094,7 @@ namespace {
             }
             Check(hasAirGate && hasJump && hasFall && hasLand && hasAirExit && !hasAirAny && airModel.Nodes.size() == 5,
                   "InAir canvas must show AirEntryGate [Entry] (!IsGrounded), JumpStart, FallLoop, Land, and (Up) Root (no unused AnyState)");
-            Check(airModel.Wires.size() == 5, "InAir canvas must show 5 wires (Gate->Jump, Gate->Fall, Jump->Fall, Fall->Land, Land->Exit)");
+            Check(airModel.Wires.size() == 6, "InAir canvas must show 6 wires (Gate->Jump, Gate->Fall, Jump->Fall x2, Fall->Land, Land->Exit)");
         }
 
         // Verify 0 A011–A014 linter diagnostics on the showcase
@@ -1120,7 +1120,7 @@ namespace {
                 anyM59Lint = true;
             }
         }
-        Check(!anyM59Lint, "Lyra_Manny_Hierarchical_Showcase must have 0 A011-A014 linter diagnostics");
+        Check(!anyM59Lint, "Lyra_Manny_Controller must have 0 A011-A014 linter diagnostics");
         std::filesystem::remove_all(scratch, ec);
 
         FileSystem::SetAssetDirectory(prevAssetDir);
