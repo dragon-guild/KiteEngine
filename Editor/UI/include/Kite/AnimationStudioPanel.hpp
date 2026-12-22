@@ -406,6 +406,10 @@ namespace Kite {
         bool RemoveControllerAction(const AnimationId& actionId, std::string* outError = nullptr);
 
         bool MoveControllerStateGraphPositions(const std::vector<std::pair<AnimationId, glm::vec2>>& positions, std::string* outError = nullptr);
+        bool AutoLayoutControllerStates(std::string* outError = nullptr);
+        bool SetSoloPreviewState(const AnimationId& stateId);
+        void ClearSoloPreviewState();
+        const AnimationId& GetSoloPreviewStateId() const noexcept { return m_SoloPreviewStateId; }
         bool OpenStateClipInClipMode(const AnimationId& stateId, std::string* outError = nullptr);
         bool ReloadControllerDocument(bool discardDirty = false, std::string* outError = nullptr);
 
@@ -723,6 +727,8 @@ namespace Kite {
         int m_SelectedPoseNodeIdx = -1;
         bool m_ControllerNodeDragActive = false;
         bool m_ControllerShowAllWireLabels = false;
+        AnimationId m_SoloPreviewStateId;
+        AnimationId m_CompiledSoloStateId;
         std::unordered_map<std::string, float> m_PreviewFloatCache;
         std::unordered_map<std::string, int32_t> m_PreviewIntCache;
         std::unordered_map<std::string, bool> m_PreviewBoolCache;

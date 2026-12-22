@@ -107,6 +107,9 @@ using namespace Kite::AnimationStudioInternal;
             if (outError) *outError = "State ID '" + stateId + "' not found.";
             return false;
         }
+        if (m_SoloPreviewStateId == stateId) {
+            m_SoloPreviewStateId.clear();
+        }
         RefreshControllerAfterUndoRedo();
         m_StatusIsError = false;
         return true;
@@ -429,6 +432,106 @@ using namespace Kite::AnimationStudioInternal;
         }
         m_ControllerCompiledRev = m_ControllerDoc.GetCurrentRevision();
         return true;
+    }
+
+    bool AnimationStudioPanel::AutoLayoutControllerStates(std::string* outError) {
+        const auto& def = m_ControllerDoc.GetDefinition();
+        if (def.States.empty()) return true;
+
+        std::unordered_map<AnimationId, size_t> idToIdx;
+        idToIdx.reserve(def.States.size());
+        for (size_t i = 0; i < def.States.size(); ++i) {
+            idToIdx[def.States[i].Id] = i;
+        }
+
+        std::vector<std::vector<size_t>> adj(def.States.size());
+        for (const auto& tr : def.Transitions) {
+            if (tr.IsAnyState) continue;
+            auto itF = idToIdx.find(tr.FromState);
+            auto itT = idToIdx.find(tr.ToState);
+            if (itF != idToIdx.end() && itT != idToIdx.end() && itF->second != itT->second) {
+                adj[itF->second].push_back(itT->second);
+            }
+        }
+
+        size_t startIdx = 0;
+        if (!def.EntryStateId.empty()) {
+            if (auto it = idToIdx.find(def.EntryStateId); it != idToIdx.end()) {
+                startIdx = it->second;
+            }
+        }
+
+        std::vector<int> layer(def.States.size(), -1);
+        std::vector<size_t> queue;
+        queue.push_back(startIdx);
+        layer[startIdx] = 0;
+        int maxLayer = 0;
+        for (size_t qHead = 0; qHead < queue.size(); ++qHead) {
+            const size_t u = queue[qHead];
+            for (size_t v : adj[u]) {
+                if (layer[v] < 0) {
+                    layer[v] = layer[u] + 1;
+                    maxLayer = std::max(maxLayer, layer[v]);
+                    queue.push_back(v);
+                }
+            }
+        }
+
+        const int unvisitedLayer = maxLayer + 1;
+        bool hasUnvisited = false;
+        for (size_t i = 0; i < def.States.size(); ++i) {
+            if (layer[i] < 0) {
+                layer[i] = unvisitedLayer;
+                hasUnvisited = true;
+            }
+        }
+        const int numCols = hasUnvisited ? (unvisitedLayer + 1) : (maxLayer + 1);
+        std::vector<std::vector<size_t>> cols(static_cast<size_t>(std::max(1, numCols)));
+        for (size_t i = 0; i < def.States.size(); ++i) {
+            cols[static_cast<size_t>(layer[i])].push_back(i);
+        }
+
+        std::vector<std::pair<AnimationId, glm::vec2>> updates;
+        updates.reserve(def.States.size());
+        constexpr float kColSpacing = 300.0f;
+        constexpr float kRowSpacing = 160.0f;
+        constexpr float kCenterY = 220.0f;
+        for (size_t c = 0; c < cols.size(); ++c) {
+            const auto& colStates = cols[c];
+            const float x = 80.0f + static_cast<float>(c) * kColSpacing;
+            const float totalH = (colStates.size() > 1)
+                ? static_cast<float>(colStates.size() - 1) * kRowSpacing
+                : 0.0f;
+            const float startY = kCenterY - totalH * 0.5f;
+            for (size_t r = 0; r < colStates.size(); ++r) {
+                const size_t si = colStates[r];
+                updates.emplace_back(def.States[si].Id, glm::vec2(x, startY + static_cast<float>(r) * kRowSpacing));
+            }
+        }
+
+        const bool ok = MoveControllerStateGraphPositions(updates, outError);
+        if (ok) {
+            m_ControllerCanvas.FrameAll(BuildControllerCanvasModel(), 60.0f);
+        }
+        return ok;
+    }
+
+    bool AnimationStudioPanel::SetSoloPreviewState(const AnimationId& stateId) {
+        if (m_ControllerDoc.GetDefinition().FindState(stateId) == nullptr) {
+            return false;
+        }
+        m_SoloPreviewStateId = stateId;
+        m_Playing = true;
+        m_ControllerCompiledRev = 0;
+        RecompileControllerForPreview();
+        return true;
+    }
+
+    void AnimationStudioPanel::ClearSoloPreviewState() {
+        if (m_SoloPreviewStateId.empty()) return;
+        m_SoloPreviewStateId.clear();
+        m_ControllerCompiledRev = 0;
+        RecompileControllerForPreview();
     }
 
     bool AnimationStudioPanel::OpenStateClipInClipMode(const AnimationId& stateId, std::string* outError) {

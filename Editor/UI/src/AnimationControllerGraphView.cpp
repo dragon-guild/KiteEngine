@@ -424,6 +424,17 @@ using namespace Kite::AnimationStudioInternal;
                 OpenStateClipInClipMode(st.Id);
             }
             ImGui::SameLine();
+            const bool isSolo = (!m_SoloPreviewStateId.empty() && m_SoloPreviewStateId == st.Id);
+            if (isSolo) {
+                if (EditorWidgets::AccentButton("Exit Solo##CtrlSoloSt", EditorTheme::WarningAmber, ImVec2(72.0f, 0.0f))) {
+                    ClearSoloPreviewState();
+                }
+            } else {
+                if (ImGui::SmallButton("Preview State##CtrlSoloSt")) {
+                    SetSoloPreviewState(st.Id);
+                }
+            }
+            ImGui::SameLine();
             if (ImGui::SmallButton("Delete State")) {
                 RemoveControllerState(st.Id);
                 return;
@@ -461,6 +472,17 @@ using namespace Kite::AnimationStudioInternal;
             if (st.NodeType == AnimationNodeType::Clip) {
                 stChanged |= clipCombo("Motion Clip##CtrlSt", st.MotionAssetRef);
             } else if (st.NodeType == AnimationNodeType::MotionMatching) {
+                {
+                    const ControllerLiveTelemetry tel = GetControllerTelemetry();
+                    if (tel.HasValidProgram && tel.ActiveStateName != st.Name && m_SoloPreviewStateId != st.Id) {
+                        ImGui::TextColored(EditorTheme::WarningAmber, "Preview is in '%s'",
+                                           tel.ActiveStateName.empty() ? "-" : tel.ActiveStateName.c_str());
+                        ImGui::SameLine();
+                        if (ImGui::SmallButton("Preview This State##SoloMM")) {
+                            SetSoloPreviewState(st.Id);
+                        }
+                    }
+                }
                 const std::string dbPreview = st.MotionAssetRef.empty()
                     ? "<Select PoseSearchDatabase>"
                     : StripAssetExtension(PathToUtf8(PathFromUtf8(st.MotionAssetRef).filename()));
@@ -517,6 +539,17 @@ using namespace Kite::AnimationStudioInternal;
                     }
                 };
                 floatParamCombo("Blend Param X##BS", st.BlendParameterX);
+                {
+                    const ControllerLiveTelemetry tel = GetControllerTelemetry();
+                    if (tel.HasValidProgram && tel.ActiveStateName != st.Name && m_SoloPreviewStateId != st.Id) {
+                        ImGui::TextColored(EditorTheme::WarningAmber, "Preview is in '%s'",
+                                           tel.ActiveStateName.empty() ? "-" : tel.ActiveStateName.c_str());
+                        ImGui::SameLine();
+                        if (ImGui::SmallButton("Preview This State##SoloBS")) {
+                            SetSoloPreviewState(st.Id);
+                        }
+                    }
+                }
                 if (st.NodeType == AnimationNodeType::BlendSpace2D) {
                     floatParamCombo("Blend Param Y##BS", st.BlendParameterY);
                     stChanged |= RenderControllerBlendSpace2DPlot(st);
@@ -568,6 +601,70 @@ using namespace Kite::AnimationStudioInternal;
             }
             if (stChanged) {
                 UpdateControllerState(st);
+            }
+
+            // State Outgoing / Incoming Transitions Card
+            ImGui::Spacing();
+            if (EditorWidgets::BeginComponentCardSvg("CtrlStateTransCard", "Transitions", EditorIconId::Controller, true)) {
+                if (def.States.size() > 1) {
+                    ImGui::SetNextItemWidth(std::max(100.0f, ImGui::GetContentRegionAvail().x));
+                    if (ImGui::BeginCombo("##QuickAddTrans", "+ Transition to...")) {
+                        for (const auto& other : def.States) {
+                            if (other.Id == st.Id) continue;
+                            if (ImGui::Selectable(other.Name.c_str())) {
+                                TransitionDefinition tr;
+                                tr.Id = GenerateAnimationId();
+                                tr.FromState = st.Id;
+                                tr.ToState = other.Id;
+                                tr.CrossfadeSeconds = 0.2f;
+                                tr.BlendMode = TransitionBlendMode::Inertialize;
+                                if (AddControllerTransition(tr)) {
+                                    ImGui::EndCombo();
+                                    EditorWidgets::EndComponentCard();
+                                    return;
+                                }
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                }
+
+                std::vector<const TransitionDefinition*> outgoing;
+                std::vector<const TransitionDefinition*> incoming;
+                for (const auto& tr : def.Transitions) {
+                    if (!tr.IsAnyState && tr.FromState == st.Id) outgoing.push_back(&tr);
+                    if (tr.ToState == st.Id) incoming.push_back(&tr);
+                }
+
+                auto drawTransList = [&](const char* hdr, const std::vector<const TransitionDefinition*>& list, bool isOutgoing) {
+                    ImGui::Spacing();
+                    ImGui::TextColored(EditorTheme::TextSecondary, "%s (%zu)", hdr, list.size());
+                    if (list.empty()) {
+                        ImGui::TextDisabled("  (none)");
+                        return;
+                    }
+                    for (size_t i = 0; i < list.size(); ++i) {
+                        const TransitionDefinition* tr = list[i];
+                        const StateDefinition* peer = isOutgoing
+                            ? def.FindState(tr->ToState)
+                            : (tr->IsAnyState ? nullptr : def.FindState(tr->FromState));
+                        const std::string peerName = (!isOutgoing && tr->IsAnyState)
+                            ? "Any State"
+                            : (peer ? peer->Name : "?");
+                        const std::string condSum = FormatTransitionConditionSummary(def, *tr, 24);
+                        const std::string rowLbl = (isOutgoing ? "-> " : "<- ") + peerName + "   " + condSum + "##TrRow_" + tr->Id;
+                        if (ImGui::Selectable(rowLbl.c_str(), false, 0, ImVec2(std::max(60.0f, ImGui::GetContentRegionAvail().x), 0.0f))) {
+                            m_ControllerDoc.SelectTransition(tr->Id);
+                        }
+                        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+                            const std::string tip = FormatTransitionTooltip(def, *tr);
+                            ImGui::SetTooltip("%s", tip.c_str());
+                        }
+                    }
+                };
+                drawTransList("Outgoing", outgoing, true);
+                drawTransList("Incoming", incoming, false);
+                EditorWidgets::EndComponentCard();
             }
             return;
         }
@@ -1358,6 +1455,18 @@ using namespace Kite::AnimationStudioInternal;
             EditorWidgets::DrawEmptyState(EditorIconId::Controller, "No Compiled Controller", "Add states and compile to inspect live runtime telemetry.");
         }
 
+        // Solo Preview banner (when locked to a single state for BlendSpace / MotionMatching editing)
+        if (!m_SoloPreviewStateId.empty()) {
+            const StateDefinition* soloSt = def.FindState(m_SoloPreviewStateId);
+            ImGui::TextColored(EditorTheme::WarningAmber, "Solo Preview: %s",
+                               soloSt ? soloSt->Name.c_str() : m_SoloPreviewStateId.c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Exit Solo##CtrlLiveSoloExit")) {
+                ClearSoloPreviewState();
+            }
+            ImGui::Spacing();
+        }
+
         // Live Parameter Drivers in clean PropertyGrid card
         if (m_PreviewControllerAnimator && !def.Parameters.empty() &&
             EditorWidgets::BeginComponentCardSvg("CtrlLiveParamsCard", "Live Parameters", EditorIconId::Controller, true)) {
@@ -1461,17 +1570,22 @@ using namespace Kite::AnimationStudioInternal;
             m_ControllerCanvas.FrameAll(BuildControllerCanvasModel(), 60.0f);
         }
         ImGui::SameLine(0.0f, 5.0f);
+        if (EditorWidgets::SegmentedTextButton("##FSMAutoLayout", nullptr, "Layout", false,
+                                               "Auto-arrange FSM states cleanly", 52.0f, false, false)) {
+            AutoLayoutControllerStates();
+        }
+        ImGui::SameLine(0.0f, 5.0f);
         if (EditorWidgets::SegmentedTextButton("##FSMShowAllLabels", nullptr, "Labels", m_ControllerShowAllWireLabels,
                                                "Show condition labels on all transitions (OFF = focused state only)",
                                                54.0f, false, false)) {
             m_ControllerShowAllWireLabels = !m_ControllerShowAllWireLabels;
         }
 
-        if (width >= 480.0f) {
+        if (width >= 540.0f) {
             char countBuf[64];
             std::snprintf(countBuf, sizeof(countBuf), "%zu states · %zu transitions", def.States.size(), def.Transitions.size());
             const float countPillW = ImGui::CalcTextSize(countBuf).x + 18.0f;
-            ImGui::SameLine(std::max(320.0f, width - countPillW - 10.0f));
+            ImGui::SameLine(std::max(380.0f, width - countPillW - 10.0f));
             ImGui::SetCursorPosY(6.0f);
             DrawStudioMetricPill(nullptr, countBuf, &EditorTheme::TextSecondary);
         }

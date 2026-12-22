@@ -587,7 +587,8 @@ using namespace Kite::AnimationStudioInternal;
         const uint64_t semHash = def.ComputeSemanticHash();
         if (m_LastValidProgram && m_PreviewControllerAnimator &&
             m_LastValidProgram->Rig == m_Skeleton &&
-            m_LastValidProgram->SemanticRevision == semHash) {
+            m_LastValidProgram->SemanticRevision == semHash &&
+            m_CompiledSoloStateId == m_SoloPreviewStateId) {
             if (m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<AnimatorComponent>()) {
                 auto& ac = m_PreviewActor.GetComponent<AnimatorComponent>();
                 if (ac.AnimatorInstance != m_PreviewControllerAnimator) {
@@ -601,11 +602,26 @@ using namespace Kite::AnimationStudioInternal;
             return; // Layout-only edit: preserve live playback, phase, and program instance!
         }
 
+        AnimatorControllerDefinition soloDefStorage;
+        const AnimatorControllerDefinition* compileDefPtr = &def;
+        AnimationId compiledSolo;
+        if (!m_SoloPreviewStateId.empty()) {
+            if (def.FindState(m_SoloPreviewStateId) == nullptr) {
+                m_SoloPreviewStateId.clear();
+            } else {
+                soloDefStorage = def;
+                soloDefStorage.EntryStateId = m_SoloPreviewStateId;
+                soloDefStorage.Transitions.clear();
+                compileDefPtr = &soloDefStorage;
+                compiledSolo = m_SoloPreviewStateId;
+            }
+        }
+
         std::string compileDiag;
         const std::string ownerPath = !m_ControllerDoc.GetFilePath().empty()
             ? m_ControllerDoc.GetFilePath()
             : PathToUtf8(m_SkeletonPath);
-        auto sm = AnimationAssetCodec::CompileStateMachineFromDefinition(def, m_Skeleton, ownerPath, &compileDiag);
+        auto sm = AnimationAssetCodec::CompileStateMachineFromDefinition(*compileDefPtr, m_Skeleton, ownerPath, &compileDiag);
         if (!sm || !sm->GetCompiledProgram()) {
             const std::string errStr = compileDiag.empty() ? "Controller compilation failed" : compileDiag;
             flagErrorStatesFromDiag(errStr);
@@ -613,6 +629,7 @@ using namespace Kite::AnimationStudioInternal;
             return; // Retain last valid CompiledControllerProgram.
         }
 
+        m_CompiledSoloStateId = compiledSolo;
         m_LastValidProgram = sm->GetCompiledProgram();
         m_PreviewControllerAnimator = std::make_shared<Animator>(m_Skeleton);
         m_PreviewControllerAnimator->SetStateMachine(sm);

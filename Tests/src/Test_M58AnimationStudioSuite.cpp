@@ -1320,6 +1320,139 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestAnimatorFSMReadabilityAndSoloPreview() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_fsm_readability_test";
+        std::filesystem::create_directories(tempDir);
+
+        auto rig = BuildTestRig();
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m58_fsmr";
+        skelDef.Name = "M58FSMReadRig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "m58_fsmr_rig.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save FSMR skeleton");
+
+        AnimationClipDefinition clipDef;
+        clipDef.Id = "clip_fsmr";
+        clipDef.Name = "FSMRClip";
+        clipDef.SkeletonRef = skelPath.string();
+        clipDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        clipDef.Duration = 1.0f;
+        clipDef.FrameRate = 30.0f;
+        AnimationChannel ch;
+        ch.BoneName = "Spine";
+        ch.Rotations.push_back({ 0.0f, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) });
+        ch.Rotations.push_back({ 1.0f, glm::angleAxis(glm::radians(30.0f), glm::vec3(1.0f, 0.0f, 0.0f)) });
+        clipDef.Channels.push_back(ch);
+        const auto clipPath = tempDir / "m58_fsmr_clip.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimationClip(clipPath.string(), clipDef), "Save FSMR clip");
+
+        AnimationStudioPanel panel;
+        Check(panel.OpenAsset(skelPath), "Open FSMR skeleton");
+        panel.NewControllerDocument("FSMRController");
+
+        ParameterDefinition pSpd; pSpd.Id = "p_spd"; pSpd.Name = "Speed"; pSpd.Type = AnimatorParameterType::Float; pSpd.Default = 0.0f;
+        ParameterDefinition pGrd; pGrd.Id = "p_grd"; pGrd.Name = "IsGrounded"; pGrd.Type = AnimatorParameterType::Bool; pGrd.Default = true;
+        ParameterDefinition pCrc; pCrc.Id = "p_crc"; pCrc.Name = "IsCrouching"; pCrc.Type = AnimatorParameterType::Bool; pCrc.Default = false;
+        Check(panel.AddControllerParameter(pSpd), "Add Speed param");
+        Check(panel.AddControllerParameter(pGrd), "Add IsGrounded param");
+        Check(panel.AddControllerParameter(pCrc), "Add IsCrouching param");
+
+        StateDefinition stIdle; stIdle.Id = "st_idle"; stIdle.Name = "Idle"; stIdle.NodeType = AnimationNodeType::Clip; stIdle.MotionAssetRef = clipPath.string(); stIdle.GraphPosition = { 0.0f, 0.0f };
+        StateDefinition stLoco; stLoco.Id = "st_bs2d"; stLoco.Name = "Locomotion2D"; stLoco.NodeType = AnimationNodeType::BlendSpace2D; stLoco.BlendParameterX = "Speed"; stLoco.BlendParameterY = "Speed"; stLoco.GraphPosition = { 0.0f, 0.0f };
+        BlendClipDefinition bp; bp.Id = "bp_0"; bp.Position = { 0.0f, 1.0f }; bp.ClipRef = clipPath.string();
+        stLoco.BlendPoints = { bp };
+        StateDefinition stJump; stJump.Id = "st_jump"; stJump.Name = "Jump"; stJump.NodeType = AnimationNodeType::Clip; stJump.MotionAssetRef = clipPath.string(); stJump.GraphPosition = { 0.0f, 0.0f };
+
+        Check(panel.AddControllerState(stIdle), "Add Idle state");
+        Check(panel.AddControllerState(stLoco), "Add Locomotion2D state");
+        Check(panel.AddControllerState(stJump), "Add Jump state");
+        Check(panel.SetControllerEntryState("st_idle"), "Set Idle entry state");
+
+        TransitionDefinition tr1;
+        tr1.Id = "tr_idle_loco";
+        tr1.FromState = "st_idle";
+        tr1.ToState = "st_bs2d";
+        tr1.BlendMode = TransitionBlendMode::Inertialize;
+        tr1.CrossfadeSeconds = 0.16f;
+        ConditionGroupDefinition g1;
+        g1.Conditions.push_back({ "p_spd", ConditionOperator::Greater, 0.15f });
+        g1.Conditions.push_back({ "p_grd", ConditionOperator::IsTrue, true });
+        tr1.ConditionGroups.push_back(g1);
+        ConditionGroupDefinition g2;
+        g2.Conditions.push_back({ "p_crc", ConditionOperator::IsTrue, true });
+        tr1.ConditionGroups.push_back(g2);
+        Check(panel.AddControllerTransition(tr1), "Add Idle -> Locomotion2D transition");
+
+        TransitionDefinition tr2;
+        tr2.Id = "tr_loco_jump";
+        tr2.FromState = "st_bs2d";
+        tr2.ToState = "st_jump";
+        tr2.HasExitTime = true;
+        tr2.ExitPhase = 0.85f;
+        ConditionGroupDefinition g3;
+        g3.Conditions.push_back({ "p_grd", ConditionOperator::IsFalse, false });
+        tr2.ConditionGroups.push_back(g3);
+        Check(panel.AddControllerTransition(tr2), "Add Locomotion2D -> Jump transition");
+
+        // 1. Condition summary & tooltip formatting + canvas model routing flags
+        const auto& def = panel.ControllerDocument().GetDefinition();
+        const std::string s1 = AnimationStudioPanel::FormatTransitionConditionSummary(def, tr1);
+        Check(s1.find("Speed > 0.15") != std::string::npos &&
+              s1.find("IsGrounded") != std::string::npos &&
+              s1.find(" & ") != std::string::npos &&
+              s1.find(" | ") != std::string::npos &&
+              s1.find("IsCrouching") != std::string::npos,
+              "Condition summary formats OR-of-AND cleanly");
+        const std::string s2 = AnimationStudioPanel::FormatTransitionConditionSummary(def, tr2);
+        Check(s2.find("!IsGrounded") != std::string::npos && s2.find("Exit 85%") != std::string::npos,
+              "Condition summary formats negated bool and Exit %");
+        const std::string tip1 = AnimationStudioPanel::FormatTransitionTooltip(def, tr1);
+        Check(tip1.find("Idle -> Locomotion2D") != std::string::npos &&
+              tip1.find("Inertial 0.16s") != std::string::npos,
+              "Transition tooltip contains header and blend mode");
+
+        const NodeCanvasModel canvas = panel.BuildControllerCanvasModel();
+        Check(canvas.StateMachineEdgeRouting, "Controller canvas enables StateMachineEdgeRouting");
+        Check(canvas.FocusDimUnrelatedWires, "Controller canvas enables FocusDimUnrelatedWires");
+        Check(canvas.Wires.size() == 2u && !canvas.Wires[0].Tooltip.empty() &&
+              canvas.Wires[0].Label.find("Speed > 0.15") != std::string::npos,
+              "Controller canvas wires carry condition labels and tooltips");
+
+        // 2. Solo State Preview
+        panel.SetPreviewControllerParameterFloat("Speed", 0.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Idle", "Preview starts in Idle at Speed=0");
+        Check(panel.SetSoloPreviewState("st_bs2d"), "SetSoloPreviewState(st_bs2d)");
+        panel.StepControllerPreview(0.1f);
+        Check(panel.GetSoloPreviewStateId() == "st_bs2d", "Solo preview ID tracks st_bs2d");
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Locomotion2D",
+              "Solo preview stays locked in Locomotion2D even when Speed=0");
+        panel.ClearSoloPreviewState();
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetSoloPreviewStateId().empty(), "ClearSoloPreviewState clears solo ID");
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Idle",
+              "Clearing solo preview restores normal Idle entry state");
+
+        // 3. Auto Layout + Undo
+        Check(panel.AutoLayoutControllerStates(), "AutoLayoutControllerStates succeeds");
+        const auto* laidIdle = panel.ControllerDocument().GetDefinition().FindState("st_idle");
+        const auto* laidLoco = panel.ControllerDocument().GetDefinition().FindState("st_bs2d");
+        const auto* laidJump = panel.ControllerDocument().GetDefinition().FindState("st_jump");
+        Check(laidIdle && laidLoco && laidJump &&
+              laidLoco->GraphPosition.x > laidIdle->GraphPosition.x + 150.0f &&
+              laidJump->GraphPosition.x > laidLoco->GraphPosition.x + 150.0f,
+              "AutoLayout arranges Idle -> Locomotion2D -> Jump into distinct columns");
+        Check(panel.ControllerDocument().Undo(), "Undo AutoLayoutControllerStates");
+        const auto* revertedLoco = panel.ControllerDocument().GetDefinition().FindState("st_bs2d");
+        Check(revertedLoco && std::abs(revertedLoco->GraphPosition.x) < 1e-3f,
+              "Undo restores original node position");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main() {
@@ -1336,6 +1469,7 @@ int main() {
     TestAnimatorTabGroup0Fixes();
     TestAnimatorTabGroup1Upgrades();
     TestAnimatorTabGroup2MotionMatching();
+    TestAnimatorFSMReadabilityAndSoloPreview();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

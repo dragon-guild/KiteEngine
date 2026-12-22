@@ -193,6 +193,8 @@ using namespace Kite::AnimationStudioInternal;
                 m_ControllerDoc.SetControllerProperties(name.empty() ? "NewController" : name, skelRef, m_RigSignature);
             }
             m_ControllerCompiledRev = 0;
+            m_SoloPreviewStateId.clear();
+            m_CompiledSoloStateId.clear();
             m_HasExplicitControllerDoc = true;
             m_Mode = AnimationStudioMode::Controller;
             m_PreviewSceneDirty = true;
@@ -238,6 +240,8 @@ using namespace Kite::AnimationStudioInternal;
         m_SelectedMaskId.clear();
         m_SelectedLayerId.clear();
         m_SelectedActionId.clear();
+        m_SoloPreviewStateId.clear();
+        m_CompiledSoloStateId.clear();
         m_PreviewFloatCache.clear();
         m_PreviewIntCache.clear();
         m_PreviewBoolCache.clear();
@@ -453,6 +457,8 @@ using namespace Kite::AnimationStudioInternal;
                 m_SelectedActionId = m_ControllerDoc.GetDefinition().Actions.empty() ? std::string{} : m_ControllerDoc.GetDefinition().Actions.front().Id;
                 LoadRigFromReference(m_ControllerDoc.GetDefinition().SkeletonRef, resolvedStr);
                 m_ControllerCompiledRev = 0;
+                m_SoloPreviewStateId.clear();
+                m_CompiledSoloStateId.clear();
                 SetMode(AnimationStudioMode::Controller);
                 if (m_PreviewSceneDirty || !m_PreviewScene) {
                     RebuildPreviewScene();
