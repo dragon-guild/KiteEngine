@@ -1139,11 +1139,13 @@ namespace {
         // 1. Canvas model exposes wire-drop menu & all 4 node types
         const NodeCanvasModel canvasModel = panel.BuildControllerCanvasModel();
         Check(canvasModel.OpenCreateMenuOnWireDrop, "Canvas OpenCreateMenuOnWireDrop is enabled");
-        Check(canvasModel.Catalog.size() == 4u, "Canvas catalog contains 4 state node types");
+        size_t stateCatalogCount = 0;
         bool hasMM = false;
         for (const auto& entry : canvasModel.Catalog) {
+            if (entry.Category == "States") ++stateCatalogCount;
             if (entry.TypeID == "MotionMatching") hasMM = true;
         }
+        Check(stateCatalogCount == 4u, "Canvas catalog contains 4 state node types");
         Check(hasMM, "Canvas catalog includes MotionMatching");
 
         // 2. SyncGroup & SyncRole persistence on State and BlendPoints

@@ -385,6 +385,14 @@ namespace Kite {
         bool RemoveControllerState(const AnimationId& stateId, std::string* outError = nullptr);
         bool SetControllerEntryState(const AnimationId& stateId, std::string* outError = nullptr);
 
+        bool AddControllerStateAlias(const StateAliasDefinition& alias, std::string* outError = nullptr);
+        bool UpdateControllerStateAlias(const StateAliasDefinition& alias, std::string* outError = nullptr);
+        bool RemoveControllerStateAlias(const AnimationId& aliasId, std::string* outError = nullptr);
+
+        bool AddControllerConduit(const ConduitDefinition& conduit, std::string* outError = nullptr);
+        bool UpdateControllerConduit(const ConduitDefinition& conduit, std::string* outError = nullptr);
+        bool RemoveControllerConduit(const AnimationId& conduitId, std::string* outError = nullptr);
+
         bool AddControllerTransition(const TransitionDefinition& trans, std::string* outError = nullptr);
         bool UpdateControllerTransition(const TransitionDefinition& trans, std::string* outError = nullptr);
         bool RemoveControllerTransition(const AnimationId& transId, std::string* outError = nullptr);

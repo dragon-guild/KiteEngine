@@ -132,6 +132,75 @@ namespace Kite::AnimationStudioInternal {
     const char* LayerModeLabel(AnimationLayerMode m) noexcept;
     std::string ToPreferredAssetRef(const std::filesystem::path& p);
 
+    // Deterministic tagged canvas node IDs for Animator FSM graph (zero side-tables).
+    inline constexpr uint64_t kCanvasNodeAnyState    = 1ULL;
+    inline constexpr uint64_t kCanvasNodeSubEntry    = 2ULL;
+    inline constexpr uint64_t kCanvasNodeSubExit     = 3ULL;
+    inline constexpr uint64_t kCanvasTagMask         = 0xF0000000ULL;
+    inline constexpr uint64_t kCanvasIndexMask       = 0x0FFFFFFFULL;
+    inline constexpr uint64_t kCanvasTagState        = 0x10000000ULL;
+    inline constexpr uint64_t kCanvasTagAlias        = 0x20000000ULL;
+    inline constexpr uint64_t kCanvasTagConduit      = 0x30000000ULL;
+    inline constexpr uint64_t kCanvasTagSubMachine   = 0x40000000ULL;
+
+    enum class CanvasNodeKind : uint8_t {
+        Invalid = 0,
+        AnyState,
+        SubEntry,
+        SubExit,
+        State,
+        StateAlias,
+        Conduit,
+        SubStateMachine
+    };
+
+    inline constexpr uint64_t EncodeCanvasStateId(size_t index) noexcept { return kCanvasTagState | static_cast<uint64_t>(index); }
+    inline constexpr uint64_t EncodeCanvasAliasId(size_t index) noexcept { return kCanvasTagAlias | static_cast<uint64_t>(index); }
+    inline constexpr uint64_t EncodeCanvasConduitId(size_t index) noexcept { return kCanvasTagConduit | static_cast<uint64_t>(index); }
+    inline constexpr uint64_t EncodeCanvasSubMachineId(size_t index) noexcept { return kCanvasTagSubMachine | static_cast<uint64_t>(index); }
+
+    inline bool DecodeCanvasNodeId(uint64_t nid, CanvasNodeKind& outKind, size_t& outIndex) noexcept {
+        outIndex = 0;
+        if (nid == kCanvasNodeAnyState) { outKind = CanvasNodeKind::AnyState; return true; }
+        if (nid == kCanvasNodeSubEntry) { outKind = CanvasNodeKind::SubEntry; return true; }
+        if (nid == kCanvasNodeSubExit)  { outKind = CanvasNodeKind::SubExit;  return true; }
+        const uint64_t tag = nid & kCanvasTagMask;
+        const uint64_t idx = nid & kCanvasIndexMask;
+        if (tag == kCanvasTagState)      { outKind = CanvasNodeKind::State;           outIndex = static_cast<size_t>(idx); return true; }
+        if (tag == kCanvasTagAlias)      { outKind = CanvasNodeKind::StateAlias;      outIndex = static_cast<size_t>(idx); return true; }
+        if (tag == kCanvasTagConduit)    { outKind = CanvasNodeKind::Conduit;         outIndex = static_cast<size_t>(idx); return true; }
+        if (tag == kCanvasTagSubMachine) { outKind = CanvasNodeKind::SubStateMachine; outIndex = static_cast<size_t>(idx); return true; }
+        outKind = CanvasNodeKind::Invalid;
+        return false;
+    }
+
+    inline AnimationId ResolveCanvasNodeAnimId(const AnimatorControllerDefinition& def, uint64_t nid) {
+        CanvasNodeKind kind = CanvasNodeKind::Invalid;
+        size_t idx = 0;
+        if (!DecodeCanvasNodeId(nid, kind, idx)) return {};
+        switch (kind) {
+            case CanvasNodeKind::State:
+                return (idx < def.States.size()) ? def.States[idx].Id : AnimationId{};
+            case CanvasNodeKind::StateAlias:
+                return (idx < def.StateAliases.size()) ? def.StateAliases[idx].Id : AnimationId{};
+            case CanvasNodeKind::Conduit:
+                return (idx < def.Conduits.size()) ? def.Conduits[idx].Id : AnimationId{};
+            case CanvasNodeKind::SubStateMachine:
+                return (idx < def.SubStateMachines.size()) ? def.SubStateMachines[idx].Id : AnimationId{};
+            default:
+                return {};
+        }
+    }
+
+    inline std::string ResolveControllerNodeName(const AnimatorControllerDefinition& def, const AnimationId& id) {
+        if (id.empty()) return "?";
+        if (const auto* s = def.FindState(id)) return s->Name;
+        if (const auto* a = def.FindStateAlias(id)) return a->Name;
+        if (const auto* c = def.FindConduit(id)) return c->Name;
+        if (const auto* sub = def.FindSubStateMachine(id)) return sub->Name;
+        return "?";
+    }
+
     // Shared Matte Graphite & Warm Amber Studio UI Helpers
     struct StudioTabItem {
         const char* Label = "";

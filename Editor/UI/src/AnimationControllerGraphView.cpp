@@ -396,6 +396,297 @@ using namespace Kite::AnimationStudioInternal;
             return changed;
         };
 
+        auto makeDefaultCondForParam = [](const ParameterDefinition& p) -> ConditionDefinition {
+            ConditionDefinition c;
+            c.Parameter = p.Id;
+            switch (p.Type) {
+                case AnimatorParameterType::Float:
+                    c.Operator = ConditionOperator::Greater;
+                    c.Operand = 0.5f;
+                    break;
+                case AnimatorParameterType::Int:
+                    c.Operator = ConditionOperator::Equal;
+                    c.Operand = int32_t(0);
+                    break;
+                case AnimatorParameterType::Bool:
+                    c.Operator = ConditionOperator::IsTrue;
+                    c.Operand = true;
+                    break;
+                case AnimatorParameterType::Trigger:
+                    c.Operator = ConditionOperator::Triggered;
+                    c.Operand = false;
+                    break;
+            }
+            return c;
+        };
+
+        auto renderConditionGroupsEditor = [&](std::vector<ConditionGroupDefinition>& groups, const char* headerText) -> bool {
+            bool changed = false;
+            ImGui::Separator();
+            ImGui::Text("%s", headerText);
+            ImGui::SameLine();
+            if (ImGui::SmallButton("+ OR Group") && !def.Parameters.empty()) {
+                ConditionGroupDefinition grp;
+                grp.Conditions.push_back(makeDefaultCondForParam(def.Parameters.front()));
+                groups.push_back(std::move(grp));
+                changed = true;
+            }
+            if (def.Parameters.empty()) {
+                ImGui::TextDisabled("Add a parameter in the Params tab to create gate conditions.");
+            }
+            for (size_t gi = 0; gi < groups.size(); ++gi) {
+                ImGui::PushID(static_cast<int>(gi));
+                if (gi > 0) ImGui::TextDisabled("--- OR ---");
+                auto& grp = groups[gi];
+                ImGui::Text("Group #%zu", gi + 1);
+                ImGui::SameLine();
+                if (ImGui::SmallButton("+ AND Cond") && !def.Parameters.empty()) {
+                    grp.Conditions.push_back(makeDefaultCondForParam(def.Parameters.front()));
+                    changed = true;
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Remove Group")) {
+                    groups.erase(groups.begin() + static_cast<ptrdiff_t>(gi));
+                    changed = true;
+                    ImGui::PopID();
+                    break;
+                }
+
+                for (size_t ci = 0; ci < grp.Conditions.size(); ++ci) {
+                    ImGui::PushID(static_cast<int>(ci));
+                    auto& cond = grp.Conditions[ci];
+                    const auto* pDef = def.FindParameter(cond.Parameter);
+                    if (!pDef) pDef = def.FindParameterByName(cond.Parameter);
+                    ImGui::SetNextItemWidth(90.0f);
+                    if (ImGui::BeginCombo("##CondP", pDef ? pDef->Name.c_str() : "<Param>")) {
+                        for (const auto& p : def.Parameters) {
+                            if (ImGui::Selectable(p.Name.c_str(), p.Id == cond.Parameter)) {
+                                cond = makeDefaultCondForParam(p);
+                                pDef = &p;
+                                changed = true;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(76.0f);
+                    if (ImGui::BeginCombo("##CondOp", ConditionOpLabel(cond.Operator))) {
+                        for (int opi = 0; opi <= static_cast<int>(ConditionOperator::Triggered); ++opi) {
+                            const auto op = static_cast<ConditionOperator>(opi);
+                            if (ImGui::Selectable(ConditionOpLabel(op), cond.Operator == op)) {
+                                cond.Operator = op;
+                                changed = true;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                    const bool opUsesOperand = (cond.Operator != ConditionOperator::AlwaysTrue &&
+                                                cond.Operator != ConditionOperator::IsTrue &&
+                                                cond.Operator != ConditionOperator::IsFalse &&
+                                                cond.Operator != ConditionOperator::Triggered);
+                    if (pDef && opUsesOperand) {
+                        if (pDef->Type == AnimatorParameterType::Float) {
+                            ImGui::SameLine();
+                            ImGui::SetNextItemWidth(65.0f);
+                            float val = std::holds_alternative<float>(cond.Operand) ? std::get<float>(cond.Operand) : 0.0f;
+                            if (ImGui::DragFloat("##CondVal", &val, 0.05f)) {
+                                cond.Operand = val;
+                                changed = true;
+                            }
+                        } else if (pDef->Type == AnimatorParameterType::Int) {
+                            ImGui::SameLine();
+                            ImGui::SetNextItemWidth(65.0f);
+                            int val = std::holds_alternative<int32_t>(cond.Operand) ? std::get<int32_t>(cond.Operand) : 0;
+                            if (ImGui::InputInt("##CondValI", &val)) {
+                                cond.Operand = static_cast<int32_t>(val);
+                                changed = true;
+                            }
+                        } else if (pDef->Type == AnimatorParameterType::Bool &&
+                                   (cond.Operator == ConditionOperator::Equal || cond.Operator == ConditionOperator::NotEqual)) {
+                            ImGui::SameLine();
+                            bool bVal = std::holds_alternative<bool>(cond.Operand) ? std::get<bool>(cond.Operand) : true;
+                            if (ImGui::Checkbox("##CondValB", &bVal)) {
+                                cond.Operand = bVal;
+                                changed = true;
+                            }
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("X##DelC")) {
+                        grp.Conditions.erase(grp.Conditions.begin() + static_cast<ptrdiff_t>(ci));
+                        changed = true;
+                        ImGui::PopID();
+                        break;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::PopID();
+            }
+            return changed;
+        };
+
+        auto renderNodeTransitionsCard = [&](const AnimationId& nodeId, bool showIncoming) {
+            ImGui::Spacing();
+            if (!EditorWidgets::BeginComponentCardSvg("CtrlNodeTransCard", "Transitions", EditorIconId::Controller, true)) {
+                return;
+            }
+            if (!def.States.empty() || !def.Conduits.empty()) {
+                ImGui::SetNextItemWidth(std::max(100.0f, ImGui::GetContentRegionAvail().x));
+                if (ImGui::BeginCombo("##QuickAddTrans", "+ Transition to...")) {
+                    for (const auto& other : def.States) {
+                        if (other.Id == nodeId) continue;
+                        if (ImGui::Selectable(other.Name.c_str())) {
+                            TransitionDefinition tr;
+                            tr.Id = GenerateAnimationId();
+                            tr.FromState = nodeId;
+                            tr.ToState = other.Id;
+                            tr.CrossfadeSeconds = 0.2f;
+                            tr.BlendMode = TransitionBlendMode::Inertialize;
+                            if (AddControllerTransition(tr)) {
+                                ImGui::EndCombo();
+                                EditorWidgets::EndComponentCard();
+                                return;
+                            }
+                        }
+                    }
+                    for (const auto& conduit : def.Conduits) {
+                        if (conduit.Id == nodeId) continue;
+                        const std::string lbl = "[Conduit] " + conduit.Name;
+                        if (ImGui::Selectable(lbl.c_str())) {
+                            TransitionDefinition tr;
+                            tr.Id = GenerateAnimationId();
+                            tr.FromState = nodeId;
+                            tr.ToState = conduit.Id;
+                            tr.CrossfadeSeconds = 0.2f;
+                            tr.BlendMode = TransitionBlendMode::Inertialize;
+                            if (AddControllerTransition(tr)) {
+                                ImGui::EndCombo();
+                                EditorWidgets::EndComponentCard();
+                                return;
+                            }
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+            }
+
+            std::vector<const TransitionDefinition*> outgoing;
+            std::vector<const TransitionDefinition*> incoming;
+            for (const auto& tr : def.Transitions) {
+                if (!tr.IsAnyState && tr.FromState == nodeId) outgoing.push_back(&tr);
+                if (showIncoming && tr.ToState == nodeId) incoming.push_back(&tr);
+            }
+
+            auto drawTransList = [&](const char* hdr, const std::vector<const TransitionDefinition*>& list, bool isOutgoing) {
+                ImGui::Spacing();
+                ImGui::TextColored(EditorTheme::TextSecondary, "%s (%zu)", hdr, list.size());
+                if (list.empty()) {
+                    ImGui::TextDisabled("  (none)");
+                    return;
+                }
+                for (const TransitionDefinition* tr : list) {
+                    const std::string peerName = isOutgoing
+                        ? ResolveControllerNodeName(def, tr->ToState)
+                        : (tr->IsAnyState ? "Any State" : ResolveControllerNodeName(def, tr->FromState));
+                    const std::string condSum = FormatTransitionConditionSummary(def, *tr, 24);
+                    const std::string rowLbl = (isOutgoing ? "-> " : "<- ") + peerName + "   " + condSum + "##TrRow_" + tr->Id;
+                    if (ImGui::Selectable(rowLbl.c_str(), false, 0, ImVec2(std::max(60.0f, ImGui::GetContentRegionAvail().x), 0.0f))) {
+                        m_ControllerDoc.SelectTransition(tr->Id);
+                    }
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+                        const std::string tip = FormatTransitionTooltip(def, *tr);
+                        ImGui::SetTooltip("%s", tip.c_str());
+                    }
+                }
+            };
+            drawTransList("Outgoing", outgoing, true);
+            if (showIncoming) {
+                drawTransList("Incoming", incoming, false);
+            }
+            EditorWidgets::EndComponentCard();
+        };
+
+        if (sel.Kind == ControllerSelectionKind::StateAlias) {
+            const StateAliasDefinition* aliasPtr = def.FindStateAlias(sel.SelectedId);
+            if (!aliasPtr) {
+                EditorWidgets::DrawEmptyState(EditorIconId::Controller, "No Node Selected",
+                                              "Select a State, Alias, Conduit, or Transition wire in the FSM graph to edit.");
+                return;
+            }
+            StateAliasDefinition alias = *aliasPtr;
+            ImGui::TextColored(EditorTheme::CatAnimation, "State Alias: %s", alias.Name.c_str());
+
+            char nameBuf[128]{};
+            std::snprintf(nameBuf, sizeof(nameBuf), "%s", alias.Name.c_str());
+            const bool nameEnter = ImGui::InputText("Name##CtrlAlias", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+            bool mod = false;
+            if (nameEnter || ImGui::IsItemDeactivatedAfterEdit()) {
+                alias.Name = nameBuf;
+                mod = true;
+            }
+            if (ImGui::SmallButton("Delete Alias")) {
+                RemoveControllerStateAlias(alias.Id);
+                return;
+            }
+            ImGui::Separator();
+            mod |= ImGui::Checkbox("Global (All States)##CtrlAlias", &alias.GlobalAllStates);
+            if (!alias.GlobalAllStates) {
+                ImGui::Spacing();
+                ImGui::TextColored(EditorTheme::TextSecondary, "Member States (%zu):", alias.MemberStateIds.size());
+                ImGui::BeginChild("##AliasMemberList", ImVec2(0.0f, 160.0f), true);
+                for (const auto& st : def.States) {
+                    auto it = std::find(alias.MemberStateIds.begin(), alias.MemberStateIds.end(), st.Id);
+                    bool included = (it != alias.MemberStateIds.end());
+                    if (ImGui::Checkbox((st.Name + "##AliasMem_" + st.Id).c_str(), &included)) {
+                        if (included && it == alias.MemberStateIds.end()) {
+                            alias.MemberStateIds.push_back(st.Id);
+                        } else if (!included && it != alias.MemberStateIds.end()) {
+                            alias.MemberStateIds.erase(it);
+                        }
+                        mod = true;
+                    }
+                }
+                ImGui::EndChild();
+            } else {
+                ImGui::TextDisabled("Matches every regular state in the active scope.");
+            }
+            if (mod) {
+                UpdateControllerStateAlias(alias);
+            }
+            renderNodeTransitionsCard(alias.Id, false);
+            return;
+        }
+
+        if (sel.Kind == ControllerSelectionKind::Conduit) {
+            const ConduitDefinition* conduitPtr = def.FindConduit(sel.SelectedId);
+            if (!conduitPtr) {
+                EditorWidgets::DrawEmptyState(EditorIconId::Controller, "No Node Selected",
+                                              "Select a State, Alias, Conduit, or Transition wire in the FSM graph to edit.");
+                return;
+            }
+            ConduitDefinition conduit = *conduitPtr;
+            ImGui::TextColored(EditorTheme::CatAnimation, "Conduit Gate: %s", conduit.Name.c_str());
+
+            char nameBuf[128]{};
+            std::snprintf(nameBuf, sizeof(nameBuf), "%s", conduit.Name.c_str());
+            const bool nameEnter = ImGui::InputText("Name##CtrlConduit", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+            bool mod = false;
+            if (nameEnter || ImGui::IsItemDeactivatedAfterEdit()) {
+                conduit.Name = nameBuf;
+                mod = true;
+            }
+            if (ImGui::SmallButton("Delete Conduit")) {
+                RemoveControllerConduit(conduit.Id);
+                return;
+            }
+            mod |= renderConditionGroupsEditor(conduit.ConditionGroups, "Gate Conditions (OR of AND):");
+            if (mod) {
+                UpdateControllerConduit(conduit);
+            }
+            renderNodeTransitionsCard(conduit.Id, true);
+            return;
+        }
+
         if (sel.Kind == ControllerSelectionKind::State) {
             const StateDefinition* stPtr = def.FindState(sel.SelectedId);
             if (!stPtr) {
@@ -604,68 +895,7 @@ using namespace Kite::AnimationStudioInternal;
             }
 
             // State Outgoing / Incoming Transitions Card
-            ImGui::Spacing();
-            if (EditorWidgets::BeginComponentCardSvg("CtrlStateTransCard", "Transitions", EditorIconId::Controller, true)) {
-                if (def.States.size() > 1) {
-                    ImGui::SetNextItemWidth(std::max(100.0f, ImGui::GetContentRegionAvail().x));
-                    if (ImGui::BeginCombo("##QuickAddTrans", "+ Transition to...")) {
-                        for (const auto& other : def.States) {
-                            if (other.Id == st.Id) continue;
-                            if (ImGui::Selectable(other.Name.c_str())) {
-                                TransitionDefinition tr;
-                                tr.Id = GenerateAnimationId();
-                                tr.FromState = st.Id;
-                                tr.ToState = other.Id;
-                                tr.CrossfadeSeconds = 0.2f;
-                                tr.BlendMode = TransitionBlendMode::Inertialize;
-                                if (AddControllerTransition(tr)) {
-                                    ImGui::EndCombo();
-                                    EditorWidgets::EndComponentCard();
-                                    return;
-                                }
-                            }
-                        }
-                        ImGui::EndCombo();
-                    }
-                }
-
-                std::vector<const TransitionDefinition*> outgoing;
-                std::vector<const TransitionDefinition*> incoming;
-                for (const auto& tr : def.Transitions) {
-                    if (!tr.IsAnyState && tr.FromState == st.Id) outgoing.push_back(&tr);
-                    if (tr.ToState == st.Id) incoming.push_back(&tr);
-                }
-
-                auto drawTransList = [&](const char* hdr, const std::vector<const TransitionDefinition*>& list, bool isOutgoing) {
-                    ImGui::Spacing();
-                    ImGui::TextColored(EditorTheme::TextSecondary, "%s (%zu)", hdr, list.size());
-                    if (list.empty()) {
-                        ImGui::TextDisabled("  (none)");
-                        return;
-                    }
-                    for (size_t i = 0; i < list.size(); ++i) {
-                        const TransitionDefinition* tr = list[i];
-                        const StateDefinition* peer = isOutgoing
-                            ? def.FindState(tr->ToState)
-                            : (tr->IsAnyState ? nullptr : def.FindState(tr->FromState));
-                        const std::string peerName = (!isOutgoing && tr->IsAnyState)
-                            ? "Any State"
-                            : (peer ? peer->Name : "?");
-                        const std::string condSum = FormatTransitionConditionSummary(def, *tr, 24);
-                        const std::string rowLbl = (isOutgoing ? "-> " : "<- ") + peerName + "   " + condSum + "##TrRow_" + tr->Id;
-                        if (ImGui::Selectable(rowLbl.c_str(), false, 0, ImVec2(std::max(60.0f, ImGui::GetContentRegionAvail().x), 0.0f))) {
-                            m_ControllerDoc.SelectTransition(tr->Id);
-                        }
-                        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-                            const std::string tip = FormatTransitionTooltip(def, *tr);
-                            ImGui::SetTooltip("%s", tip.c_str());
-                        }
-                    }
-                };
-                drawTransList("Outgoing", outgoing, true);
-                drawTransList("Incoming", incoming, false);
-                EditorWidgets::EndComponentCard();
-            }
+            renderNodeTransitionsCard(st.Id, true);
             return;
         }
 
@@ -679,11 +909,10 @@ using namespace Kite::AnimationStudioInternal;
                 ImGui::TextDisabled("Select a State node or Transition wire.");
                 return;
             }
-            const auto* fromSt = def.FindState(trCopy.FromState);
-            const auto* toSt = def.FindState(trCopy.ToState);
+            const std::string fromName = trCopy.IsAnyState ? "AnyState" : ResolveControllerNodeName(def, trCopy.FromState);
+            const std::string toName = ResolveControllerNodeName(def, trCopy.ToState);
             ImGui::TextColored(EditorTheme::CatAnimation, "Transition: %s -> %s",
-                               trCopy.IsAnyState ? "AnyState" : (fromSt ? fromSt->Name.c_str() : "?"),
-                               toSt ? toSt->Name.c_str() : "?");
+                               fromName.c_str(), toName.c_str());
             if (ImGui::SmallButton("Delete Transition")) {
                 RemoveControllerTransition(trCopy.Id);
                 return;
@@ -726,128 +955,7 @@ using namespace Kite::AnimationStudioInternal;
                 }
             }
 
-            auto makeDefaultCondForParam = [](const ParameterDefinition& p) -> ConditionDefinition {
-                ConditionDefinition c;
-                c.Parameter = p.Id;
-                switch (p.Type) {
-                    case AnimatorParameterType::Float:
-                        c.Operator = ConditionOperator::Greater;
-                        c.Operand = 0.5f;
-                        break;
-                    case AnimatorParameterType::Int:
-                        c.Operator = ConditionOperator::Equal;
-                        c.Operand = int32_t(0);
-                        break;
-                    case AnimatorParameterType::Bool:
-                        c.Operator = ConditionOperator::IsTrue;
-                        c.Operand = true;
-                        break;
-                    case AnimatorParameterType::Trigger:
-                        c.Operator = ConditionOperator::Triggered;
-                        c.Operand = false;
-                        break;
-                }
-                return c;
-            };
-
-            ImGui::Separator();
-            ImGui::Text("Condition Groups (OR of AND):");
-            ImGui::SameLine();
-            if (ImGui::SmallButton("+ OR Group") && !def.Parameters.empty()) {
-                ConditionGroupDefinition grp;
-                grp.Conditions.push_back(makeDefaultCondForParam(def.Parameters.front()));
-                trCopy.ConditionGroups.push_back(std::move(grp));
-                mod = true;
-            }
-
-            for (size_t gi = 0; gi < trCopy.ConditionGroups.size(); ++gi) {
-                ImGui::PushID(static_cast<int>(gi));
-                if (gi > 0) ImGui::TextDisabled("--- OR ---");
-                auto& grp = trCopy.ConditionGroups[gi];
-                ImGui::Text("Group #%zu", gi + 1);
-                ImGui::SameLine();
-                if (ImGui::SmallButton("+ AND Cond") && !def.Parameters.empty()) {
-                    grp.Conditions.push_back(makeDefaultCondForParam(def.Parameters.front()));
-                    mod = true;
-                }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("Remove Group")) {
-                    trCopy.ConditionGroups.erase(trCopy.ConditionGroups.begin() + static_cast<ptrdiff_t>(gi));
-                    mod = true;
-                    ImGui::PopID();
-                    break;
-                }
-
-                for (size_t ci = 0; ci < grp.Conditions.size(); ++ci) {
-                    ImGui::PushID(static_cast<int>(ci));
-                    auto& cond = grp.Conditions[ci];
-                    const auto* pDef = def.FindParameter(cond.Parameter);
-                    if (!pDef) pDef = def.FindParameterByName(cond.Parameter);
-                    ImGui::SetNextItemWidth(90.0f);
-                    if (ImGui::BeginCombo("##CondP", pDef ? pDef->Name.c_str() : "<Param>")) {
-                        for (const auto& p : def.Parameters) {
-                            if (ImGui::Selectable(p.Name.c_str(), p.Id == cond.Parameter)) {
-                                cond = makeDefaultCondForParam(p);
-                                pDef = &p;
-                                mod = true;
-                            }
-                        }
-                        ImGui::EndCombo();
-                    }
-                    ImGui::SameLine();
-                    ImGui::SetNextItemWidth(76.0f);
-                    if (ImGui::BeginCombo("##CondOp", ConditionOpLabel(cond.Operator))) {
-                        for (int opi = 0; opi <= static_cast<int>(ConditionOperator::Triggered); ++opi) {
-                            const auto op = static_cast<ConditionOperator>(opi);
-                            if (ImGui::Selectable(ConditionOpLabel(op), cond.Operator == op)) {
-                                cond.Operator = op;
-                                mod = true;
-                            }
-                        }
-                        ImGui::EndCombo();
-                    }
-                    const bool opUsesOperand = (cond.Operator != ConditionOperator::AlwaysTrue &&
-                                                cond.Operator != ConditionOperator::IsTrue &&
-                                                cond.Operator != ConditionOperator::IsFalse &&
-                                                cond.Operator != ConditionOperator::Triggered);
-                    if (pDef && opUsesOperand) {
-                        if (pDef->Type == AnimatorParameterType::Float) {
-                            ImGui::SameLine();
-                            ImGui::SetNextItemWidth(65.0f);
-                            float val = std::holds_alternative<float>(cond.Operand) ? std::get<float>(cond.Operand) : 0.0f;
-                            if (ImGui::DragFloat("##CondVal", &val, 0.05f)) {
-                                cond.Operand = val;
-                                mod = true;
-                            }
-                        } else if (pDef->Type == AnimatorParameterType::Int) {
-                            ImGui::SameLine();
-                            ImGui::SetNextItemWidth(65.0f);
-                            int val = std::holds_alternative<int32_t>(cond.Operand) ? std::get<int32_t>(cond.Operand) : 0;
-                            if (ImGui::InputInt("##CondValI", &val)) {
-                                cond.Operand = static_cast<int32_t>(val);
-                                mod = true;
-                            }
-                        } else if (pDef->Type == AnimatorParameterType::Bool &&
-                                   (cond.Operator == ConditionOperator::Equal || cond.Operator == ConditionOperator::NotEqual)) {
-                            ImGui::SameLine();
-                            bool bVal = std::holds_alternative<bool>(cond.Operand) ? std::get<bool>(cond.Operand) : true;
-                            if (ImGui::Checkbox("##CondValB", &bVal)) {
-                                cond.Operand = bVal;
-                                mod = true;
-                            }
-                        }
-                    }
-                    ImGui::SameLine();
-                    if (ImGui::SmallButton("X##DelC")) {
-                        grp.Conditions.erase(grp.Conditions.begin() + static_cast<ptrdiff_t>(ci));
-                        mod = true;
-                        ImGui::PopID();
-                        break;
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::PopID();
-            }
+            mod |= renderConditionGroupsEditor(trCopy.ConditionGroups, "Condition Groups (OR of AND):");
 
             if (mod) {
                 UpdateControllerTransition(trCopy);
@@ -856,7 +964,7 @@ using namespace Kite::AnimationStudioInternal;
         }
 
         EditorWidgets::DrawEmptyState(EditorIconId::Controller, "No Node Selected",
-                                      "Select a State node or Transition wire in the FSM graph to edit.");
+                                      "Select a State, Alias, Conduit, or Transition wire in the FSM graph to edit.");
     }
 
     void AnimationStudioPanel::RenderControllerMasksTab() {
@@ -1582,8 +1690,13 @@ using namespace Kite::AnimationStudioInternal;
         }
 
         if (width >= 540.0f) {
-            char countBuf[64];
-            std::snprintf(countBuf, sizeof(countBuf), "%zu states · %zu transitions", def.States.size(), def.Transitions.size());
+            char countBuf[96];
+            if (!def.StateAliases.empty() || !def.Conduits.empty()) {
+                std::snprintf(countBuf, sizeof(countBuf), "%zu states · %zu alias · %zu cond · %zu tr",
+                              def.States.size(), def.StateAliases.size(), def.Conduits.size(), def.Transitions.size());
+            } else {
+                std::snprintf(countBuf, sizeof(countBuf), "%zu states · %zu transitions", def.States.size(), def.Transitions.size());
+            }
             const float countPillW = ImGui::CalcTextSize(countBuf).x + 18.0f;
             ImGui::SameLine(std::max(380.0f, width - countPillW - 10.0f));
             ImGui::SetCursorPosY(6.0f);
@@ -1597,24 +1710,46 @@ using namespace Kite::AnimationStudioInternal;
         NodeCanvasCallbacks cb;
         cb.CanConnect = [&](uint64_t fromID, std::string_view fromPin, uint64_t toID, std::string_view toPin, std::string* reason) -> bool {
             (void)fromPin; (void)toPin;
-            if (toID == 1) {
+            CanvasNodeKind fromKind = CanvasNodeKind::Invalid;
+            CanvasNodeKind toKind = CanvasNodeKind::Invalid;
+            size_t fromIdx = 0;
+            size_t toIdx = 0;
+            if (!DecodeCanvasNodeId(fromID, fromKind, fromIdx) || !DecodeCanvasNodeId(toID, toKind, toIdx)) {
+                return false;
+            }
+            if (toKind == CanvasNodeKind::AnyState) {
                 if (reason) *reason = "Cannot transition into Any State";
                 return false;
             }
-            if (fromID < 1 || toID < 2) return false;
+            if (toKind == CanvasNodeKind::StateAlias) {
+                if (reason) *reason = "Cannot transition into a State Alias";
+                return false;
+            }
+            if (fromKind == CanvasNodeKind::SubEntry || fromKind == CanvasNodeKind::SubExit ||
+                toKind == CanvasNodeKind::SubEntry || toKind == CanvasNodeKind::SubExit) {
+                return false;
+            }
             return true;
         };
         cb.OnConnect = [&](uint64_t fromID, std::string_view fromPin, uint64_t toID, std::string_view toPin, std::string* reason) -> bool {
             (void)fromPin; (void)toPin; (void)reason;
-            if (toID < 2 || toID - 2 >= def.States.size()) return false;
+            CanvasNodeKind fromKind = CanvasNodeKind::Invalid;
+            CanvasNodeKind toKind = CanvasNodeKind::Invalid;
+            size_t fromIdx = 0;
+            size_t toIdx = 0;
+            if (!DecodeCanvasNodeId(fromID, fromKind, fromIdx) || !DecodeCanvasNodeId(toID, toKind, toIdx)) {
+                return false;
+            }
+            const AnimationId toAnimId = ResolveCanvasNodeAnimId(def, toID);
+            if (toAnimId.empty()) return false;
             TransitionDefinition tr;
             tr.Id = GenerateAnimationId();
-            tr.IsAnyState = (fromID == 1);
+            tr.IsAnyState = (fromKind == CanvasNodeKind::AnyState);
             if (!tr.IsAnyState) {
-                if (fromID - 2 >= def.States.size()) return false;
-                tr.FromState = def.States[fromID - 2].Id;
+                tr.FromState = ResolveCanvasNodeAnimId(def, fromID);
+                if (tr.FromState.empty()) return false;
             }
-            tr.ToState = def.States[toID - 2].Id;
+            tr.ToState = toAnimId;
             tr.CrossfadeSeconds = 0.2f;
             tr.BlendMode = TransitionBlendMode::Crossfade;
             return AddControllerTransition(tr, reason);
@@ -1622,8 +1757,21 @@ using namespace Kite::AnimationStudioInternal;
         cb.OnSelectionChanged = [&](const std::vector<uint64_t>& selIds) {
             if (selIds.empty()) return;
             const uint64_t nid = selIds.front();
-            if (nid >= 2 && nid - 2 < def.States.size()) {
-                m_ControllerDoc.SelectState(def.States[nid - 2].Id);
+            CanvasNodeKind kind = CanvasNodeKind::Invalid;
+            size_t idx = 0;
+            if (!DecodeCanvasNodeId(nid, kind, idx)) return;
+            const auto& curDef = m_ControllerDoc.GetDefinition();
+            if (kind == CanvasNodeKind::State && idx < curDef.States.size()) {
+                m_ControllerDoc.SelectState(curDef.States[idx].Id);
+                m_ControllerTab = ControllerAuthoringTab::Inspector;
+            } else if (kind == CanvasNodeKind::StateAlias && idx < curDef.StateAliases.size()) {
+                m_ControllerDoc.SelectStateAlias(curDef.StateAliases[idx].Id);
+                m_ControllerTab = ControllerAuthoringTab::Inspector;
+            } else if (kind == CanvasNodeKind::Conduit && idx < curDef.Conduits.size()) {
+                m_ControllerDoc.SelectConduit(curDef.Conduits[idx].Id);
+                m_ControllerTab = ControllerAuthoringTab::Inspector;
+            } else if (kind == CanvasNodeKind::SubStateMachine && idx < curDef.SubStateMachines.size()) {
+                m_ControllerDoc.SelectSubStateMachine(curDef.SubStateMachines[idx].Id);
                 m_ControllerTab = ControllerAuthoringTab::Inspector;
             }
         };
@@ -1635,11 +1783,22 @@ using namespace Kite::AnimationStudioInternal;
             }
         };
         cb.OnDeleteSelected = [&](const std::vector<uint64_t>& selIds) {
+            // Collect IDs first so erasing inside the loop does not shift indices.
+            std::vector<AnimationId> stateIds;
+            std::vector<AnimationId> aliasIds;
+            std::vector<AnimationId> conduitIds;
+            const auto& curDef = m_ControllerDoc.GetDefinition();
             for (uint64_t nid : selIds) {
-                if (nid >= 2 && nid - 2 < def.States.size()) {
-                    RemoveControllerState(def.States[nid - 2].Id);
-                }
+                CanvasNodeKind kind = CanvasNodeKind::Invalid;
+                size_t idx = 0;
+                if (!DecodeCanvasNodeId(nid, kind, idx)) continue;
+                if (kind == CanvasNodeKind::State && idx < curDef.States.size()) stateIds.push_back(curDef.States[idx].Id);
+                else if (kind == CanvasNodeKind::StateAlias && idx < curDef.StateAliases.size()) aliasIds.push_back(curDef.StateAliases[idx].Id);
+                else if (kind == CanvasNodeKind::Conduit && idx < curDef.Conduits.size()) conduitIds.push_back(curDef.Conduits[idx].Id);
             }
+            for (const auto& id : stateIds) RemoveControllerState(id);
+            for (const auto& id : aliasIds) RemoveControllerStateAlias(id);
+            for (const auto& id : conduitIds) RemoveControllerConduit(id);
         };
         cb.OnDeleteWire = [&](size_t wireIdx, const NodeCanvasWire& wire) {
             (void)wireIdx;
@@ -1648,8 +1807,11 @@ using namespace Kite::AnimationStudioInternal;
             }
         };
         cb.OnNodeDoubleClicked = [&](uint64_t nid) {
-            if (nid >= 2 && nid - 2 < def.States.size()) {
-                OpenStateClipInClipMode(def.States[nid - 2].Id);
+            CanvasNodeKind kind = CanvasNodeKind::Invalid;
+            size_t idx = 0;
+            if (!DecodeCanvasNodeId(nid, kind, idx)) return;
+            if (kind == CanvasNodeKind::State && idx < def.States.size()) {
+                OpenStateClipInClipMode(def.States[idx].Id);
             }
         };
         cb.OnBeginMove = [&]() {
@@ -1661,8 +1823,17 @@ using namespace Kite::AnimationStudioInternal;
             auto* cand = m_ControllerDoc.GetTransactionCandidate();
             if (!cand) return;
             for (const auto& [nid, pos] : updates) {
-                if (nid >= 2 && nid - 2 < cand->States.size()) {
-                    cand->States[nid - 2].GraphPosition = { pos[0], pos[1] };
+                CanvasNodeKind kind = CanvasNodeKind::Invalid;
+                size_t idx = 0;
+                if (!DecodeCanvasNodeId(nid, kind, idx)) continue;
+                if (kind == CanvasNodeKind::State && idx < cand->States.size()) {
+                    cand->States[idx].GraphPosition = { pos[0], pos[1] };
+                } else if (kind == CanvasNodeKind::StateAlias && idx < cand->StateAliases.size()) {
+                    cand->StateAliases[idx].GraphPosition = { pos[0], pos[1] };
+                } else if (kind == CanvasNodeKind::Conduit && idx < cand->Conduits.size()) {
+                    cand->Conduits[idx].GraphPosition = { pos[0], pos[1] };
+                } else if (kind == CanvasNodeKind::SubStateMachine && idx < cand->SubStateMachines.size()) {
+                    cand->SubStateMachines[idx].GraphPosition = { pos[0], pos[1] };
                 }
             }
         };
@@ -1683,6 +1854,67 @@ using namespace Kite::AnimationStudioInternal;
         cb.OnCreateNode = [&](const NodeCanvasCreateEntry& entry,
                               std::array<float, 2> graphPos,
                               std::optional<NodeCanvasPendingLink> pendingLink) -> uint64_t {
+            if (entry.TypeID == "StateAlias") {
+                StateAliasDefinition alias;
+                alias.Id = GenerateAnimationId();
+                alias.Name = "Alias_" + std::to_string(def.StateAliases.size() + 1);
+                alias.GraphPosition = { graphPos[0], graphPos[1] };
+                if (!AddControllerStateAlias(alias)) return 0;
+                const auto& updatedDef = m_ControllerDoc.GetDefinition();
+                size_t newIdx = 0;
+                for (size_t i = 0; i < updatedDef.StateAliases.size(); ++i) {
+                    if (updatedDef.StateAliases[i].Id == alias.Id) { newIdx = i; break; }
+                }
+                if (pendingLink.has_value() && !pendingLink->SourceIsOutput) {
+                    const AnimationId toId = ResolveCanvasNodeAnimId(updatedDef, pendingLink->SourceNodeID);
+                    if (!toId.empty()) {
+                        TransitionDefinition tr;
+                        tr.Id = GenerateAnimationId();
+                        tr.FromState = alias.Id;
+                        tr.ToState = toId;
+                        tr.CrossfadeSeconds = 0.2f;
+                        tr.BlendMode = TransitionBlendMode::Crossfade;
+                        AddControllerTransition(tr);
+                    }
+                }
+                m_ControllerTab = ControllerAuthoringTab::Inspector;
+                return EncodeCanvasAliasId(newIdx);
+            }
+
+            if (entry.TypeID == "Conduit") {
+                ConduitDefinition conduit;
+                conduit.Id = GenerateAnimationId();
+                conduit.Name = "Conduit_" + std::to_string(def.Conduits.size() + 1);
+                conduit.GraphPosition = { graphPos[0], graphPos[1] };
+                if (!AddControllerConduit(conduit)) return 0;
+                const auto& updatedDef = m_ControllerDoc.GetDefinition();
+                size_t newIdx = 0;
+                for (size_t i = 0; i < updatedDef.Conduits.size(); ++i) {
+                    if (updatedDef.Conduits[i].Id == conduit.Id) { newIdx = i; break; }
+                }
+                if (pendingLink.has_value()) {
+                    TransitionDefinition tr;
+                    tr.Id = GenerateAnimationId();
+                    tr.CrossfadeSeconds = 0.2f;
+                    tr.BlendMode = TransitionBlendMode::Crossfade;
+                    if (pendingLink->SourceIsOutput) {
+                        tr.IsAnyState = (pendingLink->SourceNodeID == kCanvasNodeAnyState);
+                        if (!tr.IsAnyState) tr.FromState = ResolveCanvasNodeAnimId(updatedDef, pendingLink->SourceNodeID);
+                        tr.ToState = conduit.Id;
+                        if (tr.IsAnyState || !tr.FromState.empty()) AddControllerTransition(tr);
+                    } else {
+                        const AnimationId toId = ResolveCanvasNodeAnimId(updatedDef, pendingLink->SourceNodeID);
+                        if (!toId.empty()) {
+                            tr.FromState = conduit.Id;
+                            tr.ToState = toId;
+                            AddControllerTransition(tr);
+                        }
+                    }
+                }
+                m_ControllerTab = ControllerAuthoringTab::Inspector;
+                return EncodeCanvasConduitId(newIdx);
+            }
+
             StateDefinition st;
             st.Id = GenerateAnimationId();
             std::string baseName = entry.TypeID.empty() ? "State" : entry.TypeID;
@@ -1718,24 +1950,25 @@ using namespace Kite::AnimationStudioInternal;
                 tr.CrossfadeSeconds = 0.2f;
                 tr.BlendMode = TransitionBlendMode::Crossfade;
                 if (pendingLink->SourceIsOutput) {
-                    tr.IsAnyState = (pendingLink->SourceNodeID == 1);
-                    if (!tr.IsAnyState && pendingLink->SourceNodeID >= 2 &&
-                        pendingLink->SourceNodeID - 2 < updatedDef.States.size()) {
-                        tr.FromState = updatedDef.States[pendingLink->SourceNodeID - 2].Id;
+                    tr.IsAnyState = (pendingLink->SourceNodeID == kCanvasNodeAnyState);
+                    if (!tr.IsAnyState) {
+                        tr.FromState = ResolveCanvasNodeAnimId(updatedDef, pendingLink->SourceNodeID);
                     }
                     tr.ToState = st.Id;
                     if (tr.IsAnyState || !tr.FromState.empty()) {
                         AddControllerTransition(tr);
                     }
-                } else if (pendingLink->SourceNodeID >= 2 &&
-                           pendingLink->SourceNodeID - 2 < updatedDef.States.size()) {
-                    tr.FromState = st.Id;
-                    tr.ToState = updatedDef.States[pendingLink->SourceNodeID - 2].Id;
-                    AddControllerTransition(tr);
+                } else {
+                    const AnimationId toId = ResolveCanvasNodeAnimId(updatedDef, pendingLink->SourceNodeID);
+                    if (!toId.empty()) {
+                        tr.FromState = st.Id;
+                        tr.ToState = toId;
+                        AddControllerTransition(tr);
+                    }
                 }
             }
             m_ControllerTab = ControllerAuthoringTab::Inspector;
-            return static_cast<uint64_t>(2 + newIdx);
+            return EncodeCanvasStateId(newIdx);
         };
 
         m_ControllerCanvas.Draw("##AnimFSMCanvas", model, cb);

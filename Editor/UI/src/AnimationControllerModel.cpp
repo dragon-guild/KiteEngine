@@ -125,6 +125,120 @@ using namespace Kite::AnimationStudioInternal;
         return true;
     }
 
+    bool AnimationStudioPanel::AddControllerStateAlias(const StateAliasDefinition& alias, std::string* outError) {
+        StateAliasDefinition a = alias;
+        if (a.Id.empty()) a.Id = GenerateAnimationId();
+        std::vector<std::string> errs;
+        if (!a.Validate(&errs)) {
+            const std::string msg = errs.empty() ? "Invalid state alias definition." : errs.front();
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        }
+        if (!m_ControllerDoc.AddStateAlias(a)) {
+            const std::string msg = "State alias '" + a.Name + "' collides with an existing ID or invalid state reference.";
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        }
+        m_ControllerDoc.SelectStateAlias(a.Id);
+        RefreshControllerAfterUndoRedo();
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::UpdateControllerStateAlias(const StateAliasDefinition& alias, std::string* outError) {
+        std::vector<std::string> errs;
+        if (!alias.Validate(&errs)) {
+            const std::string msg = errs.empty() ? "Invalid state alias update." : errs.front();
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        }
+        if (!m_ControllerDoc.UpdateStateAlias(alias)) {
+            const std::string msg = "State alias '" + alias.Id + "' not found or invalid.";
+            if (outError) *outError = msg;
+            return false;
+        }
+        RefreshControllerAfterUndoRedo();
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::RemoveControllerStateAlias(const AnimationId& aliasId, std::string* outError) {
+        if (!m_ControllerDoc.RemoveStateAlias(aliasId)) {
+            if (outError) *outError = "State alias ID '" + aliasId + "' not found.";
+            return false;
+        }
+        RefreshControllerAfterUndoRedo();
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::AddControllerConduit(const ConduitDefinition& conduit, std::string* outError) {
+        ConduitDefinition c = conduit;
+        if (c.Id.empty()) c.Id = GenerateAnimationId();
+        std::unordered_map<AnimationId, ParameterDefinition> paramMap;
+        for (const auto& p : m_ControllerDoc.GetDefinition().Parameters) {
+            paramMap[p.Id] = p;
+        }
+        std::vector<std::string> errs;
+        if (!c.Validate(paramMap, &errs)) {
+            const std::string msg = errs.empty() ? "Invalid conduit definition." : errs.front();
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        }
+        if (!m_ControllerDoc.AddConduit(c)) {
+            const std::string msg = "Conduit '" + c.Name + "' collides with an existing ID or failed validation.";
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        }
+        m_ControllerDoc.SelectConduit(c.Id);
+        RefreshControllerAfterUndoRedo();
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::UpdateControllerConduit(const ConduitDefinition& conduit, std::string* outError) {
+        std::unordered_map<AnimationId, ParameterDefinition> paramMap;
+        for (const auto& p : m_ControllerDoc.GetDefinition().Parameters) {
+            paramMap[p.Id] = p;
+        }
+        std::vector<std::string> errs;
+        if (!conduit.Validate(paramMap, &errs)) {
+            const std::string msg = errs.empty() ? "Invalid conduit update." : errs.front();
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        }
+        if (!m_ControllerDoc.UpdateConduit(conduit)) {
+            const std::string msg = "Conduit '" + conduit.Id + "' not found or invalid.";
+            if (outError) *outError = msg;
+            return false;
+        }
+        RefreshControllerAfterUndoRedo();
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::RemoveControllerConduit(const AnimationId& conduitId, std::string* outError) {
+        if (!m_ControllerDoc.RemoveConduit(conduitId)) {
+            if (outError) *outError = "Conduit ID '" + conduitId + "' not found.";
+            return false;
+        }
+        RefreshControllerAfterUndoRedo();
+        m_StatusIsError = false;
+        return true;
+    }
+
     bool AnimationStudioPanel::AddControllerTransition(const TransitionDefinition& trans, std::string* outError) {
         TransitionDefinition tr = trans;
         if (tr.Id.empty()) tr.Id = GenerateAnimationId();
@@ -866,6 +980,28 @@ using namespace Kite::AnimationStudioInternal;
             const int pct = static_cast<int>(std::lround(std::clamp(tr.ExitPhase, 0.0f, 1.0f) * 100.0f));
             return (pct >= 99) ? "Exit" : ("Exit " + std::to_string(pct) + "%");
         }
+        std::string FormatConditionGroupsSummary(const AnimatorControllerDefinition& def,
+                                                 const std::vector<ConditionGroupDefinition>& groups,
+                                                 size_t maxChars = 0) {
+            std::string result;
+            for (const auto& grp : groups) {
+                if (grp.Conditions.empty()) continue;
+                std::string grpStr;
+                for (const auto& c : grp.Conditions) {
+                    if (!grpStr.empty()) grpStr += " & ";
+                    grpStr += FormatSingleCondition(def, c);
+                }
+                if (!result.empty()) result += " | ";
+                result += grpStr;
+            }
+            if (result.empty()) {
+                result = "Always";
+            }
+            if (maxChars > 3 && result.size() > maxChars) {
+                result = result.substr(0, maxChars - 3) + "...";
+            }
+            return result;
+        }
     } // namespace
 
     std::string AnimationStudioPanel::FormatTransitionConditionSummary(const AnimatorControllerDefinition& def,
@@ -907,10 +1043,8 @@ using namespace Kite::AnimationStudioInternal;
 
     std::string AnimationStudioPanel::FormatTransitionTooltip(const AnimatorControllerDefinition& def,
                                                               const TransitionDefinition& tr) {
-        const auto* fromSt = def.FindState(tr.FromState);
-        const auto* toSt = def.FindState(tr.ToState);
-        const std::string fromName = tr.IsAnyState ? "Any State" : (fromSt ? fromSt->Name : "?");
-        const std::string toName = toSt ? toSt->Name : "?";
+        const std::string fromName = tr.IsAnyState ? "Any State" : ResolveControllerNodeName(def, tr.FromState);
+        const std::string toName = ResolveControllerNodeName(def, tr.ToState);
 
         char hdrBuf[256];
         std::snprintf(hdrBuf, sizeof(hdrBuf), "%s -> %s  [%s %.2fs]",
@@ -960,7 +1094,7 @@ using namespace Kite::AnimationStudioInternal;
         // Node ID 1 reserved for AnyState
         {
             NodeCanvasNode anyNode;
-            anyNode.ID = 1;
+            anyNode.ID = kCanvasNodeAnyState;
             anyNode.Title = "Any State";
             anyNode.Subtitle = "Global Transitions";
             anyNode.Position = { -260.0f, -80.0f };
@@ -970,10 +1104,8 @@ using namespace Kite::AnimationStudioInternal;
             model.Nodes.push_back(std::move(anyNode));
         }
 
-        const std::unordered_map<std::string, uint64_t>* dummyPtr = nullptr;
-        (void)dummyPtr;
-        std::unordered_map<AnimationId, uint64_t> stateIdToNodeId;
-        stateIdToNodeId.reserve(def.States.size());
+        std::unordered_map<AnimationId, uint64_t> nodeIdByAnimId;
+        nodeIdByAnimId.reserve(def.States.size() + def.StateAliases.size() + def.Conduits.size() + def.SubStateMachines.size());
 
         const int32_t activeIdx = ist ? ist->GetCurrentStateIndex() : -1;
         const int32_t targetIdx = ist ? ist->GetTargetStateIndex() : -1;
@@ -981,8 +1113,8 @@ using namespace Kite::AnimationStudioInternal;
 
         for (size_t i = 0; i < def.States.size(); ++i) {
             const auto& st = def.States[i];
-            const uint64_t nid = static_cast<uint64_t>(2 + i);
-            stateIdToNodeId[st.Id] = nid;
+            const uint64_t nid = EncodeCanvasStateId(i);
+            nodeIdByAnimId[st.Id] = nid;
 
             NodeCanvasNode node;
             node.ID = nid;
@@ -1025,13 +1157,76 @@ using namespace Kite::AnimationStudioInternal;
             model.Nodes.push_back(std::move(node));
         }
 
+        // State Alias fan-out source nodes
+        for (size_t i = 0; i < def.StateAliases.size(); ++i) {
+            const auto& alias = def.StateAliases[i];
+            const uint64_t nid = EncodeCanvasAliasId(i);
+            nodeIdByAnimId[alias.Id] = nid;
+
+            NodeCanvasNode node;
+            node.ID = nid;
+            node.Title = alias.Name;
+            node.Subtitle = alias.GlobalAllStates
+                ? "State Alias · Global"
+                : ("State Alias · " + std::to_string(alias.MemberStateIds.size()));
+            node.Position = { alias.GraphPosition.x, alias.GraphPosition.y };
+            node.MinWidth = 172.0f;
+            node.HeaderColor = IM_COL32(96, 52, 110, 255);
+            node.Selected = (sel.Kind == ControllerSelectionKind::StateAlias && sel.SelectedId == alias.Id);
+            node.HasError = std::find(m_ControllerErrorNodeIds.begin(), m_ControllerErrorNodeIds.end(), alias.Id) != m_ControllerErrorNodeIds.end();
+            node.Outputs.push_back({ "Out", "Transition", IM_COL32(214, 174, 228, 255), false, alias.GlobalAllStates ? "All States" : "" });
+            model.Nodes.push_back(std::move(node));
+        }
+
+        // Conduit shared gate nodes
+        for (size_t i = 0; i < def.Conduits.size(); ++i) {
+            const auto& conduit = def.Conduits[i];
+            const uint64_t nid = EncodeCanvasConduitId(i);
+            nodeIdByAnimId[conduit.Id] = nid;
+
+            NodeCanvasNode node;
+            node.ID = nid;
+            node.Title = conduit.Name;
+            node.Subtitle = "Conduit Gate";
+            node.Position = { conduit.GraphPosition.x, conduit.GraphPosition.y };
+            node.MinWidth = 172.0f;
+            node.HeaderColor = IM_COL32(46, 92, 96, 255);
+            node.Selected = (sel.Kind == ControllerSelectionKind::Conduit && sel.SelectedId == conduit.Id);
+            node.HasError = std::find(m_ControllerErrorNodeIds.begin(), m_ControllerErrorNodeIds.end(), conduit.Id) != m_ControllerErrorNodeIds.end();
+            node.Inputs.push_back({ "In", "Transition", IM_COL32(168, 214, 218, 255), false, "Gate" });
+            node.Outputs.push_back({ "Out", "Transition", IM_COL32(168, 214, 218, 255), false, FormatConditionGroupsSummary(def, conduit.ConditionGroups, 20) });
+            model.Nodes.push_back(std::move(node));
+        }
+
+        // Sub-State Machine container nodes (full drill-down wired in Wave 2)
+        for (size_t i = 0; i < def.SubStateMachines.size(); ++i) {
+            const auto& sub = def.SubStateMachines[i];
+            const uint64_t nid = EncodeCanvasSubMachineId(i);
+            nodeIdByAnimId[sub.Id] = nid;
+
+            NodeCanvasNode node;
+            node.ID = nid;
+            node.Title = (def.EntryStateId == sub.Id) ? (sub.Name + " [Entry]") : sub.Name;
+            node.Subtitle = "Sub-State Machine";
+            node.Position = { sub.GraphPosition.x, sub.GraphPosition.y };
+            node.MinWidth = 192.0f;
+            node.HeaderColor = IM_COL32(108, 76, 44, 255);
+            node.Selected = (sel.Kind == ControllerSelectionKind::SubStateMachine && sel.SelectedId == sub.Id);
+            node.HasError = std::find(m_ControllerErrorNodeIds.begin(), m_ControllerErrorNodeIds.end(), sub.Id) != m_ControllerErrorNodeIds.end();
+            node.Inputs.push_back({ "In", "Transition", IM_COL32(226, 198, 162, 255), false, "Sub-FSM" });
+            node.Outputs.push_back({ "Out", "Transition", IM_COL32(226, 198, 162, 255), false, "" });
+            model.Nodes.push_back(std::move(node));
+        }
+
         const bool isFading = (sm && sm->IsTransitioning());
         const float fadeProg = isFading ? sm->GetTransitionProgress() : 0.0f;
 
         for (size_t ti = 0; ti < def.Transitions.size(); ++ti) {
             const auto& tr = def.Transitions[ti];
-            const uint64_t fromNode = tr.IsAnyState ? 1 : (stateIdToNodeId.count(tr.FromState) ? stateIdToNodeId[tr.FromState] : 0);
-            const uint64_t toNode = stateIdToNodeId.count(tr.ToState) ? stateIdToNodeId[tr.ToState] : 0;
+            const uint64_t fromNode = tr.IsAnyState
+                ? kCanvasNodeAnyState
+                : (nodeIdByAnimId.count(tr.FromState) ? nodeIdByAnimId[tr.FromState] : 0);
+            const uint64_t toNode = nodeIdByAnimId.count(tr.ToState) ? nodeIdByAnimId[tr.ToState] : 0;
             if (fromNode == 0 || toNode == 0) continue;
 
             for (auto& n : model.Nodes) {
@@ -1054,10 +1249,13 @@ using namespace Kite::AnimationStudioInternal;
             w.Label = FormatTransitionConditionSummary(def, tr, 26);
             w.Tooltip = FormatTransitionTooltip(def, tr);
 
-            if (isFading && sm && sm->GetCurrentStateName() == (def.FindState(tr.FromState) ? def.FindState(tr.FromState)->Name : "") &&
-                m_LastValidProgram && targetIdx >= 0 && static_cast<size_t>(targetIdx) < m_LastValidProgram->States.size() &&
-                m_LastValidProgram->States[targetIdx].Id == tr.ToState) {
-                w.FadeHighlight = fadeProg;
+            if (isFading && sm && !tr.IsAnyState) {
+                const auto* fromSt = def.FindState(tr.FromState);
+                if (fromSt && sm->GetCurrentStateName() == fromSt->Name &&
+                    m_LastValidProgram && targetIdx >= 0 && static_cast<size_t>(targetIdx) < m_LastValidProgram->States.size() &&
+                    m_LastValidProgram->States[targetIdx].Id == tr.ToState) {
+                    w.FadeHighlight = fadeProg;
+                }
             }
             model.Wires.push_back(std::move(w));
         }
@@ -1066,7 +1264,9 @@ using namespace Kite::AnimationStudioInternal;
             { "Clip", "Animation Clip State", "States", "clip state motion", std::nullopt },
             { "BlendSpace1D", "1D BlendSpace State", "States", "blend 1d locomotion", std::nullopt },
             { "BlendSpace2D", "2D BlendSpace State", "States", "blend 2d delaunay strafe", std::nullopt },
-            { "MotionMatching", "Motion Matching State", "States", "motion matching pose search database", std::nullopt }
+            { "MotionMatching", "Motion Matching State", "States", "motion matching pose search database", std::nullopt },
+            { "StateAlias", "State Alias", "Flow", "alias fan out global source group", std::nullopt },
+            { "Conduit", "Conduit Gate", "Flow", "conduit gate shared condition router", std::nullopt }
         };
         model.OpenCreateMenuOnWireDrop = true;
         return model;
