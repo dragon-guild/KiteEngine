@@ -1080,9 +1080,8 @@ using namespace Kite::AnimationStudioInternal;
             m_Skeleton && m_Skeleton->GetBoneCount() > 0) {
             cfg.LocomotionBone = m_Skeleton->GetBones().front().Name;
         }
-        std::vector<std::string> errs;
-        if (!cfg.Validate(&errs)) {
-            const std::string err = errs.empty() ? "Invalid Root Motion configuration." : errs.front();
+        if (cfg.Mode == RootMotionMode::LocomotionBone && cfg.LocomotionBone.empty()) {
+            const std::string err = "LocomotionBone mode requires a bone name.";
             if (outError) *outError = err;
             m_StatusBanner = err;
             m_StatusIsError = true;
@@ -1151,7 +1150,13 @@ using namespace Kite::AnimationStudioInternal;
 
         std::string err;
         const bool ok = m_ClipDoc.Modify("Trim Clip", [&](AnimationClipDefinition& d) {
-            for (auto& ch : d.Channels) {
+            AnimationClip sampler(d.Name.empty() ? "TrimSampler" : d.Name, std::max(0.001f, d.Duration),
+                                  d.FrameRate > 0.0f ? d.FrameRate : 30.0f);
+            for (const auto& ch : d.Channels) {
+                sampler.AddChannel(ch);
+            }
+            for (size_t ci = 0; ci < d.Channels.size(); ++ci) {
+                auto& ch = d.Channels[ci];
                 BoneTransform bind;
                 if (m_Skeleton) {
                     const int bIdx = m_Skeleton->FindBoneIndex(ch.BoneName);
@@ -1161,8 +1166,8 @@ using namespace Kite::AnimationStudioInternal;
                         }
                     }
                 }
-                const BoneTransform bStart = ch.EvaluateBoneTransform(t0, bind);
-                const BoneTransform bEnd = ch.EvaluateBoneTransform(t1, bind);
+                const BoneTransform bStart = sampler.EvaluateChannelTransform(ci, t0, bind);
+                const BoneTransform bEnd = sampler.EvaluateChannelTransform(ci, t1, bind);
                 trimKeyVector(ch.Positions, bStart.Translation, bEnd.Translation);
                 trimKeyVector(ch.Rotations, glm::normalize(bStart.Rotation), glm::normalize(bEnd.Rotation));
                 trimKeyVector(ch.Scales, bStart.Scale, bEnd.Scale);

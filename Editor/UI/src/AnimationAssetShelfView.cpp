@@ -520,6 +520,130 @@ namespace AnimationStudioInternal {
         return true;
     }
 
+    bool AnimationStudioPanel::RenameCompatibleAsset(const std::filesystem::path& assetPath,
+                                                     const std::string& newStemName,
+                                                     std::string* outError) {
+        auto fail = [&](const std::string& msg) {
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        };
+        if (assetPath.empty() || !std::filesystem::exists(assetPath)) {
+            return fail("Asset file does not exist.");
+        }
+        if (newStemName.empty() || newStemName.find_first_of("/\\:*?\"<>|") != std::string::npos) {
+            return fail("Invalid asset name.");
+        }
+        const std::filesystem::path ext = assetPath.extension().empty()
+            ? std::filesystem::path(".kiteasset")
+            : assetPath.extension();
+        const std::filesystem::path targetPath = assetPath.parent_path() / (newStemName + PathToUtf8(ext));
+        if (PathsReferToSameFile(assetPath, targetPath)) {
+            return true;
+        }
+        std::error_code ec;
+        if (std::filesystem::exists(targetPath, ec)) {
+            return fail("An asset with that name already exists.");
+        }
+        std::filesystem::rename(assetPath, targetPath, ec);
+        if (ec) {
+            return fail("Failed renaming asset: " + ec.message());
+        }
+        const std::filesystem::path oldMeta = PathFromUtf8(PathToUtf8(assetPath) + ".meta");
+        const std::filesystem::path newMeta = PathFromUtf8(PathToUtf8(targetPath) + ".meta");
+        std::error_code metaEc;
+        if (std::filesystem::exists(oldMeta, metaEc)) {
+            std::filesystem::rename(oldMeta, newMeta, metaEc);
+        }
+
+        if (PathsReferToSameFile(m_MontagePath, assetPath)) {
+            m_MontagePath = targetPath;
+        }
+        if (PathsReferToSameFile(m_InPlacePreviewClipPath, assetPath)) {
+            m_InPlacePreviewClipPath = targetPath;
+        }
+        if (!m_ClipDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_ClipDoc.GetFilePath()), assetPath)) {
+            if (!m_ClipDoc.IsDirty()) {
+                m_ClipDoc.OpenClip(PathToUtf8(targetPath));
+            }
+        }
+        if (!m_ControllerDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_ControllerDoc.GetFilePath()), assetPath)) {
+            if (!m_ControllerDoc.IsDirty()) {
+                m_ControllerDoc.OpenController(PathToUtf8(targetPath));
+            }
+        }
+        if (PathsReferToSameFile(m_PreviewMeshPath, assetPath)) {
+            m_PreviewMeshPath = targetPath;
+        }
+
+        RefreshCompatibleAssets();
+        if (m_OnPublished) m_OnPublished(targetPath);
+        m_StatusBanner = "Renamed to: " + PathToUtf8(targetPath.filename());
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::DeleteCompatibleAsset(const std::filesystem::path& assetPath,
+                                                     std::string* outError) {
+        auto fail = [&](const std::string& msg) {
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        };
+        if (assetPath.empty() || !std::filesystem::exists(assetPath)) {
+            return fail("Asset file does not exist.");
+        }
+        if (!m_SkeletonPath.empty() && PathsReferToSameFile(m_SkeletonPath, assetPath)) {
+            return fail("Cannot delete the active Skeleton asset.");
+        }
+        if (!m_PreviewMeshPath.empty() && PathsReferToSameFile(m_PreviewMeshPath, assetPath)) {
+            return fail("Cannot delete the active preview SkeletalMesh.");
+        }
+
+        std::error_code ec;
+        if (!std::filesystem::remove(assetPath, ec) || ec) {
+            return fail("Failed deleting asset: " + ec.message());
+        }
+        const std::filesystem::path metaPath = PathFromUtf8(PathToUtf8(assetPath) + ".meta");
+        std::error_code metaEc;
+        if (std::filesystem::exists(metaPath, metaEc)) {
+            std::filesystem::remove(metaPath, metaEc);
+        }
+
+        if (PathsReferToSameFile(m_InPlacePreviewClipPath, assetPath)) {
+            ClearInPlacePreview();
+        }
+        if (PathsReferToSameFile(m_MontagePath, assetPath)) {
+            m_MontagePath.clear();
+            m_HasExplicitMontageDoc = false;
+            m_MontageDirty = false;
+            m_MontageUndoStack.clear();
+            m_MontageRedoStack.clear();
+            ClearMontagePreviewCache();
+            if (m_Mode == AnimationStudioMode::Montage) {
+                SetMode(AnimationStudioMode::Clip);
+            }
+        }
+        if (!m_ClipDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_ClipDoc.GetFilePath()), assetPath)) {
+            m_ClipDoc.NewClip("NewClip");
+            m_HasExplicitClipDoc = false;
+            m_ClipPreviewRev = 0;
+        }
+        if (!m_ControllerDoc.GetFilePath().empty() && PathsReferToSameFile(PathFromUtf8(m_ControllerDoc.GetFilePath()), assetPath)) {
+            m_ControllerDoc.NewController("NewController");
+            m_HasExplicitControllerDoc = false;
+            m_ControllerCompiledRev = 0;
+        }
+
+        RefreshCompatibleAssets();
+        if (m_OnPublished) m_OnPublished(assetPath);
+        m_StatusBanner = "Deleted: " + PathToUtf8(assetPath.filename());
+        m_StatusIsError = false;
+        return true;
+    }
+
     void AnimationStudioPanel::RenderAssetShelfPane(float width, float height) {
         const ImVec2 panePos = ImGui::GetCursorScreenPos();
         constexpr float kHeaderH = 34.0f;
@@ -586,6 +710,26 @@ namespace AnimationStudioInternal {
                 }
             }
 
+            auto drawShelfItemContextMenu = [&](const std::filesystem::path& itemPath, const std::string& stemLabel) {
+                if (!ImGui::BeginPopupContextItem()) return;
+                ImGui::TextColored(EditorTheme::TextSecondary, "%s", stemLabel.c_str());
+                ImGui::Separator();
+                if (ImGui::MenuItem("Open / Edit")) {
+                    ClearInPlacePreview();
+                    OpenAsset(itemPath);
+                }
+                if (ImGui::MenuItem("Rename...")) {
+                    m_ShelfModalAssetPath = itemPath;
+                    std::snprintf(m_ShelfRenameBuf, sizeof(m_ShelfRenameBuf), "%s", stemLabel.c_str());
+                    m_RequestOpenShelfRename = true;
+                }
+                if (ImGui::MenuItem("Delete...")) {
+                    m_ShelfModalAssetPath = itemPath;
+                    m_RequestOpenShelfDelete = true;
+                }
+                ImGui::EndPopup();
+            };
+
             // --- Clips ---
             {
                 const std::string hdrLabel = "Clips (" + std::to_string(m_CompatibleClipPaths.size()) + ")###ShelfClips";
@@ -616,8 +760,9 @@ namespace AnimationStudioInternal {
                                 PreviewClipInPlace(p);
                             }
                         }
+                        drawShelfItemContextMenu(p, label);
                         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-                            ImGui::SetTooltip("%s\nClick: Preview  |  Double-click: Edit  |  Drag to Animator", label.c_str());
+                            ImGui::SetTooltip("%s\nClick: Preview  |  Double-click: Edit  |  Right-click: Manage", label.c_str());
                         }
                         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
                             const std::string payloadPath = PathToUtf8(p);
@@ -652,6 +797,7 @@ namespace AnimationStudioInternal {
                             ClearInPlacePreview();
                             OpenAsset(p);
                         }
+                        drawShelfItemContextMenu(p, label);
                     }
                 }
             }
@@ -678,6 +824,7 @@ namespace AnimationStudioInternal {
                             ClearInPlacePreview();
                             OpenAsset(p);
                         }
+                        drawShelfItemContextMenu(p, label);
                     }
                 }
             }
@@ -710,6 +857,48 @@ namespace AnimationStudioInternal {
 
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(2);
+
+        if (m_RequestOpenShelfRename) {
+            ImGui::OpenPopup("##AnimShelfRenameModal");
+            m_RequestOpenShelfRename = false;
+        }
+        if (ImGui::BeginPopupModal("##AnimShelfRenameModal", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("Rename Asset");
+            ImGui::Spacing();
+            const bool enterPressed = ImGui::InputText("##ShelfRenameInput", m_ShelfRenameBuf, sizeof(m_ShelfRenameBuf),
+                                                       ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::Spacing();
+            if (ImGui::Button("Rename", ImVec2(90.0f, 0.0f)) || enterPressed) {
+                RenameCompatibleAsset(m_ShelfModalAssetPath, m_ShelfRenameBuf);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel", ImVec2(90.0f, 0.0f))) {
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+
+        if (m_RequestOpenShelfDelete) {
+            ImGui::OpenPopup("##AnimShelfDeleteModal");
+            m_RequestOpenShelfDelete = false;
+        }
+        if (ImGui::BeginPopupModal("##AnimShelfDeleteModal", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("Delete '%s' from disk?", PathToUtf8(m_ShelfModalAssetPath.filename()).c_str());
+            ImGui::TextColored(EditorTheme::WarningAmber, "This action cannot be undone.");
+            ImGui::Spacing();
+            ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::StopRed);
+            if (ImGui::Button("Delete", ImVec2(90.0f, 0.0f))) {
+                DeleteCompatibleAsset(m_ShelfModalAssetPath);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::PopStyleColor();
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel", ImVec2(90.0f, 0.0f))) {
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
 
         ImGui::EndChild();
         ImGui::PopStyleColor();

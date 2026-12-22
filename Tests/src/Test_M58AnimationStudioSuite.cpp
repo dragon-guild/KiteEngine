@@ -897,6 +897,122 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestAnimationsTabGroup2Upgrades() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_anim_group2_test";
+        std::filesystem::create_directories(tempDir);
+
+        auto rig = BuildTestRig();
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m58_g2";
+        skelDef.Name = "M58Group2Rig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "m58_g2_rig.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save G2 test skeleton");
+
+        AnimationClipDefinition clipDef;
+        clipDef.Id = "clip_m58_g2";
+        clipDef.Name = "G2Walk";
+        clipDef.SkeletonRef = skelPath.string();
+        clipDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        clipDef.Duration = 1.0f;
+        clipDef.FrameRate = 30.0f;
+        AnimationChannel spineCh;
+        spineCh.BoneName = "Spine";
+        spineCh.Rotations.push_back({ 0.0f, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) });
+        spineCh.Rotations.push_back({ 1.0f, glm::angleAxis(glm::radians(80.0f), glm::vec3(1.0f, 0.0f, 0.0f)) });
+        clipDef.Channels.push_back(spineCh);
+        AnimationEventDefinition evOut; evOut.Id = "ev1"; evOut.Name = "EarlyOut"; evOut.Time = 0.1f;
+        AnimationEventDefinition evIn;  evIn.Id = "ev2";  evIn.Name = "Footstep"; evIn.Time = 0.5f;
+        AnimationEventDefinition evLate;evLate.Id = "ev3";evLate.Name = "LateOut";  evLate.Time = 0.9f;
+        clipDef.Events = { evOut, evIn, evLate };
+        SyncMarkerDefinition mkIn; mkIn.Id = "mk1"; mkIn.Name = "LeftFoot"; mkIn.Time = 0.55f;
+        clipDef.SyncMarkers = { mkIn };
+        const auto clipPath = tempDir / "m58_g2_walk.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimationClip(clipPath.string(), clipDef), "Save G2 clip");
+
+        AnimationStudioPanel panel;
+        Check(panel.OpenAsset(clipPath), "Open G2 clip");
+
+        // 1. Root Motion config + Undo/Redo
+        RootMotionConfig rm;
+        rm.Mode = RootMotionMode::RootBone;
+        rm.ExtractTranslationX = true;
+        rm.ExtractTranslationZ = true;
+        rm.ExtractYaw = true;
+        Check(panel.SetClipRootMotionConfig(rm), "SetClipRootMotionConfig(RootBone)");
+        Check(panel.ClipDocument().GetDefinition().RootMotion.Mode == RootMotionMode::RootBone &&
+              panel.ClipDocument().GetDefinition().RootMotion.ExtractTranslationZ,
+              "Root Motion config stored on clip");
+        Check(panel.ClipDocument().Undo(), "Undo Root Motion edit");
+        Check(panel.ClipDocument().GetDefinition().RootMotion.Mode == RootMotionMode::None,
+              "Undo restores RootMotionMode::None");
+        Check(panel.ClipDocument().Redo(), "Redo Root Motion edit");
+
+        // 2. CollectCrossedClipFeedback (forward cross + loop wraparound)
+        panel.ClearFiredClipFeedback();
+        panel.CollectCrossedClipFeedback(0.45f, 0.60f, false);
+        Check(panel.GetFiredClipFeedback().size() == 2u, "Fires Event + SyncMarker crossed in [0.45, 0.60]");
+        panel.ClearFiredClipFeedback();
+        panel.CollectCrossedClipFeedback(0.85f, 0.15f, true);
+        Check(panel.GetFiredClipFeedback().size() == 2u, "Fires LateOut + EarlyOut across loop wraparound");
+
+        // 3. TrimClipRange + Undo
+        Check(panel.TrimClipRange(0.25f, 0.75f), "TrimClipRange(0.25, 0.75)");
+        const auto& trimmed = panel.ClipDocument().GetDefinition();
+        Check(std::abs(trimmed.Duration - 0.50f) < 1e-4f, "Trimmed duration is 0.50s");
+        Check(trimmed.Events.size() == 1u && trimmed.Events[0].Name == "Footstep" &&
+              std::abs(trimmed.Events[0].Time - 0.25f) < 1e-4f,
+              "Trim keeps & shifts interior Event, drops exterior Events");
+        Check(trimmed.SyncMarkers.size() == 1u &&
+              std::abs(trimmed.SyncMarkers[0].Time - 0.30f) < 1e-4f,
+              "Trim keeps & shifts interior SyncMarker");
+        Check(!trimmed.Channels.empty() && trimmed.Channels[0].Rotations.size() == 2u &&
+              std::abs(trimmed.Channels[0].Rotations[0].Value.w) < 0.995f,
+              "Trim interpolates boundary rotation keys");
+        Check(panel.ClipDocument().Undo(), "Undo TrimClipRange");
+        Check(std::abs(panel.ClipDocument().GetDefinition().Duration - 1.0f) < 1e-4f,
+              "Undo restores original 1.0s duration");
+
+        // 4. Montage Undo / Redo
+        panel.NewMontageDocument("UndoMontage");
+        Check(!panel.CanUndoMontage() && !panel.CanRedoMontage(), "Fresh Montage undo/redo empty");
+        MontageSectionDefinition sec;
+        sec.Name = "Slash";
+        sec.StartTime = 0.0f;
+        sec.EndTime = 0.4f;
+        Check(panel.AddMontageSection(sec), "AddMontageSection pushes undo");
+        Check(panel.CanUndoMontage(), "CanUndoMontage true after AddMontageSection");
+        AnimationNotifyStateDefinition ns;
+        ns.NotifyName = "Active";
+        ns.StartTime = 0.1f;
+        ns.EndTime = 0.3f;
+        Check(panel.AddMontageNotifyState(ns), "AddMontageNotifyState");
+        Check(panel.RenameMontageNotifyState(0, "Hitbox"), "RenameMontageNotifyState");
+        Check(panel.MontageDefinition().NotifyStates[0].NotifyName == "Hitbox", "NotifyState renamed to Hitbox");
+        Check(panel.UndoMontage(), "UndoMontage reverts rename");
+        Check(panel.MontageDefinition().NotifyStates[0].NotifyName == "Active", "Undo restored NotifyState name");
+        Check(panel.RedoMontage(), "RedoMontage reapplies rename");
+        Check(panel.MontageDefinition().NotifyStates[0].NotifyName == "Hitbox", "Redo restored Hitbox name");
+
+        // 5. Character Asset Shelf Rename & Delete
+        const auto mntPath = tempDir / "m58_g2_mnt.kiteasset";
+        Check(panel.SaveMontageDocumentAs(mntPath), "Save Montage for rename/delete test");
+        Check(std::filesystem::exists(mntPath), "Saved Montage exists on disk");
+        Check(panel.RenameCompatibleAsset(mntPath, "m58_g2_mnt_renamed"), "RenameCompatibleAsset succeeds");
+        const auto renamedPath = tempDir / "m58_g2_mnt_renamed.kiteasset";
+        Check(!std::filesystem::exists(mntPath) && std::filesystem::exists(renamedPath),
+              "Old file moved to renamed file on disk");
+        Check(!panel.RenameCompatibleAsset(renamedPath, "bad/name"), "Rename rejects invalid filename characters");
+        Check(!panel.DeleteCompatibleAsset(skelPath), "Delete refuses to delete active Skeleton");
+        Check(panel.DeleteCompatibleAsset(renamedPath), "DeleteCompatibleAsset removes Montage");
+        Check(!std::filesystem::exists(renamedPath), "Deleted Montage removed from disk");
+        Check(!panel.HasExplicitMontageDocument(), "Deleting active Montage closes active Montage doc");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main() {
@@ -909,6 +1025,7 @@ int main() {
     TestUE5StudioGizmoMathAndState();
     TestSkeletonTabErgonomicsAndHealth();
     TestAnimationsTabGroup1Upgrades();
+    TestAnimationsTabGroup2Upgrades();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

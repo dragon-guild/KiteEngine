@@ -19,11 +19,62 @@ using namespace Kite::AnimationStudioInternal;
         }
         m_MontagePath.clear();
         m_MontageDirty = false;
+        m_MontageUndoStack.clear();
+        m_MontageRedoStack.clear();
         m_HasExplicitMontageDoc = true;
         m_SelectedMontageSectionIdx = -1;
         m_SelectedNotifyStateIdx = -1;
         m_SelectedWarpWindowIdx = -1;
         ClearMontagePreviewCache();
+    }
+
+    void AnimationStudioPanel::PushMontageUndoSnapshot() {
+        constexpr size_t kMaxMontageUndo = 64u;
+        if (m_MontageUndoStack.size() >= kMaxMontageUndo) {
+            m_MontageUndoStack.erase(m_MontageUndoStack.begin());
+        }
+        m_MontageUndoStack.push_back(m_MontageDef);
+        m_MontageRedoStack.clear();
+    }
+
+    bool AnimationStudioPanel::UndoMontage() {
+        if (m_MontageUndoStack.empty()) return false;
+        m_MontageRedoStack.push_back(m_MontageDef);
+        m_MontageDef = std::move(m_MontageUndoStack.back());
+        m_MontageUndoStack.pop_back();
+        if (m_SelectedMontageSectionIdx >= static_cast<int>(m_MontageDef.Sections.size())) {
+            m_SelectedMontageSectionIdx = static_cast<int>(m_MontageDef.Sections.size()) - 1;
+        }
+        if (m_SelectedNotifyStateIdx >= static_cast<int>(m_MontageDef.NotifyStates.size())) {
+            m_SelectedNotifyStateIdx = static_cast<int>(m_MontageDef.NotifyStates.size()) - 1;
+        }
+        m_MontageDirty = true;
+        if (m_Mode == AnimationStudioMode::Montage) {
+            UpdateMontagePreviewPose(m_PreviewTimeSeconds);
+        }
+        m_StatusBanner = "Undo Montage edit";
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::RedoMontage() {
+        if (m_MontageRedoStack.empty()) return false;
+        m_MontageUndoStack.push_back(m_MontageDef);
+        m_MontageDef = std::move(m_MontageRedoStack.back());
+        m_MontageRedoStack.pop_back();
+        if (m_SelectedMontageSectionIdx >= static_cast<int>(m_MontageDef.Sections.size())) {
+            m_SelectedMontageSectionIdx = static_cast<int>(m_MontageDef.Sections.size()) - 1;
+        }
+        if (m_SelectedNotifyStateIdx >= static_cast<int>(m_MontageDef.NotifyStates.size())) {
+            m_SelectedNotifyStateIdx = static_cast<int>(m_MontageDef.NotifyStates.size()) - 1;
+        }
+        m_MontageDirty = true;
+        if (m_Mode == AnimationStudioMode::Montage) {
+            UpdateMontagePreviewPose(m_PreviewTimeSeconds);
+        }
+        m_StatusBanner = "Redo Montage edit";
+        m_StatusIsError = false;
+        return true;
     }
 
     bool AnimationStudioPanel::SaveMontageDocument(std::string* outError) {
@@ -69,6 +120,7 @@ using namespace Kite::AnimationStudioInternal;
             if (outError) *outError = errs.empty() ? "Invalid Montage section" : errs.front();
             return false;
         }
+        PushMontageUndoSnapshot();
         m_MontageDef.Sections.push_back(std::move(item));
         m_SelectedMontageSectionIdx = static_cast<int>(m_MontageDef.Sections.size()) - 1;
         m_MontageDirty = true;
@@ -91,6 +143,9 @@ using namespace Kite::AnimationStudioInternal;
             if (outError) *outError = errs.empty() ? "Invalid Montage section" : errs.front();
             return false;
         }
+        if (!ImGui::GetCurrentContext() || !ImGui::IsAnyItemActive() || ImGui::IsItemActivated()) {
+            PushMontageUndoSnapshot();
+        }
         m_MontageDef.Sections[index] = std::move(item);
         m_MontageDirty = true;
         return true;
@@ -104,6 +159,9 @@ using namespace Kite::AnimationStudioInternal;
         if (newName.empty()) {
             if (outError) *outError = "NotifyState NotifyName cannot be empty";
             return false;
+        }
+        if (!ImGui::GetCurrentContext() || !ImGui::IsAnyItemActive() || ImGui::IsItemActivated()) {
+            PushMontageUndoSnapshot();
         }
         m_MontageDef.NotifyStates[index].NotifyName = newName;
         m_MontageDirty = true;
@@ -125,6 +183,7 @@ using namespace Kite::AnimationStudioInternal;
             if (outError) *outError = errs.empty() ? "Invalid NotifyState window" : errs.front();
             return false;
         }
+        PushMontageUndoSnapshot();
         m_MontageDef.NotifyStates.push_back(std::move(item));
         m_SelectedNotifyStateIdx = static_cast<int>(m_MontageDef.NotifyStates.size()) - 1;
         m_MontageDirty = true;
@@ -139,6 +198,9 @@ using namespace Kite::AnimationStudioInternal;
         if (!std::isfinite(newStart) || !std::isfinite(newEnd) || newStart < 0.0f || newEnd <= newStart + 1e-4f) {
             if (outError) *outError = "Invalid NotifyState interval bounds";
             return false;
+        }
+        if (!ImGui::GetCurrentContext() || !ImGui::IsAnyItemActive() || ImGui::IsItemActivated()) {
+            PushMontageUndoSnapshot();
         }
         m_MontageDef.NotifyStates[index].StartTime = newStart;
         m_MontageDef.NotifyStates[index].EndTime = newEnd;
@@ -213,6 +275,7 @@ using namespace Kite::AnimationStudioInternal;
                             const std::string itemName = StripAssetExtension(PathToUtf8(cp.filename()));
                             const bool selected = (m_MontageDef.ClipRef == ref);
                             if (ImGui::Selectable((itemName + "##" + ref).c_str(), selected)) {
+                                PushMontageUndoSnapshot();
                                 m_MontageDef.ClipRef = ref;
                                 m_MontageDirty = true;
                                 m_PreviewTimeSeconds = 0.0f;
@@ -433,6 +496,7 @@ using namespace Kite::AnimationStudioInternal;
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Jump playhead to start");
                 ImGui::SameLine(0.0f, 2.0f);
                 if (ImGui::SmallButton(KITE_ICON_TRASH "##Sec")) {
+                    PushMontageUndoSnapshot();
                     m_MontageDef.Sections.erase(m_MontageDef.Sections.begin() + static_cast<ptrdiff_t>(i));
                     if (m_SelectedMontageSectionIdx >= static_cast<int>(m_MontageDef.Sections.size())) {
                         m_SelectedMontageSectionIdx = static_cast<int>(m_MontageDef.Sections.size()) - 1;
@@ -541,6 +605,7 @@ using namespace Kite::AnimationStudioInternal;
                 }
                 ImGui::SameLine(0.0f, 4.0f);
                 if (ImGui::SmallButton(KITE_ICON_TRASH "##NSDel")) {
+                    PushMontageUndoSnapshot();
                     m_MontageDef.NotifyStates.erase(m_MontageDef.NotifyStates.begin() + static_cast<ptrdiff_t>(i));
                     if (m_SelectedNotifyStateIdx >= static_cast<int>(m_MontageDef.NotifyStates.size())) {
                         m_SelectedNotifyStateIdx = static_cast<int>(m_MontageDef.NotifyStates.size()) - 1;

@@ -222,6 +222,10 @@ namespace Kite {
         bool AddMontageNotifyState(const AnimationNotifyStateDefinition& ns, std::string* outError = nullptr);
         bool RenameMontageNotifyState(size_t index, const std::string& newName, std::string* outError = nullptr);
         bool ResizeMontageNotifyState(size_t index, float newStart, float newEnd, std::string* outError = nullptr);
+        bool CanUndoMontage() const noexcept { return !m_MontageUndoStack.empty(); }
+        bool CanRedoMontage() const noexcept { return !m_MontageRedoStack.empty(); }
+        bool UndoMontage();
+        bool RedoMontage();
         bool AddClipMotionWarpWindow(const MotionWarpWindowDefinition& mw, std::string* outError = nullptr);
 
         bool AddControllerPoseGraphNode(const std::string& nodeType,
@@ -446,6 +450,8 @@ namespace Kite {
         const std::vector<std::filesystem::path>& GetCompatibleMontagePaths() const noexcept { return m_CompatibleMontagePaths; }
         const std::vector<std::filesystem::path>& GetCompatibleControllerPaths() const noexcept { return m_CompatibleControllerPaths; }
         void RefreshCompatibleAssets();
+        bool RenameCompatibleAsset(const std::filesystem::path& assetPath, const std::string& newStemName, std::string* outError = nullptr);
+        bool DeleteCompatibleAsset(const std::filesystem::path& assetPath, std::string* outError = nullptr);
         static bool PeekAnimationAssetHeader(const std::filesystem::path& path, AnimationAssetHeaderInfo& outInfo);
 
         // In-place clip preview from Character Asset Browser (M58-B0.2)
@@ -577,6 +583,7 @@ namespace Kite {
         void AdvancePreviewPose(float dt);
         void UpdateClipPreviewPose(float timeSeconds);
         void ClearMontagePreviewCache();
+        void PushMontageUndoSnapshot();
         void RecompileControllerForPreview();
         void RefreshControllerAfterUndoRedo();
         void RepairClipKeySelection();
@@ -633,6 +640,8 @@ namespace Kite {
         AnimationMontageDefinition m_MontageDef;
         std::filesystem::path m_MontagePath;
         bool m_MontageDirty = false;
+        std::vector<AnimationMontageDefinition> m_MontageUndoStack;
+        std::vector<AnimationMontageDefinition> m_MontageRedoStack;
         int m_SelectedMontageSectionIdx = -1;
         int m_SelectedNotifyStateIdx = -1;
         int m_SelectedWarpWindowIdx = -1;
@@ -784,6 +793,10 @@ namespace Kite {
         bool m_HasExplicitMontageDoc = false;
         float m_AssetShelfWidth = 220.0f;
         char m_AssetShelfSearchBuf[128]{};
+        std::filesystem::path m_ShelfModalAssetPath;
+        char m_ShelfRenameBuf[128]{};
+        bool m_RequestOpenShelfRename = false;
+        bool m_RequestOpenShelfDelete = false;
         std::filesystem::path m_InPlacePreviewClipPath;
         std::string m_InPlacePreviewClipName;
         AnimationClipDefinition m_InPlacePreviewClipDef{};

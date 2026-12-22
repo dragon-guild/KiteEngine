@@ -11,6 +11,8 @@ using namespace Kite::AnimationStudioInternal;
         m_HasExplicitClipDoc = false;
         m_HasExplicitControllerDoc = false;
         m_HasExplicitMontageDoc = false;
+        m_MontageUndoStack.clear();
+        m_MontageRedoStack.clear();
     }
 
     AnimationStudioPanel::~AnimationStudioPanel() {
@@ -213,6 +215,8 @@ using namespace Kite::AnimationStudioInternal;
         m_HasExplicitClipDoc = false;
         m_HasExplicitControllerDoc = false;
         m_HasExplicitMontageDoc = false;
+        m_MontageUndoStack.clear();
+        m_MontageRedoStack.clear();
         m_SelectedBoneName.clear();
         m_HoveredBoneName.clear();
         m_RevealedBoneTrack.clear();
@@ -474,6 +478,8 @@ using namespace Kite::AnimationStudioInternal;
                 m_MontageDef = std::move(mDef);
                 m_MontagePath = resolved;
                 m_MontageDirty = false;
+                m_MontageUndoStack.clear();
+                m_MontageRedoStack.clear();
                 m_HasExplicitMontageDoc = true;
                 m_SelectedMontageSectionIdx = m_MontageDef.Sections.empty() ? -1 : 0;
                 m_SelectedNotifyStateIdx = m_MontageDef.NotifyStates.empty() ? -1 : 0;

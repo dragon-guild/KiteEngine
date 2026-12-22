@@ -674,6 +674,8 @@ using namespace Kite::AnimationStudioInternal;
                     UpdateClipPreviewPose(m_PreviewTimeSeconds);
                 } else if (m_Mode == AnimationStudioMode::Controller && m_ControllerDoc.Undo()) {
                     RefreshControllerAfterUndoRedo();
+                } else if (m_Mode == AnimationStudioMode::Montage) {
+                    UndoMontage();
                 }
             } else if (io.KeyCtrl && (ImGui::IsKeyPressed(ImGuiKey_Y) || (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z)))) {
                 if (m_Mode == AnimationStudioMode::Clip && m_ClipDoc.Redo()) {
@@ -682,6 +684,8 @@ using namespace Kite::AnimationStudioInternal;
                     UpdateClipPreviewPose(m_PreviewTimeSeconds);
                 } else if (m_Mode == AnimationStudioMode::Controller && m_ControllerDoc.Redo()) {
                     RefreshControllerAfterUndoRedo();
+                } else if (m_Mode == AnimationStudioMode::Montage) {
+                    RedoMontage();
                 }
             } else if (ImGui::IsKeyPressed(ImGuiKey_Space)) {
                 m_Playing = !m_Playing;

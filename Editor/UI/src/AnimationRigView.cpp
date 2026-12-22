@@ -154,6 +154,8 @@ namespace {
             canRedo = m_ControllerDoc.CanRedo();
             activeDirty = m_ControllerDoc.IsDirty();
         } else if (m_Mode == AnimationStudioMode::Montage) {
+            canUndo = CanUndoMontage();
+            canRedo = CanRedoMontage();
             activeDirty = m_MontageDirty;
         }
 
@@ -180,6 +182,8 @@ namespace {
                 UpdateClipPreviewPose(m_PreviewTimeSeconds);
             } else if (m_Mode == AnimationStudioMode::Controller && m_ControllerDoc.Undo()) {
                 RefreshControllerAfterUndoRedo();
+            } else if (m_Mode == AnimationStudioMode::Montage) {
+                UndoMontage();
             }
         }
         ImGui::EndDisabled();
@@ -194,6 +198,8 @@ namespace {
                 UpdateClipPreviewPose(m_PreviewTimeSeconds);
             } else if (m_Mode == AnimationStudioMode::Controller && m_ControllerDoc.Redo()) {
                 RefreshControllerAfterUndoRedo();
+            } else if (m_Mode == AnimationStudioMode::Montage) {
+                RedoMontage();
             }
         }
         ImGui::EndDisabled();
