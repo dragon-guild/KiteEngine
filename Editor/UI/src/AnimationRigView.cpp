@@ -600,6 +600,32 @@ namespace {
                         IM_COL32(220, 224, 232, 105), "RMB Orbit  ·  MMB Pan  ·  Scroll Zoom");
         }
 
+        // Live Event / Sync Marker firing toast pills (bottom-left above nav hint)
+        if (!m_FiredClipFeedback.empty() && imgSize.x >= 240.0f && imgSize.y >= 120.0f) {
+            ImFont* smallFont = ImGuiLayer::GetSmallFont() ? ImGuiLayer::GetSmallFont() : ImGui::GetFont();
+            const float fSz = ImGui::GetFontSize() * 0.86f;
+            float toastBottomY = imgMax.y - 28.0f;
+            for (auto it = m_FiredClipFeedback.rbegin(); it != m_FiredClipFeedback.rend(); ++it) {
+                const float alpha = std::clamp(it->RemainingFlashSec / 0.65f, 0.0f, 1.0f);
+                char toastBuf[160];
+                std::snprintf(toastBuf, sizeof(toastBuf), "%s %s @ %.2fs",
+                              it->IsMarker ? KITE_ICON_PIN : KITE_ICON_ZAP,
+                              it->Name.c_str(), it->ClipTime);
+                const ImVec2 tSz = smallFont->CalcTextSizeA(fSz, FLT_MAX, -1.0f, toastBuf);
+                const float pillW = tSz.x + 16.0f;
+                const float pillH = tSz.y + 6.0f;
+                const ImVec2 p0(imgMin.x + 12.0f, toastBottomY - pillH);
+                const ImVec2 p1(p0.x + pillW, toastBottomY);
+                const ImVec4 accent = it->IsMarker ? EditorTheme::PlayGreen : EditorTheme::AccentPrimaryHover;
+                dl->AddRectFilled(p0, p1, EditorTheme::ToU32(EditorTheme::WithAlpha(EditorTheme::BgFloatingHud, 0.90f * alpha)), 4.0f);
+                dl->AddRect(p0, p1, EditorTheme::ToU32(EditorTheme::WithAlpha(accent, 0.80f * alpha)), 4.0f);
+                dl->AddText(smallFont, fSz, ImVec2(p0.x + 8.0f, p0.y + 3.0f),
+                            EditorTheme::ToU32(EditorTheme::WithAlpha(accent, alpha)), toastBuf);
+                toastBottomY -= (pillH + 4.0f);
+                if (toastBottomY < imgMin.y + 54.0f) break;
+            }
+        }
+
         // --- Floating Top-Left HUD Pill: Preview Mesh Selector ---
         bool hudHovered = false;
         ImGui::SetCursorScreenPos(ImVec2(imgMin.x + 10.0f, imgMin.y + 10.0f));

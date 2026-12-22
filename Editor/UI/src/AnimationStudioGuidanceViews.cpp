@@ -704,8 +704,9 @@ namespace {
             std::snprintf(snapStepBuf, sizeof(snapStepBuf), "%.0f deg", m_StudioFKRotateSnapDeg);
         }
 
-        constexpr float kEstimatedPillW = 248.0f;
-        const bool fitsTopRow = (rightPillLeftX - leftPillRightX) >= (kEstimatedPillW + 16.0f);
+        const bool showClipKeyControls = (m_Mode == AnimationStudioMode::Clip && m_HasExplicitClipDoc);
+        const float estimatedPillW = showClipKeyControls ? 360.0f : 248.0f;
+        const bool fitsTopRow = (rightPillLeftX - leftPillRightX) >= (estimatedPillW + 16.0f);
         const ImVec2 pillPos = fitsTopRow
             ? ImVec2(leftPillRightX + 8.0f, imgMin.y + 10.0f)
             : ImVec2(imgMin.x + 10.0f, imgMin.y + 44.0f);
@@ -784,6 +785,29 @@ namespace {
         }
         inOutHudHovered |= ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
         ImGui::EndDisabled();
+
+        if (showClipKeyControls) {
+            ImGui::SameLine(0.0f, 4.0f);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3.0f);
+            EditorWidgets::ToolbarSeparator(16.0f);
+            ImGui::SameLine(0.0f, 4.0f);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 3.0f);
+
+            ImGui::BeginDisabled(m_SelectedBoneName.empty());
+            if (EditorWidgets::SegmentedTextButton("##GizmoHudKey", nullptr, KITE_ICON_CIRCLE_PLUS " Key", false,
+                                                   "Key Selected Bone at Playhead (K)", 50.0f, false, false)) {
+                KeySelectedBoneAtCurrentTime(false);
+            }
+            inOutHudHovered |= ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+            ImGui::EndDisabled();
+
+            ImGui::SameLine(0.0f, 2.0f);
+            if (EditorWidgets::SegmentedTextButton("##GizmoHudAutoKey", nullptr, "Auto", m_StudioFKAutoKey,
+                                                   "Auto-Key: insert keyframe automatically on gizmo release", 46.0f, false, false)) {
+                m_StudioFKAutoKey = !m_StudioFKAutoKey;
+            }
+            inOutHudHovered |= ImGui::IsItemHovered();
+        }
 
         ImGui::PopStyleVar();
         EditorWidgets::EndFloatingHudPill(miniSplit, ImVec2(4.0f, 3.0f), 6.0f);

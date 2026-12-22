@@ -120,6 +120,13 @@ namespace Kite {
         std::string CompatibilitySignature;
     };
 
+    struct AnimationFiredFeedback {
+        bool IsMarker = false;
+        std::string Name;
+        float ClipTime = 0.0f;
+        float RemainingFlashSec = 0.0f;
+    };
+
     struct RigHealthReport {
         float CharacterHeightMeters = 0.0f;
         size_t TotalBoneCount = 0;
@@ -333,6 +340,11 @@ namespace Kite {
         bool SetTrackInterpolation(const std::string& boneName, ClipTrackKind kind, AnimationInterpolation interp, std::string* outError = nullptr);
         bool SetFloatCurveInterpolation(const std::string& curveName, AnimationInterpolation interp, std::string* outError = nullptr);
         bool DeleteSelectedKeys(std::string* outError = nullptr);
+        bool SetClipRootMotionConfig(const RootMotionConfig& config, std::string* outError = nullptr);
+        bool TrimClipRange(float startSec, float endSec, std::string* outError = nullptr);
+        void CollectCrossedClipFeedback(float prevTime, float nextTime, bool wrapped);
+        const std::vector<AnimationFiredFeedback>& GetFiredClipFeedback() const noexcept { return m_FiredClipFeedback; }
+        void ClearFiredClipFeedback() { m_FiredClipFeedback.clear(); }
 
         bool CopySelectedKeys(std::string* outError = nullptr);
         const ClipKeyClipboard& GetClipboard() const noexcept { return m_Clipboard; }
@@ -818,6 +830,11 @@ namespace Kite {
         std::string m_IsolatedTrack;
         std::string m_ContextMenuTrackName;
         char m_TimelineSearchBuf[128]{};
+        float m_ClipTrimStart = 0.0f;
+        float m_ClipTrimEnd = 1.0f;
+        uint64_t m_ClipTrimSyncedRev = 0;
+        std::string m_ClipTrimSyncedId;
+        std::vector<AnimationFiredFeedback> m_FiredClipFeedback;
         std::unordered_set<std::string> m_CollapsedDopeBones;
         int m_RigTreeExpandCmd = 0; // 0=none, 1=expand all, -1=collapse to roots
         mutable const Skeleton* m_CachedRigHealthSkeleton = nullptr;

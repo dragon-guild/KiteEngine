@@ -1044,6 +1044,36 @@ using namespace Kite::AnimationStudioInternal;
                     });
                 }
 
+                if (m_ClipTrimSyncedId != def.Id ||
+                    m_ClipTrimSyncedRev != m_ClipDoc.GetCurrentRevision() ||
+                    m_ClipTrimEnd > def.Duration + 1e-4f) {
+                    m_ClipTrimStart = 0.0f;
+                    m_ClipTrimEnd = def.Duration;
+                    m_ClipTrimSyncedId = def.Id;
+                    m_ClipTrimSyncedRev = m_ClipDoc.GetCurrentRevision();
+                }
+                EditorWidgets::PropertyRow("Trim Range");
+                ImGui::SetNextItemWidth(54.0f);
+                ImGui::DragFloat("##ClipTrimS", &m_ClipTrimStart, 0.01f, 0.0f, std::max(0.0f, m_ClipTrimEnd - 0.01f), "%.2f");
+                ImGui::SameLine(0.0f, 2.0f);
+                if (ImGui::SmallButton("[##TrimSetS")) {
+                    m_ClipTrimStart = std::clamp(m_PreviewTimeSeconds, 0.0f, std::max(0.0f, m_ClipTrimEnd - 0.01f));
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Set Trim Start = Playhead");
+                ImGui::SameLine(0.0f, 4.0f);
+                ImGui::SetNextItemWidth(54.0f);
+                ImGui::DragFloat("##ClipTrimE", &m_ClipTrimEnd, 0.01f, std::min(def.Duration, m_ClipTrimStart + 0.01f), def.Duration, "%.2f");
+                ImGui::SameLine(0.0f, 2.0f);
+                if (ImGui::SmallButton("]##TrimSetE")) {
+                    m_ClipTrimEnd = std::clamp(m_PreviewTimeSeconds, std::min(def.Duration, m_ClipTrimStart + 0.01f), def.Duration);
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Set Trim End = Playhead");
+                ImGui::SameLine(0.0f, 6.0f);
+                if (ImGui::SmallButton("Trim##DoClipTrim")) {
+                    TrimClipRange(m_ClipTrimStart, m_ClipTrimEnd);
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Crop clip to [Start, End] (Undoable)");
+
                 if (m_Skeleton) {
                     EditorWidgets::PropertyRow("Add Bone Key");
                     if (ImGui::BeginCombo("##ClipAddBoneKey",
@@ -1085,6 +1115,58 @@ using namespace Kite::AnimationStudioInternal;
                         EditorWidgets::EndPropertyGrid();
                     }
                 }
+            }
+            EditorWidgets::EndComponentCard();
+        }
+
+        // Root Motion Card
+        if (EditorWidgets::BeginComponentCardSvg("ClipRootMotionCard", "Root Motion", EditorIconId::Move,
+                                                 def.RootMotion.Mode != RootMotionMode::None)) {
+            RootMotionConfig rm = def.RootMotion;
+            bool rmChanged = false;
+            static constexpr const char* kRMModeLabels[] = { "None", "RootBone", "LocomotionBone" };
+            if (EditorWidgets::BeginPropertyGrid("##ClipRMGrid", 0.36f)) {
+                EditorWidgets::PropertyRow("Mode");
+                int modeIdx = std::clamp(static_cast<int>(rm.Mode), 0, 2);
+                if (ImGui::Combo("##ClipRMMode", &modeIdx, kRMModeLabels, 3)) {
+                    rm.Mode = static_cast<RootMotionMode>(modeIdx);
+                    rmChanged = true;
+                }
+                if (rm.Mode == RootMotionMode::LocomotionBone) {
+                    EditorWidgets::PropertyRow("Bone");
+                    if (m_Skeleton && m_Skeleton->GetBoneCount() > 0) {
+                        const char* curBone = rm.LocomotionBone.empty() ? "Select bone..." : rm.LocomotionBone.c_str();
+                        if (ImGui::BeginCombo("##ClipRMBone", curBone)) {
+                            for (const auto& b : m_Skeleton->GetBones()) {
+                                const bool sel = (rm.LocomotionBone == b.Name);
+                                if (ImGui::Selectable(b.Name.c_str(), sel)) {
+                                    rm.LocomotionBone = b.Name;
+                                    rmChanged = true;
+                                }
+                            }
+                            ImGui::EndCombo();
+                        }
+                    } else {
+                        char boneBuf[128]{};
+                        std::snprintf(boneBuf, sizeof(boneBuf), "%s", rm.LocomotionBone.c_str());
+                        if (ImGui::InputText("##ClipRMBoneTxt", boneBuf, sizeof(boneBuf))) {
+                            rm.LocomotionBone = boneBuf;
+                            rmChanged = true;
+                        }
+                    }
+                }
+                if (rm.Mode != RootMotionMode::None) {
+                    EditorWidgets::PropertyRow("Extract X");
+                    rmChanged |= ImGui::Checkbox("##ClipRMX", &rm.ExtractTranslationX);
+                    EditorWidgets::PropertyRow("Extract Z");
+                    rmChanged |= ImGui::Checkbox("##ClipRMZ", &rm.ExtractTranslationZ);
+                    EditorWidgets::PropertyRow("Extract Yaw");
+                    rmChanged |= ImGui::Checkbox("##ClipRMYaw", &rm.ExtractYaw);
+                }
+                EditorWidgets::EndPropertyGrid();
+            }
+            if (rmChanged) {
+                SetClipRootMotionConfig(rm);
             }
             EditorWidgets::EndComponentCard();
         }

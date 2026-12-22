@@ -156,10 +156,36 @@ using namespace Kite::AnimationStudioInternal;
         }
     }
 
+    void AnimationStudioPanel::CollectCrossedClipFeedback(float prevTime, float nextTime, bool wrapped) {
+        const auto& def = m_ClipDoc.GetDefinition();
+        const float dur = std::max(0.001f, def.Duration);
+        auto didCross = [&](float t) {
+            if (!std::isfinite(t)) return false;
+            if (!wrapped) {
+                return (t > prevTime && t <= nextTime) ||
+                       (prevTime <= 1e-5f && t <= 1e-5f && nextTime > 0.0f);
+            }
+            return (t > prevTime && t <= dur + 1e-5f) || (t >= 0.0f && t <= nextTime);
+        };
+        auto pushFeedback = [&](bool isMarker, const std::string& name, float t) {
+            m_FiredClipFeedback.push_back({ isMarker, name, t, 1.4f });
+            if (m_FiredClipFeedback.size() > 6u) {
+                m_FiredClipFeedback.erase(m_FiredClipFeedback.begin());
+            }
+        };
+        for (const auto& ev : def.Events) {
+            if (didCross(ev.Time)) pushFeedback(false, ev.Name.empty() ? "Event" : ev.Name, ev.Time);
+        }
+        for (const auto& mk : def.SyncMarkers) {
+            if (didCross(mk.Time)) pushFeedback(true, mk.Name.empty() ? "Marker" : mk.Name, mk.Time);
+        }
+    }
+
     void AnimationStudioPanel::ResetPreviewPose() {
         m_PreviewTimeSeconds = 0.0f;
         m_Playing = false;
         m_PreviewRecentEvents.clear();
+        ClearFiredClipFeedback();
         if (m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<AnimatorComponent>()) {
             auto& ac = m_PreviewActor.GetComponent<AnimatorComponent>();
             if (m_Mode == AnimationStudioMode::Rig) {
@@ -629,9 +655,24 @@ using namespace Kite::AnimationStudioInternal;
         ac.AllowSceneEventDispatch = false;
         ac.ApplyRootMotion = false;
 
+        if (!m_FiredClipFeedback.empty() && dt > 0.0f) {
+            for (auto& fb : m_FiredClipFeedback) {
+                fb.RemainingFlashSec -= dt;
+            }
+            m_FiredClipFeedback.erase(
+                std::remove_if(m_FiredClipFeedback.begin(), m_FiredClipFeedback.end(),
+                               [](const AnimationFiredFeedback& fb) { return fb.RemainingFlashSec <= 0.0f; }),
+                m_FiredClipFeedback.end());
+        }
+
         if (m_Mode == AnimationStudioMode::Clip) {
             if (m_Playing && dt > 0.0f) {
-                SetPreviewTimeSeconds(m_PreviewTimeSeconds + dt * m_PlaybackSpeed);
+                const float prevT = m_PreviewTimeSeconds;
+                const float rawNext = prevT + dt * m_PlaybackSpeed;
+                const float dur = GetActiveTransportDuration();
+                const bool wrapped = m_Looping && (rawNext >= dur);
+                SetPreviewTimeSeconds(rawNext);
+                CollectCrossedClipFeedback(prevT, m_PreviewTimeSeconds, wrapped);
             } else {
                 UpdateClipPreviewPose(m_PreviewTimeSeconds);
             }

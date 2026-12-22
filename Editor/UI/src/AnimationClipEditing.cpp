@@ -1074,5 +1074,157 @@ using namespace Kite::AnimationStudioInternal;
         return true;
     }
 
+    bool AnimationStudioPanel::SetClipRootMotionConfig(const RootMotionConfig& config, std::string* outError) {
+        RootMotionConfig cfg = config;
+        if (cfg.Mode == RootMotionMode::LocomotionBone && cfg.LocomotionBone.empty() &&
+            m_Skeleton && m_Skeleton->GetBoneCount() > 0) {
+            cfg.LocomotionBone = m_Skeleton->GetBones().front().Name;
+        }
+        std::vector<std::string> errs;
+        if (!cfg.Validate(&errs)) {
+            const std::string err = errs.empty() ? "Invalid Root Motion configuration." : errs.front();
+            if (outError) *outError = err;
+            m_StatusBanner = err;
+            m_StatusIsError = true;
+            return false;
+        }
+        std::string err;
+        const bool ok = m_ClipDoc.Modify("Update Root Motion", [&](AnimationClipDefinition& d) {
+            d.RootMotion = cfg;
+            return true;
+        }, &err);
+        if (!ok) {
+            if (outError) *outError = err;
+            m_StatusBanner = err;
+            m_StatusIsError = true;
+            return false;
+        }
+        m_ClipPreviewRev = 0;
+        if (m_Mode == AnimationStudioMode::Clip) UpdateClipPreviewPose(m_PreviewTimeSeconds);
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::TrimClipRange(float startSec, float endSec, std::string* outError) {
+        auto fail = [&](const std::string& msg) {
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        };
+        const float origDur = m_ClipDoc.GetDefinition().Duration;
+        if (!std::isfinite(startSec) || !std::isfinite(endSec)) {
+            return fail("Trim range must be finite.");
+        }
+        if (startSec < -1e-4f || endSec > origDur + 1e-4f) {
+            return fail("Trim range must stay within [0, Duration].");
+        }
+        const float t0 = std::max(0.0f, startSec);
+        const float t1 = std::min(origDur, endSec);
+        const float newDur = t1 - t0;
+        if (newDur < 0.01f) {
+            return fail("Trimmed duration must be at least 0.01s.");
+        }
+
+        auto trimKeyVector = [&](auto& keys, const auto& startVal, const auto& endVal) {
+            if (keys.empty()) return;
+            using KeyT = std::decay_t<decltype(keys.front())>;
+            std::vector<KeyT> out;
+            out.reserve(keys.size() + 2u);
+            KeyT kStart{};
+            kStart.TimeStamp = 0.0f;
+            kStart.Value = startVal;
+            out.push_back(kStart);
+            for (const auto& k : keys) {
+                if (k.TimeStamp > t0 + 1e-4f && k.TimeStamp < t1 - 1e-4f) {
+                    KeyT shifted = k;
+                    shifted.TimeStamp = k.TimeStamp - t0;
+                    out.push_back(shifted);
+                }
+            }
+            KeyT kEnd{};
+            kEnd.TimeStamp = newDur;
+            kEnd.Value = endVal;
+            out.push_back(kEnd);
+            keys = std::move(out);
+        };
+
+        std::string err;
+        const bool ok = m_ClipDoc.Modify("Trim Clip", [&](AnimationClipDefinition& d) {
+            for (auto& ch : d.Channels) {
+                BoneTransform bind;
+                if (m_Skeleton) {
+                    const int bIdx = m_Skeleton->FindBoneIndex(ch.BoneName);
+                    if (bIdx >= 0) {
+                        if (const auto* b = m_Skeleton->GetBone(bIdx)) {
+                            b->GetBindTransform(bind);
+                        }
+                    }
+                }
+                const BoneTransform bStart = ch.EvaluateBoneTransform(t0, bind);
+                const BoneTransform bEnd = ch.EvaluateBoneTransform(t1, bind);
+                trimKeyVector(ch.Positions, bStart.Translation, bEnd.Translation);
+                trimKeyVector(ch.Rotations, glm::normalize(bStart.Rotation), glm::normalize(bEnd.Rotation));
+                trimKeyVector(ch.Scales, bStart.Scale, bEnd.Scale);
+            }
+
+            for (auto& cv : d.Curves) {
+                if (cv.Keys.empty()) continue;
+                const float vStart = cv.Evaluate(t0);
+                const float vEnd = cv.Evaluate(t1);
+                trimKeyVector(cv.Keys, vStart, vEnd);
+            }
+
+            std::vector<AnimationEventDefinition> keptEvents;
+            for (auto ev : d.Events) {
+                if (ev.Time >= t0 - 1e-4f && ev.Time <= t1 + 1e-4f) {
+                    ev.Time = std::clamp(ev.Time - t0, 0.0f, newDur);
+                    keptEvents.push_back(std::move(ev));
+                }
+            }
+            d.Events = std::move(keptEvents);
+
+            std::vector<SyncMarkerDefinition> keptMarkers;
+            for (auto mk : d.SyncMarkers) {
+                if (mk.Time >= t0 - 1e-4f && mk.Time <= t1 + 1e-4f) {
+                    mk.Time = std::clamp(mk.Time - t0, 0.0f, newDur);
+                    keptMarkers.push_back(std::move(mk));
+                }
+            }
+            d.SyncMarkers = std::move(keptMarkers);
+
+            std::vector<MotionWarpWindowDefinition> keptWarps;
+            for (auto mw : d.MotionWarpWindows) {
+                const float cs = std::max(mw.StartTime, t0);
+                const float ce = std::min(mw.EndTime, t1);
+                if (ce - cs > 1e-4f) {
+                    mw.StartTime = cs - t0;
+                    mw.EndTime = ce - t0;
+                    keptWarps.push_back(std::move(mw));
+                }
+            }
+            d.MotionWarpWindows = std::move(keptWarps);
+
+            d.Duration = newDur;
+            return true;
+        }, &err);
+        if (!ok) {
+            return fail(err.empty() ? "Failed to trim clip." : err);
+        }
+
+        m_SelectedKeys.clear();
+        m_SelectedCurveKeyIndex = -1;
+        m_PreviewTimeSeconds = 0.0f;
+        m_ClipTrimStart = 0.0f;
+        m_ClipTrimEnd = newDur;
+        m_ClipTrimSyncedRev = m_ClipDoc.GetCurrentRevision();
+        m_ClipTrimSyncedId = m_ClipDoc.GetDefinition().Id;
+        m_ClipPreviewRev = 0;
+        if (m_Mode == AnimationStudioMode::Clip) UpdateClipPreviewPose(0.0f);
+        m_StatusBanner = "Trimmed Clip";
+        m_StatusIsError = false;
+        return true;
+    }
+
 
 } // namespace Kite
