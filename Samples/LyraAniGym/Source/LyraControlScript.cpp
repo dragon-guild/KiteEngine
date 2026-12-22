@@ -55,6 +55,7 @@ void LyraControlScript::OnCreate() {
     m_ActiveIdleBreak = 0;
 
     m_WasGrounded = true;
+    m_PendingJumpRecovery = false;
     m_AirTime = 0.0f;
 
     if (HasComponent<Kite::CharacterControllerComponent>()) {
@@ -97,6 +98,11 @@ namespace {
                name == "TurnLeft180" || name == "TurnRight180" ||
                name == "CrouchTurnLeft90" || name == "CrouchTurnRight90" ||
                name == "CrouchTurnLeft180" || name == "CrouchTurnRight180";
+    }
+
+    bool IsInAirStateName(const std::string& name) {
+        return name == "JumpStart" || name == "JumpApex" ||
+               name == "FallLoop" || name == "Land";
     }
 
 } // namespace
@@ -152,10 +158,37 @@ bool LyraControlScript::CompleteTurnSnapIfNeeded() {
     return false;
 }
 
+void LyraControlScript::TriggerPendingJumpRecoveryIfReady() {
+    if (!m_PendingJumpRecovery) {
+        return;
+    }
+    if (!HasComponent<Kite::CharacterControllerComponent>() || !HasComponent<Kite::AnimatorComponent>()) {
+        return;
+    }
+    const auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+    if (!ccc.IsGrounded) {
+        m_PendingJumpRecovery = false;
+        return;
+    }
+    auto& anim = GetComponent<Kite::AnimatorComponent>();
+    if (!anim.AnimatorInstance) {
+        return;
+    }
+    const std::string activeAnimState = anim.AnimatorInstance->GetCurrentStateName();
+    // Wait until the base FSM exits Land/InAir so Jump_RecoveryAdditive (relative to Idle_Ready)
+    // does not double-stack on top of Land's already-bent arm/shoulder pose.
+    if (!activeAnimState.empty() && !IsInAirStateName(activeAnimState)) {
+        anim.PlayAction("JumpRecovery");
+        m_PendingJumpRecovery = false;
+    }
+}
+
 void LyraControlScript::OnLateUpdate(Kite::Timestep /*ts*/) {
     // Run right after ExecuteAnimationVFXPhase and before world-transform update / rendering so
-    // Turn* -> Idle/Crouching snaps tc.Rotation on the exact same frame the root bone resets to 0.
+    // Turn* -> Idle/Crouching snaps tc.Rotation on the exact same frame the root bone resets to 0,
+    // and JumpRecovery fires on the exact frame Land transitions back into Locomotion.
     CompleteTurnSnapIfNeeded();
+    TriggerPendingJumpRecoveryIfReady();
 }
 
 void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
@@ -438,16 +471,19 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.Playing = !m_AnimPaused;
         anim.PlaybackSpeed = m_PlaybackSpeed;
 
-        // Trigger additive JumpRecovery compression on touchdown so it layers cleanly even while running
+        // Defer additive JumpRecovery until the base FSM exits Land into Locomotion so it does not
+        // double-stack arm/shoulder rotations on top of the Land clip.
         if (!ccc.IsGrounded) {
             m_AirTime += dt;
+            m_PendingJumpRecovery = false;
         } else {
             if (!m_WasGrounded && m_AirTime > 0.15f) {
-                anim.PlayAction("JumpRecovery");
+                m_PendingJumpRecovery = true;
             }
             m_AirTime = 0.0f;
         }
         m_WasGrounded = ccc.IsGrounded;
+        TriggerPendingJumpRecoveryIfReady();
 
         const glm::quat targetBasisRot = glm::angleAxis(glm::radians(-MeshForwardYawOffsetDeg), glm::vec3(0.0f, 1.0f, 0.0f)) * targetRot;
         const glm::vec3 charForward = targetBasisRot * glm::vec3(0.0f, 0.0f, 1.0f);

@@ -1777,10 +1777,10 @@ AnimatorController {
         id: "tr-land-to-locomotion"
         fromState: "anim-lyra-state-land"
         toState: "sub-lyra-locomotion"
-        crossfadeSeconds: 0.16
+        crossfadeSeconds: 0.08
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.70
+        exitPhase: 0.25
         priority: 0
 
         ConditionGroup {
@@ -1795,7 +1795,7 @@ AnimatorController {
         id: "tr-land-to-locomotion-move"
         fromState: "anim-lyra-state-land"
         toState: "sub-lyra-locomotion"
-        crossfadeSeconds: 0.10
+        crossfadeSeconds: 0.08
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1841,8 +1841,8 @@ AnimatorController {
         clipRef: "characters/Lyra_Manny/clips/MM_Unarmed_Jump_RecoveryAdditive_Unreal_Take.kiteasset"
         layerId: "layer-lyra-jump-recovery"
         priority: 10
-        fadeInSeconds: 0.04
-        fadeOutSeconds: 0.18
+        fadeInSeconds: 0.08
+        fadeOutSeconds: 0.20
         speedMultiplier: 1
         emitGameplayEvents: false
     }

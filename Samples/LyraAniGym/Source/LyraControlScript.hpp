@@ -28,6 +28,7 @@ public:
 
 private:
     bool CompleteTurnSnapIfNeeded();
+    void TriggerPendingJumpRecoveryIfReady();
 
     bool m_IsCrouching = false;
     bool m_FootIKUserEnabled = true;
@@ -58,7 +59,8 @@ private:
     int32_t m_NextIdleBreak = 1;
     int32_t m_ActiveIdleBreak = 0;
 
-    // Wave 2: Jump recovery additive action on landing
+    // Wave 2: Jump recovery additive action on landing (deferred until base FSM leaves Land)
     bool m_WasGrounded = true;
+    bool m_PendingJumpRecovery = false;
     float m_AirTime = 0.0f;
 };
