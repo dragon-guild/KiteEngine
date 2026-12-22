@@ -35,7 +35,6 @@ void LyraControlScript::OnCreate() {
     m_PivotTimer = 0.0f;
     m_PivotCooldown = 0.0f;
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
-    m_LastBlendParam = glm::vec2(0.0f, 0.0f);
     m_StopBlendParam = glm::vec2(0.0f, WalkSpeed);
     m_PrevPosition = glm::vec3(0.0f);
     m_HasPrevPosition = false;
@@ -290,7 +289,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         const float horizSpeed = glm::length(horizVel);
         m_PivotTimer = std::max(0.0f, m_PivotTimer - dt);
         m_PivotCooldown = std::max(0.0f, m_PivotCooldown - dt);
-        if (isMoving && !activeCrouch && ccc.IsGrounded && horizSpeed > 1.8f && m_PivotCooldown <= 0.0f) {
+        if (isMoving && !activeCrouch && ccc.IsGrounded && horizSpeed > 1.2f && m_PivotCooldown <= 0.0f) {
             const glm::vec3 wishDir = wishWorld / wishLen;
             const glm::vec3 velDir = horizVel / horizSpeed;
             if (glm::dot(wishDir, velDir) < -0.5f) {
@@ -307,7 +306,6 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
             if (l1Norm > 1e-5f) {
                 blendParam *= (desiredSpeed / l1Norm);
             }
-            m_LastBlendParam = blendParam;
             m_StopBlendParam = blendParam;
         } else {
             blendParam = activeCrouch ? glm::vec2(0.0f, 0.0f) : m_StopBlendParam;

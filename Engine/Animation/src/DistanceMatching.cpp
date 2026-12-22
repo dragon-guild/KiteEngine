@@ -66,20 +66,23 @@ namespace {
             return keys[i].TimeStamp;
         }
 
-        for (size_t i = 1u; i < keys.size(); ++i) {
-            const float v0 = keys[i - 1u].Value;
-            const float v1 = keys[i].Value;
-            if (v1 >= targetDistance - 1e-6f) {
-                const float dv = v1 - v0;
-                if (dv <= 1e-7f) {
-                    return keys[i - 1u].TimeStamp;
-                }
-                const float t = std::clamp((targetDistance - v0) / dv, 0.0f, 1.0f);
-                return keys[i - 1u].TimeStamp + t * (keys[i].TimeStamp - keys[i - 1u].TimeStamp);
-            }
+        const auto it = std::lower_bound(
+            keys.begin() + 1,
+            keys.end(),
+            targetDistance - 1e-6f,
+            [](const Keyframe<float>& k, float v) { return k.Value < v; });
+        if (it == keys.end()) {
+            return keys.back().TimeStamp;
         }
-
-        return keys.back().TimeStamp;
+        const size_t idx = static_cast<size_t>(it - keys.begin());
+        const float v0 = keys[idx - 1u].Value;
+        const float v1 = keys[idx].Value;
+        const float dv = v1 - v0;
+        if (dv <= 1e-7f) {
+            return keys[idx - 1u].TimeStamp;
+        }
+        const float t = std::clamp((targetDistance - v0) / dv, 0.0f, 1.0f);
+        return keys[idx - 1u].TimeStamp + t * (keys[idx].TimeStamp - keys[idx - 1u].TimeStamp);
     }
 
     float DistanceMatching::FindZeroCrossingTime(const AnimationFloatCurve& curve) noexcept {

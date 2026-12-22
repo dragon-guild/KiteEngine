@@ -33,7 +33,6 @@ private:
     float m_PivotTimer = 0.0f;
     float m_PivotCooldown = 0.0f;
     glm::vec3 m_DesiredFaceDir{ 0.0f, 0.0f, -1.0f };
-    glm::vec2 m_LastBlendParam{ 0.0f, 0.0f };
     glm::vec2 m_StopBlendParam{ 0.0f, 3.0f };
     glm::vec3 m_PrevPosition{ 0.0f };
     bool m_HasPrevPosition = false;
