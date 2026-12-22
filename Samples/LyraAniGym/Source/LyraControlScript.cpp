@@ -31,8 +31,11 @@ void LyraControlScript::OnCreate() {
     m_AnimPaused = false;
     m_PlaybackSpeed = 1.0f;
     m_ShowcaseTime = 0.0f;
+    m_PivotTimer = 0.0f;
+    m_PivotCooldown = 0.0f;
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
     m_LastBlendParam = glm::vec2(0.0f, 0.0f);
+    m_StopBlendParam = glm::vec2(0.0f, WalkSpeed);
 
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
@@ -52,6 +55,10 @@ void LyraControlScript::OnCreate() {
         anim.SetFloat("Speed", 0.0f);
         anim.SetFloat("ForwardSpeed", 0.0f);
         anim.SetFloat("StrafeSpeed", 0.0f);
+        anim.SetFloat("StopStrafeSpeed", 0.0f);
+        anim.SetFloat("StopForwardSpeed", WalkSpeed);
+        anim.SetBool("IsMoving", false);
+        anim.SetBool("IsPivoting", false);
         anim.SetBool("IsCrouching", false);
     }
 
@@ -269,22 +276,40 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         const float maxBlendRadius = activeCrouch ? CrouchSpeed : JogSpeed;
         const glm::vec3 animVel = (wishLen > 0.05f) ? (wishWorld * targetSpeed) : horizVel;
 
+        const bool isMoving = (wishLen > 0.05f);
+        const float horizSpeed = glm::length(horizVel);
+        m_PivotTimer = std::max(0.0f, m_PivotTimer - dt);
+        m_PivotCooldown = std::max(0.0f, m_PivotCooldown - dt);
+        if (isMoving && !activeCrouch && ccc.IsGrounded && horizSpeed > 1.8f && m_PivotCooldown <= 0.0f) {
+            const glm::vec3 wishDir = wishWorld / wishLen;
+            const glm::vec3 velDir = horizVel / horizSpeed;
+            if (glm::dot(wishDir, velDir) < -0.5f) {
+                m_PivotTimer = 0.16f;
+                m_PivotCooldown = 0.45f;
+            }
+        }
+
         glm::vec2 blendParam(glm::dot(animVel, charRight), glm::dot(animVel, charForward));
         const float len = glm::length(blendParam);
-        if (wishLen > 0.05f && len > 0.05f) {
+        if (isMoving && len > 0.05f) {
             const float desiredSpeed = std::clamp(len, minBlendRadius, maxBlendRadius);
             const float l1Norm = std::abs(blendParam.x) + std::abs(blendParam.y);
             if (l1Norm > 1e-5f) {
                 blendParam *= (desiredSpeed / l1Norm);
             }
             m_LastBlendParam = blendParam;
+            m_StopBlendParam = blendParam;
         } else {
             blendParam = glm::vec2(0.0f, 0.0f);
         }
 
         anim.SetFloat("StrafeSpeed", blendParam.x);
         anim.SetFloat("ForwardSpeed", blendParam.y);
-        anim.SetFloat("Speed", glm::length(horizVel));
+        anim.SetFloat("StopStrafeSpeed", m_StopBlendParam.x);
+        anim.SetFloat("StopForwardSpeed", m_StopBlendParam.y);
+        anim.SetFloat("Speed", horizSpeed);
+        anim.SetBool("IsMoving", isMoving);
+        anim.SetBool("IsPivoting", m_PivotTimer > 0.0f);
         anim.SetBool("IsCrouching", activeCrouch);
     }
 }

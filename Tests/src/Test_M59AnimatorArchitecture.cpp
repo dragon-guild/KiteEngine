@@ -981,7 +981,7 @@ namespace {
               "Load Lyra_Manny_Controller failed");
         if (!err.empty()) std::cerr << "  load err: " << err << "\n";
 
-        Check(ctrlDef.SubStateMachines.size() == 2, "Lyra_Manny_Controller must define 2 SubStateMachines (Locomotion, InAir)");
+        Check(ctrlDef.SubStateMachines.size() == 3, "Lyra_Manny_Controller must define 3 SubStateMachines (Locomotion, Standing, InAir)");
         Check(ctrlDef.StateAliases.empty(), "Lyra_Manny_Controller must not keep redundant GroundedAlias island inside Locomotion");
         Check(ctrlDef.Conduits.size() == 1, "Lyra_Manny_Controller must define 1 Conduit (AirEntryGate)");
         Check(ctrlDef.PoseGraphNodes.size() == 4 && ctrlDef.PoseGraphLinks.size() == 3,
@@ -999,17 +999,17 @@ namespace {
             inst.Initialize(prog);
             inst.StepFixed(1.0f / 60.0f);
             const int32_t sIdx = inst.GetCurrentStateIndex();
-            Check(sIdx >= 0 && prog->States[static_cast<size_t>(sIdx)].HierarchyPath == "Root / Locomotion / Standing",
-                  "Showcase initial HierarchyPath must be 'Root / Locomotion / Standing'");
+            Check(sIdx >= 0 && prog->States[static_cast<size_t>(sIdx)].HierarchyPath == "Root / Locomotion / Standing / Idle",
+                  "Showcase initial HierarchyPath must be 'Root / Locomotion / Standing / Idle'");
 
-            // Grounded -> Fall via GroundedAlias -> AirEntryGate conduit
+            // Grounded -> Fall via Locomotion -> InAir (AirEntryGate)
             inst.SetBool("IsGrounded", false);
             inst.SetFloat("VerticalVelocity", -1.0f);
             inst.StepFixed(0.05f);
             inst.StepFixed(0.30f);
             const int32_t fIdx = inst.GetCurrentStateIndex();
             Check(fIdx >= 0 && prog->States[static_cast<size_t>(fIdx)].HierarchyPath == "Root / InAir / FallLoop",
-                  "Showcase should transition Standing -> FallLoop via Alias+Conduit");
+                  "Showcase should transition Idle -> FallLoop via AirEntryGate");
 
             // Fall -> Land (check immediately on transition trigger before short Land clip exits)
             inst.SetBool("IsGrounded", true);
@@ -1018,19 +1018,20 @@ namespace {
             Check(lIdx >= 0 && prog->States[static_cast<size_t>(lIdx)].HierarchyPath == "Root / InAir / Land",
                   "Showcase should transition FallLoop -> Land");
 
-            // Land -> Locomotion (recursive entry Standing)
+            // Land -> Locomotion (recursive entry Standing -> Idle)
             for (int i = 0; i < 60; ++i) inst.StepFixed(1.0f / 30.0f);
             const int32_t rIdx = inst.GetCurrentStateIndex();
-            Check(rIdx >= 0 && prog->States[static_cast<size_t>(rIdx)].HierarchyPath == "Root / Locomotion / Standing",
-                  "Showcase should return Land -> Root / Locomotion / Standing");
+            Check(rIdx >= 0 && prog->States[static_cast<size_t>(rIdx)].HierarchyPath == "Root / Locomotion / Standing / Idle",
+                  "Showcase should return Land -> Root / Locomotion / Standing / Idle");
 
-            // Crouching -> FallLoop via Locomotion -> InAir
+            // Moving crouch -> Crouching -> FallLoop via Locomotion -> InAir
+            inst.SetBool("IsMoving", true);
             inst.SetBool("IsCrouching", true);
             inst.StepFixed(0.05f);
             inst.StepFixed(0.30f);
             const int32_t cIdx = inst.GetCurrentStateIndex();
             Check(cIdx >= 0 && prog->States[static_cast<size_t>(cIdx)].HierarchyPath == "Root / Locomotion / Crouching",
-                  "Showcase should transition Standing -> Crouching");
+                  "Showcase should transition moving Standing -> Crouching");
             inst.SetBool("IsGrounded", false);
             inst.SetFloat("VerticalVelocity", -1.0f);
             inst.StepFixed(0.05f);
@@ -1069,17 +1070,30 @@ namespace {
 
             Check(panel.EnterSubStateMachine("sub-lyra-locomotion"), "Enter Locomotion Sub-FSM failed");
             const NodeCanvasModel locoModel = panel.BuildControllerCanvasModel();
-            bool hasStanding = false, hasCrouching = false, hasAlias = false, hasLocoExit = false, hasLocoAny = false;
+            bool hasStandingSub = false, hasCrouchEntry = false, hasCrouching = false, hasCrouchExit = false, hasLocoExit = false, hasLocoAny = false;
             for (const auto& n : locoModel.Nodes) {
-                if (n.Title == "Standing [Entry]") hasStanding = true;
+                if (n.Title == "Standing [Entry]") hasStandingSub = true;
+                if (n.Title == "CrouchEntry") hasCrouchEntry = true;
                 if (n.Title == "Crouching") hasCrouching = true;
-                if (n.Title == "GroundedAlias") hasAlias = true;
+                if (n.Title == "CrouchExit") hasCrouchExit = true;
                 if (n.ID == 3ULL) hasLocoExit = true;
                 if (n.ID == 1ULL) hasLocoAny = true;
             }
-            Check(hasStanding && hasCrouching && !hasAlias && !hasLocoExit && !hasLocoAny && locoModel.Nodes.size() == 2,
-                  "Locomotion canvas must show only Standing [Entry] and Crouching (no unused AnyState, Alias, or (Up) Root)");
-            Check(locoModel.Wires.size() == 2, "Locomotion canvas must show 2 clean wires (Standing <-> Crouching)");
+            Check(hasStandingSub && hasCrouchEntry && hasCrouching && hasCrouchExit && !hasLocoExit && !hasLocoAny && locoModel.Nodes.size() == 4,
+                  "Locomotion canvas must show Standing [Entry], CrouchEntry, Crouching, and CrouchExit (no unused AnyState or (Up) Root)");
+
+            Check(panel.EnterSubStateMachine("sub-lyra-standing"), "Enter Standing Sub-FSM failed");
+            const NodeCanvasModel standModel = panel.BuildControllerCanvasModel();
+            bool hasIdle = false, hasStart = false, hasCycle = false, hasStop = false, hasPivot = false;
+            for (const auto& n : standModel.Nodes) {
+                if (n.Title == "Idle [Entry]") hasIdle = true;
+                if (n.Title == "Start") hasStart = true;
+                if (n.Title == "Cycle") hasCycle = true;
+                if (n.Title == "Stop") hasStop = true;
+                if (n.Title == "Pivot") hasPivot = true;
+            }
+            Check(hasIdle && hasStart && hasCycle && hasStop && hasPivot && standModel.Nodes.size() == 5 && standModel.Wires.size() == 10,
+                  "Standing canvas must show Idle [Entry], Start, Cycle, Stop, and Pivot (5 nodes, 10 wires)");
 
             Check(panel.EnterSubStateMachine("sub-lyra-inair"), "Enter InAir Sub-FSM failed");
             const NodeCanvasModel airModel = panel.BuildControllerCanvasModel();

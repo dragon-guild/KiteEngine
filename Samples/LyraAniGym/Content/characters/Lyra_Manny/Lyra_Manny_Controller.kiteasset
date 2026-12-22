@@ -51,10 +51,46 @@ AnimatorController {
         default: false
     }
 
+    Parameter {
+        id: "anim-lyra-param-moving"
+        name: "IsMoving"
+        type: "Bool"
+        default: false
+    }
+
+    Parameter {
+        id: "anim-lyra-param-pivoting"
+        name: "IsPivoting"
+        type: "Bool"
+        default: false
+    }
+
+    Parameter {
+        id: "anim-lyra-param-stop-strafe"
+        name: "StopStrafeSpeed"
+        type: "Float"
+        default: 0
+    }
+
+    Parameter {
+        id: "anim-lyra-param-stop-fwd"
+        name: "StopForwardSpeed"
+        type: "Float"
+        default: 0
+    }
+
     SubStateMachine {
         id: "sub-lyra-locomotion"
         name: "Locomotion"
-        entryStateId: "anim-lyra-state-standing"
+        entryStateId: "sub-lyra-standing"
+        graphPosition: [80, 140]
+    }
+
+    SubStateMachine {
+        id: "sub-lyra-standing"
+        name: "Standing"
+        entryStateId: "anim-lyra-state-idle"
+        parentSubMachineId: "sub-lyra-locomotion"
         graphPosition: [80, 140]
     }
 
@@ -66,8 +102,88 @@ AnimatorController {
     }
 
     State {
-        id: "anim-lyra-state-standing"
-        name: "Standing"
+        id: "anim-lyra-state-idle"
+        name: "Idle"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: true
+        parentSubMachineId: "sub-lyra-standing"
+        graphPosition: [40, 160]
+    }
+
+    State {
+        id: "anim-lyra-state-start"
+        name: "Start"
+        nodeType: "BlendSpace2D"
+        motionRef: ""
+        speedMultiplier: 1
+        loop: false
+        blendParameterX: "StrafeSpeed"
+        blendParameterY: "ForwardSpeed"
+        parentSubMachineId: "sub-lyra-standing"
+        graphPosition: [360, 40]
+
+        BlendPoint {
+            id: "bp-start-walk-fwd"
+            value: 0
+            position: [0, 3.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Fwd_Start_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-start-walk-bwd"
+            value: 0
+            position: [0, -3.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Bwd_Start_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-start-walk-left"
+            value: 0
+            position: [-3.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Left_Start_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-start-walk-right"
+            value: 0
+            position: [3.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Right_Start_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-start-jog-fwd"
+            value: 0
+            position: [0, 6.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Fwd_Start_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-start-jog-bwd"
+            value: 0
+            position: [0, -6.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Bwd_Start_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-start-jog-left"
+            value: 0
+            position: [-6.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Left_Start_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-start-jog-right"
+            value: 0
+            position: [6.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Right_Start_Unreal_Take.kiteasset"
+        }
+    }
+
+    State {
+        id: "anim-lyra-state-cycle"
+        name: "Cycle"
         nodeType: "BlendSpace2D"
         motionRef: ""
         speedMultiplier: 1
@@ -75,8 +191,8 @@ AnimatorController {
         blendParameterX: "StrafeSpeed"
         blendParameterY: "ForwardSpeed"
         syncGroupName: "LocomotionFeet"
-        parentSubMachineId: "sub-lyra-locomotion"
-        graphPosition: [60, 100]
+        parentSubMachineId: "sub-lyra-standing"
+        graphPosition: [700, 160]
 
         BlendPoint {
             id: "bp-stand-idle"
@@ -143,6 +259,155 @@ AnimatorController {
     }
 
     State {
+        id: "anim-lyra-state-stop"
+        name: "Stop"
+        nodeType: "BlendSpace2D"
+        motionRef: ""
+        speedMultiplier: 1
+        loop: false
+        blendParameterX: "StopStrafeSpeed"
+        blendParameterY: "StopForwardSpeed"
+        parentSubMachineId: "sub-lyra-standing"
+        graphPosition: [360, 290]
+
+        BlendPoint {
+            id: "bp-stop-walk-fwd"
+            value: 0
+            position: [0, 3.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Fwd_Stop_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-stop-walk-bwd"
+            value: 0
+            position: [0, -3.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Bwd_Stop_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-stop-walk-left"
+            value: 0
+            position: [-3.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Left_Stop_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-stop-walk-right"
+            value: 0
+            position: [3.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Right_Stop_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-stop-jog-fwd"
+            value: 0
+            position: [0, 6.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Fwd_Stop_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-stop-jog-bwd"
+            value: 0
+            position: [0, -6.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Bwd_Stop_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-stop-jog-left"
+            value: 0
+            position: [-6.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Left_Stop_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-stop-jog-right"
+            value: 0
+            position: [6.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Right_Stop_Unreal_Take.kiteasset"
+        }
+    }
+
+    State {
+        id: "anim-lyra-state-pivot"
+        name: "Pivot"
+        nodeType: "BlendSpace2D"
+        motionRef: ""
+        speedMultiplier: 1
+        loop: false
+        blendParameterX: "StrafeSpeed"
+        blendParameterY: "ForwardSpeed"
+        parentSubMachineId: "sub-lyra-standing"
+        graphPosition: [1040, 160]
+
+        BlendPoint {
+            id: "bp-pivot-walk-fwd"
+            value: 0
+            position: [0, 3.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Fwd_Pivot_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-pivot-walk-bwd"
+            value: 0
+            position: [0, -3.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Bwd_Pivot_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-pivot-walk-left"
+            value: 0
+            position: [-3.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Left_Pivot_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-pivot-walk-right"
+            value: 0
+            position: [3.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Walk_Right_Pivot_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-pivot-jog-fwd"
+            value: 0
+            position: [0, 6.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Fwd_Pivot_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-pivot-jog-bwd"
+            value: 0
+            position: [0, -6.0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Bwd_Pivot_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-pivot-jog-left"
+            value: 0
+            position: [-6.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Left_Pivot_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "bp-pivot-jog-right"
+            value: 0
+            position: [6.0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Jog_Pivot_Right_Unreal_Take.kiteasset"
+        }
+    }
+
+    State {
+        id: "anim-lyra-state-crouch-entry"
+        name: "CrouchEntry"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Crouch_Entry_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-locomotion"
+        graphPosition: [420, 40]
+    }
+
+    State {
         id: "anim-lyra-state-crouching"
         name: "Crouching"
         nodeType: "BlendSpace2D"
@@ -153,7 +418,7 @@ AnimatorController {
         blendParameterY: "ForwardSpeed"
         syncGroupName: "CrouchFeet"
         parentSubMachineId: "sub-lyra-locomotion"
-        graphPosition: [440, 100]
+        graphPosition: [760, 140]
 
         BlendPoint {
             id: "bp-crouch-idle"
@@ -189,6 +454,17 @@ AnimatorController {
             position: [3.0, 0]
             clip: "characters/Lyra_Manny/clips/MM_Unarmed_Crouch_Walk_Right_Unreal_Take.kiteasset"
         }
+    }
+
+    State {
+        id: "anim-lyra-state-crouch-exit"
+        name: "CrouchExit"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Crouch_Exit_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-locomotion"
+        graphPosition: [420, 250]
     }
 
     Conduit {
@@ -250,10 +526,190 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-standing-to-crouching"
-        fromState: "anim-lyra-state-standing"
-        toState: "anim-lyra-state-crouching"
+        id: "tr-idle-to-start"
+        fromState: "anim-lyra-state-idle"
+        toState: "anim-lyra-state-start"
+        crossfadeSeconds: 0.10
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-start-to-cycle"
+        fromState: "anim-lyra-state-start"
+        toState: "anim-lyra-state-cycle"
+        crossfadeSeconds: 0.16
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.78
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-start-to-stop"
+        fromState: "anim-lyra-state-start"
+        toState: "anim-lyra-state-stop"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsFalse"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-start-to-pivot"
+        fromState: "anim-lyra-state-start"
+        toState: "anim-lyra-state-pivot"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-pivoting"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-cycle-to-stop"
+        fromState: "anim-lyra-state-cycle"
+        toState: "anim-lyra-state-stop"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsFalse"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-cycle-to-pivot"
+        fromState: "anim-lyra-state-cycle"
+        toState: "anim-lyra-state-pivot"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-pivoting"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-pivot-to-cycle"
+        fromState: "anim-lyra-state-pivot"
+        toState: "anim-lyra-state-cycle"
+        crossfadeSeconds: 0.16
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.78
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-pivot-to-stop"
+        fromState: "anim-lyra-state-pivot"
+        toState: "anim-lyra-state-stop"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsFalse"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-stop-to-idle"
+        fromState: "anim-lyra-state-stop"
+        toState: "anim-lyra-state-idle"
         crossfadeSeconds: 0.20
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.85
+        priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsFalse"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-stop-to-start"
+        fromState: "anim-lyra-state-stop"
+        toState: "anim-lyra-state-start"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-standing-to-crouch-entry"
+        fromState: "sub-lyra-standing"
+        toState: "anim-lyra-state-crouch-entry"
+        crossfadeSeconds: 0.14
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -264,14 +720,87 @@ AnimatorController {
                 parameter: "anim-lyra-param-crouch"
                 operator: "IsTrue"
             }
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsFalse"
+            }
         }
     }
 
     Transition {
-        id: "tr-crouching-to-standing"
+        id: "tr-standing-to-crouching-move"
+        fromState: "sub-lyra-standing"
+        toState: "anim-lyra-state-crouching"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-crouch"
+                operator: "IsTrue"
+            }
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-entry-to-crouching-exit"
+        fromState: "anim-lyra-state-crouch-entry"
+        toState: "anim-lyra-state-crouching"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.80
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-crouch-entry-to-crouching-move"
+        fromState: "anim-lyra-state-crouch-entry"
+        toState: "anim-lyra-state-crouching"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-entry-to-exit"
+        fromState: "anim-lyra-state-crouch-entry"
+        toState: "anim-lyra-state-crouch-exit"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-crouch"
+                operator: "IsFalse"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouching-to-crouch-exit"
         fromState: "anim-lyra-state-crouching"
-        toState: "anim-lyra-state-standing"
-        crossfadeSeconds: 0.20
+        toState: "anim-lyra-state-crouch-exit"
+        crossfadeSeconds: 0.14
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -281,6 +810,79 @@ AnimatorController {
             Condition {
                 parameter: "anim-lyra-param-crouch"
                 operator: "IsFalse"
+            }
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsFalse"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouching-to-standing-move"
+        fromState: "anim-lyra-state-crouching"
+        toState: "sub-lyra-standing"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-crouch"
+                operator: "IsFalse"
+            }
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-exit-to-standing-exit"
+        fromState: "anim-lyra-state-crouch-exit"
+        toState: "sub-lyra-standing"
+        crossfadeSeconds: 0.16
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.80
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-crouch-exit-to-standing-move"
+        fromState: "anim-lyra-state-crouch-exit"
+        toState: "sub-lyra-standing"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-moving"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-exit-to-entry"
+        fromState: "anim-lyra-state-crouch-exit"
+        toState: "anim-lyra-state-crouch-entry"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-crouch"
+                operator: "IsTrue"
             }
         }
     }
