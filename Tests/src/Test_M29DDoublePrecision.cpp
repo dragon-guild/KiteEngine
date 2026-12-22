@@ -147,6 +147,88 @@ namespace {
         return ok;
     }
 
+    bool TestCharacterControllerNoSlideOnWalkableSlope() {
+        std::cout << "[Test] CharacterControllerNoSlideOnWalkableSlope...\n";
+        bool ok = true;
+
+        Kite::PhysicsSettings settings;
+        settings.Gravity = glm::vec3(0.0f, -19.62f, 0.0f);
+        Kite::PhysicsScene physicsScene(settings);
+
+        // 16-degree ramp matching LyraAniGym's SlopeRamp (+16 deg around +X tilts +Z downward).
+        Kite::BodyDesc rampDesc;
+        rampDesc.Shape.Kind = Kite::PhysicsShapeKind::Box;
+        rampDesc.Shape.HalfExtent = glm::vec3(2.0f, 0.12f, 3.25f);
+        rampDesc.IsDynamic = false;
+        rampDesc.Position = glm::vec3(0.0f, 0.65f, 0.0f);
+        rampDesc.Rotation = glm::normalize(glm::quat(0.990268f, 0.139173f, 0.0f, 0.0f));
+        ok &= Check(!physicsScene.CreateBody(rampDesc).IsInvalid(), "Created 16-degree slope ramp");
+
+        // Static stair landing step (top face at y = 0.90, front edge at z = 1.20).
+        Kite::BodyDesc stairDesc;
+        stairDesc.Shape.Kind = Kite::PhysicsShapeKind::Box;
+        stairDesc.Shape.HalfExtent = glm::vec3(2.0f, 0.45f, 1.2f);
+        stairDesc.IsDynamic = false;
+        stairDesc.Position = glm::vec3(10.0f, 0.45f, 0.0f);
+        ok &= Check(!physicsScene.CreateBody(stairDesc).IsInvalid(), "Created stair landing step");
+
+        physicsScene.OptimizeBroadPhase();
+
+        Kite::CharacterControllerSettings ccSettings;
+        ccSettings.Radius = 0.35f;
+        ccSettings.HalfHeight = 0.55f;
+        ccSettings.MaxSlopeAngle = 0.872665f;
+        ccSettings.StepOffset = 0.35f;
+        ccSettings.Gravity = glm::vec3(0.0f, -19.62f, 0.0f);
+        ccSettings.EnableInnerBody = false;
+
+        // Test A: Standing still on the 16-degree ramp for 2.0 seconds.
+        Kite::CharacterController rampCC(physicsScene, glm::dvec3(0.0, 0.90, 0.0), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), ccSettings);
+        for (int i = 0; i < 20; ++i) {
+            rampCC.Update(1.0f / 60.0f);
+        }
+        const glm::vec3 rampSettled = rampCC.GetPosition();
+        for (int i = 0; i < 120; ++i) {
+            rampCC.Update(1.0f / 60.0f);
+        }
+        const glm::vec3 rampFinal = rampCC.GetPosition();
+        const float rampDriftXZ = glm::length(glm::vec2(rampFinal.x - rampSettled.x, rampFinal.z - rampSettled.z));
+        std::cout << "  16-deg ramp idle driftXZ=" << rampDriftXZ << " m, dY=" << (rampFinal.y - rampSettled.y)
+                  << " m, onGround=" << rampCC.IsOnGround() << "\n";
+        ok &= Check(rampCC.IsOnGround() && rampDriftXZ < 1e-3f,
+                    "CharacterController stands still on 16-deg ramp without sliding");
+
+        // Test B: Walking down the 16-degree ramp stays snapped to the ground.
+        rampCC.SetTargetVelocity(glm::vec3(0.0f, 0.0f, 2.5f));
+        for (int i = 0; i < 20; ++i) {
+            rampCC.Update(1.0f / 60.0f);
+        }
+        const glm::vec3 rampWalked = rampCC.GetPosition();
+        std::cout << "  16-deg ramp walk-down dZ=" << (rampWalked.z - rampFinal.z)
+                  << " m, dY=" << (rampWalked.y - rampFinal.y)
+                  << " m, onGround=" << rampCC.IsOnGround() << "\n";
+        ok &= Check(rampCC.IsOnGround() && rampWalked.y < rampFinal.y - 0.1f,
+                    "CharacterController stays grounded while walking down 16-deg ramp");
+
+        // Test C: Standing still on stair edge (capsule center 8 cm inside edge, rim overhanging 27 cm).
+        Kite::CharacterController edgeCC(physicsScene, glm::dvec3(10.0, 0.95, 1.12), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), ccSettings);
+        for (int i = 0; i < 20; ++i) {
+            edgeCC.Update(1.0f / 60.0f);
+        }
+        const glm::vec3 edgeSettled = edgeCC.GetPosition();
+        for (int i = 0; i < 120; ++i) {
+            edgeCC.Update(1.0f / 60.0f);
+        }
+        const glm::vec3 edgeFinal = edgeCC.GetPosition();
+        const float edgeDriftXZ = glm::length(glm::vec2(edgeFinal.x - edgeSettled.x, edgeFinal.z - edgeSettled.z));
+        std::cout << "  stair edge idle driftXZ=" << edgeDriftXZ << " m, dY=" << (edgeFinal.y - edgeSettled.y)
+                  << " m, onGround=" << edgeCC.IsOnGround() << "\n";
+        ok &= Check(edgeCC.IsOnGround() && edgeDriftXZ < 1e-3f,
+                    "CharacterController stands still on stair edge without sliding");
+
+        return ok;
+    }
+
 } // namespace
 
 int main() {
@@ -155,6 +237,7 @@ int main() {
 
     ok &= TestDoubleOverloadsNearOrigin();
     ok &= TestFarOriginDoublePrecisionQualification();
+    ok &= TestCharacterControllerNoSlideOnWalkableSlope();
 
     Kite::PhysicsEngine::Shutdown();
     Kite::JobSystem::Shutdown();

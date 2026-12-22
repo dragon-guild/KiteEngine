@@ -246,7 +246,9 @@ namespace Kite {
                 m_JumpRequested = false;
                 m_JumpBufferRemaining = 0.0f;
             } else {
-                newVelocity.y = groundVelocity.y + m_Settings.Gravity.y * dt;
+                // Keep ground vertical velocity without pushing downward into walkable slopes/stair edges;
+                // Jolt ExtendedUpdate uses mStickToFloorStepDown to stay snapped when walking downhill.
+                newVelocity.y = groundVelocity.y;
             }
         } else {
             glm::vec3 airHoriz(currentLinearVel.x, 0.0f, currentLinearVel.z);
