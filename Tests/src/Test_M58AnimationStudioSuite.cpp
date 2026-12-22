@@ -1476,8 +1476,22 @@ namespace {
         Check(compileErrs.empty(), "Simplified Lyra controller compiles with zero errors");
 
         const auto& def = panel.ControllerDocument().GetDefinition();
-        Check(def.States.size() == 5u, "Simplified Lyra controller has 5 states");
-        Check(def.Transitions.size() == 8u, "Simplified Lyra controller has 8 transitions");
+        Check(def.States.size() == 5u, "Hierarchical Lyra controller has 5 states");
+        Check(def.SubStateMachines.size() == 2u, "Hierarchical Lyra controller has 2 SubStateMachines");
+        Check(def.Conduits.size() == 1u, "Hierarchical Lyra controller has 1 Conduit");
+        Check(def.Transitions.size() == 9u, "Hierarchical Lyra controller has 9 transitions");
+        Check(def.PoseGraphNodes.size() == 4u && def.PoseGraphLinks.size() == 3u,
+              "Hierarchical Lyra controller has 4 PoseGraphNodes and 3 PoseGraphLinks");
+
+        // Verify clean Root & Locomotion canvas models (no unused AnyState or (Up) Root inside Locomotion)
+        const NodeCanvasModel rootCanvas = panel.BuildControllerCanvasModel();
+        Check(rootCanvas.Nodes.size() == 2u && rootCanvas.Wires.size() == 2u,
+              "Lyra controller Root canvas shows Locomotion <-> InAir (2 nodes, 2 wires)");
+        Check(panel.EnterSubStateMachine("sub-lyra-locomotion"), "Enter Locomotion Sub-FSM");
+        const NodeCanvasModel locoCanvas = panel.BuildControllerCanvasModel();
+        Check(locoCanvas.Nodes.size() == 2u && locoCanvas.Wires.size() == 2u,
+              "Lyra controller Locomotion canvas shows Standing <-> Crouching (2 nodes, 2 wires)");
+        Check(panel.ExitToParentSubStateMachine(), "Exit Locomotion back to Root");
 
         panel.StepControllerPreview(0.05f);
         Check(panel.GetControllerTelemetry().ActiveStateName == "Standing",
@@ -1493,12 +1507,12 @@ namespace {
         Check(panel.GetControllerTelemetry().ActiveStateName == "Standing",
               "IsCrouching=false transitions back to Standing");
 
-        // AnyState -> JumpStart -> FallLoop -> Land -> Standing
+        // Locomotion -> InAir (AirEntryGate) -> JumpStart -> FallLoop -> Land -> Locomotion (Standing)
         panel.SetPreviewControllerParameterBool("IsGrounded", false);
         panel.SetPreviewControllerParameterFloat("VerticalVelocity", 4.0f);
         panel.StepControllerPreview(0.05f);
         Check(panel.GetControllerTelemetry().ActiveStateName == "JumpStart",
-              "AnyState transitions to JumpStart when !IsGrounded & VerticalVelocity > 0.5");
+              "Transitions to JumpStart via AirEntryGate when !IsGrounded & VerticalVelocity > 0.5");
 
         panel.SetPreviewControllerParameterFloat("VerticalVelocity", -2.0f);
         panel.StepControllerPreview(0.05f);

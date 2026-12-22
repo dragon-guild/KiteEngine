@@ -5,7 +5,7 @@ AnimatorController {
     version: 1
     skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
     signature: "3c6607a14a3a6e44"
-    entryStateId: "anim-lyra-state-standing"
+    entryStateId: "sub-lyra-locomotion"
 
     Parameter {
         id: "anim-lyra-param-speed"
@@ -51,6 +51,20 @@ AnimatorController {
         default: false
     }
 
+    SubStateMachine {
+        id: "sub-lyra-locomotion"
+        name: "Locomotion"
+        entryStateId: "anim-lyra-state-standing"
+        graphPosition: [80, 140]
+    }
+
+    SubStateMachine {
+        id: "sub-lyra-inair"
+        name: "InAir"
+        entryStateId: "conduit-lyra-air-gate"
+        graphPosition: [500, 140]
+    }
+
     State {
         id: "anim-lyra-state-standing"
         name: "Standing"
@@ -61,7 +75,8 @@ AnimatorController {
         blendParameterX: "StrafeSpeed"
         blendParameterY: "ForwardSpeed"
         syncGroupName: "LocomotionFeet"
-        graphPosition: [160, 240]
+        parentSubMachineId: "sub-lyra-locomotion"
+        graphPosition: [60, 100]
 
         BlendPoint {
             id: "bp-stand-idle"
@@ -137,7 +152,8 @@ AnimatorController {
         blendParameterX: "StrafeSpeed"
         blendParameterY: "ForwardSpeed"
         syncGroupName: "CrouchFeet"
-        graphPosition: [480, 240]
+        parentSubMachineId: "sub-lyra-locomotion"
+        graphPosition: [440, 100]
 
         BlendPoint {
             id: "bp-crouch-idle"
@@ -175,6 +191,20 @@ AnimatorController {
         }
     }
 
+    Conduit {
+        id: "conduit-lyra-air-gate"
+        name: "AirEntryGate"
+        parentSubMachineId: "sub-lyra-inair"
+        graphPosition: [40, 160]
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-grounded"
+                operator: "IsFalse"
+            }
+        }
+    }
+
     State {
         id: "anim-lyra-state-jump-start"
         name: "JumpStart"
@@ -182,7 +212,8 @@ AnimatorController {
         motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Jump_Start_Unreal_Take.kiteasset"
         speedMultiplier: 1
         loop: false
-        graphPosition: [80, -140]
+        parentSubMachineId: "sub-lyra-inair"
+        graphPosition: [400, 40]
     }
 
     State {
@@ -192,7 +223,8 @@ AnimatorController {
         motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Jump_Fall_Loop_Unreal_Take.kiteasset"
         speedMultiplier: 1
         loop: true
-        graphPosition: [400, -20]
+        parentSubMachineId: "sub-lyra-inair"
+        graphPosition: [760, 160]
     }
 
     State {
@@ -202,7 +234,8 @@ AnimatorController {
         motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Jump_Fall_Land_Unreal_Take.kiteasset"
         speedMultiplier: 1
         loop: false
-        graphPosition: [720, 120]
+        parentSubMachineId: "sub-lyra-inair"
+        graphPosition: [1120, 160]
     }
 
     Transition {
@@ -242,10 +275,10 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-any-to-jump"
-        isAnyState: true
-        toState: "anim-lyra-state-jump-start"
-        crossfadeSeconds: 0.10
+        id: "tr-locomotion-to-inair"
+        fromState: "sub-lyra-locomotion"
+        toState: "sub-lyra-inair"
+        crossfadeSeconds: 0.12
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -256,6 +289,20 @@ AnimatorController {
                 parameter: "anim-lyra-param-grounded"
                 operator: "IsFalse"
             }
+        }
+    }
+
+    Transition {
+        id: "tr-air-gate-to-jump"
+        fromState: "conduit-lyra-air-gate"
+        toState: "anim-lyra-state-jump-start"
+        crossfadeSeconds: 0.10
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
             Condition {
                 parameter: "anim-lyra-param-vertvel"
                 operator: "Greater"
@@ -266,20 +313,16 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-any-to-fall"
-        isAnyState: true
+        id: "tr-air-gate-to-fall"
+        fromState: "conduit-lyra-air-gate"
         toState: "anim-lyra-state-fall-loop"
         crossfadeSeconds: 0.16
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
-        priority: 1
+        priority: 0
 
         ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-grounded"
-                operator: "IsFalse"
-            }
             Condition {
                 parameter: "anim-lyra-param-vertvel"
                 operator: "LessOrEqual"
@@ -290,7 +333,27 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-jump-to-fall"
+        id: "tr-jump-to-fall-vel"
+        fromState: "anim-lyra-state-jump-start"
+        toState: "anim-lyra-state-fall-loop"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-vertvel"
+                operator: "LessOrEqual"
+                operandType: "Float"
+                operand: 0.5
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-jump-to-fall-exit"
         fromState: "anim-lyra-state-jump-start"
         toState: "anim-lyra-state-fall-loop"
         crossfadeSeconds: 0.14
@@ -319,9 +382,9 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-land-to-standing"
+        id: "tr-land-to-locomotion"
         fromState: "anim-lyra-state-land"
-        toState: "anim-lyra-state-standing"
+        toState: "sub-lyra-locomotion"
         crossfadeSeconds: 0.16
         blendMode: "Inertialize"
         hasExitTime: true
@@ -330,27 +393,59 @@ AnimatorController {
 
         ConditionGroup {
             Condition {
-                parameter: "anim-lyra-param-crouch"
-                operator: "IsFalse"
+                parameter: "anim-lyra-param-grounded"
+                operator: "IsTrue"
             }
         }
     }
 
-    Transition {
-        id: "tr-land-to-crouching"
-        fromState: "anim-lyra-state-land"
-        toState: "anim-lyra-state-crouching"
-        crossfadeSeconds: 0.16
-        blendMode: "Inertialize"
-        hasExitTime: true
-        exitPhase: 0.70
-        priority: 1
+    PoseGraphNode {
+        id: "pg-lyra-sm"
+        name: "StateMachine"
+        nodeType: "StateMachine"
+        graphPosition: [80, 180]
+    }
 
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-crouch"
-                operator: "IsTrue"
-            }
-        }
+    PoseGraphNode {
+        id: "pg-lyra-cache"
+        name: "BaseCache"
+        nodeType: "SaveCachedPose"
+        cacheName: "BaseLocomotionPose"
+        graphPosition: [300, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-lyra-footik"
+        name: "FootIK"
+        nodeType: "ApplyFootIK"
+        graphPosition: [520, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-lyra-out"
+        name: "OutputPose"
+        nodeType: "OutputPose"
+        graphPosition: [740, 180]
+    }
+
+    PoseGraphLink {
+        id: "lk-lyra-1"
+        fromNodeId: "pg-lyra-sm"
+        toNodeId: "pg-lyra-cache"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-lyra-2"
+        fromNodeId: "pg-lyra-cache"
+        toNodeId: "pg-lyra-footik"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-lyra-3"
+        fromNodeId: "pg-lyra-footik"
+        toNodeId: "pg-lyra-out"
+        inputPin: "Input"
     }
 }
