@@ -1,6 +1,6 @@
 # Milestone 59 — Animator Architecture 3.5 Plan
 
-- **Status:** Proposed (`0/16` checkpoints — `Phase 88.0`–`88.3`, `4` Release Waves / `8` Batches `M59-A0`..`M59-D1` / `16` Atomic Checkpoints `M59-A0.1`..`M59-D1.2`).
+- **Status:** In Progress (`8/16` checkpoints — `Phase 88.0`–`88.3`, `4` Release Waves / `8` Batches `M59-A0`..`M59-D1` / `16` Atomic Checkpoints `M59-A0.1`..`M59-D1.2`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, spanning additive schema/compiler flattening (`Engine/Animation`), `AssetLinter` diagnostics (`Engine/Cooker`), visual authoring UI (`Editor/UI`), and unit/integration verification (`Tests`). Zero runtime `PoseVM` opcode overhead and zero `RHI`/`Scene`/`imgui` leakage into `Engine/Animation`.
 - **Watchdog Governance:** Wrap every multi-second build/test command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
@@ -9,17 +9,17 @@
 
 ## Wave 1 — `State Alias` & `Conduit` Schema, Compiler Flattening & Editor UI (`M59-A0.1`..`M59-A1.2`)
 
-- [ ] **M59-A0.1 (`C59-01`)** — Extend `Engine/Animation/include/Kite/AnimationDefinition.hpp` and `Engine/Animation/src/AnimationAssetCodec.cpp` with `StateAliasDefinition` and `ConduitDefinition` (backward-compatible `.kiteasset` DSL encode/decode, validation, `ComputeSemanticHash`), and add undoable CRUD operations in `AnimatorEditorDocument`.
-- [ ] **M59-A0.2 (`C59-02`)** — Implement deterministic **`State Alias` expansion** (member-state fan-out, duplicate/self-transition guards) and **`Conduit` path contraction** (zero-frame AND-merged `ConditionGroups` + Conduit-only cycle rejection) in `Engine/Animation/src/ControllerCompiler.cpp`, emitting `SourceTransitionId` / `SourceAliasId` debug metadata for live UI tracing.
-- [ ] **M59-A1.1 (`C59-03`)** — Render distinct `[Alias]` and `[Conduit]` node styles on Animator's FSM `NodeCanvasWidget`, expose both in the right-click / wire-drop creation catalog, and add Alias member-state checklist & Conduit gate Inspector panels in `Editor/UI/src/AnimationControllerGraphView.cpp`.
-- [ ] **M59-A1.2 (`C59-04`)** — Add Wave 1 checks to `KiteM59AnimatorArchitectureTests` covering `.kiteasset` round-trip, Alias expansion parity, multi-hop Conduit contraction, Conduit cycle rejection, and zero-alloc PoseVM runtime execution.
+- [x] **M59-A0.1 (`C59-01`)** — Extend `Engine/Animation/include/Kite/AnimationDefinition.hpp` and `Engine/Animation/src/AnimationAssetCodec.cpp` with `StateAliasDefinition` and `ConduitDefinition` (backward-compatible `.kiteasset` DSL encode/decode, validation, `ComputeSemanticHash`), and add undoable CRUD operations in `AnimatorEditorDocument`.
+- [x] **M59-A0.2 (`C59-02`)** — Implement deterministic **`State Alias` expansion** (member-state fan-out, duplicate/self-transition guards) and **`Conduit` path contraction** (zero-frame AND-merged `ConditionGroups` + Conduit-only cycle rejection) in `Engine/Animation/src/ControllerCompiler.cpp`, emitting `SourceTransitionId` / `SourceAliasId` debug metadata for live UI tracing.
+- [x] **M59-A1.1 (`C59-03`)** — Render distinct `[Alias]` and `[Conduit]` node styles on Animator's FSM `NodeCanvasWidget`, expose both in the right-click / wire-drop creation catalog, and add Alias member-state checklist & Conduit gate Inspector panels in `Editor/UI/src/AnimationControllerGraphView.cpp`.
+- [x] **M59-A1.2 (`C59-04`)** — Add Wave 1 checks to `KiteM59AnimatorArchitectureTests` covering `.kiteasset` round-trip, Alias expansion parity, multi-hop Conduit contraction, Conduit cycle rejection, and zero-alloc PoseVM runtime execution.
 
 ## Wave 2 — Hierarchical `Sub-State Machine` & Breadcrumb Navigation (`M59-B0.1`..`M59-B1.2`)
 
-- [ ] **M59-B0.1 (`C59-05`)** — Add `SubStateMachineDefinition` (`Id`, `Name`, `ParentSubMachineId`, `EntryStateId`, `GraphPosition`) and `ParentSubMachineId` scope links on `StateDefinition`, `StateAliasDefinition`, and `ConduitDefinition` across `AnimationDefinition.hpp`, `AnimationAssetCodec.cpp`, and `AnimatorEditorDocument` (with Entry/Exit proxy support).
-- [ ] **M59-B0.2 (`C59-06`)** — Implement hierarchical Sub-State Machine flattening in `ControllerCompiler.cpp` (recursive Entry resolution, Exit-to-parent fan-out, scoped `Any State` transitions, parent cycle rejection, and `CompiledState::HierarchyPath` emission such as `"Root / Locomotion / Standing"`).
-- [ ] **M59-B1.1 (`C59-07`)** — Add the FSM **Breadcrumb Navigation** bar (`Root / Locomotion / ...`), double-click drill-down into Sub-State Machine nodes, Entry/Exit proxy nodes, and context-menu actions (`Group Selection into Sub-State Machine`, `Move to Parent Scope`) in `Editor/UI/src/AnimationControllerGraphView.cpp` and `AnimationControllerModel.cpp`.
-- [ ] **M59-B1.2 (`C59-08`)** — Add Wave 2 unit tests covering multi-level nesting (`>= 3` levels), recursive Entry/Exit transitions, scoped `Any State`, invalid hierarchy rejection, and Editor grouping/breadcrumb Undo/Redo.
+- [x] **M59-B0.1 (`C59-05`)** — Add `SubStateMachineDefinition` (`Id`, `Name`, `ParentSubMachineId`, `EntryStateId`, `GraphPosition`) and `ParentSubMachineId` scope links on `StateDefinition`, `StateAliasDefinition`, and `ConduitDefinition` across `AnimationDefinition.hpp`, `AnimationAssetCodec.cpp`, and `AnimatorEditorDocument` (with Entry/Exit proxy support).
+- [x] **M59-B0.2 (`C59-06`)** — Implement hierarchical Sub-State Machine flattening in `ControllerCompiler.cpp` (recursive Entry resolution, Exit-to-parent fan-out, scoped `Any State` transitions, parent cycle rejection, and `CompiledState::HierarchyPath` emission such as `"Root / Locomotion / Standing"`).
+- [x] **M59-B1.1 (`C59-07`)** — Add the FSM **Breadcrumb Navigation** bar (`Root / Locomotion / ...`), double-click drill-down into Sub-State Machine nodes, Entry/Exit proxy nodes, and context-menu actions (`Group Selection into Sub-State Machine`, `Move to Parent Scope`) in `Editor/UI/src/AnimationControllerGraphView.cpp` and `AnimationControllerModel.cpp`.
+- [x] **M59-B1.2 (`C59-08`)** — Add Wave 2 unit tests covering multi-level nesting (`>= 3` levels), recursive Entry/Exit transitions, scoped `Any State`, invalid hierarchy rejection, and Editor grouping/breadcrumb Undo/Redo.
 
 ## Wave 3 — Visual `PoseVM / AnimGraph` Canvas (`M59-C0.1`..`M59-C1.2`)
 

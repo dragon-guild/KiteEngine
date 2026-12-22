@@ -355,17 +355,248 @@ namespace {
         Check(panel.ControllerDocument().GetDefinition().Conduits.empty(), "Redo should remove Conduit again");
     }
 
+    void TestSubStateMachineMultiLevelFlattening() {
+        std::cout << "[Test] TestSubStateMachineMultiLevelFlattening\n";
+        auto rig = BuildTestRig();
+
+        AnimatorControllerDefinition def;
+        def.Id = "ctrl_subfsm";
+        def.Name = "SubFSMController";
+        def.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        def.Parameters.push_back(MakeBoolParam("p_air", "InAir", false));
+        def.Parameters.push_back(MakeBoolParam("p_stun", "Stunned", false));
+        def.Parameters.push_back(MakeFloatParam("p_speed", "Speed", 0.0f));
+
+        // 3-level hierarchy: Root -> Locomotion -> Grounded -> Walk
+        SubStateMachineDefinition subLoco;
+        subLoco.Id = "sub_loco";
+        subLoco.Name = "Locomotion";
+        subLoco.EntryStateId = "sub_grounded";
+        def.SubStateMachines.push_back(subLoco);
+
+        SubStateMachineDefinition subGrounded;
+        subGrounded.Id = "sub_grounded";
+        subGrounded.Name = "Grounded";
+        subGrounded.ParentSubMachineId = "sub_loco";
+        subGrounded.EntryStateId = "st_walk";
+        def.SubStateMachines.push_back(subGrounded);
+
+        SubStateMachineDefinition subAir;
+        subAir.Id = "sub_air";
+        subAir.Name = "InAir";
+        subAir.EntryStateId = "st_fall";
+        def.SubStateMachines.push_back(subAir);
+
+        StateDefinition idle = MakeClipState("st_idle", "Idle", "idle.kiteasset", { 0.0f, 0.0f });
+        StateDefinition walk = MakeClipState("st_walk", "Walk", "walk.kiteasset", { 220.0f, 0.0f });
+        walk.ParentSubMachineId = "sub_grounded";
+        StateDefinition stun = MakeClipState("st_stun", "Stun", "stun.kiteasset", { 220.0f, 160.0f });
+        stun.ParentSubMachineId = "sub_loco";
+        StateDefinition fall = MakeClipState("st_fall", "Fall", "fall.kiteasset", { 440.0f, 0.0f });
+        fall.ParentSubMachineId = "sub_air";
+        def.States = { idle, walk, stun, fall };
+        def.EntryStateId = "st_idle";
+
+        // Transition into sub_loco should recursively resolve EntryStateId -> st_walk
+        TransitionDefinition tEnterLoco;
+        tEnterLoco.Id = "tr_enter_loco";
+        tEnterLoco.FromState = "st_idle";
+        tEnterLoco.ToState = "sub_loco";
+        tEnterLoco.ConditionGroups.push_back(MakeFloatGreaterGroup("p_speed", 0.5f));
+        def.Transitions.push_back(tEnterLoco);
+
+        // Transition out of sub_loco to sub_air should fan-out from descendants (st_walk, st_stun) -> st_fall
+        TransitionDefinition tExitLoco;
+        tExitLoco.Id = "tr_loco_air";
+        tExitLoco.FromState = "sub_loco";
+        tExitLoco.ToState = "sub_air";
+        tExitLoco.ConditionGroups.push_back(MakeBoolTrueGroup("p_air"));
+        def.Transitions.push_back(tExitLoco);
+
+        // Scoped AnyState inside sub_loco should attach ONLY to Locomotion descendants (not Idle or Fall)
+        TransitionDefinition tScopedAny;
+        tScopedAny.Id = "tr_scoped_stun";
+        tScopedAny.IsAnyState = true;
+        tScopedAny.ScopeSubMachineId = "sub_loco";
+        tScopedAny.ToState = "st_stun";
+        tScopedAny.ConditionGroups.push_back(MakeBoolTrueGroup("p_stun"));
+        def.Transitions.push_back(tScopedAny);
+
+        std::vector<std::string> errs;
+        Check(def.Validate(&errs), "Multi-level SubStateMachine controller should validate");
+        if (!errs.empty()) {
+            for (const auto& e : errs) std::cerr << "  validate err: " << e << "\n";
+        }
+
+        // Round-trip save/load .kiteasset
+        const std::filesystem::path tmpPath = std::filesystem::temp_directory_path() / "kite_m59_subfsm_test.kiteasset";
+        std::string ioErr;
+        Check(AnimationAssetCodec::SaveAnimatorController(tmpPath.string(), def, &ioErr), "Save SubFSM controller failed");
+        AnimatorControllerDefinition loaded;
+        Check(AnimationAssetCodec::LoadAnimatorController(tmpPath.string(), loaded, &ioErr), "Load SubFSM controller failed");
+        std::error_code ec;
+        std::filesystem::remove(tmpPath, ec);
+        Check(loaded.SubStateMachines.size() == 3, "Loaded SubStateMachines count mismatch");
+        Check(loaded.FindState("st_walk") && loaded.FindState("st_walk")->ParentSubMachineId == "sub_grounded",
+              "Loaded Walk ParentSubMachineId mismatch");
+
+        std::string diag;
+        auto prog = CompiledControllerProgram::Compile(loaded, rig, MakeClipMap(loaded), &diag);
+        Check(prog != nullptr, "Multi-level SubStateMachine compile should succeed");
+        if (!prog) {
+            std::cerr << "  compile diag: " << diag << "\n";
+            return;
+        }
+
+        const int32_t idleIdx = prog->FindStateIndex("st_idle");
+        const int32_t walkIdx = prog->FindStateIndex("st_walk");
+        const int32_t stunIdx = prog->FindStateIndex("st_stun");
+        const int32_t fallIdx = prog->FindStateIndex("st_fall");
+        Check(walkIdx >= 0 && prog->States[static_cast<size_t>(walkIdx)].HierarchyPath == "Root / Locomotion / Grounded / Walk",
+              "Walk HierarchyPath must be 'Root / Locomotion / Grounded / Walk'");
+        Check(fallIdx >= 0 && prog->States[static_cast<size_t>(fallIdx)].HierarchyPath == "Root / InAir / Fall",
+              "Fall HierarchyPath must be 'Root / InAir / Fall'");
+
+        bool foundEntryEnter = false;
+        bool foundWalkExitToFall = false;
+        bool foundStunExitToFall = false;
+        bool foundScopedAnyFromWalk = false;
+        bool foundIllegalAnyFromFall = false;
+        bool foundIllegalAnyFromIdle = false;
+        for (const auto& ct : prog->Transitions) {
+            if (ct.SourceTransitionId == "tr_enter_loco" && ct.FromStateIndex == idleIdx && ct.ToStateIndex == walkIdx) {
+                foundEntryEnter = true;
+            }
+            if (ct.SourceTransitionId == "tr_loco_air" && ct.ToStateIndex == fallIdx) {
+                if (ct.FromStateIndex == walkIdx) foundWalkExitToFall = true;
+                if (ct.FromStateIndex == stunIdx) foundStunExitToFall = true;
+            }
+            if (ct.SourceTransitionId == "tr_scoped_stun" && ct.ToStateIndex == stunIdx) {
+                if (ct.FromStateIndex == walkIdx) foundScopedAnyFromWalk = true;
+                if (ct.FromStateIndex == fallIdx) foundIllegalAnyFromFall = true;
+                if (ct.FromStateIndex == idleIdx) foundIllegalAnyFromIdle = true;
+            }
+        }
+        Check(foundEntryEnter, "Transition to SubStateMachine must resolve recursively to Walk");
+        Check(foundWalkExitToFall && foundStunExitToFall, "Transition out of SubStateMachine must fan-out from Walk and Stun");
+        Check(foundScopedAnyFromWalk, "Scoped AnyState must attach to Locomotion descendant Walk");
+        Check(!foundIllegalAnyFromFall && !foundIllegalAnyFromIdle, "Scoped AnyState must NOT leak outside Locomotion");
+
+        // Verify runtime stepping through Idle -> Walk -> Stun -> Fall
+        AnimatorInstanceState inst;
+        inst.Initialize(prog);
+        inst.SetFloat("Speed", 1.5f);
+        inst.StepFixed(0.05f);
+        inst.StepFixed(0.30f);
+        Check(inst.GetCurrentStateName() == "Walk", "Runtime should enter Walk via recursive SubFSM entry");
+        inst.SetBool("Stunned", true);
+        inst.StepFixed(0.05f);
+        inst.StepFixed(0.30f);
+        Check(inst.GetCurrentStateName() == "Stun", "Runtime should transition Walk -> Stun via scoped AnyState");
+        inst.SetBool("InAir", true);
+        inst.StepFixed(0.05f);
+        inst.StepFixed(0.30f);
+        Check(inst.GetCurrentStateName() == "Fall", "Runtime should exit SubFSM Stun -> Fall");
+    }
+
+    void TestSubStateMachineCycleAndGrouping() {
+        std::cout << "[Test] TestSubStateMachineCycleAndGrouping\n";
+        auto rig = BuildTestRig();
+
+        // 1. Parent cycle rejection
+        AnimatorControllerDefinition cycDef;
+        cycDef.Id = "ctrl_sub_cycle";
+        cycDef.Name = "CycleSub";
+        cycDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        SubStateMachineDefinition sa; sa.Id = "sub_a"; sa.Name = "A"; sa.ParentSubMachineId = "sub_b";
+        SubStateMachineDefinition sb; sb.Id = "sub_b"; sb.Name = "B"; sb.ParentSubMachineId = "sub_a";
+        cycDef.SubStateMachines = { sa, sb };
+        cycDef.States.push_back(MakeClipState("st_x", "X", "x.kiteasset"));
+        cycDef.EntryStateId = "st_x";
+        std::vector<std::string> errs;
+        Check(!cycDef.Validate(&errs), "Cyclic SubStateMachine hierarchy must fail validation");
+        std::string diag;
+        Check(CompiledControllerProgram::Compile(cycDef, rig, MakeClipMap(cycDef), &diag) == nullptr,
+              "Cyclic SubStateMachine hierarchy must fail compilation");
+
+        // 2. Editor grouping, scope filtering, breadcrumb, move scope & Undo/Redo
+        AnimationStudioPanel panel;
+        panel.NewControllerDocument("GroupingTest");
+        Check(panel.AddControllerState(MakeClipState("st_idle", "Idle", "", { 0.0f, 0.0f })), "Add Idle failed");
+        Check(panel.AddControllerState(MakeClipState("st_walk", "Walk", "", { 200.0f, 0.0f })), "Add Walk failed");
+        Check(panel.AddControllerState(MakeClipState("st_run", "Run", "", { 400.0f, 0.0f })), "Add Run failed");
+        Check(panel.SetControllerEntryState("st_idle"), "Set Entry Idle failed");
+
+        TransitionDefinition tIW; tIW.Id = "t_iw"; tIW.FromState = "st_idle"; tIW.ToState = "st_walk";
+        TransitionDefinition tWR; tWR.Id = "t_wr"; tWR.FromState = "st_walk"; tWR.ToState = "st_run";
+        TransitionDefinition tRI; tRI.Id = "t_ri"; tRI.FromState = "st_run"; tRI.ToState = "st_idle";
+        Check(panel.AddControllerTransition(tIW), "Add Idle->Walk failed");
+        Check(panel.AddControllerTransition(tWR), "Add Walk->Run failed");
+        Check(panel.AddControllerTransition(tRI), "Add Run->Idle failed");
+
+        AnimationId locoSubId;
+        std::string err;
+        Check(panel.GroupStatesIntoSubStateMachine({ "st_walk", "st_run" }, "Locomotion", &locoSubId, &err),
+              "GroupStatesIntoSubStateMachine failed");
+        Check(!locoSubId.empty(), "Grouped SubStateMachine ID must be non-empty");
+
+        const auto& groupedDef = panel.ControllerDocument().GetDefinition();
+        Check(groupedDef.SubStateMachines.size() == 1, "Expected 1 SubStateMachine after grouping");
+        Check(groupedDef.FindState("st_walk")->ParentSubMachineId == locoSubId &&
+              groupedDef.FindState("st_run")->ParentSubMachineId == locoSubId &&
+              groupedDef.FindState("st_idle")->ParentSubMachineId.empty(),
+              "Grouped states must carry new ParentSubMachineId while Idle stays at Root");
+
+        // Root canvas shows AnyState + Idle + Locomotion (NOT Walk or Run)
+        const NodeCanvasModel rootModel = panel.BuildControllerCanvasModel();
+        Check(rootModel.Nodes.size() == 3, "Root canvas should show AnyState, Idle, and Locomotion container");
+        bool hasSubCatalog = false;
+        for (const auto& entry : rootModel.Catalog) {
+            if (entry.TypeID == "SubStateMachine") hasSubCatalog = true;
+        }
+        Check(hasSubCatalog, "Canvas catalog must expose SubStateMachine");
+
+        // Enter SubStateMachine and verify breadcrumb + scoped canvas
+        Check(panel.EnterSubStateMachine(locoSubId), "EnterSubStateMachine failed");
+        const auto crumbs = panel.GetSubMachineBreadcrumb();
+        Check(crumbs.size() == 2 && crumbs[0].second == "Root" && crumbs[1].second == "Locomotion",
+              "Breadcrumb must be Root > Locomotion");
+        const NodeCanvasModel subModel = panel.BuildControllerCanvasModel();
+        Check(subModel.Nodes.size() == 3, "Sub-FSM canvas should show Scoped AnyState, Walk, and Run");
+        Check(subModel.Wires.size() == 1, "Sub-FSM canvas should show internal Walk -> Run wire");
+
+        // Move state back to Root and verify ExitToParentSubStateMachine
+        Check(panel.MoveStateToSubMachine("st_run", "", &err), "MoveStateToSubMachine to Root failed");
+        Check(panel.ControllerDocument().GetDefinition().FindState("st_run")->ParentSubMachineId.empty(),
+              "Run should be back at Root scope");
+        Check(panel.ExitToParentSubStateMachine(), "ExitToParentSubStateMachine failed");
+        Check(panel.GetActiveSubMachineId().empty(), "Active scope should be Root after exit");
+
+        // Undo/Redo restores grouping cleanly
+        Check(panel.ControllerDocument().Undo(), "Undo MoveStateToSubMachine failed");
+        Check(panel.ControllerDocument().GetDefinition().FindState("st_run")->ParentSubMachineId == locoSubId,
+              "Undo should move Run back into Locomotion");
+        Check(panel.ControllerDocument().Undo(), "Undo GroupStatesIntoSubStateMachine failed");
+        Check(panel.ControllerDocument().GetDefinition().SubStateMachines.empty(),
+              "Undo should remove grouped SubStateMachine");
+        Check(panel.ControllerDocument().Redo(), "Redo GroupStatesIntoSubStateMachine failed");
+        Check(panel.ControllerDocument().GetDefinition().SubStateMachines.size() == 1,
+              "Redo should restore grouped SubStateMachine");
+    }
+
 } // namespace
 
 int main() {
     TestStateAliasCodecAndFlattening();
     TestConduitContractionAndCycleRejection();
     TestWave1EditorAuthoringAndCanvas();
+    TestSubStateMachineMultiLevelFlattening();
+    TestSubStateMachineCycleAndGrouping();
 
     if (g_Failures > 0) {
         std::cerr << "\nKiteM59AnimatorArchitectureTests FAILED with " << g_Failures << " failure(s).\n";
         return 1;
     }
-    std::cout << "\nKiteM59AnimatorArchitectureTests PASSED (Wave 1).\n";
+    std::cout << "\nKiteM59AnimatorArchitectureTests PASSED (Waves 1 & 2).\n";
     return 0;
 }

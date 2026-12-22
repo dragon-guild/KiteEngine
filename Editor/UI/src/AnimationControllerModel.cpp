@@ -239,6 +239,264 @@ using namespace Kite::AnimationStudioInternal;
         return true;
     }
 
+    bool AnimationStudioPanel::AddControllerSubStateMachine(const SubStateMachineDefinition& sub, std::string* outError) {
+        SubStateMachineDefinition s = sub;
+        if (s.Id.empty()) s.Id = GenerateAnimationId();
+        std::vector<std::string> errs;
+        if (!s.Validate(&errs)) {
+            const std::string msg = errs.empty() ? "Invalid sub-state machine definition." : errs.front();
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        }
+        if (!m_ControllerDoc.AddSubStateMachine(s)) {
+            const std::string msg = "Sub-state machine '" + s.Name + "' collides with an existing ID or failed validation.";
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        }
+        m_ControllerDoc.SelectSubStateMachine(s.Id);
+        RefreshControllerAfterUndoRedo();
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::UpdateControllerSubStateMachine(const SubStateMachineDefinition& sub, std::string* outError) {
+        std::vector<std::string> errs;
+        if (!sub.Validate(&errs)) {
+            const std::string msg = errs.empty() ? "Invalid sub-state machine update." : errs.front();
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        }
+        if (!m_ControllerDoc.UpdateSubStateMachine(sub)) {
+            const std::string msg = "Sub-state machine '" + sub.Id + "' not found or invalid.";
+            if (outError) *outError = msg;
+            return false;
+        }
+        RefreshControllerAfterUndoRedo();
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::RemoveControllerSubStateMachine(const AnimationId& subId, std::string* outError) {
+        AnimationId fallbackParent;
+        if (const auto* cur = m_ControllerDoc.GetDefinition().FindSubStateMachine(subId)) {
+            fallbackParent = cur->ParentSubMachineId;
+        }
+        if (!m_ControllerDoc.RemoveSubStateMachine(subId)) {
+            if (outError) *outError = "Sub-state machine ID '" + subId + "' not found.";
+            return false;
+        }
+        if (m_ActiveSubMachineId == subId) {
+            m_ActiveSubMachineId = fallbackParent;
+        }
+        RefreshControllerAfterUndoRedo();
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::GroupStatesIntoSubStateMachine(const std::vector<AnimationId>& stateIds,
+                                                              const std::string& subName,
+                                                              AnimationId* outSubId,
+                                                              std::string* outError) {
+        auto fail = [&](const std::string& msg) {
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        };
+        if (stateIds.empty()) {
+            return fail("Select at least one state to group into a Sub-State Machine.");
+        }
+
+        std::unordered_set<AnimationId> groupSet;
+        std::vector<AnimationId> orderedIds;
+        orderedIds.reserve(stateIds.size());
+        for (const auto& id : stateIds) {
+            if (groupSet.insert(id).second) orderedIds.push_back(id);
+        }
+
+        const auto& curDef = m_ControllerDoc.GetDefinition();
+        const StateDefinition* firstState = curDef.FindState(orderedIds.front());
+        if (!firstState) {
+            return fail("Cannot group unknown state ID '" + orderedIds.front() + "'.");
+        }
+        const AnimationId commonParent = firstState->ParentSubMachineId;
+        for (const auto& id : orderedIds) {
+            const StateDefinition* s = curDef.FindState(id);
+            if (!s) return fail("Cannot group unknown state ID '" + id + "'.");
+            if (s->ParentSubMachineId != commonParent) {
+                return fail("All grouped states must share the same parent scope.");
+            }
+        }
+
+        AnimationId createdSubId = GenerateAnimationId();
+        std::string err;
+        const bool ok = m_ControllerDoc.Modify("Group into Sub-State Machine", [&](AnimatorControllerDefinition& def) {
+            glm::vec2 centroid(0.0f);
+            size_t count = 0;
+            AnimationId entryId = orderedIds.front();
+            AnimationId parentEntry;
+            if (commonParent.empty()) {
+                parentEntry = def.EntryStateId;
+            } else if (const auto* parentSub = def.FindSubStateMachine(commonParent)) {
+                parentEntry = parentSub->EntryStateId;
+            }
+
+            bool containsParentEntry = false;
+            for (const auto& s : def.States) {
+                if (groupSet.count(s.Id)) {
+                    centroid += s.GraphPosition;
+                    ++count;
+                    if (!parentEntry.empty() && s.Id == parentEntry) {
+                        entryId = s.Id;
+                        containsParentEntry = true;
+                    }
+                }
+            }
+            if (count == 0) return false;
+            centroid /= static_cast<float>(count);
+
+            SubStateMachineDefinition sub;
+            sub.Id = createdSubId;
+            sub.Name = subName.empty() ? ("SubMachine_" + std::to_string(def.SubStateMachines.size() + 1)) : subName;
+            sub.ParentSubMachineId = commonParent;
+            sub.EntryStateId = entryId;
+            sub.GraphPosition = centroid;
+            def.SubStateMachines.push_back(std::move(sub));
+
+            for (auto& s : def.States) {
+                if (groupSet.count(s.Id)) {
+                    s.ParentSubMachineId = createdSubId;
+                }
+            }
+
+            if (containsParentEntry) {
+                if (commonParent.empty()) {
+                    def.EntryStateId = createdSubId;
+                } else {
+                    for (auto& ps : def.SubStateMachines) {
+                        if (ps.Id == commonParent) {
+                            ps.EntryStateId = createdSubId;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // Re-target cross-boundary transitions so the parent scope stays cleanly connected.
+            for (auto& tr : def.Transitions) {
+                if (tr.IsAnyState) continue;
+                const bool fromIn = groupSet.count(tr.FromState) > 0;
+                const bool toIn = groupSet.count(tr.ToState) > 0;
+                if (fromIn && !toIn) {
+                    tr.FromState = createdSubId;
+                } else if (!fromIn && toIn) {
+                    tr.ToState = createdSubId;
+                }
+            }
+
+            ++def.LayoutRevision;
+            return true;
+        }, &err);
+
+        if (!ok) {
+            return fail(err.empty() ? "Failed grouping states into Sub-State Machine." : err);
+        }
+        m_ControllerDoc.SelectSubStateMachine(createdSubId);
+        RefreshControllerAfterUndoRedo();
+        if (outSubId) *outSubId = createdSubId;
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::MoveStateToSubMachine(const AnimationId& stateId,
+                                                     const AnimationId& targetSubMachineId,
+                                                     std::string* outError) {
+        auto fail = [&](const std::string& msg) {
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        };
+        const auto& curDef = m_ControllerDoc.GetDefinition();
+        if (!curDef.FindState(stateId)) {
+            return fail("State ID '" + stateId + "' not found.");
+        }
+        if (!targetSubMachineId.empty() && !curDef.FindSubStateMachine(targetSubMachineId)) {
+            return fail("Target Sub-State Machine '" + targetSubMachineId + "' not found.");
+        }
+        std::string err;
+        const bool ok = m_ControllerDoc.Modify("Move State Scope", [&](AnimatorControllerDefinition& def) {
+            bool found = false;
+            for (auto& s : def.States) {
+                if (s.Id == stateId) {
+                    s.ParentSubMachineId = targetSubMachineId;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return false;
+            if (!targetSubMachineId.empty()) {
+                for (auto& sub : def.SubStateMachines) {
+                    if (sub.Id == targetSubMachineId && sub.EntryStateId.empty()) {
+                        sub.EntryStateId = stateId;
+                        break;
+                    }
+                }
+            }
+            ++def.LayoutRevision;
+            return true;
+        }, &err);
+        if (!ok) {
+            return fail(err.empty() ? "Failed moving state to target scope." : err);
+        }
+        RefreshControllerAfterUndoRedo();
+        m_StatusIsError = false;
+        return true;
+    }
+
+    bool AnimationStudioPanel::EnterSubStateMachine(const AnimationId& subMachineId) {
+        if (!subMachineId.empty() && !m_ControllerDoc.GetDefinition().FindSubStateMachine(subMachineId)) {
+            return false;
+        }
+        m_ActiveSubMachineId = subMachineId;
+        m_ControllerCanvas.SetSelection({});
+        m_ControllerCanvas.FrameAll(BuildControllerCanvasModel(), 60.0f);
+        return true;
+    }
+
+    bool AnimationStudioPanel::ExitToParentSubStateMachine() {
+        if (m_ActiveSubMachineId.empty()) return false;
+        const SubStateMachineDefinition* cur = m_ControllerDoc.GetDefinition().FindSubStateMachine(m_ActiveSubMachineId);
+        const AnimationId parentId = cur ? cur->ParentSubMachineId : AnimationId{};
+        return EnterSubStateMachine(parentId);
+    }
+
+    std::vector<std::pair<AnimationId, std::string>> AnimationStudioPanel::GetSubMachineBreadcrumb() const {
+        std::vector<std::pair<AnimationId, std::string>> chain;
+        const auto& def = m_ControllerDoc.GetDefinition();
+        AnimationId cur = m_ActiveSubMachineId;
+        std::unordered_set<AnimationId> visited;
+        while (!cur.empty() && visited.insert(cur).second) {
+            const SubStateMachineDefinition* sub = def.FindSubStateMachine(cur);
+            if (!sub) break;
+            chain.emplace_back(sub->Id, sub->Name.empty() ? sub->Id : sub->Name);
+            cur = sub->ParentSubMachineId;
+        }
+        std::vector<std::pair<AnimationId, std::string>> result;
+        result.reserve(chain.size() + 1);
+        result.emplace_back("", "Root");
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+            result.push_back(std::move(*it));
+        }
+        return result;
+    }
+
     bool AnimationStudioPanel::AddControllerTransition(const TransitionDefinition& trans, std::string* outError) {
         TransitionDefinition tr = trans;
         if (tr.Id.empty()) tr.Id = GenerateAnimationId();
@@ -523,12 +781,46 @@ using namespace Kite::AnimationStudioInternal;
         std::string err;
         const bool ok = m_ControllerDoc.Modify("Move FSM States", [&](AnimatorControllerDefinition& def) {
             bool anyChanged = false;
-            for (const auto& [stateId, pos] : positions) {
+            for (const auto& [nodeId, pos] : positions) {
                 if (!std::isfinite(pos.x) || !std::isfinite(pos.y)) return false;
+                bool matched = false;
                 for (auto& st : def.States) {
-                    if (st.Id == stateId) {
+                    if (st.Id == nodeId) {
                         if (st.GraphPosition.x != pos.x || st.GraphPosition.y != pos.y) {
                             st.GraphPosition = pos;
+                            anyChanged = true;
+                        }
+                        matched = true;
+                        break;
+                    }
+                }
+                if (matched) continue;
+                for (auto& al : def.StateAliases) {
+                    if (al.Id == nodeId) {
+                        if (al.GraphPosition.x != pos.x || al.GraphPosition.y != pos.y) {
+                            al.GraphPosition = pos;
+                            anyChanged = true;
+                        }
+                        matched = true;
+                        break;
+                    }
+                }
+                if (matched) continue;
+                for (auto& cd : def.Conduits) {
+                    if (cd.Id == nodeId) {
+                        if (cd.GraphPosition.x != pos.x || cd.GraphPosition.y != pos.y) {
+                            cd.GraphPosition = pos;
+                            anyChanged = true;
+                        }
+                        matched = true;
+                        break;
+                    }
+                }
+                if (matched) continue;
+                for (auto& sub : def.SubStateMachines) {
+                    if (sub.Id == nodeId) {
+                        if (sub.GraphPosition.x != pos.x || sub.GraphPosition.y != pos.y) {
+                            sub.GraphPosition = pos;
                             anyChanged = true;
                         }
                         break;
@@ -550,15 +842,29 @@ using namespace Kite::AnimationStudioInternal;
 
     bool AnimationStudioPanel::AutoLayoutControllerStates(std::string* outError) {
         const auto& def = m_ControllerDoc.GetDefinition();
-        if (def.States.empty()) return true;
+        const AnimationId activeScope = (!m_ActiveSubMachineId.empty() && def.FindSubStateMachine(m_ActiveSubMachineId))
+            ? m_ActiveSubMachineId
+            : AnimationId{};
+        const AnimationId scopeEntryId = activeScope.empty()
+            ? def.EntryStateId
+            : def.FindSubStateMachine(activeScope)->EntryStateId;
+
+        std::vector<AnimationId> scopedNodeIds;
+        for (const auto& s : def.States) {
+            if (s.ParentSubMachineId == activeScope) scopedNodeIds.push_back(s.Id);
+        }
+        for (const auto& sub : def.SubStateMachines) {
+            if (sub.ParentSubMachineId == activeScope) scopedNodeIds.push_back(sub.Id);
+        }
+        if (scopedNodeIds.empty()) return true;
 
         std::unordered_map<AnimationId, size_t> idToIdx;
-        idToIdx.reserve(def.States.size());
-        for (size_t i = 0; i < def.States.size(); ++i) {
-            idToIdx[def.States[i].Id] = i;
+        idToIdx.reserve(scopedNodeIds.size());
+        for (size_t i = 0; i < scopedNodeIds.size(); ++i) {
+            idToIdx[scopedNodeIds[i]] = i;
         }
 
-        std::vector<std::vector<size_t>> adj(def.States.size());
+        std::vector<std::vector<size_t>> adj(scopedNodeIds.size());
         for (const auto& tr : def.Transitions) {
             if (tr.IsAnyState) continue;
             auto itF = idToIdx.find(tr.FromState);
@@ -569,13 +875,13 @@ using namespace Kite::AnimationStudioInternal;
         }
 
         size_t startIdx = 0;
-        if (!def.EntryStateId.empty()) {
-            if (auto it = idToIdx.find(def.EntryStateId); it != idToIdx.end()) {
+        if (!scopeEntryId.empty()) {
+            if (auto it = idToIdx.find(scopeEntryId); it != idToIdx.end()) {
                 startIdx = it->second;
             }
         }
 
-        std::vector<int> layer(def.States.size(), -1);
+        std::vector<int> layer(scopedNodeIds.size(), -1);
         std::vector<size_t> queue;
         queue.push_back(startIdx);
         layer[startIdx] = 0;
@@ -593,7 +899,7 @@ using namespace Kite::AnimationStudioInternal;
 
         const int unvisitedLayer = maxLayer + 1;
         bool hasUnvisited = false;
-        for (size_t i = 0; i < def.States.size(); ++i) {
+        for (size_t i = 0; i < scopedNodeIds.size(); ++i) {
             if (layer[i] < 0) {
                 layer[i] = unvisitedLayer;
                 hasUnvisited = true;
@@ -601,25 +907,25 @@ using namespace Kite::AnimationStudioInternal;
         }
         const int numCols = hasUnvisited ? (unvisitedLayer + 1) : (maxLayer + 1);
         std::vector<std::vector<size_t>> cols(static_cast<size_t>(std::max(1, numCols)));
-        for (size_t i = 0; i < def.States.size(); ++i) {
+        for (size_t i = 0; i < scopedNodeIds.size(); ++i) {
             cols[static_cast<size_t>(layer[i])].push_back(i);
         }
 
         std::vector<std::pair<AnimationId, glm::vec2>> updates;
-        updates.reserve(def.States.size());
+        updates.reserve(scopedNodeIds.size());
         constexpr float kColSpacing = 300.0f;
         constexpr float kRowSpacing = 160.0f;
         constexpr float kCenterY = 220.0f;
         for (size_t c = 0; c < cols.size(); ++c) {
-            const auto& colStates = cols[c];
+            const auto& colNodes = cols[c];
             const float x = 80.0f + static_cast<float>(c) * kColSpacing;
-            const float totalH = (colStates.size() > 1)
-                ? static_cast<float>(colStates.size() - 1) * kRowSpacing
+            const float totalH = (colNodes.size() > 1)
+                ? static_cast<float>(colNodes.size() - 1) * kRowSpacing
                 : 0.0f;
             const float startY = kCenterY - totalH * 0.5f;
-            for (size_t r = 0; r < colStates.size(); ++r) {
-                const size_t si = colStates[r];
-                updates.emplace_back(def.States[si].Id, glm::vec2(x, startY + static_cast<float>(r) * kRowSpacing));
+            for (size_t r = 0; r < colNodes.size(); ++r) {
+                const size_t si = colNodes[r];
+                updates.emplace_back(scopedNodeIds[si], glm::vec2(x, startY + static_cast<float>(r) * kRowSpacing));
             }
         }
 
@@ -1086,17 +1392,23 @@ using namespace Kite::AnimationStudioInternal;
         const auto& def = m_ControllerDoc.GetDefinition();
         const auto& sel = m_ControllerDoc.GetSelection();
 
+        const SubStateMachineDefinition* activeSub = m_ActiveSubMachineId.empty()
+            ? nullptr
+            : def.FindSubStateMachine(m_ActiveSubMachineId);
+        const AnimationId activeScope = activeSub ? activeSub->Id : AnimationId{};
+        const AnimationId scopeEntryId = activeSub ? activeSub->EntryStateId : def.EntryStateId;
+
         const auto* sm = (m_PreviewControllerAnimator && m_PreviewControllerAnimator->GetStateMachine())
             ? m_PreviewControllerAnimator->GetStateMachine().get()
             : nullptr;
         const AnimatorInstanceState* ist = sm ? &sm->GetInstanceState() : nullptr;
 
-        // Node ID 1 reserved for AnyState
+        // Node ID 1 reserved for AnyState (global at Root, scoped inside Sub-FSM)
         {
             NodeCanvasNode anyNode;
             anyNode.ID = kCanvasNodeAnyState;
             anyNode.Title = "Any State";
-            anyNode.Subtitle = "Global Transitions";
+            anyNode.Subtitle = activeScope.empty() ? "Global Transitions" : "Scoped Transitions";
             anyNode.Position = { -260.0f, -80.0f };
             anyNode.MinWidth = 152.0f;
             anyNode.HeaderColor = IM_COL32(78, 54, 88, 255);
@@ -1111,19 +1423,46 @@ using namespace Kite::AnimationStudioInternal;
         const int32_t targetIdx = ist ? ist->GetTargetStateIndex() : -1;
         const float activePhase = ist ? static_cast<float>(ist->GetCurrentNormalizedPhase()) : 0.0f;
 
+        std::string activeHierarchyPath;
+        if (m_LastValidProgram && activeIdx >= 0 && static_cast<size_t>(activeIdx) < m_LastValidProgram->States.size()) {
+            activeHierarchyPath = m_LastValidProgram->States[static_cast<size_t>(activeIdx)].HierarchyPath;
+        }
+
+        auto isSubMachineDescendantActive = [&](const AnimationId& subId, const std::string& subName) -> bool {
+            if (!activeHierarchyPath.empty() && !subName.empty()) {
+                const std::string token = " / " + subName + " / ";
+                if (activeHierarchyPath.find(token) != std::string::npos) return true;
+            }
+            if (!m_LastValidProgram || activeIdx < 0 || static_cast<size_t>(activeIdx) >= m_LastValidProgram->States.size()) {
+                return false;
+            }
+            const AnimationId& activeStateId = m_LastValidProgram->States[static_cast<size_t>(activeIdx)].Id;
+            const StateDefinition* stDef = def.FindState(activeStateId);
+            if (!stDef) return false;
+            AnimationId cur = stDef->ParentSubMachineId;
+            std::unordered_set<AnimationId> visited;
+            while (!cur.empty() && visited.insert(cur).second) {
+                if (cur == subId) return true;
+                const auto* ps = def.FindSubStateMachine(cur);
+                cur = ps ? ps->ParentSubMachineId : AnimationId{};
+            }
+            return false;
+        };
+
         for (size_t i = 0; i < def.States.size(); ++i) {
             const auto& st = def.States[i];
+            if (st.ParentSubMachineId != activeScope) continue;
             const uint64_t nid = EncodeCanvasStateId(i);
             nodeIdByAnimId[st.Id] = nid;
 
             NodeCanvasNode node;
             node.ID = nid;
-            node.Title = (def.EntryStateId == st.Id) ? (st.Name + " [Entry]") : st.Name;
+            const bool isEntry = (!scopeEntryId.empty() && scopeEntryId == st.Id);
+            node.Title = isEntry ? (st.Name + " [Entry]") : st.Name;
             node.Subtitle = StateNodeTypeLabel(st.NodeType);
             node.Position = { st.GraphPosition.x, st.GraphPosition.y };
             node.MinWidth = 188.0f;
 
-            const bool isEntry = (def.EntryStateId == st.Id);
             if (isEntry) {
                 node.HeaderColor = IM_COL32(46, 86, 62, 255);
             } else if (st.NodeType == AnimationNodeType::BlendSpace1D) {
@@ -1157,9 +1496,10 @@ using namespace Kite::AnimationStudioInternal;
             model.Nodes.push_back(std::move(node));
         }
 
-        // State Alias fan-out source nodes
+        // State Alias fan-out source nodes in active scope
         for (size_t i = 0; i < def.StateAliases.size(); ++i) {
             const auto& alias = def.StateAliases[i];
+            if (alias.ParentSubMachineId != activeScope) continue;
             const uint64_t nid = EncodeCanvasAliasId(i);
             nodeIdByAnimId[alias.Id] = nid;
 
@@ -1178,9 +1518,10 @@ using namespace Kite::AnimationStudioInternal;
             model.Nodes.push_back(std::move(node));
         }
 
-        // Conduit shared gate nodes
+        // Conduit shared gate nodes in active scope
         for (size_t i = 0; i < def.Conduits.size(); ++i) {
             const auto& conduit = def.Conduits[i];
+            if (conduit.ParentSubMachineId != activeScope) continue;
             const uint64_t nid = EncodeCanvasConduitId(i);
             nodeIdByAnimId[conduit.Id] = nid;
 
@@ -1198,23 +1539,35 @@ using namespace Kite::AnimationStudioInternal;
             model.Nodes.push_back(std::move(node));
         }
 
-        // Sub-State Machine container nodes (full drill-down wired in Wave 2)
+        // Sub-State Machine container nodes in active scope
         for (size_t i = 0; i < def.SubStateMachines.size(); ++i) {
             const auto& sub = def.SubStateMachines[i];
+            if (sub.ParentSubMachineId != activeScope) continue;
             const uint64_t nid = EncodeCanvasSubMachineId(i);
             nodeIdByAnimId[sub.Id] = nid;
 
+            size_t childStateCount = 0;
+            size_t childSubCount = 0;
+            for (const auto& s : def.States) if (s.ParentSubMachineId == sub.Id) ++childStateCount;
+            for (const auto& cs : def.SubStateMachines) if (cs.ParentSubMachineId == sub.Id) ++childSubCount;
+
             NodeCanvasNode node;
             node.ID = nid;
-            node.Title = (def.EntryStateId == sub.Id) ? (sub.Name + " [Entry]") : sub.Name;
-            node.Subtitle = "Sub-State Machine";
+            const bool isEntry = (!scopeEntryId.empty() && scopeEntryId == sub.Id);
+            node.Title = isEntry ? (sub.Name + " [Entry]") : sub.Name;
+            if (childSubCount > 0) {
+                node.Subtitle = "Sub-FSM · " + std::to_string(childStateCount) + " states · " + std::to_string(childSubCount) + " sub";
+            } else {
+                node.Subtitle = "Sub-FSM · " + std::to_string(childStateCount) + " states";
+            }
             node.Position = { sub.GraphPosition.x, sub.GraphPosition.y };
-            node.MinWidth = 192.0f;
-            node.HeaderColor = IM_COL32(108, 76, 44, 255);
+            node.MinWidth = 196.0f;
+            node.HeaderColor = isEntry ? IM_COL32(66, 98, 52, 255) : IM_COL32(108, 76, 44, 255);
             node.Selected = (sel.Kind == ControllerSelectionKind::SubStateMachine && sel.SelectedId == sub.Id);
+            node.IsActive = isSubMachineDescendantActive(sub.Id, sub.Name);
             node.HasError = std::find(m_ControllerErrorNodeIds.begin(), m_ControllerErrorNodeIds.end(), sub.Id) != m_ControllerErrorNodeIds.end();
             node.Inputs.push_back({ "In", "Transition", IM_COL32(226, 198, 162, 255), false, "Sub-FSM" });
-            node.Outputs.push_back({ "Out", "Transition", IM_COL32(226, 198, 162, 255), false, "" });
+            node.Outputs.push_back({ "Out", "Transition", IM_COL32(226, 198, 162, 255), false, "2x Click" });
             model.Nodes.push_back(std::move(node));
         }
 
@@ -1223,6 +1576,7 @@ using namespace Kite::AnimationStudioInternal;
 
         for (size_t ti = 0; ti < def.Transitions.size(); ++ti) {
             const auto& tr = def.Transitions[ti];
+            if (tr.IsAnyState && tr.ScopeSubMachineId != activeScope) continue;
             const uint64_t fromNode = tr.IsAnyState
                 ? kCanvasNodeAnyState
                 : (nodeIdByAnimId.count(tr.FromState) ? nodeIdByAnimId[tr.FromState] : 0);
@@ -1266,7 +1620,8 @@ using namespace Kite::AnimationStudioInternal;
             { "BlendSpace2D", "2D BlendSpace State", "States", "blend 2d delaunay strafe", std::nullopt },
             { "MotionMatching", "Motion Matching State", "States", "motion matching pose search database", std::nullopt },
             { "StateAlias", "State Alias", "Flow", "alias fan out global source group", std::nullopt },
-            { "Conduit", "Conduit Gate", "Flow", "conduit gate shared condition router", std::nullopt }
+            { "Conduit", "Conduit Gate", "Flow", "conduit gate shared condition router", std::nullopt },
+            { "SubStateMachine", "Sub-State Machine", "Hierarchy", "sub state machine folder group hierarchy", std::nullopt }
         };
         model.OpenCreateMenuOnWireDrop = true;
         return model;

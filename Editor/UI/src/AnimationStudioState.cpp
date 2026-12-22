@@ -195,6 +195,7 @@ using namespace Kite::AnimationStudioInternal;
             m_ControllerCompiledRev = 0;
             m_SoloPreviewStateId.clear();
             m_CompiledSoloStateId.clear();
+            m_ActiveSubMachineId.clear();
             m_HasExplicitControllerDoc = true;
             m_Mode = AnimationStudioMode::Controller;
             m_PreviewSceneDirty = true;
@@ -242,6 +243,7 @@ using namespace Kite::AnimationStudioInternal;
         m_SelectedActionId.clear();
         m_SoloPreviewStateId.clear();
         m_CompiledSoloStateId.clear();
+        m_ActiveSubMachineId.clear();
         m_PreviewFloatCache.clear();
         m_PreviewIntCache.clear();
         m_PreviewBoolCache.clear();
@@ -459,6 +461,7 @@ using namespace Kite::AnimationStudioInternal;
                 m_ControllerCompiledRev = 0;
                 m_SoloPreviewStateId.clear();
                 m_CompiledSoloStateId.clear();
+                m_ActiveSubMachineId.clear();
                 SetMode(AnimationStudioMode::Controller);
                 if (m_PreviewSceneDirty || !m_PreviewScene) {
                     RebuildPreviewScene();
@@ -669,6 +672,7 @@ using namespace Kite::AnimationStudioInternal;
             m_ControllerDoc.NewController("NewController");
             if (!skelRef.empty()) m_ControllerDoc.SetControllerProperties("NewController", skelRef, m_RigSignature);
             m_ControllerCompiledRev = 0;
+            m_ActiveSubMachineId.clear();
             return true;
         }
         if (m_ControllerDoc.Reload(outError) == LifecycleResult::PendingConfirmation) {

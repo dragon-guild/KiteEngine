@@ -566,6 +566,23 @@ using namespace Kite::AnimationStudioInternal;
                             }
                         }
                     }
+                    for (const auto& sub : def.SubStateMachines) {
+                        if (sub.Id == nodeId || sub.ParentSubMachineId != m_ActiveSubMachineId) continue;
+                        const std::string lbl = "[Sub-FSM] " + sub.Name;
+                        if (ImGui::Selectable(lbl.c_str())) {
+                            TransitionDefinition tr;
+                            tr.Id = GenerateAnimationId();
+                            tr.FromState = nodeId;
+                            tr.ToState = sub.Id;
+                            tr.CrossfadeSeconds = 0.2f;
+                            tr.BlendMode = TransitionBlendMode::Inertialize;
+                            if (AddControllerTransition(tr)) {
+                                ImGui::EndCombo();
+                                EditorWidgets::EndComponentCard();
+                                return;
+                            }
+                        }
+                    }
                     ImGui::EndCombo();
                 }
             }
@@ -687,6 +704,79 @@ using namespace Kite::AnimationStudioInternal;
             return;
         }
 
+        if (sel.Kind == ControllerSelectionKind::SubStateMachine) {
+            const SubStateMachineDefinition* subPtr = def.FindSubStateMachine(sel.SelectedId);
+            if (!subPtr) {
+                EditorWidgets::DrawEmptyState(EditorIconId::Controller, "No Node Selected",
+                                              "Select a State, Alias, Conduit, Sub-FSM, or Transition wire in the FSM graph to edit.");
+                return;
+            }
+            SubStateMachineDefinition sub = *subPtr;
+            ImGui::TextColored(EditorTheme::CatAnimation, "Sub-State Machine: %s", sub.Name.c_str());
+
+            char nameBuf[128]{};
+            std::snprintf(nameBuf, sizeof(nameBuf), "%s", sub.Name.c_str());
+            const bool nameEnter = ImGui::InputText("Name##CtrlSubFSM", nameBuf, sizeof(nameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+            bool mod = false;
+            if (nameEnter || ImGui::IsItemDeactivatedAfterEdit()) {
+                sub.Name = nameBuf;
+                mod = true;
+            }
+            if (EditorWidgets::AccentButton("Open Sub-FSM", EditorTheme::AccentPrimary, ImVec2(106.0f, 0.0f))) {
+                EnterSubStateMachine(sub.Id);
+                return;
+            }
+            ImGui::SameLine();
+            const bool isScopeEntry = sub.ParentSubMachineId.empty()
+                ? (def.EntryStateId == sub.Id)
+                : (def.FindSubStateMachine(sub.ParentSubMachineId) &&
+                   def.FindSubStateMachine(sub.ParentSubMachineId)->EntryStateId == sub.Id);
+            if (isScopeEntry) {
+                ImGui::TextColored(EditorTheme::PlayGreen, "[Entry]");
+            } else if (ImGui::SmallButton("Set as Entry##CtrlSubEntry")) {
+                if (sub.ParentSubMachineId.empty()) {
+                    SetControllerEntryState(sub.Id);
+                } else if (const auto* parentSub = def.FindSubStateMachine(sub.ParentSubMachineId)) {
+                    SubStateMachineDefinition updParent = *parentSub;
+                    updParent.EntryStateId = sub.Id;
+                    UpdateControllerSubStateMachine(updParent);
+                }
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Delete Sub-FSM")) {
+                RemoveControllerSubStateMachine(sub.Id);
+                return;
+            }
+            ImGui::Separator();
+
+            const std::string entryPreview = sub.EntryStateId.empty()
+                ? "<Select Entry Child>"
+                : ResolveControllerNodeName(def, sub.EntryStateId);
+            if (ImGui::BeginCombo("Entry Child##CtrlSubFSM", entryPreview.c_str())) {
+                for (const auto& s : def.States) {
+                    if (s.ParentSubMachineId != sub.Id) continue;
+                    if (ImGui::Selectable(s.Name.c_str(), sub.EntryStateId == s.Id)) {
+                        sub.EntryStateId = s.Id;
+                        mod = true;
+                    }
+                }
+                for (const auto& cs : def.SubStateMachines) {
+                    if (cs.ParentSubMachineId != sub.Id || cs.Id == sub.Id) continue;
+                    const std::string lbl = "[Sub-FSM] " + cs.Name;
+                    if (ImGui::Selectable(lbl.c_str(), sub.EntryStateId == cs.Id)) {
+                        sub.EntryStateId = cs.Id;
+                        mod = true;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            if (mod) {
+                UpdateControllerSubStateMachine(sub);
+            }
+            renderNodeTransitionsCard(sub.Id, true);
+            return;
+        }
+
         if (sel.Kind == ControllerSelectionKind::State) {
             const StateDefinition* stPtr = def.FindState(sel.SelectedId);
             if (!stPtr) {
@@ -705,10 +795,22 @@ using namespace Kite::AnimationStudioInternal;
                 UpdateControllerState(st);
             }
 
-            if (def.EntryStateId == st.Id) {
-                ImGui::TextColored(EditorTheme::PlayGreen, "[Entry State]");
-            } else if (ImGui::SmallButton("Set as Entry State")) {
-                SetControllerEntryState(st.Id);
+            const SubStateMachineDefinition* parentSubPtr = st.ParentSubMachineId.empty()
+                ? nullptr
+                : def.FindSubStateMachine(st.ParentSubMachineId);
+            const bool isScopeEntry = parentSubPtr
+                ? (parentSubPtr->EntryStateId == st.Id)
+                : (def.EntryStateId == st.Id);
+            if (isScopeEntry) {
+                ImGui::TextColored(EditorTheme::PlayGreen, parentSubPtr ? "[Scope Entry]" : "[Entry State]");
+            } else if (ImGui::SmallButton(parentSubPtr ? "Set as Scope Entry" : "Set as Entry State")) {
+                if (parentSubPtr) {
+                    SubStateMachineDefinition updParent = *parentSubPtr;
+                    updParent.EntryStateId = st.Id;
+                    UpdateControllerSubStateMachine(updParent);
+                } else {
+                    SetControllerEntryState(st.Id);
+                }
             }
             ImGui::SameLine();
             if (ImGui::SmallButton("Open in Clip Mode")) {
@@ -729,6 +831,21 @@ using namespace Kite::AnimationStudioInternal;
             if (ImGui::SmallButton("Delete State")) {
                 RemoveControllerState(st.Id);
                 return;
+            }
+
+            if (!def.SubStateMachines.empty()) {
+                const std::string scopePreview = parentSubPtr ? parentSubPtr->Name : "Root";
+                if (ImGui::BeginCombo("Parent Scope##CtrlSt", scopePreview.c_str())) {
+                    if (ImGui::Selectable("Root", st.ParentSubMachineId.empty())) {
+                        MoveStateToSubMachine(st.Id, "");
+                    }
+                    for (const auto& sub : def.SubStateMachines) {
+                        if (ImGui::Selectable(sub.Name.c_str(), st.ParentSubMachineId == sub.Id)) {
+                            MoveStateToSubMachine(st.Id, sub.Id);
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
             }
 
             int nType = static_cast<int>(st.NodeType);
@@ -1669,6 +1786,7 @@ using namespace Kite::AnimationStudioInternal;
             s.Id = GenerateAnimationId();
             s.Name = m_NewStateNameBuf[0] ? m_NewStateNameBuf : ("State_" + std::to_string(def.States.size() + 1));
             s.NodeType = AnimationNodeType::Clip;
+            s.ParentSubMachineId = m_ActiveSubMachineId;
             if (!m_CompatibleClipPaths.empty()) s.MotionAssetRef = ToPreferredAssetRef(m_CompatibleClipPaths.front());
             s.GraphPosition = { 40.0f + static_cast<float>(def.States.size()) * 220.0f, 40.0f };
             AddControllerState(s);
@@ -1688,23 +1806,71 @@ using namespace Kite::AnimationStudioInternal;
                                                54.0f, false, false)) {
             m_ControllerShowAllWireLabels = !m_ControllerShowAllWireLabels;
         }
+        // Group selected regular states into a new Sub-State Machine
+        std::vector<AnimationId> selectedGroupStateIds;
+        for (uint64_t nid : m_ControllerCanvas.SelectedNodeIDs()) {
+            CanvasNodeKind k = CanvasNodeKind::Invalid;
+            size_t idx = 0;
+            if (DecodeCanvasNodeId(nid, k, idx) && k == CanvasNodeKind::State && idx < def.States.size()) {
+                selectedGroupStateIds.push_back(def.States[idx].Id);
+            }
+        }
+        if (selectedGroupStateIds.empty() && m_ControllerDoc.GetSelection().Kind == ControllerSelectionKind::State &&
+            def.FindState(m_ControllerDoc.GetSelection().SelectedId) != nullptr) {
+            selectedGroupStateIds.push_back(m_ControllerDoc.GetSelection().SelectedId);
+        }
+        ImGui::SameLine(0.0f, 5.0f);
+        ImGui::BeginDisabled(selectedGroupStateIds.empty());
+        if (EditorWidgets::SegmentedTextButton("##FSMGroupSub", nullptr, "Group", false,
+                                               "Group selected state(s) into a Sub-State Machine", 52.0f, false, false)) {
+            GroupStatesIntoSubStateMachine(selectedGroupStateIds, "SubMachine_" + std::to_string(def.SubStateMachines.size() + 1));
+        }
+        ImGui::EndDisabled();
 
-        if (width >= 540.0f) {
+        if (width >= 600.0f) {
             char countBuf[96];
-            if (!def.StateAliases.empty() || !def.Conduits.empty()) {
-                std::snprintf(countBuf, sizeof(countBuf), "%zu states · %zu alias · %zu cond · %zu tr",
-                              def.States.size(), def.StateAliases.size(), def.Conduits.size(), def.Transitions.size());
+            if (!def.StateAliases.empty() || !def.Conduits.empty() || !def.SubStateMachines.empty()) {
+                std::snprintf(countBuf, sizeof(countBuf), "%zu st · %zu sub · %zu alias · %zu cond · %zu tr",
+                              def.States.size(), def.SubStateMachines.size(), def.StateAliases.size(), def.Conduits.size(), def.Transitions.size());
             } else {
                 std::snprintf(countBuf, sizeof(countBuf), "%zu states · %zu transitions", def.States.size(), def.Transitions.size());
             }
             const float countPillW = ImGui::CalcTextSize(countBuf).x + 18.0f;
-            ImGui::SameLine(std::max(380.0f, width - countPillW - 10.0f));
+            ImGui::SameLine(std::max(440.0f, width - countPillW - 10.0f));
             ImGui::SetCursorPosY(6.0f);
             DrawStudioMetricPill(nullptr, countBuf, &EditorTheme::TextSecondary);
         }
 
-        ImGui::SetCursorPos(ImVec2(1.0f, kHeaderH));
-        ImGui::BeginChild("##AnimFSMCanvasWrap", ImVec2(std::max(32.0f, width - 2.0f), std::max(32.0f, height - kHeaderH - 1.0f)), false);
+        const bool showBreadcrumbBar = (!def.SubStateMachines.empty() || !m_ActiveSubMachineId.empty());
+        const float breadcrumbH = showBreadcrumbBar ? 26.0f : 0.0f;
+        if (showBreadcrumbBar) {
+            ImGui::SetCursorPos(ImVec2(10.0f, kHeaderH + 2.0f));
+            if (!m_ActiveSubMachineId.empty()) {
+                if (ImGui::SmallButton("Up##SubFSMUp")) {
+                    ExitToParentSubStateMachine();
+                }
+                ImGui::SameLine(0.0f, 6.0f);
+            }
+            const auto crumbs = GetSubMachineBreadcrumb();
+            for (size_t ci = 0; ci < crumbs.size(); ++ci) {
+                if (ci > 0) {
+                    ImGui::SameLine(0.0f, 4.0f);
+                    ImGui::TextDisabled(">");
+                    ImGui::SameLine(0.0f, 4.0f);
+                }
+                const bool isLast = (ci + 1 == crumbs.size());
+                const std::string btnLbl = crumbs[ci].second + "##SubCrumb_" + std::to_string(ci);
+                if (isLast) {
+                    ImGui::TextColored(EditorTheme::AccentPrimary, "%s", crumbs[ci].second.c_str());
+                } else if (ImGui::SmallButton(btnLbl.c_str())) {
+                    EnterSubStateMachine(crumbs[ci].first);
+                }
+            }
+        }
+
+        const float canvasTop = kHeaderH + breadcrumbH;
+        ImGui::SetCursorPos(ImVec2(1.0f, canvasTop));
+        ImGui::BeginChild("##AnimFSMCanvasWrap", ImVec2(std::max(32.0f, width - 2.0f), std::max(32.0f, height - canvasTop - 1.0f)), false);
 
         const NodeCanvasModel model = BuildControllerCanvasModel();
         NodeCanvasCallbacks cb;
@@ -1745,7 +1911,9 @@ using namespace Kite::AnimationStudioInternal;
             TransitionDefinition tr;
             tr.Id = GenerateAnimationId();
             tr.IsAnyState = (fromKind == CanvasNodeKind::AnyState);
-            if (!tr.IsAnyState) {
+            if (tr.IsAnyState) {
+                tr.ScopeSubMachineId = m_ActiveSubMachineId;
+            } else {
                 tr.FromState = ResolveCanvasNodeAnimId(def, fromID);
                 if (tr.FromState.empty()) return false;
             }
@@ -1787,6 +1955,7 @@ using namespace Kite::AnimationStudioInternal;
             std::vector<AnimationId> stateIds;
             std::vector<AnimationId> aliasIds;
             std::vector<AnimationId> conduitIds;
+            std::vector<AnimationId> subIds;
             const auto& curDef = m_ControllerDoc.GetDefinition();
             for (uint64_t nid : selIds) {
                 CanvasNodeKind kind = CanvasNodeKind::Invalid;
@@ -1795,10 +1964,12 @@ using namespace Kite::AnimationStudioInternal;
                 if (kind == CanvasNodeKind::State && idx < curDef.States.size()) stateIds.push_back(curDef.States[idx].Id);
                 else if (kind == CanvasNodeKind::StateAlias && idx < curDef.StateAliases.size()) aliasIds.push_back(curDef.StateAliases[idx].Id);
                 else if (kind == CanvasNodeKind::Conduit && idx < curDef.Conduits.size()) conduitIds.push_back(curDef.Conduits[idx].Id);
+                else if (kind == CanvasNodeKind::SubStateMachine && idx < curDef.SubStateMachines.size()) subIds.push_back(curDef.SubStateMachines[idx].Id);
             }
             for (const auto& id : stateIds) RemoveControllerState(id);
             for (const auto& id : aliasIds) RemoveControllerStateAlias(id);
             for (const auto& id : conduitIds) RemoveControllerConduit(id);
+            for (const auto& id : subIds) RemoveControllerSubStateMachine(id);
         };
         cb.OnDeleteWire = [&](size_t wireIdx, const NodeCanvasWire& wire) {
             (void)wireIdx;
@@ -1810,8 +1981,11 @@ using namespace Kite::AnimationStudioInternal;
             CanvasNodeKind kind = CanvasNodeKind::Invalid;
             size_t idx = 0;
             if (!DecodeCanvasNodeId(nid, kind, idx)) return;
-            if (kind == CanvasNodeKind::State && idx < def.States.size()) {
-                OpenStateClipInClipMode(def.States[idx].Id);
+            const auto& curDef = m_ControllerDoc.GetDefinition();
+            if (kind == CanvasNodeKind::State && idx < curDef.States.size()) {
+                OpenStateClipInClipMode(curDef.States[idx].Id);
+            } else if (kind == CanvasNodeKind::SubStateMachine && idx < curDef.SubStateMachines.size()) {
+                EnterSubStateMachine(curDef.SubStateMachines[idx].Id);
             }
         };
         cb.OnBeginMove = [&]() {
@@ -1858,6 +2032,7 @@ using namespace Kite::AnimationStudioInternal;
                 StateAliasDefinition alias;
                 alias.Id = GenerateAnimationId();
                 alias.Name = "Alias_" + std::to_string(def.StateAliases.size() + 1);
+                alias.ParentSubMachineId = m_ActiveSubMachineId;
                 alias.GraphPosition = { graphPos[0], graphPos[1] };
                 if (!AddControllerStateAlias(alias)) return 0;
                 const auto& updatedDef = m_ControllerDoc.GetDefinition();
@@ -1885,6 +2060,7 @@ using namespace Kite::AnimationStudioInternal;
                 ConduitDefinition conduit;
                 conduit.Id = GenerateAnimationId();
                 conduit.Name = "Conduit_" + std::to_string(def.Conduits.size() + 1);
+                conduit.ParentSubMachineId = m_ActiveSubMachineId;
                 conduit.GraphPosition = { graphPos[0], graphPos[1] };
                 if (!AddControllerConduit(conduit)) return 0;
                 const auto& updatedDef = m_ControllerDoc.GetDefinition();
@@ -1899,7 +2075,8 @@ using namespace Kite::AnimationStudioInternal;
                     tr.BlendMode = TransitionBlendMode::Crossfade;
                     if (pendingLink->SourceIsOutput) {
                         tr.IsAnyState = (pendingLink->SourceNodeID == kCanvasNodeAnyState);
-                        if (!tr.IsAnyState) tr.FromState = ResolveCanvasNodeAnimId(updatedDef, pendingLink->SourceNodeID);
+                        if (tr.IsAnyState) tr.ScopeSubMachineId = m_ActiveSubMachineId;
+                        else tr.FromState = ResolveCanvasNodeAnimId(updatedDef, pendingLink->SourceNodeID);
                         tr.ToState = conduit.Id;
                         if (tr.IsAnyState || !tr.FromState.empty()) AddControllerTransition(tr);
                     } else {
@@ -1915,6 +2092,42 @@ using namespace Kite::AnimationStudioInternal;
                 return EncodeCanvasConduitId(newIdx);
             }
 
+            if (entry.TypeID == "SubStateMachine") {
+                SubStateMachineDefinition sub;
+                sub.Id = GenerateAnimationId();
+                sub.Name = "SubMachine_" + std::to_string(def.SubStateMachines.size() + 1);
+                sub.ParentSubMachineId = m_ActiveSubMachineId;
+                sub.GraphPosition = { graphPos[0], graphPos[1] };
+                if (!AddControllerSubStateMachine(sub)) return 0;
+                const auto& updatedDef = m_ControllerDoc.GetDefinition();
+                size_t newIdx = 0;
+                for (size_t i = 0; i < updatedDef.SubStateMachines.size(); ++i) {
+                    if (updatedDef.SubStateMachines[i].Id == sub.Id) { newIdx = i; break; }
+                }
+                if (pendingLink.has_value()) {
+                    TransitionDefinition tr;
+                    tr.Id = GenerateAnimationId();
+                    tr.CrossfadeSeconds = 0.2f;
+                    tr.BlendMode = TransitionBlendMode::Crossfade;
+                    if (pendingLink->SourceIsOutput) {
+                        tr.IsAnyState = (pendingLink->SourceNodeID == kCanvasNodeAnyState);
+                        if (tr.IsAnyState) tr.ScopeSubMachineId = m_ActiveSubMachineId;
+                        else tr.FromState = ResolveCanvasNodeAnimId(updatedDef, pendingLink->SourceNodeID);
+                        tr.ToState = sub.Id;
+                        if (tr.IsAnyState || !tr.FromState.empty()) AddControllerTransition(tr);
+                    } else {
+                        const AnimationId toId = ResolveCanvasNodeAnimId(updatedDef, pendingLink->SourceNodeID);
+                        if (!toId.empty()) {
+                            tr.FromState = sub.Id;
+                            tr.ToState = toId;
+                            AddControllerTransition(tr);
+                        }
+                    }
+                }
+                m_ControllerTab = ControllerAuthoringTab::Inspector;
+                return EncodeCanvasSubMachineId(newIdx);
+            }
+
             StateDefinition st;
             st.Id = GenerateAnimationId();
             std::string baseName = entry.TypeID.empty() ? "State" : entry.TypeID;
@@ -1924,6 +2137,7 @@ using namespace Kite::AnimationStudioInternal;
                 candidateName = baseName + "_" + std::to_string(suffix++);
             }
             st.Name = std::move(candidateName);
+            st.ParentSubMachineId = m_ActiveSubMachineId;
             if (entry.TypeID == "BlendSpace1D") st.NodeType = AnimationNodeType::BlendSpace1D;
             else if (entry.TypeID == "BlendSpace2D") st.NodeType = AnimationNodeType::BlendSpace2D;
             else if (entry.TypeID == "MotionMatching") st.NodeType = AnimationNodeType::MotionMatching;
@@ -1951,7 +2165,9 @@ using namespace Kite::AnimationStudioInternal;
                 tr.BlendMode = TransitionBlendMode::Crossfade;
                 if (pendingLink->SourceIsOutput) {
                     tr.IsAnyState = (pendingLink->SourceNodeID == kCanvasNodeAnyState);
-                    if (!tr.IsAnyState) {
+                    if (tr.IsAnyState) {
+                        tr.ScopeSubMachineId = m_ActiveSubMachineId;
+                    } else {
                         tr.FromState = ResolveCanvasNodeAnimId(updatedDef, pendingLink->SourceNodeID);
                     }
                     tr.ToState = st.Id;
@@ -1980,6 +2196,7 @@ using namespace Kite::AnimationStudioInternal;
                     st.Id = GenerateAnimationId();
                     st.Name = StripAssetExtension(PathToUtf8(droppedPath.filename()));
                     st.NodeType = AnimationNodeType::Clip;
+                    st.ParentSubMachineId = m_ActiveSubMachineId;
                     st.MotionAssetRef = ToPreferredAssetRef(droppedPath);
                     st.Loop = true;
                     const ImVec2 dropG = m_ControllerCanvas.ScreenToGraph(ImGui::GetMousePos());

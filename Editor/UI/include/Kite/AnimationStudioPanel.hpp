@@ -393,6 +393,21 @@ namespace Kite {
         bool UpdateControllerConduit(const ConduitDefinition& conduit, std::string* outError = nullptr);
         bool RemoveControllerConduit(const AnimationId& conduitId, std::string* outError = nullptr);
 
+        bool AddControllerSubStateMachine(const SubStateMachineDefinition& sub, std::string* outError = nullptr);
+        bool UpdateControllerSubStateMachine(const SubStateMachineDefinition& sub, std::string* outError = nullptr);
+        bool RemoveControllerSubStateMachine(const AnimationId& subId, std::string* outError = nullptr);
+        bool GroupStatesIntoSubStateMachine(const std::vector<AnimationId>& stateIds,
+                                            const std::string& subName = "SubMachine",
+                                            AnimationId* outSubId = nullptr,
+                                            std::string* outError = nullptr);
+        bool MoveStateToSubMachine(const AnimationId& stateId,
+                                   const AnimationId& targetSubMachineId,
+                                   std::string* outError = nullptr);
+        bool EnterSubStateMachine(const AnimationId& subMachineId);
+        bool ExitToParentSubStateMachine();
+        const AnimationId& GetActiveSubMachineId() const noexcept { return m_ActiveSubMachineId; }
+        std::vector<std::pair<AnimationId, std::string>> GetSubMachineBreadcrumb() const;
+
         bool AddControllerTransition(const TransitionDefinition& trans, std::string* outError = nullptr);
         bool UpdateControllerTransition(const TransitionDefinition& trans, std::string* outError = nullptr);
         bool RemoveControllerTransition(const AnimationId& transId, std::string* outError = nullptr);
@@ -737,6 +752,7 @@ namespace Kite {
         bool m_ControllerShowAllWireLabels = false;
         AnimationId m_SoloPreviewStateId;
         AnimationId m_CompiledSoloStateId;
+        AnimationId m_ActiveSubMachineId;
         std::unordered_map<std::string, float> m_PreviewFloatCache;
         std::unordered_map<std::string, int32_t> m_PreviewIntCache;
         std::unordered_map<std::string, bool> m_PreviewBoolCache;

@@ -660,6 +660,10 @@ using namespace Kite::AnimationStudioInternal;
     }
 
     void AnimationStudioPanel::RefreshControllerAfterUndoRedo() {
+        if (!m_ActiveSubMachineId.empty() &&
+            !m_ControllerDoc.GetDefinition().FindSubStateMachine(m_ActiveSubMachineId)) {
+            m_ActiveSubMachineId.clear();
+        }
         m_ControllerCompiledRev = 0;
         if (m_Mode == AnimationStudioMode::Controller) {
             RecompileControllerForPreview();
