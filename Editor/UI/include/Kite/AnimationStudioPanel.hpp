@@ -409,6 +409,12 @@ namespace Kite {
         bool OpenStateClipInClipMode(const AnimationId& stateId, std::string* outError = nullptr);
         bool ReloadControllerDocument(bool discardDirty = false, std::string* outError = nullptr);
 
+        static std::string FormatTransitionConditionSummary(const AnimatorControllerDefinition& def,
+                                                            const TransitionDefinition& tr,
+                                                            size_t maxChars = 0);
+        static std::string FormatTransitionTooltip(const AnimatorControllerDefinition& def,
+                                                   const TransitionDefinition& tr);
+
         NodeCanvasModel BuildControllerCanvasModel() const;
         NodeCanvasWidget& ControllerCanvas() noexcept { return m_ControllerCanvas; }
         const NodeCanvasWidget& ControllerCanvas() const noexcept { return m_ControllerCanvas; }
@@ -716,6 +722,7 @@ namespace Kite {
         std::string m_SelectedActionId;
         int m_SelectedPoseNodeIdx = -1;
         bool m_ControllerNodeDragActive = false;
+        bool m_ControllerShowAllWireLabels = false;
         std::unordered_map<std::string, float> m_PreviewFloatCache;
         std::unordered_map<std::string, int32_t> m_PreviewIntCache;
         std::unordered_map<std::string, bool> m_PreviewBoolCache;

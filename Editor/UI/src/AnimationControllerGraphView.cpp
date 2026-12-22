@@ -1460,12 +1460,18 @@ using namespace Kite::AnimationStudioInternal;
         if (EditorWidgets::HudIconButton("##FSMFrameAll", KITE_ICON_MAXIMIZE, false, "Frame All States", {}, ImVec2(26.0f, 24.0f))) {
             m_ControllerCanvas.FrameAll(BuildControllerCanvasModel(), 60.0f);
         }
+        ImGui::SameLine(0.0f, 5.0f);
+        if (EditorWidgets::SegmentedTextButton("##FSMShowAllLabels", nullptr, "Labels", m_ControllerShowAllWireLabels,
+                                               "Show condition labels on all transitions (OFF = focused state only)",
+                                               54.0f, false, false)) {
+            m_ControllerShowAllWireLabels = !m_ControllerShowAllWireLabels;
+        }
 
-        if (width >= 420.0f) {
+        if (width >= 480.0f) {
             char countBuf[64];
             std::snprintf(countBuf, sizeof(countBuf), "%zu states · %zu transitions", def.States.size(), def.Transitions.size());
             const float countPillW = ImGui::CalcTextSize(countBuf).x + 18.0f;
-            ImGui::SameLine(std::max(260.0f, width - countPillW - 10.0f));
+            ImGui::SameLine(std::max(320.0f, width - countPillW - 10.0f));
             ImGui::SetCursorPosY(6.0f);
             DrawStudioMetricPill(nullptr, countBuf, &EditorTheme::TextSecondary);
         }

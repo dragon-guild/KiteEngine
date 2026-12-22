@@ -51,6 +51,7 @@ namespace Kite {
         bool Directed = false;
         float FadeHighlight = 0.0f;
         std::string Label;
+        std::string Tooltip;
     };
 
     struct NodeCanvasCreateEntry {
@@ -72,6 +73,9 @@ namespace Kite {
         std::vector<NodeCanvasWire> Wires;
         std::vector<NodeCanvasCreateEntry> Catalog;
         bool OpenCreateMenuOnWireDrop = false;
+        bool StateMachineEdgeRouting = false;
+        bool FocusDimUnrelatedWires = false;
+        bool ShowWireLabelsOnlyWhenFocused = false;
     };
 
     struct NodeCanvasViewState {

@@ -721,8 +721,131 @@ using namespace Kite::AnimationStudioInternal;
         return t;
     }
 
+    namespace {
+        std::string TrimFloatString(float v) {
+            char buf[32];
+            std::snprintf(buf, sizeof(buf), "%.2f", v);
+            std::string s(buf);
+            while (s.find('.') != std::string::npos && !s.empty() && s.back() == '0') {
+                s.pop_back();
+            }
+            if (!s.empty() && s.back() == '.') s.pop_back();
+            if (s == "-0") s = "0";
+            return s;
+        }
+
+        std::string FormatSingleCondition(const AnimatorControllerDefinition& def, const ConditionDefinition& c) {
+            const ParameterDefinition* pDef = def.FindParameter(c.Parameter);
+            if (!pDef) pDef = def.FindParameterByName(c.Parameter);
+            const std::string pName = pDef ? pDef->Name : (c.Parameter.empty() ? "?" : c.Parameter);
+            switch (c.Operator) {
+                case ConditionOperator::AlwaysTrue: return "Always";
+                case ConditionOperator::IsTrue:     return pName;
+                case ConditionOperator::IsFalse:    return "!" + pName;
+                case ConditionOperator::Triggered:  return pName + "!";
+                default: break;
+            }
+            std::string valStr;
+            if (std::holds_alternative<float>(c.Operand)) {
+                valStr = TrimFloatString(std::get<float>(c.Operand));
+            } else if (std::holds_alternative<int32_t>(c.Operand)) {
+                valStr = std::to_string(std::get<int32_t>(c.Operand));
+            } else if (std::holds_alternative<bool>(c.Operand)) {
+                valStr = std::get<bool>(c.Operand) ? "true" : "false";
+            } else {
+                valStr = "?";
+            }
+            return pName + " " + ConditionOpLabel(c.Operator) + " " + valStr;
+        }
+
+        std::string FormatExitTimeLabel(const TransitionDefinition& tr) {
+            if (!tr.HasExitTime) return {};
+            const int pct = static_cast<int>(std::lround(std::clamp(tr.ExitPhase, 0.0f, 1.0f) * 100.0f));
+            return (pct >= 99) ? "Exit" : ("Exit " + std::to_string(pct) + "%");
+        }
+    } // namespace
+
+    std::string AnimationStudioPanel::FormatTransitionConditionSummary(const AnimatorControllerDefinition& def,
+                                                                       const TransitionDefinition& tr,
+                                                                       size_t maxChars) {
+        std::string result;
+        auto appendGroup = [&](const std::vector<ConditionDefinition>& conds) {
+            if (conds.empty()) return;
+            std::string grpStr;
+            for (const auto& c : conds) {
+                if (!grpStr.empty()) grpStr += " & ";
+                grpStr += FormatSingleCondition(def, c);
+            }
+            if (!result.empty()) result += " | ";
+            result += grpStr;
+        };
+
+        if (!tr.ConditionGroups.empty()) {
+            for (const auto& grp : tr.ConditionGroups) {
+                appendGroup(grp.Conditions);
+            }
+        } else if (!tr.AllConditions.empty()) {
+            appendGroup(tr.AllConditions);
+        }
+
+        if (tr.HasExitTime) {
+            const std::string exitStr = FormatExitTimeLabel(tr);
+            if (!result.empty()) result += " & ";
+            result += exitStr;
+        }
+        if (result.empty()) {
+            result = "Immediate";
+        }
+        if (maxChars > 3 && result.size() > maxChars) {
+            result = result.substr(0, maxChars - 3) + "...";
+        }
+        return result;
+    }
+
+    std::string AnimationStudioPanel::FormatTransitionTooltip(const AnimatorControllerDefinition& def,
+                                                              const TransitionDefinition& tr) {
+        const auto* fromSt = def.FindState(tr.FromState);
+        const auto* toSt = def.FindState(tr.ToState);
+        const std::string fromName = tr.IsAnyState ? "Any State" : (fromSt ? fromSt->Name : "?");
+        const std::string toName = toSt ? toSt->Name : "?";
+
+        char hdrBuf[256];
+        std::snprintf(hdrBuf, sizeof(hdrBuf), "%s -> %s  [%s %.2fs]",
+                      fromName.c_str(), toName.c_str(),
+                      tr.BlendMode == TransitionBlendMode::Inertialize ? "Inertial" : "Fade",
+                      tr.CrossfadeSeconds);
+        std::string tip(hdrBuf);
+        if (tr.HasExitTime) {
+            tip += "  ·  " + FormatExitTimeLabel(tr);
+        }
+        if (tr.Priority != 0) {
+            tip += "  ·  Priority " + std::to_string(tr.Priority);
+        }
+
+        if (tr.ConditionGroups.size() > 1) {
+            tip += "\nConditions (OR of AND):";
+            for (size_t gi = 0; gi < tr.ConditionGroups.size(); ++gi) {
+                if (tr.ConditionGroups[gi].Conditions.empty()) continue;
+                std::string grpStr;
+                for (const auto& c : tr.ConditionGroups[gi].Conditions) {
+                    if (!grpStr.empty()) grpStr += " & ";
+                    grpStr += FormatSingleCondition(def, c);
+                }
+                tip += "\n  ";
+                if (gi > 0) tip += "OR ";
+                tip += grpStr;
+            }
+        } else {
+            tip += "\n" + FormatTransitionConditionSummary(def, tr, 0);
+        }
+        return tip;
+    }
+
     NodeCanvasModel AnimationStudioPanel::BuildControllerCanvasModel() const {
         NodeCanvasModel model;
+        model.StateMachineEdgeRouting = true;
+        model.FocusDimUnrelatedWires = true;
+        model.ShowWireLabelsOnlyWhenFocused = !m_ControllerShowAllWireLabels;
         const auto& def = m_ControllerDoc.GetDefinition();
         const auto& sel = m_ControllerDoc.GetSelection();
 
@@ -825,11 +948,8 @@ using namespace Kite::AnimationStudioInternal;
                 ? IM_COL32(216, 154, 60, 225)
                 : IM_COL32(168, 174, 184, 215);
 
-            char labelBuf[48];
-            std::snprintf(labelBuf, sizeof(labelBuf), "%s %.2fs",
-                          tr.BlendMode == TransitionBlendMode::Inertialize ? "Inertial" : "Fade",
-                          tr.CrossfadeSeconds);
-            w.Label = labelBuf;
+            w.Label = FormatTransitionConditionSummary(def, tr, 26);
+            w.Tooltip = FormatTransitionTooltip(def, tr);
 
             if (isFading && sm && sm->GetCurrentStateName() == (def.FindState(tr.FromState) ? def.FindState(tr.FromState)->Name : "") &&
                 m_LastValidProgram && targetIdx >= 0 && static_cast<size_t>(targetIdx) < m_LastValidProgram->States.size() &&
