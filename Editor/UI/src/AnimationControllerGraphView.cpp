@@ -430,8 +430,8 @@ using namespace Kite::AnimationStudioInternal;
             }
 
             int nType = static_cast<int>(st.NodeType);
-            const char* types[] = { "Clip", "BlendSpace1D", "BlendSpace2D" };
-            if (ImGui::Combo("Node Type##CtrlSt", &nType, types, 3)) {
+            const char* types[] = { "Clip", "BlendSpace1D", "BlendSpace2D", "MotionMatching" };
+            if (ImGui::Combo("Node Type##CtrlSt", &nType, types, 4)) {
                 st.NodeType = static_cast<AnimationNodeType>(nType);
                 UpdateControllerState(st);
             }
@@ -460,6 +460,48 @@ using namespace Kite::AnimationStudioInternal;
 
             if (st.NodeType == AnimationNodeType::Clip) {
                 stChanged |= clipCombo("Motion Clip##CtrlSt", st.MotionAssetRef);
+            } else if (st.NodeType == AnimationNodeType::MotionMatching) {
+                const std::string dbPreview = st.MotionAssetRef.empty()
+                    ? "<Select PoseSearchDatabase>"
+                    : StripAssetExtension(PathToUtf8(PathFromUtf8(st.MotionAssetRef).filename()));
+                if (ImGui::BeginCombo("Pose Database##CtrlStMM", dbPreview.c_str())) {
+                    for (const auto& dbPath : m_CompatiblePoseDatabasePaths) {
+                        const std::string ref = ToPreferredAssetRef(dbPath);
+                        const bool s = (ref == st.MotionAssetRef || PathToUtf8(dbPath) == st.MotionAssetRef);
+                        if (ImGui::Selectable(StripAssetExtension(PathToUtf8(dbPath.filename())).c_str(), s)) {
+                            st.MotionAssetRef = ref;
+                            stChanged = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+
+                std::shared_ptr<const PoseSearchDatabase> compiledDb;
+                if (m_LastValidProgram) {
+                    const int32_t sIdx = m_LastValidProgram->FindStateIndex(st.Id);
+                    if (sIdx >= 0 && static_cast<size_t>(sIdx) < m_LastValidProgram->States.size()) {
+                        compiledDb = m_LastValidProgram->States[static_cast<size_t>(sIdx)].PoseDatabase;
+                    }
+                }
+                if (compiledDb) {
+                    ImGui::TextColored(EditorTheme::PlayGreen, "Compiled: %s · %zu poses · %zu clips",
+                                       compiledDb->GetName().c_str(),
+                                       compiledDb->GetEntryCount(),
+                                       compiledDb->GetClipCount());
+                } else if (st.MotionAssetRef.empty()) {
+                    ImGui::TextColored(EditorTheme::WarningAmber, "Assign or build a PoseSearchDatabase asset.");
+                } else {
+                    ImGui::TextColored(EditorTheme::TextMuted, "Database pending compile or invalid.");
+                }
+
+                if (EditorWidgets::AccentButton(KITE_ICON_PLUS " Build PoseSearchDatabase...", EditorTheme::AccentPrimary,
+                                                ImVec2(std::max(140.0f, ImGui::GetContentRegionAvail().x), 24.0f))) {
+                    m_PoseDbTargetStateId = st.Id;
+                    m_PoseDbModalInitialized = false;
+                    m_PoseDbModalError.clear();
+                    m_RequestOpenPoseDbModal = true;
+                }
+                ImGui::TextDisabled("Use Pose Search Debugger in Live Runtime to steer trajectory.");
             } else {
                 // Blend Parameters & BlendPoints + interactive 1D / 2D Plot
                 auto floatParamCombo = [&](const char* lbl, std::string& paramName) {
@@ -1637,6 +1679,188 @@ using namespace Kite::AnimationStudioInternal;
         ImGui::EndChild();
         ImGui::EndChild();
         ImGui::PopStyleColor();
+
+        if (m_RequestOpenPoseDbModal) {
+            ImGui::OpenPopup("Build PoseSearchDatabase##BuildPoseSearchDbModal");
+            m_RequestOpenPoseDbModal = false;
+        }
+        if (ImGui::BeginPopupModal("Build PoseSearchDatabase##BuildPoseSearchDbModal", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            if (!m_PoseDbModalInitialized) {
+                std::snprintf(m_PoseDbNameBuf, sizeof(m_PoseDbNameBuf), "%s", "LocomotionPoseDB");
+                m_PoseDbPelvisBone.clear();
+                m_PoseDbLeftFootBone.clear();
+                m_PoseDbRightFootBone.clear();
+                if (m_Skeleton) {
+                    auto pickBone = [&](std::initializer_list<const char*> tokens) -> std::string {
+                        for (const auto& b : m_Skeleton->GetBones()) {
+                            std::string low = b.Name;
+                            std::transform(low.begin(), low.end(), low.begin(),
+                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                            for (const char* tok : tokens) {
+                                if (low == tok) return b.Name;
+                            }
+                        }
+                        for (const auto& b : m_Skeleton->GetBones()) {
+                            std::string low = b.Name;
+                            std::transform(low.begin(), low.end(), low.begin(),
+                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                            for (const char* tok : tokens) {
+                                if (low.find(tok) != std::string::npos) return b.Name;
+                            }
+                        }
+                        return {};
+                    };
+                    m_PoseDbPelvisBone = pickBone({ "pelvis", "hips" });
+                    m_PoseDbLeftFootBone = pickBone({ "foot_l", "leftfoot", "l_foot" });
+                    m_PoseDbRightFootBone = pickBone({ "foot_r", "rightfoot", "r_foot" });
+                }
+                m_PoseDbSelectedClips.assign(m_CompatibleClipPaths.size(), 0);
+                size_t locoCount = 0;
+                for (size_t i = 0; i < m_CompatibleClipPaths.size(); ++i) {
+                    std::string stem = StripAssetExtension(PathToUtf8(m_CompatibleClipPaths[i].filename()));
+                    std::transform(stem.begin(), stem.end(), stem.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    if (stem.find("walk") != std::string::npos ||
+                        stem.find("jog") != std::string::npos ||
+                        stem.find("run") != std::string::npos ||
+                        stem.find("idle") != std::string::npos) {
+                        m_PoseDbSelectedClips[i] = 1;
+                        ++locoCount;
+                    }
+                }
+                if (locoCount == 0 && !m_PoseDbSelectedClips.empty()) {
+                    std::fill(m_PoseDbSelectedClips.begin(), m_PoseDbSelectedClips.end(), uint8_t(1));
+                }
+                m_PoseDbModalInitialized = true;
+            }
+            if (m_PoseDbSelectedClips.size() != m_CompatibleClipPaths.size()) {
+                m_PoseDbSelectedClips.resize(m_CompatibleClipPaths.size(), 0);
+            }
+
+            ImGui::SetNextItemWidth(320.0f);
+            ImGui::InputText("Database Name##PSDBName", m_PoseDbNameBuf, sizeof(m_PoseDbNameBuf));
+
+            if (m_Skeleton) {
+                auto boneCombo = [&](const char* lbl, std::string& target) {
+                    ImGui::SetNextItemWidth(220.0f);
+                    if (ImGui::BeginCombo(lbl, target.empty() ? "<Select Bone>" : target.c_str())) {
+                        for (const auto& b : m_Skeleton->GetBones()) {
+                            if (ImGui::Selectable(b.Name.c_str(), target == b.Name)) {
+                                target = b.Name;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                };
+                boneCombo("Pelvis Bone##PSDB", m_PoseDbPelvisBone);
+                boneCombo("Left Foot Bone##PSDB", m_PoseDbLeftFootBone);
+                boneCombo("Right Foot Bone##PSDB", m_PoseDbRightFootBone);
+            }
+
+            ImGui::Separator();
+            ImGui::Text("Clips (%zu compatible):", m_CompatibleClipPaths.size());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("All##PSDBAll")) {
+                std::fill(m_PoseDbSelectedClips.begin(), m_PoseDbSelectedClips.end(), uint8_t(1));
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Locomotion##PSDBLoco")) {
+                for (size_t i = 0; i < m_CompatibleClipPaths.size(); ++i) {
+                    std::string stem = StripAssetExtension(PathToUtf8(m_CompatibleClipPaths[i].filename()));
+                    std::transform(stem.begin(), stem.end(), stem.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    m_PoseDbSelectedClips[i] = (stem.find("walk") != std::string::npos ||
+                                                stem.find("jog") != std::string::npos ||
+                                                stem.find("run") != std::string::npos ||
+                                                stem.find("idle") != std::string::npos) ? 1 : 0;
+                }
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Clear##PSDBClear")) {
+                std::fill(m_PoseDbSelectedClips.begin(), m_PoseDbSelectedClips.end(), uint8_t(0));
+            }
+
+            ImGui::BeginChild("##PSDBClipList", ImVec2(420.0f, 150.0f), true);
+            for (size_t i = 0; i < m_CompatibleClipPaths.size(); ++i) {
+                bool sel = (m_PoseDbSelectedClips[i] != 0);
+                const std::string lbl = StripAssetExtension(PathToUtf8(m_CompatibleClipPaths[i].filename()));
+                if (ImGui::Checkbox(lbl.c_str(), &sel)) {
+                    m_PoseDbSelectedClips[i] = sel ? 1 : 0;
+                }
+            }
+            ImGui::EndChild();
+
+            ImGui::Separator();
+            ImGui::SetNextItemWidth(110.0f);
+            ImGui::DragFloat("Sample Rate##PSDB", &m_PoseDbSampleRate, 1.0f, 10.0f, 120.0f, "%.0f Hz");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(110.0f);
+            ImGui::DragFloat("Inertialize##PSDB", &m_PoseDbInertializeSec, 0.02f, 0.0f, 1.0f, "%.2f s");
+
+            ImGui::SetNextItemWidth(110.0f);
+            ImGui::DragFloat("Traj Wt##PSDB", &m_PoseDbTrajectoryWeight, 0.05f, 0.0f, 10.0f, "%.2f");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(110.0f);
+            ImGui::DragFloat("Pose Wt##PSDB", &m_PoseDbPoseWeight, 0.05f, 0.0f, 10.0f, "%.2f");
+
+            ImGui::SetNextItemWidth(110.0f);
+            ImGui::DragFloat("Vel Wt##PSDB", &m_PoseDbVelocityWeight, 0.05f, 0.0f, 10.0f, "%.2f");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(110.0f);
+            ImGui::DragFloat("Cont. Bias##PSDB", &m_PoseDbContinuingBias, 0.01f, -2.0f, 0.0f, "%.2f");
+
+            if (!m_PoseDbModalError.empty()) {
+                ImGui::TextColored(EditorTheme::StopRed, "%s", m_PoseDbModalError.c_str());
+            }
+
+            ImGui::Spacing();
+            if (EditorWidgets::AccentButton("Build & Assign##PSDBBuild", EditorTheme::AccentPrimary, ImVec2(140.0f, 26.0f))) {
+                PoseSearchDatabaseDefinition dbDef;
+                dbDef.Name = m_PoseDbNameBuf[0] ? m_PoseDbNameBuf : "LocomotionPoseDB";
+                dbDef.PelvisBoneName = m_PoseDbPelvisBone.empty() ? "Hips" : m_PoseDbPelvisBone;
+                dbDef.LeftFootBoneName = m_PoseDbLeftFootBone.empty() ? "LeftFoot" : m_PoseDbLeftFootBone;
+                dbDef.RightFootBoneName = m_PoseDbRightFootBone.empty() ? "RightFoot" : m_PoseDbRightFootBone;
+                dbDef.SampleRate = std::clamp(m_PoseDbSampleRate, 10.0f, 120.0f);
+                dbDef.TrajectoryWeight = std::max(0.0f, m_PoseDbTrajectoryWeight);
+                dbDef.PoseWeight = std::max(0.0f, m_PoseDbPoseWeight);
+                dbDef.VelocityWeight = std::max(0.0f, m_PoseDbVelocityWeight);
+                dbDef.ContinuingPoseBias = m_PoseDbContinuingBias;
+                dbDef.InertializeDuration = std::max(0.0f, m_PoseDbInertializeSec);
+                for (size_t i = 0; i < m_CompatibleClipPaths.size(); ++i) {
+                    if (m_PoseDbSelectedClips[i] != 0) {
+                        dbDef.ClipRefs.push_back(ToPreferredAssetRef(m_CompatibleClipPaths[i]));
+                    }
+                }
+                std::filesystem::path baseDir;
+                if (!m_ControllerDoc.GetFilePath().empty()) {
+                    baseDir = PathFromUtf8(m_ControllerDoc.GetFilePath()).parent_path();
+                } else if (!m_SkeletonPath.empty()) {
+                    baseDir = m_SkeletonPath.parent_path();
+                } else {
+                    baseDir = FileSystem::GetAssetDirectory();
+                }
+                const std::filesystem::path outPath = baseDir / (dbDef.Name + ".kiteasset");
+                std::string buildErr;
+                if (BuildAndSavePoseSearchDatabase(dbDef, outPath, &buildErr)) {
+                    if (const StateDefinition* targetSt = m_ControllerDoc.GetDefinition().FindState(m_PoseDbTargetStateId)) {
+                        StateDefinition edited = *targetSt;
+                        edited.NodeType = AnimationNodeType::MotionMatching;
+                        edited.MotionAssetRef = ToPreferredAssetRef(outPath);
+                        UpdateControllerState(edited);
+                    }
+                    m_PoseDbModalError.clear();
+                    ImGui::CloseCurrentPopup();
+                } else {
+                    m_PoseDbModalError = buildErr.empty() ? "Failed building PoseSearchDatabase." : buildErr;
+                }
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel##PSDBCancel", ImVec2(80.0f, 26.0f))) {
+                m_PoseDbModalError.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
     }
 
     void AnimationStudioPanel::RenderControllerMode(float height) {

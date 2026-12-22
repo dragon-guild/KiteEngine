@@ -155,6 +155,7 @@ namespace Kite::AnimationStudioInternal {
         std::vector<std::filesystem::path> Montages;
         std::vector<std::filesystem::path> Controllers;
         std::vector<std::filesystem::path> RigGraphs;
+        std::vector<std::filesystem::path> PoseDatabases;
     };
 
     void ScanCompatibleRigAssetsSinglePass(const std::filesystem::path& skelPath,

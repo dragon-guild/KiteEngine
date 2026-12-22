@@ -305,6 +305,10 @@ namespace Kite {
         void ApplyPreviewMorphWeightsToActor();
 
         void SetPreviewMotionMatchDirection(float yawDegrees, float speed);
+        bool BuildAndSavePoseSearchDatabase(const PoseSearchDatabaseDefinition& def,
+                                            const std::filesystem::path& outputPath,
+                                            std::string* outError = nullptr);
+        const std::vector<std::filesystem::path>& GetCompatiblePoseDatabasePaths() const noexcept { return m_CompatiblePoseDatabasePaths; }
         void SetSelectedBoneName(const std::string& boneName) { m_SelectedBoneName = boneName; }
         const std::string& GetSelectedBoneName() const noexcept { return m_SelectedBoneName; }
         const std::string& GetRevealedBoneTrack() const noexcept { return m_RevealedBoneTrack; }
@@ -637,6 +641,7 @@ namespace Kite {
         std::vector<std::filesystem::path> m_CompatibleClipPaths;
         std::vector<std::filesystem::path> m_CompatibleMontagePaths;
         std::vector<std::filesystem::path> m_CompatibleControllerPaths;
+        std::vector<std::filesystem::path> m_CompatiblePoseDatabasePaths;
         std::string m_SelectedBoneName;
         std::string m_HoveredBoneName;
         std::string m_RevealedBoneTrack;
@@ -720,8 +725,23 @@ namespace Kite {
         char m_MaskBoneFilterBuf[128]{};
         char m_NewLayerNameBuf[128]{ "Overlay" };
         char m_NewActionNameBuf[128]{ "Reload" };
-        AnimationId m_DraggingBlendStateId;
+        std::string m_DraggingBlendStateId;
         int m_DraggingBlendPointIdx = -1;
+        bool m_RequestOpenPoseDbModal = false;
+        bool m_PoseDbModalInitialized = false;
+        char m_PoseDbNameBuf[128]{ "LocomotionPoseDB" };
+        std::string m_PoseDbPelvisBone;
+        std::string m_PoseDbLeftFootBone;
+        std::string m_PoseDbRightFootBone;
+        std::vector<uint8_t> m_PoseDbSelectedClips;
+        float m_PoseDbSampleRate = 30.0f;
+        float m_PoseDbTrajectoryWeight = 1.5f;
+        float m_PoseDbPoseWeight = 1.0f;
+        float m_PoseDbVelocityWeight = 0.75f;
+        float m_PoseDbContinuingBias = -0.15f;
+        float m_PoseDbInertializeSec = 0.2f;
+        std::string m_PoseDbTargetStateId;
+        std::string m_PoseDbModalError;
 
         // Primary Isolated 3D Preview Scene & Render Targets
         Scene* m_HostScene = nullptr;

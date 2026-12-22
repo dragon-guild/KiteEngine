@@ -213,6 +213,7 @@ using namespace Kite::AnimationStudioInternal;
         m_CompatibleClipPaths.clear();
         m_CompatibleMontagePaths.clear();
         m_CompatibleControllerPaths.clear();
+        m_CompatiblePoseDatabasePaths.clear();
         m_HasExplicitClipDoc = false;
         m_HasExplicitControllerDoc = false;
         m_HasExplicitMontageDoc = false;
@@ -314,6 +315,7 @@ using namespace Kite::AnimationStudioInternal;
         m_CompatibleClipPaths = std::move(scanned.Clips);
         m_CompatibleMontagePaths = std::move(scanned.Montages);
         m_CompatibleControllerPaths = std::move(scanned.Controllers);
+        m_CompatiblePoseDatabasePaths = std::move(scanned.PoseDatabases);
     }
 
     void AnimationStudioPanel::DiscoverCompatibleClipPaths() {

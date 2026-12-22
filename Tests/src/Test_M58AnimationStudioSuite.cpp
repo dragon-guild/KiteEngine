@@ -1213,6 +1213,113 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestAnimatorTabGroup2MotionMatching() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_animator_g2_mm_test";
+        std::filesystem::create_directories(tempDir);
+
+        auto rig = std::make_shared<Skeleton>();
+        Bone hips; hips.ID = 0; hips.ParentID = -1; hips.Name = "Hips";
+        hips.LocalTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        rig->AddBone(hips);
+        Bone spine; spine.ID = 1; spine.ParentID = 0; spine.Name = "Spine";
+        spine.LocalTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.4f, 0.0f));
+        rig->AddBone(spine);
+        Bone head; head.ID = 2; head.ParentID = 1; head.Name = "Head";
+        head.LocalTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.35f, 0.0f));
+        rig->AddBone(head);
+        Bone lFoot; lFoot.ID = 3; lFoot.ParentID = 0; lFoot.Name = "LeftFoot";
+        lFoot.LocalTransform = glm::translate(glm::mat4(1.0f), glm::vec3(-0.12f, -1.0f, 0.0f));
+        rig->AddBone(lFoot);
+        Bone rFoot; rFoot.ID = 4; rFoot.ParentID = 0; rFoot.Name = "RightFoot";
+        rFoot.LocalTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.12f, -1.0f, 0.0f));
+        rig->AddBone(rFoot);
+
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m58_mm";
+        skelDef.Name = "M58MMRig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "m58_mm_rig.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save MM test skeleton");
+
+        auto saveMoveClip = [&](const char* id, const char* name, float speedZ, const char* filename) {
+            AnimationClipDefinition cd;
+            cd.Id = id;
+            cd.Name = name;
+            cd.SkeletonRef = skelPath.string();
+            cd.CompatibilitySignature = skelDef.CompatibilitySignature;
+            cd.Duration = 1.0f;
+            cd.FrameRate = 30.0f;
+            AnimationChannel hCh;
+            hCh.BoneName = "Hips";
+            hCh.Positions.push_back({ 0.0f, glm::vec3(0.0f, 1.0f, 0.0f) });
+            hCh.Positions.push_back({ 1.0f, glm::vec3(0.0f, 1.0f, speedZ) });
+            cd.Channels.push_back(hCh);
+            AnimationChannel lfCh;
+            lfCh.BoneName = "LeftFoot";
+            lfCh.Positions.push_back({ 0.0f, glm::vec3(-0.12f, -1.0f, 0.0f) });
+            lfCh.Positions.push_back({ 0.5f, glm::vec3(-0.12f, -0.85f, speedZ * 0.5f) });
+            lfCh.Positions.push_back({ 1.0f, glm::vec3(-0.12f, -1.0f, speedZ) });
+            cd.Channels.push_back(lfCh);
+            AnimationChannel rfCh;
+            rfCh.BoneName = "RightFoot";
+            rfCh.Positions.push_back({ 0.0f, glm::vec3(0.12f, -1.0f, 0.0f) });
+            rfCh.Positions.push_back({ 0.5f, glm::vec3(0.12f, -1.0f, speedZ * 0.5f) });
+            rfCh.Positions.push_back({ 1.0f, glm::vec3(0.12f, -0.85f, speedZ) });
+            cd.Channels.push_back(rfCh);
+            const auto p = tempDir / filename;
+            Check(AnimationAssetCodec::SaveAnimationClip(p.string(), cd), (std::string("Save MM clip ") + name).c_str());
+            return p;
+        };
+
+        const auto walkPath = saveMoveClip("clip_mm_walk", "WalkFwd", 1.5f, "WalkFwd.kiteasset");
+        const auto runPath  = saveMoveClip("clip_mm_run",  "RunFwd",  4.0f, "RunFwd.kiteasset");
+
+        AnimationStudioPanel panel;
+        Check(panel.OpenAsset(skelPath), "Open MM skeleton");
+
+        PoseSearchDatabaseDefinition dbDef;
+        dbDef.Name = "TestPoseDB";
+        dbDef.PelvisBoneName = "Hips";
+        dbDef.LeftFootBoneName = "LeftFoot";
+        dbDef.RightFootBoneName = "RightFoot";
+        dbDef.SampleRate = 30.0f;
+        dbDef.ClipRefs = { walkPath.string(), runPath.string() };
+        const auto dbPath = tempDir / "TestPoseDB.kiteasset";
+        std::string buildErr;
+        Check(panel.BuildAndSavePoseSearchDatabase(dbDef, dbPath, &buildErr), "BuildAndSavePoseSearchDatabase succeeds");
+        Check(std::filesystem::exists(dbPath), "Saved PoseSearchDatabase file exists");
+
+        bool foundDb = false;
+        for (const auto& p : panel.GetCompatiblePoseDatabasePaths()) {
+            if (p.filename() == "TestPoseDB.kiteasset") foundDb = true;
+        }
+        Check(foundDb, "Compatible PoseDatabase list refreshed after save");
+
+        panel.NewControllerDocument("MMController");
+        StateDefinition mmState;
+        mmState.Id = "st_mm";
+        mmState.Name = "LocomotionMM";
+        mmState.NodeType = AnimationNodeType::MotionMatching;
+        mmState.MotionAssetRef = dbPath.string();
+        mmState.Loop = true;
+        Check(panel.AddControllerState(mmState), "Add MotionMatching state");
+        Check(panel.SetControllerEntryState("st_mm"), "Set MotionMatching state as entry");
+        Check(panel.GetControllerCompileErrors().empty(), "MotionMatching controller compiles cleanly");
+        const auto prog = panel.GetLastValidControllerProgram();
+        Check(prog != nullptr && !prog->States.empty() && prog->States[0].PoseDatabase != nullptr,
+              "Compiled program resolves PoseSearchDatabase on state 0");
+        Check(prog && prog->States[0].PoseDatabase->GetEntryCount() > 0u,
+              "Compiled PoseSearchDatabase contains pose entries");
+
+        panel.SetPreviewMotionMatchDirection(30.0f, 2.5f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerCompileErrors().empty(), "MotionMatching preview step runs cleanly");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main() {
@@ -1228,6 +1335,7 @@ int main() {
     TestAnimationsTabGroup2Upgrades();
     TestAnimatorTabGroup0Fixes();
     TestAnimatorTabGroup1Upgrades();
+    TestAnimatorTabGroup2MotionMatching();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

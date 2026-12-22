@@ -421,9 +421,10 @@ namespace AnimationStudioInternal {
 
     const char* StateNodeTypeLabel(AnimationNodeType t) noexcept {
         switch (t) {
-            case AnimationNodeType::Clip:         return "Clip";
-            case AnimationNodeType::BlendSpace1D: return "BlendSpace1D";
-            case AnimationNodeType::BlendSpace2D: return "BlendSpace2D";
+            case AnimationNodeType::Clip:           return "Clip";
+            case AnimationNodeType::BlendSpace1D:   return "BlendSpace1D";
+            case AnimationNodeType::BlendSpace2D:   return "BlendSpace2D";
+            case AnimationNodeType::MotionMatching: return "MotionMatching";
         }
         return "Clip";
     }

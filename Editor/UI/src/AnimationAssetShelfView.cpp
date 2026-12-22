@@ -59,6 +59,7 @@ namespace {
             case AssetKind::AnimationMontage:
             case AssetKind::AnimationRigGraph:
             case AssetKind::AnimationRetargetProfile:
+            case AssetKind::PoseSearchDatabase:
                 return true;
             default:
                 return false;
@@ -308,6 +309,7 @@ namespace AnimationStudioInternal {
                     case AssetKind::AnimationMontage:   outAssets.Montages.push_back(p); break;
                     case AssetKind::AnimatorController: outAssets.Controllers.push_back(p); break;
                     case AssetKind::AnimationRigGraph:  outAssets.RigGraphs.push_back(p); break;
+                    case AssetKind::PoseSearchDatabase: outAssets.PoseDatabases.push_back(p); break;
                     default: break;
                 }
             }
@@ -319,6 +321,7 @@ namespace AnimationStudioInternal {
         std::sort(outAssets.Montages.begin(), outAssets.Montages.end());
         std::sort(outAssets.Controllers.begin(), outAssets.Controllers.end());
         std::sort(outAssets.RigGraphs.begin(), outAssets.RigGraphs.end());
+        std::sort(outAssets.PoseDatabases.begin(), outAssets.PoseDatabases.end());
     }
 
     void ScanRetargetRigAssetsSinglePass(const std::filesystem::path& srcSkelPath,

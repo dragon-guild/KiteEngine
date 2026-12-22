@@ -556,6 +556,81 @@ using namespace Kite::AnimationStudioInternal;
         }
     }
 
+    bool AnimationStudioPanel::BuildAndSavePoseSearchDatabase(const PoseSearchDatabaseDefinition& def,
+                                                              const std::filesystem::path& outputPath,
+                                                              std::string* outError) {
+        auto fail = [&](const std::string& msg) {
+            if (outError) *outError = msg;
+            m_StatusBanner = msg;
+            m_StatusIsError = true;
+            return false;
+        };
+        if (!m_Skeleton) {
+            return fail("No active skeleton loaded for PoseSearchDatabase build.");
+        }
+        if (outputPath.empty()) {
+            return fail("Output path for PoseSearchDatabase cannot be empty.");
+        }
+
+        PoseSearchDatabaseDefinition finalDef = def;
+        if (finalDef.Id.empty()) finalDef.Id = GenerateAnimationId();
+        if (finalDef.Name.empty()) finalDef.Name = StripAssetExtension(PathToUtf8(outputPath.filename()));
+        if (finalDef.SkeletonRef.empty() && !m_SkeletonPath.empty()) {
+            finalDef.SkeletonRef = ToPreferredAssetRef(m_SkeletonPath);
+        }
+        if (finalDef.CompatibilitySignature.empty()) {
+            finalDef.CompatibilitySignature = m_RigSignature;
+        }
+
+        std::vector<std::string> errs;
+        if (!finalDef.Validate(&errs)) {
+            return fail(errs.empty() ? "Invalid PoseSearchDatabase definition." : errs.front());
+        }
+
+        const std::string ownerPath = !m_ControllerDoc.GetFilePath().empty()
+            ? m_ControllerDoc.GetFilePath()
+            : PathToUtf8(m_SkeletonPath);
+
+        std::vector<std::shared_ptr<const AnimationClip>> runtimeClips;
+        runtimeClips.reserve(finalDef.ClipRefs.size());
+        for (const auto& clipRef : finalDef.ClipRefs) {
+            const std::filesystem::path clipAbs = ResolveRefToAbsolute(clipRef, ownerPath);
+            if (clipAbs.empty() || !FileSystem::Exists(clipAbs)) {
+                return fail("Cannot resolve clip asset for PoseSearchDatabase: " + clipRef);
+            }
+            AnimationClipDefinition clipDef;
+            std::string loadErr;
+            if (!AnimationAssetCodec::LoadAnimationClip(PathToUtf8(clipAbs), clipDef, &loadErr)) {
+                return fail(loadErr.empty() ? ("Failed loading clip: " + clipRef) : loadErr);
+            }
+            auto clip = BuildRuntimeClipFromDef(clipDef, m_Skeleton);
+            if (!clip) {
+                return fail("Failed building runtime clip: " + clipRef);
+            }
+            runtimeClips.push_back(std::move(clip));
+        }
+
+        std::shared_ptr<PoseSearchDatabase> builtDb;
+        std::string buildErr;
+        if (!PoseSearchDatabase::BuildFromClips(finalDef, *m_Skeleton, runtimeClips, builtDb, &buildErr) || !builtDb) {
+            return fail(buildErr.empty() ? "Failed building PoseSearchDatabase KD-tree." : buildErr);
+        }
+
+        std::error_code ec;
+        if (outputPath.has_parent_path()) {
+            std::filesystem::create_directories(outputPath.parent_path(), ec);
+        }
+        std::string saveErr;
+        if (!AnimationAssetCodec::SavePoseSearchDatabase(PathToUtf8(outputPath), finalDef, &saveErr)) {
+            return fail(saveErr.empty() ? "Failed saving PoseSearchDatabase asset." : saveErr);
+        }
+
+        NotifyPublished(outputPath);
+        m_StatusBanner = "Saved PoseSearchDatabase: " + finalDef.Name;
+        m_StatusIsError = false;
+        return true;
+    }
+
     void AnimationStudioPanel::ResetControllerPreviewParametersToDefaults() {
         m_PreviewFloatCache.clear();
         m_PreviewIntCache.clear();
@@ -697,6 +772,8 @@ using namespace Kite::AnimationStudioInternal;
                 node.HeaderColor = IM_COL32(52, 74, 96, 255);
             } else if (st.NodeType == AnimationNodeType::BlendSpace2D) {
                 node.HeaderColor = IM_COL32(44, 82, 92, 255);
+            } else if (st.NodeType == AnimationNodeType::MotionMatching) {
+                node.HeaderColor = IM_COL32(74, 58, 98, 255);
             } else {
                 node.HeaderColor = IM_COL32(54, 68, 86, 255);
             }
