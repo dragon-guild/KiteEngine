@@ -122,6 +122,7 @@ namespace Kite {
         std::vector<const std::vector<int>*> PointChannelMaps;
         std::string SyncGroupName;
         SyncGroupRole SyncRole = SyncGroupRole::AutoHighestWeight;
+        std::string HierarchyPath;
 
         std::shared_ptr<const PoseSearchDatabase> PoseDatabase;
         std::vector<int32_t> PoseDbClipToProgramClip;
@@ -150,6 +151,9 @@ namespace Kite {
         float ExitPhase = 1.0f;
         int32_t Priority = 0;
         std::vector<std::vector<CompiledCondition>> ConditionGroups;
+        AnimationId SourceTransitionId;
+        AnimationId SourceAliasId;
+        std::vector<AnimationId> SourceConduitIds;
     };
 
     struct CompiledAvatarMask {

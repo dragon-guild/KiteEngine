@@ -84,6 +84,8 @@ namespace Kite {
         bool IsAnyState = false;
         bool CanTransitionToSelf = false;
         bool AllowInterruption = false;
+        AnimationId ScopeSubMachineId;
+        bool IsFromExit = false;
         std::vector<ConditionGroupDefinition> ConditionGroups;
 
         bool Validate(const std::unordered_map<AnimationId, struct StateDefinition>& states,
@@ -119,6 +121,7 @@ namespace Kite {
         std::vector<BlendClipDefinition> BlendPoints;
         std::string SyncGroupName;
         SyncGroupRole SyncRole = SyncGroupRole::AutoHighestWeight;
+        AnimationId ParentSubMachineId;
 
         KITE_API bool Validate(std::vector<std::string>* outErrors = nullptr) const;
     };
@@ -327,6 +330,38 @@ namespace Kite {
         std::vector<AnimLayerSlotDefinition> Slots;
     };
 
+    struct StateAliasDefinition {
+        AnimationId Id;
+        std::string Name = "Alias";
+        std::vector<AnimationId> MemberStateIds;
+        bool GlobalAllStates = false;
+        AnimationId ParentSubMachineId;
+        glm::vec2 GraphPosition{ 0.0f };
+
+        KITE_API bool Validate(std::vector<std::string>* outErrors = nullptr) const;
+    };
+
+    struct ConduitDefinition {
+        AnimationId Id;
+        std::string Name = "Conduit";
+        std::vector<ConditionGroupDefinition> ConditionGroups;
+        AnimationId ParentSubMachineId;
+        glm::vec2 GraphPosition{ 0.0f };
+
+        KITE_API bool Validate(const std::unordered_map<AnimationId, ParameterDefinition>& params,
+                               std::vector<std::string>* outErrors = nullptr) const;
+    };
+
+    struct SubStateMachineDefinition {
+        AnimationId Id;
+        std::string Name = "SubMachine";
+        AnimationId ParentSubMachineId;
+        AnimationId EntryStateId;
+        glm::vec2 GraphPosition{ 0.0f };
+
+        KITE_API bool Validate(std::vector<std::string>* outErrors = nullptr) const;
+    };
+
     struct AnimatorControllerDefinition {
         uint32_t SchemaVersion = 1;
         AnimationId Id;
@@ -338,6 +373,9 @@ namespace Kite {
 
         std::vector<ParameterDefinition> Parameters;
         std::vector<StateDefinition> States;
+        std::vector<StateAliasDefinition> StateAliases;
+        std::vector<ConduitDefinition> Conduits;
+        std::vector<SubStateMachineDefinition> SubStateMachines;
         std::vector<TransitionDefinition> Transitions;
         std::vector<AvatarMaskDefinition> Masks;
         std::vector<AnimationLayerDefinition> Layers;
@@ -351,6 +389,9 @@ namespace Kite {
         KITE_API const ParameterDefinition* FindParameterByName(const std::string& name) const;
         KITE_API const StateDefinition* FindState(const AnimationId& id) const;
         KITE_API const StateDefinition* FindStateByName(const std::string& name) const;
+        KITE_API const StateAliasDefinition* FindStateAlias(const AnimationId& id) const;
+        KITE_API const ConduitDefinition* FindConduit(const AnimationId& id) const;
+        KITE_API const SubStateMachineDefinition* FindSubStateMachine(const AnimationId& id) const;
         KITE_API const AvatarMaskDefinition* FindMask(const AnimationId& id) const;
         KITE_API const AnimationLayerDefinition* FindLayer(const AnimationId& id) const;
         KITE_API const OneShotActionDefinition* FindAction(const std::string& idOrName) const;

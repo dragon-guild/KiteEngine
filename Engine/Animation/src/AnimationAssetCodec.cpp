@@ -752,6 +752,7 @@ namespace Kite {
             if (!s.BlendParameterY.empty()) sBlock->SetString("blendParameterY", s.BlendParameterY);
             if (!s.SyncGroupName.empty()) sBlock->SetString("syncGroupName", s.SyncGroupName);
             if (s.SyncRole != SyncGroupRole::AutoHighestWeight) sBlock->SetUInt("syncRole", static_cast<uint32_t>(s.SyncRole));
+            if (!s.ParentSubMachineId.empty()) sBlock->SetString("parentSubMachineId", s.ParentSubMachineId);
             SetPreciseNumber(*sBlock, "graphPosition", s.GraphPosition);
             for (const auto& point : s.BlendPoints) {
                 auto block = std::make_shared<AssetBlock>(); block->Type = "BlendPoint";
@@ -767,6 +768,55 @@ namespace Kite {
                 sBlock->Children.push_back(block);
             }
             root->Children.push_back(sBlock);
+        }
+
+        // StateAliases
+        for (const auto& a : def.StateAliases) {
+            auto aBlock = std::make_shared<AssetBlock>();
+            aBlock->Type = "StateAlias";
+            aBlock->SetString("id", a.Id);
+            aBlock->SetString("name", a.Name);
+            if (a.GlobalAllStates) aBlock->SetBool("globalAllStates", true);
+            if (!a.ParentSubMachineId.empty()) aBlock->SetString("parentSubMachineId", a.ParentSubMachineId);
+            SetPreciseNumber(*aBlock, "graphPosition", a.GraphPosition);
+            for (const auto& mid : a.MemberStateIds) {
+                auto mBlock = std::make_shared<AssetBlock>();
+                mBlock->Type = "Member";
+                mBlock->SetString("stateId", mid);
+                aBlock->Children.push_back(mBlock);
+            }
+            root->Children.push_back(aBlock);
+        }
+
+        // Conduits
+        for (const auto& c : def.Conduits) {
+            auto cBlock = std::make_shared<AssetBlock>();
+            cBlock->Type = "Conduit";
+            cBlock->SetString("id", c.Id);
+            cBlock->SetString("name", c.Name);
+            if (!c.ParentSubMachineId.empty()) cBlock->SetString("parentSubMachineId", c.ParentSubMachineId);
+            SetPreciseNumber(*cBlock, "graphPosition", c.GraphPosition);
+            for (const auto& group : c.ConditionGroups) {
+                auto gBlock = std::make_shared<AssetBlock>();
+                gBlock->Type = "ConditionGroup";
+                for (const auto& cond : group.Conditions) {
+                    gBlock->Children.push_back(EncodeConditionBlock(cond));
+                }
+                cBlock->Children.push_back(gBlock);
+            }
+            root->Children.push_back(cBlock);
+        }
+
+        // SubStateMachines
+        for (const auto& sub : def.SubStateMachines) {
+            auto smBlock = std::make_shared<AssetBlock>();
+            smBlock->Type = "SubStateMachine";
+            smBlock->SetString("id", sub.Id);
+            smBlock->SetString("name", sub.Name);
+            if (!sub.ParentSubMachineId.empty()) smBlock->SetString("parentSubMachineId", sub.ParentSubMachineId);
+            if (!sub.EntryStateId.empty()) smBlock->SetString("entryStateId", sub.EntryStateId);
+            SetPreciseNumber(*smBlock, "graphPosition", sub.GraphPosition);
+            root->Children.push_back(smBlock);
         }
 
         // Transitions
@@ -786,6 +836,8 @@ namespace Kite {
             if (t.IsAnyState) tBlock->SetBool("isAnyState", true);
             if (t.CanTransitionToSelf) tBlock->SetBool("canTransitionToSelf", true);
             if (t.AllowInterruption) tBlock->SetBool("allowInterruption", true);
+            if (!t.ScopeSubMachineId.empty()) tBlock->SetString("scopeSubMachineId", t.ScopeSubMachineId);
+            if (t.IsFromExit) tBlock->SetBool("isFromExit", true);
 
             for (const auto& c : t.AllConditions) {
                 tBlock->Children.push_back(EncodeConditionBlock(c));
@@ -931,6 +983,9 @@ namespace Kite {
 
         candidate.Parameters.clear();
         candidate.States.clear();
+        candidate.StateAliases.clear();
+        candidate.Conduits.clear();
+        candidate.SubStateMachines.clear();
         candidate.Transitions.clear();
         candidate.Masks.clear();
         candidate.Layers.clear();
@@ -968,6 +1023,7 @@ namespace Kite {
                 s.BlendParameterY = child->GetString("blendParameterY");
                 s.SyncGroupName = child->GetString("syncGroupName");
                 s.SyncRole = static_cast<SyncGroupRole>(std::min<uint32_t>(2u, child->GetUInt("syncRole", 0u)));
+                s.ParentSubMachineId = child->GetString("parentSubMachineId");
                 s.GraphPosition = child->GetVec2("graphPosition", glm::vec2(0.0f));
                 for (const auto& point : child->Children) {
                     if (point->Type == "BlendPoint") {
@@ -981,6 +1037,46 @@ namespace Kite {
                     }
                 }
                 candidate.States.push_back(s);
+            } else if (child->Type == "StateAlias") {
+                StateAliasDefinition a;
+                a.Id = child->GetString("id");
+                a.Name = child->GetString("name");
+                a.GlobalAllStates = child->GetBool("globalAllStates", false);
+                a.ParentSubMachineId = child->GetString("parentSubMachineId");
+                a.GraphPosition = child->GetVec2("graphPosition", glm::vec2(0.0f));
+                for (const auto& mc : child->Children) {
+                    if (mc->Type == "Member") {
+                        const std::string sid = mc->GetString("stateId");
+                        if (!sid.empty()) a.MemberStateIds.push_back(sid);
+                    }
+                }
+                candidate.StateAliases.push_back(std::move(a));
+            } else if (child->Type == "Conduit") {
+                ConduitDefinition c;
+                c.Id = child->GetString("id");
+                c.Name = child->GetString("name");
+                c.ParentSubMachineId = child->GetString("parentSubMachineId");
+                c.GraphPosition = child->GetVec2("graphPosition", glm::vec2(0.0f));
+                for (const auto& cChild : child->Children) {
+                    if (cChild->Type == "ConditionGroup") {
+                        ConditionGroupDefinition g;
+                        for (const auto& gc : cChild->Children) {
+                            if (gc->Type == "Condition") {
+                                g.Conditions.push_back(DecodeConditionBlock(gc));
+                            }
+                        }
+                        c.ConditionGroups.push_back(std::move(g));
+                    }
+                }
+                candidate.Conduits.push_back(std::move(c));
+            } else if (child->Type == "SubStateMachine") {
+                SubStateMachineDefinition sub;
+                sub.Id = child->GetString("id");
+                sub.Name = child->GetString("name");
+                sub.ParentSubMachineId = child->GetString("parentSubMachineId");
+                sub.EntryStateId = child->GetString("entryStateId");
+                sub.GraphPosition = child->GetVec2("graphPosition", glm::vec2(0.0f));
+                candidate.SubStateMachines.push_back(std::move(sub));
             } else if (child->Type == "Transition") {
                 TransitionDefinition t;
                 t.Id = child->GetString("id");
@@ -995,6 +1091,8 @@ namespace Kite {
                 t.IsAnyState = child->GetBool("isAnyState", false);
                 t.CanTransitionToSelf = child->GetBool("canTransitionToSelf", false);
                 t.AllowInterruption = child->GetBool("allowInterruption", false);
+                t.ScopeSubMachineId = child->GetString("scopeSubMachineId");
+                t.IsFromExit = child->GetBool("isFromExit", false);
 
                 for (const auto& cChild : child->Children) {
                     if (cChild->Type == "Condition") {

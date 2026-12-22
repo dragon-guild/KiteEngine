@@ -8,6 +8,7 @@ add_library(KiteAnimation OBJECT
     src/BlendSpace1D.cpp
     src/BlendSpace2D.cpp
     src/SyncGroupRuntime.cpp
+    src/ControllerHierarchyFlattener.cpp
     src/ControllerCompiler.cpp
     src/ActionLayerRuntime.cpp
     src/PoseInertializer.cpp

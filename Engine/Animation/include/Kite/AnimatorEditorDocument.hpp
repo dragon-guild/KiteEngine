@@ -58,6 +58,10 @@ namespace Kite {
         KITE_API void SelectState(const AnimationId& stateId);
         KITE_API void SelectTransition(const AnimationId& transitionId);
         KITE_API void SelectParameter(const AnimationId& parameterId);
+        KITE_API void SelectStateAlias(const AnimationId& aliasId);
+        KITE_API void SelectConduit(const AnimationId& conduitId);
+        KITE_API void SelectSubStateMachine(const AnimationId& subMachineId);
+        KITE_API void SelectPoseGraphNode(const AnimationId& nodeId);
         KITE_API void ClearSelection();
 
         // Transactional History API
@@ -93,6 +97,18 @@ namespace Kite {
         KITE_API bool RemoveState(const AnimationId& stateId);
         KITE_API bool UpdateState(const StateDefinition& state);
         KITE_API bool ReorderStates(size_t fromIndex, size_t toIndex);
+
+        KITE_API bool AddStateAlias(const StateAliasDefinition& alias);
+        KITE_API bool RemoveStateAlias(const AnimationId& aliasId);
+        KITE_API bool UpdateStateAlias(const StateAliasDefinition& alias);
+
+        KITE_API bool AddConduit(const ConduitDefinition& conduit);
+        KITE_API bool RemoveConduit(const AnimationId& conduitId);
+        KITE_API bool UpdateConduit(const ConduitDefinition& conduit);
+
+        KITE_API bool AddSubStateMachine(const SubStateMachineDefinition& sub);
+        KITE_API bool RemoveSubStateMachine(const AnimationId& subId);
+        KITE_API bool UpdateSubStateMachine(const SubStateMachineDefinition& sub);
 
         KITE_API bool AddTransition(const TransitionDefinition& trans);
         KITE_API bool RemoveTransition(const AnimationId& transId);

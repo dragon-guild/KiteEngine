@@ -352,6 +352,26 @@ namespace Kite {
         m_Selection.SelectedId = parameterId;
     }
 
+    void AnimatorEditorDocument::SelectStateAlias(const AnimationId& aliasId) {
+        m_Selection.Kind = ControllerSelectionKind::StateAlias;
+        m_Selection.SelectedId = aliasId;
+    }
+
+    void AnimatorEditorDocument::SelectConduit(const AnimationId& conduitId) {
+        m_Selection.Kind = ControllerSelectionKind::Conduit;
+        m_Selection.SelectedId = conduitId;
+    }
+
+    void AnimatorEditorDocument::SelectSubStateMachine(const AnimationId& subMachineId) {
+        m_Selection.Kind = ControllerSelectionKind::SubStateMachine;
+        m_Selection.SelectedId = subMachineId;
+    }
+
+    void AnimatorEditorDocument::SelectPoseGraphNode(const AnimationId& nodeId) {
+        m_Selection.Kind = ControllerSelectionKind::PoseGraphNode;
+        m_Selection.SelectedId = nodeId;
+    }
+
     void AnimatorEditorDocument::ClearSelection() {
         m_Selection = AnimatorControllerSelection{};
     }
@@ -376,6 +396,24 @@ namespace Kite {
             if (!def.FindParameter(m_Selection.SelectedId)) {
                 m_Selection = AnimatorControllerSelection{};
             }
+        } else if (m_Selection.Kind == ControllerSelectionKind::StateAlias) {
+            if (!def.FindStateAlias(m_Selection.SelectedId)) {
+                m_Selection = AnimatorControllerSelection{};
+            }
+        } else if (m_Selection.Kind == ControllerSelectionKind::Conduit) {
+            if (!def.FindConduit(m_Selection.SelectedId)) {
+                m_Selection = AnimatorControllerSelection{};
+            }
+        } else if (m_Selection.Kind == ControllerSelectionKind::SubStateMachine) {
+            if (!def.FindSubStateMachine(m_Selection.SelectedId)) {
+                m_Selection = AnimatorControllerSelection{};
+            }
+        } else if (m_Selection.Kind == ControllerSelectionKind::PoseGraphNode) {
+            bool found = false;
+            for (const auto& n : def.PoseGraphNodes) {
+                if (n.Id == m_Selection.SelectedId) { found = true; break; }
+            }
+            if (!found) m_Selection = AnimatorControllerSelection{};
         }
     }
 
@@ -903,6 +941,139 @@ namespace Kite {
             return mutator(m_WorkingCandidate);
         }
         return Modify("Update OneShot Action", mutator);
+    }
+
+    bool AnimatorEditorDocument::AddStateAlias(const StateAliasDefinition& alias) {
+        auto mutator = [&](AnimatorControllerDefinition& def) {
+            if (alias.Id.empty() || alias.Name.empty()) return false;
+            if (def.FindState(alias.Id) || def.FindStateAlias(alias.Id) ||
+                def.FindConduit(alias.Id) || def.FindSubStateMachine(alias.Id)) return false;
+            def.StateAliases.push_back(alias);
+            return true;
+        };
+        return m_InTransaction ? mutator(m_WorkingCandidate) : Modify("Add StateAlias", mutator);
+    }
+
+    bool AnimatorEditorDocument::RemoveStateAlias(const AnimationId& aliasId) {
+        auto mutator = [&](AnimatorControllerDefinition& def) {
+            auto it = std::find_if(def.StateAliases.begin(), def.StateAliases.end(),
+                [&](const StateAliasDefinition& a) { return a.Id == aliasId; });
+            if (it == def.StateAliases.end()) return false;
+            def.StateAliases.erase(it);
+            def.Transitions.erase(
+                std::remove_if(def.Transitions.begin(), def.Transitions.end(),
+                    [&](const TransitionDefinition& t) { return t.FromState == aliasId || t.ToState == aliasId; }),
+                def.Transitions.end());
+            return true;
+        };
+        return m_InTransaction ? mutator(m_WorkingCandidate) : Modify("Remove StateAlias", mutator);
+    }
+
+    bool AnimatorEditorDocument::UpdateStateAlias(const StateAliasDefinition& alias) {
+        auto mutator = [&](AnimatorControllerDefinition& def) {
+            for (auto& a : def.StateAliases) {
+                if (a.Id == alias.Id) { a = alias; return true; }
+            }
+            return false;
+        };
+        return m_InTransaction ? mutator(m_WorkingCandidate) : Modify("Update StateAlias", mutator);
+    }
+
+    bool AnimatorEditorDocument::AddConduit(const ConduitDefinition& conduit) {
+        auto mutator = [&](AnimatorControllerDefinition& def) {
+            if (conduit.Id.empty() || conduit.Name.empty()) return false;
+            if (def.FindState(conduit.Id) || def.FindStateAlias(conduit.Id) ||
+                def.FindConduit(conduit.Id) || def.FindSubStateMachine(conduit.Id)) return false;
+            def.Conduits.push_back(conduit);
+            return true;
+        };
+        return m_InTransaction ? mutator(m_WorkingCandidate) : Modify("Add Conduit", mutator);
+    }
+
+    bool AnimatorEditorDocument::RemoveConduit(const AnimationId& conduitId) {
+        auto mutator = [&](AnimatorControllerDefinition& def) {
+            auto it = std::find_if(def.Conduits.begin(), def.Conduits.end(),
+                [&](const ConduitDefinition& c) { return c.Id == conduitId; });
+            if (it == def.Conduits.end()) return false;
+            def.Conduits.erase(it);
+            def.Transitions.erase(
+                std::remove_if(def.Transitions.begin(), def.Transitions.end(),
+                    [&](const TransitionDefinition& t) { return t.FromState == conduitId || t.ToState == conduitId; }),
+                def.Transitions.end());
+            if (def.EntryStateId == conduitId) def.EntryStateId.clear();
+            for (auto& sub : def.SubStateMachines) {
+                if (sub.EntryStateId == conduitId) sub.EntryStateId.clear();
+            }
+            return true;
+        };
+        return m_InTransaction ? mutator(m_WorkingCandidate) : Modify("Remove Conduit", mutator);
+    }
+
+    bool AnimatorEditorDocument::UpdateConduit(const ConduitDefinition& conduit) {
+        auto mutator = [&](AnimatorControllerDefinition& def) {
+            for (auto& c : def.Conduits) {
+                if (c.Id == conduit.Id) { c = conduit; return true; }
+            }
+            return false;
+        };
+        return m_InTransaction ? mutator(m_WorkingCandidate) : Modify("Update Conduit", mutator);
+    }
+
+    bool AnimatorEditorDocument::AddSubStateMachine(const SubStateMachineDefinition& sub) {
+        auto mutator = [&](AnimatorControllerDefinition& def) {
+            if (sub.Id.empty() || sub.Name.empty()) return false;
+            if (def.FindState(sub.Id) || def.FindStateAlias(sub.Id) ||
+                def.FindConduit(sub.Id) || def.FindSubStateMachine(sub.Id)) return false;
+            def.SubStateMachines.push_back(sub);
+            return true;
+        };
+        return m_InTransaction ? mutator(m_WorkingCandidate) : Modify("Add SubStateMachine", mutator);
+    }
+
+    bool AnimatorEditorDocument::RemoveSubStateMachine(const AnimationId& subId) {
+        auto mutator = [&](AnimatorControllerDefinition& def) {
+            auto it = std::find_if(def.SubStateMachines.begin(), def.SubStateMachines.end(),
+                [&](const SubStateMachineDefinition& s) { return s.Id == subId; });
+            if (it == def.SubStateMachines.end()) return false;
+            const AnimationId promotedParent = it->ParentSubMachineId;
+            const AnimationId promotedEntry = it->EntryStateId;
+            def.SubStateMachines.erase(it);
+            for (auto& s : def.States) {
+                if (s.ParentSubMachineId == subId) s.ParentSubMachineId = promotedParent;
+            }
+            for (auto& a : def.StateAliases) {
+                if (a.ParentSubMachineId == subId) a.ParentSubMachineId = promotedParent;
+                a.MemberStateIds.erase(
+                    std::remove(a.MemberStateIds.begin(), a.MemberStateIds.end(), subId),
+                    a.MemberStateIds.end());
+            }
+            for (auto& c : def.Conduits) {
+                if (c.ParentSubMachineId == subId) c.ParentSubMachineId = promotedParent;
+            }
+            for (auto& sub : def.SubStateMachines) {
+                if (sub.ParentSubMachineId == subId) sub.ParentSubMachineId = promotedParent;
+                if (sub.EntryStateId == subId) sub.EntryStateId = promotedEntry;
+            }
+            if (def.EntryStateId == subId) def.EntryStateId = promotedEntry;
+            def.Transitions.erase(
+                std::remove_if(def.Transitions.begin(), def.Transitions.end(),
+                    [&](const TransitionDefinition& t) {
+                        return t.FromState == subId || t.ToState == subId || t.ScopeSubMachineId == subId;
+                    }),
+                def.Transitions.end());
+            return true;
+        };
+        return m_InTransaction ? mutator(m_WorkingCandidate) : Modify("Remove SubStateMachine", mutator);
+    }
+
+    bool AnimatorEditorDocument::UpdateSubStateMachine(const SubStateMachineDefinition& sub) {
+        auto mutator = [&](AnimatorControllerDefinition& def) {
+            for (auto& s : def.SubStateMachines) {
+                if (s.Id == sub.Id) { s = sub; return true; }
+            }
+            return false;
+        };
+        return m_InTransaction ? mutator(m_WorkingCandidate) : Modify("Update SubStateMachine", mutator);
     }
 
 }

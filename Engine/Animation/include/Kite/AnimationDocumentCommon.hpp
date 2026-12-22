@@ -36,7 +36,11 @@ namespace Kite {
         None = 0,
         State = 1,
         Transition = 2,
-        Parameter = 3
+        Parameter = 3,
+        StateAlias = 4,
+        Conduit = 5,
+        SubStateMachine = 6,
+        PoseGraphNode = 7
     };
 
     struct AnimatorControllerSelection {
@@ -285,7 +289,33 @@ namespace Kite {
                AreEqual(a.GraphPosition, b.GraphPosition) &&
                a.BlendPoints == b.BlendPoints &&
                a.SyncGroupName == b.SyncGroupName &&
-               a.SyncRole == b.SyncRole;
+               a.SyncRole == b.SyncRole &&
+               a.ParentSubMachineId == b.ParentSubMachineId;
+    }
+
+    inline bool operator==(const StateAliasDefinition& a, const StateAliasDefinition& b) {
+        return a.Id == b.Id &&
+               a.Name == b.Name &&
+               a.MemberStateIds == b.MemberStateIds &&
+               a.GlobalAllStates == b.GlobalAllStates &&
+               a.ParentSubMachineId == b.ParentSubMachineId &&
+               AreEqual(a.GraphPosition, b.GraphPosition);
+    }
+
+    inline bool operator==(const ConduitDefinition& a, const ConduitDefinition& b) {
+        return a.Id == b.Id &&
+               a.Name == b.Name &&
+               a.ConditionGroups == b.ConditionGroups &&
+               a.ParentSubMachineId == b.ParentSubMachineId &&
+               AreEqual(a.GraphPosition, b.GraphPosition);
+    }
+
+    inline bool operator==(const SubStateMachineDefinition& a, const SubStateMachineDefinition& b) {
+        return a.Id == b.Id &&
+               a.Name == b.Name &&
+               a.ParentSubMachineId == b.ParentSubMachineId &&
+               a.EntryStateId == b.EntryStateId &&
+               AreEqual(a.GraphPosition, b.GraphPosition);
     }
 
     inline bool operator==(const TransitionDefinition& a, const TransitionDefinition& b) {
@@ -301,6 +331,8 @@ namespace Kite {
                a.IsAnyState == b.IsAnyState &&
                a.CanTransitionToSelf == b.CanTransitionToSelf &&
                a.AllowInterruption == b.AllowInterruption &&
+               a.ScopeSubMachineId == b.ScopeSubMachineId &&
+               a.IsFromExit == b.IsFromExit &&
                a.ConditionGroups == b.ConditionGroups;
     }
 
@@ -390,6 +422,9 @@ namespace Kite {
                a.ImplementsInterfaceName == b.ImplementsInterfaceName &&
                a.Parameters == b.Parameters &&
                a.States == b.States &&
+               a.StateAliases == b.StateAliases &&
+               a.Conduits == b.Conduits &&
+               a.SubStateMachines == b.SubStateMachines &&
                a.Transitions == b.Transitions &&
                a.Masks == b.Masks &&
                a.Layers == b.Layers &&

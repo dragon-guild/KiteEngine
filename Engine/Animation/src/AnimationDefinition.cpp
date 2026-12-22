@@ -431,6 +431,67 @@ namespace Kite {
         return nullptr;
     }
 
+    const StateAliasDefinition* AnimatorControllerDefinition::FindStateAlias(const AnimationId& id) const {
+        for (const auto& a : StateAliases) {
+            if (a.Id == id) return &a;
+        }
+        return nullptr;
+    }
+
+    const ConduitDefinition* AnimatorControllerDefinition::FindConduit(const AnimationId& id) const {
+        for (const auto& c : Conduits) {
+            if (c.Id == id) return &c;
+        }
+        return nullptr;
+    }
+
+    const SubStateMachineDefinition* AnimatorControllerDefinition::FindSubStateMachine(const AnimationId& id) const {
+        for (const auto& sub : SubStateMachines) {
+            if (sub.Id == id) return &sub;
+        }
+        return nullptr;
+    }
+
+    bool StateAliasDefinition::Validate(std::vector<std::string>* outErrors) const {
+        bool valid = true;
+        auto ReportError = [&](const std::string& err) {
+            valid = false;
+            if (outErrors) outErrors->push_back("StateAlias '" + Name + "' (" + Id + "): " + err);
+        };
+        if (Id.empty()) ReportError("StateAlias ID cannot be empty");
+        if (Name.empty()) ReportError("StateAlias Name cannot be empty");
+        if (!IsFinite(GraphPosition)) ReportError("GraphPosition must be finite");
+        return valid;
+    }
+
+    bool ConduitDefinition::Validate(const std::unordered_map<AnimationId, ParameterDefinition>& params,
+                                     std::vector<std::string>* outErrors) const {
+        bool valid = true;
+        auto ReportError = [&](const std::string& err) {
+            valid = false;
+            if (outErrors) outErrors->push_back("Conduit '" + Name + "' (" + Id + "): " + err);
+        };
+        if (Id.empty()) ReportError("Conduit ID cannot be empty");
+        if (Name.empty()) ReportError("Conduit Name cannot be empty");
+        if (!IsFinite(GraphPosition)) ReportError("GraphPosition must be finite");
+        for (const auto& grp : ConditionGroups) {
+            if (!grp.Validate(params, outErrors)) valid = false;
+        }
+        return valid;
+    }
+
+    bool SubStateMachineDefinition::Validate(std::vector<std::string>* outErrors) const {
+        bool valid = true;
+        auto ReportError = [&](const std::string& err) {
+            valid = false;
+            if (outErrors) outErrors->push_back("SubStateMachine '" + Name + "' (" + Id + "): " + err);
+        };
+        if (Id.empty()) ReportError("SubStateMachine ID cannot be empty");
+        if (Name.empty()) ReportError("SubStateMachine Name cannot be empty");
+        if (!IsFinite(GraphPosition)) ReportError("GraphPosition must be finite");
+        return valid;
+    }
+
     bool AnimatorControllerDefinition::Validate(std::vector<std::string>* outErrors) const {
         bool valid = true;
         auto ReportError = [&](const std::string& err) {
@@ -477,12 +538,16 @@ namespace Kite {
 
         // Validate unique state IDs and unique names
         std::unordered_map<AnimationId, StateDefinition> stateMap;
+        std::unordered_map<AnimationId, StateDefinition> endpointMap;
         std::unordered_set<std::string> stateNames;
+        std::unordered_set<AnimationId> allNodeIds;
         for (const auto& state : States) {
             if (stateMap.find(state.Id) != stateMap.end()) {
                 ReportError("Duplicate state ID '" + state.Id + "'");
             } else {
                 stateMap[state.Id] = state;
+                endpointMap[state.Id] = state;
+                allNodeIds.insert(state.Id);
             }
 
             if (stateNames.find(state.Name) != stateNames.end()) {
@@ -496,11 +561,92 @@ namespace Kite {
             }
         }
 
+        // Validate SubStateMachines (unique IDs, no parent cycles)
+        std::unordered_map<AnimationId, const SubStateMachineDefinition*> subMap;
+        for (const auto& sub : SubStateMachines) {
+            if (!sub.Validate(outErrors)) valid = false;
+            if (!allNodeIds.insert(sub.Id).second) {
+                ReportError("Duplicate node ID '" + sub.Id + "' (SubStateMachine collides with existing node)");
+            } else {
+                subMap[sub.Id] = &sub;
+                StateDefinition stub;
+                stub.Id = sub.Id;
+                stub.Name = sub.Name;
+                endpointMap[sub.Id] = stub;
+            }
+        }
+        for (const auto& sub : SubStateMachines) {
+            std::unordered_set<AnimationId> seen;
+            const SubStateMachineDefinition* cur = &sub;
+            while (cur) {
+                if (!seen.insert(cur->Id).second) {
+                    ReportError("SubStateMachine parent hierarchy cycle involving '" + cur->Name + "'");
+                    break;
+                }
+                if (cur->ParentSubMachineId.empty()) break;
+                auto pit = subMap.find(cur->ParentSubMachineId);
+                if (pit == subMap.end()) {
+                    ReportError("SubStateMachine '" + cur->Name + "' references unknown parent '" + cur->ParentSubMachineId + "'");
+                    break;
+                }
+                cur = pit->second;
+            }
+        }
+
+        // Validate StateAliases
+        for (const auto& alias : StateAliases) {
+            if (!alias.Validate(outErrors)) valid = false;
+            if (!allNodeIds.insert(alias.Id).second) {
+                ReportError("Duplicate node ID '" + alias.Id + "' (StateAlias collides with existing node)");
+            } else {
+                StateDefinition stub;
+                stub.Id = alias.Id;
+                stub.Name = alias.Name;
+                endpointMap[alias.Id] = stub;
+            }
+            if (!alias.ParentSubMachineId.empty() && subMap.find(alias.ParentSubMachineId) == subMap.end()) {
+                ReportError("StateAlias '" + alias.Name + "' references unknown parent SubStateMachine '" + alias.ParentSubMachineId + "'");
+            }
+            for (const auto& mid : alias.MemberStateIds) {
+                if (stateMap.find(mid) == stateMap.end() && subMap.find(mid) == subMap.end()) {
+                    ReportError("StateAlias '" + alias.Name + "' references missing member state '" + mid + "'");
+                }
+            }
+        }
+
+        // Validate Conduits
+        for (const auto& conduit : Conduits) {
+            if (!conduit.Validate(paramMap, outErrors)) valid = false;
+            if (!allNodeIds.insert(conduit.Id).second) {
+                ReportError("Duplicate node ID '" + conduit.Id + "' (Conduit collides with existing node)");
+            } else {
+                StateDefinition stub;
+                stub.Id = conduit.Id;
+                stub.Name = conduit.Name;
+                endpointMap[conduit.Id] = stub;
+            }
+            if (!conduit.ParentSubMachineId.empty() && subMap.find(conduit.ParentSubMachineId) == subMap.end()) {
+                ReportError("Conduit '" + conduit.Name + "' references unknown parent SubStateMachine '" + conduit.ParentSubMachineId + "'");
+            }
+        }
+
+        // Validate ParentSubMachineId on regular States & SubStateMachine EntryStateIds
+        for (const auto& state : States) {
+            if (!state.ParentSubMachineId.empty() && subMap.find(state.ParentSubMachineId) == subMap.end()) {
+                ReportError("State '" + state.Name + "' references unknown parent SubStateMachine '" + state.ParentSubMachineId + "'");
+            }
+        }
+        for (const auto& sub : SubStateMachines) {
+            if (!sub.EntryStateId.empty() && endpointMap.find(sub.EntryStateId) == endpointMap.end()) {
+                ReportError("SubStateMachine '" + sub.Name + "' EntryStateId '" + sub.EntryStateId + "' not found");
+            }
+        }
+
         // Validate entry state
         if (!States.empty()) {
             if (EntryStateId.empty()) {
                 ReportError("EntryStateId must be specified when states are defined");
-            } else if (stateMap.find(EntryStateId) == stateMap.end()) {
+            } else if (endpointMap.find(EntryStateId) == endpointMap.end()) {
                 ReportError("EntryStateId '" + EntryStateId + "' not found in controller states");
             }
         }
@@ -513,8 +659,11 @@ namespace Kite {
             } else {
                 transIds.insert(trans.Id);
             }
+            if (!trans.ScopeSubMachineId.empty() && subMap.find(trans.ScopeSubMachineId) == subMap.end()) {
+                ReportError("Transition '" + trans.Id + "' references unknown ScopeSubMachineId '" + trans.ScopeSubMachineId + "'");
+            }
 
-            if (!trans.Validate(stateMap, paramMap, outErrors)) {
+            if (!trans.Validate(endpointMap, paramMap, outErrors)) {
                 valid = false;
             }
         }
@@ -906,6 +1055,7 @@ namespace Kite {
             hashStr(s.BlendParameterY);
             hashStr(s.SyncGroupName);
             hashPod(s.SyncRole);
+            hashStr(s.ParentSubMachineId);
             const size_t bpCount = s.BlendPoints.size();
             hashPod(bpCount);
             for (const auto& bp : s.BlendPoints) {
@@ -928,6 +1078,42 @@ namespace Kite {
             else if (idx == 2) hashPod(std::get<bool>(c.Operand));
         };
 
+        const size_t aliasCount = StateAliases.size();
+        hashPod(aliasCount);
+        for (const auto& a : StateAliases) {
+            hashStr(a.Id);
+            hashStr(a.Name);
+            hashPod(a.GlobalAllStates);
+            hashStr(a.ParentSubMachineId);
+            const size_t mc = a.MemberStateIds.size();
+            hashPod(mc);
+            for (const auto& mid : a.MemberStateIds) hashStr(mid);
+        }
+
+        const size_t conduitCount = Conduits.size();
+        hashPod(conduitCount);
+        for (const auto& c : Conduits) {
+            hashStr(c.Id);
+            hashStr(c.Name);
+            hashStr(c.ParentSubMachineId);
+            const size_t gCount = c.ConditionGroups.size();
+            hashPod(gCount);
+            for (const auto& g : c.ConditionGroups) {
+                const size_t gcCount = g.Conditions.size();
+                hashPod(gcCount);
+                for (const auto& cond : g.Conditions) hashCondition(cond);
+            }
+        }
+
+        const size_t subCount = SubStateMachines.size();
+        hashPod(subCount);
+        for (const auto& sub : SubStateMachines) {
+            hashStr(sub.Id);
+            hashStr(sub.Name);
+            hashStr(sub.ParentSubMachineId);
+            hashStr(sub.EntryStateId);
+        }
+
         const size_t transCount = Transitions.size();
         hashPod(transCount);
         for (const auto& t : Transitions) {
@@ -942,6 +1128,8 @@ namespace Kite {
             hashPod(t.IsAnyState);
             hashPod(t.CanTransitionToSelf);
             hashPod(t.AllowInterruption);
+            hashStr(t.ScopeSubMachineId);
+            hashPod(t.IsFromExit);
             const size_t cCount = t.AllConditions.size();
             hashPod(cCount);
             for (const auto& c : t.AllConditions) hashCondition(c);

@@ -1,4 +1,5 @@
 #include "CompiledControllerProgramInternal.hpp"
+#include "ControllerHierarchyFlattener.hpp"
 #include <Kite/MemoryTelemetry.hpp>
 #include <algorithm>
 #include <cctype>
@@ -976,6 +977,13 @@ namespace {
             prog->Parameters.push_back(std::move(cp));
         }
 
+        // Flatten M59 SubStateMachines, StateAliases, and Conduits before compiling flat PoseVM tables.
+        FlattenedControllerGraph flatGraph;
+        std::string flatError;
+        if (!FlattenControllerHierarchy(definition, flatGraph, &flatError)) {
+            return fail(flatError.empty() ? "Failed flattening controller hierarchy" : flatError);
+        }
+
         // Compile states & blend nodes.
         for (const auto& s : definition.States) {
             CompiledState cs;
@@ -988,6 +996,9 @@ namespace {
             cs.GraphPosition = s.GraphPosition;
             cs.SyncGroupName = s.SyncGroupName;
             cs.SyncRole = s.SyncRole;
+            if (auto hpIt = flatGraph.StateHierarchyPaths.find(s.Id); hpIt != flatGraph.StateHierarchyPaths.end()) {
+                cs.HierarchyPath = hpIt->second;
+            }
             if (!s.BlendParameterX.empty()) cs.BlendParamXIndex = prog->FindParameterIndex(s.BlendParameterX);
             if (!s.BlendParameterY.empty()) cs.BlendParamYIndex = prog->FindParameterIndex(s.BlendParameterY);
 
@@ -1077,8 +1088,8 @@ namespace {
         // Bind channel maps pointer vector once Clips vector has stopped reallocating? Wait: Clips can still grow for Layers/Actions!
         // Populate PointChannelMaps AFTER compiling Layers and Actions so Clips pointers never invalidate.
 
-        if (!definition.EntryStateId.empty()) {
-            prog->EntryStateIndex = prog->FindStateIndex(definition.EntryStateId);
+        if (!flatGraph.ResolvedEntryStateId.empty()) {
+            prog->EntryStateIndex = prog->FindStateIndex(flatGraph.ResolvedEntryStateId);
             if (prog->EntryStateIndex < 0) return fail("Entry state not found in controller");
         } else if (!prog->States.empty()) {
             prog->EntryStateIndex = 0;
@@ -1102,9 +1113,13 @@ namespace {
             return true;
         };
 
-        for (const auto& t : definition.Transitions) {
+        for (const auto& ft : flatGraph.Transitions) {
+            const auto& t = ft.Transition;
             CompiledTransition ct;
             ct.Id = t.Id;
+            ct.SourceTransitionId = ft.SourceTransitionId;
+            ct.SourceAliasId = ft.SourceAliasId;
+            ct.SourceConduitIds = ft.SourceConduitIds;
             ct.IsAnyState = t.IsAnyState;
             ct.CanTransitionToSelf = t.CanTransitionToSelf;
             ct.AllowInterruption = t.AllowInterruption;
