@@ -1,4 +1,5 @@
 #include "CompiledControllerProgramInternal.hpp"
+#include <Kite/DistanceMatching.hpp>
 #include <Kite/MemoryTelemetry.hpp>
 #include <algorithm>
 #include <cmath>
@@ -188,9 +189,11 @@ namespace {
         }
 
         const auto& s = m_Program->States[static_cast<size_t>(stateIndex)];
-        auto getSmoothed = [&](int32_t idx) -> float {
+        const bool useRawBlend = (s.DistanceMatchingMode != DistanceMatchMode::None && !s.Loop);
+        auto getBlendParam = [&](int32_t idx) -> float {
             if (idx < 0) return 0.0f;
-            return m_SmoothedFloatValues[m_Program->Parameters[static_cast<size_t>(idx)].TypedSlotIndex];
+            const uint32_t slot = m_Program->Parameters[static_cast<size_t>(idx)].TypedSlotIndex;
+            return useRawBlend ? m_FloatValues[slot] : m_SmoothedFloatValues[slot];
         };
 
         if (s.NodeType == AnimationNodeType::Clip && s.ClipIndex >= 0) {
@@ -228,9 +231,9 @@ namespace {
             std::array<BlendSampleWeight, BlendSpace2D::MaxActiveSamples> weights{};
             size_t count = 0;
             if (s.NodeType == AnimationNodeType::BlendSpace1D) {
-                count = s.Blend1D->EvaluateWeights(getSmoothed(s.BlendParamXIndex), weights.data(), 2);
+                count = s.Blend1D->EvaluateWeights(getBlendParam(s.BlendParamXIndex), weights.data(), 2);
             } else {
-                count = s.Blend2D->EvaluateWeights(glm::vec2(getSmoothed(s.BlendParamXIndex), getSmoothed(s.BlendParamYIndex)),
+                count = s.Blend2D->EvaluateWeights(glm::vec2(getBlendParam(s.BlendParamXIndex), getBlendParam(s.BlendParamYIndex)),
                                                    weights.data(), BlendSpace2D::MaxActiveSamples);
             }
             if (count == 0) {
@@ -255,10 +258,46 @@ namespace {
             }
 
             float blendedDur = 1.0f;
+            size_t leaderIdx = 0u;
             const double sampleArg = s.Loop ? normalizedPhase : elapsedTime;
             SyncGroupRuntime::ComputeAlignedSampleTimes(
                 std::span<const SyncGroupSampleInput>(syncInputs.data(), count),
-                sampleArg, s.Loop, s.Loop, std::span<float>(times.data(), count), blendedDur);
+                sampleArg, s.Loop, s.Loop, std::span<float>(times.data(), count), blendedDur, &leaderIdx);
+
+            if (s.DistanceMatchingMode != DistanceMatchMode::None && !s.Loop && leaderIdx < count) {
+                const uint32_t leaderPtIdx = weights[leaderIdx].PointIndex;
+                const AnimationFloatCurve* leaderCurve = (leaderPtIdx < s.PointDistanceCurves.size())
+                    ? s.PointDistanceCurves[leaderPtIdx] : nullptr;
+                const float leaderZero = (leaderPtIdx < s.PointDistanceZeroTimes.size())
+                    ? s.PointDistanceZeroTimes[leaderPtIdx] : 0.0f;
+                const AnimationClip* leaderClip = syncInputs[leaderIdx].Clip;
+                if (leaderCurve && leaderClip) {
+                    const float leaderDur = std::max(0.0f, leaderClip->GetDuration());
+                    const double leaderT = std::clamp(elapsedTime, 0.0, static_cast<double>(leaderDur));
+                    times[leaderIdx] = static_cast<float>(leaderT);
+                    const float leaderDist = leaderCurve->Evaluate(static_cast<float>(leaderT));
+                    for (size_t i = 0; i < count; ++i) {
+                        if (i == leaderIdx) continue;
+                        const uint32_t ptIdx = weights[i].PointIndex;
+                        const AnimationFloatCurve* ptCurve = (ptIdx < s.PointDistanceCurves.size())
+                            ? s.PointDistanceCurves[ptIdx] : nullptr;
+                        if (!ptCurve) continue;
+                        const float ptZero = (ptIdx < s.PointDistanceZeroTimes.size())
+                            ? s.PointDistanceZeroTimes[ptIdx] : 0.0f;
+                        const float ptDur = syncInputs[i].Clip ? std::max(0.0f, syncInputs[i].Clip->GetDuration()) : 0.0f;
+                        if (s.DistanceMatchingMode == DistanceMatchMode::ToTarget) {
+                            if (leaderT < static_cast<double>(leaderZero)) {
+                                times[i] = DistanceMatching::FindTimeForDistance(*ptCurve, leaderDist);
+                            } else {
+                                const double settle = leaderT - static_cast<double>(leaderZero);
+                                times[i] = std::clamp(static_cast<float>(static_cast<double>(ptZero) + settle), 0.0f, ptDur);
+                            }
+                        } else {
+                            times[i] = DistanceMatching::FindTimeForDistance(*ptCurve, leaderDist);
+                        }
+                    }
+                }
+            }
 
             if (count == 1) {
                 ChannelKeyCursor* chCur = (cursors && !cursors->ChannelCursors[0].empty()) ? cursors->ChannelCursors[0].data() : nullptr;
@@ -812,6 +851,63 @@ namespace {
         }
     }
 
+    void AnimatorInstanceState::AdvanceStateClock(int32_t stateIndex, float stepDt,
+                                                  double& ioTime, double& ioPhase, double& outAdvance) const {
+        outAdvance = 0.0;
+        if (!m_Program || stateIndex < 0 || static_cast<size_t>(stateIndex) >= m_Program->States.size()) {
+            return;
+        }
+        const auto& st = m_Program->States[static_cast<size_t>(stateIndex)];
+        const double effDur = std::max(1e-5, static_cast<double>(GetStateEffectiveDuration(stateIndex, true)));
+        const double baseAdvance = static_cast<double>(stepDt) * static_cast<double>(std::max(0.0f, st.SpeedMultiplier));
+
+        if (st.DistanceMatchingMode == DistanceMatchMode::ToTarget) {
+            const float distVal = GetRawFloat(st.DistanceMatchParamIndex, 0.0f);
+            const AnimationFloatCurve* curve = GetStateDominantDistanceCurve(stateIndex, true);
+            if (curve != nullptr && distVal > 1e-4f) {
+                const double matchedT = std::clamp(
+                    static_cast<double>(DistanceMatching::FindTimeForDistance(*curve, -distVal)), 0.0, effDur);
+                const double nextT = std::max(ioTime, matchedT);
+                outAdvance = nextT - ioTime;
+                ioTime = nextT;
+                ioPhase = std::clamp(ioTime / effDur, 0.0, 1.0);
+                return;
+            }
+            outAdvance = baseAdvance;
+            ioTime += outAdvance;
+            ioPhase = st.Loop ? (ioPhase + outAdvance / effDur) : std::clamp(ioTime / effDur, 0.0, 1.0);
+            return;
+        }
+
+        if (st.DistanceMatchingMode == DistanceMatchMode::AdvanceByDistance) {
+            const float deltaDist = GetRawFloat(st.DistanceMatchParamIndex, 0.0f);
+            const AnimationFloatCurve* curve = GetStateDominantDistanceCurve(stateIndex, true);
+            if (curve != nullptr && !curve->Keys.empty() && deltaDist > 1e-5f) {
+                const float curDist = curve->Evaluate(static_cast<float>(ioTime));
+                const float curveMax = curve->Keys.back().Value;
+                if (curDist < curveMax - 1e-4f) {
+                    const double targetT = static_cast<double>(DistanceMatching::FindTimeForDistance(*curve, curDist + deltaDist));
+                    const double minAdv = static_cast<double>(st.DistanceMatchMinPlayRate) * static_cast<double>(stepDt);
+                    const double maxAdv = static_cast<double>(st.DistanceMatchMaxPlayRate) * static_cast<double>(stepDt);
+                    outAdvance = std::clamp(std::max(0.0, targetT - ioTime), minAdv, maxAdv);
+                } else {
+                    outAdvance = baseAdvance;
+                }
+                ioTime += outAdvance;
+                ioPhase = st.Loop ? (ioPhase + outAdvance / effDur) : std::clamp(ioTime / effDur, 0.0, 1.0);
+                return;
+            }
+            outAdvance = baseAdvance;
+            ioTime += outAdvance;
+            ioPhase = st.Loop ? (ioPhase + outAdvance / effDur) : std::clamp(ioTime / effDur, 0.0, 1.0);
+            return;
+        }
+
+        outAdvance = baseAdvance;
+        ioTime += outAdvance;
+        ioPhase += outAdvance / effDur;
+    }
+
     void AnimatorInstanceState::UpdateAndPrune(float fixedDt, PoseEvalScratch& scratch, uint8_t currentLOD) {
         if (!m_Program || !m_Program->Rig) return;
         if (!std::isfinite(fixedDt) || fixedDt < 0.0f) return;
@@ -909,11 +1005,9 @@ namespace {
                 if (remainingDt <= 1e-6f) break;
 
                 const auto& curState = m_Program->States[static_cast<size_t>(m_CurrentStateIndex)];
-                const float curSpeed = std::max(0.0f, curState.SpeedMultiplier);
 
                 if (m_IsTransitioning && m_TargetStateIndex >= 0) {
                     const auto& targetState = m_Program->States[static_cast<size_t>(m_TargetStateIndex)];
-                    const float targetSpeed = std::max(0.0f, targetState.SpeedMultiplier);
                     const float timeToFadeEnd = std::max(0.0f, m_TransitionDuration - m_TransitionElapsed);
                     const float stepDt = std::min(remainingDt, timeToFadeEnd);
                     const float offset = 1.0f - (remainingDt / fixedDt);
@@ -921,8 +1015,12 @@ namespace {
                         ? std::clamp((m_TransitionElapsed + 0.5f * stepDt) / m_TransitionDuration, 0.0f, 1.0f)
                         : 1.0f;
 
-                    const double srcAdvance = static_cast<double>(stepDt) * static_cast<double>(curSpeed);
-                    const double dstAdvance = static_cast<double>(stepDt) * static_cast<double>(targetSpeed);
+                    const double prevSrcTime = m_CurrentTime;
+                    const double prevDstTime = m_TargetTime;
+                    double srcAdvance = 0.0;
+                    double dstAdvance = 0.0;
+                    AdvanceStateClock(m_CurrentStateIndex, stepDt, m_CurrentTime, m_CurrentPhase, srcAdvance);
+                    AdvanceStateClock(m_TargetStateIndex, stepDt, m_TargetTime, m_TargetPhase, dstAdvance);
                     const double srcDur = std::max(1e-5f, GetStateEffectiveDuration(m_CurrentStateIndex, true));
                     const double dstDur = std::max(1e-5f, GetStateEffectiveDuration(m_TargetStateIndex, true));
 
@@ -930,22 +1028,17 @@ namespace {
                     const int32_t srcClipIdx = GetStateDominantClipIndex(m_CurrentStateIndex, true);
                     const int32_t dstClipIdx = GetStateDominantClipIndex(m_TargetStateIndex, true);
                     if (alphaMid < 0.5f) {
-                        EmitClipEventsForSpan(srcClipIdx, m_CurrentTime, srcAdvance, curState.Loop,
+                        EmitClipEventsForSpan(srcClipIdx, prevSrcTime, srcAdvance, curState.Loop,
                                               m_BaseEmitZeroPending, m_BasePlaybackId, 0u, offset, false);
                     } else {
-                        EmitClipEventsForSpan(dstClipIdx, m_TargetTime, dstAdvance, targetState.Loop,
+                        EmitClipEventsForSpan(dstClipIdx, prevDstTime, dstAdvance, targetState.Loop,
                                               m_TargetEmitZeroPending, m_TargetPlaybackId, 0u, offset, false);
                     }
                     m_BaseEmitZeroPending = false;
                     m_TargetEmitZeroPending = false;
 
-                    AccumulateRootMotion(srcClipIdx, m_CurrentTime, srcAdvance, curState.Loop, 1.0f - alphaMid);
-                    AccumulateRootMotion(dstClipIdx, m_TargetTime, dstAdvance, targetState.Loop, alphaMid);
-
-                    m_CurrentTime += srcAdvance;
-                    m_CurrentPhase += srcAdvance / srcDur;
-                    m_TargetTime += dstAdvance;
-                    m_TargetPhase += dstAdvance / dstDur;
+                    AccumulateRootMotion(srcClipIdx, prevSrcTime, srcAdvance, curState.Loop, 1.0f - alphaMid);
+                    AccumulateRootMotion(dstClipIdx, prevDstTime, dstAdvance, targetState.Loop, alphaMid);
 
                     // Keep states belonging to the same SyncGroup marker-aligned throughout crossfade.
                     if (!curState.SyncGroupName.empty() && curState.SyncGroupName == targetState.SyncGroupName &&
@@ -995,17 +1088,16 @@ namespace {
                 } else {
                     const float stepDt = FindNextExitGateDt(remainingDt);
                     const float offset = 1.0f - (remainingDt / fixedDt);
-                    const double advance = static_cast<double>(stepDt) * static_cast<double>(curSpeed);
-                    const double curDur = std::max(1e-5f, GetStateEffectiveDuration(m_CurrentStateIndex, true));
+                    const double prevTime = m_CurrentTime;
+                    double advance = 0.0;
+                    AdvanceStateClock(m_CurrentStateIndex, stepDt, m_CurrentTime, m_CurrentPhase, advance);
                     const int32_t clipIdx = GetStateDominantClipIndex(m_CurrentStateIndex, true);
 
-                    EmitClipEventsForSpan(clipIdx, m_CurrentTime, advance, curState.Loop,
+                    EmitClipEventsForSpan(clipIdx, prevTime, advance, curState.Loop,
                                           m_BaseEmitZeroPending, m_BasePlaybackId, 0u, offset, false);
                     m_BaseEmitZeroPending = false;
-                    AccumulateRootMotion(clipIdx, m_CurrentTime, advance, curState.Loop, 1.0f);
+                    AccumulateRootMotion(clipIdx, prevTime, advance, curState.Loop, 1.0f);
 
-                    m_CurrentTime += advance;
-                    m_CurrentPhase += advance / curDur;
                     if (m_Inertializer.Active) {
                         m_Inertializer.Elapsed += stepDt;
                         if (m_Inertializer.Elapsed >= m_Inertializer.Duration) {
@@ -1087,6 +1179,9 @@ namespace {
         BuildActiveOpMask(scratch, currentLOD);
         m_LastActiveOpCount = scratch.LastActiveOpCount;
         m_LastPrunedOpCount = scratch.LastPrunedOpCount;
+        m_PrevFloatValues = m_FloatValues;
+        m_PrevSmoothedFloatValues = m_SmoothedFloatValues;
+        m_HasPrevFloatSnapshot = true;
     }
 
     void AnimatorInstanceState::EvaluateCurrentPose() {

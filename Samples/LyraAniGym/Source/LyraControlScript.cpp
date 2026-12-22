@@ -1,6 +1,7 @@
 #include "LyraControlScript.hpp"
 
 #include <Kite/Components.hpp>
+#include <Kite/DistanceMatching.hpp>
 #include <Kite/ScriptComponents.hpp>
 #include <Kite/AnimationComponents.hpp>
 #include <Kite/Input.hpp>
@@ -36,6 +37,9 @@ void LyraControlScript::OnCreate() {
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
     m_LastBlendParam = glm::vec2(0.0f, 0.0f);
     m_StopBlendParam = glm::vec2(0.0f, WalkSpeed);
+    m_PrevPosition = glm::vec3(0.0f);
+    m_HasPrevPosition = false;
+    m_WasMoving = false;
 
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
@@ -57,6 +61,9 @@ void LyraControlScript::OnCreate() {
         anim.SetFloat("StrafeSpeed", 0.0f);
         anim.SetFloat("StopStrafeSpeed", 0.0f);
         anim.SetFloat("StopForwardSpeed", WalkSpeed);
+        anim.SetFloat("StopDistance", 0.0f);
+        anim.SetFloat("PivotDistance", 0.0f);
+        anim.SetFloat("MoveDistanceDelta", 0.0f);
         anim.SetBool("IsMoving", false);
         anim.SetBool("IsPivoting", false);
         anim.SetBool("IsCrouching", false);
@@ -300,13 +307,48 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
             m_LastBlendParam = blendParam;
             m_StopBlendParam = blendParam;
         } else {
-            blendParam = glm::vec2(0.0f, 0.0f);
+            blendParam = activeCrouch ? glm::vec2(0.0f, 0.0f) : m_StopBlendParam;
+        }
+
+        float moveDistDelta = 0.0f;
+        if (m_HasPrevPosition && isMoving) {
+            const float dx = tc.Translation.x - m_PrevPosition.x;
+            const float dz = tc.Translation.z - m_PrevPosition.z;
+            const float d = std::hypot(dx, dz);
+            moveDistDelta = (d <= 2.0f) ? d : 0.0f;
+        }
+        if (!m_WasMoving && isMoving && ccc.IsGrounded) {
+            const float vNext = std::min(targetSpeed, horizSpeed + ccc.Settings.GroundAcceleration * dt);
+            const float predictedDist = 0.5f * (horizSpeed + vNext) * dt;
+            moveDistDelta = std::max(moveDistDelta, predictedDist);
+        }
+        m_PrevPosition = tc.Translation;
+        m_HasPrevPosition = true;
+        m_WasMoving = isMoving;
+
+        float stopDist = 0.0f;
+        if (!isMoving && ccc.IsGrounded) {
+            const float vPost = std::max(0.0f, horizSpeed - ccc.Settings.GroundDeceleration * dt);
+            stopDist = Kite::DistanceMatching::ComputeStoppingDistance(vPost, ccc.Settings.GroundDeceleration);
+        }
+
+        float pivotDist = 0.0f;
+        if (isMoving && ccc.IsGrounded && horizSpeed > 0.1f && wishLen > 0.05f) {
+            const glm::vec3 wishDir = wishWorld / wishLen;
+            const float vAgainst = -glm::dot(horizVel, wishDir);
+            if (vAgainst > 0.05f) {
+                const float vAfter = std::max(0.0f, vAgainst - ccc.Settings.GroundAcceleration * dt);
+                pivotDist = Kite::DistanceMatching::ComputeStoppingDistance(vAfter, ccc.Settings.GroundAcceleration);
+            }
         }
 
         anim.SetFloat("StrafeSpeed", blendParam.x);
         anim.SetFloat("ForwardSpeed", blendParam.y);
         anim.SetFloat("StopStrafeSpeed", m_StopBlendParam.x);
         anim.SetFloat("StopForwardSpeed", m_StopBlendParam.y);
+        anim.SetFloat("StopDistance", stopDist);
+        anim.SetFloat("PivotDistance", pivotDist);
+        anim.SetFloat("MoveDistanceDelta", moveDistDelta);
         anim.SetFloat("Speed", horizSpeed);
         anim.SetBool("IsMoving", isMoving);
         anim.SetBool("IsPivoting", m_PivotTimer > 0.0f);

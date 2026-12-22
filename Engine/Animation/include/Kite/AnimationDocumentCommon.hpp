@@ -290,6 +290,11 @@ namespace Kite {
                a.BlendPoints == b.BlendPoints &&
                a.SyncGroupName == b.SyncGroupName &&
                a.SyncRole == b.SyncRole &&
+               a.DistanceMatchingMode == b.DistanceMatchingMode &&
+               a.DistanceMatchParameter == b.DistanceMatchParameter &&
+               a.DistanceMatchCurveName == b.DistanceMatchCurveName &&
+               AreEqual(a.DistanceMatchMinPlayRate, b.DistanceMatchMinPlayRate) &&
+               AreEqual(a.DistanceMatchMaxPlayRate, b.DistanceMatchMaxPlayRate) &&
                a.ParentSubMachineId == b.ParentSubMachineId;
     }
 
@@ -531,7 +536,7 @@ namespace Kite {
         }
         bytes += def.States.capacity() * sizeof(StateDefinition);
         for (const auto& s : def.States) {
-            bytes += s.Id.capacity() + s.Name.capacity() + s.MotionAssetRef.capacity() + s.BlendParameterX.capacity() + s.BlendParameterY.capacity() + s.SyncGroupName.capacity();
+            bytes += s.Id.capacity() + s.Name.capacity() + s.MotionAssetRef.capacity() + s.BlendParameterX.capacity() + s.BlendParameterY.capacity() + s.SyncGroupName.capacity() + s.DistanceMatchParameter.capacity() + s.DistanceMatchCurveName.capacity();
             bytes += s.BlendPoints.capacity() * sizeof(BlendClipDefinition);
             for (const auto& bp : s.BlendPoints) {
                 bytes += bp.ClipRef.capacity() + bp.Id.capacity();

@@ -296,6 +296,27 @@ namespace Kite {
             }
         }
 
+        if (static_cast<uint32_t>(DistanceMatchingMode) > static_cast<uint32_t>(DistanceMatchMode::AdvanceByDistance)) {
+            ReportError("Unknown DistanceMatchMode");
+        }
+        if (!IsFinite(DistanceMatchMinPlayRate) || DistanceMatchMinPlayRate < 0.0f) {
+            ReportError("DistanceMatchMinPlayRate must be finite and non-negative");
+        }
+        if (!IsFinite(DistanceMatchMaxPlayRate) || DistanceMatchMaxPlayRate <= 0.0f) {
+            ReportError("DistanceMatchMaxPlayRate must be finite and greater than zero");
+        }
+        if (DistanceMatchMinPlayRate > DistanceMatchMaxPlayRate) {
+            ReportError("DistanceMatchMinPlayRate cannot exceed DistanceMatchMaxPlayRate");
+        }
+        if (DistanceMatchingMode != DistanceMatchMode::None) {
+            if (DistanceMatchParameter.empty()) {
+                ReportError("DistanceMatchParameter cannot be empty when DistanceMatchingMode is enabled");
+            }
+            if (DistanceMatchCurveName.empty()) {
+                ReportError("DistanceMatchCurveName cannot be empty when DistanceMatchingMode is enabled");
+            }
+        }
+
         return valid;
     }
 
@@ -558,6 +579,15 @@ namespace Kite {
 
             if (!state.Validate(outErrors)) {
                 valid = false;
+            }
+            if (state.DistanceMatchingMode != DistanceMatchMode::None && !state.DistanceMatchParameter.empty()) {
+                const ParameterDefinition* dmParam = FindParameter(state.DistanceMatchParameter);
+                if (!dmParam) dmParam = FindParameterByName(state.DistanceMatchParameter);
+                if (!dmParam) {
+                    ReportError("State '" + state.Name + "' DistanceMatchParameter '" + state.DistanceMatchParameter + "' not found in controller");
+                } else if (dmParam->Type != AnimatorParameterType::Float) {
+                    ReportError("State '" + state.Name + "' DistanceMatchParameter '" + state.DistanceMatchParameter + "' must be Float");
+                }
             }
         }
 
@@ -1055,6 +1085,13 @@ namespace Kite {
             hashStr(s.BlendParameterY);
             hashStr(s.SyncGroupName);
             hashPod(s.SyncRole);
+            if (s.DistanceMatchingMode != DistanceMatchMode::None) {
+                hashPod(s.DistanceMatchingMode);
+                hashStr(s.DistanceMatchParameter);
+                hashStr(s.DistanceMatchCurveName);
+                hashDouble(s.DistanceMatchMinPlayRate);
+                hashDouble(s.DistanceMatchMaxPlayRate);
+            }
             hashStr(s.ParentSubMachineId);
             const size_t bpCount = s.BlendPoints.size();
             hashPod(bpCount);

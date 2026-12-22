@@ -122,6 +122,15 @@ namespace Kite {
         std::vector<const std::vector<int>*> PointChannelMaps;
         std::string SyncGroupName;
         SyncGroupRole SyncRole = SyncGroupRole::AutoHighestWeight;
+        DistanceMatchMode DistanceMatchingMode = DistanceMatchMode::None;
+        int32_t DistanceMatchParamIndex = -1;
+        std::string DistanceMatchCurveName = "Distance";
+        float DistanceMatchMinPlayRate = 0.25f;
+        float DistanceMatchMaxPlayRate = 3.0f;
+        const AnimationFloatCurve* ClipDistanceCurve = nullptr;
+        float ClipDistanceZeroTime = 0.0f;
+        std::vector<const AnimationFloatCurve*> PointDistanceCurves;
+        std::vector<float> PointDistanceZeroTimes;
         std::string HierarchyPath;
 
         std::shared_ptr<const PoseSearchDatabase> PoseDatabase;
@@ -486,6 +495,7 @@ namespace Kite {
         KITE_API void SetFloat(const std::string& nameOrId, float value);
         KITE_API float GetFloat(const std::string& nameOrId, float defaultVal = 0.0f) const;
         KITE_API float GetSmoothedFloat(int32_t paramIndex, float defaultVal = 0.0f) const;
+        KITE_API float GetRawFloat(int32_t paramIndex, float defaultVal = 0.0f) const;
         KITE_API void SetInt(const std::string& nameOrId, int32_t value);
         KITE_API int32_t GetInt(const std::string& nameOrId, int32_t defaultVal = 0) const;
         KITE_API void SetBool(const std::string& nameOrId, bool value);
@@ -694,6 +704,9 @@ namespace Kite {
 
         KITE_API float GetStateEffectiveDuration(int32_t stateIndex, bool useSmoothed = true) const;
         KITE_API int32_t GetStateDominantClipIndex(int32_t stateIndex, bool useSmoothed = true) const;
+        KITE_API const AnimationFloatCurve* GetStateDominantDistanceCurve(int32_t stateIndex, bool useSmoothed, float* outZeroTime = nullptr) const;
+        KITE_API void ComputeStateEntryTimeAndPhase(int32_t dstStateIndex, int32_t srcStateIndex, double srcTime, double& outTime, double& outPhase) const;
+        KITE_API void AdvanceStateClock(int32_t stateIndex, float stepDt, double& ioTime, double& ioPhase, double& outAdvance) const;
         KITE_API bool EvaluateCondition(const CompiledCondition& cond) const;
         KITE_API bool EvaluateTransition(int32_t transitionIndex, int32_t& outWinningGroup) const;
         KITE_API bool CheckAndStartTransition(bool allowInterruption, PoseEvalScratch& scratch);
@@ -741,6 +754,9 @@ namespace Kite {
 
         std::vector<float> m_FloatValues;
         std::vector<float> m_SmoothedFloatValues;
+        std::vector<float> m_PrevFloatValues;
+        std::vector<float> m_PrevSmoothedFloatValues;
+        bool m_HasPrevFloatSnapshot = false;
         std::vector<int32_t> m_IntValues;
         std::vector<uint8_t> m_BoolValues;
         std::vector<uint8_t> m_TriggerFlags;

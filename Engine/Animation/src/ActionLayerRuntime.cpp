@@ -14,6 +14,9 @@ namespace Kite {
 
         m_FloatValues.clear();
         m_SmoothedFloatValues.clear();
+        m_PrevFloatValues.clear();
+        m_PrevSmoothedFloatValues.clear();
+        m_HasPrevFloatSnapshot = false;
         m_IntValues.clear();
         m_BoolValues.clear();
         m_TriggerFlags.clear();
@@ -42,6 +45,9 @@ namespace Kite {
 
         m_FloatValues.assign(m_Program->FloatCount, 0.0f);
         m_SmoothedFloatValues.assign(m_Program->FloatCount, 0.0f);
+        m_PrevFloatValues.assign(m_Program->FloatCount, 0.0f);
+        m_PrevSmoothedFloatValues.assign(m_Program->FloatCount, 0.0f);
+        m_HasPrevFloatSnapshot = false;
         m_IntValues.assign(m_Program->IntCount, 0);
         m_BoolValues.assign(m_Program->BoolCount, 0);
         m_TriggerFlags.assign(m_Program->TriggerCount, 0);
@@ -164,6 +170,9 @@ namespace Kite {
         // Reset clears transient playback state (clocks, triggers, transitions, actions, queues)
         // while preserving authored/scene parameter values and snapping smoothed floats to match.
         m_SmoothedFloatValues = m_FloatValues;
+        m_PrevFloatValues = m_FloatValues;
+        m_PrevSmoothedFloatValues = m_SmoothedFloatValues;
+        m_HasPrevFloatSnapshot = false;
         std::fill(m_TriggerFlags.begin(), m_TriggerFlags.end(), uint8_t(0));
 
         m_CurrentStateIndex = m_Program->EntryStateIndex;
@@ -262,6 +271,9 @@ namespace Kite {
         // Share compiled program; copy only runtime values & cursors (never pending triggers/events).
         copy.m_FloatValues = m_FloatValues;
         copy.m_SmoothedFloatValues = m_SmoothedFloatValues;
+        copy.m_PrevFloatValues = m_PrevFloatValues;
+        copy.m_PrevSmoothedFloatValues = m_PrevSmoothedFloatValues;
+        copy.m_HasPrevFloatSnapshot = m_HasPrevFloatSnapshot;
         copy.m_IntValues = m_IntValues;
         copy.m_BoolValues = m_BoolValues;
         std::fill(copy.m_TriggerFlags.begin(), copy.m_TriggerFlags.end(), uint8_t(0));
@@ -326,6 +338,15 @@ namespace Kite {
         const auto& param = m_Program->Parameters[static_cast<size_t>(paramIndex)];
         if (param.Type != AnimatorParameterType::Float) return defaultVal;
         return m_SmoothedFloatValues[param.TypedSlotIndex];
+    }
+
+    float AnimatorInstanceState::GetRawFloat(int32_t paramIndex, float defaultVal) const {
+        if (!m_Program || paramIndex < 0 || static_cast<size_t>(paramIndex) >= m_Program->Parameters.size()) {
+            return defaultVal;
+        }
+        const auto& param = m_Program->Parameters[static_cast<size_t>(paramIndex)];
+        if (param.Type != AnimatorParameterType::Float) return defaultVal;
+        return m_FloatValues[param.TypedSlotIndex];
     }
 
     void AnimatorInstanceState::SetInt(const std::string& nameOrId, int32_t value) {
@@ -412,9 +433,12 @@ namespace Kite {
         if (targetIdx < 0) return false;
 
         if (transitionDuration <= 0.0f || m_CurrentStateIndex < 0) {
+            double entryTime = 0.0;
+            double entryPhase = 0.0;
+            ComputeStateEntryTimeAndPhase(targetIdx, m_CurrentStateIndex, m_CurrentTime, entryTime, entryPhase);
             m_CurrentStateIndex = targetIdx;
-            m_CurrentPhase = 0.0;
-            m_CurrentTime = 0.0;
+            m_CurrentPhase = entryPhase;
+            m_CurrentTime = entryTime;
             m_BasePlaybackId = ++m_NextPlaybackId;
             m_BaseEmitZeroPending = true;
             m_IsTransitioning = false;
@@ -428,10 +452,13 @@ namespace Kite {
             m_Inertializer.Elapsed = 0.0f;
             m_ActiveTransitionPriority = -2147483647;
         } else {
+            double entryTime = 0.0;
+            double entryPhase = 0.0;
+            ComputeStateEntryTimeAndPhase(targetIdx, m_CurrentStateIndex, m_CurrentTime, entryTime, entryPhase);
             m_IsTransitioning = true;
             m_TargetStateIndex = targetIdx;
-            m_TargetPhase = 0.0;
-            m_TargetTime = 0.0;
+            m_TargetPhase = entryPhase;
+            m_TargetTime = entryTime;
             m_TargetPlaybackId = ++m_NextPlaybackId;
             m_TargetEmitZeroPending = true;
             m_TransitionDuration = transitionDuration;
@@ -654,9 +681,23 @@ namespace Kite {
             return std::max(0.0f, m_Program->Clips[static_cast<size_t>(s.ClipIndex)].Clip->GetDuration());
         }
         if (s.NodeType == AnimationNodeType::BlendSpace1D && s.Blend1D) {
+            if (s.DistanceMatchingMode != DistanceMatchMode::None && !s.Loop) {
+                const int32_t domClipIdx = GetStateDominantClipIndex(stateIndex, useSmoothed);
+                if (domClipIdx >= 0 && static_cast<size_t>(domClipIdx) < m_Program->Clips.size() &&
+                    m_Program->Clips[static_cast<size_t>(domClipIdx)].Clip) {
+                    return std::max(0.0f, m_Program->Clips[static_cast<size_t>(domClipIdx)].Clip->GetDuration());
+                }
+            }
             return std::max(0.0f, s.Blend1D->GetBlendedDuration(getFloat(s.BlendParamXIndex)));
         }
         if (s.NodeType == AnimationNodeType::BlendSpace2D && s.Blend2D) {
+            if (s.DistanceMatchingMode != DistanceMatchMode::None && !s.Loop) {
+                const int32_t domClipIdx = GetStateDominantClipIndex(stateIndex, useSmoothed);
+                if (domClipIdx >= 0 && static_cast<size_t>(domClipIdx) < m_Program->Clips.size() &&
+                    m_Program->Clips[static_cast<size_t>(domClipIdx)].Clip) {
+                    return std::max(0.0f, m_Program->Clips[static_cast<size_t>(domClipIdx)].Clip->GetDuration());
+                }
+            }
             return std::max(0.0f, s.Blend2D->GetBlendedDuration(glm::vec2(getFloat(s.BlendParamXIndex), getFloat(s.BlendParamYIndex))));
         }
         if (s.NodeType == AnimationNodeType::MotionMatching) {
@@ -686,10 +727,11 @@ namespace Kite {
             return s.FallbackClipIndex;
         }
 
+        const bool useRawBlend = (s.DistanceMatchingMode != DistanceMatchMode::None && !s.Loop);
         auto getFloat = [&](int32_t idx) -> float {
             if (idx < 0) return 0.0f;
             const auto slot = m_Program->Parameters[static_cast<size_t>(idx)].TypedSlotIndex;
-            return useSmoothed ? m_SmoothedFloatValues[slot] : m_FloatValues[slot];
+            return (!useRawBlend && useSmoothed) ? m_SmoothedFloatValues[slot] : m_FloatValues[slot];
         };
 
         std::array<BlendSampleWeight, BlendSpace2D::MaxActiveSamples> weights{};
@@ -715,6 +757,51 @@ namespace Kite {
             return s.PointClipIndices[domIdx];
         }
         return -1;
+    }
+
+    const AnimationFloatCurve* AnimatorInstanceState::GetStateDominantDistanceCurve(int32_t stateIndex, bool useSmoothed, float* outZeroTime) const {
+        if (outZeroTime) *outZeroTime = 0.0f;
+        if (!m_Program || stateIndex < 0 || static_cast<size_t>(stateIndex) >= m_Program->States.size()) return nullptr;
+        const auto& s = m_Program->States[static_cast<size_t>(stateIndex)];
+        if (s.DistanceMatchingMode == DistanceMatchMode::None) return nullptr;
+        if (s.NodeType == AnimationNodeType::Clip) {
+            if (outZeroTime) *outZeroTime = s.ClipDistanceZeroTime;
+            return s.ClipDistanceCurve;
+        }
+
+        const bool useRawBlend = (s.DistanceMatchingMode != DistanceMatchMode::None && !s.Loop);
+        auto getFloat = [&](int32_t idx) -> float {
+            if (idx < 0) return 0.0f;
+            const auto slot = m_Program->Parameters[static_cast<size_t>(idx)].TypedSlotIndex;
+            return (!useRawBlend && useSmoothed) ? m_SmoothedFloatValues[slot] : m_FloatValues[slot];
+        };
+
+        std::array<BlendSampleWeight, BlendSpace2D::MaxActiveSamples> weights{};
+        size_t n = 0;
+        if (s.NodeType == AnimationNodeType::BlendSpace1D && s.Blend1D) {
+            n = s.Blend1D->EvaluateWeights(getFloat(s.BlendParamXIndex), weights.data(), weights.size());
+        } else if (s.NodeType == AnimationNodeType::BlendSpace2D && s.Blend2D) {
+            n = s.Blend2D->EvaluateWeights(glm::vec2(getFloat(s.BlendParamXIndex), getFloat(s.BlendParamYIndex)),
+                                           weights.data(), weights.size());
+        }
+        if (n == 0) return nullptr;
+
+        size_t domIdx = weights[0].PointIndex;
+        float domWeight = weights[0].Weight;
+        for (size_t i = 1; i < n; ++i) {
+            if (weights[i].Weight > domWeight + 1e-6f ||
+                (std::abs(weights[i].Weight - domWeight) <= 1e-6f && weights[i].PointIndex < domIdx)) {
+                domWeight = weights[i].Weight;
+                domIdx = weights[i].PointIndex;
+            }
+        }
+        if (domIdx < s.PointDistanceCurves.size()) {
+            if (outZeroTime && domIdx < s.PointDistanceZeroTimes.size()) {
+                *outZeroTime = s.PointDistanceZeroTimes[domIdx];
+            }
+            return s.PointDistanceCurves[domIdx];
+        }
+        return nullptr;
     }
 
     bool AnimatorInstanceState::EvaluateCondition(const CompiledCondition& cond) const {

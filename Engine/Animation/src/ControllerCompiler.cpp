@@ -1,5 +1,6 @@
 #include "CompiledControllerProgramInternal.hpp"
 #include "ControllerHierarchyFlattener.hpp"
+#include <Kite/DistanceMatching.hpp>
 #include <Kite/MemoryTelemetry.hpp>
 #include <algorithm>
 #include <cctype>
@@ -1016,6 +1017,22 @@ namespace {
             cs.GraphPosition = s.GraphPosition;
             cs.SyncGroupName = s.SyncGroupName;
             cs.SyncRole = s.SyncRole;
+            cs.DistanceMatchingMode = s.DistanceMatchingMode;
+            cs.DistanceMatchCurveName = s.DistanceMatchCurveName;
+            cs.DistanceMatchMinPlayRate = s.DistanceMatchMinPlayRate;
+            cs.DistanceMatchMaxPlayRate = s.DistanceMatchMaxPlayRate;
+            if (cs.DistanceMatchingMode != DistanceMatchMode::None) {
+                if (cs.DistanceMatchCurveName.empty()) {
+                    return fail("State '" + s.Name + "' requires a non-empty DistanceMatchCurveName");
+                }
+                cs.DistanceMatchParamIndex = prog->FindParameterIndex(s.DistanceMatchParameter);
+                if (cs.DistanceMatchParamIndex < 0) {
+                    return fail("State '" + s.Name + "' DistanceMatchParameter '" + s.DistanceMatchParameter + "' not found");
+                }
+                if (prog->Parameters[static_cast<size_t>(cs.DistanceMatchParamIndex)].Type != AnimatorParameterType::Float) {
+                    return fail("State '" + s.Name + "' DistanceMatchParameter '" + s.DistanceMatchParameter + "' must be Float");
+                }
+            }
             if (auto hpIt = flatGraph.StateHierarchyPaths.find(s.Id); hpIt != flatGraph.StateHierarchyPaths.end()) {
                 cs.HierarchyPath = hpIt->second;
             }
@@ -1095,6 +1112,32 @@ namespace {
                     int32_t fbIdx = -1;
                     if (addClipEntry(s.BlendPoints.front().ClipRef, fbIdx, ("State '" + s.Name + "' fallback").c_str()) && fbIdx >= 0) {
                         cs.FallbackClipIndex = fbIdx;
+                    }
+                }
+            }
+
+            if (cs.DistanceMatchingMode != DistanceMatchMode::None) {
+                if (cs.NodeType == AnimationNodeType::Clip && cs.ClipIndex >= 0) {
+                    const auto& entry = prog->Clips[static_cast<size_t>(cs.ClipIndex)];
+                    if (entry.Clip) {
+                        cs.ClipDistanceCurve = entry.Clip->FindCurve(cs.DistanceMatchCurveName);
+                        if (cs.ClipDistanceCurve) {
+                            cs.ClipDistanceZeroTime = DistanceMatching::FindZeroCrossingTime(*cs.ClipDistanceCurve);
+                        }
+                    }
+                } else if (!cs.PointClipIndices.empty()) {
+                    cs.PointDistanceCurves.resize(cs.PointClipIndices.size(), nullptr);
+                    cs.PointDistanceZeroTimes.resize(cs.PointClipIndices.size(), 0.0f);
+                    for (size_t pi = 0; pi < cs.PointClipIndices.size(); ++pi) {
+                        const int32_t cIdx = cs.PointClipIndices[pi];
+                        if (cIdx < 0 || static_cast<size_t>(cIdx) >= prog->Clips.size()) continue;
+                        const auto& entry = prog->Clips[static_cast<size_t>(cIdx)];
+                        if (!entry.Clip) continue;
+                        const AnimationFloatCurve* curve = entry.Clip->FindCurve(cs.DistanceMatchCurveName);
+                        cs.PointDistanceCurves[pi] = curve;
+                        if (curve) {
+                            cs.PointDistanceZeroTimes[pi] = DistanceMatching::FindZeroCrossingTime(*curve);
+                        }
                     }
                 }
             }

@@ -658,6 +658,22 @@ namespace Kite {
         return AnimationNodeType(255);
     }
 
+    static std::string DistanceMatchModeToString(DistanceMatchMode mode) {
+        switch (mode) {
+            case DistanceMatchMode::None: return "None";
+            case DistanceMatchMode::ToTarget: return "ToTarget";
+            case DistanceMatchMode::AdvanceByDistance: return "AdvanceByDistance";
+            default: return "None";
+        }
+    }
+
+    static DistanceMatchMode StringToDistanceMatchMode(std::string_view str) {
+        if (str.empty() || str == "None") return DistanceMatchMode::None;
+        if (str == "ToTarget") return DistanceMatchMode::ToTarget;
+        if (str == "AdvanceByDistance") return DistanceMatchMode::AdvanceByDistance;
+        return DistanceMatchMode(255);
+    }
+
     static std::string LayerModeToString(AnimationLayerMode mode) {
         switch (mode) {
             case AnimationLayerMode::Override: return "Override";
@@ -752,6 +768,19 @@ namespace Kite {
             if (!s.BlendParameterY.empty()) sBlock->SetString("blendParameterY", s.BlendParameterY);
             if (!s.SyncGroupName.empty()) sBlock->SetString("syncGroupName", s.SyncGroupName);
             if (s.SyncRole != SyncGroupRole::AutoHighestWeight) sBlock->SetUInt("syncRole", static_cast<uint32_t>(s.SyncRole));
+            if (s.DistanceMatchingMode != DistanceMatchMode::None) {
+                sBlock->SetString("distanceMatchMode", DistanceMatchModeToString(s.DistanceMatchingMode));
+                sBlock->SetString("distanceMatchParameter", s.DistanceMatchParameter);
+                if (s.DistanceMatchCurveName != "Distance") {
+                    sBlock->SetString("distanceMatchCurveName", s.DistanceMatchCurveName);
+                }
+                if (std::abs(s.DistanceMatchMinPlayRate - 0.25f) > 1e-5f) {
+                    SetPreciseNumber(*sBlock, "distanceMatchMinPlayRate", s.DistanceMatchMinPlayRate);
+                }
+                if (std::abs(s.DistanceMatchMaxPlayRate - 3.0f) > 1e-5f) {
+                    SetPreciseNumber(*sBlock, "distanceMatchMaxPlayRate", s.DistanceMatchMaxPlayRate);
+                }
+            }
             if (!s.ParentSubMachineId.empty()) sBlock->SetString("parentSubMachineId", s.ParentSubMachineId);
             SetPreciseNumber(*sBlock, "graphPosition", s.GraphPosition);
             for (const auto& point : s.BlendPoints) {
@@ -1023,6 +1052,11 @@ namespace Kite {
                 s.BlendParameterY = child->GetString("blendParameterY");
                 s.SyncGroupName = child->GetString("syncGroupName");
                 s.SyncRole = static_cast<SyncGroupRole>(std::min<uint32_t>(2u, child->GetUInt("syncRole", 0u)));
+                s.DistanceMatchingMode = StringToDistanceMatchMode(child->GetString("distanceMatchMode", "None"));
+                s.DistanceMatchParameter = child->GetString("distanceMatchParameter");
+                s.DistanceMatchCurveName = child->GetString("distanceMatchCurveName", "Distance");
+                s.DistanceMatchMinPlayRate = child->GetFloat("distanceMatchMinPlayRate", 0.25f);
+                s.DistanceMatchMaxPlayRate = child->GetFloat("distanceMatchMaxPlayRate", 3.0f);
                 s.ParentSubMachineId = child->GetString("parentSubMachineId");
                 s.GraphPosition = child->GetVec2("graphPosition", glm::vec2(0.0f));
                 for (const auto& point : child->Children) {

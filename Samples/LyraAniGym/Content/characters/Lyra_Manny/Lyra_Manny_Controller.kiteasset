@@ -79,6 +79,27 @@ AnimatorController {
         default: 0
     }
 
+    Parameter {
+        id: "anim-lyra-param-stop-dist"
+        name: "StopDistance"
+        type: "Float"
+        default: 0
+    }
+
+    Parameter {
+        id: "anim-lyra-param-pivot-dist"
+        name: "PivotDistance"
+        type: "Float"
+        default: 0
+    }
+
+    Parameter {
+        id: "anim-lyra-param-move-dist-delta"
+        name: "MoveDistanceDelta"
+        type: "Float"
+        default: 0
+    }
+
     SubStateMachine {
         id: "sub-lyra-locomotion"
         name: "Locomotion"
@@ -121,6 +142,11 @@ AnimatorController {
         loop: false
         blendParameterX: "StrafeSpeed"
         blendParameterY: "ForwardSpeed"
+        distanceMatchMode: "AdvanceByDistance"
+        distanceMatchParameter: "MoveDistanceDelta"
+        distanceMatchCurveName: "Distance"
+        distanceMatchMinPlayRate: 0.5
+        distanceMatchMaxPlayRate: 12.0
         parentSubMachineId: "sub-lyra-standing"
         graphPosition: [360, 40]
 
@@ -267,6 +293,9 @@ AnimatorController {
         loop: false
         blendParameterX: "StopStrafeSpeed"
         blendParameterY: "StopForwardSpeed"
+        distanceMatchMode: "ToTarget"
+        distanceMatchParameter: "StopDistance"
+        distanceMatchCurveName: "Distance"
         parentSubMachineId: "sub-lyra-standing"
         graphPosition: [360, 290]
 
@@ -336,6 +365,9 @@ AnimatorController {
         loop: false
         blendParameterX: "StrafeSpeed"
         blendParameterY: "ForwardSpeed"
+        distanceMatchMode: "ToTarget"
+        distanceMatchParameter: "PivotDistance"
+        distanceMatchCurveName: "Distance"
         parentSubMachineId: "sub-lyra-standing"
         graphPosition: [1040, 160]
 

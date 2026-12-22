@@ -1,4 +1,5 @@
 #include "CompiledControllerProgramInternal.hpp"
+#include <Kite/DistanceMatching.hpp>
 #include <Kite/MemoryTelemetry.hpp>
 #include <algorithm>
 #include <cmath>
@@ -235,27 +236,8 @@ namespace Kite {
 
             double syncedTargetTime = 0.0;
             double syncedTargetPhase = 0.0;
-            if (t.ToStateIndex >= 0 && static_cast<size_t>(t.ToStateIndex) < m_Program->States.size()) {
-                const auto& dstState = m_Program->States[static_cast<size_t>(t.ToStateIndex)];
-                if (!curState.SyncGroupName.empty() && curState.SyncGroupName == dstState.SyncGroupName) {
-                    const int32_t srcClipIdx = GetStateDominantClipIndex(activeCheckState, true);
-                    const int32_t dstClipIdx = GetStateDominantClipIndex(t.ToStateIndex, true);
-                    if (srcClipIdx >= 0 && dstClipIdx >= 0) {
-                        const AnimationClip* srcClip = m_Program->Clips[static_cast<size_t>(srcClipIdx)].Clip.get();
-                        const AnimationClip* dstClip = m_Program->Clips[static_cast<size_t>(dstClipIdx)].Clip.get();
-                        if (srcClip && dstClip) {
-                            const double activeTime = m_IsTransitioning ? m_TargetTime : m_CurrentTime;
-                            const SyncMarkerPosition leaderPos = SyncGroupRuntime::ExtractMarkerPosition(*srcClip, activeTime, curState.Loop);
-                            syncedTargetTime = static_cast<double>(
-                                SyncGroupRuntime::ResolveTimeForMarkerPosition(*dstClip, leaderPos, dstState.Loop));
-                            const double dstDur = std::max(1e-5, static_cast<double>(GetStateEffectiveDuration(t.ToStateIndex, true)));
-                            syncedTargetPhase = dstState.Loop
-                                ? WrapPhase01(syncedTargetTime / dstDur)
-                                : std::clamp(syncedTargetTime / dstDur, 0.0, 1.0);
-                        }
-                    }
-                }
-            }
+            const double activeTime = m_IsTransitioning ? m_TargetTime : m_CurrentTime;
+            ComputeStateEntryTimeAndPhase(t.ToStateIndex, activeCheckState, activeTime, syncedTargetTime, syncedTargetPhase);
 
             if (t.CrossfadeSeconds <= 0.0f) {
                 m_CurrentStateIndex = t.ToStateIndex;
@@ -290,6 +272,15 @@ namespace Kite {
                     const double prevPhase = st.Loop ? (phase - dtClip / stDur) : std::max(0.0, prevTime / stDur);
                     SampleStatePoseAndCurves(stIdx, prevPhase, prevTime, nullptr, scratch, &outP, outC);
                 };
+
+                const bool swappedPrevFloats =
+                    m_HasPrevFloatSnapshot &&
+                    m_PrevFloatValues.size() == m_FloatValues.size() &&
+                    m_PrevSmoothedFloatValues.size() == m_SmoothedFloatValues.size();
+                if (swappedPrevFloats) {
+                    m_FloatValues.swap(m_PrevFloatValues);
+                    m_SmoothedFloatValues.swap(m_PrevSmoothedFloatValues);
+                }
 
                 if (m_IsTransitioning && m_TargetStateIndex >= 0) {
                     const float alpha = GetTransitionProgress();
@@ -328,6 +319,12 @@ namespace Kite {
                 } else {
                     SampleStatePoseAndCurves(m_CurrentStateIndex, m_CurrentPhase, m_CurrentTime, nullptr, scratch, &regSrc0.Pose, curves0);
                     computePrevStateSample(m_CurrentStateIndex, m_CurrentPhase, m_CurrentTime, regSrcPrev.Pose, curvesPrev);
+                }
+
+                // Restore new-tick float parameters immediately before sampling the incoming target state.
+                if (swappedPrevFloats) {
+                    m_FloatValues.swap(m_PrevFloatValues);
+                    m_SmoothedFloatValues.swap(m_PrevSmoothedFloatValues);
                 }
 
                 // Fold currently active base inertializer into outgoing state sample + derivative if active.
@@ -419,6 +416,59 @@ namespace Kite {
             return true;
         }
         return false;
+    }
+
+    void AnimatorInstanceState::ComputeStateEntryTimeAndPhase(int32_t dstStateIndex, int32_t srcStateIndex, double srcTime,
+                                                              double& outTime, double& outPhase) const {
+        outTime = 0.0;
+        outPhase = 0.0;
+        if (!m_Program || dstStateIndex < 0 || static_cast<size_t>(dstStateIndex) >= m_Program->States.size()) {
+            return;
+        }
+        const auto& dstState = m_Program->States[static_cast<size_t>(dstStateIndex)];
+        if (dstState.DistanceMatchingMode == DistanceMatchMode::ToTarget) {
+            float zeroTime = 0.0f;
+            const AnimationFloatCurve* curve = GetStateDominantDistanceCurve(dstStateIndex, false, &zeroTime);
+            if (curve != nullptr) {
+                const float distVal = std::max(0.0f, GetRawFloat(dstState.DistanceMatchParamIndex, 0.0f));
+                const double dstDur = std::max(1e-5, static_cast<double>(GetStateEffectiveDuration(dstStateIndex, true)));
+                outTime = std::clamp(static_cast<double>(DistanceMatching::FindTimeForDistance(*curve, -distVal)), 0.0, dstDur);
+                outPhase = std::clamp(outTime / dstDur, 0.0, 1.0);
+                return;
+            }
+        } else if (dstState.DistanceMatchingMode == DistanceMatchMode::AdvanceByDistance) {
+            const float deltaDist = GetRawFloat(dstState.DistanceMatchParamIndex, 0.0f);
+            if (deltaDist > 1e-5f) {
+                const AnimationFloatCurve* curve = GetStateDominantDistanceCurve(dstStateIndex, false);
+                if (curve != nullptr) {
+                    const double dstDur = std::max(1e-5, static_cast<double>(GetStateEffectiveDuration(dstStateIndex, true)));
+                    outTime = std::clamp(static_cast<double>(DistanceMatching::FindTimeForDistance(*curve, deltaDist)), 0.0, dstDur);
+                    outPhase = std::clamp(outTime / dstDur, 0.0, 1.0);
+                    return;
+                }
+            }
+        }
+
+        if (srcStateIndex >= 0 && static_cast<size_t>(srcStateIndex) < m_Program->States.size()) {
+            const auto& curState = m_Program->States[static_cast<size_t>(srcStateIndex)];
+            if (!curState.SyncGroupName.empty() && curState.SyncGroupName == dstState.SyncGroupName) {
+                const int32_t srcClipIdx = GetStateDominantClipIndex(srcStateIndex, true);
+                const int32_t dstClipIdx = GetStateDominantClipIndex(dstStateIndex, true);
+                if (srcClipIdx >= 0 && dstClipIdx >= 0) {
+                    const AnimationClip* srcClip = m_Program->Clips[static_cast<size_t>(srcClipIdx)].Clip.get();
+                    const AnimationClip* dstClip = m_Program->Clips[static_cast<size_t>(dstClipIdx)].Clip.get();
+                    if (srcClip && dstClip) {
+                        const SyncMarkerPosition leaderPos = SyncGroupRuntime::ExtractMarkerPosition(*srcClip, srcTime, curState.Loop);
+                        outTime = static_cast<double>(
+                            SyncGroupRuntime::ResolveTimeForMarkerPosition(*dstClip, leaderPos, dstState.Loop));
+                        const double dstDur = std::max(1e-5, static_cast<double>(GetStateEffectiveDuration(dstStateIndex, true)));
+                        outPhase = dstState.Loop
+                            ? WrapPhase01(outTime / dstDur)
+                            : std::clamp(outTime / dstDur, 0.0, 1.0);
+                    }
+                }
+            }
+        }
     }
 
     float AnimatorInstanceState::FindNextExitGateDt(float maxDt) const {

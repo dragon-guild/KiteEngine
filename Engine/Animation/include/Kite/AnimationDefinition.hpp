@@ -108,6 +108,12 @@ namespace Kite {
         SyncGroupRole SyncRole = SyncGroupRole::AutoHighestWeight;
     };
 
+    enum class DistanceMatchMode : uint32_t {
+        None = 0,
+        ToTarget = 1,
+        AdvanceByDistance = 2
+    };
+
     struct StateDefinition {
         AnimationId Id;
         std::string Name;
@@ -121,6 +127,11 @@ namespace Kite {
         std::vector<BlendClipDefinition> BlendPoints;
         std::string SyncGroupName;
         SyncGroupRole SyncRole = SyncGroupRole::AutoHighestWeight;
+        DistanceMatchMode DistanceMatchingMode = DistanceMatchMode::None;
+        std::string DistanceMatchParameter;
+        std::string DistanceMatchCurveName = "Distance";
+        float DistanceMatchMinPlayRate = 0.25f;
+        float DistanceMatchMaxPlayRate = 3.0f;
         AnimationId ParentSubMachineId;
 
         KITE_API bool Validate(std::vector<std::string>* outErrors = nullptr) const;

@@ -2,6 +2,7 @@
 #include <Kite/AnimationStudioPanel.hpp>
 #include <Kite/AssetLinter.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
+#include <Kite/DistanceMatching.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/Skeleton.hpp>
 
@@ -956,7 +957,7 @@ namespace {
         std::cout << "  [Bench] flat=" << flatMs << " ms, m59_flattened=" << m59Ms << " ms, ratio=" << ratio << "x\n";
     }
 
-    void TestLyraHierarchicalShowcase() {
+    void TestLyraHierarchicalShowcase(std::shared_ptr<const CompiledControllerProgram>& outLyraProg) {
         std::cout << "[Test] TestLyraHierarchicalShowcase\n";
         const std::filesystem::path contentDir = std::filesystem::current_path() / "Samples/LyraAniGym/Content";
         const std::filesystem::path skelPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset";
@@ -995,6 +996,7 @@ namespace {
 
         if (sm && sm->GetCompiledProgram()) {
             const auto prog = sm->GetCompiledProgram();
+            outLyraProg = prog;
             AnimatorInstanceState inst;
             inst.Initialize(prog);
             inst.StepFixed(1.0f / 60.0f);
@@ -1141,6 +1143,320 @@ namespace {
         FileSystem::SetAssetDirectory(prevAssetDir);
     }
 
+    void TestDistanceMatchingRuntimeAndLyra(const std::shared_ptr<const CompiledControllerProgram>& precompiledLyraProg) {
+        std::cout << "[Test] TestDistanceMatchingRuntimeAndLyra\n";
+
+        // 1. Analytic stopping distance helper
+        Check(std::abs(DistanceMatching::ComputeStoppingDistance(3.0f, 35.0f) - (9.0f / 70.0f)) < 1e-5f,
+              "ComputeStoppingDistance(3, 35) must equal v^2 / (2a)");
+        Check(std::abs(DistanceMatching::ComputeStoppingDistance(6.0f, 35.0f) - (36.0f / 70.0f)) < 1e-5f,
+              "ComputeStoppingDistance(6, 35) must equal v^2 / (2a)");
+        Check(DistanceMatching::ComputeStoppingDistance(0.0f, 35.0f) == 0.0f,
+              "ComputeStoppingDistance with zero speed must return 0");
+        Check(DistanceMatching::ComputeStoppingDistance(3.0f, 0.0f) == 0.0f,
+              "ComputeStoppingDistance with zero deceleration must return 0");
+
+        // 2. Leading-edge plateau lookup on monotonic curves
+        AnimationFloatCurve stopCurve;
+        stopCurve.Id = "c-stop";
+        stopCurve.Name = "Distance";
+        stopCurve.Interpolation = AnimationInterpolation::Linear;
+        stopCurve.Keys = {
+            { 0.0f, -2.0f },
+            { 0.5f, -1.0f },
+            { 1.0f,  0.0f },
+            { 1.5f,  0.0f },
+            { 2.0f,  0.0f }
+        };
+        Check(std::abs(DistanceMatching::FindTimeForDistance(stopCurve, -2.5f) - 0.0f) < 1e-5f,
+              "FindTimeForDistance below range clamps to first key timestamp");
+        Check(std::abs(DistanceMatching::FindTimeForDistance(stopCurve, -0.5f) - 0.75f) < 1e-5f,
+              "FindTimeForDistance linearly interpolates interior segment");
+        Check(std::abs(DistanceMatching::FindZeroCrossingTime(stopCurve) - 1.0f) < 1e-5f,
+              "FindZeroCrossingTime must return leading edge of terminal 0.0 plateau");
+
+        // 3. BakeDistanceCurve with cm -> m -90 deg X parent transform (mirrors UE5 FBX_Node_0)
+        Skeleton skel("UnitTestRig");
+        Bone rootParent = MakeBone("FBX_Node_0", -1, glm::vec3(0.0f));
+        rootParent.LocalTransform =
+            glm::rotate(glm::mat4(1.0f), glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f)) *
+            glm::scale(glm::mat4(1.0f), glm::vec3(0.01f));
+        rootParent.InverseBindMatrix = glm::inverse(rootParent.LocalTransform);
+        skel.AddBone(rootParent);
+        skel.AddBone(MakeBone("root", 0, glm::vec3(0.0f)));
+
+        AnimationClip bakeClip("Mock_Walk_Fwd_Stop", 2.0f, 30.0f);
+        AnimationChannel rootCh;
+        rootCh.BoneName = "root";
+        rootCh.BoneIndex = 1;
+        rootCh.Positions = {
+            { 0.0f, glm::vec3(0.0f, 0.0f, 0.0f) },
+            { 0.5f, glm::vec3(0.0f, 150.0f, 0.0f) },
+            { 1.0f, glm::vec3(0.0f, 200.0f, 0.0f) },
+            { 1.5f, glm::vec3(0.0f, 200.0f, 0.0f) },
+            { 2.0f, glm::vec3(0.0f, 200.0f, 0.0f) }
+        };
+        bakeClip.AddChannel(rootCh);
+
+        AnimationFloatCurve baked;
+        std::string bakeDiag;
+        Check(DistanceMatching::BakeDistanceCurve(bakeClip, &skel, DistanceCurveBakeOptions{}, baked, &bakeDiag),
+              "BakeDistanceCurve should succeed on cm-scaled Z-up root bone");
+        Check(baked.Keys.size() == 5u && std::abs(baked.Keys.front().Value - (-2.0f)) < 1e-4f,
+              "Baked Stop curve must start at -2.0 m");
+        Check(std::abs(DistanceMatching::FindZeroCrossingTime(baked) - 1.0f) < 1e-4f,
+              "Baked Stop curve zero crossing must be at t=1.0s");
+
+        // 4. Codec round-trip + semantic hash stability for DistanceMatchMode
+        AnimatorControllerDefinition rtDef;
+        rtDef.Id = "dm-test-ctrl";
+        rtDef.Name = "DMTest";
+        rtDef.SkeletonRef = "skel.kiteasset";
+        rtDef.EntryStateId = "st-stop";
+        ParameterDefinition distParam;
+        distParam.Id = "p-stop-dist";
+        distParam.Name = "StopDistance";
+        distParam.Type = AnimatorParameterType::Float;
+        distParam.Default = 0.0f;
+        rtDef.Parameters.push_back(distParam);
+
+        StateDefinition baseSt;
+        baseSt.Id = "st-stop";
+        baseSt.Name = "Stop";
+        baseSt.NodeType = AnimationNodeType::Clip;
+        baseSt.MotionAssetRef = "stop.kiteasset";
+        baseSt.Loop = false;
+        rtDef.States.push_back(baseSt);
+        const uint64_t hashNone = rtDef.ComputeSemanticHash();
+
+        rtDef.States[0].DistanceMatchingMode = DistanceMatchMode::ToTarget;
+        rtDef.States[0].DistanceMatchParameter = "StopDistance";
+        rtDef.States[0].DistanceMatchCurveName = "Distance";
+        rtDef.States[0].DistanceMatchMinPlayRate = 0.4f;
+        rtDef.States[0].DistanceMatchMaxPlayRate = 2.5f;
+        const uint64_t hashDM = rtDef.ComputeSemanticHash();
+        Check(hashDM != hashNone, "Enabling DistanceMatchingMode must change controller semantic hash");
+
+        AssetDocument encodedDoc;
+        Check(AnimationAssetCodec::EncodeAnimatorController(rtDef, encodedDoc),
+              "EncodeAnimatorController with DistanceMatchingMode failed");
+        AnimatorControllerDefinition decodedDef;
+        std::string decErr;
+        Check(AnimationAssetCodec::DecodeAnimatorController(encodedDoc, decodedDef, &decErr),
+              "DecodeAnimatorController with DistanceMatchingMode failed");
+        Check(decodedDef.States.size() == 1u &&
+              decodedDef.States[0].DistanceMatchingMode == DistanceMatchMode::ToTarget &&
+              decodedDef.States[0].DistanceMatchParameter == "StopDistance" &&
+              decodedDef.States[0].DistanceMatchCurveName == "Distance" &&
+              std::abs(decodedDef.States[0].DistanceMatchMinPlayRate - 0.4f) < 1e-5f &&
+              std::abs(decodedDef.States[0].DistanceMatchMaxPlayRate - 2.5f) < 1e-5f,
+              "DistanceMatchingMode fields must round-trip cleanly through codec");
+
+        // 5. Real Lyra_Manny_Controller runtime Distance Matching verification
+        const std::filesystem::path contentDir = std::filesystem::current_path() / "Samples/LyraAniGym/Content";
+        const std::filesystem::path prevAssetDir = FileSystem::GetAssetDirectory();
+        FileSystem::SetAssetDirectory(contentDir);
+        auto prog = precompiledLyraProg;
+        if (!prog) {
+            const std::filesystem::path skelPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset";
+            const std::filesystem::path ctrlPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Controller.kiteasset";
+            if (!std::filesystem::exists(ctrlPath) || !std::filesystem::exists(skelPath)) {
+                std::cout << "  [SKIP] Lyra assets missing\n";
+                FileSystem::SetAssetDirectory(prevAssetDir);
+                return;
+            }
+            SkeletonDefinition skelDef;
+            std::string err;
+            Check(AnimationAssetCodec::LoadSkeleton(skelPath.string(), skelDef, &err), "Load Lyra skeleton failed");
+            auto lyraSkel = BuildAnimationSkeleton(skelDef, &err);
+            AnimatorControllerDefinition lyraCtrl;
+            Check(AnimationAssetCodec::LoadAnimatorController(ctrlPath.string(), lyraCtrl, &err), "Load Lyra controller failed");
+            auto sm = AnimationAssetCodec::CompileStateMachineFromDefinition(lyraCtrl, lyraSkel, ctrlPath.string(), &err);
+            Check(sm != nullptr && sm->GetCompiledProgram() != nullptr, "Compile Lyra controller failed");
+            if (!sm || !sm->GetCompiledProgram()) {
+                FileSystem::SetAssetDirectory(prevAssetDir);
+                return;
+            }
+            prog = sm->GetCompiledProgram();
+        }
+
+        // 5a. Walk stop: skips walk lead-in and lands >= 0.85s immediately
+        {
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            inst.SetBool("IsMoving", true);
+            inst.SetFloat("ForwardSpeed", 3.0f);
+            inst.SetFloat("StrafeSpeed", 0.0f);
+            inst.SetFloat("StopForwardSpeed", 3.0f);
+            inst.SetFloat("StopStrafeSpeed", 0.0f);
+            Check(inst.SetCurrentState("Cycle", 0.0f), "Jump to Cycle failed");
+
+            inst.SetFloat("StopDistance", 0.13f);
+            inst.SetBool("IsMoving", false);
+            inst.StepFixed(1.0f / 60.0f);
+            Check(inst.GetCurrentStateName() == "Stop" && inst.IsInertializing(),
+                  "Cycle -> Stop must initiate inertialized transition immediately into Stop");
+            const float walkTransT = inst.GetCurrentStateTime();
+            std::cout << "  [DM] Walk Stop transition time at 0.13m = " << walkTransT << "s\n";
+            Check(walkTransT >= 0.85f && walkTransT <= 1.15f,
+                  "Walk Stop via transition at 0.13m must skip ~0.85s lead-in");
+
+            // Also verify instant manual entry lands right inside [0.85, 1.10]
+            Check(inst.SetCurrentState("Stop", 0.0f), "Manual entry to Stop failed");
+            const float walkEntryT = inst.GetCurrentStateTime();
+            std::cout << "  [DM] Walk Stop entry time at 0.13m = " << walkEntryT << "s\n";
+            Check(walkEntryT >= 0.85f && walkEntryT <= 1.10f,
+                  "Walk Stop at 0.13m must skip ~0.85s lead-in");
+
+            float prevT = walkEntryT;
+            for (float d : { 0.08f, 0.03f, 0.0f }) {
+                inst.SetFloat("StopDistance", d);
+                inst.StepFixed(1.0f / 60.0f);
+                const float curT = inst.GetCurrentStateTime();
+                Check(curT + 1e-5f >= prevT, "Walk Stop time must advance monotonically");
+                prevT = curT;
+            }
+            for (int i = 0; i < 60 && inst.GetCurrentStateName() != "Idle"; ++i) {
+                inst.StepFixed(0.05f);
+            }
+            Check(inst.GetCurrentStateName() == "Idle", "Walk Stop must settle cleanly into Idle");
+        }
+
+        // 5b. Jog stop: enters inside braking window (~0.25..0.55s) and reaches ~0.70s
+        {
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            inst.SetFloat("StopForwardSpeed", 6.0f);
+            inst.SetFloat("StopStrafeSpeed", 0.0f);
+            inst.SetFloat("StopDistance", 0.51f);
+            Check(inst.SetCurrentState("Stop", 0.0f), "Manual entry to Jog Stop failed");
+            const float jogEntryT = inst.GetCurrentStateTime();
+            std::cout << "  [DM] Jog Stop entry time at 0.51m = " << jogEntryT << "s\n";
+            Check(jogEntryT >= 0.25f && jogEntryT <= 0.55f,
+                  "Jog Stop at 0.51m must enter inside braking window");
+            inst.SetFloat("StopDistance", 0.02f);
+            inst.StepFixed(1.0f / 60.0f);
+            Check(inst.GetCurrentStateTime() >= 0.62f,
+                  "Jog Stop at 0.02m must advance near plant time (~0.70s)");
+        }
+
+        // 5c. Diagonal stop: evaluates cleanly with zero NaN matrices and exits to Idle
+        {
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            inst.SetFloat("StopForwardSpeed", 2.12f);
+            inst.SetFloat("StopStrafeSpeed", 2.12f);
+            inst.SetFloat("StopDistance", 0.13f);
+            Check(inst.SetCurrentState("Stop", 0.0f), "Manual entry to Diagonal Stop failed");
+            inst.StepFixed(1.0f / 60.0f);
+            bool allFinite = true;
+            for (const auto& m : inst.GetSkinningMatrices()) {
+                for (int c = 0; c < 4; ++c) {
+                    for (int r = 0; r < 4; ++r) {
+                        if (!std::isfinite(m[c][r])) allFinite = false;
+                    }
+                }
+            }
+            Check(allFinite, "Diagonal Stop skinning matrices must all be finite");
+            inst.SetFloat("StopDistance", 0.0f);
+            for (int i = 0; i < 60 && inst.GetCurrentStateName() != "Idle"; ++i) {
+                inst.StepFixed(0.05f);
+            }
+            Check(inst.GetCurrentStateName() == "Idle", "Diagonal Stop must exit cleanly to Idle");
+        }
+
+        // 5d. AdvanceByDistance on Start state (entry seek + play-rate matching + fallback)
+        {
+            AnimatorInstanceState instSlow;
+            instSlow.Initialize(prog);
+            instSlow.SetBool("IsMoving", true);
+            instSlow.SetFloat("ForwardSpeed", 3.0f);
+            instSlow.SetFloat("StrafeSpeed", 0.0f);
+            instSlow.SetFloat("MoveDistanceDelta", 0.002f);
+            Check(instSlow.SetCurrentState("Start", 0.0f), "Start (slow) entry failed");
+            instSlow.StepFixed(1.0f / 30.0f);
+
+            AnimatorInstanceState instFast;
+            instFast.Initialize(prog);
+            instFast.SetBool("IsMoving", true);
+            instFast.SetFloat("ForwardSpeed", 3.0f);
+            instFast.SetFloat("StrafeSpeed", 0.0f);
+            instFast.SetFloat("MoveDistanceDelta", 0.05f);
+            Check(instFast.SetCurrentState("Start", 0.0f), "Start (fast) entry failed");
+            instFast.StepFixed(1.0f / 30.0f);
+
+            std::cout << "  [DM] Start Fwd advance: slow=" << instSlow.GetCurrentStateTime()
+                      << "s fast=" << instFast.GetCurrentStateTime() << "s\n";
+            Check(instFast.GetCurrentStateTime() > instSlow.GetCurrentStateTime() + 1e-4f,
+                  "Larger MoveDistanceDelta must advance Start further than smaller delta");
+            Check(instFast.GetCurrentStateTime() >= 0.15f,
+                  "Walk_Fwd_Start at 0.05m must skip standing lead-in immediately");
+
+            // Walk_Bwd_Start has a ~0.44s dead standing lead-in before reaching 0.05m
+            AnimatorInstanceState instBwd;
+            instBwd.Initialize(prog);
+            instBwd.SetBool("IsMoving", true);
+            instBwd.SetFloat("ForwardSpeed", -3.0f);
+            instBwd.SetFloat("StrafeSpeed", 0.0f);
+            instBwd.SetFloat("MoveDistanceDelta", 0.05f);
+            Check(instBwd.SetCurrentState("Start", 0.0f), "Start (bwd) entry failed");
+            instBwd.StepFixed(1.0f / 30.0f);
+            std::cout << "  [DM] Start Bwd entry+1tick at 0.05m = " << instBwd.GetCurrentStateTime() << "s\n";
+            Check(instBwd.GetCurrentStateTime() >= 0.40f,
+                  "Walk_Bwd_Start at 0.05m must skip dead standing lead-in immediately");
+
+            // Fallback when MoveDistanceDelta == 0.0 exits cleanly to Cycle
+            AnimatorInstanceState instZero;
+            instZero.Initialize(prog);
+            instZero.SetBool("IsMoving", true);
+            instZero.SetFloat("ForwardSpeed", 3.0f);
+            instZero.SetFloat("StrafeSpeed", 0.0f);
+            instZero.SetFloat("MoveDistanceDelta", 0.0f);
+            Check(instZero.SetCurrentState("Start", 0.0f), "Start (zero) entry failed");
+            for (int i = 0; i < 40 && instZero.GetCurrentStateName() != "Cycle"; ++i) {
+                instZero.StepFixed(0.05f);
+            }
+            Check(instZero.GetCurrentStateName() == "Cycle",
+                  "Start with MoveDistanceDelta=0 must fall back to normal time and reach Cycle");
+        }
+
+        // 5e. Start -> Stop inertialized transition continuity when releasing W (ForwardSpeed/StrafeSpeed -> 0)
+        {
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            inst.SetBool("IsMoving", true);
+            inst.SetFloat("ForwardSpeed", 3.0f);
+            inst.SetFloat("StrafeSpeed", 0.0f);
+            inst.SetFloat("MoveDistanceDelta", 0.05f);
+            Check(inst.SetCurrentState("Start", 0.0f), "Start continuity entry failed");
+            for (int i = 0; i < 6; ++i) {
+                inst.StepFixed(1.0f / 60.0f);
+            }
+            const int pelvisIdx = prog->Rig->FindBoneIndex("pelvis");
+            Check(pelvisIdx >= 0, "Lyra skeleton must contain pelvis bone");
+            if (pelvisIdx >= 0) {
+                const glm::quat qBefore = glm::normalize(inst.GetCurrentPose().Transforms[static_cast<size_t>(pelvisIdx)].Rotation);
+                inst.SetBool("IsMoving", false);
+                inst.SetFloat("ForwardSpeed", 0.0f);
+                inst.SetFloat("StrafeSpeed", 0.0f);
+                inst.SetFloat("StopForwardSpeed", 3.0f);
+                inst.SetFloat("StopStrafeSpeed", 0.0f);
+                inst.SetFloat("StopDistance", 0.08f);
+                inst.StepFixed(1.0f / 60.0f);
+                Check(inst.GetCurrentStateName() == "Stop" && inst.IsInertializing(),
+                      "Releasing W in Start must inertialize into Stop");
+                const glm::quat qAfter = glm::normalize(inst.GetCurrentPose().Transforms[static_cast<size_t>(pelvisIdx)].Rotation);
+                const float d = std::min(1.0f, std::abs(glm::dot(qBefore, qAfter)));
+                const float angleDeg = glm::degrees(2.0f * std::acos(d));
+                std::cout << "  [DM] Start->Stop pelvis continuity delta = " << angleDeg << " deg\n";
+                Check(angleDeg < 25.0f,
+                      "Start->Stop inertialized transition must not snap pelvis sideways/crouch");
+            }
+        }
+
+        FileSystem::SetAssetDirectory(prevAssetDir);
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1160,7 +1476,9 @@ int main(int argc, char** argv) {
     TestVisualPoseGraphCanvasAndDAGCompile();
     TestAssetLinterA011ToA014();
     TestLiveBreadcrumbTracing();
-    TestLyraHierarchicalShowcase();
+    std::shared_ptr<const CompiledControllerProgram> lyraProg;
+    TestLyraHierarchicalShowcase(lyraProg);
+    TestDistanceMatchingRuntimeAndLyra(lyraProg);
     TestCrowdParityBenchmark(actors, frames);
 
     if (g_Failures > 0) {

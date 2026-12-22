@@ -882,6 +882,53 @@ using namespace Kite::AnimationStudioInternal;
                 stChanged = true;
             }
 
+            // Distance Matching authoring
+            static const char* kDistMatchLabels[] = { "None", "ToTarget", "AdvanceByDistance" };
+            int dmMode = static_cast<int>(st.DistanceMatchingMode);
+            if (ImGui::Combo("Distance Match##CtrlStDM", &dmMode, kDistMatchLabels, 3)) {
+                st.DistanceMatchingMode = static_cast<DistanceMatchMode>(dmMode);
+                stChanged = true;
+            }
+            if (st.DistanceMatchingMode != DistanceMatchMode::None) {
+                const char* dmParamPreview = st.DistanceMatchParameter.empty()
+                    ? "<Select Float Param>"
+                    : st.DistanceMatchParameter.c_str();
+                if (ImGui::BeginCombo("Distance Param##CtrlStDMP", dmParamPreview)) {
+                    for (const auto& p : def.Parameters) {
+                        if (p.Type != AnimatorParameterType::Float) continue;
+                        const bool selected = (p.Name == st.DistanceMatchParameter || p.Id == st.DistanceMatchParameter);
+                        if (ImGui::Selectable(p.Name.c_str(), selected)) {
+                            st.DistanceMatchParameter = p.Name;
+                            stChanged = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                char dmCurveBuf[128]{};
+                std::snprintf(dmCurveBuf, sizeof(dmCurveBuf), "%s", st.DistanceMatchCurveName.c_str());
+                const bool dmCurveEnter = ImGui::InputTextWithHint(
+                    "Distance Curve##CtrlStDMC", "Distance", dmCurveBuf, sizeof(dmCurveBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+                if (dmCurveEnter || ImGui::IsItemDeactivatedAfterEdit()) {
+                    if (dmCurveBuf[0] != '\0' && st.DistanceMatchCurveName != dmCurveBuf) {
+                        st.DistanceMatchCurveName = dmCurveBuf;
+                        stChanged = true;
+                    }
+                }
+                if (st.DistanceMatchingMode == DistanceMatchMode::AdvanceByDistance) {
+                    ImGui::SetNextItemWidth(80.0f);
+                    if (ImGui::DragFloat("Min Rate##CtrlStDMMin", &st.DistanceMatchMinPlayRate, 0.05f, 0.0f, st.DistanceMatchMaxPlayRate)) {
+                        st.DistanceMatchMinPlayRate = std::clamp(st.DistanceMatchMinPlayRate, 0.0f, st.DistanceMatchMaxPlayRate);
+                        stChanged = true;
+                    }
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(80.0f);
+                    if (ImGui::DragFloat("Max Rate##CtrlStDMMax", &st.DistanceMatchMaxPlayRate, 0.05f, std::max(0.05f, st.DistanceMatchMinPlayRate), 10.0f)) {
+                        st.DistanceMatchMaxPlayRate = std::max(st.DistanceMatchMaxPlayRate, std::max(0.05f, st.DistanceMatchMinPlayRate));
+                        stChanged = true;
+                    }
+                }
+            }
+
             if (st.NodeType == AnimationNodeType::Clip) {
                 stChanged |= clipCombo("Motion Clip##CtrlSt", st.MotionAssetRef);
             } else if (st.NodeType == AnimationNodeType::MotionMatching) {
