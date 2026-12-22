@@ -246,13 +246,16 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
             const glm::vec3 wishDir = wishWorld / wishLen;
             const float wishFwd = glm::dot(wishDir, camViewForward);
             const float wishRight = glm::dot(wishDir, camRight);
-            // Lyra combat clips pair forward-striding (Fwd + Right) and backward-striding (Bwd + Left).
-            // For the two cross-stride diagonals (W+A and S+D), bank facing +45 deg into the stride axis
-            // so the legs drive pure Fwd (W+A) or pure Bwd (S+D) with zero opposite-cycle tangling.
-            if (wishFwd > 0.15f && wishRight < -0.15f) {
-                targetFaceDir = wishDir;       // W+A: face Forward-Left, play clean Fwd
-            } else if (wishFwd < -0.15f && wishRight > 0.15f) {
-                targetFaceDir = -wishDir;      // S+D: back toward Backward-Right, play clean Bwd
+            // Lyra cardinal locomotion clips have incompatible stride counts/phases and pelvis yaw
+            // for 50/50 2D blending (e.g. Walk_Bwd 3 cycles vs Walk_Left 2 cycles, Walk_Fwd vs Walk_Right).
+            // For all four diagonals (W+A, W+D, S+A, S+D), bank facing +/-45 deg into the travel axis
+            // so the legs drive pure Fwd or pure Bwd with zero beat-frequency cancellation.
+            if (std::abs(wishRight) > 0.15f) {
+                if (wishFwd > 0.15f) {
+                    targetFaceDir = wishDir;   // W+A / W+D: bank +/-45 deg forward, play clean Fwd
+                } else if (wishFwd < -0.15f) {
+                    targetFaceDir = -wishDir;  // S+A / S+D: back +/-45 deg toward travel, play clean Bwd
+                }
             }
         }
     } else if (wishLen > 0.05f) {
