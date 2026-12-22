@@ -449,6 +449,32 @@ using namespace Kite::AnimationStudioInternal;
         }
     }
 
+    void AnimationStudioPanel::ResetControllerPreviewParametersToDefaults() {
+        m_PreviewFloatCache.clear();
+        m_PreviewIntCache.clear();
+        m_PreviewBoolCache.clear();
+        m_PreviewRecentEvents.clear();
+        if (!m_PreviewControllerAnimator) return;
+        m_PreviewControllerAnimator->Reset();
+        for (const auto& p : m_ControllerDoc.GetDefinition().Parameters) {
+            if (p.Type == AnimatorParameterType::Float) {
+                const float v = std::holds_alternative<float>(p.Default) ? std::get<float>(p.Default) : 0.0f;
+                m_PreviewControllerAnimator->SetFloat(p.Name, v);
+            } else if (p.Type == AnimatorParameterType::Int) {
+                const int32_t v = std::holds_alternative<int32_t>(p.Default) ? std::get<int32_t>(p.Default) : 0;
+                m_PreviewControllerAnimator->SetInt(p.Name, v);
+            } else if (p.Type == AnimatorParameterType::Bool) {
+                const bool v = std::holds_alternative<bool>(p.Default) ? std::get<bool>(p.Default) : false;
+                m_PreviewControllerAnimator->SetBool(p.Name, v);
+            }
+        }
+        m_PreviewControllerAnimator->Update(0.0f);
+        if (auto& sm = m_PreviewControllerAnimator->GetStateMachine()) {
+            sm->ClearCommittedEvents();
+        }
+        SyncPreviewSocketProp();
+    }
+
     ActionCommandResult AnimationStudioPanel::TriggerPreviewControllerAction(const std::string& name) {
         if (!m_PreviewControllerAnimator) {
             return {};

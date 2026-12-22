@@ -1013,6 +1013,97 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestAnimatorTabGroup0Fixes() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_animator_g0_test";
+        std::filesystem::create_directories(tempDir);
+
+        auto rig = BuildTestRig();
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m58_ag0";
+        skelDef.Name = "M58AnimatorG0Rig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "m58_ag0_rig.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save AG0 test skeleton");
+
+        auto saveSimpleClip = [&](const char* id, const char* name, const char* filename) {
+            AnimationClipDefinition cd;
+            cd.Id = id;
+            cd.Name = name;
+            cd.SkeletonRef = skelPath.string();
+            cd.CompatibilitySignature = skelDef.CompatibilitySignature;
+            cd.Duration = 1.0f;
+            cd.FrameRate = 30.0f;
+            AnimationChannel ch;
+            ch.BoneName = "Spine";
+            ch.Rotations.push_back({ 0.0f, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) });
+            ch.Rotations.push_back({ 1.0f, glm::angleAxis(glm::radians(25.0f), glm::vec3(1.0f, 0.0f, 0.0f)) });
+            cd.Channels.push_back(ch);
+            const auto p = tempDir / filename;
+            Check(AnimationAssetCodec::SaveAnimationClip(p.string(), cd), (std::string("Save AG0 clip ") + name).c_str());
+            return p;
+        };
+
+        saveSimpleClip("clip_ag0_idle", "idle_test", "idle_test.kiteasset");
+        saveSimpleClip("clip_ag0_walk", "walk_test", "walk_test.kiteasset");
+        saveSimpleClip("clip_ag0_run",  "run_test",  "run_test.kiteasset");
+
+        AnimationStudioPanel panel;
+        Check(panel.OpenAsset(skelPath), "Open AG0 skeleton");
+        Check(panel.NewLocomotionStarterController("StarterLoco"), "NewLocomotionStarterController succeeds");
+        Check(panel.IsPlaying(), "NewLocomotionStarterController enables playback automatically");
+        Check(panel.GetControllerCompileErrors().empty(), "Starter controller compiles cleanly");
+
+        const auto& ctrlDef = panel.ControllerDocument().GetDefinition();
+        Check(ctrlDef.Transitions.size() == 4u, "Starter controller creates 4 transitions");
+        for (const auto& tr : ctrlDef.Transitions) {
+            Check(!tr.ConditionGroups.empty() && tr.AllConditions.empty(),
+                  "Starter transition uses ConditionGroups instead of legacy AllConditions");
+        }
+
+        // PoseVM node CRUD + Reorder + Undo/Redo
+        Check(panel.AddControllerPoseGraphNode("EvaluateSlot", "UpperSlot", "DefaultSlot"), "Add PoseVM EvaluateSlot");
+        Check(panel.AddControllerPoseGraphNode("ApplyFootIK", "FootIK", ""), "Add PoseVM ApplyFootIK");
+        Check(panel.ControllerDocument().GetDefinition().PoseGraphNodes.size() == 2u, "Two PoseVM nodes present");
+
+        PoseGraphNodeDefinition editedSlot = panel.ControllerDocument().GetDefinition().PoseGraphNodes[0];
+        editedSlot.TargetRef = "UpperBodySlot";
+        Check(panel.UpdateControllerPoseGraphNode(0, editedSlot), "Update PoseVM node TargetRef");
+        Check(panel.ControllerDocument().GetDefinition().PoseGraphNodes[0].TargetRef == "UpperBodySlot",
+              "PoseVM TargetRef updated to UpperBodySlot");
+
+        Check(panel.ReorderControllerPoseGraphNodes(0, 1), "Reorder PoseVM nodes (0 -> 1)");
+        Check(panel.ControllerDocument().GetDefinition().PoseGraphNodes[1].NodeType == "EvaluateSlot",
+              "EvaluateSlot moved to index 1");
+
+        Check(panel.RemoveControllerPoseGraphNode(0), "Remove PoseVM node at index 0");
+        Check(panel.ControllerDocument().GetDefinition().PoseGraphNodes.size() == 1u,
+              "One PoseVM node remaining after remove");
+        Check(panel.ControllerDocument().Undo(), "Undo Remove PoseVM node");
+        Check(panel.ControllerDocument().GetDefinition().PoseGraphNodes.size() == 2u,
+              "Undo restores removed PoseVM node");
+
+        // Save, reopen controller -> auto-play + live parameter reset
+        const auto ctrlPath = tempDir / "m58_ag0_ctrl.kiteasset";
+        Check(panel.SaveControllerDocumentAs(ctrlPath), "Save AG0 controller");
+        panel.SetPlaying(false);
+        Check(!panel.IsPlaying(), "Playback paused before reopen");
+        Check(panel.OpenAsset(ctrlPath), "Reopen saved AG0 controller");
+        Check(panel.IsPlaying(), "Opening AnimatorController auto-enables playback");
+
+        panel.SetPreviewControllerParameterFloat("Speed", 4.5f);
+        Check(panel.GetPreviewControllerAnimator() != nullptr &&
+              std::abs(panel.GetPreviewControllerAnimator()->GetFloat("Speed", 0.0f) - 4.5f) < 1e-3f,
+              "Preview Speed parameter updated to 4.5");
+        panel.ResetControllerPreviewParametersToDefaults();
+        Check(panel.GetPreviewControllerAnimator() != nullptr &&
+              std::abs(panel.GetPreviewControllerAnimator()->GetFloat("Speed", 99.0f) - 0.0f) < 1e-3f,
+              "ResetControllerPreviewParametersToDefaults restores Speed to 0.0");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main() {
@@ -1026,6 +1117,7 @@ int main() {
     TestSkeletonTabErgonomicsAndHealth();
     TestAnimationsTabGroup1Upgrades();
     TestAnimationsTabGroup2Upgrades();
+    TestAnimatorTabGroup0Fixes();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

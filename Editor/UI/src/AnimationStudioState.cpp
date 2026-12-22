@@ -119,6 +119,7 @@ using namespace Kite::AnimationStudioInternal;
         if (m_Mode == AnimationStudioMode::Controller) {
             if (m_HasExplicitControllerDoc) {
                 RecompileControllerForPreview();
+                m_Playing = true;
             }
         } else if (m_Mode == AnimationStudioMode::Clip) {
             if (m_HasExplicitClipDoc) {
@@ -455,6 +456,7 @@ using namespace Kite::AnimationStudioInternal;
                     RebuildPreviewScene();
                 }
                 RecompileControllerForPreview();
+                m_Playing = true;
                 m_ControllerCanvas.FrameAll(BuildControllerCanvasModel(), 60.0f);
                 m_StatusBanner = "Opened Animator Controller: " + m_ControllerDoc.GetDefinition().Name;
                 return true;

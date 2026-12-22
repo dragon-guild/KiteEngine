@@ -391,6 +391,111 @@ namespace {
 
     void AnimationStudioPanel::RenderTransportBar() {
         const float availW = std::max(120.0f, ImGui::GetContentRegionAvail().x);
+        if (m_Mode == AnimationStudioMode::Controller) {
+            const ControllerLiveTelemetry tel = GetControllerTelemetry();
+            const float padX = 10.0f;
+            const float railW = std::max(32.0f, availW - padX * 2.0f);
+            const ImVec2 scrubPos = ImGui::GetCursorScreenPos();
+            constexpr float kBarAreaH = 14.0f;
+            const float railX0 = scrubPos.x + padX;
+            const float railX1 = railX0 + railW;
+            const float railMidY = scrubPos.y + kBarAreaH * 0.5f;
+            ImGui::Dummy(ImVec2(availW, kBarAreaH));
+
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->AddRectFilled(ImVec2(railX0, railMidY - 2.0f), ImVec2(railX1, railMidY + 2.0f),
+                              EditorTheme::ToU32(EditorTheme::BgInput), 2.0f);
+            const float phaseFrac = std::clamp(tel.NormalizedPhase, 0.0f, 1.0f);
+            if (tel.HasValidProgram && phaseFrac > 0.004f) {
+                dl->AddRectFilled(ImVec2(railX0, railMidY - 2.0f),
+                                  ImVec2(railX0 + std::max(4.0f, railW * phaseFrac), railMidY + 2.0f),
+                                  EditorTheme::ToU32(EditorTheme::AccentPrimary), 2.0f);
+            }
+
+            ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + padX, ImGui::GetCursorPosY() + 2.0f));
+            const float rowStartY = ImGui::GetCursorPosY();
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 0.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::BgElevated);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, EditorTheme::BgHover);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, EditorTheme::BgActive);
+            ImGui::PushStyleColor(ImGuiCol_Border, EditorTheme::BorderSubtle);
+
+            if (ImGui::Button(KITE_ICON_ROTATE_CCW "##CtrlResetFSM", ImVec2(26.0f, 24.0f))) {
+                if (m_PreviewControllerAnimator) {
+                    const bool wasPlaying = m_Playing;
+                    ResetPreviewPose();
+                    m_Playing = wasPlaying;
+                }
+            }
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+                ImGui::SetTooltip("Reset State Machine to Entry State");
+            }
+            ImGui::SameLine();
+            if (m_Playing) {
+                ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::AccentPrimarySoft);
+                ImGui::PushStyleColor(ImGuiCol_Border, EditorTheme::WithAlpha(EditorTheme::AccentPrimary, 0.72f));
+                ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::AccentPrimaryHover);
+            }
+            if (ImGui::Button(m_Playing ? KITE_ICON_PAUSE "##CtrlPlay" : KITE_ICON_PLAY "##CtrlPlay", ImVec2(30.0f, 24.0f))) {
+                m_Playing = !m_Playing;
+            }
+            if (m_Playing) ImGui::PopStyleColor(3);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Play / Pause (Space)");
+
+            char speedBuf[16];
+            std::snprintf(speedBuf, sizeof(speedBuf), "%.2gx", m_PlaybackSpeed);
+            const float speedBtnW = 42.0f;
+            const float rightSpeedX = std::max(padX + 68.0f, availW - padX - speedBtnW);
+
+            if (availW >= 220.0f) {
+                char stateBuf[96];
+                if (tel.HasValidProgram) {
+                    const char* sName = tel.ActiveStateName.empty() ? "-" : tel.ActiveStateName.c_str();
+                    std::snprintf(stateBuf, sizeof(stateBuf), "%s  ·  %.0f%%", sName, phaseFrac * 100.0f);
+                } else {
+                    std::snprintf(stateBuf, sizeof(stateBuf), "Not Compiled");
+                }
+                ImGui::SameLine(padX + 68.0f);
+                ImGui::SetCursorPosY(rowStartY + 5.0f);
+                ImGui::TextColored(tel.HasValidProgram ? EditorTheme::TextSecondary : EditorTheme::TextMuted, "%s", stateBuf);
+            }
+
+            if (rightSpeedX + speedBtnW <= availW) {
+                ImGui::SameLine(rightSpeedX);
+                ImGui::SetCursorPosY(rowStartY);
+                if (ImGui::Button((std::string(speedBuf) + "##CtrlSpeedPill").c_str(), ImVec2(speedBtnW, 24.0f))) {
+                    ImGui::OpenPopup("##CtrlSpeedPopup");
+                }
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Playback Speed");
+            }
+            ImGui::PopStyleColor(4);
+            ImGui::PopStyleVar(3);
+
+            if (ImGui::BeginPopup("##CtrlSpeedPopup")) {
+                ImGui::TextColored(EditorTheme::TextSecondary, "Playback Speed");
+                ImGui::Spacing();
+                static constexpr float kPresets[] = { 0.25f, 0.5f, 1.0f, 1.5f, 2.0f };
+                for (size_t pi = 0; pi < std::size(kPresets); ++pi) {
+                    if (pi > 0) ImGui::SameLine(0.0f, 3.0f);
+                    char pLbl[16];
+                    std::snprintf(pLbl, sizeof(pLbl), "%.2gx", kPresets[pi]);
+                    const bool isCur = std::abs(m_PlaybackSpeed - kPresets[pi]) < 0.01f;
+                    if (isCur) ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::AccentPrimarySoft);
+                    if (ImGui::SmallButton(pLbl)) {
+                        m_PlaybackSpeed = kPresets[pi];
+                        ImGui::CloseCurrentPopup();
+                    }
+                    if (isCur) ImGui::PopStyleColor();
+                }
+                ImGui::Spacing();
+                EditorWidgets::CleanSliderFloat("##CtrlSpeedSlider", &m_PlaybackSpeed, 0.0f, 3.0f, "%.2fx", 190.0f);
+                ImGui::EndPopup();
+            }
+            return;
+        }
+
         const float duration = GetActiveTransportDuration();
         const float fps = GetActiveTransportFrameRate();
         const float frac = std::clamp(m_PreviewTimeSeconds / duration, 0.0f, 1.0f);

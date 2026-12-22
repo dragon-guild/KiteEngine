@@ -232,6 +232,11 @@ namespace Kite {
                                         const std::string& name,
                                         const std::string& targetRef = "",
                                         std::string* outError = nullptr);
+        bool UpdateControllerPoseGraphNode(size_t index,
+                                           const PoseGraphNodeDefinition& updated,
+                                           std::string* outError = nullptr);
+        bool RemoveControllerPoseGraphNode(size_t index, std::string* outError = nullptr);
+        bool ReorderControllerPoseGraphNodes(size_t fromIndex, size_t toIndex, std::string* outError = nullptr);
 
         bool SaveActiveDocument(std::string* outError = nullptr);
         bool SaveAllDocuments(std::string* outError = nullptr);
@@ -410,6 +415,7 @@ namespace Kite {
         void SetPreviewControllerParameterInt(const std::string& name, int32_t value);
         void SetPreviewControllerParameterBool(const std::string& name, bool value);
         void TriggerPreviewControllerParameter(const std::string& name);
+        void ResetControllerPreviewParametersToDefaults();
         ActionCommandResult TriggerPreviewControllerAction(const std::string& name);
         void StepControllerPreview(float dt);
 
@@ -700,6 +706,7 @@ namespace Kite {
         std::string m_SelectedMaskId;
         std::string m_SelectedLayerId;
         std::string m_SelectedActionId;
+        int m_SelectedPoseNodeIdx = -1;
         bool m_ControllerNodeDragActive = false;
         std::unordered_map<std::string, float> m_PreviewFloatCache;
         std::unordered_map<std::string, int32_t> m_PreviewIntCache;

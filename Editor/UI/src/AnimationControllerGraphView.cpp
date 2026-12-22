@@ -428,17 +428,49 @@ using namespace Kite::AnimationStudioInternal;
             }
 
             // OR-of-AND ConditionGroups authoring
+            if (trCopy.ConditionGroups.empty() && !trCopy.AllConditions.empty()) {
+                ImGui::Separator();
+                ImGui::TextColored(EditorTheme::WarningAmber, "Legacy Conditions (%zu)", trCopy.AllConditions.size());
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Migrate to Condition Groups")) {
+                    ConditionGroupDefinition grp;
+                    grp.Conditions = std::move(trCopy.AllConditions);
+                    trCopy.AllConditions.clear();
+                    trCopy.ConditionGroups.push_back(std::move(grp));
+                    mod = true;
+                }
+            }
+
+            auto makeDefaultCondForParam = [](const ParameterDefinition& p) -> ConditionDefinition {
+                ConditionDefinition c;
+                c.Parameter = p.Id;
+                switch (p.Type) {
+                    case AnimatorParameterType::Float:
+                        c.Operator = ConditionOperator::Greater;
+                        c.Operand = 0.5f;
+                        break;
+                    case AnimatorParameterType::Int:
+                        c.Operator = ConditionOperator::Equal;
+                        c.Operand = int32_t(0);
+                        break;
+                    case AnimatorParameterType::Bool:
+                        c.Operator = ConditionOperator::IsTrue;
+                        c.Operand = true;
+                        break;
+                    case AnimatorParameterType::Trigger:
+                        c.Operator = ConditionOperator::Triggered;
+                        c.Operand = false;
+                        break;
+                }
+                return c;
+            };
+
             ImGui::Separator();
             ImGui::Text("Condition Groups (OR of AND):");
             ImGui::SameLine();
             if (ImGui::SmallButton("+ OR Group") && !def.Parameters.empty()) {
                 ConditionGroupDefinition grp;
-                ConditionDefinition c;
-                c.Parameter = def.Parameters.front().Id;
-                c.Operator = (def.Parameters.front().Type == AnimatorParameterType::Trigger)
-                    ? ConditionOperator::Triggered : ConditionOperator::Greater;
-                c.Operand = 0.5f;
-                grp.Conditions.push_back(std::move(c));
+                grp.Conditions.push_back(makeDefaultCondForParam(def.Parameters.front()));
                 trCopy.ConditionGroups.push_back(std::move(grp));
                 mod = true;
             }
@@ -450,10 +482,7 @@ using namespace Kite::AnimationStudioInternal;
                 ImGui::Text("Group #%zu", gi + 1);
                 ImGui::SameLine();
                 if (ImGui::SmallButton("+ AND Cond") && !def.Parameters.empty()) {
-                    ConditionDefinition c;
-                    c.Parameter = def.Parameters.front().Id;
-                    c.Operator = ConditionOperator::AlwaysTrue;
-                    grp.Conditions.push_back(std::move(c));
+                    grp.Conditions.push_back(makeDefaultCondForParam(def.Parameters.front()));
                     mod = true;
                 }
                 ImGui::SameLine();
@@ -473,7 +502,8 @@ using namespace Kite::AnimationStudioInternal;
                     if (ImGui::BeginCombo("##CondP", pDef ? pDef->Name.c_str() : "<Param>")) {
                         for (const auto& p : def.Parameters) {
                             if (ImGui::Selectable(p.Name.c_str(), p.Id == cond.Parameter)) {
-                                cond.Parameter = p.Id;
+                                cond = makeDefaultCondForParam(p);
+                                pDef = &p;
                                 mod = true;
                             }
                         }
@@ -491,19 +521,33 @@ using namespace Kite::AnimationStudioInternal;
                         }
                         ImGui::EndCombo();
                     }
-                    if (pDef && (pDef->Type == AnimatorParameterType::Float || pDef->Type == AnimatorParameterType::Int)) {
-                        ImGui::SameLine();
-                        ImGui::SetNextItemWidth(65.0f);
+                    const bool opUsesOperand = (cond.Operator != ConditionOperator::AlwaysTrue &&
+                                                cond.Operator != ConditionOperator::IsTrue &&
+                                                cond.Operator != ConditionOperator::IsFalse &&
+                                                cond.Operator != ConditionOperator::Triggered);
+                    if (pDef && opUsesOperand) {
                         if (pDef->Type == AnimatorParameterType::Float) {
+                            ImGui::SameLine();
+                            ImGui::SetNextItemWidth(65.0f);
                             float val = std::holds_alternative<float>(cond.Operand) ? std::get<float>(cond.Operand) : 0.0f;
                             if (ImGui::DragFloat("##CondVal", &val, 0.05f)) {
                                 cond.Operand = val;
                                 mod = true;
                             }
-                        } else {
+                        } else if (pDef->Type == AnimatorParameterType::Int) {
+                            ImGui::SameLine();
+                            ImGui::SetNextItemWidth(65.0f);
                             int val = std::holds_alternative<int32_t>(cond.Operand) ? std::get<int32_t>(cond.Operand) : 0;
                             if (ImGui::InputInt("##CondValI", &val)) {
                                 cond.Operand = static_cast<int32_t>(val);
+                                mod = true;
+                            }
+                        } else if (pDef->Type == AnimatorParameterType::Bool &&
+                                   (cond.Operator == ConditionOperator::Equal || cond.Operator == ConditionOperator::NotEqual)) {
+                            ImGui::SameLine();
+                            bool bVal = std::holds_alternative<bool>(cond.Operand) ? std::get<bool>(cond.Operand) : true;
+                            if (ImGui::Checkbox("##CondValB", &bVal)) {
+                                cond.Operand = bVal;
                                 mod = true;
                             }
                         }
@@ -746,7 +790,8 @@ using namespace Kite::AnimationStudioInternal;
             EditorWidgets::EndComponentCard();
         }
 
-        if (EditorWidgets::BeginComponentCardSvg("CtrlPoseVMCard", "PoseVM Nodes", EditorIconId::Settings, false)) {
+        const bool hasPoseNodes = !m_ControllerDoc.GetDefinition().PoseGraphNodes.empty();
+        if (EditorWidgets::BeginComponentCardSvg("CtrlPoseVMCard", "PoseVM Nodes", EditorIconId::Settings, hasPoseNodes)) {
             static const char* kPoseVMNodeTypes[] = {
                 "EvaluateSlot",
                 "InvokeLinkedLayer",
@@ -778,6 +823,88 @@ using namespace Kite::AnimationStudioInternal;
             if (!m_ControllerDoc.GetDefinition().ImplementsInterfaceName.empty()) {
                 ImGui::TextDisabled("Implements Interface: %s",
                                     m_ControllerDoc.GetDefinition().ImplementsInterfaceName.c_str());
+            }
+
+            if (!nodes.empty()) {
+                if (m_SelectedPoseNodeIdx >= static_cast<int>(nodes.size())) {
+                    m_SelectedPoseNodeIdx = static_cast<int>(nodes.size()) - 1;
+                }
+                ImGui::Spacing();
+                for (size_t ni = 0; ni < nodes.size(); ++ni) {
+                    const auto& n = nodes[ni];
+                    ImGui::PushID(static_cast<int>(ni));
+                    const std::string rowLbl = std::to_string(ni) + ": " + n.Name + "  [" + n.NodeType + "]";
+                    if (ImGui::Selectable(rowLbl.c_str(), m_SelectedPoseNodeIdx == static_cast<int>(ni),
+                                          ImGuiSelectableFlags_AllowOverlap,
+                                          ImVec2(std::max(60.0f, ImGui::GetContentRegionAvail().x - 76.0f), 0.0f))) {
+                        m_SelectedPoseNodeIdx = static_cast<int>(ni);
+                    }
+                    ImGui::SameLine(0.0f, 2.0f);
+                    ImGui::BeginDisabled(ni == 0);
+                    if (EditorWidgets::HudIconButton("##PVMUp", KITE_ICON_CHEVRON_UP, false, "Move Up", {}, ImVec2(22.0f, 20.0f))) {
+                        ReorderControllerPoseGraphNodes(ni, ni - 1);
+                        ImGui::EndDisabled();
+                        ImGui::PopID();
+                        EditorWidgets::EndComponentCard();
+                        return;
+                    }
+                    ImGui::EndDisabled();
+                    ImGui::SameLine(0.0f, 2.0f);
+                    ImGui::BeginDisabled(ni + 1 >= nodes.size());
+                    if (EditorWidgets::HudIconButton("##PVMDown", KITE_ICON_CHEVRON_DOWN, false, "Move Down", {}, ImVec2(22.0f, 20.0f))) {
+                        ReorderControllerPoseGraphNodes(ni, ni + 1);
+                        ImGui::EndDisabled();
+                        ImGui::PopID();
+                        EditorWidgets::EndComponentCard();
+                        return;
+                    }
+                    ImGui::EndDisabled();
+                    ImGui::SameLine(0.0f, 2.0f);
+                    if (EditorWidgets::HudIconButton("##PVMDel", KITE_ICON_TRASH, false, "Delete Node", {}, ImVec2(22.0f, 20.0f))) {
+                        RemoveControllerPoseGraphNode(ni);
+                        ImGui::PopID();
+                        EditorWidgets::EndComponentCard();
+                        return;
+                    }
+                    ImGui::PopID();
+                }
+
+                if (m_SelectedPoseNodeIdx >= 0 && static_cast<size_t>(m_SelectedPoseNodeIdx) < nodes.size()) {
+                    const size_t editIdx = static_cast<size_t>(m_SelectedPoseNodeIdx);
+                    PoseGraphNodeDefinition edit = nodes[editIdx];
+                    bool editMod = false;
+                    ImGui::Spacing();
+                    if (EditorWidgets::BeginPropertyGrid("##PVMEditGrid", 0.40f)) {
+                        auto textRow = [&](const char* label, const char* id, const char* hint, std::string& field) {
+                            EditorWidgets::PropertyRow(label);
+                            char buf[256]{};
+                            std::snprintf(buf, sizeof(buf), "%s", field.c_str());
+                            const bool enter = ImGui::InputTextWithHint(id, hint, buf, sizeof(buf), ImGuiInputTextFlags_EnterReturnsTrue);
+                            if (enter || ImGui::IsItemDeactivatedAfterEdit()) {
+                                if (field != buf) {
+                                    field = buf;
+                                    editMod = true;
+                                }
+                            }
+                        };
+                        textRow("Name", "##PVMName", "Node name...", edit.Name);
+                        textRow("TargetRef", "##PVMTarget", "Slot / RigGraph / Target...", edit.TargetRef);
+                        textRow("Param Name", "##PVMParam", "Optional parameter...", edit.ParameterName);
+                        textRow("Cache Name", "##PVMCache", "Optional cache name...", edit.CacheName);
+                        EditorWidgets::PropertyRow("Blend Time");
+                        editMod |= ImGui::DragFloat("##PVMBlend", &edit.BlendTimeSeconds, 0.02f, 0.0f, 5.0f, "%.2f s");
+                        EditorWidgets::PropertyRow("Max LOD");
+                        int maxLod = static_cast<int>(edit.MaxLOD);
+                        if (ImGui::SliderInt("##PVMMaxLOD", &maxLod, 0, 255)) {
+                            edit.MaxLOD = static_cast<uint8_t>(std::clamp(maxLod, 0, 255));
+                            editMod = true;
+                        }
+                        EditorWidgets::EndPropertyGrid();
+                    }
+                    if (editMod) {
+                        UpdateControllerPoseGraphNode(editIdx, edit);
+                    }
+                }
             }
             EditorWidgets::EndComponentCard();
         }
@@ -981,6 +1108,10 @@ using namespace Kite::AnimationStudioInternal;
                 }
                 EditorWidgets::EndPropertyGrid();
             }
+            ImGui::Spacing();
+            if (ImGui::SmallButton("Reset Defaults##CtrlResetParams")) {
+                ResetControllerPreviewParametersToDefaults();
+            }
             EditorWidgets::EndComponentCard();
         }
 
@@ -992,6 +1123,10 @@ using namespace Kite::AnimationStudioInternal;
                     ImGui::TextColored(EditorTheme::TextSecondary, "%.3f", val);
                 }
                 EditorWidgets::EndPropertyGrid();
+            }
+            ImGui::Spacing();
+            if (ImGui::SmallButton("Reset Defaults##CtrlResetParams")) {
+                ResetControllerPreviewParametersToDefaults();
             }
             EditorWidgets::EndComponentCard();
         }
@@ -1229,13 +1364,93 @@ using namespace Kite::AnimationStudioInternal;
         pgNode.Name = name.empty() ? nodeType : name;
         pgNode.NodeType = nodeType;
         pgNode.TargetRef = targetRef;
+        size_t newIdx = 0;
         const bool ok = m_ControllerDoc.Modify("Add PoseVM Node", [&](AnimatorControllerDefinition& d) {
+            newIdx = d.PoseGraphNodes.size();
             d.PoseGraphNodes.push_back(std::move(pgNode));
             ++d.LayoutRevision;
             return true;
         }, outError);
         if (ok) {
-            m_ControllerCompiledRev = 0;
+            m_SelectedPoseNodeIdx = static_cast<int>(newIdx);
+            RefreshControllerAfterUndoRedo();
+        }
+        return ok;
+    }
+
+    bool AnimationStudioPanel::UpdateControllerPoseGraphNode(size_t index,
+                                                             const PoseGraphNodeDefinition& updated,
+                                                             std::string* outError) {
+        if (index >= m_ControllerDoc.GetDefinition().PoseGraphNodes.size()) {
+            if (outError) *outError = "PoseGraph node index out of range";
+            return false;
+        }
+        if (updated.NodeType.empty()) {
+            if (outError) *outError = "PoseGraph nodeType cannot be empty";
+            return false;
+        }
+        const bool ok = m_ControllerDoc.Modify("Edit PoseVM Node", [&](AnimatorControllerDefinition& d) {
+            if (index >= d.PoseGraphNodes.size()) return false;
+            PoseGraphNodeDefinition copy = updated;
+            if (copy.Id.empty()) copy.Id = d.PoseGraphNodes[index].Id;
+            d.PoseGraphNodes[index] = std::move(copy);
+            ++d.LayoutRevision;
+            return true;
+        }, outError);
+        if (ok) {
+            RefreshControllerAfterUndoRedo();
+        }
+        return ok;
+    }
+
+    bool AnimationStudioPanel::RemoveControllerPoseGraphNode(size_t index, std::string* outError) {
+        if (index >= m_ControllerDoc.GetDefinition().PoseGraphNodes.size()) {
+            if (outError) *outError = "PoseGraph node index out of range";
+            return false;
+        }
+        const bool ok = m_ControllerDoc.Modify("Remove PoseVM Node", [&](AnimatorControllerDefinition& d) {
+            if (index >= d.PoseGraphNodes.size()) return false;
+            const AnimationId removedId = d.PoseGraphNodes[index].Id;
+            d.PoseGraphNodes.erase(d.PoseGraphNodes.begin() + static_cast<ptrdiff_t>(index));
+            d.PoseGraphLinks.erase(
+                std::remove_if(d.PoseGraphLinks.begin(), d.PoseGraphLinks.end(),
+                               [&](const PoseGraphLinkDefinition& lk) {
+                                   return lk.FromNodeId == removedId || lk.ToNodeId == removedId;
+                               }),
+                d.PoseGraphLinks.end());
+            ++d.LayoutRevision;
+            return true;
+        }, outError);
+        if (ok) {
+            const int newCount = static_cast<int>(m_ControllerDoc.GetDefinition().PoseGraphNodes.size());
+            if (newCount == 0) {
+                m_SelectedPoseNodeIdx = -1;
+            } else if (m_SelectedPoseNodeIdx >= newCount) {
+                m_SelectedPoseNodeIdx = newCount - 1;
+            }
+            RefreshControllerAfterUndoRedo();
+        }
+        return ok;
+    }
+
+    bool AnimationStudioPanel::ReorderControllerPoseGraphNodes(size_t fromIndex, size_t toIndex, std::string* outError) {
+        const size_t count = m_ControllerDoc.GetDefinition().PoseGraphNodes.size();
+        if (fromIndex >= count || toIndex >= count) {
+            if (outError) *outError = "PoseGraph reorder indices out of range";
+            return false;
+        }
+        if (fromIndex == toIndex) return true;
+        const bool ok = m_ControllerDoc.Modify("Reorder PoseVM Nodes", [&](AnimatorControllerDefinition& d) {
+            if (fromIndex >= d.PoseGraphNodes.size() || toIndex >= d.PoseGraphNodes.size()) return false;
+            PoseGraphNodeDefinition item = std::move(d.PoseGraphNodes[fromIndex]);
+            d.PoseGraphNodes.erase(d.PoseGraphNodes.begin() + static_cast<ptrdiff_t>(fromIndex));
+            d.PoseGraphNodes.insert(d.PoseGraphNodes.begin() + static_cast<ptrdiff_t>(toIndex), std::move(item));
+            ++d.LayoutRevision;
+            return true;
+        }, outError);
+        if (ok) {
+            m_SelectedPoseNodeIdx = static_cast<int>(toIndex);
+            RefreshControllerAfterUndoRedo();
         }
         return ok;
     }

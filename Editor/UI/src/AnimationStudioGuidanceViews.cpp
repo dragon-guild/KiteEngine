@@ -974,7 +974,10 @@ namespace {
             cond.Parameter = "param_speed";
             cond.Operator = op;
             cond.Operand = threshold;
-            t.AllConditions.push_back(cond);
+            t.ConditionGroups.clear();
+            ConditionGroupDefinition grp;
+            grp.Conditions.push_back(cond);
+            t.ConditionGroups.push_back(std::move(grp));
             return t;
         };
 
@@ -983,6 +986,9 @@ namespace {
         ok &= AddControllerTransition(makeTrans("tr_walk_run",  "st_walk", "st_run",  ConditionOperator::Greater, 3.5f), &err);
         ok &= AddControllerTransition(makeTrans("tr_run_walk",  "st_run",  "st_walk", ConditionOperator::LessOrEqual, 3.5f), &err);
 
+        if (ok) {
+            m_Playing = true;
+        }
         if (!ok && outError) *outError = err;
         m_StatusBanner = ok ? "Created Locomotion Starter Controller" : (err.empty() ? "Failed creating starter controller" : err);
         m_StatusIsError = !ok;
