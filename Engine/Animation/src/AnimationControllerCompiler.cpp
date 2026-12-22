@@ -151,28 +151,74 @@ std::shared_ptr<AnimationStateMachine> AnimationAssetCodec::CompileStateMachineF
         result->AddState(runtime);
     }
 
-    if (!definition.States.empty()) {
+    if (!program->States.empty() && program->EntryStateIndex >= 0 &&
+        static_cast<size_t>(program->EntryStateIndex) < program->States.size()) {
+        result->SetEntryState(program->States[static_cast<size_t>(program->EntryStateIndex)].Name);
+    } else if (!definition.States.empty()) {
         if (const auto it = names.find(definition.EntryStateId); it != names.end()) {
             result->SetEntryState(it->second);
         }
     }
 
-    for (const auto& transition : definition.Transitions) {
-        AnimationTransition runtime;
-        runtime.Id = transition.Id;
-        runtime.IsAnyState = transition.IsAnyState;
-        runtime.CanTransitionToSelf = transition.CanTransitionToSelf;
-        runtime.AllowInterruption = transition.AllowInterruption;
-        runtime.FromState = transition.IsAnyState ? std::string{} : names.at(transition.FromState);
-        runtime.ToState = names.at(transition.ToState);
-        runtime.Duration = transition.CrossfadeSeconds;
-        runtime.BlendMode = transition.BlendMode;
-        runtime.HasExitTime = transition.HasExitTime;
-        runtime.ExitTime = runtime.ExitPhase = transition.ExitPhase;
-        runtime.Priority = transition.Priority;
-        runtime.PureConditions = transition.AllConditions;
-        runtime.ConditionGroups = transition.ConditionGroups;
-        result->AddTransition(runtime);
+    if (definition.StateAliases.empty() && definition.Conduits.empty() && definition.SubStateMachines.empty()) {
+        for (const auto& transition : definition.Transitions) {
+            auto itTo = names.find(transition.ToState);
+            if (itTo == names.end()) continue;
+            std::string fromName;
+            if (!transition.IsAnyState) {
+                auto itFrom = names.find(transition.FromState);
+                if (itFrom == names.end()) continue;
+                fromName = itFrom->second;
+            }
+            AnimationTransition runtime;
+            runtime.Id = transition.Id;
+            runtime.IsAnyState = transition.IsAnyState;
+            runtime.CanTransitionToSelf = transition.CanTransitionToSelf;
+            runtime.AllowInterruption = transition.AllowInterruption;
+            runtime.FromState = std::move(fromName);
+            runtime.ToState = itTo->second;
+            runtime.Duration = transition.CrossfadeSeconds;
+            runtime.BlendMode = transition.BlendMode;
+            runtime.HasExitTime = transition.HasExitTime;
+            runtime.ExitTime = runtime.ExitPhase = transition.ExitPhase;
+            runtime.Priority = transition.Priority;
+            runtime.PureConditions = transition.AllConditions;
+            runtime.ConditionGroups = transition.ConditionGroups;
+            result->AddTransition(runtime);
+        }
+    } else {
+        // Mirror flattened transitions from CompiledControllerProgram so Aliases, Conduits,
+        // and SubStateMachine endpoints never throw std::out_of_range on the state name map.
+        for (const auto& ct : program->Transitions) {
+            if (ct.ToStateIndex < 0 || static_cast<size_t>(ct.ToStateIndex) >= program->States.size()) continue;
+            if (!ct.IsAnyState && (ct.FromStateIndex < 0 || static_cast<size_t>(ct.FromStateIndex) >= program->States.size())) continue;
+            AnimationTransition runtime;
+            runtime.Id = ct.Id;
+            runtime.IsAnyState = ct.IsAnyState;
+            runtime.CanTransitionToSelf = ct.CanTransitionToSelf;
+            runtime.AllowInterruption = ct.AllowInterruption;
+            runtime.FromState = ct.IsAnyState ? std::string{} : program->States[static_cast<size_t>(ct.FromStateIndex)].Name;
+            runtime.ToState = program->States[static_cast<size_t>(ct.ToStateIndex)].Name;
+            runtime.Duration = ct.CrossfadeSeconds;
+            runtime.BlendMode = ct.BlendMode;
+            runtime.HasExitTime = ct.HasExitTime;
+            runtime.ExitTime = runtime.ExitPhase = ct.ExitPhase;
+            runtime.Priority = ct.Priority;
+            for (const auto& cg : ct.ConditionGroups) {
+                ConditionGroupDefinition defGroup;
+                for (const auto& cc : cg) {
+                    ConditionDefinition cond;
+                    if (cc.ParameterIndex >= 0 && static_cast<size_t>(cc.ParameterIndex) < program->Parameters.size()) {
+                        cond.Parameter = program->Parameters[static_cast<size_t>(cc.ParameterIndex)].Id;
+                    }
+                    cond.Operator = cc.Operator;
+                    cond.Operand = cc.Operand;
+                    defGroup.Conditions.push_back(std::move(cond));
+                }
+                runtime.ConditionGroups.push_back(std::move(defGroup));
+            }
+            result->AddTransition(runtime);
+        }
     }
 
     result->SetSourceDefinition(std::move(source));

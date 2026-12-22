@@ -931,6 +931,104 @@ namespace {
         std::cout << "  [Bench] flat=" << flatMs << " ms, m59_flattened=" << m59Ms << " ms, ratio=" << ratio << "x\n";
     }
 
+    void TestLyraHierarchicalShowcase() {
+        std::cout << "[Test] TestLyraHierarchicalShowcase\n";
+        const std::filesystem::path contentDir = std::filesystem::current_path() / "Samples/LyraAniGym/Content";
+        const std::filesystem::path skelPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset";
+        const std::filesystem::path ctrlPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Hierarchical_Showcase.kiteasset";
+        if (!std::filesystem::exists(ctrlPath) || !std::filesystem::exists(skelPath)) {
+            std::cerr << "[FAIL] Lyra hierarchical showcase or skeleton missing at " << ctrlPath << "\n";
+            ++g_Failures;
+            return;
+        }
+
+        const std::filesystem::path prevAssetDir = FileSystem::GetAssetDirectory();
+        FileSystem::SetAssetDirectory(contentDir);
+
+        SkeletonDefinition skelDef;
+        std::string err;
+        Check(AnimationAssetCodec::LoadSkeleton(skelPath.string(), skelDef, &err), "Load Lyra_Manny_Skeleton failed");
+        auto skel = BuildAnimationSkeleton(skelDef, &err);
+        Check(skel != nullptr, "Build Lyra_Manny_Skeleton runtime failed");
+
+        AnimatorControllerDefinition ctrlDef;
+        Check(AnimationAssetCodec::LoadAnimatorController(ctrlPath.string(), ctrlDef, &err),
+              "Load Lyra_Manny_Hierarchical_Showcase failed");
+        if (!err.empty()) std::cerr << "  load err: " << err << "\n";
+
+        Check(ctrlDef.SubStateMachines.size() == 2, "Showcase must define 2 SubStateMachines (Locomotion, InAir)");
+        Check(ctrlDef.StateAliases.size() == 1, "Showcase must define 1 StateAlias (GroundedAlias)");
+        Check(ctrlDef.Conduits.size() == 1, "Showcase must define 1 Conduit (AirEntryGate)");
+        Check(ctrlDef.PoseGraphNodes.size() == 4 && ctrlDef.PoseGraphLinks.size() == 3,
+              "Showcase must define 4 PoseGraphNodes and 3 PoseGraphLinks");
+
+        std::string compileDiag;
+        auto sm = AnimationAssetCodec::CompileStateMachineFromDefinition(ctrlDef, skel, ctrlPath.string(), &compileDiag);
+        Check(sm != nullptr && sm->GetCompiledProgram() != nullptr,
+              "Lyra_Manny_Hierarchical_Showcase compile failed");
+        if (!sm && !compileDiag.empty()) std::cerr << "  compile diag: " << compileDiag << "\n";
+
+        if (sm && sm->GetCompiledProgram()) {
+            const auto prog = sm->GetCompiledProgram();
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            inst.StepFixed(1.0f / 60.0f);
+            const int32_t sIdx = inst.GetCurrentStateIndex();
+            Check(sIdx >= 0 && prog->States[static_cast<size_t>(sIdx)].HierarchyPath == "Root / Locomotion / Standing",
+                  "Showcase initial HierarchyPath must be 'Root / Locomotion / Standing'");
+
+            // Grounded -> Fall via GroundedAlias -> AirEntryGate conduit
+            inst.SetBool("IsGrounded", false);
+            inst.SetFloat("VerticalVelocity", -1.0f);
+            inst.StepFixed(0.05f);
+            inst.StepFixed(0.30f);
+            const int32_t fIdx = inst.GetCurrentStateIndex();
+            Check(fIdx >= 0 && prog->States[static_cast<size_t>(fIdx)].HierarchyPath == "Root / InAir / FallLoop",
+                  "Showcase should transition Standing -> FallLoop via Alias+Conduit");
+
+            // Fall -> Land (check immediately on transition trigger before short Land clip exits)
+            inst.SetBool("IsGrounded", true);
+            inst.StepFixed(0.05f);
+            const int32_t lIdx = inst.GetCurrentStateIndex();
+            Check(lIdx >= 0 && prog->States[static_cast<size_t>(lIdx)].HierarchyPath == "Root / InAir / Land",
+                  "Showcase should transition FallLoop -> Land");
+
+            // Land -> Locomotion (recursive entry Standing)
+            for (int i = 0; i < 60; ++i) inst.StepFixed(1.0f / 30.0f);
+            const int32_t rIdx = inst.GetCurrentStateIndex();
+            Check(rIdx >= 0 && prog->States[static_cast<size_t>(rIdx)].HierarchyPath == "Root / Locomotion / Standing",
+                  "Showcase should return Land -> Root / Locomotion / Standing");
+        }
+
+        // Verify 0 A011–A014 linter diagnostics on the showcase
+        const std::filesystem::path scratch = std::filesystem::temp_directory_path() / "kite_m59_showcase_lint";
+        std::error_code ec;
+        std::filesystem::remove_all(scratch, ec);
+        std::filesystem::create_directories(scratch / "assets");
+        std::filesystem::copy_file(ctrlPath, scratch / "assets/Showcase.kiteasset", std::filesystem::copy_options::overwrite_existing);
+        FileSystem::WriteTextFile((scratch / "assets/Start.kitescene").string(),
+            "Scene: Main\n"
+            "Entities:\n"
+            "  - Entity: 1\n"
+            "    TagComponent:\n      Tag: Actor\n"
+            "    TransformComponent:\n      Translation: [0, 0, 0]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
+            "    AnimatorComponent:\n      ControllerPath: Showcase.kiteasset\n");
+        FileSystem::WriteTextFile((scratch / "Project.kiteproj").string(),
+            "Project:\n  SchemaVersion: 2\n  Name: M59ShowcaseLint\n  StartScene: Start.kitescene\n  AssetDirectory: assets\n");
+        const AssetLintReport lintRep = AssetLinter::LintProject(scratch / "Project.kiteproj");
+        bool anyM59Lint = false;
+        for (const auto& d : lintRep.Diagnostics) {
+            if (d.Code == "A011" || d.Code == "A012" || d.Code == "A013" || d.Code == "A014") {
+                std::cerr << "  [Lint " << d.Code << "] " << d.Message << "\n";
+                anyM59Lint = true;
+            }
+        }
+        Check(!anyM59Lint, "Lyra_Manny_Hierarchical_Showcase must have 0 A011-A014 linter diagnostics");
+        std::filesystem::remove_all(scratch, ec);
+
+        FileSystem::SetAssetDirectory(prevAssetDir);
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -950,6 +1048,7 @@ int main(int argc, char** argv) {
     TestVisualPoseGraphCanvasAndDAGCompile();
     TestAssetLinterA011ToA014();
     TestLiveBreadcrumbTracing();
+    TestLyraHierarchicalShowcase();
     TestCrowdParityBenchmark(actors, frames);
 
     if (g_Failures > 0) {
