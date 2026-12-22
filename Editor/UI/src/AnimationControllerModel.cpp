@@ -1428,6 +1428,31 @@ using namespace Kite::AnimationStudioInternal;
         return tip;
     }
 
+    void AnimationStudioPanel::ShowAnyStateInActiveScope(glm::vec2 graphPos) {
+        const auto& def = m_ControllerDoc.GetDefinition();
+        const AnimationId activeScope = (!m_ActiveSubMachineId.empty() && def.FindSubStateMachine(m_ActiveSubMachineId))
+            ? m_ActiveSubMachineId
+            : AnimationId{};
+        m_VisibleAnyStateScopes.insert(activeScope);
+        m_AnyStateGraphPosByScope[activeScope] = graphPos;
+    }
+
+    void AnimationStudioPanel::HideAnyStateInActiveScope() {
+        const auto& def = m_ControllerDoc.GetDefinition();
+        const AnimationId activeScope = (!m_ActiveSubMachineId.empty() && def.FindSubStateMachine(m_ActiveSubMachineId))
+            ? m_ActiveSubMachineId
+            : AnimationId{};
+        m_VisibleAnyStateScopes.erase(activeScope);
+    }
+
+    void AnimationStudioPanel::SetAnyStatePositionInActiveScope(glm::vec2 graphPos) {
+        const auto& def = m_ControllerDoc.GetDefinition();
+        const AnimationId activeScope = (!m_ActiveSubMachineId.empty() && def.FindSubStateMachine(m_ActiveSubMachineId))
+            ? m_ActiveSubMachineId
+            : AnimationId{};
+        m_AnyStateGraphPosByScope[activeScope] = graphPos;
+    }
+
     NodeCanvasModel AnimationStudioPanel::BuildControllerCanvasModel() const {
         NodeCanvasModel model;
         model.StateMachineEdgeRouting = true;
@@ -1447,13 +1472,24 @@ using namespace Kite::AnimationStudioInternal;
             : nullptr;
         const AnimatorInstanceState* ist = sm ? &sm->GetInstanceState() : nullptr;
 
-        // Node ID 1 reserved for AnyState (global at Root, scoped inside Sub-FSM)
-        {
+        // Node ID 1 reserved for AnyState (on-demand: shown only when used by a transition or explicitly created)
+        bool hasScopedAnyStateTransitions = false;
+        for (const auto& tr : def.Transitions) {
+            if (tr.IsAnyState && tr.ScopeSubMachineId == activeScope) {
+                hasScopedAnyStateTransitions = true;
+                break;
+            }
+        }
+        if (hasScopedAnyStateTransitions || m_VisibleAnyStateScopes.count(activeScope) > 0) {
+            glm::vec2 anyPos{ -260.0f, -80.0f };
+            if (auto it = m_AnyStateGraphPosByScope.find(activeScope); it != m_AnyStateGraphPosByScope.end()) {
+                anyPos = it->second;
+            }
             NodeCanvasNode anyNode;
             anyNode.ID = kCanvasNodeAnyState;
             anyNode.Title = "Any State";
             anyNode.Subtitle = activeScope.empty() ? "Global Transitions" : "Scoped Transitions";
-            anyNode.Position = { -260.0f, -80.0f };
+            anyNode.Position = { anyPos.x, anyPos.y };
             anyNode.MinWidth = 152.0f;
             anyNode.HeaderColor = IM_COL32(78, 54, 88, 255);
             anyNode.Outputs.push_back({ "Out", "Transition", IM_COL32(198, 168, 214, 255), false, "" });
@@ -1783,26 +1819,36 @@ using namespace Kite::AnimationStudioInternal;
             }
 
             if (hasExternalIncoming) {
+                glm::vec2 inPos{ minX - 280.0f, centerY };
+                if (auto it = m_SubEntryGraphPosByScope.find(activeScope); it != m_SubEntryGraphPosByScope.end()) {
+                    inPos = it->second;
+                }
                 NodeCanvasNode inPortal;
                 inPortal.ID = kCanvasNodeSubEntry;
                 inPortal.Title = "External In";
                 inPortal.Subtitle = "From " + parentScopeName;
-                inPortal.Position = { minX - 280.0f, centerY };
+                inPortal.Position = { inPos.x, inPos.y };
                 inPortal.MinWidth = 188.0f;
                 inPortal.HeaderColor = IM_COL32(58, 86, 108, 255);
                 inPortal.Outputs.push_back({ "Out", "Transition", IM_COL32(180, 212, 236, 255), false, "In" });
                 model.Nodes.push_back(std::move(inPortal));
             }
 
-            NodeCanvasNode exitPortal;
-            exitPortal.ID = kCanvasNodeSubExit;
-            exitPortal.Title = "(Up) " + parentScopeName;
-            exitPortal.Subtitle = "Exit to Parent · 2x Click";
-            exitPortal.Position = { maxX + 320.0f, centerY };
-            exitPortal.MinWidth = 196.0f;
-            exitPortal.HeaderColor = IM_COL32(84, 72, 58, 255);
-            exitPortal.Inputs.push_back({ "In", "Transition", IM_COL32(220, 200, 174, 255), false, "Exit" });
-            model.Nodes.push_back(std::move(exitPortal));
+            if (hasExternalOutgoing || m_VisibleSubExitScopes.count(activeScope) > 0) {
+                glm::vec2 exitPos{ maxX + 320.0f, centerY };
+                if (auto it = m_SubExitGraphPosByScope.find(activeScope); it != m_SubExitGraphPosByScope.end()) {
+                    exitPos = it->second;
+                }
+                NodeCanvasNode exitPortal;
+                exitPortal.ID = kCanvasNodeSubExit;
+                exitPortal.Title = "(Up) " + parentScopeName;
+                exitPortal.Subtitle = "Exit to Parent · 2x Click";
+                exitPortal.Position = { exitPos.x, exitPos.y };
+                exitPortal.MinWidth = 196.0f;
+                exitPortal.HeaderColor = IM_COL32(84, 72, 58, 255);
+                exitPortal.Inputs.push_back({ "In", "Transition", IM_COL32(220, 200, 174, 255), false, "Exit" });
+                model.Nodes.push_back(std::move(exitPortal));
+            }
         }
 
         // Dashed non-interactive membership guide wires from member states -> StateAlias
@@ -1844,10 +1890,14 @@ using namespace Kite::AnimationStudioInternal;
             { "BlendSpace1D", "1D BlendSpace State", "States", "blend 1d locomotion", std::nullopt },
             { "BlendSpace2D", "2D BlendSpace State", "States", "blend 2d delaunay strafe", std::nullopt },
             { "MotionMatching", "Motion Matching State", "States", "motion matching pose search database", std::nullopt },
+            { "AnyState", "Any State", "Flow", "any state global scoped interrupt death hit", std::nullopt },
             { "StateAlias", "State Alias", "Flow", "alias fan out global source group", std::nullopt },
             { "Conduit", "Conduit Gate", "Flow", "conduit gate shared condition router", std::nullopt },
             { "SubStateMachine", "Sub-State Machine", "Hierarchy", "sub state machine folder group hierarchy", std::nullopt }
         };
+        if (!activeScope.empty()) {
+            model.Catalog.push_back({ "ExitPortal", "(Up) Exit Portal", "Hierarchy", "exit up parent return portal", std::nullopt });
+        }
         model.OpenCreateMenuOnWireDrop = true;
         return model;
     }

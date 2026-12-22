@@ -452,6 +452,9 @@ namespace Kite {
                                                    const TransitionDefinition& tr);
 
         NodeCanvasModel BuildControllerCanvasModel() const;
+        void ShowAnyStateInActiveScope(glm::vec2 graphPos = { -260.0f, -80.0f });
+        void HideAnyStateInActiveScope();
+        void SetAnyStatePositionInActiveScope(glm::vec2 graphPos);
         NodeCanvasWidget& ControllerCanvas() noexcept { return m_ControllerCanvas; }
         const NodeCanvasWidget& ControllerCanvas() const noexcept { return m_ControllerCanvas; }
         ControllerGraphSubMode GetControllerGraphSubMode() const noexcept { return m_ControllerGraphSubMode; }
@@ -785,6 +788,11 @@ namespace Kite {
         bool m_OpenSubExitTargetPopup = false;
         uint64_t m_ContextMenuNodeID = 0;
         bool m_OpenNodeContextMenu = false;
+        std::unordered_set<AnimationId> m_VisibleAnyStateScopes;
+        std::unordered_set<AnimationId> m_VisibleSubExitScopes;
+        std::unordered_map<AnimationId, glm::vec2> m_AnyStateGraphPosByScope;
+        std::unordered_map<AnimationId, glm::vec2> m_SubExitGraphPosByScope;
+        std::unordered_map<AnimationId, glm::vec2> m_SubEntryGraphPosByScope;
         std::unordered_map<std::string, float> m_PreviewFloatCache;
         std::unordered_map<std::string, int32_t> m_PreviewIntCache;
         std::unordered_map<std::string, bool> m_PreviewBoolCache;

@@ -2000,7 +2000,12 @@ using namespace Kite::AnimationStudioInternal;
             std::vector<AnimationId> aliasIds;
             std::vector<AnimationId> conduitIds;
             std::vector<AnimationId> subIds;
+            bool removeAnyState = false;
+            bool removeSubExit = false;
             const auto& curDef = m_ControllerDoc.GetDefinition();
+            const AnimationId activeScope = (!m_ActiveSubMachineId.empty() && curDef.FindSubStateMachine(m_ActiveSubMachineId))
+                ? m_ActiveSubMachineId
+                : AnimationId{};
             for (uint64_t nid : selIds) {
                 CanvasNodeKind kind = CanvasNodeKind::Invalid;
                 size_t idx = 0;
@@ -2009,11 +2014,24 @@ using namespace Kite::AnimationStudioInternal;
                 else if (kind == CanvasNodeKind::StateAlias && idx < curDef.StateAliases.size()) aliasIds.push_back(curDef.StateAliases[idx].Id);
                 else if (kind == CanvasNodeKind::Conduit && idx < curDef.Conduits.size()) conduitIds.push_back(curDef.Conduits[idx].Id);
                 else if (kind == CanvasNodeKind::SubStateMachine && idx < curDef.SubStateMachines.size()) subIds.push_back(curDef.SubStateMachines[idx].Id);
+                else if (kind == CanvasNodeKind::AnyState) removeAnyState = true;
+                else if (kind == CanvasNodeKind::SubExit) removeSubExit = true;
             }
             for (const auto& id : stateIds) RemoveControllerState(id);
             for (const auto& id : aliasIds) RemoveControllerStateAlias(id);
             for (const auto& id : conduitIds) RemoveControllerConduit(id);
             for (const auto& id : subIds) RemoveControllerSubStateMachine(id);
+            if (removeAnyState) {
+                std::vector<AnimationId> anyTrIds;
+                for (const auto& tr : m_ControllerDoc.GetDefinition().Transitions) {
+                    if (tr.IsAnyState && tr.ScopeSubMachineId == activeScope) anyTrIds.push_back(tr.Id);
+                }
+                for (const auto& trId : anyTrIds) RemoveControllerTransition(trId);
+                HideAnyStateInActiveScope();
+            }
+            if (removeSubExit && !activeScope.empty()) {
+                m_VisibleSubExitScopes.erase(activeScope);
+            }
         };
         cb.OnDeleteWire = [&](size_t wireIdx, const NodeCanvasWire& wire) {
             (void)wireIdx;
@@ -2063,20 +2081,30 @@ using namespace Kite::AnimationStudioInternal;
             }
         };
         cb.OnMoveNodes = [&](const std::vector<std::pair<uint64_t, std::array<float, 2>>>& updates) {
+            const AnimationId activeScope = (!m_ActiveSubMachineId.empty() && m_ControllerDoc.GetDefinition().FindSubStateMachine(m_ActiveSubMachineId))
+                ? m_ActiveSubMachineId
+                : AnimationId{};
             auto* cand = m_ControllerDoc.GetTransactionCandidate();
-            if (!cand) return;
             for (const auto& [nid, pos] : updates) {
                 CanvasNodeKind kind = CanvasNodeKind::Invalid;
                 size_t idx = 0;
                 if (!DecodeCanvasNodeId(nid, kind, idx)) continue;
-                if (kind == CanvasNodeKind::State && idx < cand->States.size()) {
-                    cand->States[idx].GraphPosition = { pos[0], pos[1] };
-                } else if (kind == CanvasNodeKind::StateAlias && idx < cand->StateAliases.size()) {
-                    cand->StateAliases[idx].GraphPosition = { pos[0], pos[1] };
-                } else if (kind == CanvasNodeKind::Conduit && idx < cand->Conduits.size()) {
-                    cand->Conduits[idx].GraphPosition = { pos[0], pos[1] };
-                } else if (kind == CanvasNodeKind::SubStateMachine && idx < cand->SubStateMachines.size()) {
-                    cand->SubStateMachines[idx].GraphPosition = { pos[0], pos[1] };
+                if (kind == CanvasNodeKind::AnyState) {
+                    m_AnyStateGraphPosByScope[activeScope] = { pos[0], pos[1] };
+                } else if (kind == CanvasNodeKind::SubExit) {
+                    m_SubExitGraphPosByScope[activeScope] = { pos[0], pos[1] };
+                } else if (kind == CanvasNodeKind::SubEntry) {
+                    m_SubEntryGraphPosByScope[activeScope] = { pos[0], pos[1] };
+                } else if (cand) {
+                    if (kind == CanvasNodeKind::State && idx < cand->States.size()) {
+                        cand->States[idx].GraphPosition = { pos[0], pos[1] };
+                    } else if (kind == CanvasNodeKind::StateAlias && idx < cand->StateAliases.size()) {
+                        cand->StateAliases[idx].GraphPosition = { pos[0], pos[1] };
+                    } else if (kind == CanvasNodeKind::Conduit && idx < cand->Conduits.size()) {
+                        cand->Conduits[idx].GraphPosition = { pos[0], pos[1] };
+                    } else if (kind == CanvasNodeKind::SubStateMachine && idx < cand->SubStateMachines.size()) {
+                        cand->SubStateMachines[idx].GraphPosition = { pos[0], pos[1] };
+                    }
                 }
             }
         };
@@ -2087,7 +2115,9 @@ using namespace Kite::AnimationStudioInternal;
                 m_ControllerDoc.CancelTransaction();
             } else {
                 if (auto* cand = m_ControllerDoc.GetTransactionCandidate()) {
-                    ++cand->LayoutRevision;
+                    if (!(*cand == m_ControllerDoc.GetDefinition())) {
+                        ++cand->LayoutRevision;
+                    }
                 }
                 m_ControllerDoc.CommitTransaction("Move FSM States");
                 m_ControllerCompiledRev = m_ControllerDoc.GetCurrentRevision();
@@ -2097,6 +2127,38 @@ using namespace Kite::AnimationStudioInternal;
         cb.OnCreateNode = [&](const NodeCanvasCreateEntry& entry,
                               std::array<float, 2> graphPos,
                               std::optional<NodeCanvasPendingLink> pendingLink) -> uint64_t {
+            if (entry.TypeID == "AnyState") {
+                ShowAnyStateInActiveScope({ graphPos[0], graphPos[1] });
+                if (pendingLink.has_value() && !pendingLink->SourceIsOutput) {
+                    const AnimationId toId = ResolveCanvasNodeAnimId(m_ControllerDoc.GetDefinition(), pendingLink->SourceNodeID);
+                    if (!toId.empty()) {
+                        TransitionDefinition tr;
+                        tr.Id = GenerateAnimationId();
+                        tr.IsAnyState = true;
+                        tr.ScopeSubMachineId = m_ActiveSubMachineId;
+                        tr.ToState = toId;
+                        tr.CrossfadeSeconds = 0.2f;
+                        tr.BlendMode = TransitionBlendMode::Crossfade;
+                        AddControllerTransition(tr);
+                    }
+                }
+                return kCanvasNodeAnyState;
+            }
+
+            if (entry.TypeID == "ExitPortal") {
+                if (m_ActiveSubMachineId.empty()) return 0;
+                m_VisibleSubExitScopes.insert(m_ActiveSubMachineId);
+                m_SubExitGraphPosByScope[m_ActiveSubMachineId] = { graphPos[0], graphPos[1] };
+                if (pendingLink.has_value() && pendingLink->SourceIsOutput) {
+                    m_PendingSubExitIsAnyState = (pendingLink->SourceNodeID == kCanvasNodeAnyState);
+                    m_PendingSubExitFromId = m_PendingSubExitIsAnyState ? AnimationId{} : ResolveCanvasNodeAnimId(m_ControllerDoc.GetDefinition(), pendingLink->SourceNodeID);
+                    if (m_PendingSubExitIsAnyState || !m_PendingSubExitFromId.empty()) {
+                        m_OpenSubExitTargetPopup = true;
+                    }
+                }
+                return kCanvasNodeSubExit;
+            }
+
             if (entry.TypeID == "StateAlias") {
                 StateAliasDefinition alias;
                 alias.Id = GenerateAnimationId();
@@ -2391,6 +2453,24 @@ using namespace Kite::AnimationStudioInternal;
                             else if (ctxKind == CanvasNodeKind::SubStateMachine) RemoveControllerSubStateMachine(ctxAnimId);
                             else if (ctxKind == CanvasNodeKind::StateAlias) RemoveControllerStateAlias(ctxAnimId);
                             else if (ctxKind == CanvasNodeKind::Conduit) RemoveControllerConduit(ctxAnimId);
+                        }
+                    } else if (ctxKind == CanvasNodeKind::AnyState) {
+                        ImGui::Separator();
+                        if (ImGui::MenuItem("Remove Any State")) {
+                            const AnimationId activeScope = (!m_ActiveSubMachineId.empty() && curDef.FindSubStateMachine(m_ActiveSubMachineId))
+                                ? m_ActiveSubMachineId
+                                : AnimationId{};
+                            std::vector<AnimationId> anyTrIds;
+                            for (const auto& tr : curDef.Transitions) {
+                                if (tr.IsAnyState && tr.ScopeSubMachineId == activeScope) anyTrIds.push_back(tr.Id);
+                            }
+                            for (const auto& trId : anyTrIds) RemoveControllerTransition(trId);
+                            HideAnyStateInActiveScope();
+                        }
+                    } else if (ctxKind == CanvasNodeKind::SubExit && !m_ActiveSubMachineId.empty()) {
+                        ImGui::Separator();
+                        if (ImGui::MenuItem("Hide Exit Portal")) {
+                            m_VisibleSubExitScopes.erase(m_ActiveSubMachineId);
                         }
                     }
                 }
