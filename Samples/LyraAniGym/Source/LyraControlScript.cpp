@@ -32,7 +32,7 @@ void LyraControlScript::OnCreate() {
     m_PlaybackSpeed = 1.0f;
     m_ShowcaseTime = 0.0f;
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
-    m_LastBlendParam = glm::vec2(0.0f, WalkSpeed);
+    m_LastBlendParam = glm::vec2(0.0f, 0.0f);
 
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
@@ -49,6 +49,9 @@ void LyraControlScript::OnCreate() {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         anim.Playing = true;
         anim.PlaybackSpeed = 1.0f;
+        anim.SetFloat("Speed", 0.0f);
+        anim.SetFloat("ForwardSpeed", 0.0f);
+        anim.SetFloat("StrafeSpeed", 0.0f);
         anim.SetBool("IsCrouching", false);
     }
 
