@@ -1492,12 +1492,12 @@ namespace {
               "Lyra controller Root canvas shows Locomotion <-> InAir (2 nodes, 3 projected wires)");
         Check(panel.EnterSubStateMachine("sub-lyra-locomotion"), "Enter Locomotion Sub-FSM");
         const NodeCanvasModel locoCanvas = panel.BuildControllerCanvasModel();
-        Check(locoCanvas.Nodes.size() == 5u,
-              "Lyra controller Locomotion canvas shows Standing, CrouchEntry, Crouching, CrouchExit, CrouchTurnInPlace (5 nodes)");
+        Check(locoCanvas.Nodes.size() == 6u,
+              "Lyra controller Locomotion canvas shows Standing, CrouchEntry, Crouching, CrouchExit, CrouchTurnInPlace + external entry portal (6 nodes)");
         Check(panel.EnterSubStateMachine("sub-lyra-standing"), "Enter Standing Sub-FSM");
         const NodeCanvasModel standCanvas = panel.BuildControllerCanvasModel();
-        Check(standCanvas.Nodes.size() == 7u,
-              "Lyra controller Standing canvas shows Idle, Start, Cycle, Stop, Pivot, TurnInPlace, IdleBreak (7 nodes)");
+        Check(standCanvas.Nodes.size() == 8u,
+              "Lyra controller Standing canvas shows Idle, Start, Cycle, Stop, Pivot, TurnInPlace, IdleBreak + external entry portal (8 nodes)");
         Check(panel.ExitToParentSubStateMachine(), "Exit Standing back to Locomotion");
         Check(panel.ExitToParentSubStateMachine(), "Exit Locomotion back to Root");
 
@@ -1705,8 +1705,11 @@ namespace {
         Check(recRes.Status == ActionCommandStatus::Accepted,
               "TriggerPreviewControllerAction('JumpRecovery') returns Accepted");
         panel.StepControllerPreview(0.05f);
-        Check(panel.GetControllerTelemetry().ActiveStateName == "Start",
-              "IsMoving=true on Land exits immediately to Locomotion (Start)");
+        if (panel.GetControllerTelemetry().ActiveStateName == "Land") {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Cycle",
+              "IsMoving=true on Land exits directly to Cycle without launch crouch");
 
         FileSystem::SetAssetDirectory(prevAssetDir);
     }

@@ -938,6 +938,13 @@ namespace Kite {
                 }
                 outActionWeight = std::min(fadeInW, fadeOutW);
             }
+            if (isCompiledLayer && m_Program->Layers[slotIdx].ClipIndex < 0) {
+                const auto& layerDef = m_Program->Layers[slotIdx];
+                const float layerGain = (layerDef.WeightParamIndex >= 0)
+                    ? std::clamp(GetSmoothedFloat(layerDef.WeightParamIndex, layerDef.DefaultWeight), 0.0f, 1.0f)
+                    : layerDef.DefaultWeight;
+                outActionWeight *= layerGain;
+            }
         }
     }
 

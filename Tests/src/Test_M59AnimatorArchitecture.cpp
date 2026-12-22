@@ -1140,13 +1140,21 @@ namespace {
             AnimatorInstanceState baseInst;
             baseInst.Initialize(prog);
             baseInst.RestoreSnapshot(snapCycle, false, 0.0f);
+            AnimatorInstanceState scaledInst;
+            scaledInst.Initialize(prog);
+            scaledInst.RestoreSnapshot(snapCycle, false, 0.0f);
 
+            w2.SetFloat("LandRecoveryAlpha", 1.0f);
+            scaledInst.SetFloat("LandRecoveryAlpha", 0.20f);
             const ActionCommandResult actRes = w2.TriggerAction("JumpRecovery");
+            const ActionCommandResult scaledRes = scaledInst.TriggerAction("JumpRecovery");
             Check(actRes.Status == ActionCommandStatus::Accepted, "TriggerAction('JumpRecovery') must be Accepted");
+            Check(scaledRes.Status == ActionCommandStatus::Accepted, "Scaled TriggerAction('JumpRecovery') must be Accepted");
             Check(w2.IsActionActive(), "JumpRecovery action must be active immediately after trigger");
 
             for (int i = 0; i < 6; ++i) {
                 w2.StepFixed(0.04f);
+                scaledInst.StepFixed(0.04f);
                 baseInst.StepFixed(0.04f);
             }
             const int rootIdx = skel->FindBoneIndex("root");
@@ -1155,16 +1163,21 @@ namespace {
             Check(rootIdx >= 0 && pelvisIdx >= 0 && spineIdx >= 0, "Skeleton has root/pelvis/spine_01 bones");
             if (rootIdx >= 0 && pelvisIdx >= 0 && spineIdx >= 0) {
                 const auto& addPose = w2.GetCurrentPose();
+                const auto& scaledPose = scaledInst.GetCurrentPose();
                 const auto& basePose = baseInst.GetCurrentPose();
                 const float rootDelta = glm::length(addPose.Transforms[static_cast<size_t>(rootIdx)].Translation -
                                                     basePose.Transforms[static_cast<size_t>(rootIdx)].Translation);
                 const float pelvisDelta = glm::length(addPose.Transforms[static_cast<size_t>(pelvisIdx)].Translation -
                                                       basePose.Transforms[static_cast<size_t>(pelvisIdx)].Translation);
+                const float scaledPelvisDelta = glm::length(scaledPose.Transforms[static_cast<size_t>(pelvisIdx)].Translation -
+                                                            basePose.Transforms[static_cast<size_t>(pelvisIdx)].Translation);
                 const float spineDot = std::abs(glm::dot(addPose.Transforms[static_cast<size_t>(spineIdx)].Rotation,
                                                          basePose.Transforms[static_cast<size_t>(spineIdx)].Rotation));
                 Check(rootDelta < 1e-3f, "NoRoot AvatarMask keeps baked Jump_RecoveryAdditive root translation out of base pose");
                 Check(pelvisDelta > 0.5f || spineDot < 0.999f,
                       "Action-only Additive layer visibly applies JumpRecovery delta over Cycle");
+                Check(pelvisDelta > 0.1f && scaledPelvisDelta < pelvisDelta * 0.35f,
+                      "LandRecoveryAlpha WeightParameter scales action-only additive layer delta");
             }
             // Confirm it is additive (not overriding Cycle into JumpRecovery's absolute pelvis position)
             if (const auto* recAct = ctrlDef.FindAction("JumpRecovery")) {
@@ -1219,8 +1232,8 @@ namespace {
                 if (n.ID == 3ULL) hasLocoExit = true;
                 if (n.ID == 1ULL) hasLocoAny = true;
             }
-            Check(hasStandingSub && hasCrouchEntry && hasCrouching && hasCrouchExit && hasCrouchTurn && !hasLocoExit && !hasLocoAny && locoModel.Nodes.size() == 5,
-                  "Locomotion canvas must show Standing [Entry], CrouchEntry, Crouching, CrouchExit, and CrouchTurnInPlace (5 nodes)");
+            Check(hasStandingSub && hasCrouchEntry && hasCrouching && hasCrouchExit && hasCrouchTurn && !hasLocoExit && !hasLocoAny && locoModel.Nodes.size() == 6,
+                  "Locomotion canvas must show Standing [Entry], CrouchEntry, Crouching, CrouchExit, CrouchTurnInPlace + entry portal (6 nodes)");
 
             Check(panel.EnterSubStateMachine("sub-lyra-standing"), "Enter Standing Sub-FSM failed");
             const NodeCanvasModel standModel = panel.BuildControllerCanvasModel();
@@ -1234,8 +1247,8 @@ namespace {
                 if (n.Title == "TurnInPlace") hasTurn = true;
                 if (n.Title == "IdleBreak") hasBreak = true;
             }
-            Check(hasIdle && hasStart && hasCycle && hasStop && hasPivot && hasTurn && hasBreak && standModel.Nodes.size() == 7,
-                  "Standing canvas must show Idle [Entry], Start, Cycle, Stop, Pivot, TurnInPlace, and IdleBreak (7 nodes)");
+            Check(hasIdle && hasStart && hasCycle && hasStop && hasPivot && hasTurn && hasBreak && standModel.Nodes.size() == 8,
+                  "Standing canvas must show Idle [Entry], Start, Cycle, Stop, Pivot, TurnInPlace, IdleBreak + entry portal (8 nodes)");
 
             Check(panel.EnterSubStateMachine("sub-lyra-inair"), "Enter InAir Sub-FSM failed");
             const NodeCanvasModel airModel = panel.BuildControllerCanvasModel();

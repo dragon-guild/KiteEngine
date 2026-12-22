@@ -87,6 +87,7 @@ void LyraControlScript::OnCreate() {
         anim.SetBool("IsCrouching", false);
         anim.SetInt("TurnInPlaceDir", 0);
         anim.SetInt("IdleBreakIndex", 0);
+        anim.SetFloat("LandRecoveryAlpha", 0.85f);
     }
 
     KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, P showcase, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), O/-/=/0 speed");
@@ -177,8 +178,19 @@ void LyraControlScript::TriggerPendingJumpRecoveryIfReady() {
     }
     const std::string activeAnimState = anim.AnimatorInstance->GetCurrentStateName();
     // Wait until the base FSM exits Land/InAir so Jump_RecoveryAdditive (relative to Idle_Ready)
-    // does not double-stack on top of Land's already-bent arm/shoulder pose.
+    // does not double-stack on top of Land's already-bent arm/shoulder pose. Scale its weight down
+    // while moving or crouching because Walk/Jog/Crouch clips already bend elbows and knees deeply.
     if (!activeAnimState.empty() && !IsInAirStateName(activeAnimState)) {
+        const float horizSpeed = std::hypot(ccc.Velocity.x, ccc.Velocity.z);
+        float recoveryAlpha = 0.85f;
+        if (m_IsCrouching) {
+            recoveryAlpha = 0.25f;
+        } else if (horizSpeed >= 4.2f) {
+            recoveryAlpha = 0.20f;
+        } else if (horizSpeed >= 0.8f) {
+            recoveryAlpha = 0.35f;
+        }
+        anim.SetFloat("LandRecoveryAlpha", recoveryAlpha);
         anim.PlayAction("JumpRecovery");
         m_PendingJumpRecovery = false;
     }

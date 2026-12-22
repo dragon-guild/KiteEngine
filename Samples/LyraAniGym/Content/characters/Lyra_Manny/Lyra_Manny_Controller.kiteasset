@@ -114,6 +114,13 @@ AnimatorController {
         default: 0
     }
 
+    Parameter {
+        id: "anim-lyra-param-land-recovery-alpha"
+        name: "LandRecoveryAlpha"
+        type: "Float"
+        default: 1
+    }
+
     SubStateMachine {
         id: "sub-lyra-locomotion"
         name: "Locomotion"
@@ -1794,8 +1801,8 @@ AnimatorController {
     Transition {
         id: "tr-land-to-locomotion-move"
         fromState: "anim-lyra-state-land"
-        toState: "sub-lyra-locomotion"
-        crossfadeSeconds: 0.08
+        toState: "anim-lyra-state-cycle"
+        crossfadeSeconds: 0.10
         blendMode: "Inertialize"
         hasExitTime: true
         exitPhase: 0.15
@@ -1829,6 +1836,7 @@ AnimatorController {
         name: "JumpRecoveryAdditive"
         mode: "Additive"
         defaultWeight: 1
+        weightParameter: "LandRecoveryAlpha"
         maskId: "mask-lyra-no-root"
         referencePoseClipRef: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_Unreal_Take.kiteasset"
         speedMultiplier: 1
