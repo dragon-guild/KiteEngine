@@ -1083,18 +1083,19 @@ namespace {
 
             Check(panel.EnterSubStateMachine("sub-lyra-inair"), "Enter InAir Sub-FSM failed");
             const NodeCanvasModel airModel = panel.BuildControllerCanvasModel();
-            bool hasAirGate = false, hasJump = false, hasFall = false, hasLand = false, hasAirExit = false, hasAirAny = false;
+            bool hasAirGate = false, hasJump = false, hasApex = false, hasFall = false, hasLand = false, hasAirExit = false, hasAirAny = false;
             for (const auto& n : airModel.Nodes) {
                 if (n.Title == "AirEntryGate [Entry]" && n.Subtitle.find("!IsGrounded") != std::string::npos) hasAirGate = true;
                 if (n.Title == "JumpStart") hasJump = true;
+                if (n.Title == "JumpApex") hasApex = true;
                 if (n.Title == "FallLoop") hasFall = true;
                 if (n.Title == "Land") hasLand = true;
                 if (n.ID == 3ULL && n.Title == "(Up) Root") hasAirExit = true;
                 if (n.ID == 1ULL) hasAirAny = true;
             }
-            Check(hasAirGate && hasJump && hasFall && hasLand && hasAirExit && !hasAirAny && airModel.Nodes.size() == 5,
-                  "InAir canvas must show AirEntryGate [Entry] (!IsGrounded), JumpStart, FallLoop, Land, and (Up) Root (no unused AnyState)");
-            Check(airModel.Wires.size() == 6, "InAir canvas must show 6 wires (Gate->Jump, Gate->Fall, Jump->Fall x2, Fall->Land, Land->Exit)");
+            Check(hasAirGate && hasJump && hasApex && hasFall && hasLand && hasAirExit && !hasAirAny && airModel.Nodes.size() == 6,
+                  "InAir canvas must show AirEntryGate [Entry] (!IsGrounded), JumpStart, JumpApex, FallLoop, Land, and (Up) Root (no unused AnyState)");
+            Check(airModel.Wires.size() == 9, "InAir canvas must show 9 wires (Gate->Jump, Gate->Fall, Jump->Apex x2, Apex->Land, Apex->Fall x2, Fall->Land, Land->Exit)");
         }
 
         // Verify 0 A011–A014 linter diagnostics on the showcase

@@ -213,7 +213,18 @@ AnimatorController {
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-inair"
-        graphPosition: [400, 40]
+        graphPosition: [360, 40]
+    }
+
+    State {
+        id: "anim-lyra-state-jump-apex"
+        name: "JumpApex"
+        nodeType: "Clip"
+        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Jump_Apex_Unreal_Take.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        parentSubMachineId: "sub-lyra-inair"
+        graphPosition: [700, 40]
     }
 
     State {
@@ -224,7 +235,7 @@ AnimatorController {
         speedMultiplier: 1
         loop: true
         parentSubMachineId: "sub-lyra-inair"
-        graphPosition: [760, 160]
+        graphPosition: [700, 220]
     }
 
     State {
@@ -235,7 +246,7 @@ AnimatorController {
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-inair"
-        graphPosition: [1120, 160]
+        graphPosition: [1060, 140]
     }
 
     Transition {
@@ -333,10 +344,10 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-jump-to-fall-vel"
+        id: "tr-jump-to-apex-vel"
         fromState: "anim-lyra-state-jump-start"
-        toState: "anim-lyra-state-fall-loop"
-        crossfadeSeconds: 0.14
+        toState: "anim-lyra-state-jump-apex"
+        crossfadeSeconds: 0.12
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -347,19 +358,68 @@ AnimatorController {
                 parameter: "anim-lyra-param-vertvel"
                 operator: "LessOrEqual"
                 operandType: "Float"
-                operand: 0.5
+                operand: 2.0
             }
         }
     }
 
     Transition {
-        id: "tr-jump-to-fall-exit"
+        id: "tr-jump-to-apex-exit"
         fromState: "anim-lyra-state-jump-start"
+        toState: "anim-lyra-state-jump-apex"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.85
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-apex-to-land"
+        fromState: "anim-lyra-state-jump-apex"
+        toState: "anim-lyra-state-land"
+        crossfadeSeconds: 0.08
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-grounded"
+                operator: "IsTrue"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-apex-to-fall-vel"
+        fromState: "anim-lyra-state-jump-apex"
+        toState: "anim-lyra-state-fall-loop"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-vertvel"
+                operator: "Less"
+                operandType: "Float"
+                operand: -3.5
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-apex-to-fall-exit"
+        fromState: "anim-lyra-state-jump-apex"
         toState: "anim-lyra-state-fall-loop"
         crossfadeSeconds: 0.14
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.85
+        exitPhase: 0.80
         priority: 0
     }
 

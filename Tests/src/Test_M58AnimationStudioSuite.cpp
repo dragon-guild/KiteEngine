@@ -1476,10 +1476,10 @@ namespace {
         Check(compileErrs.empty(), "Simplified Lyra controller compiles with zero errors");
 
         const auto& def = panel.ControllerDocument().GetDefinition();
-        Check(def.States.size() == 5u, "Hierarchical Lyra controller has 5 states");
+        Check(def.States.size() == 6u, "Hierarchical Lyra controller has 6 states (incl. JumpApex)");
         Check(def.SubStateMachines.size() == 2u, "Hierarchical Lyra controller has 2 SubStateMachines");
         Check(def.Conduits.size() == 1u, "Hierarchical Lyra controller has 1 Conduit");
-        Check(def.Transitions.size() == 9u, "Hierarchical Lyra controller has 9 transitions");
+        Check(def.Transitions.size() == 12u, "Hierarchical Lyra controller has 12 transitions");
         Check(def.PoseGraphNodes.size() == 4u && def.PoseGraphLinks.size() == 3u,
               "Hierarchical Lyra controller has 4 PoseGraphNodes and 3 PoseGraphLinks");
 
@@ -1507,17 +1507,22 @@ namespace {
         Check(panel.GetControllerTelemetry().ActiveStateName == "Standing",
               "IsCrouching=false transitions back to Standing");
 
-        // Locomotion -> InAir (AirEntryGate) -> JumpStart -> FallLoop -> Land -> Locomotion (Standing)
+        // Full high-drop jump arc: Locomotion -> InAir (AirEntryGate) -> JumpStart -> JumpApex -> FallLoop -> Land -> Locomotion (Standing)
         panel.SetPreviewControllerParameterBool("IsGrounded", false);
         panel.SetPreviewControllerParameterFloat("VerticalVelocity", 4.0f);
         panel.StepControllerPreview(0.05f);
         Check(panel.GetControllerTelemetry().ActiveStateName == "JumpStart",
               "Transitions to JumpStart via AirEntryGate when !IsGrounded & VerticalVelocity > 0.5");
 
-        panel.SetPreviewControllerParameterFloat("VerticalVelocity", -2.0f);
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", 1.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "JumpApex",
+              "Transitions JumpStart -> JumpApex when VerticalVelocity <= 2.0");
+
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", -4.0f);
         panel.StepControllerPreview(0.05f);
         Check(panel.GetControllerTelemetry().ActiveStateName == "FallLoop",
-              "Transitions to FallLoop when !IsGrounded & VerticalVelocity <= 0.5");
+              "Transitions JumpApex -> FallLoop when VerticalVelocity < -3.5");
 
         panel.SetPreviewControllerParameterBool("IsGrounded", true);
         panel.SetPreviewControllerParameterFloat("VerticalVelocity", 0.0f);
@@ -1530,6 +1535,27 @@ namespace {
         }
         Check(panel.GetControllerTelemetry().ActiveStateName == "Standing",
               "Land exits cleanly back to Standing");
+
+        // Flat-ground short hop: JumpStart -> JumpApex -> Land -> Standing
+        panel.SetPreviewControllerParameterBool("IsGrounded", false);
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", 4.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "JumpStart",
+              "Short hop starts in JumpStart");
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", 1.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "JumpApex",
+              "Short hop transitions JumpStart -> JumpApex");
+        panel.SetPreviewControllerParameterBool("IsGrounded", true);
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", 0.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Land",
+              "Short hop lands directly JumpApex -> Land when IsGrounded=true");
+        for (int i = 0; i < 40 && panel.GetControllerTelemetry().ActiveStateName != "Standing"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Standing",
+              "Short hop Land exits cleanly back to Standing");
 
         FileSystem::SetAssetDirectory(prevAssetDir);
     }
