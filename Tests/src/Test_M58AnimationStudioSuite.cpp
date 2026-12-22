@@ -1453,6 +1453,71 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestLyraMannySimplifiedController() {
+        const std::filesystem::path contentDir = std::filesystem::absolute("Samples/LyraAniGym/Content");
+        const std::filesystem::path ctrlPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Controller.kiteasset";
+        if (!std::filesystem::exists(ctrlPath)) {
+            std::cout << "[M58] SKIP TestLyraMannySimplifiedController (sample asset missing)\n";
+            return;
+        }
+
+        const std::filesystem::path prevAssetDir = FileSystem::GetAssetDirectory();
+        FileSystem::SetAssetDirectory(contentDir);
+
+        AnimationStudioPanel panel;
+        std::string openErr;
+        Check(panel.OpenAsset(ctrlPath, &openErr), "Open simplified Lyra_Manny_Controller.kiteasset");
+        const auto& compileErrs = panel.GetControllerCompileErrors();
+        if (!compileErrs.empty()) {
+            std::cerr << "  Compile error: " << compileErrs.front() << "\n";
+        }
+        Check(compileErrs.empty(), "Simplified Lyra controller compiles with zero errors");
+
+        const auto& def = panel.ControllerDocument().GetDefinition();
+        Check(def.States.size() == 5u, "Simplified Lyra controller has 5 states");
+        Check(def.Transitions.size() == 8u, "Simplified Lyra controller has 8 transitions");
+
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Standing",
+              "Lyra controller starts in Standing");
+
+        // Standing <-> Crouching
+        panel.SetPreviewControllerParameterBool("IsCrouching", true);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Crouching",
+              "IsCrouching=true transitions to Crouching");
+        panel.SetPreviewControllerParameterBool("IsCrouching", false);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Standing",
+              "IsCrouching=false transitions back to Standing");
+
+        // AnyState -> JumpStart -> FallLoop -> Land -> Standing
+        panel.SetPreviewControllerParameterBool("IsGrounded", false);
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", 4.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "JumpStart",
+              "AnyState transitions to JumpStart when !IsGrounded & VerticalVelocity > 0.5");
+
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", -2.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "FallLoop",
+              "Transitions to FallLoop when !IsGrounded & VerticalVelocity <= 0.5");
+
+        panel.SetPreviewControllerParameterBool("IsGrounded", true);
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", 0.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Land",
+              "IsGrounded=true transitions FallLoop -> Land");
+
+        for (int i = 0; i < 40 && panel.GetControllerTelemetry().ActiveStateName != "Standing"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Standing",
+              "Land exits cleanly back to Standing");
+
+        FileSystem::SetAssetDirectory(prevAssetDir);
+    }
+
 } // namespace
 
 int main() {
@@ -1470,6 +1535,7 @@ int main() {
     TestAnimatorTabGroup1Upgrades();
     TestAnimatorTabGroup2MotionMatching();
     TestAnimatorFSMReadabilityAndSoloPreview();
+    TestLyraMannySimplifiedController();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

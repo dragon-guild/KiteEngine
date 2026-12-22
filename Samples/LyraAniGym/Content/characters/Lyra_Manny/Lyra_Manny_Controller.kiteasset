@@ -5,7 +5,7 @@ AnimatorController {
     version: 1
     skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
     signature: "3c6607a14a3a6e44"
-    entryStateId: "anim-lyra-state-idle"
+    entryStateId: "anim-lyra-state-standing"
 
     Parameter {
         id: "anim-lyra-param-speed"
@@ -52,18 +52,8 @@ AnimatorController {
     }
 
     State {
-        id: "anim-lyra-state-idle"
-        name: "Idle"
-        nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_Unreal_Take.kiteasset"
-        speedMultiplier: 1
-        loop: true
-        graphPosition: [120, 220]
-    }
-
-    State {
-        id: "anim-lyra-state-loco2d"
-        name: "Locomotion2D"
+        id: "anim-lyra-state-standing"
+        name: "Standing"
         nodeType: "BlendSpace2D"
         motionRef: ""
         speedMultiplier: 1
@@ -71,7 +61,14 @@ AnimatorController {
         blendParameterX: "StrafeSpeed"
         blendParameterY: "ForwardSpeed"
         syncGroupName: "LocomotionFeet"
-        graphPosition: [440, 220]
+        graphPosition: [160, 240]
+
+        BlendPoint {
+            id: "bp-stand-idle"
+            value: 0
+            position: [0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_Unreal_Take.kiteasset"
+        }
 
         BlendPoint {
             id: "bp-walk-fwd"
@@ -131,18 +128,8 @@ AnimatorController {
     }
 
     State {
-        id: "anim-lyra-state-crouch-idle"
-        name: "CrouchIdle"
-        nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Crouch_Idle_Unreal_Take.kiteasset"
-        speedMultiplier: 1
-        loop: true
-        graphPosition: [120, 440]
-    }
-
-    State {
-        id: "anim-lyra-state-crouch-loco2d"
-        name: "CrouchLocomotion2D"
+        id: "anim-lyra-state-crouching"
+        name: "Crouching"
         nodeType: "BlendSpace2D"
         motionRef: ""
         speedMultiplier: 1
@@ -150,7 +137,14 @@ AnimatorController {
         blendParameterX: "StrafeSpeed"
         blendParameterY: "ForwardSpeed"
         syncGroupName: "CrouchFeet"
-        graphPosition: [440, 440]
+        graphPosition: [480, 240]
+
+        BlendPoint {
+            id: "bp-crouch-idle"
+            value: 0
+            position: [0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Crouch_Idle_Unreal_Take.kiteasset"
+        }
 
         BlendPoint {
             id: "bp-crouch-fwd"
@@ -188,7 +182,7 @@ AnimatorController {
         motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Jump_Start_Unreal_Take.kiteasset"
         speedMultiplier: 1
         loop: false
-        graphPosition: [760, 120]
+        graphPosition: [80, -140]
     }
 
     State {
@@ -198,7 +192,7 @@ AnimatorController {
         motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Jump_Fall_Loop_Unreal_Take.kiteasset"
         speedMultiplier: 1
         loop: true
-        graphPosition: [760, 280]
+        graphPosition: [400, -20]
     }
 
     State {
@@ -208,53 +202,13 @@ AnimatorController {
         motionRef: "characters/Lyra_Manny/clips/MM_Unarmed_Jump_Fall_Land_Unreal_Take.kiteasset"
         speedMultiplier: 1
         loop: false
-        graphPosition: [760, 440]
+        graphPosition: [720, 120]
     }
 
     Transition {
-        id: "tr-idle-to-loco2d"
-        fromState: "anim-lyra-state-idle"
-        toState: "anim-lyra-state-loco2d"
-        crossfadeSeconds: 0.16
-        blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
-        priority: 1
-
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-speed"
-                operator: "Greater"
-                operandType: "Float"
-                operand: 0.15
-            }
-        }
-    }
-
-    Transition {
-        id: "tr-loco2d-to-idle"
-        fromState: "anim-lyra-state-loco2d"
-        toState: "anim-lyra-state-idle"
-        crossfadeSeconds: 0.20
-        blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
-        priority: 1
-
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-speed"
-                operator: "Less"
-                operandType: "Float"
-                operand: 0.10
-            }
-        }
-    }
-
-    Transition {
-        id: "tr-idle-to-crouch"
-        fromState: "anim-lyra-state-idle"
-        toState: "anim-lyra-state-crouch-idle"
+        id: "tr-standing-to-crouching"
+        fromState: "anim-lyra-state-standing"
+        toState: "anim-lyra-state-crouching"
         crossfadeSeconds: 0.20
         blendMode: "Inertialize"
         hasExitTime: false
@@ -270,9 +224,9 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-crouch-to-idle"
-        fromState: "anim-lyra-state-crouch-idle"
-        toState: "anim-lyra-state-idle"
+        id: "tr-crouching-to-standing"
+        fromState: "anim-lyra-state-crouching"
+        toState: "anim-lyra-state-standing"
         crossfadeSeconds: 0.20
         blendMode: "Inertialize"
         hasExitTime: false
@@ -288,84 +242,8 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-loco2d-to-crouch-loco2d"
-        fromState: "anim-lyra-state-loco2d"
-        toState: "anim-lyra-state-crouch-loco2d"
-        crossfadeSeconds: 0.20
-        blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
-        priority: 0
-
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-crouch"
-                operator: "IsTrue"
-            }
-        }
-    }
-
-    Transition {
-        id: "tr-crouch-loco2d-to-loco2d"
-        fromState: "anim-lyra-state-crouch-loco2d"
-        toState: "anim-lyra-state-loco2d"
-        crossfadeSeconds: 0.20
-        blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
-        priority: 0
-
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-crouch"
-                operator: "IsFalse"
-            }
-        }
-    }
-
-    Transition {
-        id: "tr-crouch-idle-to-crouch-loco2d"
-        fromState: "anim-lyra-state-crouch-idle"
-        toState: "anim-lyra-state-crouch-loco2d"
-        crossfadeSeconds: 0.16
-        blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
-        priority: 1
-
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-speed"
-                operator: "Greater"
-                operandType: "Float"
-                operand: 0.15
-            }
-        }
-    }
-
-    Transition {
-        id: "tr-crouch-loco2d-to-crouch-idle"
-        fromState: "anim-lyra-state-crouch-loco2d"
-        toState: "anim-lyra-state-crouch-idle"
-        crossfadeSeconds: 0.20
-        blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
-        priority: 1
-
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-speed"
-                operator: "Less"
-                operandType: "Float"
-                operand: 0.10
-            }
-        }
-    }
-
-    Transition {
-        id: "tr-idle-to-jump"
-        fromState: "anim-lyra-state-idle"
+        id: "tr-any-to-jump"
+        isAnyState: true
         toState: "anim-lyra-state-jump-start"
         crossfadeSeconds: 0.10
         blendMode: "Inertialize"
@@ -388,104 +266,8 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-loco2d-to-jump"
-        fromState: "anim-lyra-state-loco2d"
-        toState: "anim-lyra-state-jump-start"
-        crossfadeSeconds: 0.10
-        blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
-        priority: 0
-
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-grounded"
-                operator: "IsFalse"
-            }
-            Condition {
-                parameter: "anim-lyra-param-vertvel"
-                operator: "Greater"
-                operandType: "Float"
-                operand: 0.5
-            }
-        }
-    }
-
-    Transition {
-        id: "tr-crouch-idle-to-jump"
-        fromState: "anim-lyra-state-crouch-idle"
-        toState: "anim-lyra-state-jump-start"
-        crossfadeSeconds: 0.10
-        blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
-        priority: 0
-
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-grounded"
-                operator: "IsFalse"
-            }
-            Condition {
-                parameter: "anim-lyra-param-vertvel"
-                operator: "Greater"
-                operandType: "Float"
-                operand: 0.5
-            }
-        }
-    }
-
-    Transition {
-        id: "tr-crouch-loco2d-to-jump"
-        fromState: "anim-lyra-state-crouch-loco2d"
-        toState: "anim-lyra-state-jump-start"
-        crossfadeSeconds: 0.10
-        blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
-        priority: 0
-
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-grounded"
-                operator: "IsFalse"
-            }
-            Condition {
-                parameter: "anim-lyra-param-vertvel"
-                operator: "Greater"
-                operandType: "Float"
-                operand: 0.5
-            }
-        }
-    }
-
-    Transition {
-        id: "tr-idle-to-fall"
-        fromState: "anim-lyra-state-idle"
-        toState: "anim-lyra-state-fall-loop"
-        crossfadeSeconds: 0.16
-        blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
-        priority: 1
-
-        ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-grounded"
-                operator: "IsFalse"
-            }
-            Condition {
-                parameter: "anim-lyra-param-vertvel"
-                operator: "LessOrEqual"
-                operandType: "Float"
-                operand: 0.5
-            }
-        }
-    }
-
-    Transition {
-        id: "tr-loco2d-to-fall"
-        fromState: "anim-lyra-state-loco2d"
+        id: "tr-any-to-fall"
+        isAnyState: true
         toState: "anim-lyra-state-fall-loop"
         crossfadeSeconds: 0.16
         blendMode: "Inertialize"
@@ -537,22 +319,16 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-land-to-loco2d"
+        id: "tr-land-to-standing"
         fromState: "anim-lyra-state-land"
-        toState: "anim-lyra-state-loco2d"
-        crossfadeSeconds: 0.14
+        toState: "anim-lyra-state-standing"
+        crossfadeSeconds: 0.16
         blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
+        hasExitTime: true
+        exitPhase: 0.70
         priority: 0
 
         ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-speed"
-                operator: "Greater"
-                operandType: "Float"
-                operand: 0.25
-            }
             Condition {
                 parameter: "anim-lyra-param-crouch"
                 operator: "IsFalse"
@@ -561,37 +337,20 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-land-to-crouch-loco2d"
+        id: "tr-land-to-crouching"
         fromState: "anim-lyra-state-land"
-        toState: "anim-lyra-state-crouch-loco2d"
-        crossfadeSeconds: 0.14
+        toState: "anim-lyra-state-crouching"
+        crossfadeSeconds: 0.16
         blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
+        hasExitTime: true
+        exitPhase: 0.70
         priority: 1
 
         ConditionGroup {
-            Condition {
-                parameter: "anim-lyra-param-speed"
-                operator: "Greater"
-                operandType: "Float"
-                operand: 0.25
-            }
             Condition {
                 parameter: "anim-lyra-param-crouch"
                 operator: "IsTrue"
             }
         }
-    }
-
-    Transition {
-        id: "tr-land-to-idle"
-        fromState: "anim-lyra-state-land"
-        toState: "anim-lyra-state-idle"
-        crossfadeSeconds: 0.18
-        blendMode: "Inertialize"
-        hasExitTime: true
-        exitPhase: 0.85
-        priority: 2
     }
 }

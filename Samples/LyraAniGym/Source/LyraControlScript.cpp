@@ -268,7 +268,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
 
         glm::vec2 blendParam(glm::dot(animVel, charRight), glm::dot(animVel, charForward));
         const float len = glm::length(blendParam);
-        if (len > 0.05f) {
+        if (wishLen > 0.05f && len > 0.05f) {
             const float desiredSpeed = std::clamp(len, minBlendRadius, maxBlendRadius);
             const float l1Norm = std::abs(blendParam.x) + std::abs(blendParam.y);
             if (l1Norm > 1e-5f) {
@@ -276,7 +276,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
             }
             m_LastBlendParam = blendParam;
         } else {
-            blendParam = m_LastBlendParam;
+            blendParam = glm::vec2(0.0f, 0.0f);
         }
 
         anim.SetFloat("StrafeSpeed", blendParam.x);
