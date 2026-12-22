@@ -223,21 +223,6 @@ AnimatorController {
         graphPosition: [1120, 160]
     }
 
-    StateAlias {
-        id: "alias-lyra-show-grounded"
-        name: "GroundedAlias"
-        parentSubMachineId: "sub-lyra-show-locomotion"
-        graphPosition: [60, 290]
-
-        Member {
-            stateId: "anim-lyra-show-standing"
-        }
-
-        Member {
-            stateId: "anim-lyra-show-crouching"
-        }
-    }
-
     Conduit {
         id: "conduit-lyra-show-air-gate"
         name: "AirEntryGate"
@@ -289,8 +274,8 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-show-grounded-to-inair"
-        fromState: "alias-lyra-show-grounded"
+        id: "tr-show-locomotion-to-inair"
+        fromState: "sub-lyra-show-locomotion"
         toState: "sub-lyra-show-inair"
         crossfadeSeconds: 0.12
         blendMode: "Inertialize"

@@ -783,6 +783,8 @@ namespace Kite {
         AnimationId m_PendingSubExitFromId;
         bool m_PendingSubExitIsAnyState = false;
         bool m_OpenSubExitTargetPopup = false;
+        uint64_t m_ContextMenuNodeID = 0;
+        bool m_OpenNodeContextMenu = false;
         std::unordered_map<std::string, float> m_PreviewFloatCache;
         std::unordered_map<std::string, int32_t> m_PreviewIntCache;
         std::unordered_map<std::string, bool> m_PreviewBoolCache;

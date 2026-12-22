@@ -281,8 +281,10 @@ namespace {
             const float widthG = std::max(hasWideInline ? 248.0f : 204.0f, node.MinWidth);
             const size_t rows = std::max<size_t>(1, std::max(node.Inputs.size(), node.Outputs.size()));
             const float diagG = node.HasError ? kDiagnosticStripGraph : 0.0f;
-            const float heightG = kHeaderHeightGraph + subH + kBodyPadYGraph * 2.0f +
-                                  static_cast<float>(rows) * kPinRowHeightGraph + diagG;
+            const float heightG = model.StateMachineEdgeRouting
+                ? (kHeaderHeightGraph + subH + (node.HasError ? kDiagnosticStripGraph : 6.0f))
+                : (kHeaderHeightGraph + subH + kBodyPadYGraph * 2.0f +
+                   static_cast<float>(rows) * kPinRowHeightGraph + diagG);
             layout.GraphSize = ImVec2{widthG, heightG};
             layout.ScreenMin = GraphToScreen(layout.GraphPos);
             layout.ScreenMax = GraphToScreen(AddVec2(layout.GraphPos, layout.GraphSize));
@@ -293,7 +295,10 @@ namespace {
             layout.Inputs.reserve(node.Inputs.size());
             for (size_t i = 0; i < node.Inputs.size(); ++i) {
                 const auto& p = node.Inputs[i];
-                const float rowYG = firstRowCenterG + static_cast<float>(i) * kPinRowHeightGraph;
+                const float rowYG = model.StateMachineEdgeRouting
+                    ? (node.Position[1] + heightG * 0.5f +
+                       (node.Inputs.size() > 1 ? (static_cast<float>(i) - 0.5f * static_cast<float>(node.Inputs.size() - 1)) * 14.0f : 0.0f))
+                    : (firstRowCenterG + static_cast<float>(i) * kPinRowHeightGraph);
                 const ImVec2 centerS = GraphToScreen({node.Position[0], rowYG});
                 PinLayout pl;
                 pl.NodeID = node.ID;
@@ -308,7 +313,7 @@ namespace {
                 pl.EditableDefault = p.EditableDefault;
                 pl.ComponentCount = p.ComponentCount;
                 pl.DefaultValues = p.DefaultValues;
-                if (p.EditableDefault && !p.Connected && p.ComponentCount > 0 && z >= 0.60f) {
+                if (!model.StateMachineEdgeRouting && p.EditableDefault && !p.Connected && p.ComponentCount > 0 && z >= 0.60f) {
                     const float inlineW = std::max(54.0f, (widthG * 0.50f) * z);
                     const float inlineH = std::max(14.0f, 18.0f * z);
                     const float inlineX = layout.ScreenMin.x + (widthG * 0.44f) * z;
@@ -323,7 +328,11 @@ namespace {
             layout.Outputs.reserve(node.Outputs.size());
             for (size_t i = 0; i < node.Outputs.size(); ++i) {
                 const auto& p = node.Outputs[i];
-                const ImVec2 centerS = GraphToScreen({node.Position[0] + widthG, firstRowCenterG + static_cast<float>(i) * kPinRowHeightGraph});
+                const float rowYG = model.StateMachineEdgeRouting
+                    ? (node.Position[1] + heightG * 0.5f +
+                       (node.Outputs.size() > 1 ? (static_cast<float>(i) - 0.5f * static_cast<float>(node.Outputs.size() - 1)) * 14.0f : 0.0f))
+                    : (firstRowCenterG + static_cast<float>(i) * kPinRowHeightGraph);
+                const ImVec2 centerS = GraphToScreen({node.Position[0] + widthG, rowYG});
                 layout.Outputs.push_back({node.ID, p.Name, true, centerS, pinRadiusS, p.Color, p.Connected, p.TypeTag, p.InlineSummary});
             }
 
@@ -381,59 +390,25 @@ namespace {
     bool NodeCanvasWidget::ComputeWireGeometry(size_t wireIndex, const NodeCanvasModel& model, WireGeometry& outGeom) const {
         if (wireIndex >= model.Wires.size()) return false;
         const auto& wire = model.Wires[wireIndex];
-        const auto* fromPin = FindPinLayout(wire.FromNodeID, true, wire.FromPin);
-        const auto* toPin = FindPinLayout(wire.ToNodeID, false, wire.ToPin);
-        if (!fromPin || !toPin) return false;
-
-        ImVec2 p1 = fromPin->ScreenCenter;
-        ImVec2 p4 = toPin->ScreenCenter;
         const float z = m_View.Zoom;
-
-        if (wire.FromNodeID == wire.ToNodeID) {
-            size_t sameSelfCount = 0;
-            size_t selfRank = 0;
-            for (size_t i = 0; i < model.Wires.size(); ++i) {
-                if (model.Wires[i].FromNodeID == wire.FromNodeID && model.Wires[i].ToNodeID == wire.ToNodeID) {
-                    if (i == wireIndex) selfRank = sameSelfCount;
-                    ++sameSelfCount;
-                }
-            }
-            const float arcLift = (72.0f + static_cast<float>(selfRank) * 24.0f) * z;
-            const float arcOut = 54.0f * z;
-            const ImVec2 p2{ p1.x + arcOut, p1.y - arcLift };
-            const ImVec2 p3{ p4.x - arcOut, p4.y - arcLift };
-            outGeom.P1 = p1;
-            outGeom.P2 = p2;
-            outGeom.P3 = p3;
-            outGeom.P4 = p4;
-            outGeom.Midpoint = EvalCubicBezier(p1, p2, p3, p4, 0.5f);
-            outGeom.MidTangent = EvalCubicBezierTangent(p1, p2, p3, p4, 0.5f);
-            outGeom.Perp = { 0.0f, -1.0f };
-            return true;
-        }
 
         bool hasReverse = false;
         size_t sameDirCount = 0;
         size_t sameDirRank = 0;
-        for (size_t i = 0; i < model.Wires.size(); ++i) {
-            const auto& other = model.Wires[i];
-            if (other.FromNodeID == wire.ToNodeID && other.ToNodeID == wire.FromNodeID) {
-                hasReverse = true;
-            }
-            if (other.FromNodeID == wire.FromNodeID && other.ToNodeID == wire.ToNodeID) {
-                if (i == wireIndex) sameDirRank = sameDirCount;
-                ++sameDirCount;
+        if (wire.FromNodeID != wire.ToNodeID) {
+            for (size_t i = 0; i < model.Wires.size(); ++i) {
+                const auto& other = model.Wires[i];
+                if (other.FromNodeID == wire.ToNodeID && other.ToNodeID == wire.FromNodeID) {
+                    hasReverse = true;
+                }
+                if (other.FromNodeID == wire.FromNodeID && other.ToNodeID == wire.ToNodeID) {
+                    if (i == wireIndex) sameDirRank = sameDirCount;
+                    ++sameDirCount;
+                }
             }
         }
 
-        const ImVec2 delta = SubVec2(p4, p1);
-        const float chordLen = std::hypot(delta.x, delta.y);
-        const ImVec2 dir = (chordLen > 1e-3f)
-            ? ImVec2{ delta.x / chordLen, delta.y / chordLen }
-            : ImVec2{ 1.0f, 0.0f };
-        const ImVec2 perp{ -dir.y, dir.x };
-
-        if (model.StateMachineEdgeRouting) {
+        if (model.StateMachineEdgeRouting && wire.FromNodeID != wire.ToNodeID) {
             const NodeLayout* fromLayout = FindLayout(wire.FromNodeID);
             const NodeLayout* toLayout = FindLayout(wire.ToNodeID);
             if (fromLayout && toLayout) {
@@ -490,6 +465,43 @@ namespace {
             }
         }
 
+        const auto* fromPin = FindPinLayout(wire.FromNodeID, true, wire.FromPin);
+        const auto* toPin = FindPinLayout(wire.ToNodeID, false, wire.ToPin);
+        if (!fromPin || !toPin) return false;
+
+        ImVec2 p1 = fromPin->ScreenCenter;
+        ImVec2 p4 = toPin->ScreenCenter;
+
+        if (wire.FromNodeID == wire.ToNodeID) {
+            size_t sameSelfCount = 0;
+            size_t selfRank = 0;
+            for (size_t i = 0; i < model.Wires.size(); ++i) {
+                if (model.Wires[i].FromNodeID == wire.FromNodeID && model.Wires[i].ToNodeID == wire.ToNodeID) {
+                    if (i == wireIndex) selfRank = sameSelfCount;
+                    ++sameSelfCount;
+                }
+            }
+            const float arcLift = (72.0f + static_cast<float>(selfRank) * 24.0f) * z;
+            const float arcOut = 54.0f * z;
+            const ImVec2 p2{ p1.x + arcOut, p1.y - arcLift };
+            const ImVec2 p3{ p4.x - arcOut, p4.y - arcLift };
+            outGeom.P1 = p1;
+            outGeom.P2 = p2;
+            outGeom.P3 = p3;
+            outGeom.P4 = p4;
+            outGeom.Midpoint = EvalCubicBezier(p1, p2, p3, p4, 0.5f);
+            outGeom.MidTangent = EvalCubicBezierTangent(p1, p2, p3, p4, 0.5f);
+            outGeom.Perp = { 0.0f, -1.0f };
+            return true;
+        }
+
+        const ImVec2 delta = SubVec2(p4, p1);
+        const float chordLen = std::hypot(delta.x, delta.y);
+        const ImVec2 dir = (chordLen > 1e-3f)
+            ? ImVec2{ delta.x / chordLen, delta.y / chordLen }
+            : ImVec2{ 1.0f, 0.0f };
+        const ImVec2 perp{ -dir.y, dir.x };
+
         float signedOffset = 0.0f;
         if (hasReverse) {
             signedOffset += 30.0f * z;
@@ -526,6 +538,7 @@ namespace {
         std::optional<size_t> bestIdx;
         constexpr int kSegments = 16;
         for (size_t wi = 0; wi < model.Wires.size(); ++wi) {
+            if (model.Wires[wi].NonInteractive) continue;
             WireGeometry geom;
             if (!ComputeWireGeometry(wi, model, geom)) continue;
             ImVec2 prev = geom.P1;
@@ -585,6 +598,36 @@ namespace {
 
             const bool isDimmed = model.FocusDimUnrelatedWires && hasFocusContext && !isProminent;
             const float curThickness = isDimmed ? (thickness * 0.85f) : thickness;
+
+            if (wire.Dashed) {
+                ImU32 dashCol = wire.Color;
+                if (isDimmed) {
+                    dashCol = ScaleAlpha(dashCol, 0.28f);
+                } else if (isConnectedToFocus) {
+                    dashCol = ScaleAlpha(dashCol, 1.0f);
+                }
+                constexpr int kDashSteps = 20;
+                const float dashThickness = std::max(1.0f, curThickness * 0.8f);
+                for (int s = 0; s < kDashSteps; s += 2) {
+                    const float t0 = static_cast<float>(s) / static_cast<float>(kDashSteps);
+                    const float t1 = static_cast<float>(std::min(s + 1, kDashSteps)) / static_cast<float>(kDashSteps);
+                    drawList->AddLine(EvalCubicBezier(geom.P1, geom.P2, geom.P3, geom.P4, t0),
+                                      EvalCubicBezier(geom.P1, geom.P2, geom.P3, geom.P4, t1),
+                                      dashCol, dashThickness);
+                }
+                if (wire.Directed) {
+                    const float arrowLen = std::clamp(8.5f * m_View.Zoom, 5.0f, 14.0f);
+                    const float arrowHalfW = arrowLen * 0.50f;
+                    const ImVec2 fwd = geom.MidTangent;
+                    const ImVec2 right{ -fwd.y, fwd.x };
+                    const ImVec2 tip = AddVec2(geom.Midpoint, MulVec2(fwd, arrowLen * 0.55f));
+                    const ImVec2 baseCenter = SubVec2(geom.Midpoint, MulVec2(fwd, arrowLen * 0.45f));
+                    const ImVec2 b0 = AddVec2(baseCenter, MulVec2(right, arrowHalfW));
+                    const ImVec2 b1 = SubVec2(baseCenter, MulVec2(right, arrowHalfW));
+                    drawList->AddTriangleFilled(tip, b0, b1, dashCol);
+                }
+                return;
+            }
 
             if (isSelected) {
                 drawList->AddBezierCubic(geom.P1, geom.P2, geom.P3, geom.P4, IM_COL32(255, 224, 128, 130), curThickness + 3.5f);
@@ -769,23 +812,25 @@ namespace {
                 drawList->AddText(font, subFontSize, subPos, IM_COL32(168, 178, 196, 240), node.Subtitle.c_str());
             }
 
-            for (const auto& pin : layout.Inputs) {
-                const float labelX = pin.ScreenCenter.x + pin.Radius + 6.0f * z;
-                const float labelY = pin.ScreenCenter.y - smallFontSize * 0.5f;
-                drawList->AddText(font, smallFontSize, {labelX, labelY}, IM_COL32(215, 220, 228, 255), pin.Name.c_str());
-                if (!pin.Connected && !pin.HasInlineRect && !pin.InlineSummary.empty()) {
-                    const ImVec2 nameSize = font->CalcTextSizeA(smallFontSize, FLT_MAX, 0.0f, pin.Name.c_str());
-                    drawList->AddText(font, smallFontSize * 0.92f,
-                                      {labelX + nameSize.x + 6.0f * z, labelY},
-                                      IM_COL32(142, 154, 172, 230), pin.InlineSummary.c_str());
+            if (!model.StateMachineEdgeRouting) {
+                for (const auto& pin : layout.Inputs) {
+                    const float labelX = pin.ScreenCenter.x + pin.Radius + 6.0f * z;
+                    const float labelY = pin.ScreenCenter.y - smallFontSize * 0.5f;
+                    drawList->AddText(font, smallFontSize, {labelX, labelY}, IM_COL32(215, 220, 228, 255), pin.Name.c_str());
+                    if (!pin.Connected && !pin.HasInlineRect && !pin.InlineSummary.empty()) {
+                        const ImVec2 nameSize = font->CalcTextSizeA(smallFontSize, FLT_MAX, 0.0f, pin.Name.c_str());
+                        drawList->AddText(font, smallFontSize * 0.92f,
+                                          {labelX + nameSize.x + 6.0f * z, labelY},
+                                          IM_COL32(142, 154, 172, 230), pin.InlineSummary.c_str());
+                    }
                 }
-            }
 
-            for (const auto& pin : layout.Outputs) {
-                const ImVec2 nameSize = font->CalcTextSizeA(smallFontSize, FLT_MAX, 0.0f, pin.Name.c_str());
-                const float labelX = pin.ScreenCenter.x - pin.Radius - 6.0f * z - nameSize.x;
-                const float labelY = pin.ScreenCenter.y - smallFontSize * 0.5f;
-                drawList->AddText(font, smallFontSize, {labelX, labelY}, IM_COL32(215, 220, 228, 255), pin.Name.c_str());
+                for (const auto& pin : layout.Outputs) {
+                    const ImVec2 nameSize = font->CalcTextSizeA(smallFontSize, FLT_MAX, 0.0f, pin.Name.c_str());
+                    const float labelX = pin.ScreenCenter.x - pin.Radius - 6.0f * z - nameSize.x;
+                    const float labelY = pin.ScreenCenter.y - smallFontSize * 0.5f;
+                    drawList->AddText(font, smallFontSize, {labelX, labelY}, IM_COL32(215, 220, 228, 255), pin.Name.c_str());
+                }
             }
 
             if (node.HasError && !node.DiagnosticText.empty()) {
@@ -798,6 +843,41 @@ namespace {
             }
 
             drawList->PopClipRect();
+
+            if (model.StateMachineEdgeRouting) {
+                if (!layout.Outputs.empty()) {
+                    const auto& outPin = layout.Outputs.front();
+                    const bool hoveredThisPin = m_HoveredPin && m_HoveredPin->NodeID == outPin.NodeID &&
+                                                m_HoveredPin->IsOutput == outPin.IsOutput && m_HoveredPin->Name == outPin.Name;
+                    const bool showHandle = hovered || layout.Selected || hoveredThisPin ||
+                                            (m_DraggingWire && m_DraggingWire->SourceNodeID == node.ID);
+                    if (showHandle) {
+                        const float hR = std::max(6.0f, 7.0f * z);
+                        const float plusHalf = hR * 0.48f;
+                        const bool activeHandle = hoveredThisPin || (m_DraggingWire && m_DraggingWire->SourceNodeID == node.ID);
+                        const ImU32 ringCol = activeHandle
+                            ? IM_COL32(236, 176, 68, 240)
+                            : IM_COL32(168, 182, 204, 220);
+                        drawList->AddCircleFilled(outPin.ScreenCenter, hR, IM_COL32(24, 27, 34, 245));
+                        drawList->AddCircle(outPin.ScreenCenter, hR, ringCol, 0, std::max(1.4f, 1.6f * z));
+                        drawList->AddLine({outPin.ScreenCenter.x - plusHalf, outPin.ScreenCenter.y},
+                                          {outPin.ScreenCenter.x + plusHalf, outPin.ScreenCenter.y},
+                                          ringCol, std::max(1.3f, 1.5f * z));
+                        drawList->AddLine({outPin.ScreenCenter.x, outPin.ScreenCenter.y - plusHalf},
+                                          {outPin.ScreenCenter.x, outPin.ScreenCenter.y + plusHalf},
+                                          ringCol, std::max(1.3f, 1.5f * z));
+                    }
+                }
+                if (m_DraggingWire && node.ID != m_DraggingWire->SourceNodeID && !layout.Inputs.empty()) {
+                    if (EvaluateWireCompatibility(*m_DraggingWire, layout.Inputs.front(), callbacks)) {
+                        drawList->AddRect(SubVec2(layout.ScreenMin, {2.0f, 2.0f}),
+                                          AddVec2(layout.ScreenMax, {2.0f, 2.0f}),
+                                          IM_COL32(246, 196, 88, hovered ? 230 : 110),
+                                          rounding + 2.0f, 0, hovered ? 2.4f : 1.5f);
+                    }
+                }
+                continue;
+            }
 
             auto drawPinSocket = [&](const PinLayout& pin) {
                 const bool hoveredThisPin = m_HoveredPin && m_HoveredPin->NodeID == pin.NodeID &&
@@ -1064,9 +1144,9 @@ namespace {
         if ((canvasHovered || m_DraggingWire.has_value()) && RectContains(m_CanvasMin, m_CanvasMax, mousePos)) {
             float bestPinDistSq = 1e9f;
             for (auto it = m_Layouts.rbegin(); it != m_Layouts.rend(); ++it) {
-                auto checkPinList = [&](const std::vector<PinLayout>& pins) {
+                auto checkPinList = [&](const std::vector<PinLayout>& pins, float hitScale) {
                     for (const auto& pin : pins) {
-                        const float hitR = std::max(10.0f, pin.Radius * 2.2f);
+                        const float hitR = std::max(model.StateMachineEdgeRouting ? 12.0f : 10.0f, pin.Radius * hitScale);
                         const float dx = mousePos.x - pin.ScreenCenter.x;
                         const float dy = mousePos.y - pin.ScreenCenter.y;
                         const float dSq = dx * dx + dy * dy;
@@ -1076,8 +1156,12 @@ namespace {
                         }
                     }
                 };
-                checkPinList(it->Inputs);
-                checkPinList(it->Outputs);
+                if (model.StateMachineEdgeRouting) {
+                    checkPinList(it->Outputs, 2.4f);
+                } else {
+                    checkPinList(it->Inputs, 2.2f);
+                    checkPinList(it->Outputs, 2.2f);
+                }
                 if (!m_HoveredNodeID && RectContains(it->ScreenMin, it->ScreenMax, mousePos)) {
                     m_HoveredNodeID = it->ID;
                 }
@@ -1119,7 +1203,9 @@ namespace {
                 m_PanFromRightMouse = false;
                 m_IsPanning = false;
                 if (wasClickWithoutDrag && !m_DraggingWire) {
-                    if (m_HoveredPin && m_HoveredPin->Connected && callbacks.OnDisconnectPin) {
+                    if (m_HoveredNodeID && callbacks.OnNodeContextMenu) {
+                        callbacks.OnNodeContextMenu(*m_HoveredNodeID, mousePos);
+                    } else if (m_HoveredPin && m_HoveredPin->Connected && callbacks.OnDisconnectPin) {
                         callbacks.OnDisconnectPin(m_HoveredPin->NodeID, m_HoveredPin->IsOutput, m_HoveredPin->Name);
                     } else if (!m_HoveredPin && !m_HoveredNodeID && !model.Catalog.empty()) {
                         OpenCreatePopupAtGraphPos(ScreenToGraph(mousePos), std::nullopt);
@@ -1260,6 +1346,27 @@ namespace {
                             }
                         }
                     }
+                } else if (model.StateMachineEdgeRouting && m_HoveredNodeID) {
+                    if (*m_HoveredNodeID == m_DraggingWire->SourceNodeID) {
+                        m_LastRejectReason = "Cannot connect a node to itself";
+                    } else if (m_DraggingWire->SourceIsOutput) {
+                        std::string reason;
+                        bool allowed = true;
+                        if (callbacks.CanConnect) {
+                            allowed = callbacks.CanConnect(m_DraggingWire->SourceNodeID, m_DraggingWire->SourcePin,
+                                                           *m_HoveredNodeID, "In", &reason);
+                        }
+                        if (!allowed) {
+                            m_LastRejectReason = !reason.empty() ? std::move(reason) : "Connection rejected";
+                        } else if (callbacks.OnConnect) {
+                            if (!callbacks.OnConnect(m_DraggingWire->SourceNodeID, m_DraggingWire->SourcePin,
+                                                     *m_HoveredNodeID, "In", &reason)) {
+                                m_LastRejectReason = !reason.empty() ? std::move(reason) : "Connection rejected";
+                            } else {
+                                m_LastRejectReason.clear();
+                            }
+                        }
+                    }
                 } else if (!m_HoveredNodeID && model.OpenCreateMenuOnWireDrop && !model.Catalog.empty()) {
                     OpenCreatePopupAtGraphPos(
                         ScreenToGraph(mousePos),
@@ -1392,6 +1499,16 @@ namespace {
                                m_HoveredPin->IsOutput != m_DraggingWire->SourceIsOutput) {
                         previewCol = IM_COL32(236, 84, 84, 255);
                         endPos = targetPin->ScreenCenter;
+                    }
+                }
+            } else if (model.StateMachineEdgeRouting && m_HoveredNodeID && *m_HoveredNodeID != m_DraggingWire->SourceNodeID) {
+                const NodeLayout* targetLayout = FindLayout(*m_HoveredNodeID);
+                if (targetLayout) {
+                    endPos = { targetLayout->ScreenMin.x, (targetLayout->ScreenMin.y + targetLayout->ScreenMax.y) * 0.5f };
+                    if (callbacks.CanConnect &&
+                        !callbacks.CanConnect(m_DraggingWire->SourceNodeID, m_DraggingWire->SourcePin,
+                                              *m_HoveredNodeID, "In", &hoverReason)) {
+                        previewCol = IM_COL32(236, 84, 84, 255);
                     }
                 }
             }

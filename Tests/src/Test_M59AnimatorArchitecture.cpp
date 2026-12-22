@@ -325,7 +325,14 @@ namespace {
         const NodeCanvasModel model = panel.BuildControllerCanvasModel();
         // Expect AnyState (1) + 2 States + 1 Alias + 1 Conduit = 5 nodes
         Check(model.Nodes.size() == 5, "Canvas node count mismatch for Wave 1 graph");
-        Check(model.Wires.size() == 1, "Canvas wire count mismatch for Alias -> Conduit");
+        size_t realWireCount = 0;
+        size_t dashedGuideCount = 0;
+        for (const auto& w : model.Wires) {
+            if (w.NonInteractive && w.Dashed && w.WireID == 0) ++dashedGuideCount;
+            else if (!w.NonInteractive && w.WireID > 0) ++realWireCount;
+        }
+        Check(realWireCount == 1, "Canvas real transition wire count mismatch for Alias -> Conduit");
+        Check(dashedGuideCount == 2, "Canvas should emit 2 dashed membership guide wires into StateAlias");
 
         bool hasAliasCatalog = false;
         bool hasConduitCatalog = false;
@@ -963,7 +970,7 @@ namespace {
         if (!err.empty()) std::cerr << "  load err: " << err << "\n";
 
         Check(ctrlDef.SubStateMachines.size() == 2, "Showcase must define 2 SubStateMachines (Locomotion, InAir)");
-        Check(ctrlDef.StateAliases.size() == 1, "Showcase must define 1 StateAlias (GroundedAlias)");
+        Check(ctrlDef.StateAliases.empty(), "Showcase must not keep redundant GroundedAlias island inside Locomotion");
         Check(ctrlDef.Conduits.size() == 1, "Showcase must define 1 Conduit (AirEntryGate)");
         Check(ctrlDef.PoseGraphNodes.size() == 4 && ctrlDef.PoseGraphLinks.size() == 3,
               "Showcase must define 4 PoseGraphNodes and 3 PoseGraphLinks");
@@ -1004,6 +1011,21 @@ namespace {
             const int32_t rIdx = inst.GetCurrentStateIndex();
             Check(rIdx >= 0 && prog->States[static_cast<size_t>(rIdx)].HierarchyPath == "Root / Locomotion / Standing",
                   "Showcase should return Land -> Root / Locomotion / Standing");
+
+            // Crouching -> FallLoop via Locomotion -> InAir
+            inst.SetBool("IsCrouching", true);
+            inst.StepFixed(0.05f);
+            inst.StepFixed(0.30f);
+            const int32_t cIdx = inst.GetCurrentStateIndex();
+            Check(cIdx >= 0 && prog->States[static_cast<size_t>(cIdx)].HierarchyPath == "Root / Locomotion / Crouching",
+                  "Showcase should transition Standing -> Crouching");
+            inst.SetBool("IsGrounded", false);
+            inst.SetFloat("VerticalVelocity", -1.0f);
+            inst.StepFixed(0.05f);
+            inst.StepFixed(0.30f);
+            const int32_t cfIdx = inst.GetCurrentStateIndex();
+            Check(cfIdx >= 0 && prog->States[static_cast<size_t>(cfIdx)].HierarchyPath == "Root / InAir / FallLoop",
+                  "Showcase should transition Crouching -> FallLoop via Locomotion -> InAir");
         }
 
         // Verify canvas cross-scope projection, subtitles, and (Up) Root portals on the showcase
@@ -1025,23 +1047,26 @@ namespace {
             }
             bool hasLocoToAir = false, hasAirToLoco = false;
             for (const auto& w : rootModel.Wires) {
-                if (w.FromNodeID == locoNid && w.ToNodeID == inAirNid) hasLocoToAir = true;
+                if (w.FromNodeID == locoNid && w.ToNodeID == inAirNid) {
+                    hasLocoToAir = true;
+                    Check(w.Label == "!IsGrounded", "Showcase Root Locomotion -> InAir wire should be labeled '!IsGrounded'");
+                }
                 if (w.FromNodeID == inAirNid && w.ToNodeID == locoNid) hasAirToLoco = true;
             }
             Check(hasLocoToAir && hasAirToLoco, "Showcase Root wires must project Locomotion -> InAir and InAir -> Locomotion");
 
             Check(panel.EnterSubStateMachine("sub-lyra-show-locomotion"), "Enter Locomotion Sub-FSM failed");
             const NodeCanvasModel locoModel = panel.BuildControllerCanvasModel();
-            bool hasStanding = false, hasCrouching = false, hasAliasWithMembers = false, hasLocoExit = false;
+            bool hasStanding = false, hasCrouching = false, hasAlias = false, hasLocoExit = false;
             for (const auto& n : locoModel.Nodes) {
                 if (n.Title == "Standing [Entry]") hasStanding = true;
                 if (n.Title == "Crouching") hasCrouching = true;
-                if (n.Title == "GroundedAlias" && n.Subtitle.find("Standing") != std::string::npos) hasAliasWithMembers = true;
+                if (n.Title == "GroundedAlias") hasAlias = true;
                 if (n.ID == 3ULL && n.Title == "(Up) Root") hasLocoExit = true;
             }
-            Check(hasStanding && hasCrouching && hasAliasWithMembers && hasLocoExit,
-                  "Locomotion canvas must show Standing [Entry], Crouching, GroundedAlias (with members), and (Up) Root");
-            Check(locoModel.Wires.size() == 3, "Locomotion canvas must show 3 wires (Standing<->Crouching + GroundedAlias->Exit)");
+            Check(hasStanding && hasCrouching && !hasAlias && hasLocoExit,
+                  "Locomotion canvas must show Standing [Entry], Crouching, and (Up) Root with no detached Alias island");
+            Check(locoModel.Wires.size() == 2, "Locomotion canvas must show 2 clean wires (Standing <-> Crouching)");
 
             Check(panel.EnterSubStateMachine("sub-lyra-show-inair"), "Enter InAir Sub-FSM failed");
             const NodeCanvasModel airModel = panel.BuildControllerCanvasModel();

@@ -1805,9 +1805,34 @@ using namespace Kite::AnimationStudioInternal;
             model.Nodes.push_back(std::move(exitPortal));
         }
 
+        // Dashed non-interactive membership guide wires from member states -> StateAlias
+        for (size_t i = 0; i < def.StateAliases.size(); ++i) {
+            const auto& alias = def.StateAliases[i];
+            if (alias.ParentSubMachineId != activeScope || alias.GlobalAllStates) continue;
+            auto itAlias = nodeIdByAnimId.find(alias.Id);
+            if (itAlias == nodeIdByAnimId.end()) continue;
+            const uint64_t aliasNid = itAlias->second;
+            for (const auto& mid : alias.MemberStateIds) {
+                const uint64_t fromNid = projectToActiveScope(mid);
+                if (fromNid == 0 || fromNid == aliasNid) continue;
+                NodeCanvasWire gw;
+                gw.WireID = 0;
+                gw.FromNodeID = fromNid;
+                gw.FromPin = "Out";
+                gw.ToNodeID = aliasNid;
+                gw.ToPin = "In";
+                gw.Directed = true;
+                gw.Dashed = true;
+                gw.NonInteractive = true;
+                gw.Color = IM_COL32(182, 128, 214, 155);
+                model.Wires.push_back(std::move(gw));
+            }
+        }
+
         // Mark Connected flags after portal nodes are appended so portal sockets also render filled.
         (void)hasExternalOutgoing;
         for (const auto& w : model.Wires) {
+            if (w.NonInteractive) continue;
             for (auto& n : model.Nodes) {
                 if (n.ID == w.FromNodeID && !n.Outputs.empty()) n.Outputs.front().Connected = true;
                 if (n.ID == w.ToNodeID && !n.Inputs.empty()) n.Inputs.front().Connected = true;

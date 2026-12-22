@@ -49,6 +49,8 @@ namespace Kite {
         bool Selected = false;
         uint64_t WireID = 0;
         bool Directed = false;
+        bool Dashed = false;
+        bool NonInteractive = false;
         float FadeHighlight = 0.0f;
         std::string Label;
         std::string Tooltip;
@@ -122,6 +124,7 @@ namespace Kite {
         std::function<void(size_t wireIndex, const NodeCanvasWire& wire)> OnWireSelected;
         std::function<void(size_t wireIndex, const NodeCanvasWire& wire)> OnDeleteWire;
         std::function<void(uint64_t nodeID)> OnNodeDoubleClicked;
+        std::function<void(uint64_t nodeID, ImVec2 screenPos)> OnNodeContextMenu;
     };
 
     // Reusable, domain-agnostic node graph canvas built strictly on public Dear ImGui APIs.

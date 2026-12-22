@@ -1988,7 +1988,8 @@ using namespace Kite::AnimationStudioInternal;
         };
         cb.OnWireSelected = [&](size_t wireIdx, const NodeCanvasWire& wire) {
             (void)wireIdx;
-            if (wire.WireID > 0 && wire.WireID - 1 < def.Transitions.size()) {
+            if (wire.NonInteractive || wire.WireID == 0) return;
+            if (wire.WireID - 1 < def.Transitions.size()) {
                 m_ControllerDoc.SelectTransition(def.Transitions[wire.WireID - 1].Id);
                 m_ControllerTab = ControllerAuthoringTab::Inspector;
             }
@@ -2016,8 +2017,31 @@ using namespace Kite::AnimationStudioInternal;
         };
         cb.OnDeleteWire = [&](size_t wireIdx, const NodeCanvasWire& wire) {
             (void)wireIdx;
-            if (wire.WireID > 0 && wire.WireID - 1 < def.Transitions.size()) {
+            if (wire.NonInteractive || wire.WireID == 0) return;
+            if (wire.WireID - 1 < def.Transitions.size()) {
                 RemoveControllerTransition(def.Transitions[wire.WireID - 1].Id);
+            }
+        };
+        cb.OnNodeContextMenu = [&](uint64_t nid, ImVec2 screenPos) {
+            (void)screenPos;
+            m_ContextMenuNodeID = nid;
+            m_OpenNodeContextMenu = true;
+            CanvasNodeKind kind = CanvasNodeKind::Invalid;
+            size_t idx = 0;
+            if (!DecodeCanvasNodeId(nid, kind, idx)) return;
+            const auto& curDef = m_ControllerDoc.GetDefinition();
+            if (kind == CanvasNodeKind::State && idx < curDef.States.size()) {
+                m_ControllerDoc.SelectState(curDef.States[idx].Id);
+                m_ControllerTab = ControllerAuthoringTab::Inspector;
+            } else if (kind == CanvasNodeKind::StateAlias && idx < curDef.StateAliases.size()) {
+                m_ControllerDoc.SelectStateAlias(curDef.StateAliases[idx].Id);
+                m_ControllerTab = ControllerAuthoringTab::Inspector;
+            } else if (kind == CanvasNodeKind::Conduit && idx < curDef.Conduits.size()) {
+                m_ControllerDoc.SelectConduit(curDef.Conduits[idx].Id);
+                m_ControllerTab = ControllerAuthoringTab::Inspector;
+            } else if (kind == CanvasNodeKind::SubStateMachine && idx < curDef.SubStateMachines.size()) {
+                m_ControllerDoc.SelectSubStateMachine(curDef.SubStateMachines[idx].Id);
+                m_ControllerTab = ControllerAuthoringTab::Inspector;
             }
         };
         cb.OnNodeDoubleClicked = [&](uint64_t nid) {
@@ -2233,6 +2257,146 @@ using namespace Kite::AnimationStudioInternal;
         };
 
         m_ControllerCanvas.Draw("##AnimFSMCanvas", model, cb);
+        if (m_OpenNodeContextMenu) {
+            ImGui::OpenPopup("##FSMNodeContextMenu");
+            m_OpenNodeContextMenu = false;
+        }
+        if (ImGui::BeginPopup("##FSMNodeContextMenu")) {
+            const auto& curDef = m_ControllerDoc.GetDefinition();
+            CanvasNodeKind ctxKind = CanvasNodeKind::Invalid;
+            size_t ctxIdx = 0;
+            if (DecodeCanvasNodeId(m_ContextMenuNodeID, ctxKind, ctxIdx)) {
+                AnimationId ctxAnimId;
+                std::string ctxLabel;
+                bool valid = true;
+                if (ctxKind == CanvasNodeKind::State && ctxIdx < curDef.States.size()) {
+                    ctxAnimId = curDef.States[ctxIdx].Id;
+                    ctxLabel = curDef.States[ctxIdx].Name;
+                } else if (ctxKind == CanvasNodeKind::SubStateMachine && ctxIdx < curDef.SubStateMachines.size()) {
+                    ctxAnimId = curDef.SubStateMachines[ctxIdx].Id;
+                    ctxLabel = curDef.SubStateMachines[ctxIdx].Name;
+                } else if (ctxKind == CanvasNodeKind::StateAlias && ctxIdx < curDef.StateAliases.size()) {
+                    ctxAnimId = curDef.StateAliases[ctxIdx].Id;
+                    ctxLabel = curDef.StateAliases[ctxIdx].Name;
+                } else if (ctxKind == CanvasNodeKind::Conduit && ctxIdx < curDef.Conduits.size()) {
+                    ctxAnimId = curDef.Conduits[ctxIdx].Id;
+                    ctxLabel = curDef.Conduits[ctxIdx].Name;
+                } else if (ctxKind == CanvasNodeKind::AnyState) {
+                    ctxLabel = "Any State";
+                } else if (ctxKind == CanvasNodeKind::SubExit) {
+                    ctxLabel = "Exit Portal";
+                } else {
+                    valid = false;
+                }
+
+                if (valid) {
+                    ImGui::TextDisabled("%s", ctxLabel.c_str());
+                    ImGui::Separator();
+
+                    auto setAsScopeEntry = [&](const AnimationId& entryId) {
+                        if (m_ActiveSubMachineId.empty()) {
+                            SetControllerEntryState(entryId);
+                        } else if (const auto* activeSub = curDef.FindSubStateMachine(m_ActiveSubMachineId)) {
+                            SubStateMachineDefinition updated = *activeSub;
+                            updated.EntryStateId = entryId;
+                            UpdateControllerSubStateMachine(updated);
+                        }
+                    };
+
+                    if (ctxKind == CanvasNodeKind::SubStateMachine) {
+                        if (ImGui::MenuItem("Enter Sub-FSM")) {
+                            EnterSubStateMachine(ctxAnimId);
+                        }
+                        if (ImGui::MenuItem("Set as Scope Entry")) {
+                            setAsScopeEntry(ctxAnimId);
+                        }
+                    } else if (ctxKind == CanvasNodeKind::State) {
+                        if (ImGui::MenuItem("Set as Scope Entry")) {
+                            setAsScopeEntry(ctxAnimId);
+                        }
+                        if (ctxIdx < curDef.States.size() && curDef.States[ctxIdx].NodeType == AnimationNodeType::Clip) {
+                            if (ImGui::MenuItem("Open in Clip Mode")) {
+                                OpenStateClipInClipMode(ctxAnimId);
+                            }
+                        }
+                    } else if (ctxKind == CanvasNodeKind::Conduit) {
+                        if (ImGui::MenuItem("Set as Scope Entry")) {
+                            setAsScopeEntry(ctxAnimId);
+                        }
+                    } else if (ctxKind == CanvasNodeKind::SubExit) {
+                        if (ImGui::MenuItem("Up to Parent")) {
+                            ExitToParentSubStateMachine();
+                        }
+                    }
+
+                    const bool canStartTransition = (ctxKind == CanvasNodeKind::State ||
+                                                     ctxKind == CanvasNodeKind::SubStateMachine ||
+                                                     ctxKind == CanvasNodeKind::StateAlias ||
+                                                     ctxKind == CanvasNodeKind::Conduit ||
+                                                     ctxKind == CanvasNodeKind::AnyState);
+                    if (canStartTransition && ImGui::BeginMenu("Add Transition to...")) {
+                        bool anyTarget = false;
+                        auto addTrTo = [&](const AnimationId& targetId) {
+                            TransitionDefinition tr;
+                            tr.Id = GenerateAnimationId();
+                            tr.IsAnyState = (ctxKind == CanvasNodeKind::AnyState);
+                            if (tr.IsAnyState) {
+                                tr.ScopeSubMachineId = m_ActiveSubMachineId;
+                            } else {
+                                tr.FromState = ctxAnimId;
+                            }
+                            tr.ToState = targetId;
+                            tr.CrossfadeSeconds = 0.2f;
+                            tr.BlendMode = TransitionBlendMode::Crossfade;
+                            AddControllerTransition(tr);
+                        };
+                        for (const auto& st : curDef.States) {
+                            if (st.ParentSubMachineId != m_ActiveSubMachineId || st.Id == ctxAnimId) continue;
+                            anyTarget = true;
+                            const std::string lbl = st.Name + "##CtxTr_" + st.Id;
+                            if (ImGui::MenuItem(lbl.c_str())) addTrTo(st.Id);
+                        }
+                        for (const auto& sub : curDef.SubStateMachines) {
+                            if (sub.ParentSubMachineId != m_ActiveSubMachineId || sub.Id == ctxAnimId) continue;
+                            anyTarget = true;
+                            const std::string lbl = sub.Name + " (Sub-FSM)##CtxTr_" + sub.Id;
+                            if (ImGui::MenuItem(lbl.c_str())) addTrTo(sub.Id);
+                        }
+                        for (const auto& cd : curDef.Conduits) {
+                            if (cd.ParentSubMachineId != m_ActiveSubMachineId || cd.Id == ctxAnimId) continue;
+                            anyTarget = true;
+                            const std::string lbl = cd.Name + " (Gate)##CtxTr_" + cd.Id;
+                            if (ImGui::MenuItem(lbl.c_str())) addTrTo(cd.Id);
+                        }
+                        if (!m_ActiveSubMachineId.empty()) {
+                            if (anyTarget) ImGui::Separator();
+                            anyTarget = true;
+                            if (ImGui::MenuItem("(Up) Parent...##CtxTrUp")) {
+                                m_PendingSubExitIsAnyState = (ctxKind == CanvasNodeKind::AnyState);
+                                m_PendingSubExitFromId = m_PendingSubExitIsAnyState ? AnimationId{} : ctxAnimId;
+                                m_OpenSubExitTargetPopup = true;
+                            }
+                        }
+                        if (!anyTarget) {
+                            ImGui::TextDisabled("No targets in this scope.");
+                        }
+                        ImGui::EndMenu();
+                    }
+
+                    if (ctxKind == CanvasNodeKind::State || ctxKind == CanvasNodeKind::SubStateMachine ||
+                        ctxKind == CanvasNodeKind::StateAlias || ctxKind == CanvasNodeKind::Conduit) {
+                        ImGui::Separator();
+                        if (ImGui::MenuItem("Delete")) {
+                            if (ctxKind == CanvasNodeKind::State) RemoveControllerState(ctxAnimId);
+                            else if (ctxKind == CanvasNodeKind::SubStateMachine) RemoveControllerSubStateMachine(ctxAnimId);
+                            else if (ctxKind == CanvasNodeKind::StateAlias) RemoveControllerStateAlias(ctxAnimId);
+                            else if (ctxKind == CanvasNodeKind::Conduit) RemoveControllerConduit(ctxAnimId);
+                        }
+                    }
+                }
+            }
+            ImGui::EndPopup();
+        }
         if (m_OpenSubExitTargetPopup) {
             ImGui::OpenPopup("##SubExitTargetPopup");
             m_OpenSubExitTargetPopup = false;
