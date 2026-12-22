@@ -277,10 +277,38 @@ namespace {
                 }
             }
             if (effectiveActiveBoneCount == 0 && camQualityEligible && skel && skel->GetBoneCount() > 0 && camBoneFrac < 0.999f) {
+                const size_t boneCount = skel->GetBoneCount();
                 const uint32_t target = std::max(
                     camSettings.MinActiveBones,
-                    static_cast<uint32_t>(std::ceil(static_cast<float>(skel->GetBoneCount()) * camBoneFrac)));
-                effectiveActiveBoneCount = (target < skel->GetBoneCount()) ? target : 0u;
+                    static_cast<uint32_t>(std::ceil(static_cast<float>(boneCount) * camBoneFrac)));
+                if (target < boneCount) {
+                    const auto& bones = skel->GetBones();
+                    auto computeDepth = [&](size_t idx) -> uint32_t {
+                        uint32_t depth = 0u;
+                        int cur = bones[idx].ParentID;
+                        size_t guard = 0u;
+                        while (cur >= 0 && static_cast<size_t>(cur) < boneCount && guard < boneCount) {
+                            ++depth;
+                            cur = bones[static_cast<size_t>(cur)].ParentID;
+                            ++guard;
+                        }
+                        return depth;
+                    };
+                    uint32_t maxRetainedDepth = 0u;
+                    for (size_t b = 0; b < target; ++b) {
+                        maxRetainedDepth = std::max(maxRetainedDepth, computeDepth(b));
+                    }
+                    bool depthMonotonic = true;
+                    for (size_t b = target; b < boneCount; ++b) {
+                        if (computeDepth(b) < maxRetainedDepth) {
+                            depthMonotonic = false;
+                            break;
+                        }
+                    }
+                    effectiveActiveBoneCount = depthMonotonic ? target : 0u;
+                } else {
+                    effectiveActiveBoneCount = 0u;
+                }
             }
             ac.ResolvedActiveBoneCount = effectiveActiveBoneCount;
             ac.LastProjectedScreenFraction = projectedScreenFrac;

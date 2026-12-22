@@ -582,6 +582,67 @@ namespace {
         return ok;
     }
 
+    bool TestFootIKHighSwingNoDownwardClamp() {
+        std::cout << "[Test] Foot IK does not pull high-swinging foot downward on flat ground...\n";
+        bool ok = true;
+
+        auto rig = BuildHumanoidLegRig(false);
+        std::vector<size_t> evalOrder;
+        ok &= Check(rig->BuildEvaluationOrder(evalOrder), "Build evaluation order for high-swing FootIK test");
+
+        Kite::AnimationPose pose;
+        pose.Resize(rig->GetBoneCount());
+        pose.InitFromSkeletonBindPose(*rig);
+
+        const int lHipIdx = rig->FindBoneIndex("LeftUpLeg");
+        const int lKneeIdx = rig->FindBoneIndex("LeftLeg");
+        const int lAnkleIdx = rig->FindBoneIndex("LeftFoot");
+        ok &= Check(lHipIdx >= 0 && lKneeIdx >= 0 && lAnkleIdx >= 0, "Left leg bones present");
+        if (!ok) return false;
+
+        // Tuck LeftLeg like a jogging backswing so hip.y - ankle.y (~0.194m) < 0.28f * (l1 + l2) = 0.224m.
+        pose.Transforms[static_cast<size_t>(lHipIdx)].Rotation =
+            glm::angleAxis(glm::radians(-10.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+        pose.Transforms[static_cast<size_t>(lKneeIdx)].Rotation =
+            glm::angleAxis(glm::radians(130.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+
+        const glm::quat origHipRot = pose.Transforms[static_cast<size_t>(lHipIdx)].Rotation;
+        const glm::quat origKneeRot = pose.Transforms[static_cast<size_t>(lKneeIdx)].Rotation;
+
+        std::vector<glm::mat4> beforeGlobals;
+        pose.ComputeGlobalMatricesWithOrder(*rig, evalOrder, beforeGlobals);
+        const float hipBeforeY = beforeGlobals[static_cast<size_t>(lHipIdx)][3].y;
+        const float ankleBeforeY = beforeGlobals[static_cast<size_t>(lAnkleIdx)][3].y;
+        ok &= Check((hipBeforeY - ankleBeforeY) < 0.22f,
+                    "Precondition: tucked swinging ankle is inside 0.28*(l1+l2) hip clearance");
+
+        Kite::FootIKConfig cfg = MakeFootIKConfig();
+        Kite::FootIKRuntimeState state;
+        auto flatDownTrace = [](const Kite::TwoBoneIKChainConfig&,
+                                const glm::vec3& origin,
+                                const glm::vec3&,
+                                float,
+                                Kite::FootContactSample& outSample) -> bool {
+            outSample.HasHit = true;
+            outSample.ContactWorldPoint = glm::vec3(origin.x, -0.02f, origin.z);
+            outSample.ContactWorldNormal = glm::vec3(0.0f, 1.0f, 0.0f);
+            return true;
+        };
+
+        ok &= Check(Kite::AnimationIKSolver::SolveFootIK(
+                        pose, *rig, evalOrder, glm::mat4(1.0f), flatDownTrace, cfg, 1.0f / 60.0f, state),
+                    "SolveFootIK succeeds on flat ground with high swinging foot");
+
+        const float hipAngleDiff = 2.0f * std::acos(std::clamp(std::abs(glm::dot(
+            origHipRot, pose.Transforms[static_cast<size_t>(lHipIdx)].Rotation)), 0.0f, 1.0f));
+        const float kneeAngleDiff = 2.0f * std::acos(std::clamp(std::abs(glm::dot(
+            origKneeRot, pose.Transforms[static_cast<size_t>(lKneeIdx)].Rotation)), 0.0f, 1.0f));
+        ok &= Check(hipAngleDiff < 1e-4f && kneeAngleDiff < 1e-4f,
+                    "FootIK must not pull a high-swinging foot downward when desired shift <= pelvis shift");
+
+        return ok;
+    }
+
 } // namespace
 
 int main() {
@@ -590,6 +651,7 @@ int main() {
     allPassed &= TestBoneSocketCachingAndInvalidation();
     allPassed &= TestParallelFootIKParityAndNullFallback();
     allPassed &= TestFootIKHighStepClamping();
+    allPassed &= TestFootIKHighSwingNoDownwardClamp();
 
     if (!allPassed) {
         std::cerr << "KiteM29CAnimationModularityAndIKTests: FAILED\n";

@@ -677,6 +677,143 @@ namespace {
         return ok;
     }
 
+    bool TestPrefixBoneLODDepthOrderGuard() {
+        bool ok = true;
+
+        auto makeSkinnedMeshForRig = [](const std::string& name, const std::shared_ptr<Skeleton>& rig) {
+            SkeletalMeshData md;
+            md.Name = name;
+            md.SkeletonRef = rig;
+            md.DeformationSupport = SkeletalDeformationSupport::RigidOrLinearBlendSkinning;
+            const uint32_t boneCount = static_cast<uint32_t>(rig->GetBoneCount());
+            const uint32_t rings = 12u;
+            const uint32_t sectors = 10u;
+            for (uint32_t iy = 0u; iy <= rings; ++iy) {
+                const float ty = static_cast<float>(iy) / static_cast<float>(rings);
+                const uint32_t boneIdx = std::min(boneCount - 1u, static_cast<uint32_t>(iy));
+                for (uint32_t is = 0u; is <= sectors; ++is) {
+                    const float ts = static_cast<float>(is) / static_cast<float>(sectors);
+                    const float ang = ts * 6.28318530718f;
+                    SkeletalVertex v{};
+                    v.Position = glm::vec3(std::cos(ang) * 0.2f, ty * 1.8f, std::sin(ang) * 0.2f);
+                    v.SetNormal(glm::normalize(glm::vec3(std::cos(ang), 0.0f, std::sin(ang))));
+                    v.SetTangent(glm::vec4(-std::sin(ang), 0.0f, std::cos(ang), 1.0f));
+                    v.SetTexCoord(glm::vec2(ts, ty));
+                    v.SetJointIndices({ boneIdx, 0u, 0u, 0u });
+                    v.SetJointWeights({ 1.0f, 0.0f, 0.0f, 0.0f });
+                    md.Vertices.push_back(v);
+                }
+            }
+            const uint32_t stride = sectors + 1u;
+            for (uint32_t iy = 0u; iy < rings; ++iy) {
+                for (uint32_t is = 0u; is < sectors; ++is) {
+                    const uint32_t a = iy * stride + is;
+                    const uint32_t b = a + 1u;
+                    const uint32_t c = (iy + 1u) * stride + is;
+                    const uint32_t d = c + 1u;
+                    md.Indices.insert(md.Indices.end(), { a, c, b, b, c, d });
+                }
+            }
+            SkeletalSubmesh sm{};
+            sm.MaterialSlot = 0u;
+            sm.FirstIndex = 0u;
+            sm.IndexCount = static_cast<uint32_t>(md.Indices.size());
+            md.Submeshes.push_back(sm);
+            md.MaterialSlots.push_back({ "slot0", "Body", "" });
+            glm::vec3 sc(0.0f); float sr = 0.0f;
+            SkeletalMeshLODBuilder::ComputeBounds(md.Vertices, md.BoundsMin, md.BoundsMax, sc, sr);
+            return md;
+        };
+
+        auto addBone = [](Skeleton& rig, const std::string& name, int parentId, const glm::vec3& localPos) {
+            Bone b{};
+            b.Name = name;
+            b.ParentID = parentId;
+            b.LocalTransform = glm::translate(glm::mat4(1.0f), localPos);
+            b.HasExplicitBindTRS = true;
+            b.BindTranslation = localPos;
+            b.BindRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+            b.BindScale = glm::vec3(1.0f);
+            return rig.AddBone(b);
+        };
+
+        auto finalizeInverseBinds = [](Skeleton& rig) {
+            const size_t n = rig.GetBoneCount();
+            std::vector<glm::mat4> globals(n, glm::mat4(1.0f));
+            for (size_t i = 0; i < n; ++i) {
+                const Bone* b = rig.GetBone(static_cast<int>(i));
+                globals[i] = (b->ParentID >= 0) ? (globals[static_cast<size_t>(b->ParentID)] * b->LocalTransform) : b->LocalTransform;
+                rig.GetBone(static_cast<int>(i))->InverseBindMatrix = glm::inverse(globals[i]);
+            }
+            rig.RebuildDerivedData();
+        };
+
+        // 1. DFS skeleton: deep arm/finger chain (depth 2..7) precedes shallow leg chain (depth 2..5) at tail indices 8..11.
+        auto dfsRig = std::make_shared<Skeleton>("DFSTestRig");
+        const int root = addBone(*dfsRig, "root", -1, glm::vec3(0.0f));
+        const int pelvis = addBone(*dfsRig, "pelvis", root, glm::vec3(0.0f, 0.9f, 0.0f));
+        int armParent = pelvis;
+        for (int i = 0; i < 6; ++i) {
+            armParent = addBone(*dfsRig, "arm_" + std::to_string(i), armParent, glm::vec3(0.1f, 0.05f, 0.0f));
+        }
+        const int thighL = addBone(*dfsRig, "thigh_l", pelvis, glm::vec3(-0.1f, -0.05f, 0.0f));
+        const int calfL = addBone(*dfsRig, "calf_l", thighL, glm::vec3(0.0f, -0.4f, 0.0f));
+        const int footL = addBone(*dfsRig, "foot_l", calfL, glm::vec3(0.0f, -0.4f, 0.0f));
+        addBone(*dfsRig, "ball_l", footL, glm::vec3(0.0f, 0.0f, 0.12f));
+        finalizeInverseBinds(*dfsRig);
+
+        const SkeletalMeshData dfsMesh = makeSkinnedMeshForRig("DFSCylinder", dfsRig);
+        SkeletalMeshLODProfile dfsProf{};
+        dfsProf.ActiveBoneCountTargets = SkeletalMeshLODBuilder::ComputeDefaultActiveBoneTargets(dfsRig->GetBoneCount());
+        dfsProf.MaxRelativeErrors = { 0.0f, 0.25f, 0.50f, 0.80f };
+        const auto dfsRes = SkeletalMeshLODBuilder::Build(dfsMesh, dfsProf);
+        ok &= Check(dfsRes.Success && dfsRes.Chain.Levels.size() == 4u,
+                    "DFS skeleton LOD build must succeed with 4 levels: " + dfsRes.ErrorMessage);
+        if (dfsRes.Success && dfsRes.Chain.Levels.size() == 4u) {
+            for (size_t li = 1u; li < 4u; ++li) {
+                const auto& lvl = dfsRes.Chain.Levels[li];
+                ok &= Check(!lvl.CompactPrefixPalette,
+                            "DFS skeleton LOD" + std::to_string(li) + " must NOT enable CompactPrefixPalette");
+                ok &= Check(lvl.ActiveBoneCount == static_cast<uint32_t>(dfsRig->GetBoneCount()),
+                            "DFS skeleton LOD" + std::to_string(li) + " must keep full ActiveBoneCount");
+                ok &= Check(lvl.MaxReferencedJoint >= static_cast<uint32_t>(thighL),
+                            "DFS skeleton LOD" + std::to_string(li) + " must preserve skinned leg joint indices");
+            }
+            bool sawDepthDiag = false;
+            for (const auto& d : dfsRes.Diagnostics) {
+                if (d.find("not depth-ordered for prefix pruning") != std::string::npos) {
+                    sawDepthDiag = true;
+                    break;
+                }
+            }
+            ok &= Check(sawDepthDiag, "Expected depth-order guard diagnostic for DFS skeleton");
+        }
+
+        // 2. Depth-monotonic chain skeleton: prefix pruning must remain enabled.
+        auto bfsRig = std::make_shared<Skeleton>("BFSTestRig");
+        int prev = addBone(*bfsRig, "b0", -1, glm::vec3(0.0f));
+        for (int i = 1; i < 12; ++i) {
+            prev = addBone(*bfsRig, "b" + std::to_string(i), prev, glm::vec3(0.0f, 0.15f, 0.0f));
+        }
+        finalizeInverseBinds(*bfsRig);
+
+        const SkeletalMeshData bfsMesh = makeSkinnedMeshForRig("BFSCylinder", bfsRig);
+        SkeletalMeshLODProfile bfsProf{};
+        bfsProf.ActiveBoneCountTargets = SkeletalMeshLODBuilder::ComputeDefaultActiveBoneTargets(bfsRig->GetBoneCount());
+        bfsProf.MaxRelativeErrors = { 0.0f, 0.25f, 0.50f, 0.80f };
+        const auto bfsRes = SkeletalMeshLODBuilder::Build(bfsMesh, bfsProf);
+        ok &= Check(bfsRes.Success && bfsRes.Chain.Levels.size() == 4u,
+                    "Depth-monotonic skeleton LOD build must succeed: " + bfsRes.ErrorMessage);
+        if (bfsRes.Success && bfsRes.Chain.Levels.size() >= 2u) {
+            ok &= Check(bfsRes.Chain.Levels[1].CompactPrefixPalette &&
+                        bfsRes.Chain.Levels[1].ActiveBoneCount == 9u,
+                        "Depth-monotonic skeleton LOD1 must still enable CompactPrefixPalette (9 bones)");
+        }
+
+        std::cout << (ok ? "[PASS] " : "[FAIL] ") << "CPU: Prefix bone LOD depth-order guard (DFS rejected, monotonic kept)\n";
+        return ok;
+    }
+
     bool TestMorphGPUArenaAndCompute(RHI::RHIDevice& device, const MorphedRigBundle& rig, const char* tag) {
         bool ok = true;
 
@@ -987,6 +1124,7 @@ int main(int argc, char** argv) {
     if (runCPU) {
         ok &= TestGltfImportAndSKLGCooking();
         ok &= TestCodecCurvesPruneAndBounds();
+        ok &= TestPrefixBoneLODDepthOrderGuard();
     }
     if (ok && runGPU) {
         ok &= RunGPUBackend(RHI::RHIType::Direct3D12);

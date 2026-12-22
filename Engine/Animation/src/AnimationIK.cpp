@@ -216,7 +216,10 @@ namespace Kite {
 
             const float minHipClearance = 0.28f * (l1 + l2);
             glm::vec3 safeTargetObjPos = targetObjPos;
-            safeTargetObjPos.y = std::min(safeTargetObjPos.y, hipPos.y - minHipClearance);
+            const float baseShiftedAnkleY = rc.BaseAnkleObjPos.y + ioState.SmoothedPelvisOffsetY;
+            if (safeTargetObjPos.y > baseShiftedAnkleY + 1e-5f) {
+                safeTargetObjPos.y = std::min(safeTargetObjPos.y, std::max(baseShiftedAnkleY, hipPos.y - minHipClearance));
+            }
             if (glm::length(safeTargetObjPos - anklePos) <= 1e-4f) {
                 continue;
             }

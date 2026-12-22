@@ -392,6 +392,55 @@ namespace Kite {
                 return out;
             }
 
+            // Guard against depth-first (DFS) skeletons where high-index skinned bones (e.g. a whole limb)
+            // sit at shallower hierarchy depth than retained low-index bones (e.g. fingers of the other limb).
+            {
+                const size_t boneCount = skeleton->GetBoneCount();
+                const auto& bones = skeleton->GetBones();
+                std::vector<uint32_t> boneDepth(boneCount, 0u);
+                for (size_t b = 0; b < boneCount; ++b) {
+                    uint32_t depth = 0u;
+                    int cur = bones[b].ParentID;
+                    size_t guard = 0u;
+                    while (cur >= 0 && static_cast<size_t>(cur) < boneCount && guard < boneCount) {
+                        ++depth;
+                        cur = bones[static_cast<size_t>(cur)].ParentID;
+                        ++guard;
+                    }
+                    boneDepth[b] = depth;
+                }
+
+                const size_t prefixCount = out.Plan.RetainedBoneCount;
+                uint32_t maxRetainedDepth = 0u;
+                for (size_t b = 0; b < prefixCount; ++b) {
+                    maxRetainedDepth = std::max(maxRetainedDepth, boneDepth[b]);
+                }
+
+                std::vector<uint8_t> skinnedPruned(boneCount, 0u);
+                for (const auto& v : srcVertices) {
+                    for (int lane = 0; lane < 4; ++lane) {
+                        if (v.JointWeights[lane] > 0u) {
+                            const uint32_t j = static_cast<uint32_t>(v.JointIndices[lane]);
+                            if (j >= prefixCount && j < boneCount) {
+                                skinnedPruned[j] = 1u;
+                            }
+                        }
+                    }
+                }
+
+                for (size_t b = prefixCount; b < boneCount; ++b) {
+                    if (skinnedPruned[b] != 0u && boneDepth[b] < maxRetainedDepth) {
+                        out.Diagnostic = "LOD" + std::to_string(levelIndex) +
+                            ": Skeleton is not depth-ordered for prefix pruning (skinned bone '" +
+                            bones[b].Name + "' at index " + std::to_string(b) +
+                            " has depth " + std::to_string(boneDepth[b]) +
+                            " < max retained depth " + std::to_string(maxRetainedDepth) +
+                            "); keeping full skeleton indices";
+                        return out;
+                    }
+                }
+            }
+
             std::string remapErr;
             if (!SkeletalMeshLODBuilder::RemapVerticesToPrefixBoneLODPlan(
                     *skeleton, out.Plan, srcVertices, out.RemappedVertices, &remapErr)) {
