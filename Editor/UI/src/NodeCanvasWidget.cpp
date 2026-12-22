@@ -8,6 +8,7 @@ namespace Kite {
 namespace {
 
     constexpr float kHeaderHeightGraph = 28.0f;
+    constexpr float kSubtitleHeightGraph = 16.0f;
     constexpr float kPinRowHeightGraph = 24.0f;
     constexpr float kBodyPadYGraph = 8.0f;
     constexpr float kDiagnosticStripGraph = 20.0f;
@@ -276,17 +277,18 @@ namespace {
                     break;
                 }
             }
-            const float widthG = std::max(hasWideInline ? 248.0f : 196.0f, node.MinWidth);
+            const float subH = node.Subtitle.empty() ? 0.0f : kSubtitleHeightGraph;
+            const float widthG = std::max(hasWideInline ? 248.0f : 204.0f, node.MinWidth);
             const size_t rows = std::max<size_t>(1, std::max(node.Inputs.size(), node.Outputs.size()));
             const float diagG = node.HasError ? kDiagnosticStripGraph : 0.0f;
-            const float heightG = kHeaderHeightGraph + kBodyPadYGraph * 2.0f +
+            const float heightG = kHeaderHeightGraph + subH + kBodyPadYGraph * 2.0f +
                                   static_cast<float>(rows) * kPinRowHeightGraph + diagG;
             layout.GraphSize = ImVec2{widthG, heightG};
             layout.ScreenMin = GraphToScreen(layout.GraphPos);
             layout.ScreenMax = GraphToScreen(AddVec2(layout.GraphPos, layout.GraphSize));
 
             const float pinRadiusS = std::max(3.0f, kPinRadiusGraph * z);
-            const float firstRowCenterG = node.Position[1] + kHeaderHeightGraph + kBodyPadYGraph + kPinRowHeightGraph * 0.5f;
+            const float firstRowCenterG = node.Position[1] + kHeaderHeightGraph + subH + kBodyPadYGraph + kPinRowHeightGraph * 0.5f;
 
             layout.Inputs.reserve(node.Inputs.size());
             for (size_t i = 0; i < node.Inputs.size(); ++i) {
@@ -753,6 +755,19 @@ namespace {
             const ImVec2 titlePos{layout.ScreenMin.x + 10.0f * z,
                                   layout.ScreenMin.y + std::max(2.0f, (kHeaderHeightGraph * z - fontSize) * 0.5f)};
             drawList->AddText(font, fontSize, titlePos, IM_COL32(242, 245, 250, 255), node.Title.c_str());
+
+            if (!node.Subtitle.empty()) {
+                const float subTopY = headerBottomY;
+                const float subBottomY = headerBottomY + kSubtitleHeightGraph * z;
+                const float subFontSize = smallFontSize * 0.90f;
+                drawList->AddRectFilled({layout.ScreenMin.x, subTopY}, {layout.ScreenMax.x, subBottomY},
+                                        IM_COL32(25, 28, 34, 235));
+                drawList->AddLine({layout.ScreenMin.x, subBottomY}, {layout.ScreenMax.x, subBottomY},
+                                  IM_COL32(46, 50, 60, 180), 1.0f);
+                const ImVec2 subPos{layout.ScreenMin.x + 10.0f * z,
+                                    subTopY + std::max(0.0f, (kSubtitleHeightGraph * z - subFontSize) * 0.5f)};
+                drawList->AddText(font, subFontSize, subPos, IM_COL32(168, 178, 196, 240), node.Subtitle.c_str());
+            }
 
             for (const auto& pin : layout.Inputs) {
                 const float labelX = pin.ScreenCenter.x + pin.Radius + 6.0f * z;

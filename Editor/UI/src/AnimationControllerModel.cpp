@@ -853,6 +853,12 @@ using namespace Kite::AnimationStudioInternal;
         for (const auto& s : def.States) {
             if (s.ParentSubMachineId == activeScope) scopedNodeIds.push_back(s.Id);
         }
+        for (const auto& al : def.StateAliases) {
+            if (al.ParentSubMachineId == activeScope) scopedNodeIds.push_back(al.Id);
+        }
+        for (const auto& cd : def.Conduits) {
+            if (cd.ParentSubMachineId == activeScope) scopedNodeIds.push_back(cd.Id);
+        }
         for (const auto& sub : def.SubStateMachines) {
             if (sub.ParentSubMachineId == activeScope) scopedNodeIds.push_back(sub.Id);
         }
@@ -864,13 +870,33 @@ using namespace Kite::AnimationStudioInternal;
             idToIdx[scopedNodeIds[i]] = i;
         }
 
+        auto getParentScope = [&](const AnimationId& id) -> AnimationId {
+            if (const auto* s = def.FindState(id)) return s->ParentSubMachineId;
+            if (const auto* al = def.FindStateAlias(id)) return al->ParentSubMachineId;
+            if (const auto* cd = def.FindConduit(id)) return cd->ParentSubMachineId;
+            if (const auto* sub = def.FindSubStateMachine(id)) return sub->ParentSubMachineId;
+            return {};
+        };
+
+        auto projectToScopedIdx = [&](const AnimationId& id) -> int {
+            AnimationId cur = id;
+            std::unordered_set<AnimationId> visited;
+            while (!cur.empty() && visited.insert(cur).second) {
+                if (auto it = idToIdx.find(cur); it != idToIdx.end()) {
+                    return static_cast<int>(it->second);
+                }
+                cur = getParentScope(cur);
+            }
+            return -1;
+        };
+
         std::vector<std::vector<size_t>> adj(scopedNodeIds.size());
         for (const auto& tr : def.Transitions) {
             if (tr.IsAnyState) continue;
-            auto itF = idToIdx.find(tr.FromState);
-            auto itT = idToIdx.find(tr.ToState);
-            if (itF != idToIdx.end() && itT != idToIdx.end() && itF->second != itT->second) {
-                adj[itF->second].push_back(itT->second);
+            const int fIdx = projectToScopedIdx(tr.FromState);
+            const int tIdx = projectToScopedIdx(tr.ToState);
+            if (fIdx >= 0 && tIdx >= 0 && fIdx != tIdx) {
+                adj[static_cast<size_t>(fIdx)].push_back(static_cast<size_t>(tIdx));
             }
         }
 
@@ -913,8 +939,8 @@ using namespace Kite::AnimationStudioInternal;
 
         std::vector<std::pair<AnimationId, glm::vec2>> updates;
         updates.reserve(scopedNodeIds.size());
-        constexpr float kColSpacing = 300.0f;
-        constexpr float kRowSpacing = 160.0f;
+        constexpr float kColSpacing = 320.0f;
+        constexpr float kRowSpacing = 170.0f;
         constexpr float kCenterY = 220.0f;
         for (size_t c = 0; c < cols.size(); ++c) {
             const auto& colNodes = cols[c];
@@ -1467,6 +1493,36 @@ using namespace Kite::AnimationStudioInternal;
             return false;
         };
 
+        auto truncateLabel = [](std::string s, size_t maxChars) -> std::string {
+            if (maxChars > 3 && s.size() > maxChars) {
+                return s.substr(0, maxChars - 3) + "...";
+            }
+            return s;
+        };
+
+        auto getParentScope = [&](const AnimationId& id) -> AnimationId {
+            if (const auto* s = def.FindState(id)) return s->ParentSubMachineId;
+            if (const auto* al = def.FindStateAlias(id)) return al->ParentSubMachineId;
+            if (const auto* cd = def.FindConduit(id)) return cd->ParentSubMachineId;
+            if (const auto* sub = def.FindSubStateMachine(id)) return sub->ParentSubMachineId;
+            return {};
+        };
+
+        auto projectToActiveScope = [&](const AnimationId& id) -> uint64_t {
+            if (auto it = nodeIdByAnimId.find(id); it != nodeIdByAnimId.end()) {
+                return it->second;
+            }
+            AnimationId cur = getParentScope(id);
+            std::unordered_set<AnimationId> visited;
+            while (!cur.empty() && visited.insert(cur).second) {
+                if (auto it = nodeIdByAnimId.find(cur); it != nodeIdByAnimId.end()) {
+                    return it->second;
+                }
+                cur = getParentScope(cur);
+            }
+            return 0;
+        };
+
         for (size_t i = 0; i < def.States.size(); ++i) {
             const auto& st = def.States[i];
             if (st.ParentSubMachineId != activeScope) continue;
@@ -1477,7 +1533,11 @@ using namespace Kite::AnimationStudioInternal;
             node.ID = nid;
             const bool isEntry = (!scopeEntryId.empty() && scopeEntryId == st.Id);
             node.Title = isEntry ? (st.Name + " [Entry]") : st.Name;
-            node.Subtitle = StateNodeTypeLabel(st.NodeType);
+            if (st.NodeType == AnimationNodeType::Clip && !st.MotionAssetRef.empty()) {
+                node.Subtitle = truncateLabel("Clip · " + PathToUtf8(PathFromUtf8(st.MotionAssetRef).stem()), 26);
+            } else {
+                node.Subtitle = StateNodeTypeLabel(st.NodeType);
+            }
             node.Position = { st.GraphPosition.x, st.GraphPosition.y };
             node.MinWidth = 188.0f;
 
@@ -1541,11 +1601,24 @@ using namespace Kite::AnimationStudioInternal;
             NodeCanvasNode node;
             node.ID = nid;
             node.Title = alias.Name;
-            node.Subtitle = alias.GlobalAllStates
-                ? "State Alias · Global"
-                : ("State Alias · " + std::to_string(alias.MemberStateIds.size()));
+            if (alias.GlobalAllStates) {
+                node.Subtitle = "Alias · All States";
+            } else if (alias.MemberStateIds.empty()) {
+                node.Subtitle = "Alias · (no members)";
+            } else {
+                std::string memberList;
+                const size_t shown = std::min<size_t>(2, alias.MemberStateIds.size());
+                for (size_t mi = 0; mi < shown; ++mi) {
+                    if (mi > 0) memberList += ", ";
+                    memberList += ResolveControllerNodeName(def, alias.MemberStateIds[mi]);
+                }
+                if (alias.MemberStateIds.size() > 2) {
+                    memberList += " +" + std::to_string(alias.MemberStateIds.size() - 2);
+                }
+                node.Subtitle = truncateLabel("Alias · " + memberList, 30);
+            }
             node.Position = { alias.GraphPosition.x, alias.GraphPosition.y };
-            node.MinWidth = 172.0f;
+            node.MinWidth = 208.0f;
             node.HeaderColor = IM_COL32(96, 52, 110, 255);
             node.Selected = (sel.Kind == ControllerSelectionKind::StateAlias && sel.SelectedId == alias.Id);
             node.IsActive = (!activeTrAliasId.empty() && alias.Id == activeTrAliasId);
@@ -1563,11 +1636,12 @@ using namespace Kite::AnimationStudioInternal;
 
             NodeCanvasNode node;
             node.ID = nid;
-            node.Title = conduit.Name;
-            node.Subtitle = "Conduit Gate";
+            const bool isEntry = (!scopeEntryId.empty() && scopeEntryId == conduit.Id);
+            node.Title = isEntry ? (conduit.Name + " [Entry]") : conduit.Name;
+            node.Subtitle = "Gate · " + FormatConditionGroupsSummary(def, conduit.ConditionGroups, 24);
             node.Position = { conduit.GraphPosition.x, conduit.GraphPosition.y };
-            node.MinWidth = 172.0f;
-            node.HeaderColor = IM_COL32(46, 92, 96, 255);
+            node.MinWidth = 208.0f;
+            node.HeaderColor = isEntry ? IM_COL32(46, 102, 86, 255) : IM_COL32(46, 92, 96, 255);
             node.Selected = (sel.Kind == ControllerSelectionKind::Conduit && sel.SelectedId == conduit.Id);
             node.IsActive = (std::find(activeTrConduitIds.begin(), activeTrConduitIds.end(), conduit.Id) != activeTrConduitIds.end());
             node.HasError = std::find(m_ControllerErrorNodeIds.begin(), m_ControllerErrorNodeIds.end(), conduit.Id) != m_ControllerErrorNodeIds.end();
@@ -1593,12 +1667,12 @@ using namespace Kite::AnimationStudioInternal;
             const bool isEntry = (!scopeEntryId.empty() && scopeEntryId == sub.Id);
             node.Title = isEntry ? (sub.Name + " [Entry]") : sub.Name;
             if (childSubCount > 0) {
-                node.Subtitle = "Sub-FSM · " + std::to_string(childStateCount) + " states · " + std::to_string(childSubCount) + " sub";
+                node.Subtitle = "Sub-FSM · " + std::to_string(childStateCount) + " states · " + std::to_string(childSubCount) + " sub · 2x Click";
             } else {
-                node.Subtitle = "Sub-FSM · " + std::to_string(childStateCount) + " states";
+                node.Subtitle = "Sub-FSM · " + std::to_string(childStateCount) + " states · 2x Click";
             }
             node.Position = { sub.GraphPosition.x, sub.GraphPosition.y };
-            node.MinWidth = 196.0f;
+            node.MinWidth = 216.0f;
             node.HeaderColor = isEntry ? IM_COL32(66, 98, 52, 255) : IM_COL32(108, 76, 44, 255);
             node.Selected = (sel.Kind == ControllerSelectionKind::SubStateMachine && sel.SelectedId == sub.Id);
             node.IsActive = isSubMachineDescendantActive(sub.Id, sub.Name);
@@ -1608,18 +1682,42 @@ using namespace Kite::AnimationStudioInternal;
             model.Nodes.push_back(std::move(node));
         }
 
+        bool hasExternalIncoming = false;
+        bool hasExternalOutgoing = false;
+
         for (size_t ti = 0; ti < def.Transitions.size(); ++ti) {
             const auto& tr = def.Transitions[ti];
             if (tr.IsAnyState && tr.ScopeSubMachineId != activeScope) continue;
-            const uint64_t fromNode = tr.IsAnyState
+            uint64_t fromNode = tr.IsAnyState
                 ? kCanvasNodeAnyState
-                : (nodeIdByAnimId.count(tr.FromState) ? nodeIdByAnimId[tr.FromState] : 0);
-            const uint64_t toNode = nodeIdByAnimId.count(tr.ToState) ? nodeIdByAnimId[tr.ToState] : 0;
-            if (fromNode == 0 || toNode == 0) continue;
+                : projectToActiveScope(tr.FromState);
+            uint64_t toNode = projectToActiveScope(tr.ToState);
+            const bool fromExact = tr.IsAnyState || (nodeIdByAnimId.count(tr.FromState) > 0);
+            const bool toExact = (nodeIdByAnimId.count(tr.ToState) > 0);
 
-            for (auto& n : model.Nodes) {
-                if (n.ID == fromNode && !n.Outputs.empty()) n.Outputs.front().Connected = true;
-                if (n.ID == toNode && !n.Inputs.empty()) n.Inputs.front().Connected = true;
+            std::string wireLabel = FormatTransitionConditionSummary(def, tr, 26);
+            if (fromNode != 0 && toNode != 0) {
+                if (fromNode == toNode && !tr.IsAnyState && tr.FromState != tr.ToState) {
+                    continue; // Internal transition inside the same child Sub-FSM
+                }
+                if (!fromExact && toExact) {
+                    wireLabel = ResolveControllerNodeName(def, tr.FromState) + " -> " + wireLabel;
+                } else if (fromExact && !toExact) {
+                    wireLabel = "-> " + ResolveControllerNodeName(def, tr.ToState) + ": " + wireLabel;
+                } else if (!fromExact && !toExact) {
+                    wireLabel = ResolveControllerNodeName(def, tr.FromState) + " -> " +
+                                ResolveControllerNodeName(def, tr.ToState) + ": " + wireLabel;
+                }
+            } else if (!activeScope.empty() && fromNode == 0 && toNode != 0) {
+                fromNode = kCanvasNodeSubEntry;
+                hasExternalIncoming = true;
+                wireLabel = ResolveControllerNodeName(def, tr.FromState) + " -> " + wireLabel;
+            } else if (!activeScope.empty() && fromNode != 0 && toNode == 0) {
+                toNode = kCanvasNodeSubExit;
+                hasExternalOutgoing = true;
+                wireLabel = "-> " + ResolveControllerNodeName(def, tr.ToState) + ": " + wireLabel;
+            } else {
+                continue;
             }
 
             NodeCanvasWire w;
@@ -1634,7 +1732,7 @@ using namespace Kite::AnimationStudioInternal;
                 ? IM_COL32(216, 154, 60, 225)
                 : IM_COL32(168, 174, 184, 215);
 
-            w.Label = FormatTransitionConditionSummary(def, tr, 26);
+            w.Label = truncateLabel(std::move(wireLabel), 36);
             w.Tooltip = FormatTransitionTooltip(def, tr);
 
             if (isFading && !activeTrSourceId.empty() && tr.Id == activeTrSourceId) {
@@ -1648,6 +1746,72 @@ using namespace Kite::AnimationStudioInternal;
                 }
             }
             model.Wires.push_back(std::move(w));
+        }
+
+        // Unity-style portal nodes when viewing inside a Sub-State Machine
+        if (!activeScope.empty() && activeSub) {
+            bool hasScopedBounds = false;
+            float minX = 0.0f;
+            float maxX = 0.0f;
+            float minY = 0.0f;
+            float maxY = 0.0f;
+            for (const auto& n : model.Nodes) {
+                if (n.ID == kCanvasNodeAnyState) continue;
+                if (!hasScopedBounds) {
+                    minX = maxX = n.Position[0];
+                    minY = maxY = n.Position[1];
+                    hasScopedBounds = true;
+                } else {
+                    minX = std::min(minX, n.Position[0]);
+                    maxX = std::max(maxX, n.Position[0]);
+                    minY = std::min(minY, n.Position[1]);
+                    maxY = std::max(maxY, n.Position[1]);
+                }
+            }
+            if (!hasScopedBounds) {
+                minX = 80.0f;
+                maxX = 400.0f;
+                minY = maxY = 160.0f;
+            }
+            const float centerY = (minY + maxY) * 0.5f;
+
+            std::string parentScopeName = "Root";
+            if (!activeSub->ParentSubMachineId.empty()) {
+                if (const auto* parentSub = def.FindSubStateMachine(activeSub->ParentSubMachineId)) {
+                    parentScopeName = parentSub->Name.empty() ? parentSub->Id : parentSub->Name;
+                }
+            }
+
+            if (hasExternalIncoming) {
+                NodeCanvasNode inPortal;
+                inPortal.ID = kCanvasNodeSubEntry;
+                inPortal.Title = "External In";
+                inPortal.Subtitle = "From " + parentScopeName;
+                inPortal.Position = { minX - 280.0f, centerY };
+                inPortal.MinWidth = 188.0f;
+                inPortal.HeaderColor = IM_COL32(58, 86, 108, 255);
+                inPortal.Outputs.push_back({ "Out", "Transition", IM_COL32(180, 212, 236, 255), false, "In" });
+                model.Nodes.push_back(std::move(inPortal));
+            }
+
+            NodeCanvasNode exitPortal;
+            exitPortal.ID = kCanvasNodeSubExit;
+            exitPortal.Title = "(Up) " + parentScopeName;
+            exitPortal.Subtitle = "Exit to Parent · 2x Click";
+            exitPortal.Position = { maxX + 320.0f, centerY };
+            exitPortal.MinWidth = 196.0f;
+            exitPortal.HeaderColor = IM_COL32(84, 72, 58, 255);
+            exitPortal.Inputs.push_back({ "In", "Transition", IM_COL32(220, 200, 174, 255), false, "Exit" });
+            model.Nodes.push_back(std::move(exitPortal));
+        }
+
+        // Mark Connected flags after portal nodes are appended so portal sockets also render filled.
+        (void)hasExternalOutgoing;
+        for (const auto& w : model.Wires) {
+            for (auto& n : model.Nodes) {
+                if (n.ID == w.FromNodeID && !n.Outputs.empty()) n.Outputs.front().Connected = true;
+                if (n.ID == w.ToNodeID && !n.Inputs.empty()) n.Inputs.front().Connected = true;
+            }
         }
 
         model.Catalog = {

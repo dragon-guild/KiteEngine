@@ -780,6 +780,9 @@ namespace Kite {
         AnimationId m_SoloPreviewStateId;
         AnimationId m_CompiledSoloStateId;
         AnimationId m_ActiveSubMachineId;
+        AnimationId m_PendingSubExitFromId;
+        bool m_PendingSubExitIsAnyState = false;
+        bool m_OpenSubExitTargetPopup = false;
         std::unordered_map<std::string, float> m_PreviewFloatCache;
         std::unordered_map<std::string, int32_t> m_PreviewIntCache;
         std::unordered_map<std::string, bool> m_PreviewBoolCache;

@@ -54,14 +54,14 @@ AnimatorController {
         id: "sub-lyra-show-locomotion"
         name: "Locomotion"
         entryStateId: "anim-lyra-show-standing"
-        graphPosition: [120, 180]
+        graphPosition: [80, 140]
     }
 
     SubStateMachine {
         id: "sub-lyra-show-inair"
         name: "InAir"
-        entryStateId: "anim-lyra-show-fall"
-        graphPosition: [540, 180]
+        entryStateId: "conduit-lyra-show-air-gate"
+        graphPosition: [500, 140]
     }
 
     State {
@@ -75,7 +75,7 @@ AnimatorController {
         blendParameterY: "ForwardSpeed"
         syncGroupName: "LocomotionFeet"
         parentSubMachineId: "sub-lyra-show-locomotion"
-        graphPosition: [120, 160]
+        graphPosition: [60, 100]
 
         BlendPoint {
             id: "bp-show-stand-idle"
@@ -152,7 +152,7 @@ AnimatorController {
         blendParameterY: "ForwardSpeed"
         syncGroupName: "CrouchFeet"
         parentSubMachineId: "sub-lyra-show-locomotion"
-        graphPosition: [440, 160]
+        graphPosition: [440, 100]
 
         BlendPoint {
             id: "bp-show-crouch-idle"
@@ -198,7 +198,7 @@ AnimatorController {
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-show-inair"
-        graphPosition: [80, 60]
+        graphPosition: [400, 40]
     }
 
     State {
@@ -209,7 +209,7 @@ AnimatorController {
         speedMultiplier: 1
         loop: true
         parentSubMachineId: "sub-lyra-show-inair"
-        graphPosition: [360, 160]
+        graphPosition: [760, 160]
     }
 
     State {
@@ -220,13 +220,14 @@ AnimatorController {
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-show-inair"
-        graphPosition: [640, 160]
+        graphPosition: [1120, 160]
     }
 
     StateAlias {
         id: "alias-lyra-show-grounded"
         name: "GroundedAlias"
-        graphPosition: [120, 40]
+        parentSubMachineId: "sub-lyra-show-locomotion"
+        graphPosition: [60, 290]
 
         Member {
             stateId: "anim-lyra-show-standing"
@@ -240,7 +241,8 @@ AnimatorController {
     Conduit {
         id: "conduit-lyra-show-air-gate"
         name: "AirEntryGate"
-        graphPosition: [340, 40]
+        parentSubMachineId: "sub-lyra-show-inair"
+        graphPosition: [40, 160]
 
         ConditionGroup {
             Condition {
@@ -287,14 +289,21 @@ AnimatorController {
     }
 
     Transition {
-        id: "tr-show-grounded-to-air-gate"
+        id: "tr-show-grounded-to-inair"
         fromState: "alias-lyra-show-grounded"
-        toState: "conduit-lyra-show-air-gate"
+        toState: "sub-lyra-show-inair"
         crossfadeSeconds: 0.12
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
         priority: 0
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-show-grounded"
+                operator: "IsFalse"
+            }
+        }
     }
 
     Transition {

@@ -1855,17 +1855,22 @@ using namespace Kite::AnimationStudioInternal;
         ImGui::EndDisabled();
 
         if (width >= 600.0f) {
-            char countBuf[96];
-            if (!def.StateAliases.empty() || !def.Conduits.empty() || !def.SubStateMachines.empty()) {
-                std::snprintf(countBuf, sizeof(countBuf), "%zu st · %zu sub · %zu alias · %zu cond · %zu tr",
-                              def.States.size(), def.SubStateMachines.size(), def.StateAliases.size(), def.Conduits.size(), def.Transitions.size());
-            } else {
-                std::snprintf(countBuf, sizeof(countBuf), "%zu states · %zu transitions", def.States.size(), def.Transitions.size());
-            }
-            const float countPillW = ImGui::CalcTextSize(countBuf).x + 18.0f;
+            std::string countText;
+            auto appendPart = [&](size_t n, const char* singular, const char* plural) {
+                if (n == 0) return;
+                if (!countText.empty()) countText += " · ";
+                countText += std::to_string(n) + " " + (n == 1 ? singular : plural);
+            };
+            appendPart(def.States.size(), "state", "states");
+            appendPart(def.SubStateMachines.size(), "sub-FSM", "sub-FSM");
+            appendPart(def.StateAliases.size(), "alias", "aliases");
+            appendPart(def.Conduits.size(), "gate", "gates");
+            appendPart(def.Transitions.size(), "transition", "transitions");
+            if (countText.empty()) countText = "0 states";
+            const float countPillW = ImGui::CalcTextSize(countText.c_str()).x + 18.0f;
             ImGui::SameLine(std::max(440.0f, width - countPillW - 10.0f));
             ImGui::SetCursorPosY(6.0f);
-            DrawStudioMetricPill(nullptr, countBuf, &EditorTheme::TextSecondary);
+            DrawStudioMetricPill(nullptr, countText.c_str(), &EditorTheme::TextSecondary);
         }
 
         const bool showBreadcrumbBar = (!def.SubStateMachines.empty() || !m_ActiveSubMachineId.empty());
@@ -1919,8 +1924,11 @@ using namespace Kite::AnimationStudioInternal;
                 return false;
             }
             if (fromKind == CanvasNodeKind::SubEntry || fromKind == CanvasNodeKind::SubExit ||
-                toKind == CanvasNodeKind::SubEntry || toKind == CanvasNodeKind::SubExit) {
+                toKind == CanvasNodeKind::SubEntry) {
                 return false;
+            }
+            if (toKind == CanvasNodeKind::SubExit) {
+                return !m_ActiveSubMachineId.empty();
             }
             return true;
         };
@@ -1932,6 +1940,14 @@ using namespace Kite::AnimationStudioInternal;
             size_t toIdx = 0;
             if (!DecodeCanvasNodeId(fromID, fromKind, fromIdx) || !DecodeCanvasNodeId(toID, toKind, toIdx)) {
                 return false;
+            }
+            if (toKind == CanvasNodeKind::SubExit) {
+                if (m_ActiveSubMachineId.empty()) return false;
+                m_PendingSubExitIsAnyState = (fromKind == CanvasNodeKind::AnyState);
+                m_PendingSubExitFromId = m_PendingSubExitIsAnyState ? AnimationId{} : ResolveCanvasNodeAnimId(def, fromID);
+                if (!m_PendingSubExitIsAnyState && m_PendingSubExitFromId.empty()) return false;
+                m_OpenSubExitTargetPopup = true;
+                return true;
             }
             const AnimationId toAnimId = ResolveCanvasNodeAnimId(def, toID);
             if (toAnimId.empty()) return false;
@@ -2013,6 +2029,8 @@ using namespace Kite::AnimationStudioInternal;
                 OpenStateClipInClipMode(curDef.States[idx].Id);
             } else if (kind == CanvasNodeKind::SubStateMachine && idx < curDef.SubStateMachines.size()) {
                 EnterSubStateMachine(curDef.SubStateMachines[idx].Id);
+            } else if (kind == CanvasNodeKind::SubExit) {
+                ExitToParentSubStateMachine();
             }
         };
         cb.OnBeginMove = [&]() {
@@ -2215,6 +2233,65 @@ using namespace Kite::AnimationStudioInternal;
         };
 
         m_ControllerCanvas.Draw("##AnimFSMCanvas", model, cb);
+        if (m_OpenSubExitTargetPopup) {
+            ImGui::OpenPopup("##SubExitTargetPopup");
+            m_OpenSubExitTargetPopup = false;
+        }
+        if (ImGui::BeginPopup("##SubExitTargetPopup")) {
+            const auto& curDef = m_ControllerDoc.GetDefinition();
+            const SubStateMachineDefinition* activeSub = m_ActiveSubMachineId.empty()
+                ? nullptr
+                : curDef.FindSubStateMachine(m_ActiveSubMachineId);
+            const AnimationId parentScope = activeSub ? activeSub->ParentSubMachineId : AnimationId{};
+            const std::string parentLabel = parentScope.empty()
+                ? "Root"
+                : ResolveControllerNodeName(curDef, parentScope);
+
+            ImGui::TextDisabled("Exit to %s Target", parentLabel.c_str());
+            ImGui::Separator();
+
+            auto emitExitTransition = [&](const AnimationId& targetId) {
+                TransitionDefinition tr;
+                tr.Id = GenerateAnimationId();
+                tr.IsAnyState = m_PendingSubExitIsAnyState;
+                if (tr.IsAnyState) {
+                    tr.ScopeSubMachineId = m_ActiveSubMachineId;
+                } else {
+                    tr.FromState = m_PendingSubExitFromId;
+                }
+                tr.ToState = targetId;
+                tr.CrossfadeSeconds = 0.2f;
+                tr.BlendMode = TransitionBlendMode::Crossfade;
+                AddControllerTransition(tr);
+                m_PendingSubExitFromId.clear();
+                m_PendingSubExitIsAnyState = false;
+                ImGui::CloseCurrentPopup();
+            };
+
+            bool anyTarget = false;
+            for (const auto& st : curDef.States) {
+                if (st.ParentSubMachineId != parentScope) continue;
+                anyTarget = true;
+                const std::string lbl = st.Name + " (State)##SubExit_" + st.Id;
+                if (ImGui::Selectable(lbl.c_str())) emitExitTransition(st.Id);
+            }
+            for (const auto& sub : curDef.SubStateMachines) {
+                if (sub.ParentSubMachineId != parentScope || sub.Id == m_ActiveSubMachineId) continue;
+                anyTarget = true;
+                const std::string lbl = sub.Name + " (Sub-FSM)##SubExit_" + sub.Id;
+                if (ImGui::Selectable(lbl.c_str())) emitExitTransition(sub.Id);
+            }
+            for (const auto& cd : curDef.Conduits) {
+                if (cd.ParentSubMachineId != parentScope) continue;
+                anyTarget = true;
+                const std::string lbl = cd.Name + " (Gate)##SubExit_" + cd.Id;
+                if (ImGui::Selectable(lbl.c_str())) emitExitTransition(cd.Id);
+            }
+            if (!anyTarget) {
+                ImGui::TextDisabled("No target nodes in parent scope.");
+            }
+            ImGui::EndPopup();
+        }
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ANIM_SHELF_CLIP_PATH")) {
                 if (payload->Data && payload->DataSize > 1) {

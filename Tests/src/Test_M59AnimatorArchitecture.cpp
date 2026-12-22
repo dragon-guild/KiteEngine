@@ -551,23 +551,29 @@ namespace {
               groupedDef.FindState("st_idle")->ParentSubMachineId.empty(),
               "Grouped states must carry new ParentSubMachineId while Idle stays at Root");
 
-        // Root canvas shows AnyState + Idle + Locomotion (NOT Walk or Run)
+        // Root canvas shows AnyState + Idle + Locomotion (NOT Walk or Run) with projected cross-scope wires
         const NodeCanvasModel rootModel = panel.BuildControllerCanvasModel();
         Check(rootModel.Nodes.size() == 3, "Root canvas should show AnyState, Idle, and Locomotion container");
+        Check(rootModel.Wires.size() == 2, "Root canvas should show Idle->Locomotion and projected Locomotion->Idle wires");
         bool hasSubCatalog = false;
         for (const auto& entry : rootModel.Catalog) {
             if (entry.TypeID == "SubStateMachine") hasSubCatalog = true;
         }
         Check(hasSubCatalog, "Canvas catalog must expose SubStateMachine");
 
-        // Enter SubStateMachine and verify breadcrumb + scoped canvas
+        // Enter SubStateMachine and verify breadcrumb + scoped canvas + (Up) Root portal
         Check(panel.EnterSubStateMachine(locoSubId), "EnterSubStateMachine failed");
         const auto crumbs = panel.GetSubMachineBreadcrumb();
         Check(crumbs.size() == 2 && crumbs[0].second == "Root" && crumbs[1].second == "Locomotion",
               "Breadcrumb must be Root > Locomotion");
         const NodeCanvasModel subModel = panel.BuildControllerCanvasModel();
-        Check(subModel.Nodes.size() == 3, "Sub-FSM canvas should show Scoped AnyState, Walk, and Run");
-        Check(subModel.Wires.size() == 1, "Sub-FSM canvas should show internal Walk -> Run wire");
+        Check(subModel.Nodes.size() == 4, "Sub-FSM canvas should show Scoped AnyState, Walk, Run, and (Up) Root portal");
+        bool hasExitPortal = false;
+        for (const auto& n : subModel.Nodes) {
+            if (n.ID == 3ULL && n.Title == "(Up) Root") hasExitPortal = true;
+        }
+        Check(hasExitPortal, "Sub-FSM canvas must include (Up) Root exit portal (ID 3)");
+        Check(subModel.Wires.size() == 1, "Sub-FSM canvas should show internal Walk -> Run wire (Run -> Idle was re-targeted to Locomotion -> Idle on group)");
 
         // Move state back to Root and verify ExitToParentSubStateMachine
         Check(panel.MoveStateToSubMachine("st_run", "", &err), "MoveStateToSubMachine to Root failed");
@@ -998,6 +1004,58 @@ namespace {
             const int32_t rIdx = inst.GetCurrentStateIndex();
             Check(rIdx >= 0 && prog->States[static_cast<size_t>(rIdx)].HierarchyPath == "Root / Locomotion / Standing",
                   "Showcase should return Land -> Root / Locomotion / Standing");
+        }
+
+        // Verify canvas cross-scope projection, subtitles, and (Up) Root portals on the showcase
+        {
+            AnimationStudioPanel panel;
+            std::string openErr;
+            Check(panel.OpenAsset(ctrlPath, &openErr), "AnimationStudioPanel failed to open showcase controller");
+
+            const NodeCanvasModel rootModel = panel.BuildControllerCanvasModel();
+            Check(rootModel.Nodes.size() == 3, "Showcase Root canvas should show AnyState, Locomotion [Entry], and InAir");
+            Check(rootModel.Wires.size() == 2, "Showcase Root canvas should show bidirectional Locomotion <-> InAir projected wires");
+            for (const auto& n : rootModel.Nodes) {
+                Check(!n.Subtitle.empty(), "Every Showcase Root node must have a non-empty Subtitle");
+            }
+            uint64_t locoNid = 0, inAirNid = 0;
+            for (const auto& n : rootModel.Nodes) {
+                if (n.Title.find("Locomotion") != std::string::npos) locoNid = n.ID;
+                if (n.Title.find("InAir") != std::string::npos) inAirNid = n.ID;
+            }
+            bool hasLocoToAir = false, hasAirToLoco = false;
+            for (const auto& w : rootModel.Wires) {
+                if (w.FromNodeID == locoNid && w.ToNodeID == inAirNid) hasLocoToAir = true;
+                if (w.FromNodeID == inAirNid && w.ToNodeID == locoNid) hasAirToLoco = true;
+            }
+            Check(hasLocoToAir && hasAirToLoco, "Showcase Root wires must project Locomotion -> InAir and InAir -> Locomotion");
+
+            Check(panel.EnterSubStateMachine("sub-lyra-show-locomotion"), "Enter Locomotion Sub-FSM failed");
+            const NodeCanvasModel locoModel = panel.BuildControllerCanvasModel();
+            bool hasStanding = false, hasCrouching = false, hasAliasWithMembers = false, hasLocoExit = false;
+            for (const auto& n : locoModel.Nodes) {
+                if (n.Title == "Standing [Entry]") hasStanding = true;
+                if (n.Title == "Crouching") hasCrouching = true;
+                if (n.Title == "GroundedAlias" && n.Subtitle.find("Standing") != std::string::npos) hasAliasWithMembers = true;
+                if (n.ID == 3ULL && n.Title == "(Up) Root") hasLocoExit = true;
+            }
+            Check(hasStanding && hasCrouching && hasAliasWithMembers && hasLocoExit,
+                  "Locomotion canvas must show Standing [Entry], Crouching, GroundedAlias (with members), and (Up) Root");
+            Check(locoModel.Wires.size() == 3, "Locomotion canvas must show 3 wires (Standing<->Crouching + GroundedAlias->Exit)");
+
+            Check(panel.EnterSubStateMachine("sub-lyra-show-inair"), "Enter InAir Sub-FSM failed");
+            const NodeCanvasModel airModel = panel.BuildControllerCanvasModel();
+            bool hasAirGate = false, hasJump = false, hasFall = false, hasLand = false, hasAirExit = false;
+            for (const auto& n : airModel.Nodes) {
+                if (n.Title == "AirEntryGate [Entry]" && n.Subtitle.find("!IsGrounded") != std::string::npos) hasAirGate = true;
+                if (n.Title == "JumpStart") hasJump = true;
+                if (n.Title == "FallLoop") hasFall = true;
+                if (n.Title == "Land") hasLand = true;
+                if (n.ID == 3ULL && n.Title == "(Up) Root") hasAirExit = true;
+            }
+            Check(hasAirGate && hasJump && hasFall && hasLand && hasAirExit,
+                  "InAir canvas must show AirEntryGate [Entry] (!IsGrounded), JumpStart, FallLoop, Land, and (Up) Root");
+            Check(airModel.Wires.size() == 5, "InAir canvas must show 5 wires (Gate->Jump, Gate->Fall, Jump->Fall, Fall->Land, Land->Exit)");
         }
 
         // Verify 0 A011–A014 linter diagnostics on the showcase
