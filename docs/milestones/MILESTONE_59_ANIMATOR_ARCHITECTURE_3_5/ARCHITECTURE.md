@@ -1,12 +1,12 @@
 # Milestone 59 — Animator Architecture 3.5: State Alias, Conduit, Sub-State Machine & Visual PoseVM
 
-- **Status:** Proposed (`0/16` checkpoints — `Phase 88.0`–`88.3`, `4` Release Waves / `8` Batches `M59-A0`..`M59-D1` / `16` Atomic Checkpoints `M59-A0.1`..`M59-D1.2`, covering `16` Canonical Requirements `C59-01`..`C59-16`).
+- **Status:** Completed & Verified (`16/16` checkpoints — `Phase 88.0`–`88.3`, `4` Release Waves / `8` Batches `M59-A0`..`M59-D1` / `16` Atomic Checkpoints `M59-A0.1`..`M59-D1.2`, covering `16` Canonical Requirements `C59-01`..`C59-16`; interactive desktop GUI walkthrough `NOT RUN`; see [`M59_ANIMATOR_ARCHITECTURE_SCORECARD.md`](../../reviews/M59_ANIMATOR_ARCHITECTURE_SCORECARD.md) and [`M59_CLOSURE_REPORT.md`](../../reviews/M59_CLOSURE_REPORT.md)).
 - **Baseline:** Post-M55 (`PoseVM`, `SyncGroupRuntime`, `AnimationMontage`, Linked Anim Layers, `RigGraphVM`) and Post-M58 (3-Mode Animation Studio, `ControlRigStudioPanel`, `RetargetToolPanel`, straight-edge FSM routing, Solo State Preview, Auto Layout, `MotionMatching` authoring).
 - **Primary Outcome:** Upgrade KiteEngine's Animator Controller authoring and compilation architecture to handle AAA-scale character state machines (`20–50+` states) without `M × N` wire explosion or runtime performance loss:
   1. **`State Alias`** (UE5 Lyra-style multi-state outgoing groups) and **`Conduit`** (zero-frame condition routing hubs).
   2. **Hierarchical `Sub-State Machine`** with Entry/Exit proxy nodes and Breadcrumb navigation.
   3. **Visual `PoseVM / AnimGraph` Canvas** replacing the flat `PoseVM Nodes` list in `Layers` with a typed `Pose` dataflow node graph.
-  4. **Live Breadcrumb Tracing & Linter Diagnostics (`A009`–`A012`)**.
+  4. **Live Breadcrumb Tracing & Linter Diagnostics (`A011`–`A014`)** (`A009`–`A010` are reserved for M57 Control Rig).
 - **Scope Boundary:** Additive `.kiteasset` schema (`v1`/`v2` backward-compatible), zero-overhead compile-time flattening in `Engine/Animation/src/ControllerCompiler.cpp`, `AssetLinter` rules in `Engine/Cooker`, and Editor UI in `Editor/UI`. Zero new runtime `PoseVM` opcodes required for FSM hierarchy, zero heap allocations during steady-state `Query`/`Update`, and zero `RHI`, `Engine/Scene`, or `<imgui.h>` leakage into `Engine/Animation`.
 - **Execution Plan:** [`PLAN.md`](PLAN.md).
 
@@ -69,7 +69,7 @@ All extensions live inside `Engine/Animation/include/Kite/AnimationDefinition.hp
    - Record `SourceAliasId` and `SourceTransitionId` in optional debug metadata for live wire highlight propagation.
 3. **`Conduit` Zero-Frame Path Contraction:**
    - Contract every path `From -> C1 -> C2 -> ... -> To` into direct compiled transitions `From -> To` whose `ConditionGroups` are the conjunctive Cartesian AND-product of all edge conditions and intermediate conduit gates along the path.
-   - Reject Conduit-only cycles during compilation/validation with diagnostic code `A010`.
+   - Reject Conduit-only cycles during compilation/validation with diagnostic code `A012`.
    - Combine `CrossfadeSeconds` / `BlendMode` deterministically from the terminal outgoing transition (with explicit documentation in Inspector tooltips).
 
 ---
@@ -83,7 +83,7 @@ The Animator workspace center pane gains a compact sub-mode switcher: **`State M
   - **Root Source Node:** `Root StateMachine` (emits base `Pose` pin from the flattened FSM).
   - **Authorable PoseVM Nodes (14+ types):** `EvaluateSlot`, `InvokeLinkedLayer`, `ExecuteRigGraph`, `SaveCachedPose`, `UseCachedPose`, `BlendByBool`, `BlendByInt`, `SelectPoseByEnum`, `ApplyLocomotionWarping`, `ApplyFootIK`, `ApplyLookAtIK`, `ApplyHandIK`, `ApplyChainIK`, `ApplySpringBones`.
   - **Sink Node:** `OutputPose` (consumes final evaluated `Pose`).
-  - **Compile & Fallback Rule:** When `PoseGraphLinks` is non-empty, `ControllerCompiler` executes a deterministic topological sort of the DAG (rejecting cycles via `A012`). When `PoseGraphLinks` is empty, legacy sequential `PoseGraphNodes` ordering remains intact for 100% backward compatibility.
+  - **Compile & Fallback Rule:** When `PoseGraphLinks` is non-empty, `ControllerCompiler` executes a deterministic topological sort of the DAG (rejecting cycles via `A014`). When `PoseGraphLinks` is empty, legacy sequential `PoseGraphNodes` ordering remains intact for 100% backward compatibility.
 
 ---
 
@@ -125,14 +125,16 @@ flowchart LR
 
 ---
 
-## 5. Diagnostics, Linter Rules (`A009`–`A012`) & Architecture Invariants
+## 5. Diagnostics, Linter Rules (`A011`–`A014`) & Architecture Invariants
+
+> **Note:** Diagnostic codes `A009` and `A010` are already assigned to M57 Control Rig in `Engine/Cooker/src/AssetLinter_Animation.cpp` (`A009`: Control parent/limits Error; `A010`: ForwardSolve vs BackwardSolve coverage Warning). M59 Animator Architecture rules are numbered `A011`–`A014`.
 
 | Code | Severity | Rule |
 | :---: | :---: | :--- |
-| `A009` | Warning/Error | `StateAlias` has zero valid member states or references a missing/deleted state ID. |
-| `A010` | Error | `Conduit` forms a cycle without passing through a regular state, or is a dead-end with no reachable outgoing transition. |
-| `A011` | Error | `SubStateMachine` has a cyclic parent chain, missing `EntryStateId`, or dangling Entry/Exit transition target. |
-| `A012` | Error | `PoseGraph` contains a dependency cycle or an `OutputPose` chain with disconnected/invalid `Pose` inputs. |
+| `A011` | Warning/Error | `StateAlias` has zero valid member states (Warning) or references a missing/deleted state ID (Error). |
+| `A012` | Warning/Error | `Conduit` has no outgoing transition (dead-end Warning) or forms a Conduit-only cycle (Error). |
+| `A013` | Error | `SubStateMachine` has a missing/invalid `EntryStateId`, missing parent, or cyclic parent chain. |
+| `A014` | Warning/Error | `PoseGraph` contains unknown link endpoints or a dependency cycle (Error), or a disconnected `OutputPose` (Warning). |
 
 ### Architecture Invariants
 - Zero `RHI`, `Engine/Scene`, Jolt, or `<imgui.h>` includes inside `Engine/Animation`.
