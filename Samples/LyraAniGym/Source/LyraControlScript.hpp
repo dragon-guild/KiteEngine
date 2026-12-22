@@ -63,4 +63,5 @@ private:
     bool m_WasGrounded = true;
     bool m_PendingJumpRecovery = false;
     float m_AirTime = 0.0f;
+    float m_PeakDownwardSpeed = 0.0f;
 };

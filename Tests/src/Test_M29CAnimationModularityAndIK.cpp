@@ -532,6 +532,56 @@ namespace {
         return ok;
     }
 
+    bool TestFootIKHighStepClamping() {
+        std::cout << "[Test] Foot IK high-step vertical shift clamping & hip clearance...\n";
+        bool ok = true;
+
+        auto rig = BuildHumanoidLegRig(false);
+        std::vector<size_t> evalOrder;
+        ok &= Check(rig->BuildEvaluationOrder(evalOrder), "Build evaluation order for FootIK clamp test");
+
+        Kite::AnimationPose pose;
+        pose.Resize(rig->GetBoneCount());
+        pose.InitFromSkeletonBindPose(*rig);
+
+        Kite::FootIKConfig cfg = MakeFootIKConfig();
+        Kite::FootIKRuntimeState state;
+        auto tallObstacleTrace = [](const Kite::TwoBoneIKChainConfig& chain,
+                                    const glm::vec3& origin,
+                                    const glm::vec3&,
+                                    float,
+                                    Kite::FootContactSample& outSample) -> bool {
+            outSample.HasHit = true;
+            outSample.ContactWorldPoint = glm::vec3(origin.x, (chain.Label == "LeftLeg") ? 0.75f : 0.0f, origin.z);
+            outSample.ContactWorldNormal = glm::vec3(0.0f, 1.0f, 0.0f);
+            return true;
+        };
+
+        ok &= Check(Kite::AnimationIKSolver::SolveFootIK(
+                        pose, *rig, evalOrder, glm::mat4(1.0f), tallObstacleTrace, cfg, 1.0f / 60.0f, state),
+                    "SolveFootIK succeeds on tall obstacle");
+        ok &= Check(state.SmoothedFootOffsetY.size() == 2u &&
+                        state.SmoothedFootOffsetY[0] <= cfg.MaxPelvisStepUp + 1e-4f,
+                    "Left foot upward IK shift clamped to MaxPelvisStepUp");
+
+        std::vector<glm::mat4> globals;
+        pose.ComputeGlobalMatricesWithOrder(*rig, evalOrder, globals);
+        const int hipIdx = rig->FindBoneIndex("LeftUpLeg");
+        const int kneeIdx = rig->FindBoneIndex("LeftLeg");
+        const int ankleIdx = rig->FindBoneIndex("LeftFoot");
+        ok &= Check(hipIdx >= 0 && kneeIdx >= 0 && ankleIdx >= 0, "Leg bones present");
+        if (hipIdx >= 0 && kneeIdx >= 0 && ankleIdx >= 0) {
+            const glm::vec3 hipPos(globals[static_cast<size_t>(hipIdx)][3]);
+            const glm::vec3 kneePos(globals[static_cast<size_t>(kneeIdx)][3]);
+            const glm::vec3 anklePos(globals[static_cast<size_t>(ankleIdx)][3]);
+            const float l1 = glm::length(kneePos - hipPos);
+            const float l2 = glm::length(anklePos - kneePos);
+            ok &= Check(anklePos.y <= hipPos.y - 0.25f * (l1 + l2),
+                        "Solved ankle stays safely below hip clearance on tall step");
+        }
+        return ok;
+    }
+
 } // namespace
 
 int main() {
@@ -539,6 +589,7 @@ int main() {
     allPassed &= TestCompiledControllerModularity();
     allPassed &= TestBoneSocketCachingAndInvalidation();
     allPassed &= TestParallelFootIKParityAndNullFallback();
+    allPassed &= TestFootIKHighStepClamping();
 
     if (!allPassed) {
         std::cerr << "KiteM29CAnimationModularityAndIKTests: FAILED\n";

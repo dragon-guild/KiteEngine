@@ -57,6 +57,7 @@ void LyraControlScript::OnCreate() {
     m_WasGrounded = true;
     m_PendingJumpRecovery = false;
     m_AirTime = 0.0f;
+    m_PeakDownwardSpeed = 0.0f;
 
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
@@ -471,16 +472,20 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.Playing = !m_AnimPaused;
         anim.PlaybackSpeed = m_PlaybackSpeed;
 
-        // Defer additive JumpRecovery until the base FSM exits Land into Locomotion so it does not
-        // double-stack arm/shoulder rotations on top of the Land clip.
+        // Defer additive JumpRecovery until the base FSM exits Land into Locomotion, and only trigger
+        // on real downward landings so hopping UP onto stairs/platforms stays crisp.
         if (!ccc.IsGrounded) {
             m_AirTime += dt;
+            if (ccc.Velocity.y < 0.0f) {
+                m_PeakDownwardSpeed = std::max(m_PeakDownwardSpeed, -ccc.Velocity.y);
+            }
             m_PendingJumpRecovery = false;
         } else {
-            if (!m_WasGrounded && m_AirTime > 0.15f) {
+            if (!m_WasGrounded && m_AirTime > 0.15f && m_PeakDownwardSpeed >= 3.5f) {
                 m_PendingJumpRecovery = true;
             }
             m_AirTime = 0.0f;
+            m_PeakDownwardSpeed = 0.0f;
         }
         m_WasGrounded = ccc.IsGrounded;
         TriggerPendingJumpRecoveryIfReady();

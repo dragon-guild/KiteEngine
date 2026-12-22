@@ -146,10 +146,10 @@ namespace Kite {
         }
 
         // 2. Bounded Pelvis vertical adjustment.
+        const float stepDown = std::max(0.0f, config.MaxPelvisStepDown);
+        const float stepUp = std::max(0.0f, config.MaxPelvisStepUp);
         float desiredPelvisShift = 0.0f;
         if (anyWalkableHit) {
-            const float stepDown = std::max(0.0f, config.MaxPelvisStepDown);
-            const float stepUp = std::max(0.0f, config.MaxPelvisStepUp);
             desiredPelvisShift = std::clamp(minWalkableDeltaY, -stepDown, stepUp);
         }
 
@@ -180,7 +180,9 @@ namespace Kite {
             if (!rc.Valid) continue;
 
             const bool targetActive = ioState.LastContacts[i].HasHit && ioState.LastContacts[i].Walkable;
-            const float desiredFootShift = targetActive ? rc.DesiredFootDeltaObjY : ioState.SmoothedPelvisOffsetY;
+            const float desiredFootShift = targetActive
+                ? std::clamp(rc.DesiredFootDeltaObjY, -stepDown, stepUp)
+                : ioState.SmoothedPelvisOffsetY;
 
             if (ioState.ContinuityValid && config.FootSmoothSpeed > 0.0f && fixedDt > 0.0f) {
                 const float alpha = 1.0f - std::exp(-config.FootSmoothSpeed * fixedDt);
@@ -201,10 +203,6 @@ namespace Kite {
             const glm::vec3 kneePos = glm::vec3(globals[static_cast<size_t>(rc.KneeIdx)][3]);
             const glm::vec3 anklePos = glm::vec3(globals[static_cast<size_t>(rc.AnkleIdx)][3]);
 
-            if (glm::length(targetObjPos - anklePos) <= 1e-4f) {
-                continue;
-            }
-
             const glm::vec3 v1 = kneePos - hipPos;
             const glm::vec3 v2 = anklePos - kneePos;
             const float l1 = glm::length(v1);
@@ -216,7 +214,14 @@ namespace Kite {
                 continue;
             }
 
-            const glm::vec3 toTarget = targetObjPos - hipPos;
+            const float minHipClearance = 0.28f * (l1 + l2);
+            glm::vec3 safeTargetObjPos = targetObjPos;
+            safeTargetObjPos.y = std::min(safeTargetObjPos.y, hipPos.y - minHipClearance);
+            if (glm::length(safeTargetObjPos - anklePos) <= 1e-4f) {
+                continue;
+            }
+
+            const glm::vec3 toTarget = safeTargetObjPos - hipPos;
             const float rawDist = glm::length(toTarget);
             const float minReach = std::abs(l1 - l2) + 1e-4f;
             const float maxReach = (l1 + l2) * maxReachRatio;

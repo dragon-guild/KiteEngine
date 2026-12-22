@@ -555,20 +555,25 @@ namespace Kite::SceneAnimationDetail {
             }
 
             if (prog->HasInlineProceduralStage(InlineProc_FootIK)) {
-                if (auto* ik = registry.try_get<FootIKComponent>(entityID); ik && ik->Enabled && ik->Config.Enabled && physicsScene) {
-                    ScenePhysicsQueries::CollectHierarchyBodies(scene, entityID, bundle.IgnoredBodies, false, true);
-                    for (BodyID extra : ik->AdditionalIgnoredBodies) {
-                        if (!extra.IsInvalid()) {
-                            const PhysicsBodyHandle h = FromJoltBodyID(extra);
-                            if (std::find(bundle.IgnoredBodies.begin(), bundle.IgnoredBodies.end(), h) == bundle.IgnoredBodies.end()) {
-                                bundle.IgnoredBodies.push_back(h);
+                if (auto* ik = registry.try_get<FootIKComponent>(entityID)) {
+                    if (ik->Enabled && ik->Config.Enabled && physicsScene) {
+                        ScenePhysicsQueries::CollectHierarchyBodies(scene, entityID, bundle.IgnoredBodies, false, true);
+                        for (BodyID extra : ik->AdditionalIgnoredBodies) {
+                            if (!extra.IsInvalid()) {
+                                const PhysicsBodyHandle h = FromJoltBodyID(extra);
+                                if (std::find(bundle.IgnoredBodies.begin(), bundle.IgnoredBodies.end(), h) == bundle.IgnoredBodies.end()) {
+                                    bundle.IgnoredBodies.push_back(h);
+                                }
                             }
                         }
+                        bundle.Context.FootIK = &ik->Config;
+                        bundle.Context.FootIKState = &ik->RuntimeState;
+                        bundle.Context.FootContactTraceFn = MakeFootContactTraceFn(physicsScene, &bundle.IgnoredBodies);
+                        bundle.Context.FootIKDiagnostic = &ik->Diagnostic;
+                    } else {
+                        ik->RuntimeState.Reset();
+                        ik->Diagnostic.clear();
                     }
-                    bundle.Context.FootIK = &ik->Config;
-                    bundle.Context.FootIKState = &ik->RuntimeState;
-                    bundle.Context.FootContactTraceFn = MakeFootContactTraceFn(physicsScene, &bundle.IgnoredBodies);
-                    bundle.Context.FootIKDiagnostic = &ik->Diagnostic;
                 }
             }
 

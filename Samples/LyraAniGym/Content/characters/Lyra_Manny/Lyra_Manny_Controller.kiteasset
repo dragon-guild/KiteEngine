@@ -1797,8 +1797,8 @@ AnimatorController {
         toState: "sub-lyra-locomotion"
         crossfadeSeconds: 0.08
         blendMode: "Inertialize"
-        hasExitTime: false
-        exitPhase: 1
+        hasExitTime: true
+        exitPhase: 0.15
         priority: 1
 
         ConditionGroup {
