@@ -388,6 +388,9 @@ namespace Kite {
         bool AddControllerMask(const AvatarMaskDefinition& mask, std::string* outError = nullptr);
         bool UpdateControllerMask(const AvatarMaskDefinition& mask, std::string* outError = nullptr);
         bool RemoveControllerMask(const AnimationId& maskId, std::string* outError = nullptr);
+        bool SetControllerMaskBranchWeight(const AnimationId& maskId, const std::string& rootBoneName, float weight, std::string* outError = nullptr);
+        bool SetControllerMaskAllWeights(const AnimationId& maskId, float weight, std::string* outError = nullptr);
+        bool InvertControllerMaskWeights(const AnimationId& maskId, std::string* outError = nullptr);
 
         bool AddControllerLayer(const AnimationLayerDefinition& layer, std::string* outError = nullptr);
         bool UpdateControllerLayer(const AnimationLayerDefinition& layer, std::string* outError = nullptr);
@@ -569,8 +572,8 @@ namespace Kite {
         void RenderControllerMode(float height);
         void RenderControllerFSMGraphPane(float width, float height);
         void RenderControllerAuthoringPane(float height);
-        void RenderControllerBlendSpace1DPlot(const StateDefinition& state);
-        void RenderControllerBlendSpace2DPlot(const StateDefinition& state);
+        bool RenderControllerBlendSpace1DPlot(StateDefinition& state);
+        bool RenderControllerBlendSpace2DPlot(StateDefinition& state);
         void RenderControllerParametersTab();
         void RenderControllerInspectorTab();
         void RenderControllerMasksTab();
@@ -714,8 +717,11 @@ namespace Kite {
         char m_NewParamNameBuf[128]{ "Speed" };
         char m_NewStateNameBuf[128]{ "Locomotion" };
         char m_NewMaskNameBuf[128]{ "UpperBody" };
+        char m_MaskBoneFilterBuf[128]{};
         char m_NewLayerNameBuf[128]{ "Overlay" };
         char m_NewActionNameBuf[128]{ "Reload" };
+        AnimationId m_DraggingBlendStateId;
+        int m_DraggingBlendPointIdx = -1;
 
         // Primary Isolated 3D Preview Scene & Render Targets
         Scene* m_HostScene = nullptr;

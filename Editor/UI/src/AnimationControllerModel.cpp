@@ -206,6 +206,113 @@ using namespace Kite::AnimationStudioInternal;
         return true;
     }
 
+    bool AnimationStudioPanel::SetControllerMaskBranchWeight(const AnimationId& maskId,
+                                                             const std::string& rootBoneName,
+                                                             float weight,
+                                                             std::string* outError) {
+        const AvatarMaskDefinition* curPtr = m_ControllerDoc.GetDefinition().FindMask(maskId);
+        if (!curPtr) {
+            if (outError) *outError = "AvatarMask ID not found.";
+            return false;
+        }
+        if (!m_Skeleton) {
+            if (outError) *outError = "No active skeleton loaded.";
+            return false;
+        }
+        const int rootIdx = m_Skeleton->FindBoneIndex(rootBoneName);
+        if (rootIdx < 0) {
+            if (outError) *outError = "Root bone not found in skeleton.";
+            return false;
+        }
+        const float clamped = std::clamp(weight, 0.0f, 1.0f);
+        const auto& bones = m_Skeleton->GetBones();
+        std::vector<int> stack;
+        std::vector<uint8_t> visited(bones.size(), 0);
+        stack.push_back(rootIdx);
+
+        AvatarMaskDefinition updated = *curPtr;
+        auto setWeight = [&](const std::string& bName, float w) {
+            auto it = std::find_if(updated.BoneWeights.begin(), updated.BoneWeights.end(),
+                                   [&](const AvatarMaskWeight& bw) { return bw.BoneName == bName; });
+            if (it != updated.BoneWeights.end()) {
+                it->Weight = w;
+            } else {
+                updated.BoneWeights.push_back({ bName, w });
+            }
+        };
+
+        while (!stack.empty()) {
+            const int cur = stack.back();
+            stack.pop_back();
+            if (cur < 0 || static_cast<size_t>(cur) >= bones.size() || visited[static_cast<size_t>(cur)]) continue;
+            visited[static_cast<size_t>(cur)] = 1;
+            setWeight(bones[static_cast<size_t>(cur)].Name, clamped);
+            for (int ch : bones[static_cast<size_t>(cur)].Children) {
+                if (ch >= 0 && static_cast<size_t>(ch) < bones.size() && !visited[static_cast<size_t>(ch)]) {
+                    stack.push_back(ch);
+                }
+            }
+            for (size_t i = 0; i < bones.size(); ++i) {
+                if (bones[i].ParentID == cur && !visited[i]) {
+                    stack.push_back(static_cast<int>(i));
+                }
+            }
+        }
+        return UpdateControllerMask(updated, outError);
+    }
+
+    bool AnimationStudioPanel::SetControllerMaskAllWeights(const AnimationId& maskId,
+                                                         float weight,
+                                                         std::string* outError) {
+        const AvatarMaskDefinition* curPtr = m_ControllerDoc.GetDefinition().FindMask(maskId);
+        if (!curPtr) {
+            if (outError) *outError = "AvatarMask ID not found.";
+            return false;
+        }
+        const float clamped = std::clamp(weight, 0.0f, 1.0f);
+        AvatarMaskDefinition updated = *curPtr;
+        updated.DefaultIncluded = (clamped > 0.5f);
+        if (m_Skeleton) {
+            updated.BoneWeights.clear();
+            updated.BoneWeights.reserve(m_Skeleton->GetBoneCount());
+            for (const auto& bone : m_Skeleton->GetBones()) {
+                updated.BoneWeights.push_back({ bone.Name, clamped });
+            }
+        } else {
+            for (auto& bw : updated.BoneWeights) {
+                bw.Weight = clamped;
+            }
+        }
+        return UpdateControllerMask(updated, outError);
+    }
+
+    bool AnimationStudioPanel::InvertControllerMaskWeights(const AnimationId& maskId,
+                                                         std::string* outError) {
+        const AvatarMaskDefinition* curPtr = m_ControllerDoc.GetDefinition().FindMask(maskId);
+        if (!curPtr) {
+            if (outError) *outError = "AvatarMask ID not found.";
+            return false;
+        }
+        AvatarMaskDefinition updated = *curPtr;
+        if (m_Skeleton) {
+            for (const auto& bone : m_Skeleton->GetBones()) {
+                auto it = std::find_if(updated.BoneWeights.begin(), updated.BoneWeights.end(),
+                                       [&](const AvatarMaskWeight& bw) { return bw.BoneName == bone.Name; });
+                if (it != updated.BoneWeights.end()) {
+                    it->Weight = (it->Weight > 0.5f) ? 0.0f : 1.0f;
+                } else {
+                    updated.BoneWeights.push_back({ bone.Name, updated.DefaultIncluded ? 0.0f : 1.0f });
+                }
+            }
+        } else {
+            for (auto& bw : updated.BoneWeights) {
+                bw.Weight = (bw.Weight > 0.5f) ? 0.0f : 1.0f;
+            }
+        }
+        updated.DefaultIncluded = !updated.DefaultIncluded;
+        return UpdateControllerMask(updated, outError);
+    }
+
     bool AnimationStudioPanel::AddControllerLayer(const AnimationLayerDefinition& layer, std::string* outError) {
         AnimationLayerDefinition l = layer;
         if (l.Id.empty()) l.Id = GenerateAnimationId();
@@ -658,9 +765,10 @@ using namespace Kite::AnimationStudioInternal;
         model.Catalog = {
             { "Clip", "Animation Clip State", "States", "clip state motion", std::nullopt },
             { "BlendSpace1D", "1D BlendSpace State", "States", "blend 1d locomotion", std::nullopt },
-            { "BlendSpace2D", "2D BlendSpace State", "States", "blend 2d delaunay strafe", std::nullopt }
+            { "BlendSpace2D", "2D BlendSpace State", "States", "blend 2d delaunay strafe", std::nullopt },
+            { "MotionMatching", "Motion Matching State", "States", "motion matching pose search database", std::nullopt }
         };
-        model.OpenCreateMenuOnWireDrop = false;
+        model.OpenCreateMenuOnWireDrop = true;
         return model;
     }
 

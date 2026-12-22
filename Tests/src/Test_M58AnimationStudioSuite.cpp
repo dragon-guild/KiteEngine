@@ -1104,6 +1104,115 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestAnimatorTabGroup1Upgrades() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m58_animator_g1_test";
+        std::filesystem::create_directories(tempDir);
+
+        auto rig = BuildTestRig();
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_m58_ag1";
+        skelDef.Name = "M58AnimatorG1Rig";
+        skelDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "m58_ag1_rig.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "Save AG1 test skeleton");
+
+        AnimationClipDefinition clipDef;
+        clipDef.Id = "clip_ag1_walk";
+        clipDef.Name = "AG1Walk";
+        clipDef.SkeletonRef = skelPath.string();
+        clipDef.CompatibilitySignature = skelDef.CompatibilitySignature;
+        clipDef.Duration = 1.0f;
+        clipDef.FrameRate = 30.0f;
+        AnimationChannel ch;
+        ch.BoneName = "Spine";
+        ch.Rotations.push_back({ 0.0f, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) });
+        ch.Rotations.push_back({ 1.0f, glm::angleAxis(glm::radians(20.0f), glm::vec3(1.0f, 0.0f, 0.0f)) });
+        clipDef.Channels.push_back(ch);
+        const auto clipPath = tempDir / "m58_ag1_walk.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimationClip(clipPath.string(), clipDef), "Save AG1 clip");
+
+        AnimationStudioPanel panel;
+        Check(panel.OpenAsset(skelPath), "Open AG1 skeleton");
+        panel.NewControllerDocument("G1Controller");
+
+        // 1. Canvas model exposes wire-drop menu & all 4 node types
+        const NodeCanvasModel canvasModel = panel.BuildControllerCanvasModel();
+        Check(canvasModel.OpenCreateMenuOnWireDrop, "Canvas OpenCreateMenuOnWireDrop is enabled");
+        Check(canvasModel.Catalog.size() == 4u, "Canvas catalog contains 4 state node types");
+        bool hasMM = false;
+        for (const auto& entry : canvasModel.Catalog) {
+            if (entry.TypeID == "MotionMatching") hasMM = true;
+        }
+        Check(hasMM, "Canvas catalog includes MotionMatching");
+
+        // 2. SyncGroup & SyncRole persistence on State and BlendPoints
+        ParameterDefinition pSpd;
+        pSpd.Id = "p_spd";
+        pSpd.Name = "Speed";
+        pSpd.Type = AnimatorParameterType::Float;
+        pSpd.Default = 0.0f;
+        Check(panel.AddControllerParameter(pSpd), "Add Speed param");
+
+        StateDefinition bs;
+        bs.Id = "st_bs";
+        bs.Name = "Loco1D";
+        bs.NodeType = AnimationNodeType::BlendSpace1D;
+        bs.BlendParameterX = "Speed";
+        bs.SyncGroupName = "LocomotionFeet";
+        bs.SyncRole = SyncGroupRole::Leader;
+        BlendClipDefinition bp0;
+        bp0.Id = "bp_0";
+        bp0.Value = 0.0f;
+        bp0.ClipRef = clipPath.string();
+        bp0.SyncRole = SyncGroupRole::Leader;
+        BlendClipDefinition bp1;
+        bp1.Id = "bp_1";
+        bp1.Value = 3.0f;
+        bp1.ClipRef = clipPath.string();
+        bp1.SyncRole = SyncGroupRole::Follower;
+        bs.BlendPoints = { bp0, bp1 };
+        Check(panel.AddControllerState(bs), "Add BlendSpace1D state with SyncGroup");
+        const auto* stRead = panel.ControllerDocument().GetDefinition().FindState("st_bs");
+        Check(stRead != nullptr && stRead->SyncGroupName == "LocomotionFeet" &&
+              stRead->SyncRole == SyncGroupRole::Leader &&
+              stRead->BlendPoints.size() == 2u &&
+              stRead->BlendPoints[1].SyncRole == SyncGroupRole::Follower,
+              "SyncGroupName and SyncRole persisted on State and BlendPoints");
+
+        // 3. Hierarchical Avatar Mask branch tools + Undo
+        AvatarMaskDefinition mask;
+        mask.Id = "mask_upper";
+        mask.Name = "UpperBody";
+        mask.DefaultIncluded = false;
+        Check(panel.AddControllerMask(mask), "Add UpperBody mask");
+        Check(panel.SetControllerMaskBranchWeight("mask_upper", "Spine", 1.0f), "Include Spine branch");
+
+        auto weightOf = [&](const char* boneName) -> float {
+            const auto* m = panel.ControllerDocument().GetDefinition().FindMask("mask_upper");
+            if (!m) return -1.0f;
+            for (const auto& bw : m->BoneWeights) {
+                if (bw.BoneName == boneName) return bw.Weight;
+            }
+            return m->DefaultIncluded ? 1.0f : 0.0f;
+        };
+        Check(weightOf("Spine") > 0.5f && weightOf("Head") > 0.5f && weightOf("Hips") < 0.5f,
+              "Branch include sets Spine + Head to 1.0 and leaves Hips at 0.0");
+
+        Check(panel.InvertControllerMaskWeights("mask_upper"), "Invert mask weights");
+        Check(weightOf("Spine") < 0.5f && weightOf("Head") < 0.5f && weightOf("Hips") > 0.5f,
+              "Invert flips Spine/Head to 0.0 and Hips to 1.0");
+
+        Check(panel.SetControllerMaskAllWeights("mask_upper", 1.0f), "Set all mask weights to 1.0");
+        Check(weightOf("Spine") > 0.5f && weightOf("Hips") > 0.5f, "All mask weights are 1.0");
+
+        Check(panel.ControllerDocument().Undo(), "Undo SetControllerMaskAllWeights");
+        Check(weightOf("Spine") < 0.5f && weightOf("Hips") > 0.5f, "Undo restores inverted weights");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main() {
@@ -1118,6 +1227,7 @@ int main() {
     TestAnimationsTabGroup1Upgrades();
     TestAnimationsTabGroup2Upgrades();
     TestAnimatorTabGroup0Fixes();
+    TestAnimatorTabGroup1Upgrades();
     if (g_Failures != 0) {
         std::cerr << "[M58] FAILED with " << g_Failures << " error(s).\n";
         return 1;

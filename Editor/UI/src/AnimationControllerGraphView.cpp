@@ -1,10 +1,12 @@
 #include "AnimationStudioInternal.hpp"
+#include <cctype>
 
 namespace Kite {
 using namespace Kite::AnimationStudioInternal;
 
-    void AnimationStudioPanel::RenderControllerBlendSpace1DPlot(const StateDefinition& state) {
+    bool AnimationStudioPanel::RenderControllerBlendSpace1DPlot(StateDefinition& state) {
         const ImGuiIO& io = ImGui::GetIO();
+        bool pointsChanged = false;
         float minV = 0.0f;
         float maxV = 1.0f;
         if (!state.BlendPoints.empty()) {
@@ -43,10 +45,35 @@ using namespace Kite::AnimationStudioInternal;
             const float f = std::clamp((v - minV) / std::max(1e-4f, maxV - minV), 0.0f, 1.0f);
             return p0.x + 8.0f + f * std::max(1.0f, size.x - 16.0f);
         };
+        auto xToVal = [&](float sx) {
+            const float f = std::clamp((sx - (p0.x + 8.0f)) / std::max(1.0f, size.x - 16.0f), 0.0f, 1.0f);
+            return minV + f * (maxV - minV);
+        };
+
+        int hoveredIdx = -1;
+        float bestDist = 9.0f;
+        for (size_t i = 0; i < state.BlendPoints.size(); ++i) {
+            const float x = valToX(state.BlendPoints[i].Value);
+            const float dx = io.MousePos.x - x;
+            const float dy = io.MousePos.y - midY;
+            const float d = std::sqrt(dx * dx + dy * dy);
+            if (d <= bestDist) {
+                bestDist = d;
+                hoveredIdx = static_cast<int>(i);
+            }
+        }
+
+        const bool draggingThisState = (m_DraggingBlendStateId == state.Id && m_DraggingBlendPointIdx >= 0 &&
+                                        static_cast<size_t>(m_DraggingBlendPointIdx) < state.BlendPoints.size());
 
         for (size_t i = 0; i < state.BlendPoints.size(); ++i) {
             const float x = valToX(state.BlendPoints[i].Value);
-            dl->AddCircleFilled(ImVec2(x, midY), 4.5f, EditorTheme::ToU32(EditorTheme::CompileCyan));
+            const bool isActivePt = (draggingThisState && m_DraggingBlendPointIdx == static_cast<int>(i)) ||
+                                    (!draggingThisState && hoveredIdx == static_cast<int>(i));
+            dl->AddCircleFilled(ImVec2(x, midY), isActivePt ? 6.0f : 4.5f, EditorTheme::ToU32(EditorTheme::CompileCyan));
+            if (isActivePt) {
+                dl->AddCircle(ImVec2(x, midY), 8.5f, EditorTheme::ToU32(EditorTheme::AccentPrimaryHover), 0, 1.6f);
+            }
             char bbuf[24];
             std::snprintf(bbuf, sizeof(bbuf), "%.2f", state.BlendPoints[i].Value);
             dl->AddText(ImVec2(x - 12.0f, p0.y + 3.0f), EditorTheme::ToU32(EditorTheme::TextSecondary), bbuf);
@@ -56,14 +83,47 @@ using namespace Kite::AnimationStudioInternal;
         dl->AddLine(ImVec2(curX, p0.y + 2.0f), ImVec2(curX, p1.y - 2.0f), EditorTheme::ToU32(EditorTheme::AccentPrimary), 2.0f);
 
         ImGui::InvisibleButton("##BS1DPlot", size);
-        if ((ImGui::IsItemHovered() || ImGui::IsItemActive()) && ImGui::IsMouseDown(ImGuiMouseButton_Left) && !state.BlendParameterX.empty()) {
-            const float f = std::clamp((io.MousePos.x - (p0.x + 8.0f)) / std::max(1.0f, size.x - 16.0f), 0.0f, 1.0f);
-            SetPreviewControllerParameterFloat(state.BlendParameterX, minV + f * (maxV - minV));
+        const bool plotHovered = ImGui::IsItemHovered();
+        const bool plotActive = ImGui::IsItemActive();
+
+        if (plotHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hoveredIdx >= 0) {
+            m_DraggingBlendStateId = state.Id;
+            m_DraggingBlendPointIdx = hoveredIdx;
         }
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && m_DraggingBlendStateId == state.Id) {
+            m_DraggingBlendPointIdx = -1;
+            m_DraggingBlendStateId.clear();
+        }
+
+        const bool stillDraggingPt = (m_DraggingBlendStateId == state.Id && m_DraggingBlendPointIdx >= 0 &&
+                                      static_cast<size_t>(m_DraggingBlendPointIdx) < state.BlendPoints.size());
+        if (stillDraggingPt && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            const float newVal = xToVal(io.MousePos.x);
+            if (std::isfinite(newVal) && std::abs(newVal - state.BlendPoints[static_cast<size_t>(m_DraggingBlendPointIdx)].Value) > 1e-4f) {
+                state.BlendPoints[static_cast<size_t>(m_DraggingBlendPointIdx)].Value = newVal;
+                pointsChanged = true;
+            }
+        } else if ((plotHovered || plotActive) && ImGui::IsMouseDown(ImGuiMouseButton_Left) && !state.BlendParameterX.empty()) {
+            SetPreviewControllerParameterFloat(state.BlendParameterX, xToVal(io.MousePos.x));
+        }
+
+        const int tooltipIdx = stillDraggingPt ? m_DraggingBlendPointIdx : (plotHovered ? hoveredIdx : -1);
+        if (tooltipIdx >= 0 && static_cast<size_t>(tooltipIdx) < state.BlendPoints.size()) {
+            const auto& bp = state.BlendPoints[static_cast<size_t>(tooltipIdx)];
+            const std::string clipLabel = bp.ClipRef.empty()
+                ? "<No Clip>"
+                : StripAssetExtension(PathToUtf8(PathFromUtf8(bp.ClipRef).filename()));
+            ImGui::BeginTooltip();
+            ImGui::Text("%s  (%.2f)", clipLabel.c_str(), bp.Value);
+            ImGui::TextDisabled("Drag point to move · Drag empty space to test preview");
+            ImGui::EndTooltip();
+        }
+        return pointsChanged;
     }
 
-    void AnimationStudioPanel::RenderControllerBlendSpace2DPlot(const StateDefinition& state) {
+    bool AnimationStudioPanel::RenderControllerBlendSpace2DPlot(StateDefinition& state) {
         const ImGuiIO& io = ImGui::GetIO();
+        bool pointsChanged = false;
         glm::vec2 minP(-1.0f, -1.0f);
         glm::vec2 maxP(1.0f, 1.0f);
         if (!state.BlendPoints.empty()) {
@@ -99,6 +159,11 @@ using namespace Kite::AnimationStudioInternal;
             const float nx = std::clamp((v.x - minP.x) / std::max(1e-4f, maxP.x - minP.x), 0.0f, 1.0f);
             const float ny = std::clamp((v.y - minP.y) / std::max(1e-4f, maxP.y - minP.y), 0.0f, 1.0f);
             return ImVec2(p0.x + nx * w, p1.y - ny * h);
+        };
+        auto toValue = [&](ImVec2 sp) -> glm::vec2 {
+            const float nx = std::clamp((sp.x - p0.x) / std::max(1.0f, w), 0.0f, 1.0f);
+            const float ny = std::clamp((p1.y - sp.y) / std::max(1.0f, h), 0.0f, 1.0f);
+            return glm::vec2(minP.x + nx * (maxP.x - minP.x), minP.y + ny * (maxP.y - minP.y));
         };
 
         // Origin crosshairs
@@ -144,10 +209,31 @@ using namespace Kite::AnimationStudioInternal;
             }
         }
 
+        int hoveredIdx = -1;
+        float bestDist = 9.0f;
         for (size_t i = 0; i < state.BlendPoints.size(); ++i) {
             const ImVec2 sp = toScreen(state.BlendPoints[i].Position);
-            dl->AddCircleFilled(sp, 5.0f, IM_COL32(80, 210, 255, 255));
-            dl->AddCircle(sp, 5.0f, IM_COL32(14, 16, 20, 255), 0, 1.2f);
+            const float dx = io.MousePos.x - sp.x;
+            const float dy = io.MousePos.y - sp.y;
+            const float d = std::sqrt(dx * dx + dy * dy);
+            if (d <= bestDist) {
+                bestDist = d;
+                hoveredIdx = static_cast<int>(i);
+            }
+        }
+
+        const bool draggingThisState = (m_DraggingBlendStateId == state.Id && m_DraggingBlendPointIdx >= 0 &&
+                                        static_cast<size_t>(m_DraggingBlendPointIdx) < state.BlendPoints.size());
+
+        for (size_t i = 0; i < state.BlendPoints.size(); ++i) {
+            const ImVec2 sp = toScreen(state.BlendPoints[i].Position);
+            const bool isActivePt = (draggingThisState && m_DraggingBlendPointIdx == static_cast<int>(i)) ||
+                                    (!draggingThisState && hoveredIdx == static_cast<int>(i));
+            dl->AddCircleFilled(sp, isActivePt ? 6.5f : 5.0f, IM_COL32(80, 210, 255, 255));
+            dl->AddCircle(sp, isActivePt ? 6.5f : 5.0f, IM_COL32(14, 16, 20, 255), 0, 1.2f);
+            if (isActivePt) {
+                dl->AddCircle(sp, 9.0f, EditorTheme::ToU32(EditorTheme::AccentPrimaryHover), 0, 1.6f);
+            }
         }
 
         const ImVec2 cursorPt = toScreen({ px, py });
@@ -155,12 +241,45 @@ using namespace Kite::AnimationStudioInternal;
         dl->AddCircle(cursorPt, 8.0f, IM_COL32(255, 235, 140, 220), 0, 1.5f);
 
         ImGui::InvisibleButton("##BS2DPlot", ImVec2(w, h));
-        if ((ImGui::IsItemHovered() || ImGui::IsItemActive()) && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            const float nx = std::clamp((io.MousePos.x - p0.x) / std::max(1.0f, w), 0.0f, 1.0f);
-            const float ny = std::clamp((p1.y - io.MousePos.y) / std::max(1.0f, h), 0.0f, 1.0f);
-            if (!state.BlendParameterX.empty()) SetPreviewControllerParameterFloat(state.BlendParameterX, minP.x + nx * (maxP.x - minP.x));
-            if (!state.BlendParameterY.empty()) SetPreviewControllerParameterFloat(state.BlendParameterY, minP.y + ny * (maxP.y - minP.y));
+        const bool plotHovered = ImGui::IsItemHovered();
+        const bool plotActive = ImGui::IsItemActive();
+
+        if (plotHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hoveredIdx >= 0) {
+            m_DraggingBlendStateId = state.Id;
+            m_DraggingBlendPointIdx = hoveredIdx;
         }
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && m_DraggingBlendStateId == state.Id) {
+            m_DraggingBlendPointIdx = -1;
+            m_DraggingBlendStateId.clear();
+        }
+
+        const bool stillDraggingPt = (m_DraggingBlendStateId == state.Id && m_DraggingBlendPointIdx >= 0 &&
+                                      static_cast<size_t>(m_DraggingBlendPointIdx) < state.BlendPoints.size());
+        if (stillDraggingPt && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            const glm::vec2 newPos = toValue(io.MousePos);
+            auto& pt = state.BlendPoints[static_cast<size_t>(m_DraggingBlendPointIdx)];
+            if (std::isfinite(newPos.x) && std::isfinite(newPos.y) && glm::length(newPos - pt.Position) > 1e-4f) {
+                pt.Position = newPos;
+                pointsChanged = true;
+            }
+        } else if ((plotHovered || plotActive) && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            const glm::vec2 val = toValue(io.MousePos);
+            if (!state.BlendParameterX.empty()) SetPreviewControllerParameterFloat(state.BlendParameterX, val.x);
+            if (!state.BlendParameterY.empty()) SetPreviewControllerParameterFloat(state.BlendParameterY, val.y);
+        }
+
+        const int tooltipIdx = stillDraggingPt ? m_DraggingBlendPointIdx : (plotHovered ? hoveredIdx : -1);
+        if (tooltipIdx >= 0 && static_cast<size_t>(tooltipIdx) < state.BlendPoints.size()) {
+            const auto& bp = state.BlendPoints[static_cast<size_t>(tooltipIdx)];
+            const std::string clipLabel = bp.ClipRef.empty()
+                ? "<No Clip>"
+                : StripAssetExtension(PathToUtf8(PathFromUtf8(bp.ClipRef).filename()));
+            ImGui::BeginTooltip();
+            ImGui::Text("%s  (%.2f, %.2f)", clipLabel.c_str(), bp.Position.x, bp.Position.y);
+            ImGui::TextDisabled("Drag point to move · Drag empty space to test preview");
+            ImGui::EndTooltip();
+        }
+        return pointsChanged;
     }
 
     void AnimationStudioPanel::RenderControllerParametersTab() {
@@ -322,6 +441,23 @@ using namespace Kite::AnimationStudioInternal;
             ImGui::SetNextItemWidth(80.0f);
             stChanged |= ImGui::DragFloat("Speed##CtrlSt", &st.SpeedMultiplier, 0.05f, 0.0f, 10.0f);
 
+            // Sync Group & Role authoring
+            char sgBuf[128]{};
+            std::snprintf(sgBuf, sizeof(sgBuf), "%s", st.SyncGroupName.c_str());
+            const bool sgEnter = ImGui::InputTextWithHint("Sync Group##CtrlStSG", "e.g. LocomotionFeet", sgBuf, sizeof(sgBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+            if (sgEnter || ImGui::IsItemDeactivatedAfterEdit()) {
+                if (st.SyncGroupName != sgBuf) {
+                    st.SyncGroupName = sgBuf;
+                    stChanged = true;
+                }
+            }
+            static const char* kSyncRoleLabels[] = { "AutoHighestWeight", "Leader", "Follower" };
+            int stRole = static_cast<int>(st.SyncRole);
+            if (ImGui::Combo("Sync Role##CtrlStSR", &stRole, kSyncRoleLabels, 3)) {
+                st.SyncRole = static_cast<SyncGroupRole>(stRole);
+                stChanged = true;
+            }
+
             if (st.NodeType == AnimationNodeType::Clip) {
                 stChanged |= clipCombo("Motion Clip##CtrlSt", st.MotionAssetRef);
             } else {
@@ -341,9 +477,9 @@ using namespace Kite::AnimationStudioInternal;
                 floatParamCombo("Blend Param X##BS", st.BlendParameterX);
                 if (st.NodeType == AnimationNodeType::BlendSpace2D) {
                     floatParamCombo("Blend Param Y##BS", st.BlendParameterY);
-                    RenderControllerBlendSpace2DPlot(st);
+                    stChanged |= RenderControllerBlendSpace2DPlot(st);
                 } else {
-                    RenderControllerBlendSpace1DPlot(st);
+                    stChanged |= RenderControllerBlendSpace1DPlot(st);
                 }
 
                 if (ImGui::SmallButton("+ Add Blend Point")) {
@@ -366,8 +502,18 @@ using namespace Kite::AnimationStudioInternal;
                         stChanged |= ImGui::DragFloat2("##BPP", glm::value_ptr(bp.Position), 0.05f);
                     }
                     ImGui::SameLine();
-                    ImGui::SetNextItemWidth(120.0f);
+                    ImGui::SetNextItemWidth(104.0f);
                     stChanged |= clipCombo("##BPC", bp.ClipRef);
+                    if (!st.SyncGroupName.empty()) {
+                        ImGui::SameLine();
+                        static const char* kShortRoles[] = { "Auto", "Leader", "Follower" };
+                        int bpRole = static_cast<int>(bp.SyncRole);
+                        ImGui::SetNextItemWidth(66.0f);
+                        if (ImGui::Combo("##BPRole", &bpRole, kShortRoles, 3)) {
+                            bp.SyncRole = static_cast<SyncGroupRole>(bpRole);
+                            stChanged = true;
+                        }
+                    }
                     ImGui::SameLine();
                     if (ImGui::SmallButton("X##DelBP")) {
                         st.BlendPoints.erase(st.BlendPoints.begin() + static_cast<ptrdiff_t>(bi));
@@ -618,8 +764,57 @@ using namespace Kite::AnimationStudioInternal;
                 if (m_Skeleton) {
                     ImGui::Spacing();
                     ImGui::TextColored(EditorTheme::TextSecondary, "Joint Checklist (%zu bones)", m_Skeleton->GetBoneCount());
-                    ImGui::BeginChild("##MaskJointList", ImVec2(0.0f, 180.0f), true);
-                    for (const auto& bone : m_Skeleton->GetBones()) {
+                    ImGui::SetNextItemWidth(std::max(80.0f, ImGui::GetContentRegionAvail().x));
+                    ImGui::InputTextWithHint("##MaskBoneFilter", "Filter bones...", m_MaskBoneFilterBuf, sizeof(m_MaskBoneFilterBuf));
+                    if (ImGui::SmallButton("All##MaskAll")) {
+                        SetControllerMaskAllWeights(cur.Id, 1.0f);
+                        EditorWidgets::EndComponentCard();
+                        return;
+                    }
+                    ImGui::SameLine(0.0f, 4.0f);
+                    if (ImGui::SmallButton("None##MaskNone")) {
+                        SetControllerMaskAllWeights(cur.Id, 0.0f);
+                        EditorWidgets::EndComponentCard();
+                        return;
+                    }
+                    ImGui::SameLine(0.0f, 4.0f);
+                    if (ImGui::SmallButton("Invert##MaskInvert")) {
+                        InvertControllerMaskWeights(cur.Id);
+                        EditorWidgets::EndComponentCard();
+                        return;
+                    }
+
+                    std::string filterLow(m_MaskBoneFilterBuf);
+                    std::transform(filterLow.begin(), filterLow.end(), filterLow.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    const auto& bones = m_Skeleton->GetBones();
+                    std::vector<int> depths(bones.size(), 0);
+                    auto computeDepth = [&](size_t idx) -> int {
+                        int d = 0;
+                        int p = bones[idx].ParentID;
+                        int guard = 0;
+                        while (p >= 0 && static_cast<size_t>(p) < bones.size() && guard++ < 64) {
+                            ++d;
+                            p = bones[static_cast<size_t>(p)].ParentID;
+                        }
+                        return d;
+                    };
+                    for (size_t bi = 0; bi < bones.size(); ++bi) {
+                        depths[bi] = computeDepth(bi);
+                    }
+
+                    ImGui::BeginChild("##MaskJointList", ImVec2(0.0f, 220.0f), true);
+                    for (size_t bi = 0; bi < bones.size(); ++bi) {
+                        const auto& bone = bones[bi];
+                        if (!filterLow.empty()) {
+                            std::string bLow = bone.Name;
+                            std::transform(bLow.begin(), bLow.end(), bLow.begin(),
+                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                            if (bLow.find(filterLow) == std::string::npos) continue;
+                        }
+                        ImGui::PushID(static_cast<int>(bi));
+                        const float indentPx = filterLow.empty() ? std::min(64.0f, static_cast<float>(depths[bi]) * 10.0f) : 0.0f;
+                        if (indentPx > 0.0f) ImGui::Indent(indentPx);
                         auto it = std::find_if(cur.BoneWeights.begin(), cur.BoneWeights.end(),
                             [&](const AvatarMaskWeight& bw) { return bw.BoneName == bone.Name; });
                         bool included = (it != cur.BoneWeights.end()) ? (it->Weight > 0.5f) : cur.DefaultIncluded;
@@ -631,6 +826,50 @@ using namespace Kite::AnimationStudioInternal;
                             }
                             changed = true;
                         }
+                        if (ImGui::BeginPopupContextItem("##MaskBoneCtx")) {
+                            if (ImGui::MenuItem("Include Branch")) {
+                                SetControllerMaskBranchWeight(cur.Id, bone.Name, 1.0f);
+                                ImGui::EndPopup();
+                                if (indentPx > 0.0f) ImGui::Unindent(indentPx);
+                                ImGui::PopID();
+                                ImGui::EndChild();
+                                EditorWidgets::EndComponentCard();
+                                return;
+                            }
+                            if (ImGui::MenuItem("Exclude Branch")) {
+                                SetControllerMaskBranchWeight(cur.Id, bone.Name, 0.0f);
+                                ImGui::EndPopup();
+                                if (indentPx > 0.0f) ImGui::Unindent(indentPx);
+                                ImGui::PopID();
+                                ImGui::EndChild();
+                                EditorWidgets::EndComponentCard();
+                                return;
+                            }
+                            ImGui::EndPopup();
+                        }
+                        const float btnRightX = std::max(140.0f, ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - 56.0f);
+                        ImGui::SameLine(btnRightX);
+                        if (ImGui::SmallButton("+Br##IncBr")) {
+                            SetControllerMaskBranchWeight(cur.Id, bone.Name, 1.0f);
+                            if (indentPx > 0.0f) ImGui::Unindent(indentPx);
+                            ImGui::PopID();
+                            ImGui::EndChild();
+                            EditorWidgets::EndComponentCard();
+                            return;
+                        }
+                        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Include bone & all children");
+                        ImGui::SameLine(0.0f, 2.0f);
+                        if (ImGui::SmallButton("-Br##ExcBr")) {
+                            SetControllerMaskBranchWeight(cur.Id, bone.Name, 0.0f);
+                            if (indentPx > 0.0f) ImGui::Unindent(indentPx);
+                            ImGui::PopID();
+                            ImGui::EndChild();
+                            EditorWidgets::EndComponentCard();
+                            return;
+                        }
+                        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Exclude bone & all children");
+                        if (indentPx > 0.0f) ImGui::Unindent(indentPx);
+                        ImGui::PopID();
                     }
                     ImGui::EndChild();
                 }
@@ -1279,6 +1518,64 @@ using namespace Kite::AnimationStudioInternal;
             }
         };
 
+        cb.OnCreateNode = [&](const NodeCanvasCreateEntry& entry,
+                              std::array<float, 2> graphPos,
+                              std::optional<NodeCanvasPendingLink> pendingLink) -> uint64_t {
+            StateDefinition st;
+            st.Id = GenerateAnimationId();
+            std::string baseName = entry.TypeID.empty() ? "State" : entry.TypeID;
+            std::string candidateName = baseName + "_" + std::to_string(def.States.size() + 1);
+            int suffix = static_cast<int>(def.States.size()) + 2;
+            while (def.FindStateByName(candidateName) != nullptr) {
+                candidateName = baseName + "_" + std::to_string(suffix++);
+            }
+            st.Name = std::move(candidateName);
+            if (entry.TypeID == "BlendSpace1D") st.NodeType = AnimationNodeType::BlendSpace1D;
+            else if (entry.TypeID == "BlendSpace2D") st.NodeType = AnimationNodeType::BlendSpace2D;
+            else if (entry.TypeID == "MotionMatching") st.NodeType = AnimationNodeType::MotionMatching;
+            else st.NodeType = AnimationNodeType::Clip;
+            st.Loop = true;
+            st.GraphPosition = { graphPos[0], graphPos[1] };
+            if (st.NodeType == AnimationNodeType::Clip && !m_CompatibleClipPaths.empty()) {
+                st.MotionAssetRef = ToPreferredAssetRef(m_CompatibleClipPaths.front());
+            }
+            if (!AddControllerState(st)) {
+                return 0;
+            }
+            const auto& updatedDef = m_ControllerDoc.GetDefinition();
+            size_t newIdx = 0;
+            for (size_t i = 0; i < updatedDef.States.size(); ++i) {
+                if (updatedDef.States[i].Id == st.Id) {
+                    newIdx = i;
+                    break;
+                }
+            }
+            if (pendingLink.has_value()) {
+                TransitionDefinition tr;
+                tr.Id = GenerateAnimationId();
+                tr.CrossfadeSeconds = 0.2f;
+                tr.BlendMode = TransitionBlendMode::Crossfade;
+                if (pendingLink->SourceIsOutput) {
+                    tr.IsAnyState = (pendingLink->SourceNodeID == 1);
+                    if (!tr.IsAnyState && pendingLink->SourceNodeID >= 2 &&
+                        pendingLink->SourceNodeID - 2 < updatedDef.States.size()) {
+                        tr.FromState = updatedDef.States[pendingLink->SourceNodeID - 2].Id;
+                    }
+                    tr.ToState = st.Id;
+                    if (tr.IsAnyState || !tr.FromState.empty()) {
+                        AddControllerTransition(tr);
+                    }
+                } else if (pendingLink->SourceNodeID >= 2 &&
+                           pendingLink->SourceNodeID - 2 < updatedDef.States.size()) {
+                    tr.FromState = st.Id;
+                    tr.ToState = updatedDef.States[pendingLink->SourceNodeID - 2].Id;
+                    AddControllerTransition(tr);
+                }
+            }
+            m_ControllerTab = ControllerAuthoringTab::Inspector;
+            return static_cast<uint64_t>(2 + newIdx);
+        };
+
         m_ControllerCanvas.Draw("##AnimFSMCanvas", model, cb);
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ANIM_SHELF_CLIP_PATH")) {
@@ -1290,8 +1587,8 @@ using namespace Kite::AnimationStudioInternal;
                     st.NodeType = AnimationNodeType::Clip;
                     st.MotionAssetRef = ToPreferredAssetRef(droppedPath);
                     st.Loop = true;
-                    const float offset = static_cast<float>(m_ControllerDoc.GetDefinition().States.size() % 5) * 32.0f;
-                    st.GraphPosition = glm::vec2(140.0f + offset, 120.0f + offset);
+                    const ImVec2 dropG = m_ControllerCanvas.ScreenToGraph(ImGui::GetMousePos());
+                    st.GraphPosition = glm::vec2(dropG.x, dropG.y);
                     AddControllerState(st);
                 }
             }
