@@ -125,7 +125,7 @@ void LyraControlScript::OnCreate() {
 
     EnsureWeaponAssetsLoaded();
     RegisterPoseMenuActions();
-    SyncPoseMenuUI("Idle", 0.0f, true, m_IsCrouching);
+    SyncPoseMenuUI();
     KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, Hold B / M overlay menu (+Scroll), 1 Unarmed, 2 Pistol, 3 Rifle, F/LMB fire, R reload, V melee, X grenade, G ADS, H hitreact, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), F4 AimOffset(ON), P showcase, O/-/=/0 speed");
 }
 
@@ -346,87 +346,34 @@ void LyraControlScript::ToggleLookAtIK() {
 
 void LyraControlScript::RegisterPoseMenuActions() {
     UnregisterUIActions();
-    auto syncNow = [this]() {
-        float horizSpeed = 0.0f;
-        bool isGrounded = true;
-        if (HasComponent<Kite::CharacterControllerComponent>()) {
-            const auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
-            horizSpeed = std::hypot(ccc.Velocity.x, ccc.Velocity.z);
-            isGrounded = ccc.IsGrounded;
-        }
-        SyncPoseMenuUI(GetActiveLocomotionStateName(), horizSpeed, isGrounded, m_IsCrouching);
-    };
-
-    RegisterUIAction("menu.close", [this, syncNow]() { CloseOverlayMenu(false); syncNow(); });
-    RegisterUIAction("overlay.unarmed", [this, syncNow]() {
+    RegisterUIAction("overlay.unarmed", [this]() {
         SetWeaponStance(WeaponStance::Unarmed, true);
         m_PendingOverlay = WeaponStance::Unarmed;
-        syncNow();
+        SyncPoseMenuUI();
     });
-    RegisterUIAction("overlay.pistol", [this, syncNow]() {
+    RegisterUIAction("overlay.pistol", [this]() {
         SetWeaponStance(WeaponStance::Pistol, true);
         m_PendingOverlay = WeaponStance::Pistol;
-        syncNow();
+        SyncPoseMenuUI();
     });
-    RegisterUIAction("overlay.rifle", [this, syncNow]() {
+    RegisterUIAction("overlay.rifle", [this]() {
         SetWeaponStance(WeaponStance::Rifle, true);
         m_PendingOverlay = WeaponStance::Rifle;
-        syncNow();
+        SyncPoseMenuUI();
     });
-    RegisterUIAction("toggle.crouch", [this, syncNow]() { ToggleCrouch(); syncNow(); });
-    RegisterUIAction("toggle.ads", [this, syncNow]() { ToggleADS(); syncNow(); });
-    RegisterUIAction("toggle.strafe", [this, syncNow]() { ToggleStrafe(); syncNow(); });
-    RegisterUIAction("toggle.showcase", [this, syncNow]() { ToggleShowcase(); syncNow(); });
-    RegisterUIAction("action.fire", [this, syncNow]() { TriggerFire(true); syncNow(); });
-    RegisterUIAction("action.reload", [this, syncNow]() { TriggerReload(true); syncNow(); });
-    RegisterUIAction("action.melee", [this, syncNow]() { TriggerMelee(true); syncNow(); });
-    RegisterUIAction("action.grenade", [this, syncNow]() { TriggerGrenade(true); syncNow(); });
-    RegisterUIAction("action.hitreact", [this, syncNow]() { TriggerHitReact(); syncNow(); });
-    RegisterUIAction("toggle.footik", [this, syncNow]() { ToggleFootIK(); syncNow(); });
-    RegisterUIAction("toggle.aimoffset", [this, syncNow]() { ToggleAimOffset(); syncNow(); });
-    RegisterUIAction("toggle.lookatik", [this, syncNow]() { ToggleLookAtIK(); syncNow(); });
 }
 
-void LyraControlScript::SyncPoseMenuUI(const std::string& activeAnimState, float horizSpeed, bool isGrounded, bool activeCrouch) {
+void LyraControlScript::SyncPoseMenuUI() {
     const WeaponStance highlight = m_OverlayMenuHoldMode ? m_PendingOverlay : m_WeaponStance;
-    const char* overlayLabel = (m_WeaponStance == WeaponStance::Rifle) ? "RIFLE"
-                             : (m_WeaponStance == WeaponStance::Pistol) ? "PISTOL"
-                             : "UNARMED";
-    const char* gaitLabel = !isGrounded ? "In Air"
-                          : (horizSpeed > 4.2f) ? "Jogging"
-                          : (horizSpeed > 0.25f) ? "Walking"
-                          : "Idle";
-    const char* hintLabel = m_OverlayMenuOpen
-                          ? (m_OverlayMenuHoldMode ? "Release [B] to Apply  |  Scroll Wheel"
-                                                   : "Pinned  |  [M] Close  |  Scroll Wheel")
-                          : "Hold [B] or [M] Overlay Menu";
-    const char* subtitleLabel = m_OverlayMenuHoldMode
-                              ? "Scroll Wheel or Click | Release [B]"
-                              : "Click or Scroll to Switch | [M] Close";
-    const bool lookAtEnabled = HasComponent<Kite::LookAtIKComponent>() &&
-                               GetComponent<Kite::LookAtIKComponent>().Enabled;
+    const char* overlayLabel = (m_WeaponStance == WeaponStance::Rifle) ? "Rifle"
+                             : (m_WeaponStance == WeaponStance::Pistol) ? "Pistol"
+                             : "Unarmed";
 
     SetUI("overlayMenuOpen", m_OverlayMenuOpen);
-    SetUI("overlayMenuSubtitle", std::string(subtitleLabel));
     SetUI("overlayLabel", std::string(overlayLabel));
-    SetUI("stanceText", std::string(activeCrouch ? "Crouching" : "Standing"));
-    SetUI("gaitText", std::string(gaitLabel));
-    SetUI("rotationText", std::string(StrafeMode ? "Looking Dir" : "Velocity Dir"));
-    SetUI("animState", activeAnimState.empty() ? std::string("Idle") : activeAnimState);
-    SetUI("menuHintText", std::string(hintLabel));
-    SetUI("isUnarmed", m_WeaponStance == WeaponStance::Unarmed);
-    SetUI("isPistol", m_WeaponStance == WeaponStance::Pistol);
-    SetUI("isRifle", m_WeaponStance == WeaponStance::Rifle);
     SetUI("selUnarmed", highlight == WeaponStance::Unarmed);
     SetUI("selPistol", highlight == WeaponStance::Pistol);
     SetUI("selRifle", highlight == WeaponStance::Rifle);
-    SetUI("isCrouch", activeCrouch);
-    SetUI("isADS", (m_WeaponStance != WeaponStance::Unarmed) && m_IsADS);
-    SetUI("isStrafe", StrafeMode);
-    SetUI("isShowcase", AutoShowcase);
-    SetUI("isFootIK", m_FootIKUserEnabled);
-    SetUI("isAimOffset", m_AimOffsetUserEnabled);
-    SetUI("isLookAtIK", lookAtEnabled);
 }
 
 namespace {
@@ -1218,7 +1165,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetBool("IsADS", (m_WeaponStance != WeaponStance::Unarmed) && m_IsADS && !m_TurnActive);
     }
 
-    SyncPoseMenuUI(activeAnimState, horizSpeed, ccc.IsGrounded, activeCrouch);
+    SyncPoseMenuUI();
 }
 
 KITE_REGISTER_SCRIPT(LyraControlScript)

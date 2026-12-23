@@ -8,698 +8,127 @@ Canvas {
     raycastTarget: false
 
     Panel {
-        id: "als_state_hud"
-        anchorMin: [0, 0]
-        anchorMax: [0, 0]
-        pivot: [0, 0]
-        anchoredPosition: [24, 24]
-        sizeDelta: [352, 118]
-        color: "#0F1218CC"
-        borderColor: "#FFFFFF24"
+        id: "pose_hint_pill"
+        anchorMin: [0, 1]
+        anchorMax: [0, 1]
+        pivot: [0, 1]
+        anchoredPosition: [24, -24]
+        sizeDelta: [152, 32]
+        color: "#0E1015A8"
+        borderColor: "#FFFFFF14"
         borderWidth: 1
-        cornerRadius: 8
+        cornerRadius: 4
         raycastTarget: false
 
-        Panel {
-            id: "als_state_hud_accent"
-            anchorMin: [0, 0]
-            anchorMax: [1, 0]
-            pivot: [0.5, 0]
-            anchoredPosition: [0, 0]
-            sizeDelta: [0, 3]
-            color: "#E5A94CFF"
-            cornerRadius: 2
-            raycastTarget: false
-        }
-
-        Column {
-            id: "als_state_hud_col"
-            anchorMin: [0, 0]
-            anchorMax: [1, 1]
+        Text {
+            anchorMin: [0.5, 0.5]
+            anchorMax: [0.5, 0.5]
             pivot: [0.5, 0.5]
             anchoredPosition: [0, 0]
-            sizeDelta: [0, 0]
-            padding: [14, 14, 14, 10]
-            spacing: 6
+            text: "{overlayLabel ?? Unarmed}  [B]"
+            fontSize: 13
+            color: "#E4E8F0E6"
+            autoSize: true
             raycastTarget: false
-
-            Text {
-                id: "hud_overlay_header"
-                text: "ALS OVERLAY  |  {overlayLabel ?? UNARMED}"
-                fontSize: 16
-                color: "#E5A94CFF"
-                autoSize: true
-                raycastTarget: false
-            }
-
-            Text {
-                id: "hud_stance_gait"
-                text: "Stance: {stanceText ?? Standing}   |   Gait: {gaitText ?? Idle}"
-                fontSize: 13
-                color: "#E6ECF5FF"
-                autoSize: true
-                raycastTarget: false
-            }
-
-            Text {
-                id: "hud_rotation_state"
-                text: "Rotation: {rotationText ?? Looking Dir}   |   {animState ?? Idle}"
-                fontSize: 13
-                color: "#B4BECEFF"
-                autoSize: true
-                raycastTarget: false
-            }
-
-            Text {
-                id: "hud_menu_hint"
-                text: "{menuHintText ?? Hold [B] or [M] Overlay Menu  |  Scroll}"
-                fontSize: 12
-                color: "#8692A6FF"
-                autoSize: true
-                raycastTarget: false
-            }
         }
     }
 
     Panel {
-        id: "als_overlay_menu"
+        id: "als_pose_menu"
         visible: "{overlayMenuOpen ?? false}"
         anchorMin: [0.5, 0.5]
         anchorMax: [0.5, 0.5]
         pivot: [0, 0.5]
-        anchoredPosition: [148, -8]
-        sizeDelta: [344, 492]
-        color: "#10141CE8"
-        borderColor: "#E5A94C66"
-        borderWidth: 1.5
-        cornerRadius: 10
+        anchoredPosition: [140, 0]
+        sizeDelta: [188, 148]
+        color: "#0E1015C4"
+        borderColor: "#FFFFFF18"
+        borderWidth: 1
+        cornerRadius: 6
         raycastTarget: true
 
-        Panel {
-            id: "als_menu_accent"
-            anchorMin: [0, 0]
-            anchorMax: [1, 0]
-            pivot: [0.5, 0]
-            anchoredPosition: [0, 0]
-            sizeDelta: [0, 3]
-            color: "#E5A94CFF"
-            cornerRadius: 2
-            raycastTarget: false
-        }
-
         Column {
-            id: "als_menu_root_col"
             anchorMin: [0, 0]
             anchorMax: [1, 1]
             pivot: [0.5, 0.5]
             anchoredPosition: [0, 0]
             sizeDelta: [0, 0]
-            padding: [16, 16, 16, 14]
-            spacing: 12
+            padding: [8, 8, 8, 8]
+            spacing: 6
             raycastTarget: false
 
-            Panel {
-                id: "als_menu_header"
-                sizeDelta: [312, 38]
-                color: "#00000000"
-                raycastTarget: false
+            Button {
+                id: "btn_pose_unarmed"
+                sizeDelta: [172, 40]
+                normalColor: "{selUnarmed ? #F2F4F8F2 : #1A1D2499}"
+                hoverColor: "#FFFFFF38"
+                pressedColor: "#F2F4F8FF"
+                cornerRadius: 4
+                borderWidth: 0
+                onClick: "overlay.unarmed"
+                navUp: "btn_pose_rifle"
+                navDown: "btn_pose_pistol"
 
                 Text {
-                    id: "als_menu_title"
-                    anchorMin: [0, 0]
-                    anchorMax: [0, 0]
-                    pivot: [0, 0]
+                    anchorMin: [0.5, 0.5]
+                    anchorMax: [0.5, 0.5]
+                    pivot: [0.5, 0.5]
                     anchoredPosition: [0, 0]
-                    text: "OVERLAY POSE SELECTOR"
+                    text: "Unarmed"
                     fontSize: 15
-                    color: "#E5A94CFF"
+                    color: "{selUnarmed ? #101216FF : #D8DEE8FF}"
                     autoSize: true
                     raycastTarget: false
                 }
+            }
+
+            Button {
+                id: "btn_pose_pistol"
+                sizeDelta: [172, 40]
+                normalColor: "{selPistol ? #F2F4F8F2 : #1A1D2499}"
+                hoverColor: "#FFFFFF38"
+                pressedColor: "#F2F4F8FF"
+                cornerRadius: 4
+                borderWidth: 0
+                onClick: "overlay.pistol"
+                navUp: "btn_pose_unarmed"
+                navDown: "btn_pose_rifle"
 
                 Text {
-                    id: "als_menu_subtitle"
-                    anchorMin: [0, 0]
-                    anchorMax: [0, 0]
-                    pivot: [0, 0]
-                    anchoredPosition: [0, 21]
-                    text: "{overlayMenuSubtitle ?? Scroll Wheel or Click | Release [B]}"
-                    fontSize: 11
-                    color: "#93A0B4FF"
-                    autoSize: true
-                    raycastTarget: false
-                }
-
-                Button {
-                    id: "btn_close"
-                    anchorMin: [1, 0.5]
-                    anchorMax: [1, 0.5]
-                    pivot: [1, 0.5]
+                    anchorMin: [0.5, 0.5]
+                    anchorMax: [0.5, 0.5]
+                    pivot: [0.5, 0.5]
                     anchoredPosition: [0, 0]
-                    sizeDelta: [28, 26]
-                    normalColor: "#232936FF"
-                    hoverColor: "#E5A94C66"
-                    pressedColor: "#E5A94CAA"
-                    borderColor: "#FFFFFF24"
-                    borderWidth: 1
-                    cornerRadius: 5
-                    onClick: "menu.close"
-
-                    Text {
-                        anchorMin: [0.5, 0.5]
-                        anchorMax: [0.5, 0.5]
-                        pivot: [0.5, 0.5]
-                        anchoredPosition: [0, 0]
-                        text: "X"
-                        fontSize: 12
-                        color: "#DCE3EEFF"
-                        autoSize: true
-                        raycastTarget: false
-                    }
-                }
-            }
-
-            Column {
-                id: "sec_overlay_state"
-                sizeDelta: [312, 0]
-                spacing: 6
-                raycastTarget: false
-
-                Text {
-                    text: "OVERLAY STATE"
-                    fontSize: 11
-                    color: "#8A96AAFF"
+                    text: "Pistol"
+                    fontSize: 15
+                    color: "{selPistol ? #101216FF : #D8DEE8FF}"
                     autoSize: true
                     raycastTarget: false
                 }
-
-                Button {
-                    id: "btn_overlay_unarmed"
-                    sizeDelta: [312, 44]
-                    normalColor: "{selUnarmed ? #E5A94C38 : #1A1F2AE6}"
-                    hoverColor: "#E5A94C55"
-                    pressedColor: "#E5A94C80"
-                    borderColor: "{selUnarmed ? #E5A94CFF : #FFFFFF1A}"
-                    borderWidth: 1
-                    cornerRadius: 6
-                    onClick: "overlay.unarmed"
-                    navUp: "btn_overlay_rifle"
-                    navDown: "btn_overlay_pistol"
-
-                    Panel {
-                        anchorMin: [0, 0.5]
-                        anchorMax: [0, 0.5]
-                        pivot: [0, 0.5]
-                        anchoredPosition: [8, 0]
-                        sizeDelta: [4, 26]
-                        cornerRadius: 2
-                        color: "{selUnarmed ? #E5A94CFF : #3C4556AA}"
-                        raycastTarget: false
-                    }
-
-                    Text {
-                        anchorMin: [0, 0.5]
-                        anchorMax: [0, 0.5]
-                        pivot: [0, 0.5]
-                        anchoredPosition: [22, 0]
-                        text: "01   Default  (Unarmed)"
-                        fontSize: 14
-                        color: "{selUnarmed ? #FFF8EBFF : #D8E0ECFF}"
-                        autoSize: true
-                        raycastTarget: false
-                    }
-
-                    Text {
-                        anchorMin: [1, 0.5]
-                        anchorMax: [1, 0.5]
-                        pivot: [1, 0.5]
-                        anchoredPosition: [-12, 0]
-                        text: "{isUnarmed ? ACTIVE : [1]}"
-                        fontSize: 11
-                        color: "{selUnarmed ? #E5A94CFF : #7B879CFF}"
-                        autoSize: true
-                        raycastTarget: false
-                    }
-                }
-
-                Button {
-                    id: "btn_overlay_pistol"
-                    sizeDelta: [312, 44]
-                    normalColor: "{selPistol ? #E5A94C38 : #1A1F2AE6}"
-                    hoverColor: "#E5A94C55"
-                    pressedColor: "#E5A94C80"
-                    borderColor: "{selPistol ? #E5A94CFF : #FFFFFF1A}"
-                    borderWidth: 1
-                    cornerRadius: 6
-                    onClick: "overlay.pistol"
-                    navUp: "btn_overlay_unarmed"
-                    navDown: "btn_overlay_rifle"
-
-                    Panel {
-                        anchorMin: [0, 0.5]
-                        anchorMax: [0, 0.5]
-                        pivot: [0, 0.5]
-                        anchoredPosition: [8, 0]
-                        sizeDelta: [4, 26]
-                        cornerRadius: 2
-                        color: "{selPistol ? #E5A94CFF : #3C4556AA}"
-                        raycastTarget: false
-                    }
-
-                    Text {
-                        anchorMin: [0, 0.5]
-                        anchorMax: [0, 0.5]
-                        pivot: [0, 0.5]
-                        anchoredPosition: [22, 0]
-                        text: "02   Pistol   (1H Ready)"
-                        fontSize: 14
-                        color: "{selPistol ? #FFF8EBFF : #D8E0ECFF}"
-                        autoSize: true
-                        raycastTarget: false
-                    }
-
-                    Text {
-                        anchorMin: [1, 0.5]
-                        anchorMax: [1, 0.5]
-                        pivot: [1, 0.5]
-                        anchoredPosition: [-12, 0]
-                        text: "{isPistol ? ACTIVE : [2]}"
-                        fontSize: 11
-                        color: "{selPistol ? #E5A94CFF : #7B879CFF}"
-                        autoSize: true
-                        raycastTarget: false
-                    }
-                }
-
-                Button {
-                    id: "btn_overlay_rifle"
-                    sizeDelta: [312, 44]
-                    normalColor: "{selRifle ? #E5A94C38 : #1A1F2AE6}"
-                    hoverColor: "#E5A94C55"
-                    pressedColor: "#E5A94C80"
-                    borderColor: "{selRifle ? #E5A94CFF : #FFFFFF1A}"
-                    borderWidth: 1
-                    cornerRadius: 6
-                    onClick: "overlay.rifle"
-                    navUp: "btn_overlay_pistol"
-                    navDown: "btn_crouch"
-
-                    Panel {
-                        anchorMin: [0, 0.5]
-                        anchorMax: [0, 0.5]
-                        pivot: [0, 0.5]
-                        anchoredPosition: [8, 0]
-                        sizeDelta: [4, 26]
-                        cornerRadius: 2
-                        color: "{selRifle ? #E5A94CFF : #3C4556AA}"
-                        raycastTarget: false
-                    }
-
-                    Text {
-                        anchorMin: [0, 0.5]
-                        anchorMax: [0, 0.5]
-                        pivot: [0, 0.5]
-                        anchoredPosition: [22, 0]
-                        text: "03   Rifle    (2H Combat)"
-                        fontSize: 14
-                        color: "{selRifle ? #FFF8EBFF : #D8E0ECFF}"
-                        autoSize: true
-                        raycastTarget: false
-                    }
-
-                    Text {
-                        anchorMin: [1, 0.5]
-                        anchorMax: [1, 0.5]
-                        pivot: [1, 0.5]
-                        anchoredPosition: [-12, 0]
-                        text: "{isRifle ? ACTIVE : [3]}"
-                        fontSize: 11
-                        color: "{selRifle ? #E5A94CFF : #7B879CFF}"
-                        autoSize: true
-                        raycastTarget: false
-                    }
-                }
             }
 
-            Column {
-                id: "sec_stance_rotation"
-                sizeDelta: [312, 0]
-                spacing: 6
-                raycastTarget: false
+            Button {
+                id: "btn_pose_rifle"
+                sizeDelta: [172, 40]
+                normalColor: "{selRifle ? #F2F4F8F2 : #1A1D2499}"
+                hoverColor: "#FFFFFF38"
+                pressedColor: "#F2F4F8FF"
+                cornerRadius: 4
+                borderWidth: 0
+                onClick: "overlay.rifle"
+                navUp: "btn_pose_pistol"
+                navDown: "btn_pose_unarmed"
 
                 Text {
-                    text: "STANCE & ROTATION MODE"
-                    fontSize: 11
-                    color: "#8A96AAFF"
+                    anchorMin: [0.5, 0.5]
+                    anchorMax: [0.5, 0.5]
+                    pivot: [0.5, 0.5]
+                    anchoredPosition: [0, 0]
+                    text: "Rifle"
+                    fontSize: 15
+                    color: "{selRifle ? #101216FF : #D8DEE8FF}"
                     autoSize: true
                     raycastTarget: false
-                }
-
-                Row {
-                    sizeDelta: [312, 34]
-                    spacing: 8
-                    raycastTarget: false
-
-                    Button {
-                        id: "btn_crouch"
-                        sizeDelta: [98, 34]
-                        normalColor: "{isCrouch ? #E5A94C40 : #1B202BE6}"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "{isCrouch ? #E5A94CFF : #FFFFFF1C}"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "toggle.crouch"
-                        navUp: "btn_overlay_rifle"
-                        navRight: "btn_ads"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "Crouch"
-                            fontSize: 13
-                            color: "{isCrouch ? #FFF8EBFF : #CED6E4FF}"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-
-                    Button {
-                        id: "btn_ads"
-                        sizeDelta: [98, 34]
-                        normalColor: "{isADS ? #E5A94C40 : #1B202BE6}"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "{isADS ? #E5A94CFF : #FFFFFF1C}"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "toggle.ads"
-                        navLeft: "btn_crouch"
-                        navRight: "btn_strafe"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "ADS Aim"
-                            fontSize: 13
-                            color: "{isADS ? #FFF8EBFF : #CED6E4FF}"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-
-                    Button {
-                        id: "btn_strafe"
-                        sizeDelta: [98, 34]
-                        normalColor: "{isStrafe ? #E5A94C40 : #1B202BE6}"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "{isStrafe ? #E5A94CFF : #FFFFFF1C}"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "toggle.strafe"
-                        navLeft: "btn_ads"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "Strafe"
-                            fontSize: 13
-                            color: "{isStrafe ? #FFF8EBFF : #CED6E4FF}"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-                }
-            }
-
-            Column {
-                id: "sec_combat_actions"
-                sizeDelta: [312, 0]
-                spacing: 6
-                raycastTarget: false
-
-                Text {
-                    text: "COMBAT ACTIONS"
-                    fontSize: 11
-                    color: "#8A96AAFF"
-                    autoSize: true
-                    raycastTarget: false
-                }
-
-                Row {
-                    sizeDelta: [312, 34]
-                    spacing: 8
-                    raycastTarget: false
-
-                    Button {
-                        id: "btn_fire"
-                        sizeDelta: [98, 34]
-                        normalColor: "#1B202BE6"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "#FFFFFF1C"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "action.fire"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "Fire"
-                            fontSize: 13
-                            color: "#CED6E4FF"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-
-                    Button {
-                        id: "btn_reload"
-                        sizeDelta: [98, 34]
-                        normalColor: "#1B202BE6"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "#FFFFFF1C"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "action.reload"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "Reload"
-                            fontSize: 13
-                            color: "#CED6E4FF"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-
-                    Button {
-                        id: "btn_melee"
-                        sizeDelta: [98, 34]
-                        normalColor: "#1B202BE6"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "#FFFFFF1C"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "action.melee"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "Melee"
-                            fontSize: 13
-                            color: "#CED6E4FF"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-                }
-
-                Row {
-                    sizeDelta: [312, 34]
-                    spacing: 8
-                    raycastTarget: false
-
-                    Button {
-                        id: "btn_grenade"
-                        sizeDelta: [98, 34]
-                        normalColor: "#1B202BE6"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "#FFFFFF1C"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "action.grenade"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "Grenade"
-                            fontSize: 13
-                            color: "#CED6E4FF"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-
-                    Button {
-                        id: "btn_hitreact"
-                        sizeDelta: [98, 34]
-                        normalColor: "#1B202BE6"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "#FFFFFF1C"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "action.hitreact"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "HitReact"
-                            fontSize: 13
-                            color: "#CED6E4FF"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-
-                    Button {
-                        id: "btn_showcase"
-                        sizeDelta: [98, 34]
-                        normalColor: "{isShowcase ? #E5A94C40 : #1B202BE6}"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "{isShowcase ? #E5A94CFF : #FFFFFF1C}"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "toggle.showcase"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "Showcase"
-                            fontSize: 13
-                            color: "{isShowcase ? #FFF8EBFF : #CED6E4FF}"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-                }
-            }
-
-            Column {
-                id: "sec_anim_systems"
-                sizeDelta: [312, 0]
-                spacing: 6
-                raycastTarget: false
-
-                Text {
-                    text: "ANIMATION SYSTEMS"
-                    fontSize: 11
-                    color: "#8A96AAFF"
-                    autoSize: true
-                    raycastTarget: false
-                }
-
-                Row {
-                    sizeDelta: [312, 34]
-                    spacing: 8
-                    raycastTarget: false
-
-                    Button {
-                        id: "btn_footik"
-                        sizeDelta: [98, 34]
-                        normalColor: "{isFootIK ? #E5A94C40 : #1B202BE6}"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "{isFootIK ? #E5A94CFF : #FFFFFF1C}"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "toggle.footik"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "Foot IK"
-                            fontSize: 13
-                            color: "{isFootIK ? #FFF8EBFF : #CED6E4FF}"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-
-                    Button {
-                        id: "btn_aimoffset"
-                        sizeDelta: [98, 34]
-                        normalColor: "{isAimOffset ? #E5A94C40 : #1B202BE6}"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "{isAimOffset ? #E5A94CFF : #FFFFFF1C}"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "toggle.aimoffset"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "AimOffset"
-                            fontSize: 13
-                            color: "{isAimOffset ? #FFF8EBFF : #CED6E4FF}"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
-
-                    Button {
-                        id: "btn_lookatik"
-                        sizeDelta: [98, 34]
-                        normalColor: "{isLookAtIK ? #E5A94C40 : #1B202BE6}"
-                        hoverColor: "#E5A94C60"
-                        pressedColor: "#E5A94C88"
-                        borderColor: "{isLookAtIK ? #E5A94CFF : #FFFFFF1C}"
-                        borderWidth: 1
-                        cornerRadius: 6
-                        onClick: "toggle.lookatik"
-
-                        Text {
-                            anchorMin: [0.5, 0.5]
-                            anchorMax: [0.5, 0.5]
-                            pivot: [0.5, 0.5]
-                            anchoredPosition: [0, 0]
-                            text: "LookAt IK"
-                            fontSize: 13
-                            color: "{isLookAtIK ? #FFF8EBFF : #CED6E4FF}"
-                            autoSize: true
-                            raycastTarget: false
-                        }
-                    }
                 }
             }
         }

@@ -53,7 +53,7 @@ private:
 
     void EnsureWeaponAssetsLoaded();
     void RegisterPoseMenuActions();
-    void SyncPoseMenuUI(const std::string& activeAnimState, float horizSpeed, bool isGrounded, bool activeCrouch);
+    void SyncPoseMenuUI();
     void SetWeaponStance(WeaponStance stance, bool playEquipMontage = true);
     void OpenOverlayMenu(bool holdMode);
     void CloseOverlayMenu(bool commitPendingOverlay);
