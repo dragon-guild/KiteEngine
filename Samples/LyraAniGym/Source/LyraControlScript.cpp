@@ -117,8 +117,8 @@ namespace {
     }
 
     bool IsInAirStateName(const std::string& name) {
-        return name == "JumpStart" || name == "JumpApex" ||
-               name == "FallLoop" || name == "Land";
+        return name == "JumpStart" || name == "JumpStartLoop" ||
+               name == "JumpApex" || name == "FallLoop" || name == "Land";
     }
 
 } // namespace
@@ -141,7 +141,7 @@ bool LyraControlScript::CompleteTurnSnapIfNeeded() {
 
     if (m_TurnActive && m_TurnStateEntered) {
         bool snapped = false;
-        if (activeAnimState == "Idle" || activeAnimState == "Crouching") {
+        if (activeAnimState == "Idle" || activeAnimState == "CrouchIdle") {
             auto& tc = GetComponent<Kite::TransformComponent>();
             const float faceYaw = m_TurnTargetYaw - glm::radians(MeshForwardYawOffsetDeg);
             m_DesiredFaceDir = glm::vec3(std::sin(faceYaw), 0.0f, std::cos(faceYaw));
@@ -410,7 +410,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
 
     if (StrafeMode && !isMoving && ccc.IsGrounded && !AutoShowcase) {
         holdRotationForTurn = true;
-        const bool canStartTurn = activeAnimState == "Idle" || activeAnimState == "Crouching" ||
+        const bool canStartTurn = activeAnimState == "Idle" || activeAnimState == "CrouchIdle" ||
                                   activeAnimState == "IdleBreakFidget" || activeAnimState == "IdleBreakScan";
         if (!m_TurnActive && m_TurnPulseTimer <= 0.0f && canStartTurn) {
             const float dotVal = std::clamp(glm::dot(m_DesiredFaceDir, camViewForward), -1.0f, 1.0f);
@@ -529,7 +529,8 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         const float horizSpeed = glm::length(horizVel);
         m_PivotTimer = std::max(0.0f, m_PivotTimer - dt);
         m_PivotCooldown = std::max(0.0f, m_PivotCooldown - dt);
-        if (isMoving && !activeCrouch && ccc.IsGrounded && horizSpeed > 1.2f && m_PivotCooldown <= 0.0f) {
+        const float pivotSpeedThresh = activeCrouch ? 0.8f : 1.2f;
+        if (isMoving && ccc.IsGrounded && horizSpeed > pivotSpeedThresh && m_PivotCooldown <= 0.0f) {
             const glm::vec3 wishDir = wishWorld / wishLen;
             const glm::vec3 velDir = horizVel / horizSpeed;
             if (glm::dot(wishDir, velDir) < -0.5f) {
@@ -548,7 +549,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
             }
             m_StopBlendParam = blendParam;
         } else {
-            blendParam = activeCrouch ? glm::vec2(0.0f, 0.0f) : m_StopBlendParam;
+            blendParam = m_StopBlendParam;
         }
 
         float moveDistDelta = 0.0f;

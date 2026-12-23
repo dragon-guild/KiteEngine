@@ -996,7 +996,7 @@ namespace {
               "Load Lyra_Manny_Controller failed");
         if (!err.empty()) std::cerr << "  load err: " << err << "\n";
 
-        Check(ctrlDef.SubStateMachines.size() == 6, "Lyra_Manny_Controller must define 6 SubStateMachines (Locomotion, Standing, TurnInPlace, IdleBreak, CrouchTurnInPlace, InAir)");
+        Check(ctrlDef.SubStateMachines.size() == 7, "Lyra_Manny_Controller must define 7 SubStateMachines (Locomotion, Standing, TurnInPlace, IdleBreak, Crouching, CrouchTurnInPlace, InAir)");
         Check(ctrlDef.StateAliases.empty(), "Lyra_Manny_Controller must not keep redundant GroundedAlias island inside Locomotion");
         Check(ctrlDef.Conduits.size() == 4, "Lyra_Manny_Controller must define 4 Conduits (AirEntryGate, TurnEntryGate, IdleBreakGate, CrouchTurnGate)");
         Check(ctrlDef.Masks.size() == 1, "Lyra_Manny_Controller must define 1 AvatarMask (NoRoot)");
@@ -1043,21 +1043,39 @@ namespace {
             Check(rIdx >= 0 && prog->States[static_cast<size_t>(rIdx)].HierarchyPath == "Root / Locomotion / Standing / Idle",
                   "Showcase should return Land -> Root / Locomotion / Standing / Idle");
 
-            // Moving crouch -> Crouching -> FallLoop via Locomotion -> InAir
+            // Moving crouch -> CrouchCycle -> FallLoop via Locomotion -> InAir
             inst.SetBool("IsMoving", true);
             inst.SetBool("IsCrouching", true);
             inst.StepFixed(0.05f);
             inst.StepFixed(0.30f);
             const int32_t cIdx = inst.GetCurrentStateIndex();
-            Check(cIdx >= 0 && prog->States[static_cast<size_t>(cIdx)].HierarchyPath == "Root / Locomotion / Crouching",
-                  "Showcase should transition moving Standing -> Crouching");
+            Check(cIdx >= 0 && prog->States[static_cast<size_t>(cIdx)].HierarchyPath == "Root / Locomotion / Crouching / CrouchCycle",
+                  "Showcase should transition moving Standing -> CrouchCycle");
             inst.SetBool("IsGrounded", false);
             inst.SetFloat("VerticalVelocity", -1.0f);
             inst.StepFixed(0.05f);
             inst.StepFixed(0.30f);
             const int32_t cfIdx = inst.GetCurrentStateIndex();
             Check(cfIdx >= 0 && prog->States[static_cast<size_t>(cfIdx)].HierarchyPath == "Root / InAir / FallLoop",
-                  "Showcase should transition Crouching -> FallLoop via Locomotion -> InAir");
+                  "Showcase should transition CrouchCycle -> FallLoop via Locomotion -> InAir");
+
+            // High-impulse jump arc: JumpStart -> JumpStartLoop -> JumpApex -> FallLoop
+            AnimatorInstanceState jLoop;
+            jLoop.Initialize(prog);
+            jLoop.StepFixed(1.0f / 60.0f);
+            jLoop.SetBool("IsGrounded", false);
+            jLoop.SetFloat("VerticalVelocity", 6.0f);
+            jLoop.StepFixed(0.05f);
+            Check(jLoop.GetCurrentStateName() == "JumpStart", "High jump enters JumpStart");
+            for (int i = 0; i < 12 && jLoop.GetCurrentStateName() == "JumpStart"; ++i) {
+                jLoop.StepFixed(0.05f);
+            }
+            Check(jLoop.GetCurrentStateIndex() >= 0 &&
+                  prog->States[static_cast<size_t>(jLoop.GetCurrentStateIndex())].HierarchyPath == "Root / InAir / JumpStartLoop",
+                  "Sustained ascent enters Root / InAir / JumpStartLoop");
+            jLoop.SetFloat("VerticalVelocity", 1.0f);
+            jLoop.StepFixed(0.05f);
+            Check(jLoop.GetCurrentStateName() == "JumpApex", "JumpStartLoop -> JumpApex when VerticalVelocity <= 2.0");
 
             // Wave 2 runtime checks: Standing Turn-in-Place (all 4 directions + interrupt)
             AnimatorInstanceState w2;
@@ -1115,32 +1133,34 @@ namespace {
             w2.StepFixed(0.05f);
             Check(w2.GetCurrentStateName() == "Start", "IsMoving=true interrupts IdleBreakScan -> Start");
 
-            // Crouch Turn-in-Place (Left90, Right180 -> Crouching, + movement interrupt)
+            // Crouch Turn-in-Place (Left90, Right180 -> CrouchIdle, + movement interrupt -> CrouchStart)
             w2.SetBool("IsCrouching", true);
             w2.StepFixed(0.05f);
-            for (int i = 0; i < 40 && w2.GetCurrentStateName() != "Crouching"; ++i) w2.StepFixed(0.05f);
+            for (int i = 0; i < 40 && w2.GetCurrentStateName() != "CrouchCycle" && w2.GetCurrentStateName() != "CrouchIdle"; ++i) w2.StepFixed(0.05f);
             w2.SetBool("IsMoving", false);
             w2.StepFixed(0.05f);
+            for (int i = 0; i < 60 && w2.GetCurrentStateName() != "CrouchIdle"; ++i) w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateName() == "CrouchIdle", "Settles in CrouchIdle before CrouchTurnInPlace");
             w2.SetInt("TurnInPlaceDir", -1);
             w2.StepFixed(0.05f);
             Check(w2.GetCurrentStateIndex() >= 0 &&
                   prog->States[static_cast<size_t>(w2.GetCurrentStateIndex())].HierarchyPath ==
-                  "Root / Locomotion / CrouchTurnInPlace / CrouchTurnLeft90",
+                  "Root / Locomotion / Crouching / CrouchTurnInPlace / CrouchTurnLeft90",
                   "CrouchTurnLeft90 path matches");
             w2.SetInt("TurnInPlaceDir", 0);
-            for (int i = 0; i < 80 && w2.GetCurrentStateName() != "Crouching"; ++i) w2.StepFixed(0.05f);
-            Check(w2.GetCurrentStateName() == "Crouching", "CrouchTurnLeft90 returns to Crouching");
+            for (int i = 0; i < 80 && w2.GetCurrentStateName() != "CrouchIdle"; ++i) w2.StepFixed(0.05f);
+            Check(w2.GetCurrentStateName() == "CrouchIdle", "CrouchTurnLeft90 returns to CrouchIdle");
 
             w2.SetInt("TurnInPlaceDir", 2);
             w2.StepFixed(0.05f);
             Check(w2.GetCurrentStateIndex() >= 0 &&
                   prog->States[static_cast<size_t>(w2.GetCurrentStateIndex())].HierarchyPath ==
-                  "Root / Locomotion / CrouchTurnInPlace / CrouchTurnRight180",
+                  "Root / Locomotion / Crouching / CrouchTurnInPlace / CrouchTurnRight180",
                   "CrouchTurnRight180 path matches");
             w2.SetInt("TurnInPlaceDir", 0);
             w2.SetBool("IsMoving", true);
             w2.StepFixed(0.05f);
-            Check(w2.GetCurrentStateName() == "Crouching", "IsMoving=true interrupts CrouchTurnRight180 -> Crouching");
+            Check(w2.GetCurrentStateName() == "CrouchStart", "IsMoving=true interrupts CrouchTurnRight180 -> CrouchStart");
 
             // Action-only Additive Layer regression test: JumpRecovery layers delta over Cycle (does not override or move root)
             w2.SetBool("IsCrouching", false);
@@ -1236,18 +1256,32 @@ namespace {
 
             Check(panel.EnterSubStateMachine("sub-lyra-locomotion"), "Enter Locomotion Sub-FSM failed");
             const NodeCanvasModel locoModel = panel.BuildControllerCanvasModel();
-            bool hasStandingSub = false, hasCrouchEntry = false, hasCrouching = false, hasCrouchExit = false, hasCrouchTurn = false, hasLocoExit = false, hasLocoAny = false;
+            bool hasStandingSub = false, hasCrouchEntry = false, hasCrouching = false, hasCrouchExit = false, hasLocoExit = false, hasLocoAny = false;
             for (const auto& n : locoModel.Nodes) {
                 if (n.Title == "Standing [Entry]") hasStandingSub = true;
                 if (n.Title == "CrouchEntry") hasCrouchEntry = true;
                 if (n.Title == "Crouching") hasCrouching = true;
                 if (n.Title == "CrouchExit") hasCrouchExit = true;
-                if (n.Title == "CrouchTurnInPlace") hasCrouchTurn = true;
                 if (n.ID == 3ULL) hasLocoExit = true;
                 if (n.ID == 1ULL) hasLocoAny = true;
             }
-            Check(hasStandingSub && hasCrouchEntry && hasCrouching && hasCrouchExit && hasCrouchTurn && !hasLocoExit && !hasLocoAny && locoModel.Nodes.size() == 6,
-                  "Locomotion canvas must show Standing [Entry], CrouchEntry, Crouching, CrouchExit, CrouchTurnInPlace + entry portal (6 nodes)");
+            Check(hasStandingSub && hasCrouchEntry && hasCrouching && hasCrouchExit && !hasLocoExit && !hasLocoAny && locoModel.Nodes.size() == 5,
+                  "Locomotion canvas must show Standing [Entry], CrouchEntry, Crouching, CrouchExit + entry portal (5 nodes)");
+
+            Check(panel.EnterSubStateMachine("sub-lyra-crouching"), "Enter Crouching Sub-FSM failed");
+            const NodeCanvasModel crouchModel = panel.BuildControllerCanvasModel();
+            bool hasCIdle = false, hasCStart = false, hasCCycle = false, hasCStop = false, hasCPivot = false, hasCTurn = false;
+            for (const auto& n : crouchModel.Nodes) {
+                if (n.Title == "CrouchIdle [Entry]") hasCIdle = true;
+                if (n.Title == "CrouchStart") hasCStart = true;
+                if (n.Title == "CrouchCycle") hasCCycle = true;
+                if (n.Title == "CrouchStop") hasCStop = true;
+                if (n.Title == "CrouchPivot") hasCPivot = true;
+                if (n.Title == "CrouchTurnInPlace") hasCTurn = true;
+            }
+            Check(hasCIdle && hasCStart && hasCCycle && hasCStop && hasCPivot && hasCTurn && crouchModel.Nodes.size() == 7,
+                  "Crouching canvas must show CrouchIdle [Entry], CrouchStart, CrouchCycle, CrouchStop, CrouchPivot, CrouchTurnInPlace + entry portal (7 nodes)");
+            Check(panel.ExitToParentSubStateMachine(), "Exit Crouching back to Locomotion failed");
 
             Check(panel.EnterSubStateMachine("sub-lyra-standing"), "Enter Standing Sub-FSM failed");
             const NodeCanvasModel standModel = panel.BuildControllerCanvasModel();
@@ -1266,19 +1300,20 @@ namespace {
 
             Check(panel.EnterSubStateMachine("sub-lyra-inair"), "Enter InAir Sub-FSM failed");
             const NodeCanvasModel airModel = panel.BuildControllerCanvasModel();
-            bool hasAirGate = false, hasJump = false, hasApex = false, hasFall = false, hasLand = false, hasAirExit = false, hasAirAny = false;
+            bool hasAirGate = false, hasJump = false, hasJumpLoop = false, hasApex = false, hasFall = false, hasLand = false, hasAirExit = false, hasAirAny = false;
             for (const auto& n : airModel.Nodes) {
                 if (n.Title == "AirEntryGate [Entry]" && n.Subtitle.find("!IsGrounded") != std::string::npos) hasAirGate = true;
                 if (n.Title == "JumpStart") hasJump = true;
+                if (n.Title == "JumpStartLoop") hasJumpLoop = true;
                 if (n.Title == "JumpApex") hasApex = true;
                 if (n.Title == "FallLoop") hasFall = true;
                 if (n.Title == "Land") hasLand = true;
                 if (n.ID == 3ULL && n.Title == "(Up) Root") hasAirExit = true;
                 if (n.ID == 1ULL) hasAirAny = true;
             }
-            Check(hasAirGate && hasJump && hasApex && hasFall && hasLand && hasAirExit && !hasAirAny && airModel.Nodes.size() == 6,
-                  "InAir canvas must show AirEntryGate [Entry] (!IsGrounded), JumpStart, JumpApex, FallLoop, Land, and (Up) Root (no unused AnyState)");
-            Check(airModel.Wires.size() == 10, "InAir canvas must show 10 wires (including Land->Exit moving interrupt)");
+            Check(hasAirGate && hasJump && hasJumpLoop && hasApex && hasFall && hasLand && hasAirExit && !hasAirAny && airModel.Nodes.size() == 7,
+                  "InAir canvas must show AirEntryGate [Entry] (!IsGrounded), JumpStart, JumpStartLoop, JumpApex, FallLoop, Land, and (Up) Root (no unused AnyState)");
+            Check(airModel.Wires.size() == 12, "InAir canvas must show 12 wires (including JumpStartLoop transitions and Land->Exit moving interrupt)");
         }
 
         // Verify 0 A011–A014 linter diagnostics on the showcase
@@ -1505,6 +1540,27 @@ namespace {
             inst.StepFixed(1.0f / 60.0f);
             Check(inst.GetCurrentStateTime() >= 0.62f,
                   "Jog Stop at 0.02m must advance near plant time (~0.70s)");
+        }
+
+        // 5b2. Crouch stop Distance Matching: skips lead-in when StopDistance=0.13m and settles cleanly into CrouchIdle
+        {
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            inst.SetBool("IsCrouching", true);
+            inst.SetFloat("StopForwardSpeed", 3.0f);
+            inst.SetFloat("StopStrafeSpeed", 0.0f);
+            inst.SetFloat("StopDistance", 0.13f);
+            Check(inst.SetCurrentState("CrouchStop", 0.0f), "Manual entry to CrouchStop failed");
+            const float cStopT = inst.GetCurrentStateTime();
+            std::cout << "  [DM] Crouch Stop entry time at 0.13m = " << cStopT << "s\n";
+            Check(cStopT >= 0.28f && cStopT <= 0.42f,
+                  "CrouchStop at 0.13m must distance-match to ~0.333s braking time");
+            inst.SetFloat("StopDistance", 0.0f);
+            inst.SetBool("IsMoving", false);
+            for (int i = 0; i < 80 && inst.GetCurrentStateName() != "CrouchIdle"; ++i) {
+                inst.StepFixed(0.05f);
+            }
+            Check(inst.GetCurrentStateName() == "CrouchIdle", "CrouchStop must settle cleanly into CrouchIdle");
         }
 
         // 5c. Diagonal stop: evaluates cleanly with zero NaN matrices and exits to Idle

@@ -1490,24 +1490,29 @@ namespace {
         Check(compileErrs.empty(), "Simplified Lyra controller compiles with zero errors");
 
         const auto& def = panel.ControllerDocument().GetDefinition();
-        Check(def.States.size() == 22u, "Hierarchical Lyra controller has 22 states");
-        Check(def.SubStateMachines.size() == 6u, "Hierarchical Lyra controller has 6 SubStateMachines");
+        Check(def.States.size() == 27u, "Hierarchical Lyra controller has 27 states");
+        Check(def.SubStateMachines.size() == 7u, "Hierarchical Lyra controller has 7 SubStateMachines");
         Check(def.Conduits.size() == 4u, "Hierarchical Lyra controller has 4 Conduits");
-        Check(def.Transitions.size() == 60u, "Hierarchical Lyra controller has 60 transitions");
+        Check(def.Transitions.size() == 70u, "Hierarchical Lyra controller has 70 transitions");
         Check(def.Masks.size() == 1u, "Hierarchical Lyra controller has 1 AvatarMask (NoRoot)");
         Check(def.Layers.size() == 1u, "Hierarchical Lyra controller has 1 Layer (JumpRecoveryAdditive)");
         Check(def.Actions.size() == 1u, "Hierarchical Lyra controller has 1 Action (JumpRecovery)");
         Check(def.PoseGraphNodes.size() == 4u && def.PoseGraphLinks.size() == 3u,
               "Hierarchical Lyra controller has 4 PoseGraphNodes and 3 PoseGraphLinks");
 
-        // Verify clean hierarchical canvas models (no unused AnyState or (Up) Root inside Locomotion/Standing)
+        // Verify clean hierarchical canvas models (no unused AnyState or (Up) Root inside Locomotion/Standing/Crouching)
         const NodeCanvasModel rootCanvas = panel.BuildControllerCanvasModel();
         Check(rootCanvas.Nodes.size() == 2u && rootCanvas.Wires.size() == 3u,
               "Lyra controller Root canvas shows Locomotion <-> InAir (2 nodes, 3 projected wires)");
         Check(panel.EnterSubStateMachine("sub-lyra-locomotion"), "Enter Locomotion Sub-FSM");
         const NodeCanvasModel locoCanvas = panel.BuildControllerCanvasModel();
-        Check(locoCanvas.Nodes.size() == 6u,
-              "Lyra controller Locomotion canvas shows Standing, CrouchEntry, Crouching, CrouchExit, CrouchTurnInPlace + external entry portal (6 nodes)");
+        Check(locoCanvas.Nodes.size() == 5u,
+              "Lyra controller Locomotion canvas shows Standing, CrouchEntry, Crouching, CrouchExit + external entry portal (5 nodes)");
+        Check(panel.EnterSubStateMachine("sub-lyra-crouching"), "Enter Crouching Sub-FSM");
+        const NodeCanvasModel crouchCanvas = panel.BuildControllerCanvasModel();
+        Check(crouchCanvas.Nodes.size() == 7u,
+              "Lyra controller Crouching canvas shows CrouchIdle, CrouchStart, CrouchCycle, CrouchStop, CrouchPivot, CrouchTurnInPlace + external entry portal (7 nodes)");
+        Check(panel.ExitToParentSubStateMachine(), "Exit Crouching back to Locomotion");
         Check(panel.EnterSubStateMachine("sub-lyra-standing"), "Enter Standing Sub-FSM");
         const NodeCanvasModel standCanvas = panel.BuildControllerCanvasModel();
         Check(standCanvas.Nodes.size() == 8u,
@@ -1556,25 +1561,91 @@ namespace {
         Check(panel.GetControllerTelemetry().ActiveStateName == "Idle",
               "Stop exits cleanly back to Idle");
 
-        // Stationary CrouchEntry -> Crouching -> CrouchExit -> Idle
+        // Stationary CrouchEntry -> CrouchIdle -> CrouchStart -> CrouchCycle -> CrouchPivot -> CrouchCycle -> CrouchStop -> CrouchIdle -> CrouchExit -> Idle
         panel.SetPreviewControllerParameterBool("IsCrouching", true);
         panel.StepControllerPreview(0.05f);
         Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchEntry",
               "IsCrouching=true (stationary) transitions Idle -> CrouchEntry");
-        for (int i = 0; i < 40 && panel.GetControllerTelemetry().ActiveStateName != "Crouching"; ++i) {
+        for (int i = 0; i < 40 && panel.GetControllerTelemetry().ActiveStateName != "CrouchIdle"; ++i) {
             panel.StepControllerPreview(0.05f);
         }
-        Check(panel.GetControllerTelemetry().ActiveStateName == "Crouching",
-              "CrouchEntry exits cleanly into Crouching");
+        Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchIdle",
+              "CrouchEntry exits cleanly into CrouchIdle");
+
+        panel.SetPreviewControllerParameterBool("IsMoving", true);
+        panel.SetPreviewControllerParameterFloat("ForwardSpeed", 3.0f);
+        panel.SetPreviewControllerParameterFloat("StrafeSpeed", 0.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchStart",
+              "IsMoving=true while crouching transitions CrouchIdle -> CrouchStart");
+        for (int i = 0; i < 40 && panel.GetControllerTelemetry().ActiveStateName != "CrouchCycle"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchCycle",
+              "CrouchStart exits cleanly into CrouchCycle");
+
+        panel.SetPreviewControllerParameterBool("IsPivoting", true);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchPivot",
+              "IsPivoting=true transitions CrouchCycle -> CrouchPivot");
+        panel.SetPreviewControllerParameterBool("IsPivoting", false);
+        for (int i = 0; i < 60 && panel.GetControllerTelemetry().ActiveStateName != "CrouchCycle"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchCycle",
+              "CrouchPivot exits cleanly back to CrouchCycle");
+
+        panel.SetPreviewControllerParameterBool("IsMoving", false);
+        panel.SetPreviewControllerParameterFloat("StopForwardSpeed", 3.0f);
+        panel.SetPreviewControllerParameterFloat("StopStrafeSpeed", 0.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchStop",
+              "IsMoving=false transitions CrouchCycle -> CrouchStop");
+        for (int i = 0; i < 60 && panel.GetControllerTelemetry().ActiveStateName != "CrouchIdle"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchIdle",
+              "CrouchStop exits cleanly back to CrouchIdle");
+
         panel.SetPreviewControllerParameterBool("IsCrouching", false);
         panel.StepControllerPreview(0.05f);
         Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchExit",
-              "IsCrouching=false (stationary) transitions Crouching -> CrouchExit");
+              "IsCrouching=false (stationary) transitions CrouchIdle -> CrouchExit");
         for (int i = 0; i < 40 && panel.GetControllerTelemetry().ActiveStateName != "Idle"; ++i) {
             panel.StepControllerPreview(0.05f);
         }
         Check(panel.GetControllerTelemetry().ActiveStateName == "Idle",
               "CrouchExit exits cleanly back to Idle");
+
+        // High-impulse ascending jump arc: JumpStart -> JumpStartLoop -> JumpApex -> FallLoop -> Land -> Idle
+        panel.SetPreviewControllerParameterBool("IsGrounded", false);
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", 6.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "JumpStart",
+              "High jump starts in JumpStart");
+        for (int i = 0; i < 12 && panel.GetControllerTelemetry().ActiveStateName == "JumpStart"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "JumpStartLoop",
+              "Sustained upward jump transitions JumpStart -> JumpStartLoop");
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", 1.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "JumpApex",
+              "Transitions JumpStartLoop -> JumpApex when VerticalVelocity <= 2.0");
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", -4.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "FallLoop",
+              "Transitions JumpApex -> FallLoop when VerticalVelocity < -3.5");
+        panel.SetPreviewControllerParameterBool("IsGrounded", true);
+        panel.SetPreviewControllerParameterFloat("VerticalVelocity", 0.0f);
+        panel.StepControllerPreview(0.05f);
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Land",
+              "IsGrounded=true transitions FallLoop -> Land");
+        for (int i = 0; i < 40 && panel.GetControllerTelemetry().ActiveStateName != "Idle"; ++i) {
+            panel.StepControllerPreview(0.05f);
+        }
+        Check(panel.GetControllerTelemetry().ActiveStateName == "Idle",
+              "High jump Land exits cleanly back to Idle");
 
         // Full high-drop jump arc: Locomotion -> InAir (AirEntryGate) -> JumpStart -> JumpApex -> FallLoop -> Land -> Locomotion (Idle)
         panel.SetPreviewControllerParameterBool("IsGrounded", false);
@@ -1677,24 +1748,24 @@ namespace {
         Check(panel.GetControllerTelemetry().ActiveStateName == "Idle",
               "IdleBreakScan exits cleanly back to Idle");
 
-        // Wave 2: Crouch Turn-in-Place (CrouchTurnLeft90 -> Crouching)
+        // Wave 2: Crouch Turn-in-Place (CrouchTurnLeft90 -> CrouchIdle)
         panel.SetPreviewControllerParameterBool("IsCrouching", true);
         panel.StepControllerPreview(0.05f);
-        for (int i = 0; i < 40 && panel.GetControllerTelemetry().ActiveStateName != "Crouching"; ++i) {
+        for (int i = 0; i < 40 && panel.GetControllerTelemetry().ActiveStateName != "CrouchIdle"; ++i) {
             panel.StepControllerPreview(0.05f);
         }
-        Check(panel.GetControllerTelemetry().ActiveStateName == "Crouching",
-              "Enters Crouching before CrouchTurn test");
+        Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchIdle",
+              "Enters CrouchIdle before CrouchTurn test");
         panel.SetPreviewControllerParameterInt("TurnInPlaceDir", -1);
         panel.StepControllerPreview(0.05f);
         Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchTurnLeft90",
-              "TurnInPlaceDir=-1 while crouching transitions Crouching -> CrouchTurnLeft90");
+              "TurnInPlaceDir=-1 while crouching transitions CrouchIdle -> CrouchTurnLeft90");
         panel.SetPreviewControllerParameterInt("TurnInPlaceDir", 0);
-        for (int i = 0; i < 75 && panel.GetControllerTelemetry().ActiveStateName != "Crouching"; ++i) {
+        for (int i = 0; i < 75 && panel.GetControllerTelemetry().ActiveStateName != "CrouchIdle"; ++i) {
             panel.StepControllerPreview(0.05f);
         }
-        Check(panel.GetControllerTelemetry().ActiveStateName == "Crouching",
-              "CrouchTurnLeft90 exits cleanly back to Crouching");
+        Check(panel.GetControllerTelemetry().ActiveStateName == "CrouchIdle",
+              "CrouchTurnLeft90 exits cleanly back to CrouchIdle");
         panel.SetPreviewControllerParameterBool("IsCrouching", false);
         panel.SetPreviewControllerParameterBool("IsMoving", true);
         panel.StepControllerPreview(0.05f);
