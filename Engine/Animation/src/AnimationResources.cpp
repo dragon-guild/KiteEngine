@@ -23,7 +23,11 @@
 #include <cctype>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <mutex>
+#include <sstream>
+#include <thread>
 #include <unordered_map>
 
 namespace Kite {
@@ -45,6 +49,102 @@ bool IsNativeKiteAssetPath(const std::string& path) {
 uint64_t MixRevisionHash(uint64_t h, uint64_t v) {
     h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
     return h;
+}
+
+uint64_t ComputePersistentFileRevision(const std::string& resolvedPath) {
+    if (resolvedPath.empty()) return 0;
+    const auto st = FileSystem::StatFile(resolvedPath);
+    if (!st.Exists) return 0;
+    uint64_t h = 14695981039346656037ULL;
+    h = MixRevisionHash(h, st.Size);
+    h = MixRevisionHash(h, static_cast<uint64_t>(st.LastWriteTicks));
+    h = MixRevisionHash(h, st.WriteRevision);
+    return h == 0 ? 1 : h;
+}
+
+bool FileHasKTDCMagic(const std::string& resolvedPath) {
+    std::error_code ec;
+    std::ifstream in(std::filesystem::u8path(resolvedPath), std::ios::binary);
+    if (!in.is_open()) return false;
+    char magic[4] = {};
+    in.read(magic, 4);
+    return in.gcount() == 4 && std::memcmp(magic, "KTDC", 4) == 0;
+}
+
+std::string NormalizePathKey(std::string s) {
+    std::replace(s.begin(), s.end(), '\\', '/');
+#ifdef _WIN32
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+#endif
+    return s;
+}
+
+uint64_t HashStringFNV1a(const std::string& s) {
+    uint64_t h = 14695981039346656037ULL;
+    for (unsigned char c : s) {
+        h ^= static_cast<uint64_t>(c);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+std::filesystem::path ResolveClipDiskCachePath(const std::string& resolvedPath,
+                                               uint64_t persistentRev,
+                                               const std::string& rigSignature) {
+    if (resolvedPath.empty() || persistentRev == 0) return {};
+    const std::filesystem::path& assetDirRaw = FileSystem::GetAssetDirectory();
+    if (assetDirRaw.empty()) return {};
+
+    std::error_code ec;
+    std::filesystem::path assetDir = std::filesystem::weakly_canonical(assetDirRaw, ec);
+    if (ec) { ec.clear(); assetDir = std::filesystem::absolute(assetDirRaw, ec).lexically_normal(); }
+    if (ec || !assetDir.has_parent_path()) return {};
+
+    std::filesystem::path filePath = std::filesystem::weakly_canonical(std::filesystem::u8path(resolvedPath), ec);
+    if (ec) { ec.clear(); filePath = std::filesystem::absolute(std::filesystem::u8path(resolvedPath), ec).lexically_normal(); }
+    if (ec) return {};
+
+    std::string dirKey = NormalizePathKey(assetDir.generic_string());
+    if (!dirKey.empty() && dirKey.back() != '/') dirKey.push_back('/');
+    const std::string fileKey = NormalizePathKey(filePath.generic_string());
+    if (fileKey.size() <= dirKey.size() || fileKey.compare(0, dirKey.size(), dirKey) != 0) {
+        return {};
+    }
+
+    const std::string relKey = fileKey.substr(dirKey.size());
+    const uint64_t pathHash = HashStringFNV1a(relKey);
+    std::ostringstream oss;
+    oss << std::hex << std::setfill('0')
+        << std::setw(16) << pathHash << '_'
+        << std::setw(16) << persistentRev << '_'
+        << (rigSignature.empty() ? "nosig" : rigSignature)
+        << ".ktdc";
+    return assetDir.parent_path() / "Intermediate" / "AnimCache" / oss.str();
+}
+
+void WriteBytesAtomicBestEffort(const std::filesystem::path& targetPath, const std::vector<uint8_t>& bytes) {
+    if (targetPath.empty() || bytes.empty()) return;
+    std::error_code ec;
+    std::filesystem::create_directories(targetPath.parent_path(), ec);
+    if (ec) return;
+
+    const size_t tidHash = std::hash<std::thread::id>{}(std::this_thread::get_id());
+    const std::filesystem::path tmpPath = targetPath.string() + ".tmp." + std::to_string(tidHash);
+    {
+        std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) return;
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        if (!out.good()) {
+            out.close();
+            std::filesystem::remove(tmpPath, ec);
+            return;
+        }
+    }
+    std::filesystem::rename(tmpPath, targetPath, ec);
+    if (ec) {
+        std::filesystem::remove(tmpPath, ec);
+    }
 }
 
 uint64_t ComputeFileRevisionTag(const std::string& resolvedPath) {
@@ -430,8 +530,8 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
         return cached;
     }
 
-    const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(resolved);
-    if (rawBytes.size() >= 4u && std::memcmp(rawBytes.data(), "KTDC", 4) == 0) {
+    if (FileHasKTDCMagic(resolved)) {
+        const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(resolved);
         std::shared_ptr<QuantizedAnimationClip> quantized;
         if (!QuantizedAnimationClip::DeserializeFromKTDC(rawBytes, quantized, diagnostic) || !quantized) {
             return nullptr;
@@ -451,6 +551,28 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
         std::shared_ptr<const AnimationClip> immutableClip = clip;
         AnimationResourceCache::Get().StoreClip(resolved, revision, signature, immutableClip);
         return immutableClip;
+    }
+
+    const uint64_t persistentRev = ComputePersistentFileRevision(resolved);
+    const std::filesystem::path diskCachePath = ResolveClipDiskCachePath(resolved, persistentRev, signature);
+    if (!diskCachePath.empty()) {
+        std::error_code ec;
+        if (std::filesystem::exists(diskCachePath, ec) && !ec) {
+            const std::vector<uint8_t> cachedBytes = FileSystem::ReadBinaryFile(diskCachePath.string());
+            std::shared_ptr<QuantizedAnimationClip> quantized;
+            if (!cachedBytes.empty() &&
+                QuantizedAnimationClip::DeserializeFromKTDC(cachedBytes, quantized, nullptr) &&
+                quantized) {
+                const std::string& compatSig = quantized->GetCompatibilitySignature();
+                if ((compatSig.empty() || compatSig == signature) && quantized->Validate(rig.get(), nullptr)) {
+                    auto clip = std::make_shared<AnimationClip>();
+                    clip->AttachQuantizedBacking(std::move(quantized));
+                    std::shared_ptr<const AnimationClip> immutableClip = clip;
+                    AnimationResourceCache::Get().StoreClip(resolved, revision, signature, immutableClip);
+                    return immutableClip;
+                }
+            }
+        }
     }
 
     AnimationClipDefinition data;
@@ -476,6 +598,21 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
         if (diagnostic) *diagnostic = errors.empty() ? "Invalid clip binding" : errors.front();
         return nullptr;
     }
+
+    if (clip->GetChannelCount() > 0) {
+        auto quantized = std::make_shared<QuantizedAnimationClip>();
+        if (QuantizedAnimationClip::CompressFromClip(*clip, signature, *quantized, nullptr, nullptr) &&
+            quantized->Validate(rig.get(), nullptr)) {
+            if (!diskCachePath.empty()) {
+                std::vector<uint8_t> ktdcBytes;
+                if (quantized->SerializeToKTDC(SHA256Digest{}, ktdcBytes, nullptr)) {
+                    WriteBytesAtomicBestEffort(diskCachePath, ktdcBytes);
+                }
+            }
+            clip->AttachQuantizedBacking(std::move(quantized));
+        }
+    }
+
     std::shared_ptr<const AnimationClip> immutableClip = clip;
     AnimationResourceCache::Get().StoreClip(resolved, revision, signature, immutableClip);
     return immutableClip;

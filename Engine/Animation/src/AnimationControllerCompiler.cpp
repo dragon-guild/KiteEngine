@@ -16,10 +16,14 @@
 #include <Kite/AnimationResources.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/JobSystem.hpp>
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <cmath>
+#include <thread>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace Kite {
 std::shared_ptr<AnimationStateMachine> AnimationAssetCodec::CompileStateMachineFromDefinition(
@@ -72,6 +76,74 @@ std::shared_ptr<AnimationStateMachine> AnimationAssetCodec::CompileStateMachineF
     if (program && program->SourceDefinition) {
         source = *program->SourceDefinition;
     } else if (!program) {
+        // Preload all referenced clip assets in parallel (KTDC cache hits are near-instant,
+        // and cold ASCII .kiteasset parses scale across CPU cores).
+        {
+            std::vector<std::string> clipsToPreload;
+            std::unordered_set<std::string> seenRefs;
+            auto enqueueRef = [&](const std::string& ref) {
+                if (ref.empty()) return;
+                if (inMemoryClips && inMemoryClips->find(ref) != inMemoryClips->end()) return;
+                if (seenRefs.insert(ref).second) {
+                    clipsToPreload.push_back(ref);
+                }
+            };
+            for (const auto& state : definition.States) {
+                if (state.NodeType == AnimationNodeType::Clip) {
+                    enqueueRef(state.MotionAssetRef);
+                } else {
+                    for (const auto& point : state.BlendPoints) {
+                        enqueueRef(point.ClipRef);
+                    }
+                }
+            }
+            for (const auto& layer : definition.Layers) {
+                enqueueRef(layer.ClipRef);
+                enqueueRef(layer.ReferencePoseClipRef);
+                for (const auto& pt : layer.BlendPoints) {
+                    enqueueRef(pt.ClipRef);
+                }
+            }
+            for (const auto& action : definition.Actions) {
+                enqueueRef(action.ClipRef);
+            }
+
+            if (clipsToPreload.size() >= 2u) {
+                std::vector<std::shared_ptr<const AnimationClip>> preloaded(clipsToPreload.size());
+                if (JobSystem::IsInitialized() && JobSystem::IsValidSchedulerContext()) {
+                    JobSystem::ParallelFor(
+                        static_cast<uint32_t>(clipsToPreload.size()),
+                        [&](uint32_t idx, uint32_t) {
+                            preloaded[idx] = LoadAnimationClipResource(clipsToPreload[idx], rig, ownerPath, nullptr);
+                        },
+                        1u);
+                } else {
+                    const size_t hw = std::max<size_t>(1u, std::thread::hardware_concurrency());
+                    const size_t workerCount = std::min<size_t>({ clipsToPreload.size(), hw, 8u });
+                    std::atomic<size_t> nextIdx{ 0 };
+                    std::vector<std::thread> workers;
+                    workers.reserve(workerCount);
+                    for (size_t w = 0; w < workerCount; ++w) {
+                        workers.emplace_back([&]() {
+                            for (;;) {
+                                const size_t idx = nextIdx.fetch_add(1u, std::memory_order_relaxed);
+                                if (idx >= clipsToPreload.size()) break;
+                                preloaded[idx] = LoadAnimationClipResource(clipsToPreload[idx], rig, ownerPath, nullptr);
+                            }
+                        });
+                    }
+                    for (auto& t : workers) {
+                        t.join();
+                    }
+                }
+                for (size_t i = 0; i < clipsToPreload.size(); ++i) {
+                    if (preloaded[i]) {
+                        resolvedClips.emplace(clipsToPreload[i], std::move(preloaded[i]));
+                    }
+                }
+            }
+        }
+
         ControllerCompileExtras extras;
         for (const auto& state : definition.States) {
             if (state.NodeType == AnimationNodeType::Clip) {

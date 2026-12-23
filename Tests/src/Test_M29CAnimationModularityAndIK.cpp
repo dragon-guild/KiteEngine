@@ -20,10 +20,13 @@
 #include <Kite/PhysicsComponents.hpp>
 #include <Kite/SceneAnimationSystem.hpp>
 #include <Kite/Skeleton.hpp>
+#include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationClip.hpp>
 #include <Kite/AnimationDefinition.hpp>
+#include <Kite/AnimationResources.hpp>
 #include <Kite/AnimationStateMachine.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
+#include <Kite/FileSystem.hpp>
 #include <Kite/Animator.hpp>
 #include <Kite/SkeletalMesh.hpp>
 #include <Kite/PhysicsScene.hpp>
@@ -35,6 +38,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -657,6 +661,129 @@ namespace {
         return ok;
     }
 
+    bool TestClipKTDCSidecarCacheAndParity() {
+        std::cout << "[Test] Clip KTDC sidecar cache creation, hit parity, and invalidation...\n";
+        bool ok = true;
+
+        const std::filesystem::path tempRoot = std::filesystem::temp_directory_path() / "kite_m29c_ktdc_cache_test";
+        const std::filesystem::path contentDir = tempRoot / "Content";
+        const std::filesystem::path cacheDir = tempRoot / "Intermediate" / "AnimCache";
+        std::error_code ec;
+        std::filesystem::remove_all(tempRoot, ec);
+        std::filesystem::create_directories(contentDir, ec);
+
+        const std::filesystem::path prevAssetDir = Kite::FileSystem::GetAssetDirectory();
+        struct RestoreGuard {
+            std::filesystem::path PrevDir;
+            std::filesystem::path RootDir;
+            ~RestoreGuard() {
+                Kite::AnimationResourceCache::Get().Clear();
+                Kite::FileSystem::SetAssetDirectory(PrevDir);
+                std::error_code e;
+                std::filesystem::remove_all(RootDir, e);
+            }
+        } guard{ prevAssetDir, tempRoot };
+
+        Kite::FileSystem::SetAssetDirectory(contentDir);
+        Kite::AnimationResourceCache::Get().Clear();
+
+        auto rig = BuildHumanoidLegRig(false);
+        const std::string rigSig = Kite::SkeletonDefinition::ComputeSignature(rig->GetBones());
+        Kite::SkeletonDefinition skelDef;
+        skelDef.Id = "skel-ktdc-test";
+        skelDef.Name = "KTDCTestRig";
+        skelDef.CompatibilitySignature = rigSig;
+        skelDef.Bones = rig->GetBones();
+        const std::filesystem::path rigPath = contentDir / "Rig.kiteasset";
+        ok &= Check(Kite::AnimationAssetCodec::SaveSkeleton(rigPath.string(), skelDef), "SaveSkeleton succeeds");
+
+        auto writeClip = [&](const std::filesystem::path& path, float duration, float rotDeg) {
+            Kite::AnimationClipDefinition clipDef;
+            clipDef.Id = "clip-ktdc-test";
+            clipDef.Name = "KTDCTestClip";
+            clipDef.SkeletonRef = "Rig.kiteasset";
+            clipDef.CompatibilitySignature = rigSig;
+            clipDef.Duration = duration;
+            clipDef.FrameRate = 30.0f;
+
+            const std::string targetBone = rig->GetBones()[0].Name;
+            Kite::AnimationChannel ch;
+            ch.BoneName = targetBone;
+            ch.BoneIndex = 0;
+            const glm::quat q0 = glm::angleAxis(glm::radians(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+            const glm::quat q1 = glm::angleAxis(glm::radians(rotDeg), glm::vec3(0.0f, 1.0f, 0.0f));
+            ch.Positions = { { 0.0f, glm::vec3(0.0f, 1.0f, 0.0f) }, { duration, glm::vec3(0.0f, 1.15f, 0.2f) } };
+            ch.Rotations = { { 0.0f, q0 }, { duration, q1 } };
+            ch.Scales = { { 0.0f, glm::vec3(1.0f) }, { duration, glm::vec3(1.0f) } };
+            clipDef.Channels.push_back(ch);
+
+            Kite::AnimationFloatCurve curve;
+            curve.Id = "curve-dist";
+            curve.Name = "Distance";
+            curve.Interpolation = Kite::AnimationInterpolation::Linear;
+            curve.Keys = { { 0.0f, 0.0f }, { duration, 2.5f } };
+            clipDef.Curves.push_back(curve);
+
+            return Kite::AnimationAssetCodec::SaveAnimationClip(path.string(), clipDef);
+        };
+
+        const std::filesystem::path clipPath = contentDir / "TestClip.kiteasset";
+        ok &= Check(writeClip(clipPath, 1.0f, 45.0f), "Write initial clip .kiteasset succeeds");
+
+        std::string diag;
+        auto clip1 = Kite::LoadAnimationClipResource(clipPath.string(), rig, "", &diag);
+        if (!clip1) std::cerr << "  clip1 diag: " << diag << "\n";
+        ok &= Check(clip1 != nullptr && clip1->HasQuantizedBacking(), "Cold load builds quantized backing clip");
+        size_t ktdcCount1 = 0;
+        if (std::filesystem::exists(cacheDir, ec)) {
+            for (const auto& entry : std::filesystem::directory_iterator(cacheDir, ec)) {
+                if (entry.path().extension() == ".ktdc") ++ktdcCount1;
+            }
+        }
+        ok &= Check(ktdcCount1 == 1u, "Cold load creates exactly 1 sidecar .ktdc cache file");
+
+        const int pelvisIdx = 0;
+        Kite::AnimationPose pose1;
+        if (clip1) {
+            ok &= Check(clip1->SamplePose(0.5f, *rig, pose1, false), "SamplePose on cold quantized clip succeeds");
+        }
+        const auto* curve1 = clip1 ? clip1->FindCurve("Distance") : nullptr;
+        ok &= Check(curve1 != nullptr && std::abs(curve1->Evaluate(0.5f) - 1.25f) < 1e-4f,
+                    "Quantized clip preserves Distance FloatCurve");
+
+        // Clear memory cache -> must hit sidecar .ktdc on disk
+        Kite::AnimationResourceCache::Get().Clear();
+        auto clip2 = Kite::LoadAnimationClipResource(clipPath.string(), rig, "", &diag);
+        if (!clip2) std::cerr << "  clip2 diag: " << diag << "\n";
+        ok &= Check(clip2 != nullptr && clip2->HasQuantizedBacking(), "Warm disk load returns quantized clip");
+        Kite::AnimationPose pose2;
+        if (clip2 && clip1 && pelvisIdx >= 0) {
+            ok &= Check(clip2->SamplePose(0.5f, *rig, pose2, false), "SamplePose on warm cached clip succeeds");
+            const float posErr = glm::length(pose1.Transforms[static_cast<size_t>(pelvisIdx)].Translation -
+                                             pose2.Transforms[static_cast<size_t>(pelvisIdx)].Translation);
+            const float rotDot = std::abs(glm::dot(pose1.Transforms[static_cast<size_t>(pelvisIdx)].Rotation,
+                                                   pose2.Transforms[static_cast<size_t>(pelvisIdx)].Rotation));
+            ok &= Check(posErr < 1e-5f && rotDot > 0.999999f, "Warm .ktdc cache hit matches cold clip pose bit-closely");
+        }
+
+        // Modify source clip -> revision changes -> cache invalidates & regenerates new clip
+        ok &= Check(writeClip(clipPath, 1.4f, 110.0f), "Overwrite modified clip .kiteasset succeeds");
+        Kite::AnimationResourceCache::Get().Clear();
+        auto clip3 = Kite::LoadAnimationClipResource(clipPath.string(), rig, "", &diag);
+        if (!clip3) std::cerr << "  clip3 diag: " << diag << "\n";
+        ok &= Check(clip3 != nullptr && std::abs(clip3->GetDuration() - 1.4f) < 1e-4f,
+                    "Modified source clip invalidates cache and loads updated duration");
+        Kite::AnimationPose pose3;
+        if (clip3 && pelvisIdx >= 0) {
+            ok &= Check(clip3->SamplePose(1.4f, *rig, pose3, false), "SamplePose on invalidated clip succeeds");
+            const glm::quat expected = glm::angleAxis(glm::radians(110.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+            const float rotDot = std::abs(glm::dot(expected, pose3.Transforms[static_cast<size_t>(pelvisIdx)].Rotation));
+            ok &= Check(rotDot > 0.999f, "Invalidated clip reflects new rotation angle");
+        }
+
+        return ok;
+    }
+
 } // namespace
 
 int main() {
@@ -666,6 +793,7 @@ int main() {
     allPassed &= TestParallelFootIKParityAndNullFallback();
     allPassed &= TestFootIKHighStepClamping();
     allPassed &= TestFootIKHighSwingNoDownwardClamp();
+    allPassed &= TestClipKTDCSidecarCacheAndParity();
 
     if (!allPassed) {
         std::cerr << "KiteM29CAnimationModularityAndIKTests: FAILED\n";
