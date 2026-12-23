@@ -349,16 +349,19 @@ void LyraControlScript::RegisterPoseMenuActions() {
     RegisterUIAction("overlay.unarmed", [this]() {
         SetWeaponStance(WeaponStance::Unarmed, true);
         m_PendingOverlay = WeaponStance::Unarmed;
+        CloseOverlayMenu(false);
         SyncPoseMenuUI();
     });
     RegisterUIAction("overlay.pistol", [this]() {
         SetWeaponStance(WeaponStance::Pistol, true);
         m_PendingOverlay = WeaponStance::Pistol;
+        CloseOverlayMenu(false);
         SyncPoseMenuUI();
     });
     RegisterUIAction("overlay.rifle", [this]() {
         SetWeaponStance(WeaponStance::Rifle, true);
         m_PendingOverlay = WeaponStance::Rifle;
+        CloseOverlayMenu(false);
         SyncPoseMenuUI();
     });
 }

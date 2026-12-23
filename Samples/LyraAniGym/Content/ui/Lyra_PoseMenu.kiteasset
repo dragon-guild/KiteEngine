@@ -14,8 +14,8 @@ Canvas {
         pivot: [0, 1]
         anchoredPosition: [24, -24]
         sizeDelta: [152, 32]
-        color: "#0E1015A8"
-        borderColor: "#FFFFFF14"
+        color: "#0B0D124D"
+        borderColor: "#FFFFFF12"
         borderWidth: 1
         cornerRadius: 4
         raycastTarget: false
@@ -27,7 +27,7 @@ Canvas {
             anchoredPosition: [0, 0]
             text: "{overlayLabel ?? Unarmed}  [B]"
             fontSize: 13
-            color: "#E4E8F0E6"
+            color: "#E8ECF2D9"
             autoSize: true
             raycastTarget: false
         }
@@ -41,7 +41,7 @@ Canvas {
         pivot: [0, 0.5]
         anchoredPosition: [140, 0]
         sizeDelta: [188, 148]
-        color: "#0E1015C4"
+        color: "#0B0D1254"
         borderColor: "#FFFFFF18"
         borderWidth: 1
         cornerRadius: 6
@@ -60,9 +60,9 @@ Canvas {
             Button {
                 id: "btn_pose_unarmed"
                 sizeDelta: [172, 40]
-                normalColor: "{selUnarmed ? #F2F4F8F2 : #1A1D2499}"
-                hoverColor: "#FFFFFF38"
-                pressedColor: "#F2F4F8FF"
+                normalColor: "{selUnarmed ? #FFFFFFA6 : #12151C40}"
+                hoverColor: "#FFFFFF2E"
+                pressedColor: "#FFFFFFC0"
                 cornerRadius: 4
                 borderWidth: 0
                 onClick: "overlay.unarmed"
@@ -76,7 +76,7 @@ Canvas {
                     anchoredPosition: [0, 0]
                     text: "Unarmed"
                     fontSize: 15
-                    color: "{selUnarmed ? #101216FF : #D8DEE8FF}"
+                    color: "{selUnarmed ? #101216FF : #EEF2F7E6}"
                     autoSize: true
                     raycastTarget: false
                 }
@@ -85,9 +85,9 @@ Canvas {
             Button {
                 id: "btn_pose_pistol"
                 sizeDelta: [172, 40]
-                normalColor: "{selPistol ? #F2F4F8F2 : #1A1D2499}"
-                hoverColor: "#FFFFFF38"
-                pressedColor: "#F2F4F8FF"
+                normalColor: "{selPistol ? #FFFFFFA6 : #12151C40}"
+                hoverColor: "#FFFFFF2E"
+                pressedColor: "#FFFFFFC0"
                 cornerRadius: 4
                 borderWidth: 0
                 onClick: "overlay.pistol"
@@ -101,7 +101,7 @@ Canvas {
                     anchoredPosition: [0, 0]
                     text: "Pistol"
                     fontSize: 15
-                    color: "{selPistol ? #101216FF : #D8DEE8FF}"
+                    color: "{selPistol ? #101216FF : #EEF2F7E6}"
                     autoSize: true
                     raycastTarget: false
                 }
@@ -110,9 +110,9 @@ Canvas {
             Button {
                 id: "btn_pose_rifle"
                 sizeDelta: [172, 40]
-                normalColor: "{selRifle ? #F2F4F8F2 : #1A1D2499}"
-                hoverColor: "#FFFFFF38"
-                pressedColor: "#F2F4F8FF"
+                normalColor: "{selRifle ? #FFFFFFA6 : #12151C40}"
+                hoverColor: "#FFFFFF2E"
+                pressedColor: "#FFFFFFC0"
                 cornerRadius: 4
                 borderWidth: 0
                 onClick: "overlay.rifle"
@@ -126,7 +126,7 @@ Canvas {
                     anchoredPosition: [0, 0]
                     text: "Rifle"
                     fontSize: 15
-                    color: "{selRifle ? #101216FF : #D8DEE8FF}"
+                    color: "{selRifle ? #101216FF : #EEF2F7E6}"
                     autoSize: true
                     raycastTarget: false
                 }
