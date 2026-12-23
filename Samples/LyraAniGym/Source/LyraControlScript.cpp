@@ -122,6 +122,27 @@ void LyraControlScript::OnCreate() {
     KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, 1 Unarmed, 2 Pistol, F/LMB fire, R reload, V melee, G ADS, H hitreact, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), F4 AimOffset(ON), P showcase, O/-/=/0 speed");
 }
 
+namespace {
+
+    struct CachedLyraWeaponAssets {
+        std::filesystem::path ContentDir;
+        std::string RigSignature;
+        std::filesystem::file_time_type PistolControllerMtime{};
+        std::shared_ptr<const Kite::CompiledControllerProgram> PistolLayerProgram;
+        std::shared_ptr<const Kite::CompiledMontage> MtgPistolFire;
+        std::shared_ptr<const Kite::CompiledMontage> MtgPistolReload;
+        std::shared_ptr<const Kite::CompiledMontage> MtgPistolEquip;
+        std::shared_ptr<const Kite::CompiledMontage> MtgPistolMelee;
+        std::shared_ptr<const Kite::CompiledMontage> MtgHitReact;
+    };
+
+    CachedLyraWeaponAssets& GetWeaponAssetCache() {
+        static CachedLyraWeaponAssets s_Cache;
+        return s_Cache;
+    }
+
+} // namespace
+
 void LyraControlScript::EnsureWeaponAssetsLoaded() {
     if (m_WeaponAssetsLoaded) {
         return;
@@ -147,6 +168,25 @@ void LyraControlScript::EnsureWeaponAssetsLoaded() {
     }
 
     const std::filesystem::path pistolCtrlPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Pistol_Layer.kiteasset";
+    const std::string rigSig = Kite::SkeletonDefinition::ComputeSignature(skel->GetBones());
+    std::error_code mtimeEc;
+    const auto ctrlMtime = std::filesystem::last_write_time(pistolCtrlPath, mtimeEc);
+
+    auto& cache = GetWeaponAssetCache();
+    if (!mtimeEc && cache.PistolLayerProgram &&
+        cache.ContentDir == contentDir &&
+        cache.RigSignature == rigSig &&
+        cache.PistolControllerMtime == ctrlMtime) {
+        m_PistolLayerProgram = cache.PistolLayerProgram;
+        m_MtgPistolFire = cache.MtgPistolFire;
+        m_MtgPistolReload = cache.MtgPistolReload;
+        m_MtgPistolEquip = cache.MtgPistolEquip;
+        m_MtgPistolMelee = cache.MtgPistolMelee;
+        m_MtgHitReact = cache.MtgHitReact;
+        m_WeaponAssetsLoaded = true;
+        return;
+    }
+
     Kite::AnimatorControllerDefinition pistolDef;
     std::string err;
     if (Kite::AnimationAssetCodec::LoadAnimatorController(pistolCtrlPath.string(), pistolDef, &err)) {
@@ -187,6 +227,19 @@ void LyraControlScript::EnsureWeaponAssetsLoaded() {
     m_MtgPistolEquip = loadMontage("characters/Lyra_Manny/montages/MTG_Pistol_Equip.kiteasset");
     m_MtgPistolMelee = loadMontage("characters/Lyra_Manny/montages/MTG_Pistol_Melee.kiteasset");
     m_MtgHitReact = loadMontage("characters/Lyra_Manny/montages/MTG_HitReact_Front.kiteasset");
+
+    if (m_PistolLayerProgram) {
+        cache.ContentDir = contentDir;
+        cache.RigSignature = rigSig;
+        cache.PistolControllerMtime = mtimeEc ? std::filesystem::file_time_type{} : ctrlMtime;
+        cache.PistolLayerProgram = m_PistolLayerProgram;
+        cache.MtgPistolFire = m_MtgPistolFire;
+        cache.MtgPistolReload = m_MtgPistolReload;
+        cache.MtgPistolEquip = m_MtgPistolEquip;
+        cache.MtgPistolMelee = m_MtgPistolMelee;
+        cache.MtgHitReact = m_MtgHitReact;
+    }
+
     m_WeaponAssetsLoaded = true;
     KITE_INFO("LyraControlScript: Loaded Pistol linked layer ({}) & combat montages", m_PistolLayerProgram ? "OK" : "MISSING");
 }
