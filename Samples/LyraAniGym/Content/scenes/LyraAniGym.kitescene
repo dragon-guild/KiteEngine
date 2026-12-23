@@ -748,3 +748,27 @@ Entities:
       AtmosphereThickness: 1.000000
       Exposure: 1.000000
       SunIntensity: 1.000000
+  - Entity: 7100000000000000062
+    TagComponent:
+      Tag: PoseMenuHUD
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    UICanvasComponent:
+      AssetHandle: 7100000000004000001
+      AssetPath: ui/Lyra_PoseMenu.kiteasset
+      DataSourceEntityID: 7100000000000000003
+      SortOrder: 10
+      Visible: true

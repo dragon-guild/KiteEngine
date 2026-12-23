@@ -83,6 +83,11 @@ void LyraControlScript::OnCreate() {
     m_IsADS = false;
     m_ActiveUpperMontage = 0;
 
+    m_OverlayMenuOpen = false;
+    m_OverlayMenuHoldMode = false;
+    m_RestoreCursorLockOnMenuClose = false;
+    m_PendingOverlay = WeaponStance::Unarmed;
+
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
         ccc.WalkSpeed = WalkSpeed;
@@ -119,7 +124,309 @@ void LyraControlScript::OnCreate() {
     }
 
     EnsureWeaponAssetsLoaded();
-    KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, 1 Unarmed, 2 Pistol, 3 Rifle, F/LMB fire, R reload, V melee, X grenade, G ADS, H hitreact, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), F4 AimOffset(ON), P showcase, O/-/=/0 speed");
+    RegisterPoseMenuActions();
+    SyncPoseMenuUI("Idle", 0.0f, true, m_IsCrouching);
+    KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, Hold B / M overlay menu (+Scroll), 1 Unarmed, 2 Pistol, 3 Rifle, F/LMB fire, R reload, V melee, X grenade, G ADS, H hitreact, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), F4 AimOffset(ON), P showcase, O/-/=/0 speed");
+}
+
+void LyraControlScript::OnDestroy() {
+    UnregisterUIActions();
+}
+
+void LyraControlScript::SetWeaponStance(WeaponStance stance, bool playEquipMontage) {
+    EnsureWeaponAssetsLoaded();
+    if (m_WeaponStance == stance) {
+        return;
+    }
+
+    auto resetTurnOnStanceSwitch = [&]() {
+        m_TurnActive = false;
+        m_TurnStateEntered = false;
+        m_TurnInPlaceDir = 0;
+        m_TurnPulseTimer = 0.0f;
+        m_TurnInPlaceTimer = 0.0f;
+    };
+
+    if (stance == WeaponStance::Unarmed) {
+        UnlinkAnimLayer("WeaponLocomotion", 0.20f);
+        m_WeaponStance = WeaponStance::Unarmed;
+        m_IsADS = false;
+        resetTurnOnStanceSwitch();
+        KITE_INFO("LyraControlScript: Stance = Unarmed");
+        return;
+    }
+
+    if (stance == WeaponStance::Pistol) {
+        if (!m_PistolLayerProgram) {
+            return;
+        }
+        std::string linkDiag;
+        if (LinkAnimLayer("WeaponLocomotion", m_PistolLayerProgram, 0.18f, &linkDiag)) {
+            m_WeaponStance = WeaponStance::Pistol;
+            resetTurnOnStanceSwitch();
+            if (playEquipMontage && m_MtgPistolEquip) {
+                m_ActiveUpperMontage = MontagePlay(m_MtgPistolEquip);
+            }
+            KITE_INFO("LyraControlScript: Stance = Pistol (linked WeaponLocomotion)");
+        } else {
+            KITE_WARN("LyraControlScript: Failed linking Pistol layer: {}", linkDiag);
+        }
+        return;
+    }
+
+    if (stance == WeaponStance::Rifle) {
+        if (!m_RifleLayerProgram) {
+            return;
+        }
+        std::string linkDiag;
+        if (LinkAnimLayer("WeaponLocomotion", m_RifleLayerProgram, 0.18f, &linkDiag)) {
+            m_WeaponStance = WeaponStance::Rifle;
+            resetTurnOnStanceSwitch();
+            if (playEquipMontage && m_MtgRifleEquip) {
+                m_ActiveUpperMontage = MontagePlay(m_MtgRifleEquip);
+            }
+            KITE_INFO("LyraControlScript: Stance = Rifle (linked WeaponLocomotion)");
+        } else {
+            KITE_WARN("LyraControlScript: Failed linking Rifle layer: {}", linkDiag);
+        }
+    }
+}
+
+void LyraControlScript::OpenOverlayMenu(bool holdMode) {
+    if (m_OverlayMenuOpen) {
+        return;
+    }
+    m_OverlayMenuOpen = true;
+    m_OverlayMenuHoldMode = holdMode;
+    m_PendingOverlay = m_WeaponStance;
+    m_RestoreCursorLockOnMenuClose = (Kite::Input::GetCursorMode() == Kite::CursorMode::Locked);
+    if (m_RestoreCursorLockOnMenuClose) {
+        Kite::Input::SetCursorMode(Kite::CursorMode::Normal);
+        Kite::Input::ResetMouseDeltaSuppression();
+    }
+    Kite::Input::SetMouseScrollY(0.0f);
+    KITE_INFO("LyraControlScript: Overlay Menu opened ({})", holdMode ? "Hold B" : "Pinned M");
+}
+
+void LyraControlScript::CloseOverlayMenu(bool commitPendingOverlay) {
+    if (!m_OverlayMenuOpen) {
+        return;
+    }
+    const bool wasHoldMode = m_OverlayMenuHoldMode;
+    const WeaponStance targetOverlay = m_PendingOverlay;
+    m_OverlayMenuOpen = false;
+    m_OverlayMenuHoldMode = false;
+
+    if (commitPendingOverlay && wasHoldMode && targetOverlay != m_WeaponStance) {
+        SetWeaponStance(targetOverlay, true);
+    }
+
+    if (m_RestoreCursorLockOnMenuClose) {
+        m_RestoreCursorLockOnMenuClose = false;
+        Kite::Input::SetCursorMode(Kite::CursorMode::Locked);
+        Kite::Input::ResetMouseDeltaSuppression();
+    }
+    Kite::Input::SetMouseScrollY(0.0f);
+    KITE_INFO("LyraControlScript: Overlay Menu closed");
+}
+
+void LyraControlScript::CyclePendingOverlay(int delta) {
+    const int count = 3;
+    const int cur = static_cast<int>(m_PendingOverlay);
+    const int next = ((cur + delta) % count + count) % count;
+    m_PendingOverlay = static_cast<WeaponStance>(next);
+    if (!m_OverlayMenuHoldMode) {
+        SetWeaponStance(m_PendingOverlay, true);
+    }
+}
+
+void LyraControlScript::TriggerFire(bool autoEquipIfUnarmed) {
+    EnsureWeaponAssetsLoaded();
+    if (autoEquipIfUnarmed && m_WeaponStance == WeaponStance::Unarmed && m_PistolLayerProgram) {
+        SetWeaponStance(WeaponStance::Pistol, false);
+        m_PendingOverlay = m_WeaponStance;
+    }
+    const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleFire
+                    : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolFire
+                    : std::shared_ptr<const Kite::CompiledMontage>{};
+    if (mtg) {
+        m_ActiveUpperMontage = MontagePlay(mtg);
+    }
+}
+
+void LyraControlScript::TriggerReload(bool autoEquipIfUnarmed) {
+    EnsureWeaponAssetsLoaded();
+    if (autoEquipIfUnarmed && m_WeaponStance == WeaponStance::Unarmed && m_PistolLayerProgram) {
+        SetWeaponStance(WeaponStance::Pistol, false);
+        m_PendingOverlay = m_WeaponStance;
+    }
+    const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleReload
+                    : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolReload
+                    : std::shared_ptr<const Kite::CompiledMontage>{};
+    if (mtg) {
+        m_ActiveUpperMontage = MontagePlay(mtg);
+    }
+}
+
+void LyraControlScript::TriggerMelee(bool autoEquipIfUnarmed) {
+    EnsureWeaponAssetsLoaded();
+    if (autoEquipIfUnarmed && m_WeaponStance == WeaponStance::Unarmed && m_PistolLayerProgram) {
+        SetWeaponStance(WeaponStance::Pistol, false);
+        m_PendingOverlay = m_WeaponStance;
+    }
+    const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleMelee
+                    : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolMelee
+                    : std::shared_ptr<const Kite::CompiledMontage>{};
+    if (mtg) {
+        m_ActiveUpperMontage = MontagePlay(mtg);
+    }
+}
+
+void LyraControlScript::TriggerGrenade(bool autoEquipRifle) {
+    EnsureWeaponAssetsLoaded();
+    if (autoEquipRifle && m_WeaponStance != WeaponStance::Rifle && m_RifleLayerProgram) {
+        SetWeaponStance(WeaponStance::Rifle, false);
+        m_PendingOverlay = m_WeaponStance;
+    }
+    if (m_WeaponStance == WeaponStance::Rifle && m_MtgRifleGrenadeToss) {
+        m_ActiveUpperMontage = MontagePlay(m_MtgRifleGrenadeToss);
+    }
+}
+
+void LyraControlScript::TriggerHitReact() {
+    EnsureWeaponAssetsLoaded();
+    if (m_MtgHitReact) {
+        m_ActiveUpperMontage = MontagePlay(m_MtgHitReact);
+    }
+}
+
+void LyraControlScript::ToggleCrouch() {
+    m_IsCrouching = !m_IsCrouching;
+    KITE_INFO("LyraControlScript: Crouch = {}", m_IsCrouching ? "ON" : "OFF");
+}
+
+void LyraControlScript::ToggleADS() {
+    if (m_WeaponStance == WeaponStance::Unarmed) {
+        return;
+    }
+    m_IsADS = !m_IsADS;
+    KITE_INFO("LyraControlScript: ADS = {}", m_IsADS ? "ON" : "OFF");
+}
+
+void LyraControlScript::ToggleStrafe() {
+    StrafeMode = !StrafeMode;
+    KITE_INFO("LyraControlScript: StrafeMode = {}", StrafeMode ? "ON (Lyra TPS)" : "OFF (Orient-to-Move)");
+}
+
+void LyraControlScript::ToggleShowcase() {
+    AutoShowcase = !AutoShowcase;
+    m_ShowcaseTime = 0.0f;
+    KITE_INFO("LyraControlScript: AutoShowcase = {}", AutoShowcase ? "ON" : "OFF");
+}
+
+void LyraControlScript::ToggleFootIK() {
+    if (HasComponent<Kite::FootIKComponent>()) {
+        m_FootIKUserEnabled = !m_FootIKUserEnabled;
+        KITE_INFO("LyraControlScript: FootIK = {}", m_FootIKUserEnabled ? "ON" : "OFF");
+    }
+}
+
+void LyraControlScript::ToggleAimOffset() {
+    m_AimOffsetUserEnabled = !m_AimOffsetUserEnabled;
+    KITE_INFO("LyraControlScript: AimOffset = {}", m_AimOffsetUserEnabled ? "ON" : "OFF");
+}
+
+void LyraControlScript::ToggleLookAtIK() {
+    if (HasComponent<Kite::LookAtIKComponent>()) {
+        auto& lk = GetComponent<Kite::LookAtIKComponent>();
+        lk.Enabled = !lk.Enabled;
+        KITE_INFO("LyraControlScript: LookAtIK = {}", lk.Enabled ? "ON" : "OFF");
+    }
+}
+
+void LyraControlScript::RegisterPoseMenuActions() {
+    UnregisterUIActions();
+    auto syncNow = [this]() {
+        float horizSpeed = 0.0f;
+        bool isGrounded = true;
+        if (HasComponent<Kite::CharacterControllerComponent>()) {
+            const auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+            horizSpeed = std::hypot(ccc.Velocity.x, ccc.Velocity.z);
+            isGrounded = ccc.IsGrounded;
+        }
+        SyncPoseMenuUI(GetActiveLocomotionStateName(), horizSpeed, isGrounded, m_IsCrouching);
+    };
+
+    RegisterUIAction("menu.close", [this, syncNow]() { CloseOverlayMenu(false); syncNow(); });
+    RegisterUIAction("overlay.unarmed", [this, syncNow]() {
+        SetWeaponStance(WeaponStance::Unarmed, true);
+        m_PendingOverlay = WeaponStance::Unarmed;
+        syncNow();
+    });
+    RegisterUIAction("overlay.pistol", [this, syncNow]() {
+        SetWeaponStance(WeaponStance::Pistol, true);
+        m_PendingOverlay = WeaponStance::Pistol;
+        syncNow();
+    });
+    RegisterUIAction("overlay.rifle", [this, syncNow]() {
+        SetWeaponStance(WeaponStance::Rifle, true);
+        m_PendingOverlay = WeaponStance::Rifle;
+        syncNow();
+    });
+    RegisterUIAction("toggle.crouch", [this, syncNow]() { ToggleCrouch(); syncNow(); });
+    RegisterUIAction("toggle.ads", [this, syncNow]() { ToggleADS(); syncNow(); });
+    RegisterUIAction("toggle.strafe", [this, syncNow]() { ToggleStrafe(); syncNow(); });
+    RegisterUIAction("toggle.showcase", [this, syncNow]() { ToggleShowcase(); syncNow(); });
+    RegisterUIAction("action.fire", [this, syncNow]() { TriggerFire(true); syncNow(); });
+    RegisterUIAction("action.reload", [this, syncNow]() { TriggerReload(true); syncNow(); });
+    RegisterUIAction("action.melee", [this, syncNow]() { TriggerMelee(true); syncNow(); });
+    RegisterUIAction("action.grenade", [this, syncNow]() { TriggerGrenade(true); syncNow(); });
+    RegisterUIAction("action.hitreact", [this, syncNow]() { TriggerHitReact(); syncNow(); });
+    RegisterUIAction("toggle.footik", [this, syncNow]() { ToggleFootIK(); syncNow(); });
+    RegisterUIAction("toggle.aimoffset", [this, syncNow]() { ToggleAimOffset(); syncNow(); });
+    RegisterUIAction("toggle.lookatik", [this, syncNow]() { ToggleLookAtIK(); syncNow(); });
+}
+
+void LyraControlScript::SyncPoseMenuUI(const std::string& activeAnimState, float horizSpeed, bool isGrounded, bool activeCrouch) {
+    const WeaponStance highlight = m_OverlayMenuHoldMode ? m_PendingOverlay : m_WeaponStance;
+    const char* overlayLabel = (m_WeaponStance == WeaponStance::Rifle) ? "RIFLE"
+                             : (m_WeaponStance == WeaponStance::Pistol) ? "PISTOL"
+                             : "UNARMED";
+    const char* gaitLabel = !isGrounded ? "In Air"
+                          : (horizSpeed > 4.2f) ? "Jogging"
+                          : (horizSpeed > 0.25f) ? "Walking"
+                          : "Idle";
+    const char* hintLabel = m_OverlayMenuOpen
+                          ? (m_OverlayMenuHoldMode ? "Release [B] to Apply  |  Scroll Wheel"
+                                                   : "Pinned  |  [M] Close  |  Scroll Wheel")
+                          : "Hold [B] or [M] Overlay Menu";
+    const char* subtitleLabel = m_OverlayMenuHoldMode
+                              ? "Scroll Wheel or Click | Release [B]"
+                              : "Click or Scroll to Switch | [M] Close";
+    const bool lookAtEnabled = HasComponent<Kite::LookAtIKComponent>() &&
+                               GetComponent<Kite::LookAtIKComponent>().Enabled;
+
+    SetUI("overlayMenuOpen", m_OverlayMenuOpen);
+    SetUI("overlayMenuSubtitle", std::string(subtitleLabel));
+    SetUI("overlayLabel", std::string(overlayLabel));
+    SetUI("stanceText", std::string(activeCrouch ? "Crouching" : "Standing"));
+    SetUI("gaitText", std::string(gaitLabel));
+    SetUI("rotationText", std::string(StrafeMode ? "Looking Dir" : "Velocity Dir"));
+    SetUI("animState", activeAnimState.empty() ? std::string("Idle") : activeAnimState);
+    SetUI("menuHintText", std::string(hintLabel));
+    SetUI("isUnarmed", m_WeaponStance == WeaponStance::Unarmed);
+    SetUI("isPistol", m_WeaponStance == WeaponStance::Pistol);
+    SetUI("isRifle", m_WeaponStance == WeaponStance::Rifle);
+    SetUI("selUnarmed", highlight == WeaponStance::Unarmed);
+    SetUI("selPistol", highlight == WeaponStance::Pistol);
+    SetUI("selRifle", highlight == WeaponStance::Rifle);
+    SetUI("isCrouch", activeCrouch);
+    SetUI("isADS", (m_WeaponStance != WeaponStance::Unarmed) && m_IsADS);
+    SetUI("isStrafe", StrafeMode);
+    SetUI("isShowcase", AutoShowcase);
+    SetUI("isFootIK", m_FootIKUserEnabled);
+    SetUI("isAimOffset", m_AimOffsetUserEnabled);
+    SetUI("isLookAtIK", lookAtEnabled);
 }
 
 namespace {
@@ -426,23 +733,40 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
 
     const bool gameplayBlocked = Kite::Input::IsGameplayInputBlocked();
 
+    // ALS-style Overlay Menu controls (Hold B or Toggle M + Mouse Wheel cycle).
+    // Handled regardless of gameplayBlocked so releasing B or pressing M still closes the menu while hovering UI.
+    if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::M)) {
+        if (!m_OverlayMenuOpen && !gameplayBlocked) {
+            OpenOverlayMenu(false);
+        } else if (m_OverlayMenuOpen) {
+            CloseOverlayMenu(false);
+        }
+    }
+    if (!m_OverlayMenuOpen && !gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::B)) {
+        OpenOverlayMenu(true);
+    } else if (m_OverlayMenuOpen && m_OverlayMenuHoldMode && !Kite::Input::IsKeyPressed(Kite::KeyCode::B)) {
+        CloseOverlayMenu(true);
+    }
+    if (m_OverlayMenuOpen) {
+        const float wheelY = Kite::Input::GetMouseScrollY();
+        if (std::abs(wheelY) > 0.05f) {
+            Kite::Input::SetMouseScrollY(0.0f);
+            CyclePendingOverlay(wheelY > 0.0f ? -1 : 1);
+        }
+    }
+
     // Mode & feature toggles
     if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::P)) {
-        AutoShowcase = !AutoShowcase;
-        m_ShowcaseTime = 0.0f;
-        KITE_INFO("LyraControlScript: AutoShowcase = {}", AutoShowcase ? "ON" : "OFF");
+        ToggleShowcase();
     }
     if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::Tab)) {
-        StrafeMode = !StrafeMode;
-        KITE_INFO("LyraControlScript: StrafeMode = {}", StrafeMode ? "ON (Lyra TPS)" : "OFF (Orient-to-Move)");
+        ToggleStrafe();
     }
     if (!gameplayBlocked && (Kite::Input::IsKeyJustPressed(Kite::KeyCode::C) || Kite::Input::IsKeyJustPressed(Kite::KeyCode::LeftControl))) {
-        m_IsCrouching = !m_IsCrouching;
-        KITE_INFO("LyraControlScript: Crouch = {}", m_IsCrouching ? "ON" : "OFF");
+        ToggleCrouch();
     }
     if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::F1) && HasComponent<Kite::FootIKComponent>()) {
-        m_FootIKUserEnabled = !m_FootIKUserEnabled;
-        KITE_INFO("LyraControlScript: FootIK = {}", m_FootIKUserEnabled ? "ON" : "OFF");
+        ToggleFootIK();
     }
     if (HasComponent<Kite::FootIKComponent>()) {
         GetComponent<Kite::FootIKComponent>().Enabled = m_FootIKUserEnabled && ccc.IsGrounded;
@@ -453,88 +777,46 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         KITE_INFO("LyraControlScript: LocomotionWarping = {}", lw.Enabled ? "ON" : "OFF");
     }
     if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::F3) && HasComponent<Kite::LookAtIKComponent>()) {
-        auto& lk = GetComponent<Kite::LookAtIKComponent>();
-        lk.Enabled = !lk.Enabled;
-        KITE_INFO("LyraControlScript: LookAtIK = {}", lk.Enabled ? "ON" : "OFF");
+        ToggleLookAtIK();
     }
     if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::F4)) {
-        m_AimOffsetUserEnabled = !m_AimOffsetUserEnabled;
-        KITE_INFO("LyraControlScript: AimOffset = {}", m_AimOffsetUserEnabled ? "ON" : "OFF");
+        ToggleAimOffset();
     }
 
     EnsureWeaponAssetsLoaded();
     if (!gameplayBlocked) {
-        auto resetTurnOnStanceSwitch = [&]() {
-            m_TurnActive = false;
-            m_TurnStateEntered = false;
-            m_TurnInPlaceDir = 0;
-            m_TurnPulseTimer = 0.0f;
-            m_TurnInPlaceTimer = 0.0f;
-        };
-
-        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D1) && m_WeaponStance != WeaponStance::Unarmed) {
-            UnlinkAnimLayer("WeaponLocomotion", 0.20f);
-            m_WeaponStance = WeaponStance::Unarmed;
-            m_IsADS = false;
-            resetTurnOnStanceSwitch();
-            KITE_INFO("LyraControlScript: Stance = Unarmed");
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D1)) {
+            SetWeaponStance(WeaponStance::Unarmed, true);
+            m_PendingOverlay = m_WeaponStance;
         }
-        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D2) && m_WeaponStance != WeaponStance::Pistol && m_PistolLayerProgram) {
-            std::string linkDiag;
-            if (LinkAnimLayer("WeaponLocomotion", m_PistolLayerProgram, 0.18f, &linkDiag)) {
-                m_WeaponStance = WeaponStance::Pistol;
-                resetTurnOnStanceSwitch();
-                if (m_MtgPistolEquip) {
-                    m_ActiveUpperMontage = MontagePlay(m_MtgPistolEquip);
-                }
-                KITE_INFO("LyraControlScript: Stance = Pistol (linked WeaponLocomotion)");
-            } else {
-                KITE_WARN("LyraControlScript: Failed linking Pistol layer: {}", linkDiag);
-            }
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D2)) {
+            SetWeaponStance(WeaponStance::Pistol, true);
+            m_PendingOverlay = m_WeaponStance;
         }
-        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D3) && m_WeaponStance != WeaponStance::Rifle && m_RifleLayerProgram) {
-            std::string linkDiag;
-            if (LinkAnimLayer("WeaponLocomotion", m_RifleLayerProgram, 0.18f, &linkDiag)) {
-                m_WeaponStance = WeaponStance::Rifle;
-                resetTurnOnStanceSwitch();
-                if (m_MtgRifleEquip) {
-                    m_ActiveUpperMontage = MontagePlay(m_MtgRifleEquip);
-                }
-                KITE_INFO("LyraControlScript: Stance = Rifle (linked WeaponLocomotion)");
-            } else {
-                KITE_WARN("LyraControlScript: Failed linking Rifle layer: {}", linkDiag);
-            }
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D3)) {
+            SetWeaponStance(WeaponStance::Rifle, true);
+            m_PendingOverlay = m_WeaponStance;
         }
         if (m_WeaponStance != WeaponStance::Unarmed && Kite::Input::IsKeyJustPressed(Kite::KeyCode::G)) {
-            m_IsADS = !m_IsADS;
-            KITE_INFO("LyraControlScript: ADS = {}", m_IsADS ? "ON" : "OFF");
+            ToggleADS();
         }
         const bool firePressed = Kite::Input::IsKeyJustPressed(Kite::KeyCode::F) ||
             ((Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) &&
              Kite::Input::IsMouseButtonJustPressed(Kite::MouseCode::ButtonLeft));
         if (firePressed) {
-            const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleFire
-                            : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolFire
-                            : std::shared_ptr<const Kite::CompiledMontage>{};
-            if (mtg) m_ActiveUpperMontage = MontagePlay(mtg);
+            TriggerFire(false);
         }
         if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::R)) {
-            const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleReload
-                            : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolReload
-                            : std::shared_ptr<const Kite::CompiledMontage>{};
-            if (mtg) m_ActiveUpperMontage = MontagePlay(mtg);
+            TriggerReload(false);
         }
         if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::V)) {
-            const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleMelee
-                            : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolMelee
-                            : std::shared_ptr<const Kite::CompiledMontage>{};
-            if (mtg) m_ActiveUpperMontage = MontagePlay(mtg);
+            TriggerMelee(false);
         }
-        if (m_WeaponStance == WeaponStance::Rifle && Kite::Input::IsKeyJustPressed(Kite::KeyCode::X) && m_MtgRifleGrenadeToss) {
-            m_ActiveUpperMontage = MontagePlay(m_MtgRifleGrenadeToss);
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::X)) {
+            TriggerGrenade(false);
         }
-        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::H) && m_MtgHitReact) {
-            m_ActiveUpperMontage = MontagePlay(m_MtgHitReact);
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::H)) {
+            TriggerHitReact();
         }
     }
 
@@ -820,8 +1102,9 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     // Project movement into target character local basis (+Z forward, -X right in right-handed Y-up)
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
+        const float menuTimeScale = (m_OverlayMenuOpen && m_OverlayMenuHoldMode) ? 0.35f : 1.0f;
         anim.Playing = !m_AnimPaused;
-        anim.PlaybackSpeed = m_PlaybackSpeed;
+        anim.PlaybackSpeed = m_PlaybackSpeed * menuTimeScale;
 
         // Defer additive JumpRecovery until the base FSM exits Land into Locomotion, and only trigger
         // on real downward landings so hopping UP onto stairs/platforms stays crisp.
@@ -934,6 +1217,8 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetFloat("AimOffsetAlpha", aimOffsetAlpha);
         anim.SetBool("IsADS", (m_WeaponStance != WeaponStance::Unarmed) && m_IsADS && !m_TurnActive);
     }
+
+    SyncPoseMenuUI(activeAnimState, horizSpeed, ccc.IsGrounded, activeCrouch);
 }
 
 KITE_REGISTER_SCRIPT(LyraControlScript)

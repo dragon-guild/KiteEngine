@@ -44,16 +44,35 @@ public:
     static void RegisterFields(Kite::ScriptFieldRegistry& reg);
 
     void OnCreate() override;
+    void OnDestroy() override;
     void OnFixedUpdate(Kite::Timestep ts) override;
     void OnLateUpdate(Kite::Timestep ts) override;
 
 private:
+    enum class WeaponStance : uint8_t { Unarmed = 0, Pistol = 1, Rifle = 2 };
+
     void EnsureWeaponAssetsLoaded();
+    void RegisterPoseMenuActions();
+    void SyncPoseMenuUI(const std::string& activeAnimState, float horizSpeed, bool isGrounded, bool activeCrouch);
+    void SetWeaponStance(WeaponStance stance, bool playEquipMontage = true);
+    void OpenOverlayMenu(bool holdMode);
+    void CloseOverlayMenu(bool commitPendingOverlay);
+    void CyclePendingOverlay(int delta);
+    void TriggerFire(bool autoEquipIfUnarmed = false);
+    void TriggerReload(bool autoEquipIfUnarmed = false);
+    void TriggerMelee(bool autoEquipIfUnarmed = false);
+    void TriggerGrenade(bool autoEquipRifle = false);
+    void TriggerHitReact();
+    void ToggleCrouch();
+    void ToggleADS();
+    void ToggleStrafe();
+    void ToggleShowcase();
+    void ToggleFootIK();
+    void ToggleAimOffset();
+    void ToggleLookAtIK();
     std::string GetActiveLocomotionStateName() const;
     bool CompleteTurnSnapIfNeeded();
     void TriggerPendingJumpRecoveryIfReady();
-
-    enum class WeaponStance : uint8_t { Unarmed = 0, Pistol = 1, Rifle = 2 };
 
     std::shared_ptr<const Kite::CompiledControllerProgram> m_PistolLayerProgram;
     std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolFire;
@@ -112,4 +131,10 @@ private:
     bool m_PendingJumpRecovery = false;
     float m_AirTime = 0.0f;
     float m_PeakDownwardSpeed = 0.0f;
+
+    // ALS-style Overlay & Pose Selector UI
+    bool m_OverlayMenuOpen = false;
+    bool m_OverlayMenuHoldMode = false;
+    bool m_RestoreCursorLockOnMenuClose = false;
+    WeaponStance m_PendingOverlay = WeaponStance::Unarmed;
 };
