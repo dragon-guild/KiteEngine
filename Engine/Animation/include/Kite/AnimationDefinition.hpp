@@ -295,6 +295,9 @@ namespace Kite {
         std::string MaskId;
         std::string ClipRef;
         std::string ReferencePoseClipRef;
+        std::string BlendParameterX;
+        std::string BlendParameterY;
+        std::vector<BlendClipDefinition> BlendPoints;
         float SpeedMultiplier = 1.0f;
         bool Loop = true;
         bool EmitGameplayEvents = false;

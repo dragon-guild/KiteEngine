@@ -46,6 +46,7 @@ private:
 
     bool m_IsCrouching = false;
     bool m_FootIKUserEnabled = true;
+    bool m_AimOffsetUserEnabled = true;
     bool m_AnimPaused = false;
     float m_PlaybackSpeed = 1.0f;
     float m_ShowcaseTime = 0.0f;

@@ -1298,6 +1298,31 @@ namespace {
                     return nullptr;
                 }
             }
+            if (!layer.BlendPoints.empty()) {
+                cl.BlendParamXIndex = prog->FindParameterIndex(layer.BlendParameterX);
+                if (cl.BlendParamXIndex < 0 ||
+                    prog->Parameters[static_cast<size_t>(cl.BlendParamXIndex)].Type != AnimatorParameterType::Float) {
+                    return fail("Layer '" + layer.Name + "' BlendParameterX must reference a Float parameter");
+                }
+                cl.BlendParamYIndex = prog->FindParameterIndex(layer.BlendParameterY);
+                if (cl.BlendParamYIndex < 0 ||
+                    prog->Parameters[static_cast<size_t>(cl.BlendParamYIndex)].Type != AnimatorParameterType::Float) {
+                    return fail("Layer '" + layer.Name + "' BlendParameterY must reference a Float parameter");
+                }
+                auto b2d = std::make_shared<BlendSpace2D>(layer.Name);
+                for (const auto& pt : layer.BlendPoints) {
+                    int32_t clipIdx = -1;
+                    if (!addClipEntry(pt.ClipRef, clipIdx, ("Layer '" + layer.Name + "' 2D point").c_str()) || clipIdx < 0) {
+                        return nullptr;
+                    }
+                    std::string b2Err;
+                    if (!b2d->AddPoint(pt.Position, prog->Clips[static_cast<size_t>(clipIdx)].Clip, pt.Id, &b2Err)) {
+                        return fail("Layer '" + layer.Name + "' BlendSpace2D: " + b2Err);
+                    }
+                    cl.PointClipIndices.push_back(clipIdx);
+                }
+                cl.Blend2D = std::move(b2d);
+            }
             if (!layer.ReferencePoseClipRef.empty()) {
                 if (!addClipEntry(layer.ReferencePoseClipRef, cl.ReferencePoseClipIndex, ("Layer '" + layer.Name + "' referencePose").c_str())) {
                     return nullptr;
@@ -1370,6 +1395,13 @@ namespace {
             state.PointChannelMaps.reserve(state.PointClipIndices.size());
             for (int32_t clipIdx : state.PointClipIndices) {
                 state.PointChannelMaps.push_back(&prog->Clips[static_cast<size_t>(clipIdx)].BoneToChannel);
+            }
+        }
+        for (auto& layer : prog->Layers) {
+            layer.PointChannelMaps.clear();
+            layer.PointChannelMaps.reserve(layer.PointClipIndices.size());
+            for (int32_t clipIdx : layer.PointClipIndices) {
+                layer.PointChannelMaps.push_back(&prog->Clips[static_cast<size_t>(clipIdx)].BoneToChannel);
             }
         }
 
@@ -1461,7 +1493,7 @@ namespace {
         const size_t slotCount = prog->Layers.size() + (prog->HasImplicitActionSlot ? 1 : 0);
         for (size_t slotIdx = 0; slotIdx < slotCount; ++slotIdx) {
             const bool isCompiledLayer = (slotIdx < prog->Layers.size());
-            const bool hasCont = isCompiledLayer && (prog->Layers[slotIdx].ClipIndex >= 0);
+            const bool hasCont = isCompiledLayer && (prog->Layers[slotIdx].ClipIndex >= 0 || prog->Layers[slotIdx].Blend2D != nullptr);
             bool hasActions = false;
             for (const auto& action : prog->Actions) {
                 if (action.LayerSlot == static_cast<int32_t>(slotIdx)) {
@@ -1480,7 +1512,9 @@ namespace {
             const uint16_t vLayerPose = nextVReg++;
             if (hasCont) {
                 CompiledPoseOp sampleCont;
-                sampleCont.Kind = CompiledPoseOpKind::SampleClip;
+                sampleCont.Kind = (prog->Layers[slotIdx].Blend2D != nullptr)
+                    ? CompiledPoseOpKind::SampleBlendSpace2D
+                    : CompiledPoseOpKind::SampleClip;
                 sampleCont.DstReg = vLayerPose;
                 sampleCont.SrcRegA = kInvalidReg;
                 sampleCont.SrcRegB = kInvalidReg;

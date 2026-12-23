@@ -660,10 +660,101 @@ namespace {
                     } else if (op.Flags & PoseOpFlag_LayerContinuous) {
                         const auto& layerDef = m_Program->Layers[static_cast<size_t>(op.DataIndex)];
                         auto& rt = m_LayerStates[static_cast<size_t>(op.DataIndex)];
-                        SampleClipAndCurves(layerDef.ClipIndex, static_cast<float>(rt.ContinuousTime), layerDef.Loop,
-                                            rt.ContinuousChannelCursors.empty() ? nullptr : rt.ContinuousChannelCursors.data(),
-                                            rt.ContinuousCurveCursors.empty() ? nullptr : rt.ContinuousCurveCursors.data(),
-                                            dstPose, dstC, samplePlan);
+                        if (layerDef.Blend2D != nullptr) {
+                            const float px = GetSmoothedFloat(layerDef.BlendParamXIndex, 0.0f);
+                            const float py = GetSmoothedFloat(layerDef.BlendParamYIndex, 0.0f);
+                            std::array<BlendSampleWeight, BlendSpace2D::MaxActiveSamples> weights{};
+                            const size_t count = layerDef.Blend2D->EvaluateWeights(
+                                glm::vec2(px, py), weights.data(), BlendSpace2D::MaxActiveSamples);
+                            if (count == 0) {
+                                if (dstPose) dstPose->InitFromSkeletonBindPose(rig);
+                                if (dstC && curveCount > 0) std::fill_n(dstC, curveCount, 0.0f);
+                            } else if (count == 1) {
+                                const uint32_t pIdx = weights[0].PointIndex;
+                                const int32_t cIdx = (pIdx < layerDef.PointClipIndices.size())
+                                    ? layerDef.PointClipIndices[pIdx] : -1;
+                                SampleClipAndCurves(cIdx, static_cast<float>(rt.ContinuousTime), layerDef.Loop,
+                                                    nullptr, nullptr, dstPose, dstC, samplePlan);
+                            } else {
+                                std::array<const AnimationPose*, BlendSpace2D::MaxActiveSamples> posePtrs{};
+                                std::array<float, BlendSpace2D::MaxActiveSamples> wArr{};
+                                for (size_t i = 0; i < count; ++i) {
+                                    const uint32_t pIdx = weights[i].PointIndex;
+                                    const int32_t cIdx = (pIdx < layerDef.PointClipIndices.size())
+                                        ? layerDef.PointClipIndices[pIdx] : -1;
+                                    wArr[i] = weights[i].Weight;
+                                    float* curveBuf = (dstC && curveCount > 0) ? scratch.BlendCurves[i].data() : nullptr;
+                                    SampleClipAndCurves(cIdx, static_cast<float>(rt.ContinuousTime), layerDef.Loop,
+                                                        nullptr, nullptr, dstPose ? &scratch.BlendPoses[i] : nullptr,
+                                                        curveBuf, samplePlan);
+                                    posePtrs[i] = &scratch.BlendPoses[i];
+                                }
+                                if (dstPose) {
+                                    if (maskedLOD) {
+                                        if (dstPose->Transforms.size() != boneCount) {
+                                            dstPose->Transforms = m_Program->BindPoseTransforms;
+                                        }
+                                        double wSum = 0.0;
+                                        for (size_t i = 0; i < count; ++i) {
+                                            if (wArr[i] > 1e-6f) wSum += static_cast<double>(wArr[i]);
+                                        }
+                                        const float invSum = (wSum > 1e-8) ? static_cast<float>(1.0 / wSum) : 1.0f;
+                                        for (uint32_t idx : lodPlan->RetainedOrder) {
+                                            const size_t b = static_cast<size_t>(idx);
+                                            glm::vec3 tAcc(0.0f);
+                                            glm::vec3 sAcc(0.0f);
+                                            glm::vec4 qAcc(0.0f);
+                                            glm::quat qRef(1.0f, 0.0f, 0.0f, 0.0f);
+                                            bool hasRef = false;
+                                            for (size_t i = 0; i < count; ++i) {
+                                                const float w = wArr[i] * invSum;
+                                                if (w <= 1e-6f) continue;
+                                                const BoneTransform& bt = scratch.BlendPoses[i].Transforms[b];
+                                                tAcc += bt.Translation * w;
+                                                sAcc += bt.Scale * w;
+                                                glm::quat q = glm::normalize(bt.Rotation);
+                                                if (!hasRef) {
+                                                    qRef = q;
+                                                    hasRef = true;
+                                                } else if (glm::dot(q, qRef) < 0.0f) {
+                                                    q = -q;
+                                                }
+                                                qAcc += glm::vec4(q.x, q.y, q.z, q.w) * w;
+                                            }
+                                            glm::quat qFinal(qAcc.w, qAcc.x, qAcc.y, qAcc.z);
+                                            const float len2 = glm::dot(qFinal, qFinal);
+                                            dstPose->Transforms[b] = BoneTransform(tAcc, len2 > 1e-8f ? glm::normalize(qFinal) : qRef, sAcc);
+                                        }
+                                        dstPose->BindSkeleton(rig);
+                                    } else {
+                                        if (!BlendSpace2D::BlendPosesWeighted(posePtrs.data(), wArr.data(), count, *dstPose)) {
+                                            dstPose->InitFromSkeletonBindPose(rig);
+                                        }
+                                    }
+                                }
+                                if (dstC && curveCount > 0) {
+                                    std::fill_n(dstC, curveCount, 0.0f);
+                                    double wSum = 0.0;
+                                    for (size_t i = 0; i < count; ++i) {
+                                        if (wArr[i] > 1e-6f) wSum += static_cast<double>(wArr[i]);
+                                    }
+                                    const float invSum = (wSum > 1e-8) ? static_cast<float>(1.0 / wSum) : 1.0f;
+                                    for (size_t i = 0; i < count; ++i) {
+                                        const float w = wArr[i] * invSum;
+                                        if (w <= 1e-6f) continue;
+                                        const float* srcC = scratch.BlendCurves[i].data();
+                                        for (size_t c = 0; c < curveCount; ++c) {
+                                            dstC[c] += srcC[c] * w;
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            SampleClipAndCurves(layerDef.ClipIndex, static_cast<float>(rt.ContinuousTime), layerDef.Loop,
+                                                rt.ContinuousChannelCursors.empty() ? nullptr : rt.ContinuousChannelCursors.data(),
+                                                rt.ContinuousCurveCursors.empty() ? nullptr : rt.ContinuousCurveCursors.data(),
+                                                dstPose, dstC, samplePlan);
+                        }
                     } else if (op.Flags & PoseOpFlag_LayerAction) {
                         auto& rt = m_LayerStates[static_cast<size_t>(op.DataIndex)];
                         const auto& actionDef = m_Program->Actions[static_cast<size_t>(rt.Action.ActionIndex)];
@@ -1136,6 +1227,10 @@ namespace {
                                               runtimeSlot.ContinuousEmitZeroPending, runtimeSlot.ContinuousPlaybackId,
                                               static_cast<uint32_t>(slotIdx + 1), 0.0f, false);
                     }
+                    runtimeSlot.ContinuousEmitZeroPending = false;
+                    runtimeSlot.ContinuousTime += adv;
+                } else if (layerDef.Blend2D != nullptr) {
+                    const double adv = static_cast<double>(fixedDt) * static_cast<double>(layerDef.SpeedMultiplier);
                     runtimeSlot.ContinuousEmitZeroPending = false;
                     runtimeSlot.ContinuousTime += adv;
                 }

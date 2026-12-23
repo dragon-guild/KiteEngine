@@ -121,6 +121,30 @@ AnimatorController {
         default: 1
     }
 
+    Parameter {
+        id: "param-lyra-aim-yaw"
+        name: "AimYaw"
+        type: "Float"
+        default: 0
+        dampingSeconds: 0.06
+    }
+
+    Parameter {
+        id: "param-lyra-aim-pitch"
+        name: "AimPitch"
+        type: "Float"
+        default: 0
+        dampingSeconds: 0.06
+    }
+
+    Parameter {
+        id: "param-lyra-aim-offset-alpha"
+        name: "AimOffsetAlpha"
+        type: "Float"
+        default: 1
+        dampingSeconds: 0.1
+    }
+
     SubStateMachine {
         id: "sub-lyra-locomotion"
         name: "Locomotion"
@@ -2183,6 +2207,411 @@ AnimatorController {
         MaskBone {
             bone: "root"
             weight: 0
+        }
+    }
+
+    AvatarMask {
+        id: "mask-lyra-upper-body"
+        name: "UpperBody"
+        defaultIncluded: true
+
+        MaskBone {
+            bone: "FBX_Node_0"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "SKM_Manny"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "root"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "pelvis"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "foot_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ball_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ankle_fwd_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ankle_bck_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_twist_02_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_twistCor_02_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_twist_01_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_correctiveRoot_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_kneeBack_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_knee_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_twist_01_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_twistCor_01_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_twist_02_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_twistCor_02_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_correctiveRoot_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_fwd_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_bck_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_out_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_in_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_bck_lwr_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_fwd_lwr_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "foot_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ball_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ankle_bck_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ankle_fwd_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_twist_02_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_twistCor_02_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_twist_01_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_correctiveRoot_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_kneeBack_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "calf_knee_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_twist_01_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_twistCor_01_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_twist_02_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_twistCor_02_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_correctiveRoot_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_bck_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_fwd_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_out_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_bck_lwr_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_in_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "thigh_fwd_lwr_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ik_foot_root"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ik_foot_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ik_foot_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ik_hand_root"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ik_hand_gun"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ik_hand_l"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "ik_hand_r"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "interaction"
+            weight: 0
+        }
+
+        MaskBone {
+            bone: "center_of_mass"
+            weight: 0
+        }
+    }
+
+    Layer {
+        id: "layer-lyra-aim-offset"
+        name: "AimOffset"
+        mode: "Additive"
+        defaultWeight: 1
+        weightParameter: "AimOffsetAlpha"
+        maskId: "mask-lyra-upper-body"
+        referencePoseClipRef: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_CC_Unreal_Take.kiteasset"
+        blendParameterX: "AimYaw"
+        blendParameterY: "AimPitch"
+        speedMultiplier: 1
+        loop: false
+
+        BlendPoint {
+            id: "ao-lbd"
+            position: [-180, -90]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_LBD_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-lbc"
+            position: [-180, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_LBC_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-lbu"
+            position: [-180, 90]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_LBU_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-ld"
+            position: [-90, -90]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_LD_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-lc"
+            position: [-90, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_LC_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-lu"
+            position: [-90, 90]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_LU_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-cd"
+            position: [0, -90]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_CD_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-cc"
+            position: [0, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_CC_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-cu"
+            position: [0, 90]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_CU_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-rd"
+            position: [90, -90]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_RD_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-rc"
+            position: [90, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_RC_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-ru"
+            position: [90, 90]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_RU_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-rbd"
+            position: [180, -90]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_RBD_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-rbc"
+            position: [180, 0]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_RBC_Unreal_Take.kiteasset"
+        }
+
+        BlendPoint {
+            id: "ao-rbu"
+            position: [180, 90]
+            clip: "characters/Lyra_Manny/clips/MM_Unarmed_Idle_Ready_AO_RBU_Unreal_Take.kiteasset"
         }
     }
 

@@ -1494,8 +1494,8 @@ namespace {
         Check(def.SubStateMachines.size() == 7u, "Hierarchical Lyra controller has 7 SubStateMachines");
         Check(def.Conduits.size() == 4u, "Hierarchical Lyra controller has 4 Conduits");
         Check(def.Transitions.size() == 70u, "Hierarchical Lyra controller has 70 transitions");
-        Check(def.Masks.size() == 1u, "Hierarchical Lyra controller has 1 AvatarMask (NoRoot)");
-        Check(def.Layers.size() == 1u, "Hierarchical Lyra controller has 1 Layer (JumpRecoveryAdditive)");
+        Check(def.Masks.size() == 2u, "Hierarchical Lyra controller has 2 AvatarMasks (NoRoot, UpperBody)");
+        Check(def.Layers.size() == 2u, "Hierarchical Lyra controller has 2 Layers (AimOffset, JumpRecoveryAdditive)");
         Check(def.Actions.size() == 1u, "Hierarchical Lyra controller has 1 Action (JumpRecovery)");
         Check(def.PoseGraphNodes.size() == 4u && def.PoseGraphLinks.size() == 3u,
               "Hierarchical Lyra controller has 4 PoseGraphNodes and 3 PoseGraphLinks");

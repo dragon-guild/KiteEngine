@@ -385,6 +385,9 @@ namespace Kite {
                a.MaskId == b.MaskId &&
                a.ClipRef == b.ClipRef &&
                a.ReferencePoseClipRef == b.ReferencePoseClipRef &&
+               a.BlendParameterX == b.BlendParameterX &&
+               a.BlendParameterY == b.BlendParameterY &&
+               a.BlendPoints == b.BlendPoints &&
                AreEqual(a.SpeedMultiplier, b.SpeedMultiplier) &&
                a.Loop == b.Loop &&
                a.EmitGameplayEvents == b.EmitGameplayEvents &&
@@ -579,7 +582,12 @@ namespace Kite {
         bytes += def.Layers.capacity() * sizeof(AnimationLayerDefinition);
         for (const auto& l : def.Layers) {
             bytes += l.Id.capacity() + l.Name.capacity() + l.WeightParameter.capacity() +
-                     l.MaskId.capacity() + l.ClipRef.capacity() + l.ReferencePoseClipRef.capacity();
+                     l.MaskId.capacity() + l.ClipRef.capacity() + l.ReferencePoseClipRef.capacity() +
+                     l.BlendParameterX.capacity() + l.BlendParameterY.capacity();
+            bytes += l.BlendPoints.capacity() * sizeof(BlendClipDefinition);
+            for (const auto& bp : l.BlendPoints) {
+                bytes += bp.ClipRef.capacity() + bp.Id.capacity();
+            }
         }
         bytes += def.Actions.capacity() * sizeof(OneShotActionDefinition);
         for (const auto& a : def.Actions) {

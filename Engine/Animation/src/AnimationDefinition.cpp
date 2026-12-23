@@ -386,6 +386,40 @@ namespace Kite {
         if (!MaskId.empty() && !owner.FindMask(MaskId)) {
             ReportError("Layer MaskId '" + MaskId + "' not found in controller masks");
         }
+        if (!BlendPoints.empty()) {
+            auto validateFloatParam = [&](const std::string& paramRef, const char* label) {
+                if (paramRef.empty()) {
+                    ReportError(std::string("Layer ") + label + " cannot be empty when BlendPoints are set");
+                    return;
+                }
+                const auto* param = owner.FindParameter(paramRef);
+                if (!param) param = owner.FindParameterByName(paramRef);
+                if (!param) {
+                    ReportError(std::string("Layer ") + label + " '" + paramRef + "' not found in controller");
+                } else if (param->Type != AnimatorParameterType::Float) {
+                    ReportError(std::string("Layer ") + label + " '" + paramRef + "' must be Float");
+                }
+            };
+            validateFloatParam(BlendParameterX, "BlendParameterX");
+            validateFloatParam(BlendParameterY, "BlendParameterY");
+            std::unordered_set<std::string> pointIds;
+            for (size_t i = 0; i < BlendPoints.size(); ++i) {
+                const auto& point = BlendPoints[i];
+                if (!IsFinite(point.Position) || point.ClipRef.empty()) {
+                    ReportError("Invalid 2D blend sample in layer");
+                }
+                if (!point.Id.empty() && !pointIds.insert(point.Id).second) {
+                    ReportError("Duplicate 2D blend point ID '" + point.Id + "' in layer");
+                }
+                for (size_t j = 0; j < i; ++j) {
+                    const glm::vec2 diff = point.Position - BlendPoints[j].Position;
+                    if (glm::dot(diff, diff) < 1e-10f) {
+                        ReportError("Duplicate 2D blend point coordinate in layer");
+                        break;
+                    }
+                }
+            }
+        }
         return valid;
     }
 
@@ -1218,6 +1252,16 @@ namespace Kite {
             hashStr(l.MaskId);
             hashStr(l.ClipRef);
             hashStr(l.ReferencePoseClipRef);
+            hashStr(l.BlendParameterX);
+            hashStr(l.BlendParameterY);
+            const size_t lbpCount = l.BlendPoints.size();
+            hashPod(lbpCount);
+            for (const auto& bp : l.BlendPoints) {
+                hashStr(bp.Id);
+                hashDouble(bp.Position.x);
+                hashDouble(bp.Position.y);
+                hashStr(bp.ClipRef);
+            }
             hashDouble(l.SpeedMultiplier);
             hashPod(l.Loop);
             hashPod(l.EmitGameplayEvents);

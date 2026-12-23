@@ -925,10 +925,20 @@ namespace Kite {
             if (!l.MaskId.empty()) lBlock->SetString("maskId", l.MaskId);
             if (!l.ClipRef.empty()) lBlock->SetString("clipRef", l.ClipRef);
             if (!l.ReferencePoseClipRef.empty()) lBlock->SetString("referencePoseClipRef", l.ReferencePoseClipRef);
+            if (!l.BlendParameterX.empty()) lBlock->SetString("blendParameterX", l.BlendParameterX);
+            if (!l.BlendParameterY.empty()) lBlock->SetString("blendParameterY", l.BlendParameterY);
             SetPreciseNumber(*lBlock, "speedMultiplier", l.SpeedMultiplier);
             lBlock->SetBool("loop", l.Loop);
             if (l.EmitGameplayEvents) lBlock->SetBool("emitGameplayEvents", true);
             if (l.MaxLOD != 255) lBlock->SetUInt("maxLOD", l.MaxLOD);
+            for (const auto& point : l.BlendPoints) {
+                auto block = std::make_shared<AssetBlock>();
+                block->Type = "BlendPoint";
+                if (!point.Id.empty()) block->SetString("id", point.Id);
+                SetPreciseNumber(*block, "position", point.Position);
+                block->SetString("clip", point.ClipRef);
+                lBlock->Children.push_back(block);
+            }
             root->Children.push_back(lBlock);
         }
 
@@ -1177,10 +1187,22 @@ namespace Kite {
                 l.MaskId = child->GetString("maskId");
                 l.ClipRef = child->GetString("clipRef");
                 l.ReferencePoseClipRef = child->GetString("referencePoseClipRef");
+                l.BlendParameterX = child->GetString("blendParameterX");
+                l.BlendParameterY = child->GetString("blendParameterY");
                 l.SpeedMultiplier = child->GetFloat("speedMultiplier", 1.0f);
                 l.Loop = child->GetBool("loop", true);
                 l.EmitGameplayEvents = child->GetBool("emitGameplayEvents", false);
                 l.MaxLOD = static_cast<uint8_t>(std::min<uint32_t>(255u, child->GetUInt("maxLOD", 255u)));
+                for (const auto& point : child->Children) {
+                    if (point->Type == "BlendPoint") {
+                        BlendClipDefinition bp;
+                        bp.Id = point->GetString("id");
+                        bp.Position = point->GetVec2("position", glm::vec2(0.0f));
+                        bp.Value = point->GetFloat("value", bp.Position.x);
+                        bp.ClipRef = point->GetString("clip");
+                        l.BlendPoints.push_back(std::move(bp));
+                    }
+                }
                 candidate.Layers.push_back(std::move(l));
             } else if (child->Type == "Action") {
                 OneShotActionDefinition a;

@@ -43,6 +43,7 @@ void LyraControlScript::RegisterFields(Kite::ScriptFieldRegistry& reg) {
 void LyraControlScript::OnCreate() {
     m_IsCrouching = false;
     m_FootIKUserEnabled = true;
+    m_AimOffsetUserEnabled = true;
     m_AnimPaused = false;
     m_PlaybackSpeed = 1.0f;
     m_ShowcaseTime = 0.0f;
@@ -102,9 +103,12 @@ void LyraControlScript::OnCreate() {
         anim.SetInt("TurnInPlaceDir", 0);
         anim.SetInt("IdleBreakIndex", 0);
         anim.SetFloat("LandRecoveryAlpha", 0.85f);
+        anim.SetFloat("AimYaw", 0.0f);
+        anim.SetFloat("AimPitch", 0.0f);
+        anim.SetFloat("AimOffsetAlpha", 1.0f);
     }
 
-    KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, P showcase, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), O/-/=/0 speed");
+    KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, P showcase, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), F4 AimOffset(ON), O/-/=/0 speed");
 }
 
 namespace {
@@ -266,6 +270,10 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         auto& lk = GetComponent<Kite::LookAtIKComponent>();
         lk.Enabled = !lk.Enabled;
         KITE_INFO("LyraControlScript: LookAtIK = {}", lk.Enabled ? "ON" : "OFF");
+    }
+    if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::F4)) {
+        m_AimOffsetUserEnabled = !m_AimOffsetUserEnabled;
+        KITE_INFO("LyraControlScript: AimOffset = {}", m_AimOffsetUserEnabled ? "ON" : "OFF");
     }
 
     // Playback speed controls
@@ -597,6 +605,31 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetBool("IsCrouching", activeCrouch);
         anim.SetInt("TurnInPlaceDir", (m_TurnPulseTimer > 0.0f) ? m_TurnInPlaceDir : 0);
         anim.SetInt("IdleBreakIndex", (m_IdleBreakPulseTimer > 0.0f) ? m_ActiveIdleBreak : 0);
+
+        // AimOffset (AO_MM_Unarmed_Idle_Ready):
+        // - Yaw: LC (-90) turns head CCW (+Y, char left), RC (+90) turns head CW (-Y, char right).
+        //   Since crossY = actualForward.z * camViewForward.x - actualForward.x * camViewForward.z > 0
+        //   when camera is CCW (left) of character, aimYawDeg = -atan2(crossY, dotVal).
+        // - Pitch: CU (+90) tilts up (+Y), CD (-90) tilts down (-Y). ControlEulerDeg.x > 0 tilts -Z up.
+        const glm::quat actualBasisRot = glm::angleAxis(glm::radians(-MeshForwardYawOffsetDeg), glm::vec3(0.0f, 1.0f, 0.0f)) * tc.Rotation;
+        const glm::vec3 actualForwardRaw = actualBasisRot * glm::vec3(0.0f, 0.0f, 1.0f);
+        const glm::vec3 actualForward = (std::hypot(actualForwardRaw.x, actualForwardRaw.z) > 1e-4f)
+            ? glm::normalize(glm::vec3(actualForwardRaw.x, 0.0f, actualForwardRaw.z))
+            : m_DesiredFaceDir;
+        const float aoDot = std::clamp(glm::dot(actualForward, camViewForward), -1.0f, 1.0f);
+        const float aoCrossY = actualForward.z * camViewForward.x - actualForward.x * camViewForward.z;
+        const float aimYawDeg = std::clamp(-glm::degrees(std::atan2(aoCrossY, aoDot)), -175.0f, 175.0f);
+        const float aimPitchDeg = std::clamp(pawn.ControlEulerDeg.x, -85.0f, 85.0f);
+        float aimOffsetAlpha = m_AimOffsetUserEnabled ? 1.0f : 0.0f;
+        if (AutoShowcase || IsTurnStateName(activeAnimState) ||
+            activeAnimState == "IdleBreakFidget" || activeAnimState == "IdleBreakScan") {
+            aimOffsetAlpha = 0.0f;
+        } else if (IsInAirStateName(activeAnimState)) {
+            aimOffsetAlpha *= 0.5f;
+        }
+        anim.SetFloat("AimYaw", aimYawDeg);
+        anim.SetFloat("AimPitch", aimPitchDeg);
+        anim.SetFloat("AimOffsetAlpha", aimOffsetAlpha);
     }
 }
 

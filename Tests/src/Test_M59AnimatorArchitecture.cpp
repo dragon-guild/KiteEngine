@@ -999,8 +999,8 @@ namespace {
         Check(ctrlDef.SubStateMachines.size() == 7, "Lyra_Manny_Controller must define 7 SubStateMachines (Locomotion, Standing, TurnInPlace, IdleBreak, Crouching, CrouchTurnInPlace, InAir)");
         Check(ctrlDef.StateAliases.empty(), "Lyra_Manny_Controller must not keep redundant GroundedAlias island inside Locomotion");
         Check(ctrlDef.Conduits.size() == 4, "Lyra_Manny_Controller must define 4 Conduits (AirEntryGate, TurnEntryGate, IdleBreakGate, CrouchTurnGate)");
-        Check(ctrlDef.Masks.size() == 1, "Lyra_Manny_Controller must define 1 AvatarMask (NoRoot)");
-        Check(ctrlDef.Layers.size() == 1, "Lyra_Manny_Controller must define 1 Layer (JumpRecoveryAdditive)");
+        Check(ctrlDef.Masks.size() == 2, "Lyra_Manny_Controller must define 2 AvatarMasks (NoRoot, UpperBody)");
+        Check(ctrlDef.Layers.size() == 2, "Lyra_Manny_Controller must define 2 Layers (AimOffset, JumpRecoveryAdditive)");
         Check(ctrlDef.Actions.size() == 1, "Lyra_Manny_Controller must define 1 Action (JumpRecovery)");
         Check(ctrlDef.PoseGraphNodes.size() == 4 && ctrlDef.PoseGraphLinks.size() == 3,
               "Lyra_Manny_Controller must define 4 PoseGraphNodes and 3 PoseGraphLinks");
@@ -1223,6 +1223,121 @@ namespace {
                         w2.StepFixed(0.05f);
                     }
                     Check(!w2.IsActionActive(), "JumpRecovery additive action completes and deactivates cleanly");
+                }
+            }
+
+            // AimOffset 2D BlendSpace Additive Layer codec round-trip + runtime mask & identity tests
+            {
+                const auto* aoLayer = ctrlDef.FindLayer("layer-lyra-aim-offset");
+                Check(aoLayer != nullptr, "Lyra_Manny_Controller must define layer-lyra-aim-offset");
+                if (aoLayer) {
+                    Check(aoLayer->Mode == AnimationLayerMode::Additive, "AimOffset layer must be Additive");
+                    Check(aoLayer->BlendParameterX == "AimYaw" && aoLayer->BlendParameterY == "AimPitch",
+                          "AimOffset layer must bind AimYaw x AimPitch");
+                    Check(aoLayer->BlendPoints.size() == 15u, "AimOffset layer must contain 15 BlendPoints (5x3 grid)");
+                }
+
+                // Codec round-trip verification
+                const std::filesystem::path rtPath = std::filesystem::temp_directory_path() / "kite_m59_ao_roundtrip.kiteasset";
+                std::string rtErr;
+                Check(AnimationAssetCodec::SaveAnimatorController(rtPath.string(), ctrlDef, &rtErr),
+                      "SaveAnimatorController round-trip with AimOffset layer failed");
+                AnimatorControllerDefinition rtDef;
+                Check(AnimationAssetCodec::LoadAnimatorController(rtPath.string(), rtDef, &rtErr),
+                      "LoadAnimatorController round-trip with AimOffset layer failed");
+                std::error_code ec;
+                std::filesystem::remove(rtPath, ec);
+                if (const auto* rtLayer = rtDef.FindLayer("layer-lyra-aim-offset")) {
+                    Check(rtLayer->BlendParameterX == "AimYaw" && rtLayer->BlendParameterY == "AimPitch" &&
+                          rtLayer->BlendPoints.size() == 15u,
+                          "AimOffset codec round-trip preserves BlendParameterX/Y and all 15 BlendPoints");
+                } else {
+                    Check(false, "AimOffset layer missing after codec round-trip");
+                }
+
+                auto evalAimPose = [&](float yawDeg, float pitchDeg, float alpha) -> AnimationPose {
+                    AnimatorInstanceState aoInst;
+                    aoInst.Initialize(prog);
+                    aoInst.SetFloat("AimYaw", yawDeg);
+                    aoInst.SetFloat("AimPitch", pitchDeg);
+                    aoInst.SetFloat("AimOffsetAlpha", alpha);
+                    for (int i = 0; i < 30; ++i) {
+                        aoInst.StepFixed(0.05f);
+                    }
+                    return aoInst.GetCurrentPose();
+                };
+
+                const AnimationPose poseOff = evalAimPose(0.0f, 0.0f, 0.0f);
+                const AnimationPose poseCenter = evalAimPose(0.0f, 0.0f, 1.0f);
+                const AnimationPose poseYawLeft = evalAimPose(-90.0f, 0.0f, 1.0f);
+                const AnimationPose poseYawRight = evalAimPose(90.0f, 0.0f, 1.0f);
+                const AnimationPose posePitchUp = evalAimPose(0.0f, 90.0f, 1.0f);
+                const AnimationPose posePitchDown = evalAimPose(0.0f, -90.0f, 1.0f);
+                const AnimationPose poseDiag = evalAimPose(45.0f, 45.0f, 1.0f);
+                const AnimationPose poseMuted = evalAimPose(90.0f, 0.0f, 0.0f);
+
+                const int rootIdx = skel->FindBoneIndex("root");
+                const int pelvisIdx = skel->FindBoneIndex("pelvis");
+                const int thighLIdx = skel->FindBoneIndex("thigh_l");
+                const int thighRIdx = skel->FindBoneIndex("thigh_r");
+                const int spineIdx = skel->FindBoneIndex("spine_01");
+                const int headIdx = skel->FindBoneIndex("head");
+
+                if (rootIdx >= 0 && pelvisIdx >= 0 && thighLIdx >= 0 && thighRIdx >= 0 && spineIdx >= 0 && headIdx >= 0) {
+                    auto quatAbsDot = [](const AnimationPose& a, const AnimationPose& b, int idx) {
+                        return std::abs(glm::dot(glm::normalize(a.Transforms[static_cast<size_t>(idx)].Rotation),
+                                                 glm::normalize(b.Transforms[static_cast<size_t>(idx)].Rotation)));
+                    };
+                    auto posDist = [](const AnimationPose& a, const AnimationPose& b, int idx) {
+                        return glm::length(a.Transforms[static_cast<size_t>(idx)].Translation -
+                                           b.Transforms[static_cast<size_t>(idx)].Translation);
+                    };
+                    auto computeModelRot = [&](const AnimationPose& pose, int idx) {
+                        glm::quat q(1.0f, 0.0f, 0.0f, 0.0f);
+                        const auto& bones = skel->GetBones();
+                        for (int cur = idx; cur >= 0 && static_cast<size_t>(cur) < bones.size(); cur = bones[static_cast<size_t>(cur)].ParentID) {
+                            q = glm::normalize(pose.Transforms[static_cast<size_t>(cur)].Rotation) * q;
+                        }
+                        return glm::normalize(q);
+                    };
+                    auto headDeltaFwd = [&](const AnimationPose& pose) {
+                        const glm::quat q0 = computeModelRot(poseCenter, headIdx);
+                        const glm::quat q1 = computeModelRot(pose, headIdx);
+                        const glm::quat qd = glm::normalize(q1 * glm::inverse(q0));
+                        return qd * glm::vec3(0.0f, 0.0f, 1.0f);
+                    };
+
+                    const glm::vec3 dLeft = headDeltaFwd(poseYawLeft);
+                    const glm::vec3 dRight = headDeltaFwd(poseYawRight);
+                    const glm::vec3 dUp = headDeltaFwd(posePitchUp);
+                    const glm::vec3 dDown = headDeltaFwd(posePitchDown);
+                    const glm::vec3 dDiag = headDeltaFwd(poseDiag);
+
+                    Check(quatAbsDot(poseOff, poseCenter, headIdx) > 0.9999f &&
+                          quatAbsDot(poseOff, poseCenter, spineIdx) > 0.9999f,
+                          "AimOffset (0,0) matches reference pose (identity additive delta)");
+                    Check(dLeft.x > 0.5f, "AimOffset (-90,0) rotates head model-space LEFT (+X)");
+                    Check(dRight.x < -0.5f, "AimOffset (+90,0) rotates head model-space RIGHT (-X)");
+                    Check(dUp.y > 0.5f, "AimOffset (0,+90) tilts head model-space UP (+Y)");
+                    Check(dDown.y < -0.5f, "AimOffset (0,-90) tilts head model-space DOWN (-Y)");
+                    std::cout << "  [AO] dLeft=(" << dLeft.x << "," << dLeft.y << "," << dLeft.z << ")"
+                              << " dRight=(" << dRight.x << "," << dRight.y << "," << dRight.z << ")"
+                              << " dUp=(" << dUp.x << "," << dUp.y << "," << dUp.z << ")"
+                              << " dDown=(" << dDown.x << "," << dDown.y << "," << dDown.z << ")"
+                              << " dDiag=(" << dDiag.x << "," << dDiag.y << "," << dDiag.z << ")\n";
+                    Check(dDiag.x < -0.20f && dDiag.y > 0.20f,
+                          "AimOffset (+45,+45) interpolates smoothly RIGHT+UP across 5x3 Delaunay grid");
+                    Check(std::abs(glm::dot(computeModelRot(poseOff, headIdx), computeModelRot(poseMuted, headIdx))) > 0.9999f,
+                          "AimOffsetAlpha=0 restores base pose identically");
+
+                    for (int lowerIdx : { rootIdx, pelvisIdx, thighLIdx, thighRIdx }) {
+                        Check(quatAbsDot(poseCenter, poseYawRight, lowerIdx) > 0.99999f &&
+                              posDist(poseCenter, poseYawRight, lowerIdx) < 1e-4f,
+                              "UpperBody mask leaves lower-body/root bone untouched during AimOffset yaw");
+                        Check(quatAbsDot(poseCenter, posePitchUp, lowerIdx) > 0.99999f &&
+                              posDist(poseCenter, posePitchUp, lowerIdx) < 1e-4f,
+                              "UpperBody mask leaves lower-body/root bone untouched during AimOffset pitch");
+                    }
                 }
             }
         }

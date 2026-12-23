@@ -906,7 +906,8 @@ namespace Kite {
         if (isCompiledLayer) {
             const auto& layerDef = m_Program->Layers[slotIdx];
             outMaskIndex = layerDef.MaskIndex;
-            if (currentLOD <= layerDef.MaxLOD && layerDef.ClipIndex >= 0) {
+            const bool hasContSource = (layerDef.ClipIndex >= 0 || layerDef.Blend2D != nullptr);
+            if (currentLOD <= layerDef.MaxLOD && hasContSource) {
                 outContWeight = (layerDef.WeightParamIndex >= 0)
                     ? std::clamp(GetSmoothedFloat(layerDef.WeightParamIndex, layerDef.DefaultWeight), 0.0f, 1.0f)
                     : layerDef.DefaultWeight;
@@ -952,7 +953,9 @@ namespace Kite {
                 }
                 outActionWeight = std::min(fadeInW, fadeOutW);
             }
-            if (isCompiledLayer && m_Program->Layers[slotIdx].ClipIndex < 0) {
+            if (isCompiledLayer &&
+                m_Program->Layers[slotIdx].ClipIndex < 0 &&
+                m_Program->Layers[slotIdx].Blend2D == nullptr) {
                 const auto& layerDef = m_Program->Layers[slotIdx];
                 const float layerGain = (layerDef.WeightParamIndex >= 0)
                     ? std::clamp(GetSmoothedFloat(layerDef.WeightParamIndex, layerDef.DefaultWeight), 0.0f, 1.0f)

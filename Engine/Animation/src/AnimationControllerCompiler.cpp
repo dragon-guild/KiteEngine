@@ -118,6 +118,9 @@ std::shared_ptr<AnimationStateMachine> AnimationAssetCodec::CompileStateMachineF
         for (const auto& layer : definition.Layers) {
             if (!layer.ClipRef.empty() && !resolveClip(layer.ClipRef)) return nullptr;
             if (!layer.ReferencePoseClipRef.empty() && !resolveClip(layer.ReferencePoseClipRef)) return nullptr;
+            for (const auto& pt : layer.BlendPoints) {
+                if (!resolveClip(pt.ClipRef)) return nullptr;
+            }
         }
         for (const auto& action : definition.Actions) {
             if (!resolveClip(action.ClipRef)) return nullptr;

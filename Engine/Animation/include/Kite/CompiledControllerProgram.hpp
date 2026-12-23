@@ -194,6 +194,11 @@ namespace Kite {
         int32_t MaskIndex = -1;
         int32_t ClipIndex = -1;
         int32_t ReferencePoseClipIndex = -1;
+        int32_t BlendParamXIndex = -1;
+        int32_t BlendParamYIndex = -1;
+        std::shared_ptr<const BlendSpace2D> Blend2D;
+        std::vector<int32_t> PointClipIndices;
+        std::vector<const std::vector<int>*> PointChannelMaps;
         AnimationPose ReferencePose;
         float SpeedMultiplier = 1.0f;
         bool Loop = true;
