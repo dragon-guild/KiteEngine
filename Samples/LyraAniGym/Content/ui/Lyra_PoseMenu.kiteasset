@@ -45,7 +45,7 @@ Canvas {
         borderColor: "#FFFFFF18"
         borderWidth: 1
         cornerRadius: 6
-        raycastTarget: true
+        raycastTarget: false
 
         Column {
             anchorMin: [0, 0]

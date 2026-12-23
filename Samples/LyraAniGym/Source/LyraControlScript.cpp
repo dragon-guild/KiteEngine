@@ -212,12 +212,11 @@ void LyraControlScript::CloseOverlayMenu(bool commitPendingOverlay) {
     if (!m_OverlayMenuOpen) {
         return;
     }
-    const bool wasHoldMode = m_OverlayMenuHoldMode;
     const WeaponStance targetOverlay = m_PendingOverlay;
     m_OverlayMenuOpen = false;
     m_OverlayMenuHoldMode = false;
 
-    if (commitPendingOverlay && wasHoldMode && targetOverlay != m_WeaponStance) {
+    if (commitPendingOverlay && targetOverlay != m_WeaponStance) {
         SetWeaponStance(targetOverlay, true);
     }
 
@@ -367,7 +366,7 @@ void LyraControlScript::RegisterPoseMenuActions() {
 }
 
 void LyraControlScript::SyncPoseMenuUI() {
-    const WeaponStance highlight = m_OverlayMenuHoldMode ? m_PendingOverlay : m_WeaponStance;
+    const WeaponStance highlight = m_OverlayMenuOpen ? m_PendingOverlay : m_WeaponStance;
     const char* overlayLabel = (m_WeaponStance == WeaponStance::Rifle) ? "Rifle"
                              : (m_WeaponStance == WeaponStance::Pistol) ? "Pistol"
                              : "Unarmed";
@@ -705,6 +704,13 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         }
     }
 
+    bool menuConsumedLeftClick = false;
+    if (m_OverlayMenuOpen && !gameplayBlocked &&
+        Kite::Input::IsMouseButtonJustPressed(Kite::MouseCode::ButtonLeft)) {
+        CloseOverlayMenu(true);
+        menuConsumedLeftClick = true;
+    }
+
     // Mode & feature toggles
     if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::P)) {
         ToggleShowcase();
@@ -751,7 +757,8 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
             ToggleADS();
         }
         const bool firePressed = Kite::Input::IsKeyJustPressed(Kite::KeyCode::F) ||
-            ((Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) &&
+            (!menuConsumedLeftClick &&
+             (Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) &&
              Kite::Input::IsMouseButtonJustPressed(Kite::MouseCode::ButtonLeft));
         if (firePressed) {
             TriggerFire(false);
