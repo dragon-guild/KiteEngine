@@ -832,6 +832,13 @@ void EditorLayer::RenderSceneViewportWindow() {
     const bool activeGameplayPlayView =
         (m_SceneState == SceneState::Play) && !IsEditorFreeFlyActive() && HasActiveSceneCamera();
     const bool osWindowFocused = Kite::Application::Get().GetWindow().IsFocused();
+    if (m_CursorCaptured && !IsCursorLocked()) {
+        m_CursorCaptured = false;
+        ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
+    } else if (activeGameplayPlayView && osWindowFocused && IsCursorLocked() && !m_CursorCaptured) {
+        m_CursorCaptured = true;
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse;
+    }
     bool uiHandledKeyboardNav = false;
     m_PlayUIConsumedMouse = false;
     if (m_Scene && (m_SceneState == SceneState::Play || m_SceneState == SceneState::Pause)) {

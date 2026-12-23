@@ -355,7 +355,7 @@ namespace Kite {
         }
 
         // Scoped Canvas2D UI Bridge & Host Runtime Control
-        UIDataContext* GetUIDataContext() const;
+        KITE_API UIDataContext* GetUIDataContext() const;
 
         template<typename T>
         void SetUI(std::string_view key, T&& value) {
@@ -364,15 +364,15 @@ namespace Kite {
             }
         }
 
-        void RegisterUIAction(std::string_view actionName, std::function<void()> callback);
-        void UnregisterUIActions();
-        void RequestPause(bool paused);
-        bool IsPaused() const;
-        void RequestQuit();
-        float GetUnscaledDeltaTime() const;
-        float GetTimeScale() const;
-        void SetTimeScale(float timeScale);
-        void RequestSceneLoad(const std::filesystem::path& scenePath);
+        KITE_API void RegisterUIAction(std::string_view actionName, std::function<void()> callback);
+        KITE_API void UnregisterUIActions();
+        KITE_API void RequestPause(bool paused);
+        KITE_API bool IsPaused() const;
+        KITE_API void RequestQuit();
+        KITE_API float GetUnscaledDeltaTime() const;
+        KITE_API float GetTimeScale() const;
+        KITE_API void SetTimeScale(float timeScale);
+        KITE_API void RequestSceneLoad(const std::filesystem::path& scenePath);
 
         // Non-virtual ABI v5 navigation helpers (preserves vtable layout and KITE_SCRIPT_ABI_VERSION)
         KITE_API Navigation::NavPathResult FindNavPath(
