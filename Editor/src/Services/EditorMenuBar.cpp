@@ -1094,6 +1094,15 @@ void EditorLayer::RenderStatusBar() {
             ImGui::TextColored(Kite::EditorTheme::PlayGreen, KITE_ICON_PLAY " Play Mode Active  ·  WASD/Arrows move, Space brake, C switch camera");
         } else if (m_SceneState == SceneState::Pause) {
             ImGui::TextColored(Kite::EditorTheme::PauseAmber, KITE_ICON_PAUSE " Simulation Paused  ·  Hold RMB+WASD or drag gizmos");
+        } else if (m_AssetCompiler.IsActive()) {
+            const auto status = m_AssetCompiler.GetStatusSnapshot();
+            if (status.TotalCount > 0u) {
+                ImGui::TextColored(Kite::EditorTheme::AccentPrimary, KITE_ICON_HAMMER " %s (%u/%u)...",
+                                   status.CurrentStage.c_str(), status.CompletedCount, status.TotalCount);
+            } else {
+                ImGui::TextColored(Kite::EditorTheme::AccentPrimary, KITE_ICON_HAMMER " %s...",
+                                   status.CurrentStage.empty() ? "Scanning Project Assets" : status.CurrentStage.c_str());
+            }
         } else {
             ImGui::TextColored(Kite::EditorTheme::TextSecondary, KITE_ICON_CIRCLE_CHECK " Ready");
         }
@@ -1145,5 +1154,136 @@ void EditorLayer::RenderStatusBar() {
     ImGui::End();
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
+}
+
+void EditorLayer::RenderBackgroundAssetCompilerUI() {
+    const AssetCompilerStatus status = m_AssetCompiler.GetStatusSnapshot();
+    const bool showDoneBanner = (!status.Active && m_AssetCompilerDoneBannerTimer > 0.0f &&
+                                 status.Completed && !status.Cancelled && status.TotalCount > 0u);
+
+    if (status.Active || showDoneBanner) {
+        const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+        constexpr float kStatusBarHeight = 24.0f;
+        constexpr float kMargin = 12.0f;
+        constexpr float kCardWidth = 310.0f;
+        const float bottomRightX = mainViewport->WorkPos.x + mainViewport->WorkSize.x - kMargin;
+        float bottomY = mainViewport->WorkPos.y + mainViewport->WorkSize.y - kStatusBarHeight - kMargin;
+
+        if (m_ShowFpsOverlay && m_ViewportHudPerfRect.z > 0.0f) {
+            const float cardLeft = bottomRightX - kCardWidth;
+            const float perfLeft = m_ViewportHudPerfRect.x;
+            const float perfRight = m_ViewportHudPerfRect.x + m_ViewportHudPerfRect.z;
+            const float perfTop = m_ViewportHudPerfRect.y;
+            const float perfBottom = m_ViewportHudPerfRect.y + m_ViewportHudPerfRect.w;
+            if (cardLeft < perfRight && bottomRightX > perfLeft && bottomY > perfTop && (bottomY - 72.0f) < perfBottom) {
+                bottomY = perfTop - 8.0f;
+            }
+        }
+
+        float alpha = 0.94f;
+        if (showDoneBanner && m_AssetCompilerDoneBannerTimer < 0.6f) {
+            alpha *= std::clamp(m_AssetCompilerDoneBannerTimer / 0.6f, 0.0f, 1.0f);
+        }
+
+        ImGui::SetNextWindowPos(ImVec2(bottomRightX, bottomY), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+        ImGui::SetNextWindowSize(ImVec2(kCardWidth, 0.0f), ImGuiCond_Always);
+        ImGui::SetNextWindowViewport(mainViewport->ID);
+        ImGui::SetNextWindowBgAlpha(alpha);
+
+        ImGuiWindowFlags cardFlags = ImGuiWindowFlags_NoDocking
+                                   | ImGuiWindowFlags_NoTitleBar
+                                   | ImGuiWindowFlags_NoResize
+                                   | ImGuiWindowFlags_NoMove
+                                   | ImGuiWindowFlags_NoScrollbar
+                                   | ImGuiWindowFlags_NoSavedSettings
+                                   | ImGuiWindowFlags_NoFocusOnAppearing
+                                   | ImGuiWindowFlags_NoNav;
+
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 8.0f));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, Kite::EditorTheme::BgElevated);
+        ImGui::PushStyleColor(ImGuiCol_Border, Kite::EditorTheme::BorderSubtle);
+
+        if (ImGui::Begin("##AssetCompilerToast", nullptr, cardFlags)) {
+            if (status.Active) {
+                const std::string stageText = status.CurrentStage.empty() ? "Scanning Project Assets" : status.CurrentStage;
+                ImGui::TextColored(Kite::EditorTheme::TextPrimary, KITE_ICON_HAMMER " %s", stageText.c_str());
+
+                char countBuf[64];
+                if (status.TotalCount > 0u) {
+                    snprintf(countBuf, sizeof(countBuf), "%u / %u", status.CompletedCount, status.TotalCount);
+                } else {
+                    snprintf(countBuf, sizeof(countBuf), "Scanning...");
+                }
+                const float countWidth = ImGui::CalcTextSize(countBuf).x;
+                ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 8.0f, ImGui::GetWindowContentRegionMax().x - countWidth));
+                ImGui::TextColored(Kite::EditorTheme::AccentPrimary, "%s", countBuf);
+
+                const float fraction = (status.TotalCount > 0u)
+                    ? std::clamp(static_cast<float>(status.CompletedCount) / static_cast<float>(status.TotalCount), 0.0f, 1.0f)
+                    : 0.0f;
+                ImGui::Spacing();
+                ImGui::PushStyleColor(ImGuiCol_PlotHistogram, Kite::EditorTheme::AccentPrimary);
+                ImGui::PushStyleColor(ImGuiCol_FrameBg, Kite::EditorTheme::BgVoid);
+                ImGui::ProgressBar(fraction, ImVec2(-1.0f, 5.0f), "");
+                ImGui::PopStyleColor(2);
+
+                if (!status.CurrentAsset.empty()) {
+                    ImGui::Spacing();
+                    ImGui::TextColored(Kite::EditorTheme::TextMuted, "%s", status.CurrentAsset.c_str());
+                }
+            } else {
+                ImGui::TextColored(Kite::EditorTheme::PlayGreen,
+                                   KITE_ICON_CIRCLE_CHECK " Assets ready (%u cached in %.1fs)",
+                                   status.TotalCount, status.ElapsedSeconds);
+            }
+        }
+        ImGui::End();
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(3);
+    }
+
+    if (m_PendingPlayAfterAssetCompile) {
+        ImGui::OpenPopup("Preparing Assets for Play");
+    }
+    const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(mainViewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal("Preparing Assets for Play", nullptr,
+                               ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+        if (!m_PendingPlayAfterAssetCompile) {
+            ImGui::CloseCurrentPopup();
+        } else {
+            ImGui::TextUnformatted("Compiling project assets before entering Play Mode...");
+            ImGui::Spacing();
+            const float fraction = (status.TotalCount > 0u)
+                ? std::clamp(static_cast<float>(status.CompletedCount) / static_cast<float>(status.TotalCount), 0.0f, 1.0f)
+                : 0.0f;
+            ImGui::PushStyleColor(ImGuiCol_PlotHistogram, Kite::EditorTheme::AccentPrimary);
+            ImGui::ProgressBar(fraction, ImVec2(360.0f, 10.0f), "");
+            ImGui::PopStyleColor();
+            if (status.TotalCount > 0u) {
+                ImGui::TextColored(Kite::EditorTheme::TextSecondary, "%u / %u  —  %s",
+                                   status.CompletedCount, status.TotalCount,
+                                   status.CurrentAsset.empty() ? status.CurrentStage.c_str() : status.CurrentAsset.c_str());
+            } else {
+                ImGui::TextColored(Kite::EditorTheme::TextSecondary, "%s...",
+                                   status.CurrentStage.empty() ? "Scanning Project Assets" : status.CurrentStage.c_str());
+            }
+            ImGui::Spacing();
+            if (ImGui::Button("Play Now", ImVec2(110.0f, 0.0f))) {
+                m_PendingPlayAfterAssetCompile = false;
+                m_BypassAssetCompileWaitForPlay = true;
+                ImGui::CloseCurrentPopup();
+                OnScenePlay();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel", ImVec2(110.0f, 0.0f))) {
+                m_PendingPlayAfterAssetCompile = false;
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndPopup();
+    }
 }
 

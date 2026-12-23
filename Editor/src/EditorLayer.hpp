@@ -65,6 +65,7 @@
 #include <Kite/AssetImportCommon.hpp>
 #include <Kite/ProjectCooker.hpp>
 #include "RuntimeBuild.hpp"
+#include "Services/EditorAssetCompiler.hpp"
 #include "PluginsPanel.hpp"
 #include "PluginSession.hpp"
 #include "PluginRestart.hpp"
@@ -219,6 +220,7 @@ private:
     bool IsViewportFogEnabled() const;
     bool IsViewportDDGIEnabled() const;
     void RenderStatusBar();
+    void RenderBackgroundAssetCompilerUI();
     void UnlockCursor();
     void ClearRHIViewport();
     void SyncProjectScriptEnvironment();
@@ -761,4 +763,10 @@ private:
     void ApplyProjectPhysicsSettingsToEditor();
 
     StartupProgressCallback m_StartupProgressCallback;
+
+    EditorAssetCompiler m_AssetCompiler;
+    bool m_PendingPlayAfterAssetCompile = false;
+    bool m_BypassAssetCompileWaitForPlay = false;
+    bool m_PrevAssetCompilerActive = false;
+    float m_AssetCompilerDoneBannerTimer = 0.0f;
 };

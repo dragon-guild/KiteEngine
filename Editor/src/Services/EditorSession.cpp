@@ -20,39 +20,40 @@ void EditorLayer::CompileAndHotReloadAssets(bool forceRebakeAll) {
     auto assetDir = Kite::FileSystem::GetAssetDirectory();
     auto result = Kite::AssetSerializer::CompileAssetDirectory(assetDir, forceRebakeAll);
 
-    // Hot-reload all active entities in the Scene with MeshInstance3D
+    // Only re-scan scene meshes and refresh thumbnails when something was actually recompiled.
     size_t entitiesUpdated = 0;
-    auto view = m_Scene->GetRegistry().view<Kite::MeshInstance3D>();
-    for (auto entity : view) {
-        auto& mc = view.get<Kite::MeshInstance3D>(entity);
-        if (!mc.AssetPath.empty() && std::filesystem::exists(mc.AssetPath)) {
-            auto loaded = Kite::AssetSerializer::LoadMesh(mc.AssetPath);
-            if (loaded.Success) {
-                mc.Source = std::make_shared<Kite::KiteMeshSource>(loaded.SourceData);
-                mc.RHIMeshAsset.reset();
-                mc.PatternMode = loaded.SourceData.PatternMode;
-                mc.TileScale = loaded.SourceData.TileScale;
-                mc.Color1 = loaded.SourceData.ColorPrimary;
-                mc.Color2 = loaded.SourceData.ColorSecondary;
-                entitiesUpdated++;
+    if (result.RecompiledCount > 0 || forceRebakeAll) {
+        auto view = m_Scene->GetRegistry().view<Kite::MeshInstance3D>();
+        for (auto entity : view) {
+            auto& mc = view.get<Kite::MeshInstance3D>(entity);
+            if (!mc.AssetPath.empty() && std::filesystem::exists(mc.AssetPath)) {
+                auto loaded = Kite::AssetSerializer::LoadMesh(mc.AssetPath);
+                if (loaded.Success) {
+                    mc.Source = std::make_shared<Kite::KiteMeshSource>(loaded.SourceData);
+                    mc.RHIMeshAsset.reset();
+                    mc.PatternMode = loaded.SourceData.PatternMode;
+                    mc.TileScale = loaded.SourceData.TileScale;
+                    mc.Color1 = loaded.SourceData.ColorPrimary;
+                    mc.Color2 = loaded.SourceData.ColorSecondary;
+                    entitiesUpdated++;
+                }
             }
         }
+
+        m_ContentBrowserPanel.RefreshThumbnails();
+        if (!m_AssetPreviewPanel.GetCurrentAsset().empty()) {
+            m_AssetPreviewPanel.SetAsset(m_AssetPreviewPanel.GetCurrentAsset());
+        }
+
+        m_CompileNotificationTimer = 3.5f;
+        m_CompileNotificationMessage = "Compiled " + std::to_string(result.RecompiledCount) + " modified (" +
+                                       std::to_string(result.UpToDateCount) + " up-to-date, " +
+                                       std::to_string(entitiesUpdated) + " scene meshes reloaded)";
+        m_ContentBrowserPanel.SetStatusNotification(m_CompileNotificationMessage);
+
+        KITE_INFO("Asset Compiler: Finished! Recompiled {0} assets ({1} up-to-date). Hot-reloaded {2} active scene entities.",
+            result.RecompiledCount, result.UpToDateCount, entitiesUpdated);
     }
-
-    // Refresh Content Browser Thumbnails and Asset Preview Panel
-    m_ContentBrowserPanel.RefreshThumbnails();
-    if (!m_AssetPreviewPanel.GetCurrentAsset().empty()) {
-        m_AssetPreviewPanel.SetAsset(m_AssetPreviewPanel.GetCurrentAsset());
-    }
-
-    m_CompileNotificationTimer = 3.5f;
-    m_CompileNotificationMessage = "Compiled " + std::to_string(result.RecompiledCount) + " modified (" +
-                                   std::to_string(result.UpToDateCount) + " up-to-date, " +
-                                   std::to_string(entitiesUpdated) + " scene meshes reloaded)";
-    m_ContentBrowserPanel.SetStatusNotification(m_CompileNotificationMessage);
-
-    KITE_INFO("Asset Compiler: Finished! Recompiled {0} assets ({1} up-to-date). Hot-reloaded {2} active scene entities.",
-        result.RecompiledCount, result.UpToDateCount, entitiesUpdated);
 }
 
 Kite::CompileRequest EditorLayer::BuildProjectScriptCompileRequest() const {
@@ -425,6 +426,8 @@ void EditorLayer::NewProject() {
     Kite::ScriptCompiler::Get().Cancel();
     Kite::ScriptCompiler::Get().WaitForCompletion();
     m_CompileOwner.Reset();
+    m_PendingPlayAfterAssetCompile = false;
+    m_AssetCompiler.CancelAndWait();
 
     auto defaultDir = std::filesystem::current_path();
     std::string filepath = Kite::FileDialogs::SaveFile("Kite Project (*.kiteproj)\0*.kiteproj\0All Files (*.*)\0*.*\0", Kite::PathToUtf8(defaultDir).c_str(), "kiteproj");
@@ -502,6 +505,8 @@ void EditorLayer::OpenProject(const std::filesystem::path& filepath) {
     if (!m_Attaching) {
         auto project = std::make_shared<Kite::Project>(); Kite::ProjectSerializer serializer(project);
         if (!serializer.Deserialize(target)) return;
+        m_PendingPlayAfterAssetCompile = false;
+        m_AssetCompiler.CancelAndWait();
         auto backend = project->GetConfig().RHIBackend;
         LaunchProjectRestart(target, backend == "Vulkan" ? "vulkan" : "dx12");
         return;

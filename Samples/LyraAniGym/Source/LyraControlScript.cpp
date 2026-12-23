@@ -518,18 +518,12 @@ void LyraControlScript::EnsureWeaponAssetsLoaded() {
 
     auto loadControllerProgram = [&](const std::filesystem::path& path, const char* label)
         -> std::shared_ptr<const Kite::CompiledControllerProgram> {
-        Kite::AnimatorControllerDefinition def;
         std::string err;
-        if (!Kite::AnimationAssetCodec::LoadAnimatorController(path.string(), def, &err)) {
+        auto prog = Kite::LoadCompiledControllerProgram(path.string(), skel, {}, &err);
+        if (!prog) {
             KITE_WARN("LyraControlScript: Failed loading {} linked layer '{}': {}", label, path.string(), err);
-            return nullptr;
         }
-        auto sm = Kite::AnimationAssetCodec::CompileStateMachineFromDefinition(def, skel, path.string(), &err);
-        if (!sm) {
-            KITE_WARN("LyraControlScript: Failed compiling {} linked layer: {}", label, err);
-            return nullptr;
-        }
-        return sm->GetCompiledProgram();
+        return prog;
     };
 
     m_PistolLayerProgram = loadControllerProgram(pistolCtrlPath, "Pistol");
@@ -537,21 +531,10 @@ void LyraControlScript::EnsureWeaponAssetsLoaded() {
 
     auto loadMontage = [&](const char* relPath) -> std::shared_ptr<const Kite::CompiledMontage> {
         const std::filesystem::path mtgPath = contentDir / relPath;
-        Kite::AnimationMontageDefinition mDef;
         std::string mErr;
-        if (!Kite::AnimationAssetCodec::LoadAnimationMontage(mtgPath.string(), mDef, &mErr)) {
+        auto compiled = Kite::LoadAnimationMontageResource(mtgPath.string(), skel, {}, &mErr);
+        if (!compiled) {
             KITE_WARN("LyraControlScript: Failed loading montage '{}': {}", mtgPath.string(), mErr);
-            return nullptr;
-        }
-        auto clip = Kite::LoadAnimationClipResource(mDef.ClipRef, skel, mtgPath.string(), &mErr);
-        if (!clip) {
-            KITE_WARN("LyraControlScript: Failed loading montage clip '{}': {}", mDef.ClipRef, mErr);
-            return nullptr;
-        }
-        std::shared_ptr<Kite::CompiledMontage> compiled;
-        if (!Kite::CompiledMontage::BuildFromDefinition(mDef, *skel, clip, compiled, &mErr)) {
-            KITE_WARN("LyraControlScript: Failed building montage '{}': {}", mtgPath.string(), mErr);
-            return nullptr;
         }
         return compiled;
     };

@@ -51,6 +51,12 @@ void EditorLayer::OnScenePlay() {
     m_SceneHistory.SetRecordingSuspended(true);
     m_SceneHierarchyPanel.StopAudioPreview();
 
+    if (m_SceneState == SceneState::Edit && m_AssetCompiler.IsActive() && !m_BypassAssetCompileWaitForPlay) {
+        m_PendingPlayAfterAssetCompile = true;
+        return;
+    }
+    m_BypassAssetCompileWaitForPlay = false;
+
     CompileAndHotReloadAssets(false);
 
     std::vector<std::string> readiness;

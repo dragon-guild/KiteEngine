@@ -527,12 +527,18 @@ void EditorLayer::OnAttach() {
 
     UpdateWindowTitle();
 
+    if (Kite::Project::GetActive() && !Kite::FileSystem::GetAssetDirectory().empty()) {
+        m_AssetCompiler.StartForDirectory(Kite::FileSystem::GetAssetDirectory());
+    }
+
     KITE_INFO("Kite Editor initialized successfully");
 }
 
 
 void EditorLayer::OnDetach() {
     m_Closing = true;
+    m_PendingPlayAfterAssetCompile = false;
+    m_AssetCompiler.CancelAndWait();
     Kite::Application::Get().GetWindow().SetWindowCloseCallback({});
     m_PluginRestart.Cancel();
     if (m_PluginSession) m_PluginSession->Quiesce();
@@ -877,6 +883,25 @@ void EditorLayer::OnUpdate(Kite::Timestep ts) {
     if (m_PluginSession) m_PluginSession->ResumeJobs();
     Kite::ScriptCompiler::Get().PollCompletion();
     m_LastDeltaTime = ts.GetSeconds();
+    {
+        const bool compilerActive = m_AssetCompiler.IsActive();
+        if (m_PrevAssetCompilerActive && !compilerActive) {
+            const auto status = m_AssetCompiler.GetStatusSnapshot();
+            if (status.Completed && !status.Cancelled && status.TotalCount > 0u) {
+                m_AssetCompilerDoneBannerTimer = 2.5f;
+            }
+            if (m_PendingPlayAfterAssetCompile) {
+                m_PendingPlayAfterAssetCompile = false;
+                if (m_SceneState == SceneState::Edit && !m_Closing && !WorkFrozen()) {
+                    OnScenePlay();
+                }
+            }
+        }
+        m_PrevAssetCompilerActive = compilerActive;
+        if (m_AssetCompilerDoneBannerTimer > 0.0f) {
+            m_AssetCompilerDoneBannerTimer = std::max(0.0f, m_AssetCompilerDoneBannerTimer - std::max(0.0f, m_LastDeltaTime));
+        }
+    }
     m_FpsOverlay.RecordFrame(m_LastDeltaTime, Kite::RenderService::Get().GetLastFrameDiagnostics());
 
     m_ShaderHotReloadAccumSeconds += std::max(0.0f, m_LastDeltaTime);
@@ -1193,6 +1218,7 @@ void EditorLayer::OnImGuiRender() {
         m_FpsOverlay.SetHardwarePollingEnabled(false);
         m_ViewportHudPerfRect = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
     }
+    RenderBackgroundAssetCompilerUI();
     if (!materialWorkspaceActive && m_PendingInspectorScroll.has_value()) {
         if (ImGui::Begin("Inspector", nullptr)) {
             ImGui::SetScrollY(std::clamp(*m_PendingInspectorScroll, 0.0f, 1.0f) * ImGui::GetScrollMaxY());

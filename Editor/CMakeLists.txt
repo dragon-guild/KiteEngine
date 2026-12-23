@@ -16,6 +16,7 @@ add_executable(KiteEditor
     src/Main.cpp
     src/EditorLayer.cpp
     src/Services/EditorSession.cpp
+    src/Services/EditorAssetCompiler.cpp
     src/Services/WorldPreview.cpp
     src/Services/WorldPartitionPanel.cpp
     src/Services/EditorModals.cpp
