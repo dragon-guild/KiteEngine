@@ -464787,7 +464787,7 @@ AnimationClip {
         }
     }
 
-    Curve {
+    FloatCurve {
         id: "curve-distance"
         name: "Distance"
         interpolation: 1

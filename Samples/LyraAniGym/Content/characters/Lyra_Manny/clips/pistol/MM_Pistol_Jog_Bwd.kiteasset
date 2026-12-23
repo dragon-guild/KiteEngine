@@ -8,6 +8,18 @@ AnimationClip {
     duration: 1.5
     frameRate: 30
 
+    SyncMarker {
+        id: "sync-MM_Pistol_Jog_Bwd-L"
+        name: "LeftFootDown"
+        time: 0.317567
+    }
+
+    SyncMarker {
+        id: "sync-MM_Pistol_Jog_Bwd-R"
+        name: "RightFootDown"
+        time: 1.067567
+    }
+
     Channel {
         boneName: "root"
         boneIndex: 2

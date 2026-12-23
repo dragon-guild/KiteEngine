@@ -2022,6 +2022,28 @@ namespace {
 
         if (pistolSm && pistolSm->GetCompiledProgram()) {
             const auto pistolProg = pistolSm->GetCompiledProgram();
+
+            // Verify Pistol Cycle and CrouchCycle locomotion clips carry both LeftFootDown and RightFootDown SyncMarkers
+            for (const char* stateName : { "Cycle", "CrouchCycle" }) {
+                const auto it = pistolProg->StateLookup.find(stateName);
+                Check(it != pistolProg->StateLookup.end(), (std::string("Pistol missing state ") + stateName).c_str());
+                if (it != pistolProg->StateLookup.end()) {
+                    const auto& st = pistolProg->States[static_cast<size_t>(it->second)];
+                    Check(st.Blend2D != nullptr, (std::string("Pistol ") + stateName + " must have Blend2D").c_str());
+                    if (st.Blend2D) {
+                        for (const auto& pt : st.Blend2D->GetPoints()) {
+                            if (!pt.Clip || glm::length(pt.Position) < 0.1f) continue;
+                            bool hasL = false, hasR = false;
+                            for (const auto& m : pt.Clip->GetSyncMarkers()) {
+                                if (m.Name == "LeftFootDown") hasL = true;
+                                if (m.Name == "RightFootDown") hasR = true;
+                            }
+                            Check(hasL && hasR, (std::string("Pistol ") + stateName + " clip must have LeftFootDown and RightFootDown SyncMarkers").c_str());
+                        }
+                    }
+                }
+            }
+
             AnimatorInstanceState inst;
             inst.Initialize(hostProg);
 
@@ -2167,6 +2189,89 @@ namespace {
 
             if (rifleSm && rifleSm->GetCompiledProgram()) {
                 const auto rifleProg = rifleSm->GetCompiledProgram();
+
+                // Verify Rifle Start/Stop/Pivot/Crouch* states all loaded Distance curves (FloatCurve vs Curve regression guard)
+                for (const char* stateName : { "Start", "Stop", "Pivot", "CrouchStart", "CrouchStop", "CrouchPivot" }) {
+                    const auto it = rifleProg->StateLookup.find(stateName);
+                    Check(it != rifleProg->StateLookup.end(), (std::string("Rifle missing state ") + stateName).c_str());
+                    if (it != rifleProg->StateLookup.end()) {
+                        const auto& st = rifleProg->States[static_cast<size_t>(it->second)];
+                        Check(st.Blend2D != nullptr, (std::string("Rifle ") + stateName + " must have Blend2D").c_str());
+                        if (st.Blend2D) {
+                            const size_t ptCount = st.Blend2D->GetPointCount();
+                            Check(!st.PointDistanceCurves.empty() && st.PointDistanceCurves.size() == ptCount,
+                                  (std::string("Rifle ") + stateName + " must populate PointDistanceCurves for all BlendPoints").c_str());
+                            for (size_t pi = 0; pi < st.PointDistanceCurves.size(); ++pi) {
+                                Check(st.PointDistanceCurves[pi] != nullptr && !st.PointDistanceCurves[pi]->Keys.empty(),
+                                      (std::string("Rifle ") + stateName + " BlendPoint[" + std::to_string(pi) + "] missing Distance FloatCurve").c_str());
+                            }
+                        }
+                    }
+                }
+
+                // Verify Rifle Cycle and CrouchCycle locomotion clips carry both LeftFootDown and RightFootDown SyncMarkers
+                for (const char* stateName : { "Cycle", "CrouchCycle" }) {
+                    const auto it = rifleProg->StateLookup.find(stateName);
+                    Check(it != rifleProg->StateLookup.end(), (std::string("Rifle missing state ") + stateName).c_str());
+                    if (it != rifleProg->StateLookup.end()) {
+                        const auto& st = rifleProg->States[static_cast<size_t>(it->second)];
+                        Check(st.Blend2D != nullptr, (std::string("Rifle ") + stateName + " must have Blend2D").c_str());
+                        if (st.Blend2D) {
+                            for (const auto& pt : st.Blend2D->GetPoints()) {
+                                if (!pt.Clip || glm::length(pt.Position) < 0.1f) continue;
+                                bool hasL = false, hasR = false;
+                                for (const auto& m : pt.Clip->GetSyncMarkers()) {
+                                    if (m.Name == "LeftFootDown") hasL = true;
+                                    if (m.Name == "RightFootDown") hasR = true;
+                                }
+                                Check(hasL && hasR, (std::string("Rifle ") + stateName + " clip must have LeftFootDown and RightFootDown SyncMarkers").c_str());
+                            }
+                        }
+                    }
+                }
+
+                // Verify Rifle Pivot Distance Matching at A->D reversal (StrafeSpeed=+6.0, PivotDistance=0.6m)
+                {
+                    AnimatorInstanceState pivotInst;
+                    pivotInst.Initialize(hostProg);
+                    std::string pDiag;
+                    Check(pivotInst.LinkLayerProgram("WeaponLocomotion", rifleProg, 0.0f, &pDiag),
+                          "LinkLayerProgram(WeaponLocomotion, Rifle) for Pivot test failed");
+                    constexpr float pdt = 1.0f / 60.0f;
+                    pivotInst.SetBool("IsGrounded", true);
+                    pivotInst.SetBool("IsMoving", true);
+                    pivotInst.SetFloat("ForwardSpeed", 0.0f);
+                    pivotInst.SetFloat("StrafeSpeed", -6.0f);
+                    pivotInst.SetFloat("Speed", 6.0f);
+                    pivotInst.StepFixed(pdt);
+                    pivotInst.SetFloat("StrafeSpeed", 6.0f);
+                    pivotInst.SetFloat("PivotDistance", 0.6f);
+                    pivotInst.SetBool("IsPivoting", true);
+                    bool enteredPivot = false;
+                    for (int i = 0; i < 15; ++i) {
+                        pivotInst.StepFixed(pdt);
+                        if (pivotInst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "Pivot") {
+                            enteredPivot = true;
+                            break;
+                        }
+                    }
+                    Check(enteredPivot, "Rifle must enter Pivot on A->D reversal");
+                    const auto pit = rifleProg->StateLookup.find("Pivot");
+                    if (pit != rifleProg->StateLookup.end()) {
+                        const auto& pst = rifleProg->States[static_cast<size_t>(pit->second)];
+                        if (pst.Blend2D) {
+                            const auto& pts = pst.Blend2D->GetPoints();
+                            for (size_t pi = 0; pi < pts.size() && pi < pst.PointDistanceCurves.size(); ++pi) {
+                                if (pts[pi].Position.x > 5.0f && pst.PointDistanceCurves[pi]) {
+                                    const float matchedT = DistanceMatching::FindTimeForDistance(*pst.PointDistanceCurves[pi], -0.6f);
+                                    std::cout << "  [RiflePivotDM] StrafeSpeed=+6 PivotDist=0.6m -> matchedT=" << matchedT << "s\n";
+                                    Check(matchedT > 0.15f, "Rifle Pivot DistanceMatching at PivotDistance=0.6m must advance past t=0.15s");
+                                }
+                            }
+                        }
+                    }
+                }
+
                 AnimatorInstanceState inst;
                 inst.Initialize(hostProg);
                 std::string linkDiag;

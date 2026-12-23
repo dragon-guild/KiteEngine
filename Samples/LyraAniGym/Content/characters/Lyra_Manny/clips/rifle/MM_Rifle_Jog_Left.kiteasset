@@ -8,6 +8,18 @@ AnimationClip {
     duration: 1.56666672
     frameRate: 30
 
+    SyncMarker {
+        id: "sync-MM_Rifle_Jog_Left-L"
+        name: "LeftFootDown"
+        time: 0.082058
+    }
+
+    SyncMarker {
+        id: "sync-MM_Rifle_Jog_Left-R"
+        name: "RightFootDown"
+        time: 0.865392
+    }
+
     Channel {
         boneName: "root"
         boneIndex: 2

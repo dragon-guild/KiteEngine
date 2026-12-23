@@ -2380302,7 +2380302,7 @@ AnimationClip {
         }
     }
 
-    Curve {
+    FloatCurve {
         id: "curve-distance"
         name: "Distance"
         interpolation: 1
@@ -2380783,12 +2380783,6 @@ AnimationClip {
         FloatKey {
             time: 0.133333
             val: -0.662228
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
-            time: 0.133333
-            val: -0.662227
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
         }
@@ -2384117,12 +2384111,6 @@ AnimationClip {
             outTangent: [0, 0, 0, 0]
         }
         FloatKey {
-            time: 1.03333
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
             time: 1.03508
             val: -0
             inTangent: [0, 0, 0, 0]
@@ -2384357,12 +2384345,6 @@ AnimationClip {
             outTangent: [0, 0, 0, 0]
         }
         FloatKey {
-            time: 1.1
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
             time: 1.10175
             val: -0
             inTangent: [0, 0, 0, 0]
@@ -2384466,12 +2384448,6 @@ AnimationClip {
         }
         FloatKey {
             time: 1.13157
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
-            time: 1.13333
             val: -0
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
@@ -2384717,12 +2384693,6 @@ AnimationClip {
             outTangent: [0, 0, 0, 0]
         }
         FloatKey {
-            time: 1.2
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
             time: 1.20175
             val: -0
             inTangent: [0, 0, 0, 0]
@@ -2384826,12 +2384796,6 @@ AnimationClip {
         }
         FloatKey {
             time: 1.23157
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
-            time: 1.23333
             val: -0
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
@@ -2385077,12 +2385041,6 @@ AnimationClip {
             outTangent: [0, 0, 0, 0]
         }
         FloatKey {
-            time: 1.3
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
             time: 1.30175
             val: -0
             inTangent: [0, 0, 0, 0]
@@ -2385186,12 +2385144,6 @@ AnimationClip {
         }
         FloatKey {
             time: 1.33157
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
-            time: 1.33333
             val: -0
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
@@ -2385557,12 +2385509,6 @@ AnimationClip {
             outTangent: [0, 0, 0, 0]
         }
         FloatKey {
-            time: 1.43333
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
             time: 1.43508
             val: -0
             inTangent: [0, 0, 0, 0]
@@ -2385906,12 +2385852,6 @@ AnimationClip {
         }
         FloatKey {
             time: 1.53157
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
-            time: 1.53333
             val: -0
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
@@ -2386277,12 +2386217,6 @@ AnimationClip {
             outTangent: [0, 0, 0, 0]
         }
         FloatKey {
-            time: 1.63333
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
             time: 1.63508
             val: -0
             inTangent: [0, 0, 0, 0]
@@ -2386637,12 +2386571,6 @@ AnimationClip {
             outTangent: [0, 0, 0, 0]
         }
         FloatKey {
-            time: 1.73333
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
             time: 1.73508
             val: -0
             inTangent: [0, 0, 0, 0]
@@ -2386986,12 +2386914,6 @@ AnimationClip {
         }
         FloatKey {
             time: 1.83157
-            val: -0
-            inTangent: [0, 0, 0, 0]
-            outTangent: [0, 0, 0, 0]
-        }
-        FloatKey {
-            time: 1.83333
             val: -0
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]

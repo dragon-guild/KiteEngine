@@ -8,6 +8,18 @@ AnimationClip {
     duration: 1.10000002
     frameRate: 30
 
+    SyncMarker {
+        id: "sync-MM_Pistol_Crouch_Walk_Left-L"
+        name: "LeftFootDown"
+        time: 0.074598
+    }
+
+    SyncMarker {
+        id: "sync-MM_Pistol_Crouch_Walk_Left-R"
+        name: "RightFootDown"
+        time: 0.624598
+    }
+
     Channel {
         boneName: "root"
         boneIndex: 2

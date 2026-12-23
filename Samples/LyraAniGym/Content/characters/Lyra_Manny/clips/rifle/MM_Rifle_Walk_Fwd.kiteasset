@@ -8,6 +8,18 @@ AnimationClip {
     duration: 2
     frameRate: 30
 
+    SyncMarker {
+        id: "sync-MM_Rifle_Walk_Fwd-L"
+        name: "LeftFootDown"
+        time: 0.062864
+    }
+
+    SyncMarker {
+        id: "sync-MM_Rifle_Walk_Fwd-R"
+        name: "RightFootDown"
+        time: 1.062864
+    }
+
     Channel {
         boneName: "root"
         boneIndex: 2
