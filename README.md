@@ -219,4 +219,4 @@ python scripts/verify_runtime_export.py --configuration Release
 
 ## License
 
-KiteEngine is open-source software licensed under the MIT License.
+KiteEngine is open-source software licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for copyright and third-party attribution notices.

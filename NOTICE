@@ -1,0 +1,32 @@
+KiteEngine
+Copyright 2026 Nguyen Phong (phong-nn) <nguyenphong0210pt@gmail.com>
+
+This product includes software developed by Nguyen Phong (phong-nn).
+
+Third-Party Components and Assets:
+Third-party libraries and assets bundled in ThirdParty/ and Editor/Resources/Fonts/
+remain subject to their respective licenses and copyright notices:
+- bc7enc_rdo (MIT / Public Domain; see ThirdParty/bc7enc_rdo/LICENSE)
+- cgltf (MIT; see ThirdParty/cgltf/cgltf.h)
+- DirectX Shader Compiler (DXC) (LLVM Release License / Microsoft Software License Terms; see ThirdParty/dxc/)
+- enkiTS (zlib; see ThirdParty/enkiTS/License.txt)
+- EnTT (MIT; see ThirdParty/entt/LICENSE)
+- GLFW (zlib/libpng; see ThirdParty/glfw/LICENSE.md)
+- GLM (The Happy Bunny License / MIT; see ThirdParty/glm/copying.txt)
+- Dear ImGui (MIT; see ThirdParty/imgui/LICENSE.txt)
+- ImGuizmo (MIT; see ThirdParty/ImGuizmo/LICENSE)
+- Jolt Physics (MIT; see ThirdParty/JoltPhysics/LICENSE)
+- ltc_code: Real-Time Polygonal-Light Shading with Linearly Transformed Cosines,
+  Eric Heitz, Jonathan Dupuy, Stephen Hill, and David Neubelt
+  (ACM Transactions on Graphics / SIGGRAPH 2016; see ThirdParty/ltc_code/LICENSE)
+- LZ4 (BSD-2-Clause; see ThirdParty/lz4/LICENSE)
+- meshoptimizer (MIT; see ThirdParty/meshoptimizer/LICENSE)
+- miniaudio (Public Domain / MIT-0; see ThirdParty/miniaudio/miniaudio.h)
+- NanoSVG (zlib; see ThirdParty/nanosvg/LICENSE.txt)
+- NVIDIA Rendering Interface (NRI) (MIT; see ThirdParty/NRI/LICENSE.txt)
+- Recast Navigation (zlib; see ThirdParty/recastnavigation/LICENSE)
+- spdlog (MIT; see ThirdParty/spdlog/LICENSE)
+- stb (MIT / Public Domain; see ThirdParty/stb/)
+- ufbx (see ThirdParty/ufbx/)
+- Codicon icons (CC BY 4.0; see Editor/Resources/Fonts/CODICON_LICENSE.txt)
+- Lucide icons (ISC / MIT; see Editor/Resources/Fonts/LUCIDE_LICENSE.txt)
