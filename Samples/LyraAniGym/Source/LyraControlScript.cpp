@@ -124,6 +124,7 @@ void LyraControlScript::OnCreate() {
     }
 
     EnsureWeaponAssetsLoaded();
+    SyncWeaponVisuals();
     RegisterPoseMenuActions();
     SyncPoseMenuUI();
     KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, Hold B / M overlay menu (+Scroll), 1 Unarmed, 2 Pistol, 3 Rifle, F/LMB fire, R reload, V melee, X grenade, G ADS, H hitreact, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), F4 AimOffset(ON), P showcase, O/-/=/0 speed");
@@ -152,6 +153,7 @@ void LyraControlScript::SetWeaponStance(WeaponStance stance, bool playEquipMonta
         m_WeaponStance = WeaponStance::Unarmed;
         m_IsADS = false;
         resetTurnOnStanceSwitch();
+        SyncWeaponVisuals();
         KITE_INFO("LyraControlScript: Stance = Unarmed");
         return;
     }
@@ -164,6 +166,7 @@ void LyraControlScript::SetWeaponStance(WeaponStance stance, bool playEquipMonta
         if (LinkAnimLayer("WeaponLocomotion", m_PistolLayerProgram, 0.18f, &linkDiag)) {
             m_WeaponStance = WeaponStance::Pistol;
             resetTurnOnStanceSwitch();
+            SyncWeaponVisuals();
             if (playEquipMontage && m_MtgPistolEquip) {
                 m_ActiveUpperMontage = MontagePlay(m_MtgPistolEquip);
             }
@@ -182,6 +185,7 @@ void LyraControlScript::SetWeaponStance(WeaponStance stance, bool playEquipMonta
         if (LinkAnimLayer("WeaponLocomotion", m_RifleLayerProgram, 0.18f, &linkDiag)) {
             m_WeaponStance = WeaponStance::Rifle;
             resetTurnOnStanceSwitch();
+            SyncWeaponVisuals();
             if (playEquipMontage && m_MtgRifleEquip) {
                 m_ActiveUpperMontage = MontagePlay(m_MtgRifleEquip);
             }
@@ -189,6 +193,48 @@ void LyraControlScript::SetWeaponStance(WeaponStance stance, bool playEquipMonta
         } else {
             KITE_WARN("LyraControlScript: Failed linking Rifle layer: {}", linkDiag);
         }
+    }
+}
+
+Kite::Entity LyraControlScript::FindWeaponEntity(const char* tag) const {
+    auto* sceneData = GetEntity().GetSceneData();
+    if (!sceneData || !tag) {
+        return {};
+    }
+    auto& registry = sceneData->GetRegistry();
+    for (auto ent : registry.view<Kite::TagComponent>()) {
+        if (registry.get<Kite::TagComponent>(ent).Tag == tag) {
+            return Kite::Entity(ent, sceneData);
+        }
+    }
+    return {};
+}
+
+void LyraControlScript::SyncWeaponVisuals() {
+    auto setWeaponVisible = [&](const char* tag, bool visible) {
+        Kite::Entity weapon = FindWeaponEntity(tag);
+        if (!weapon) {
+            return;
+        }
+        if (weapon.HasComponent<Kite::SkeletalMeshComponent>()) {
+            weapon.GetComponent<Kite::SkeletalMeshComponent>().Visible = visible;
+        }
+        if (weapon.HasComponent<Kite::AnimatorComponent>()) {
+            weapon.GetComponent<Kite::AnimatorComponent>().Playing = visible;
+        }
+    };
+    setWeaponVisible("Weapon_Pistol", m_WeaponStance == WeaponStance::Pistol);
+    setWeaponVisible("Weapon_Rifle", m_WeaponStance == WeaponStance::Rifle);
+}
+
+void LyraControlScript::TriggerActiveWeaponAnim(const char* triggerName) {
+    if (!triggerName || m_WeaponStance == WeaponStance::Unarmed) {
+        return;
+    }
+    const char* tag = (m_WeaponStance == WeaponStance::Rifle) ? "Weapon_Rifle" : "Weapon_Pistol";
+    Kite::Entity weapon = FindWeaponEntity(tag);
+    if (weapon && weapon.HasComponent<Kite::AnimatorComponent>()) {
+        weapon.GetComponent<Kite::AnimatorComponent>().SetTrigger(triggerName);
     }
 }
 
@@ -250,6 +296,7 @@ void LyraControlScript::TriggerFire(bool autoEquipIfUnarmed) {
                     : std::shared_ptr<const Kite::CompiledMontage>{};
     if (mtg) {
         m_ActiveUpperMontage = MontagePlay(mtg);
+        TriggerActiveWeaponAnim("Fire");
     }
 }
 
@@ -264,6 +311,7 @@ void LyraControlScript::TriggerReload(bool autoEquipIfUnarmed) {
                     : std::shared_ptr<const Kite::CompiledMontage>{};
     if (mtg) {
         m_ActiveUpperMontage = MontagePlay(mtg);
+        TriggerActiveWeaponAnim("Reload");
     }
 }
 

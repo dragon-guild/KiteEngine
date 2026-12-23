@@ -1,0 +1,148 @@
+# KiteFileIdentity: 1 7100000000005000001
+AnimatorController {
+    id: "anim-sk-pistol-controller"
+    name: "SK_Pistol_Controller"
+    version: 1
+    skeletonRef: "characters/SK_Pistol/SK_Pistol_Skeleton.kiteasset"
+    signature: "09afa67206fada56"
+    entryStateId: "st-pistol-idle"
+
+    Parameter {
+        id: "param-pistol-fire"
+        name: "Fire"
+        type: "Trigger"
+        default: false
+    }
+
+    Parameter {
+        id: "param-pistol-reload"
+        name: "Reload"
+        type: "Trigger"
+        default: false
+    }
+
+    State {
+        id: "st-pistol-idle"
+        name: "Idle"
+        nodeType: "Clip"
+        motionRef: "animations/Weap_Pistol_Fire/Weap_Pistol_Fire.kiteasset"
+        speedMultiplier: 0
+        loop: false
+        graphPosition: [80, 140]
+    }
+
+    State {
+        id: "st-pistol-fire"
+        name: "Fire"
+        nodeType: "Clip"
+        motionRef: "animations/Weap_Pistol_Fire/Weap_Pistol_Fire.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        graphPosition: [360, 60]
+    }
+
+    State {
+        id: "st-pistol-reload"
+        name: "Reload"
+        nodeType: "Clip"
+        motionRef: "animations/Weap_Pistol_Reload/Weap_Pistol_Reload.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        graphPosition: [360, 220]
+    }
+
+    Transition {
+        id: "tr-pistol-idle-to-fire"
+        fromState: "st-pistol-idle"
+        toState: "st-pistol-fire"
+        crossfadeSeconds: 0.02
+        blendMode: "Crossfade"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "param-pistol-fire"
+                operator: "Triggered"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-pistol-fire-to-fire"
+        fromState: "st-pistol-fire"
+        toState: "st-pistol-fire"
+        canTransitionToSelf: true
+        crossfadeSeconds: 0.02
+        blendMode: "Crossfade"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "param-pistol-fire"
+                operator: "Triggered"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-pistol-idle-to-reload"
+        fromState: "st-pistol-idle"
+        toState: "st-pistol-reload"
+        crossfadeSeconds: 0.04
+        blendMode: "Crossfade"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "param-pistol-reload"
+                operator: "Triggered"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-pistol-fire-to-reload"
+        fromState: "st-pistol-fire"
+        toState: "st-pistol-reload"
+        crossfadeSeconds: 0.04
+        blendMode: "Crossfade"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "param-pistol-reload"
+                operator: "Triggered"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-pistol-fire-to-idle"
+        fromState: "st-pistol-fire"
+        toState: "st-pistol-idle"
+        crossfadeSeconds: 0.04
+        blendMode: "Crossfade"
+        hasExitTime: true
+        exitPhase: 0.95
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-pistol-reload-to-idle"
+        fromState: "st-pistol-reload"
+        toState: "st-pistol-idle"
+        crossfadeSeconds: 0.05
+        blendMode: "Crossfade"
+        hasExitTime: true
+        exitPhase: 0.96
+        priority: 0
+    }
+}

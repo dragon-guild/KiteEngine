@@ -52,6 +52,9 @@ private:
     enum class WeaponStance : uint8_t { Unarmed = 0, Pistol = 1, Rifle = 2 };
 
     void EnsureWeaponAssetsLoaded();
+    Kite::Entity FindWeaponEntity(const char* tag) const;
+    void SyncWeaponVisuals();
+    void TriggerActiveWeaponAnim(const char* triggerName);
     void RegisterPoseMenuActions();
     void SyncPoseMenuUI();
     void SetWeaponStance(WeaponStance stance, bool playEquipMontage = true);

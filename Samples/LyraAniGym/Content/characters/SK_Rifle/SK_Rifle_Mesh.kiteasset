@@ -1,0 +1,15 @@
+# KiteFileIdentity: 1 15819189899344626754
+SkeletalMesh {
+    id: "anim-2227029190446870407"
+    name: "SK_Rifle_Mesh"
+    version: 1
+    skeletonRef: "characters/SK_Rifle/SK_Rifle_Skeleton.kiteasset"
+    geometryRef: "characters/SK_Rifle/SK_Rifle.skelgeom"
+    sourceImportPath: ""
+
+    MaterialSlot {
+        id: "slot_0"
+        name: "MI_Weapon_Rifle"
+        defaultMaterialRef: "materials/Weapon_Rifle.kiteasset"
+    }
+}

@@ -1,0 +1,160 @@
+# KiteFileIdentity: 1 10609663056661360210
+Skeleton {
+    id: "anim-17582405032646667626"
+    name: "SK_Pistol_Skeleton"
+    version: 1
+    signature: "09afa67206fada56"
+
+    Bone {
+        name: "FBX_Node_0"
+        parentId: -1
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-0.707106829, 0, 0, 0.707106829]
+        scale: [0.00999999978, 0.00999999978, 0.00999999978]
+        local0: [0.00999999978, 0, 0, 0]
+        inverseBind0: [100, -0, 0, -0]
+        local1: [0, 0, -0.00999999978, 0]
+        inverseBind1: [-0, 0, 100, 0]
+        local2: [0, 0.00999999978, 0, 0]
+        inverseBind2: [0, -100, 0, -0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [-0, 0, -0, 1]
+    }
+
+    Bone {
+        name: "SK_Pistol"
+        parentId: 0
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, -0, 0, -0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [-0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, -0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [-0, 0, -0, 1]
+    }
+
+    Bone {
+        name: "Root"
+        parentId: 1
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-0, 0, -0.707106471, 0.707107067]
+        scale: [0.99999994, 0.99999994, 1]
+        local0: [8.77165292e-07, -0.99999994, 0, 0]
+        inverseBind0: [8.77165367e-05, 100, 0, 0]
+        local1: [0.99999994, 8.77165292e-07, -0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [100, -8.77165367e-05, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "Grip"
+        parentId: 2
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [0, -0, -1.56958208e-07, 1]
+        scale: [1, 1, 1]
+        local0: [1, -3.13916416e-07, 0, 0]
+        inverseBind0: [5.63248905e-05, 100, 0, 0]
+        local1: [3.13916416e-07, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 0, 1, 0]
+        inverseBind2: [100, -5.63248905e-05, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "Slide"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [8.45871639, 3.82178541e-06, 9.68912029]
+        rotation: [0, -0, -5.29395592e-23, 1]
+        scale: [1, 1, 1]
+        local0: [1, -1.05879118e-22, 0, 0]
+        inverseBind0: [5.63248905e-05, 100, 0, 0]
+        local1: [1.05879118e-22, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 0, 1, 0]
+        inverseBind2: [100, -5.63248905e-05, 0, 0]
+        local3: [8.45871639, 3.82178541e-06, 9.68912029, 1]
+        inverseBind3: [-8.45871639, -3.82178541e-06, -9.68912029, 1]
+    }
+
+    Bone {
+        name: "Door"
+        parentId: 4
+        explicitBindTRS: true
+        translation: [0.761801004, -1.86852002, -1.38493407]
+        rotation: [0, -0, -5.29395592e-23, 1]
+        scale: [1, 1, 1]
+        local0: [1, -1.05879118e-22, 0, 0]
+        inverseBind0: [5.63248905e-05, 100, 0, 0]
+        local1: [1.05879118e-22, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 0, 1, 0]
+        inverseBind2: [100, -5.63248905e-05, 0, 0]
+        local3: [0.761801004, -1.86852002, -1.38493407, 1]
+        inverseBind3: [-9.22051716, 1.86851621, -8.30418587, 1]
+    }
+
+    Bone {
+        name: "Trigger"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [4.34614801, 1.21980338e-06, 6.72439337]
+        rotation: [0, -0, -5.29395592e-23, 1]
+        scale: [1, 1, 1]
+        local0: [1, -1.05879118e-22, 0, 0]
+        inverseBind0: [5.63248905e-05, 100, 0, 0]
+        local1: [1.05879118e-22, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 0, 1, 0]
+        inverseBind2: [100, -5.63248905e-05, 0, 0]
+        local3: [4.34614801, 1.21980338e-06, 6.72439337, 1]
+        inverseBind3: [-4.34614801, -1.21980338e-06, -6.72439337, 1]
+    }
+
+    Bone {
+        name: "Magazine"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [-1.41479409, 4.49525214e-06, -2.91741633]
+        rotation: [5.16338138e-24, 0.182126284, -2.78763943e-23, 0.983275175]
+        scale: [1, 1, 1]
+        local0: [0.93366003, -5.29395592e-23, -0.358160496, 0]
+        inverseBind0: [5.25882933e-05, 100, 2.01733492e-05, 0]
+        local1: [5.67011067e-23, 1, 4.76502528e-31, 0]
+        inverseBind1: [-35.8160515, -1.85288483e-19, 93.3660049, 0]
+        local2: [0.358160496, -2.03080975e-23, 0.93366003, 0]
+        inverseBind2: [93.3660126, -5.63248905e-05, 35.8160477, 0]
+        local3: [-1.41479409, 4.49525214e-06, -2.91741633, 1]
+        inverseBind3: [0.276033312, -4.49525214e-06, 3.23059845, 1]
+    }
+
+    Bone {
+        name: "Barrel"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [7.13207245, 3.82178541e-06, 8.37231445]
+        rotation: [0, -0, -5.29395592e-23, 1]
+        scale: [1, 1, 1]
+        local0: [1, -1.05879118e-22, 0, 0]
+        inverseBind0: [5.63248905e-05, 100, 0, 0]
+        local1: [1.05879118e-22, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 0, 1, 0]
+        inverseBind2: [100, -5.63248905e-05, 0, 0]
+        local3: [7.13207245, 3.82178541e-06, 8.37231445, 1]
+        inverseBind3: [-7.13207245, -3.82178541e-06, -8.37231445, 1]
+    }
+}

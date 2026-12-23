@@ -772,3 +772,99 @@ Entities:
       DataSourceEntityID: 7100000000000000003
       SortOrder: 10
       Visible: true
+  - Entity: 7100000000000000063
+    TagComponent:
+      Tag: Weapon_Pistol
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    SkeletalMeshComponent:
+      AssetPath: characters/SK_Pistol/SK_Pistol_Mesh.kiteasset
+      SkeletonPath: characters/SK_Pistol/SK_Pistol_Skeleton.kiteasset
+      PatternMode: 3
+      TileScale: 1.000000
+      Color1: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      Color2: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      CastShadows: true
+      Visible: false
+    AnimatorComponent:
+      ControllerPath: characters/SK_Pistol/SK_Pistol_Controller.kiteasset
+      IsUnique: false
+      Playing: false
+      PlaybackSpeed: 1.000000
+      ApplyRootMotion: false
+      AllowSceneEventDispatch: false
+      RequiresPrePhysicsPose: false
+    BoneSocketComponent:
+      Enabled: true
+      SocketId: socket-weapon-pistol
+      SocketName: weapon_r
+      TargetEntityUUID: 7100000000000000003
+      BoneName: weapon_r
+      LocalPosition: [ 0.000000 , 0.000000 , 0.000000 ]
+      LocalRotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      LocalScale: [ 1.000000 , 1.000000 , 1.000000 ]
+      AttachmentOffsetPosition: [ 0.000000 , 0.000000 , 0.000000 ]
+      AttachmentOffsetRotation: [ 0.707107 , 0.707107 , 0.000000 , 0.000000 ]
+      AttachmentOffsetScale: [ 1.000000 , 1.000000 , 1.000000 ]
+      InheritScale: false
+  - Entity: 7100000000000000064
+    TagComponent:
+      Tag: Weapon_Rifle
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    SkeletalMeshComponent:
+      AssetPath: characters/SK_Rifle/SK_Rifle_Mesh.kiteasset
+      SkeletonPath: characters/SK_Rifle/SK_Rifle_Skeleton.kiteasset
+      PatternMode: 3
+      TileScale: 1.000000
+      Color1: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      Color2: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      CastShadows: true
+      Visible: false
+    AnimatorComponent:
+      ControllerPath: characters/SK_Rifle/SK_Rifle_Controller.kiteasset
+      IsUnique: false
+      Playing: false
+      PlaybackSpeed: 1.000000
+      ApplyRootMotion: false
+      AllowSceneEventDispatch: false
+      RequiresPrePhysicsPose: false
+    BoneSocketComponent:
+      Enabled: true
+      SocketId: socket-weapon-rifle
+      SocketName: weapon_r
+      TargetEntityUUID: 7100000000000000003
+      BoneName: weapon_r
+      LocalPosition: [ 0.000000 , 0.000000 , 0.000000 ]
+      LocalRotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      LocalScale: [ 1.000000 , 1.000000 , 1.000000 ]
+      AttachmentOffsetPosition: [ 0.000000 , 0.000000 , 0.000000 ]
+      AttachmentOffsetRotation: [ 0.707107 , 0.707107 , 0.000000 , 0.000000 ]
+      AttachmentOffsetScale: [ 1.000000 , 1.000000 , 1.000000 ]
+      InheritScale: false
