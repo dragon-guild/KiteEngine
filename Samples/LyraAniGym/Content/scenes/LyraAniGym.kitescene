@@ -817,7 +817,7 @@ Entities:
       LocalRotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
       LocalScale: [ 1.000000 , 1.000000 , 1.000000 ]
       AttachmentOffsetPosition: [ 0.000000 , 0.000000 , 0.000000 ]
-      AttachmentOffsetRotation: [ 0.707107 , 0.707107 , 0.000000 , 0.000000 ]
+      AttachmentOffsetRotation: [ 0.500000 , 0.500000 , 0.500000 , 0.500000 ]
       AttachmentOffsetScale: [ 1.000000 , 1.000000 , 1.000000 ]
       InheritScale: false
   - Entity: 7100000000000000064
@@ -865,6 +865,6 @@ Entities:
       LocalRotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
       LocalScale: [ 1.000000 , 1.000000 , 1.000000 ]
       AttachmentOffsetPosition: [ 0.000000 , 0.000000 , 0.000000 ]
-      AttachmentOffsetRotation: [ 0.707107 , 0.707107 , 0.000000 , 0.000000 ]
+      AttachmentOffsetRotation: [ 0.500000 , 0.500000 , 0.500000 , 0.500000 ]
       AttachmentOffsetScale: [ 1.000000 , 1.000000 , 1.000000 ]
       InheritScale: false
