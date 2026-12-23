@@ -79,7 +79,7 @@ void LyraControlScript::OnCreate() {
     m_AirTime = 0.0f;
     m_PeakDownwardSpeed = 0.0f;
     m_WeaponAssetsLoaded = false;
-    m_PistolEquipped = false;
+    m_WeaponStance = WeaponStance::Unarmed;
     m_IsADS = false;
     m_ActiveUpperMontage = 0;
 
@@ -119,7 +119,7 @@ void LyraControlScript::OnCreate() {
     }
 
     EnsureWeaponAssetsLoaded();
-    KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, 1 Unarmed, 2 Pistol, F/LMB fire, R reload, V melee, G ADS, H hitreact, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), F4 AimOffset(ON), P showcase, O/-/=/0 speed");
+    KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, 1 Unarmed, 2 Pistol, 3 Rifle, F/LMB fire, R reload, V melee, X grenade, G ADS, H hitreact, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), F4 AimOffset(ON), P showcase, O/-/=/0 speed");
 }
 
 namespace {
@@ -128,11 +128,18 @@ namespace {
         std::filesystem::path ContentDir;
         std::string RigSignature;
         std::filesystem::file_time_type PistolControllerMtime{};
+        std::filesystem::file_time_type RifleControllerMtime{};
         std::shared_ptr<const Kite::CompiledControllerProgram> PistolLayerProgram;
         std::shared_ptr<const Kite::CompiledMontage> MtgPistolFire;
         std::shared_ptr<const Kite::CompiledMontage> MtgPistolReload;
         std::shared_ptr<const Kite::CompiledMontage> MtgPistolEquip;
         std::shared_ptr<const Kite::CompiledMontage> MtgPistolMelee;
+        std::shared_ptr<const Kite::CompiledControllerProgram> RifleLayerProgram;
+        std::shared_ptr<const Kite::CompiledMontage> MtgRifleFire;
+        std::shared_ptr<const Kite::CompiledMontage> MtgRifleReload;
+        std::shared_ptr<const Kite::CompiledMontage> MtgRifleEquip;
+        std::shared_ptr<const Kite::CompiledMontage> MtgRifleMelee;
+        std::shared_ptr<const Kite::CompiledMontage> MtgRifleGrenadeToss;
         std::shared_ptr<const Kite::CompiledMontage> MtgHitReact;
     };
 
@@ -168,38 +175,52 @@ void LyraControlScript::EnsureWeaponAssetsLoaded() {
     }
 
     const std::filesystem::path pistolCtrlPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Pistol_Layer.kiteasset";
+    const std::filesystem::path rifleCtrlPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Rifle_Layer.kiteasset";
     const std::string rigSig = Kite::SkeletonDefinition::ComputeSignature(skel->GetBones());
-    std::error_code mtimeEc;
-    const auto ctrlMtime = std::filesystem::last_write_time(pistolCtrlPath, mtimeEc);
+    std::error_code pMtimeEc, rMtimeEc;
+    const auto pistolMtime = std::filesystem::last_write_time(pistolCtrlPath, pMtimeEc);
+    const auto rifleMtime = std::filesystem::last_write_time(rifleCtrlPath, rMtimeEc);
 
     auto& cache = GetWeaponAssetCache();
-    if (!mtimeEc && cache.PistolLayerProgram &&
+    if (!pMtimeEc && !rMtimeEc && cache.PistolLayerProgram && cache.RifleLayerProgram &&
         cache.ContentDir == contentDir &&
         cache.RigSignature == rigSig &&
-        cache.PistolControllerMtime == ctrlMtime) {
+        cache.PistolControllerMtime == pistolMtime &&
+        cache.RifleControllerMtime == rifleMtime) {
         m_PistolLayerProgram = cache.PistolLayerProgram;
         m_MtgPistolFire = cache.MtgPistolFire;
         m_MtgPistolReload = cache.MtgPistolReload;
         m_MtgPistolEquip = cache.MtgPistolEquip;
         m_MtgPistolMelee = cache.MtgPistolMelee;
+        m_RifleLayerProgram = cache.RifleLayerProgram;
+        m_MtgRifleFire = cache.MtgRifleFire;
+        m_MtgRifleReload = cache.MtgRifleReload;
+        m_MtgRifleEquip = cache.MtgRifleEquip;
+        m_MtgRifleMelee = cache.MtgRifleMelee;
+        m_MtgRifleGrenadeToss = cache.MtgRifleGrenadeToss;
         m_MtgHitReact = cache.MtgHitReact;
         m_WeaponAssetsLoaded = true;
         return;
     }
 
-    Kite::AnimatorControllerDefinition pistolDef;
-    std::string err;
-    if (Kite::AnimationAssetCodec::LoadAnimatorController(pistolCtrlPath.string(), pistolDef, &err)) {
-        auto sm = Kite::AnimationAssetCodec::CompileStateMachineFromDefinition(
-            pistolDef, skel, pistolCtrlPath.string(), &err);
-        if (sm) {
-            m_PistolLayerProgram = sm->GetCompiledProgram();
-        } else {
-            KITE_WARN("LyraControlScript: Failed compiling Pistol linked layer: {}", err);
+    auto loadControllerProgram = [&](const std::filesystem::path& path, const char* label)
+        -> std::shared_ptr<const Kite::CompiledControllerProgram> {
+        Kite::AnimatorControllerDefinition def;
+        std::string err;
+        if (!Kite::AnimationAssetCodec::LoadAnimatorController(path.string(), def, &err)) {
+            KITE_WARN("LyraControlScript: Failed loading {} linked layer '{}': {}", label, path.string(), err);
+            return nullptr;
         }
-    } else {
-        KITE_WARN("LyraControlScript: Failed loading Pistol linked layer '{}': {}", pistolCtrlPath.string(), err);
-    }
+        auto sm = Kite::AnimationAssetCodec::CompileStateMachineFromDefinition(def, skel, path.string(), &err);
+        if (!sm) {
+            KITE_WARN("LyraControlScript: Failed compiling {} linked layer: {}", label, err);
+            return nullptr;
+        }
+        return sm->GetCompiledProgram();
+    };
+
+    m_PistolLayerProgram = loadControllerProgram(pistolCtrlPath, "Pistol");
+    m_RifleLayerProgram = loadControllerProgram(rifleCtrlPath, "Rifle");
 
     auto loadMontage = [&](const char* relPath) -> std::shared_ptr<const Kite::CompiledMontage> {
         const std::filesystem::path mtgPath = contentDir / relPath;
@@ -226,22 +247,36 @@ void LyraControlScript::EnsureWeaponAssetsLoaded() {
     m_MtgPistolReload = loadMontage("characters/Lyra_Manny/montages/MTG_Pistol_Reload.kiteasset");
     m_MtgPistolEquip = loadMontage("characters/Lyra_Manny/montages/MTG_Pistol_Equip.kiteasset");
     m_MtgPistolMelee = loadMontage("characters/Lyra_Manny/montages/MTG_Pistol_Melee.kiteasset");
+    m_MtgRifleFire = loadMontage("characters/Lyra_Manny/montages/MTG_Rifle_Fire.kiteasset");
+    m_MtgRifleReload = loadMontage("characters/Lyra_Manny/montages/MTG_Rifle_Reload.kiteasset");
+    m_MtgRifleEquip = loadMontage("characters/Lyra_Manny/montages/MTG_Rifle_Equip.kiteasset");
+    m_MtgRifleMelee = loadMontage("characters/Lyra_Manny/montages/MTG_Rifle_Melee.kiteasset");
+    m_MtgRifleGrenadeToss = loadMontage("characters/Lyra_Manny/montages/MTG_Rifle_GrenadeToss.kiteasset");
     m_MtgHitReact = loadMontage("characters/Lyra_Manny/montages/MTG_HitReact_Front.kiteasset");
 
-    if (m_PistolLayerProgram) {
+    if (m_PistolLayerProgram || m_RifleLayerProgram) {
         cache.ContentDir = contentDir;
         cache.RigSignature = rigSig;
-        cache.PistolControllerMtime = mtimeEc ? std::filesystem::file_time_type{} : ctrlMtime;
+        cache.PistolControllerMtime = pMtimeEc ? std::filesystem::file_time_type{} : pistolMtime;
+        cache.RifleControllerMtime = rMtimeEc ? std::filesystem::file_time_type{} : rifleMtime;
         cache.PistolLayerProgram = m_PistolLayerProgram;
         cache.MtgPistolFire = m_MtgPistolFire;
         cache.MtgPistolReload = m_MtgPistolReload;
         cache.MtgPistolEquip = m_MtgPistolEquip;
         cache.MtgPistolMelee = m_MtgPistolMelee;
+        cache.RifleLayerProgram = m_RifleLayerProgram;
+        cache.MtgRifleFire = m_MtgRifleFire;
+        cache.MtgRifleReload = m_MtgRifleReload;
+        cache.MtgRifleEquip = m_MtgRifleEquip;
+        cache.MtgRifleMelee = m_MtgRifleMelee;
+        cache.MtgRifleGrenadeToss = m_MtgRifleGrenadeToss;
         cache.MtgHitReact = m_MtgHitReact;
     }
 
     m_WeaponAssetsLoaded = true;
-    KITE_INFO("LyraControlScript: Loaded Pistol linked layer ({}) & combat montages", m_PistolLayerProgram ? "OK" : "MISSING");
+    KITE_INFO("LyraControlScript: Loaded linked layers Pistol({}) / Rifle({}) & combat montages",
+              m_PistolLayerProgram ? "OK" : "MISSING",
+              m_RifleLayerProgram ? "OK" : "MISSING");
 }
 
 namespace {
@@ -268,7 +303,7 @@ std::string LyraControlScript::GetActiveLocomotionStateName() const {
     if (!anim.AnimatorInstance) {
         return {};
     }
-    if (m_PistolEquipped && anim.AnimatorInstance->IsLayerLinked("WeaponLocomotion")) {
+    if (m_WeaponStance != WeaponStance::Unarmed && anim.AnimatorInstance->IsLayerLinked("WeaponLocomotion")) {
         const std::string linkedState = anim.AnimatorInstance->GetLinkedLayerCurrentStateName("WeaponLocomotion");
         if (!linkedState.empty()) {
             return linkedState;
@@ -429,26 +464,26 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
 
     EnsureWeaponAssetsLoaded();
     if (!gameplayBlocked) {
-        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D1) && m_PistolEquipped) {
-            UnlinkAnimLayer("WeaponLocomotion", 0.20f);
-            m_PistolEquipped = false;
-            m_IsADS = false;
+        auto resetTurnOnStanceSwitch = [&]() {
             m_TurnActive = false;
             m_TurnStateEntered = false;
             m_TurnInPlaceDir = 0;
             m_TurnPulseTimer = 0.0f;
             m_TurnInPlaceTimer = 0.0f;
+        };
+
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D1) && m_WeaponStance != WeaponStance::Unarmed) {
+            UnlinkAnimLayer("WeaponLocomotion", 0.20f);
+            m_WeaponStance = WeaponStance::Unarmed;
+            m_IsADS = false;
+            resetTurnOnStanceSwitch();
             KITE_INFO("LyraControlScript: Stance = Unarmed");
         }
-        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D2) && !m_PistolEquipped && m_PistolLayerProgram) {
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D2) && m_WeaponStance != WeaponStance::Pistol && m_PistolLayerProgram) {
             std::string linkDiag;
             if (LinkAnimLayer("WeaponLocomotion", m_PistolLayerProgram, 0.18f, &linkDiag)) {
-                m_PistolEquipped = true;
-                m_TurnActive = false;
-                m_TurnStateEntered = false;
-                m_TurnInPlaceDir = 0;
-                m_TurnPulseTimer = 0.0f;
-                m_TurnInPlaceTimer = 0.0f;
+                m_WeaponStance = WeaponStance::Pistol;
+                resetTurnOnStanceSwitch();
                 if (m_MtgPistolEquip) {
                     m_ActiveUpperMontage = MontagePlay(m_MtgPistolEquip);
                 }
@@ -457,21 +492,46 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
                 KITE_WARN("LyraControlScript: Failed linking Pistol layer: {}", linkDiag);
             }
         }
-        if (m_PistolEquipped && Kite::Input::IsKeyJustPressed(Kite::KeyCode::G)) {
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D3) && m_WeaponStance != WeaponStance::Rifle && m_RifleLayerProgram) {
+            std::string linkDiag;
+            if (LinkAnimLayer("WeaponLocomotion", m_RifleLayerProgram, 0.18f, &linkDiag)) {
+                m_WeaponStance = WeaponStance::Rifle;
+                resetTurnOnStanceSwitch();
+                if (m_MtgRifleEquip) {
+                    m_ActiveUpperMontage = MontagePlay(m_MtgRifleEquip);
+                }
+                KITE_INFO("LyraControlScript: Stance = Rifle (linked WeaponLocomotion)");
+            } else {
+                KITE_WARN("LyraControlScript: Failed linking Rifle layer: {}", linkDiag);
+            }
+        }
+        if (m_WeaponStance != WeaponStance::Unarmed && Kite::Input::IsKeyJustPressed(Kite::KeyCode::G)) {
             m_IsADS = !m_IsADS;
             KITE_INFO("LyraControlScript: ADS = {}", m_IsADS ? "ON" : "OFF");
         }
         const bool firePressed = Kite::Input::IsKeyJustPressed(Kite::KeyCode::F) ||
             ((Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) &&
              Kite::Input::IsMouseButtonJustPressed(Kite::MouseCode::ButtonLeft));
-        if (m_PistolEquipped && firePressed && m_MtgPistolFire) {
-            m_ActiveUpperMontage = MontagePlay(m_MtgPistolFire);
+        if (firePressed) {
+            const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleFire
+                            : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolFire
+                            : std::shared_ptr<const Kite::CompiledMontage>{};
+            if (mtg) m_ActiveUpperMontage = MontagePlay(mtg);
         }
-        if (m_PistolEquipped && Kite::Input::IsKeyJustPressed(Kite::KeyCode::R) && m_MtgPistolReload) {
-            m_ActiveUpperMontage = MontagePlay(m_MtgPistolReload);
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::R)) {
+            const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleReload
+                            : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolReload
+                            : std::shared_ptr<const Kite::CompiledMontage>{};
+            if (mtg) m_ActiveUpperMontage = MontagePlay(mtg);
         }
-        if (m_PistolEquipped && Kite::Input::IsKeyJustPressed(Kite::KeyCode::V) && m_MtgPistolMelee) {
-            m_ActiveUpperMontage = MontagePlay(m_MtgPistolMelee);
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::V)) {
+            const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleMelee
+                            : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolMelee
+                            : std::shared_ptr<const Kite::CompiledMontage>{};
+            if (mtg) m_ActiveUpperMontage = MontagePlay(mtg);
+        }
+        if (m_WeaponStance == WeaponStance::Rifle && Kite::Input::IsKeyJustPressed(Kite::KeyCode::X) && m_MtgRifleGrenadeToss) {
+            m_ActiveUpperMontage = MontagePlay(m_MtgRifleGrenadeToss);
         }
         if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::H) && m_MtgHitReact) {
             m_ActiveUpperMontage = MontagePlay(m_MtgHitReact);
@@ -872,7 +932,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetFloat("AimYaw", aimYawDeg);
         anim.SetFloat("AimPitch", aimPitchDeg);
         anim.SetFloat("AimOffsetAlpha", aimOffsetAlpha);
-        anim.SetBool("IsADS", m_PistolEquipped && m_IsADS && !m_TurnActive);
+        anim.SetBool("IsADS", (m_WeaponStance != WeaponStance::Unarmed) && m_IsADS && !m_TurnActive);
     }
 }
 

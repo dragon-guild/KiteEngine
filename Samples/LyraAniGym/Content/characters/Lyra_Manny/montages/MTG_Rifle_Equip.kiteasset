@@ -1,0 +1,26 @@
+# KiteFileIdentity: 1 7100000000003000013
+AnimationMontage {
+    version: 1
+    id: "mtg-rifle-equip"
+    name: "RifleEquip"
+    skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
+    compatibilitySignature: "3c6607a14a3a6e44"
+    clipRef: "characters/Lyra_Manny/clips/actions/MM_Rifle_Equip_Unreal_Take.kiteasset"
+    slotName: "UpperBodySlot"
+    blendInSeconds: 0.08
+    blendOutSeconds: 0.15
+    blendMode: "Inertialize"
+    playRate: 1
+    priority: 10
+    rootMotionDominance: false
+
+    Section {
+        id: "mtg-rifle-equip-sec-0"
+        name: "Default"
+        startTime: 0
+        endTime: 1.66667
+        loop: false
+        blendMode: "Inertialize"
+        blendInSeconds: 0.08
+    }
+}

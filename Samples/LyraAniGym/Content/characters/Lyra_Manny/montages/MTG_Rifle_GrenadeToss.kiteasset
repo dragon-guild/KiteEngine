@@ -1,0 +1,26 @@
+# KiteFileIdentity: 1 7100000000003000015
+AnimationMontage {
+    version: 1
+    id: "mtg-rifle-grenade"
+    name: "RifleGrenadeToss"
+    skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
+    compatibilitySignature: "3c6607a14a3a6e44"
+    clipRef: "characters/Lyra_Manny/clips/actions/MM_Rifle_GrenadeToss_Unreal_Take.kiteasset"
+    slotName: "UpperBodySlot"
+    blendInSeconds: 0.1
+    blendOutSeconds: 0.18
+    blendMode: "Inertialize"
+    playRate: 1
+    priority: 11
+    rootMotionDominance: false
+
+    Section {
+        id: "mtg-rifle-grenade-sec-0"
+        name: "Default"
+        startTime: 0
+        endTime: 0.966667
+        loop: false
+        blendMode: "Inertialize"
+        blendInSeconds: 0.1
+    }
+}

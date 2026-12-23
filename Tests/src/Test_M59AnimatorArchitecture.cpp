@@ -2150,7 +2150,101 @@ namespace {
                   "Unlinked WeaponLocomotion slot must return empty state name");
         }
 
-        // Verify AnimationStudioPanel live preview Linked Layer switcher API
+        // Verify Pistol -> Rifle hot-swap, IdleADS -> TurnRight90 -> Idle, and zero root translation
+        const std::filesystem::path riflePath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Rifle_Layer.kiteasset";
+        Check(std::filesystem::exists(riflePath), "Lyra_Manny_Rifle_Layer must exist");
+        if (std::filesystem::exists(riflePath)) {
+            AnimatorControllerDefinition rifleDef;
+            std::string rErr;
+            Check(AnimationAssetCodec::LoadAnimatorController(riflePath.string(), rifleDef, &rErr),
+                  "Load Lyra_Manny_Rifle_Layer failed");
+            std::string rCompileDiag;
+            auto rifleSm = AnimationAssetCodec::CompileStateMachineFromDefinition(
+                rifleDef, hostProg->Rig, riflePath.string(), &rCompileDiag);
+            Check(rifleSm != nullptr && rifleSm->GetCompiledProgram() != nullptr,
+                  "Compile Lyra_Manny_Rifle_Layer failed");
+            if (!rifleSm && !rCompileDiag.empty()) std::cerr << "  rifle compile diag: " << rCompileDiag << "\n";
+
+            if (rifleSm && rifleSm->GetCompiledProgram()) {
+                const auto rifleProg = rifleSm->GetCompiledProgram();
+                AnimatorInstanceState inst;
+                inst.Initialize(hostProg);
+                std::string linkDiag;
+                Check(inst.LinkLayerProgram("WeaponLocomotion", rifleProg, 0.0f, &linkDiag),
+                      "LinkLayerProgram(WeaponLocomotion, Rifle) failed");
+                constexpr float dt = 1.0f / 60.0f;
+                inst.StepFixed(dt);
+                Check(inst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "Idle",
+                      "Initial linked Rifle layer state must be Idle");
+
+                // Verify IdleADS -> TurnRight90 -> Idle on Rifle
+                inst.SetBool("IsADS", true);
+                bool enteredADS = false;
+                for (int i = 0; i < 30; ++i) {
+                    inst.StepFixed(dt);
+                    if (inst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "IdleADS") {
+                        enteredADS = true;
+                        break;
+                    }
+                }
+                Check(enteredADS, "Linked Rifle layer must enter IdleADS when IsADS=true");
+                inst.SetInt("TurnInPlaceDir", 1);
+                inst.SetBool("IsADS", false);
+                bool enteredTurn = false;
+                for (int i = 0; i < 30; ++i) {
+                    inst.StepFixed(dt);
+                    if (inst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "TurnRight90") {
+                        enteredTurn = true;
+                        break;
+                    }
+                }
+                Check(enteredTurn, "Rifle IdleADS must transition directly to TurnRight90");
+                inst.SetInt("TurnInPlaceDir", 0);
+                bool exitedTurn = false;
+                for (int i = 0; i < 180; ++i) {
+                    inst.StepFixed(dt);
+                    if (inst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "Idle") {
+                        exitedTurn = true;
+                        break;
+                    }
+                }
+                Check(exitedTurn, "Rifle TurnRight90 must exit cleanly back to Idle");
+
+                // Verify Rifle Cycle (Jog Fwd/Left) and InAir keep root translation zeroed
+                const int rootIdx = hostProg->Rig->FindBoneIndex("root");
+                if (rootIdx >= 0) {
+                    float maxRootLen = 0.0f;
+                    inst.SetBool("IsGrounded", true);
+                    inst.SetBool("IsMoving", true);
+                    inst.SetFloat("ForwardSpeed", 6.0f);
+                    inst.SetFloat("StrafeSpeed", 0.0f);
+                    for (int i = 0; i < 30; ++i) {
+                        inst.StepFixed(dt);
+                        maxRootLen = std::max(maxRootLen,
+                            glm::length(inst.GetCurrentPose().Transforms[static_cast<size_t>(rootIdx)].Translation));
+                    }
+                    inst.SetFloat("ForwardSpeed", 0.0f);
+                    inst.SetFloat("StrafeSpeed", -6.0f);
+                    for (int i = 0; i < 30; ++i) {
+                        inst.StepFixed(dt);
+                        maxRootLen = std::max(maxRootLen,
+                            glm::length(inst.GetCurrentPose().Transforms[static_cast<size_t>(rootIdx)].Translation));
+                    }
+                    inst.SetBool("IsGrounded", false);
+                    inst.SetFloat("VerticalVelocity", -2.0f);
+                    for (int i = 0; i < 20; ++i) {
+                        inst.StepFixed(dt);
+                        maxRootLen = std::max(maxRootLen,
+                            glm::length(inst.GetCurrentPose().Transforms[static_cast<size_t>(rootIdx)].Translation));
+                    }
+                    std::cout << "  [RifleRoot] max root translation = " << maxRootLen << " m\n";
+                    Check(maxRootLen < 0.05f,
+                          "Linked Rifle locomotion and InAir clips must not carry baked root translation");
+                }
+            }
+        }
+
+        // Verify AnimationStudioPanel live preview Linked Layer switcher API (Pistol -> Rifle -> Clear)
         {
             const std::filesystem::path hostPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Controller.kiteasset";
             AnimationStudioPanel panel;
@@ -2158,13 +2252,19 @@ namespace {
             Check(panel.OpenAsset(hostPath, &openErr), "AnimationStudioPanel failed to open Lyra host controller");
             std::string linkErr;
             Check(panel.SetPreviewLinkedLayer("WeaponLocomotion", pistolPath, 0.0f, &linkErr),
-                  "AnimationStudioPanel::SetPreviewLinkedLayer failed");
+                  "AnimationStudioPanel::SetPreviewLinkedLayer(Pistol) failed");
             if (!linkErr.empty()) std::cerr << "  panel link err: " << linkErr << "\n";
             Check(panel.GetPreviewControllerAnimator() != nullptr &&
                       panel.GetPreviewControllerAnimator()->IsLayerLinked("WeaponLocomotion"),
                   "Preview animator must report WeaponLocomotion linked");
             Check(panel.GetPreviewLinkedLayerPath("WeaponLocomotion") == pistolPath,
                   "Preview linked layer path must match Pistol layer asset");
+            if (std::filesystem::exists(riflePath)) {
+                Check(panel.SetPreviewLinkedLayer("WeaponLocomotion", riflePath, 0.0f, &linkErr),
+                      "AnimationStudioPanel::SetPreviewLinkedLayer(Rifle) hot-swap failed");
+                Check(panel.GetPreviewLinkedLayerPath("WeaponLocomotion") == riflePath,
+                      "Preview linked layer path must match Rifle layer asset after hot-swap");
+            }
             Check(panel.ClearPreviewLinkedLayer("WeaponLocomotion", 0.0f),
                   "AnimationStudioPanel::ClearPreviewLinkedLayer failed");
             Check(!panel.GetPreviewControllerAnimator()->IsLayerLinked("WeaponLocomotion") &&

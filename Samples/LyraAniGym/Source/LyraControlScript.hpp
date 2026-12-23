@@ -53,14 +53,22 @@ private:
     bool CompleteTurnSnapIfNeeded();
     void TriggerPendingJumpRecoveryIfReady();
 
+    enum class WeaponStance : uint8_t { Unarmed = 0, Pistol = 1, Rifle = 2 };
+
     std::shared_ptr<const Kite::CompiledControllerProgram> m_PistolLayerProgram;
     std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolFire;
     std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolReload;
     std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolEquip;
     std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolMelee;
+    std::shared_ptr<const Kite::CompiledControllerProgram> m_RifleLayerProgram;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgRifleFire;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgRifleReload;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgRifleEquip;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgRifleMelee;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgRifleGrenadeToss;
     std::shared_ptr<const Kite::CompiledMontage> m_MtgHitReact;
     bool m_WeaponAssetsLoaded = false;
-    bool m_PistolEquipped = false;
+    WeaponStance m_WeaponStance = WeaponStance::Unarmed;
     bool m_IsADS = false;
     uint64_t m_ActiveUpperMontage = 0;
 

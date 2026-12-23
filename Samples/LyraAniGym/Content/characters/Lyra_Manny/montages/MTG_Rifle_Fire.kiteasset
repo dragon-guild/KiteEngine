@@ -1,0 +1,26 @@
+# KiteFileIdentity: 1 7100000000003000011
+AnimationMontage {
+    version: 1
+    id: "mtg-rifle-fire"
+    name: "RifleFire"
+    skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
+    compatibilitySignature: "3c6607a14a3a6e44"
+    clipRef: "characters/Lyra_Manny/clips/actions/MM_Rifle_Fire_Unreal_Take.kiteasset"
+    slotName: "UpperBodySlot"
+    blendInSeconds: 0.04
+    blendOutSeconds: 0.12
+    blendMode: "Inertialize"
+    playRate: 1
+    priority: 5
+    rootMotionDominance: false
+
+    Section {
+        id: "mtg-rifle-fire-sec-0"
+        name: "Default"
+        startTime: 0
+        endTime: 0.533333
+        loop: false
+        blendMode: "Inertialize"
+        blendInSeconds: 0.04
+    }
+}
