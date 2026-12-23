@@ -118,6 +118,7 @@ public:
     const Kite::SimulationDriver& GetSimulationDriver() const { return m_SimulationDriver; }
     void CompileAndHotReloadAssets(bool forceRebakeAll = false);
 
+    Kite::CompileRequest BuildProjectScriptCompileRequest() const;
     void TriggerScriptCompilationAndReload();
     void OpenInVisualStudio();
     void OpenScriptsDirectory();

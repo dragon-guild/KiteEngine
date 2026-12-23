@@ -45,7 +45,7 @@ public:
     bool Bind(std::string& error);
     bool Open(std::shared_ptr<Project> project, std::filesystem::path projectPath, bool safeMode = false,
         std::optional<PluginRestartSnapshot> expected = {},
-        std::function<void(const std::string&)> onBuildProgress = {},
+        std::function<void(float, const std::string&)> onBuildProgress = {},
         bool autoBuildMissing = true);
     bool Refresh();
     bool SetProjectFile(std::filesystem::path path);

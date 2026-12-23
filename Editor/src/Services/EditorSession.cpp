@@ -55,37 +55,8 @@ void EditorLayer::CompileAndHotReloadAssets(bool forceRebakeAll) {
         result.RecompiledCount, result.UpToDateCount, entitiesUpdated);
 }
 
-void EditorLayer::SyncProjectScriptEnvironment() {
-    m_CompileOwner.Invalidate();
-    Kite::ScriptCompiler::Get().Cancel();
-    Kite::ScriptCompiler::Get().WaitForCompletion();
-    m_CompileOwner.Reset();
-
-    if (auto activeProject = Kite::Project::GetActive()) {
-        const auto scriptsDir = Kite::Project::GetScriptDirectory();
-        const auto intermediateDir = Kite::Project::GetScriptIntermediateDirectory();
-        m_ContentBrowserPanel.SetScriptsDirectory(scriptsDir);
-
-        const std::filesystem::path targetDll =
-            intermediateDir / "bin" / KITE_RUNTIME_CONFIGURATION / "KiteScripts.dll";
-        Kite::ScriptHotReloadManager::Get().SwitchProjectModule(targetDll);
-    } else {
-        m_ContentBrowserPanel.SetScriptsDirectory({});
-        Kite::ScriptHotReloadManager::Get().SwitchProjectModule({});
-    }
-
-    if (auto* nativeWindow = Kite::Application::Get().GetWindow().GetNativeWindow()) {
-        Kite::ScriptHotReloadManager::Get().SyncInputContext(static_cast<GLFWwindow*>(nativeWindow));
-    }
-}
-
-void EditorLayer::TriggerScriptCompilationAndReload() {
-    if (WorkFrozen()) return;
+Kite::CompileRequest EditorLayer::BuildProjectScriptCompileRequest() const {
     auto& compiler = Kite::ScriptCompiler::Get();
-    if (compiler.IsCompiling()) {
-        return;
-    }
-
     const auto runtimeReq = Kite::GetRuntimeBuildRequest();
     const auto scriptsDir = Kite::Project::GetScriptDirectory();
     std::error_code ec;
@@ -108,6 +79,80 @@ void EditorLayer::TriggerScriptCompilationAndReload() {
     request.WindowsSDK = runtimeReq.WindowsSDK;
     request.BuildConfig = KITE_RUNTIME_CONFIGURATION;
     request.Target = "KiteScripts";
+    return request;
+}
+
+void EditorLayer::SyncProjectScriptEnvironment() {
+    m_CompileOwner.Invalidate();
+    Kite::ScriptCompiler::Get().Cancel();
+    Kite::ScriptCompiler::Get().WaitForCompletion();
+    m_CompileOwner.Reset();
+
+    if (auto activeProject = Kite::Project::GetActive()) {
+        const auto scriptsDir = Kite::Project::GetScriptDirectory();
+        const auto intermediateDir = Kite::Project::GetScriptIntermediateDirectory();
+        m_ContentBrowserPanel.SetScriptsDirectory(scriptsDir);
+
+        const std::filesystem::path targetDll =
+            intermediateDir / "bin" / KITE_RUNTIME_CONFIGURATION / "KiteScripts.dll";
+
+        const char* skipEnv = std::getenv("KITE_SKIP_STARTUP_SCRIPT_BUILD");
+        const bool skipStartupBuild = (skipEnv && std::string_view(skipEnv) == "1");
+        if (m_Attaching && !skipStartupBuild && !Kite::Application::IsExternalShutdownRequested()) {
+            Kite::CompileRequest request = BuildProjectScriptCompileRequest();
+            std::string buildReason;
+            if (Kite::ScriptCompiler::ProjectScriptsNeedBuild(request, &buildReason)) {
+                if (m_StartupProgressCallback) {
+                    m_StartupProgressCallback(0.75f, "Building project scripts...", buildReason);
+                    request.OnProgress = [this](float frac, std::string_view stage, std::string_view detail) {
+                        const float mapped = 0.75f + std::clamp(frac, 0.0f, 1.0f) * (0.84f - 0.75f);
+                        m_StartupProgressCallback(mapped, stage, detail);
+                    };
+                }
+                KITE_INFO("Editor: Project scripts need build ({0}); building during startup...", buildReason);
+                const auto result = Kite::ScriptCompiler::Get().CompileSync(request);
+                if (result.Success) {
+                    char buf[64];
+                    snprintf(buf, sizeof(buf), "[OK] Built in %.2fs", result.DurationSeconds);
+                    m_ScriptCompileStatusText = buf;
+                    m_ScriptCompileStatusColor = Kite::EditorTheme::PlayGreen;
+                    KITE_INFO("Editor: Project scripts built automatically on startup in {0:.2f}s.", result.DurationSeconds);
+                } else {
+                    char buf[64];
+                    snprintf(buf, sizeof(buf), "[X] Failed (%d errors)", result.ErrorCount);
+                    m_ScriptCompileStatusText = buf;
+                    m_ScriptCompileStatusColor = Kite::EditorTheme::ErrorRed;
+                    m_CompileNotificationMessage = m_ScriptCompileStatusText;
+                    m_CompileNotificationTimer = 6.0f;
+                    KITE_ERROR("Editor: Startup script compilation failed with {0} errors, {1} warnings.",
+                        result.ErrorCount, result.WarningCount);
+                }
+            } else if (std::filesystem::is_regular_file(targetDll) && m_StartupProgressCallback) {
+                m_StartupProgressCallback(0.84f, "Loading project scripts...", "Scripts up to date");
+            }
+        }
+
+        Kite::ScriptHotReloadManager::Get().SwitchProjectModule(targetDll);
+    } else {
+        m_ContentBrowserPanel.SetScriptsDirectory({});
+        Kite::ScriptHotReloadManager::Get().SwitchProjectModule({});
+    }
+
+    if (auto* nativeWindow = Kite::Application::Get().GetWindow().GetNativeWindow()) {
+        Kite::ScriptHotReloadManager::Get().SyncInputContext(static_cast<GLFWwindow*>(nativeWindow));
+    }
+}
+
+void EditorLayer::TriggerScriptCompilationAndReload() {
+    if (WorkFrozen()) return;
+    auto& compiler = Kite::ScriptCompiler::Get();
+    if (compiler.IsCompiling()) {
+        return;
+    }
+
+    Kite::CompileRequest request = BuildProjectScriptCompileRequest();
+    const auto& scriptsDir = request.ProjectScriptsDirectory;
+    const auto& intermediateDir = request.IntermediateBuildDirectory;
 
     m_ScriptCompileStatusText = "Compiling...";
     m_ScriptCompileStatusColor = Kite::EditorTheme::WarningAmber;
@@ -478,6 +523,9 @@ void EditorLayer::OpenProject(const std::filesystem::path& filepath) {
         if (!startSceneRel.empty()) {
             auto startScenePath = Kite::Project::GetAssetDirectory() / startSceneRel;
             if (std::filesystem::exists(startScenePath)) {
+                if (m_Attaching && m_StartupProgressCallback) {
+                    m_StartupProgressCallback(0.85f, "Loading startup scene...", Kite::PathToUtf8(startSceneRel));
+                }
                 OpenScene(startScenePath);
             } else {
                 NewScene();

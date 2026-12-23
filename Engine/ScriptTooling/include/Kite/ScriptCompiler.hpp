@@ -16,6 +16,7 @@
 #include <Kite/Types.hpp>
 #include <Kite/JobSystem.hpp>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <functional>
 #include <memory>
@@ -77,6 +78,7 @@ namespace Kite {
         std::string Target = "KiteScripts";
         OwnerToken Owner = OwnerToken::Global();
         u64 RequestId = 0;
+        std::function<void(float fraction, std::string_view stage, std::string_view detail)> OnProgress;
     };
 
     /**
@@ -127,6 +129,11 @@ namespace Kite {
             bool& outNeedsConfigure,
             std::string& outError);
 
+        // Returns true if the project's script DLL is missing or older than any source/header/SDK/generated input.
+        static bool ProjectScriptsNeedBuild(
+            const CompileRequest& request,
+            std::string* outReason = nullptr);
+
         // Snapshot current configuration into an immutable CompileRequest
         CompileRequest CreateRequest(const OwnerToken& owner = OwnerToken::Global()) const;
 
@@ -163,7 +170,8 @@ namespace Kite {
                            CompilationResult& result,
                            int& outExitCode,
                            bool ensureMSVCEnvironment = false,
-                           const std::filesystem::path& msvcToolchainHint = {});
+                           const std::filesystem::path& msvcToolchainHint = {},
+                           const std::function<void(std::string_view)>& onLine = {});
         CompilationResult ExecuteCompileProcess(const CompileRequest& request);
 
     private:

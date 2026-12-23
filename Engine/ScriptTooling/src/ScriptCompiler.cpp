@@ -102,6 +102,177 @@ namespace Kite {
             return value;
         }
 
+        std::string TrimString(std::string_view sv) {
+            while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front()))) sv.remove_prefix(1);
+            while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back()))) sv.remove_suffix(1);
+            return std::string(sv);
+        }
+
+        std::string ExtractBaseName(std::string_view text) {
+            std::string s = TrimString(text);
+            const size_t sep = s.find_last_of("/\\");
+            if (sep != std::string::npos && sep + 1 < s.size()) {
+                s = s.substr(sep + 1);
+            }
+            if (s.size() > 4 && s.substr(s.size() - 4) == ".obj") {
+                s.resize(s.size() - 4);
+            }
+            return s;
+        }
+
+        bool ParseBuildProgressLine(std::string_view rawLine, bool isConfigure, float& ioStepFrac, std::string& outDetail) {
+            const std::string line = TrimString(rawLine);
+            if (line.empty()) return false;
+
+            if (isConfigure) {
+                if (line.rfind("-- ", 0) == 0 && line.size() > 3) {
+                    ioStepFrac = std::min(0.95f, ioStepFrac + 0.06f);
+                    outDetail = line.substr(3);
+                    return true;
+                }
+                return false;
+            }
+
+            // Ninja format: [k/n] Building CXX object ... / [k/n] Linking CXX shared library ...
+            if (line.front() == '[') {
+                const size_t slash = line.find('/');
+                const size_t close = line.find(']');
+                if (slash != std::string::npos && close != std::string::npos && slash > 1 && slash < close) {
+                    int k = 0, n = 0;
+                    try {
+                        k = std::stoi(line.substr(1, slash - 1));
+                        n = std::stoi(line.substr(slash + 1, close - slash - 1));
+                    } catch (...) {
+                        k = 0;
+                        n = 0;
+                    }
+                    if (n > 0 && k >= 0 && k <= n) {
+                        ioStepFrac = std::clamp(static_cast<float>(k) / static_cast<float>(n), 0.0f, 1.0f);
+                        const std::string prefix = line.substr(0, close + 1);
+                        const std::string rest = TrimString(std::string_view(line).substr(close + 1));
+                        if (rest.rfind("Building CXX object ", 0) == 0) {
+                            outDetail = prefix + " Compiling " + ExtractBaseName(rest);
+                        } else if (rest.rfind("Linking ", 0) == 0) {
+                            outDetail = prefix + " Linking " + ExtractBaseName(rest);
+                        } else {
+                            outDetail = prefix + " " + rest;
+                        }
+                        return true;
+                    }
+                }
+            }
+
+            // MSBuild format
+            if (line.find(".cpp") != std::string::npos && line.find("error ") == std::string::npos &&
+                line.find("warning ") == std::string::npos) {
+                const size_t cppPos = line.find(".cpp");
+                const size_t start = line.find_last_of(" \t/\\", cppPos);
+                const std::string file = (start == std::string::npos) ? line.substr(0, cppPos + 4) : line.substr(start + 1, cppPos + 4 - (start + 1));
+                ioStepFrac = std::min(0.92f, ioStepFrac + 0.08f);
+                outDetail = "Compiling " + file;
+                return true;
+            }
+            if (line.find("Creating library") != std::string::npos) {
+                ioStepFrac = std::max(ioStepFrac, 0.92f);
+                outDetail = "Linking target library...";
+                return true;
+            }
+            if (line.find("->") != std::string::npos && line.find(".dll") != std::string::npos) {
+                ioStepFrac = 0.98f;
+                const size_t arrow = line.rfind("->");
+                outDetail = "Linked " + ExtractBaseName(std::string_view(line).substr(arrow + 2));
+                return true;
+            }
+            return false;
+        }
+
+        bool CollectProjectScriptFiles(
+            const std::filesystem::path& scriptsDir,
+            std::vector<std::filesystem::path>& outHeaders,
+            std::vector<std::filesystem::path>& outSources,
+            std::string& outError) {
+            outHeaders.clear();
+            outSources.clear();
+            if (std::filesystem::is_directory(scriptsDir)) {
+                std::error_code ec;
+                for (std::filesystem::recursive_directory_iterator it(scriptsDir, ec), end; it != end && !ec; ++it) {
+                    if (!it->is_regular_file(ec)) continue;
+                    const std::string filename = PathToUtf8(it->path().filename());
+                    if (filename == "ScriptsModule.hpp" || filename == "ScriptsModule.cpp") continue;
+                    const std::string ext = LowercaseString(PathToUtf8(it->path().extension()));
+                    if (ext == ".hpp" || ext == ".h") {
+                        outHeaders.push_back(it->path().lexically_normal());
+                    } else if (ext == ".cpp") {
+                        outSources.push_back(it->path().lexically_normal());
+                    }
+                }
+                if (ec) {
+                    outError = "Failed while scanning project Scripts directory: " + ec.message();
+                    return false;
+                }
+            }
+            std::sort(outHeaders.begin(), outHeaders.end(), [](const auto& a, const auto& b) {
+                return a.generic_string() < b.generic_string();
+            });
+            std::sort(outSources.begin(), outSources.end(), [](const auto& a, const auto& b) {
+                return a.generic_string() < b.generic_string();
+            });
+            return true;
+        }
+
+        void BuildGeneratedScriptFilesContent(
+            const CompileRequest& request,
+            const std::filesystem::path& sdkConfig,
+            const std::filesystem::path& generatedSourceDir,
+            const std::filesystem::path& binDir,
+            const std::vector<std::filesystem::path>& headers,
+            const std::vector<std::filesystem::path>& sources,
+            std::string& outAutoInc,
+            std::string& outCmakeLists) {
+            std::ostringstream autoInc;
+            autoInc << "// Auto-generated script includes for project scripts\n#pragma once\n";
+            for (const auto& header : headers) {
+                autoInc << "#include " << QuoteCmakeArg(PathToUtf8(header.generic_string())) << "\n";
+            }
+            outAutoInc = autoInc.str();
+
+            std::ostringstream cmake;
+            cmake << "cmake_minimum_required(VERSION 3.22)\n";
+            cmake << "project(KiteProjectScripts LANGUAGES CXX)\n";
+            cmake << "set(CMAKE_CXX_STANDARD 20)\n";
+            cmake << "set(CMAKE_CXX_STANDARD_REQUIRED ON)\n";
+            cmake << "set(CMAKE_CXX_EXTENSIONS OFF)\n";
+            cmake << "include(" << QuoteCmakeArg(PathToUtf8(sdkConfig.generic_string())) << ")\n";
+            cmake << "add_library(" << request.Target << " SHARED\n";
+            cmake << "    \"${KITE_SCRIPTS_MODULE_SOURCE}\"\n";
+            for (const auto& src : sources) {
+                cmake << "    " << QuoteCmakeArg(PathToUtf8(src.generic_string())) << "\n";
+            }
+            cmake << ")\n";
+            cmake << "set_target_properties(" << request.Target << " PROPERTIES\n";
+            cmake << "    OUTPUT_NAME " << QuoteCmakeArg(request.Target) << "\n";
+            cmake << "    RUNTIME_OUTPUT_DIRECTORY " << QuoteCmakeArg(PathToUtf8(binDir.generic_string())) << "\n";
+            cmake << ")\n";
+            cmake << "target_include_directories(" << request.Target << " PRIVATE\n";
+            cmake << "    " << QuoteCmakeArg(PathToUtf8(generatedSourceDir.generic_string())) << "\n";
+            cmake << "    " << QuoteCmakeArg(PathToUtf8(request.ProjectScriptsDirectory.generic_string())) << "\n";
+            cmake << "    ${KITE_SCRIPTS_SDK_INCLUDE_DIRS}\n";
+            cmake << ")\n";
+            cmake << "target_compile_definitions(" << request.Target << " PRIVATE ${KITE_SCRIPTS_SDK_COMPILE_DEFS})\n";
+            cmake << "target_link_libraries(" << request.Target << " PRIVATE ${KITE_SCRIPTS_SDK_LIBRARIES})\n";
+            cmake << "if(MSVC)\n";
+            cmake << "    target_compile_options(" << request.Target << " PRIVATE /FS)\n";
+            cmake << "endif()\n";
+            outCmakeLists = cmake.str();
+        }
+
+        bool FileContentEquals(const std::filesystem::path& path, const std::string& expected) {
+            std::ifstream in(path, std::ios::binary);
+            if (!in) return false;
+            const std::string actual((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            return actual == expected;
+        }
+
     } // namespace
 
     ScriptCompiler& ScriptCompiler::Get() {
@@ -261,81 +432,26 @@ namespace Kite {
 
         std::vector<std::filesystem::path> headers;
         std::vector<std::filesystem::path> sources;
-        if (std::filesystem::is_directory(request.ProjectScriptsDirectory)) {
-            std::error_code ec;
-            for (std::filesystem::recursive_directory_iterator it(request.ProjectScriptsDirectory, ec), end; it != end && !ec; ++it) {
-                if (!it->is_regular_file(ec)) continue;
-                const std::string filename = PathToUtf8(it->path().filename());
-                if (filename == "ScriptsModule.hpp" || filename == "ScriptsModule.cpp") continue;
-                const std::string ext = LowercaseString(PathToUtf8(it->path().extension()));
-                if (ext == ".hpp" || ext == ".h") {
-                    headers.push_back(it->path().lexically_normal());
-                } else if (ext == ".cpp") {
-                    sources.push_back(it->path().lexically_normal());
-                }
-            }
-            if (ec) {
-                outError = "Failed while scanning project Scripts directory: " + ec.message();
-                return false;
-            }
+        if (!CollectProjectScriptFiles(request.ProjectScriptsDirectory, headers, sources, outError)) {
+            return false;
         }
-
-        auto sortByGeneric = [](const std::filesystem::path& a, const std::filesystem::path& b) {
-            return PathToUtf8(a.generic_u8string()) < PathToUtf8(b.generic_u8string());
-        };
-        std::sort(headers.begin(), headers.end(), [](const auto& a, const auto& b) {
-            return a.generic_string() < b.generic_string();
-        });
-        std::sort(sources.begin(), sources.end(), [](const auto& a, const auto& b) {
-            return a.generic_string() < b.generic_string();
-        });
-        (void)sortByGeneric;
 
         outGeneratedSourceDir = (request.IntermediateBuildDirectory / "generated").lexically_normal();
         outBuildDir = (request.IntermediateBuildDirectory / "build").lexically_normal();
         const std::filesystem::path binDir = (request.IntermediateBuildDirectory / "bin").lexically_normal();
         outDllPath = (binDir / request.BuildConfig / (request.Target + ".dll")).lexically_normal();
 
-        std::ostringstream autoInc;
-        autoInc << "// Auto-generated script includes for project scripts\n#pragma once\n";
-        for (const auto& header : headers) {
-            autoInc << "#include " << QuoteCmakeArg(PathToUtf8(header.generic_string())) << "\n";
-        }
-        if (!WriteFileIfChanged(outGeneratedSourceDir / "AutoScripts.inc", autoInc.str())) {
+        std::string autoIncText;
+        std::string cmakeText;
+        BuildGeneratedScriptFilesContent(request, sdkConfig, outGeneratedSourceDir, binDir, headers, sources, autoIncText, cmakeText);
+
+        if (!WriteFileIfChanged(outGeneratedSourceDir / "AutoScripts.inc", autoIncText)) {
             outError = "Failed to write generated AutoScripts.inc in " + PathToUtf8(outGeneratedSourceDir);
             return false;
         }
 
-        std::ostringstream cmake;
-        cmake << "cmake_minimum_required(VERSION 3.22)\n";
-        cmake << "project(KiteProjectScripts LANGUAGES CXX)\n";
-        cmake << "set(CMAKE_CXX_STANDARD 20)\n";
-        cmake << "set(CMAKE_CXX_STANDARD_REQUIRED ON)\n";
-        cmake << "set(CMAKE_CXX_EXTENSIONS OFF)\n";
-        cmake << "include(" << QuoteCmakeArg(PathToUtf8(sdkConfig.generic_string())) << ")\n";
-        cmake << "add_library(" << request.Target << " SHARED\n";
-        cmake << "    \"${KITE_SCRIPTS_MODULE_SOURCE}\"\n";
-        for (const auto& src : sources) {
-            cmake << "    " << QuoteCmakeArg(PathToUtf8(src.generic_string())) << "\n";
-        }
-        cmake << ")\n";
-        cmake << "set_target_properties(" << request.Target << " PROPERTIES\n";
-        cmake << "    OUTPUT_NAME " << QuoteCmakeArg(request.Target) << "\n";
-        cmake << "    RUNTIME_OUTPUT_DIRECTORY " << QuoteCmakeArg(PathToUtf8(binDir.generic_string())) << "\n";
-        cmake << ")\n";
-        cmake << "target_include_directories(" << request.Target << " PRIVATE\n";
-        cmake << "    " << QuoteCmakeArg(PathToUtf8(outGeneratedSourceDir.generic_string())) << "\n";
-        cmake << "    " << QuoteCmakeArg(PathToUtf8(request.ProjectScriptsDirectory.generic_string())) << "\n";
-        cmake << "    ${KITE_SCRIPTS_SDK_INCLUDE_DIRS}\n";
-        cmake << ")\n";
-        cmake << "target_compile_definitions(" << request.Target << " PRIVATE ${KITE_SCRIPTS_SDK_COMPILE_DEFS})\n";
-        cmake << "target_link_libraries(" << request.Target << " PRIVATE ${KITE_SCRIPTS_SDK_LIBRARIES})\n";
-        cmake << "if(MSVC)\n";
-        cmake << "    target_compile_options(" << request.Target << " PRIVATE /FS)\n";
-        cmake << "endif()\n";
-
         bool cmakeChanged = false;
-        if (!WriteFileIfChanged(outGeneratedSourceDir / "CMakeLists.txt", cmake.str(), &cmakeChanged)) {
+        if (!WriteFileIfChanged(outGeneratedSourceDir / "CMakeLists.txt", cmakeText, &cmakeChanged)) {
             outError = "Failed to write generated project script CMakeLists.txt in " + PathToUtf8(outGeneratedSourceDir);
             return false;
         }
@@ -351,6 +467,104 @@ namespace Kite {
 
         outNeedsConfigure = cmakeChanged || generatorChanged || !std::filesystem::exists(outBuildDir / "CMakeCache.txt");
         return true;
+    }
+
+    bool ScriptCompiler::ProjectScriptsNeedBuild(const CompileRequest& request, std::string* outReason) {
+        auto setReason = [&](std::string msg) {
+            if (outReason) *outReason = std::move(msg);
+        };
+        if (!IsSafeCmakeIdentifier(request.BuildConfig) || !IsSafeCmakeIdentifier(request.Target)) {
+            setReason("Invalid build config");
+            return false;
+        }
+        if (request.ProjectScriptsDirectory.empty() || request.IntermediateBuildDirectory.empty() || request.EngineBuildDirectory.empty()) {
+            setReason("Missing script paths");
+            return false;
+        }
+        std::error_code ec;
+        const std::filesystem::path sdkConfig =
+            request.EngineBuildDirectory / "ScriptSDK" / request.BuildConfig / "ScriptSDKConfig.cmake";
+        if (!std::filesystem::is_regular_file(sdkConfig, ec)) {
+            setReason("ScriptSDK missing");
+            return false;
+        }
+
+        std::vector<std::filesystem::path> headers;
+        std::vector<std::filesystem::path> sources;
+        std::string scanErr;
+        if (!CollectProjectScriptFiles(request.ProjectScriptsDirectory, headers, sources, scanErr)) {
+            setReason(scanErr);
+            return false;
+        }
+        if (sources.empty() && headers.empty()) {
+            setReason("No project scripts");
+            return false;
+        }
+
+        const std::filesystem::path generatedSourceDir = (request.IntermediateBuildDirectory / "generated").lexically_normal();
+        const std::filesystem::path buildDir = (request.IntermediateBuildDirectory / "build").lexically_normal();
+        const std::filesystem::path binDir = (request.IntermediateBuildDirectory / "bin").lexically_normal();
+        const std::filesystem::path dllPath = (binDir / request.BuildConfig / (request.Target + ".dll")).lexically_normal();
+        if (!std::filesystem::is_regular_file(dllPath, ec)) {
+            setReason(request.Target + ".dll missing");
+            return true;
+        }
+        const auto dllTime = std::filesystem::last_write_time(dllPath, ec);
+        if (ec) {
+            setReason("Cannot read script DLL timestamp");
+            return true;
+        }
+
+        auto isNewer = [&](const std::filesystem::path& p) -> bool {
+            std::error_code tec;
+            if (!std::filesystem::is_regular_file(p, tec)) return false;
+            const auto t = std::filesystem::last_write_time(p, tec);
+            return !tec && t > dllTime;
+        };
+
+        for (const auto& src : sources) {
+            if (isNewer(src)) {
+                setReason("Modified " + PathToUtf8(src.filename()));
+                return true;
+            }
+        }
+        for (const auto& hdr : headers) {
+            if (isNewer(hdr)) {
+                setReason("Modified " + PathToUtf8(hdr.filename()));
+                return true;
+            }
+        }
+        if (isNewer(sdkConfig)) {
+            setReason("Engine ScriptSDK updated");
+            return true;
+        }
+        const std::filesystem::path engineLib =
+            request.EngineBuildDirectory / "Engine" / "EngineBundle" / request.BuildConfig / "KiteEngine.lib";
+        if (isNewer(engineLib)) {
+            setReason("KiteEngine.lib updated");
+            return true;
+        }
+
+        const std::filesystem::path genCmake = generatedSourceDir / "CMakeLists.txt";
+        const std::filesystem::path genInc = generatedSourceDir / "AutoScripts.inc";
+        if (!std::filesystem::is_regular_file(genCmake, ec) || !std::filesystem::is_regular_file(genInc, ec)) {
+            setReason("Project script list changed");
+            return true;
+        }
+        std::string expectedInc, expectedCmake;
+        BuildGeneratedScriptFilesContent(request, sdkConfig, generatedSourceDir, binDir, headers, sources, expectedInc, expectedCmake);
+        if (!FileContentEquals(genInc, expectedInc) || !FileContentEquals(genCmake, expectedCmake) ||
+            isNewer(genInc) || isNewer(genCmake)) {
+            setReason("Project script list changed");
+            return true;
+        }
+        if (!std::filesystem::exists(buildDir / "CMakeCache.txt", ec)) {
+            setReason("CMake build not configured");
+            return true;
+        }
+
+        setReason("Up to date");
+        return false;
     }
 
     bool ScriptCompiler::CompileAsync(const CompileRequest& request, OnCompleteCallback onComplete) {
@@ -462,7 +676,8 @@ namespace Kite {
         CompilationResult& result,
         int& outExitCode,
         bool ensureMSVCEnvironment,
-        const std::filesystem::path& msvcToolchainHint) {
+        const std::filesystem::path& msvcToolchainHint,
+        const std::function<void(std::string_view)>& onLine) {
         outExitCode = -1;
 #ifdef _WIN32
         if (m_CancelRequested.load(std::memory_order_acquire)) {
@@ -586,6 +801,7 @@ namespace Kite {
                 if (!line.empty() && line.back() == '\r') line.pop_back();
                 lineAccumulator.erase(0, newlinePos + 1);
 
+                if (onLine) onLine(line);
                 CompilerDiagnostic diag = ParseDiagnosticLine(line);
                 if (diag.Level == CompilerDiagnostic::Severity::Error) {
                     result.ErrorCount++;
@@ -598,6 +814,8 @@ namespace Kite {
         }
 
         if (!lineAccumulator.empty()) {
+            if (!lineAccumulator.empty() && lineAccumulator.back() == '\r') lineAccumulator.pop_back();
+            if (onLine) onLine(lineAccumulator);
             CompilerDiagnostic diag = ParseDiagnosticLine(lineAccumulator);
             if (diag.Level == CompilerDiagnostic::Severity::Error) {
                 result.ErrorCount++;
@@ -653,6 +871,9 @@ namespace Kite {
         int exitCode = -1;
 
         if (!request.ProjectScriptsDirectory.empty()) {
+            if (request.OnProgress) {
+                request.OnProgress(0.05f, "Building project scripts...", "Preparing CMake script project...");
+            }
             std::filesystem::path generatedDir;
             std::filesystem::path buildDir;
             std::filesystem::path dllPath;
@@ -673,6 +894,9 @@ namespace Kite {
             const bool needsMSVCEnv = GeneratorRequiresMSVCEnvironment(effectiveGenerator);
 
             if (needsConfigure) {
+                if (request.OnProgress) {
+                    request.OnProgress(0.12f, "Building project scripts...", "Configuring CMake...");
+                }
                 std::wstring configCmd = cmakeExe + L" -S " + QuoteWinArg(generatedDir.wstring()) +
                                          L" -B " + QuoteWinArg(buildDir.wstring());
                 if (!request.Generator.empty()) {
@@ -687,14 +911,25 @@ namespace Kite {
                 if (!request.WindowsSDK.empty()) {
                     configCmd += L" -DCMAKE_SYSTEM_VERSION=" + QuoteWinArg(PathFromUtf8(request.WindowsSDK).wstring());
                 }
+                float cfgFrac = 0.0f;
+                auto onCfgLine = [&](std::string_view line) {
+                    if (!request.OnProgress) return;
+                    std::string detail;
+                    if (ParseBuildProgressLine(line, true, cfgFrac, detail)) {
+                        request.OnProgress(0.12f + cfgFrac * 0.23f, "Building project scripts...", detail);
+                    }
+                };
                 success = RunSubprocess(configCmd, request.IntermediateBuildDirectory, result, exitCode,
-                    needsMSVCEnv, request.GeneratorInstance);
+                    needsMSVCEnv, request.GeneratorInstance, request.OnProgress ? onCfgLine : std::function<void(std::string_view)>{});
             } else {
                 success = true;
                 exitCode = 0;
             }
 
             if (success && !m_CancelRequested.load(std::memory_order_acquire)) {
+                if (request.OnProgress) {
+                    request.OnProgress(0.40f, "Building project scripts...", "Compiling C++ scripts...");
+                }
                 const bool sanitizeUnicodeNinja = needsMSVCEnv &&
                     (PathContainsNonAscii(buildDir) || PathContainsNonAscii(generatedDir) ||
                      PathContainsNonAscii(request.ProjectScriptsDirectory));
@@ -708,12 +943,23 @@ namespace Kite {
                 if (sanitizeUnicodeNinja) {
                     buildCmd += L" --clean-first";
                 }
+                float buildFrac = 0.0f;
+                auto onBuildLine = [&](std::string_view line) {
+                    if (!request.OnProgress) return;
+                    std::string detail;
+                    if (ParseBuildProgressLine(line, false, buildFrac, detail)) {
+                        request.OnProgress(0.40f + buildFrac * 0.58f, "Building project scripts...", detail);
+                    }
+                };
                 success = RunSubprocess(buildCmd, request.IntermediateBuildDirectory, result, exitCode,
-                    needsMSVCEnv, request.GeneratorInstance);
+                    needsMSVCEnv, request.GeneratorInstance, request.OnProgress ? onBuildLine : std::function<void(std::string_view)>{});
             }
 
             if (success) {
                 result.OutputDllPath = dllPath;
+                if (request.OnProgress) {
+                    request.OnProgress(1.0f, "Building project scripts...", "Project scripts ready");
+                }
             }
         } else {
             const std::filesystem::path buildDir = !request.IntermediateBuildDirectory.empty()

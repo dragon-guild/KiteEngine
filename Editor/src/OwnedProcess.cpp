@@ -45,7 +45,8 @@ std::wstring Quote(const std::wstring& value) {
 OwnedProcessResult RunOwnedProcess(const std::filesystem::path& executable,
     const std::vector<std::wstring>& arguments, const std::filesystem::path& workingDirectory,
     const std::filesystem::path& log, const std::atomic_bool& cancel,
-    bool ensureMSVCEnvironment, const std::filesystem::path& msvcToolchainHint) {
+    bool ensureMSVCEnvironment, const std::filesystem::path& msvcToolchainHint,
+    const std::function<void(std::string_view)>& onLine) {
     OwnedProcessResult result;
     if (cancel.load() || Application::IsExternalShutdownRequested()) { result.Cancelled = true; result.Error = "Process cancelled"; return result; }
 #ifdef _WIN32
@@ -61,6 +62,18 @@ OwnedProcessResult RunOwnedProcess(const std::filesystem::path& executable,
     if (!SetInformationJobObject(job.Value, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
         result.Error = "Cannot configure process ownership"; return result;
     }
+
+    HANDLE readPipe = nullptr;
+    HANDLE writePipe = nullptr;
+    const bool usePipe = static_cast<bool>(onLine);
+    if (usePipe) {
+        if (!CreatePipe(&readPipe, &writePipe, &security, 0)) {
+            result.Error = "Cannot create output pipe for owned process"; return result;
+        }
+        SetHandleInformation(readPipe, HANDLE_FLAG_INHERIT, 0);
+    }
+    Handle readPipeGuard(readPipe);
+
     auto command = Quote(executable.wstring());
     for (const auto& argument : arguments) command += L" " + Quote(argument);
     std::vector<wchar_t> mutableCommand(command.begin(), command.end()); mutableCommand.push_back(0);
@@ -69,17 +82,24 @@ OwnedProcessResult RunOwnedProcess(const std::filesystem::path& executable,
         std::string envError;
         envBlock = BuildMSVCChildEnvironmentBlock(msvcToolchainHint, &envError);
         if (envBlock.empty() && !envError.empty()) {
+            if (writePipe) CloseHandle(writePipe);
             result.Error = envError;
             return result;
         }
     }
     STARTUPINFOW startup{}; startup.cb = sizeof(startup); startup.dwFlags = STARTF_USESTDHANDLES;
-    startup.hStdOutput = startup.hStdError = output.Value; startup.hStdInput = input.Value;
+    startup.hStdOutput = startup.hStdError = usePipe ? writePipe : output.Value;
+    startup.hStdInput = input.Value;
     PROCESS_INFORMATION process{};
     const DWORD createFlags = CREATE_NO_WINDOW | CREATE_SUSPENDED | (envBlock.empty() ? 0u : CREATE_UNICODE_ENVIRONMENT);
     if (!CreateProcessW(executable.c_str(), mutableCommand.data(), nullptr, nullptr, TRUE,
         createFlags, envBlock.empty() ? nullptr : envBlock.data(), workingDirectory.c_str(), &startup, &process)) {
+        if (writePipe) CloseHandle(writePipe);
         result.Error = "Cannot launch process (Windows error " + std::to_string(GetLastError()) + ")"; return result;
+    }
+    if (writePipe) {
+        CloseHandle(writePipe);
+        writePipe = nullptr;
     }
     Handle processHandle(process.hProcess), thread(process.hThread);
     if (!AssignProcessToJobObject(job.Value, processHandle.Value)) {
@@ -87,20 +107,62 @@ OwnedProcessResult RunOwnedProcess(const std::filesystem::path& executable,
         result.Error = "Cannot attach process to its owner"; return result;
     }
     if (ResumeThread(thread.Value) == static_cast<DWORD>(-1)) { result.Error = "Cannot resume process"; return result; }
-    for (;;) {
-        const auto wait = WaitForSingleObject(processHandle.Value, 100);
-        if (cancel.load() || Application::IsExternalShutdownRequested()) {
-            TerminateJobObject(job.Value, 1); WaitForSingleObject(processHandle.Value, 5000);
-            result.Cancelled = true; result.Error = "Process cancelled"; return result;
+
+    if (usePipe) {
+        char buffer[2048];
+        std::string lineAccum;
+        auto drainPipe = [&]() {
+            for (;;) {
+                DWORD available = 0;
+                if (!PeekNamedPipe(readPipe, nullptr, 0, nullptr, &available, nullptr) || available == 0) break;
+                DWORD bytesRead = 0;
+                if (!ReadFile(readPipe, buffer, std::min<DWORD>(available, sizeof(buffer) - 1), &bytesRead, nullptr) || bytesRead == 0) break;
+                DWORD written = 0;
+                WriteFile(output.Value, buffer, bytesRead, &written, nullptr);
+                lineAccum.append(buffer, bytesRead);
+                size_t nl = 0;
+                while ((nl = lineAccum.find('\n')) != std::string::npos) {
+                    std::string line = lineAccum.substr(0, nl);
+                    if (!line.empty() && line.back() == '\r') line.pop_back();
+                    lineAccum.erase(0, nl + 1);
+                    onLine(line);
+                }
+            }
+        };
+        for (;;) {
+            drainPipe();
+            if (cancel.load() || Application::IsExternalShutdownRequested()) {
+                TerminateJobObject(job.Value, 1); WaitForSingleObject(processHandle.Value, 5000);
+                result.Cancelled = true; result.Error = "Process cancelled"; return result;
+            }
+            const auto wait = WaitForSingleObject(processHandle.Value, 25);
+            if (wait == WAIT_OBJECT_0) {
+                drainPipe();
+                break;
+            }
+            if (wait != WAIT_TIMEOUT) { result.Error = "Process wait failed"; return result; }
         }
-        if (wait == WAIT_OBJECT_0) break;
-        if (wait != WAIT_TIMEOUT) { result.Error = "Process wait failed"; return result; }
+        if (!lineAccum.empty()) {
+            if (lineAccum.back() == '\r') lineAccum.pop_back();
+            onLine(lineAccum);
+        }
+    } else {
+        for (;;) {
+            const auto wait = WaitForSingleObject(processHandle.Value, 100);
+            if (cancel.load() || Application::IsExternalShutdownRequested()) {
+                TerminateJobObject(job.Value, 1); WaitForSingleObject(processHandle.Value, 5000);
+                result.Cancelled = true; result.Error = "Process cancelled"; return result;
+            }
+            if (wait == WAIT_OBJECT_0) break;
+            if (wait != WAIT_TIMEOUT) { result.Error = "Process wait failed"; return result; }
+        }
     }
     DWORD code;
     if (!GetExitCodeProcess(processHandle.Value, &code)) { result.Error = "Cannot read process exit status"; return result; }
     result.ExitCode = static_cast<int>(code);
     if (code != 0) result.Error = "Process failed (exit " + std::to_string(code) + ")";
 #else
+    (void)onLine;
     result.Error = "Owned native plugin processes require Windows";
 #endif
     return result;

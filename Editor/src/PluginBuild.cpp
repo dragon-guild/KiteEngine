@@ -19,6 +19,7 @@
 #include <Kite/FileSystem.hpp>
 #include <Kite/UUID.hpp>
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <sstream>
 #include <set>
@@ -101,6 +102,65 @@ bool FreezeSources(const Plugin::BuildPlan& plan, const std::filesystem::path& s
     }
     return true;
 }
+std::string TrimPluginLine(std::string_view sv) {
+    while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front()))) sv.remove_prefix(1);
+    while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back()))) sv.remove_suffix(1);
+    return std::string(sv);
+}
+std::string PluginBaseName(std::string_view text) {
+    std::string s = TrimPluginLine(text);
+    const size_t sep = s.find_last_of("/\\");
+    if (sep != std::string::npos && sep + 1 < s.size()) s = s.substr(sep + 1);
+    if (s.size() > 4 && s.substr(s.size() - 4) == ".obj") s.resize(s.size() - 4);
+    return s;
+}
+bool ParsePluginProgressLine(std::string_view rawLine, bool isConfigure, float& ioFrac, std::string& outDetail) {
+    const std::string line = TrimPluginLine(rawLine);
+    if (line.empty()) return false;
+    if (isConfigure) {
+        if (line.rfind("-- ", 0) == 0 && line.size() > 3) {
+            ioFrac = std::min(0.95f, ioFrac + 0.06f);
+            outDetail = line.substr(3);
+            return true;
+        }
+        return false;
+    }
+    if (line.front() == '[') {
+        const size_t slash = line.find('/');
+        const size_t close = line.find(']');
+        if (slash != std::string::npos && close != std::string::npos && slash > 1 && slash < close) {
+            int k = 0, n = 0;
+            try {
+                k = std::stoi(line.substr(1, slash - 1));
+                n = std::stoi(line.substr(slash + 1, close - slash - 1));
+            } catch (...) { k = 0; n = 0; }
+            if (n > 0 && k >= 0 && k <= n) {
+                ioFrac = std::clamp(static_cast<float>(k) / static_cast<float>(n), 0.0f, 1.0f);
+                const std::string prefix = line.substr(0, close + 1);
+                const std::string rest = TrimPluginLine(std::string_view(line).substr(close + 1));
+                if (rest.rfind("Building CXX object ", 0) == 0) outDetail = prefix + " Compiling " + PluginBaseName(rest);
+                else if (rest.rfind("Linking ", 0) == 0) outDetail = prefix + " Linking " + PluginBaseName(rest);
+                else outDetail = prefix + " " + rest;
+                return true;
+            }
+        }
+    }
+    if (line.find(".cpp") != std::string::npos && line.find("error ") == std::string::npos &&
+        line.find("warning ") == std::string::npos) {
+        const size_t cppPos = line.find(".cpp");
+        const size_t start = line.find_last_of(" \t/\\", cppPos);
+        const std::string file = (start == std::string::npos) ? line.substr(0, cppPos + 4) : line.substr(start + 1, cppPos + 4 - (start + 1));
+        ioFrac = std::min(0.92f, ioFrac + 0.06f);
+        outDetail = "Compiling " + file;
+        return true;
+    }
+    if (line.find("->") != std::string::npos && line.find(".dll") != std::string::npos) {
+        ioFrac = 0.96f;
+        outDetail = "Linked " + PluginBaseName(std::string_view(line).substr(line.rfind("->") + 2));
+        return true;
+    }
+    return false;
+}
 }
 bool IsPluginBuildInProgress() { return building.load(); }
 PluginBuildResult BuildPlugins(const PluginBuildRequest& request, const std::atomic_bool& cancel) {
@@ -163,7 +223,7 @@ PluginBuildResult BuildPlugins(const PluginBuildRequest& request, const std::ato
         const auto stage = root / "Staging" / stamp;
         std::filesystem::create_directories(source); std::filesystem::create_directories(output);
         result.LogPath = root / ("build-" + stamp + ".log");
-        if (request.Progress) request.Progress->Set("Freezing selected plugin sources...", result.LogPath);
+        if (request.Progress) request.Progress->Set("Freezing selected plugin sources...", result.LogPath, 0.05f);
         std::string error;
         Plugin::BuildPlan snapshotGraph;
         if (!FreezeSources(plan, work / "i", snapshotGraph, error) ||
@@ -193,8 +253,17 @@ PluginBuildResult BuildPlugins(const PluginBuildRequest& request, const std::ato
         if (isVisualStudio && !request.GeneratorToolset.empty()) { configure.push_back(L"-T"); configure.push_back(std::filesystem::u8path(request.GeneratorToolset).wstring()); }
         if (isVisualStudio && !request.GeneratorInstance.empty()) configure.push_back(L"-DCMAKE_GENERATOR_INSTANCE=" + request.GeneratorInstance.wstring());
         const bool needsMSVCEnv = GeneratorRequiresMSVCEnvironment(request.Generator);
-        if (request.Progress) request.Progress->Set("Configuring selected plugin modules...");
-        auto process = RunOwnedProcess(request.CMake, configure, root, result.LogPath, cancel, needsMSVCEnv, request.GeneratorInstance);
+        if (request.Progress) request.Progress->Set("Configuring selected plugin modules...", {}, 0.15f);
+        float cfgFrac = 0.0f;
+        auto onCfgLine = [&](std::string_view line) {
+            if (!request.Progress) return;
+            std::string detail;
+            if (ParsePluginProgressLine(line, true, cfgFrac, detail)) {
+                request.Progress->Set(detail, {}, 0.15f + cfgFrac * 0.20f);
+            }
+        };
+        auto process = RunOwnedProcess(request.CMake, configure, root, result.LogPath, cancel, needsMSVCEnv, request.GeneratorInstance,
+            request.Progress ? onCfgLine : std::function<void(std::string_view)>{});
         result.ExitCode = process.ExitCode; result.Cancelled = process.Cancelled;
         if (process.ExitCode != 0 || process.Cancelled) { result.Error = process.Error; return result; }
         // A successful target is not evidence that it emitted a current binary.
@@ -219,11 +288,20 @@ PluginBuildResult BuildPlugins(const PluginBuildRequest& request, const std::ato
         std::vector<std::wstring> arguments{L"--build", build.wstring(), L"--config", std::filesystem::u8path(plan.Configuration).wstring(), L"--target"};
         for (const auto& artifact : plan.Artifacts) if (artifact.Kind != Plugin::ModuleKind::Content) arguments.push_back(std::filesystem::u8path(artifact.ModuleName).wstring());
         if (sanitizeUnicodeNinja) arguments.push_back(L"--clean-first");
-        if (request.Progress) request.Progress->Set("Compiling selected plugin modules...");
-        process = RunOwnedProcess(request.CMake, arguments, root, result.LogPath, cancel, needsMSVCEnv, request.GeneratorInstance);
+        if (request.Progress) request.Progress->Set("Compiling selected plugin modules...", {}, 0.38f);
+        float buildFrac = 0.0f;
+        auto onBuildLine = [&](std::string_view line) {
+            if (!request.Progress) return;
+            std::string detail;
+            if (ParsePluginProgressLine(line, false, buildFrac, detail)) {
+                request.Progress->Set(detail, {}, 0.38f + buildFrac * 0.52f);
+            }
+        };
+        process = RunOwnedProcess(request.CMake, arguments, root, result.LogPath, cancel, needsMSVCEnv, request.GeneratorInstance,
+            request.Progress ? onBuildLine : std::function<void(std::string_view)>{});
         result.ExitCode = process.ExitCode; result.Cancelled = process.Cancelled;
         if (process.ExitCode != 0 || process.Cancelled) { result.Error = process.Error; return result; }
-        if (request.Progress) request.Progress->Set("Validating and publishing the plugin generation...");
+        if (request.Progress) request.Progress->Set("Validating and publishing plugin generation...", {}, 0.94f);
         const auto current = Plugin::CreateBuildPlan(plan.FrozenResolution, plan.Product, plan.Configuration, plan.SdkFingerprint, plan.ToolchainFingerprint);
         if (!current.IsValid() || current.Fingerprint != plan.Fingerprint) { result.Error = "Plugin sources changed during the frozen build"; return result; }
         if (cancel.load()) { result.Cancelled = true; result.Error = "Plugin build cancelled before publication"; return result; }
@@ -240,6 +318,7 @@ PluginBuildResult BuildPlugins(const PluginBuildRequest& request, const std::ato
         std::filesystem::rename(stage, destination);
         if (!ValidateGeneration(plan, destination, result.PublishedReceipts)) { result.Error = "Staged artifact validation failed"; return result; }
         if (!FileSystem::WriteTextFileAtomically(index, Plugin::PathUtf8(destination), &error)) { result.Error = error; return result; }
+        if (request.Progress) request.Progress->Set("Selected plugins ready", {}, 1.0f);
         result.GenerationDirectory = destination; result.Success = true; result.ExitCode = 0;
     } catch (const std::exception& exception) { result.Error = exception.what(); }
     return result;

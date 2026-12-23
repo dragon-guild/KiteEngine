@@ -129,7 +129,7 @@ void EditorLayer::OnAttach() {
     } renderProgressGuard;
     Kite::RenderService::Get().SetInitProgressCallback([this](float renderFrac, std::string_view stageLabel) {
         if (m_StartupProgressCallback) {
-            const float mapped = 0.28f + std::clamp(renderFrac, 0.0f, 1.0f) * (0.82f - 0.28f);
+            const float mapped = 0.28f + std::clamp(renderFrac, 0.0f, 1.0f) * (0.72f - 0.28f);
             m_StartupProgressCallback(mapped, stageLabel, {});
         }
     });
@@ -142,7 +142,7 @@ void EditorLayer::OnAttach() {
     }
     if (!initOk) throw std::runtime_error("Editor render service initialization failed");
 
-    reportStartup(0.83f, "Creating editor viewport & panels...", {});
+    reportStartup(0.73f, "Creating editor viewport & panels...", {});
 
     if (auto* rc = dynamic_cast<Kite::EditorRenderContext*>(Kite::Application::Get().GetRenderContext())) {
         m_EditorPreferences.SetAsyncRenderThread(rc->GetUseAsyncRenderThread());
@@ -431,7 +431,7 @@ void EditorLayer::OnAttach() {
     });
     m_PluginsPanel.SetActiveProject(Kite::Project::GetActive(), m_CurrentProjectPath);
 
-    reportStartup(0.88f, "Loading project & startup scene...", Kite::PathToUtf8(m_CurrentProjectPath.filename()));
+    reportStartup(0.74f, "Loading project...", Kite::PathToUtf8(m_CurrentProjectPath.filename()));
     if (!m_CurrentProjectPath.empty()) OpenProject(m_CurrentProjectPath);
     else {
         SyncProjectScriptEnvironment();
@@ -439,7 +439,7 @@ void EditorLayer::OnAttach() {
         ApplyProjectRenderSettingsToEditor();
     }
 
-    reportStartup(0.94f, "Loading project plugins...", {});
+    reportStartup(0.88f, "Checking selected plugins...", {});
     m_PluginSession = std::make_unique<Kite::PluginProjectSession>(Kite::GetPluginSessionEnvironment());
     std::string pluginError;
     if (!m_PluginSession->Bind(pluginError)) throw std::runtime_error(pluginError);
@@ -490,8 +490,12 @@ void EditorLayer::OnAttach() {
             m_CurrentProjectPath,
             m_PluginsPanel.IsSafeMode(),
             m_ExpectedPluginSnapshot,
-            [&reportStartup](const std::string& stage) {
-                reportStartup(0.95f, "Building project plugins...", stage);
+            [&reportStartup](float pluginFrac, const std::string& detail) {
+                const float mapped = 0.88f + std::clamp(pluginFrac, 0.0f, 1.0f) * (0.96f - 0.88f);
+                const char* stage = (pluginFrac >= 0.95f && detail.rfind("Loading", 0) == 0)
+                    ? "Loading selected plugins..."
+                    : "Building selected plugins...";
+                reportStartup(mapped, stage, detail);
             },
             true);
     }

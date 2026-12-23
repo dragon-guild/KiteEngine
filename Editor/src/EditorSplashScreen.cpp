@@ -402,7 +402,7 @@ namespace Kite {
 
             std::string detailLine = snap.DetailText;
             const uint64_t totalShaders = snap.CacheHits + snap.Compiles;
-            if (totalShaders > 0 && !detailLine.empty()) {
+            if (snap.TargetFraction < 0.74f && totalShaders > 0 && !detailLine.empty()) {
                 detailLine.append("  \xC2\xB7  ");
                 detailLine.append(std::to_string(totalShaders));
                 detailLine.append(" shaders");

@@ -141,7 +141,7 @@ bool PluginProjectSession::SetProjectFile(std::filesystem::path path) {
 }
 bool PluginProjectSession::Open(std::shared_ptr<Project> project, std::filesystem::path projectPath, bool safeMode,
     std::optional<PluginRestartSnapshot> expected,
-    std::function<void(const std::string&)> onBuildProgress,
+    std::function<void(float, const std::string&)> onBuildProgress,
     bool autoBuildMissing) {
     if (!m_Bound || IsBuilding() || m_Opened) { m_Error = "The active session must be restarted before changing projects"; return false; }
     m_Opened = true;
@@ -159,8 +159,8 @@ bool PluginProjectSession::Open(std::shared_ptr<Project> project, std::filesyste
         auto buildReq = Request(true);
         buildReq.Progress = std::make_shared<PluginBuildProgress>();
         if (onBuildProgress) {
-            buildReq.Progress->OnStage = onBuildProgress;
-            onBuildProgress("Building selected project plugins...");
+            buildReq.Progress->OnProgress = onBuildProgress;
+            onBuildProgress(0.02f, "Building selected project plugins...");
         }
         m_LastBuild = BuildPlugins(buildReq, cancel);
     }
@@ -172,6 +172,9 @@ bool PluginProjectSession::Open(std::shared_ptr<Project> project, std::filesyste
         (expected->Generation.empty() != snapshot.Generation.empty()) ||
         (!snapshot.Generation.empty() && !std::filesystem::equivalent(expected->Generation,snapshot.Generation)))) {
         m_Error = "Restart staged generation or receipt set changed before activation"; m_Status = Status::Recovery; return false;
+    }
+    if (onBuildProgress && !modules.empty()) {
+        onBuildProgress(0.95f, "Loading selected plugins...");
     }
     m_StagedFingerprint = m_Plan.Fingerprint; return Activate(m_LastBuild,snapshot);
     } catch (const std::exception& error) {

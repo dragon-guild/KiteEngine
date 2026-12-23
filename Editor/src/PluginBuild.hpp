@@ -26,16 +26,24 @@ struct PluginBuildProgress {
     mutable std::mutex Mutex;
     std::string Stage;
     std::filesystem::path Log;
+    float Fraction = 0.0f;
     std::function<void(const std::string&)> OnStage;
-    void Set(std::string stage, std::filesystem::path log = {}) {
-        std::function<void(const std::string&)> cb;
+    std::function<void(float, const std::string&)> OnProgress;
+    void Set(std::string stage, std::filesystem::path log = {}, float fraction = -1.0f) {
+        std::function<void(const std::string&)> stageCb;
+        std::function<void(float, const std::string&)> progCb;
+        float outFrac = 0.0f;
         {
             std::lock_guard lock(Mutex);
             Stage = stage;
             if (!log.empty()) Log = std::move(log);
-            cb = OnStage;
+            if (fraction >= 0.0f) Fraction = fraction;
+            outFrac = Fraction;
+            stageCb = OnStage;
+            progCb = OnProgress;
         }
-        if (cb) cb(stage);
+        if (stageCb) stageCb(stage);
+        if (progCb) progCb(outFrac, stage);
     }
 };
 struct PluginBuildRequest {
