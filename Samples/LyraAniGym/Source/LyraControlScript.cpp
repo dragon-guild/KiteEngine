@@ -303,7 +303,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         const float signX = InvertMouseX ? -1.0f : 1.0f;
         const float signY = InvertMouseY ? -1.0f : 1.0f;
         pawn.ControlEulerDeg.y -= delta.first * MouseSensitivity * signX;
-        pawn.ControlEulerDeg.x = std::clamp(pawn.ControlEulerDeg.x - delta.second * MouseSensitivity * signY, -55.0f, 25.0f);
+        pawn.ControlEulerDeg.x = std::clamp(pawn.ControlEulerDeg.x - delta.second * MouseSensitivity * signY, -55.0f, 40.0f);
     }
     if (!gameplayBlocked && Kite::Input::IsKeyPressed(Kite::KeyCode::Q)) {
         pawn.ControlEulerDeg.y += 90.0f * dt;
@@ -425,7 +425,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
             // Right-handed Y-up crossY = a.z * b.x - a.x * b.z: positive means camera is CCW (Left) of character.
             const float crossY = m_DesiredFaceDir.z * camViewForward.x - m_DesiredFaceDir.x * camViewForward.z;
             const float yawDeltaDeg = glm::degrees(std::atan2(crossY, dotVal));
-            if (std::abs(yawDeltaDeg) >= 50.0f) {
+            if (std::abs(yawDeltaDeg) >= 85.0f) {
                 float stepDeg = 0.0f;
                 if (std::abs(yawDeltaDeg) >= 135.0f) {
                     m_TurnInPlaceDir = (yawDeltaDeg > 0.0f) ? -2 : 2;
@@ -619,7 +619,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         const float aoDot = std::clamp(glm::dot(actualForward, camViewForward), -1.0f, 1.0f);
         const float aoCrossY = actualForward.z * camViewForward.x - actualForward.x * camViewForward.z;
         const float aimYawDeg = std::clamp(-glm::degrees(std::atan2(aoCrossY, aoDot)), -175.0f, 175.0f);
-        const float aimPitchDeg = std::clamp(pawn.ControlEulerDeg.x, -85.0f, 85.0f);
+        const float aimPitchDeg = std::clamp(pawn.ControlEulerDeg.x * 1.4f, -85.0f, 85.0f);
         float aimOffsetAlpha = m_AimOffsetUserEnabled ? 1.0f : 0.0f;
         if (AutoShowcase || IsTurnStateName(activeAnimState) ||
             activeAnimState == "IdleBreakFidget" || activeAnimState == "IdleBreakScan") {
