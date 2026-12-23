@@ -1944,6 +1944,50 @@ namespace {
             }
         }
 
+        // 5f. Mid-state dominant clip switch inside Start must inertialize automatically
+        {
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            inst.SetBool("IsMoving", true);
+            inst.SetFloat("ForwardSpeed", 3.0f);
+            inst.SetFloat("StrafeSpeed", 0.0f);
+            inst.SetFloat("MoveDistanceDelta", 0.05f);
+            Check(inst.SetCurrentState("Start", 0.0f), "Start direction-switch entry failed");
+            for (int i = 0; i < 6; ++i) {
+                inst.StepFixed(1.0f / 60.0f);
+            }
+            const int pelvisIdx = prog->Rig->FindBoneIndex("pelvis");
+            Check(pelvisIdx >= 0, "Lyra skeleton must contain pelvis bone");
+            if (pelvisIdx >= 0) {
+                const glm::quat qBefore = glm::normalize(inst.GetCurrentPose().Transforms[static_cast<size_t>(pelvisIdx)].Rotation);
+                inst.SetFloat("ForwardSpeed", 0.0f);
+                inst.SetFloat("StrafeSpeed", 3.0f);
+                inst.StepFixed(1.0f / 60.0f);
+                Check(inst.GetCurrentStateName() == "Start",
+                      "1-frame direction switch inside Start must remain in Start");
+                Check(inst.IsInertializing(),
+                      "1-frame dominant clip switch inside Start must trigger inertialization");
+                const glm::quat qAfter = glm::normalize(inst.GetCurrentPose().Transforms[static_cast<size_t>(pelvisIdx)].Rotation);
+                const float d = std::min(1.0f, std::abs(glm::dot(qBefore, qAfter)));
+                const float angleDeg = glm::degrees(2.0f * std::acos(d));
+                std::cout << "  [DM] Start Fwd->Right pelvis continuity delta = " << angleDeg << " deg\n";
+                Check(angleDeg < 20.0f,
+                      "1-frame dominant clip switch inside Start must not hard-cut pelvis orientation");
+                for (int i = 0; i < 12; ++i) {
+                    inst.StepFixed(1.0f / 60.0f);
+                }
+                bool allFinite = true;
+                for (const auto& m : inst.GetSkinningMatrices()) {
+                    for (int c = 0; c < 4; ++c) {
+                        for (int r = 0; r < 4; ++r) {
+                            if (!std::isfinite(m[c][r])) allFinite = false;
+                        }
+                    }
+                }
+                Check(allFinite, "Start direction-switch skinning matrices must remain finite");
+            }
+        }
+
         FileSystem::SetAssetDirectory(prevAssetDir);
     }
 

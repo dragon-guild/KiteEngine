@@ -1109,6 +1109,88 @@ namespace {
                 }
                 if (remainingDt <= 1e-6f) break;
 
+                // Automatically inertialize mid-state dominant clip switches in non-looping
+                // distance-matched BlendSpace states (Start/Pivot/Stop) so rapid WASD direction
+                // taps never hard-cut poses or foot/pelvis orientation in a single frame.
+                if (hops == 1 && !triggered && !m_IsTransitioning && m_HasPrevFloatSnapshot &&
+                    m_CurrentStateIndex >= 0 &&
+                    static_cast<size_t>(m_CurrentStateIndex) < m_Program->States.size() &&
+                    m_PrevFloatValues.size() == m_FloatValues.size() &&
+                    m_PrevSmoothedFloatValues.size() == m_SmoothedFloatValues.size()) {
+                    const auto& dmState = m_Program->States[static_cast<size_t>(m_CurrentStateIndex)];
+                    if (!dmState.Loop && dmState.DistanceMatchingMode != DistanceMatchMode::None &&
+                        (dmState.NodeType == AnimationNodeType::BlendSpace1D ||
+                         dmState.NodeType == AnimationNodeType::BlendSpace2D)) {
+                        const int32_t newDomClip = GetStateDominantClipIndex(m_CurrentStateIndex, true);
+                        m_FloatValues.swap(m_PrevFloatValues);
+                        m_SmoothedFloatValues.swap(m_PrevSmoothedFloatValues);
+                        const int32_t prevDomClip = GetStateDominantClipIndex(m_CurrentStateIndex, true);
+                        if (prevDomClip >= 0 && newDomClip >= 0 && prevDomClip != newDomClip) {
+                            constexpr float kEps = 1e-3f;
+                            auto& regSrc0 = scratch.Registers[0];
+                            auto& regSrcPrev = scratch.Registers[1];
+                            float* curves0 = curveCount ? regSrc0.Curves.data() : nullptr;
+                            float* curvesPrev = curveCount ? regSrcPrev.Curves.data() : nullptr;
+
+                            const float stSpd = std::max(0.0f, dmState.SpeedMultiplier);
+                            const double stDur = std::max(1e-5f, GetStateEffectiveDuration(m_CurrentStateIndex, true));
+                            const double dtClip = static_cast<double>(kEps) * static_cast<double>(stSpd);
+                            const double prevTime = std::max(0.0, m_CurrentTime - dtClip);
+                            const double prevPhase = std::max(0.0, prevTime / stDur);
+
+                            SampleStatePoseAndCurves(m_CurrentStateIndex, m_CurrentPhase, m_CurrentTime,
+                                                     nullptr, scratch, &regSrc0.Pose, curves0);
+                            SampleStatePoseAndCurves(m_CurrentStateIndex, prevPhase, prevTime,
+                                                     nullptr, scratch, &regSrcPrev.Pose, curvesPrev);
+
+                            m_FloatValues.swap(m_PrevFloatValues);
+                            m_SmoothedFloatValues.swap(m_PrevSmoothedFloatValues);
+
+                            if (m_Inertializer.Active && m_Inertializer.Elapsed < m_Inertializer.Duration) {
+                                const float t0 = m_Inertializer.Elapsed;
+                                const float tPrev = t0 - kEps;
+                                float h0 = 0.0f, h1 = 0.0f;
+                                EvaluateQuinticKernel(t0, m_Inertializer.Duration, h0, h1);
+                                float ph0 = 1.0f, ph1 = tPrev;
+                                if (tPrev >= 0.0f) {
+                                    EvaluateQuinticKernel(tPrev, m_Inertializer.Duration, ph0, ph1);
+                                }
+                                for (size_t b = 0; b < boneCount; ++b) {
+                                    regSrc0.Pose.Transforms[b].Translation +=
+                                        m_Inertializer.TransX0[b] * h0 + m_Inertializer.TransV0[b] * h1;
+                                    regSrc0.Pose.Transforms[b].Rotation = glm::normalize(
+                                        QuatExpOffset(m_Inertializer.RotX0[b] * h0 + m_Inertializer.RotV0[b] * h1) *
+                                        glm::normalize(regSrc0.Pose.Transforms[b].Rotation));
+                                    regSrc0.Pose.Transforms[b].Scale = glm::max(
+                                        regSrc0.Pose.Transforms[b].Scale +
+                                        m_Inertializer.ScaleX0[b] * h0 + m_Inertializer.ScaleV0[b] * h1,
+                                        glm::vec3(1e-4f));
+                                    regSrcPrev.Pose.Transforms[b].Translation +=
+                                        m_Inertializer.TransX0[b] * ph0 + m_Inertializer.TransV0[b] * ph1;
+                                    regSrcPrev.Pose.Transforms[b].Rotation = glm::normalize(
+                                        QuatExpOffset(m_Inertializer.RotX0[b] * ph0 + m_Inertializer.RotV0[b] * ph1) *
+                                        glm::normalize(regSrcPrev.Pose.Transforms[b].Rotation));
+                                    regSrcPrev.Pose.Transforms[b].Scale = glm::max(
+                                        regSrcPrev.Pose.Transforms[b].Scale +
+                                        m_Inertializer.ScaleX0[b] * ph0 + m_Inertializer.ScaleV0[b] * ph1,
+                                        glm::vec3(1e-4f));
+                                }
+                                for (size_t c = 0; c < curveCount; ++c) {
+                                    regSrc0.Curves[c] += m_Inertializer.CurveX0[c] * h0 + m_Inertializer.CurveV0[c] * h1;
+                                    regSrcPrev.Curves[c] += m_Inertializer.CurveX0[c] * ph0 + m_Inertializer.CurveV0[c] * ph1;
+                                }
+                            }
+
+                            CaptureInertializationOnTransition(regSrc0.Pose, curves0, regSrcPrev.Pose, curvesPrev,
+                                                               kEps, m_CurrentStateIndex, 0.16f, scratch,
+                                                               m_CurrentPhase, m_CurrentTime);
+                        } else {
+                            m_FloatValues.swap(m_PrevFloatValues);
+                            m_SmoothedFloatValues.swap(m_PrevSmoothedFloatValues);
+                        }
+                    }
+                }
+
                 const auto& curState = m_Program->States[static_cast<size_t>(m_CurrentStateIndex)];
 
                 if (m_IsTransitioning && m_TargetStateIndex >= 0) {

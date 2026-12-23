@@ -593,7 +593,63 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     // Compute world-space wish direction once (shared by facing and BlendSpace2D)
     const glm::vec3 wishWorld = camRight * moveAxis.x + (-camViewForward) * moveAxis.y;
     const float wishLen = glm::length(wishWorld);
-    const bool isMoving = (wishLen > 0.05f);
+    const glm::vec3 horizVel(ccc.Velocity.x, 0.0f, ccc.Velocity.z);
+    const float horizSpeed = glm::length(horizVel);
+    const bool rawMoveInput = (wishLen > 0.05f);
+
+    // Condition rapid WASD tapping for animation without delaying raw physics input (pawn.MoveAxis):
+    // - Short 0.07s stop grace prevents Start <-> Stop oscillation across micro-gaps between key taps.
+    // - Higher Pivot speed & sustain thresholds prevent micro-taps from triggering full reversal lunges.
+    // - Unit-circle angular smoothing keeps Cycle/BlendSpace2D traveling around the walk/jog circle
+    //   instead of cutting straight through (0,0) Idle when reversing A <-> D or W <-> S.
+    if (rawMoveInput) {
+        m_LastValidWishDir = wishWorld / wishLen;
+        m_StopGraceTimer = 0.07f;
+        m_MoveSustainTimer += dt;
+    } else {
+        m_StopGraceTimer = std::max(0.0f, m_StopGraceTimer - dt);
+        if (m_StopGraceTimer <= 0.0f) {
+            m_MoveSustainTimer = 0.0f;
+        }
+    }
+    const bool isMoving = rawMoveInput || (m_StopGraceTimer > 0.0f && horizSpeed > 0.35f);
+
+    m_PivotTimer = std::max(0.0f, m_PivotTimer - dt);
+    m_PivotCooldown = std::max(0.0f, m_PivotCooldown - dt);
+    bool pivotJustTriggered = false;
+    const float pivotSpeedThresh = activeCrouch ? 1.8f : 2.3f;
+    if (rawMoveInput && ccc.IsGrounded && horizSpeed > pivotSpeedThresh &&
+        m_MoveSustainTimer >= 0.22f && m_PivotCooldown <= 0.0f) {
+        const glm::vec3 wishDir = wishWorld / wishLen;
+        const glm::vec3 velDir = horizVel / horizSpeed;
+        if (glm::dot(wishDir, velDir) < -0.5f) {
+            m_PivotTimer = 0.16f;
+            m_PivotCooldown = 0.50f;
+            pivotJustTriggered = true;
+        }
+    }
+
+    const glm::vec3 desiredDir = rawMoveInput ? (wishWorld / wishLen) : m_LastValidWishDir;
+    if (isMoving) {
+        if (!m_HasAnimMoveDir || !m_WasMoving || pivotJustTriggered) {
+            m_AnimMoveDir = desiredDir;
+            m_HasAnimMoveDir = true;
+        } else {
+            const float maxStep = 10.5f * dt;
+            const float dotD = std::clamp(glm::dot(m_AnimMoveDir, desiredDir), -1.0f, 1.0f);
+            const float crossY = m_AnimMoveDir.z * desiredDir.x - m_AnimMoveDir.x * desiredDir.z;
+            const float angleRad = std::atan2(crossY, dotD);
+            const float step = std::clamp(angleRad, -maxStep, maxStep);
+            const float c = std::cos(step);
+            const float s = std::sin(step);
+            const glm::vec3 rotated(
+                m_AnimMoveDir.x * c + m_AnimMoveDir.z * s,
+                0.0f,
+                -m_AnimMoveDir.x * s + m_AnimMoveDir.z * c);
+            const float rLen = glm::length(rotated);
+            m_AnimMoveDir = (rLen > 1e-4f) ? (rotated / rLen) : desiredDir;
+        }
+    }
 
     // Detect camera yaw activity for idle breaks
     const bool cameraMoved = std::abs(pawn.ControlEulerDeg.y - m_LastCameraYawDeg) > 0.1f;
@@ -654,23 +710,23 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         if (StrafeMode) {
             targetFaceDir = camViewForward;
             if (isMoving) {
-                const glm::vec3 wishDir = wishWorld / wishLen;
-                const float wishFwd = glm::dot(wishDir, camViewForward);
-                const float wishRight = glm::dot(wishDir, camRight);
+                const glm::vec3 bankDir = m_AnimMoveDir;
+                const float wishFwd = glm::dot(bankDir, camViewForward);
+                const float wishRight = glm::dot(bankDir, camRight);
                 // Lyra cardinal locomotion clips have incompatible stride counts/phases and pelvis yaw
                 // for 50/50 2D blending (e.g. Walk_Bwd 3 cycles vs Walk_Left 2 cycles, Walk_Fwd vs Walk_Right).
                 // For all four diagonals (W+A, W+D, S+A, S+D), bank facing +/-45 deg into the travel axis
                 // so the legs drive pure Fwd or pure Bwd with zero beat-frequency cancellation.
                 if (std::abs(wishRight) > 0.15f) {
                     if (wishFwd > 0.15f) {
-                        targetFaceDir = wishDir;   // W+A / W+D: bank +/-45 deg forward, play clean Fwd
+                        targetFaceDir = bankDir;   // W+A / W+D: bank +/-45 deg forward, play clean Fwd
                     } else if (wishFwd < -0.15f) {
-                        targetFaceDir = -wishDir;  // S+A / S+D: back +/-45 deg toward travel, play clean Bwd
+                        targetFaceDir = -bankDir;  // S+A / S+D: back +/-45 deg toward travel, play clean Bwd
                     }
                 }
             }
         } else if (isMoving) {
-            targetFaceDir = wishWorld / wishLen;
+            targetFaceDir = desiredDir;
         }
     }
 
@@ -728,25 +784,11 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         const glm::quat targetBasisRot = glm::angleAxis(glm::radians(-MeshForwardYawOffsetDeg), glm::vec3(0.0f, 1.0f, 0.0f)) * targetRot;
         const glm::vec3 charForward = targetBasisRot * glm::vec3(0.0f, 0.0f, 1.0f);
         const glm::vec3 charRight = targetBasisRot * glm::vec3(-1.0f, 0.0f, 0.0f);
-        const glm::vec3 horizVel(ccc.Velocity.x, 0.0f, ccc.Velocity.z);
 
         const float targetSpeed = activeCrouch ? CrouchSpeed : (pawn.SprintHeld ? JogSpeed : WalkSpeed);
         const float minBlendRadius = activeCrouch ? CrouchSpeed : WalkSpeed;
         const float maxBlendRadius = activeCrouch ? CrouchSpeed : JogSpeed;
-        const glm::vec3 animVel = isMoving ? (wishWorld * targetSpeed) : horizVel;
-
-        const float horizSpeed = glm::length(horizVel);
-        m_PivotTimer = std::max(0.0f, m_PivotTimer - dt);
-        m_PivotCooldown = std::max(0.0f, m_PivotCooldown - dt);
-        const float pivotSpeedThresh = activeCrouch ? 0.8f : 1.2f;
-        if (isMoving && ccc.IsGrounded && horizSpeed > pivotSpeedThresh && m_PivotCooldown <= 0.0f) {
-            const glm::vec3 wishDir = wishWorld / wishLen;
-            const glm::vec3 velDir = horizVel / horizSpeed;
-            if (glm::dot(wishDir, velDir) < -0.5f) {
-                m_PivotTimer = 0.16f;
-                m_PivotCooldown = 0.45f;
-            }
-        }
+        const glm::vec3 animVel = isMoving ? (m_AnimMoveDir * targetSpeed) : horizVel;
 
         glm::vec2 blendParam(glm::dot(animVel, charRight), glm::dot(animVel, charForward));
         const float len = glm::length(blendParam);
@@ -784,9 +826,8 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         }
 
         float pivotDist = 0.0f;
-        if (isMoving && ccc.IsGrounded && horizSpeed > 0.1f && wishLen > 0.05f) {
-            const glm::vec3 wishDir = wishWorld / wishLen;
-            const float vAgainst = -glm::dot(horizVel, wishDir);
+        if (isMoving && ccc.IsGrounded && horizSpeed > 0.1f && rawMoveInput) {
+            const float vAgainst = -glm::dot(horizVel, desiredDir);
             if (vAgainst > 0.05f) {
                 const float vAfter = std::max(0.0f, vAgainst - ccc.Settings.GroundAcceleration * dt);
                 pivotDist = Kite::DistanceMatching::ComputeStoppingDistance(vAfter, ccc.Settings.GroundAcceleration);
