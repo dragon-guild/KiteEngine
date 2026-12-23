@@ -1497,8 +1497,10 @@ namespace {
         Check(def.Masks.size() == 2u, "Hierarchical Lyra controller has 2 AvatarMasks (NoRoot, UpperBody)");
         Check(def.Layers.size() == 2u, "Hierarchical Lyra controller has 2 Layers (AimOffset, JumpRecoveryAdditive)");
         Check(def.Actions.size() == 1u, "Hierarchical Lyra controller has 1 Action (JumpRecovery)");
-        Check(def.PoseGraphNodes.size() == 4u && def.PoseGraphLinks.size() == 3u,
-              "Hierarchical Lyra controller has 4 PoseGraphNodes and 3 PoseGraphLinks");
+        Check(def.PoseGraphNodes.size() == 6u && def.PoseGraphLinks.size() == 5u,
+              "Hierarchical Lyra controller has 6 PoseGraphNodes and 5 PoseGraphLinks");
+        Check(def.LayerInterfaces.size() == 1u,
+              "Hierarchical Lyra controller has 1 LayerInterface (ILyraWeaponLayer)");
 
         // Verify clean hierarchical canvas models (no unused AnyState or (Up) Root inside Locomotion/Standing/Crouching)
         const NodeCanvasModel rootCanvas = panel.BuildControllerCanvasModel();

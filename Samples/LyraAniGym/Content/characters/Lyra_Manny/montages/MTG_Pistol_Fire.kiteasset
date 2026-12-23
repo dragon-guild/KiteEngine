@@ -1,0 +1,26 @@
+# KiteFileIdentity: 1 7100000000002000001
+AnimationMontage {
+    version: 1
+    id: "mtg-pistol-fire"
+    name: "PistolFire"
+    skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
+    compatibilitySignature: "3c6607a14a3a6e44"
+    clipRef: "characters/Lyra_Manny/clips/actions/MM_Pistol_Fire_Unreal_Take.kiteasset"
+    slotName: "UpperBodySlot"
+    blendInSeconds: 0.04
+    blendOutSeconds: 0.12
+    blendMode: "Inertialize"
+    playRate: 1
+    priority: 5
+    rootMotionDominance: false
+
+    Section {
+        id: "mtg-pistol-fire-sec-0"
+        name: "Default"
+        startTime: 0
+        endTime: 0.666667
+        loop: false
+        blendMode: "Inertialize"
+        blendInSeconds: 0.04
+    }
+}

@@ -1002,8 +1002,10 @@ namespace {
         Check(ctrlDef.Masks.size() == 2, "Lyra_Manny_Controller must define 2 AvatarMasks (NoRoot, UpperBody)");
         Check(ctrlDef.Layers.size() == 2, "Lyra_Manny_Controller must define 2 Layers (AimOffset, JumpRecoveryAdditive)");
         Check(ctrlDef.Actions.size() == 1, "Lyra_Manny_Controller must define 1 Action (JumpRecovery)");
-        Check(ctrlDef.PoseGraphNodes.size() == 4 && ctrlDef.PoseGraphLinks.size() == 3,
-              "Lyra_Manny_Controller must define 4 PoseGraphNodes and 3 PoseGraphLinks");
+        Check(ctrlDef.PoseGraphNodes.size() == 6 && ctrlDef.PoseGraphLinks.size() == 5,
+              "Lyra_Manny_Controller must define 6 PoseGraphNodes and 5 PoseGraphLinks");
+        Check(ctrlDef.LayerInterfaces.size() == 1,
+              "Lyra_Manny_Controller must define 1 LayerInterface (ILyraWeaponLayer)");
 
         std::string compileDiag;
         auto sm = AnimationAssetCodec::CompileStateMachineFromDefinition(ctrlDef, skel, ctrlPath.string(), &compileDiag);
@@ -1338,6 +1340,156 @@ namespace {
                               posDist(poseCenter, posePitchUp, lowerIdx) < 1e-4f,
                               "UpperBody mask leaves lower-body/root bone untouched during AimOffset pitch");
                     }
+                }
+            }
+
+            // Pistol Linked Layer + Pistol AimOffset + UpperBody Combat Montages showcase test
+            {
+                const std::filesystem::path pistolCtrlPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Pistol_Layer.kiteasset";
+                AnimatorControllerDefinition pistolDef;
+                std::string pErr;
+                Check(AnimationAssetCodec::LoadAnimatorController(pistolCtrlPath.string(), pistolDef, &pErr),
+                      "Load Lyra_Manny_Pistol_Layer failed");
+                Check(pistolDef.ImplementsInterfaceName == "ILyraWeaponLayer",
+                      "Lyra_Manny_Pistol_Layer implements ILyraWeaponLayer");
+                auto pistolSm = AnimationAssetCodec::CompileStateMachineFromDefinition(
+                    pistolDef, skel, pistolCtrlPath.string(), &pErr);
+                Check(pistolSm != nullptr && pistolSm->GetCompiledProgram() != nullptr,
+                      "Lyra_Manny_Pistol_Layer compile failed");
+                if (!pistolSm && !pErr.empty()) std::cerr << "  pistol compile err: " << pErr << "\n";
+
+                const int handRIdx = skel->FindBoneIndex("hand_r");
+                const int upperArmRIdx = skel->FindBoneIndex("upperarm_r");
+                const int rootIdx = skel->FindBoneIndex("root");
+                const int pelvisIdx = skel->FindBoneIndex("pelvis");
+                const int thighLIdx = skel->FindBoneIndex("thigh_l");
+                const int thighRIdx = skel->FindBoneIndex("thigh_r");
+                const int headIdx = skel->FindBoneIndex("head");
+
+                if (pistolSm && pistolSm->GetCompiledProgram() && handRIdx >= 0 && upperArmRIdx >= 0 &&
+                    rootIdx >= 0 && pelvisIdx >= 0 && thighLIdx >= 0 && thighRIdx >= 0 && headIdx >= 0) {
+                    auto quatAbsDot = [](const AnimationPose& a, const AnimationPose& b, int idx) {
+                        return std::abs(glm::dot(glm::normalize(a.Transforms[static_cast<size_t>(idx)].Rotation),
+                                                 glm::normalize(b.Transforms[static_cast<size_t>(idx)].Rotation)));
+                    };
+                    auto computeModelRot = [&](const AnimationPose& pose, int idx) {
+                        glm::quat q(1.0f, 0.0f, 0.0f, 0.0f);
+                        const auto& bones = skel->GetBones();
+                        for (int cur = idx; cur >= 0 && static_cast<size_t>(cur) < bones.size(); cur = bones[static_cast<size_t>(cur)].ParentID) {
+                            q = glm::normalize(pose.Transforms[static_cast<size_t>(cur)].Rotation) * q;
+                        }
+                        return glm::normalize(q);
+                    };
+
+                    AnimatorInstanceState pInst;
+                    pInst.Initialize(prog);
+                    for (int i = 0; i < 6; ++i) pInst.StepFixed(1.0f / 60.0f);
+                    const AnimationPose unarmedIdle = pInst.GetCurrentPose();
+
+                    std::string linkDiag;
+                    Check(pInst.LinkLayerProgram("WeaponLocomotion", pistolSm->GetCompiledProgram(), 0.18f, &linkDiag),
+                          "LinkLayerProgram(WeaponLocomotion, Pistol) failed");
+                    Check(pInst.IsLayerLinked("WeaponLocomotion"), "IsLayerLinked(WeaponLocomotion) must be true");
+                    pInst.StepFixed(1.0f / 60.0f);
+                    const AnimationPose swapMid = pInst.GetCurrentPose();
+                    for (int i = 0; i < 30; ++i) pInst.StepFixed(1.0f / 60.0f);
+                    const AnimationPose pistolIdle = pInst.GetCurrentPose();
+
+                    const float midToUnarmed = quatAbsDot(swapMid, unarmedIdle, upperArmRIdx);
+                    const float pistolToUnarmed = quatAbsDot(pistolIdle, unarmedIdle, upperArmRIdx);
+                    Check(pistolToUnarmed < 0.99f, "Pistol linked layer visibly changes upperarm_r stance vs Unarmed");
+                    Check(midToUnarmed > pistolToUnarmed, "First-link inertialization transitions smoothly from Unarmed to Pistol");
+
+                    // Pistol AimOffset yaw/pitch check + lower-body mask check
+                    auto evalPistolAO = [&](float yawDeg, float pitchDeg) -> AnimationPose {
+                        AnimatorInstanceState aoInst;
+                        aoInst.Initialize(prog);
+                        aoInst.LinkLayerProgram("WeaponLocomotion", pistolSm->GetCompiledProgram(), 0.0f, nullptr);
+                        aoInst.SetBool("IsADS", true);
+                        aoInst.SetFloat("AimYaw", yawDeg);
+                        aoInst.SetFloat("AimPitch", pitchDeg);
+                        aoInst.SetFloat("AimOffsetAlpha", 1.0f);
+                        for (int i = 0; i < 30; ++i) aoInst.StepFixed(0.05f);
+                        return aoInst.GetCurrentPose();
+                    };
+                    const AnimationPose pCenter = evalPistolAO(0.0f, 0.0f);
+                    const AnimationPose pLeft = evalPistolAO(-90.0f, 0.0f);
+                    const AnimationPose pRight = evalPistolAO(90.0f, 0.0f);
+                    const AnimationPose pUp = evalPistolAO(0.0f, 90.0f);
+                    const AnimationPose pDown = evalPistolAO(0.0f, -90.0f);
+                    auto headDelta = [&](const AnimationPose& p) {
+                        const glm::quat qd = glm::normalize(computeModelRot(p, headIdx) * glm::inverse(computeModelRot(pCenter, headIdx)));
+                        return qd * glm::vec3(0.0f, 0.0f, 1.0f);
+                    };
+                    Check(headDelta(pLeft).x > 0.5f && headDelta(pRight).x < -0.5f &&
+                          headDelta(pUp).y > 0.5f && headDelta(pDown).y < -0.5f,
+                          "Pistol AimOffset rotates head LEFT/RIGHT/UP/DOWN cleanly");
+                    for (int lowerIdx : { rootIdx, pelvisIdx, thighLIdx, thighRIdx }) {
+                        Check(quatAbsDot(pCenter, pRight, lowerIdx) > 0.99999f,
+                              "Pistol AimOffset UpperBody mask preserves lower-body/root bone");
+                    }
+
+                    // Load & build all 5 combat montages and verify Reload plays on UpperBodySlot during Jog
+                    const char* mtgFiles[] = {
+                        "characters/Lyra_Manny/montages/MTG_Pistol_Fire.kiteasset",
+                        "characters/Lyra_Manny/montages/MTG_Pistol_Reload.kiteasset",
+                        "characters/Lyra_Manny/montages/MTG_Pistol_Equip.kiteasset",
+                        "characters/Lyra_Manny/montages/MTG_Pistol_Melee.kiteasset",
+                        "characters/Lyra_Manny/montages/MTG_HitReact_Front.kiteasset"
+                    };
+                    std::shared_ptr<CompiledMontage> reloadMtg;
+                    for (const char* mf : mtgFiles) {
+                        const std::filesystem::path mp = contentDir / mf;
+                        AnimationMontageDefinition mDef;
+                        std::string mErr;
+                        Check(AnimationAssetCodec::LoadAnimationMontage(mp.string(), mDef, &mErr), mf);
+                        auto mClip = LoadAnimationClipResource(mDef.ClipRef, skel, mp.string(), &mErr);
+                        Check(mClip != nullptr, "Montage clip loaded");
+                        std::shared_ptr<CompiledMontage> cm;
+                        Check(mClip && CompiledMontage::BuildFromDefinition(mDef, *skel, mClip, cm, &mErr) && cm != nullptr,
+                              "CompiledMontage::BuildFromDefinition failed");
+                        if (std::string(mf).find("Reload") != std::string::npos) reloadMtg = cm;
+                    }
+
+                    if (reloadMtg) {
+                        AnimatorInstanceState jogBase;
+                        jogBase.Initialize(prog);
+                        jogBase.LinkLayerProgram("WeaponLocomotion", pistolSm->GetCompiledProgram(), 0.0f, nullptr);
+                        jogBase.SetFloat("ForwardSpeed", 6.0f);
+                        jogBase.SetBool("IsMoving", true);
+
+                        AnimatorInstanceState jogReload;
+                        jogReload.Initialize(prog);
+                        jogReload.LinkLayerProgram("WeaponLocomotion", pistolSm->GetCompiledProgram(), 0.0f, nullptr);
+                        jogReload.SetFloat("ForwardSpeed", 6.0f);
+                        jogReload.SetBool("IsMoving", true);
+
+                        for (int i = 0; i < 20; ++i) {
+                            jogBase.StepFixed(1.0f / 60.0f);
+                            jogReload.StepFixed(1.0f / 60.0f);
+                        }
+                        const ActionCommandResult mRes = jogReload.MontagePlay(reloadMtg);
+                        const uint64_t h = mRes.PlaybackHandle;
+                        Check(mRes.Status == ActionCommandStatus::Accepted && h != 0 && jogReload.IsMontageActive(h),
+                              "MontagePlay(MTG_Pistol_Reload) active");
+                        for (int i = 0; i < 18; ++i) {
+                            jogBase.StepFixed(1.0f / 60.0f);
+                            jogReload.StepFixed(1.0f / 60.0f);
+                        }
+                        Check(quatAbsDot(jogBase.GetCurrentPose(), jogReload.GetCurrentPose(), handRIdx) < 0.98f,
+                              "MTG_Pistol_Reload montage visibly drives hand_r over Jog");
+                        for (int lowerIdx : { pelvisIdx, thighLIdx, thighRIdx }) {
+                            Check(quatAbsDot(jogBase.GetCurrentPose(), jogReload.GetCurrentPose(), lowerIdx) > 0.99999f,
+                                  "UpperBodySlot mask preserves lower-body Jog pose during Reload montage");
+                        }
+                    }
+
+                    // Unlink returns cleanly to Unarmed pose
+                    Check(pInst.UnlinkLayerProgram("WeaponLocomotion", 0.18f), "UnlinkLayerProgram(WeaponLocomotion) succeeds");
+                    for (int i = 0; i < 25; ++i) pInst.StepFixed(1.0f / 60.0f);
+                    Check(!pInst.IsLayerLinked("WeaponLocomotion"), "WeaponLocomotion unlinked after blend-out");
+                    Check(quatAbsDot(pInst.GetCurrentPose(), unarmedIdle, upperArmRIdx) > 0.98f,
+                          "Unlinking Pistol layer returns smoothly to Unarmed stance");
                 }
             }
         }

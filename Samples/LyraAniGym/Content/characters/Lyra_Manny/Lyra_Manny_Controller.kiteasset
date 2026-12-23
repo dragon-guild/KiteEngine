@@ -145,6 +145,13 @@ AnimatorController {
         dampingSeconds: 0.1
     }
 
+    Parameter {
+        id: "param-lyra-is-ads"
+        name: "IsADS"
+        type: "Bool"
+        default: false
+    }
+
     SubStateMachine {
         id: "sub-lyra-locomotion"
         name: "Locomotion"
@@ -2639,6 +2646,35 @@ AnimatorController {
         emitGameplayEvents: false
     }
 
+    LayerInterface {
+        id: "iface-lyra-weapon"
+        interfaceName: "ILyraWeaponLayer"
+
+        Slot {
+            id: "slot-lyra-weapon-loco"
+            slotName: "WeaponLocomotion"
+            interfaceName: "ILyraWeaponLayer"
+            expectedParamCount: 17
+            expectedParam_0: "Speed"
+            expectedParam_1: "ForwardSpeed"
+            expectedParam_2: "StrafeSpeed"
+            expectedParam_3: "IsGrounded"
+            expectedParam_4: "VerticalVelocity"
+            expectedParam_5: "IsCrouching"
+            expectedParam_6: "IsMoving"
+            expectedParam_7: "IsPivoting"
+            expectedParam_8: "StopStrafeSpeed"
+            expectedParam_9: "StopForwardSpeed"
+            expectedParam_10: "StopDistance"
+            expectedParam_11: "PivotDistance"
+            expectedParam_12: "MoveDistanceDelta"
+            expectedParam_13: "TurnInPlaceDir"
+            expectedParam_14: "AimYaw"
+            expectedParam_15: "AimPitch"
+            expectedParam_16: "IsADS"
+        }
+    }
+
     PoseGraphNode {
         id: "pg-lyra-sm"
         name: "StateMachine"
@@ -2651,21 +2687,39 @@ AnimatorController {
         name: "BaseCache"
         nodeType: "SaveCachedPose"
         cacheName: "BaseLocomotionPose"
-        graphPosition: [300, 180]
+        graphPosition: [280, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-lyra-weapon-layer"
+        name: "WeaponLocomotion"
+        nodeType: "InvokeLinkedLayer"
+        targetRef: "WeaponLocomotion"
+        cacheName: "ILyraWeaponLayer"
+        graphPosition: [480, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-lyra-upper-slot"
+        name: "UpperBodySlot"
+        nodeType: "EvaluateSlot"
+        targetRef: "UpperBodySlot"
+        parameterName: "UpperBody"
+        graphPosition: [680, 180]
     }
 
     PoseGraphNode {
         id: "pg-lyra-footik"
         name: "FootIK"
         nodeType: "ApplyFootIK"
-        graphPosition: [520, 180]
+        graphPosition: [880, 180]
     }
 
     PoseGraphNode {
         id: "pg-lyra-out"
         name: "OutputPose"
         nodeType: "OutputPose"
-        graphPosition: [740, 180]
+        graphPosition: [1080, 180]
     }
 
     PoseGraphLink {
@@ -2678,12 +2732,26 @@ AnimatorController {
     PoseGraphLink {
         id: "lk-lyra-2"
         fromNodeId: "pg-lyra-cache"
-        toNodeId: "pg-lyra-footik"
+        toNodeId: "pg-lyra-weapon-layer"
         inputPin: "Input"
     }
 
     PoseGraphLink {
         id: "lk-lyra-3"
+        fromNodeId: "pg-lyra-weapon-layer"
+        toNodeId: "pg-lyra-upper-slot"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-lyra-4"
+        fromNodeId: "pg-lyra-upper-slot"
+        toNodeId: "pg-lyra-footik"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-lyra-5"
         fromNodeId: "pg-lyra-footik"
         toNodeId: "pg-lyra-out"
         inputPin: "Input"

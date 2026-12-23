@@ -1,0 +1,26 @@
+# KiteFileIdentity: 1 7100000000002000004
+AnimationMontage {
+    version: 1
+    id: "mtg-pistol-melee"
+    name: "PistolMelee"
+    skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
+    compatibilitySignature: "3c6607a14a3a6e44"
+    clipRef: "characters/Lyra_Manny/clips/actions/MM_Pistol_Melee_Unreal_Take.kiteasset"
+    slotName: "UpperBodySlot"
+    blendInSeconds: 0.06
+    blendOutSeconds: 0.16
+    blendMode: "Inertialize"
+    playRate: 1
+    priority: 7
+    rootMotionDominance: false
+
+    Section {
+        id: "mtg-pistol-melee-sec-0"
+        name: "Default"
+        startTime: 0
+        endTime: 1.533333
+        loop: false
+        blendMode: "Inertialize"
+        blendInSeconds: 0.06
+    }
+}

@@ -1747,16 +1747,19 @@ namespace Kite {
                                        slot.SubProgram->Ops.size());
         slot.SubState->EvaluateCurrentPose();
 
-        if (wasActive && blendSeconds > 1e-5f && std::isfinite(blendSeconds)) {
+        const bool canInertializeFirstLink = (!wasActive && m_FinalLocalPose.GetBoneCount() == boneCount);
+        if ((wasActive || canInertializeFirstLink) && blendSeconds > 1e-5f && std::isfinite(blendSeconds)) {
             const AnimationPose& targetPose = slot.SubState->GetCurrentPose();
             const auto& targetCurves = slot.SubState->GetCurveValues();
             auto& in = slot.SwapInertializer;
             in.Active = true;
             in.Elapsed = 0.0f;
             in.Duration = blendSeconds;
+            const AnimationPose& sourcePose = wasActive ? slot.LastCompositedPose : m_FinalLocalPose;
+            const auto& sourceCurves = wasActive ? slot.LastCompositedCurves : m_FinalCurves;
             for (size_t b = 0; b < boneCount && b < in.TransX0.size(); ++b) {
-                const BoneTransform& oldXf = (b < slot.LastCompositedPose.Transforms.size())
-                    ? slot.LastCompositedPose.Transforms[b]
+                const BoneTransform& oldXf = (b < sourcePose.Transforms.size())
+                    ? sourcePose.Transforms[b]
                     : m_Program->BindPoseTransforms[b];
                 const BoneTransform& newXf = (b < targetPose.Transforms.size())
                     ? targetPose.Transforms[b]
@@ -1769,7 +1772,7 @@ namespace Kite {
                 in.ScaleV0[b] = glm::vec3(0.0f);
             }
             for (size_t c = 0; c < curveCount && c < in.CurveX0.size(); ++c) {
-                const float oldC = (c < slot.LastCompositedCurves.size()) ? slot.LastCompositedCurves[c] : 0.0f;
+                const float oldC = (c < sourceCurves.size()) ? sourceCurves[c] : 0.0f;
                 const float newC = (c < targetCurves.size()) ? targetCurves[c] : 0.0f;
                 in.CurveX0[c] = oldC - newC;
                 in.CurveV0[c] = 0.0f;

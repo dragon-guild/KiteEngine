@@ -19,7 +19,13 @@
 #include <Kite/ScriptField.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <glm/glm.hpp>
+
+namespace Kite {
+    class CompiledControllerProgram;
+    class CompiledMontage;
+}
 
 class LyraControlScript : public Kite::ScriptableEntity {
 public:
@@ -41,8 +47,20 @@ public:
     void OnLateUpdate(Kite::Timestep ts) override;
 
 private:
+    void EnsureWeaponAssetsLoaded();
     bool CompleteTurnSnapIfNeeded();
     void TriggerPendingJumpRecoveryIfReady();
+
+    std::shared_ptr<const Kite::CompiledControllerProgram> m_PistolLayerProgram;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolFire;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolReload;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolEquip;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolMelee;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgHitReact;
+    bool m_WeaponAssetsLoaded = false;
+    bool m_PistolEquipped = false;
+    bool m_IsADS = false;
+    uint64_t m_ActiveUpperMontage = 0;
 
     bool m_IsCrouching = false;
     bool m_FootIKUserEnabled = true;

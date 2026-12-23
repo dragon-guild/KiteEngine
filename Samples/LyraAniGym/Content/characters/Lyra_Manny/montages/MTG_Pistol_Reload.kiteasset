@@ -1,0 +1,26 @@
+# KiteFileIdentity: 1 7100000000002000002
+AnimationMontage {
+    version: 1
+    id: "mtg-pistol-reload"
+    name: "PistolReload"
+    skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
+    compatibilitySignature: "3c6607a14a3a6e44"
+    clipRef: "characters/Lyra_Manny/clips/actions/MM_Pistol_Reload_Unreal_Take.kiteasset"
+    slotName: "UpperBodySlot"
+    blendInSeconds: 0.12
+    blendOutSeconds: 0.18
+    blendMode: "Inertialize"
+    playRate: 1
+    priority: 6
+    rootMotionDominance: false
+
+    Section {
+        id: "mtg-pistol-reload-sec-0"
+        name: "Default"
+        startTime: 0
+        endTime: 2.0
+        loop: false
+        blendMode: "Inertialize"
+        blendInSeconds: 0.12
+    }
+}

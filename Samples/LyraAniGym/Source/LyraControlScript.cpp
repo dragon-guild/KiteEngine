@@ -15,6 +15,10 @@
 #include "LyraControlScript.hpp"
 
 #include <Kite/Components.hpp>
+#include <Kite/AnimationAssetCodec.hpp>
+#include <Kite/AnimationMontage.hpp>
+#include <Kite/AnimationResources.hpp>
+#include <Kite/AssetManager.hpp>
 #include <Kite/DistanceMatching.hpp>
 #include <Kite/ScriptComponents.hpp>
 #include <Kite/AnimationComponents.hpp>
@@ -26,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 
 void LyraControlScript::RegisterFields(Kite::ScriptFieldRegistry& reg) {
     reg.AddField("AutoShowcase", &LyraControlScript::AutoShowcase, "Auto-cycle Idle / 4-way Walk / 4-way Jog / Crouch (toggle: P)");
@@ -73,6 +78,10 @@ void LyraControlScript::OnCreate() {
     m_PendingJumpRecovery = false;
     m_AirTime = 0.0f;
     m_PeakDownwardSpeed = 0.0f;
+    m_WeaponAssetsLoaded = false;
+    m_PistolEquipped = false;
+    m_IsADS = false;
+    m_ActiveUpperMontage = 0;
 
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
@@ -106,9 +115,80 @@ void LyraControlScript::OnCreate() {
         anim.SetFloat("AimYaw", 0.0f);
         anim.SetFloat("AimPitch", 0.0f);
         anim.SetFloat("AimOffsetAlpha", 1.0f);
+        anim.SetBool("IsADS", false);
     }
 
-    KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, P showcase, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), F4 AimOffset(ON), O/-/=/0 speed");
+    EnsureWeaponAssetsLoaded();
+    KITE_INFO("LyraControlScript ready: WASD move, Shift jog, C crouch, Space jump, Click/RMB/Q/E camera, Tab strafe, 1 Unarmed, 2 Pistol, F/LMB fire, R reload, V melee, G ADS, H hitreact, F1 FootIK(ON), F2 Warping(OFF), F3 LookAtIK(OFF), F4 AimOffset(ON), P showcase, O/-/=/0 speed");
+}
+
+void LyraControlScript::EnsureWeaponAssetsLoaded() {
+    if (m_WeaponAssetsLoaded) {
+        return;
+    }
+    if (!HasComponent<Kite::AnimatorComponent>()) {
+        return;
+    }
+    auto& anim = GetComponent<Kite::AnimatorComponent>();
+    if (!anim.AnimatorInstance) {
+        return;
+    }
+    auto skel = anim.AnimatorInstance->GetSkeleton();
+    if (!skel) {
+        return;
+    }
+
+    std::filesystem::path contentDir = Kite::AssetManager::GetAssetDirectory();
+    if (contentDir.empty() || !std::filesystem::exists(contentDir)) {
+        contentDir = "Samples/LyraAniGym/Content";
+    }
+    if (!std::filesystem::exists(contentDir)) {
+        return;
+    }
+
+    const std::filesystem::path pistolCtrlPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Pistol_Layer.kiteasset";
+    Kite::AnimatorControllerDefinition pistolDef;
+    std::string err;
+    if (Kite::AnimationAssetCodec::LoadAnimatorController(pistolCtrlPath.string(), pistolDef, &err)) {
+        auto sm = Kite::AnimationAssetCodec::CompileStateMachineFromDefinition(
+            pistolDef, skel, pistolCtrlPath.string(), &err);
+        if (sm) {
+            m_PistolLayerProgram = sm->GetCompiledProgram();
+        } else {
+            KITE_WARN("LyraControlScript: Failed compiling Pistol linked layer: {}", err);
+        }
+    } else {
+        KITE_WARN("LyraControlScript: Failed loading Pistol linked layer '{}': {}", pistolCtrlPath.string(), err);
+    }
+
+    auto loadMontage = [&](const char* relPath) -> std::shared_ptr<const Kite::CompiledMontage> {
+        const std::filesystem::path mtgPath = contentDir / relPath;
+        Kite::AnimationMontageDefinition mDef;
+        std::string mErr;
+        if (!Kite::AnimationAssetCodec::LoadAnimationMontage(mtgPath.string(), mDef, &mErr)) {
+            KITE_WARN("LyraControlScript: Failed loading montage '{}': {}", mtgPath.string(), mErr);
+            return nullptr;
+        }
+        auto clip = Kite::LoadAnimationClipResource(mDef.ClipRef, skel, mtgPath.string(), &mErr);
+        if (!clip) {
+            KITE_WARN("LyraControlScript: Failed loading montage clip '{}': {}", mDef.ClipRef, mErr);
+            return nullptr;
+        }
+        std::shared_ptr<Kite::CompiledMontage> compiled;
+        if (!Kite::CompiledMontage::BuildFromDefinition(mDef, *skel, clip, compiled, &mErr)) {
+            KITE_WARN("LyraControlScript: Failed building montage '{}': {}", mtgPath.string(), mErr);
+            return nullptr;
+        }
+        return compiled;
+    };
+
+    m_MtgPistolFire = loadMontage("characters/Lyra_Manny/montages/MTG_Pistol_Fire.kiteasset");
+    m_MtgPistolReload = loadMontage("characters/Lyra_Manny/montages/MTG_Pistol_Reload.kiteasset");
+    m_MtgPistolEquip = loadMontage("characters/Lyra_Manny/montages/MTG_Pistol_Equip.kiteasset");
+    m_MtgPistolMelee = loadMontage("characters/Lyra_Manny/montages/MTG_Pistol_Melee.kiteasset");
+    m_MtgHitReact = loadMontage("characters/Lyra_Manny/montages/MTG_HitReact_Front.kiteasset");
+    m_WeaponAssetsLoaded = true;
+    KITE_INFO("LyraControlScript: Loaded Pistol linked layer ({}) & combat montages", m_PistolLayerProgram ? "OK" : "MISSING");
 }
 
 namespace {
@@ -274,6 +354,47 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     if (!gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::F4)) {
         m_AimOffsetUserEnabled = !m_AimOffsetUserEnabled;
         KITE_INFO("LyraControlScript: AimOffset = {}", m_AimOffsetUserEnabled ? "ON" : "OFF");
+    }
+
+    EnsureWeaponAssetsLoaded();
+    if (!gameplayBlocked) {
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D1) && m_PistolEquipped) {
+            UnlinkAnimLayer("WeaponLocomotion", 0.20f);
+            m_PistolEquipped = false;
+            m_IsADS = false;
+            KITE_INFO("LyraControlScript: Stance = Unarmed");
+        }
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D2) && !m_PistolEquipped && m_PistolLayerProgram) {
+            std::string linkDiag;
+            if (LinkAnimLayer("WeaponLocomotion", m_PistolLayerProgram, 0.18f, &linkDiag)) {
+                m_PistolEquipped = true;
+                if (m_MtgPistolEquip) {
+                    m_ActiveUpperMontage = MontagePlay(m_MtgPistolEquip);
+                }
+                KITE_INFO("LyraControlScript: Stance = Pistol (linked WeaponLocomotion)");
+            } else {
+                KITE_WARN("LyraControlScript: Failed linking Pistol layer: {}", linkDiag);
+            }
+        }
+        if (m_PistolEquipped && Kite::Input::IsKeyJustPressed(Kite::KeyCode::G)) {
+            m_IsADS = !m_IsADS;
+            KITE_INFO("LyraControlScript: ADS = {}", m_IsADS ? "ON" : "OFF");
+        }
+        const bool firePressed = Kite::Input::IsKeyJustPressed(Kite::KeyCode::F) ||
+            ((Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) &&
+             Kite::Input::IsMouseButtonJustPressed(Kite::MouseCode::ButtonLeft));
+        if (m_PistolEquipped && firePressed && m_MtgPistolFire) {
+            m_ActiveUpperMontage = MontagePlay(m_MtgPistolFire);
+        }
+        if (m_PistolEquipped && Kite::Input::IsKeyJustPressed(Kite::KeyCode::R) && m_MtgPistolReload) {
+            m_ActiveUpperMontage = MontagePlay(m_MtgPistolReload);
+        }
+        if (m_PistolEquipped && Kite::Input::IsKeyJustPressed(Kite::KeyCode::V) && m_MtgPistolMelee) {
+            m_ActiveUpperMontage = MontagePlay(m_MtgPistolMelee);
+        }
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::H) && m_MtgHitReact) {
+            m_ActiveUpperMontage = MontagePlay(m_MtgHitReact);
+        }
     }
 
     // Playback speed controls
@@ -630,6 +751,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetFloat("AimYaw", aimYawDeg);
         anim.SetFloat("AimPitch", aimPitchDeg);
         anim.SetFloat("AimOffsetAlpha", aimOffsetAlpha);
+        anim.SetBool("IsADS", m_PistolEquipped && m_IsADS);
     }
 }
 
