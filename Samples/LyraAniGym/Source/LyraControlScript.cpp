@@ -87,6 +87,7 @@ void LyraControlScript::OnCreate() {
     m_OverlayMenuHoldMode = false;
     m_RestoreCursorLockOnMenuClose = false;
     m_PendingOverlay = WeaponStance::Unarmed;
+    m_WeaponWarmupTicks = 3;
 
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
@@ -211,20 +212,28 @@ Kite::Entity LyraControlScript::FindWeaponEntity(const char* tag) const {
 }
 
 void LyraControlScript::SyncWeaponVisuals() {
-    auto setWeaponVisible = [&](const char* tag, bool visible) {
+    const bool warmingUp = (m_WeaponWarmupTicks > 0 && m_WeaponStance == WeaponStance::Unarmed);
+    auto setWeaponState = [&](const char* tag, bool equipped) {
         Kite::Entity weapon = FindWeaponEntity(tag);
         if (!weapon) {
             return;
         }
+        const bool visible = equipped || warmingUp;
         if (weapon.HasComponent<Kite::SkeletalMeshComponent>()) {
-            weapon.GetComponent<Kite::SkeletalMeshComponent>().Visible = visible;
+            auto& smc = weapon.GetComponent<Kite::SkeletalMeshComponent>();
+            smc.Visible = visible;
+            smc.CastShadows = !warmingUp;
         }
         if (weapon.HasComponent<Kite::AnimatorComponent>()) {
             weapon.GetComponent<Kite::AnimatorComponent>().Playing = visible;
         }
+        if (weapon.HasComponent<Kite::BoneSocketComponent>()) {
+            weapon.GetComponent<Kite::BoneSocketComponent>().AttachmentOffsetScale =
+                warmingUp ? glm::vec3(0.0001f) : glm::vec3(1.0f);
+        }
     };
-    setWeaponVisible("Weapon_Pistol", m_WeaponStance == WeaponStance::Pistol);
-    setWeaponVisible("Weapon_Rifle", m_WeaponStance == WeaponStance::Rifle);
+    setWeaponState("Weapon_Pistol", m_WeaponStance == WeaponStance::Pistol);
+    setWeaponState("Weapon_Rifle", m_WeaponStance == WeaponStance::Rifle);
 }
 
 void LyraControlScript::TriggerActiveWeaponAnim(const char* triggerName) {
@@ -727,6 +736,13 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         created.ControlEulerDeg = { -14.0f, 0.0f, 0.0f };
     }
     auto& pawn = GetComponent<Kite::PawnControlInputComponent>();
+
+    if (m_WeaponWarmupTicks > 0) {
+        --m_WeaponWarmupTicks;
+        if (m_WeaponWarmupTicks == 0) {
+            SyncWeaponVisuals();
+        }
+    }
 
     const bool gameplayBlocked = Kite::Input::IsGameplayInputBlocked();
 

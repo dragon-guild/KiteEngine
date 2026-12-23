@@ -140,4 +140,5 @@ private:
     bool m_OverlayMenuHoldMode = false;
     bool m_RestoreCursorLockOnMenuClose = false;
     WeaponStance m_PendingOverlay = WeaponStance::Unarmed;
+    int m_WeaponWarmupTicks = 0;
 };
