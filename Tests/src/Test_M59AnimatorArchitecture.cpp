@@ -13,6 +13,8 @@
 // limitations under the License.
 
 #include <Kite/AnimationAssetCodec.hpp>
+#include <Kite/AnimationMontage.hpp>
+#include <Kite/AnimationResources.hpp>
 #include <Kite/AnimationStudioPanel.hpp>
 #include <Kite/AssetLinter.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
@@ -2380,6 +2382,56 @@ namespace {
         FileSystem::SetAssetDirectory(prevAssetDir);
     }
 
+    void TestAnimationResourceCacheControllersAndMontages() {
+        std::cout << "[M59] AnimationResourceCache: controller & montage path normalization + caching\n";
+        const std::filesystem::path contentDir = "Samples/LyraAniGym/Content";
+        const std::filesystem::path ctrlPath = contentDir / "characters/SK_Pistol/SK_Pistol_Controller.kiteasset";
+        const std::filesystem::path mtgPath = contentDir / "characters/Lyra_Manny/montages/MTG_Pistol_Fire.kiteasset";
+        if (!std::filesystem::exists(ctrlPath) || !std::filesystem::exists(mtgPath)) {
+            std::cout << "  (skipped: sample assets missing)\n";
+            return;
+        }
+        const std::filesystem::path prevAssetDir = FileSystem::GetAssetDirectory();
+        FileSystem::SetAssetDirectory(contentDir);
+
+        auto toSlash = [](const std::filesystem::path& p) { return p.generic_string(); };
+        auto toBackslash = [](const std::filesystem::path& p) {
+            std::string s = p.generic_string();
+            std::replace(s.begin(), s.end(), '/', '\\');
+            return s;
+        };
+
+        std::string err;
+        auto progA = LoadCompiledControllerProgram(toSlash(ctrlPath), nullptr, {}, &err);
+        Check(progA != nullptr, "LoadCompiledControllerProgram (/) succeeded");
+        if (!progA && !err.empty()) std::cerr << "  ctrl err: " << err << "\n";
+        auto progB = LoadCompiledControllerProgram(toBackslash(ctrlPath), nullptr, {}, &err);
+        Check(progB != nullptr, "LoadCompiledControllerProgram (\\) succeeded");
+        Check(progA && progB && progA.get() == progB.get(),
+              "LoadCompiledControllerProgram returns identical cached pointer across / and \\ paths");
+
+        auto mtgA = LoadAnimationMontageResource(toSlash(mtgPath), nullptr, {}, &err);
+        Check(mtgA != nullptr, "LoadAnimationMontageResource (/) succeeded");
+        if (!mtgA && !err.empty()) std::cerr << "  mtg err: " << err << "\n";
+        auto mtgB = LoadAnimationMontageResource(toBackslash(mtgPath), nullptr, {}, &err);
+        Check(mtgB != nullptr, "LoadAnimationMontageResource (\\) succeeded");
+        Check(mtgA && mtgB && mtgA.get() == mtgB.get(),
+              "LoadAnimationMontageResource returns identical cached pointer across / and \\ paths");
+
+        // Clear cache and confirm reload succeeds cleanly
+        progA.reset();
+        progB.reset();
+        mtgA.reset();
+        mtgB.reset();
+        AnimationResourceCache::Get().Clear();
+        auto progC = LoadCompiledControllerProgram(toSlash(ctrlPath), nullptr, {}, &err);
+        auto mtgC = LoadAnimationMontageResource(toSlash(mtgPath), nullptr, {}, &err);
+        Check(progC != nullptr && mtgC != nullptr,
+              "Reload after AnimationResourceCache::Clear() succeeds cleanly");
+
+        FileSystem::SetAssetDirectory(prevAssetDir);
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2403,6 +2455,7 @@ int main(int argc, char** argv) {
     TestLyraHierarchicalShowcase(lyraProg);
     TestDistanceMatchingRuntimeAndLyra(lyraProg);
     TestLyraPistolLinkedTurnStateTracking(lyraProg);
+    TestAnimationResourceCacheControllersAndMontages();
     TestCrowdParityBenchmark(actors, frames);
 
     if (g_Failures > 0) {

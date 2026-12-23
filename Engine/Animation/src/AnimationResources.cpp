@@ -14,6 +14,7 @@
 
 #include <Kite/AnimationResources.hpp>
 #include <Kite/AnimationAssetCodec.hpp>
+#include <Kite/AnimationMontage.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
@@ -199,6 +200,8 @@ struct AnimationResourceStorage {
     std::unordered_map<ResourceKey3, std::weak_ptr<const AnimationClip>, ResourceKey3Hash> Clips;
     std::unordered_map<ResourceKey2, std::weak_ptr<const SkeletalMesh>, ResourceKey2Hash> Meshes;
     std::unordered_map<ResourceKey3, std::weak_ptr<const CompiledControllerProgram>, ResourceKey3Hash> Programs;
+    std::unordered_map<ResourceKey3, std::weak_ptr<const CompiledControllerProgram>, ResourceKey3Hash> ProgramsByFile;
+    std::unordered_map<ResourceKey3, std::weak_ptr<const CompiledMontage>, ResourceKey3Hash> Montages;
     std::unordered_map<ResourceKey3, std::weak_ptr<const PoseSearchDatabase>, ResourceKey3Hash> PoseDatabases;
 };
 
@@ -229,9 +232,10 @@ AnimationResourceCache& AnimationResourceCache::Get() {
 
 std::shared_ptr<const Skeleton> AnimationResourceCache::FindSkeleton(const std::string& pathKey, uint64_t revision) const {
     if (pathKey.empty() || revision == 0) return nullptr;
+    const std::string normKey = NormalizePathKey(pathKey);
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
-    auto it = storage.Skeletons.find({ pathKey, revision });
+    auto it = storage.Skeletons.find({ normKey, revision });
     if (it == storage.Skeletons.end()) return nullptr;
     auto locked = it->second.lock();
     if (!locked) { storage.Skeletons.erase(it); return nullptr; }
@@ -240,18 +244,20 @@ std::shared_ptr<const Skeleton> AnimationResourceCache::FindSkeleton(const std::
 
 void AnimationResourceCache::StoreSkeleton(const std::string& pathKey, uint64_t revision, const std::shared_ptr<const Skeleton>& skeleton) {
     if (pathKey.empty() || revision == 0 || !skeleton) return;
+    const std::string normKey = NormalizePathKey(pathKey);
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
-    storage.Skeletons[{ pathKey, revision }] = skeleton;
+    storage.Skeletons[{ normKey, revision }] = skeleton;
 }
 
 std::shared_ptr<const AnimationClip> AnimationResourceCache::FindClip(const std::string& pathKey,
                                                                       uint64_t revision,
                                                                       const std::string& rigSignature) const {
     if (pathKey.empty() || revision == 0) return nullptr;
+    const std::string normKey = NormalizePathKey(pathKey);
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
-    auto it = storage.Clips.find({ pathKey, revision, rigSignature });
+    auto it = storage.Clips.find({ normKey, revision, rigSignature });
     if (it == storage.Clips.end()) return nullptr;
     auto locked = it->second.lock();
     if (!locked) { storage.Clips.erase(it); return nullptr; }
@@ -263,16 +269,18 @@ void AnimationResourceCache::StoreClip(const std::string& pathKey,
                                        const std::string& rigSignature,
                                        const std::shared_ptr<const AnimationClip>& clip) {
     if (pathKey.empty() || revision == 0 || !clip) return;
+    const std::string normKey = NormalizePathKey(pathKey);
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
-    storage.Clips[{ pathKey, revision, rigSignature }] = clip;
+    storage.Clips[{ normKey, revision, rigSignature }] = clip;
 }
 
 std::shared_ptr<const SkeletalMesh> AnimationResourceCache::FindMesh(const std::string& pathKey, uint64_t revision) const {
     if (pathKey.empty() || revision == 0) return nullptr;
+    const std::string normKey = NormalizePathKey(pathKey);
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
-    auto it = storage.Meshes.find({ pathKey, revision });
+    auto it = storage.Meshes.find({ normKey, revision });
     if (it == storage.Meshes.end()) return nullptr;
     auto locked = it->second.lock();
     if (!locked) { storage.Meshes.erase(it); return nullptr; }
@@ -281,18 +289,20 @@ std::shared_ptr<const SkeletalMesh> AnimationResourceCache::FindMesh(const std::
 
 void AnimationResourceCache::StoreMesh(const std::string& pathKey, uint64_t revision, const std::shared_ptr<const SkeletalMesh>& mesh) {
     if (pathKey.empty() || revision == 0 || !mesh) return;
+    const std::string normKey = NormalizePathKey(pathKey);
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
-    storage.Meshes[{ pathKey, revision }] = mesh;
+    storage.Meshes[{ normKey, revision }] = mesh;
 }
 
 std::shared_ptr<const CompiledControllerProgram> AnimationResourceCache::FindProgram(const std::string& assetKey,
                                                                                      uint64_t semanticRevision,
                                                                                      const std::string& rigSignature) const {
     if (assetKey.empty()) return nullptr;
+    const std::string normKey = NormalizePathKey(assetKey);
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
-    auto it = storage.Programs.find({ assetKey, semanticRevision, rigSignature });
+    auto it = storage.Programs.find({ normKey, semanticRevision, rigSignature });
     if (it == storage.Programs.end()) return nullptr;
     auto locked = it->second.lock();
     if (!locked) { storage.Programs.erase(it); return nullptr; }
@@ -304,17 +314,69 @@ void AnimationResourceCache::StoreProgram(const std::string& assetKey,
                                           const std::string& rigSignature,
                                           const std::shared_ptr<const CompiledControllerProgram>& program) {
     if (assetKey.empty() || !program) return;
+    const std::string normKey = NormalizePathKey(assetKey);
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
-    storage.Programs[{ assetKey, semanticRevision, rigSignature }] = program;
+    storage.Programs[{ normKey, semanticRevision, rigSignature }] = program;
+}
+
+std::shared_ptr<const CompiledControllerProgram> AnimationResourceCache::FindProgramByFileRevision(
+    const std::string& pathKey, uint64_t fileRevision, const std::string& rigSignature) const {
+    if (pathKey.empty() || fileRevision == 0) return nullptr;
+    const std::string normKey = NormalizePathKey(pathKey);
+    auto& storage = GetResourceStorage();
+    std::lock_guard<std::mutex> lock(storage.Mutex);
+    auto it = storage.ProgramsByFile.find({ normKey, fileRevision, rigSignature });
+    if (it == storage.ProgramsByFile.end()) return nullptr;
+    auto locked = it->second.lock();
+    if (!locked) { storage.ProgramsByFile.erase(it); return nullptr; }
+    return locked;
+}
+
+void AnimationResourceCache::StoreProgramByFileRevision(
+    const std::string& pathKey,
+    uint64_t fileRevision,
+    const std::string& rigSignature,
+    const std::shared_ptr<const CompiledControllerProgram>& program) {
+    if (pathKey.empty() || fileRevision == 0 || !program) return;
+    const std::string normKey = NormalizePathKey(pathKey);
+    auto& storage = GetResourceStorage();
+    std::lock_guard<std::mutex> lock(storage.Mutex);
+    storage.ProgramsByFile[{ normKey, fileRevision, rigSignature }] = program;
+}
+
+std::shared_ptr<const CompiledMontage> AnimationResourceCache::FindMontage(
+    const std::string& pathKey, uint64_t revision, const std::string& rigSignature) const {
+    if (pathKey.empty() || revision == 0) return nullptr;
+    const std::string normKey = NormalizePathKey(pathKey);
+    auto& storage = GetResourceStorage();
+    std::lock_guard<std::mutex> lock(storage.Mutex);
+    auto it = storage.Montages.find({ normKey, revision, rigSignature });
+    if (it == storage.Montages.end()) return nullptr;
+    auto locked = it->second.lock();
+    if (!locked) { storage.Montages.erase(it); return nullptr; }
+    return locked;
+}
+
+void AnimationResourceCache::StoreMontage(
+    const std::string& pathKey,
+    uint64_t revision,
+    const std::string& rigSignature,
+    const std::shared_ptr<const CompiledMontage>& montage) {
+    if (pathKey.empty() || revision == 0 || !montage) return;
+    const std::string normKey = NormalizePathKey(pathKey);
+    auto& storage = GetResourceStorage();
+    std::lock_guard<std::mutex> lock(storage.Mutex);
+    storage.Montages[{ normKey, revision, rigSignature }] = montage;
 }
 
 std::shared_ptr<const PoseSearchDatabase> AnimationResourceCache::FindPoseDatabase(
     const std::string& pathKey, uint64_t revision, const std::string& rigSignature) const {
     if (pathKey.empty() || revision == 0) return nullptr;
+    const std::string normKey = NormalizePathKey(pathKey);
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
-    auto it = storage.PoseDatabases.find({ pathKey, revision, rigSignature });
+    auto it = storage.PoseDatabases.find({ normKey, revision, rigSignature });
     if (it == storage.PoseDatabases.end()) return nullptr;
     auto locked = it->second.lock();
     if (!locked) { storage.PoseDatabases.erase(it); return nullptr; }
@@ -326,9 +388,10 @@ void AnimationResourceCache::StorePoseDatabase(const std::string& pathKey,
                                                const std::string& rigSignature,
                                                const std::shared_ptr<const PoseSearchDatabase>& db) {
     if (pathKey.empty() || revision == 0 || !db) return;
+    const std::string normKey = NormalizePathKey(pathKey);
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
-    storage.PoseDatabases[{ pathKey, revision, rigSignature }] = db;
+    storage.PoseDatabases[{ normKey, revision, rigSignature }] = db;
 }
 
 void AnimationResourceCache::Clear() {
@@ -338,6 +401,8 @@ void AnimationResourceCache::Clear() {
     storage.Clips.clear();
     storage.Meshes.clear();
     storage.Programs.clear();
+    storage.ProgramsByFile.clear();
+    storage.Montages.clear();
     storage.PoseDatabases.clear();
 }
 
@@ -348,6 +413,8 @@ size_t AnimationResourceCache::GetCachedCount() const {
            CountAndPruneMap(storage.Clips) +
            CountAndPruneMap(storage.Meshes) +
            CountAndPruneMap(storage.Programs) +
+           CountAndPruneMap(storage.ProgramsByFile) +
+           CountAndPruneMap(storage.Montages) +
            CountAndPruneMap(storage.PoseDatabases);
 }
 
@@ -702,6 +769,103 @@ std::shared_ptr<Animator> LoadAnimationAnimator(const std::string& reference,
     animator->SetStateMachine(machine);
     animator->Update(0.0f);
     return animator;
+}
+
+std::shared_ptr<const CompiledControllerProgram> LoadCompiledControllerProgram(
+    const std::string& reference,
+    std::shared_ptr<const Skeleton> rig,
+    const std::string& ownerPath,
+    std::string* diagnostic) {
+    if (diagnostic) diagnostic->clear();
+    if (reference.empty() || reference.starts_with("procedural://") || reference.starts_with("inline:")) {
+        if (diagnostic) *diagnostic = "Missing or unsupported controller reference (expected .kiteasset): " + reference;
+        return nullptr;
+    }
+    const std::string path = ResolveAnimationReference(reference, ownerPath);
+    if (path.empty() || !FileSystem::Exists(path)) {
+        if (diagnostic) *diagnostic = "Missing animator controller asset: " + reference;
+        return nullptr;
+    }
+    if (!IsNativeKiteAssetPath(path)) {
+        if (diagnostic) *diagnostic = "Unsupported legacy animator controller format (expected .kiteasset): " + path;
+        return nullptr;
+    }
+    const uint64_t fileRev = ComputeFileRevisionTag(path);
+    if (rig && rig->IsValid()) {
+        const std::string sig = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        if (auto cached = AnimationResourceCache::Get().FindProgramByFileRevision(path, fileRev, sig)) {
+            return cached;
+        }
+    }
+    AnimatorControllerDefinition definition;
+    if (!AnimationAssetCodec::LoadAnimatorController(path, definition, diagnostic)) return nullptr;
+    if (!rig && !definition.SkeletonRef.empty()) {
+        rig = LoadAnimationSkeleton(definition.SkeletonRef, path, diagnostic);
+    }
+    if (!rig || !rig->IsValid()) {
+        if (diagnostic && diagnostic->empty()) *diagnostic = "Missing valid skeleton for controller: " + reference;
+        return nullptr;
+    }
+    const std::string sig = SkeletonDefinition::ComputeSignature(rig->GetBones());
+    if (auto cached = AnimationResourceCache::Get().FindProgramByFileRevision(path, fileRev, sig)) {
+        return cached;
+    }
+    auto machine = AnimationAssetCodec::CompileStateMachineFromDefinition(definition, rig, path, diagnostic);
+    if (!machine) return nullptr;
+    auto program = machine->GetCompiledProgram();
+    if (!program) return nullptr;
+    AnimationResourceCache::Get().StoreProgramByFileRevision(path, fileRev, sig, program);
+    return program;
+}
+
+std::shared_ptr<const CompiledMontage> LoadAnimationMontageResource(
+    const std::string& reference,
+    std::shared_ptr<const Skeleton> rig,
+    const std::string& ownerPath,
+    std::string* diagnostic) {
+    if (diagnostic) diagnostic->clear();
+    if (reference.empty() || reference.starts_with("procedural://") || reference.starts_with("inline:")) {
+        if (diagnostic) *diagnostic = "Missing or unsupported montage reference (expected .kiteasset): " + reference;
+        return nullptr;
+    }
+    const std::string path = ResolveAnimationReference(reference, ownerPath);
+    if (path.empty() || !FileSystem::Exists(path)) {
+        if (diagnostic) *diagnostic = "Missing animation montage asset: " + reference;
+        return nullptr;
+    }
+    if (!IsNativeKiteAssetPath(path)) {
+        if (diagnostic) *diagnostic = "Unsupported animation montage format (expected .kiteasset): " + path;
+        return nullptr;
+    }
+    const uint64_t fileRev = ComputeFileRevisionTag(path);
+    if (rig && rig->IsValid()) {
+        const std::string sig = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        if (auto cached = AnimationResourceCache::Get().FindMontage(path, fileRev, sig)) {
+            return cached;
+        }
+    }
+    AnimationMontageDefinition def;
+    if (!AnimationAssetCodec::LoadAnimationMontage(path, def, diagnostic)) return nullptr;
+    if (!rig && !def.SkeletonRef.empty()) {
+        rig = LoadAnimationSkeleton(def.SkeletonRef, path, diagnostic);
+    }
+    if (!rig || !rig->IsValid()) {
+        if (diagnostic && diagnostic->empty()) *diagnostic = "Missing valid skeleton for montage: " + reference;
+        return nullptr;
+    }
+    const std::string sig = SkeletonDefinition::ComputeSignature(rig->GetBones());
+    if (auto cached = AnimationResourceCache::Get().FindMontage(path, fileRev, sig)) {
+        return cached;
+    }
+    auto clip = LoadAnimationClipResource(def.ClipRef, rig, path, diagnostic);
+    if (!clip) return nullptr;
+    std::shared_ptr<CompiledMontage> compiled;
+    if (!CompiledMontage::BuildFromDefinition(def, *rig, clip, compiled, diagnostic) || !compiled) {
+        return nullptr;
+    }
+    std::shared_ptr<const CompiledMontage> immutable = compiled;
+    AnimationResourceCache::Get().StoreMontage(path, fileRev, sig, immutable);
+    return immutable;
 }
 
 std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
