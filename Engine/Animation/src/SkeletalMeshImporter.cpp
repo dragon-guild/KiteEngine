@@ -49,6 +49,17 @@ namespace Kite {
             return out.empty() ? std::string(fallback) : out;
         }
 
+        bool IsGenericAnimationTakeName(std::string_view token) {
+            std::string lower;
+            lower.reserve(token.size());
+            for (char c : token) {
+                lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+            }
+            return lower == "unreal_take" || lower == "take_001" || lower == "take_0" ||
+                   lower == "take" || lower == "mixamo_com" || lower == "animstack" ||
+                   lower == "default_take" || lower == "scene" || lower == "animation";
+        }
+
         std::string MakeAssetOrRelativeRef(const std::filesystem::path& filePath, const std::filesystem::path& fallbackBaseDir) {
             std::string ref;
             if (FileSystem::MakeAssetReference(filePath, ref) && !ref.empty()) {
@@ -304,15 +315,21 @@ namespace Kite {
         if (options.ImportClips) {
             for (size_t i = 0; i < clips.size(); ++i) {
                 if (!clips[i]) continue;
-                std::string takeToken = SanitizeFileToken(clips[i]->GetName(), "Take_" + std::to_string(i));
-                std::string uniqueToken = takeToken;
-                int suffix = 1;
-                while (usedClipNames.count(uniqueToken)) {
-                    uniqueToken = takeToken + "_" + std::to_string(suffix++);
+                const std::string takeToken = SanitizeFileToken(clips[i]->GetName(), "Take_" + std::to_string(i));
+                const bool useCleanBaseName = (clips.size() == 1) &&
+                    (IsGenericAnimationTakeName(takeToken) || takeToken == baseToken || takeToken.empty());
+                std::filesystem::path clipPath;
+                if (useCleanBaseName) {
+                    clipPath = targetDir / (baseToken + ".kiteasset");
+                } else {
+                    std::string uniqueToken = takeToken;
+                    int suffix = 1;
+                    while (usedClipNames.count(uniqueToken)) {
+                        uniqueToken = takeToken + "_" + std::to_string(suffix++);
+                    }
+                    usedClipNames.insert(uniqueToken);
+                    clipPath = targetDir / (baseToken + "_" + uniqueToken + ".kiteasset");
                 }
-                usedClipNames.insert(uniqueToken);
-
-                std::filesystem::path clipPath = targetDir / (baseToken + "_" + uniqueToken + ".kiteasset");
                 std::string existingClipId;
                 if (std::filesystem::exists(clipPath, ec)) {
                     AnimationClipDefinition prevClip;
@@ -321,6 +338,9 @@ namespace Kite {
                     }
                 }
                 AnimationClipDefinition clipDef = ClipToDefinition(*clips[i], existingClipId, skelRef, skelDef.CompatibilitySignature);
+                if (useCleanBaseName) {
+                    clipDef.Name = baseToken;
+                }
                 clipWrites.push_back({ clipPath, std::move(clipDef) });
             }
         }
@@ -524,15 +544,21 @@ namespace Kite {
         std::unordered_set<std::string> usedClipNames;
         for (size_t i = 0; i < clips.size(); ++i) {
             if (!clips[i]) continue;
-            std::string takeToken = SanitizeFileToken(clips[i]->GetName(), "Take_" + std::to_string(i));
-            std::string uniqueToken = takeToken;
-            int suffix = 1;
-            while (usedClipNames.count(uniqueToken)) {
-                uniqueToken = takeToken + "_" + std::to_string(suffix++);
+            const std::string takeToken = SanitizeFileToken(clips[i]->GetName(), "Take_" + std::to_string(i));
+            const bool useCleanBaseName = (clips.size() == 1) &&
+                (IsGenericAnimationTakeName(takeToken) || takeToken == baseToken || takeToken.empty());
+            std::filesystem::path clipPath;
+            if (useCleanBaseName) {
+                clipPath = targetDir / (baseToken + ".kiteasset");
+            } else {
+                std::string uniqueToken = takeToken;
+                int suffix = 1;
+                while (usedClipNames.count(uniqueToken)) {
+                    uniqueToken = takeToken + "_" + std::to_string(suffix++);
+                }
+                usedClipNames.insert(uniqueToken);
+                clipPath = targetDir / (baseToken + "_" + uniqueToken + ".kiteasset");
             }
-            usedClipNames.insert(uniqueToken);
-
-            std::filesystem::path clipPath = targetDir / (baseToken + "_" + uniqueToken + ".kiteasset");
             std::string existingClipId;
             if (std::filesystem::exists(clipPath, ec)) {
                 AnimationClipDefinition prevClip;
@@ -540,7 +566,11 @@ namespace Kite {
                     existingClipId = prevClip.Id;
                 }
             }
-            clipWrites.push_back({ clipPath, ClipToDefinition(*clips[i], existingClipId, skelRef, targetSkelDef.CompatibilitySignature) });
+            AnimationClipDefinition clipDef = ClipToDefinition(*clips[i], existingClipId, skelRef, targetSkelDef.CompatibilitySignature);
+            if (useCleanBaseName) {
+                clipDef.Name = baseToken;
+            }
+            clipWrites.push_back({ clipPath, std::move(clipDef) });
         }
 
         TransactionalFileGuard guard;
