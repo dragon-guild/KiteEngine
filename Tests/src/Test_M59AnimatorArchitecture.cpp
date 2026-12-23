@@ -2108,6 +2108,43 @@ namespace {
             }
             Check(exitedADSTurn, "TurnRight90 started from IdleADS must exit cleanly back to Idle");
 
+            // Verify Pistol Cycle (Jog Fwd/Left) and InAir (JumpApex/FallLoop/Land) keep root translation zeroed.
+            const int rootIdx = hostProg->Rig->FindBoneIndex("root");
+            Check(rootIdx >= 0, "Lyra skeleton must contain root bone");
+            if (rootIdx >= 0) {
+                float maxRootLen = 0.0f;
+                inst.SetBool("IsGrounded", true);
+                inst.SetBool("IsMoving", true);
+                inst.SetFloat("ForwardSpeed", 6.0f);
+                inst.SetFloat("StrafeSpeed", 0.0f);
+                for (int i = 0; i < 30; ++i) {
+                    inst.StepFixed(dt);
+                    maxRootLen = std::max(maxRootLen,
+                        glm::length(inst.GetCurrentPose().Transforms[static_cast<size_t>(rootIdx)].Translation));
+                }
+                inst.SetFloat("ForwardSpeed", 0.0f);
+                inst.SetFloat("StrafeSpeed", -6.0f);
+                for (int i = 0; i < 30; ++i) {
+                    inst.StepFixed(dt);
+                    maxRootLen = std::max(maxRootLen,
+                        glm::length(inst.GetCurrentPose().Transforms[static_cast<size_t>(rootIdx)].Translation));
+                }
+                inst.SetBool("IsGrounded", false);
+                inst.SetFloat("VerticalVelocity", -2.0f);
+                for (int i = 0; i < 20; ++i) {
+                    inst.StepFixed(dt);
+                    maxRootLen = std::max(maxRootLen,
+                        glm::length(inst.GetCurrentPose().Transforms[static_cast<size_t>(rootIdx)].Translation));
+                }
+                std::cout << "  [PistolRoot] max root translation = " << maxRootLen << " m\n";
+                Check(maxRootLen < 0.05f,
+                      "Linked Pistol locomotion and InAir clips must not carry baked root translation");
+                inst.SetBool("IsGrounded", true);
+                inst.SetBool("IsMoving", false);
+                inst.SetFloat("ForwardSpeed", 0.0f);
+                inst.SetFloat("StrafeSpeed", 0.0f);
+            }
+
             Check(inst.UnlinkLayerProgram("WeaponLocomotion", 0.0f), "UnlinkLayerProgram(WeaponLocomotion) failed");
             Check(inst.GetLinkedLayerCurrentStateName("WeaponLocomotion").empty(),
                   "Unlinked WeaponLocomotion slot must return empty state name");

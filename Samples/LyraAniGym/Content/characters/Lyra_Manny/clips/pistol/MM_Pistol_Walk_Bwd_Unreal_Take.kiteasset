@@ -26,546 +26,546 @@ AnimationClip {
             time: 0.0333333351
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 10, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.0666666701
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 20, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.100000001
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 30, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.13333334
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 40, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.166666672
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 50, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.200000003
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 60, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.233333334
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 70, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.266666681
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 80, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.300000012
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 90, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.333333343
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 100, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.366666675
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 110, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.400000006
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 120, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.433333337
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 130, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.466666669
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 140, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.5
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 150, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.533333361
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 160, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.566666663
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 170, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.600000024
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 180, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.633333325
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 190, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.666666687
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 200, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.699999988
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 210, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.733333349
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 220, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.766666651
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 230, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.800000012
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 240, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.833333313
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 250, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.866666675
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 260, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.899999976
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 270, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.933333337
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 280, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 0.966666639
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 290, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 300, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.0333333
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 310, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.06666672
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 320, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.10000002
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 330, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.10052085
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 330.15744, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.10104167
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 330.31723, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.1015625
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 330.479218, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.10208333
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 330.643311, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.10312498
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 330.977325, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.10416663
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 331.318359, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.10520828
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 331.665497, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.10625005
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 332.017822, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.1072917
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 332.37442, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.10833335
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 332.734375, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.11041665
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 333.460693, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.11249995
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 334.189453, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.11354172
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 334.55246, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.11458337
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 334.91333, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.11562502
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 335.271149, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.11666667
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 335.625, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.11770833
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 335.973969, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.11874998
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 336.317139, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.11979163
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 336.653595, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12031245
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 336.819031, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12083328
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 336.982422, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12135422
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 337.143677, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12187505
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 337.302704, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12239587
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 337.459351, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.1229167
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 337.613525, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12343752
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 337.765106, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12395835
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 337.913971, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12447917
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 338.060028, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.125
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 338.203125, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12552083
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 338.34317, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12604165
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 338.480072, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12656248
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 338.613678, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.1270833
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 338.743896, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12760413
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 338.870605, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12812495
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 338.993683, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12864578
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 339.113037, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12916672
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 339.228516, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.12968755
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 339.340027, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.13020837
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 339.447479, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.1307292
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 339.55072, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.13125002
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 339.649658, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.13177085
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 339.744171, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.13229167
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 339.834137, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.1328125
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 339.919464, 0]
+            val: [0, 0, 0]
         }
 
         PosKey {
             time: 1.13333333
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
-            val: [0, 340, 0]
+            val: [0, 0, 0]
         }
 
         RotKey {
