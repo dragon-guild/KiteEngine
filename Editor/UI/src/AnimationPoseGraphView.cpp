@@ -445,12 +445,12 @@ namespace {
 
         ImGui::SetCursorPos(ImVec2(10.0f, 5.0f));
         if (EditorWidgets::SegmentedTextButton("##PoseSubModeFSM", nullptr, "FSM", false,
-                                               "State Machine Graph", 42.0f, true, false)) {
+                                               "State Machine Graph", 42.0f, false, false)) {
             m_ControllerGraphSubMode = ControllerGraphSubMode::StateMachine;
         }
         ImGui::SameLine(0.0f, 1.0f);
         if (EditorWidgets::SegmentedTextButton("##PoseSubModePose", nullptr, "Pose", true,
-                                               "Visual PoseVM / AnimGraph Canvas", 46.0f, false, true)) {
+                                               "Visual PoseVM / AnimGraph Canvas", 46.0f, false, false)) {
             m_ControllerGraphSubMode = ControllerGraphSubMode::PoseGraph;
         }
         ImGui::SameLine(0.0f, 8.0f);

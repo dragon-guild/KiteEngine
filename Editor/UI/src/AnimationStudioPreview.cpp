@@ -675,6 +675,13 @@ using namespace Kite::AnimationStudioInternal;
             }
         }
         m_PreviewControllerAnimator->Update(0.0f);
+        if (!m_PreviewLinkedLayerPaths.empty()) {
+            const auto savedLinks = m_PreviewLinkedLayerPaths;
+            for (const auto& [slotName, layerPath] : savedLinks) {
+                std::string linkErr;
+                SetPreviewLinkedLayer(slotName, layerPath, 0.0f, &linkErr);
+            }
+        }
 
         if (m_PreviewScene && m_PreviewActor && m_PreviewActor.HasComponent<AnimatorComponent>()) {
             auto& ac = m_PreviewActor.GetComponent<AnimatorComponent>();
@@ -685,6 +692,72 @@ using namespace Kite::AnimationStudioInternal;
             ++ac.ExecutedPoseEvalCount;
         }
         SyncPreviewSocketProp();
+    }
+
+    bool AnimationStudioPanel::SetPreviewLinkedLayer(const std::string& slotName,
+                                                     const std::filesystem::path& controllerPath,
+                                                     float blendSeconds,
+                                                     std::string* outError) {
+        if (controllerPath.empty()) {
+            return ClearPreviewLinkedLayer(slotName, blendSeconds);
+        }
+        auto fail = [&](const std::string& msg) {
+            m_PreviewLinkedLayerError = msg;
+            if (outError) *outError = msg;
+            return false;
+        };
+        if (slotName.empty()) {
+            return fail("Linked layer slot name is empty");
+        }
+        if (!m_PreviewControllerAnimator || !m_Skeleton) {
+            return fail("No compiled preview controller is active");
+        }
+
+        const std::string key = PathToUtf8(controllerPath.lexically_normal());
+        std::shared_ptr<const CompiledControllerProgram> subProg;
+        auto cachedIt = m_PreviewLinkedLayerPrograms.find(key);
+        if (cachedIt != m_PreviewLinkedLayerPrograms.end() && cachedIt->second &&
+            cachedIt->second->Rig == m_Skeleton) {
+            subProg = cachedIt->second;
+        } else {
+            AnimatorControllerDefinition subDef;
+            std::string loadErr;
+            if (!AnimationAssetCodec::LoadAnimatorController(key, subDef, &loadErr)) {
+                return fail(loadErr.empty() ? ("Failed to load linked controller: " + key) : loadErr);
+            }
+            std::string compileErr;
+            auto subSm = AnimationAssetCodec::CompileStateMachineFromDefinition(subDef, m_Skeleton, key, &compileErr);
+            if (!subSm || !subSm->GetCompiledProgram()) {
+                return fail(compileErr.empty() ? ("Failed to compile linked controller: " + key) : compileErr);
+            }
+            subProg = subSm->GetCompiledProgram();
+            m_PreviewLinkedLayerPrograms[key] = subProg;
+        }
+
+        std::string linkDiag;
+        if (!m_PreviewControllerAnimator->LinkLayerProgram(slotName, subProg, blendSeconds, &linkDiag)) {
+            return fail(linkDiag.empty() ? ("Failed to link layer into slot '" + slotName + "'") : linkDiag);
+        }
+        m_PreviewLinkedLayerPaths[slotName] = controllerPath;
+        m_PreviewLinkedLayerError.clear();
+        m_PreviewControllerAnimator->Update(0.0f);
+        return true;
+    }
+
+    bool AnimationStudioPanel::ClearPreviewLinkedLayer(const std::string& slotName, float blendSeconds) {
+        m_PreviewLinkedLayerPaths.erase(slotName);
+        m_PreviewLinkedLayerError.clear();
+        if (!m_PreviewControllerAnimator) {
+            return false;
+        }
+        const bool ok = m_PreviewControllerAnimator->UnlinkLayerProgram(slotName, blendSeconds);
+        m_PreviewControllerAnimator->Update(0.0f);
+        return ok;
+    }
+
+    std::filesystem::path AnimationStudioPanel::GetPreviewLinkedLayerPath(const std::string& slotName) const {
+        auto it = m_PreviewLinkedLayerPaths.find(slotName);
+        return (it != m_PreviewLinkedLayerPaths.end()) ? it->second : std::filesystem::path{};
     }
 
     void AnimationStudioPanel::RefreshControllerAfterUndoRedo() {

@@ -1770,6 +1770,54 @@ using namespace Kite::AnimationStudioInternal;
             ImGui::Spacing();
         }
 
+        // Linked Layer preview switcher (e.g. UE5 Lyra WeaponLocomotion: None <-> Pistol)
+        if (m_PreviewControllerAnimator && m_LastValidProgram && !m_LastValidProgram->LinkedLayerSlots.empty() &&
+            EditorWidgets::BeginComponentCardSvg("CtrlLinkedLayersCard", "Linked Layers", EditorIconId::Controller, true)) {
+            const std::filesystem::path hostPath = m_ControllerDoc.GetFilePath().empty()
+                ? std::filesystem::path{}
+                : PathFromUtf8(m_ControllerDoc.GetFilePath()).lexically_normal();
+            if (EditorWidgets::BeginPropertyGrid("##CtrlLinkedLayersGrid", 0.44f)) {
+                for (const auto& slot : m_LastValidProgram->LinkedLayerSlots) {
+                    ImGui::PushID(slot.SlotName.c_str());
+                    EditorWidgets::PropertyRow(slot.SlotName.c_str());
+                    const std::filesystem::path activePath = GetPreviewLinkedLayerPath(slot.SlotName);
+                    const std::string curLabel = activePath.empty()
+                        ? std::string("None (Host)")
+                        : PathToUtf8(activePath.stem());
+                    ImGui::SetNextItemWidth(-1.0f);
+                    if (ImGui::BeginCombo("##LinkedLayerCombo", curLabel.c_str())) {
+                        if (ImGui::Selectable("None (Host)", activePath.empty())) {
+                            ClearPreviewLinkedLayer(slot.SlotName, 0.18f);
+                        }
+                        for (const auto& candPath : m_CompatibleControllerPaths) {
+                            const std::filesystem::path normCand = candPath.lexically_normal();
+                            if (!hostPath.empty() && normCand == hostPath) {
+                                continue;
+                            }
+                            const bool isSelected = (!activePath.empty() && activePath.lexically_normal() == normCand);
+                            const std::string itemLabel = PathToUtf8(candPath.stem());
+                            if (ImGui::Selectable(itemLabel.c_str(), isSelected)) {
+                                std::string linkErr;
+                                SetPreviewLinkedLayer(slot.SlotName, candPath, 0.18f, &linkErr);
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                    if (m_PreviewControllerAnimator->IsLayerLinked(slot.SlotName)) {
+                        const std::string linkedState = m_PreviewControllerAnimator->GetLinkedLayerCurrentStateName(slot.SlotName);
+                        EditorWidgets::PropertyRow("Active State");
+                        ImGui::TextColored(EditorTheme::PlayGreen, "%s", linkedState.empty() ? "-" : linkedState.c_str());
+                    }
+                    ImGui::PopID();
+                }
+                EditorWidgets::EndPropertyGrid();
+            }
+            if (!m_PreviewLinkedLayerError.empty()) {
+                EditorWidgets::DrawValidationBadge("##CtrlLinkedLayerErr", EditorWidgets::ValidationSeverity::Error, m_PreviewLinkedLayerError.c_str());
+            }
+            EditorWidgets::EndComponentCard();
+        }
+
         // Live Parameter Drivers in clean PropertyGrid card
         if (m_PreviewControllerAnimator && !def.Parameters.empty() &&
             EditorWidgets::BeginComponentCardSvg("CtrlLiveParamsCard", "Live Parameters", EditorIconId::Controller, true)) {
@@ -1857,12 +1905,12 @@ using namespace Kite::AnimationStudioInternal;
         // Clean 34px graph toolbar
         ImGui::SetCursorPos(ImVec2(10.0f, 5.0f));
         if (EditorWidgets::SegmentedTextButton("##SubModeFSM", nullptr, "FSM", true,
-                                               "State Machine Graph", 42.0f, true, false)) {
+                                               "State Machine Graph", 42.0f, false, false)) {
             m_ControllerGraphSubMode = ControllerGraphSubMode::StateMachine;
         }
         ImGui::SameLine(0.0f, 1.0f);
         if (EditorWidgets::SegmentedTextButton("##SubModePose", nullptr, "Pose", false,
-                                               "Visual PoseVM / AnimGraph Canvas", 46.0f, false, true)) {
+                                               "Visual PoseVM / AnimGraph Canvas", 46.0f, false, false)) {
             m_ControllerGraphSubMode = ControllerGraphSubMode::PoseGraph;
         }
         ImGui::SameLine(0.0f, 8.0f);

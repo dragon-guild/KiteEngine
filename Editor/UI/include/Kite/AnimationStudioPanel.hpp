@@ -496,6 +496,12 @@ namespace Kite {
         void TriggerPreviewControllerParameter(const std::string& name);
         void ResetControllerPreviewParametersToDefaults();
         ActionCommandResult TriggerPreviewControllerAction(const std::string& name);
+        bool SetPreviewLinkedLayer(const std::string& slotName,
+                                   const std::filesystem::path& controllerPath,
+                                   float blendSeconds = 0.18f,
+                                   std::string* outError = nullptr);
+        bool ClearPreviewLinkedLayer(const std::string& slotName, float blendSeconds = 0.18f);
+        std::filesystem::path GetPreviewLinkedLayerPath(const std::string& slotName) const;
         void StepControllerPreview(float dt);
 
         const std::vector<std::string>& GetPreviewRecentEvents() const noexcept { return m_PreviewRecentEvents; }
@@ -810,6 +816,9 @@ namespace Kite {
         std::unordered_map<std::string, float> m_PreviewFloatCache;
         std::unordered_map<std::string, int32_t> m_PreviewIntCache;
         std::unordered_map<std::string, bool> m_PreviewBoolCache;
+        std::unordered_map<std::string, std::filesystem::path> m_PreviewLinkedLayerPaths;
+        std::unordered_map<std::string, std::shared_ptr<const CompiledControllerProgram>> m_PreviewLinkedLayerPrograms;
+        std::string m_PreviewLinkedLayerError;
         char m_NewParamNameBuf[128]{ "Speed" };
         char m_NewStateNameBuf[128]{ "Locomotion" };
         char m_NewMaskNameBuf[128]{ "UpperBody" };

@@ -2150,6 +2150,28 @@ namespace {
                   "Unlinked WeaponLocomotion slot must return empty state name");
         }
 
+        // Verify AnimationStudioPanel live preview Linked Layer switcher API
+        {
+            const std::filesystem::path hostPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Controller.kiteasset";
+            AnimationStudioPanel panel;
+            std::string openErr;
+            Check(panel.OpenAsset(hostPath, &openErr), "AnimationStudioPanel failed to open Lyra host controller");
+            std::string linkErr;
+            Check(panel.SetPreviewLinkedLayer("WeaponLocomotion", pistolPath, 0.0f, &linkErr),
+                  "AnimationStudioPanel::SetPreviewLinkedLayer failed");
+            if (!linkErr.empty()) std::cerr << "  panel link err: " << linkErr << "\n";
+            Check(panel.GetPreviewControllerAnimator() != nullptr &&
+                      panel.GetPreviewControllerAnimator()->IsLayerLinked("WeaponLocomotion"),
+                  "Preview animator must report WeaponLocomotion linked");
+            Check(panel.GetPreviewLinkedLayerPath("WeaponLocomotion") == pistolPath,
+                  "Preview linked layer path must match Pistol layer asset");
+            Check(panel.ClearPreviewLinkedLayer("WeaponLocomotion", 0.0f),
+                  "AnimationStudioPanel::ClearPreviewLinkedLayer failed");
+            Check(!panel.GetPreviewControllerAnimator()->IsLayerLinked("WeaponLocomotion") &&
+                      panel.GetPreviewLinkedLayerPath("WeaponLocomotion").empty(),
+                  "Cleared preview linked layer must unlink cleanly");
+        }
+
         FileSystem::SetAssetDirectory(prevAssetDir);
     }
 
