@@ -1947,6 +1947,131 @@ namespace {
         FileSystem::SetAssetDirectory(prevAssetDir);
     }
 
+    void TestLyraPistolLinkedTurnStateTracking(const std::shared_ptr<const CompiledControllerProgram>& hostProg) {
+        std::cout << "[Test] TestLyraPistolLinkedTurnStateTracking\n";
+        Check(hostProg != nullptr && hostProg->Rig != nullptr, "Host Lyra program must be available");
+        if (!hostProg || !hostProg->Rig) return;
+
+        const std::filesystem::path contentDir = std::filesystem::current_path() / "Samples/LyraAniGym/Content";
+        const std::filesystem::path pistolPath = contentDir / "characters/Lyra_Manny/Lyra_Manny_Pistol_Layer.kiteasset";
+        if (!std::filesystem::exists(pistolPath)) {
+            std::cerr << "[FAIL] Pistol layer missing at " << pistolPath << "\n";
+            ++g_Failures;
+            return;
+        }
+
+        const std::filesystem::path prevAssetDir = FileSystem::GetAssetDirectory();
+        FileSystem::SetAssetDirectory(contentDir);
+
+        AnimatorControllerDefinition pistolDef;
+        std::string err;
+        Check(AnimationAssetCodec::LoadAnimatorController(pistolPath.string(), pistolDef, &err),
+              "Load Lyra_Manny_Pistol_Layer failed");
+        if (!err.empty()) std::cerr << "  load err: " << err << "\n";
+
+        std::string compileDiag;
+        auto pistolSm = AnimationAssetCodec::CompileStateMachineFromDefinition(
+            pistolDef, hostProg->Rig, pistolPath.string(), &compileDiag);
+        Check(pistolSm != nullptr && pistolSm->GetCompiledProgram() != nullptr,
+              "Compile Lyra_Manny_Pistol_Layer failed");
+        if (!pistolSm && !compileDiag.empty()) std::cerr << "  compile diag: " << compileDiag << "\n";
+
+        if (pistolSm && pistolSm->GetCompiledProgram()) {
+            const auto pistolProg = pistolSm->GetCompiledProgram();
+            AnimatorInstanceState inst;
+            inst.Initialize(hostProg);
+
+            std::string linkDiag;
+            Check(inst.LinkLayerProgram("WeaponLocomotion", pistolProg, 0.0f, &linkDiag),
+                  "LinkLayerProgram(WeaponLocomotion) failed");
+            if (!linkDiag.empty()) std::cerr << "  link diag: " << linkDiag << "\n";
+            Check(inst.IsLayerLinked("WeaponLocomotion"), "WeaponLocomotion must be linked");
+
+            constexpr float dt = 1.0f / 60.0f;
+            inst.StepFixed(dt);
+            Check(inst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "Idle",
+                  "Initial linked Pistol layer state must be Idle");
+
+            // Trigger TurnLeft90 on both Host (Unarmed 1.833s) and Linked (Pistol 1.700s).
+            inst.SetInt("TurnInPlaceDir", -1);
+            bool enteredBoth = false;
+            for (int i = 0; i < 30; ++i) {
+                inst.StepFixed(dt);
+                if (inst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "TurnLeft90" &&
+                    inst.GetCurrentStateName() == "TurnLeft90") {
+                    enteredBoth = true;
+                    break;
+                }
+            }
+            Check(enteredBoth, "Both Host and linked Pistol layer must enter TurnLeft90");
+            inst.SetInt("TurnInPlaceDir", 0);
+
+            float pistolExitTime = -1.0f;
+            float hostExitTime = -1.0f;
+            for (int i = 1; i <= 180; ++i) {
+                inst.StepFixed(dt);
+                const float t = static_cast<float>(i) * dt;
+                if (pistolExitTime < 0.0f &&
+                    inst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "Idle") {
+                    pistolExitTime = t;
+                }
+                if (hostExitTime < 0.0f && inst.GetCurrentStateName() == "Idle") {
+                    hostExitTime = t;
+                }
+                if (pistolExitTime >= 0.0f && hostExitTime >= 0.0f) {
+                    break;
+                }
+            }
+            std::cout << "  [TurnSync] TurnLeft90 exit: pistol=" << pistolExitTime
+                      << "s host=" << hostExitTime << "s\n";
+            Check(pistolExitTime >= 0.0f && hostExitTime >= 0.0f,
+                  "Both Pistol and Host must exit TurnLeft90 back to Idle");
+            Check(pistolExitTime + 0.05f < hostExitTime,
+                  "GetLinkedLayerCurrentStateName must observe Pistol TurnLeft90 exiting before Unarmed");
+
+            // Verify IdleADS -> TurnRight90 -> Idle when IsADS clears on turn start.
+            inst.SetBool("IsADS", true);
+            bool enteredADS = false;
+            for (int i = 0; i < 30; ++i) {
+                inst.StepFixed(dt);
+                if (inst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "IdleADS") {
+                    enteredADS = true;
+                    break;
+                }
+            }
+            Check(enteredADS, "Linked Pistol layer must enter IdleADS when IsADS=true");
+
+            inst.SetInt("TurnInPlaceDir", 1);
+            inst.SetBool("IsADS", false);
+            bool enteredADSTurn = false;
+            for (int i = 0; i < 30; ++i) {
+                inst.StepFixed(dt);
+                if (inst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "TurnRight90") {
+                    enteredADSTurn = true;
+                    break;
+                }
+            }
+            Check(enteredADSTurn, "IdleADS must transition directly to TurnRight90 when TurnInPlaceDir=1");
+            inst.SetInt("TurnInPlaceDir", 0);
+
+            bool exitedADSTurn = false;
+            for (int i = 0; i < 180; ++i) {
+                inst.StepFixed(dt);
+                if (inst.GetLinkedLayerCurrentStateName("WeaponLocomotion") == "Idle") {
+                    exitedADSTurn = true;
+                    break;
+                }
+            }
+            Check(exitedADSTurn, "TurnRight90 started from IdleADS must exit cleanly back to Idle");
+
+            Check(inst.UnlinkLayerProgram("WeaponLocomotion", 0.0f), "UnlinkLayerProgram(WeaponLocomotion) failed");
+            Check(inst.GetLinkedLayerCurrentStateName("WeaponLocomotion").empty(),
+                  "Unlinked WeaponLocomotion slot must return empty state name");
+        }
+
+        FileSystem::SetAssetDirectory(prevAssetDir);
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1969,6 +2094,7 @@ int main(int argc, char** argv) {
     std::shared_ptr<const CompiledControllerProgram> lyraProg;
     TestLyraHierarchicalShowcase(lyraProg);
     TestDistanceMatchingRuntimeAndLyra(lyraProg);
+    TestLyraPistolLinkedTurnStateTracking(lyraProg);
     TestCrowdParityBenchmark(actors, frames);
 
     if (g_Failures > 0) {

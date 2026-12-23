@@ -260,6 +260,23 @@ namespace {
 
 } // namespace
 
+std::string LyraControlScript::GetActiveLocomotionStateName() const {
+    if (!HasComponent<Kite::AnimatorComponent>()) {
+        return {};
+    }
+    const auto& anim = GetComponent<Kite::AnimatorComponent>();
+    if (!anim.AnimatorInstance) {
+        return {};
+    }
+    if (m_PistolEquipped && anim.AnimatorInstance->IsLayerLinked("WeaponLocomotion")) {
+        const std::string linkedState = anim.AnimatorInstance->GetLinkedLayerCurrentStateName("WeaponLocomotion");
+        if (!linkedState.empty()) {
+            return linkedState;
+        }
+    }
+    return anim.AnimatorInstance->GetCurrentStateName();
+}
+
 bool LyraControlScript::CompleteTurnSnapIfNeeded() {
     if (!HasComponent<Kite::AnimatorComponent>() || !HasComponent<Kite::TransformComponent>()) {
         return false;
@@ -269,16 +286,17 @@ bool LyraControlScript::CompleteTurnSnapIfNeeded() {
         return false;
     }
 
-    const std::string activeAnimState = anim.AnimatorInstance->GetCurrentStateName();
+    const std::string activeAnimState = GetActiveLocomotionStateName();
     const bool inTurnAnimState = IsTurnStateName(activeAnimState);
     if (inTurnAnimState) {
         m_TurnStateEntered = true;
+        m_TurnPulseTimer = 0.0f;
         return false;
     }
 
     if (m_TurnActive && m_TurnStateEntered) {
         bool snapped = false;
-        if (activeAnimState == "Idle" || activeAnimState == "CrouchIdle") {
+        if (activeAnimState == "Idle" || activeAnimState == "CrouchIdle" || activeAnimState == "IdleADS") {
             auto& tc = GetComponent<Kite::TransformComponent>();
             const float faceYaw = m_TurnTargetYaw - glm::radians(MeshForwardYawOffsetDeg);
             m_DesiredFaceDir = glm::vec3(std::sin(faceYaw), 0.0f, std::cos(faceYaw));
@@ -327,7 +345,7 @@ void LyraControlScript::TriggerPendingJumpRecoveryIfReady() {
     if (!anim.AnimatorInstance) {
         return;
     }
-    const std::string activeAnimState = anim.AnimatorInstance->GetCurrentStateName();
+    const std::string activeAnimState = GetActiveLocomotionStateName();
     // Wait until the base FSM exits Land/InAir so Jump_RecoveryAdditive (relative to Idle_Ready)
     // does not double-stack on top of Land's already-bent arm/shoulder pose. Scale its weight down
     // while moving or crouching because Walk/Jog/Crouch clips already bend elbows and knees deeply.
@@ -415,12 +433,22 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
             UnlinkAnimLayer("WeaponLocomotion", 0.20f);
             m_PistolEquipped = false;
             m_IsADS = false;
+            m_TurnActive = false;
+            m_TurnStateEntered = false;
+            m_TurnInPlaceDir = 0;
+            m_TurnPulseTimer = 0.0f;
+            m_TurnInPlaceTimer = 0.0f;
             KITE_INFO("LyraControlScript: Stance = Unarmed");
         }
         if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D2) && !m_PistolEquipped && m_PistolLayerProgram) {
             std::string linkDiag;
             if (LinkAnimLayer("WeaponLocomotion", m_PistolLayerProgram, 0.18f, &linkDiag)) {
                 m_PistolEquipped = true;
+                m_TurnActive = false;
+                m_TurnStateEntered = false;
+                m_TurnInPlaceDir = 0;
+                m_TurnPulseTimer = 0.0f;
+                m_TurnInPlaceTimer = 0.0f;
                 if (m_MtgPistolEquip) {
                     m_ActiveUpperMontage = MontagePlay(m_MtgPistolEquip);
                 }
@@ -583,9 +611,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     m_TurnInPlaceTimer = std::max(0.0f, m_TurnInPlaceTimer - dt);
 
     const bool snappedTurnExit = CompleteTurnSnapIfNeeded();
-    const std::string activeAnimState = (HasComponent<Kite::AnimatorComponent>() && GetComponent<Kite::AnimatorComponent>().AnimatorInstance)
-        ? GetComponent<Kite::AnimatorComponent>().AnimatorInstance->GetCurrentStateName()
-        : std::string();
+    const std::string activeAnimState = GetActiveLocomotionStateName();
 
     bool holdRotationForTurn = false;
     glm::vec3 targetFaceDir = m_DesiredFaceDir;
@@ -593,6 +619,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     if (StrafeMode && !isMoving && ccc.IsGrounded && !AutoShowcase) {
         holdRotationForTurn = true;
         const bool canStartTurn = activeAnimState == "Idle" || activeAnimState == "CrouchIdle" ||
+                                  activeAnimState == "IdleADS" ||
                                   activeAnimState == "IdleBreakFidget" || activeAnimState == "IdleBreakScan";
         if (!m_TurnActive && m_TurnPulseTimer <= 0.0f && canStartTurn) {
             const float dotVal = std::clamp(glm::dot(m_DesiredFaceDir, camViewForward), -1.0f, 1.0f);
@@ -804,7 +831,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetFloat("AimYaw", aimYawDeg);
         anim.SetFloat("AimPitch", aimPitchDeg);
         anim.SetFloat("AimOffsetAlpha", aimOffsetAlpha);
-        anim.SetBool("IsADS", m_PistolEquipped && m_IsADS);
+        anim.SetBool("IsADS", m_PistolEquipped && m_IsADS && !m_TurnActive);
     }
 }
 

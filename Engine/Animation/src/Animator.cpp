@@ -117,6 +117,10 @@ namespace Kite {
         return m_StateMachine ? m_StateMachine->IsLayerLinked(slotName) : false;
     }
 
+    std::string Animator::GetLinkedLayerCurrentStateName(const std::string& slotName) const {
+        return m_StateMachine ? m_StateMachine->GetLinkedLayerCurrentStateName(slotName) : std::string{};
+    }
+
     bool Animator::SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const {
         return m_StateMachine ? m_StateMachine->SampleStateAtTime(stateName, timeSeconds, outPose) : false;
     }

@@ -1813,4 +1813,13 @@ namespace Kite {
         return slot.Active && !slot.FadingOut && slot.SubProgram != nullptr;
     }
 
+    std::string AnimatorInstanceState::GetLinkedLayerCurrentStateName(const std::string& slotName) const {
+        if (!m_Program || slotName.empty()) return {};
+        const int32_t slotIdx = m_Program->FindLinkedLayerSlotIndex(slotName);
+        if (slotIdx < 0 || static_cast<size_t>(slotIdx) >= m_LinkedSlotStates.size()) return {};
+        const auto& slot = m_LinkedSlotStates[static_cast<size_t>(slotIdx)];
+        if (!slot.Active || slot.FadingOut || !slot.SubState) return {};
+        return slot.SubState->GetCurrentStateName();
+    }
+
 } // namespace Kite

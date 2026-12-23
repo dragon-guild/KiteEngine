@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <glm/glm.hpp>
 
 namespace Kite {
@@ -48,6 +49,7 @@ public:
 
 private:
     void EnsureWeaponAssetsLoaded();
+    std::string GetActiveLocomotionStateName() const;
     bool CompleteTurnSnapIfNeeded();
     void TriggerPendingJumpRecoveryIfReady();
 

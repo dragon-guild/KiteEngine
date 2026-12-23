@@ -473,6 +473,10 @@ namespace Kite {
         return m_Program ? m_InstanceState.IsLayerLinked(slotName) : false;
     }
 
+    std::string AnimationStateMachine::GetLinkedLayerCurrentStateName(const std::string& slotName) const {
+        return m_Program ? m_InstanceState.GetLinkedLayerCurrentStateName(slotName) : std::string{};
+    }
+
     bool AnimationStateMachine::SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const {
         if (m_Program) return m_InstanceState.SampleStateAtTime(stateName, timeSeconds, outPose);
         const auto* state = FindState(stateName);

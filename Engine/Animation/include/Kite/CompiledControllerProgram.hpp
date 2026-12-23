@@ -555,6 +555,7 @@ namespace Kite {
                                        std::string* outDiagnostic = nullptr);
         KITE_API bool UnlinkLayerProgram(const std::string& slotName, float blendSeconds = 0.15f);
         KITE_API bool IsLayerLinked(const std::string& slotName) const noexcept;
+        KITE_API std::string GetLinkedLayerCurrentStateName(const std::string& slotName) const;
 
         /// Pure side-effect-free pose evaluation at the current cursors (does NOT step time or emit events).
         KITE_API void EvaluateCurrentPose();

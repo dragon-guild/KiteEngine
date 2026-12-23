@@ -2266,6 +2266,26 @@ AnimatorController {
         }
     }
 
+    Transition {
+        id: "tr-pistol-ads-to-turn"
+        fromState: "state-pistol-idle-ads"
+        toState: "sub-lyra-turn-in-place"
+        crossfadeSeconds: 0.14
+        blendMode: "Inertialize"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 25
+
+        ConditionGroup {
+            Condition {
+                parameter: "anim-lyra-param-turn-dir"
+                operator: "NotEqual"
+                operandType: "Int"
+                operand: 0
+            }
+        }
+    }
+
     AvatarMask {
         id: "mask-lyra-no-root"
         name: "NoRoot"
