@@ -32,7 +32,7 @@ AnimatorController {
         id: "anim-17252407834887066000"
         name: "Idle"
         nodeType: "Clip"
-        motionRef: "characters/UE_Quinn/MF_Idle_Unreal_Take.kiteasset"
+        motionRef: "characters/UE_Quinn/MF_Idle.kiteasset"
         speedMultiplier: 1
         loop: true
         graphPosition: [120, 180]
@@ -42,7 +42,7 @@ AnimatorController {
         id: "anim-quinn-state-walk"
         name: "Walk"
         nodeType: "Clip"
-        motionRef: "characters/UE_Quinn/MF_Walk_Fwd_Unreal_Take.kiteasset"
+        motionRef: "characters/UE_Quinn/MF_Walk_Fwd.kiteasset"
         speedMultiplier: 1
         loop: true
         graphPosition: [420, 100]
@@ -52,7 +52,7 @@ AnimatorController {
         id: "anim-quinn-state-run"
         name: "Run"
         nodeType: "Clip"
-        motionRef: "characters/UE_Quinn/MF_Run_Fwd_Unreal_Take.kiteasset"
+        motionRef: "characters/UE_Quinn/MF_Run_Fwd.kiteasset"
         speedMultiplier: 1
         loop: true
         graphPosition: [420, 260]

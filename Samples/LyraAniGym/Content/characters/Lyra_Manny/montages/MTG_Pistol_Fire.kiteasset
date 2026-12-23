@@ -5,7 +5,7 @@ AnimationMontage {
     name: "PistolFire"
     skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
     compatibilitySignature: "3c6607a14a3a6e44"
-    clipRef: "characters/Lyra_Manny/clips/actions/MM_Pistol_Fire_Unreal_Take.kiteasset"
+    clipRef: "characters/Lyra_Manny/clips/actions/MM_Pistol_Fire.kiteasset"
     slotName: "UpperBodySlot"
     blendInSeconds: 0.04
     blendOutSeconds: 0.12

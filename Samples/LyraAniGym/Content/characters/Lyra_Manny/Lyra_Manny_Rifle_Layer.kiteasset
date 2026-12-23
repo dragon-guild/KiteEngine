@@ -211,7 +211,7 @@ AnimatorController {
         id: "anim-lyra-state-idle"
         name: "Idle"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire.kiteasset"
         speedMultiplier: 1
         loop: true
         parentSubMachineId: "sub-lyra-standing"
@@ -239,56 +239,56 @@ AnimatorController {
             id: "bp-start-walk-fwd"
             value: 0
             position: [0, 3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Fwd_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Fwd_Start.kiteasset"
         }
 
         BlendPoint {
             id: "bp-start-walk-bwd"
             value: 0
             position: [0, -3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Bwd_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Bwd_Start.kiteasset"
         }
 
         BlendPoint {
             id: "bp-start-walk-left"
             value: 0
             position: [-3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Left_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Left_Start.kiteasset"
         }
 
         BlendPoint {
             id: "bp-start-walk-right"
             value: 0
             position: [3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Right_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Right_Start.kiteasset"
         }
 
         BlendPoint {
             id: "bp-start-jog-fwd"
             value: 0
             position: [0, 6.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Fwd_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Fwd_Start.kiteasset"
         }
 
         BlendPoint {
             id: "bp-start-jog-bwd"
             value: 0
             position: [0, -6.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Bwd_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Bwd_Start.kiteasset"
         }
 
         BlendPoint {
             id: "bp-start-jog-left"
             value: 0
             position: [-6.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Left_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Left_Start.kiteasset"
         }
 
         BlendPoint {
             id: "bp-start-jog-right"
             value: 0
             position: [6.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Right_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Right_Start.kiteasset"
         }
     }
 
@@ -309,63 +309,63 @@ AnimatorController {
             id: "bp-stand-idle"
             value: 0
             position: [0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire.kiteasset"
         }
 
         BlendPoint {
             id: "bp-walk-fwd"
             value: 0
             position: [0, 3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Fwd_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Fwd.kiteasset"
         }
 
         BlendPoint {
             id: "bp-walk-bwd"
             value: 0
             position: [0, -3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Bwd_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Bwd.kiteasset"
         }
 
         BlendPoint {
             id: "bp-walk-left"
             value: 0
             position: [-3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Left_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Left.kiteasset"
         }
 
         BlendPoint {
             id: "bp-walk-right"
             value: 0
             position: [3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Right_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Right.kiteasset"
         }
 
         BlendPoint {
             id: "bp-jog-fwd"
             value: 0
             position: [0, 6.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Fwd_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Fwd.kiteasset"
         }
 
         BlendPoint {
             id: "bp-jog-bwd"
             value: 0
             position: [0, -6.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Bwd_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Bwd.kiteasset"
         }
 
         BlendPoint {
             id: "bp-jog-left"
             value: 0
             position: [-6.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Left_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Left.kiteasset"
         }
 
         BlendPoint {
             id: "bp-jog-right"
             value: 0
             position: [6.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Right_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Right.kiteasset"
         }
     }
 
@@ -388,56 +388,56 @@ AnimatorController {
             id: "bp-stop-walk-fwd"
             value: 0
             position: [0, 3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Fwd_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Fwd_Stop.kiteasset"
         }
 
         BlendPoint {
             id: "bp-stop-walk-bwd"
             value: 0
             position: [0, -3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Bwd_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Bwd_Stop.kiteasset"
         }
 
         BlendPoint {
             id: "bp-stop-walk-left"
             value: 0
             position: [-3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Left_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Left_Stop.kiteasset"
         }
 
         BlendPoint {
             id: "bp-stop-walk-right"
             value: 0
             position: [3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Right_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Right_Stop.kiteasset"
         }
 
         BlendPoint {
             id: "bp-stop-jog-fwd"
             value: 0
             position: [0, 6.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Fwd_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Fwd_Stop.kiteasset"
         }
 
         BlendPoint {
             id: "bp-stop-jog-bwd"
             value: 0
             position: [0, -6.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Bwd_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Bwd_Stop.kiteasset"
         }
 
         BlendPoint {
             id: "bp-stop-jog-left"
             value: 0
             position: [-6.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Left_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Left_Stop.kiteasset"
         }
 
         BlendPoint {
             id: "bp-stop-jog-right"
             value: 0
             position: [6.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Right_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Right_Stop.kiteasset"
         }
     }
 
@@ -460,56 +460,56 @@ AnimatorController {
             id: "bp-pivot-walk-fwd"
             value: 0
             position: [0, 3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Bwd_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Bwd_Pivot.kiteasset"
         }
 
         BlendPoint {
             id: "bp-pivot-walk-bwd"
             value: 0
             position: [0, -3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Fwd_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Fwd_Pivot.kiteasset"
         }
 
         BlendPoint {
             id: "bp-pivot-walk-left"
             value: 0
             position: [-3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Right_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Right_Pivot.kiteasset"
         }
 
         BlendPoint {
             id: "bp-pivot-walk-right"
             value: 0
             position: [3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Left_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Walk_Left_Pivot.kiteasset"
         }
 
         BlendPoint {
             id: "bp-pivot-jog-fwd"
             value: 0
             position: [0, 6.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Bwd_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Bwd_Pivot.kiteasset"
         }
 
         BlendPoint {
             id: "bp-pivot-jog-bwd"
             value: 0
             position: [0, -6.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Fwd_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Fwd_Pivot.kiteasset"
         }
 
         BlendPoint {
             id: "bp-pivot-jog-left"
             value: 0
             position: [-6.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Right_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Right_Pivot.kiteasset"
         }
 
         BlendPoint {
             id: "bp-pivot-jog-right"
             value: 0
             position: [6.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Left_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jog_Left_Pivot.kiteasset"
         }
     }
 
@@ -517,7 +517,7 @@ AnimatorController {
         id: "anim-lyra-state-crouch-entry"
         name: "CrouchEntry"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Entry_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Entry.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-locomotion"
@@ -528,7 +528,7 @@ AnimatorController {
         id: "anim-lyra-state-crouch-idle"
         name: "CrouchIdle"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Idle_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Idle.kiteasset"
         speedMultiplier: 1
         loop: true
         parentSubMachineId: "sub-lyra-crouching"
@@ -556,28 +556,28 @@ AnimatorController {
             id: "bp-crouch-start-fwd"
             value: 0
             position: [0, 3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Fwd_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Fwd_Start.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-start-bwd"
             value: 0
             position: [0, -3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Bwd_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Bwd_Start.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-start-left"
             value: 0
             position: [-3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Left_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Left_Start.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-start-right"
             value: 0
             position: [3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Right_Start_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Right_Start.kiteasset"
         }
     }
 
@@ -598,35 +598,35 @@ AnimatorController {
             id: "bp-crouch-idle"
             value: 0
             position: [0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Idle_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Idle.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-fwd"
             value: 0
             position: [0, 3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Fwd_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Fwd.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-bwd"
             value: 0
             position: [0, -3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Bwd_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Bwd.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-left"
             value: 0
             position: [-3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Left_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Left.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-right"
             value: 0
             position: [3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Right_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Right.kiteasset"
         }
     }
 
@@ -649,28 +649,28 @@ AnimatorController {
             id: "bp-crouch-stop-fwd"
             value: 0
             position: [0, 3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Fwd_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Fwd_Stop.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-stop-bwd"
             value: 0
             position: [0, -3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Bwd_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Bwd_Stop.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-stop-left"
             value: 0
             position: [-3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Left_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Left_Stop.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-stop-right"
             value: 0
             position: [3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Right_Stop_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Right_Stop.kiteasset"
         }
     }
 
@@ -693,28 +693,28 @@ AnimatorController {
             id: "bp-crouch-pivot-fwd"
             value: 0
             position: [0, 3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Bwd_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Bwd_Pivot.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-pivot-bwd"
             value: 0
             position: [0, -3.0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Fwd_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Fwd_Pivot.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-pivot-left"
             value: 0
             position: [-3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Right_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Right_Pivot.kiteasset"
         }
 
         BlendPoint {
             id: "bp-crouch-pivot-right"
             value: 0
             position: [3.0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Left_Pivot_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Walk_Left_Pivot.kiteasset"
         }
     }
 
@@ -722,7 +722,7 @@ AnimatorController {
         id: "anim-lyra-state-crouch-exit"
         name: "CrouchExit"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Exit_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_Exit.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-locomotion"
@@ -749,7 +749,7 @@ AnimatorController {
         id: "anim-lyra-state-turn-l90"
         name: "TurnLeft90"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_TurnLeft_90_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_TurnLeft_90.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-turn-in-place"
@@ -760,7 +760,7 @@ AnimatorController {
         id: "anim-lyra-state-turn-r90"
         name: "TurnRight90"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_TurnRight_90_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_TurnRight_90.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-turn-in-place"
@@ -771,7 +771,7 @@ AnimatorController {
         id: "anim-lyra-state-turn-l180"
         name: "TurnLeft180"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_TurnLeft_180_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_TurnLeft_180.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-turn-in-place"
@@ -782,7 +782,7 @@ AnimatorController {
         id: "anim-lyra-state-turn-r180"
         name: "TurnRight180"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_TurnRight_180_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_TurnRight_180.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-turn-in-place"
@@ -809,7 +809,7 @@ AnimatorController {
         id: "anim-lyra-state-idle-fidget"
         name: "IdleBreakFidget"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_IdleBreak_Fidget_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_IdleBreak_Fidget.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-idle-break"
@@ -820,7 +820,7 @@ AnimatorController {
         id: "anim-lyra-state-idle-scan"
         name: "IdleBreakScan"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_IdleBreak_Scan_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_IdleBreak_Scan.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-idle-break"
@@ -847,7 +847,7 @@ AnimatorController {
         id: "anim-lyra-state-crouch-turn-l90"
         name: "CrouchTurnLeft90"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_TurnLeft_90_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_TurnLeft_90.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-crouch-turn"
@@ -858,7 +858,7 @@ AnimatorController {
         id: "anim-lyra-state-crouch-turn-r90"
         name: "CrouchTurnRight90"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_TurnRight_90_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_TurnRight_90.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-crouch-turn"
@@ -869,7 +869,7 @@ AnimatorController {
         id: "anim-lyra-state-crouch-turn-l180"
         name: "CrouchTurnLeft180"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_TurnLeft_180_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_TurnLeft_180.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-crouch-turn"
@@ -880,7 +880,7 @@ AnimatorController {
         id: "anim-lyra-state-crouch-turn-r180"
         name: "CrouchTurnRight180"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_TurnRight_180_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Crouch_TurnRight_180.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-crouch-turn"
@@ -905,7 +905,7 @@ AnimatorController {
         id: "anim-lyra-state-jump-start"
         name: "JumpStart"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_Start_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_Start.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-inair"
@@ -916,7 +916,7 @@ AnimatorController {
         id: "anim-lyra-state-jump-start-loop"
         name: "JumpStartLoop"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_Start_Loop_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_Start_Loop.kiteasset"
         speedMultiplier: 1
         loop: true
         parentSubMachineId: "sub-lyra-inair"
@@ -927,7 +927,7 @@ AnimatorController {
         id: "anim-lyra-state-jump-apex"
         name: "JumpApex"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_Apex_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_Apex.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-inair"
@@ -938,7 +938,7 @@ AnimatorController {
         id: "anim-lyra-state-fall-loop"
         name: "FallLoop"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_Fall_Loop_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_Fall_Loop.kiteasset"
         speedMultiplier: 1
         loop: true
         parentSubMachineId: "sub-lyra-inair"
@@ -949,7 +949,7 @@ AnimatorController {
         id: "anim-lyra-state-land"
         name: "Land"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_Fall_Land_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_Fall_Land.kiteasset"
         speedMultiplier: 1
         loop: false
         parentSubMachineId: "sub-lyra-inair"
@@ -2211,7 +2211,7 @@ AnimatorController {
         id: "state-rifle-idle-ads"
         name: "IdleADS"
         nodeType: "Clip"
-        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_ADS_Unreal_Take.kiteasset"
+        motionRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_ADS.kiteasset"
         loop: true
         speedMultiplier: 1
         parentSubMachineId: "sub-lyra-standing"
@@ -2605,7 +2605,7 @@ AnimatorController {
         defaultWeight: 1
         weightParameter: "AimOffsetAlpha"
         maskId: "mask-lyra-upper-body"
-        referencePoseClipRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_CC_Unreal_Take.kiteasset"
+        referencePoseClipRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_CC.kiteasset"
         blendParameterX: "AimYaw"
         blendParameterY: "AimPitch"
         speedMultiplier: 1
@@ -2614,91 +2614,91 @@ AnimatorController {
         BlendPoint {
             id: "ao-lbd"
             position: [-180, -90]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LBD_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LBD.kiteasset"
         }
 
         BlendPoint {
             id: "ao-lbc"
             position: [-180, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LBC_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LBC.kiteasset"
         }
 
         BlendPoint {
             id: "ao-lbu"
             position: [-180, 90]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LBU_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LBU.kiteasset"
         }
 
         BlendPoint {
             id: "ao-ld"
             position: [-90, -90]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LD_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LD.kiteasset"
         }
 
         BlendPoint {
             id: "ao-lc"
             position: [-90, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LC_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LC.kiteasset"
         }
 
         BlendPoint {
             id: "ao-lu"
             position: [-90, 90]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LU_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_LU.kiteasset"
         }
 
         BlendPoint {
             id: "ao-cd"
             position: [0, -90]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_CD_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_CD.kiteasset"
         }
 
         BlendPoint {
             id: "ao-cc"
             position: [0, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_CC_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_CC.kiteasset"
         }
 
         BlendPoint {
             id: "ao-cu"
             position: [0, 90]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_CU_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_CU.kiteasset"
         }
 
         BlendPoint {
             id: "ao-rd"
             position: [90, -90]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RD_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RD.kiteasset"
         }
 
         BlendPoint {
             id: "ao-rc"
             position: [90, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RC_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RC.kiteasset"
         }
 
         BlendPoint {
             id: "ao-ru"
             position: [90, 90]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RU_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RU.kiteasset"
         }
 
         BlendPoint {
             id: "ao-rbd"
             position: [180, -90]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RBD_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RBD.kiteasset"
         }
 
         BlendPoint {
             id: "ao-rbc"
             position: [180, 0]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RBC_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RBC.kiteasset"
         }
 
         BlendPoint {
             id: "ao-rbu"
             position: [180, 90]
-            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RBU_Unreal_Take.kiteasset"
+            clip: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_AO_RBU.kiteasset"
         }
     }
 
@@ -2709,7 +2709,7 @@ AnimatorController {
         defaultWeight: 1
         weightParameter: "LandRecoveryAlpha"
         maskId: "mask-lyra-no-root"
-        referencePoseClipRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire_Unreal_Take.kiteasset"
+        referencePoseClipRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Idle_Hipfire.kiteasset"
         speedMultiplier: 1
         loop: false
     }
@@ -2717,7 +2717,7 @@ AnimatorController {
     Action {
         id: "action-lyra-jump-recovery"
         name: "JumpRecovery"
-        clipRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_RecoveryAdditive_Unreal_Take.kiteasset"
+        clipRef: "characters/Lyra_Manny/clips/rifle/MM_Rifle_Jump_RecoveryAdditive.kiteasset"
         layerId: "layer-lyra-jump-recovery"
         priority: 10
         fadeInSeconds: 0.08

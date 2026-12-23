@@ -5,7 +5,7 @@ AnimationMontage {
     name: "PistolReload"
     skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
     compatibilitySignature: "3c6607a14a3a6e44"
-    clipRef: "characters/Lyra_Manny/clips/actions/MM_Pistol_Reload_Unreal_Take.kiteasset"
+    clipRef: "characters/Lyra_Manny/clips/actions/MM_Pistol_Reload.kiteasset"
     slotName: "UpperBodySlot"
     blendInSeconds: 0.12
     blendOutSeconds: 0.18

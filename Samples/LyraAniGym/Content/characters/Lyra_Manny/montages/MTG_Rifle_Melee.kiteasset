@@ -5,7 +5,7 @@ AnimationMontage {
     name: "RifleMelee"
     skeletonRef: "characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
     compatibilitySignature: "3c6607a14a3a6e44"
-    clipRef: "characters/Lyra_Manny/clips/actions/MM_Rifle_Melee_Unreal_Take.kiteasset"
+    clipRef: "characters/Lyra_Manny/clips/actions/MM_Rifle_Melee.kiteasset"
     slotName: "UpperBodySlot"
     blendInSeconds: 0.06
     blendOutSeconds: 0.16
