@@ -180,7 +180,18 @@ namespace Kite::Detail::SceneExtract {
                 : mesh.Mesh->GetJointBounds();
 
             const CachedPresentationPose* cachedPoseForMorph = nullptr;
-            skin.WorldTransform = motionResolver.ResolveWorld(entity);
+            const auto* boneSocket = registry.try_get<BoneSocketComponent>(entity);
+            const bool socketDriven = (boneSocket && boneSocket->Enabled) || motionResolver.HasInterpolatedRigAncestor(entity);
+            glm::mat4 resolvedCurrWorld(1.0f);
+            glm::mat4 resolvedPrevWorld(1.0f);
+            bool resolvedHasPrevWorld = false;
+            if (socketDriven) {
+                motionResolver.ResolveMotion(entity, resolvedCurrWorld, resolvedPrevWorld, resolvedHasPrevWorld);
+                skin.WorldTransform = resolvedCurrWorld;
+                skin.PrevWorldTransform = resolvedPrevWorld;
+            } else {
+                skin.WorldTransform = motionResolver.ResolveWorld(entity);
+            }
             if (animator && animator->AnimatorInstance) {
                 skin.InstanceGeneration = animator->AnimatorInstance->GetInstanceGeneration();
                 skin.ContinuityEpoch = animator->ContinuityEpoch;
@@ -192,10 +203,12 @@ namespace Kite::Detail::SceneExtract {
                 const std::vector<glm::mat4>* globalsForBounds = nullptr;
 
                 if (cachedPose) {
-                    skin.WorldTransform = cachedPose->WorldTransform;
-                    if (motionResolver.ApplyOrigin) {
-                        skin.WorldTransform[3] = glm::vec4(
-                            glm::vec3(motionResolver.ResolveWorldTranslationD(entity) - motionResolver.ViewOriginD), 1.0f);
+                    if (!socketDriven) {
+                        skin.WorldTransform = cachedPose->WorldTransform;
+                        if (motionResolver.ApplyOrigin) {
+                            skin.WorldTransform[3] = glm::vec4(
+                                glm::vec3(motionResolver.ResolveWorldTranslationD(entity) - motionResolver.ViewOriginD), 1.0f);
+                        }
                     }
                     skin.BoneMatrices = cachedPose->SkinningMatrices;
                     skin.CurrPalette.resize(cachedPose->CurrPackedPalette.size());
@@ -208,12 +221,18 @@ namespace Kite::Detail::SceneExtract {
                         std::memcpy(skin.PrevPalette.data(), cachedPose->PrevPackedPalette.data(),
                                     cachedPose->PrevPackedPalette.size() * sizeof(RenderPackedBoneMatrix3x4));
                     }
-                    skin.PrevWorldTransform = cachedPose->PrevWorldTransform;
-                    if (motionResolver.ApplyOrigin) {
-                        const glm::vec3 poseDelta = glm::vec3(cachedPose->WorldTransform[3]) - glm::vec3(cachedPose->PrevWorldTransform[3]);
-                        skin.PrevWorldTransform[3] = glm::vec4(glm::vec3(skin.WorldTransform[3]) - poseDelta, 1.0f);
+                    if (!socketDriven) {
+                        skin.PrevWorldTransform = cachedPose->PrevWorldTransform;
+                        if (motionResolver.ApplyOrigin) {
+                            const glm::vec3 poseDelta = glm::vec3(cachedPose->WorldTransform[3]) - glm::vec3(cachedPose->PrevWorldTransform[3]);
+                            skin.PrevWorldTransform[3] = glm::vec4(glm::vec3(skin.WorldTransform[3]) - poseDelta, 1.0f);
+                        }
+                        skin.HasMotionHistory = cachedPose->HasMotionHistory;
+                    } else {
+                        skin.WorldTransform = resolvedCurrWorld;
+                        skin.PrevWorldTransform = resolvedPrevWorld;
+                        skin.HasMotionHistory = resolvedHasPrevWorld && cachedPose->HasMotionHistory;
                     }
-                    skin.HasMotionHistory = cachedPose->HasMotionHistory;
                     globalsForBounds = &cachedPose->GlobalMatrices;
                 } else {
                     skin.BoneMatrices = animator->AnimatorInstance->GetSkinningMatrices();

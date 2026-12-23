@@ -198,8 +198,14 @@ namespace Kite {
                 glm::mat4 socketWorld(1.0f);
                 if (SceneAnimationSystem::ResolvePresentationSocketTransform(*ScenePtr, e, PresentationAlpha, socketWorld)) {
                     outCurr = socketWorld;
-                    outPrev = socketWorld;
-                    outHasPrev = false;
+                    glm::mat4 prevSocketWorld(1.0f);
+                    if (SceneAnimationSystem::ResolvePresentationSocketTransform(*ScenePtr, e, 0.0f, prevSocketWorld)) {
+                        outPrev = prevSocketWorld;
+                        outHasPrev = true;
+                    } else {
+                        outPrev = socketWorld;
+                        outHasPrev = false;
+                    }
                     finalizeMotion();
                     return;
                 }
