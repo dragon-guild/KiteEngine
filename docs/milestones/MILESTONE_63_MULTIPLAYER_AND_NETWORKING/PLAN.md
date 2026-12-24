@@ -1,0 +1,50 @@
+# Milestone 63 — Multiplayer & Networking Foundation Plan
+
+- **Status:** Proposed (`0/16` checkpoints — Waves 1–4; `Phase 92.0`–`92.3`).
+- **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
+- **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, delivering `ThirdParty/enet` (`KiteENet`), `Engine/Network`, `BitStream`, `INetworkTransport` (`GnsTransport`-ready seam) & `ENetTransport`/`LoopbackTransport` (Wave 1), M25-reflected `NetworkIdentity`/`NetworkTransform`, delta replication & spatial AOI budgeting (Wave 2), fixed-tick client prediction/reconciliation, typed RPC, ABI-v5 helpers & M60/M61/M62 sync (Wave 3), and `Config/Network.yaml`, headless dedicated server, `NetworkMonitorPanel`, `AssetLinter` `N001`–`N004`, `verify_runtime_export.py --cases network`, 32-peer soak & closure (Wave 4).
+- **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests.
+
+---
+
+## Wave 1 — `Engine/Network`, `KiteENet`, `BitStream` & `GnsTransport`-Ready Seam (`M63-A0.1`..`M63-A1.2`)
+
+- [ ] **M63-A0.1 (`C63-01`)** — Vendor `ThirdParty/enet/` (MIT) as static library `KiteENet` (zero external DLLs) and scaffold `Engine/Network` (`Kite::Network`) under `Level1_Hardware_Services` in [`scripts/architecture_rules.json`](../../../scripts/architecture_rules.json) linking only `Kite::Core` + `KiteENet`.
+- [ ] **M63-A0.2 (`C63-02`)** — Implement bounds-checked `BitWriter`/`BitReader` with zigzag varints, quantized float/vec3, origin-rebased LWC `glm::dvec3`, and smallest-3 48-bit quaternion packing resilient to malformed packets.
+- [ ] **M63-A1.1 (`C63-03`)** — Implement backend-agnostic `INetworkTransport` (`ConnectionHandle`, identity-capable `NetworkEndpoint`, `TransportCapabilities`, `SendFlags`, `PollEvents`), `NetworkTransportRegistry` (reserving `GameNetworkingSockets` seam), `LoopbackTransport` (fault injector), private-ENet `ENetTransport` (`<enet/enet.h>` strictly inside `.cpp`), and `NetworkSession` lifecycle.
+- [ ] **M63-A1.2 (`C63-04`)** — Add `KiteM63TransportTests` (`-L cpu`) verifying `BitStream` fuzz/bounds safety, `LoopbackTransport` delivery under `10%` loss + `120 ms` jitter/reordering, `TransportCapabilities` contract checks, and a localhost `ENetTransport` handshake/round-trip smoke test.
+
+## Wave 2 — ECS `NetworkIdentity`, M25 Reflection Delta & Spatial AOI (`M63-B0.1`..`M63-B1.2`)
+
+- [ ] **M63-B0.1 (`C63-05`)** — Add M25-reflected `NetworkIdentityComponent` and `NetworkTransformComponent`, plus additive `PropertyDescriptor::Replicated` metadata flag in `Engine/SceneData` (`PropertyReflection`).
+- [ ] **M63-B0.2 (`C63-06`)** — Implement `SceneReplicationManager` handling synchronized spawn/despawn, reflection-driven bitmask delta snapshots, per-peer ACK baseline tracking, and automatic resync on packet loss.
+- [ ] **M63-B1.1 (`C63-07`)** — Integrate `SceneSpatialGrid` / M50 `WorldPartition` spatial relevancy (AOI) filtering and `PriorityAccumulator` per-peer KB/s bandwidth budgeting.
+- [ ] **M63-B1.2 (`C63-08`)** — Add `KiteM63ReplicationTests` (`-L cpu`) verifying reflection delta savings, spawn/despawn convergence across simulated packet loss, AOI culling, and strict per-peer bandwidth capping.
+
+## Wave 3 — Client Prediction, Reconciliation, Typed RPC & Subsystem Sync (`M63-C0.1`..`M63-C1.2`)
+
+- [ ] **M63-C0.1 (`C63-09`)** — Implement fixed-tick `ClientInputBuffer` (`SimulationClock::TickIndex`), `CharacterControllerComponent` client-side prediction/rewind/replay reconciliation with smooth visual error damping, and remote proxy snapshot interpolation (`interpDelayMs` + clamped extrapolation).
+- [ ] **M63-C0.2 (`C63-10`)** — Implement typed RPC dispatch (`Server`, `Client`, `Multicast`; reliable/unreliable) and additive non-virtual ABI-v5 `ScriptableEntity` helpers (`IsServer`, `IsClient`, `HasAuthority`, `GetLocalPeerId`, `SendServerRPC`, `SendClientRPC`, `SendMulticastRPC`).
+- [ ] **M63-C1.1 (`C63-11`)** — Wire server-authoritative synchronization for **M62 Weather** (`TimeOfDay`, presets, `BlendAlpha`, `ForecastSeed`, lightning ~32 B/s), **M61 Audio** (multicast one-shots + server `NoDevice = true`), and **M60 AI** (server-only BT/Perception ticking).
+- [ ] **M63-C1.2 (`C63-12`)** — Add `KiteM63PredictionAndRpcTests` (`-L cpu`) verifying rewind/replay convergence under injected lag/loss, RPC routing & authority guards, Weather/Audio/AI sync consistency, and zero `KITE_SCRIPT_ABI_VERSION` regression.
+
+## Wave 4 — Headless Server, Editor Monitor, Linter, Export & Soak (`M63-D0.1`..`M63-D1.2`)
+
+- [ ] **M63-D0.1 (`C63-13`)** — Add `ProjectNetworkSettings` (`Config/Network.yaml`) and `KiteRuntime` CLI modes: `--server --headless --port=7777` (no RHI, `AudioEngine::NoDevice = true`), `--listen --port=7777`, and `--connect=host:port`.
+- [ ] **M63-D0.2 (`C63-14`)** — Build Editor `NetworkMonitorPanel` (`Editor/UI`, command palette `view.network_monitor`) showing connected peers, RTT/loss/bandwidth telemetry, simulated lag/loss controls, and quick Listen-Server/Client launcher.
+- [ ] **M63-D1.1 (`C63-15`)** — Implement `AssetLinter` rules `N001`–`N004` and add `network` case to [`scripts/verify_runtime_export.py`](../../../scripts/verify_runtime_export.py) verifying static `KiteENet` linkage (zero external DLLs) and detached headless server/client boot.
+- [ ] **M63-D1.2 (`C63-16`)** — Run 32-peer / 200-entity `LoopbackTransport` soak test (`80 ms` RTT, `3%` packet loss), Debug & Release builds (`-j 8`), pure-CPU CTest (`-L cpu -j 8`), `python scripts/check_architecture.py` (`0` violations), TU line-count audit (`<= 1,000`L/TU), and publish `docs/reviews/M63_NETWORKING_SCORECARD.md` and `docs/reviews/M63_CLOSURE_REPORT.md`.
+
+---
+
+## Verification Matrix
+
+| Gate | Command / Evidence | Status |
+| :--- | :--- | :---: |
+| `BitStream`, `ENetTransport`, `LoopbackTransport` & GNS Seam | `KiteM63TransportTests` (Debug & Release, `-L cpu`) | **Pending** |
+| Reflection Delta, AOI & Bandwidth Budgeting | `KiteM63ReplicationTests` (Debug & Release, `-L cpu`) | **Pending** |
+| Prediction, Reconciliation, RPC & M60/M61/M62 Sync | `KiteM63PredictionAndRpcTests` (Debug & Release, `-L cpu`) | **Pending** |
+| 32-Peer / 200-Entity Soak (`80 ms` RTT, `3%` Loss) | Loopback soak benchmark in `M63_NETWORKING_SCORECARD.md` | **Pending** |
+| Cooker Linter (`N001`–`N004`) & Static `KiteENet` Export | `KiteCooker lint`, `verify_runtime_export.py --cases network` | **Pending** |
+| Architecture & TU Audit | `python scripts/check_architecture.py` (`0` violations, zero `<enet/enet.h>` leaks) & `<= 1,000`L/TU | **Pending** |
+| Interactive `NetworkMonitorPanel` Walkthrough | Manual Listen-Server + Client playtest in `KiteEditor` | **Pending** |
