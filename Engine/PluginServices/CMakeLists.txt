@@ -20,6 +20,7 @@ add_library(KitePluginServices STATIC
     src/AssetIOService.cpp
     src/PhysicsServiceExtensions.cpp
     src/NavigationServiceExtensions.cpp
+    src/PluginServices_Environment.cpp
     src/PluginBusService.cpp
     src/WorldQueryService.cpp
     src/EditorViewportToolService.cpp

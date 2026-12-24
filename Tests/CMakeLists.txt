@@ -5918,3 +5918,26 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM61AudioCookerAndBridgeTests PROPERTIES LABELS "m61;audio;cooker;cpu" TIMEOUT 120)
+
+add_executable(KiteM62WeatherCoreTests
+    src/Test_M62WeatherCore.cpp
+)
+target_include_directories(KiteM62WeatherCoreTests PRIVATE
+    ${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include
+)
+target_link_libraries(KiteM62WeatherCoreTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM62WeatherCoreTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM62WeatherCoreTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM62WeatherCoreTests
+    COMMAND KiteM62WeatherCoreTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM62WeatherCoreTests PROPERTIES LABELS "m62;weather;cpu" TIMEOUT 120)

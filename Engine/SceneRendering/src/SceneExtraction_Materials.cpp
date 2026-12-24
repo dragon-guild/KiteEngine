@@ -19,6 +19,7 @@
 #include <Kite/SceneRenderSettings.hpp>
 #include <Kite/RuntimeRenderTargetRegistry.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/SceneWeatherState.hpp>
 #include <Kite/Navigation/NavTypes.hpp>
 #include <Kite/Navigation/NavigationWorld.hpp>
 #include <Kite/SimulationClock.hpp>
@@ -132,6 +133,12 @@ namespace Kite {
             result.Color = fog.Color;
             result.MaxDistance = fog.MaxDistance;
             result.Intensity = fog.Intensity;
+            if (const WeatherFogOverride* fogOv = scene.GetWeatherState().GetActiveFog()) {
+                result.Density = std::max(0.0f, fogOv->Density);
+                result.HeightFalloff = std::max(0.0f, fogOv->HeightFalloff);
+                result.Color = fogOv->Color;
+                result.Intensity = std::max(0.0f, fogOv->Intensity);
+            }
             return result;
         }
         return std::nullopt;

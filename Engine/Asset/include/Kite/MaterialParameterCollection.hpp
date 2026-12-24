@@ -119,6 +119,10 @@ namespace Kite {
         KITE_API void ResetOverridesToDefaults();
         KITE_API void Clear();
 
+        KITE_API static constexpr const char* kBuiltinWeatherCollectionKey = "builtin://collections/MPC_Weather";
+        KITE_API static constexpr uint32_t kBuiltinWeatherCollectionSlot = 3u;
+        KITE_API bool EnsureBuiltinWeatherCollection();
+
     private:
         struct RegisteredCollection {
             std::string CanonicalKey;

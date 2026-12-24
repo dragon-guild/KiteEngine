@@ -16,6 +16,7 @@
 #include <Kite/Scene.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/LightingComponents.hpp>
+#include <Kite/SceneWeatherState.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -32,6 +33,10 @@ namespace Kite::Detail::SceneExtract {
         const auto& registry = scene.GetRegistry();
         auto dirLightView = registry.view<DirectionalLightComponent>();
         std::vector<RenderDirectionalLight> extractedDirs;
+        const SceneWeatherState& weatherState = scene.GetWeatherState();
+        const WeatherSkyAndSunOverride* skyOv = weatherState.GetActiveSkyAndSun();
+        const float lightningFlash = weatherState.GetLightningFlashIntensity();
+
         for (auto entity : dirLightView) {
             if (!IsEntityVisible(registry, entity, isGameplayView)) continue;
             const auto& dl = dirLightView.get<DirectionalLightComponent>(entity);
@@ -60,13 +65,24 @@ namespace Kite::Detail::SceneExtract {
             rdl.CookieScale = dl.CookieScale;
             rdl.LightFunctionMaterialPath = dl.LightFunctionMaterialPath;
 
-            if (dl.DirectionMode == SunDirectionMode::TransformRotation && registry.all_of<TransformComponent>(entity)) {
+            if (skyOv && rdl.AtmosphereSunLight && rdl.AtmosphereSunIndex == 0) {
+                rdl.Direction = DirectionalLightComponent::DirectionFromAzimuthElevation(
+                    skyOv->SunAzimuthDeg, skyOv->SunElevationDeg);
+                rdl.Intensity *= std::max(0.0f, skyOv->SunIntensityScale);
+                if (skyOv->UseTemperature) {
+                    rdl.UseTemperature = true;
+                    rdl.TemperatureK = std::clamp(skyOv->SunTemperatureK, 1500.0f, 15000.0f);
+                }
+            } else if (dl.DirectionMode == SunDirectionMode::TransformRotation && registry.all_of<TransformComponent>(entity)) {
                 const glm::mat4 worldMat = motionResolver.ResolveWorld(entity);
                 const glm::vec3 rotDir = glm::mat3(worldMat) * glm::vec3(0.0f, 0.0f, 1.0f);
                 const float lenSq = glm::dot(rotDir, rotDir);
                 rdl.Direction = (lenSq > 1e-8f) ? (rotDir / std::sqrt(lenSq)) : glm::vec3(0.0f, 1.0f, 0.0f);
             } else {
                 rdl.Direction = dl.GetDirection();
+            }
+            if (lightningFlash > 0.0f) {
+                rdl.AmbientIntensity += lightningFlash * 0.6f;
             }
             extractedDirs.push_back(std::move(rdl));
         }
@@ -149,6 +165,9 @@ namespace Kite::Detail::SceneExtract {
             world.Skybox.AerialPerspectiveStartDistanceKm = sc.AerialPerspectiveStartDistanceKm;
             world.Skybox.AerialPerspectiveIntensity = sc.AerialPerspectiveIntensity;
             world.Skybox.AtmosphericWeatherTurbidity = sc.AtmosphericWeatherTurbidity;
+            if (const WeatherSkyAndSunOverride* skyOv = scene.GetWeatherState().GetActiveSkyAndSun()) {
+                world.Skybox.AtmosphericWeatherTurbidity = std::max(0.1f, skyOv->AtmosphericWeatherTurbidity);
+            }
 
             const RenderDirectionalLight* skySun = nullptr;
             if (world.DirectionalLight && world.DirectionalLight->AtmosphereSunLight &&

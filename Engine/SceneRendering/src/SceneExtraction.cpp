@@ -40,6 +40,7 @@
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialGraphSession.hpp>
 #include <Kite/MaterialParameterCollection.hpp>
+#include <Kite/SceneWeatherState.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/MeshResourceResolver.hpp>
@@ -856,6 +857,12 @@ namespace Kite {
             world.VolumetricClouds.TemporalBlendFactor = vc.TemporalBlendFactor;
             world.VolumetricClouds.MaxRaymarchSteps = vc.MaxRaymarchSteps;
             world.VolumetricClouds.Albedo = vc.Albedo;
+            if (const WeatherCloudOverride* cloudOv = scene.GetWeatherState().GetActiveCloud()) {
+                world.VolumetricClouds.Coverage = std::clamp(cloudOv->Coverage, 0.0f, 1.0f);
+                world.VolumetricClouds.Density = std::max(0.0f, cloudOv->Density);
+                world.VolumetricClouds.DetailErosion = std::clamp(cloudOv->DetailErosion, 0.0f, 1.0f);
+                world.VolumetricClouds.WindSpeedScale = std::max(0.0f, cloudOv->WindSpeedScale);
+            }
             break;
         }
 
@@ -1175,6 +1182,7 @@ namespace Kite {
                     dst.AffectLayerMask = src.AffectLayerMask;
                 }
             }
+            scene.GetWeatherState().SyncToMaterialCollection();
             std::array<MaterialCollectionGPUSlot, kMaxMaterialCollectionSlots> collectionSlots{};
             MaterialParameterCollectionRegistry::Get().CopyGPUData(collectionSlots);
             static_assert(sizeof(world.Wind.MaterialCollections) == sizeof(collectionSlots),

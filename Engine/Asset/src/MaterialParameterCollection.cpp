@@ -474,4 +474,30 @@ namespace {
         ++m_Revision;
     }
 
+    bool MaterialParameterCollectionRegistry::EnsureBuiltinWeatherCollection() {
+        const std::string key = NormalizeCollectionKey(kBuiltinWeatherCollectionKey);
+        {
+            std::lock_guard<std::mutex> lock(m_Mutex);
+            if (m_CollectionsByKey.find(key) != m_CollectionsByKey.end()) {
+                return true;
+            }
+        }
+        MaterialParameterCollectionDocument doc = MaterialParameterCollectionCodec::Create("MPC_Weather", kBuiltinWeatherCollectionSlot);
+        doc.Identity = 620001ull;
+        doc.Scalars = {
+            { "Wetness", 0.0f },
+            { "PuddleAmount", 0.0f },
+            { "SnowCoverage", 0.0f },
+            { "RainRippleStrength", 0.0f },
+            { "LightningFlash", 0.0f },
+            { "RainIntensity", 0.0f },
+            { "WindSpeed", 0.0f }
+        };
+        doc.Vectors = {
+            { "WeatherTint", glm::vec4(1.0f, 1.0f, 1.0f, 1.0f) }
+        };
+        std::string err;
+        return RegisterDocument(kBuiltinWeatherCollectionKey, doc, &err);
+    }
+
 } // namespace Kite

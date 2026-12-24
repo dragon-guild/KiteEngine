@@ -51,6 +51,7 @@
 #include <Kite/SceneAudioBridge.hpp>
 #include <Kite/SceneScriptBridge.hpp>
 #include <Kite/SceneCharacterBridge.hpp>
+#include <Kite/SceneWeatherState.hpp>
 #include <Kite/SceneVFXSystem.hpp>
 #include <Kite/SceneAnimationSystem.hpp>
 #include <Kite/CameraDirector.hpp>
@@ -91,7 +92,8 @@ namespace Kite {
           m_Scheduler(std::make_unique<SceneScheduler>(*this)),
           m_TransformHistory(std::make_unique<SceneTransformHistory>()),
           m_NavigationWorld(std::make_unique<Navigation::NavigationWorld>()),
-          m_WindField(std::make_unique<WindField>()) {
+          m_WindField(std::make_unique<WindField>()),
+          m_WeatherState(std::make_unique<SceneWeatherState>()) {
         ScenePhysicsBridge::InitializeBodyIndex(*this);
         EnableWorldTransformChangeTracking();
         m_Registry.on_construct<TransformComponent>().connect<&Scene::QueueSpatialEntity>(*this);
@@ -270,6 +272,7 @@ namespace Kite {
         SceneNavigationBridge::OnRuntimeStop(*this);
         if (m_VFXSystem) m_VFXSystem->Clear();
         if (m_WindField) m_WindField->Reset();
+        if (m_WeatherState) m_WeatherState->ClearAll();
         m_RuntimePhysicsScene = nullptr;
         m_RuntimeControl = {};
         m_EventBus.Clear();
@@ -305,6 +308,14 @@ namespace Kite {
 
     const WindField& Scene::GetWindField() const {
         return *m_WindField;
+    }
+
+    SceneWeatherState& Scene::GetWeatherState() {
+        return *m_WeatherState;
+    }
+
+    const SceneWeatherState& Scene::GetWeatherState() const {
+        return *m_WeatherState;
     }
 
     double Scene::GetDeterministicSimTimeSeconds() const noexcept {
@@ -1128,6 +1139,9 @@ namespace Kite {
         if (m_WindField) {
             m_WindField->ClearAllWeatherOverrides();
             m_WindField->SyncFromScene(*this);
+        }
+        if (m_WeatherState) {
+            m_WeatherState->ClearAll();
         }
         MaterialParameterCollectionRegistry::Get().ResetOverridesToDefaults();
         if (activePhysics) {

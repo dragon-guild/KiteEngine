@@ -1470,6 +1470,8 @@ void InitAssetIOService(PluginServiceSession::State& state);
 void InitPhysicsServiceExtensions(PluginServiceSession::State& state);
 void DestroyOwnerPluginPhysicsBodies(PluginServiceSession::State& state, std::uint64_t owner);
 void InitNavigationServiceExtensions(PluginServiceSession::State& state);
+void InitEnvironmentServiceExtensions(PluginServiceSession::State& state);
+void ClearOwnerWeatherOverrides(PluginServiceSession::State& state, std::uint64_t owner);
 void InitPluginBusService(PluginServiceSession::State& state);
 void ClearOwnerPluginBus(PluginServiceSession::State& state, std::uint64_t owner);
 void InitWorldQueryService(PluginServiceSession::State& state);

@@ -64,6 +64,7 @@ void PluginServiceSession::State::StopOwner(std::uint64_t owner) {
         }
         OwnerMemoryGauges.erase(mgIt);
     }
+    ClearOwnerWeatherOverrides(*this, owner);
     if (const auto ovIt = WeatherWindOverrideScenes.find(owner); ovIt != WeatherWindOverrideScenes.end()) {
         for (const std::uint64_t sceneId : ovIt->second) {
             if (SceneData* sd = SceneData::FindInstance(sceneId)) {
@@ -1500,6 +1501,7 @@ bool PluginServiceSession::Bind(std::string& error) {
     InitAssetIOService(*m_State);
     InitPhysicsServiceExtensions(*m_State);
     InitNavigationServiceExtensions(*m_State);
+    InitEnvironmentServiceExtensions(*m_State);
     InitPluginBusService(*m_State);
     InitWorldQueryService(*m_State);
     InitEditorViewportToolService(*m_State);
