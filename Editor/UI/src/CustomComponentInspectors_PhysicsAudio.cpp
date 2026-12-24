@@ -20,6 +20,7 @@
 #include <Kite/AudioComponents.hpp>
 #include <Kite/AudioEngine.hpp>
 #include <Kite/AudioSource.hpp>
+#include <Kite/SoundCue.hpp>
 #include <Kite/CameraComponents.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/JointComponents.hpp>
@@ -332,8 +333,10 @@ namespace Kite {
             auto& previewPath = InspectorAccess::PreviewAudioPath(panel);
 
             DrawCustomComponentCard<AudioSourceComponent>("Audio Source", ctx.SelectedEntity, [&](AudioSourceComponent& asc) {
-                ImGui::Text("Audio Clip:");
-                std::string displayName = asc.AssetPath.empty() ? "(None - Drop .wav / .mp3 here)" : std::filesystem::path(asc.AssetPath).filename().string();
+                ImGui::Text("Audio Clip / SoundCue:");
+                std::string displayName = asc.AssetPath.empty()
+                    ? "(None - Drop .wav / .mp3 / SoundCue .kiteasset)"
+                    : std::filesystem::path(asc.AssetPath).filename().string();
                 ImGui::PushStyleColor(ImGuiCol_Button, EditorTheme::BgElevated);
                 ImGui::Button(displayName.c_str(), ImVec2(-32.0f, 26.0f));
                 ImGui::PopStyleColor();
@@ -344,6 +347,11 @@ namespace Kite {
                         std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
                         if (ext == ".wav" || ext == ".mp3" || ext == ".ogg" || ext == ".flac") {
                             asc.AssetPath = p.string();
+                            asc.IsSoundCue = false;
+                            InspectorAccess::StopPreviewAudio(panel);
+                        } else if (ext == ".kiteasset" && AssetDSL::PeekAssetKindFromFile(p.string()) == AssetKind::SoundCue) {
+                            asc.AssetPath = p.string();
+                            asc.IsSoundCue = true;
                             InspectorAccess::StopPreviewAudio(panel);
                         }
                     }
@@ -352,24 +360,78 @@ namespace Kite {
                 ImGui::SameLine();
                 if (ImGui::Button("X##ClearAudio", ImVec2(24.0f, 26.0f))) {
                     asc.AssetPath.clear();
+                    asc.IsSoundCue = false;
                     InspectorAccess::StopPreviewAudio(panel);
                 }
 
-                const bool isPreviewing = previewAudio && previewAudio->IsPlaying() && previewPath == asc.AssetPath;
-                if (ImGui::Button(isPreviewing ? "Playing..." : "Play Preview", ImVec2(100.0f, 24.0f)) && !asc.AssetPath.empty()) {
-                    if (!previewAudio) previewAudio = std::make_shared<AudioSource>();
-                    if (previewPath != asc.AssetPath && previewAudio->Load(asc.AssetPath)) previewPath = asc.AssetPath;
-                    if (previewAudio) {
-                        previewAudio->SetVolume(asc.Volume);
-                        previewAudio->SetPitch(asc.Pitch);
-                        previewAudio->SetLooping(asc.Loop);
-                        previewAudio->Play();
+                // Bus routing selector (M61-D0.2)
+                if (AudioEngine::IsInitialized()) {
+                    auto& busGraph = AudioEngine::GetBusGraph();
+                    if (ImGui::BeginCombo("Bus", asc.Bus.empty() ? "SFX" : asc.Bus.c_str())) {
+                        for (uint32_t bi = 0; bi < busGraph.GetBusCount(); ++bi) {
+                            const auto* b = busGraph.GetBus(static_cast<int32_t>(bi));
+                            if (!b) continue;
+                            const bool sel = (asc.Bus == b->Name);
+                            if (ImGui::Selectable(b->Name.c_str(), sel)) {
+                                asc.Bus = b->Name;
+                                if (asc.Source) asc.Source->SetBus(asc.Bus);
+                            }
+                            if (sel) ImGui::SetItemDefaultFocus();
+                        }
+                        ImGui::EndCombo();
                     }
                 }
-                ImGui::SameLine();
-                if (ImGui::Button("Pause", ImVec2(60.0f, 24.0f)) && previewAudio) previewAudio->Pause();
-                ImGui::SameLine();
-                if (ImGui::Button("Stop", ImVec2(60.0f, 24.0f))) InspectorAccess::StopPreviewAudio(panel);
+
+                // Inline SoundCue Inspector & Audition Preview (M61-D0.2)
+                const std::string lowerPath = [&] {
+                    std::string s = asc.AssetPath;
+                    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    return s;
+                }();
+                const bool isCue = asc.IsSoundCue || (lowerPath.size() >= 10 && lowerPath.compare(lowerPath.size() - 10, 10, ".kiteasset") == 0);
+                if (isCue && !asc.AssetPath.empty()) {
+                    SoundCueAsset cue{};
+                    std::string cueErr;
+                    if (SoundCueCodec::LoadFromVFS(asc.AssetPath, cue, &cueErr)) {
+                        ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::BgElevated);
+                        ImGui::BeginChild("##SoundCueSummary", ImVec2(0.0f, 74.0f), true, ImGuiWindowFlags_NoScrollbar);
+                        ImGui::Text("SoundCue: %s  (Bus: %s)", cue.Name.c_str(), cue.Bus.c_str());
+                        ImGui::TextDisabled("Nodes: %zu | Concurrency: %s (max %u, %s)",
+                                            cue.Nodes.size(),
+                                            cue.Concurrency.Group.c_str(),
+                                            cue.Concurrency.MaxVoices,
+                                            SoundCueCodec::StealPolicyToString(cue.Concurrency.StealPolicy));
+                        ImGui::TextDisabled("Attenuation: %s [%.1f..%.1f m] | NoiseR: %.1f m",
+                                            SoundCueCodec::AttenuationCurveToString(cue.Attenuation.Curve),
+                                            cue.Attenuation.InnerRadius,
+                                            cue.Attenuation.MaxRadius,
+                                            cue.NoiseRadius);
+                        if (ImGui::Button("Audition Cue##PreviewCue", ImVec2(120.0f, 22.0f))) {
+                            AudioEngine::PlaySoundCue(cue, false, glm::vec3(0.0f), asc.Volume, asc.Pitch);
+                        }
+                        ImGui::EndChild();
+                        ImGui::PopStyleColor();
+                    } else {
+                        ImGui::TextColored(EditorTheme::ErrorRed, "SoundCue Error: %s", cueErr.c_str());
+                    }
+                } else {
+                    const bool isPreviewing = previewAudio && previewAudio->IsPlaying() && previewPath == asc.AssetPath;
+                    if (ImGui::Button(isPreviewing ? "Playing..." : "Play Preview", ImVec2(100.0f, 24.0f)) && !asc.AssetPath.empty()) {
+                        if (!previewAudio) previewAudio = std::make_shared<AudioSource>();
+                        if (previewPath != asc.AssetPath && previewAudio->Load(asc.AssetPath)) previewPath = asc.AssetPath;
+                        if (previewAudio) {
+                            previewAudio->SetBus(asc.Bus);
+                            previewAudio->SetVolume(asc.Volume);
+                            previewAudio->SetPitch(asc.Pitch);
+                            previewAudio->SetLooping(asc.Loop);
+                            previewAudio->Play();
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("Pause", ImVec2(60.0f, 24.0f)) && previewAudio) previewAudio->Pause();
+                    ImGui::SameLine();
+                    if (ImGui::Button("Stop", ImVec2(60.0f, 24.0f))) InspectorAccess::StopPreviewAudio(panel);
+                }
 
                 ImGui::Separator();
                 if (ImGui::SliderFloat("Volume", &asc.Volume, 0.0f, 1.0f, "%.2f")) {
@@ -408,6 +470,14 @@ namespace Kite {
                         }
                         if (ImGui::DragFloat("Doppler Factor", &asc.DopplerFactor, 0.05f, 0.0f, 5.0f, "%.2f") && asc.Source) asc.Source->SetDopplerFactor(asc.DopplerFactor);
                     }
+                }
+                ImGui::Separator();
+                ImGui::Checkbox("Virtualize Out Of Range", &asc.VirtualizeWhenOutOfRange);
+                ImGui::Checkbox("Occlusion Enabled", &asc.OcclusionEnabled);
+                if (asc.OcclusionEnabled) {
+                    ImGui::SliderFloat("Occlusion Gain", &asc.OcclusionGain, 0.0f, 1.0f, "%.2f");
+                    ImGui::SliderFloat("Occlusion LPF (Hz)", &asc.OcclusionLpfHz, 120.0f, 20000.0f, "%.0f Hz", ImGuiSliderFlags_Logarithmic);
+                    ImGui::Checkbox("Obstruction Offset Rays", &asc.UseObstructionRays);
                 }
                 ImGui::Separator();
                 ImGui::DragFloat("Wind Volume Scale", &asc.WindVolumeScale, 0.01f, 0.0f, 10.0f, "%.2f");

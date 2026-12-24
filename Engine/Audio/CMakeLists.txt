@@ -24,6 +24,7 @@ add_library(KiteAudio OBJECT
     src/AudioBusGraph.cpp
     src/AudioMixerSnapshot.cpp
     src/AudioAcoustics.cpp
+    src/SurfaceAudioTable.cpp
 )
 add_library(Kite::Audio ALIAS KiteAudio)
 

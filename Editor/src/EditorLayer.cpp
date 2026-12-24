@@ -1033,6 +1033,7 @@ void EditorLayer::OnImGuiRender() {
         ImGui::DockBuilderDockWindow("Inspector", dock_right);
         ImGui::DockBuilderDockWindow("Profiler & Diagnostics", dock_right);
         ImGui::DockBuilderDockWindow("NavMesh Baker", dock_right);
+        ImGui::DockBuilderDockWindow("Audio Mixer", dock_bottom);
 
         ImGui::DockBuilderFinish(dockspaceID);
     }
@@ -1199,6 +1200,11 @@ void EditorLayer::OnImGuiRender() {
         m_NavMeshBakerPanel.OnImGuiRender(m_Scene.get(), &m_ShowNavMeshBaker);
     }
 
+    // 11c. Audio Mixer Panel (M61-D0.2)
+    if (!materialWorkspaceActive && m_ShowAudioMixer) {
+        m_AudioMixerPanel.OnImGuiRender(&m_ShowAudioMixer);
+    }
+
     // 10. 3D Model Asset Ingestion Confirmation Modal
     RenderImportModal();
 
@@ -1361,6 +1367,7 @@ void EditorLayer::LoadProjectWorkspaceState(const std::filesystem::path& project
         m_ShowWorldPartition = m_WorkspaceState.ShowWorldPartition;
         m_ShowTelemetry = m_WorkspaceState.ShowTelemetry;
         m_ShowNavMeshBaker = m_WorkspaceState.ShowNavMeshBaker;
+        m_ShowAudioMixer = m_WorkspaceState.ShowAudioMixer;
         m_ShowViewportGrid = m_WorkspaceState.ShowViewportGrid;
         ApplyEditorDensity(m_WorkspaceState.Density);
     }
@@ -1396,6 +1403,7 @@ void EditorLayer::SaveProjectWorkspaceState() {
     m_WorkspaceState.ShowWorldPartition = m_ShowWorldPartition;
     m_WorkspaceState.ShowTelemetry = m_ShowTelemetry;
     m_WorkspaceState.ShowNavMeshBaker = m_ShowNavMeshBaker;
+    m_WorkspaceState.ShowAudioMixer = m_ShowAudioMixer;
     m_WorkspaceState.ShowViewportGrid = m_ShowViewportGrid;
     Kite::ClampEditorWorkspaceRatios(m_WorkspaceState);
 
@@ -1443,6 +1451,7 @@ void EditorLayer::OpenCommandPaletteWithCurrentActions() {
     cmds.push_back({ "view.plugins", "Toggle Plugins Manager", "View", "", Kite::EditorIconId::Plugins, true, [this] { m_ShowPluginsPanel = !m_ShowPluginsPanel; } });
     cmds.push_back({ "view.profiler", "Toggle Profiler & Diagnostics", "View", "", Kite::EditorIconId::Info, true, [this] { m_ShowTelemetry = !m_ShowTelemetry; } });
     cmds.push_back({ "view.navmesh", "Toggle NavMesh Baker", "View", "", Kite::EditorIconId::Globe, true, [this] { m_ShowNavMeshBaker = !m_ShowNavMeshBaker; } });
+    cmds.push_back({ "view.audio_mixer", "Toggle Audio Mixer", "View", "", Kite::EditorIconId::Audio, true, [this] { m_ShowAudioMixer = !m_ShowAudioMixer; } });
     cmds.push_back({ "view.grid", "Toggle Reference Grid", "View", "", Kite::EditorIconId::Grid, true, [this] { m_ShowViewportGrid = !m_ShowViewportGrid; } });
     cmds.push_back({ "view.reset_layout", "Reset Default Dock Layout", "View", "", Kite::EditorIconId::Layout, true, [this] { m_ResetLayout = true; } });
     cmds.push_back({ "view.density_comfortable", "Density: Comfortable", "View", "", Kite::EditorIconId::Settings, true, [this] { ApplyEditorDensity(Kite::EditorTheme::EditorDensity::Comfortable); } });

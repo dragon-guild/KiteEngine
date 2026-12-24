@@ -100,6 +100,7 @@ namespace Kite {
             else if (key == "ShowWorldPartition") loaded.ShowWorldPartition = ParseBool(val, loaded.ShowWorldPartition);
             else if (key == "ShowTelemetry") loaded.ShowTelemetry = ParseBool(val, loaded.ShowTelemetry);
             else if (key == "ShowNavMeshBaker") loaded.ShowNavMeshBaker = ParseBool(val, loaded.ShowNavMeshBaker);
+            else if (key == "ShowAudioMixer") loaded.ShowAudioMixer = ParseBool(val, loaded.ShowAudioMixer);
             else if (key == "ShowViewportGrid") loaded.ShowViewportGrid = ParseBool(val, loaded.ShowViewportGrid);
             else if (key == "SplitterLeftRatio") loaded.SplitterLeftRatio = ParseFloat(val, loaded.SplitterLeftRatio);
             else if (key == "SplitterRightRatio") loaded.SplitterRightRatio = ParseFloat(val, loaded.SplitterRightRatio);
@@ -138,6 +139,7 @@ namespace Kite {
         out << "ShowWorldPartition=" << (clamped.ShowWorldPartition ? 1 : 0) << "\n";
         out << "ShowTelemetry=" << (clamped.ShowTelemetry ? 1 : 0) << "\n";
         out << "ShowNavMeshBaker=" << (clamped.ShowNavMeshBaker ? 1 : 0) << "\n";
+        out << "ShowAudioMixer=" << (clamped.ShowAudioMixer ? 1 : 0) << "\n";
         out << "ShowViewportGrid=" << (clamped.ShowViewportGrid ? 1 : 0) << "\n";
         out << "SplitterLeftRatio=" << clamped.SplitterLeftRatio << "\n";
         out << "SplitterRightRatio=" << clamped.SplitterRightRatio << "\n";

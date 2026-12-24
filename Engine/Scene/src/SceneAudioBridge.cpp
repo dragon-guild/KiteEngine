@@ -16,7 +16,9 @@
 
 #include <Kite/AnimationComponents.hpp>
 #include <Kite/AudioComponents.hpp>
+#include <Kite/AudioEngine.hpp>
 #include <Kite/AudioListener.hpp>
+#include <Kite/SurfaceAudioTable.hpp>
 #include <Kite/CameraComponents.hpp>
 #include <Kite/CharacterController.hpp>
 #include <Kite/Components.hpp>
@@ -286,6 +288,9 @@ namespace Kite {
             physicsScene,
             dt);
 
+        // 4d. Process AnimationEvent SFX via SurfaceAudioTable + M60 AI noise stimuli (M61-D0.1)
+        ProcessAnimationAudioEvents(scene, physicsScene);
+
         // 5. Scene wind modulation on opted-in AudioSourceComponents (spatial + non-spatial)
         for (auto entityID : registry.view<AudioSourceComponent>()) {
             if (!IsEntityActive(registry, entityID, isRuntime)) continue;
@@ -486,13 +491,44 @@ namespace Kite {
         imp.LastTriggeredVolume = vol;
 
         if (!clipPath.empty() && imp.MaxVoices > 0 && imp.ActiveVoices.size() < imp.MaxVoices) {
-            if (auto src = AudioSource::Create(clipPath)) {
+            const bool isCuePath = clipPath.size() >= 10 &&
+                clipPath.compare(clipPath.size() - 10, 10, ".kiteasset") == 0;
+            if (isCuePath) {
+                std::unordered_map<std::string, std::string> sw{ { "Surface", resolvedTag.empty() ? "Default" : resolvedTag } };
+                SoundCueEvalResult eval{};
+                AudioEngine::PlaySoundCuePath(clipPath, true, contactPoint, vol, pitch, &sw, &eval);
+                if (eval.NoiseRadius > 0.0f) {
+                    const uint64_t senderUuid = registry.all_of<IDComponent>(selfEntity)
+                        ? static_cast<uint64_t>(registry.get<IDComponent>(selfEntity).ID)
+                        : 0ull;
+                    WorldQueryRegistry::ReportAINoiseStimulus(
+                        scene.GetInstanceId(), senderUuid, contactPoint, eval.NoiseRadius,
+                        eval.NoiseLoudness > 0.0f ? eval.NoiseLoudness : 1.0f);
+                }
+            } else if (auto src = AudioSource::Create(clipPath)) {
                 src->SetSpatial(true);
                 src->SetPosition(contactPoint);
                 src->SetVolume(vol);
                 src->SetPitch(pitch);
                 src->Play();
                 imp.ActiveVoices.push_back(std::move(src));
+            }
+        } else if (auto table = GetSurfaceAudioTable(scene)) {
+            if (const auto* entry = table->ResolveByTagId("Impact", otherSurfaceTagId)) {
+                if (!entry->SoundCuePath.empty()) {
+                    std::unordered_map<std::string, std::string> sw{ { "Surface", resolvedTag.empty() ? "Default" : resolvedTag } };
+                    SoundCueEvalResult eval{};
+                    AudioEngine::PlaySoundCuePath(entry->SoundCuePath, true, contactPoint, vol * entry->VolumeScale, pitch, &sw, &eval);
+                    const float nr = entry->NoiseRadius > 0.0f ? entry->NoiseRadius : eval.NoiseRadius;
+                    if (nr > 0.0f) {
+                        const uint64_t senderUuid = registry.all_of<IDComponent>(selfEntity)
+                            ? static_cast<uint64_t>(registry.get<IDComponent>(selfEntity).ID)
+                            : 0ull;
+                        WorldQueryRegistry::ReportAINoiseStimulus(
+                            scene.GetInstanceId(), senderUuid, contactPoint, nr,
+                            entry->NoiseLoudness > 0.0f ? entry->NoiseLoudness : (eval.NoiseLoudness > 0.0f ? eval.NoiseLoudness : 1.0f));
+                    }
+                }
             }
         }
         return true;

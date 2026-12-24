@@ -178,7 +178,7 @@ namespace Kite {
             else if (entity.HasComponent<ReflectionProbeComponent>() || entity.HasComponent<PlanarReflectionComponent>()) { entityKind = "Reflection"; kindColor = EditorTheme::CatMesh; primaryIcon = EditorIconId::ReflectionProbe; }
             else if (entity.HasComponent<UICanvasComponent>()) { entityKind = "UI Canvas"; kindColor = EditorTheme::CatUI; primaryIcon = EditorIconId::UICanvas; }
             else if (entity.HasComponent<VFXComponent>() || entity.HasComponent<CharacterVFXComponent>()) { entityKind = "VFX"; kindColor = EditorTheme::CatVFX; primaryIcon = EditorIconId::VFX; }
-            else if (entity.HasComponent<AudioSourceComponent>() || entity.HasComponent<AudioListenerComponent>()) { entityKind = "Audio"; kindColor = EditorTheme::CatAudio; primaryIcon = EditorIconId::Audio; }
+            else if (entity.HasComponent<AudioSourceComponent>() || entity.HasComponent<AudioListenerComponent>() || entity.HasComponent<ReverbZoneComponent>()) { entityKind = "Audio"; kindColor = EditorTheme::CatAudio; primaryIcon = EditorIconId::Audio; }
             else if (entity.HasComponent<SkeletalMeshComponent>() || entity.HasComponent<AnimatorComponent>()) { entityKind = "Skeletal Mesh"; kindColor = EditorTheme::CatAnimation; primaryIcon = EditorIconId::Animation; }
             else if (entity.HasComponent<MeshInstance3D>()) { entityKind = "Static Mesh"; kindColor = EditorTheme::CatMesh; primaryIcon = EditorIconId::Mesh; }
             else if (entity.HasComponent<RigidBody3D>() || entity.HasComponent<CollisionShape3D>()) { entityKind = "Physics"; kindColor = EditorTheme::CatMaterial; primaryIcon = EditorIconId::BoxCollider; }

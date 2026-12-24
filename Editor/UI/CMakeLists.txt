@@ -33,6 +33,7 @@ add_library(KiteEditorUI STATIC
     src/PerformanceOverlayWidget.cpp
     src/ProfilerPanel.cpp
     src/NavMeshBakerPanel.cpp
+    src/AudioMixerPanel.cpp
     src/ConsolePanel.cpp
     src/SceneHierarchyPanel.cpp
     src/InspectorWindow.cpp

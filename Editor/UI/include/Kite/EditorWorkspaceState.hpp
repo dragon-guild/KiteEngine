@@ -38,6 +38,7 @@ namespace Kite {
         bool ShowWorldPartition = false;
         bool ShowTelemetry = false;
         bool ShowNavMeshBaker = false;
+        bool ShowAudioMixer = false;
         bool ShowViewportGrid = true;
 
         float SplitterLeftRatio = 0.20f;
