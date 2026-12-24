@@ -1430,6 +1430,8 @@ if(KITE_BUILD_EDITOR)
     # M60 SDK-Native AI Plugin Test DLLs
     add_library(KiteTestAIRuntimeDll SHARED
         ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/AIPluginRuntime.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/BehaviorTreeAsset.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/BehaviorTreeVM.cpp
     )
     target_include_directories(KiteTestAIRuntimeDll PRIVATE
         "${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/include"
