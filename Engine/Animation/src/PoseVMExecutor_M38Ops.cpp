@@ -220,4 +220,18 @@ namespace Kite {
         m_HasMotionMatchQuery = true;
     }
 
+    void AnimatorInstanceState::SetActorWorldTransform(const glm::vec3& worldPos, const glm::vec2& worldFwdXZ) noexcept {
+        m_ActorWorldPos = worldPos;
+        const float lenSq = glm::dot(worldFwdXZ, worldFwdXZ);
+        if (std::isfinite(lenSq) && lenSq > 1e-8f) {
+            m_ActorWorldFwdXZ = worldFwdXZ / std::sqrt(lenSq);
+        }
+        m_HasActorWorldTransform = true;
+    }
+
+    bool AnimatorInstanceState::BuildMotionMatchQueryFromHistory(const PoseSearchSchemaDefinition& schema,
+                                                                 PoseSearchQuery& ioQuery) const noexcept {
+        return m_PoseHistory.PopulateQueryFromHistory(schema, ioQuery);
+    }
+
 } // namespace Kite

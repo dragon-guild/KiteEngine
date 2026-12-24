@@ -498,6 +498,51 @@ namespace {
             return true;
         }
 
+        if (nt == "RecordPoseHistory" || nt == "PoseHistory") {
+            const uint16_t srcReg = lookupPin({ "Input", "Pose", "Base", "" }, primaryInReg);
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+
+            CompiledPoseHistoryNode hNode;
+            hNode.Name = node.Name.empty() ? std::string("PoseHistory") : node.Name;
+            hNode.MaxHistorySeconds = (node.BlendTimeSeconds > 0.1f) ? node.BlendTimeSeconds : 1.5f;
+            hNode.SampleRateHz = 30.0f;
+            hNode.MaxLOD = effectiveMaxLOD;
+            for (const auto& bName : node.CaseRefs) {
+                if (!bName.empty()) hNode.TrackedBones.push_back(bName);
+            }
+            if (hNode.TrackedBones.empty()) {
+                for (const auto& st : outProgram.States) {
+                    if (st.NodeType == AnimationNodeType::MotionMatching && st.PoseDatabase) {
+                        for (const auto& ch : st.PoseDatabase->GetSchema().Channels) {
+                            if (!ch.BoneName.empty()) hNode.TrackedBones.push_back(ch.BoneName);
+                        }
+                        if (!hNode.TrackedBones.empty()) break;
+                    }
+                }
+            }
+            if (hNode.TrackedBones.empty() && rig) {
+                for (const char* defBone : { "pelvis", "Hips", "foot_l", "LeftFoot", "foot_r", "RightFoot" }) {
+                    if (rig->FindBoneIndex(defBone) >= 0) {
+                        hNode.TrackedBones.emplace_back(defBone);
+                    }
+                }
+            }
+
+            const int32_t hIdx = static_cast<int32_t>(outProgram.PoseHistoryNodes.size());
+            outProgram.PoseHistoryNodes.push_back(std::move(hNode));
+
+            CompiledPoseOp hOp;
+            hOp.Kind = CompiledPoseOpKind::RecordPoseHistory;
+            hOp.DstReg = dstReg;
+            hOp.SrcRegA = srcReg;
+            hOp.SrcRegB = kInvalidPoseReg;
+            hOp.DataIndex = hIdx;
+            hOp.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(hOp);
+            outNodeReg = dstReg;
+            return true;
+        }
+
         if (nt == "ExecuteRigGraph" || nt == "RigGraph") {
             if (!rig) {
                 return fail("ExecuteRigGraph node '" + node.Name + "' requires a valid rig");

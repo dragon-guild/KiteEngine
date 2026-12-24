@@ -258,6 +258,17 @@ namespace Kite {
         m_MotionMatchJumpCount = 0;
         m_MotionMatchSearchCount = 0;
 
+        m_ActorWorldPos = glm::vec3(0.0f);
+        m_ActorWorldFwdXZ = glm::vec2(0.0f, 1.0f);
+        m_HasActorWorldTransform = false;
+        if (m_Program && m_Program->Rig && !m_Program->PoseHistoryNodes.empty()) {
+            const auto& hNode = m_Program->PoseHistoryNodes.front();
+            m_PoseHistory.Configure(*m_Program->Rig, hNode.TrackedBones,
+                                    hNode.MaxHistorySeconds, hNode.SampleRateHz);
+        } else {
+            m_PoseHistory.Reset();
+        }
+
         m_CommittedEvents.clear();
         m_EventsOverflowed = false;
         m_CommittedNotifyStateEvents.clear();

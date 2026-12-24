@@ -23,6 +23,7 @@
 #include <Kite/BlendSpace2D.hpp>
 #include <Kite/PoseEvalContext.hpp>
 #include <Kite/RigGraph.hpp>
+#include <Kite/PoseHistory.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/RuntimeRetargetTable.hpp>
 #include <Kite/Skeleton.hpp>
@@ -234,7 +235,8 @@ namespace Kite {
         ApplySpringBones = 21,
         EvaluateSlot = 22,
         InvokeLinkedLayer = 23,
-        ExecuteRigGraph = 24
+        ExecuteRigGraph = 24,
+        RecordPoseHistory = 25
     };
 
     enum CompiledPoseOpFlags : uint8_t {
@@ -408,6 +410,14 @@ namespace Kite {
         std::vector<std::string> ExpectedParameters;
     };
 
+    struct CompiledPoseHistoryNode {
+        std::string Name;
+        float MaxHistorySeconds = 1.5f;
+        float SampleRateHz = 30.0f;
+        std::vector<std::string> TrackedBones;
+        uint8_t MaxLOD = 255;
+    };
+
     struct ControllerCompileExtras {
         std::unordered_map<std::string, std::shared_ptr<const RuntimeRetargetTable>> RuntimeRetargetTables;
         std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> RetargetSourceClips;
@@ -466,6 +476,7 @@ namespace Kite {
         std::vector<CompiledLinkedLayerSlot> LinkedLayerSlots;
         std::unordered_map<std::string, uint32_t> LinkedLayerLookup;
         std::vector<std::shared_ptr<const RigGraphProgram>> RigGraphs;
+        std::vector<CompiledPoseHistoryNode> PoseHistoryNodes;
 
         std::vector<CompiledPoseOp> Ops;
         std::vector<AnimationId> PoseOpSourceNodeIds; // Optional parallel map: Ops[i] -> PoseGraphNodeDefinition::Id
@@ -584,6 +595,10 @@ namespace Kite {
         KITE_API void ClearRuntimeRetargetSourcePose(uint32_t nodeIndex);
 
         KITE_API void SetMotionMatchQuery(const PoseSearchQuery& query);
+        KITE_API void SetActorWorldTransform(const glm::vec3& worldPos, const glm::vec2& worldFwdXZ) noexcept;
+        const PoseHistoryBuffer& GetPoseHistory() const noexcept { return m_PoseHistory; }
+        KITE_API bool BuildMotionMatchQueryFromHistory(const PoseSearchSchemaDefinition& schema,
+                                                       PoseSearchQuery& ioQuery) const noexcept;
         const PoseSearchQuery& GetMotionMatchQuery() const noexcept { return m_MotionMatchQuery; }
         const PoseSearchResult& GetLastMotionMatchResult() const noexcept { return m_LastMotionMatchResult; }
         uint32_t GetMotionMatchJumpCount() const noexcept { return m_MotionMatchJumpCount; }
@@ -861,6 +876,11 @@ namespace Kite {
         PoseSearchResult m_LastMotionMatchResult{};
         uint32_t m_MotionMatchJumpCount = 0;
         uint32_t m_MotionMatchSearchCount = 0;
+
+        PoseHistoryBuffer m_PoseHistory;
+        glm::vec3 m_ActorWorldPos{ 0.0f };
+        glm::vec2 m_ActorWorldFwdXZ{ 0.0f, 1.0f };
+        bool m_HasActorWorldTransform = false;
 
         double m_GraphTime = 0.0;
         uint32_t m_LastActiveOpCount = 0;

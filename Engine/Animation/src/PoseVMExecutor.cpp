@@ -501,6 +501,7 @@ namespace {
                     case CompiledPoseOpKind::EvaluateSlot:
                     case CompiledPoseOpKind::InvokeLinkedLayer:
                     case CompiledPoseOpKind::ExecuteRigGraph:
+                    case CompiledPoseOpKind::RecordPoseHistory:
                         active = true;
                         break;
                 }
@@ -647,7 +648,8 @@ namespace {
                  op.Kind == CompiledPoseOpKind::ApplyHandIK ||
                  op.Kind == CompiledPoseOpKind::ApplyChainIK ||
                  op.Kind == CompiledPoseOpKind::ApplySpringBones ||
-                 op.Kind == CompiledPoseOpKind::OutputPose)) {
+                 op.Kind == CompiledPoseOpKind::OutputPose ||
+                 op.Kind == CompiledPoseOpKind::RecordPoseHistory)) {
                 compensateBaseRootMotion(scratch.Registers[op.SrcRegA]);
             }
 
@@ -1569,7 +1571,8 @@ namespace {
                  op.Kind == CompiledPoseOpKind::ApplySpringBones ||
                  op.Kind == CompiledPoseOpKind::EvaluateSlot ||
                  op.Kind == CompiledPoseOpKind::InvokeLinkedLayer ||
-                 op.Kind == CompiledPoseOpKind::ExecuteRigGraph);
+                 op.Kind == CompiledPoseOpKind::ExecuteRigGraph ||
+                 op.Kind == CompiledPoseOpKind::RecordPoseHistory);
 
             if (prunableGraphOp && !isDemanded(op.DstReg)) {
                 scratch.ActiveOps[i] = 0u;
@@ -1854,6 +1857,19 @@ namespace {
                     auto& dstReg = scratch.Registers[op.DstReg];
                     CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,
                                             dstReg.Pose, dstReg.Curves, m_Program->BindPoseTransforms);
+                }
+                return true;
+            }
+            case CompiledPoseOpKind::RecordPoseHistory: {
+                auto& dstReg = scratch.Registers[op.DstReg];
+                if (op.SrcRegA != kInvalidPoseReg && op.DstReg != op.SrcRegA) {
+                    const auto& src = scratch.Registers[op.SrcRegA];
+                    CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,
+                                            dstReg.Pose, dstReg.Curves, m_Program->BindPoseTransforms);
+                }
+                if (!curvesOnly && m_PoseHistory.IsConfigured()) {
+                    m_PoseHistory.Record(m_GraphTime, dstReg.Pose, rig, m_Program->EvalOrder,
+                                         m_ActorWorldPos, m_ActorWorldFwdXZ, scratch.ScratchGlobals);
                 }
                 return true;
             }
