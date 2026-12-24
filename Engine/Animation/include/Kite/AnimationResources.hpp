@@ -40,7 +40,8 @@ namespace Kite {
         SourceImport = 8,
         PoseSearchDatabase = 9,
         AnimationMontage = 10,
-        AnimationRigGraph = 11
+        AnimationRigGraph = 11,
+        PoseSearchSchema = 12
     };
 
     struct AnimationDependencyEdge {

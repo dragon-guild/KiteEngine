@@ -52,6 +52,7 @@ add_library(KiteAnimation OBJECT
     src/SkeletalGeometryCodec.cpp
     src/AnimationRetargeter.cpp
     src/RuntimeRetargetTable.cpp
+    src/PoseSearchSchema.cpp
     src/PoseSearchDatabase.cpp
     src/PoseSearchAssetCodec.cpp
     src/RigGraphCompiler.cpp

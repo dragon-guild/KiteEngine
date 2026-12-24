@@ -57,6 +57,19 @@ namespace Kite {
             return false;
         }
 
+        PoseSearchSchemaDefinition customSchema;
+        bool hasCustomSchema = false;
+        if (!def.SchemaRef.empty()) {
+            const std::string schemaPath = ResolveAnimationReference(def.SchemaRef, ownerPath);
+            if (schemaPath.empty() || !AnimationAssetCodec::LoadPoseSearchSchema(schemaPath, customSchema, &outError)) {
+                if (outError.empty()) {
+                    outError = "Failed loading PoseSearchSchema asset: " + def.SchemaRef;
+                }
+                return false;
+            }
+            hasCustomSchema = true;
+        }
+
         std::vector<std::shared_ptr<const AnimationClip>> clips;
         clips.reserve(def.ClipRefs.size());
         for (const auto& clipRef : def.ClipRefs) {
@@ -71,7 +84,10 @@ namespace Kite {
         }
 
         std::shared_ptr<PoseSearchDatabase> db;
-        if (!PoseSearchDatabase::BuildFromClips(def, *rig, clips, db, &outError) || !db) {
+        const bool builtOk = hasCustomSchema
+            ? PoseSearchDatabase::BuildFromClipsWithSchema(def, customSchema, *rig, clips, db, &outError)
+            : PoseSearchDatabase::BuildFromClips(def, *rig, clips, db, &outError);
+        if (!builtOk || !db) {
             if (outError.empty()) {
                 outError = "Failed building PoseSearchDatabase index";
             }

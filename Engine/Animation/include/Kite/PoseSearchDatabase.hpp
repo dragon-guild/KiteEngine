@@ -18,6 +18,7 @@
 #include <Kite/AnimationClip.hpp>
 #include <Kite/AnimationDefinition.hpp>
 #include <Kite/CryptoHash.hpp>
+#include <Kite/PoseSearchSchema.hpp>
 #include <Kite/Skeleton.hpp>
 #include <glm/glm.hpp>
 #include <array>
@@ -40,6 +41,7 @@ namespace Kite {
         AnimationId Id;
         std::string Name = "PoseSearchDatabase";
         std::string SkeletonRef;
+        std::string SchemaRef;
         std::string CompatibilitySignature;
         float SampleRate = 30.0f;
         std::string PelvisBoneName = "Hips";
@@ -56,6 +58,7 @@ namespace Kite {
     };
 
     struct PoseSearchQuery {
+        // Legacy M38 27-dim query fields (kept intact for full backward compatibility).
         std::array<glm::vec2, 3> TrajectoryPosXZ{ {
             glm::vec2(0.0f), glm::vec2(0.0f), glm::vec2(0.0f)
         } };
@@ -68,6 +71,25 @@ namespace Kite {
         glm::vec3 RightFootVel{ 0.0f };
         glm::vec3 PelvisVel{ 0.0f };
         bool UsePoseFeatures = true;
+
+        // M64 configurable Past + Future trajectory & schema bone feature arrays (zero-alloc).
+        uint32_t PastTrajectoryCount = 0u;
+        std::array<float, kMaxPoseSearchTrajectorySamples> PastTrajectoryOffsets{};
+        std::array<glm::vec2, kMaxPoseSearchTrajectorySamples> PastTrajectoryPosXZ{};
+        std::array<glm::vec2, kMaxPoseSearchTrajectorySamples> PastTrajectoryFacingXZ{};
+
+        uint32_t FutureTrajectoryCount = 0u;
+        std::array<float, kMaxPoseSearchTrajectorySamples> FutureTrajectoryOffsets{};
+        std::array<glm::vec2, kMaxPoseSearchTrajectorySamples> FutureTrajectoryPosXZ{};
+        std::array<glm::vec2, kMaxPoseSearchTrajectorySamples> FutureTrajectoryFacingXZ{};
+
+        uint32_t BoneSampleCount = 0u;
+        std::array<glm::vec3, kMaxPoseSearchBones> BonePositions{};
+        std::array<glm::vec3, kMaxPoseSearchBones> BoneVelocities{};
+        std::array<glm::vec2, kMaxPoseSearchBones> BoneHeadingsXZ{};
+        float GaitPhase = 0.0f;
+        bool HasPastTrajectory = false;
+        bool HasCustomSchemaSamples = false;
     };
 
     struct PoseSearchEntry {
@@ -118,6 +140,14 @@ namespace Kite {
             std::shared_ptr<PoseSearchDatabase>& outDb,
             std::string* outError = nullptr);
 
+        KITE_API static bool BuildFromClipsWithSchema(
+            const PoseSearchDatabaseDefinition& def,
+            const PoseSearchSchemaDefinition& schema,
+            const Skeleton& rig,
+            const std::vector<std::shared_ptr<const AnimationClip>>& clips,
+            std::shared_ptr<PoseSearchDatabase>& outDb,
+            std::string* outError = nullptr);
+
         KITE_API PoseSearchResult Query(const PoseSearchQuery& query,
                                         uint32_t currentClipIndex = UINT32_MAX,
                                         float currentTime = 0.0f) const noexcept;
@@ -139,6 +169,8 @@ namespace Kite {
         const std::vector<std::string>& GetClipRefs() const noexcept { return m_ClipRefs; }
         const std::vector<PoseSearchEntry>& GetEntries() const noexcept { return m_Entries; }
         const std::vector<PoseSearchKDNode>& GetKDNodes() const noexcept { return m_KDNodes; }
+        const PoseSearchSchemaDefinition& GetSchema() const noexcept { return m_Schema; }
+        uint32_t GetFeatureDim() const noexcept { return m_FeatureDim; }
         size_t GetEntryCount() const noexcept { return m_Entries.size(); }
         size_t GetClipCount() const noexcept { return m_ClipRefs.size(); }
         size_t GetKDNodeCount() const noexcept { return m_KDNodes.size(); }
@@ -151,11 +183,14 @@ namespace Kite {
     private:
         struct RawSample {
             PoseSearchEntry Entry;
-            std::array<float, kPoseFeatureDim> Features{};
+            std::array<float, kMaxPoseSearchFeatureDim> Features{};
         };
 
         void BuildKDTreeRecursive(int32_t nodeIdx, uint32_t first, uint32_t count);
-        void NormalizeQuery(const PoseSearchQuery& query, std::array<float, kPoseFeatureDim>& outVec) const noexcept;
+        void NormalizeQuery(const PoseSearchQuery& query,
+                            std::array<float, kMaxPoseSearchFeatureDim>& outVec,
+                            std::array<uint8_t, kMaxPoseSearchFeatureDim>& outMask,
+                            bool usePoseFeatures) const noexcept;
         void UpdateTelemetryAccounting() noexcept;
         void ReleaseTelemetryAccounting() noexcept;
         uint64_t ComputeResidentByteSize() const noexcept;
@@ -163,6 +198,8 @@ namespace Kite {
         std::string m_Name;
         std::string m_CompatibilitySignature;
         std::vector<std::string> m_ClipRefs;
+        PoseSearchSchemaDefinition m_Schema{};
+        uint32_t m_FeatureDim = kPoseFeatureDim;
         float m_SampleRate = 30.0f;
         float m_TrajectoryWeight = 1.5f;
         float m_PoseWeight = 1.0f;
@@ -170,10 +207,11 @@ namespace Kite {
         float m_ContinuingPoseBias = -0.15f;
         float m_InertializeDuration = 0.2f;
 
-        std::array<float, kPoseFeatureDim> m_FeatureMeans{};
-        std::array<float, kPoseFeatureDim> m_FeatureInvStdWeight{};
+        std::array<float, kMaxPoseSearchFeatureDim> m_FeatureMeans{};
+        std::array<float, kMaxPoseSearchFeatureDim> m_FeatureInvStdWeight{};
+        std::array<uint8_t, kMaxPoseSearchFeatureDim> m_DimIsTrajectory{};
         std::vector<PoseSearchEntry> m_Entries;
-        std::vector<float> m_NormalizedFeatures; // m_Entries.size() * kPoseFeatureDim
+        std::vector<float> m_NormalizedFeatures; // m_Entries.size() * m_FeatureDim
         std::vector<PoseSearchKDNode> m_KDNodes;
         uint64_t m_TrackedTelemetryBytes = 0;
     };

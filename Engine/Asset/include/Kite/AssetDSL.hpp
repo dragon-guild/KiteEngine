@@ -51,6 +51,7 @@ namespace Kite {
         MaterialFunction,
         MaterialParameterCollection,
         PoseSearchDatabase,
+        PoseSearchSchema,
         VectorField,
         MaterialLayer,
         MaterialLayerBlend,

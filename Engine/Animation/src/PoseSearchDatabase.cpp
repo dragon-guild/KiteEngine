@@ -56,14 +56,8 @@ namespace {
     }
 
     bool IsFiniteF(float v) noexcept { return std::isfinite(v); }
-
-    bool IsFiniteV2(const glm::vec2& v) noexcept {
-        return std::isfinite(v.x) && std::isfinite(v.y);
-    }
-
-    bool IsFiniteV3(const glm::vec3& v) noexcept {
-        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-    }
+    bool IsFiniteV2(const glm::vec2& v) noexcept { return std::isfinite(v.x) && std::isfinite(v.y); }
+    bool IsFiniteV3(const glm::vec3& v) noexcept { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 
     bool ValidateQueryFinite(const PoseSearchQuery& q) noexcept {
         for (size_t i = 0; i < 3; ++i) {
@@ -71,9 +65,39 @@ namespace {
                 return false;
             }
         }
+        if (q.HasPastTrajectory) {
+            const uint32_t pn = std::min(q.PastTrajectoryCount, kMaxPoseSearchTrajectorySamples);
+            for (uint32_t i = 0; i < pn; ++i) {
+                if (!IsFiniteF(q.PastTrajectoryOffsets[i]) ||
+                    !IsFiniteV2(q.PastTrajectoryPosXZ[i]) ||
+                    !IsFiniteV2(q.PastTrajectoryFacingXZ[i])) {
+                    return false;
+                }
+            }
+        }
+        if (q.FutureTrajectoryCount > 0u) {
+            const uint32_t fn = std::min(q.FutureTrajectoryCount, kMaxPoseSearchTrajectorySamples);
+            for (uint32_t i = 0; i < fn; ++i) {
+                if (!IsFiniteF(q.FutureTrajectoryOffsets[i]) ||
+                    !IsFiniteV2(q.FutureTrajectoryPosXZ[i]) ||
+                    !IsFiniteV2(q.FutureTrajectoryFacingXZ[i])) {
+                    return false;
+                }
+            }
+        }
+        if (q.HasCustomSchemaSamples) {
+            const uint32_t bn = std::min(q.BoneSampleCount, kMaxPoseSearchBones);
+            for (uint32_t i = 0; i < bn; ++i) {
+                if (!IsFiniteV3(q.BonePositions[i]) ||
+                    !IsFiniteV3(q.BoneVelocities[i]) ||
+                    !IsFiniteV2(q.BoneHeadingsXZ[i])) {
+                    return false;
+                }
+            }
+        }
         return IsFiniteV3(q.LeftFootPos) && IsFiniteV3(q.RightFootPos) &&
                IsFiniteV3(q.LeftFootVel) && IsFiniteV3(q.RightFootVel) &&
-               IsFiniteV3(q.PelvisVel);
+               IsFiniteV3(q.PelvisVel) && IsFiniteF(q.GaitPhase);
     }
 
     int ResolveBoneByPreferredName(const Skeleton& rig, const std::string& preferred, std::initializer_list<const char*> fallbacks) {
@@ -84,6 +108,22 @@ namespace {
         for (const char* name : fallbacks) {
             const int idx = rig.FindBoneIndex(name);
             if (idx >= 0) return idx;
+        }
+        return -1;
+    }
+
+    int ResolveSchemaBone(const Skeleton& rig, const std::string& name) {
+        if (name.empty()) return -1;
+        const int direct = rig.FindBoneIndex(name);
+        if (direct >= 0) return direct;
+        if (name == "Hips" || name == "Pelvis" || name == "pelvis" || name == "hips") {
+            return ResolveBoneByPreferredName(rig, name, { "pelvis", "Hips", "Pelvis", "hips", "Root" });
+        }
+        if (name == "LeftFoot" || name == "foot_l" || name == "Foot_L" || name == "L_Foot") {
+            return ResolveBoneByPreferredName(rig, name, { "foot_l", "LeftFoot", "Foot_L", "L_Foot" });
+        }
+        if (name == "RightFoot" || name == "foot_r" || name == "Foot_R" || name == "R_Foot") {
+            return ResolveBoneByPreferredName(rig, name, { "foot_r", "RightFoot", "Foot_R", "R_Foot" });
         }
         return -1;
     }
@@ -101,7 +141,7 @@ namespace {
         const glm::mat3 rCur = OrthonormalizeUpper3x3(curMat);
         const glm::mat3 rBind = OrthonormalizeUpper3x3(bindMat);
         const glm::mat3 rDelta = rCur * glm::transpose(rBind);
-        const glm::vec3 fwd = rDelta * glm::vec3(0.0f, 0.0f, 1.0f); // +Z axis in character space
+        const glm::vec3 fwd = rDelta * glm::vec3(0.0f, 0.0f, 1.0f);
         glm::vec2 h(fwd.x, fwd.z);
         const float lenSq = glm::dot(h, h);
         if (lenSq < 1e-8f) return glm::vec2(0.0f, 1.0f);
@@ -109,7 +149,6 @@ namespace {
     }
 
     glm::vec2 RotateXZIntoFrame(const glm::vec2& worldVec, const glm::vec2& frameFwd) {
-        // Express worldVec in frame where frameFwd maps to +Z(0,1) and right = (frameFwd.y, -frameFwd.x)
         const glm::vec2 right(frameFwd.y, -frameFwd.x);
         return glm::vec2(glm::dot(worldVec, right), glm::dot(worldVec, frameFwd));
     }
@@ -117,6 +156,91 @@ namespace {
     glm::vec3 RotateVec3ByFrameYaw(const glm::vec3& worldVec, const glm::vec2& frameFwd) {
         const glm::vec2 rotatedXZ = RotateXZIntoFrame(glm::vec2(worldVec.x, worldVec.z), frameFwd);
         return glm::vec3(rotatedXZ.x, worldVec.y, rotatedXZ.y);
+    }
+
+    // Interpolate a trajectory sample at targetOffset from an ordered or unordered set of (offset, pos, fwd).
+    void SampleQueryTrajectory(float targetOffset,
+                               const PoseSearchQuery& query,
+                               glm::vec2& outPosXZ,
+                               glm::vec2& outFacingXZ) noexcept {
+        auto evalFromSeries = [&](uint32_t count,
+                                  const std::array<float, kMaxPoseSearchTrajectorySamples>& offsets,
+                                  const std::array<glm::vec2, kMaxPoseSearchTrajectorySamples>& posArr,
+                                  const std::array<glm::vec2, kMaxPoseSearchTrajectorySamples>& facArr,
+                                  bool includeOriginAtZero) -> bool {
+            if (count == 0u) return false;
+            const uint32_t n = std::min(count, kMaxPoseSearchTrajectorySamples);
+            // Exact hit first.
+            for (uint32_t i = 0; i < n; ++i) {
+                if (std::abs(offsets[i] - targetOffset) < 1e-3f) {
+                    outPosXZ = posArr[i];
+                    outFacingXZ = facArr[i];
+                    return true;
+                }
+            }
+            // Bracket targetOffset with nearest <= and >= samples (optionally anchored at t=0).
+            bool hasLo = false, hasHi = false;
+            float loT = 0.0f, hiT = 0.0f;
+            glm::vec2 loP(0.0f), hiP(0.0f);
+            glm::vec2 loF(0.0f, 1.0f), hiF(0.0f, 1.0f);
+
+            auto consider = [&](float t, const glm::vec2& p, const glm::vec2& f) {
+                if (t <= targetOffset && (!hasLo || t > loT)) {
+                    hasLo = true; loT = t; loP = p; loF = f;
+                }
+                if (t >= targetOffset && (!hasHi || t < hiT)) {
+                    hasHi = true; hiT = t; hiP = p; hiF = f;
+                }
+            };
+            if (includeOriginAtZero) {
+                consider(0.0f, glm::vec2(0.0f), glm::vec2(0.0f, 1.0f));
+            }
+            for (uint32_t i = 0; i < n; ++i) {
+                consider(offsets[i], posArr[i], facArr[i]);
+            }
+            if (hasLo && hasHi && (hiT - loT) > 1e-5f) {
+                const float a = std::clamp((targetOffset - loT) / (hiT - loT), 0.0f, 1.0f);
+                outPosXZ = glm::mix(loP, hiP, a);
+                const glm::vec2 f = glm::mix(loF, hiF, a);
+                const float lenSq = glm::dot(f, f);
+                outFacingXZ = (lenSq > 1e-8f) ? (f / std::sqrt(lenSq)) : loF;
+                return true;
+            }
+            if (hasLo) { outPosXZ = loP; outFacingXZ = loF; return true; }
+            if (hasHi) { outPosXZ = hiP; outFacingXZ = hiF; return true; }
+            return false;
+        };
+
+        if (targetOffset < 0.0f) {
+            if (query.HasPastTrajectory &&
+                evalFromSeries(query.PastTrajectoryCount, query.PastTrajectoryOffsets,
+                               query.PastTrajectoryPosXZ, query.PastTrajectoryFacingXZ, true)) {
+                return;
+            }
+            outPosXZ = glm::vec2(0.0f);
+            outFacingXZ = glm::vec2(0.0f, 1.0f);
+            return;
+        }
+
+        if (query.FutureTrajectoryCount > 0u &&
+            evalFromSeries(query.FutureTrajectoryCount, query.FutureTrajectoryOffsets,
+                           query.FutureTrajectoryPosXZ, query.FutureTrajectoryFacingXZ, true)) {
+            return;
+        }
+
+        // Fallback to legacy 3-sample future trajectory {0.3, 0.6, 1.0}.
+        std::array<float, kMaxPoseSearchTrajectorySamples> legOff{};
+        std::array<glm::vec2, kMaxPoseSearchTrajectorySamples> legPos{};
+        std::array<glm::vec2, kMaxPoseSearchTrajectorySamples> legFac{};
+        for (size_t i = 0; i < 3; ++i) {
+            legOff[i] = kPoseTrajectoryHorizons[i];
+            legPos[i] = query.TrajectoryPosXZ[i];
+            legFac[i] = query.TrajectoryFacingXZ[i];
+        }
+        if (!evalFromSeries(3u, legOff, legPos, legFac, true)) {
+            outPosXZ = glm::vec2(0.0f);
+            outFacingXZ = glm::vec2(0.0f, 1.0f);
+        }
     }
 
     struct BinaryWriteHelper {
@@ -206,14 +330,14 @@ namespace {
         return valid;
     }
 
-    PoseSearchDatabase::~PoseSearchDatabase() {
-        ReleaseTelemetryAccounting();
-    }
+    PoseSearchDatabase::~PoseSearchDatabase() { ReleaseTelemetryAccounting(); }
 
     PoseSearchDatabase::PoseSearchDatabase(const PoseSearchDatabase& other)
         : m_Name(other.m_Name),
           m_CompatibilitySignature(other.m_CompatibilitySignature),
           m_ClipRefs(other.m_ClipRefs),
+          m_Schema(other.m_Schema),
+          m_FeatureDim(other.m_FeatureDim),
           m_SampleRate(other.m_SampleRate),
           m_TrajectoryWeight(other.m_TrajectoryWeight),
           m_PoseWeight(other.m_PoseWeight),
@@ -222,6 +346,7 @@ namespace {
           m_InertializeDuration(other.m_InertializeDuration),
           m_FeatureMeans(other.m_FeatureMeans),
           m_FeatureInvStdWeight(other.m_FeatureInvStdWeight),
+          m_DimIsTrajectory(other.m_DimIsTrajectory),
           m_Entries(other.m_Entries),
           m_NormalizedFeatures(other.m_NormalizedFeatures),
           m_KDNodes(other.m_KDNodes),
@@ -235,6 +360,8 @@ namespace {
         m_Name = other.m_Name;
         m_CompatibilitySignature = other.m_CompatibilitySignature;
         m_ClipRefs = other.m_ClipRefs;
+        m_Schema = other.m_Schema;
+        m_FeatureDim = other.m_FeatureDim;
         m_SampleRate = other.m_SampleRate;
         m_TrajectoryWeight = other.m_TrajectoryWeight;
         m_PoseWeight = other.m_PoseWeight;
@@ -243,6 +370,7 @@ namespace {
         m_InertializeDuration = other.m_InertializeDuration;
         m_FeatureMeans = other.m_FeatureMeans;
         m_FeatureInvStdWeight = other.m_FeatureInvStdWeight;
+        m_DimIsTrajectory = other.m_DimIsTrajectory;
         m_Entries = other.m_Entries;
         m_NormalizedFeatures = other.m_NormalizedFeatures;
         m_KDNodes = other.m_KDNodes;
@@ -254,6 +382,8 @@ namespace {
         : m_Name(std::move(other.m_Name)),
           m_CompatibilitySignature(std::move(other.m_CompatibilitySignature)),
           m_ClipRefs(std::move(other.m_ClipRefs)),
+          m_Schema(std::move(other.m_Schema)),
+          m_FeatureDim(other.m_FeatureDim),
           m_SampleRate(other.m_SampleRate),
           m_TrajectoryWeight(other.m_TrajectoryWeight),
           m_PoseWeight(other.m_PoseWeight),
@@ -262,6 +392,7 @@ namespace {
           m_InertializeDuration(other.m_InertializeDuration),
           m_FeatureMeans(other.m_FeatureMeans),
           m_FeatureInvStdWeight(other.m_FeatureInvStdWeight),
+          m_DimIsTrajectory(other.m_DimIsTrajectory),
           m_Entries(std::move(other.m_Entries)),
           m_NormalizedFeatures(std::move(other.m_NormalizedFeatures)),
           m_KDNodes(std::move(other.m_KDNodes)),
@@ -275,6 +406,8 @@ namespace {
         m_Name = std::move(other.m_Name);
         m_CompatibilitySignature = std::move(other.m_CompatibilitySignature);
         m_ClipRefs = std::move(other.m_ClipRefs);
+        m_Schema = std::move(other.m_Schema);
+        m_FeatureDim = other.m_FeatureDim;
         m_SampleRate = other.m_SampleRate;
         m_TrajectoryWeight = other.m_TrajectoryWeight;
         m_PoseWeight = other.m_PoseWeight;
@@ -283,6 +416,7 @@ namespace {
         m_InertializeDuration = other.m_InertializeDuration;
         m_FeatureMeans = other.m_FeatureMeans;
         m_FeatureInvStdWeight = other.m_FeatureInvStdWeight;
+        m_DimIsTrajectory = other.m_DimIsTrajectory;
         m_Entries = std::move(other.m_Entries);
         m_NormalizedFeatures = std::move(other.m_NormalizedFeatures);
         m_KDNodes = std::move(other.m_KDNodes);
@@ -296,9 +430,7 @@ namespace {
         bytes += static_cast<uint64_t>(m_Entries.capacity()) * sizeof(PoseSearchEntry);
         bytes += static_cast<uint64_t>(m_NormalizedFeatures.capacity()) * sizeof(float);
         bytes += static_cast<uint64_t>(m_KDNodes.capacity()) * sizeof(PoseSearchKDNode);
-        for (const auto& s : m_ClipRefs) {
-            bytes += static_cast<uint64_t>(s.capacity());
-        }
+        for (const auto& s : m_ClipRefs) bytes += static_cast<uint64_t>(s.capacity());
         return bytes;
     }
 
@@ -306,12 +438,8 @@ namespace {
         const uint64_t newBytes = ComputeResidentByteSize();
         if (newBytes == m_TrackedTelemetryBytes) return;
         auto& reg = MemoryTelemetryRegistry::Get();
-        if (m_TrackedTelemetryBytes > 0) {
-            reg.RecordFree(MemoryDomain::PoseSearchDatabase, m_TrackedTelemetryBytes);
-        }
-        if (newBytes > 0) {
-            reg.RecordAlloc(MemoryDomain::PoseSearchDatabase, newBytes);
-        }
+        if (m_TrackedTelemetryBytes > 0) reg.RecordFree(MemoryDomain::PoseSearchDatabase, m_TrackedTelemetryBytes);
+        if (newBytes > 0) reg.RecordAlloc(MemoryDomain::PoseSearchDatabase, newBytes);
         m_TrackedTelemetryBytes = newBytes;
     }
 
@@ -328,6 +456,19 @@ namespace {
         const std::vector<std::shared_ptr<const AnimationClip>>& clips,
         std::shared_ptr<PoseSearchDatabase>& outDb,
         std::string* outError) {
+        const PoseSearchSchemaDefinition legacySchema = PoseSearchSchemaDefinition::CreateLegacyM38Schema(
+            def.PelvisBoneName, def.LeftFootBoneName, def.RightFootBoneName,
+            def.TrajectoryWeight, def.PoseWeight, def.VelocityWeight);
+        return BuildFromClipsWithSchema(def, legacySchema, rig, clips, outDb, outError);
+    }
+
+    bool PoseSearchDatabase::BuildFromClipsWithSchema(
+        const PoseSearchDatabaseDefinition& def,
+        const PoseSearchSchemaDefinition& schema,
+        const Skeleton& rig,
+        const std::vector<std::shared_ptr<const AnimationClip>>& clips,
+        std::shared_ptr<PoseSearchDatabase>& outDb,
+        std::string* outError) {
         if (outError) outError->clear();
         auto fail = [&](const std::string& msg) {
             if (outError) *outError = msg;
@@ -337,6 +478,9 @@ namespace {
         std::vector<std::string> valErrs;
         if (!def.Validate(&valErrs)) {
             return fail(valErrs.empty() ? "Invalid PoseSearchDatabaseDefinition" : valErrs.front());
+        }
+        if (!schema.Validate(&valErrs)) {
+            return fail(valErrs.empty() ? "Invalid PoseSearchSchemaDefinition" : valErrs.front());
         }
         if (!rig.IsValid() || rig.GetBoneCount() == 0) {
             return fail("PoseSearchDatabase requires a valid non-empty skeleton");
@@ -348,6 +492,11 @@ namespace {
         const std::string rigSig = SkeletonDefinition::ComputeSignature(rig.GetBones());
         if (!def.CompatibilitySignature.empty() && def.CompatibilitySignature != rigSig) {
             return fail("PoseSearchDatabase rig CompatibilitySignature mismatch");
+        }
+
+        const uint32_t featureDim = schema.ComputeTotalFeatureDim();
+        if (featureDim == 0u || featureDim > kMaxPoseSearchFeatureDim) {
+            return fail("PoseSearchSchema feature dimension out of bounds");
         }
 
         std::vector<size_t> evalOrder;
@@ -367,21 +516,42 @@ namespace {
         std::vector<glm::mat4> bindGlobals(boneCount, glm::mat4(1.0f));
         bindPoseObj.ComputeGlobalMatricesWithOrder(rig, evalOrder, bindGlobals);
 
-        const int pelvisIdx = std::max(0, ResolveBoneByPreferredName(rig, def.PelvisBoneName, { "Hips", "Pelvis", "hips", "pelvis", "Root" }));
-        const int leftFootIdx = ResolveBoneByPreferredName(rig, def.LeftFootBoneName, { "LeftFoot", "Foot_L", "L_Foot", "foot_l" });
-        const int rightFootIdx = ResolveBoneByPreferredName(rig, def.RightFootBoneName, { "RightFoot", "Foot_R", "R_Foot", "foot_r" });
         const int rootIdx = (rig.GetRootBoneIndex() >= 0) ? rig.GetRootBoneIndex() : 0;
+
+        std::vector<int> chBoneIndices(schema.Channels.size(), -1);
+        std::array<float, kMaxPoseSearchFeatureDim> dimWeight{};
+        std::array<float, kMaxPoseSearchFeatureDim> dimMinStd{};
+        std::array<uint8_t, kMaxPoseSearchFeatureDim> dimIsTraj{};
+        uint32_t writeOff = 0u;
+        for (size_t ci = 0; ci < schema.Channels.size(); ++ci) {
+            const auto& ch = schema.Channels[ci];
+            if (!ch.BoneName.empty()) {
+                chBoneIndices[ci] = ResolveSchemaBone(rig, ch.BoneName);
+            }
+            const uint32_t dCount = ch.GetDimCount();
+            const float minS = ch.GetEffectiveMinStdDev();
+            const uint8_t isT = ch.IsTrajectoryChannel() ? 1u : 0u;
+            for (uint32_t k = 0; k < dCount; ++k) {
+                dimWeight[writeOff + k] = ch.Weight;
+                dimMinStd[writeOff + k] = minS;
+                dimIsTraj[writeOff + k] = isT;
+            }
+            writeOff += dCount;
+        }
 
         auto db = std::make_shared<PoseSearchDatabase>();
         db->m_Name = def.Name;
         db->m_CompatibilitySignature = rigSig;
         db->m_ClipRefs = def.ClipRefs;
+        db->m_Schema = schema;
+        db->m_FeatureDim = featureDim;
         db->m_SampleRate = def.SampleRate;
         db->m_TrajectoryWeight = def.TrajectoryWeight;
         db->m_PoseWeight = def.PoseWeight;
         db->m_VelocityWeight = def.VelocityWeight;
         db->m_ContinuingPoseBias = def.ContinuingPoseBias;
         db->m_InertializeDuration = def.InertializeDuration;
+        db->m_DimIsTrajectory = dimIsTraj;
 
         std::vector<RawSample> rawSamples;
         AnimationPose poseA(boneCount), posePrev(boneCount), poseNext(boneCount), poseZero(boneCount), poseEnd(boneCount), poseFut(boneCount);
@@ -392,9 +562,7 @@ namespace {
 
         for (size_t cIdx = 0; cIdx < clips.size(); ++cIdx) {
             const auto& clip = clips[cIdx];
-            if (!clip) {
-                return fail("Null clip at index " + std::to_string(cIdx));
-            }
+            if (!clip) return fail("Null clip at index " + std::to_string(cIdx));
             if (!clip->Validate(&rig, &valErrs)) {
                 return fail(valErrs.empty() ? ("Clip invalid against rig at index " + std::to_string(cIdx)) : valErrs.front());
             }
@@ -420,7 +588,6 @@ namespace {
                 ? std::max(1u, static_cast<uint32_t>(std::floor(duration / step + 0.5f)))
                 : 1u;
 
-            // Evaluate root/locomotion span across full clip for loop detection & trajectory extrapolation.
             auto sampleGlobalsAt = [&](float t, AnimationPose& tmpPose, std::vector<glm::mat4>& outGlob, bool loopClip) {
                 clip->SamplePosePrebound(t, rig, boneToChannel, bindPose, tmpPose, loopClip, nullptr);
                 tmpPose.ComputeGlobalMatricesWithOrder(rig, evalOrder, outGlob);
@@ -435,7 +602,9 @@ namespace {
             const glm::vec3 clipRootDelta = endPos - startPos;
 
             bool isLoopingClip = true;
+            glm::vec3 startWorldVel(0.0f);
             glm::vec3 endWorldVel(0.0f);
+            float wStart = 0.0f;
             float wEnd = 0.0f;
             if (duration > 1e-4f) {
                 const float dtBound = std::min(0.10f, duration * 0.25f);
@@ -448,22 +617,21 @@ namespace {
                 const glm::vec2 fwdEndPrev = ForwardXZRelativeToBind(globNext[static_cast<size_t>(locoIdx)], locoBindMat);
 
                 const float invDtBound = 1.0f / std::max(1e-4f, dtBound);
-                const glm::vec3 startWorldVel = (posStartNext - startPos) * invDtBound;
+                startWorldVel = (posStartNext - startPos) * invDtBound;
+                startWorldVel.y = 0.0f;
                 endWorldVel = (endPos - posEndPrev) * invDtBound;
                 endWorldVel.y = 0.0f;
 
                 const glm::vec2 vStartLocal = RotateXZIntoFrame(glm::vec2(startWorldVel.x, startWorldVel.z), startFwd);
                 const glm::vec2 vEndLocal = RotateXZIntoFrame(glm::vec2(endWorldVel.x, endWorldVel.z), endFwd);
-                const float wStart = SignedYawDeltaXZ(startFwd, fwdStartNext) * invDtBound;
+                wStart = SignedYawDeltaXZ(startFwd, fwdStartNext) * invDtBound;
                 wEnd = SignedYawDeltaXZ(fwdEndPrev, endFwd) * invDtBound;
 
                 isLoopingClip = (glm::length(vStartLocal - vEndLocal) < 0.6f && std::abs(wStart - wEnd) < 0.5f);
-                if (glm::length(glm::vec2(endWorldVel.x, endWorldVel.z)) < 0.15f) {
-                    endWorldVel = glm::vec3(0.0f);
-                }
-                if (std::abs(wEnd) < 0.15f) {
-                    wEnd = 0.0f;
-                }
+                if (glm::length(glm::vec2(startWorldVel.x, startWorldVel.z)) < 0.15f) startWorldVel = glm::vec3(0.0f);
+                if (glm::length(glm::vec2(endWorldVel.x, endWorldVel.z)) < 0.15f) endWorldVel = glm::vec3(0.0f);
+                if (std::abs(wStart) < 0.15f) wStart = 0.0f;
+                if (std::abs(wEnd) < 0.15f) wEnd = 0.0f;
             }
 
             auto evalWorldTrajectoryAt = [&](float targetT, glm::vec3& outPos, glm::vec2& outFwdXZ) {
@@ -478,8 +646,12 @@ namespace {
                     sampleGlobalsAt(modT, poseFut, globFut, true);
                     outPos = glm::vec3(globFut[static_cast<size_t>(locoIdx)][3]) + clipRootDelta * wraps;
                     outFwdXZ = ForwardXZRelativeToBind(globFut[static_cast<size_t>(locoIdx)], locoBindMat);
+                } else if (targetT < 0.0f) {
+                    // Backward extrapolation before start of non-looping clip (e.g., Start stays still, Stop stays running).
+                    outPos = startPos + startWorldVel * targetT;
+                    outFwdXZ = RotateFwdXZByYaw(startFwd, wStart * targetT);
                 } else if (targetT <= duration) {
-                    sampleGlobalsAt(std::max(0.0f, targetT), poseFut, globFut, false);
+                    sampleGlobalsAt(targetT, poseFut, globFut, false);
                     outPos = glm::vec3(globFut[static_cast<size_t>(locoIdx)][3]);
                     outFwdXZ = ForwardXZRelativeToBind(globFut[static_cast<size_t>(locoIdx)], locoBindMat);
                 } else {
@@ -496,9 +668,7 @@ namespace {
                 const float t = (sampleCount > 1u)
                     ? std::min(duration, static_cast<float>(s) * step)
                     : 0.0f;
-                if (!isLoopingClip && t > maxSampleTime) {
-                    continue;
-                }
+                if (!isLoopingClip && t > maxSampleTime) continue;
 
                 sampleGlobalsAt(t, poseA, globA, false);
                 const float tPrev = (duration > 1e-4f) ? std::max(0.0f, t - dtVel) : 0.0f;
@@ -509,6 +679,13 @@ namespace {
                 const glm::mat4& locoMat = globA[static_cast<size_t>(locoIdx)];
                 const glm::vec3 basePos = glm::vec3(locoMat[3]);
                 const glm::vec2 baseFwd = ForwardXZRelativeToBind(locoMat, locoBindMat);
+                const float denom = std::max(1e-4f, (duration > 1e-4f) ? (tNext - tPrev) : 1.0f);
+
+                auto getJointWorldPos = [&](const std::vector<glm::mat4>& g, int idx) -> glm::vec3 {
+                    return (idx >= 0 && static_cast<size_t>(idx) < g.size())
+                        ? glm::vec3(g[static_cast<size_t>(idx)][3])
+                        : basePos;
+                };
 
                 RawSample sample;
                 sample.Entry.ClipIndex = static_cast<uint32_t>(cIdx);
@@ -516,87 +693,92 @@ namespace {
                 sample.Entry.SampleTime = t;
                 sample.Entry.ClipDuration = duration;
 
-                // Trajectory 0.3s / 0.6s / 1.0s
-                for (size_t h = 0; h < 3; ++h) {
-                    glm::vec3 futPos(0.0f);
-                    glm::vec2 futFwd(0.0f, 1.0f);
-                    evalWorldTrajectoryAt(t + kPoseTrajectoryHorizons[h], futPos, futFwd);
-                    const glm::vec2 localDelta = RotateXZIntoFrame(glm::vec2(futPos.x - basePos.x, futPos.z - basePos.z), baseFwd);
-                    const glm::vec2 localFwd = RotateXZIntoFrame(futFwd, baseFwd);
-                    sample.Features[h * 2 + 0] = localDelta.x;
-                    sample.Features[h * 2 + 1] = localDelta.y;
-                    sample.Features[6 + h * 2 + 0] = localFwd.x;
-                    sample.Features[6 + h * 2 + 1] = localFwd.y;
+                uint32_t fOff = 0u;
+                for (size_t ci = 0; ci < schema.Channels.size(); ++ci) {
+                    const auto& ch = schema.Channels[ci];
+                    const int bIdx = chBoneIndices[ci];
+                    switch (ch.Kind) {
+                        case PoseSearchChannelKind::TrajectoryPosition: {
+                            glm::vec3 futPos(0.0f);
+                            glm::vec2 futFwd(0.0f, 1.0f);
+                            evalWorldTrajectoryAt(t + ch.TimeOffset, futPos, futFwd);
+                            const glm::vec2 localDelta = RotateXZIntoFrame(glm::vec2(futPos.x - basePos.x, futPos.z - basePos.z), baseFwd);
+                            sample.Features[fOff++] = localDelta.x;
+                            sample.Features[fOff++] = localDelta.y;
+                            break;
+                        }
+                        case PoseSearchChannelKind::TrajectoryFacing: {
+                            glm::vec3 futPos(0.0f);
+                            glm::vec2 futFwd(0.0f, 1.0f);
+                            evalWorldTrajectoryAt(t + ch.TimeOffset, futPos, futFwd);
+                            const glm::vec2 localFwd = RotateXZIntoFrame(futFwd, baseFwd);
+                            sample.Features[fOff++] = localFwd.x;
+                            sample.Features[fOff++] = localFwd.y;
+                            break;
+                        }
+                        case PoseSearchChannelKind::BonePosition: {
+                            const glm::vec3 localPos = RotateVec3ByFrameYaw(getJointWorldPos(globA, bIdx) - basePos, baseFwd);
+                            sample.Features[fOff++] = localPos.x;
+                            sample.Features[fOff++] = localPos.y;
+                            sample.Features[fOff++] = localPos.z;
+                            break;
+                        }
+                        case PoseSearchChannelKind::BoneVelocity: {
+                            const glm::vec3 velWorld = (getJointWorldPos(globNext, bIdx) - getJointWorldPos(globPrev, bIdx)) / denom;
+                            const glm::vec3 localVel = RotateVec3ByFrameYaw(velWorld, baseFwd);
+                            sample.Features[fOff++] = localVel.x;
+                            sample.Features[fOff++] = localVel.y;
+                            sample.Features[fOff++] = localVel.z;
+                            break;
+                        }
+                        case PoseSearchChannelKind::BoneHeading: {
+                            glm::vec2 h(0.0f, 1.0f);
+                            if (bIdx >= 0 && static_cast<size_t>(bIdx) < globA.size()) {
+                                const glm::vec2 worldH = ForwardXZRelativeToBind(globA[static_cast<size_t>(bIdx)], bindGlobals[static_cast<size_t>(bIdx)]);
+                                h = RotateXZIntoFrame(worldH, baseFwd);
+                            }
+                            sample.Features[fOff++] = h.x;
+                            sample.Features[fOff++] = h.y;
+                            break;
+                        }
+                        case PoseSearchChannelKind::Phase: {
+                            sample.Features[fOff++] = (duration > 1e-4f) ? std::clamp(t / duration, 0.0f, 1.0f) : 0.0f;
+                            break;
+                        }
+                    }
                 }
-
-                // Foot local positions & velocities relative to character ground frame
-                auto getJointWorldPos = [&](const std::vector<glm::mat4>& g, int idx) -> glm::vec3 {
-                    return (idx >= 0 && static_cast<size_t>(idx) < g.size())
-                        ? glm::vec3(g[static_cast<size_t>(idx)][3])
-                        : basePos;
-                };
-                const glm::vec3 lfCur = getJointWorldPos(globA, leftFootIdx);
-                const glm::vec3 rfCur = getJointWorldPos(globA, rightFootIdx);
-
-                const glm::vec3 lfLocal = RotateVec3ByFrameYaw(lfCur - basePos, baseFwd);
-                const glm::vec3 rfLocal = RotateVec3ByFrameYaw(rfCur - basePos, baseFwd);
-
-                const float denom = std::max(1e-4f, (duration > 1e-4f) ? (tNext - tPrev) : 1.0f);
-                const glm::vec3 lfVel = RotateVec3ByFrameYaw((getJointWorldPos(globNext, leftFootIdx) - getJointWorldPos(globPrev, leftFootIdx)) / denom, baseFwd);
-                const glm::vec3 rfVel = RotateVec3ByFrameYaw((getJointWorldPos(globNext, rightFootIdx) - getJointWorldPos(globPrev, rightFootIdx)) / denom, baseFwd);
-                const glm::vec3 pelVel = RotateVec3ByFrameYaw((getJointWorldPos(globNext, pelvisIdx) - getJointWorldPos(globPrev, pelvisIdx)) / denom, baseFwd);
-
-                sample.Features[12] = lfLocal.x; sample.Features[13] = lfLocal.y; sample.Features[14] = lfLocal.z;
-                sample.Features[15] = rfLocal.x; sample.Features[16] = rfLocal.y; sample.Features[17] = rfLocal.z;
-                sample.Features[18] = lfVel.x;   sample.Features[19] = lfVel.y;   sample.Features[20] = lfVel.z;
-                sample.Features[21] = rfVel.x;   sample.Features[22] = rfVel.y;   sample.Features[23] = rfVel.z;
-                sample.Features[24] = pelVel.x;  sample.Features[25] = pelVel.y;  sample.Features[26] = pelVel.z;
-
                 rawSamples.push_back(sample);
             }
         }
 
-        if (rawSamples.empty()) {
-            return fail("PoseSearchDatabase produced 0 pose samples");
-        }
+        if (rawSamples.empty()) return fail("PoseSearchDatabase produced 0 pose samples");
 
         const size_t n = rawSamples.size();
-        for (uint32_t d = 0; d < kPoseFeatureDim; ++d) {
-            double sum = 0.0;
-            for (size_t i = 0; i < n; ++i) sum += static_cast<double>(rawSamples[i].Features[d]);
-            const double mean = sum / static_cast<double>(n);
-            double var = 0.0;
-            for (size_t i = 0; i < n; ++i) {
-                const double diff = static_cast<double>(rawSamples[i].Features[d]) - mean;
-                var += diff * diff;
-            }
-            float minStd = 0.08f;
-            float w = 1.0f;
-            if (d < 6u) {
-                minStd = 0.25f;
-                w = def.TrajectoryWeight;
-            } else if (d < 12u) {
-                minStd = 0.35f;
-                w = def.TrajectoryWeight;
-            } else if (d < 18u) {
-                minStd = 0.08f;
-                w = def.PoseWeight;
+        for (uint32_t d = 0; d < featureDim; ++d) {
+            if (schema.NormalizationMode == PoseSearchNormalizationMode::PhysicalUnits) {
+                db->m_FeatureMeans[d] = 0.0f;
+                db->m_FeatureInvStdWeight[d] = dimWeight[d];
             } else {
-                minStd = 0.50f;
-                w = def.VelocityWeight;
+                double sum = 0.0;
+                for (size_t i = 0; i < n; ++i) sum += static_cast<double>(rawSamples[i].Features[d]);
+                const double mean = sum / static_cast<double>(n);
+                double var = 0.0;
+                for (size_t i = 0; i < n; ++i) {
+                    const double diff = static_cast<double>(rawSamples[i].Features[d]) - mean;
+                    var += diff * diff;
+                }
+                const float stdDev = std::max(dimMinStd[d], static_cast<float>(std::sqrt(var / static_cast<double>(n))));
+                db->m_FeatureMeans[d] = static_cast<float>(mean);
+                db->m_FeatureInvStdWeight[d] = dimWeight[d] / stdDev;
             }
-            const float stdDev = std::max(minStd, static_cast<float>(std::sqrt(var / static_cast<double>(n))));
-
-            db->m_FeatureMeans[d] = static_cast<float>(mean);
-            db->m_FeatureInvStdWeight[d] = w / stdDev;
         }
 
         db->m_Entries.resize(n);
-        db->m_NormalizedFeatures.resize(n * kPoseFeatureDim);
+        db->m_NormalizedFeatures.resize(n * featureDim);
         for (size_t i = 0; i < n; ++i) {
             db->m_Entries[i] = rawSamples[i].Entry;
-            float* dst = db->m_NormalizedFeatures.data() + i * kPoseFeatureDim;
-            for (uint32_t d = 0; d < kPoseFeatureDim; ++d) {
+            float* dst = db->m_NormalizedFeatures.data() + i * featureDim;
+            for (uint32_t d = 0; d < featureDim; ++d) {
                 dst[d] = (rawSamples[i].Features[d] - db->m_FeatureMeans[d]) * db->m_FeatureInvStdWeight[d];
             }
         }
@@ -616,14 +798,14 @@ namespace {
             return;
         }
 
-        // Choose split dimension with largest spread across [first, first + count).
+        const uint32_t dim = m_FeatureDim;
         uint32_t bestDim = 0u;
         float bestSpan = -1.0f;
-        for (uint32_t d = 0; d < kPoseFeatureDim; ++d) {
+        for (uint32_t d = 0; d < dim; ++d) {
             float lo = std::numeric_limits<float>::max();
             float hi = -std::numeric_limits<float>::max();
             for (uint32_t i = 0; i < count; ++i) {
-                const float v = m_NormalizedFeatures[static_cast<size_t>(first + i) * kPoseFeatureDim + d];
+                const float v = m_NormalizedFeatures[static_cast<size_t>(first + i) * dim + d];
                 lo = std::min(lo, v);
                 hi = std::max(hi, v);
             }
@@ -639,62 +821,146 @@ namespace {
             return;
         }
 
-        // Partition entries & normalized features around median index along bestDim.
         std::vector<uint32_t> perm(count);
         std::iota(perm.begin(), perm.end(), 0u);
         const uint32_t mid = count / 2u;
         std::nth_element(perm.begin(), perm.begin() + mid, perm.end(), [&](uint32_t a, uint32_t b) {
-            const float va = m_NormalizedFeatures[static_cast<size_t>(first + a) * kPoseFeatureDim + bestDim];
-            const float vb = m_NormalizedFeatures[static_cast<size_t>(first + b) * kPoseFeatureDim + bestDim];
-            return va < vb;
+            return m_NormalizedFeatures[static_cast<size_t>(first + a) * dim + bestDim] <
+                   m_NormalizedFeatures[static_cast<size_t>(first + b) * dim + bestDim];
         });
 
         std::vector<PoseSearchEntry> tmpEntries(count);
-        std::vector<float> tmpFeatures(static_cast<size_t>(count) * kPoseFeatureDim);
+        std::vector<float> tmpFeatures(static_cast<size_t>(count) * dim);
         for (uint32_t i = 0; i < count; ++i) {
             const uint32_t src = first + perm[i];
             tmpEntries[i] = m_Entries[src];
-            std::memcpy(tmpFeatures.data() + static_cast<size_t>(i) * kPoseFeatureDim,
-                        m_NormalizedFeatures.data() + static_cast<size_t>(src) * kPoseFeatureDim,
-                        kPoseFeatureDim * sizeof(float));
+            std::memcpy(tmpFeatures.data() + static_cast<size_t>(i) * dim,
+                        m_NormalizedFeatures.data() + static_cast<size_t>(src) * dim,
+                        dim * sizeof(float));
         }
         std::memcpy(m_Entries.data() + first, tmpEntries.data(), count * sizeof(PoseSearchEntry));
-        std::memcpy(m_NormalizedFeatures.data() + static_cast<size_t>(first) * kPoseFeatureDim,
-                    tmpFeatures.data(), static_cast<size_t>(count) * kPoseFeatureDim * sizeof(float));
+        std::memcpy(m_NormalizedFeatures.data() + static_cast<size_t>(first) * dim,
+                    tmpFeatures.data(), static_cast<size_t>(count) * dim * sizeof(float));
 
-        const float splitVal = m_NormalizedFeatures[static_cast<size_t>(first + mid) * kPoseFeatureDim + bestDim];
+        const float splitVal = m_NormalizedFeatures[static_cast<size_t>(first + mid) * dim + bestDim];
         const int32_t leftIdx = static_cast<int32_t>(m_KDNodes.size());
         m_KDNodes.emplace_back();
         const int32_t rightIdx = static_cast<int32_t>(m_KDNodes.size());
         m_KDNodes.emplace_back();
 
-        m_KDNodes[static_cast<size_t>(nodeIdx)].SplitDim = bestDim;
-        m_KDNodes[static_cast<size_t>(nodeIdx)].SplitValue = splitVal;
-        m_KDNodes[static_cast<size_t>(nodeIdx)].LeftChild = leftIdx;
-        m_KDNodes[static_cast<size_t>(nodeIdx)].RightChild = rightIdx;
-        m_KDNodes[static_cast<size_t>(nodeIdx)].FirstEntry = first;
-        m_KDNodes[static_cast<size_t>(nodeIdx)].EntryCount = count;
-
+        m_KDNodes[static_cast<size_t>(nodeIdx)] = PoseSearchKDNode{ bestDim, splitVal, leftIdx, rightIdx, first, count };
         BuildKDTreeRecursive(leftIdx, first, mid);
         BuildKDTreeRecursive(rightIdx, first + mid, count - mid);
     }
 
     void PoseSearchDatabase::NormalizeQuery(const PoseSearchQuery& query,
-                                            std::array<float, kPoseFeatureDim>& outVec) const noexcept {
-        std::array<float, kPoseFeatureDim> raw{};
-        for (size_t h = 0; h < 3; ++h) {
-            raw[h * 2 + 0] = query.TrajectoryPosXZ[h].x;
-            raw[h * 2 + 1] = query.TrajectoryPosXZ[h].y;
-            raw[6 + h * 2 + 0] = query.TrajectoryFacingXZ[h].x;
-            raw[6 + h * 2 + 1] = query.TrajectoryFacingXZ[h].y;
-        }
-        raw[12] = query.LeftFootPos.x;  raw[13] = query.LeftFootPos.y;  raw[14] = query.LeftFootPos.z;
-        raw[15] = query.RightFootPos.x; raw[16] = query.RightFootPos.y; raw[17] = query.RightFootPos.z;
-        raw[18] = query.LeftFootVel.x;  raw[19] = query.LeftFootVel.y;  raw[20] = query.LeftFootVel.z;
-        raw[21] = query.RightFootVel.x; raw[22] = query.RightFootVel.y; raw[23] = query.RightFootVel.z;
-        raw[24] = query.PelvisVel.x;    raw[25] = query.PelvisVel.y;    raw[26] = query.PelvisVel.z;
+                                            std::array<float, kMaxPoseSearchFeatureDim>& outVec,
+                                            std::array<uint8_t, kMaxPoseSearchFeatureDim>& outMask,
+                                            bool usePoseFeatures) const noexcept {
+        std::array<float, kMaxPoseSearchFeatureDim> raw{};
+        outMask.fill(0u);
+        uint32_t bonePosSlot = 0u;
+        uint32_t boneVelSlot = 0u;
+        uint32_t boneHeadSlot = 0u;
+        uint32_t fOff = 0u;
 
-        for (uint32_t d = 0; d < kPoseFeatureDim; ++d) {
+        if (!m_Schema.Channels.empty()) {
+            for (const auto& ch : m_Schema.Channels) {
+                const bool active = usePoseFeatures || ch.IsTrajectoryChannel();
+                switch (ch.Kind) {
+                    case PoseSearchChannelKind::TrajectoryPosition: {
+                        glm::vec2 p(0.0f), f(0.0f, 1.0f);
+                        SampleQueryTrajectory(ch.TimeOffset, query, p, f);
+                        raw[fOff + 0] = p.x; raw[fOff + 1] = p.y;
+                        outMask[fOff + 0] = active ? 1u : 0u;
+                        outMask[fOff + 1] = active ? 1u : 0u;
+                        fOff += 2u;
+                        break;
+                    }
+                    case PoseSearchChannelKind::TrajectoryFacing: {
+                        glm::vec2 p(0.0f), f(0.0f, 1.0f);
+                        SampleQueryTrajectory(ch.TimeOffset, query, p, f);
+                        raw[fOff + 0] = f.x; raw[fOff + 1] = f.y;
+                        outMask[fOff + 0] = active ? 1u : 0u;
+                        outMask[fOff + 1] = active ? 1u : 0u;
+                        fOff += 2u;
+                        break;
+                    }
+                    case PoseSearchChannelKind::BonePosition: {
+                        glm::vec3 bp(0.0f);
+                        if (query.HasCustomSchemaSamples && bonePosSlot < query.BoneSampleCount) {
+                            bp = query.BonePositions[bonePosSlot];
+                        } else if (bonePosSlot == 0u) {
+                            bp = query.LeftFootPos;
+                        } else if (bonePosSlot == 1u) {
+                            bp = query.RightFootPos;
+                        }
+                        ++bonePosSlot;
+                        raw[fOff + 0] = bp.x; raw[fOff + 1] = bp.y; raw[fOff + 2] = bp.z;
+                        outMask[fOff + 0] = active ? 1u : 0u;
+                        outMask[fOff + 1] = active ? 1u : 0u;
+                        outMask[fOff + 2] = active ? 1u : 0u;
+                        fOff += 3u;
+                        break;
+                    }
+                    case PoseSearchChannelKind::BoneVelocity: {
+                        glm::vec3 bv(0.0f);
+                        if (query.HasCustomSchemaSamples && boneVelSlot < query.BoneSampleCount) {
+                            bv = query.BoneVelocities[boneVelSlot];
+                        } else if (boneVelSlot == 0u) {
+                            bv = query.LeftFootVel;
+                        } else if (boneVelSlot == 1u) {
+                            bv = query.RightFootVel;
+                        } else if (boneVelSlot == 2u) {
+                            bv = query.PelvisVel;
+                        }
+                        ++boneVelSlot;
+                        raw[fOff + 0] = bv.x; raw[fOff + 1] = bv.y; raw[fOff + 2] = bv.z;
+                        outMask[fOff + 0] = active ? 1u : 0u;
+                        outMask[fOff + 1] = active ? 1u : 0u;
+                        outMask[fOff + 2] = active ? 1u : 0u;
+                        fOff += 3u;
+                        break;
+                    }
+                    case PoseSearchChannelKind::BoneHeading: {
+                        glm::vec2 bh(0.0f, 1.0f);
+                        if (query.HasCustomSchemaSamples && boneHeadSlot < query.BoneSampleCount) {
+                            bh = query.BoneHeadingsXZ[boneHeadSlot];
+                        }
+                        ++boneHeadSlot;
+                        raw[fOff + 0] = bh.x; raw[fOff + 1] = bh.y;
+                        outMask[fOff + 0] = active ? 1u : 0u;
+                        outMask[fOff + 1] = active ? 1u : 0u;
+                        fOff += 2u;
+                        break;
+                    }
+                    case PoseSearchChannelKind::Phase: {
+                        raw[fOff] = query.GaitPhase;
+                        outMask[fOff] = active ? 1u : 0u;
+                        ++fOff;
+                        break;
+                    }
+                }
+            }
+        } else {
+            // Legacy v1 deserialized DB fallback (27 dims).
+            for (size_t h = 0; h < 3; ++h) {
+                raw[h * 2 + 0] = query.TrajectoryPosXZ[h].x;
+                raw[h * 2 + 1] = query.TrajectoryPosXZ[h].y;
+                raw[6 + h * 2 + 0] = query.TrajectoryFacingXZ[h].x;
+                raw[6 + h * 2 + 1] = query.TrajectoryFacingXZ[h].y;
+            }
+            raw[12] = query.LeftFootPos.x;  raw[13] = query.LeftFootPos.y;  raw[14] = query.LeftFootPos.z;
+            raw[15] = query.RightFootPos.x; raw[16] = query.RightFootPos.y; raw[17] = query.RightFootPos.z;
+            raw[18] = query.LeftFootVel.x;  raw[19] = query.LeftFootVel.y;  raw[20] = query.LeftFootVel.z;
+            raw[21] = query.RightFootVel.x; raw[22] = query.RightFootVel.y; raw[23] = query.RightFootVel.z;
+            raw[24] = query.PelvisVel.x;    raw[25] = query.PelvisVel.y;    raw[26] = query.PelvisVel.z;
+            for (uint32_t d = 0; d < std::min(m_FeatureDim, kPoseFeatureDim); ++d) {
+                outMask[d] = (usePoseFeatures || d < 12u) ? 1u : 0u;
+            }
+        }
+
+        for (uint32_t d = 0; d < m_FeatureDim; ++d) {
             outVec[d] = (raw[d] - m_FeatureMeans[d]) * m_FeatureInvStdWeight[d];
         }
     }
@@ -703,13 +969,14 @@ namespace {
                                                uint32_t currentClipIndex,
                                                float currentTime) const noexcept {
         PoseSearchResult best{};
-        if (IsEmpty() || !ValidateQueryFinite(query) || !IsFiniteF(currentTime)) {
+        if (IsEmpty() || m_FeatureDim == 0u || !ValidateQueryFinite(query) || !IsFiniteF(currentTime)) {
             return best;
         }
 
-        std::array<float, kPoseFeatureDim> qNorm{};
-        NormalizeQuery(query, qNorm);
-        const uint32_t evalDims = query.UsePoseFeatures ? kPoseFeatureDim : 12u;
+        std::array<float, kMaxPoseSearchFeatureDim> qNorm{};
+        std::array<uint8_t, kMaxPoseSearchFeatureDim> qMask{};
+        NormalizeQuery(query, qNorm, qMask, query.UsePoseFeatures);
+        const uint32_t dim = m_FeatureDim;
         const float biasSlack = (m_ContinuingPoseBias < 0.0f) ? -m_ContinuingPoseBias : 0.0f;
 
         best.Cost = std::numeric_limits<float>::infinity();
@@ -727,21 +994,18 @@ namespace {
 
         while (stackTop > 0) {
             const StackItem item = stack[--stackTop];
-            if (item.LowerBoundSq > best.Cost + biasSlack) {
-                continue;
-            }
-            if (item.NodeIdx < 0 || static_cast<size_t>(item.NodeIdx) >= m_KDNodes.size()) {
-                continue;
-            }
+            if (item.LowerBoundSq > best.Cost + biasSlack) continue;
+            if (item.NodeIdx < 0 || static_cast<size_t>(item.NodeIdx) >= m_KDNodes.size()) continue;
             ++best.NodesVisited;
             const PoseSearchKDNode& node = m_KDNodes[static_cast<size_t>(item.NodeIdx)];
 
             if (node.IsLeaf()) {
                 const uint32_t endIdx = std::min(node.FirstEntry + node.EntryCount, static_cast<uint32_t>(m_Entries.size()));
                 for (uint32_t idx = node.FirstEntry; idx < endIdx; ++idx) {
-                    const float* f = featBase + static_cast<size_t>(idx) * kPoseFeatureDim;
+                    const float* f = featBase + static_cast<size_t>(idx) * dim;
                     float distSq = 0.0f;
-                    for (uint32_t d = 0; d < evalDims; ++d) {
+                    for (uint32_t d = 0; d < dim; ++d) {
+                        if (qMask[d] == 0u) continue;
                         const float diff = f[d] - qPtr[d];
                         distSq += diff * diff;
                     }
@@ -761,8 +1025,9 @@ namespace {
                 continue;
             }
 
-            const float diff = (node.SplitDim < evalDims) ? (qPtr[node.SplitDim] - node.SplitValue) : 0.0f;
-            const bool goLeft = (node.SplitDim >= evalDims) || (diff <= 0.0f);
+            const bool splitActive = (node.SplitDim < dim) && (qMask[node.SplitDim] != 0u);
+            const float diff = splitActive ? (qPtr[node.SplitDim] - node.SplitValue) : 0.0f;
+            const bool goLeft = !splitActive || (diff <= 0.0f);
             const int32_t nearChild = goLeft ? node.LeftChild : node.RightChild;
             const int32_t farChild = goLeft ? node.RightChild : node.LeftChild;
             const float farBoundSq = std::max(item.LowerBoundSq, diff * diff);
@@ -774,7 +1039,6 @@ namespace {
                 stack[stackTop++] = { nearChild, item.LowerBoundSq };
             }
         }
-
         return best;
     }
 
@@ -782,20 +1046,22 @@ namespace {
                                                      uint32_t currentClipIndex,
                                                      float currentTime) const noexcept {
         PoseSearchResult best{};
-        if (m_Entries.empty() || m_NormalizedFeatures.size() != m_Entries.size() * kPoseFeatureDim ||
+        const uint32_t dim = m_FeatureDim;
+        if (m_Entries.empty() || dim == 0u || m_NormalizedFeatures.size() != m_Entries.size() * dim ||
             !ValidateQueryFinite(query) || !IsFiniteF(currentTime)) {
             return best;
         }
 
-        std::array<float, kPoseFeatureDim> qNorm{};
-        NormalizeQuery(query, qNorm);
-        const uint32_t evalDims = query.UsePoseFeatures ? kPoseFeatureDim : 12u;
+        std::array<float, kMaxPoseSearchFeatureDim> qNorm{};
+        std::array<uint8_t, kMaxPoseSearchFeatureDim> qMask{};
+        NormalizeQuery(query, qNorm, qMask, query.UsePoseFeatures);
         best.Cost = std::numeric_limits<float>::infinity();
 
         for (uint32_t idx = 0; idx < static_cast<uint32_t>(m_Entries.size()); ++idx) {
-            const float* f = m_NormalizedFeatures.data() + static_cast<size_t>(idx) * kPoseFeatureDim;
+            const float* f = m_NormalizedFeatures.data() + static_cast<size_t>(idx) * dim;
             float distSq = 0.0f;
-            for (uint32_t d = 0; d < evalDims; ++d) {
+            for (uint32_t d = 0; d < dim; ++d) {
+                if (qMask[d] == 0u) continue;
                 const float diff = f[d] - qNorm[d];
                 distSq += diff * diff;
             }
@@ -819,7 +1085,7 @@ namespace {
                                              std::vector<uint8_t>& outBytes,
                                              std::string* outError) const {
         if (outError) outError->clear();
-        if (m_NormalizedFeatures.size() != m_Entries.size() * kPoseFeatureDim) {
+        if (m_NormalizedFeatures.size() != m_Entries.size() * m_FeatureDim) {
             if (outError) *outError = "Corrupt internal PoseSearchDatabase feature buffer";
             return false;
         }
@@ -837,8 +1103,8 @@ namespace {
         w.U32(static_cast<uint32_t>(m_ClipRefs.size()));
         for (const auto& ref : m_ClipRefs) w.Str(ref);
 
-        for (uint32_t d = 0; d < kPoseFeatureDim; ++d) w.F32(m_FeatureMeans[d]);
-        for (uint32_t d = 0; d < kPoseFeatureDim; ++d) w.F32(m_FeatureInvStdWeight[d]);
+        for (uint32_t d = 0; d < m_FeatureDim; ++d) w.F32(m_FeatureMeans[d]);
+        for (uint32_t d = 0; d < m_FeatureDim; ++d) w.F32(m_FeatureInvStdWeight[d]);
 
         w.U32(static_cast<uint32_t>(m_Entries.size()));
         for (const auto& e : m_Entries) {
@@ -848,9 +1114,7 @@ namespace {
             w.F32(e.ClipDuration);
         }
 
-        for (const float v : m_NormalizedFeatures) {
-            w.F32(v);
-        }
+        for (const float v : m_NormalizedFeatures) w.F32(v);
 
         w.U32(static_cast<uint32_t>(m_KDNodes.size()));
         for (const auto& n : m_KDNodes) {
@@ -871,8 +1135,8 @@ namespace {
     }
 
     bool PoseSearchDatabase::DeserializeFromKTDC(std::span<const uint8_t> bytes,
-                                               std::shared_ptr<PoseSearchDatabase>& outDb,
-                                               std::string* outError) {
+                                                 std::shared_ptr<PoseSearchDatabase>& outDb,
+                                                 std::string* outError) {
         if (outError) outError->clear();
         auto fail = [&](const std::string& msg) {
             if (outError) *outError = msg;
@@ -880,9 +1144,8 @@ namespace {
         };
 
         SectionedBinaryReader reader;
-        if (!reader.Parse(bytes, kPoseSearchKTDCDomain, outError)) {
-            return false;
-        }
+        if (!reader.Parse(bytes, kPoseSearchKTDCDomain, outError)) return false;
+
         std::span<const uint8_t> payload;
         if (reader.ReadSection(kPoseSearchSectionFourCC, kPoseSearchSchemaVersion, payload, outError) !=
             SectionedBinaryReader::SectionReadStatus::Ok || payload.empty()) {
@@ -894,6 +1157,7 @@ namespace {
 
         BinaryReadHelper r{ payload };
         auto db = std::make_shared<PoseSearchDatabase>();
+        db->m_FeatureDim = kPoseFeatureDim;
         db->m_Name = r.Str();
         db->m_CompatibilitySignature = r.Str();
         db->m_SampleRate = r.F32();
@@ -906,12 +1170,10 @@ namespace {
         const uint32_t clipCount = r.U32();
         if (!r.Good || clipCount > 100000u) return fail("Invalid PSDB clip count");
         db->m_ClipRefs.resize(clipCount);
-        for (uint32_t i = 0; i < clipCount; ++i) {
-            db->m_ClipRefs[i] = r.Str();
-        }
+        for (uint32_t i = 0; i < clipCount; ++i) db->m_ClipRefs[i] = r.Str();
 
-        for (uint32_t d = 0; d < kPoseFeatureDim; ++d) db->m_FeatureMeans[d] = r.F32();
-        for (uint32_t d = 0; d < kPoseFeatureDim; ++d) db->m_FeatureInvStdWeight[d] = r.F32();
+        for (uint32_t d = 0; d < db->m_FeatureDim; ++d) db->m_FeatureMeans[d] = r.F32();
+        for (uint32_t d = 0; d < db->m_FeatureDim; ++d) db->m_FeatureInvStdWeight[d] = r.F32();
 
         const uint32_t entryCount = r.U32();
         if (!r.Good || entryCount > 2000000u) return fail("Invalid PSDB entry count");
@@ -927,7 +1189,7 @@ namespace {
             }
         }
 
-        const size_t featCount = static_cast<size_t>(entryCount) * kPoseFeatureDim;
+        const size_t featCount = static_cast<size_t>(entryCount) * db->m_FeatureDim;
         db->m_NormalizedFeatures.resize(featCount);
         for (size_t i = 0; i < featCount; ++i) {
             db->m_NormalizedFeatures[i] = r.F32();
@@ -945,7 +1207,7 @@ namespace {
             n.RightChild = r.I32();
             n.FirstEntry = r.U32();
             n.EntryCount = r.U32();
-            if (n.SplitDim >= kPoseFeatureDim || !IsFiniteF(n.SplitValue) ||
+            if (n.SplitDim >= db->m_FeatureDim || !IsFiniteF(n.SplitValue) ||
                 n.LeftChild >= static_cast<int32_t>(nodeCount) ||
                 n.RightChild >= static_cast<int32_t>(nodeCount) ||
                 static_cast<size_t>(n.FirstEntry) + n.EntryCount > entryCount) {

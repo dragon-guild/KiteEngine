@@ -27,7 +27,8 @@ namespace Kite {
         root->SetUInt("version", def.SchemaVersion);
         root->SetString("id", def.Id);
         root->SetString("name", def.Name);
-        root->SetString("skeletonRef", def.SkeletonRef);
+        if (!def.SkeletonRef.empty()) root->SetString("skeletonRef", def.SkeletonRef);
+        if (!def.SchemaRef.empty()) root->SetString("schemaRef", def.SchemaRef);
         if (!def.CompatibilitySignature.empty()) root->SetString("compatibilitySignature", def.CompatibilitySignature);
         root->SetFloat("sampleRate", def.SampleRate);
         if (!def.PelvisBoneName.empty()) root->SetString("pelvisBone", def.PelvisBoneName);
@@ -62,6 +63,7 @@ namespace Kite {
         cand.Id = doc.Root->GetString("id");
         cand.Name = doc.Root->GetString("name", "PoseSearchDatabase");
         cand.SkeletonRef = doc.Root->GetString("skeletonRef");
+        cand.SchemaRef = doc.Root->GetString("schemaRef");
         cand.CompatibilitySignature = doc.Root->GetString("compatibilitySignature");
         cand.SampleRate = doc.Root->GetFloat("sampleRate", 30.0f);
         cand.PelvisBoneName = doc.Root->GetString("pelvisBone", "Hips");
@@ -123,11 +125,122 @@ namespace Kite {
         if (isExt(def.SkeletonRef)) {
             edges.push_back({ "skeletonRef", def.SkeletonRef, AnimationDependencyKind::Skeleton, true });
         }
+        if (isExt(def.SchemaRef)) {
+            edges.push_back({ "schemaRef", def.SchemaRef, AnimationDependencyKind::PoseSearchSchema, true });
+        }
         std::unordered_set<std::string> seenClips;
         for (size_t i = 0; i < def.ClipRefs.size(); ++i) {
             if (isExt(def.ClipRefs[i]) && seenClips.insert(def.ClipRefs[i]).second) {
                 edges.push_back({ "clips[" + std::to_string(i) + "].ref", def.ClipRefs[i], AnimationDependencyKind::AnimationClip, true });
             }
+        }
+        return edges;
+    }
+
+    bool AnimationAssetCodec::EncodePoseSearchSchema(const PoseSearchSchemaDefinition& def, AssetDocument& outDoc) {
+        if (!def.Validate()) return false;
+        outDoc.Kind = AssetKind::PoseSearchSchema;
+        auto root = std::make_shared<AssetBlock>();
+        root->Type = "PoseSearchSchema";
+        root->SetUInt("version", def.SchemaVersion);
+        root->SetString("id", def.Id);
+        root->SetString("name", def.Name);
+        if (!def.SkeletonRef.empty()) root->SetString("skeletonRef", def.SkeletonRef);
+        if (!def.CompatibilitySignature.empty()) root->SetString("compatibilitySignature", def.CompatibilitySignature);
+        root->SetString("normalizationMode", PoseSearchNormalizationModeToString(def.NormalizationMode));
+
+        for (const auto& ch : def.Channels) {
+            auto blk = std::make_shared<AssetBlock>();
+            blk->Type = "Channel";
+            blk->SetString("kind", PoseSearchChannelKindToString(ch.Kind));
+            if (ch.IsTrajectoryChannel()) {
+                blk->SetFloat("timeOffset", ch.TimeOffset);
+            }
+            if (!ch.BoneName.empty()) {
+                blk->SetString("bone", ch.BoneName);
+            }
+            blk->SetFloat("weight", ch.Weight);
+            if (ch.MinStdDev > 0.0f) {
+                blk->SetFloat("minStdDev", ch.MinStdDev);
+            }
+            root->Children.push_back(std::move(blk));
+        }
+
+        outDoc.Root = root;
+        return true;
+    }
+
+    bool AnimationAssetCodec::DecodePoseSearchSchema(const AssetDocument& doc,
+                                                     PoseSearchSchemaDefinition& outDef,
+                                                     std::string* outError) {
+        if (!doc.Root || doc.Root->Type != "PoseSearchSchema") {
+            if (outError) *outError = "Document root is not of type PoseSearchSchema";
+            return false;
+        }
+        PoseSearchSchemaDefinition cand;
+        cand.SchemaVersion = doc.Root->GetUInt("version", 1u);
+        cand.Id = doc.Root->GetString("id");
+        cand.Name = doc.Root->GetString("name", "PoseSearchSchema");
+        cand.SkeletonRef = doc.Root->GetString("skeletonRef");
+        cand.CompatibilitySignature = doc.Root->GetString("compatibilitySignature");
+        cand.NormalizationMode = PoseSearchNormalizationModeFromString(
+            doc.Root->GetString("normalizationMode", "BoundedZScore"));
+
+        for (const auto& child : doc.Root->Children) {
+            if (child->Type != "Channel") continue;
+            PoseSearchChannelDef ch;
+            const std::string kindStr = child->GetString("kind");
+            if (!PoseSearchChannelKindFromString(kindStr, ch.Kind)) {
+                if (outError) *outError = "Unknown PoseSearchSchema channel kind: " + kindStr;
+                return false;
+            }
+            ch.TimeOffset = child->GetFloat("timeOffset", 0.0f);
+            ch.BoneName = child->GetString("bone");
+            ch.Weight = child->GetFloat("weight", 1.0f);
+            ch.MinStdDev = child->GetFloat("minStdDev", 0.0f);
+            cand.Channels.push_back(std::move(ch));
+        }
+
+        std::vector<std::string> errors;
+        if (!cand.Validate(&errors)) {
+            if (outError) *outError = errors.empty() ? "Invalid PoseSearchSchema asset" : errors.front();
+            return false;
+        }
+        outDef = std::move(cand);
+        return true;
+    }
+
+    bool AnimationAssetCodec::SavePoseSearchSchema(const std::string& filepath,
+                                                   const PoseSearchSchemaDefinition& def,
+                                                   std::string* outError) {
+        AssetDocument doc;
+        if (!EncodePoseSearchSchema(def, doc)) {
+            if (outError) *outError = "Failed to encode PoseSearchSchema";
+            return false;
+        }
+        const std::string text = AssetDSL::SerializeDocument(doc);
+        return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+    }
+
+    bool AnimationAssetCodec::LoadPoseSearchSchema(const std::string& filepath,
+                                                   PoseSearchSchemaDefinition& outDef,
+                                                   std::string* outError) {
+        const std::string content = FileSystem::ReadTextFile(filepath);
+        if (content.empty() && !FileSystem::Exists(filepath)) {
+            if (outError) *outError = "PoseSearchSchema file not found: " + filepath;
+            return false;
+        }
+        AssetDocument doc;
+        if (!AssetDSL::ParseSource(content, doc, outError)) {
+            return false;
+        }
+        return DecodePoseSearchSchema(doc, outDef, outError);
+    }
+
+    std::vector<AnimationDependencyEdge> AnimationAssetCodec::EnumerateAnimationDependencies(const PoseSearchSchemaDefinition& def) {
+        std::vector<AnimationDependencyEdge> edges;
+        if (!def.SkeletonRef.empty() && !def.SkeletonRef.starts_with("inline:") && !def.SkeletonRef.starts_with("procedural://")) {
+            edges.push_back({ "skeletonRef", def.SkeletonRef, AnimationDependencyKind::Skeleton, true });
         }
         return edges;
     }

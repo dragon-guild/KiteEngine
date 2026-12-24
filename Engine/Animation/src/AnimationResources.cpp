@@ -956,6 +956,27 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
         return nullptr;
     }
 
+    PoseSearchSchemaDefinition customSchema;
+    bool hasCustomSchema = false;
+    if (!def.SchemaRef.empty()) {
+        const std::string schemaPath = ResolveAnimationReference(def.SchemaRef, resolved);
+        if (schemaPath.empty() || !FileSystem::Exists(schemaPath)) {
+            if (diagnostic) *diagnostic = "Missing PoseSearchSchema resource: " + def.SchemaRef;
+            return nullptr;
+        }
+        const std::vector<uint8_t> schemaBytes = FileSystem::ReadBinaryFile(schemaPath);
+        if (schemaBytes.size() >= 4u && std::memcmp(schemaBytes.data(), "KTDC", 4) == 0) {
+            if (!PoseSearchSchemaDefinition::DeserializeFromKTDC(schemaBytes, customSchema, diagnostic)) {
+                return nullptr;
+            }
+        } else {
+            if (!AnimationAssetCodec::LoadPoseSearchSchema(schemaPath, customSchema, diagnostic)) {
+                return nullptr;
+            }
+        }
+        hasCustomSchema = true;
+    }
+
     std::vector<std::shared_ptr<const AnimationClip>> clips;
     clips.reserve(def.ClipRefs.size());
     for (const auto& clipRef : def.ClipRefs) {
@@ -965,7 +986,10 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
     }
 
     std::shared_ptr<PoseSearchDatabase> builtDb;
-    if (!PoseSearchDatabase::BuildFromClips(def, *rig, clips, builtDb, diagnostic) || !builtDb) {
+    const bool builtOk = hasCustomSchema
+        ? PoseSearchDatabase::BuildFromClipsWithSchema(def, customSchema, *rig, clips, builtDb, diagnostic)
+        : PoseSearchDatabase::BuildFromClips(def, *rig, clips, builtDb, diagnostic);
+    if (!builtOk || !builtDb) {
         return nullptr;
     }
     std::shared_ptr<const PoseSearchDatabase> immutableDb = builtDb;
