@@ -29,3 +29,18 @@ Always read [`MODEL_IMPORT_GUIDE.md`](../../../docs/guides/MODEL_IMPORT_GUIDE.md
      --project Samples\Sandbox\Sandbox.kiteproj --source "D:\ExternalPacks\SomeProp" --name CleanProp --max-res 2048 --prefab --format json
    ```
 3. Confirm `"status":"pass"` and `"lintErrorCount":0`. If physics is needed after import, consult [`PHYSICS_GUIDE.md`](../../../docs/guides/PHYSICS_GUIDE.md).
+
+## Inspecting & Packing Static Mesh `.meshbin` Sidecars
+
+New imports store static mesh metadata in lean `.kiteasset` text and lossless geometry (`KMSH` v1, float32/uint32 + LZ4) in sibling `<Mesh>.meshbin` referenced by `geometryRef`. Edit metadata (`bounds`, `patternMode`, `tileScale`, `colorPrimary`, `colorSecondary`) directly in `.kiteasset`; use `KiteCooker` for geometry inspection/round-tripping:
+
+```powershell
+# Inspect Mesh or ModelPackage stats
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe mesh-inspect `
+  path\to\Mesh.kiteasset --format json
+
+# Unpack / repack geometry losslessly or batch-migrate a folder
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe mesh-unpack path\to\Mesh.kiteasset --out unpacked.kiteasset
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe mesh-pack unpacked.kiteasset --out path\to\Mesh.kiteasset
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe mesh-pack --dir Samples\MyGame\Content\models --recursive
+```

@@ -146,3 +146,10 @@ python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\Ki
   --dir Samples\LyraAniGym\Content\characters --recursive --project Samples\LyraAniGym\LyraAniGym.kiteproj
 ```
 Skips clips that already use `channelDataRef:` unless `--force` is passed, verifies every converted clip reloads with exact channel/key counts, and prints before/after size summary.
+
+#### 5. Inspect SkeletalMesh `.skelgeom` stats (`skel-inspect`)
+```powershell
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe skel-inspect `
+  Samples\LyraAniGym\Content\characters\Lyra_Manny\Lyra_Manny_Mesh.kiteasset --format json
+```
+Reports `vertexCount`, `triangleCount`, `boundsMin`/`boundsMax`, `deformationSupport`, `skinningMode`, `submeshes` (material slot & ref), `lods`, `morphTargets`, `clusterCount`, and optional `--bones` list.

@@ -50,4 +50,8 @@ python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\Ki
 python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-unpack path\to\Clip.kiteasset --out unpacked.kiteasset
 python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-pack unpacked.kiteasset --out path\to\Clip.kiteasset
 python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-pack --dir Samples\MyGame\Content\characters --recursive
+
+# 4. Inspect SkeletalMesh (.skelgeom) vertex/tri counts, bounds, submeshes, LODs, morphs, and bones
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe skel-inspect `
+  path\to\Hero_Mesh.kiteasset --format json
 ```

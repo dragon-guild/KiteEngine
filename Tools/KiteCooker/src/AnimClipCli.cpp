@@ -537,8 +537,10 @@ int HandleAnimPack(const std::vector<std::string>& args) {
         for (const auto& p : clipFiles) {
             const std::string pStr = Kite::PathToUtf8(p);
             if (!force) {
+                const auto st = Kite::FileSystem::StatFile(p);
+                const uint64_t peekBytes = (st.Exists && st.Size > 0u) ? std::min<uint64_t>(st.Size, 2048ull) : 0ull;
                 std::vector<uint8_t> head;
-                if (Kite::FileSystem::ReadFileRange(p, 0u, 2048u, head) && !head.empty()) {
+                if (peekBytes > 0u && Kite::FileSystem::ReadFileRange(p, 0u, peekBytes, head) && !head.empty()) {
                     const std::string_view sv(reinterpret_cast<const char*>(head.data()), head.size());
                     if (sv.find("channelDataRef:") != std::string_view::npos) {
                         ++skipped;

@@ -82,3 +82,37 @@ python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\Ki
 
 1. Right-click empty space in **Content Browser** -> **Import External Asset -> 3D Model (.fbx / .glb / .gltf / .obj)...**, or drag-drop a 3D file onto the Editor.
 2. In the **Modular Asset Ingestion Pipeline** modal, select **Static 3D Mesh (.kiteasset)**, choose submesh splitting and fallback procedural surface colors, then click **Convert & Import**.
+
+---
+
+## 5. Static Mesh `.meshbin` Sidecar Format & Headless/AI CLI (`mesh-*`)
+
+Static meshes split metadata from raw geometry arrays (matching `AnimationClip`'s `.animbin` and `SkeletalMesh`'s `.skelgeom`):
+
+| File | Format | Contents | How to Edit |
+| :--- | :--- | :--- | :--- |
+| `<Mesh>.kiteasset` | Lean text (~15–30 lines) | `name`, `geometryRef` (sibling filename), `bounds`, `patternMode`, `tileScale`, `colorPrimary`, `colorSecondary` | **Edit directly as text** |
+| `<Mesh>.meshbin` | Lossless binary (`KMSH` v1, float32/uint32 + optional LZ4) | Contiguous `Vertices`, `Normals`, `UVs`, `Indices` | Use `KiteCooker mesh-inspect` / `mesh-unpack` / `mesh-pack`, or re-import source model |
+
+- **Automatic cache invalidation:** `AssetSerializer::LoadMesh`, `CompileAssetDirectory`, `EditorAssetCompiler`, and `ProjectCooker` check both `.kiteasset` and sibling `.meshbin` timestamps/hashes.
+- **Backward compatible:** Legacy `.kiteasset` meshes with inline `vertices:` / `indices:` arrays continue to load unchanged.
+- **Cooked packaging:** `ProjectCooker` skips raw `.meshbin` sidecars when packing `Data.kitepak` (runtime uses cooked `.cache/*.kitebin`).
+
+### CLI Recipes (`--project` is auto-discovered)
+```powershell
+# Inspect single Mesh or ModelPackage (vertex/tri counts, bounds, file sizes)
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe mesh-inspect `
+  Samples\Sandbox\Content\models\Granite_Rock_pjEr1_High.kiteasset --format json
+
+# Unpack .meshbin back to inline text for manual/AI inspection or edits
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe mesh-unpack `
+  path\to\Mesh.kiteasset --out Mesh_unpacked.kiteasset
+
+# Pack inline text back into lean .kiteasset + sibling .meshbin (verifies round-trip)
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe mesh-pack `
+  Mesh_unpacked.kiteasset --out path\to\Mesh.kiteasset
+
+# Batch migrate legacy inline meshes in a directory
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe mesh-pack `
+  --dir Samples\Sandbox\Content\models --recursive
+```

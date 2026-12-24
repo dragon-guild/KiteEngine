@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "AnimClipCli.hpp"
+#include "MeshCli.hpp"
 #include <Kite/AnimationImporter.hpp>
 #include <Kite/AssetImporter.hpp>
 #include <Kite/AssetLinter.hpp>
@@ -79,7 +80,11 @@ namespace {
             << "  KiteCooker import-foliage --project <path.kiteproj> --species <kv;...> [options]\n"
             << "  KiteCooker anim-inspect <clip.kiteasset> [--project <p>] [--bones a,b] [--keys] [--max-keys N] [--all-keys] [--format text|json]\n"
             << "  KiteCooker anim-unpack <clip.kiteasset> (--out <file> | --in-place) [--bones a,b] [--project <p>]\n"
-            << "  KiteCooker anim-pack (<clip.kiteasset> [--out <target>] | --patch <patch> <target> | --dir <dir> [--recursive] [--force]) [--project <p>]\n\n"
+            << "  KiteCooker anim-pack (<clip.kiteasset> [--out <target>] | --patch <patch> <target> | --dir <dir> [--recursive] [--force]) [--project <p>]\n"
+            << "  KiteCooker mesh-inspect <mesh.kiteasset> [--project <p>] [--format text|json]\n"
+            << "  KiteCooker mesh-unpack <mesh.kiteasset> (--out <file> | --in-place) [--project <p>]\n"
+            << "  KiteCooker mesh-pack (<mesh.kiteasset> [--out <target>] | --dir <dir> [--recursive] [--force]) [--project <p>]\n"
+            << "  KiteCooker skel-inspect <skeletal_mesh.kiteasset> [--project <p>] [--bones] [--format text|json]\n\n"
             << "Pack Options:\n"
             << "  --project <path>            Required path to .kiteproj file\n"
             << "  --output <dir>              Output directory (default: <projectDir>/Export)\n"
@@ -1511,6 +1516,18 @@ int main(int argc, char** argv) {
         }
         if (cmd == "anim-pack") {
             return KiteCookerCli::HandleAnimPack(subArgs);
+        }
+        if (cmd == "mesh-inspect") {
+            return KiteCookerCli::HandleMeshInspect(subArgs);
+        }
+        if (cmd == "mesh-unpack") {
+            return KiteCookerCli::HandleMeshUnpack(subArgs);
+        }
+        if (cmd == "mesh-pack") {
+            return KiteCookerCli::HandleMeshPack(subArgs);
+        }
+        if (cmd == "skel-inspect") {
+            return KiteCookerCli::HandleSkelInspect(subArgs);
         }
 
         std::cerr << "KiteCooker error: Unknown command '" << cmd << "'\n";
