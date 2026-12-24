@@ -2629,6 +2629,219 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestRapidWASDAndInertializationOvershoot(const std::shared_ptr<const CompiledControllerProgram>& lyraProg) {
+        std::cout << "[Test] TestRapidWASDAndInertializationOvershoot\n";
+
+        // 1. Verify inertialization never overshoots past target when outgoing clip has extreme velocity.
+        {
+            auto skel = std::make_shared<Skeleton>("InertialTestSkel");
+            {
+                Bone rootBone;
+                rootBone.Name = "root";
+                rootBone.ParentID = -1;
+                rootBone.LocalTransform = glm::mat4(1.0f);
+                rootBone.InverseBindMatrix = glm::mat4(1.0f);
+                rootBone.HasExplicitBindTRS = true;
+                rootBone.BindTranslation = glm::vec3(0.0f);
+                rootBone.BindRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+                rootBone.BindScale = glm::vec3(1.0f);
+                skel->AddBone(rootBone);
+                skel->RebuildDerivedData();
+            }
+            Check(skel != nullptr && skel->GetBoneCount() == 1u, "Build inertialization test skeleton");
+
+            if (skel) {
+                auto clipA = std::make_shared<AnimationClip>("FastDown", 1.0f, 30.0f);
+                {
+                    AnimationChannel ch;
+                    ch.BoneName = "root";
+                    ch.PositionsInterpolation = AnimationInterpolation::Linear;
+                    ch.RotationsInterpolation = AnimationInterpolation::Linear;
+                    ch.Positions = {
+                        { 0.0f, glm::vec3(2.0f, 0.0f, 0.0f) },
+                        { 0.25f, glm::vec3(0.2f, 0.0f, 0.0f) },
+                        { 1.0f, glm::vec3(-5.2f, 0.0f, 0.0f) }
+                    };
+                    ch.Rotations = { { 0.0f, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) } };
+                    ch.Scales = { { 0.0f, glm::vec3(1.0f) } };
+                    clipA->AddChannel(ch);
+                }
+                auto clipB = std::make_shared<AnimationClip>("RestZero", 1.0f, 30.0f);
+                {
+                    AnimationChannel ch;
+                    ch.BoneName = "root";
+                    ch.PositionsInterpolation = AnimationInterpolation::Linear;
+                    ch.RotationsInterpolation = AnimationInterpolation::Linear;
+                    ch.Positions = { { 0.0f, glm::vec3(0.0f) }, { 1.0f, glm::vec3(0.0f) } };
+                    ch.Rotations = { { 0.0f, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) } };
+                    ch.Scales = { { 0.0f, glm::vec3(1.0f) } };
+                    clipB->AddChannel(ch);
+                }
+
+                AnimatorControllerDefinition def;
+                def.Id = "ctrl-overshoot-test";
+                def.Name = "OvershootTest";
+                def.CompatibilitySignature = SkeletonDefinition::ComputeSignature(skel->GetBones());
+
+                ParameterDefinition pSwitch;
+                pSwitch.Id = "p-go";
+                pSwitch.Name = "Go";
+                pSwitch.Type = AnimatorParameterType::Bool;
+                pSwitch.Default = false;
+                def.Parameters.push_back(pSwitch);
+
+                StateDefinition stA;
+                stA.Id = "st-a";
+                stA.Name = "A";
+                stA.NodeType = AnimationNodeType::Clip;
+                stA.MotionAssetRef = "clip://fast-down";
+                stA.Loop = true;
+
+                StateDefinition stB;
+                stB.Id = "st-b";
+                stB.Name = "B";
+                stB.NodeType = AnimationNodeType::Clip;
+                stB.MotionAssetRef = "clip://rest-zero";
+                stB.Loop = true;
+
+                def.EntryStateId = stA.Id;
+                def.States.push_back(stA);
+                def.States.push_back(stB);
+
+                TransitionDefinition tr;
+                tr.Id = "tr-a-to-b";
+                tr.FromState = stA.Id;
+                tr.ToState = stB.Id;
+                tr.CrossfadeSeconds = 0.20f;
+                tr.BlendMode = TransitionBlendMode::Inertialize;
+                ConditionDefinition cond;
+                cond.Parameter = pSwitch.Id;
+                cond.Operator = ConditionOperator::IsTrue;
+                tr.AllConditions.push_back(cond);
+                def.Transitions.push_back(tr);
+
+                std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> clips;
+                clips["clip://fast-down"] = clipA;
+                clips["clip://rest-zero"] = clipB;
+
+                std::string cErr;
+                auto prog = CompiledControllerProgram::Compile(def, skel, clips, &cErr);
+                Check(prog != nullptr, "Compile inertialization overshoot test controller");
+                if (prog) {
+                    AnimatorInstanceState inst;
+                    inst.Initialize(prog);
+                    for (int i = 0; i < 15; ++i) {
+                        inst.StepFixed(1.0f / 60.0f);
+                    }
+                    const float xStart = inst.GetCurrentPose().Transforms[0].Translation.x;
+                    Check(xStart > 0.05f, "Outgoing FastDown pose starts strictly above 0 before transition");
+
+                    inst.SetBool("Go", true);
+                    float minX = xStart;
+                    float maxX = xStart;
+                    for (int i = 0; i < 15; ++i) {
+                        inst.StepFixed(1.0f / 60.0f);
+                        const float curX = inst.GetCurrentPose().Transforms[0].Translation.x;
+                        Check(std::isfinite(curX), "Inertialized translation stays finite");
+                        minX = std::min(minX, curX);
+                        maxX = std::max(maxX, curX);
+                    }
+                    std::cout << "  [Inertial] xStart=" << xStart << " minX=" << minX << " maxX=" << maxX << "\n";
+                    Check(minX >= -1e-4f, "Inertialized transition must not overshoot below target 0.0");
+                    Check(maxX <= xStart + 1e-4f, "Inertialized transition must not overshoot above start x0");
+                }
+            }
+        }
+
+        // 2. Rapid WASD cardinal switching inside Lyra_Manny_Controller Cycle.
+        if (!lyraProg || !lyraProg->Rig) {
+            std::cout << "  [SKIP] Lyra program unavailable for rapid WASD test\n";
+            return;
+        }
+        const int pelvisIdx = lyraProg->Rig->FindBoneIndex("pelvis");
+        Check(pelvisIdx >= 0, "Lyra skeleton must contain pelvis bone");
+        if (pelvisIdx < 0) return;
+
+        auto allSkinningFinite = [](const AnimatorInstanceState& inst) {
+            for (const auto& m : inst.GetSkinningMatrices()) {
+                for (int c = 0; c < 4; ++c) {
+                    for (int r = 0; r < 4; ++r) {
+                        if (!std::isfinite(m[c][r])) return false;
+                    }
+                }
+            }
+            return true;
+        };
+        auto quatDeltaDeg = [](const glm::quat& a, const glm::quat& b) {
+            const float d = std::min(1.0f, std::abs(glm::dot(glm::normalize(a), glm::normalize(b))));
+            return glm::degrees(2.0f * std::acos(d));
+        };
+
+        {
+            AnimatorInstanceState inst;
+            inst.Initialize(lyraProg);
+            inst.SetBool("IsMoving", true);
+            inst.SetFloat("StrafeSpeed", 0.0f);
+            inst.SetFloat("ForwardSpeed", 3.0f);
+            Check(inst.SetCurrentState("Cycle", 0.0f), "Enter Cycle for rapid WASD test");
+            for (int i = 0; i < 6; ++i) {
+                inst.StepFixed(1.0f / 60.0f);
+            }
+
+            float maxPelvisDeltaDeg = 0.0f;
+            const glm::vec2 dirs[] = {
+                { 3.0f, 0.0f },
+                { -3.0f, 0.0f },
+                { 0.0f, -3.0f },
+                { 0.0f, 3.0f }
+            };
+            for (const glm::vec2& d : dirs) {
+                const glm::quat qPrev = inst.GetCurrentPose().Transforms[static_cast<size_t>(pelvisIdx)].Rotation;
+                inst.SetFloat("StrafeSpeed", d.x);
+                inst.SetFloat("ForwardSpeed", d.y);
+                inst.StepFixed(1.0f / 60.0f);
+                Check(inst.GetCurrentStateName() == "Cycle", "Rapid cardinal switch stays inside Cycle");
+                Check(inst.IsInertializing(), "Abrupt cardinal jump inside Cycle must trigger inertialization");
+                Check(allSkinningFinite(inst), "Skinning matrices finite on cardinal switch tick");
+                const glm::quat qCur = inst.GetCurrentPose().Transforms[static_cast<size_t>(pelvisIdx)].Rotation;
+                maxPelvisDeltaDeg = std::max(maxPelvisDeltaDeg, quatDeltaDeg(qPrev, qCur));
+
+                glm::quat qLast = qCur;
+                for (int k = 0; k < 4; ++k) {
+                    inst.StepFixed(1.0f / 60.0f);
+                    Check(allSkinningFinite(inst), "Skinning matrices finite during rapid WASD follow-through");
+                    const glm::quat qNext = inst.GetCurrentPose().Transforms[static_cast<size_t>(pelvisIdx)].Rotation;
+                    maxPelvisDeltaDeg = std::max(maxPelvisDeltaDeg, quatDeltaDeg(qLast, qNext));
+                    qLast = qNext;
+                }
+            }
+            std::cout << "  [RapidWASD] maxPelvisDeltaDeg=" << maxPelvisDeltaDeg << " deg\n";
+            Check(maxPelvisDeltaDeg < 20.0f,
+                  "Rapid cardinal switching inside Cycle must keep per-tick pelvis delta < 20 deg");
+        }
+
+        // 3. Smooth Walk -> Jog along the same axis must NOT trigger spurious inertialization.
+        {
+            AnimatorInstanceState inst;
+            inst.Initialize(lyraProg);
+            inst.SetBool("IsMoving", true);
+            inst.SetFloat("StrafeSpeed", 0.0f);
+            inst.SetFloat("ForwardSpeed", 3.0f);
+            Check(inst.SetCurrentState("Cycle", 0.0f), "Enter Cycle for Walk->Jog blend test");
+            for (int i = 0; i < 6; ++i) {
+                inst.StepFixed(1.0f / 60.0f);
+            }
+            Check(!inst.IsInertializing(), "Steady Walk Cycle is not inertializing before speed ramp");
+            for (float spd : { 4.4f, 4.6f, 6.0f }) {
+                inst.SetFloat("ForwardSpeed", spd);
+                inst.StepFixed(1.0f / 60.0f);
+                Check(!inst.IsInertializing(),
+                      "Smooth Walk->Jog ramp along same axis must not trigger spurious inertialization");
+                Check(allSkinningFinite(inst), "Skinning matrices finite during Walk->Jog ramp");
+            }
+        }
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2651,6 +2864,7 @@ int main(int argc, char** argv) {
     std::shared_ptr<const CompiledControllerProgram> lyraProg;
     TestLyraHierarchicalShowcase(lyraProg);
     TestDistanceMatchingRuntimeAndLyra(lyraProg);
+    TestRapidWASDAndInertializationOvershoot(lyraProg);
     TestLyraPistolLinkedTurnStateTracking(lyraProg);
     TestAnimationResourceCacheControllersAndMontages();
     TestAnimBinSidecarLosslessAndCacheInvalidation();

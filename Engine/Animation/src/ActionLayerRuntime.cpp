@@ -575,15 +575,28 @@ namespace Kite {
                     const auto& d0 = regNew0.Pose.Transforms[b];
                     const auto& de = regNewEps.Pose.Transforms[b];
                     slot.ActionInertializer.TransX0[b] = s0.Translation - d0.Translation;
-                    slot.ActionInertializer.TransV0[b] = (s0.Translation - sp.Translation) * invOldDt - (de.Translation - d0.Translation) * invNewDt;
+                    slot.ActionInertializer.TransV0[b] = SanitizeInertialVelocityVec3(
+                        slot.ActionInertializer.TransX0[b],
+                        (s0.Translation - sp.Translation) * invOldDt - (de.Translation - d0.Translation) * invNewDt,
+                        action.FadeInSeconds, 4.0f);
                     slot.ActionInertializer.RotX0[b] = QuatLogDiff(s0.Rotation, d0.Rotation);
-                    slot.ActionInertializer.RotV0[b] = QuatLogDiff(s0.Rotation, sp.Rotation) * invOldDt - QuatLogDiff(de.Rotation, d0.Rotation) * invNewDt;
+                    slot.ActionInertializer.RotV0[b] = SanitizeInertialVelocityVec3(
+                        slot.ActionInertializer.RotX0[b],
+                        QuatLogDiff(s0.Rotation, sp.Rotation) * invOldDt - QuatLogDiff(de.Rotation, d0.Rotation) * invNewDt,
+                        action.FadeInSeconds, 6.0f);
                     slot.ActionInertializer.ScaleX0[b] = s0.Scale - d0.Scale;
-                    slot.ActionInertializer.ScaleV0[b] = (s0.Scale - sp.Scale) * invOldDt - (de.Scale - d0.Scale) * invNewDt;
+                    const glm::vec3 rawScaleV = (s0.Scale - sp.Scale) * invOldDt - (de.Scale - d0.Scale) * invNewDt;
+                    for (int a = 0; a < 3; ++a) {
+                        slot.ActionInertializer.ScaleV0[b][a] = SanitizeInertialVelocityScalar(
+                            slot.ActionInertializer.ScaleX0[b][a], rawScaleV[a], action.FadeInSeconds, 4.0f);
+                    }
                 }
                 for (uint32_t c = 0; c < curveCount; ++c) {
                     slot.ActionInertializer.CurveX0[c] = regOld0.Curves[c] - regNew0.Curves[c];
-                    slot.ActionInertializer.CurveV0[c] = (regOld0.Curves[c] - regOldPrev.Curves[c]) * invOldDt - (regNewEps.Curves[c] - regNew0.Curves[c]) * invNewDt;
+                    const float rawCurveV = (regOld0.Curves[c] - regOldPrev.Curves[c]) * invOldDt -
+                                            (regNewEps.Curves[c] - regNew0.Curves[c]) * invNewDt;
+                    slot.ActionInertializer.CurveV0[c] = SanitizeInertialVelocityScalar(
+                        slot.ActionInertializer.CurveX0[c], rawCurveV, action.FadeInSeconds, 10.0f);
                 }
                 slot.HasInterruptedPose = false;
                 slot.InterruptedFadeElapsed = 0.0f;
@@ -1223,15 +1236,27 @@ namespace Kite {
                     const auto& d0 = newPose.Transforms[b];
                     const auto& de = newEpsPose.Transforms[b];
                     in.TransX0[b] = s0.Translation - d0.Translation;
-                    in.TransV0[b] = (s0.Translation - sp.Translation) * invOldDt - (de.Translation - d0.Translation) * invNewDt;
+                    in.TransV0[b] = SanitizeInertialVelocityVec3(
+                        in.TransX0[b],
+                        (s0.Translation - sp.Translation) * invOldDt - (de.Translation - d0.Translation) * invNewDt,
+                        blendDur, 4.0f);
                     in.RotX0[b] = QuatLogDiff(s0.Rotation, d0.Rotation);
-                    in.RotV0[b] = QuatLogDiff(s0.Rotation, sp.Rotation) * invOldDt - QuatLogDiff(de.Rotation, d0.Rotation) * invNewDt;
+                    in.RotV0[b] = SanitizeInertialVelocityVec3(
+                        in.RotX0[b],
+                        QuatLogDiff(s0.Rotation, sp.Rotation) * invOldDt - QuatLogDiff(de.Rotation, d0.Rotation) * invNewDt,
+                        blendDur, 6.0f);
                     in.ScaleX0[b] = s0.Scale - d0.Scale;
-                    in.ScaleV0[b] = (s0.Scale - sp.Scale) * invOldDt - (de.Scale - d0.Scale) * invNewDt;
+                    const glm::vec3 rawScaleV = (s0.Scale - sp.Scale) * invOldDt - (de.Scale - d0.Scale) * invNewDt;
+                    for (int a = 0; a < 3; ++a) {
+                        in.ScaleV0[b][a] = SanitizeInertialVelocityScalar(
+                            in.ScaleX0[b][a], rawScaleV[a], blendDur, 4.0f);
+                    }
                 }
                 for (size_t c = 0; c < curveCount; ++c) {
                     in.CurveX0[c] = oldCurves[c] - newCurves[c];
-                    in.CurveV0[c] = (oldCurves[c] - slot.PrevCurves[c]) * invOldDt - (newEpsCurves[c] - newCurves[c]) * invNewDt;
+                    const float rawCurveV = (oldCurves[c] - slot.PrevCurves[c]) * invOldDt -
+                                            (newEpsCurves[c] - newCurves[c]) * invNewDt;
+                    in.CurveV0[c] = SanitizeInertialVelocityScalar(in.CurveX0[c], rawCurveV, blendDur, 10.0f);
                 }
             } else {
                 slot.ClipTime = static_cast<double>(sec.StartTime);

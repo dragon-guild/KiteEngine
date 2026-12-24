@@ -111,6 +111,40 @@ namespace Kite::Detail {
         outH1 = r3 * u * (1.0f + 3.0f * u) * duration;
     }
 
+    inline float SanitizeInertialVelocityScalar(float x0, float v0, float duration, float maxAbsVel) {
+        if (!std::isfinite(x0) || !std::isfinite(v0) || duration <= 1e-5f || std::abs(x0) <= 1e-6f) {
+            return 0.0f;
+        }
+        v0 = std::clamp(v0, -maxAbsVel, maxAbsVel);
+        if (x0 > 0.0f) {
+            return std::clamp(v0, -2.5f * x0 / duration, 0.0f);
+        }
+        return std::clamp(v0, 0.0f, -2.5f * x0 / duration);
+    }
+
+    inline glm::vec3 SanitizeInertialVelocityVec3(const glm::vec3& x0, const glm::vec3& v0,
+                                                   float duration, float maxPerpSpeed) {
+        if (!std::isfinite(x0.x) || !std::isfinite(x0.y) || !std::isfinite(x0.z) ||
+            !std::isfinite(v0.x) || !std::isfinite(v0.y) || !std::isfinite(v0.z) ||
+            duration <= 1e-5f) {
+            return glm::vec3(0.0f);
+        }
+        const float lenX = glm::length(x0);
+        if (lenX <= 1e-5f) {
+            return glm::vec3(0.0f);
+        }
+        const glm::vec3 dir = x0 / lenX;
+        const float vParRaw = glm::dot(v0, dir);
+        const float vPar = std::clamp(vParRaw, -2.5f * lenX / duration, 0.0f);
+        glm::vec3 vPerp = v0 - dir * vParRaw;
+        const float perpLen = glm::length(vPerp);
+        const float perpCap = std::min(maxPerpSpeed, 1.25f * lenX / duration);
+        if (perpLen > perpCap && perpLen > 1e-6f) {
+            vPerp *= (perpCap / perpLen);
+        }
+        return dir * vPar + vPerp;
+    }
+
     inline uint32_t AllocatePoseRegistersLinearScan(
         std::vector<CompiledPoseOp>& ops,
         uint32_t vRegCount,

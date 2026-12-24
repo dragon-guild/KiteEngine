@@ -101,17 +101,21 @@ namespace Kite {
             m_Inertializer.TransX0[b] = s0.Translation - d0.Translation;
             const glm::vec3 vSrcT = havePrev ? (s0.Translation - prevSrcPose.Transforms[b].Translation) * invSrcDt : glm::vec3(0.0f);
             const glm::vec3 vDstT = (de.Translation - d0.Translation) * invDstDt;
-            m_Inertializer.TransV0[b] = vSrcT - vDstT;
+            m_Inertializer.TransV0[b] = SanitizeInertialVelocityVec3(m_Inertializer.TransX0[b], vSrcT - vDstT, blendDuration, 4.0f);
 
             m_Inertializer.RotX0[b] = QuatLogDiff(s0.Rotation, d0.Rotation);
             const glm::vec3 vSrcR = havePrev ? QuatLogDiff(s0.Rotation, prevSrcPose.Transforms[b].Rotation) * invSrcDt : glm::vec3(0.0f);
             const glm::vec3 vDstR = QuatLogDiff(de.Rotation, d0.Rotation) * invDstDt;
-            m_Inertializer.RotV0[b] = vSrcR - vDstR;
+            m_Inertializer.RotV0[b] = SanitizeInertialVelocityVec3(m_Inertializer.RotX0[b], vSrcR - vDstR, blendDuration, 6.0f);
 
             m_Inertializer.ScaleX0[b] = s0.Scale - d0.Scale;
             const glm::vec3 vSrcS = havePrev ? (s0.Scale - prevSrcPose.Transforms[b].Scale) * invSrcDt : glm::vec3(0.0f);
             const glm::vec3 vDstS = (de.Scale - d0.Scale) * invDstDt;
-            m_Inertializer.ScaleV0[b] = vSrcS - vDstS;
+            const glm::vec3 rawScaleV = vSrcS - vDstS;
+            for (int a = 0; a < 3; ++a) {
+                m_Inertializer.ScaleV0[b][a] = SanitizeInertialVelocityScalar(
+                    m_Inertializer.ScaleX0[b][a], rawScaleV[a], blendDuration, 4.0f);
+            }
         }
         for (size_t c = 0; c < curveCount; ++c) {
             const float s0c = srcCurves ? srcCurves[c] : 0.0f;
@@ -120,7 +124,8 @@ namespace Kite {
             m_Inertializer.CurveX0[c] = s0c - d0c;
             const float vSrcC = (havePrev && prevSrcCurves) ? (s0c - prevSrcCurves[c]) * invSrcDt : 0.0f;
             const float vDstC = (dec - d0c) * invDstDt;
-            m_Inertializer.CurveV0[c] = vSrcC - vDstC;
+            m_Inertializer.CurveV0[c] = SanitizeInertialVelocityScalar(
+                m_Inertializer.CurveX0[c], vSrcC - vDstC, blendDuration, 10.0f);
         }
     }
 
@@ -164,17 +169,21 @@ namespace Kite {
             m_Inertializer.TransX0[b] = s0.Translation - d0.Translation;
             const glm::vec3 vSrcT = havePrev ? (s0.Translation - prevSrcPose.Transforms[b].Translation) * invSrcDt : glm::vec3(0.0f);
             const glm::vec3 vDstT = (de.Translation - d0.Translation) * invDstDt;
-            m_Inertializer.TransV0[b] = vSrcT - vDstT;
+            m_Inertializer.TransV0[b] = SanitizeInertialVelocityVec3(m_Inertializer.TransX0[b], vSrcT - vDstT, blendDuration, 4.0f);
 
             m_Inertializer.RotX0[b] = QuatLogDiff(s0.Rotation, d0.Rotation);
             const glm::vec3 vSrcR = havePrev ? QuatLogDiff(s0.Rotation, prevSrcPose.Transforms[b].Rotation) * invSrcDt : glm::vec3(0.0f);
             const glm::vec3 vDstR = QuatLogDiff(de.Rotation, d0.Rotation) * invDstDt;
-            m_Inertializer.RotV0[b] = vSrcR - vDstR;
+            m_Inertializer.RotV0[b] = SanitizeInertialVelocityVec3(m_Inertializer.RotX0[b], vSrcR - vDstR, blendDuration, 6.0f);
 
             m_Inertializer.ScaleX0[b] = s0.Scale - d0.Scale;
             const glm::vec3 vSrcS = havePrev ? (s0.Scale - prevSrcPose.Transforms[b].Scale) * invSrcDt : glm::vec3(0.0f);
             const glm::vec3 vDstS = (de.Scale - d0.Scale) * invDstDt;
-            m_Inertializer.ScaleV0[b] = vSrcS - vDstS;
+            const glm::vec3 rawScaleV = vSrcS - vDstS;
+            for (int a = 0; a < 3; ++a) {
+                m_Inertializer.ScaleV0[b][a] = SanitizeInertialVelocityScalar(
+                    m_Inertializer.ScaleX0[b][a], rawScaleV[a], blendDuration, 4.0f);
+            }
         }
         for (size_t c = 0; c < curveCount; ++c) {
             const float s0c = srcCurves ? srcCurves[c] : 0.0f;
@@ -183,7 +192,8 @@ namespace Kite {
             m_Inertializer.CurveX0[c] = s0c - d0c;
             const float vSrcC = (havePrev && prevSrcCurves) ? (s0c - prevSrcCurves[c]) * invSrcDt : 0.0f;
             const float vDstC = (dec - d0c) * invDstDt;
-            m_Inertializer.CurveV0[c] = vSrcC - vDstC;
+            m_Inertializer.CurveV0[c] = SanitizeInertialVelocityScalar(
+                m_Inertializer.CurveX0[c], vSrcC - vDstC, blendDuration, 10.0f);
         }
     }
 

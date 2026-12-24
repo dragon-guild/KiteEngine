@@ -52,6 +52,7 @@ public:
 
 private:
     enum class WeaponStance : uint8_t { Unarmed = 0, Pistol = 1, Rifle = 2 };
+    enum class CardinalDir : uint8_t { Forward = 0, Backward = 1, Left = 2, Right = 3 };
 
     void EnsureWeaponAssetsLoaded();
     Kite::Entity FindWeaponEntity(const char* tag) const;
@@ -169,8 +170,10 @@ private:
     float m_PivotCooldown = 0.0f;
     glm::vec3 m_DesiredFaceDir{ 0.0f, 0.0f, -1.0f };
     glm::vec3 m_LastValidWishDir{ 0.0f, 0.0f, -1.0f };
-    glm::vec3 m_AnimMoveDir{ 0.0f, 0.0f, -1.0f };
-    bool m_HasAnimMoveDir = false;
+    CardinalDir m_CardinalDir = CardinalDir::Forward;
+    float m_AnimSpeed = 3.0f;
+    glm::vec2 m_LatchedPivotBlend{ 0.0f, 3.0f };
+    bool m_PivotBlendLocked = false;
     float m_StopGraceTimer = 0.0f;
     float m_MoveSustainTimer = 0.0f;
     glm::vec2 m_StopBlendParam{ 0.0f, 3.0f };

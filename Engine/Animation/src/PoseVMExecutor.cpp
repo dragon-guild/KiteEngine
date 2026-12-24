@@ -1110,7 +1110,8 @@ namespace {
                 if (remainingDt <= 1e-6f) break;
 
                 // Automatically inertialize mid-state dominant clip switches in non-looping
-                // distance-matched BlendSpace states (Start/Pivot/Stop) so rapid WASD direction
+                // distance-matched BlendSpace states (Start/Pivot/Stop) and looping BlendSpace2D
+                // states (Cycle/CrouchCycle) on abrupt cardinal jumps so rapid WASD direction
                 // taps never hard-cut poses or foot/pelvis orientation in a single frame.
                 if (hops == 1 && !triggered && !m_IsTransitioning && m_HasPrevFloatSnapshot &&
                     m_CurrentStateIndex >= 0 &&
@@ -1118,14 +1119,43 @@ namespace {
                     m_PrevFloatValues.size() == m_FloatValues.size() &&
                     m_PrevSmoothedFloatValues.size() == m_SmoothedFloatValues.size()) {
                     const auto& dmState = m_Program->States[static_cast<size_t>(m_CurrentStateIndex)];
-                    if (!dmState.Loop && dmState.DistanceMatchingMode != DistanceMatchMode::None &&
+                    const bool isNonLoopDM =
+                        !dmState.Loop && dmState.DistanceMatchingMode != DistanceMatchMode::None &&
                         (dmState.NodeType == AnimationNodeType::BlendSpace1D ||
-                         dmState.NodeType == AnimationNodeType::BlendSpace2D)) {
+                         dmState.NodeType == AnimationNodeType::BlendSpace2D);
+                    const bool isLoopBlend2D =
+                        dmState.Loop && dmState.NodeType == AnimationNodeType::BlendSpace2D &&
+                        dmState.Blend2D != nullptr;
+                    if (isNonLoopDM || isLoopBlend2D) {
                         const int32_t newDomClip = GetStateDominantClipIndex(m_CurrentStateIndex, true);
                         m_FloatValues.swap(m_PrevFloatValues);
                         m_SmoothedFloatValues.swap(m_PrevSmoothedFloatValues);
                         const int32_t prevDomClip = GetStateDominantClipIndex(m_CurrentStateIndex, true);
-                        if (prevDomClip >= 0 && newDomClip >= 0 && prevDomClip != newDomClip) {
+                        bool shouldInertialize = (prevDomClip >= 0 && newDomClip >= 0 && prevDomClip != newDomClip);
+                        if (shouldInertialize && isLoopBlend2D) {
+                            auto getSwappedSmoothed = [&](int32_t idx) -> float {
+                                if (idx < 0) return 0.0f;
+                                const auto slot = m_Program->Parameters[static_cast<size_t>(idx)].TypedSlotIndex;
+                                return m_SmoothedFloatValues[slot];
+                            };
+                            std::array<BlendSampleWeight, BlendSpace2D::MaxActiveSamples> prevWeights{};
+                            const size_t pwCount = dmState.Blend2D->EvaluateWeights(
+                                glm::vec2(getSwappedSmoothed(dmState.BlendParamXIndex),
+                                          getSwappedSmoothed(dmState.BlendParamYIndex)),
+                                prevWeights.data(), prevWeights.size());
+                            float prevWeightOfNewDom = 0.0f;
+                            for (size_t i = 0; i < pwCount; ++i) {
+                                const uint32_t pIdx = prevWeights[i].PointIndex;
+                                if (pIdx < dmState.PointClipIndices.size() &&
+                                    dmState.PointClipIndices[pIdx] == newDomClip) {
+                                    prevWeightOfNewDom += prevWeights[i].Weight;
+                                }
+                            }
+                            if (prevWeightOfNewDom >= 0.35f) {
+                                shouldInertialize = false;
+                            }
+                        }
+                        if (shouldInertialize) {
                             constexpr float kEps = 1e-3f;
                             auto& regSrc0 = scratch.Registers[0];
                             auto& regSrcPrev = scratch.Registers[1];
@@ -1135,8 +1165,8 @@ namespace {
                             const float stSpd = std::max(0.0f, dmState.SpeedMultiplier);
                             const double stDur = std::max(1e-5f, GetStateEffectiveDuration(m_CurrentStateIndex, true));
                             const double dtClip = static_cast<double>(kEps) * static_cast<double>(stSpd);
-                            const double prevTime = std::max(0.0, m_CurrentTime - dtClip);
-                            const double prevPhase = std::max(0.0, prevTime / stDur);
+                            const double prevTime = dmState.Loop ? (m_CurrentTime - dtClip) : std::max(0.0, m_CurrentTime - dtClip);
+                            const double prevPhase = dmState.Loop ? (m_CurrentPhase - dtClip / stDur) : std::max(0.0, prevTime / stDur);
 
                             SampleStatePoseAndCurves(m_CurrentStateIndex, m_CurrentPhase, m_CurrentTime,
                                                      nullptr, scratch, &regSrc0.Pose, curves0);
@@ -1182,7 +1212,7 @@ namespace {
                             }
 
                             CaptureInertializationOnTransition(regSrc0.Pose, curves0, regSrcPrev.Pose, curvesPrev,
-                                                               kEps, m_CurrentStateIndex, 0.16f, scratch,
+                                                               kEps, m_CurrentStateIndex, isLoopBlend2D ? 0.18f : 0.16f, scratch,
                                                                m_CurrentPhase, m_CurrentTime);
                         } else {
                             m_FloatValues.swap(m_PrevFloatValues);

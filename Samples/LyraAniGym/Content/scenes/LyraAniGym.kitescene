@@ -141,6 +141,8 @@ Entities:
       MaxSlopeAngle: 0.872665
       StepOffset: 0.350000
       ConsumeRootMotion: false
+      GroundAcceleration: 16.000000
+      GroundDeceleration: 18.000000
     FootIKComponent:
       Enabled: true
       ConfigEnabled: true

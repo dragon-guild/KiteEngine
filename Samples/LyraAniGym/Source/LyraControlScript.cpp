@@ -62,6 +62,13 @@ void LyraControlScript::OnCreate() {
     m_PivotTimer = 0.0f;
     m_PivotCooldown = 0.0f;
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
+    m_LastValidWishDir = glm::vec3(0.0f, 0.0f, -1.0f);
+    m_CardinalDir = CardinalDir::Forward;
+    m_AnimSpeed = WalkSpeed;
+    m_LatchedPivotBlend = glm::vec2(0.0f, WalkSpeed);
+    m_PivotBlendLocked = false;
+    m_StopGraceTimer = 0.0f;
+    m_MoveSustainTimer = 0.0f;
     m_StopBlendParam = glm::vec2(0.0f, WalkSpeed);
     m_PrevPosition = glm::vec3(0.0f);
     m_HasPrevPosition = false;
@@ -1569,13 +1576,12 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     const bool rawMoveInput = (wishLen > 0.05f);
 
     // Condition rapid WASD tapping for animation without delaying raw physics input (pawn.MoveAxis):
-    // - Short 0.07s stop grace prevents Start <-> Stop oscillation across micro-gaps between key taps.
-    // - Higher Pivot speed & sustain thresholds prevent micro-taps from triggering full reversal lunges.
-    // - Unit-circle angular smoothing keeps Cycle/BlendSpace2D traveling around the walk/jog circle
-    //   instead of cutting straight through (0,0) Idle when reversing A <-> D or W <-> S.
+    // - Short 0.10s stop grace prevents Start <-> Stop oscillation across micro-gaps between key taps.
+    // - Tighter Pivot speed, sustain, and reversal thresholds prevent rapid WASD spam from lunging
+    //   into full reversal pivots while keeping deliberate reversals crisp.
     if (rawMoveInput) {
         m_LastValidWishDir = wishWorld / wishLen;
-        m_StopGraceTimer = 0.07f;
+        m_StopGraceTimer = 0.10f;
         m_MoveSustainTimer += dt;
     } else {
         m_StopGraceTimer = std::max(0.0f, m_StopGraceTimer - dt);
@@ -1588,39 +1594,20 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     m_PivotTimer = std::max(0.0f, m_PivotTimer - dt);
     m_PivotCooldown = std::max(0.0f, m_PivotCooldown - dt);
     bool pivotJustTriggered = false;
-    const float pivotSpeedThresh = activeCrouch ? 1.8f : 2.3f;
+    const float pivotSpeedThresh = activeCrouch ? 2.1f : 2.6f;
     if (rawMoveInput && ccc.IsGrounded && horizSpeed > pivotSpeedThresh &&
-        m_MoveSustainTimer >= 0.22f && m_PivotCooldown <= 0.0f) {
+        m_MoveSustainTimer >= 0.35f && m_PivotCooldown <= 0.0f) {
         const glm::vec3 wishDir = wishWorld / wishLen;
         const glm::vec3 velDir = horizVel / horizSpeed;
-        if (glm::dot(wishDir, velDir) < -0.5f) {
+        if (glm::dot(wishDir, velDir) < -0.7f) {
             m_PivotTimer = 0.16f;
-            m_PivotCooldown = 0.50f;
+            m_PivotCooldown = 0.65f;
             pivotJustTriggered = true;
+            m_PivotBlendLocked = false;
         }
     }
 
     const glm::vec3 desiredDir = rawMoveInput ? (wishWorld / wishLen) : m_LastValidWishDir;
-    if (isMoving) {
-        if (!m_HasAnimMoveDir || !m_WasMoving || pivotJustTriggered) {
-            m_AnimMoveDir = desiredDir;
-            m_HasAnimMoveDir = true;
-        } else {
-            const float maxStep = 10.5f * dt;
-            const float dotD = std::clamp(glm::dot(m_AnimMoveDir, desiredDir), -1.0f, 1.0f);
-            const float crossY = m_AnimMoveDir.z * desiredDir.x - m_AnimMoveDir.x * desiredDir.z;
-            const float angleRad = std::atan2(crossY, dotD);
-            const float step = std::clamp(angleRad, -maxStep, maxStep);
-            const float c = std::cos(step);
-            const float s = std::sin(step);
-            const glm::vec3 rotated(
-                m_AnimMoveDir.x * c + m_AnimMoveDir.z * s,
-                0.0f,
-                -m_AnimMoveDir.x * s + m_AnimMoveDir.z * c);
-            const float rLen = glm::length(rotated);
-            m_AnimMoveDir = (rLen > 1e-4f) ? (rotated / rLen) : desiredDir;
-        }
-    }
 
     // Detect camera yaw activity for idle breaks
     const bool cameraMoved = std::abs(pawn.ControlEulerDeg.y - m_LastCameraYawDeg) > 0.1f;
@@ -1751,19 +1738,15 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         } else if (StrafeMode) {
             targetFaceDir = camViewForward;
             if (isMoving) {
-                const glm::vec3 bankDir = m_AnimMoveDir;
-                const float wishFwd = glm::dot(bankDir, camViewForward);
-                const float wishRight = glm::dot(bankDir, camRight);
-                // Lyra cardinal locomotion clips have incompatible stride counts/phases and pelvis yaw
-                // for 50/50 2D blending (e.g. Walk_Bwd 3 cycles vs Walk_Left 2 cycles, Walk_Fwd vs Walk_Right).
-                // For all four diagonals (W+A, W+D, S+A, S+D), bank facing +/-45 deg into the travel axis
-                // so the legs drive pure Fwd or pure Bwd with zero beat-frequency cancellation.
-                if (std::abs(wishRight) > 0.15f) {
-                    if (wishFwd > 0.15f) {
-                        targetFaceDir = bankDir;   // W+A / W+D: bank +/-45 deg forward, play clean Fwd
-                    } else if (wishFwd < -0.15f) {
-                        targetFaceDir = -bankDir;  // S+A / S+D: back +/-45 deg toward travel, play clean Bwd
-                    }
+                const float wishFwd = glm::dot(desiredDir, camViewForward);
+                const float wishRight = glm::dot(desiredDir, camRight);
+                // Continuous C-infinity banking: 0 deg on pure W/A/S/D, +/-45 deg on diagonals (W+A/W+D/S+A/S+D),
+                // zero discontinuous jumps when switching between cardinal keys.
+                const float sin2Theta = std::clamp(2.0f * wishFwd * wishRight, -1.0f, 1.0f);
+                const float bankYaw = 0.78539816f * sin2Theta; // (pi/4) * sin(2*theta)
+                const glm::vec3 banked = camViewForward * std::cos(bankYaw) + camRight * std::sin(bankYaw);
+                if (glm::length(banked) > 1e-4f) {
+                    targetFaceDir = glm::normalize(banked);
                 }
             }
         } else if (isMoving) {
@@ -1831,16 +1814,68 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         const float targetSpeed = activeCrouch ? CrouchSpeed : (pawn.SprintHeld ? JogSpeed : WalkSpeed);
         const float minBlendRadius = activeCrouch ? CrouchSpeed : WalkSpeed;
         const float maxBlendRadius = activeCrouch ? CrouchSpeed : JogSpeed;
-        const glm::vec3 animVel = isMoving ? (m_AnimMoveDir * targetSpeed) : horizVel;
 
-        glm::vec2 blendParam(glm::dot(animVel, charRight), glm::dot(animVel, charForward));
-        const float len = glm::length(blendParam);
-        if (isMoving && len > 0.05f) {
-            const float desiredSpeed = std::clamp(len, minBlendRadius, maxBlendRadius);
-            const float l1Norm = std::abs(blendParam.x) + std::abs(blendParam.y);
-            if (l1Norm > 1e-5f) {
-                blendParam *= (desiredSpeed / l1Norm);
+        // Clean cardinal direction selection with hysteresis + speed magnitude smoothing
+        // so Lyra's 4 cardinal clips never mix incompatible stride counts at 50/50 triangles
+        // or linearly drag across (0,0) Idle during rapid WASD switches.
+        glm::vec2 blendParam = m_StopBlendParam;
+        if (isMoving) {
+            const float localRight = glm::dot(desiredDir, charRight);
+            const float localFwd = glm::dot(desiredDir, charForward);
+            constexpr float kHysteresis = 0.12f;
+
+            if (!m_WasMoving || pivotJustTriggered) {
+                if (std::abs(localFwd) >= std::abs(localRight)) {
+                    m_CardinalDir = (localFwd >= 0.0f) ? CardinalDir::Forward : CardinalDir::Backward;
+                } else {
+                    m_CardinalDir = (localRight >= 0.0f) ? CardinalDir::Right : CardinalDir::Left;
+                }
+            } else {
+                const bool isFwdBwd = (m_CardinalDir == CardinalDir::Forward || m_CardinalDir == CardinalDir::Backward);
+                if (isFwdBwd) {
+                    if (std::abs(localRight) > std::abs(localFwd) + kHysteresis) {
+                        m_CardinalDir = (localRight >= 0.0f) ? CardinalDir::Right : CardinalDir::Left;
+                    } else {
+                        m_CardinalDir = (localFwd >= 0.0f) ? CardinalDir::Forward : CardinalDir::Backward;
+                    }
+                } else {
+                    if (std::abs(localFwd) > std::abs(localRight) + kHysteresis) {
+                        m_CardinalDir = (localFwd >= 0.0f) ? CardinalDir::Forward : CardinalDir::Backward;
+                    } else {
+                        m_CardinalDir = (localRight >= 0.0f) ? CardinalDir::Right : CardinalDir::Left;
+                    }
+                }
             }
+
+            if (!m_WasMoving) {
+                m_AnimSpeed = targetSpeed;
+            } else {
+                const float spdAlpha = 1.0f - std::exp(-10.0f * dt);
+                m_AnimSpeed = std::clamp(m_AnimSpeed + (targetSpeed - m_AnimSpeed) * spdAlpha,
+                                         minBlendRadius, maxBlendRadius);
+            }
+
+            switch (m_CardinalDir) {
+                case CardinalDir::Forward:  blendParam = glm::vec2(0.0f,  m_AnimSpeed); break;
+                case CardinalDir::Backward: blendParam = glm::vec2(0.0f, -m_AnimSpeed); break;
+                case CardinalDir::Left:     blendParam = glm::vec2(-m_AnimSpeed, 0.0f); break;
+                case CardinalDir::Right:    blendParam = glm::vec2( m_AnimSpeed, 0.0f); break;
+            }
+        }
+
+        // Lock cardinal direction while inside Pivot / CrouchPivot so mid-pivot key taps
+        // do not swap to a completely different pivot clip with a different duration.
+        const bool inPivotState = (activeAnimState == "Pivot" || activeAnimState == "CrouchPivot");
+        if (pivotJustTriggered || (inPivotState && !m_PivotBlendLocked)) {
+            m_LatchedPivotBlend = blendParam;
+            m_PivotBlendLocked = true;
+        } else if (inPivotState && m_PivotBlendLocked) {
+            blendParam = m_LatchedPivotBlend;
+        } else {
+            m_PivotBlendLocked = false;
+        }
+
+        if (isMoving) {
             m_StopBlendParam = blendParam;
         } else {
             blendParam = m_StopBlendParam;

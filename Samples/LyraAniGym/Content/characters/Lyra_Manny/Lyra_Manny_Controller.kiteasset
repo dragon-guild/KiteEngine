@@ -19,7 +19,6 @@ AnimatorController {
         name: "ForwardSpeed"
         type: "Float"
         default: 0
-        dampingSeconds: 0.08
     }
 
     Parameter {
@@ -27,7 +26,6 @@ AnimatorController {
         name: "StrafeSpeed"
         type: "Float"
         default: 0
-        dampingSeconds: 0.08
     }
 
     Parameter {
@@ -959,7 +957,7 @@ AnimatorController {
         id: "tr-idle-to-start"
         fromState: "anim-lyra-state-idle"
         toState: "anim-lyra-state-start"
-        crossfadeSeconds: 0.10
+        crossfadeSeconds: 0.12
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1269,10 +1267,10 @@ AnimatorController {
         id: "tr-start-to-cycle"
         fromState: "anim-lyra-state-start"
         toState: "anim-lyra-state-cycle"
-        crossfadeSeconds: 0.16
+        crossfadeSeconds: 0.18
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.78
+        exitPhase: 0.48
         priority: 0
 
         ConditionGroup {
@@ -1287,7 +1285,7 @@ AnimatorController {
         id: "tr-start-to-stop"
         fromState: "anim-lyra-state-start"
         toState: "anim-lyra-state-stop"
-        crossfadeSeconds: 0.14
+        crossfadeSeconds: 0.16
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1305,7 +1303,7 @@ AnimatorController {
         id: "tr-start-to-pivot"
         fromState: "anim-lyra-state-start"
         toState: "anim-lyra-state-pivot"
-        crossfadeSeconds: 0.12
+        crossfadeSeconds: 0.14
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1323,7 +1321,7 @@ AnimatorController {
         id: "tr-cycle-to-stop"
         fromState: "anim-lyra-state-cycle"
         toState: "anim-lyra-state-stop"
-        crossfadeSeconds: 0.14
+        crossfadeSeconds: 0.16
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1341,7 +1339,7 @@ AnimatorController {
         id: "tr-cycle-to-pivot"
         fromState: "anim-lyra-state-cycle"
         toState: "anim-lyra-state-pivot"
-        crossfadeSeconds: 0.12
+        crossfadeSeconds: 0.14
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1359,10 +1357,10 @@ AnimatorController {
         id: "tr-pivot-to-cycle"
         fromState: "anim-lyra-state-pivot"
         toState: "anim-lyra-state-cycle"
-        crossfadeSeconds: 0.16
+        crossfadeSeconds: 0.18
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.55
+        exitPhase: 0.42
         priority: 0
 
         ConditionGroup {
@@ -1377,7 +1375,7 @@ AnimatorController {
         id: "tr-pivot-to-stop"
         fromState: "anim-lyra-state-pivot"
         toState: "anim-lyra-state-stop"
-        crossfadeSeconds: 0.14
+        crossfadeSeconds: 0.16
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1413,7 +1411,7 @@ AnimatorController {
         id: "tr-stop-to-start"
         fromState: "anim-lyra-state-stop"
         toState: "anim-lyra-state-start"
-        crossfadeSeconds: 0.12
+        crossfadeSeconds: 0.16
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1566,7 +1564,7 @@ AnimatorController {
         id: "tr-crouch-idle-to-start"
         fromState: "anim-lyra-state-crouch-idle"
         toState: "anim-lyra-state-crouch-start"
-        crossfadeSeconds: 0.10
+        crossfadeSeconds: 0.12
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1584,10 +1582,10 @@ AnimatorController {
         id: "tr-crouch-start-to-cycle"
         fromState: "anim-lyra-state-crouch-start"
         toState: "anim-lyra-state-crouch-cycle"
-        crossfadeSeconds: 0.16
+        crossfadeSeconds: 0.18
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.78
+        exitPhase: 0.50
         priority: 0
 
         ConditionGroup {
@@ -1602,7 +1600,7 @@ AnimatorController {
         id: "tr-crouch-start-to-stop"
         fromState: "anim-lyra-state-crouch-start"
         toState: "anim-lyra-state-crouch-stop"
-        crossfadeSeconds: 0.14
+        crossfadeSeconds: 0.16
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1620,7 +1618,7 @@ AnimatorController {
         id: "tr-crouch-start-to-pivot"
         fromState: "anim-lyra-state-crouch-start"
         toState: "anim-lyra-state-crouch-pivot"
-        crossfadeSeconds: 0.12
+        crossfadeSeconds: 0.14
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1642,7 +1640,7 @@ AnimatorController {
         id: "tr-crouch-cycle-to-stop"
         fromState: "anim-lyra-state-crouch-cycle"
         toState: "anim-lyra-state-crouch-stop"
-        crossfadeSeconds: 0.14
+        crossfadeSeconds: 0.16
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1660,7 +1658,7 @@ AnimatorController {
         id: "tr-crouch-cycle-to-pivot"
         fromState: "anim-lyra-state-crouch-cycle"
         toState: "anim-lyra-state-crouch-pivot"
-        crossfadeSeconds: 0.12
+        crossfadeSeconds: 0.14
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1682,10 +1680,10 @@ AnimatorController {
         id: "tr-crouch-pivot-to-cycle"
         fromState: "anim-lyra-state-crouch-pivot"
         toState: "anim-lyra-state-crouch-cycle"
-        crossfadeSeconds: 0.14
+        crossfadeSeconds: 0.18
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.78
+        exitPhase: 0.50
         priority: 0
 
         ConditionGroup {
@@ -1700,7 +1698,7 @@ AnimatorController {
         id: "tr-crouch-pivot-to-stop"
         fromState: "anim-lyra-state-crouch-pivot"
         toState: "anim-lyra-state-crouch-stop"
-        crossfadeSeconds: 0.14
+        crossfadeSeconds: 0.16
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
@@ -1736,7 +1734,7 @@ AnimatorController {
         id: "tr-crouch-stop-to-start"
         fromState: "anim-lyra-state-crouch-stop"
         toState: "anim-lyra-state-crouch-start"
-        crossfadeSeconds: 0.12
+        crossfadeSeconds: 0.16
         blendMode: "Inertialize"
         hasExitTime: false
         exitPhase: 1
