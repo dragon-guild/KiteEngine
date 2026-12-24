@@ -19,6 +19,7 @@
 #include <Kite/JobSystem.hpp>
 #include <algorithm>
 #include <atomic>
+#include <functional>
 #include <limits>
 #include <cmath>
 #include <thread>
@@ -185,6 +186,49 @@ std::shared_ptr<AnimationStateMachine> AnimationAssetCodec::CompileStateMachineF
                         }
                     }
                 }
+            } else if ((node.NodeType == "SelectByChooser" || node.NodeType == "ChooserTable") && !node.TargetRef.empty()) {
+                std::unordered_set<std::string> visitedChoosers;
+                std::function<void(const std::string&, const std::string&, uint32_t)> preloadChooser =
+                    [&](const std::string& chooserRef, const std::string& relOwner, uint32_t depth) {
+                        if (chooserRef.empty() || depth > kMaxChooserRecursionDepth) return;
+                        const std::string resolvedChooser = ResolveAnimationReference(chooserRef, relOwner);
+                        if (resolvedChooser.empty() || !FileSystem::Exists(resolvedChooser)) return;
+                        if (!visitedChoosers.insert(resolvedChooser).second) return;
+
+                        auto table = LoadChooserTableResource(chooserRef, relOwner, diagnostic);
+                        if (table) {
+                            extras.ChooserTables[chooserRef] = table;
+                        }
+
+                        ChooserTableDefinition cDef;
+                        if (!AnimationAssetCodec::LoadChooserTable(resolvedChooser, cDef, nullptr)) {
+                            return;
+                        }
+                        auto preloadResult = [&](ChooserResultKind rk, const std::string& ref) {
+                            if (ref.empty()) return;
+                            if (rk == ChooserResultKind::PoseSearchDatabase) {
+                                auto db = LoadPoseSearchDatabaseResource(ref, rig, resolvedChooser, diagnostic);
+                                if (!db) {
+                                    db = LoadPoseSearchDatabaseResource(ref, rig, ownerPath, diagnostic);
+                                }
+                                if (db) {
+                                    extras.PoseSearchDatabases[ref] = db;
+                                    for (const auto& cRef : db->GetClipRefs()) {
+                                        resolveClip(cRef);
+                                    }
+                                }
+                            } else if (rk == ChooserResultKind::AnimationClip) {
+                                resolveClip(ref);
+                            } else if (rk == ChooserResultKind::ChooserTable) {
+                                preloadChooser(ref, resolvedChooser, depth + 1u);
+                            }
+                        };
+                        for (const auto& row : cDef.Rows) {
+                            preloadResult(row.ResultKind, row.ResultAssetRef);
+                        }
+                        preloadResult(cDef.FallbackResultKind, cDef.FallbackAssetRef);
+                    };
+                preloadChooser(node.TargetRef, ownerPath, 0u);
             }
         }
         for (const auto& layer : definition.Layers) {

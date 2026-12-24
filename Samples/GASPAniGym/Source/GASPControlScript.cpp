@@ -65,11 +65,15 @@ void GASPControlScript::RegisterFields(Kite::ScriptFieldRegistry& reg) {
     reg.AddField("InvertMouseX", &GASPControlScript::InvertMouseX, "Invert horizontal mouse look");
     reg.AddField("InvertMouseY", &GASPControlScript::InvertMouseY, "Invert vertical mouse look");
     reg.AddField("MeshForwardYawOffsetDeg", &GASPControlScript::MeshForwardYawOffsetDeg, -180.0f, 180.0f, "Extra yaw offset for skeletal rest pose forward axis");
+    reg.AddField("EnableRootMotionSteering", &GASPControlScript::EnableRootMotionSteering, "Enable bounded root motion steering (toggle: F2)");
+    reg.AddField("RootMotionMaxSteerDegPerSec", &GASPControlScript::RootMotionMaxSteerDegPerSec, 30.0f, 540.0f, "Max root motion steering yaw rate (deg/s)");
+    reg.AddField("RootMotionSteerWeight", &GASPControlScript::RootMotionSteerWeight, 0.0f, 1.0f, "Blend weight toward wish direction during root motion steering");
 }
 
 void GASPControlScript::OnCreate() {
     m_IsCrouching = false;
     m_FootIKUserEnabled = true;
+    m_MotionMatchConfigured = false;
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
     m_PoseBonesResolved = false;
     m_PelvisBoneIdx = -1;
@@ -90,6 +94,10 @@ void GASPControlScript::OnCreate() {
         ccc.RunSpeed = SprintSpeed;
         ccc.TurnSmoothing = TurnSpeed;
         ccc.OrientRotationToMovement = false;
+        ccc.ConsumeRootMotion = EnableRootMotionSteering;
+        ccc.EnableRootMotionSteering = EnableRootMotionSteering;
+        ccc.RootMotionMaxSteerDegPerSec = RootMotionMaxSteerDegPerSec;
+        ccc.RootMotionSteerWeight = RootMotionSteerWeight;
     }
     if (!HasComponent<Kite::PawnControlInputComponent>()) {
         auto& pawn = GetEntity().AddComponent<Kite::PawnControlInputComponent>();
@@ -99,13 +107,16 @@ void GASPControlScript::OnCreate() {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         anim.Playing = true;
         anim.PlaybackSpeed = 1.0f;
+        anim.ApplyRootMotion = EnableRootMotionSteering;
         anim.SetBool("IsGrounded", true);
         anim.SetBool("IsCrouching", false);
         anim.SetFloat("VerticalVelocity", 0.0f);
         anim.SetFloat("Speed", 0.0f);
+        anim.SetInt("Gait", 0);
+        anim.SetBool("IsTraversing", false);
     }
 
-    KITE_INFO("GASPControlScript ready: WASD Run, Alt Walk, Shift Sprint, C/Ctrl Crouch, Space Jump, Tab Orient/Strafe, Click/RMB/Q/E Camera, F1 FootIK, I MotionMatch Telemetry");
+    KITE_INFO("GASPControlScript ready: WASD Run, Alt Walk, Shift Sprint, C/Ctrl Crouch, Space Jump, Tab Orient/Strafe, Click/RMB/Q/E Camera, F1 FootIK, F2 RootMotionSteer, I MotionMatch Telemetry");
 }
 
 void GASPControlScript::ResolvePoseBonesIfNeeded() {
@@ -187,38 +198,69 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
     const glm::vec2 baseFwdXZ = NormalizeXZ(glm::vec2(curFaceDir.x, curFaceDir.z), glm::vec2(0.0f, -1.0f));
     const glm::vec2 desiredFwdXZ = NormalizeXZ(glm::vec2(desiredFaceDir.x, desiredFaceDir.z), baseFwdXZ);
 
-    // Predict future trajectory at exact PoseSearchDatabase horizons: 0.3s, 0.6s, 1.0s
-    constexpr std::array<float, 3> kHorizons = { 0.3f, 0.6f, 1.0f };
+    // Predict future trajectory at exact PoseSearchDatabase horizons: 0.2s, 0.4s, 0.8s (M64 Past+Future schema)
+    // and populate legacy 0.3s, 0.6s, 1.0s slots for fallback compatibility.
+    constexpr std::array<float, 3> kFutureHorizons = { 0.2f, 0.4f, 0.8f };
+    constexpr std::array<float, 3> kLegacyHorizons = { 0.3f, 0.6f, 1.0f };
     constexpr float kSubDt = 0.05f;
     const bool accelerating = glm::length(desiredHorizVel) > 0.1f;
     const float accelRate = std::max(0.5f, groundAccel);
     const float decelRate = std::max(0.5f, groundDecel);
 
-    glm::vec2 simPosXZ(0.0f);
-    glm::vec2 simVelXZ(curHorizVel.x, curHorizVel.z);
-    const glm::vec2 targetVelXZ(desiredHorizVel.x, desiredHorizVel.z);
-    glm::vec2 simFwdXZ = baseFwdXZ;
+    auto simulateTrajectory = [&](const std::array<float, 3>& horizons,
+                                  std::array<glm::vec2, 3>& outPos,
+                                  std::array<glm::vec2, 3>& outFac) {
+        glm::vec2 simPosXZ(0.0f);
+        glm::vec2 simVelXZ(curHorizVel.x, curHorizVel.z);
+        const glm::vec2 targetVelXZ(desiredHorizVel.x, desiredHorizVel.z);
+        glm::vec2 simFwdXZ = baseFwdXZ;
 
-    float simT = 0.0f;
-    for (size_t h = 0; h < kHorizons.size(); ++h) {
-        while (simT + 1e-4f < kHorizons[h]) {
-            const float step = std::min(kSubDt, kHorizons[h] - simT);
-            const glm::vec2 velDiff = targetVelXZ - simVelXZ;
-            const float diffLen = glm::length(velDiff);
-            const float maxDelta = (accelerating ? accelRate : decelRate) * step;
-            if (diffLen <= maxDelta || diffLen < 1e-5f) {
-                simVelXZ = targetVelXZ;
-            } else {
-                simVelXZ += (velDiff / diffLen) * maxDelta;
+        float simT = 0.0f;
+        for (size_t h = 0; h < horizons.size(); ++h) {
+            while (simT + 1e-4f < horizons[h]) {
+                const float step = std::min(kSubDt, horizons[h] - simT);
+                const glm::vec2 velDiff = targetVelXZ - simVelXZ;
+                const float diffLen = glm::length(velDiff);
+                const float maxDelta = (accelerating ? accelRate : decelRate) * step;
+                if (diffLen <= maxDelta || diffLen < 1e-5f) {
+                    simVelXZ = targetVelXZ;
+                } else {
+                    simVelXZ += (velDiff / diffLen) * maxDelta;
+                }
+                const float fAlpha = 1.0f - std::exp(-TurnSpeed * step);
+                simPosXZ += simVelXZ * step;
+                simFwdXZ = NormalizeXZ(glm::mix(simFwdXZ, desiredFwdXZ, fAlpha), simFwdXZ);
+                simT += step;
             }
-            const float fAlpha = 1.0f - std::exp(-TurnSpeed * step);
-            simPosXZ += simVelXZ * step;
-            simFwdXZ = NormalizeXZ(glm::mix(simFwdXZ, desiredFwdXZ, fAlpha), simFwdXZ);
-            simT += step;
+            outPos[h] = RotateXZIntoCharFrame(simPosXZ, baseFwdXZ);
+            outFac[h] = NormalizeXZ(RotateXZIntoCharFrame(simFwdXZ, baseFwdXZ), glm::vec2(0.0f, 1.0f));
         }
-        query.TrajectoryPosXZ[h] = RotateXZIntoCharFrame(simPosXZ, baseFwdXZ);
-        query.TrajectoryFacingXZ[h] = NormalizeXZ(RotateXZIntoCharFrame(simFwdXZ, baseFwdXZ), glm::vec2(0.0f, 1.0f));
+    };
+
+    // Populate Past trajectory + bone pose/vel channels from PoseHistory when available.
+    bool populatedFromHistory = false;
+    if (HasComponent<Kite::AnimatorComponent>()) {
+        const auto& anim = GetComponent<Kite::AnimatorComponent>();
+        if (anim.AnimatorInstance && anim.AnimatorInstance->GetStateMachine()) {
+            const auto& inst = anim.AnimatorInstance->GetStateMachine()->GetInstanceState();
+            if (const auto& activeDb = inst.GetActivePoseSearchDatabase()) {
+                populatedFromHistory = inst.BuildMotionMatchQueryFromHistory(
+                    activeDb->GetSchema(), query);
+            }
+        }
     }
+
+    std::array<glm::vec2, 3> futurePos{};
+    std::array<glm::vec2, 3> futureFac{};
+    simulateTrajectory(kFutureHorizons, futurePos, futureFac);
+    query.FutureTrajectoryCount = 3u;
+    for (size_t h = 0; h < 3u; ++h) {
+        query.FutureTrajectoryOffsets[h] = kFutureHorizons[h];
+        query.FutureTrajectoryPosXZ[h] = futurePos[h];
+        query.FutureTrajectoryFacingXZ[h] = futureFac[h];
+    }
+
+    simulateTrajectory(kLegacyHorizons, query.TrajectoryPosXZ, query.TrajectoryFacingXZ);
 
     // Combine character-local pelvis/foot velocities with world horizontal velocity expressed in char frame
     // so planted feet have ~0 m/s velocity matching PoseSearchDatabase::BuildFromClips.
@@ -229,7 +271,7 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
     query.LeftFootVel = m_LeftFootVel + worldHorizVelLocal;
     query.RightFootVel = m_RightFootVel + worldHorizVelLocal;
     query.PelvisVel = glm::vec3(worldVelLocalXZ.x, m_PelvisVel.y, worldVelLocalXZ.y);
-    query.UsePoseFeatures = m_HasPoseHistory;
+    query.UsePoseFeatures = populatedFromHistory || m_HasPoseHistory;
 
     SetMotionMatchQuery(query);
 }
@@ -268,11 +310,49 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             m_FootIKUserEnabled = !m_FootIKUserEnabled;
             KITE_INFO("GASPControlScript: FootIK = {}", m_FootIKUserEnabled ? "ON" : "OFF");
         }
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::F2)) {
+            EnableRootMotionSteering = !EnableRootMotionSteering;
+            ccc.ConsumeRootMotion = EnableRootMotionSteering;
+            ccc.EnableRootMotionSteering = EnableRootMotionSteering;
+            ccc.RootMotionMaxSteerDegPerSec = RootMotionMaxSteerDegPerSec;
+            ccc.RootMotionSteerWeight = RootMotionSteerWeight;
+            if (HasComponent<Kite::AnimatorComponent>()) {
+                GetComponent<Kite::AnimatorComponent>().ApplyRootMotion = EnableRootMotionSteering;
+            }
+            KITE_INFO("GASPControlScript: RootMotionSteering = {}", EnableRootMotionSteering ? "ON" : "OFF");
+        }
         if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::I)) {
             const auto res = GetLastMotionMatchResult();
-            KITE_INFO("GASP MotionMatch: clipIdx={} time={:.3f}s cost={:.3f} nodes={} candidates={}",
-                      GetMotionMatchActiveClipIndex(), GetMotionMatchActiveTime(),
-                      res.Cost, res.NodesVisited, res.CandidatesEvaluated);
+            std::string activeDbName = "<state-default>";
+            uint32_t layerCount = 0u;
+            Kite::PoseSearchCostBreakdown bd{};
+            if (HasComponent<Kite::AnimatorComponent>()) {
+                const auto& anim = GetComponent<Kite::AnimatorComponent>();
+                if (anim.AnimatorInstance && anim.AnimatorInstance->GetStateMachine()) {
+                    const auto& inst = anim.AnimatorInstance->GetStateMachine()->GetInstanceState();
+                    if (const auto& db = inst.GetActivePoseSearchDatabase()) {
+                        activeDbName = db->GetName();
+                    }
+                    layerCount = inst.GetMotionMatchBlendStack().GetActiveLayerCount();
+                    bd = inst.GetLastMotionMatchCostBreakdown();
+                }
+            }
+            KITE_INFO("GASP MM2.0: db={} clipIdx={} time={:.3f}s cost={:.3f} layers={} (past={:.2f} fut={:.2f} pose={:.2f} vel={:.2f} cont={:.2f} win={:.2f}) nodes={} cands={}",
+                      activeDbName, GetMotionMatchActiveClipIndex(), GetMotionMatchActiveTime(),
+                      res.Cost, layerCount, bd.PastTrajectoryCost, bd.FutureTrajectoryCost,
+                      bd.PoseCost, bd.VelocityCost, bd.ContinuingBias, bd.WindowBias,
+                      res.NodesVisited, res.CandidatesEvaluated);
+        }
+    }
+
+    if (!m_MotionMatchConfigured && HasComponent<Kite::AnimatorComponent>()) {
+        auto& anim = GetComponent<Kite::AnimatorComponent>();
+        if (anim.AnimatorInstance && anim.AnimatorInstance->GetStateMachine()) {
+            auto& inst = anim.AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
+            inst.ConfigureMotionMatchBlendStack(6u, Kite::BlendStackCurveMode::Quintic);
+            inst.SetMotionMatchInterruptMode(
+                Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
+            m_MotionMatchConfigured = true;
         }
     }
 
@@ -370,11 +450,15 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
                                     ccc.Settings.GroundAcceleration, ccc.Settings.GroundDeceleration);
 
     if (HasComponent<Kite::AnimatorComponent>()) {
+        const int32_t gait = (wishLen <= 0.05f && horizSpeed < 0.25f)
+            ? 0
+            : (walkHeld ? 1 : (sprintHeld ? 3 : 2));
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         anim.SetBool("IsGrounded", ccc.IsGrounded);
         anim.SetBool("IsCrouching", m_IsCrouching);
         anim.SetFloat("VerticalVelocity", ccc.Velocity.y);
         anim.SetFloat("Speed", horizSpeed);
+        anim.SetInt("Gait", gait);
     }
 }
 

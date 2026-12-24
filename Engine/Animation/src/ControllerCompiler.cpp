@@ -565,6 +565,12 @@ namespace {
                     if (extras) {
                         if (auto dbIt = extras->PoseSearchDatabases.find(refs[i]); dbIt != extras->PoseSearchDatabases.end()) {
                             cNode.BoundDatabases[i] = dbIt->second;
+                            if (dbIt->second) {
+                                for (const auto& dbClipRef : dbIt->second->GetClipRefs()) {
+                                    int32_t dbClipIdx = -1;
+                                    addClipFn(dbClipRef, dbClipIdx, ("Chooser '" + cNode.Name + "' PoseDB clip").c_str());
+                                }
+                            }
                         }
                     }
                     int32_t cIdx = -1;
@@ -573,6 +579,16 @@ namespace {
                             (outProgram.Clips[ci].Clip && outProgram.Clips[ci].Clip->GetName() == refs[i])) {
                             cIdx = static_cast<int32_t>(ci);
                             break;
+                        }
+                    }
+                    if (cIdx < 0 && !cNode.BoundDatabases[i] && !refs[i].empty()) {
+                        const bool isKnownChooser = (extras && extras->ChooserTables.contains(refs[i]));
+                        if (!isKnownChooser) {
+                            const std::string prevDiag = diagnostic ? *diagnostic : std::string();
+                            if (!addClipFn(refs[i], cIdx, ("Chooser '" + cNode.Name + "' clip").c_str())) {
+                                cIdx = -1;
+                                if (diagnostic) *diagnostic = prevDiag;
+                            }
                         }
                     }
                     cNode.BoundClipIndices[i] = cIdx;

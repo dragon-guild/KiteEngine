@@ -3,6 +3,8 @@ PoseSearchDatabase {
     id: "psdb-gasp-crouch"
     name: "PSDB_GASP_Crouch"
     skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    schemaRef: "characters/UEFN_Mannequin/PSS_GASP_Locomotion.kiteasset"
+    mirrorDataTableRef: "characters/UEFN_Mannequin/MDT_UEFN_Mannequin.kiteasset"
     compatibilitySignature: "0a0fa353d677ffcc"
     sampleRate: 30.0
     pelvisBone: "pelvis"
@@ -11,8 +13,8 @@ PoseSearchDatabase {
     trajectoryWeight: 2.0
     poseWeight: 1.0
     velocityWeight: 0.8
-    continuingPoseBias: -2.0
-    inertializeDuration: 0.25
+    continuingPoseBias: -0.35
+    inertializeDuration: 0.22
 
     Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Crouch_Idle_Loop.kiteasset" }
     Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Loop_B.kiteasset" }

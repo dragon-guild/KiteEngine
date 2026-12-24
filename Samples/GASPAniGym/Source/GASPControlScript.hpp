@@ -32,6 +32,9 @@ public:
     bool InvertMouseX = false;
     bool InvertMouseY = false;
     float MeshForwardYawOffsetDeg = 0.0f;
+    bool EnableRootMotionSteering = false;
+    float RootMotionMaxSteerDegPerSec = 210.0f;
+    float RootMotionSteerWeight = 0.85f;
 
     static void RegisterFields(Kite::ScriptFieldRegistry& reg);
 
@@ -51,6 +54,7 @@ private:
 
     bool m_IsCrouching = false;
     bool m_FootIKUserEnabled = true;
+    bool m_MotionMatchConfigured = false;
     glm::vec3 m_DesiredFaceDir{ 0.0f, 0.0f, -1.0f };
 
     // Cached bone indices for Motion Matching pose/velocity features

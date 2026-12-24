@@ -3659,6 +3659,23 @@ add_test(
 )
 set_tests_properties(KiteM64SteeringAndToolingTests PROPERTIES LABELS "m64;animation;motionmatch;cooker;linter;cpu" TIMEOUT 120)
 
+add_executable(KiteM64GASPShowcaseTests
+    src/Test_M64GASPShowcase.cpp
+)
+target_link_libraries(KiteM64GASPShowcaseTests PRIVATE Kite::Engine)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM64GASPShowcaseTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM64GASPShowcaseTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM64GASPShowcaseTests
+    COMMAND KiteM64GASPShowcaseTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM64GASPShowcaseTests PROPERTIES LABELS "m64;animation;motionmatch;gasp;cpu" TIMEOUT 120)
+
 add_executable(KiteM55ComposablePoseVMTests
     src/Test_M55ComposablePoseVM.cpp
 )

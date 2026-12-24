@@ -1,0 +1,47 @@
+# KiteFileIdentity: 1 7200000000003000102
+MirrorDataTable {
+    version: 1
+    id: "mdt-uefn-mannequin"
+    name: "MDT_UEFN_Mannequin"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    compatibilitySignature: "0a0fa353d677ffcc"
+    axis: "X"
+
+    Pair { left: "clavicle_l" right: "clavicle_r" }
+    Pair { left: "upperarm_l" right: "upperarm_r" }
+    Pair { left: "lowerarm_l" right: "lowerarm_r" }
+    Pair { left: "hand_l" right: "hand_r" }
+    Pair { left: "index_metacarpal_l" right: "index_metacarpal_r" }
+    Pair { left: "index_01_l" right: "index_01_r" }
+    Pair { left: "index_02_l" right: "index_02_r" }
+    Pair { left: "index_03_l" right: "index_03_r" }
+    Pair { left: "middle_metacarpal_l" right: "middle_metacarpal_r" }
+    Pair { left: "middle_01_l" right: "middle_01_r" }
+    Pair { left: "middle_02_l" right: "middle_02_r" }
+    Pair { left: "middle_03_l" right: "middle_03_r" }
+    Pair { left: "pinky_metacarpal_l" right: "pinky_metacarpal_r" }
+    Pair { left: "pinky_01_l" right: "pinky_01_r" }
+    Pair { left: "pinky_02_l" right: "pinky_02_r" }
+    Pair { left: "pinky_03_l" right: "pinky_03_r" }
+    Pair { left: "ring_metacarpal_l" right: "ring_metacarpal_r" }
+    Pair { left: "ring_01_l" right: "ring_01_r" }
+    Pair { left: "ring_02_l" right: "ring_02_r" }
+    Pair { left: "ring_03_l" right: "ring_03_r" }
+    Pair { left: "thumb_01_l" right: "thumb_01_r" }
+    Pair { left: "thumb_02_l" right: "thumb_02_r" }
+    Pair { left: "thumb_03_l" right: "thumb_03_r" }
+    Pair { left: "weapon_l" right: "weapon_r" }
+    Pair { left: "lowerarm_twist_01_l" right: "lowerarm_twist_01_r" }
+    Pair { left: "lowerarm_twist_02_l" right: "lowerarm_twist_02_r" }
+    Pair { left: "upperarm_twist_01_l" right: "upperarm_twist_01_r" }
+    Pair { left: "upperarm_twist_02_l" right: "upperarm_twist_02_r" }
+    Pair { left: "thigh_l" right: "thigh_r" }
+    Pair { left: "calf_l" right: "calf_r" }
+    Pair { left: "calf_twist_01_l" right: "calf_twist_01_r" }
+    Pair { left: "calf_twist_02_l" right: "calf_twist_02_r" }
+    Pair { left: "foot_l" right: "foot_r" }
+    Pair { left: "ball_l" right: "ball_r" }
+    Pair { left: "thigh_twist_01_l" right: "thigh_twist_01_r" }
+    Pair { left: "ik_foot_l" right: "ik_foot_r" }
+    Pair { left: "ik_hand_l" right: "ik_hand_r" }
+}

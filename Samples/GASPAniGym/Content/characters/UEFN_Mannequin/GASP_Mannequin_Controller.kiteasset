@@ -35,6 +35,20 @@ AnimatorController {
         default: 0
     }
 
+    Parameter {
+        id: "param-gasp-gait"
+        name: "Gait"
+        type: "Int"
+        default: 0
+    }
+
+    Parameter {
+        id: "param-gasp-traversing"
+        name: "IsTraversing"
+        type: "Bool"
+        default: false
+    }
+
     State {
         id: "st-gasp-stand"
         name: "StandLocomotion"
@@ -328,28 +342,72 @@ AnimatorController {
     }
 
     PoseGraphNode {
+        id: "pg-gasp-chooser"
+        name: "LocomotionChooser"
+        nodeType: "SelectByChooser"
+        targetRef: "characters/UEFN_Mannequin/CHT_GASP_Locomotion.kiteasset"
+        graphPosition: [300, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-gasp-history"
+        name: "PoseHistory"
+        nodeType: "RecordPoseHistory"
+        blendTimeSeconds: 1.5
+        graphPosition: [520, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-gasp-warp"
+        name: "LocomotionWarping"
+        nodeType: "ApplyLocomotionWarping"
+        graphPosition: [740, 180]
+    }
+
+    PoseGraphNode {
         id: "pg-gasp-footik"
         name: "FootIK"
         nodeType: "ApplyFootIK"
-        graphPosition: [340, 180]
+        graphPosition: [960, 180]
     }
 
     PoseGraphNode {
         id: "pg-gasp-out"
         name: "OutputPose"
         nodeType: "OutputPose"
-        graphPosition: [600, 180]
+        graphPosition: [1180, 180]
     }
 
     PoseGraphLink {
         id: "lk-gasp-1"
         fromNodeId: "pg-gasp-sm"
-        toNodeId: "pg-gasp-footik"
+        toNodeId: "pg-gasp-chooser"
         inputPin: "Input"
     }
 
     PoseGraphLink {
         id: "lk-gasp-2"
+        fromNodeId: "pg-gasp-chooser"
+        toNodeId: "pg-gasp-history"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-3"
+        fromNodeId: "pg-gasp-history"
+        toNodeId: "pg-gasp-warp"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-4"
+        fromNodeId: "pg-gasp-warp"
+        toNodeId: "pg-gasp-footik"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-5"
         fromNodeId: "pg-gasp-footik"
         toNodeId: "pg-gasp-out"
         inputPin: "Input"

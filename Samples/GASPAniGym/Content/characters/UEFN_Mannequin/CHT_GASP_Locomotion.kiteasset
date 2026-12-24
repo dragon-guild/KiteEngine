@@ -1,0 +1,72 @@
+# KiteFileIdentity: 1 7200000000003000107
+ChooserTable {
+    version: 1
+    id: "cht-gasp-locomotion"
+    name: "CHT_GASP_Locomotion"
+    fallbackResultKind: "PoseSearchDatabase"
+    fallbackAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run.kiteasset"
+
+    Column {
+        name: "IsCrouching"
+        kind: "Bool"
+    }
+    Column {
+        name: "Speed"
+        kind: "FloatRange"
+    }
+    Column {
+        name: "Gait"
+        kind: "Int"
+    }
+
+    Row {
+        name: "Crouch"
+        priority: 40
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Crouch.kiteasset"
+        resultTags: "locomotion,crouch"
+        Cell { op: "Equal" boolValue: true }
+        Cell { op: "Any" }
+        Cell { op: "Any" }
+    }
+    Row {
+        name: "Sprint"
+        priority: 30
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Sprint.kiteasset"
+        resultTags: "locomotion,sprint"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 3 }
+    }
+    Row {
+        name: "Walk"
+        priority: 25
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Walk.kiteasset"
+        resultTags: "locomotion,walk"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 1 }
+    }
+    Row {
+        name: "Run"
+        priority: 20
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run.kiteasset"
+        resultTags: "locomotion,run"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 2 }
+    }
+    Row {
+        name: "Idle"
+        priority: 10
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Idle.kiteasset"
+        resultTags: "locomotion,idle"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "InRange" min: 0.0 max: 0.25 }
+        Cell { op: "Any" }
+    }
+}
