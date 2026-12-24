@@ -51,7 +51,8 @@
     "EngineBundle": "Engine/EngineBundle",
     "Foliage": "Plugins/Foliage",
     "Water": "Plugins/Water",
-    "AI": "Plugins/AI"
+    "AI": "Plugins/AI",
+    "Weather": "Plugins/Weather"
   },
   "layers": {
     "Level0_Foundation": [
@@ -87,7 +88,8 @@
       "Vehicle",
       "Foliage",
       "Water",
-      "AI"
+      "AI",
+      "Weather"
     ],
     "Level5_Applications": [
       "EditorUI",
@@ -307,6 +309,11 @@
       "KiteSDK::Runtime",
       "KiteSDK::Editor",
       "AIRuntime"
+    ],
+    "Weather": [
+      "KiteSDK::Runtime",
+      "KiteSDK::Editor",
+      "WeatherRuntime"
     ]
   },
   "forbidden_include_rules": [
@@ -344,7 +351,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Foundation Core must not have upward dependencies on platform, rendering, physics, scene, UI or applications."
     },
@@ -434,7 +442,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Navigation subsystem must remain pure CPU at Level 1 depending only on Core and Recast/Detour."
     },
@@ -545,7 +554,8 @@
         "ScriptTooling",
         "Cooker",
         "KiteCooker",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Standalone player Runtime must never depend on Dear ImGui Editor tooling UI or Editor composition."
     },
@@ -582,7 +592,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Generic scene data may depend only on Core; concrete system integration belongs in Scene bridges."
     },
@@ -619,7 +630,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Plugin infrastructure does not import optional modules, scene or product implementation."
     },
@@ -654,7 +666,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Plugin infrastructure does not import optional modules, scene or product implementation."
     },
@@ -692,7 +705,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Shared plugin gateways expose opaque SDK services and contain no private Engine/vendor/application implementation."
     },
@@ -717,7 +731,8 @@
         "Water",
         "Vehicle",
         "KiteCooker",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Editor accesses optional domain state only through SDK-scoped native registrations."
     },
@@ -739,7 +754,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Physics debug consumes vendor primitives and graphics services without scene/domain/product ownership."
     },
@@ -791,7 +807,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Subsystem implementation must not import its higher-level consumers."
     },
@@ -814,7 +831,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Subsystem implementation must not import its higher-level consumers."
     },
@@ -840,7 +858,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Subsystem implementation must not import its higher-level consumers."
     },
@@ -914,7 +933,8 @@
         "SceneRendering",
         "MaterialGraphCompiler",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Subsystem implementation must not import its higher-level consumers."
     },
@@ -933,7 +953,8 @@
         "Scene",
         "SceneRendering",
         "PhysicsDebug",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "Cooker library is headless Editor/CI tooling and must never depend on UI, Editor, Runtime, Scripts, or optional domain plugins."
     },
@@ -956,7 +977,8 @@
         "PhysicsDebug",
         "Scene",
         "SceneRendering",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "KiteCooker CLI executable must remain pure CPU/CLI without UI, Editor, Runtime, GPU, or Physics dependencies."
     },
@@ -989,7 +1011,8 @@
         "Cooker",
         "KiteCooker",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "MaterialGraphCompiler must remain pure-CPU/DXC lowering/reflection without Scene, SceneRendering, Physics, or host applications."
     },
@@ -1010,7 +1033,8 @@
         "Cooker",
         "KiteCooker",
         "EngineBundle",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "SceneRendering sits below UI and application hosts and never imports domain plugins or Cooker."
     },
@@ -1045,7 +1069,8 @@
         "Vehicle",
         "Cooker",
         "KiteCooker",
-        "AI"
+        "AI",
+        "Weather"
       ],
       "description": "EngineBundle facade must not depend upward on Level-5 applications or tooling."
     },
@@ -1084,6 +1109,18 @@
         "SceneRendering"
       ],
       "description": "AI plugin must not depend on Editor UI or host applications."
+    },
+    {
+      "from": "Weather",
+      "forbidden_to": [
+        "EditorUI",
+        "Editor",
+        "Runtime",
+        "Cooker",
+        "KiteCooker",
+        "SceneRendering"
+      ],
+      "description": "Weather plugin must not depend on Editor UI or host applications."
     }
   ],
   "baseline_allowances": [],
@@ -1432,6 +1469,20 @@
       "nanosvg/"
     ],
     "AI": [
+      "imgui.h",
+      "Jolt/",
+      "entt/",
+      "GLFW/",
+      "NRI",
+      "NRD",
+      "Recast",
+      "Detour",
+      "recastnavigation/",
+      "nanosvg.h",
+      "nanosvgrast.h",
+      "nanosvg/"
+    ],
+    "Weather": [
       "imgui.h",
       "Jolt/",
       "entt/",

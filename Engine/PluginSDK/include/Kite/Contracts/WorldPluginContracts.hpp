@@ -27,10 +27,12 @@ inline constexpr const char* kSplineJunctionInterfaceV1 = "kite.spline.junction/
 inline constexpr const char* kSplineNetworkInterfaceV1 = "kite.spline.network/v1";
 inline constexpr const char* kWaterSurfaceInterfaceV1 = "kite.water.surface/v1";
 inline constexpr const char* kTerrainBasinCarveInterfaceV1 = "kite.terrain.basin_carve/v1";
+inline constexpr const char* kWeatherStateInterfaceV1 = "kite.weather.state/v1";
 inline constexpr const char* kTerrainModifiedEventTopic = "world.terrain.modified";
 inline constexpr const char* kTerrainDeformEventTopic = "world.terrain.deform";
 inline constexpr const char* kSplineModifiedEventTopic = "world.spline.modified";
 inline constexpr const char* kWaterModifiedEventTopic = "world.water.modified";
+inline constexpr const char* kWeatherStateChangedTopic = "world.weather.changed";
 inline constexpr const char* kSplineFollowerEventTopic = "world.spline.follower.event";
 inline constexpr const char* kFoliageExclusionCorridorTopic = "world.terrain.foliage_exclusion";
 
@@ -351,5 +353,57 @@ struct SplineNetworkInterfaceV1 {
 };
 static_assert(std::is_standard_layout_v<SplineNetworkInterfaceV1> &&
               std::is_trivially_copyable_v<SplineNetworkInterfaceV1>);
+
+// Dynamic Weather & Time-of-Day Contract (M62)
+struct WeatherStateSampleV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    float TimeOfDayHours;
+    float RainIntensity;
+    float SnowIntensity;
+    float WindSpeed;
+    float WindDirection[3];
+    float Wetness;
+    float PuddleAmount;
+    float SnowCoverage;
+    float LightningFlash;
+    float ShelterFactor;
+    std::uint32_t ActivePreset;
+    std::uint8_t Valid;
+    std::uint8_t IsSheltered;
+    std::uint8_t Reserved[2];
+};
+static_assert(std::is_standard_layout_v<WeatherStateSampleV1> &&
+              std::is_trivially_copyable_v<WeatherStateSampleV1>);
+
+struct WeatherStateChangedEventV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    std::uint64_t SceneId;
+    std::uint32_t ActivePreset;
+    std::uint32_t TargetPreset;
+    float TimeOfDayHours;
+    float RainIntensity;
+    float SnowIntensity;
+    float WindSpeed;
+    float LightningFlash;
+    std::uint8_t IsLightningStrike;
+    std::uint8_t Reserved[3];
+};
+static_assert(std::is_standard_layout_v<WeatherStateChangedEventV1> &&
+              std::is_trivially_copyable_v<WeatherStateChangedEventV1>);
+
+struct WeatherStateInterfaceV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    void* User;
+    bool (*QueryGlobalState)(void* user, std::uint64_t sceneId, WeatherStateSampleV1* outSample);
+    bool (*QueryStateAtPosition)(void* user, std::uint64_t sceneId, const float* worldPos3,
+                                 WeatherStateSampleV1* outSample);
+    bool (*IsPositionSheltered)(void* user, std::uint64_t sceneId, const float* worldPos3,
+                                float* outShelterFactor);
+};
+static_assert(std::is_standard_layout_v<WeatherStateInterfaceV1> &&
+              std::is_trivially_copyable_v<WeatherStateInterfaceV1>);
 
 } // namespace Kite::SDK::Contracts

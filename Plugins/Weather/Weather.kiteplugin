@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "kite.weather",
+  "name": "Weather",
+  "version": "1.0.0",
+  "description": "SDK-native Dynamic Weather & Time-of-Day plugin: astronomical Sun/Moon 24h cycle, 8 weather presets, deterministic forecast blending, biome & indoor shelter volumes, LightningEmitter (343 m/s thunder), PluginBus state sync, and Activity Rail Weather StudioPanel.",
+  "engineApiVersion": 1,
+  "platforms": ["windows-x64"],
+  "dependencies": [],
+  "modules": [
+    {"name": "WeatherRuntime", "kind": "runtime", "sourceRoot": "Runtime"},
+    {"name": "WeatherEditor", "kind": "editor", "sourceRoot": "Editor", "dependencies": ["WeatherRuntime"]}
+  ]
+}

@@ -1,0 +1,36 @@
+# Copyright 2026 Nguyen Phong (phong-nn) <nguyenphong0210pt@gmail.com>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+if(COMMAND kite_add_plugin_module)
+    kite_add_plugin_module(WeatherRuntime runtime
+        Runtime/src/WeatherPluginRuntime.cpp
+        Runtime/src/WeatherSimulation.cpp
+        Runtime/src/WeatherVolumes.cpp
+        Runtime/src/WeatherLightning.cpp
+        Runtime/src/WeatherRuntimeExports.cpp
+    )
+    if(TARGET WeatherRuntime)
+        target_include_directories(WeatherRuntime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/include")
+    endif()
+    kite_add_plugin_module(WeatherEditor editor
+        Editor/src/WeatherPluginEditor.cpp
+        Editor/src/WeatherStudioPanel.cpp
+        Editor/src/WeatherDebugOverlay.cpp
+    )
+    if(TARGET WeatherEditor)
+        target_include_directories(WeatherEditor PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/include")
+        target_link_libraries(WeatherEditor PRIVATE WeatherRuntime)
+    endif()
+    return()
+endif()

@@ -48,6 +48,9 @@ struct WaterRuntimeHostContext {
     const Kite::SDK::SimulationScaleService* SimScale = nullptr;
     std::uint64_t OwnerId = 0ull;
     std::uint64_t TerrainDeformSubId = 0ull;
+    std::uint64_t WeatherStateSubId = 0ull;
+    float WeatherWindSpeedOverride = -1.0f;
+    float WeatherRainIntensity = 0.0f;
     double AccumulatedTimeSeconds = 0.0;
 };
 

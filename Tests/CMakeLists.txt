@@ -5941,3 +5941,69 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM62WeatherCoreTests PROPERTIES LABELS "m62;weather;cpu" TIMEOUT 120)
+
+# M62 SDK-Native Weather Plugin Test DLLs & Tests
+add_library(KiteTestWeatherRuntimeDll SHARED
+    ${CMAKE_SOURCE_DIR}/Plugins/Weather/Runtime/src/WeatherPluginRuntime.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Weather/Runtime/src/WeatherSimulation.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Weather/Runtime/src/WeatherVolumes.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Weather/Runtime/src/WeatherLightning.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Weather/Runtime/src/WeatherRuntimeExports.cpp
+)
+target_include_directories(KiteTestWeatherRuntimeDll PRIVATE
+    "${CMAKE_SOURCE_DIR}/Plugins/Weather/Runtime/include"
+)
+target_link_libraries(KiteTestWeatherRuntimeDll PRIVATE
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteTestWeatherRuntimeDll PRIVATE
+    KITE_PLUGIN_ID="kite.weather"
+    KITE_PLUGIN_MODULE_NAME="WeatherRuntime"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+)
+if(MSVC)
+    target_compile_options(KiteTestWeatherRuntimeDll PRIVATE /FS)
+endif()
+
+add_executable(KiteM62WeatherPluginTests
+    src/Test_M62WeatherPlugin.cpp
+)
+add_dependencies(KiteM62WeatherPluginTests
+    KiteTestWeatherRuntimeDll
+    KiteRuntimeHost
+)
+target_include_directories(KiteM62WeatherPluginTests PRIVATE
+    ${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include
+    ${CMAKE_SOURCE_DIR}/Engine/PluginServices/include
+    ${CMAKE_SOURCE_DIR}/Plugins/Weather/Runtime/include
+)
+target_link_libraries(KiteM62WeatherPluginTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM62WeatherPluginTests PRIVATE
+    KITE_TEST_WEATHER_RUNTIME_DLL_PATH="$<TARGET_FILE:KiteTestWeatherRuntimeDll>"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM62WeatherPluginTests)
+endif()
+add_custom_command(TARGET KiteM62WeatherPluginTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:KiteTestWeatherRuntimeDll>"
+        "$<TARGET_FILE_DIR:KiteM62WeatherPluginTests>"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM62WeatherPluginTests>"
+)
+if(MSVC)
+    target_compile_options(KiteM62WeatherPluginTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM62WeatherPluginTests
+    COMMAND KiteM62WeatherPluginTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM62WeatherPluginTests PROPERTIES LABELS "plugins;weather;m62;cpu" TIMEOUT 120)

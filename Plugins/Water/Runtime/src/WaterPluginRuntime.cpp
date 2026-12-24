@@ -369,6 +369,18 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
                 ctx.Bus->User, ctx.OwnerId,
                 Kite::SDK::Contracts::kTerrainDeformEventTopic,
                 &OnTerrainDeformEvent, nullptr, &ctx.TerrainDeformSubId);
+            (void)ctx.Bus->SubscribePluginEvent(
+                ctx.Bus->User, ctx.OwnerId,
+                Kite::SDK::Contracts::kWeatherStateChangedTopic,
+                [](void*, std::uint64_t, const char*, const void* payload, std::uint32_t bytes) {
+                    if (!payload || bytes < sizeof(Kite::SDK::Contracts::WeatherStateChangedEventV1)) return;
+                    const auto* ev = static_cast<const Kite::SDK::Contracts::WeatherStateChangedEventV1*>(payload);
+                    if (ev->StructSize < sizeof(*ev)) return;
+                    auto& c = KiteWater::GetWaterHostContext();
+                    c.WeatherWindSpeedOverride = ev->WindSpeed;
+                    c.WeatherRainIntensity = ev->RainIntensity;
+                },
+                nullptr, &ctx.WeatherStateSubId);
         }
 
         return RegisterWaterComponentType<KiteWater::NativeOceanWater>("kite.water/Ocean", false, &UpdateWaterSurfaceBatch) &&
@@ -386,6 +398,10 @@ KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
     if (ctx.Bus && ctx.Bus->UnsubscribePluginEvent && ctx.TerrainDeformSubId != 0ull && ctx.OwnerId != 0ull) {
         (void)ctx.Bus->UnsubscribePluginEvent(ctx.Bus->User, ctx.OwnerId, ctx.TerrainDeformSubId);
         ctx.TerrainDeformSubId = 0ull;
+    }
+    if (ctx.Bus && ctx.Bus->UnsubscribePluginEvent && ctx.WeatherStateSubId != 0ull && ctx.OwnerId != 0ull) {
+        (void)ctx.Bus->UnsubscribePluginEvent(ctx.Bus->User, ctx.OwnerId, ctx.WeatherStateSubId);
+        ctx.WeatherStateSubId = 0ull;
     }
     if (ctx.Bus && ctx.Bus->UnregisterPluginInterface && ctx.OwnerId != 0ull) {
         (void)ctx.Bus->UnregisterPluginInterface(
