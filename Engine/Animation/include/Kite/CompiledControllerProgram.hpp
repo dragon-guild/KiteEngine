@@ -119,6 +119,7 @@ namespace Kite {
     struct CompiledParameter {
         AnimationId Id;
         std::string Name;
+        uint64_t NameHash = 0u;
         AnimatorParameterType Type = AnimatorParameterType::Float;
         ParameterDefault Default = 0.0f;
         float DampingSeconds = 0.0f;

@@ -1,0 +1,11 @@
+# KiteFileIdentity: 1 10400860314837877755
+AnimationClip {
+    id: "anim-15224637746065189273"
+    name: "Weap_Rifle_Reload"
+    version: 1
+    skeletonRef: "characters/SK_Rifle/SK_Rifle_Skeleton.kiteasset"
+    signature: "db5b03717dcdc878"
+    channelDataRef: "Weap_Rifle_Reload.animbin"
+    duration: 2.20000005
+    frameRate: 30
+}

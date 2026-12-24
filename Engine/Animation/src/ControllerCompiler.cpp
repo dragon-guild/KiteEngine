@@ -1136,6 +1136,7 @@ namespace {
             CompiledParameter cp;
             cp.Id = param.Id;
             cp.Name = param.Name;
+            cp.NameHash = ChooserHashString(cp.Name);
             cp.Type = param.Type;
             cp.Default = param.Default;
             cp.DampingSeconds = param.DampingSeconds;

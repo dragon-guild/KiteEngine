@@ -499,4 +499,93 @@ All commands should be wrapped with `python scripts/run_with_watchdog.py --inact
 | Inspect clip metadata & bone keys | `KiteCooker.exe anim-inspect <Clip.kiteasset> --bones root,pelvis --keys --format json` |
 | Selective bone edit | `KiteCooker.exe anim-unpack <Clip.kiteasset> --bones root --out .tmp.kiteasset` → edit → `anim-pack --patch .tmp.kiteasset <Clip.kiteasset>` |
 | Inspect `.skelgeom` stats | `KiteCooker.exe skel-inspect <Mesh.kiteasset> --format json` |
-| Validate all animation refs & signatures | `KiteCooker.exe lint --project <proj>` (`A001`–`A004`) |
+| Validate all animation refs & signatures | `KiteCooker.exe lint --project <proj>` (`A001`–`A004`, `A015`–`A018`) |
+
+---
+
+## 9. Motion Matching 2.0, Chooser Tables, PoseHistory & BlendStack (M64)
+
+### 9.1 `PoseSearchSchema` (`.kiteasset`, `KTDC PSSC`)
+
+Defines configurable Past + Future trajectory horizons, bone pos/vel/heading channels, and normalization mode (`BoundedZScore` or `PhysicalUnits`, up to 64 feature dimensions):
+
+```text
+PoseSearchSchema {
+    version: 1
+    id: "pssc-gasp-locomotion"
+    name: "PSS_GASP_Locomotion"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    compatibilitySignature: "0a0fa353d677ffcc"
+    normalizationMode: "BoundedZScore"
+    Channel { kind: "TrajectoryPosition" timeOffset: -0.4 weight: 1.4 minStdDev: 0.25 }
+    Channel { kind: "TrajectoryPosition" timeOffset:  0.2 weight: 2.0 minStdDev: 0.25 }
+    Channel { kind: "TrajectoryFacing"   timeOffset:  0.8 weight: 1.5 minStdDev: 0.35 }
+    Channel { kind: "BonePosition"       bone: "foot_l"   weight: 1.0 minStdDev: 0.08 }
+    Channel { kind: "BoneVelocity"       bone: "pelvis"   weight: 0.8 minStdDev: 0.50 }
+}
+```
+
+### 9.2 `MirrorDataTable` & `PoseSearchDatabase` v2 (`KTDC POSE` v2)
+
+`MirrorDataTable` maps symmetric L↔R bone pairs so clips can be mirrored at query/runtime without duplicating FBX files:
+
+```text
+MirrorDataTable {
+    version: 1
+    id: "mdt-uefn-mannequin"
+    name: "MDT_UEFN_Mannequin"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    axis: "X"
+    Pair { left: "thigh_l" right: "thigh_r" }
+    Pair { left: "foot_l"  right: "foot_r" }
+}
+```
+
+Reference both `schemaRef` and `mirrorDataTableRef` inside `PoseSearchDatabase` and annotate per-clip metadata (`costBias`, `mirrorPolicy: "OriginalOnly"|"MirroredOnly"|"Both"`, `loopOverride: "Auto"|"ForceLoop"|"ForceNonLoop"`, `tags`). On `AnimationClip`, add text-first `PoseSearchWindow` blocks (`kind: "BlockTransition"|"ModifyCost"|"BranchIn"`, `startTime`, `endTime`, `costBias`).
+
+### 9.3 `ChooserTable` (`KTDC CHSR`) & `SelectByChooser`
+
+Multi-column rule table supporting `Bool`, `Int`, `FloatRange`, `GameplayTag`, and `ObjectValid` predicates evaluated with zero steady-state heap allocations in descending `priority` order:
+
+```text
+ChooserTable {
+    version: 1
+    id: "cht-gasp-locomotion"
+    name: "CHT_GASP_Locomotion"
+    fallbackResultKind: "PoseSearchDatabase"
+    fallbackAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run.kiteasset"
+    Column { name: "IsCrouching" kind: "Bool" }
+    Column { name: "Speed"       kind: "FloatRange" }
+    Column { name: "Gait"        kind: "Int" }
+    Row {
+        name: "Sprint"
+        priority: 30
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Sprint.kiteasset"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 3 }
+    }
+}
+```
+
+- **In PoseGraph:** add `SelectByChooser` (`targetRef: "<chooserPath>"`) and `RecordPoseHistory` (`blendTimeSeconds: 1.5`). `AnimationControllerCompiler` automatically preloads all transitive `ChooserTable`, `PoseSearchDatabase`, and `AnimationClip` dependencies (cycle-safe up to depth 8).
+- **From C++ scripts (`ScriptableEntity`, ABI v5):** call `EvaluateChooser(path, ctx, outResult, &resolvedRef)` (used in `Samples/GASPAniGym/Source/GASPControlScript.cpp` for Traversal parkour selection).
+
+### 9.4 `BlendStack`, `PoseHistory`, `InterruptMode` & Root Motion Steering
+
+- `inst.ConfigureMotionMatchBlendStack(maxLayers, BlendStackCurveMode::Quintic)` runs `4–8` concurrent crossfading clip layers with automatic `PoseInertializer` fallback on stack overflow.
+- `inst.SetMotionMatchInterruptMode(...)` supports `ForceInterrupt`, `InterruptOnDatabaseChange`, `InterruptOnCostThreshold`, and `NeverInterruptDuringBlockWindow`.
+- `inst.GetLastMotionMatchCostBreakdown()` returns per-term query costs (`PastTrajectoryCost`, `FutureTrajectoryCost`, `PoseCost`, `VelocityCost`, `ContinuingBias`, `WindowBias`, `ActiveLayerCount`, `DatabaseChanged`, `BlockedByWindow`).
+- `inst.SetActorWorldTransform(pos, fwdXZ)` + `inst.BuildMotionMatchQueryFromHistory(schema, query)` fills Past trajectory and bone velocity features from the zero-alloc `1.5s` `PoseHistoryBuffer`.
+- Opt-in **Root Motion Steering** on `CharacterControllerComponent`: `EnableRootMotionSteering`, `RootMotionMaxSteerDegPerSec`, `RootMotionSteerWeight`.
+
+### 9.5 `GASPAniGym` Reference Showcase & Headless CLI Tooling
+
+- **Locomotion 2.0:** `CHT_GASP_Locomotion` switching split DBs (`PSDB_GASP_Idle`, `Walk`, `Run`, `Sprint`, `Crouch`) with shared `PSS_GASP_Locomotion` & `MDT_UEFN_Mannequin`.
+- **Traversal / Parkour:** 3D obstacle raycast scanner (`PhysicsScene::CastRay`) -> `CHT_GASP_Traversal` (`Hurdle`, `Vault`, `Mantle`, `Climb`) -> `MotionWarpTargetComponent` + `FullBodyTraversal` montage slot.
+- **ALS Upper-Body Weapon Overlay:** `AvatarMask` `UpperBody` + `PistolOverlay`/`RifleOverlay` (`Override` layers) + `UpperBodySlot` + `ApplyHandIK`, smoothly fading overlay weight to `0.0` during traversal.
+- **CLI inspection & lint rules (`A015`–`A018`):**
+  - `KiteCooker.exe mm-inspect <PSDB|Schema|Mirror.kiteasset> --format json`
+  - `KiteCooker.exe chooser-inspect <Chooser.kiteasset> --eval "IsCrouching=false,Speed=4.6,Gait=2" --format json`
+  - `KiteCooker.exe lint --project Samples\GASPAniGym\GASPAniGym.kiteproj` (`A015` Schema, `A016` Database, `A017` ChooserTable cycle/type checks, `A018` MirrorDataTable).

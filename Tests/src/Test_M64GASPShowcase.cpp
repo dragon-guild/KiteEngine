@@ -25,11 +25,16 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <filesystem>
+#include <mutex>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace Kite;
@@ -396,13 +401,311 @@ namespace {
         return g_Failures == 0;
     }
 
+    bool RunParallelCrowd(std::vector<AnimatorInstanceState>& actors,
+                          int frames,
+                          size_t workerCount,
+                          double& outTotalMs,
+                          double& outAvgMs) {
+        const size_t actorCount = actors.size();
+        constexpr uint32_t kChunkSize = 8u;
+        std::atomic<uint32_t> nextActor{ 0u };
+        std::mutex mtx;
+        std::condition_variable cvStart;
+        std::condition_variable cvDone;
+        int curFrame = -1;
+        bool stopWorkers = false;
+        size_t activeDone = 0u;
+        std::vector<std::thread> workers;
+        workers.reserve(workerCount);
+        for (size_t w = 0; w < workerCount; ++w) {
+            workers.emplace_back([&]() {
+                int lastSeen = -1;
+                constexpr float dt = 1.0f / 60.0f;
+                for (;;) {
+                    int f = -1;
+                    {
+                        std::unique_lock<std::mutex> lk(mtx);
+                        cvStart.wait(lk, [&]() { return stopWorkers || curFrame != lastSeen; });
+                        if (stopWorkers) return;
+                        f = curFrame;
+                        lastSeen = f;
+                    }
+                    for (;;) {
+                        const uint32_t beg = nextActor.fetch_add(kChunkSize, std::memory_order_relaxed);
+                        if (beg >= static_cast<uint32_t>(actorCount)) break;
+                        const uint32_t end = std::min<uint32_t>(static_cast<uint32_t>(actorCount), beg + kChunkSize);
+                        for (uint32_t i = beg; i < end; ++i) {
+                            const float ang = 0.02f * static_cast<float>(f) + 0.1f * static_cast<float>(i);
+                            actors[i].SetActorWorldTransform({ std::cos(ang), 0.0f, std::sin(ang) },
+                                                             { std::cos(ang), std::sin(ang) });
+                            actors[i].StepFixed(dt);
+                        }
+                    }
+                    {
+                        std::lock_guard<std::mutex> lk(mtx);
+                        if (++activeDone == workerCount) cvDone.notify_one();
+                    }
+                }
+            });
+        }
+
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int f = 0; f < frames; ++f) {
+            {
+                std::lock_guard<std::mutex> lk(mtx);
+                nextActor.store(0u, std::memory_order_relaxed);
+                activeDone = 0u;
+                curFrame = f;
+            }
+            cvStart.notify_all();
+            {
+                std::unique_lock<std::mutex> lk(mtx);
+                cvDone.wait(lk, [&]() { return activeDone == workerCount; });
+            }
+        }
+        const auto t1 = std::chrono::steady_clock::now();
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            stopWorkers = true;
+        }
+        cvStart.notify_all();
+        for (auto& th : workers) th.join();
+
+        outTotalMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        outAvgMs = outTotalMs / static_cast<double>(std::max(1, frames));
+        return true;
+    }
+
+    std::shared_ptr<const CompiledControllerProgram> BuildCanonicalM64CrowdProgram() {
+        SkeletonDefinition rigDef;
+        rigDef.SchemaVersion = 1u;
+        rigDef.Id = "rig-m64-crowd-16";
+        rigDef.Name = "M64CrowdRig16";
+        auto addBone = [&](const char* name, int parent, glm::vec3 t) {
+            Bone b;
+            b.Name = name;
+            b.ParentID = parent;
+            b.LocalTransform = glm::translate(glm::mat4(1.0f), t);
+            b.InverseBindMatrix = glm::inverse(b.LocalTransform);
+            rigDef.Bones.push_back(std::move(b));
+        };
+        addBone("root", -1, { 0.0f, 0.0f, 0.0f });
+        addBone("pelvis", 0, { 0.0f, 0.95f, 0.0f });
+        addBone("spine_01", 1, { 0.0f, 0.25f, 0.0f });
+        addBone("spine_02", 2, { 0.0f, 0.25f, 0.0f });
+        addBone("head", 3, { 0.0f, 0.25f, 0.0f });
+        addBone("upperarm_l", 3, { -0.20f, 0.15f, 0.0f });
+        addBone("lowerarm_l", 5, { -0.28f, 0.0f, 0.0f });
+        addBone("hand_l", 6, { -0.25f, 0.0f, 0.0f });
+        addBone("upperarm_r", 3, { 0.20f, 0.15f, 0.0f });
+        addBone("lowerarm_r", 8, { 0.28f, 0.0f, 0.0f });
+        addBone("hand_r", 9, { 0.25f, 0.0f, 0.0f });
+        addBone("thigh_l", 1, { -0.10f, -0.05f, 0.0f });
+        addBone("calf_l", 11, { 0.0f, -0.45f, 0.0f });
+        addBone("foot_l", 12, { 0.0f, -0.45f, 0.0f });
+        addBone("thigh_r", 1, { 0.10f, -0.05f, 0.0f });
+        addBone("foot_r", 14, { 0.0f, -0.90f, 0.0f });
+        std::string rigErr;
+        auto rig = BuildAnimationSkeleton(rigDef, &rigErr);
+        if (!rig) {
+            std::fprintf(stderr, "[FAIL] BuildAnimationSkeleton: %s\n", rigErr.c_str());
+            return nullptr;
+        }
+
+        auto makeClip = [&](const std::string& name, float speedZ) {
+            auto clip = std::make_shared<AnimationClip>(name, 1.0f, 30.0f);
+            RootMotionConfig rm;
+            rm.Mode = RootMotionMode::RootBone;
+            clip->SetRootMotion(rm);
+            for (const auto& b : rigDef.Bones) {
+                const glm::vec3 basePos = glm::vec3(b.LocalTransform[3]);
+                AnimationChannel runtimeCh;
+                runtimeCh.BoneName = b.Name;
+                for (int k = 0; k <= 10; ++k) {
+                    const float t = static_cast<float>(k) * 0.1f;
+                    glm::vec3 p = basePos;
+                    if (b.Name == "root") p.z = speedZ * t;
+                    if (b.Name == "foot_l") p.z = std::sin(t * 6.2831853f) * 0.25f;
+                    if (b.Name == "foot_r") p.z = -std::sin(t * 6.2831853f) * 0.25f;
+                    runtimeCh.Positions.push_back({ t, p });
+                    runtimeCh.Rotations.push_back({ t, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) });
+                    runtimeCh.Scales.push_back({ t, glm::vec3(1.0f) });
+                }
+                clip->AddChannel(runtimeCh);
+            }
+            return std::shared_ptr<const AnimationClip>(clip);
+        };
+
+        auto cIdle = makeClip("CrowdIdle", 0.0f);
+        auto cWalk = makeClip("CrowdWalk", 2.0f);
+        auto cRun = makeClip("CrowdRun", 4.6f);
+        auto schema = PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+
+        auto makeDb = [&](const std::string& id, const std::string& ref, const std::shared_ptr<const AnimationClip>& clip) {
+            PoseSearchDatabaseDefinition dbDef;
+            dbDef.Id = id;
+            dbDef.Name = id;
+            dbDef.SkeletonRef = "M64CrowdRig16.kiteasset";
+            dbDef.SampleRate = 30.0f;
+            dbDef.PelvisBoneName = "pelvis";
+            dbDef.LeftFootBoneName = "foot_l";
+            dbDef.RightFootBoneName = "foot_r";
+            dbDef.ClipRefs = { ref };
+            std::shared_ptr<PoseSearchDatabase> built;
+            PoseSearchDatabase::BuildFromClipsWithSchema(dbDef, schema, *rig, { clip }, built, nullptr, nullptr);
+            return std::shared_ptr<const PoseSearchDatabase>(built);
+        };
+
+        auto dbIdle = makeDb("db_idle", "CrowdIdle", cIdle);
+        auto dbWalk = makeDb("db_walk", "CrowdWalk", cWalk);
+        auto dbRun = makeDb("db_run", "CrowdRun", cRun);
+
+        ChooserTableDefinition chtDef;
+        chtDef.Id = "cht-crowd";
+        chtDef.Name = "CHT_Crowd";
+        chtDef.Columns = { { "Gait", ChooserColumnKind::Int } };
+        chtDef.Rows = {
+            { "Idle", 10, ChooserResultKind::PoseSearchDatabase, "db_idle", {}, { { ChooserCellMatchOp::Equal, false, 0 } } },
+            { "Walk", 10, ChooserResultKind::PoseSearchDatabase, "db_walk", {}, { { ChooserCellMatchOp::Equal, false, 1 } } },
+            { "Run",  10, ChooserResultKind::PoseSearchDatabase, "db_run",  {}, { { ChooserCellMatchOp::Equal, false, 2 } } },
+        };
+        chtDef.FallbackResultKind = ChooserResultKind::PoseSearchDatabase;
+        chtDef.FallbackAssetRef = "db_run";
+        auto cht = ChooserTable::Compile(chtDef, nullptr);
+
+        AnimatorControllerDefinition ctrl;
+        ctrl.Id = "ctrl-crowd";
+        ctrl.Name = "M64CrowdCtrl";
+        ctrl.SkeletonRef = "M64CrowdRig16.kiteasset";
+        ctrl.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        ctrl.Parameters = {
+            { "p-gait", "Gait", AnimatorParameterType::Int, int32_t(0), 0.0f },
+            { "p-spd", "Speed", AnimatorParameterType::Float, 0.0f, 0.0f },
+        };
+        StateDefinition st;
+        st.Id = "st-mm";
+        st.Name = "MM";
+        st.NodeType = AnimationNodeType::MotionMatching;
+        st.MotionAssetRef = "db_run";
+        st.Loop = true;
+        ctrl.States.push_back(st);
+        ctrl.EntryStateId = "st-mm";
+        PoseGraphNodeDefinition pgSm{ "pg-sm", "SM", "StateMachine" };
+        PoseGraphNodeDefinition pgCh{ "pg-ch", "Chooser", "SelectByChooser" };
+        pgCh.TargetRef = "CHT_Crowd";
+        PoseGraphNodeDefinition pgPh{ "pg-ph", "History", "RecordPoseHistory" };
+        pgPh.BlendTimeSeconds = 1.5f;
+        PoseGraphNodeDefinition pgOut{ "pg-out", "Out", "OutputPose" };
+        ctrl.PoseGraphNodes = { pgSm, pgCh, pgPh, pgOut };
+        ctrl.PoseGraphLinks = {
+            { "l1", "pg-sm", "pg-ch", "Input" },
+            { "l2", "pg-ch", "pg-ph", "Input" },
+            { "l3", "pg-ph", "pg-out", "Input" },
+        };
+
+        std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> clips = {
+            { "CrowdIdle", cIdle }, { "CrowdWalk", cWalk }, { "CrowdRun", cRun }
+        };
+        ControllerCompileExtras extras;
+        extras.PoseSearchDatabases = { { "db_idle", dbIdle }, { "db_walk", dbWalk }, { "db_run", dbRun } };
+        extras.ChooserTables = { { "CHT_Crowd", cht } };
+        std::string diag;
+        auto prog = CompiledControllerProgram::Compile(ctrl, rig, clips, &diag, &extras);
+        if (!prog) {
+            std::fprintf(stderr, "[FAIL] BuildCanonicalM64CrowdProgram: %s\n", diag.c_str());
+        }
+        return prog;
+    }
+
+    bool TestGASPCrowdBenchmark(bool fullBenchmark) {
+        const size_t actorCount = fullBenchmark ? 500u : 32u;
+        const int frames = fullBenchmark ? 60 : 10;
+        const size_t workerCount = std::max<size_t>(1u, std::min<size_t>(std::thread::hardware_concurrency(), actorCount));
+
+        // 1. Canonical M64 16-bone crowd benchmark (Past+Future Schema + PoseHistory + ChooserTable + BlendStack).
+        {
+            auto canonProg = BuildCanonicalM64CrowdProgram();
+            CHECK(canonProg != nullptr);
+            if (!canonProg) return false;
+            std::vector<AnimatorInstanceState> actors(actorCount);
+            for (size_t i = 0; i < actorCount; ++i) {
+                actors[i].Initialize(canonProg);
+                actors[i].ConfigureMotionMatchBlendStack(6u, BlendStackCurveMode::Quintic);
+                actors[i].SetMotionMatchInterruptMode(MotionMatchInterruptMode::InterruptOnDatabaseChange);
+                const int32_t gait = static_cast<int32_t>(i % 3u);
+                actors[i].SetInt("Gait", gait);
+                const float speed = (gait == 0) ? 0.0f : (gait == 1 ? 2.0f : 4.6f);
+                actors[i].SetFloat("Speed", speed);
+                PoseSearchQuery q{};
+                FillFutureTrajectory(q, { 0.0f, -speed }, { 0.0f, -speed }, { 0.0f, -1.0f }, { 0.0f, -1.0f });
+                actors[i].SetMotionMatchQuery(q);
+            }
+            for (int w = 0; w < 2; ++w) {
+                for (size_t i = 0; i < actorCount; ++i) actors[i].StepFixed(1.0f / 60.0f);
+            }
+            double totalMs = 0.0, avgMs = 0.0;
+            RunParallelCrowd(actors, frames, workerCount, totalMs, avgMs);
+            std::printf("[INFO] M64 Canonical 16-bone Crowd (%zu actors x %d frames, %zu threads): total=%.2f ms, avg=%.3f ms/frame\n",
+                        actorCount, frames, workerCount, totalMs, avgMs);
+            CHECK(avgMs <= (fullBenchmark ? 2.5 : 50.0));
+        }
+
+        // 2. Full 90-bone UEFN Mannequin stress showcase (5 split DBs + Chooser + PoseHistory + BlendStack + UpperBody layers).
+        const std::filesystem::path contentRoot("Samples/GASPAniGym/Content");
+        FileSystem::SetAssetDirectory(contentRoot);
+
+        std::string diag;
+        auto rig = LoadAnimationSkeleton("characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset", "", &diag);
+        CHECK(rig != nullptr && rig->IsValid());
+        if (!rig) return false;
+        auto prog = LoadCompiledControllerProgram(
+            "characters/UEFN_Mannequin/GASP_Mannequin_Controller.kiteasset", rig, "", &diag);
+        CHECK(prog != nullptr);
+        if (!prog) return false;
+
+        std::vector<AnimatorInstanceState> actors(actorCount);
+        std::vector<PoseSearchQuery> queries(actorCount);
+        for (size_t i = 0; i < actorCount; ++i) {
+            actors[i].Initialize(prog);
+            actors[i].ConfigureMotionMatchBlendStack(6u, BlendStackCurveMode::Quintic);
+            actors[i].SetMotionMatchInterruptMode(MotionMatchInterruptMode::InterruptOnDatabaseChange);
+            actors[i].SetBool("IsGrounded", true);
+            actors[i].SetBool("IsCrouching", (i % 5u) == 0u);
+            const int32_t gait = static_cast<int32_t>(i % 4u);
+            actors[i].SetInt("Gait", gait);
+            const float speed = (gait == 0) ? 0.0f : (gait == 1 ? 2.0f : (gait == 2 ? 4.6f : 6.5f));
+            actors[i].SetFloat("Speed", speed);
+            FillFutureTrajectory(queries[i], { 0.0f, -speed }, { 0.0f, -speed }, { 0.0f, -1.0f }, { 0.0f, -1.0f });
+            actors[i].SetMotionMatchQuery(queries[i]);
+        }
+        for (int w = 0; w < 2; ++w) {
+            for (size_t i = 0; i < actorCount; ++i) actors[i].StepFixed(1.0f / 60.0f);
+        }
+
+        double totalMs = 0.0, avgMs = 0.0;
+        RunParallelCrowd(actors, frames, workerCount, totalMs, avgMs);
+        std::printf("[INFO] GASP 90-bone UEFN Crowd (%zu actors x %d frames, %zu threads): total=%.2f ms, avg=%.3f ms/frame\n",
+                    actorCount, frames, workerCount, totalMs, avgMs);
+        CHECK(avgMs <= (fullBenchmark ? 4.0 : 50.0));
+        return g_Failures == 0;
+    }
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    bool runBenchmark = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--benchmark") runBenchmark = true;
+    }
     std::printf("=== KiteM64GASPShowcaseTests ===\n");
-    TestGASP12sSmoothnessProbe();
-    TestGASPTraversalChooserAndMontages();
-    TestGASPWeaponOverlayAndTraversalFade();
+    if (runBenchmark) {
+        TestGASPCrowdBenchmark(true);
+    } else {
+        TestGASP12sSmoothnessProbe();
+        TestGASPTraversalChooserAndMontages();
+        TestGASPWeaponOverlayAndTraversalFade();
+        TestGASPCrowdBenchmark(false);
+    }
     if (g_Failures == 0) {
         std::printf("[PASS] All M64 GASP Showcase tests passed!\n");
         return 0;

@@ -1,0 +1,11 @@
+# KiteFileIdentity: 1 7634304653978287717
+AnimationClip {
+    id: "anim-13619258607063078053"
+    name: "Weap_Rifle_Fire"
+    version: 1
+    skeletonRef: "characters/SK_Rifle/SK_Rifle_Skeleton.kiteasset"
+    signature: "db5b03717dcdc878"
+    channelDataRef: "Weap_Rifle_Fire.animbin"
+    duration: 0.533333361
+    frameRate: 30
+}

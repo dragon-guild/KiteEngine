@@ -1987,11 +1987,11 @@ namespace {
                         ChooserEvalContext ctx;
                         for (const auto& p : m_Program->Parameters) {
                             if (p.Type == AnimatorParameterType::Bool && p.TypedSlotIndex < m_BoolValues.size()) {
-                                ctx.SetBool(p.Name, m_BoolValues[p.TypedSlotIndex] != 0u);
+                                ctx.SetBoolHash(p.NameHash, m_BoolValues[p.TypedSlotIndex] != 0u);
                             } else if (p.Type == AnimatorParameterType::Int && p.TypedSlotIndex < m_IntValues.size()) {
-                                ctx.SetInt(p.Name, m_IntValues[p.TypedSlotIndex]);
+                                ctx.SetIntHash(p.NameHash, m_IntValues[p.TypedSlotIndex]);
                             } else if (p.Type == AnimatorParameterType::Float && p.TypedSlotIndex < m_FloatValues.size()) {
-                                ctx.SetFloat(p.Name, m_FloatValues[p.TypedSlotIndex]);
+                                ctx.SetFloatHash(p.NameHash, m_FloatValues[p.TypedSlotIndex]);
                             }
                         }
                         ChooserEvalResult cRes{};

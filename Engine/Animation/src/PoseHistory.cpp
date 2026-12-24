@@ -114,6 +114,35 @@ namespace {
             ++m_TrackedBoneCount;
         }
 
+        m_TrackedAncestorChain.clear();
+        m_BoneParentIds.assign(boneCount, -1);
+        for (size_t i = 0; i < boneCount; ++i) {
+            m_BoneParentIds[i] = rig.GetBones()[i].ParentID;
+        }
+        if (boneCount > 0u && m_TrackedBoneCount > 0u) {
+            std::vector<uint8_t> needed(boneCount, 0u);
+            for (uint32_t i = 0; i < m_TrackedBoneCount; ++i) {
+                int32_t cur = m_TrackedBoneIndices[i];
+                size_t guard = 0u;
+                while (cur >= 0 && static_cast<size_t>(cur) < boneCount && guard++ < boneCount) {
+                    if (needed[static_cast<size_t>(cur)]) break;
+                    needed[static_cast<size_t>(cur)] = 1u;
+                    cur = m_BoneParentIds[static_cast<size_t>(cur)];
+                }
+            }
+            if (!evalOrder.empty()) {
+                for (size_t b : evalOrder) {
+                    if (b < boneCount && needed[b]) {
+                        m_TrackedAncestorChain.push_back(static_cast<uint32_t>(b));
+                    }
+                }
+            } else {
+                for (size_t b = 0; b < boneCount; ++b) {
+                    if (needed[b]) m_TrackedAncestorChain.push_back(static_cast<uint32_t>(b));
+                }
+            }
+        }
+
         m_Configured = true;
         Reset();
     }
@@ -194,7 +223,15 @@ namespace {
             if (scratchGlobals.size() < boneCount) {
                 return; // Zero-alloc invariant: caller must pre-size scratchGlobals.
             }
-            if (rig.IsTopologicallyOrdered()) {
+            if (!m_TrackedAncestorChain.empty() && m_BoneParentIds.size() == boneCount) {
+                for (uint32_t b : m_TrackedAncestorChain) {
+                    const glm::mat4 localM = localPose.Transforms[b].ToMatrix();
+                    const int32_t parent = m_BoneParentIds[b];
+                    scratchGlobals[b] = (parent >= 0 && static_cast<size_t>(parent) < boneCount)
+                        ? (scratchGlobals[static_cast<size_t>(parent)] * localM)
+                        : localM;
+                }
+            } else if (rig.IsTopologicallyOrdered()) {
                 localPose.ComputeLinearGlobalMatrices(rig, static_cast<uint32_t>(boneCount), scratchGlobals);
             } else {
                 localPose.ComputeGlobalMatricesWithOrder(rig, evalOrder, scratchGlobals);

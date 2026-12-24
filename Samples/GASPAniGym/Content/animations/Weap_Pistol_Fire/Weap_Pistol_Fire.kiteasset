@@ -1,0 +1,11 @@
+# KiteFileIdentity: 1 1613199459478235076
+AnimationClip {
+    id: "anim-7874247766062213562"
+    name: "Weap_Pistol_Fire"
+    version: 1
+    skeletonRef: "characters/SK_Pistol/SK_Pistol_Skeleton.kiteasset"
+    signature: "09afa67206fada56"
+    channelDataRef: "Weap_Pistol_Fire.animbin"
+    duration: 0.666666687
+    frameRate: 30
+}

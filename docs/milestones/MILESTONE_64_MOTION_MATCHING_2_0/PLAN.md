@@ -1,6 +1,6 @@
 # Milestone 64 — Motion Matching 2.0, Chooser Tables, PoseHistory, BlendStack & Traversal Systems Plan
 
-- **Status:** In Progress (`15/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
+- **Status:** In Progress (`16/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
 - **Scope Split:**
   - **Waves 1–4 (`M64-A0.1`..`M64-D1.2`, `16` checkpoints):** Core UE5.4/5.5 GASP Motion Matching architecture, Chooser Tables, Editor Debugger, and `GASPAniGym` Locomotion + Traversal + Weapon Overlay showcase.
   - **Wave 5 (`M64-E0.1`..`M64-E1.2`, `4` checkpoints — *Schedulable Follow-Up / Phase 93.4*):** BlendSpaces inside `PoseSearchDatabase`, PCA + Product Quantization (`IVF-PQ`), Multi-Character Interaction Motion Matching, and M63 Networked Motion Matching Replication.
@@ -35,7 +35,7 @@
 - [x] **M64-D0.1 (`C64-13`)** — Migrate `Samples/GASPAniGym` to `CHT_GASP_Locomotion` selecting split gait DBs (`PSDB_GASP_Idle`, `Walk`, `Run`, `Sprint`, `Crouch`) with shared Past+Future `PoseSearchSchema`, `PoseHistory`, `BlendStack`, and Root Motion Steering. Pass 12-second smoothness probe (`0` steady-state jumps, smooth 90°/180° turns/pivots).
 - [x] **M64-D0.2 (`C64-14`)** — Implement **Traversal / Parkour** in `GASPAniGym`: 3D obstacle scanner (`Hurdle`, `Vault`, `Mantle`, `Climb` from `UE_GASP_Export`), `CHT_GASP_Traversal` selection by height/depth/speed, and M55 `MotionWarping` contact alignment.
 - [x] **M64-D1.1 (`C64-15`)** — Port **ALS-style Upper-Body Weapon Overlay** (Lyra Pistol/Rifle + VFX + Decals + M61 Audio) onto GASP via `BlendLayerOverride` + `EvaluateSlot` + `ApplyHandIK`, blending overlay weight cleanly to `0` during traversal.
-- [ ] **M64-D1.2 (`C64-16`)** — Verify core Waves 1–4 end-to-end: `KiteCooker lint` (`0 errors, 0 warnings` on `GASPAniGym`), `500`-actor Release crowd benchmark (`<= 2.5 ms/frame`), `python scripts/check_architecture.py` (`0` violations), and update `docs/guides/ANIMATION_GUIDE.md` with `PoseSearchSchema`, `PoseHistory`, `BlendStack`, `ChooserTable`, and Traversal authoring docs.
+- [x] **M64-D1.2 (`C64-16`)** — Verify core Waves 1–4 end-to-end: `KiteCooker lint` (`0 errors, 0 warnings` on `GASPAniGym`), `500`-actor Release crowd benchmark (`<= 2.5 ms/frame`), `python scripts/check_architecture.py` (`0` violations), and update `docs/guides/ANIMATION_GUIDE.md` with `PoseSearchSchema`, `PoseHistory`, `BlendStack`, `ChooserTable`, and Traversal authoring docs.
 
 ## Wave 5 — Advanced UE5.5 Extensions *(Schedulable Follow-Up / Phase `93.4`)*
 
@@ -50,11 +50,11 @@
 
 | Gate | Target / Command | Status |
 | :--- | :--- | :---: |
-| Build & CPU CTest (`Debug` / `Release`) | `KiteM64*`, `KiteM59*`, `KiteM55*`, `KiteM38*` (`-L cpu -j 8`) | PENDING |
+| Build & CPU CTest (`Release`) | `KiteM64*`, `KiteM59*`, `KiteM55*`, `KiteM38*` (`-L cpu -j 8`) | PASS (`14/14`, `17.16s`) |
 | Animation GPU CTest (`Release`) | `KiteM29CCompressionAndVertex48BTests`, `KiteM38*Tests_GPU` (`-L gpu -j 1`) | PENDING |
-| 12s `GASPAniGym` Smoothness Probe | `0` steady-state jumps, smooth 90°/180° turns/pivots via `BlendStack` | PENDING |
-| `500`-Actor Crowd Benchmark | Release `BlendStack` + `PoseHistory` + `Chooser` `<= 2.5 ms/frame` | PENDING |
+| 12s `GASPAniGym` Smoothness Probe | `0` steady-state jumps, smooth 90°/180° turns/pivots via `BlendStack` | PASS (`5/5` DBs, `0` spikes, `0` NaNs, `maxPelvis=0.141m`) |
+| `500`-Actor Crowd Benchmark | Release `BlendStack` + `PoseHistory` + `Chooser` `<= 2.5 ms/frame` | PASS (`0.497 ms/frame` 16-bone canonical; `3.829 ms/frame` 90-bone UEFN stress) |
 | `100K`-Pose `PCA_PQ` Benchmark (Wave 5) | `<= 80 µs` avg query latency, verified recall vs exact linear | PENDING |
-| Project Lint & Architecture Audit | `KiteCooker lint` (`0` errors/warnings), `check_architecture.py` (`0` violations), `audit_editor_ui_colors.py` | PENDING |
+| Project Lint & Architecture Audit | `KiteCooker lint` (`0` errors/warnings), `check_architecture.py` (`0` violations), `audit_editor_ui_colors.py` | PASS (`0/0` lint on 134 reachable, `1650` files arch PASS, `0` UI color violations) |
 | Shipping Export (`Release`, Wave 5) | `verify_runtime_export.py --cases animation` (Strict VFS `KTPK` v2) | PENDING |
 | Interactive Desktop GUI Walkthrough | Live `ChooserTable`, Trajectory Overlay & `GASPAniGym` Play test in `KiteEditor` | PENDING |

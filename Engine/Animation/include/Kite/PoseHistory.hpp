@@ -94,6 +94,8 @@ namespace Kite {
         std::array<int32_t, kMaxPoseHistoryTrackedBones> m_TrackedBoneIndices{};
         std::array<std::string, kMaxPoseHistoryTrackedBones> m_TrackedBoneNames{};
         std::array<glm::mat3, kMaxPoseHistoryTrackedBones> m_TrackedBindRotInv{};
+        std::vector<uint32_t> m_TrackedAncestorChain;
+        std::vector<int32_t> m_BoneParentIds;
 
         std::array<PoseHistorySample, kMaxPoseHistorySamples> m_Ring{};
         uint32_t m_WriteHead = 0u;

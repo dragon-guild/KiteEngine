@@ -130,28 +130,37 @@ namespace Kite {
             ObjectCount = 0u;
         }
 
-        void SetBool(std::string_view name, bool value) noexcept {
-            const uint64_t h = ChooserHashString(name);
+        void SetBoolHash(uint64_t h, bool value) noexcept {
             for (uint32_t i = 0; i < BoolCount; ++i) {
                 if (Bools[i].KeyHash == h) { Bools[i].Value = value; return; }
             }
             if (BoolCount < kMaxChooserContextEntries) Bools[BoolCount++] = { h, value };
         }
 
-        void SetInt(std::string_view name, int32_t value) noexcept {
-            const uint64_t h = ChooserHashString(name);
+        void SetBool(std::string_view name, bool value) noexcept {
+            SetBoolHash(ChooserHashString(name), value);
+        }
+
+        void SetIntHash(uint64_t h, int32_t value) noexcept {
             for (uint32_t i = 0; i < IntCount; ++i) {
                 if (Ints[i].KeyHash == h) { Ints[i].Value = value; return; }
             }
             if (IntCount < kMaxChooserContextEntries) Ints[IntCount++] = { h, value };
         }
 
-        void SetFloat(std::string_view name, float value) noexcept {
-            const uint64_t h = ChooserHashString(name);
+        void SetInt(std::string_view name, int32_t value) noexcept {
+            SetIntHash(ChooserHashString(name), value);
+        }
+
+        void SetFloatHash(uint64_t h, float value) noexcept {
             for (uint32_t i = 0; i < FloatCount; ++i) {
                 if (Floats[i].KeyHash == h) { Floats[i].Value = value; return; }
             }
             if (FloatCount < kMaxChooserContextEntries) Floats[FloatCount++] = { h, value };
+        }
+
+        void SetFloat(std::string_view name, float value) noexcept {
+            SetFloatHash(ChooserHashString(name), value);
         }
 
         void AddGameplayTag(std::string_view tag) noexcept {
