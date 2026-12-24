@@ -631,4 +631,88 @@ namespace Kite {
         return false;
     }
 
+    namespace {
+        struct WeatherBridgeEntry {
+            uint64_t OwnerId = 0u;
+            WorldQueryRegistry::WeatherBridgeCallbacks Callbacks;
+        };
+        std::vector<std::shared_ptr<const WeatherBridgeEntry>> g_WeatherBridges;
+    }
+
+    bool WorldQueryRegistry::RegisterWeatherBridge(uint64_t ownerId, WeatherBridgeCallbacks callbacks) {
+        std::lock_guard<std::mutex> lock(g_WorldQueryMutex);
+        std::erase_if(g_WeatherBridges, [ownerId](const auto& e) { return e && e->OwnerId == ownerId; });
+        auto entry = std::make_shared<WeatherBridgeEntry>();
+        entry->OwnerId = ownerId;
+        entry->Callbacks = std::move(callbacks);
+        g_WeatherBridges.push_back(std::move(entry));
+        return true;
+    }
+
+    void WorldQueryRegistry::UnregisterWeatherBridge(uint64_t ownerId) {
+        std::lock_guard<std::mutex> lock(g_WorldQueryMutex);
+        std::erase_if(g_WeatherBridges, [ownerId](const auto& e) { return e && e->OwnerId == ownerId; });
+    }
+
+    bool WorldQueryRegistry::QueryWeatherTimeOfDay(uint64_t sceneId, float& outTimeOfDay) {
+        std::vector<std::shared_ptr<const WeatherBridgeEntry>> snap;
+        { std::lock_guard<std::mutex> lock(g_WorldQueryMutex); snap = g_WeatherBridges; }
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.GetTimeOfDay && e->Callbacks.GetTimeOfDay(sceneId, outTimeOfDay)) return true;
+        }
+        return false;
+    }
+
+    bool WorldQueryRegistry::SetWeatherTimeOfDay(uint64_t sceneId, float hours) {
+        std::vector<std::shared_ptr<const WeatherBridgeEntry>> snap;
+        { std::lock_guard<std::mutex> lock(g_WorldQueryMutex); snap = g_WeatherBridges; }
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.SetTimeOfDay && e->Callbacks.SetTimeOfDay(sceneId, hours)) return true;
+        }
+        return false;
+    }
+
+    bool WorldQueryRegistry::SetWeatherPreset(uint64_t sceneId, const char* presetOrPath, float transitionSec) {
+        if (!presetOrPath || presetOrPath[0] == '\0') return false;
+        std::vector<std::shared_ptr<const WeatherBridgeEntry>> snap;
+        { std::lock_guard<std::mutex> lock(g_WorldQueryMutex); snap = g_WeatherBridges; }
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.SetWeatherPreset &&
+                e->Callbacks.SetWeatherPreset(sceneId, presetOrPath, transitionSec)) return true;
+        }
+        return false;
+    }
+
+    bool WorldQueryRegistry::QueryWeatherWetness(uint64_t sceneId, float& outWetness) {
+        std::vector<std::shared_ptr<const WeatherBridgeEntry>> snap;
+        { std::lock_guard<std::mutex> lock(g_WorldQueryMutex); snap = g_WeatherBridges; }
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.GetWetness && e->Callbacks.GetWetness(sceneId, outWetness)) return true;
+        }
+        return false;
+    }
+
+    bool WorldQueryRegistry::QueryWeatherSnow(uint64_t sceneId, float& outSnow) {
+        std::vector<std::shared_ptr<const WeatherBridgeEntry>> snap;
+        { std::lock_guard<std::mutex> lock(g_WorldQueryMutex); snap = g_WeatherBridges; }
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.GetSnow && e->Callbacks.GetSnow(sceneId, outSnow)) return true;
+        }
+        return false;
+    }
+
+    bool WorldQueryRegistry::IsWeatherPositionSheltered(uint64_t sceneId, const glm::vec3& worldPos, float* outFactor) {
+        std::vector<std::shared_ptr<const WeatherBridgeEntry>> snap;
+        { std::lock_guard<std::mutex> lock(g_WorldQueryMutex); snap = g_WeatherBridges; }
+        for (const auto& e : snap) {
+            float factor = 0.0f;
+            if (e && e->Callbacks.QueryShelter && e->Callbacks.QueryShelter(sceneId, worldPos, factor)) {
+                if (outFactor) *outFactor = factor;
+                return factor > 0.5f;
+            }
+        }
+        if (outFactor) *outFactor = 0.0f;
+        return false;
+    }
+
 } // namespace Kite

@@ -178,6 +178,25 @@ namespace Kite {
         KITE_API static uint32_t BatchSampleWaterSurfaceD(
             uint64_t sceneId, const double* worldXZ2, uint32_t count, WaterSurfaceSample* outSamples);
 
+        struct WeatherBridgeCallbacks {
+            std::function<bool(uint64_t sceneId, float& outTimeOfDay)> GetTimeOfDay;
+            std::function<bool(uint64_t sceneId, float hours)> SetTimeOfDay;
+            std::function<bool(uint64_t sceneId, const char* presetOrPath, float transitionSec)> SetWeatherPreset;
+            std::function<bool(uint64_t sceneId, float& outWetness)> GetWetness;
+            std::function<bool(uint64_t sceneId, float& outSnow)> GetSnow;
+            std::function<bool(uint64_t sceneId, const glm::vec3& worldPos, float& outShelterFactor)> QueryShelter;
+        };
+
+        KITE_API static bool RegisterWeatherBridge(uint64_t ownerId, WeatherBridgeCallbacks callbacks);
+        KITE_API static void UnregisterWeatherBridge(uint64_t ownerId);
+
+        KITE_API static bool QueryWeatherTimeOfDay(uint64_t sceneId, float& outTimeOfDay);
+        KITE_API static bool SetWeatherTimeOfDay(uint64_t sceneId, float hours);
+        KITE_API static bool SetWeatherPreset(uint64_t sceneId, const char* presetOrPath, float transitionSec = 5.0f);
+        KITE_API static bool QueryWeatherWetness(uint64_t sceneId, float& outWetness);
+        KITE_API static bool QueryWeatherSnow(uint64_t sceneId, float& outSnow);
+        KITE_API static bool IsWeatherPositionSheltered(uint64_t sceneId, const glm::vec3& worldPos, float* outFactor = nullptr);
+
         KITE_API static bool ReportAINoiseStimulus(
             uint64_t sceneId, uint64_t sourceEntityId, const glm::vec3& pos, float radius, float loudness = 1.0f);
         KITE_API static bool ReportAIDamageStimulus(

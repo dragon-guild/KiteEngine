@@ -1139,4 +1139,41 @@ namespace Kite {
         AudioEngine::SetGlobalAudioSwitch(paramName, value);
     }
 
+    float ScriptableEntity::GetTimeOfDay() const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return 12.0f;
+        float h = 12.0f;
+        WorldQueryRegistry::QueryWeatherTimeOfDay(m_Entity.GetSceneData()->GetInstanceId(), h);
+        return h;
+    }
+
+    bool ScriptableEntity::SetTimeOfDay(float hours) const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return false;
+        return WorldQueryRegistry::SetWeatherTimeOfDay(m_Entity.GetSceneData()->GetInstanceId(), hours);
+    }
+
+    bool ScriptableEntity::SetWeatherPreset(std::string_view presetOrProfilePath, float transitionSeconds) const {
+        if (!m_Entity || !m_Entity.GetSceneData() || presetOrProfilePath.empty()) return false;
+        const std::string p(presetOrProfilePath);
+        return WorldQueryRegistry::SetWeatherPreset(m_Entity.GetSceneData()->GetInstanceId(), p.c_str(), transitionSeconds);
+    }
+
+    float ScriptableEntity::GetWeatherWetness() const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return 0.0f;
+        float v = 0.0f;
+        WorldQueryRegistry::QueryWeatherWetness(m_Entity.GetSceneData()->GetInstanceId(), v);
+        return v;
+    }
+
+    float ScriptableEntity::GetWeatherSnow() const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return 0.0f;
+        float v = 0.0f;
+        WorldQueryRegistry::QueryWeatherSnow(m_Entity.GetSceneData()->GetInstanceId(), v);
+        return v;
+    }
+
+    bool ScriptableEntity::IsPositionSheltered(const glm::vec3& worldPos) const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return false;
+        return WorldQueryRegistry::IsWeatherPositionSheltered(m_Entity.GetSceneData()->GetInstanceId(), worldPos);
+    }
+
 }

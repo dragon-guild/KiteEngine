@@ -24,6 +24,7 @@ add_library(KiteScene OBJECT
     src/WorldQueryRegistry.cpp
     src/WindField.cpp
     src/SceneWeatherState.cpp
+    src/SceneWeatherBridge.cpp
     src/SceneJointBridge.cpp
     src/SceneRagdollBridge.cpp
     src/ScenePhysicsQueries.cpp

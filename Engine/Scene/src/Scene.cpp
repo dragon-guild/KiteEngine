@@ -52,6 +52,7 @@
 #include <Kite/SceneScriptBridge.hpp>
 #include <Kite/SceneCharacterBridge.hpp>
 #include <Kite/SceneWeatherState.hpp>
+#include <Kite/SceneWeatherBridge.hpp>
 #include <Kite/SceneVFXSystem.hpp>
 #include <Kite/SceneAnimationSystem.hpp>
 #include <Kite/CameraDirector.hpp>
@@ -273,6 +274,7 @@ namespace Kite {
         if (m_VFXSystem) m_VFXSystem->Clear();
         if (m_WindField) m_WindField->Reset();
         if (m_WeatherState) m_WeatherState->ClearAll();
+        SceneWeatherBridge::OnRuntimeStop(*this);
         m_RuntimePhysicsScene = nullptr;
         m_RuntimeControl = {};
         m_EventBus.Clear();
@@ -947,6 +949,7 @@ namespace Kite {
         }
         {
             KITE_PROFILE_SCOPE_CAT("Scene::LatePresentation::Audio", "Simulation");
+            SceneWeatherBridge::OnUpdate(*this, dt.GetSeconds());
             SceneAudioBridge::OnUpdate(*this, dt, ps);
         }
     }
@@ -1143,6 +1146,7 @@ namespace Kite {
         if (m_WeatherState) {
             m_WeatherState->ClearAll();
         }
+        SceneWeatherBridge::OnRuntimeStop(*this);
         MaterialParameterCollectionRegistry::Get().ResetOverridesToDefaults();
         if (activePhysics) {
             SceneJointBridge::TeardownAllJoints(*this, activePhysics, true);

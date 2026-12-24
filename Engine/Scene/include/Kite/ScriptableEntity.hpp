@@ -433,6 +433,14 @@ namespace Kite {
         KITE_API bool PopMixerSnapshot(float fadeSeconds = 0.25f) const;
         KITE_API void SetAudioSwitch(const std::string& paramName, const std::string& value) const;
 
+        // Non-virtual ABI v5 Weather helpers (preserves vtable layout and KITE_SCRIPT_ABI_VERSION == 5)
+        KITE_API float GetTimeOfDay() const;
+        KITE_API bool SetTimeOfDay(float hours) const;
+        KITE_API bool SetWeatherPreset(std::string_view presetOrProfilePath, float transitionSeconds = 5.0f) const;
+        KITE_API float GetWeatherWetness() const;
+        KITE_API float GetWeatherSnow() const;
+        KITE_API bool IsPositionSheltered(const glm::vec3& worldPos) const;
+
         // Non-virtual ABI v5 DynamicMaterialInstance & MaterialParameterCollection helpers
         KITE_API bool CreateDynamicMaterialInstance(uint32_t slot = 0u);
         KITE_API bool SetMaterialScalar(std::string_view name, float value, uint32_t slot = 0u);

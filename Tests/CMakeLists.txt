@@ -6007,3 +6007,25 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM62WeatherPluginTests PROPERTIES LABELS "plugins;weather;m62;cpu" TIMEOUT 120)
+
+add_executable(KiteM62WeatherCouplingTests
+    src/Test_M62WeatherCoupling.cpp
+)
+target_include_directories(KiteM62WeatherCouplingTests PRIVATE
+    ${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include
+)
+target_link_libraries(KiteM62WeatherCouplingTests PRIVATE
+    Kite::Engine
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM62WeatherCouplingTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM62WeatherCouplingTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM62WeatherCouplingTests
+    COMMAND KiteM62WeatherCouplingTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM62WeatherCouplingTests PROPERTIES LABELS "plugins;weather;m62;cpu" TIMEOUT 120)
