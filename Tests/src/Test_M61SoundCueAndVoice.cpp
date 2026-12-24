@@ -25,9 +25,12 @@
 #include <Kite/SoundCueEvaluator.hpp>
 #include <Kite/VoicePool.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -356,6 +359,63 @@ namespace {
               "Solo isolates Music bus");
         graph.SetBusSolo("Music", false);
 
+        auto writeToneWav = [](const std::filesystem::path& path) {
+            constexpr uint32_t sampleRate = 48000u;
+            constexpr uint16_t channels = 2u;
+            constexpr uint16_t bitsPerSample = 16u;
+            constexpr uint32_t frames = 4800u; // 0.1s
+            const uint32_t dataSize = frames * channels * (bitsPerSample / 8u);
+            const uint32_t riffSize = 36u + dataSize;
+            const uint32_t byteRate = sampleRate * channels * (bitsPerSample / 8u);
+            const uint16_t blockAlign = channels * (bitsPerSample / 8u);
+            const uint32_t fmtSize = 16u;
+            const uint16_t audioFmt = 1u;
+
+            std::ofstream out(path, std::ios::binary | std::ios::trunc);
+            out.write("RIFF", 4);
+            out.write(reinterpret_cast<const char*>(&riffSize), 4);
+            out.write("WAVEfmt ", 8);
+            out.write(reinterpret_cast<const char*>(&fmtSize), 4);
+            out.write(reinterpret_cast<const char*>(&audioFmt), 2);
+            out.write(reinterpret_cast<const char*>(&channels), 2);
+            out.write(reinterpret_cast<const char*>(&sampleRate), 4);
+            out.write(reinterpret_cast<const char*>(&byteRate), 4);
+            out.write(reinterpret_cast<const char*>(&blockAlign), 2);
+            out.write(reinterpret_cast<const char*>(&bitsPerSample), 2);
+            out.write("data", 4);
+            out.write(reinterpret_cast<const char*>(&dataSize), 4);
+            for (uint32_t i = 0; i < frames; ++i) {
+                const double t = static_cast<double>(i) / static_cast<double>(sampleRate);
+                const int16_t s = static_cast<int16_t>(std::sin(2.0 * 3.14159265358979323846 * 440.0 * t) * 16384.0);
+                out.write(reinterpret_cast<const char*>(&s), 2);
+                out.write(reinterpret_cast<const char*>(&s), 2);
+            }
+        };
+
+        auto measurePeak = []() {
+            std::vector<float> pcm(2048 * 2, 0.0f);
+            uint64_t framesRead = 0;
+            if (!Kite::AudioEngine::ReadPCMFrames(pcm.data(), 2048, &framesRead) || framesRead != 2048) {
+                return -1.0f;
+            }
+            float peak = 0.0f;
+            for (float v : pcm) peak = std::max(peak, std::fabs(v));
+            return peak;
+        };
+
+        const std::filesystem::path tonePath = std::filesystem::temp_directory_path() / "kite_m61_tone.wav";
+        if (!Kite::AudioEngine::IsHeadless()) {
+            writeToneWav(tonePath);
+            graph.SetBusVolume("SFX", 1.0f);
+            Kite::AudioEngine::PlayOneShot(tonePath.string(), 1.0f, 1.0f);
+            const float peakDefault = measurePeak();
+            Check(peakDefault > 0.05f, "Default bus graph outputs audible non-zero PCM");
+            // Drain remaining tone frames before active DSP check.
+            std::vector<float> drain(4096 * 2, 0.0f);
+            uint64_t drained = 0;
+            Kite::AudioEngine::ReadPCMFrames(drain.data(), 4096, &drained);
+        }
+
         // DSP configuration
         Kite::AudioBusDSPSettings dsp{};
         dsp.LpfEnabled = true; dsp.LpfCutoffHz = 1200.0f;
@@ -370,6 +430,11 @@ namespace {
             uint64_t framesRead = 0;
             Check(Kite::AudioEngine::ReadPCMFrames(pcm.data(), 256, &framesRead) && framesRead == 256,
                   "ReadPCMFrames works with active bus DSP graph in NoDevice mode");
+            Kite::AudioEngine::PlayOneShot(tonePath.string(), 1.0f, 1.0f);
+            const float peakDsp = measurePeak();
+            Check(peakDsp > 0.05f, "Active DSP bus graph outputs audible non-zero PCM");
+            std::error_code ec;
+            std::filesystem::remove(tonePath, ec);
         }
 
         Kite::AudioEngine::Shutdown();

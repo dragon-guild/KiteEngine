@@ -48,6 +48,7 @@ namespace Kite {
         bool LpfReady = false;
         bool HpfReady = false;
         bool DelayReady = false;
+        bool DelayAttached = false;
         float LastLpfHz = 20000.0f;
         float LastHpfHz = 20.0f;
         float LastWet = -1.0f;
@@ -135,16 +136,19 @@ namespace Kite {
         }
 
         const ma_uint32 delayFrames = std::max<ma_uint32>(1u, static_cast<ma_uint32>(m_SampleRate * 0.15f));
-        ma_delay_node_config delayCfg = ma_delay_node_config_init(m_Channels, m_SampleRate, delayFrames, 0.35f);
-        delayCfg.delay.wet = 0.0f;
+        ma_delay_node_config delayCfg = ma_delay_node_config_init(m_Channels, m_SampleRate, delayFrames, 0.0f);
+        delayCfg.delay.delayStart = MA_FALSE;
+        delayCfg.delay.wet = 1.0f;
         delayCfg.delay.dry = 1.0f;
         if (ma_delay_node_init(graph, &delayCfg, nullptr, &holder->Delay) == MA_SUCCESS) {
             holder->DelayReady = true;
+            holder->DelayAttached = false;
             holder->LastWet = 0.0f;
-            holder->LastDecay = 0.35f;
+            holder->LastDecay = 0.0f;
         }
 
-        // Wire chain in order.
+        // Wire chain in order: Group -> LPF -> HPF -> Parent/Endpoint.
+        // Delay node stays bypassed when wet == 0 because ma_delay multiplies its entire output by wet.
         ma_node* cur = static_cast<ma_node*>(&holder->Group);
         if (holder->LpfReady) {
             ma_node_attach_output_bus(cur, 0, &holder->Lpf, 0);
@@ -153,10 +157,6 @@ namespace Kite {
         if (holder->HpfReady) {
             ma_node_attach_output_bus(cur, 0, &holder->Hpf, 0);
             cur = &holder->Hpf;
-        }
-        if (holder->DelayReady) {
-            ma_node_attach_output_bus(cur, 0, &holder->Delay, 0);
-            cur = &holder->Delay;
         }
         ma_node_attach_output_bus(cur, 0, parentNode, 0);
     }
@@ -372,14 +372,44 @@ namespace Kite {
             const float decay = b.Dsp.DelayEnabled
                 ? std::clamp(b.Dsp.DelayDecay, 0.0f, 0.9f)
                 : std::clamp(b.Dsp.ReverbDecaySeconds / 4.0f, 0.0f, 0.85f);
-            if (std::fabs(n.LastWet - wet) > 1e-3f) {
-                ma_delay_node_set_wet(&n.Delay, wet);
-                ma_delay_node_set_dry(&n.Delay, 1.0f - wet * 0.35f);
-                n.LastWet = wet;
+
+            const bool wantDelay = (wet > 1e-3f);
+            ma_node* preDelay = n.HpfReady
+                ? static_cast<ma_node*>(&n.Hpf)
+                : (n.LpfReady ? static_cast<ma_node*>(&n.Lpf) : static_cast<ma_node*>(&n.Group));
+            ma_node* parentNode = nullptr;
+            if (b.ParentIndex >= 0 && static_cast<size_t>(b.ParentIndex) < m_NativeNodes.size() &&
+                m_NativeNodes[b.ParentIndex] && m_NativeNodes[b.ParentIndex]->GroupReady) {
+                parentNode = static_cast<ma_node*>(&m_NativeNodes[b.ParentIndex]->Group);
+            } else if (m_Engine) {
+                parentNode = ma_engine_get_endpoint(m_Engine);
             }
-            if (std::fabs(n.LastDecay - decay) > 1e-3f) {
-                ma_delay_node_set_decay(&n.Delay, decay);
-                n.LastDecay = decay;
+
+            if (m_Engine && parentNode && wantDelay != n.DelayAttached) {
+                if (wantDelay) {
+                    ma_node_attach_output_bus(preDelay, 0, &n.Delay, 0);
+                    ma_node_attach_output_bus(&n.Delay, 0, parentNode, 0);
+                    n.DelayAttached = true;
+                } else {
+                    ma_node_detach_output_bus(&n.Delay, 0);
+                    ma_node_attach_output_bus(preDelay, 0, parentNode, 0);
+                    n.DelayAttached = false;
+                }
+            }
+
+            if (wantDelay) {
+                // ma_delay multiplies its entire output by wet, so keep dry=wet=1 (with delayStart=false)
+                // to pass unity dry signal plus feedback tail scaled by decay * wet.
+                const float effDecay = std::clamp(decay * wet, 0.0f, 0.85f);
+                if (std::fabs(n.LastWet - wet) > 1e-3f || std::fabs(n.LastDecay - effDecay) > 1e-3f) {
+                    ma_delay_node_set_dry(&n.Delay, 1.0f);
+                    ma_delay_node_set_wet(&n.Delay, 1.0f);
+                    ma_delay_node_set_decay(&n.Delay, effDecay);
+                    n.LastWet = wet;
+                    n.LastDecay = effDecay;
+                }
+            } else {
+                n.LastWet = 0.0f;
             }
         }
     }
