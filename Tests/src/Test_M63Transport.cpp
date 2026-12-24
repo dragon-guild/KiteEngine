@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#define WIN32_LEAN_AND_MEAN
+#include <Windows.h>
+
 #include <Kite/BitStream.hpp>
 #include <Kite/EngineSubsystem.hpp>
 #include <Kite/EngineSubsystems.hpp>
@@ -21,10 +24,12 @@
 #include <Kite/PluginSDK.hpp>
 #include <Kite/PluginServices.hpp>
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -154,12 +159,20 @@ struct MockTransportState {
 
 static MockTransportState g_MockState;
 
+const char* CurrentCfg() noexcept {
+#ifdef NDEBUG
+    return "Release";
+#else
+    return "Debug";
+#endif
+}
+
 const Kite::PluginRuntime::PluginDescriptor* MockDesc() noexcept {
     static const Kite::PluginRuntime::PluginDescriptor d{
         sizeof(Kite::PluginRuntime::PluginDescriptor),
         Kite::PluginRuntime::kPluginAbiVersion,
         "test.mocknet", "MockNet",
-        "Release",
+        CurrentCfg(),
         KiteRuntimeHost_SdkFingerprint(),
         KiteRuntimeHost_ToolchainFingerprint()
     };
@@ -200,7 +213,7 @@ void TestService13RegistrationAndUnload() {
         req.Expected.ModuleName = "MockNet";
         req.Expected.Kind = Kite::Plugin::ModuleKind::Runtime;
         req.Expected.Product = Kite::Plugin::ProductKind::Runtime;
-        req.Expected.Configuration = "Release";
+        req.Expected.Configuration = CurrentCfg();
         req.Expected.SdkFingerprint = KiteRuntimeHost_SdkFingerprint();
         req.Expected.ToolchainFingerprint = KiteRuntimeHost_ToolchainFingerprint();
         session.Attach(req);
@@ -227,12 +240,124 @@ void TestService13RegistrationAndUnload() {
     subs.ShutdownAll();
 }
 
+void TestNetENetLocalhostRoundTrip() {
+    using FnDesc = const Kite::PluginRuntime::PluginDescriptor* (*)() noexcept;
+    using FnStart = bool (*)(const Kite::PluginRuntime::PluginHostApi*) noexcept;
+    using FnStop = void (*)() noexcept;
+
+    const int wlen = MultiByteToWideChar(CP_UTF8, 0, KITE_TEST_NET_ENET_DLL_PATH, -1, nullptr, 0);
+    std::wstring wpath(static_cast<std::size_t>(wlen), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, KITE_TEST_NET_ENET_DLL_PATH, -1, wpath.data(), wlen);
+    HMODULE modHandle = LoadLibraryExW(wpath.c_str(), nullptr,
+                                       LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    if (!Check(modHandle != nullptr, "Failed to load KiteTestNetENetRuntimeDll")) return;
+
+    static FnDesc s_Desc = reinterpret_cast<FnDesc>(GetProcAddress(modHandle, "kite_plugin_get_descriptor"));
+    static FnStart s_Start = reinterpret_cast<FnStart>(GetProcAddress(modHandle, "kite_plugin_start"));
+    static FnStop s_Stop = reinterpret_cast<FnStop>(GetProcAddress(modHandle, "kite_plugin_stop"));
+    if (!Check(s_Desc && s_Start && s_Stop, "Missing NetENet plugin entrypoints")) {
+        FreeLibrary(modHandle);
+        return;
+    }
+
+    Kite::RegisterCoreEngineSubsystems();
+    auto& subs = Kite::EngineSubsystemRegistry::Get();
+    std::string err;
+    Check(subs.InitAll(&err), "InitAll for NetENet failed: " + err);
+    {
+        Kite::PluginRuntime::RegistrationRegistry reg;
+        Kite::PluginServiceSession session(reg);
+        Check(session.Bind(err), "Bind for NetENet failed: " + err);
+
+        Kite::PluginRuntime::LoadRequest req{};
+        req.Expected.PluginId = "kite.net.enet";
+        req.Expected.ModuleName = "NetENetRuntime";
+        req.Expected.Kind = Kite::Plugin::ModuleKind::Runtime;
+        req.Expected.Product = Kite::Plugin::ProductKind::Runtime;
+#ifdef NDEBUG
+        req.Expected.Configuration = CurrentCfg();
+#else
+        req.Expected.Configuration = "Debug";
+#endif
+        req.Expected.SdkFingerprint = KiteRuntimeHost_SdkFingerprint();
+        req.Expected.ToolchainFingerprint = KiteRuntimeHost_ToolchainFingerprint();
+        session.Attach(req);
+
+        Kite::PluginRuntime::NativePlugin plugin;
+        Kite::PluginRuntime::StaticModule mod{
+            []() noexcept { return s_Desc(); },
+            [](const Kite::PluginRuntime::PluginHostApi* h) noexcept { return s_Start(h); },
+            []() noexcept { s_Stop(); }
+        };
+        const bool loaded = plugin.LoadStatic(req, mod, reg, err);
+        if (!Check(loaded, "NetENet LoadStatic failed: " + err)) {
+            subs.ShutdownAll();
+            FreeLibrary(modHandle);
+            return;
+        }
+        Check(Kite::NetworkTransportRegistry::HasBackend("enet"),
+              "Plugins/NetENet must register backend 'enet'");
+
+        {
+            Kite::NetworkSessionConfig cfg{};
+            cfg.Backend = "enet";
+            cfg.ProtocolVersion = 1u;
+            cfg.MaxPeers = 8u;
+            Kite::NetworkSession server;
+            Kite::NetworkSession client;
+            Check(server.StartServer(cfg, Kite::NetworkEndpoint::Parse("127.0.0.1:47891"), true, &err),
+                  "NetENet StartServer failed: " + err);
+            Check(client.Connect(cfg, Kite::NetworkEndpoint::Parse("127.0.0.1:47891"), &err),
+                  "NetENet Connect failed: " + err);
+
+            uint32_t serverGot = 0u, clientGot = 0u;
+            server.OnPacketReceived = [&](const Kite::SessionPacketEvent& ev) {
+                Kite::BitReader r(ev.Payload.data(), ev.Payload.size());
+                serverGot = r.ReadUInt32();
+                Kite::BitWriter echo(8u);
+                echo.WriteUInt32(serverGot + 100u);
+                server.SendToPeer(ev.FromPeer, static_cast<uint8_t>(Kite::NetChannel::ReliableRPC),
+                                  Kite::SendFlags::ReliableOrdered, echo.GetBuffer().data(), echo.GetByteCount());
+            };
+            client.OnPacketReceived = [&](const Kite::SessionPacketEvent& ev) {
+                Kite::BitReader r(ev.Payload.data(), ev.Payload.size());
+                clientGot = r.ReadUInt32();
+            };
+
+            bool sent = false;
+            for (int i = 0; i < 150 && clientGot == 0u; ++i) {
+                server.Tick(0.01f);
+                client.Tick(0.01f);
+                if (!sent && client.IsConnected() && server.GetConnectedPeerCount() == 1u) {
+                    Kite::BitWriter w(8u);
+                    w.WriteUInt32(42u);
+                    client.SendToServer(static_cast<uint8_t>(Kite::NetChannel::ReliableRPC),
+                                        Kite::SendFlags::ReliableOrdered, w.GetBuffer().data(), w.GetByteCount());
+                    sent = true;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            Check(client.IsConnected() && serverGot == 42u && clientGot == 142u,
+                  "ENet localhost UDP round-trip mismatch (got " + std::to_string(serverGot) + "/" + std::to_string(clientGot) + ")");
+            Kite::ConnectionStats stats{};
+            Check(client.GetPeerStats(Kite::kServerPeerId, stats), "ENet GetPeerStats failed");
+        }
+
+        plugin.Stop();
+        Check(!Kite::NetworkTransportRegistry::HasBackend("enet"),
+              "Stopping NetENet plugin must unregister backend 'enet'");
+    }
+    subs.ShutdownAll();
+    FreeLibrary(modHandle);
+}
+
 } // namespace
 
 int main() {
     TestBitStreamAndQuantization();
     TestLoopbackFaultInjectionAndSession();
     TestService13RegistrationAndUnload();
+    TestNetENetLocalhostRoundTrip();
     if (g_Failures != 0) {
         std::cerr << "[SUMMARY] KiteM63TransportTests FAILED (" << g_Failures << " failures)\n";
         return 1;

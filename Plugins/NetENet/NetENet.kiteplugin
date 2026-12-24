@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "kite.net.enet",
+  "name": "NetENet",
+  "version": "1.0.0",
+  "description": "SDK-native ENet v1.3.18 (MIT) UDP transport plugin registering backend \"enet\" via SDK::NetworkTransportServiceId = 13. Zero external DLLs; zero footprint when unselected in static exports.",
+  "engineApiVersion": 1,
+  "platforms": ["windows-x64"],
+  "dependencies": [],
+  "modules": [
+    {"name": "NetENetRuntime", "kind": "runtime", "sourceRoot": "Runtime"}
+  ]
+}

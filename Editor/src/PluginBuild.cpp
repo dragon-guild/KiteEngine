@@ -229,7 +229,7 @@ PluginBuildResult BuildPlugins(const PluginBuildRequest& request, const std::ato
         if (!FreezeSources(plan, work / "i", snapshotGraph, error) ||
             !Plugin::GenerateCMakeInputs(snapshotGraph, source / "SelectedPlugins.cmake", error)) { result.Error = error; return result; }
         std::ostringstream bootstrap;
-        bootstrap << "cmake_minimum_required(VERSION 3.22)\nproject(KiteSelectedPlugins LANGUAGES CXX)\n"
+        bootstrap << "cmake_minimum_required(VERSION 3.22)\nproject(KiteSelectedPlugins LANGUAGES C CXX)\n"
             << "include(" << QuotePath(request.SdkDirectory / "KitePluginSDK.cmake") << ")\n"
             << "if(NOT KITE_SDK_FINGERPRINT STREQUAL " << QuoteText(plan.SdkFingerprint) << ")\n"
             << "message(FATAL_ERROR \"SDK differs from the frozen plugin plan\")\nendif()\n"

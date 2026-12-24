@@ -6107,11 +6107,41 @@ add_test(
 )
 set_tests_properties(KiteM62WeatherCookerAndEditorTests PROPERTIES LABELS "plugins;weather;cooker;m62;cpu" TIMEOUT 120)
 
+add_library(KiteTestNetENetRuntimeDll SHARED
+    ${CMAKE_SOURCE_DIR}/Plugins/NetENet/Runtime/src/NetENetPluginRuntime.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/NetENet/Runtime/src/ENetTransportBridge.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/NetENet/ThirdParty/enet/callbacks.c
+    ${CMAKE_SOURCE_DIR}/Plugins/NetENet/ThirdParty/enet/compress.c
+    ${CMAKE_SOURCE_DIR}/Plugins/NetENet/ThirdParty/enet/host.c
+    ${CMAKE_SOURCE_DIR}/Plugins/NetENet/ThirdParty/enet/list.c
+    ${CMAKE_SOURCE_DIR}/Plugins/NetENet/ThirdParty/enet/packet.c
+    ${CMAKE_SOURCE_DIR}/Plugins/NetENet/ThirdParty/enet/peer.c
+    ${CMAKE_SOURCE_DIR}/Plugins/NetENet/ThirdParty/enet/protocol.c
+    ${CMAKE_SOURCE_DIR}/Plugins/NetENet/ThirdParty/enet/win32.c
+)
+target_include_directories(KiteTestNetENetRuntimeDll PRIVATE
+    "${CMAKE_SOURCE_DIR}/Plugins/NetENet/ThirdParty/enet/include"
+)
+target_link_libraries(KiteTestNetENetRuntimeDll PRIVATE
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteTestNetENetRuntimeDll PRIVATE
+    KITE_PLUGIN_ID="kite.net.enet"
+    KITE_PLUGIN_MODULE_NAME="NetENetRuntime"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+)
+if(MSVC)
+    target_compile_options(KiteTestNetENetRuntimeDll PRIVATE /FS)
+endif()
+
 add_executable(KiteM63TransportTests
     src/Test_M63Transport.cpp
 )
 add_dependencies(KiteM63TransportTests
     KiteRuntimeHost
+    KiteTestNetENetRuntimeDll
 )
 target_include_directories(KiteM63TransportTests PRIVATE
     ${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include
@@ -6122,12 +6152,18 @@ target_link_libraries(KiteM63TransportTests PRIVATE
     Kite::PluginServices
     Kite::RuntimeHost
 )
+target_compile_definitions(KiteM63TransportTests PRIVATE
+    KITE_TEST_NET_ENET_DLL_PATH="$<TARGET_FILE:KiteTestNetENetRuntimeDll>"
+)
 if(KITE_BUILD_SHARED_ENGINE)
     kite_stage_runtime_dlls(KiteM63TransportTests)
 endif()
 add_custom_command(TARGET KiteM63TransportTests POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM63TransportTests>"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:KiteTestNetENetRuntimeDll>"
         "$<TARGET_FILE_DIR:KiteM63TransportTests>"
     VERBATIM
 )

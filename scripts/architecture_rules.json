@@ -53,7 +53,8 @@
     "Water": "Plugins/Water",
     "AI": "Plugins/AI",
     "Weather": "Plugins/Weather",
-    "Network": "Engine/Network"
+    "Network": "Engine/Network",
+    "NetENet": "Plugins/NetENet"
   },
   "layers": {
     "Level0_Foundation": [
@@ -91,7 +92,8 @@
       "Foliage",
       "Water",
       "AI",
-      "Weather"
+      "Weather",
+      "NetENet"
     ],
     "Level5_Applications": [
       "EditorUI",
@@ -321,6 +323,9 @@
     ],
     "Network": [
       "Kite::Core"
+    ],
+    "NetENet": [
+      "KiteSDK::Runtime"
     ]
   },
   "forbidden_include_rules": [
@@ -360,7 +365,8 @@
         "EngineBundle",
         "AI",
         "Weather",
-        "Network"
+        "Network",
+        "NetENet"
       ],
       "description": "Foundation Core must not have upward dependencies on platform, rendering, physics, scene, UI or applications."
     },
@@ -452,7 +458,8 @@
         "EngineBundle",
         "AI",
         "Weather",
-        "Network"
+        "Network",
+        "NetENet"
       ],
       "description": "Navigation subsystem must remain pure CPU at Level 1 depending only on Core and Recast/Detour."
     },
@@ -564,7 +571,8 @@
         "Cooker",
         "KiteCooker",
         "AI",
-        "Weather"
+        "Weather",
+        "NetENet"
       ],
       "description": "Standalone player Runtime must never depend on Dear ImGui Editor tooling UI or Editor composition."
     },
@@ -603,7 +611,8 @@
         "EngineBundle",
         "AI",
         "Weather",
-        "Network"
+        "Network",
+        "NetENet"
       ],
       "description": "Generic scene data may depend only on Core; concrete system integration belongs in Scene bridges."
     },
@@ -642,7 +651,8 @@
         "EngineBundle",
         "AI",
         "Weather",
-        "Network"
+        "Network",
+        "NetENet"
       ],
       "description": "Plugin infrastructure does not import optional modules, scene or product implementation."
     },
@@ -679,7 +689,8 @@
         "EngineBundle",
         "AI",
         "Weather",
-        "Network"
+        "Network",
+        "NetENet"
       ],
       "description": "Plugin infrastructure does not import optional modules, scene or product implementation."
     },
@@ -719,7 +730,8 @@
         "EngineBundle",
         "AI",
         "Weather",
-        "Network"
+        "Network",
+        "NetENet"
       ],
       "description": "Shared plugin gateways expose opaque SDK services and contain no private Engine/vendor/application implementation."
     },
@@ -745,7 +757,8 @@
         "Vehicle",
         "KiteCooker",
         "AI",
-        "Weather"
+        "Weather",
+        "NetENet"
       ],
       "description": "Editor accesses optional domain state only through SDK-scoped native registrations."
     },
@@ -769,7 +782,8 @@
         "EngineBundle",
         "AI",
         "Weather",
-        "Network"
+        "Network",
+        "NetENet"
       ],
       "description": "Physics debug consumes vendor primitives and graphics services without scene/domain/product ownership."
     },
@@ -968,7 +982,8 @@
         "SceneRendering",
         "PhysicsDebug",
         "AI",
-        "Weather"
+        "Weather",
+        "NetENet"
       ],
       "description": "Cooker library is headless Editor/CI tooling and must never depend on UI, Editor, Runtime, Scripts, or optional domain plugins."
     },
@@ -992,7 +1007,8 @@
         "Scene",
         "SceneRendering",
         "AI",
-        "Weather"
+        "Weather",
+        "NetENet"
       ],
       "description": "KiteCooker CLI executable must remain pure CPU/CLI without UI, Editor, Runtime, GPU, or Physics dependencies."
     },
@@ -1026,7 +1042,8 @@
         "KiteCooker",
         "EngineBundle",
         "AI",
-        "Weather"
+        "Weather",
+        "NetENet"
       ],
       "description": "MaterialGraphCompiler must remain pure-CPU/DXC lowering/reflection without Scene, SceneRendering, Physics, or host applications."
     },
@@ -1048,7 +1065,8 @@
         "KiteCooker",
         "EngineBundle",
         "AI",
-        "Weather"
+        "Weather",
+        "NetENet"
       ],
       "description": "SceneRendering sits below UI and application hosts and never imports domain plugins or Cooker."
     },
@@ -1084,7 +1102,8 @@
         "Cooker",
         "KiteCooker",
         "AI",
-        "Weather"
+        "Weather",
+        "NetENet"
       ],
       "description": "EngineBundle facade must not depend upward on Level-5 applications or tooling."
     },
@@ -1173,9 +1192,22 @@
         "Foliage",
         "Water",
         "AI",
-        "Weather"
+        "Weather",
+        "NetENet"
       ],
       "description": "Network core must remain 0-dep Level-1 module linking only Kite::Core."
+    },
+    {
+      "from": "NetENet",
+      "forbidden_to": [
+        "EditorUI",
+        "Editor",
+        "Runtime",
+        "Cooker",
+        "KiteCooker",
+        "SceneRendering"
+      ],
+      "description": "NetENet transport plugin must remain 100% SDK-native."
     }
   ],
   "baseline_allowances": [],
@@ -1195,7 +1227,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "SceneData": [
       "GLFW/",
@@ -1208,7 +1241,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Platform": [
       "imgui.h",
@@ -1217,7 +1251,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Renderer": [
       "imgui.h",
@@ -1226,7 +1261,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Audio": [
       "imgui.h",
@@ -1235,7 +1271,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Asset": [
       "imgui.h",
@@ -1244,7 +1281,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Physics": [
       "GLFW/",
@@ -1256,7 +1294,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Navigation": [
       "GLFW/",
@@ -1268,7 +1307,8 @@
       "entt/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Animation": [
       "GLFW/",
@@ -1283,7 +1323,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "VFX": [
       "GLFW/",
@@ -1298,7 +1339,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Project": [
       "imgui.h",
@@ -1307,13 +1349,15 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "EditorUI": [
       "Jolt/",
       "Recast",
       "Detour",
-      "recastnavigation/"
+      "recastnavigation/",
+      "enet/"
     ],
     "UI2D": [
       "imgui.h",
@@ -1323,7 +1367,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Scene": [
       "imgui.h",
@@ -1332,7 +1377,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Runtime": [
       "imgui.h",
@@ -1342,7 +1388,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Scripts": [
       "imgui.h",
@@ -1352,7 +1399,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "ScriptTooling": [
       "imgui.h",
@@ -1361,7 +1409,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Plugin": [
       "imgui.h",
@@ -1370,7 +1419,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "PluginRuntime": [
       "imgui.h",
@@ -1379,7 +1429,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "RHI": [
       "entt/",
@@ -1390,7 +1441,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "PluginSDK": [
       "entt/",
@@ -1402,7 +1454,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "PluginServices": [
       "imgui.h",
@@ -1411,7 +1464,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "PhysicsDebug": [
       "imgui.h",
@@ -1420,7 +1474,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Vehicle": [
       "imgui.h",
@@ -1429,7 +1484,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Cooker": [
       "imgui.h",
@@ -1440,7 +1496,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "KiteCooker": [
       "imgui.h",
@@ -1453,7 +1510,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "MaterialGraphCompiler": [
       "imgui.h",
@@ -1466,7 +1524,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "SceneRendering": [
       "imgui.h",
@@ -1475,7 +1534,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Editor": [
       "Recast",
@@ -1483,7 +1543,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "EngineBundle": [
       "imgui.h",
@@ -1493,7 +1554,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Foliage": [
       "imgui.h",
@@ -1507,7 +1569,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Water": [
       "imgui.h",
@@ -1521,7 +1584,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "AI": [
       "imgui.h",
@@ -1535,7 +1599,8 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Weather": [
       "imgui.h",
@@ -1549,12 +1614,20 @@
       "recastnavigation/",
       "nanosvg.h",
       "nanosvgrast.h",
-      "nanosvg/"
+      "nanosvg/",
+      "enet/"
     ],
     "Network": [
       "enet/",
       "steam/",
       "GLFW/",
+      "imgui.h",
+      "Jolt/",
+      "entt/",
+      "NRI.h",
+      "miniaudio.h"
+    ],
+    "NetENet": [
       "imgui.h",
       "Jolt/",
       "entt/",
