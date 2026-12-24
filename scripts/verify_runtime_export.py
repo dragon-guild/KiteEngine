@@ -33,7 +33,7 @@ from create_project_plugin import create
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {"world_partition": [], "empty": [], "vehicle": ["kite.vehicle"], "spline": ["kite.spline"],
          "terrain": ["kite.terrain"], "project": ["kite.vehicle", "project.mover"], "animation": [], "audio": [],
-         "weather": ["kite.weather"],
+         "weather": ["kite.weather"], "network": ["kite.net.enet"],
          "domain_postprocess": [], "domain_decal": [], "domain_lightfunction": [],
          "domain_ui": [], "domain_volume": []}
 
@@ -444,6 +444,34 @@ def main():
                 f"    KitePlugin_{vol_key}:\n      Schema: 1\n      Required: false\n"
                 f"      EntityReferences: false\n      Payload: {vol_payload}\n"
             )
+        if case == "network":
+            cfg_dir = project / "Config"
+            cfg_dir.mkdir(parents=True, exist_ok=True)
+            (cfg_dir / "Network.yaml").write_text(
+                "Project:\n"
+                "  NetworkSettings:\n"
+                "    Backend: enet\n"
+                "    BindPort: 47895\n"
+                "    MaxPeers: 16\n"
+                "    ServerTickRateHz: 60\n"
+                "    SnapshotSendRateHz: 20\n"
+                "    MaxBandwidthKBpsPerPeer: 64\n",
+                encoding="utf-8",
+            )
+            scene = (
+                "Scene: NetworkExportFixture\nEntities:\n"
+                "  - Entity: 71\n"
+                "    TagComponent:\n      Tag: ReplicatedActor\n"
+                "    TransformComponent:\n      Translation: [0, 0, 0]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
+                "    NetworkIdentityComponent:\n"
+                "      StaticNetId: 101\n"
+                "      RelevancyRadius: 120\n"
+                "      UpdateRateHz: 20\n"
+                "    NetworkTransformComponent:\n"
+                "      SyncPosition: true\n"
+                "      SyncRotation: true\n"
+                "      SyncVelocity: true\n"
+            )
         if case == "world_partition":
             scene = ("Scene: PartitionFixture\nWorldPartition:\n  Version: 1\n  WorldUUID: 88\n"
                      "  Enabled: true\n  CellSizeMeters: 256\n  StreamInRadiusMeters: 130\n"
@@ -671,13 +699,13 @@ def main():
             assert configuration == args.configuration
         selected_modules = {"world_partition": [], "empty": [], "vehicle": ["VehicleRuntime"], "spline": ["SplineRuntime"],
                             "terrain": ["TerrainRuntime"], "project": ["VehicleRuntime", "Mover_Runtime"],
-                            "animation": [], "audio": [], "weather": ["WeatherRuntime"],
+                            "animation": [], "audio": [], "weather": ["WeatherRuntime"], "network": ["NetENetRuntime"],
                             "domain_postprocess": [], "domain_decal": [],
                             "domain_lightfunction": [], "domain_ui": [], "domain_volume": []}[case]
         if (product_build / "KiteEngine.sln").is_file():
             solution = (product_build / "KiteEngine.sln").read_text(encoding="utf-8-sig")
             assert not re.search(r'"(?:KiteEditorUI|KiteUI|KiteEditor|KiteEditorHost|KiteScriptTooling|KiteScripts|KiteCookerLib|KiteCooker|KiteBCnEncode|KiteSplineRuntime|KiteTerrainRuntime|\w+Editor)"', solution)
-            for name in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "WeatherRuntime", "Mover_Runtime"):
+            for name in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "WeatherRuntime", "NetENetRuntime", "Mover_Runtime"):
                 assert ('"' + name + '"' in solution) == (name in selected_modules), (case, name)
             runtime_project = (product_build / "Runtime/KiteRuntime.vcxproj").read_text(encoding="utf-8-sig")
             assert not re.search(r"KiteEditorUI\.lib|KiteUI\.lib|KiteEditor|imgui|KiteScripts\.dll|KiteCookerLib\.lib|KiteCooker|KiteBCnEncode", runtime_project, re.I)
@@ -694,7 +722,7 @@ def main():
             for forbidden in ("KiteEditorUI", "KiteUI", "KiteEditor", "KiteEditorHost", "KiteScriptTooling", "KiteScripts", "KiteCookerLib", "KiteCooker", "KiteBCnEncode", "KiteSplineRuntime", "KiteTerrainRuntime"):
                 assert forbidden not in defined_targets, (case, forbidden)
             assert not any(t.endswith("Editor") for t in defined_targets), (case, sorted(t for t in defined_targets if t.endswith("Editor")))
-            for name in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "WeatherRuntime", "Mover_Runtime"):
+            for name in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "WeatherRuntime", "NetENetRuntime", "Mover_Runtime"):
                 assert (name in defined_targets) == (name in selected_modules), (case, name)
             runtime_rule = re.search(
                 rf"^build [^\r\n]*?KiteRuntime\.exe:\s*CXX_EXECUTABLE_LINKER__KiteRuntime_{re.escape(configuration)}\b[\s\S]*?(?=\nbuild |\Z)",
@@ -706,7 +734,7 @@ def main():
         linkmap = product_build / "Runtime" / configuration / "KiteRuntime.map"
         symbols = linkmap.read_text(encoding="utf-8", errors="replace")
         assert "ProfilerSession" not in symbols, f"{case}: ProfilerSession symbol leaked into static KiteRuntime.map"
-        for module in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "WeatherRuntime", "Mover_Runtime"):
+        for module in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "WeatherRuntime", "NetENetRuntime", "Mover_Runtime"):
             symbol = "kite_static_" + module.encode().hex() + "_start"
             assert (symbol in symbols) == (module in selected_modules), (case, module)
         shutil.copy2(linkmap, output / (case + "-link.map"))
@@ -715,7 +743,7 @@ def main():
         text = run(case + "-packaged-preflight", [player, "--check-content"], exported, timeout=60)
         assert "Compiled Runtime content preflight passed" in text
         imported = run(case + "-imports", [dumpbin, "/dependents", player], exported)
-        assert not re.search(r"Kite\w*\.dll|glfw3\.dll|Mover_\w+\.dll|Vehicle\w+\.dll|Spline\w+\.dll|Terrain\w+\.dll|Weather\w+\.dll|imgui", imported, re.I)
+        assert not re.search(r"Kite\w*\.dll|glfw3\.dll|Mover_\w+\.dll|Vehicle\w+\.dll|Spline\w+\.dll|Terrain\w+\.dll|Weather\w+\.dll|NetENet\w+\.dll|imgui", imported, re.I)
         # Detached cwd and package lookup prove the source checkout is not an asset fallback.
         for backend in ("dx12", "vulkan"):
             text = run(case + "-" + backend, [player, "--rhi=" + backend, "--no-fallback", "--frames=5"], exported, timeout=120)
@@ -732,6 +760,11 @@ def main():
         if case == "weather":
             weather_found = verify_weather_ktdc_archive(exported / "Data.kitepak")
             (output / "weather-ktdc.json").write_text(json.dumps(weather_found, indent=2), encoding="utf8")
+        if case == "network":
+            text = run(case + "-headless-enet-server",
+                       [player, "--server", "--headless", "--net-backend=enet", "--port=47895", "--frames=10"],
+                       exported, timeout=60)
+            assert "NET_HEADLESS_SERVER backend=enet" in text, text[-2000:]
         if case == "world_partition":
             assert not list(exported.rglob("*.kitecell")) and not list(exported.rglob("*.kitescene"))
             pak = exported / "Data.kitepak"
