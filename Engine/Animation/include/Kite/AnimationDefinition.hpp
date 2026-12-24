@@ -231,6 +231,7 @@ namespace Kite {
         std::string Name;
         std::string SkeletonRef;
         std::string CompatibilitySignature;
+        std::string ChannelDataRef;
         float Duration = 0.0f;
         float FrameRate = 30.0f;
         std::vector<AnimationChannel> Channels;

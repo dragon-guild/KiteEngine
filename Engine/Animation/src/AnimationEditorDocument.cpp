@@ -14,7 +14,10 @@
 
 #include <Kite/AnimationEditorDocument.hpp>
 #include <Kite/AnimationAssetCodec.hpp>
+#include <Kite/FileSystem.hpp>
+#include <Kite/Path.hpp>
 #include <algorithm>
+#include <filesystem>
 
 namespace Kite {
 
@@ -31,6 +34,16 @@ namespace Kite {
     AnimationClipDefinition AnimationEditorDocument::RelocateDefinition(const AnimationClipDefinition& def, const std::string& oldPath, const std::string& newPath) {
         AnimationClipDefinition relocated = def;
         relocated.SkeletonRef = RelocateReferencePath(def.SkeletonRef, oldPath, newPath);
+        if (!def.ChannelDataRef.empty()) {
+            std::filesystem::path newBinPath = PathFromUtf8(newPath);
+            newBinPath.replace_extension(".animbin");
+            std::string assetRel;
+            if (FileSystem::MakeAssetReference(newBinPath, assetRel) && !assetRel.empty()) {
+                relocated.ChannelDataRef = assetRel;
+            } else {
+                relocated.ChannelDataRef = PathToUtf8(newBinPath.filename());
+            }
+        }
         if (relocated.RetargetProvenance.has_value()) {
             relocated.RetargetProvenance->SourceClipRef = RelocateReferencePath(def.RetargetProvenance->SourceClipRef, oldPath, newPath);
             relocated.RetargetProvenance->SourceSkeletonRef = RelocateReferencePath(def.RetargetProvenance->SourceSkeletonRef, oldPath, newPath);

@@ -55,9 +55,17 @@ namespace Kite {
         KITE_API static bool LoadSkeletalMesh(const std::string& filepath, SkeletalMeshDefinition& outDef, std::string* outError = nullptr);
 
         // --- Animation Clip Codec ---
+        KITE_API static bool EncodeChannelsBinary(const std::vector<AnimationChannel>& channels,
+                                                  std::vector<uint8_t>& outBytes,
+                                                  std::string* outError = nullptr);
+        KITE_API static bool DecodeChannelsBinary(std::span<const uint8_t> bytes,
+                                                  std::vector<AnimationChannel>& outChannels,
+                                                  std::string* outError = nullptr);
         KITE_API static bool EncodeAnimationClip(const AnimationClipDefinition& def, AssetDocument& outDoc);
         KITE_API static bool DecodeAnimationClip(const AssetDocument& doc, AnimationClipDefinition& outDef, std::string* outError = nullptr);
         KITE_API static bool SaveAnimationClip(const std::string& filepath, const AnimationClipDefinition& def, std::string* outError = nullptr);
+        KITE_API static bool SaveAnimationClipInline(const std::string& filepath, const AnimationClipDefinition& def, std::string* outError = nullptr);
+        KITE_API static bool SaveAnimationClipWithSidecar(const std::string& filepath, const AnimationClipDefinition& def, std::string* outError = nullptr);
         KITE_API static bool LoadAnimationClip(const std::string& filepath, AnimationClipDefinition& outDef, std::string* outError = nullptr);
 
         // --- Animator Controller Codec ---

@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -2432,6 +2433,118 @@ namespace {
         FileSystem::SetAssetDirectory(prevAssetDir);
     }
 
+    void TestAnimBinSidecarLosslessAndCacheInvalidation() {
+        std::cout << "[M59] AnimationClip .animbin sidecar: bit-exact round-trip & cache invalidation\n";
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_animbin_test";
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+        std::filesystem::create_directories(tempDir, ec);
+
+        const std::filesystem::path prevAssetDir = FileSystem::GetAssetDirectory();
+        FileSystem::SetAssetDirectory(tempDir);
+
+        auto rig = BuildTestRig();
+        AnimationClipDefinition def;
+        def.SchemaVersion = 1;
+        def.Id = "anim-test-kabn-1";
+        def.Name = "KabnTestClip";
+        def.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        def.Duration = 1.0f;
+        def.FrameRate = 30.0f;
+
+        AnimationChannel rootCh;
+        rootCh.BoneName = "Root";
+        rootCh.BoneIndex = 0;
+        rootCh.PositionsInterpolation = AnimationInterpolation::Linear;
+        rootCh.RotationsInterpolation = AnimationInterpolation::Linear;
+        rootCh.ScalesInterpolation = AnimationInterpolation::Linear;
+        rootCh.Positions.push_back({ 0.0f, glm::vec3(-0.1234567f, 0.5f, 1.25f), glm::vec4(0), glm::vec4(0) });
+        rootCh.Positions.push_back({ 0.5f, glm::vec3(0.3333333f, 0.75f, -2.5f), glm::vec4(0), glm::vec4(0) });
+        rootCh.Rotations.push_back({ 0.0f, glm::normalize(glm::quat(0.9238795f, 0.0f, 0.3826834f, 0.0f)), glm::vec4(0), glm::vec4(0) });
+        rootCh.Scales.push_back({ 0.0f, glm::vec3(1.0f, 1.02f, 0.99f), glm::vec4(0), glm::vec4(0) });
+
+        AnimationChannel spineCh;
+        spineCh.BoneName = "Spine";
+        spineCh.BoneIndex = 2;
+        spineCh.PositionsInterpolation = AnimationInterpolation::CubicSpline;
+        spineCh.Positions.push_back({ 0.0f, glm::vec3(0.0f, 0.35f, 0.0f), glm::vec4(0.1f, -0.2f, 0.3f, 0.0f), glm::vec4(-0.4f, 0.5f, 0.6f, 0.0f) });
+        spineCh.Positions.push_back({ 1.0f, glm::vec3(0.05f, 0.36f, -0.02f), glm::vec4(0.0f, 0.1f, -0.1f, 0.0f), glm::vec4(0.2f, 0.0f, 0.1f, 0.0f) });
+        def.Channels = { rootCh, spineCh };
+
+        def.Events.push_back({ "ev-1", "Footstep", 0.25f, "left", 1.5f, 2, "Root" });
+        def.SyncMarkers.push_back({ "mk-1", "LeftFootDown", 0.5f });
+        def.RootMotion.Mode = RootMotionMode::LocomotionBone;
+        def.RootMotion.LocomotionBone = "Root";
+        def.RootMotion.ExtractTranslationZ = true;
+        AnimationFloatCurve curve;
+        curve.Id = "cv-1";
+        curve.Name = "Distance";
+        curve.Keys.push_back({ 0.0f, 0.0f, glm::vec4(0), glm::vec4(0) });
+        curve.Keys.push_back({ 1.0f, 2.5f, glm::vec4(0), glm::vec4(0) });
+        def.Curves.push_back(std::move(curve));
+
+        const std::filesystem::path clipPath = tempDir / "KabnTestClip.kiteasset";
+        const std::filesystem::path binPath = tempDir / "KabnTestClip.animbin";
+        std::string err;
+        Check(AnimationAssetCodec::SaveAnimationClipWithSidecar(clipPath.string(), def, &err),
+              "SaveAnimationClipWithSidecar succeeded");
+        Check(std::filesystem::exists(binPath), ".animbin sidecar file created");
+
+        const std::string textContent = FileSystem::ReadTextFile(clipPath.string());
+        Check(textContent.find("channelDataRef:") != std::string::npos,
+              "Lean .kiteasset contains channelDataRef");
+        Check(textContent.find("PosKey {") == std::string::npos,
+              "Lean .kiteasset omits inline PosKey blocks");
+
+        AnimationClipDefinition loaded;
+        Check(AnimationAssetCodec::LoadAnimationClip(clipPath.string(), loaded, &err),
+              "LoadAnimationClip reads .kiteasset + .animbin");
+        Check(loaded.Channels.size() == 2u, "Loaded channel count matches");
+        if (loaded.Channels.size() == 2u) {
+            const auto& r0 = loaded.Channels[0].Positions[0];
+            const auto& s0 = loaded.Channels[1].Positions[0];
+            Check(std::memcmp(&r0.Value, &rootCh.Positions[0].Value, sizeof(glm::vec3)) == 0,
+                  "Linear PosKey value is bit-exact after KABN round-trip");
+            Check(std::memcmp(&loaded.Channels[0].Rotations[0].Value, &rootCh.Rotations[0].Value, sizeof(glm::quat)) == 0,
+                  "RotKey quat is bit-exact after KABN round-trip");
+            Check(std::memcmp(&s0.InTangent, &spineCh.Positions[0].InTangent, sizeof(glm::vec4)) == 0 &&
+                  std::memcmp(&s0.OutTangent, &spineCh.Positions[0].OutTangent, sizeof(glm::vec4)) == 0,
+                  "CubicSpline tangents are bit-exact after KABN round-trip");
+        }
+        Check(loaded.Events.size() == 1u && loaded.Events[0].Name == "Footstep" &&
+              loaded.SyncMarkers.size() == 1u && loaded.SyncMarkers[0].Name == "LeftFootDown" &&
+              loaded.Curves.size() == 1u && loaded.Curves[0].Name == "Distance" &&
+              loaded.RootMotion.ExtractTranslationZ,
+              "Metadata (Events, SyncMarkers, Curves, RootMotion) preserved in lean .kiteasset");
+
+        // Verify LoadAnimationClipResource invalidates RAM/KTDC cache when .animbin changes
+        auto res1 = LoadAnimationClipResource(clipPath.string(), rig, {}, &err);
+        Check(res1 != nullptr, "Initial LoadAnimationClipResource succeeded");
+        if (res1) {
+            AnimationPose p1;
+            Check(res1->SamplePose(0.0f, *rig, p1), "Initial SamplePose succeeded");
+            Check(std::abs(p1.Transforms[0].Translation.x - (-0.1234567f)) < 0.01f,
+                  "Initial sampled Root.x matches original .animbin");
+
+            def.Channels[0].Positions[0].Value.x = 4.5f;
+            def.Channels[0].Positions.push_back({ 0.75f, glm::vec3(4.5f, 0.5f, 0.0f), glm::vec4(0), glm::vec4(0) });
+            Check(AnimationAssetCodec::SaveAnimationClipWithSidecar(clipPath.string(), def, &err),
+                  "Updated SaveAnimationClipWithSidecar succeeded");
+
+            auto res2 = LoadAnimationClipResource(clipPath.string(), rig, {}, &err);
+            Check(res2 != nullptr, "Reloaded LoadAnimationClipResource succeeded");
+            if (res2) {
+                AnimationPose p2;
+                Check(res2->SamplePose(0.0f, *rig, p2), "Reloaded SamplePose succeeded");
+                Check(std::abs(p2.Transforms[0].Translation.x - 4.5f) < 0.05f,
+                      "LoadAnimationClipResource invalidated cache after .animbin edit");
+            }
+        }
+
+        FileSystem::SetAssetDirectory(prevAssetDir);
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2456,6 +2569,7 @@ int main(int argc, char** argv) {
     TestDistanceMatchingRuntimeAndLyra(lyraProg);
     TestLyraPistolLinkedTurnStateTracking(lyraProg);
     TestAnimationResourceCacheControllersAndMontages();
+    TestAnimBinSidecarLosslessAndCacheInvalidation();
     TestCrowdParityBenchmark(actors, frames);
 
     if (g_Failures > 0) {

@@ -836,7 +836,7 @@ namespace Kite {
 
                     if (ext == ".meta" || ext == ".tmp" || ext == ".bak" || ext == ".log" ||
                         ext == ".fbx" || ext == ".gltf" || ext == ".glb" || ext == ".bin" ||
-                        ext == ".obj" || ext == ".blend") {
+                        ext == ".animbin" || ext == ".obj" || ext == ".blend") {
                         continue;
                     }
 
@@ -1001,9 +1001,43 @@ namespace Kite {
                         continue;
                     } else if (ext == ".kiteasset" && AssetDSL::PeekAssetKindFromFile(path) == AssetKind::AnimationClip) {
                         bool hashOk = false;
-                        const SHA256Digest srcHash = SHA256Hasher::ComputeFile(path, &hashOk);
+                        SHA256Digest srcHash = SHA256Hasher::ComputeFile(path, &hashOk);
                         if (!hashOk) {
                             throw std::runtime_error("Failed hashing animation clip source: " + PathToUtf8(path));
+                        }
+                        {
+                            std::vector<uint8_t> head;
+                            if (FileSystem::ReadFileRange(path, 0u, 2048u, head) && !head.empty()) {
+                                const std::string_view sv(reinterpret_cast<const char*>(head.data()), head.size());
+                                const size_t keyPos = sv.find("channelDataRef:");
+                                if (keyPos != std::string_view::npos) {
+                                    const size_t q1 = sv.find('"', keyPos + 15u);
+                                    const size_t q2 = (q1 != std::string_view::npos) ? sv.find('"', q1 + 1u) : std::string_view::npos;
+                                    if (q1 != std::string_view::npos && q2 != std::string_view::npos && q2 > q1 + 1u) {
+                                        const std::string sidecarRef(sv.substr(q1 + 1u, q2 - q1 - 1u));
+                                        const std::filesystem::path refP = PathFromUtf8(sidecarRef);
+                                        std::filesystem::path sidecarPath = refP.is_absolute()
+                                            ? refP.lexically_normal()
+                                            : (assetDir / refP).lexically_normal();
+                                        if (!std::filesystem::exists(sidecarPath)) {
+                                            sidecarPath = path.parent_path() / refP;
+                                        }
+                                        if (!std::filesystem::exists(sidecarPath)) {
+                                            sidecarPath = path.parent_path() / refP.filename();
+                                        }
+                                        if (std::filesystem::exists(sidecarPath)) {
+                                            bool scOk = false;
+                                            const SHA256Digest scHash = SHA256Hasher::ComputeFile(sidecarPath, &scOk);
+                                            if (scOk) {
+                                                SHA256Hasher comb;
+                                                comb.Update(srcHash.Bytes.data(), srcHash.Bytes.size());
+                                                comb.Update(scHash.Bytes.data(), scHash.Bytes.size());
+                                                srcHash = comb.Finalize();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         const SHA256Digest productKey = AnimationClipCooker::ComputeAnimationClipProductKey(

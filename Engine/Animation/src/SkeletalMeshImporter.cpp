@@ -331,13 +331,33 @@ namespace Kite {
                     clipPath = targetDir / (baseToken + "_" + uniqueToken + ".kiteasset");
                 }
                 std::string existingClipId;
+                std::optional<AnimationClipDefinition> prevMeta;
                 if (std::filesystem::exists(clipPath, ec)) {
                     AnimationClipDefinition prevClip;
                     if (AnimationAssetCodec::LoadAnimationClip(PathToUtf8(clipPath), prevClip)) {
                         existingClipId = prevClip.Id;
+                        prevMeta = std::move(prevClip);
                     }
                 }
                 AnimationClipDefinition clipDef = ClipToDefinition(*clips[i], existingClipId, skelRef, skelDef.CompatibilitySignature);
+                if (prevMeta.has_value()) {
+                    if (!prevMeta->Events.empty()) clipDef.Events = std::move(prevMeta->Events);
+                    if (!prevMeta->SyncMarkers.empty()) clipDef.SyncMarkers = std::move(prevMeta->SyncMarkers);
+                    if (!prevMeta->MotionWarpWindows.empty()) clipDef.MotionWarpWindows = std::move(prevMeta->MotionWarpWindows);
+                    if (prevMeta->RootMotion.Mode != RootMotionMode::None || !prevMeta->RootMotion.LocomotionBone.empty() ||
+                        prevMeta->RootMotion.ExtractTranslationX || prevMeta->RootMotion.ExtractTranslationZ || prevMeta->RootMotion.ExtractYaw) {
+                        clipDef.RootMotion = std::move(prevMeta->RootMotion);
+                    }
+                    if (!prevMeta->Curves.empty()) clipDef.Curves = std::move(prevMeta->Curves);
+                }
+                std::filesystem::path animBinPath = clipPath;
+                animBinPath.replace_extension(".animbin");
+                std::string binRef;
+                if (FileSystem::MakeAssetReference(animBinPath, binRef) && !binRef.empty()) {
+                    clipDef.ChannelDataRef = binRef;
+                } else {
+                    clipDef.ChannelDataRef = PathToUtf8(animBinPath.filename());
+                }
                 if (useCleanBaseName) {
                     clipDef.Name = baseToken;
                 }
@@ -354,7 +374,10 @@ namespace Kite {
             return false;
         }
         for (const auto& cw : clipWrites) {
-            if (!guard.CapturePrewriteState(cw.Path, diagnostic)) return false;
+            std::filesystem::path binPath = cw.Path;
+            binPath.replace_extension(".animbin");
+            if (!guard.CapturePrewriteState(cw.Path, diagnostic) ||
+                !guard.CapturePrewriteState(binPath, diagnostic)) return false;
         }
         if (options.CreateStarterController && !guard.CapturePrewriteState(controllerPath, diagnostic)) {
             return false;
@@ -560,13 +583,33 @@ namespace Kite {
                 clipPath = targetDir / (baseToken + "_" + uniqueToken + ".kiteasset");
             }
             std::string existingClipId;
+            std::optional<AnimationClipDefinition> prevMeta;
             if (std::filesystem::exists(clipPath, ec)) {
                 AnimationClipDefinition prevClip;
                 if (AnimationAssetCodec::LoadAnimationClip(PathToUtf8(clipPath), prevClip)) {
                     existingClipId = prevClip.Id;
+                    prevMeta = std::move(prevClip);
                 }
             }
             AnimationClipDefinition clipDef = ClipToDefinition(*clips[i], existingClipId, skelRef, targetSkelDef.CompatibilitySignature);
+            if (prevMeta.has_value()) {
+                if (!prevMeta->Events.empty()) clipDef.Events = std::move(prevMeta->Events);
+                if (!prevMeta->SyncMarkers.empty()) clipDef.SyncMarkers = std::move(prevMeta->SyncMarkers);
+                if (!prevMeta->MotionWarpWindows.empty()) clipDef.MotionWarpWindows = std::move(prevMeta->MotionWarpWindows);
+                if (prevMeta->RootMotion.Mode != RootMotionMode::None || !prevMeta->RootMotion.LocomotionBone.empty() ||
+                    prevMeta->RootMotion.ExtractTranslationX || prevMeta->RootMotion.ExtractTranslationZ || prevMeta->RootMotion.ExtractYaw) {
+                    clipDef.RootMotion = std::move(prevMeta->RootMotion);
+                }
+                if (!prevMeta->Curves.empty()) clipDef.Curves = std::move(prevMeta->Curves);
+            }
+            std::filesystem::path animBinPath = clipPath;
+            animBinPath.replace_extension(".animbin");
+            std::string binRef;
+            if (FileSystem::MakeAssetReference(animBinPath, binRef) && !binRef.empty()) {
+                clipDef.ChannelDataRef = binRef;
+            } else {
+                clipDef.ChannelDataRef = PathToUtf8(animBinPath.filename());
+            }
             if (useCleanBaseName) {
                 clipDef.Name = baseToken;
             }
@@ -578,7 +621,10 @@ namespace Kite {
             return false;
         }
         for (const auto& cw : clipWrites) {
-            if (!guard.CapturePrewriteState(cw.Path, diagnostic)) return false;
+            std::filesystem::path binPath = cw.Path;
+            binPath.replace_extension(".animbin");
+            if (!guard.CapturePrewriteState(cw.Path, diagnostic) ||
+                !guard.CapturePrewriteState(binPath, diagnostic)) return false;
         }
 
         if (!attachToExisting) {

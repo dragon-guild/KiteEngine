@@ -17,6 +17,7 @@
 #include <Kite/AnimationMontage.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/Path.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/QuantizedAnimationClip.hpp>
 #include <Kite/SkeletalMeshLOD.hpp>
@@ -592,7 +593,41 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
         return nullptr;
     }
     const std::string signature = SkeletonDefinition::ComputeSignature(rig->GetBones());
-    const uint64_t revision = ComputeFileRevisionTag(resolved);
+    auto peekSidecarRef = [](const std::string& clipPath) -> std::string {
+        std::vector<uint8_t> head;
+        if (!FileSystem::ReadFileRange(clipPath, 0u, 2048u, head) || head.empty()) return {};
+        const std::string_view sv(reinterpret_cast<const char*>(head.data()), head.size());
+        const size_t keyPos = sv.find("channelDataRef:");
+        if (keyPos == std::string_view::npos) return {};
+        const size_t q1 = sv.find('"', keyPos + 15u);
+        if (q1 == std::string_view::npos) return {};
+        const size_t q2 = sv.find('"', q1 + 1u);
+        if (q2 == std::string_view::npos || q2 <= q1 + 1u) return {};
+        return std::string(sv.substr(q1 + 1u, q2 - q1 - 1u));
+    };
+    uint64_t revision = ComputeFileRevisionTag(resolved);
+    uint64_t persistentRev = ComputePersistentFileRevision(resolved);
+    const std::string sidecarRef = peekSidecarRef(resolved);
+    if (!sidecarRef.empty()) {
+        std::string sidecarPath = ResolveAnimationReference(sidecarRef, resolved);
+        if (sidecarPath.empty() || !FileSystem::Exists(sidecarPath)) {
+            const std::filesystem::path ownerDir = PathFromUtf8(resolved).parent_path();
+            const std::filesystem::path refPath = PathFromUtf8(sidecarRef);
+            const std::string relCand = PathToUtf8((ownerDir / refPath).lexically_normal());
+            if (FileSystem::Exists(relCand)) {
+                sidecarPath = relCand;
+            } else {
+                const std::string sibCand = PathToUtf8((ownerDir / refPath.filename()).lexically_normal());
+                if (FileSystem::Exists(sibCand)) {
+                    sidecarPath = sibCand;
+                }
+            }
+        }
+        if (!sidecarPath.empty() && FileSystem::Exists(sidecarPath)) {
+            revision = MixRevisionHash(revision, ComputeFileRevisionTag(sidecarPath));
+            persistentRev = MixRevisionHash(persistentRev, ComputePersistentFileRevision(sidecarPath));
+        }
+    }
     if (auto cached = AnimationResourceCache::Get().FindClip(resolved, revision, signature)) {
         return cached;
     }
@@ -620,7 +655,6 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
         return immutableClip;
     }
 
-    const uint64_t persistentRev = ComputePersistentFileRevision(resolved);
     const std::filesystem::path diskCachePath = ResolveClipDiskCachePath(resolved, persistentRev, signature);
     if (!diskCachePath.empty()) {
         std::error_code ec;

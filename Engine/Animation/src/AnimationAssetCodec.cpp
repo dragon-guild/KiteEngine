@@ -14,7 +14,9 @@
 
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationStateMachine.hpp>
+#include <Kite/Compression.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/Path.hpp>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -300,6 +302,387 @@ namespace Kite {
         return RootMotionMode(255);
     }
 
+    namespace {
+        constexpr char kAnimBinMagic[4] = { 'K', 'A', 'B', 'N' };
+        constexpr uint32_t kAnimBinVersion = 1u;
+        constexpr uint32_t kAnimBinFlagLZ4 = 1u;
+        constexpr uint32_t kAnimBinMaxPayloadBytes = 256u * 1024u * 1024u;
+        constexpr uint8_t kChanFlagPosTangents = 1u << 0;
+        constexpr uint8_t kChanFlagRotTangents = 1u << 1;
+        constexpr uint8_t kChanFlagScaleTangents = 1u << 2;
+
+        template <typename T>
+        void AppendPod(std::vector<uint8_t>& buf, const T& val) {
+            const uint8_t* ptr = reinterpret_cast<const uint8_t*>(&val);
+            buf.insert(buf.end(), ptr, ptr + sizeof(T));
+        }
+
+        template <typename T>
+        bool ReadPod(std::span<const uint8_t> src, size_t& offset, T& outVal) {
+            if (offset > src.size() || src.size() - offset < sizeof(T)) return false;
+            std::memcpy(&outVal, src.data() + offset, sizeof(T));
+            offset += sizeof(T);
+            return true;
+        }
+
+        template <typename K>
+        bool KeysNeedTangents(AnimationInterpolation interp, const std::vector<K>& keys) {
+            if (interp == AnimationInterpolation::CubicSpline) return true;
+            for (const auto& k : keys) {
+                if (k.InTangent.x != 0.0f || k.InTangent.y != 0.0f || k.InTangent.z != 0.0f || k.InTangent.w != 0.0f ||
+                    k.OutTangent.x != 0.0f || k.OutTangent.y != 0.0f || k.OutTangent.z != 0.0f || k.OutTangent.w != 0.0f) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool IsPathInsideDirectory(const std::filesystem::path& filePath, const std::filesystem::path& dirPath) {
+            if (filePath.empty() || dirPath.empty()) return false;
+            std::error_code ec;
+            auto absFile = std::filesystem::weakly_canonical(filePath, ec);
+            if (ec) { ec.clear(); absFile = std::filesystem::absolute(filePath, ec).lexically_normal(); }
+            auto absDir = std::filesystem::weakly_canonical(dirPath, ec);
+            if (ec) { ec.clear(); absDir = std::filesystem::absolute(dirPath, ec).lexically_normal(); }
+            std::string f = absFile.generic_string();
+            std::string d = absDir.generic_string();
+            if (!d.empty() && d.back() != '/') d.push_back('/');
+#ifdef _WIN32
+            std::transform(f.begin(), f.end(), f.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            std::transform(d.begin(), d.end(), d.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+#endif
+            return f.size() > d.size() && f.compare(0, d.size(), d) == 0;
+        }
+
+        std::string ComputeDefaultChannelDataRef(const std::string& clipFilepath) {
+            std::filesystem::path binPath = PathFromUtf8(clipFilepath);
+            binPath.replace_extension(".animbin");
+            std::string assetRel;
+            if (FileSystem::MakeAssetReference(binPath, assetRel) && !assetRel.empty()) {
+                return assetRel;
+            }
+            return PathToUtf8(binPath.filename());
+        }
+
+        std::string ResolveChannelSidecarPathForRead(const std::string& channelDataRef, const std::string& ownerClipFilepath) {
+            if (channelDataRef.empty()) return {};
+            const std::string resolved = ResolveAnimationReference(channelDataRef, ownerClipFilepath);
+            if (!resolved.empty() && FileSystem::Exists(resolved)) {
+                return resolved;
+            }
+            const std::filesystem::path ownerDir = PathFromUtf8(ownerClipFilepath).parent_path();
+            const std::filesystem::path refPath = PathFromUtf8(channelDataRef);
+            const std::filesystem::path relCand = (ownerDir / refPath).lexically_normal();
+            if (FileSystem::Exists(PathToUtf8(relCand))) {
+                return PathToUtf8(relCand);
+            }
+            if (channelDataRef.find('/') != std::string::npos || channelDataRef.find('\\') != std::string::npos) {
+                const std::filesystem::path sibCand = (ownerDir / refPath.filename()).lexically_normal();
+                if (FileSystem::Exists(PathToUtf8(sibCand))) {
+                    return PathToUtf8(sibCand);
+                }
+            }
+            return resolved;
+        }
+
+        std::string ResolveChannelSidecarPathForWrite(const std::string& channelDataRef, const std::string& ownerClipFilepath) {
+            const std::filesystem::path ownerPath = PathFromUtf8(ownerClipFilepath);
+            if (channelDataRef.empty()) {
+                std::filesystem::path p = ownerPath;
+                p.replace_extension(".animbin");
+                return PathToUtf8(p);
+            }
+            const std::filesystem::path refPath = PathFromUtf8(channelDataRef);
+            if (refPath.is_absolute()) {
+                return PathToUtf8(refPath.lexically_normal());
+            }
+            const std::filesystem::path& assetDir = FileSystem::GetAssetDirectory();
+            if (!assetDir.empty() &&
+                (channelDataRef.find('/') != std::string::npos || channelDataRef.find('\\') != std::string::npos) &&
+                IsPathInsideDirectory(ownerPath, assetDir)) {
+                return PathToUtf8((assetDir / refPath).lexically_normal());
+            }
+            return PathToUtf8((ownerPath.parent_path() / refPath).lexically_normal());
+        }
+    } // namespace
+
+    bool AnimationAssetCodec::EncodeChannelsBinary(const std::vector<AnimationChannel>& channels,
+                                                   std::vector<uint8_t>& outBytes,
+                                                   std::string* outError) {
+        outBytes.clear();
+        if (outError) outError->clear();
+
+        std::vector<uint8_t> payload;
+        const uint32_t chanCount = static_cast<uint32_t>(channels.size());
+        AppendPod(payload, chanCount);
+
+        for (const auto& ch : channels) {
+            if (ch.BoneName.size() > 65535u) {
+                if (outError) *outError = "Bone name exceeds maximum length in .animbin";
+                return false;
+            }
+            const uint32_t nameLen = static_cast<uint32_t>(ch.BoneName.size());
+            AppendPod(payload, nameLen);
+            payload.insert(payload.end(), ch.BoneName.begin(), ch.BoneName.end());
+            const int32_t boneIdx = ch.BoneIndex;
+            AppendPod(payload, boneIdx);
+
+            const bool posTan = KeysNeedTangents(ch.PositionsInterpolation, ch.Positions);
+            const bool rotTan = KeysNeedTangents(ch.RotationsInterpolation, ch.Rotations);
+            const bool scaleTan = KeysNeedTangents(ch.ScalesInterpolation, ch.Scales);
+            const uint8_t posInterp = static_cast<uint8_t>(ch.PositionsInterpolation);
+            const uint8_t rotInterp = static_cast<uint8_t>(ch.RotationsInterpolation);
+            const uint8_t scaleInterp = static_cast<uint8_t>(ch.ScalesInterpolation);
+            uint8_t chFlags = 0u;
+            if (posTan) chFlags |= kChanFlagPosTangents;
+            if (rotTan) chFlags |= kChanFlagRotTangents;
+            if (scaleTan) chFlags |= kChanFlagScaleTangents;
+            AppendPod(payload, posInterp);
+            AppendPod(payload, rotInterp);
+            AppendPod(payload, scaleInterp);
+            AppendPod(payload, chFlags);
+
+            const uint32_t posCount = static_cast<uint32_t>(ch.Positions.size());
+            const uint32_t rotCount = static_cast<uint32_t>(ch.Rotations.size());
+            const uint32_t scaleCount = static_cast<uint32_t>(ch.Scales.size());
+            AppendPod(payload, posCount);
+            AppendPod(payload, rotCount);
+            AppendPod(payload, scaleCount);
+
+            for (const auto& k : ch.Positions) {
+                AppendPod(payload, k.TimeStamp);
+                AppendPod(payload, k.Value.x);
+                AppendPod(payload, k.Value.y);
+                AppendPod(payload, k.Value.z);
+                if (posTan) {
+                    AppendPod(payload, k.InTangent.x);
+                    AppendPod(payload, k.InTangent.y);
+                    AppendPod(payload, k.InTangent.z);
+                    AppendPod(payload, k.InTangent.w);
+                    AppendPod(payload, k.OutTangent.x);
+                    AppendPod(payload, k.OutTangent.y);
+                    AppendPod(payload, k.OutTangent.z);
+                    AppendPod(payload, k.OutTangent.w);
+                }
+            }
+            for (const auto& k : ch.Rotations) {
+                AppendPod(payload, k.TimeStamp);
+                AppendPod(payload, k.Value.x);
+                AppendPod(payload, k.Value.y);
+                AppendPod(payload, k.Value.z);
+                AppendPod(payload, k.Value.w);
+                if (rotTan) {
+                    AppendPod(payload, k.InTangent.x);
+                    AppendPod(payload, k.InTangent.y);
+                    AppendPod(payload, k.InTangent.z);
+                    AppendPod(payload, k.InTangent.w);
+                    AppendPod(payload, k.OutTangent.x);
+                    AppendPod(payload, k.OutTangent.y);
+                    AppendPod(payload, k.OutTangent.z);
+                    AppendPod(payload, k.OutTangent.w);
+                }
+            }
+            for (const auto& k : ch.Scales) {
+                AppendPod(payload, k.TimeStamp);
+                AppendPod(payload, k.Value.x);
+                AppendPod(payload, k.Value.y);
+                AppendPod(payload, k.Value.z);
+                if (scaleTan) {
+                    AppendPod(payload, k.InTangent.x);
+                    AppendPod(payload, k.InTangent.y);
+                    AppendPod(payload, k.InTangent.z);
+                    AppendPod(payload, k.InTangent.w);
+                    AppendPod(payload, k.OutTangent.x);
+                    AppendPod(payload, k.OutTangent.y);
+                    AppendPod(payload, k.OutTangent.z);
+                    AppendPod(payload, k.OutTangent.w);
+                }
+            }
+        }
+
+        if (payload.size() > kAnimBinMaxPayloadBytes) {
+            if (outError) *outError = "Animation channel payload exceeds 256 MB limit";
+            return false;
+        }
+
+        const uint32_t uncompressedSize = static_cast<uint32_t>(payload.size());
+        uint32_t flags = 0u;
+        std::vector<uint8_t> compressed;
+        const bool useLz4 = !payload.empty() &&
+            CompressLZ4(std::span<const uint8_t>(payload.data(), payload.size()), compressed, false, 9, nullptr) &&
+            compressed.size() < payload.size();
+        const std::vector<uint8_t>& body = useLz4 ? compressed : payload;
+        if (useLz4) flags |= kAnimBinFlagLZ4;
+
+        outBytes.reserve(16u + body.size());
+        outBytes.insert(outBytes.end(), kAnimBinMagic, kAnimBinMagic + 4);
+        AppendPod(outBytes, kAnimBinVersion);
+        AppendPod(outBytes, flags);
+        AppendPod(outBytes, uncompressedSize);
+        outBytes.insert(outBytes.end(), body.begin(), body.end());
+        return true;
+    }
+
+    bool AnimationAssetCodec::DecodeChannelsBinary(std::span<const uint8_t> bytes,
+                                                   std::vector<AnimationChannel>& outChannels,
+                                                   std::string* outError) {
+        outChannels.clear();
+        if (outError) outError->clear();
+
+        if (bytes.size() < 16u || std::memcmp(bytes.data(), kAnimBinMagic, 4) != 0) {
+            if (outError) *outError = "Invalid .animbin header magic (expected KABN)";
+            return false;
+        }
+        size_t hdrOff = 4u;
+        uint32_t version = 0u;
+        uint32_t flags = 0u;
+        uint32_t uncompressedSize = 0u;
+        if (!ReadPod(bytes, hdrOff, version) || !ReadPod(bytes, hdrOff, flags) || !ReadPod(bytes, hdrOff, uncompressedSize)) {
+            if (outError) *outError = "Truncated .animbin header";
+            return false;
+        }
+        if (version != kAnimBinVersion) {
+            if (outError) *outError = "Unsupported .animbin version: " + std::to_string(version);
+            return false;
+        }
+        if (uncompressedSize > kAnimBinMaxPayloadBytes) {
+            if (outError) *outError = "Corrupt .animbin uncompressed payload size";
+            return false;
+        }
+
+        const std::span<const uint8_t> body = bytes.subspan(16u);
+        std::vector<uint8_t> decompressed;
+        std::span<const uint8_t> payload;
+        if ((flags & kAnimBinFlagLZ4) != 0u) {
+            if (!DecompressLZ4(body, uncompressedSize, decompressed, outError)) {
+                if (outError && outError->empty()) *outError = "LZ4 decompression failed on .animbin";
+                return false;
+            }
+            payload = std::span<const uint8_t>(decompressed.data(), decompressed.size());
+        } else {
+            if (body.size() < uncompressedSize) {
+                if (outError) *outError = "Truncated uncompressed .animbin payload";
+                return false;
+            }
+            payload = body.subspan(0u, uncompressedSize);
+        }
+
+        size_t off = 0u;
+        uint32_t chanCount = 0u;
+        if (!ReadPod(payload, off, chanCount) || chanCount > 65536u) {
+            if (outError) *outError = "Invalid channel count in .animbin";
+            return false;
+        }
+
+        std::vector<AnimationChannel> result;
+        result.reserve(chanCount);
+        for (uint32_t c = 0u; c < chanCount; ++c) {
+            uint32_t nameLen = 0u;
+            if (!ReadPod(payload, off, nameLen) || nameLen > 65535u || off > payload.size() || payload.size() - off < nameLen) {
+                if (outError) *outError = "Corrupt bone name in .animbin";
+                return false;
+            }
+            AnimationChannel ch;
+            ch.BoneName.assign(reinterpret_cast<const char*>(payload.data() + off), nameLen);
+            off += nameLen;
+
+            int32_t boneIdx = -1;
+            uint8_t posInterp = 1u, rotInterp = 1u, scaleInterp = 1u, chFlags = 0u;
+            uint32_t posCount = 0u, rotCount = 0u, scaleCount = 0u;
+            if (!ReadPod(payload, off, boneIdx) ||
+                !ReadPod(payload, off, posInterp) ||
+                !ReadPod(payload, off, rotInterp) ||
+                !ReadPod(payload, off, scaleInterp) ||
+                !ReadPod(payload, off, chFlags) ||
+                !ReadPod(payload, off, posCount) ||
+                !ReadPod(payload, off, rotCount) ||
+                !ReadPod(payload, off, scaleCount)) {
+                if (outError) *outError = "Truncated channel header in .animbin";
+                return false;
+            }
+            ch.BoneIndex = boneIdx;
+            ch.PositionsInterpolation = static_cast<AnimationInterpolation>(posInterp);
+            ch.RotationsInterpolation = static_cast<AnimationInterpolation>(rotInterp);
+            ch.ScalesInterpolation = static_cast<AnimationInterpolation>(scaleInterp);
+
+            const bool posTan = (chFlags & kChanFlagPosTangents) != 0u;
+            const bool rotTan = (chFlags & kChanFlagRotTangents) != 0u;
+            const bool scaleTan = (chFlags & kChanFlagScaleTangents) != 0u;
+
+            const size_t posKeyBytes = sizeof(float) * (posTan ? 12u : 4u);
+            const size_t rotKeyBytes = sizeof(float) * (rotTan ? 13u : 5u);
+            const size_t scaleKeyBytes = sizeof(float) * (scaleTan ? 12u : 4u);
+            const size_t rem = payload.size() - off;
+            if (static_cast<uint64_t>(posCount) * posKeyBytes +
+                static_cast<uint64_t>(rotCount) * rotKeyBytes +
+                static_cast<uint64_t>(scaleCount) * scaleKeyBytes > rem) {
+                if (outError) *outError = "Truncated keyframe stream in .animbin";
+                return false;
+            }
+
+            ch.Positions.resize(posCount);
+            for (uint32_t i = 0u; i < posCount; ++i) {
+                auto& k = ch.Positions[i];
+                ReadPod(payload, off, k.TimeStamp);
+                ReadPod(payload, off, k.Value.x);
+                ReadPod(payload, off, k.Value.y);
+                ReadPod(payload, off, k.Value.z);
+                if (posTan) {
+                    ReadPod(payload, off, k.InTangent.x);
+                    ReadPod(payload, off, k.InTangent.y);
+                    ReadPod(payload, off, k.InTangent.z);
+                    ReadPod(payload, off, k.InTangent.w);
+                    ReadPod(payload, off, k.OutTangent.x);
+                    ReadPod(payload, off, k.OutTangent.y);
+                    ReadPod(payload, off, k.OutTangent.z);
+                    ReadPod(payload, off, k.OutTangent.w);
+                }
+            }
+            ch.Rotations.resize(rotCount);
+            for (uint32_t i = 0u; i < rotCount; ++i) {
+                auto& k = ch.Rotations[i];
+                ReadPod(payload, off, k.TimeStamp);
+                ReadPod(payload, off, k.Value.x);
+                ReadPod(payload, off, k.Value.y);
+                ReadPod(payload, off, k.Value.z);
+                ReadPod(payload, off, k.Value.w);
+                if (rotTan) {
+                    ReadPod(payload, off, k.InTangent.x);
+                    ReadPod(payload, off, k.InTangent.y);
+                    ReadPod(payload, off, k.InTangent.z);
+                    ReadPod(payload, off, k.InTangent.w);
+                    ReadPod(payload, off, k.OutTangent.x);
+                    ReadPod(payload, off, k.OutTangent.y);
+                    ReadPod(payload, off, k.OutTangent.z);
+                    ReadPod(payload, off, k.OutTangent.w);
+                }
+            }
+            ch.Scales.resize(scaleCount);
+            for (uint32_t i = 0u; i < scaleCount; ++i) {
+                auto& k = ch.Scales[i];
+                ReadPod(payload, off, k.TimeStamp);
+                ReadPod(payload, off, k.Value.x);
+                ReadPod(payload, off, k.Value.y);
+                ReadPod(payload, off, k.Value.z);
+                if (scaleTan) {
+                    ReadPod(payload, off, k.InTangent.x);
+                    ReadPod(payload, off, k.InTangent.y);
+                    ReadPod(payload, off, k.InTangent.z);
+                    ReadPod(payload, off, k.InTangent.w);
+                    ReadPod(payload, off, k.OutTangent.x);
+                    ReadPod(payload, off, k.OutTangent.y);
+                    ReadPod(payload, off, k.OutTangent.z);
+                    ReadPod(payload, off, k.OutTangent.w);
+                }
+            }
+
+            result.push_back(std::move(ch));
+        }
+
+        outChannels = std::move(result);
+        return true;
+    }
+
     bool AnimationAssetCodec::EncodeAnimationClip(const AnimationClipDefinition& def, AssetDocument& outDoc) {
         if (!def.Validate()) return false;
         outDoc.Kind = AssetKind::AnimationClip;
@@ -310,10 +693,14 @@ namespace Kite {
         root->SetUInt("version", def.SchemaVersion);
         root->SetString("skeletonRef", def.SkeletonRef);
         root->SetString("signature", def.CompatibilitySignature);
+        if (!def.ChannelDataRef.empty()) {
+            root->SetString("channelDataRef", def.ChannelDataRef);
+        }
         SetPreciseNumber(*root, "duration", def.Duration);
         SetPreciseNumber(*root, "frameRate", def.FrameRate);
 
-        for (const auto& ch : def.Channels) {
+        if (def.ChannelDataRef.empty()) {
+            for (const auto& ch : def.Channels) {
             auto chBlock = std::make_shared<AssetBlock>();
             chBlock->Type = "Channel";
             chBlock->SetString("boneName", ch.BoneName);
@@ -351,6 +738,7 @@ namespace Kite {
             }
 
             root->Children.push_back(chBlock);
+        }
         }
 
         for (const auto& ev : def.Events) {
@@ -459,6 +847,7 @@ namespace Kite {
         candidate.SchemaVersion = doc.Root->GetUInt("version", 1);
         candidate.SkeletonRef = doc.Root->GetString("skeletonRef");
         candidate.CompatibilitySignature = doc.Root->GetString("signature");
+        candidate.ChannelDataRef = doc.Root->GetString("channelDataRef");
         candidate.Duration = doc.Root->GetFloat("duration", 0.0f);
         candidate.FrameRate = doc.Root->GetFloat("frameRate", 30.0f);
 
@@ -580,6 +969,17 @@ namespace Kite {
     }
 
     bool AnimationAssetCodec::SaveAnimationClip(const std::string& filepath, const AnimationClipDefinition& def, std::string* outError) {
+        if (!def.ChannelDataRef.empty()) {
+            std::vector<uint8_t> binBytes;
+            if (!EncodeChannelsBinary(def.Channels, binBytes, outError)) {
+                if (outError && outError->empty()) *outError = "Failed to encode animation clip binary sidecar";
+                return false;
+            }
+            const std::string sidecarPath = ResolveChannelSidecarPathForWrite(def.ChannelDataRef, filepath);
+            if (!WriteBinaryFileAtomically(sidecarPath, binBytes.data(), binBytes.size(), outError)) {
+                return false;
+            }
+        }
         AssetDocument doc;
         if (!EncodeAnimationClip(def, doc)) {
             if (outError) *outError = "Failed to encode animation clip";
@@ -587,6 +987,20 @@ namespace Kite {
         }
         std::string text = AssetDSL::SerializeDocument(doc);
         return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+    }
+
+    bool AnimationAssetCodec::SaveAnimationClipInline(const std::string& filepath, const AnimationClipDefinition& def, std::string* outError) {
+        AnimationClipDefinition copy = def;
+        copy.ChannelDataRef.clear();
+        return SaveAnimationClip(filepath, copy, outError);
+    }
+
+    bool AnimationAssetCodec::SaveAnimationClipWithSidecar(const std::string& filepath, const AnimationClipDefinition& def, std::string* outError) {
+        AnimationClipDefinition copy = def;
+        if (copy.ChannelDataRef.empty()) {
+            copy.ChannelDataRef = ComputeDefaultChannelDataRef(filepath);
+        }
+        return SaveAnimationClip(filepath, copy, outError);
     }
 
     bool AnimationAssetCodec::LoadAnimationClip(const std::string& filepath, AnimationClipDefinition& outDef, std::string* outError) {
@@ -599,7 +1013,44 @@ namespace Kite {
         if (!AssetDSL::ParseSource(content, doc, outError)) {
             return false;
         }
-        return DecodeAnimationClip(doc, outDef, outError);
+        if (!DecodeAnimationClip(doc, outDef, outError)) {
+            return false;
+        }
+        if (!outDef.ChannelDataRef.empty()) {
+            auto inlineOverrides = std::move(outDef.Channels);
+            outDef.Channels.clear();
+            const std::string sidecarPath = ResolveChannelSidecarPathForRead(outDef.ChannelDataRef, filepath);
+            if (sidecarPath.empty() || !FileSystem::Exists(sidecarPath)) {
+                if (outError) *outError = "Missing animation channel sidecar (.animbin): " + outDef.ChannelDataRef;
+                return false;
+            }
+            const std::vector<uint8_t> binBytes = FileSystem::ReadBinaryFile(sidecarPath);
+            if (binBytes.empty() || !DecodeChannelsBinary(binBytes, outDef.Channels, outError)) {
+                if (outError && outError->empty()) {
+                    *outError = "Failed to decode animation channel sidecar: " + sidecarPath;
+                }
+                return false;
+            }
+            for (auto& ov : inlineOverrides) {
+                bool replaced = false;
+                for (auto& ch : outDef.Channels) {
+                    if (ch.BoneName == ov.BoneName) {
+                        ch = std::move(ov);
+                        replaced = true;
+                        break;
+                    }
+                }
+                if (!replaced) {
+                    outDef.Channels.push_back(std::move(ov));
+                }
+            }
+            std::vector<std::string> errors;
+            if (!outDef.Validate(&errors)) {
+                if (outError) *outError = errors.empty() ? "Invalid animation asset after loading .animbin" : errors.front();
+                return false;
+            }
+        }
+        return true;
     }
 
     // -------------------------------------------------------------------------
