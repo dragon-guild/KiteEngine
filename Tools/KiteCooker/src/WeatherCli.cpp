@@ -103,7 +103,8 @@ int InspectWeatherProfile(const std::filesystem::path& path, const std::string& 
     }
 
     std::vector<std::uint8_t> wthrBytes;
-    const bool cooked = Kite::WeatherCooker::CookWeatherProfileTextToBinary(text, wthrBytes, err);
+    const Kite::SHA256Digest productKey = Kite::WeatherCooker::ComputeWeatherProfileProductKey(text, Kite::SHA256Digest{});
+    const bool cooked = Kite::WeatherCooker::CookWeatherProfileTextToBinary(text, productKey, wthrBytes, err);
     const auto refs = Kite::WeatherCooker::CollectReferencedAssetPaths(profile);
 
     if (json) {

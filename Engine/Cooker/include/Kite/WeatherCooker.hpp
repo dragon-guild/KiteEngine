@@ -67,6 +67,7 @@ namespace Kite {
                                                             const SHA256Digest& profileHash);
 
         static bool CookWeatherProfileTextToBinary(std::string_view text,
+                                                   const SHA256Digest& productKey,
                                                    std::vector<uint8_t>& outBytes,
                                                    std::string& outError);
 

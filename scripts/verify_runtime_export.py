@@ -436,7 +436,7 @@ def main():
                 "  - Entity: 61\n"
                 "    TagComponent:\n      Tag: WeatherController\n"
                 "    TransformComponent:\n      Translation: [0, 0, 0]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
-                f"    KitePlugin_{ctrl_key}:\n      Schema: 1\n      Required: true\n"
+                f"    KitePlugin_{ctrl_key}:\n      Schema: 1\n      Required: false\n"
                 f"      EntityReferences: false\n      Payload: {ctrl_payload}\n"
                 "  - Entity: 62\n"
                 "    TagComponent:\n      Tag: ShelterVolume\n"

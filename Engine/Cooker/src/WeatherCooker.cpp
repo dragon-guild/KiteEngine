@@ -12,10 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Kite/SectionedBinaryContainer.hpp>
 #include <Kite/WeatherCooker.hpp>
 
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
+#include <span>
 #include <sstream>
 #include <unordered_set>
 
@@ -75,6 +78,7 @@ namespace Kite {
     }
 
     bool WeatherCooker::CookWeatherProfileTextToBinary(std::string_view text,
+                                                       const SHA256Digest& productKey,
                                                        std::vector<uint8_t>& outBytes,
                                                        std::string& outError) {
         outBytes.clear();
@@ -85,7 +89,25 @@ namespace Kite {
         if (!WeatherProfileCodec::Validate(profile, &outError)) {
             return false;
         }
-        return WeatherProfileCodec::EncodeBinary(profile, outBytes, &outError);
+        std::vector<uint8_t> rawBytes;
+        if (!WeatherProfileCodec::EncodeBinary(profile, rawBytes, &outError)) {
+            return false;
+        }
+        SectionedBinaryReader reader;
+        if (!reader.Parse(std::span<const uint8_t>(rawBytes.data(), rawBytes.size()), "WTHR", &outError)) {
+            return false;
+        }
+        std::span<const uint8_t> secData;
+        if (reader.ReadSection("DATA", WeatherProfileCodec::kBinaryVersion, secData, &outError) !=
+            SectionedBinaryReader::SectionReadStatus::Ok) {
+            return false;
+        }
+        SectionedBinaryWriter::SectionInput sec{};
+        std::memcpy(sec.FourCC, "DATA", 4u);
+        sec.SchemaVersion = WeatherProfileCodec::kBinaryVersion;
+        sec.Flags = KTDC_SECTION_MANDATORY;
+        sec.Data.assign(secData.begin(), secData.end());
+        return SectionedBinaryWriter::Serialize("WTHR", productKey, { sec }, outBytes, 0u, &outError);
     }
 
     std::vector<std::string> WeatherCooker::CollectReferencedAssetPaths(const WeatherProfileData& profile) {

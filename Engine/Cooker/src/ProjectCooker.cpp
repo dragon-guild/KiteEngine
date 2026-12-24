@@ -1204,7 +1204,7 @@ namespace Kite {
                     const std::string text = FileSystem::ReadTextFile(path);
                     const SHA256Digest productKey = WeatherCooker::ComputeWeatherProfileProductKey(text, profileHash);
                     auto produceProfile = [&](std::vector<uint8_t>& outBytes, std::string& outErr) -> bool {
-                        return WeatherCooker::CookWeatherProfileTextToBinary(text, outBytes, outErr);
+                        return WeatherCooker::CookWeatherProfileTextToBinary(text, productKey, outBytes, outErr);
                     };
                     std::vector<uint8_t> wthrBytes;
                     std::string cacheErr;

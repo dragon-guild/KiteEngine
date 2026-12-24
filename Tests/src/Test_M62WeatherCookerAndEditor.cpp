@@ -21,9 +21,11 @@
 #include <Kite/PluginRuntime.hpp>
 #include <Kite/PluginSDK.hpp>
 #include <Kite/PluginServices.hpp>
+#include <Kite/SectionedBinaryContainer.hpp>
 #include <Kite/WeatherCooker.hpp>
 #include <Kite/WeatherProfile.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -86,14 +88,21 @@ void TestWeatherCookerRoundTrip() {
     storm.ThunderSoundCuePath = "audio/SC_Thunder.kiteasset";
     const std::string text = Kite::WeatherProfileCodec::SerializeText(storm);
 
+    Kite::SHA256Digest profileHash{};
+    const auto k1 = Kite::WeatherCooker::ComputeWeatherProfileProductKey(text, profileHash);
+    const auto k2 = Kite::WeatherCooker::ComputeWeatherProfileProductKey(text, profileHash);
+    Check(k1 == k2, "WeatherCooker product key must be deterministic");
+
     std::vector<std::uint8_t> wthrBytes;
     std::string err;
-    Check(Kite::WeatherCooker::CookWeatherProfileTextToBinary(text, wthrBytes, err),
+    Check(Kite::WeatherCooker::CookWeatherProfileTextToBinary(text, k1, wthrBytes, err),
           "WeatherCooker::CookWeatherProfileTextToBinary failed: " + err);
-    Check(wthrBytes.size() >= 16u &&
+    Check(wthrBytes.size() >= sizeof(Kite::KTDCHeader) &&
               std::memcmp(wthrBytes.data(), "KTDC", 4u) == 0 &&
               std::memcmp(wthrBytes.data() + 8u, "WTHR", 4u) == 0,
           "Cooked weather payload must carry KTDC WTHR header");
+    Check(std::memcmp(wthrBytes.data() + offsetof(Kite::KTDCHeader, ProductKey), k1.Bytes.data(), 32u) == 0,
+          "Cooked KTDC WTHR header ProductKey must match requested productKey");
 
     Kite::WeatherProfileData decoded{};
     Check(Kite::WeatherProfileCodec::DecodeBinary(wthrBytes.data(), wthrBytes.size(), decoded, &err),
@@ -102,11 +111,6 @@ void TestWeatherCookerRoundTrip() {
           "Decoded WeatherProfile metadata mismatch");
     Check(decoded.ThunderSoundCuePath == "audio/SC_Thunder.kiteasset",
           "Decoded WeatherProfile ThunderSoundCuePath mismatch");
-
-    Kite::SHA256Digest profileHash{};
-    const auto k1 = Kite::WeatherCooker::ComputeWeatherProfileProductKey(text, profileHash);
-    const auto k2 = Kite::WeatherCooker::ComputeWeatherProfileProductKey(text, profileHash);
-    Check(k1 == k2, "WeatherCooker product key must be deterministic");
 
     const auto refs = Kite::WeatherCooker::CollectReferencedAssetPaths(storm);
     Check(refs.size() == 1u && refs[0] == "audio/SC_Thunder.kiteasset",
