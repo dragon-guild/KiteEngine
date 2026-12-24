@@ -2137,6 +2137,24 @@ namespace Kite {
                 outDeps = EnumerateAnimationDependencies(def);
                 return true;
             }
+            case AssetKind::PoseSearchSchema: {
+                PoseSearchSchemaDefinition def;
+                if (!LoadPoseSearchSchema(pathStr, def, outError)) return false;
+                outDeps = EnumerateAnimationDependencies(def);
+                return true;
+            }
+            case AssetKind::MirrorDataTable: {
+                MirrorDataTableDefinition def;
+                if (!LoadMirrorDataTable(pathStr, def, outError)) return false;
+                outDeps = EnumerateAnimationDependencies(def);
+                return true;
+            }
+            case AssetKind::ChooserTable: {
+                ChooserTableDefinition def;
+                if (!LoadChooserTable(pathStr, def, outError)) return false;
+                outDeps = EnumerateAnimationDependencies(def);
+                return true;
+            }
             case AssetKind::AnimationMontage: {
                 AnimationMontageDefinition def;
                 if (!LoadAnimationMontage(pathStr, def, outError)) return false;

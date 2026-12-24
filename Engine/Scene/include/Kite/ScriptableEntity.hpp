@@ -16,6 +16,7 @@
 #include <Kite/Entity.hpp>
 #include <Kite/Export.hpp>
 #include <Kite/Navigation/NavTypes.hpp>
+#include <Kite/ChooserTable.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/PhysicsHandles.hpp>
 #include <Kite/SceneEventBus.hpp>
@@ -437,6 +438,12 @@ namespace Kite {
         KITE_API bool PushMixerSnapshot(const std::string& snapshotName, float fadeSeconds = 0.25f) const;
         KITE_API bool PopMixerSnapshot(float fadeSeconds = 0.25f) const;
         KITE_API void SetAudioSwitch(const std::string& paramName, const std::string& value) const;
+
+        // Non-virtual ABI v5 Motion Matching 2.0 / ChooserTable helper (preserves KITE_SCRIPT_ABI_VERSION == 5)
+        KITE_API bool EvaluateChooser(const std::string& chooserAssetPath,
+                                      const ChooserEvalContext& ctx,
+                                      ChooserEvalResult& outResult,
+                                      std::string* outResolvedAssetRef = nullptr) const;
 
         // Non-virtual ABI v5 Weather helpers (preserves vtable layout and KITE_SCRIPT_ABI_VERSION == 5)
         KITE_API float GetTimeOfDay() const;

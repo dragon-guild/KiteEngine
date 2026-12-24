@@ -21,6 +21,7 @@
 #include <Kite/Components.hpp>
 #include <Kite/PhysicsComponents.hpp>
 #include <Kite/AnimationComponents.hpp>
+#include <Kite/AnimationResources.hpp>
 #include <Kite/ScriptComponents.hpp>
 #include <Kite/VFXComponents.hpp>
 #include <Kite/SceneCommandBuffer.hpp>
@@ -1166,6 +1167,39 @@ namespace Kite {
 
     void ScriptableEntity::SetAudioSwitch(const std::string& paramName, const std::string& value) const {
         AudioEngine::SetGlobalAudioSwitch(paramName, value);
+    }
+
+    bool ScriptableEntity::EvaluateChooser(const std::string& chooserAssetPath,
+                                           const ChooserEvalContext& ctx,
+                                           ChooserEvalResult& outResult,
+                                           std::string* outResolvedAssetRef) const {
+        outResult = ChooserEvalResult{};
+        if (outResolvedAssetRef) outResolvedAssetRef->clear();
+        if (chooserAssetPath.empty()) return false;
+        auto table = LoadChooserTableResource(chooserAssetPath);
+        if (!table) return false;
+        // Support nested ChooserTable resolution via AnimationResourceCache / FileSystem.
+        struct NestedState {
+            std::string OwnerPath;
+            std::vector<std::shared_ptr<const ChooserTable>> KeepAlive;
+        } nestedState{ ResolveAnimationReference(chooserAssetPath), {} };
+        auto resolver = [](const void* userData, std::string_view assetRef) -> const ChooserTable* {
+            auto* st = const_cast<NestedState*>(static_cast<const NestedState*>(userData));
+            auto sub = LoadChooserTableResource(std::string(assetRef), st->OwnerPath);
+            if (!sub) return nullptr;
+            st->KeepAlive.push_back(sub);
+            return sub.get();
+        };
+        const bool ok = table->Evaluate(ctx, outResult, resolver, &nestedState);
+        if (ok) {
+            if (outResolvedAssetRef) {
+                *outResolvedAssetRef = std::string(outResult.ResultAssetRef);
+                outResult.ResultAssetRef = *outResolvedAssetRef;
+            } else if (!nestedState.KeepAlive.empty()) {
+                outResult.ResultAssetRef = {};
+            }
+        }
+        return ok;
     }
 
     float ScriptableEntity::GetTimeOfDay() const {

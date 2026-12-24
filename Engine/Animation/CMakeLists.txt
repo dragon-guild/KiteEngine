@@ -55,6 +55,8 @@ add_library(KiteAnimation OBJECT
     src/PoseSearchSchema.cpp
     src/PoseHistory.cpp
     src/MirrorDataTable.cpp
+    src/ChooserTable.cpp
+    src/ChooserAssetCodec.cpp
     src/MotionMatchBlendStack.cpp
     src/PoseSearchDatabase.cpp
     src/PoseSearchAssetCodec.cpp

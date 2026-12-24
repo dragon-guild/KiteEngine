@@ -23,6 +23,7 @@
 #include <Kite/BlendSpace2D.hpp>
 #include <Kite/PoseEvalContext.hpp>
 #include <Kite/RigGraph.hpp>
+#include <Kite/ChooserTable.hpp>
 #include <Kite/MirrorDataTable.hpp>
 #include <Kite/MotionMatchBlendStack.hpp>
 #include <Kite/PoseHistory.hpp>
@@ -241,7 +242,8 @@ namespace Kite {
         EvaluateSlot = 22,
         InvokeLinkedLayer = 23,
         ExecuteRigGraph = 24,
-        RecordPoseHistory = 25
+        RecordPoseHistory = 25,
+        SelectByChooser = 26
     };
 
     enum CompiledPoseOpFlags : uint8_t {
@@ -424,11 +426,20 @@ namespace Kite {
         uint8_t MaxLOD = 255;
     };
 
+    struct CompiledChooserNode {
+        std::string Name;
+        std::shared_ptr<const ChooserTable> Table;
+        std::vector<std::shared_ptr<const PoseSearchDatabase>> BoundDatabases;
+        std::vector<int32_t> BoundClipIndices;
+        uint8_t MaxLOD = 255;
+    };
+
     struct ControllerCompileExtras {
         std::unordered_map<std::string, std::shared_ptr<const RuntimeRetargetTable>> RuntimeRetargetTables;
         std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> RetargetSourceClips;
         std::unordered_map<std::string, std::shared_ptr<const PoseSearchDatabase>> PoseSearchDatabases;
         std::unordered_map<std::string, std::shared_ptr<const RigGraphProgram>> RigGraphs;
+        std::unordered_map<std::string, std::shared_ptr<const ChooserTable>> ChooserTables;
     };
 
     /// Immutable compiled controller table shared across Scene actors, Preview and Runtime.
@@ -483,6 +494,7 @@ namespace Kite {
         std::unordered_map<std::string, uint32_t> LinkedLayerLookup;
         std::vector<std::shared_ptr<const RigGraphProgram>> RigGraphs;
         std::vector<CompiledPoseHistoryNode> PoseHistoryNodes;
+        std::vector<CompiledChooserNode> ChooserNodes;
 
         std::vector<CompiledPoseOp> Ops;
         std::vector<AnimationId> PoseOpSourceNodeIds; // Optional parallel map: Ops[i] -> PoseGraphNodeDefinition::Id

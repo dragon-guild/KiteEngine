@@ -53,6 +53,7 @@ namespace Kite {
         PoseSearchDatabase,
         PoseSearchSchema,
         MirrorDataTable,
+        ChooserTable,
         VectorField,
         MaterialLayer,
         MaterialLayerBlend,

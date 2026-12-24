@@ -52,6 +52,7 @@ namespace Kite {
         PoseSearchDatabase,
         PoseSearchSchema,
         MirrorDataTable,
+        ChooserTable,
         VectorField,
         BehaviorTree,
         SoundCue,
@@ -87,6 +88,7 @@ namespace Kite {
             case AssetType::PoseSearchDatabase: return "PoseSearchDatabase";
             case AssetType::PoseSearchSchema: return "PoseSearchSchema";
             case AssetType::MirrorDataTable: return "MirrorDataTable";
+            case AssetType::ChooserTable: return "ChooserTable";
             case AssetType::VectorField:      return "VectorField";
             case AssetType::BehaviorTree:     return "BehaviorTree";
             case AssetType::SoundCue:         return "SoundCue";
@@ -124,6 +126,7 @@ namespace Kite {
         if (typeStr == "PoseSearchDatabase")                     return AssetType::PoseSearchDatabase;
         if (typeStr == "PoseSearchSchema")                       return AssetType::PoseSearchSchema;
         if (typeStr == "MirrorDataTable")                        return AssetType::MirrorDataTable;
+        if (typeStr == "ChooserTable")                           return AssetType::ChooserTable;
         if (typeStr == "VectorField")                            return AssetType::VectorField;
         if (typeStr == "BehaviorTree")                           return AssetType::BehaviorTree;
         if (typeStr == "SoundCue")                               return AssetType::SoundCue;
@@ -162,6 +165,7 @@ namespace Kite {
                 case AssetKind::PoseSearchDatabase: return AssetType::PoseSearchDatabase;
                 case AssetKind::PoseSearchSchema: return AssetType::PoseSearchSchema;
                 case AssetKind::MirrorDataTable: return AssetType::MirrorDataTable;
+                case AssetKind::ChooserTable: return AssetType::ChooserTable;
                 case AssetKind::VectorField:      return AssetType::VectorField;
                 case AssetKind::BehaviorTree:     return AssetType::BehaviorTree;
                 case AssetKind::SoundCue:         return AssetType::SoundCue;

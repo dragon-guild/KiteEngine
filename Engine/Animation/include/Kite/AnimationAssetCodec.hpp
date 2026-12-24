@@ -21,6 +21,7 @@
 #include <Kite/RigGraph.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/MirrorDataTable.hpp>
+#include <Kite/ChooserTable.hpp>
 #include <Kite/CryptoHash.hpp>
 #include <Kite/SkeletalClusterData.hpp>
 #include <Kite/SkeletalMesh.hpp>
@@ -98,6 +99,12 @@ namespace Kite {
         KITE_API static bool SaveMirrorDataTable(const std::string& filepath, const MirrorDataTableDefinition& def, std::string* outError = nullptr);
         KITE_API static bool LoadMirrorDataTable(const std::string& filepath, MirrorDataTableDefinition& outDef, std::string* outError = nullptr);
 
+        // --- Chooser Table Codec ---
+        KITE_API static bool EncodeChooserTable(const ChooserTableDefinition& def, AssetDocument& outDoc);
+        KITE_API static bool DecodeChooserTable(const AssetDocument& doc, ChooserTableDefinition& outDef, std::string* outError = nullptr);
+        KITE_API static bool SaveChooserTable(const std::string& filepath, const ChooserTableDefinition& def, std::string* outError = nullptr);
+        KITE_API static bool LoadChooserTable(const std::string& filepath, ChooserTableDefinition& outDef, std::string* outError = nullptr);
+
         // --- Animation Montage Codec ---
         KITE_API static bool EncodeAnimationMontage(const AnimationMontageDefinition& def, AssetDocument& outDoc);
         KITE_API static bool DecodeAnimationMontage(const AssetDocument& doc, AnimationMontageDefinition& outDef, std::string* outError = nullptr);
@@ -157,6 +164,7 @@ namespace Kite {
         KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const AnimationRetargetProfileDefinition& def);
         KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const PoseSearchSchemaDefinition& def);
         KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const MirrorDataTableDefinition& def);
+        KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const ChooserTableDefinition& def);
         KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const PoseSearchDatabaseDefinition& def);
         KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const AnimationMontageDefinition& def);
         KITE_API static std::vector<AnimationDependencyEdge> EnumerateAnimationDependencies(const RigGraphDefinition& def);

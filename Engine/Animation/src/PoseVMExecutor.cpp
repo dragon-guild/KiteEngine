@@ -600,6 +600,7 @@ namespace {
                     case CompiledPoseOpKind::InvokeLinkedLayer:
                     case CompiledPoseOpKind::ExecuteRigGraph:
                     case CompiledPoseOpKind::RecordPoseHistory:
+                    case CompiledPoseOpKind::SelectByChooser:
                         active = true;
                         break;
                 }
@@ -747,7 +748,8 @@ namespace {
                  op.Kind == CompiledPoseOpKind::ApplyChainIK ||
                  op.Kind == CompiledPoseOpKind::ApplySpringBones ||
                  op.Kind == CompiledPoseOpKind::OutputPose ||
-                 op.Kind == CompiledPoseOpKind::RecordPoseHistory)) {
+                 op.Kind == CompiledPoseOpKind::RecordPoseHistory ||
+                 op.Kind == CompiledPoseOpKind::SelectByChooser)) {
                 compensateBaseRootMotion(scratch.Registers[op.SrcRegA]);
             }
 
@@ -1670,7 +1672,8 @@ namespace {
                  op.Kind == CompiledPoseOpKind::EvaluateSlot ||
                  op.Kind == CompiledPoseOpKind::InvokeLinkedLayer ||
                  op.Kind == CompiledPoseOpKind::ExecuteRigGraph ||
-                 op.Kind == CompiledPoseOpKind::RecordPoseHistory);
+                 op.Kind == CompiledPoseOpKind::RecordPoseHistory ||
+                 op.Kind == CompiledPoseOpKind::SelectByChooser);
 
             if (prunableGraphOp && !isDemanded(op.DstReg)) {
                 scratch.ActiveOps[i] = 0u;
@@ -1968,6 +1971,45 @@ namespace {
                 if (!curvesOnly && m_PoseHistory.IsConfigured()) {
                     m_PoseHistory.Record(m_GraphTime, dstReg.Pose, rig, m_Program->EvalOrder,
                                          m_ActorWorldPos, m_ActorWorldFwdXZ, scratch.ScratchGlobals);
+                }
+                return true;
+            }
+            case CompiledPoseOpKind::SelectByChooser: {
+                auto& dstReg = scratch.Registers[op.DstReg];
+                if (op.SrcRegA != kInvalidPoseReg && op.DstReg != op.SrcRegA) {
+                    const auto& src = scratch.Registers[op.SrcRegA];
+                    CopyPoseAndCurvesHelper(src.Pose, src.Curves, rig, lodPlan, maskedLOD, curvesOnly,
+                                            dstReg.Pose, dstReg.Curves, m_Program->BindPoseTransforms);
+                }
+                if (op.DataIndex >= 0 && static_cast<size_t>(op.DataIndex) < m_Program->ChooserNodes.size()) {
+                    const auto& cNode = m_Program->ChooserNodes[static_cast<size_t>(op.DataIndex)];
+                    if (cNode.Table) {
+                        ChooserEvalContext ctx;
+                        for (const auto& p : m_Program->Parameters) {
+                            if (p.Type == AnimatorParameterType::Bool && p.TypedSlotIndex < m_BoolValues.size()) {
+                                ctx.SetBool(p.Name, m_BoolValues[p.TypedSlotIndex] != 0u);
+                            } else if (p.Type == AnimatorParameterType::Int && p.TypedSlotIndex < m_IntValues.size()) {
+                                ctx.SetInt(p.Name, m_IntValues[p.TypedSlotIndex]);
+                            } else if (p.Type == AnimatorParameterType::Float && p.TypedSlotIndex < m_FloatValues.size()) {
+                                ctx.SetFloat(p.Name, m_FloatValues[p.TypedSlotIndex]);
+                            }
+                        }
+                        ChooserEvalResult cRes{};
+                        if (cNode.Table->Evaluate(ctx, cRes)) {
+                            if (cRes.ResultKind == ChooserResultKind::PoseSearchDatabase &&
+                                cRes.ResultAssetIndex < cNode.BoundDatabases.size() &&
+                                cNode.BoundDatabases[cRes.ResultAssetIndex]) {
+                                SetActivePoseSearchDatabase(cNode.BoundDatabases[cRes.ResultAssetIndex]);
+                            } else if (cRes.ResultKind == ChooserResultKind::AnimationClip && !curvesOnly &&
+                                       cRes.ResultAssetIndex < cNode.BoundClipIndices.size() &&
+                                       cNode.BoundClipIndices[cRes.ResultAssetIndex] >= 0) {
+                                SampleClipAndCurves(cNode.BoundClipIndices[cRes.ResultAssetIndex],
+                                                    static_cast<float>(m_GraphTime), true,
+                                                    nullptr, nullptr, &dstReg.Pose,
+                                                    curveCount ? dstReg.Curves.data() : nullptr, lodPlan);
+                            }
+                        }
+                    }
                 }
                 return true;
             }

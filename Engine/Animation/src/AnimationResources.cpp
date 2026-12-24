@@ -204,6 +204,7 @@ struct AnimationResourceStorage {
     std::unordered_map<ResourceKey3, std::weak_ptr<const CompiledControllerProgram>, ResourceKey3Hash> ProgramsByFile;
     std::unordered_map<ResourceKey3, std::weak_ptr<const CompiledMontage>, ResourceKey3Hash> Montages;
     std::unordered_map<ResourceKey3, std::weak_ptr<const PoseSearchDatabase>, ResourceKey3Hash> PoseDatabases;
+    std::unordered_map<ResourceKey2, std::weak_ptr<const ChooserTable>, ResourceKey2Hash> ChooserTables;
 };
 
 AnimationResourceStorage& GetResourceStorage() {
@@ -395,6 +396,29 @@ void AnimationResourceCache::StorePoseDatabase(const std::string& pathKey,
     storage.PoseDatabases[{ normKey, revision, rigSignature }] = db;
 }
 
+std::shared_ptr<const ChooserTable> AnimationResourceCache::FindChooserTable(
+    const std::string& pathKey, uint64_t revision) const {
+    if (pathKey.empty() || revision == 0) return nullptr;
+    const std::string normKey = NormalizePathKey(pathKey);
+    auto& storage = GetResourceStorage();
+    std::lock_guard<std::mutex> lock(storage.Mutex);
+    auto it = storage.ChooserTables.find({ normKey, revision });
+    if (it == storage.ChooserTables.end()) return nullptr;
+    auto locked = it->second.lock();
+    if (!locked) { storage.ChooserTables.erase(it); return nullptr; }
+    return locked;
+}
+
+void AnimationResourceCache::StoreChooserTable(const std::string& pathKey,
+                                               uint64_t revision,
+                                               const std::shared_ptr<const ChooserTable>& table) {
+    if (pathKey.empty() || revision == 0 || !table) return;
+    const std::string normKey = NormalizePathKey(pathKey);
+    auto& storage = GetResourceStorage();
+    std::lock_guard<std::mutex> lock(storage.Mutex);
+    storage.ChooserTables[{ normKey, revision }] = table;
+}
+
 void AnimationResourceCache::Clear() {
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
@@ -405,6 +429,7 @@ void AnimationResourceCache::Clear() {
     storage.ProgramsByFile.clear();
     storage.Montages.clear();
     storage.PoseDatabases.clear();
+    storage.ChooserTables.clear();
 }
 
 size_t AnimationResourceCache::GetCachedCount() const {
@@ -416,7 +441,8 @@ size_t AnimationResourceCache::GetCachedCount() const {
            CountAndPruneMap(storage.Programs) +
            CountAndPruneMap(storage.ProgramsByFile) +
            CountAndPruneMap(storage.Montages) +
-           CountAndPruneMap(storage.PoseDatabases);
+           CountAndPruneMap(storage.PoseDatabases) +
+           CountAndPruneMap(storage.ChooserTables);
 }
 
 void EnumerateSkeletalMeshDependencies(const SkeletalMeshDefinition& def, std::vector<AnimationDependencyEdge>& outEdges) {
@@ -521,6 +547,13 @@ void EnumerateAnimatorControllerDependencies(const AnimatorControllerDefinition&
     for (const auto& action : def.Actions) {
         if (IsExternalAssetRef(action.ClipRef)) {
             outEdges.push_back({ "actions[" + action.Id + "].clipRef", action.ClipRef, AnimationDependencyKind::AnimationClip, true });
+        }
+    }
+    for (const auto& pgNode : def.PoseGraphNodes) {
+        if ((pgNode.NodeType == "SelectByChooser" || pgNode.NodeType == "ChooserTable") &&
+            IsExternalAssetRef(pgNode.TargetRef)) {
+            outEdges.push_back({ "poseGraphNodes[" + pgNode.Id + "].targetRef",
+                                 pgNode.TargetRef, AnimationDependencyKind::ChooserTable, true });
         }
     }
 }
@@ -1019,5 +1052,44 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
     std::shared_ptr<const PoseSearchDatabase> immutableDb = builtDb;
     AnimationResourceCache::Get().StorePoseDatabase(resolved, revision, signature, immutableDb);
     return immutableDb;
+}
+
+std::shared_ptr<const ChooserTable> LoadChooserTableResource(
+    const std::string& reference,
+    const std::string& owner,
+    std::string* diagnostic) {
+    if (diagnostic) diagnostic->clear();
+    const std::string resolved = ResolveAnimationReference(reference, owner);
+    if (resolved.empty() || !FileSystem::Exists(resolved)) {
+        if (diagnostic) *diagnostic = "Missing ChooserTable resource: " + reference;
+        return nullptr;
+    }
+    if (!IsNativeKiteAssetPath(resolved)) {
+        if (diagnostic) *diagnostic = "Unsupported ChooserTable format (expected .kiteasset): " + resolved;
+        return nullptr;
+    }
+    const uint64_t revision = ComputeFileRevisionTag(resolved);
+    if (auto cached = AnimationResourceCache::Get().FindChooserTable(resolved, revision)) {
+        return cached;
+    }
+    const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(resolved);
+    if (rawBytes.size() >= 4u && std::memcmp(rawBytes.data(), "KTDC", 4) == 0) {
+        std::shared_ptr<ChooserTable> table;
+        if (!ChooserTable::DeserializeFromKTDC(rawBytes, table, diagnostic) || !table) {
+            return nullptr;
+        }
+        std::shared_ptr<const ChooserTable> immutable = table;
+        AnimationResourceCache::Get().StoreChooserTable(resolved, revision, immutable);
+        return immutable;
+    }
+    ChooserTableDefinition def;
+    if (!AnimationAssetCodec::LoadChooserTable(resolved, def, diagnostic)) {
+        return nullptr;
+    }
+    auto table = ChooserTable::Compile(def, diagnostic);
+    if (!table) return nullptr;
+    std::shared_ptr<const ChooserTable> immutable = table;
+    AnimationResourceCache::Get().StoreChooserTable(resolved, revision, immutable);
+    return immutable;
 }
 }

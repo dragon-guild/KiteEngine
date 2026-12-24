@@ -1133,6 +1133,57 @@ namespace Kite {
                             progressCb(virtPath, p);
                         }
                         continue;
+                    } else if (ext == ".kiteasset" && AssetDSL::PeekAssetKindFromFile(path) == AssetKind::ChooserTable) {
+                        bool hashOk = false;
+                        const SHA256Digest srcHash = SHA256Hasher::ComputeFile(path, &hashOk);
+                        if (!hashOk) {
+                            throw std::runtime_error("Failed hashing chooser table source: " + PathToUtf8(path));
+                        }
+
+                        SHA256Hasher chsrKeyHasher;
+                        chsrKeyHasher.Update("CHSR_V1", 7);
+                        const uint64_t uuidVal = static_cast<uint64_t>(uuid);
+                        chsrKeyHasher.Update(&uuidVal, sizeof(uuidVal));
+                        chsrKeyHasher.Update(normVirt.data(), normVirt.size());
+                        chsrKeyHasher.Update(srcHash.Bytes.data(), srcHash.Bytes.size());
+                        chsrKeyHasher.Update(profileHash.Bytes.data(), profileHash.Bytes.size());
+                        const SHA256Digest productKey = chsrKeyHasher.Finalize();
+
+                        auto produceChooser = [&](std::vector<uint8_t>& outBytes, std::string& outErr) -> bool {
+                            ChooserTableDefinition def;
+                            if (!AnimationAssetCodec::LoadChooserTable(PathToUtf8(path), def, &outErr)) {
+                                return false;
+                            }
+                            auto compiled = ChooserTable::Compile(def, &outErr);
+                            if (!compiled) return false;
+                            return compiled->SerializeToKTDC(productKey, outBytes, &outErr);
+                        };
+
+                        std::vector<uint8_t> ktdcBytes;
+                        std::string cacheErr;
+                        if (derivedCache) {
+                            bool fromCache = false;
+                            if (!derivedCache->GetOrBuild(productKey, "CHSR", produceChooser, ktdcBytes, &fromCache, &cacheErr)) {
+                                throw std::runtime_error(cacheErr.empty() ? ("Failed derived chooser table cache build: " + PathToUtf8(path)) : cacheErr);
+                            }
+                            if (fromCache) ++result.DerivedCacheHits;
+                            else ++result.DerivedCacheMisses;
+                        } else {
+                            if (!produceChooser(ktdcBytes, cacheErr)) {
+                                throw std::runtime_error(cacheErr);
+                            }
+                        }
+
+                        if (!writer.AddData(virtPath, ktdcBytes.data(), ktdcBytes.size(), uuid, assetType)) {
+                            throw std::runtime_error("Failed to append cooked chooser table");
+                        }
+                        packagedNormPaths.insert(normVirt);
+                        result.TotalAssetsCooked++;
+                        if (progressCb) {
+                            const float p = 0.80f * static_cast<float>(i + 1) / static_cast<float>(std::max<size_t>(total, 1));
+                            progressCb(virtPath, p);
+                        }
+                        continue;
                     } else if (ext == ".kiteasset" && AssetDSL::PeekAssetKindFromFile(path) == AssetKind::AnimationMontage) {
                         bool hashOk = false;
                         const SHA256Digest srcHash = SHA256Hasher::ComputeFile(path, &hashOk);

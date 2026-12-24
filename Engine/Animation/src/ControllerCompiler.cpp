@@ -543,6 +543,57 @@ namespace {
             return true;
         }
 
+        if (nt == "SelectByChooser" || nt == "ChooserTable") {
+            const uint16_t srcReg = lookupPin({ "Input", "Pose", "Base", "" }, primaryInReg);
+            const uint16_t dstReg = allocateFreshOut ? ioNextVReg++ : primaryInReg;
+
+            CompiledChooserNode cNode;
+            cNode.Name = node.Name.empty() ? std::string("SelectByChooser") : node.Name;
+            cNode.MaxLOD = effectiveMaxLOD;
+            if (extras) {
+                if (auto it = extras->ChooserTables.find(node.TargetRef); it != extras->ChooserTables.end()) {
+                    cNode.Table = it->second;
+                } else if (auto it2 = extras->ChooserTables.find(node.Name); it2 != extras->ChooserTables.end()) {
+                    cNode.Table = it2->second;
+                }
+            }
+            if (cNode.Table) {
+                const auto& refs = cNode.Table->GetAssetTable();
+                cNode.BoundDatabases.resize(refs.size());
+                cNode.BoundClipIndices.assign(refs.size(), -1);
+                for (size_t i = 0; i < refs.size(); ++i) {
+                    if (extras) {
+                        if (auto dbIt = extras->PoseSearchDatabases.find(refs[i]); dbIt != extras->PoseSearchDatabases.end()) {
+                            cNode.BoundDatabases[i] = dbIt->second;
+                        }
+                    }
+                    int32_t cIdx = -1;
+                    for (size_t ci = 0; ci < outProgram.Clips.size(); ++ci) {
+                        if (outProgram.Clips[ci].Reference == refs[i] ||
+                            (outProgram.Clips[ci].Clip && outProgram.Clips[ci].Clip->GetName() == refs[i])) {
+                            cIdx = static_cast<int32_t>(ci);
+                            break;
+                        }
+                    }
+                    cNode.BoundClipIndices[i] = cIdx;
+                }
+            }
+
+            const int32_t cIdx = static_cast<int32_t>(outProgram.ChooserNodes.size());
+            outProgram.ChooserNodes.push_back(std::move(cNode));
+
+            CompiledPoseOp cOp;
+            cOp.Kind = CompiledPoseOpKind::SelectByChooser;
+            cOp.DstReg = dstReg;
+            cOp.SrcRegA = srcReg;
+            cOp.SrcRegB = kInvalidPoseReg;
+            cOp.DataIndex = cIdx;
+            cOp.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(cOp);
+            outNodeReg = dstReg;
+            return true;
+        }
+
         if (nt == "ExecuteRigGraph" || nt == "RigGraph") {
             if (!rig) {
                 return fail("ExecuteRigGraph node '" + node.Name + "' requires a valid rig");

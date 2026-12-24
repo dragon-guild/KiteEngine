@@ -27,6 +27,7 @@ namespace Kite {
     class CompiledControllerProgram;
     class CompiledMontage;
     class PoseSearchDatabase;
+    class ChooserTable;
 
     enum class AnimationDependencyKind : uint32_t {
         Skeleton = 0,
@@ -42,7 +43,8 @@ namespace Kite {
         AnimationMontage = 10,
         AnimationRigGraph = 11,
         PoseSearchSchema = 12,
-        MirrorDataTable = 13
+        MirrorDataTable = 13,
+        ChooserTable = 14
     };
 
     struct AnimationDependencyEdge {
@@ -107,6 +109,12 @@ namespace Kite {
                                const std::string& rigSignature,
                                const std::shared_ptr<const PoseSearchDatabase>& db);
 
+        KITE_API std::shared_ptr<const ChooserTable> FindChooserTable(const std::string& pathKey,
+                                                                      uint64_t revision) const;
+        KITE_API void StoreChooserTable(const std::string& pathKey,
+                                        uint64_t revision,
+                                        const std::shared_ptr<const ChooserTable>& table);
+
         KITE_API void Clear();
         size_t GetCachedCount() const;
     };
@@ -146,6 +154,10 @@ namespace Kite {
     KITE_API std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
         const std::string& reference,
         const std::shared_ptr<const Skeleton>& rig,
+        const std::string& ownerPath = "",
+        std::string* diagnostic = nullptr);
+    KITE_API std::shared_ptr<const ChooserTable> LoadChooserTableResource(
+        const std::string& reference,
         const std::string& ownerPath = "",
         std::string* diagnostic = nullptr);
 }
