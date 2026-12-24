@@ -600,10 +600,11 @@ namespace {
                 if (rm.Mode != RootMotionMode::None && entry.LocomotionBoneIndex >= 0 &&
                     static_cast<size_t>(entry.LocomotionBoneIndex) < boneCount) {
                     auto& xf = baseReg.Pose.Transforms[static_cast<size_t>(entry.LocomotionBoneIndex)];
-                    if (rm.ExtractTranslationX || rm.ExtractTranslationZ) {
+                    if (rm.ExtractTranslationX || rm.ExtractTranslationY || rm.ExtractTranslationZ) {
                         glm::vec3 charPos = glm::vec3(entry.LocomotionParentBindGlobal * glm::vec4(xf.Translation, 1.0f));
                         const glm::vec3 bindCharPos = glm::vec3(entry.LocomotionParentBindGlobal * glm::vec4(entry.LocomotionBindTransform.Translation, 1.0f));
                         if (rm.ExtractTranslationX) charPos.x = bindCharPos.x;
+                        if (rm.ExtractTranslationY) charPos.y = bindCharPos.y;
                         if (rm.ExtractTranslationZ) charPos.z = bindCharPos.z;
                         xf.Translation = glm::vec3(entry.LocomotionParentBindGlobalInv * glm::vec4(charPos, 1.0f));
                     }

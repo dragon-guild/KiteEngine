@@ -78,6 +78,7 @@ namespace Kite {
         RootMotionMode Mode = RootMotionMode::None;
         std::string LocomotionBone;
         bool ExtractTranslationX = false;
+        bool ExtractTranslationY = false;
         bool ExtractTranslationZ = false;
         bool ExtractYaw = false;
 

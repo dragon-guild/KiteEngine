@@ -109,6 +109,7 @@ AnimationClip {
         mode: "Full"
         locomotionBone: "root"
         extractTranslationX: true
+        extractTranslationY: false   # Optional: set true for 3D root-motion Jump/Fall/Land clips driven by CharacterController
         extractTranslationZ: true
         extractYaw: true
     }

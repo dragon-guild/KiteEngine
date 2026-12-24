@@ -667,10 +667,11 @@ namespace Kite {
             if (t1 <= t0 + 1e-6) return;
             const BoneTransform b0 = entry.Clip->EvaluateChannelTransform(static_cast<size_t>(chIdx), static_cast<float>(t0), entry.LocomotionBindTransform);
             const BoneTransform b1 = entry.Clip->EvaluateChannelTransform(static_cast<size_t>(chIdx), static_cast<float>(t1), entry.LocomotionBindTransform);
-            if (rm.ExtractTranslationX || rm.ExtractTranslationZ) {
+            if (rm.ExtractTranslationX || rm.ExtractTranslationY || rm.ExtractTranslationZ) {
                 const glm::vec3 c0 = glm::vec3(entry.LocomotionParentBindGlobal * glm::vec4(b0.Translation, 1.0f));
                 const glm::vec3 c1 = glm::vec3(entry.LocomotionParentBindGlobal * glm::vec4(b1.Translation, 1.0f));
                 if (rm.ExtractTranslationX) m_RootMotionDelta.LocalTranslation.x += (c1.x - c0.x) * weight;
+                if (rm.ExtractTranslationY) m_RootMotionDelta.LocalTranslation.y += (c1.y - c0.y) * weight;
                 if (rm.ExtractTranslationZ) m_RootMotionDelta.LocalTranslation.z += (c1.z - c0.z) * weight;
             }
             if (rm.ExtractYaw) {

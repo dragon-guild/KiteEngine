@@ -971,7 +971,7 @@ namespace Kite {
         w.U8(m_RootMotion.ExtractTranslationX ? 1u : 0u);
         w.U8(m_RootMotion.ExtractTranslationZ ? 1u : 0u);
         w.U8(m_RootMotion.ExtractYaw ? 1u : 0u);
-        w.U8(0u);
+        w.U8(m_RootMotion.ExtractTranslationY ? 1u : 0u);
 
         w.U32(static_cast<uint32_t>(m_Events.size()));
         for (const auto& ev : m_Events) {
@@ -1084,7 +1084,7 @@ namespace Kite {
         clip->m_RootMotion.ExtractTranslationX = (r.U8() != 0u);
         clip->m_RootMotion.ExtractTranslationZ = (r.U8() != 0u);
         clip->m_RootMotion.ExtractYaw = (r.U8() != 0u);
-        (void)r.U8();
+        clip->m_RootMotion.ExtractTranslationY = (r.U8() != 0u);
 
         const uint32_t eventCount = r.U32();
         if (!r.Good || eventCount > kMaxSerializedCount) return fail("Invalid QCLP event count");

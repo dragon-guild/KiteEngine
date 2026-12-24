@@ -345,7 +345,7 @@ namespace Kite {
                     if (!prevMeta->SyncMarkers.empty()) clipDef.SyncMarkers = std::move(prevMeta->SyncMarkers);
                     if (!prevMeta->MotionWarpWindows.empty()) clipDef.MotionWarpWindows = std::move(prevMeta->MotionWarpWindows);
                     if (prevMeta->RootMotion.Mode != RootMotionMode::None || !prevMeta->RootMotion.LocomotionBone.empty() ||
-                        prevMeta->RootMotion.ExtractTranslationX || prevMeta->RootMotion.ExtractTranslationZ || prevMeta->RootMotion.ExtractYaw) {
+                        prevMeta->RootMotion.ExtractTranslationX || prevMeta->RootMotion.ExtractTranslationY || prevMeta->RootMotion.ExtractTranslationZ || prevMeta->RootMotion.ExtractYaw) {
                         clipDef.RootMotion = std::move(prevMeta->RootMotion);
                     }
                     if (!prevMeta->Curves.empty()) clipDef.Curves = std::move(prevMeta->Curves);
@@ -592,7 +592,7 @@ namespace Kite {
                 if (!prevMeta->SyncMarkers.empty()) clipDef.SyncMarkers = std::move(prevMeta->SyncMarkers);
                 if (!prevMeta->MotionWarpWindows.empty()) clipDef.MotionWarpWindows = std::move(prevMeta->MotionWarpWindows);
                 if (prevMeta->RootMotion.Mode != RootMotionMode::None || !prevMeta->RootMotion.LocomotionBone.empty() ||
-                    prevMeta->RootMotion.ExtractTranslationX || prevMeta->RootMotion.ExtractTranslationZ || prevMeta->RootMotion.ExtractYaw) {
+                    prevMeta->RootMotion.ExtractTranslationX || prevMeta->RootMotion.ExtractTranslationY || prevMeta->RootMotion.ExtractTranslationZ || prevMeta->RootMotion.ExtractYaw) {
                     clipDef.RootMotion = std::move(prevMeta->RootMotion);
                 }
                 if (!prevMeta->Curves.empty()) clipDef.Curves = std::move(prevMeta->Curves);

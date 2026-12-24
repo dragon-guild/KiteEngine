@@ -779,6 +779,7 @@ namespace Kite {
         if (def.RootMotion.Mode != RootMotionMode::None ||
             !def.RootMotion.LocomotionBone.empty() ||
             def.RootMotion.ExtractTranslationX ||
+            def.RootMotion.ExtractTranslationY ||
             def.RootMotion.ExtractTranslationZ ||
             def.RootMotion.ExtractYaw) {
             auto rmBlock = std::make_shared<AssetBlock>();
@@ -788,6 +789,9 @@ namespace Kite {
                 rmBlock->SetString("locomotionBone", def.RootMotion.LocomotionBone);
             }
             rmBlock->SetBool("extractTranslationX", def.RootMotion.ExtractTranslationX);
+            if (def.RootMotion.ExtractTranslationY) {
+                rmBlock->SetBool("extractTranslationY", true);
+            }
             rmBlock->SetBool("extractTranslationZ", def.RootMotion.ExtractTranslationZ);
             rmBlock->SetBool("extractYaw", def.RootMotion.ExtractYaw);
             root->Children.push_back(rmBlock);
@@ -922,6 +926,7 @@ namespace Kite {
                 candidate.RootMotion.Mode = StringToRootMotionMode(child->GetString("mode", "None"));
                 candidate.RootMotion.LocomotionBone = child->GetString("locomotionBone");
                 candidate.RootMotion.ExtractTranslationX = child->GetBool("extractTranslationX", false);
+                candidate.RootMotion.ExtractTranslationY = child->GetBool("extractTranslationY", false);
                 candidate.RootMotion.ExtractTranslationZ = child->GetBool("extractTranslationZ", false);
                 candidate.RootMotion.ExtractYaw = child->GetBool("extractYaw", false);
             } else if (child->Type == "FloatCurve") {

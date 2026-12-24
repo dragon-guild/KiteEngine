@@ -13,6 +13,7 @@ AnimationClip {
         mode: "LocomotionBone"
         locomotionBone: "root"
         extractTranslationX: true
+        extractTranslationY: true
         extractTranslationZ: true
         extractYaw: true
     }
