@@ -441,6 +441,15 @@ namespace Kite {
         KITE_API float GetWeatherSnow() const;
         KITE_API bool IsPositionSheltered(const glm::vec3& worldPos) const;
 
+        // Non-virtual ABI v5 networking helpers (M63-C0.2; preserves KITE_SCRIPT_ABI_VERSION == 5)
+        KITE_API bool IsServer() const;
+        KITE_API bool IsClient() const;
+        KITE_API bool HasAuthority() const;
+        KITE_API uint32_t GetLocalPeerId() const;
+        KITE_API bool SendServerRPC(std::string_view name, const std::vector<uint8_t>& payload = {}, bool reliable = true);
+        KITE_API bool SendClientRPC(uint32_t targetPeerId, std::string_view name, const std::vector<uint8_t>& payload = {}, bool reliable = true);
+        KITE_API bool SendMulticastRPC(std::string_view name, const std::vector<uint8_t>& payload = {}, bool reliable = true);
+
         // Non-virtual ABI v5 DynamicMaterialInstance & MaterialParameterCollection helpers
         KITE_API bool CreateDynamicMaterialInstance(uint32_t slot = 0u);
         KITE_API bool SetMaterialScalar(std::string_view name, float value, uint32_t slot = 0u);

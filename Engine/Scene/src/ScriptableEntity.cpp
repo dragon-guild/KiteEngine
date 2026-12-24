@@ -29,6 +29,9 @@
 #include <Kite/AudioEngine.hpp>
 #include <Kite/DynamicMaterialInstance.hpp>
 #include <Kite/MaterialParameterCollection.hpp>
+#include <Kite/BitStream.hpp>
+#include <Kite/NetworkSession.hpp>
+#include <Kite/SceneReplicationManager.hpp>
 #include <cassert>
 
 namespace Kite {
@@ -1174,6 +1177,106 @@ namespace Kite {
     bool ScriptableEntity::IsPositionSheltered(const glm::vec3& worldPos) const {
         if (!m_Entity || !m_Entity.GetSceneData()) return false;
         return WorldQueryRegistry::IsWeatherPositionSheltered(m_Entity.GetSceneData()->GetInstanceId(), worldPos);
+    }
+
+    bool ScriptableEntity::IsServer() const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return false;
+        Scene* scene = m_Entity.GetSceneData()->GetRuntimeScene();
+        if (!scene) return false;
+        const auto* sess = scene->GetReplicationManager().GetSession();
+        return sess && sess->IsServer();
+    }
+
+    bool ScriptableEntity::IsClient() const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return false;
+        Scene* scene = m_Entity.GetSceneData()->GetRuntimeScene();
+        if (!scene) return false;
+        const auto* sess = scene->GetReplicationManager().GetSession();
+        return sess && sess->IsClient();
+    }
+
+    bool ScriptableEntity::HasAuthority() const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return true;
+        Scene* scene = m_Entity.GetSceneData()->GetRuntimeScene();
+        if (!scene) return true;
+        const auto* sess = scene->GetReplicationManager().GetSession();
+        if (!sess || sess->GetRole() == NetworkRole::None) return true;
+        if (sess->IsServer()) return true;
+        if (m_Entity.HasComponent<NetworkIdentityComponent>()) {
+            return m_Entity.GetComponent<NetworkIdentityComponent>().OwnerPeerId == sess->GetLocalPeerId();
+        }
+        return false;
+    }
+
+    uint32_t ScriptableEntity::GetLocalPeerId() const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return 0u;
+        Scene* scene = m_Entity.GetSceneData()->GetRuntimeScene();
+        if (!scene) return 0u;
+        const auto* sess = scene->GetReplicationManager().GetSession();
+        return sess ? sess->GetLocalPeerId() : 0u;
+    }
+
+    bool ScriptableEntity::SendServerRPC(std::string_view name, const std::vector<uint8_t>& payload, bool reliable) {
+        if (!m_Entity || !m_Entity.GetSceneData() || name.empty()) return false;
+        Scene* scene = m_Entity.GetSceneData()->GetRuntimeScene();
+        if (!scene) return false;
+        auto* sess = scene->GetReplicationManager().GetSession();
+        if (!sess || !sess->IsClient()) return false;
+        const uint64_t netId = m_Entity.HasComponent<NetworkIdentityComponent>()
+            ? m_Entity.GetComponent<NetworkIdentityComponent>().NetId : 0u;
+        BitWriter w(32u + name.size() + payload.size());
+        w.WriteUInt8(0u);
+        w.WriteUInt64(netId);
+        w.WriteString(name, 128u);
+        w.WriteVarUInt(payload.size());
+        if (!payload.empty()) w.WriteBytes(payload.data(), payload.size());
+        if (w.HasError()) return false;
+        return sess->SendToServer(static_cast<uint8_t>(reliable ? NetChannel::ReliableRPC : NetChannel::UnreliableRPC),
+                                  reliable ? SendFlags::ReliableOrdered : SendFlags::Unreliable,
+                                  w.GetBuffer().data(), w.GetByteCount());
+    }
+
+    bool ScriptableEntity::SendClientRPC(uint32_t targetPeerId, std::string_view name,
+                                         const std::vector<uint8_t>& payload, bool reliable) {
+        if (!m_Entity || !m_Entity.GetSceneData() || name.empty()) return false;
+        Scene* scene = m_Entity.GetSceneData()->GetRuntimeScene();
+        if (!scene) return false;
+        auto* sess = scene->GetReplicationManager().GetSession();
+        if (!sess || !sess->IsServer()) return false;
+        const uint64_t netId = m_Entity.HasComponent<NetworkIdentityComponent>()
+            ? m_Entity.GetComponent<NetworkIdentityComponent>().NetId : 0u;
+        BitWriter w(32u + name.size() + payload.size());
+        w.WriteUInt8(1u);
+        w.WriteUInt64(netId);
+        w.WriteString(name, 128u);
+        w.WriteVarUInt(payload.size());
+        if (!payload.empty()) w.WriteBytes(payload.data(), payload.size());
+        if (w.HasError()) return false;
+        return sess->SendToPeer(targetPeerId,
+                                static_cast<uint8_t>(reliable ? NetChannel::ReliableRPC : NetChannel::UnreliableRPC),
+                                reliable ? SendFlags::ReliableOrdered : SendFlags::Unreliable,
+                                w.GetBuffer().data(), w.GetByteCount());
+    }
+
+    bool ScriptableEntity::SendMulticastRPC(std::string_view name, const std::vector<uint8_t>& payload, bool reliable) {
+        if (!m_Entity || !m_Entity.GetSceneData() || name.empty()) return false;
+        Scene* scene = m_Entity.GetSceneData()->GetRuntimeScene();
+        if (!scene) return false;
+        auto* sess = scene->GetReplicationManager().GetSession();
+        if (!sess || !sess->IsServer()) return false;
+        const uint64_t netId = m_Entity.HasComponent<NetworkIdentityComponent>()
+            ? m_Entity.GetComponent<NetworkIdentityComponent>().NetId : 0u;
+        BitWriter w(32u + name.size() + payload.size());
+        w.WriteUInt8(2u);
+        w.WriteUInt64(netId);
+        w.WriteString(name, 128u);
+        w.WriteVarUInt(payload.size());
+        if (!payload.empty()) w.WriteBytes(payload.data(), payload.size());
+        if (w.HasError()) return false;
+        sess->Broadcast(static_cast<uint8_t>(reliable ? NetChannel::ReliableRPC : NetChannel::UnreliableRPC),
+                        reliable ? SendFlags::ReliableOrdered : SendFlags::Unreliable,
+                        w.GetBuffer().data(), w.GetByteCount());
+        return true;
     }
 
 }

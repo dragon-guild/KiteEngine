@@ -26,6 +26,8 @@ add_library(KiteScene OBJECT
     src/SceneWeatherState.cpp
     src/SceneWeatherBridge.cpp
     src/SceneReplicationManager.cpp
+    src/NetworkPrediction.cpp
+    src/NetworkRpcAndSync.cpp
     src/SceneJointBridge.cpp
     src/SceneRagdollBridge.cpp
     src/ScenePhysicsQueries.cpp
