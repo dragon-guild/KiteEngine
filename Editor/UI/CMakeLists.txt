@@ -34,6 +34,7 @@ add_library(KiteEditorUI STATIC
     src/ProfilerPanel.cpp
     src/NavMeshBakerPanel.cpp
     src/AudioMixerPanel.cpp
+    src/NetworkMonitorPanel.cpp
     src/ConsolePanel.cpp
     src/SceneHierarchyPanel.cpp
     src/InspectorWindow.cpp

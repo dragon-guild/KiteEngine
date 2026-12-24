@@ -32,6 +32,7 @@ namespace Kite {
         KITE_API static void AppendRenderSettingsYaml(std::ostream& out, const ProjectRenderSettings& settings);
         KITE_API static void AppendPhysicsSettingsYaml(std::ostream& out, const ProjectPhysicsSettings& settings);
         KITE_API static void AppendAudioSettingsYaml(std::ostream& out, const ProjectAudioSettings& settings);
+        KITE_API static void AppendNetworkSettingsYaml(std::ostream& out, const ProjectNetworkSettings& settings);
 
     private:
         std::shared_ptr<Project> m_Project;

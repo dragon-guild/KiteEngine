@@ -628,6 +628,31 @@ namespace Kite {
         return fout.str();
     }
 
+    static void ClampNetworkSettings(ProjectNetworkSettings& cfg) {
+        if (cfg.Backend.empty()) cfg.Backend = "enet";
+        cfg.BindPort = std::clamp(cfg.BindPort, 1u, 65535u);
+        cfg.MaxPeers = std::clamp(cfg.MaxPeers, 1u, 256u);
+        cfg.ServerTickRateHz = std::clamp(cfg.ServerTickRateHz, 10u, 240u);
+        cfg.SnapshotSendRateHz = std::clamp(cfg.SnapshotSendRateHz, 1u, 120u);
+        cfg.MaxBandwidthKBpsPerPeer = std::clamp(cfg.MaxBandwidthKBpsPerPeer, 4u, 4096u);
+        cfg.InterpDelayMs = ClampFiniteFloat(cfg.InterpDelayMs, 0.0f, 500.0f, 100.0f);
+        cfg.MaxExtrapolationMs = ClampFiniteFloat(cfg.MaxExtrapolationMs, 0.0f, 500.0f, 150.0f);
+    }
+
+    void ProjectSerializer::AppendNetworkSettingsYaml(std::ostream& out, const ProjectNetworkSettings& raw) {
+        ProjectNetworkSettings ns = raw;
+        ClampNetworkSettings(ns);
+        out << "  NetworkSettings:\n";
+        out << "    Backend: " << ns.Backend << "\n";
+        out << "    BindPort: " << ns.BindPort << "\n";
+        out << "    MaxPeers: " << ns.MaxPeers << "\n";
+        out << "    ServerTickRateHz: " << ns.ServerTickRateHz << "\n";
+        out << "    SnapshotSendRateHz: " << ns.SnapshotSendRateHz << "\n";
+        out << "    MaxBandwidthKBpsPerPeer: " << ns.MaxBandwidthKBpsPerPeer << "\n";
+        out << "    InterpDelayMs: " << ns.InterpDelayMs << "\n";
+        out << "    MaxExtrapolationMs: " << ns.MaxExtrapolationMs << "\n";
+    }
+
     static std::string SerializeAudioConfigBody(const ProjectConfig& config) {
         if (!config.HasAuthoredAudioSettings && config.AudioSettings.BusDefaults.empty() &&
             config.AudioSettings.DefaultSurfaceAudioTablePath.empty()) {
@@ -692,6 +717,15 @@ namespace Kite {
                 return false;
             }
         }
+        if (config.HasAuthoredNetworkSettings) {
+            std::ostringstream netOut;
+            ProjectSerializer::AppendNetworkSettingsYaml(netOut, config.NetworkSettings);
+            const auto netCfgPath = configDir / "Network.yaml";
+            if (!FileSystem::WriteTextFileAtomically(netCfgPath, std::string("# Kite Engine Network Configuration\n") + netOut.str(), &outError)) {
+                KITE_ERROR("ProjectSerializer: Failed to atomically save config '{0}': {1}", PathToUtf8(netCfgPath), outError);
+                return false;
+            }
+        }
 
         KITE_INFO("ProjectSerializer: Successfully saved project to '{0}'", PathToUtf8(filepath));
         return true;
@@ -712,6 +746,7 @@ namespace Kite {
             RenderSettings,
             PhysicsSettings,
             AudioSettings,
+            NetworkSettings,
             LayerNames,
             LayerMatrix,
             InputBindings,
@@ -764,6 +799,9 @@ namespace Kite {
                 } else if (trimmed == "AudioSettings:") {
                     section = Section::AudioSettings;
                     parsedConfig.HasAuthoredAudioSettings = true;
+                } else if (trimmed == "NetworkSettings:") {
+                    section = Section::NetworkSettings;
+                    parsedConfig.HasAuthoredNetworkSettings = true;
                 } else if (trimmed == "LayerNames:") {
                     section = Section::LayerNames;
                 } else if (trimmed == "LayerCollisionMatrix:") {
@@ -1118,6 +1156,22 @@ namespace Kite {
                             else if (key == "Volume" && !as.BusDefaults.empty()) as.BusDefaults.back().Volume = std::stof(val);
                         } catch (...) {}
                     }
+                } else if (section == Section::NetworkSettings) {
+                    auto& ns = parsedConfig.NetworkSettings;
+                    if (const auto colon = trimmed.find(':'); colon != std::string::npos) {
+                        const std::string key = Trim(trimmed.substr(0, colon));
+                        const std::string val = Trim(trimmed.substr(colon + 1));
+                        try {
+                            if (key == "Backend") ns.Backend = val;
+                            else if (key == "BindPort") ns.BindPort = static_cast<u32>(std::stoul(val));
+                            else if (key == "MaxPeers") ns.MaxPeers = static_cast<u32>(std::stoul(val));
+                            else if (key == "ServerTickRateHz") ns.ServerTickRateHz = static_cast<u32>(std::stoul(val));
+                            else if (key == "SnapshotSendRateHz") ns.SnapshotSendRateHz = static_cast<u32>(std::stoul(val));
+                            else if (key == "MaxBandwidthKBpsPerPeer") ns.MaxBandwidthKBpsPerPeer = static_cast<u32>(std::stoul(val));
+                            else if (key == "InterpDelayMs") ns.InterpDelayMs = std::stof(val);
+                            else if (key == "MaxExtrapolationMs") ns.MaxExtrapolationMs = std::stof(val);
+                        } catch (...) {}
+                    }
                 }
             }
             return true;
@@ -1128,7 +1182,7 @@ namespace Kite {
         }
 
         const std::filesystem::path parentDir = filepath.parent_path();
-        for (const char* relName : {"Config/Engine.yaml", "Config/Physics.yaml", "Config/Audio.yaml", "Config/Input.yaml"}) {
+        for (const char* relName : {"Config/Engine.yaml", "Config/Physics.yaml", "Config/Audio.yaml", "Config/Network.yaml", "Config/Input.yaml"}) {
             const auto cfgPath = parentDir.empty() ? std::filesystem::path(relName) : (parentDir / relName);
             if (FileSystem::Exists(cfgPath)) {
                 const std::string cfgText = FileSystem::ReadTextFile(cfgPath);
@@ -1180,6 +1234,7 @@ namespace Kite {
         ClampRenderSettings(parsedConfig.RenderSettings);
         ClampPhysicsSettings(parsedConfig.PhysicsSettings);
         ClampAudioSettings(parsedConfig.AudioSettings);
+        ClampNetworkSettings(parsedConfig.NetworkSettings);
         parsedConfig.SelectedPlugins = std::move(selectedPlugins);
         m_Project->GetConfig() = std::move(parsedConfig);
 

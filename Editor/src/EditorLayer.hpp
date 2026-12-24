@@ -24,6 +24,7 @@
 #include <Kite/ProfilerPanel.hpp>
 #include <Kite/NavMeshBakerPanel.hpp>
 #include <Kite/AudioMixerPanel.hpp>
+#include <Kite/NetworkMonitorPanel.hpp>
 #include <Kite/SceneHierarchyPanel.hpp>
 #include <Kite/ConsolePanel.hpp>
 #include <Kite/ContentBrowserPanel.hpp>
@@ -468,6 +469,7 @@ private:
     Kite::ProfilerPanel m_ProfilerPanel;
     Kite::NavMeshBakerPanel m_NavMeshBakerPanel;
     Kite::AudioMixerPanel m_AudioMixerPanel;
+    Kite::NetworkMonitorPanel m_NetworkMonitorPanel;
     Kite::UIPalettePanel m_UIPalettePanel;
     Kite::RectTransformGizmo m_Viewport2DGizmo;
     Kite::HLSLStudioPanel m_HLSLStudioPanel;
@@ -525,6 +527,7 @@ private:
     bool m_ShowFpsOverlay = true;
     bool m_ShowNavMeshBaker = false;
     bool m_ShowAudioMixer = false;
+    bool m_ShowNetworkMonitor = false;
     Kite::PerformanceOverlayWidget m_FpsOverlay;
     bool m_ResetLayout = true;
     bool m_ShowViewportGrid = true;

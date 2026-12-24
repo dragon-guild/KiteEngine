@@ -1204,6 +1204,10 @@ void EditorLayer::OnImGuiRender() {
     if (!materialWorkspaceActive && m_ShowAudioMixer) {
         m_AudioMixerPanel.OnImGuiRender(&m_ShowAudioMixer);
     }
+    // 11d. Network Monitor Panel (M63-D0.2)
+    if (!materialWorkspaceActive && m_ShowNetworkMonitor) {
+        m_NetworkMonitorPanel.OnImGuiRender(&m_ShowNetworkMonitor);
+    }
 
     // 10. 3D Model Asset Ingestion Confirmation Modal
     RenderImportModal();
@@ -1452,6 +1456,7 @@ void EditorLayer::OpenCommandPaletteWithCurrentActions() {
     cmds.push_back({ "view.profiler", "Toggle Profiler & Diagnostics", "View", "", Kite::EditorIconId::Info, true, [this] { m_ShowTelemetry = !m_ShowTelemetry; } });
     cmds.push_back({ "view.navmesh", "Toggle NavMesh Baker", "View", "", Kite::EditorIconId::Globe, true, [this] { m_ShowNavMeshBaker = !m_ShowNavMeshBaker; } });
     cmds.push_back({ "view.audio_mixer", "Toggle Audio Mixer", "View", "", Kite::EditorIconId::Audio, true, [this] { m_ShowAudioMixer = !m_ShowAudioMixer; } });
+    cmds.push_back({ "view.network_monitor", "Toggle Network Monitor", "View", "", Kite::EditorIconId::Globe, true, [this] { m_ShowNetworkMonitor = !m_ShowNetworkMonitor; } });
     cmds.push_back({ "view.grid", "Toggle Reference Grid", "View", "", Kite::EditorIconId::Grid, true, [this] { m_ShowViewportGrid = !m_ShowViewportGrid; } });
     cmds.push_back({ "view.reset_layout", "Reset Default Dock Layout", "View", "", Kite::EditorIconId::Layout, true, [this] { m_ResetLayout = true; } });
     cmds.push_back({ "view.density_comfortable", "Density: Comfortable", "View", "", Kite::EditorIconId::Settings, true, [this] { ApplyEditorDensity(Kite::EditorTheme::EditorDensity::Comfortable); } });

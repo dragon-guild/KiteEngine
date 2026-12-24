@@ -198,6 +198,17 @@ namespace Kite {
         u32 SkeletalDeformedArenaBudgetMB = 32; // Frame-ringed transient skeletal deformed vertex arena budget in MB
     };
 
+    struct ProjectNetworkSettings {
+        std::string Backend = "enet"; // "enet", "loopback", "gns"
+        u32 BindPort = 7777u;
+        u32 MaxPeers = 32u;
+        u32 ServerTickRateHz = 60u;
+        u32 SnapshotSendRateHz = 20u;
+        u32 MaxBandwidthKBpsPerPeer = 64u;
+        float InterpDelayMs = 100.0f;
+        float MaxExtrapolationMs = 150.0f;
+    };
+
     struct ProjectConfig {
         static constexpr int CurrentSchemaVersion = 2;
         static constexpr size_t NumPhysicsLayers = 32;
@@ -244,6 +255,8 @@ namespace Kite {
         bool HasAuthoredPhysicsSettings = false;
         ProjectAudioSettings AudioSettings{};
         bool HasAuthoredAudioSettings = false;
+        ProjectNetworkSettings NetworkSettings{};
+        bool HasAuthoredNetworkSettings = false;
         std::array<std::string, NumPhysicsLayers> LayerNames = MakeDefaultLayerNames();
         std::array<u32, NumPhysicsLayers> LayerCollisionMatrix = MakeDefaultLayerCollisionMatrix();
 

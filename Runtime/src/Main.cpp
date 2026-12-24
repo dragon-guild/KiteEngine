@@ -28,9 +28,16 @@
 #include <Kite/Project.hpp>
 #include <Kite/ProjectSerializer.hpp>
 #include <Kite/Path.hpp>
+#include <Kite/AudioEngine.hpp>
+#include <Kite/NetworkSession.hpp>
+#include <Kite/NetworkRpcAndSync.hpp>
+#include <Kite/SceneReplicationManager.hpp>
 #include "RuntimeLayer.hpp"
+#include "RuntimeComposition.hpp"
 #include "RuntimeStartup.hpp"
 #include "RuntimeRenderContext.hpp"
+#include <chrono>
+#include <thread>
 #include <exception>
 #include <csignal>
 #include <cstdio>
@@ -137,6 +144,12 @@ int RuntimeMain(int argc, char** argv) {
         bool verifyUISequence = false;
         bool requirePrewarmedShaders = false;
         bool syncRender = !renderPolicy.Worker;
+        bool netServer = false;
+        bool netHeadless = false;
+        bool netListen = false;
+        uint16_t netPort = 0u;
+        std::string netConnect;
+        std::string netBackendOverride;
         float fixedStepDt = 0.0f;
         std::filesystem::path captureFramePath;
         std::filesystem::path traceOutPath;
@@ -150,6 +163,16 @@ int RuntimeMain(int argc, char** argv) {
             else if (arg == "--check-content") checkContent = true;
             else if (arg == "--ui-verify-sequence") verifyUISequence = true;
             else if (arg == "--sync-render") syncRender = true;
+            else if (arg == "--server") netServer = true;
+            else if (arg == "--headless") netHeadless = true;
+            else if (arg == "--listen") { netListen = true; netServer = true; }
+            else if (arg.rfind("--port=", 0) == 0) {
+                const auto p = std::stoul(arg.substr(7));
+                if (p == 0 || p > 65535) throw std::invalid_argument("--port requires an integer from 1 to 65535");
+                netPort = static_cast<uint16_t>(p);
+            }
+            else if (arg.rfind("--connect=", 0) == 0) netConnect = arg.substr(10);
+            else if (arg.rfind("--net-backend=", 0) == 0) netBackendOverride = arg.substr(14);
             else if (arg == "--require-prewarmed-shaders") requirePrewarmedShaders = true;
             else if (arg.rfind("--capture-frame=", 0) == 0) captureFramePath = Kite::PathFromUtf8(arg.substr(16));
             else if (arg.rfind("--trace-out=", 0) == 0) traceOutPath = Kite::PathFromUtf8(arg.substr(12));
@@ -190,6 +213,66 @@ int RuntimeMain(int argc, char** argv) {
             KITE_INFO("Compiled Runtime content preflight passed");
             return 0;
         }
+
+        if (netServer && netHeadless) {
+            Kite::Log::Init();
+            Kite::JobSystem::Init(4);
+            struct StopJobs { ~StopJobs() { Kite::JobSystem::Shutdown(); } } stopJobs;
+            if (startup.ProjectDefinition) {
+                Kite::Project::SetActive(startup.ProjectDefinition);
+            }
+            Kite::RegisterCoreEngineSubsystems();
+            std::string subErr;
+            (void)Kite::EngineSubsystemRegistry::Get().InitAll(&subErr);
+            Kite::AudioEngineSpecification audioSpec{};
+            audioSpec.NoDevice = true;
+            audioSpec.HeadlessSafe = true;
+            (void)Kite::AudioEngine::Init(audioSpec);
+            Kite::RuntimeComposition composition;
+
+            Kite::NetworkSessionConfig netCfg{};
+            if (startup.ProjectDefinition) {
+                const auto& ns = startup.ProjectDefinition->GetConfig().NetworkSettings;
+                netCfg.Backend = ns.Backend;
+                netCfg.MaxPeers = ns.MaxPeers;
+                if (netPort == 0u) netPort = static_cast<uint16_t>(ns.BindPort);
+            }
+            if (!netBackendOverride.empty()) netCfg.Backend = netBackendOverride;
+            if (netPort == 0u) netPort = 7777u;
+
+            Kite::NetworkSession session;
+            std::string netErr;
+            const Kite::NetworkEndpoint bindEp{ "0.0.0.0", netPort, {} };
+            if (!session.StartServer(netCfg, bindEp, true, &netErr)) {
+                fprintf(stderr, "NET_HEADLESS_SERVER failed: %s\n", netErr.c_str());
+                Kite::AudioEngine::Shutdown();
+                Kite::EngineSubsystemRegistry::Get().ShutdownAll();
+                return 1;
+            }
+            const float tickDt = (fixedStepDt > 0.0f) ? fixedStepDt : (1.0f / 60.0f);
+            const uint32_t maxTicks = frameLimit > 0u ? frameLimit : 60u;
+            uint32_t ticks = 0u;
+            for (; ticks < maxTicks; ++ticks) {
+                session.Tick(tickDt);
+                composition.Drain();
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            const uint16_t boundPort = session.GetBoundPort() ? session.GetBoundPort() : netPort;
+            fprintf(stdout, "NET_HEADLESS_SERVER backend=%.*s port=%u ticks=%u peers=%zu audio_device=%d\n",
+                static_cast<int>(session.GetBackendName().size()),
+                session.GetBackendName().data(),
+                static_cast<unsigned>(boundPort),
+                static_cast<unsigned>(ticks),
+                session.GetConnectedPeerCount(),
+                Kite::ShouldInitializeAudioDevice(true) ? 1 : 0);
+            fflush(stdout);
+            session.Shutdown();
+            Kite::AudioEngine::Shutdown();
+            Kite::EngineSubsystemRegistry::Get().ShutdownAll();
+            return 0;
+        }
+        (void)netListen;
+        (void)netConnect;
 
         class PhysicsApplicationService final : public Kite::IApplicationService {
         public:
