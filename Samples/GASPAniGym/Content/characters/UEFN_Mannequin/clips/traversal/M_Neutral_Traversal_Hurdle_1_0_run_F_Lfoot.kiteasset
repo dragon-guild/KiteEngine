@@ -1,0 +1,22 @@
+# KiteFileIdentity: 1 649425035667622425
+AnimationClip {
+    id: "anim-127571807091019647"
+    name: "M_Neutral_Traversal_Hurdle_1_0_run_F_Lfoot"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Traversal_Hurdle_1_0_run_F_Lfoot.animbin"
+    duration: 2.70000005
+    frameRate: 30
+
+    MotionWarpWindow {
+        id: "mww-hurdle-run-front"
+        windowName: "TraversalFrontLedge"
+        warpTargetName: "TraversalFrontLedge"
+        startTime: 0.05
+        endTime: 1.05
+        warpTranslation: true
+        warpRotation: true
+        warpVertical: true
+    }
+}

@@ -1,0 +1,22 @@
+# KiteFileIdentity: 1 16689913863355000009
+AnimationClip {
+    id: "anim-12056577134656947263"
+    name: "M_Neutral_Traversal_Climb_Start_2_5_run_F_Lfoot"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Traversal_Climb_Start_2_5_run_F_Lfoot.animbin"
+    duration: 4
+    frameRate: 30
+
+    MotionWarpWindow {
+        id: "mww-climb-run-front"
+        windowName: "TraversalFrontLedge"
+        warpTargetName: "TraversalFrontLedge"
+        startTime: 0.05
+        endTime: 1.60
+        warpTranslation: true
+        warpRotation: true
+        warpVertical: true
+    }
+}

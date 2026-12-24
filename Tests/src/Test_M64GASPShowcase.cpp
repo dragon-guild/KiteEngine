@@ -12,7 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Kite/AnimationMontage.hpp>
 #include <Kite/AnimationResources.hpp>
+#include <Kite/ChooserTable.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/PoseHistory.hpp>
@@ -253,11 +255,87 @@ namespace {
         return g_Failures == 0;
     }
 
+    bool TestGASPTraversalChooserAndMontages() {
+        const std::filesystem::path contentRoot("Samples/GASPAniGym/Content");
+        FileSystem::SetAssetDirectory(contentRoot);
+
+        std::string diag;
+        auto rig = LoadAnimationSkeleton("characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset", "", &diag);
+        CHECK(rig != nullptr && rig->IsValid());
+        if (!rig) return false;
+
+        auto prog = LoadCompiledControllerProgram(
+            "characters/UEFN_Mannequin/GASP_Mannequin_Controller.kiteasset", rig, "", &diag);
+        CHECK(prog != nullptr);
+        if (!prog) return false;
+
+        auto chooser = LoadChooserTableResource("characters/UEFN_Mannequin/CHT_GASP_Traversal.kiteasset", "", &diag);
+        CHECK(chooser != nullptr);
+        if (!chooser) {
+            std::fprintf(stderr, "[FAIL] LoadChooserTableResource(CHT_GASP_Traversal): %s\n", diag.c_str());
+            return false;
+        }
+
+        struct TraversalCase {
+            const char* Label;
+            float Height;
+            float Depth;
+            float Speed;
+            bool BackDrop;
+            const char* ExpectedRef;
+        };
+        const TraversalCase kCases[] = {
+            { "Hurdle_Low_065m_Run",  0.65f, 0.35f, 4.5f, true,  "characters/UEFN_Mannequin/montages/MTG_Traversal_Hurdle_Run.kiteasset" },
+            { "Hurdle_Low_065m_Walk", 0.65f, 0.35f, 1.8f, true,  "characters/UEFN_Mannequin/montages/MTG_Traversal_Hurdle_Walk.kiteasset" },
+            { "Vault_Wall_105m_Run",  1.05f, 0.45f, 4.5f, true,  "characters/UEFN_Mannequin/montages/MTG_Traversal_Vault_Run.kiteasset" },
+            { "Vault_Wall_105m_Idle", 1.05f, 0.45f, 0.5f, true,  "characters/UEFN_Mannequin/montages/MTG_Traversal_Vault_Stand.kiteasset" },
+            { "Mantle_Ledge_120m",    1.20f, 2.50f, 4.5f, false, "characters/UEFN_Mannequin/montages/MTG_Traversal_Mantle_Run.kiteasset" },
+            { "Mantle_Ledge_180m",    1.80f, 3.00f, 0.5f, false, "characters/UEFN_Mannequin/montages/MTG_Traversal_Mantle_Stand.kiteasset" },
+            { "Climb_Ledge_240m_Run", 2.40f, 3.50f, 4.5f, false, "characters/UEFN_Mannequin/montages/MTG_Traversal_Climb_Run.kiteasset" },
+            { "Climb_Ledge_240m_St",  2.40f, 3.50f, 0.5f, false, "characters/UEFN_Mannequin/montages/MTG_Traversal_Climb_Stand.kiteasset" },
+        };
+
+        for (const auto& tc : kCases) {
+            ChooserEvalContext ctx;
+            ctx.SetFloat("ObstacleHeight", tc.Height);
+            ctx.SetFloat("ObstacleDepth", tc.Depth);
+            ctx.SetFloat("EntrySpeed", tc.Speed);
+            ctx.SetBool("HasBackDrop", tc.BackDrop);
+            ChooserEvalResult res{};
+            CHECK(chooser->Evaluate(ctx, res));
+            CHECK(res.Matched);
+            CHECK(res.ResultKind == ChooserResultKind::AnimationMontage);
+            CHECK(res.ResultAssetRef == tc.ExpectedRef);
+
+            auto mtg = LoadAnimationMontageResource(tc.ExpectedRef, rig, "", &diag);
+            CHECK(mtg != nullptr);
+            if (!mtg) {
+                std::fprintf(stderr, "[FAIL] %s montage load: %s\n", tc.Label, diag.c_str());
+                continue;
+            }
+            CHECK(mtg->Clip != nullptr);
+            if (mtg->Clip) {
+                CHECK(!mtg->Clip->GetMotionWarpWindows().empty());
+            }
+
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            auto playRes = inst.MontagePlay(mtg);
+            CHECK(playRes.PlaybackHandle != 0u);
+            inst.StepFixed(1.0f / 60.0f);
+            CHECK(inst.IsMontageActive(playRes.PlaybackHandle));
+        }
+
+        std::printf("[INFO] GASP Traversal: verified 8/8 Chooser cases, montages, MotionWarpWindows, and playback!\n");
+        return g_Failures == 0;
+    }
+
 } // namespace
 
 int main() {
     std::printf("=== KiteM64GASPShowcaseTests ===\n");
     TestGASP12sSmoothnessProbe();
+    TestGASPTraversalChooserAndMontages();
     if (g_Failures == 0) {
         std::printf("[PASS] All M64 GASP Showcase tests passed!\n");
         return 0;

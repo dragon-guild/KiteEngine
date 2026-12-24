@@ -1,0 +1,22 @@
+# KiteFileIdentity: 1 11207547098044738645
+AnimationClip {
+    id: "anim-7830562665118157317"
+    name: "M_Neutral_Traversal_Vault_1_0_run_F_Lfoot"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Traversal_Vault_1_0_run_F_Lfoot.animbin"
+    duration: 3.0333333
+    frameRate: 30
+
+    MotionWarpWindow {
+        id: "mww-vault-run-front"
+        windowName: "TraversalFrontLedge"
+        warpTargetName: "TraversalFrontLedge"
+        startTime: 0.05
+        endTime: 1.20
+        warpTranslation: true
+        warpRotation: true
+        warpVertical: true
+    }
+}

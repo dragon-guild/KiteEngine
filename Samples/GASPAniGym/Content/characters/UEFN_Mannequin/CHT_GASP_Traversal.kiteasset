@@ -1,0 +1,112 @@
+# KiteFileIdentity: 1 7200000000003000209
+ChooserTable {
+    version: 1
+    id: "cht-gasp-traversal"
+    name: "CHT_GASP_Traversal"
+
+    Column {
+        name: "ObstacleHeight"
+        kind: "FloatRange"
+    }
+    Column {
+        name: "ObstacleDepth"
+        kind: "FloatRange"
+    }
+    Column {
+        name: "EntrySpeed"
+        kind: "FloatRange"
+    }
+    Column {
+        name: "HasBackDrop"
+        kind: "Bool"
+    }
+
+    Row {
+        name: "Hurdle_Run"
+        priority: 40
+        resultKind: "AnimationMontage"
+        resultAssetRef: "characters/UEFN_Mannequin/montages/MTG_Traversal_Hurdle_Run.kiteasset"
+        resultTags: "traversal,hurdle"
+        Cell { op: "InRange" min: 0.40 max: 0.90 }
+        Cell { op: "InRange" min: 0.05 max: 0.90 }
+        Cell { op: "InRange" min: 2.80 max: 20.0 }
+        Cell { op: "Equal" boolValue: true }
+    }
+    Row {
+        name: "Hurdle_Walk"
+        priority: 39
+        resultKind: "AnimationMontage"
+        resultAssetRef: "characters/UEFN_Mannequin/montages/MTG_Traversal_Hurdle_Walk.kiteasset"
+        resultTags: "traversal,hurdle"
+        Cell { op: "InRange" min: 0.40 max: 0.90 }
+        Cell { op: "InRange" min: 0.05 max: 0.90 }
+        Cell { op: "InRange" min: 0.0 max: 2.80 }
+        Cell { op: "Equal" boolValue: true }
+    }
+    Row {
+        name: "Vault_Run"
+        priority: 30
+        resultKind: "AnimationMontage"
+        resultAssetRef: "characters/UEFN_Mannequin/montages/MTG_Traversal_Vault_Run.kiteasset"
+        resultTags: "traversal,vault"
+        Cell { op: "InRange" min: 0.85 max: 1.35 }
+        Cell { op: "InRange" min: 0.05 max: 0.95 }
+        Cell { op: "InRange" min: 2.20 max: 20.0 }
+        Cell { op: "Equal" boolValue: true }
+    }
+    Row {
+        name: "Vault_Stand"
+        priority: 29
+        resultKind: "AnimationMontage"
+        resultAssetRef: "characters/UEFN_Mannequin/montages/MTG_Traversal_Vault_Stand.kiteasset"
+        resultTags: "traversal,vault"
+        Cell { op: "InRange" min: 0.85 max: 1.35 }
+        Cell { op: "InRange" min: 0.05 max: 0.95 }
+        Cell { op: "InRange" min: 0.0 max: 2.20 }
+        Cell { op: "Equal" boolValue: true }
+    }
+    Row {
+        name: "Mantle_Run"
+        priority: 20
+        resultKind: "AnimationMontage"
+        resultAssetRef: "characters/UEFN_Mannequin/montages/MTG_Traversal_Mantle_Run.kiteasset"
+        resultTags: "traversal,mantle"
+        Cell { op: "InRange" min: 0.85 max: 1.95 }
+        Cell { op: "InRange" min: 0.95 max: 10.0 }
+        Cell { op: "InRange" min: 2.20 max: 20.0 }
+        Cell { op: "Equal" boolValue: false }
+    }
+    Row {
+        name: "Mantle_Stand"
+        priority: 19
+        resultKind: "AnimationMontage"
+        resultAssetRef: "characters/UEFN_Mannequin/montages/MTG_Traversal_Mantle_Stand.kiteasset"
+        resultTags: "traversal,mantle"
+        Cell { op: "InRange" min: 0.85 max: 1.95 }
+        Cell { op: "InRange" min: 0.95 max: 10.0 }
+        Cell { op: "InRange" min: 0.0 max: 2.20 }
+        Cell { op: "Equal" boolValue: false }
+    }
+    Row {
+        name: "Climb_Run"
+        priority: 10
+        resultKind: "AnimationMontage"
+        resultAssetRef: "characters/UEFN_Mannequin/montages/MTG_Traversal_Climb_Run.kiteasset"
+        resultTags: "traversal,climb"
+        Cell { op: "InRange" min: 1.95 max: 2.85 }
+        Cell { op: "Any" }
+        Cell { op: "InRange" min: 2.20 max: 20.0 }
+        Cell { op: "Any" }
+    }
+    Row {
+        name: "Climb_Stand"
+        priority: 9
+        resultKind: "AnimationMontage"
+        resultAssetRef: "characters/UEFN_Mannequin/montages/MTG_Traversal_Climb_Stand.kiteasset"
+        resultTags: "traversal,climb"
+        Cell { op: "InRange" min: 1.95 max: 2.85 }
+        Cell { op: "Any" }
+        Cell { op: "InRange" min: 0.0 max: 2.20 }
+        Cell { op: "Any" }
+    }
+}

@@ -1,0 +1,26 @@
+# KiteFileIdentity: 1 7200000000003000208
+AnimationMontage {
+    version: 1
+    id: "mtg-gasp-traversal-climb-run"
+    name: "TraversalClimbRun"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    compatibilitySignature: "0a0fa353d677ffcc"
+    clipRef: "characters/UEFN_Mannequin/clips/traversal/M_Neutral_Traversal_Climb_Start_2_5_run_F_Lfoot.kiteasset"
+    slotName: "FullBodyTraversal"
+    blendInSeconds: 0.08
+    blendOutSeconds: 0.18
+    blendMode: "Inertialize"
+    playRate: 1.0
+    priority: 20
+    rootMotionDominance: true
+
+    Section {
+        id: "mtg-gasp-climb-run-sec-0"
+        name: "Default"
+        startTime: 0.0
+        endTime: 4.0
+        loop: false
+        blendMode: "Inertialize"
+        blendInSeconds: 0.08
+    }
+}

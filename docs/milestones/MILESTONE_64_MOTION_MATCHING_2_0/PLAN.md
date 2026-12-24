@@ -1,6 +1,6 @@
 # Milestone 64 — Motion Matching 2.0, Chooser Tables, PoseHistory, BlendStack & Traversal Systems Plan
 
-- **Status:** In Progress (`13/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
+- **Status:** In Progress (`14/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
 - **Scope Split:**
   - **Waves 1–4 (`M64-A0.1`..`M64-D1.2`, `16` checkpoints):** Core UE5.4/5.5 GASP Motion Matching architecture, Chooser Tables, Editor Debugger, and `GASPAniGym` Locomotion + Traversal + Weapon Overlay showcase.
   - **Wave 5 (`M64-E0.1`..`M64-E1.2`, `4` checkpoints — *Schedulable Follow-Up / Phase 93.4*):** BlendSpaces inside `PoseSearchDatabase`, PCA + Product Quantization (`IVF-PQ`), Multi-Character Interaction Motion Matching, and M63 Networked Motion Matching Replication.
@@ -33,7 +33,7 @@
 ## Wave 4 — `GASPAniGym` AAA Showcase: Locomotion, Traversal & Weapon Overlay (`M64-D0.1`..`M64-D1.2`, Phase `93.3`)
 
 - [x] **M64-D0.1 (`C64-13`)** — Migrate `Samples/GASPAniGym` to `CHT_GASP_Locomotion` selecting split gait DBs (`PSDB_GASP_Idle`, `Walk`, `Run`, `Sprint`, `Crouch`) with shared Past+Future `PoseSearchSchema`, `PoseHistory`, `BlendStack`, and Root Motion Steering. Pass 12-second smoothness probe (`0` steady-state jumps, smooth 90°/180° turns/pivots).
-- [ ] **M64-D0.2 (`C64-14`)** — Implement **Traversal / Parkour** in `GASPAniGym`: 3D obstacle scanner (`Hurdle`, `Vault`, `Mantle`, `Climb` from `UE_GASP_Export`), `CHT_GASP_Traversal` selection by height/depth/speed, and M55 `MotionWarping` contact alignment.
+- [x] **M64-D0.2 (`C64-14`)** — Implement **Traversal / Parkour** in `GASPAniGym`: 3D obstacle scanner (`Hurdle`, `Vault`, `Mantle`, `Climb` from `UE_GASP_Export`), `CHT_GASP_Traversal` selection by height/depth/speed, and M55 `MotionWarping` contact alignment.
 - [ ] **M64-D1.1 (`C64-15`)** — Port **ALS-style Upper-Body Weapon Overlay** (Lyra Pistol/Rifle + VFX + Decals + M61 Audio) onto GASP via `BlendLayerOverride` + `EvaluateSlot` + `ApplyHandIK`, blending overlay weight cleanly to `0` during traversal.
 - [ ] **M64-D1.2 (`C64-16`)** — Verify core Waves 1–4 end-to-end: `KiteCooker lint` (`0 errors, 0 warnings` on `GASPAniGym`), `500`-actor Release crowd benchmark (`<= 2.5 ms/frame`), `python scripts/check_architecture.py` (`0` violations), and update `docs/guides/ANIMATION_GUIDE.md` with `PoseSearchSchema`, `PoseHistory`, `BlendStack`, `ChooserTable`, and Traversal authoring docs.
 

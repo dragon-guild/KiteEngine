@@ -19,6 +19,11 @@
 #include <Kite/ScriptField.hpp>
 
 #include <glm/glm.hpp>
+#include <memory>
+#include <string>
+#include <unordered_map>
+
+namespace Kite { class CompiledMontage; }
 
 class GASPControlScript : public Kite::ScriptableEntity {
 public:
@@ -45,6 +50,8 @@ public:
 private:
     void ResolvePoseBonesIfNeeded();
     void UpdatePoseFeatureHistory(float dt);
+    bool TryStartTraversal(const glm::vec3& curFaceDir, float horizSpeed);
+    void UpdateActiveTraversal(float dt);
     void BuildAndSubmitMotionMatchQuery(const glm::vec3& curHorizVel,
                                         const glm::vec3& desiredHorizVel,
                                         const glm::vec3& curFaceDir,
@@ -55,6 +62,13 @@ private:
     bool m_IsCrouching = false;
     bool m_FootIKUserEnabled = true;
     bool m_MotionMatchConfigured = false;
+    bool m_IsTraversing = false;
+    uint64_t m_TraversalMontageHandle = 0u;
+    float m_TraversalElapsed = 0.0f;
+    float m_TraversalDuration = 0.0f;
+    glm::vec3 m_TraversalStartPos{ 0.0f };
+    glm::vec3 m_TraversalEndPos{ 0.0f };
+    std::unordered_map<std::string, std::shared_ptr<const Kite::CompiledMontage>> m_TraversalMontageCache;
     glm::vec3 m_DesiredFaceDir{ 0.0f, 0.0f, -1.0f };
 
     // Cached bone indices for Motion Matching pose/velocity features

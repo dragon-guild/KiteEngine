@@ -15,8 +15,12 @@
 #include "GASPControlScript.hpp"
 
 #include <Kite/AnimationComponents.hpp>
+#include <Kite/AnimationResources.hpp>
 #include <Kite/CameraComponents.hpp>
+#include <Kite/ChooserTable.hpp>
 #include <Kite/Components.hpp>
+#include <Kite/PhysicsScene.hpp>
+#include <Kite/Scene.hpp>
 #include <Kite/Input.hpp>
 #include <Kite/KeyCodes.hpp>
 #include <Kite/Log.hpp>
@@ -74,6 +78,13 @@ void GASPControlScript::OnCreate() {
     m_IsCrouching = false;
     m_FootIKUserEnabled = true;
     m_MotionMatchConfigured = false;
+    m_IsTraversing = false;
+    m_TraversalMontageHandle = 0u;
+    m_TraversalElapsed = 0.0f;
+    m_TraversalDuration = 0.0f;
+    m_TraversalStartPos = glm::vec3(0.0f);
+    m_TraversalEndPos = glm::vec3(0.0f);
+    m_TraversalMontageCache.clear();
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
     m_PoseBonesResolved = false;
     m_PelvisBoneIdx = -1;
@@ -276,6 +287,149 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
     SetMotionMatchQuery(query);
 }
 
+bool GASPControlScript::TryStartTraversal(const glm::vec3& curFaceDir, float horizSpeed) {
+    if (m_IsTraversing || !HasComponent<Kite::TransformComponent>() || !HasComponent<Kite::AnimatorComponent>()) {
+        return false;
+    }
+    const auto& tc = GetComponent<Kite::TransformComponent>();
+    const auto& anim = GetComponent<Kite::AnimatorComponent>();
+    if (!anim.AnimatorInstance || !anim.AnimatorInstance->GetSkeleton()) {
+        return false;
+    }
+    const glm::vec3 fwd = glm::normalize(glm::vec3(curFaceDir.x, 0.0f, curFaceDir.z));
+    if (!std::isfinite(fwd.x) || !std::isfinite(fwd.z)) {
+        return false;
+    }
+
+    auto* sceneData = GetEntity().GetSceneData();
+    Kite::PhysicsScene* physScene = (sceneData && sceneData->GetRuntimeScene())
+        ? sceneData->GetRuntimeScene()->GetPhysicsScene()
+        : nullptr;
+    if (!physScene) {
+        return false;
+    }
+
+    Kite::BodyID selfBodyID{};
+    if (HasComponent<Kite::CharacterControllerComponent>()) {
+        const auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+        if (ccc.RuntimeController) {
+            selfBodyID = ccc.RuntimeController->GetInnerBodyID();
+        }
+    }
+
+    Kite::PhysicsQueryFilter filter{};
+    filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
+
+    Kite::RayCastHit frontHit{};
+    bool foundWall = false;
+    for (float h : { 0.55f, 0.95f, 1.35f, 1.85f }) {
+        const glm::vec3 rayOrigin = tc.Translation + glm::vec3(0.0f, h, 0.0f);
+        if (physScene->CastRay(rayOrigin, fwd, 1.45f, frontHit, filter) &&
+            frontHit.HitBodyID != selfBodyID && frontHit.Normal.y < 0.5f) {
+            foundWall = true;
+            break;
+        }
+    }
+    if (!foundWall) {
+        return false;
+    }
+
+    const glm::vec3 wallInDir = glm::normalize(glm::vec3(-frontHit.Normal.x, 0.0f, -frontHit.Normal.z));
+    const glm::vec3 topProbeOrigin = frontHit.Position + wallInDir * 0.15f + glm::vec3(0.0f, 3.0f, 0.0f);
+    Kite::RayCastHit topHit{};
+    if (!physScene->CastRay(topProbeOrigin, glm::vec3(0.0f, -1.0f, 0.0f), 4.0f, topHit, filter)) {
+        return false;
+    }
+    const float obstacleHeight = topHit.Position.y - tc.Translation.y;
+    if (obstacleHeight < 0.40f || obstacleHeight > 2.85f) {
+        return false;
+    }
+
+    // Measure obstacle depth & detect back-side drop for Hurdle/Vault vs Mantle.
+    bool hasBackDrop = false;
+    float obstacleDepth = 1.6f;
+    glm::vec3 landingPos = topHit.Position + wallInDir * 0.45f;
+    for (float d = 0.45f; d <= 1.35f; d += 0.30f) {
+        Kite::RayCastHit farHit{};
+        const glm::vec3 farOrigin = frontHit.Position + wallInDir * d + glm::vec3(0.0f, obstacleHeight + 1.0f, 0.0f);
+        if (!physScene->CastRay(farOrigin, glm::vec3(0.0f, -1.0f, 0.0f), obstacleHeight + 2.5f, farHit, filter) ||
+            (topHit.Position.y - farHit.Position.y) > 0.45f) {
+            hasBackDrop = true;
+            obstacleDepth = d;
+            landingPos = farOrigin;
+            landingPos.y = tc.Translation.y;
+            break;
+        }
+    }
+
+    Kite::ChooserEvalContext ctx;
+    ctx.SetFloat("ObstacleHeight", obstacleHeight);
+    ctx.SetFloat("ObstacleDepth", obstacleDepth);
+    ctx.SetFloat("EntrySpeed", horizSpeed);
+    ctx.SetBool("HasBackDrop", hasBackDrop);
+
+    Kite::ChooserEvalResult cRes{};
+    std::string resolvedMontage;
+    if (!EvaluateChooser("characters/UEFN_Mannequin/CHT_GASP_Traversal.kiteasset", ctx, cRes, &resolvedMontage) ||
+        !cRes.Matched || resolvedMontage.empty()) {
+        return false;
+    }
+
+    auto& mtg = m_TraversalMontageCache[resolvedMontage];
+    if (!mtg) {
+        std::string diag;
+        mtg = Kite::LoadAnimationMontageResource(resolvedMontage, anim.AnimatorInstance->GetSkeleton(), "", &diag);
+        if (!mtg) {
+            KITE_WARN("GASP Traversal: failed loading montage '{}': {}", resolvedMontage, diag);
+            return false;
+        }
+    }
+
+    if (HasComponent<Kite::MotionWarpTargetComponent>()) {
+        auto& mwt = GetComponent<Kite::MotionWarpTargetComponent>();
+        const glm::quat targetRot = glm::angleAxis(std::atan2(wallInDir.x, wallInDir.z), glm::vec3(0.0f, 1.0f, 0.0f));
+        mwt.SetTarget("TraversalFrontLedge", glm::dvec3(topHit.Position), targetRot, true, true);
+        if (hasBackDrop) {
+            mwt.SetTarget("TraversalLanding", glm::dvec3(landingPos), targetRot, true, true);
+        }
+    }
+
+    m_TraversalMontageHandle = MontagePlay(mtg);
+    if (m_TraversalMontageHandle == 0u) {
+        return false;
+    }
+    m_IsTraversing = true;
+    m_IsCrouching = false;
+    m_TraversalElapsed = 0.0f;
+    m_TraversalDuration = std::clamp(mtg->Clip ? mtg->Clip->GetDuration() * 0.55f : 0.9f, 0.55f, 1.6f);
+    m_TraversalStartPos = tc.Translation;
+    m_TraversalEndPos = hasBackDrop ? landingPos : glm::vec3(topHit.Position.x + wallInDir.x * 0.55f,
+                                                             topHit.Position.y + 0.02f,
+                                                             topHit.Position.z + wallInDir.z * 0.55f);
+    KITE_INFO("GASP Traversal START: {} (h={:.2f}m depth={:.2f}m backdrop={} speed={:.2f})",
+              resolvedMontage, obstacleHeight, obstacleDepth, hasBackDrop, horizSpeed);
+    return true;
+}
+
+void GASPControlScript::UpdateActiveTraversal(float dt) {
+    if (!m_IsTraversing) return;
+    m_TraversalElapsed += dt;
+    const float u = std::clamp(m_TraversalElapsed / std::max(0.1f, m_TraversalDuration), 0.0f, 1.0f);
+    const float smoothU = u * u * (3.0f - 2.0f * u);
+    auto& tc = GetComponent<Kite::TransformComponent>();
+    tc.Translation = glm::mix(m_TraversalStartPos, m_TraversalEndPos, smoothU);
+    if (u < 1.0f) {
+        tc.Translation.y += std::sin(u * 3.14159265f) * 0.35f;
+    }
+    if (HasComponent<Kite::CharacterControllerComponent>()) {
+        GetComponent<Kite::CharacterControllerComponent>().Velocity = glm::vec3(0.0f);
+    }
+    if (u >= 1.0f || !IsMontageActive(m_TraversalMontageHandle)) {
+        m_IsTraversing = false;
+        m_TraversalMontageHandle = 0u;
+    }
+}
+
 void GASPControlScript::OnLateUpdate(Kite::Timestep ts) {
     (void)ts;
 }
@@ -357,7 +511,15 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     }
 
     if (HasComponent<Kite::FootIKComponent>()) {
-        GetComponent<Kite::FootIKComponent>().Enabled = m_FootIKUserEnabled && ccc.IsGrounded;
+        GetComponent<Kite::FootIKComponent>().Enabled = m_FootIKUserEnabled && ccc.IsGrounded && !m_IsTraversing;
+    }
+
+    if (m_IsTraversing) {
+        UpdateActiveTraversal(dt);
+        if (HasComponent<Kite::AnimatorComponent>()) {
+            GetComponent<Kite::AnimatorComponent>().SetBool("IsTraversing", m_IsTraversing);
+        }
+        return;
     }
 
     // Camera orbit via locked cursor, right mouse drag, or Q/E
@@ -397,10 +559,6 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     glm::vec2 moveAxis(rightInput, -forwardInput);
     if (glm::length(moveAxis) > 1.0f) {
         moveAxis = glm::normalize(moveAxis);
-    }
-    if (jumpPressed) {
-        pawn.JumpRequested = true;
-        m_IsCrouching = false;
     }
 
     const float targetSpeed = m_IsCrouching
@@ -446,6 +604,13 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         ? glm::normalize(glm::vec3(actualFwdRaw.x, 0.0f, actualFwdRaw.z))
         : m_DesiredFaceDir;
 
+    if (jumpPressed) {
+        if (!ccc.IsGrounded || !TryStartTraversal(curFaceDir, horizSpeed)) {
+            pawn.JumpRequested = true;
+            m_IsCrouching = false;
+        }
+    }
+
     BuildAndSubmitMotionMatchQuery(curHorizVel, desiredHorizVel, curFaceDir, m_DesiredFaceDir,
                                     ccc.Settings.GroundAcceleration, ccc.Settings.GroundDeceleration);
 
@@ -459,6 +624,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetFloat("VerticalVelocity", ccc.Velocity.y);
         anim.SetFloat("Speed", horizSpeed);
         anim.SetInt("Gait", gait);
+        anim.SetBool("IsTraversing", m_IsTraversing);
     }
 }
 

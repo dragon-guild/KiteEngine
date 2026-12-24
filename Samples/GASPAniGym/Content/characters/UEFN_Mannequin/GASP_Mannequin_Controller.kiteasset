@@ -350,32 +350,41 @@ AnimatorController {
     }
 
     PoseGraphNode {
+        id: "pg-gasp-traversal-slot"
+        name: "FullBodyTraversal"
+        nodeType: "EvaluateSlot"
+        targetRef: "FullBodyTraversal"
+        parameterName: "FullBody"
+        graphPosition: [520, 180]
+    }
+
+    PoseGraphNode {
         id: "pg-gasp-history"
         name: "PoseHistory"
         nodeType: "RecordPoseHistory"
         blendTimeSeconds: 1.5
-        graphPosition: [520, 180]
+        graphPosition: [740, 180]
     }
 
     PoseGraphNode {
         id: "pg-gasp-warp"
         name: "LocomotionWarping"
         nodeType: "ApplyLocomotionWarping"
-        graphPosition: [740, 180]
+        graphPosition: [960, 180]
     }
 
     PoseGraphNode {
         id: "pg-gasp-footik"
         name: "FootIK"
         nodeType: "ApplyFootIK"
-        graphPosition: [960, 180]
+        graphPosition: [1180, 180]
     }
 
     PoseGraphNode {
         id: "pg-gasp-out"
         name: "OutputPose"
         nodeType: "OutputPose"
-        graphPosition: [1180, 180]
+        graphPosition: [1400, 180]
     }
 
     PoseGraphLink {
@@ -388,6 +397,13 @@ AnimatorController {
     PoseGraphLink {
         id: "lk-gasp-2"
         fromNodeId: "pg-gasp-chooser"
+        toNodeId: "pg-gasp-traversal-slot"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-2b"
+        fromNodeId: "pg-gasp-traversal-slot"
         toNodeId: "pg-gasp-history"
         inputPin: "Input"
     }
