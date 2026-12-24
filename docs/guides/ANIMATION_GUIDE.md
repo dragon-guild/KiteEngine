@@ -457,7 +457,22 @@ mw.ClearTarget("LedgeFront");
 ```
 
 ### Motion Matching (`PoseSearchQuery`)
-> **Current API Boundary:** `PoseSearchQuery` (3 trajectory horizons `0.3s, 0.6s, 1.0s` XZ position + facing, left/right foot pos/vel, pelvis vel) and `SetMotionMatchQuery(const PoseSearchQuery&)` currently live on `Kite::AnimatorInstanceState` ([`CompiledControllerProgram.hpp`](../../Engine/Animation/include/Kite/CompiledControllerProgram.hpp#L583)). They are **not** yet wrapped as `KITE_API` methods on `Animator` or `ScriptableEntity` — add thin forwarding helpers when wiring your first playable GASP gym.
+```cpp
+Kite::PoseSearchQuery query{};
+// 3 trajectory horizons: 0.3s, 0.6s, 1.0s (character-local XZ, right = (fwd.y, -fwd.x))
+query.TrajectoryPosXZ[i]    = localPosXZ;
+query.TrajectoryFacingXZ[i] = localFacingXZ;
+query.LeftFootPos  = lfLocalPos;  query.RightFootPos = rfLocalPos;
+query.LeftFootVel  = lfLocalVel;  query.RightFootVel = rfLocalVel;
+query.PelvisVel    = pelvisLocalVel;
+query.UsePoseFeatures = true;
+
+SetMotionMatchQuery(query);
+const Kite::PoseSearchResult res = GetLastMotionMatchResult();
+const int32_t activeClipIdx = GetMotionMatchActiveClipIndex();
+const float activeClipTime  = GetMotionMatchActiveTime();
+```
+*(Exposed as non-virtual ABI-v5 safe helpers on `ScriptableEntity`, forwarding through `Animator` and `AnimationStateMachine` to `AnimatorInstanceState::SetMotionMatchQuery`.)*
 
 ### Post-IK Bone Reads & Atomic Turn-in-Place Snap (`OnLateUpdate`)
 ```cpp

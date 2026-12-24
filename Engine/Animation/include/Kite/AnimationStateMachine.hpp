@@ -172,6 +172,10 @@ namespace Kite {
         KITE_API bool UnlinkLayerProgram(const std::string& slotName, float blendSeconds = 0.15f);
         KITE_API bool IsLayerLinked(const std::string& slotName) const noexcept;
         KITE_API std::string GetLinkedLayerCurrentStateName(const std::string& slotName) const;
+        KITE_API void SetMotionMatchQuery(const PoseSearchQuery& query);
+        KITE_API PoseSearchResult GetLastMotionMatchResult() const noexcept;
+        KITE_API int32_t GetMotionMatchActiveClipIndex() const noexcept;
+        KITE_API float GetMotionMatchActiveTime() const noexcept;
         KITE_API bool SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const;
         KITE_API const std::vector<AnimationEventOccurrence>& GetCommittedEvents() const;
         KITE_API void ClearCommittedEvents();

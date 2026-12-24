@@ -61,8 +61,20 @@ namespace {
         return -1;
     }
 
-    glm::vec2 ForwardXZFromMatrix(const glm::mat4& m) {
-        const glm::vec3 fwd = glm::vec3(m[2]); // +Z axis in Kite convention
+    glm::mat3 OrthonormalizeUpper3x3(const glm::mat4& m) {
+        glm::vec3 c0(m[0]), c1(m[1]), c2(m[2]);
+        const float l0 = glm::length(c0), l1 = glm::length(c1), l2 = glm::length(c2);
+        c0 = (l0 > 1e-6f) ? (c0 / l0) : glm::vec3(1.0f, 0.0f, 0.0f);
+        c1 = (l1 > 1e-6f) ? (c1 / l1) : glm::vec3(0.0f, 1.0f, 0.0f);
+        c2 = (l2 > 1e-6f) ? (c2 / l2) : glm::vec3(0.0f, 0.0f, 1.0f);
+        return glm::mat3(c0, c1, c2);
+    }
+
+    glm::vec2 ForwardXZRelativeToBind(const glm::mat4& curMat, const glm::mat4& bindMat) {
+        const glm::mat3 rCur = OrthonormalizeUpper3x3(curMat);
+        const glm::mat3 rBind = OrthonormalizeUpper3x3(bindMat);
+        const glm::mat3 rDelta = rCur * glm::transpose(rBind);
+        const glm::vec3 fwd = rDelta * glm::vec3(0.0f, 0.0f, 1.0f); // +Z axis in character space
         glm::vec2 h(fwd.x, fwd.z);
         const float lenSq = glm::dot(h, h);
         if (lenSq < 1e-8f) return glm::vec2(0.0f, 1.0f);
@@ -323,6 +335,10 @@ namespace {
                 bindPose[i] = BoneTransform::FromMatrix(rig.GetBones()[i].LocalTransform);
             }
         }
+        AnimationPose bindPoseObj(boneCount);
+        bindPoseObj.Transforms = bindPose;
+        std::vector<glm::mat4> bindGlobals(boneCount, glm::mat4(1.0f));
+        bindPoseObj.ComputeGlobalMatricesWithOrder(rig, evalOrder, bindGlobals);
 
         const int pelvisIdx = std::max(0, ResolveBoneByPreferredName(rig, def.PelvisBoneName, { "Hips", "Pelvis", "hips", "pelvis", "Root" }));
         const int leftFootIdx = ResolveBoneByPreferredName(rig, def.LeftFootBoneName, { "LeftFoot", "Foot_L", "L_Foot", "foot_l" });
@@ -365,8 +381,11 @@ namespace {
                 const int found = rig.FindBoneIndex(rm.LocomotionBone);
                 if (found >= 0) locoIdx = found;
             } else if (rm.Mode == RootMotionMode::None) {
-                // Fall back to pelvis only if root bone has no horizontal motion
-                locoIdx = rootIdx;
+                if (rootIdx >= 0 && static_cast<size_t>(rootIdx) < boneCount &&
+                    rig.GetBones()[static_cast<size_t>(rootIdx)].Name == "FBX_Node_0") {
+                    const int fbxRoot = rig.FindBoneIndex("root");
+                    if (fbxRoot >= 0) locoIdx = fbxRoot;
+                }
             }
 
             const float duration = std::max(0.0f, clip->GetDuration());
@@ -385,16 +404,17 @@ namespace {
                                             glm::vec3(globZero[static_cast<size_t>(locoIdx)][3]);
 
             auto evalWorldTrajectoryAt = [&](float targetT, glm::vec3& outPos, glm::vec2& outFwdXZ) {
+                const glm::mat4& locoBindMat = bindGlobals[static_cast<size_t>(locoIdx)];
                 if (duration <= 1e-4f) {
                     outPos = glm::vec3(globZero[static_cast<size_t>(locoIdx)][3]);
-                    outFwdXZ = ForwardXZFromMatrix(globZero[static_cast<size_t>(locoIdx)]);
+                    outFwdXZ = ForwardXZRelativeToBind(globZero[static_cast<size_t>(locoIdx)], locoBindMat);
                     return;
                 }
                 const float wraps = std::floor(targetT / duration);
                 const float modT = targetT - wraps * duration;
                 sampleGlobalsAt(modT, poseFut, globFut, true);
                 outPos = glm::vec3(globFut[static_cast<size_t>(locoIdx)][3]) + clipRootDelta * wraps;
-                outFwdXZ = ForwardXZFromMatrix(globFut[static_cast<size_t>(locoIdx)]);
+                outFwdXZ = ForwardXZRelativeToBind(globFut[static_cast<size_t>(locoIdx)], locoBindMat);
             };
 
             for (uint32_t s = 0; s < sampleCount; ++s) {
@@ -410,7 +430,7 @@ namespace {
 
                 const glm::mat4& locoMat = globA[static_cast<size_t>(locoIdx)];
                 const glm::vec3 basePos = glm::vec3(locoMat[3]);
-                const glm::vec2 baseFwd = ForwardXZFromMatrix(locoMat);
+                const glm::vec2 baseFwd = ForwardXZRelativeToBind(locoMat, bindGlobals[static_cast<size_t>(locoIdx)]);
 
                 RawSample sample;
                 sample.Entry.ClipIndex = static_cast<uint32_t>(cIdx);

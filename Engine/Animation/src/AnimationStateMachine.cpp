@@ -477,6 +477,24 @@ namespace Kite {
         return m_Program ? m_InstanceState.GetLinkedLayerCurrentStateName(slotName) : std::string{};
     }
 
+    void AnimationStateMachine::SetMotionMatchQuery(const PoseSearchQuery& query) {
+        if (m_Program) {
+            m_InstanceState.SetMotionMatchQuery(query);
+        }
+    }
+
+    PoseSearchResult AnimationStateMachine::GetLastMotionMatchResult() const noexcept {
+        return m_Program ? m_InstanceState.GetLastMotionMatchResult() : PoseSearchResult{};
+    }
+
+    int32_t AnimationStateMachine::GetMotionMatchActiveClipIndex() const noexcept {
+        return m_Program ? m_InstanceState.GetMotionMatchActiveClipIndex() : -1;
+    }
+
+    float AnimationStateMachine::GetMotionMatchActiveTime() const noexcept {
+        return m_Program ? m_InstanceState.GetMotionMatchActiveTime() : 0.0f;
+    }
+
     bool AnimationStateMachine::SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const {
         if (m_Program) return m_InstanceState.SampleStateAtTime(stateName, timeSeconds, outPose);
         const auto* state = FindState(stateName);

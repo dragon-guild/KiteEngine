@@ -107,6 +107,9 @@ namespace Kite {
         std::vector<size_t> SortedEventIndices;
         int LocomotionBoneIndex = -1;
         BoneTransform LocomotionBindTransform;
+        glm::mat4 LocomotionParentBindGlobal{ 1.0f };
+        glm::mat4 LocomotionParentBindGlobalInv{ 1.0f };
+        glm::quat LocomotionParentBindRot{ 1.0f, 0.0f, 0.0f, 0.0f };
     };
 
     struct CompiledParameter {

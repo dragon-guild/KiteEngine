@@ -89,6 +89,9 @@ namespace Kite {
         std::vector<int> BoneToChannel;
         int LocomotionBoneIndex = -1;
         BoneTransform LocomotionBindTransform;
+        glm::mat4 LocomotionParentBindGlobal{ 1.0f };
+        glm::mat4 LocomotionParentBindGlobalInv{ 1.0f };
+        glm::quat LocomotionParentBindRot{ 1.0f, 0.0f, 0.0f, 0.0f };
         float Duration = 0.0f;
         float BlendInSeconds = 0.12f;
         float BlendOutSeconds = 0.15f;

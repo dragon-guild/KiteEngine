@@ -121,6 +121,24 @@ namespace Kite {
         return m_StateMachine ? m_StateMachine->GetLinkedLayerCurrentStateName(slotName) : std::string{};
     }
 
+    void Animator::SetMotionMatchQuery(const PoseSearchQuery& query) {
+        if (m_StateMachine) {
+            m_StateMachine->SetMotionMatchQuery(query);
+        }
+    }
+
+    PoseSearchResult Animator::GetLastMotionMatchResult() const noexcept {
+        return m_StateMachine ? m_StateMachine->GetLastMotionMatchResult() : PoseSearchResult{};
+    }
+
+    int32_t Animator::GetMotionMatchActiveClipIndex() const noexcept {
+        return m_StateMachine ? m_StateMachine->GetMotionMatchActiveClipIndex() : -1;
+    }
+
+    float Animator::GetMotionMatchActiveTime() const noexcept {
+        return m_StateMachine ? m_StateMachine->GetMotionMatchActiveTime() : 0.0f;
+    }
+
     bool Animator::SampleStateAtTime(const std::string& stateName, float timeSeconds, AnimationPose& outPose) const {
         return m_StateMachine ? m_StateMachine->SampleStateAtTime(stateName, timeSeconds, outPose) : false;
     }

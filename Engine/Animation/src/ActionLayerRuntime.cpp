@@ -1439,10 +1439,16 @@ namespace Kite {
         if (t1 <= t0 + 1e-6) return;
         const BoneTransform b0 = montage.Clip->EvaluateChannelTransform(static_cast<size_t>(chIdx), static_cast<float>(t0), montage.LocomotionBindTransform);
         const BoneTransform b1 = montage.Clip->EvaluateChannelTransform(static_cast<size_t>(chIdx), static_cast<float>(t1), montage.LocomotionBindTransform);
-        if (rm.ExtractTranslationX) m_RootMotionDelta.LocalTranslation.x += (b1.Translation.x - b0.Translation.x) * weight;
-        if (rm.ExtractTranslationZ) m_RootMotionDelta.LocalTranslation.z += (b1.Translation.z - b0.Translation.z) * weight;
+        if (rm.ExtractTranslationX || rm.ExtractTranslationZ) {
+            const glm::vec3 c0 = glm::vec3(montage.LocomotionParentBindGlobal * glm::vec4(b0.Translation, 1.0f));
+            const glm::vec3 c1 = glm::vec3(montage.LocomotionParentBindGlobal * glm::vec4(b1.Translation, 1.0f));
+            if (rm.ExtractTranslationX) m_RootMotionDelta.LocalTranslation.x += (c1.x - c0.x) * weight;
+            if (rm.ExtractTranslationZ) m_RootMotionDelta.LocalTranslation.z += (c1.z - c0.z) * weight;
+        }
         if (rm.ExtractYaw) {
-            m_RootMotionDelta.YawRadians += WrapAnglePi(ExtractYawY(b1.Rotation) - ExtractYawY(b0.Rotation)) * weight;
+            const float y0 = ExtractYawY(montage.LocomotionParentBindRot * b0.Rotation);
+            const float y1 = ExtractYawY(montage.LocomotionParentBindRot * b1.Rotation);
+            m_RootMotionDelta.YawRadians += WrapAnglePi(y1 - y0) * weight;
         }
         m_RootMotionDelta.HasMotion = true;
     }

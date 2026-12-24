@@ -1056,6 +1056,32 @@ namespace Kite {
         return ac.AnimatorInstance ? ac.AnimatorInstance->IsLayerLinked(slotName) : false;
     }
 
+    bool ScriptableEntity::SetMotionMatchQuery(const PoseSearchQuery& query) {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        if (!ac.AnimatorInstance) return false;
+        ac.AnimatorInstance->SetMotionMatchQuery(query);
+        return true;
+    }
+
+    PoseSearchResult ScriptableEntity::GetLastMotionMatchResult() const {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return {};
+        const auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        return ac.AnimatorInstance ? ac.AnimatorInstance->GetLastMotionMatchResult() : PoseSearchResult{};
+    }
+
+    int32_t ScriptableEntity::GetMotionMatchActiveClipIndex() const {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return -1;
+        const auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        return ac.AnimatorInstance ? ac.AnimatorInstance->GetMotionMatchActiveClipIndex() : -1;
+    }
+
+    float ScriptableEntity::GetMotionMatchActiveTime() const {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return 0.0f;
+        const auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        return ac.AnimatorInstance ? ac.AnimatorInstance->GetMotionMatchActiveTime() : 0.0f;
+    }
+
     bool ScriptableEntity::SetRigControlTransform(const std::string& controlName,
                                                   const glm::vec3& position,
                                                   const glm::quat& rotation,

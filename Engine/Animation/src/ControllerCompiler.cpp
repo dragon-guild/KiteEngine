@@ -984,6 +984,30 @@ namespace {
             }
             if (entry.LocomotionBoneIndex >= 0 && static_cast<size_t>(entry.LocomotionBoneIndex) < boneCount) {
                 entry.LocomotionBindTransform = prog->BindPoseTransforms[static_cast<size_t>(entry.LocomotionBoneIndex)];
+                if (entry.LocomotionBoneIndex > 0) {
+                    std::vector<int> chain;
+                    int cur = rig->GetBones()[static_cast<size_t>(entry.LocomotionBoneIndex)].ParentID;
+                    while (cur >= 0 && static_cast<size_t>(cur) < boneCount && chain.size() < boneCount) {
+                        chain.push_back(cur);
+                        cur = rig->GetBones()[static_cast<size_t>(cur)].ParentID;
+                    }
+                    glm::mat4 parentGlobal(1.0f);
+                    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+                        const auto& bt = prog->BindPoseTransforms[static_cast<size_t>(*it)];
+                        parentGlobal = parentGlobal * bt.ToMatrix();
+                    }
+                    entry.LocomotionParentBindGlobal = parentGlobal;
+                    const float det = glm::determinant(glm::mat3(parentGlobal));
+                    entry.LocomotionParentBindGlobalInv = (std::abs(det) > 1e-12f)
+                        ? glm::inverse(parentGlobal)
+                        : glm::mat4(1.0f);
+                    glm::vec3 c0(parentGlobal[0]), c1(parentGlobal[1]), c2(parentGlobal[2]);
+                    const float l0 = glm::length(c0), l1 = glm::length(c1), l2 = glm::length(c2);
+                    if (l0 > 1e-6f) c0 /= l0;
+                    if (l1 > 1e-6f) c1 /= l1;
+                    if (l2 > 1e-6f) c2 /= l2;
+                    entry.LocomotionParentBindRot = glm::normalize(glm::quat_cast(glm::mat3(c0, c1, c2)));
+                }
             }
 
             outIdx = static_cast<int32_t>(prog->Clips.size());

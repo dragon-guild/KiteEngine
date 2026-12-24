@@ -16,6 +16,7 @@
 #include <Kite/Entity.hpp>
 #include <Kite/Export.hpp>
 #include <Kite/Navigation/NavTypes.hpp>
+#include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/PhysicsHandles.hpp>
 #include <Kite/SceneEventBus.hpp>
 #include <Kite/ScenePhase.hpp>
@@ -274,6 +275,10 @@ namespace Kite {
                                     std::string* outDiagnostic = nullptr);
         KITE_API bool UnlinkAnimLayer(const std::string& slotName, float blendSeconds = 0.15f);
         KITE_API bool IsAnimLayerLinked(const std::string& slotName) const;
+        KITE_API bool SetMotionMatchQuery(const PoseSearchQuery& query);
+        KITE_API PoseSearchResult GetLastMotionMatchResult() const;
+        KITE_API int32_t GetMotionMatchActiveClipIndex() const;
+        KITE_API float GetMotionMatchActiveTime() const;
         KITE_API bool SetRigControlTransform(const std::string& controlName,
                                              const glm::vec3& position,
                                              const glm::quat& rotation,
