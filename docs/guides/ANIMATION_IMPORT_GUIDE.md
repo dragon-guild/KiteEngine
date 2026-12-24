@@ -73,3 +73,76 @@ python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\Ki
 1. Right-click in **Content Browser** -> **Import External Asset -> Character / Animation (.fbx / .glb / .gltf)...**, or drag-drop `.fbx`/`.gltf`/`.glb` onto KiteEditor.
 2. Choose **Skinned Character (.kiteasset + .skelgeom)** or **Meshless Motion (.kiteasset Clips)** (optionally attach to an existing Skeleton via dropdown or drag-drop).
 3. Both Editor modal and CLI route through `Kite::SkeletalMeshImporter`.
+
+---
+
+## 5. AnimationClip `.animbin` Sidecar Format & Headless/AI Editing
+
+To keep projects lightweight and readable (25x–35x smaller than inline ASCII keyframes, and matching `SkeletalMesh`'s `.kiteasset` + `.skelgeom` pattern), `AnimationClip` splits storage into two files:
+
+| File | Format | Contents | How to Edit |
+| :--- | :--- | :--- | :--- |
+| `<Clip>.kiteasset` | Lean text (~2–5 KB, ~50–150 lines) | `id`, `name`, `skeletonRef`, `signature`, `channelDataRef`, `duration`, `frameRate`, `Event` (notifies), `SyncMarker`, `MotionWarpWindow`, `RootMotion`, `FloatCurve`, `RetargetProvenance` | **Edit directly as text** (no CLI or Editor required) |
+| `<Clip>.animbin` | Lossless binary (`KABN` v1, float32 + optional LZ4) | Bone `Channel` keyframes (`PosKey`, `RotKey`, `ScaleKey`, plus `CubicSpline` tangents when present) | Use `KiteCooker anim-inspect` / `anim-unpack` / `anim-pack`, `Animation Studio`, or FBX re-import |
+
+### Key Guarantees
+- **Bit-exact lossless round-trip:** `.animbin` stores full IEEE-754 `float32` timestamps, values, quaternions, and tangents (with lossless LZ4 compression). Repeated `unpack -> edit -> pack` cycles never accumulate quantization drift. Runtime lossy quantized clips remain isolated in `Intermediate/AnimCache/*.ktdc`.
+- **Backward compatible:** Legacy `.kiteasset` clips with inline `Channel { ... }` blocks continue to load unchanged. If a clip has both `channelDataRef` and inline `Channel { ... }` blocks, inline blocks override matching bone names during load.
+- **Metadata preservation on re-import:** Re-importing an FBX over an existing clip updates `.animbin` and preserves `id`, `Event`, `SyncMarker`, `MotionWarpWindow`, `RootMotion`, and `FloatCurve` from `.kiteasset`.
+- **Automatic cache invalidation:** Both RAM `AnimationResourceCache` and disk `Intermediate/AnimCache/*.ktdc` (plus `ProjectCooker` `DerivedCacheStore`) hash both `.kiteasset` and `.animbin`, so edits take effect immediately.
+- **Cooked packaging:** `ProjectCooker` skips raw `.animbin` files when packing `Data.kitepak` because cooked runtime clips are self-contained `KTDC ANIM` payloads.
+
+### AI & Headless Editing Recipes (`KiteCooker anim-*`)
+
+> **Tip:** `--project` is optional — `KiteCooker` automatically walks upward to find the nearest `*.kiteproj` or `Content/` directory. Always wrap commands with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`.
+
+#### 1. Inspect clip metadata & specific bone keyframes (`anim-inspect`)
+```powershell
+# Summary + bone list (text)
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-inspect `
+  Samples\LyraAniGym\Content\characters\Lyra_Manny\clips\MM_Unarmed_Walk_Fwd_Stop.kiteasset
+
+# Sample specific bones with JSON output (ideal for AI scripts)
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-inspect `
+  Samples\LyraAniGym\Content\characters\Lyra_Manny\clips\MM_Unarmed_Walk_Fwd_Stop.kiteasset `
+  --bones root,pelvis --keys --max-keys 8 --format json
+```
+Flags: `--bones <a,b>` (case-insensitive exact/substring match), `--keys` (evenly sampled up to `--max-keys`, default `8`), `--all-keys`, `--format <text|json>`, `--project <path.kiteproj>`.
+
+#### 2. Selective bone edit workflow (`anim-unpack --bones` -> edit text -> `anim-pack --patch`)
+This is the **recommended workflow for AI agents** because you only read/edit the few bones you need (~30 lines instead of 161 bones / 400,000 lines):
+```powershell
+# Step 1: Extract only the target bone(s) to a temporary readable text file
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-unpack `
+  Samples\LyraAniGym\Content\animations\Weap_Pistol_Fire\Weap_Pistol_Fire.kiteasset `
+  --bones root --out .tmp_root_patch.kiteasset
+
+# Step 2: Edit .tmp_root_patch.kiteasset directly using a text editor / edit_file tool
+
+# Step 3: Patch ONLY those bone channels back into .animbin (all other bones & metadata stay bit-exact)
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-pack `
+  --patch .tmp_root_patch.kiteasset `
+  Samples\LyraAniGym\Content\animations\Weap_Pistol_Fire\Weap_Pistol_Fire.kiteasset
+
+# Step 4: Delete .tmp_root_patch.kiteasset
+Remove-Item .tmp_root_patch.kiteasset
+```
+
+#### 3. Full clip unpack / repack (`anim-unpack` / `anim-pack`)
+```powershell
+# Unpack all bone channels to standalone text
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-unpack `
+  path\to\Clip.kiteasset --out Clip_unpacked.kiteasset
+
+# Pack standalone text back into lean .kiteasset + .animbin (verifies round-trip automatically)
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-pack `
+  Clip_unpacked.kiteasset --out path\to\Clip.kiteasset
+```
+*(You can also pass `--in-place` to `anim-unpack` without `--bones`, or omit `--out` on `anim-pack <Clip.kiteasset>` to convert in-place.)*
+
+#### 4. Batch migrate legacy inline clips to `.animbin` sidecars (`anim-pack --dir`)
+```powershell
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-pack `
+  --dir Samples\LyraAniGym\Content\characters --recursive --project Samples\LyraAniGym\LyraAniGym.kiteproj
+```
+Skips clips that already use `channelDataRef:` unless `--force` is passed, verifies every converted clip reloads with exact channel/key counts, and prints before/after size summary.

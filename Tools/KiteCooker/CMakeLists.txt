@@ -14,6 +14,7 @@
 
 add_executable(KiteCooker
     src/Main.cpp
+    src/AnimClipCli.cpp
 )
 
 target_link_libraries(KiteCooker PRIVATE

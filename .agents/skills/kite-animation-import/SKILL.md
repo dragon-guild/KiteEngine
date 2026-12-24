@@ -27,3 +27,27 @@ Read [`ANIMATION_IMPORT_GUIDE.md`](../../../docs/guides/ANIMATION_IMPORT_GUIDE.m
    python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe import-animation `
      --project MyGame\MyGame.kiteproj --source "D:\Mocap\Run.fbx" --mode motion --skeleton characters/Hero/Hero_Skeleton.kiteasset --format json
    ```
+
+## Inspecting & Editing `.animbin` AnimationClip Bone Keyframes
+
+`AnimationClip` stores metadata (`Event`, `SyncMarker`, `FloatCurve`, `MotionWarpWindow`, `RootMotion`, `skeletonRef`, `duration`) directly as lean text in `.kiteasset` — edit those directly with text tools without running any CLI. Bone keyframe tracks (`Channel` / `PosKey` / `RotKey` / `ScaleKey`) are stored losslessly (`KABN` v1, float32 + LZ4) in the sibling `.animbin` sidecar referenced by `channelDataRef`.
+
+Use `KiteCooker` for bone-track inspection and lossless text round-tripping (`--project` is auto-discovered):
+
+```powershell
+# 1. Inspect clip summary and specific bone keyframes
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-inspect `
+  path\to\Clip.kiteasset --bones root,pelvis --keys --format json
+
+# 2. Extract only target bone(s) to readable text, edit text, then patch back (bit-exact for other bones)
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-unpack `
+  path\to\Clip.kiteasset --bones root --out .tmp_patch.kiteasset
+# ... edit .tmp_patch.kiteasset ...
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-pack `
+  --patch .tmp_patch.kiteasset path\to\Clip.kiteasset
+
+# 3. Full clip unpack / repack or batch directory conversion
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-unpack path\to\Clip.kiteasset --out unpacked.kiteasset
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-pack unpacked.kiteasset --out path\to\Clip.kiteasset
+python scripts/run_with_watchdog.py --inactivity-timeout 120 -- .\build\Tools\KiteCooker\Release\KiteCooker.exe anim-pack --dir Samples\MyGame\Content\characters --recursive
+```
