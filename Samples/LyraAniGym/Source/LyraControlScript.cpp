@@ -15,6 +15,7 @@
 #include "LyraControlScript.hpp"
 
 #include <Kite/Components.hpp>
+#include <Kite/CameraComponents.hpp>
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationMontage.hpp>
 #include <Kite/AnimationResources.hpp>
@@ -81,6 +82,9 @@ void LyraControlScript::OnCreate() {
     m_WeaponAssetsLoaded = false;
     m_WeaponStance = WeaponStance::Unarmed;
     m_IsADS = false;
+    m_EffectiveADS = false;
+    m_CrosshairBloomTimer = 0.0f;
+    m_CameraDefaultsCaptured = false;
     m_ActiveUpperMontage = 0;
 
     m_OverlayMenuOpen = false;
@@ -153,6 +157,8 @@ void LyraControlScript::SetWeaponStance(WeaponStance stance, bool playEquipMonta
         UnlinkAnimLayer("WeaponLocomotion", 0.20f);
         m_WeaponStance = WeaponStance::Unarmed;
         m_IsADS = false;
+        m_EffectiveADS = false;
+        m_CrosshairBloomTimer = 0.0f;
         resetTurnOnStanceSwitch();
         SyncWeaponVisuals();
         KITE_INFO("LyraControlScript: Stance = Unarmed");
@@ -305,6 +311,7 @@ void LyraControlScript::TriggerFire(bool autoEquipIfUnarmed) {
                     : std::shared_ptr<const Kite::CompiledMontage>{};
     if (mtg) {
         m_ActiveUpperMontage = MontagePlay(mtg);
+        m_CrosshairBloomTimer = 0.12f;
         TriggerActiveWeaponAnim("Fire");
     }
 }
@@ -433,6 +440,42 @@ void LyraControlScript::SyncPoseMenuUI() {
     SetUI("selUnarmed", highlight == WeaponStance::Unarmed);
     SetUI("selPistol", highlight == WeaponStance::Pistol);
     SetUI("selRifle", highlight == WeaponStance::Rifle);
+    SetUI("crosshairVisible", m_EffectiveADS);
+    SetUI("crosshairTight", m_EffectiveADS && (m_CrosshairBloomTimer <= 0.0f));
+    SetUI("crosshairBloom", m_EffectiveADS && (m_CrosshairBloomTimer > 0.0f));
+    SetUI("crosshairFiring", m_CrosshairBloomTimer > 0.0f);
+}
+
+void LyraControlScript::UpdateADSCamera(float dt, bool aiming) {
+    Kite::Entity boomEnt = FindWeaponEntity("CameraBoom");
+    Kite::Entity camEnt = FindWeaponEntity("FollowCamera");
+    if (!m_CameraDefaultsCaptured) {
+        if (boomEnt && boomEnt.HasComponent<Kite::SpringArmComponent>()) {
+            const auto& sa = boomEnt.GetComponent<Kite::SpringArmComponent>();
+            m_BaseCameraLength = sa.TargetLength;
+            m_BaseCameraSocketOffset = sa.SocketOffset;
+        }
+        if (camEnt && camEnt.HasComponent<Kite::CameraComponent>()) {
+            m_BaseCameraFOV = camEnt.GetComponent<Kite::CameraComponent>().FOV;
+        }
+        m_CameraDefaultsCaptured = (bool)boomEnt || (bool)camEnt;
+    }
+
+    const float alpha = 1.0f - std::exp(-12.0f * std::max(0.0f, dt));
+    if (boomEnt && boomEnt.HasComponent<Kite::SpringArmComponent>()) {
+        auto& sa = boomEnt.GetComponent<Kite::SpringArmComponent>();
+        const float targetLen = aiming ? 2.15f : m_BaseCameraLength;
+        const glm::vec3 targetOffset = aiming
+            ? glm::vec3(m_BaseCameraSocketOffset.x + 0.55f, m_BaseCameraSocketOffset.y + 0.05f, m_BaseCameraSocketOffset.z)
+            : m_BaseCameraSocketOffset;
+        sa.TargetLength = sa.TargetLength + (targetLen - sa.TargetLength) * alpha;
+        sa.SocketOffset = sa.SocketOffset + (targetOffset - sa.SocketOffset) * alpha;
+    }
+    if (camEnt && camEnt.HasComponent<Kite::CameraComponent>()) {
+        auto& cam = camEnt.GetComponent<Kite::CameraComponent>();
+        const float targetFov = aiming ? 40.0f : m_BaseCameraFOV;
+        cam.FOV = cam.FOV + (targetFov - cam.FOV) * alpha;
+    }
 }
 
 namespace {
@@ -1104,6 +1147,12 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     }
 
     // Project movement into target character local basis (+Z forward, -X right in right-handed Y-up)
+    m_CrosshairBloomTimer = std::max(0.0f, m_CrosshairBloomTimer - dt);
+    const bool holdRightMouseADS = !gameplayBlocked && !m_OverlayMenuOpen &&
+        (Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) &&
+        Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight);
+    m_EffectiveADS = (m_WeaponStance != WeaponStance::Unarmed) && !m_OverlayMenuOpen && (m_IsADS || holdRightMouseADS);
+
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         const float menuTimeScale = (m_OverlayMenuOpen && m_OverlayMenuHoldMode) ? 0.35f : 1.0f;
@@ -1219,9 +1268,10 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetFloat("AimYaw", aimYawDeg);
         anim.SetFloat("AimPitch", aimPitchDeg);
         anim.SetFloat("AimOffsetAlpha", aimOffsetAlpha);
-        anim.SetBool("IsADS", (m_WeaponStance != WeaponStance::Unarmed) && m_IsADS && !m_TurnActive);
+        anim.SetBool("IsADS", m_EffectiveADS && !m_TurnActive);
     }
 
+    UpdateADSCamera(dt, m_EffectiveADS);
     SyncPoseMenuUI();
 }
 

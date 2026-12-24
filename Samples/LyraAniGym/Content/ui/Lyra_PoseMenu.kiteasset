@@ -133,4 +133,161 @@ Canvas {
             }
         }
     }
+
+    Panel {
+        id: "ads_crosshair"
+        visible: "{crosshairVisible ?? false}"
+        anchorMin: [0.5, 0.5]
+        anchorMax: [0.5, 0.5]
+        pivot: [0.5, 0.5]
+        anchoredPosition: [0, 0]
+        sizeDelta: [64, 64]
+        color: "#00000000"
+        borderWidth: 0
+        raycastTarget: false
+
+        Panel {
+            id: "crosshair_dot"
+            anchorMin: [0.5, 0.5]
+            anchorMax: [0.5, 0.5]
+            pivot: [0.5, 0.5]
+            anchoredPosition: [0, 0]
+            sizeDelta: [4, 4]
+            color: "{crosshairFiring ? #FFD166FF : #FFFFFFF2}"
+            borderColor: "#000000B8"
+            borderWidth: 1
+            cornerRadius: 2
+            raycastTarget: false
+        }
+
+        Panel {
+            id: "ads_crosshair_tight"
+            visible: "{crosshairTight ?? false}"
+            anchorMin: [0.5, 0.5]
+            anchorMax: [0.5, 0.5]
+            pivot: [0.5, 0.5]
+            anchoredPosition: [0, 0]
+            sizeDelta: [64, 64]
+            color: "#00000000"
+            borderWidth: 0
+            raycastTarget: false
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 12]
+                sizeDelta: [2, 10]
+                color: "#FFFFFFEB"
+                borderColor: "#000000A8"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, -12]
+                sizeDelta: [2, 10]
+                color: "#FFFFFFEB"
+                borderColor: "#000000A8"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [-12, 0]
+                sizeDelta: [10, 2]
+                color: "#FFFFFFEB"
+                borderColor: "#000000A8"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [12, 0]
+                sizeDelta: [10, 2]
+                color: "#FFFFFFEB"
+                borderColor: "#000000A8"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+        }
+
+        Panel {
+            id: "ads_crosshair_bloom"
+            visible: "{crosshairBloom ?? false}"
+            anchorMin: [0.5, 0.5]
+            anchorMax: [0.5, 0.5]
+            pivot: [0.5, 0.5]
+            anchoredPosition: [0, 0]
+            sizeDelta: [64, 64]
+            color: "#00000000"
+            borderWidth: 0
+            raycastTarget: false
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 19]
+                sizeDelta: [2, 10]
+                color: "#FFD166EB"
+                borderColor: "#000000A8"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, -19]
+                sizeDelta: [2, 10]
+                color: "#FFD166EB"
+                borderColor: "#000000A8"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [-19, 0]
+                sizeDelta: [10, 2]
+                color: "#FFD166EB"
+                borderColor: "#000000A8"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [19, 0]
+                sizeDelta: [10, 2]
+                color: "#FFD166EB"
+                borderColor: "#000000A8"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+        }
+    }
 }

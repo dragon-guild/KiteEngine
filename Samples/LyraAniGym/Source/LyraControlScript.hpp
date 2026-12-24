@@ -73,6 +73,7 @@ private:
     void ToggleFootIK();
     void ToggleAimOffset();
     void ToggleLookAtIK();
+    void UpdateADSCamera(float dt, bool aiming);
     std::string GetActiveLocomotionStateName() const;
     bool CompleteTurnSnapIfNeeded();
     void TriggerPendingJumpRecoveryIfReady();
@@ -92,6 +93,12 @@ private:
     bool m_WeaponAssetsLoaded = false;
     WeaponStance m_WeaponStance = WeaponStance::Unarmed;
     bool m_IsADS = false;
+    bool m_EffectiveADS = false;
+    float m_CrosshairBloomTimer = 0.0f;
+    bool m_CameraDefaultsCaptured = false;
+    float m_BaseCameraLength = 3.8f;
+    glm::vec3 m_BaseCameraSocketOffset{ 0.0f, 0.2f, 0.0f };
+    float m_BaseCameraFOV = 52.0f;
     uint64_t m_ActiveUpperMontage = 0;
 
     bool m_IsCrouching = false;
