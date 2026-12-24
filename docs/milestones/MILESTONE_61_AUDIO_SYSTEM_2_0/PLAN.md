@@ -1,6 +1,6 @@
 # Milestone 61 — Audio System 2.0 Plan
 
-- **Status:** Proposed (`0/16` checkpoints — `Phase 90.0`–`90.3`, `4` Release Waves / `8` Batches `M61-A0`..`M61-D1` / `16` Atomic Checkpoints `M61-A0.1`..`M61-D1.2`; scheduled after `M60`).
+- **Status:** In Progress (`4/16` checkpoints — Wave 1 complete; `Phase 90.0`–`90.3`, `4` Release Waves / `8` Batches `M61-A0`..`M61-D1` / `16` Atomic Checkpoints `M61-A0.1`..`M61-D1.2`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, delivering `SoundCue` assets & `VoicePool` concurrency (Wave 1), hierarchical `AudioBusGraph` DSP & `AudioMixerSnapshot` ducking (Wave 2), `ReverbZone` spatial acoustics & budgeted Jolt raycast occlusion (Wave 3), and `SurfaceAudioTable`, `AnimationEvent`/Physics SFX bridging, Editor `AudioMixerPanel`, `AudioCooker`, `AssetLinter` `S001`–`S003`, and verification (Wave 4).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`).
@@ -9,10 +9,10 @@
 
 ## Wave 1 — `SoundCue` Asset Schema, Evaluator & `VoicePool` Concurrency (`M61-A0.1`..`M61-A1.2`)
 
-- [ ] **M61-A0.1 (`C61-01`)** — Add `AssetType::SoundCue` ([`AssetTypes.hpp`](../../../Engine/Asset/include/Kite/AssetTypes.hpp)) and `AssetKind::SoundCue` ([`AssetDSL.hpp`](../../../Engine/Asset/include/Kite/AssetDSL.hpp)), plus `.kiteasset` text codec and validator for `WavePlayer`, `Random`, `Sequence`, `Mixer`, `Switch`, and `Modulator` nodes.
-- [ ] **M61-A0.2 (`C61-02`)** — Implement pure-CPU `SoundCueEvaluator` supporting weighted non-repeating `Random`, round-robin `Sequence`, parameter `Switch`, layered `Mixer`, pitch/volume jitter, and `Linear`/`Logarithmic`/`InverseSquare`/custom distance attenuation curves.
-- [ ] **M61-A1.1 (`C61-03`)** — Implement zero-steady-state-alloc `VoicePool` enforcing `ConcurrencyGroup` `MaxVoices` and priority stealing (`Quietest`, `Oldest`, `Furthest`, `RejectNew`) with headless-safe playback parity.
-- [ ] **M61-A1.2 (`C61-04`)** — Add `KiteM61SoundCueAndVoiceTests` (`-L cpu`) covering `.kiteasset` round-trip, evaluator determinism, attenuation curve sampling, and concurrency voice-stealing policies.
+- [x] **M61-A0.1 (`C61-01`)** — Add `AssetType::SoundCue` ([`AssetTypes.hpp`](../../../Engine/Asset/include/Kite/AssetTypes.hpp)) and `AssetKind::SoundCue` ([`AssetDSL.hpp`](../../../Engine/Asset/include/Kite/AssetDSL.hpp)), plus `.kiteasset` text codec and validator for `WavePlayer`, `Random`, `Sequence`, `Mixer`, `Switch`, and `Modulator` nodes.
+- [x] **M61-A0.2 (`C61-02`)** — Implement pure-CPU `SoundCueEvaluator` supporting weighted non-repeating `Random`, round-robin `Sequence`, parameter `Switch`, layered `Mixer`, pitch/volume jitter, and `Linear`/`Logarithmic`/`InverseSquare`/custom distance attenuation curves.
+- [x] **M61-A1.1 (`C61-03`)** — Implement zero-steady-state-alloc `VoicePool` enforcing `ConcurrencyGroup` `MaxVoices` and priority stealing (`Quietest`, `Oldest`, `Furthest`, `RejectNew`) with headless-safe playback parity.
+- [x] **M61-A1.2 (`C61-04`)** — Add `KiteM61SoundCueAndVoiceTests` (`-L cpu`) covering `.kiteasset` round-trip, evaluator determinism, attenuation curve sampling, and concurrency voice-stealing policies.
 
 ## Wave 2 — `AudioBusGraph`, DSP, Snapshots & Sidechain Ducking (`M61-B0.1`..`M61-B1.2`)
 

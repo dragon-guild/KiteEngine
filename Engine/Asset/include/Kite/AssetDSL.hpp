@@ -55,7 +55,8 @@ namespace Kite {
         MaterialLayer,
         MaterialLayerBlend,
         SubsurfaceProfile,
-        BehaviorTree
+        BehaviorTree,
+        SoundCue
     };
 
     using AssetSourceLocation = TextSourceLocation;
