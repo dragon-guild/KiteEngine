@@ -54,6 +54,7 @@
 #include <Kite/TerrainCooker.hpp>
 #include <Kite/TextureCooker.hpp>
 #include <Kite/VectorFieldCooker.hpp>
+#include <Kite/AICooker.hpp>
 #include <Kite/WaterCooker.hpp>
 #include <Kite/WorldPartitionContainer.hpp>
 #include <Kite/WorldPartitionBuilder.hpp>
@@ -1158,6 +1159,41 @@ namespace Kite {
 
                         if (!writer.AddData(virtPath, ktdcBytes.data(), ktdcBytes.size(), uuid, assetType)) {
                             throw std::runtime_error("Failed to append cooked animation montage");
+                        }
+                        packagedNormPaths.insert(normVirt);
+                        result.TotalAssetsCooked++;
+                        if (progressCb) {
+                            const float p = 0.80f * static_cast<float>(i + 1) / static_cast<float>(std::max<size_t>(total, 1));
+                            progressCb(virtPath, p);
+                        }
+                        continue;
+                    } else if (ext == ".kiteasset" &&
+                               (AssetDSL::PeekAssetKindFromFile(path) == AssetKind::BehaviorTree ||
+                                FileSystem::ReadTextFile(path).find("Kind: BehaviorTree") != std::string::npos)) {
+                        bool hashOk = false;
+                        const SHA256Digest srcHash = SHA256Hasher::ComputeFile(path, &hashOk);
+                        if (!hashOk) {
+                            throw std::runtime_error("Failed hashing behavior tree source: " + PathToUtf8(path));
+                        }
+                        const std::string btText = FileSystem::ReadTextFile(path);
+                        const SHA256Digest productKey = AICooker::ComputeBehaviorTreeProductKey(btText, profileHash);
+                        auto produceBt = [&](std::vector<uint8_t>& outBytes, std::string& outErr) -> bool {
+                            return AICooker::CookBehaviorTreeTextToBinary(btText, outBytes, outErr);
+                        };
+                        std::vector<uint8_t> bhtrBytes;
+                        std::string cacheErr;
+                        if (derivedCache) {
+                            bool fromCache = false;
+                            if (!derivedCache->GetOrBuild(productKey, "BHTR", produceBt, bhtrBytes, &fromCache, &cacheErr)) {
+                                throw std::runtime_error(cacheErr.empty() ? ("Failed derived behavior tree cache build: " + PathToUtf8(path)) : cacheErr);
+                            }
+                            if (fromCache) ++result.DerivedCacheHits;
+                            else ++result.DerivedCacheMisses;
+                        } else if (!produceBt(bhtrBytes, cacheErr)) {
+                            throw std::runtime_error(cacheErr);
+                        }
+                        if (!writer.AddData(virtPath, bhtrBytes.data(), bhtrBytes.size(), uuid, assetType)) {
+                            throw std::runtime_error("Failed to append cooked behavior tree");
                         }
                         packagedNormPaths.insert(normVirt);
                         result.TotalAssetsCooked++;

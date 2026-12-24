@@ -38,6 +38,7 @@
 #include <Kite/WorldRecords.hpp>
 #include <Kite/SplineCooker.hpp>
 #include <Kite/TerrainCooker.hpp>
+#include <Kite/AICooker.hpp>
 #include <Kite/WaterCooker.hpp>
 #include <Kite/TextureDescriptor.hpp>
 #include <Kite/VFXAssetCodec.hpp>
@@ -1079,6 +1080,26 @@ namespace Kite {
                                 sourceUUID, sourcePath, sourceDirRel,
                                 nodePrefix + ".MaterialPath", parsedS.MaterialPath,
                                 CookTargetKind::Material, scReq);
+                        }
+                    }
+                } else if (sectionName == kAIAgentPassiveSection) {
+                    std::string payloadHex;
+                    for (const auto& l : lines) {
+                        std::string k, v;
+                        if (getKV(l, k, v) && k == "Payload" && !v.empty()) {
+                            payloadHex = std::move(v);
+                            break;
+                        }
+                    }
+                    std::string payloadText;
+                    if (!payloadHex.empty() && TerrainCooker::HexDecode(payloadHex, payloadText)) {
+                        ParsedPassiveAIAgent parsedAgent{};
+                        if (AICooker::ParsePassiveAIAgentPayload(payloadText, parsedAgent) &&
+                            !parsedAgent.BehaviorTreeAssetPath.empty()) {
+                            EmitReferenceEdge(
+                                sourceUUID, sourcePath, sourceDirRel,
+                                nodePrefix + ".BehaviorTreeAssetPath", parsedAgent.BehaviorTreeAssetPath,
+                                CookTargetKind::Unknown, AssetEdgeRequirement::OptionalWithFallback);
                         }
                     }
                 } else if (sectionName == kWaterOceanPassiveSection || sectionName == kWaterLakePassiveSection) {

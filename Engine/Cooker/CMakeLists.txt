@@ -25,6 +25,8 @@ add_library(KiteCookerLib STATIC
     src/AssetLinter_MaterialGraph.cpp
     src/AssetLinter_Nanite.cpp
     src/AssetLinter_RayTracing.cpp
+    src/AICooker.cpp
+    src/AssetLinter_AI.cpp
     src/AssetLinter_Terrain.cpp
     src/AssetLinter_Water.cpp
     src/AssetLinter_VFX.cpp

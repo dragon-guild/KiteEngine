@@ -1458,6 +1458,8 @@ if(KITE_BUILD_EDITOR)
 
     add_library(KiteTestAIEditorDll SHARED
         ${CMAKE_SOURCE_DIR}/Plugins/AI/Editor/src/AIPluginEditor.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Editor/src/AIDebugPanel.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Editor/src/AIDebugOverlay.cpp
     )
     target_include_directories(KiteTestAIEditorDll PRIVATE
         "${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/include"
@@ -1558,6 +1560,57 @@ if(KITE_BUILD_EDITOR)
         COMMAND KiteM60PerceptionAndEqsTests
     )
     set_tests_properties(KiteM60PerceptionAndEqsTests PROPERTIES LABELS "plugins;ai;m60;cpu" TIMEOUT 90)
+
+    add_executable(KiteM60AICookerAndEditorTests
+        src/Test_M60AICookerAndEditor.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/BehaviorTreeAsset.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/BehaviorTreeVM.cpp
+    )
+    add_dependencies(KiteM60AICookerAndEditorTests
+        KiteTestAIRuntimeDll
+        KiteTestAIEditorDll
+        KiteRuntimeHost
+        KiteEditorHost
+        KiteCooker
+    )
+    target_include_directories(KiteM60AICookerAndEditorTests PRIVATE
+        ${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include
+        ${CMAKE_SOURCE_DIR}/Engine/PluginServices/include
+        ${CMAKE_SOURCE_DIR}/Engine/Cooker/include
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/include
+    )
+    target_link_libraries(KiteM60AICookerAndEditorTests PRIVATE
+        Kite::Engine
+        Kite::Cooker
+        Kite::PluginServices
+        Kite::RuntimeHost
+        Kite::EditorHost
+    )
+    target_compile_definitions(KiteM60AICookerAndEditorTests PRIVATE
+        KITE_TEST_AI_RUNTIME_DLL_PATH="$<TARGET_FILE:KiteTestAIRuntimeDll>"
+        KITE_TEST_AI_EDITOR_DLL_PATH="$<TARGET_FILE:KiteTestAIEditorDll>"
+        KITE_TEST_COOKER_EXE_PATH="$<TARGET_FILE:KiteCooker>"
+    )
+    if(KITE_BUILD_SHARED_ENGINE)
+        kite_stage_runtime_dlls(KiteM60AICookerAndEditorTests)
+    endif()
+    add_custom_command(TARGET KiteM60AICookerAndEditorTests POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:KiteRuntimeHost>"
+            "$<TARGET_FILE_DIR:KiteM60AICookerAndEditorTests>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:KiteEditorHost>"
+            "$<TARGET_FILE_DIR:KiteM60AICookerAndEditorTests>"
+        VERBATIM
+    )
+    if(MSVC)
+        target_compile_options(KiteM60AICookerAndEditorTests PRIVATE /FS)
+    endif()
+    add_test(
+        NAME KiteM60AICookerAndEditorTests
+        COMMAND KiteM60AICookerAndEditorTests
+    )
+    set_tests_properties(KiteM60AICookerAndEditorTests PROPERTIES LABELS "plugins;ai;m60;cpu" TIMEOUT 90)
 
     add_executable(KiteM42SplineOpenWorldTests
         src/Test_M42SplineOpenWorld.cpp
