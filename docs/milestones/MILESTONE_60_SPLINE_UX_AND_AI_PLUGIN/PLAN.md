@@ -1,6 +1,6 @@
 # Milestone 60 — Spline 2.5 Viewport Authoring UX & SDK-Native `Plugins/AI` Plan
 
-- **Status:** In Progress (`11/16` checkpoints — Waves 1–2 complete, Wave 3 `3/4` complete; `Phase 89.0`–`89.3`, `4` Release Waves / `8` Batches `M60-A0`..`M60-D1` / `16` Atomic Checkpoints `M60-A0.1`..`M60-D1.2`).
+- **Status:** In Progress (`12/16` checkpoints — Waves 1–3 complete; `Phase 89.0`–`89.3`, `4` Release Waves / `8` Batches `M60-A0`..`M60-D1` / `16` Atomic Checkpoints `M60-A0.1`..`M60-D1.2`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, upgrading `Plugins/Spline` viewport authoring UX and patrol/network contracts (Wave 1), building SDK-native `Plugins/AI` with text-first `BehaviorTree` assets and NavMesh/Spline patrol execution (Wave 2), adding Perception and Tactical EQS-lite (Wave 3), and shipping Editor debug tooling, `AICooker`, `AssetLinter` `I001`–`I004`, `LyraAniGym` AI Bot Showcase, and full verification (Wave 4).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
@@ -26,7 +26,7 @@
 - [x] **M60-C0.1 (`C60-09`)** — Implement `kite.ai/AIPerception` and `kite.ai/AIStimulusSource` with Sight cone (distance, horizontal FOV, peripheral range, team filter), budgeted Jolt LOS occlusion raycasts via `SDK::PhysicsServiceId = 4`, continuous `Awareness [0..1]` buildup/decay, and threat memory decay.
 - [x] **M60-C0.2 (`C60-10`)** — Implement Hearing and Damage stimulus ingestion via `kAIPerceptionInterfaceV1`, emit `"ai.perception.target_spotted"` / `"ai.perception.target_lost"` / `"ai.agent.action_triggered"` on `SDK::PluginBusServiceId = 10`, and wire `UpdatePerception`, `Investigate`, `FaceTarget`, and `EmitAction` BT nodes.
 - [x] **M60-C1.1 (`C60-11`)** — Implement `kite.ai/AIEnvironmentQuery` (Tactical EQS-lite): NavMesh-projected `Ring`/`Grid`/`Cover`/`Spline` candidate generators (`<= 64` candidates), weighted scorers (`DistanceToTarget`, `LineOfSight`, `CoverFromThreat`, `NavPathCost`, `SplineProximity`), `RunEQS` service, and M22-staggered throttling.
-- [ ] **M60-C1.2 (`C60-12`)** — Expose clean ABI-v5-safe `ScriptableEntity` / `PluginBus` helpers (`ReportNoiseStimulus`, `ReportDamageStimulus`, blackboard accessors) and add `KiteM60PerceptionAndEqsTests` (`-L cpu`) covering Sight occlusion, Hearing/Damage memory, EQS cover scoring, and `100`/`500`-agent CPU budgets.
+- [x] **M60-C1.2 (`C60-12`)** — Expose clean ABI-v5-safe `ScriptableEntity` / `PluginBus` helpers (`ReportNoiseStimulus`, `ReportDamageStimulus`, blackboard accessors) and add `KiteM60PerceptionAndEqsTests` (`-L cpu`) covering Sight occlusion, Hearing/Damage memory, EQS cover scoring, and `100`/`500`-agent CPU budgets.
 
 ## Wave 4 — Editor Debug Panel, `AICooker`, `AssetLinter`, Showcase & Closure (`M60-D0.1`..`M60-D1.2`)
 
@@ -43,7 +43,7 @@
 | :--- | :--- | :---: |
 | Spline 2.5 UX & Network CPU Tests | `KiteM60SplineUxAndNetworkTests` + `SplinePluginTests` + `M42Spline*` (Debug & Release, `-L cpu`, `4/4` PASS) | PASS |
 | Behavior Tree & Patrol CPU Tests | `KiteM60BehaviorTreeAndPatrolTests` (Debug `-L cpu` PASS `0.09 s`, 0 allocs/1000 ticks) | PASS (Debug) |
-| Perception, EQS & Budget CPU Tests | `KiteM60PerceptionAndEqsTests` (`100 <= 1.5 ms`, `500 <= 2.5 ms` Release CPU) | PENDING |
+| Perception, EQS & Budget CPU Tests | `KiteM60PerceptionAndEqsTests` (Debug `0.36 s`, Release `0.15 s` — `100` active `0.01188 ms/frame`, `500` staggered `0.0204133 ms/frame`) | PASS |
 | Cooker, Linter (`I001`–`I004`) & Export | `KiteCooker spline-inspect`, `KiteCooker ai-inspect`, `verify_runtime_export.py` | PENDING |
 | Architecture & TU Audit | `python scripts/check_architecture.py` (`0` violations) & all new/refactored TUs `<= 1,000` lines | PENDING |
 | Interactive Viewport UX Walkthrough | Manual drag-snap, Width/Roll/Junction handles & `"kite.ai/DebugPanel"` in `KiteEditor` | PENDING / NOT RUN |

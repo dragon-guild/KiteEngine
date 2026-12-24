@@ -60,6 +60,11 @@ namespace Kite {
             WorldQueryRegistry::WaterSurfaceBatchProviderDFn BatchFn;
         };
 
+        struct AIBridgeEntry {
+            uint64_t OwnerId = 0;
+            WorldQueryRegistry::AIPluginBridgeCallbacks Callbacks;
+        };
+
         std::mutex g_WorldQueryMutex;
         std::vector<TerrainProviderEntry> g_TerrainProviders;
         std::vector<TerrainProviderDEntry> g_TerrainProvidersD;
@@ -67,6 +72,7 @@ namespace Kite {
         std::vector<FoliageProviderEntry> g_FoliageProviders;
         std::vector<SplineExtProviderEntry> g_SplineExtProviders;
         std::vector<std::shared_ptr<const WaterProviderDEntry>> g_WaterProvidersD;
+        std::vector<std::shared_ptr<const AIBridgeEntry>> g_AIBridges;
 
         template <typename Fn>
         bool InvokeSplineExt(Fn&& fn) {
@@ -159,6 +165,29 @@ namespace Kite {
         std::erase_if(g_FoliageProviders, [&](const FoliageProviderEntry& e) { return e.OwnerId == ownerId; });
         std::erase_if(g_SplineExtProviders, [&](const SplineExtProviderEntry& e) { return e.OwnerId == ownerId; });
         std::erase_if(g_WaterProvidersD, [&](const std::shared_ptr<const WaterProviderDEntry>& e) {
+            return !e || e->OwnerId == ownerId;
+        });
+        std::erase_if(g_AIBridges, [&](const std::shared_ptr<const AIBridgeEntry>& e) {
+            return !e || e->OwnerId == ownerId;
+        });
+    }
+
+    bool WorldQueryRegistry::RegisterAIPluginBridge(uint64_t ownerId, AIPluginBridgeCallbacks callbacks) {
+        auto record = std::make_shared<AIBridgeEntry>(AIBridgeEntry{ ownerId, std::move(callbacks) });
+        std::lock_guard<std::mutex> lock(g_WorldQueryMutex);
+        for (auto& e : g_AIBridges) {
+            if (e && e->OwnerId == ownerId) {
+                e = record;
+                return true;
+            }
+        }
+        g_AIBridges.push_back(std::move(record));
+        return true;
+    }
+
+    void WorldQueryRegistry::UnregisterAIPluginBridge(uint64_t ownerId) {
+        std::lock_guard<std::mutex> lock(g_WorldQueryMutex);
+        std::erase_if(g_AIBridges, [&](const std::shared_ptr<const AIBridgeEntry>& e) {
             return !e || e->OwnerId == ownerId;
         });
     }
@@ -497,6 +526,109 @@ namespace Kite {
             if (outSamples[i].Valid) ++validCount;
         }
         return validCount;
+    }
+
+    bool WorldQueryRegistry::ReportAINoiseStimulus(uint64_t sceneId, uint64_t sourceEntityId,
+                                                   const glm::vec3& pos, float radius, float loudness) {
+        std::vector<std::shared_ptr<const AIBridgeEntry>> snap;
+        {
+            std::lock_guard<std::mutex> lock(g_WorldQueryMutex);
+            snap = g_AIBridges;
+        }
+        bool any = false;
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.ReportNoiseStimulus &&
+                e->Callbacks.ReportNoiseStimulus(sceneId, sourceEntityId, pos, radius, loudness)) {
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    bool WorldQueryRegistry::ReportAIDamageStimulus(uint64_t sceneId, uint64_t victimEntityId,
+                                                    uint64_t attackerEntityId, float amount,
+                                                    const glm::vec3& hitPos) {
+        std::vector<std::shared_ptr<const AIBridgeEntry>> snap;
+        {
+            std::lock_guard<std::mutex> lock(g_WorldQueryMutex);
+            snap = g_AIBridges;
+        }
+        bool any = false;
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.ReportDamageStimulus &&
+                e->Callbacks.ReportDamageStimulus(sceneId, victimEntityId, attackerEntityId, amount, hitPos)) {
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    bool WorldQueryRegistry::SetAIBlackboardFloat(uint64_t sceneId, uint64_t agentEntityId,
+                                                  const char* key, float value) {
+        if (!key || key[0] == '\0') return false;
+        std::vector<std::shared_ptr<const AIBridgeEntry>> snap;
+        {
+            std::lock_guard<std::mutex> lock(g_WorldQueryMutex);
+            snap = g_AIBridges;
+        }
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.SetBlackboardFloat &&
+                e->Callbacks.SetBlackboardFloat(sceneId, agentEntityId, key, value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool WorldQueryRegistry::SetAIBlackboardBool(uint64_t sceneId, uint64_t agentEntityId,
+                                                 const char* key, bool value) {
+        if (!key || key[0] == '\0') return false;
+        std::vector<std::shared_ptr<const AIBridgeEntry>> snap;
+        {
+            std::lock_guard<std::mutex> lock(g_WorldQueryMutex);
+            snap = g_AIBridges;
+        }
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.SetBlackboardBool &&
+                e->Callbacks.SetBlackboardBool(sceneId, agentEntityId, key, value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool WorldQueryRegistry::GetAIBlackboardFloat(uint64_t sceneId, uint64_t agentEntityId,
+                                                  const char* key, float& outValue) {
+        if (!key || key[0] == '\0') return false;
+        std::vector<std::shared_ptr<const AIBridgeEntry>> snap;
+        {
+            std::lock_guard<std::mutex> lock(g_WorldQueryMutex);
+            snap = g_AIBridges;
+        }
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.GetBlackboardFloat &&
+                e->Callbacks.GetBlackboardFloat(sceneId, agentEntityId, key, outValue)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool WorldQueryRegistry::GetAIBlackboardBool(uint64_t sceneId, uint64_t agentEntityId,
+                                                 const char* key, bool& outValue) {
+        if (!key || key[0] == '\0') return false;
+        std::vector<std::shared_ptr<const AIBridgeEntry>> snap;
+        {
+            std::lock_guard<std::mutex> lock(g_WorldQueryMutex);
+            snap = g_AIBridges;
+        }
+        for (const auto& e : snap) {
+            if (e && e->Callbacks.GetBlackboardBool &&
+                e->Callbacks.GetBlackboardBool(sceneId, agentEntityId, key, outValue)) {
+                return true;
+            }
+        }
+        return false;
     }
 
 } // namespace Kite

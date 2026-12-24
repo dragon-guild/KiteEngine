@@ -1521,6 +1521,44 @@ if(KITE_BUILD_EDITOR)
     )
     set_tests_properties(KiteM60BehaviorTreeAndPatrolTests PROPERTIES LABELS "plugins;ai;m60;cpu" TIMEOUT 90)
 
+    add_executable(KiteM60PerceptionAndEqsTests
+        src/Test_M60PerceptionAndEqs.cpp
+    )
+    add_dependencies(KiteM60PerceptionAndEqsTests
+        KiteTestAIRuntimeDll
+        KiteRuntimeHost
+    )
+    target_include_directories(KiteM60PerceptionAndEqsTests PRIVATE
+        ${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include
+        ${CMAKE_SOURCE_DIR}/Engine/PluginServices/include
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/include
+    )
+    target_link_libraries(KiteM60PerceptionAndEqsTests PRIVATE
+        Kite::Engine
+        Kite::PluginServices
+        Kite::RuntimeHost
+    )
+    target_compile_definitions(KiteM60PerceptionAndEqsTests PRIVATE
+        KITE_TEST_AI_RUNTIME_DLL_PATH="$<TARGET_FILE:KiteTestAIRuntimeDll>"
+    )
+    if(KITE_BUILD_SHARED_ENGINE)
+        kite_stage_runtime_dlls(KiteM60PerceptionAndEqsTests)
+    endif()
+    add_custom_command(TARGET KiteM60PerceptionAndEqsTests POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:KiteRuntimeHost>"
+            "$<TARGET_FILE_DIR:KiteM60PerceptionAndEqsTests>"
+        VERBATIM
+    )
+    if(MSVC)
+        target_compile_options(KiteM60PerceptionAndEqsTests PRIVATE /FS)
+    endif()
+    add_test(
+        NAME KiteM60PerceptionAndEqsTests
+        COMMAND KiteM60PerceptionAndEqsTests
+    )
+    set_tests_properties(KiteM60PerceptionAndEqsTests PROPERTIES LABELS "plugins;ai;m60;cpu" TIMEOUT 90)
+
     add_executable(KiteM42SplineOpenWorldTests
         src/Test_M42SplineOpenWorld.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineCurve.cpp

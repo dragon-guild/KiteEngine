@@ -13,7 +13,9 @@
 // limitations under the License.
 
 #include "PluginServicesInternal.hpp"
+#include <Kite/Contracts/AIPluginContracts.hpp>
 #include <Kite/Contracts/WorldPluginContracts.hpp>
+#include <Kite/WorldQueryRegistry.hpp>
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -36,12 +38,97 @@ SDK::PluginBusStatus ValidateBusCall(void* user,
     return SDK::PluginBusStatus::Ok;
 }
 
+void SyncAIWorldQueryBridge(PluginServiceSession::State& st) {
+    const std::uint64_t bridgeOwner = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(&st));
+    const auto percIt = st.PluginBusInterfaces.find(SDK::Contracts::kAIPerceptionInterfaceV1);
+    const auto agentIt = st.PluginBusInterfaces.find(SDK::Contracts::kAIAgentInterfaceV1);
+    const bool hasPerc = (percIt != st.PluginBusInterfaces.end() &&
+                          percIt->second.VTablePtr != nullptr &&
+                          percIt->second.StructSize >= sizeof(SDK::Contracts::AIPerceptionInterfaceV1) &&
+                          st.Access(percIt->second.Owner) && percIt->second.CodeLease);
+    const bool hasAgent = (agentIt != st.PluginBusInterfaces.end() &&
+                           agentIt->second.VTablePtr != nullptr &&
+                           agentIt->second.StructSize >= sizeof(SDK::Contracts::AIAgentInterfaceV1) &&
+                           st.Access(agentIt->second.Owner) && agentIt->second.CodeLease);
+    if (!hasPerc && !hasAgent) {
+        WorldQueryRegistry::UnregisterAIPluginBridge(bridgeOwner);
+        return;
+    }
+
+    WorldQueryRegistry::AIPluginBridgeCallbacks cb{};
+    if (hasPerc) {
+        cb.ReportNoiseStimulus = [&st](uint64_t sceneId, uint64_t sourceEntityId,
+                                       const glm::vec3& pos, float radius, float loudness) -> bool {
+            const auto it = st.PluginBusInterfaces.find(SDK::Contracts::kAIPerceptionInterfaceV1);
+            if (it == st.PluginBusInterfaces.end() || !st.Access(it->second.Owner) || !it->second.CodeLease) return false;
+            const auto* iface = static_cast<const SDK::Contracts::AIPerceptionInterfaceV1*>(it->second.VTablePtr);
+            if (!iface || !iface->ReportNoiseStimulus) return false;
+            const float p3[3]{ pos.x, pos.y, pos.z };
+            return iface->ReportNoiseStimulus(iface->User, sceneId, sourceEntityId, p3, radius * std::max(0.0f, loudness), 0u);
+        };
+        cb.ReportDamageStimulus = [&st](uint64_t sceneId, uint64_t victimEntityId,
+                                        uint64_t attackerEntityId, float amount,
+                                        const glm::vec3& hitPos) -> bool {
+            const auto it = st.PluginBusInterfaces.find(SDK::Contracts::kAIPerceptionInterfaceV1);
+            if (it == st.PluginBusInterfaces.end() || !st.Access(it->second.Owner) || !it->second.CodeLease) return false;
+            const auto* iface = static_cast<const SDK::Contracts::AIPerceptionInterfaceV1*>(it->second.VTablePtr);
+            if (!iface || !iface->ReportDamageStimulus) return false;
+            const float p3[3]{ hitPos.x, hitPos.y, hitPos.z };
+            return iface->ReportDamageStimulus(iface->User, sceneId, victimEntityId, attackerEntityId, p3, amount);
+        };
+    }
+    if (hasAgent) {
+        cb.SetBlackboardFloat = [&st](uint64_t sceneId, uint64_t agentEntityId, const char* key, float value) -> bool {
+            const auto it = st.PluginBusInterfaces.find(SDK::Contracts::kAIAgentInterfaceV1);
+            if (it == st.PluginBusInterfaces.end() || !st.Access(it->second.Owner) || !it->second.CodeLease) return false;
+            const auto* iface = static_cast<const SDK::Contracts::AIAgentInterfaceV1*>(it->second.VTablePtr);
+            return iface && iface->SetBlackboardFloat &&
+                   iface->SetBlackboardFloat(iface->User, sceneId, agentEntityId, key, value);
+        };
+        cb.SetBlackboardBool = [&st](uint64_t sceneId, uint64_t agentEntityId, const char* key, bool value) -> bool {
+            const auto it = st.PluginBusInterfaces.find(SDK::Contracts::kAIAgentInterfaceV1);
+            if (it == st.PluginBusInterfaces.end() || !st.Access(it->second.Owner) || !it->second.CodeLease) return false;
+            const auto* iface = static_cast<const SDK::Contracts::AIAgentInterfaceV1*>(it->second.VTablePtr);
+            return iface && iface->SetBlackboardBool &&
+                   iface->SetBlackboardBool(iface->User, sceneId, agentEntityId, key, value);
+        };
+        cb.GetBlackboardFloat = [&st](uint64_t sceneId, uint64_t agentEntityId, const char* key, float& outValue) -> bool {
+            const auto it = st.PluginBusInterfaces.find(SDK::Contracts::kAIAgentInterfaceV1);
+            if (it == st.PluginBusInterfaces.end() || !st.Access(it->second.Owner) || !it->second.CodeLease) return false;
+            const auto* iface = static_cast<const SDK::Contracts::AIAgentInterfaceV1*>(it->second.VTablePtr);
+            return iface && iface->GetBlackboardFloat &&
+                   iface->GetBlackboardFloat(iface->User, sceneId, agentEntityId, key, &outValue);
+        };
+        cb.GetBlackboardBool = [&st](uint64_t sceneId, uint64_t agentEntityId, const char* key, bool& outValue) -> bool {
+            const auto it = st.PluginBusInterfaces.find(SDK::Contracts::kAIAgentInterfaceV1);
+            if (it == st.PluginBusInterfaces.end() || !st.Access(it->second.Owner) || !it->second.CodeLease) return false;
+            const auto* iface = static_cast<const SDK::Contracts::AIAgentInterfaceV1*>(it->second.VTablePtr);
+            return iface && iface->GetBlackboardBool &&
+                   iface->GetBlackboardBool(iface->User, sceneId, agentEntityId, key, &outValue);
+        };
+    }
+    WorldQueryRegistry::RegisterAIPluginBridge(bridgeOwner, std::move(cb));
+}
+
+bool IsAIBridgeInterfaceName(std::string_view name) noexcept {
+    return name == SDK::Contracts::kAIPerceptionInterfaceV1 ||
+           name == SDK::Contracts::kAIAgentInterfaceV1;
+}
+
 } // namespace
 
 void ClearOwnerPluginBus(PluginServiceSession::State& state, std::uint64_t owner) {
-    std::erase_if(state.PluginBusInterfaces, [owner](const auto& kv) {
-        return kv.second.Owner == owner;
+    bool touchedAI = false;
+    std::erase_if(state.PluginBusInterfaces, [owner, &touchedAI](const auto& kv) {
+        if (kv.second.Owner == owner) {
+            if (IsAIBridgeInterfaceName(kv.first)) touchedAI = true;
+            return true;
+        }
+        return false;
     });
+    if (touchedAI) {
+        SyncAIWorldQueryBridge(state);
+    }
     std::erase_if(state.PluginBusSubscriptions, [owner](const PluginBusSubscriptionEntry& sub) {
         return sub.Owner == owner;
     });
@@ -77,6 +164,9 @@ void InitPluginBusService(PluginServiceSession::State& state) {
         entry.VTablePtr = vtablePtr;
         entry.StructSize = structSize;
         st->PluginBusInterfaces[key] = std::move(entry);
+        if (IsAIBridgeInterfaceName(key)) {
+            SyncAIWorldQueryBridge(*st);
+        }
         return SDK::PluginBusStatus::Ok;
     };
 
@@ -88,7 +178,11 @@ void InitPluginBusService(PluginServiceSession::State& state) {
         const auto it = st->PluginBusInterfaces.find(interfaceName);
         if (it == st->PluginBusInterfaces.end()) return SDK::PluginBusStatus::NotFound;
         if (it->second.Owner != owner) return SDK::PluginBusStatus::InactiveScope;
+        const bool wasAI = IsAIBridgeInterfaceName(it->first);
         st->PluginBusInterfaces.erase(it);
+        if (wasAI) {
+            SyncAIWorldQueryBridge(*st);
+        }
         return SDK::PluginBusStatus::Ok;
     };
 

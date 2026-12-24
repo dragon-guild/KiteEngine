@@ -117,6 +117,15 @@ namespace Kite {
             std::function<bool(uint64_t sceneId, uint64_t entityUuid)> RebuildSpline;
         };
 
+        struct AIPluginBridgeCallbacks {
+            std::function<bool(uint64_t sceneId, uint64_t sourceEntityId, const glm::vec3& pos, float radius, float loudness)> ReportNoiseStimulus;
+            std::function<bool(uint64_t sceneId, uint64_t victimEntityId, uint64_t attackerEntityId, float amount, const glm::vec3& hitPos)> ReportDamageStimulus;
+            std::function<bool(uint64_t sceneId, uint64_t agentEntityId, const char* key, float value)> SetBlackboardFloat;
+            std::function<bool(uint64_t sceneId, uint64_t agentEntityId, const char* key, bool value)> SetBlackboardBool;
+            std::function<bool(uint64_t sceneId, uint64_t agentEntityId, const char* key, float& outValue)> GetBlackboardFloat;
+            std::function<bool(uint64_t sceneId, uint64_t agentEntityId, const char* key, bool& outValue)> GetBlackboardBool;
+        };
+
         KITE_API static bool RegisterTerrainSurfaceProvider(uint64_t ownerId, uint64_t providerId,
                                                             TerrainSurfaceProviderFn fn);
         KITE_API static bool RegisterTerrainSurfaceProviderD(uint64_t ownerId, uint64_t providerId,
@@ -136,6 +145,8 @@ namespace Kite {
                                                            WaterSurfaceProviderDFn fn,
                                                            WaterSurfaceBatchProviderDFn batchFn = nullptr);
         KITE_API static bool UnregisterWaterSurfaceProvider(uint64_t ownerId, uint64_t providerId);
+        KITE_API static bool RegisterAIPluginBridge(uint64_t ownerId, AIPluginBridgeCallbacks callbacks);
+        KITE_API static void UnregisterAIPluginBridge(uint64_t ownerId);
         KITE_API static void UnregisterAllProvidersForOwner(uint64_t ownerId);
 
         [[nodiscard]] KITE_API static TerrainSurfaceSample SampleTerrainSurface(
@@ -166,6 +177,19 @@ namespace Kite {
             uint64_t sceneId, double worldX, double worldZ);
         KITE_API static uint32_t BatchSampleWaterSurfaceD(
             uint64_t sceneId, const double* worldXZ2, uint32_t count, WaterSurfaceSample* outSamples);
+
+        KITE_API static bool ReportAINoiseStimulus(
+            uint64_t sceneId, uint64_t sourceEntityId, const glm::vec3& pos, float radius, float loudness = 1.0f);
+        KITE_API static bool ReportAIDamageStimulus(
+            uint64_t sceneId, uint64_t victimEntityId, uint64_t attackerEntityId, float amount, const glm::vec3& hitPos);
+        KITE_API static bool SetAIBlackboardFloat(
+            uint64_t sceneId, uint64_t agentEntityId, const char* key, float value);
+        KITE_API static bool SetAIBlackboardBool(
+            uint64_t sceneId, uint64_t agentEntityId, const char* key, bool value);
+        KITE_API static bool GetAIBlackboardFloat(
+            uint64_t sceneId, uint64_t agentEntityId, const char* key, float& outValue);
+        KITE_API static bool GetAIBlackboardBool(
+            uint64_t sceneId, uint64_t agentEntityId, const char* key, bool& outValue);
     };
 
 } // namespace Kite

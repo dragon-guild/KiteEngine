@@ -887,6 +887,52 @@ namespace Kite {
             origin.z + static_cast<double>(worldPos.z));
     }
 
+    bool ScriptableEntity::ReportAINoiseStimulus(const glm::vec3& position, float radius,
+                                                 float loudness, uint64_t sourceEntityId) const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return false;
+        const uint64_t srcId = sourceEntityId != 0u ? sourceEntityId : static_cast<uint64_t>(m_Entity.GetUUID());
+        return WorldQueryRegistry::ReportAINoiseStimulus(
+            m_Entity.GetSceneData()->GetInstanceId(), srcId, position, radius, loudness);
+    }
+
+    bool ScriptableEntity::ReportAIDamageStimulus(uint64_t victimEntityId, uint64_t attackerEntityId,
+                                                  float amount, const glm::vec3& hitPosition) const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return false;
+        const uint64_t vicId = victimEntityId != 0u ? victimEntityId : static_cast<uint64_t>(m_Entity.GetUUID());
+        return WorldQueryRegistry::ReportAIDamageStimulus(
+            m_Entity.GetSceneData()->GetInstanceId(), vicId, attackerEntityId, amount, hitPosition);
+    }
+
+    bool ScriptableEntity::SetAIBlackboardFloat(const std::string& key, float value) const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return false;
+        return WorldQueryRegistry::SetAIBlackboardFloat(
+            m_Entity.GetSceneData()->GetInstanceId(),
+            static_cast<uint64_t>(m_Entity.GetUUID()), key.c_str(), value);
+    }
+
+    bool ScriptableEntity::SetAIBlackboardBool(const std::string& key, bool value) const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return false;
+        return WorldQueryRegistry::SetAIBlackboardBool(
+            m_Entity.GetSceneData()->GetInstanceId(),
+            static_cast<uint64_t>(m_Entity.GetUUID()), key.c_str(), value);
+    }
+
+    float ScriptableEntity::GetAIBlackboardFloat(const std::string& key, float defaultValue) const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return defaultValue;
+        float out = defaultValue;
+        return WorldQueryRegistry::GetAIBlackboardFloat(
+            m_Entity.GetSceneData()->GetInstanceId(),
+            static_cast<uint64_t>(m_Entity.GetUUID()), key.c_str(), out) ? out : defaultValue;
+    }
+
+    bool ScriptableEntity::GetAIBlackboardBool(const std::string& key, bool defaultValue) const {
+        if (!m_Entity || !m_Entity.GetSceneData()) return defaultValue;
+        bool out = defaultValue;
+        return WorldQueryRegistry::GetAIBlackboardBool(
+            m_Entity.GetSceneData()->GetInstanceId(),
+            static_cast<uint64_t>(m_Entity.GetUUID()), key.c_str(), out) ? out : defaultValue;
+    }
+
     bool ScriptableEntity::CreateDynamicMaterialInstance(uint32_t slot) {
         return DynamicMaterialInstance::Create(m_Entity, slot).IsValid();
     }

@@ -416,6 +416,14 @@ namespace Kite {
         [[nodiscard]] KITE_API WaterSurfaceSample SampleWaterSurface(double worldX, double worldZ) const;
         [[nodiscard]] KITE_API WaterSurfaceSample SampleWaterSurface(const glm::vec3& worldPos) const;
 
+        // Non-virtual ABI v5 AI plugin helpers (preserves vtable layout and KITE_SCRIPT_ABI_VERSION)
+        KITE_API bool ReportAINoiseStimulus(const glm::vec3& position, float radius, float loudness = 1.0f, uint64_t sourceEntityId = 0u) const;
+        KITE_API bool ReportAIDamageStimulus(uint64_t victimEntityId, uint64_t attackerEntityId, float amount, const glm::vec3& hitPosition) const;
+        KITE_API bool SetAIBlackboardFloat(const std::string& key, float value) const;
+        KITE_API bool SetAIBlackboardBool(const std::string& key, bool value) const;
+        KITE_API float GetAIBlackboardFloat(const std::string& key, float defaultValue = 0.0f) const;
+        KITE_API bool GetAIBlackboardBool(const std::string& key, bool defaultValue = false) const;
+
         // Non-virtual ABI v5 DynamicMaterialInstance & MaterialParameterCollection helpers
         KITE_API bool CreateDynamicMaterialInstance(uint32_t slot = 0u);
         KITE_API bool SetMaterialScalar(std::string_view name, float value, uint32_t slot = 0u);
