@@ -16,6 +16,7 @@
 
 #include <Kite/Components.hpp>
 #include <Kite/CameraComponents.hpp>
+#include <Kite/LightingComponents.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
 #include <Kite/AnimationAssetCodec.hpp>
@@ -89,6 +90,21 @@ void LyraControlScript::OnCreate() {
     m_CameraDefaultsCaptured = false;
     m_ActiveUpperMontage = 0;
 
+    m_PistolAmmo = { 12, 12, 72, 72 };
+    m_RifleAmmo = { 30, 30, 120, 120 };
+    m_FireCooldown = 0.0f;
+    m_DryFireCooldown = 0.0f;
+    m_ReloadTimer = 0.0f;
+    m_IsReloading = false;
+    m_ReloadStance = WeaponStance::Unarmed;
+    m_RecoilAccumPitch = 0.0f;
+    m_RngState = 0x5A17E3C1u;
+    m_CombatFXInitialized = false;
+    m_MuzzleFlashTimer = 0.0f;
+    m_TracerCursor = 0;
+    m_SparkCursor = 0;
+    m_BulletHoleCursor = 0;
+
     m_OverlayMenuOpen = false;
     m_OverlayMenuHoldMode = false;
     m_RestoreCursorLockOnMenuClose = false;
@@ -138,7 +154,14 @@ void LyraControlScript::OnCreate() {
 }
 
 void LyraControlScript::OnDestroy() {
+    DestroyCombatFXPool();
     UnregisterUIActions();
+}
+
+void LyraControlScript::ResetWeaponReload() {
+    m_IsReloading = false;
+    m_ReloadTimer = 0.0f;
+    m_ReloadStance = WeaponStance::Unarmed;
 }
 
 void LyraControlScript::SetWeaponStance(WeaponStance stance, bool playEquipMontage) {
@@ -154,6 +177,9 @@ void LyraControlScript::SetWeaponStance(WeaponStance stance, bool playEquipMonta
         m_TurnPulseTimer = 0.0f;
         m_TurnInPlaceTimer = 0.0f;
     };
+
+    ResetWeaponReload();
+    m_FireCooldown = 0.12f;
 
     if (stance == WeaponStance::Unarmed) {
         UnlinkAnimLayer("WeaponLocomotion", 0.20f);
@@ -302,20 +328,471 @@ void LyraControlScript::CyclePendingOverlay(int delta) {
     }
 }
 
+namespace {
+
+    glm::quat QuatFromForwardZ(const glm::vec3& dir) {
+        const float len = glm::length(dir);
+        if (len < 1e-5f) {
+            return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        const glm::vec3 d = dir / len;
+        const glm::vec3 up = (std::abs(d.y) > 0.98f) ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+        return glm::normalize(glm::quatLookAt(-d, up));
+    }
+
+    void SetFXEntityVisible(Kite::Entity ent, bool visible, const glm::vec3& activeScale) {
+        if (!ent) {
+            return;
+        }
+        if (ent.HasComponent<Kite::EntityStateComponent>()) {
+            auto& es = ent.GetComponent<Kite::EntityStateComponent>();
+            es.VisibleSelf = visible;
+            es.VisibleInHierarchy = visible;
+        }
+        if (ent.HasComponent<Kite::TransformComponent>()) {
+            auto& tc = ent.GetComponent<Kite::TransformComponent>();
+            tc.Scale = visible ? activeScale : glm::vec3(0.0f);
+            ++tc.TransformEpoch;
+        }
+    }
+
+    void ConfigureFXMeshEntity(Kite::Entity ent,
+                               const char* meshPath,
+                               const glm::vec4& albedo,
+                               const glm::vec3& emissionColor,
+                               float emissionIntensity,
+                               float roughness) {
+        auto& mesh = ent.AddComponent<Kite::MeshInstance3D>(meshPath, 3, 1.0f, albedo, albedo);
+        mesh.CastRTShadows = false;
+        mesh.ReceiveDecals = false;
+        auto& mat = ent.AddComponent<Kite::MaterialComponent>();
+        mat.AlbedoColor = albedo;
+        mat.EmissionColor = emissionColor;
+        mat.EmissionIntensity = emissionIntensity;
+        mat.Roughness = roughness;
+        mat.Metallic = 0.0f;
+        mat.SyncToRHI();
+        SetFXEntityVisible(ent, false, glm::vec3(1.0f));
+    }
+
+} // namespace
+
+float LyraControlScript::NextRand01() {
+    uint32_t x = m_RngState;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    m_RngState = (x == 0u) ? 0x5A17E3C1u : x;
+    return static_cast<float>(x & 0x00FFFFFFu) / static_cast<float>(0x01000000u);
+}
+
+float LyraControlScript::NextRandSigned() {
+    return NextRand01() * 2.0f - 1.0f;
+}
+
+void LyraControlScript::EnsureCombatFXPool() {
+    if (m_CombatFXInitialized) {
+        return;
+    }
+    auto* sceneData = GetEntity().GetSceneData();
+    if (!sceneData) {
+        return;
+    }
+
+    m_MuzzleFlashEnt = sceneData->CreateEntity("FX_MuzzleFlash");
+    ConfigureFXMeshEntity(
+        m_MuzzleFlashEnt,
+        "builtin://sphere",
+        glm::vec4(1.0f, 0.88f, 0.45f, 1.0f),
+        glm::vec3(1.0f, 0.72f, 0.22f),
+        32.0f,
+        0.2f);
+    auto& light = m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(
+        glm::vec3(1.0f, 0.72f, 0.28f), 0.0f, 5.0f, 1.5f);
+    light.Intensity = 0.0f;
+
+    for (size_t i = 0; i < m_Tracers.size(); ++i) {
+        auto& slot = m_Tracers[i];
+        slot.Entity = sceneData->CreateEntity("FX_BulletTracer");
+        ConfigureFXMeshEntity(
+            slot.Entity,
+            "builtin://cube",
+            glm::vec4(1.0f, 0.94f, 0.62f, 1.0f),
+            glm::vec3(1.0f, 0.78f, 0.28f),
+            26.0f,
+            0.2f);
+        slot.Active = false;
+    }
+
+    for (size_t i = 0; i < m_Sparks.size(); ++i) {
+        auto& slot = m_Sparks[i];
+        slot.Entity = sceneData->CreateEntity("FX_ImpactSpark");
+        ConfigureFXMeshEntity(
+            slot.Entity,
+            "builtin://cube",
+            glm::vec4(1.0f, 0.85f, 0.40f, 1.0f),
+            glm::vec3(1.0f, 0.72f, 0.22f),
+            28.0f,
+            0.2f);
+        slot.Active = false;
+    }
+
+    for (size_t i = 0; i < m_BulletHoles.size(); ++i) {
+        m_BulletHoles[i] = sceneData->CreateEntity("FX_BulletHole");
+        ConfigureFXMeshEntity(
+            m_BulletHoles[i],
+            "builtin://cube",
+            glm::vec4(0.04f, 0.04f, 0.05f, 1.0f),
+            glm::vec3(0.0f),
+            0.0f,
+            0.95f);
+    }
+
+    m_CombatFXInitialized = true;
+}
+
+void LyraControlScript::DestroyCombatFXPool() {
+    auto* sceneData = GetEntity().GetSceneData();
+    auto destroyIfValid = [&](Kite::Entity& ent) {
+        if (ent && sceneData) {
+            sceneData->DestroyEntity(ent);
+        }
+        ent = Kite::Entity{};
+    };
+
+    destroyIfValid(m_MuzzleFlashEnt);
+    for (auto& slot : m_Tracers) {
+        destroyIfValid(slot.Entity);
+        slot.Active = false;
+    }
+    for (auto& slot : m_Sparks) {
+        destroyIfValid(slot.Entity);
+        slot.Active = false;
+    }
+    for (auto& hole : m_BulletHoles) {
+        destroyIfValid(hole);
+    }
+    m_CombatFXInitialized = false;
+    m_MuzzleFlashTimer = 0.0f;
+}
+
+glm::vec3 LyraControlScript::GetActiveMuzzleWorldPos(const glm::vec3& fallbackOrigin, const glm::vec3& aimDir) const {
+    const glm::vec3 fallback = fallbackOrigin + aimDir * 0.45f;
+    if (m_WeaponStance == WeaponStance::Unarmed) {
+        return fallback;
+    }
+    const char* tag = (m_WeaponStance == WeaponStance::Rifle) ? "Weapon_Rifle" : "Weapon_Pistol";
+    Kite::Entity weapon = FindWeaponEntity(tag);
+    if (!weapon || !weapon.HasComponent<Kite::TransformComponent>() || !weapon.HasComponent<Kite::AnimatorComponent>()) {
+        return fallback;
+    }
+    const auto& wAnim = weapon.GetComponent<Kite::AnimatorComponent>();
+    if (!wAnim.AnimatorInstance) {
+        return fallback;
+    }
+    const auto skel = wAnim.AnimatorInstance->GetSkeleton();
+    if (!skel) {
+        return fallback;
+    }
+    const int barrelIdx = skel->FindBoneIndex("Barrel");
+    const auto& globalMats = wAnim.AnimatorInstance->GetGlobalMatrices();
+    if (barrelIdx < 0 || static_cast<size_t>(barrelIdx) >= globalMats.size()) {
+        return fallback;
+    }
+    const glm::mat4 weaponWorld = weapon.GetComponent<Kite::TransformComponent>().WorldMatrix;
+    const glm::vec3 muzzlePos = glm::vec3(weaponWorld * globalMats[barrelIdx][3]);
+    const float maxDist = 2.5f;
+    if (!std::isfinite(muzzlePos.x) || !std::isfinite(muzzlePos.y) || !std::isfinite(muzzlePos.z)) {
+        return fallback;
+    }
+    if (HasComponent<Kite::TransformComponent>()) {
+        const glm::vec3 charPos = GetComponent<Kite::TransformComponent>().Translation;
+        if (glm::length(muzzlePos - charPos) > maxDist) {
+            return fallback;
+        }
+    }
+    return muzzlePos;
+}
+
+void LyraControlScript::TriggerMuzzleFlash(const glm::vec3& muzzlePos) {
+    EnsureCombatFXPool();
+    m_MuzzleFlashTimer = m_MuzzleFlashDuration;
+    if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::TransformComponent>()) {
+        auto& tc = m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>();
+        tc.Translation = muzzlePos;
+        const float roll = NextRand01() * 6.2831853f;
+        tc.Rotation = glm::angleAxis(roll, glm::vec3(0.0f, 1.0f, 0.0f));
+        const float s = (m_WeaponStance == WeaponStance::Rifle) ? 0.095f : 0.068f;
+        SetFXEntityVisible(m_MuzzleFlashEnt, true, glm::vec3(s));
+        if (m_MuzzleFlashEnt.HasComponent<Kite::PointLightComponent>()) {
+            m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity =
+                (m_WeaponStance == WeaponStance::Rifle) ? 11.0f : 8.5f;
+        }
+    }
+}
+
+void LyraControlScript::SpawnBulletTracer(const glm::vec3& start, const glm::vec3& end, float speed, float length) {
+    EnsureCombatFXPool();
+    const glm::vec3 delta = end - start;
+    const float totalDist = glm::length(delta);
+    if (totalDist < 0.08f) {
+        return;
+    }
+    auto& slot = m_Tracers[m_TracerCursor];
+    m_TracerCursor = (m_TracerCursor + 1) % m_Tracers.size();
+
+    slot.Start = start;
+    slot.Dir = delta / totalDist;
+    slot.TotalDist = totalDist;
+    slot.Traveled = 0.0f;
+    slot.Speed = speed;
+    slot.Length = std::min(length, totalDist);
+    slot.Active = true;
+
+    if (slot.Entity && slot.Entity.HasComponent<Kite::TransformComponent>()) {
+        auto& tc = slot.Entity.GetComponent<Kite::TransformComponent>();
+        const float initialLen = std::min(slot.Length, std::max(0.35f, slot.TotalDist * 0.25f));
+        slot.Traveled = initialLen;
+        tc.Translation = slot.Start + slot.Dir * (0.5f * initialLen);
+        tc.Rotation = QuatFromForwardZ(slot.Dir);
+        SetFXEntityVisible(slot.Entity, true, glm::vec3(0.015f, 0.015f, initialLen));
+    }
+}
+
+void LyraControlScript::SpawnImpactEffects(const glm::vec3& hitPos,
+                                           const glm::vec3& hitNormal,
+                                           const glm::vec3& shotDir,
+                                           bool isRifle) {
+    EnsureCombatFXPool();
+    const float nLen = glm::length(hitNormal);
+    const glm::vec3 n = (nLen > 1e-4f) ? (hitNormal / nLen) : -shotDir;
+
+    // Bullet hole marker ring buffer
+    Kite::Entity hole = m_BulletHoles[m_BulletHoleCursor];
+    m_BulletHoleCursor = (m_BulletHoleCursor + 1) % m_BulletHoles.size();
+    if (hole && hole.HasComponent<Kite::TransformComponent>()) {
+        auto& tc = hole.GetComponent<Kite::TransformComponent>();
+        tc.Translation = hitPos + n * 0.006f;
+        tc.Rotation = QuatFromForwardZ(n);
+        const float markSize = isRifle ? 0.056f : 0.044f;
+        SetFXEntityVisible(hole, true, glm::vec3(markSize, markSize, 0.004f));
+    }
+
+    // Impact sparks bouncing off the surface normal
+    const glm::vec3 refl = shotDir - 2.0f * glm::dot(shotDir, n) * n;
+    for (int i = 0; i < 3; ++i) {
+        auto& sp = m_Sparks[m_SparkCursor];
+        m_SparkCursor = (m_SparkCursor + 1) % m_Sparks.size();
+        sp.Pos = hitPos + n * 0.015f;
+        const float speed = 2.6f + NextRand01() * 3.0f;
+        const glm::vec3 jitter(NextRandSigned() * 1.4f, NextRandSigned() * 1.4f, NextRandSigned() * 1.4f);
+        sp.Vel = refl * speed + n * (1.2f + NextRand01() * 1.4f) + jitter;
+        sp.MaxLife = 0.18f + NextRand01() * 0.10f;
+        sp.Life = sp.MaxLife;
+        sp.Active = true;
+        if (sp.Entity && sp.Entity.HasComponent<Kite::TransformComponent>()) {
+            auto& tc = sp.Entity.GetComponent<Kite::TransformComponent>();
+            tc.Translation = sp.Pos;
+            tc.Rotation = QuatFromForwardZ(sp.Vel);
+            SetFXEntityVisible(sp.Entity, true, glm::vec3(0.022f));
+        }
+    }
+}
+
+void LyraControlScript::UpdateCombatFX(float dt) {
+    if (!m_CombatFXInitialized) {
+        return;
+    }
+
+    // Muzzle flash fade & follow barrel
+    if (m_MuzzleFlashTimer > 0.0f) {
+        m_MuzzleFlashTimer = std::max(0.0f, m_MuzzleFlashTimer - dt);
+        if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::TransformComponent>()) {
+            const float t = m_MuzzleFlashTimer / std::max(0.001f, m_MuzzleFlashDuration);
+            auto& tc = m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>();
+            tc.Translation = GetActiveMuzzleWorldPos(m_LastAimOrigin, m_LastCamRayDir);
+            const float baseScale = (m_WeaponStance == WeaponStance::Rifle) ? 0.095f : 0.068f;
+            SetFXEntityVisible(m_MuzzleFlashEnt, m_MuzzleFlashTimer > 0.0f, glm::vec3(baseScale * t));
+            if (m_MuzzleFlashEnt.HasComponent<Kite::PointLightComponent>()) {
+                const float baseIntensity = (m_WeaponStance == WeaponStance::Rifle) ? 11.0f : 8.5f;
+                m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = baseIntensity * t;
+            }
+        }
+    }
+
+    // Active tracers
+    for (auto& slot : m_Tracers) {
+        if (!slot.Active) {
+            continue;
+        }
+        slot.Traveled += slot.Speed * dt;
+        if (slot.Traveled >= slot.TotalDist) {
+            slot.Active = false;
+            SetFXEntityVisible(slot.Entity, false, glm::vec3(0.0f));
+            continue;
+        }
+        const float visLen = std::min(slot.Length, slot.Traveled);
+        if (slot.Entity && slot.Entity.HasComponent<Kite::TransformComponent>()) {
+            auto& tc = slot.Entity.GetComponent<Kite::TransformComponent>();
+            tc.Translation = slot.Start + slot.Dir * (slot.Traveled - 0.5f * visLen);
+            tc.Rotation = QuatFromForwardZ(slot.Dir);
+            SetFXEntityVisible(slot.Entity, true, glm::vec3(0.015f, 0.015f, visLen));
+        }
+    }
+
+    // Active sparks
+    for (auto& sp : m_Sparks) {
+        if (!sp.Active) {
+            continue;
+        }
+        sp.Life -= dt;
+        if (sp.Life <= 0.0f) {
+            sp.Active = false;
+            SetFXEntityVisible(sp.Entity, false, glm::vec3(0.0f));
+            continue;
+        }
+        sp.Vel.y -= 14.0f * dt;
+        sp.Pos += sp.Vel * dt;
+        const float t = sp.Life / std::max(0.001f, sp.MaxLife);
+        const float s = 0.004f + 0.018f * t;
+        if (sp.Entity && sp.Entity.HasComponent<Kite::TransformComponent>()) {
+            auto& tc = sp.Entity.GetComponent<Kite::TransformComponent>();
+            tc.Translation = sp.Pos;
+            tc.Rotation = QuatFromForwardZ(sp.Vel);
+            SetFXEntityVisible(sp.Entity, true, glm::vec3(s, s, s * 2.2f));
+        }
+    }
+}
+
+void LyraControlScript::ExecuteWeaponShot(const glm::vec3& camPos,
+                                          const glm::vec3& camRayDir,
+                                          const glm::vec3& aimOrigin,
+                                          Kite::PawnControlInputComponent& pawn) {
+    if (m_WeaponStance == WeaponStance::Unarmed || m_IsReloading) {
+        return;
+    }
+
+    const bool isRifle = (m_WeaponStance == WeaponStance::Rifle);
+    WeaponAmmoState& ammo = isRifle ? m_RifleAmmo : m_PistolAmmo;
+    const glm::vec3 muzzlePos = GetActiveMuzzleWorldPos(aimOrigin, camRayDir);
+
+    if (ammo.Mag <= 0) {
+        if (m_DryFireCooldown <= 0.0f) {
+            PlaySoundCue(isRifle ? "audio/cues/SC_Rifle_DryFire.kiteasset"
+                                 : "audio/cues/SC_Pistol_DryFire.kiteasset",
+                         muzzlePos, 1.0f, 1.0f);
+            m_DryFireCooldown = 0.25f;
+            if (ammo.Reserve > 0) {
+                TriggerReload(false);
+            }
+        }
+        return;
+    }
+
+    --ammo.Mag;
+    m_FireCooldown = isRifle ? 0.10f : 0.20f;
+    m_CrosshairBloomTimer = 0.12f;
+
+    const auto& mtg = isRifle ? m_MtgRifleFire : m_MtgPistolFire;
+    if (mtg) {
+        m_ActiveUpperMontage = MontagePlay(mtg);
+    }
+    TriggerActiveWeaponAnim("Fire");
+
+    const float maxRange = 150.0f;
+    glm::vec3 targetPoint = camPos + camRayDir * maxRange;
+    bool hasHit = false;
+    Kite::RayCastHit finalHit{};
+    Kite::PhysicsScene* physScene = nullptr;
+    Kite::BodyID selfBodyID{};
+    if (HasComponent<Kite::CharacterControllerComponent>()) {
+        const auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+        if (ccc.RuntimeController) {
+            selfBodyID = ccc.RuntimeController->GetInnerBodyID();
+        }
+    }
+
+    if (auto* sceneData = GetEntity().GetSceneData()) {
+        if (auto* rtScene = sceneData->GetRuntimeScene()) {
+            physScene = rtScene->GetPhysicsScene();
+        }
+    }
+
+    if (physScene) {
+        const glm::vec3 charPos = HasComponent<Kite::TransformComponent>()
+            ? GetComponent<Kite::TransformComponent>().Translation
+            : aimOrigin;
+        const float distToCharPlane = glm::dot(charPos - camPos, camRayDir);
+        const float rayStartOffset = std::max(0.0f, distToCharPlane + 0.45f);
+        const glm::vec3 rayStart = camPos + camRayDir * rayStartOffset;
+
+        Kite::PhysicsQueryFilter filter{};
+        filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
+        Kite::RayCastHit primaryHit{};
+        if (physScene->CastRay(rayStart, camRayDir, maxRange, primaryHit, filter)) {
+            if (primaryHit.HitBodyID != selfBodyID) {
+                targetPoint = primaryHit.Position;
+                finalHit = primaryHit;
+                hasHit = true;
+            }
+        }
+    }
+
+    const glm::vec3 shotVec = targetPoint - muzzlePos;
+    const float shotDist = glm::length(shotVec);
+    const glm::vec3 shotDir = (shotDist > 1e-4f) ? (shotVec / shotDist) : camRayDir;
+
+    // Secondary obstruction ray from muzzle to converged crosshair point
+    if (physScene && shotDist > 0.35f) {
+        Kite::PhysicsQueryFilter filter{};
+        filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
+        Kite::RayCastHit muzzleHit{};
+        const glm::vec3 muzzleRayStart = muzzlePos + shotDir * 0.08f;
+        const float checkDist = std::max(0.05f, shotDist - 0.10f);
+        if (physScene->CastRay(muzzleRayStart, shotDir, checkDist, muzzleHit, filter)) {
+            if (muzzleHit.HitBodyID != selfBodyID && muzzleHit.Distance > 0.18f) {
+                targetPoint = muzzleHit.Position;
+                finalHit = muzzleHit;
+                hasHit = true;
+            }
+        }
+    }
+
+    const float hitImpulse = isRifle ? 24.0f : 16.0f;
+    if (hasHit) {
+        if (physScene) {
+            physScene->AddImpulseAtPosition(finalHit.HitBodyID, shotDir * hitImpulse, finalHit.Position);
+        }
+        SpawnImpactEffects(finalHit.Position, finalHit.Normal, shotDir, isRifle);
+    }
+
+    SpawnBulletTracer(muzzlePos, targetPoint, isRifle ? 190.0f : 150.0f, isRifle ? 2.6f : 1.8f);
+    TriggerMuzzleFlash(muzzlePos);
+
+    // Camera recoil kick (gentle upward pitch + small yaw jitter)
+    const float recoilPitch = isRifle ? 0.85f : 1.35f;
+    const float recoilYaw = NextRandSigned() * (isRifle ? 0.45f : 0.35f);
+    pawn.ControlEulerDeg.x = std::clamp(pawn.ControlEulerDeg.x + recoilPitch, -55.0f, 40.0f);
+    pawn.ControlEulerDeg.y += recoilYaw;
+    m_RecoilAccumPitch = std::min(m_RecoilAccumPitch + recoilPitch, 6.0f);
+
+    // M61 3D layered SoundCue (also emits AI noise stimulus from cue's noiseRadius/noiseLoudness)
+    PlaySoundCue(isRifle ? "audio/cues/SC_Rifle_Fire.kiteasset"
+                         : "audio/cues/SC_Pistol_Fire.kiteasset",
+                 muzzlePos, 1.0f, 1.0f);
+}
+
 void LyraControlScript::TriggerFire(bool autoEquipIfUnarmed) {
     EnsureWeaponAssetsLoaded();
     if (autoEquipIfUnarmed && m_WeaponStance == WeaponStance::Unarmed && m_PistolLayerProgram) {
         SetWeaponStance(WeaponStance::Pistol, false);
         m_PendingOverlay = m_WeaponStance;
     }
-    const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleFire
-                    : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolFire
-                    : std::shared_ptr<const Kite::CompiledMontage>{};
-    if (mtg) {
-        m_ActiveUpperMontage = MontagePlay(mtg);
-        m_CrosshairBloomTimer = 0.12f;
-        TriggerActiveWeaponAnim("Fire");
+    if (m_WeaponStance == WeaponStance::Unarmed || !HasComponent<Kite::PawnControlInputComponent>()) {
+        return;
     }
+    auto& pawn = GetComponent<Kite::PawnControlInputComponent>();
+    ExecuteWeaponShot(m_LastCamPos, m_LastCamRayDir, m_LastAimOrigin, pawn);
 }
 
 void LyraControlScript::TriggerReload(bool autoEquipIfUnarmed) {
@@ -324,13 +801,32 @@ void LyraControlScript::TriggerReload(bool autoEquipIfUnarmed) {
         SetWeaponStance(WeaponStance::Pistol, false);
         m_PendingOverlay = m_WeaponStance;
     }
-    const auto& mtg = (m_WeaponStance == WeaponStance::Rifle) ? m_MtgRifleReload
-                    : (m_WeaponStance == WeaponStance::Pistol) ? m_MtgPistolReload
-                    : std::shared_ptr<const Kite::CompiledMontage>{};
+    if (m_WeaponStance == WeaponStance::Unarmed || m_IsReloading) {
+        return;
+    }
+    const bool isRifle = (m_WeaponStance == WeaponStance::Rifle);
+    WeaponAmmoState& ammo = isRifle ? m_RifleAmmo : m_PistolAmmo;
+    if (ammo.Mag >= ammo.MagSize) {
+        return;
+    }
+    if (ammo.Reserve <= 0) {
+        // Gym convenience: pressing R when completely dry refills reserve & magazine.
+        ammo.Reserve = ammo.MaxReserve;
+    }
+
+    m_IsReloading = true;
+    m_ReloadStance = m_WeaponStance;
+    m_ReloadTimer = isRifle ? 1.75f : 1.35f;
+
+    const auto& mtg = isRifle ? m_MtgRifleReload : m_MtgPistolReload;
     if (mtg) {
         m_ActiveUpperMontage = MontagePlay(mtg);
-        TriggerActiveWeaponAnim("Reload");
     }
+    TriggerActiveWeaponAnim("Reload");
+    const glm::vec3 muzzlePos = GetActiveMuzzleWorldPos(m_LastAimOrigin, m_LastCamRayDir);
+    PlaySoundCue(isRifle ? "audio/cues/SC_Rifle_ReloadOut.kiteasset"
+                         : "audio/cues/SC_Pistol_ReloadOut.kiteasset",
+                 muzzlePos, 1.0f, 1.0f);
 }
 
 void LyraControlScript::TriggerMelee(bool autoEquipIfUnarmed) {
@@ -446,6 +942,20 @@ void LyraControlScript::SyncPoseMenuUI() {
     SetUI("crosshairTight", m_EffectiveADS && (m_CrosshairBloomTimer <= 0.0f));
     SetUI("crosshairBloom", m_EffectiveADS && (m_CrosshairBloomTimer > 0.0f));
     SetUI("crosshairFiring", m_CrosshairBloomTimer > 0.0f);
+
+    const bool armed = (m_WeaponStance != WeaponStance::Unarmed);
+    SetUI("ammoHudVisible", armed);
+    if (armed) {
+        const WeaponAmmoState& ammo = (m_WeaponStance == WeaponStance::Rifle) ? m_RifleAmmo : m_PistolAmmo;
+        if (m_IsReloading) {
+            SetUI("ammoText", std::string("RELOADING..."));
+            SetUI("ammoLow", true);
+        } else {
+            const int lowThresh = std::max(3, ammo.MagSize / 4);
+            SetUI("ammoText", std::to_string(ammo.Mag) + " / " + std::to_string(ammo.Reserve));
+            SetUI("ammoLow", ammo.Mag <= lowThresh);
+        }
+    }
 }
 
 void LyraControlScript::UpdateADSCamera(float dt, bool aiming) {
@@ -831,7 +1341,32 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         ToggleAimOffset();
     }
 
+    m_FireCooldown = std::max(0.0f, m_FireCooldown - dt);
+    m_DryFireCooldown = std::max(0.0f, m_DryFireCooldown - dt);
+
+    if (m_IsReloading) {
+        if (m_ReloadStance != m_WeaponStance) {
+            ResetWeaponReload();
+        } else {
+            m_ReloadTimer -= dt;
+            if (m_ReloadTimer <= 0.0f) {
+                const bool isRifle = (m_WeaponStance == WeaponStance::Rifle);
+                WeaponAmmoState& ammo = isRifle ? m_RifleAmmo : m_PistolAmmo;
+                const int needed = std::max(0, ammo.MagSize - ammo.Mag);
+                const int transfer = std::min(needed, ammo.Reserve);
+                ammo.Mag += transfer;
+                ammo.Reserve -= transfer;
+                ResetWeaponReload();
+                const glm::vec3 muzzlePos = GetActiveMuzzleWorldPos(m_LastAimOrigin, m_LastCamRayDir);
+                PlaySoundCue(isRifle ? "audio/cues/SC_Rifle_ReloadIn.kiteasset"
+                                     : "audio/cues/SC_Pistol_ReloadIn.kiteasset",
+                             muzzlePos, 1.0f, 1.0f);
+            }
+        }
+    }
+
     EnsureWeaponAssetsLoaded();
+    bool fireTriggeredThisTick = false;
     if (!gameplayBlocked) {
         if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D1)) {
             SetWeaponStance(WeaponStance::Unarmed, true);
@@ -848,13 +1383,16 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         if (m_WeaponStance != WeaponStance::Unarmed && Kite::Input::IsKeyJustPressed(Kite::KeyCode::G)) {
             ToggleADS();
         }
-        const bool firePressed = Kite::Input::IsKeyJustPressed(Kite::KeyCode::F) ||
-            (!menuConsumedLeftClick &&
-             (Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) &&
-             Kite::Input::IsMouseButtonJustPressed(Kite::MouseCode::ButtonLeft));
-        if (firePressed) {
-            TriggerFire(false);
-        }
+        const bool lmbAllowed = !menuConsumedLeftClick &&
+            (Kite::Input::GetCursorMode() == Kite::CursorMode::Locked);
+        const bool isRifle = (m_WeaponStance == WeaponStance::Rifle);
+        const bool fireInput = isRifle
+            ? (Kite::Input::IsKeyPressed(Kite::KeyCode::F) ||
+               (lmbAllowed && Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonLeft)))
+            : (Kite::Input::IsKeyJustPressed(Kite::KeyCode::F) ||
+               (lmbAllowed && Kite::Input::IsMouseButtonJustPressed(Kite::MouseCode::ButtonLeft)));
+        fireTriggeredThisTick = fireInput && (m_WeaponStance != WeaponStance::Unarmed) &&
+            !m_OverlayMenuOpen && (m_FireCooldown <= 0.0f);
         if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::R)) {
             TriggerReload(false);
         }
@@ -1109,6 +1647,18 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     const glm::vec3 curRight = curBasisRot * glm::vec3(-1.0f, 0.0f, 0.0f);
     const float shoulderHeight = activeCrouch ? 1.02f : 1.42f;
     const glm::vec3 aimOrigin = tc.Translation + glm::vec3(0.0f, shoulderHeight, 0.0f) + curRight * 0.14f + curForward * 0.28f;
+    m_LastCamPos = camPos;
+    m_LastCamRayDir = camRayDir;
+    m_LastAimOrigin = aimOrigin;
+
+    if (fireTriggeredThisTick) {
+        ExecuteWeaponShot(camPos, camRayDir, aimOrigin, pawn);
+    } else if (m_RecoilAccumPitch > 0.001f && m_FireCooldown <= 0.0f) {
+        const float recover = std::min(m_RecoilAccumPitch, 6.5f * dt);
+        pawn.ControlEulerDeg.x = std::clamp(pawn.ControlEulerDeg.x - recover, -55.0f, 40.0f);
+        m_RecoilAccumPitch -= recover;
+    }
+
     const glm::vec3 toAimTarget = aimTargetWorld - aimOrigin;
     const glm::vec3 aimDirWorld = (glm::length(toAimTarget) > 1e-4f) ? glm::normalize(toAimTarget) : camRayDir;
     const float aimHorizLen = std::hypot(aimDirWorld.x, aimDirWorld.z);
@@ -1329,6 +1879,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetBool("IsADS", m_EffectiveADS && !m_TurnActive);
     }
 
+    UpdateCombatFX(dt);
     UpdateADSCamera(dt, m_EffectiveADS);
     SyncPoseMenuUI();
 }

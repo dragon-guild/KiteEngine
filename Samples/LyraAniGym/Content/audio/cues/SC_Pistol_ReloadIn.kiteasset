@@ -1,0 +1,42 @@
+SoundCue {
+  name: "SC_Pistol_ReloadIn"
+  bus: "SFX"
+  volume: 0.88
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 6.0
+  noiseLoudness: 0.35
+  Attenuation {
+    curve: "Linear"
+    innerRadius: 2.0
+    maxRadius: 22.0
+    rolloff: 1.0
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "weapon_reload"
+    maxVoices: 4
+    stealPolicy: "Oldest"
+    priority: 0.8
+  }
+  Modulator {
+    name: "PistolReloadInMod"
+    pitchMin: 0.97
+    pitchMax: 1.03
+    volumeMin: 0.95
+    volumeMax: 1.02
+    Mixer {
+      name: "ClipInAndSlide"
+      WavePlayer {
+        clip: "audio/weapons/pistol/Weapons_Pistol_ClipIn_01.wav"
+        gain: 0.90
+      }
+      WavePlayer {
+        clip: "audio/weapons/pistol/Weapons_Pistol_Slide_01.wav"
+        gain: 0.75
+      }
+    }
+  }
+}

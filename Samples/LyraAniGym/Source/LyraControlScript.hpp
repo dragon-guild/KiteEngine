@@ -18,6 +18,7 @@
 #include <Kite/ScriptRegistry.hpp>
 #include <Kite/ScriptField.hpp>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -26,6 +27,7 @@
 namespace Kite {
     class CompiledControllerProgram;
     class CompiledMontage;
+    struct PawnControlInputComponent;
 }
 
 class LyraControlScript : public Kite::ScriptableEntity {
@@ -74,9 +76,50 @@ private:
     void ToggleAimOffset();
     void ToggleLookAtIK();
     void UpdateADSCamera(float dt, bool aiming);
+    void EnsureCombatFXPool();
+    void DestroyCombatFXPool();
+    void UpdateCombatFX(float dt);
+    void ResetWeaponReload();
+    glm::vec3 GetActiveMuzzleWorldPos(const glm::vec3& fallbackOrigin, const glm::vec3& aimDir) const;
+    void SpawnBulletTracer(const glm::vec3& start, const glm::vec3& end, float speed, float length);
+    void SpawnImpactEffects(const glm::vec3& hitPos, const glm::vec3& hitNormal, const glm::vec3& shotDir, bool isRifle);
+    void TriggerMuzzleFlash(const glm::vec3& muzzlePos);
+    void ExecuteWeaponShot(const glm::vec3& camPos,
+                           const glm::vec3& camRayDir,
+                           const glm::vec3& aimOrigin,
+                           Kite::PawnControlInputComponent& pawn);
+    float NextRand01();
+    float NextRandSigned();
     std::string GetActiveLocomotionStateName() const;
     bool CompleteTurnSnapIfNeeded();
     void TriggerPendingJumpRecoveryIfReady();
+
+    struct WeaponAmmoState {
+        int Mag = 0;
+        int MagSize = 0;
+        int Reserve = 0;
+        int MaxReserve = 0;
+    };
+
+    struct TracerSlot {
+        Kite::Entity Entity;
+        glm::vec3 Start{ 0.0f };
+        glm::vec3 Dir{ 0.0f, 0.0f, -1.0f };
+        float TotalDist = 0.0f;
+        float Traveled = 0.0f;
+        float Speed = 160.0f;
+        float Length = 2.0f;
+        bool Active = false;
+    };
+
+    struct SparkSlot {
+        Kite::Entity Entity;
+        glm::vec3 Pos{ 0.0f };
+        glm::vec3 Vel{ 0.0f };
+        float Life = 0.0f;
+        float MaxLife = 0.22f;
+        bool Active = false;
+    };
 
     std::shared_ptr<const Kite::CompiledControllerProgram> m_PistolLayerProgram;
     std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolFire;
@@ -100,6 +143,31 @@ private:
     glm::vec3 m_BaseCameraSocketOffset{ 0.0f, 0.2f, 0.0f };
     float m_BaseCameraFOV = 52.0f;
     uint64_t m_ActiveUpperMontage = 0;
+
+    // Weapon combat state (ammo, firing cadence, reload, recoil, pooled FX)
+    WeaponAmmoState m_PistolAmmo{ 12, 12, 72, 72 };
+    WeaponAmmoState m_RifleAmmo{ 30, 30, 120, 120 };
+    float m_FireCooldown = 0.0f;
+    float m_DryFireCooldown = 0.0f;
+    float m_ReloadTimer = 0.0f;
+    bool m_IsReloading = false;
+    WeaponStance m_ReloadStance = WeaponStance::Unarmed;
+    float m_RecoilAccumPitch = 0.0f;
+    uint32_t m_RngState = 0x5A17E3C1u;
+
+    bool m_CombatFXInitialized = false;
+    Kite::Entity m_MuzzleFlashEnt;
+    float m_MuzzleFlashTimer = 0.0f;
+    float m_MuzzleFlashDuration = 0.045f;
+    std::array<TracerSlot, 12> m_Tracers{};
+    size_t m_TracerCursor = 0;
+    std::array<SparkSlot, 18> m_Sparks{};
+    size_t m_SparkCursor = 0;
+    std::array<Kite::Entity, 24> m_BulletHoles{};
+    size_t m_BulletHoleCursor = 0;
+    glm::vec3 m_LastCamPos{ 0.0f };
+    glm::vec3 m_LastCamRayDir{ 0.0f, 0.0f, -1.0f };
+    glm::vec3 m_LastAimOrigin{ 0.0f };
 
     bool m_IsCrouching = false;
     bool m_FootIKUserEnabled = true;

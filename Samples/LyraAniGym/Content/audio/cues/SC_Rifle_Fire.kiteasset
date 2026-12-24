@@ -1,0 +1,60 @@
+SoundCue {
+  name: "SC_Rifle_Fire"
+  bus: "SFX"
+  volume: 0.92
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 38.0
+  noiseLoudness: 1.2
+  Attenuation {
+    curve: "InverseSquare"
+    innerRadius: 4.0
+    maxRadius: 75.0
+    rolloff: 1.0
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "weapon_fire"
+    maxVoices: 14
+    stealPolicy: "Oldest"
+    priority: 1.0
+  }
+  Modulator {
+    name: "RifleFireMod"
+    pitchMin: 0.96
+    pitchMax: 1.04
+    volumeMin: 0.94
+    volumeMax: 1.03
+    Mixer {
+      name: "RifleFireLayers"
+      Random {
+        name: "Punch"
+        gain: 0.95
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Punch-Close_01.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Punch-Close_02.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Punch-Close_03.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Punch-Close_04.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Punch-Close_05.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Punch-Close_06.wav" weight: 1.0 }
+      }
+      Random {
+        name: "NoiseClose"
+        gain: 0.65
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Noise-Exterior-Close_01.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Noise-Exterior-Close_02.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Noise-Exterior-Close_03.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Noise-Exterior-Close_04.wav" weight: 1.0 }
+      }
+      Random {
+        name: "Mech"
+        gain: 0.55
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Mech_01.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Mech_02.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Mech_03.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/rifle/Weapons_Rifle_Mech_04.wav" weight: 1.0 }
+      }
+    }
+  }
+}

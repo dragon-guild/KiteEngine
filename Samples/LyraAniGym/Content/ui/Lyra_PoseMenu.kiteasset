@@ -290,4 +290,31 @@ Canvas {
             }
         }
     }
+
+    Panel {
+        id: "weapon_ammo_pill"
+        visible: "{ammoHudVisible ?? false}"
+        anchorMin: [1, 0]
+        anchorMax: [1, 0]
+        pivot: [1, 0]
+        anchoredPosition: [-24, 24]
+        sizeDelta: [148, 38]
+        color: "#0B0D124D"
+        borderColor: "#FFFFFF12"
+        borderWidth: 1
+        cornerRadius: 4
+        raycastTarget: false
+
+        Text {
+            anchorMin: [0.5, 0.5]
+            anchorMax: [0.5, 0.5]
+            pivot: [0.5, 0.5]
+            anchoredPosition: [0, 0]
+            text: "{ammoText ?? 12 / 72}"
+            fontSize: 16
+            color: "{ammoLow ? #FFD166F2 : #E8ECF2E6}"
+            autoSize: true
+            raycastTarget: false
+        }
+    }
 }
