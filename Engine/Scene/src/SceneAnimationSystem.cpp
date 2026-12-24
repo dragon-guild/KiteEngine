@@ -411,6 +411,15 @@ namespace {
                 ac.PrevTickIndex = ac.CurrTickIndex;
                 ac.PrevLODLayoutHash = ac.CurrLODLayoutHash;
             }
+            if (auto sm = ac.AnimatorInstance->GetStateMachine()) {
+                const glm::mat4 worldM = scene.GetWorldTransform(Entity{ entityID, &scene });
+                const glm::vec3 actorPos(worldM[3]);
+                const glm::vec3 worldFwd(worldM * glm::vec4(0.0f, 0.0f, 1.0f, 0.0f));
+                glm::vec2 fwdXZ(worldFwd.x, worldFwd.z);
+                const float fwdLen = glm::length(fwdXZ);
+                fwdXZ = (fwdLen > 1e-4f) ? (fwdXZ / fwdLen) : glm::vec2(0.0f, 1.0f);
+                sm->GetMutableInstanceState().SetActorWorldTransform(actorPos, fwdXZ);
+            }
             playableActors.push_back(entityID);
             playableEvalPose.push_back(evalPose ? 1u : 0u);
         }

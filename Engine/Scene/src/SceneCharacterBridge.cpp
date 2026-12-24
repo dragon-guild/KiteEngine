@@ -149,11 +149,39 @@ namespace {
                     ccc.RootMotionDiagnostic = "Root motion discarded: CharacterController RuntimeController is unavailable.";
                 } else {
                     const bool hasExplicitInput = glm::length(ccc.MoveDirection) > 1e-4f;
-                    if (!hasExplicitInput && IsFiniteVec3(pendingRM.LocalTranslation)) {
+                    if (IsFiniteVec3(pendingRM.LocalTranslation) && (!hasExplicitInput || ccc.EnableRootMotionSteering)) {
                         const float sourceDt = pendingRM.SourceDt > 1e-6f ? pendingRM.SourceDt : dt;
                         const glm::vec3 worldDelta = tc.Rotation * pendingRM.LocalTranslation;
-                        rootMotionHorizVel = glm::vec3(worldDelta.x, 0.0f, worldDelta.z) / sourceDt;
+                        glm::vec3 rmHoriz = glm::vec3(worldDelta.x, 0.0f, worldDelta.z) / sourceDt;
                         rootMotionYawDelta = std::isfinite(pendingRM.YawDeltaRadians) ? pendingRM.YawDeltaRadians : 0.0f;
+                        if (ccc.EnableRootMotionSteering && hasExplicitInput) {
+                            const glm::vec3 wishFlat(ccc.MoveDirection.x, 0.0f, ccc.MoveDirection.z);
+                            const float wishLen = glm::length(wishFlat);
+                            if (wishLen > 1e-4f) {
+                                const glm::vec3 wishDirXZ = wishFlat / wishLen;
+                                const glm::vec3 curFwd3 = tc.Rotation * glm::vec3(0.0f, 0.0f, 1.0f);
+                                const glm::vec2 curFwdXZ(curFwd3.x, curFwd3.z);
+                                const float curFwdLen = glm::length(curFwdXZ);
+                                if (curFwdLen > 1e-4f) {
+                                    const glm::vec2 f = curFwdXZ / curFwdLen;
+                                    const glm::vec2 w(wishDirXZ.x, wishDirXZ.z);
+                                    const float yawErr = std::atan2(w.x * f.y - w.y * f.x, glm::dot(f, w));
+                                    const float maxSteerRad = glm::radians(std::max(0.0f, ccc.RootMotionMaxSteerDegPerSec)) * dt;
+                                    rootMotionYawDelta += std::clamp(yawErr, -maxSteerRad, maxSteerRad);
+                                }
+                                const float steerW = std::clamp(ccc.RootMotionSteerWeight, 0.0f, 1.0f);
+                                const float rmSpeed = glm::length(rmHoriz);
+                                if (rmSpeed >= ccc.RootMotionMinSpeedForSteer) {
+                                    const glm::vec3 rmDir = rmHoriz / rmSpeed;
+                                    const glm::vec3 blendedDir = glm::mix(rmDir, wishDirXZ, steerW);
+                                    const float blendedLen = glm::length(blendedDir);
+                                    rmHoriz = (blendedLen > 1e-4f) ? ((blendedDir / blendedLen) * rmSpeed) : (wishDirXZ * rmSpeed);
+                                } else {
+                                    rmHoriz += wishDirXZ * (ccc.WalkSpeed * 0.25f * steerW);
+                                }
+                            }
+                        }
+                        rootMotionHorizVel = rmHoriz;
                         appliedRootMotion = true;
                         ccc.RootMotionDiagnostic.clear();
                     }

@@ -390,6 +390,10 @@ namespace Kite {
         float TurnSmoothing = 12.0f;          // Smooth yaw rotation rate (s^-1)
         bool OrientRotationToMovement = true; // Automatically align yaw towards MoveDirection
         bool ConsumeRootMotion = true;        // Opt-in consumption of 1-tick deferred Animator RootMotionDelta
+        bool EnableRootMotionSteering = false;
+        float RootMotionMaxSteerDegPerSec = 180.0f;
+        float RootMotionSteerWeight = 0.65f;
+        float RootMotionMinSpeedForSteer = 0.1f;
         PendingRootMotionRequest PendingRootMotion;
         std::string RootMotionDiagnostic;
 
