@@ -28,6 +28,8 @@ if(COMMAND kite_add_plugin_module)
     endif()
     kite_add_plugin_module(AIEditor editor
         Editor/src/AIPluginEditor.cpp
+        Editor/src/AIDebugPanel.cpp
+        Editor/src/AIDebugOverlay.cpp
     )
     if(TARGET AIEditor)
         target_include_directories(AIEditor PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/include")
