@@ -18,6 +18,7 @@
 #include <Kite/AnimationClip.hpp>
 #include <Kite/AnimationDefinition.hpp>
 #include <Kite/CryptoHash.hpp>
+#include <Kite/MirrorDataTable.hpp>
 #include <Kite/PoseSearchSchema.hpp>
 #include <Kite/Skeleton.hpp>
 #include <glm/glm.hpp>
@@ -33,8 +34,33 @@ namespace Kite {
     inline constexpr char kPoseSearchKTDCDomain[4] = { 'P', 'O', 'S', 'E' };
     inline constexpr char kPoseSearchSectionFourCC[4] = { 'P', 'S', 'D', 'B' };
     inline constexpr uint32_t kPoseSearchSchemaVersion = 1u;
+    inline constexpr uint32_t kPoseSearchSchemaVersionV2 = 2u;
     inline constexpr uint32_t kPoseFeatureDim = 27u;
     inline constexpr std::array<float, 3> kPoseTrajectoryHorizons = { 0.3f, 0.6f, 1.0f };
+
+    inline constexpr uint32_t kPoseEntryFlagLooping = 1u;
+    inline constexpr uint32_t kPoseEntryFlagMirrored = 2u;
+    inline constexpr uint32_t kPoseEntryFlagBlockTransition = 4u;
+    inline constexpr uint32_t kPoseEntryFlagBranchIn = 8u;
+
+    enum class PoseSearchMirrorPolicy : uint32_t {
+        OriginalOnly = 0,
+        MirroredOnly = 1,
+        Both = 2
+    };
+
+    enum class PoseSearchLoopOverride : uint32_t {
+        Auto = 0,
+        ForceLoop = 1,
+        ForceNonLoop = 2
+    };
+
+    struct PoseSearchClipMetadata {
+        float CostBias = 0.0f;
+        PoseSearchMirrorPolicy MirrorPolicy = PoseSearchMirrorPolicy::OriginalOnly;
+        PoseSearchLoopOverride LoopOverride = PoseSearchLoopOverride::Auto;
+        std::vector<std::string> Tags;
+    };
 
     struct PoseSearchDatabaseDefinition {
         uint32_t SchemaVersion = 1;
@@ -42,12 +68,14 @@ namespace Kite {
         std::string Name = "PoseSearchDatabase";
         std::string SkeletonRef;
         std::string SchemaRef;
+        std::string MirrorDataTableRef;
         std::string CompatibilitySignature;
         float SampleRate = 30.0f;
         std::string PelvisBoneName = "Hips";
         std::string LeftFootBoneName = "LeftFoot";
         std::string RightFootBoneName = "RightFoot";
         std::vector<std::string> ClipRefs;
+        std::vector<PoseSearchClipMetadata> ClipMetadata; // Optional parallel array to ClipRefs
         float TrajectoryWeight = 1.5f;
         float PoseWeight = 1.0f;
         float VelocityWeight = 0.75f;
@@ -97,6 +125,7 @@ namespace Kite {
         uint32_t Flags = 0;
         float SampleTime = 0.0f;
         float ClipDuration = 0.0f;
+        float CostBias = 0.0f;
     };
 
     struct PoseSearchKDNode {
@@ -146,7 +175,8 @@ namespace Kite {
             const Skeleton& rig,
             const std::vector<std::shared_ptr<const AnimationClip>>& clips,
             std::shared_ptr<PoseSearchDatabase>& outDb,
-            std::string* outError = nullptr);
+            std::string* outError = nullptr,
+            const MirrorDataTable* mirrorTable = nullptr);
 
         KITE_API PoseSearchResult Query(const PoseSearchQuery& query,
                                         uint32_t currentClipIndex = UINT32_MAX,
@@ -166,11 +196,13 @@ namespace Kite {
 
         const std::string& GetName() const noexcept { return m_Name; }
         const std::string& GetCompatibilitySignature() const noexcept { return m_CompatibilitySignature; }
+        const std::string& GetMirrorDataTableRef() const noexcept { return m_MirrorDataTableRef; }
         const std::vector<std::string>& GetClipRefs() const noexcept { return m_ClipRefs; }
         const std::vector<PoseSearchEntry>& GetEntries() const noexcept { return m_Entries; }
         const std::vector<PoseSearchKDNode>& GetKDNodes() const noexcept { return m_KDNodes; }
         const PoseSearchSchemaDefinition& GetSchema() const noexcept { return m_Schema; }
         uint32_t GetFeatureDim() const noexcept { return m_FeatureDim; }
+        float GetMinEntryCostBias() const noexcept { return m_MinEntryCostBias; }
         size_t GetEntryCount() const noexcept { return m_Entries.size(); }
         size_t GetClipCount() const noexcept { return m_ClipRefs.size(); }
         size_t GetKDNodeCount() const noexcept { return m_KDNodes.size(); }
@@ -197,6 +229,7 @@ namespace Kite {
 
         std::string m_Name;
         std::string m_CompatibilitySignature;
+        std::string m_MirrorDataTableRef;
         std::vector<std::string> m_ClipRefs;
         PoseSearchSchemaDefinition m_Schema{};
         uint32_t m_FeatureDim = kPoseFeatureDim;
@@ -205,6 +238,7 @@ namespace Kite {
         float m_PoseWeight = 1.0f;
         float m_VelocityWeight = 0.75f;
         float m_ContinuingPoseBias = -0.15f;
+        float m_MinEntryCostBias = 0.0f;
         float m_InertializeDuration = 0.2f;
 
         std::array<float, kMaxPoseSearchFeatureDim> m_FeatureMeans{};

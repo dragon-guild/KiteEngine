@@ -27,7 +27,6 @@ namespace {
 
     constexpr uint32_t kKDLeafSize = 16u;
     constexpr float kContinuingTimeTolerance = 0.08f;
-    constexpr uint32_t kPoseEntryFlagLooping = 1u;
 
     bool IsContinuingPose(const PoseSearchEntry& entry, uint32_t currentClipIndex, float currentTime) noexcept {
         if (entry.ClipIndex != currentClipIndex) {
@@ -335,6 +334,7 @@ namespace {
     PoseSearchDatabase::PoseSearchDatabase(const PoseSearchDatabase& other)
         : m_Name(other.m_Name),
           m_CompatibilitySignature(other.m_CompatibilitySignature),
+          m_MirrorDataTableRef(other.m_MirrorDataTableRef),
           m_ClipRefs(other.m_ClipRefs),
           m_Schema(other.m_Schema),
           m_FeatureDim(other.m_FeatureDim),
@@ -343,6 +343,7 @@ namespace {
           m_PoseWeight(other.m_PoseWeight),
           m_VelocityWeight(other.m_VelocityWeight),
           m_ContinuingPoseBias(other.m_ContinuingPoseBias),
+          m_MinEntryCostBias(other.m_MinEntryCostBias),
           m_InertializeDuration(other.m_InertializeDuration),
           m_FeatureMeans(other.m_FeatureMeans),
           m_FeatureInvStdWeight(other.m_FeatureInvStdWeight),
@@ -359,6 +360,7 @@ namespace {
         ReleaseTelemetryAccounting();
         m_Name = other.m_Name;
         m_CompatibilitySignature = other.m_CompatibilitySignature;
+        m_MirrorDataTableRef = other.m_MirrorDataTableRef;
         m_ClipRefs = other.m_ClipRefs;
         m_Schema = other.m_Schema;
         m_FeatureDim = other.m_FeatureDim;
@@ -367,6 +369,7 @@ namespace {
         m_PoseWeight = other.m_PoseWeight;
         m_VelocityWeight = other.m_VelocityWeight;
         m_ContinuingPoseBias = other.m_ContinuingPoseBias;
+        m_MinEntryCostBias = other.m_MinEntryCostBias;
         m_InertializeDuration = other.m_InertializeDuration;
         m_FeatureMeans = other.m_FeatureMeans;
         m_FeatureInvStdWeight = other.m_FeatureInvStdWeight;
@@ -381,6 +384,7 @@ namespace {
     PoseSearchDatabase::PoseSearchDatabase(PoseSearchDatabase&& other) noexcept
         : m_Name(std::move(other.m_Name)),
           m_CompatibilitySignature(std::move(other.m_CompatibilitySignature)),
+          m_MirrorDataTableRef(std::move(other.m_MirrorDataTableRef)),
           m_ClipRefs(std::move(other.m_ClipRefs)),
           m_Schema(std::move(other.m_Schema)),
           m_FeatureDim(other.m_FeatureDim),
@@ -389,6 +393,7 @@ namespace {
           m_PoseWeight(other.m_PoseWeight),
           m_VelocityWeight(other.m_VelocityWeight),
           m_ContinuingPoseBias(other.m_ContinuingPoseBias),
+          m_MinEntryCostBias(other.m_MinEntryCostBias),
           m_InertializeDuration(other.m_InertializeDuration),
           m_FeatureMeans(other.m_FeatureMeans),
           m_FeatureInvStdWeight(other.m_FeatureInvStdWeight),
@@ -405,6 +410,7 @@ namespace {
         ReleaseTelemetryAccounting();
         m_Name = std::move(other.m_Name);
         m_CompatibilitySignature = std::move(other.m_CompatibilitySignature);
+        m_MirrorDataTableRef = std::move(other.m_MirrorDataTableRef);
         m_ClipRefs = std::move(other.m_ClipRefs);
         m_Schema = std::move(other.m_Schema);
         m_FeatureDim = other.m_FeatureDim;
@@ -413,6 +419,7 @@ namespace {
         m_PoseWeight = other.m_PoseWeight;
         m_VelocityWeight = other.m_VelocityWeight;
         m_ContinuingPoseBias = other.m_ContinuingPoseBias;
+        m_MinEntryCostBias = other.m_MinEntryCostBias;
         m_InertializeDuration = other.m_InertializeDuration;
         m_FeatureMeans = other.m_FeatureMeans;
         m_FeatureInvStdWeight = other.m_FeatureInvStdWeight;
@@ -468,7 +475,8 @@ namespace {
         const Skeleton& rig,
         const std::vector<std::shared_ptr<const AnimationClip>>& clips,
         std::shared_ptr<PoseSearchDatabase>& outDb,
-        std::string* outError) {
+        std::string* outError,
+        const MirrorDataTable* mirrorTable) {
         if (outError) outError->clear();
         auto fail = [&](const std::string& msg) {
             if (outError) *outError = msg;
@@ -542,6 +550,7 @@ namespace {
         auto db = std::make_shared<PoseSearchDatabase>();
         db->m_Name = def.Name;
         db->m_CompatibilitySignature = rigSig;
+        db->m_MirrorDataTableRef = def.MirrorDataTableRef;
         db->m_ClipRefs = def.ClipRefs;
         db->m_Schema = schema;
         db->m_FeatureDim = featureDim;
@@ -550,15 +559,18 @@ namespace {
         db->m_PoseWeight = def.PoseWeight;
         db->m_VelocityWeight = def.VelocityWeight;
         db->m_ContinuingPoseBias = def.ContinuingPoseBias;
+        db->m_MinEntryCostBias = 0.0f;
         db->m_InertializeDuration = def.InertializeDuration;
         db->m_DimIsTrajectory = dimIsTraj;
 
         std::vector<RawSample> rawSamples;
         AnimationPose poseA(boneCount), posePrev(boneCount), poseNext(boneCount), poseZero(boneCount), poseEnd(boneCount), poseFut(boneCount);
+        AnimationPose mirTmp(boneCount);
         std::vector<glm::mat4> globA(boneCount), globPrev(boneCount), globNext(boneCount), globZero(boneCount), globEnd(boneCount), globFut(boneCount);
 
         const float dtVel = 1.0f / std::max(10.0f, def.SampleRate);
         const float step = 1.0f / std::max(1.0f, def.SampleRate);
+        float minEntryCostBias = 0.0f;
 
         for (size_t cIdx = 0; cIdx < clips.size(); ++cIdx) {
             const auto& clip = clips[cIdx];
@@ -567,6 +579,9 @@ namespace {
                 return fail(valErrs.empty() ? ("Clip invalid against rig at index " + std::to_string(cIdx)) : valErrs.front());
             }
 
+            const PoseSearchClipMetadata meta = (cIdx < def.ClipMetadata.size())
+                ? def.ClipMetadata[cIdx]
+                : PoseSearchClipMetadata{};
             std::vector<int> boneToChannel;
             clip->BuildBoneChannelMap(rig, boneToChannel);
 
@@ -588,168 +603,201 @@ namespace {
                 ? std::max(1u, static_cast<uint32_t>(std::floor(duration / step + 0.5f)))
                 : 1u;
 
-            auto sampleGlobalsAt = [&](float t, AnimationPose& tmpPose, std::vector<glm::mat4>& outGlob, bool loopClip) {
-                clip->SamplePosePrebound(t, rig, boneToChannel, bindPose, tmpPose, loopClip, nullptr);
-                tmpPose.ComputeGlobalMatricesWithOrder(rig, evalOrder, outGlob);
-            };
-            const glm::mat4& locoBindMat = bindGlobals[static_cast<size_t>(locoIdx)];
-            sampleGlobalsAt(0.0f, poseZero, globZero, false);
-            sampleGlobalsAt(duration, poseEnd, globEnd, false);
-            const glm::vec3 startPos = glm::vec3(globZero[static_cast<size_t>(locoIdx)][3]);
-            const glm::vec3 endPos = glm::vec3(globEnd[static_cast<size_t>(locoIdx)][3]);
-            const glm::vec2 startFwd = ForwardXZRelativeToBind(globZero[static_cast<size_t>(locoIdx)], locoBindMat);
-            const glm::vec2 endFwd = ForwardXZRelativeToBind(globEnd[static_cast<size_t>(locoIdx)], locoBindMat);
-            const glm::vec3 clipRootDelta = endPos - startPos;
+            const bool canMirror = (mirrorTable != nullptr && mirrorTable->GetBoneCount() == boneCount);
+            const bool doOriginal = (meta.MirrorPolicy != PoseSearchMirrorPolicy::MirroredOnly) || !canMirror;
+            const bool doMirrored = canMirror &&
+                (meta.MirrorPolicy == PoseSearchMirrorPolicy::MirroredOnly || meta.MirrorPolicy == PoseSearchMirrorPolicy::Both);
 
-            bool isLoopingClip = true;
-            glm::vec3 startWorldVel(0.0f);
-            glm::vec3 endWorldVel(0.0f);
-            float wStart = 0.0f;
-            float wEnd = 0.0f;
-            if (duration > 1e-4f) {
-                const float dtBound = std::min(0.10f, duration * 0.25f);
-                sampleGlobalsAt(std::min(duration, dtBound), posePrev, globPrev, false);
-                sampleGlobalsAt(std::max(0.0f, duration - dtBound), poseNext, globNext, false);
+            const auto& psWindows = clip->GetPoseSearchWindows();
+            std::array<bool, 2> mirrorPasses = { false, true };
+            for (bool mirrored : mirrorPasses) {
+                if (!mirrored && !doOriginal) continue;
+                if (mirrored && !doMirrored) continue;
 
-                const glm::vec3 posStartNext = glm::vec3(globPrev[static_cast<size_t>(locoIdx)][3]);
-                const glm::vec3 posEndPrev = glm::vec3(globNext[static_cast<size_t>(locoIdx)][3]);
-                const glm::vec2 fwdStartNext = ForwardXZRelativeToBind(globPrev[static_cast<size_t>(locoIdx)], locoBindMat);
-                const glm::vec2 fwdEndPrev = ForwardXZRelativeToBind(globNext[static_cast<size_t>(locoIdx)], locoBindMat);
+                auto sampleGlobalsAt = [&](float t, AnimationPose& tmpPose, std::vector<glm::mat4>& outGlob, bool loopClip) {
+                    clip->SamplePosePrebound(t, rig, boneToChannel, bindPose, tmpPose, loopClip, nullptr);
+                    if (mirrored) {
+                        tmpPose.BindSkeleton(rig);
+                        mirrorTable->MirrorPose(tmpPose, mirTmp);
+                        mirTmp.ComputeGlobalMatricesWithOrder(rig, evalOrder, outGlob);
+                    } else {
+                        tmpPose.ComputeGlobalMatricesWithOrder(rig, evalOrder, outGlob);
+                    }
+                };
+                const glm::mat4& locoBindMat = bindGlobals[static_cast<size_t>(locoIdx)];
+                sampleGlobalsAt(0.0f, poseZero, globZero, false);
+                sampleGlobalsAt(duration, poseEnd, globEnd, false);
+                const glm::vec3 startPos = glm::vec3(globZero[static_cast<size_t>(locoIdx)][3]);
+                const glm::vec3 endPos = glm::vec3(globEnd[static_cast<size_t>(locoIdx)][3]);
+                const glm::vec2 startFwd = ForwardXZRelativeToBind(globZero[static_cast<size_t>(locoIdx)], locoBindMat);
+                const glm::vec2 endFwd = ForwardXZRelativeToBind(globEnd[static_cast<size_t>(locoIdx)], locoBindMat);
+                const glm::vec3 clipRootDelta = endPos - startPos;
 
-                const float invDtBound = 1.0f / std::max(1e-4f, dtBound);
-                startWorldVel = (posStartNext - startPos) * invDtBound;
-                startWorldVel.y = 0.0f;
-                endWorldVel = (endPos - posEndPrev) * invDtBound;
-                endWorldVel.y = 0.0f;
+                bool isLoopingClip = true;
+                glm::vec3 startWorldVel(0.0f);
+                glm::vec3 endWorldVel(0.0f);
+                float wStart = 0.0f;
+                float wEnd = 0.0f;
+                if (duration > 1e-4f) {
+                    const float dtBound = std::min(0.10f, duration * 0.25f);
+                    sampleGlobalsAt(std::min(duration, dtBound), posePrev, globPrev, false);
+                    sampleGlobalsAt(std::max(0.0f, duration - dtBound), poseNext, globNext, false);
 
-                const glm::vec2 vStartLocal = RotateXZIntoFrame(glm::vec2(startWorldVel.x, startWorldVel.z), startFwd);
-                const glm::vec2 vEndLocal = RotateXZIntoFrame(glm::vec2(endWorldVel.x, endWorldVel.z), endFwd);
-                wStart = SignedYawDeltaXZ(startFwd, fwdStartNext) * invDtBound;
-                wEnd = SignedYawDeltaXZ(fwdEndPrev, endFwd) * invDtBound;
+                    const glm::vec3 posStartNext = glm::vec3(globPrev[static_cast<size_t>(locoIdx)][3]);
+                    const glm::vec3 posEndPrev = glm::vec3(globNext[static_cast<size_t>(locoIdx)][3]);
+                    const glm::vec2 fwdStartNext = ForwardXZRelativeToBind(globPrev[static_cast<size_t>(locoIdx)], locoBindMat);
+                    const glm::vec2 fwdEndPrev = ForwardXZRelativeToBind(globNext[static_cast<size_t>(locoIdx)], locoBindMat);
 
-                isLoopingClip = (glm::length(vStartLocal - vEndLocal) < 0.6f && std::abs(wStart - wEnd) < 0.5f);
-                if (glm::length(glm::vec2(startWorldVel.x, startWorldVel.z)) < 0.15f) startWorldVel = glm::vec3(0.0f);
-                if (glm::length(glm::vec2(endWorldVel.x, endWorldVel.z)) < 0.15f) endWorldVel = glm::vec3(0.0f);
-                if (std::abs(wStart) < 0.15f) wStart = 0.0f;
-                if (std::abs(wEnd) < 0.15f) wEnd = 0.0f;
-            }
+                    const float invDtBound = 1.0f / std::max(1e-4f, dtBound);
+                    startWorldVel = (posStartNext - startPos) * invDtBound;
+                    startWorldVel.y = 0.0f;
+                    endWorldVel = (endPos - posEndPrev) * invDtBound;
+                    endWorldVel.y = 0.0f;
 
-            auto evalWorldTrajectoryAt = [&](float targetT, glm::vec3& outPos, glm::vec2& outFwdXZ) {
-                if (duration <= 1e-4f) {
-                    outPos = startPos;
-                    outFwdXZ = startFwd;
-                    return;
+                    const glm::vec2 vStartLocal = RotateXZIntoFrame(glm::vec2(startWorldVel.x, startWorldVel.z), startFwd);
+                    const glm::vec2 vEndLocal = RotateXZIntoFrame(glm::vec2(endWorldVel.x, endWorldVel.z), endFwd);
+                    wStart = SignedYawDeltaXZ(startFwd, fwdStartNext) * invDtBound;
+                    wEnd = SignedYawDeltaXZ(fwdEndPrev, endFwd) * invDtBound;
+
+                    isLoopingClip = (glm::length(vStartLocal - vEndLocal) < 0.6f && std::abs(wStart - wEnd) < 0.5f);
+                    if (glm::length(glm::vec2(startWorldVel.x, startWorldVel.z)) < 0.15f) startWorldVel = glm::vec3(0.0f);
+                    if (glm::length(glm::vec2(endWorldVel.x, endWorldVel.z)) < 0.15f) endWorldVel = glm::vec3(0.0f);
+                    if (std::abs(wStart) < 0.15f) wStart = 0.0f;
+                    if (std::abs(wEnd) < 0.15f) wEnd = 0.0f;
                 }
-                if (isLoopingClip) {
-                    const float wraps = std::floor(targetT / duration);
-                    const float modT = targetT - wraps * duration;
-                    sampleGlobalsAt(modT, poseFut, globFut, true);
-                    outPos = glm::vec3(globFut[static_cast<size_t>(locoIdx)][3]) + clipRootDelta * wraps;
-                    outFwdXZ = ForwardXZRelativeToBind(globFut[static_cast<size_t>(locoIdx)], locoBindMat);
-                } else if (targetT < 0.0f) {
-                    // Backward extrapolation before start of non-looping clip (e.g., Start stays still, Stop stays running).
-                    outPos = startPos + startWorldVel * targetT;
-                    outFwdXZ = RotateFwdXZByYaw(startFwd, wStart * targetT);
-                } else if (targetT <= duration) {
-                    sampleGlobalsAt(targetT, poseFut, globFut, false);
-                    outPos = glm::vec3(globFut[static_cast<size_t>(locoIdx)][3]);
-                    outFwdXZ = ForwardXZRelativeToBind(globFut[static_cast<size_t>(locoIdx)], locoBindMat);
-                } else {
-                    const float extraT = targetT - duration;
-                    outPos = endPos + endWorldVel * extraT;
-                    outFwdXZ = RotateFwdXZByYaw(endFwd, wEnd * extraT);
-                }
-            };
+                if (meta.LoopOverride == PoseSearchLoopOverride::ForceLoop) isLoopingClip = true;
+                else if (meta.LoopOverride == PoseSearchLoopOverride::ForceNonLoop) isLoopingClip = false;
 
-            const uint32_t entryFlags = isLoopingClip ? kPoseEntryFlagLooping : 0u;
-            const float maxSampleTime = (!isLoopingClip && duration > 0.35f) ? (duration - 0.15f) : duration;
-
-            for (uint32_t s = 0; s < sampleCount; ++s) {
-                const float t = (sampleCount > 1u)
-                    ? std::min(duration, static_cast<float>(s) * step)
-                    : 0.0f;
-                if (!isLoopingClip && t > maxSampleTime) continue;
-
-                sampleGlobalsAt(t, poseA, globA, false);
-                const float tPrev = (duration > 1e-4f) ? std::max(0.0f, t - dtVel) : 0.0f;
-                const float tNext = (duration > 1e-4f) ? std::min(duration, t + dtVel) : 0.0f;
-                sampleGlobalsAt(tPrev, posePrev, globPrev, false);
-                sampleGlobalsAt(tNext, poseNext, globNext, false);
-
-                const glm::mat4& locoMat = globA[static_cast<size_t>(locoIdx)];
-                const glm::vec3 basePos = glm::vec3(locoMat[3]);
-                const glm::vec2 baseFwd = ForwardXZRelativeToBind(locoMat, locoBindMat);
-                const float denom = std::max(1e-4f, (duration > 1e-4f) ? (tNext - tPrev) : 1.0f);
-
-                auto getJointWorldPos = [&](const std::vector<glm::mat4>& g, int idx) -> glm::vec3 {
-                    return (idx >= 0 && static_cast<size_t>(idx) < g.size())
-                        ? glm::vec3(g[static_cast<size_t>(idx)][3])
-                        : basePos;
+                auto evalWorldTrajectoryAt = [&](float targetT, glm::vec3& outPos, glm::vec2& outFwdXZ) {
+                    if (duration <= 1e-4f) {
+                        outPos = startPos;
+                        outFwdXZ = startFwd;
+                        return;
+                    }
+                    if (isLoopingClip) {
+                        const float wraps = std::floor(targetT / duration);
+                        const float modT = targetT - wraps * duration;
+                        sampleGlobalsAt(modT, poseFut, globFut, true);
+                        outPos = glm::vec3(globFut[static_cast<size_t>(locoIdx)][3]) + clipRootDelta * wraps;
+                        outFwdXZ = ForwardXZRelativeToBind(globFut[static_cast<size_t>(locoIdx)], locoBindMat);
+                    } else if (targetT < 0.0f) {
+                        outPos = startPos + startWorldVel * targetT;
+                        outFwdXZ = RotateFwdXZByYaw(startFwd, wStart * targetT);
+                    } else if (targetT <= duration) {
+                        sampleGlobalsAt(targetT, poseFut, globFut, false);
+                        outPos = glm::vec3(globFut[static_cast<size_t>(locoIdx)][3]);
+                        outFwdXZ = ForwardXZRelativeToBind(globFut[static_cast<size_t>(locoIdx)], locoBindMat);
+                    } else {
+                        const float extraT = targetT - duration;
+                        outPos = endPos + endWorldVel * extraT;
+                        outFwdXZ = RotateFwdXZByYaw(endFwd, wEnd * extraT);
+                    }
                 };
 
-                RawSample sample;
-                sample.Entry.ClipIndex = static_cast<uint32_t>(cIdx);
-                sample.Entry.Flags = entryFlags;
-                sample.Entry.SampleTime = t;
-                sample.Entry.ClipDuration = duration;
+                const uint32_t baseFlags = (isLoopingClip ? kPoseEntryFlagLooping : 0u) |
+                                           (mirrored ? kPoseEntryFlagMirrored : 0u);
+                const float maxSampleTime = (!isLoopingClip && duration > 0.35f) ? (duration - 0.15f) : duration;
 
-                uint32_t fOff = 0u;
-                for (size_t ci = 0; ci < schema.Channels.size(); ++ci) {
-                    const auto& ch = schema.Channels[ci];
-                    const int bIdx = chBoneIndices[ci];
-                    switch (ch.Kind) {
-                        case PoseSearchChannelKind::TrajectoryPosition: {
-                            glm::vec3 futPos(0.0f);
-                            glm::vec2 futFwd(0.0f, 1.0f);
-                            evalWorldTrajectoryAt(t + ch.TimeOffset, futPos, futFwd);
-                            const glm::vec2 localDelta = RotateXZIntoFrame(glm::vec2(futPos.x - basePos.x, futPos.z - basePos.z), baseFwd);
-                            sample.Features[fOff++] = localDelta.x;
-                            sample.Features[fOff++] = localDelta.y;
-                            break;
-                        }
-                        case PoseSearchChannelKind::TrajectoryFacing: {
-                            glm::vec3 futPos(0.0f);
-                            glm::vec2 futFwd(0.0f, 1.0f);
-                            evalWorldTrajectoryAt(t + ch.TimeOffset, futPos, futFwd);
-                            const glm::vec2 localFwd = RotateXZIntoFrame(futFwd, baseFwd);
-                            sample.Features[fOff++] = localFwd.x;
-                            sample.Features[fOff++] = localFwd.y;
-                            break;
-                        }
-                        case PoseSearchChannelKind::BonePosition: {
-                            const glm::vec3 localPos = RotateVec3ByFrameYaw(getJointWorldPos(globA, bIdx) - basePos, baseFwd);
-                            sample.Features[fOff++] = localPos.x;
-                            sample.Features[fOff++] = localPos.y;
-                            sample.Features[fOff++] = localPos.z;
-                            break;
-                        }
-                        case PoseSearchChannelKind::BoneVelocity: {
-                            const glm::vec3 velWorld = (getJointWorldPos(globNext, bIdx) - getJointWorldPos(globPrev, bIdx)) / denom;
-                            const glm::vec3 localVel = RotateVec3ByFrameYaw(velWorld, baseFwd);
-                            sample.Features[fOff++] = localVel.x;
-                            sample.Features[fOff++] = localVel.y;
-                            sample.Features[fOff++] = localVel.z;
-                            break;
-                        }
-                        case PoseSearchChannelKind::BoneHeading: {
-                            glm::vec2 h(0.0f, 1.0f);
-                            if (bIdx >= 0 && static_cast<size_t>(bIdx) < globA.size()) {
-                                const glm::vec2 worldH = ForwardXZRelativeToBind(globA[static_cast<size_t>(bIdx)], bindGlobals[static_cast<size_t>(bIdx)]);
-                                h = RotateXZIntoFrame(worldH, baseFwd);
-                            }
-                            sample.Features[fOff++] = h.x;
-                            sample.Features[fOff++] = h.y;
-                            break;
-                        }
-                        case PoseSearchChannelKind::Phase: {
-                            sample.Features[fOff++] = (duration > 1e-4f) ? std::clamp(t / duration, 0.0f, 1.0f) : 0.0f;
-                            break;
+                for (uint32_t s = 0; s < sampleCount; ++s) {
+                    const float t = (sampleCount > 1u)
+                        ? std::min(duration, static_cast<float>(s) * step)
+                        : 0.0f;
+                    if (!isLoopingClip && t > maxSampleTime) continue;
+
+                    uint32_t entryFlags = baseFlags;
+                    float entryBias = meta.CostBias;
+                    for (const auto& win : psWindows) {
+                        if (t + 1e-4f >= win.StartTime && t <= win.EndTime + 1e-4f) {
+                            if (win.Kind == PoseSearchWindowKind::BlockTransition) entryFlags |= kPoseEntryFlagBlockTransition;
+                            else if (win.Kind == PoseSearchWindowKind::BranchIn) entryFlags |= kPoseEntryFlagBranchIn;
+                            else if (win.Kind == PoseSearchWindowKind::ModifyCost) entryBias += win.CostBias;
                         }
                     }
+                    minEntryCostBias = std::min(minEntryCostBias, entryBias);
+
+                    sampleGlobalsAt(t, poseA, globA, false);
+                    const float tPrev = (duration > 1e-4f) ? std::max(0.0f, t - dtVel) : 0.0f;
+                    const float tNext = (duration > 1e-4f) ? std::min(duration, t + dtVel) : 0.0f;
+                    sampleGlobalsAt(tPrev, posePrev, globPrev, false);
+                    sampleGlobalsAt(tNext, poseNext, globNext, false);
+
+                    const glm::mat4& locoMat = globA[static_cast<size_t>(locoIdx)];
+                    const glm::vec3 basePos = glm::vec3(locoMat[3]);
+                    const glm::vec2 baseFwd = ForwardXZRelativeToBind(locoMat, locoBindMat);
+                    const float denom = std::max(1e-4f, (duration > 1e-4f) ? (tNext - tPrev) : 1.0f);
+
+                    auto getJointWorldPos = [&](const std::vector<glm::mat4>& g, int idx) -> glm::vec3 {
+                        return (idx >= 0 && static_cast<size_t>(idx) < g.size())
+                            ? glm::vec3(g[static_cast<size_t>(idx)][3])
+                            : basePos;
+                    };
+
+                    RawSample sample;
+                    sample.Entry.ClipIndex = static_cast<uint32_t>(cIdx);
+                    sample.Entry.Flags = entryFlags;
+                    sample.Entry.SampleTime = t;
+                    sample.Entry.ClipDuration = duration;
+                    sample.Entry.CostBias = entryBias;
+
+                    uint32_t fOff = 0u;
+                    for (size_t ci = 0; ci < schema.Channels.size(); ++ci) {
+                        const auto& ch = schema.Channels[ci];
+                        const int bIdx = chBoneIndices[ci];
+                        switch (ch.Kind) {
+                            case PoseSearchChannelKind::TrajectoryPosition: {
+                                glm::vec3 futPos(0.0f);
+                                glm::vec2 futFwd(0.0f, 1.0f);
+                                evalWorldTrajectoryAt(t + ch.TimeOffset, futPos, futFwd);
+                                const glm::vec2 localDelta = RotateXZIntoFrame(glm::vec2(futPos.x - basePos.x, futPos.z - basePos.z), baseFwd);
+                                sample.Features[fOff++] = localDelta.x;
+                                sample.Features[fOff++] = localDelta.y;
+                                break;
+                            }
+                            case PoseSearchChannelKind::TrajectoryFacing: {
+                                glm::vec3 futPos(0.0f);
+                                glm::vec2 futFwd(0.0f, 1.0f);
+                                evalWorldTrajectoryAt(t + ch.TimeOffset, futPos, futFwd);
+                                const glm::vec2 localFwd = RotateXZIntoFrame(futFwd, baseFwd);
+                                sample.Features[fOff++] = localFwd.x;
+                                sample.Features[fOff++] = localFwd.y;
+                                break;
+                            }
+                            case PoseSearchChannelKind::BonePosition: {
+                                const glm::vec3 localPos = RotateVec3ByFrameYaw(getJointWorldPos(globA, bIdx) - basePos, baseFwd);
+                                sample.Features[fOff++] = localPos.x;
+                                sample.Features[fOff++] = localPos.y;
+                                sample.Features[fOff++] = localPos.z;
+                                break;
+                            }
+                            case PoseSearchChannelKind::BoneVelocity: {
+                                const glm::vec3 velWorld = (getJointWorldPos(globNext, bIdx) - getJointWorldPos(globPrev, bIdx)) / denom;
+                                const glm::vec3 localVel = RotateVec3ByFrameYaw(velWorld, baseFwd);
+                                sample.Features[fOff++] = localVel.x;
+                                sample.Features[fOff++] = localVel.y;
+                                sample.Features[fOff++] = localVel.z;
+                                break;
+                            }
+                            case PoseSearchChannelKind::BoneHeading: {
+                                glm::vec2 h(0.0f, 1.0f);
+                                if (bIdx >= 0 && static_cast<size_t>(bIdx) < globA.size()) {
+                                    const glm::vec2 worldH = ForwardXZRelativeToBind(globA[static_cast<size_t>(bIdx)], bindGlobals[static_cast<size_t>(bIdx)]);
+                                    h = RotateXZIntoFrame(worldH, baseFwd);
+                                }
+                                sample.Features[fOff++] = h.x;
+                                sample.Features[fOff++] = h.y;
+                                break;
+                            }
+                            case PoseSearchChannelKind::Phase: {
+                                sample.Features[fOff++] = (duration > 1e-4f) ? std::clamp(t / duration, 0.0f, 1.0f) : 0.0f;
+                                break;
+                            }
+                        }
+                    }
+                    rawSamples.push_back(sample);
                 }
-                rawSamples.push_back(sample);
             }
         }
+        db->m_MinEntryCostBias = minEntryCostBias;
 
         if (rawSamples.empty()) return fail("PoseSearchDatabase produced 0 pose samples");
 
@@ -977,7 +1025,8 @@ namespace {
         std::array<uint8_t, kMaxPoseSearchFeatureDim> qMask{};
         NormalizeQuery(query, qNorm, qMask, query.UsePoseFeatures);
         const uint32_t dim = m_FeatureDim;
-        const float biasSlack = (m_ContinuingPoseBias < 0.0f) ? -m_ContinuingPoseBias : 0.0f;
+        const float biasSlack = ((m_ContinuingPoseBias < 0.0f) ? -m_ContinuingPoseBias : 0.0f) +
+                                ((m_MinEntryCostBias < 0.0f) ? -m_MinEntryCostBias : 0.0f);
 
         best.Cost = std::numeric_limits<float>::infinity();
 
@@ -1002,15 +1051,19 @@ namespace {
             if (node.IsLeaf()) {
                 const uint32_t endIdx = std::min(node.FirstEntry + node.EntryCount, static_cast<uint32_t>(m_Entries.size()));
                 for (uint32_t idx = node.FirstEntry; idx < endIdx; ++idx) {
+                    const PoseSearchEntry& entry = m_Entries[idx];
+                    const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime);
+                    if ((entry.Flags & kPoseEntryFlagBlockTransition) != 0u && !isCont) {
+                        continue;
+                    }
                     const float* f = featBase + static_cast<size_t>(idx) * dim;
-                    float distSq = 0.0f;
+                    float distSq = entry.CostBias;
                     for (uint32_t d = 0; d < dim; ++d) {
                         if (qMask[d] == 0u) continue;
                         const float diff = f[d] - qPtr[d];
                         distSq += diff * diff;
                     }
-                    const PoseSearchEntry& entry = m_Entries[idx];
-                    if (IsContinuingPose(entry, currentClipIndex, currentTime)) {
+                    if (isCont) {
                         distSq += m_ContinuingPoseBias;
                     }
                     ++best.CandidatesEvaluated;
@@ -1058,15 +1111,19 @@ namespace {
         best.Cost = std::numeric_limits<float>::infinity();
 
         for (uint32_t idx = 0; idx < static_cast<uint32_t>(m_Entries.size()); ++idx) {
+            const PoseSearchEntry& entry = m_Entries[idx];
+            const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime);
+            if ((entry.Flags & kPoseEntryFlagBlockTransition) != 0u && !isCont) {
+                continue;
+            }
             const float* f = m_NormalizedFeatures.data() + static_cast<size_t>(idx) * dim;
-            float distSq = 0.0f;
+            float distSq = entry.CostBias;
             for (uint32_t d = 0; d < dim; ++d) {
                 if (qMask[d] == 0u) continue;
                 const float diff = f[d] - qNorm[d];
                 distSq += diff * diff;
             }
-            const PoseSearchEntry& entry = m_Entries[idx];
-            if (IsContinuingPose(entry, currentClipIndex, currentTime)) {
+            if (isCont) {
                 distSq += m_ContinuingPoseBias;
             }
             ++best.CandidatesEvaluated;
@@ -1093,12 +1150,26 @@ namespace {
         BinaryWriteHelper w;
         w.Str(m_Name);
         w.Str(m_CompatibilitySignature);
+        w.Str(m_MirrorDataTableRef);
         w.F32(m_SampleRate);
         w.F32(m_TrajectoryWeight);
         w.F32(m_PoseWeight);
         w.F32(m_VelocityWeight);
         w.F32(m_ContinuingPoseBias);
+        w.F32(m_MinEntryCostBias);
         w.F32(m_InertializeDuration);
+
+        // Embedded schema metadata (v2).
+        w.U32(m_FeatureDim);
+        w.U32(static_cast<uint32_t>(m_Schema.NormalizationMode));
+        w.U32(static_cast<uint32_t>(m_Schema.Channels.size()));
+        for (const auto& ch : m_Schema.Channels) {
+            w.U32(static_cast<uint32_t>(ch.Kind));
+            w.F32(ch.TimeOffset);
+            w.Str(ch.BoneName);
+            w.F32(ch.Weight);
+            w.F32(ch.MinStdDev);
+        }
 
         w.U32(static_cast<uint32_t>(m_ClipRefs.size()));
         for (const auto& ref : m_ClipRefs) w.Str(ref);
@@ -1112,6 +1183,7 @@ namespace {
             w.U32(e.Flags);
             w.F32(e.SampleTime);
             w.F32(e.ClipDuration);
+            w.F32(e.CostBias);
         }
 
         for (const float v : m_NormalizedFeatures) w.F32(v);
@@ -1128,7 +1200,7 @@ namespace {
 
         std::vector<SectionedBinaryWriter::SectionInput> sections(1);
         std::memcpy(sections[0].FourCC, kPoseSearchSectionFourCC, 4u);
-        sections[0].SchemaVersion = kPoseSearchSchemaVersion;
+        sections[0].SchemaVersion = kPoseSearchSchemaVersionV2;
         sections[0].Flags = KTDC_SECTION_MANDATORY;
         sections[0].Data = std::move(w.Bytes);
         return SectionedBinaryWriter::Serialize(kPoseSearchKTDCDomain, productKey, sections, outBytes, 0u, outError);
@@ -1147,12 +1219,17 @@ namespace {
         if (!reader.Parse(bytes, kPoseSearchKTDCDomain, outError)) return false;
 
         std::span<const uint8_t> payload;
-        if (reader.ReadSection(kPoseSearchSectionFourCC, kPoseSearchSchemaVersion, payload, outError) !=
+        uint32_t readVersion = kPoseSearchSchemaVersionV2;
+        if (reader.ReadSection(kPoseSearchSectionFourCC, kPoseSearchSchemaVersionV2, payload, nullptr) !=
             SectionedBinaryReader::SectionReadStatus::Ok || payload.empty()) {
-            if (outError && outError->empty()) {
-                *outError = "Missing or invalid PSDB section in POSE KTDC payload";
+            readVersion = kPoseSearchSchemaVersion;
+            if (reader.ReadSection(kPoseSearchSectionFourCC, kPoseSearchSchemaVersion, payload, outError) !=
+                SectionedBinaryReader::SectionReadStatus::Ok || payload.empty()) {
+                if (outError && outError->empty()) {
+                    *outError = "Missing or invalid PSDB section in POSE KTDC payload";
+                }
+                return false;
             }
-            return false;
         }
 
         BinaryReadHelper r{ payload };
@@ -1160,12 +1237,40 @@ namespace {
         db->m_FeatureDim = kPoseFeatureDim;
         db->m_Name = r.Str();
         db->m_CompatibilitySignature = r.Str();
+        if (readVersion >= 2u) {
+            db->m_MirrorDataTableRef = r.Str();
+        }
         db->m_SampleRate = r.F32();
         db->m_TrajectoryWeight = r.F32();
         db->m_PoseWeight = r.F32();
         db->m_VelocityWeight = r.F32();
         db->m_ContinuingPoseBias = r.F32();
+        if (readVersion >= 2u) {
+            db->m_MinEntryCostBias = r.F32();
+        }
         db->m_InertializeDuration = r.F32();
+
+        if (readVersion >= 2u) {
+            db->m_FeatureDim = r.U32();
+            if (!r.Good || db->m_FeatureDim == 0u || db->m_FeatureDim > kMaxPoseSearchFeatureDim) {
+                return fail("Invalid PSDB v2 feature dimension");
+            }
+            const uint32_t normMode = r.U32();
+            if (normMode > 1u) return fail("Invalid PSDB v2 normalization mode");
+            db->m_Schema.NormalizationMode = static_cast<PoseSearchNormalizationMode>(normMode);
+            const uint32_t chCount = r.U32();
+            if (!r.Good || chCount > 64u) return fail("Invalid PSDB v2 schema channel count");
+            db->m_Schema.Channels.resize(chCount);
+            for (uint32_t i = 0; i < chCount; ++i) {
+                const uint32_t k = r.U32();
+                if (k > static_cast<uint32_t>(PoseSearchChannelKind::Phase)) return fail("Invalid PSDB v2 channel kind");
+                db->m_Schema.Channels[i].Kind = static_cast<PoseSearchChannelKind>(k);
+                db->m_Schema.Channels[i].TimeOffset = r.F32();
+                db->m_Schema.Channels[i].BoneName = r.Str();
+                db->m_Schema.Channels[i].Weight = r.F32();
+                db->m_Schema.Channels[i].MinStdDev = r.F32();
+            }
+        }
 
         const uint32_t clipCount = r.U32();
         if (!r.Good || clipCount > 100000u) return fail("Invalid PSDB clip count");
@@ -1184,6 +1289,10 @@ namespace {
             e.Flags = r.U32();
             e.SampleTime = r.F32();
             e.ClipDuration = r.F32();
+            if (readVersion >= 2u) {
+                e.CostBias = r.F32();
+                if (!IsFiniteF(e.CostBias)) return fail("Non-finite PSDB entry CostBias");
+            }
             if (e.ClipIndex >= clipCount || !IsFiniteF(e.SampleTime) || !IsFiniteF(e.ClipDuration)) {
                 return fail("Corrupt PSDB entry metadata");
             }

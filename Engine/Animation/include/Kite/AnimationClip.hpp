@@ -68,6 +68,23 @@ namespace Kite {
         KITE_API bool Validate(float clipDuration = 0.0f, std::vector<std::string>* outErrors = nullptr) const;
     };
 
+    enum class PoseSearchWindowKind : uint32_t {
+        BlockTransition = 0,
+        ModifyCost = 1,
+        BranchIn = 2
+    };
+
+    struct PoseSearchWindowDefinition {
+        AnimationId Id;
+        PoseSearchWindowKind Kind = PoseSearchWindowKind::BlockTransition;
+        float StartTime = 0.0f;
+        float EndTime = 0.0f;
+        float CostBias = 0.0f;
+        std::string Tag;
+
+        KITE_API bool Validate(float clipDuration = 0.0f, std::vector<std::string>* outErrors = nullptr) const;
+    };
+
     enum class RootMotionMode : uint32_t {
         None = 0,
         RootBone = 1,
@@ -180,6 +197,9 @@ namespace Kite {
         const std::vector<MotionWarpWindowDefinition>& GetMotionWarpWindows() const { return m_MotionWarpWindows; }
         void SetMotionWarpWindows(std::vector<MotionWarpWindowDefinition> windows) { m_MotionWarpWindows = std::move(windows); }
 
+        const std::vector<PoseSearchWindowDefinition>& GetPoseSearchWindows() const { return m_PoseSearchWindows; }
+        void SetPoseSearchWindows(std::vector<PoseSearchWindowDefinition> windows) { m_PoseSearchWindows = std::move(windows); }
+
         const RootMotionConfig& GetRootMotion() const { return m_RootMotion; }
         void SetRootMotion(RootMotionConfig config) { m_RootMotion = std::move(config); }
 
@@ -234,6 +254,7 @@ namespace Kite {
         std::vector<AnimationEventDefinition> m_Events;
         std::vector<SyncMarkerDefinition> m_SyncMarkers;
         std::vector<MotionWarpWindowDefinition> m_MotionWarpWindows;
+        std::vector<PoseSearchWindowDefinition> m_PoseSearchWindows;
         RootMotionConfig m_RootMotion;
         std::vector<AnimationFloatCurve> m_Curves;
         std::unordered_map<std::string, size_t> m_BoneChannelMap;

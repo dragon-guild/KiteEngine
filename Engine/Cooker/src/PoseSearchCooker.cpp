@@ -83,10 +83,28 @@ namespace Kite {
             clips.push_back(std::move(clip));
         }
 
+        std::shared_ptr<MirrorDataTable> mirrorTable;
+        if (!def.MirrorDataTableRef.empty()) {
+            const std::string mirPath = ResolveAnimationReference(def.MirrorDataTableRef, ownerPath);
+            MirrorDataTableDefinition mirDef;
+            if (mirPath.empty() || !AnimationAssetCodec::LoadMirrorDataTable(mirPath, mirDef, &outError)) {
+                if (outError.empty()) {
+                    outError = "Failed loading MirrorDataTable asset: " + def.MirrorDataTableRef;
+                }
+                return false;
+            }
+            mirrorTable = MirrorDataTable::Compile(mirDef, *rig, &outError);
+            if (!mirrorTable) return false;
+        }
+
         std::shared_ptr<PoseSearchDatabase> db;
-        const bool builtOk = hasCustomSchema
-            ? PoseSearchDatabase::BuildFromClipsWithSchema(def, customSchema, *rig, clips, db, &outError)
-            : PoseSearchDatabase::BuildFromClips(def, *rig, clips, db, &outError);
+        const PoseSearchSchemaDefinition activeSchema = hasCustomSchema
+            ? customSchema
+            : PoseSearchSchemaDefinition::CreateLegacyM38Schema(
+                  def.PelvisBoneName, def.LeftFootBoneName, def.RightFootBoneName,
+                  def.TrajectoryWeight, def.PoseWeight, def.VelocityWeight);
+        const bool builtOk = PoseSearchDatabase::BuildFromClipsWithSchema(
+            def, activeSchema, *rig, clips, db, &outError, mirrorTable.get());
         if (!builtOk || !db) {
             if (outError.empty()) {
                 outError = "Failed building PoseSearchDatabase index";

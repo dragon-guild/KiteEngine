@@ -51,6 +51,7 @@ namespace Kite {
         MaterialFunction,
         PoseSearchDatabase,
         PoseSearchSchema,
+        MirrorDataTable,
         VectorField,
         BehaviorTree,
         SoundCue,
@@ -85,6 +86,7 @@ namespace Kite {
             case AssetType::MaterialFunction: return "MaterialFunction";
             case AssetType::PoseSearchDatabase: return "PoseSearchDatabase";
             case AssetType::PoseSearchSchema: return "PoseSearchSchema";
+            case AssetType::MirrorDataTable: return "MirrorDataTable";
             case AssetType::VectorField:      return "VectorField";
             case AssetType::BehaviorTree:     return "BehaviorTree";
             case AssetType::SoundCue:         return "SoundCue";
@@ -121,6 +123,7 @@ namespace Kite {
         if (typeStr == "MaterialFunction")                       return AssetType::MaterialFunction;
         if (typeStr == "PoseSearchDatabase")                     return AssetType::PoseSearchDatabase;
         if (typeStr == "PoseSearchSchema")                       return AssetType::PoseSearchSchema;
+        if (typeStr == "MirrorDataTable")                        return AssetType::MirrorDataTable;
         if (typeStr == "VectorField")                            return AssetType::VectorField;
         if (typeStr == "BehaviorTree")                           return AssetType::BehaviorTree;
         if (typeStr == "SoundCue")                               return AssetType::SoundCue;
@@ -158,6 +161,7 @@ namespace Kite {
                 case AssetKind::MaterialFunction: return AssetType::MaterialFunction;
                 case AssetKind::PoseSearchDatabase: return AssetType::PoseSearchDatabase;
                 case AssetKind::PoseSearchSchema: return AssetType::PoseSearchSchema;
+                case AssetKind::MirrorDataTable: return AssetType::MirrorDataTable;
                 case AssetKind::VectorField:      return AssetType::VectorField;
                 case AssetKind::BehaviorTree:     return AssetType::BehaviorTree;
                 case AssetKind::SoundCue:         return AssetType::SoundCue;

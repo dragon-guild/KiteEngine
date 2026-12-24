@@ -695,6 +695,8 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
     auto clip = std::make_shared<AnimationClip>(data.Name, data.Duration, data.FrameRate);
     clip->SetEvents(data.Events);
     clip->SetSyncMarkers(data.SyncMarkers);
+    clip->SetMotionWarpWindows(data.MotionWarpWindows);
+    clip->SetPoseSearchWindows(data.PoseSearchWindows);
     clip->SetRootMotion(data.RootMotion);
     clip->SetCurves(data.Curves);
     std::vector<std::string> errors;
@@ -985,10 +987,29 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
         clips.push_back(std::move(clip));
     }
 
+    std::shared_ptr<MirrorDataTable> mirrorTable;
+    if (!def.MirrorDataTableRef.empty()) {
+        const std::string mirPath = ResolveAnimationReference(def.MirrorDataTableRef, resolved);
+        if (mirPath.empty() || !FileSystem::Exists(mirPath)) {
+            if (diagnostic) *diagnostic = "Missing MirrorDataTable resource: " + def.MirrorDataTableRef;
+            return nullptr;
+        }
+        MirrorDataTableDefinition mirDef;
+        if (!AnimationAssetCodec::LoadMirrorDataTable(mirPath, mirDef, diagnostic)) {
+            return nullptr;
+        }
+        mirrorTable = MirrorDataTable::Compile(mirDef, *rig, diagnostic);
+        if (!mirrorTable) return nullptr;
+    }
+
     std::shared_ptr<PoseSearchDatabase> builtDb;
-    const bool builtOk = hasCustomSchema
-        ? PoseSearchDatabase::BuildFromClipsWithSchema(def, customSchema, *rig, clips, builtDb, diagnostic)
-        : PoseSearchDatabase::BuildFromClips(def, *rig, clips, builtDb, diagnostic);
+    const PoseSearchSchemaDefinition activeSchema = hasCustomSchema
+        ? customSchema
+        : PoseSearchSchemaDefinition::CreateLegacyM38Schema(
+              def.PelvisBoneName, def.LeftFootBoneName, def.RightFootBoneName,
+              def.TrajectoryWeight, def.PoseWeight, def.VelocityWeight);
+    const bool builtOk = PoseSearchDatabase::BuildFromClipsWithSchema(
+        def, activeSchema, *rig, clips, builtDb, diagnostic, mirrorTable.get());
     if (!builtOk || !builtDb) {
         return nullptr;
     }

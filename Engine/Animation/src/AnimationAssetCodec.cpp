@@ -776,6 +776,21 @@ namespace Kite {
             root->Children.push_back(winBlock);
         }
 
+        for (const auto& psw : def.PoseSearchWindows) {
+            auto pswBlock = std::make_shared<AssetBlock>();
+            pswBlock->Type = "PoseSearchWindow";
+            if (!psw.Id.empty()) pswBlock->SetString("id", psw.Id);
+            const char* kindStr = "BlockTransition";
+            if (psw.Kind == PoseSearchWindowKind::ModifyCost) kindStr = "ModifyCost";
+            else if (psw.Kind == PoseSearchWindowKind::BranchIn) kindStr = "BranchIn";
+            pswBlock->SetString("kind", kindStr);
+            SetPreciseNumber(*pswBlock, "startTime", psw.StartTime);
+            SetPreciseNumber(*pswBlock, "endTime", psw.EndTime);
+            if (std::abs(psw.CostBias) > 1e-6f) SetPreciseNumber(*pswBlock, "costBias", psw.CostBias);
+            if (!psw.Tag.empty()) pswBlock->SetString("tag", psw.Tag);
+            root->Children.push_back(pswBlock);
+        }
+
         if (def.RootMotion.Mode != RootMotionMode::None ||
             !def.RootMotion.LocomotionBone.empty() ||
             def.RootMotion.ExtractTranslationX ||
@@ -855,6 +870,7 @@ namespace Kite {
         candidate.Events.clear();
         candidate.SyncMarkers.clear();
         candidate.MotionWarpWindows.clear();
+        candidate.PoseSearchWindows.clear();
         candidate.RootMotion = RootMotionConfig{};
 
         for (const auto& child : doc.Root->Children) {
@@ -922,6 +938,18 @@ namespace Kite {
                 win.MaxYawRateRadians = child->GetFloat("maxYawRateRadians", 0.0f);
                 win.WarpWeight = child->GetFloat("warpWeight", 1.0f);
                 candidate.MotionWarpWindows.push_back(std::move(win));
+            } else if (child->Type == "PoseSearchWindow") {
+                PoseSearchWindowDefinition psw;
+                psw.Id = child->GetString("id");
+                const std::string kindStr = child->GetString("kind", "BlockTransition");
+                if (kindStr == "ModifyCost") psw.Kind = PoseSearchWindowKind::ModifyCost;
+                else if (kindStr == "BranchIn") psw.Kind = PoseSearchWindowKind::BranchIn;
+                else psw.Kind = PoseSearchWindowKind::BlockTransition;
+                psw.StartTime = child->GetFloat("startTime", 0.0f);
+                psw.EndTime = child->GetFloat("endTime", 0.0f);
+                psw.CostBias = child->GetFloat("costBias", 0.0f);
+                psw.Tag = child->GetString("tag");
+                candidate.PoseSearchWindows.push_back(std::move(psw));
             } else if (child->Type == "RootMotion") {
                 candidate.RootMotion.Mode = StringToRootMotionMode(child->GetString("mode", "None"));
                 candidate.RootMotion.LocomotionBone = child->GetString("locomotionBone");

@@ -922,6 +922,24 @@ namespace Kite {
         return valid;
     }
 
+    bool PoseSearchWindowDefinition::Validate(float clipDuration, std::vector<std::string>* outErrors) const {
+        bool valid = true;
+        auto ReportError = [&](const std::string& err) {
+            valid = false;
+            if (outErrors) outErrors->push_back("PoseSearchWindow '" + Id + "': " + err);
+        };
+        if (!IsFinite(StartTime) || !IsFinite(EndTime) || !IsFinite(CostBias)) {
+            ReportError("Times and CostBias must be finite");
+        }
+        if (StartTime < 0.0f || EndTime < StartTime) {
+            ReportError("Window requires 0 <= StartTime <= EndTime");
+        }
+        if (clipDuration > 0.0f && EndTime > clipDuration + 1e-3f) {
+            ReportError("EndTime exceeds clip duration");
+        }
+        return valid;
+    }
+
     // --- AnimationClipDefinition ---
 
     bool AnimationClipDefinition::Validate(std::vector<std::string>* outErrors) const {
@@ -950,8 +968,15 @@ namespace Kite {
         clip.SetEvents(Events);
         clip.SetSyncMarkers(SyncMarkers);
         clip.SetMotionWarpWindows(MotionWarpWindows);
+        clip.SetPoseSearchWindows(PoseSearchWindows);
         clip.SetRootMotion(RootMotion);
         clip.SetCurves(Curves);
+        for (const auto& psw : PoseSearchWindows) {
+            std::vector<std::string> wErrs;
+            if (!psw.Validate(Duration, &wErrs)) {
+                for (const auto& error : wErrs) ReportError(error);
+            }
+        }
         std::vector<std::string> clipErrors;
         if (!clip.Validate(nullptr, &clipErrors)) {
             for (const auto& error : clipErrors) ReportError(error);

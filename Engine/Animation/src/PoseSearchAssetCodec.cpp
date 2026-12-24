@@ -29,6 +29,7 @@ namespace Kite {
         root->SetString("name", def.Name);
         if (!def.SkeletonRef.empty()) root->SetString("skeletonRef", def.SkeletonRef);
         if (!def.SchemaRef.empty()) root->SetString("schemaRef", def.SchemaRef);
+        if (!def.MirrorDataTableRef.empty()) root->SetString("mirrorDataTableRef", def.MirrorDataTableRef);
         if (!def.CompatibilitySignature.empty()) root->SetString("compatibilitySignature", def.CompatibilitySignature);
         root->SetFloat("sampleRate", def.SampleRate);
         if (!def.PelvisBoneName.empty()) root->SetString("pelvisBone", def.PelvisBoneName);
@@ -40,10 +41,26 @@ namespace Kite {
         root->SetFloat("continuingPoseBias", def.ContinuingPoseBias);
         root->SetFloat("inertializeDuration", def.InertializeDuration);
 
-        for (const auto& clipRef : def.ClipRefs) {
+        for (size_t i = 0; i < def.ClipRefs.size(); ++i) {
             auto cBlk = std::make_shared<AssetBlock>();
             cBlk->Type = "Clip";
-            cBlk->SetString("ref", clipRef);
+            cBlk->SetString("ref", def.ClipRefs[i]);
+            if (i < def.ClipMetadata.size()) {
+                const auto& m = def.ClipMetadata[i];
+                if (std::abs(m.CostBias) > 1e-6f) cBlk->SetFloat("costBias", m.CostBias);
+                if (m.MirrorPolicy == PoseSearchMirrorPolicy::MirroredOnly) cBlk->SetString("mirrorPolicy", "MirroredOnly");
+                else if (m.MirrorPolicy == PoseSearchMirrorPolicy::Both) cBlk->SetString("mirrorPolicy", "Both");
+                if (m.LoopOverride == PoseSearchLoopOverride::ForceLoop) cBlk->SetString("loopOverride", "ForceLoop");
+                else if (m.LoopOverride == PoseSearchLoopOverride::ForceNonLoop) cBlk->SetString("loopOverride", "ForceNonLoop");
+                if (!m.Tags.empty()) {
+                    std::string joined;
+                    for (size_t t = 0; t < m.Tags.size(); ++t) {
+                        if (t > 0) joined += ",";
+                        joined += m.Tags[t];
+                    }
+                    cBlk->SetString("tags", joined);
+                }
+            }
             root->Children.push_back(std::move(cBlk));
         }
 
@@ -64,6 +81,7 @@ namespace Kite {
         cand.Name = doc.Root->GetString("name", "PoseSearchDatabase");
         cand.SkeletonRef = doc.Root->GetString("skeletonRef");
         cand.SchemaRef = doc.Root->GetString("schemaRef");
+        cand.MirrorDataTableRef = doc.Root->GetString("mirrorDataTableRef");
         cand.CompatibilitySignature = doc.Root->GetString("compatibilitySignature");
         cand.SampleRate = doc.Root->GetFloat("sampleRate", 30.0f);
         cand.PelvisBoneName = doc.Root->GetString("pelvisBone", "Hips");
@@ -75,11 +93,37 @@ namespace Kite {
         cand.ContinuingPoseBias = doc.Root->GetFloat("continuingPoseBias", -0.15f);
         cand.InertializeDuration = doc.Root->GetFloat("inertializeDuration", 0.2f);
 
+        bool anyMeta = false;
         for (const auto& child : doc.Root->Children) {
             if (child->Type == "Clip") {
                 cand.ClipRefs.push_back(child->GetString("ref"));
+                PoseSearchClipMetadata m;
+                m.CostBias = child->GetFloat("costBias", 0.0f);
+                const std::string mp = child->GetString("mirrorPolicy", "OriginalOnly");
+                if (mp == "MirroredOnly") m.MirrorPolicy = PoseSearchMirrorPolicy::MirroredOnly;
+                else if (mp == "Both") m.MirrorPolicy = PoseSearchMirrorPolicy::Both;
+                const std::string lo = child->GetString("loopOverride", "Auto");
+                if (lo == "ForceLoop") m.LoopOverride = PoseSearchLoopOverride::ForceLoop;
+                else if (lo == "ForceNonLoop") m.LoopOverride = PoseSearchLoopOverride::ForceNonLoop;
+                const std::string tagsStr = child->GetString("tags");
+                if (!tagsStr.empty()) {
+                    size_t pos = 0;
+                    while (pos < tagsStr.size()) {
+                        const size_t comma = tagsStr.find(',', pos);
+                        const std::string tok = (comma == std::string::npos) ? tagsStr.substr(pos) : tagsStr.substr(pos, comma - pos);
+                        if (!tok.empty()) m.Tags.push_back(tok);
+                        if (comma == std::string::npos) break;
+                        pos = comma + 1;
+                    }
+                }
+                if (std::abs(m.CostBias) > 1e-6f || m.MirrorPolicy != PoseSearchMirrorPolicy::OriginalOnly ||
+                    m.LoopOverride != PoseSearchLoopOverride::Auto || !m.Tags.empty()) {
+                    anyMeta = true;
+                }
+                cand.ClipMetadata.push_back(std::move(m));
             }
         }
+        if (!anyMeta) cand.ClipMetadata.clear();
 
         std::vector<std::string> errors;
         if (!cand.Validate(&errors)) {
@@ -127,6 +171,9 @@ namespace Kite {
         }
         if (isExt(def.SchemaRef)) {
             edges.push_back({ "schemaRef", def.SchemaRef, AnimationDependencyKind::PoseSearchSchema, true });
+        }
+        if (isExt(def.MirrorDataTableRef)) {
+            edges.push_back({ "mirrorDataTableRef", def.MirrorDataTableRef, AnimationDependencyKind::MirrorDataTable, true });
         }
         std::unordered_set<std::string> seenClips;
         for (size_t i = 0; i < def.ClipRefs.size(); ++i) {
@@ -238,6 +285,90 @@ namespace Kite {
     }
 
     std::vector<AnimationDependencyEdge> AnimationAssetCodec::EnumerateAnimationDependencies(const PoseSearchSchemaDefinition& def) {
+        std::vector<AnimationDependencyEdge> edges;
+        if (!def.SkeletonRef.empty() && !def.SkeletonRef.starts_with("inline:") && !def.SkeletonRef.starts_with("procedural://")) {
+            edges.push_back({ "skeletonRef", def.SkeletonRef, AnimationDependencyKind::Skeleton, true });
+        }
+        return edges;
+    }
+
+    bool AnimationAssetCodec::EncodeMirrorDataTable(const MirrorDataTableDefinition& def, AssetDocument& outDoc) {
+        if (!def.Validate()) return false;
+        outDoc.Kind = AssetKind::MirrorDataTable;
+        auto root = std::make_shared<AssetBlock>();
+        root->Type = "MirrorDataTable";
+        root->SetUInt("version", def.SchemaVersion);
+        root->SetString("id", def.Id);
+        root->SetString("name", def.Name);
+        if (!def.SkeletonRef.empty()) root->SetString("skeletonRef", def.SkeletonRef);
+        if (!def.CompatibilitySignature.empty()) root->SetString("compatibilitySignature", def.CompatibilitySignature);
+        root->SetString("axis", MirrorAxisToString(def.Axis));
+        for (const auto& pair : def.BonePairs) {
+            auto blk = std::make_shared<AssetBlock>();
+            blk->Type = "Pair";
+            blk->SetString("left", pair.LeftBone);
+            blk->SetString("right", pair.RightBone);
+            root->Children.push_back(std::move(blk));
+        }
+        outDoc.Root = root;
+        return true;
+    }
+
+    bool AnimationAssetCodec::DecodeMirrorDataTable(const AssetDocument& doc,
+                                                    MirrorDataTableDefinition& outDef,
+                                                    std::string* outError) {
+        if (!doc.Root || doc.Root->Type != "MirrorDataTable") {
+            if (outError) *outError = "Document root is not of type MirrorDataTable";
+            return false;
+        }
+        MirrorDataTableDefinition cand;
+        cand.SchemaVersion = doc.Root->GetUInt("version", 1u);
+        cand.Id = doc.Root->GetString("id");
+        cand.Name = doc.Root->GetString("name", "MirrorDataTable");
+        cand.SkeletonRef = doc.Root->GetString("skeletonRef");
+        cand.CompatibilitySignature = doc.Root->GetString("compatibilitySignature");
+        cand.Axis = MirrorAxisFromString(doc.Root->GetString("axis", "X"));
+        for (const auto& child : doc.Root->Children) {
+            if (child->Type == "Pair") {
+                cand.BonePairs.push_back({ child->GetString("left"), child->GetString("right") });
+            }
+        }
+        std::vector<std::string> errs;
+        if (!cand.Validate(&errs)) {
+            if (outError) *outError = errs.empty() ? "Invalid MirrorDataTable asset" : errs.front();
+            return false;
+        }
+        outDef = std::move(cand);
+        return true;
+    }
+
+    bool AnimationAssetCodec::SaveMirrorDataTable(const std::string& filepath,
+                                                  const MirrorDataTableDefinition& def,
+                                                  std::string* outError) {
+        AssetDocument doc;
+        if (!EncodeMirrorDataTable(def, doc)) {
+            if (outError) *outError = "Failed to encode MirrorDataTable";
+            return false;
+        }
+        return FileSystem::WriteIdentifiedTextFile(filepath, AssetDSL::SerializeDocument(doc), outError);
+    }
+
+    bool AnimationAssetCodec::LoadMirrorDataTable(const std::string& filepath,
+                                                  MirrorDataTableDefinition& outDef,
+                                                  std::string* outError) {
+        const std::string content = FileSystem::ReadTextFile(filepath);
+        if (content.empty() && !FileSystem::Exists(filepath)) {
+            if (outError) *outError = "MirrorDataTable file not found: " + filepath;
+            return false;
+        }
+        AssetDocument doc;
+        if (!AssetDSL::ParseSource(content, doc, outError)) {
+            return false;
+        }
+        return DecodeMirrorDataTable(doc, outDef, outError);
+    }
+
+    std::vector<AnimationDependencyEdge> AnimationAssetCodec::EnumerateAnimationDependencies(const MirrorDataTableDefinition& def) {
         std::vector<AnimationDependencyEdge> edges;
         if (!def.SkeletonRef.empty() && !def.SkeletonRef.starts_with("inline:") && !def.SkeletonRef.starts_with("procedural://")) {
             edges.push_back({ "skeletonRef", def.SkeletonRef, AnimationDependencyKind::Skeleton, true });
