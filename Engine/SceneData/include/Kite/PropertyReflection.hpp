@@ -67,7 +67,8 @@ namespace Kite {
         HiddenInInspector = 1u << 8,
         QuotedYaml        = 1u << 9,
         HexYaml           = 1u << 10,
-        StrictYaml        = 1u << 11
+        StrictYaml        = 1u << 11,
+        Replicated        = 1u << 12
     };
 
     inline constexpr PropertyFlags operator|(PropertyFlags a, PropertyFlags b) noexcept {
@@ -119,6 +120,7 @@ namespace Kite {
         std::string AssetKindFilter;
         std::string Category;
         std::string Tooltip;
+        bool Replicated = false;
 
         void* (*MemberPtr)(void* component) = nullptr;
         const void* (*ConstMemberPtr)(const void* component) = nullptr;
@@ -220,6 +222,17 @@ namespace Kite {
         PropertyMeta& WithReadOnlyIf(bool (*pred)(const void*)) {
             ReadOnlyIf = pred;
             return *this;
+        }
+
+        PropertyMeta& WithReplicated(bool replicated = true) {
+            Replicated = replicated;
+            if (replicated) Flags |= PropertyFlags::Replicated;
+            else Flags = Flags & ~PropertyFlags::Replicated;
+            return *this;
+        }
+
+        bool IsReplicated() const noexcept {
+            return Replicated || HasPropertyFlag(Flags, PropertyFlags::Replicated);
         }
     };
 

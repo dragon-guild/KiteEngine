@@ -51,6 +51,7 @@ namespace Kite {
     class SceneTransformHistory;
     class WindField;
     class SceneWeatherState;
+    class SceneReplicationManager;
     class SceneNavigationBridge;
 
     namespace Navigation {
@@ -270,6 +271,8 @@ namespace Kite {
         KITE_API const WindField& GetWindField() const;
         KITE_API SceneWeatherState& GetWeatherState();
         KITE_API const SceneWeatherState& GetWeatherState() const;
+        KITE_API SceneReplicationManager& GetReplicationManager();
+        KITE_API const SceneReplicationManager& GetReplicationManager() const;
         KITE_API double GetDeterministicSimTimeSeconds() const noexcept;
         KITE_API double GetInterpolatedWindSimTimeSeconds() const noexcept;
         KITE_API void CancelActiveNavMeshBake();
@@ -374,6 +377,7 @@ namespace Kite {
         std::unique_ptr<Navigation::NavigationWorld> m_NavigationWorld;
         std::unique_ptr<WindField> m_WindField;
         std::unique_ptr<SceneWeatherState> m_WeatherState;
+        std::unique_ptr<SceneReplicationManager> m_ReplicationManager;
         OperationOwner m_NavBakeOwner;
         JobHandle m_NavBakeJob;
         std::shared_ptr<Navigation::NavBakeProgress> m_ActiveNavBakeProgress;

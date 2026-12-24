@@ -6176,3 +6176,22 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM63TransportTests PROPERTIES LABELS "m63;network;cpu" TIMEOUT 120)
+
+add_executable(KiteM63ReplicationTests
+    src/Test_M63Replication.cpp
+)
+target_link_libraries(KiteM63ReplicationTests PRIVATE
+    Kite::Engine
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM63ReplicationTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM63ReplicationTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM63ReplicationTests
+    COMMAND KiteM63ReplicationTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM63ReplicationTests PROPERTIES LABELS "m63;network;cpu" TIMEOUT 120)

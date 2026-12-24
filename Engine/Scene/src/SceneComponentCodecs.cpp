@@ -2491,6 +2491,71 @@ namespace Kite {
             RegisterReflectedCodec<ReverbZoneComponent>(codecs, std::move(desc));
         }
 
+        // 20c. NetworkIdentityComponent & NetworkTransformComponent (M63-B0.1)
+        {
+            TypeDescriptor desc;
+            desc.TypeName = "NetworkIdentityComponent";
+            desc.DisplayName = "Network Identity";
+            desc.Category = "Networking";
+            desc.Tier = ReflectionTier::PureReflected;
+            desc.Properties = {
+                MakeProperty<NetworkIdentityComponent, &NetworkIdentityComponent::NetId>("NetId", PropertyType::UInt64)
+                    .WithReplicated(),
+                MakeProperty<NetworkIdentityComponent, &NetworkIdentityComponent::StaticNetId>("StaticNetId", PropertyType::UInt64),
+                MakeProperty<NetworkIdentityComponent, &NetworkIdentityComponent::OwnerPeerId>("OwnerPeerId", PropertyType::UInt32)
+                    .WithReplicated(),
+                MakeProperty<NetworkIdentityComponent, &NetworkIdentityComponent::AuthorityRole>("AuthorityRole", PropertyType::Enum)
+                    .WithEnumNames({ "Server", "AutonomousProxy", "SimulatedProxy" })
+                    .WithEnumCodec(
+                        [](uint64_t v) -> std::string {
+                            switch (static_cast<NetworkAuthorityRole>(v)) {
+                                case NetworkAuthorityRole::AutonomousProxy: return "AutonomousProxy";
+                                case NetworkAuthorityRole::SimulatedProxy: return "SimulatedProxy";
+                                default: return "Server";
+                            }
+                        },
+                        [](std::string_view s, uint64_t& out) -> bool {
+                            if (s == "AutonomousProxy" || s == "1") out = 1u;
+                            else if (s == "SimulatedProxy" || s == "2") out = 2u;
+                            else out = 0u;
+                            return true;
+                        })
+                    .WithReplicated(),
+                MakeProperty<NetworkIdentityComponent, &NetworkIdentityComponent::RelevancyRadius>("RelevancyRadius", PropertyType::Float)
+                    .WithRange(0.0f, 10000.0f, 1.0f),
+                MakeProperty<NetworkIdentityComponent, &NetworkIdentityComponent::UpdateRateHz>("UpdateRateHz", PropertyType::Float)
+                    .WithRange(0.5f, 120.0f, 1.0f),
+                MakeProperty<NetworkIdentityComponent, &NetworkIdentityComponent::ReplicationChannelMask>("ReplicationChannelMask", PropertyType::UInt32)
+            };
+            RegisterReflectedCodec<NetworkIdentityComponent>(codecs, std::move(desc));
+        }
+        {
+            TypeDescriptor desc;
+            desc.TypeName = "NetworkTransformComponent";
+            desc.DisplayName = "Network Transform";
+            desc.Category = "Networking";
+            desc.Tier = ReflectionTier::PureReflected;
+            desc.Properties = {
+                MakeProperty<NetworkTransformComponent, &NetworkTransformComponent::SyncPosition>("SyncPosition", PropertyType::Bool)
+                    .WithReplicated(),
+                MakeProperty<NetworkTransformComponent, &NetworkTransformComponent::SyncRotation>("SyncRotation", PropertyType::Bool)
+                    .WithReplicated(),
+                MakeProperty<NetworkTransformComponent, &NetworkTransformComponent::SyncVelocity>("SyncVelocity", PropertyType::Bool)
+                    .WithReplicated(),
+                MakeProperty<NetworkTransformComponent, &NetworkTransformComponent::PositionQuantizeRange>("PositionQuantizeRange", PropertyType::Float)
+                    .WithRange(1.0f, 65536.0f, 1.0f),
+                MakeProperty<NetworkTransformComponent, &NetworkTransformComponent::InterpDelayMs>("InterpDelayMs", PropertyType::Float)
+                    .WithRange(0.0f, 500.0f, 5.0f),
+                MakeProperty<NetworkTransformComponent, &NetworkTransformComponent::MaxExtrapolationMs>("MaxExtrapolationMs", PropertyType::Float)
+                    .WithRange(0.0f, 500.0f, 5.0f),
+                MakeProperty<NetworkTransformComponent, &NetworkTransformComponent::LastVelocity>("LastVelocity", PropertyType::Vec3)
+                    .WithReplicated(),
+                MakeProperty<NetworkTransformComponent, &NetworkTransformComponent::LastAngularVelocity>("LastAngularVelocity", PropertyType::Vec3)
+                    .WithReplicated()
+            };
+            RegisterReflectedCodec<NetworkTransformComponent>(codecs, std::move(desc));
+        }
+
         // 21. SkeletalMeshComponent (Tier 2 Hooked Reflected + MaterialOverrides map)
         {
             TypeDescriptor desc;

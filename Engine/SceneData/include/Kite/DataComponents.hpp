@@ -390,4 +390,47 @@ namespace Kite {
               IsRoot(isRoot),
               IsDeltaInstance(isDeltaInstance) {}
     };
+
+    enum class NetworkAuthorityRole : uint8_t {
+        Server = 0,
+        AutonomousProxy = 1,
+        SimulatedProxy = 2
+    };
+
+    /**
+     * @brief Persistent network replication identity & AOI policy (M63-B0.1).
+     */
+    struct NetworkIdentityComponent {
+        uint64_t NetId = 0u;
+        uint64_t StaticNetId = 0u;
+        uint32_t OwnerPeerId = 0u;
+        NetworkAuthorityRole AuthorityRole = NetworkAuthorityRole::Server;
+        float RelevancyRadius = 150.0f;
+        float UpdateRateHz = 20.0f;
+        uint32_t ReplicationChannelMask = 1u;
+    };
+
+    struct NetworkTransformSnapshot {
+        uint64_t TickIndex = 0u;
+        double TimestampSec = 0.0;
+        glm::dvec3 Position{ 0.0 };
+        glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+        glm::vec3 LinearVelocity{ 0.0f };
+        glm::vec3 AngularVelocity{ 0.0f };
+    };
+
+    /**
+     * @brief Quantized transform replication & snapshot interpolation settings (M63-B0.1).
+     */
+    struct NetworkTransformComponent {
+        bool SyncPosition = true;
+        bool SyncRotation = true;
+        bool SyncVelocity = true;
+        float PositionQuantizeRange = 1024.0f;
+        float InterpDelayMs = 100.0f;
+        float MaxExtrapolationMs = 150.0f;
+        glm::vec3 LastVelocity{ 0.0f };
+        glm::vec3 LastAngularVelocity{ 0.0f };
+        std::vector<NetworkTransformSnapshot> SnapshotBuffer;
+    };
 }

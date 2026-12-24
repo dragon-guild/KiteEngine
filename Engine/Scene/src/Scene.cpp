@@ -53,6 +53,7 @@
 #include <Kite/SceneCharacterBridge.hpp>
 #include <Kite/SceneWeatherState.hpp>
 #include <Kite/SceneWeatherBridge.hpp>
+#include <Kite/SceneReplicationManager.hpp>
 #include <Kite/SceneVFXSystem.hpp>
 #include <Kite/SceneAnimationSystem.hpp>
 #include <Kite/CameraDirector.hpp>
@@ -94,7 +95,8 @@ namespace Kite {
           m_TransformHistory(std::make_unique<SceneTransformHistory>()),
           m_NavigationWorld(std::make_unique<Navigation::NavigationWorld>()),
           m_WindField(std::make_unique<WindField>()),
-          m_WeatherState(std::make_unique<SceneWeatherState>()) {
+          m_WeatherState(std::make_unique<SceneWeatherState>()),
+          m_ReplicationManager(std::make_unique<SceneReplicationManager>()) {
         ScenePhysicsBridge::InitializeBodyIndex(*this);
         EnableWorldTransformChangeTracking();
         m_Registry.on_construct<TransformComponent>().connect<&Scene::QueueSpatialEntity>(*this);
@@ -274,6 +276,7 @@ namespace Kite {
         if (m_VFXSystem) m_VFXSystem->Clear();
         if (m_WindField) m_WindField->Reset();
         if (m_WeatherState) m_WeatherState->ClearAll();
+        if (m_ReplicationManager) m_ReplicationManager->Reset();
         SceneWeatherBridge::OnRuntimeStop(*this);
         m_RuntimePhysicsScene = nullptr;
         m_RuntimeControl = {};
@@ -318,6 +321,14 @@ namespace Kite {
 
     const SceneWeatherState& Scene::GetWeatherState() const {
         return *m_WeatherState;
+    }
+
+    SceneReplicationManager& Scene::GetReplicationManager() {
+        return *m_ReplicationManager;
+    }
+
+    const SceneReplicationManager& Scene::GetReplicationManager() const {
+        return *m_ReplicationManager;
     }
 
     double Scene::GetDeterministicSimTimeSeconds() const noexcept {
@@ -1145,6 +1156,9 @@ namespace Kite {
         }
         if (m_WeatherState) {
             m_WeatherState->ClearAll();
+        }
+        if (m_ReplicationManager) {
+            m_ReplicationManager->Reset();
         }
         SceneWeatherBridge::OnRuntimeStop(*this);
         MaterialParameterCollectionRegistry::Get().ResetOverridesToDefaults();
