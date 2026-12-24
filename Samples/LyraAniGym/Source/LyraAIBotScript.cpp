@@ -28,7 +28,7 @@ void LyraAIBotScript::RegisterFields(Kite::ScriptFieldRegistry& reg) {
 
 void LyraAIBotScript::OnCreate() {
     if (HasComponent<Kite::TransformComponent>()) {
-        m_LastPos = GetComponent<Kite::TransformComponent>().Position;
+        m_LastPos = GetComponent<Kite::TransformComponent>().Translation;
         m_HasLastPos = true;
     }
 }
@@ -37,7 +37,7 @@ void LyraAIBotScript::OnUpdate(Kite::Timestep ts) {
     const float dt = ts.GetSeconds();
     if (dt <= 1e-5f || !HasComponent<Kite::TransformComponent>()) return;
 
-    const glm::vec3 curPos = GetComponent<Kite::TransformComponent>().Position;
+    const glm::vec3 curPos = GetComponent<Kite::TransformComponent>().Translation;
     float horizSpeed = 0.0f;
     if (m_HasLastPos) {
         const glm::vec3 d = curPos - m_LastPos;
