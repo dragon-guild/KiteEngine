@@ -3604,6 +3604,23 @@ add_test(
 )
 set_tests_properties(KiteM38RuntimeRetargetAndMotionMatchTests PROPERTIES LABELS "m38;animation;retarget;motionmatch;cpu" TIMEOUT 180)
 
+add_executable(KiteM64MotionMatchingCoreTests
+    src/Test_M64MotionMatchingCore.cpp
+)
+target_link_libraries(KiteM64MotionMatchingCoreTests PRIVATE Kite::Engine)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM64MotionMatchingCoreTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM64MotionMatchingCoreTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM64MotionMatchingCoreTests
+    COMMAND KiteM64MotionMatchingCoreTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM64MotionMatchingCoreTests PROPERTIES LABELS "m64;animation;motionmatch;cpu" TIMEOUT 120)
+
 add_executable(KiteM55ComposablePoseVMTests
     src/Test_M55ComposablePoseVM.cpp
 )

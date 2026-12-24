@@ -1,6 +1,6 @@
 # Milestone 64 — Motion Matching 2.0, Chooser Tables, PoseHistory, BlendStack & Traversal Systems Plan
 
-- **Status:** Planned (`0/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
+- **Status:** In Progress (`4/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
 - **Scope Split:**
   - **Waves 1–4 (`M64-A0.1`..`M64-D1.2`, `16` checkpoints):** Core UE5.4/5.5 GASP Motion Matching architecture, Chooser Tables, Editor Debugger, and `GASPAniGym` Locomotion + Traversal + Weapon Overlay showcase.
   - **Wave 5 (`M64-E0.1`..`M64-E1.2`, `4` checkpoints — *Schedulable Follow-Up / Phase 93.4*):** BlendSpaces inside `PoseSearchDatabase`, PCA + Product Quantization (`IVF-PQ`), Multi-Character Interaction Motion Matching, and M63 Networked Motion Matching Replication.
@@ -14,7 +14,7 @@
 - [x] **M64-A0.1 (`C64-01`)** — Add `AssetKind::PoseSearchSchema` (`PoseSearchSchemaDefinition` in `Engine/Animation`), `.kiteasset` text codec, `KTDC PSSC` serialization, configurable Past+Future trajectory horizons (default `[-0.4, -0.2, +0.2, +0.4, +0.8]`), configurable bone pos/vel/heading/phase channels, and `BoundedZScore` / `PhysicalUnits` weighting modes. Keep legacy schema-less `PoseSearchDatabase` assets backward-compatible.
 - [x] **M64-A0.2 (`C64-02`)** — Add `CompiledPoseOpKind::RecordPoseHistory` (`PoseHistory` `PoseVM` node) backed by a fixed-capacity, zero-alloc `1.5s` ring buffer per `AnimatorInstanceState` recording post-`BlendStack` bone transforms/velocities and root trajectory history, plus `BuildQueryFromPoseHistory` helper.
 - [x] **M64-A1.1 (`C64-03`)** — Add text-first `PoseSearchWindow` metadata (`BlockTransition`, `ModifyCost`, `BranchIn`) on `AnimationClipDefinition`, per-clip `CostBias`/`DatabaseTags`/`MirrorPolicy` on `PoseSearchDatabaseDefinition`, `MirrorDataTableDefinition` (symmetric L↔R bone map + runtime pose mirror helper), and `KTDC POSE` v2 cooker/reader preserving v1 deserialization.
-- [ ] **M64-A1.2 (`C64-04`)** — Add `KiteM64MotionMatchingCoreTests` verifying schema round-trip, Past+Future disambiguation (`Start` vs `Loop` vs `Stop` vs `Pivot`), `PoseHistory` zero-alloc recording, `PoseSearchWindow` cost/block filtering, `MirrorDataTable` L↔R symmetry, and `KTDC POSE` v1/v2 parity.
+- [x] **M64-A1.2 (`C64-04`)** — Add `KiteM64MotionMatchingCoreTests` verifying schema round-trip, Past+Future disambiguation (`Start` vs `Loop` vs `Stop` vs `Pivot`), `PoseHistory` zero-alloc recording, `PoseSearchWindow` cost/block filtering, `MirrorDataTable` L↔R symmetry, and `KTDC POSE` v1/v2 parity.
 
 ## Wave 2 — Multi-Clip `BlendStack`, `InterruptMode`, Cost Breakdown & `ChooserTable` (`M64-B0.1`..`M64-B1.2`, Phase `93.1`)
 
