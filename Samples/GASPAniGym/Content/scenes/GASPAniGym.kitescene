@@ -1,0 +1,655 @@
+# KiteFileIdentity: 1 7200000000001000001
+# Kite Scene Definition File
+Scene: GASPAniGym
+Entities:
+  - Entity: 7200000000000000001
+    TagComponent:
+      Tag: MainCamera
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 3.200000 , 8.500000 ]
+      Rotation: [ 0.994522 , -0.104528 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    CameraComponent:
+      Projection: Perspective
+      Primary: true
+      Priority: 0
+      FOV: 52.000000
+      OrthoSize: 10.000000
+      NearClip: 0.100000
+      FarClip: 300.000000
+      AspectMode: MatchViewport
+      FixedAspectRatio: 1.777778
+      CullingMask: 4294967295
+      ViewportRect: [0.000000, 0.000000, 1.000000, 1.000000]
+      ClearMode: ClearColorAndDepth
+      TargetTextureId: 
+      TargetTextureWidth: 512
+      TargetTextureHeight: 512
+      BlendTime: 0.500000
+      BlendCurve: SmoothStep
+      OverridePostProcess: false
+      OverrideExposure: false
+      Exposure: 1.000000
+      OverrideToneMappingMode: false
+      ToneMappingMode: 0
+      OverrideBloomIntensity: false
+      BloomIntensity: 0.800000
+      OverrideBloomThreshold: false
+      BloomThreshold: 1.000000
+      OverrideBloomTint: false
+      BloomTint: [1.000000, 1.000000, 1.000000]
+      OverrideGamma: false
+      Gamma: 2.200000
+      OverrideWhitePoint: false
+      WhitePoint: 4.000000
+  - Entity: 7200000000000000002
+    TagComponent:
+      Tag: SunLight
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 16.000000 , 0.000000 ]
+      Rotation: [ 0.853553 , -0.353553 , 0.353553 , 0.146447 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    DirectionalLightComponent:
+      Color: [ 1.000000 , 0.980000 , 0.940000 ]
+      Intensity: 3.100000
+      AmbientIntensity: 0.350000
+      SourceAngleDeg: 0.530000
+      AtmosphereSunLight: true
+      AtmosphereSunIndex: 0
+  - Entity: 7200000000000000003
+    TagComponent:
+      Tag: Atmospheric Skybox
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    SkyboxComponent:
+      Type: PhysicalAtmosphere
+      SkyTint: [ 0.500000 , 0.700000 , 1.000000 ]
+      GroundColor: [ 0.350000 , 0.340000 , 0.320000 ]
+      AtmosphereThickness: 1.000000
+      Exposure: 1.000000
+      SunIntensity: 1.000000
+  - Entity: 7200000000000000010
+    TagComponent:
+      Tag: GymFloor
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , -0.500000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 80.000000 , 1.000000 , 80.000000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 1
+      TileScale: 40.000000
+      Color1: [ 0.780000 , 0.800000 , 0.830000 , 1.000000 ]
+      Color2: [ 0.640000 , 0.670000 , 0.710000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+      LinearDamping: 0.050000
+      AngularDamping: 0.050000
+      GravityFactor: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Radius: 0.500000
+      HalfHeight: 0.500000
+      Offset: [ 0.000000 , 0.000000 , 0.000000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000020
+    TagComponent:
+      Tag: Hurdle_Low_065m
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.325000 , -6.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.650000 , 0.350000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.940000 , 0.740000 , 0.220000 , 1.000000 ]
+      Color2: [ 0.750000 , 0.560000 , 0.140000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000021
+    TagComponent:
+      Tag: Vault_Wall_105m
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -6.000000 , 0.525000 , -8.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 1.050000 , 0.450000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.920000 , 0.480000 , 0.180000 , 1.000000 ]
+      Color2: [ 0.720000 , 0.340000 , 0.120000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000022
+    TagComponent:
+      Tag: Mantle_Ledge_120m
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 6.000000 , 0.600000 , -8.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 1.200000 , 2.500000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.180000 , 0.680000 , 0.640000 , 1.000000 ]
+      Color2: [ 0.120000 , 0.480000 , 0.450000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000023
+    TagComponent:
+      Tag: Mantle_Ledge_180m
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 6.000000 , 0.900000 , -14.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 1.800000 , 3.000000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.220000 , 0.520000 , 0.880000 , 1.000000 ]
+      Color2: [ 0.140000 , 0.360000 , 0.640000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000024
+    TagComponent:
+      Tag: Mantle_Ledge_240m
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 6.000000 , 1.200000 , -20.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 2.400000 , 3.500000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.360000 , 0.320000 , 0.820000 , 1.000000 ]
+      Color2: [ 0.240000 , 0.200000 , 0.600000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000031
+    TagComponent:
+      Tag: StairStep_1
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -12.000000 , 0.090000 , -6.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.180000 , 0.650000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000032
+    TagComponent:
+      Tag: StairStep_2
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -12.000000 , 0.180000 , -6.650000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.360000 , 0.650000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000033
+    TagComponent:
+      Tag: StairStep_3
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -12.000000 , 0.270000 , -7.300000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.540000 , 0.650000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000034
+    TagComponent:
+      Tag: StairStep_4
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -12.000000 , 0.360000 , -7.950000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.720000 , 0.650000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000035
+    TagComponent:
+      Tag: StairStep_5
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -12.000000 , 0.450000 , -8.600000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.900000 , 0.650000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.520000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.350000 , 0.250000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.700000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000040
+    TagComponent:
+      Tag: SlopeRamp_20deg
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -12.000000 , 0.850000 , 4.000000 ]
+      Rotation: [ 0.984808 , 0.173648 , 0.000000 , 0.000000 ]
+      Scale: [ 4.000000 , 0.250000 , 6.000000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.720000 , 0.580000 , 0.380000 , 1.000000 ]
+      Color2: [ 0.500000 , 0.400000 , 0.260000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000051
+    TagComponent:
+      Tag: SlalomPillar_1
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 14.000000 , 1.500000 , -4.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 0.800000 , 3.000000 , 0.800000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 4.000000
+      Color1: [ 0.340000 , 0.380000 , 0.440000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.280000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.500000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000052
+    TagComponent:
+      Tag: SlalomPillar_2
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 14.000000 , 1.500000 , -9.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 0.800000 , 3.000000 , 0.800000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 4.000000
+      Color1: [ 0.340000 , 0.380000 , 0.440000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.280000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.500000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000053
+    TagComponent:
+      Tag: SlalomPillar_3
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 14.000000 , 1.500000 , -14.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 0.800000 , 3.000000 , 0.800000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 4.000000
+      Color1: [ 0.340000 , 0.380000 , 0.440000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.280000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.500000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7200000000000000054
+    TagComponent:
+      Tag: SlalomPillar_4
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 14.000000 , 1.500000 , -19.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 0.800000 , 3.000000 , 0.800000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 4.000000
+      Color1: [ 0.340000 , 0.380000 , 0.440000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.280000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.500000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true

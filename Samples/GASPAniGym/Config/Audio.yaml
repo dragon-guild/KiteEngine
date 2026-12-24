@@ -1,0 +1,8 @@
+# Kite Engine Audio Configuration
+AudioSettings:
+  SampleRate: 48000
+  Channels: 2
+  MasterVolume: 1
+  MaxActiveVoices: 64
+  MaxOcclusionQueriesPerTick: 8
+  DopplerFactor: 1
