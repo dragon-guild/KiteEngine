@@ -1,0 +1,48 @@
+Asset {
+    Kind: BehaviorTree
+    Version: 1
+    Name: "BT_LyraPatrolBot"
+}
+
+Blackboard {
+    Key TargetEntity : Entity = 0
+    Key HasLOS : Bool = false
+    Key AlertLevel : Float = 0.0
+    Key LastKnownPos : Vec3 = (0, 0, 0)
+    Key CoverPos : Vec3 = (0, 0, 0)
+    Key InCombat : Bool = false
+    Key HasCover : Bool = false
+}
+
+Tree {
+    Selector "Root" {
+        Service UpdatePerception { Interval: 0.1 }
+
+        Decorator BlackboardCondition { Key: HasLOS, Op: IsTrue }
+        Sequence "CombatBranch" {
+            Service RunEQS { Interval: 0.35, OutKey: CoverPos }
+            Leaf SetBlackboard { Key: InCombat, Value: true }
+            Parallel "EngageAndReposition" {
+                Policy: RequireOne
+                Leaf MoveTo { TargetKey: CoverPos, AcceptanceRadius: 1.0 }
+                Leaf FaceTarget { TargetKey: TargetEntity }
+                Sequence "FireCycle" {
+                    Decorator Cooldown { Cooldown: 0.8 }
+                    Leaf EmitAction { Action: "FireBurst" }
+                }
+            }
+        }
+
+        Decorator BlackboardCondition { Key: AlertLevel, Op: GreaterThan, Value: 0.35 }
+        Sequence "InvestigateBranch" {
+            Leaf SetBlackboard { Key: InCombat, Value: false }
+            Leaf Investigate { TargetKey: LastKnownPos, AcceptanceRadius: 1.5 }
+            Leaf Wait { Duration: 2.0 }
+        }
+
+        Sequence "PatrolBranch" {
+            Leaf SetBlackboard { Key: InCombat, Value: false }
+            Leaf FollowSplinePatrol { SplineSource: AgentPatrolSpline, UseNetwork: true, SpeedHint: 3.5 }
+        }
+    }
+}

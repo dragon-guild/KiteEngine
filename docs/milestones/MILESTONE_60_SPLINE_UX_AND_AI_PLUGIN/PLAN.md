@@ -1,6 +1,6 @@
 # Milestone 60 — Spline 2.5 Viewport Authoring UX & SDK-Native `Plugins/AI` Plan
 
-- **Status:** In Progress (`14/16` checkpoints — Waves 1–3 complete, Wave 4 `2/4` complete; `Phase 89.0`–`89.3`, `4` Release Waves / `8` Batches `M60-A0`..`M60-D1` / `16` Atomic Checkpoints `M60-A0.1`..`M60-D1.2`).
+- **Status:** In Progress (`15/16` checkpoints — Waves 1–3 complete, Wave 4 `3/4` complete; `Phase 89.0`–`89.3`, `4` Release Waves / `8` Batches `M60-A0`..`M60-D1` / `16` Atomic Checkpoints `M60-A0.1`..`M60-D1.2`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, upgrading `Plugins/Spline` viewport authoring UX and patrol/network contracts (Wave 1), building SDK-native `Plugins/AI` with text-first `BehaviorTree` assets and NavMesh/Spline patrol execution (Wave 2), adding Perception and Tactical EQS-lite (Wave 3), and shipping Editor debug tooling, `AICooker`, `AssetLinter` `I001`–`I004`, `LyraAniGym` AI Bot Showcase, and full verification (Wave 4).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
@@ -32,7 +32,7 @@
 
 - [x] **M60-D0.1 (`C60-13`)** — Build Activity Rail Utility Panel `"kite.ai/DebugPanel"` (`SDK::EditorPanelServiceId = 12`, Matte Graphite/Amber styling) showing live active BT node path, `Blackboard` inspector, awareness readout, and default-off Viewport Debug Overlays (Sight cones, Hearing rings, Nav/Patrol path, EQS candidate score dots).
 - [x] **M60-D0.2 (`C60-14`)** — Implement `AICooker` (`KTDC BHTR` payload inside `KTPK` v2), `AssetLinter` diagnostics `I001`–`I004`, `KiteCooker ai-inspect` CLI, and strict VFS runtime loading parity verified via `verify_runtime_export.py`.
-- [ ] **M60-D1.1 (`C60-15`)** — Author the **`LyraAniGym` AI Patrol & Combat Bot Showcase** (reusing `Lyra_Manny_Controller` from M59) demonstrating spline-network patrol with a junction, Sight/Hearing detection, cover EQS selection, and combat action triggers.
+- [x] **M60-D1.1 (`C60-15`)** — Author the **`LyraAniGym` AI Patrol & Combat Bot Showcase** (reusing `Lyra_Manny_Controller` from M59) demonstrating spline-network patrol with a junction, Sight/Hearing detection, cover EQS selection, and combat action triggers.
 - [ ] **M60-D1.2 (`C60-16`)** — Run Debug & Release builds (`-j 8`), pure-CPU CTest (`-L cpu -j 8`), relevant GPU tests (`-j 1`), `python scripts/check_architecture.py` (`0` violations), TU line-count audit (`<= 1,000`L/TU), and publish `docs/reviews/M60_SPLINE_AND_AI_SCORECARD.md` and `docs/reviews/M60_CLOSURE_REPORT.md` (labeling manual interactive UI walkthroughs honestly if `NOT RUN`).
 
 ---
