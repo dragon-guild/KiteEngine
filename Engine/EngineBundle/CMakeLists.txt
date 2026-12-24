@@ -48,6 +48,7 @@ target_link_libraries(KiteEngine
         Kite::Platform
         Kite::RHI
         Kite::Audio
+        Kite::Network
         Kite::Physics
         Kite::Navigation
         Kite::Asset
@@ -72,6 +73,7 @@ target_include_directories(KiteEngine
         $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/Engine/Platform/include>
         $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/Engine/RHI/include>
         $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/Engine/Audio/include>
+        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/Engine/Network/include>
         $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/Engine/Physics/include>
         $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/Engine/Navigation/include>
         $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/Engine/Asset/include>

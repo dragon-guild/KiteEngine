@@ -550,6 +550,8 @@ struct PluginServiceSession::State : std::enable_shared_from_this<State> {
     SDK::EditorPanelService EditorPanelApi{};
     EditorPanelHostCallbacks EditorPanelHost{};
     std::shared_ptr<void> EditorPanelHostLifetime;
+    SDK::NetworkTransportService NetworkTransportApi{};
+    std::unordered_map<std::uint64_t, std::vector<std::shared_ptr<void>>> NetworkTransportLeases;
     std::map<std::uint64_t, std::vector<std::uint64_t>> WeatherWindOverrideScenes;
     std::unordered_map<std::uint64_t, std::unordered_map<std::uint64_t, PluginServicesDetail::PluginOwnedPhysicsBody>> PluginPhysicsBodies;
     std::uint64_t NextPluginPhysicsBodyId = 1;
@@ -1479,6 +1481,8 @@ void InitEditorViewportToolService(PluginServiceSession::State& state);
 void ClearOwnerEditorViewportTools(PluginServiceSession::State& state, std::uint64_t owner);
 void InitEditorPanelService(PluginServiceSession::State& state);
 void ClearOwnerEditorPanels(PluginServiceSession::State& state, std::uint64_t owner);
+void InitNetworkTransportService(PluginServiceSession::State& state);
+void ClearOwnerNetworkTransports(PluginServiceSession::State& state, std::uint64_t owner);
 std::uint64_t ResolveEditorPanelTargetEntity(const PluginServiceSession::State& state,
                                              const PluginServicesDetail::RegisteredEditorPanel& panel,
                                              std::uint64_t sceneId,

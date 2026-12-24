@@ -30,6 +30,7 @@ set(KITE_PLUGIN_SDK_HEADERS
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/SDK/WorldQuery.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/SDK/EditorViewportTool.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/SDK/EditorPanel.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/SDK/NetworkTransport.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/Contracts/WorldPluginContracts.hpp")
 
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS

@@ -52,7 +52,8 @@
     "Foliage": "Plugins/Foliage",
     "Water": "Plugins/Water",
     "AI": "Plugins/AI",
-    "Weather": "Plugins/Weather"
+    "Weather": "Plugins/Weather",
+    "Network": "Engine/Network"
   },
   "layers": {
     "Level0_Foundation": [
@@ -64,7 +65,8 @@
       "RHI",
       "Audio",
       "Physics",
-      "Navigation"
+      "Navigation",
+      "Network"
     ],
     "Level2_Resources_Visuals": [
       "Asset",
@@ -177,7 +179,8 @@
       "Kite::Audio",
       "Kite::VFX",
       "Kite::UI2D",
-      "Kite::MaterialGraphCompiler"
+      "Kite::MaterialGraphCompiler",
+      "Kite::Network"
     ],
     "Spline": [
       "KiteSDK::Runtime",
@@ -293,7 +296,8 @@
       "Kite::PluginRuntime",
       "Kite::Scene",
       "Kite::PhysicsDebug",
-      "Kite::SceneRendering"
+      "Kite::SceneRendering",
+      "Kite::Network"
     ],
     "Foliage": [
       "KiteSDK::Runtime",
@@ -314,6 +318,9 @@
       "KiteSDK::Runtime",
       "KiteSDK::Editor",
       "WeatherRuntime"
+    ],
+    "Network": [
+      "Kite::Core"
     ]
   },
   "forbidden_include_rules": [
@@ -352,7 +359,8 @@
         "MaterialGraphCompiler",
         "EngineBundle",
         "AI",
-        "Weather"
+        "Weather",
+        "Network"
       ],
       "description": "Foundation Core must not have upward dependencies on platform, rendering, physics, scene, UI or applications."
     },
@@ -443,7 +451,8 @@
         "MaterialGraphCompiler",
         "EngineBundle",
         "AI",
-        "Weather"
+        "Weather",
+        "Network"
       ],
       "description": "Navigation subsystem must remain pure CPU at Level 1 depending only on Core and Recast/Detour."
     },
@@ -593,7 +602,8 @@
         "MaterialGraphCompiler",
         "EngineBundle",
         "AI",
-        "Weather"
+        "Weather",
+        "Network"
       ],
       "description": "Generic scene data may depend only on Core; concrete system integration belongs in Scene bridges."
     },
@@ -631,7 +641,8 @@
         "MaterialGraphCompiler",
         "EngineBundle",
         "AI",
-        "Weather"
+        "Weather",
+        "Network"
       ],
       "description": "Plugin infrastructure does not import optional modules, scene or product implementation."
     },
@@ -667,7 +678,8 @@
         "MaterialGraphCompiler",
         "EngineBundle",
         "AI",
-        "Weather"
+        "Weather",
+        "Network"
       ],
       "description": "Plugin infrastructure does not import optional modules, scene or product implementation."
     },
@@ -706,7 +718,8 @@
         "MaterialGraphCompiler",
         "EngineBundle",
         "AI",
-        "Weather"
+        "Weather",
+        "Network"
       ],
       "description": "Shared plugin gateways expose opaque SDK services and contain no private Engine/vendor/application implementation."
     },
@@ -755,7 +768,8 @@
         "MaterialGraphCompiler",
         "EngineBundle",
         "AI",
-        "Weather"
+        "Weather",
+        "Network"
       ],
       "description": "Physics debug consumes vendor primitives and graphics services without scene/domain/product ownership."
     },
@@ -1121,6 +1135,47 @@
         "SceneRendering"
       ],
       "description": "Weather plugin must not depend on Editor UI or host applications."
+    },
+    {
+      "from": "Network",
+      "forbidden_to": [
+        "Platform",
+        "RHI",
+        "Renderer",
+        "Audio",
+        "Asset",
+        "Physics",
+        "Navigation",
+        "Animation",
+        "VFX",
+        "Project",
+        "UI2D",
+        "Scene",
+        "EditorUI",
+        "Editor",
+        "Runtime",
+        "Scripts",
+        "ScriptTooling",
+        "SceneData",
+        "Plugin",
+        "PluginRuntime",
+        "PluginSDK",
+        "PluginServices",
+        "PhysicsDebug",
+        "Cooker",
+        "KiteCooker",
+        "SceneRendering",
+        "MaterialGraphCompiler",
+        "EngineBundle",
+        "Spline",
+        "Terrain",
+        "Vehicle",
+        "Foliage",
+        "Water",
+        "AI",
+        "Weather"
+      ],
+      "description": "Network core must remain 0-dep Level-1 module linking only Kite::Core."
     }
   ],
   "baseline_allowances": [],
@@ -1495,6 +1550,16 @@
       "nanosvg.h",
       "nanosvgrast.h",
       "nanosvg/"
+    ],
+    "Network": [
+      "enet/",
+      "steam/",
+      "GLFW/",
+      "imgui.h",
+      "Jolt/",
+      "entt/",
+      "NRI.h",
+      "miniaudio.h"
     ]
   },
   "vendor_include_roots": {

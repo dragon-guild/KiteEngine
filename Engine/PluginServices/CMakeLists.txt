@@ -24,7 +24,8 @@ add_library(KitePluginServices STATIC
     src/PluginBusService.cpp
     src/WorldQueryService.cpp
     src/EditorViewportToolService.cpp
-    src/EditorPanelService.cpp)
+    src/EditorPanelService.cpp
+    src/NetworkTransportService.cpp)
 add_library(Kite::PluginServices ALIAS KitePluginServices)
 target_include_directories(KitePluginServices PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_include_directories(KitePluginServices PRIVATE "${CMAKE_BINARY_DIR}/PluginSDK/$<CONFIG>")

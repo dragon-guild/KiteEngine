@@ -56,6 +56,7 @@ void PluginServiceSession::State::StopOwner(std::uint64_t owner) {
     ClearOwnerPluginBus(*this, owner);
     ClearOwnerEditorViewportTools(*this, owner);
     ClearOwnerEditorPanels(*this, owner);
+    ClearOwnerNetworkTransports(*this, owner);
     if (const auto mgIt = OwnerMemoryGauges.find(owner); mgIt != OwnerMemoryGauges.end()) {
         auto& telemetry = MemoryTelemetryRegistry::Get();
         for (const auto& [name, domainId] : mgIt->second) {
@@ -1506,6 +1507,7 @@ bool PluginServiceSession::Bind(std::string& error) {
     InitWorldQueryService(*m_State);
     InitEditorViewportToolService(*m_State);
     InitEditorPanelService(*m_State);
+    InitNetworkTransportService(*m_State);
     if (!KiteRuntimeHost_BindV1(&api)) { error = "Could not bind the canonical Runtime host"; return false; }
     m_State->Alive = true;
     if (!SceneExtensionRegistry::Register(ExtensionKeyString(), [state = m_State](SceneData& scene) {
@@ -1536,6 +1538,7 @@ void PluginServiceSession::Attach(PluginRuntime::LoadRequest& request) const {
         if (service == SDK::WorldQueryServiceId && size <= sizeof(SDK::WorldQueryService)) return &state->WorldQueryApi;
         if (service == SDK::EditorViewportToolServiceId && size <= sizeof(SDK::EditorViewportToolService)) return &state->ViewportToolApi;
         if (service == SDK::EditorPanelServiceId && size <= sizeof(SDK::EditorPanelService)) return &state->EditorPanelApi;
+        if (service == SDK::NetworkTransportServiceId && size <= sizeof(SDK::NetworkTransportService)) return &state->NetworkTransportApi;
         return nullptr;
     };
 }

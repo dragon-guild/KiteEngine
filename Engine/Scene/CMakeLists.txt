@@ -90,6 +90,7 @@ target_link_libraries(KiteScene
         Kite::Navigation
         Kite::Asset
         Kite::Audio
+        Kite::Network
         Kite::VFX
         Kite::UI2D
 )

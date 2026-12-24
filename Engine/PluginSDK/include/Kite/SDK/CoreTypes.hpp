@@ -37,7 +37,8 @@ inline constexpr std::uint32_t
     WorldQueryServiceId = 9,
     PluginBusServiceId = 10,
     AssetIOServiceId = 11,
-    EditorPanelServiceId = 12;
+    EditorPanelServiceId = 12,
+    NetworkTransportServiceId = 13;
 
 enum class ServiceAddress : std::uint32_t { Project, Jobs, Physics, Renderer, Components };
 enum class Phase : std::uint32_t { Frame, FixedControls, PostPhysics, Animation, Late };
