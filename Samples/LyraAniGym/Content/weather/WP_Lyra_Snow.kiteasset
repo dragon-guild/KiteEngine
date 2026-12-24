@@ -1,0 +1,45 @@
+WeatherProfile {
+  name: "WP_Lyra_Snow"
+  preset: "Snow"
+  transitionSeconds: 10.0
+  Atmosphere {
+    cloudCoverage: 0.78
+    cloudDensity: 0.062
+    cloudDetailErosion: 0.35
+    cloudWindSpeedScale: 0.9
+    atmosphericTurbidity: 1.35
+    fogDensity: 0.025
+    fogHeightFalloff: 0.12
+    fogColor: [0.84, 0.88, 0.94]
+    weatherTint: [0.90, 0.94, 1.0, 1.0]
+  }
+  Wind {
+    direction: [0.80, 0.0, -0.60]
+    baseSpeed: 3.5
+    gustStrength: 1.6
+    gustFrequency: 0.25
+    turbulenceStrength: 0.50
+  }
+  Precipitation {
+    rainIntensity: 0.0
+    snowIntensity: 0.60
+    wetnessTarget: 0.15
+    wetnessAccumulateRate: 0.08
+    wetnessDryRate: 0.03
+    puddleTarget: 0.0
+    snowTarget: 0.75
+    snowAccumulateRate: 0.10
+    snowMeltRate: 0.02
+  }
+  Lightning {
+    probability: 0.0
+    minIntervalSec: 6.0
+    maxIntervalSec: 16.0
+  }
+  Assets {
+    rainSoundCue: ""
+    windSoundCue: ""
+    thunderSoundCue: ""
+    precipitationVfx: ""
+  }
+}

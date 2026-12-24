@@ -1,0 +1,39 @@
+SoundCue {
+  name: "SC_Lyra_Thunder"
+  bus: "Ambience"
+  volume: 0.95
+  pitch: 1.0
+  spatialized: true
+  virtualize: false
+  noiseRadius: 0.0
+  noiseLoudness: 0.0
+  rootNodeId: 1
+  Attenuation {
+    curve: "Linear"
+    innerRadius: 20.0
+    maxRadius: 1200.0
+    rolloff: 1.0
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "WeatherThunder"
+    maxVoices: 3
+    stealPolicy: "Oldest"
+    priority: 0.95
+  }
+  Node {
+    id: 1
+    kind: "Modulator"
+    pitchMin: 0.82
+    pitchMax: 1.08
+    volumeMin: 0.85
+    volumeMax: 1.0
+    children: [2]
+  }
+  Node {
+    id: 2
+    kind: "WavePlayer"
+    clip: "audio/SFX_Lyra_Thunder.wav"
+  }
+}

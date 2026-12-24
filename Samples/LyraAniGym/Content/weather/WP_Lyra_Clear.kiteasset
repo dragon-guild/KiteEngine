@@ -1,0 +1,45 @@
+WeatherProfile {
+  name: "WP_Lyra_Clear"
+  preset: "Clear"
+  transitionSeconds: 8.0
+  Atmosphere {
+    cloudCoverage: 0.18
+    cloudDensity: 0.025
+    cloudDetailErosion: 0.35
+    cloudWindSpeedScale: 1.0
+    atmosphericTurbidity: 0.95
+    fogDensity: 0.004
+    fogHeightFalloff: 0.10
+    fogColor: [0.78, 0.85, 0.94]
+    weatherTint: [1.0, 1.0, 1.0, 1.0]
+  }
+  Wind {
+    direction: [1.0, 0.0, 0.0]
+    baseSpeed: 1.8
+    gustStrength: 0.8
+    gustFrequency: 0.20
+    turbulenceStrength: 0.35
+  }
+  Precipitation {
+    rainIntensity: 0.0
+    snowIntensity: 0.0
+    wetnessTarget: 0.0
+    wetnessAccumulateRate: 0.15
+    wetnessDryRate: 0.04
+    puddleTarget: 0.0
+    snowTarget: 0.0
+    snowAccumulateRate: 0.05
+    snowMeltRate: 0.02
+  }
+  Lightning {
+    probability: 0.0
+    minIntervalSec: 4.0
+    maxIntervalSec: 14.0
+  }
+  Assets {
+    rainSoundCue: ""
+    windSoundCue: ""
+    thunderSoundCue: ""
+    precipitationVfx: ""
+  }
+}
