@@ -33,8 +33,41 @@ from create_project_plugin import create
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {"world_partition": [], "empty": [], "vehicle": ["kite.vehicle"], "spline": ["kite.spline"],
          "terrain": ["kite.terrain"], "project": ["kite.vehicle", "project.mover"], "animation": [], "audio": [],
+         "weather": ["kite.weather"],
          "domain_postprocess": [], "domain_decal": [], "domain_lightfunction": [],
          "domain_ui": [], "domain_volume": []}
+
+def verify_weather_ktdc_archive(pak: Path):
+    """Read KTPK v2 TOC and verify cooked KTDC WTHR payload is packaged."""
+    found = []
+    with pak.open("rb") as stream:
+        magic, version, flags, count, offset, size, start, length, crc, reserved = struct.unpack(
+            "<4sIIIQQQQII", stream.read(56))
+        assert (magic, version, flags, reserved) == (b"KTPK", 2, 0, 0)
+        stream.seek(offset)
+        toc = stream.read(size)
+        assert zlib.crc32(toc) == crc
+        cursor = 0
+        for _ in range(count):
+            _, _, n = struct.unpack_from("<QHH", toc, cursor)
+            cursor += 12
+            name = toc[cursor:cursor+n].decode("utf8")
+            cursor += n
+            pos, expanded, stored, codec, checksum = struct.unpack_from("<QQQII", toc, cursor)
+            cursor += 32
+            if not name.startswith("weather/"):
+                continue
+            stream.seek(pos)
+            payload = stream.read(stored)
+            if codec == 0:
+                if len(payload) >= 16 and payload[:4] == b"KTDC" and payload[8:12] == b"WTHR":
+                    found.append(name)
+            else:
+                probe = payload[:32]
+                if b"KTDC" in probe and b"WTHR" in probe:
+                    found.append(name)
+    assert found, f"Missing cooked KTDC WTHR weather profile payload in {pak}"
+    return found
 
 def verify_audio_ktdc_archive(pak: Path):
     """Read KTPK v2 TOC and verify cooked KTDC SCUE payload is packaged."""
@@ -359,6 +392,58 @@ def main():
                 "      TargetBus: SFX\n"
                 "      WetMix: 0.35\n"
             )
+        if case == "weather":
+            weather_dir = assets / "weather"
+            weather_dir.mkdir(parents=True, exist_ok=True)
+            (weather_dir / "WP_ExportStorm.kiteasset").write_text(
+                "WeatherProfile {\n"
+                '  name: "ExportStorm"\n'
+                '  preset: "Storm"\n'
+                "  transitionSeconds: 4.0\n"
+                "  Atmosphere {\n"
+                "    cloudCoverage: 0.90\n"
+                "    cloudDensity: 0.06\n"
+                "    fogDensity: 0.018\n"
+                "  }\n"
+                "  Wind {\n"
+                "    baseSpeed: 9.0\n"
+                "  }\n"
+                "  Precipitation {\n"
+                "    rainIntensity: 0.85\n"
+                "    wetnessTarget: 1.0\n"
+                "    puddleTarget: 0.75\n"
+                "  }\n"
+                "  Lightning {\n"
+                "    probability: 0.65\n"
+                "    minIntervalSec: 4.0\n"
+                "    maxIntervalSec: 12.0\n"
+                "  }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            ctrl_key = "kite.weather/WeatherController".encode().hex()
+            ctrl_payload = (
+                "TimeOfDay=16.5\nTimeScale=30\nActivePreset=Storm\nTargetPreset=Storm\n"
+                "Priority=0\nEnabled=1\nProfilePath=weather/WP_ExportStorm.kiteasset\n"
+            ).encode().hex()
+            vol_key = "kite.weather/WeatherVolume".encode().hex()
+            vol_payload = (
+                "Shape=0\nHalfExtents=8,5,8\nRadius=8\nFadeDistance=2\nPriority=1\n"
+                "ShelterMode=1\nOcclusionFactor=1.0\nEnabled=1\n"
+            ).encode().hex()
+            scene = (
+                "Scene: WeatherExportFixture\nEntities:\n"
+                "  - Entity: 61\n"
+                "    TagComponent:\n      Tag: WeatherController\n"
+                "    TransformComponent:\n      Translation: [0, 0, 0]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
+                f"    KitePlugin_{ctrl_key}:\n      Schema: 1\n      Required: true\n"
+                f"      EntityReferences: false\n      Payload: {ctrl_payload}\n"
+                "  - Entity: 62\n"
+                "    TagComponent:\n      Tag: ShelterVolume\n"
+                "    TransformComponent:\n      Translation: [0, 2, 0]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
+                f"    KitePlugin_{vol_key}:\n      Schema: 1\n      Required: false\n"
+                f"      EntityReferences: false\n      Payload: {vol_payload}\n"
+            )
         if case == "world_partition":
             scene = ("Scene: PartitionFixture\nWorldPartition:\n  Version: 1\n  WorldUUID: 88\n"
                      "  Enabled: true\n  CellSizeMeters: 256\n  StreamInRadiusMeters: 130\n"
@@ -586,12 +671,13 @@ def main():
             assert configuration == args.configuration
         selected_modules = {"world_partition": [], "empty": [], "vehicle": ["VehicleRuntime"], "spline": ["SplineRuntime"],
                             "terrain": ["TerrainRuntime"], "project": ["VehicleRuntime", "Mover_Runtime"],
-                            "animation": [], "audio": [], "domain_postprocess": [], "domain_decal": [],
+                            "animation": [], "audio": [], "weather": ["WeatherRuntime"],
+                            "domain_postprocess": [], "domain_decal": [],
                             "domain_lightfunction": [], "domain_ui": [], "domain_volume": []}[case]
         if (product_build / "KiteEngine.sln").is_file():
             solution = (product_build / "KiteEngine.sln").read_text(encoding="utf-8-sig")
             assert not re.search(r'"(?:KiteEditorUI|KiteUI|KiteEditor|KiteEditorHost|KiteScriptTooling|KiteScripts|KiteCookerLib|KiteCooker|KiteBCnEncode|KiteSplineRuntime|KiteTerrainRuntime|\w+Editor)"', solution)
-            for name in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "Mover_Runtime"):
+            for name in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "WeatherRuntime", "Mover_Runtime"):
                 assert ('"' + name + '"' in solution) == (name in selected_modules), (case, name)
             runtime_project = (product_build / "Runtime/KiteRuntime.vcxproj").read_text(encoding="utf-8-sig")
             assert not re.search(r"KiteEditorUI\.lib|KiteUI\.lib|KiteEditor|imgui|KiteScripts\.dll|KiteCookerLib\.lib|KiteCooker|KiteBCnEncode", runtime_project, re.I)
@@ -608,7 +694,7 @@ def main():
             for forbidden in ("KiteEditorUI", "KiteUI", "KiteEditor", "KiteEditorHost", "KiteScriptTooling", "KiteScripts", "KiteCookerLib", "KiteCooker", "KiteBCnEncode", "KiteSplineRuntime", "KiteTerrainRuntime"):
                 assert forbidden not in defined_targets, (case, forbidden)
             assert not any(t.endswith("Editor") for t in defined_targets), (case, sorted(t for t in defined_targets if t.endswith("Editor")))
-            for name in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "Mover_Runtime"):
+            for name in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "WeatherRuntime", "Mover_Runtime"):
                 assert (name in defined_targets) == (name in selected_modules), (case, name)
             runtime_rule = re.search(
                 rf"^build [^\r\n]*?KiteRuntime\.exe:\s*CXX_EXECUTABLE_LINKER__KiteRuntime_{re.escape(configuration)}\b[\s\S]*?(?=\nbuild |\Z)",
@@ -620,7 +706,7 @@ def main():
         linkmap = product_build / "Runtime" / configuration / "KiteRuntime.map"
         symbols = linkmap.read_text(encoding="utf-8", errors="replace")
         assert "ProfilerSession" not in symbols, f"{case}: ProfilerSession symbol leaked into static KiteRuntime.map"
-        for module in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "Mover_Runtime"):
+        for module in ("VehicleRuntime", "SplineRuntime", "TerrainRuntime", "WeatherRuntime", "Mover_Runtime"):
             symbol = "kite_static_" + module.encode().hex() + "_start"
             assert (symbol in symbols) == (module in selected_modules), (case, module)
         shutil.copy2(linkmap, output / (case + "-link.map"))
@@ -629,7 +715,7 @@ def main():
         text = run(case + "-packaged-preflight", [player, "--check-content"], exported, timeout=60)
         assert "Compiled Runtime content preflight passed" in text
         imported = run(case + "-imports", [dumpbin, "/dependents", player], exported)
-        assert not re.search(r"Kite\w*\.dll|glfw3\.dll|Mover_\w+\.dll|Vehicle\w+\.dll|Spline\w+\.dll|Terrain\w+\.dll|imgui", imported, re.I)
+        assert not re.search(r"Kite\w*\.dll|glfw3\.dll|Mover_\w+\.dll|Vehicle\w+\.dll|Spline\w+\.dll|Terrain\w+\.dll|Weather\w+\.dll|imgui", imported, re.I)
         # Detached cwd and package lookup prove the source checkout is not an asset fallback.
         for backend in ("dx12", "vulkan"):
             text = run(case + "-" + backend, [player, "--rhi=" + backend, "--no-fallback", "--frames=5"], exported, timeout=120)
@@ -643,6 +729,9 @@ def main():
         if case == "audio":
             audio_found = verify_audio_ktdc_archive(exported / "Data.kitepak")
             (output / "audio-ktdc.json").write_text(json.dumps(audio_found, indent=2), encoding="utf8")
+        if case == "weather":
+            weather_found = verify_weather_ktdc_archive(exported / "Data.kitepak")
+            (output / "weather-ktdc.json").write_text(json.dumps(weather_found, indent=2), encoding="utf8")
         if case == "world_partition":
             assert not list(exported.rglob("*.kitecell")) and not list(exported.rglob("*.kitescene"))
             pak = exported / "Data.kitepak"

@@ -16,6 +16,7 @@
 #include "MeshCli.hpp"
 #include "AICli.hpp"
 #include "SplineCli.hpp"
+#include "WeatherCli.hpp"
 #include <Kite/AnimationImporter.hpp>
 #include <Kite/AssetImporter.hpp>
 #include <Kite/AssetLinter.hpp>
@@ -88,7 +89,8 @@ namespace {
             << "  KiteCooker mesh-pack (<mesh.kiteasset> [--out <target>] | --dir <dir> [--recursive] [--force]) [--project <p>]\n"
             << "  KiteCooker skel-inspect <skeletal_mesh.kiteasset> [--project <p>] [--bones] [--format text|json]\n"
             << "  KiteCooker spline-inspect <scene.kitescene> [--format text|json]\n"
-            << "  KiteCooker ai-inspect <bt.kiteasset|scene.kitescene> [--format text|json]\n\n"
+            << "  KiteCooker ai-inspect <bt.kiteasset|scene.kitescene> [--format text|json]\n"
+            << "  KiteCooker weather-inspect <profile.kiteasset|scene.kitescene> [--format text|json]\n\n"
             << "Pack Options:\n"
             << "  --project <path>            Required path to .kiteproj file\n"
             << "  --output <dir>              Output directory (default: <projectDir>/Export)\n"
@@ -1538,6 +1540,9 @@ int main(int argc, char** argv) {
         }
         if (cmd == "ai-inspect") {
             return KiteCookerCli::HandleAIInspect(subArgs);
+        }
+        if (cmd == "weather-inspect") {
+            return KiteCookerCli::HandleWeatherInspect(subArgs);
         }
 
         std::cerr << "KiteCooker error: Unknown command '" << cmd << "'\n";

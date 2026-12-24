@@ -42,6 +42,8 @@
 #include <Kite/AudioCooker.hpp>
 #include <Kite/SoundCue.hpp>
 #include <Kite/SurfaceAudioTable.hpp>
+#include <Kite/WeatherCooker.hpp>
+#include <Kite/WeatherProfile.hpp>
 #include <Kite/WaterCooker.hpp>
 #include <Kite/TextureDescriptor.hpp>
 #include <Kite/VFXAssetCodec.hpp>
@@ -1105,6 +1107,66 @@ namespace Kite {
                                 sourceUUID, sourcePath, sourceDirRel,
                                 nodePrefix + ".BehaviorTreeAssetPath", parsedAgent.BehaviorTreeAssetPath,
                                 CookTargetKind::Unknown, AssetEdgeRequirement::OptionalWithFallback);
+                        }
+                    }
+                } else if (sectionName == kWeatherControllerPassiveSection ||
+                           sectionName == kWeatherVolumePassiveSection ||
+                           sectionName == kLightningEmitterPassiveSection) {
+                    std::string payloadHex;
+                    for (const auto& l : lines) {
+                        std::string k, v;
+                        if (getKV(l, k, v) && k == "Payload" && !v.empty()) {
+                            payloadHex = std::move(v);
+                            break;
+                        }
+                    }
+                    std::string payloadText;
+                    if (!payloadHex.empty() && TerrainCooker::HexDecode(payloadHex, payloadText)) {
+                        if (sectionName == kWeatherControllerPassiveSection) {
+                            ParsedPassiveWeatherController ctrl{};
+                            if (WeatherCooker::ParsePassiveControllerPayload(payloadText, ctrl)) {
+                                if (!ctrl.ProfilePath.empty()) {
+                                    EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel,
+                                                      nodePrefix + ".ProfilePath", ctrl.ProfilePath,
+                                                      CookTargetKind::Unknown, AssetEdgeRequirement::OptionalWithFallback);
+                                }
+                                if (!ctrl.RainSoundCuePath.empty()) {
+                                    EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel,
+                                                      nodePrefix + ".RainSoundCue", ctrl.RainSoundCuePath,
+                                                      CookTargetKind::Audio, AssetEdgeRequirement::OptionalWithFallback);
+                                }
+                                if (!ctrl.WindSoundCuePath.empty()) {
+                                    EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel,
+                                                      nodePrefix + ".WindSoundCue", ctrl.WindSoundCuePath,
+                                                      CookTargetKind::Audio, AssetEdgeRequirement::OptionalWithFallback);
+                                }
+                                if (!ctrl.ThunderSoundCuePath.empty()) {
+                                    EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel,
+                                                      nodePrefix + ".ThunderSoundCue", ctrl.ThunderSoundCuePath,
+                                                      CookTargetKind::Audio, AssetEdgeRequirement::OptionalWithFallback);
+                                }
+                                if (!ctrl.PrecipitationVfxPath.empty()) {
+                                    EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel,
+                                                      nodePrefix + ".PrecipitationVfx", ctrl.PrecipitationVfxPath,
+                                                      CookTargetKind::Unknown, AssetEdgeRequirement::OptionalWithFallback);
+                                }
+                            }
+                        } else if (sectionName == kWeatherVolumePassiveSection) {
+                            ParsedPassiveWeatherVolume vol{};
+                            if (WeatherCooker::ParsePassiveVolumePayload(payloadText, vol) &&
+                                !vol.OverrideProfilePath.empty()) {
+                                EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel,
+                                                  nodePrefix + ".OverrideProfilePath", vol.OverrideProfilePath,
+                                                  CookTargetKind::Unknown, AssetEdgeRequirement::OptionalWithFallback);
+                            }
+                        } else if (sectionName == kLightningEmitterPassiveSection) {
+                            ParsedPassiveLightningEmitter em{};
+                            if (WeatherCooker::ParsePassiveLightningPayload(payloadText, em) &&
+                                !em.ThunderSoundCuePath.empty()) {
+                                EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel,
+                                                  nodePrefix + ".ThunderSoundCue", em.ThunderSoundCuePath,
+                                                  CookTargetKind::Audio, AssetEdgeRequirement::OptionalWithFallback);
+                            }
                         }
                     }
                 } else if (sectionName == kWaterOceanPassiveSection || sectionName == kWaterLakePassiveSection) {
@@ -2775,6 +2837,19 @@ namespace Kite {
                                 EmitReferenceEdge(file->EmbeddedUUID, file->RelativePath, sourceDirRel,
                                                   "SoundCue.WavePlayer.ClipPath", clipPath,
                                                   CookTargetKind::Audio, AssetEdgeRequirement::OptionalWithFallback);
+                            }
+                        }
+                        break;
+                    }
+                    case AssetKind::WeatherProfile: {
+                        const std::string profText = FileSystem::ReadTextFile(file->AbsolutePath);
+                        WeatherProfileData profile{};
+                        if (WeatherProfileCodec::ParseText(profText, profile, nullptr)) {
+                            const std::string sourceDirRel = PathToUtf8(std::filesystem::path(file->RelativePath).parent_path());
+                            for (const auto& refPath : WeatherCooker::CollectReferencedAssetPaths(profile)) {
+                                EmitReferenceEdge(file->EmbeddedUUID, file->RelativePath, sourceDirRel,
+                                                  "WeatherProfile.AssetRef", refPath,
+                                                  CookTargetKind::Unknown, AssetEdgeRequirement::OptionalWithFallback);
                             }
                         }
                         break;

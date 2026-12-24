@@ -18,6 +18,7 @@ add_executable(KiteCooker
     src/AICli.cpp
     src/MeshCli.cpp
     src/SplineCli.cpp
+    src/WeatherCli.cpp
 )
 
 target_link_libraries(KiteCooker PRIVATE

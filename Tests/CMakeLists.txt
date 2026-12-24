@@ -6052,3 +6052,57 @@ target_compile_definitions(KiteTestWeatherEditorDll PRIVATE
 if(MSVC)
     target_compile_options(KiteTestWeatherEditorDll PRIVATE /FS)
 endif()
+
+add_executable(KiteM62WeatherCookerAndEditorTests
+    src/Test_M62WeatherCookerAndEditor.cpp
+)
+add_dependencies(KiteM62WeatherCookerAndEditorTests
+    KiteTestWeatherRuntimeDll
+    KiteTestWeatherEditorDll
+    KiteRuntimeHost
+    KiteEditorHost
+)
+target_include_directories(KiteM62WeatherCookerAndEditorTests PRIVATE
+    ${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include
+    ${CMAKE_SOURCE_DIR}/Engine/PluginServices/include
+    ${CMAKE_SOURCE_DIR}/Engine/Cooker/include
+    ${CMAKE_SOURCE_DIR}/Plugins/Weather/Runtime/include
+)
+target_link_libraries(KiteM62WeatherCookerAndEditorTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+    Kite::PluginServices
+    Kite::RuntimeHost
+    Kite::EditorHost
+)
+target_compile_definitions(KiteM62WeatherCookerAndEditorTests PRIVATE
+    KITE_TEST_WEATHER_RUNTIME_DLL_PATH="$<TARGET_FILE:KiteTestWeatherRuntimeDll>"
+    KITE_TEST_WEATHER_EDITOR_DLL_PATH="$<TARGET_FILE:KiteTestWeatherEditorDll>"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM62WeatherCookerAndEditorTests)
+endif()
+add_custom_command(TARGET KiteM62WeatherCookerAndEditorTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:KiteTestWeatherRuntimeDll>"
+        "$<TARGET_FILE_DIR:KiteM62WeatherCookerAndEditorTests>"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:KiteTestWeatherEditorDll>"
+        "$<TARGET_FILE_DIR:KiteM62WeatherCookerAndEditorTests>"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM62WeatherCookerAndEditorTests>"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:KiteEditorHost>"
+        "$<TARGET_FILE_DIR:KiteM62WeatherCookerAndEditorTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM62WeatherCookerAndEditorTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM62WeatherCookerAndEditorTests
+    COMMAND KiteM62WeatherCookerAndEditorTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM62WeatherCookerAndEditorTests PROPERTIES LABELS "plugins;weather;cooker;m62;cpu" TIMEOUT 120)
