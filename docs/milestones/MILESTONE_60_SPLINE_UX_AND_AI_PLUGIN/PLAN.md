@@ -1,6 +1,7 @@
 # Milestone 60 — Spline 2.5 Viewport Authoring UX & SDK-Native `Plugins/AI` Plan
 
-- **Status:** In Progress (`15/16` checkpoints — Waves 1–3 complete, Wave 4 `3/4` complete; `Phase 89.0`–`89.3`, `4` Release Waves / `8` Batches `M60-A0`..`M60-D1` / `16` Atomic Checkpoints `M60-A0.1`..`M60-D1.2`).
+- **Status:** Complete (`16/16` checkpoints — Waves 1–4; `Phase 89.0`–`89.3`, `4` Release Waves / `8` Batches `M60-A0`..`M60-D1` / `16` Atomic Checkpoints `M60-A0.1`..`M60-D1.2`).
+- **Scorecard & Closure:** [`M60_SPLINE_AND_AI_SCORECARD.md`](../../reviews/M60_SPLINE_AND_AI_SCORECARD.md) · [`M60_CLOSURE_REPORT.md`](../../reviews/M60_CLOSURE_REPORT.md).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, upgrading `Plugins/Spline` viewport authoring UX and patrol/network contracts (Wave 1), building SDK-native `Plugins/AI` with text-first `BehaviorTree` assets and NavMesh/Spline patrol execution (Wave 2), adding Perception and Tactical EQS-lite (Wave 3), and shipping Editor debug tooling, `AICooker`, `AssetLinter` `I001`–`I004`, `LyraAniGym` AI Bot Showcase, and full verification (Wave 4).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
@@ -33,7 +34,7 @@
 - [x] **M60-D0.1 (`C60-13`)** — Build Activity Rail Utility Panel `"kite.ai/DebugPanel"` (`SDK::EditorPanelServiceId = 12`, Matte Graphite/Amber styling) showing live active BT node path, `Blackboard` inspector, awareness readout, and default-off Viewport Debug Overlays (Sight cones, Hearing rings, Nav/Patrol path, EQS candidate score dots).
 - [x] **M60-D0.2 (`C60-14`)** — Implement `AICooker` (`KTDC BHTR` payload inside `KTPK` v2), `AssetLinter` diagnostics `I001`–`I004`, `KiteCooker ai-inspect` CLI, and strict VFS runtime loading parity verified via `verify_runtime_export.py`.
 - [x] **M60-D1.1 (`C60-15`)** — Author the **`LyraAniGym` AI Patrol & Combat Bot Showcase** (reusing `Lyra_Manny_Controller` from M59) demonstrating spline-network patrol with a junction, Sight/Hearing detection, cover EQS selection, and combat action triggers.
-- [ ] **M60-D1.2 (`C60-16`)** — Run Debug & Release builds (`-j 8`), pure-CPU CTest (`-L cpu -j 8`), relevant GPU tests (`-j 1`), `python scripts/check_architecture.py` (`0` violations), TU line-count audit (`<= 1,000`L/TU), and publish `docs/reviews/M60_SPLINE_AND_AI_SCORECARD.md` and `docs/reviews/M60_CLOSURE_REPORT.md` (labeling manual interactive UI walkthroughs honestly if `NOT RUN`).
+- [x] **M60-D1.2 (`C60-16`)** — Run Debug & Release builds (`-j 8`), pure-CPU CTest (`-L cpu -j 8`), relevant GPU tests (`-j 1`), `python scripts/check_architecture.py` (`0` violations), TU line-count audit (`<= 1,000`L/TU), and publish `docs/reviews/M60_SPLINE_AND_AI_SCORECARD.md` and `docs/reviews/M60_CLOSURE_REPORT.md` (labeling manual interactive UI walkthroughs honestly if `NOT RUN`).
 
 ---
 
@@ -42,8 +43,8 @@
 | Gate | Command / Evidence | Status |
 | :--- | :--- | :---: |
 | Spline 2.5 UX & Network CPU Tests | `KiteM60SplineUxAndNetworkTests` + `SplinePluginTests` + `M42Spline*` (Debug & Release, `-L cpu`, `4/4` PASS) | PASS |
-| Behavior Tree & Patrol CPU Tests | `KiteM60BehaviorTreeAndPatrolTests` (Debug `-L cpu` PASS `0.09 s`, 0 allocs/1000 ticks) | PASS (Debug) |
-| Perception, EQS & Budget CPU Tests | `KiteM60PerceptionAndEqsTests` (Debug `0.36 s`, Release `0.15 s` — `100` active `0.01188 ms/frame`, `500` staggered `0.0204133 ms/frame`) | PASS |
-| Cooker, Linter (`I001`–`I004`) & Export | `KiteM60AICookerAndEditorTests` (Debug `0.20 s` PASS — `BHTR` parity, `I001`–`I004`, `ai-inspect` text/JSON, `AIEditor` panel draw) | PASS (Debug) |
-| Architecture & TU Audit | `python scripts/check_architecture.py` (`0` violations) & all new/refactored TUs `<= 1,000` lines | PENDING |
-| Interactive Viewport UX Walkthrough | Manual drag-snap, Width/Roll/Junction handles & `"kite.ai/DebugPanel"` in `KiteEditor` | PENDING / NOT RUN |
+| Behavior Tree & Patrol CPU Tests | `KiteM60BehaviorTreeAndPatrolTests` (Debug `0.09 s`, Release `0.07 s` — `0` allocs/1,000 ticks, junction patrol) | PASS |
+| Perception, EQS & Budget CPU Tests | `KiteM60PerceptionAndEqsTests` (Debug `0.44 s`, Release `0.05 s` — `100` active `0.01188 ms/frame`, `500` staggered `0.0204133 ms/frame`) | PASS |
+| Cooker, Linter (`I001`–`I004`) & Export | `KiteM60AICookerAndEditorTests` (Debug `0.31 s`, Release `0.29 s`), `KiteCooker ai-inspect` (`exit=0`, `0.02 s`), `LyraAniGym` `lint` (`0` errors) | PASS |
+| Architecture & TU Audit | `python scripts/check_architecture.py` (`1560` files, `38` CMake, `0` violations) & `20/20` `.cpp` TUs `<= 816L` (`TU_OVER_1000=0`) | PASS |
+| Interactive Viewport UX Walkthrough | Manual drag-snap, Width/Roll/Junction handles & `"kite.ai/DebugPanel"` in `KiteEditor` | NOT RUN |
