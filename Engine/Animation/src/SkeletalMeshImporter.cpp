@@ -352,12 +352,7 @@ namespace Kite {
                 }
                 std::filesystem::path animBinPath = clipPath;
                 animBinPath.replace_extension(".animbin");
-                std::string binRef;
-                if (FileSystem::MakeAssetReference(animBinPath, binRef) && !binRef.empty()) {
-                    clipDef.ChannelDataRef = binRef;
-                } else {
-                    clipDef.ChannelDataRef = PathToUtf8(animBinPath.filename());
-                }
+                clipDef.ChannelDataRef = PathToUtf8(animBinPath.filename());
                 if (useCleanBaseName) {
                     clipDef.Name = baseToken;
                 }
@@ -604,12 +599,7 @@ namespace Kite {
             }
             std::filesystem::path animBinPath = clipPath;
             animBinPath.replace_extension(".animbin");
-            std::string binRef;
-            if (FileSystem::MakeAssetReference(animBinPath, binRef) && !binRef.empty()) {
-                clipDef.ChannelDataRef = binRef;
-            } else {
-                clipDef.ChannelDataRef = PathToUtf8(animBinPath.filename());
-            }
+            clipDef.ChannelDataRef = PathToUtf8(animBinPath.filename());
             if (useCleanBaseName) {
                 clipDef.Name = baseToken;
             }

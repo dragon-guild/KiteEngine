@@ -37,12 +37,7 @@ namespace Kite {
         if (!def.ChannelDataRef.empty()) {
             std::filesystem::path newBinPath = PathFromUtf8(newPath);
             newBinPath.replace_extension(".animbin");
-            std::string assetRel;
-            if (FileSystem::MakeAssetReference(newBinPath, assetRel) && !assetRel.empty()) {
-                relocated.ChannelDataRef = assetRel;
-            } else {
-                relocated.ChannelDataRef = PathToUtf8(newBinPath.filename());
-            }
+            relocated.ChannelDataRef = PathToUtf8(newBinPath.filename());
         }
         if (relocated.RetargetProvenance.has_value()) {
             relocated.RetargetProvenance->SourceClipRef = RelocateReferencePath(def.RetargetProvenance->SourceClipRef, oldPath, newPath);

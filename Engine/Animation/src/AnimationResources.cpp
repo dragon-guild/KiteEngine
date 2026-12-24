@@ -609,13 +609,13 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
     uint64_t persistentRev = ComputePersistentFileRevision(resolved);
     const std::string sidecarRef = peekSidecarRef(resolved);
     if (!sidecarRef.empty()) {
-        std::string sidecarPath = ResolveAnimationReference(sidecarRef, resolved);
-        if (sidecarPath.empty() || !FileSystem::Exists(sidecarPath)) {
-            const std::filesystem::path ownerDir = PathFromUtf8(resolved).parent_path();
-            const std::filesystem::path refPath = PathFromUtf8(sidecarRef);
-            const std::string relCand = PathToUtf8((ownerDir / refPath).lexically_normal());
-            if (FileSystem::Exists(relCand)) {
-                sidecarPath = relCand;
+        const std::filesystem::path ownerDir = PathFromUtf8(resolved).parent_path();
+        const std::filesystem::path refPath = PathFromUtf8(sidecarRef);
+        std::string sidecarPath = PathToUtf8((ownerDir / refPath).lexically_normal());
+        if (!FileSystem::Exists(sidecarPath)) {
+            const std::string resolvedRef = ResolveAnimationReference(sidecarRef, resolved);
+            if (!resolvedRef.empty() && FileSystem::Exists(resolvedRef)) {
+                sidecarPath = resolvedRef;
             } else {
                 const std::string sibCand = PathToUtf8((ownerDir / refPath.filename()).lexically_normal());
                 if (FileSystem::Exists(sibCand)) {

@@ -1018,9 +1018,9 @@ namespace Kite {
                                         const std::filesystem::path refP = PathFromUtf8(sidecarRef);
                                         std::filesystem::path sidecarPath = refP.is_absolute()
                                             ? refP.lexically_normal()
-                                            : (assetDir / refP).lexically_normal();
+                                            : (path.parent_path() / refP).lexically_normal();
                                         if (!std::filesystem::exists(sidecarPath)) {
-                                            sidecarPath = path.parent_path() / refP;
+                                            sidecarPath = (assetDir / refP).lexically_normal();
                                         }
                                         if (!std::filesystem::exists(sidecarPath)) {
                                             sidecarPath = path.parent_path() / refP.filename();

@@ -357,24 +357,20 @@ namespace Kite {
         std::string ComputeDefaultChannelDataRef(const std::string& clipFilepath) {
             std::filesystem::path binPath = PathFromUtf8(clipFilepath);
             binPath.replace_extension(".animbin");
-            std::string assetRel;
-            if (FileSystem::MakeAssetReference(binPath, assetRel) && !assetRel.empty()) {
-                return assetRel;
-            }
             return PathToUtf8(binPath.filename());
         }
 
         std::string ResolveChannelSidecarPathForRead(const std::string& channelDataRef, const std::string& ownerClipFilepath) {
             if (channelDataRef.empty()) return {};
-            const std::string resolved = ResolveAnimationReference(channelDataRef, ownerClipFilepath);
-            if (!resolved.empty() && FileSystem::Exists(resolved)) {
-                return resolved;
-            }
             const std::filesystem::path ownerDir = PathFromUtf8(ownerClipFilepath).parent_path();
             const std::filesystem::path refPath = PathFromUtf8(channelDataRef);
             const std::filesystem::path relCand = (ownerDir / refPath).lexically_normal();
             if (FileSystem::Exists(PathToUtf8(relCand))) {
                 return PathToUtf8(relCand);
+            }
+            const std::string resolved = ResolveAnimationReference(channelDataRef, ownerClipFilepath);
+            if (!resolved.empty() && FileSystem::Exists(resolved)) {
+                return resolved;
             }
             if (channelDataRef.find('/') != std::string::npos || channelDataRef.find('\\') != std::string::npos) {
                 const std::filesystem::path sibCand = (ownerDir / refPath.filename()).lexically_normal();
