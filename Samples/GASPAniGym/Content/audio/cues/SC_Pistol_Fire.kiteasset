@@ -1,0 +1,63 @@
+SoundCue {
+  name: "SC_Pistol_Fire"
+  bus: "SFX"
+  volume: 0.90
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 26.0
+  noiseLoudness: 1.0
+  Attenuation {
+    curve: "InverseSquare"
+    innerRadius: 3.0
+    maxRadius: 55.0
+    rolloff: 1.0
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "weapon_fire"
+    maxVoices: 10
+    stealPolicy: "Oldest"
+    priority: 1.0
+  }
+  Modulator {
+    name: "PistolFireMod"
+    pitchMin: 0.96
+    pitchMax: 1.05
+    volumeMin: 0.94
+    volumeMax: 1.03
+    Mixer {
+      name: "PistolFireLayers"
+      Random {
+        name: "Punch"
+        gain: 0.95
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Punch-Close_01.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Punch-Close_02.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Punch-Close_03.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Punch-Close_04.wav" weight: 1.0 }
+      }
+      Random {
+        name: "NoiseClose"
+        gain: 0.65
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Noise-Interior-Close_01.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Noise-Interior-Close_02.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Noise-Interior-Close_03.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Noise-Interior-Close_04.wav" weight: 1.0 }
+      }
+      Random {
+        name: "Mech"
+        gain: 0.55
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Mech_01.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Mech_02.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Mech_03.wav" weight: 1.0 }
+      }
+      Random {
+        name: "Sweetener"
+        gain: 0.45
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Sweetener_01.wav" weight: 1.0 }
+        WavePlayer { clip: "audio/weapons/pistol/Weapons_Pistol_Sweetener_02.wav" weight: 1.0 }
+      }
+    }
+  }
+}

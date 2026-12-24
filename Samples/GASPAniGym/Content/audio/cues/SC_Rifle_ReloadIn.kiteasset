@@ -1,0 +1,42 @@
+SoundCue {
+  name: "SC_Rifle_ReloadIn"
+  bus: "SFX"
+  volume: 0.88
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 6.0
+  noiseLoudness: 0.35
+  Attenuation {
+    curve: "Linear"
+    innerRadius: 2.0
+    maxRadius: 22.0
+    rolloff: 1.0
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "weapon_reload"
+    maxVoices: 4
+    stealPolicy: "Oldest"
+    priority: 0.8
+  }
+  Modulator {
+    name: "RifleReloadInMod"
+    pitchMin: 0.97
+    pitchMax: 1.03
+    volumeMin: 0.95
+    volumeMax: 1.02
+    Mixer {
+      name: "ClipInAndBolt"
+      WavePlayer {
+        clip: "audio/weapons/rifle/Weapons_Rifle_ClipIn_01.wav"
+        gain: 0.90
+      }
+      WavePlayer {
+        clip: "audio/weapons/rifle/Weapons_Rifle_Bolt_01.wav"
+        gain: 0.75
+      }
+    }
+  }
+}

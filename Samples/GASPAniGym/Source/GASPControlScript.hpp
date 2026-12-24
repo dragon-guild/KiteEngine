@@ -19,6 +19,7 @@
 #include <Kite/ScriptField.hpp>
 
 #include <glm/glm.hpp>
+#include <array>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -52,6 +53,14 @@ private:
     void UpdatePoseFeatureHistory(float dt);
     bool TryStartTraversal(const glm::vec3& curFaceDir, float horizSpeed);
     void UpdateActiveTraversal(float dt);
+    void SetWeaponStance(int32_t stance);
+    void UpdateWeaponOverlayWeights(float dt);
+    void TryFireWeapon(const glm::vec3& camForward);
+    void TryReloadWeapon();
+    void EnsureBulletDecalPool();
+    void PlaceBulletDecal(const glm::vec3& hitPos, const glm::vec3& hitNormal, bool isRifle);
+    void SyncWeaponVisuals();
+    void EnsureWeaponMontagesLoaded();
     void BuildAndSubmitMotionMatchQuery(const glm::vec3& curHorizVel,
                                         const glm::vec3& desiredHorizVel,
                                         const glm::vec3& curFaceDir,
@@ -69,6 +78,19 @@ private:
     glm::vec3 m_TraversalStartPos{ 0.0f };
     glm::vec3 m_TraversalEndPos{ 0.0f };
     std::unordered_map<std::string, std::shared_ptr<const Kite::CompiledMontage>> m_TraversalMontageCache;
+    int32_t m_WeaponStance = 0; // 0=Unarmed, 1=Pistol, 2=Rifle
+    float m_PistolOverlayWeight = 0.0f;
+    float m_RifleOverlayWeight = 0.0f;
+    float m_FireCooldown = 0.0f;
+    bool m_WeaponMontagesLoaded = false;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolFire;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgPistolReload;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgRifleFire;
+    std::shared_ptr<const Kite::CompiledMontage> m_MtgRifleReload;
+    uint32_t m_BulletDecalCursor = 0u;
+    std::array<Kite::Entity, 8> m_BulletDecalPool{};
+    bool m_BulletDecalPoolReady = false;
+    uint32_t m_VfxRngState = 0x9E3779B9u;
     glm::vec3 m_DesiredFaceDir{ 0.0f, 0.0f, -1.0f };
 
     // Cached bone indices for Motion Matching pose/velocity features

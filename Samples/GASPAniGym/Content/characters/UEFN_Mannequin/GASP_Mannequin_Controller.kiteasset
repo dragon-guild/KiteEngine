@@ -49,6 +49,30 @@ AnimatorController {
         default: false
     }
 
+    Parameter {
+        id: "param-gasp-weapon-weight"
+        name: "WeaponOverlayWeight"
+        type: "Float"
+        default: 0
+        dampingSeconds: 0.12
+    }
+
+    Parameter {
+        id: "param-gasp-pistol-weight"
+        name: "PistolOverlayWeight"
+        type: "Float"
+        default: 0
+        dampingSeconds: 0.12
+    }
+
+    Parameter {
+        id: "param-gasp-rifle-weight"
+        name: "RifleOverlayWeight"
+        type: "Float"
+        default: 0
+        dampingSeconds: 0.12
+    }
+
     State {
         id: "st-gasp-stand"
         name: "StandLocomotion"
@@ -334,6 +358,101 @@ AnimatorController {
         }
     }
 
+    AvatarMask {
+        id: "mask-gasp-upper-body"
+        name: "UpperBody"
+        defaultIncluded: false
+
+        MaskBone { bone: "spine_01" weight: 0.6 }
+        MaskBone { bone: "spine_02" weight: 0.8 }
+        MaskBone { bone: "spine_03" weight: 1.0 }
+        MaskBone { bone: "spine_04" weight: 1.0 }
+        MaskBone { bone: "spine_05" weight: 1.0 }
+        MaskBone { bone: "neck_01" weight: 1.0 }
+        MaskBone { bone: "neck_02" weight: 1.0 }
+        MaskBone { bone: "head" weight: 1.0 }
+        MaskBone { bone: "clavicle_l" weight: 1.0 }
+        MaskBone { bone: "upperarm_l" weight: 1.0 }
+        MaskBone { bone: "lowerarm_l" weight: 1.0 }
+        MaskBone { bone: "hand_l" weight: 1.0 }
+        MaskBone { bone: "weapon_l" weight: 1.0 }
+        MaskBone { bone: "lowerarm_twist_01_l" weight: 1.0 }
+        MaskBone { bone: "lowerarm_twist_02_l" weight: 1.0 }
+        MaskBone { bone: "upperarm_twist_01_l" weight: 1.0 }
+        MaskBone { bone: "upperarm_twist_02_l" weight: 1.0 }
+        MaskBone { bone: "clavicle_r" weight: 1.0 }
+        MaskBone { bone: "upperarm_r" weight: 1.0 }
+        MaskBone { bone: "lowerarm_r" weight: 1.0 }
+        MaskBone { bone: "hand_r" weight: 1.0 }
+        MaskBone { bone: "weapon_r" weight: 1.0 }
+        MaskBone { bone: "lowerarm_twist_01_r" weight: 1.0 }
+        MaskBone { bone: "lowerarm_twist_02_r" weight: 1.0 }
+        MaskBone { bone: "upperarm_twist_01_r" weight: 1.0 }
+        MaskBone { bone: "upperarm_twist_02_r" weight: 1.0 }
+        MaskBone { bone: "index_metacarpal_l" weight: 1.0 }
+        MaskBone { bone: "index_01_l" weight: 1.0 }
+        MaskBone { bone: "index_02_l" weight: 1.0 }
+        MaskBone { bone: "index_03_l" weight: 1.0 }
+        MaskBone { bone: "middle_metacarpal_l" weight: 1.0 }
+        MaskBone { bone: "middle_01_l" weight: 1.0 }
+        MaskBone { bone: "middle_02_l" weight: 1.0 }
+        MaskBone { bone: "middle_03_l" weight: 1.0 }
+        MaskBone { bone: "ring_metacarpal_l" weight: 1.0 }
+        MaskBone { bone: "ring_01_l" weight: 1.0 }
+        MaskBone { bone: "ring_02_l" weight: 1.0 }
+        MaskBone { bone: "ring_03_l" weight: 1.0 }
+        MaskBone { bone: "pinky_metacarpal_l" weight: 1.0 }
+        MaskBone { bone: "pinky_01_l" weight: 1.0 }
+        MaskBone { bone: "pinky_02_l" weight: 1.0 }
+        MaskBone { bone: "pinky_03_l" weight: 1.0 }
+        MaskBone { bone: "thumb_01_l" weight: 1.0 }
+        MaskBone { bone: "thumb_02_l" weight: 1.0 }
+        MaskBone { bone: "thumb_03_l" weight: 1.0 }
+        MaskBone { bone: "index_metacarpal_r" weight: 1.0 }
+        MaskBone { bone: "index_01_r" weight: 1.0 }
+        MaskBone { bone: "index_02_r" weight: 1.0 }
+        MaskBone { bone: "index_03_r" weight: 1.0 }
+        MaskBone { bone: "middle_metacarpal_r" weight: 1.0 }
+        MaskBone { bone: "middle_01_r" weight: 1.0 }
+        MaskBone { bone: "middle_02_r" weight: 1.0 }
+        MaskBone { bone: "middle_03_r" weight: 1.0 }
+        MaskBone { bone: "ring_metacarpal_r" weight: 1.0 }
+        MaskBone { bone: "ring_01_r" weight: 1.0 }
+        MaskBone { bone: "ring_02_r" weight: 1.0 }
+        MaskBone { bone: "ring_03_r" weight: 1.0 }
+        MaskBone { bone: "pinky_metacarpal_r" weight: 1.0 }
+        MaskBone { bone: "pinky_01_r" weight: 1.0 }
+        MaskBone { bone: "pinky_02_r" weight: 1.0 }
+        MaskBone { bone: "pinky_03_r" weight: 1.0 }
+        MaskBone { bone: "thumb_01_r" weight: 1.0 }
+        MaskBone { bone: "thumb_02_r" weight: 1.0 }
+        MaskBone { bone: "thumb_03_r" weight: 1.0 }
+    }
+
+    Layer {
+        id: "layer-gasp-pistol-overlay"
+        name: "PistolOverlay"
+        mode: "Override"
+        defaultWeight: 0
+        weightParameter: "PistolOverlayWeight"
+        maskId: "mask-gasp-upper-body"
+        clipRef: "characters/UEFN_Mannequin/clips/weapons/GASP_Pistol_Idle.kiteasset"
+        speedMultiplier: 1.0
+        loop: true
+    }
+
+    Layer {
+        id: "layer-gasp-rifle-overlay"
+        name: "RifleOverlay"
+        mode: "Override"
+        defaultWeight: 0
+        weightParameter: "RifleOverlayWeight"
+        maskId: "mask-gasp-upper-body"
+        clipRef: "characters/UEFN_Mannequin/clips/weapons/GASP_Rifle_Idle.kiteasset"
+        speedMultiplier: 1.0
+        loop: true
+    }
+
     PoseGraphNode {
         id: "pg-gasp-sm"
         name: "StateMachine"
@@ -359,32 +478,48 @@ AnimatorController {
     }
 
     PoseGraphNode {
+        id: "pg-gasp-upper-slot"
+        name: "UpperBodySlot"
+        nodeType: "EvaluateSlot"
+        targetRef: "UpperBodySlot"
+        parameterName: "UpperBody"
+        graphPosition: [740, 180]
+    }
+
+    PoseGraphNode {
         id: "pg-gasp-history"
         name: "PoseHistory"
         nodeType: "RecordPoseHistory"
         blendTimeSeconds: 1.5
-        graphPosition: [740, 180]
+        graphPosition: [960, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-gasp-handik"
+        name: "HandIK"
+        nodeType: "ApplyHandIK"
+        graphPosition: [1180, 180]
     }
 
     PoseGraphNode {
         id: "pg-gasp-warp"
         name: "LocomotionWarping"
         nodeType: "ApplyLocomotionWarping"
-        graphPosition: [960, 180]
+        graphPosition: [1400, 180]
     }
 
     PoseGraphNode {
         id: "pg-gasp-footik"
         name: "FootIK"
         nodeType: "ApplyFootIK"
-        graphPosition: [1180, 180]
+        graphPosition: [1620, 180]
     }
 
     PoseGraphNode {
         id: "pg-gasp-out"
         name: "OutputPose"
         nodeType: "OutputPose"
-        graphPosition: [1400, 180]
+        graphPosition: [1840, 180]
     }
 
     PoseGraphLink {
@@ -404,6 +539,13 @@ AnimatorController {
     PoseGraphLink {
         id: "lk-gasp-2b"
         fromNodeId: "pg-gasp-traversal-slot"
+        toNodeId: "pg-gasp-upper-slot"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-2c"
+        fromNodeId: "pg-gasp-upper-slot"
         toNodeId: "pg-gasp-history"
         inputPin: "Input"
     }
@@ -411,6 +553,13 @@ AnimatorController {
     PoseGraphLink {
         id: "lk-gasp-3"
         fromNodeId: "pg-gasp-history"
+        toNodeId: "pg-gasp-handik"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-3b"
+        fromNodeId: "pg-gasp-handik"
         toNodeId: "pg-gasp-warp"
         inputPin: "Input"
     }

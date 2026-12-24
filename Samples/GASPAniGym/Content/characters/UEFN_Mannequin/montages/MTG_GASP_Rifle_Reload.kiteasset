@@ -1,0 +1,26 @@
+# KiteFileIdentity: 1 7200000000003000304
+AnimationMontage {
+    version: 1
+    id: "mtg-gasp-rifle-reload"
+    name: "GASPRifleReload"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    compatibilitySignature: "0a0fa353d677ffcc"
+    clipRef: "characters/UEFN_Mannequin/clips/weapons/GASP_Rifle_Reload.kiteasset"
+    slotName: "UpperBodySlot"
+    blendInSeconds: 0.08
+    blendOutSeconds: 0.16
+    blendMode: "Inertialize"
+    playRate: 1.0
+    priority: 10
+    rootMotionDominance: false
+
+    Section {
+        id: "mtg-gasp-rifle-reload-sec-0"
+        name: "Default"
+        startTime: 0.0
+        endTime: 2.20000005
+        loop: false
+        blendMode: "Inertialize"
+        blendInSeconds: 0.08
+    }
+}

@@ -1,0 +1,22 @@
+# KiteFileIdentity: 1 7097993458478408878
+AnimationClip {
+    id: "anim-5491774041910571443"
+    name: "GASP_Rifle_Reload"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "GASP_Rifle_Reload.animbin"
+    duration: 2.20000005
+    frameRate: 30
+
+    RetargetProvenance {
+        sourceClipRef: "Samples/LyraAniGym/Content/characters/Lyra_Manny/clips/actions/MM_Rifle_Reload.kiteasset"
+        sourceClipId: "anim-16694304640418490860"
+        sourceSkeletonRef: "Samples/LyraAniGym/Content/characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
+        sourceRigSignature: "3c6607a14a3a6e44"
+        retargetProfileId: "retarget-lyra-to-uefn"
+        bakeSampleRate: 30
+        revision: 1
+        bakedSignature: "0a0fa353d677ffcc"
+    }
+}

@@ -1,0 +1,15 @@
+# KiteFileIdentity: 1 13027686012494275092
+SkeletalMesh {
+    id: "anim-10258815460240372502"
+    name: "SK_Pistol_Mesh"
+    version: 1
+    skeletonRef: "characters/SK_Pistol/SK_Pistol_Skeleton.kiteasset"
+    geometryRef: "characters/SK_Pistol/SK_Pistol.skelgeom"
+    sourceImportPath: ""
+
+    MaterialSlot {
+        id: "slot_0"
+        name: "MI_Weapon_Pistol"
+        defaultMaterialRef: "materials/Weapon_Pistol.kiteasset"
+    }
+}

@@ -1,0 +1,38 @@
+SoundCue {
+  name: "SC_Land_Generic"
+  bus: "SFX"
+  volume: 0.85
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 14.0
+  noiseLoudness: 0.7
+  Attenuation {
+    curve: "InverseSquare"
+    innerRadius: 1.5
+    maxRadius: 30.0
+    rolloff: 1.0
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "footsteps"
+    maxVoices: 4
+    stealPolicy: "Oldest"
+    priority: 0.75
+  }
+  Modulator {
+    name: "LandGenericMod"
+    pitchMin: 0.95
+    pitchMax: 1.05
+    volumeMin: 0.92
+    volumeMax: 1.05
+    Random {
+      name: "LandVariants"
+      WavePlayer { clip: "audio/footsteps/Lyra_Plyr_Land_Generic_01.wav" weight: 1.0 }
+      WavePlayer { clip: "audio/footsteps/Lyra_Plyr_Land_Generic_02.wav" weight: 1.0 }
+      WavePlayer { clip: "audio/footsteps/Lyra_Plyr_Land_Generic_03.wav" weight: 1.0 }
+      WavePlayer { clip: "audio/footsteps/Lyra_Plyr_Land_Generic_04.wav" weight: 1.0 }
+    }
+  }
+}

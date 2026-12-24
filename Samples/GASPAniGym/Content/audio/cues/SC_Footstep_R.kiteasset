@@ -1,0 +1,40 @@
+SoundCue {
+  name: "SC_Footstep_R"
+  bus: "SFX"
+  volume: 0.72
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 10.0
+  noiseLoudness: 0.45
+  Attenuation {
+    curve: "InverseSquare"
+    innerRadius: 1.5
+    maxRadius: 24.0
+    rolloff: 1.0
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "footsteps"
+    maxVoices: 6
+    stealPolicy: "Oldest"
+    priority: 0.6
+  }
+  Modulator {
+    name: "FootstepRMod"
+    pitchMin: 0.94
+    pitchMax: 1.06
+    volumeMin: 0.90
+    volumeMax: 1.05
+    Random {
+      name: "FootRVariants"
+      WavePlayer { clip: "audio/footsteps/Lyra_Plyr_Foot_R_01.wav" weight: 1.0 }
+      WavePlayer { clip: "audio/footsteps/Lyra_Plyr_Foot_R_02.wav" weight: 1.0 }
+      WavePlayer { clip: "audio/footsteps/Lyra_Plyr_Foot_R_03.wav" weight: 1.0 }
+      WavePlayer { clip: "audio/footsteps/Lyra_Plyr_Foot_R_04.wav" weight: 1.0 }
+      WavePlayer { clip: "audio/footsteps/Lyra_Plyr_Foot_R_05.wav" weight: 1.0 }
+      WavePlayer { clip: "audio/footsteps/Lyra_Plyr_Foot_R_06.wav" weight: 1.0 }
+    }
+  }
+}

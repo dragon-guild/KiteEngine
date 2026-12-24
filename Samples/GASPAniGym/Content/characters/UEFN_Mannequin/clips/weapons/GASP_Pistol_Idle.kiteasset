@@ -1,0 +1,34 @@
+# KiteFileIdentity: 1 12424061981325655387
+AnimationClip {
+    id: "anim-14693623672936279082"
+    name: "GASP_Pistol_Idle"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "GASP_Pistol_Idle.animbin"
+    duration: 6.36666679
+    frameRate: 30
+
+    SyncMarker {
+        id: "sync-MM_Pistol_Idle_Hipfire-L"
+        name: "LeftFootDown"
+        time: 0
+    }
+
+    SyncMarker {
+        id: "sync-MM_Pistol_Idle_Hipfire-R"
+        name: "RightFootDown"
+        time: 3.1833334
+    }
+
+    RetargetProvenance {
+        sourceClipRef: "Samples/LyraAniGym/Content/characters/Lyra_Manny/clips/pistol/MM_Pistol_Idle_Hipfire.kiteasset"
+        sourceClipId: "anim-12202762408328975423"
+        sourceSkeletonRef: "Samples/LyraAniGym/Content/characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
+        sourceRigSignature: "3c6607a14a3a6e44"
+        retargetProfileId: "retarget-lyra-to-uefn"
+        bakeSampleRate: 30
+        revision: 1
+        bakedSignature: "0a0fa353d677ffcc"
+    }
+}

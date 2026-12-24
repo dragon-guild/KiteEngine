@@ -229,6 +229,10 @@ Entities:
       Foot_1_Weight: 1.000000
     MotionWarpTargetComponent:
       Enabled: true
+    HandIKComponent:
+      Enabled: false
+      ConfigEnabled: true
+      ChainCount: 0
   - Entity: 7200000000000000010
     TagComponent:
       Tag: GymFloor
@@ -779,3 +783,99 @@ Entities:
       Parent: 0
       InheritTransform: true
       InheritScale: true
+  - Entity: 7200000000000000063
+    TagComponent:
+      Tag: Weapon_Pistol
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    SkeletalMeshComponent:
+      AssetPath: characters/SK_Pistol/SK_Pistol_Mesh.kiteasset
+      SkeletonPath: characters/SK_Pistol/SK_Pistol_Skeleton.kiteasset
+      PatternMode: 3
+      TileScale: 1.000000
+      Color1: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.300000 , 1.000000 ]
+      CastShadows: true
+      Visible: false
+    AnimatorComponent:
+      ControllerPath: characters/SK_Pistol/SK_Pistol_Controller.kiteasset
+      IsUnique: false
+      Playing: false
+      PlaybackSpeed: 1.000000
+      ApplyRootMotion: false
+      AllowSceneEventDispatch: false
+      RequiresPrePhysicsPose: false
+    BoneSocketComponent:
+      Enabled: true
+      SocketId: socket-gasp-pistol
+      SocketName: weapon_r
+      TargetEntityUUID: 7200000000000000004
+      BoneName: weapon_r
+      LocalPosition: [ 0.000000 , 0.000000 , 0.000000 ]
+      LocalRotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      LocalScale: [ 1.000000 , 1.000000 , 1.000000 ]
+      AttachmentOffsetPosition: [ 0.000000 , 0.000000 , 0.000000 ]
+      AttachmentOffsetRotation: [ 0.500000 , 0.500000 , 0.500000 , 0.500000 ]
+      AttachmentOffsetScale: [ 1.000000 , 1.000000 , 1.000000 ]
+      InheritScale: false
+  - Entity: 7200000000000000064
+    TagComponent:
+      Tag: Weapon_Rifle
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    SkeletalMeshComponent:
+      AssetPath: characters/SK_Rifle/SK_Rifle_Mesh.kiteasset
+      SkeletonPath: characters/SK_Rifle/SK_Rifle_Skeleton.kiteasset
+      PatternMode: 3
+      TileScale: 1.000000
+      Color1: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.300000 , 1.000000 ]
+      CastShadows: true
+      Visible: false
+    AnimatorComponent:
+      ControllerPath: characters/SK_Rifle/SK_Rifle_Controller.kiteasset
+      IsUnique: false
+      Playing: false
+      PlaybackSpeed: 1.000000
+      ApplyRootMotion: false
+      AllowSceneEventDispatch: false
+      RequiresPrePhysicsPose: false
+    BoneSocketComponent:
+      Enabled: true
+      SocketId: socket-gasp-rifle
+      SocketName: weapon_r
+      TargetEntityUUID: 7200000000000000004
+      BoneName: weapon_r
+      LocalPosition: [ 0.000000 , 0.000000 , 0.000000 ]
+      LocalRotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      LocalScale: [ 1.000000 , 1.000000 , 1.000000 ]
+      AttachmentOffsetPosition: [ 0.000000 , 0.000000 , 0.000000 ]
+      AttachmentOffsetRotation: [ 0.500000 , 0.500000 , 0.500000 , 0.500000 ]
+      AttachmentOffsetScale: [ 1.000000 , 1.000000 , 1.000000 ]
+      InheritScale: false

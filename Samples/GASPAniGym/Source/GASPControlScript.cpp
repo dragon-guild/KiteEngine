@@ -19,8 +19,11 @@
 #include <Kite/CameraComponents.hpp>
 #include <Kite/ChooserTable.hpp>
 #include <Kite/Components.hpp>
+#include <Kite/DecalComponents.hpp>
+#include <Kite/DecalProjectionHelper.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/SceneVFXSystem.hpp>
 #include <Kite/Input.hpp>
 #include <Kite/KeyCodes.hpp>
 #include <Kite/Log.hpp>
@@ -85,6 +88,19 @@ void GASPControlScript::OnCreate() {
     m_TraversalStartPos = glm::vec3(0.0f);
     m_TraversalEndPos = glm::vec3(0.0f);
     m_TraversalMontageCache.clear();
+    m_WeaponStance = 0;
+    m_PistolOverlayWeight = 0.0f;
+    m_RifleOverlayWeight = 0.0f;
+    m_FireCooldown = 0.0f;
+    m_WeaponMontagesLoaded = false;
+    m_MtgPistolFire.reset();
+    m_MtgPistolReload.reset();
+    m_MtgRifleFire.reset();
+    m_MtgRifleReload.reset();
+    m_BulletDecalCursor = 0u;
+    m_BulletDecalPool.fill(Kite::Entity{});
+    m_BulletDecalPoolReady = false;
+    m_VfxRngState = 0x9E3779B9u;
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
     m_PoseBonesResolved = false;
     m_PelvisBoneIdx = -1;
@@ -125,9 +141,13 @@ void GASPControlScript::OnCreate() {
         anim.SetFloat("Speed", 0.0f);
         anim.SetInt("Gait", 0);
         anim.SetBool("IsTraversing", false);
+        anim.SetFloat("WeaponOverlayWeight", 0.0f);
+        anim.SetFloat("PistolOverlayWeight", 0.0f);
+        anim.SetFloat("RifleOverlayWeight", 0.0f);
     }
+    SyncWeaponVisuals();
 
-    KITE_INFO("GASPControlScript ready: WASD Run, Alt Walk, Shift Sprint, C/Ctrl Crouch, Space Jump, Tab Orient/Strafe, Click/RMB/Q/E Camera, F1 FootIK, F2 RootMotionSteer, I MotionMatch Telemetry");
+    KITE_INFO("GASPControlScript ready: WASD Run, Alt Walk, Shift Sprint, C/Ctrl Crouch, Space Jump/Traversal, 1/2/3 Weapon Overlay, LMB/F Fire, R Reload, Tab Strafe, Click/RMB/Q/E Camera, F1 FootIK, F2 RootMotionSteer, I Telemetry");
 }
 
 void GASPControlScript::ResolvePoseBonesIfNeeded() {
@@ -430,6 +450,186 @@ void GASPControlScript::UpdateActiveTraversal(float dt) {
     }
 }
 
+void GASPControlScript::EnsureWeaponMontagesLoaded() {
+    if (m_WeaponMontagesLoaded || !HasComponent<Kite::AnimatorComponent>()) {
+        return;
+    }
+    const auto& anim = GetComponent<Kite::AnimatorComponent>();
+    if (!anim.AnimatorInstance || !anim.AnimatorInstance->GetSkeleton()) {
+        return;
+    }
+    const auto skel = anim.AnimatorInstance->GetSkeleton();
+    m_MtgPistolFire = Kite::LoadAnimationMontageResource("characters/UEFN_Mannequin/montages/MTG_GASP_Pistol_Fire.kiteasset", skel, "", nullptr);
+    m_MtgPistolReload = Kite::LoadAnimationMontageResource("characters/UEFN_Mannequin/montages/MTG_GASP_Pistol_Reload.kiteasset", skel, "", nullptr);
+    m_MtgRifleFire = Kite::LoadAnimationMontageResource("characters/UEFN_Mannequin/montages/MTG_GASP_Rifle_Fire.kiteasset", skel, "", nullptr);
+    m_MtgRifleReload = Kite::LoadAnimationMontageResource("characters/UEFN_Mannequin/montages/MTG_GASP_Rifle_Reload.kiteasset", skel, "", nullptr);
+    m_WeaponMontagesLoaded = true;
+}
+
+void GASPControlScript::SyncWeaponVisuals() {
+    auto* sceneData = GetEntity().GetSceneData();
+    if (!sceneData) return;
+    auto view = sceneData->GetRegistry().view<Kite::TagComponent, Kite::SkeletalMeshComponent>();
+    for (auto e : view) {
+        const auto& tag = view.get<Kite::TagComponent>(e).Tag;
+        if (tag == "Weapon_Pistol") {
+            view.get<Kite::SkeletalMeshComponent>(e).Visible = (m_WeaponStance == 1 && !m_IsTraversing);
+        } else if (tag == "Weapon_Rifle") {
+            view.get<Kite::SkeletalMeshComponent>(e).Visible = (m_WeaponStance == 2 && !m_IsTraversing);
+        }
+    }
+    if (HasComponent<Kite::HandIKComponent>()) {
+        GetComponent<Kite::HandIKComponent>().Enabled = (m_WeaponStance == 2 && !m_IsTraversing);
+    }
+}
+
+void GASPControlScript::SetWeaponStance(int32_t stance) {
+    if (m_WeaponStance == stance) return;
+    m_WeaponStance = std::clamp(stance, 0, 2);
+    EnsureWeaponMontagesLoaded();
+    SyncWeaponVisuals();
+    KITE_INFO("GASPControlScript: WeaponOverlay = {}",
+              m_WeaponStance == 0 ? "Unarmed" : (m_WeaponStance == 1 ? "Pistol" : "Rifle"));
+}
+
+void GASPControlScript::UpdateWeaponOverlayWeights(float dt) {
+    const float targetPistol = (!m_IsTraversing && m_WeaponStance == 1) ? 1.0f : 0.0f;
+    const float targetRifle = (!m_IsTraversing && m_WeaponStance == 2) ? 1.0f : 0.0f;
+    const float alpha = std::clamp(1.0f - std::exp(-12.0f * dt), 0.0f, 1.0f);
+    m_PistolOverlayWeight = glm::mix(m_PistolOverlayWeight, targetPistol, alpha);
+    m_RifleOverlayWeight = glm::mix(m_RifleOverlayWeight, targetRifle, alpha);
+    if (HasComponent<Kite::AnimatorComponent>()) {
+        auto& anim = GetComponent<Kite::AnimatorComponent>();
+        anim.SetFloat("PistolOverlayWeight", m_PistolOverlayWeight);
+        anim.SetFloat("RifleOverlayWeight", m_RifleOverlayWeight);
+        anim.SetFloat("WeaponOverlayWeight", std::max(m_PistolOverlayWeight, m_RifleOverlayWeight));
+    }
+}
+
+namespace {
+
+    glm::quat QuatFromUpYLocal(const glm::vec3& upDir) {
+        const glm::vec3 up = (glm::dot(upDir, upDir) > 1e-6f) ? glm::normalize(upDir) : glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 ref(0.0f, 1.0f, 0.0f);
+        const float d = glm::clamp(glm::dot(ref, up), -1.0f, 1.0f);
+        if (d > 0.9999f) return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        if (d < -0.9999f) return glm::angleAxis(3.14159265f, glm::vec3(1.0f, 0.0f, 0.0f));
+        return glm::normalize(glm::quat(1.0f + d, glm::cross(ref, up)));
+    }
+
+} // namespace
+
+void GASPControlScript::EnsureBulletDecalPool() {
+    if (m_BulletDecalPoolReady) return;
+    auto* sceneData = GetEntity().GetSceneData();
+    if (!sceneData) return;
+    for (size_t i = 0; i < m_BulletDecalPool.size(); ++i) {
+        auto ent = sceneData->CreateEntity("FX_GASP_BulletHole_" + std::to_string(i));
+        auto& dv = ent.AddComponent<Kite::DecalVolumeComponent>();
+        dv.MaterialPath = "materials/M_Decal_BulletHole.kiteasset";
+        dv.Enabled = false;
+        if (ent.HasComponent<Kite::EntityStateComponent>()) {
+            auto& es = ent.GetComponent<Kite::EntityStateComponent>();
+            es.VisibleSelf = false;
+            es.VisibleInHierarchy = false;
+        }
+        m_BulletDecalPool[i] = ent;
+    }
+    m_BulletDecalPoolReady = true;
+}
+
+void GASPControlScript::PlaceBulletDecal(const glm::vec3& hitPos, const glm::vec3& hitNormal, bool isRifle) {
+    EnsureBulletDecalPool();
+    if (!m_BulletDecalPoolReady) return;
+    Kite::Entity decalEnt = m_BulletDecalPool[m_BulletDecalCursor];
+    m_BulletDecalCursor = (m_BulletDecalCursor + 1u) % static_cast<uint32_t>(m_BulletDecalPool.size());
+    if (!decalEnt) return;
+    m_VfxRngState = m_VfxRngState * 1664525u + 1013904223u;
+    const float roll = static_cast<float>(m_VfxRngState & 0xFFFFu) / 65535.0f * 6.2831853f;
+    const float radius = isRifle ? 0.085f : 0.065f;
+    Kite::DecalProjectionHelper::ApplyToEntity(
+        decalEnt, hitPos, hitNormal, glm::vec3(radius, radius, 0.06f),
+        0.0f, glm::vec3(0.0f, 1.0f, 0.0f), roll);
+    if (decalEnt.HasComponent<Kite::DecalVolumeComponent>()) {
+        decalEnt.GetComponent<Kite::DecalVolumeComponent>().Enabled = true;
+    }
+    if (decalEnt.HasComponent<Kite::EntityStateComponent>()) {
+        auto& es = decalEnt.GetComponent<Kite::EntityStateComponent>();
+        es.VisibleSelf = true;
+        es.VisibleInHierarchy = true;
+    }
+}
+
+void GASPControlScript::TryFireWeapon(const glm::vec3& camForward) {
+    if (m_WeaponStance == 0 || m_IsTraversing || m_FireCooldown > 0.0f) return;
+    EnsureWeaponMontagesLoaded();
+    const bool isPistol = (m_WeaponStance == 1);
+    const auto& fireMtg = isPistol ? m_MtgPistolFire : m_MtgRifleFire;
+    if (fireMtg) {
+        MontagePlay(fireMtg);
+    }
+    m_FireCooldown = isPistol ? 0.22f : 0.11f;
+
+    const auto& tc = GetComponent<Kite::TransformComponent>();
+    const glm::vec3 muzzlePos = tc.Translation + glm::vec3(0.0f, 1.38f, 0.0f) + camForward * 0.65f;
+    PlaySoundCue(isPistol ? "audio/cues/SC_Pistol_Fire.kiteasset" : "audio/cues/SC_Rifle_Fire.kiteasset",
+                 muzzlePos, 0.85f, 1.0f);
+
+    if (auto* sceneData = GetEntity().GetSceneData()) {
+        if (auto* rtScene = sceneData->GetRuntimeScene()) {
+            auto* physScene = rtScene->GetPhysicsScene();
+            m_VfxRngState = m_VfxRngState * 1664525u + 1013904223u;
+            const uint32_t seed1 = 1u + m_VfxRngState;
+            rtScene->GetVFXSystem().SpawnTransientEffectByAsset(
+                Kite::UUID(0),
+                "vfx/VFX_MuzzleFlash.kiteasset",
+                muzzlePos,
+                QuatFromUpYLocal(camForward),
+                glm::vec3(isPistol ? 0.85f : 1.15f),
+                10,
+                seed1,
+                physScene);
+
+            if (physScene) {
+                Kite::PhysicsQueryFilter filter{};
+                filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
+                Kite::RayCastHit hit{};
+                if (physScene->CastRay(muzzlePos, camForward, 60.0f, hit, filter)) {
+                    m_VfxRngState = m_VfxRngState * 1664525u + 1013904223u;
+                    const uint32_t seed2 = 1u + m_VfxRngState;
+                    const glm::vec3 n = (glm::dot(hit.Normal, hit.Normal) > 1e-6f)
+                        ? glm::normalize(hit.Normal)
+                        : glm::vec3(0.0f, 1.0f, 0.0f);
+                    rtScene->GetVFXSystem().SpawnTransientEffectByAsset(
+                        Kite::UUID(0),
+                        "vfx/VFX_ImpactSparks.kiteasset",
+                        hit.Position + n * 0.015f,
+                        QuatFromUpYLocal(n),
+                        glm::vec3(isPistol ? 0.90f : 1.15f),
+                        10,
+                        seed2,
+                        physScene);
+                    PlaceBulletDecal(hit.Position, n, !isPistol);
+                }
+            }
+        }
+    }
+}
+
+void GASPControlScript::TryReloadWeapon() {
+    if (m_WeaponStance == 0 || m_IsTraversing) return;
+    EnsureWeaponMontagesLoaded();
+    const bool isPistol = (m_WeaponStance == 1);
+    const auto& reloadMtg = isPistol ? m_MtgPistolReload : m_MtgRifleReload;
+    if (reloadMtg) {
+        MontagePlay(reloadMtg);
+    }
+    if (HasComponent<Kite::TransformComponent>()) {
+        PlaySoundCue(isPistol ? "audio/cues/SC_Pistol_ReloadOut.kiteasset" : "audio/cues/SC_Rifle_ReloadOut.kiteasset",
+                     GetComponent<Kite::TransformComponent>().Translation, 0.8f, 1.0f);
+    }
+}
+
 void GASPControlScript::OnLateUpdate(Kite::Timestep ts) {
     (void)ts;
 }
@@ -514,12 +714,25 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         GetComponent<Kite::FootIKComponent>().Enabled = m_FootIKUserEnabled && ccc.IsGrounded && !m_IsTraversing;
     }
 
+    m_FireCooldown = std::max(0.0f, m_FireCooldown - dt);
+    UpdateWeaponOverlayWeights(dt);
+
     if (m_IsTraversing) {
         UpdateActiveTraversal(dt);
+        if (!m_IsTraversing) {
+            SyncWeaponVisuals();
+        }
         if (HasComponent<Kite::AnimatorComponent>()) {
             GetComponent<Kite::AnimatorComponent>().SetBool("IsTraversing", m_IsTraversing);
         }
         return;
+    }
+
+    if (!gameplayBlocked) {
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D1)) SetWeaponStance(0);
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D2)) SetWeaponStance(1);
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::D3)) SetWeaponStance(2);
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::R)) TryReloadWeapon();
     }
 
     // Camera orbit via locked cursor, right mouse drag, or Q/E
@@ -604,10 +817,17 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         ? glm::normalize(glm::vec3(actualFwdRaw.x, 0.0f, actualFwdRaw.z))
         : m_DesiredFaceDir;
 
+    if (!gameplayBlocked && (Kite::Input::IsKeyJustPressed(Kite::KeyCode::F) ||
+                             Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonLeft))) {
+        TryFireWeapon(camViewForward);
+    }
+
     if (jumpPressed) {
         if (!ccc.IsGrounded || !TryStartTraversal(curFaceDir, horizSpeed)) {
             pawn.JumpRequested = true;
             m_IsCrouching = false;
+        } else {
+            SyncWeaponVisuals();
         }
     }
 

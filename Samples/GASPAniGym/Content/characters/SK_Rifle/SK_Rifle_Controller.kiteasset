@@ -1,0 +1,148 @@
+# KiteFileIdentity: 1 7100000000005000002
+AnimatorController {
+    id: "anim-sk-rifle-controller"
+    name: "SK_Rifle_Controller"
+    version: 1
+    skeletonRef: "characters/SK_Rifle/SK_Rifle_Skeleton.kiteasset"
+    signature: "db5b03717dcdc878"
+    entryStateId: "st-rifle-idle"
+
+    Parameter {
+        id: "param-rifle-fire"
+        name: "Fire"
+        type: "Trigger"
+        default: false
+    }
+
+    Parameter {
+        id: "param-rifle-reload"
+        name: "Reload"
+        type: "Trigger"
+        default: false
+    }
+
+    State {
+        id: "st-rifle-idle"
+        name: "Idle"
+        nodeType: "Clip"
+        motionRef: "animations/Weap_Rifle_Fire/Weap_Rifle_Fire.kiteasset"
+        speedMultiplier: 0
+        loop: false
+        graphPosition: [80, 140]
+    }
+
+    State {
+        id: "st-rifle-fire"
+        name: "Fire"
+        nodeType: "Clip"
+        motionRef: "animations/Weap_Rifle_Fire/Weap_Rifle_Fire.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        graphPosition: [360, 60]
+    }
+
+    State {
+        id: "st-rifle-reload"
+        name: "Reload"
+        nodeType: "Clip"
+        motionRef: "animations/Weap_Rifle_Reload/Weap_Rifle_Reload.kiteasset"
+        speedMultiplier: 1
+        loop: false
+        graphPosition: [360, 220]
+    }
+
+    Transition {
+        id: "tr-rifle-idle-to-fire"
+        fromState: "st-rifle-idle"
+        toState: "st-rifle-fire"
+        crossfadeSeconds: 0.02
+        blendMode: "Crossfade"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "param-rifle-fire"
+                operator: "Triggered"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-rifle-fire-to-fire"
+        fromState: "st-rifle-fire"
+        toState: "st-rifle-fire"
+        canTransitionToSelf: true
+        crossfadeSeconds: 0.02
+        blendMode: "Crossfade"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 2
+
+        ConditionGroup {
+            Condition {
+                parameter: "param-rifle-fire"
+                operator: "Triggered"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-rifle-idle-to-reload"
+        fromState: "st-rifle-idle"
+        toState: "st-rifle-reload"
+        crossfadeSeconds: 0.04
+        blendMode: "Crossfade"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "param-rifle-reload"
+                operator: "Triggered"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-rifle-fire-to-reload"
+        fromState: "st-rifle-fire"
+        toState: "st-rifle-reload"
+        crossfadeSeconds: 0.04
+        blendMode: "Crossfade"
+        hasExitTime: false
+        exitPhase: 1
+        priority: 1
+
+        ConditionGroup {
+            Condition {
+                parameter: "param-rifle-reload"
+                operator: "Triggered"
+            }
+        }
+    }
+
+    Transition {
+        id: "tr-rifle-fire-to-idle"
+        fromState: "st-rifle-fire"
+        toState: "st-rifle-idle"
+        crossfadeSeconds: 0.04
+        blendMode: "Crossfade"
+        hasExitTime: true
+        exitPhase: 0.95
+        priority: 0
+    }
+
+    Transition {
+        id: "tr-rifle-reload-to-idle"
+        fromState: "st-rifle-reload"
+        toState: "st-rifle-idle"
+        crossfadeSeconds: 0.05
+        blendMode: "Crossfade"
+        hasExitTime: true
+        exitPhase: 0.96
+        priority: 0
+    }
+}

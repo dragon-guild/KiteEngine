@@ -1,0 +1,22 @@
+# KiteFileIdentity: 1 10030010900409629788
+AnimationClip {
+    id: "anim-2314634311008420666"
+    name: "GASP_Pistol_Reload"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "GASP_Pistol_Reload.animbin"
+    duration: 2
+    frameRate: 30
+
+    RetargetProvenance {
+        sourceClipRef: "Samples/LyraAniGym/Content/characters/Lyra_Manny/clips/actions/MM_Pistol_Reload.kiteasset"
+        sourceClipId: "anim-17201112677326419175"
+        sourceSkeletonRef: "Samples/LyraAniGym/Content/characters/Lyra_Manny/Lyra_Manny_Skeleton.kiteasset"
+        sourceRigSignature: "3c6607a14a3a6e44"
+        retargetProfileId: "retarget-lyra-to-uefn"
+        bakeSampleRate: 30
+        revision: 1
+        bakedSignature: "0a0fa353d677ffcc"
+    }
+}

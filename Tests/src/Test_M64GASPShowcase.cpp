@@ -330,12 +330,79 @@ namespace {
         return g_Failures == 0;
     }
 
+    bool TestGASPWeaponOverlayAndTraversalFade() {
+        const std::filesystem::path contentRoot("Samples/GASPAniGym/Content");
+        FileSystem::SetAssetDirectory(contentRoot);
+
+        std::string diag;
+        auto rig = LoadAnimationSkeleton("characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset", "", &diag);
+        CHECK(rig != nullptr && rig->IsValid());
+        if (!rig) return false;
+
+        auto prog = LoadCompiledControllerProgram(
+            "characters/UEFN_Mannequin/GASP_Mannequin_Controller.kiteasset", rig, "", &diag);
+        CHECK(prog != nullptr);
+        if (!prog) {
+            std::fprintf(stderr, "[FAIL] LoadCompiledControllerProgram: %s\n", diag.c_str());
+            return false;
+        }
+
+        const int32_t handR = rig->FindBoneIndex("hand_r");
+        const int32_t footL = rig->FindBoneIndex("foot_l");
+        CHECK(handR >= 0 && footL >= 0);
+
+        AnimatorInstanceState inst;
+        inst.Initialize(prog);
+        inst.SetBool("IsGrounded", true);
+        inst.SetFloat("Speed", 0.0f);
+        inst.SetInt("Gait", 0);
+        inst.SetFloat("PistolOverlayWeight", 0.0f);
+        inst.SetFloat("RifleOverlayWeight", 0.0f);
+        for (int i = 0; i < 15; ++i) inst.StepFixed(1.0f / 60.0f);
+        const glm::vec3 unarmedHand = glm::vec3(inst.GetGlobalMatrices()[static_cast<size_t>(handR)][3]);
+        const glm::vec3 unarmedFoot = glm::vec3(inst.GetGlobalMatrices()[static_cast<size_t>(footL)][3]);
+
+        // Enable Rifle upper-body overlay; verify hand moves significantly while lower body stays grounded.
+        inst.SetFloat("RifleOverlayWeight", 1.0f);
+        for (int i = 0; i < 45; ++i) inst.StepFixed(1.0f / 60.0f);
+        const glm::vec3 rifleHand = glm::vec3(inst.GetGlobalMatrices()[static_cast<size_t>(handR)][3]);
+        const glm::vec3 rifleFoot = glm::vec3(inst.GetGlobalMatrices()[static_cast<size_t>(footL)][3]);
+        const float handDelta = glm::length(rifleHand - unarmedHand);
+        const float footDelta = glm::length(rifleFoot - unarmedFoot);
+        CHECK(handDelta > 0.05f);
+        CHECK(footDelta < 0.25f);
+
+        // Compile & trigger weapon fire montage on UpperBodySlot.
+        auto mtgFire = LoadAnimationMontageResource(
+            "characters/UEFN_Mannequin/montages/MTG_GASP_Rifle_Fire.kiteasset", rig, "", &diag);
+        CHECK(mtgFire != nullptr);
+        if (mtgFire) {
+            auto playRes = inst.MontagePlay(mtgFire);
+            CHECK(playRes.PlaybackHandle != 0u);
+            inst.StepFixed(1.0f / 60.0f);
+            CHECK(inst.IsMontageActive(playRes.PlaybackHandle));
+        }
+
+        // Verify fading overlay weight back to 0.0 during traversal restores unarmed upper-body pose.
+        inst.SetBool("IsTraversing", true);
+        inst.SetFloat("RifleOverlayWeight", 0.0f);
+        for (int i = 0; i < 45; ++i) inst.StepFixed(1.0f / 60.0f);
+        const glm::vec3 fadedHand = glm::vec3(inst.GetGlobalMatrices()[static_cast<size_t>(handR)][3]);
+        const float fadeBackDist = glm::length(fadedHand - unarmedHand);
+        CHECK(fadeBackDist < handDelta);
+
+        std::printf("[INFO] GASP Weapon Overlay: handDelta=%.3fm footDelta=%.3fm fadeBackDist=%.3fm\n",
+                    handDelta, footDelta, fadeBackDist);
+        return g_Failures == 0;
+    }
+
 } // namespace
 
 int main() {
     std::printf("=== KiteM64GASPShowcaseTests ===\n");
     TestGASP12sSmoothnessProbe();
     TestGASPTraversalChooserAndMontages();
+    TestGASPWeaponOverlayAndTraversalFade();
     if (g_Failures == 0) {
         std::printf("[PASS] All M64 GASP Showcase tests passed!\n");
         return 0;

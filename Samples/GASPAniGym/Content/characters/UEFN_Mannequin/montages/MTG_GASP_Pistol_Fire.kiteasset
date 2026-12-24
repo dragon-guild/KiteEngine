@@ -1,0 +1,26 @@
+# KiteFileIdentity: 1 7200000000003000301
+AnimationMontage {
+    version: 1
+    id: "mtg-gasp-pistol-fire"
+    name: "GASPPistolFire"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    compatibilitySignature: "0a0fa353d677ffcc"
+    clipRef: "characters/UEFN_Mannequin/clips/weapons/GASP_Pistol_Fire.kiteasset"
+    slotName: "UpperBodySlot"
+    blendInSeconds: 0.04
+    blendOutSeconds: 0.12
+    blendMode: "Inertialize"
+    playRate: 1.0
+    priority: 10
+    rootMotionDominance: false
+
+    Section {
+        id: "mtg-gasp-pistol-fire-sec-0"
+        name: "Default"
+        startTime: 0.0
+        endTime: 0.666666687
+        loop: false
+        blendMode: "Inertialize"
+        blendInSeconds: 0.04
+    }
+}
