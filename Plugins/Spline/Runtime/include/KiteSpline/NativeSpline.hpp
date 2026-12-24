@@ -68,6 +68,9 @@ enum class SplineDeformAxis : std::uint32_t {
 };
 
 inline constexpr std::size_t kSplineMaxCustomAttributes = 8u;
+inline constexpr std::size_t kSplineAttrDwellTimeSec = 0u;
+inline constexpr std::size_t kSplineAttrSpeedHintMps = 1u;
+inline constexpr std::size_t kSplineAttrOneWayFlag = 2u;
 
 struct SplineControlPoint {
     std::array<float, 3> Position{0.0f, 0.0f, 0.0f};

@@ -618,6 +618,191 @@ void NavWalkableSplineProvider(void*,
 
 } // namespace
 
+bool BusNetGetSplineEndpoints(void*,
+                              std::uint64_t sceneId,
+                              std::uint64_t splineEntityUUID,
+                              std::uint64_t* outStartJunctionUUID,
+                              std::uint64_t* outEndJunctionUUID) {
+    if (outStartJunctionUUID) *outStartJunctionUUID = 0u;
+    if (outEndJunctionUUID) *outEndJunctionUUID = 0u;
+    if (sceneId == 0u || splineEntityUUID == 0u) return false;
+    const auto sIt = SceneSplines.find({sceneId, splineEntityUUID});
+    if (sIt == SceneSplines.end() || !sIt->second) return false;
+    std::uint64_t startJ = 0u;
+    std::uint64_t endJ = 0u;
+    for (const auto& [jKey, jPtr] : SceneJunctions) {
+        if (jKey.SceneId != sceneId || !jPtr) continue;
+        for (const auto& arm : jPtr->Arms) {
+            if (arm.SplineEntityUUID != splineEntityUUID) continue;
+            if (arm.AttachEnd == 0u && startJ == 0u) startJ = jKey.EntityId;
+            if (arm.AttachEnd != 0u && endJ == 0u) endJ = jKey.EntityId;
+        }
+    }
+    if (outStartJunctionUUID) *outStartJunctionUUID = startJ;
+    if (outEndJunctionUUID) *outEndJunctionUUID = endJ;
+    return true;
+}
+
+bool ReadSplineKnotPatrolMeta(const Data& spline, std::uint32_t knotIdx,
+                              Kite::SDK::Contracts::SplineWaypointMetaV1& outMeta) {
+    outMeta = {};
+    outMeta.StructSize = sizeof(outMeta);
+    outMeta.Version = Kite::SDK::Version;
+    if (knotIdx >= spline.ControlPoints.size()) return false;
+    const auto& attrs = spline.ControlPoints[knotIdx].CustomAttributes;
+    outMeta.Valid = 1u;
+    outMeta.DwellTimeSec = std::max(0.0f, attrs[KiteSpline::kSplineAttrDwellTimeSec]);
+    outMeta.SpeedHintMps = std::max(0.0f, attrs[KiteSpline::kSplineAttrSpeedHintMps]);
+    outMeta.OneWayFlag = (attrs[KiteSpline::kSplineAttrOneWayFlag] > 0.5f) ? 1u : 0u;
+    return true;
+}
+
+std::uint32_t BusNetGetJunctionArms(void*,
+                                    std::uint64_t sceneId,
+                                    std::uint64_t junctionEntityUUID,
+                                    Kite::SDK::Contracts::SplineNetworkArmV1* outArms,
+                                    std::uint32_t maxArms,
+                                    std::uint32_t* outTotalCount) {
+    if (outTotalCount) *outTotalCount = 0u;
+    if (sceneId == 0u || junctionEntityUUID == 0u) return 0u;
+    const auto it = SceneJunctions.find({sceneId, junctionEntityUUID});
+    if (it == SceneJunctions.end() || !it->second) return 0u;
+    const JunctionData& j = *it->second;
+    const auto resolved = ResolveJunctionArmsWorldToLocal(j);
+    const std::uint32_t total = static_cast<std::uint32_t>(j.Arms.size());
+    if (outTotalCount) *outTotalCount = total;
+    if (!outArms || maxArms == 0u) return 0u;
+
+    const std::uint32_t written = std::min(total, maxArms);
+    for (std::uint32_t i = 0u; i < written; ++i) {
+        const auto& src = j.Arms[i];
+        auto& dst = outArms[i];
+        dst = {};
+        dst.StructSize = sizeof(dst);
+        dst.Version = Kite::SDK::Version;
+        dst.SplineEntityUUID = src.SplineEntityUUID;
+        dst.AttachEnd = src.AttachEnd;
+        dst.Width = src.Width;
+        if (i < resolved.size()) {
+            dst.OutDirXZ[0] = resolved[i].OutDirXZ[0];
+            dst.OutDirXZ[1] = resolved[i].OutDirXZ[1];
+        }
+        const auto sIt = SceneSplines.find({sceneId, src.SplineEntityUUID});
+        if (sIt != SceneSplines.end() && sIt->second && !sIt->second->ControlPoints.empty()) {
+            const std::uint32_t knotIdx = (src.AttachEnd == 0u)
+                ? 0u
+                : static_cast<std::uint32_t>(sIt->second->ControlPoints.size() - 1u);
+            Kite::SDK::Contracts::SplineWaypointMetaV1 meta{};
+            Kite::SDK::Contracts::SplineWaypointMetaV1 startMeta{};
+            (void)ReadSplineKnotPatrolMeta(*sIt->second, knotIdx, meta);
+            (void)ReadSplineKnotPatrolMeta(*sIt->second, 0u, startMeta);
+            dst.OneWayFlag = (meta.OneWayFlag != 0u || startMeta.OneWayFlag != 0u) ? 1u : 0u;
+            dst.SpeedHintMps = meta.SpeedHintMps > 0.0f ? meta.SpeedHintMps : startMeta.SpeedHintMps;
+        }
+    }
+    return written;
+}
+
+bool BusNetGetNextPatrolSegment(void* user,
+                                std::uint64_t sceneId,
+                                std::uint64_t currentSplineUUID,
+                                std::uint8_t atEnd,
+                                Kite::SDK::Contracts::SplineNetworkBranchMode branchMode,
+                                std::uint32_t seedOrCounter,
+                                std::uint64_t* outNextSplineUUID,
+                                std::uint8_t* outNextAtEnd,
+                                std::uint64_t* outViaJunctionUUID) {
+    if (outNextSplineUUID) *outNextSplineUUID = 0u;
+    if (outNextAtEnd) *outNextAtEnd = 0u;
+    if (outViaJunctionUUID) *outViaJunctionUUID = 0u;
+    std::uint64_t startJ = 0u, endJ = 0u;
+    if (!BusNetGetSplineEndpoints(user, sceneId, currentSplineUUID, &startJ, &endJ)) return false;
+    const std::uint64_t junctionId = (atEnd != 0u) ? endJ : startJ;
+    if (junctionId == 0u) return false;
+
+    std::array<Kite::SDK::Contracts::SplineNetworkArmV1, 16> arms{};
+    std::uint32_t total = 0u;
+    const std::uint32_t n = BusNetGetJunctionArms(
+        user, sceneId, junctionId, arms.data(), static_cast<std::uint32_t>(arms.size()), &total);
+    if (n == 0u) return false;
+
+    float inDirXZ[2]{0.0f, 0.0f};
+    bool haveInDir = false;
+    for (std::uint32_t i = 0u; i < n; ++i) {
+        if (arms[i].SplineEntityUUID == currentSplineUUID &&
+            (arms[i].AttachEnd != 0u) == (atEnd != 0u)) {
+            inDirXZ[0] = -arms[i].OutDirXZ[0];
+            inDirXZ[1] = -arms[i].OutDirXZ[1];
+            haveInDir = true;
+            break;
+        }
+    }
+
+    std::vector<const Kite::SDK::Contracts::SplineNetworkArmV1*> candidates;
+    candidates.reserve(n);
+    for (std::uint32_t i = 0u; i < n; ++i) {
+        if (arms[i].SplineEntityUUID == 0u) continue;
+        if (arms[i].SplineEntityUUID == currentSplineUUID &&
+            (arms[i].AttachEnd != 0u) == (atEnd != 0u)) {
+            continue; // skip self arrival arm
+        }
+        // Respect one-way restriction: disallow entering a one-way spline from its end (AttachEnd == 1)
+        if (arms[i].OneWayFlag != 0u && arms[i].AttachEnd != 0u) {
+            continue;
+        }
+        candidates.push_back(&arms[i]);
+    }
+    if (candidates.empty()) return false;
+
+    const Kite::SDK::Contracts::SplineNetworkArmV1* chosen = candidates[0];
+    if (branchMode == Kite::SDK::Contracts::SplineNetworkBranchMode::RoundRobin) {
+        chosen = candidates[seedOrCounter % candidates.size()];
+    } else if (branchMode == Kite::SDK::Contracts::SplineNetworkBranchMode::Random) {
+        std::uint32_t h = seedOrCounter * 747796405u + 2891336453u;
+        h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+        h = (h >> 22u) ^ h;
+        chosen = candidates[h % candidates.size()];
+    } else if (branchMode == Kite::SDK::Contracts::SplineNetworkBranchMode::ClosestHeading && haveInDir) {
+        float bestDot = -2.0f;
+        for (const auto* cand : candidates) {
+            const float d = inDirXZ[0] * cand->OutDirXZ[0] + inDirXZ[1] * cand->OutDirXZ[1];
+            if (d > bestDot) {
+                bestDot = d;
+                chosen = cand;
+            }
+        }
+    }
+
+    if (outNextSplineUUID) *outNextSplineUUID = chosen->SplineEntityUUID;
+    if (outNextAtEnd) *outNextAtEnd = chosen->AttachEnd;
+    if (outViaJunctionUUID) *outViaJunctionUUID = junctionId;
+    return true;
+}
+
+bool BusNetGetKnotPatrolMeta(void*,
+                             std::uint64_t sceneId,
+                             std::uint64_t splineEntityUUID,
+                             std::uint32_t knotIndex,
+                             Kite::SDK::Contracts::SplineWaypointMetaV1* outMeta) {
+    if (!outMeta) return false;
+    *outMeta = {};
+    outMeta->StructSize = sizeof(*outMeta);
+    outMeta->Version = Kite::SDK::Version;
+    const auto sIt = SceneSplines.find({sceneId, splineEntityUUID});
+    if (sIt == SceneSplines.end() || !sIt->second) return false;
+    return ReadSplineKnotPatrolMeta(*sIt->second, knotIndex, *outMeta);
+}
+
+Kite::SDK::Contracts::SplineNetworkInterfaceV1 g_NetworkBusVTable{
+    sizeof(Kite::SDK::Contracts::SplineNetworkInterfaceV1),
+    Kite::SDK::Version,
+    nullptr,
+    &BusNetGetSplineEndpoints,
+    &BusNetGetJunctionArms,
+    &BusNetGetNextPatrolSegment,
+    &BusNetGetKnotPatrolMeta
+};
+
 void RegisterBusAndQueryProviders() {
     if (BusService && BusService->RegisterPluginInterface) {
         BusService->RegisterPluginInterface(
@@ -628,6 +813,10 @@ void RegisterBusAndQueryProviders() {
             BusService->User, Owner,
             Kite::SDK::Contracts::kSplineJunctionInterfaceV1,
             &g_JunctionBusVTable, sizeof(g_JunctionBusVTable));
+        BusService->RegisterPluginInterface(
+            BusService->User, Owner,
+            Kite::SDK::Contracts::kSplineNetworkInterfaceV1,
+            &g_NetworkBusVTable, sizeof(g_NetworkBusVTable));
     }
     if (WorldQueryService && WorldQueryService->RegisterSplineCurveProvider) {
         WorldQueryService->RegisterSplineCurveProvider(
@@ -680,6 +869,7 @@ void UnregisterBusAndQueryProviders() {
     if (BusService && BusService->UnregisterPluginInterface && Owner != 0u) {
         BusService->UnregisterPluginInterface(BusService->User, Owner, Kite::SDK::Contracts::kSplineCurveInterfaceV1);
         BusService->UnregisterPluginInterface(BusService->User, Owner, Kite::SDK::Contracts::kSplineJunctionInterfaceV1);
+        BusService->UnregisterPluginInterface(BusService->User, Owner, Kite::SDK::Contracts::kSplineNetworkInterfaceV1);
     }
 }
 

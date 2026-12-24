@@ -24,6 +24,7 @@ inline constexpr const char* kTerrainWorldGridInterfaceV1 = "kite.terrain.worldg
 inline constexpr const char* kTerrainFlowmapInterfaceV1 = "kite.terrain.flowmap/v1";
 inline constexpr const char* kSplineCurveInterfaceV1 = "kite.spline.curve/v1";
 inline constexpr const char* kSplineJunctionInterfaceV1 = "kite.spline.junction/v1";
+inline constexpr const char* kSplineNetworkInterfaceV1 = "kite.spline.network/v1";
 inline constexpr const char* kWaterSurfaceInterfaceV1 = "kite.water.surface/v1";
 inline constexpr const char* kTerrainBasinCarveInterfaceV1 = "kite.terrain.basin_carve/v1";
 inline constexpr const char* kTerrainModifiedEventTopic = "world.terrain.modified";
@@ -297,5 +298,58 @@ struct TerrainBasinCarveInterfaceV1 {
 };
 static_assert(std::is_standard_layout_v<TerrainBasinCarveInterfaceV1> &&
               std::is_trivially_copyable_v<TerrainBasinCarveInterfaceV1>);
+
+// Spline Network & Patrol Graph Contract (M60-A1.2)
+enum class SplineNetworkBranchMode : std::uint32_t {
+    RoundRobin = 0,
+    Random = 1,
+    ClosestHeading = 2
+};
+
+struct SplineNetworkArmV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    std::uint64_t SplineEntityUUID;
+    std::uint8_t AttachEnd;  // 0 = spline start, 1 = spline end
+    std::uint8_t OneWayFlag; // 0 = bidirectional, 1 = outbound/entry restricted per knot 0/end
+    std::uint8_t Reserved[6];
+    float OutDirXZ[2];
+    float Width;
+    float SpeedHintMps;
+};
+static_assert(std::is_standard_layout_v<SplineNetworkArmV1> &&
+              std::is_trivially_copyable_v<SplineNetworkArmV1>);
+
+struct SplineWaypointMetaV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    std::uint8_t Valid;
+    std::uint8_t OneWayFlag;
+    std::uint8_t Reserved[2];
+    float DwellTimeSec;
+    float SpeedHintMps;
+};
+static_assert(std::is_standard_layout_v<SplineWaypointMetaV1> &&
+              std::is_trivially_copyable_v<SplineWaypointMetaV1>);
+
+struct SplineNetworkInterfaceV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    void* User;
+    bool (*GetSplineEndpoints)(void* user, std::uint64_t sceneId, std::uint64_t splineEntityUUID,
+                               std::uint64_t* outStartJunctionUUID, std::uint64_t* outEndJunctionUUID);
+    std::uint32_t (*GetJunctionArms)(void* user, std::uint64_t sceneId, std::uint64_t junctionEntityUUID,
+                                     SplineNetworkArmV1* outArms, std::uint32_t maxArms,
+                                     std::uint32_t* outTotalCount);
+    bool (*GetNextPatrolSegment)(void* user, std::uint64_t sceneId, std::uint64_t currentSplineUUID,
+                                 std::uint8_t atEnd, SplineNetworkBranchMode branchMode,
+                                 std::uint32_t seedOrCounter,
+                                 std::uint64_t* outNextSplineUUID, std::uint8_t* outNextAtEnd,
+                                 std::uint64_t* outViaJunctionUUID);
+    bool (*GetKnotPatrolMeta)(void* user, std::uint64_t sceneId, std::uint64_t splineEntityUUID,
+                              std::uint32_t knotIndex, SplineWaypointMetaV1* outMeta);
+};
+static_assert(std::is_standard_layout_v<SplineNetworkInterfaceV1> &&
+              std::is_trivially_copyable_v<SplineNetworkInterfaceV1>);
 
 } // namespace Kite::SDK::Contracts

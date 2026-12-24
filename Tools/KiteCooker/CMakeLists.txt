@@ -16,6 +16,7 @@ add_executable(KiteCooker
     src/Main.cpp
     src/AnimClipCli.cpp
     src/MeshCli.cpp
+    src/SplineCli.cpp
 )
 
 target_link_libraries(KiteCooker PRIVATE

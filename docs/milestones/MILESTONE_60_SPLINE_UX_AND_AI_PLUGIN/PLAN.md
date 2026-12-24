@@ -1,6 +1,6 @@
 # Milestone 60 — Spline 2.5 Viewport Authoring UX & SDK-Native `Plugins/AI` Plan
 
-- **Status:** Proposed (`0/16` checkpoints — `Phase 89.0`–`89.3`, `4` Release Waves / `8` Batches `M60-A0`..`M60-D1` / `16` Atomic Checkpoints `M60-A0.1`..`M60-D1.2`).
+- **Status:** In Progress (`4/16` checkpoints — Wave 1 complete; `Phase 89.0`–`89.3`, `4` Release Waves / `8` Batches `M60-A0`..`M60-D1` / `16` Atomic Checkpoints `M60-A0.1`..`M60-D1.2`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, upgrading `Plugins/Spline` viewport authoring UX and patrol/network contracts (Wave 1), building SDK-native `Plugins/AI` with text-first `BehaviorTree` assets and NavMesh/Spline patrol execution (Wave 2), adding Perception and Tactical EQS-lite (Wave 3), and shipping Editor debug tooling, `AICooker`, `AssetLinter` `I001`–`I004`, `LyraAniGym` AI Bot Showcase, and full verification (Wave 4).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
@@ -12,7 +12,7 @@
 - [x] **M60-A0.1 (`C60-01`)** — Add `StructSize`-tiered `GetEntityDisplayName` to `SDK::EditorPanelService` ([`EditorPanel.hpp`](../../../Engine/PluginSDK/include/Kite/SDK/EditorPanel.hpp) + host implementation), update `DrawTargetSplinePicker` in [`SplineEditorInspectors.cpp`](../../../Plugins/Spline/Editor/src/SplineEditorInspectors.cpp) to show readable entity names, decompose [`SplineEditorViewportTool.cpp`](../../../Plugins/Spline/Editor/src/SplineEditorViewportTool.cpp) into `SplineEditorViewportTool.cpp` / `SplineEditorSnapAndHandles.cpp` / `SplineEditorJunctionTool.cpp` (`<= 1,000`L/TU), and add live hover highlights, screen-space pick rings, and surface snap preview ray.
 - [x] **M60-A0.2 (`C60-02`)** — Implement **magnetic endpoint-to-endpoint and endpoint-to-junction drag snapping** with Amber/Cyan visual snap rings, dashed tangent alignment guide, and Undo-wrapped auto-binding to existing `kite.spline/Junction` entities (or 1-click/auto `Junction` creation on endpoint merge).
 - [x] **M60-A1.1 (`C60-03`)** — Add direct in-viewport **Width handles**, **Bank/Roll arc handle**, interactive **`kite.spline/Junction` viewport tool** (radius ring, arm length/angle, curb fillet handles), optional **Proportional Soft-Selection Falloff** (`Smoothstep`/`Gaussian`), and **fast drag-preview LOD** (`StepMultiplier = 2.0`) deferring Jolt/Terrain/NavMesh commits until mouse release with single coalesced Undo entries.
-- [ ] **M60-A1.2 (`C60-04`)** — Add `kSplineNetworkInterfaceV1 = "kite.spline.network/v1"` to [`WorldPluginContracts.hpp`](../../../Engine/PluginSDK/include/Kite/Contracts/WorldPluginContracts.hpp) (multi-spline junction adjacency, branch routing, and per-knot patrol metadata mapped to `spline-native-v3` `CustomAttributes`), implement `KiteCooker spline-inspect`, and add `KiteM60SplineUxAndNetworkTests` (`-L cpu`).
+- [x] **M60-A1.2 (`C60-04`)** — Add `kSplineNetworkInterfaceV1 = "kite.spline.network/v1"` to [`WorldPluginContracts.hpp`](../../../Engine/PluginSDK/include/Kite/Contracts/WorldPluginContracts.hpp) (multi-spline junction adjacency, branch routing, and per-knot patrol metadata mapped to `spline-native-v3` `CustomAttributes`), implement `KiteCooker spline-inspect`, and add `KiteM60SplineUxAndNetworkTests` (`-L cpu`).
 
 ## Wave 2 — `Plugins/AI` SDK-Native Foundation, Behavior Tree VM & Patrol (`M60-B0.1`..`M60-B1.2`)
 
@@ -41,7 +41,7 @@
 
 | Gate | Command / Evidence | Status |
 | :--- | :--- | :---: |
-| Spline 2.5 UX & Network CPU Tests | `KiteM60SplineUxAndNetworkTests` (Debug & Release, `-L cpu`) | PENDING |
+| Spline 2.5 UX & Network CPU Tests | `KiteM60SplineUxAndNetworkTests` + `SplinePluginTests` + `M42Spline*` (Debug & Release, `-L cpu`, `4/4` PASS) | PASS |
 | Behavior Tree & Patrol CPU Tests | `KiteM60BehaviorTreeAndPatrolTests` (Debug & Release, `-L cpu`) | PENDING |
 | Perception, EQS & Budget CPU Tests | `KiteM60PerceptionAndEqsTests` (`100 <= 1.5 ms`, `500 <= 2.5 ms` Release CPU) | PENDING |
 | Cooker, Linter (`I001`–`I004`) & Export | `KiteCooker spline-inspect`, `KiteCooker ai-inspect`, `verify_runtime_export.py` | PENDING |

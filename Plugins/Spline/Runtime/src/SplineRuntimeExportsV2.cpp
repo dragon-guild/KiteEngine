@@ -119,3 +119,27 @@ KITE_PLUGIN_EXPORT bool kite_junction_apply_snapshot(void* value,
         return false;
     }
 }
+
+KITE_PLUGIN_EXPORT float kite_spline_get_point_custom_attr(const void* value,
+                                                           std::uint32_t knotIdx,
+                                                           std::uint32_t attrIdx) noexcept {
+    const auto* data = static_cast<const KiteSpline::Runtime::Data*>(value);
+    if (!data || knotIdx >= data->ControlPoints.size() ||
+        attrIdx >= KiteSpline::kSplineMaxCustomAttributes) {
+        return 0.0f;
+    }
+    return data->ControlPoints[knotIdx].CustomAttributes[attrIdx];
+}
+
+KITE_PLUGIN_EXPORT bool kite_spline_set_point_custom_attr(void* value,
+                                                          std::uint32_t knotIdx,
+                                                          std::uint32_t attrIdx,
+                                                          float val) noexcept {
+    auto* data = static_cast<KiteSpline::Runtime::Data*>(value);
+    if (!data || knotIdx >= data->ControlPoints.size() ||
+        attrIdx >= KiteSpline::kSplineMaxCustomAttributes || !std::isfinite(val)) {
+        return false;
+    }
+    data->ControlPoints[knotIdx].CustomAttributes[attrIdx] = val;
+    return true;
+}

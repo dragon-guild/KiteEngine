@@ -14,6 +14,7 @@
 
 #include "AnimClipCli.hpp"
 #include "MeshCli.hpp"
+#include "SplineCli.hpp"
 #include <Kite/AnimationImporter.hpp>
 #include <Kite/AssetImporter.hpp>
 #include <Kite/AssetLinter.hpp>
@@ -84,7 +85,8 @@ namespace {
             << "  KiteCooker mesh-inspect <mesh.kiteasset> [--project <p>] [--format text|json]\n"
             << "  KiteCooker mesh-unpack <mesh.kiteasset> (--out <file> | --in-place) [--project <p>]\n"
             << "  KiteCooker mesh-pack (<mesh.kiteasset> [--out <target>] | --dir <dir> [--recursive] [--force]) [--project <p>]\n"
-            << "  KiteCooker skel-inspect <skeletal_mesh.kiteasset> [--project <p>] [--bones] [--format text|json]\n\n"
+            << "  KiteCooker skel-inspect <skeletal_mesh.kiteasset> [--project <p>] [--bones] [--format text|json]\n"
+            << "  KiteCooker spline-inspect <scene.kitescene> [--format text|json]\n\n"
             << "Pack Options:\n"
             << "  --project <path>            Required path to .kiteproj file\n"
             << "  --output <dir>              Output directory (default: <projectDir>/Export)\n"
@@ -1528,6 +1530,9 @@ int main(int argc, char** argv) {
         }
         if (cmd == "skel-inspect") {
             return KiteCookerCli::HandleSkelInspect(subArgs);
+        }
+        if (cmd == "spline-inspect") {
+            return KiteCookerCli::HandleSplineInspect(subArgs);
         }
 
         std::cerr << "KiteCooker error: Unknown command '" << cmd << "'\n";

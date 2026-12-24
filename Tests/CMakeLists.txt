@@ -1378,6 +1378,55 @@ if(KITE_BUILD_EDITOR)
     )
     set_tests_properties(M42SplineEditorAuthoringTests PROPERTIES LABELS "plugins;spline;cpu;m42" TIMEOUT 90)
 
+    add_executable(KiteM60SplineUxAndNetworkTests
+        src/Test_M60SplineUxAndNetwork.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineJunction.cpp
+    )
+    add_dependencies(KiteM60SplineUxAndNetworkTests
+        KiteTestSplineRuntimeDll
+        KiteTestSplineEditorDll
+        KiteRuntimeHost
+        KiteEditorHost
+        KiteCooker
+    )
+    target_include_directories(KiteM60SplineUxAndNetworkTests PRIVATE
+        ${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include
+        ${CMAKE_SOURCE_DIR}/Engine/PluginServices/include
+        ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/include
+    )
+    target_link_libraries(KiteM60SplineUxAndNetworkTests PRIVATE
+        Kite::Engine
+        Kite::PluginServices
+        Kite::RuntimeHost
+        Kite::EditorHost
+    )
+    target_compile_definitions(KiteM60SplineUxAndNetworkTests PRIVATE
+        KITE_TEST_SPLINE_RUNTIME_DLL_PATH="$<TARGET_FILE:KiteTestSplineRuntimeDll>"
+        KITE_TEST_SPLINE_EDITOR_DLL_PATH="$<TARGET_FILE:KiteTestSplineEditorDll>"
+        KITE_TEST_COOKER_EXE_PATH="$<TARGET_FILE:KiteCooker>"
+    )
+    if(KITE_BUILD_SHARED_ENGINE)
+        kite_stage_runtime_dlls(KiteM60SplineUxAndNetworkTests)
+    endif()
+    add_custom_command(TARGET KiteM60SplineUxAndNetworkTests POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:KiteRuntimeHost>"
+            "$<TARGET_FILE_DIR:KiteM60SplineUxAndNetworkTests>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:KiteEditorHost>"
+            "$<TARGET_FILE_DIR:KiteM60SplineUxAndNetworkTests>"
+        VERBATIM
+    )
+    if(MSVC)
+        target_compile_options(KiteM60SplineUxAndNetworkTests PRIVATE /FS)
+    endif()
+
+    add_test(
+        NAME KiteM60SplineUxAndNetworkTests
+        COMMAND KiteM60SplineUxAndNetworkTests
+    )
+    set_tests_properties(KiteM60SplineUxAndNetworkTests PROPERTIES LABELS "plugins;spline;m60;cpu" TIMEOUT 90)
+
     add_executable(KiteM42SplineOpenWorldTests
         src/Test_M42SplineOpenWorld.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineCurve.cpp

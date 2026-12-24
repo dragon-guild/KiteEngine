@@ -249,6 +249,28 @@ void DrawSplineInspector(void*, Kite::SDK::EntityRef entity, void* value) {
         }
     }
 
+    if (SectionOpen("Patrol / Waypoint Metadata", false)) {
+        const std::uint32_t count = kite_spline_get_point_count(value);
+        if (count > 0u) {
+            if (ToolState.SelectedPoint >= count) ToolState.SelectedPoint = count - 1u;
+            float dwellSec = kite_spline_get_point_custom_attr(value, ToolState.SelectedPoint, 0u);
+            float speedHint = kite_spline_get_point_custom_attr(value, ToolState.SelectedPoint, 1u);
+            std::uint8_t oneWay = (kite_spline_get_point_custom_attr(value, ToolState.SelectedPoint, 2u) > 0.5f) ? 1u : 0u;
+            if (EditorSvc->DragFloat(EditorSvc->User, "Dwell Time (s)", &dwellSec, 0.1f)) {
+                dwellSec = std::max(0.0f, dwellSec);
+                modified |= kite_spline_set_point_custom_attr(value, ToolState.SelectedPoint, 0u, dwellSec);
+            }
+            if (EditorSvc->DragFloat(EditorSvc->User, "Speed Hint (m/s)", &speedHint, 0.1f)) {
+                speedHint = std::max(0.0f, speedHint);
+                modified |= kite_spline_set_point_custom_attr(value, ToolState.SelectedPoint, 1u, speedHint);
+            }
+            if (ViewportToolsSvc && ViewportToolsSvc->Checkbox &&
+                ViewportToolsSvc->Checkbox(ViewportToolsSvc->User, EditorOwner, "One-Way Patrol", &oneWay)) {
+                modified |= kite_spline_set_point_custom_attr(value, ToolState.SelectedPoint, 2u, oneWay ? 1.0f : 0.0f);
+            }
+        }
+    }
+
     if (PanelSvc && PanelSvc->Separator && EditorOwner != 0u) {
         PanelSvc->Separator(PanelSvc->User, EditorOwner);
     }

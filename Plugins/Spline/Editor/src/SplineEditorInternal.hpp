@@ -39,6 +39,8 @@ MODULE_IMPORT bool kite_spline_set_point_tangent_mode(void*, std::uint32_t, std:
 MODULE_IMPORT bool kite_spline_set_point_tangent_handle(void*, std::uint32_t, bool, const float*) noexcept;
 MODULE_IMPORT float kite_spline_get_point_height_scale(const void*, std::uint32_t) noexcept;
 MODULE_IMPORT bool kite_spline_set_point_height_scale(void*, std::uint32_t, float) noexcept;
+MODULE_IMPORT float kite_spline_get_point_custom_attr(const void*, std::uint32_t, std::uint32_t) noexcept;
+MODULE_IMPORT bool kite_spline_set_point_custom_attr(void*, std::uint32_t, std::uint32_t, float) noexcept;
 MODULE_IMPORT bool kite_spline_split_at_distance(void*, float, std::uint32_t*) noexcept;
 MODULE_IMPORT void kite_spline_reverse(void*) noexcept;
 MODULE_IMPORT bool kite_spline_resample(void*, float) noexcept;
