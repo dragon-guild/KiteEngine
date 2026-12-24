@@ -6029,3 +6029,26 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM62WeatherCouplingTests PROPERTIES LABELS "plugins;weather;m62;cpu" TIMEOUT 120)
+
+add_library(KiteTestWeatherEditorDll SHARED
+    ${CMAKE_SOURCE_DIR}/Plugins/Weather/Editor/src/WeatherPluginEditor.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Weather/Editor/src/WeatherStudioPanel.cpp
+    ${CMAKE_SOURCE_DIR}/Plugins/Weather/Editor/src/WeatherDebugOverlay.cpp
+)
+target_include_directories(KiteTestWeatherEditorDll PRIVATE
+    "${CMAKE_SOURCE_DIR}/Plugins/Weather/Runtime/include"
+)
+target_link_libraries(KiteTestWeatherEditorDll PRIVATE
+    Kite::EditorHost
+    KiteTestWeatherRuntimeDll
+)
+target_compile_definitions(KiteTestWeatherEditorDll PRIVATE
+    KITE_PLUGIN_ID="kite.weather"
+    KITE_PLUGIN_MODULE_NAME="WeatherEditor"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+)
+if(MSVC)
+    target_compile_options(KiteTestWeatherEditorDll PRIVATE /FS)
+endif()
