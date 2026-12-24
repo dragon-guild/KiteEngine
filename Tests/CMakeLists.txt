@@ -1473,6 +1473,50 @@ if(KITE_BUILD_EDITOR)
         target_compile_options(KiteTestAIEditorDll PRIVATE /FS)
     endif()
 
+    add_executable(KiteM60BehaviorTreeAndPatrolTests
+        src/Test_M60BehaviorTreeAndPatrol.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/BehaviorTreeAsset.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/BehaviorTreeVM.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineJunction.cpp
+    )
+    add_dependencies(KiteM60BehaviorTreeAndPatrolTests
+        KiteTestSplineRuntimeDll
+        KiteTestAIRuntimeDll
+        KiteRuntimeHost
+    )
+    target_include_directories(KiteM60BehaviorTreeAndPatrolTests PRIVATE
+        ${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include
+        ${CMAKE_SOURCE_DIR}/Engine/PluginServices/include
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/include
+        ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/include
+    )
+    target_link_libraries(KiteM60BehaviorTreeAndPatrolTests PRIVATE
+        Kite::Engine
+        Kite::PluginServices
+        Kite::RuntimeHost
+    )
+    target_compile_definitions(KiteM60BehaviorTreeAndPatrolTests PRIVATE
+        KITE_TEST_SPLINE_RUNTIME_DLL_PATH="$<TARGET_FILE:KiteTestSplineRuntimeDll>"
+        KITE_TEST_AI_RUNTIME_DLL_PATH="$<TARGET_FILE:KiteTestAIRuntimeDll>"
+    )
+    if(KITE_BUILD_SHARED_ENGINE)
+        kite_stage_runtime_dlls(KiteM60BehaviorTreeAndPatrolTests)
+    endif()
+    add_custom_command(TARGET KiteM60BehaviorTreeAndPatrolTests POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:KiteRuntimeHost>"
+            "$<TARGET_FILE_DIR:KiteM60BehaviorTreeAndPatrolTests>"
+        VERBATIM
+    )
+    if(MSVC)
+        target_compile_options(KiteM60BehaviorTreeAndPatrolTests PRIVATE /FS)
+    endif()
+    add_test(
+        NAME KiteM60BehaviorTreeAndPatrolTests
+        COMMAND KiteM60BehaviorTreeAndPatrolTests
+    )
+    set_tests_properties(KiteM60BehaviorTreeAndPatrolTests PROPERTIES LABELS "plugins;ai;m60;cpu" TIMEOUT 90)
+
     add_executable(KiteM42SplineOpenWorldTests
         src/Test_M42SplineOpenWorld.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineCurve.cpp

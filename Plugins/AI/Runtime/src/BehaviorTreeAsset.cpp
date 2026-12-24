@@ -230,6 +230,7 @@ struct Parser {
             } else if (k == "SplineSource" && v == "AgentPatrolSpline") {
                 node.Flags |= 1u;
             }
+            if (Peek().Type == Token::Comma) Next();
         }
         return Expect(Token::RBrace, "}");
     }
@@ -273,7 +274,13 @@ struct Parser {
         std::vector<std::uint32_t> pendingDecorators;
         while (Peek().Type != Token::RBrace && Peek().Type != Token::End) {
             const std::string look = Peek().Text;
-            if (look == "Service") {
+            if (look == "Policy") {
+                Next();
+                if (!Expect(Token::Colon, ":")) return kInvalidNodeIndex;
+                const std::string v = Unquote(ReadValueString());
+                Tree.Nodes[nodeIdx].OpOrPolicy = (v == "RequireOne") ? 1u : 0u;
+                if (Peek().Type == Token::Comma) Next();
+            } else if (look == "Service") {
                 const std::uint32_t svcIdx = ParseNode(true);
                 if (svcIdx == kInvalidNodeIndex) return kInvalidNodeIndex;
                 TempServices[nodeIdx].push_back(svcIdx);

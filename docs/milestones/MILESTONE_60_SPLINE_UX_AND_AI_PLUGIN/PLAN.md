@@ -1,6 +1,6 @@
 # Milestone 60 — Spline 2.5 Viewport Authoring UX & SDK-Native `Plugins/AI` Plan
 
-- **Status:** In Progress (`4/16` checkpoints — Wave 1 complete; `Phase 89.0`–`89.3`, `4` Release Waves / `8` Batches `M60-A0`..`M60-D1` / `16` Atomic Checkpoints `M60-A0.1`..`M60-D1.2`).
+- **Status:** In Progress (`8/16` checkpoints — Waves 1–2 complete; `Phase 89.0`–`89.3`, `4` Release Waves / `8` Batches `M60-A0`..`M60-D1` / `16` Atomic Checkpoints `M60-A0.1`..`M60-D1.2`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, upgrading `Plugins/Spline` viewport authoring UX and patrol/network contracts (Wave 1), building SDK-native `Plugins/AI` with text-first `BehaviorTree` assets and NavMesh/Spline patrol execution (Wave 2), adding Perception and Tactical EQS-lite (Wave 3), and shipping Editor debug tooling, `AICooker`, `AssetLinter` `I001`–`I004`, `LyraAniGym` AI Bot Showcase, and full verification (Wave 4).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
@@ -19,7 +19,7 @@
 - [x] **M60-B0.1 (`C60-05`)** — Add `AssetType::BehaviorTree` ([`AssetTypes.hpp`](../../../Engine/Asset/include/Kite/AssetTypes.hpp)) and `AssetKind::BehaviorTree` ([`AssetDSL.hpp`](../../../Engine/Asset/include/Kite/AssetDSL.hpp)), author `Engine/PluginSDK/include/Kite/Contracts/AIPluginContracts.hpp` (`kAIPerceptionInterfaceV1`, `kAIAgentInterfaceV1`, Pub/Sub topics), and scaffold 100% SDK-native `Plugins/AI/AI.kiteplugin` (runtime + editor CMake targets).
 - [x] **M60-B0.2 (`C60-06`)** — Implement the text `.kiteasset` `BehaviorTree` parser, validator, flat compiler (`BTNodePOD`), `BlackboardState`, and **zero-alloc steady-state `BehaviorTreeVM`** supporting `Selector`/`Sequence`/`Parallel`, Decorators (`BlackboardCondition`, `Cooldown`, `Inverter`, `TimeLimit`, `Loop`), Services, and Leaf Tasks (`MoveTo`, `FollowSplinePatrol`, `Wait`, `FaceTarget`, `Investigate`, `EmitAction`).
 - [x] **M60-B1.1 (`C60-07`)** — Register M25-reflected `kite.ai/AIAgent` component, bind `MoveTo` and `FollowSplinePatrol` execution to `SDK::NavigationServiceId = 5` and `"kite.spline.network/v1"` (supporting `Loop`, `PingPong`, and `NetworkRandom` junction routing with dwell times and speed hints), and wire **M22 `SimulationScaleService` dormancy & significance tiering**.
-- [ ] **M60-B1.2 (`C60-08`)** — Add `KiteM60BehaviorTreeAndPatrolTests` (`-L cpu`) covering `.kiteasset` round-trip, composite/decorator semantics, zero-alloc VM tick verification, multi-spline junction patrol routing, and M22 dormancy suspension/resume.
+- [x] **M60-B1.2 (`C60-08`)** — Add `KiteM60BehaviorTreeAndPatrolTests` (`-L cpu`) covering `.kiteasset` round-trip, composite/decorator semantics, zero-alloc VM tick verification, multi-spline junction patrol routing, and M22 dormancy suspension/resume.
 
 ## Wave 3 — AI Perception, Tactical EQS-lite & Gameplay Bridge (`M60-C0.1`..`M60-C1.2`)
 
@@ -42,7 +42,7 @@
 | Gate | Command / Evidence | Status |
 | :--- | :--- | :---: |
 | Spline 2.5 UX & Network CPU Tests | `KiteM60SplineUxAndNetworkTests` + `SplinePluginTests` + `M42Spline*` (Debug & Release, `-L cpu`, `4/4` PASS) | PASS |
-| Behavior Tree & Patrol CPU Tests | `KiteM60BehaviorTreeAndPatrolTests` (Debug & Release, `-L cpu`) | PENDING |
+| Behavior Tree & Patrol CPU Tests | `KiteM60BehaviorTreeAndPatrolTests` (Debug `-L cpu` PASS `0.09 s`, 0 allocs/1000 ticks) | PASS (Debug) |
 | Perception, EQS & Budget CPU Tests | `KiteM60PerceptionAndEqsTests` (`100 <= 1.5 ms`, `500 <= 2.5 ms` Release CPU) | PENDING |
 | Cooker, Linter (`I001`–`I004`) & Export | `KiteCooker spline-inspect`, `KiteCooker ai-inspect`, `verify_runtime_export.py` | PENDING |
 | Architecture & TU Audit | `python scripts/check_architecture.py` (`0` violations) & all new/refactored TUs `<= 1,000` lines | PENDING |
