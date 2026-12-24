@@ -223,6 +223,9 @@ namespace {
         }
         if (s.NodeType == AnimationNodeType::MotionMatching) {
             const uint32_t layerCount = m_MotionMatchBlendStack.GetActiveLayerCount();
+            const MirrorDataTable* activeMirror = m_ActivePoseDatabaseOverride
+                ? m_ActivePoseDatabaseOverride->GetRuntimeMirrorTable().get()
+                : s.PoseDbMirrorTable.get();
             if (layerCount >= 2u) {
                 const uint32_t evalCount = std::min<uint32_t>(layerCount, static_cast<uint32_t>(BlendSpace2D::MaxActiveSamples));
                 std::array<const AnimationPose*, BlendSpace2D::MaxActiveSamples> posePtrs{};
@@ -238,10 +241,10 @@ namespace {
                     AnimationPose* layerPosePtr = outPose ? &scratch.BlendPoses[i] : nullptr;
                     SampleClipAndCurves(layer.ProgramClipIndex, static_cast<float>(layer.Time), layer.Loop,
                                         chCur, cuCur, layerPosePtr, curveBuf, lodPlan);
-                    if (outPose && layer.Mirrored && s.PoseDbMirrorTable &&
+                    if (outPose && layer.Mirrored && activeMirror &&
                         scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
                         scratch.BlendPoses[i].BindSkeleton(rig);
-                        s.PoseDbMirrorTable->MirrorPose(scratch.BlendPoses[i], scratch.BlendStackMirrorPose);
+                        activeMirror->MirrorPose(scratch.BlendPoses[i], scratch.BlendStackMirrorPose);
                         scratch.BlendPoses[i].Transforms = scratch.BlendStackMirrorPose.Transforms;
                         scratch.BlendPoses[i].BindSkeleton(rig);
                     }
@@ -326,10 +329,10 @@ namespace {
                 ChannelKeyCursor* chCur = (cursors && !cursors->ChannelCursors[0].empty()) ? cursors->ChannelCursors[0].data() : nullptr;
                 CurveKeyCursor* cuCur = (cursors && !cursors->CurveCursors[0].empty()) ? cursors->CurveCursors[0].data() : nullptr;
                 SampleClipAndCurves(clipIdx, static_cast<float>(sampleT), sampleLoop, chCur, cuCur, outPose, outCurves, lodPlan);
-                if (outPose && sampleMirrored && s.PoseDbMirrorTable &&
+                if (outPose && sampleMirrored && activeMirror &&
                     scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
                     outPose->BindSkeleton(rig);
-                    s.PoseDbMirrorTable->MirrorPose(*outPose, scratch.BlendStackMirrorPose);
+                    activeMirror->MirrorPose(*outPose, scratch.BlendStackMirrorPose);
                     outPose->Transforms = scratch.BlendStackMirrorPose.Transforms;
                     outPose->BindSkeleton(rig);
                 }

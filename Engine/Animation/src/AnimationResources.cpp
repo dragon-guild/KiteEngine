@@ -1013,6 +1013,9 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
     if (!builtOk || !builtDb) {
         return nullptr;
     }
+    if (mirrorTable) {
+        builtDb->SetRuntimeMirrorTable(mirrorTable);
+    }
     std::shared_ptr<const PoseSearchDatabase> immutableDb = builtDb;
     AnimationResourceCache::Get().StorePoseDatabase(resolved, revision, signature, immutableDb);
     return immutableDb;

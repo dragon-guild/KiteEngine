@@ -348,9 +348,11 @@ namespace {
           m_FeatureMeans(other.m_FeatureMeans),
           m_FeatureInvStdWeight(other.m_FeatureInvStdWeight),
           m_DimIsTrajectory(other.m_DimIsTrajectory),
+          m_DimCostBucket(other.m_DimCostBucket),
           m_Entries(other.m_Entries),
           m_NormalizedFeatures(other.m_NormalizedFeatures),
           m_KDNodes(other.m_KDNodes),
+          m_RuntimeMirrorTable(other.m_RuntimeMirrorTable),
           m_TrackedTelemetryBytes(0) {
         UpdateTelemetryAccounting();
     }
@@ -374,9 +376,11 @@ namespace {
         m_FeatureMeans = other.m_FeatureMeans;
         m_FeatureInvStdWeight = other.m_FeatureInvStdWeight;
         m_DimIsTrajectory = other.m_DimIsTrajectory;
+        m_DimCostBucket = other.m_DimCostBucket;
         m_Entries = other.m_Entries;
         m_NormalizedFeatures = other.m_NormalizedFeatures;
         m_KDNodes = other.m_KDNodes;
+        m_RuntimeMirrorTable = other.m_RuntimeMirrorTable;
         UpdateTelemetryAccounting();
         return *this;
     }
@@ -398,9 +402,11 @@ namespace {
           m_FeatureMeans(other.m_FeatureMeans),
           m_FeatureInvStdWeight(other.m_FeatureInvStdWeight),
           m_DimIsTrajectory(other.m_DimIsTrajectory),
+          m_DimCostBucket(other.m_DimCostBucket),
           m_Entries(std::move(other.m_Entries)),
           m_NormalizedFeatures(std::move(other.m_NormalizedFeatures)),
           m_KDNodes(std::move(other.m_KDNodes)),
+          m_RuntimeMirrorTable(std::move(other.m_RuntimeMirrorTable)),
           m_TrackedTelemetryBytes(other.m_TrackedTelemetryBytes) {
         other.m_TrackedTelemetryBytes = 0;
     }
@@ -424,9 +430,11 @@ namespace {
         m_FeatureMeans = other.m_FeatureMeans;
         m_FeatureInvStdWeight = other.m_FeatureInvStdWeight;
         m_DimIsTrajectory = other.m_DimIsTrajectory;
+        m_DimCostBucket = other.m_DimCostBucket;
         m_Entries = std::move(other.m_Entries);
         m_NormalizedFeatures = std::move(other.m_NormalizedFeatures);
         m_KDNodes = std::move(other.m_KDNodes);
+        m_RuntimeMirrorTable = std::move(other.m_RuntimeMirrorTable);
         m_TrackedTelemetryBytes = other.m_TrackedTelemetryBytes;
         other.m_TrackedTelemetryBytes = 0;
         return *this;
@@ -562,6 +570,7 @@ namespace {
         db->m_MinEntryCostBias = 0.0f;
         db->m_InertializeDuration = def.InertializeDuration;
         db->m_DimIsTrajectory = dimIsTraj;
+        db->RebuildDimCostBuckets();
 
         std::vector<RawSample> rawSamples;
         AnimationPose poseA(boneCount), posePrev(boneCount), poseNext(boneCount), poseZero(boneCount), poseEnd(boneCount), poseFut(boneCount);
@@ -1013,10 +1022,70 @@ namespace {
         }
     }
 
+    void PoseSearchDatabase::RebuildDimCostBuckets() noexcept {
+        m_DimCostBucket.fill(2u);
+        if (!m_Schema.Channels.empty()) {
+            uint32_t off = 0u;
+            for (const auto& ch : m_Schema.Channels) {
+                const uint32_t dCount = ch.GetDimCount();
+                uint8_t bucket = 2u; // Pose
+                if (ch.IsTrajectoryChannel()) {
+                    bucket = (ch.TimeOffset < 0.0f) ? 0u : 1u; // Past / Future trajectory
+                } else if (ch.Kind == PoseSearchChannelKind::BoneVelocity) {
+                    bucket = 3u; // Velocity
+                }
+                for (uint32_t k = 0; k < dCount && (off + k) < kMaxPoseSearchFeatureDim; ++k) {
+                    m_DimCostBucket[off + k] = bucket;
+                }
+                off += dCount;
+            }
+        } else {
+            for (uint32_t d = 0; d < std::min(m_FeatureDim, kMaxPoseSearchFeatureDim); ++d) {
+                if (d < 12u) m_DimCostBucket[d] = 1u;       // Future trajectory
+                else if (d < 18u) m_DimCostBucket[d] = 2u;  // Foot positions
+                else m_DimCostBucket[d] = 3u;               // Velocities
+            }
+        }
+    }
+
+    void PoseSearchDatabase::FillCostBreakdown(const std::array<float, kMaxPoseSearchFeatureDim>& qNorm,
+                                               const std::array<uint8_t, kMaxPoseSearchFeatureDim>& qMask,
+                                               uint32_t currentClipIndex,
+                                               float currentTime,
+                                               const PoseSearchResult& res,
+                                               PoseSearchCostBreakdown& outBreakdown) const noexcept {
+        outBreakdown = PoseSearchCostBreakdown{};
+        if (!res.Valid || res.EntryIndex >= m_Entries.size()) return;
+        const PoseSearchEntry& entry = m_Entries[res.EntryIndex];
+        const float* f = m_NormalizedFeatures.data() + static_cast<size_t>(res.EntryIndex) * m_FeatureDim;
+        for (uint32_t d = 0; d < m_FeatureDim; ++d) {
+            if (qMask[d] == 0u) continue;
+            const float diff = f[d] - qNorm[d];
+            const float sq = diff * diff;
+            switch (m_DimCostBucket[d]) {
+                case 0u: outBreakdown.PastTrajectoryCost += sq; break;
+                case 1u: outBreakdown.FutureTrajectoryCost += sq; break;
+                case 3u: outBreakdown.VelocityCost += sq; break;
+                case 2u:
+                default: outBreakdown.PoseCost += sq; break;
+            }
+        }
+        const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime);
+        outBreakdown.ContinuingBias = isCont ? m_ContinuingPoseBias : 0.0f;
+        outBreakdown.WindowBias = entry.CostBias;
+        outBreakdown.TotalCost = res.Cost;
+        outBreakdown.CandidateEntryIndex = res.EntryIndex;
+        outBreakdown.CandidateClipIndex = res.ClipIndex;
+        outBreakdown.Mirrored = res.Mirrored;
+        outBreakdown.Valid = true;
+    }
+
     PoseSearchResult PoseSearchDatabase::Query(const PoseSearchQuery& query,
                                                uint32_t currentClipIndex,
-                                               float currentTime) const noexcept {
+                                               float currentTime,
+                                               PoseSearchCostBreakdown* outBreakdown) const noexcept {
         PoseSearchResult best{};
+        if (outBreakdown) *outBreakdown = PoseSearchCostBreakdown{};
         if (IsEmpty() || m_FeatureDim == 0u || !ValidateQueryFinite(query) || !IsFiniteF(currentTime)) {
             return best;
         }
@@ -1070,6 +1139,7 @@ namespace {
                     if (distSq < best.Cost) {
                         best.Cost = distSq;
                         best.Valid = true;
+                        best.Mirrored = (entry.Flags & kPoseEntryFlagMirrored) != 0u;
                         best.EntryIndex = idx;
                         best.ClipIndex = entry.ClipIndex;
                         best.SampleTime = entry.SampleTime;
@@ -1092,13 +1162,18 @@ namespace {
                 stack[stackTop++] = { nearChild, item.LowerBoundSq };
             }
         }
+        if (outBreakdown && best.Valid) {
+            FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, best, *outBreakdown);
+        }
         return best;
     }
 
     PoseSearchResult PoseSearchDatabase::QueryLinear(const PoseSearchQuery& query,
                                                      uint32_t currentClipIndex,
-                                                     float currentTime) const noexcept {
+                                                     float currentTime,
+                                                     PoseSearchCostBreakdown* outBreakdown) const noexcept {
         PoseSearchResult best{};
+        if (outBreakdown) *outBreakdown = PoseSearchCostBreakdown{};
         const uint32_t dim = m_FeatureDim;
         if (m_Entries.empty() || dim == 0u || m_NormalizedFeatures.size() != m_Entries.size() * dim ||
             !ValidateQueryFinite(query) || !IsFiniteF(currentTime)) {
@@ -1130,10 +1205,14 @@ namespace {
             if (distSq < best.Cost) {
                 best.Cost = distSq;
                 best.Valid = true;
+                best.Mirrored = (entry.Flags & kPoseEntryFlagMirrored) != 0u;
                 best.EntryIndex = idx;
                 best.ClipIndex = entry.ClipIndex;
                 best.SampleTime = entry.SampleTime;
             }
+        }
+        if (outBreakdown && best.Valid) {
+            FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, best, *outBreakdown);
         }
         return best;
     }
@@ -1325,6 +1404,7 @@ namespace {
         }
 
         if (!r.Good) return fail("Truncated PSDB section");
+        db->RebuildDimCostBuckets();
         db->UpdateTelemetryAccounting();
         outDb = std::move(db);
         return true;

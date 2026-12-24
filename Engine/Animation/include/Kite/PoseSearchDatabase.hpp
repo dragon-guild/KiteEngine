@@ -139,8 +139,34 @@ namespace Kite {
         bool IsLeaf() const noexcept { return LeftChild < 0 && RightChild < 0; }
     };
 
+    enum class MotionMatchInterruptMode : uint32_t {
+        ForceInterrupt = 0,
+        InterruptOnDatabaseChange = 1,
+        InterruptOnCostThreshold = 2,
+        NeverInterruptDuringBlockWindow = 3
+    };
+
+    /// Zero-allocation per-channel cost breakdown telemetry for the last Motion Matching query.
+    struct PoseSearchCostBreakdown {
+        float TotalCost = 0.0f;
+        float PastTrajectoryCost = 0.0f;
+        float FutureTrajectoryCost = 0.0f;
+        float PoseCost = 0.0f;
+        float VelocityCost = 0.0f;
+        float ContinuingBias = 0.0f;
+        float WindowBias = 0.0f;
+        uint32_t ActiveLayerCount = 0u;
+        uint32_t CandidateEntryIndex = 0u;
+        uint32_t CandidateClipIndex = 0u;
+        bool BlockedByWindow = false;
+        bool DatabaseChanged = false;
+        bool Mirrored = false;
+        bool Valid = false;
+    };
+
     struct PoseSearchResult {
         bool Valid = false;
+        bool Mirrored = false;
         uint32_t EntryIndex = 0;
         uint32_t ClipIndex = 0;
         float SampleTime = 0.0f;
@@ -180,11 +206,20 @@ namespace Kite {
 
         KITE_API PoseSearchResult Query(const PoseSearchQuery& query,
                                         uint32_t currentClipIndex = UINT32_MAX,
-                                        float currentTime = 0.0f) const noexcept;
+                                        float currentTime = 0.0f,
+                                        PoseSearchCostBreakdown* outBreakdown = nullptr) const noexcept;
 
         KITE_API PoseSearchResult QueryLinear(const PoseSearchQuery& query,
                                               uint32_t currentClipIndex = UINT32_MAX,
-                                              float currentTime = 0.0f) const noexcept;
+                                              float currentTime = 0.0f,
+                                              PoseSearchCostBreakdown* outBreakdown = nullptr) const noexcept;
+
+        void SetRuntimeMirrorTable(std::shared_ptr<const MirrorDataTable> mirrorTable) noexcept {
+            m_RuntimeMirrorTable = std::move(mirrorTable);
+        }
+        const std::shared_ptr<const MirrorDataTable>& GetRuntimeMirrorTable() const noexcept {
+            return m_RuntimeMirrorTable;
+        }
 
         KITE_API bool SerializeToKTDC(const SHA256Digest& productKey,
                                       std::vector<uint8_t>& outBytes,
@@ -223,6 +258,13 @@ namespace Kite {
                             std::array<float, kMaxPoseSearchFeatureDim>& outVec,
                             std::array<uint8_t, kMaxPoseSearchFeatureDim>& outMask,
                             bool usePoseFeatures) const noexcept;
+        void RebuildDimCostBuckets() noexcept;
+        void FillCostBreakdown(const std::array<float, kMaxPoseSearchFeatureDim>& qNorm,
+                               const std::array<uint8_t, kMaxPoseSearchFeatureDim>& qMask,
+                               uint32_t currentClipIndex,
+                               float currentTime,
+                               const PoseSearchResult& res,
+                               PoseSearchCostBreakdown& outBreakdown) const noexcept;
         void UpdateTelemetryAccounting() noexcept;
         void ReleaseTelemetryAccounting() noexcept;
         uint64_t ComputeResidentByteSize() const noexcept;
@@ -244,9 +286,11 @@ namespace Kite {
         std::array<float, kMaxPoseSearchFeatureDim> m_FeatureMeans{};
         std::array<float, kMaxPoseSearchFeatureDim> m_FeatureInvStdWeight{};
         std::array<uint8_t, kMaxPoseSearchFeatureDim> m_DimIsTrajectory{};
+        std::array<uint8_t, kMaxPoseSearchFeatureDim> m_DimCostBucket{}; // 0=PastTraj,1=FutureTraj,2=Pose,3=Vel
         std::vector<PoseSearchEntry> m_Entries;
         std::vector<float> m_NormalizedFeatures; // m_Entries.size() * m_FeatureDim
         std::vector<PoseSearchKDNode> m_KDNodes;
+        std::shared_ptr<const MirrorDataTable> m_RuntimeMirrorTable;
         uint64_t m_TrackedTelemetryBytes = 0;
     };
 

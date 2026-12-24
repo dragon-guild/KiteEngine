@@ -62,12 +62,56 @@ namespace Kite {
         m_MotionMatchBlendStack.Configure(maxLayers, curveMode);
     }
 
+    void AnimatorInstanceState::SetMotionMatchInterruptMode(MotionMatchInterruptMode mode) noexcept {
+        m_MotionMatchInterruptMode = mode;
+    }
+
+    void AnimatorInstanceState::SetMotionMatchInterruptCostThreshold(float threshold) noexcept {
+        m_MotionMatchInterruptCostThreshold = (std::isfinite(threshold) && threshold > 0.0f) ? threshold : 0.0f;
+    }
+
+    void AnimatorInstanceState::SetActivePoseSearchDatabase(std::shared_ptr<const PoseSearchDatabase> db) {
+        if (m_ActivePoseDatabaseOverride == db) return;
+        m_ActivePoseDatabaseOverride = std::move(db);
+        m_ActivePoseDbOverrideClipMap.clear();
+        if (m_ActivePoseDatabaseOverride && m_Program) {
+            const auto& refs = m_ActivePoseDatabaseOverride->GetClipRefs();
+            m_ActivePoseDbOverrideClipMap.reserve(refs.size());
+            for (const auto& ref : refs) {
+                int32_t foundIdx = -1;
+                for (size_t i = 0; i < m_Program->Clips.size(); ++i) {
+                    if (m_Program->Clips[i].Reference == ref ||
+                        (m_Program->Clips[i].Clip && m_Program->Clips[i].Clip->GetName() == ref)) {
+                        foundIdx = static_cast<int32_t>(i);
+                        break;
+                    }
+                }
+                m_ActivePoseDbOverrideClipMap.push_back(foundIdx);
+            }
+        }
+        m_MotionMatchDatabaseChanged = true;
+    }
+
+    void AnimatorInstanceState::ClearActivePoseSearchDatabase() noexcept {
+        if (!m_ActivePoseDatabaseOverride) return;
+        m_ActivePoseDatabaseOverride.reset();
+        m_ActivePoseDbOverrideClipMap.clear();
+        m_MotionMatchDatabaseChanged = true;
+    }
+
     void AnimatorInstanceState::StepMotionMatchingAndRetarget(float fixedDt, PoseEvalScratch& scratch) {
         if (!m_Program) return;
 
         if (m_CurrentStateIndex >= 0 && static_cast<size_t>(m_CurrentStateIndex) < m_Program->States.size()) {
             const auto& curState = m_Program->States[static_cast<size_t>(m_CurrentStateIndex)];
             if (curState.NodeType == AnimationNodeType::MotionMatching) {
+                const PoseSearchDatabase* activeDb = m_ActivePoseDatabaseOverride
+                    ? m_ActivePoseDatabaseOverride.get()
+                    : curState.PoseDatabase.get();
+                const std::vector<int32_t>& clipMap = m_ActivePoseDatabaseOverride
+                    ? m_ActivePoseDbOverrideClipMap
+                    : curState.PoseDbClipToProgramClip;
+
                 const float curSpeed = std::max(0.0f, curState.SpeedMultiplier);
                 m_MotionMatchBlendStack.Step(fixedDt, curSpeed, m_Program.get(), &QueryProgramClipDuration);
                 m_MotionMatchSearchAccum += fixedDt;
@@ -85,12 +129,24 @@ namespace Kite {
 
                 int32_t activeProgClip = -1;
                 double activeDur = 0.0;
-                if (m_MotionMatchActiveDbClip >= 0 &&
-                    static_cast<size_t>(m_MotionMatchActiveDbClip) < curState.PoseDbClipToProgramClip.size()) {
-                    activeProgClip = curState.PoseDbClipToProgramClip[static_cast<size_t>(m_MotionMatchActiveDbClip)];
-                    if (activeProgClip >= 0 && static_cast<size_t>(activeProgClip) < m_Program->Clips.size() &&
-                        m_Program->Clips[static_cast<size_t>(activeProgClip)].Clip) {
-                        activeDur = static_cast<double>(std::max(0.0f, m_Program->Clips[static_cast<size_t>(activeProgClip)].Clip->GetDuration()));
+                bool isInsideBlockWindow = false;
+                if (const auto* top = m_MotionMatchBlendStack.GetTopLayer()) {
+                    activeProgClip = top->ProgramClipIndex;
+                } else if (m_MotionMatchActiveDbClip >= 0 &&
+                           static_cast<size_t>(m_MotionMatchActiveDbClip) < clipMap.size()) {
+                    activeProgClip = clipMap[static_cast<size_t>(m_MotionMatchActiveDbClip)];
+                }
+                if (activeProgClip >= 0 && static_cast<size_t>(activeProgClip) < m_Program->Clips.size() &&
+                    m_Program->Clips[static_cast<size_t>(activeProgClip)].Clip) {
+                    const auto& activeClip = *m_Program->Clips[static_cast<size_t>(activeProgClip)].Clip;
+                    activeDur = static_cast<double>(std::max(0.0f, activeClip.GetDuration()));
+                    const float curTf = static_cast<float>(m_MotionMatchActiveTime);
+                    for (const auto& win : activeClip.GetPoseSearchWindows()) {
+                        if (win.Kind == PoseSearchWindowKind::BlockTransition &&
+                            curTf >= win.StartTime - 1e-4f && curTf <= win.EndTime + 1e-4f) {
+                            isInsideBlockWindow = true;
+                            break;
+                        }
                     }
                 }
 
@@ -109,33 +165,50 @@ namespace Kite {
                     }
                 }
 
+                const bool dbChangedNow = m_MotionMatchDatabaseChanged;
+                const bool isForceMode = (m_MotionMatchInterruptMode == MotionMatchInterruptMode::ForceInterrupt);
+                const bool respectBlockWindow =
+                    (m_MotionMatchInterruptMode == MotionMatchInterruptMode::NeverInterruptDuringBlockWindow) &&
+                    isInsideBlockWindow && !forceEndOfNonLoopSearch && !dbChangedNow;
+
                 const bool shouldSearch =
                     (m_MotionMatchActiveDbClip < 0) ||
                     forceEndOfNonLoopSearch ||
+                    dbChangedNow ||
+                    isForceMode ||
                     (m_MotionMatchCooldown <= 1e-5f && m_MotionMatchSearchAccum >= curState.MotionMatchSearchInterval);
 
                 if (shouldSearch) {
                     m_MotionMatchSearchAccum = 0.0f;
                     ++m_MotionMatchSearchCount;
                     PoseSearchResult matchRes{};
-                    if (curState.PoseDatabase && !curState.PoseDatabase->IsEmpty()) {
-                        const uint32_t curDbClip = (m_MotionMatchActiveDbClip >= 0)
+                    PoseSearchCostBreakdown breakdown{};
+                    if (activeDb && !activeDb->IsEmpty()) {
+                        const uint32_t curDbClip = (!dbChangedNow && m_MotionMatchActiveDbClip >= 0)
                             ? static_cast<uint32_t>(m_MotionMatchActiveDbClip)
                             : UINT32_MAX;
-                        matchRes = curState.PoseDatabase->Query(m_MotionMatchQuery, curDbClip,
-                                                                static_cast<float>(m_MotionMatchActiveTime));
+                        matchRes = activeDb->Query(m_MotionMatchQuery, curDbClip,
+                                                   static_cast<float>(m_MotionMatchActiveTime),
+                                                   &breakdown);
                     }
+                    breakdown.DatabaseChanged = dbChangedNow;
+                    breakdown.BlockedByWindow = respectBlockWindow;
+                    breakdown.ActiveLayerCount = m_MotionMatchBlendStack.GetActiveLayerCount();
                     m_LastMotionMatchResult = matchRes;
-                    if (matchRes.Valid && matchRes.ClipIndex < curState.PoseDbClipToProgramClip.size()) {
-                        const int32_t targetProgClip = curState.PoseDbClipToProgramClip[matchRes.ClipIndex];
-                        const uint32_t targetEntryFlags = (curState.PoseDatabase &&
-                                                           matchRes.EntryIndex < curState.PoseDatabase->GetEntries().size())
-                            ? curState.PoseDatabase->GetEntries()[matchRes.EntryIndex].Flags
+                    m_LastMotionMatchCostBreakdown = breakdown;
+                    m_MotionMatchDatabaseChanged = false;
+
+                    if (matchRes.Valid && matchRes.ClipIndex < clipMap.size()) {
+                        const int32_t targetProgClip = clipMap[matchRes.ClipIndex];
+                        const uint32_t targetEntryFlags = (activeDb &&
+                                                           matchRes.EntryIndex < activeDb->GetEntries().size())
+                            ? activeDb->GetEntries()[matchRes.EntryIndex].Flags
                             : kPoseEntryFlagLooping;
                         const bool targetEntryLoop = (targetEntryFlags & kPoseEntryFlagLooping) != 0u;
                         const bool targetMirrored = (targetEntryFlags & kPoseEntryFlagMirrored) != 0u;
                         const bool targetLoop = curState.Loop && targetEntryLoop;
                         const bool clipChanged =
+                            dbChangedNow ||
                             (static_cast<int32_t>(matchRes.ClipIndex) != m_MotionMatchActiveDbClip) ||
                             (targetMirrored != prevTopMirrored);
                         double timeDelta = std::abs(static_cast<double>(matchRes.SampleTime) - m_MotionMatchActiveTime);
@@ -144,7 +217,18 @@ namespace Kite {
                         }
                         const bool largeTimeJump = (timeDelta > 0.25);
 
-                        if (targetProgClip >= 0 && (clipChanged || largeTimeJump)) {
+                        bool allowTransition = !respectBlockWindow;
+                        if (allowTransition &&
+                            m_MotionMatchInterruptMode == MotionMatchInterruptMode::InterruptOnCostThreshold &&
+                            m_MotionMatchInterruptCostThreshold > 0.0f &&
+                            !dbChangedNow && !forceEndOfNonLoopSearch &&
+                            m_MotionMatchActiveDbClip >= 0 &&
+                            matchRes.Cost > m_MotionMatchInterruptCostThreshold) {
+                            // Keep current clip if candidate does not meet cost improvement requirement.
+                            allowTransition = false;
+                        }
+
+                        if (allowTransition && targetProgClip >= 0 && (clipChanged || largeTimeJump)) {
                             const bool hadActiveClip = (m_MotionMatchActiveDbClip >= 0 && activeProgClip >= 0);
                             const bool willOverflow =
                                 (m_MotionMatchBlendStack.GetActiveLayerCount() >= m_MotionMatchBlendStack.GetMaxActiveLayers());
@@ -222,11 +306,12 @@ namespace Kite {
                                 overflowed);
                             if (hadActiveClip) {
                                 ++m_MotionMatchJumpCount;
-                                m_MotionMatchCooldown = 0.12f;
+                                m_MotionMatchCooldown = isForceMode ? 0.0f : 0.12f;
                             }
                             m_MotionMatchActiveDbClip = static_cast<int32_t>(matchRes.ClipIndex);
                             m_MotionMatchActiveTime = static_cast<double>(matchRes.SampleTime);
                             m_MotionMatchActiveClipLoop = targetEntryLoop;
+                            m_LastMotionMatchCostBreakdown.ActiveLayerCount = m_MotionMatchBlendStack.GetActiveLayerCount();
                             for (auto& ch : m_BaseSourceCursors.ChannelCursors) {
                                 std::fill(ch.begin(), ch.end(), ChannelKeyCursor{});
                             }
@@ -234,11 +319,15 @@ namespace Kite {
                                 std::fill(cu.begin(), cu.end(), CurveKeyCursor{});
                             }
                         }
-                    } else if (!matchRes.Valid) {
+                    } else if (!matchRes.Valid && !respectBlockWindow) {
                         m_MotionMatchBlendStack.Reset();
                         m_MotionMatchActiveDbClip = -1;
                         m_MotionMatchActiveClipLoop = true;
+                        m_LastMotionMatchCostBreakdown.ActiveLayerCount = 0u;
                     }
+                } else {
+                    m_LastMotionMatchCostBreakdown.ActiveLayerCount = m_MotionMatchBlendStack.GetActiveLayerCount();
+                    m_LastMotionMatchCostBreakdown.BlockedByWindow = respectBlockWindow;
                 }
             }
         }

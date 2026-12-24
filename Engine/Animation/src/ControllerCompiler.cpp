@@ -1180,6 +1180,7 @@ namespace {
                     }
                 }
                 if (cs.PoseDatabase) {
+                    cs.PoseDbMirrorTable = cs.PoseDatabase->GetRuntimeMirrorTable();
                     cs.MotionMatchInertializeSeconds = cs.PoseDatabase->GetInertializeDuration();
                     cs.MotionMatchBlendSeconds = cs.PoseDatabase->GetInertializeDuration();
                     const auto& dbClips = cs.PoseDatabase->GetClipRefs();

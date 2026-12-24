@@ -258,6 +258,10 @@ namespace Kite {
         m_MotionMatchJumpCount = 0;
         m_MotionMatchSearchCount = 0;
         m_MotionMatchBlendStack.Reset();
+        m_LastMotionMatchCostBreakdown = PoseSearchCostBreakdown{};
+        m_ActivePoseDatabaseOverride.reset();
+        m_ActivePoseDbOverrideClipMap.clear();
+        m_MotionMatchDatabaseChanged = false;
 
         m_ActorWorldPos = glm::vec3(0.0f);
         m_ActorWorldFwdXZ = glm::vec2(0.0f, 1.0f);
