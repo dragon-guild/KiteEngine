@@ -230,11 +230,73 @@ using namespace Kite::AnimationStudioInternal;
             ImGui::TextColored(EditorTheme::WarningAmber, "PoseSearchDatabase not resolved (fallback active)");
         }
         if (m_PreviewControllerAnimator && m_PreviewControllerAnimator->GetStateMachine()) {
-            const auto& inst = m_PreviewControllerAnimator->GetStateMachine()->GetInstanceState();
+            auto& instMut = m_PreviewControllerAnimator->GetStateMachine()->GetMutableInstanceState();
+            const auto& inst = instMut;
             const PoseSearchResult& res = inst.GetLastMotionMatchResult();
-            ImGui::TextColored(EditorTheme::TextSecondary, "Clip %d @ %.2fs  ·  Cost %.3f  ·  Jumps %u",
+            const PoseSearchCostBreakdown& bd = inst.GetLastMotionMatchCostBreakdown();
+            const auto& stack = inst.GetMotionMatchBlendStack();
+
+            ImGui::TextColored(EditorTheme::TextSecondary, "Clip %d @ %.2fs  ·  Cost %.3f  ·  Jumps %u  ·  Overflow %u",
                                inst.GetMotionMatchActiveClipIndex(), inst.GetMotionMatchActiveTime(),
-                               res.Valid ? res.Cost : 0.0f, inst.GetMotionMatchJumpCount());
+                               res.Valid ? res.Cost : 0.0f, inst.GetMotionMatchJumpCount(), stack.GetOverflowCount());
+
+            if (bd.BlockedByWindow) {
+                ImGui::SameLine(0.0f, 6.0f);
+                ImGui::TextColored(EditorTheme::ErrorRed, "[BLOCKED]");
+            }
+            if (bd.DatabaseChanged) {
+                ImGui::SameLine(0.0f, 6.0f);
+                ImGui::TextColored(EditorTheme::AccentPrimaryHover, "[DB SWITCH]");
+            }
+
+            // Interrupt mode selector.
+            static const char* kInterruptNames[] = {
+                "Force Interrupt",
+                "On Database Change",
+                "On Cost Threshold",
+                "Never In Block Window"
+            };
+            int curMode = static_cast<int>(inst.GetMotionMatchInterruptMode());
+            if (ImGui::Combo("Interrupt Mode##MMInterrupt", &curMode, kInterruptNames, 4)) {
+                instMut.SetMotionMatchInterruptMode(static_cast<MotionMatchInterruptMode>(curMode));
+            }
+
+            // Live BlendStack layer bars.
+            ImGui::Spacing();
+            ImGui::TextColored(EditorTheme::TextPrimary, "BlendStack (%u / %u layers)",
+                               stack.GetActiveLayerCount(), stack.GetMaxActiveLayers());
+            for (uint32_t i = 0u; i < stack.GetActiveLayerCount(); ++i) {
+                const auto& layer = stack.GetLayer(i);
+                char lbl[64];
+                std::snprintf(lbl, sizeof(lbl), "L%u Clip %d%s @ %.2fs",
+                              i, layer.DbClipIndex, layer.Mirrored ? " [M]" : "",
+                              static_cast<float>(layer.Time));
+                ImGui::PushStyleColor(ImGuiCol_PlotHistogram,
+                                      (i + 1u == stack.GetActiveLayerCount()) ? EditorTheme::PlayGreen : EditorTheme::AccentPrimary);
+                ImGui::ProgressBar(std::clamp(layer.Weight, 0.0f, 1.0f), ImVec2(-1.0f, 0.0f), lbl);
+                ImGui::PopStyleColor();
+            }
+
+            // Cost breakdown rows.
+            if (bd.Valid) {
+                ImGui::Spacing();
+                ImGui::TextColored(EditorTheme::TextPrimary, "Cost Breakdown (Total: %.3f)", bd.TotalCost);
+                if (EditorWidgets::BeginPropertyGrid("##MMCostGrid", 0.50f)) {
+                    EditorWidgets::PropertyRow("Past Trajectory");
+                    ImGui::TextColored(EditorTheme::TextSecondary, "%.3f", bd.PastTrajectoryCost);
+                    EditorWidgets::PropertyRow("Future Trajectory");
+                    ImGui::TextColored(EditorTheme::TextSecondary, "%.3f", bd.FutureTrajectoryCost);
+                    EditorWidgets::PropertyRow("Pose");
+                    ImGui::TextColored(EditorTheme::TextSecondary, "%.3f", bd.PoseCost);
+                    EditorWidgets::PropertyRow("Velocity");
+                    ImGui::TextColored(EditorTheme::TextSecondary, "%.3f", bd.VelocityCost);
+                    EditorWidgets::PropertyRow("Continuing Bias");
+                    ImGui::TextColored(EditorTheme::TextSecondary, "%.3f", bd.ContinuingBias);
+                    EditorWidgets::PropertyRow("Window Bias");
+                    ImGui::TextColored(EditorTheme::TextSecondary, "%.3f", bd.WindowBias);
+                    EditorWidgets::EndPropertyGrid();
+                }
+            }
         }
         bool changed = false;
         if (EditorWidgets::BeginPropertyGrid("##PoseSearchGrid", 0.38f)) {

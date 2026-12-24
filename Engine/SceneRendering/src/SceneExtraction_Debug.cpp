@@ -14,6 +14,11 @@
 
 #include <Kite/SceneExtraction.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/AnimationComponents.hpp>
+#include <Kite/AnimationStateMachine.hpp>
+#include <Kite/CompiledControllerProgram.hpp>
+#include <Kite/PoseHistory.hpp>
+#include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/RenderContracts.hpp>
 #include <Kite/Navigation/NavTypes.hpp>
 #include <Kite/Navigation/NavigationWorld.hpp>
@@ -229,6 +234,91 @@ namespace Kite::Detail::SceneExtract {
                     } else {
                         emitWireBox(zp - z.HalfExtents, zp + z.HalfExtents, zoneCol, true);
                     }
+                }
+            }
+        }
+
+        if (options.DebugDraw.ShowMotionMatching || options.DebugDraw.IsNavChannelEnabled("MotionMatching")) {
+            auto& reg = const_cast<Scene&>(scene).GetRegistry();
+            auto view = reg.view<AnimatorComponent, TransformComponent>();
+            for (auto ent : view) {
+                const auto& ac = view.get<AnimatorComponent>(ent);
+                if (!ac.AnimatorInstance) continue;
+                const auto& sm = ac.AnimatorInstance->GetStateMachine();
+                if (!sm) continue;
+                const auto& inst = sm->GetInstanceState();
+                const auto& q = inst.GetMotionMatchQuery();
+                const auto& hist = inst.GetPoseHistory();
+                const auto& bd = inst.GetLastMotionMatchCostBreakdown();
+                if (inst.GetMotionMatchSearchCount() == 0u && !hist.IsConfigured()) continue;
+
+                const glm::mat4 worldM = const_cast<Scene&>(scene).GetWorldTransform(Entity{ ent, const_cast<Scene*>(&scene) });
+                const glm::vec3 actorPos(worldM[3]);
+                const glm::vec3 fwd3(worldM * glm::vec4(0.0f, 0.0f, 1.0f, 0.0f));
+                glm::vec2 fwdXZ(fwd3.x, fwd3.z);
+                const float fLen = glm::length(fwdXZ);
+                fwdXZ = (fLen > 1e-4f) ? (fwdXZ / fLen) : glm::vec2(0.0f, 1.0f);
+                const glm::vec2 rightXZ(fwdXZ.y, -fwdXZ.x);
+                const auto localToWorld = [&](const glm::vec2& xz) {
+                    const glm::vec2 w = rightXZ * xz.x + fwdXZ * xz.y;
+                    return shiftDebug(glm::vec3(actorPos.x + w.x, actorPos.y + 0.08f, actorPos.z + w.y));
+                };
+
+                // Query Past trajectory (cyan).
+                const glm::vec4 pastCol(0.15f, 0.85f, 1.00f, 0.95f);
+                if (q.HasPastTrajectory && q.PastTrajectoryCount > 0u) {
+                    glm::vec3 prev = localToWorld(glm::vec2(0.0f));
+                    for (uint32_t i = q.PastTrajectoryCount; i-- > 0u;) {
+                        const glm::vec3 pt = localToWorld(q.PastTrajectoryPosXZ[i]);
+                        pushLine(prev, pt, pastCol, false);
+                        prev = pt;
+                    }
+                }
+
+                // Query Future trajectory (green).
+                const glm::vec4 futCol(0.20f, 0.95f, 0.35f, 0.95f);
+                if (q.FutureTrajectoryCount > 0u) {
+                    glm::vec3 prev = localToWorld(glm::vec2(0.0f));
+                    for (uint32_t i = 0u; i < q.FutureTrajectoryCount; ++i) {
+                        const glm::vec3 pt = localToWorld(q.FutureTrajectoryPosXZ[i]);
+                        pushLine(prev, pt, futCol, false);
+                        prev = pt;
+                    }
+                } else {
+                    glm::vec3 prev = localToWorld(glm::vec2(0.0f));
+                    for (size_t h = 0u; h < 3u; ++h) {
+                        const glm::vec3 pt = localToWorld(q.TrajectoryPosXZ[h]);
+                        pushLine(prev, pt, futCol, false);
+                        prev = pt;
+                    }
+                }
+
+                // Recorded PoseHistory past trajectory (amber).
+                if (hist.IsConfigured() && hist.GetSampleCount() >= 2u) {
+                    const glm::vec4 histCol(1.00f, 0.65f, 0.12f, 0.90f);
+                    glm::vec3 prev = localToWorld(glm::vec2(0.0f));
+                    for (float off : { -0.2f, -0.4f, -0.6f }) {
+                        glm::vec2 p(0.0f), f(0.0f, 1.0f);
+                        if (hist.SamplePastTrajectoryAt(off, p, f)) {
+                            const glm::vec3 pt = localToWorld(p);
+                            pushLine(prev, pt, histCol, false);
+                            prev = pt;
+                        }
+                    }
+                }
+
+                // Actor forward arrow + cost/block marker above pelvis.
+                const glm::vec3 base = shiftDebug(actorPos + glm::vec3(0.0f, 0.08f, 0.0f));
+                const glm::vec3 tip = localToWorld(glm::vec2(0.0f, 0.85f));
+                pushLine(base, tip, glm::vec4(1.0f, 1.0f, 0.25f, 0.95f), false);
+                if (bd.BlockedByWindow || bd.DatabaseChanged) {
+                    const glm::vec3 mPos = shiftDebug(actorPos + glm::vec3(0.0f, 2.05f, 0.0f));
+                    const glm::vec4 mCol = bd.BlockedByWindow
+                        ? glm::vec4(1.0f, 0.25f, 0.25f, 1.0f)
+                        : glm::vec4(0.35f, 0.75f, 1.0f, 1.0f);
+                    constexpr float kR = 0.16f;
+                    pushLine(mPos - glm::vec3(kR, 0.0f, 0.0f), mPos + glm::vec3(kR, 0.0f, 0.0f), mCol, false);
+                    pushLine(mPos - glm::vec3(0.0f, kR, 0.0f), mPos + glm::vec3(0.0f, kR, 0.0f), mCol, false);
                 }
             }
         }

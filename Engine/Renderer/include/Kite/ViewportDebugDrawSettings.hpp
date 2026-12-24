@@ -29,6 +29,7 @@ namespace Kite {
         bool ShowReflectionProbes = false;
         bool ShowNavMesh = false;
         bool ShowWindFieldGrid = false;
+        bool ShowMotionMatching = false;
         bool ShowExtensionDebug = true;
         bool DepthTestEnabled = true;
         std::unordered_map<std::string, bool> CustomChannels{
@@ -38,6 +39,7 @@ namespace Kite {
             {"NavOffMeshLinks", false},
             {"NavAgentPaths", false},
             {"WindFieldGrid", false},
+            {"MotionMatching", false},
             {"TerrainChunkBounds", false},
             {"TerrainLODColors", false},
             {"TerrainSlopeHeatmap", false},
@@ -61,13 +63,14 @@ namespace Kite {
             s.ShowReflectionProbes = false;
             s.ShowNavMesh = false;
             s.ShowWindFieldGrid = false;
+            s.ShowMotionMatching = false;
             s.ShowExtensionDebug = false;
             return s;
         }
 
         bool HasAnyOverlayEnabled() const {
             if (!Enabled) return false;
-            if (ShowPhysicsDebug || ShowEntityBounds || ShowLightVolumes || ShowReflectionProbes || ShowNavMesh || ShowWindFieldGrid) {
+            if (ShowPhysicsDebug || ShowEntityBounds || ShowLightVolumes || ShowReflectionProbes || ShowNavMesh || ShowWindFieldGrid || ShowMotionMatching) {
                 return true;
             }
             for (const auto& [name, on] : CustomChannels) {

@@ -165,6 +165,7 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
                                   m_ViewportDebugDraw.ShowReflectionProbes ||
                                   m_ViewportDebugDraw.ShowNavMesh ||
                                   m_ViewportDebugDraw.ShowWindFieldGrid ||
+                                  m_ViewportDebugDraw.ShowMotionMatching ||
                                   m_ViewportDebugDraw.IsNavChannelEnabled("DDGICascades") ||
                                   m_ViewportDebugDraw.IsNavChannelEnabled("DDGIProbeStates");
     renderSettings.DebugDraw = m_ViewportDebugDraw;
@@ -732,7 +733,8 @@ void EditorLayer::RenderViewportHeaderBar() {
                                                    m_ViewportDebugDraw.ShowLightVolumes ||
                                                    m_ViewportDebugDraw.ShowReflectionProbes ||
                                                    m_ViewportDebugDraw.ShowNavMesh ||
-                                                   m_ViewportDebugDraw.ShowWindFieldGrid;
+                                                   m_ViewportDebugDraw.ShowWindFieldGrid ||
+                                                   m_ViewportDebugDraw.ShowMotionMatching;
                 const Kite::EditorIconId gridIcon = Kite::EditorIconId::Sparkles;
                 if (Kite::EditorWidgets::SegmentedTextButton("##HudDebugOverlayBtn", &gridIcon, "Debug",
                         anyDebugOverlayActive || debugOpen || m_PinDebugOverlayPopup,
@@ -1022,6 +1024,9 @@ void EditorLayer::RenderDebugOverlayPopup() {
     if (ImGui::Checkbox("Wind Field Grid", &m_ViewportDebugDraw.ShowWindFieldGrid)) {
         m_ViewportDebugDraw.SetChannelEnabled("WindFieldGrid", m_ViewportDebugDraw.ShowWindFieldGrid);
     }
+    if (ImGui::Checkbox("Motion Matching Overlay", &m_ViewportDebugDraw.ShowMotionMatching)) {
+        m_ViewportDebugDraw.SetChannelEnabled("MotionMatching", m_ViewportDebugDraw.ShowMotionMatching);
+    }
 
     bool showDDGICascades = m_ViewportDebugDraw.IsNavChannelEnabled("DDGICascades");
     if (ImGui::Checkbox("DDGI Cascades", &showDDGICascades)) {
@@ -1066,6 +1071,7 @@ void EditorLayer::RenderDebugOverlayPopup() {
                                   m_ViewportDebugDraw.ShowReflectionProbes ||
                                   m_ViewportDebugDraw.ShowNavMesh ||
                                   m_ViewportDebugDraw.ShowWindFieldGrid ||
+                                  m_ViewportDebugDraw.ShowMotionMatching ||
                                   m_ViewportDebugDraw.IsNavChannelEnabled("DDGICascades") ||
                                   m_ViewportDebugDraw.IsNavChannelEnabled("DDGIProbeStates");
 
