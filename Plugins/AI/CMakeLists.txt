@@ -17,6 +17,8 @@ if(COMMAND kite_add_plugin_module)
         Runtime/src/AIPluginRuntime.cpp
         Runtime/src/BehaviorTreeAsset.cpp
         Runtime/src/BehaviorTreeVM.cpp
+        Runtime/src/AIPatrolNavigation.cpp
+        Runtime/src/AIRuntimeExports.cpp
     )
     if(TARGET AIRuntime)
         target_include_directories(AIRuntime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/include")

@@ -1432,6 +1432,8 @@ if(KITE_BUILD_EDITOR)
         ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/AIPluginRuntime.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/BehaviorTreeAsset.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/BehaviorTreeVM.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/AIPatrolNavigation.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/AIRuntimeExports.cpp
     )
     target_include_directories(KiteTestAIRuntimeDll PRIVATE
         "${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/include"
