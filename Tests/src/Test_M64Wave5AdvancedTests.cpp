@@ -16,12 +16,16 @@
 #include <Kite/AnimationResources.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/PoseSearchPCAPQ.hpp>
 #include <Kite/PoseSearchSchema.hpp>
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -213,12 +217,200 @@ namespace {
         return g_Failures == 0;
     }
 
+    uint32_t TestRng(uint32_t& s) noexcept {
+        s ^= s << 13;
+        s ^= s >> 17;
+        s ^= s << 5;
+        return s;
+    }
+
+    float TestRandSigned(uint32_t& s) noexcept {
+        return (static_cast<float>(TestRng(s) & 0x00FFFFFFu) / static_cast<float>(0x00800000u)) - 1.0f;
+    }
+
+    bool TestPCAPQIndexAnd100KBenchmark(bool fullBenchmark) {
+        const uint32_t dim = 32u;
+        const uint32_t entryCount = fullBenchmark ? 100000u : 4000u;
+        const uint32_t numQueries = fullBenchmark ? 500u : 100u;
+        const uint32_t recallSample = 50u;
+        const uint32_t numClusters = 32u;
+
+        // Generate clustered 32-dim synthetic motion poses (low intrinsic rank -> high PCA variance).
+        uint32_t rng = 0x12345678u;
+        std::vector<float> centers(static_cast<size_t>(numClusters) * dim, 0.0f);
+        for (uint32_t c = 0; c < numClusters; ++c) {
+            for (uint32_t d = 0; d < dim; ++d) {
+                const float scale = (d < 16u) ? 2.5f : 0.15f;
+                centers[static_cast<size_t>(c) * dim + d] = TestRandSigned(rng) * scale;
+            }
+        }
+
+        std::vector<float> features(static_cast<size_t>(entryCount) * dim, 0.0f);
+        std::vector<PoseSearchEntry> entries(entryCount);
+        for (uint32_t i = 0; i < entryCount; ++i) {
+            const uint32_t c = i % numClusters;
+            float* dst = features.data() + static_cast<size_t>(i) * dim;
+            for (uint32_t d = 0; d < dim; ++d) {
+                const float noise = (d < 16u) ? 0.35f : 0.05f;
+                dst[d] = centers[static_cast<size_t>(c) * dim + d] + TestRandSigned(rng) * noise;
+            }
+            entries[i].ClipIndex = c;
+            entries[i].SampleTime = static_cast<float>(i % 60u) / 30.0f;
+            entries[i].ClipDuration = 2.0f;
+        }
+
+        PoseSearchPCAPQConfig cfg;
+        cfg.TargetVarianceRatio = 0.97f;
+        cfg.SubspaceCount = 8u;
+        cfg.CoarseClusters = fullBenchmark ? 256u : 64u;
+        cfg.ProbeClusters = 8u;
+        cfg.RerankTopK = 32u;
+
+        PoseSearchPCAPQIndex index;
+        std::string err;
+        const auto buildStart = std::chrono::steady_clock::now();
+        CHECK(index.Build(features, entryCount, dim, cfg, &err));
+        const double buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - buildStart).count();
+        const auto stats = index.GetStats();
+        CHECK(stats.ExplainedVarianceRatio >= 0.96f);
+        CHECK(stats.PcaDim > 0u && stats.PcaDim <= dim);
+
+        // Build queries slightly perturbed from existing poses.
+        std::vector<float> queries(static_cast<size_t>(numQueries) * dim, 0.0f);
+        for (uint32_t q = 0; q < numQueries; ++q) {
+            const uint32_t src = (TestRng(rng) % entryCount);
+            const float* base = features.data() + static_cast<size_t>(src) * dim;
+            for (uint32_t d = 0; d < dim; ++d) {
+                queries[static_cast<size_t>(q) * dim + d] = base[d] + TestRandSigned(rng) * 0.08f;
+            }
+        }
+
+        // Measure average query latency.
+        volatile uint32_t sink = 0u;
+        const auto qStart = std::chrono::steady_clock::now();
+        for (uint32_t q = 0; q < numQueries; ++q) {
+            const auto res = index.Query(
+                queries.data() + static_cast<size_t>(q) * dim,
+                nullptr, entries.data(), features.data(), entryCount, UINT32_MAX, 0.0f, -0.15f);
+            sink += res.EntryIndex;
+        }
+        const double qUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - qStart).count() / numQueries;
+        (void)sink;
+
+        // Verify recall@10 and cost ratio vs exact linear scan on subset.
+        uint32_t recallHits = 0u;
+        double maxCostRatio = 0.0;
+        for (uint32_t q = 0; q < recallSample; ++q) {
+            const float* qPtr = queries.data() + static_cast<size_t>(q) * dim;
+            const auto approx = index.Query(qPtr, nullptr, entries.data(), features.data(), entryCount, UINT32_MAX, 0.0f, -0.15f);
+            CHECK(approx.Valid);
+
+            // Find exact top-10 distances.
+            std::array<float, 10> top10{};
+            top10.fill(1e30f);
+            for (uint32_t i = 0; i < entryCount; ++i) {
+                const float* f = features.data() + static_cast<size_t>(i) * dim;
+                float d2 = 0.0f;
+                for (uint32_t d = 0; d < dim; ++d) {
+                    const float diff = f[d] - qPtr[d];
+                    d2 += diff * diff;
+                }
+                if (d2 < top10[9]) {
+                    top10[9] = d2;
+                    std::sort(top10.begin(), top10.end());
+                }
+            }
+            if (approx.Cost <= top10[9] + 1e-4f) ++recallHits;
+            if (top10[0] > 1e-6f) {
+                maxCostRatio = std::max(maxCostRatio, static_cast<double>(approx.Cost / top10[0]));
+            }
+        }
+        const double recall10 = static_cast<double>(recallHits) / recallSample;
+        CHECK(recall10 >= 0.90);
+        if (fullBenchmark) {
+            CHECK(qUs <= 80.0);
+        }
+
+        // Binary serialize/deserialize round-trip check.
+        std::vector<uint8_t> ser;
+        CHECK(index.Serialize(ser, &err));
+        std::shared_ptr<PoseSearchPCAPQIndex> loaded;
+        CHECK(PoseSearchPCAPQIndex::Deserialize(ser, loaded, &err));
+        CHECK(loaded != nullptr && loaded->IsValid());
+        if (loaded) {
+            const auto r0 = index.Query(queries.data(), nullptr, entries.data(), features.data(), entryCount, UINT32_MAX, 0.0f, -0.15f);
+            const auto r1 = loaded->Query(queries.data(), nullptr, entries.data(), features.data(), entryCount, UINT32_MAX, 0.0f, -0.15f);
+            CHECK(r0.EntryIndex == r1.EntryIndex);
+            CHECK(std::abs(r0.Cost - r1.Cost) < 1e-5f);
+        }
+
+        // End-to-end PoseSearchDatabase PCA_PQ KTDC 'PQPQ' round-trip.
+        auto rig = MakeTestRig();
+        auto cWalk = MakeLinearClip("Walk", *rig, { 0.0f, 0.0f, 2.0f }, 0.3f);
+        auto cRun = MakeLinearClip("Run", *rig, { 0.0f, 0.0f, 5.0f }, 0.45f);
+        PoseSearchSchemaDefinition schema = PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+        PoseSearchDatabaseDefinition dbDef;
+        dbDef.Id = "psdb-m64-pq";
+        dbDef.Name = "PSDB_PQTest";
+        dbDef.SkeletonRef = "M64W5Rig.kiteasset";
+        dbDef.SampleRate = 30.0f;
+        dbDef.PelvisBoneName = "pelvis";
+        dbDef.LeftFootBoneName = "foot_l";
+        dbDef.RightFootBoneName = "foot_r";
+        dbDef.ClipRefs = { "Walk", "Run" };
+        dbDef.IndexMode = PoseSearchIndexMode::PCA_PQ;
+        std::shared_ptr<PoseSearchDatabase> pqDb;
+        CHECK(PoseSearchDatabase::BuildFromClipsWithSchema(dbDef, schema, *rig, { cWalk, cRun }, pqDb, &err));
+        CHECK(pqDb != nullptr && pqDb->GetIndexMode() == PoseSearchIndexMode::PCA_PQ && pqDb->GetPCAPQIndex() != nullptr);
+        if (pqDb) {
+            SHA256Digest key{};
+            std::vector<uint8_t> ktdc;
+            CHECK(pqDb->SerializeToKTDC(key, ktdc, &err));
+            std::shared_ptr<PoseSearchDatabase> loadedDb;
+            CHECK(PoseSearchDatabase::DeserializeFromKTDC(ktdc, loadedDb, &err));
+            CHECK(loadedDb != nullptr && loadedDb->GetIndexMode() == PoseSearchIndexMode::PCA_PQ && loadedDb->GetPCAPQIndex() != nullptr);
+            PoseSearchQuery pq{};
+            pq.HasCustomSchemaSamples = true;
+            pq.HasPastTrajectory = true;
+            pq.PastTrajectoryCount = 2u;
+            pq.PastTrajectoryOffsets = { -0.4f, -0.2f };
+            pq.PastTrajectoryPosXZ = { glm::vec2(0.0f, -2.0f), glm::vec2(0.0f, -1.0f) };
+            pq.PastTrajectoryFacingXZ = { glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f) };
+            pq.FutureTrajectoryCount = 3u;
+            pq.FutureTrajectoryOffsets = { 0.2f, 0.4f, 0.8f };
+            pq.FutureTrajectoryPosXZ = { glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 2.0f), glm::vec2(0.0f, 4.0f) };
+            pq.FutureTrajectoryFacingXZ = { glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f) };
+            pq.PelvisVel = glm::vec3(0.0f, 0.0f, 5.0f);
+            pq.BoneSampleCount = 3u;
+            pq.BoneVelocities = { glm::vec3(0.0f, 0.0f, 5.0f), glm::vec3(0.0f, 0.0f, 5.0f), glm::vec3(0.0f, 0.0f, 5.0f) };
+            pq.UsePoseFeatures = true;
+            const auto pqRes = loadedDb->Query(pq);
+            const auto linRes = loadedDb->QueryLinear(pq);
+            CHECK(pqRes.Valid && linRes.Valid && pqRes.ClipIndex == 1u && pqRes.ClipIndex == linRes.ClipIndex);
+            if (!(pqRes.Valid && pqRes.ClipIndex == 1u)) {
+                std::fprintf(stderr, "[DIAG] pqRes=(valid=%d clip=%u cost=%.3f) linRes=(valid=%d clip=%u cost=%.3f)\n",
+                             pqRes.Valid, pqRes.ClipIndex, pqRes.Cost, linRes.Valid, linRes.ClipIndex, linRes.Cost);
+            }
+        }
+
+        std::printf("[INFO] M64-E0.2 PCA-PQ (%s): N=%u dim=%u->%u (var=%.3f) build=%.1fms query=%.2fus recall@10=%.3f maxRatio=%.3f bytes=%llu\n",
+                    fullBenchmark ? "100K-BENCH" : "FAST",
+                    entryCount, dim, stats.PcaDim, stats.ExplainedVarianceRatio,
+                    buildMs, qUs, recall10, maxCostRatio,
+                    static_cast<unsigned long long>(stats.ResidentBytes));
+        return g_Failures == 0;
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
-    (void)argc; (void)argv;
+    bool fullBenchmark = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--benchmark") == 0) fullBenchmark = true;
+    }
     std::printf("=== KiteM64Wave5AdvancedTests ===\n");
     TestBlendSpacesInPoseSearchDatabase();
+    TestPCAPQIndexAnd100KBenchmark(fullBenchmark);
     if (g_Failures == 0) {
         std::printf("[PASS] All M64 Wave 5 tests passed!\n");
         return 0;

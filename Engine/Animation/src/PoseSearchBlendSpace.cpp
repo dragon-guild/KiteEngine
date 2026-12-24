@@ -379,10 +379,4 @@ namespace {
         return true;
     }
 
-    bool PoseSearchDatabase::BuildPCAPQIndex(std::string* outError) {
-        // Implemented in PoseSearchPCAPQ.cpp (M64-E0.2); placeholder until E0.2 lands.
-        if (outError) *outError = "PCA_PQ index pending M64-E0.2";
-        return false;
-    }
-
 } // namespace Kite

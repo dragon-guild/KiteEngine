@@ -60,6 +60,7 @@ add_library(KiteAnimation OBJECT
     src/MotionMatchBlendStack.cpp
     src/PoseSearchDatabase.cpp
     src/PoseSearchBlendSpace.cpp
+    src/PoseSearchPCAPQ.cpp
     src/PoseSearchAssetCodec.cpp
     src/RigGraphCompiler.cpp
     src/RigGraphAssetCodec.cpp

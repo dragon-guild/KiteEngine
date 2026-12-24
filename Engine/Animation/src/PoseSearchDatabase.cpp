@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/PoseSearchPCAPQ.hpp>
 #include <Kite/AnimationPose.hpp>
 #include <Kite/MemoryTelemetry.hpp>
 #include <Kite/SectionedBinaryContainer.hpp>
@@ -352,6 +353,9 @@ namespace {
           m_Entries(other.m_Entries),
           m_NormalizedFeatures(other.m_NormalizedFeatures),
           m_KDNodes(other.m_KDNodes),
+          m_BlendSpaces(other.m_BlendSpaces),
+          m_IndexMode(other.m_IndexMode),
+          m_PCAPQIndex(other.m_PCAPQIndex),
           m_RuntimeMirrorTable(other.m_RuntimeMirrorTable),
           m_TrackedTelemetryBytes(0) {
         UpdateTelemetryAccounting();
@@ -380,6 +384,9 @@ namespace {
         m_Entries = other.m_Entries;
         m_NormalizedFeatures = other.m_NormalizedFeatures;
         m_KDNodes = other.m_KDNodes;
+        m_BlendSpaces = other.m_BlendSpaces;
+        m_IndexMode = other.m_IndexMode;
+        m_PCAPQIndex = other.m_PCAPQIndex;
         m_RuntimeMirrorTable = other.m_RuntimeMirrorTable;
         UpdateTelemetryAccounting();
         return *this;
@@ -406,6 +413,9 @@ namespace {
           m_Entries(std::move(other.m_Entries)),
           m_NormalizedFeatures(std::move(other.m_NormalizedFeatures)),
           m_KDNodes(std::move(other.m_KDNodes)),
+          m_BlendSpaces(std::move(other.m_BlendSpaces)),
+          m_IndexMode(other.m_IndexMode),
+          m_PCAPQIndex(std::move(other.m_PCAPQIndex)),
           m_RuntimeMirrorTable(std::move(other.m_RuntimeMirrorTable)),
           m_TrackedTelemetryBytes(other.m_TrackedTelemetryBytes) {
         other.m_TrackedTelemetryBytes = 0;
@@ -434,6 +444,9 @@ namespace {
         m_Entries = std::move(other.m_Entries);
         m_NormalizedFeatures = std::move(other.m_NormalizedFeatures);
         m_KDNodes = std::move(other.m_KDNodes);
+        m_BlendSpaces = std::move(other.m_BlendSpaces);
+        m_IndexMode = other.m_IndexMode;
+        m_PCAPQIndex = std::move(other.m_PCAPQIndex);
         m_RuntimeMirrorTable = std::move(other.m_RuntimeMirrorTable);
         m_TrackedTelemetryBytes = other.m_TrackedTelemetryBytes;
         other.m_TrackedTelemetryBytes = 0;
@@ -843,6 +856,11 @@ namespace {
         db->m_KDNodes.reserve(std::max<size_t>(1u, (n * 2u) / kKDLeafSize + 4u));
         db->m_KDNodes.emplace_back();
         db->BuildKDTreeRecursive(0, 0u, static_cast<uint32_t>(n));
+        if (def.IndexMode == PoseSearchIndexMode::PCA_PQ) {
+            if (!db->BuildPCAPQIndex(outError)) {
+                return false;
+            }
+        }
         db->UpdateTelemetryAccounting();
 
         outDb = std::move(db);
@@ -1094,6 +1112,23 @@ namespace {
         std::array<uint8_t, kMaxPoseSearchFeatureDim> qMask{};
         NormalizeQuery(query, qNorm, qMask, query.UsePoseFeatures);
         const uint32_t dim = m_FeatureDim;
+
+        if (m_IndexMode == PoseSearchIndexMode::PCA_PQ && m_PCAPQIndex && query.UsePoseFeatures) {
+            best = m_PCAPQIndex->Query(
+                qNorm.data(),
+                qMask.data(),
+                m_Entries.data(),
+                m_NormalizedFeatures.data(),
+                static_cast<uint32_t>(m_Entries.size()),
+                currentClipIndex,
+                currentTime,
+                m_ContinuingPoseBias);
+            if (outBreakdown && best.Valid) {
+                FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, best, *outBreakdown);
+            }
+            return best;
+        }
+
         const float biasSlack = ((m_ContinuingPoseBias < 0.0f) ? -m_ContinuingPoseBias : 0.0f) +
                                 ((m_MinEntryCostBias < 0.0f) ? -m_MinEntryCostBias : 0.0f);
 
@@ -1309,6 +1344,19 @@ namespace {
             sections.back().Data = std::move(bw.Bytes);
         }
 
+        // Optional PQPQ section storing PCA + IVF-PQ index (M64-E0.2).
+        if (m_PCAPQIndex && m_PCAPQIndex->IsValid()) {
+            std::vector<uint8_t> pqBytes;
+            if (!m_PCAPQIndex->Serialize(pqBytes, outError)) {
+                return false;
+            }
+            sections.emplace_back();
+            std::memcpy(sections.back().FourCC, kPoseSearchPCAPQSectionFourCC, 4u);
+            sections.back().SchemaVersion = 1u;
+            sections.back().Flags = 0u;
+            sections.back().Data = std::move(pqBytes);
+        }
+
         return SectionedBinaryWriter::Serialize(kPoseSearchKTDCDomain, productKey, sections, outBytes, 0u, outError);
     }
 
@@ -1443,6 +1491,16 @@ namespace {
                     db->m_Entries[i].ParamX = br.F32();
                     db->m_Entries[i].ParamY = br.F32();
                 }
+            }
+        }
+
+        std::span<const uint8_t> pqpqPayload;
+        if (reader.ReadSection(kPoseSearchPCAPQSectionFourCC, 1u, pqpqPayload, nullptr) ==
+                SectionedBinaryReader::SectionReadStatus::Ok && !pqpqPayload.empty()) {
+            std::shared_ptr<PoseSearchPCAPQIndex> pqIdx;
+            if (PoseSearchPCAPQIndex::Deserialize(pqpqPayload, pqIdx, nullptr) && pqIdx) {
+                db->m_PCAPQIndex = std::move(pqIdx);
+                db->m_IndexMode = PoseSearchIndexMode::PCA_PQ;
             }
         }
 
