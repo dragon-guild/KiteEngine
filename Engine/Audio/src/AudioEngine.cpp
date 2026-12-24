@@ -147,14 +147,23 @@ namespace Kite {
     bool AudioEngine::s_Initialized = false;
     bool AudioEngine::s_HeadlessMode = false;
     f32 AudioEngine::s_MasterVolume = 1.0f;
+    f32 AudioEngine::s_GlobalDopplerFactor = 1.0f;
     std::unique_ptr<ma_engine> AudioEngine::s_NativeEngine = nullptr;
     std::vector<std::shared_ptr<AudioSource>> AudioEngine::s_ActiveOneShots;
     std::mutex AudioEngine::s_AudioMutex;
+    AudioBusGraph AudioEngine::s_BusGraph;
+    AudioMixerController AudioEngine::s_MixerController;
+    VoicePool AudioEngine::s_VoicePool(64u);
+    SoundCueEvaluator AudioEngine::s_CueEvaluator;
+    std::unordered_map<std::string, std::string> AudioEngine::s_GlobalSwitches;
 
     bool AudioEngine::Init(const AudioEngineSpecification& spec) {
         if (s_Initialized) return true;
 
         s_MasterVolume = spec.MasterVolume;
+        s_GlobalDopplerFactor = std::max(0.0f, spec.DopplerFactor);
+        s_VoicePool.Initialize(std::clamp(spec.MaxActiveVoices, 8u, 512u));
+        s_CueEvaluator.ResetHistory();
         s_NativeEngine = std::make_unique<ma_engine>();
 
         ma_engine_config config = ma_engine_config_init();
@@ -171,6 +180,9 @@ namespace Kite {
                 s_HeadlessMode = true;
                 s_Initialized = true;
                 s_NativeEngine.reset();
+                s_BusGraph.Initialize(nullptr, spec.SampleRate, spec.Channels);
+                if (!spec.BusDefaults.empty()) s_BusGraph.ApplyDefaults(spec.BusDefaults);
+                s_BusGraph.SetBusVolume("Master", s_MasterVolume);
                 KITE_CORE_WARN("AudioEngine: No physical audio device detected or backend error ({0}). Operating in Headless/Mock Audio Mode.", (int)result);
                 return true;
             } else {
@@ -183,6 +195,8 @@ namespace Kite {
 
         s_HeadlessMode = false;
         s_Initialized = true;
+        s_BusGraph.Initialize(s_NativeEngine.get(), spec.SampleRate, spec.Channels);
+        if (!spec.BusDefaults.empty()) s_BusGraph.ApplyDefaults(spec.BusDefaults);
         SetMasterVolume(s_MasterVolume);
 
         KITE_CORE_INFO("AudioEngine: Successfully initialized miniaudio subsystem ({0}Hz, {1}ch, Master Volume: {2:.2f})",
@@ -201,6 +215,10 @@ namespace Kite {
             }
             s_ActiveOneShots.clear();
         }
+
+        s_BusGraph.Shutdown();
+        s_VoicePool.Clear();
+        s_GlobalSwitches.clear();
 
         if (s_NativeEngine && !s_HeadlessMode) {
             ma_engine_uninit(s_NativeEngine.get());
@@ -223,6 +241,7 @@ namespace Kite {
 
     void AudioEngine::SetMasterVolume(f32 volume) {
         s_MasterVolume = std::clamp(volume, 0.0f, 1.0f);
+        s_BusGraph.SetBusVolume("Master", s_MasterVolume);
         if (s_NativeEngine && !s_HeadlessMode) {
             ma_engine_set_volume(s_NativeEngine.get(), s_MasterVolume);
         }
@@ -233,7 +252,14 @@ namespace Kite {
     }
 
     void AudioEngine::Update() {
+        Update(1.0f / 60.0f);
+    }
+
+    void AudioEngine::Update(f32 deltaTimeSeconds) {
         if (!s_Initialized) return;
+
+        s_MixerController.Tick(deltaTimeSeconds, s_BusGraph);
+        s_VoicePool.Update(deltaTimeSeconds, AudioListener::GetPosition());
 
         std::lock_guard<std::mutex> lock(s_AudioMutex);
         s_ActiveOneShots.erase(
@@ -280,6 +306,150 @@ namespace Kite {
 
     ma_engine* AudioEngine::GetNativeEngine() {
         return s_NativeEngine.get();
+    }
+
+    AudioBusGraph& AudioEngine::GetBusGraph() { return s_BusGraph; }
+    AudioMixerController& AudioEngine::GetMixerController() { return s_MixerController; }
+    VoicePool& AudioEngine::GetVoicePool() { return s_VoicePool; }
+    SoundCueEvaluator& AudioEngine::GetCueEvaluator() { return s_CueEvaluator; }
+
+    void AudioEngine::ApplyBusDefaults(const std::vector<AudioBusDefaultConfig>& defaults) {
+        s_BusGraph.ApplyDefaults(defaults);
+    }
+
+    bool AudioEngine::SetBusVolume(const std::string& busName, f32 volume) {
+        if (busName == "Master" || busName == "master") {
+            SetMasterVolume(volume);
+            return true;
+        }
+        return s_BusGraph.SetBusVolume(busName, volume);
+    }
+
+    f32 AudioEngine::GetBusVolume(const std::string& busName) {
+        return s_BusGraph.GetBusVolume(busName);
+    }
+
+    bool AudioEngine::PushMixerSnapshot(const std::string& snapshotName, f32 fadeSeconds) {
+        return s_MixerController.PushSnapshot(snapshotName, fadeSeconds);
+    }
+
+    bool AudioEngine::PopMixerSnapshot(f32 fadeSeconds) {
+        return s_MixerController.PopSnapshot(fadeSeconds);
+    }
+
+    void AudioEngine::SetGlobalAudioSwitch(const std::string& paramName, const std::string& value) {
+        std::lock_guard<std::mutex> lock(s_AudioMutex);
+        s_GlobalSwitches[paramName] = value;
+    }
+
+    std::string AudioEngine::GetGlobalAudioSwitch(const std::string& paramName) {
+        std::lock_guard<std::mutex> lock(s_AudioMutex);
+        auto it = s_GlobalSwitches.find(paramName);
+        return (it != s_GlobalSwitches.end()) ? it->second : std::string{};
+    }
+
+    void AudioEngine::SetGlobalDopplerFactor(f32 factor) {
+        s_GlobalDopplerFactor = std::max(0.0f, factor);
+    }
+
+    f32 AudioEngine::GetGlobalDopplerFactor() {
+        return s_GlobalDopplerFactor;
+    }
+
+    VoiceHandle AudioEngine::PlaySoundCue(const SoundCueAsset& cue,
+                                          bool spatialized,
+                                          const glm::vec3& position,
+                                          f32 volumeScale,
+                                          f32 pitchScale,
+                                          const std::unordered_map<std::string, std::string>* switchOverrides,
+                                          SoundCueEvalResult* outEval) {
+        SoundCueEvalContext ctx{};
+        {
+            std::lock_guard<std::mutex> lock(s_AudioMutex);
+            ctx.SwitchParams = s_GlobalSwitches;
+        }
+        if (switchOverrides) {
+            for (const auto& [k, v] : *switchOverrides) {
+                ctx.SwitchParams[k] = v;
+            }
+        }
+        const glm::vec3 listenerPos = AudioListener::GetPosition();
+        const float dist = spatialized ? glm::length(position - listenerPos) : 0.0f;
+        ctx.Distance = dist;
+        ctx.VolumeScale = volumeScale;
+        ctx.PitchScale = pitchScale;
+
+        SoundCueEvalResult eval{};
+        if (!s_CueEvaluator.Evaluate(cue, ctx, eval) || eval.Layers.empty()) {
+            return kInvalidVoiceHandle;
+        }
+        if (outEval) *outEval = eval;
+
+        VoiceDescriptor desc{};
+        desc.ConcurrencyGroupHash = HashAudioName(cue.Concurrency.Group);
+        desc.GroupMaxVoices = cue.Concurrency.MaxVoices;
+        desc.StealPolicy = cue.Concurrency.StealPolicy;
+        desc.Priority = cue.Concurrency.Priority;
+        desc.EffectiveGain = std::max(0.0f, eval.AttenuationGain * volumeScale * cue.Volume);
+        desc.DistanceToListener = dist;
+        desc.MaxDistance = cue.Attenuation.MaxRadius;
+        desc.DopplerFactor = cue.Attenuation.EnableDoppler ? (cue.Attenuation.DopplerFactor * s_GlobalDopplerFactor) : 0.0f;
+        desc.Looping = eval.Layers.front().Looping;
+        desc.Virtualize = cue.Virtualize;
+        desc.Spatialized = spatialized && cue.Spatialized;
+        const int32_t busIdx = s_BusGraph.FindBusIndex(eval.Bus);
+        desc.BusIndex = static_cast<uint32_t>(busIdx >= 0 ? busIdx : 1);
+        desc.Position = position;
+
+        VoiceHandle handle = kInvalidVoiceHandle;
+        if (!s_VoicePool.Acquire(desc, handle)) {
+            return kInvalidVoiceHandle;
+        }
+
+        const std::string busName = (busIdx >= 0) ? eval.Bus : std::string("SFX");
+        float peakGain = 0.0f;
+        if (s_Initialized) {
+            for (const auto& layer : eval.Layers) {
+                auto src = std::make_shared<AudioSource>();
+                src->SetBus(busName);
+                if (src->Load(layer.ClipPath, layer.Streaming)) {
+                    src->SetSpatial(desc.Spatialized);
+                    if (desc.Spatialized) {
+                        src->SetPosition(position);
+                        src->SetMinDistance(cue.Attenuation.InnerRadius);
+                        src->SetMaxDistance(cue.Attenuation.MaxRadius);
+                        src->SetRollOff(cue.Attenuation.Rolloff);
+                        src->SetDopplerFactor(desc.DopplerFactor);
+                    }
+                    src->SetLooping(layer.Looping);
+                    src->SetVolume(layer.Gain);
+                    src->SetPitch(layer.Pitch);
+                    src->SetLowPassCutoffHz(layer.LpfCutoffHz);
+                    if (!desc.Virtualize || dist <= desc.MaxDistance * 1.05f || !desc.Spatialized) {
+                        src->Play();
+                    }
+                    peakGain = std::max(peakGain, layer.Gain * eval.AttenuationGain);
+                    std::lock_guard<std::mutex> lock(s_AudioMutex);
+                    s_ActiveOneShots.push_back(std::move(src));
+                }
+            }
+        }
+        s_BusGraph.InjectPeakLevel(busName, peakGain);
+        return handle;
+    }
+
+    VoiceHandle AudioEngine::PlaySoundCuePath(const std::string& cuePath,
+                                              bool spatialized,
+                                              const glm::vec3& position,
+                                              f32 volumeScale,
+                                              f32 pitchScale,
+                                              const std::unordered_map<std::string, std::string>* switchOverrides,
+                                              SoundCueEvalResult* outEval) {
+        SoundCueAsset cue{};
+        if (!SoundCueCodec::LoadFromVFS(cuePath, cue, nullptr)) {
+            return kInvalidVoiceHandle;
+        }
+        return PlaySoundCue(cue, spatialized, position, volumeScale, pitchScale, switchOverrides, outEval);
     }
 
     bool AudioEngine::ReadPCMFrames(float* outFrames, uint64_t frameCount, uint64_t* outFramesRead) {

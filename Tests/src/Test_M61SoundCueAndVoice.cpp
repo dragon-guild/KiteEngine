@@ -14,12 +14,20 @@
 
 #include <Kite/AssetDSL.hpp>
 #include <Kite/AssetTypes.hpp>
+#include <Kite/AudioBusGraph.hpp>
+#include <Kite/AudioEngine.hpp>
+#include <Kite/AudioMixerSnapshot.hpp>
+#include <Kite/Project.hpp>
+#include <Kite/ProjectSerializer.hpp>
+#include <Kite/ScriptableEntity.hpp>
+#include <Kite/ScriptModule.hpp>
 #include <Kite/SoundCue.hpp>
 #include <Kite/SoundCueEvaluator.hpp>
 #include <Kite/VoicePool.hpp>
 
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -314,6 +322,137 @@ namespace {
         }
     }
 
+    void TestBusGraphDSPAndNoDevice() {
+        static_assert(Kite::KITE_SCRIPT_ABI_VERSION == 5, "M61 must preserve Script ABI v5");
+
+        Kite::AudioEngineSpecification spec{};
+        spec.SampleRate = 48000u;
+        spec.Channels = 2u;
+        spec.MasterVolume = 0.8f;
+        spec.MaxActiveVoices = 32u;
+        spec.NoDevice = true;
+        spec.HeadlessSafe = true;
+        spec.BusDefaults = { { "UI", "Master", 0.5f } };
+
+        Check(Kite::AudioEngine::Init(spec), "AudioEngine::Init NoDevice succeeds");
+        auto& graph = Kite::AudioEngine::GetBusGraph();
+        Check(graph.HasBus("Master") && graph.HasBus("SFX") && graph.HasBus("Music") &&
+              graph.HasBus("Voice") && graph.HasBus("Ambience") && graph.HasBus("UI"),
+              "Built-in and custom bus created");
+
+        const int32_t weaponsIdx = graph.AddBus("Weapons", "SFX");
+        Check(weaponsIdx >= 0, "Custom sub-bus Weapons under SFX created");
+        Check(graph.SetBusVolume("SFX", 0.5f), "Set SFX volume");
+        Check(graph.SetBusVolume("Weapons", 0.5f), "Set Weapons volume");
+        const auto* wBus = graph.GetBus("Weapons");
+        Check(wBus && Approx(wBus->EffectiveGain, 0.8f * 0.5f * 0.5f, 1e-3f), "Hierarchical bus gain multiplies");
+
+        // Mute & Solo
+        graph.SetBusMuted("SFX", true);
+        Check(Approx(graph.GetBus("SFX")->EffectiveGain, 0.0f), "Mute zeroes SFX gain");
+        graph.SetBusMuted("SFX", false);
+        graph.SetBusSolo("Music", true);
+        Check(graph.GetBus("Music")->EffectiveGain > 0.0f && Approx(graph.GetBus("SFX")->EffectiveGain, 0.0f),
+              "Solo isolates Music bus");
+        graph.SetBusSolo("Music", false);
+
+        // DSP configuration
+        Kite::AudioBusDSPSettings dsp{};
+        dsp.LpfEnabled = true; dsp.LpfCutoffHz = 1200.0f;
+        dsp.HpfEnabled = true; dsp.HpfCutoffHz = 180.0f;
+        dsp.DelayEnabled = true; dsp.DelayWetMix = 0.25f; dsp.DelayDecay = 0.4f;
+        Check(graph.SetBusDSP("SFX", dsp), "SetBusDSP succeeds");
+        Check(Approx(graph.GetBus("SFX")->EffectiveLpfCutoffHz, 1200.0f, 1.0f), "LPF cutoff applied");
+        Check(Approx(graph.GetBus("SFX")->EffectiveHpfCutoffHz, 180.0f, 1.0f), "HPF cutoff applied");
+
+        if (!Kite::AudioEngine::IsHeadless()) {
+            std::vector<float> pcm(256 * 2, 0.0f);
+            uint64_t framesRead = 0;
+            Check(Kite::AudioEngine::ReadPCMFrames(pcm.data(), 256, &framesRead) && framesRead == 256,
+                  "ReadPCMFrames works with active bus DSP graph in NoDevice mode");
+        }
+
+        Kite::AudioEngine::Shutdown();
+    }
+
+    void TestSnapshotsAndSidechainDucking() {
+        Kite::AudioBusGraph graph;
+        graph.Initialize(nullptr, 48000u, 2u);
+        Kite::AudioMixerController mixer;
+
+        Check(mixer.PushSnapshot("Underwater", 1.0f), "Push Underwater snapshot");
+        // Advance halfway -> should be smoothly interpolated between neutral (1.0 / 20000Hz) and target (0.65 / 900Hz)
+        mixer.Tick(0.5f, graph);
+        const float midGain = graph.GetBus("SFX")->SnapshotGainMultiplier;
+        const float midLpf = graph.GetBus("SFX")->EffectiveLpfCutoffHz;
+        Check(midGain < 0.99f && midGain > 0.66f, "Snapshot gain crossfades smoothly at midpoint");
+        Check(midLpf < 19000.0f && midLpf > 950.0f, "Snapshot LPF crossfades smoothly at midpoint");
+
+        mixer.Tick(0.6f, graph);
+        Check(Approx(graph.GetBus("SFX")->SnapshotGainMultiplier, 0.65f, 1e-3f), "Snapshot gain converges");
+        Check(Approx(graph.GetBus("SFX")->EffectiveLpfCutoffHz, 900.0f, 5.0f), "Snapshot LPF converges");
+
+        Check(mixer.PopSnapshot(0.5f), "Pop back to Gameplay");
+        mixer.Tick(0.6f, graph);
+        Check(Approx(graph.GetBus("SFX")->SnapshotGainMultiplier, 1.0f, 1e-3f), "Popped snapshot restores neutral gain");
+
+        // Sidechain ducking: Voice triggers ducking on Music
+        mixer.ClearSidechainRules();
+        mixer.AddSidechainRule({ "Voice", "Music", 0.1f, 0.25f, 0.05f, 0.2f, 0.2f });
+        graph.SetBusActivityLevel("Voice", 0.8f);
+        for (int i = 0; i < 10; ++i) mixer.Tick(0.05f, graph);
+        Check(graph.GetBus("Music")->DuckGain < 0.35f, "Sidechain ducking attacks Music when Voice active");
+
+        // Drop voice level -> hold keeps Music ducked briefly, then release recovers
+        graph.SetBusActivityLevel("Voice", 0.0f);
+        graph.GetBus("Voice")->PeakMeterLinear = 0.0f;
+        mixer.Tick(0.1f, graph);
+        Check(graph.GetBus("Music")->DuckGain < 0.35f, "Sidechain hold keeps Music ducked");
+        for (int i = 0; i < 30; ++i) mixer.Tick(0.05f, graph);
+        Check(graph.GetBus("Music")->DuckGain > 0.9f, "Sidechain release restores Music gain");
+    }
+
+    void TestProjectAudioSettingsPersistence() {
+        auto proj = Kite::Project::CreateUntitled();
+        auto& cfg = proj->GetConfig();
+        cfg.Name = "M61AudioTestProj";
+        cfg.HasAuthoredAudioSettings = true;
+        cfg.AudioSettings.SampleRate = 44100u;
+        cfg.AudioSettings.Channels = 2u;
+        cfg.AudioSettings.MasterVolume = 0.72f;
+        cfg.AudioSettings.MaxActiveVoices = 96u;
+        cfg.AudioSettings.MaxOcclusionQueriesPerTick = 12u;
+        cfg.AudioSettings.DopplerFactor = 1.35f;
+        cfg.AudioSettings.DefaultSurfaceAudioTablePath = "audio/SurfaceTable.kiteasset";
+        cfg.AudioSettings.BusDefaults = {
+            { "SFX", "Master", 0.85f },
+            { "Weapons", "SFX", 0.9f }
+        };
+
+        const std::filesystem::path tmpDir = std::filesystem::temp_directory_path() / "kite_m61_proj_test";
+        std::filesystem::create_directories(tmpDir);
+        const std::filesystem::path projPath = tmpDir / "TestAudio.kiteproj";
+
+        Kite::ProjectSerializer ser(proj);
+        Check(ser.Serialize(projPath), "ProjectSerializer saves Audio.yaml");
+        Check(std::filesystem::exists(tmpDir / "Config" / "Audio.yaml"), "Config/Audio.yaml created");
+
+        auto loaded = Kite::Project::CreateUntitled();
+        Kite::ProjectSerializer deser(loaded);
+        Check(deser.Deserialize(projPath), "ProjectSerializer loads Audio.yaml");
+        const auto& las = loaded->GetConfig().AudioSettings;
+        Check(las.SampleRate == 44100u && las.MaxActiveVoices == 96u && las.MaxOcclusionQueriesPerTick == 12u,
+              "ProjectAudioSettings integers round-trip");
+        Check(Approx(las.MasterVolume, 0.72f, 1e-3f) && Approx(las.DopplerFactor, 1.35f, 1e-3f),
+              "ProjectAudioSettings floats round-trip");
+        Check(las.DefaultSurfaceAudioTablePath == "audio/SurfaceTable.kiteasset", "SurfaceAudioTablePath round-trip");
+        Check(las.BusDefaults.size() == 2u && las.BusDefaults[1].Name == "Weapons" && las.BusDefaults[1].Parent == "SFX",
+              "BusDefaults round-trip");
+
+        std::error_code ec;
+        std::filesystem::remove_all(tmpDir, ec);
+    }
+
 } // namespace
 
 int main() {
@@ -322,9 +461,12 @@ int main() {
     TestEvaluatorDeterminismAndNodes();
     TestAttenuationCurves();
     TestVoicePoolStealing();
+    TestBusGraphDSPAndNoDevice();
+    TestSnapshotsAndSidechainDucking();
+    TestProjectAudioSettingsPersistence();
 
     if (g_Failures == 0) {
-        std::cout << "[PASS] KiteM61SoundCueAndVoiceTests (Wave 1)\n";
+        std::cout << "[PASS] KiteM61SoundCueAndVoiceTests (Wave 1 + Wave 2)\n";
         return 0;
     }
     std::cerr << "[FAIL] KiteM61SoundCueAndVoiceTests failures=" << g_Failures << "\n";

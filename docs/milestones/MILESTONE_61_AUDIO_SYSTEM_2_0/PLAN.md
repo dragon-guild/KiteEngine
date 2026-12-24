@@ -1,6 +1,6 @@
 # Milestone 61 — Audio System 2.0 Plan
 
-- **Status:** In Progress (`4/16` checkpoints — Wave 1 complete; `Phase 90.0`–`90.3`, `4` Release Waves / `8` Batches `M61-A0`..`M61-D1` / `16` Atomic Checkpoints `M61-A0.1`..`M61-D1.2`).
+- **Status:** In Progress (`8/16` checkpoints — Waves 1–2 complete; `Phase 90.0`–`90.3`, `4` Release Waves / `8` Batches `M61-A0`..`M61-D1` / `16` Atomic Checkpoints `M61-A0.1`..`M61-D1.2`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, delivering `SoundCue` assets & `VoicePool` concurrency (Wave 1), hierarchical `AudioBusGraph` DSP & `AudioMixerSnapshot` ducking (Wave 2), `ReverbZone` spatial acoustics & budgeted Jolt raycast occlusion (Wave 3), and `SurfaceAudioTable`, `AnimationEvent`/Physics SFX bridging, Editor `AudioMixerPanel`, `AudioCooker`, `AssetLinter` `S001`–`S003`, and verification (Wave 4).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`).
@@ -16,10 +16,10 @@
 
 ## Wave 2 — `AudioBusGraph`, DSP, Snapshots & Sidechain Ducking (`M61-B0.1`..`M61-B1.2`)
 
-- [ ] **M61-B0.1 (`C61-05`)** — Implement hierarchical `AudioBusGraph` (`Master` <- `SFX`, `Music`, `Voice`, `Ambience`, plus custom sub-buses) backed by `miniaudio` `ma_sound_group` nodes with per-bus biquad LPF/HPF and reverb/delay DSP slots.
-- [ ] **M61-B0.2 (`C61-06`)** — Implement `AudioMixerSnapshot` timed crossfades (gain + filter cutoffs) and envelope-follower sidechain ducking (e.g., `Voice` ducking `Music`/`Ambience`) with smooth zipper-free interpolation.
-- [ ] **M61-B1.1 (`C61-07`)** — Add `ProjectAudioSettings` persistence (sample rate, voice cap, default bus graph, default `SurfaceAudioTable`) and wire live bus loading into `AudioEngine::Init`.
-- [ ] **M61-B1.2 (`C61-08`)** — Expose additive ABI-v5-safe `ScriptableEntity` audio helpers (`PlaySoundCue`, `SetBusVolume`, `PushMixerSnapshot`, `SetAudioSwitch`) and headless DSP/snapshot unit checks.
+- [x] **M61-B0.1 (`C61-05`)** — Implement hierarchical `AudioBusGraph` (`Master` <- `SFX`, `Music`, `Voice`, `Ambience`, plus custom sub-buses) backed by `miniaudio` `ma_sound_group` nodes with per-bus biquad LPF/HPF and reverb/delay DSP slots.
+- [x] **M61-B0.2 (`C61-06`)** — Implement `AudioMixerSnapshot` timed crossfades (gain + filter cutoffs) and envelope-follower sidechain ducking (e.g., `Voice` ducking `Music`/`Ambience`) with smooth zipper-free interpolation.
+- [x] **M61-B1.1 (`C61-07`)** — Add `ProjectAudioSettings` persistence (sample rate, voice cap, default bus graph, default `SurfaceAudioTable`) and wire live bus loading into `AudioEngine::Init`.
+- [x] **M61-B1.2 (`C61-08`)** — Expose additive ABI-v5-safe `ScriptableEntity` audio helpers (`PlaySoundCue`, `SetBusVolume`, `PushMixerSnapshot`, `SetAudioSwitch`) and headless DSP/snapshot unit checks.
 
 ## Wave 3 — Spatial Acoustics, Occlusion & Voice Virtualization (`M61-C0.1`..`M61-C1.2`)
 

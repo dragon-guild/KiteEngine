@@ -134,7 +134,22 @@ namespace Kite {
         KITE_INFO("RuntimeLayer attached - Initializing Kite Standalone Game Player (Zero-ImGui Shipping Runtime)");
 
         // Initialize Audio Subsystem
-        AudioEngine::Init();
+        {
+            AudioEngineSpecification audioSpec{};
+            const auto activeProj = m_PreparedProject ? m_PreparedProject : Project::GetActive();
+            if (activeProj) {
+                const auto& as = activeProj->GetConfig().AudioSettings;
+                audioSpec.SampleRate = as.SampleRate;
+                audioSpec.Channels = as.Channels;
+                audioSpec.MasterVolume = as.MasterVolume;
+                audioSpec.MaxActiveVoices = as.MaxActiveVoices;
+                audioSpec.DopplerFactor = as.DopplerFactor;
+                for (const auto& b : as.BusDefaults) {
+                    audioSpec.BusDefaults.push_back({ b.Name, b.Parent, b.Volume });
+                }
+            }
+            AudioEngine::Init(audioSpec);
+        }
 
         auto& window = Application::Get().GetWindow();
         m_WindowWidth = window.GetWidth();
@@ -520,7 +535,7 @@ namespace Kite {
     void RuntimeLayer::OnUpdate(Timestep ts) {
         if (m_Composition) m_Composition->Drain();
         // 0. Update Audio Subsystem
-        AudioEngine::Update();
+        AudioEngine::Update(ts.GetSeconds());
 
         // 1. Hotkey Controls
         if (Input::IsKeyPressed(KeyCode::F11)) {

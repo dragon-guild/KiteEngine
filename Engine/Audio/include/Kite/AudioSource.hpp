@@ -24,6 +24,8 @@ struct ma_sound;
 
 namespace Kite {
 
+    struct KiteAudioLpfNode;
+
     enum class AttenuationModel {
         None = 0,
         Inverse,
@@ -106,6 +108,12 @@ namespace Kite {
         f32 GetConeOuterAngle() const { return m_ConeOuterAngle; }
         f32 GetConeOuterGain() const { return m_ConeOuterGain; }
 
+        KITE_API void SetBus(const std::string& busName);
+        const std::string& GetBus() const { return m_BusName; }
+
+        KITE_API void SetLowPassCutoffHz(f32 cutoffHz);
+        f32 GetLowPassCutoffHz() const { return m_LowPassCutoffHz; }
+
         KITE_API f32 GetCursorSeconds() const;
         KITE_API void SetCursorSeconds(f32 seconds);
 
@@ -117,6 +125,11 @@ namespace Kite {
     private:
         std::shared_ptr<AudioClip> m_Clip;
         std::unique_ptr<ma_sound> m_Sound;
+        std::unique_ptr<KiteAudioLpfNode> m_LpfNode;
+        bool m_LpfNodeReady = false;
+        f32 m_LastAppliedLpfHz = 20000.0f;
+        std::string m_BusName = "SFX";
+        f32 m_LowPassCutoffHz = 20000.0f;
 
         f32 m_Volume = 1.0f;
         f32 m_Pitch = 1.0f;

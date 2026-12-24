@@ -424,6 +424,15 @@ namespace Kite {
         KITE_API float GetAIBlackboardFloat(const std::string& key, float defaultValue = 0.0f) const;
         KITE_API bool GetAIBlackboardBool(const std::string& key, bool defaultValue = false) const;
 
+        // Non-virtual ABI v5 Audio 2.0 helpers (preserves vtable layout and KITE_SCRIPT_ABI_VERSION == 5)
+        KITE_API uint64_t PlaySoundCue(const std::string& cuePath, const glm::vec3& position, float volumeScale = 1.0f, float pitchScale = 1.0f) const;
+        KITE_API uint64_t PlaySoundCue2D(const std::string& cuePath, float volumeScale = 1.0f, float pitchScale = 1.0f) const;
+        KITE_API bool SetBusVolume(const std::string& busName, float volume) const;
+        KITE_API float GetBusVolume(const std::string& busName) const;
+        KITE_API bool PushMixerSnapshot(const std::string& snapshotName, float fadeSeconds = 0.25f) const;
+        KITE_API bool PopMixerSnapshot(float fadeSeconds = 0.25f) const;
+        KITE_API void SetAudioSwitch(const std::string& paramName, const std::string& value) const;
+
         // Non-virtual ABI v5 DynamicMaterialInstance & MaterialParameterCollection helpers
         KITE_API bool CreateDynamicMaterialInstance(uint32_t slot = 0u);
         KITE_API bool SetMaterialScalar(std::string_view name, float value, uint32_t slot = 0u);

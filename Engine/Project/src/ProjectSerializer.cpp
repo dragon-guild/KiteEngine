@@ -259,6 +259,42 @@ namespace Kite {
         out << "    DeterministicSimulation: " << (ps.DeterministicSimulation ? "true" : "false") << "\n";
     }
 
+    static void ClampAudioSettings(ProjectAudioSettings& cfg) {
+        cfg.SampleRate = std::clamp(cfg.SampleRate, 8000u, 192000u);
+        cfg.Channels = std::clamp(cfg.Channels, 1u, 8u);
+        cfg.MasterVolume = ClampFiniteFloat(cfg.MasterVolume, 0.0f, 1.0f, 1.0f);
+        cfg.MaxActiveVoices = std::clamp(cfg.MaxActiveVoices, 8u, 512u);
+        cfg.MaxOcclusionQueriesPerTick = std::clamp(cfg.MaxOcclusionQueriesPerTick, 0u, 128u);
+        cfg.DopplerFactor = ClampFiniteFloat(cfg.DopplerFactor, 0.0f, 5.0f, 1.0f);
+        for (auto& b : cfg.BusDefaults) {
+            if (b.Parent.empty()) b.Parent = "Master";
+            b.Volume = ClampFiniteFloat(b.Volume, 0.0f, 4.0f, 1.0f);
+        }
+    }
+
+    void ProjectSerializer::AppendAudioSettingsYaml(std::ostream& out, const ProjectAudioSettings& raw) {
+        ProjectAudioSettings as = raw;
+        ClampAudioSettings(as);
+        out << "  AudioSettings:\n";
+        out << "    SampleRate: " << as.SampleRate << "\n";
+        out << "    Channels: " << as.Channels << "\n";
+        out << "    MasterVolume: " << as.MasterVolume << "\n";
+        out << "    MaxActiveVoices: " << as.MaxActiveVoices << "\n";
+        out << "    MaxOcclusionQueriesPerTick: " << as.MaxOcclusionQueriesPerTick << "\n";
+        out << "    DopplerFactor: " << as.DopplerFactor << "\n";
+        if (!as.DefaultSurfaceAudioTablePath.empty()) {
+            out << "    DefaultSurfaceAudioTablePath: " << as.DefaultSurfaceAudioTablePath << "\n";
+        }
+        if (!as.BusDefaults.empty()) {
+            out << "    Buses:\n";
+            for (const auto& b : as.BusDefaults) {
+                out << "      - Name: " << b.Name << "\n";
+                out << "        Parent: " << b.Parent << "\n";
+                out << "        Volume: " << b.Volume << "\n";
+            }
+        }
+    }
+
     static bool FloatDiff(float a, float b) {
         return std::abs(a - b) > 1e-6f;
     }
@@ -592,6 +628,16 @@ namespace Kite {
         return fout.str();
     }
 
+    static std::string SerializeAudioConfigBody(const ProjectConfig& config) {
+        if (!config.HasAuthoredAudioSettings && config.AudioSettings.BusDefaults.empty() &&
+            config.AudioSettings.DefaultSurfaceAudioTablePath.empty()) {
+            return {};
+        }
+        std::ostringstream fout;
+        ProjectSerializer::AppendAudioSettingsYaml(fout, config.AudioSettings);
+        return fout.str();
+    }
+
     ProjectSerializer::ProjectSerializer(std::shared_ptr<Project> project)
         : m_Project(project) {
     }
@@ -602,6 +648,7 @@ namespace Kite {
         return SerializeProjectDescriptor(config) +
                SerializeEngineConfigBody(config) +
                SerializePhysicsConfigBody(config) +
+               SerializeAudioConfigBody(config) +
                SerializeInputConfigBody(config);
     }
 
@@ -622,6 +669,7 @@ namespace Kite {
             const char* Header;
             std::string Body;
         };
+        std::string audioBody = SerializeAudioConfigBody(config);
         const ConfigFileSpec specs[3] = {
             {"Engine.yaml", "# Kite Engine Configuration (Render & Cook Settings)\n", SerializeEngineConfigBody(config)},
             {"Physics.yaml", "# Kite Engine Physics & Collision Layer Configuration\n", SerializePhysicsConfigBody(config)},
@@ -634,6 +682,13 @@ namespace Kite {
             const auto cfgPath = configDir / spec.Filename;
             if (!FileSystem::WriteTextFileAtomically(cfgPath, std::string(spec.Header) + spec.Body, &outError)) {
                 KITE_ERROR("ProjectSerializer: Failed to atomically save config '{0}': {1}", PathToUtf8(cfgPath), outError);
+                return false;
+            }
+        }
+        if (!audioBody.empty()) {
+            const auto audioCfgPath = configDir / "Audio.yaml";
+            if (!FileSystem::WriteTextFileAtomically(audioCfgPath, std::string("# Kite Engine Audio Configuration\n") + audioBody, &outError)) {
+                KITE_ERROR("ProjectSerializer: Failed to atomically save config '{0}': {1}", PathToUtf8(audioCfgPath), outError);
                 return false;
             }
         }
@@ -656,6 +711,7 @@ namespace Kite {
             Plugins,
             RenderSettings,
             PhysicsSettings,
+            AudioSettings,
             LayerNames,
             LayerMatrix,
             InputBindings,
@@ -705,6 +761,9 @@ namespace Kite {
                 } else if (trimmed == "PhysicsSettings:") {
                     section = Section::PhysicsSettings;
                     parsedConfig.HasAuthoredPhysicsSettings = true;
+                } else if (trimmed == "AudioSettings:") {
+                    section = Section::AudioSettings;
+                    parsedConfig.HasAuthoredAudioSettings = true;
                 } else if (trimmed == "LayerNames:") {
                     section = Section::LayerNames;
                 } else if (trimmed == "LayerCollisionMatrix:") {
@@ -1038,6 +1097,27 @@ namespace Kite {
                             else if (key == "DeterministicSimulation") ps.DeterministicSimulation = parseBool(val);
                         } catch (...) {}
                     }
+                } else if (section == Section::AudioSettings) {
+                    auto& as = parsedConfig.AudioSettings;
+                    if (trimmed.rfind("- Name:", 0) == 0) {
+                        ProjectAudioBusDefault b{};
+                        b.Name = Trim(trimmed.substr(7));
+                        as.BusDefaults.push_back(std::move(b));
+                    } else if (const auto colon = trimmed.find(':'); colon != std::string::npos) {
+                        const std::string key = Trim(trimmed.substr(0, colon));
+                        const std::string val = Trim(trimmed.substr(colon + 1));
+                        try {
+                            if (key == "SampleRate") as.SampleRate = static_cast<u32>(std::stoul(val));
+                            else if (key == "Channels") as.Channels = static_cast<u32>(std::stoul(val));
+                            else if (key == "MasterVolume") as.MasterVolume = std::stof(val);
+                            else if (key == "MaxActiveVoices") as.MaxActiveVoices = static_cast<u32>(std::stoul(val));
+                            else if (key == "MaxOcclusionQueriesPerTick") as.MaxOcclusionQueriesPerTick = static_cast<u32>(std::stoul(val));
+                            else if (key == "DopplerFactor") as.DopplerFactor = std::stof(val);
+                            else if (key == "DefaultSurfaceAudioTablePath") as.DefaultSurfaceAudioTablePath = val;
+                            else if (key == "Parent" && !as.BusDefaults.empty()) as.BusDefaults.back().Parent = val;
+                            else if (key == "Volume" && !as.BusDefaults.empty()) as.BusDefaults.back().Volume = std::stof(val);
+                        } catch (...) {}
+                    }
                 }
             }
             return true;
@@ -1048,7 +1128,7 @@ namespace Kite {
         }
 
         const std::filesystem::path parentDir = filepath.parent_path();
-        for (const char* relName : {"Config/Engine.yaml", "Config/Physics.yaml", "Config/Input.yaml"}) {
+        for (const char* relName : {"Config/Engine.yaml", "Config/Physics.yaml", "Config/Audio.yaml", "Config/Input.yaml"}) {
             const auto cfgPath = parentDir.empty() ? std::filesystem::path(relName) : (parentDir / relName);
             if (FileSystem::Exists(cfgPath)) {
                 const std::string cfgText = FileSystem::ReadTextFile(cfgPath);
@@ -1099,6 +1179,7 @@ namespace Kite {
 
         ClampRenderSettings(parsedConfig.RenderSettings);
         ClampPhysicsSettings(parsedConfig.PhysicsSettings);
+        ClampAudioSettings(parsedConfig.AudioSettings);
         parsedConfig.SelectedPlugins = std::move(selectedPlugins);
         m_Project->GetConfig() = std::move(parsedConfig);
 

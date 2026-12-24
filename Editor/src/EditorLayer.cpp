@@ -103,7 +103,21 @@ void EditorLayer::OnAttach() {
     reportStartup(0.22f, "Initializing audio & physics...", "AudioEngine & Jolt PhysicsScene");
 
     // Initialize Audio Subsystem
-    Kite::AudioEngine::Init();
+    {
+        Kite::AudioEngineSpecification audioSpec{};
+        if (auto activeProj = Kite::Project::GetActive()) {
+            const auto& as = activeProj->GetConfig().AudioSettings;
+            audioSpec.SampleRate = as.SampleRate;
+            audioSpec.Channels = as.Channels;
+            audioSpec.MasterVolume = as.MasterVolume;
+            audioSpec.MaxActiveVoices = as.MaxActiveVoices;
+            audioSpec.DopplerFactor = as.DopplerFactor;
+            for (const auto& b : as.BusDefaults) {
+                audioSpec.BusDefaults.push_back({ b.Name, b.Parent, b.Volume });
+            }
+        }
+        Kite::AudioEngine::Init(audioSpec);
+    }
 
     auto& window = Kite::Application::Get().GetWindow();
     Kite::ScriptHotReloadManager::Get().SyncInputContext(static_cast<GLFWwindow*>(window.GetNativeWindow()));
@@ -915,7 +929,7 @@ void EditorLayer::OnUpdate(Kite::Timestep ts) {
     }
 
     // 0. Update Audio Subsystem
-    Kite::AudioEngine::Update();
+    Kite::AudioEngine::Update(ts.GetSeconds());
 
 
     HandleEditorShortcuts(ts);

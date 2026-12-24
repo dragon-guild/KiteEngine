@@ -26,6 +26,7 @@
 #include <Kite/SceneCommandBuffer.hpp>
 #include <Kite/SceneVFXSystem.hpp>
 #include <Kite/SceneScheduler.hpp>
+#include <Kite/AudioEngine.hpp>
 #include <Kite/DynamicMaterialInstance.hpp>
 #include <Kite/MaterialParameterCollection.hpp>
 #include <cassert>
@@ -1093,6 +1094,49 @@ namespace Kite {
         ac.PendingRigControlResets.clear();
         ac.PendingRigControlResetAll = true;
         ac.RigControlStateDirty = true;
+    }
+
+    uint64_t ScriptableEntity::PlaySoundCue(const std::string& cuePath,
+                                            const glm::vec3& position,
+                                            float volumeScale,
+                                            float pitchScale) const {
+        if (cuePath.empty()) return 0ull;
+        SoundCueEvalResult eval{};
+        const VoiceHandle handle = AudioEngine::PlaySoundCuePath(
+            cuePath, true, position, volumeScale, pitchScale, nullptr, &eval);
+        if (handle != kInvalidVoiceHandle && eval.NoiseRadius > 0.0f) {
+            const uint64_t srcId = m_Entity ? static_cast<uint64_t>(m_Entity.GetUUID()) : 0ull;
+            ReportAINoiseStimulus(position, eval.NoiseRadius,
+                                  eval.NoiseLoudness > 0.0f ? eval.NoiseLoudness : 1.0f, srcId);
+        }
+        return handle;
+    }
+
+    uint64_t ScriptableEntity::PlaySoundCue2D(const std::string& cuePath,
+                                              float volumeScale,
+                                              float pitchScale) const {
+        if (cuePath.empty()) return 0ull;
+        return AudioEngine::PlaySoundCuePath(cuePath, false, glm::vec3(0.0f), volumeScale, pitchScale);
+    }
+
+    bool ScriptableEntity::SetBusVolume(const std::string& busName, float volume) const {
+        return AudioEngine::SetBusVolume(busName, volume);
+    }
+
+    float ScriptableEntity::GetBusVolume(const std::string& busName) const {
+        return AudioEngine::GetBusVolume(busName);
+    }
+
+    bool ScriptableEntity::PushMixerSnapshot(const std::string& snapshotName, float fadeSeconds) const {
+        return AudioEngine::PushMixerSnapshot(snapshotName, fadeSeconds);
+    }
+
+    bool ScriptableEntity::PopMixerSnapshot(float fadeSeconds) const {
+        return AudioEngine::PopMixerSnapshot(fadeSeconds);
+    }
+
+    void ScriptableEntity::SetAudioSwitch(const std::string& paramName, const std::string& value) const {
+        AudioEngine::SetGlobalAudioSwitch(paramName, value);
     }
 
 }

@@ -22,9 +22,15 @@
 #define NOMINMAX
 #endif
 #include <miniaudio.h>
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 
 namespace Kite {
+
+    struct KiteAudioLpfNode {
+        ma_lpf_node Node{};
+    };
 
     static ma_attenuation_model ToMAAttenuationModel(AttenuationModel model) {
         switch (model) {
@@ -60,6 +66,11 @@ namespace Kite {
 
             m_Clip = std::move(other.m_Clip);
             m_Sound = std::move(other.m_Sound);
+            m_LpfNode = std::move(other.m_LpfNode);
+            m_LpfNodeReady = other.m_LpfNodeReady;
+            m_LastAppliedLpfHz = other.m_LastAppliedLpfHz;
+            m_BusName = std::move(other.m_BusName);
+            m_LowPassCutoffHz = other.m_LowPassCutoffHz;
             m_Volume = other.m_Volume;
             m_Pitch = other.m_Pitch;
             m_Looping = other.m_Looping;
@@ -77,6 +88,7 @@ namespace Kite {
             m_ConeOuterGain = other.m_ConeOuterGain;
             m_IsInitialized = other.m_IsInitialized;
 
+            other.m_LpfNodeReady = false;
             other.m_IsInitialized = false;
         }
         return *this;
@@ -119,11 +131,12 @@ namespace Kite {
         const std::string vfsPathUtf8 = PathToUtf8(loadPath);
 
         ma_uint32 flags = streamFromDisk ? MA_SOUND_FLAG_STREAM : MA_SOUND_FLAG_DECODE;
+        auto* busGroup = static_cast<ma_sound_group*>(AudioEngine::GetBusGraph().GetNativeSoundGroup(m_BusName));
         ma_result result = ma_sound_init_from_file(
             engine,
             vfsPathUtf8.c_str(),
             flags,
-            nullptr,
+            busGroup,
             nullptr,
             m_Sound.get()
         );
@@ -151,11 +164,18 @@ namespace Kite {
         SetRollOff(m_RollOff);
         SetDopplerFactor(m_DopplerFactor);
         SetCone(m_ConeInnerAngle, m_ConeOuterAngle, m_ConeOuterGain);
+        SetLowPassCutoffHz(m_LowPassCutoffHz);
 
         return true;
     }
 
     void AudioSource::Unload() {
+        if (m_LpfNode && m_LpfNodeReady && AudioEngine::IsInitialized() && !AudioEngine::IsHeadless()) {
+            ma_lpf_node_uninit(&m_LpfNode->Node, nullptr);
+        }
+        m_LpfNode.reset();
+        m_LpfNodeReady = false;
+        m_LastAppliedLpfHz = 20000.0f;
         if (m_Sound && m_IsInitialized && AudioEngine::IsInitialized() && !AudioEngine::IsHeadless()) {
             ma_sound_uninit(m_Sound.get());
         }
@@ -300,6 +320,54 @@ namespace Kite {
         m_ConeOuterGain = outerGain;
         if (m_Sound && m_IsInitialized && !AudioEngine::IsHeadless()) {
             ma_sound_set_cone(m_Sound.get(), innerAngleRadians, outerAngleRadians, outerGain);
+        }
+    }
+
+    void AudioSource::SetBus(const std::string& busName) {
+        m_BusName = busName.empty() ? "SFX" : busName;
+        if (m_Sound && m_IsInitialized && AudioEngine::IsInitialized() && !AudioEngine::IsHeadless() && !m_LpfNodeReady) {
+            ma_engine* engine = AudioEngine::GetNativeEngine();
+            auto* group = static_cast<ma_sound_group*>(AudioEngine::GetBusGraph().GetNativeSoundGroup(m_BusName));
+            ma_node* target = group ? reinterpret_cast<ma_node*>(group) : (engine ? ma_engine_get_endpoint(engine) : nullptr);
+            if (target) {
+                ma_node_attach_output_bus(reinterpret_cast<ma_node*>(m_Sound.get()), 0, target, 0);
+            }
+        }
+    }
+
+    void AudioSource::SetLowPassCutoffHz(f32 cutoffHz) {
+        m_LowPassCutoffHz = std::clamp(cutoffHz, 80.0f, 20000.0f);
+        if (!m_Sound || !m_IsInitialized || !AudioEngine::IsInitialized() || AudioEngine::IsHeadless()) {
+            return;
+        }
+        ma_engine* engine = AudioEngine::GetNativeEngine();
+        if (!engine) return;
+        const bool needsFilter = (m_LowPassCutoffHz < 19900.0f);
+        if (!needsFilter && !m_LpfNodeReady) {
+            return;
+        }
+        const ma_uint32 ch = ma_engine_get_channels(engine);
+        const ma_uint32 sr = ma_engine_get_sample_rate(engine);
+        if (!m_LpfNodeReady) {
+            m_LpfNode = std::make_unique<KiteAudioLpfNode>();
+            ma_node_graph* graph = ma_engine_get_node_graph(engine);
+            ma_lpf_node_config cfg = ma_lpf_node_config_init(ch, sr, static_cast<double>(m_LowPassCutoffHz), 2);
+            if (graph && ma_lpf_node_init(graph, &cfg, nullptr, &m_LpfNode->Node) == MA_SUCCESS) {
+                auto* group = static_cast<ma_sound_group*>(AudioEngine::GetBusGraph().GetNativeSoundGroup(m_BusName));
+                ma_node* target = group ? reinterpret_cast<ma_node*>(group) : ma_engine_get_endpoint(engine);
+                if (target) {
+                    ma_node_attach_output_bus(reinterpret_cast<ma_node*>(&m_LpfNode->Node), 0, target, 0);
+                    ma_node_attach_output_bus(reinterpret_cast<ma_node*>(m_Sound.get()), 0, reinterpret_cast<ma_node*>(&m_LpfNode->Node), 0);
+                    m_LpfNodeReady = true;
+                    m_LastAppliedLpfHz = m_LowPassCutoffHz;
+                }
+            }
+            return;
+        }
+        if (std::fabs(m_LastAppliedLpfHz - m_LowPassCutoffHz) > 8.0f) {
+            ma_lpf_config cfg = ma_lpf_config_init(ma_format_f32, ch, sr, static_cast<double>(m_LowPassCutoffHz), 2);
+            ma_lpf_node_reinit(&cfg, &m_LpfNode->Node);
+            m_LastAppliedLpfHz = m_LowPassCutoffHz;
         }
     }
 

@@ -136,6 +136,23 @@ namespace Kite {
         int TerrainQuality = 2; // 0=Low, 1=Medium, 2=High, 3=Ultra
     };
 
+    struct ProjectAudioBusDefault {
+        std::string Name;
+        std::string Parent = "Master";
+        float Volume = 1.0f;
+    };
+
+    struct ProjectAudioSettings {
+        u32 SampleRate = 48000;
+        u32 Channels = 2;
+        float MasterVolume = 1.0f;
+        u32 MaxActiveVoices = 64;
+        u32 MaxOcclusionQueriesPerTick = 8;
+        float DopplerFactor = 1.0f;
+        std::string DefaultSurfaceAudioTablePath;
+        std::vector<ProjectAudioBusDefault> BusDefaults;
+    };
+
     struct ProjectPhysicsSettings {
         PhysicsWorldScalePreset ScalePreset = PhysicsWorldScalePreset::Standard;
         glm::vec3 Gravity{ 0.0f, -9.81f, 0.0f };
@@ -225,6 +242,8 @@ namespace Kite {
         bool HasAuthoredRenderSettings = false;
         ProjectPhysicsSettings PhysicsSettings{};
         bool HasAuthoredPhysicsSettings = false;
+        ProjectAudioSettings AudioSettings{};
+        bool HasAuthoredAudioSettings = false;
         std::array<std::string, NumPhysicsLayers> LayerNames = MakeDefaultLayerNames();
         std::array<u32, NumPhysicsLayers> LayerCollisionMatrix = MakeDefaultLayerCollisionMatrix();
 
