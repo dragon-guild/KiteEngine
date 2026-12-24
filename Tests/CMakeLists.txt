@@ -3621,6 +3621,23 @@ add_test(
 )
 set_tests_properties(KiteM64MotionMatchingCoreTests PROPERTIES LABELS "m64;animation;motionmatch;cpu" TIMEOUT 120)
 
+add_executable(KiteM64BlendStackAndChooserTests
+    src/Test_M64BlendStackAndChooser.cpp
+)
+target_link_libraries(KiteM64BlendStackAndChooserTests PRIVATE Kite::Engine Kite::Cooker)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM64BlendStackAndChooserTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM64BlendStackAndChooserTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM64BlendStackAndChooserTests
+    COMMAND KiteM64BlendStackAndChooserTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM64BlendStackAndChooserTests PROPERTIES LABELS "m64;animation;motionmatch;chooser;cpu" TIMEOUT 120)
+
 add_executable(KiteM55ComposablePoseVMTests
     src/Test_M55ComposablePoseVM.cpp
 )

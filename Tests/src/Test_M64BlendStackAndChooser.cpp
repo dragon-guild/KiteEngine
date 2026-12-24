@@ -1,0 +1,741 @@
+// Copyright 2026 Nguyen Phong (phong-nn) <nguyenphong0210pt@gmail.com>
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <Kite/AnimationAssetCodec.hpp>
+#include <Kite/AnimationClip.hpp>
+#include <Kite/AnimationDefinition.hpp>
+#include <Kite/AnimationResources.hpp>
+#include <Kite/ChooserTable.hpp>
+#include <Kite/CompiledControllerProgram.hpp>
+#include <Kite/FileSystem.hpp>
+#include <Kite/MotionMatchBlendStack.hpp>
+#include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/PoseSearchSchema.hpp>
+#include <Kite/ProjectCooker.hpp>
+#include <Kite/ProjectSerializer.hpp>
+#include <Kite/Skeleton.hpp>
+
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <new>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace {
+
+    thread_local bool g_CountHeapAllocs = false;
+    thread_local size_t g_HeapAllocCount = 0u;
+
+} // namespace
+
+void* operator new(std::size_t size) {
+    if (g_CountHeapAllocs) {
+        ++g_HeapAllocCount;
+    }
+    if (void* p = std::malloc(size ? size : 1u)) {
+        return p;
+    }
+    throw std::bad_alloc();
+}
+
+void operator delete(void* ptr) noexcept {
+    std::free(ptr);
+}
+
+void operator delete(void* ptr, std::size_t) noexcept {
+    std::free(ptr);
+}
+
+namespace {
+
+    bool Check(bool cond, const char* msg) {
+        if (!cond) {
+            std::cerr << "FAIL: " << msg << "\n";
+            return false;
+        }
+        return true;
+    }
+
+    struct ScopedTempDir {
+        std::filesystem::path Root;
+        explicit ScopedTempDir(const char* prefix) {
+            const auto base = std::filesystem::temp_directory_path() / "KiteEngineM64BTests";
+            std::error_code ec;
+            std::filesystem::create_directories(base, ec);
+            const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+            Root = base / (std::string(prefix) + "_" + std::to_string(stamp));
+            std::filesystem::create_directories(Root, ec);
+        }
+        ~ScopedTempDir() {
+            std::error_code ec;
+            std::filesystem::remove_all(Root, ec);
+        }
+    };
+
+    Kite::Bone MakeBone(const std::string& name, int parentId, const glm::vec3& localPos) {
+        Kite::Bone b;
+        b.Name = name;
+        b.ParentID = parentId;
+        b.LocalTransform = glm::translate(glm::mat4(1.0f), localPos);
+        b.HasExplicitBindTRS = true;
+        b.BindTranslation = localPos;
+        b.BindRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        b.BindScale = glm::vec3(1.0f);
+        return b;
+    }
+
+    Kite::SkeletonDefinition MakeRigDef() {
+        std::vector<Kite::Bone> bones = {
+            MakeBone("root", -1, glm::vec3(0.0f)),
+            MakeBone("pelvis", 0, glm::vec3(0.0f, 0.95f, 0.0f)),
+            MakeBone("thigh_l", 1, glm::vec3(-0.12f, -0.05f, 0.0f)),
+            MakeBone("foot_l", 2, glm::vec3(0.0f, -0.84f, 0.0f)),
+            MakeBone("thigh_r", 1, glm::vec3(0.12f, -0.05f, 0.0f)),
+            MakeBone("foot_r", 4, glm::vec3(0.0f, -0.84f, 0.0f))
+        };
+        std::vector<glm::mat4> globals(bones.size(), glm::mat4(1.0f));
+        for (size_t i = 0; i < bones.size(); ++i) {
+            const int p = bones[i].ParentID;
+            globals[i] = (p >= 0) ? (globals[static_cast<size_t>(p)] * bones[i].LocalTransform) : bones[i].LocalTransform;
+            bones[i].InverseBindMatrix = glm::inverse(globals[i]);
+        }
+        Kite::SkeletonDefinition def;
+        def.SchemaVersion = 1u;
+        def.Id = Kite::GenerateAnimationId();
+        def.Name = "M64BRig";
+        def.Bones = std::move(bones);
+        def.CompatibilitySignature = Kite::SkeletonDefinition::ComputeSignature(def.Bones);
+        return def;
+    }
+
+    std::shared_ptr<Kite::AnimationClip> MakeDirectionalClip(
+        const std::string& name,
+        const Kite::Skeleton& rig,
+        const glm::vec3& velXZ,
+        float thighAngle,
+        float duration = 1.2f,
+        float fps = 30.0f) {
+        auto clip = std::make_shared<Kite::AnimationClip>(name, duration, fps);
+        Kite::RootMotionConfig rm;
+        rm.Mode = Kite::RootMotionMode::RootBone;
+        rm.ExtractTranslationX = true;
+        rm.ExtractTranslationZ = true;
+        rm.ExtractYaw = true;
+        clip->SetRootMotion(rm);
+
+        Kite::AnimationChannel rootCh, thighL, thighR;
+        rootCh.BoneName = "root"; rootCh.BoneIndex = 0;
+        thighL.BoneName = "thigh_l"; thighL.BoneIndex = 2;
+        thighR.BoneName = "thigh_r"; thighR.BoneIndex = 4;
+
+        const uint32_t frames = static_cast<uint32_t>(std::round(duration * fps)) + 1u;
+        for (uint32_t i = 0; i < frames; ++i) {
+            const float t = std::min(duration, static_cast<float>(i) / fps);
+            const float phase = (duration > 1e-4f) ? (t / duration) : 0.0f;
+            const float swing = std::sin(phase * 6.2831853f) * thighAngle;
+            rootCh.Positions.push_back({ t, velXZ * t });
+            rootCh.Rotations.push_back({ t, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) });
+            thighL.Rotations.push_back({ t, glm::angleAxis(swing, glm::vec3(1.0f, 0.0f, 0.0f)) });
+            thighR.Rotations.push_back({ t, glm::angleAxis(-swing, glm::vec3(1.0f, 0.0f, 0.0f)) });
+        }
+        std::vector<Kite::AnimationChannel> chs;
+        chs.push_back(std::move(rootCh));
+        chs.push_back(std::move(thighL));
+        chs.push_back(std::move(thighR));
+        std::vector<std::string> errs;
+        clip->ReplaceChannels(std::move(chs), &rig, &errs);
+        return clip;
+    }
+
+    Kite::PoseSearchQuery MakeDirQuery(const glm::vec2& velXZ) {
+        Kite::PoseSearchQuery q{};
+        q.UsePoseFeatures = false;
+        const float len = glm::length(velXZ);
+        const glm::vec2 fwd = (len > 1e-4f) ? (velXZ / len) : glm::vec2(0.0f, 1.0f);
+        for (size_t h = 0; h < 3; ++h) {
+            q.TrajectoryPosXZ[h] = velXZ * Kite::kPoseTrajectoryHorizons[h];
+            q.TrajectoryFacingXZ[h] = fwd;
+        }
+        q.HasPastTrajectory = true;
+        q.PastTrajectoryCount = 2u;
+        q.PastTrajectoryOffsets[0] = -0.4f;
+        q.PastTrajectoryOffsets[1] = -0.2f;
+        q.PastTrajectoryPosXZ[0] = velXZ * -0.4f;
+        q.PastTrajectoryPosXZ[1] = velXZ * -0.2f;
+        q.PastTrajectoryFacingXZ[0] = fwd;
+        q.PastTrajectoryFacingXZ[1] = fwd;
+
+        q.FutureTrajectoryCount = 3u;
+        q.FutureTrajectoryOffsets[0] = 0.2f;
+        q.FutureTrajectoryOffsets[1] = 0.4f;
+        q.FutureTrajectoryOffsets[2] = 0.8f;
+        q.FutureTrajectoryPosXZ[0] = velXZ * 0.2f;
+        q.FutureTrajectoryPosXZ[1] = velXZ * 0.4f;
+        q.FutureTrajectoryPosXZ[2] = velXZ * 0.8f;
+        q.FutureTrajectoryFacingXZ[0] = fwd;
+        q.FutureTrajectoryFacingXZ[1] = fwd;
+        q.FutureTrajectoryFacingXZ[2] = fwd;
+        return q;
+    }
+
+    bool PoseIsFinite(const Kite::AnimationPose& p) {
+        for (const auto& t : p.Transforms) {
+            if (!std::isfinite(t.Translation.x) || !std::isfinite(t.Translation.y) || !std::isfinite(t.Translation.z) ||
+                !std::isfinite(t.Rotation.w) || !std::isfinite(t.Rotation.x) || !std::isfinite(t.Rotation.y) || !std::isfinite(t.Rotation.z) ||
+                !std::isfinite(t.Scale.x) || !std::isfinite(t.Scale.y) || !std::isfinite(t.Scale.z)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool TestBlendStackContinuityAndOverflow() {
+        std::cout << "[M64-B1.2] Running TestBlendStackContinuityAndOverflow...\n";
+        bool ok = true;
+
+        // Pure stack math: both SmoothStep and Quintic keep normalized weights == 1.0.
+        for (auto mode : { Kite::BlendStackCurveMode::SmoothStep, Kite::BlendStackCurveMode::Quintic }) {
+            Kite::MotionMatchBlendStack stack;
+            stack.Configure(4u, mode);
+            bool ov = false;
+            stack.PushLayer(0, 0, 0.0, 0.2f, true, false, 1u, ov);
+            ok &= Check(!ov && stack.GetActiveLayerCount() == 1u, "First push has no overflow");
+            stack.PushLayer(1, 1, 0.1, 0.2f, true, false, 1u, ov);
+            stack.PushLayer(2, 2, 0.2, 0.2f, true, false, 1u, ov);
+            stack.PushLayer(3, 3, 0.3, 0.2f, true, false, 1u, ov);
+            ok &= Check(!ov && stack.GetActiveLayerCount() == 4u, "Four pushes fill stack capacity cleanly");
+            stack.Step(0.05f, 1.0f, nullptr, nullptr);
+            float wSum = 0.0f;
+            for (uint32_t i = 0; i < stack.GetActiveLayerCount(); ++i) {
+                wSum += stack.GetLayer(i).Weight;
+            }
+            ok &= Check(std::abs(wSum - 1.0f) < 1e-4f, "BlendStack weights strictly sum to 1.0");
+            stack.PushLayer(4, 4, 0.0, 0.2f, true, false, 1u, ov);
+            ok &= Check(ov && stack.GetOverflowCount() == 1u && stack.GetActiveLayerCount() == 4u,
+                        "Fifth push signals overflow and increments OverflowCount");
+        }
+
+        // Runtime AnimatorInstanceState multi-clip continuity & overflow PoseInertializer fallback.
+        const auto rigDef = MakeRigDef();
+        auto rig = Kite::BuildAnimationSkeleton(rigDef);
+        auto cFwd   = MakeDirectionalClip("Fwd", *rig, glm::vec3(0, 0, 3), 0.7f);
+        auto cBack  = MakeDirectionalClip("Back", *rig, glm::vec3(0, 0, -3), 0.7f);
+        auto cLeft  = MakeDirectionalClip("Left", *rig, glm::vec3(-3, 0, 0), 0.7f);
+        auto cRight = MakeDirectionalClip("Right", *rig, glm::vec3(3, 0, 0), 0.7f);
+
+        auto schema = Kite::PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+        Kite::PoseSearchDatabaseDefinition dbDef;
+        dbDef.Id = Kite::GenerateAnimationId();
+        dbDef.Name = "DirDB";
+        dbDef.SkeletonRef = "Rig.kiteasset";
+        dbDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+        dbDef.SampleRate = 30.0f;
+        dbDef.InertializeDuration = 0.25f;
+        dbDef.ClipRefs = { "Fwd.kiteasset", "Back.kiteasset", "Left.kiteasset", "Right.kiteasset" };
+
+        std::shared_ptr<Kite::PoseSearchDatabase> db;
+        std::string err;
+        ok &= Check(Kite::PoseSearchDatabase::BuildFromClipsWithSchema(
+                        dbDef, schema, *rig, { cFwd, cBack, cLeft, cRight }, db, &err) && db,
+                    ("Build DirDB succeeds: " + err).c_str());
+        if (!db) return false;
+
+        Kite::AnimatorControllerDefinition ctrlDef;
+        ctrlDef.SchemaVersion = 1u;
+        ctrlDef.Id = Kite::GenerateAnimationId();
+        ctrlDef.Name = "BlendStackCtrl";
+        ctrlDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+        Kite::StateDefinition st;
+        st.Id = "st-mm"; st.Name = "LocoMM";
+        st.NodeType = Kite::AnimationNodeType::MotionMatching;
+        st.MotionAssetRef = "DirDB.kiteasset";
+        st.Loop = true;
+        ctrlDef.States.push_back(st);
+        ctrlDef.EntryStateId = st.Id;
+
+        Kite::ControllerCompileExtras extras;
+        extras.PoseSearchDatabases["DirDB.kiteasset"] = db;
+        std::unordered_map<std::string, std::shared_ptr<const Kite::AnimationClip>> clips{
+            { "Fwd.kiteasset", cFwd }, { "Back.kiteasset", cBack },
+            { "Left.kiteasset", cLeft }, { "Right.kiteasset", cRight }
+        };
+        auto prog = Kite::CompiledControllerProgram::Compile(ctrlDef, rig, clips, &err, &extras);
+        ok &= Check(prog != nullptr, ("Compile BlendStack controller: " + err).c_str());
+        if (!prog) return false;
+
+        Kite::AnimatorInstanceState inst;
+        inst.Initialize(prog);
+        inst.ConfigureMotionMatchBlendStack(4u, Kite::BlendStackCurveMode::Quintic);
+        inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::ForceInterrupt);
+
+        const std::array<glm::vec2, 5> dirs = {
+            glm::vec2(0, 3), glm::vec2(0, -3), glm::vec2(-3, 0), glm::vec2(3, 0), glm::vec2(0, 3)
+        };
+        bool sawMultiLayer = false;
+        bool sawOverflowInertialize = false;
+        float maxRotStepRad = 0.0f;
+        Kite::AnimationPose prevPose(rig->GetBoneCount());
+        bool hasPrev = false;
+
+        for (size_t d = 0; d < dirs.size(); ++d) {
+            inst.SetMotionMatchQuery(MakeDirQuery(dirs[d]));
+            inst.StepFixed(1.0f / 60.0f);
+            ok &= Check(PoseIsFinite(inst.GetCurrentPose()), "BlendStack pose stays finite");
+            if (inst.GetMotionMatchBlendStack().GetActiveLayerCount() >= 2u) sawMultiLayer = true;
+            if (inst.GetMotionMatchBlendStack().GetOverflowCount() > 0u && inst.IsInertializing()) {
+                sawOverflowInertialize = true;
+            }
+            if (hasPrev) {
+                for (size_t b = 2; b < rig->GetBoneCount(); ++b) {
+                    const float dotAbs = std::clamp(std::abs(glm::dot(
+                        glm::normalize(prevPose.Transforms[b].Rotation),
+                        glm::normalize(inst.GetCurrentPose().Transforms[b].Rotation))), 0.0f, 1.0f);
+                    maxRotStepRad = std::max(maxRotStepRad, 2.0f * std::acos(dotAbs));
+                }
+            }
+            prevPose = inst.GetCurrentPose();
+            hasPrev = true;
+        }
+        ok &= Check(sawMultiLayer, "Rapid reversals create >= 2 concurrent BlendStack layers");
+        ok &= Check(sawOverflowInertialize, "BlendStack overflow activates PoseInertializer fallback");
+        ok &= Check(maxRotStepRad < 0.6f, "Joint rotation delta remains bounded during rapid reversals");
+        return ok;
+    }
+
+    bool TestInterruptModesAndCostBreakdown() {
+        std::cout << "[M64-B1.2] Running TestInterruptModesAndCostBreakdown...\n";
+        bool ok = true;
+
+        const auto rigDef = MakeRigDef();
+        auto rig = Kite::BuildAnimationSkeleton(rigDef);
+        auto cFwd  = MakeDirectionalClip("Fwd", *rig, glm::vec3(0, 0, 3), 0.5f, 1.5f);
+        // BlockTransition covers entire [0.0, 1.2] window of Fwd clip.
+        cFwd->SetPoseSearchWindows({
+            { "w-lock", Kite::PoseSearchWindowKind::BlockTransition, 0.0f, 1.2f, 0.0f, "Locked" }
+        });
+        auto cBack = MakeDirectionalClip("Back", *rig, glm::vec3(0, 0, -3), 0.5f, 1.5f);
+
+        auto schema = Kite::PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+        Kite::PoseSearchDatabaseDefinition dbDefA;
+        dbDefA.Id = Kite::GenerateAnimationId();
+        dbDefA.Name = "DBA";
+        dbDefA.SkeletonRef = "Rig.kiteasset";
+        dbDefA.CompatibilitySignature = rigDef.CompatibilitySignature;
+        dbDefA.ClipRefs = { "Fwd.kiteasset", "Back.kiteasset" };
+
+        Kite::PoseSearchDatabaseDefinition dbDefB = dbDefA;
+        dbDefB.Id = Kite::GenerateAnimationId();
+        dbDefB.Name = "DBB";
+        dbDefB.ClipRefs = { "Back.kiteasset" };
+
+        std::shared_ptr<Kite::PoseSearchDatabase> dbA, dbB;
+        std::string err;
+        ok &= Check(Kite::PoseSearchDatabase::BuildFromClipsWithSchema(dbDefA, schema, *rig, { cFwd, cBack }, dbA, &err) && dbA,
+                    ("Build DBA: " + err).c_str());
+        ok &= Check(Kite::PoseSearchDatabase::BuildFromClipsWithSchema(dbDefB, schema, *rig, { cBack }, dbB, &err) && dbB,
+                    ("Build DBB: " + err).c_str());
+        if (!dbA || !dbB) return false;
+
+        // Verify PoseSearchCostBreakdown channel math.
+        Kite::PoseSearchCostBreakdown bd{};
+        const auto qRes = dbA->Query(MakeDirQuery(glm::vec2(0, -3)), 0u, 0.2f, &bd);
+        ok &= Check(qRes.Valid && bd.Valid, "Query fills PoseSearchCostBreakdown");
+        const float sumChannels = bd.PastTrajectoryCost + bd.FutureTrajectoryCost + bd.PoseCost +
+                                  bd.VelocityCost + bd.ContinuingBias + bd.WindowBias;
+        ok &= Check(std::abs(sumChannels - bd.TotalCost) < 1e-4f,
+                    "PoseSearchCostBreakdown components sum strictly to TotalCost");
+
+        Kite::AnimatorControllerDefinition ctrlDef;
+        ctrlDef.SchemaVersion = 1u;
+        ctrlDef.Id = Kite::GenerateAnimationId();
+        ctrlDef.Name = "InterruptCtrl";
+        ctrlDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+        Kite::StateDefinition st;
+        st.Id = "st-mm"; st.Name = "LocoMM";
+        st.NodeType = Kite::AnimationNodeType::MotionMatching;
+        st.MotionAssetRef = "DBA.kiteasset";
+        st.Loop = true;
+        ctrlDef.States.push_back(st);
+        ctrlDef.EntryStateId = st.Id;
+
+        Kite::ControllerCompileExtras extras;
+        extras.PoseSearchDatabases["DBA.kiteasset"] = dbA;
+        std::unordered_map<std::string, std::shared_ptr<const Kite::AnimationClip>> clips{
+            { "Fwd.kiteasset", cFwd }, { "Back.kiteasset", cBack }
+        };
+        auto prog = Kite::CompiledControllerProgram::Compile(ctrlDef, rig, clips, &err, &extras);
+        ok &= Check(prog != nullptr, "Compile InterruptCtrl");
+        if (!prog) return false;
+
+        Kite::AnimatorInstanceState inst;
+        inst.Initialize(prog);
+        inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::NeverInterruptDuringBlockWindow);
+        inst.SetMotionMatchQuery(MakeDirQuery(glm::vec2(0, 3)));
+        inst.StepFixed(0.05f);
+        ok &= Check(inst.GetMotionMatchActiveClipIndex() == 0, "Initial match selects Fwd (clip 0)");
+
+        // Request Back while inside BlockTransition -> must stay on clip 0 and report BlockedByWindow.
+        inst.SetMotionMatchQuery(MakeDirQuery(glm::vec2(0, -3)));
+        inst.StepFixed(0.2f);
+        ok &= Check(inst.GetMotionMatchActiveClipIndex() == 0 &&
+                        inst.GetLastMotionMatchCostBreakdown().BlockedByWindow,
+                    "NeverInterruptDuringBlockWindow blocks switch inside BlockTransition");
+
+        // ForceInterrupt bypasses BlockTransition immediately.
+        inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::ForceInterrupt);
+        inst.StepFixed(0.016f);
+        ok &= Check(inst.GetMotionMatchActiveClipIndex() == 1,
+                    "ForceInterrupt bypasses BlockTransition window");
+
+        // InterruptOnDatabaseChange switches cleanly and reports DatabaseChanged.
+        inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
+        inst.SetActivePoseSearchDatabase(dbB);
+        inst.StepFixed(0.016f);
+        ok &= Check(inst.GetLastMotionMatchCostBreakdown().DatabaseChanged &&
+                        inst.GetMotionMatchActiveClipIndex() == 0,
+                    "SetActivePoseSearchDatabase triggers immediate search with DatabaseChanged=true");
+        return ok;
+    }
+
+    bool TestChooserTableAllColumnsNestedZeroAllocAndKTDC() {
+        std::cout << "[M64-B1.2] Running TestChooserTableAllColumnsNestedZeroAllocAndKTDC...\n";
+        bool ok = true;
+        ScopedTempDir tmp("Chooser");
+
+        // Nested sub-chooser for Crouch vs Stand.
+        Kite::ChooserTableDefinition subDef;
+        subDef.Id = Kite::GenerateAnimationId();
+        subDef.Name = "SubLoco";
+        subDef.Columns = { { "Crouching", Kite::ChooserColumnKind::Bool } };
+        Kite::ChooserRowDefinition rCrouch;
+        rCrouch.Name = "Crouch"; rCrouch.Priority = 10;
+        rCrouch.ResultKind = Kite::ChooserResultKind::PoseSearchDatabase;
+        rCrouch.ResultAssetRef = "DB_Crouch.kiteasset";
+        Kite::ChooserCellPredicate cTrue; cTrue.Op = Kite::ChooserCellMatchOp::Equal; cTrue.BoolValue = true;
+        rCrouch.Cells = { cTrue };
+        subDef.Rows = { rCrouch };
+        subDef.FallbackResultKind = Kite::ChooserResultKind::PoseSearchDatabase;
+        subDef.FallbackAssetRef = "DB_Stand.kiteasset";
+
+        std::string err;
+        auto subTable = Kite::ChooserTable::Compile(subDef, &err);
+        ok &= Check(subTable != nullptr, ("Compile SubLoco ChooserTable: " + err).c_str());
+
+        // Main chooser exercising all 5 column kinds.
+        Kite::ChooserTableDefinition mainDef;
+        mainDef.Id = Kite::GenerateAnimationId();
+        mainDef.Name = "MainChooser";
+        mainDef.Columns = {
+            { "Grounded", Kite::ChooserColumnKind::Bool },
+            { "Stance", Kite::ChooserColumnKind::Int },
+            { "Speed", Kite::ChooserColumnKind::FloatRange },
+            { "Tags", Kite::ChooserColumnKind::GameplayTag },
+            { "Target", Kite::ChooserColumnKind::ObjectValid }
+        };
+
+        Kite::ChooserRowDefinition rowVault;
+        rowVault.Name = "Vault"; rowVault.Priority = 100;
+        rowVault.ResultKind = Kite::ChooserResultKind::AnimationMontage;
+        rowVault.ResultAssetRef = "M_Vault.kiteasset";
+        Kite::ChooserCellPredicate pAny, pTrue, pInt1, pRange, pTag, pValid;
+        pAny.Op = Kite::ChooserCellMatchOp::Any;
+        pTrue.Op = Kite::ChooserCellMatchOp::Equal; pTrue.BoolValue = true;
+        pInt1.Op = Kite::ChooserCellMatchOp::Equal; pInt1.IntValue = 1;
+        pRange.Op = Kite::ChooserCellMatchOp::InRange; pRange.FloatMin = 2.0f; pRange.FloatMax = 8.0f;
+        pTag.Op = Kite::ChooserCellMatchOp::HasTag; pTag.TagValue = "Traversal.Vault";
+        pValid.Op = Kite::ChooserCellMatchOp::IsValid;
+        rowVault.Cells = { pTrue, pInt1, pRange, pTag, pValid };
+
+        Kite::ChooserRowDefinition rowNested;
+        rowNested.Name = "GroundLoco"; rowNested.Priority = 50;
+        rowNested.ResultKind = Kite::ChooserResultKind::ChooserTable;
+        rowNested.ResultAssetRef = "SubLoco.kiteasset";
+        rowNested.Cells = { pTrue, pAny, pAny, pAny, pAny };
+
+        mainDef.Rows = { rowNested, rowVault }; // Out of priority order to verify sorting.
+        mainDef.FallbackResultKind = Kite::ChooserResultKind::PoseSearchDatabase;
+        mainDef.FallbackAssetRef = "DB_Air.kiteasset";
+
+        const auto textPath = (tmp.Root / "MainChooser.kiteasset").string();
+        ok &= Check(Kite::AnimationAssetCodec::SaveChooserTable(textPath, mainDef, &err),
+                    ("SaveChooserTable text: " + err).c_str());
+        Kite::ChooserTableDefinition loadedDef;
+        ok &= Check(Kite::AnimationAssetCodec::LoadChooserTable(textPath, loadedDef, &err),
+                    ("LoadChooserTable text: " + err).c_str());
+        auto mainTable = Kite::ChooserTable::Compile(loadedDef, &err);
+        ok &= Check(mainTable != nullptr, "Compile loaded MainChooser");
+
+        // KTDC CHSR binary round-trip.
+        std::vector<uint8_t> chsrBytes;
+        ok &= Check(mainTable->SerializeToKTDC(Kite::SHA256Digest{}, chsrBytes, &err),
+                    ("SerializeToKTDC CHSR: " + err).c_str());
+        std::shared_ptr<Kite::ChooserTable> mainBin;
+        ok &= Check(Kite::ChooserTable::DeserializeFromKTDC(chsrBytes, mainBin, &err) && mainBin,
+                    ("DeserializeFromKTDC CHSR: " + err).c_str());
+        if (!mainBin || !subTable) return false;
+
+        auto resolver = [](const void* ud, std::string_view ref) -> const Kite::ChooserTable* {
+            const auto* map = static_cast<const std::unordered_map<std::string, const Kite::ChooserTable*>*>(ud);
+            auto it = map->find(std::string(ref));
+            return (it != map->end()) ? it->second : nullptr;
+        };
+        std::unordered_map<std::string, const Kite::ChooserTable*> tables{
+            { "SubLoco.kiteasset", subTable.get() }
+        };
+
+        Kite::ChooserEvalContext ctxVault;
+        ctxVault.SetBool("Grounded", true);
+        ctxVault.SetInt("Stance", 1);
+        ctxVault.SetFloat("Speed", 4.5f);
+        ctxVault.AddGameplayTag("Traversal.Vault");
+        ctxVault.SetObjectValid("Target", true);
+        Kite::ChooserEvalResult res{};
+        ok &= Check(mainBin->Evaluate(ctxVault, res, resolver, &tables) &&
+                        res.ResultAssetRef == "M_Vault.kiteasset" &&
+                        res.ResultKind == Kite::ChooserResultKind::AnimationMontage,
+                    "All 5 column kinds + priority sorting select Vault montage");
+
+        // Nested evaluation.
+        Kite::ChooserEvalContext ctxNested;
+        ctxNested.SetBool("Grounded", true);
+        ctxNested.SetBool("Crouching", true);
+        ok &= Check(mainBin->Evaluate(ctxNested, res, resolver, &tables) &&
+                        res.ResultAssetRef == "DB_Crouch.kiteasset",
+                    "Nested ChooserTable resolves to DB_Crouch");
+
+        // Fallback evaluation.
+        Kite::ChooserEvalContext ctxAir;
+        ctxAir.SetBool("Grounded", false);
+        ok &= Check(mainBin->Evaluate(ctxAir, res, resolver, &tables) &&
+                        res.ResultAssetRef == "DB_Air.kiteasset",
+                    "ChooserTable returns fallback when no row matches");
+
+        // Cycle detection guard (Self -> Self).
+        Kite::ChooserTableDefinition cycDef;
+        cycDef.Id = Kite::GenerateAnimationId();
+        cycDef.Name = "Cyclic";
+        Kite::ChooserRowDefinition cycRow;
+        cycRow.Name = "Loop";
+        cycRow.ResultKind = Kite::ChooserResultKind::ChooserTable;
+        cycRow.ResultAssetRef = "Cyclic.kiteasset";
+        cycDef.Rows = { cycRow };
+        auto cycTable = Kite::ChooserTable::Compile(cycDef);
+        std::unordered_map<std::string, const Kite::ChooserTable*> cycMap{
+            { "Cyclic.kiteasset", cycTable.get() }
+        };
+        const bool cycOk = cycTable->Evaluate(Kite::ChooserEvalContext{}, res, resolver, &cycMap);
+        ok &= Check(!cycOk && res.HitCycleOrDepthLimit, "Nested ChooserTable cycle guard catches self-cycle");
+
+        // Zero-alloc & latency benchmark across 1,000 evaluations (non-nested fast path).
+        const auto t0 = std::chrono::steady_clock::now();
+        g_HeapAllocCount = 0u;
+        g_CountHeapAllocs = true;
+        bool evalAllOk = true;
+        for (int i = 0; i < 1000; ++i) {
+            evalAllOk &= mainBin->Evaluate(ctxVault, res);
+        }
+        g_CountHeapAllocs = false;
+        const auto t1 = std::chrono::steady_clock::now();
+        const double avgUs = std::chrono::duration<double, std::micro>(t1 - t0).count() / 1000.0;
+        std::cout << "[M64 Benchmark] ChooserTable avg eval latency = " << avgUs << " us, heap allocs = " << g_HeapAllocCount << "\n";
+        ok &= Check(evalAllOk && g_HeapAllocCount == 0u, "ChooserTable::Evaluate performs 0 heap allocations");
+        ok &= Check(avgUs <= 2.0, "ChooserTable::Evaluate avg latency <= 2.0 us");
+        return ok;
+    }
+
+    bool TestSelectByChooserAndStrictVFSPack() {
+        std::cout << "[M64-B1.2] Running TestSelectByChooserAndStrictVFSPack...\n";
+        bool ok = true;
+        ScopedTempDir tmp("StrictVFS");
+        const auto assetsDir = tmp.Root / "assets";
+        std::filesystem::create_directories(assetsDir);
+
+        const auto rigDef = MakeRigDef();
+        std::string err;
+        ok &= Check(Kite::AnimationAssetCodec::SaveSkeleton((assetsDir / "Rig.kiteasset").string(), rigDef, &err),
+                    "Save Rig.kiteasset");
+        auto rig = Kite::BuildAnimationSkeleton(rigDef);
+
+        auto cIdle = MakeDirectionalClip("Idle", *rig, glm::vec3(0, 0, 0), 0.1f, 0.8f);
+        auto cRun  = MakeDirectionalClip("Run", *rig, glm::vec3(0, 0, 4), 0.6f, 0.8f);
+        auto saveClip = [&](const std::string& file, const Kite::AnimationClip& c) {
+            Kite::AnimationClipDefinition cd;
+            cd.SchemaVersion = 1u; cd.Id = Kite::GenerateAnimationId();
+            cd.Name = c.GetName(); cd.Duration = c.GetDuration(); cd.FrameRate = c.GetTicksPerSecond();
+            cd.SkeletonRef = "Rig.kiteasset"; cd.CompatibilitySignature = rigDef.CompatibilitySignature;
+            cd.RootMotion = c.GetRootMotion(); cd.Channels = c.GetChannels();
+            return Kite::AnimationAssetCodec::SaveAnimationClipInline((assetsDir / file).string(), cd, &err);
+        };
+        ok &= Check(saveClip("Idle.kiteasset", *cIdle) && saveClip("Run.kiteasset", *cRun), "Save clip assets");
+
+        Kite::PoseSearchDatabaseDefinition dbIdleDef;
+        dbIdleDef.Id = Kite::GenerateAnimationId(); dbIdleDef.Name = "DB_Idle";
+        dbIdleDef.SkeletonRef = "Rig.kiteasset"; dbIdleDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+        dbIdleDef.ClipRefs = { "Idle.kiteasset" };
+        Kite::PoseSearchDatabaseDefinition dbRunDef = dbIdleDef;
+        dbRunDef.Id = Kite::GenerateAnimationId(); dbRunDef.Name = "DB_Run";
+        dbRunDef.ClipRefs = { "Run.kiteasset" };
+        ok &= Check(Kite::AnimationAssetCodec::SavePoseSearchDatabase((assetsDir / "DB_Idle.kiteasset").string(), dbIdleDef, &err) &&
+                    Kite::AnimationAssetCodec::SavePoseSearchDatabase((assetsDir / "DB_Run.kiteasset").string(), dbRunDef, &err),
+                    "Save DB_Idle & DB_Run");
+
+        Kite::ChooserTableDefinition chDef;
+        chDef.Id = Kite::GenerateAnimationId(); chDef.Name = "CHT_Loco";
+        chDef.Columns = { { "Moving", Kite::ChooserColumnKind::Bool } };
+        Kite::ChooserRowDefinition rMove;
+        rMove.Name = "Move"; rMove.Priority = 10;
+        rMove.ResultKind = Kite::ChooserResultKind::PoseSearchDatabase;
+        rMove.ResultAssetRef = "DB_Run.kiteasset";
+        Kite::ChooserCellPredicate eqTrue; eqTrue.Op = Kite::ChooserCellMatchOp::Equal; eqTrue.BoolValue = true;
+        rMove.Cells = { eqTrue };
+        chDef.Rows = { rMove };
+        chDef.FallbackResultKind = Kite::ChooserResultKind::PoseSearchDatabase;
+        chDef.FallbackAssetRef = "DB_Idle.kiteasset";
+        ok &= Check(Kite::AnimationAssetCodec::SaveChooserTable((assetsDir / "CHT_Loco.kiteasset").string(), chDef, &err),
+                    "Save CHT_Loco.kiteasset");
+
+        // Verify SelectByChooser PoseVM node switches active DB based on Bool parameter.
+        std::shared_ptr<Kite::PoseSearchDatabase> dbIdle, dbRun;
+        auto schema = Kite::PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+        Kite::PoseSearchDatabase::BuildFromClipsWithSchema(dbIdleDef, schema, *rig, { cIdle }, dbIdle, &err);
+        Kite::PoseSearchDatabase::BuildFromClipsWithSchema(dbRunDef, schema, *rig, { cRun }, dbRun, &err);
+        auto chCompiled = Kite::ChooserTable::Compile(chDef);
+
+        Kite::AnimatorControllerDefinition ctrlDef;
+        ctrlDef.SchemaVersion = 1u; ctrlDef.Id = Kite::GenerateAnimationId();
+        ctrlDef.Name = "ChooserCtrl";
+        ctrlDef.SkeletonRef = "Rig.kiteasset";
+        ctrlDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+        ctrlDef.Parameters.push_back({ "p-mov", "Moving", Kite::AnimatorParameterType::Bool, false });
+        Kite::StateDefinition st;
+        st.Id = "st-mm"; st.Name = "LocoMM"; st.NodeType = Kite::AnimationNodeType::MotionMatching;
+        st.MotionAssetRef = "DB_Idle.kiteasset"; st.Loop = true;
+        ctrlDef.States.push_back(st); ctrlDef.EntryStateId = st.Id;
+
+        Kite::PoseGraphNodeDefinition smN{ "n-sm", "StateMachine", "StateMachine" };
+        Kite::PoseGraphNodeDefinition chN{ "n-ch", "Chooser", "SelectByChooser" };
+        chN.TargetRef = "CHT_Loco.kiteasset";
+        Kite::PoseGraphNodeDefinition outN{ "n-out", "OutputPose", "OutputPose" };
+        ctrlDef.PoseGraphNodes = { smN, chN, outN };
+        ctrlDef.PoseGraphLinks = {
+            { "l1", "n-sm", "n-ch", "Input" },
+            { "l2", "n-ch", "n-out", "Input" }
+        };
+        Kite::ControllerCompileExtras extras;
+        extras.PoseSearchDatabases["DB_Idle.kiteasset"] = dbIdle;
+        extras.PoseSearchDatabases["DB_Run.kiteasset"] = dbRun;
+        extras.ChooserTables["CHT_Loco.kiteasset"] = chCompiled;
+        std::unordered_map<std::string, std::shared_ptr<const Kite::AnimationClip>> clipMap{
+            { "Idle.kiteasset", cIdle }, { "Run.kiteasset", cRun }
+        };
+        auto prog = Kite::CompiledControllerProgram::Compile(ctrlDef, rig, clipMap, &err, &extras);
+        ok &= Check(prog != nullptr, ("Compile SelectByChooser controller: " + err).c_str());
+        if (prog) {
+            Kite::AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            inst.SetBool("Moving", true);
+            inst.StepFixed(1.0f / 60.0f);
+            ok &= Check(inst.GetActivePoseSearchDatabase() == dbRun,
+                        "SelectByChooser switches active PoseSearchDatabase to DB_Run when Moving=true");
+        }
+
+        // Save controller so CookGraphBuilder traces Scene -> Controller -> ChooserTable -> PoseSearchDatabase.
+        ok &= Check(Kite::AnimationAssetCodec::SaveAnimatorController(
+                        (assetsDir / "Ctrl.kiteasset").string(), ctrlDef, &err),
+                    "Save Ctrl.kiteasset");
+
+        // Strict VFS KTPK v2 pack & load round-trip for ChooserTable -> PoseSearchDatabase.
+        {
+            std::ofstream ofs(assetsDir / "Start.kitescene");
+            ofs << "Scene: M64ChooserScene\n"
+                << "Entities:\n"
+                << "  - Entity: 100\n"
+                << "    TagComponent:\n"
+                << "      Tag: Actor\n"
+                << "    TransformComponent:\n"
+                << "      Translation: [0, 0, 0]\n"
+                << "      Rotation: [1, 0, 0, 0]\n"
+                << "      Scale: [1, 1, 1]\n"
+                << "    AnimatorComponent:\n"
+                << "      ControllerPath: Ctrl.kiteasset\n";
+        }
+        const auto projPath = tmp.Root / "Project.kiteproj";
+        {
+            std::ofstream ofs(projPath);
+            ofs << "Project:\n"
+                << "  Name: M64ChooserVFS\n"
+                << "  StartScene: Start.kitescene\n"
+                << "  AssetDirectory: assets\n"
+                << "  EnableScripting: false\n";
+        }
+        Kite::CookSettings cs{};
+        cs.ProjectPath = projPath;
+        cs.AssetDirectory = assetsDir;
+        cs.OutputDirectory = tmp.Root / "export";
+        cs.CopyExecutables = false;
+        cs.IncludeShaders = false;
+        cs.PrewarmShaders = false;
+        cs.CookPhysicsShapes = false;
+        cs.CookNavMeshes = false;
+        cs.CookTextures = false;
+        cs.RunAssetLintPreflight = false;
+        cs.VerifyStagedPackageIntegrity = true;
+        cs.VerifyStagedRuntimeContent = false;
+        cs.ValidatePluginDocument = [](const std::filesystem::path&, std::string&) { return true; };
+        const Kite::CookResult cookRes = Kite::ProjectCooker::CookProject(cs);
+        ok &= Check(cookRes.Success, ("ProjectCooker cooks ChooserTable KTDC CHSR: " + cookRes.ErrorMessage).c_str());
+        if (cookRes.Success) {
+            Kite::AnimationResourceCache::Get().Clear();
+            const bool mounted = Kite::FileSystem::MountPackage(cookRes.PackagePath);
+            ok &= Check(mounted, "Mount KTPK v2 package for ChooserTable Strict VFS test");
+            if (mounted) {
+                Kite::FileSystem::SetStrictPackageMode(true);
+                std::string loadDiag;
+                const auto vfsCh = Kite::LoadChooserTableResource("CHT_Loco.kiteasset", {}, &loadDiag);
+                ok &= Check(vfsCh != nullptr && vfsCh->GetRowCount() == 1u,
+                            ("Strict VFS loads cooked KTDC CHSR ChooserTable: " + loadDiag).c_str());
+                Kite::FileSystem::SetStrictPackageMode(false);
+                Kite::FileSystem::UnmountPackage();
+            }
+        }
+        return ok;
+    }
+
+} // namespace
+
+int main() {
+    bool allOk = true;
+    allOk &= TestBlendStackContinuityAndOverflow();
+    allOk &= TestInterruptModesAndCostBreakdown();
+    allOk &= TestChooserTableAllColumnsNestedZeroAllocAndKTDC();
+    allOk &= TestSelectByChooserAndStrictVFSPack();
+    if (!allOk) {
+        std::cerr << "KiteM64BlendStackAndChooserTests: FAILED\n";
+        return 1;
+    }
+    std::cout << "KiteM64BlendStackAndChooserTests: ALL PASS\n";
+    return 0;
+}

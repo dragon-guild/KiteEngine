@@ -1,6 +1,6 @@
 # Milestone 64 — Motion Matching 2.0, Chooser Tables, PoseHistory, BlendStack & Traversal Systems Plan
 
-- **Status:** In Progress (`7/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
+- **Status:** In Progress (`8/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
 - **Scope Split:**
   - **Waves 1–4 (`M64-A0.1`..`M64-D1.2`, `16` checkpoints):** Core UE5.4/5.5 GASP Motion Matching architecture, Chooser Tables, Editor Debugger, and `GASPAniGym` Locomotion + Traversal + Weapon Overlay showcase.
   - **Wave 5 (`M64-E0.1`..`M64-E1.2`, `4` checkpoints — *Schedulable Follow-Up / Phase 93.4*):** BlendSpaces inside `PoseSearchDatabase`, PCA + Product Quantization (`IVF-PQ`), Multi-Character Interaction Motion Matching, and M63 Networked Motion Matching Replication.
@@ -21,7 +21,7 @@
 - [x] **M64-B0.1 (`C64-05`)** — Upgrade `MotionMatching` runtime in `Engine/Animation` with a fixed-capacity **`BlendStack`** (`4–8` concurrent active layers advancing in parallel with `SmoothStep`/`Quintic` crossfades, per-layer mirror flag, and `PoseInertializer` fallback on stack overflow). Keep M38/M55/M59 tests green.
 - [x] **M64-B0.2 (`C64-06`)** — Implement `InterruptMode` (`ForceInterrupt`, `InterruptOnDatabaseChange`, `InterruptOnCostThreshold`, `NeverInterruptDuringBlockWindow`) and zero-alloc `PoseSearchCostBreakdown` telemetry (`PastTrajectory`, `FutureTrajectory`, `Pose`, `Velocity`, `ContinuingBias`, `WindowBias`, `ActiveLayerCount`).
 - [x] **M64-B1.1 (`C64-07`)** — Add `AssetKind::ChooserTable` (`ChooserTableDefinition`, `KTDC CHSR`), multi-column predicate matching (`Bool`, `Int`/`Enum`, `FloatRange`, `GameplayTag`, `ObjectValid`), zero-alloc runtime evaluator, `CompiledPoseOpKind::SelectByChooser`, additive ABI-v5 `ScriptableEntity::EvaluateChooser`, and `CookGraphBuilder` transitive dependency tracking.
-- [ ] **M64-B1.2 (`C64-08`)** — Add `KiteM64BlendStackAndChooserTests` covering concurrent `BlendStack` continuity (max per-frame joint delta under rapid direction reversal), overflow inertialization fallback, `BlockTransition` enforcement, `ChooserTable` evaluation parity/zero-alloc, and Strict VFS `KTPK` v2 loading.
+- [x] **M64-B1.2 (`C64-08`)** — Add `KiteM64BlendStackAndChooserTests` covering concurrent `BlendStack` continuity (max per-frame joint delta under rapid direction reversal), overflow inertialization fallback, `BlockTransition` enforcement, `ChooserTable` evaluation parity/zero-alloc, and Strict VFS `KTPK` v2 loading.
 
 ## Wave 3 — Root Motion Steering, Warping, Viewport Debugger, Editor UI & Linter (`M64-C0.1`..`M64-C1.2`, Phase `93.2`)
 
