@@ -336,9 +336,10 @@ namespace {
         const ExpectedCount expected[] = {
             { "VSMMarkPages.hlsl",         3u },
             { "VSMDirtyPyramid.hlsl",      2u },
-            { "VSMClusterCull.hlsl",       7u },
+            { "VSMClusterCull.hlsl",       10u },
             { "VSMClusterRasterSW.hlsl",   2u },
             { "VSMClusterRasterHW.hlsl",   8u },
+            { "VSMSkinnedShadow.hlsl",     2u },
             { "VisBufferSkeletalSkin.hlsl",4u },
             { "NaniteVisualize.hlsl",      2u }
         };

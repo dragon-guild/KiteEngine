@@ -643,66 +643,6 @@ def main():
         if case == "audio":
             audio_found = verify_audio_ktdc_archive(exported / "Data.kitepak")
             (output / "audio-ktdc.json").write_text(json.dumps(audio_found, indent=2), encoding="utf8")
-        if case == "audio":
-            import math, wave
-            audio_dir = assets / "audio"
-            audio_dir.mkdir(parents=True, exist_ok=True)
-            wav_path = audio_dir / "TestTone.wav"
-            with wave.open(str(wav_path), "wb") as wf:
-                wf.setnchannels(1)
-                wf.setsampwidth(2)
-                wf.setframerate(48000)
-                frames = bytearray()
-                for s in range(2400):
-                    val = int(12000.0 * math.sin(2.0 * math.pi * 440.0 * s / 48000.0) * (1.0 - s / 2400.0))
-                    frames += struct.pack("<h", val)
-                wf.writeframes(bytes(frames))
-            (audio_dir / "SC_ExportTest.kiteasset").write_text(
-                'SoundCue {\n'
-                '  name: "SC_ExportTest"\n'
-                '  bus: "SFX"\n'
-                '  volume: 0.8\n'
-                '  spatialized: true\n'
-                '  rootNodeId: 1\n'
-                '  Attenuation {\n'
-                '    curve: "InverseSquare"\n'
-                '    innerRadius: 1.0\n'
-                '    maxRadius: 30.0\n'
-                '  }\n'
-                '  Concurrency {\n'
-                '    group: "ExportSFX"\n'
-                '    maxVoices: 4\n'
-                '    stealPolicy: "Quietest"\n'
-                '  }\n'
-                '  Node {\n'
-                '    id: 1\n'
-                '    kind: "WavePlayer"\n'
-                '    clip: "audio/TestTone.wav"\n'
-                '  }\n'
-                '}\n',
-                encoding="utf-8",
-            )
-            scene = (
-                "Scene: AudioExportFixture\nEntities:\n"
-                "  - Entity: 51\n"
-                "    TagComponent:\n      Tag: AudioSource\n"
-                "    TransformComponent:\n      Translation: [0, 1, -3]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
-                "    AudioSourceComponent:\n"
-                "      AssetPath: audio/SC_ExportTest.kiteasset\n"
-                "      Bus: SFX\n"
-                "      IsSoundCue: true\n"
-                "      Volume: 0.8\n"
-                "      PlayOnAwake: true\n"
-                "  - Entity: 52\n"
-                "    TagComponent:\n      Tag: ReverbRoom\n"
-                "    TransformComponent:\n      Translation: [0, 0, 0]\n      Rotation: [1, 0, 0, 0]\n      Scale: [1, 1, 1]\n"
-                "    ReverbZoneComponent:\n"
-                "      Enabled: true\n"
-                "      Shape: Box\n"
-                "      HalfExtents: [10, 5, 10]\n"
-                "      TargetBus: SFX\n"
-                "      WetMix: 0.35\n"
-            )
         if case == "world_partition":
             assert not list(exported.rglob("*.kitecell")) and not list(exported.rglob("*.kitescene"))
             pak = exported / "Data.kitepak"

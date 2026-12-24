@@ -546,6 +546,10 @@ namespace Kite {
                     { "MSMain", S::Mesh, { { "KITE_VSM_HW_MESH_SHADER", "1" }, { "KITE_VSM_HW_USE_SPACE9", "1" } }, "6_5" },
                     { "PSMain", S::Fragment, { { "KITE_VSM_HW_USE_SPACE9", "1" } }, "6_5" }
                 } },
+                { "VSMSkinnedShadow.hlsl", {
+                    { "VSMain", S::Vertex },
+                    { "PSMain", S::Fragment }
+                } },
                 { "VisBufferSkeletalSkin.hlsl", {
                     { "CSSkinVertices", S::Compute },
                     { "CSRefitClusters", S::Compute },
