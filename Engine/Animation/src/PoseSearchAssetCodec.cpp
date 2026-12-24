@@ -14,6 +14,7 @@
 
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/Path.hpp>
 #include <algorithm>
 #include <unordered_set>
 
@@ -192,14 +193,14 @@ namespace Kite {
             return false;
         }
         const std::string text = AssetDSL::SerializeDocument(doc);
-        return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), text, outError);
     }
 
     bool AnimationAssetCodec::LoadPoseSearchDatabase(const std::string& filepath,
                                                      PoseSearchDatabaseDefinition& outDef,
                                                      std::string* outError) {
-        const std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        const std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "PoseSearchDatabase file not found: " + filepath;
             return false;
         }
@@ -328,14 +329,14 @@ namespace Kite {
             return false;
         }
         const std::string text = AssetDSL::SerializeDocument(doc);
-        return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), text, outError);
     }
 
     bool AnimationAssetCodec::LoadPoseSearchSchema(const std::string& filepath,
                                                    PoseSearchSchemaDefinition& outDef,
                                                    std::string* outError) {
-        const std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        const std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "PoseSearchSchema file not found: " + filepath;
             return false;
         }
@@ -412,14 +413,14 @@ namespace Kite {
             if (outError) *outError = "Failed to encode MirrorDataTable";
             return false;
         }
-        return FileSystem::WriteIdentifiedTextFile(filepath, AssetDSL::SerializeDocument(doc), outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), AssetDSL::SerializeDocument(doc), outError);
     }
 
     bool AnimationAssetCodec::LoadMirrorDataTable(const std::string& filepath,
                                                   MirrorDataTableDefinition& outDef,
                                                   std::string* outError) {
-        const std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        const std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "MirrorDataTable file not found: " + filepath;
             return false;
         }

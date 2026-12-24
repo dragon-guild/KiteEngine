@@ -39,7 +39,7 @@ bool IsExternalAssetRef(const std::string& ref) {
 }
 
 std::string NormalizeExtensionLower(const std::string& path) {
-    std::string ext = std::filesystem::path(path).extension().string();
+    std::string ext = PathToUtf8(PathFromUtf8(path).extension());
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return ext;
 }
@@ -55,7 +55,7 @@ uint64_t MixRevisionHash(uint64_t h, uint64_t v) {
 
 uint64_t ComputePersistentFileRevision(const std::string& resolvedPath) {
     if (resolvedPath.empty()) return 0;
-    const auto st = FileSystem::StatFile(resolvedPath);
+    const auto st = FileSystem::StatFile(PathFromUtf8(resolvedPath));
     if (!st.Exists) return 0;
     uint64_t h = 14695981039346656037ULL;
     h = MixRevisionHash(h, st.Size);
@@ -107,9 +107,9 @@ std::filesystem::path ResolveClipDiskCachePath(const std::string& resolvedPath,
     if (ec) { ec.clear(); filePath = std::filesystem::absolute(std::filesystem::u8path(resolvedPath), ec).lexically_normal(); }
     if (ec) return {};
 
-    std::string dirKey = NormalizePathKey(assetDir.generic_string());
+    std::string dirKey = NormalizePathKey(PathToUtf8(assetDir));
     if (!dirKey.empty() && dirKey.back() != '/') dirKey.push_back('/');
-    const std::string fileKey = NormalizePathKey(filePath.generic_string());
+    const std::string fileKey = NormalizePathKey(PathToUtf8(filePath));
     if (fileKey.size() <= dirKey.size() || fileKey.compare(0, dirKey.size(), dirKey) != 0) {
         return {};
     }
@@ -132,7 +132,8 @@ void WriteBytesAtomicBestEffort(const std::filesystem::path& targetPath, const s
     if (ec) return;
 
     const size_t tidHash = std::hash<std::thread::id>{}(std::this_thread::get_id());
-    const std::filesystem::path tmpPath = targetPath.string() + ".tmp." + std::to_string(tidHash);
+    std::filesystem::path tmpPath = targetPath;
+    tmpPath += ".tmp." + std::to_string(tidHash);
     {
         std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
         if (!out.is_open()) return;
@@ -151,7 +152,7 @@ void WriteBytesAtomicBestEffort(const std::filesystem::path& targetPath, const s
 
 uint64_t ComputeFileRevisionTag(const std::string& resolvedPath) {
     if (resolvedPath.empty()) return 0;
-    const auto st = FileSystem::StatFile(resolvedPath);
+    const auto st = FileSystem::StatFile(PathFromUtf8(resolvedPath));
     if (!st.Exists) return 0;
     uint64_t h = 14695981039346656037ULL;
     h = MixRevisionHash(h, FileSystem::GetSourceGeneration());
@@ -560,14 +561,14 @@ void EnumerateAnimatorControllerDependencies(const AnimatorControllerDefinition&
 
 std::string ResolveAnimationReference(const std::string& reference, const std::string& owner) {
     if (reference.empty() || reference.starts_with("inline:") || reference.starts_with("procedural://")) return {};
-    const std::filesystem::path path(reference);
+    const std::filesystem::path path = PathFromUtf8(reference);
     // Child dependencies are relative to their owning asset, then to the project asset root.
     if (path.is_relative() && !owner.empty()) {
-        const auto relative = (std::filesystem::path(owner).parent_path() / path).lexically_normal();
-        if (FileSystem::Exists(relative)) return relative.generic_string();
+        const auto relative = (PathFromUtf8(owner).parent_path() / path).lexically_normal();
+        if (FileSystem::Exists(relative)) return PathToUtf8(relative);
     }
-    if (FileSystem::Exists(path)) return path.lexically_normal().generic_string();
-    return FileSystem::ResolveAssetPath(path).lexically_normal().generic_string();
+    if (FileSystem::Exists(path)) return PathToUtf8(path.lexically_normal());
+    return PathToUtf8(FileSystem::ResolveAssetPath(path).lexically_normal());
 }
 
 std::shared_ptr<Skeleton> BuildAnimationSkeleton(const SkeletonDefinition& definition, std::string* diagnostic) {
@@ -587,7 +588,7 @@ std::shared_ptr<const Skeleton> LoadAnimationSkeleton(const std::string& referen
                                                       std::string* diagnostic) {
     if (diagnostic) diagnostic->clear();
     const std::string resolved = ResolveAnimationReference(reference, owner);
-    if (resolved.empty() || !FileSystem::Exists(resolved)) {
+    if (resolved.empty() || !FileSystem::Exists(PathFromUtf8(resolved))) {
         if (diagnostic) *diagnostic = "Missing native skeleton asset: " + reference;
         return nullptr;
     }
@@ -617,7 +618,7 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
         return nullptr;
     }
     const std::string resolved = ResolveAnimationReference(reference, owner);
-    if (resolved.empty() || !FileSystem::Exists(resolved)) {
+    if (resolved.empty() || !FileSystem::Exists(PathFromUtf8(resolved))) {
         if (diagnostic) *diagnostic = "Missing clip resource: " + reference;
         return nullptr;
     }
@@ -627,7 +628,7 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
     }
     const std::string signature = SkeletonDefinition::ComputeSignature(rig->GetBones());
     auto peekSidecarRef = [](const std::string& clipPath) -> std::string {
-        const auto st = FileSystem::StatFile(clipPath);
+        const auto st = FileSystem::StatFile(PathFromUtf8(clipPath));
         if (!st.Exists || st.Size == 0u) return {};
         const uint64_t peekBytes = std::min<uint64_t>(st.Size, 2048ull);
         std::vector<uint8_t> head;
@@ -648,18 +649,18 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
         const std::filesystem::path ownerDir = PathFromUtf8(resolved).parent_path();
         const std::filesystem::path refPath = PathFromUtf8(sidecarRef);
         std::string sidecarPath = PathToUtf8((ownerDir / refPath).lexically_normal());
-        if (!FileSystem::Exists(sidecarPath)) {
+        if (!FileSystem::Exists(PathFromUtf8(sidecarPath))) {
             const std::string resolvedRef = ResolveAnimationReference(sidecarRef, resolved);
-            if (!resolvedRef.empty() && FileSystem::Exists(resolvedRef)) {
+            if (!resolvedRef.empty() && FileSystem::Exists(PathFromUtf8(resolvedRef))) {
                 sidecarPath = resolvedRef;
             } else {
                 const std::string sibCand = PathToUtf8((ownerDir / refPath.filename()).lexically_normal());
-                if (FileSystem::Exists(sibCand)) {
+                if (FileSystem::Exists(PathFromUtf8(sibCand))) {
                     sidecarPath = sibCand;
                 }
             }
         }
-        if (!sidecarPath.empty() && FileSystem::Exists(sidecarPath)) {
+        if (!sidecarPath.empty() && FileSystem::Exists(PathFromUtf8(sidecarPath))) {
             revision = MixRevisionHash(revision, ComputeFileRevisionTag(sidecarPath));
             persistentRev = MixRevisionHash(persistentRev, ComputePersistentFileRevision(sidecarPath));
         }
@@ -669,7 +670,7 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
     }
 
     if (FileHasKTDCMagic(resolved)) {
-        const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(resolved);
+        const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(PathFromUtf8(resolved));
         std::shared_ptr<QuantizedAnimationClip> quantized;
         if (!QuantizedAnimationClip::DeserializeFromKTDC(rawBytes, quantized, diagnostic) || !quantized) {
             return nullptr;
@@ -695,7 +696,7 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
     if (!diskCachePath.empty()) {
         std::error_code ec;
         if (std::filesystem::exists(diskCachePath, ec) && !ec) {
-            const std::vector<uint8_t> cachedBytes = FileSystem::ReadBinaryFile(diskCachePath.string());
+            const std::vector<uint8_t> cachedBytes = FileSystem::ReadBinaryFile(diskCachePath);
             std::shared_ptr<QuantizedAnimationClip> quantized;
             if (!cachedBytes.empty() &&
                 QuantizedAnimationClip::DeserializeFromKTDC(cachedBytes, quantized, nullptr) &&
@@ -766,7 +767,7 @@ std::shared_ptr<const SkeletalMesh> LoadAnimationMesh(const std::string& referen
         return nullptr;
     }
     const std::string path = ResolveAnimationReference(reference, owner);
-    if (path.empty() || !FileSystem::Exists(path)) {
+    if (path.empty() || !FileSystem::Exists(PathFromUtf8(path))) {
         if (diagnostic) *diagnostic = "Missing skeletal mesh: " + reference;
         return nullptr;
     }
@@ -787,12 +788,12 @@ std::shared_ptr<const SkeletalMesh> LoadAnimationMesh(const std::string& referen
 
     auto rig = LoadAnimationSkeleton(definition.SkeletonRef, path, diagnostic);
     if (!rig) return nullptr;
-    if (geomPath.empty() || !FileSystem::Exists(geomPath)) {
+    if (geomPath.empty() || !FileSystem::Exists(PathFromUtf8(geomPath))) {
         if (diagnostic) *diagnostic = "Missing skeletal geometry binary: " + definition.GeometryRef;
         return nullptr;
     }
     SkeletalMeshData geometry;
-    const auto bytes = FileSystem::ReadBinaryFile(geomPath);
+    const auto bytes = FileSystem::ReadBinaryFile(PathFromUtf8(geomPath));
     const std::string rigSig = SkeletonDefinition::ComputeSignature(rig->GetBones());
     if (!AnimationAssetCodec::DecodeGeometry(bytes, geometry, nullptr, diagnostic, rigSig)) return nullptr;
     if (!definition.MaterialSlots.empty()) geometry.MaterialSlots = definition.MaterialSlots;
@@ -823,7 +824,7 @@ std::shared_ptr<Animator> LoadAnimationAnimator(const std::string& reference,
         return nullptr;
     }
     const std::string path = ResolveAnimationReference(reference, owner);
-    if (path.empty() || !FileSystem::Exists(path)) {
+    if (path.empty() || !FileSystem::Exists(PathFromUtf8(path))) {
         if (diagnostic) *diagnostic = "Missing animator controller asset: " + reference;
         return nullptr;
     }
@@ -854,7 +855,7 @@ std::shared_ptr<const CompiledControllerProgram> LoadCompiledControllerProgram(
         return nullptr;
     }
     const std::string path = ResolveAnimationReference(reference, ownerPath);
-    if (path.empty() || !FileSystem::Exists(path)) {
+    if (path.empty() || !FileSystem::Exists(PathFromUtf8(path))) {
         if (diagnostic) *diagnostic = "Missing animator controller asset: " + reference;
         return nullptr;
     }
@@ -901,7 +902,7 @@ std::shared_ptr<const CompiledMontage> LoadAnimationMontageResource(
         return nullptr;
     }
     const std::string path = ResolveAnimationReference(reference, ownerPath);
-    if (path.empty() || !FileSystem::Exists(path)) {
+    if (path.empty() || !FileSystem::Exists(PathFromUtf8(path))) {
         if (diagnostic) *diagnostic = "Missing animation montage asset: " + reference;
         return nullptr;
     }
@@ -951,7 +952,7 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
         return nullptr;
     }
     const std::string resolved = ResolveAnimationReference(reference, owner);
-    if (resolved.empty() || !FileSystem::Exists(resolved)) {
+    if (resolved.empty() || !FileSystem::Exists(PathFromUtf8(resolved))) {
         if (diagnostic) *diagnostic = "Missing PoseSearchDatabase resource: " + reference;
         return nullptr;
     }
@@ -966,7 +967,7 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
         return cached;
     }
 
-    const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(resolved);
+    const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(PathFromUtf8(resolved));
     if (rawBytes.size() >= 4u && std::memcmp(rawBytes.data(), "KTDC", 4) == 0) {
         std::shared_ptr<PoseSearchDatabase> db;
         if (!PoseSearchDatabase::DeserializeFromKTDC(rawBytes, db, diagnostic) || !db) {
@@ -995,11 +996,11 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
     bool hasCustomSchema = false;
     if (!def.SchemaRef.empty()) {
         const std::string schemaPath = ResolveAnimationReference(def.SchemaRef, resolved);
-        if (schemaPath.empty() || !FileSystem::Exists(schemaPath)) {
+        if (schemaPath.empty() || !FileSystem::Exists(PathFromUtf8(schemaPath))) {
             if (diagnostic) *diagnostic = "Missing PoseSearchSchema resource: " + def.SchemaRef;
             return nullptr;
         }
-        const std::vector<uint8_t> schemaBytes = FileSystem::ReadBinaryFile(schemaPath);
+        const std::vector<uint8_t> schemaBytes = FileSystem::ReadBinaryFile(PathFromUtf8(schemaPath));
         if (schemaBytes.size() >= 4u && std::memcmp(schemaBytes.data(), "KTDC", 4) == 0) {
             if (!PoseSearchSchemaDefinition::DeserializeFromKTDC(schemaBytes, customSchema, diagnostic)) {
                 return nullptr;
@@ -1023,7 +1024,7 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
     std::shared_ptr<MirrorDataTable> mirrorTable;
     if (!def.MirrorDataTableRef.empty()) {
         const std::string mirPath = ResolveAnimationReference(def.MirrorDataTableRef, resolved);
-        if (mirPath.empty() || !FileSystem::Exists(mirPath)) {
+        if (mirPath.empty() || !FileSystem::Exists(PathFromUtf8(mirPath))) {
             if (diagnostic) *diagnostic = "Missing MirrorDataTable resource: " + def.MirrorDataTableRef;
             return nullptr;
         }
@@ -1060,7 +1061,7 @@ std::shared_ptr<const ChooserTable> LoadChooserTableResource(
     std::string* diagnostic) {
     if (diagnostic) diagnostic->clear();
     const std::string resolved = ResolveAnimationReference(reference, owner);
-    if (resolved.empty() || !FileSystem::Exists(resolved)) {
+    if (resolved.empty() || !FileSystem::Exists(PathFromUtf8(resolved))) {
         if (diagnostic) *diagnostic = "Missing ChooserTable resource: " + reference;
         return nullptr;
     }
@@ -1072,7 +1073,7 @@ std::shared_ptr<const ChooserTable> LoadChooserTableResource(
     if (auto cached = AnimationResourceCache::Get().FindChooserTable(resolved, revision)) {
         return cached;
     }
-    const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(resolved);
+    const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(PathFromUtf8(resolved));
     if (rawBytes.size() >= 4u && std::memcmp(rawBytes.data(), "KTDC", 4) == 0) {
         std::shared_ptr<ChooserTable> table;
         if (!ChooserTable::DeserializeFromKTDC(rawBytes, table, diagnostic) || !table) {

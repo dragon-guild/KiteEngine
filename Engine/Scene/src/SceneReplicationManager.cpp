@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Kite/SceneReplicationManager.hpp>
+#include <Kite/AnimationComponents.hpp>
 #include <Kite/BitStream.hpp>
 #include <Kite/DataComponents.hpp>
 #include <Kite/Entity.hpp>
@@ -261,6 +262,22 @@ namespace Kite {
             pEnt->LastSentFieldBytes = std::move(currentFields);
             pEnt->UnackedCount++;
         }
+
+        // M64-E1.2: Optional 12-byte MotionMatchReplicationComponent trailer (0 bytes when absent/unchanged).
+        if (const auto* mm = reg.try_get<MotionMatchReplicationComponent>(handle); mm && mm->Enabled) {
+            const std::array<uint32_t, 3> words = { mm->Word0, mm->Word1, mm->Word2 };
+            const bool mmChanged = sendFull || !pEnt || !pEnt->HasAckedMotionMatch || (words != pEnt->LastAckedMotionMatch);
+            if (mmChanged) {
+                w.AlignToByte();
+                w.WriteUInt32(words[0]);
+                w.WriteUInt32(words[1]);
+                w.WriteUInt32(words[2]);
+                if (pEnt) {
+                    pEnt->LastSentMotionMatch = words;
+                }
+            }
+        }
+
         m_Metrics.LastPacketBytes = w.GetByteCount();
         return w.TakeBuffer();
     }
@@ -445,6 +462,8 @@ namespace Kite {
                 est.LastAckedRot = est.LastSentRot;
                 est.LastAckedVel = est.LastSentVel;
                 est.LastAckedFieldBytes = est.LastSentFieldBytes;
+                est.LastAckedMotionMatch = est.LastSentMotionMatch;
+                est.HasAckedMotionMatch = true;
                 m_Metrics.AcksReceived++;
             }
             return true;
@@ -542,6 +561,30 @@ namespace Kite {
                     nt->SnapshotBuffer.erase(nt->SnapshotBuffer.begin());
                 }
             }
+
+            // M64-E1.2: Consume optional 12-byte MotionMatchReplicationComponent trailer if present.
+            if (r.GetBitsRemaining() >= 96u) {
+                r.AlignToByte();
+                if (r.GetBitsRemaining() >= 96u) {
+                    const uint32_t w0 = r.ReadUInt32();
+                    const uint32_t w1 = r.ReadUInt32();
+                    const uint32_t w2 = r.ReadUInt32();
+                    if (!r.HasError()) {
+                        auto& mm = reg.get_or_emplace<MotionMatchReplicationComponent>(h);
+                        mm.Word0 = w0;
+                        mm.Word1 = w1;
+                        mm.Word2 = w2;
+                        if (auto* animComp = reg.try_get<AnimatorComponent>(h);
+                            animComp && animComp->AnimatorInstance && animComp->AnimatorInstance->GetStateMachine()) {
+                            auto& inst = animComp->AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
+                            if (inst.IsMotionMatchSimulatedProxy()) {
+                                inst.ApplyReplicatedMotionMatchState(mm.GetState(), 0.0f);
+                            }
+                        }
+                    }
+                }
+            }
+
             if (r.HasError()) return false;
             SendAck(fromPeer, netId, seq);
             return true;

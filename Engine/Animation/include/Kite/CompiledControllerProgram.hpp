@@ -26,6 +26,7 @@
 #include <Kite/ChooserTable.hpp>
 #include <Kite/MirrorDataTable.hpp>
 #include <Kite/MotionMatchBlendStack.hpp>
+#include <Kite/MotionMatchReplication.hpp>
 #include <Kite/PoseHistory.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/RuntimeRetargetTable.hpp>
@@ -640,6 +641,13 @@ namespace Kite {
             return m_LastMotionMatchCostBreakdown;
         }
 
+        // M64-E1.2: Compact 12B networked Motion Matching replication (zero client searches on simulated proxies).
+        KITE_API void SetMotionMatchSimulatedProxy(bool enabled) noexcept;
+        bool IsMotionMatchSimulatedProxy() const noexcept { return m_MotionMatchSimulatedProxy; }
+        KITE_API ReplicatedMotionMatchState BuildReplicatedMotionMatchState(uint16_t sequence) const noexcept;
+        KITE_API bool ApplyReplicatedMotionMatchState(const ReplicatedMotionMatchState& state,
+                                                      float estimatedRttHalfSec = 0.0f);
+
         const AnimationPose& GetCurrentPose() const { return m_FinalLocalPose; }
         const std::vector<glm::mat4>& GetGlobalMatrices() const { return m_GlobalMatrices; }
         const std::vector<glm::mat4>& GetSkinningMatrices() const { return m_SkinningMatrices; }
@@ -917,6 +925,9 @@ namespace Kite {
         std::shared_ptr<const PoseSearchDatabase> m_ActivePoseDatabaseOverride;
         std::vector<int32_t> m_ActivePoseDbOverrideClipMap;
         bool m_MotionMatchDatabaseChanged = false;
+        bool m_MotionMatchSimulatedProxy = false;
+        uint16_t m_LastAppliedMotionMatchSeq = 0u;
+        bool m_HasAppliedMotionMatchSeq = false;
 
         PoseHistoryBuffer m_PoseHistory;
         glm::vec3 m_ActorWorldPos{ 0.0f };

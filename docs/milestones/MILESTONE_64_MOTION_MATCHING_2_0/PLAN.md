@@ -1,6 +1,6 @@
 # Milestone 64 — Motion Matching 2.0, Chooser Tables, PoseHistory, BlendStack & Traversal Systems Plan
 
-- **Status:** In Progress (`19/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
+- **Status:** Completed & Verified (`20/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`; interactive `KiteEditor` GUI walkthrough `NOT RUN`).
 - **Scope Split:**
   - **Waves 1–4 (`M64-A0.1`..`M64-D1.2`, `16` checkpoints):** Core UE5.4/5.5 GASP Motion Matching architecture, Chooser Tables, Editor Debugger, and `GASPAniGym` Locomotion + Traversal + Weapon Overlay showcase.
   - **Wave 5 (`M64-E0.1`..`M64-E1.2`, `4` checkpoints — *Schedulable Follow-Up / Phase 93.4*):** BlendSpaces inside `PoseSearchDatabase`, PCA + Product Quantization (`IVF-PQ`), Multi-Character Interaction Motion Matching, and M63 Networked Motion Matching Replication.
@@ -42,7 +42,7 @@
 - [x] **M64-E0.1 (`C64-17`)** — **BlendSpaces Inside `PoseSearchDatabase`:** Support `BlendSpace1D` / `BlendSpace2D` references inside `PoseSearchDatabase`, cook sampled `(paramX, paramY, time)` entries into `KTDC POSE` v2, and evaluate interpolated BlendSpaces natively inside `BlendStack` layers.
 - [x] **M64-E0.2 (`C64-18`)** — **PCA & Product Quantization (`IVF-PQ`) for `> 50,000`-Pose DBs:** Add optional `SearchIndexMode::PCA_PQ` (`>= 97%` variance PCA + coarse IVF centroids + 8-bit ADC codebook) alongside exact `KDTree` default, verifying `< 80 µs` query latency and recall accuracy on a synthetic `100,000`-pose benchmark.
 - [x] **M64-E1.1 (`C64-19`)** — **Multi-Character / Interaction Motion Matching (`PoseSearchInteraction`):** Extend `PoseSearchSchema` with paired-actor relative transform/heading channels and `InteractionRole`, add dual-actor synchronized query returning `(ActorA_Clip, ActorB_Clip, SharedTime)`, and connect to M55 paired-bone `MotionWarpTargetComponent`.
-- [ ] **M64-E1.2 (`C64-20`)** — **Networked Motion Matching Replication (M63) & Milestone Closure:** Add compact `12 B` replicated Motion Matching state over M63 `NetworkIdentityComponent` with simulated-proxy `BlendStack` catch-up (zero redundant client searches), run `verify_runtime_export.py --cases animation`, and publish `docs/reviews/M64_MOTION_MATCHING_SCORECARD.md` and `docs/reviews/M64_CLOSURE_REPORT.md`.
+- [x] **M64-E1.2 (`C64-20`)** — **Networked Motion Matching Replication (M63) & Milestone Closure:** Add compact `12 B` replicated Motion Matching state over M63 `NetworkIdentityComponent` with simulated-proxy `BlendStack` catch-up (zero redundant client searches), run `verify_runtime_export.py --cases animation`, and publish `docs/reviews/M64_MOTION_MATCHING_SCORECARD.md` and `docs/reviews/M64_CLOSURE_REPORT.md`.
 
 ---
 
@@ -50,11 +50,11 @@
 
 | Gate | Target / Command | Status |
 | :--- | :--- | :---: |
-| Build & CPU CTest (`Release`) | `KiteM64*`, `KiteM59*`, `KiteM55*`, `KiteM38*` (`-L cpu -j 8`) | PASS (`14/14`, `17.16s`) |
-| Animation GPU CTest (`Release`) | `KiteM29CCompressionAndVertex48BTests`, `KiteM38*Tests_GPU` (`-L gpu -j 1`) | PENDING |
+| Build & CPU CTest (`Release`) | `KiteM64*`, `KiteM63(Replication\|Prediction)`, `KiteM59*`, `KiteM55*`, `KiteM38*` (`-L cpu -j 8`) | PASS (`17/17`) |
+| Animation GPU CTest (`Release`) | `KiteM29CCompressionAndVertex48BTests`, `KiteM38*Tests_GPU` (`-L gpu -j 1`) | PASS (`3/3`, `16.88s`) |
 | 12s `GASPAniGym` Smoothness Probe | `0` steady-state jumps, smooth 90°/180° turns/pivots via `BlendStack` | PASS (`5/5` DBs, `0` spikes, `0` NaNs, `maxPelvis=0.141m`) |
-| `500`-Actor Crowd Benchmark | Release `BlendStack` + `PoseHistory` + `Chooser` `<= 2.5 ms/frame` | PASS (`0.497 ms/frame` 16-bone canonical; `3.829 ms/frame` 90-bone UEFN stress) |
-| `100K`-Pose `PCA_PQ` Benchmark (Wave 5) | `<= 80 µs` avg query latency, verified recall vs exact linear | PASS (`42.65 µs`, `dim 32->15`, `var=0.978`, `recall@10=1.000`, `1.24 MB`, `build=758 ms`) |
-| Project Lint & Architecture Audit | `KiteCooker lint` (`0` errors/warnings), `check_architecture.py` (`0` violations), `audit_editor_ui_colors.py` | PASS (`0/0` lint on 134 reachable, `1650` files arch PASS, `0` UI color violations) |
-| Shipping Export (`Release`, Wave 5) | `verify_runtime_export.py --cases animation` (Strict VFS `KTPK` v2) | PENDING |
-| Interactive Desktop GUI Walkthrough | Live `ChooserTable`, Trajectory Overlay & `GASPAniGym` Play test in `KiteEditor` | PENDING |
+| `500`-Actor Crowd Benchmark | Release `BlendStack` + `PoseHistory` + `Chooser` `<= 2.5 ms/frame` | PASS (`0.561 ms/frame` 16-bone canonical; `3.862 ms/frame` 90-bone UEFN stress) |
+| `100K`-Pose `PCA_PQ` Benchmark (Wave 5) | `<= 80 µs` avg query latency, verified recall vs exact linear | PASS (`46.97 µs`, `dim 32->15`, `var=0.978`, `recall@10=1.000`, `1.24 MB`, `build=786.7 ms`) |
+| Project Lint & Architecture Audit | `KiteCooker lint` (`0` errors/warnings), `check_architecture.py` (`0` violations), `audit_editor_ui_colors.py` | PASS (`0/0` lint on 134 reachable, `1657` files arch PASS, `0` UI color violations) |
+| Shipping Export (`Release`, Wave 5) | `verify_runtime_export.py --cases animation` (Strict VFS `KTPK` v2) | PASS (`dx12`/`vulkan`/`MNTG`/`RIGG`, `60.78s`) |
+| Interactive Desktop GUI Walkthrough | Live `ChooserTable`, Trajectory Overlay & `GASPAniGym` Play test in `KiteEditor` | `NOT RUN` |

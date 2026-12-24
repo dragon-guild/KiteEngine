@@ -16,6 +16,7 @@
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/QuantizedAnimationClip.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/Path.hpp>
 #include <Kite/SectionedBinaryContainer.hpp>
 
 #include <algorithm>
@@ -673,14 +674,14 @@ namespace Kite {
             return false;
         }
         const std::string text = AssetDSL::SerializeDocument(doc);
-        return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), text, outError);
     }
 
     bool AnimationAssetCodec::LoadAnimationMontage(const std::string& filepath,
                                                    AnimationMontageDefinition& outDef,
                                                    std::string* outError) {
-        const std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        const std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "AnimationMontage file not found: " + filepath;
             return false;
         }

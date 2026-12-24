@@ -55,7 +55,7 @@ namespace {
         if (auto it = snapshot.FileIndexByKey.find(directKey); it != snapshot.FileIndexByKey.end()) {
             return &snapshot.Files[it->second];
         }
-        const std::string relStr = (ownerDirRel / PathFromUtf8(rawRef)).lexically_normal().generic_string();
+        const std::string relStr = PathToUtf8((ownerDirRel / PathFromUtf8(rawRef)).lexically_normal());
         if (auto it = snapshot.FileIndexByKey.find(NormKeyMM(relStr)); it != snapshot.FileIndexByKey.end()) {
             return &snapshot.Files[it->second];
         }

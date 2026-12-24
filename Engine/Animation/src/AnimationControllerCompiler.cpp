@@ -16,6 +16,7 @@
 #include <Kite/AnimationResources.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/Path.hpp>
 #include <Kite/JobSystem.hpp>
 #include <algorithm>
 #include <atomic>
@@ -174,7 +175,7 @@ std::shared_ptr<AnimationStateMachine> AnimationAssetCodec::CompileStateMachineF
         for (const auto& node : definition.PoseGraphNodes) {
             if (node.NodeType == "RuntimeRetarget" && !node.TargetRef.empty()) {
                 const std::string resolvedProf = ResolveAnimationReference(node.TargetRef, ownerPath);
-                if (!resolvedProf.empty() && FileSystem::Exists(resolvedProf)) {
+                if (!resolvedProf.empty() && FileSystem::Exists(PathFromUtf8(resolvedProf))) {
                     AnimationRetargetProfileDefinition prof;
                     if (AnimationAssetCodec::LoadRetargetProfile(resolvedProf, prof, diagnostic) && prof.AllowRuntimeRetarget) {
                         auto srcRig = LoadAnimationSkeleton(prof.SourceSkeletonRef, resolvedProf, diagnostic);
@@ -192,7 +193,7 @@ std::shared_ptr<AnimationStateMachine> AnimationAssetCodec::CompileStateMachineF
                     [&](const std::string& chooserRef, const std::string& relOwner, uint32_t depth) {
                         if (chooserRef.empty() || depth > kMaxChooserRecursionDepth) return;
                         const std::string resolvedChooser = ResolveAnimationReference(chooserRef, relOwner);
-                        if (resolvedChooser.empty() || !FileSystem::Exists(resolvedChooser)) return;
+                        if (resolvedChooser.empty() || !FileSystem::Exists(PathFromUtf8(resolvedChooser))) return;
                         if (!visitedChoosers.insert(resolvedChooser).second) return;
 
                         auto table = LoadChooserTableResource(chooserRef, relOwner, diagnostic);

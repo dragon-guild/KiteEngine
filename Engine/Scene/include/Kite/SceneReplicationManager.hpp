@@ -21,6 +21,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -122,6 +123,9 @@ namespace Kite {
             glm::dvec3 LastSentPos{ 0.0 };
             glm::quat LastSentRot{ 1.0f, 0.0f, 0.0f, 0.0f };
             glm::vec3 LastSentVel{ 0.0f };
+            bool HasAckedMotionMatch = false;
+            std::array<uint32_t, 3> LastAckedMotionMatch{};
+            std::array<uint32_t, 3> LastSentMotionMatch{};
         };
 
         struct PeerReplicationState {

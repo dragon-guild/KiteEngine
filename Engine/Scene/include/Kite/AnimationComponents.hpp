@@ -21,6 +21,7 @@
 #include <Kite/RigGraph.hpp>
 #include <Kite/AnimationIK.hpp>
 #include <Kite/LocomotionWarping.hpp>
+#include <Kite/MotionMatchReplication.hpp>
 #include <Kite/PoseSearchInteraction.hpp>
 #include <Kite/SpringBoneSolver.hpp>
 #include <Kite/CharacterController.hpp>
@@ -704,6 +705,27 @@ namespace Kite {
             Events.clear();
             NotifyStateEvents.clear();
             Overflowed = false;
+        }
+    };
+
+    /// M64-E1.2: Compact 12-byte replicated Motion Matching state component over M63 NetworkIdentityComponent.
+    struct MotionMatchReplicationComponent {
+        bool Enabled = true;
+        uint32_t Word0 = 0u;
+        uint32_t Word1 = 0u;
+        uint32_t Word2 = 0u;
+        uint16_t LocalSequence = 0u;
+        float MaxSendRateHz = 10.0f;
+
+        void SetState(const ReplicatedMotionMatchState& state) noexcept {
+            const auto w = PackMotionMatchStateToWords(state);
+            Word0 = w[0];
+            Word1 = w[1];
+            Word2 = w[2];
+        }
+
+        ReplicatedMotionMatchState GetState() const noexcept {
+            return UnpackMotionMatchStateFromWords({ Word0, Word1, Word2 });
         }
     };
 

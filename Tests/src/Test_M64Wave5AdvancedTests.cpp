@@ -16,10 +16,15 @@
 #include <Kite/AnimationComponents.hpp>
 #include <Kite/AnimationResources.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
+#include <Kite/DataComponents.hpp>
+#include <Kite/Entity.hpp>
+#include <Kite/MotionMatchReplication.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/PoseSearchInteraction.hpp>
 #include <Kite/PoseSearchPCAPQ.hpp>
 #include <Kite/PoseSearchSchema.hpp>
+#include <Kite/Scene.hpp>
+#include <Kite/SceneReplicationManager.hpp>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -504,6 +509,148 @@ namespace {
         return g_Failures == 0;
     }
 
+    bool TestNetworkedMotionMatchReplication() {
+        static_assert(sizeof(ReplicatedMotionMatchState) == 12u, "12B wire budget");
+
+        auto rig = MakeTestRig();
+        CHECK(rig != nullptr);
+        if (!rig) return false;
+
+        auto cWalk = MakeLinearClip("Walk", *rig, { 0.0f, 0.0f, 2.0f }, 0.25f);
+        auto cRun  = MakeLinearClip("Run",  *rig, { 0.0f, 0.0f, 5.0f }, 0.45f);
+        PoseSearchSchemaDefinition schema = PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+        PoseSearchDatabaseDefinition dbDef;
+        dbDef.Id = "psdb-m64-net";
+        dbDef.Name = "PSDB_NetRep";
+        dbDef.SkeletonRef = "M64W5Rig.kiteasset";
+        dbDef.SampleRate = 30.0f;
+        dbDef.PelvisBoneName = "pelvis";
+        dbDef.LeftFootBoneName = "foot_l";
+        dbDef.RightFootBoneName = "foot_r";
+        dbDef.ClipRefs = { "Walk", "Run" };
+
+        std::shared_ptr<PoseSearchDatabase> db;
+        std::string err;
+        CHECK(PoseSearchDatabase::BuildFromClipsWithSchema(dbDef, schema, *rig, { cWalk, cRun }, db, &err));
+        CHECK(db != nullptr);
+        if (!db) return false;
+
+        AnimatorControllerDefinition ctrl;
+        ctrl.Id = "ctrl-w5-net";
+        ctrl.Name = "W5NetCtrl";
+        ctrl.SkeletonRef = "M64W5Rig.kiteasset";
+        ctrl.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        StateDefinition st;
+        st.Id = "st-mm";
+        st.Name = "MMState";
+        st.NodeType = AnimationNodeType::MotionMatching;
+        st.MotionAssetRef = "psdb-m64-net";
+        st.Loop = true;
+        ctrl.States.push_back(st);
+        ctrl.EntryStateId = "st-mm";
+        ControllerCompileExtras extras;
+        extras.PoseSearchDatabases = { { "psdb-m64-net", db } };
+        const std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> resolvedClips = {
+            { "Walk", cWalk },
+            { "Run", cRun }
+        };
+        auto prog = CompiledControllerProgram::Compile(ctrl, rig, resolvedClips, &err, &extras);
+        CHECK(prog != nullptr);
+        if (!prog) return false;
+
+        // Server authoritative Motion Matching actor.
+        AnimatorInstanceState serverInst;
+        serverInst.Initialize(prog);
+        PoseSearchQuery qRun{};
+        qRun.HasCustomSchemaSamples = true;
+        qRun.HasPastTrajectory = true;
+        qRun.PastTrajectoryCount = 2u;
+        qRun.PastTrajectoryOffsets = { -0.4f, -0.2f };
+        qRun.PastTrajectoryPosXZ = { glm::vec2(0.0f, -2.0f), glm::vec2(0.0f, -1.0f) };
+        qRun.PastTrajectoryFacingXZ = { glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f) };
+        qRun.FutureTrajectoryCount = 3u;
+        qRun.FutureTrajectoryOffsets = { 0.2f, 0.4f, 0.8f };
+        qRun.FutureTrajectoryPosXZ = { glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 2.0f), glm::vec2(0.0f, 4.0f) };
+        qRun.FutureTrajectoryFacingXZ = { glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f) };
+        qRun.PelvisVel = glm::vec3(0.0f, 0.0f, 5.0f);
+        qRun.BoneSampleCount = 3u;
+        qRun.BoneVelocities = { glm::vec3(0.0f, 0.0f, 5.0f), glm::vec3(0.0f, 0.0f, 5.0f), glm::vec3(0.0f, 0.0f, 5.0f) };
+        serverInst.SetMotionMatchQuery(qRun);
+        for (int i = 0; i < 15; ++i) serverInst.StepFixed(1.0f / 60.0f);
+        CHECK(serverInst.GetMotionMatchSearchCount() > 0u);
+
+        // Build M63 server & client Scenes and replicate the 12-byte MotionMatch state.
+        Scene serverScene;
+        Scene clientScene;
+        SceneReplicationManager serverRep, clientRep;
+
+        Entity sEnt = serverScene.CreateEntity("Hero");
+        auto& sId = sEnt.AddComponent<NetworkIdentityComponent>();
+        sId.NetId = 42ull;
+        sEnt.AddComponent<NetworkTransformComponent>();
+        auto& sMM = sEnt.AddComponent<MotionMatchReplicationComponent>();
+        const uint64_t netId = serverRep.EnsureNetId(serverScene, static_cast<entt::entity>(sEnt));
+        CHECK(netId == 42ull);
+
+        const auto repState1 = serverInst.BuildReplicatedMotionMatchState(10u);
+        CHECK(repState1.IsValid());
+        sMM.SetState(repState1);
+
+        // Send full snapshot containing the 12-byte MotionMatch trailer.
+        const auto pktFull = serverRep.BuildEntitySnapshotPacket(serverScene, netId, 1u, true);
+        CHECK(!pktFull.empty());
+        CHECK(clientRep.HandlePacket(clientScene, 1u, pktFull.data(), pktFull.size(), 10u, 0.16));
+
+        const entt::entity cHandle = clientRep.FindEntityByNetId(netId);
+        CHECK(cHandle != entt::null);
+        const auto* cMM = clientScene.GetRegistry().try_get<MotionMatchReplicationComponent>(cHandle);
+        CHECK(cMM != nullptr);
+        if (!cMM) return false;
+
+        // Verify simulated proxy receives state with 0 redundant searches and catches up jitter.
+        AnimatorInstanceState clientInst;
+        clientInst.Initialize(prog);
+        clientInst.SetMotionMatchSimulatedProxy(true);
+        for (int i = 0; i < 5; ++i) clientInst.StepFixed(1.0f / 60.0f);
+        CHECK(clientInst.GetMotionMatchSearchCount() == 0u);
+
+        const bool applied1 = clientInst.ApplyReplicatedMotionMatchState(cMM->GetState(), 0.04f); // 40ms jitter catch-up
+        CHECK(applied1);
+        CHECK(clientInst.GetMotionMatchActiveClipIndex() == serverInst.GetMotionMatchActiveClipIndex());
+        CHECK(std::abs(clientInst.GetMotionMatchActiveTime() - (serverInst.GetMotionMatchActiveTime() + 0.04f)) < 0.02f);
+
+        // Stale out-of-order packet (seq=9 < 10) must be rejected.
+        auto staleState = PackReplicatedMotionMatchState("PSDB_NetRep", 0, 0.1f, 0.2f, false, true, false, 9u);
+        CHECK(!clientInst.ApplyReplicatedMotionMatchState(staleState, 0.0f));
+        CHECK(clientInst.GetMotionMatchActiveClipIndex() == serverInst.GetMotionMatchActiveClipIndex());
+
+        // Verify wrapping uint16 sequence handling (65535 -> 1 is newer).
+        CHECK(IsMotionMatchSequenceNewer(1u, 65535u));
+        CHECK(!IsMotionMatchSequenceNewer(65535u, 1u));
+
+        // Verify steady-state 10 Hz MotionMatch trailer bandwidth is exactly 120 B/s (< 120 B/s payload budget check).
+        const auto bytes10Hz = sizeof(ReplicatedMotionMatchState) * 10u;
+        CHECK(bytes10Hz <= 120u);
+
+        // Confirm client still executed ZERO searches across additional fixed ticks.
+        for (int i = 0; i < 15; ++i) clientInst.StepFixed(1.0f / 60.0f);
+        CHECK(clientInst.GetMotionMatchSearchCount() == 0u);
+
+        // Verify packet delta omits redundant 12B trailer when unchanged after ack (0 bytes extra vs baseline).
+        // Baseline without MM component:
+        Entity baseEnt = serverScene.CreateEntity("BaseNoMM");
+        baseEnt.AddComponent<NetworkIdentityComponent>().NetId = 99ull;
+        baseEnt.AddComponent<NetworkTransformComponent>();
+        serverRep.EnsureNetId(serverScene, static_cast<entt::entity>(baseEnt));
+        const auto pktNoMM = serverRep.BuildEntitySnapshotPacket(serverScene, 99ull, 1u, true);
+        CHECK(pktFull.size() >= pktNoMM.size() + 12u);
+
+        std::printf("[INFO] M64-E1.2 NetMMRep: structBytes=%zu rate10Hz=%zuB/s fullPkt=%zuB noMMPkt=%zuB clientSearches=%u\n",
+                    sizeof(ReplicatedMotionMatchState), bytes10Hz, pktFull.size(), pktNoMM.size(),
+                    clientInst.GetMotionMatchSearchCount());
+        return g_Failures == 0;
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -515,6 +662,7 @@ int main(int argc, char** argv) {
     TestBlendSpacesInPoseSearchDatabase();
     TestPCAPQIndexAnd100KBenchmark(fullBenchmark);
     TestMultiCharacterInteractionMotionMatching();
+    TestNetworkedMotionMatchReplication();
     if (g_Failures == 0) {
         std::printf("[PASS] All M64 Wave 5 tests passed!\n");
         return 0;

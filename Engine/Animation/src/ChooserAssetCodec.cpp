@@ -15,6 +15,7 @@
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/ChooserTable.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/Path.hpp>
 #include <cmath>
 #include <unordered_set>
 
@@ -165,14 +166,14 @@ namespace Kite {
             return false;
         }
         const std::string text = AssetDSL::SerializeDocument(doc);
-        return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), text, outError);
     }
 
     bool AnimationAssetCodec::LoadChooserTable(const std::string& filepath,
                                                ChooserTableDefinition& outDef,
                                                std::string* outError) {
-        const std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        const std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "ChooserTable file not found: " + filepath;
             return false;
         }

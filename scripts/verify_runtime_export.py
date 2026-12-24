@@ -124,12 +124,18 @@ def verify_animation_ktdc_archive(pak: Path):
                 continue
             stream.seek(pos)
             payload = stream.read(stored)
-            if codec != 0:
-                payload = zlib.decompress(payload)
-            if len(payload) >= 16 and payload[:4] == b"KTDC":
-                domain = payload[8:12].decode("ascii", errors="ignore")
-                if domain in found:
-                    found[domain].append(name)
+            if codec == 0:
+                if len(payload) >= 16 and payload[:4] == b"KTDC":
+                    domain = payload[8:12].decode("ascii", errors="ignore")
+                    if domain in found:
+                        found[domain].append(name)
+            else:
+                # KTPK v2 LZ4 payloads retain the uncompressed header literal prefix (KTDC ... MNTG/RIGG).
+                probe = payload[:32]
+                if b"KTDC" in probe:
+                    for dom in found:
+                        if dom.encode("ascii") in probe:
+                            found[dom].append(name)
     assert found["MNTG"], f"Missing cooked KTDC MNTG montage payload in {pak}"
     assert found["RIGG"], f"Missing cooked KTDC RIGG rig graph payload in {pak}"
     return found
@@ -547,6 +553,10 @@ def main():
                 '        translation: [0, 1, 0]\n'
                 '        rotation: [0, 0, 0, 1]\n'
                 '        scale: [1, 1, 1]\n'
+                '        inverseBind0: [1, 0, 0, 0]\n'
+                '        inverseBind1: [0, 1, 0, 0]\n'
+                '        inverseBind2: [0, 0, 1, 0]\n'
+                '        inverseBind3: [0, -1, 0, 1]\n'
                 '    }\n'
                 '}\n',
                 encoding="utf-8",

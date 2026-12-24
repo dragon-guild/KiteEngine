@@ -64,7 +64,7 @@ namespace Kite {
     // -------------------------------------------------------------------------
 
     bool AnimationAssetCodec::WriteTextFileAtomically(const std::string& filepath, const std::string& text, std::string* outError) {
-        return FileSystem::WriteTextFileAtomically(filepath, text, outError);
+        return FileSystem::WriteTextFileAtomically(PathFromUtf8(filepath), text, outError);
     }
 
     bool AnimationAssetCodec::WriteBinaryFileAtomically(const std::string& filepath, const void* data, size_t size, std::string* outError) {
@@ -174,12 +174,12 @@ namespace Kite {
             return false;
         }
         std::string text = AssetDSL::SerializeDocument(doc);
-        return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), text, outError);
     }
 
     bool AnimationAssetCodec::LoadSkeleton(const std::string& filepath, SkeletonDefinition& outDef, std::string* outError) {
-        std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "Skeleton file not found: " + filepath;
             return false;
         }
@@ -266,12 +266,12 @@ namespace Kite {
             return false;
         }
         std::string text = AssetDSL::SerializeDocument(doc);
-        return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), text, outError);
     }
 
     bool AnimationAssetCodec::LoadSkeletalMesh(const std::string& filepath, SkeletalMeshDefinition& outDef, std::string* outError) {
-        std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "Skeletal mesh file not found: " + filepath;
             return false;
         }
@@ -344,8 +344,8 @@ namespace Kite {
             if (ec) { ec.clear(); absFile = std::filesystem::absolute(filePath, ec).lexically_normal(); }
             auto absDir = std::filesystem::weakly_canonical(dirPath, ec);
             if (ec) { ec.clear(); absDir = std::filesystem::absolute(dirPath, ec).lexically_normal(); }
-            std::string f = absFile.generic_string();
-            std::string d = absDir.generic_string();
+            std::string f = PathToUtf8(absFile);
+            std::string d = PathToUtf8(absDir);
             if (!d.empty() && d.back() != '/') d.push_back('/');
 #ifdef _WIN32
             std::transform(f.begin(), f.end(), f.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -365,16 +365,16 @@ namespace Kite {
             const std::filesystem::path ownerDir = PathFromUtf8(ownerClipFilepath).parent_path();
             const std::filesystem::path refPath = PathFromUtf8(channelDataRef);
             const std::filesystem::path relCand = (ownerDir / refPath).lexically_normal();
-            if (FileSystem::Exists(PathToUtf8(relCand))) {
+            if (FileSystem::Exists(relCand)) {
                 return PathToUtf8(relCand);
             }
             const std::string resolved = ResolveAnimationReference(channelDataRef, ownerClipFilepath);
-            if (!resolved.empty() && FileSystem::Exists(resolved)) {
+            if (!resolved.empty() && FileSystem::Exists(PathFromUtf8(resolved))) {
                 return resolved;
             }
             if (channelDataRef.find('/') != std::string::npos || channelDataRef.find('\\') != std::string::npos) {
                 const std::filesystem::path sibCand = (ownerDir / refPath.filename()).lexically_normal();
-                if (FileSystem::Exists(PathToUtf8(sibCand))) {
+                if (FileSystem::Exists(sibCand)) {
                     return PathToUtf8(sibCand);
                 }
             }
@@ -1015,7 +1015,7 @@ namespace Kite {
             return false;
         }
         std::string text = AssetDSL::SerializeDocument(doc);
-        return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), text, outError);
     }
 
     bool AnimationAssetCodec::SaveAnimationClipInline(const std::string& filepath, const AnimationClipDefinition& def, std::string* outError) {
@@ -1033,8 +1033,8 @@ namespace Kite {
     }
 
     bool AnimationAssetCodec::LoadAnimationClip(const std::string& filepath, AnimationClipDefinition& outDef, std::string* outError) {
-        std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "Animation clip file not found: " + filepath;
             return false;
         }
@@ -1049,11 +1049,11 @@ namespace Kite {
             auto inlineOverrides = std::move(outDef.Channels);
             outDef.Channels.clear();
             const std::string sidecarPath = ResolveChannelSidecarPathForRead(outDef.ChannelDataRef, filepath);
-            if (sidecarPath.empty() || !FileSystem::Exists(sidecarPath)) {
+            if (sidecarPath.empty() || !FileSystem::Exists(PathFromUtf8(sidecarPath))) {
                 if (outError) *outError = "Missing animation channel sidecar (.animbin): " + outDef.ChannelDataRef;
                 return false;
             }
-            const std::vector<uint8_t> binBytes = FileSystem::ReadBinaryFile(sidecarPath);
+            const std::vector<uint8_t> binBytes = FileSystem::ReadBinaryFile(PathFromUtf8(sidecarPath));
             if (binBytes.empty() || !DecodeChannelsBinary(binBytes, outDef.Channels, outError)) {
                 if (outError && outError->empty()) {
                     *outError = "Failed to decode animation channel sidecar: " + sidecarPath;
@@ -1766,12 +1766,12 @@ namespace Kite {
             return false;
         }
         std::string text = AssetDSL::SerializeDocument(doc);
-        return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), text, outError);
     }
 
     bool AnimationAssetCodec::LoadAnimatorController(const std::string& filepath, AnimatorControllerDefinition& outDef, std::string* outError) {
-        std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "Animator controller file not found: " + filepath;
             return false;
         }
@@ -1973,12 +1973,12 @@ namespace Kite {
             return false;
         }
         const std::string text = AssetDSL::SerializeDocument(doc);
-        return FileSystem::WriteIdentifiedTextFile(filepath, text, outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), text, outError);
     }
 
     bool AnimationAssetCodec::LoadRetargetProfile(const std::string& filepath, AnimationRetargetProfileDefinition& outDef, std::string* outError) {
-        const std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        const std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "Retarget profile file not found: " + filepath;
             return false;
         }

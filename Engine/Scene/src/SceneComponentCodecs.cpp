@@ -2555,6 +2555,25 @@ namespace Kite {
             };
             RegisterReflectedCodec<NetworkTransformComponent>(codecs, std::move(desc));
         }
+        {
+            TypeDescriptor desc;
+            desc.TypeName = "MotionMatchReplicationComponent";
+            desc.DisplayName = "Motion Match Replication";
+            desc.Category = "Networking";
+            desc.Tier = ReflectionTier::PureReflected;
+            desc.Properties = {
+                MakeProperty<MotionMatchReplicationComponent, &MotionMatchReplicationComponent::Enabled>("Enabled", PropertyType::Bool),
+                MakeProperty<MotionMatchReplicationComponent, &MotionMatchReplicationComponent::Word0>("Word0", PropertyType::UInt32)
+                    .WithReplicated(),
+                MakeProperty<MotionMatchReplicationComponent, &MotionMatchReplicationComponent::Word1>("Word1", PropertyType::UInt32)
+                    .WithReplicated(),
+                MakeProperty<MotionMatchReplicationComponent, &MotionMatchReplicationComponent::Word2>("Word2", PropertyType::UInt32)
+                    .WithReplicated(),
+                MakeProperty<MotionMatchReplicationComponent, &MotionMatchReplicationComponent::MaxSendRateHz>("MaxSendRateHz", PropertyType::Float)
+                    .WithRange(1.0f, 60.0f, 1.0f)
+            };
+            RegisterReflectedCodec<MotionMatchReplicationComponent>(codecs, std::move(desc));
+        }
 
         // 21. SkeletalMeshComponent (Tier 2 Hooked Reflected + MaterialOverrides map)
         {

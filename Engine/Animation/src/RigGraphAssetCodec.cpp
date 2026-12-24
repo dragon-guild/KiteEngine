@@ -15,6 +15,7 @@
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationDocumentCommon.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/Path.hpp>
 #include <algorithm>
 #include <iomanip>
 #include <limits>
@@ -398,12 +399,12 @@ namespace {
             if (outError) *outError = "Failed to encode RigGraphDefinition";
             return false;
         }
-        return FileSystem::WriteIdentifiedTextFile(filepath, AssetDSL::SerializeDocument(doc), outError);
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), AssetDSL::SerializeDocument(doc), outError);
     }
 
     bool AnimationAssetCodec::LoadRigGraph(const std::string& filepath, RigGraphDefinition& outDef, std::string* outError) {
-        std::string content = FileSystem::ReadTextFile(filepath);
-        if (content.empty() && !FileSystem::Exists(filepath)) {
+        std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
             if (outError) *outError = "RigGraph file not found: " + filepath;
             return false;
         }

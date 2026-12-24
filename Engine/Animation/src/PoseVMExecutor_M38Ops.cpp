@@ -171,6 +171,13 @@ namespace Kite {
                     (m_MotionMatchInterruptMode == MotionMatchInterruptMode::NeverInterruptDuringBlockWindow) &&
                     isInsideBlockWindow && !forceEndOfNonLoopSearch && !dbChangedNow;
 
+                // M64-E1.2: Simulated proxies replicate server choices and never execute local DB queries.
+                if (m_MotionMatchSimulatedProxy) {
+                    m_LastMotionMatchCostBreakdown.ActiveLayerCount = m_MotionMatchBlendStack.GetActiveLayerCount();
+                    m_LastMotionMatchCostBreakdown.BlockedByWindow = false;
+                    return;
+                }
+
                 const bool shouldSearch =
                     (m_MotionMatchActiveDbClip < 0) ||
                     forceEndOfNonLoopSearch ||
@@ -383,6 +390,128 @@ namespace Kite {
     bool AnimatorInstanceState::BuildMotionMatchQueryFromHistory(const PoseSearchSchemaDefinition& schema,
                                                                  PoseSearchQuery& ioQuery) const noexcept {
         return m_PoseHistory.PopulateQueryFromHistory(schema, ioQuery);
+    }
+
+    void AnimatorInstanceState::SetMotionMatchSimulatedProxy(bool enabled) noexcept {
+        m_MotionMatchSimulatedProxy = enabled;
+        if (!enabled) {
+            m_HasAppliedMotionMatchSeq = false;
+            m_LastAppliedMotionMatchSeq = 0u;
+        }
+    }
+
+    ReplicatedMotionMatchState AnimatorInstanceState::BuildReplicatedMotionMatchState(uint16_t sequence) const noexcept {
+        std::string_view dbName;
+        float blendSec = 0.2f;
+        if (m_ActivePoseDatabaseOverride) {
+            dbName = m_ActivePoseDatabaseOverride->GetName();
+        }
+        if (m_Program && m_CurrentStateIndex >= 0 && static_cast<size_t>(m_CurrentStateIndex) < m_Program->States.size()) {
+            const auto& st = m_Program->States[static_cast<size_t>(m_CurrentStateIndex)];
+            if (dbName.empty() && st.PoseDatabase) dbName = st.PoseDatabase->GetName();
+            blendSec = std::max(0.0f, st.MotionMatchBlendSeconds);
+        }
+        bool mirrored = false;
+        bool isBS = false;
+        bool loop = m_MotionMatchActiveClipLoop;
+        if (const auto* top = m_MotionMatchBlendStack.GetTopLayer()) {
+            mirrored = top->Mirrored;
+            isBS = top->IsBlendSpace;
+            loop = top->Loop;
+        }
+        return PackReplicatedMotionMatchState(
+            dbName,
+            m_MotionMatchActiveDbClip,
+            static_cast<float>(m_MotionMatchActiveTime),
+            blendSec,
+            mirrored,
+            loop,
+            isBS,
+            sequence);
+    }
+
+    bool AnimatorInstanceState::ApplyReplicatedMotionMatchState(const ReplicatedMotionMatchState& state,
+                                                                float estimatedRttHalfSec) {
+        if (!m_Program) return false;
+        if (m_HasAppliedMotionMatchSeq && !IsMotionMatchSequenceNewer(state.Sequence, m_LastAppliedMotionMatchSeq)) {
+            return false; // Reject stale / out-of-order snapshot.
+        }
+        m_LastAppliedMotionMatchSeq = state.Sequence;
+        m_HasAppliedMotionMatchSeq = true;
+
+        if (!state.IsValid()) {
+            m_MotionMatchBlendStack.Reset();
+            m_MotionMatchActiveDbClip = -1;
+            m_MotionMatchActiveTime = 0.0;
+            return true;
+        }
+
+        const bool hasCurrentState =
+            (m_CurrentStateIndex >= 0 && static_cast<size_t>(m_CurrentStateIndex) < m_Program->States.size());
+        const auto* curState = hasCurrentState ? &m_Program->States[static_cast<size_t>(m_CurrentStateIndex)] : nullptr;
+        const std::vector<int32_t>* clipMap = m_ActivePoseDatabaseOverride
+            ? &m_ActivePoseDbOverrideClipMap
+            : (curState ? &curState->PoseDbClipToProgramClip : nullptr);
+
+        const float catchUp = std::isfinite(estimatedRttHalfSec) ? std::max(0.0f, estimatedRttHalfSec) : 0.0f;
+        double targetTime = static_cast<double>(state.QuantizedTimeMs) * 0.001 + static_cast<double>(catchUp);
+        const bool isBS = state.IsBlendSpace();
+        const int32_t dbClip = static_cast<int32_t>(state.ClipIndex);
+        int32_t progClip = -1;
+        double clipDur = 0.0;
+
+        if (!isBS) {
+            if (!clipMap || state.ClipIndex >= clipMap->size()) return false;
+            progClip = (*clipMap)[state.ClipIndex];
+            if (progClip < 0 || static_cast<size_t>(progClip) >= m_Program->Clips.size()) return false;
+            if (const auto& c = m_Program->Clips[static_cast<size_t>(progClip)].Clip) {
+                clipDur = static_cast<double>(std::max(0.0f, c->GetDuration()));
+            }
+        }
+        if (clipDur > 1e-4) {
+            if (state.IsLoop()) {
+                targetTime = std::fmod(targetTime, clipDur);
+                if (targetTime < 0.0) targetTime += clipDur;
+            } else {
+                targetTime = std::clamp(targetTime, 0.0, clipDur);
+            }
+        }
+
+        bool prevMirrored = false;
+        if (const auto* top = m_MotionMatchBlendStack.GetTopLayer()) {
+            prevMirrored = top->Mirrored;
+        }
+        const bool clipChanged = (dbClip != m_MotionMatchActiveDbClip) || (state.IsMirrored() != prevMirrored);
+        double timeDrift = std::abs(targetTime - m_MotionMatchActiveTime);
+        if (!clipChanged && state.IsLoop() && clipDur > 1e-4) {
+            timeDrift = std::min(timeDrift, clipDur - timeDrift);
+        }
+
+        if (clipChanged || timeDrift > 0.12) {
+            const float blendSec = static_cast<float>(state.BlendDurationMs) * 0.001f;
+            bool overflowed = false;
+            if (isBS) {
+                m_MotionMatchBlendStack.PushBlendSpaceLayer(
+                    dbClip, 0.0f, 0.0f, targetTime, blendSec, state.IsLoop(), state.IsMirrored(),
+                    kPoseEntryFlagBlendSpace | (state.IsLoop() ? kPoseEntryFlagLooping : 0u), overflowed);
+            } else {
+                m_MotionMatchBlendStack.PushLayer(
+                    dbClip, progClip, targetTime, blendSec, state.IsLoop(), state.IsMirrored(),
+                    (state.IsLoop() ? kPoseEntryFlagLooping : 0u) | (state.IsMirrored() ? kPoseEntryFlagMirrored : 0u),
+                    overflowed);
+            }
+            m_MotionMatchActiveDbClip = dbClip;
+            m_MotionMatchActiveTime = targetTime;
+            m_MotionMatchActiveClipLoop = state.IsLoop();
+            m_LastMotionMatchCostBreakdown.ActiveLayerCount = m_MotionMatchBlendStack.GetActiveLayerCount();
+            for (auto& ch : m_BaseSourceCursors.ChannelCursors) {
+                std::fill(ch.begin(), ch.end(), ChannelKeyCursor{});
+            }
+            for (auto& cu : m_BaseSourceCursors.CurveCursors) {
+                std::fill(cu.begin(), cu.end(), CurveKeyCursor{});
+            }
+        }
+        return true;
     }
 
 } // namespace Kite
