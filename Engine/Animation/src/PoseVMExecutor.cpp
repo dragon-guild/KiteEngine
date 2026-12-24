@@ -239,8 +239,24 @@ namespace {
                         ? cursors->CurveCursors[0].data() : nullptr;
                     float* curveBuf = (outCurves && curveCount > 0) ? scratch.BlendCurves[i].data() : nullptr;
                     AnimationPose* layerPosePtr = outPose ? &scratch.BlendPoses[i] : nullptr;
-                    SampleClipAndCurves(layer.ProgramClipIndex, static_cast<float>(layer.Time), layer.Loop,
-                                        chCur, cuCur, layerPosePtr, curveBuf, lodPlan);
+                    const PoseSearchDatabase* activeDb = m_ActivePoseDatabaseOverride
+                        ? m_ActivePoseDatabaseOverride.get()
+                        : s.PoseDatabase.get();
+                    if (outPose && layer.IsBlendSpace && activeDb && layer.DbBlendSpaceIndex >= 0) {
+                        if (scratch.BlendPoses[i].Transforms.size() != boneCount) {
+                            scratch.BlendPoses[i].Transforms.resize(boneCount);
+                        }
+                        if (!activeDb->EvaluateBlendSpacePose(static_cast<uint32_t>(layer.DbBlendSpaceIndex),
+                                                              layer.ParamX, layer.ParamY,
+                                                              static_cast<float>(layer.Time), layer.Loop,
+                                                              rig, scratch.BlendPoses[i])) {
+                            scratch.BlendPoses[i].InitFromSkeletonBindPose(rig);
+                        }
+                        if (curveBuf) std::fill_n(curveBuf, curveCount, 0.0f);
+                    } else {
+                        SampleClipAndCurves(layer.ProgramClipIndex, static_cast<float>(layer.Time), layer.Loop,
+                                            chCur, cuCur, layerPosePtr, curveBuf, lodPlan);
+                    }
                     if (outPose && layer.Mirrored && activeMirror &&
                         scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
                         scratch.BlendPoses[i].BindSkeleton(rig);
@@ -310,6 +326,28 @@ namespace {
             bool sampleLoop = s.Loop;
             bool sampleMirrored = false;
             if (const auto* top = m_MotionMatchBlendStack.GetTopLayer()) {
+                const PoseSearchDatabase* activeDb = m_ActivePoseDatabaseOverride
+                    ? m_ActivePoseDatabaseOverride.get()
+                    : s.PoseDatabase.get();
+                if (top->IsBlendSpace && activeDb && top->DbBlendSpaceIndex >= 0 && outPose) {
+                    if (outPose->Transforms.size() != boneCount) {
+                        outPose->Transforms.resize(boneCount);
+                    }
+                    if (!activeDb->EvaluateBlendSpacePose(static_cast<uint32_t>(top->DbBlendSpaceIndex),
+                                                          top->ParamX, top->ParamY,
+                                                          static_cast<float>(top->Time), top->Loop,
+                                                          rig, *outPose)) {
+                        outPose->InitFromSkeletonBindPose(rig);
+                    }
+                    if (top->Mirrored && activeMirror &&
+                        scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
+                        outPose->BindSkeleton(rig);
+                        activeMirror->MirrorPose(*outPose, scratch.BlendStackMirrorPose);
+                        outPose->Transforms = scratch.BlendStackMirrorPose.Transforms;
+                        outPose->BindSkeleton(rig);
+                    }
+                    return;
+                }
                 if (top->ProgramClipIndex >= 0) {
                     clipIdx = top->ProgramClipIndex;
                     sampleT = top->Time;

@@ -3676,6 +3676,23 @@ add_test(
 )
 set_tests_properties(KiteM64GASPShowcaseTests PROPERTIES LABELS "m64;animation;motionmatch;gasp;cpu" TIMEOUT 120)
 
+add_executable(KiteM64Wave5AdvancedTests
+    src/Test_M64Wave5AdvancedTests.cpp
+)
+target_link_libraries(KiteM64Wave5AdvancedTests PRIVATE Kite::Engine)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM64Wave5AdvancedTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM64Wave5AdvancedTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM64Wave5AdvancedTests
+    COMMAND KiteM64Wave5AdvancedTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM64Wave5AdvancedTests PROPERTIES LABELS "m64;animation;motionmatch;wave5;cpu" TIMEOUT 120)
+
 add_executable(KiteM55ComposablePoseVMTests
     src/Test_M55ComposablePoseVM.cpp
 )

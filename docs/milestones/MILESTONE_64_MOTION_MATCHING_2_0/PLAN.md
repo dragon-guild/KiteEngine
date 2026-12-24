@@ -1,6 +1,6 @@
 # Milestone 64 — Motion Matching 2.0, Chooser Tables, PoseHistory, BlendStack & Traversal Systems Plan
 
-- **Status:** In Progress (`16/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
+- **Status:** In Progress (`17/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
 - **Scope Split:**
   - **Waves 1–4 (`M64-A0.1`..`M64-D1.2`, `16` checkpoints):** Core UE5.4/5.5 GASP Motion Matching architecture, Chooser Tables, Editor Debugger, and `GASPAniGym` Locomotion + Traversal + Weapon Overlay showcase.
   - **Wave 5 (`M64-E0.1`..`M64-E1.2`, `4` checkpoints — *Schedulable Follow-Up / Phase 93.4*):** BlendSpaces inside `PoseSearchDatabase`, PCA + Product Quantization (`IVF-PQ`), Multi-Character Interaction Motion Matching, and M63 Networked Motion Matching Replication.
@@ -39,7 +39,7 @@
 
 ## Wave 5 — Advanced UE5.5 Extensions *(Schedulable Follow-Up / Phase `93.4`)*
 
-- [ ] **M64-E0.1 (`C64-17`)** — **BlendSpaces Inside `PoseSearchDatabase`:** Support `BlendSpace1D` / `BlendSpace2D` references inside `PoseSearchDatabase`, cook sampled `(paramX, paramY, time)` entries into `KTDC POSE` v2, and evaluate interpolated BlendSpaces natively inside `BlendStack` layers.
+- [x] **M64-E0.1 (`C64-17`)** — **BlendSpaces Inside `PoseSearchDatabase`:** Support `BlendSpace1D` / `BlendSpace2D` references inside `PoseSearchDatabase`, cook sampled `(paramX, paramY, time)` entries into `KTDC POSE` v2, and evaluate interpolated BlendSpaces natively inside `BlendStack` layers.
 - [ ] **M64-E0.2 (`C64-18`)** — **PCA & Product Quantization (`IVF-PQ`) for `> 50,000`-Pose DBs:** Add optional `SearchIndexMode::PCA_PQ` (`>= 97%` variance PCA + coarse IVF centroids + 8-bit ADC codebook) alongside exact `KDTree` default, verifying `< 80 µs` query latency and recall accuracy on a synthetic `100,000`-pose benchmark.
 - [ ] **M64-E1.1 (`C64-19`)** — **Multi-Character / Interaction Motion Matching (`PoseSearchInteraction`):** Extend `PoseSearchSchema` with paired-actor relative transform/heading channels and `InteractionRole`, add dual-actor synchronized query returning `(ActorA_Clip, ActorB_Clip, SharedTime)`, and connect to M55 paired-bone `MotionWarpTargetComponent`.
 - [ ] **M64-E1.2 (`C64-20`)** — **Networked Motion Matching Replication (M63) & Milestone Closure:** Add compact `12 B` replicated Motion Matching state over M63 `NetworkIdentityComponent` with simulated-proxy `BlendStack` catch-up (zero redundant client searches), run `verify_runtime_export.py --cases animation`, and publish `docs/reviews/M64_MOTION_MATCHING_SCORECARD.md` and `docs/reviews/M64_CLOSURE_REPORT.md`.

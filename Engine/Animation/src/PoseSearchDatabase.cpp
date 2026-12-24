@@ -322,7 +322,7 @@ namespace {
         if (!IsFiniteF(VelocityWeight) || VelocityWeight < 0.0f) err("VelocityWeight must be finite >= 0");
         if (!IsFiniteF(ContinuingPoseBias)) err("ContinuingPoseBias must be finite");
         if (!IsFiniteF(InertializeDuration) || InertializeDuration < 0.0f) err("InertializeDuration must be finite >= 0");
-        if (ClipRefs.empty()) err("ClipRefs must contain at least one clip reference");
+        if (ClipRefs.empty() && BlendSpaces.empty()) err("ClipRefs or BlendSpaces must contain at least one entry");
         for (size_t i = 0; i < ClipRefs.size(); ++i) {
             if (ClipRefs[i].empty()) err("ClipRefs[" + std::to_string(i) + "] cannot be empty");
         }
@@ -1140,9 +1140,12 @@ namespace {
                         best.Cost = distSq;
                         best.Valid = true;
                         best.Mirrored = (entry.Flags & kPoseEntryFlagMirrored) != 0u;
+                        best.IsBlendSpace = (entry.Flags & kPoseEntryFlagBlendSpace) != 0u;
                         best.EntryIndex = idx;
                         best.ClipIndex = entry.ClipIndex;
                         best.SampleTime = entry.SampleTime;
+                        best.ParamX = entry.ParamX;
+                        best.ParamY = entry.ParamY;
                     }
                 }
                 continue;
@@ -1206,9 +1209,12 @@ namespace {
                 best.Cost = distSq;
                 best.Valid = true;
                 best.Mirrored = (entry.Flags & kPoseEntryFlagMirrored) != 0u;
+                best.IsBlendSpace = (entry.Flags & kPoseEntryFlagBlendSpace) != 0u;
                 best.EntryIndex = idx;
                 best.ClipIndex = entry.ClipIndex;
                 best.SampleTime = entry.SampleTime;
+                best.ParamX = entry.ParamX;
+                best.ParamY = entry.ParamY;
             }
         }
         if (outBreakdown && best.Valid) {
@@ -1277,11 +1283,32 @@ namespace {
             w.U32(n.EntryCount);
         }
 
-        std::vector<SectionedBinaryWriter::SectionInput> sections(1);
+        std::vector<SectionedBinaryWriter::SectionInput> sections;
+        sections.emplace_back();
         std::memcpy(sections[0].FourCC, kPoseSearchSectionFourCC, 4u);
         sections[0].SchemaVersion = kPoseSearchSchemaVersionV2;
         sections[0].Flags = KTDC_SECTION_MANDATORY;
         sections[0].Data = std::move(w.Bytes);
+
+        // Optional BSPR section storing BlendSpace (ParamX, ParamY) per entry.
+        bool anyBlendSpace = false;
+        for (const auto& e : m_Entries) {
+            if ((e.Flags & kPoseEntryFlagBlendSpace) != 0u) { anyBlendSpace = true; break; }
+        }
+        if (anyBlendSpace) {
+            BinaryWriteHelper bw;
+            bw.U32(static_cast<uint32_t>(m_Entries.size()));
+            for (const auto& e : m_Entries) {
+                bw.F32(e.ParamX);
+                bw.F32(e.ParamY);
+            }
+            sections.emplace_back();
+            std::memcpy(sections.back().FourCC, kPoseSearchBlendSpaceSectionFourCC, 4u);
+            sections.back().SchemaVersion = 1u;
+            sections.back().Flags = 0u;
+            sections.back().Data = std::move(bw.Bytes);
+        }
+
         return SectionedBinaryWriter::Serialize(kPoseSearchKTDCDomain, productKey, sections, outBytes, 0u, outError);
     }
 
@@ -1372,7 +1399,8 @@ namespace {
                 e.CostBias = r.F32();
                 if (!IsFiniteF(e.CostBias)) return fail("Non-finite PSDB entry CostBias");
             }
-            if (e.ClipIndex >= clipCount || !IsFiniteF(e.SampleTime) || !IsFiniteF(e.ClipDuration)) {
+            if (((e.Flags & kPoseEntryFlagBlendSpace) == 0u && e.ClipIndex >= clipCount) ||
+                !IsFiniteF(e.SampleTime) || !IsFiniteF(e.ClipDuration)) {
                 return fail("Corrupt PSDB entry metadata");
             }
         }
@@ -1404,6 +1432,20 @@ namespace {
         }
 
         if (!r.Good) return fail("Truncated PSDB section");
+
+        std::span<const uint8_t> bsprPayload;
+        if (reader.ReadSection(kPoseSearchBlendSpaceSectionFourCC, 1u, bsprPayload, nullptr) ==
+                SectionedBinaryReader::SectionReadStatus::Ok && !bsprPayload.empty()) {
+            BinaryReadHelper br{ bsprPayload };
+            const uint32_t paramCount = br.U32();
+            if (br.Good && paramCount == entryCount) {
+                for (uint32_t i = 0; i < entryCount; ++i) {
+                    db->m_Entries[i].ParamX = br.F32();
+                    db->m_Entries[i].ParamY = br.F32();
+                }
+            }
+        }
+
         db->RebuildDimCostBuckets();
         db->UpdateTelemetryAccounting();
         outDb = std::move(db);

@@ -17,6 +17,8 @@
 #include <Kite/Export.hpp>
 #include <Kite/AnimationClip.hpp>
 #include <Kite/AnimationDefinition.hpp>
+#include <Kite/BlendSpace1D.hpp>
+#include <Kite/BlendSpace2D.hpp>
 #include <Kite/CryptoHash.hpp>
 #include <Kite/MirrorDataTable.hpp>
 #include <Kite/PoseSearchSchema.hpp>
@@ -38,10 +40,53 @@ namespace Kite {
     inline constexpr uint32_t kPoseFeatureDim = 27u;
     inline constexpr std::array<float, 3> kPoseTrajectoryHorizons = { 0.3f, 0.6f, 1.0f };
 
+    class MirrorDataTable;
+    class PoseSearchPCAPQIndex;
+
     inline constexpr uint32_t kPoseEntryFlagLooping = 1u;
     inline constexpr uint32_t kPoseEntryFlagMirrored = 2u;
     inline constexpr uint32_t kPoseEntryFlagBlockTransition = 4u;
     inline constexpr uint32_t kPoseEntryFlagBranchIn = 8u;
+    inline constexpr uint32_t kPoseEntryFlagBlendSpace = 16u;
+    inline constexpr uint32_t kPoseEntryFlagBlendSpace2D = 32u;
+
+    inline constexpr char kPoseSearchBlendSpaceSectionFourCC[4] = { 'B', 'S', 'P', 'R' };
+    inline constexpr char kPoseSearchPCAPQSectionFourCC[4] = { 'P', 'Q', 'P', 'Q' };
+
+    enum class PoseSearchIndexMode : uint32_t {
+        KDTree = 0,
+        PCA_PQ = 1
+    };
+
+    struct PoseSearchBlendSpacePointDef {
+        float X = 0.0f;
+        float Y = 0.0f;
+        std::string ClipRef;
+    };
+
+    struct PoseSearchBlendSpaceDef {
+        std::string Name;
+        bool Is2D = false;
+        uint32_t GridSamplesX = 5u;
+        uint32_t GridSamplesY = 1u;
+        float MinX = -1.0f;
+        float MaxX = 1.0f;
+        float MinY = -1.0f;
+        float MaxY = 1.0f;
+        float CostBias = 0.0f;
+        std::vector<PoseSearchBlendSpacePointDef> Points;
+    };
+
+    struct PoseSearchBlendSpaceRuntime {
+        std::string Name;
+        bool Is2D = false;
+        float NominalDuration = 1.0f;
+        std::shared_ptr<const BlendSpace1D> Space1D;
+        std::shared_ptr<const BlendSpace2D> Space2D;
+        std::vector<std::vector<int>> PointBoneChannelMaps;
+        std::vector<BoneTransform> BindPose;
+        mutable std::vector<AnimationPose> ScratchPoses;
+    };
 
     enum class PoseSearchMirrorPolicy : uint32_t {
         OriginalOnly = 0,
@@ -76,6 +121,8 @@ namespace Kite {
         std::string RightFootBoneName = "RightFoot";
         std::vector<std::string> ClipRefs;
         std::vector<PoseSearchClipMetadata> ClipMetadata; // Optional parallel array to ClipRefs
+        std::vector<PoseSearchBlendSpaceDef> BlendSpaces; // M64-E0.1 BlendSpace1D/2D entries
+        PoseSearchIndexMode IndexMode = PoseSearchIndexMode::KDTree; // M64-E0.2
         float TrajectoryWeight = 1.5f;
         float PoseWeight = 1.0f;
         float VelocityWeight = 0.75f;
@@ -126,6 +173,8 @@ namespace Kite {
         float SampleTime = 0.0f;
         float ClipDuration = 0.0f;
         float CostBias = 0.0f;
+        float ParamX = 0.0f; // M64-E0.1 BlendSpace parameter X
+        float ParamY = 0.0f; // M64-E0.1 BlendSpace parameter Y
     };
 
     struct PoseSearchKDNode {
@@ -167,9 +216,12 @@ namespace Kite {
     struct PoseSearchResult {
         bool Valid = false;
         bool Mirrored = false;
+        bool IsBlendSpace = false;
         uint32_t EntryIndex = 0;
         uint32_t ClipIndex = 0;
         float SampleTime = 0.0f;
+        float ParamX = 0.0f;
+        float ParamY = 0.0f;
         float Cost = 0.0f;
         uint32_t NodesVisited = 0;
         uint32_t CandidatesEvaluated = 0;
@@ -203,6 +255,33 @@ namespace Kite {
             std::shared_ptr<PoseSearchDatabase>& outDb,
             std::string* outError = nullptr,
             const MirrorDataTable* mirrorTable = nullptr);
+
+        /// M64-E0.1: Builds a PoseSearchDatabase indexing both AnimationClips and BlendSpace1D/2D grids.
+        KITE_API static bool BuildFromClipsAndBlendSpacesWithSchema(
+            const PoseSearchDatabaseDefinition& def,
+            const PoseSearchSchemaDefinition& schema,
+            const Skeleton& rig,
+            const std::vector<std::shared_ptr<const AnimationClip>>& clips,
+            const std::vector<std::vector<std::shared_ptr<const AnimationClip>>>& blendSpacePointClips,
+            std::shared_ptr<PoseSearchDatabase>& outDb,
+            std::string* outError = nullptr,
+            const MirrorDataTable* mirrorTable = nullptr);
+
+        /// M64-E0.1: Zero-allocation evaluation of an indexed BlendSpace1D/2D entry inside BlendStack.
+        KITE_API bool EvaluateBlendSpacePose(uint32_t bsIndex,
+                                             float paramX,
+                                             float paramY,
+                                             float timeSeconds,
+                                             bool loop,
+                                             const Skeleton& rig,
+                                             AnimationPose& outPose) const noexcept;
+
+        /// M64-E0.2: Builds optional PCA+IVF-PQ index over current normalized feature matrix.
+        KITE_API bool BuildPCAPQIndex(std::string* outError = nullptr);
+        PoseSearchIndexMode GetIndexMode() const noexcept { return m_IndexMode; }
+        const std::shared_ptr<const PoseSearchPCAPQIndex>& GetPCAPQIndex() const noexcept { return m_PCAPQIndex; }
+        size_t GetBlendSpaceCount() const noexcept { return m_BlendSpaces.size(); }
+        const std::vector<PoseSearchBlendSpaceRuntime>& GetBlendSpaces() const noexcept { return m_BlendSpaces; }
 
         KITE_API PoseSearchResult Query(const PoseSearchQuery& query,
                                         uint32_t currentClipIndex = UINT32_MAX,
@@ -290,6 +369,9 @@ namespace Kite {
         std::vector<PoseSearchEntry> m_Entries;
         std::vector<float> m_NormalizedFeatures; // m_Entries.size() * m_FeatureDim
         std::vector<PoseSearchKDNode> m_KDNodes;
+        std::vector<PoseSearchBlendSpaceRuntime> m_BlendSpaces;
+        PoseSearchIndexMode m_IndexMode = PoseSearchIndexMode::KDTree;
+        std::shared_ptr<const PoseSearchPCAPQIndex> m_PCAPQIndex;
         std::shared_ptr<const MirrorDataTable> m_RuntimeMirrorTable;
         uint64_t m_TrackedTelemetryBytes = 0;
     };

@@ -39,6 +39,10 @@ namespace Kite {
         float Weight = 0.0f;
         bool Loop = true;
         bool Mirrored = false;
+        bool IsBlendSpace = false;
+        int32_t DbBlendSpaceIndex = -1;
+        float ParamX = 0.0f;
+        float ParamY = 0.0f;
         uint32_t EntryFlags = 0u;
         uint32_t Generation = 0u;
     };
@@ -64,6 +68,16 @@ namespace Kite {
                                 bool mirrored,
                                 uint32_t entryFlags,
                                 bool& outOverflowed) noexcept;
+
+        KITE_API bool PushBlendSpaceLayer(int32_t dbBlendSpaceIndex,
+                                          float paramX,
+                                          float paramY,
+                                          double startTime,
+                                          float blendSeconds,
+                                          bool loop,
+                                          bool mirrored,
+                                          uint32_t entryFlags,
+                                          bool& outOverflowed) noexcept;
 
         /// Advances all active layers, recomputes normalized weights from newest to oldest,
         /// and retires layers fully occluded behind a completed newer blend.

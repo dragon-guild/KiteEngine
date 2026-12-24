@@ -198,12 +198,13 @@ namespace Kite {
                     m_LastMotionMatchCostBreakdown = breakdown;
                     m_MotionMatchDatabaseChanged = false;
 
-                    if (matchRes.Valid && matchRes.ClipIndex < clipMap.size()) {
-                        const int32_t targetProgClip = clipMap[matchRes.ClipIndex];
+                    if (matchRes.Valid && (matchRes.IsBlendSpace || matchRes.ClipIndex < clipMap.size())) {
                         const uint32_t targetEntryFlags = (activeDb &&
                                                            matchRes.EntryIndex < activeDb->GetEntries().size())
                             ? activeDb->GetEntries()[matchRes.EntryIndex].Flags
                             : kPoseEntryFlagLooping;
+                        const bool targetIsBS = (targetEntryFlags & kPoseEntryFlagBlendSpace) != 0u;
+                        const int32_t targetProgClip = targetIsBS ? -1 : clipMap[matchRes.ClipIndex];
                         const bool targetEntryLoop = (targetEntryFlags & kPoseEntryFlagLooping) != 0u;
                         const bool targetMirrored = (targetEntryFlags & kPoseEntryFlagMirrored) != 0u;
                         const bool targetLoop = curState.Loop && targetEntryLoop;
@@ -228,11 +229,11 @@ namespace Kite {
                             allowTransition = false;
                         }
 
-                        if (allowTransition && targetProgClip >= 0 && (clipChanged || largeTimeJump)) {
+                        if (allowTransition && (targetIsBS || targetProgClip >= 0) && (clipChanged || largeTimeJump)) {
                             const bool hadActiveClip = (m_MotionMatchActiveDbClip >= 0 && activeProgClip >= 0);
                             const bool willOverflow =
                                 (m_MotionMatchBlendStack.GetActiveLayerCount() >= m_MotionMatchBlendStack.GetMaxActiveLayers());
-                            if (hadActiveClip && willOverflow && m_Program->Rig) {
+                            if (!targetIsBS && hadActiveClip && willOverflow && m_Program->Rig) {
                                 const size_t boneCount = m_Program->Rig->GetBoneCount();
                                 const size_t curveCount = m_Program->CurveNames.size();
                                 scratch.EnsureCapacity(std::max<uint32_t>(4u, m_Program->RequiredPoseRegisters),
@@ -295,15 +296,28 @@ namespace Kite {
                                 ? std::max(0.05f, curState.MotionMatchBlendSeconds)
                                 : 0.0f;
                             bool overflowed = false;
-                            m_MotionMatchBlendStack.PushLayer(
-                                static_cast<int32_t>(matchRes.ClipIndex),
-                                targetProgClip,
-                                static_cast<double>(matchRes.SampleTime),
-                                blendSec,
-                                targetLoop,
-                                targetMirrored,
-                                targetEntryFlags,
-                                overflowed);
+                            if (targetIsBS) {
+                                m_MotionMatchBlendStack.PushBlendSpaceLayer(
+                                    static_cast<int32_t>(matchRes.ClipIndex),
+                                    matchRes.ParamX,
+                                    matchRes.ParamY,
+                                    static_cast<double>(matchRes.SampleTime),
+                                    blendSec,
+                                    targetLoop,
+                                    targetMirrored,
+                                    targetEntryFlags,
+                                    overflowed);
+                            } else {
+                                m_MotionMatchBlendStack.PushLayer(
+                                    static_cast<int32_t>(matchRes.ClipIndex),
+                                    targetProgClip,
+                                    static_cast<double>(matchRes.SampleTime),
+                                    blendSec,
+                                    targetLoop,
+                                    targetMirrored,
+                                    targetEntryFlags,
+                                    overflowed);
+                            }
                             if (hadActiveClip) {
                                 ++m_MotionMatchJumpCount;
                                 m_MotionMatchCooldown = isForceMode ? 0.0f : 0.12f;

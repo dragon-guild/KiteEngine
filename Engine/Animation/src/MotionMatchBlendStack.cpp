@@ -95,6 +95,26 @@ namespace Kite {
         return outOverflowed;
     }
 
+    bool MotionMatchBlendStack::PushBlendSpaceLayer(int32_t dbBlendSpaceIndex,
+                                                    float paramX,
+                                                    float paramY,
+                                                    double startTime,
+                                                    float blendSeconds,
+                                                    bool loop,
+                                                    bool mirrored,
+                                                    uint32_t entryFlags,
+                                                    bool& outOverflowed) noexcept {
+        const bool ov = PushLayer(dbBlendSpaceIndex, -1, startTime, blendSeconds,
+                                  loop, mirrored, entryFlags, outOverflowed);
+        if (auto* top = GetTopLayerMutable()) {
+            top->IsBlendSpace = true;
+            top->DbBlendSpaceIndex = dbBlendSpaceIndex;
+            top->ParamX = paramX;
+            top->ParamY = paramY;
+        }
+        return ov;
+    }
+
     void MotionMatchBlendStack::Step(float dt,
                                      float speedMultiplier,
                                      const void* userData,

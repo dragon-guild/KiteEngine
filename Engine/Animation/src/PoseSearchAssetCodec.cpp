@@ -40,6 +40,9 @@ namespace Kite {
         root->SetFloat("velocityWeight", def.VelocityWeight);
         root->SetFloat("continuingPoseBias", def.ContinuingPoseBias);
         root->SetFloat("inertializeDuration", def.InertializeDuration);
+        if (def.IndexMode == PoseSearchIndexMode::PCA_PQ) {
+            root->SetString("indexMode", "PCA_PQ");
+        }
 
         for (size_t i = 0; i < def.ClipRefs.size(); ++i) {
             auto cBlk = std::make_shared<AssetBlock>();
@@ -62,6 +65,29 @@ namespace Kite {
                 }
             }
             root->Children.push_back(std::move(cBlk));
+        }
+
+        for (const auto& bs : def.BlendSpaces) {
+            auto bBlk = std::make_shared<AssetBlock>();
+            bBlk->Type = "BlendSpace";
+            bBlk->SetString("name", bs.Name);
+            bBlk->SetBool("is2D", bs.Is2D);
+            bBlk->SetUInt("gridSamplesX", bs.GridSamplesX);
+            bBlk->SetUInt("gridSamplesY", bs.GridSamplesY);
+            bBlk->SetFloat("minX", bs.MinX);
+            bBlk->SetFloat("maxX", bs.MaxX);
+            bBlk->SetFloat("minY", bs.MinY);
+            bBlk->SetFloat("maxY", bs.MaxY);
+            if (std::abs(bs.CostBias) > 1e-6f) bBlk->SetFloat("costBias", bs.CostBias);
+            for (const auto& pt : bs.Points) {
+                auto pBlk = std::make_shared<AssetBlock>();
+                pBlk->Type = "Point";
+                pBlk->SetFloat("x", pt.X);
+                pBlk->SetFloat("y", pt.Y);
+                pBlk->SetString("clipRef", pt.ClipRef);
+                bBlk->Children.push_back(std::move(pBlk));
+            }
+            root->Children.push_back(std::move(bBlk));
         }
 
         outDoc.Root = root;
@@ -92,6 +118,9 @@ namespace Kite {
         cand.VelocityWeight = doc.Root->GetFloat("velocityWeight", 0.75f);
         cand.ContinuingPoseBias = doc.Root->GetFloat("continuingPoseBias", -0.15f);
         cand.InertializeDuration = doc.Root->GetFloat("inertializeDuration", 0.2f);
+        if (doc.Root->GetString("indexMode", "KDTree") == "PCA_PQ") {
+            cand.IndexMode = PoseSearchIndexMode::PCA_PQ;
+        }
 
         bool anyMeta = false;
         for (const auto& child : doc.Root->Children) {
@@ -121,6 +150,26 @@ namespace Kite {
                     anyMeta = true;
                 }
                 cand.ClipMetadata.push_back(std::move(m));
+            } else if (child->Type == "BlendSpace") {
+                PoseSearchBlendSpaceDef bs;
+                bs.Name = child->GetString("name", "BlendSpace");
+                bs.Is2D = child->GetBool("is2D", false);
+                bs.GridSamplesX = child->GetUInt("gridSamplesX", 5u);
+                bs.GridSamplesY = child->GetUInt("gridSamplesY", bs.Is2D ? 5u : 1u);
+                bs.MinX = child->GetFloat("minX", -1.0f);
+                bs.MaxX = child->GetFloat("maxX", 1.0f);
+                bs.MinY = child->GetFloat("minY", -1.0f);
+                bs.MaxY = child->GetFloat("maxY", 1.0f);
+                bs.CostBias = child->GetFloat("costBias", 0.0f);
+                for (const auto& pBlk : child->Children) {
+                    if (pBlk->Type != "Point") continue;
+                    PoseSearchBlendSpacePointDef pt;
+                    pt.X = pBlk->GetFloat("x", 0.0f);
+                    pt.Y = pBlk->GetFloat("y", 0.0f);
+                    pt.ClipRef = pBlk->GetString("clipRef");
+                    bs.Points.push_back(std::move(pt));
+                }
+                cand.BlendSpaces.push_back(std::move(bs));
             }
         }
         if (!anyMeta) cand.ClipMetadata.clear();
@@ -179,6 +228,15 @@ namespace Kite {
         for (size_t i = 0; i < def.ClipRefs.size(); ++i) {
             if (isExt(def.ClipRefs[i]) && seenClips.insert(def.ClipRefs[i]).second) {
                 edges.push_back({ "clips[" + std::to_string(i) + "].ref", def.ClipRefs[i], AnimationDependencyKind::AnimationClip, true });
+            }
+        }
+        for (size_t bi = 0; bi < def.BlendSpaces.size(); ++bi) {
+            for (size_t pi = 0; pi < def.BlendSpaces[bi].Points.size(); ++pi) {
+                const auto& ref = def.BlendSpaces[bi].Points[pi].ClipRef;
+                if (isExt(ref) && seenClips.insert(ref).second) {
+                    edges.push_back({ "blendSpaces[" + std::to_string(bi) + "].points[" + std::to_string(pi) + "].clipRef",
+                                      ref, AnimationDependencyKind::AnimationClip, true });
+                }
             }
         }
         return edges;
