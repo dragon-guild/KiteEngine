@@ -83,7 +83,7 @@ private:
     glm::vec3 GetActiveMuzzleWorldPos(const glm::vec3& fallbackOrigin, const glm::vec3& aimDir) const;
     void SpawnBulletTracer(const glm::vec3& start, const glm::vec3& end, float speed, float length);
     void SpawnImpactEffects(const glm::vec3& hitPos, const glm::vec3& hitNormal, const glm::vec3& shotDir, bool isRifle);
-    void TriggerMuzzleFlash(const glm::vec3& muzzlePos);
+    void TriggerMuzzleFlash(const glm::vec3& muzzlePos, const glm::vec3& shotDir);
     void ExecuteWeaponShot(const glm::vec3& camPos,
                            const glm::vec3& camRayDir,
                            const glm::vec3& aimOrigin,
@@ -109,15 +109,6 @@ private:
         float Traveled = 0.0f;
         float Speed = 160.0f;
         float Length = 2.0f;
-        bool Active = false;
-    };
-
-    struct SparkSlot {
-        Kite::Entity Entity;
-        glm::vec3 Pos{ 0.0f };
-        glm::vec3 Vel{ 0.0f };
-        float Life = 0.0f;
-        float MaxLife = 0.22f;
         bool Active = false;
     };
 
@@ -156,15 +147,14 @@ private:
     uint32_t m_RngState = 0x5A17E3C1u;
 
     bool m_CombatFXInitialized = false;
+    Kite::Entity m_FXRootEnt;
     Kite::Entity m_MuzzleFlashEnt;
     float m_MuzzleFlashTimer = 0.0f;
     float m_MuzzleFlashDuration = 0.045f;
-    std::array<TracerSlot, 12> m_Tracers{};
+    std::array<TracerSlot, 8> m_Tracers{};
     size_t m_TracerCursor = 0;
-    std::array<SparkSlot, 18> m_Sparks{};
-    size_t m_SparkCursor = 0;
-    std::array<Kite::Entity, 24> m_BulletHoles{};
-    size_t m_BulletHoleCursor = 0;
+    std::array<Kite::Entity, 20> m_BulletDecals{};
+    size_t m_BulletDecalCursor = 0;
     glm::vec3 m_LastCamPos{ 0.0f };
     glm::vec3 m_LastCamRayDir{ 0.0f, 0.0f, -1.0f };
     glm::vec3 m_LastAimOrigin{ 0.0f };

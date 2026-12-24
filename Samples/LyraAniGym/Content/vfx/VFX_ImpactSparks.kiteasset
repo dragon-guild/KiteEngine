@@ -1,0 +1,166 @@
+# KiteFileIdentity: 1 7100000000006000001
+ParticleEmitter {
+    schemaVersion: 3
+    name: "VFX_ImpactSparks"
+    seed: 201
+    authoringMode: "ModuleStack"
+    boundsPolicy: "AuthoredConservative"
+    boundsMin: [-1.5, -1.5, -1.5]
+    boundsMax: [1.5, 1.5, 1.5]
+    warmStartSeconds: 0
+    looping: false
+    duration: 0.45
+    significancePolicy: "Cosmetic"
+    Emitter {
+        id: "impact_sparks"
+        name: "Impact Sparks"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 1
+        translation: [0, 0, 0]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_spark_streak.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_SparkStreak.kiteasset"
+        materialAssetUUID: "7100000000005000002"
+        Config {
+            name: "Impact Sparks"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: false
+            moduleForces: true
+            moduleTextureSheet: false
+            moduleSubEmitters: false
+            maxParticles: 32
+            emissionRate: 0
+            rateOverDistance: 0
+            teleportThreshold: 10
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 0.45
+            looping: false
+            playOnAwake: true
+            burstCount: 14
+            burstInterval: 0
+            materialAsset: "7100000000005000002"
+            lifetime: [0.16, 0.34]
+            speed: [2.8, 6.5]
+            acceleration: [0, 0, 0]
+            gravityModifier: 1.2
+            drag: 0.4
+            shape: "Cone"
+            coneAngle: 0.72
+            radius: 0.02
+            surfaceOnly: false
+            direction: [0, 1, 0]
+            startSize: [0.025, 0.05]
+            endSize: [0.008, 0.015]
+            blendMode: "Additive"
+            simulationSpace: "World"
+            orientation: "VelocityAligned"
+            velocityStretch: 0.65
+            castShadows: false
+            softnessDistance: 0.25
+            startColor: [1.0, 0.82, 0.38, 1.0]
+            endColor: [1.0, 0.35, 0.05, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [4.5, 3.0, 0.9] }
+                ColorStop { time: 0.45 linearRGB: [2.8, 1.1, 0.15] }
+                ColorStop { time: 1.0 linearRGB: [0.8, 0.15, 0.02] }
+                AlphaStop { time: 0.0 alpha: 1.0 }
+                AlphaStop { time: 0.6 alpha: 0.85 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+    Emitter {
+        id: "impact_dust"
+        name: "Impact Dust"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 0
+        translation: [0, 0, 0]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_smoke_flipbook.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_SmokeSoft.kiteasset"
+        materialAssetUUID: "7100000000005000004"
+        Config {
+            name: "Impact Dust"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: true
+            moduleForces: true
+            moduleTextureSheet: true
+            moduleSubEmitters: false
+            maxParticles: 16
+            emissionRate: 0
+            rateOverDistance: 0
+            teleportThreshold: 10
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 0.45
+            looping: false
+            playOnAwake: true
+            burstCount: 5
+            burstInterval: 0
+            materialAsset: "7100000000005000004"
+            lifetime: [0.25, 0.48]
+            speed: [0.4, 1.2]
+            acceleration: [0, 0, 0]
+            gravityModifier: -0.05
+            drag: 2.2
+            shape: "Cone"
+            coneAngle: 0.9
+            radius: 0.03
+            surfaceOnly: false
+            direction: [0, 1, 0]
+            startSize: [0.08, 0.14]
+            endSize: [0.22, 0.34]
+            startRotation: [0, 6.28318]
+            angularVelocity: [-1.2, 1.2]
+            textureRows: 4
+            textureCols: 4
+            totalFrames: 16
+            animationCycles: 1.0
+            subFrameBlending: true
+            flipbookLoopMode: "Clamp"
+            blendMode: "Alpha"
+            simulationSpace: "World"
+            orientation: "CameraFacing"
+            castShadows: false
+            softnessDistance: 0.35
+            startColor: [0.75, 0.72, 0.68, 0.42]
+            endColor: [0.65, 0.62, 0.58, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [0.65, 0.62, 0.58] }
+                ColorStop { time: 1.0 linearRGB: [0.45, 0.43, 0.40] }
+                AlphaStop { time: 0.0 alpha: 0.42 }
+                AlphaStop { time: 0.5 alpha: 0.25 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+}

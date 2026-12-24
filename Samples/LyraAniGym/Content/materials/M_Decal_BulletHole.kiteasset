@@ -1,0 +1,76 @@
+# KiteFileIdentity: 1 7100000000005000001
+Material {
+    schemaVersion: 2
+    name: "M_Decal_BulletHole"
+    type: "Graph"
+    shadingModel: "DefaultLit"
+    surfaceType: "Transparent"
+    cullMode: "Back"
+    depthWrite: false
+    domain: "DeferredDecal"
+    blendMode: "Translucent"
+
+    Usage {
+        Entry { name: "Decal" }
+    }
+
+    Decal {
+        color: true
+        normal: false
+        roughnessMetallicSpecular: true
+        emissive: false
+        sortPriority: 10
+    }
+
+    Parameters {
+    }
+
+    Graph {
+        Node {
+            id: 1
+            type: "PBRMasterOutput"
+            editorPos: [260, 0]
+            inputs {
+                Pin { name: "BaseColor" type: "Float3" default: [0.05, 0.05, 0.05] }
+                Pin { name: "Metallic" type: "Float" default: 0 }
+                Pin { name: "Roughness" type: "Float" default: 0.92 }
+                Pin { name: "Normal" type: "Float3" default: [0, 0, 1] }
+                Pin { name: "Emission" type: "Float3" default: [0, 0, 0] }
+                Pin { name: "AO" type: "Float" default: 1 }
+                Pin { name: "Opacity" type: "Float" default: 1 }
+            }
+        }
+        Node {
+            id: 2
+            type: "InputUV"
+            editorPos: [-420, -20]
+            outputs {
+                Pin { name: "uv" type: "Float2" }
+            }
+        }
+        Node {
+            id: 3
+            type: "SampleTexture2D"
+            editorPos: [-160, -20]
+            properties {
+                texturePath: "textures/decal_bullethole.png"
+                colorSpace: "sRGB"
+                sampler: "LinearClamp"
+                fallback: "White"
+            }
+            inputs {
+                Pin { name: "uv" type: "Float2" default: [0.5, 0.5] }
+            }
+            outputs {
+                Pin { name: "rgba" type: "Float4" }
+                Pin { name: "rgb" type: "Float3" }
+                Pin { name: "a" type: "Float" }
+            }
+        }
+        Connections {
+            Connection { from: "2.uv" to: "3.uv" }
+            Connection { from: "3.rgb" to: "1.BaseColor" }
+            Connection { from: "3.a" to: "1.Opacity" }
+        }
+    }
+}

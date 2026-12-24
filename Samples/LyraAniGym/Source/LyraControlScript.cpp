@@ -16,9 +16,12 @@
 
 #include <Kite/Components.hpp>
 #include <Kite/CameraComponents.hpp>
+#include <Kite/DecalComponents.hpp>
+#include <Kite/DecalProjectionHelper.hpp>
 #include <Kite/LightingComponents.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/SceneVFXSystem.hpp>
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationMontage.hpp>
 #include <Kite/AnimationResources.hpp>
@@ -102,8 +105,7 @@ void LyraControlScript::OnCreate() {
     m_CombatFXInitialized = false;
     m_MuzzleFlashTimer = 0.0f;
     m_TracerCursor = 0;
-    m_SparkCursor = 0;
-    m_BulletHoleCursor = 0;
+    m_BulletDecalCursor = 0;
 
     m_OverlayMenuOpen = false;
     m_OverlayMenuHoldMode = false;
@@ -341,6 +343,19 @@ namespace {
         return glm::normalize(glm::quatLookAt(-d, up));
     }
 
+    // Rotate local +Y (default VFX cone emission axis) onto world upDir.
+    glm::quat QuatFromUpY(const glm::vec3& upDir) {
+        const float len = glm::length(upDir);
+        if (len < 1e-5f) {
+            return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        const glm::vec3 yAxis = upDir / len;
+        const glm::vec3 ref = (std::abs(yAxis.y) > 0.98f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 xAxis = glm::normalize(glm::cross(ref, yAxis));
+        const glm::vec3 zAxis = glm::normalize(glm::cross(xAxis, yAxis));
+        return glm::normalize(glm::quat_cast(glm::mat3(xAxis, yAxis, zAxis)));
+    }
+
     void SetFXEntityVisible(Kite::Entity ent, bool visible, const glm::vec3& activeScale) {
         if (!ent) {
             return;
@@ -405,19 +420,27 @@ void LyraControlScript::EnsureCombatFXPool() {
         return;
     }
 
-    m_MuzzleFlashEnt = sceneData->CreateEntity("FX_MuzzleFlash");
+    // Keep all pooled runtime helper entities grouped under one tidy parent in Hierarchy.
+    m_FXRootEnt = sceneData->CreateEntity("_RuntimeFXPool");
+    if (m_FXRootEnt && m_FXRootEnt.HasComponent<Kite::TransformComponent>()) {
+        auto& rootTc = m_FXRootEnt.GetComponent<Kite::TransformComponent>();
+        rootTc.Translation = glm::vec3(0.0f);
+        rootTc.Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        rootTc.Scale = glm::vec3(1.0f);
+        ++rootTc.TransformEpoch;
+    }
+
+    // Unshadowed muzzle flash point light (visual flare + smoke are rendered via VFX_MuzzleFlash.kiteasset).
+    m_MuzzleFlashEnt = sceneData->CreateEntity("FX_MuzzleLight");
     if (m_MuzzleFlashEnt) {
-        ConfigureFXMeshEntity(
-            m_MuzzleFlashEnt,
-            "builtin://sphere",
-            glm::vec4(1.0f, 0.88f, 0.45f, 1.0f),
-            glm::vec3(1.0f, 0.72f, 0.22f),
-            32.0f,
-            0.2f);
         auto& light = m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(
             glm::vec3(1.0f, 0.72f, 0.28f), 0.0f, 5.0f, 1.5f);
         light.Shadows.CastShadows = false;
         light.Intensity = 0.0f;
+        SetFXEntityVisible(m_MuzzleFlashEnt, false, glm::vec3(1.0f));
+        if (m_FXRootEnt) {
+            m_MuzzleFlashEnt.SetParent(m_FXRootEnt, false);
+        }
     }
 
     for (size_t i = 0; i < m_Tracers.size(); ++i) {
@@ -431,36 +454,39 @@ void LyraControlScript::EnsureCombatFXPool() {
                 glm::vec3(1.0f, 0.78f, 0.28f),
                 26.0f,
                 0.2f);
+            if (m_FXRootEnt) {
+                slot.Entity.SetParent(m_FXRootEnt, false);
+            }
         }
         slot.Active = false;
     }
 
-    for (size_t i = 0; i < m_Sparks.size(); ++i) {
-        auto& slot = m_Sparks[i];
-        slot.Entity = sceneData->CreateEntity("FX_ImpactSpark");
-        if (slot.Entity) {
-            ConfigureFXMeshEntity(
-                slot.Entity,
-                "builtin://cube",
-                glm::vec4(1.0f, 0.85f, 0.40f, 1.0f),
-                glm::vec3(1.0f, 0.72f, 0.22f),
-                28.0f,
-                0.2f);
+    for (size_t i = 0; i < m_BulletDecals.size(); ++i) {
+        Kite::Entity decalEnt = sceneData->CreateEntity("FX_BulletDecal");
+        if (decalEnt) {
+            auto& decal = decalEnt.AddComponent<Kite::DecalVolumeComponent>();
+            decal.Enabled = false;
+            decal.MaterialPath = "materials/M_Decal_BulletHole.kiteasset";
+            decal.BoxExtents = glm::vec3(0.09f, 0.09f, 0.10f);
+            decal.Priority = 10;
+            decal.SortOrder = 10;
+            decal.FadeDistance = 60.0f;
+            decal.FadeRange = 10.0f;
+            decal.Opacity = 0.95f;
+            decal.OverrideRoughness = true;
+            decal.RoughnessOverride = 0.92f;
+            decal.AffectStaticMeshes = true;
+            decal.AffectSkeletalMeshes = false;
+            if (decalEnt.HasComponent<Kite::EntityStateComponent>()) {
+                auto& es = decalEnt.GetComponent<Kite::EntityStateComponent>();
+                es.VisibleSelf = false;
+                es.VisibleInHierarchy = false;
+            }
+            if (m_FXRootEnt) {
+                decalEnt.SetParent(m_FXRootEnt, false);
+            }
         }
-        slot.Active = false;
-    }
-
-    for (size_t i = 0; i < m_BulletHoles.size(); ++i) {
-        m_BulletHoles[i] = sceneData->CreateEntity("FX_BulletHole");
-        if (m_BulletHoles[i]) {
-            ConfigureFXMeshEntity(
-                m_BulletHoles[i],
-                "builtin://cube",
-                glm::vec4(0.04f, 0.04f, 0.05f, 1.0f),
-                glm::vec3(0.0f),
-                0.0f,
-                0.95f);
-        }
+        m_BulletDecals[i] = decalEnt;
     }
 
     m_CombatFXInitialized = true;
@@ -480,13 +506,10 @@ void LyraControlScript::DestroyCombatFXPool() {
         destroyIfValid(slot.Entity);
         slot.Active = false;
     }
-    for (auto& slot : m_Sparks) {
-        destroyIfValid(slot.Entity);
-        slot.Active = false;
+    for (auto& decalEnt : m_BulletDecals) {
+        destroyIfValid(decalEnt);
     }
-    for (auto& hole : m_BulletHoles) {
-        destroyIfValid(hole);
-    }
+    destroyIfValid(m_FXRootEnt);
     m_CombatFXInitialized = false;
     m_MuzzleFlashTimer = 0.0f;
 }
@@ -529,21 +552,34 @@ glm::vec3 LyraControlScript::GetActiveMuzzleWorldPos(const glm::vec3& fallbackOr
     return muzzlePos;
 }
 
-void LyraControlScript::TriggerMuzzleFlash(const glm::vec3& muzzlePos) {
+void LyraControlScript::TriggerMuzzleFlash(const glm::vec3& muzzlePos, const glm::vec3& shotDir) {
     if (!m_CombatFXInitialized) {
         return;
     }
+    const bool isRifle = (m_WeaponStance == WeaponStance::Rifle);
     m_MuzzleFlashTimer = m_MuzzleFlashDuration;
     if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::TransformComponent>()) {
         auto& tc = m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>();
         tc.Translation = muzzlePos;
-        const float roll = NextRand01() * 6.2831853f;
-        tc.Rotation = glm::angleAxis(roll, glm::vec3(0.0f, 1.0f, 0.0f));
-        const float s = (m_WeaponStance == WeaponStance::Rifle) ? 0.095f : 0.068f;
-        SetFXEntityVisible(m_MuzzleFlashEnt, true, glm::vec3(s));
+        SetFXEntityVisible(m_MuzzleFlashEnt, true, glm::vec3(1.0f));
         if (m_MuzzleFlashEnt.HasComponent<Kite::PointLightComponent>()) {
             m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity =
-                (m_WeaponStance == WeaponStance::Rifle) ? 11.0f : 8.5f;
+                isRifle ? 11.0f : 8.5f;
+        }
+    }
+
+    if (auto* sceneData = GetEntity().GetSceneData()) {
+        if (auto* rtScene = sceneData->GetRuntimeScene()) {
+            const uint32_t seed = 1u + static_cast<uint32_t>(NextRand01() * 1000000.0f);
+            rtScene->GetVFXSystem().SpawnTransientEffectByAsset(
+                Kite::UUID(0),
+                "vfx/VFX_MuzzleFlash.kiteasset",
+                muzzlePos,
+                QuatFromUpY(shotDir),
+                glm::vec3(isRifle ? 1.15f : 0.85f),
+                10,
+                seed,
+                rtScene->GetPhysicsScene());
         }
     }
 }
@@ -588,34 +624,43 @@ void LyraControlScript::SpawnImpactEffects(const glm::vec3& hitPos,
     const float nLen = glm::length(hitNormal);
     const glm::vec3 n = (nLen > 1e-4f) ? (hitNormal / nLen) : -shotDir;
 
-    // Bullet hole marker ring buffer
-    Kite::Entity hole = m_BulletHoles[m_BulletHoleCursor];
-    m_BulletHoleCursor = (m_BulletHoleCursor + 1) % m_BulletHoles.size();
-    if (hole && hole.HasComponent<Kite::TransformComponent>()) {
-        auto& tc = hole.GetComponent<Kite::TransformComponent>();
-        tc.Translation = hitPos + n * 0.006f;
-        tc.Rotation = QuatFromForwardZ(n);
-        const float markSize = isRifle ? 0.056f : 0.044f;
-        SetFXEntityVisible(hole, true, glm::vec3(markSize, markSize, 0.004f));
+    // Deferred decal projection ring buffer (native KiteEngine DecalVolumeComponent)
+    Kite::Entity decalEnt = m_BulletDecals[m_BulletDecalCursor];
+    m_BulletDecalCursor = (m_BulletDecalCursor + 1) % m_BulletDecals.size();
+    if (decalEnt) {
+        const float markRadius = isRifle ? 0.055f : 0.042f;
+        const float randomRoll = NextRand01() * 6.2831853f;
+        Kite::DecalProjectionHelper::ApplyToEntity(
+            decalEnt,
+            hitPos,
+            n,
+            glm::vec3(markRadius, markRadius, 0.06f),
+            0.0f,
+            glm::vec3(0.0f, 1.0f, 0.0f),
+            randomRoll);
+        if (decalEnt.HasComponent<Kite::DecalVolumeComponent>()) {
+            decalEnt.GetComponent<Kite::DecalVolumeComponent>().Enabled = true;
+        }
+        if (decalEnt.HasComponent<Kite::EntityStateComponent>()) {
+            auto& es = decalEnt.GetComponent<Kite::EntityStateComponent>();
+            es.VisibleSelf = true;
+            es.VisibleInHierarchy = true;
+        }
     }
 
-    // Impact sparks bouncing off the surface normal
-    const glm::vec3 refl = shotDir - 2.0f * glm::dot(shotDir, n) * n;
-    for (int i = 0; i < 3; ++i) {
-        auto& sp = m_Sparks[m_SparkCursor];
-        m_SparkCursor = (m_SparkCursor + 1) % m_Sparks.size();
-        sp.Pos = hitPos + n * 0.015f;
-        const float speed = 2.6f + NextRand01() * 3.0f;
-        const glm::vec3 jitter(NextRandSigned() * 1.4f, NextRandSigned() * 1.4f, NextRandSigned() * 1.4f);
-        sp.Vel = refl * speed + n * (1.2f + NextRand01() * 1.4f) + jitter;
-        sp.MaxLife = 0.18f + NextRand01() * 0.10f;
-        sp.Life = sp.MaxLife;
-        sp.Active = true;
-        if (sp.Entity && sp.Entity.HasComponent<Kite::TransformComponent>()) {
-            auto& tc = sp.Entity.GetComponent<Kite::TransformComponent>();
-            tc.Translation = sp.Pos;
-            tc.Rotation = QuatFromForwardZ(sp.Vel);
-            SetFXEntityVisible(sp.Entity, true, glm::vec3(0.022f));
+    // Native transient particle burst (sparks + dust puff, 0 Hierarchy entities)
+    if (auto* sceneData = GetEntity().GetSceneData()) {
+        if (auto* rtScene = sceneData->GetRuntimeScene()) {
+            const uint32_t seed = 1u + static_cast<uint32_t>(NextRand01() * 1000000.0f);
+            rtScene->GetVFXSystem().SpawnTransientEffectByAsset(
+                Kite::UUID(0),
+                "vfx/VFX_ImpactSparks.kiteasset",
+                hitPos + n * 0.015f,
+                QuatFromUpY(n),
+                glm::vec3(isRifle ? 1.15f : 0.90f),
+                10,
+                seed,
+                rtScene->GetPhysicsScene());
         }
     }
 }
@@ -625,15 +670,15 @@ void LyraControlScript::UpdateCombatFX(float dt) {
         return;
     }
 
-    // Muzzle flash fade & follow barrel
+    // Muzzle flash point light fade & follow barrel
     if (m_MuzzleFlashTimer > 0.0f) {
         m_MuzzleFlashTimer = std::max(0.0f, m_MuzzleFlashTimer - dt);
         if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::TransformComponent>()) {
             const float t = m_MuzzleFlashTimer / std::max(0.001f, m_MuzzleFlashDuration);
             auto& tc = m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>();
             tc.Translation = GetActiveMuzzleWorldPos(m_LastAimOrigin, m_LastCamRayDir);
-            const float baseScale = (m_WeaponStance == WeaponStance::Rifle) ? 0.095f : 0.068f;
-            SetFXEntityVisible(m_MuzzleFlashEnt, m_MuzzleFlashTimer > 0.0f, glm::vec3(baseScale * t));
+            const bool active = (m_MuzzleFlashTimer > 0.0f);
+            SetFXEntityVisible(m_MuzzleFlashEnt, active, glm::vec3(1.0f));
             if (m_MuzzleFlashEnt.HasComponent<Kite::PointLightComponent>()) {
                 const float baseIntensity = (m_WeaponStance == WeaponStance::Rifle) ? 11.0f : 8.5f;
                 m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = baseIntensity * t;
@@ -658,29 +703,6 @@ void LyraControlScript::UpdateCombatFX(float dt) {
             tc.Translation = slot.Start + slot.Dir * (slot.Traveled - 0.5f * visLen);
             tc.Rotation = QuatFromForwardZ(slot.Dir);
             SetFXEntityVisible(slot.Entity, true, glm::vec3(0.015f, 0.015f, visLen));
-        }
-    }
-
-    // Active sparks
-    for (auto& sp : m_Sparks) {
-        if (!sp.Active) {
-            continue;
-        }
-        sp.Life -= dt;
-        if (sp.Life <= 0.0f) {
-            sp.Active = false;
-            SetFXEntityVisible(sp.Entity, false, glm::vec3(0.0f));
-            continue;
-        }
-        sp.Vel.y -= 14.0f * dt;
-        sp.Pos += sp.Vel * dt;
-        const float t = sp.Life / std::max(0.001f, sp.MaxLife);
-        const float s = 0.004f + 0.018f * t;
-        if (sp.Entity && sp.Entity.HasComponent<Kite::TransformComponent>()) {
-            auto& tc = sp.Entity.GetComponent<Kite::TransformComponent>();
-            tc.Translation = sp.Pos;
-            tc.Rotation = QuatFromForwardZ(sp.Vel);
-            SetFXEntityVisible(sp.Entity, true, glm::vec3(s, s, s * 2.2f));
         }
     }
 }
@@ -788,7 +810,7 @@ void LyraControlScript::ExecuteWeaponShot(const glm::vec3& camPos,
     }
 
     SpawnBulletTracer(muzzlePos, targetPoint, isRifle ? 190.0f : 150.0f, isRifle ? 2.6f : 1.8f);
-    TriggerMuzzleFlash(muzzlePos);
+    TriggerMuzzleFlash(muzzlePos, shotDir);
 
     // Camera recoil kick (gentle upward pitch + small yaw jitter)
     const float recoilPitch = isRifle ? 0.85f : 1.35f;
