@@ -34,6 +34,8 @@ if(COMMAND kite_add_plugin_module)
     kite_add_plugin_module(SplineEditor editor
         Editor/src/SplinePluginEditor.cpp
         Editor/src/SplineEditorViewportTool.cpp
+        Editor/src/SplineEditorSnapAndHandles.cpp
+        Editor/src/SplineEditorJunctionTool.cpp
         Editor/src/SplineEditorInspectors.cpp
     )
     if(TARGET SplineEditor)

@@ -1224,6 +1224,8 @@ if(KITE_BUILD_EDITOR)
     add_library(KiteTestSplineEditorDll SHARED
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Editor/src/SplinePluginEditor.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Editor/src/SplineEditorViewportTool.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/Spline/Editor/src/SplineEditorSnapAndHandles.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/Spline/Editor/src/SplineEditorJunctionTool.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Editor/src/SplineEditorInspectors.cpp
     )
     target_include_directories(KiteTestSplineEditorDll PRIVATE

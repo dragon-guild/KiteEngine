@@ -982,6 +982,36 @@ SDK::EditorPanelStatus SelectAssetImpl(void* user,
     }) ? SDK::EditorPanelStatus::Ok : SDK::EditorPanelStatus::NotFound;
 }
 
+SDK::EditorPanelStatus GetEntityDisplayNameImpl(void* user,
+                                                std::uint64_t owner,
+                                                std::uint64_t sceneId,
+                                                std::uint64_t entityUUID,
+                                                char* outName,
+                                                std::uint32_t bufferBytes) {
+    if (outName && bufferBytes > 0u) outName[0] = '\0';
+    SDK::EditorPanelStatus status = SDK::EditorPanelStatus::Ok;
+    PluginServiceSession::State* state = nullptr;
+    if (!ValidatePanelAccess(user, owner, state, status)) return status;
+    if (sceneId == 0ull || entityUUID == 0ull) return SDK::EditorPanelStatus::InvalidArgument;
+    PluginScene* scene = FindPluginScene(*state, sceneId);
+    if (!scene) return SDK::EditorPanelStatus::InvalidScene;
+    const Entity ent = scene->Scene.GetEntityByUUID(UUID(entityUUID));
+    if (!ent) return SDK::EditorPanelStatus::NotFound;
+    std::string name;
+    if (ent.HasComponent<TagComponent>()) {
+        name = ent.GetComponent<TagComponent>().Tag;
+    }
+    if (outName && bufferBytes > 0u) {
+        const std::uint32_t copyLen = static_cast<std::uint32_t>(
+            std::min<std::size_t>(name.size(), static_cast<std::size_t>(bufferBytes - 1u)));
+        if (copyLen > 0u) {
+            std::memcpy(outName, name.data(), copyLen);
+        }
+        outName[copyLen] = '\0';
+    }
+    return SDK::EditorPanelStatus::Ok;
+}
+
 } // namespace
 
 std::uint64_t ResolveEditorPanelTargetEntity(const PluginServiceSession::State& state,
@@ -1072,6 +1102,7 @@ void InitEditorPanelService(PluginServiceSession::State& state) {
     state.EditorPanelApi.CompactSliderFloat = &CompactSliderFloatImpl;
     state.EditorPanelApi.CompactSliderInt = &CompactSliderIntImpl;
     state.EditorPanelApi.SelectAsset = &SelectAssetImpl;
+    state.EditorPanelApi.GetEntityDisplayName = &GetEntityDisplayNameImpl;
 }
 
 void ClearOwnerEditorPanels(PluginServiceSession::State& state, std::uint64_t owner) {

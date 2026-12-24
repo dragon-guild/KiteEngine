@@ -233,6 +233,14 @@ enum class DragHandleKind : std::uint8_t {
     TangentOut = 3
 };
 
+struct HoverHitState {
+    std::uint32_t PointIndex = UINT32_MAX;
+    DragHandleKind Handle = DragHandleKind::None;
+    float WorldPos[3]{0.0f, 0.0f, 0.0f};
+    bool HasSnapPreview = false;
+    float SnapWorldPos[3]{0.0f, 0.0f, 0.0f};
+};
+
 struct SplineUndoAnchor {
     std::uint64_t SceneId = 0u;
     std::uint64_t EntityId = 0u;
@@ -249,6 +257,7 @@ struct SplineEditorToolState {
     bool GizmoActiveLastFrame = false;
     bool IsExtrudeDrag = false;
     float DragPlaneY = 0.0f;
+    HoverHitState Hover{};
     std::string DragStartSnapshot;
     std::string GizmoDragStartSnapshot;
     SplineUndoAnchor UndoAnchor{};
@@ -274,9 +283,48 @@ void GetEntityWorldTransform(std::uint64_t sceneId, std::uint64_t entityId, Kite
 void LocalToWorld(const Kite::SDK::Transform& t, const float local3[3], float world3[3]);
 void WorldToLocal(const Kite::SDK::Transform& t, const float world3[3], float local3[3]);
 void* FindSelectedSplineComponent(std::uint64_t sceneId, std::uint64_t selectedEntityUUID);
+void* FindSelectedJunctionComponent(std::uint64_t sceneId, std::uint64_t selectedEntityUUID);
 void SnapAllPointsToTerrain(std::uint64_t sceneId, std::uint64_t entityId, void* value);
 bool HasViewportToolDrawOverlayLines() noexcept;
 bool HasViewportToolManipulatePointGizmo() noexcept;
+bool HasPanelGetEntityDisplayName() noexcept;
+std::string FormatEntityLabel(std::uint64_t sceneId, std::uint64_t entityUuid, const char* fallbackPrefix);
+
+// Shared geometry/picking helpers in SplineEditorSnapAndHandles.cpp
+float DistanceRayToPoint(const float origin[3], const float dir[3], const float pt[3], float& outT);
+bool RaycastOrGroundPlane(std::uint64_t sceneId,
+                          const Kite::SDK::ViewportMouseStatePOD& mouse,
+                          float fallbackPlaneY,
+                          float outWorld3[3]);
+float ComputeDefaultPlaneY(void* comp, const Kite::SDK::Transform& entityXf);
+bool PickControlPointHandle(void* comp,
+                            const Kite::SDK::Transform& entityXf,
+                            const Kite::SDK::ViewportMouseStatePOD& mouse,
+                            std::uint32_t& outIdx,
+                            float& outWorldY);
+void AppendDebugLine(std::vector<Kite::SDK::DebugLineDesc>& lines,
+                     const float from[3],
+                     const float to[3],
+                     const float rgba[4],
+                     bool depthTest);
+void UpdateSplineHoverState(std::uint64_t sceneId,
+                            void* comp,
+                            const Kite::SDK::Transform& entityXf,
+                            const Kite::SDK::ViewportMouseStatePOD* mouse);
+void DrawHoverAndSnapPreviewOverlay(std::uint64_t sceneId,
+                                    void* comp,
+                                    const Kite::SDK::Transform& entityXf,
+                                    const Kite::SDK::ViewportMouseStatePOD* mouse,
+                                    std::vector<Kite::SDK::DebugLineDesc>& overlayLines);
+
+// Junction viewport tool hooks in SplineEditorJunctionTool.cpp
+bool IsJunctionToolActive(std::uint64_t sceneId, std::uint64_t selectedEntityUUID);
+bool JunctionToolWantsCapture(std::uint64_t sceneId, const Kite::SDK::ViewportMouseStatePOD* mouse);
+bool JunctionToolOnViewportEvent(std::uint64_t sceneId, std::uint64_t selectedEntityUUID,
+                                 const Kite::SDK::ViewportMouseStatePOD* mouse);
+void JunctionToolOnDrawOverlay(std::uint64_t sceneId, std::uint64_t selectedEntityUUID,
+                               const Kite::SDK::ViewportMouseStatePOD* mouse);
+void JunctionToolOnDeactivated(const Kite::SDK::EditorPanelContextPOD* ctx);
 
 bool ToolIsActive(void*, std::uint64_t sceneId, std::uint64_t selectedEntityUUID);
 bool ToolWantsCapture(void*, std::uint64_t sceneId, const Kite::SDK::ViewportMouseStatePOD* mouse);

@@ -177,6 +177,13 @@ void* FindSelectedSplineComponent(std::uint64_t sceneId, std::uint64_t selectedE
     return RuntimeSvc->GetComponent(RuntimeSvc->User, EditorOwner, {sceneId, selectedEntityUUID}, "kite.spline/Spline");
 }
 
+void* FindSelectedJunctionComponent(std::uint64_t sceneId, std::uint64_t selectedEntityUUID) {
+    if (!RuntimeSvc || !RuntimeSvc->GetComponent || EditorOwner == 0u || sceneId == 0u || selectedEntityUUID == 0u) {
+        return nullptr;
+    }
+    return RuntimeSvc->GetComponent(RuntimeSvc->User, EditorOwner, {sceneId, selectedEntityUUID}, "kite.spline/Junction");
+}
+
 void SnapAllPointsToTerrain(std::uint64_t sceneId, std::uint64_t entityId, void* value) {
     if (!value) return;
     Kite::SDK::Transform xf{};
@@ -205,6 +212,29 @@ bool HasViewportToolManipulatePointGizmo() noexcept {
         offsetof(Kite::SDK::EditorViewportToolService, ManipulatePointGizmo) +
         sizeof(Kite::SDK::EditorViewportToolService::ManipulatePointGizmo));
     return ViewportToolsSvc && ViewportToolsSvc->StructSize >= kMinSz && ViewportToolsSvc->ManipulatePointGizmo != nullptr;
+}
+
+bool HasPanelGetEntityDisplayName() noexcept {
+    constexpr std::uint32_t kMinSz = static_cast<std::uint32_t>(
+        offsetof(Kite::SDK::EditorPanelService, GetEntityDisplayName) +
+        sizeof(Kite::SDK::EditorPanelService::GetEntityDisplayName));
+    return PanelSvc && PanelSvc->StructSize >= kMinSz && PanelSvc->GetEntityDisplayName != nullptr;
+}
+
+std::string FormatEntityLabel(std::uint64_t sceneId, std::uint64_t entityUuid, const char* fallbackPrefix) {
+    if (entityUuid != 0u && HasPanelGetEntityDisplayName()) {
+        char buf[192]{};
+        if (PanelSvc->GetEntityDisplayName(PanelSvc->User, EditorOwner, sceneId, entityUuid, buf, sizeof(buf)) ==
+                Kite::SDK::EditorPanelStatus::Ok &&
+            buf[0] != '\0') {
+            return std::string(buf);
+        }
+    }
+    char fallback[96]{};
+    std::snprintf(fallback, sizeof(fallback), "%s #%llu",
+                  fallbackPrefix ? fallbackPrefix : "Entity",
+                  static_cast<unsigned long long>(entityUuid));
+    return std::string(fallback);
 }
 
 } // namespace KiteSpline::Editor
@@ -325,9 +355,7 @@ void DrawSplineLeftToolbar(void*, const Kite::SDK::EditorPanelContextPOD* ctx) {
                 std::vector<std::string> labels(count);
                 std::vector<const char*> ptrs(count);
                 for (std::uint32_t i = 0u; i < count; ++i) {
-                    char buf[64]{};
-                    std::snprintf(buf, sizeof(buf), "Spline #%llu", static_cast<unsigned long long>(uuids[i]));
-                    labels[i] = buf;
+                    labels[i] = FormatEntityLabel(sceneId, uuids[i], "Spline");
                     ptrs[i] = labels[i].c_str();
                     if (uuids[i] == targetUUID) currentIdx = static_cast<std::int32_t>(i);
                 }

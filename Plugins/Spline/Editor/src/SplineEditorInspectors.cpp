@@ -102,18 +102,16 @@ bool DrawTargetSplinePicker(std::uint64_t sceneId,
     bool foundCurrent = (currentTargetUuid == 0u);
     for (std::uint32_t i = 0u; i < count; ++i) {
         const std::uint64_t uid = discovered[i];
-        char text[96]{};
+        std::string text = FormatEntityLabel(sceneId, uid, "Spline");
         if (uid == selfEntityId) {
-            std::snprintf(text, sizeof(text), "Spline #%llu (This)", static_cast<unsigned long long>(uid));
-        } else {
-            std::snprintf(text, sizeof(text), "Spline #%llu", static_cast<unsigned long long>(uid));
+            text += " (This)";
         }
         if (uid == currentTargetUuid) {
             selectedIdx = static_cast<std::int32_t>(optionIds.size());
             foundCurrent = true;
         }
         optionIds.push_back(uid);
-        optionLabels.emplace_back(text);
+        optionLabels.push_back(std::move(text));
     }
 
     if (!foundCurrent && currentTargetUuid != 0u) {

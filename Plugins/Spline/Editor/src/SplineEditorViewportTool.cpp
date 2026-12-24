@@ -22,82 +22,6 @@
 namespace KiteSpline::Editor {
 namespace {
 
-float DistanceRayToPoint(const float origin[3], const float dir[3], const float pt[3], float& outT) {
-    const float ox = pt[0] - origin[0], oy = pt[1] - origin[1], oz = pt[2] - origin[2];
-    outT = ox * dir[0] + oy * dir[1] + oz * dir[2];
-    if (outT < 0.0f) return 1e20f;
-    const float cx = origin[0] + dir[0] * outT - pt[0];
-    const float cy = origin[1] + dir[1] * outT - pt[1];
-    const float cz = origin[2] + dir[2] * outT - pt[2];
-    return std::sqrt(cx * cx + cy * cy + cz * cz);
-}
-
-bool RaycastOrGroundPlane(std::uint64_t sceneId,
-                          const Kite::SDK::ViewportMouseStatePOD& mouse,
-                          float fallbackPlaneY,
-                          float outWorld3[3]) {
-    if (ViewportToolsSvc && ViewportToolsSvc->RaycastViewport) {
-        Kite::SDK::ViewportRayHitPOD hit{};
-        if (ViewportToolsSvc->RaycastViewport(
-                ViewportToolsSvc->User, EditorOwner, sceneId,
-                mouse.RayOrigin, mouse.RayDirection, 5000.0f, &hit) ==
-                Kite::SDK::EditorViewportToolStatus::Ok &&
-            hit.Hit) {
-            outWorld3[0] = hit.Position[0];
-            outWorld3[1] = hit.Position[1];
-            outWorld3[2] = hit.Position[2];
-            return true;
-        }
-    }
-    const float dy = mouse.RayDirection[1];
-    if (std::abs(dy) <= 1e-5f) return false;
-    const float t = (fallbackPlaneY - mouse.RayOrigin[1]) / dy;
-    if (!std::isfinite(t) || t <= 0.0f || t >= 5000.0f) return false;
-    outWorld3[0] = mouse.RayOrigin[0] + mouse.RayDirection[0] * t;
-    outWorld3[1] = fallbackPlaneY;
-    outWorld3[2] = mouse.RayOrigin[2] + mouse.RayDirection[2] * t;
-    return true;
-}
-
-float ComputeDefaultPlaneY(void* comp, const Kite::SDK::Transform& entityXf) {
-    const std::uint32_t count = kite_spline_get_point_count(comp);
-    if (count > 0u) {
-        float localPt[3]{};
-        const std::uint32_t refIdx = std::min(ToolState.SelectedPoint, count - 1u);
-        if (kite_spline_get_point(comp, refIdx, localPt, nullptr, nullptr, nullptr, nullptr)) {
-            float worldPt[3]{};
-            LocalToWorld(entityXf, localPt, worldPt);
-            return worldPt[1];
-        }
-    }
-    return entityXf.Position[1];
-}
-
-bool PickControlPointHandle(void* comp,
-                            const Kite::SDK::Transform& entityXf,
-                            const Kite::SDK::ViewportMouseStatePOD& mouse,
-                            std::uint32_t& outIdx,
-                            float& outWorldY) {
-    outIdx = UINT32_MAX;
-    float bestErr = 1e20f;
-    const std::uint32_t count = kite_spline_get_point_count(comp);
-    for (std::uint32_t i = 0u; i < count; ++i) {
-        float localPt[3]{};
-        if (!kite_spline_get_point(comp, i, localPt, nullptr, nullptr, nullptr, nullptr)) continue;
-        float worldPt[3]{};
-        LocalToWorld(entityXf, localPt, worldPt);
-        float tRay = 0.0f;
-        const float dist = DistanceRayToPoint(mouse.RayOrigin, mouse.RayDirection, worldPt, tRay);
-        const float pickR = std::clamp(tRay * 0.045f, 0.35f, 2.5f);
-        if (dist <= pickR && dist < bestErr) {
-            bestErr = dist;
-            outIdx = i;
-            outWorldY = worldPt[1];
-        }
-    }
-    return outIdx != UINT32_MAX;
-}
-
 bool IsPointSelected(std::uint32_t idx) {
     if (idx == ToolState.SelectedPoint) return true;
     return std::find(ToolState.SelectedPoints.begin(), ToolState.SelectedPoints.end(), idx) !=
@@ -134,19 +58,6 @@ void MoveSelectedPointsByDelta(void* comp, const float deltaLocal[3]) {
     }
 }
 
-void AppendDebugLine(std::vector<Kite::SDK::DebugLineDesc>& lines,
-                     const float from[3],
-                     const float to[3],
-                     const float rgba[4],
-                     bool depthTest) {
-    Kite::SDK::DebugLineDesc l{};
-    l.From[0] = from[0]; l.From[1] = from[1]; l.From[2] = from[2];
-    l.To[0] = to[0]; l.To[1] = to[1]; l.To[2] = to[2];
-    l.Color[0] = rgba[0]; l.Color[1] = rgba[1]; l.Color[2] = rgba[2]; l.Color[3] = rgba[3];
-    l.DepthTest = depthTest ? 1u : 0u;
-    lines.push_back(l);
-}
-
 std::uint64_t g_LastCaptureScene = 0u;
 std::uint64_t g_LastCaptureSelected = 0u;
 
@@ -155,12 +66,14 @@ std::uint64_t g_LastCaptureSelected = 0u;
 bool ToolIsActive(void*, std::uint64_t sceneId, std::uint64_t selectedEntityUUID) {
     g_LastCaptureScene = sceneId;
     g_LastCaptureSelected = selectedEntityUUID;
-    return FindSelectedSplineComponent(sceneId, selectedEntityUUID) != nullptr;
+    return FindSelectedSplineComponent(sceneId, selectedEntityUUID) != nullptr ||
+           IsJunctionToolActive(sceneId, selectedEntityUUID);
 }
 
 bool ToolWantsCapture(void*, std::uint64_t sceneId, const Kite::SDK::ViewportMouseStatePOD* mouse) {
     if (!mouse) return false;
     if (ToolState.ActiveDrag != DragHandleKind::None || ToolState.GizmoActiveLastFrame) return true;
+    if (JunctionToolWantsCapture(sceneId, mouse)) return true;
     if ((mouse->KeyFlags & Kite::SDK::kViewportKeyFlagDeletePressed) != 0u) return true;
     if ((mouse->ShiftHeld != 0u || mouse->CtrlHeld != 0u) && mouse->LeftPressed != 0u) return true;
     if (mouse->AltHeld != 0u && mouse->LeftPressed != 0u && g_LastCaptureScene == sceneId && g_LastCaptureSelected != 0u) {
@@ -184,7 +97,7 @@ bool ToolOnViewportEvent(void*,
     if (!comp) {
         ToolState.ActiveDrag = DragHandleKind::None;
         ToolState.DragStartSnapshot.clear();
-        return false;
+        return JunctionToolOnViewportEvent(sceneId, selectedEntityUUID, mouse);
     }
 
     Kite::SDK::Transform entityXf{};
@@ -435,10 +348,13 @@ bool ToolOnViewportEvent(void*,
 void ToolOnDrawOverlay(void*,
                        std::uint64_t sceneId,
                        std::uint64_t selectedEntityUUID,
-                       const Kite::SDK::ViewportMouseStatePOD*) {
+                       const Kite::SDK::ViewportMouseStatePOD* mouse) {
     if (!ViewportToolsSvc) return;
     void* comp = FindSelectedSplineComponent(sceneId, selectedEntityUUID);
-    if (!comp) return;
+    if (!comp) {
+        JunctionToolOnDrawOverlay(sceneId, selectedEntityUUID, mouse);
+        return;
+    }
 
     Kite::SDK::Transform entityXf{};
     GetEntityWorldTransform(sceneId, selectedEntityUUID, entityXf);
@@ -536,6 +452,8 @@ void ToolOnDrawOverlay(void*,
         }
     }
 
+    DrawHoverAndSnapPreviewOverlay(sceneId, comp, entityXf, mouse, overlayLines);
+
     if (!overlayLines.empty() && HasViewportToolDrawOverlayLines()) {
         ViewportToolsSvc->DrawOverlayLines(ViewportToolsSvc->User, EditorOwner, sceneId,
                                            overlayLines.data(), static_cast<std::uint32_t>(overlayLines.size()));
@@ -621,10 +539,12 @@ void OnSplineModeDeactivated(void*, const Kite::SDK::EditorPanelContextPOD* ctx)
     }
     ToolState.ActiveDrag = DragHandleKind::None;
     ToolState.SelectedHandle = DragHandleKind::Point;
+    ToolState.Hover = {};
     ToolState.GizmoActiveLastFrame = false;
     ToolState.IsExtrudeDrag = false;
     ToolState.DragStartSnapshot.clear();
     ToolState.GizmoDragStartSnapshot.clear();
+    JunctionToolOnDeactivated(ctx);
 }
 
 } // namespace KiteSpline::Editor

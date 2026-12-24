@@ -179,6 +179,11 @@ struct EditorPanelService {
 
     // Asset Browser & Inspector Navigation
     EditorPanelStatus (*SelectAsset)(void* user, std::uint64_t owner, const char* assetPath) = nullptr;
+
+    // Additive Entity Metadata (M60-A0.1)
+    EditorPanelStatus (*GetEntityDisplayName)(void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                              std::uint64_t entityUUID, char* outName,
+                                              std::uint32_t bufferBytes) = nullptr;
 };
 static_assert(std::is_standard_layout_v<EditorPanelService> &&
               std::is_trivially_copyable_v<EditorPanelService>);
