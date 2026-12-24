@@ -314,6 +314,10 @@ namespace {
                                 item.Raw[cursor++] = 1.0f;
                             } else if (ch.Kind == PoseSearchChannelKind::Phase) {
                                 item.Raw[cursor++] = (dur > 1e-4f) ? (t / dur) : 0.0f;
+                            } else if (ch.Kind == PoseSearchChannelKind::RelativeActorPosition) {
+                                item.Raw[cursor++] = 0.0f; item.Raw[cursor++] = 0.0f; item.Raw[cursor++] = 0.0f;
+                            } else if (ch.Kind == PoseSearchChannelKind::RelativeActorHeading) {
+                                item.Raw[cursor++] = 0.0f; item.Raw[cursor++] = 1.0f;
                             }
                         }
                         newSamples.push_back(item);

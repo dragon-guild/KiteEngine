@@ -78,9 +78,11 @@ namespace {
             case PoseSearchChannelKind::TrajectoryPosition:
             case PoseSearchChannelKind::TrajectoryFacing:
             case PoseSearchChannelKind::BoneHeading:
+            case PoseSearchChannelKind::RelativeActorHeading:
                 return 2u;
             case PoseSearchChannelKind::BonePosition:
             case PoseSearchChannelKind::BoneVelocity:
+            case PoseSearchChannelKind::RelativeActorPosition:
                 return 3u;
             case PoseSearchChannelKind::Phase:
                 return 1u;
@@ -98,15 +100,23 @@ namespace {
             case PoseSearchChannelKind::TrajectoryFacing:   return 0.35f;
             case PoseSearchChannelKind::BonePosition:       return 0.08f;
             case PoseSearchChannelKind::BoneVelocity:       return 0.50f;
-            case PoseSearchChannelKind::BoneHeading:        return 0.35f;
-            case PoseSearchChannelKind::Phase:              return 0.25f;
-            default:                                        return 0.25f;
+            case PoseSearchChannelKind::BoneHeading:           return 0.35f;
+            case PoseSearchChannelKind::Phase:                 return 0.25f;
+            case PoseSearchChannelKind::RelativeActorPosition: return 0.25f;
+            case PoseSearchChannelKind::RelativeActorHeading:  return 0.35f;
+            default:                                           return 0.25f;
         }
     }
 
     bool PoseSearchChannelDef::IsTrajectoryChannel() const noexcept {
         return Kind == PoseSearchChannelKind::TrajectoryPosition ||
                Kind == PoseSearchChannelKind::TrajectoryFacing;
+    }
+
+    bool PoseSearchChannelDef::IsInteractionChannel() const noexcept {
+        return Kind == PoseSearchChannelKind::RelativeActorPosition ||
+               Kind == PoseSearchChannelKind::RelativeActorHeading ||
+               InteractionRole != PoseSearchInteractionRole::None;
     }
 
     uint32_t PoseSearchSchemaDefinition::ComputeTotalFeatureDim() const noexcept {
@@ -286,6 +296,21 @@ namespace {
         sections[0].SchemaVersion = kPoseSearchSchemaBinaryVersion;
         sections[0].Flags = KTDC_SECTION_MANDATORY;
         sections[0].Data = std::move(w.Bytes);
+        bool hasInteractionRole = false;
+        for (const auto& ch : Channels) {
+            if (ch.InteractionRole != PoseSearchInteractionRole::None) { hasInteractionRole = true; break; }
+        }
+        if (hasInteractionRole) {
+            SchemaBinWriter rw;
+            rw.U32(static_cast<uint32_t>(Channels.size()));
+            for (const auto& ch : Channels) rw.U32(static_cast<uint32_t>(ch.InteractionRole));
+            sections.emplace_back();
+            constexpr char kRoleFourCC[4] = { 'I', 'R', 'O', 'L' };
+            std::memcpy(sections.back().FourCC, kRoleFourCC, 4u);
+            sections.back().SchemaVersion = 1u;
+            sections.back().Flags = 0u;
+            sections.back().Data = std::move(rw.Bytes);
+        }
         return SectionedBinaryWriter::Serialize(kPoseSearchSchemaKTDCDomain, productKey, sections, outBytes, 0u, outError);
     }
 
@@ -326,7 +351,7 @@ namespace {
         cand.Channels.resize(chCount);
         for (uint32_t i = 0; i < chCount; ++i) {
             const uint32_t k = r.U32();
-            if (k > static_cast<uint32_t>(PoseSearchChannelKind::Phase)) return fail("Invalid PoseSearchChannelKind");
+            if (k > static_cast<uint32_t>(PoseSearchChannelKind::RelativeActorHeading)) return fail("Invalid PoseSearchChannelKind");
             cand.Channels[i].Kind = static_cast<PoseSearchChannelKind>(k);
             cand.Channels[i].TimeOffset = r.F32();
             cand.Channels[i].BoneName = r.Str();
@@ -334,6 +359,21 @@ namespace {
             cand.Channels[i].MinStdDev = r.F32();
         }
         if (!r.Good) return fail("Truncated SCHM section");
+        std::span<const uint8_t> rolePayload;
+        constexpr char kRoleFourCC[4] = { 'I', 'R', 'O', 'L' };
+        if (reader.ReadSection(kRoleFourCC, 1u, rolePayload, nullptr) ==
+                SectionedBinaryReader::SectionReadStatus::Ok && !rolePayload.empty()) {
+            SchemaBinReader rr{ rolePayload };
+            const uint32_t rc = rr.U32();
+            if (rr.Good && rc == chCount) {
+                for (uint32_t i = 0; i < chCount; ++i) {
+                    const uint32_t rv = rr.U32();
+                    if (rv <= static_cast<uint32_t>(PoseSearchInteractionRole::Responder)) {
+                        cand.Channels[i].InteractionRole = static_cast<PoseSearchInteractionRole>(rv);
+                    }
+                }
+            }
+        }
         std::vector<std::string> errs;
         if (!cand.Validate(&errs)) {
             return fail(errs.empty() ? "Invalid PoseSearchSchemaDefinition" : errs.front());
@@ -361,20 +401,39 @@ namespace {
             case PoseSearchChannelKind::TrajectoryFacing:   return "TrajectoryFacing";
             case PoseSearchChannelKind::BonePosition:       return "BonePosition";
             case PoseSearchChannelKind::BoneVelocity:       return "BoneVelocity";
-            case PoseSearchChannelKind::BoneHeading:        return "BoneHeading";
-            case PoseSearchChannelKind::Phase:              return "Phase";
-            default:                                        return "TrajectoryPosition";
+            case PoseSearchChannelKind::BoneHeading:           return "BoneHeading";
+            case PoseSearchChannelKind::Phase:                 return "Phase";
+            case PoseSearchChannelKind::RelativeActorPosition: return "RelativeActorPosition";
+            case PoseSearchChannelKind::RelativeActorHeading:  return "RelativeActorHeading";
+            default:                                           return "TrajectoryPosition";
         }
     }
 
     bool PoseSearchChannelKindFromString(std::string_view s, PoseSearchChannelKind& outKind) noexcept {
-        if (s == "TrajectoryPosition") { outKind = PoseSearchChannelKind::TrajectoryPosition; return true; }
-        if (s == "TrajectoryFacing")   { outKind = PoseSearchChannelKind::TrajectoryFacing;   return true; }
-        if (s == "BonePosition")       { outKind = PoseSearchChannelKind::BonePosition;       return true; }
-        if (s == "BoneVelocity")       { outKind = PoseSearchChannelKind::BoneVelocity;       return true; }
-        if (s == "BoneHeading")        { outKind = PoseSearchChannelKind::BoneHeading;        return true; }
-        if (s == "Phase")              { outKind = PoseSearchChannelKind::Phase;              return true; }
+        if (s == "TrajectoryPosition")    { outKind = PoseSearchChannelKind::TrajectoryPosition;    return true; }
+        if (s == "TrajectoryFacing")      { outKind = PoseSearchChannelKind::TrajectoryFacing;      return true; }
+        if (s == "BonePosition")          { outKind = PoseSearchChannelKind::BonePosition;          return true; }
+        if (s == "BoneVelocity")          { outKind = PoseSearchChannelKind::BoneVelocity;          return true; }
+        if (s == "BoneHeading")           { outKind = PoseSearchChannelKind::BoneHeading;           return true; }
+        if (s == "Phase")                 { outKind = PoseSearchChannelKind::Phase;                 return true; }
+        if (s == "RelativeActorPosition") { outKind = PoseSearchChannelKind::RelativeActorPosition; return true; }
+        if (s == "RelativeActorHeading")  { outKind = PoseSearchChannelKind::RelativeActorHeading;  return true; }
         return false;
+    }
+
+    const char* PoseSearchInteractionRoleToString(PoseSearchInteractionRole role) noexcept {
+        switch (role) {
+            case PoseSearchInteractionRole::Initiator: return "Initiator";
+            case PoseSearchInteractionRole::Responder: return "Responder";
+            case PoseSearchInteractionRole::None:
+            default:                                   return "None";
+        }
+    }
+
+    PoseSearchInteractionRole PoseSearchInteractionRoleFromString(std::string_view s) noexcept {
+        if (s == "Initiator") return PoseSearchInteractionRole::Initiator;
+        if (s == "Responder") return PoseSearchInteractionRole::Responder;
+        return PoseSearchInteractionRole::None;
     }
 
 } // namespace Kite

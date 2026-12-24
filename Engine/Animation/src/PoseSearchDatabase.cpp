@@ -813,6 +813,17 @@ namespace {
                                 sample.Features[fOff++] = (duration > 1e-4f) ? std::clamp(t / duration, 0.0f, 1.0f) : 0.0f;
                                 break;
                             }
+                            case PoseSearchChannelKind::RelativeActorPosition: {
+                                sample.Features[fOff++] = 0.0f;
+                                sample.Features[fOff++] = 0.0f;
+                                sample.Features[fOff++] = 0.0f;
+                                break;
+                            }
+                            case PoseSearchChannelKind::RelativeActorHeading: {
+                                sample.Features[fOff++] = 0.0f;
+                                sample.Features[fOff++] = 1.0f;
+                                break;
+                            }
                         }
                     }
                     rawSamples.push_back(sample);
@@ -1013,6 +1024,18 @@ namespace {
                         raw[fOff] = query.GaitPhase;
                         outMask[fOff] = active ? 1u : 0u;
                         ++fOff;
+                        break;
+                    }
+                    case PoseSearchChannelKind::RelativeActorPosition: {
+                        raw[fOff + 0] = 0.0f; raw[fOff + 1] = 0.0f; raw[fOff + 2] = 0.0f;
+                        outMask[fOff + 0] = 0u; outMask[fOff + 1] = 0u; outMask[fOff + 2] = 0u;
+                        fOff += 3u;
+                        break;
+                    }
+                    case PoseSearchChannelKind::RelativeActorHeading: {
+                        raw[fOff + 0] = 0.0f; raw[fOff + 1] = 1.0f;
+                        outMask[fOff + 0] = 0u; outMask[fOff + 1] = 0u;
+                        fOff += 2u;
                         break;
                     }
                 }
@@ -1417,7 +1440,7 @@ namespace {
             db->m_Schema.Channels.resize(chCount);
             for (uint32_t i = 0; i < chCount; ++i) {
                 const uint32_t k = r.U32();
-                if (k > static_cast<uint32_t>(PoseSearchChannelKind::Phase)) return fail("Invalid PSDB v2 channel kind");
+                if (k > static_cast<uint32_t>(PoseSearchChannelKind::RelativeActorHeading)) return fail("Invalid PSDB v2 channel kind");
                 db->m_Schema.Channels[i].Kind = static_cast<PoseSearchChannelKind>(k);
                 db->m_Schema.Channels[i].TimeOffset = r.F32();
                 db->m_Schema.Channels[i].BoneName = r.Str();

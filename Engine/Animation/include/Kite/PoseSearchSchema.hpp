@@ -42,7 +42,15 @@ namespace Kite {
         BonePosition = 2,
         BoneVelocity = 3,
         BoneHeading = 4,
-        Phase = 5
+        Phase = 5,
+        RelativeActorPosition = 6,
+        RelativeActorHeading = 7
+    };
+
+    enum class PoseSearchInteractionRole : uint32_t {
+        None = 0,
+        Initiator = 1,
+        Responder = 2
     };
 
     struct PoseSearchChannelDef {
@@ -51,10 +59,12 @@ namespace Kite {
         std::string BoneName;    // Used by Bone channels
         float Weight = 1.0f;
         float MinStdDev = 0.0f;  // 0 = use kind default floor
+        PoseSearchInteractionRole InteractionRole = PoseSearchInteractionRole::None;
 
         KITE_API uint32_t GetDimCount() const noexcept;
         KITE_API float GetEffectiveMinStdDev() const noexcept;
         KITE_API bool IsTrajectoryChannel() const noexcept;
+        KITE_API bool IsInteractionChannel() const noexcept;
     };
 
     struct PoseSearchSchemaDefinition {
@@ -96,5 +106,7 @@ namespace Kite {
     KITE_API PoseSearchNormalizationMode PoseSearchNormalizationModeFromString(std::string_view s) noexcept;
     KITE_API const char* PoseSearchChannelKindToString(PoseSearchChannelKind kind) noexcept;
     KITE_API bool PoseSearchChannelKindFromString(std::string_view s, PoseSearchChannelKind& outKind) noexcept;
+    KITE_API const char* PoseSearchInteractionRoleToString(PoseSearchInteractionRole role) noexcept;
+    KITE_API PoseSearchInteractionRole PoseSearchInteractionRoleFromString(std::string_view s) noexcept;
 
 } // namespace Kite

@@ -268,6 +268,9 @@ namespace Kite {
             if (ch.MinStdDev > 0.0f) {
                 blk->SetFloat("minStdDev", ch.MinStdDev);
             }
+            if (ch.InteractionRole != PoseSearchInteractionRole::None) {
+                blk->SetString("interactionRole", PoseSearchInteractionRoleToString(ch.InteractionRole));
+            }
             root->Children.push_back(std::move(blk));
         }
 
@@ -303,6 +306,7 @@ namespace Kite {
             ch.BoneName = child->GetString("bone");
             ch.Weight = child->GetFloat("weight", 1.0f);
             ch.MinStdDev = child->GetFloat("minStdDev", 0.0f);
+            ch.InteractionRole = PoseSearchInteractionRoleFromString(child->GetString("interactionRole", "None"));
             cand.Channels.push_back(std::move(ch));
         }
 

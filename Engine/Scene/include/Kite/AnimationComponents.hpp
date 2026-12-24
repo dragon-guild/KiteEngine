@@ -21,6 +21,7 @@
 #include <Kite/RigGraph.hpp>
 #include <Kite/AnimationIK.hpp>
 #include <Kite/LocomotionWarping.hpp>
+#include <Kite/PoseSearchInteraction.hpp>
 #include <Kite/SpringBoneSolver.hpp>
 #include <Kite/CharacterController.hpp>
 #include <Kite/PhysicsScene.hpp>
@@ -635,7 +636,57 @@ namespace Kite {
         void ClearTarget(const std::string& name) {
             std::erase_if(Targets, [&](const MotionWarpTargetEntry& e) { return e.Name == name; });
         }
+
+        /// M64-E1.1: Connects a synchronized multi-character PoseSearchInteractionResult to a paired-bone warp target.
+        void ApplyInteractionMotionWarpTarget(const std::string& warpTargetName,
+                                              UUID partnerEntityUUID,
+                                              const std::string& partnerBoneName,
+                                              const PoseSearchInteractionResult& interactionResult,
+                                              bool warpTranslation = true,
+                                              bool warpRotation = true) {
+            if (!interactionResult.Valid) return;
+            for (auto& t : Targets) {
+                if (t.Name == warpTargetName) {
+                    t.PairedTargetEntityUUID = partnerEntityUUID;
+                    t.PairedTargetBoneName = partnerBoneName;
+                    t.LocalOffsetFromPaired = -interactionResult.SampledActorBRelPos;
+                    t.YawOffsetFromPairedRadians = -interactionResult.SampledActorBYawOffsetRad;
+                    t.WarpTranslation = warpTranslation;
+                    t.WarpRotation = warpRotation;
+                    t.Active = true;
+                    return;
+                }
+            }
+            MotionWarpTargetEntry entry;
+            entry.Name = warpTargetName;
+            entry.PairedTargetEntityUUID = partnerEntityUUID;
+            entry.PairedTargetBoneName = partnerBoneName;
+            entry.LocalOffsetFromPaired = -interactionResult.SampledActorBRelPos;
+            entry.YawOffsetFromPairedRadians = -interactionResult.SampledActorBYawOffsetRad;
+            entry.WarpTranslation = warpTranslation;
+            entry.WarpRotation = warpRotation;
+            entry.Active = true;
+            Targets.push_back(std::move(entry));
+        }
     };
+
+    /// M64-E1.1: Pairs both Initiator and Responder MotionWarpTargetComponents from a synchronized query result.
+    inline void ApplyInteractionMotionWarpTargets(MotionWarpTargetComponent& initiatorWarp,
+                                                    UUID initiatorEntityUUID,
+                                                    MotionWarpTargetComponent& responderWarp,
+                                                    UUID responderEntityUUID,
+                                                    const std::string& warpTargetName,
+                                                    const std::string& partnerBoneName,
+                                                    const PoseSearchInteractionResult& interactionResult) {
+        if (!interactionResult.Valid) return;
+        initiatorWarp.ApplyInteractionMotionWarpTarget(
+            warpTargetName, responderEntityUUID, partnerBoneName, interactionResult, true, true);
+        PoseSearchInteractionResult inv = interactionResult;
+        inv.SampledActorBRelPos = -interactionResult.SampledActorBRelPos;
+        inv.SampledActorBYawOffsetRad = -interactionResult.SampledActorBYawOffsetRad;
+        responderWarp.ApplyInteractionMotionWarpTarget(
+            warpTargetName, initiatorEntityUUID, partnerBoneName, inv, true, true);
+    }
 
     struct AnimationEventBufferComponent {
         struct NotifyStateListener {

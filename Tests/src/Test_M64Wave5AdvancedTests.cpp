@@ -13,9 +13,11 @@
 // limitations under the License.
 
 #include <Kite/AnimationAssetCodec.hpp>
+#include <Kite/AnimationComponents.hpp>
 #include <Kite/AnimationResources.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/PoseSearchInteraction.hpp>
 #include <Kite/PoseSearchPCAPQ.hpp>
 #include <Kite/PoseSearchSchema.hpp>
 
@@ -401,6 +403,107 @@ namespace {
         return g_Failures == 0;
     }
 
+    bool TestMultiCharacterInteractionMotionMatching() {
+        auto rig = MakeTestRig();
+        CHECK(rig != nullptr);
+        if (!rig) return false;
+
+        // 1. Schema extension round-trip (RelativeActorPosition, RelativeActorHeading, InteractionRole).
+        PoseSearchSchemaDefinition schema = PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+        PoseSearchChannelDef relPosCh;
+        relPosCh.Kind = PoseSearchChannelKind::RelativeActorPosition;
+        relPosCh.Weight = 2.5f;
+        relPosCh.InteractionRole = PoseSearchInteractionRole::Responder;
+        schema.Channels.push_back(relPosCh);
+
+        PoseSearchChannelDef relHeadCh;
+        relHeadCh.Kind = PoseSearchChannelKind::RelativeActorHeading;
+        relHeadCh.Weight = 2.0f;
+        relHeadCh.InteractionRole = PoseSearchInteractionRole::Responder;
+        schema.Channels.push_back(relHeadCh);
+
+        std::vector<std::string> schemaErrs;
+        CHECK(schema.Validate(&schemaErrs));
+
+        AssetDocument sDoc;
+        CHECK(AnimationAssetCodec::EncodePoseSearchSchema(schema, sDoc));
+        PoseSearchSchemaDefinition sDecoded;
+        std::string err;
+        CHECK(AnimationAssetCodec::DecodePoseSearchSchema(sDoc, sDecoded, &err));
+        CHECK(sDecoded.Channels.size() == schema.Channels.size());
+        CHECK(sDecoded.Channels.back().Kind == PoseSearchChannelKind::RelativeActorHeading);
+        CHECK(sDecoded.Channels.back().InteractionRole == PoseSearchInteractionRole::Responder);
+
+        SHA256Digest key{};
+        std::vector<uint8_t> sBytes;
+        CHECK(schema.SerializeToKTDC(key, sBytes, &err));
+        PoseSearchSchemaDefinition sKtdc;
+        CHECK(PoseSearchSchemaDefinition::DeserializeFromKTDC(sBytes, sKtdc, &err));
+        CHECK(sKtdc.Channels.back().Kind == PoseSearchChannelKind::RelativeActorHeading);
+        CHECK(sKtdc.Channels.back().InteractionRole == PoseSearchInteractionRole::Responder);
+
+        // 2. Dual-actor synchronized interaction DB: Front takedown vs Rear takedown.
+        auto clipAFront = MakeLinearClip("Takedown_Front_A", *rig, { 0.0f, 0.0f, 0.5f }, 0.2f);
+        auto clipBFront = MakeLinearClip("Takedown_Front_B", *rig, { 0.0f, 0.0f, -0.5f }, 0.2f);
+        auto clipARear  = MakeLinearClip("Takedown_Rear_A",  *rig, { 0.0f, 0.0f, 0.8f }, 0.2f);
+        auto clipBRear  = MakeLinearClip("Takedown_Rear_B",  *rig, { 0.0f, 0.0f, 0.8f }, 0.2f);
+
+        PoseSearchInteractionPairDef frontPair;
+        frontPair.PairId = "FrontTakedown";
+        frontPair.ActorAClipRef = "Takedown_Front_A";
+        frontPair.ActorBClipRef = "Takedown_Front_B";
+        frontPair.ActorAClip = clipAFront;
+        frontPair.ActorBClip = clipBFront;
+        frontPair.InitialActorBOffsetLocal = { 0.0f, 0.0f, 1.4f };
+        frontPair.InitialActorBYawOffsetRad = 3.14159265f; // Facing each other
+
+        PoseSearchInteractionPairDef rearPair;
+        rearPair.PairId = "RearTakedown";
+        rearPair.ActorAClipRef = "Takedown_Rear_A";
+        rearPair.ActorBClipRef = "Takedown_Rear_B";
+        rearPair.ActorAClip = clipARear;
+        rearPair.ActorBClip = clipBRear;
+        rearPair.InitialActorBOffsetLocal = { 0.0f, 0.0f, 0.9f };
+        rearPair.InitialActorBYawOffsetRad = 0.0f; // Same facing direction (behind target)
+
+        PoseSearchInteractionDatabase idb;
+        CHECK(idb.BuildFromPairs(*rig, *rig, { frontPair, rearPair }, &err, &schema));
+        CHECK(idb.GetPairCount() == 2u && idb.GetSampleCount() > 0u);
+
+        // Query matching FrontTakedown (facing each other at 1.4m).
+        PoseSearchInteractionQuery qFront;
+        qFront.ActorBRelativePos = { 0.0f, 0.0f, 1.4f };
+        qFront.ActorBRelativeHeadingXZ = { 0.0f, -1.0f };
+        qFront.DesiredPhase = 0.2f;
+        const auto resFront = idb.QuerySynchronized(qFront);
+        CHECK(resFront.Valid && resFront.PairIndex == 0u);
+        CHECK(resFront.ActorAClipRef == "Takedown_Front_A" && resFront.ActorBClipRef == "Takedown_Front_B");
+
+        // Query matching RearTakedown (same facing at 0.9m).
+        PoseSearchInteractionQuery qRear;
+        qRear.ActorBRelativePos = { 0.0f, 0.0f, 0.9f };
+        qRear.ActorBRelativeHeadingXZ = { 0.0f, 1.0f };
+        qRear.DesiredPhase = 0.5f;
+        const auto resRear = idb.QuerySynchronized(qRear);
+        CHECK(resRear.Valid && resRear.PairIndex == 1u);
+        CHECK(resRear.ActorAClipRef == "Takedown_Rear_A" && resRear.ActorBClipRef == "Takedown_Rear_B");
+        CHECK(resRear.SharedTime >= 0.4f && resRear.SharedTime <= 0.6f);
+
+        // 3. Connect synchronized result to paired-bone MotionWarpTargetComponent.
+        MotionWarpTargetComponent warpA, warpB;
+        const UUID idA(1001ull), idB(2002ull);
+        ApplyInteractionMotionWarpTargets(warpA, idA, warpB, idB, "InteractionSync", "pelvis", resRear);
+        CHECK(warpA.Targets.size() == 1u && warpB.Targets.size() == 1u);
+        CHECK(warpA.Targets[0].PairedTargetEntityUUID == idB && warpA.Targets[0].PairedTargetBoneName == "pelvis");
+        CHECK(warpB.Targets[0].PairedTargetEntityUUID == idA && warpB.Targets[0].PairedTargetBoneName == "pelvis");
+
+        std::printf("[INFO] M64-E1.1 InteractionMM: samples=%zu front=(%.*s, t=%.2f, cost=%.3f) rear=(%.*s, t=%.2f, cost=%.3f)\n",
+                    idb.GetSampleCount(),
+                    static_cast<int>(resFront.ActorAClipRef.size()), resFront.ActorAClipRef.data(), resFront.SharedTime, resFront.Cost,
+                    static_cast<int>(resRear.ActorAClipRef.size()), resRear.ActorAClipRef.data(), resRear.SharedTime, resRear.Cost);
+        return g_Failures == 0;
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -411,6 +514,7 @@ int main(int argc, char** argv) {
     std::printf("=== KiteM64Wave5AdvancedTests ===\n");
     TestBlendSpacesInPoseSearchDatabase();
     TestPCAPQIndexAnd100KBenchmark(fullBenchmark);
+    TestMultiCharacterInteractionMotionMatching();
     if (g_Failures == 0) {
         std::printf("[PASS] All M64 Wave 5 tests passed!\n");
         return 0;
