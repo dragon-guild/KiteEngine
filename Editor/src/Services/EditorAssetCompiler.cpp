@@ -205,9 +205,22 @@ void EditorAssetCompiler::RunWorker(std::filesystem::path assetDirectory) {
                 } else if (kind == Kite::AssetKind::Mesh && !IsModelPackageFile(path)) {
                     const std::filesystem::path cachePath = Kite::AssetSerializer::GetCachePathFor(path);
                     std::error_code statEc;
-                    const bool needRebake = !std::filesystem::exists(cachePath, statEc) || statEc ||
+                    bool needRebake = !std::filesystem::exists(cachePath, statEc) || statEc ||
                         (std::filesystem::last_write_time(path, statEc) > std::filesystem::last_write_time(cachePath, statEc)) ||
                         statEc;
+                    if (!needRebake) {
+                        const std::string geomRef = Kite::AssetSerializer::PeekMeshGeometryRef(path);
+                        if (!geomRef.empty()) {
+                            const std::filesystem::path sidecarPath = Kite::AssetSerializer::ResolveMeshSidecarPath(path, geomRef);
+                            if (std::filesystem::exists(sidecarPath, statEc) && !statEc) {
+                                if (std::filesystem::last_write_time(sidecarPath, statEc) >
+                                        std::filesystem::last_write_time(cachePath, statEc) ||
+                                    statEc) {
+                                    needRebake = true;
+                                }
+                            }
+                        }
+                    }
                     if (needRebake) {
                         staleMeshes.push_back(path);
                     }

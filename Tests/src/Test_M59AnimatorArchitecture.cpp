@@ -17,6 +17,7 @@
 #include <Kite/AnimationResources.hpp>
 #include <Kite/AnimationStudioPanel.hpp>
 #include <Kite/AssetLinter.hpp>
+#include <Kite/AssetSerializer.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/DistanceMatching.hpp>
 #include <Kite/FileSystem.hpp>
@@ -2545,6 +2546,89 @@ namespace {
         std::filesystem::remove_all(tempDir, ec);
     }
 
+    void TestMeshBinSidecarLosslessAndCacheInvalidation() {
+        std::cout << "[M59] StaticMesh .meshbin sidecar: bit-exact round-trip & cache invalidation\n";
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_meshbin_test";
+        std::error_code ec;
+        std::filesystem::remove_all(tempDir, ec);
+        std::filesystem::create_directories(tempDir, ec);
+
+        KiteMeshSource src;
+        src.Name = "MeshBinTest";
+        src.PatternMode = 2;
+        src.TileScale = 3.25f;
+        src.ColorPrimary = { 0.2f, 0.4f, 0.6f, 1.0f };
+        src.ColorSecondary = { 0.8f, 0.7f, 0.5f, 1.0f };
+        src.BoundingSize = { 2.5f, 1.25f, 3.0f };
+        src.HalfExtent = src.BoundingSize * 0.5f;
+        src.Vertices = {
+            { -0.1234567f, 0.0f, 1.2345678f },
+            { 1.5f, 0.25f, -0.3333333f },
+            { 0.0f, 1.125f, 0.75f }
+        };
+        src.Normals = {
+            { 0.0f, 0.0f, 1.0f },
+            { 0.0f, 1.0f, 0.0f },
+            { 1.0f, 0.0f, 0.0f }
+        };
+        src.UVs = {
+            { 0.0f, 0.0f },
+            { 0.5f, 0.25f },
+            { 1.0f, 1.0f }
+        };
+        src.Indices = { 0u, 1u, 2u };
+
+        const std::filesystem::path meshPath = tempDir / "MeshBinTest.kiteasset";
+        const std::filesystem::path binPath = tempDir / "MeshBinTest.meshbin";
+        Check(AssetSerializer::SaveToKiteTextWithSidecar(meshPath, src), "SaveToKiteTextWithSidecar succeeded");
+        Check(std::filesystem::exists(binPath), ".meshbin sidecar file created");
+        const std::string textContent = FileSystem::ReadTextFile(meshPath);
+        Check(textContent.find("geometryRef: \"MeshBinTest.meshbin\"") != std::string::npos,
+              "Lean mesh .kiteasset contains sibling geometryRef");
+        Check(textContent.find("vertices: [") == std::string::npos,
+              "Lean mesh .kiteasset omits inline vertices block");
+
+        KiteMeshSource loaded;
+        Check(AssetSerializer::LoadFromKiteText(meshPath, loaded), "LoadFromKiteText reads .kiteasset + .meshbin");
+        Check(loaded.Vertices.size() == 3u && loaded.Normals.size() == 3u &&
+              loaded.UVs.size() == 3u && loaded.Indices.size() == 3u,
+              "Loaded mesh counts match");
+        if (loaded.Vertices.size() == 3u && loaded.Normals.size() == 3u && loaded.UVs.size() == 3u && loaded.Indices.size() == 3u) {
+            Check(std::memcmp(loaded.Vertices.data(), src.Vertices.data(), src.Vertices.size() * sizeof(glm::vec3)) == 0,
+                  ".meshbin vertices are bit-exact");
+            Check(std::memcmp(loaded.Normals.data(), src.Normals.data(), src.Normals.size() * sizeof(glm::vec3)) == 0,
+                  ".meshbin normals are bit-exact");
+            Check(std::memcmp(loaded.UVs.data(), src.UVs.data(), src.UVs.size() * sizeof(glm::vec2)) == 0,
+                  ".meshbin UVs are bit-exact");
+            Check(std::memcmp(loaded.Indices.data(), src.Indices.data(), src.Indices.size() * sizeof(u32)) == 0,
+                  ".meshbin indices are bit-exact");
+        }
+        Check(loaded.Name == "MeshBinTest" && loaded.PatternMode == 2 &&
+              std::abs(loaded.TileScale - 3.25f) < 1e-4f,
+              "Mesh metadata preserved in lean .kiteasset");
+
+        // Verify LoadMesh invalidates .cache/*.kitebin when .meshbin is updated after cache
+        auto lm1 = AssetSerializer::LoadMesh(meshPath);
+        Check(lm1.Success && std::abs(lm1.SourceData.Vertices[0].x - (-0.1234567f)) < 1e-5f,
+              "Initial LoadMesh returns original .meshbin vertex");
+
+        src.Vertices[0].x = 9.25f;
+        std::vector<uint8_t> newBinBytes;
+        Check(AssetSerializer::EncodeMeshGeometryBinary(src, newBinBytes), "Re-encode updated .meshbin succeeded");
+        Check(FileSystem::WriteBinaryFileAtomically(binPath.string(), newBinBytes.data(), newBinBytes.size()),
+              "Overwrite updated .meshbin succeeded");
+        const auto cachePath = AssetSerializer::GetCachePathFor(meshPath);
+        const auto cacheTime = std::filesystem::last_write_time(cachePath, ec);
+        if (!ec) {
+            std::filesystem::last_write_time(binPath, cacheTime + std::chrono::seconds(2), ec);
+        }
+        auto lm2 = AssetSerializer::LoadMesh(meshPath);
+        Check(lm2.Success && !lm2.LoadedFromCache && std::abs(lm2.SourceData.Vertices[0].x - 9.25f) < 1e-5f,
+              "LoadMesh invalidated .cache/*.kitebin when sibling .meshbin became newer");
+
+        std::filesystem::remove_all(tempDir, ec);
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2570,6 +2654,7 @@ int main(int argc, char** argv) {
     TestLyraPistolLinkedTurnStateTracking(lyraProg);
     TestAnimationResourceCacheControllersAndMontages();
     TestAnimBinSidecarLosslessAndCacheInvalidation();
+    TestMeshBinSidecarLosslessAndCacheInvalidation();
     TestCrowdParityBenchmark(actors, frames);
 
     if (g_Failures > 0) {

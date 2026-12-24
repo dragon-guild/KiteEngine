@@ -594,8 +594,11 @@ std::shared_ptr<const AnimationClip> LoadAnimationClipResource(const std::string
     }
     const std::string signature = SkeletonDefinition::ComputeSignature(rig->GetBones());
     auto peekSidecarRef = [](const std::string& clipPath) -> std::string {
+        const auto st = FileSystem::StatFile(clipPath);
+        if (!st.Exists || st.Size == 0u) return {};
+        const uint64_t peekBytes = std::min<uint64_t>(st.Size, 2048ull);
         std::vector<uint8_t> head;
-        if (!FileSystem::ReadFileRange(clipPath, 0u, 2048u, head) || head.empty()) return {};
+        if (!FileSystem::ReadFileRange(clipPath, 0u, peekBytes, head) || head.empty()) return {};
         const std::string_view sv(reinterpret_cast<const char*>(head.data()), head.size());
         const size_t keyPos = sv.find("channelDataRef:");
         if (keyPos == std::string_view::npos) return {};

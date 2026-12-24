@@ -34,6 +34,7 @@ namespace Kite {
 
     struct KiteMeshSource {
         std::string Name = "UnnamedMesh";
+        std::string GeometryRef;
         int PatternMode = 1;
         float TileScale = 8.0f;
         glm::vec4 ColorPrimary{ 0.85f, 0.88f, 0.92f, 1.0f };
@@ -204,7 +205,18 @@ namespace Kite {
         static constexpr uint32_t KITEBIN_M23_OPTIONAL_SCHEMA_VERSION = 1;
 
         // Structured text format (.kiteasset Mesh DSL) - AI & Human Editable
+        KITE_API static bool EncodeMeshGeometryBinary(const KiteMeshSource& mesh,
+                                                      std::vector<uint8_t>& outBytes,
+                                                      std::string* outError = nullptr);
+        KITE_API static bool DecodeMeshGeometryBinary(std::span<const uint8_t> bytes,
+                                                      KiteMeshSource& outMesh,
+                                                      std::string* outError = nullptr);
+        KITE_API static std::string PeekMeshGeometryRef(const std::filesystem::path& kiteTextPath);
+        KITE_API static std::filesystem::path ResolveMeshSidecarPath(const std::filesystem::path& kiteTextPath,
+                                                                     const std::string& geometryRef);
         KITE_API static bool SaveToKiteText(const std::filesystem::path& path, const KiteMeshSource& mesh);
+        KITE_API static bool SaveToKiteTextInline(const std::filesystem::path& path, const KiteMeshSource& mesh);
+        KITE_API static bool SaveToKiteTextWithSidecar(const std::filesystem::path& path, const KiteMeshSource& mesh);
         KITE_API static bool LoadFromKiteText(const std::filesystem::path& path, KiteMeshSource& outMesh);
 
         // Binary cache format (.kitebin KTDC v3) - Ultra-fast reading with M23 optional fallback

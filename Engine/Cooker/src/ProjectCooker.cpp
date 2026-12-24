@@ -836,7 +836,7 @@ namespace Kite {
 
                     if (ext == ".meta" || ext == ".tmp" || ext == ".bak" || ext == ".log" ||
                         ext == ".fbx" || ext == ".gltf" || ext == ".glb" || ext == ".bin" ||
-                        ext == ".animbin" || ext == ".obj" || ext == ".blend") {
+                        ext == ".animbin" || ext == ".meshbin" || ext == ".obj" || ext == ".blend") {
                         continue;
                     }
 
@@ -867,9 +867,23 @@ namespace Kite {
                     if (isStaticMeshFile && settings.BakeMeshesToBinary) {
                         const auto cacheRel = relPath.parent_path() / ".cache" / (relPath.stem().wstring() + L".kitebin");
                         bool hashOk = false;
-                        const SHA256Digest srcHash = SHA256Hasher::ComputeFile(path, &hashOk);
+                        SHA256Digest srcHash = SHA256Hasher::ComputeFile(path, &hashOk);
                         if (!hashOk) {
                             throw std::runtime_error("Failed hashing mesh source: " + PathToUtf8(path));
+                        }
+                        const std::string geomRef = AssetSerializer::PeekMeshGeometryRef(path);
+                        if (!geomRef.empty()) {
+                            const std::filesystem::path sidecarPath = AssetSerializer::ResolveMeshSidecarPath(path, geomRef);
+                            if (std::filesystem::exists(sidecarPath)) {
+                                bool scOk = false;
+                                const SHA256Digest scHash = SHA256Hasher::ComputeFile(sidecarPath, &scOk);
+                                if (scOk) {
+                                    SHA256Hasher comb;
+                                    comb.Update(srcHash.Bytes.data(), srcHash.Bytes.size());
+                                    comb.Update(scHash.Bytes.data(), scHash.Bytes.size());
+                                    srcHash = comb.Finalize();
+                                }
+                            }
                         }
                         const StaticMeshLODProfile lodProfile = GeometryCooker::MakeLODProfileForCookProfile(activeProfile);
                         const StaticMeshletProfile meshletProfile{};
@@ -1006,8 +1020,10 @@ namespace Kite {
                             throw std::runtime_error("Failed hashing animation clip source: " + PathToUtf8(path));
                         }
                         {
+                            const auto st = FileSystem::StatFile(path);
+                            const uint64_t peekBytes = (st.Exists && st.Size > 0u) ? std::min<uint64_t>(st.Size, 2048ull) : 0ull;
                             std::vector<uint8_t> head;
-                            if (FileSystem::ReadFileRange(path, 0u, 2048u, head) && !head.empty()) {
+                            if (peekBytes > 0u && FileSystem::ReadFileRange(path, 0u, peekBytes, head) && !head.empty()) {
                                 const std::string_view sv(reinterpret_cast<const char*>(head.data()), head.size());
                                 const size_t keyPos = sv.find("channelDataRef:");
                                 if (keyPos != std::string_view::npos) {

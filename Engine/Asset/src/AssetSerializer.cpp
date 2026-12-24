@@ -13,10 +13,12 @@
 // limitations under the License.
 
 #include <Kite/AssetSerializer.hpp>
+#include <Kite/Compression.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/AssetDSL.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/Log.hpp>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <iomanip>
@@ -61,46 +63,272 @@ namespace Kite {
         return cacheDir / (kiteTextPath.stem().string() + ".kitebin");
     }
 
+    namespace {
+        constexpr char kMeshBinMagic[4] = { 'K', 'M', 'S', 'H' };
+        constexpr uint32_t kMeshBinVersion = 1u;
+        constexpr uint32_t kMeshBinFlagLZ4 = 1u;
+        constexpr uint32_t kMeshBinMaxPayloadBytes = 256u * 1024u * 1024u;
+
+        template <typename T>
+        void MeshAppendPod(std::vector<uint8_t>& buf, const T& val) {
+            const uint8_t* ptr = reinterpret_cast<const uint8_t*>(&val);
+            buf.insert(buf.end(), ptr, ptr + sizeof(T));
+        }
+
+        template <typename T>
+        bool MeshReadPod(std::span<const uint8_t> src, size_t& offset, T& outVal) {
+            if (offset > src.size() || src.size() - offset < sizeof(T)) return false;
+            std::memcpy(&outVal, src.data() + offset, sizeof(T));
+            offset += sizeof(T);
+            return true;
+        }
+    } // namespace
+
+    bool AssetSerializer::EncodeMeshGeometryBinary(const KiteMeshSource& mesh,
+                                                   std::vector<uint8_t>& outBytes,
+                                                   std::string* outError) {
+        outBytes.clear();
+        if (outError) outError->clear();
+
+        const uint32_t vCount = static_cast<uint32_t>(mesh.Vertices.size());
+        const uint32_t nCount = static_cast<uint32_t>(mesh.Normals.size());
+        const uint32_t uvCount = static_cast<uint32_t>(mesh.UVs.size());
+        const uint32_t iCount = static_cast<uint32_t>(mesh.Indices.size());
+
+        const uint64_t payloadBytes64 =
+            16ull +
+            static_cast<uint64_t>(vCount) * sizeof(glm::vec3) +
+            static_cast<uint64_t>(nCount) * sizeof(glm::vec3) +
+            static_cast<uint64_t>(uvCount) * sizeof(glm::vec2) +
+            static_cast<uint64_t>(iCount) * sizeof(u32);
+        if (payloadBytes64 > kMeshBinMaxPayloadBytes) {
+            if (outError) *outError = "Static mesh geometry payload exceeds 256 MB limit";
+            return false;
+        }
+
+        std::vector<uint8_t> payload;
+        payload.reserve(static_cast<size_t>(payloadBytes64));
+        MeshAppendPod(payload, vCount);
+        MeshAppendPod(payload, nCount);
+        MeshAppendPod(payload, uvCount);
+        MeshAppendPod(payload, iCount);
+
+        auto appendSpan = [&](const void* data, size_t byteCount) {
+            if (byteCount == 0u) return;
+            const auto* p = static_cast<const uint8_t*>(data);
+            payload.insert(payload.end(), p, p + byteCount);
+        };
+        appendSpan(mesh.Vertices.data(), mesh.Vertices.size() * sizeof(glm::vec3));
+        appendSpan(mesh.Normals.data(), mesh.Normals.size() * sizeof(glm::vec3));
+        appendSpan(mesh.UVs.data(), mesh.UVs.size() * sizeof(glm::vec2));
+        appendSpan(mesh.Indices.data(), mesh.Indices.size() * sizeof(u32));
+
+        const uint32_t uncompressedSize = static_cast<uint32_t>(payload.size());
+        uint32_t flags = 0u;
+        std::vector<uint8_t> compressed;
+        const bool useLz4 = !payload.empty() &&
+            CompressLZ4(std::span<const uint8_t>(payload.data(), payload.size()), compressed, false, 9, nullptr) &&
+            compressed.size() < payload.size();
+        const std::vector<uint8_t>& body = useLz4 ? compressed : payload;
+        if (useLz4) flags |= kMeshBinFlagLZ4;
+
+        outBytes.reserve(16u + body.size());
+        outBytes.insert(outBytes.end(), kMeshBinMagic, kMeshBinMagic + 4);
+        MeshAppendPod(outBytes, kMeshBinVersion);
+        MeshAppendPod(outBytes, flags);
+        MeshAppendPod(outBytes, uncompressedSize);
+        outBytes.insert(outBytes.end(), body.begin(), body.end());
+        return true;
+    }
+
+    bool AssetSerializer::DecodeMeshGeometryBinary(std::span<const uint8_t> bytes,
+                                                   KiteMeshSource& outMesh,
+                                                   std::string* outError) {
+        if (outError) outError->clear();
+        if (bytes.size() < 16u || std::memcmp(bytes.data(), kMeshBinMagic, 4) != 0) {
+            if (outError) *outError = "Invalid .meshbin header magic (expected KMSH)";
+            return false;
+        }
+        size_t hdrOff = 4u;
+        uint32_t version = 0u;
+        uint32_t flags = 0u;
+        uint32_t uncompressedSize = 0u;
+        if (!MeshReadPod(bytes, hdrOff, version) ||
+            !MeshReadPod(bytes, hdrOff, flags) ||
+            !MeshReadPod(bytes, hdrOff, uncompressedSize)) {
+            if (outError) *outError = "Truncated .meshbin header";
+            return false;
+        }
+        if (version != kMeshBinVersion) {
+            if (outError) *outError = "Unsupported .meshbin version: " + std::to_string(version);
+            return false;
+        }
+        if (uncompressedSize > kMeshBinMaxPayloadBytes) {
+            if (outError) *outError = "Corrupt .meshbin uncompressed size";
+            return false;
+        }
+
+        const std::span<const uint8_t> body = bytes.subspan(16u);
+        std::vector<uint8_t> decompressed;
+        std::span<const uint8_t> payload;
+        if ((flags & kMeshBinFlagLZ4) != 0u) {
+            if (!DecompressLZ4(body, uncompressedSize, decompressed, outError)) {
+                if (outError && outError->empty()) *outError = "LZ4 decompression failed on .meshbin";
+                return false;
+            }
+            payload = std::span<const uint8_t>(decompressed.data(), decompressed.size());
+        } else {
+            if (body.size() < uncompressedSize) {
+                if (outError) *outError = "Truncated uncompressed .meshbin payload";
+                return false;
+            }
+            payload = body.subspan(0u, uncompressedSize);
+        }
+
+        size_t off = 0u;
+        uint32_t vCount = 0u, nCount = 0u, uvCount = 0u, iCount = 0u;
+        if (!MeshReadPod(payload, off, vCount) ||
+            !MeshReadPod(payload, off, nCount) ||
+            !MeshReadPod(payload, off, uvCount) ||
+            !MeshReadPod(payload, off, iCount)) {
+            if (outError) *outError = "Truncated .meshbin counts header";
+            return false;
+        }
+
+        const uint64_t expectedBytes =
+            static_cast<uint64_t>(vCount) * sizeof(glm::vec3) +
+            static_cast<uint64_t>(nCount) * sizeof(glm::vec3) +
+            static_cast<uint64_t>(uvCount) * sizeof(glm::vec2) +
+            static_cast<uint64_t>(iCount) * sizeof(u32);
+        if (off > payload.size() || expectedBytes > payload.size() - off) {
+            if (outError) *outError = "Truncated .meshbin geometry arrays";
+            return false;
+        }
+
+        outMesh.Vertices.resize(vCount);
+        outMesh.Normals.resize(nCount);
+        outMesh.UVs.resize(uvCount);
+        outMesh.Indices.resize(iCount);
+
+        auto readSpan = [&](void* dst, size_t byteCount) {
+            if (byteCount == 0u) return;
+            std::memcpy(dst, payload.data() + off, byteCount);
+            off += byteCount;
+        };
+        readSpan(outMesh.Vertices.data(), outMesh.Vertices.size() * sizeof(glm::vec3));
+        readSpan(outMesh.Normals.data(), outMesh.Normals.size() * sizeof(glm::vec3));
+        readSpan(outMesh.UVs.data(), outMesh.UVs.size() * sizeof(glm::vec2));
+        readSpan(outMesh.Indices.data(), outMesh.Indices.size() * sizeof(u32));
+        return true;
+    }
+
+    std::string AssetSerializer::PeekMeshGeometryRef(const std::filesystem::path& kiteTextPath) {
+        const auto st = FileSystem::StatFile(kiteTextPath);
+        if (!st.Exists || st.Size == 0u) return {};
+        const uint64_t peekBytes = std::min<uint64_t>(st.Size, 2048ull);
+        std::vector<uint8_t> head;
+        if (!FileSystem::ReadFileRange(kiteTextPath, 0u, peekBytes, head) || head.empty()) {
+            return {};
+        }
+        const std::string_view sv(reinterpret_cast<const char*>(head.data()), head.size());
+        const size_t keyPos = sv.find("geometryRef:");
+        if (keyPos == std::string_view::npos) return {};
+        const size_t q1 = sv.find('"', keyPos + 12u);
+        if (q1 == std::string_view::npos) return {};
+        const size_t q2 = sv.find('"', q1 + 1u);
+        if (q2 == std::string_view::npos || q2 <= q1 + 1u) return {};
+        return std::string(sv.substr(q1 + 1u, q2 - q1 - 1u));
+    }
+
+    std::filesystem::path AssetSerializer::ResolveMeshSidecarPath(const std::filesystem::path& kiteTextPath,
+                                                                  const std::string& geometryRef) {
+        if (geometryRef.empty()) return {};
+        const std::filesystem::path refPath = PathFromUtf8(geometryRef);
+        if (refPath.is_absolute()) {
+            return refPath.lexically_normal();
+        }
+        const std::filesystem::path ownerDir = kiteTextPath.parent_path();
+        const std::filesystem::path sibCand = (ownerDir / refPath).lexically_normal();
+        if (FileSystem::Exists(sibCand)) {
+            return sibCand;
+        }
+        const std::filesystem::path& assetDir = FileSystem::GetAssetDirectory();
+        if (!assetDir.empty()) {
+            const std::filesystem::path assetCand = (assetDir / refPath).lexically_normal();
+            if (FileSystem::Exists(assetCand)) {
+                return assetCand;
+            }
+        }
+        const std::filesystem::path nameCand = (ownerDir / refPath.filename()).lexically_normal();
+        if (FileSystem::Exists(nameCand)) {
+            return nameCand;
+        }
+        return sibCand;
+    }
+
     bool AssetSerializer::SaveToKiteText(const std::filesystem::path& path, const KiteMeshSource& mesh) {
+        if (!mesh.GeometryRef.empty()) {
+            std::vector<uint8_t> binBytes;
+            std::string encErr;
+            if (!EncodeMeshGeometryBinary(mesh, binBytes, &encErr)) {
+                KITE_ERROR("AssetSerializer: Failed encoding .meshbin for '{0}': {1}", PathToUtf8(path), encErr);
+                return false;
+            }
+            const std::filesystem::path refPath = PathFromUtf8(mesh.GeometryRef);
+            const std::filesystem::path sidecarPath = refPath.is_absolute()
+                ? refPath.lexically_normal()
+                : (path.parent_path() / refPath).lexically_normal();
+            std::string ioErr;
+            if (!FileSystem::WriteBinaryFileAtomically(PathToUtf8(sidecarPath), binBytes.data(), binBytes.size(), &ioErr)) {
+                KITE_ERROR("AssetSerializer: Failed writing .meshbin '{0}': {1}", PathToUtf8(sidecarPath), ioErr);
+                return false;
+            }
+        }
+
         std::ostringstream file;
         file << "Mesh {\n";
         file << "    name: \"" << (mesh.Name.empty() ? path.stem().string() : mesh.Name) << "\"\n";
+        if (!mesh.GeometryRef.empty()) {
+            file << "    geometryRef: \"" << mesh.GeometryRef << "\"\n";
+        }
         file << "    bounds: [" << std::fixed << std::setprecision(3) << mesh.BoundingSize.x << ", " << mesh.BoundingSize.y << ", " << mesh.BoundingSize.z << "]\n";
         file << "    patternMode: " << mesh.PatternMode << "\n";
         file << "    tileScale: " << std::fixed << std::setprecision(2) << mesh.TileScale << "\n";
         file << "    colorPrimary: \"" << AssetDSL::FormatHexColor(mesh.ColorPrimary) << "\"\n";
-        file << "    colorSecondary: \"" << AssetDSL::FormatHexColor(mesh.ColorSecondary) << "\"\n\n";
+        file << "    colorSecondary: \"" << AssetDSL::FormatHexColor(mesh.ColorSecondary) << "\"\n";
 
-        file << "    vertices: [\n";
-        for (size_t i = 0; i < mesh.Vertices.size(); ++i) {
-            const auto& v = mesh.Vertices[i];
-            file << "        [" << std::setprecision(4) << v.x << ", " << v.y << ", " << v.z << "]"
-                 << (i + 1 < mesh.Vertices.size() ? "," : "") << "\n";
-        }
-        file << "    ]\n\n";
+        if (mesh.GeometryRef.empty()) {
+            file << "\n    vertices: [\n";
+            for (size_t i = 0; i < mesh.Vertices.size(); ++i) {
+                const auto& v = mesh.Vertices[i];
+                file << "        [" << std::setprecision(4) << v.x << ", " << v.y << ", " << v.z << "]"
+                     << (i + 1 < mesh.Vertices.size() ? "," : "") << "\n";
+            }
+            file << "    ]\n\n";
 
-        if (mesh.Normals.size()==mesh.Vertices.size()) {
-            file << "    normals: [\n";
-            for (size_t i=0;i<mesh.Normals.size();++i) {
-                auto n=mesh.Normals[i];
-                file << "        [" << std::setprecision(9) << n.x << ", " << n.y << ", " << n.z << "]" << (i+1<mesh.Normals.size()?",":"") << "\n";
+            if (mesh.Normals.size()==mesh.Vertices.size()) {
+                file << "    normals: [\n";
+                for (size_t i=0;i<mesh.Normals.size();++i) {
+                    auto n=mesh.Normals[i];
+                    file << "        [" << std::setprecision(9) << n.x << ", " << n.y << ", " << n.z << "]" << (i+1<mesh.Normals.size()?",":"") << "\n";
+                }
+                file << "    ]\n";
+            }
+            if (mesh.UVs.size()==mesh.Vertices.size()) {
+                file << "    texcoords: [\n";
+                for (size_t i=0;i<mesh.UVs.size();++i) {
+                    auto uv=mesh.UVs[i];
+                    file << "        [" << std::setprecision(9) << uv.x << ", " << uv.y << ", 0]" << (i+1<mesh.UVs.size()?",":"") << "\n";
+                }
+                file << "    ]\n";
+            }
+            file << "    indices: [\n";
+            for (size_t i = 0; i + 2 < mesh.Indices.size(); i += 3) {
+                file << "        [" << mesh.Indices[i] << ", " << mesh.Indices[i+1] << ", " << mesh.Indices[i+2] << "]"
+                     << (i + 3 < mesh.Indices.size() ? "," : "") << "\n";
             }
             file << "    ]\n";
         }
-        if (mesh.UVs.size()==mesh.Vertices.size()) {
-            file << "    texcoords: [\n";
-            for (size_t i=0;i<mesh.UVs.size();++i) {
-                auto uv=mesh.UVs[i];
-                file << "        [" << std::setprecision(9) << uv.x << ", " << uv.y << ", 0]" << (i+1<mesh.UVs.size()?",":"") << "\n";
-            }
-            file << "    ]\n";
-        }
-        file << "    indices: [\n";
-        for (size_t i = 0; i + 2 < mesh.Indices.size(); i += 3) {
-            file << "        [" << mesh.Indices[i] << ", " << mesh.Indices[i+1] << ", " << mesh.Indices[i+2] << "]"
-                 << (i + 3 < mesh.Indices.size() ? "," : "") << "\n";
-        }
-        file << "    ]\n";
         file << "}\n";
 
         if (!FileSystem::WriteIdentifiedTextFile(path, file.str())) return false;
@@ -109,6 +337,20 @@ namespace Kite {
         std::filesystem::path cachePath = GetCachePathFor(path);
         SaveToKiteBinary(cachePath, mesh);
         return true;
+    }
+
+    bool AssetSerializer::SaveToKiteTextInline(const std::filesystem::path& path, const KiteMeshSource& mesh) {
+        KiteMeshSource copy = mesh;
+        copy.GeometryRef.clear();
+        return SaveToKiteText(path, copy);
+    }
+
+    bool AssetSerializer::SaveToKiteTextWithSidecar(const std::filesystem::path& path, const KiteMeshSource& mesh) {
+        KiteMeshSource copy = mesh;
+        if (copy.GeometryRef.empty()) {
+            copy.GeometryRef = PathToUtf8(path.stem()) + ".meshbin";
+        }
+        return SaveToKiteText(path, copy);
     }
 
     bool AssetSerializer::LoadFromKiteText(const std::filesystem::path& path, KiteMeshSource& outMesh) {
@@ -127,6 +369,7 @@ namespace Kite {
             if (AssetDSL::ParseSource(content, doc, &err) && doc.IsValid() && doc.Root) {
                 outMesh = KiteMeshSource{};
                 outMesh.Name = doc.Root->GetString("name", actualPath.stem().string());
+                outMesh.GeometryRef = doc.Root->GetString("geometryRef");
                 if (doc.Root->HasProperty("bounds")) {
                     outMesh.BoundingSize = doc.Root->GetVec3("bounds");
                     outMesh.HalfExtent = glm::max(outMesh.BoundingSize * 0.5f, glm::vec3(0.05f));
@@ -143,20 +386,32 @@ namespace Kite {
                 if (doc.Root->HasProperty("colorSecondary")) {
                     outMesh.ColorSecondary = doc.Root->GetVec4("colorSecondary", glm::vec4(0.65f, 0.70f, 0.76f, 1.0f));
                 }
-                if (doc.Root->HasProperty("vertices")) {
-                    outMesh.Vertices = doc.Root->GetProperty("vertices")->AsVec3Array();
-                }
-                if (doc.Root->HasProperty("normals")) outMesh.Normals=doc.Root->GetProperty("normals")->AsVec3Array();
-                if (doc.Root->HasProperty("texcoords")) {
-                    for (auto uv:doc.Root->GetProperty("texcoords")->AsVec3Array()) outMesh.UVs.emplace_back(uv.x,uv.y);
-                }
-                if (doc.Root->HasProperty("indices")) {
-                    auto tris = doc.Root->GetProperty("indices")->AsIVec3Array();
-                    outMesh.Indices.reserve(tris.size() * 3);
-                    for (const auto& tri : tris) {
-                        outMesh.Indices.push_back(static_cast<u32>(tri.x));
-                        outMesh.Indices.push_back(static_cast<u32>(tri.y));
-                        outMesh.Indices.push_back(static_cast<u32>(tri.z));
+                if (!outMesh.GeometryRef.empty()) {
+                    const std::filesystem::path sidecarPath = ResolveMeshSidecarPath(actualPath, outMesh.GeometryRef);
+                    const std::vector<uint8_t> binBytes = FileSystem::ReadBinaryFile(sidecarPath);
+                    std::string decErr;
+                    if (binBytes.empty() || !DecodeMeshGeometryBinary(binBytes, outMesh, &decErr)) {
+                        KITE_ERROR("AssetSerializer: Failed loading .meshbin '{0}' for '{1}': {2}",
+                                   PathToUtf8(sidecarPath), PathToUtf8(actualPath),
+                                   decErr.empty() ? "missing or empty sidecar" : decErr);
+                        return false;
+                    }
+                } else {
+                    if (doc.Root->HasProperty("vertices")) {
+                        outMesh.Vertices = doc.Root->GetProperty("vertices")->AsVec3Array();
+                    }
+                    if (doc.Root->HasProperty("normals")) outMesh.Normals=doc.Root->GetProperty("normals")->AsVec3Array();
+                    if (doc.Root->HasProperty("texcoords")) {
+                        for (auto uv:doc.Root->GetProperty("texcoords")->AsVec3Array()) outMesh.UVs.emplace_back(uv.x,uv.y);
+                    }
+                    if (doc.Root->HasProperty("indices")) {
+                        auto tris = doc.Root->GetProperty("indices")->AsIVec3Array();
+                        outMesh.Indices.reserve(tris.size() * 3);
+                        for (const auto& tri : tris) {
+                            outMesh.Indices.push_back(static_cast<u32>(tri.x));
+                            outMesh.Indices.push_back(static_cast<u32>(tri.y));
+                            outMesh.Indices.push_back(static_cast<u32>(tri.z));
+                        }
                     }
                 }
 
@@ -170,7 +425,7 @@ namespace Kite {
                     outMesh.HalfExtent = glm::max(outMesh.BoundingSize * 0.5f, glm::vec3(0.05f));
                 }
 
-                return !outMesh.Vertices.empty() || doc.Root->HasProperty("vertices");
+                return !outMesh.Vertices.empty() || doc.Root->HasProperty("vertices") || !outMesh.GeometryRef.empty();
             }
         }
 
@@ -840,6 +1095,16 @@ namespace Kite {
             auto cacheWriteTime = std::filesystem::last_write_time(cachePath, ec);
             if (!ec && cacheWriteTime >= textWriteTime) {
                 needRebake = false;
+                const std::string geomRef = PeekMeshGeometryRef(kiteTextPath);
+                if (!geomRef.empty() && !FileSystem::HasMountedPackage()) {
+                    const std::filesystem::path sidecarPath = ResolveMeshSidecarPath(kiteTextPath, geomRef);
+                    if (std::filesystem::exists(sidecarPath, ec) && !ec) {
+                        auto sidecarWriteTime = std::filesystem::last_write_time(sidecarPath, ec);
+                        if (ec || sidecarWriteTime > cacheWriteTime) {
+                            needRebake = true;
+                        }
+                    }
+                }
             } else if (FileSystem::HasMountedPackage()) {
                 // In packaged VFS mode, cache is authoritative
                 needRebake = false;
@@ -1137,14 +1402,11 @@ namespace Kite {
         }
         if (uvs.size() == vertices.size()) source.UVs = uvs;
 
-        // Save text .kiteasset
+        // Save lean .kiteasset + lossless .meshbin sidecar (also bakes .cache/*.kitebin)
+        source.GeometryRef = PathToUtf8(kiteTextPath.stem()) + ".meshbin";
         if (!SaveToKiteText(kiteTextPath, source)) {
             return false;
         }
-
-        // Bake binary cache .kitebin
-        auto cachePath = GetCachePathFor(kiteTextPath);
-        SaveToKiteBinary(cachePath, source);
 
         return true;
     }
@@ -1930,6 +2192,17 @@ namespace Kite {
                             auto cacheWriteTime = std::filesystem::last_write_time(cachePath, ec);
                             if (ec || textWriteTime > cacheWriteTime) {
                                 needRebake = true;
+                            } else {
+                                const std::string geomRef = PeekMeshGeometryRef(path);
+                                if (!geomRef.empty()) {
+                                    const std::filesystem::path sidecarPath = ResolveMeshSidecarPath(path, geomRef);
+                                    if (std::filesystem::exists(sidecarPath, ec) && !ec) {
+                                        auto sidecarWriteTime = std::filesystem::last_write_time(sidecarPath, ec);
+                                        if (ec || sidecarWriteTime > cacheWriteTime) {
+                                            needRebake = true;
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
