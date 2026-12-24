@@ -342,6 +342,7 @@ namespace AnimationStudioInternal {
         rows.push_back({ ClipTrackKind::Event, "Events", "Events" });
         rows.push_back({ ClipTrackKind::SyncMarker, "SyncMarkers", "SyncMarkers" });
         rows.push_back({ ClipTrackKind::MotionWarp, "MotionWarp", "MotionWarp" });
+        rows.push_back({ ClipTrackKind::PoseSearchWindow, "PoseSearchWindow", "PoseSearchWindow" });
         for (const auto& curve : def.Curves) {
             rows.push_back({ ClipTrackKind::FloatCurve, curve.Name, "Curve: " + curve.Name });
         }
@@ -394,6 +395,10 @@ namespace AnimationStudioInternal {
             case ClipTrackKind::MotionWarp:
                 if (ref.KeyIndex >= def.MotionWarpWindows.size()) return false;
                 outTime = def.MotionWarpWindows[ref.KeyIndex].StartTime;
+                return true;
+            case ClipTrackKind::PoseSearchWindow:
+                if (ref.KeyIndex >= def.PoseSearchWindows.size()) return false;
+                outTime = def.PoseSearchWindows[ref.KeyIndex].StartTime;
                 return true;
             case ClipTrackKind::FloatCurve: {
                 const auto* c = FindConstCurve(def, ref.TrackName);

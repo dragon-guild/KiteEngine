@@ -21,12 +21,15 @@
 #include <Kite/AnimationResources.hpp>
 #include <Kite/Animator.hpp>
 #include <Kite/AnimatorEditorDocument.hpp>
+#include <Kite/ChooserTable.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/CurveEditorWidget.hpp>
 #include <Kite/Entity.hpp>
 #include <Kite/GuiTextureLease.hpp>
+#include <Kite/MirrorDataTable.hpp>
 #include <Kite/NodeCanvasWidget.hpp>
 #include <Kite/PerspectiveCamera.hpp>
+#include <Kite/PoseSearchSchema.hpp>
 #include <Kite/RHIViewportDescriptor.hpp>
 #include <Kite/RenderService.hpp>
 #include <Kite/Scene.hpp>
@@ -74,7 +77,8 @@ namespace Kite {
         FloatCurve = 3,
         Event = 4,
         SyncMarker = 5,
-        MotionWarp = 6
+        MotionWarp = 6,
+        PoseSearchWindow = 7
     };
 
     enum class ClipEditorSubView : uint8_t {
@@ -250,6 +254,13 @@ namespace Kite {
         bool UndoMontage();
         bool RedoMontage();
         bool AddClipMotionWarpWindow(const MotionWarpWindowDefinition& mw, std::string* outError = nullptr);
+        bool AddClipPoseSearchWindow(const PoseSearchWindowDefinition& win, std::string* outError = nullptr);
+        void AddDefaultSchemaChannel(PoseSearchChannelKind kind, float timeOffset = 0.0f, const std::string& boneName = "");
+        void AddDefaultChooserRow();
+        bool AutoPopulateMirrorDataTableFromRig(MirrorAxis axis = MirrorAxis::X, std::string* outError = nullptr);
+        const PoseSearchSchemaDefinition& GetSchemaDraft() const noexcept { return m_SchemaDraft; }
+        const ChooserTableDefinition& GetChooserDraft() const noexcept { return m_ChooserDraft; }
+        const MirrorDataTableDefinition& GetMirrorTableDraft() const noexcept { return m_MirrorDraft; }
 
         bool AddControllerPoseGraphNode(const std::string& nodeType,
                                         const std::string& name,
@@ -647,6 +658,9 @@ namespace Kite {
         void ApplyStudioFKBoneOverridesFromBasePose();
         void RenderRigMorphPreviewSection();
         void RenderPoseSearchDebuggerSection();
+        void RenderPoseSearchSchemaSection();
+        void RenderChooserTableSection();
+        void RenderMirrorDataTableSection();
         void RenderClipMode(float height);
         void RenderClipDopeSheet(float width, float height);
         void RenderClipFloatCurveEditor(float height);
@@ -881,6 +895,12 @@ namespace Kite {
         std::unordered_map<std::string, float> m_PreviewMorphWeights;
         float m_PoseSearchDebugYawDeg = 0.0f;
         float m_PoseSearchDebugSpeed = 1.5f;
+        PoseSearchSchemaDefinition m_SchemaDraft{};
+        ChooserTableDefinition m_ChooserDraft{};
+        MirrorDataTableDefinition m_MirrorDraft{};
+        std::string m_SchemaDraftPath;
+        std::string m_ChooserDraftPath;
+        std::string m_MirrorDraftPath;
         bool m_ShowPedestal = true;
         bool m_Wireframe = false;
 

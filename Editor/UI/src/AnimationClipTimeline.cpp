@@ -364,6 +364,40 @@ using namespace Kite::AnimationStudioInternal;
                 });
                 m_ClipPreviewRev = 0;
             }
+        } else if (ref.TrackKind == ClipTrackKind::PoseSearchWindow) {
+            if (ref.KeyIndex >= def.PoseSearchWindows.size()) { EditorWidgets::EndComponentCard(); return; }
+            PoseSearchWindowDefinition pw = def.PoseSearchWindows[ref.KeyIndex];
+            char tagBuf[128]{}; std::snprintf(tagBuf, sizeof(tagBuf), "%s", pw.Tag.c_str());
+            bool changed = false;
+            static const char* kWinKinds[] = { "BlockTransition", "ModifyCost", "BranchIn" };
+            if (EditorWidgets::BeginPropertyGrid("##SelKeyPSWGrid", 0.36f)) {
+                EditorWidgets::PropertyRow("Kind");
+                int k = static_cast<int>(pw.Kind);
+                if (ImGui::Combo("##SelPSWKind", &k, kWinKinds, 3)) {
+                    pw.Kind = static_cast<PoseSearchWindowKind>(k);
+                    changed = true;
+                }
+                EditorWidgets::PropertyRow("Start");
+                changed |= ImGui::DragFloat("##SelPSWStart", &pw.StartTime, 0.01f, 0.0f, std::max(0.001f, def.Duration), "%.3f s");
+                EditorWidgets::PropertyRow("End");
+                changed |= ImGui::DragFloat("##SelPSWEnd", &pw.EndTime, 0.01f, 0.0f, std::max(0.001f, def.Duration), "%.3f s");
+                EditorWidgets::PropertyRow("Cost Bias");
+                changed |= ImGui::DragFloat("##SelPSWBias", &pw.CostBias, 0.02f, -10.0f, 10.0f, "%.2f");
+                EditorWidgets::PropertyRow("Tag");
+                const bool tEnter = ImGui::InputText("##SelPSWTag", tagBuf, sizeof(tagBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+                if (tEnter || ImGui::IsItemDeactivatedAfterEdit()) { pw.Tag = tagBuf; changed = true; }
+                EditorWidgets::EndPropertyGrid();
+            }
+            if (changed) {
+                pw.StartTime = std::clamp(pw.StartTime, 0.0f, std::max(0.0f, def.Duration));
+                pw.EndTime = std::clamp(pw.EndTime, pw.StartTime + 1e-3f, std::max(1e-3f, def.Duration));
+                m_ClipDoc.Modify("Edit PoseSearchWindow", [&](AnimationClipDefinition& d) {
+                    if (ref.KeyIndex >= d.PoseSearchWindows.size()) return false;
+                    d.PoseSearchWindows[ref.KeyIndex] = pw;
+                    return true;
+                });
+                m_ClipPreviewRev = 0;
+            }
         }
         EditorWidgets::EndComponentCard();
     }
@@ -408,7 +442,8 @@ using namespace Kite::AnimationStudioInternal;
             if (!filterLow.empty() && !isPinned &&
                 r.Kind != ClipTrackKind::Event &&
                 r.Kind != ClipTrackKind::SyncMarker &&
-                r.Kind != ClipTrackKind::MotionWarp) {
+                r.Kind != ClipTrackKind::MotionWarp &&
+                r.Kind != ClipTrackKind::PoseSearchWindow) {
                 std::string low = r.Label;
                 std::transform(low.begin(), low.end(), low.begin(),
                     [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -541,6 +576,7 @@ using namespace Kite::AnimationStudioInternal;
                 case ClipTrackKind::Event:      stripCol = EditorTheme::ToU32(EditorTheme::AccentPrimary); break;
                 case ClipTrackKind::SyncMarker: stripCol = EditorTheme::ToU32(EditorTheme::PlayGreen); break;
                 case ClipTrackKind::MotionWarp: stripCol = EditorTheme::ToU32(EditorTheme::CompileCyan); break;
+                case ClipTrackKind::PoseSearchWindow: stripCol = EditorTheme::ToU32(EditorTheme::WarningAmber); break;
                 case ClipTrackKind::FloatCurve: stripCol = EditorTheme::ToU32(EditorTheme::InfoBlue); typeTag = "C"; break;
                 case ClipTrackKind::Position:   stripCol = EditorTheme::ToU32(EditorTheme::AxisX, 0.85f); typeTag = "P"; subLabel = "Position"; break;
                 case ClipTrackKind::Rotation:   stripCol = EditorTheme::ToU32(EditorTheme::AxisY, 0.85f); typeTag = "R"; subLabel = "Rotation"; break;
@@ -700,6 +736,29 @@ using namespace Kite::AnimationStudioInternal;
                         }
                     }
                     break;
+                case ClipTrackKind::PoseSearchWindow:
+                    for (size_t i = 0; i < def.PoseSearchWindows.size(); ++i) {
+                        const auto& pw = def.PoseSearchWindows[i];
+                        const float x0 = rulerMin.x + std::clamp(pw.StartTime / duration, 0.0f, 1.0f) * trackW;
+                        const float x1 = std::max(x0 + 6.0f, rulerMin.x + std::clamp(pw.EndTime / duration, 0.0f, 1.0f) * trackW);
+                        if (x1 < visMinX || x0 > visMaxX) continue;
+                        const ClipKeyRef ref{ ClipTrackKind::PoseSearchWindow, "PoseSearchWindow", i };
+                        const bool sel = hasSelectedKeys && std::find(m_SelectedKeys.begin(), m_SelectedKeys.end(), ref) != m_SelectedKeys.end();
+                        const ImVec4 baseCol = (pw.Kind == PoseSearchWindowKind::BlockTransition)
+                            ? EditorTheme::ErrorRed
+                            : (pw.Kind == PoseSearchWindowKind::BranchIn ? EditorTheme::PlayGreen : EditorTheme::WarningAmber);
+                        const ImU32 barCol = sel ? EditorTheme::ToU32(EditorTheme::AccentPrimary, 0.90f) : EditorTheme::ToU32(baseCol, 0.72f);
+                        dl->AddRectFilled(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), barCol, 3.0f);
+                        dl->AddRect(ImVec2(x0, ry0 + 3.0f), ImVec2(x1, ry1 - 3.0f), EditorTheme::ToU32(EditorTheme::BgVoid, 0.86f), 3.0f);
+                        const char* lbl = !pw.Tag.empty() ? pw.Tag.c_str()
+                            : (pw.Kind == PoseSearchWindowKind::BlockTransition ? "Block" : (pw.Kind == PoseSearchWindowKind::BranchIn ? "BranchIn" : "Cost"));
+                        dl->AddText(smallFont, smallSz, ImVec2(x0 + 4.0f, ry0 + 4.0f), EditorTheme::ToU32(EditorTheme::BgVoid, 0.96f), lbl);
+                        if (rowClickedLeft && io.MousePos.x >= x0 && io.MousePos.x <= x1) {
+                            clickedAnyKey = true;
+                            SelectKey(ref, io.KeyCtrl);
+                        }
+                    }
+                    break;
                 case ClipTrackKind::FloatCurve:
                     if (const auto it = curveMap.find(rows[r].TrackName); it != curveMap.end()) {
                         const auto* c = it->second;
@@ -822,6 +881,13 @@ using namespace Kite::AnimationStudioInternal;
                         mw.StartTime = tClick;
                         mw.EndTime = std::min(duration, tClick + 0.25f);
                         AddClipMotionWarpWindow(mw);
+                    } else if (row.Kind == ClipTrackKind::PoseSearchWindow) {
+                        PoseSearchWindowDefinition pw;
+                        pw.Id = GenerateAnimationId();
+                        pw.Kind = PoseSearchWindowKind::BlockTransition;
+                        pw.StartTime = tClick;
+                        pw.EndTime = std::min(duration, tClick + 0.25f);
+                        AddClipPoseSearchWindow(pw);
                     } else if (row.Kind == ClipTrackKind::Position) {
                         InsertPositionKey(row.TrackName, tClick, glm::vec3(0.0f));
                     } else if (row.Kind == ClipTrackKind::Rotation) {

@@ -1881,6 +1881,9 @@ using namespace Kite::AnimationStudioInternal;
         }
 
         RenderPoseSearchDebuggerSection();
+        RenderPoseSearchSchemaSection();
+        RenderChooserTableSection();
+        RenderMirrorDataTableSection();
 
         if (tel.HasValidProgram &&
             EditorWidgets::BeginComponentCardSvg("CtrlVMStatsCard", "VM Diagnostics", EditorIconId::Settings, false)) {
