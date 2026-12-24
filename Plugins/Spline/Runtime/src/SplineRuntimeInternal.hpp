@@ -63,6 +63,8 @@ struct SplineCacheStats {
     std::uint64_t WorldTableHits = 0u;
     std::uint64_t SourceMeshDiskReads = 0u;
     std::uint64_t SourceMeshCacheHits = 0u;
+    std::uint64_t PreviewRebuilds = 0u;
+    std::uint64_t FullCommits = 0u;
 };
 
 struct CachedSourceMesh {
@@ -122,7 +124,9 @@ void CreateOrReplaceStaticMeshCollider(std::uint64_t sceneId,
 
 void DestroySplineRuntimeHandles(Data& spline);
 void RebuildSplinePresentation(Data& spline, bool buildPhysicsIfReady);
+void RebuildSplinePresentationPreview(Data& spline);
 void NotifySplineModifiedImpl(Data& spline);
+void NotifySplineModifiedPreviewImpl(Data& spline, bool previewOnly);
 bool PollSplineTransformChange(Data& spline);
 
 std::vector<KiteSpline::ResolvedJunctionArm> ResolveJunctionArmsWorldToLocal(const JunctionData& junction);
@@ -139,8 +143,10 @@ void RebuildSplineScatterPresentation(ScatterData& scatter);
 void RelinkScattersForSpline(std::uint64_t sceneId, std::uint64_t splineEntityId);
 
 void DestroyExtrudeRuntimeHandles(ExtrudeData& extrude);
-void RebuildSplineExtrudePresentation(ExtrudeData& extrude, bool buildPhysicsIfReady);
+void RebuildSplineExtrudePresentation(ExtrudeData& extrude, bool buildPhysicsIfReady,
+                                      float stepMultiplier = 1.0f, std::uint32_t maxLods = 3u);
 void RelinkExtrudesForSpline(std::uint64_t sceneId, std::uint64_t splineEntityId);
+void RelinkExtrudesForSplinePreview(std::uint64_t sceneId, std::uint64_t splineEntityId);
 
 void DestroyDeformerRuntimeHandles(DeformerData& deformer);
 void RebuildSplineDeformerPresentation(DeformerData& deformer, bool buildPhysicsIfReady);

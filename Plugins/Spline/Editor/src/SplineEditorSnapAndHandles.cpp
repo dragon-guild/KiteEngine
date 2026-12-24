@@ -486,4 +486,241 @@ void AppendMagneticSnapOverlay(const MagneticSnapCandidate& candidate,
     AppendDashedLine(overlayLines, guideStart, guideEnd, 6u, col, false);
 }
 
+namespace {
+
+void Cross3(const float a[3], const float b[3], float out[3]) {
+    out[0] = a[1] * b[2] - a[2] * b[1];
+    out[1] = a[2] * b[0] - a[0] * b[2];
+    out[2] = a[0] * b[1] - a[1] * b[0];
+}
+
+void RotateAroundAxis(const float v[3], const float axis[3], float angleRad, float out[3]) {
+    const float c = std::cos(angleRad);
+    const float s = std::sin(angleRad);
+    const float dot = v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2];
+    float cr[3]{};
+    Cross3(axis, v, cr);
+    for (int i = 0; i < 3; ++i) {
+        out[i] = v[i] * c + cr[i] * s + axis[i] * dot * (1.0f - c);
+    }
+}
+
+void ComputeHandlePositions(const float originW[3],
+                            const float rightW[3],
+                            const float upW[3],
+                            float width,
+                            float rollDeg,
+                            float outWidthL[3],
+                            float outWidthR[3],
+                            float outRollTip[3]) {
+    const float hw = std::max(0.5f, width * 0.5f);
+    const float rollRad = rollDeg * 0.01745329252f;
+    const float arcR = std::clamp(hw * 0.65f, 1.5f, 4.0f);
+    const float tipDir[3]{
+        upW[0] * std::cos(rollRad) + rightW[0] * std::sin(rollRad),
+        upW[1] * std::cos(rollRad) + rightW[1] * std::sin(rollRad),
+        upW[2] * std::cos(rollRad) + rightW[2] * std::sin(rollRad)
+    };
+    for (int i = 0; i < 3; ++i) {
+        outWidthL[i] = originW[i] - rightW[i] * hw;
+        outWidthR[i] = originW[i] + rightW[i] * hw;
+        outRollTip[i] = originW[i] + tipDir[i] * arcR;
+    }
+}
+
+} // namespace
+
+bool ComputeKnotWorldFrame(void* comp,
+                           const Kite::SDK::Transform& entityXf,
+                           std::uint32_t knotIdx,
+                           float outOriginW[3],
+                           float outRightW[3],
+                           float outUpW[3],
+                           float outTangentW[3],
+                           float& outWidth,
+                           float& outRollDeg) {
+    if (!comp) return false;
+    const std::uint32_t count = kite_spline_get_point_count(comp);
+    if (knotIdx >= count) return false;
+    float localPt[3]{};
+    if (!kite_spline_get_point(comp, knotIdx, localPt, nullptr, nullptr, &outWidth, &outRollDeg)) return false;
+    LocalToWorld(entityXf, localPt, outOriginW);
+
+    float tanW[3]{0.0f, 0.0f, 1.0f};
+    if (count >= 2u) {
+        const std::uint32_t prevIdx = (knotIdx > 0u) ? (knotIdx - 1u) : knotIdx;
+        const std::uint32_t nextIdx = (knotIdx + 1u < count) ? (knotIdx + 1u) : knotIdx;
+        float lp0[3]{}, lp1[3]{}, wp0[3]{}, wp1[3]{};
+        if (kite_spline_get_point(comp, prevIdx, lp0, nullptr, nullptr, nullptr, nullptr) &&
+            kite_spline_get_point(comp, nextIdx, lp1, nullptr, nullptr, nullptr, nullptr)) {
+            LocalToWorld(entityXf, lp0, wp0);
+            LocalToWorld(entityXf, lp1, wp1);
+            tanW[0] = wp1[0] - wp0[0];
+            tanW[1] = wp1[1] - wp0[1];
+            tanW[2] = wp1[2] - wp0[2];
+        }
+    }
+    Normalize3(tanW);
+    std::copy(tanW, tanW + 3, outTangentW);
+
+    const float worldUp[3]{0.0f, 1.0f, 0.0f};
+    float flatRight[3]{};
+    Cross3(tanW, worldUp, flatRight);
+    const float rLen = std::sqrt(flatRight[0] * flatRight[0] + flatRight[1] * flatRight[1] + flatRight[2] * flatRight[2]);
+    if (rLen < 1e-4f) {
+        flatRight[0] = 1.0f; flatRight[1] = 0.0f; flatRight[2] = 0.0f;
+    } else {
+        flatRight[0] /= rLen; flatRight[1] /= rLen; flatRight[2] /= rLen;
+    }
+    float flatUp[3]{};
+    Cross3(flatRight, tanW, flatUp);
+    Normalize3(flatUp);
+
+    const float rollRad = outRollDeg * 0.01745329252f;
+    RotateAroundAxis(flatRight, tanW, -rollRad, outRightW);
+    RotateAroundAxis(flatUp, tanW, -rollRad, outUpW);
+    Normalize3(outRightW);
+    Normalize3(outUpW);
+    return true;
+}
+
+DragHandleKind PickWidthOrRollHandle(void* comp,
+                                     const Kite::SDK::Transform& entityXf,
+                                     std::uint32_t knotIdx,
+                                     const Kite::SDK::ViewportMouseStatePOD& mouse,
+                                     float outHandleWorld[3]) {
+    float originW[3]{}, rightW[3]{}, upW[3]{}, tanW[3]{};
+    float width = 8.0f, rollDeg = 0.0f;
+    if (!ComputeKnotWorldFrame(comp, entityXf, knotIdx, originW, rightW, upW, tanW, width, rollDeg)) {
+        return DragHandleKind::None;
+    }
+    float wL[3]{}, wR[3]{}, rTip[3]{};
+    ComputeHandlePositions(originW, rightW, upW, width, rollDeg, wL, wR, rTip);
+
+    struct Candidate { DragHandleKind Kind; const float* Pos; };
+    const Candidate cands[3]{
+        {DragHandleKind::WidthLeft, wL},
+        {DragHandleKind::WidthRight, wR},
+        {DragHandleKind::RollArc, rTip}
+    };
+    DragHandleKind best = DragHandleKind::None;
+    float bestErr = 1e20f;
+    for (const auto& c : cands) {
+        float tRay = 0.0f;
+        const float dist = DistanceRayToPoint(mouse.RayOrigin, mouse.RayDirection, c.Pos, tRay);
+        const float pickR = std::clamp(tRay * 0.045f, 0.30f, 2.2f);
+        if (dist <= pickR && dist < bestErr) {
+            bestErr = dist;
+            best = c.Kind;
+            if (outHandleWorld) std::copy(c.Pos, c.Pos + 3, outHandleWorld);
+        }
+    }
+    return best;
+}
+
+void DrawWidthAndRollHandlesOverlay(std::uint64_t sceneId,
+                                    void* comp,
+                                    const Kite::SDK::Transform& entityXf,
+                                    std::uint32_t knotIdx,
+                                    std::vector<Kite::SDK::DebugLineDesc>& overlayLines) {
+    float originW[3]{}, rightW[3]{}, upW[3]{}, tanW[3]{};
+    float width = 8.0f, rollDeg = 0.0f;
+    if (!ComputeKnotWorldFrame(comp, entityXf, knotIdx, originW, rightW, upW, tanW, width, rollDeg)) return;
+
+    float wL[3]{}, wR[3]{}, rTip[3]{};
+    ComputeHandlePositions(originW, rightW, upW, width, rollDeg, wL, wR, rTip);
+
+    static constexpr float kWidthCol[4]{0.25f, 0.95f, 0.60f, 1.0f};
+    static constexpr float kRollCol[4]{0.98f, 0.55f, 0.20f, 1.0f};
+    static constexpr float kActiveCol[4]{1.0f, 0.90f, 0.20f, 1.0f};
+    static constexpr float kHorizonCol[4]{0.70f, 0.72f, 0.78f, 0.65f};
+
+    // Road width bar
+    AppendDebugLine(overlayLines, wL, wR, kWidthCol, false);
+
+    // Horizon reference & Roll arc (-60..+60 deg)
+    const float hw = std::max(0.5f, width * 0.5f);
+    const float arcR = std::clamp(hw * 0.65f, 1.5f, 4.0f);
+    const float worldUp[3]{0.0f, 1.0f, 0.0f};
+    float flatRight[3]{};
+    Cross3(tanW, worldUp, flatRight);
+    const float rLen = std::sqrt(flatRight[0] * flatRight[0] + flatRight[1] * flatRight[1] + flatRight[2] * flatRight[2]);
+    if (rLen < 1e-4f) { flatRight[0] = 1.0f; flatRight[1] = 0.0f; flatRight[2] = 0.0f; }
+    else { flatRight[0] /= rLen; flatRight[1] /= rLen; flatRight[2] /= rLen; }
+    float flatUp[3]{};
+    Cross3(flatRight, tanW, flatUp);
+    Normalize3(flatUp);
+
+    const float h0[3]{originW[0] - flatRight[0] * arcR, originW[1] - flatRight[1] * arcR, originW[2] - flatRight[2] * arcR};
+    const float h1[3]{originW[0] + flatRight[0] * arcR, originW[1] + flatRight[1] * arcR, originW[2] + flatRight[2] * arcR};
+    AppendDebugLine(overlayLines, h0, h1, kHorizonCol, false);
+
+    constexpr int kArcSegs = 16;
+    float prevArc[3]{};
+    for (int s = 0; s <= kArcSegs; ++s) {
+        const float deg = -60.0f + (120.0f * static_cast<float>(s) / static_cast<float>(kArcSegs));
+        const float rad = deg * 0.01745329252f;
+        const float pt[3]{
+            originW[0] + (flatUp[0] * std::cos(rad) + flatRight[0] * std::sin(rad)) * arcR,
+            originW[1] + (flatUp[1] * std::cos(rad) + flatRight[1] * std::sin(rad)) * arcR,
+            originW[2] + (flatUp[2] * std::cos(rad) + flatRight[2] * std::sin(rad)) * arcR
+        };
+        if (s > 0) AppendDebugLine(overlayLines, prevArc, pt, kRollCol, false);
+        std::copy(pt, pt + 3, prevArc);
+    }
+    AppendDebugLine(overlayLines, originW, rTip, kRollCol, false);
+
+    if (ViewportToolsSvc && ViewportToolsSvc->DrawGizmoHandle) {
+        const bool lAct = (ToolState.ActiveDrag == DragHandleKind::WidthLeft || ToolState.SelectedHandle == DragHandleKind::WidthLeft);
+        const bool rAct = (ToolState.ActiveDrag == DragHandleKind::WidthRight || ToolState.SelectedHandle == DragHandleKind::WidthRight);
+        const bool rollAct = (ToolState.ActiveDrag == DragHandleKind::RollArc || ToolState.SelectedHandle == DragHandleKind::RollArc);
+        ViewportToolsSvc->DrawGizmoHandle(ViewportToolsSvc->User, EditorOwner, sceneId, wL, lAct ? 0.34f : 0.24f, lAct ? kActiveCol : kWidthCol, 1u);
+        ViewportToolsSvc->DrawGizmoHandle(ViewportToolsSvc->User, EditorOwner, sceneId, wR, rAct ? 0.34f : 0.24f, rAct ? kActiveCol : kWidthCol, 1u);
+        ViewportToolsSvc->DrawGizmoHandle(ViewportToolsSvc->User, EditorOwner, sceneId, rTip, rollAct ? 0.34f : 0.24f, rollAct ? kActiveCol : kRollCol, 2u);
+    }
+}
+
+void ApplyProportionalKnotDelta(void* comp,
+                                std::uint32_t centerIdx,
+                                const float deltaLocal[3],
+                                float deltaWidth,
+                                float deltaRollDeg,
+                                float radius) {
+    if (!comp || radius <= 1e-4f) return;
+    const std::uint32_t count = kite_spline_get_point_count(comp);
+    if (centerIdx >= count) return;
+
+    std::vector<float> arcDist(count, 0.0f);
+    for (std::uint32_t i = 1u; i < count; ++i) {
+        float a[3]{}, b[3]{};
+        if (kite_spline_get_point(comp, i - 1u, a, nullptr, nullptr, nullptr, nullptr) &&
+            kite_spline_get_point(comp, i, b, nullptr, nullptr, nullptr, nullptr)) {
+            arcDist[i] = arcDist[i - 1u] + Distance3(a, b);
+        } else {
+            arcDist[i] = arcDist[i - 1u];
+        }
+    }
+    const float centerS = arcDist[centerIdx];
+    for (std::uint32_t i = 0u; i < count; ++i) {
+        const float d = std::abs(arcDist[i] - centerS);
+        if (d > radius) continue;
+        const float t = d / radius;
+        const float inv = 1.0f - t * t;
+        const float w = inv * inv; // Smooth falloff (1 - t^2)^2
+        if (w <= 1e-4f) continue;
+
+        float pos[3]{}, width = 8.0f, roll = 0.0f;
+        if (!kite_spline_get_point(comp, i, pos, nullptr, nullptr, &width, &roll)) continue;
+        if (deltaLocal) {
+            pos[0] += deltaLocal[0] * w;
+            pos[1] += deltaLocal[1] * w;
+            pos[2] += deltaLocal[2] * w;
+        }
+        const float nextW = (deltaWidth != 0.0f) ? std::clamp(width + deltaWidth * w, 0.5f, 200.0f) : -1.0f;
+        const float nextR = (deltaRollDeg != 0.0f) ? std::clamp(roll + deltaRollDeg * w, -60.0f, 60.0f)
+                                                   : std::numeric_limits<float>::quiet_NaN();
+        (void)kite_spline_set_point(comp, i, deltaLocal ? pos : nullptr, nullptr, nullptr, nextW, nextR);
+    }
+}
+
 } // namespace KiteSpline::Editor

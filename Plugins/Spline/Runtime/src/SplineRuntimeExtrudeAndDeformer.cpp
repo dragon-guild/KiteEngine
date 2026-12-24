@@ -219,7 +219,10 @@ void DestroyExtrudeRuntimeHandles(ExtrudeData& extrude) {
     }
 }
 
-void RebuildSplineExtrudePresentation(ExtrudeData& extrude, bool buildPhysicsIfReady) {
+void RebuildSplineExtrudePresentation(ExtrudeData& extrude,
+                                      bool buildPhysicsIfReady,
+                                      float stepMultiplier,
+                                      std::uint32_t maxLods) {
     if (!extrude.Valid() || extrude.SceneId == 0u || extrude.EntityId == 0u) return;
     const std::uint64_t splineEid = (extrude.TargetSplineEntityUUID != 0u)
         ? extrude.TargetSplineEntityUUID
@@ -232,8 +235,12 @@ void RebuildSplineExtrudePresentation(ExtrudeData& extrude, bool buildPhysicsIfR
         return;
     }
 
-    const KiteSpline::NativeSpline eff = extrude.BuildEffectiveSpline(*sIt->second);
-    const KiteSpline::ExtrudedSplineResult extruded = KiteSpline::SplineExtruder::Build(eff, 3u);
+    KiteSpline::NativeSpline eff = extrude.BuildEffectiveSpline(*sIt->second);
+    if (std::isfinite(stepMultiplier) && stepMultiplier > 1.0f) {
+        eff.Step = std::max(0.25f, eff.Step * stepMultiplier);
+    }
+    const std::uint32_t lodsToBuild = std::clamp<std::uint32_t>(maxLods, 1u, 3u);
+    const KiteSpline::ExtrudedSplineResult extruded = KiteSpline::SplineExtruder::Build(eff, lodsToBuild);
     if (extruded.Chunks.empty()) {
         DestroyExtrudeRuntimeHandles(extrude);
         extrude.GeometryDirty = false;
@@ -297,6 +304,16 @@ void RelinkExtrudesForSpline(std::uint64_t sceneId, std::uint64_t splineEntityId
             (ePtr->TargetSplineEntityUUID == splineEntityId ||
              (ePtr->TargetSplineEntityUUID == 0u && ePtr->EntityId == splineEntityId))) {
             RebuildSplineExtrudePresentation(*ePtr, ePtr->Running);
+        }
+    }
+}
+
+void RelinkExtrudesForSplinePreview(std::uint64_t sceneId, std::uint64_t splineEntityId) {
+    for (const auto& [eKey, ePtr] : SceneExtrudes) {
+        if (eKey.SceneId == sceneId && ePtr &&
+            (ePtr->TargetSplineEntityUUID == splineEntityId ||
+             (ePtr->TargetSplineEntityUUID == 0u && ePtr->EntityId == splineEntityId))) {
+            RebuildSplineExtrudePresentation(*ePtr, false, 2.0f, 1u);
         }
     }
 }

@@ -42,6 +42,16 @@ std::string CaptureSnapshot(void* comp) {
     return buf;
 }
 
+std::string CaptureJunctionSnapshot(void* comp) {
+    if (!comp) return {};
+    const std::uint32_t needed = kite_junction_serialize_snapshot(comp, nullptr, 0u);
+    if (needed == 0u) return {};
+    std::string buf(needed + 1u, '\0');
+    kite_junction_serialize_snapshot(comp, buf.data(), needed + 1u);
+    buf.resize(needed);
+    return buf;
+}
+
 const std::string& EnsureUndoAnchor(std::uint64_t sceneId, std::uint64_t entityId, void* comp) {
     if (ToolState.UndoAnchor.SceneId != sceneId ||
         ToolState.UndoAnchor.EntityId != entityId ||
@@ -105,6 +115,43 @@ void PushUndoSnapshot(std::uint64_t sceneId,
             ToolState.UndoAnchor.Snapshot = p->After;
         }
         return true;
+    };
+    cb.Destroy = [](void* d) {
+        delete static_cast<SplineUndoPayload*>(d);
+    };
+    if (ViewportToolsSvc->PushPluginUndoCommand(ViewportToolsSvc->User, EditorOwner, sceneId, label, &cb) !=
+        Kite::SDK::EditorViewportToolStatus::Ok) {
+        delete payload;
+    }
+}
+
+void PushJunctionUndoSnapshot(std::uint64_t sceneId,
+                              std::uint64_t entityId,
+                              const char* label,
+                              std::string before,
+                              std::string after) {
+    if (!ViewportToolsSvc || !ViewportToolsSvc->PushPluginUndoCommand ||
+        before.empty() || after.empty() || before == after) {
+        return;
+    }
+    auto* payload = new SplineUndoPayload{sceneId, entityId, std::move(before), std::move(after)};
+    Kite::SDK::PluginUndoCallbacksPOD cb{};
+    cb.StructSize = sizeof(cb);
+    cb.Version = Kite::SDK::Version;
+    cb.Data = payload;
+    cb.EstimatedBytes = static_cast<std::uint32_t>(
+        payload->Before.size() + payload->After.size() + sizeof(SplineUndoPayload));
+    cb.Undo = [](void* d) -> bool {
+        auto* p = static_cast<SplineUndoPayload*>(d);
+        if (!p || !RuntimeSvc || !RuntimeSvc->GetComponent || EditorOwner == 0u) return false;
+        void* comp = RuntimeSvc->GetComponent(RuntimeSvc->User, EditorOwner, {p->SceneId, p->EntityId}, "kite.spline/Junction");
+        return comp && kite_junction_apply_snapshot(comp, p->Before.data(), static_cast<std::uint32_t>(p->Before.size()));
+    };
+    cb.Redo = [](void* d) -> bool {
+        auto* p = static_cast<SplineUndoPayload*>(d);
+        if (!p || !RuntimeSvc || !RuntimeSvc->GetComponent || EditorOwner == 0u) return false;
+        void* comp = RuntimeSvc->GetComponent(RuntimeSvc->User, EditorOwner, {p->SceneId, p->EntityId}, "kite.spline/Junction");
+        return comp && kite_junction_apply_snapshot(comp, p->After.data(), static_cast<std::uint32_t>(p->After.size()));
     };
     cb.Destroy = [](void* d) {
         delete static_cast<SplineUndoPayload*>(d);
@@ -346,6 +393,14 @@ void DrawSplineLeftToolbar(void*, const Kite::SDK::EditorPanelContextPOD* ctx) {
         ToolState.AutoCreateJunctionOnSnap = !ToolState.AutoCreateJunctionOnSnap;
     }
 
+    if (PanelSvc->ViewportToolIconButton &&
+        PanelSvc->ViewportToolIconButton(PanelSvc->User, EditorOwner, "##SB_Proportional",
+                                         "kite.spline/catmull", "Sf",
+                                         "Toggle Proportional Soft-Selection Falloff",
+                                         ToolState.ProportionalEditEnabled)) {
+        ToolState.ProportionalEditEnabled = !ToolState.ProportionalEditEnabled;
+    }
+
     if (PanelSvc->Separator) PanelSvc->Separator(PanelSvc->User, EditorOwner);
 
     if (PanelSvc->ViewportToolIconButton &&
@@ -497,6 +552,11 @@ void DrawSplineBottomBar(void*, const Kite::SDK::EditorPanelContextPOD* ctx) {
             ToolState.SelectedPoint = static_cast<std::uint32_t>(std::clamp(ptIdx, 0, static_cast<int>(count - 1u)));
             ToolState.SelectedPoints.assign(1u, ToolState.SelectedPoint);
         }
+    }
+    if (ToolState.ProportionalEditEnabled && PanelSvc->CompactSliderFloat) {
+        if (PanelSvc->SameLine) PanelSvc->SameLine(PanelSvc->User, EditorOwner, 8.0f);
+        (void)PanelSvc->CompactSliderFloat(PanelSvc->User, EditorOwner, "Soft R",
+                                           &ToolState.ProportionalRadius, 1.0f, 100.0f, 75.0f, "%.0f m");
     }
     if (PanelSvc->SameLine) PanelSvc->SameLine(PanelSvc->User, EditorOwner, 10.0f);
     if (PanelSvc->TextColored) {

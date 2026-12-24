@@ -28,6 +28,7 @@
 MODULE_IMPORT float* kite_spline_width(void*) noexcept;
 MODULE_IMPORT float* kite_spline_step(void*) noexcept;
 MODULE_IMPORT void kite_spline_notify_modified(void*) noexcept;
+MODULE_IMPORT void kite_spline_notify_modified_preview(void*, bool) noexcept;
 MODULE_IMPORT std::uint32_t kite_spline_get_point_count(void*) noexcept;
 MODULE_IMPORT bool kite_spline_get_point(void*, std::uint32_t, float*, float*, float*, float*, float*) noexcept;
 MODULE_IMPORT bool kite_spline_set_point(void*, std::uint32_t, const float*, const float*, const float*, float, float) noexcept;
@@ -118,6 +119,8 @@ MODULE_IMPORT bool kite_junction_set_arm(void*, std::uint32_t, std::uint64_t, st
 MODULE_IMPORT bool kite_junction_add_arm(void*, std::uint64_t, std::uint8_t, float, float, float) noexcept;
 MODULE_IMPORT bool kite_junction_remove_arm(void*, std::uint32_t) noexcept;
 MODULE_IMPORT bool kite_junction_snap_connected_arms(void*) noexcept;
+MODULE_IMPORT std::uint32_t kite_junction_serialize_snapshot(void*, char*, std::uint32_t) noexcept;
+MODULE_IMPORT bool kite_junction_apply_snapshot(void*, const char*, std::uint32_t) noexcept;
 
 // WaterRibbon imports
 MODULE_IMPORT void kite_water_rebuild_now(void*) noexcept;
@@ -230,7 +233,10 @@ enum class DragHandleKind : std::uint8_t {
     None = 0,
     Point = 1,
     TangentIn = 2,
-    TangentOut = 3
+    TangentOut = 3,
+    WidthLeft = 4,
+    WidthRight = 5,
+    RollArc = 6
 };
 
 enum class MagneticSnapKind : std::uint8_t {
@@ -271,11 +277,18 @@ struct SplineEditorToolState {
     bool MagneticSnapEnabled = true;
     bool AutoCreateJunctionOnSnap = true;
     float MagneticSnapRadius = 2.5f;
+    bool ProportionalEditEnabled = false;
+    float ProportionalRadius = 15.0f;
     MagneticSnapCandidate ActiveMagneticSnap{};
     DragHandleKind ActiveDrag = DragHandleKind::None;
     bool GizmoActiveLastFrame = false;
     bool IsExtrudeDrag = false;
     float DragPlaneY = 0.0f;
+    float DragStartWidth = 8.0f;
+    float DragStartRollDeg = 0.0f;
+    float DragStartWorldPos[3]{0.0f, 0.0f, 0.0f};
+    float DragStartRight[3]{1.0f, 0.0f, 0.0f};
+    float DragStartUp[3]{0.0f, 1.0f, 0.0f};
     HoverHitState Hover{};
     std::string DragStartSnapshot;
     std::string GizmoDragStartSnapshot;
@@ -292,9 +305,12 @@ extern std::uint64_t EditorOwner;
 extern SplineEditorToolState ToolState;
 
 std::string CaptureSnapshot(void* comp);
+std::string CaptureJunctionSnapshot(void* comp);
 const std::string& EnsureUndoAnchor(std::uint64_t sceneId, std::uint64_t entityId, void* comp);
 void PushUndoSnapshot(std::uint64_t sceneId, std::uint64_t entityId, const char* label,
                       std::string before, std::string after);
+void PushJunctionUndoSnapshot(std::uint64_t sceneId, std::uint64_t entityId, const char* label,
+                              std::string before, std::string after);
 void CommitModifiedSpline(std::uint64_t sceneId, std::uint64_t entityId, void* comp, const char* undoLabel);
 
 void SnapPointToTerrainWorld(std::uint64_t sceneId, float inOutWorld3[3]);
@@ -348,6 +364,31 @@ bool CommitMagneticSnapBinding(std::uint64_t sceneId,
                                const MagneticSnapCandidate& candidate);
 void AppendMagneticSnapOverlay(const MagneticSnapCandidate& candidate,
                                std::vector<Kite::SDK::DebugLineDesc>& overlayLines);
+bool ComputeKnotWorldFrame(void* comp,
+                           const Kite::SDK::Transform& entityXf,
+                           std::uint32_t knotIdx,
+                           float outOriginW[3],
+                           float outRightW[3],
+                           float outUpW[3],
+                           float outTangentW[3],
+                           float& outWidth,
+                           float& outRollDeg);
+DragHandleKind PickWidthOrRollHandle(void* comp,
+                                     const Kite::SDK::Transform& entityXf,
+                                     std::uint32_t knotIdx,
+                                     const Kite::SDK::ViewportMouseStatePOD& mouse,
+                                     float outHandleWorld[3]);
+void DrawWidthAndRollHandlesOverlay(std::uint64_t sceneId,
+                                    void* comp,
+                                    const Kite::SDK::Transform& entityXf,
+                                    std::uint32_t knotIdx,
+                                    std::vector<Kite::SDK::DebugLineDesc>& overlayLines);
+void ApplyProportionalKnotDelta(void* comp,
+                                std::uint32_t centerIdx,
+                                const float deltaLocal[3],
+                                float deltaWidth,
+                                float deltaRollDeg,
+                                float radius);
 
 // Junction viewport tool hooks in SplineEditorJunctionTool.cpp
 bool IsJunctionToolActive(std::uint64_t sceneId, std::uint64_t selectedEntityUUID);

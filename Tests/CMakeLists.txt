@@ -1196,6 +1196,7 @@ if(KITE_BUILD_EDITOR)
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineRuntimeScatter.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineRuntimeExtrudeAndDeformer.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineRuntimeExports.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineRuntimeExportsV2.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineCurve.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineExtruder.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineMeshDeformer.cpp

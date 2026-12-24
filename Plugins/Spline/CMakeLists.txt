@@ -20,6 +20,7 @@ if(COMMAND kite_add_plugin_module)
         Runtime/src/SplineRuntimeScatter.cpp
         Runtime/src/SplineRuntimeExtrudeAndDeformer.cpp
         Runtime/src/SplineRuntimeExports.cpp
+        Runtime/src/SplineRuntimeExportsV2.cpp
         Runtime/src/SplineCurve.cpp
         Runtime/src/SplineExtruder.cpp
         Runtime/src/SplineMeshDeformer.cpp

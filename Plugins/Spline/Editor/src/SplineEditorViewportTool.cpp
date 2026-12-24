@@ -246,6 +246,28 @@ bool ToolOnViewportEvent(void*,
             }
         }
 
+        // Width Left/Right & Bank/Roll Arc handles on selected knot
+        if (!ToolState.GizmoActiveLastFrame && ToolState.SelectedPoint < count) {
+            float handleW[3]{};
+            const DragHandleKind wrHit = PickWidthOrRollHandle(comp, entityXf, ToolState.SelectedPoint, *mouse, handleW);
+            if (wrHit != DragHandleKind::None) {
+                float originW[3]{}, rightW[3]{}, upW[3]{}, tanW[3]{};
+                float w = 8.0f, r = 0.0f;
+                if (ComputeKnotWorldFrame(comp, entityXf, ToolState.SelectedPoint, originW, rightW, upW, tanW, w, r)) {
+                    ToolState.ActiveDrag = wrHit;
+                    ToolState.SelectedHandle = wrHit;
+                    ToolState.DragPlaneY = handleW[1];
+                    ToolState.DragStartWidth = w;
+                    ToolState.DragStartRollDeg = r;
+                    std::copy(originW, originW + 3, ToolState.DragStartWorldPos);
+                    std::copy(rightW, rightW + 3, ToolState.DragStartRight);
+                    std::copy(upW, upW + 3, ToolState.DragStartUp);
+                    ToolState.DragStartSnapshot = CaptureSnapshot(comp);
+                    return true;
+                }
+            }
+        }
+
         // Control point picking (+ Alt+Drag extrude)
         if (!ToolState.GizmoActiveLastFrame) {
             std::uint32_t hitIdx = UINT32_MAX;
@@ -329,10 +351,53 @@ bool ToolOnViewportEvent(void*,
                         localTarget[1] - curLocal[1],
                         localTarget[2] - curLocal[2]
                     };
-                    MoveSelectedPointsByDelta(comp, deltaLocal);
+                    if (ToolState.ProportionalEditEnabled) {
+                        ApplyProportionalKnotDelta(comp, ToolState.SelectedPoint, deltaLocal, 0.0f, 0.0f,
+                                                   ToolState.ProportionalRadius);
+                    } else {
+                        MoveSelectedPointsByDelta(comp, deltaLocal);
+                    }
                 } else {
                     kite_spline_set_point(comp, ToolState.SelectedPoint, localTarget, nullptr, nullptr,
                                           -1.0f, std::numeric_limits<float>::quiet_NaN());
+                }
+            } else if (ToolState.ActiveDrag == DragHandleKind::WidthLeft ||
+                       ToolState.ActiveDrag == DragHandleKind::WidthRight) {
+                const float dx = worldPt[0] - ToolState.DragStartWorldPos[0];
+                const float dy = worldPt[1] - ToolState.DragStartWorldPos[1];
+                const float dz = worldPt[2] - ToolState.DragStartWorldPos[2];
+                const float proj = dx * ToolState.DragStartRight[0] +
+                                   dy * ToolState.DragStartRight[1] +
+                                   dz * ToolState.DragStartRight[2];
+                const float nextWidth = std::clamp(std::abs(proj) * 2.0f, 0.5f, 200.0f);
+                float curWidth = ToolState.DragStartWidth;
+                (void)kite_spline_get_point(comp, ToolState.SelectedPoint, nullptr, nullptr, nullptr, &curWidth, nullptr);
+                if (ToolState.ProportionalEditEnabled) {
+                    ApplyProportionalKnotDelta(comp, ToolState.SelectedPoint, nullptr, nextWidth - curWidth, 0.0f,
+                                               ToolState.ProportionalRadius);
+                } else {
+                    kite_spline_set_point(comp, ToolState.SelectedPoint, nullptr, nullptr, nullptr,
+                                          nextWidth, std::numeric_limits<float>::quiet_NaN());
+                }
+            } else if (ToolState.ActiveDrag == DragHandleKind::RollArc) {
+                const float dx = worldPt[0] - ToolState.DragStartWorldPos[0];
+                const float dy = worldPt[1] - ToolState.DragStartWorldPos[1];
+                const float dz = worldPt[2] - ToolState.DragStartWorldPos[2];
+                const float horiz = dx * ToolState.DragStartRight[0] +
+                                    dy * ToolState.DragStartRight[1] +
+                                    dz * ToolState.DragStartRight[2];
+                const float vert = dx * ToolState.DragStartUp[0] +
+                                   dy * ToolState.DragStartUp[1] +
+                                   dz * ToolState.DragStartUp[2];
+                const float nextRoll = std::clamp(std::atan2(horiz, std::max(0.05f, vert)) * 57.2957795f, -60.0f, 60.0f);
+                float curRoll = ToolState.DragStartRollDeg;
+                (void)kite_spline_get_point(comp, ToolState.SelectedPoint, nullptr, nullptr, nullptr, nullptr, &curRoll);
+                if (ToolState.ProportionalEditEnabled) {
+                    ApplyProportionalKnotDelta(comp, ToolState.SelectedPoint, nullptr, 0.0f, nextRoll - curRoll,
+                                               ToolState.ProportionalRadius);
+                } else {
+                    kite_spline_set_point(comp, ToolState.SelectedPoint, nullptr, nullptr, nullptr,
+                                          -1.0f, nextRoll);
                 }
             } else {
                 float knotLocal[3]{};
@@ -346,27 +411,32 @@ bool ToolOnViewportEvent(void*,
                         comp, ToolState.SelectedPoint, ToolState.ActiveDrag == DragHandleKind::TangentOut, handleVec);
                 }
             }
-            kite_spline_notify_modified(comp);
+            kite_spline_notify_modified_preview(comp, true);
         }
         return true;
     }
 
     if (ToolState.ActiveDrag != DragHandleKind::None && mouse->LeftReleased != 0u) {
         const bool hadPointDrag = (ToolState.ActiveDrag == DragHandleKind::Point);
+        const bool hadWidthDrag = (ToolState.ActiveDrag == DragHandleKind::WidthLeft ||
+                                   ToolState.ActiveDrag == DragHandleKind::WidthRight);
+        const bool hadRollDrag = (ToolState.ActiveDrag == DragHandleKind::RollArc);
         bool boundJunction = false;
         if (hadPointDrag && ToolState.ActiveMagneticSnap.Kind != MagneticSnapKind::None) {
             const std::uint32_t attachEnd = (ToolState.SelectedPoint == 0u) ? 0u : 1u;
             boundJunction = CommitMagneticSnapBinding(
                 sceneId, selectedEntityUUID, comp, attachEnd, ToolState.ActiveMagneticSnap);
-            if (boundJunction) {
-                kite_spline_notify_modified(comp);
-            }
         }
+        kite_spline_notify_modified_preview(comp, false);
         const char* label = boundJunction
             ? "Snap Spline Endpoint to Junction"
-            : (ToolState.IsExtrudeDrag
-                   ? "Extrude Spline Point"
-                   : (hadPointDrag ? "Move Spline Point" : "Edit Spline Tangent"));
+            : (hadWidthDrag
+                   ? "Edit Spline Width"
+                   : (hadRollDrag
+                          ? "Edit Spline Bank/Roll"
+                          : (ToolState.IsExtrudeDrag
+                                 ? "Extrude Spline Point"
+                                 : (hadPointDrag ? "Move Spline Point" : "Edit Spline Tangent"))));
         ToolState.ActiveDrag = DragHandleKind::None;
         ToolState.IsExtrudeDrag = false;
         ToolState.ActiveMagneticSnap = {};
@@ -487,6 +557,10 @@ void ToolOnDrawOverlay(void*,
         }
     }
 
+    if (ToolState.SelectedPoint < count) {
+        DrawWidthAndRollHandlesOverlay(sceneId, comp, entityXf, ToolState.SelectedPoint, overlayLines);
+    }
+
     DrawHoverAndSnapPreviewOverlay(sceneId, comp, entityXf, mouse, overlayLines);
 
     if (!overlayLines.empty() && HasViewportToolDrawOverlayLines()) {
@@ -548,9 +622,14 @@ void ToolOnDrawOverlay(void*,
                         nextLocal[1] - localPt[1],
                         nextLocal[2] - localPt[2]
                     };
-                    MoveSelectedPointsByDelta(comp, deltaLocal);
+                    if (ToolState.ProportionalEditEnabled) {
+                        ApplyProportionalKnotDelta(comp, ToolState.SelectedPoint, deltaLocal, 0.0f, 0.0f,
+                                                   ToolState.ProportionalRadius);
+                    } else {
+                        MoveSelectedPointsByDelta(comp, deltaLocal);
+                    }
                 }
-                kite_spline_notify_modified(comp);
+                kite_spline_notify_modified_preview(comp, true);
             }
             if (gizFinished != 0u && !ToolState.GizmoDragStartSnapshot.empty()) {
                 bool boundJunction = false;
@@ -558,10 +637,8 @@ void ToolOnDrawOverlay(void*,
                     const std::uint32_t attachEnd = (ToolState.SelectedPoint == 0u) ? 0u : 1u;
                     boundJunction = CommitMagneticSnapBinding(
                         sceneId, selectedEntityUUID, comp, attachEnd, ToolState.ActiveMagneticSnap);
-                    if (boundJunction) {
-                        kite_spline_notify_modified(comp);
-                    }
                 }
+                kite_spline_notify_modified_preview(comp, false);
                 ToolState.ActiveMagneticSnap = {};
                 std::string after = CaptureSnapshot(comp);
                 const char* undoLabel = boundJunction
