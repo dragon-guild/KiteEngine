@@ -108,8 +108,16 @@ float SampleHorizonWeightedCos(float2 uv, uint2 sceneSize, float3 position, floa
     float2 projected = float2(dot(delta, viewDir), dot(delta, sliceAxis));
     float sampleCos = projected.x / max(length(projected), 1e-6);
     if (sampleCos <= baseCos) return baseCos;
+    // Attenuate foreground silhouette halos (large view-Z jump with small lateral offset)
+    // while preserving true contact crevices and concave corners.
+    float depthJump = max(projected.x, 0.0);
+    float lateralDist = abs(projected.y);
+    float jumpExcess = depthJump - (lateralDist * 1.35 + worldRadius * 0.22);
+    float thinWeight = 1.0 - smoothstep(0.0, max(worldRadius * 0.35, 0.05), jumpExcess);
+    float effectiveFalloff = falloff * thinWeight;
+    if (effectiveFalloff <= 1e-4) return baseCos;
     anyBlocker = true;
-    return lerp(baseCos, sampleCos, falloff);
+    return lerp(baseCos, sampleCos, effectiveFalloff);
 }
 
 [numthreads(8, 8, 1)]
@@ -160,9 +168,9 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     // 2. GTAO Horizon-Based Hemispherical Integration
     float ao = 1.0;
     float maxRadiusPx = max(u_GTAOParams.x, 2.0);
-    float worldRadius = u_Padding[0].x > 1e-4 ? max(u_Padding[0].x, 0.05) : 2.5;
+    float worldRadius = u_Padding[0].x > 1e-4 ? max(u_Padding[0].x, 0.05) : 0.75;
     float projScale = u_Padding[0].y;
-    float falloffStartFrac = u_Padding[0].x > 1e-4 ? clamp(u_Padding[0].z, 0.05, 0.95) : 0.25;
+    float falloffStartFrac = u_Padding[0].x > 1e-4 ? clamp(u_Padding[0].z, 0.05, 0.95) : 0.15;
     float radiusCap = u_Padding[0].w > 1.0 ? u_Padding[0].w : maxRadiusPx;
     float radiusPixels = (u_Padding[0].x > 1e-4 && projScale > 1e-4)
         ? clamp((worldRadius * projScale) / max(projectionW, 0.1), 2.0, radiusCap)
