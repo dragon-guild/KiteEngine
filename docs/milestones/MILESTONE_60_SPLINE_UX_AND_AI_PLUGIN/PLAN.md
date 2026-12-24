@@ -23,8 +23,8 @@
 
 ## Wave 3 — AI Perception, Tactical EQS-lite & Gameplay Bridge (`M60-C0.1`..`M60-C1.2`)
 
-- [ ] **M60-C0.1 (`C60-09`)** — Implement `kite.ai/AIPerception` and `kite.ai/AIStimulusSource` with Sight cone (distance, horizontal FOV, peripheral range, team filter), budgeted Jolt LOS occlusion raycasts via `SDK::PhysicsServiceId = 4`, continuous `Awareness [0..1]` buildup/decay, and threat memory decay.
-- [ ] **M60-C0.2 (`C60-10`)** — Implement Hearing and Damage stimulus ingestion via `kAIPerceptionInterfaceV1`, emit `"ai.perception.target_spotted"` / `"ai.perception.target_lost"` / `"ai.agent.action_triggered"` on `SDK::PluginBusServiceId = 10`, and wire `UpdatePerception`, `Investigate`, `FaceTarget`, and `EmitAction` BT nodes.
+- [x] **M60-C0.1 (`C60-09`)** — Implement `kite.ai/AIPerception` and `kite.ai/AIStimulusSource` with Sight cone (distance, horizontal FOV, peripheral range, team filter), budgeted Jolt LOS occlusion raycasts via `SDK::PhysicsServiceId = 4`, continuous `Awareness [0..1]` buildup/decay, and threat memory decay.
+- [x] **M60-C0.2 (`C60-10`)** — Implement Hearing and Damage stimulus ingestion via `kAIPerceptionInterfaceV1`, emit `"ai.perception.target_spotted"` / `"ai.perception.target_lost"` / `"ai.agent.action_triggered"` on `SDK::PluginBusServiceId = 10`, and wire `UpdatePerception`, `Investigate`, `FaceTarget`, and `EmitAction` BT nodes.
 - [ ] **M60-C1.1 (`C60-11`)** — Implement `kite.ai/AIEnvironmentQuery` (Tactical EQS-lite): NavMesh-projected `Ring`/`Grid`/`Cover`/`Spline` candidate generators (`<= 64` candidates), weighted scorers (`DistanceToTarget`, `LineOfSight`, `CoverFromThreat`, `NavPathCost`, `SplineProximity`), `RunEQS` service, and M22-staggered throttling.
 - [ ] **M60-C1.2 (`C60-12`)** — Expose clean ABI-v5-safe `ScriptableEntity` / `PluginBus` helpers (`ReportNoiseStimulus`, `ReportDamageStimulus`, blackboard accessors) and add `KiteM60PerceptionAndEqsTests` (`-L cpu`) covering Sight occlusion, Hearing/Damage memory, EQS cover scoring, and `100`/`500`-agent CPU budgets.
 
