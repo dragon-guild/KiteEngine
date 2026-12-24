@@ -94,6 +94,7 @@ private:
     std::string GetActiveLocomotionStateName() const;
     bool CompleteTurnSnapIfNeeded();
     void TriggerPendingJumpRecoveryIfReady();
+    void UpdateFootstepAudio(float dt);
 
     struct WeaponAmmoState {
         int Mag = 0;
@@ -202,6 +203,22 @@ private:
     bool m_PendingJumpRecovery = false;
     float m_AirTime = 0.0f;
     float m_PeakDownwardSpeed = 0.0f;
+
+    // Bone-driven footstep detection
+    struct FootPlantTracker {
+        int BoneIndex = -1;
+        bool Initialized = false;
+        bool Armed = false;
+        float PrevLocalY = 0.0f;
+        float MinLocalY = 0.0f;
+        float PeakLocalY = 0.0f;
+        float Cooldown = 0.0f;
+    };
+    FootPlantTracker m_LeftFoot{};
+    FootPlantTracker m_RightFoot{};
+    bool m_FootBonesResolved = false;
+    float m_GlobalFootstepCooldown = 0.0f;
+    float m_FootstepSuppressTimer = 0.0f;
 
     // ALS-style Overlay & Pose Selector UI
     bool m_OverlayMenuOpen = false;

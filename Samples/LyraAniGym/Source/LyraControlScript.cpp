@@ -92,6 +92,11 @@ void LyraControlScript::OnCreate() {
     m_PendingJumpRecovery = false;
     m_AirTime = 0.0f;
     m_PeakDownwardSpeed = 0.0f;
+    m_LeftFoot = FootPlantTracker{};
+    m_RightFoot = FootPlantTracker{};
+    m_FootBonesResolved = false;
+    m_GlobalFootstepCooldown = 0.0f;
+    m_FootstepSuppressTimer = 0.0f;
     m_WeaponAssetsLoaded = false;
     m_WeaponStance = WeaponStance::Unarmed;
     m_IsADS = false;
@@ -1301,12 +1306,127 @@ void LyraControlScript::TriggerPendingJumpRecoveryIfReady() {
     }
 }
 
-void LyraControlScript::OnLateUpdate(Kite::Timestep /*ts*/) {
+void LyraControlScript::OnLateUpdate(Kite::Timestep ts) {
     // Run right after ExecuteAnimationVFXPhase and before world-transform update / rendering so
     // Turn* -> Idle/Crouching snaps tc.Rotation on the exact same frame the root bone resets to 0,
     // and JumpRecovery fires on the exact frame Land transitions back into Locomotion.
     CompleteTurnSnapIfNeeded();
     TriggerPendingJumpRecoveryIfReady();
+    UpdateFootstepAudio(std::clamp(ts.GetSeconds(), 0.0f, 0.1f));
+}
+
+void LyraControlScript::UpdateFootstepAudio(float dt) {
+    if (dt <= 0.0f || m_AnimPaused) {
+        return;
+    }
+    if (!HasComponent<Kite::AnimatorComponent>() ||
+        !HasComponent<Kite::CharacterControllerComponent>() ||
+        !HasComponent<Kite::TransformComponent>()) {
+        return;
+    }
+
+    m_GlobalFootstepCooldown = std::max(0.0f, m_GlobalFootstepCooldown - dt);
+    m_FootstepSuppressTimer = std::max(0.0f, m_FootstepSuppressTimer - dt);
+    m_LeftFoot.Cooldown = std::max(0.0f, m_LeftFoot.Cooldown - dt);
+    m_RightFoot.Cooldown = std::max(0.0f, m_RightFoot.Cooldown - dt);
+
+    const auto& anim = GetComponent<Kite::AnimatorComponent>();
+    if (!anim.AnimatorInstance) {
+        return;
+    }
+    if (!m_FootBonesResolved) {
+        const auto skel = anim.AnimatorInstance->GetSkeleton();
+        if (!skel) {
+            return;
+        }
+        m_LeftFoot.BoneIndex = skel->FindBoneIndex("ball_l");
+        if (m_LeftFoot.BoneIndex < 0) {
+            m_LeftFoot.BoneIndex = skel->FindBoneIndex("foot_l");
+        }
+        m_RightFoot.BoneIndex = skel->FindBoneIndex("ball_r");
+        if (m_RightFoot.BoneIndex < 0) {
+            m_RightFoot.BoneIndex = skel->FindBoneIndex("foot_r");
+        }
+        m_FootBonesResolved = (m_LeftFoot.BoneIndex >= 0 || m_RightFoot.BoneIndex >= 0);
+        if (!m_FootBonesResolved) {
+            return;
+        }
+    }
+
+    const auto& globalMats = anim.AnimatorInstance->GetGlobalMatrices();
+    const auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+    const auto& tc = GetComponent<Kite::TransformComponent>();
+    const float horizSpeed = std::hypot(ccc.Velocity.x, ccc.Velocity.z);
+    const std::string activeState = GetActiveLocomotionStateName();
+    const bool inTurn = IsTurnStateName(activeState);
+    const bool canStep = ccc.IsGrounded && !IsInAirStateName(activeState) && (horizSpeed >= 0.25f || inTurn);
+
+    float liftDelta = 0.050f;
+    float volScale = 0.70f;
+    float pitchScale = 1.00f;
+    float perFootCd = 0.26f;
+    if (m_IsCrouching) {
+        liftDelta = 0.035f;
+        volScale = 0.45f;
+        pitchScale = 0.94f;
+        perFootCd = 0.28f;
+    } else if (inTurn) {
+        liftDelta = 0.035f;
+        volScale = 0.52f;
+        pitchScale = 0.96f;
+        perFootCd = 0.26f;
+    } else if (horizSpeed >= 4.2f) {
+        liftDelta = 0.055f;
+        volScale = 0.95f;
+        pitchScale = 1.04f;
+        perFootCd = 0.20f;
+    }
+
+    auto processFoot = [&](FootPlantTracker& foot, const char* cuePath) {
+        if (foot.BoneIndex < 0 || static_cast<size_t>(foot.BoneIndex) >= globalMats.size()) {
+            return;
+        }
+        const glm::vec3 footLocal = glm::vec3(globalMats[foot.BoneIndex][3]);
+        const float y = footLocal.y;
+        if (!std::isfinite(y)) {
+            return;
+        }
+        if (!foot.Initialized || !canStep) {
+            foot.Initialized = true;
+            foot.Armed = false;
+            foot.PrevLocalY = y;
+            foot.MinLocalY = y;
+            foot.PeakLocalY = y;
+            return;
+        }
+
+        foot.MinLocalY = std::min(foot.MinLocalY, y);
+        if (!foot.Armed && (y - foot.MinLocalY) >= liftDelta) {
+            foot.Armed = true;
+            foot.PeakLocalY = y;
+        }
+        if (foot.Armed) {
+            foot.PeakLocalY = std::max(foot.PeakLocalY, y);
+        }
+
+        if (foot.Armed && foot.Cooldown <= 0.0f && m_GlobalFootstepCooldown <= 0.0f && m_FootstepSuppressTimer <= 0.0f) {
+            const bool touchedBaseline = (y <= foot.MinLocalY + 0.025f && y <= foot.PrevLocalY + 0.002f);
+            const bool stairLocalMin = (y < foot.PeakLocalY - 0.030f && y > foot.PrevLocalY + 0.001f);
+            if (touchedBaseline || stairLocalMin) {
+                const glm::vec3 footWorld = glm::vec3(tc.GetTransform() * glm::vec4(footLocal, 1.0f));
+                PlaySoundCue(cuePath, footWorld, volScale, pitchScale);
+                foot.Armed = false;
+                foot.MinLocalY = y;
+                foot.PeakLocalY = y;
+                foot.Cooldown = perFootCd;
+                m_GlobalFootstepCooldown = 0.11f;
+            }
+        }
+        foot.PrevLocalY = y;
+    };
+
+    processFoot(m_LeftFoot, "audio/cues/SC_Footstep_L.kiteasset");
+    processFoot(m_RightFoot, "audio/cues/SC_Footstep_R.kiteasset");
 }
 
 void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
@@ -1798,6 +1918,12 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
             }
             m_PendingJumpRecovery = false;
         } else {
+            if (!m_WasGrounded && m_AirTime > 0.12f) {
+                const float landVol = std::clamp(0.55f + std::max(0.0f, m_PeakDownwardSpeed - 1.5f) * 0.08f, 0.55f, 1.15f);
+                const float landPitch = activeCrouch ? 0.94f : 1.0f;
+                PlaySoundCue("audio/cues/SC_Land_Generic.kiteasset", tc.Translation, landVol, landPitch);
+                m_FootstepSuppressTimer = 0.22f;
+            }
             if (!m_WasGrounded && m_AirTime > 0.15f && m_PeakDownwardSpeed >= 3.5f) {
                 m_PendingJumpRecovery = true;
             }
