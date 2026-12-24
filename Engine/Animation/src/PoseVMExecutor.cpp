@@ -224,18 +224,20 @@ namespace {
         if (s.NodeType == AnimationNodeType::MotionMatching) {
             int32_t clipIdx = s.FallbackClipIndex;
             double sampleT = elapsedTime;
+            bool sampleLoop = s.Loop;
             if (m_MotionMatchActiveDbClip >= 0 &&
                 static_cast<size_t>(m_MotionMatchActiveDbClip) < s.PoseDbClipToProgramClip.size()) {
                 const int32_t mapped = s.PoseDbClipToProgramClip[static_cast<size_t>(m_MotionMatchActiveDbClip)];
                 if (mapped >= 0) {
                     clipIdx = mapped;
                     sampleT = m_MotionMatchActiveTime;
+                    sampleLoop = s.Loop && m_MotionMatchActiveClipLoop;
                 }
             }
             if (clipIdx >= 0) {
                 ChannelKeyCursor* chCur = (cursors && !cursors->ChannelCursors[0].empty()) ? cursors->ChannelCursors[0].data() : nullptr;
                 CurveKeyCursor* cuCur = (cursors && !cursors->CurveCursors[0].empty()) ? cursors->CurveCursors[0].data() : nullptr;
-                SampleClipAndCurves(clipIdx, static_cast<float>(sampleT), s.Loop, chCur, cuCur, outPose, outCurves, lodPlan);
+                SampleClipAndCurves(clipIdx, static_cast<float>(sampleT), sampleLoop, chCur, cuCur, outPose, outCurves, lodPlan);
                 return;
             }
         }

@@ -129,6 +129,36 @@ namespace Kite {
         }
     }
 
+    void AnimatorInstanceState::StripClipRootMotionFromPose(int32_t clipIndex, AnimationPose& pose) const {
+        if (!m_Program || !m_Program->Rig || clipIndex < 0 ||
+            static_cast<size_t>(clipIndex) >= m_Program->Clips.size()) {
+            return;
+        }
+        const size_t boneCount = m_Program->Rig->GetBoneCount();
+        const auto& entry = m_Program->Clips[static_cast<size_t>(clipIndex)];
+        if (!entry.Clip) return;
+        const auto& rm = entry.Clip->GetRootMotion();
+        if (rm.Mode == RootMotionMode::None || entry.LocomotionBoneIndex < 0 ||
+            static_cast<size_t>(entry.LocomotionBoneIndex) >= boneCount ||
+            static_cast<size_t>(entry.LocomotionBoneIndex) >= pose.Transforms.size()) {
+            return;
+        }
+        auto& xf = pose.Transforms[static_cast<size_t>(entry.LocomotionBoneIndex)];
+        if (rm.ExtractTranslationX || rm.ExtractTranslationY || rm.ExtractTranslationZ) {
+            glm::vec3 charPos = glm::vec3(entry.LocomotionParentBindGlobal * glm::vec4(xf.Translation, 1.0f));
+            const glm::vec3 bindCharPos = glm::vec3(entry.LocomotionParentBindGlobal * glm::vec4(entry.LocomotionBindTransform.Translation, 1.0f));
+            if (rm.ExtractTranslationX) charPos.x = bindCharPos.x;
+            if (rm.ExtractTranslationY) charPos.y = bindCharPos.y;
+            if (rm.ExtractTranslationZ) charPos.z = bindCharPos.z;
+            xf.Translation = glm::vec3(entry.LocomotionParentBindGlobalInv * glm::vec4(charPos, 1.0f));
+        }
+        if (rm.ExtractYaw) {
+            const glm::quat charRot = entry.LocomotionParentBindRot * xf.Rotation;
+            const glm::quat bindCharRot = entry.LocomotionParentBindRot * entry.LocomotionBindTransform.Rotation;
+            xf.Rotation = glm::normalize(glm::conjugate(entry.LocomotionParentBindRot) * RemoveYawFromQuat(charRot, bindCharRot));
+        }
+    }
+
     void AnimatorInstanceState::CaptureInertializationForClipJump(
         const AnimationPose& srcPose, const float* srcCurves,
         const AnimationPose& prevSrcPose, const float* prevSrcCurves,
@@ -152,6 +182,8 @@ namespace Kite {
                             &regDst0.Pose, curveCount ? regDst0.Curves.data() : nullptr);
         SampleClipAndCurves(targetClipIndex, targetTimeSeconds + kEps, loop, nullptr, nullptr,
                             &regDstEps.Pose, curveCount ? regDstEps.Curves.data() : nullptr);
+        StripClipRootMotionFromPose(targetClipIndex, regDst0.Pose);
+        StripClipRootMotionFromPose(targetClipIndex, regDstEps.Pose);
 
         m_Inertializer.Active = true;
         m_Inertializer.Elapsed = 0.0f;
@@ -263,7 +295,24 @@ namespace Kite {
             const double activeTime = m_IsTransitioning ? m_TargetTime : m_CurrentTime;
             ComputeStateEntryTimeAndPhase(t.ToStateIndex, activeCheckState, activeTime, syncedTargetTime, syncedTargetPhase);
 
+            const bool fromIsMM = (m_CurrentStateIndex >= 0 &&
+                                   static_cast<size_t>(m_CurrentStateIndex) < m_Program->States.size() &&
+                                   m_Program->States[static_cast<size_t>(m_CurrentStateIndex)].NodeType == AnimationNodeType::MotionMatching);
+            const bool toIsMM = (t.ToStateIndex >= 0 &&
+                                 static_cast<size_t>(t.ToStateIndex) < m_Program->States.size() &&
+                                 m_Program->States[static_cast<size_t>(t.ToStateIndex)].NodeType == AnimationNodeType::MotionMatching);
+            auto resetMotionMatchState = [&]() {
+                m_MotionMatchActiveDbClip = -1;
+                m_MotionMatchActiveTime = 0.0;
+                m_MotionMatchSearchAccum = 0.0f;
+                m_MotionMatchCooldown = 0.0f;
+                m_MotionMatchActiveClipLoop = true;
+            };
+
             if (t.CrossfadeSeconds <= 0.0f) {
+                if (fromIsMM || toIsMM) {
+                    resetMotionMatchState();
+                }
                 m_CurrentStateIndex = t.ToStateIndex;
                 m_CurrentPhase = syncedTargetPhase;
                 m_CurrentTime = syncedTargetTime;
@@ -375,6 +424,26 @@ namespace Kite {
                     }
                 }
 
+                if (fromIsMM || toIsMM) {
+                    resetMotionMatchState();
+                    if (toIsMM) {
+                        const auto& toState = m_Program->States[static_cast<size_t>(t.ToStateIndex)];
+                        if (toState.PoseDatabase && !toState.PoseDatabase->IsEmpty()) {
+                            const PoseSearchResult initRes = toState.PoseDatabase->Query(m_MotionMatchQuery, UINT32_MAX, 0.0f);
+                            m_LastMotionMatchResult = initRes;
+                            if (initRes.Valid && initRes.ClipIndex < toState.PoseDbClipToProgramClip.size() &&
+                                toState.PoseDbClipToProgramClip[initRes.ClipIndex] >= 0) {
+                                m_MotionMatchActiveDbClip = static_cast<int32_t>(initRes.ClipIndex);
+                                m_MotionMatchActiveTime = static_cast<double>(initRes.SampleTime);
+                                m_MotionMatchActiveClipLoop = (initRes.EntryIndex < toState.PoseDatabase->GetEntries().size())
+                                    ? ((toState.PoseDatabase->GetEntries()[initRes.EntryIndex].Flags & 1u) != 0u)
+                                    : true;
+                                m_MotionMatchCooldown = 0.12f;
+                            }
+                        }
+                    }
+                }
+
                 CaptureInertializationOnTransition(regSrc0.Pose, curves0, regSrcPrev.Pose, curvesPrev,
                                                    kEps, t.ToStateIndex, t.CrossfadeSeconds, scratch,
                                                    syncedTargetPhase, syncedTargetTime);
@@ -395,6 +464,9 @@ namespace Kite {
                 m_ActiveTransitionPriority = -2147483647;
                 m_InterruptedFadeActive = false;
             } else {
+                if (fromIsMM || toIsMM) {
+                    resetMotionMatchState();
+                }
                 if (m_IsTransitioning) {
                     auto& regSrc = scratch.Registers[0];
                     auto& regTgt = scratch.Registers[1];

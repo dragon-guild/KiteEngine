@@ -24,10 +24,10 @@ class GASPControlScript : public Kite::ScriptableEntity {
 public:
     bool StrafeMode = false;
     float WalkSpeed = 2.0f;
-    float RunSpeed = 5.0f;
-    float SprintSpeed = 6.8f;
+    float RunSpeed = 4.6f;
+    float SprintSpeed = 6.5f;
     float CrouchSpeed = 1.6f;
-    float TurnSpeed = 12.0f;
+    float TurnSpeed = 7.5f;
     float MouseSensitivity = 0.18f;
     bool InvertMouseX = false;
     bool InvertMouseY = false;
@@ -45,7 +45,9 @@ private:
     void BuildAndSubmitMotionMatchQuery(const glm::vec3& curHorizVel,
                                         const glm::vec3& desiredHorizVel,
                                         const glm::vec3& curFaceDir,
-                                        const glm::vec3& desiredFaceDir);
+                                        const glm::vec3& desiredFaceDir,
+                                        float groundAccel,
+                                        float groundDecel);
 
     bool m_IsCrouching = false;
     bool m_FootIKUserEnabled = true;

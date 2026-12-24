@@ -252,6 +252,8 @@ namespace Kite {
         m_MotionMatchActiveDbClip = -1;
         m_MotionMatchActiveTime = 0.0;
         m_MotionMatchSearchAccum = 0.0f;
+        m_MotionMatchCooldown = 0.0f;
+        m_MotionMatchActiveClipLoop = true;
         m_LastMotionMatchResult = PoseSearchResult{};
         m_MotionMatchJumpCount = 0;
         m_MotionMatchSearchCount = 0;

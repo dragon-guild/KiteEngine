@@ -180,7 +180,9 @@ void GASPControlScript::UpdatePoseFeatureHistory(float dt) {
 void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHorizVel,
                                                        const glm::vec3& desiredHorizVel,
                                                        const glm::vec3& curFaceDir,
-                                                       const glm::vec3& desiredFaceDir) {
+                                                       const glm::vec3& desiredFaceDir,
+                                                       float groundAccel,
+                                                       float groundDecel) {
     Kite::PoseSearchQuery query{};
     const glm::vec2 baseFwdXZ = NormalizeXZ(glm::vec2(curFaceDir.x, curFaceDir.z), glm::vec2(0.0f, -1.0f));
     const glm::vec2 desiredFwdXZ = NormalizeXZ(glm::vec2(desiredFaceDir.x, desiredFaceDir.z), baseFwdXZ);
@@ -189,7 +191,8 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
     constexpr std::array<float, 3> kHorizons = { 0.3f, 0.6f, 1.0f };
     constexpr float kSubDt = 0.05f;
     const bool accelerating = glm::length(desiredHorizVel) > 0.1f;
-    const float velRate = accelerating ? 10.0f : 12.0f;
+    const float accelRate = std::max(0.5f, groundAccel);
+    const float decelRate = std::max(0.5f, groundDecel);
 
     glm::vec2 simPosXZ(0.0f);
     glm::vec2 simVelXZ(curHorizVel.x, curHorizVel.z);
@@ -200,9 +203,15 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
     for (size_t h = 0; h < kHorizons.size(); ++h) {
         while (simT + 1e-4f < kHorizons[h]) {
             const float step = std::min(kSubDt, kHorizons[h] - simT);
-            const float vAlpha = 1.0f - std::exp(-velRate * step);
+            const glm::vec2 velDiff = targetVelXZ - simVelXZ;
+            const float diffLen = glm::length(velDiff);
+            const float maxDelta = (accelerating ? accelRate : decelRate) * step;
+            if (diffLen <= maxDelta || diffLen < 1e-5f) {
+                simVelXZ = targetVelXZ;
+            } else {
+                simVelXZ += (velDiff / diffLen) * maxDelta;
+            }
             const float fAlpha = 1.0f - std::exp(-TurnSpeed * step);
-            simVelXZ = glm::mix(simVelXZ, targetVelXZ, vAlpha);
             simPosXZ += simVelXZ * step;
             simFwdXZ = NormalizeXZ(glm::mix(simFwdXZ, desiredFwdXZ, fAlpha), simFwdXZ);
             simT += step;
@@ -226,7 +235,7 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
 }
 
 void GASPControlScript::OnLateUpdate(Kite::Timestep ts) {
-    UpdatePoseFeatureHistory(std::clamp(ts.GetSeconds(), 0.0f, 0.1f));
+    (void)ts;
 }
 
 void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
@@ -236,6 +245,8 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         !HasComponent<Kite::PawnControlInputComponent>()) {
         return;
     }
+
+    UpdatePoseFeatureHistory(dt);
 
     auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
     auto& tc = GetComponent<Kite::TransformComponent>();
@@ -355,7 +366,8 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         ? glm::normalize(glm::vec3(actualFwdRaw.x, 0.0f, actualFwdRaw.z))
         : m_DesiredFaceDir;
 
-    BuildAndSubmitMotionMatchQuery(curHorizVel, desiredHorizVel, curFaceDir, m_DesiredFaceDir);
+    BuildAndSubmitMotionMatchQuery(curHorizVel, desiredHorizVel, curFaceDir, m_DesiredFaceDir,
+                                    ccc.Settings.GroundAcceleration, ccc.Settings.GroundDeceleration);
 
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();

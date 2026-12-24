@@ -26,7 +26,34 @@ namespace Kite {
 namespace {
 
     constexpr uint32_t kKDLeafSize = 16u;
-    constexpr float kContinuingTimeTolerance = 0.06f;
+    constexpr float kContinuingTimeTolerance = 0.08f;
+    constexpr uint32_t kPoseEntryFlagLooping = 1u;
+
+    bool IsContinuingPose(const PoseSearchEntry& entry, uint32_t currentClipIndex, float currentTime) noexcept {
+        if (entry.ClipIndex != currentClipIndex) {
+            return false;
+        }
+        if (entry.ClipDuration > 1e-4f && (entry.Flags & kPoseEntryFlagLooping) != 0u) {
+            float curT = std::fmod(currentTime, entry.ClipDuration);
+            if (curT < 0.0f) curT += entry.ClipDuration;
+            float dt = std::abs(entry.SampleTime - curT);
+            dt = std::min(dt, entry.ClipDuration - dt);
+            return dt <= kContinuingTimeTolerance;
+        }
+        return std::abs(entry.SampleTime - currentTime) <= kContinuingTimeTolerance;
+    }
+
+    float SignedYawDeltaXZ(const glm::vec2& fromFwd, const glm::vec2& toFwd) noexcept {
+        return std::atan2(toFwd.x * fromFwd.y - toFwd.y * fromFwd.x, glm::dot(fromFwd, toFwd));
+    }
+
+    glm::vec2 RotateFwdXZByYaw(const glm::vec2& fwd, float yawRad) noexcept {
+        const float c = std::cos(yawRad);
+        const float s = std::sin(yawRad);
+        const glm::vec2 r(c * fwd.x + s * fwd.y, -s * fwd.x + c * fwd.y);
+        const float lenSq = glm::dot(r, r);
+        return (lenSq > 1e-8f) ? (r / std::sqrt(lenSq)) : glm::vec2(0.0f, 1.0f);
+    }
 
     bool IsFiniteF(float v) noexcept { return std::isfinite(v); }
 
@@ -393,47 +420,99 @@ namespace {
                 ? std::max(1u, static_cast<uint32_t>(std::floor(duration / step + 0.5f)))
                 : 1u;
 
-            // Evaluate root/locomotion span across full clip for loop-aware trajectory extrapolation.
+            // Evaluate root/locomotion span across full clip for loop detection & trajectory extrapolation.
             auto sampleGlobalsAt = [&](float t, AnimationPose& tmpPose, std::vector<glm::mat4>& outGlob, bool loopClip) {
                 clip->SamplePosePrebound(t, rig, boneToChannel, bindPose, tmpPose, loopClip, nullptr);
                 tmpPose.ComputeGlobalMatricesWithOrder(rig, evalOrder, outGlob);
             };
-            sampleGlobalsAt(0.0f, poseZero, globZero, true);
+            const glm::mat4& locoBindMat = bindGlobals[static_cast<size_t>(locoIdx)];
+            sampleGlobalsAt(0.0f, poseZero, globZero, false);
             sampleGlobalsAt(duration, poseEnd, globEnd, false);
-            const glm::vec3 clipRootDelta = glm::vec3(globEnd[static_cast<size_t>(locoIdx)][3]) -
-                                            glm::vec3(globZero[static_cast<size_t>(locoIdx)][3]);
+            const glm::vec3 startPos = glm::vec3(globZero[static_cast<size_t>(locoIdx)][3]);
+            const glm::vec3 endPos = glm::vec3(globEnd[static_cast<size_t>(locoIdx)][3]);
+            const glm::vec2 startFwd = ForwardXZRelativeToBind(globZero[static_cast<size_t>(locoIdx)], locoBindMat);
+            const glm::vec2 endFwd = ForwardXZRelativeToBind(globEnd[static_cast<size_t>(locoIdx)], locoBindMat);
+            const glm::vec3 clipRootDelta = endPos - startPos;
+
+            bool isLoopingClip = true;
+            glm::vec3 endWorldVel(0.0f);
+            float wEnd = 0.0f;
+            if (duration > 1e-4f) {
+                const float dtBound = std::min(0.10f, duration * 0.25f);
+                sampleGlobalsAt(std::min(duration, dtBound), posePrev, globPrev, false);
+                sampleGlobalsAt(std::max(0.0f, duration - dtBound), poseNext, globNext, false);
+
+                const glm::vec3 posStartNext = glm::vec3(globPrev[static_cast<size_t>(locoIdx)][3]);
+                const glm::vec3 posEndPrev = glm::vec3(globNext[static_cast<size_t>(locoIdx)][3]);
+                const glm::vec2 fwdStartNext = ForwardXZRelativeToBind(globPrev[static_cast<size_t>(locoIdx)], locoBindMat);
+                const glm::vec2 fwdEndPrev = ForwardXZRelativeToBind(globNext[static_cast<size_t>(locoIdx)], locoBindMat);
+
+                const float invDtBound = 1.0f / std::max(1e-4f, dtBound);
+                const glm::vec3 startWorldVel = (posStartNext - startPos) * invDtBound;
+                endWorldVel = (endPos - posEndPrev) * invDtBound;
+                endWorldVel.y = 0.0f;
+
+                const glm::vec2 vStartLocal = RotateXZIntoFrame(glm::vec2(startWorldVel.x, startWorldVel.z), startFwd);
+                const glm::vec2 vEndLocal = RotateXZIntoFrame(glm::vec2(endWorldVel.x, endWorldVel.z), endFwd);
+                const float wStart = SignedYawDeltaXZ(startFwd, fwdStartNext) * invDtBound;
+                wEnd = SignedYawDeltaXZ(fwdEndPrev, endFwd) * invDtBound;
+
+                isLoopingClip = (glm::length(vStartLocal - vEndLocal) < 0.6f && std::abs(wStart - wEnd) < 0.5f);
+                if (glm::length(glm::vec2(endWorldVel.x, endWorldVel.z)) < 0.15f) {
+                    endWorldVel = glm::vec3(0.0f);
+                }
+                if (std::abs(wEnd) < 0.15f) {
+                    wEnd = 0.0f;
+                }
+            }
 
             auto evalWorldTrajectoryAt = [&](float targetT, glm::vec3& outPos, glm::vec2& outFwdXZ) {
-                const glm::mat4& locoBindMat = bindGlobals[static_cast<size_t>(locoIdx)];
                 if (duration <= 1e-4f) {
-                    outPos = glm::vec3(globZero[static_cast<size_t>(locoIdx)][3]);
-                    outFwdXZ = ForwardXZRelativeToBind(globZero[static_cast<size_t>(locoIdx)], locoBindMat);
+                    outPos = startPos;
+                    outFwdXZ = startFwd;
                     return;
                 }
-                const float wraps = std::floor(targetT / duration);
-                const float modT = targetT - wraps * duration;
-                sampleGlobalsAt(modT, poseFut, globFut, true);
-                outPos = glm::vec3(globFut[static_cast<size_t>(locoIdx)][3]) + clipRootDelta * wraps;
-                outFwdXZ = ForwardXZRelativeToBind(globFut[static_cast<size_t>(locoIdx)], locoBindMat);
+                if (isLoopingClip) {
+                    const float wraps = std::floor(targetT / duration);
+                    const float modT = targetT - wraps * duration;
+                    sampleGlobalsAt(modT, poseFut, globFut, true);
+                    outPos = glm::vec3(globFut[static_cast<size_t>(locoIdx)][3]) + clipRootDelta * wraps;
+                    outFwdXZ = ForwardXZRelativeToBind(globFut[static_cast<size_t>(locoIdx)], locoBindMat);
+                } else if (targetT <= duration) {
+                    sampleGlobalsAt(std::max(0.0f, targetT), poseFut, globFut, false);
+                    outPos = glm::vec3(globFut[static_cast<size_t>(locoIdx)][3]);
+                    outFwdXZ = ForwardXZRelativeToBind(globFut[static_cast<size_t>(locoIdx)], locoBindMat);
+                } else {
+                    const float extraT = targetT - duration;
+                    outPos = endPos + endWorldVel * extraT;
+                    outFwdXZ = RotateFwdXZByYaw(endFwd, wEnd * extraT);
+                }
             };
+
+            const uint32_t entryFlags = isLoopingClip ? kPoseEntryFlagLooping : 0u;
+            const float maxSampleTime = (!isLoopingClip && duration > 0.35f) ? (duration - 0.15f) : duration;
 
             for (uint32_t s = 0; s < sampleCount; ++s) {
                 const float t = (sampleCount > 1u)
                     ? std::min(duration, static_cast<float>(s) * step)
                     : 0.0f;
+                if (!isLoopingClip && t > maxSampleTime) {
+                    continue;
+                }
 
-                sampleGlobalsAt(t, poseA, globA, true);
-                const float tPrev = (duration > 1e-4f) ? (t - dtVel) : 0.0f;
-                const float tNext = (duration > 1e-4f) ? (t + dtVel) : 0.0f;
-                sampleGlobalsAt(tPrev, posePrev, globPrev, true);
-                sampleGlobalsAt(tNext, poseNext, globNext, true);
+                sampleGlobalsAt(t, poseA, globA, false);
+                const float tPrev = (duration > 1e-4f) ? std::max(0.0f, t - dtVel) : 0.0f;
+                const float tNext = (duration > 1e-4f) ? std::min(duration, t + dtVel) : 0.0f;
+                sampleGlobalsAt(tPrev, posePrev, globPrev, false);
+                sampleGlobalsAt(tNext, poseNext, globNext, false);
 
                 const glm::mat4& locoMat = globA[static_cast<size_t>(locoIdx)];
                 const glm::vec3 basePos = glm::vec3(locoMat[3]);
-                const glm::vec2 baseFwd = ForwardXZRelativeToBind(locoMat, bindGlobals[static_cast<size_t>(locoIdx)]);
+                const glm::vec2 baseFwd = ForwardXZRelativeToBind(locoMat, locoBindMat);
 
                 RawSample sample;
                 sample.Entry.ClipIndex = static_cast<uint32_t>(cIdx);
+                sample.Entry.Flags = entryFlags;
                 sample.Entry.SampleTime = t;
                 sample.Entry.ClipDuration = duration;
 
@@ -458,12 +537,11 @@ namespace {
                 };
                 const glm::vec3 lfCur = getJointWorldPos(globA, leftFootIdx);
                 const glm::vec3 rfCur = getJointWorldPos(globA, rightFootIdx);
-                const glm::vec3 pelCur = getJointWorldPos(globA, pelvisIdx);
 
                 const glm::vec3 lfLocal = RotateVec3ByFrameYaw(lfCur - basePos, baseFwd);
                 const glm::vec3 rfLocal = RotateVec3ByFrameYaw(rfCur - basePos, baseFwd);
 
-                const float denom = std::max(1e-4f, (duration > 1e-4f) ? (2.0f * dtVel) : 1.0f);
+                const float denom = std::max(1e-4f, (duration > 1e-4f) ? (tNext - tPrev) : 1.0f);
                 const glm::vec3 lfVel = RotateVec3ByFrameYaw((getJointWorldPos(globNext, leftFootIdx) - getJointWorldPos(globPrev, leftFootIdx)) / denom, baseFwd);
                 const glm::vec3 rfVel = RotateVec3ByFrameYaw((getJointWorldPos(globNext, rightFootIdx) - getJointWorldPos(globPrev, rightFootIdx)) / denom, baseFwd);
                 const glm::vec3 pelVel = RotateVec3ByFrameYaw((getJointWorldPos(globNext, pelvisIdx) - getJointWorldPos(globPrev, pelvisIdx)) / denom, baseFwd);
@@ -492,11 +570,22 @@ namespace {
                 const double diff = static_cast<double>(rawSamples[i].Features[d]) - mean;
                 var += diff * diff;
             }
-            const float stdDev = std::max(1e-3f, static_cast<float>(std::sqrt(var / static_cast<double>(n))));
+            float minStd = 0.08f;
             float w = 1.0f;
-            if (d < 12u) w = def.TrajectoryWeight;
-            else if (d < 18u) w = def.PoseWeight;
-            else w = def.VelocityWeight;
+            if (d < 6u) {
+                minStd = 0.25f;
+                w = def.TrajectoryWeight;
+            } else if (d < 12u) {
+                minStd = 0.35f;
+                w = def.TrajectoryWeight;
+            } else if (d < 18u) {
+                minStd = 0.08f;
+                w = def.PoseWeight;
+            } else {
+                minStd = 0.50f;
+                w = def.VelocityWeight;
+            }
+            const float stdDev = std::max(minStd, static_cast<float>(std::sqrt(var / static_cast<double>(n))));
 
             db->m_FeatureMeans[d] = static_cast<float>(mean);
             db->m_FeatureInvStdWeight[d] = w / stdDev;
@@ -657,8 +746,7 @@ namespace {
                         distSq += diff * diff;
                     }
                     const PoseSearchEntry& entry = m_Entries[idx];
-                    if (entry.ClipIndex == currentClipIndex &&
-                        std::abs(entry.SampleTime - currentTime) <= kContinuingTimeTolerance) {
+                    if (IsContinuingPose(entry, currentClipIndex, currentTime)) {
                         distSq += m_ContinuingPoseBias;
                     }
                     ++best.CandidatesEvaluated;
@@ -712,8 +800,7 @@ namespace {
                 distSq += diff * diff;
             }
             const PoseSearchEntry& entry = m_Entries[idx];
-            if (entry.ClipIndex == currentClipIndex &&
-                std::abs(entry.SampleTime - currentTime) <= kContinuingTimeTolerance) {
+            if (IsContinuingPose(entry, currentClipIndex, currentTime)) {
                 distSq += m_ContinuingPoseBias;
             }
             ++best.CandidatesEvaluated;

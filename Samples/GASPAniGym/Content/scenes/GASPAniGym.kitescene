@@ -182,10 +182,10 @@ Entities:
       IsGrounded: true
       VerticalVelocity: 0.000000
     CharacterControllerComponent:
-      WalkSpeed: 5.000000
-      RunSpeed: 6.800000
+      WalkSpeed: 4.600000
+      RunSpeed: 6.500000
       JumpSpeed: 6.200000
-      TurnSmoothing: 12.000000
+      TurnSmoothing: 7.500000
       OrientRotationToMovement: false
       Radius: 0.350000
       HalfHeight: 0.550000
@@ -193,8 +193,8 @@ Entities:
       MaxSlopeAngle: 0.872665
       StepOffset: 0.350000
       ConsumeRootMotion: false
-      GroundAcceleration: 16.000000
-      GroundDeceleration: 18.000000
+      GroundAcceleration: 8.500000
+      GroundDeceleration: 10.000000
     FootIKComponent:
       Enabled: true
       ConfigEnabled: true

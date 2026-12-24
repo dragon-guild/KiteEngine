@@ -153,7 +153,7 @@ namespace Kite {
         std::shared_ptr<const PoseSearchDatabase> PoseDatabase;
         std::vector<int32_t> PoseDbClipToProgramClip;
         int32_t FallbackClipIndex = -1;
-        float MotionMatchSearchInterval = 0.05f;
+        float MotionMatchSearchInterval = 0.08f;
         float MotionMatchInertializeSeconds = 0.2f;
     };
 
@@ -761,6 +761,7 @@ namespace Kite {
                                                         const AnimationPose& prevSrcPose, const float* prevSrcCurves,
                                                         float srcDt, int32_t targetClipIndex, float targetTimeSeconds,
                                                         bool loop, float blendDuration, PoseEvalScratch& scratch);
+        void StripClipRootMotionFromPose(int32_t clipIndex, AnimationPose& pose) const;
         void StepMotionMatchingAndRetarget(float fixedDt, PoseEvalScratch& scratch);
         void ExecuteRuntimeRetargetOp(const CompiledPoseOp& op, PoseEvalScratch& scratch);
         void PruneInactiveBranchProducers(PoseEvalScratch& scratch, uint8_t currentLOD) const;
@@ -855,6 +856,8 @@ namespace Kite {
         int32_t m_MotionMatchActiveDbClip = -1;
         double m_MotionMatchActiveTime = 0.0;
         float m_MotionMatchSearchAccum = 0.0f;
+        float m_MotionMatchCooldown = 0.0f;
+        bool m_MotionMatchActiveClipLoop = true;
         PoseSearchResult m_LastMotionMatchResult{};
         uint32_t m_MotionMatchJumpCount = 0;
         uint32_t m_MotionMatchSearchCount = 0;
