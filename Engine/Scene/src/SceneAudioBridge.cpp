@@ -44,6 +44,8 @@ namespace Kite {
             float ListenerWindSpeed = 0.0f;
             float ListenerUnderwaterDepth = 0.0f;
             float ListenerWaterFlowSpeed = 0.0f;
+            BlendedReverbState ListenerReverb{};
+            std::shared_ptr<SurfaceAudioTable> SurfaceTable;
         };
 
         SceneAudioBridgeState& GetOrCreateState(SceneData& scene) {
@@ -95,12 +97,19 @@ namespace Kite {
         state.ListenerWindSpeed = 0.0f;
         state.ListenerUnderwaterDepth = 0.0f;
         state.ListenerWaterFlowSpeed = 0.0f;
+        state.ListenerReverb = {};
 
         auto& registry = scene.GetRegistry();
         for (auto entityID : registry.view<AudioSourceComponent>()) {
             auto& asc = registry.get<AudioSourceComponent>(entityID);
             asc.IsOccluded = false;
+            asc.OcclusionAmount = 0.0f;
             asc.CurrentOcclusionFactor = 1.0f;
+            asc.CurrentOcclusionLpfHz = 20000.0f;
+            asc.CurrentDopplerPitch = 1.0f;
+            asc.IsVirtualized = false;
+            asc.IsDormantAudio = false;
+            asc.VirtualPlayheadSeconds = 0.0f;
             asc.CurrentWindVolumeFactor = 1.0f;
             asc.CurrentWindPitchFactor = 1.0f;
             if (!IsEntityActive(registry, entityID, true)) continue;
@@ -251,59 +260,31 @@ namespace Kite {
             }
         }
 
-        // 4. Budgeted Audio Occlusion (CastRayAny capped at MaxOcclusionQueriesPerTick)
-        if (physicsScene && hasListenerPos && !occlusionCandidates.empty() && state.Settings.MaxOcclusionQueriesPerTick > 0) {
-            const size_t total = occlusionCandidates.size();
-            const size_t queryCount = std::min(total, static_cast<size_t>(state.Settings.MaxOcclusionQueriesPerTick));
+        // 4. Budgeted Audio Occlusion & Obstruction (direct + optional lateral offset rays, LPF + gain smooth)
+        UpdateBudgetedOcclusionAndObstruction(
+            scene,
+            physicsScene,
+            activeListenerPos,
+            hasListenerPos,
+            activeListenerHandle,
+            occlusionCandidates,
+            candidatePositions,
+            state.Settings,
+            dt,
+            state.RoundRobinCursor,
+            state.LastTickQueryCount);
 
-            std::vector<PhysicsBodyHandle> ignoredBodies;
-            if (activeListenerHandle != entt::null) {
-                ScenePhysicsQueries::CollectHierarchyBodies(scene, activeListenerHandle, ignoredBodies, true, true);
-            }
-            const size_t baseIgnoredCount = ignoredBodies.size();
+        // 4b. ReverbZone blending at active listener (M61-C0.1)
+        state.ListenerReverb = EvaluateAndApplyReverbZones(scene, activeListenerPos, hasListenerPos);
 
-            for (size_t k = 0; k < queryCount; ++k) {
-                const size_t idx = (state.RoundRobinCursor + k) % total;
-                const entt::entity srcEntity = occlusionCandidates[idx];
-                auto& asc = registry.get<AudioSourceComponent>(srcEntity);
-                const glm::vec3 srcPos = candidatePositions[idx];
-                const glm::vec3 delta = srcPos - activeListenerPos;
-                const float dist = glm::length(delta);
-
-                if (dist <= 0.05f || dist > asc.MaxDistance) {
-                    asc.IsOccluded = false;
-                    continue;
-                }
-
-                ignoredBodies.resize(baseIgnoredCount);
-                ScenePhysicsQueries::CollectHierarchyBodies(scene, srcEntity, ignoredBodies, true, true);
-
-                SceneQueryFilter occFilter;
-                occFilter.LayerMask = asc.OcclusionLayerMask;
-                occFilter.TriggerMode = SceneQueryTriggerMode::Ignore;
-                occFilter.IgnoreBodies = ignoredBodies;
-
-                const glm::vec3 dir = delta * (1.0f / dist);
-                asc.IsOccluded = ScenePhysicsQueries::RaycastAny(
-                    scene, physicsScene, activeListenerPos, dir, std::max(0.01f, dist - 0.03f), occFilter);
-                ++state.LastTickQueryCount;
-            }
-            state.RoundRobinCursor = (state.RoundRobinCursor + queryCount) % total;
-        }
-
-        for (entt::entity srcEntity : occlusionCandidates) {
-            auto& asc = registry.get<AudioSourceComponent>(srcEntity);
-            const float targetGain = asc.IsOccluded ? std::clamp(asc.OcclusionGain, 0.0f, 1.0f) : 1.0f;
-            if (dt > 0.0f && asc.OcclusionSmoothing > 0.0f) {
-                const float alpha = 1.0f - std::exp(-asc.OcclusionSmoothing * dt);
-                asc.CurrentOcclusionFactor = asc.CurrentOcclusionFactor + (targetGain - asc.CurrentOcclusionFactor) * alpha;
-            } else {
-                asc.CurrentOcclusionFactor = targetGain;
-            }
-            if (asc.Source) {
-                asc.Source->SetVolume(asc.Volume * asc.CurrentOcclusionFactor * asc.CurrentWindVolumeFactor);
-            }
-        }
+        // 4c. Velocity-based Doppler & M22 Voice Virtualization (M61-C1.1)
+        UpdateVirtualizationAndDoppler(
+            scene,
+            activeListenerPos,
+            AudioListener::GetVelocity(),
+            hasListenerPos,
+            physicsScene,
+            dt);
 
         // 5. Scene wind modulation on opted-in AudioSourceComponents (spatial + non-spatial)
         for (auto entityID : registry.view<AudioSourceComponent>()) {
@@ -361,7 +342,42 @@ namespace Kite {
             state->ListenerWindSpeed = 0.0f;
             state->ListenerUnderwaterDepth = 0.0f;
             state->ListenerWaterFlowSpeed = 0.0f;
+            state->ListenerReverb = {};
         }
+    }
+
+    BlendedReverbState SceneAudioBridge::GetListenerReverbState(const SceneData& scene) {
+        if (const auto* s = FindState(scene)) {
+            return s->ListenerReverb;
+        }
+        return {};
+    }
+
+    void SceneAudioBridge::OnEntityDormancyChanged(SceneData& scene, entt::entity entityID, bool dormant) {
+        auto& registry = scene.GetRegistry();
+        if (!registry.valid(entityID) || !registry.all_of<AudioSourceComponent>(entityID)) return;
+        auto& asc = registry.get<AudioSourceComponent>(entityID);
+        asc.IsDormantAudio = dormant;
+        if (dormant && asc.VirtualizeWhenOutOfRange && !asc.IsVirtualized) {
+            if (asc.Source) {
+                const float cursor = asc.Source->GetCursorSeconds();
+                if (cursor > 0.0f) asc.VirtualPlayheadSeconds = cursor;
+                asc.Source->Stop();
+                asc.Source.reset();
+            }
+            asc.IsVirtualized = true;
+        }
+    }
+
+    void SceneAudioBridge::SetSurfaceAudioTable(SceneData& scene, std::shared_ptr<SurfaceAudioTable> table) {
+        GetOrCreateState(scene).SurfaceTable = std::move(table);
+    }
+
+    std::shared_ptr<SurfaceAudioTable> SceneAudioBridge::GetSurfaceAudioTable(const SceneData& scene) {
+        if (const auto* s = FindState(scene)) {
+            return s->SurfaceTable;
+        }
+        return nullptr;
     }
 
     float SceneAudioBridge::GetListenerWindSpeed(const SceneData& scene) {

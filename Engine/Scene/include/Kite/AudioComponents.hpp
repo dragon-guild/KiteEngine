@@ -53,14 +53,26 @@ namespace Kite {
         // Budgeted Physics Audio Occlusion (CastRayAny from listener to source)
         bool OcclusionEnabled = false;
         float OcclusionGain = 0.35f;
+        float OcclusionLpfHz = 1200.0f;
         float OcclusionSmoothing = 10.0f;
         uint32_t OcclusionLayerMask = 0xFFFFFFFFu;
+        bool UseObstructionRays = false;
+        bool VirtualizeWhenOutOfRange = true;
+        std::string Bus = "SFX";
+        bool IsSoundCue = false;
         float WindVolumeScale = 0.0f;
         float WindPitchScale = 0.0f;
 
-        // Runtime playback & occlusion state (excluded from serialization)
+        // Runtime playback, occlusion, Doppler & M22 virtualization state (excluded from serialization)
         bool IsOccluded = false;
+        float OcclusionAmount = 0.0f;
         float CurrentOcclusionFactor = 1.0f;
+        float CurrentOcclusionLpfHz = 20000.0f;
+        float CurrentDopplerPitch = 1.0f;
+        bool IsVirtualized = false;
+        bool IsDormantAudio = false;
+        float VirtualPlayheadSeconds = 0.0f;
+        float VirtualDurationFallbackSeconds = 0.0f;
         float CurrentWindVolumeFactor = 1.0f;
         float CurrentWindPitchFactor = 1.0f;
         std::shared_ptr<AudioSource> Source;
@@ -119,8 +131,10 @@ namespace Kite {
 
         void SyncProperties() {
             if (!Source) return;
+            Source->SetBus(Bus);
             Source->SetVolume(Volume * CurrentOcclusionFactor * CurrentWindVolumeFactor);
-            Source->SetPitch(Pitch * CurrentWindPitchFactor);
+            Source->SetPitch(Pitch * CurrentWindPitchFactor * CurrentDopplerPitch);
+            Source->SetLowPassCutoffHz(CurrentOcclusionLpfHz);
             Source->SetLooping(Loop);
             Source->SetSpatial(Spatialized);
             Source->SetAttenuationModel(Attenuation);
@@ -130,6 +144,24 @@ namespace Kite {
             Source->SetDopplerFactor(DopplerFactor);
             Source->SetCone(glm::radians(InnerAngle), glm::radians(OuterAngle), OuterGain);
         }
+    };
+
+    enum class ReverbZoneShape : int32_t {
+        Box = 0,
+        Sphere = 1
+    };
+
+    struct ReverbZoneComponent {
+        bool Enabled = true;
+        ReverbZoneShape Shape = ReverbZoneShape::Box;
+        glm::vec3 HalfExtents{ 10.0f, 5.0f, 10.0f };
+        float Radius = 10.0f;
+        float FadeDistance = 3.0f;
+        int32_t Priority = 0;
+        float WetMix = 0.35f;
+        float DecaySeconds = 1.5f;
+        float HfDamping = 0.5f;
+        std::string TargetBus = "SFX";
     };
 
     struct PhysicsImpactAudioRule {

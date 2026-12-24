@@ -1,6 +1,6 @@
 # Milestone 61 — Audio System 2.0 Plan
 
-- **Status:** In Progress (`8/16` checkpoints — Waves 1–2 complete; `Phase 90.0`–`90.3`, `4` Release Waves / `8` Batches `M61-A0`..`M61-D1` / `16` Atomic Checkpoints `M61-A0.1`..`M61-D1.2`).
+- **Status:** In Progress (`12/16` checkpoints — Waves 1–3 complete; `Phase 90.0`–`90.3`, `4` Release Waves / `8` Batches `M61-A0`..`M61-D1` / `16` Atomic Checkpoints `M61-A0.1`..`M61-D1.2`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, delivering `SoundCue` assets & `VoicePool` concurrency (Wave 1), hierarchical `AudioBusGraph` DSP & `AudioMixerSnapshot` ducking (Wave 2), `ReverbZone` spatial acoustics & budgeted Jolt raycast occlusion (Wave 3), and `SurfaceAudioTable`, `AnimationEvent`/Physics SFX bridging, Editor `AudioMixerPanel`, `AudioCooker`, `AssetLinter` `S001`–`S003`, and verification (Wave 4).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`).
@@ -23,10 +23,10 @@
 
 ## Wave 3 — Spatial Acoustics, Occlusion & Voice Virtualization (`M61-C0.1`..`M61-C1.2`)
 
-- [ ] **M61-C0.1 (`C61-09`)** — Add M25-reflected `ReverbZoneComponent` (box/sphere volumes, priority, fade distance, wet mix, decay, HF damping) with smooth listener-position zone blending.
-- [ ] **M61-C0.2 (`C61-10`)** — Implement budgeted, amortized Jolt Physics raycast Occlusion & Obstruction between `AudioListener` and active 3D voices, smoothly interpolating LPF cutoff and attenuation gain.
-- [ ] **M61-C1.1 (`C61-11`)** — Implement velocity-based Doppler pitch shifting and **M22 voice virtualization** (out-of-range voices maintain virtual playheads and seamlessly restore when re-entering audible radius).
-- [ ] **M61-C1.2 (`C61-12`)** — Add `KiteM61AcousticsAndOcclusionTests` (`-L cpu`) verifying reverb zone blending, raycast occlusion damping, Doppler calculation, and virtualized voice resume timing.
+- [x] **M61-C0.1 (`C61-09`)** — Add M25-reflected `ReverbZoneComponent` (box/sphere volumes, priority, fade distance, wet mix, decay, HF damping) with smooth listener-position zone blending.
+- [x] **M61-C0.2 (`C61-10`)** — Implement budgeted, amortized Jolt Physics raycast Occlusion & Obstruction between `AudioListener` and active 3D voices, smoothly interpolating LPF cutoff and attenuation gain.
+- [x] **M61-C1.1 (`C61-11`)** — Implement velocity-based Doppler pitch shifting and **M22 voice virtualization** (out-of-range voices maintain virtual playheads and seamlessly restore when re-entering audible radius).
+- [x] **M61-C1.2 (`C61-12`)** — Add `KiteM61AcousticsAndOcclusionTests` (`-L cpu`) verifying reverb zone blending, raycast occlusion damping, Doppler calculation, and virtualized voice resume timing.
 
 ## Wave 4 — Surface SFX Bridge, Editor Mixer, Cooker & Closure (`M61-D0.1`..`M61-D1.2`)
 

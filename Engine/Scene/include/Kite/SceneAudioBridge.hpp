@@ -13,20 +13,25 @@
 // limitations under the License.
 
 #pragma once
+#include <Kite/AudioAcoustics.hpp>
 #include <Kite/Export.hpp>
 #include <Kite/Types.hpp>
 #include <Kite/Timestep.hpp>
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 
+#include <memory>
+
 namespace Kite {
 
     class SceneData;
     class PhysicsScene;
     struct PhysicsImpactAudioComponent;
+    class SurfaceAudioTable;
 
     struct SceneAudioOcclusionSettings {
         u32 MaxOcclusionQueriesPerTick = 8;
+        float ObstructionRayOffset = 0.35f;
     };
 
     class SceneAudioBridge {
@@ -34,7 +39,7 @@ namespace Kite {
         // Initialize audio sources and trigger PlayOnAwake
         KITE_API static void OnRuntimeStart(SceneData& scene);
 
-        // Update listener velocity/transform, spatial sources, impact voice pools, and budgeted occlusion
+        // Update listener velocity/transform, spatial sources, reverb zones, Doppler, virtualization, and budgeted occlusion
         KITE_API static void OnUpdate(SceneData& scene, Timestep ts, PhysicsScene* physicsScene = nullptr);
 
         // Stop all active audio sources and clear runtime impact/occlusion state
@@ -46,6 +51,17 @@ namespace Kite {
         // Return cached water submersion depth (meters, 0 if above water) and flow speed (m/s) at the listener
         KITE_API static float GetListenerUnderwaterDepth(const SceneData& scene);
         KITE_API static float GetListenerWaterFlowSpeed(const SceneData& scene);
+
+        // Return blended reverb zone state at the active audio listener (M61-C0.1)
+        KITE_API static BlendedReverbState GetListenerReverbState(const SceneData& scene);
+
+        // M22 dormancy hook for voice virtualization (M61-C1.1)
+        KITE_API static void OnEntityDormancyChanged(SceneData& scene, entt::entity entityID, bool dormant);
+
+        // SurfaceAudioTable attachment & AnimationEvent SFX processing (M61-D0.1)
+        KITE_API static void SetSurfaceAudioTable(SceneData& scene, std::shared_ptr<SurfaceAudioTable> table);
+        KITE_API static std::shared_ptr<SurfaceAudioTable> GetSurfaceAudioTable(const SceneData& scene);
+        KITE_API static u32 ProcessAnimationAudioEvents(SceneData& scene, PhysicsScene* physicsScene = nullptr);
 
         // Clean up entity audio on destruction
         static void TeardownEntityAudio(SceneData& scene, entt::entity entityID);
@@ -63,9 +79,30 @@ namespace Kite {
                                      const glm::vec3& contactPoint,
                                      bool isTrigger);
 
-        static void SetOcclusionSettings(SceneData& scene, const SceneAudioOcclusionSettings& settings);
-        static SceneAudioOcclusionSettings GetOcclusionSettings(const SceneData& scene);
-        static u32 GetLastTickOcclusionQueryCount(const SceneData& scene);
+        KITE_API static void SetOcclusionSettings(SceneData& scene, const SceneAudioOcclusionSettings& settings);
+        KITE_API static SceneAudioOcclusionSettings GetOcclusionSettings(const SceneData& scene);
+        KITE_API static u32 GetLastTickOcclusionQueryCount(const SceneData& scene);
+
+    private:
+        friend struct SceneAudioAcousticsHelper;
+        static BlendedReverbState EvaluateAndApplyReverbZones(SceneData& scene, const glm::vec3& listenerPos, bool hasListener);
+        static void UpdateBudgetedOcclusionAndObstruction(SceneData& scene,
+                                                          PhysicsScene* physicsScene,
+                                                          const glm::vec3& listenerPos,
+                                                          bool hasListener,
+                                                          entt::entity listenerHandle,
+                                                          const std::vector<entt::entity>& candidates,
+                                                          const std::vector<glm::vec3>& candidatePositions,
+                                                          const SceneAudioOcclusionSettings& settings,
+                                                          float dt,
+                                                          size_t& ioCursor,
+                                                          u32& outQueryCount);
+        static void UpdateVirtualizationAndDoppler(SceneData& scene,
+                                                   const glm::vec3& listenerPos,
+                                                   const glm::vec3& listenerVel,
+                                                   bool hasListener,
+                                                   PhysicsScene* physicsScene,
+                                                   float dt);
     };
 
 }

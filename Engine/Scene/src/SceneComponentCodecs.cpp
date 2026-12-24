@@ -2421,9 +2421,15 @@ namespace Kite {
                 MakeProperty<AudioSourceComponent, &AudioSourceComponent::OcclusionEnabled>("OcclusionEnabled", PropertyType::Bool),
                 MakeProperty<AudioSourceComponent, &AudioSourceComponent::OcclusionGain>("OcclusionGain", PropertyType::Float)
                     .WithRange(0.0f, 1.0f, 0.01f),
+                MakeProperty<AudioSourceComponent, &AudioSourceComponent::OcclusionLpfHz>("OcclusionLpfHz", PropertyType::Float)
+                    .WithRange(80.0f, 20000.0f, 25.0f),
                 MakeProperty<AudioSourceComponent, &AudioSourceComponent::OcclusionSmoothing>("OcclusionSmoothing", PropertyType::Float)
                     .WithRange(0.1f, 60.0f, 0.25f),
                 MakeProperty<AudioSourceComponent, &AudioSourceComponent::OcclusionLayerMask>("OcclusionLayerMask", PropertyType::Bitmask),
+                MakeProperty<AudioSourceComponent, &AudioSourceComponent::UseObstructionRays>("UseObstructionRays", PropertyType::Bool),
+                MakeProperty<AudioSourceComponent, &AudioSourceComponent::VirtualizeWhenOutOfRange>("VirtualizeWhenOutOfRange", PropertyType::Bool),
+                MakeProperty<AudioSourceComponent, &AudioSourceComponent::Bus>("Bus", PropertyType::String),
+                MakeProperty<AudioSourceComponent, &AudioSourceComponent::IsSoundCue>("IsSoundCue", PropertyType::Bool),
                 MakeProperty<AudioSourceComponent, &AudioSourceComponent::WindVolumeScale>("WindVolumeScale", PropertyType::Float)
                     .WithDisplayName("Wind Volume Scale").WithRange(0.0f, 10.0f, 0.01f),
                 MakeProperty<AudioSourceComponent, &AudioSourceComponent::WindPitchScale>("WindPitchScale", PropertyType::Float)
@@ -2432,12 +2438,57 @@ namespace Kite {
             desc.PostCopyFn = [](const ComponentCopyContext&, void* dstComponent) {
                 auto& dst = *static_cast<AudioSourceComponent*>(dstComponent);
                 dst.IsOccluded = false;
+                dst.OcclusionAmount = 0.0f;
                 dst.CurrentOcclusionFactor = 1.0f;
+                dst.CurrentOcclusionLpfHz = 20000.0f;
+                dst.CurrentDopplerPitch = 1.0f;
+                dst.IsVirtualized = false;
+                dst.IsDormantAudio = false;
+                dst.VirtualPlayheadSeconds = 0.0f;
                 dst.CurrentWindVolumeFactor = 1.0f;
                 dst.CurrentWindPitchFactor = 1.0f;
                 dst.Source.reset();
             };
             RegisterReflectedCodec<AudioSourceComponent>(codecs, std::move(desc));
+        }
+
+        // 20b. ReverbZoneComponent (Tier 1 Pure Reflected — M61-C0.1)
+        {
+            TypeDescriptor desc;
+            desc.TypeName = "ReverbZoneComponent";
+            desc.DisplayName = "Reverb Zone";
+            desc.Category = "Audio";
+            desc.Tier = ReflectionTier::PureReflected;
+            desc.Properties = {
+                MakeProperty<ReverbZoneComponent, &ReverbZoneComponent::Enabled>("Enabled", PropertyType::Bool),
+                MakeProperty<ReverbZoneComponent, &ReverbZoneComponent::Shape>("Shape", PropertyType::Enum)
+                    .WithEnumNames({ "Box", "Sphere" })
+                    .WithEnumCodec(
+                        [](uint64_t v) -> std::string {
+                            return static_cast<ReverbZoneShape>(v) == ReverbZoneShape::Sphere ? "Sphere" : "Box";
+                        },
+                        [](std::string_view s, uint64_t& out) -> bool {
+                            out = (s == "Sphere" || s == "1")
+                                ? static_cast<uint64_t>(ReverbZoneShape::Sphere)
+                                : static_cast<uint64_t>(ReverbZoneShape::Box);
+                            return true;
+                        }),
+                MakeProperty<ReverbZoneComponent, &ReverbZoneComponent::HalfExtents>("HalfExtents", PropertyType::Vec3),
+                MakeProperty<ReverbZoneComponent, &ReverbZoneComponent::Radius>("Radius", PropertyType::Float)
+                    .WithRange(0.1f, 500.0f, 0.25f),
+                MakeProperty<ReverbZoneComponent, &ReverbZoneComponent::FadeDistance>("FadeDistance", PropertyType::Float)
+                    .WithRange(0.0f, 100.0f, 0.1f),
+                MakeProperty<ReverbZoneComponent, &ReverbZoneComponent::Priority>("Priority", PropertyType::Int32)
+                    .WithRange(-100.0f, 100.0f, 1.0f),
+                MakeProperty<ReverbZoneComponent, &ReverbZoneComponent::WetMix>("WetMix", PropertyType::Float)
+                    .WithRange(0.0f, 1.0f, 0.01f),
+                MakeProperty<ReverbZoneComponent, &ReverbZoneComponent::DecaySeconds>("DecaySeconds", PropertyType::Float)
+                    .WithRange(0.1f, 10.0f, 0.05f),
+                MakeProperty<ReverbZoneComponent, &ReverbZoneComponent::HfDamping>("HfDamping", PropertyType::Float)
+                    .WithRange(0.0f, 1.0f, 0.01f),
+                MakeProperty<ReverbZoneComponent, &ReverbZoneComponent::TargetBus>("TargetBus", PropertyType::String)
+            };
+            RegisterReflectedCodec<ReverbZoneComponent>(codecs, std::move(desc));
         }
 
         // 21. SkeletalMeshComponent (Tier 2 Hooked Reflected + MaterialOverrides map)

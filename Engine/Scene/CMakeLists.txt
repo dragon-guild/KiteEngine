@@ -33,6 +33,7 @@ add_library(KiteScene OBJECT
     src/WorldPartitionSystem_Host.cpp
     src/WorldPartitionSystem_Persistence.cpp
     src/SceneAudioBridge.cpp
+    src/SceneAudioAcoustics.cpp
     src/SceneScriptBridge.cpp
     src/SceneCharacterBridge.cpp
     src/SceneAnimationSystem.cpp
