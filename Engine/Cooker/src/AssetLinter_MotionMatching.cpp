@@ -1,0 +1,302 @@
+// Copyright 2026 Nguyen Phong (phong-nn) <nguyenphong0210pt@gmail.com>
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <Kite/AssetLinter.hpp>
+#include <Kite/AnimationAssetCodec.hpp>
+#include <Kite/AnimationResources.hpp>
+#include <Kite/AssetDSL.hpp>
+#include <Kite/ChooserTable.hpp>
+#include <Kite/MirrorDataTable.hpp>
+#include <Kite/Path.hpp>
+#include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/PoseSearchSchema.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <functional>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace Kite::Detail {
+namespace {
+
+    std::string LowerAsciiMM(std::string_view sv) {
+        std::string out(sv);
+        std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        return out;
+    }
+
+    std::string NormKeyMM(std::string_view raw) {
+        std::string s(raw);
+        std::replace(s.begin(), s.end(), '\\', '/');
+        while (s.starts_with("./")) s.erase(0, 2);
+        return LowerAsciiMM(s);
+    }
+
+    const CookSnapshotFile* ResolveSnapshotFileMM(const CookSnapshot& snapshot,
+                                                  const std::string& rawRef,
+                                                  const std::filesystem::path& ownerDirRel) {
+        if (rawRef.empty()) return nullptr;
+        const std::string directKey = NormKeyMM(rawRef);
+        if (auto it = snapshot.FileIndexByKey.find(directKey); it != snapshot.FileIndexByKey.end()) {
+            return &snapshot.Files[it->second];
+        }
+        const std::string relStr = (ownerDirRel / PathFromUtf8(rawRef)).lexically_normal().generic_string();
+        if (auto it = snapshot.FileIndexByKey.find(NormKeyMM(relStr)); it != snapshot.FileIndexByKey.end()) {
+            return &snapshot.Files[it->second];
+        }
+        return nullptr;
+    }
+
+    void EmitDiag(std::vector<CookGraphDiagnostic>& out,
+                  CookGraphDiagnosticSeverity sev,
+                  const char* code,
+                  const std::string& relPath,
+                  const std::string& field,
+                  const std::string& target,
+                  const std::string& msg) {
+        out.push_back(CookGraphDiagnostic{ sev, code, relPath, field, target, msg, { relPath } });
+    }
+
+} // namespace
+
+    void LintMotionMatchingAndChooserAssets(const CookSnapshot& snapshot,
+                                            std::vector<CookGraphDiagnostic>& outDiagnostics) {
+        std::unordered_map<std::string, std::shared_ptr<const Skeleton>> skelCache;
+        auto loadSkel = [&](const CookSnapshotFile* f) -> std::shared_ptr<const Skeleton> {
+            if (!f) return nullptr;
+            const std::string key = NormKeyMM(f->RelativePath);
+            if (auto it = skelCache.find(key); it != skelCache.end()) return it->second;
+            SkeletonDefinition def;
+            std::shared_ptr<const Skeleton> rig;
+            if (AnimationAssetCodec::LoadSkeleton(PathToUtf8(f->AbsolutePath), def)) {
+                rig = BuildAnimationSkeleton(def);
+            }
+            skelCache[key] = rig;
+            return rig;
+        };
+
+        std::unordered_map<std::string, std::vector<std::string>> chooserEdges;
+
+        for (const auto& file : snapshot.Files) {
+            const std::string extLower = LowerAsciiMM(PathToUtf8(PathFromUtf8(file.RelativePath).extension()));
+            if (extLower != ".kiteasset") continue;
+            const std::filesystem::path dirRel = PathFromUtf8(file.RelativePath).parent_path();
+            const AssetKind kind = AssetDSL::PeekAssetKindFromFile(file.AbsolutePath);
+
+            // A015: PoseSearchSchema
+            if (kind == AssetKind::PoseSearchSchema) {
+                PoseSearchSchemaDefinition def;
+                std::string err;
+                if (!AnimationAssetCodec::LoadPoseSearchSchema(PathToUtf8(file.AbsolutePath), def, &err)) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A015",
+                             file.RelativePath, "PoseSearchSchema", file.RelativePath,
+                             err.empty() ? "Invalid PoseSearchSchema asset" : err);
+                    continue;
+                }
+                std::vector<std::string> errs;
+                if (!def.Validate(&errs)) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A015",
+                             file.RelativePath, "PoseSearchSchema", file.RelativePath,
+                             errs.empty() ? "PoseSearchSchema validation failed" : errs.front());
+                }
+                if (def.ComputeTotalFeatureDim() > kMaxPoseSearchFeatureDim) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A015",
+                             file.RelativePath, "PoseSearchSchema.Channels", def.Name,
+                             "Total feature dimension exceeds kMaxPoseSearchFeatureDim (64)");
+                }
+                for (size_t i = 0; i < def.Channels.size(); ++i) {
+                    if (!std::isfinite(def.Channels[i].Weight) || def.Channels[i].Weight <= 0.0f) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A015",
+                                 file.RelativePath, "PoseSearchSchema.Channels[" + std::to_string(i) + "].weight",
+                                 def.Name, "Channel weight must be finite and > 0");
+                    }
+                }
+                if (!def.SkeletonRef.empty()) {
+                    const auto rig = loadSkel(ResolveSnapshotFileMM(snapshot, def.SkeletonRef, dirRel));
+                    if (!rig) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A015",
+                                 file.RelativePath, "PoseSearchSchema.skeletonRef", def.SkeletonRef,
+                                 "PoseSearchSchema references missing/invalid skeleton");
+                    } else {
+                        for (size_t i = 0; i < def.Channels.size(); ++i) {
+                            const auto& bn = def.Channels[i].BoneName;
+                            if (!bn.empty() && rig->FindBoneIndex(bn) < 0) {
+                                EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A015",
+                                         file.RelativePath, "PoseSearchSchema.Channels[" + std::to_string(i) + "].bone",
+                                         bn, "Schema bone '" + bn + "' not found on skeleton");
+                            }
+                        }
+                    }
+                }
+            }
+            // A016: PoseSearchDatabase (SchemaRef, MirrorDataTableRef, PoseSearchWindow ranges)
+            else if (kind == AssetKind::PoseSearchDatabase) {
+                PoseSearchDatabaseDefinition dbDef;
+                std::string err;
+                if (!AnimationAssetCodec::LoadPoseSearchDatabase(PathToUtf8(file.AbsolutePath), dbDef, &err)) {
+                    continue; // A003 reports malformed DB
+                }
+                const auto rig = !dbDef.SkeletonRef.empty()
+                    ? loadSkel(ResolveSnapshotFileMM(snapshot, dbDef.SkeletonRef, dirRel))
+                    : nullptr;
+                const std::string rigSig = rig ? SkeletonDefinition::ComputeSignature(rig->GetBones()) : std::string{};
+
+                if (!dbDef.SchemaRef.empty()) {
+                    const CookSnapshotFile* sf = ResolveSnapshotFileMM(snapshot, dbDef.SchemaRef, dirRel);
+                    PoseSearchSchemaDefinition sDef;
+                    if (!sf || !AnimationAssetCodec::LoadPoseSearchSchema(PathToUtf8(sf->AbsolutePath), sDef, &err)) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A016",
+                                 file.RelativePath, "PoseSearchDatabase.schemaRef", dbDef.SchemaRef,
+                                 "Missing or invalid PoseSearchSchema referenced by database");
+                    } else if (!rigSig.empty() && !sDef.CompatibilitySignature.empty() && sDef.CompatibilitySignature != rigSig) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A016",
+                                 file.RelativePath, "PoseSearchDatabase.schemaRef", dbDef.SchemaRef,
+                                 "Referenced PoseSearchSchema CompatibilitySignature mismatches skeleton");
+                    }
+                }
+                if (!dbDef.MirrorDataTableRef.empty()) {
+                    const CookSnapshotFile* mf = ResolveSnapshotFileMM(snapshot, dbDef.MirrorDataTableRef, dirRel);
+                    MirrorDataTableDefinition mDef;
+                    if (!mf || !AnimationAssetCodec::LoadMirrorDataTable(PathToUtf8(mf->AbsolutePath), mDef, &err)) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A016",
+                                 file.RelativePath, "PoseSearchDatabase.mirrorDataTableRef", dbDef.MirrorDataTableRef,
+                                 "Missing or invalid MirrorDataTable referenced by database");
+                    } else if (!rigSig.empty() && !mDef.CompatibilitySignature.empty() && mDef.CompatibilitySignature != rigSig) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A016",
+                                 file.RelativePath, "PoseSearchDatabase.mirrorDataTableRef", dbDef.MirrorDataTableRef,
+                                 "Referenced MirrorDataTable CompatibilitySignature mismatches skeleton");
+                    }
+                }
+                for (const auto& cRef : dbDef.ClipRefs) {
+                    const CookSnapshotFile* cf = ResolveSnapshotFileMM(snapshot, cRef, dirRel);
+                    if (!cf) continue;
+                    AnimationClipDefinition cDef;
+                    if (!AnimationAssetCodec::LoadAnimationClip(PathToUtf8(cf->AbsolutePath), cDef, nullptr)) continue;
+                    const float dur = std::max(0.0f, cDef.Duration);
+                    for (size_t wi = 0; wi < cDef.PoseSearchWindows.size(); ++wi) {
+                        const auto& w = cDef.PoseSearchWindows[wi];
+                        if (w.StartTime < 0.0f || w.EndTime <= w.StartTime || (dur > 0.0f && w.EndTime > dur + 1e-4f)) {
+                            EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Warning, "A016",
+                                     cf->RelativePath, "AnimationClip.PoseSearchWindows[" + std::to_string(wi) + "]",
+                                     w.Tag, "PoseSearchWindow range exceeds clip duration");
+                        }
+                    }
+                }
+            }
+            // A017: ChooserTable
+            else if (kind == AssetKind::ChooserTable) {
+                ChooserTableDefinition cDef;
+                std::string err;
+                if (!AnimationAssetCodec::LoadChooserTable(PathToUtf8(file.AbsolutePath), cDef, &err)) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A017",
+                             file.RelativePath, "ChooserTable", file.RelativePath,
+                             err.empty() ? "Invalid ChooserTable asset" : err);
+                    continue;
+                }
+                std::vector<std::string> errs;
+                if (!cDef.Validate(&errs)) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A017",
+                             file.RelativePath, "ChooserTable", file.RelativePath,
+                             errs.empty() ? "ChooserTable validation failed" : errs.front());
+                }
+                const std::string selfKey = NormKeyMM(file.RelativePath);
+                auto& edges = chooserEdges[selfKey];
+                auto checkTarget = [&](ChooserResultKind rk, const std::string& ref, const std::string& field) {
+                    if (rk == ChooserResultKind::None || ref.empty()) return;
+                    const CookSnapshotFile* tf = ResolveSnapshotFileMM(snapshot, ref, dirRel);
+                    if (!tf) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A017",
+                                 file.RelativePath, field, ref,
+                                 "ChooserTable references missing asset '" + ref + "'");
+                    } else if (rk == ChooserResultKind::ChooserTable) {
+                        edges.push_back(NormKeyMM(tf->RelativePath));
+                    }
+                };
+                for (size_t ri = 0; ri < cDef.Rows.size(); ++ri) {
+                    checkTarget(cDef.Rows[ri].ResultKind, cDef.Rows[ri].ResultAssetRef,
+                                "ChooserTable.rows[" + std::to_string(ri) + "].resultAssetRef");
+                }
+                checkTarget(cDef.FallbackResultKind, cDef.FallbackAssetRef, "ChooserTable.fallbackAssetRef");
+            }
+            // A018: MirrorDataTable
+            else if (kind == AssetKind::MirrorDataTable) {
+                MirrorDataTableDefinition mDef;
+                std::string err;
+                if (!AnimationAssetCodec::LoadMirrorDataTable(PathToUtf8(file.AbsolutePath), mDef, &err)) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A018",
+                             file.RelativePath, "MirrorDataTable", file.RelativePath,
+                             err.empty() ? "Invalid MirrorDataTable asset" : err);
+                    continue;
+                }
+                std::vector<std::string> errs;
+                if (!mDef.Validate(&errs)) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A018",
+                             file.RelativePath, "MirrorDataTable", file.RelativePath,
+                             errs.empty() ? "MirrorDataTable validation failed" : errs.front());
+                }
+                const auto rig = !mDef.SkeletonRef.empty()
+                    ? loadSkel(ResolveSnapshotFileMM(snapshot, mDef.SkeletonRef, dirRel))
+                    : nullptr;
+                if (!rig) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A018",
+                             file.RelativePath, "MirrorDataTable.skeletonRef", mDef.SkeletonRef,
+                             "MirrorDataTable references missing or invalid skeleton");
+                } else {
+                    const std::string rigSig = SkeletonDefinition::ComputeSignature(rig->GetBones());
+                    if (!mDef.CompatibilitySignature.empty() && mDef.CompatibilitySignature != rigSig) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A018",
+                                 file.RelativePath, "MirrorDataTable.compatibilitySignature", mDef.CompatibilitySignature,
+                                 "MirrorDataTable CompatibilitySignature mismatches skeleton");
+                    }
+                    for (size_t pi = 0; pi < mDef.BonePairs.size(); ++pi) {
+                        const auto& p = mDef.BonePairs[pi];
+                        if (rig->FindBoneIndex(p.LeftBone) < 0 || rig->FindBoneIndex(p.RightBone) < 0) {
+                            EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A018",
+                                     file.RelativePath, "MirrorDataTable.pairs[" + std::to_string(pi) + "]",
+                                     p.LeftBone + "<->" + p.RightBone,
+                                     "MirrorDataTable pair references unknown bone on skeleton");
+                        }
+                    }
+                }
+            }
+        }
+
+        // A017 DFS cycle detection across nested ChooserTable edges.
+        std::unordered_map<std::string, uint8_t> color; // 0=unvisited, 1=visiting, 2=done
+        std::function<bool(const std::string&)> hasCycle = [&](const std::string& node) -> bool {
+            color[node] = 1u;
+            if (auto it = chooserEdges.find(node); it != chooserEdges.end()) {
+                for (const auto& nxt : it->second) {
+                    const uint8_t c = color[nxt];
+                    if (c == 1u) return true;
+                    if (c == 0u && hasCycle(nxt)) return true;
+                }
+            }
+            color[node] = 2u;
+            return false;
+        };
+        for (const auto& [node, _] : chooserEdges) {
+            if (color[node] == 0u && hasCycle(node)) {
+                EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A017",
+                         node, "ChooserTable.nested", node,
+                         "Cyclic nested ChooserTable reference detected");
+            }
+        }
+    }
+
+} // namespace Kite::Detail

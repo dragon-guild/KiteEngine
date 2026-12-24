@@ -19,6 +19,7 @@ add_library(KiteCookerLib STATIC
     src/AssetImporter.cpp
     src/AssetLinter.cpp
     src/AssetLinter_Animation.cpp
+    src/AssetLinter_MotionMatching.cpp
     src/AssetLinter_Atmosphere.cpp
     src/AssetLinter_OpenWorld.cpp
     src/AssetLinter_Material.cpp

@@ -14,6 +14,7 @@
 
 #include "AnimClipCli.hpp"
 #include "MeshCli.hpp"
+#include "MotionMatchCli.hpp"
 #include "AICli.hpp"
 #include "SplineCli.hpp"
 #include "WeatherCli.hpp"
@@ -88,6 +89,8 @@ namespace {
             << "  KiteCooker mesh-unpack <mesh.kiteasset> (--out <file> | --in-place) [--project <p>]\n"
             << "  KiteCooker mesh-pack (<mesh.kiteasset> [--out <target>] | --dir <dir> [--recursive] [--force]) [--project <p>]\n"
             << "  KiteCooker skel-inspect <skeletal_mesh.kiteasset> [--project <p>] [--bones] [--format text|json]\n"
+            << "  KiteCooker mm-inspect <asset.kiteasset> [--project <p>] [--format text|json]\n"
+            << "  KiteCooker chooser-inspect <chooser.kiteasset> [--project <p>] [--eval k=v,...] [--format text|json]\n"
             << "  KiteCooker spline-inspect <scene.kitescene> [--format text|json]\n"
             << "  KiteCooker ai-inspect <bt.kiteasset|scene.kitescene> [--format text|json]\n"
             << "  KiteCooker weather-inspect <profile.kiteasset|scene.kitescene> [--format text|json]\n\n"
@@ -1534,6 +1537,12 @@ int main(int argc, char** argv) {
         }
         if (cmd == "skel-inspect") {
             return KiteCookerCli::HandleSkelInspect(subArgs);
+        }
+        if (cmd == "mm-inspect") {
+            return KiteCookerCli::HandleMotionMatchInspect(subArgs);
+        }
+        if (cmd == "chooser-inspect") {
+            return KiteCookerCli::HandleChooserInspect(subArgs);
         }
         if (cmd == "spline-inspect") {
             return KiteCookerCli::HandleSplineInspect(subArgs);

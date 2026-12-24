@@ -17,6 +17,7 @@ add_executable(KiteCooker
     src/AnimClipCli.cpp
     src/AICli.cpp
     src/MeshCli.cpp
+    src/MotionMatchCli.cpp
     src/SplineCli.cpp
     src/WeatherCli.cpp
 )

@@ -1,6 +1,6 @@
 # Milestone 64 — Motion Matching 2.0, Chooser Tables, PoseHistory, BlendStack & Traversal Systems Plan
 
-- **Status:** In Progress (`11/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
+- **Status:** In Progress (`12/20` checkpoints — `Phase 93.0`–`93.4`, `5` Release Waves / `10` Batches `M64-A0`..`M64-E1` / `20` Atomic Checkpoints `M64-A0.1`..`M64-E1.2`).
 - **Scope Split:**
   - **Waves 1–4 (`M64-A0.1`..`M64-D1.2`, `16` checkpoints):** Core UE5.4/5.5 GASP Motion Matching architecture, Chooser Tables, Editor Debugger, and `GASPAniGym` Locomotion + Traversal + Weapon Overlay showcase.
   - **Wave 5 (`M64-E0.1`..`M64-E1.2`, `4` checkpoints — *Schedulable Follow-Up / Phase 93.4*):** BlendSpaces inside `PoseSearchDatabase`, PCA + Product Quantization (`IVF-PQ`), Multi-Character Interaction Motion Matching, and M63 Networked Motion Matching Replication.
@@ -28,7 +28,7 @@
 - [x] **M64-C0.1 (`C64-09`)** — Wire optional **Root Motion Steering** (clip root delta base + bounded angular steering toward wish direction) on `CharacterControllerComponent` / `SceneCharacterBridge` into `BlendStack` -> `RecordPoseHistory` -> M38 `ApplyLocomotionWarping` (Orientation Warping `±45°`, Stride Warping, Foot Locking) -> `ApplyFootIK`.
 - [x] **M64-C0.2 (`C64-10`)** — Add M24 `ViewportDebugDrawSettings` `ShowMotionMatching` overlay rendering Query Past/Future vs. Matched Clip Past/Future trajectories, and add live `BlendStack` layer bars + `PoseSearchCostBreakdown` panel inside `Editor/UI/` `AnimationStudioPanel`.
 - [x] **M64-C1.1 (`C64-11`)** — Add Editor authoring panels for `PoseSearchSchema` channels, `ChooserTable` multi-column spreadsheet editing, `PoseSearchWindow` markers on `AnimationClipTimeline`, and `MirrorDataTable` bone-pair auto-mapper (all new `.cpp` TUs `<= 1,000` lines, respecting `audit_editor_ui_colors.py`).
-- [ ] **M64-C1.2 (`C64-12`)** — Implement `AssetLinter` diagnostics `A015`–`A018` (`PoseSearchSchema`, `PoseSearchDatabase`, `ChooserTable`, `MirrorDataTable`) and headless `KiteCooker mm-inspect` / `chooser-inspect` CLI subcommands, covered by `KiteM64SteeringAndToolingTests`.
+- [x] **M64-C1.2 (`C64-12`)** — Implement `AssetLinter` diagnostics `A015`–`A018` (`PoseSearchSchema`, `PoseSearchDatabase`, `ChooserTable`, `MirrorDataTable`) and headless `KiteCooker mm-inspect` / `chooser-inspect` CLI subcommands, covered by `KiteM64SteeringAndToolingTests`.
 
 ## Wave 4 — `GASPAniGym` AAA Showcase: Locomotion, Traversal & Weapon Overlay (`M64-D0.1`..`M64-D1.2`, Phase `93.3`)
 

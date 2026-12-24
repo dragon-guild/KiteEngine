@@ -36,6 +36,8 @@
 #include <unordered_set>
 
 namespace Kite::Detail {
+void LintMotionMatchingAndChooserAssets(const CookSnapshot& snapshot,
+                                        std::vector<CookGraphDiagnostic>& outDiagnostics);
 namespace {
 
     std::string LowerAscii(std::string_view sv) {
@@ -231,6 +233,7 @@ void ValidateM38AnimationAssets(const CookSnapshot& snapshot,
                                 bool isShippingProfile,
                                 std::vector<CookGraphDiagnostic>& outDiagnostics) {
     (void)isShippingProfile;
+    LintMotionMatchingAndChooserAssets(snapshot, outDiagnostics);
 
     auto findProv = [&](const std::string& normKey, const std::string& fallbackPath) -> std::vector<std::string> {
         if (const auto it = graph.ProvenanceByAsset.find(normKey); it != graph.ProvenanceByAsset.end() && !it->second.empty()) {

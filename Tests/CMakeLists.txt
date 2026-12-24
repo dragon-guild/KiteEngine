@@ -3638,6 +3638,27 @@ add_test(
 )
 set_tests_properties(KiteM64BlendStackAndChooserTests PROPERTIES LABELS "m64;animation;motionmatch;chooser;cpu" TIMEOUT 120)
 
+add_executable(KiteM64SteeringAndToolingTests
+    src/Test_M64SteeringAndTooling.cpp
+)
+target_link_libraries(KiteM64SteeringAndToolingTests PRIVATE Kite::Engine Kite::Cooker)
+if(KITE_BUILD_EDITOR AND TARGET KiteEditorUI)
+    target_link_libraries(KiteM64SteeringAndToolingTests PRIVATE Kite::EditorUI)
+    target_compile_definitions(KiteM64SteeringAndToolingTests PRIVATE KITE_TEST_HAS_EDITOR_UI=1)
+endif()
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM64SteeringAndToolingTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM64SteeringAndToolingTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM64SteeringAndToolingTests
+    COMMAND KiteM64SteeringAndToolingTests --cooker-exe $<TARGET_FILE:KiteCooker>
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM64SteeringAndToolingTests PROPERTIES LABELS "m64;animation;motionmatch;cooker;linter;cpu" TIMEOUT 120)
+
 add_executable(KiteM55ComposablePoseVMTests
     src/Test_M55ComposablePoseVM.cpp
 )
