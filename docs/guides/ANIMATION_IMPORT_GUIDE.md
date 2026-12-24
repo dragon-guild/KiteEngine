@@ -2,6 +2,7 @@
 
 > **Scope:** Importing skinned characters (`Skeleton`, `SkeletalMesh`, `.skelgeom`, LODs, starter `AnimatorController`) and meshless motion takes (`AnimationClip`, target `Skeleton` binding) from `.fbx`, `.gltf`, and `.glb` sources via `AnimationImporter` / `KiteCooker import-animation`.
 > **Router:** See [`ASSET_IMPORT_GUIDE.md`](ASSET_IMPORT_GUIDE.md) for static 3D models (`import-model`), PBR materials (`import-material`), and media (`import-media`).
+> **Runtime & Authoring:** See [`ANIMATION_GUIDE.md`](ANIMATION_GUIDE.md) for `AnimatorController`/Pose Graph DSL, Linked Layers, Montages, Motion Matching, Motion Warping, ECS components, and C++/`ScriptableEntity` APIs.
 
 ---
 
