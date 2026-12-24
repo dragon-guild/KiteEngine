@@ -54,7 +54,8 @@ namespace Kite {
         VectorField,
         MaterialLayer,
         MaterialLayerBlend,
-        SubsurfaceProfile
+        SubsurfaceProfile,
+        BehaviorTree
     };
 
     using AssetSourceLocation = TextSourceLocation;

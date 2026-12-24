@@ -95,6 +95,7 @@ namespace Kite {
         if (str == "MaterialLayer") return AssetKind::MaterialLayer;
         if (str == "MaterialLayerBlend") return AssetKind::MaterialLayerBlend;
         if (str == "SubsurfaceProfile") return AssetKind::SubsurfaceProfile;
+        if (str == "BehaviorTree") return AssetKind::BehaviorTree;
         return AssetKind::Unknown;
     }
 
@@ -126,6 +127,7 @@ namespace Kite {
             case AssetKind::MaterialLayer: return "MaterialLayer";
             case AssetKind::MaterialLayerBlend: return "MaterialLayerBlend";
             case AssetKind::SubsurfaceProfile: return "SubsurfaceProfile";
+            case AssetKind::BehaviorTree: return "BehaviorTree";
             case AssetKind::Unknown:
             default:
                 return "Unknown";

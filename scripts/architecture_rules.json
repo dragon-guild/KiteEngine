@@ -50,7 +50,8 @@
     "SceneRendering": "Engine/SceneRendering",
     "EngineBundle": "Engine/EngineBundle",
     "Foliage": "Plugins/Foliage",
-    "Water": "Plugins/Water"
+    "Water": "Plugins/Water",
+    "AI": "Plugins/AI"
   },
   "layers": {
     "Level0_Foundation": [
@@ -85,7 +86,8 @@
       "Terrain",
       "Vehicle",
       "Foliage",
-      "Water"
+      "Water",
+      "AI"
     ],
     "Level5_Applications": [
       "EditorUI",
@@ -300,6 +302,11 @@
       "KiteSDK::Runtime",
       "KiteSDK::Editor",
       "WaterRuntime"
+    ],
+    "AI": [
+      "KiteSDK::Runtime",
+      "KiteSDK::Editor",
+      "AIRuntime"
     ]
   },
   "forbidden_include_rules": [
@@ -336,7 +343,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Foundation Core must not have upward dependencies on platform, rendering, physics, scene, UI or applications."
     },
@@ -425,7 +433,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Navigation subsystem must remain pure CPU at Level 1 depending only on Core and Recast/Detour."
     },
@@ -535,7 +544,8 @@
         "Vehicle",
         "ScriptTooling",
         "Cooker",
-        "KiteCooker"
+        "KiteCooker",
+        "AI"
       ],
       "description": "Standalone player Runtime must never depend on Dear ImGui Editor tooling UI or Editor composition."
     },
@@ -571,7 +581,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Generic scene data may depend only on Core; concrete system integration belongs in Scene bridges."
     },
@@ -607,7 +618,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Plugin infrastructure does not import optional modules, scene or product implementation."
     },
@@ -641,7 +653,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Plugin infrastructure does not import optional modules, scene or product implementation."
     },
@@ -678,7 +691,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Shared plugin gateways expose opaque SDK services and contain no private Engine/vendor/application implementation."
     },
@@ -702,7 +716,8 @@
         "Foliage",
         "Water",
         "Vehicle",
-        "KiteCooker"
+        "KiteCooker",
+        "AI"
       ],
       "description": "Editor accesses optional domain state only through SDK-scoped native registrations."
     },
@@ -723,7 +738,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Physics debug consumes vendor primitives and graphics services without scene/domain/product ownership."
     },
@@ -774,7 +790,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Subsystem implementation must not import its higher-level consumers."
     },
@@ -796,7 +813,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Subsystem implementation must not import its higher-level consumers."
     },
@@ -821,7 +839,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Subsystem implementation must not import its higher-level consumers."
     },
@@ -894,7 +913,8 @@
         "KiteCooker",
         "SceneRendering",
         "MaterialGraphCompiler",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "Subsystem implementation must not import its higher-level consumers."
     },
@@ -912,7 +932,8 @@
         "Vehicle",
         "Scene",
         "SceneRendering",
-        "PhysicsDebug"
+        "PhysicsDebug",
+        "AI"
       ],
       "description": "Cooker library is headless Editor/CI tooling and must never depend on UI, Editor, Runtime, Scripts, or optional domain plugins."
     },
@@ -934,7 +955,8 @@
         "Navigation",
         "PhysicsDebug",
         "Scene",
-        "SceneRendering"
+        "SceneRendering",
+        "AI"
       ],
       "description": "KiteCooker CLI executable must remain pure CPU/CLI without UI, Editor, Runtime, GPU, or Physics dependencies."
     },
@@ -966,7 +988,8 @@
         "Vehicle",
         "Cooker",
         "KiteCooker",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "MaterialGraphCompiler must remain pure-CPU/DXC lowering/reflection without Scene, SceneRendering, Physics, or host applications."
     },
@@ -986,7 +1009,8 @@
         "Vehicle",
         "Cooker",
         "KiteCooker",
-        "EngineBundle"
+        "EngineBundle",
+        "AI"
       ],
       "description": "SceneRendering sits below UI and application hosts and never imports domain plugins or Cooker."
     },
@@ -1020,7 +1044,8 @@
         "Water",
         "Vehicle",
         "Cooker",
-        "KiteCooker"
+        "KiteCooker",
+        "AI"
       ],
       "description": "EngineBundle facade must not depend upward on Level-5 applications or tooling."
     },
@@ -1047,6 +1072,18 @@
         "SceneRendering"
       ],
       "description": "Water plugin must not depend on Editor UI or host applications."
+    },
+    {
+      "from": "AI",
+      "forbidden_to": [
+        "EditorUI",
+        "Editor",
+        "Runtime",
+        "Cooker",
+        "KiteCooker",
+        "SceneRendering"
+      ],
+      "description": "AI plugin must not depend on Editor UI or host applications."
     }
   ],
   "baseline_allowances": [],
@@ -1381,6 +1418,20 @@
       "nanosvg/"
     ],
     "Water": [
+      "imgui.h",
+      "Jolt/",
+      "entt/",
+      "GLFW/",
+      "NRI",
+      "NRD",
+      "Recast",
+      "Detour",
+      "recastnavigation/",
+      "nanosvg.h",
+      "nanosvgrast.h",
+      "nanosvg/"
+    ],
+    "AI": [
       "imgui.h",
       "Jolt/",
       "entt/",

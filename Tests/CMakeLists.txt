@@ -1427,6 +1427,48 @@ if(KITE_BUILD_EDITOR)
     )
     set_tests_properties(KiteM60SplineUxAndNetworkTests PROPERTIES LABELS "plugins;spline;m60;cpu" TIMEOUT 90)
 
+    # M60 SDK-Native AI Plugin Test DLLs
+    add_library(KiteTestAIRuntimeDll SHARED
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/AIPluginRuntime.cpp
+    )
+    target_include_directories(KiteTestAIRuntimeDll PRIVATE
+        "${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/include"
+    )
+    target_link_libraries(KiteTestAIRuntimeDll PRIVATE
+        Kite::RuntimeHost
+    )
+    target_compile_definitions(KiteTestAIRuntimeDll PRIVATE
+        KITE_PLUGIN_ID="kite.ai"
+        KITE_PLUGIN_MODULE_NAME="AIRuntime"
+        KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+        KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+        KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    )
+    if(MSVC)
+        target_compile_options(KiteTestAIRuntimeDll PRIVATE /FS)
+    endif()
+
+    add_library(KiteTestAIEditorDll SHARED
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Editor/src/AIPluginEditor.cpp
+    )
+    target_include_directories(KiteTestAIEditorDll PRIVATE
+        "${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/include"
+    )
+    target_link_libraries(KiteTestAIEditorDll PRIVATE
+        Kite::EditorHost
+        KiteTestAIRuntimeDll
+    )
+    target_compile_definitions(KiteTestAIEditorDll PRIVATE
+        KITE_PLUGIN_ID="kite.ai"
+        KITE_PLUGIN_MODULE_NAME="AIEditor"
+        KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+        KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+        KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    )
+    if(MSVC)
+        target_compile_options(KiteTestAIEditorDll PRIVATE /FS)
+    endif()
+
     add_executable(KiteM42SplineOpenWorldTests
         src/Test_M42SplineOpenWorld.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/Spline/Runtime/src/SplineCurve.cpp

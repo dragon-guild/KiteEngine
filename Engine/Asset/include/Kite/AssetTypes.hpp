@@ -50,7 +50,8 @@ namespace Kite {
         MaterialInstance,
         MaterialFunction,
         PoseSearchDatabase,
-        VectorField
+        VectorField,
+        BehaviorTree
     };
 
     inline const char* AssetTypeToString(AssetType type) {
@@ -81,6 +82,7 @@ namespace Kite {
             case AssetType::MaterialFunction: return "MaterialFunction";
             case AssetType::PoseSearchDatabase: return "PoseSearchDatabase";
             case AssetType::VectorField:      return "VectorField";
+            case AssetType::BehaviorTree:     return "BehaviorTree";
             case AssetType::None:
             default:                         return "None";
         }
@@ -113,6 +115,7 @@ namespace Kite {
         if (typeStr == "MaterialFunction")                       return AssetType::MaterialFunction;
         if (typeStr == "PoseSearchDatabase")                     return AssetType::PoseSearchDatabase;
         if (typeStr == "VectorField")                            return AssetType::VectorField;
+        if (typeStr == "BehaviorTree")                           return AssetType::BehaviorTree;
         return AssetType::None;
     }
 
@@ -146,6 +149,7 @@ namespace Kite {
                 case AssetKind::MaterialFunction: return AssetType::MaterialFunction;
                 case AssetKind::PoseSearchDatabase: return AssetType::PoseSearchDatabase;
                 case AssetKind::VectorField:      return AssetType::VectorField;
+                case AssetKind::BehaviorTree:     return AssetType::BehaviorTree;
                 default:                         return AssetType::None;
             }
         }

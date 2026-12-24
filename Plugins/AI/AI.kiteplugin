@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "kite.ai",
+  "name": "AI",
+  "version": "1.0.0",
+  "description": "SDK-native Gameplay AI plugin: text-first BehaviorTree assets (KTDC BHTR) with zero-alloc VM, Blackboard, NavMesh/Spline-network patrol with M22 dormancy, Perception (Sight w/ budgeted Jolt LOS, Hearing, Damage memory), Tactical EQS-lite, and Activity Rail debug tooling.",
+  "engineApiVersion": 1,
+  "platforms": ["windows-x64"],
+  "dependencies": [],
+  "modules": [
+    {"name": "AIRuntime", "kind": "runtime", "sourceRoot": "Runtime"},
+    {"name": "AIEditor", "kind": "editor", "sourceRoot": "Editor", "dependencies": ["AIRuntime"]}
+  ]
+}
