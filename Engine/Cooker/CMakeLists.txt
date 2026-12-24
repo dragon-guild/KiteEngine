@@ -27,6 +27,8 @@ add_library(KiteCookerLib STATIC
     src/AssetLinter_RayTracing.cpp
     src/AICooker.cpp
     src/AssetLinter_AI.cpp
+    src/AudioCooker.cpp
+    src/AssetLinter_Audio.cpp
     src/AssetLinter_Terrain.cpp
     src/AssetLinter_Water.cpp
     src/AssetLinter_VFX.cpp

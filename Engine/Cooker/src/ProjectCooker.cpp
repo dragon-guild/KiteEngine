@@ -55,6 +55,9 @@
 #include <Kite/TextureCooker.hpp>
 #include <Kite/VectorFieldCooker.hpp>
 #include <Kite/AICooker.hpp>
+#include <Kite/AudioCooker.hpp>
+#include <Kite/SoundCue.hpp>
+#include <Kite/SurfaceAudioTable.hpp>
 #include <Kite/WaterCooker.hpp>
 #include <Kite/WorldPartitionContainer.hpp>
 #include <Kite/WorldPartitionBuilder.hpp>
@@ -1167,7 +1170,35 @@ namespace Kite {
                             progressCb(virtPath, p);
                         }
                         continue;
-                    } else if (ext == ".kiteasset" &&
+                    } else if (ext == ".kiteasset" && AssetDSL::PeekAssetKindFromFile(path) == AssetKind::SoundCue) {
+                    const std::string text = FileSystem::ReadTextFile(path);
+                    const SHA256Digest productKey = AudioCooker::ComputeSoundCueProductKey(text, profileHash);
+                    auto produceCue = [&](std::vector<uint8_t>& outBytes, std::string& outErr) -> bool {
+                        return AudioCooker::CookSoundCueTextToBinary(text, productKey, outBytes, outErr);
+                    };
+                    std::vector<uint8_t> scueBytes;
+                    std::string cacheErr;
+                    if (derivedCache) {
+                        bool fromCache = false;
+                        if (!derivedCache->GetOrBuild(productKey, "SCUE", produceCue, scueBytes, &fromCache, &cacheErr)) {
+                            throw std::runtime_error(cacheErr.empty() ? ("Failed derived sound cue cache build: " + PathToUtf8(path)) : cacheErr);
+                        }
+                        if (fromCache) ++result.DerivedCacheHits;
+                        else ++result.DerivedCacheMisses;
+                    } else if (!produceCue(scueBytes, cacheErr)) {
+                        throw std::runtime_error(cacheErr);
+                    }
+                    if (!writer.AddData(virtPath, scueBytes.data(), scueBytes.size(), uuid, assetType)) {
+                        throw std::runtime_error("Failed to append cooked sound cue");
+                    }
+                    packagedNormPaths.insert(normVirt);
+                    result.TotalAssetsCooked++;
+                    if (progressCb) {
+                        const float p = 0.80f * static_cast<float>(i + 1) / static_cast<float>(std::max<size_t>(total, 1));
+                        progressCb(virtPath, p);
+                    }
+                    continue;
+                } else if (ext == ".kiteasset" &&
                                (AssetDSL::PeekAssetKindFromFile(path) == AssetKind::BehaviorTree ||
                                 FileSystem::ReadTextFile(path).find("Kind: BehaviorTree") != std::string::npos)) {
                         bool hashOk = false;

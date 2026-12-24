@@ -1,6 +1,6 @@
 # Milestone 61 — Audio System 2.0 Plan
 
-- **Status:** In Progress (`12/16` checkpoints — Waves 1–3 complete; `Phase 90.0`–`90.3`, `4` Release Waves / `8` Batches `M61-A0`..`M61-D1` / `16` Atomic Checkpoints `M61-A0.1`..`M61-D1.2`).
+- **Status:** In Progress (`15/16` checkpoints — Waves 1–3 and `M61-D0.1`..`M61-D1.1` complete; `Phase 90.0`–`90.3`, `4` Release Waves / `8` Batches `M61-A0`..`M61-D1` / `16` Atomic Checkpoints `M61-A0.1`..`M61-D1.2`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, delivering `SoundCue` assets & `VoicePool` concurrency (Wave 1), hierarchical `AudioBusGraph` DSP & `AudioMixerSnapshot` ducking (Wave 2), `ReverbZone` spatial acoustics & budgeted Jolt raycast occlusion (Wave 3), and `SurfaceAudioTable`, `AnimationEvent`/Physics SFX bridging, Editor `AudioMixerPanel`, `AudioCooker`, `AssetLinter` `S001`–`S003`, and verification (Wave 4).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`).
@@ -30,9 +30,9 @@
 
 ## Wave 4 — Surface SFX Bridge, Editor Mixer, Cooker & Closure (`M61-D0.1`..`M61-D1.2`)
 
-- [ ] **M61-D0.1 (`C61-13`)** — Implement `SurfaceAudioTable` mapping M27 `SurfaceTagId` to `SoundCue`, bridge M55 `AnimationEvent` (`Footstep`, `Land`, `WeaponFire`, `Reload`) and Physics contact events to SFX playback, and optionally emit M60 `kAIPerceptionInterfaceV1` noise stimuli.
-- [ ] **M61-D0.2 (`C61-14`)** — Build Editor `AudioMixerPanel` (live bus faders, mute/solo, peak meters, snapshot switcher) and inline `SoundCue` Inspector/audition preview button in `Editor/UI`.
-- [ ] **M61-D1.1 (`C61-15`)** — Implement `AudioCooker` (`KTDC SCUE` inside `KTPK` v2), `AssetLinter` diagnostics `S001`–`S003`, Strict VFS runtime loading, and `verify_runtime_export.py` audio case parity.
+- [x] **M61-D0.1 (`C61-13`)** — Implement `SurfaceAudioTable` mapping M27 `SurfaceTagId` to `SoundCue`, bridge M55 `AnimationEvent` (`Footstep`, `Land`, `WeaponFire`, `Reload`) and Physics contact events to SFX playback, and optionally emit M60 `kAIPerceptionInterfaceV1` noise stimuli.
+- [x] **M61-D0.2 (`C61-14`)** — Build Editor `AudioMixerPanel` (live bus faders, mute/solo, peak meters, snapshot switcher) and inline `SoundCue` Inspector/audition preview button in `Editor/UI`.
+- [x] **M61-D1.1 (`C61-15`)** — Implement `AudioCooker` (`KTDC SCUE` inside `KTPK` v2), `AssetLinter` diagnostics `S001`–`S003`, Strict VFS runtime loading, and `verify_runtime_export.py` audio case parity.
 - [ ] **M61-D1.2 (`C61-16`)** — Wire `LyraAniGym` Footstep/Weapon SFX showcase, run Debug & Release builds (`-j 8`), pure-CPU CTest (`-L cpu -j 8`), `python scripts/check_architecture.py` (`0` violations), TU line-count audit (`<= 1,000`L/TU), and publish `docs/reviews/M61_AUDIO_SCORECARD.md` and `docs/reviews/M61_CLOSURE_REPORT.md`.
 
 ---

@@ -39,6 +39,9 @@
 #include <Kite/SplineCooker.hpp>
 #include <Kite/TerrainCooker.hpp>
 #include <Kite/AICooker.hpp>
+#include <Kite/AudioCooker.hpp>
+#include <Kite/SoundCue.hpp>
+#include <Kite/SurfaceAudioTable.hpp>
 #include <Kite/WaterCooker.hpp>
 #include <Kite/TextureDescriptor.hpp>
 #include <Kite/VFXAssetCodec.hpp>
@@ -780,7 +783,9 @@ namespace Kite {
                     for (const auto& l : lines) {
                         std::string k, v;
                         if (getKV(l, k, v) && k == "AssetPath" && !v.empty()) {
-                            EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".AssetPath", v, CookTargetKind::Audio, req);
+                            const bool isCue = v.size() >= 10 && ToLowerAscii(v).ends_with(".kiteasset");
+                            EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".AssetPath", v,
+                                              isCue ? CookTargetKind::Unknown : CookTargetKind::Audio, req);
                         }
                     }
                 } else if (sectionName == "SkeletalMeshComponent") {
@@ -1295,7 +1300,10 @@ namespace Kite {
                         }
                     }
                 } else if (compName == "AudioSourceComponent") {
-                    EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".AssetPath", strProp("AssetPath"), CookTargetKind::Audio, req);
+                    const std::string audioPath = strProp("AssetPath");
+                    const bool isCue = audioPath.size() >= 10 && ToLowerAscii(audioPath).ends_with(".kiteasset");
+                    EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".AssetPath", audioPath,
+                                      isCue ? CookTargetKind::Unknown : CookTargetKind::Audio, req);
                 } else if (compName == "SkeletalMeshComponent") {
                     EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".AssetPath", strProp("AssetPath"), CookTargetKind::SkeletalMesh, req);
                     EmitReferenceEdge(sourceUUID, sourcePath, sourceDirRel, nodePrefix + ".SkeletonPath", strProp("SkeletonPath"), CookTargetKind::Skeleton, req);
@@ -2758,6 +2766,19 @@ namespace Kite {
                     case AssetKind::VectorField:
                         InspectVectorFieldFile(*file);
                         break;
+                    case AssetKind::SoundCue: {
+                        const std::string cueText = FileSystem::ReadTextFile(file->AbsolutePath);
+                        SoundCueAsset cue{};
+                        if (SoundCueCodec::ParseText(cueText, cue, nullptr)) {
+                            const std::string sourceDirRel = PathToUtf8(std::filesystem::path(file->RelativePath).parent_path());
+                            for (const auto& clipPath : AudioCooker::CollectReferencedClipPaths(cue)) {
+                                EmitReferenceEdge(file->EmbeddedUUID, file->RelativePath, sourceDirRel,
+                                                  "SoundCue.WavePlayer.ClipPath", clipPath,
+                                                  CookTargetKind::Audio, AssetEdgeRequirement::OptionalWithFallback);
+                            }
+                        }
+                        break;
+                    }
                     case AssetKind::Skeleton:
                     case AssetKind::SkeletalMesh:
                     case AssetKind::AnimationClip:

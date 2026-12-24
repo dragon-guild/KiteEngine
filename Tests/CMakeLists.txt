@@ -5895,3 +5895,26 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM61AcousticsAndOcclusionTests PROPERTIES LABELS "m61;audio;cpu" TIMEOUT 120)
+
+add_executable(KiteM61AudioCookerAndBridgeTests
+    src/Test_M61AudioCookerAndBridge.cpp
+)
+target_link_libraries(KiteM61AudioCookerAndBridgeTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+)
+target_compile_definitions(KiteM61AudioCookerAndBridgeTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM61AudioCookerAndBridgeTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM61AudioCookerAndBridgeTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM61AudioCookerAndBridgeTests
+    COMMAND KiteM61AudioCookerAndBridgeTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM61AudioCookerAndBridgeTests PROPERTIES LABELS "m61;audio;cooker;cpu" TIMEOUT 120)
