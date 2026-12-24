@@ -147,6 +147,7 @@ void LyraControlScript::OnCreate() {
     }
 
     EnsureWeaponAssetsLoaded();
+    EnsureCombatFXPool();
     SyncWeaponVisuals();
     RegisterPoseMenuActions();
     SyncPoseMenuUI();
@@ -362,6 +363,9 @@ namespace {
                                const glm::vec3& emissionColor,
                                float emissionIntensity,
                                float roughness) {
+        if (!ent) {
+            return;
+        }
         auto& mesh = ent.AddComponent<Kite::MeshInstance3D>(meshPath, 3, 1.0f, albedo, albedo);
         mesh.CastRTShadows = false;
         mesh.ReceiveDecals = false;
@@ -371,7 +375,7 @@ namespace {
         mat.EmissionIntensity = emissionIntensity;
         mat.Roughness = roughness;
         mat.Metallic = 0.0f;
-        mat.SyncToRHI();
+        // Leave RHIMaterialAsset null so SceneExtraction_Materials allocates it inside KiteEngine.dll.
         SetFXEntityVisible(ent, false, glm::vec3(1.0f));
     }
 
@@ -395,57 +399,65 @@ void LyraControlScript::EnsureCombatFXPool() {
         return;
     }
     auto* sceneData = GetEntity().GetSceneData();
-    if (!sceneData) {
+    if (!sceneData || !sceneData->CanMutate()) {
         return;
     }
 
     m_MuzzleFlashEnt = sceneData->CreateEntity("FX_MuzzleFlash");
-    ConfigureFXMeshEntity(
-        m_MuzzleFlashEnt,
-        "builtin://sphere",
-        glm::vec4(1.0f, 0.88f, 0.45f, 1.0f),
-        glm::vec3(1.0f, 0.72f, 0.22f),
-        32.0f,
-        0.2f);
-    auto& light = m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(
-        glm::vec3(1.0f, 0.72f, 0.28f), 0.0f, 5.0f, 1.5f);
-    light.Intensity = 0.0f;
+    if (m_MuzzleFlashEnt) {
+        ConfigureFXMeshEntity(
+            m_MuzzleFlashEnt,
+            "builtin://sphere",
+            glm::vec4(1.0f, 0.88f, 0.45f, 1.0f),
+            glm::vec3(1.0f, 0.72f, 0.22f),
+            32.0f,
+            0.2f);
+        auto& light = m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(
+            glm::vec3(1.0f, 0.72f, 0.28f), 0.0f, 5.0f, 1.5f);
+        light.Intensity = 0.0f;
+    }
 
     for (size_t i = 0; i < m_Tracers.size(); ++i) {
         auto& slot = m_Tracers[i];
         slot.Entity = sceneData->CreateEntity("FX_BulletTracer");
-        ConfigureFXMeshEntity(
-            slot.Entity,
-            "builtin://cube",
-            glm::vec4(1.0f, 0.94f, 0.62f, 1.0f),
-            glm::vec3(1.0f, 0.78f, 0.28f),
-            26.0f,
-            0.2f);
+        if (slot.Entity) {
+            ConfigureFXMeshEntity(
+                slot.Entity,
+                "builtin://cube",
+                glm::vec4(1.0f, 0.94f, 0.62f, 1.0f),
+                glm::vec3(1.0f, 0.78f, 0.28f),
+                26.0f,
+                0.2f);
+        }
         slot.Active = false;
     }
 
     for (size_t i = 0; i < m_Sparks.size(); ++i) {
         auto& slot = m_Sparks[i];
         slot.Entity = sceneData->CreateEntity("FX_ImpactSpark");
-        ConfigureFXMeshEntity(
-            slot.Entity,
-            "builtin://cube",
-            glm::vec4(1.0f, 0.85f, 0.40f, 1.0f),
-            glm::vec3(1.0f, 0.72f, 0.22f),
-            28.0f,
-            0.2f);
+        if (slot.Entity) {
+            ConfigureFXMeshEntity(
+                slot.Entity,
+                "builtin://cube",
+                glm::vec4(1.0f, 0.85f, 0.40f, 1.0f),
+                glm::vec3(1.0f, 0.72f, 0.22f),
+                28.0f,
+                0.2f);
+        }
         slot.Active = false;
     }
 
     for (size_t i = 0; i < m_BulletHoles.size(); ++i) {
         m_BulletHoles[i] = sceneData->CreateEntity("FX_BulletHole");
-        ConfigureFXMeshEntity(
-            m_BulletHoles[i],
-            "builtin://cube",
-            glm::vec4(0.04f, 0.04f, 0.05f, 1.0f),
-            glm::vec3(0.0f),
-            0.0f,
-            0.95f);
+        if (m_BulletHoles[i]) {
+            ConfigureFXMeshEntity(
+                m_BulletHoles[i],
+                "builtin://cube",
+                glm::vec4(0.04f, 0.04f, 0.05f, 1.0f),
+                glm::vec3(0.0f),
+                0.0f,
+                0.95f);
+        }
     }
 
     m_CombatFXInitialized = true;
@@ -454,7 +466,7 @@ void LyraControlScript::EnsureCombatFXPool() {
 void LyraControlScript::DestroyCombatFXPool() {
     auto* sceneData = GetEntity().GetSceneData();
     auto destroyIfValid = [&](Kite::Entity& ent) {
-        if (ent && sceneData) {
+        if (ent && sceneData && sceneData->CanMutate()) {
             sceneData->DestroyEntity(ent);
         }
         ent = Kite::Entity{};
@@ -515,7 +527,9 @@ glm::vec3 LyraControlScript::GetActiveMuzzleWorldPos(const glm::vec3& fallbackOr
 }
 
 void LyraControlScript::TriggerMuzzleFlash(const glm::vec3& muzzlePos) {
-    EnsureCombatFXPool();
+    if (!m_CombatFXInitialized) {
+        return;
+    }
     m_MuzzleFlashTimer = m_MuzzleFlashDuration;
     if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::TransformComponent>()) {
         auto& tc = m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>();
@@ -532,7 +546,9 @@ void LyraControlScript::TriggerMuzzleFlash(const glm::vec3& muzzlePos) {
 }
 
 void LyraControlScript::SpawnBulletTracer(const glm::vec3& start, const glm::vec3& end, float speed, float length) {
-    EnsureCombatFXPool();
+    if (!m_CombatFXInitialized) {
+        return;
+    }
     const glm::vec3 delta = end - start;
     const float totalDist = glm::length(delta);
     if (totalDist < 0.08f) {
@@ -563,7 +579,9 @@ void LyraControlScript::SpawnImpactEffects(const glm::vec3& hitPos,
                                            const glm::vec3& hitNormal,
                                            const glm::vec3& shotDir,
                                            bool isRifle) {
-    EnsureCombatFXPool();
+    if (!m_CombatFXInitialized) {
+        return;
+    }
     const float nLen = glm::length(hitNormal);
     const glm::vec3 n = (nLen > 1e-4f) ? (hitNormal / nLen) : -shotDir;
 
@@ -1270,8 +1288,7 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     ccc.OrientRotationToMovement = false;
 
     if (!HasComponent<Kite::PawnControlInputComponent>()) {
-        auto& created = GetEntity().AddComponent<Kite::PawnControlInputComponent>();
-        created.ControlEulerDeg = { -14.0f, 0.0f, 0.0f };
+        return;
     }
     auto& pawn = GetComponent<Kite::PawnControlInputComponent>();
 
