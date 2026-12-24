@@ -2,17 +2,17 @@
 
 - **Status:** Proposed (`0/16` checkpoints — Waves 1–4; `Phase 92.0`–`92.3`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
-- **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, delivering `ThirdParty/enet` (`KiteENet`), `Engine/Network`, `BitStream`, `INetworkTransport` (`GnsTransport`-ready seam) & `ENetTransport`/`LoopbackTransport` (Wave 1), M25-reflected `NetworkIdentity`/`NetworkTransform`, delta replication & spatial AOI budgeting (Wave 2), fixed-tick client prediction/reconciliation, typed RPC, ABI-v5 helpers & M60/M61/M62 sync (Wave 3), and `Config/Network.yaml`, headless dedicated server, `NetworkMonitorPanel`, `AssetLinter` `N001`–`N004`, `verify_runtime_export.py --cases network`, 32-peer soak & closure (Wave 4).
+- **Execution Structure:** **4 Release Waves / 8 Batches / 16 Atomic Checkpoints**, delivering `0`-dep `Engine/Network`, `BitStream`, `LoopbackTransport`, `SDK::NetworkTransportServiceId = 13` & `100%` SDK-native `Plugins/NetENet` (`kite.net.enet`) proving the `GnsTransport` seam (Wave 1), M25-reflected `NetworkIdentity`/`NetworkTransform`, delta replication & spatial AOI budgeting (Wave 2), fixed-tick client prediction/reconciliation, typed RPC, ABI-v5 helpers & M60/M61/M62 sync (Wave 3), and `Config/Network.yaml`, headless dedicated server, `NetworkMonitorPanel`, `AssetLinter` `N001`–`N004`, `verify_runtime_export.py --cases network`, 32-peer soak & closure (Wave 4).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests.
 
 ---
 
-## Wave 1 — `Engine/Network`, `KiteENet`, `BitStream` & `GnsTransport`-Ready Seam (`M63-A0.1`..`M63-A1.2`)
+## Wave 1 — `0`-Dep `Engine/Network`, `NetworkTransportServiceId = 13` & `Plugins/NetENet` (`M63-A0.1`..`M63-A1.2`)
 
-- [ ] **M63-A0.1 (`C63-01`)** — Vendor `ThirdParty/enet/` (MIT) as static library `KiteENet` (zero external DLLs) and scaffold `Engine/Network` (`Kite::Network`) under `Level1_Hardware_Services` in [`scripts/architecture_rules.json`](../../../scripts/architecture_rules.json) linking only `Kite::Core` + `KiteENet`.
-- [ ] **M63-A0.2 (`C63-02`)** — Implement bounds-checked `BitWriter`/`BitReader` with zigzag varints, quantized float/vec3, origin-rebased LWC `glm::dvec3`, and smallest-3 48-bit quaternion packing resilient to malformed packets.
-- [ ] **M63-A1.1 (`C63-03`)** — Implement backend-agnostic `INetworkTransport` (`ConnectionHandle`, identity-capable `NetworkEndpoint`, `TransportCapabilities`, `SendFlags`, `PollEvents`), `NetworkTransportRegistry` (reserving `GameNetworkingSockets` seam), `LoopbackTransport` (fault injector), private-ENet `ENetTransport` (`<enet/enet.h>` strictly inside `.cpp`), and `NetworkSession` lifecycle.
-- [ ] **M63-A1.2 (`C63-04`)** — Add `KiteM63TransportTests` (`-L cpu`) verifying `BitStream` fuzz/bounds safety, `LoopbackTransport` delivery under `10%` loss + `120 ms` jitter/reordering, `TransportCapabilities` contract checks, and a localhost `ENetTransport` handshake/round-trip smoke test.
+- [ ] **M63-A0.1 (`C63-01`)** — Scaffold `0`-dependency `Engine/Network` (`Kite::Network`, linking only `Kite::Core`) under `Level1_Hardware_Services` in [`scripts/architecture_rules.json`](../../../scripts/architecture_rules.json), and implement bounds-checked `BitWriter`/`BitReader` (zigzag varints, quantized float/vec3, origin-rebased LWC `glm::dvec3`, smallest-3 48-bit quaternion).
+- [ ] **M63-A0.2 (`C63-02`)** — Implement `INetworkTransport` (`ConnectionHandle`, identity-capable `NetworkEndpoint`, `TransportCapabilities`, `SendFlags`, `PollEvents`), `NetworkTransportRegistry`, built-in fault-injecting `LoopbackTransport`, `NetworkSession`, and POD C-ABI `SDK::NetworkTransportServiceId = 13` ([`CoreTypes.hpp`](../../../Engine/PluginSDK/include/Kite/SDK/CoreTypes.hpp), `NetworkTransport.hpp`, `PluginServices` owner-scoped registration/teardown).
+- [ ] **M63-A1.1 (`C63-03`)** — Vendor `ThirdParty/enet/` (MIT) as static `KiteENet` (zero external DLLs) and build `100%` SDK-native `Plugins/NetENet` (`kite.net.enet`, `NetENet.kiteplugin`, registered under `Level4_Plugins` in [`scripts/architecture_rules.json`](../../../scripts/architecture_rules.json)) registering backend `"enet"` via `SDK::NetworkTransportServiceId = 13` (`<enet/enet.h>` strictly private to `Plugins/NetENet`).
+- [ ] **M63-A1.2 (`C63-04`)** — Add `KiteM63TransportTests` (`-L cpu`) verifying `BitStream` fuzz/bounds safety, `LoopbackTransport` delivery under `10%` loss + `120 ms` jitter/reordering, `NetworkTransportServiceId = 13` registration/unload safety (`CodeLease`), and a localhost `Plugins/NetENet` handshake/round-trip smoke test.
 
 ## Wave 2 — ECS `NetworkIdentity`, M25 Reflection Delta & Spatial AOI (`M63-B0.1`..`M63-B1.2`)
 
@@ -31,8 +31,8 @@
 ## Wave 4 — Headless Server, Editor Monitor, Linter, Export & Soak (`M63-D0.1`..`M63-D1.2`)
 
 - [ ] **M63-D0.1 (`C63-13`)** — Add `ProjectNetworkSettings` (`Config/Network.yaml`) and `KiteRuntime` CLI modes: `--server --headless --port=7777` (no RHI, `AudioEngine::NoDevice = true`), `--listen --port=7777`, and `--connect=host:port`.
-- [ ] **M63-D0.2 (`C63-14`)** — Build Editor `NetworkMonitorPanel` (`Editor/UI`, command palette `view.network_monitor`) showing connected peers, RTT/loss/bandwidth telemetry, simulated lag/loss controls, and quick Listen-Server/Client launcher.
-- [ ] **M63-D1.1 (`C63-15`)** — Implement `AssetLinter` rules `N001`–`N004` and add `network` case to [`scripts/verify_runtime_export.py`](../../../scripts/verify_runtime_export.py) verifying static `KiteENet` linkage (zero external DLLs) and detached headless server/client boot.
+- [ ] **M63-D0.2 (`C63-14`)** — Build Editor `NetworkMonitorPanel` (`Editor/UI`, command palette `view.network_monitor`) showing active transport backend, connected peers, RTT/loss/bandwidth telemetry, simulated lag/loss controls, and quick Listen-Server/Client launcher.
+- [ ] **M63-D1.1 (`C63-15`)** — Implement `AssetLinter` rules `N001`–`N004` and add `network` case to [`scripts/verify_runtime_export.py`](../../../scripts/verify_runtime_export.py) verifying: (a) `network` enables `kite.net.enet`, statically links `NetENetRuntime` + `KiteENet` (zero external DLLs), and boots headless server/client; and (b) non-network cases (`empty`, etc.) contain **zero** `NetENetRuntime` symbols in `KiteRuntime.map`.
 - [ ] **M63-D1.2 (`C63-16`)** — Run 32-peer / 200-entity `LoopbackTransport` soak test (`80 ms` RTT, `3%` packet loss), Debug & Release builds (`-j 8`), pure-CPU CTest (`-L cpu -j 8`), `python scripts/check_architecture.py` (`0` violations), TU line-count audit (`<= 1,000`L/TU), and publish `docs/reviews/M63_NETWORKING_SCORECARD.md` and `docs/reviews/M63_CLOSURE_REPORT.md`.
 
 ---
@@ -41,10 +41,10 @@
 
 | Gate | Command / Evidence | Status |
 | :--- | :--- | :---: |
-| `BitStream`, `ENetTransport`, `LoopbackTransport` & GNS Seam | `KiteM63TransportTests` (Debug & Release, `-L cpu`) | **Pending** |
+| `0`-Dep `Engine/Network`, `Service 13` & `Plugins/NetENet` | `KiteM63TransportTests` (Debug & Release, `-L cpu`, `Loopback` + localhost `NetENet` + unload safety) | **Pending** |
 | Reflection Delta, AOI & Bandwidth Budgeting | `KiteM63ReplicationTests` (Debug & Release, `-L cpu`) | **Pending** |
 | Prediction, Reconciliation, RPC & M60/M61/M62 Sync | `KiteM63PredictionAndRpcTests` (Debug & Release, `-L cpu`) | **Pending** |
 | 32-Peer / 200-Entity Soak (`80 ms` RTT, `3%` Loss) | Loopback soak benchmark in `M63_NETWORKING_SCORECARD.md` | **Pending** |
-| Cooker Linter (`N001`–`N004`) & Static `KiteENet` Export | `KiteCooker lint`, `verify_runtime_export.py --cases network` | **Pending** |
-| Architecture & TU Audit | `python scripts/check_architecture.py` (`0` violations, zero `<enet/enet.h>` leaks) & `<= 1,000`L/TU | **Pending** |
+| Cooker Linter (`N001`–`N004`) & Static `NetENet` Export | `KiteCooker lint`, `verify_runtime_export.py --cases network` + zero `NetENetRuntime` in `empty` | **Pending** |
+| Architecture & TU Audit | `python scripts/check_architecture.py` (`0` violations, zero `<enet/enet.h>` outside `Plugins/NetENet`) & `<= 1,000`L/TU | **Pending** |
 | Interactive `NetworkMonitorPanel` Walkthrough | Manual Listen-Server + Client playtest in `KiteEditor` | **Pending** |

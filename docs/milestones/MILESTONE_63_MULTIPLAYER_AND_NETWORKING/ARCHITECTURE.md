@@ -17,10 +17,12 @@
 
 ```mermaid
 flowchart TD
-    ENET["ENetTransport (ThirdParty/enet — Default)"] --> IT["INetworkTransport + NetworkTransportRegistry"]
-    LOOP["LoopbackTransport (Fault Injector / CPU CTest)"] --> IT
-    GNS["Future GnsTransport (Valve GameNetworkingSockets Seam)"] -.-> IT
-    IT --> NS["NetworkSession (Host / Listen / Dedicated / Client)"]
+    ENET["Plugins/NetENet (kite.net.enet — ThirdParty/enet)"] --> ABI["SDK::NetworkTransportService (13)"]
+    GNS["Future Plugins/NetGNS (kite.net.gns — Valve GNS)"] -.-> ABI
+    OTHER["Future Plugins/NetEOS / NetWebRTC"] -.-> ABI
+    ABI --> REG["NetworkTransportRegistry (Engine/Network)"]
+    LOOP["LoopbackTransport (Built-in Fault Injector)"] --> REG
+    REG --> NS["NetworkSession (Host / Listen / Dedicated / Client)"]
     NS --> SRM["SceneReplicationManager (Engine/Scene)"]
     M25["M25 PropertyReflection (Replicated Bitmask Delta)"] --> SRM
     AOI["SceneSpatialGrid / M50 WorldPartition AOI"] --> SRM
@@ -33,28 +35,33 @@ flowchart TD
 ```
 
 ### Hard Architecture Constraints
-1. **`Engine/Network` (`Kite::Network`) at `Level1_Hardware_Services`:** Registered in [`scripts/architecture_rules.json`](../../../scripts/architecture_rules.json) linking **only** `Kite::Core` and static `KiteENet` (`ThirdParty/enet/`, MIT License; `ws2_32`/`winmm` on Windows, POSIX sockets on Linux). Zero dependencies on `Scene`, `RHI`, `Physics`, `Audio`, `ImGui`, or `Editor` (mirroring `Engine/Audio`).
-2. **Strict Backend Encapsulation (`GnsTransport`-Ready):** `<enet/enet.h>` is strictly private to `Engine/Network/src/ENetTransport.cpp` and **never** included in any public header. `INetworkTransport` exposes only backend-agnostic primitives so a future Valve `GameNetworkingSockets` backend (`GnsTransport`) plugs into `NetworkTransportRegistry` with **zero changes** to `Engine/Scene`, `Runtime`, `Editor`, or scripts.
-3. **Static Shipping Export Parity:** `KiteENet` builds as a compact static C library (~10 `.c` files) with zero external DLL dependencies, cleanly satisfying `scripts/verify_runtime_export.py` `dumpbin /dependents` checks.
-4. **ABI Stability & Deterministic Headless Testing:** Preserves `KITE_SCRIPT_ABI_VERSION == 5` (additive non-virtual `ScriptableEntity` helpers). All transport, delta replication, prediction/reconciliation, and 32-peer soak tests run deterministically under `-L cpu` using `LoopbackTransport` without opening OS sockets.
-5. **TU Modularity:** Every new `.cpp` translation unit stays `<= 1,000` lines.
+1. **Zero-Dependency `Engine/Network` (`Kite::Network`, `Level1_Hardware_Services`):** Registered in [`scripts/architecture_rules.json`](../../../scripts/architecture_rules.json) linking **only `Kite::Core`** — zero third-party networking libraries and zero OS socket dependencies inside the core engine module. Zero dependencies on `Scene`, `RHI`, `Physics`, `Audio`, `ImGui`, or `Editor`.
+2. **Plugin Transport Architecture (`SDK::NetworkTransportServiceId = 13`):** All external UDP transports live in `100%` SDK-native plugins under `Level4_Plugins` and register through the new POD, zero-alloc C-ABI service `SDK::NetworkTransportServiceId = 13` ([`NetworkTransport.hpp`](../../../Engine/PluginSDK/include/Kite/SDK/NetworkTransport.hpp), preserving `SDK::Version == 1`).
+3. **Proven `GnsTransport` Seam:** `Plugins/NetENet` (`kite.net.enet`) privately links static `KiteENet` (`ThirdParty/enet/`, MIT License) and exercises the exact same `SDK::NetworkTransportServiceId = 13` C-ABI contract that future `Plugins/NetGNS` (Valve `GameNetworkingSockets` / Steam Datagram Relay), `Plugins/NetEOS`, or `Plugins/NetWebRTC` will plug into — with **zero changes** to `Engine/Network`, `Engine/Scene`, `Runtime`, `Editor`, or scripts. `<enet/enet.h>` never leaks outside `Plugins/NetENet`.
+4. **Single-Player Zero-Footprint Static Export:** Projects that do not list `kite.net.enet` in `.kiteproj` ship static `KiteRuntime.exe` with **zero ENet code linked** (verified via `verify_runtime_export.py` link-map check, matching `VehicleRuntime`/`SplineRuntime`/`TerrainRuntime`).
+5. **ABI Stability, Determinism & TU Modularity:** Preserves `KITE_SCRIPT_ABI_VERSION == 5` (additive non-virtual `ScriptableEntity` helpers). All transport, delta replication, prediction/reconciliation, and 32-peer soak tests run deterministically under `-L cpu` via built-in `LoopbackTransport` without opening OS sockets. Every new `.cpp` translation unit stays `<= 1,000` lines.
 
 ---
 
 ## 2. Core Subsystems
 
-### 2.1 `Engine/Network`: `INetworkTransport`, `ENetTransport`, `LoopbackTransport` & `GnsTransport` Seam
-- **`BitWriter` / `BitReader`:** Bounds-checked bit-packing resilient to truncated/malformed/hostile packets; supports zigzag varints, quantized `float`/`vec3`, origin-rebased LWC `glm::dvec3`, and smallest-3 48-bit quaternion encoding.
-- **`INetworkTransport` (`GnsTransport`-Ready Contract):**
+### 2.1 `Engine/Network` (0-Dep Core), `SDK::NetworkTransportServiceId = 13` & `Plugins/NetENet`
+- **`BitWriter` / `BitReader` (`Engine/Network`):** Bounds-checked bit-packing resilient to truncated/malformed/hostile packets; supports zigzag varints, quantized `float`/`vec3`, origin-rebased LWC `glm::dvec3`, and smallest-3 48-bit quaternion encoding.
+- **`INetworkTransport` & `NetworkTransportRegistry` (`Engine/Network`):**
   - Opaque `ConnectionHandle` (`uint64_t`) decoupling peer identity from `ENetPeer*` or `HSteamNetConnection`.
-  - String/identity-capable `NetworkEndpoint` supporting both IPv4/IPv6 `host:port` and future relay/platform identities (e.g., `steamid:...`, ICE/SDR tickets).
+  - String/identity-capable `NetworkEndpoint` supporting IPv4/IPv6 `host:port` and future relay/platform identities (e.g., `steamid:...`, ICE/SDR tickets).
   - `TransportCapabilities` bitmask (`SupportsEncryption`, `SupportsNatTraversal`, `SupportsRelay`, `SupportsChannels`, `SupportsPacketStats`).
   - Channel-based `SendFlags` (`Unreliable`, `UnreliableSequenced`, `Reliable`, `ReliableOrdered`) mapped cleanly to ENet channels/flags now and `k_nSteamNetworkingSend_*` lanes later.
-  - Event-polling lifecycle (`PollEvents`) returning `Connected`, `Disconnected`, `PacketReceived`, and `StatsUpdated` events.
-- **`NetworkTransportRegistry`:** Factory registry mapping `TransportBackendKind::Loopback`, `TransportBackendKind::ENet`, and reserved `TransportBackendKind::GameNetworkingSockets` (plus runtime custom registration hook for plugin/platform transports).
-- **`ENetTransport` (Default Backend):** Wraps vendored `ThirdParty/enet/` privately with 8 reserved channels (`Control`, `Snapshots`, `Inputs`, `ReliableRPC`, `UnreliableRPC`, `Bulk`, plus 2 user channels) and live RTT/jitter/loss/bandwidth telemetry.
-- **`LoopbackTransport`:** In-process deterministic transport with configurable fault injection (latency ms, jitter ms, packet drop %, duplication %, reorder %).
-- **`NetworkSession`:** Manages `Client`, `ListenServer`, and `DedicatedServer` states, protocol/version handshake, peer table, heartbeat timeout, and graceful disconnect notifications.
+  - Event-polling lifecycle (`PollEvents`) emitting `Connected`, `Disconnected`, `PacketReceived`, and `StatsUpdated` events.
+- **Built-In `LoopbackTransport` (`Engine/Network`):** In-process deterministic transport with configurable fault injection (latency ms, jitter ms, packet drop %, duplication %, reorder %) for `-L cpu` CTest and single-process Editor PIE.
+- **`SDK::NetworkTransportServiceId = 13` (`Engine/PluginSDK/include/Kite/SDK/NetworkTransport.hpp`):**
+  - Appended right after `EditorPanelServiceId = 12` in [`CoreTypes.hpp`](../../../Engine/PluginSDK/include/Kite/SDK/CoreTypes.hpp) (`SDK::Version == 1` preserved).
+  - Exposes `RegisterTransportProvider(owner, desc)` / `UnregisterTransportProvider(owner, id)` with automatic `StopOwner` teardown and `CodeLease` lifetime safety.
+  - POD `NetworkTransportProviderV1` vtable: `CreateInstance`, `DestroyInstance`, `Listen`, `Connect`, `Disconnect`, `SendPacket`, `PollEvents`, `GetConnectionStats`, `Capabilities`.
+- **`Plugins/NetENet` (`kite.net.enet`, `NetENet.kiteplugin`, `Level4_Plugins`):**
+  - `100%` SDK-native transport plugin privately linking static `KiteENet` (`ThirdParty/enet/`, MIT, `ws2_32`/`winmm` on Windows, POSIX sockets on Linux, zero external DLLs).
+  - Registers backend `"enet"` with 8 reserved channels (`Control`, `Snapshots`, `Inputs`, `ReliableRPC`, `UnreliableRPC`, `Bulk`, plus 2 user channels) and live RTT/jitter/loss/bandwidth stats.
+- **`NetworkSession` (`Engine/Network`):** Manages `Client`, `ListenServer`, and `DedicatedServer` states, protocol/version handshake, peer table, heartbeat timeout, and graceful disconnect notifications over any registered backend (`"loopback"`, `"enet"`, or future `"gns"`).
 
 ### 2.2 ECS Replication, M25 Reflection Delta Compression & Spatial AOI (`Engine/Scene`)
 - **M25-Reflected Components:**
@@ -73,14 +80,14 @@ flowchart TD
   - **M60 AI:** BehaviorTree & Perception tick strictly on the server; clients receive replicated transforms, blackboard flags, and animator states.
 
 ### 2.4 Dedicated Headless Server, `Config/Network.yaml`, Editor Tools & `AssetLinter` (`N001`–`N004`)
-- **`ProjectNetworkSettings` (`Config/Network.yaml`):** Transport backend (`ENet` default), bind port, max peers, server tick rate, snapshot send rate, per-peer bandwidth cap (KB/s), and interpolation delay (ms).
+- **`ProjectNetworkSettings` (`Config/Network.yaml`):** Selected transport backend (`"enet"` default, `"loopback"` for local tests, or future `"gns"`), bind port, max peers, server tick rate, snapshot send rate, per-peer bandwidth cap (KB/s), and interpolation delay (ms).
 - **`KiteRuntime` CLI Modes:**
   - `--server --headless --port=7777` (skips RHI initialization, forces `AudioEngine::NoDevice = true`).
   - `--listen --port=7777` (host player + server in one process).
   - `--connect=host:port` (client connection using `NetworkEndpoint`).
-- **Editor `NetworkMonitorPanel` (`Editor/UI`):** Command palette `view.network_monitor`; displays connected peers, RTT/loss/bandwidth graphs, live `LoopbackTransport` / simulated lag & loss sliders, and quick Listen-Server / Client launcher.
+- **Editor `NetworkMonitorPanel` (`Editor/UI`):** Command palette `view.network_monitor`; displays active transport backend, connected peers, RTT/loss/bandwidth graphs, live `LoopbackTransport` lag & loss sliders, and quick Listen-Server / Client launcher.
 - **`AssetLinter` Rules (`N001`–`N004`):**
   - `N001` *(Error)*: Duplicate static `NetId` or replicated entity missing `NetworkIdentityComponent`.
-  - `N002` *(Error)*: Invalid `Config/Network.yaml` (unsupported backend, out-of-range port, zero/negative tick rate or bandwidth cap).
+  - `N002` *(Error)*: Invalid `Config/Network.yaml` (unsupported backend, missing required transport plugin such as `kite.net.enet`, out-of-range port, zero/negative tick rate or bandwidth cap).
   - `N003` *(Warning)*: Excessive `UpdateRateHz` exceeding server snapshot rate or zero `RelevancyRadius` on replicated actors.
   - `N004` *(Warning)*: Estimated scene replication baseline exceeding configured per-peer bandwidth budget.
