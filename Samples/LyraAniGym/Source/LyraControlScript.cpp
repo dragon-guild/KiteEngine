@@ -16,6 +16,8 @@
 
 #include <Kite/Components.hpp>
 #include <Kite/CameraComponents.hpp>
+#include <Kite/PhysicsScene.hpp>
+#include <Kite/Scene.hpp>
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationMontage.hpp>
 #include <Kite/AnimationResources.hpp>
@@ -466,7 +468,7 @@ void LyraControlScript::UpdateADSCamera(float dt, bool aiming) {
         auto& sa = boomEnt.GetComponent<Kite::SpringArmComponent>();
         const float targetLen = aiming ? 2.15f : m_BaseCameraLength;
         const glm::vec3 targetOffset = aiming
-            ? glm::vec3(m_BaseCameraSocketOffset.x + 0.55f, m_BaseCameraSocketOffset.y + 0.05f, m_BaseCameraSocketOffset.z)
+            ? glm::vec3(m_BaseCameraSocketOffset.x + 0.42f, m_BaseCameraSocketOffset.y, m_BaseCameraSocketOffset.z)
             : m_BaseCameraSocketOffset;
         sa.TargetLength = sa.TargetLength + (targetLen - sa.TargetLength) * alpha;
         sa.SocketOffset = sa.SocketOffset + (targetOffset - sa.SocketOffset) * alpha;
@@ -1058,10 +1060,66 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     const bool snappedTurnExit = CompleteTurnSnapIfNeeded();
     const std::string activeAnimState = GetActiveLocomotionStateName();
 
+    m_CrosshairBloomTimer = std::max(0.0f, m_CrosshairBloomTimer - dt);
+    const bool holdRightMouseADS = !gameplayBlocked && !m_OverlayMenuOpen &&
+        (Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) &&
+        Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight);
+    m_EffectiveADS = (m_WeaponStance != WeaponStance::Unarmed) && !m_OverlayMenuOpen && (m_IsADS || holdRightMouseADS);
+
+    // Compute 3D crosshair convergence target from FollowCamera center raycast
+    // so the weapon barrel aims at the actual world point under the reticle.
+    const float pitchRad = glm::radians(pawn.ControlEulerDeg.x);
+    glm::vec3 camRayDir = glm::normalize(glm::vec3(
+        -std::sin(yawRad) * std::cos(pitchRad),
+        std::sin(pitchRad),
+        -std::cos(yawRad) * std::cos(pitchRad)));
+    glm::vec3 camPos = tc.Translation + glm::vec3(0.0f, activeCrouch ? 1.15f : 1.55f, 0.0f) - camRayDir * 2.5f;
+    if (Kite::Entity camEnt = FindWeaponEntity("FollowCamera");
+        camEnt && camEnt.HasComponent<Kite::TransformComponent>()) {
+        const glm::mat4 camWorld = camEnt.GetComponent<Kite::TransformComponent>().WorldMatrix;
+        const glm::vec3 zCol(camWorld[2]);
+        if (glm::length(zCol) > 1e-4f) {
+            camPos = glm::vec3(camWorld[3]);
+            camRayDir = glm::normalize(-zCol);
+        }
+    }
+    glm::vec3 aimTargetWorld = camPos + camRayDir * 60.0f;
+    if (m_WeaponStance != WeaponStance::Unarmed) {
+        if (auto* sceneData = GetEntity().GetSceneData()) {
+            if (auto* rtScene = sceneData->GetRuntimeScene()) {
+                if (auto* physScene = rtScene->GetPhysicsScene()) {
+                    const float distToCharPlane = glm::dot(tc.Translation - camPos, camRayDir);
+                    const float rayStartOffset = std::max(0.0f, distToCharPlane + 0.45f);
+                    const glm::vec3 rayStart = camPos + camRayDir * rayStartOffset;
+                    Kite::PhysicsQueryFilter filter{};
+                    filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
+                    Kite::RayCastHit hit{};
+                    if (physScene->CastRay(rayStart, camRayDir, 120.0f, hit, filter)) {
+                        aimTargetWorld = (hit.Distance >= 2.0f) ? hit.Position : (rayStart + camRayDir * 2.0f);
+                    }
+                }
+            }
+        }
+    }
+    const glm::quat curBasisRot = glm::angleAxis(glm::radians(-MeshForwardYawOffsetDeg), glm::vec3(0.0f, 1.0f, 0.0f)) * tc.Rotation;
+    const glm::vec3 curForwardRaw = curBasisRot * glm::vec3(0.0f, 0.0f, 1.0f);
+    const glm::vec3 curForward = (std::hypot(curForwardRaw.x, curForwardRaw.z) > 1e-4f)
+        ? glm::normalize(glm::vec3(curForwardRaw.x, 0.0f, curForwardRaw.z))
+        : m_DesiredFaceDir;
+    const glm::vec3 curRight = curBasisRot * glm::vec3(-1.0f, 0.0f, 0.0f);
+    const float shoulderHeight = activeCrouch ? 1.02f : 1.42f;
+    const glm::vec3 aimOrigin = tc.Translation + glm::vec3(0.0f, shoulderHeight, 0.0f) + curRight * 0.14f + curForward * 0.28f;
+    const glm::vec3 toAimTarget = aimTargetWorld - aimOrigin;
+    const glm::vec3 aimDirWorld = (glm::length(toAimTarget) > 1e-4f) ? glm::normalize(toAimTarget) : camRayDir;
+    const float aimHorizLen = std::hypot(aimDirWorld.x, aimDirWorld.z);
+    const glm::vec3 aimHoriz = (aimHorizLen > 1e-4f)
+        ? glm::vec3(aimDirWorld.x / aimHorizLen, 0.0f, aimDirWorld.z / aimHorizLen)
+        : camViewForward;
+
     bool holdRotationForTurn = false;
     glm::vec3 targetFaceDir = m_DesiredFaceDir;
 
-    if (StrafeMode && !isMoving && ccc.IsGrounded && !AutoShowcase) {
+    if (StrafeMode && !m_EffectiveADS && !isMoving && ccc.IsGrounded && !AutoShowcase) {
         holdRotationForTurn = true;
         const bool canStartTurn = activeAnimState == "Idle" || activeAnimState == "CrouchIdle" ||
                                   activeAnimState == "IdleADS" ||
@@ -1096,7 +1154,9 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         m_TurnInPlaceDir = 0;
         m_TurnPulseTimer = 0.0f;
         m_TurnInPlaceTimer = 0.0f;
-        if (StrafeMode) {
+        if (m_EffectiveADS) {
+            targetFaceDir = aimHoriz;
+        } else if (StrafeMode) {
             targetFaceDir = camViewForward;
             if (isMoving) {
                 const glm::vec3 bankDir = m_AnimMoveDir;
@@ -1125,7 +1185,8 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         const float targetYaw = std::atan2(m_DesiredFaceDir.x, m_DesiredFaceDir.z) + glm::radians(MeshForwardYawOffsetDeg);
         targetRot = glm::angleAxis(targetYaw, glm::vec3(0.0f, 1.0f, 0.0f));
         if (!holdRotationForTurn && !snappedTurnExit) {
-            const float alpha = 1.0f - std::exp(-TurnSpeed * dt);
+            const float effectiveTurnSpeed = m_EffectiveADS ? std::max(TurnSpeed, 16.0f) : TurnSpeed;
+            const float alpha = 1.0f - std::exp(-effectiveTurnSpeed * dt);
             tc.Rotation = glm::normalize(glm::slerp(tc.Rotation, targetRot, std::clamp(alpha, 0.0f, 1.0f)));
         }
     }
@@ -1147,12 +1208,6 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
     }
 
     // Project movement into target character local basis (+Z forward, -X right in right-handed Y-up)
-    m_CrosshairBloomTimer = std::max(0.0f, m_CrosshairBloomTimer - dt);
-    const bool holdRightMouseADS = !gameplayBlocked && !m_OverlayMenuOpen &&
-        (Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) &&
-        Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight);
-    m_EffectiveADS = (m_WeaponStance != WeaponStance::Unarmed) && !m_OverlayMenuOpen && (m_IsADS || holdRightMouseADS);
-
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         const float menuTimeScale = (m_OverlayMenuOpen && m_OverlayMenuHoldMode) ? 0.35f : 1.0f;
@@ -1254,10 +1309,13 @@ void LyraControlScript::OnFixedUpdate(Kite::Timestep ts) {
         const glm::vec3 actualForward = (std::hypot(actualForwardRaw.x, actualForwardRaw.z) > 1e-4f)
             ? glm::normalize(glm::vec3(actualForwardRaw.x, 0.0f, actualForwardRaw.z))
             : m_DesiredFaceDir;
-        const float aoDot = std::clamp(glm::dot(actualForward, camViewForward), -1.0f, 1.0f);
-        const float aoCrossY = actualForward.z * camViewForward.x - actualForward.x * camViewForward.z;
+        const glm::vec3 desiredAimHoriz = (m_WeaponStance != WeaponStance::Unarmed) ? aimHoriz : camViewForward;
+        const float aoDot = std::clamp(glm::dot(actualForward, desiredAimHoriz), -1.0f, 1.0f);
+        const float aoCrossY = actualForward.z * desiredAimHoriz.x - actualForward.x * desiredAimHoriz.z;
         const float aimYawDeg = std::clamp(-glm::degrees(std::atan2(aoCrossY, aoDot)), -175.0f, 175.0f);
-        const float aimPitchDeg = std::clamp(pawn.ControlEulerDeg.x * 1.4f, -85.0f, 85.0f);
+        const float aimPitchDeg = (m_WeaponStance != WeaponStance::Unarmed)
+            ? std::clamp(glm::degrees(std::asin(std::clamp(aimDirWorld.y, -1.0f, 1.0f))), -85.0f, 85.0f)
+            : std::clamp(pawn.ControlEulerDeg.x, -85.0f, 85.0f);
         float aimOffsetAlpha = m_AimOffsetUserEnabled ? 1.0f : 0.0f;
         if (AutoShowcase || IsTurnStateName(activeAnimState) ||
             activeAnimState == "IdleBreakFidget" || activeAnimState == "IdleBreakScan") {
