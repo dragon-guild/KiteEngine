@@ -19,11 +19,12 @@ if(COMMAND kite_add_plugin_module)
         Runtime/src/BehaviorTreeVM.cpp
         Runtime/src/AIPatrolNavigation.cpp
         Runtime/src/AIPerceptionSystem.cpp
+        Runtime/src/AIEnvironmentQuery.cpp
         Runtime/src/AIRuntimeExports.cpp
     )
     if(TARGET AIRuntime)
         target_include_directories(AIRuntime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/include")
-        target_compile_definitions(AIRuntime PRIVATE KITE_AI_HAS_PERCEPTION=1)
+        target_compile_definitions(AIRuntime PRIVATE KITE_AI_HAS_PERCEPTION=1 KITE_AI_HAS_EQS=1)
     endif()
     kite_add_plugin_module(AIEditor editor
         Editor/src/AIPluginEditor.cpp

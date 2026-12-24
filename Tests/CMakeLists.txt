@@ -1434,6 +1434,7 @@ if(KITE_BUILD_EDITOR)
         ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/BehaviorTreeVM.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/AIPatrolNavigation.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/AIPerceptionSystem.cpp
+        ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/AIEnvironmentQuery.cpp
         ${CMAKE_SOURCE_DIR}/Plugins/AI/Runtime/src/AIRuntimeExports.cpp
     )
     target_include_directories(KiteTestAIRuntimeDll PRIVATE
@@ -1444,6 +1445,7 @@ if(KITE_BUILD_EDITOR)
     )
     target_compile_definitions(KiteTestAIRuntimeDll PRIVATE
         KITE_AI_HAS_PERCEPTION=1
+        KITE_AI_HAS_EQS=1
         KITE_PLUGIN_ID="kite.ai"
         KITE_PLUGIN_MODULE_NAME="AIRuntime"
         KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
