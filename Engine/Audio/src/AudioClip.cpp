@@ -23,8 +23,24 @@
 #endif
 #include <miniaudio.h>
 #include <filesystem>
+#include <mutex>
+#include <unordered_map>
 
 namespace Kite {
+
+    namespace {
+        std::mutex s_ClipCacheMutex;
+        std::unordered_map<std::string, std::shared_ptr<AudioClip>> s_ClipCache;
+        uint64_t s_ClipCacheGen = 0;
+    }
+
+    namespace Detail {
+        void ClearAudioClipCache() {
+            std::lock_guard<std::mutex> lock(s_ClipCacheMutex);
+            s_ClipCache.clear();
+            s_ClipCacheGen = 0;
+        }
+    }
 
     static AudioFormat DetectFormat(const std::filesystem::path& path) {
         std::string ext = PathToUtf8(path.extension());
@@ -80,7 +96,34 @@ namespace Kite {
     AudioClip::~AudioClip() = default;
 
     std::shared_ptr<AudioClip> AudioClip::Create(const std::string& filepath, bool streamFromDisk) {
-        return std::make_shared<AudioClip>(filepath, streamFromDisk);
+        if (filepath.empty()) {
+            return std::make_shared<AudioClip>(filepath, streamFromDisk);
+        }
+        const std::filesystem::path relPath = PathFromUtf8(filepath);
+        const std::filesystem::path resolved = FileSystem::ResolveAssetPath(relPath);
+        const std::filesystem::path loadPath = (!resolved.empty() && FileSystem::Exists(resolved)) ? resolved : relPath;
+        const uint64_t gen = FileSystem::GetSourceGeneration();
+        const std::string key = PathToUtf8(loadPath) + (streamFromDisk ? "|1" : "|0");
+
+        {
+            std::lock_guard<std::mutex> lock(s_ClipCacheMutex);
+            if (s_ClipCacheGen != gen) {
+                s_ClipCache.clear();
+                s_ClipCacheGen = gen;
+            }
+            if (auto it = s_ClipCache.find(key); it != s_ClipCache.end()) {
+                return it->second;
+            }
+        }
+
+        auto clip = std::make_shared<AudioClip>(filepath, streamFromDisk);
+        if (clip && clip->IsLoaded()) {
+            std::lock_guard<std::mutex> lock(s_ClipCacheMutex);
+            if (s_ClipCacheGen == gen && s_ClipCache.size() < 512u) {
+                s_ClipCache[key] = clip;
+            }
+        }
+        return clip;
     }
 
 }

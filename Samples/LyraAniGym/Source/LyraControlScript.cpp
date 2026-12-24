@@ -368,6 +368,8 @@ namespace {
         }
         auto& mesh = ent.AddComponent<Kite::MeshInstance3D>(meshPath, 3, 1.0f, albedo, albedo);
         mesh.CastRTShadows = false;
+        mesh.VisibleInRTReflections = false;
+        mesh.RTParticipation = Kite::RTParticipationMode::ExcludeFromRT;
         mesh.ReceiveDecals = false;
         auto& mat = ent.AddComponent<Kite::MaterialComponent>();
         mat.AlbedoColor = albedo;
@@ -414,6 +416,7 @@ void LyraControlScript::EnsureCombatFXPool() {
             0.2f);
         auto& light = m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(
             glm::vec3(1.0f, 0.72f, 0.28f), 0.0f, 5.0f, 1.5f);
+        light.Shadows.CastShadows = false;
         light.Intensity = 0.0f;
     }
 

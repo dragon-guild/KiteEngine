@@ -26,7 +26,16 @@
 
 namespace Kite {
 
+    namespace Detail {
+        void ClearAudioClipCache();
+        void ClearAudioSourcePrototypeCache();
+    }
+
     namespace {
+        std::mutex s_CueCacheMutex;
+        std::unordered_map<std::string, SoundCueAsset> s_CueCache;
+        uint64_t s_CueCacheGen = 0;
+
         struct VFSAudioFile {
             std::vector<uint8_t> Data;
             size_t Cursor = 0;
@@ -215,6 +224,14 @@ namespace Kite {
             }
             s_ActiveOneShots.clear();
         }
+
+        {
+            std::lock_guard<std::mutex> lock(s_CueCacheMutex);
+            s_CueCache.clear();
+            s_CueCacheGen = 0;
+        }
+        Detail::ClearAudioSourcePrototypeCache();
+        Detail::ClearAudioClipCache();
 
         s_BusGraph.Shutdown();
         s_VoicePool.Clear();
@@ -445,9 +462,29 @@ namespace Kite {
                                               f32 pitchScale,
                                               const std::unordered_map<std::string, std::string>* switchOverrides,
                                               SoundCueEvalResult* outEval) {
+        if (cuePath.empty()) return kInvalidVoiceHandle;
+        const uint64_t gen = FileSystem::GetSourceGeneration();
         SoundCueAsset cue{};
-        if (!SoundCueCodec::LoadFromVFS(cuePath, cue, nullptr)) {
-            return kInvalidVoiceHandle;
+        bool cacheHit = false;
+        {
+            std::lock_guard<std::mutex> lock(s_CueCacheMutex);
+            if (s_CueCacheGen != gen) {
+                s_CueCache.clear();
+                s_CueCacheGen = gen;
+            }
+            if (auto it = s_CueCache.find(cuePath); it != s_CueCache.end()) {
+                cue = it->second;
+                cacheHit = true;
+            }
+        }
+        if (!cacheHit) {
+            if (!SoundCueCodec::LoadFromVFS(cuePath, cue, nullptr)) {
+                return kInvalidVoiceHandle;
+            }
+            std::lock_guard<std::mutex> lock(s_CueCacheMutex);
+            if (s_CueCacheGen == gen && s_CueCache.size() < 512u) {
+                s_CueCache[cuePath] = cue;
+            }
         }
         return PlaySoundCue(cue, spatialized, position, volumeScale, pitchScale, switchOverrides, outEval);
     }

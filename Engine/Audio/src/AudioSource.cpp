@@ -25,8 +25,35 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <mutex>
+#include <unordered_map>
 
 namespace Kite {
+
+    namespace {
+        struct SoundProtoDeleter {
+            void operator()(ma_sound* s) const noexcept {
+                if (!s) return;
+                ma_sound_uninit(s);
+                delete s;
+            }
+        };
+
+        std::mutex s_ProtoCacheMutex;
+        std::unordered_map<std::string, std::unique_ptr<ma_sound, SoundProtoDeleter>> s_ProtoCache;
+        ma_engine* s_ProtoCacheEngine = nullptr;
+        uint64_t s_ProtoCacheGen = 0;
+        constexpr size_t kMaxProtoCacheEntries = 256u;
+    }
+
+    namespace Detail {
+        void ClearAudioSourcePrototypeCache() {
+            std::lock_guard<std::mutex> lock(s_ProtoCacheMutex);
+            s_ProtoCache.clear();
+            s_ProtoCacheEngine = nullptr;
+            s_ProtoCacheGen = 0;
+        }
+    }
 
     struct KiteAudioLpfNode {
         ma_lpf_node Node{};
@@ -132,14 +159,48 @@ namespace Kite {
 
         ma_uint32 flags = streamFromDisk ? MA_SOUND_FLAG_STREAM : MA_SOUND_FLAG_DECODE;
         auto* busGroup = static_cast<ma_sound_group*>(AudioEngine::GetBusGraph().GetNativeSoundGroup(m_BusName));
-        ma_result result = ma_sound_init_from_file(
-            engine,
-            vfsPathUtf8.c_str(),
-            flags,
-            busGroup,
-            nullptr,
-            m_Sound.get()
-        );
+        ma_result result = MA_ERROR;
+
+        if (!streamFromDisk) {
+            const uint64_t gen = FileSystem::GetSourceGeneration();
+            std::lock_guard<std::mutex> lock(s_ProtoCacheMutex);
+            if (s_ProtoCacheEngine != engine || s_ProtoCacheGen != gen) {
+                s_ProtoCache.clear();
+                s_ProtoCacheEngine = engine;
+                s_ProtoCacheGen = gen;
+            }
+            auto it = s_ProtoCache.find(vfsPathUtf8);
+            if (it == s_ProtoCache.end() && s_ProtoCache.size() < kMaxProtoCacheEntries) {
+                std::unique_ptr<ma_sound, SoundProtoDeleter> proto(new ma_sound());
+                const ma_result protoRes = ma_sound_init_from_file(
+                    engine,
+                    vfsPathUtf8.c_str(),
+                    MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_DEFAULT_ATTACHMENT,
+                    nullptr,
+                    nullptr,
+                    proto.get()
+                );
+                if (protoRes == MA_SUCCESS) {
+                    it = s_ProtoCache.emplace(vfsPathUtf8, std::move(proto)).first;
+                } else {
+                    delete proto.release(); // init failed; delete without uninit
+                }
+            }
+            if (it != s_ProtoCache.end() && it->second) {
+                result = ma_sound_init_copy(engine, it->second.get(), MA_SOUND_FLAG_DECODE, busGroup, m_Sound.get());
+            }
+        }
+
+        if (result != MA_SUCCESS) {
+            result = ma_sound_init_from_file(
+                engine,
+                vfsPathUtf8.c_str(),
+                flags,
+                busGroup,
+                nullptr,
+                m_Sound.get()
+            );
+        }
 
         if (result != MA_SUCCESS) {
             KITE_CORE_WARN("AudioSource: miniaudio failed to initialize sound '{0}' (error: {1})", filepath, (int)result);
