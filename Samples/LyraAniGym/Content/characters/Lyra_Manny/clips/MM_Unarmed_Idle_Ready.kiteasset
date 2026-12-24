@@ -8,4 +8,16 @@ AnimationClip {
     channelDataRef: "MM_Unarmed_Idle_Ready.animbin"
     duration: 7.5666666
     frameRate: 30
+
+    SyncMarker {
+        id: "sync-MM_Unarmed_Idle_Ready-L"
+        name: "LeftFootDown"
+        time: 0
+    }
+
+    SyncMarker {
+        id: "sync-MM_Unarmed_Idle_Ready-R"
+        name: "RightFootDown"
+        time: 3.7833333
+    }
 }

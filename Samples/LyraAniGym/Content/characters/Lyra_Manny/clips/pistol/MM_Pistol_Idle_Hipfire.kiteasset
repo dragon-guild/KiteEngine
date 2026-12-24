@@ -8,4 +8,16 @@ AnimationClip {
     channelDataRef: "MM_Pistol_Idle_Hipfire.animbin"
     duration: 6.36666679
     frameRate: 30
+
+    SyncMarker {
+        id: "sync-MM_Pistol_Idle_Hipfire-L"
+        name: "LeftFootDown"
+        time: 0
+    }
+
+    SyncMarker {
+        id: "sync-MM_Pistol_Idle_Hipfire-R"
+        name: "RightFootDown"
+        time: 3.1833334
+    }
 }

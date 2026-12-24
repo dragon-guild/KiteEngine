@@ -43,6 +43,6 @@
 | :--- | :--- | :---: |
 | `SoundCue` & `VoicePool` CPU Tests | `KiteM61SoundCueAndVoiceTests` (Debug & Release, `-L cpu`) | **PASS** (`0.08s` Debug / `0.08s` Release) |
 | Acoustics, Occlusion & Virtualization Tests | `KiteM61AcousticsAndOcclusionTests` (Debug & Release, `-L cpu`) | **PASS** (`0.12s` Debug / `0.10s` Release) |
-| Cooker, Linter (`S001`–`S003`) & Export | `KiteM61AudioCookerAndBridgeTests`, `KiteCooker lint`, `verify_runtime_export.py` | **PASS** (`0.45s` Debug / `0.25s` Release; `LyraAniGym` `0` errors; `Data.kitepak` `KTDC SCUE` verified; `audio-dx12` boot blocked by pre-existing `VSMSkinnedShadow` prewarm miss) |
+| Cooker, Linter (`S001`–`S003`) & Export | `KiteM61AudioCookerAndBridgeTests`, `KiteCooker lint`, `verify_runtime_export.py` | **PASS** (`0.45s` Debug / `0.25s` Release; `LyraAniGym` `0 errors, 0 warnings`; `Data.kitepak` `KTDC SCUE` verified; `audio-dx12` & `audio-vulkan` PASS after `VSMSkinnedShadow` prewarm fix) |
 | Architecture & TU Audit | `python scripts/check_architecture.py` (`0` violations) & all new TUs `<= 1,000` lines | **PASS** (`1,581` files, `max = 769` lines) |
 | Interactive Audition & Mixer Walkthrough | Manual `AudioMixerPanel` & `SoundCue` preview in `KiteEditor` | **NOT RUN** |
