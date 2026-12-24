@@ -1,0 +1,19 @@
+# KiteFileIdentity: 1 16531795148351389192
+AnimationClip {
+    id: "anim-14681995583545554547"
+    name: "M_Neutral_Stand_Turn_045_R"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Stand_Turn_045_R.animbin"
+    duration: 1.66666663
+    frameRate: 30
+
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+}

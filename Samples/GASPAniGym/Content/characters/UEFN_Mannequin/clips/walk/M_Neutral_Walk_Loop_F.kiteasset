@@ -1,0 +1,19 @@
+# KiteFileIdentity: 1 12617072646732648801
+AnimationClip {
+    id: "anim-18206026586316092875"
+    name: "M_Neutral_Walk_Loop_F"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Walk_Loop_F.animbin"
+    duration: 4
+    frameRate: 30
+
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+}

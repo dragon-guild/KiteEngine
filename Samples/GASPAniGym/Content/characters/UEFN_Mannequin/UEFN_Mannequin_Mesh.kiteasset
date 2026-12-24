@@ -1,0 +1,15 @@
+# KiteFileIdentity: 1 1645381152932877212
+SkeletalMesh {
+    id: "anim-2998021582281605666"
+    name: "UEFN_Mannequin_Mesh"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    geometryRef: "characters/UEFN_Mannequin/UEFN_Mannequin.skelgeom"
+    sourceImportPath: ""
+
+    MaterialSlot {
+        id: "slot_0"
+        name: "M_UEFN_Mannequin"
+        defaultMaterialRef: "characters/UEFN_Mannequin/M_UEFN_Mannequin.kiteasset"
+    }
+}

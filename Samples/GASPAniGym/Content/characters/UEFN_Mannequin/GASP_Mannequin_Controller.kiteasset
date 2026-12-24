@@ -1,0 +1,357 @@
+# KiteFileIdentity: 1 7200000000003000001
+AnimatorController {
+    id: "anim-gasp-mannequin-ctrl"
+    name: "GASP_Mannequin_Controller"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    entryStateId: "st-gasp-stand"
+
+    Parameter {
+        id: "param-gasp-grounded"
+        name: "IsGrounded"
+        type: "Bool"
+        default: true
+    }
+
+    Parameter {
+        id: "param-gasp-crouch"
+        name: "IsCrouching"
+        type: "Bool"
+        default: false
+    }
+
+    Parameter {
+        id: "param-gasp-vertvel"
+        name: "VerticalVelocity"
+        type: "Float"
+        default: 0
+    }
+
+    Parameter {
+        id: "param-gasp-speed"
+        name: "Speed"
+        type: "Float"
+        default: 0
+    }
+
+    State {
+        id: "st-gasp-stand"
+        name: "StandLocomotion"
+        nodeType: "MotionMatching"
+        motionRef: "characters/UEFN_Mannequin/PSDB_GASP_Stand.kiteasset"
+        speedMultiplier: 1.0
+        loop: true
+        graphPosition: [100, 140]
+    }
+
+    State {
+        id: "st-gasp-crouch"
+        name: "CrouchLocomotion"
+        nodeType: "MotionMatching"
+        motionRef: "characters/UEFN_Mannequin/PSDB_GASP_Crouch.kiteasset"
+        speedMultiplier: 1.0
+        loop: true
+        graphPosition: [100, 320]
+    }
+
+    State {
+        id: "st-gasp-jump-start"
+        name: "JumpStart"
+        nodeType: "Clip"
+        motionRef: "characters/UEFN_Mannequin/clips/jump/M_Neutral_Jump_F_Start_Run_Lfoot.kiteasset"
+        speedMultiplier: 1.0
+        loop: false
+        graphPosition: [420, 80]
+    }
+
+    State {
+        id: "st-gasp-fall"
+        name: "FallLoop"
+        nodeType: "Clip"
+        motionRef: "characters/UEFN_Mannequin/clips/jump/M_Neutral_Jump_Loop_Fall.kiteasset"
+        speedMultiplier: 1.0
+        loop: true
+        graphPosition: [420, 220]
+    }
+
+    State {
+        id: "st-gasp-land"
+        name: "Land"
+        nodeType: "Clip"
+        motionRef: "characters/UEFN_Mannequin/clips/jump/M_Neutral_Jump_F_Land_Run_Light_Lfoot.kiteasset"
+        speedMultiplier: 1.0
+        loop: false
+        graphPosition: [420, 360]
+    }
+
+    Transition {
+        id: "tr-stand-to-crouch"
+        fromState: "st-gasp-stand"
+        toState: "st-gasp-crouch"
+        crossfadeSeconds: 0.22
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 10
+        Condition {
+            parameter: "param-gasp-crouch"
+            operator: "IsTrue"
+            operandType: "Bool"
+            operand: true
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-to-stand"
+        fromState: "st-gasp-crouch"
+        toState: "st-gasp-stand"
+        crossfadeSeconds: 0.22
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 10
+        Condition {
+            parameter: "param-gasp-crouch"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+    }
+
+    Transition {
+        id: "tr-stand-to-jump"
+        fromState: "st-gasp-stand"
+        toState: "st-gasp-jump-start"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 20
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+        Condition {
+            parameter: "param-gasp-vertvel"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.5
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-to-jump"
+        fromState: "st-gasp-crouch"
+        toState: "st-gasp-jump-start"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 20
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+        Condition {
+            parameter: "param-gasp-vertvel"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.5
+        }
+    }
+
+    Transition {
+        id: "tr-stand-to-fall"
+        fromState: "st-gasp-stand"
+        toState: "st-gasp-fall"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 15
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+        Condition {
+            parameter: "param-gasp-vertvel"
+            operator: "LessOrEqual"
+            operandType: "Float"
+            operand: 0.5
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-to-fall"
+        fromState: "st-gasp-crouch"
+        toState: "st-gasp-fall"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 15
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+        Condition {
+            parameter: "param-gasp-vertvel"
+            operator: "LessOrEqual"
+            operandType: "Float"
+            operand: 0.5
+        }
+    }
+
+    Transition {
+        id: "tr-jump-to-fall-vel"
+        fromState: "st-gasp-jump-start"
+        toState: "st-gasp-fall"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 10
+        Condition {
+            parameter: "param-gasp-vertvel"
+            operator: "Less"
+            operandType: "Float"
+            operand: 0.0
+        }
+    }
+
+    Transition {
+        id: "tr-jump-to-fall-exit"
+        fromState: "st-gasp-jump-start"
+        toState: "st-gasp-fall"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.85
+        priority: 5
+    }
+
+    Transition {
+        id: "tr-jump-to-land"
+        fromState: "st-gasp-jump-start"
+        toState: "st-gasp-land"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 20
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsTrue"
+            operandType: "Bool"
+            operand: true
+        }
+    }
+
+    Transition {
+        id: "tr-fall-to-land"
+        fromState: "st-gasp-fall"
+        toState: "st-gasp-land"
+        crossfadeSeconds: 0.12
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 20
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsTrue"
+            operandType: "Bool"
+            operand: true
+        }
+    }
+
+    Transition {
+        id: "tr-land-to-stand-move"
+        fromState: "st-gasp-land"
+        toState: "st-gasp-stand"
+        crossfadeSeconds: 0.20
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 12
+        Condition {
+            parameter: "param-gasp-crouch"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+        Condition {
+            parameter: "param-gasp-speed"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.5
+        }
+    }
+
+    Transition {
+        id: "tr-land-to-stand-exit"
+        fromState: "st-gasp-land"
+        toState: "st-gasp-stand"
+        crossfadeSeconds: 0.22
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.35
+        priority: 6
+        Condition {
+            parameter: "param-gasp-crouch"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+    }
+
+    Transition {
+        id: "tr-land-to-crouch-exit"
+        fromState: "st-gasp-land"
+        toState: "st-gasp-crouch"
+        crossfadeSeconds: 0.22
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.35
+        priority: 6
+        Condition {
+            parameter: "param-gasp-crouch"
+            operator: "IsTrue"
+            operandType: "Bool"
+            operand: true
+        }
+    }
+
+    PoseGraphNode {
+        id: "pg-gasp-sm"
+        name: "StateMachine"
+        nodeType: "StateMachine"
+        graphPosition: [80, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-gasp-footik"
+        name: "FootIK"
+        nodeType: "ApplyFootIK"
+        graphPosition: [340, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-gasp-out"
+        name: "OutputPose"
+        nodeType: "OutputPose"
+        graphPosition: [600, 180]
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-1"
+        fromNodeId: "pg-gasp-sm"
+        toNodeId: "pg-gasp-footik"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-2"
+        fromNodeId: "pg-gasp-footik"
+        toNodeId: "pg-gasp-out"
+        inputPin: "Input"
+    }
+}

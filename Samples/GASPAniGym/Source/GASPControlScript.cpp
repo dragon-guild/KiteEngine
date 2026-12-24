@@ -1,0 +1,369 @@
+// Copyright 2026 Nguyen Phong (phong-nn) <nguyenphong0210pt@gmail.com>
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include "GASPControlScript.hpp"
+
+#include <Kite/AnimationComponents.hpp>
+#include <Kite/CameraComponents.hpp>
+#include <Kite/Components.hpp>
+#include <Kite/Input.hpp>
+#include <Kite/KeyCodes.hpp>
+#include <Kite/Log.hpp>
+
+#include <glm/gtc/quaternion.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace {
+
+    glm::vec2 NormalizeXZ(const glm::vec2& v, const glm::vec2& fallback = glm::vec2(0.0f, 1.0f)) {
+        const float lenSq = glm::dot(v, v);
+        if (lenSq < 1e-8f) {
+            return fallback;
+        }
+        return v / std::sqrt(lenSq);
+    }
+
+    // Must match RotateXZIntoFrame in Engine/Animation/src/PoseSearchDatabase.cpp:
+    // frameFwd maps to +Z (0, 1) and right = (frameFwd.y, -frameFwd.x).
+    glm::vec2 RotateXZIntoCharFrame(const glm::vec2& worldVecXZ, const glm::vec2& frameFwdXZ) {
+        const glm::vec2 right(frameFwdXZ.y, -frameFwdXZ.x);
+        return glm::vec2(glm::dot(worldVecXZ, right), glm::dot(worldVecXZ, frameFwdXZ));
+    }
+
+    glm::vec3 ClampVecLength(const glm::vec3& v, float maxLen) {
+        const float lenSq = glm::dot(v, v);
+        if (lenSq > maxLen * maxLen && lenSq > 1e-8f) {
+            return v * (maxLen / std::sqrt(lenSq));
+        }
+        return v;
+    }
+
+} // namespace
+
+void GASPControlScript::RegisterFields(Kite::ScriptFieldRegistry& reg) {
+    reg.AddField("StrafeMode", &GASPControlScript::StrafeMode, "Lock facing toward camera (toggle: Tab)");
+    reg.AddField("WalkSpeed", &GASPControlScript::WalkSpeed, 0.5f, 4.0f, "Walk speed (m/s) while holding Alt");
+    reg.AddField("RunSpeed", &GASPControlScript::RunSpeed, 1.5f, 8.0f, "Default run speed (m/s)");
+    reg.AddField("SprintSpeed", &GASPControlScript::SprintSpeed, 3.0f, 12.0f, "Sprint speed (m/s) while holding Shift");
+    reg.AddField("CrouchSpeed", &GASPControlScript::CrouchSpeed, 0.5f, 4.0f, "Crouch speed (m/s)");
+    reg.AddField("TurnSpeed", &GASPControlScript::TurnSpeed, 1.0f, 30.0f, "Character yaw slerp rate (1/s)");
+    reg.AddField("MouseSensitivity", &GASPControlScript::MouseSensitivity, 0.02f, 2.0f, "Mouse orbit sensitivity");
+    reg.AddField("InvertMouseX", &GASPControlScript::InvertMouseX, "Invert horizontal mouse look");
+    reg.AddField("InvertMouseY", &GASPControlScript::InvertMouseY, "Invert vertical mouse look");
+    reg.AddField("MeshForwardYawOffsetDeg", &GASPControlScript::MeshForwardYawOffsetDeg, -180.0f, 180.0f, "Extra yaw offset for skeletal rest pose forward axis");
+}
+
+void GASPControlScript::OnCreate() {
+    m_IsCrouching = false;
+    m_FootIKUserEnabled = true;
+    m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
+    m_PoseBonesResolved = false;
+    m_PelvisBoneIdx = -1;
+    m_LeftFootBoneIdx = -1;
+    m_RightFootBoneIdx = -1;
+    m_HasPoseHistory = false;
+    m_LeftFootPos = glm::vec3(0.0f);
+    m_RightFootPos = glm::vec3(0.0f);
+    m_PelvisPos = glm::vec3(0.0f);
+    m_LeftFootVel = glm::vec3(0.0f);
+    m_RightFootVel = glm::vec3(0.0f);
+    m_PelvisVel = glm::vec3(0.0f);
+    m_TelemetryCooldown = 0.0f;
+
+    if (HasComponent<Kite::CharacterControllerComponent>()) {
+        auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+        ccc.WalkSpeed = RunSpeed;
+        ccc.RunSpeed = SprintSpeed;
+        ccc.TurnSmoothing = TurnSpeed;
+        ccc.OrientRotationToMovement = false;
+    }
+    if (!HasComponent<Kite::PawnControlInputComponent>()) {
+        auto& pawn = GetEntity().AddComponent<Kite::PawnControlInputComponent>();
+        pawn.ControlEulerDeg = { -14.0f, 0.0f, 0.0f };
+    }
+    if (HasComponent<Kite::AnimatorComponent>()) {
+        auto& anim = GetComponent<Kite::AnimatorComponent>();
+        anim.Playing = true;
+        anim.PlaybackSpeed = 1.0f;
+        anim.SetBool("IsGrounded", true);
+        anim.SetBool("IsCrouching", false);
+        anim.SetFloat("VerticalVelocity", 0.0f);
+        anim.SetFloat("Speed", 0.0f);
+    }
+
+    KITE_INFO("GASPControlScript ready: WASD Run, Alt Walk, Shift Sprint, C/Ctrl Crouch, Space Jump, Tab Orient/Strafe, Click/RMB/Q/E Camera, F1 FootIK, I MotionMatch Telemetry");
+}
+
+void GASPControlScript::ResolvePoseBonesIfNeeded() {
+    if (m_PoseBonesResolved || !HasComponent<Kite::AnimatorComponent>()) {
+        return;
+    }
+    const auto& anim = GetComponent<Kite::AnimatorComponent>();
+    if (!anim.AnimatorInstance) {
+        return;
+    }
+    const auto skel = anim.AnimatorInstance->GetSkeleton();
+    if (!skel) {
+        return;
+    }
+    m_PelvisBoneIdx = skel->FindBoneIndex("pelvis");
+    m_LeftFootBoneIdx = skel->FindBoneIndex("foot_l");
+    m_RightFootBoneIdx = skel->FindBoneIndex("foot_r");
+    m_PoseBonesResolved = (m_PelvisBoneIdx >= 0 || m_LeftFootBoneIdx >= 0 || m_RightFootBoneIdx >= 0);
+}
+
+void GASPControlScript::UpdatePoseFeatureHistory(float dt) {
+    if (dt <= 1e-4f || !HasComponent<Kite::AnimatorComponent>()) {
+        return;
+    }
+    ResolvePoseBonesIfNeeded();
+    if (!m_PoseBonesResolved) {
+        return;
+    }
+    const auto& anim = GetComponent<Kite::AnimatorComponent>();
+    if (!anim.AnimatorInstance) {
+        return;
+    }
+    const auto& globals = anim.AnimatorInstance->GetGlobalMatrices();
+    auto readLocalPos = [&](int idx, const glm::vec3& fallback) -> glm::vec3 {
+        if (idx >= 0 && static_cast<size_t>(idx) < globals.size()) {
+            const glm::vec3 p = glm::vec3(globals[static_cast<size_t>(idx)][3]);
+            if (std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z)) {
+                return p;
+            }
+        }
+        return fallback;
+    };
+
+    const glm::vec3 curLF = readLocalPos(m_LeftFootBoneIdx, m_LeftFootPos);
+    const glm::vec3 curRF = readLocalPos(m_RightFootBoneIdx, m_RightFootPos);
+    const glm::vec3 curPel = readLocalPos(m_PelvisBoneIdx, m_PelvisPos);
+
+    if (!m_HasPoseHistory) {
+        m_LeftFootPos = curLF;
+        m_RightFootPos = curRF;
+        m_PelvisPos = curPel;
+        m_LeftFootVel = glm::vec3(0.0f);
+        m_RightFootVel = glm::vec3(0.0f);
+        m_PelvisVel = glm::vec3(0.0f);
+        m_HasPoseHistory = true;
+        return;
+    }
+
+    const float smooth = 1.0f - std::exp(-20.0f * dt);
+    const glm::vec3 rawLFVel = ClampVecLength((curLF - m_LeftFootPos) / dt, 15.0f);
+    const glm::vec3 rawRFVel = ClampVecLength((curRF - m_RightFootPos) / dt, 15.0f);
+    const glm::vec3 rawPelVel = ClampVecLength((curPel - m_PelvisPos) / dt, 15.0f);
+
+    m_LeftFootVel = glm::mix(m_LeftFootVel, rawLFVel, smooth);
+    m_RightFootVel = glm::mix(m_RightFootVel, rawRFVel, smooth);
+    m_PelvisVel = glm::mix(m_PelvisVel, rawPelVel, smooth);
+    m_LeftFootPos = curLF;
+    m_RightFootPos = curRF;
+    m_PelvisPos = curPel;
+}
+
+void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHorizVel,
+                                                       const glm::vec3& desiredHorizVel,
+                                                       const glm::vec3& curFaceDir,
+                                                       const glm::vec3& desiredFaceDir) {
+    Kite::PoseSearchQuery query{};
+    const glm::vec2 baseFwdXZ = NormalizeXZ(glm::vec2(curFaceDir.x, curFaceDir.z), glm::vec2(0.0f, -1.0f));
+    const glm::vec2 desiredFwdXZ = NormalizeXZ(glm::vec2(desiredFaceDir.x, desiredFaceDir.z), baseFwdXZ);
+
+    // Predict future trajectory at exact PoseSearchDatabase horizons: 0.3s, 0.6s, 1.0s
+    constexpr std::array<float, 3> kHorizons = { 0.3f, 0.6f, 1.0f };
+    constexpr float kSubDt = 0.05f;
+    const bool accelerating = glm::length(desiredHorizVel) > 0.1f;
+    const float velRate = accelerating ? 10.0f : 12.0f;
+
+    glm::vec2 simPosXZ(0.0f);
+    glm::vec2 simVelXZ(curHorizVel.x, curHorizVel.z);
+    const glm::vec2 targetVelXZ(desiredHorizVel.x, desiredHorizVel.z);
+    glm::vec2 simFwdXZ = baseFwdXZ;
+
+    float simT = 0.0f;
+    for (size_t h = 0; h < kHorizons.size(); ++h) {
+        while (simT + 1e-4f < kHorizons[h]) {
+            const float step = std::min(kSubDt, kHorizons[h] - simT);
+            const float vAlpha = 1.0f - std::exp(-velRate * step);
+            const float fAlpha = 1.0f - std::exp(-TurnSpeed * step);
+            simVelXZ = glm::mix(simVelXZ, targetVelXZ, vAlpha);
+            simPosXZ += simVelXZ * step;
+            simFwdXZ = NormalizeXZ(glm::mix(simFwdXZ, desiredFwdXZ, fAlpha), simFwdXZ);
+            simT += step;
+        }
+        query.TrajectoryPosXZ[h] = RotateXZIntoCharFrame(simPosXZ, baseFwdXZ);
+        query.TrajectoryFacingXZ[h] = NormalizeXZ(RotateXZIntoCharFrame(simFwdXZ, baseFwdXZ), glm::vec2(0.0f, 1.0f));
+    }
+
+    // Combine character-local pelvis/foot velocities with world horizontal velocity expressed in char frame
+    // so planted feet have ~0 m/s velocity matching PoseSearchDatabase::BuildFromClips.
+    const glm::vec2 worldVelLocalXZ = RotateXZIntoCharFrame(glm::vec2(curHorizVel.x, curHorizVel.z), baseFwdXZ);
+    const glm::vec3 worldHorizVelLocal(worldVelLocalXZ.x, 0.0f, worldVelLocalXZ.y);
+    query.LeftFootPos = m_LeftFootPos;
+    query.RightFootPos = m_RightFootPos;
+    query.LeftFootVel = m_LeftFootVel + worldHorizVelLocal;
+    query.RightFootVel = m_RightFootVel + worldHorizVelLocal;
+    query.PelvisVel = glm::vec3(worldVelLocalXZ.x, m_PelvisVel.y, worldVelLocalXZ.y);
+    query.UsePoseFeatures = m_HasPoseHistory;
+
+    SetMotionMatchQuery(query);
+}
+
+void GASPControlScript::OnLateUpdate(Kite::Timestep ts) {
+    UpdatePoseFeatureHistory(std::clamp(ts.GetSeconds(), 0.0f, 0.1f));
+}
+
+void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
+    const float dt = std::max(0.0f, ts.GetSeconds());
+    if (!HasComponent<Kite::CharacterControllerComponent>() ||
+        !HasComponent<Kite::TransformComponent>() ||
+        !HasComponent<Kite::PawnControlInputComponent>()) {
+        return;
+    }
+
+    auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+    auto& tc = GetComponent<Kite::TransformComponent>();
+    auto& pawn = GetComponent<Kite::PawnControlInputComponent>();
+    ccc.OrientRotationToMovement = false;
+
+    const bool gameplayBlocked = Kite::Input::IsGameplayInputBlocked();
+    m_TelemetryCooldown = std::max(0.0f, m_TelemetryCooldown - dt);
+
+    if (!gameplayBlocked) {
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::Tab)) {
+            StrafeMode = !StrafeMode;
+            KITE_INFO("GASPControlScript: StrafeMode = {}", StrafeMode ? "ON" : "OFF (Orient-to-Movement)");
+        }
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::C) || Kite::Input::IsKeyJustPressed(Kite::KeyCode::LeftControl)) {
+            m_IsCrouching = !m_IsCrouching;
+        }
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::F1) && HasComponent<Kite::FootIKComponent>()) {
+            m_FootIKUserEnabled = !m_FootIKUserEnabled;
+            KITE_INFO("GASPControlScript: FootIK = {}", m_FootIKUserEnabled ? "ON" : "OFF");
+        }
+        if (Kite::Input::IsKeyJustPressed(Kite::KeyCode::I)) {
+            const auto res = GetLastMotionMatchResult();
+            KITE_INFO("GASP MotionMatch: clipIdx={} time={:.3f}s cost={:.3f} nodes={} candidates={}",
+                      GetMotionMatchActiveClipIndex(), GetMotionMatchActiveTime(),
+                      res.Cost, res.NodesVisited, res.CandidatesEvaluated);
+        }
+    }
+
+    if (HasComponent<Kite::FootIKComponent>()) {
+        GetComponent<Kite::FootIKComponent>().Enabled = m_FootIKUserEnabled && ccc.IsGrounded;
+    }
+
+    // Camera orbit via locked cursor, right mouse drag, or Q/E
+    const bool allowMouseLook = !gameplayBlocked &&
+        ((Kite::Input::GetCursorMode() == Kite::CursorMode::Locked) ||
+         Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight));
+    if (allowMouseLook) {
+        const auto delta = Kite::Input::GetMouseDelta();
+        const float signX = InvertMouseX ? -1.0f : 1.0f;
+        const float signY = InvertMouseY ? -1.0f : 1.0f;
+        pawn.ControlEulerDeg.y -= delta.first * MouseSensitivity * signX;
+        pawn.ControlEulerDeg.x = std::clamp(pawn.ControlEulerDeg.x - delta.second * MouseSensitivity * signY, -55.0f, 40.0f);
+    }
+    if (!gameplayBlocked && Kite::Input::IsKeyPressed(Kite::KeyCode::Q)) {
+        pawn.ControlEulerDeg.y += 90.0f * dt;
+    }
+    if (!gameplayBlocked && Kite::Input::IsKeyPressed(Kite::KeyCode::E)) {
+        pawn.ControlEulerDeg.y -= 90.0f * dt;
+    }
+
+    // Movement input
+    float forwardInput = 0.0f;
+    float rightInput = 0.0f;
+    if (!gameplayBlocked) {
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::W) || Kite::Input::IsKeyPressed(Kite::KeyCode::Up)) forwardInput += 1.0f;
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::S) || Kite::Input::IsKeyPressed(Kite::KeyCode::Down)) forwardInput -= 1.0f;
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::D) || Kite::Input::IsKeyPressed(Kite::KeyCode::Right)) rightInput += 1.0f;
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::A) || Kite::Input::IsKeyPressed(Kite::KeyCode::Left)) rightInput -= 1.0f;
+    }
+
+    const bool walkHeld = !gameplayBlocked &&
+        (Kite::Input::IsKeyPressed(Kite::KeyCode::LeftAlt) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightAlt));
+    const bool sprintHeld = !gameplayBlocked && !walkHeld && !m_IsCrouching &&
+        (Kite::Input::IsKeyPressed(Kite::KeyCode::LeftShift) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightShift));
+    const bool jumpPressed = !gameplayBlocked && Kite::Input::IsKeyJustPressed(Kite::KeyCode::Space);
+
+    glm::vec2 moveAxis(rightInput, -forwardInput);
+    if (glm::length(moveAxis) > 1.0f) {
+        moveAxis = glm::normalize(moveAxis);
+    }
+    if (jumpPressed) {
+        pawn.JumpRequested = true;
+        m_IsCrouching = false;
+    }
+
+    const float targetSpeed = m_IsCrouching
+        ? CrouchSpeed
+        : (sprintHeld ? SprintSpeed : (walkHeld ? WalkSpeed : RunSpeed));
+
+    pawn.MoveAxis = moveAxis;
+    pawn.SprintHeld = sprintHeld;
+    ccc.WalkSpeed = targetSpeed;
+    ccc.RunSpeed = SprintSpeed;
+
+    // Camera view basis (Kite cameras look down -Z)
+    const float yawRad = glm::radians(pawn.ControlEulerDeg.y);
+    const glm::vec3 camViewForward(-std::sin(yawRad), 0.0f, -std::cos(yawRad));
+    const glm::vec3 camRight(std::cos(yawRad), 0.0f, -std::sin(yawRad));
+
+    const glm::vec3 wishWorld = camRight * moveAxis.x + (-camViewForward) * moveAxis.y;
+    const float wishLen = glm::length(wishWorld);
+    const glm::vec3 wishDir = (wishLen > 0.05f) ? (wishWorld / wishLen) : glm::vec3(0.0f);
+    const glm::vec3 desiredHorizVel = wishDir * (wishLen > 0.05f ? targetSpeed : 0.0f);
+    const glm::vec3 curHorizVel(ccc.Velocity.x, 0.0f, ccc.Velocity.z);
+    const float horizSpeed = glm::length(curHorizVel);
+
+    // Facing rotation
+    glm::vec3 targetFaceDir = m_DesiredFaceDir;
+    if (StrafeMode) {
+        targetFaceDir = camViewForward;
+    } else if (wishLen > 0.05f) {
+        targetFaceDir = wishDir;
+    }
+    if (glm::length(targetFaceDir) > 1e-4f) {
+        m_DesiredFaceDir = glm::normalize(targetFaceDir);
+        const float targetYaw = std::atan2(m_DesiredFaceDir.x, m_DesiredFaceDir.z) + glm::radians(MeshForwardYawOffsetDeg);
+        const glm::quat targetRot = glm::angleAxis(targetYaw, glm::vec3(0.0f, 1.0f, 0.0f));
+        const float alpha = 1.0f - std::exp(-TurnSpeed * dt);
+        tc.Rotation = glm::normalize(glm::slerp(tc.Rotation, targetRot, std::clamp(alpha, 0.0f, 1.0f)));
+    }
+
+    const glm::quat actualBasisRot =
+        glm::angleAxis(glm::radians(-MeshForwardYawOffsetDeg), glm::vec3(0.0f, 1.0f, 0.0f)) * tc.Rotation;
+    const glm::vec3 actualFwdRaw = actualBasisRot * glm::vec3(0.0f, 0.0f, 1.0f);
+    const glm::vec3 curFaceDir = (std::hypot(actualFwdRaw.x, actualFwdRaw.z) > 1e-4f)
+        ? glm::normalize(glm::vec3(actualFwdRaw.x, 0.0f, actualFwdRaw.z))
+        : m_DesiredFaceDir;
+
+    BuildAndSubmitMotionMatchQuery(curHorizVel, desiredHorizVel, curFaceDir, m_DesiredFaceDir);
+
+    if (HasComponent<Kite::AnimatorComponent>()) {
+        auto& anim = GetComponent<Kite::AnimatorComponent>();
+        anim.SetBool("IsGrounded", ccc.IsGrounded);
+        anim.SetBool("IsCrouching", m_IsCrouching);
+        anim.SetFloat("VerticalVelocity", ccc.Velocity.y);
+        anim.SetFloat("Speed", horizSpeed);
+    }
+}
+
+KITE_REGISTER_SCRIPT(GASPControlScript)

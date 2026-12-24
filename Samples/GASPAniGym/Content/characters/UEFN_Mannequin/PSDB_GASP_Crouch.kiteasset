@@ -1,0 +1,34 @@
+PoseSearchDatabase {
+    version: 1
+    id: "psdb-gasp-crouch"
+    name: "PSDB_GASP_Crouch"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    compatibilitySignature: "0a0fa353d677ffcc"
+    sampleRate: 30.0
+    pelvisBone: "pelvis"
+    leftFootBone: "foot_l"
+    rightFootBone: "foot_r"
+    trajectoryWeight: 2.0
+    poseWeight: 1.0
+    velocityWeight: 0.8
+    continuingPoseBias: -0.25
+    inertializeDuration: 0.22
+
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Crouch_Idle_Loop.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Loop_B.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Loop_BL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Loop_BR.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Loop_F.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Loop_FL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Loop_FR.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Loop_LL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Loop_RL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Start_B_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Start_B_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Start_F_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Start_F_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Stop_B_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Stop_B_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Stop_F_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/crouch/M_Neutral_Crouch_Stop_F_Rfoot.kiteasset" }
+}

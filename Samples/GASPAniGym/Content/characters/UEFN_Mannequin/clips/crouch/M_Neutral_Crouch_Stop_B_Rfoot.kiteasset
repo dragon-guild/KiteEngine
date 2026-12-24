@@ -1,0 +1,19 @@
+# KiteFileIdentity: 1 14483520069484087386
+AnimationClip {
+    id: "anim-4613784325206700824"
+    name: "M_Neutral_Crouch_Stop_B_Rfoot"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Crouch_Stop_B_Rfoot.animbin"
+    duration: 6.16666651
+    frameRate: 30
+
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+}

@@ -1,0 +1,38 @@
+# KiteFileIdentity: 1 7200000000002000001
+Material {
+    name: "M_UEFN_Mannequin"
+    shader: "ForwardPBR"
+    useCustomShader: false
+
+    textureMode: "SeparateMaps"
+    surfaceType: "Opaque"
+    cullMode: "Back"
+    alphaCutoff: 0.5
+    depthWrite: true
+    specularHighlights: true
+    environmentReflections: true
+    renderQueue: 2000
+
+    albedoColor: [ 1 , 1 , 1 , 1 ]
+    albedoMap: "characters/UEFN_Mannequin/textures/T_UEFN_Mannequin_D.png"
+    normalMap: "characters/UEFN_Mannequin/textures/T_UEFN_Mannequin_N.png"
+
+    metallic: 0.12
+    roughness: 0.55
+    normalStrength: 1
+    detailNormalStrength: 1
+    detailUVScale: [ 1 , 1 ]
+    detailUVOffset: [ 0 , 0 ]
+    occlusionStrength: 1
+    emissionColor: [ 0 , 0 , 0 ]
+    emissionIntensity: 0
+    uvTiling: [ 1 , 1 ]
+    uvOffset: [ 0 , 0 ]
+    useORMMap: false
+    useAlbedoMap: true
+    useNormalMap: true
+    useRoughnessMap: false
+    useMetallicMap: false
+    useAOMap: false
+    useEmissiveMap: false
+}

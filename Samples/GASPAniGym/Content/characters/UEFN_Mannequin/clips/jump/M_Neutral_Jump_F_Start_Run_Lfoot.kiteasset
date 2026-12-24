@@ -1,0 +1,19 @@
+# KiteFileIdentity: 1 3271923732024523616
+AnimationClip {
+    id: "anim-15008020952813783116"
+    name: "M_Neutral_Jump_F_Start_Run_Lfoot"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Jump_F_Start_Run_Lfoot.animbin"
+    duration: 2.5333333
+    frameRate: 30
+
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+}

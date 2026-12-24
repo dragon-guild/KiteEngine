@@ -13,11 +13,11 @@ Entities:
     LayerComponent:
       Layer: 0
     TransformComponent:
-      Translation: [ 0.000000 , 3.200000 , 8.500000 ]
-      Rotation: [ 0.994522 , -0.104528 , 0.000000 , 0.000000 ]
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
       Scale: [ 1.000000 , 1.000000 , 1.000000 ]
     HierarchyComponent:
-      Parent: 0
+      Parent: 7200000000000000005
       InheritTransform: true
       InheritScale: true
     CameraComponent:
@@ -103,6 +103,132 @@ Entities:
       AtmosphereThickness: 1.000000
       Exposure: 1.000000
       SunIntensity: 1.000000
+  - Entity: 7200000000000000005
+    TagComponent:
+      Tag: CameraBoom
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 7200000000000000004
+      InheritTransform: true
+      InheritScale: true
+    SpringArmComponent:
+      TargetLength: 3.800000
+      MinLength: 1.200000
+      ProbeRadius: 0.250000
+      TargetOffset: [0.000000, 1.350000, 0.000000]
+      SocketOffset: [0.000000, 0.200000, 0.000000]
+      PositionLagSpeed: 18.000000
+      RotationLagSpeed: 16.000000
+      CollisionLayerMask: 4294967295
+      DoCollisionTest: true
+      UsePawnControlRotation: true
+      InheritPitch: true
+      InheritYaw: true
+      InheritRoll: false
+      ExtendRate: 4.000000
+  - Entity: 7200000000000000004
+    TagComponent:
+      Tag: GASPHero
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.001000 , 0.000000 ]
+      Rotation: [ 0.000000 , 0.000000 , 1.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    ScriptStackComponent:
+      - Slot: 7200000000000000091
+        ScriptName: GASPControlScript
+        Enabled: true
+        ExecutionOrder: 0
+    SkeletalMeshComponent:
+      AssetPath: characters/UEFN_Mannequin/UEFN_Mannequin_Mesh.kiteasset
+      SkeletonPath: characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset
+      PatternMode: 3
+      TileScale: 1.000000
+      Color1: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.240000 , 0.300000 , 1.000000 ]
+      CastShadows: true
+      Visible: true
+      MaterialOverrides:
+        slot_0: characters/UEFN_Mannequin/M_UEFN_Mannequin.kiteasset
+    AnimatorComponent:
+      ControllerPath: characters/UEFN_Mannequin/GASP_Mannequin_Controller.kiteasset
+      IsUnique: false
+      Playing: true
+      PlaybackSpeed: 1.000000
+      ApplyRootMotion: false
+      AllowSceneEventDispatch: true
+      RequiresPrePhysicsPose: false
+      Speed: 0.000000
+      IsGrounded: true
+      VerticalVelocity: 0.000000
+    CharacterControllerComponent:
+      WalkSpeed: 5.000000
+      RunSpeed: 6.800000
+      JumpSpeed: 6.200000
+      TurnSmoothing: 12.000000
+      OrientRotationToMovement: false
+      Radius: 0.350000
+      HalfHeight: 0.550000
+      Mass: 75.000000
+      MaxSlopeAngle: 0.872665
+      StepOffset: 0.350000
+      ConsumeRootMotion: false
+      GroundAcceleration: 16.000000
+      GroundDeceleration: 18.000000
+    FootIKComponent:
+      Enabled: true
+      ConfigEnabled: true
+      PelvisBoneName: pelvis
+      MaxPelvisStepDown: 0.450000
+      MaxPelvisStepUp: 0.250000
+      PelvisSmoothSpeed: 14.000000
+      FootSmoothSpeed: 18.000000
+      MaxReachRatio: 0.995000
+      FootCount: 2
+      Foot_0_Label: LeftFoot
+      Foot_0_HipBoneName: thigh_l
+      Foot_0_KneeBoneName: calf_l
+      Foot_0_AnkleBoneName: foot_l
+      Foot_0_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
+      Foot_0_FootSoleHeight: 0.085000
+      Foot_0_TraceStartAboveAnkle: 0.450000
+      Foot_0_TraceMaxDistance: 1.200000
+      Foot_0_SphereRadius: 0.040000
+      Foot_0_MaxSlopeRadians: 0.785398
+      Foot_0_Weight: 1.000000
+      Foot_1_Label: RightFoot
+      Foot_1_HipBoneName: thigh_r
+      Foot_1_KneeBoneName: calf_r
+      Foot_1_AnkleBoneName: foot_r
+      Foot_1_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
+      Foot_1_FootSoleHeight: 0.085000
+      Foot_1_TraceStartAboveAnkle: 0.450000
+      Foot_1_TraceMaxDistance: 1.200000
+      Foot_1_SphereRadius: 0.040000
+      Foot_1_MaxSlopeRadians: 0.785398
+      Foot_1_Weight: 1.000000
+    MotionWarpTargetComponent:
+      Enabled: true
   - Entity: 7200000000000000010
     TagComponent:
       Tag: GymFloor

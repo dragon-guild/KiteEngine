@@ -1,0 +1,19 @@
+# KiteFileIdentity: 1 9493660463841707390
+AnimationClip {
+    id: "anim-3457773456485756786"
+    name: "M_Neutral_Walk_Stop_F_Lfoot"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Walk_Stop_F_Lfoot.animbin"
+    duration: 2.9666667
+    frameRate: 30
+
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+}

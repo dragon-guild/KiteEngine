@@ -1,0 +1,19 @@
+# KiteFileIdentity: 1 5276603473805451390
+AnimationClip {
+    id: "anim-3731670498691274756"
+    name: "M_Neutral_Crouch_Loop_FL"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Crouch_Loop_FL.animbin"
+    duration: 3.79999995
+    frameRate: 30
+
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+}

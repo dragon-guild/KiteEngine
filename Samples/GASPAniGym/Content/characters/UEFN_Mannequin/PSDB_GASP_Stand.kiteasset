@@ -1,0 +1,92 @@
+PoseSearchDatabase {
+    version: 1
+    id: "psdb-gasp-stand"
+    name: "PSDB_GASP_Stand"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    compatibilitySignature: "0a0fa353d677ffcc"
+    sampleRate: 30.0
+    pelvisBone: "pelvis"
+    leftFootBone: "foot_l"
+    rightFootBone: "foot_r"
+    trajectoryWeight: 2.0
+    poseWeight: 1.0
+    velocityWeight: 0.8
+    continuingPoseBias: -0.25
+    inertializeDuration: 0.22
+
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Idle_Loop.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_045_L.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_045_R.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_090_L.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_090_R.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_135_L.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_135_R.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_180_L.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_180_R.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Arc_F_Small_L.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Arc_F_Small_R.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_B.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_BL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_BR.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_F.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_FL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_FR.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_LL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_RL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_B_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_B_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_F_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_F_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_LL_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_LL_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_RL_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_RL_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_B_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_B_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_F_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_F_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_LL_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_LL_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_RL_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_RL_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Arc_Small_L.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Arc_Small_R.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_B.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_BL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_BR.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_F.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_FL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_FR.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_LL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_RL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Pivot_B_F_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Pivot_B_F_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Pivot_F_B_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Pivot_F_B_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_B_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_B_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_F_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_F_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_LL_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_LL_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_RL_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_RL_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_B_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_B_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_F_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_F_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_LL_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_LL_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_RL_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_RL_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Loop_F.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Loop_FL.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Loop_FR.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Start_F_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Start_F_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Stop_F_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Stop_F_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Turn_L_090_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Turn_L_180_Lfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Turn_R_090_Lfoot.kiteasset" }
+}

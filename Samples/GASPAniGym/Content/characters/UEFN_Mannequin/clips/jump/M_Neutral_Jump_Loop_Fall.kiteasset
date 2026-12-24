@@ -1,0 +1,19 @@
+# KiteFileIdentity: 1 8368869860507582880
+AnimationClip {
+    id: "anim-7154424322950589356"
+    name: "M_Neutral_Jump_Loop_Fall"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Jump_Loop_Fall.animbin"
+    duration: 3.33333325
+    frameRate: 30
+
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+}
