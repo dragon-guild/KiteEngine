@@ -1,0 +1,51 @@
+SurfaceAudioTable {
+  name: "Lyra_SurfaceAudioTable"
+  Entry {
+    event: "Footstep"
+    surface: "Default"
+    cue: "audio/SC_Lyra_Footstep.kiteasset"
+    volume: 0.85
+    noiseRadius: 12.0
+    noiseLoudness: 0.65
+  }
+  Entry {
+    event: "Footstep"
+    surface: "Concrete"
+    cue: "audio/SC_Lyra_Footstep.kiteasset"
+    volume: 0.95
+    noiseRadius: 14.0
+    noiseLoudness: 0.75
+  }
+  Entry {
+    event: "Footstep"
+    surface: "Grass"
+    cue: "audio/SC_Lyra_Footstep.kiteasset"
+    volume: 0.65
+    noiseRadius: 8.0
+    noiseLoudness: 0.45
+  }
+  Entry {
+    event: "Land"
+    surface: "Default"
+    cue: "audio/SC_Lyra_Footstep.kiteasset"
+    volume: 1.0
+    noiseRadius: 16.0
+    noiseLoudness: 0.85
+  }
+  Entry {
+    event: "WeaponFire"
+    surface: "Default"
+    cue: "audio/SC_Lyra_WeaponFire.kiteasset"
+    volume: 1.0
+    noiseRadius: 35.0
+    noiseLoudness: 1.0
+  }
+  Entry {
+    event: "Reload"
+    surface: "Default"
+    cue: "audio/SC_Lyra_Reload.kiteasset"
+    volume: 0.85
+    noiseRadius: 8.0
+    noiseLoudness: 0.4
+  }
+}

@@ -1,0 +1,61 @@
+SoundCue {
+  name: "SC_Lyra_Footstep"
+  bus: "SFX"
+  volume: 0.85
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 12.0
+  noiseLoudness: 0.65
+  rootNodeId: 1
+  Attenuation {
+    curve: "InverseSquare"
+    innerRadius: 1.5
+    maxRadius: 35.0
+    rolloff: 1.0
+    enableDoppler: true
+    dopplerFactor: 0.5
+  }
+  Concurrency {
+    group: "Footsteps"
+    maxVoices: 6
+    stealPolicy: "Furthest"
+    priority: 0.7
+  }
+  Node {
+    id: 1
+    kind: "Switch"
+    switchParam: "Surface"
+    Branch { value: "Concrete" child: 2 }
+    Branch { value: "Grass" child: 3 }
+    Branch { value: "Default" child: 2 }
+  }
+  Node {
+    id: 2
+    kind: "Modulator"
+    pitchMin: 0.92
+    pitchMax: 1.08
+    volumeMin: 0.85
+    volumeMax: 1.0
+    children: [4]
+  }
+  Node {
+    id: 3
+    kind: "Modulator"
+    pitchMin: 0.9
+    pitchMax: 1.12
+    volumeMin: 0.75
+    volumeMax: 0.95
+    children: [5]
+  }
+  Node {
+    id: 4
+    kind: "WavePlayer"
+    clip: "audio/SFX_Footstep_Concrete.wav"
+  }
+  Node {
+    id: 5
+    kind: "WavePlayer"
+    clip: "audio/SFX_Footstep_Grass.wav"
+  }
+}

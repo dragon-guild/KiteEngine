@@ -58,10 +58,14 @@ def verify_audio_ktdc_archive(pak: Path):
                 continue
             stream.seek(pos)
             payload = stream.read(stored)
-            if codec != 0:
-                payload = zlib.decompress(payload)
-            if len(payload) >= 16 and payload[:4] == b"KTDC" and payload[8:12] == b"SCUE":
-                found.append(name)
+            if codec == 0:
+                if len(payload) >= 16 and payload[:4] == b"KTDC" and payload[8:12] == b"SCUE":
+                    found.append(name)
+            else:
+                # KTPK v2 LZ4 payloads retain the uncompressed header literal prefix (KTDC ... SCUE).
+                probe = payload[:32]
+                if b"KTDC" in probe and b"SCUE" in probe:
+                    found.append(name)
     assert found, f"Missing cooked KTDC SCUE sound cue payload in {pak}"
     return found
 

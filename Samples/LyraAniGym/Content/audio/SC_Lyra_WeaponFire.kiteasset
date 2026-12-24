@@ -1,0 +1,39 @@
+SoundCue {
+  name: "SC_Lyra_WeaponFire"
+  bus: "SFX"
+  volume: 1.0
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 35.0
+  noiseLoudness: 1.0
+  rootNodeId: 1
+  Attenuation {
+    curve: "Logarithmic"
+    innerRadius: 3.0
+    maxRadius: 90.0
+    rolloff: 1.0
+    enableDoppler: true
+    dopplerFactor: 1.0
+  }
+  Concurrency {
+    group: "WeaponFire"
+    maxVoices: 8
+    stealPolicy: "Oldest"
+    priority: 1.0
+  }
+  Node {
+    id: 1
+    kind: "Modulator"
+    pitchMin: 0.96
+    pitchMax: 1.04
+    volumeMin: 0.92
+    volumeMax: 1.0
+    children: [2]
+  }
+  Node {
+    id: 2
+    kind: "WavePlayer"
+    clip: "audio/SFX_Weapon_Fire.wav"
+  }
+}
