@@ -14,6 +14,7 @@
 
 #include "SplineEditorInternal.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -231,6 +232,258 @@ void DrawHoverAndSnapPreviewOverlay(std::uint64_t sceneId,
         const float rayTop[3]{p[0], p[1] + 2.5f, p[2]};
         AppendDebugLine(overlayLines, rayTop, p, kSnapRayCol, true);
     }
+
+    if (ToolState.ActiveMagneticSnap.Kind != MagneticSnapKind::None) {
+        AppendMagneticSnapOverlay(ToolState.ActiveMagneticSnap, overlayLines);
+    }
+}
+
+namespace {
+
+float Distance3(const float a[3], const float b[3]) {
+    const float dx = a[0] - b[0];
+    const float dy = a[1] - b[1];
+    const float dz = a[2] - b[2];
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+void Normalize3(float v[3]) {
+    const float len = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (len > 1e-5f) {
+        v[0] /= len; v[1] /= len; v[2] /= len;
+    } else {
+        v[0] = 0.0f; v[1] = 0.0f; v[2] = 1.0f;
+    }
+}
+
+void ComputeEndpointWorldTangent(void* comp,
+                                 const Kite::SDK::Transform& xf,
+                                 std::uint32_t endIdx,
+                                 std::uint32_t count,
+                                 float outDir3[3]) {
+    outDir3[0] = 0.0f; outDir3[1] = 0.0f; outDir3[2] = 1.0f;
+    if (count < 2u) return;
+    float pA[3]{}, pB[3]{};
+    const std::uint32_t neighbor = (endIdx == 0u) ? 1u : (endIdx - 1u);
+    if (!kite_spline_get_point(comp, endIdx, pA, nullptr, nullptr, nullptr, nullptr) ||
+        !kite_spline_get_point(comp, neighbor, pB, nullptr, nullptr, nullptr, nullptr)) {
+        return;
+    }
+    float wA[3]{}, wB[3]{};
+    LocalToWorld(xf, pA, wA);
+    LocalToWorld(xf, pB, wB);
+    outDir3[0] = wA[0] - wB[0];
+    outDir3[1] = wA[1] - wB[1];
+    outDir3[2] = wA[2] - wB[2];
+    Normalize3(outDir3);
+}
+
+void UpsertJunctionArm(void* junctionComp,
+                       std::uint64_t splineUuid,
+                       std::uint8_t attachEnd,
+                       float width) {
+    if (!junctionComp || splineUuid == 0u) return;
+    const std::uint32_t armCount = kite_junction_get_arm_count(junctionComp);
+    for (std::uint32_t i = 0u; i < armCount; ++i) {
+        std::uint64_t existingUuid = 0u;
+        std::uint8_t existingEnd = 0u, crosswalk = 1u;
+        float w = 8.0f, ang = 0.0f, roll = 0.0f;
+        if (kite_junction_get_arm(junctionComp, i, &existingUuid, &existingEnd, &w, &ang, &roll, &crosswalk) &&
+            existingUuid == splineUuid && existingEnd == attachEnd) {
+            (void)kite_junction_set_arm(junctionComp, i, splineUuid, attachEnd, width, ang, roll, crosswalk);
+            return;
+        }
+    }
+    (void)kite_junction_add_arm(junctionComp, splineUuid, attachEnd, width, static_cast<float>(armCount) * 90.0f, 0.0f);
+}
+
+void AppendDashedLine(std::vector<Kite::SDK::DebugLineDesc>& lines,
+                      const float from[3],
+                      const float to[3],
+                      std::uint32_t dashes,
+                      const float rgba[4],
+                      bool depthTest) {
+    if (dashes == 0u) return;
+    const float inv = 1.0f / static_cast<float>(dashes * 2u);
+    for (std::uint32_t i = 0u; i < dashes; ++i) {
+        const float t0 = static_cast<float>(i * 2u) * inv;
+        const float t1 = static_cast<float>(i * 2u + 1u) * inv;
+        const float a[3]{from[0] + (to[0] - from[0]) * t0,
+                         from[1] + (to[1] - from[1]) * t0,
+                         from[2] + (to[2] - from[2]) * t0};
+        const float b[3]{from[0] + (to[0] - from[0]) * t1,
+                         from[1] + (to[1] - from[1]) * t1,
+                         from[2] + (to[2] - from[2]) * t1};
+        AppendDebugLine(lines, a, b, rgba, depthTest);
+    }
+}
+
+} // namespace
+
+bool EvaluateMagneticSnap(std::uint64_t sceneId,
+                          std::uint64_t selfSplineEntityId,
+                          std::uint32_t draggedKnotIdx,
+                          std::uint32_t pointCount,
+                          const float worldPos3[3],
+                          MagneticSnapCandidate& outCandidate) {
+    outCandidate = {};
+    if (!ToolState.MagneticSnapEnabled || !worldPos3 || !PanelSvc || !PanelSvc->FindEntitiesWithComponent ||
+        !RuntimeSvc || !RuntimeSvc->GetComponent || EditorOwner == 0u || sceneId == 0u) {
+        return false;
+    }
+    const bool isEndpoint = (draggedKnotIdx == 0u) || (draggedKnotIdx + 1u >= pointCount);
+    if (!isEndpoint) return false;
+
+    const float radius = std::max(0.25f, ToolState.MagneticSnapRadius);
+    float bestScore = radius + 1e-4f;
+
+    // 1. Check existing Junction entities (preferred slightly on near-ties)
+    std::array<std::uint64_t, 64> junctions{};
+    std::uint32_t jTotal = 0u;
+    if (PanelSvc->FindEntitiesWithComponent(
+            PanelSvc->User, EditorOwner, sceneId, "kite.spline/Junction",
+            junctions.data(), static_cast<std::uint32_t>(junctions.size()), &jTotal) ==
+        Kite::SDK::EditorPanelStatus::Ok) {
+        const std::uint32_t jCount = std::min<std::uint32_t>(jTotal, static_cast<std::uint32_t>(junctions.size()));
+        for (std::uint32_t i = 0u; i < jCount; ++i) {
+            Kite::SDK::Transform jXf{};
+            GetEntityWorldTransform(sceneId, junctions[i], jXf);
+            const float dist = Distance3(worldPos3, jXf.Position);
+            const float score = dist - 0.15f; // favor existing junctions on near-ties
+            if (dist <= radius && score < bestScore) {
+                bestScore = score;
+                outCandidate.Kind = MagneticSnapKind::Junction;
+                outCandidate.TargetEntityUUID = junctions[i];
+                outCandidate.TargetAttachEnd = 0u;
+                outCandidate.Distance = dist;
+                std::copy(jXf.Position, jXf.Position + 3, outCandidate.SnappedWorldPos);
+                outCandidate.TargetTangentDir[0] = 0.0f;
+                outCandidate.TargetTangentDir[1] = 0.0f;
+                outCandidate.TargetTangentDir[2] = 1.0f;
+            }
+        }
+    }
+
+    // 2. Check free endpoints of other Spline entities
+    std::array<std::uint64_t, 64> splines{};
+    std::uint32_t sTotal = 0u;
+    if (PanelSvc->FindEntitiesWithComponent(
+            PanelSvc->User, EditorOwner, sceneId, "kite.spline/Spline",
+            splines.data(), static_cast<std::uint32_t>(splines.size()), &sTotal) ==
+        Kite::SDK::EditorPanelStatus::Ok) {
+        const std::uint32_t sCount = std::min<std::uint32_t>(sTotal, static_cast<std::uint32_t>(splines.size()));
+        for (std::uint32_t i = 0u; i < sCount; ++i) {
+            const std::uint64_t otherId = splines[i];
+            if (otherId == selfSplineEntityId) continue;
+            void* otherComp = RuntimeSvc->GetComponent(
+                RuntimeSvc->User, EditorOwner, {sceneId, otherId}, "kite.spline/Spline");
+            if (!otherComp || kite_spline_get_closed(otherComp)) continue;
+            const std::uint32_t otherCount = kite_spline_get_point_count(otherComp);
+            if (otherCount < 2u) continue;
+            Kite::SDK::Transform otherXf{};
+            GetEntityWorldTransform(sceneId, otherId, otherXf);
+            const std::uint32_t ends[2]{0u, otherCount - 1u};
+            for (std::uint8_t e = 0u; e < 2u; ++e) {
+                float localPt[3]{}, worldPt[3]{};
+                if (!kite_spline_get_point(otherComp, ends[e], localPt, nullptr, nullptr, nullptr, nullptr)) continue;
+                LocalToWorld(otherXf, localPt, worldPt);
+                const float dist = Distance3(worldPos3, worldPt);
+                if (dist <= radius && dist < bestScore) {
+                    bestScore = dist;
+                    outCandidate.Kind = MagneticSnapKind::SplineEndpoint;
+                    outCandidate.TargetEntityUUID = otherId;
+                    outCandidate.TargetAttachEnd = e;
+                    outCandidate.Distance = dist;
+                    std::copy(worldPt, worldPt + 3, outCandidate.SnappedWorldPos);
+                    ComputeEndpointWorldTangent(otherComp, otherXf, ends[e], otherCount, outCandidate.TargetTangentDir);
+                }
+            }
+        }
+    }
+
+    return outCandidate.Kind != MagneticSnapKind::None;
+}
+
+bool CommitMagneticSnapBinding(std::uint64_t sceneId,
+                               std::uint64_t selfSplineEntityId,
+                               void* selfSplineComp,
+                               std::uint32_t attachEnd,
+                               const MagneticSnapCandidate& candidate) {
+    if (candidate.Kind == MagneticSnapKind::None || !selfSplineComp || !RuntimeSvc || !RuntimeSvc->GetComponent ||
+        EditorOwner == 0u || sceneId == 0u || selfSplineEntityId == 0u) {
+        return false;
+    }
+
+    float selfWidth = 8.0f;
+    if (float* wPtr = kite_spline_width(selfSplineComp)) {
+        selfWidth = std::max(0.5f, *wPtr);
+    }
+
+    if (candidate.Kind == MagneticSnapKind::Junction) {
+        void* jComp = RuntimeSvc->GetComponent(
+            RuntimeSvc->User, EditorOwner, {sceneId, candidate.TargetEntityUUID}, "kite.spline/Junction");
+        if (!jComp) return false;
+        UpsertJunctionArm(jComp, selfSplineEntityId, static_cast<std::uint8_t>(attachEnd ? 1u : 0u), selfWidth);
+        (void)kite_junction_snap_connected_arms(jComp);
+        kite_junction_rebuild_now(jComp);
+        return true;
+    }
+
+    if (candidate.Kind == MagneticSnapKind::SplineEndpoint && ToolState.AutoCreateJunctionOnSnap &&
+        PanelSvc && PanelSvc->CreateEntityWithComponent) {
+        std::uint64_t newJunctionId = 0u;
+        if (PanelSvc->CreateEntityWithComponent(
+                PanelSvc->User, EditorOwner, sceneId, "Junction", "kite.spline/Junction", &newJunctionId) !=
+                Kite::SDK::EditorPanelStatus::Ok ||
+            newJunctionId == 0u) {
+            return false;
+        }
+        if (RuntimeSvc->SetTransform) {
+            Kite::SDK::Transform jXf{};
+            std::copy(candidate.SnappedWorldPos, candidate.SnappedWorldPos + 3, jXf.Position);
+            jXf.Rotation[0] = 1.0f; jXf.Rotation[1] = 0.0f; jXf.Rotation[2] = 0.0f; jXf.Rotation[3] = 0.0f;
+            jXf.Scale[0] = 1.0f; jXf.Scale[1] = 1.0f; jXf.Scale[2] = 1.0f;
+            (void)RuntimeSvc->SetTransform(RuntimeSvc->User, EditorOwner, {sceneId, newJunctionId}, &jXf);
+        }
+        void* jComp = RuntimeSvc->GetComponent(
+            RuntimeSvc->User, EditorOwner, {sceneId, newJunctionId}, "kite.spline/Junction");
+        if (!jComp) return false;
+
+        float otherWidth = 8.0f;
+        if (void* otherComp = RuntimeSvc->GetComponent(
+                RuntimeSvc->User, EditorOwner, {sceneId, candidate.TargetEntityUUID}, "kite.spline/Spline")) {
+            if (float* ow = kite_spline_width(otherComp)) otherWidth = std::max(0.5f, *ow);
+        }
+        UpsertJunctionArm(jComp, candidate.TargetEntityUUID, candidate.TargetAttachEnd, otherWidth);
+        UpsertJunctionArm(jComp, selfSplineEntityId, static_cast<std::uint8_t>(attachEnd ? 1u : 0u), selfWidth);
+        (void)kite_junction_snap_connected_arms(jComp);
+        kite_junction_rebuild_now(jComp);
+        return true;
+    }
+
+    return false;
+}
+
+void AppendMagneticSnapOverlay(const MagneticSnapCandidate& candidate,
+                               std::vector<Kite::SDK::DebugLineDesc>& overlayLines) {
+    if (candidate.Kind == MagneticSnapKind::None) return;
+    static constexpr float kJunctionSnapCol[4]{0.98f, 0.72f, 0.22f, 1.0f};
+    static constexpr float kEndpointSnapCol[4]{0.20f, 0.90f, 0.98f, 1.0f};
+    const float* col = (candidate.Kind == MagneticSnapKind::Junction) ? kJunctionSnapCol : kEndpointSnapCol;
+    const float* p = candidate.SnappedWorldPos;
+    AppendCircleRing(overlayLines, p, 1.0f, 24u, col, false);
+    AppendCircleRing(overlayLines, p, 1.35f, 24u, col, false);
+    const float guideStart[3]{
+        p[0] - candidate.TargetTangentDir[0] * 3.0f,
+        p[1] - candidate.TargetTangentDir[1] * 3.0f,
+        p[2] - candidate.TargetTangentDir[2] * 3.0f
+    };
+    const float guideEnd[3]{
+        p[0] + candidate.TargetTangentDir[0] * 3.0f,
+        p[1] + candidate.TargetTangentDir[1] * 3.0f,
+        p[2] + candidate.TargetTangentDir[2] * 3.0f
+    };
+    AppendDashedLine(overlayLines, guideStart, guideEnd, 6u, col, false);
 }
 
 } // namespace KiteSpline::Editor

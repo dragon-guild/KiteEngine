@@ -329,6 +329,23 @@ void DrawSplineLeftToolbar(void*, const Kite::SDK::EditorPanelContextPOD* ctx) {
         ToolState.SnapMode = static_cast<SurfaceSnapMode>((static_cast<int>(ToolState.SnapMode) + 1) % 3);
     }
 
+    if (PanelSvc->ViewportToolIconButton &&
+        PanelSvc->ViewportToolIconButton(PanelSvc->User, EditorOwner, "##SB_MagSnap",
+                                         "kite.spline/snap_terrain", "Mg",
+                                         "Toggle Magnetic Endpoint/Junction Snap",
+                                         ToolState.MagneticSnapEnabled)) {
+        ToolState.MagneticSnapEnabled = !ToolState.MagneticSnapEnabled;
+        if (!ToolState.MagneticSnapEnabled) ToolState.ActiveMagneticSnap = {};
+    }
+
+    if (PanelSvc->ViewportToolIconButton &&
+        PanelSvc->ViewportToolIconButton(PanelSvc->User, EditorOwner, "##SB_AutoJct",
+                                         "kite.spline/closed_loop", "Jc",
+                                         "Toggle Auto-Create Junction on Endpoint Snap",
+                                         ToolState.AutoCreateJunctionOnSnap)) {
+        ToolState.AutoCreateJunctionOnSnap = !ToolState.AutoCreateJunctionOnSnap;
+    }
+
     if (PanelSvc->Separator) PanelSvc->Separator(PanelSvc->User, EditorOwner);
 
     if (PanelSvc->ViewportToolIconButton &&

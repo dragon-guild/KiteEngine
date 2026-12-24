@@ -233,6 +233,21 @@ enum class DragHandleKind : std::uint8_t {
     TangentOut = 3
 };
 
+enum class MagneticSnapKind : std::uint8_t {
+    None = 0,
+    SplineEndpoint = 1,
+    Junction = 2
+};
+
+struct MagneticSnapCandidate {
+    MagneticSnapKind Kind = MagneticSnapKind::None;
+    std::uint64_t TargetEntityUUID = 0u;
+    std::uint8_t TargetAttachEnd = 0u; // 0 = start, 1 = end
+    float SnappedWorldPos[3]{0.0f, 0.0f, 0.0f};
+    float TargetTangentDir[3]{0.0f, 0.0f, 1.0f};
+    float Distance = 0.0f;
+};
+
 struct HoverHitState {
     std::uint32_t PointIndex = UINT32_MAX;
     DragHandleKind Handle = DragHandleKind::None;
@@ -253,6 +268,10 @@ struct SplineEditorToolState {
     std::vector<std::uint32_t> SelectedPoints;
     DragHandleKind SelectedHandle = DragHandleKind::Point;
     SurfaceSnapMode SnapMode = SurfaceSnapMode::Terrain;
+    bool MagneticSnapEnabled = true;
+    bool AutoCreateJunctionOnSnap = true;
+    float MagneticSnapRadius = 2.5f;
+    MagneticSnapCandidate ActiveMagneticSnap{};
     DragHandleKind ActiveDrag = DragHandleKind::None;
     bool GizmoActiveLastFrame = false;
     bool IsExtrudeDrag = false;
@@ -316,6 +335,19 @@ void DrawHoverAndSnapPreviewOverlay(std::uint64_t sceneId,
                                     const Kite::SDK::Transform& entityXf,
                                     const Kite::SDK::ViewportMouseStatePOD* mouse,
                                     std::vector<Kite::SDK::DebugLineDesc>& overlayLines);
+bool EvaluateMagneticSnap(std::uint64_t sceneId,
+                          std::uint64_t selfSplineEntityId,
+                          std::uint32_t draggedKnotIdx,
+                          std::uint32_t pointCount,
+                          const float worldPos3[3],
+                          MagneticSnapCandidate& outCandidate);
+bool CommitMagneticSnapBinding(std::uint64_t sceneId,
+                               std::uint64_t selfSplineEntityId,
+                               void* selfSplineComp,
+                               std::uint32_t attachEnd,
+                               const MagneticSnapCandidate& candidate);
+void AppendMagneticSnapOverlay(const MagneticSnapCandidate& candidate,
+                               std::vector<Kite::SDK::DebugLineDesc>& overlayLines);
 
 // Junction viewport tool hooks in SplineEditorJunctionTool.cpp
 bool IsJunctionToolActive(std::uint64_t sceneId, std::uint64_t selectedEntityUUID);

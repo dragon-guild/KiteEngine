@@ -155,15 +155,26 @@ bool ToolOnViewportEvent(void*,
                 if (ToolState.SnapMode == SurfaceSnapMode::Terrain) {
                     SnapPointToTerrainWorld(sceneId, worldHit);
                 }
+                MagneticSnapCandidate magSnap{};
+                const bool snapped = EvaluateMagneticSnap(sceneId, selectedEntityUUID, count, count + 1u, worldHit, magSnap);
+                if (snapped) {
+                    std::copy(magSnap.SnappedWorldPos, magSnap.SnappedWorldPos + 3, worldHit);
+                }
                 float localPt[3]{};
                 WorldToLocal(entityXf, worldHit, localPt);
                 std::string before = CaptureSnapshot(comp);
                 if (kite_spline_insert_point(comp, count, localPt)) {
                     SelectSinglePoint(count);
+                    if (snapped) {
+                        (void)CommitMagneticSnapBinding(sceneId, selectedEntityUUID, comp, 1u, magSnap);
+                    }
                     kite_spline_notify_modified(comp);
                     std::string after = CaptureSnapshot(comp);
-                    PushUndoSnapshot(sceneId, selectedEntityUUID, "Spline Add Point", std::move(before), after);
+                    PushUndoSnapshot(sceneId, selectedEntityUUID,
+                                     snapped ? "Spline Add Point (Snapped)" : "Spline Add Point",
+                                     std::move(before), after);
                     ToolState.UndoAnchor = {sceneId, selectedEntityUUID, comp, std::move(after)};
+                    ToolState.ActiveMagneticSnap = {};
                     return true;
                 }
             }
@@ -297,6 +308,17 @@ bool ToolOnViewportEvent(void*,
             if (ToolState.ActiveDrag == DragHandleKind::Point && ToolState.SnapMode == SurfaceSnapMode::Terrain) {
                 SnapPointToTerrainWorld(sceneId, worldPt);
             }
+            if (ToolState.ActiveDrag == DragHandleKind::Point) {
+                MagneticSnapCandidate magSnap{};
+                if (EvaluateMagneticSnap(sceneId, selectedEntityUUID, ToolState.SelectedPoint, count, worldPt, magSnap)) {
+                    ToolState.ActiveMagneticSnap = magSnap;
+                    std::copy(magSnap.SnappedWorldPos, magSnap.SnappedWorldPos + 3, worldPt);
+                } else {
+                    ToolState.ActiveMagneticSnap = {};
+                }
+            } else {
+                ToolState.ActiveMagneticSnap = {};
+            }
             float localTarget[3]{};
             WorldToLocal(entityXf, worldPt, localTarget);
             if (ToolState.ActiveDrag == DragHandleKind::Point) {
@@ -330,11 +352,24 @@ bool ToolOnViewportEvent(void*,
     }
 
     if (ToolState.ActiveDrag != DragHandleKind::None && mouse->LeftReleased != 0u) {
-        const char* label = ToolState.IsExtrudeDrag
-            ? "Extrude Spline Point"
-            : ((ToolState.ActiveDrag == DragHandleKind::Point) ? "Move Spline Point" : "Edit Spline Tangent");
+        const bool hadPointDrag = (ToolState.ActiveDrag == DragHandleKind::Point);
+        bool boundJunction = false;
+        if (hadPointDrag && ToolState.ActiveMagneticSnap.Kind != MagneticSnapKind::None) {
+            const std::uint32_t attachEnd = (ToolState.SelectedPoint == 0u) ? 0u : 1u;
+            boundJunction = CommitMagneticSnapBinding(
+                sceneId, selectedEntityUUID, comp, attachEnd, ToolState.ActiveMagneticSnap);
+            if (boundJunction) {
+                kite_spline_notify_modified(comp);
+            }
+        }
+        const char* label = boundJunction
+            ? "Snap Spline Endpoint to Junction"
+            : (ToolState.IsExtrudeDrag
+                   ? "Extrude Spline Point"
+                   : (hadPointDrag ? "Move Spline Point" : "Edit Spline Tangent"));
         ToolState.ActiveDrag = DragHandleKind::None;
         ToolState.IsExtrudeDrag = false;
+        ToolState.ActiveMagneticSnap = {};
         std::string after = CaptureSnapshot(comp);
         PushUndoSnapshot(sceneId, selectedEntityUUID, label, std::move(ToolState.DragStartSnapshot), after);
         ToolState.DragStartSnapshot.clear();
@@ -489,6 +524,15 @@ void ToolOnDrawOverlay(void*,
                 if (!editingTangent && ToolState.SnapMode == SurfaceSnapMode::Terrain) {
                     SnapPointToTerrainWorld(sceneId, worldTarget);
                 }
+                if (!editingTangent) {
+                    MagneticSnapCandidate magSnap{};
+                    if (EvaluateMagneticSnap(sceneId, selectedEntityUUID, ToolState.SelectedPoint, count, worldTarget, magSnap)) {
+                        ToolState.ActiveMagneticSnap = magSnap;
+                        std::copy(magSnap.SnappedWorldPos, magSnap.SnappedWorldPos + 3, worldTarget);
+                    } else {
+                        ToolState.ActiveMagneticSnap = {};
+                    }
+                }
                 float nextLocal[3]{};
                 WorldToLocal(entityXf, worldTarget, nextLocal);
                 if (editingTangent) {
@@ -509,14 +553,27 @@ void ToolOnDrawOverlay(void*,
                 kite_spline_notify_modified(comp);
             }
             if (gizFinished != 0u && !ToolState.GizmoDragStartSnapshot.empty()) {
+                bool boundJunction = false;
+                if (!editingTangent && ToolState.ActiveMagneticSnap.Kind != MagneticSnapKind::None) {
+                    const std::uint32_t attachEnd = (ToolState.SelectedPoint == 0u) ? 0u : 1u;
+                    boundJunction = CommitMagneticSnapBinding(
+                        sceneId, selectedEntityUUID, comp, attachEnd, ToolState.ActiveMagneticSnap);
+                    if (boundJunction) {
+                        kite_spline_notify_modified(comp);
+                    }
+                }
+                ToolState.ActiveMagneticSnap = {};
                 std::string after = CaptureSnapshot(comp);
-                const char* undoLabel = editingTangent ? "Edit Spline Tangent (Gizmo)" : "Move Spline Point (Gizmo)";
+                const char* undoLabel = boundJunction
+                    ? "Snap Spline Endpoint to Junction (Gizmo)"
+                    : (editingTangent ? "Edit Spline Tangent (Gizmo)" : "Move Spline Point (Gizmo)");
                 PushUndoSnapshot(sceneId, selectedEntityUUID, undoLabel,
                                  std::move(ToolState.GizmoDragStartSnapshot), after);
                 ToolState.GizmoDragStartSnapshot.clear();
                 ToolState.UndoAnchor = {sceneId, selectedEntityUUID, comp, std::move(after)};
             } else if (gizActive == 0u && !gizChanged) {
                 ToolState.GizmoDragStartSnapshot.clear();
+                ToolState.ActiveMagneticSnap = {};
             }
         }
     } else {
@@ -540,6 +597,7 @@ void OnSplineModeDeactivated(void*, const Kite::SDK::EditorPanelContextPOD* ctx)
     ToolState.ActiveDrag = DragHandleKind::None;
     ToolState.SelectedHandle = DragHandleKind::Point;
     ToolState.Hover = {};
+    ToolState.ActiveMagneticSnap = {};
     ToolState.GizmoActiveLastFrame = false;
     ToolState.IsExtrudeDrag = false;
     ToolState.DragStartSnapshot.clear();
