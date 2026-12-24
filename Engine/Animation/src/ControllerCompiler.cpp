@@ -899,6 +899,9 @@ namespace {
             }
             BlendCurves[i].resize(curveCount, 0.0f);
         }
+        if (BlendStackMirrorPose.GetBoneCount() != boneCount) {
+            BlendStackMirrorPose.Resize(boneCount);
+        }
         ScratchGlobals.resize(boneCount, glm::mat4(1.0f));
         ActiveOps.resize(opCount, 0);
         RigScratch.EnsureCapacity(std::max<uint32_t>(1u, regCount), boneCount);
@@ -1178,6 +1181,7 @@ namespace {
                 }
                 if (cs.PoseDatabase) {
                     cs.MotionMatchInertializeSeconds = cs.PoseDatabase->GetInertializeDuration();
+                    cs.MotionMatchBlendSeconds = cs.PoseDatabase->GetInertializeDuration();
                     const auto& dbClips = cs.PoseDatabase->GetClipRefs();
                     cs.PoseDbClipToProgramClip.reserve(dbClips.size());
                     for (const auto& cRef : dbClips) {

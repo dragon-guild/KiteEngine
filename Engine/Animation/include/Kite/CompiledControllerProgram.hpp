@@ -23,6 +23,8 @@
 #include <Kite/BlendSpace2D.hpp>
 #include <Kite/PoseEvalContext.hpp>
 #include <Kite/RigGraph.hpp>
+#include <Kite/MirrorDataTable.hpp>
+#include <Kite/MotionMatchBlendStack.hpp>
 #include <Kite/PoseHistory.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/RuntimeRetargetTable.hpp>
@@ -152,10 +154,13 @@ namespace Kite {
         std::string HierarchyPath;
 
         std::shared_ptr<const PoseSearchDatabase> PoseDatabase;
+        std::shared_ptr<const MirrorDataTable> PoseDbMirrorTable;
         std::vector<int32_t> PoseDbClipToProgramClip;
         int32_t FallbackClipIndex = -1;
         float MotionMatchSearchInterval = 0.08f;
         float MotionMatchInertializeSeconds = 0.2f;
+        uint32_t MotionMatchMaxBlendLayers = 6u;
+        float MotionMatchBlendSeconds = 0.2f;
     };
 
     struct CompiledCondition {
@@ -281,6 +286,7 @@ namespace Kite {
         std::vector<PoseRegister> Registers;
         std::array<AnimationPose, BlendSpace2D::MaxActiveSamples> BlendPoses;
         std::array<std::vector<float>, BlendSpace2D::MaxActiveSamples> BlendCurves;
+        AnimationPose BlendStackMirrorPose;
         std::vector<glm::mat4> ScratchGlobals;
         std::vector<uint8_t> ActiveOps;
         std::vector<uint8_t> DemandedRegs;
@@ -605,6 +611,9 @@ namespace Kite {
         uint32_t GetMotionMatchSearchCount() const noexcept { return m_MotionMatchSearchCount; }
         int32_t GetMotionMatchActiveClipIndex() const noexcept { return m_MotionMatchActiveDbClip; }
         float GetMotionMatchActiveTime() const noexcept { return static_cast<float>(m_MotionMatchActiveTime); }
+        const MotionMatchBlendStack& GetMotionMatchBlendStack() const noexcept { return m_MotionMatchBlendStack; }
+        KITE_API void ConfigureMotionMatchBlendStack(uint32_t maxLayers,
+                                                     BlendStackCurveMode curveMode = BlendStackCurveMode::Quintic) noexcept;
 
         const AnimationPose& GetCurrentPose() const { return m_FinalLocalPose; }
         const std::vector<glm::mat4>& GetGlobalMatrices() const { return m_GlobalMatrices; }
@@ -876,6 +885,7 @@ namespace Kite {
         PoseSearchResult m_LastMotionMatchResult{};
         uint32_t m_MotionMatchJumpCount = 0;
         uint32_t m_MotionMatchSearchCount = 0;
+        MotionMatchBlendStack m_MotionMatchBlendStack;
 
         PoseHistoryBuffer m_PoseHistory;
         glm::vec3 m_ActorWorldPos{ 0.0f };

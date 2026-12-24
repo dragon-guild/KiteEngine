@@ -621,8 +621,9 @@ namespace {
             inst.SetMotionMatchQuery(qLeft);
             inst.StepFixed(0.06f);
             ok &= Check(inst.GetMotionMatchActiveClipIndex() == 2, "StrafeLeft trajectory query switches to StrafeLeft (clip index 2)");
-            ok &= Check(inst.GetMotionMatchJumpCount() >= 1 && inst.IsInertializing(),
-                        "MotionMatch clip jump activates PoseInertializer automatically");
+            ok &= Check(inst.GetMotionMatchJumpCount() >= 1 &&
+                            (inst.IsInertializing() || inst.GetMotionMatchBlendStack().GetActiveLayerCount() >= 2u),
+                        "MotionMatch clip jump activates BlendStack crossfade or PoseInertializer automatically");
 
             // Empty database & NaN query fallback safety check.
             Kite::AnimatorControllerDefinition emptyCtrl = ctrlDef;

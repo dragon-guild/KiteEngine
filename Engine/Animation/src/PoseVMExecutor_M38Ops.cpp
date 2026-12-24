@@ -46,6 +46,22 @@ namespace Kite {
         }
     }
 
+    namespace {
+        float QueryProgramClipDuration(const void* userData, int32_t programClipIndex) {
+            const auto* prog = static_cast<const CompiledControllerProgram*>(userData);
+            if (!prog || programClipIndex < 0 || static_cast<size_t>(programClipIndex) >= prog->Clips.size()) {
+                return 0.0f;
+            }
+            const auto& clip = prog->Clips[static_cast<size_t>(programClipIndex)].Clip;
+            return clip ? std::max(0.0f, clip->GetDuration()) : 0.0f;
+        }
+    }
+
+    void AnimatorInstanceState::ConfigureMotionMatchBlendStack(uint32_t maxLayers,
+                                                               BlendStackCurveMode curveMode) noexcept {
+        m_MotionMatchBlendStack.Configure(maxLayers, curveMode);
+    }
+
     void AnimatorInstanceState::StepMotionMatchingAndRetarget(float fixedDt, PoseEvalScratch& scratch) {
         if (!m_Program) return;
 
@@ -53,9 +69,19 @@ namespace Kite {
             const auto& curState = m_Program->States[static_cast<size_t>(m_CurrentStateIndex)];
             if (curState.NodeType == AnimationNodeType::MotionMatching) {
                 const float curSpeed = std::max(0.0f, curState.SpeedMultiplier);
-                m_MotionMatchActiveTime += static_cast<double>(fixedDt) * static_cast<double>(curSpeed);
+                m_MotionMatchBlendStack.Step(fixedDt, curSpeed, m_Program.get(), &QueryProgramClipDuration);
                 m_MotionMatchSearchAccum += fixedDt;
                 m_MotionMatchCooldown = std::max(0.0f, m_MotionMatchCooldown - fixedDt);
+
+                bool prevTopMirrored = false;
+                if (const auto* top = m_MotionMatchBlendStack.GetTopLayer()) {
+                    m_MotionMatchActiveDbClip = top->DbClipIndex;
+                    m_MotionMatchActiveTime = top->Time;
+                    m_MotionMatchActiveClipLoop = top->Loop;
+                    prevTopMirrored = top->Mirrored;
+                } else {
+                    m_MotionMatchActiveTime += static_cast<double>(fixedDt) * static_cast<double>(curSpeed);
+                }
 
                 int32_t activeProgClip = -1;
                 double activeDur = 0.0;
@@ -102,12 +128,16 @@ namespace Kite {
                     m_LastMotionMatchResult = matchRes;
                     if (matchRes.Valid && matchRes.ClipIndex < curState.PoseDbClipToProgramClip.size()) {
                         const int32_t targetProgClip = curState.PoseDbClipToProgramClip[matchRes.ClipIndex];
-                        const bool targetEntryLoop = (curState.PoseDatabase &&
-                                                      matchRes.EntryIndex < curState.PoseDatabase->GetEntries().size())
-                            ? ((curState.PoseDatabase->GetEntries()[matchRes.EntryIndex].Flags & 1u) != 0u)
-                            : true;
+                        const uint32_t targetEntryFlags = (curState.PoseDatabase &&
+                                                           matchRes.EntryIndex < curState.PoseDatabase->GetEntries().size())
+                            ? curState.PoseDatabase->GetEntries()[matchRes.EntryIndex].Flags
+                            : kPoseEntryFlagLooping;
+                        const bool targetEntryLoop = (targetEntryFlags & kPoseEntryFlagLooping) != 0u;
+                        const bool targetMirrored = (targetEntryFlags & kPoseEntryFlagMirrored) != 0u;
                         const bool targetLoop = curState.Loop && targetEntryLoop;
-                        const bool clipChanged = (static_cast<int32_t>(matchRes.ClipIndex) != m_MotionMatchActiveDbClip);
+                        const bool clipChanged =
+                            (static_cast<int32_t>(matchRes.ClipIndex) != m_MotionMatchActiveDbClip) ||
+                            (targetMirrored != prevTopMirrored);
                         double timeDelta = std::abs(static_cast<double>(matchRes.SampleTime) - m_MotionMatchActiveTime);
                         if (!clipChanged && curState.Loop && targetEntryLoop && activeDur > 1e-4) {
                             timeDelta = std::min(timeDelta, activeDur - timeDelta);
@@ -116,7 +146,9 @@ namespace Kite {
 
                         if (targetProgClip >= 0 && (clipChanged || largeTimeJump)) {
                             const bool hadActiveClip = (m_MotionMatchActiveDbClip >= 0 && activeProgClip >= 0);
-                            if (hadActiveClip && m_Program->Rig) {
+                            const bool willOverflow =
+                                (m_MotionMatchBlendStack.GetActiveLayerCount() >= m_MotionMatchBlendStack.GetMaxActiveLayers());
+                            if (hadActiveClip && willOverflow && m_Program->Rig) {
                                 const size_t boneCount = m_Program->Rig->GetBoneCount();
                                 const size_t curveCount = m_Program->CurveNames.size();
                                 scratch.EnsureCapacity(std::max<uint32_t>(4u, m_Program->RequiredPoseRegisters),
@@ -141,7 +173,6 @@ namespace Kite {
                                 StripClipRootMotionFromPose(activeProgClip, regSrc0.Pose);
                                 StripClipRootMotionFromPose(activeProgClip, regSrcPrev.Pose);
 
-                                // Fold currently active inertializer into outgoing sample + derivative so consecutive jumps stay C1 smooth.
                                 if (m_Inertializer.Active && m_Inertializer.Elapsed < m_Inertializer.Duration) {
                                     const float t0 = m_Inertializer.Elapsed;
                                     const float tPrev = t0 - kEps;
@@ -174,6 +205,22 @@ namespace Kite {
                                     targetLoop,
                                     curState.MotionMatchInertializeSeconds,
                                     scratch);
+                            }
+
+                            const float blendSec = hadActiveClip
+                                ? std::max(0.05f, curState.MotionMatchBlendSeconds)
+                                : 0.0f;
+                            bool overflowed = false;
+                            m_MotionMatchBlendStack.PushLayer(
+                                static_cast<int32_t>(matchRes.ClipIndex),
+                                targetProgClip,
+                                static_cast<double>(matchRes.SampleTime),
+                                blendSec,
+                                targetLoop,
+                                targetMirrored,
+                                targetEntryFlags,
+                                overflowed);
+                            if (hadActiveClip) {
                                 ++m_MotionMatchJumpCount;
                                 m_MotionMatchCooldown = 0.12f;
                             }
@@ -188,6 +235,7 @@ namespace Kite {
                             }
                         }
                     } else if (!matchRes.Valid) {
+                        m_MotionMatchBlendStack.Reset();
                         m_MotionMatchActiveDbClip = -1;
                         m_MotionMatchActiveClipLoop = true;
                     }
