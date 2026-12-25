@@ -20,6 +20,7 @@
 #include <Kite/MirrorDataTable.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/PoseSearchInteraction.hpp>
 #include <Kite/PoseSearchNormalizationSet.hpp>
 #include <Kite/PoseSearchSchema.hpp>
 
@@ -371,6 +372,81 @@ namespace {
                         EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
                                  file.RelativePath, field, mDb.SchemaRef,
                                  "Member PoseSearchDatabase schema mismatches first member database schema");
+                    }
+                }
+            }
+            // A021: PoseSearchInteractionDatabase
+            else if (kind == AssetKind::PoseSearchInteractionDatabase) {
+                PoseSearchInteractionDatabaseDefinition iDef;
+                std::string err;
+                if (!AnimationAssetCodec::LoadPoseSearchInteractionDatabase(PathToUtf8(file.AbsolutePath), iDef, &err)) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A021",
+                             file.RelativePath, "PoseSearchInteractionDatabase", file.RelativePath,
+                             err.empty() ? "Invalid PoseSearchInteractionDatabase asset" : err);
+                    continue;
+                }
+                std::vector<std::string> errs;
+                if (!iDef.Validate(&errs)) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A021",
+                             file.RelativePath, "PoseSearchInteractionDatabase", iDef.Name,
+                             errs.empty() ? "PoseSearchInteractionDatabase validation failed" : errs.front());
+                }
+                const auto rigA = !iDef.SkeletonARef.empty()
+                    ? loadSkel(ResolveSnapshotFileMM(snapshot, iDef.SkeletonARef, dirRel))
+                    : nullptr;
+                const auto rigB = !iDef.SkeletonBRef.empty()
+                    ? loadSkel(ResolveSnapshotFileMM(snapshot, iDef.SkeletonBRef, dirRel))
+                    : nullptr;
+                const std::string sigA = rigA ? SkeletonDefinition::ComputeSignature(rigA->GetBones()) : std::string{};
+                const std::string sigB = rigB ? SkeletonDefinition::ComputeSignature(rigB->GetBones()) : std::string{};
+                if (!rigA) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A021",
+                             file.RelativePath, "PoseSearchInteractionDatabase.skeletonARef", iDef.SkeletonARef,
+                             "PoseSearchInteractionDatabase references missing or invalid ActorA skeleton");
+                } else if (!iDef.CompatibilitySignatureA.empty() && iDef.CompatibilitySignatureA != sigA) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A021",
+                             file.RelativePath, "PoseSearchInteractionDatabase.compatibilitySignatureA", iDef.CompatibilitySignatureA,
+                             "ActorA CompatibilitySignature mismatches skeletonARef");
+                }
+                if (!rigB) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A021",
+                             file.RelativePath, "PoseSearchInteractionDatabase.skeletonBRef", iDef.SkeletonBRef,
+                             "PoseSearchInteractionDatabase references missing or invalid ActorB skeleton");
+                } else if (!iDef.CompatibilitySignatureB.empty() && iDef.CompatibilitySignatureB != sigB) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A021",
+                             file.RelativePath, "PoseSearchInteractionDatabase.compatibilitySignatureB", iDef.CompatibilitySignatureB,
+                             "ActorB CompatibilitySignature mismatches skeletonBRef");
+                }
+                for (size_t pi = 0; pi < iDef.Pairs.size(); ++pi) {
+                    const auto& pair = iDef.Pairs[pi];
+                    const std::string pf = "PoseSearchInteractionDatabase.Pairs[" + std::to_string(pi) + "]";
+                    const CookSnapshotFile* cfA = ResolveSnapshotFileMM(snapshot, pair.ActorAClipRef, dirRel);
+                    if (!cfA) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A021",
+                                 file.RelativePath, pf + ".actorAClipRef", pair.ActorAClipRef,
+                                 "Interaction pair ActorA clip not found");
+                    } else {
+                        AnimationClipDefinition cDef;
+                        if (AnimationAssetCodec::LoadAnimationClip(PathToUtf8(cfA->AbsolutePath), cDef, nullptr) &&
+                            !sigA.empty() && !cDef.CompatibilitySignature.empty() && cDef.CompatibilitySignature != sigA) {
+                            EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A021",
+                                     file.RelativePath, pf + ".actorAClipRef", pair.ActorAClipRef,
+                                     "ActorA clip CompatibilitySignature mismatches skeletonARef");
+                        }
+                    }
+                    const CookSnapshotFile* cfB = ResolveSnapshotFileMM(snapshot, pair.ActorBClipRef, dirRel);
+                    if (!cfB) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A021",
+                                 file.RelativePath, pf + ".actorBClipRef", pair.ActorBClipRef,
+                                 "Interaction pair ActorB clip not found");
+                    } else {
+                        AnimationClipDefinition cDef;
+                        if (AnimationAssetCodec::LoadAnimationClip(PathToUtf8(cfB->AbsolutePath), cDef, nullptr) &&
+                            !sigB.empty() && !cDef.CompatibilitySignature.empty() && cDef.CompatibilitySignature != sigB) {
+                            EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A021",
+                                     file.RelativePath, pf + ".actorBClipRef", pair.ActorBClipRef,
+                                     "ActorB clip CompatibilitySignature mismatches skeletonBRef");
+                        }
                     }
                 }
             }

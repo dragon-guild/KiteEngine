@@ -1071,14 +1071,19 @@ namespace {
                         break;
                     }
                     case PoseSearchChannelKind::RelativeActorPosition: {
-                        raw[fOff + 0] = 0.0f; raw[fOff + 1] = 0.0f; raw[fOff + 2] = 0.0f;
-                        outMask[fOff + 0] = 0u; outMask[fOff + 1] = 0u; outMask[fOff + 2] = 0u;
+                        raw[fOff + 0] = query.HasRelativeActor ? query.RelativeActorPos.x : 0.0f;
+                        raw[fOff + 1] = query.HasRelativeActor ? query.RelativeActorPos.y : 0.0f;
+                        raw[fOff + 2] = query.HasRelativeActor ? query.RelativeActorPos.z : 0.0f;
+                        const uint8_t m = query.HasRelativeActor ? 1u : 0u;
+                        outMask[fOff + 0] = m; outMask[fOff + 1] = m; outMask[fOff + 2] = m;
                         fOff += 3u;
                         break;
                     }
                     case PoseSearchChannelKind::RelativeActorHeading: {
-                        raw[fOff + 0] = 0.0f; raw[fOff + 1] = 1.0f;
-                        outMask[fOff + 0] = 0u; outMask[fOff + 1] = 0u;
+                        raw[fOff + 0] = query.HasRelativeActor ? query.RelativeActorHeadingXZ.x : 0.0f;
+                        raw[fOff + 1] = query.HasRelativeActor ? query.RelativeActorHeadingXZ.y : 1.0f;
+                        const uint8_t m = query.HasRelativeActor ? 1u : 0u;
+                        outMask[fOff + 0] = m; outMask[fOff + 1] = m;
                         fOff += 2u;
                         break;
                     }

@@ -47,6 +47,16 @@ namespace Kite {
                                                          const SHA256Digest& productKey,
                                                          std::vector<uint8_t>& outKtdcBytes,
                                                          std::string& outError);
+
+        static SHA256Digest ComputeInteractionDatabaseProductKey(uint64_t canonicalUUID,
+                                                                 std::string_view normalizedPath,
+                                                                 const SHA256Digest& sourceContentHash,
+                                                                 const SHA256Digest& cookProfileHash);
+
+        static bool CookPoseSearchInteractionDatabaseBinary(const std::filesystem::path& interactionDbAssetPath,
+                                                            const SHA256Digest& productKey,
+                                                            std::vector<uint8_t>& outKtdcBytes,
+                                                            std::string& outError);
     };
 
 } // namespace Kite

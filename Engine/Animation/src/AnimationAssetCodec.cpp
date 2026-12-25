@@ -2151,6 +2151,12 @@ namespace Kite {
                 outDeps = EnumerateAnimationDependencies(def);
                 return true;
             }
+            case AssetKind::PoseSearchInteractionDatabase: {
+                PoseSearchInteractionDatabaseDefinition def;
+                if (!LoadPoseSearchInteractionDatabase(pathStr, def, outError)) return false;
+                outDeps = EnumerateAnimationDependencies(def);
+                return true;
+            }
             case AssetKind::MirrorDataTable: {
                 MirrorDataTableDefinition def;
                 if (!LoadMirrorDataTable(pathStr, def, outError)) return false;

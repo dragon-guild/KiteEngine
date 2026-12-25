@@ -59,6 +59,7 @@ namespace Kite {
         PoseSearchDatabase,
         PoseSearchSchema,
         PoseSearchNormalizationSet,
+        PoseSearchInteractionDatabase,
         MirrorDataTable,
         ChooserTable,
         AnimationMontage,

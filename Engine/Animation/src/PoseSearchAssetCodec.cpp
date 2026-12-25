@@ -540,4 +540,129 @@ namespace Kite {
         return edges;
     }
 
+    bool AnimationAssetCodec::EncodePoseSearchInteractionDatabase(const PoseSearchInteractionDatabaseDefinition& def, AssetDocument& outDoc) {
+        if (!def.Validate()) return false;
+        outDoc.Kind = AssetKind::PoseSearchInteractionDatabase;
+        auto root = std::make_shared<AssetBlock>();
+        root->Type = "PoseSearchInteractionDatabase";
+        root->SetUInt("version", def.SchemaVersion);
+        root->SetString("id", def.Id);
+        root->SetString("name", def.Name);
+        if (!def.SkeletonARef.empty()) root->SetString("skeletonARef", def.SkeletonARef);
+        if (!def.SkeletonBRef.empty()) root->SetString("skeletonBRef", def.SkeletonBRef);
+        if (!def.SchemaRef.empty()) root->SetString("schemaRef", def.SchemaRef);
+        if (!def.CompatibilitySignatureA.empty()) root->SetString("compatibilitySignatureA", def.CompatibilitySignatureA);
+        if (!def.CompatibilitySignatureB.empty()) root->SetString("compatibilitySignatureB", def.CompatibilitySignatureB);
+        for (const auto& pair : def.Pairs) {
+            auto blk = std::make_shared<AssetBlock>();
+            blk->Type = "Pair";
+            if (!pair.PairId.empty()) blk->SetString("id", pair.PairId);
+            blk->SetString("actorAClipRef", pair.ActorAClipRef);
+            blk->SetString("actorBClipRef", pair.ActorBClipRef);
+            if (std::abs(pair.CostBias) > 1e-6f) blk->SetFloat("costBias", pair.CostBias);
+            blk->SetFloat("sampleRate", pair.SampleRate);
+            blk->SetFloat("offsetX", pair.InitialActorBOffsetLocal.x);
+            blk->SetFloat("offsetY", pair.InitialActorBOffsetLocal.y);
+            blk->SetFloat("offsetZ", pair.InitialActorBOffsetLocal.z);
+            blk->SetFloat("yawOffsetRad", pair.InitialActorBYawOffsetRad);
+            root->Children.push_back(std::move(blk));
+        }
+        outDoc.Root = root;
+        return true;
+    }
+
+    bool AnimationAssetCodec::DecodePoseSearchInteractionDatabase(const AssetDocument& doc,
+                                                                  PoseSearchInteractionDatabaseDefinition& outDef,
+                                                                  std::string* outError) {
+        if (!doc.Root || doc.Root->Type != "PoseSearchInteractionDatabase") {
+            if (outError) *outError = "Document root is not of type PoseSearchInteractionDatabase";
+            return false;
+        }
+        PoseSearchInteractionDatabaseDefinition cand;
+        cand.SchemaVersion = doc.Root->GetUInt("version", 1u);
+        cand.Id = doc.Root->GetString("id");
+        cand.Name = doc.Root->GetString("name", "PoseSearchInteractionDatabase");
+        cand.SkeletonARef = doc.Root->GetString("skeletonARef");
+        cand.SkeletonBRef = doc.Root->GetString("skeletonBRef");
+        cand.SchemaRef = doc.Root->GetString("schemaRef");
+        cand.CompatibilitySignatureA = doc.Root->GetString("compatibilitySignatureA");
+        cand.CompatibilitySignatureB = doc.Root->GetString("compatibilitySignatureB");
+        for (const auto& child : doc.Root->Children) {
+            if (child->Type != "Pair") continue;
+            PoseSearchInteractionPairDef p;
+            p.PairId = child->GetString("id");
+            p.ActorAClipRef = child->GetString("actorAClipRef");
+            p.ActorBClipRef = child->GetString("actorBClipRef");
+            p.CostBias = child->GetFloat("costBias", 0.0f);
+            p.SampleRate = child->GetFloat("sampleRate", 30.0f);
+            p.InitialActorBOffsetLocal.x = child->GetFloat("offsetX", 0.0f);
+            p.InitialActorBOffsetLocal.y = child->GetFloat("offsetY", 0.0f);
+            p.InitialActorBOffsetLocal.z = child->GetFloat("offsetZ", 1.5f);
+            p.InitialActorBYawOffsetRad = child->GetFloat("yawOffsetRad", 3.14159265f);
+            cand.Pairs.push_back(std::move(p));
+        }
+        std::vector<std::string> errs;
+        if (!cand.Validate(&errs)) {
+            if (outError) *outError = errs.empty() ? "Invalid PoseSearchInteractionDatabase asset" : errs.front();
+            return false;
+        }
+        outDef = std::move(cand);
+        return true;
+    }
+
+    bool AnimationAssetCodec::SavePoseSearchInteractionDatabase(const std::string& filepath,
+                                                                const PoseSearchInteractionDatabaseDefinition& def,
+                                                                std::string* outError) {
+        AssetDocument doc;
+        if (!EncodePoseSearchInteractionDatabase(def, doc)) {
+            if (outError) *outError = "Failed to encode PoseSearchInteractionDatabase";
+            return false;
+        }
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), AssetDSL::SerializeDocument(doc), outError);
+    }
+
+    bool AnimationAssetCodec::LoadPoseSearchInteractionDatabase(const std::string& filepath,
+                                                                PoseSearchInteractionDatabaseDefinition& outDef,
+                                                                std::string* outError) {
+        const std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
+            if (outError) *outError = "PoseSearchInteractionDatabase file not found: " + filepath;
+            return false;
+        }
+        AssetDocument doc;
+        if (!AssetDSL::ParseSource(content, doc, outError)) {
+            return false;
+        }
+        return DecodePoseSearchInteractionDatabase(doc, outDef, outError);
+    }
+
+    std::vector<AnimationDependencyEdge> AnimationAssetCodec::EnumerateAnimationDependencies(const PoseSearchInteractionDatabaseDefinition& def) {
+        std::vector<AnimationDependencyEdge> edges;
+        auto isExt = [](const std::string& r) {
+            return !r.empty() && !r.starts_with("inline:") && !r.starts_with("procedural://");
+        };
+        if (isExt(def.SkeletonARef)) {
+            edges.push_back({ "skeletonARef", def.SkeletonARef, AnimationDependencyKind::Skeleton, true });
+        }
+        if (isExt(def.SkeletonBRef)) {
+            edges.push_back({ "skeletonBRef", def.SkeletonBRef, AnimationDependencyKind::Skeleton, true });
+        }
+        if (isExt(def.SchemaRef)) {
+            edges.push_back({ "schemaRef", def.SchemaRef, AnimationDependencyKind::PoseSearchSchema, true });
+        }
+        std::unordered_set<std::string> seen;
+        for (size_t i = 0; i < def.Pairs.size(); ++i) {
+            const auto& p = def.Pairs[i];
+            if (isExt(p.ActorAClipRef) && seen.insert(p.ActorAClipRef).second) {
+                edges.push_back({ "pairs[" + std::to_string(i) + "].actorAClipRef",
+                                  p.ActorAClipRef, AnimationDependencyKind::AnimationClip, true });
+            }
+            if (isExt(p.ActorBClipRef) && seen.insert(p.ActorBClipRef).second) {
+                edges.push_back({ "pairs[" + std::to_string(i) + "].actorBClipRef",
+                                  p.ActorBClipRef, AnimationDependencyKind::AnimationClip, true });
+            }
+        }
+        return edges;
+    }
+
 } // namespace Kite

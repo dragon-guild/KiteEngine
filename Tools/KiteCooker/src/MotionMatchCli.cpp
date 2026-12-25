@@ -20,6 +20,7 @@
 #include <Kite/FileSystem.hpp>
 #include <Kite/MirrorDataTable.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/PoseSearchInteraction.hpp>
 #include <Kite/PoseSearchNormalizationSet.hpp>
 #include <Kite/PoseSearchSchema.hpp>
 #include <Kite/Project.hpp>
@@ -197,6 +198,22 @@ namespace {
                 }
                 return 0;
             }
+            std::shared_ptr<Kite::PoseSearchInteractionDatabase> interactionDb;
+            if (Kite::PoseSearchInteractionDatabase::DeserializeFromKTDC(bytes, interactionDb, &err) && interactionDb) {
+                if (format == "json") {
+                    std::cout << "{\"kind\":\"PoseSearchInteractionDatabase\",\"format\":\"ktdc\","
+                              << "\"name\":\"" << EscapeJson(interactionDb->GetName()) << "\","
+                              << "\"pairCount\":" << interactionDb->GetPairCount() << ","
+                              << "\"sampleCount\":" << interactionDb->GetSampleCount() << ","
+                              << "\"kdNodeCount\":" << interactionDb->GetKDNodeCount() << "}\n";
+                } else {
+                    std::cout << "PoseSearchInteractionDatabase (KTDC): " << interactionDb->GetName()
+                              << " | Pairs=" << interactionDb->GetPairCount()
+                              << " | Samples=" << interactionDb->GetSampleCount()
+                              << " | KDNodes=" << interactionDb->GetKDNodeCount() << "\n";
+                }
+                return 0;
+            }
             std::cerr << "KiteCooker mm-inspect error: Unrecognized KTDC asset: " << err << "\n";
             return 1;
         }
@@ -261,6 +278,26 @@ namespace {
                           << " | Skeleton=" << def.SkeletonRef
                           << " | Schema=" << def.SchemaRef
                           << " | DBs=" << def.DatabaseRefs.size() << "\n";
+            }
+            return 0;
+        }
+        if (kind == Kite::AssetKind::PoseSearchInteractionDatabase) {
+            Kite::PoseSearchInteractionDatabaseDefinition def;
+            if (!Kite::AnimationAssetCodec::LoadPoseSearchInteractionDatabase(assetPath, def, &err)) {
+                std::cerr << "KiteCooker mm-inspect error: " << err << "\n";
+                return 1;
+            }
+            if (format == "json") {
+                std::cout << "{\"kind\":\"PoseSearchInteractionDatabase\",\"format\":\"text\","
+                          << "\"name\":\"" << EscapeJson(def.Name) << "\","
+                          << "\"skeletonARef\":\"" << EscapeJson(def.SkeletonARef) << "\","
+                          << "\"skeletonBRef\":\"" << EscapeJson(def.SkeletonBRef) << "\","
+                          << "\"pairCount\":" << def.Pairs.size() << "}\n";
+            } else {
+                std::cout << "PoseSearchInteractionDatabase: " << def.Name
+                          << " | SkeletonA=" << def.SkeletonARef
+                          << " | SkeletonB=" << def.SkeletonBRef
+                          << " | Pairs=" << def.Pairs.size() << "\n";
             }
             return 0;
         }

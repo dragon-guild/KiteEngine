@@ -177,6 +177,11 @@ namespace Kite {
         uint32_t DesiredEventTagHash = 0u;
         float EventCostBias = 0.0f;
         bool RequireEventTag = false;
+
+        // M64B-D0.1: Live relative actor feature fields for Interaction Motion Matching.
+        glm::vec3 RelativeActorPos{ 0.0f };
+        glm::vec2 RelativeActorHeadingXZ{ 0.0f, 1.0f };
+        bool HasRelativeActor = false;
     };
 
     struct PoseSearchEntry {

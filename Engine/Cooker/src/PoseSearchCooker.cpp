@@ -16,6 +16,7 @@
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationResources.hpp>
 #include <Kite/Path.hpp>
+#include <Kite/PoseSearchInteraction.hpp>
 #include <Kite/PoseSearchNormalizationSet.hpp>
 
 namespace Kite {
@@ -205,6 +206,81 @@ namespace Kite {
         }
 
         return normSet->SerializeToKTDC(productKey, outKtdcBytes, &outError);
+    }
+
+    SHA256Digest PoseSearchCooker::ComputeInteractionDatabaseProductKey(uint64_t canonicalUUID,
+                                                                        std::string_view normalizedPath,
+                                                                        const SHA256Digest& sourceContentHash,
+                                                                        const SHA256Digest& cookProfileHash) {
+        SHA256Hasher h;
+        h.UpdateLengthFramed("KitePoseSearchInteractionCookV1");
+        h.UpdateU32(kPoseSearchInteractionSchemaVersion);
+        h.UpdateU64(canonicalUUID);
+        h.UpdateLengthFramed(normalizedPath);
+        h.Update(sourceContentHash.Bytes.data(), sourceContentHash.Bytes.size());
+        h.Update(cookProfileHash.Bytes.data(), cookProfileHash.Bytes.size());
+        return h.Finalize();
+    }
+
+    bool PoseSearchCooker::CookPoseSearchInteractionDatabaseBinary(const std::filesystem::path& interactionDbAssetPath,
+                                                                   const SHA256Digest& productKey,
+                                                                   std::vector<uint8_t>& outKtdcBytes,
+                                                                   std::string& outError) {
+        outKtdcBytes.clear();
+        outError.clear();
+
+        const std::string ownerPath = PathToUtf8(interactionDbAssetPath);
+        PoseSearchInteractionDatabaseDefinition def;
+        if (!AnimationAssetCodec::LoadPoseSearchInteractionDatabase(ownerPath, def, &outError)) {
+            if (outError.empty()) {
+                outError = "Failed loading PoseSearchInteractionDatabase asset: " + ownerPath;
+            }
+            return false;
+        }
+
+        auto rigA = LoadAnimationSkeleton(def.SkeletonARef, ownerPath, &outError);
+        if (!rigA) {
+            if (outError.empty()) outError = "Failed loading ActorA skeleton: " + def.SkeletonARef;
+            return false;
+        }
+        auto rigB = LoadAnimationSkeleton(def.SkeletonBRef, ownerPath, &outError);
+        if (!rigB) {
+            if (outError.empty()) outError = "Failed loading ActorB skeleton: " + def.SkeletonBRef;
+            return false;
+        }
+
+        PoseSearchSchemaDefinition schemaDef;
+        const PoseSearchSchemaDefinition* optionalSchema = nullptr;
+        if (!def.SchemaRef.empty()) {
+            const std::string schemaPath = ResolveAnimationReference(def.SchemaRef, ownerPath);
+            if (schemaPath.empty() || !AnimationAssetCodec::LoadPoseSearchSchema(schemaPath, schemaDef, &outError)) {
+                if (outError.empty()) outError = "Failed loading PoseSearchSchema asset: " + def.SchemaRef;
+                return false;
+            }
+            optionalSchema = &schemaDef;
+        }
+
+        std::vector<PoseSearchInteractionPairDef> pairs = def.Pairs;
+        for (auto& pair : pairs) {
+            pair.ActorAClip = LoadAnimationClipResource(pair.ActorAClipRef, rigA, ownerPath, &outError);
+            if (!pair.ActorAClip) {
+                if (outError.empty()) outError = "Failed loading ActorA clip: " + pair.ActorAClipRef;
+                return false;
+            }
+            pair.ActorBClip = LoadAnimationClipResource(pair.ActorBClipRef, rigB, ownerPath, &outError);
+            if (!pair.ActorBClip) {
+                if (outError.empty()) outError = "Failed loading ActorB clip: " + pair.ActorBClipRef;
+                return false;
+            }
+        }
+
+        auto db = std::make_shared<PoseSearchInteractionDatabase>();
+        db->SetMetadata(def);
+        if (!db->BuildFromPairs(*rigA, *rigB, pairs, &outError, optionalSchema)) {
+            if (outError.empty()) outError = "Failed building PoseSearchInteractionDatabase index";
+            return false;
+        }
+        return db->SerializeToKTDC(productKey, outKtdcBytes, &outError);
     }
 
 } // namespace Kite

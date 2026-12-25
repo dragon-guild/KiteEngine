@@ -19,6 +19,7 @@
 #include <Kite/FileSystem.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/PoseSearchInteraction.hpp>
 #include <Kite/QuantizedAnimationClip.hpp>
 #include <Kite/SkeletalMeshLOD.hpp>
 #include <algorithm>
@@ -206,6 +207,7 @@ struct AnimationResourceStorage {
     std::unordered_map<ResourceKey3, std::weak_ptr<const CompiledMontage>, ResourceKey3Hash> Montages;
     std::unordered_map<ResourceKey3, std::weak_ptr<const PoseSearchDatabase>, ResourceKey3Hash> PoseDatabases;
     std::unordered_map<ResourceKey3, std::shared_ptr<const PoseSearchNormalizationSet>, ResourceKey3Hash> PoseNormSets;
+    std::unordered_map<ResourceKey2, std::shared_ptr<const PoseSearchInteractionDatabase>, ResourceKey2Hash> PoseInteractionDbs;
     std::unordered_map<ResourceKey2, std::weak_ptr<const ChooserTable>, ResourceKey2Hash> ChooserTables;
 };
 
@@ -432,6 +434,7 @@ void AnimationResourceCache::Clear() {
     storage.Montages.clear();
     storage.PoseDatabases.clear();
     storage.PoseNormSets.clear();
+    storage.PoseInteractionDbs.clear();
     storage.ChooserTables.clear();
 }
 
@@ -1209,6 +1212,97 @@ std::shared_ptr<const ChooserTable> LoadChooserTableResource(
     if (!table) return nullptr;
     std::shared_ptr<const ChooserTable> immutable = table;
     AnimationResourceCache::Get().StoreChooserTable(resolved, revision, immutable);
+    return immutable;
+}
+
+std::shared_ptr<const PoseSearchInteractionDatabase> LoadPoseSearchInteractionDatabaseResource(
+    const std::string& reference,
+    const std::shared_ptr<const Skeleton>& rigA,
+    const std::shared_ptr<const Skeleton>& rigB,
+    const std::string& owner,
+    std::string* diagnostic) {
+    if (diagnostic) diagnostic->clear();
+    const std::string resolved = ResolveAnimationReference(reference, owner);
+    if (resolved.empty() || !FileSystem::Exists(PathFromUtf8(resolved))) {
+        if (diagnostic) *diagnostic = "Missing PoseSearchInteractionDatabase resource: " + reference;
+        return nullptr;
+    }
+    if (!IsNativeKiteAssetPath(resolved)) {
+        if (diagnostic) *diagnostic = "Unsupported PoseSearchInteractionDatabase format (expected .kiteasset): " + resolved;
+        return nullptr;
+    }
+
+    const uint64_t revision = ComputeFileRevisionTag(resolved);
+    const std::string normKey = NormalizePathKey(resolved);
+    {
+        auto& storage = GetResourceStorage();
+        std::lock_guard<std::mutex> lock(storage.Mutex);
+        const ResourceKey2 key{ normKey, revision };
+        if (auto it = storage.PoseInteractionDbs.find(key); it != storage.PoseInteractionDbs.end() && it->second) {
+            return it->second;
+        }
+    }
+
+    const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(PathFromUtf8(resolved));
+    if (rawBytes.size() >= 4u && std::memcmp(rawBytes.data(), "KTDC", 4) == 0) {
+        std::shared_ptr<PoseSearchInteractionDatabase> db;
+        if (!PoseSearchInteractionDatabase::DeserializeFromKTDC(rawBytes, db, diagnostic) || !db) {
+            return nullptr;
+        }
+        std::shared_ptr<const PoseSearchInteractionDatabase> immutable = db;
+        auto& storage = GetResourceStorage();
+        std::lock_guard<std::mutex> lock(storage.Mutex);
+        storage.PoseInteractionDbs[{ normKey, revision }] = immutable;
+        return immutable;
+    }
+
+    PoseSearchInteractionDatabaseDefinition def;
+    if (!AnimationAssetCodec::LoadPoseSearchInteractionDatabase(resolved, def, diagnostic)) {
+        return nullptr;
+    }
+    std::shared_ptr<const Skeleton> resolvedRigA = rigA;
+    std::shared_ptr<const Skeleton> resolvedRigB = rigB;
+    if (!resolvedRigA && !def.SkeletonARef.empty()) {
+        resolvedRigA = LoadAnimationSkeleton(def.SkeletonARef, resolved, diagnostic);
+    }
+    if (!resolvedRigB && !def.SkeletonBRef.empty()) {
+        resolvedRigB = LoadAnimationSkeleton(def.SkeletonBRef, resolved, diagnostic);
+    }
+    if (!resolvedRigA || !resolvedRigA->IsValid() || !resolvedRigB || !resolvedRigB->IsValid()) {
+        if (diagnostic && diagnostic->empty()) {
+            *diagnostic = "PoseSearchInteractionDatabase requires valid skeletons for ActorA and ActorB";
+        }
+        return nullptr;
+    }
+
+    PoseSearchSchemaDefinition schemaDef;
+    const PoseSearchSchemaDefinition* optionalSchema = nullptr;
+    if (!def.SchemaRef.empty()) {
+        const std::string schemaPath = ResolveAnimationReference(def.SchemaRef, resolved);
+        if (!schemaPath.empty() && AnimationAssetCodec::LoadPoseSearchSchema(schemaPath, schemaDef, nullptr)) {
+            optionalSchema = &schemaDef;
+        }
+    }
+
+    std::vector<PoseSearchInteractionPairDef> pairs = def.Pairs;
+    for (auto& pair : pairs) {
+        pair.ActorAClip = LoadAnimationClipResource(pair.ActorAClipRef, resolvedRigA, resolved, diagnostic);
+        if (!pair.ActorAClip) return nullptr;
+        pair.ActorBClip = LoadAnimationClipResource(pair.ActorBClipRef, resolvedRigB, resolved, diagnostic);
+        if (!pair.ActorBClip) return nullptr;
+    }
+
+    auto db = std::make_shared<PoseSearchInteractionDatabase>();
+    db->SetMetadata(def);
+    if (!db->BuildFromPairs(*resolvedRigA, *resolvedRigB, pairs, diagnostic, optionalSchema)) {
+        return nullptr;
+    }
+    std::shared_ptr<const PoseSearchInteractionDatabase> immutable = db;
+    {
+        auto& storage = GetResourceStorage();
+        std::lock_guard<std::mutex> lock(storage.Mutex);
+        storage.PoseInteractionDbs[{ normKey, revision }] = immutable;
+    }
     return immutable;
 }
 }

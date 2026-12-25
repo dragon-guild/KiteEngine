@@ -265,6 +265,7 @@ namespace Kite {
                         case AssetKind::PoseSearchDatabase: return CookTargetKind::PoseSearchDatabase;
                         case AssetKind::PoseSearchSchema: return CookTargetKind::PoseSearchSchema;
                         case AssetKind::PoseSearchNormalizationSet: return CookTargetKind::PoseSearchNormalizationSet;
+                        case AssetKind::PoseSearchInteractionDatabase: return CookTargetKind::PoseSearchInteractionDatabase;
                         case AssetKind::MirrorDataTable: return CookTargetKind::MirrorDataTable;
                         case AssetKind::ChooserTable: return CookTargetKind::ChooserTable;
                         case AssetKind::AnimationMontage: return CookTargetKind::AnimationMontage;
@@ -2658,6 +2659,7 @@ namespace Kite {
                         case AnimationDependencyKind::PoseSearchDatabase: k = CookTargetKind::PoseSearchDatabase; break;
                         case AnimationDependencyKind::PoseSearchSchema: k = CookTargetKind::PoseSearchSchema; break;
                         case AnimationDependencyKind::PoseSearchNormalizationSet: k = CookTargetKind::PoseSearchNormalizationSet; break;
+                        case AnimationDependencyKind::PoseSearchInteractionDatabase: k = CookTargetKind::PoseSearchInteractionDatabase; break;
                         case AnimationDependencyKind::MirrorDataTable: k = CookTargetKind::MirrorDataTable; break;
                         case AnimationDependencyKind::ChooserTable: k = CookTargetKind::ChooserTable; break;
                         case AnimationDependencyKind::AnimationMontage: k = CookTargetKind::AnimationMontage; break;
@@ -2868,6 +2870,7 @@ namespace Kite {
                     case AssetKind::PoseSearchDatabase:
                     case AssetKind::PoseSearchSchema:
                     case AssetKind::PoseSearchNormalizationSet:
+                    case AssetKind::PoseSearchInteractionDatabase:
                     case AssetKind::MirrorDataTable:
                     case AssetKind::ChooserTable:
                     case AssetKind::AnimationMontage:
