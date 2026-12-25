@@ -108,18 +108,20 @@ def build_studio_plan(out_dir: Path, asset: str, mm_asset: str) -> tuple[Path, l
 def build_pie_plan(out_dir: Path, scene: str, entity: str) -> tuple[Path, list[tuple[str, str]]]:
     frames = [
         ("pie_00.png", "Idle"),
-        ("pie_01.png", "Run Start (W)"),
-        ("pie_02.png", "Run Cruise (W)"),
+        ("pie_01.png", "Walk (Alt+W)"),
+        ("pie_02.png", "Run (W)"),
         ("pie_03.png", "Sprint (W+Shift)"),
         ("pie_04.png", "Pivot 180 (S)"),
-        ("pie_05.png", "Reverse Run (S)"),
-        ("pie_06.png", "Strafe Left (A+Tab)"),
+        ("pie_05.png", "Strafe Left (Tab+A)"),
+        ("pie_06.png", "Crouch Walk (C+W)"),
         ("pie_07.png", "Decel / Stop"),
         ("pie_08.png", "Settled Idle"),
     ]
     lines = [
         f"output_dir {out_dir.as_posix()}",
         f"scene {scene}",
+        "wait 4",
+        "compile_scripts",
         "wait 4",
         "viewport_debug 1 0",
         "play",
@@ -129,35 +131,42 @@ def build_pie_plan(out_dir: Path, scene: str, entity: str) -> tuple[Path, list[t
         "anim_sample_mark idle",
         "wait 10",
         f"capture_viewport {frames[0][0]}",
-        "anim_sample_mark run_start",
+        "anim_sample_mark walk",
+        "pie_key_down LeftAlt",
         "pie_key_down W",
-        "wait 10",
+        "wait 20",
         f"capture_viewport {frames[1][0]}",
-        "anim_sample_mark run_cruise",
-        "wait 22",
+        "anim_sample_mark run",
+        "pie_key_up LeftAlt",
+        "wait 24",
         f"capture_viewport {frames[2][0]}",
         "anim_sample_mark sprint",
         "pie_key_down LeftShift",
-        "wait 24",
+        "wait 26",
         f"capture_viewport {frames[3][0]}",
         "anim_sample_mark pivot_180",
         "pie_key_up LeftShift",
         "pie_key_up W",
         "pie_key_down S",
-        "wait 12",
-        f"capture_viewport {frames[4][0]}",
-        "anim_sample_mark reverse_run",
         "wait 22",
-        f"capture_viewport {frames[5][0]}",
+        f"capture_viewport {frames[4][0]}",
         "anim_sample_mark strafe_left",
         "pie_key_up S",
         "pie_key_tap Tab",
         "pie_key_down A",
-        "wait 22",
+        "wait 26",
+        f"capture_viewport {frames[5][0]}",
+        "anim_sample_mark crouch_walk",
+        "pie_key_up A",
+        "pie_key_tap Tab",
+        "pie_key_tap C",
+        "pie_key_down W",
+        "wait 26",
         f"capture_viewport {frames[6][0]}",
         "anim_sample_mark stop_decel",
-        "pie_key_up A",
-        "wait 12",
+        "pie_key_up W",
+        "pie_key_tap C",
+        "wait 14",
         f"capture_viewport {frames[7][0]}",
         "anim_sample_mark settled_idle",
         "wait 24",
@@ -170,6 +179,79 @@ def build_pie_plan(out_dir: Path, scene: str, entity: str) -> tuple[Path, list[t
         "quit",
     ]
     plan_path = out_dir / "pie_plan.txt"
+    plan_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return plan_path, frames
+
+
+def build_actions_plan(out_dir: Path, scene: str, entity: str) -> tuple[Path, list[tuple[str, str]]]:
+    frames = [
+        ("act_00.png", "Approach Hurdle"),
+        ("act_01.png", "Hurdle Vault Mid"),
+        ("act_02.png", "Hurdle Landed"),
+        ("act_03.png", "Pistol Equipped (2)"),
+        ("act_04.png", "Pistol Fire (F)"),
+        ("act_05.png", "Pistol Reload (R)"),
+        ("act_06.png", "Rifle Equipped (3)"),
+        ("act_07.png", "Rifle Fire+Move"),
+        ("act_08.png", "Back Unarmed (1)"),
+    ]
+    lines = [
+        f"output_dir {out_dir.as_posix()}",
+        f"scene {scene}",
+        "wait 4",
+        "compile_scripts",
+        "wait 4",
+        "viewport_debug 0 0",
+        "play",
+        "wait 10",
+        f"anim_sample_begin {entity}",
+        "anim_sample_mark approach_hurdle",
+        "pie_key_down LeftShift",
+        "pie_key_down W",
+        "wait 180",
+        f"capture_viewport {frames[0][0]}",
+        "anim_sample_mark hurdle_vault",
+        "pie_key_tap Space",
+        "wait 20",
+        f"capture_viewport {frames[1][0]}",
+        "anim_sample_mark hurdle_land",
+        "pie_key_up LeftShift",
+        "pie_key_up W",
+        "wait 90",
+        f"capture_viewport {frames[2][0]}",
+        "anim_sample_mark pistol_equip",
+        "pie_key_tap D2",
+        "wait 24",
+        f"capture_viewport {frames[3][0]}",
+        "anim_sample_mark pistol_fire",
+        "pie_key_tap F",
+        "wait 10",
+        f"capture_viewport {frames[4][0]}",
+        "anim_sample_mark pistol_reload",
+        "pie_key_tap R",
+        "wait 30",
+        f"capture_viewport {frames[5][0]}",
+        "anim_sample_mark rifle_equip",
+        "pie_key_tap D3",
+        "wait 24",
+        f"capture_viewport {frames[6][0]}",
+        "anim_sample_mark rifle_fire_move",
+        "pie_key_down D",
+        "pie_key_tap F",
+        "wait 20",
+        f"capture_viewport {frames[7][0]}",
+        "anim_sample_mark unarmed",
+        "pie_key_up D",
+        "pie_key_tap D1",
+        "wait 24",
+        f"capture_viewport {frames[8][0]}",
+        "pie_keys_clear",
+        "anim_sample_end actions_metrics.json",
+        "stop",
+        "assert_no_errors",
+        "quit",
+    ]
+    plan_path = out_dir / "actions_plan.txt"
     plan_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return plan_path, frames
 
@@ -326,7 +408,7 @@ def main() -> int:
     parser.add_argument("--project", default="Samples/GASPAniGym/GASPAniGym.kiteproj")
     parser.add_argument("--editor", default="build/Editor/Release/KiteEditor.exe")
     parser.add_argument("--output", default="build/anim_preview_out")
-    parser.add_argument("--mode", choices=["studio", "pie", "full"], default="full")
+    parser.add_argument("--mode", choices=["studio", "pie", "actions", "full"], default="full")
     parser.add_argument("--scene", default="scenes/GASPAniGym.kitescene")
     parser.add_argument("--entity", default="GASPHero")
     parser.add_argument("--asset", default="characters/UEFN_Mannequin/GASP_Mannequin_Controller.kiteasset")
@@ -388,6 +470,13 @@ def main() -> int:
         rc = run_editor_plan(editor, project, pie_plan, args.rhi, args.timeout, out_dir / "pie.log")
         checks.append({"name": "pie_editor_exit_zero", "ok": rc == 0, "value": rc})
         pie_metrics = evaluate_metrics("pie", out_dir / "pie_metrics.json", checks)
+        if pie_metrics:
+            obs = set(pie_metrics.get("observedDatabases", []))
+            pr_min = float(pie_metrics.get("minPlayRate", 1.0))
+            pr_max = float(pie_metrics.get("maxPlayRate", 1.0))
+            checks.append({"name": "pie_playrate_bounded", "ok": (0.79 <= pr_min <= 1.26 and 0.79 <= pr_max <= 1.26), "value": [pr_min, pr_max]})
+            checks.append({"name": "pie_saw_crouch_db", "ok": ("PSDB_GASP_Crouch" in obs or "PSDB_GASP_Crouch_Strafe" in obs), "value": sorted(obs)})
+            checks.append({"name": "pie_saw_strafe_db", "ok": any("Strafe" in db for db in obs), "value": sorted(obs)})
         for fname, _ in pie_frames:
             info = check_image(out_dir / fname)
             images.append(info)
@@ -401,6 +490,24 @@ def main() -> int:
         if args.video:
             vid = maybe_encode_video(out_dir, pie_frames, "pie_preview.mp4")
             report["artifacts"]["pie_video"] = vid if vid else "NOT_RUN (ffmpeg not found on PATH)"
+
+    if args.mode in ("actions", "full"):
+        act_plan, act_frames = build_actions_plan(out_dir, args.scene, args.entity)
+        rc = run_editor_plan(editor, project, act_plan, args.rhi, args.timeout, out_dir / "actions.log")
+        checks.append({"name": "actions_editor_exit_zero", "ok": rc == 0, "value": rc})
+        act_metrics = evaluate_metrics("actions", out_dir / "actions_metrics.json", checks)
+        if act_metrics:
+            min_z = min((float(fr.get("pos", [0, 0, 0])[2]) for fr in act_metrics.get("frames", [])), default=0.0)
+            max_y = max((float(fr.get("pos", [0, 0, 0])[1]) for fr in act_metrics.get("frames", [])), default=0.0)
+            checks.append({"name": "actions_crossed_hurdle_z", "ok": min_z < -6.3, "value": min_z})
+            checks.append({"name": "actions_hurdle_vertical_arc", "ok": max_y > 0.25, "value": max_y})
+        for fname, _ in act_frames:
+            info = check_image(out_dir / fname)
+            images.append(info)
+            checks.append({"name": f"img_{fname}", "ok": info["ok"], "detail": info})
+        sheet = make_contact_sheet(out_dir, act_frames, "contact_sheet_actions.png", cols=3, metrics=act_metrics)
+        if sheet:
+            report["artifacts"]["contact_sheet_actions"] = str(sheet)
 
     passed = all(c["ok"] for c in checks)
     report["passed"] = passed

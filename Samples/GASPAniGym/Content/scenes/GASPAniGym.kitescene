@@ -53,6 +53,8 @@ Entities:
       Gamma: 2.200000
       OverrideWhitePoint: false
       WhitePoint: 4.000000
+    AudioListenerComponent:
+      Active: true
   - Entity: 7200000000000000002
     TagComponent:
       Tag: SunLight
@@ -306,6 +308,22 @@ Entities:
       Enabled: false
       ConfigEnabled: true
       ChainCount: 0
+    MotionTrajectoryComponent:
+      Enabled: true
+      AutoSubmitToAnimator: false
+      StrafeMode: false
+      UseRootMotionPrediction: true
+      SampleIntervalSec: 0.050000
+      GroundAccel: 14.000000
+      GroundDecel: 18.000000
+      MaxTurnRateDegPerSec: 190.000000
+      PivotTurnRateDegPerSec: 220.000000
+      PastHorizon0: -0.600000
+      PastHorizon1: -0.300000
+      PastHorizon2: -0.150000
+      FutureHorizon0: 0.200000
+      FutureHorizon1: 0.400000
+      FutureHorizon2: 0.800000
   - Entity: 7200000000000000010
     TagComponent:
       Tag: GymFloor

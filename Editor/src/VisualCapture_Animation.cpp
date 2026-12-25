@@ -33,6 +33,7 @@
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace Kite {
@@ -40,7 +41,7 @@ namespace {
 
     struct SyntheticInputState {
         std::unordered_set<int> HeldKeys;
-        std::unordered_set<int> JustPressedKeys;
+        std::unordered_map<int, int> JustPressedTTL;
         InputContext Context{};
         const InputContext* Base = nullptr;
     };
@@ -53,13 +54,17 @@ namespace {
     bool SyntheticIsKeyPressed(KeyCode key) {
         auto& st = GetSyntheticInput();
         const int code = static_cast<int>(key);
-        if (st.HeldKeys.count(code) != 0 || st.JustPressedKeys.count(code) != 0) return true;
+        if (st.HeldKeys.count(code) != 0 || st.JustPressedTTL.count(code) != 0) return true;
         return st.Base && st.Base->IsKeyPressedFn ? st.Base->IsKeyPressedFn(key) : false;
     }
 
     bool SyntheticIsKeyJustPressed(KeyCode key) {
         auto& st = GetSyntheticInput();
-        if (st.JustPressedKeys.count(static_cast<int>(key)) != 0) return true;
+        auto it = st.JustPressedTTL.find(static_cast<int>(key));
+        if (it != st.JustPressedTTL.end()) {
+            st.JustPressedTTL.erase(it);
+            return true;
+        }
         return st.Base && st.Base->IsKeyJustPressedFn ? st.Base->IsKeyJustPressedFn(key) : false;
     }
 
@@ -113,6 +118,7 @@ namespace {
         if (k == "rightalt") return KeyCode::RightAlt;
         if (k == "space") return KeyCode::Space;
         if (k == "c") return KeyCode::C;
+        if (k == "f") return KeyCode::F;
         if (k == "tab") return KeyCode::Tab;
         if (k == "q") return KeyCode::Q;
         if (k == "e") return KeyCode::E;
@@ -196,7 +202,7 @@ void AnimVisualCaptureController::InstallSyntheticInput() {
 void AnimVisualCaptureController::RestoreSyntheticInput() {
     auto& st = GetSyntheticInput();
     st.HeldKeys.clear();
-    st.JustPressedKeys.clear();
+    st.JustPressedTTL.clear();
     if (m_InputOverrideActive) {
         Input::SetInputContext(m_PreviousInputContext);
         ScriptHotReloadManager::Get().SyncInputContext();
@@ -281,7 +287,7 @@ bool AnimVisualCaptureController::TryExecuteImmediate(EditorLayer& editor,
     }
     if (op == "pie_key_tap") {
         InstallSyntheticInput();
-        GetSyntheticInput().JustPressedKeys.insert(static_cast<int>(ParseKeyName(args)));
+        GetSyntheticInput().JustPressedTTL[static_cast<int>(ParseKeyName(args))] = 6;
         return true;
     }
     if (op == "pie_keys_clear") {
@@ -448,8 +454,12 @@ void AnimVisualCaptureController::OnFrameTick(EditorLayer& editor) {
     if (m_Sampling) {
         CaptureSampleFrame(editor);
     }
-    // Decay one-shot synthetic key taps after each rendered frame.
-    GetSyntheticInput().JustPressedKeys.clear();
+    // Decay one-shot synthetic key taps across frames so 60Hz fixed ticks never miss them.
+    auto& ttl = GetSyntheticInput().JustPressedTTL;
+    for (auto it = ttl.begin(); it != ttl.end();) {
+        if (--(it->second) <= 0) it = ttl.erase(it);
+        else ++it;
+    }
 }
 
 bool AnimVisualCaptureController::CaptureSampleFrame(EditorLayer& editor) {
@@ -539,6 +549,9 @@ bool AnimVisualCaptureController::CaptureSampleFrame(EditorLayer& editor) {
     f.PelvisDeltaM = pelvisDelta;
     f.FootDeltaM = footDelta;
     f.LockedFootSlideM = lockedSlide;
+    if (ent && ent.HasComponent<TransformComponent>()) {
+        f.EntityPos = ent.GetComponent<TransformComponent>().Translation;
+    }
     f.NanBoneCount = nanCount;
 
     m_MaxJumpCount = std::max(m_MaxJumpCount, f.JumpCount);
@@ -591,6 +604,7 @@ bool AnimVisualCaptureController::WriteMetricsJson(const std::filesystem::path& 
             << ",\"pelvisDelta\":" << f.PelvisDeltaM
             << ",\"footDelta\":" << f.FootDeltaM
             << ",\"lockedSlide\":" << f.LockedFootSlideM
+            << ",\"pos\":[" << f.EntityPos.x << "," << f.EntityPos.y << "," << f.EntityPos.z << "]"
             << ",\"nan\":" << f.NanBoneCount << "}"
             << (i + 1u < m_Frames.size() ? "," : "") << "\n";
     }

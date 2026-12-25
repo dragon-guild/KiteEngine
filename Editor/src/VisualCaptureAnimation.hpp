@@ -42,6 +42,7 @@ namespace Kite {
         float PelvisDeltaM = 0.0f;
         float FootDeltaM = 0.0f;
         float LockedFootSlideM = 0.0f;
+        glm::vec3 EntityPos{ 0.0f };
         uint32_t NanBoneCount = 0u;
     };
 

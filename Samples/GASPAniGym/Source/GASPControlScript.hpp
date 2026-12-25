@@ -71,6 +71,7 @@ private:
     bool m_IsCrouching = false;
     bool m_IsPivoting = false;
     float m_PivotHoldTimer = 0.0f;
+    float m_PivotCooldown = 0.0f;
     float m_PivotTurnSign = 1.0f;
     bool m_IsStarting = false;
     float m_StartHoldTimer = 0.0f;
@@ -88,6 +89,8 @@ private:
     glm::vec3 m_TraversalEndPos{ 0.0f };
     std::unordered_map<std::string, std::shared_ptr<const Kite::CompiledMontage>> m_TraversalMontageCache;
     int32_t m_WeaponStance = 0; // 0=Unarmed, 1=Pistol, 2=Rifle
+    Kite::Entity m_PistolEntity{};
+    Kite::Entity m_RifleEntity{};
     float m_PistolOverlayWeight = 0.0f;
     float m_RifleOverlayWeight = 0.0f;
     float m_FireCooldown = 0.0f;
@@ -100,6 +103,11 @@ private:
     std::array<Kite::Entity, 8> m_BulletDecalPool{};
     bool m_BulletDecalPoolReady = false;
     uint32_t m_VfxRngState = 0x9E3779B9u;
+    float m_PrevFootLockL = 0.0f;
+    float m_PrevFootLockR = 0.0f;
+    float m_FootstepCooldownL = 0.0f;
+    float m_FootstepCooldownR = 0.0f;
+    bool m_PrevGrounded = true;
     glm::vec3 m_DesiredFaceDir{ 0.0f, 0.0f, -1.0f };
 
     // Cached bone indices for Motion Matching pose/velocity features

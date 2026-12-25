@@ -104,6 +104,7 @@ void GASPControlScript::OnCreate() {
     m_IsCrouching = false;
     m_IsPivoting = false;
     m_PivotHoldTimer = 0.0f;
+    m_PivotCooldown = 0.0f;
     m_PivotTurnSign = 1.0f;
     m_IsStarting = false;
     m_StartHoldTimer = 0.0f;
@@ -118,6 +119,8 @@ void GASPControlScript::OnCreate() {
     m_TraversalEndPos = glm::vec3(0.0f);
     m_TraversalMontageCache.clear();
     m_WeaponStance = 0;
+    m_PistolEntity = Kite::Entity{};
+    m_RifleEntity = Kite::Entity{};
     m_PistolOverlayWeight = 0.0f;
     m_RifleOverlayWeight = 0.0f;
     m_FireCooldown = 0.0f;
@@ -130,6 +133,11 @@ void GASPControlScript::OnCreate() {
     m_BulletDecalPool.fill(Kite::Entity{});
     m_BulletDecalPoolReady = false;
     m_VfxRngState = 0x9E3779B9u;
+    m_PrevFootLockL = 0.0f;
+    m_PrevFootLockR = 0.0f;
+    m_FootstepCooldownL = 0.0f;
+    m_FootstepCooldownR = 0.0f;
+    m_PrevGrounded = true;
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
     m_PoseBonesResolved = false;
     m_PelvisBoneIdx = -1;
@@ -427,12 +435,13 @@ bool GASPControlScript::TryStartTraversal(const glm::vec3& curFaceDir, float hor
 
     Kite::PhysicsQueryFilter filter{};
     filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
+    filter.IgnoreBody = selfBodyID;
 
     Kite::RayCastHit frontHit{};
     bool foundWall = false;
     for (float h : { 0.55f, 0.95f, 1.35f, 1.85f }) {
         const glm::vec3 rayOrigin = tc.Translation + glm::vec3(0.0f, h, 0.0f);
-        if (physScene->CastRay(rayOrigin, fwd, 1.45f, frontHit, filter) &&
+        if (physScene->CastRay(rayOrigin, fwd, 1.80f, frontHit, filter) &&
             frontHit.HitBodyID != selfBodyID && frontHit.Normal.y < 0.5f) {
             foundWall = true;
             break;
@@ -464,7 +473,8 @@ bool GASPControlScript::TryStartTraversal(const glm::vec3& curFaceDir, float hor
             (topHit.Position.y - farHit.Position.y) > 0.45f) {
             hasBackDrop = true;
             obstacleDepth = d;
-            landingPos = farOrigin;
+            // Clear capsule radius (~0.35m) beyond the back face so re-enabling physics never clips.
+            landingPos = frontHit.Position + wallInDir * (d + 0.45f);
             landingPos.y = tc.Translation.y;
             break;
         }
@@ -514,6 +524,14 @@ bool GASPControlScript::TryStartTraversal(const glm::vec3& curFaceDir, float hor
     m_TraversalEndPos = hasBackDrop ? landingPos : glm::vec3(topHit.Position.x + wallInDir.x * 0.55f,
                                                              topHit.Position.y + 0.02f,
                                                              topHit.Position.z + wallInDir.z * 0.55f);
+    if (HasComponent<Kite::CharacterControllerComponent>()) {
+        auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+        if (ccc.RuntimeController) {
+            ccc.RuntimeController->SetEnabledInSimulation(false);
+            ccc.RuntimeController->SetLinearVelocity(glm::vec3(0.0f));
+        }
+        ccc.Velocity = glm::vec3(0.0f);
+    }
     KITE_INFO("GASP Traversal START: {} (h={:.2f}m depth={:.2f}m backdrop={} speed={:.2f})",
               resolvedMontage, obstacleHeight, obstacleDepth, hasBackDrop, horizSpeed);
     return true;
@@ -524,15 +542,35 @@ void GASPControlScript::UpdateActiveTraversal(float dt) {
     m_TraversalElapsed += dt;
     const float u = std::clamp(m_TraversalElapsed / std::max(0.1f, m_TraversalDuration), 0.0f, 1.0f);
     const float smoothU = u * u * (3.0f - 2.0f * u);
-    auto& tc = GetComponent<Kite::TransformComponent>();
-    tc.Translation = glm::mix(m_TraversalStartPos, m_TraversalEndPos, smoothU);
+    glm::vec3 nextPos = glm::mix(m_TraversalStartPos, m_TraversalEndPos, smoothU);
     if (u < 1.0f) {
-        tc.Translation.y += std::sin(u * 3.14159265f) * 0.35f;
+        nextPos.y += std::sin(u * 3.14159265f) * 0.35f;
     }
+    auto& tc = GetComponent<Kite::TransformComponent>();
+    tc.Translation = nextPos;
     if (HasComponent<Kite::CharacterControllerComponent>()) {
-        GetComponent<Kite::CharacterControllerComponent>().Velocity = glm::vec3(0.0f);
+        auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+        ccc.Velocity = glm::vec3(0.0f);
+        if (ccc.RuntimeController) {
+            ccc.RuntimeController->SetPosition(nextPos);
+            ccc.RuntimeController->SetLinearVelocity(glm::vec3(0.0f));
+        }
     }
     if (u >= 1.0f || !IsMontageActive(m_TraversalMontageHandle)) {
+        tc.Translation = m_TraversalEndPos;
+        if (HasComponent<Kite::CharacterControllerComponent>()) {
+            auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+            if (ccc.RuntimeController) {
+                ccc.RuntimeController->SetEnabledInSimulation(true);
+                ccc.RuntimeController->SetPosition(m_TraversalEndPos);
+                ccc.RuntimeController->SetLinearVelocity(glm::vec3(0.0f));
+            }
+            ccc.Velocity = glm::vec3(0.0f);
+        }
+        if (HasComponent<Kite::MotionTrajectoryComponent>()) {
+            GetComponent<Kite::MotionTrajectoryComponent>().Reset();
+        }
+        PlaySoundCue("audio/cues/SC_Land_Generic.kiteasset", m_TraversalEndPos, 0.72f, 1.0f);
         m_IsTraversing = false;
         m_TraversalMontageHandle = 0u;
     }
@@ -561,9 +599,19 @@ void GASPControlScript::SyncWeaponVisuals() {
     for (auto e : view) {
         const auto& tag = view.get<Kite::TagComponent>(e).Tag;
         if (tag == "Weapon_Pistol") {
-            view.get<Kite::SkeletalMeshComponent>(e).Visible = (m_WeaponStance == 1 && !m_IsTraversing);
+            const bool vis = (m_WeaponStance == 1 && !m_IsTraversing);
+            view.get<Kite::SkeletalMeshComponent>(e).Visible = vis;
+            m_PistolEntity = Kite::Entity{ e, sceneData };
+            if (auto* ac = sceneData->GetRegistry().try_get<Kite::AnimatorComponent>(e)) {
+                ac->Playing = vis;
+            }
         } else if (tag == "Weapon_Rifle") {
-            view.get<Kite::SkeletalMeshComponent>(e).Visible = (m_WeaponStance == 2 && !m_IsTraversing);
+            const bool vis = (m_WeaponStance == 2 && !m_IsTraversing);
+            view.get<Kite::SkeletalMeshComponent>(e).Visible = vis;
+            m_RifleEntity = Kite::Entity{ e, sceneData };
+            if (auto* ac = sceneData->GetRegistry().try_get<Kite::AnimatorComponent>(e)) {
+                ac->Playing = vis;
+            }
         }
     }
     if (HasComponent<Kite::HandIKComponent>()) {
@@ -656,6 +704,14 @@ void GASPControlScript::TryFireWeapon(const glm::vec3& camForward) {
     if (fireMtg) {
         MontagePlay(fireMtg);
     }
+    Kite::Entity weapEnt = isPistol ? m_PistolEntity : m_RifleEntity;
+    if (weapEnt && weapEnt.HasComponent<Kite::AnimatorComponent>()) {
+        auto& wAnim = weapEnt.GetComponent<Kite::AnimatorComponent>();
+        if (wAnim.AnimatorInstance) {
+            wAnim.Playing = true;
+            wAnim.AnimatorInstance->SetTrigger("Fire");
+        }
+    }
     m_FireCooldown = isPistol ? 0.22f : 0.11f;
 
     const auto& tc = GetComponent<Kite::TransformComponent>();
@@ -711,6 +767,14 @@ void GASPControlScript::TryReloadWeapon() {
     const auto& reloadMtg = isPistol ? m_MtgPistolReload : m_MtgRifleReload;
     if (reloadMtg) {
         MontagePlay(reloadMtg);
+    }
+    Kite::Entity weapEnt = isPistol ? m_PistolEntity : m_RifleEntity;
+    if (weapEnt && weapEnt.HasComponent<Kite::AnimatorComponent>()) {
+        auto& wAnim = weapEnt.GetComponent<Kite::AnimatorComponent>();
+        if (wAnim.AnimatorInstance) {
+            wAnim.Playing = true;
+            wAnim.AnimatorInstance->SetTrigger("Reload");
+        }
     }
     if (HasComponent<Kite::TransformComponent>()) {
         PlaySoundCue(isPistol ? "audio/cues/SC_Pistol_ReloadOut.kiteasset" : "audio/cues/SC_Rifle_ReloadOut.kiteasset",
@@ -796,6 +860,8 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             inst.SetDeadBlendDecayRate(10.0f);
             inst.SetMotionMatchInterruptMode(
                 Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
+            inst.ConfigureMotionMatchPlayRateWarping(true, 0.85f, 1.20f, 12.0f);
+            KITE_INFO("GASP MM2.0: PlayRate warping enabled [0.85..1.20]");
             ccc.ConsumeRootMotion = EnableRootMotionSteering;
             ccc.EnableRootMotionSteering = EnableRootMotionSteering;
             ccc.UsePredictiveRootMotionSteering = true;
@@ -913,25 +979,25 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         : (walkHeld ? 1 : (sprintHeld ? 3 : 2));
 
     // Pivot state machine for sharp Orient-to-Movement reversals (e.g. A <-> D).
-    // Lock a consistent turn sign at pivot entry to avoid 180-deg oscillation between Turn_L and Turn_R.
+    // Lock a consistent turn sign at pivot entry and prevent endless hold-timer resets.
     m_PivotHoldTimer = std::max(0.0f, m_PivotHoldTimer - dt);
+    m_PivotCooldown = std::max(0.0f, m_PivotCooldown - dt);
     const bool sharpReversal = !StrafeMode && !m_IsCrouching && wishLen > 0.05f &&
                                horizSpeed > 1.35f && velWishDot < -0.35f;
-    if (sharpReversal) {
-        if (!m_IsPivoting) {
-            const float camBiasCrossY = camViewForward.x * preFaceDir.z - camViewForward.z * preFaceDir.x;
-            m_PivotTurnSign = (std::abs(faceWishCrossY) > 0.08f)
-                ? ((faceWishCrossY > 0.0f) ? 1.0f : -1.0f)
-                : ((camBiasCrossY >= 0.0f) ? 1.0f : -1.0f);
-        }
+    if (sharpReversal && !m_IsPivoting && m_PivotCooldown <= 0.0f) {
+        const float camBiasCrossY = camViewForward.x * preFaceDir.z - camViewForward.z * preFaceDir.x;
+        m_PivotTurnSign = (std::abs(faceWishCrossY) > 0.08f)
+            ? ((faceWishCrossY > 0.0f) ? 1.0f : -1.0f)
+            : ((camBiasCrossY >= 0.0f) ? 1.0f : -1.0f);
         m_IsPivoting = true;
-        m_PivotHoldTimer = 0.65f;
+        m_PivotHoldTimer = 0.42f;
     } else if (m_IsPivoting) {
-        const bool turnFinished = (faceWishDot > 0.55f && velWishDot > 0.40f && horizSpeed > 1.4f);
-        const bool reAlignedLowSpeed = (faceWishDot > 0.45f && horizSpeed < 1.5f);
+        const bool turnFinished = (velWishDot > 0.25f && faceWishDot > 0.35f);
+        const bool reAlignedLowSpeed = (faceWishDot > 0.45f && horizSpeed < 1.3f);
         if (StrafeMode || m_IsCrouching || wishLen <= 0.05f || turnFinished || reAlignedLowSpeed || m_PivotHoldTimer <= 0.0f) {
             m_IsPivoting = false;
             m_PivotHoldTimer = 0.0f;
+            m_PivotCooldown = 0.35f;
         }
     }
 
@@ -958,7 +1024,10 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& animRM = GetComponent<Kite::AnimatorComponent>();
         animRM.ApplyRootMotion = EnableRootMotionSteering;
-        animRM.PlaybackSpeed = m_IsPivoting ? 1.18f : 1.0f;
+        animRM.PlaybackSpeed = 1.0f;
+        if (animRM.AnimatorInstance && animRM.AnimatorInstance->GetStateMachine()) {
+            animRM.AnimatorInstance->GetStateMachine()->GetMutableInstanceState().SetMotionMatchGroundSpeed(horizSpeed);
+        }
     }
     if (EnableRootMotionSteering) {
         if (StrafeMode) {
@@ -1085,6 +1154,34 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetBool("IsTraversing", m_IsTraversing);
         anim.SetFloat("LeanLeftWeight", m_LeanLeftWeight);
         anim.SetFloat("LeanRightWeight", m_LeanRightWeight);
+
+        // Footstep & landing spatial audio synced to FootLock curves.
+        m_FootstepCooldownL = std::max(0.0f, m_FootstepCooldownL - dt);
+        m_FootstepCooldownR = std::max(0.0f, m_FootstepCooldownR - dt);
+        if (!m_PrevGrounded && ccc.IsGrounded) {
+            PlaySoundCue("audio/cues/SC_Land_Generic.kiteasset", tc.Translation, 0.70f, 1.0f);
+        }
+        m_PrevGrounded = ccc.IsGrounded;
+        if (ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.35f &&
+            anim.AnimatorInstance && anim.AnimatorInstance->GetStateMachine()) {
+            const auto& inst = anim.AnimatorInstance->GetStateMachine()->GetInstanceState();
+            const float lockL = inst.GetCurveValue("FootLock_L", 0.0f);
+            const float lockR = inst.GetCurveValue("FootLock_R", 0.0f);
+            const float vol = std::clamp(0.35f + (horizSpeed / std::max(1.0f, SprintSpeed)) * 0.40f, 0.35f, 0.75f);
+            if (m_PrevFootLockL < 0.65f && lockL >= 0.65f && m_FootstepCooldownL <= 0.0f) {
+                PlaySoundCue("audio/cues/SC_Footstep_L.kiteasset", tc.Translation, vol, 1.0f);
+                m_FootstepCooldownL = 0.20f;
+            }
+            if (m_PrevFootLockR < 0.65f && lockR >= 0.65f && m_FootstepCooldownR <= 0.0f) {
+                PlaySoundCue("audio/cues/SC_Footstep_R.kiteasset", tc.Translation, vol, 1.0f);
+                m_FootstepCooldownR = 0.20f;
+            }
+            m_PrevFootLockL = lockL;
+            m_PrevFootLockR = lockR;
+        } else {
+            m_PrevFootLockL = 0.0f;
+            m_PrevFootLockR = 0.0f;
+        }
     }
 }
 

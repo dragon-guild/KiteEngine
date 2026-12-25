@@ -95,7 +95,9 @@ namespace Kite {
             if (span <= 1e-4f) return 0.0f;
             const glm::vec3 p0 = ch.InterpolatePosition(t0);
             const glm::vec3 p1 = ch.InterpolatePosition(t1);
-            const glm::vec3 d = entry.LocomotionParentBindRot * (p1 - p0);
+            // Apply full parent bind transform (including unit scale such as 0.01 cm->m)
+            // to match AccumulateRootMotion().
+            const glm::vec3 d = glm::vec3(entry.LocomotionParentBindGlobal * glm::vec4(p1 - p0, 0.0f));
             return std::hypot(d.x, d.z) / span;
         }
     }
