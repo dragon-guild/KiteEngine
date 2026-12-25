@@ -22,6 +22,7 @@ add_library(KiteScene OBJECT
     src/WorldPartitionCodecs.cpp
     src/ScenePhysicsBridge.cpp
     src/SceneNavigationBridge.cpp
+    src/ScenePluginContractBridge.cpp
     src/WorldQueryRegistry.cpp
     src/WindField.cpp
     src/SceneWeatherState.cpp

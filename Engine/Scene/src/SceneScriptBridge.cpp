@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Kite/SceneScriptBridge.hpp>
+#include <Kite/ScenePluginContractBridge.hpp>
 #include <Kite/Profiler.hpp>
 #include <Kite/Scene.hpp>
 #include <Kite/SceneData.hpp>
@@ -319,6 +320,12 @@ namespace Kite {
         }
 
         void UnregisterSlotAndEntityUIActions(SceneData& scene, entt::entity entityID, UUID slotID) {
+            auto& registry = scene.GetRegistry();
+            const uint64_t sceneId = scene.GetInstanceId();
+            const uint64_t entityUUID = (registry.valid(entityID) && registry.all_of<IDComponent>(entityID))
+                ? static_cast<uint64_t>(registry.get<IDComponent>(entityID).ID) : 0u;
+            ScenePluginContractBridge::UnsubscribeBySlot(sceneId, entityUUID, static_cast<uint64_t>(slotID));
+
             auto* runtimeScene = scene.GetRuntimeScene();
             if (!runtimeScene) return;
             auto& uiCtx = runtimeScene->GetUIDataContext();
@@ -327,9 +334,8 @@ namespace Kite {
                 uiCtx.UnregisterActionsByOwner(slotID);
                 bus.UnsubscribeByOwner(slotID);
             }
-            auto& registry = scene.GetRegistry();
-            if (registry.valid(entityID) && registry.all_of<IDComponent>(entityID)) {
-                const UUID entUUID = registry.get<IDComponent>(entityID).ID;
+            if (entityUUID != 0u) {
+                const UUID entUUID(entityUUID);
                 uiCtx.UnregisterActionsByOwner(entUUID);
                 bus.UnsubscribeByOwner(entUUID);
             }
@@ -522,6 +528,7 @@ namespace Kite {
             runtimeScene->GetUIDataContext().ClearOwnedActions();
             runtimeScene->GetEventBus().Clear();
         }
+        ScenePluginContractBridge::ClearSceneSubscriptions(scene.GetInstanceId());
         GetOrCreateIndex(scene).FullRefreshDirty = true;
     }
 
@@ -563,6 +570,7 @@ namespace Kite {
             runtimeScene->GetUIDataContext().ClearOwnedActions();
             runtimeScene->GetEventBus().Clear();
         }
+        ScenePluginContractBridge::ClearSceneSubscriptions(scene.GetInstanceId());
         GetOrCreateIndex(scene).FullRefreshDirty = true;
     }
 

@@ -839,6 +839,7 @@ void InitEnvironmentServiceExtensions(PluginServiceSession::State& state);
 void ClearOwnerWeatherOverrides(PluginServiceSession::State& state, std::uint64_t owner);
 void InitPluginBusService(PluginServiceSession::State& state);
 void ClearOwnerPluginBus(PluginServiceSession::State& state, std::uint64_t owner);
+void ClearPluginBusHostBridge(PluginServiceSession::State& state) noexcept;
 void InitWorldQueryService(PluginServiceSession::State& state);
 void InitEditorViewportToolService(PluginServiceSession::State& state);
 void ClearOwnerEditorViewportTools(PluginServiceSession::State& state, std::uint64_t owner);

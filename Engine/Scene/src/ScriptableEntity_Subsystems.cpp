@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Kite/ScriptableEntity.hpp>
+#include <Kite/ScenePluginContractBridge.hpp>
 #include <Kite/Scene.hpp>
 #include <Kite/Navigation/NavigationWorld.hpp>
 #include <Kite/NavigationComponents.hpp>
@@ -747,6 +748,33 @@ namespace Kite {
                         reliable ? SendFlags::ReliableOrdered : SendFlags::Unreliable,
                         w.GetBuffer().data(), w.GetByteCount());
         return true;
+    }
+
+    const void* ScriptableEntity::QueryPluginContractRaw(const char* contractId, uint32_t minStructSize) const {
+        return ScenePluginContractBridge::QueryContract(contractId, minStructSize);
+    }
+
+    bool ScriptableEntity::PublishPluginEventRaw(const char* topic, const void* payload, uint32_t payloadBytes) {
+        const uint64_t sceneId = (m_Entity && m_Entity.GetSceneData()) ? m_Entity.GetSceneData()->GetInstanceId() : 0u;
+        return ScenePluginContractBridge::PublishEvent(sceneId, topic, payload, payloadBytes);
+    }
+
+    bool ScriptableEntity::SubscribePluginEventRaw(const char* topic,
+                                                   void (*callback)(void* userData, const char* topic,
+                                                                    const void* payload, uint32_t payloadBytes),
+                                                   void* userData) {
+        const uint64_t sceneId = (m_Entity && m_Entity.GetSceneData()) ? m_Entity.GetSceneData()->GetInstanceId() : 0u;
+        const uint64_t entityUUID = (m_Entity && m_Entity.HasComponent<IDComponent>())
+            ? static_cast<uint64_t>(m_Entity.GetUUID()) : 0u;
+        return ScenePluginContractBridge::SubscribeEvent(
+            sceneId, entityUUID, static_cast<uint64_t>(m_SlotID), topic, callback, userData);
+    }
+
+    void ScriptableEntity::UnsubscribePluginEvents() {
+        const uint64_t sceneId = (m_Entity && m_Entity.GetSceneData()) ? m_Entity.GetSceneData()->GetInstanceId() : 0u;
+        const uint64_t entityUUID = (m_Entity && m_Entity.HasComponent<IDComponent>())
+            ? static_cast<uint64_t>(m_Entity.GetUUID()) : 0u;
+        ScenePluginContractBridge::UnsubscribeBySlot(sceneId, entityUUID, static_cast<uint64_t>(m_SlotID));
     }
 
 }

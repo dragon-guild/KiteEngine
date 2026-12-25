@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Kite/Scene.hpp>
+#include <Kite/ScenePluginContractBridge.hpp>
 #include <Kite/WorldPartitionDocument.hpp>
 #include <Kite/WorldStream.hpp>
 #include <Kite/MemoryTelemetry.hpp>
@@ -117,6 +118,7 @@ namespace Kite {
     }
 
     Scene::~Scene() {
+        ScenePluginContractBridge::ClearSceneSubscriptions(GetInstanceId());
         Clear();
         m_Registry.on_construct<TransformComponent>().disconnect<&Scene::QueueSpatialEntity>(*this);
         m_Registry.on_construct<IDComponent>().disconnect<&Scene::QueueSpatialEntity>(*this);

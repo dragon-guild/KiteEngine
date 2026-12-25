@@ -15,6 +15,7 @@
 #include "PluginServicesInternal.hpp"
 #include <Kite/Contracts/AIPluginContracts.hpp>
 #include <Kite/Contracts/WorldPluginContracts.hpp>
+#include <Kite/ScenePluginContractBridge.hpp>
 #include <Kite/WorldQueryRegistry.hpp>
 #include <algorithm>
 #include <cstring>
@@ -115,7 +116,59 @@ bool IsAIBridgeInterfaceName(std::string_view name) noexcept {
            name == SDK::Contracts::kAIAgentInterfaceV1;
 }
 
+bool DispatchPluginBusEventInternal(PluginServiceSession::State& st,
+                                    std::uint64_t sceneId,
+                                    const char* topic,
+                                    const void* payloadBytes,
+                                    std::uint32_t byteSize) {
+    if (!topic || topic[0] == '\0' || (!payloadBytes && byteSize > 0u)) {
+        return false;
+    }
+
+    // Forward terrain sculpt/spline-carve dirty world rects to Scene so RVT tiles invalidate promptly.
+    if (std::string_view(topic) == SDK::Contracts::kTerrainModifiedEventTopic &&
+        payloadBytes != nullptr &&
+        byteSize >= sizeof(SDK::Contracts::TerrainModifiedEventV1)) {
+        SDK::Contracts::TerrainModifiedEventV1 evt{};
+        std::memcpy(&evt, payloadBytes, sizeof(evt));
+        if (PluginScene* pScene = FindPluginScene(st, sceneId)) {
+            Scene* edScene = dynamic_cast<Scene*>(&pScene->Scene);
+            Scene* rtScene = pScene->Scene.GetRuntimeScene();
+            if (edScene) {
+                edScene->NotifyTerrainSurfaceModified(
+                    evt.BoundsMin[0], evt.BoundsMin[2], evt.BoundsMax[0], evt.BoundsMax[2]);
+            }
+            if (rtScene && rtScene != edScene) {
+                rtScene->NotifyTerrainSurfaceModified(
+                    evt.BoundsMin[0], evt.BoundsMin[2], evt.BoundsMax[0], evt.BoundsMax[2]);
+            }
+        }
+    }
+
+    // Snapshot matching subscribers before dispatch so handlers may safely subscribe/unsubscribe.
+    std::vector<PluginBusSubscriptionEntry> dispatchList;
+    for (const auto& sub : st.PluginBusSubscriptions) {
+        if (sub.Topic == topic) {
+            dispatchList.push_back(sub);
+        }
+    }
+    for (const auto& sub : dispatchList) {
+        if (!st.Access(sub.Owner) || !sub.CodeLease || !sub.Callback) continue;
+        Checked([&] {
+            sub.Callback(sub.SubscriberUser, sceneId, topic, payloadBytes, byteSize);
+            return true;
+        });
+    }
+    ScenePluginContractBridge::DispatchPluginEvent(sceneId, topic, payloadBytes, byteSize);
+    return true;
+}
+
 } // namespace
+
+void ClearPluginBusHostBridge(PluginServiceSession::State& state) noexcept {
+    const std::uint64_t bridgeOwner = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(&state));
+    ScenePluginContractBridge::ClearHostCallbacks(bridgeOwner);
+}
 
 void ClearOwnerPluginBus(PluginServiceSession::State& state, std::uint64_t owner) {
     bool touchedAI = false;
@@ -136,6 +189,33 @@ void ClearOwnerPluginBus(PluginServiceSession::State& state, std::uint64_t owner
 
 void InitPluginBusService(PluginServiceSession::State& state) {
     state.RegisterOwnerTeardownHook(&ClearOwnerPluginBus);
+    {
+        const std::uint64_t bridgeOwner = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(&state));
+        PluginContractHostCallbacks hostCb{};
+        hostCb.User = &state;
+        hostCb.QueryContract = [](void* user, const char* contractId, std::uint32_t minStructSize) -> const void* {
+            auto* st = static_cast<PluginServiceSession::State*>(user);
+            if (!st || !st->Alive || st->Thread != std::this_thread::get_id() ||
+                JobSystem::GetActiveTaskDepth() != 0 || !contractId || contractId[0] == '\0') {
+                return nullptr;
+            }
+            const auto it = st->PluginBusInterfaces.find(contractId);
+            if (it == st->PluginBusInterfaces.end()) return nullptr;
+            if (!st->Access(it->second.Owner) || !it->second.CodeLease) return nullptr;
+            if (it->second.StructSize < minStructSize) return nullptr;
+            return it->second.VTablePtr;
+        };
+        hostCb.PublishEvent = [](void* user, std::uint64_t sceneId, const char* topic,
+                                 const void* payloadBytes, std::uint32_t byteSize) -> bool {
+            auto* st = static_cast<PluginServiceSession::State*>(user);
+            if (!st || !st->Alive || st->Thread != std::this_thread::get_id() ||
+                JobSystem::GetActiveTaskDepth() != 0) {
+                return false;
+            }
+            return DispatchPluginBusEventInternal(*st, sceneId, topic, payloadBytes, byteSize);
+        };
+        ScenePluginContractBridge::SetHostCallbacks(bridgeOwner, hostCb);
+    }
     state.PluginBusApi = {};
     state.PluginBusApi.StructSize = sizeof(SDK::PluginBusService);
     state.PluginBusApi.Version = SDK::Version;
@@ -205,43 +285,8 @@ void InitPluginBusService(PluginServiceSession::State& state) {
                                                  const void* payloadBytes, std::uint32_t byteSize) -> SDK::PluginBusStatus {
         PluginServiceSession::State* st = nullptr;
         if (const auto s = ValidateBusCall(user, owner, st); s != SDK::PluginBusStatus::Ok) return s;
-        if (!topic || topic[0] == '\0' || (!payloadBytes && byteSize > 0u)) {
+        if (!DispatchPluginBusEventInternal(*st, sceneId, topic, payloadBytes, byteSize)) {
             return SDK::PluginBusStatus::InvalidArgument;
-        }
-
-        // Forward terrain sculpt/spline-carve dirty world rects to Scene so RVT tiles invalidate promptly.
-        if (std::string_view(topic) == SDK::Contracts::kTerrainModifiedEventTopic &&
-            payloadBytes != nullptr &&
-            byteSize >= sizeof(SDK::Contracts::TerrainModifiedEventV1)) {
-            SDK::Contracts::TerrainModifiedEventV1 evt{};
-            std::memcpy(&evt, payloadBytes, sizeof(evt));
-            if (PluginScene* pScene = FindPluginScene(*st, sceneId)) {
-                Scene* edScene = dynamic_cast<Scene*>(&pScene->Scene);
-                Scene* rtScene = pScene->Scene.GetRuntimeScene();
-                if (edScene) {
-                    edScene->NotifyTerrainSurfaceModified(
-                        evt.BoundsMin[0], evt.BoundsMin[2], evt.BoundsMax[0], evt.BoundsMax[2]);
-                }
-                if (rtScene && rtScene != edScene) {
-                    rtScene->NotifyTerrainSurfaceModified(
-                        evt.BoundsMin[0], evt.BoundsMin[2], evt.BoundsMax[0], evt.BoundsMax[2]);
-                }
-            }
-        }
-
-        // Snapshot matching subscribers before dispatch so handlers may safely subscribe/unsubscribe.
-        std::vector<PluginBusSubscriptionEntry> dispatchList;
-        for (const auto& sub : st->PluginBusSubscriptions) {
-            if (sub.Topic == topic) {
-                dispatchList.push_back(sub);
-            }
-        }
-        for (const auto& sub : dispatchList) {
-            if (!st->Access(sub.Owner) || !sub.CodeLease || !sub.Callback) continue;
-            Checked([&] {
-                sub.Callback(sub.SubscriberUser, sceneId, topic, payloadBytes, byteSize);
-                return true;
-            });
         }
         return SDK::PluginBusStatus::Ok;
     };

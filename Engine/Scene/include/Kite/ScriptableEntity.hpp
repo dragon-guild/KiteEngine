@@ -32,6 +32,7 @@
 #include <memory>
 #include <span>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 #include <string>
@@ -472,6 +473,26 @@ namespace Kite {
         KITE_API bool SetMaterialTexture(std::string_view name, std::string_view vfsPath, uint32_t slot = 0u);
         KITE_API bool SetMaterialCollectionScalar(std::string_view collectionPath, std::string_view name, float value) const;
         KITE_API bool SetMaterialCollectionVector(std::string_view collectionPath, std::string_view name, const glm::vec4& value) const;
+
+        // Non-virtual ABI v5 Plugin 2.0 contract & event helpers (preserves KITE_SCRIPT_ABI_VERSION == 5)
+        KITE_API const void* QueryPluginContractRaw(const char* contractId, uint32_t minStructSize) const;
+        KITE_API bool PublishPluginEventRaw(const char* topic, const void* payload, uint32_t payloadBytes);
+        KITE_API bool SubscribePluginEventRaw(const char* topic,
+                                              void (*callback)(void* userData, const char* topic,
+                                                               const void* payload, uint32_t payloadBytes),
+                                              void* userData);
+        KITE_API void UnsubscribePluginEvents();
+
+        template<typename T>
+        const T* QueryPluginContract(const char* contractId) const {
+            return static_cast<const T*>(QueryPluginContractRaw(contractId, static_cast<uint32_t>(sizeof(T))));
+        }
+
+        template<typename T>
+        bool PublishPluginEvent(const char* topic, const T& payload) {
+            static_assert(std::is_trivially_copyable_v<T>, "PluginBus event payloads must be trivially copyable POD");
+            return PublishPluginEventRaw(topic, &payload, static_cast<uint32_t>(sizeof(T)));
+        }
 
         virtual void OnCreate() {}
         virtual void OnEnable() {}

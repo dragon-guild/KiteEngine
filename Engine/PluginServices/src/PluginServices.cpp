@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "PluginServicesInternal.hpp"
+#include <Kite/ScenePluginContractBridge.hpp>
 #include <Kite/WorldQueryRegistry.hpp>
 
 namespace Kite {
@@ -934,6 +935,7 @@ void PluginServiceSession::Stop() {
     m_State->ActivePanelDrawingOwner = 0;
     m_State->SceneTransactionHistories.clear();
     m_State->SceneViewportOverlayLines.clear();
+    ClearPluginBusHostBridge(*m_State);
     SceneExtensionRegistry::Unregister(ExtensionKeyString());
     while (!m_State->Owners.empty()) m_State->StopOwner(m_State->Owners.begin()->first);
     for (auto& [id, type] : m_State->Types) type->Active = false;
@@ -966,5 +968,6 @@ void PluginServiceSession::PublishHostEvent(std::uint64_t sceneId,
             return true;
         });
     }
+    ScenePluginContractBridge::DispatchPluginEvent(sceneId, topic, payloadBytes, byteSize);
 }
 }
