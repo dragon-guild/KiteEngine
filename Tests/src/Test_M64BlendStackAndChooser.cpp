@@ -954,6 +954,95 @@ namespace {
         }
         ok &= Check(!lwState.FootStates.empty() && lwState.FootStates[0].LockWeight < 0.05f,
                     "Foot lock weight releases cleanly below threshold");
+
+        // Verify over-stretched foot lock auto-releases even while lock curve remains 1.0.
+        lwState.Reset();
+        lwCfg.MaxFootLockDistance = 0.20f;
+        simCurveL = 1.0f;
+        lwIn.ActorWorldPosD = glm::dvec3(0.0);
+        lwIn.ActorWorldMatrix = glm::mat4(1.0f);
+        {
+            Kite::AnimationPose p;
+            p.InitFromSkeletonBindPose(*legRig);
+            Kite::LocomotionWarpingSolver::Solve(p, *legRig, legEvalOrder, lwCfg, lwIn, 1.0f / 60.0f, lwState);
+        }
+        ok &= Check(!lwState.FootStates.empty() && lwState.FootStates[0].Anchored && lwState.FootStates[0].LockWeight > 0.99f,
+                    "Foot lock anchors initially when curve is 1.0");
+        lwIn.ActorWorldPosD = glm::dvec3(0.0, 0.0, 0.40);
+        lwIn.ActorWorldMatrix = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 0.40f));
+        for (int i = 0; i < 10; ++i) {
+            Kite::AnimationPose p;
+            p.InitFromSkeletonBindPose(*legRig);
+            Kite::LocomotionWarpingSolver::Solve(p, *legRig, legEvalOrder, lwCfg, lwIn, 1.0f / 60.0f, lwState);
+        }
+        std::cout << "  Over-stretched LockWeight after 0.40m move (max=0.20m): "
+                  << lwState.FootStates[0].LockWeight << "\n";
+        ok &= Check(lwState.FootStates[0].LockWeight < 0.5f,
+                    "Over-stretched foot lock auto-releases instead of staying stuck at 1.0");
+
+        // Verify MirrorDataTable::MirrorPose preserves cumulative parent scale (Z-up cm FBX rig).
+        Kite::SkeletonDefinition cmRigDef;
+        cmRigDef.SchemaVersion = 1u;
+        cmRigDef.Id = "rig-zup-cm-mirror";
+        cmRigDef.Name = "ZUpCmMirrorRig";
+        auto addCmBone = [&](const char* name, int parent, const glm::vec3& t, const glm::quat& r, const glm::vec3& s) {
+            Kite::Bone b;
+            b.Name = name;
+            b.ParentID = parent;
+            b.HasExplicitBindTRS = true;
+            b.BindTranslation = t;
+            b.BindRotation = r;
+            b.BindScale = s;
+            b.LocalTransform = glm::translate(glm::mat4(1.0f), t) * glm::mat4_cast(r) * glm::scale(glm::mat4(1.0f), s);
+            cmRigDef.Bones.push_back(std::move(b));
+        };
+        const glm::quat rxNeg90 = glm::angleAxis(-1.57079633f, glm::vec3(1.0f, 0.0f, 0.0f));
+        addCmBone("FBX_Node_0", -1, glm::vec3(0.0f), rxNeg90, glm::vec3(0.01f));
+        addCmBone("root", 0, glm::vec3(0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
+        addCmBone("pelvis", 1, glm::vec3(0.0f, 0.0f, 93.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
+        addCmBone("foot_l", 2, glm::vec3(-12.0f, 0.0f, -85.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
+        addCmBone("foot_r", 2, glm::vec3(12.0f, 0.0f, -85.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
+        {
+            std::vector<glm::mat4> cmG(cmRigDef.Bones.size(), glm::mat4(1.0f));
+            for (size_t i = 0; i < cmRigDef.Bones.size(); ++i) {
+                const int p = cmRigDef.Bones[i].ParentID;
+                cmG[i] = (p >= 0) ? (cmG[static_cast<size_t>(p)] * cmRigDef.Bones[i].LocalTransform) : cmRigDef.Bones[i].LocalTransform;
+                cmRigDef.Bones[i].InverseBindMatrix = glm::inverse(cmG[i]);
+            }
+            cmRigDef.CompatibilitySignature = Kite::SkeletonDefinition::ComputeSignature(cmRigDef.Bones);
+        }
+        auto cmRig = Kite::BuildAnimationSkeleton(cmRigDef);
+        std::vector<size_t> cmEvalOrder;
+        ok &= Check(cmRig && cmRig->BuildEvaluationOrder(cmEvalOrder), "Build Z-up cm rig eval order");
+        auto cmMirDef = Kite::MirrorDataTable::AutoGeneratePairs(*cmRig, Kite::MirrorAxis::X, "CmMirror");
+        std::string mirErr;
+        auto cmMir = Kite::MirrorDataTable::Compile(cmMirDef, *cmRig, &mirErr);
+        ok &= Check(cmMir != nullptr, ("Compile Z-up cm MirrorDataTable: " + mirErr).c_str());
+        if (cmRig && cmMir) {
+            Kite::AnimationPose srcCm, dstCm;
+            srcCm.InitFromSkeletonBindPose(*cmRig);
+            dstCm.InitFromSkeletonBindPose(*cmRig);
+            const int32_t pelvisIdx = cmRig->FindBoneIndex("pelvis");
+            const int32_t flIdx = cmRig->FindBoneIndex("foot_l");
+            const int32_t frIdx = cmRig->FindBoneIndex("foot_r");
+            // Move left foot slightly forward (local -Y in Z-up cm rig -> actor +Z) & asymmetric X.
+            srcCm.Transforms[static_cast<size_t>(flIdx)].Translation = glm::vec3(-18.0f, -10.0f, -85.0f);
+            srcCm.Transforms[static_cast<size_t>(frIdx)].Translation = glm::vec3(10.0f, 5.0f, -85.0f);
+            std::vector<glm::mat4> srcG, dstG;
+            srcCm.ComputeGlobalMatricesWithOrder(*cmRig, cmEvalOrder, srcG);
+            cmMir->MirrorPose(srcCm, dstCm);
+            dstCm.ComputeGlobalMatricesWithOrder(*cmRig, cmEvalOrder, dstG);
+            const glm::vec3 srcPel = glm::vec3(srcG[static_cast<size_t>(pelvisIdx)][3]);
+            const glm::vec3 dstPel = glm::vec3(dstG[static_cast<size_t>(pelvisIdx)][3]);
+            const glm::vec3 srcFL = glm::vec3(srcG[static_cast<size_t>(flIdx)][3]);
+            const glm::vec3 dstFR = glm::vec3(dstG[static_cast<size_t>(frIdx)][3]);
+            std::cout << "  Z-up cm mirror pelvis.y=" << dstPel.y << "m (expected ~" << srcPel.y
+                      << "m), srcFL.x=" << srcFL.x << " dstFR.x=" << dstFR.x << "\n";
+            ok &= Check(std::abs(dstPel.y - srcPel.y) < 1e-3f && dstPel.y > 0.90f,
+                        "MirrorPose preserves cumulative 0.01 parent scale on pelvis");
+            ok &= Check(std::abs(dstFR.x + srcFL.x) < 1e-3f && std::abs(dstFR.z - srcFL.z) < 1e-3f,
+                        "MirrorPose mirrors foot_l -> foot_r accurately across X in actor meters");
+        }
         return ok;
     }
 

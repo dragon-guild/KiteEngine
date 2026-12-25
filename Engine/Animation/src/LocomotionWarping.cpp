@@ -293,15 +293,24 @@ namespace Kite {
                 if (!fState.Anchored) {
                     fState.AnchorWorldPosD = warpedAnkleWorldD;
                     fState.Anchored = true;
-                } else if (config.MaxFootLockDistance > 0.0f) {
+                    fState.LockWeight = 1.0f;
+                } else {
                     const glm::vec3 anchorDeltaLocal = glm::vec3(invWorldLinearD * (fState.AnchorWorldPosD - warpedAnkleWorldD));
                     const float anchorDist = glm::length(anchorDeltaLocal);
-                    if (anchorDist > config.MaxFootLockDistance && anchorDist > 1e-5f) {
+                    const bool overStretched = (config.MaxFootLockDistance > 0.0f && anchorDist > config.MaxFootLockDistance);
+                    if (overStretched && anchorDist > 1e-5f) {
                         const glm::vec3 clampedDelta = (anchorDeltaLocal / anchorDist) * config.MaxFootLockDistance;
                         fState.AnchorWorldPosD = warpedAnkleWorldD + worldFromActorLinearD * glm::dvec3(clampedDelta);
                     }
+                    if (overStretched || fState.LockWeight < 0.99f) {
+                        const float releaseDecay = std::exp(-std::max(0.1f, config.LockReleaseBlendRate) * fixedDt);
+                        fState.LockWeight *= releaseDecay;
+                        if (fState.LockWeight < 0.02f) {
+                            fState.LockWeight = 0.0f;
+                            fState.Anchored = false;
+                        }
+                    }
                 }
-                fState.LockWeight = 1.0f;
             } else if (fState.Anchored) {
                 const float releaseDecay = std::exp(-std::max(0.1f, config.LockReleaseBlendRate) * fixedDt);
                 fState.LockWeight *= releaseDecay;

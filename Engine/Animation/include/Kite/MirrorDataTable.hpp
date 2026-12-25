@@ -93,6 +93,7 @@ namespace Kite {
         mutable std::vector<glm::mat4> m_ScratchSrcGlobals;
         mutable std::vector<glm::quat> m_ScratchMirroredGlobalRot;
         mutable std::vector<glm::vec3> m_ScratchMirroredGlobalPos;
+        mutable std::vector<glm::vec3> m_ScratchMirroredGlobalScale;
     };
 
     KITE_API const char* MirrorAxisToString(MirrorAxis axis) noexcept;

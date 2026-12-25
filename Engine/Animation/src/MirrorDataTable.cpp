@@ -204,6 +204,7 @@ namespace {
         table->m_ScratchSrcGlobals.resize(n, glm::mat4(1.0f));
         table->m_ScratchMirroredGlobalRot.resize(n, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
         table->m_ScratchMirroredGlobalPos.resize(n, glm::vec3(0.0f));
+        table->m_ScratchMirroredGlobalScale.resize(n, glm::vec3(1.0f));
         return table;
     }
 
@@ -237,23 +238,27 @@ namespace {
             const glm::vec3 mirGlobPos = MirrorVec3(srcGlobPos, m_Axis);
             m_ScratchMirroredGlobalPos[i] = mirGlobPos;
 
-            // Convert mirrored global transform back into bone i's local TRS relative to mirrored parent.
+            // Convert mirrored global transform back into bone i's local TRS relative to mirrored parent
+            // using cumulative parent global scale so scaled root nodes (e.g. FBX cm->m 0.01) stay exact.
+            const glm::vec3 localScale = srcPose.Transforms[srcIdx].Scale;
             const int32_t p = m_ParentIds[i];
             if (p >= 0 && static_cast<size_t>(p) < n) {
                 const glm::quat pRotInv = glm::conjugate(m_ScratchMirroredGlobalRot[static_cast<size_t>(p)]);
                 const glm::vec3 pPos = m_ScratchMirroredGlobalPos[static_cast<size_t>(p)];
-                const glm::vec3 pScale = outMirroredPose.Transforms[static_cast<size_t>(p)].Scale;
+                const glm::vec3 parentGlobScale = m_ScratchMirroredGlobalScale[static_cast<size_t>(p)];
                 const glm::vec3 safeScale(
-                    std::abs(pScale.x) > 1e-5f ? pScale.x : 1.0f,
-                    std::abs(pScale.y) > 1e-5f ? pScale.y : 1.0f,
-                    std::abs(pScale.z) > 1e-5f ? pScale.z : 1.0f);
+                    std::abs(parentGlobScale.x) > 1e-5f ? parentGlobScale.x : 1.0f,
+                    std::abs(parentGlobScale.y) > 1e-5f ? parentGlobScale.y : 1.0f,
+                    std::abs(parentGlobScale.z) > 1e-5f ? parentGlobScale.z : 1.0f);
                 outMirroredPose.Transforms[i].Translation = (pRotInv * (mirGlobPos - pPos)) / safeScale;
                 outMirroredPose.Transforms[i].Rotation = glm::normalize(pRotInv * mirGlobRot);
+                m_ScratchMirroredGlobalScale[i] = parentGlobScale * localScale;
             } else {
                 outMirroredPose.Transforms[i].Translation = mirGlobPos;
                 outMirroredPose.Transforms[i].Rotation = mirGlobRot;
+                m_ScratchMirroredGlobalScale[i] = localScale;
             }
-            outMirroredPose.Transforms[i].Scale = srcPose.Transforms[srcIdx].Scale;
+            outMirroredPose.Transforms[i].Scale = localScale;
         }
         if (const Skeleton* rig = srcPose.GetSkeletonBinding()) {
             outMirroredPose.BindSkeleton(*rig);
