@@ -424,7 +424,7 @@ namespace {
             "BlendByBool", "BlendByInt", "SelectPoseByEnum",
             "BlendAdditive", "BlendOverride",
             "EvaluateSlot", "InvokeLinkedLayer", "ExecuteRigGraph", "RuntimeRetarget",
-            "ApplyLocalBoneOverride", "ApplyLocomotionWarping",
+            "ApplyLocalBoneOverride", "ApplyOffsetRootBone", "ApplyLocomotionWarping",
             "ApplyFootIK", "ApplyLookAtIK", "ApplyHandIK", "ApplyChainIK", "ApplySpringBones"
         };
         model.Catalog.reserve(std::size(kCatalogTypes));

@@ -259,6 +259,34 @@ namespace Kite::SceneAnimationDetail {
                 "MaxFootLockDistance", PropertyType::Float),
             MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::Config, &LocomotionWarpingConfig::TeleportResetDistance>(
                 "TeleportResetDistance", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::Config, &LocomotionWarpingConfig::EnablePelvisSpring>(
+                "EnablePelvisSpring", PropertyType::Bool),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::Config, &LocomotionWarpingConfig::PelvisSpringStiffness>(
+                "PelvisSpringStiffness", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::Config, &LocomotionWarpingConfig::PelvisSpringDampingRatio>(
+                "PelvisSpringDampingRatio", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::Config, &LocomotionWarpingConfig::MaxPelvisSpringOffset>(
+                "MaxPelvisSpringOffset", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::Config, &LocomotionWarpingConfig::EnableFootRoll>(
+                "EnableFootRoll", PropertyType::Bool),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::Config, &LocomotionWarpingConfig::MaxFootRollRadians>(
+                "MaxFootRollRadians", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::Enabled>(
+                "OffsetRootEnabled", PropertyType::Bool),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::RootBoneName>(
+                "OffsetRootBoneName", PropertyType::String),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::MaxTranslationOffset>(
+                "OffsetRootMaxTranslation", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::MaxYawOffsetRadians>(
+                "OffsetRootMaxYawRadians", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::TranslationReleaseRate>(
+                "OffsetRootTranslationReleaseRate", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::YawReleaseRate>(
+                "OffsetRootYawReleaseRate", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::SpeedReleaseScale>(
+                "OffsetRootSpeedReleaseScale", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::TeleportResetDistance>(
+                "OffsetRootTeleportResetDistance", PropertyType::Float),
             MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::Config, &LocomotionWarpingConfig::LocalForwardAxis>(
                 "LocalForwardAxis", PropertyType::Vec3),
             MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::Config, &LocomotionWarpingConfig::LocalUpAxis>(

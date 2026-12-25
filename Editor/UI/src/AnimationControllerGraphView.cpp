@@ -1470,6 +1470,7 @@ using namespace Kite::AnimationStudioInternal;
                 "BlendByBool",
                 "BlendByInt",
                 "SelectPoseByEnum",
+                "ApplyOffsetRootBone",
                 "ApplyLocomotionWarping",
                 "ApplyFootIK",
                 "ApplyLookAtIK",

@@ -3053,6 +3053,10 @@ namespace Kite {
                     .WithDisplayName("Air Drag").WithYamlKey("AirDrag").WithCategory("Movement").WithRange(0.0f, 100.0f, 0.05f),
                 MakeProperty<CharacterControllerComponent, &CharacterControllerComponent::ConsumeRootMotion>("ConsumeRootMotion", PropertyType::Bool)
                     .WithDisplayName("Consume Root Motion"),
+                MakeProperty<CharacterControllerComponent, &CharacterControllerComponent::UsePredictiveRootMotionSteering>("UsePredictiveRootMotionSteering", PropertyType::Bool)
+                    .WithDisplayName("Predictive Root-Yaw Steering"),
+                MakeProperty<CharacterControllerComponent, &CharacterControllerComponent::RootMotionYawLookAheadSeconds>("RootMotionYawLookAheadSeconds", PropertyType::Float)
+                    .WithDisplayName("Root-Yaw Look-Ahead (s)").WithRange(0.0f, 1.0f, 0.01f),
             };
             RegisterReflectedCodec<CharacterControllerComponent>(codecs, std::move(desc));
         }
