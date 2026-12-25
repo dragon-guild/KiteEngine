@@ -147,8 +147,17 @@ bool RegisterType(PluginServiceSession::State& state, std::uint64_t owner, const
                   SDK::ComponentTypeHandle* outHandle = nullptr) {
     if (outHandle) *outHandle = SDK::kInvalidComponentTypeHandle;
     if (!hooks ||
-        (hooks->StructSize != SDK::kComponentTypeV1Size && hooks->StructSize != sizeof(*hooks)) ||
-        !hooks->TypeId || !hooks->Schema || (hooks->User && !hooks->DestroyUser) || !hooks->Create || !hooks->Destroy || !hooks->Serialize || !hooks->Clone || state.CallbackDepth) return false;
+        (hooks->StructSize != SDK::kComponentTypeV1Size &&
+         hooks->StructSize != SDK::kComponentTypeV1BatchSize &&
+         hooks->StructSize != SDK::kComponentTypeV2Size) ||
+        !hooks->TypeId || !hooks->Schema || (hooks->User && !hooks->DestroyUser) ||
+        !hooks->Create || !hooks->Destroy || state.CallbackDepth) return false;
+    const bool hasSchema = (hooks->StructSize >= SDK::kComponentTypeV2Size && hooks->PropertySchema != nullptr);
+    if (hasSchema && !SDK::ValidateComponentSchemaLayout(hooks->PropertySchema)) {
+        KITE_ERROR("[PluginServices] Rejecting component '{}' due to invalid POD PropertySchema layout", hooks->TypeId);
+        return false;
+    }
+    if (!hasSchema && (!hooks->Serialize || !hooks->Clone)) return false;
     const std::string id = hooks->TypeId;
     const auto plugin = Registry::PluginIdFor(state.Registrations, owner);
     if (plugin.empty() || !id.starts_with(plugin + "/") || id.size() <= plugin.size() + 1 || state.Types.contains(id)) return false;
@@ -163,6 +172,7 @@ bool RegisterType(PluginServiceSession::State& state, std::uint64_t owner, const
     type->Hooks = {};
     std::memcpy(&type->Hooks, hooks, hooks->StructSize);
     type->Hooks.TypeId = type->Id.c_str(); type->Owner = owner;
+    type->ExecutionOrder = type->Hooks.ExecutionOrder;
     const SDK::ComponentTypeHandle handle = static_cast<SDK::ComponentTypeHandle>(state.TypesByHandle.size());
     type->Handle = handle;
     struct Token { std::weak_ptr<PluginServiceSession::State> State; std::shared_ptr<NativeType> Type; };

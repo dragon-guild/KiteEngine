@@ -14,6 +14,7 @@
 
 #pragma once
 #include <Kite/SDK/CoreTypes.hpp>
+#include <Kite/SDK/ComponentSchema.hpp>
 #include <Kite/SDK/SimulationScale.hpp>
 #include <Kite/SDK/Physics.hpp>
 #include <Kite/SDK/Navigation.hpp>

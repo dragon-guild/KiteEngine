@@ -58,6 +58,7 @@ struct DebugLineDesc {
 };
 static_assert(std::is_standard_layout_v<DebugLineDesc> && std::is_trivially_copyable_v<DebugLineDesc>);
 using TextSink = bool (*)(void*, const char*, std::uint32_t);
+struct ComponentSchemaDescPOD;
 struct ComponentType {
     std::uint32_t StructSize;
     const char* TypeId; // plugin-id/local-name, persistent authored identity
@@ -77,8 +78,13 @@ struct ComponentType {
     void (*Stop)(void*, void*, EntityRef);
     void (*Update)(void*, void*, EntityRef, Phase, float);
     void (*UpdateBatch)(void* user, void* const* instances, const EntityRef* entities, std::uint32_t count, Phase phase, float dt);
+    const ComponentSchemaDescPOD* PropertySchema;
+    std::int32_t ExecutionOrder;
+    void (*PostDeserializeValidate)(void* user, void* instance);
 };
 inline constexpr std::uint32_t kComponentTypeV1Size = static_cast<std::uint32_t>(offsetof(ComponentType, UpdateBatch));
+inline constexpr std::uint32_t kComponentTypeV1BatchSize = static_cast<std::uint32_t>(offsetof(ComponentType, PropertySchema));
+inline constexpr std::uint32_t kComponentTypeV2Size = static_cast<std::uint32_t>(sizeof(ComponentType));
 static_assert(std::is_standard_layout_v<ComponentType> && std::is_trivially_copyable_v<ComponentType>);
 using ComponentTypeHandle = std::uint32_t;
 inline constexpr ComponentTypeHandle kInvalidComponentTypeHandle = 0u;

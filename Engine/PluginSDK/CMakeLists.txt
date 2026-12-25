@@ -20,6 +20,7 @@ set(KITE_PLUGIN_SDK_HEADERS
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/PluginSDK.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/PluginABI.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/SDK/CoreTypes.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/SDK/ComponentSchema.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/SDK/SimulationScale.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/SDK/Physics.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/Kite/SDK/Navigation.hpp"
