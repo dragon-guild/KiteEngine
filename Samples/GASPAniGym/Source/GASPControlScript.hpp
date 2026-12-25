@@ -114,6 +114,7 @@ private:
     float m_FootstepCooldownR = 0.0f;
     bool m_PrevGrounded = true;
     glm::vec3 m_DesiredFaceDir{ 0.0f, 0.0f, -1.0f };
+    glm::vec3 m_PrevHorizVel{ 0.0f };
 
     // Cached bone indices for Motion Matching pose/velocity features
     bool m_PoseBonesResolved = false;

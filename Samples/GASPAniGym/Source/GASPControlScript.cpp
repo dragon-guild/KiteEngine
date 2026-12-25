@@ -922,6 +922,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     UpdateWeaponOverlayWeights(dt);
 
     if (m_IsTraversing) {
+        m_PrevHorizVel = glm::vec3(0.0f);
         ccc.ConsumeRootMotion = false;
         ccc.EnableRootMotionSteering = false;
         ccc.PurgePendingRootMotion();
@@ -1087,14 +1088,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         if (animRM.AnimatorInstance && animRM.AnimatorInstance->GetStateMachine()) {
             auto& inst = animRM.AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
             inst.SetMotionMatchGroundSpeed(horizSpeed);
-            if (m_IsPivoting) {
-                // Lock onto the initial pivot clip chosen on DB entry (dbChangedNow bypasses threshold)
-                // so mid-turn capsule yaw steering never swaps Turn_180 -> Turn_135 and repeats the brake crouch.
-                inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::InterruptOnCostThreshold);
-                inst.SetMotionMatchInterruptCostThreshold(1e-4f);
-            } else {
-                inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
-            }
+            inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
         }
     }
     if (EnableRootMotionSteering) {
@@ -1177,26 +1171,32 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             (m_IsStarting && faceWishDot < 0.50f) ||
             (wishLen > 0.05f && horizSpeed > 0.5f && velWishDot < 0.20f);
         lw.Enabled = ccc.IsGrounded && !m_IsTraversing;
-        lw.Config.EnableFootLocking = ccc.IsGrounded && !m_IsTraversing &&
-            !m_IsStarting && !m_IsPivoting && gait != 0 && horizSpeed > 0.35f;
-        lw.Config.EnablePelvisSpring = ccc.IsGrounded && !m_IsTraversing && !m_IsPivoting && !m_IsStarting && horizSpeed > 0.35f;
-        lw.Config.EnableFootRoll = ccc.IsGrounded && !m_IsTraversing && !m_IsPivoting && !m_IsStarting && horizSpeed > 0.35f;
+        lw.Config.EnableFootLocking = ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.25f;
+        lw.Config.EnablePelvisSpring = ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.25f;
+        lw.Config.EnableFootRoll = ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.25f;
         lw.Config.ReferenceClipSpeed = targetSpeed;
         lw.Config.OrientationWeight = suppressOrientWarp ? 0.0f : 0.80f;
-        lw.Config.StrideWeight = (horizSpeed > 0.35f && !m_IsPivoting && !m_IsStarting) ? 0.45f : 0.0f;
+        lw.Config.StrideWeight = (horizSpeed > 0.25f) ? ((m_IsPivoting || m_IsStarting) ? 0.35f : 0.45f) : 0.0f;
     }
 
-    // Drive subtle additive Lean banking during fast turns (Run / Sprint).
+    // Drive additive Lean banking from actual lateral acceleration + turn anticipation (UE5 GASP-style).
     float targetLeanL = 0.0f;
     float targetLeanR = 0.0f;
-    if (!StrafeMode && !m_IsCrouching && !m_IsTraversing && !m_IsPivoting && !m_IsStarting && horizSpeed > 2.2f && wishLen > 0.05f) {
-        const float speedFactor = std::clamp((horizSpeed - 2.2f) / 3.0f, 0.0f, 1.0f);
-        const float turnAmt = std::clamp(std::abs(faceWishCrossY) * 0.9f, 0.0f, 0.45f) * speedFactor;
-        if (faceWishCrossY > 0.05f) {
-            targetLeanR = turnAmt;
-        } else if (faceWishCrossY < -0.05f) {
-            targetLeanL = turnAmt;
+    if (!ccc.IsGrounded || m_IsTraversing) {
+        m_PrevHorizVel = glm::vec3(0.0f);
+    } else {
+        if (!StrafeMode && !m_IsCrouching && horizSpeed > 1.2f) {
+            const glm::vec3 accelXZ = (dt > 1e-4f)
+                ? ClampVecLength((curHorizVel - m_PrevHorizVel) / dt, 20.0f)
+                : glm::vec3(0.0f);
+            const glm::vec3 charRightXZ(-curFaceDir.z, 0.0f, curFaceDir.x);
+            const float lateralAccel = glm::dot(accelXZ, charRightXZ);
+            const float speedFactor = std::clamp((horizSpeed - 1.2f) / 3.5f, 0.0f, 1.0f);
+            const float signedLean = std::clamp((lateralAccel / 14.0f) + (faceWishCrossY * 0.30f), -0.55f, 0.55f) * speedFactor;
+            targetLeanR = std::max(0.0f, signedLean);
+            targetLeanL = std::max(0.0f, -signedLean);
         }
+        m_PrevHorizVel = curHorizVel;
     }
     const float leanAlpha = std::clamp(1.0f - std::exp(-10.0f * dt), 0.0f, 1.0f);
     m_LeanLeftWeight = glm::mix(m_LeanLeftWeight, targetLeanL, leanAlpha);
