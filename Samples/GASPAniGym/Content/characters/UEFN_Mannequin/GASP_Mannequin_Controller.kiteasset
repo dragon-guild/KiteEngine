@@ -50,6 +50,13 @@ AnimatorController {
     }
 
     Parameter {
+        id: "param-gasp-strafe"
+        name: "StrafeMode"
+        type: "Bool"
+        default: false
+    }
+
+    Parameter {
         id: "param-gasp-weapon-weight"
         name: "WeaponOverlayWeight"
         type: "Float"
@@ -77,7 +84,7 @@ AnimatorController {
         id: "st-gasp-stand"
         name: "StandLocomotion"
         nodeType: "MotionMatching"
-        motionRef: "characters/UEFN_Mannequin/PSDB_GASP_Stand.kiteasset"
+        motionRef: "characters/UEFN_Mannequin/PSDB_GASP_Idle.kiteasset"
         speedMultiplier: 1.0
         loop: true
         graphPosition: [100, 140]

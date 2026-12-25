@@ -13,8 +13,8 @@ PoseSearchDatabase {
     trajectoryWeight: 2.0
     poseWeight: 1.0
     velocityWeight: 0.8
-    continuingPoseBias: -0.35
-    inertializeDuration: 0.22
+    continuingPoseBias: -3.5
+    inertializeDuration: 0.24
 
     Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Idle_Loop.kiteasset" }
     Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_045_L.kiteasset" }

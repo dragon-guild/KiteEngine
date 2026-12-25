@@ -29,11 +29,11 @@ namespace Kite { class CompiledMontage; }
 class GASPControlScript : public Kite::ScriptableEntity {
 public:
     bool StrafeMode = false;
-    float WalkSpeed = 2.0f;
-    float RunSpeed = 4.6f;
+    float WalkSpeed = 1.85f;
+    float RunSpeed = 4.8f;
     float SprintSpeed = 6.5f;
     float CrouchSpeed = 1.6f;
-    float TurnSpeed = 7.5f;
+    float TurnSpeed = 6.0f;
     float MouseSensitivity = 0.18f;
     bool InvertMouseX = false;
     bool InvertMouseY = false;

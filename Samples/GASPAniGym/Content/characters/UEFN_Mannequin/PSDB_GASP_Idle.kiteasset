@@ -14,26 +14,22 @@ PoseSearchDatabase {
     trajectoryWeight: 2.0
     poseWeight: 1.0
     velocityWeight: 0.8
-    continuingPoseBias: -0.35
-    inertializeDuration: 0.22
+    continuingPoseBias: -3.0
+    inertializeDuration: 0.25
 
-    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Idle_Loop.kiteasset" loopOverride: "ForceLoop" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_045_L.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_045_R.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_090_L.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_090_R.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_135_L.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_135_R.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_180_L.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_180_R.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_F_Lfoot.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_F_Rfoot.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_B_Lfoot.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_B_Rfoot.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_F_Lfoot.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_F_Rfoot.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_B_Lfoot.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_B_Rfoot.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Stop_F_Lfoot.kiteasset" }
-    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Stop_F_Rfoot.kiteasset" }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Idle_Loop.kiteasset" loopOverride: "ForceLoop" costBias: -1.5 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_045_L.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_045_R.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_090_L.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_090_R.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_135_L.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_135_R.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_180_L.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/idle/M_Neutral_Stand_Turn_180_R.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Stop_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Stop_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
 }

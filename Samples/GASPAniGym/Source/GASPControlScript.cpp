@@ -293,15 +293,17 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
 
     simulateTrajectory(kLegacyHorizons, query.TrajectoryPosXZ, query.TrajectoryFacingXZ);
 
-    // Combine character-local pelvis/foot velocities with world horizontal velocity expressed in char frame
-    // so planted feet have ~0 m/s velocity matching PoseSearchDatabase::BuildFromClips.
-    const glm::vec2 worldVelLocalXZ = RotateXZIntoCharFrame(glm::vec2(curHorizVel.x, curHorizVel.z), baseFwdXZ);
-    const glm::vec3 worldHorizVelLocal(worldVelLocalXZ.x, 0.0f, worldVelLocalXZ.y);
-    query.LeftFootPos = m_LeftFootPos;
-    query.RightFootPos = m_RightFootPos;
-    query.LeftFootVel = m_LeftFootVel + worldHorizVelLocal;
-    query.RightFootVel = m_RightFootVel + worldHorizVelLocal;
-    query.PelvisVel = glm::vec3(worldVelLocalXZ.x, m_PelvisVel.y, worldVelLocalXZ.y);
+    // Only write legacy foot/pelvis fields when PoseHistory did not already populate
+    // schema-aligned custom samples (avoids overwriting smoothed history features).
+    if (!populatedFromHistory) {
+        const glm::vec2 worldVelLocalXZ = RotateXZIntoCharFrame(glm::vec2(curHorizVel.x, curHorizVel.z), baseFwdXZ);
+        const glm::vec3 worldHorizVelLocal(worldVelLocalXZ.x, 0.0f, worldVelLocalXZ.y);
+        query.LeftFootPos = m_LeftFootPos;
+        query.RightFootPos = m_RightFootPos;
+        query.LeftFootVel = m_LeftFootVel + worldHorizVelLocal;
+        query.RightFootVel = m_RightFootVel + worldHorizVelLocal;
+        query.PelvisVel = glm::vec3(worldVelLocalXZ.x, m_PelvisVel.y, worldVelLocalXZ.y);
+    }
     query.UsePoseFeatures = populatedFromHistory || m_HasPoseHistory;
 
     SetMotionMatchQuery(query);
@@ -834,6 +836,14 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     BuildAndSubmitMotionMatchQuery(curHorizVel, desiredHorizVel, curFaceDir, m_DesiredFaceDir,
                                     ccc.Settings.GroundAcceleration, ccc.Settings.GroundDeceleration);
 
+    if (HasComponent<Kite::LocomotionWarpingComponent>()) {
+        auto& lw = GetComponent<Kite::LocomotionWarpingComponent>();
+        lw.Enabled = ccc.IsGrounded && !m_IsTraversing;
+        lw.Config.ReferenceClipSpeed = targetSpeed;
+        lw.Config.OrientationWeight = StrafeMode ? 0.0f : 0.85f;
+        lw.Config.StrideWeight = (horizSpeed > 0.35f) ? 0.70f : 0.0f;
+    }
+
     if (HasComponent<Kite::AnimatorComponent>()) {
         const int32_t gait = (wishLen <= 0.05f && horizSpeed < 0.25f)
             ? 0
@@ -841,6 +851,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         anim.SetBool("IsGrounded", ccc.IsGrounded);
         anim.SetBool("IsCrouching", m_IsCrouching);
+        anim.SetBool("StrafeMode", StrafeMode);
         anim.SetFloat("VerticalVelocity", ccc.Velocity.y);
         anim.SetFloat("Speed", horizSpeed);
         anim.SetInt("Gait", gait);

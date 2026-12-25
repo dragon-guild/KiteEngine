@@ -1,0 +1,46 @@
+# KiteFileIdentity: 1 7200000000003000114
+PoseSearchDatabase {
+    version: 1
+    id: "psdb-gasp-walk-strafe"
+    name: "PSDB_GASP_Walk_Strafe"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    schemaRef: "characters/UEFN_Mannequin/PSS_GASP_Locomotion.kiteasset"
+    mirrorDataTableRef: "characters/UEFN_Mannequin/MDT_UEFN_Mannequin.kiteasset"
+    compatibilitySignature: "0a0fa353d677ffcc"
+    sampleRate: 30.0
+    pelvisBone: "pelvis"
+    leftFootBone: "foot_l"
+    rightFootBone: "foot_r"
+    trajectoryWeight: 2.0
+    poseWeight: 1.0
+    velocityWeight: 0.8
+    continuingPoseBias: -3.5
+    inertializeDuration: 0.24
+
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Arc_F_Small_L.kiteasset" costBias: 0.3 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Arc_F_Small_R.kiteasset" costBias: 0.3 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_B.kiteasset" loopOverride: "ForceLoop" costBias: -0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_BL.kiteasset" loopOverride: "ForceLoop" costBias: -0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_BR.kiteasset" loopOverride: "ForceLoop" costBias: -0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_F.kiteasset" loopOverride: "ForceLoop" costBias: -0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_FL.kiteasset" loopOverride: "ForceLoop" costBias: -0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_FR.kiteasset" loopOverride: "ForceLoop" costBias: -0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_LL.kiteasset" loopOverride: "ForceLoop" costBias: -0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_RL.kiteasset" loopOverride: "ForceLoop" costBias: -0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_B_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_B_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_LL_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_LL_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_RL_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_RL_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_B_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_B_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_LL_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_LL_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_RL_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Stop_RL_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.8 }
+}

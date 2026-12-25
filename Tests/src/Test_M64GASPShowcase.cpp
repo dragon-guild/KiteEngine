@@ -17,6 +17,7 @@
 #include <Kite/ChooserTable.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/LocomotionWarping.hpp>
 #include <Kite/PoseHistory.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/PoseSearchSchema.hpp>
@@ -194,6 +195,7 @@ namespace {
             inst.SetActorWorldTransform(worldPos, worldFwd);
             inst.SetBool("IsGrounded", true);
             inst.SetBool("IsCrouching", crouch);
+            inst.SetBool("StrafeMode", false);
             inst.SetFloat("VerticalVelocity", 0.0f);
             inst.SetFloat("Speed", glm::length(worldVel));
             inst.SetInt("Gait", gait);
@@ -239,12 +241,88 @@ namespace {
             }
         }
 
-        std::printf("[INFO] GASP 12s Probe: observedDBs=%zu poseHistorySamples=%u maxLayers=%u maxPelvisDelta=%.4fm maxFootDelta=%.4fm steadySpikes=%d nanCount=%u\n",
+        const uint32_t orientJumpCount = inst.GetMotionMatchJumpCount();
+        const uint32_t orientSearchCount = inst.GetMotionMatchSearchCount();
+        std::printf("[INFO] GASP 12s Probe: observedDBs=%zu poseHistorySamples=%u maxLayers=%u jumps=%u searches=%u maxPelvisDelta=%.4fm maxFootDelta=%.4fm steadySpikes=%d nanCount=%u\n",
                     observedDbs.size(), inst.GetPoseHistory().GetSampleCount(), maxActiveLayers,
+                    orientJumpCount, orientSearchCount,
                     maxPelvisDelta, maxFootDelta, steadyStateSpikes, nanCount);
         for (const auto& dbName : observedDbs) {
             std::printf("  - DB: %s\n", dbName.c_str());
         }
+
+        // Exercise StrafeMode=true for 2s to verify Strafe DB selection cleanly.
+        bool sawRunStrafe = false;
+        for (int tick = 0; tick < 120; ++tick) {
+            const glm::vec2 strafeDir(1.0f, 0.0f);
+            const glm::vec2 desiredVel = strafeDir * 4.6f;
+            worldVel = glm::mix(worldVel, desiredVel, 0.15f);
+            worldPos += glm::vec3(worldVel.x, 0.0f, worldVel.y) * dt;
+            inst.SetActorWorldTransform(worldPos, glm::vec2(0.0f, -1.0f));
+            inst.SetBool("IsGrounded", true);
+            inst.SetBool("IsCrouching", false);
+            inst.SetBool("StrafeMode", true);
+            inst.SetFloat("VerticalVelocity", 0.0f);
+            inst.SetFloat("Speed", glm::length(worldVel));
+            inst.SetInt("Gait", 2);
+            PoseSearchQuery sq{};
+            if (const auto& activeDb = inst.GetActivePoseSearchDatabase()) {
+                inst.BuildMotionMatchQueryFromHistory(activeDb->GetSchema(), sq);
+            }
+            FillFutureTrajectory(sq, worldVel, desiredVel, glm::vec2(0.0f, -1.0f), glm::vec2(0.0f, -1.0f));
+            inst.SetMotionMatchQuery(sq);
+            inst.StepFixed(dt);
+            if (const auto& activeDb = inst.GetActivePoseSearchDatabase();
+                activeDb && activeDb->GetName() == "PSDB_GASP_Run_Strafe") {
+                sawRunStrafe = true;
+            }
+        }
+        CHECK(sawRunStrafe);
+
+        // Verify LocomotionWarpingSolver (Orientation + Stride Warping) on UEFN_Mannequin Z-up cm rig.
+        std::vector<size_t> evalOrder;
+        CHECK(rig->BuildEvaluationOrder(evalOrder));
+        AnimationPose warpPose = inst.GetCurrentPose();
+        LocomotionWarpingConfig lwCfg{};
+        lwCfg.Enabled = true;
+        lwCfg.PelvisBoneName = "pelvis";
+        lwCfg.SpineRootBoneName = "spine_01";
+        lwCfg.ReferenceClipSpeed = 4.8f;
+        lwCfg.MinStrideScale = 0.65f;
+        lwCfg.MaxStrideScale = 1.35f;
+        lwCfg.StrideWeight = 0.70f;
+        lwCfg.OrientationWeight = 0.85f;
+        lwCfg.MaxOrientationWarpRadians = 0.65f;
+        lwCfg.SpineCounterRotationRatio = 0.70f;
+        lwCfg.HipHeightCompensationScale = 0.12f;
+        lwCfg.EnableFootLocking = false;
+        lwCfg.Feet = {
+            { "LeftFoot", "thigh_l", "calf_l", "foot_l", "", glm::vec3(0, 0, 1), 0.995f, 1.0f },
+            { "RightFoot", "thigh_r", "calf_r", "foot_r", "", glm::vec3(0, 0, 1), 0.995f, 1.0f }
+        };
+        LocomotionWarpingInput lwIn{};
+        lwIn.ActorWorldPosD = glm::dvec3(0.0);
+        lwIn.ActorWorldMatrix = glm::mat4(1.0f);
+        lwIn.GroundVelocityWorld = glm::vec3(2.0f, 0.0f, 5.2f);
+        lwIn.IsGrounded = true;
+        LocomotionWarpingRuntimeState lwState{};
+        std::string lwDiag;
+        const bool lwOk = LocomotionWarpingSolver::Solve(
+            warpPose, *rig, evalOrder, lwCfg, lwIn, dt, lwState, &lwDiag);
+        bool warpFinite = lwOk;
+        if (lwOk) {
+            for (const auto& bt : warpPose.Transforms) {
+                if (!std::isfinite(bt.Translation.x) || !std::isfinite(bt.Translation.y) || !std::isfinite(bt.Translation.z) ||
+                    !std::isfinite(bt.Rotation.w) || !std::isfinite(bt.Rotation.x) || !std::isfinite(bt.Rotation.y) || !std::isfinite(bt.Rotation.z)) {
+                    warpFinite = false;
+                    break;
+                }
+            }
+        }
+        std::printf("[INFO] GASP Strafe & Warp: sawRunStrafe=%s lwOk=%s lwFinite=%s stride=%.3f yaw=%.3frad diag='%s'\n",
+                    sawRunStrafe ? "true" : "false", lwOk ? "true" : "false", warpFinite ? "true" : "false",
+                    lwState.SmoothedStrideScale, lwState.SmoothedOrientationYaw, lwDiag.c_str());
+        CHECK(warpFinite);
 
         CHECK(observedDbs.contains("PSDB_GASP_Idle"));
         CHECK(observedDbs.contains("PSDB_GASP_Walk"));
