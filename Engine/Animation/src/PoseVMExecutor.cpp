@@ -152,6 +152,19 @@ namespace {
                                 bindPose, dst, outAdditiveScaleClampWarning);
     }
 
+    inline void SwapMirroredCurves(float* curves,
+                                   size_t curveCount,
+                                   const std::vector<int32_t>& partners) noexcept {
+        if (!curves || curveCount == 0 || partners.empty()) return;
+        const size_t n = std::min(curveCount, partners.size());
+        for (size_t c = 0; c < n; ++c) {
+            const int32_t p = partners[c];
+            if (p > static_cast<int32_t>(c) && static_cast<size_t>(p) < n) {
+                std::swap(curves[c], curves[static_cast<size_t>(p)]);
+            }
+        }
+    }
+
 } // namespace
 
     void AnimatorInstanceState::SampleClipAndCurves(int32_t clipIndex, float timeSeconds, bool loop,
@@ -260,6 +273,9 @@ namespace {
                             StripClipRootMotionFromPose(layer.ProgramClipIndex, scratch.BlendPoses[i]);
                         }
                     }
+                    if (layer.Mirrored && curveBuf) {
+                        SwapMirroredCurves(curveBuf, curveCount, m_Program->MirroredCurvePartner);
+                    }
                     if (outPose && layer.Mirrored && activeMirror &&
                         scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
                         scratch.BlendPoses[i].BindSkeleton(rig);
@@ -342,6 +358,9 @@ namespace {
                                                           rig, *outPose)) {
                         outPose->InitFromSkeletonBindPose(rig);
                     }
+                    if (outCurves && curveCount > 0) {
+                        std::fill_n(outCurves, curveCount, 0.0f);
+                    }
                     if (top->Mirrored && activeMirror &&
                         scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
                         outPose->BindSkeleton(rig);
@@ -372,6 +391,9 @@ namespace {
                 SampleClipAndCurves(clipIdx, static_cast<float>(sampleT), sampleLoop, chCur, cuCur, outPose, outCurves, lodPlan);
                 if (outPose) {
                     StripClipRootMotionFromPose(clipIdx, *outPose);
+                }
+                if (sampleMirrored && outCurves) {
+                    SwapMirroredCurves(outCurves, curveCount, m_Program->MirroredCurvePartner);
                 }
                 if (outPose && sampleMirrored && activeMirror &&
                     scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {

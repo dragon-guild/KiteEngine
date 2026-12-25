@@ -486,6 +486,7 @@ namespace Kite {
 
         std::vector<std::string> CurveNames;
         std::unordered_map<std::string, uint32_t> CurveLookup;
+        std::vector<int32_t> MirroredCurvePartner;
 
         std::vector<CompiledRuntimeRetargetNode> RuntimeRetargetNodes;
         std::vector<CompiledPoseBranchNode> BranchNodes;

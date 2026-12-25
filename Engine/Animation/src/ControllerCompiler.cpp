@@ -1744,6 +1744,45 @@ namespace {
             }
         }
 
+        // Build zero-alloc mirrored FloatCurve partner table (e.g. FootLock_L <-> FootLock_R).
+        prog->MirroredCurvePartner.assign(prog->CurveNames.size(), -1);
+        auto makeMirroredCurveName = [](const std::string& name) -> std::string {
+            auto trySwapSuffix = [&](std::string_view a, std::string_view b) -> std::string {
+                if (name.size() > a.size() && name.compare(name.size() - a.size(), a.size(), a) == 0) {
+                    return name.substr(0, name.size() - a.size()) + std::string(b);
+                }
+                if (name.size() > b.size() && name.compare(name.size() - b.size(), b.size(), b) == 0) {
+                    return name.substr(0, name.size() - b.size()) + std::string(a);
+                }
+                return {};
+            };
+            auto trySwapPrefix = [&](std::string_view a, std::string_view b) -> std::string {
+                if (name.size() > a.size() && name.compare(0, a.size(), a) == 0) {
+                    return std::string(b) + name.substr(a.size());
+                }
+                if (name.size() > b.size() && name.compare(0, b.size(), b) == 0) {
+                    return std::string(a) + name.substr(b.size());
+                }
+                return {};
+            };
+            if (auto s = trySwapSuffix("_L", "_R"); !s.empty()) return s;
+            if (auto s = trySwapSuffix("_l", "_r"); !s.empty()) return s;
+            if (auto s = trySwapSuffix(".L", ".R"); !s.empty()) return s;
+            if (auto s = trySwapPrefix("Left", "Right"); !s.empty()) return s;
+            if (auto s = trySwapPrefix("left_", "right_"); !s.empty()) return s;
+            return {};
+        };
+        for (size_t i = 0; i < prog->CurveNames.size(); ++i) {
+            if (prog->MirroredCurvePartner[i] >= 0) continue;
+            const std::string partnerName = makeMirroredCurveName(prog->CurveNames[i]);
+            if (partnerName.empty()) continue;
+            if (auto it = prog->CurveLookup.find(partnerName); it != prog->CurveLookup.end() && it->second != i) {
+                const int32_t j = static_cast<int32_t>(it->second);
+                prog->MirroredCurvePartner[i] = j;
+                prog->MirroredCurvePartner[static_cast<size_t>(j)] = static_cast<int32_t>(i);
+            }
+        }
+
         {
             CompiledPoseOp outOp;
             outOp.Kind = CompiledPoseOpKind::OutputPose;

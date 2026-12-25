@@ -19,7 +19,9 @@
 #include <Kite/ChooserTable.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/FileSystem.hpp>
+#include <Kite/LocomotionWarping.hpp>
 #include <Kite/MotionMatchBlendStack.hpp>
+#include <Kite/MotionMatchReplication.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/PoseSearchSchema.hpp>
 #include <Kite/ProjectCooker.hpp>
@@ -772,6 +774,189 @@ namespace {
         return ok;
     }
 
+    bool TestMirroredCurveSwapAndFootLocking() {
+        std::cout << "[M64-B1.2] Running TestMirroredCurveSwapAndFootLocking...\n";
+        bool ok = true;
+
+        const auto rigDef = MakeRigDef();
+        auto rig = Kite::BuildAnimationSkeleton(rigDef);
+        std::vector<size_t> evalOrder;
+        ok &= Check(rig->BuildEvaluationOrder(evalOrder), "BuildEvaluationOrder for mirrored curve test");
+
+        // Build a clip with FootLock_L = 1.0 and FootLock_R = 0.0.
+        auto clip = MakeDirectionalClip("LockClip", *rig, glm::vec3(0, 0, 2.0f), 0.3f);
+        Kite::AnimationFloatCurve cL, cR;
+        cL.Id = "fl"; cL.Name = "FootLock_L"; cL.Interpolation = Kite::AnimationInterpolation::Linear;
+        cL.Keys = { { 0.0f, 1.0f }, { clip->GetDuration(), 1.0f } };
+        cR.Id = "fr"; cR.Name = "FootLock_R"; cR.Interpolation = Kite::AnimationInterpolation::Linear;
+        cR.Keys = { { 0.0f, 0.0f }, { clip->GetDuration(), 0.0f } };
+        clip->SetCurves({ cL, cR });
+
+        auto schema = Kite::PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+        Kite::PoseSearchDatabaseDefinition dbDef;
+        dbDef.Id = Kite::GenerateAnimationId();
+        dbDef.Name = "LockDB";
+        dbDef.SkeletonRef = "Rig.kiteasset";
+        dbDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+        dbDef.SampleRate = 30.0f;
+        dbDef.InertializeDuration = 0.25f;
+        dbDef.ClipRefs = { "LockClip.kiteasset" };
+
+        std::shared_ptr<Kite::PoseSearchDatabase> db;
+        std::string err;
+        ok &= Check(Kite::PoseSearchDatabase::BuildFromClipsWithSchema(dbDef, schema, *rig, { clip }, db, &err) && db,
+                    ("Build LockDB succeeds: " + err).c_str());
+        if (!db) return false;
+
+        Kite::AnimatorControllerDefinition ctrlDef;
+        ctrlDef.SchemaVersion = 1u;
+        ctrlDef.Id = Kite::GenerateAnimationId();
+        ctrlDef.Name = "MirrorCurveCtrl";
+        ctrlDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+        Kite::StateDefinition st;
+        st.Id = "st-mm"; st.Name = "MM";
+        st.NodeType = Kite::AnimationNodeType::MotionMatching;
+        st.MotionAssetRef = "LockDB.kiteasset";
+        st.Loop = true;
+        ctrlDef.States.push_back(st);
+        ctrlDef.EntryStateId = st.Id;
+
+        Kite::ControllerCompileExtras extras;
+        extras.PoseSearchDatabases["LockDB.kiteasset"] = db;
+        std::unordered_map<std::string, std::shared_ptr<const Kite::AnimationClip>> clips{
+            { "LockClip.kiteasset", clip }
+        };
+        auto prog = Kite::CompiledControllerProgram::Compile(ctrlDef, rig, clips, &err, &extras);
+        ok &= Check(prog != nullptr, ("Compile MirrorCurveCtrl: " + err).c_str());
+        if (!prog) return false;
+
+        const int32_t idxL = prog->FindCurveIndex("FootLock_L");
+        const int32_t idxR = prog->FindCurveIndex("FootLock_R");
+        ok &= Check(idxL >= 0 && idxR >= 0 && idxL != idxR, "FootLock_L and FootLock_R registered in program");
+        ok &= Check(prog->MirroredCurvePartner.size() == prog->CurveNames.size() &&
+                    prog->MirroredCurvePartner[static_cast<size_t>(idxL)] == idxR &&
+                    prog->MirroredCurvePartner[static_cast<size_t>(idxR)] == idxL,
+                    "MirroredCurvePartner pairs FootLock_L <-> FootLock_R");
+
+        // Verify single-layer mirrored curve swap + 2-layer weighted curve blend via simulated-proxy replication API.
+        Kite::AnimatorInstanceState inst;
+        inst.Initialize(prog);
+        inst.ConfigureMotionMatchBlendStack(4u, Kite::BlendStackCurveMode::Quintic);
+        inst.SetMotionMatchSimulatedProxy(true);
+
+        const auto repMirrored = Kite::PackReplicatedMotionMatchState(
+            "LockDB", 0, 0.0f, 0.25f, /*mirrored=*/true, /*loop=*/true, /*isBlendSpace=*/false, 1u);
+        ok &= Check(inst.ApplyReplicatedMotionMatchState(repMirrored), "Apply mirrored replicated MotionMatch state");
+        inst.EvaluateCurrentPose();
+        const float sL = inst.GetCurveValue("FootLock_L", -1.0f);
+        const float sR = inst.GetCurveValue("FootLock_R", -1.0f);
+        ok &= Check(std::abs(sL - 0.0f) < 1e-3f && std::abs(sR - 1.0f) < 1e-3f,
+                    "Single-layer mirrored MotionMatchBlendStack swaps FootLock_L <-> FootLock_R");
+
+        // Push unmirrored layer on top and step halfway through blend -> both curves should be strictly inside (0,1).
+        const auto repUnmirrored = Kite::PackReplicatedMotionMatchState(
+            "LockDB", 0, 0.0f, 0.25f, /*mirrored=*/false, /*loop=*/true, /*isBlendSpace=*/false, 2u);
+        ok &= Check(inst.ApplyReplicatedMotionMatchState(repUnmirrored), "Apply unmirrored replicated MotionMatch state");
+        for (int i = 0; i < 8; ++i) {
+            inst.StepFixed(1.0f / 60.0f);
+        }
+        const float bL = inst.GetCurveValue("FootLock_L", -1.0f);
+        const float bR = inst.GetCurveValue("FootLock_R", -1.0f);
+        std::cout << "  Mirrored blend curves: single=(L=" << sL << ", R=" << sR
+                  << ") blend=(L=" << bL << ", R=" << bR << ")\n";
+        ok &= Check(bL > 0.1f && bL < 0.9f && bR > 0.1f && bR < 0.9f && std::abs((bL + bR) - 1.0f) < 1e-3f,
+                    "Two-layer BlendStack blends mirrored + unmirrored FootLock curves smoothly");
+
+        // Verify LocomotionWarpingSolver locks planted foot on a 2-bone leg rig (hip -> knee -> ankle)
+        // using the sampled FootLock curve value and releases cleanly when dropped below threshold.
+        Kite::SkeletonDefinition legRigDef;
+        legRigDef.SchemaVersion = 1u;
+        legRigDef.Id = Kite::GenerateAnimationId();
+        legRigDef.Name = "M64LegRig";
+        legRigDef.Bones = {
+            MakeBone("root", -1, glm::vec3(0.0f)),
+            MakeBone("pelvis", 0, glm::vec3(0.0f, 0.85f, 0.0f)),
+            MakeBone("thigh_l", 1, glm::vec3(-0.12f, -0.05f, 0.0f)),
+            MakeBone("calf_l", 2, glm::vec3(0.0f, -0.45f, 0.0f)),
+            MakeBone("foot_l", 3, glm::vec3(0.0f, -0.45f, 0.0f)),
+            MakeBone("thigh_r", 1, glm::vec3(0.12f, -0.05f, 0.0f)),
+            MakeBone("calf_r", 5, glm::vec3(0.0f, -0.45f, 0.0f)),
+            MakeBone("foot_r", 6, glm::vec3(0.0f, -0.45f, 0.0f))
+        };
+        {
+            std::vector<glm::mat4> legBindG(legRigDef.Bones.size(), glm::mat4(1.0f));
+            for (size_t i = 0; i < legRigDef.Bones.size(); ++i) {
+                const int p = legRigDef.Bones[i].ParentID;
+                legBindG[i] = (p >= 0)
+                    ? (legBindG[static_cast<size_t>(p)] * legRigDef.Bones[i].LocalTransform)
+                    : legRigDef.Bones[i].LocalTransform;
+                legRigDef.Bones[i].InverseBindMatrix = glm::inverse(legBindG[i]);
+            }
+            legRigDef.CompatibilitySignature = Kite::SkeletonDefinition::ComputeSignature(legRigDef.Bones);
+        }
+        auto legRig = Kite::BuildAnimationSkeleton(legRigDef);
+        std::vector<size_t> legEvalOrder;
+        ok &= Check(legRig && legRig->BuildEvaluationOrder(legEvalOrder), "Build leg rig eval order");
+
+        Kite::LocomotionWarpingConfig lwCfg{};
+        lwCfg.Enabled = true;
+        lwCfg.PelvisBoneName = "pelvis";
+        lwCfg.EnableFootLocking = true;
+        lwCfg.LockCurveThreshold = 0.5f;
+        lwCfg.LockReleaseBlendRate = 20.0f;
+        lwCfg.MaxFootLockDistance = 0.50f;
+        lwCfg.Feet = {
+            { "LeftFoot", "thigh_l", "calf_l", "foot_l", "FootLock_L", glm::vec3(0, 0, 1), 0.995f, 1.0f },
+            { "RightFoot", "thigh_r", "calf_r", "foot_r", "FootLock_R", glm::vec3(0, 0, 1), 0.995f, 1.0f }
+        };
+        Kite::LocomotionWarpingRuntimeState lwState{};
+        Kite::AnimationPose pose0;
+        pose0.InitFromSkeletonBindPose(*legRig);
+        const int32_t footLIdx = legRig->FindBoneIndex("foot_l");
+        float simCurveL = 1.0f;
+        float simCurveR = 0.0f;
+        Kite::LocomotionWarpingInput lwIn{};
+        lwIn.ActorWorldPosD = glm::dvec3(0.0);
+        lwIn.ActorWorldMatrix = glm::mat4(1.0f);
+        lwIn.GroundVelocityWorld = glm::vec3(0.0f);
+        lwIn.IsGrounded = true;
+        lwIn.SampleCurveFn = [&](const std::string& name) -> float {
+            if (name == "FootLock_L") return simCurveL;
+            if (name == "FootLock_R") return simCurveR;
+            return 0.0f;
+        };
+        ok &= Check(Kite::LocomotionWarpingSolver::Solve(pose0, *legRig, legEvalOrder, lwCfg, lwIn, 1.0f / 60.0f, lwState),
+                    "LocomotionWarpingSolver frame 0 lock succeeds");
+        std::vector<glm::mat4> g0;
+        pose0.ComputeGlobalMatricesWithOrder(*legRig, legEvalOrder, g0);
+        const glm::vec3 lockedPos0 = glm::vec3(g0[static_cast<size_t>(footLIdx)][3]);
+
+        // Advance actor forward 0.15m while LeftFoot curve stays 1.0 -> world foot stays pinned near lockedPos0.
+        Kite::AnimationPose pose1;
+        pose1.InitFromSkeletonBindPose(*legRig);
+        lwIn.ActorWorldPosD = glm::dvec3(0.0, 0.0, 0.15);
+        lwIn.ActorWorldMatrix = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 0.15f));
+        ok &= Check(Kite::LocomotionWarpingSolver::Solve(pose1, *legRig, legEvalOrder, lwCfg, lwIn, 1.0f / 60.0f, lwState),
+                    "LocomotionWarpingSolver frame 1 lock succeeds");
+        std::vector<glm::mat4> g1;
+        pose1.ComputeGlobalMatricesWithOrder(*legRig, legEvalOrder, g1);
+        const glm::vec3 lockedWorld1 = glm::vec3(lwIn.ActorWorldMatrix * g1[static_cast<size_t>(footLIdx)][3]);
+        const float drift = glm::length(lockedWorld1 - lockedPos0);
+        std::cout << "  Planted foot drift after 0.15m actor move: " << drift << "m\n";
+        ok &= Check(drift < 0.03f, "Planted foot locked in world space (< 3cm drift)");
+
+        // Drop curve to 0.0 and verify lock releases cleanly.
+        simCurveL = 0.0f;
+        for (int i = 0; i < 30; ++i) {
+            Kite::AnimationPose p;
+            p.InitFromSkeletonBindPose(*legRig);
+            Kite::LocomotionWarpingSolver::Solve(p, *legRig, legEvalOrder, lwCfg, lwIn, 1.0f / 60.0f, lwState);
+        }
+        ok &= Check(!lwState.FootStates.empty() && lwState.FootStates[0].LockWeight < 0.05f,
+                    "Foot lock weight releases cleanly below threshold");
+        return ok;
+    }
+
 } // namespace
 
 int main() {
@@ -780,6 +965,7 @@ int main() {
     allOk &= TestInterruptModesAndCostBreakdown();
     allOk &= TestChooserTableAllColumnsNestedZeroAllocAndKTDC();
     allOk &= TestSelectByChooserAndStrictVFSPack();
+    allOk &= TestMirroredCurveSwapAndFootLocking();
     if (!allOk) {
         std::cerr << "KiteM64BlendStackAndChooserTests: FAILED\n";
         return 1;
