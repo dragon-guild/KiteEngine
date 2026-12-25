@@ -27,10 +27,17 @@ namespace Kite {
 namespace {
 
     constexpr uint32_t kKDLeafSize = 16u;
-    constexpr float kContinuingTimeTolerance = 0.08f;
+    constexpr float kContinuingTimeTolerance = 0.10f;
 
-    bool IsContinuingPose(const PoseSearchEntry& entry, uint32_t currentClipIndex, float currentTime) noexcept {
+    bool IsContinuingPose(const PoseSearchEntry& entry,
+                          uint32_t currentClipIndex,
+                          float currentTime,
+                          bool currentMirrored) noexcept {
         if (entry.ClipIndex != currentClipIndex) {
+            return false;
+        }
+        const bool entryMirrored = (entry.Flags & kPoseEntryFlagMirrored) != 0u;
+        if (entryMirrored != currentMirrored) {
             return false;
         }
         if (entry.ClipDuration > 1e-4f && (entry.Flags & kPoseEntryFlagLooping) != 0u) {
@@ -1093,6 +1100,7 @@ namespace {
                                                const std::array<uint8_t, kMaxPoseSearchFeatureDim>& qMask,
                                                uint32_t currentClipIndex,
                                                float currentTime,
+                                               bool currentMirrored,
                                                const PoseSearchResult& res,
                                                PoseSearchCostBreakdown& outBreakdown) const noexcept {
         outBreakdown = PoseSearchCostBreakdown{};
@@ -1111,7 +1119,7 @@ namespace {
                 default: outBreakdown.PoseCost += sq; break;
             }
         }
-        const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime);
+        const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime, currentMirrored);
         outBreakdown.ContinuingBias = isCont ? m_ContinuingPoseBias : 0.0f;
         outBreakdown.WindowBias = entry.CostBias;
         outBreakdown.TotalCost = res.Cost;
@@ -1121,10 +1129,70 @@ namespace {
         outBreakdown.Valid = true;
     }
 
+    bool PoseSearchDatabase::EvaluateContinuingPoseCost(const PoseSearchQuery& query,
+                                                        uint32_t currentClipIndex,
+                                                        float currentTime,
+                                                        bool currentMirrored,
+                                                        float& outRawCost,
+                                                        float& outBiasedCost) const noexcept {
+        outRawCost = -1.0f;
+        outBiasedCost = -1.0f;
+        if (currentClipIndex == UINT32_MAX || IsEmpty() || m_FeatureDim == 0u ||
+            !ValidateQueryFinite(query) || !IsFiniteF(currentTime)) {
+            return false;
+        }
+        std::array<float, kMaxPoseSearchFeatureDim> qNorm{};
+        std::array<uint8_t, kMaxPoseSearchFeatureDim> qMask{};
+        NormalizeQuery(query, qNorm, qMask, query.UsePoseFeatures);
+
+        const uint32_t dim = m_FeatureDim;
+        const float* featBase = m_NormalizedFeatures.data();
+        const float* qPtr = qNorm.data();
+        float bestTimeDiff = 0.12f;
+        bool found = false;
+        float bestRaw = std::numeric_limits<float>::infinity();
+
+        for (uint32_t idx = 0; idx < static_cast<uint32_t>(m_Entries.size()); ++idx) {
+            const PoseSearchEntry& entry = m_Entries[idx];
+            if (entry.ClipIndex != currentClipIndex) continue;
+            if (((entry.Flags & kPoseEntryFlagMirrored) != 0u) != currentMirrored) continue;
+
+            float dt = 0.0f;
+            if (entry.ClipDuration > 1e-4f && (entry.Flags & kPoseEntryFlagLooping) != 0u) {
+                float curT = std::fmod(currentTime, entry.ClipDuration);
+                if (curT < 0.0f) curT += entry.ClipDuration;
+                dt = std::abs(entry.SampleTime - curT);
+                dt = std::min(dt, entry.ClipDuration - dt);
+            } else {
+                dt = std::abs(entry.SampleTime - currentTime);
+            }
+            if (dt > 0.12f) continue;
+            if (!found || dt < bestTimeDiff) {
+                const float* f = featBase + static_cast<size_t>(idx) * dim;
+                float raw = entry.CostBias;
+                for (uint32_t d = 0; d < dim; ++d) {
+                    if (qMask[d] == 0u) continue;
+                    const float diff = f[d] - qPtr[d];
+                    raw += diff * diff;
+                }
+                if (!found || dt < bestTimeDiff - 1e-4f || raw < bestRaw) {
+                    bestTimeDiff = dt;
+                    bestRaw = raw;
+                    found = true;
+                }
+            }
+        }
+        if (!found) return false;
+        outRawCost = bestRaw;
+        outBiasedCost = bestRaw + m_ContinuingPoseBias;
+        return true;
+    }
+
     PoseSearchResult PoseSearchDatabase::Query(const PoseSearchQuery& query,
                                                uint32_t currentClipIndex,
                                                float currentTime,
-                                               PoseSearchCostBreakdown* outBreakdown) const noexcept {
+                                               PoseSearchCostBreakdown* outBreakdown,
+                                               bool currentMirrored) const noexcept {
         PoseSearchResult best{};
         if (outBreakdown) *outBreakdown = PoseSearchCostBreakdown{};
         if (IsEmpty() || m_FeatureDim == 0u || !ValidateQueryFinite(query) || !IsFiniteF(currentTime)) {
@@ -1147,7 +1215,7 @@ namespace {
                 currentTime,
                 m_ContinuingPoseBias);
             if (outBreakdown && best.Valid) {
-                FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, best, *outBreakdown);
+                FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, currentMirrored, best, *outBreakdown);
             }
             return best;
         }
@@ -1179,7 +1247,7 @@ namespace {
                 const uint32_t endIdx = std::min(node.FirstEntry + node.EntryCount, static_cast<uint32_t>(m_Entries.size()));
                 for (uint32_t idx = node.FirstEntry; idx < endIdx; ++idx) {
                     const PoseSearchEntry& entry = m_Entries[idx];
-                    const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime);
+                    const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime, currentMirrored);
                     if ((entry.Flags & kPoseEntryFlagBlockTransition) != 0u && !isCont) {
                         continue;
                     }
@@ -1224,7 +1292,7 @@ namespace {
             }
         }
         if (outBreakdown && best.Valid) {
-            FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, best, *outBreakdown);
+            FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, currentMirrored, best, *outBreakdown);
         }
         return best;
     }
@@ -1232,7 +1300,8 @@ namespace {
     PoseSearchResult PoseSearchDatabase::QueryLinear(const PoseSearchQuery& query,
                                                      uint32_t currentClipIndex,
                                                      float currentTime,
-                                                     PoseSearchCostBreakdown* outBreakdown) const noexcept {
+                                                     PoseSearchCostBreakdown* outBreakdown,
+                                                     bool currentMirrored) const noexcept {
         PoseSearchResult best{};
         if (outBreakdown) *outBreakdown = PoseSearchCostBreakdown{};
         const uint32_t dim = m_FeatureDim;
@@ -1248,7 +1317,7 @@ namespace {
 
         for (uint32_t idx = 0; idx < static_cast<uint32_t>(m_Entries.size()); ++idx) {
             const PoseSearchEntry& entry = m_Entries[idx];
-            const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime);
+            const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime, currentMirrored);
             if ((entry.Flags & kPoseEntryFlagBlockTransition) != 0u && !isCont) {
                 continue;
             }
@@ -1276,7 +1345,7 @@ namespace {
             }
         }
         if (outBreakdown && best.Valid) {
-            FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, best, *outBreakdown);
+            FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, currentMirrored, best, *outBreakdown);
         }
         return best;
     }

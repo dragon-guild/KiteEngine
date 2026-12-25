@@ -417,6 +417,52 @@ namespace {
         ok &= Check(inst.GetLastMotionMatchCostBreakdown().DatabaseChanged &&
                         inst.GetMotionMatchActiveClipIndex() == 0,
                     "SetActivePoseSearchDatabase triggers immediate search with DatabaseChanged=true");
+
+        // InterruptOnDatabaseChange MUST also block intra-DB switch during BlockTransition window.
+        inst.SetActivePoseSearchDatabase(dbA);
+        inst.SetMotionMatchQuery(MakeDirQuery(glm::vec2(0, 3)));
+        inst.StepFixed(0.016f);
+        ok &= Check(inst.GetMotionMatchActiveClipIndex() == 0,
+                    "Switching back to DBA picks Fwd (clip 0)");
+        inst.SetMotionMatchQuery(MakeDirQuery(glm::vec2(0, -3)));
+        inst.StepFixed(0.2f);
+        ok &= Check(inst.GetMotionMatchActiveClipIndex() == 0 &&
+                        inst.GetLastMotionMatchCostBreakdown().BlockedByWindow,
+                    "InterruptOnDatabaseChange blocks intra-DB switch inside BlockTransition");
+
+        // Continuing pose hysteresis & mirrored-flag awareness.
+        auto mirDef = Kite::MirrorDataTable::AutoGeneratePairs(*rig, Kite::MirrorAxis::X, "MirTest");
+        auto mirTable = Kite::MirrorDataTable::Compile(mirDef, *rig, &err);
+        Kite::PoseSearchDatabaseDefinition dbMirDef = dbDefA;
+        dbMirDef.Id = Kite::GenerateAnimationId();
+        dbMirDef.Name = "DBMir";
+        dbMirDef.ContinuingPoseBias = -1.0f;
+        dbMirDef.ClipMetadata = {
+            { 0.0f, Kite::PoseSearchMirrorPolicy::Both, Kite::PoseSearchLoopOverride::Auto, {} },
+            { 0.0f, Kite::PoseSearchMirrorPolicy::OriginalOnly, Kite::PoseSearchLoopOverride::Auto, {} }
+        };
+        auto cFwdUnblocked = MakeDirectionalClip("FwdUnblocked", *rig, glm::vec3(0, 0, 3), 0.5f, 1.5f);
+        std::shared_ptr<Kite::PoseSearchDatabase> dbMir;
+        ok &= Check(Kite::PoseSearchDatabase::BuildFromClipsWithSchema(
+                        dbMirDef, schema, *rig, { cFwdUnblocked, cBack }, dbMir, &err, mirTable.get()) && dbMir,
+                    ("Build DBMir: " + err).c_str());
+        if (dbMir) {
+            float rawOrig = -1.0f, biasedOrig = -1.0f;
+            float rawMir = -1.0f, biasedMir = -1.0f;
+            const auto qFwd = MakeDirQuery(glm::vec2(0, 3));
+            const bool foundOrig = dbMir->EvaluateContinuingPoseCost(qFwd, 0u, 0.2f, false, rawOrig, biasedOrig);
+            const bool foundMir = dbMir->EvaluateContinuingPoseCost(qFwd, 0u, 0.2f, true, rawMir, biasedMir);
+            ok &= Check(foundOrig && foundMir &&
+                            std::abs((biasedOrig - rawOrig) - dbMir->GetContinuingPoseBias()) < 1e-4f,
+                        "EvaluateContinuingPoseCost distinguishes mirrored vs unmirrored continuing pose");
+            Kite::PoseSearchCostBreakdown bdOrig{}, bdMir{};
+            const auto resOrig = dbMir->Query(qFwd, 0u, 0.2f, &bdOrig, false);
+            const auto resMir = dbMir->Query(qFwd, 0u, 0.2f, &bdMir, true);
+            ok &= Check(resOrig.Valid && resMir.Valid &&
+                            std::abs(bdOrig.ContinuingBias - (-1.0f)) < 1e-4f &&
+                            bdMir.Mirrored,
+                        "Query applies continuing bias according to currentMirrored flag");
+        }
         return ok;
     }
 
@@ -656,10 +702,12 @@ namespace {
         if (prog) {
             Kite::AnimatorInstanceState inst;
             inst.Initialize(prog);
+            inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
             inst.SetBool("Moving", true);
             inst.StepFixed(1.0f / 60.0f);
-            ok &= Check(inst.GetActivePoseSearchDatabase() == dbRun,
-                        "SelectByChooser switches active PoseSearchDatabase to DB_Run when Moving=true");
+            ok &= Check(inst.GetActivePoseSearchDatabase() == dbRun &&
+                            inst.GetLastMotionMatchCostBreakdown().DatabaseChanged,
+                        "SelectByChooser switches active PoseSearchDatabase to DB_Run on the same tick (zero lag)");
         }
 
         // Save controller so CookGraphBuilder traces Scene -> Controller -> ChooserTable -> PoseSearchDatabase.

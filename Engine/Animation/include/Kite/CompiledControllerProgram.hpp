@@ -819,6 +819,7 @@ namespace Kite {
                                                         float srcDt, int32_t targetClipIndex, float targetTimeSeconds,
                                                         bool loop, float blendDuration, PoseEvalScratch& scratch);
         void StripClipRootMotionFromPose(int32_t clipIndex, AnimationPose& pose) const;
+        void EvaluateChooserDatabaseOverrides();
         void StepMotionMatchingAndRetarget(float fixedDt, PoseEvalScratch& scratch);
         void ExecuteRuntimeRetargetOp(const CompiledPoseOp& op, PoseEvalScratch& scratch);
         void PruneInactiveBranchProducers(PoseEvalScratch& scratch, uint8_t currentLOD) const;

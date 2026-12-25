@@ -364,6 +364,26 @@ namespace {
                     "Past trajectory position at -0.4s matches -0.8m displacement");
         ok &= Check(std::abs(q.PelvisVel.z - 2.0f) < 0.25f,
                     "PoseHistory pelvis velocity matches ~2.0 m/s forward speed");
+
+        // Verify PoseHistory smooths/clamps single-frame discontinuous position spikes.
+        Kite::PoseHistoryBuffer spikeHist;
+        const std::vector<std::string> trackedBones{ "pelvis" };
+        spikeHist.Configure(*rig, trackedBones, 1.0f, 30.0f);
+        std::vector<size_t> evalOrder;
+        rig->BuildEvaluationOrder(evalOrder);
+        std::vector<glm::mat4> scratch(rig->GetBoneCount(), glm::mat4(1.0f));
+        Kite::AnimationPose p(rig->GetBoneCount());
+        p.InitFromSkeletonBindPose(*rig);
+        for (int s = 0; s < 5; ++s) {
+            spikeHist.Record(static_cast<double>(s) * (1.0 / 30.0), p, *rig, evalOrder,
+                             glm::vec3(0.0f), glm::vec2(0.0f, 1.0f), scratch);
+        }
+        p.Transforms[1].Translation += glm::vec3(0.0f, 0.0f, 2.0f); // 60 m/s 1-frame spike
+        spikeHist.Record(5.0 / 30.0, p, *rig, evalOrder, glm::vec3(0.0f), glm::vec2(0.0f, 1.0f), scratch);
+        glm::vec3 bp(0.0f), bv(0.0f);
+        glm::vec2 bh(0.0f, 1.0f);
+        ok &= Check(spikeHist.SampleBonePosAndVel(0u, bp, bv, bh) && glm::length(bv) <= 12.01f,
+                    "PoseHistory clamps/smooths discontinuous velocity spikes to <= 12 m/s");
         return ok;
     }
 

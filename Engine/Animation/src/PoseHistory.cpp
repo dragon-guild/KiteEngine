@@ -322,14 +322,33 @@ namespace {
             return true;
         }
 
-        const PoseHistorySample& prev = GetChronologicalSample(m_SampleCount - 2u);
+        // Smooth velocity over a ~60ms-100ms window to suppress single-frame BlendStack/turn spikes.
+        uint32_t pastIdx = m_SampleCount - 2u;
+        for (uint32_t back = 2u; back <= std::min<uint32_t>(m_SampleCount, 6u); ++back) {
+            const uint32_t candIdx = m_SampleCount - back;
+            const PoseHistorySample& cand = GetChronologicalSample(candIdx);
+            const double span = cur.Timestamp - cand.Timestamp;
+            if (span >= 0.06) {
+                pastIdx = candIdx;
+                break;
+            }
+            pastIdx = candIdx;
+        }
+        const PoseHistorySample& prev = GetChronologicalSample(pastIdx);
         const float dt = static_cast<float>(cur.Timestamp - prev.Timestamp);
         if (dt <= 1e-4f) {
             outVel = glm::vec3(0.0f);
             return true;
         }
 
-        const glm::vec3 localVel = (cur.BoneLocalPos[trackedIdx] - prev.BoneLocalPos[trackedIdx]) / dt;
+        glm::vec3 localVel = (cur.BoneLocalPos[trackedIdx] - prev.BoneLocalPos[trackedIdx]) / dt;
+        const float localSpeedSq = glm::dot(localVel, localVel);
+        constexpr float kMaxLocalBoneSpeed = 12.0f;
+        if (!std::isfinite(localSpeedSq)) {
+            localVel = glm::vec3(0.0f);
+        } else if (localSpeedSq > kMaxLocalBoneSpeed * kMaxLocalBoneSpeed) {
+            localVel *= (kMaxLocalBoneSpeed / std::sqrt(localSpeedSq));
+        }
         const glm::vec2 actorDeltaXZ(cur.ActorWorldPos.x - prev.ActorWorldPos.x,
                                      cur.ActorWorldPos.z - prev.ActorWorldPos.z);
         const glm::vec2 actorVelLocalXZ = RotateXZIntoCharFrame(actorDeltaXZ / dt, cur.ActorWorldFwdXZ);

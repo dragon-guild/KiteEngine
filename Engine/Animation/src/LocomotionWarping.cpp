@@ -235,7 +235,15 @@ namespace Kite {
         if (pelvisIdx >= 0 && config.HipHeightCompensationScale > 0.0f && ioState.SmoothedStrideScale > 1.01f) {
             const float extraStride = ioState.SmoothedStrideScale - 1.0f;
             const float drop = extraStride * config.HipHeightCompensationScale;
-            ioPose.Transforms[static_cast<size_t>(pelvisIdx)].Translation -= upAxis * drop;
+            glm::vec3 localDrop = -upAxis * drop;
+            const int pelvisParent = skeleton.GetBones()[static_cast<size_t>(pelvisIdx)].ParentID;
+            if (pelvisParent >= 0 && static_cast<size_t>(pelvisParent) < boneCount) {
+                const glm::mat3 parentLin(globals[static_cast<size_t>(pelvisParent)]);
+                if (std::abs(glm::determinant(parentLin)) > 1e-10f) {
+                    localDrop = glm::inverse(parentLin) * (-upAxis * drop);
+                }
+            }
+            ioPose.Transforms[static_cast<size_t>(pelvisIdx)].Translation += localDrop;
             ioPose.ComputeGlobalMatricesWithOrder(skeleton, evalOrder, globals);
         }
 

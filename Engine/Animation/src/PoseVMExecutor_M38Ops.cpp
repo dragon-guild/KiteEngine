@@ -99,12 +99,41 @@ namespace Kite {
         m_MotionMatchDatabaseChanged = true;
     }
 
+    void AnimatorInstanceState::EvaluateChooserDatabaseOverrides() {
+        if (!m_Program || m_Program->ChooserNodes.empty()) return;
+        for (const auto& cNode : m_Program->ChooserNodes) {
+            if (!cNode.Table) continue;
+            ChooserEvalContext ctx;
+            for (const auto& p : m_Program->Parameters) {
+                if (p.Type == AnimatorParameterType::Bool && p.TypedSlotIndex < m_BoolValues.size()) {
+                    ctx.SetBoolHash(p.NameHash, m_BoolValues[p.TypedSlotIndex] != 0u);
+                } else if (p.Type == AnimatorParameterType::Int && p.TypedSlotIndex < m_IntValues.size()) {
+                    ctx.SetIntHash(p.NameHash, m_IntValues[p.TypedSlotIndex]);
+                } else if (p.Type == AnimatorParameterType::Float && p.TypedSlotIndex < m_FloatValues.size()) {
+                    ctx.SetFloatHash(p.NameHash, m_FloatValues[p.TypedSlotIndex]);
+                }
+            }
+            ChooserEvalResult cRes{};
+            if (cNode.Table->Evaluate(ctx, cRes) &&
+                cRes.ResultKind == ChooserResultKind::PoseSearchDatabase &&
+                cRes.ResultAssetIndex < cNode.BoundDatabases.size() &&
+                cNode.BoundDatabases[cRes.ResultAssetIndex]) {
+                SetActivePoseSearchDatabase(cNode.BoundDatabases[cRes.ResultAssetIndex]);
+            }
+        }
+    }
+
     void AnimatorInstanceState::StepMotionMatchingAndRetarget(float fixedDt, PoseEvalScratch& scratch) {
         if (!m_Program) return;
 
         if (m_CurrentStateIndex >= 0 && static_cast<size_t>(m_CurrentStateIndex) < m_Program->States.size()) {
             const auto& curState = m_Program->States[static_cast<size_t>(m_CurrentStateIndex)];
             if (curState.NodeType == AnimationNodeType::MotionMatching) {
+                // Zero-lag Chooser evaluation so DB switches occur on the same tick before searching.
+                if (!m_MotionMatchSimulatedProxy) {
+                    EvaluateChooserDatabaseOverrides();
+                }
+
                 const PoseSearchDatabase* activeDb = m_ActivePoseDatabaseOverride
                     ? m_ActivePoseDatabaseOverride.get()
                     : curState.PoseDatabase.get();
@@ -168,7 +197,8 @@ namespace Kite {
                 const bool dbChangedNow = m_MotionMatchDatabaseChanged;
                 const bool isForceMode = (m_MotionMatchInterruptMode == MotionMatchInterruptMode::ForceInterrupt);
                 const bool respectBlockWindow =
-                    (m_MotionMatchInterruptMode == MotionMatchInterruptMode::NeverInterruptDuringBlockWindow) &&
+                    (m_MotionMatchInterruptMode == MotionMatchInterruptMode::NeverInterruptDuringBlockWindow ||
+                     m_MotionMatchInterruptMode == MotionMatchInterruptMode::InterruptOnDatabaseChange) &&
                     isInsideBlockWindow && !forceEndOfNonLoopSearch && !dbChangedNow;
 
                 // M64-E1.2: Simulated proxies replicate server choices and never execute local DB queries.
@@ -196,7 +226,7 @@ namespace Kite {
                             : UINT32_MAX;
                         matchRes = activeDb->Query(m_MotionMatchQuery, curDbClip,
                                                    static_cast<float>(m_MotionMatchActiveTime),
-                                                   &breakdown);
+                                                   &breakdown, prevTopMirrored);
                     }
                     breakdown.DatabaseChanged = dbChangedNow;
                     breakdown.BlockedByWindow = respectBlockWindow;
@@ -227,13 +257,33 @@ namespace Kite {
 
                         bool allowTransition = !respectBlockWindow;
                         if (allowTransition &&
-                            m_MotionMatchInterruptMode == MotionMatchInterruptMode::InterruptOnCostThreshold &&
-                            m_MotionMatchInterruptCostThreshold > 0.0f &&
                             !dbChangedNow && !forceEndOfNonLoopSearch &&
                             m_MotionMatchActiveDbClip >= 0 &&
-                            matchRes.Cost > m_MotionMatchInterruptCostThreshold) {
-                            // Keep current clip if candidate does not meet cost improvement requirement.
-                            allowTransition = false;
+                            (clipChanged || largeTimeJump)) {
+                            if (m_MotionMatchInterruptMode == MotionMatchInterruptMode::InterruptOnCostThreshold &&
+                                m_MotionMatchInterruptCostThreshold > 0.0f &&
+                                matchRes.Cost > m_MotionMatchInterruptCostThreshold) {
+                                // Keep current clip if candidate does not meet cost improvement requirement.
+                                allowTransition = false;
+                            } else if (m_MotionMatchInterruptMode == MotionMatchInterruptMode::InterruptOnDatabaseChange &&
+                                       activeDb) {
+                                float contRawCost = -1.0f;
+                                float contBiasedCost = -1.0f;
+                                if (activeDb->EvaluateContinuingPoseCost(
+                                        m_MotionMatchQuery,
+                                        static_cast<uint32_t>(m_MotionMatchActiveDbClip),
+                                        static_cast<float>(m_MotionMatchActiveTime),
+                                        prevTopMirrored,
+                                        contRawCost,
+                                        contBiasedCost)) {
+                                    breakdown.ContinuingPoseCost = contRawCost;
+                                    m_LastMotionMatchCostBreakdown.ContinuingPoseCost = contRawCost;
+                                    const float hysteresisMargin = std::max(0.5f, 0.12f * std::max(0.0f, contRawCost));
+                                    if (matchRes.Cost >= contBiasedCost - hysteresisMargin) {
+                                        allowTransition = false;
+                                    }
+                                }
+                            }
                         }
 
                         if (allowTransition && (targetIsBS || targetProgClip >= 0) && (clipChanged || largeTimeJump)) {
@@ -327,7 +377,7 @@ namespace Kite {
                             }
                             if (hadActiveClip) {
                                 ++m_MotionMatchJumpCount;
-                                m_MotionMatchCooldown = isForceMode ? 0.0f : 0.12f;
+                                m_MotionMatchCooldown = isForceMode ? 0.0f : 0.18f;
                             }
                             m_MotionMatchActiveDbClip = static_cast<int32_t>(matchRes.ClipIndex);
                             m_MotionMatchActiveTime = static_cast<double>(matchRes.SampleTime);

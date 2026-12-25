@@ -203,6 +203,7 @@ namespace Kite {
         float PoseCost = 0.0f;
         float VelocityCost = 0.0f;
         float ContinuingBias = 0.0f;
+        float ContinuingPoseCost = -1.0f;
         float WindowBias = 0.0f;
         uint32_t ActiveLayerCount = 0u;
         uint32_t CandidateEntryIndex = 0u;
@@ -286,12 +287,21 @@ namespace Kite {
         KITE_API PoseSearchResult Query(const PoseSearchQuery& query,
                                         uint32_t currentClipIndex = UINT32_MAX,
                                         float currentTime = 0.0f,
-                                        PoseSearchCostBreakdown* outBreakdown = nullptr) const noexcept;
+                                        PoseSearchCostBreakdown* outBreakdown = nullptr,
+                                        bool currentMirrored = false) const noexcept;
 
         KITE_API PoseSearchResult QueryLinear(const PoseSearchQuery& query,
                                               uint32_t currentClipIndex = UINT32_MAX,
                                               float currentTime = 0.0f,
-                                              PoseSearchCostBreakdown* outBreakdown = nullptr) const noexcept;
+                                              PoseSearchCostBreakdown* outBreakdown = nullptr,
+                                              bool currentMirrored = false) const noexcept;
+
+        KITE_API bool EvaluateContinuingPoseCost(const PoseSearchQuery& query,
+                                                 uint32_t currentClipIndex,
+                                                 float currentTime,
+                                                 bool currentMirrored,
+                                                 float& outRawCost,
+                                                 float& outBiasedCost) const noexcept;
 
         void SetRuntimeMirrorTable(std::shared_ptr<const MirrorDataTable> mirrorTable) noexcept {
             m_RuntimeMirrorTable = std::move(mirrorTable);
@@ -342,6 +352,7 @@ namespace Kite {
                                const std::array<uint8_t, kMaxPoseSearchFeatureDim>& qMask,
                                uint32_t currentClipIndex,
                                float currentTime,
+                               bool currentMirrored,
                                const PoseSearchResult& res,
                                PoseSearchCostBreakdown& outBreakdown) const noexcept;
         void UpdateTelemetryAccounting() noexcept;
