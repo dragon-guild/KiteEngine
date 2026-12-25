@@ -74,6 +74,7 @@ namespace Kite {
     public:
         static void ValidateWorldBuild(const WorldBuild& build, std::vector<CookGraphDiagnostic>& diagnostics,
                                        bool requireProxies);
+        static void ValidateReflectedPodSchemas(std::vector<CookGraphDiagnostic>& diagnostics);
         static bool ResolveProfile(const ProjectConfig& config,
                                    std::string_view requestedName,
                                    ProjectCookProfileConfig& outProfile,

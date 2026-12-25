@@ -15,6 +15,7 @@
 #include "AnimClipCli.hpp"
 #include "MeshCli.hpp"
 #include "MotionMatchCli.hpp"
+#include "PluginCli.hpp"
 #include "AICli.hpp"
 #include "SplineCli.hpp"
 #include "WeatherCli.hpp"
@@ -94,7 +95,8 @@ namespace {
             << "  KiteCooker chooser-inspect <chooser.kiteasset> [--project <p>] [--eval k=v,...] [--format text|json]\n"
             << "  KiteCooker spline-inspect <scene.kitescene> [--format text|json]\n"
             << "  KiteCooker ai-inspect <bt.kiteasset|scene.kitescene> [--format text|json]\n"
-            << "  KiteCooker weather-inspect <profile.kiteasset|scene.kitescene> [--format text|json]\n\n"
+            << "  KiteCooker weather-inspect <profile.kiteasset|scene.kitescene> [--format text|json]\n"
+            << "  KiteCooker plugin-inspect <project_or_scene_or_dir> [--format text|json] [--engine-plugins <dir>]\n\n"
             << "Pack Options:\n"
             << "  --project <path>            Required path to .kiteproj file\n"
             << "  --output <dir>              Output directory (default: <projectDir>/Export)\n"
@@ -1556,6 +1558,9 @@ int main(int argc, char** argv) {
         }
         if (cmd == "weather-inspect") {
             return KiteCookerCli::HandleWeatherInspect(subArgs);
+        }
+        if (cmd == "plugin-inspect") {
+            return KiteCookerCli::HandlePluginInspect(subArgs);
         }
 
         std::cerr << "KiteCooker error: Unknown command '" << cmd << "'\n";

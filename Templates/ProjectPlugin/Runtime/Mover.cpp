@@ -13,60 +13,167 @@
 // limitations under the License.
 
 #include <Kite/PluginSDK.hpp>
+#include "Contracts.hpp"
+
+#include <algorithm>
 #include <cmath>
-#include <iomanip>
-#include <memory>
-#include <sstream>
-#include <string>
+#include <vector>
+
 namespace {
-const Kite::SDK::RuntimeServices* services = nullptr;
-std::uint64_t owner = 0;
-struct Mover { std::string Label = "Project mover"; float Speed = 2.0f; };
-void* Create(void*, Kite::SDK::EntityRef, const char* bytes, std::uint32_t size) {
-    try {
-        auto value = std::make_unique<Mover>();
-        if (size) {
-            std::istringstream input(std::string(bytes, size));
-            if (!(input >> value->Speed >> std::quoted(value->Label)) || !std::isfinite(value->Speed)) return nullptr;
-            input >> std::ws; if (!input.eof()) return nullptr;
+
+using namespace @MODULE@Contracts;
+
+const Kite::SDK::RuntimeServices* s_Services = nullptr;
+const Kite::SDK::PluginBusService* s_Bus = nullptr;
+std::uint64_t s_Owner = 0u;
+Kite::SDK::ComponentTypeHandle s_MoverHandle = Kite::SDK::kInvalidComponentTypeHandle;
+std::vector<Kite::SDK::Transform> s_ScratchTransforms;
+std::vector<Kite::SDK::DebugLineDesc> s_ScratchLines;
+
+const Kite::SDK::PropertyFieldDescPOD kMoverFields[] = {
+    KITE_SDK_FIELD(MoverData, Label, "Label", Kite::SDK::PropertyKind::FixedUtf8,
+                   Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD_EX(MoverData, Speed, "Speed", "Speed (m/s)", "Movement",
+                      Kite::SDK::PropertyKind::Float,
+                      Kite::SDK::PropertyFlagBits::Default | Kite::SDK::PropertyFlagBits::Replicated,
+                      -100.0f, 100.0f, 0.1f, true),
+    KITE_SDK_FIELD(MoverData, Enabled, "Enabled", Kite::SDK::PropertyKind::Bool,
+                   Kite::SDK::PropertyFlagBits::Default | Kite::SDK::PropertyFlagBits::Replicated),
+};
+
+const Kite::SDK::ComponentSchemaDescPOD kMoverSchema{
+    sizeof(Kite::SDK::ComponentSchemaDescPOD),
+    1u,
+    static_cast<std::uint32_t>(sizeof(MoverData)),
+    static_cast<std::uint32_t>(sizeof(kMoverFields) / sizeof(kMoverFields[0])),
+    kMoverFields
+};
+
+void* Create(void*, Kite::SDK::EntityRef, const char*, std::uint32_t) {
+    return new MoverData{};
+}
+
+void Destroy(void*, void* value) {
+    delete static_cast<MoverData*>(value);
+}
+
+void Validate(void*, void* value) {
+    auto* data = static_cast<MoverData*>(value);
+    if (!data) return;
+    if (!std::isfinite(data->Speed)) data->Speed = 0.0f;
+    data->Speed = std::clamp(data->Speed, -100.0f, 100.0f);
+}
+
+void UpdateBatch(void*, void* const* instances, const Kite::SDK::EntityRef* entities,
+                 std::uint32_t count, Kite::SDK::Phase phase, float seconds) {
+    if (phase != Kite::SDK::Phase::Frame || !s_Services || !instances || !entities || count == 0u) return;
+    s_ScratchTransforms.resize(count);
+    s_Services->BatchGetTransforms(s_Services->User, s_Owner, entities, s_ScratchTransforms.data(), count);
+    s_ScratchLines.clear();
+    s_ScratchLines.reserve(count);
+
+    std::uint64_t currentScene = 0u;
+    auto flushLines = [&]() {
+        if (currentScene != 0u && !s_ScratchLines.empty() && s_Services->SubmitDebugLines) {
+            s_Services->SubmitDebugLines(s_Services->User, s_Owner, currentScene, "@MODULE@",
+                                         s_ScratchLines.data(), static_cast<std::uint32_t>(s_ScratchLines.size()));
+            s_ScratchLines.clear();
         }
-        return value.release();
-    } catch (...) { return nullptr; }
-}
-void Destroy(void*, void* value) { delete static_cast<Mover*>(value); }
-bool Serialize(void*, const void* pointer, Kite::SDK::TextSink sink, void* user) {
-    try {
-        const auto& value = *static_cast<const Mover*>(pointer);
-        std::ostringstream output; output << std::setprecision(9) << value.Speed << ' ' << std::quoted(value.Label);
-        const auto text = output.str(); return sink(user, text.data(), static_cast<std::uint32_t>(text.size()));
-    } catch (...) { return false; }
-}
-void* Clone(void*, const void* value, Kite::SDK::EntityRef, const Kite::SDK::EntityRemap*, std::uint32_t) {
-    try { return new Mover(*static_cast<const Mover*>(value)); } catch (...) { return nullptr; }
-}
-void Update(void*, void* pointer, Kite::SDK::EntityRef entity, Kite::SDK::Phase phase, float seconds) {
-    if (phase != Kite::SDK::Phase::Frame || !services) return;
-    Kite::SDK::Transform transform{};
-    if (services->GetTransform(services->User, owner, entity, &transform)) {
-        transform.Position[0] += static_cast<Mover*>(pointer)->Speed * seconds;
-        services->SetTransform(services->User, owner, entity, &transform);
-        const float to[] = {transform.Position[0], transform.Position[1] + 1.0f, transform.Position[2]};
-        const float color[] = {0.2f, 1.0f, 0.3f, 1.0f};
-        services->DebugLine(services->User, owner, entity.Scene, transform.Position, to, color);
+    };
+
+    for (std::uint32_t i = 0u; i < count; ++i) {
+        auto* data = static_cast<MoverData*>(instances[i]);
+        if (!data || !data->Enabled) continue;
+        s_ScratchTransforms[i].Position[0] += data->Speed * seconds;
+        if (entities[i].Scene != currentScene) {
+            flushLines();
+            currentScene = entities[i].Scene;
+        }
+        Kite::SDK::DebugLineDesc line{};
+        line.From[0] = s_ScratchTransforms[i].Position[0];
+        line.From[1] = s_ScratchTransforms[i].Position[1];
+        line.From[2] = s_ScratchTransforms[i].Position[2];
+        line.To[0] = line.From[0];
+        line.To[1] = line.From[1] + 1.0f;
+        line.To[2] = line.From[2];
+        line.Color[0] = 0.2f; line.Color[1] = 1.0f; line.Color[2] = 0.3f; line.Color[3] = 1.0f;
+        line.DepthTest = 1u;
+        s_ScratchLines.push_back(line);
+        if (s_Bus && s_Bus->PublishPluginEvent) {
+            @MODULE@MovedEventV1 evt{entities[i].Scene, entities[i].Entity, line.From[0], data->Speed};
+            s_Bus->PublishPluginEvent(s_Bus->User, s_Owner, entities[i].Scene,
+                                      kMovedEventTopic, &evt, static_cast<std::uint32_t>(sizeof(evt)));
+        }
     }
+    s_Services->BatchSetTransforms(s_Services->User, s_Owner, entities, s_ScratchTransforms.data(), count);
+    flushLines();
 }
+
+bool ContractGetSpeed(void*, std::uint64_t sceneId, std::uint64_t entityUuid, float* outSpeed) {
+    if (!s_Services || !outSpeed || s_MoverHandle == Kite::SDK::kInvalidComponentTypeHandle) return false;
+    auto* data = static_cast<const MoverData*>(
+        s_Services->GetComponentByHandle(s_Services->User, s_Owner, {sceneId, entityUuid}, s_MoverHandle));
+    if (!data) return false;
+    *outSpeed = data->Speed;
+    return true;
 }
-// The Editor imports this narrow accessor; it never owns the Runtime payload.
-KITE_PLUGIN_EXPORT float* kite_@MODULE@_speed(void* value) noexcept { return value ? &static_cast<Mover*>(value)->Speed : nullptr; }
+
+bool ContractSetSpeed(void*, std::uint64_t sceneId, std::uint64_t entityUuid, float speed) {
+    if (!s_Services || !std::isfinite(speed) || s_MoverHandle == Kite::SDK::kInvalidComponentTypeHandle) return false;
+    auto* data = static_cast<MoverData*>(
+        s_Services->GetComponentByHandle(s_Services->User, s_Owner, {sceneId, entityUuid}, s_MoverHandle));
+    if (!data) return false;
+    data->Speed = std::clamp(speed, -100.0f, 100.0f);
+    return true;
+}
+
+@MODULE@ContractV1 s_Contract{
+    static_cast<std::uint32_t>(sizeof(@MODULE@ContractV1)),
+    1u,
+    nullptr,
+    &ContractGetSpeed,
+    &ContractSetSpeed
+};
+
+} // namespace
+
 KITE_PLUGIN_DESCRIPTOR(KITE_PLUGIN_ID, KITE_PLUGIN_MODULE_NAME)
+
 KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostApi* host) noexcept {
     if (!host) return false;
-    services = static_cast<const Kite::SDK::RuntimeServices*>(host->get_service(host->user_data, Kite::SDK::RuntimeService, sizeof(Kite::SDK::RuntimeServices)));
-    if (!services || services != KiteRuntimeHost_GetV1()) return false;
-    owner = host->owner_id;
+    s_Services = static_cast<const Kite::SDK::RuntimeServices*>(
+        host->get_service(host->user_data, Kite::SDK::RuntimeService, sizeof(Kite::SDK::RuntimeServices)));
+    if (!s_Services || s_Services != KiteRuntimeHost_GetV1()) return false;
+    s_Bus = static_cast<const Kite::SDK::PluginBusService*>(
+        host->get_service(host->user_data, Kite::SDK::PluginBusServiceId, sizeof(Kite::SDK::PluginBusService)));
+    s_Owner = host->owner_id;
+
     Kite::SDK::ComponentType type{};
-    type.StructSize = sizeof(type); type.TypeId = "@PLUGIN_ID@/Mover"; type.Schema = 1; type.Required = true;
-    type.Create = Create; type.Destroy = Destroy; type.Serialize = Serialize; type.Clone = Clone; type.Update = Update;
-    return services->RegisterComponent(services->User, owner, &type);
+    type.StructSize = Kite::SDK::kComponentTypeV2Size;
+    type.TypeId = kMoverTypeId;
+    type.Schema = 1u;
+    type.Required = true;
+    type.Create = &Create;
+    type.Destroy = &Destroy;
+    type.UpdateBatch = &UpdateBatch;
+    type.PropertySchema = &kMoverSchema;
+    type.PostDeserializeValidate = &Validate;
+    if (!s_Services->RegisterComponentEx(s_Services->User, s_Owner, &type, &s_MoverHandle)) return false;
+
+    if (s_Bus && s_Bus->RegisterPluginInterface) {
+        s_Bus->RegisterPluginInterface(s_Bus->User, s_Owner, kContractId, &s_Contract, sizeof(s_Contract));
+    }
+    return true;
 }
-KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept { services = nullptr; owner = 0; }
+
+KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
+    if (s_Bus && s_Bus->UnregisterPluginInterface && s_Owner != 0u) {
+        s_Bus->UnregisterPluginInterface(s_Bus->User, s_Owner, kContractId);
+    }
+    s_ScratchTransforms.clear();
+    s_ScratchLines.clear();
+    s_MoverHandle = Kite::SDK::kInvalidComponentTypeHandle;
+    s_Bus = nullptr;
+    s_Services = nullptr;
+    s_Owner = 0u;
+}

@@ -38,6 +38,7 @@ const Kite::SDK::EditorServices* s_Editor = nullptr;
 const Kite::SDK::RuntimeServices* s_Runtime = nullptr;
 const Kite::SDK::EditorPanelService* s_PanelService = nullptr;
 std::uint64_t s_Owner = 0ull;
+Kite::SDK::ComponentTypeHandle s_ChassisHandle = Kite::SDK::kInvalidComponentTypeHandle;
 constexpr const char* kTelemetryPanelId = "kite.vehicle/TelemetryPanel";
 constexpr const char* kVehicleTemplateId = "kite.vehicle/VehicleTemplate";
 
@@ -54,8 +55,13 @@ void DrawTelemetryPanel(void*, const Kite::SDK::EditorPanelContextPOD* ctx) {
             ctx->IsPlayMode != 0u ? "Session: Play Mode (Live Physics)" : "Session: Edit Mode");
     }
 
-    void* comp = (s_Runtime && s_Runtime->GetComponent && sceneId != 0ull && targetUUID != 0ull)
-        ? s_Runtime->GetComponent(s_Runtime->User, s_Owner, {sceneId, targetUUID}, KiteVehicle::kChassisTypeId)
+    if (s_Runtime && s_Runtime->ResolveComponentType && s_ChassisHandle == Kite::SDK::kInvalidComponentTypeHandle) {
+        s_Runtime->ResolveComponentType(s_Runtime->User, s_Owner, KiteVehicle::kChassisTypeId, &s_ChassisHandle);
+    }
+    void* comp = (s_Runtime && s_Runtime->GetComponentByHandle &&
+                  s_ChassisHandle != Kite::SDK::kInvalidComponentTypeHandle &&
+                  sceneId != 0ull && targetUUID != 0ull)
+        ? s_Runtime->GetComponentByHandle(s_Runtime->User, s_Owner, {sceneId, targetUUID}, s_ChassisHandle)
         : nullptr;
     if (!comp) {
         if (s_PanelService->TextColored) {
@@ -256,6 +262,9 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
 
     s_Runtime = static_cast<const Kite::SDK::RuntimeServices*>(
         host->get_service(host->user_data, Kite::SDK::RuntimeService, sizeof(Kite::SDK::RuntimeServices)));
+    if (s_Runtime && s_Runtime->ResolveComponentType) {
+        (void)s_Runtime->ResolveComponentType(s_Runtime->User, s_Owner, KiteVehicle::kChassisTypeId, &s_ChassisHandle);
+    }
     s_PanelService = static_cast<const Kite::SDK::EditorPanelService*>(
         host->get_service(host->user_data, Kite::SDK::EditorPanelServiceId, sizeof(Kite::SDK::EditorPanelService)));
     if (s_PanelService && s_PanelService->RegisterIconFile) {
@@ -305,6 +314,7 @@ KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
     if (s_PanelService && s_PanelService->UnregisterIcon && s_Owner != 0ull) {
         s_PanelService->UnregisterIcon(s_PanelService->User, s_Owner, "kite.vehicle/vehicle");
     }
+    s_ChassisHandle = Kite::SDK::kInvalidComponentTypeHandle;
     s_PanelService = nullptr;
     s_Runtime = nullptr;
     s_Editor = nullptr;

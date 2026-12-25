@@ -33,6 +33,7 @@ add_library(KiteCookerLib STATIC
     src/WeatherCooker.cpp
     src/AssetLinter_Weather.cpp
     src/AssetLinter_Network.cpp
+    src/AssetLinter_Plugin.cpp
     src/AssetLinter_Terrain.cpp
     src/AssetLinter_Water.cpp
     src/AssetLinter_VFX.cpp

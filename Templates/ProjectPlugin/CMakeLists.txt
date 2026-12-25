@@ -13,4 +13,9 @@
 # limitations under the License.
 
 kite_add_plugin_module(@MODULE@_Runtime runtime Runtime/Mover.cpp)
+target_include_directories(@MODULE@_Runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Include")
+
 kite_add_plugin_module(@MODULE@_Editor editor Editor/Inspector.cpp)
+if(TARGET @MODULE@_Editor)
+    target_include_directories(@MODULE@_Editor PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Include")
+endif()

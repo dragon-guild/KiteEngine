@@ -17,6 +17,7 @@
 #include "KiteVehicle/VehicleCodecs.hpp"
 
 #include <cmath>
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -27,9 +28,125 @@ namespace {
 
 const Kite::SDK::RuntimeServices* s_Services = nullptr;
 std::uint64_t s_Owner = 0;
+Kite::SDK::ComponentTypeHandle s_ChassisHandle = Kite::SDK::kInvalidComponentTypeHandle;
+Kite::SDK::ComponentTypeHandle s_WheelHandle = Kite::SDK::kInvalidComponentTypeHandle;
 std::vector<float> s_ScratchVelocities;
 std::vector<Kite::SDK::Transform> s_ScratchTransforms;
 std::vector<Kite::SDK::DebugLineDesc> s_ScratchLines;
+
+const Kite::SDK::PropertyFieldDescPOD kChassisFields[] = {
+    KITE_SDK_FIELD_EX(VehicleChassisComponent, Config.HalfExtents, "HalfExtents", "Half Extents", "Chassis",
+                      Kite::SDK::PropertyKind::Vec3, Kite::SDK::PropertyFlagBits::Default, 0.05f, 50.0f, 0.05f, true),
+    KITE_SDK_FIELD_EX(VehicleChassisComponent, Config.Mass, "Mass", "Mass (kg)", "Chassis",
+                      Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default, 1.0f, 200000.0f, 10.0f, true),
+    KITE_SDK_FIELD(VehicleChassisComponent, Config.CenterOfMassOffset, "CenterOfMassOffset",
+                   Kite::SDK::PropertyKind::Vec3, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD_EX(VehicleChassisComponent, Config.MaxEngineTorque, "MaxEngineTorque", "Max Engine Torque", "Powertrain",
+                      Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default, 1.0f, 50000.0f, 10.0f, true),
+    KITE_SDK_FIELD(VehicleChassisComponent, Config.MinRPM, "MinRPM",
+                   Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD(VehicleChassisComponent, Config.MaxRPM, "MaxRPM",
+                   Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD_EX(VehicleChassisComponent, Config.MaxSteerAngle, "MaxSteerAngle", "Max Steer Angle", "Steering",
+                      Kite::SDK::PropertyKind::Float,
+                      Kite::SDK::PropertyFlagBits::Default | Kite::SDK::PropertyFlagBits::AngleDegrees,
+                      0.0f, 90.0f, 1.0f, true),
+    KITE_SDK_FIELD(VehicleChassisComponent, Config.MaxBrakeTorque, "MaxBrakeTorque",
+                   Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD(VehicleChassisComponent, Config.MaxHandbrakeTorque, "MaxHandbrakeTorque",
+                   Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD(VehicleChassisComponent, Config.FourWheelDrive, "FourWheelDrive",
+                   Kite::SDK::PropertyKind::Bool, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD(VehicleChassisComponent, Config.WheelEntities[0], "WheelFL",
+                   Kite::SDK::PropertyKind::EntityUUID,
+                   Kite::SDK::PropertyFlagBits::Default | Kite::SDK::PropertyFlagBits::EntityRef),
+    KITE_SDK_FIELD(VehicleChassisComponent, Config.WheelEntities[1], "WheelFR",
+                   Kite::SDK::PropertyKind::EntityUUID,
+                   Kite::SDK::PropertyFlagBits::Default | Kite::SDK::PropertyFlagBits::EntityRef),
+    KITE_SDK_FIELD(VehicleChassisComponent, Config.WheelEntities[2], "WheelRL",
+                   Kite::SDK::PropertyKind::EntityUUID,
+                   Kite::SDK::PropertyFlagBits::Default | Kite::SDK::PropertyFlagBits::EntityRef),
+    KITE_SDK_FIELD(VehicleChassisComponent, Config.WheelEntities[3], "WheelRR",
+                   Kite::SDK::PropertyKind::EntityUUID,
+                   Kite::SDK::PropertyFlagBits::Default | Kite::SDK::PropertyFlagBits::EntityRef),
+    KITE_SDK_FIELD(VehicleChassisComponent, Runtime.CurrentSpeedKmh, "CurrentSpeedKmh",
+                   Kite::SDK::PropertyKind::Float,
+                   Kite::SDK::PropertyFlagBits::ReadOnly | Kite::SDK::PropertyFlagBits::Replicated),
+};
+
+const Kite::SDK::ComponentSchemaDescPOD kChassisSchema{
+    sizeof(Kite::SDK::ComponentSchemaDescPOD),
+    kChassisSchemaVersion,
+    static_cast<std::uint32_t>(sizeof(VehicleChassisComponent)),
+    static_cast<std::uint32_t>(sizeof(kChassisFields) / sizeof(kChassisFields[0])),
+    kChassisFields
+};
+
+const Kite::SDK::PropertyFieldDescPOD kWheelFields[] = {
+    KITE_SDK_FIELD(VehicleWheelComponent, Config.ChassisEntity, "ChassisEntity",
+                   Kite::SDK::PropertyKind::EntityUUID,
+                   Kite::SDK::PropertyFlagBits::Default | Kite::SDK::PropertyFlagBits::EntityRef),
+    KITE_SDK_FIELD_EX(VehicleWheelComponent, Config.WheelIndex, "WheelIndex", "Wheel Index", "Wheel",
+                      Kite::SDK::PropertyKind::UInt32, Kite::SDK::PropertyFlagBits::Default, 0.0f, 3.0f, 1.0f, true),
+    KITE_SDK_FIELD(VehicleWheelComponent, Config.Offset, "Offset",
+                   Kite::SDK::PropertyKind::Vec3, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD_EX(VehicleWheelComponent, Config.Radius, "Radius", "Tire Radius (m)", "Wheel",
+                      Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default, 0.05f, 5.0f, 0.01f, true),
+    KITE_SDK_FIELD_EX(VehicleWheelComponent, Config.Width, "Width", "Tire Width (m)", "Wheel",
+                      Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default, 0.05f, 3.0f, 0.01f, true),
+    KITE_SDK_FIELD(VehicleWheelComponent, Config.SuspensionMinLength, "SuspensionMinLength",
+                   Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD(VehicleWheelComponent, Config.SuspensionMaxLength, "SuspensionMaxLength",
+                   Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD(VehicleWheelComponent, Config.SpringFrequency, "SpringFrequency",
+                   Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD(VehicleWheelComponent, Config.SpringDamping, "SpringDamping",
+                   Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD(VehicleWheelComponent, Config.CanSteer, "CanSteer",
+                   Kite::SDK::PropertyKind::Bool, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD(VehicleWheelComponent, Config.IsDriven, "IsDriven",
+                   Kite::SDK::PropertyKind::Bool, Kite::SDK::PropertyFlagBits::Default),
+    KITE_SDK_FIELD_EX(VehicleWheelComponent, Config.BrakeRatio, "BrakeRatio", "Brake Ratio", "Brakes",
+                      Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default, 0.0f, 1.0f, 0.05f, true),
+    KITE_SDK_FIELD_EX(VehicleWheelComponent, Config.HandbrakeRatio, "HandbrakeRatio", "Handbrake Ratio", "Brakes",
+                      Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default, 0.0f, 1.0f, 0.05f, true),
+};
+
+const Kite::SDK::ComponentSchemaDescPOD kWheelSchema{
+    sizeof(Kite::SDK::ComponentSchemaDescPOD),
+    kWheelSchemaVersion,
+    static_cast<std::uint32_t>(sizeof(VehicleWheelComponent)),
+    static_cast<std::uint32_t>(sizeof(kWheelFields) / sizeof(kWheelFields[0])),
+    kWheelFields
+};
+
+void ValidateChassisPod(void*, void* data) {
+    auto* comp = static_cast<VehicleChassisComponent*>(data);
+    if (!comp) return;
+    for (float& v : comp->Config.HalfExtents) v = (!std::isfinite(v) || v <= 0.0f) ? 0.25f : v;
+    comp->Config.Mass = (!std::isfinite(comp->Config.Mass) || comp->Config.Mass <= 0.0f) ? 1500.0f : comp->Config.Mass;
+    comp->Config.MinRPM = (!std::isfinite(comp->Config.MinRPM) || comp->Config.MinRPM <= 0.0f) ? 1000.0f : comp->Config.MinRPM;
+    comp->Config.MaxRPM = (!std::isfinite(comp->Config.MaxRPM) || comp->Config.MaxRPM <= comp->Config.MinRPM)
+        ? (comp->Config.MinRPM + 1000.0f) : comp->Config.MaxRPM;
+    comp->Config.MaxSteerAngle = std::isfinite(comp->Config.MaxSteerAngle)
+        ? std::clamp(comp->Config.MaxSteerAngle, 0.0f, 90.0f) : 35.0f;
+}
+
+void ValidateWheelPod(void*, void* data) {
+    auto* comp = static_cast<VehicleWheelComponent*>(data);
+    if (!comp) return;
+    comp->Config.WheelIndex = std::min<std::uint32_t>(comp->Config.WheelIndex, 3u);
+    comp->Config.Radius = (!std::isfinite(comp->Config.Radius) || comp->Config.Radius <= 0.0f) ? 0.35f : comp->Config.Radius;
+    comp->Config.Width = (!std::isfinite(comp->Config.Width) || comp->Config.Width <= 0.0f) ? 0.25f : comp->Config.Width;
+    if (!std::isfinite(comp->Config.SuspensionMinLength) || comp->Config.SuspensionMinLength < 0.0f) {
+        comp->Config.SuspensionMinLength = 0.15f;
+    }
+    if (!std::isfinite(comp->Config.SuspensionMaxLength) || comp->Config.SuspensionMaxLength <= comp->Config.SuspensionMinLength) {
+        comp->Config.SuspensionMaxLength = comp->Config.SuspensionMinLength + 0.30f;
+    }
+    comp->Config.BrakeRatio = std::isfinite(comp->Config.BrakeRatio) ? std::clamp(comp->Config.BrakeRatio, 0.0f, 1.0f) : 1.0f;
+    comp->Config.HandbrakeRatio = std::isfinite(comp->Config.HandbrakeRatio) ? std::clamp(comp->Config.HandbrakeRatio, 0.0f, 1.0f) : 0.0f;
+}
 
 struct ComponentContext {
     std::string Name;
@@ -291,11 +408,11 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
     }
     s_Owner = host->owner_id;
 
-    // Register Chassis
+    // Register Chassis (preserves legacy chassis-v1 text codec while exposing Plugin 2.0 POD schema + handle)
     {
         auto ctx = std::make_unique<ComponentContext>(ComponentContext{"ChassisContext"});
         Kite::SDK::ComponentType chassis{};
-        chassis.StructSize = sizeof(chassis);
+        chassis.StructSize = Kite::SDK::kComponentTypeV2Size;
         chassis.TypeId = kChassisTypeId;
         chassis.Schema = kChassisSchemaVersion;
         chassis.Required = true;
@@ -310,18 +427,20 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
         chassis.Stop = StopChassis;
         chassis.Update = UpdateChassis;
         chassis.UpdateBatch = UpdateChassisBatch;
+        chassis.PropertySchema = &kChassisSchema;
+        chassis.PostDeserializeValidate = &ValidateChassisPod;
 
-        if (!s_Services->RegisterComponent(s_Services->User, s_Owner, &chassis)) {
+        if (!s_Services->RegisterComponentEx(s_Services->User, s_Owner, &chassis, &s_ChassisHandle)) {
             return false;
         }
         ctx.release(); // Transferred to host
     }
 
-    // Register Wheel
+    // Register Wheel (preserves legacy wheel-v1 text codec while exposing Plugin 2.0 POD schema + handle)
     {
         auto ctx = std::make_unique<ComponentContext>(ComponentContext{"WheelContext"});
         Kite::SDK::ComponentType wheel{};
-        wheel.StructSize = sizeof(wheel);
+        wheel.StructSize = Kite::SDK::kComponentTypeV2Size;
         wheel.TypeId = kWheelTypeId;
         wheel.Schema = kWheelSchemaVersion;
         wheel.Required = true;
@@ -336,8 +455,10 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
         wheel.Stop = StopWheel;
         wheel.Update = UpdateWheel;
         wheel.UpdateBatch = UpdateWheelBatch;
+        wheel.PropertySchema = &kWheelSchema;
+        wheel.PostDeserializeValidate = &ValidateWheelPod;
 
-        if (!s_Services->RegisterComponent(s_Services->User, s_Owner, &wheel)) {
+        if (!s_Services->RegisterComponentEx(s_Services->User, s_Owner, &wheel, &s_WheelHandle)) {
             return false;
         }
         ctx.release(); // Transferred to host
@@ -348,6 +469,8 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
 }
 
 KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
+    s_ChassisHandle = Kite::SDK::kInvalidComponentTypeHandle;
+    s_WheelHandle = Kite::SDK::kInvalidComponentTypeHandle;
     s_ScratchVelocities.clear();
     s_ScratchTransforms.clear();
     s_ScratchLines.clear();
