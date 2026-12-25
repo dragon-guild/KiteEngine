@@ -862,13 +862,14 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
                 Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
             inst.ConfigureMotionMatchPlayRateWarping(true, 0.85f, 1.20f, 12.0f);
             KITE_INFO("GASP MM2.0: PlayRate warping enabled [0.85..1.20]");
-            ccc.ConsumeRootMotion = EnableRootMotionSteering;
-            ccc.EnableRootMotionSteering = EnableRootMotionSteering;
+            const bool initRM = EnableRootMotionSteering && ccc.IsGrounded;
+            ccc.ConsumeRootMotion = initRM;
+            ccc.EnableRootMotionSteering = initRM;
             ccc.UsePredictiveRootMotionSteering = true;
             ccc.RootMotionYawLookAheadSeconds = 0.35f;
             ccc.RootMotionMaxSteerDegPerSec = RootMotionMaxSteerDegPerSec;
             ccc.RootMotionSteerWeight = RootMotionSteerWeight;
-            anim.ApplyRootMotion = EnableRootMotionSteering;
+            anim.ApplyRootMotion = initRM;
             m_MotionMatchConfigured = true;
         }
     }
@@ -978,11 +979,20 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         ? 0
         : (walkHeld ? 1 : (sprintHeld ? 3 : 2));
 
+    // Clear transient ground turn/start states while airborne so Jump stays clean.
+    if (!ccc.IsGrounded) {
+        m_IsPivoting = false;
+        m_PivotHoldTimer = 0.0f;
+        m_IsStarting = false;
+        m_StartHoldTimer = 0.0f;
+        m_StartGait = 0;
+    }
+
     // Pivot state machine for sharp Orient-to-Movement reversals (e.g. A <-> D).
     // Lock a consistent turn sign at pivot entry and prevent endless hold-timer resets.
     m_PivotHoldTimer = std::max(0.0f, m_PivotHoldTimer - dt);
     m_PivotCooldown = std::max(0.0f, m_PivotCooldown - dt);
-    const bool sharpReversal = !StrafeMode && !m_IsCrouching && wishLen > 0.05f &&
+    const bool sharpReversal = ccc.IsGrounded && !StrafeMode && !m_IsCrouching && wishLen > 0.05f &&
                                horizSpeed > 1.35f && velWishDot < -0.35f;
     if (sharpReversal && !m_IsPivoting && m_PivotCooldown <= 0.0f) {
         const float camBiasCrossY = camViewForward.x * preFaceDir.z - camViewForward.z * preFaceDir.x;
@@ -997,12 +1007,12 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         if (StrafeMode || m_IsCrouching || wishLen <= 0.05f || turnFinished || reAlignedLowSpeed || m_PivotHoldTimer <= 0.0f) {
             m_IsPivoting = false;
             m_PivotHoldTimer = 0.0f;
-            m_PivotCooldown = 0.35f;
+            m_PivotCooldown = 0.18f;
         }
     }
 
     // Start state machine for Orient-to-Movement Walk (gait==1) and Run (gait==2) starts from Idle.
-    if (!StrafeMode && !m_IsCrouching && !m_IsPivoting && (gait == 1 || gait == 2) && !m_PrevWishActive && horizSpeed < 1.2f) {
+    if (ccc.IsGrounded && !StrafeMode && !m_IsCrouching && !m_IsPivoting && (gait == 1 || gait == 2) && !m_PrevWishActive && horizSpeed < 1.2f) {
         m_IsStarting = true;
         m_StartGait = gait;
         m_StartHoldTimer = (gait == 1) ? 0.50f : 0.55f;
@@ -1018,12 +1028,14 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     }
     m_PrevWishActive = (wishLen > 0.05f);
 
-    // Sync dynamic Root Motion steering weights (UE5 GASP-style)
-    ccc.ConsumeRootMotion = EnableRootMotionSteering;
-    ccc.EnableRootMotionSteering = EnableRootMotionSteering;
+    // Sync dynamic Root Motion steering weights (UE5 GASP-style).
+    // Disable horizontal Root Motion while airborne so Jump preserves true physics momentum.
+    const bool applyGroundedRootMotion = EnableRootMotionSteering && ccc.IsGrounded && !m_IsTraversing;
+    ccc.ConsumeRootMotion = applyGroundedRootMotion;
+    ccc.EnableRootMotionSteering = applyGroundedRootMotion;
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& animRM = GetComponent<Kite::AnimatorComponent>();
-        animRM.ApplyRootMotion = EnableRootMotionSteering;
+        animRM.ApplyRootMotion = applyGroundedRootMotion;
         animRM.PlaybackSpeed = 1.0f;
         if (animRM.AnimatorInstance && animRM.AnimatorInstance->GetStateMachine()) {
             auto& inst = animRM.AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
@@ -1059,11 +1071,14 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     // capsule yaw from RootMotion.YawDelta + bounded steering (no manual double-rotation).
     glm::vec3 targetFaceDir = m_DesiredFaceDir;
     float effectiveTurnSpeed = TurnSpeed;
-    const bool manualFacingControl = StrafeMode || !EnableRootMotionSteering;
+    const bool manualFacingControl = StrafeMode || !applyGroundedRootMotion;
     if (StrafeMode) {
         targetFaceDir = camViewForward;
     } else if (wishLen > 0.05f) {
-        if (velWishDot < -0.20f && horizSpeed > 1.15f) {
+        if (!ccc.IsGrounded) {
+            targetFaceDir = wishDir;
+            effectiveTurnSpeed = 4.0f;
+        } else if (velWishDot < -0.20f && horizSpeed > 1.15f) {
             targetFaceDir = velDir; // Hold current facing through braking phase before turning
         } else {
             targetFaceDir = wishDir;

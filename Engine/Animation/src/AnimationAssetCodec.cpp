@@ -1260,6 +1260,7 @@ namespace Kite {
             sBlock->SetString("motionRef", s.MotionAssetRef);
             SetPreciseNumber(*sBlock, "speedMultiplier", s.SpeedMultiplier);
             sBlock->SetBool("loop", s.Loop);
+            if (s.StartTime > 0.0f) SetPreciseNumber(*sBlock, "startTime", s.StartTime);
             if (!s.BlendParameterX.empty()) sBlock->SetString("blendParameterX", s.BlendParameterX);
             if (!s.BlendParameterY.empty()) sBlock->SetString("blendParameterY", s.BlendParameterY);
             if (!s.SyncGroupName.empty()) sBlock->SetString("syncGroupName", s.SyncGroupName);
@@ -1554,6 +1555,7 @@ namespace Kite {
                 s.MotionAssetRef = child->GetString("motionRef");
                 s.SpeedMultiplier = child->GetFloat("speedMultiplier", 1.0f);
                 s.Loop = child->GetBool("loop", true);
+                s.StartTime = std::max(0.0f, child->GetFloat("startTime", 0.0f));
                 s.BlendParameterX = child->GetString("blendParameterX");
                 s.BlendParameterY = child->GetString("blendParameterY");
                 s.SyncGroupName = child->GetString("syncGroupName");

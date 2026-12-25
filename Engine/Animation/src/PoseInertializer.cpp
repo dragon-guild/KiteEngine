@@ -642,6 +642,13 @@ namespace Kite {
             return;
         }
         const auto& dstState = m_Program->States[static_cast<size_t>(dstStateIndex)];
+        if (dstState.StartTime > 0.0f) {
+            const double dstDur = std::max(1e-5, static_cast<double>(GetStateEffectiveDuration(dstStateIndex, true)));
+            outTime = std::clamp(static_cast<double>(dstState.StartTime), 0.0, dstDur);
+            outPhase = dstState.Loop
+                ? WrapPhase01(outTime / dstDur)
+                : std::clamp(outTime / dstDur, 0.0, 1.0);
+        }
         if (dstState.DistanceMatchingMode == DistanceMatchMode::ToTarget) {
             float zeroTime = 0.0f;
             const AnimationFloatCurve* curve = GetStateDominantDistanceCurve(dstStateIndex, false, &zeroTime);

@@ -310,6 +310,9 @@ namespace Kite {
             }
         }
 
+        if (!IsFinite(StartTime) || StartTime < 0.0f) {
+            ReportError("State StartTime must be finite and >= 0");
+        }
         if (static_cast<uint32_t>(DistanceMatchingMode) > static_cast<uint32_t>(DistanceMatchMode::AdvanceByDistance)) {
             ReportError("Unknown DistanceMatchMode");
         }
@@ -1154,6 +1157,9 @@ namespace Kite {
             hashStr(s.MotionAssetRef);
             hashDouble(s.SpeedMultiplier);
             hashPod(s.Loop);
+            if (s.StartTime > 0.0f) {
+                hashPod(s.StartTime);
+            }
             hashStr(s.BlendParameterX);
             hashStr(s.BlendParameterY);
             hashStr(s.SyncGroupName);

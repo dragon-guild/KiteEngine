@@ -298,6 +298,7 @@ namespace Kite {
                a.MotionAssetRef == b.MotionAssetRef &&
                a.SpeedMultiplier == b.SpeedMultiplier &&
                a.Loop == b.Loop &&
+               AreEqual(a.StartTime, b.StartTime) &&
                a.BlendParameterX == b.BlendParameterX &&
                a.BlendParameterY == b.BlendParameterY &&
                AreEqual(a.GraphPosition, b.GraphPosition) &&

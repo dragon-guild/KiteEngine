@@ -135,6 +135,7 @@ namespace Kite {
         std::string MotionAssetRef;
         float SpeedMultiplier = 1.0f;
         bool Loop = true;
+        float StartTime = 0.0f;
         std::string BlendParameterX;
         std::string BlendParameterY;
         glm::vec2 GraphPosition = glm::vec2(0.0f);

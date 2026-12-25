@@ -131,12 +131,24 @@ AnimatorController {
     }
 
     State {
+        id: "st-gasp-jump-start-stand"
+        name: "JumpStartStand"
+        nodeType: "Clip"
+        motionRef: "characters/UEFN_Mannequin/clips/jump/M_Neutral_Jump_F_Start_Stand_Lfoot.kiteasset"
+        speedMultiplier: 1.0
+        loop: false
+        startTime: 0.36
+        graphPosition: [420, -20]
+    }
+
+    State {
         id: "st-gasp-jump-start"
         name: "JumpStart"
         nodeType: "Clip"
         motionRef: "characters/UEFN_Mannequin/clips/jump/M_Neutral_Jump_F_Start_Run_Lfoot.kiteasset"
         speedMultiplier: 1.0
         loop: false
+        startTime: 0.25
         graphPosition: [420, 80]
     }
 
@@ -157,7 +169,19 @@ AnimatorController {
         motionRef: "characters/UEFN_Mannequin/clips/jump/M_Neutral_Jump_F_Land_Run_Light_Lfoot.kiteasset"
         speedMultiplier: 1.0
         loop: false
+        startTime: 0.50
         graphPosition: [420, 360]
+    }
+
+    State {
+        id: "st-gasp-land-stand"
+        name: "LandStand"
+        nodeType: "Clip"
+        motionRef: "characters/UEFN_Mannequin/clips/jump/M_Neutral_Jump_F_Land_Stand_Light_Lfoot.kiteasset"
+        speedMultiplier: 1.0
+        loop: false
+        startTime: 0.50
+        graphPosition: [660, 360]
     }
 
     Transition {
@@ -196,7 +220,35 @@ AnimatorController {
         id: "tr-stand-to-jump"
         fromState: "st-gasp-stand"
         toState: "st-gasp-jump-start"
-        crossfadeSeconds: 0.12
+        crossfadeSeconds: 0.10
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 22
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+        Condition {
+            parameter: "param-gasp-vertvel"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.5
+        }
+        Condition {
+            parameter: "param-gasp-speed"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.8
+        }
+    }
+
+    Transition {
+        id: "tr-stand-to-jump-stand"
+        fromState: "st-gasp-stand"
+        toState: "st-gasp-jump-start-stand"
+        crossfadeSeconds: 0.10
         blendMode: "Inertialize"
         hasExitTime: false
         priority: 20
@@ -211,6 +263,12 @@ AnimatorController {
             operator: "Greater"
             operandType: "Float"
             operand: 0.5
+        }
+        Condition {
+            parameter: "param-gasp-speed"
+            operator: "LessOrEqual"
+            operandType: "Float"
+            operand: 0.8
         }
     }
 
@@ -218,7 +276,35 @@ AnimatorController {
         id: "tr-crouch-to-jump"
         fromState: "st-gasp-crouch"
         toState: "st-gasp-jump-start"
-        crossfadeSeconds: 0.12
+        crossfadeSeconds: 0.10
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 22
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+        Condition {
+            parameter: "param-gasp-vertvel"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.5
+        }
+        Condition {
+            parameter: "param-gasp-speed"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.8
+        }
+    }
+
+    Transition {
+        id: "tr-crouch-to-jump-stand"
+        fromState: "st-gasp-crouch"
+        toState: "st-gasp-jump-start-stand"
+        crossfadeSeconds: 0.10
         blendMode: "Inertialize"
         hasExitTime: false
         priority: 20
@@ -233,6 +319,12 @@ AnimatorController {
             operator: "Greater"
             operandType: "Float"
             operand: 0.5
+        }
+        Condition {
+            parameter: "param-gasp-speed"
+            operator: "LessOrEqual"
+            operandType: "Float"
+            operand: 0.8
         }
     }
 
@@ -303,15 +395,58 @@ AnimatorController {
         crossfadeSeconds: 0.18
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.85
+        exitPhase: 0.32
         priority: 5
+    }
+
+    Transition {
+        id: "tr-jump-stand-to-fall-vel"
+        fromState: "st-gasp-jump-start-stand"
+        toState: "st-gasp-fall"
+        crossfadeSeconds: 0.16
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 10
+        Condition {
+            parameter: "param-gasp-vertvel"
+            operator: "Less"
+            operandType: "Float"
+            operand: 0.0
+        }
+    }
+
+    Transition {
+        id: "tr-jump-stand-to-fall-exit"
+        fromState: "st-gasp-jump-start-stand"
+        toState: "st-gasp-fall"
+        crossfadeSeconds: 0.16
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.40
+        priority: 5
+    }
+
+    Transition {
+        id: "tr-jump-stand-to-land"
+        fromState: "st-gasp-jump-start-stand"
+        toState: "st-gasp-land-stand"
+        crossfadeSeconds: 0.10
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 20
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsTrue"
+            operandType: "Bool"
+            operand: true
+        }
     }
 
     Transition {
         id: "tr-jump-to-land"
         fromState: "st-gasp-jump-start"
         toState: "st-gasp-land"
-        crossfadeSeconds: 0.12
+        crossfadeSeconds: 0.10
         blendMode: "Inertialize"
         hasExitTime: false
         priority: 20
@@ -327,7 +462,29 @@ AnimatorController {
         id: "tr-fall-to-land"
         fromState: "st-gasp-fall"
         toState: "st-gasp-land"
-        crossfadeSeconds: 0.12
+        crossfadeSeconds: 0.10
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 22
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsTrue"
+            operandType: "Bool"
+            operand: true
+        }
+        Condition {
+            parameter: "param-gasp-speed"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.8
+        }
+    }
+
+    Transition {
+        id: "tr-fall-to-land-stand"
+        fromState: "st-gasp-fall"
+        toState: "st-gasp-land-stand"
+        crossfadeSeconds: 0.10
         blendMode: "Inertialize"
         hasExitTime: false
         priority: 20
@@ -337,15 +494,66 @@ AnimatorController {
             operandType: "Bool"
             operand: true
         }
+        Condition {
+            parameter: "param-gasp-speed"
+            operator: "LessOrEqual"
+            operandType: "Float"
+            operand: 0.8
+        }
+    }
+
+    Transition {
+        id: "tr-land-to-jump"
+        fromState: "st-gasp-land"
+        toState: "st-gasp-jump-start"
+        crossfadeSeconds: 0.08
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 20
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+        Condition {
+            parameter: "param-gasp-vertvel"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.5
+        }
+    }
+
+    Transition {
+        id: "tr-land-stand-to-jump"
+        fromState: "st-gasp-land-stand"
+        toState: "st-gasp-jump-start-stand"
+        crossfadeSeconds: 0.08
+        blendMode: "Inertialize"
+        hasExitTime: false
+        priority: 20
+        Condition {
+            parameter: "param-gasp-grounded"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+        Condition {
+            parameter: "param-gasp-vertvel"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.5
+        }
     }
 
     Transition {
         id: "tr-land-to-stand-move"
         fromState: "st-gasp-land"
         toState: "st-gasp-stand"
-        crossfadeSeconds: 0.20
+        crossfadeSeconds: 0.18
         blendMode: "Inertialize"
-        hasExitTime: false
+        hasExitTime: true
+        exitPhase: 0.30
         priority: 12
         Condition {
             parameter: "param-gasp-crouch"
@@ -368,7 +576,7 @@ AnimatorController {
         crossfadeSeconds: 0.22
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.35
+        exitPhase: 0.45
         priority: 6
         Condition {
             parameter: "param-gasp-crouch"
@@ -385,7 +593,64 @@ AnimatorController {
         crossfadeSeconds: 0.22
         blendMode: "Inertialize"
         hasExitTime: true
-        exitPhase: 0.35
+        exitPhase: 0.45
+        priority: 6
+        Condition {
+            parameter: "param-gasp-crouch"
+            operator: "IsTrue"
+            operandType: "Bool"
+            operand: true
+        }
+    }
+
+    Transition {
+        id: "tr-land-stand-to-stand-move"
+        fromState: "st-gasp-land-stand"
+        toState: "st-gasp-stand"
+        crossfadeSeconds: 0.18
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.24
+        priority: 12
+        Condition {
+            parameter: "param-gasp-crouch"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+        Condition {
+            parameter: "param-gasp-speed"
+            operator: "Greater"
+            operandType: "Float"
+            operand: 0.5
+        }
+    }
+
+    Transition {
+        id: "tr-land-stand-to-stand-exit"
+        fromState: "st-gasp-land-stand"
+        toState: "st-gasp-stand"
+        crossfadeSeconds: 0.22
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.38
+        priority: 6
+        Condition {
+            parameter: "param-gasp-crouch"
+            operator: "IsFalse"
+            operandType: "Bool"
+            operand: false
+        }
+    }
+
+    Transition {
+        id: "tr-land-stand-to-crouch-exit"
+        fromState: "st-gasp-land-stand"
+        toState: "st-gasp-crouch"
+        crossfadeSeconds: 0.22
+        blendMode: "Inertialize"
+        hasExitTime: true
+        exitPhase: 0.38
         priority: 6
         Condition {
             parameter: "param-gasp-crouch"

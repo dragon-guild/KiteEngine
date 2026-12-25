@@ -1178,6 +1178,7 @@ namespace {
             cs.MotionAssetRef = s.MotionAssetRef;
             cs.SpeedMultiplier = s.SpeedMultiplier;
             cs.Loop = s.Loop;
+            cs.StartTime = std::max(0.0f, s.StartTime);
             cs.GraphPosition = s.GraphPosition;
             cs.SyncGroupName = s.SyncGroupName;
             cs.SyncRole = s.SyncRole;

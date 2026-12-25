@@ -193,11 +193,19 @@ namespace {
                                 if (curFwdLen > 1e-4f) {
                                     const glm::vec2 f = curFwdXZ / curFwdLen;
                                     const glm::vec2 w(wishDirXZ.x, wishDirXZ.z);
-                                    const float yawErr = std::atan2(w.x * f.y - w.y * f.x, glm::dot(f, w));
+                                    float yawErr = std::atan2(w.x * f.y - w.y * f.x, glm::dot(f, w));
                                     float effectiveYawErr = yawErr;
                                     if (ccc.UsePredictiveRootMotionSteering &&
                                         std::isfinite(pendingRM.PredictedRemainingYawRadians)) {
                                         const float predYaw = pendingRM.PredictedRemainingYawRadians;
+                                        // Near +/-180 deg reversals, yawErr flips sign across +/-pi. Align yawErr to the clip's
+                                        // committed turn direction (predYaw) so steering assists instead of fighting the turn
+                                        // and forcing a 270-degree wide loop.
+                                        if (std::abs(predYaw) > 0.25f && std::abs(yawErr) > 2.2f && (predYaw * yawErr < 0.0f)) {
+                                            constexpr float kTwoPi = 6.28318530718f;
+                                            yawErr += (predYaw > 0.0f) ? kTwoPi : -kTwoPi;
+                                            effectiveYawErr = yawErr;
+                                        }
                                         if (predYaw * yawErr > 0.0f) {
                                             effectiveYawErr = (yawErr > 0.0f)
                                                 ? std::max(0.0f, yawErr - predYaw)
