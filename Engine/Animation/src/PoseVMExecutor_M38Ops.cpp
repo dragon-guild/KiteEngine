@@ -62,6 +62,20 @@ namespace Kite {
         m_MotionMatchBlendStack.Configure(maxLayers, curveMode);
     }
 
+    void AnimatorInstanceState::SetMotionMatchBlendMode(MotionMatchBlendMode mode) noexcept {
+        m_MotionMatchBlendMode = mode;
+        if (mode != MotionMatchBlendMode::DeadBlend) {
+            m_DeadBlend.Reset();
+        }
+    }
+
+    void AnimatorInstanceState::SetDeadBlendDecayRate(float decayRate) noexcept {
+        if (std::isfinite(decayRate) && decayRate >= 0.0f) {
+            m_DeadBlendDecayRate = decayRate;
+            m_DeadBlend.DecayRate = decayRate;
+        }
+    }
+
     void AnimatorInstanceState::SetMotionMatchInterruptMode(MotionMatchInterruptMode mode) noexcept {
         m_MotionMatchInterruptMode = mode;
     }
@@ -160,6 +174,12 @@ namespace Kite {
                 }
                 m_MotionMatchSearchAccum += fixedDt;
                 m_MotionMatchCooldown = std::max(0.0f, m_MotionMatchCooldown - fixedDt);
+                if (m_DeadBlend.Active) {
+                    m_DeadBlend.Elapsed += fixedDt;
+                    if (m_DeadBlend.Elapsed >= m_DeadBlend.Duration) {
+                        m_DeadBlend.Active = false;
+                    }
+                }
 
                 bool prevTopMirrored = false;
                 if (const auto* top = m_MotionMatchBlendStack.GetTopLayer()) {
@@ -303,9 +323,70 @@ namespace Kite {
 
                         if (allowTransition && (targetIsBS || targetProgClip >= 0) && (clipChanged || largeTimeJump)) {
                             const bool hadActiveClip = (m_MotionMatchActiveDbClip >= 0 && activeProgClip >= 0);
+                            const bool useDeadBlend = (m_MotionMatchBlendMode == MotionMatchBlendMode::DeadBlend) && hadActiveClip && m_Program->Rig;
                             const bool willOverflow =
                                 (m_MotionMatchBlendStack.GetActiveLayerCount() >= m_MotionMatchBlendStack.GetMaxActiveLayers());
-                            if (!targetIsBS && hadActiveClip && willOverflow && m_Program->Rig) {
+                            const float blendSec = hadActiveClip
+                                ? std::max(0.05f, curState.MotionMatchBlendSeconds)
+                                : 0.0f;
+
+                            if (useDeadBlend) {
+                                const size_t boneCount = m_Program->Rig->GetBoneCount();
+                                const size_t curveCount = m_Program->CurveNames.size();
+                                scratch.EnsureCapacity(std::max<uint32_t>(4u, m_Program->RequiredPoseRegisters),
+                                                       static_cast<uint32_t>(boneCount),
+                                                       static_cast<uint32_t>(curveCount),
+                                                       std::max<size_t>(1u, m_Program->Ops.size()));
+
+                                constexpr float kEps = 1e-3f;
+                                const bool oldLoop = curState.Loop && m_MotionMatchActiveClipLoop;
+                                const double curT = m_MotionMatchActiveTime;
+                                const double prevT = oldLoop ? (curT - kEps) : std::max(0.0, curT - kEps);
+
+                                auto& regSrc0 = scratch.Registers[0];
+                                auto& regSrcPrev = scratch.Registers[1];
+                                float* curves0 = curveCount ? regSrc0.Curves.data() : nullptr;
+                                float* curvesPrev = curveCount ? regSrcPrev.Curves.data() : nullptr;
+
+                                SampleClipAndCurves(activeProgClip, static_cast<float>(curT), oldLoop,
+                                                    nullptr, nullptr, &regSrc0.Pose, curves0);
+                                SampleClipAndCurves(activeProgClip, static_cast<float>(prevT), oldLoop,
+                                                    nullptr, nullptr, &regSrcPrev.Pose, curvesPrev);
+                                StripClipRootMotionFromPose(activeProgClip, regSrc0.Pose);
+                                StripClipRootMotionFromPose(activeProgClip, regSrcPrev.Pose);
+
+                                if (prevTopMirrored && curves0 && curvesPrev) {
+                                    Detail::SwapMirroredCurves(curves0, curveCount, m_Program->MirroredCurvePartner);
+                                    Detail::SwapMirroredCurves(curvesPrev, curveCount, m_Program->MirroredCurvePartner);
+                                }
+                                const MirrorDataTable* activeMirror = m_ActivePoseDatabaseOverride
+                                    ? m_ActivePoseDatabaseOverride->GetRuntimeMirrorTable().get()
+                                    : curState.PoseDbMirrorTable.get();
+                                if (prevTopMirrored && activeMirror &&
+                                    scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
+                                    regSrc0.Pose.BindSkeleton(*m_Program->Rig);
+                                    activeMirror->MirrorPose(regSrc0.Pose, scratch.BlendStackMirrorPose);
+                                    regSrc0.Pose.Transforms = scratch.BlendStackMirrorPose.Transforms;
+                                    regSrc0.Pose.BindSkeleton(*m_Program->Rig);
+
+                                    regSrcPrev.Pose.BindSkeleton(*m_Program->Rig);
+                                    activeMirror->MirrorPose(regSrcPrev.Pose, scratch.BlendStackMirrorPose);
+                                    regSrcPrev.Pose.Transforms = scratch.BlendStackMirrorPose.Transforms;
+                                    regSrcPrev.Pose.BindSkeleton(*m_Program->Rig);
+                                }
+
+                                if (m_DeadBlend.Active && m_DeadBlend.Elapsed < m_DeadBlend.Duration) {
+                                    const float t0 = m_DeadBlend.Elapsed;
+                                    const float tPrev = std::max(0.0f, t0 - kEps);
+                                    ApplyDeadBlendAtElapsed(t0, regSrc0.Pose, curves0, false, nullptr);
+                                    ApplyDeadBlendAtElapsed(tPrev, regSrcPrev.Pose, curvesPrev, false, nullptr);
+                                }
+
+                                CaptureDeadBlendSnapshot(regSrc0.Pose, curves0, regSrcPrev.Pose, curvesPrev, kEps, blendSec);
+                                // Keep BlendStack strictly at 1 active layer when DeadBlend handles the transition.
+                                m_MotionMatchBlendStack.Reset();
+                                m_Inertializer.Active = false;
+                            } else if (!targetIsBS && hadActiveClip && willOverflow && m_Program->Rig) {
                                 const size_t boneCount = m_Program->Rig->GetBoneCount();
                                 const size_t curveCount = m_Program->CurveNames.size();
                                 scratch.EnsureCapacity(std::max<uint32_t>(4u, m_Program->RequiredPoseRegisters),
@@ -364,9 +445,7 @@ namespace Kite {
                                     scratch);
                             }
 
-                            const float blendSec = hadActiveClip
-                                ? std::max(0.05f, curState.MotionMatchBlendSeconds)
-                                : 0.0f;
+                            const float pushBlendSec = useDeadBlend ? 0.0f : blendSec;
                             bool overflowed = false;
                             if (targetIsBS) {
                                 m_MotionMatchBlendStack.PushBlendSpaceLayer(
@@ -374,7 +453,7 @@ namespace Kite {
                                     matchRes.ParamX,
                                     matchRes.ParamY,
                                     static_cast<double>(matchRes.SampleTime),
-                                    blendSec,
+                                    pushBlendSec,
                                     targetLoop,
                                     targetMirrored,
                                     targetEntryFlags,
@@ -384,7 +463,7 @@ namespace Kite {
                                     static_cast<int32_t>(matchRes.ClipIndex),
                                     targetProgClip,
                                     static_cast<double>(matchRes.SampleTime),
-                                    blendSec,
+                                    pushBlendSec,
                                     targetLoop,
                                     targetMirrored,
                                     targetEntryFlags,

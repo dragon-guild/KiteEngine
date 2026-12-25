@@ -629,6 +629,11 @@ namespace Kite {
         const MotionMatchBlendStack& GetMotionMatchBlendStack() const noexcept { return m_MotionMatchBlendStack; }
         KITE_API void ConfigureMotionMatchBlendStack(uint32_t maxLayers,
                                                      BlendStackCurveMode curveMode = BlendStackCurveMode::Quintic) noexcept;
+        KITE_API void SetMotionMatchBlendMode(MotionMatchBlendMode mode) noexcept;
+        MotionMatchBlendMode GetMotionMatchBlendMode() const noexcept { return m_MotionMatchBlendMode; }
+        KITE_API void SetDeadBlendDecayRate(float decayRate) noexcept;
+        float GetDeadBlendDecayRate() const noexcept { return m_DeadBlendDecayRate; }
+        bool IsDeadBlendActive() const noexcept { return m_DeadBlend.Active && m_DeadBlend.Elapsed < m_DeadBlend.Duration; }
         KITE_API void SetMotionMatchInterruptMode(MotionMatchInterruptMode mode) noexcept;
         MotionMatchInterruptMode GetMotionMatchInterruptMode() const noexcept { return m_MotionMatchInterruptMode; }
         KITE_API void SetMotionMatchInterruptCostThreshold(float threshold) noexcept;
@@ -807,6 +812,13 @@ namespace Kite {
                                      int32_t& outMaskIndex) const;
         KITE_API void ApplyInertializerToRegister(PoseRegister& reg, bool curvesOnly = false,
                                          const BoneLODPlan* lodPlan = nullptr) const;
+        void CaptureDeadBlendSnapshot(const AnimationPose& curPose, const float* curCurves,
+                                      const AnimationPose& prevPose, const float* prevCurves,
+                                      float sampleDt, float blendDuration) noexcept;
+        void ApplyDeadBlendToRegister(PoseRegister& reg, bool curvesOnly = false,
+                                      const BoneLODPlan* lodPlan = nullptr) const noexcept;
+        void ApplyDeadBlendAtElapsed(float elapsed, AnimationPose& ioPose, float* ioCurves,
+                                     bool curvesOnly = false, const BoneLODPlan* lodPlan = nullptr) const noexcept;
         KITE_API void ExecuteActiveOpsInternal(PoseEvalScratch& scratch, uint32_t activeBoneCount,
                                       bool curvesOnly, const BoneLODPlan* lodPlan = nullptr,
                                       const PoseEvalContext* evalContext = nullptr);
@@ -921,6 +933,40 @@ namespace Kite {
         uint32_t m_MotionMatchJumpCount = 0;
         uint32_t m_MotionMatchSearchCount = 0;
         MotionMatchBlendStack m_MotionMatchBlendStack;
+        MotionMatchBlendMode m_MotionMatchBlendMode = MotionMatchBlendMode::CrossfadeStack;
+        float m_DeadBlendDecayRate = 10.0f;
+        float m_DeadBlendMaxTransVel = 8.0f;
+
+        struct DeadBlendState {
+            bool Active = false;
+            float Elapsed = 0.0f;
+            float Duration = 0.0f;
+            float DecayRate = 10.0f;
+            AnimationPose Pose;
+            std::vector<glm::vec3> VelTrans;
+            std::vector<glm::vec3> VelRot;
+            std::vector<glm::vec3> VelScale;
+            std::vector<float> Curves;
+            std::vector<float> VelCurves;
+
+            void Allocate(size_t boneCount, size_t curveCount) {
+                Active = false;
+                Elapsed = 0.0f;
+                Duration = 0.0f;
+                Pose.Resize(boneCount);
+                VelTrans.assign(boneCount, glm::vec3(0.0f));
+                VelRot.assign(boneCount, glm::vec3(0.0f));
+                VelScale.assign(boneCount, glm::vec3(0.0f));
+                Curves.assign(curveCount, 0.0f);
+                VelCurves.assign(curveCount, 0.0f);
+            }
+            void Reset() noexcept {
+                Active = false;
+                Elapsed = 0.0f;
+                Duration = 0.0f;
+            }
+        } m_DeadBlend;
+
         MotionMatchInterruptMode m_MotionMatchInterruptMode = MotionMatchInterruptMode::InterruptOnCostThreshold;
         float m_MotionMatchInterruptCostThreshold = 0.0f;
         PoseSearchCostBreakdown m_LastMotionMatchCostBreakdown{};

@@ -27,6 +27,11 @@ namespace Kite {
         Quintic = 1
     };
 
+    enum class MotionMatchBlendMode : uint8_t {
+        CrossfadeStack = 0,
+        DeadBlend = 1
+    };
+
     /// Fixed-slot active clip layer inside MotionMatching BlendStack (ordered oldest -> newest).
     struct MotionMatchBlendLayer {
         bool Active = false;

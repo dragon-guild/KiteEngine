@@ -1046,6 +1046,115 @@ namespace {
         return ok;
     }
 
+    bool TestDeadBlendContinuityAndZeroAlloc() {
+        std::cout << "[M64-DeadBlend] Running TestDeadBlendContinuityAndZeroAlloc...\n";
+        bool ok = true;
+
+        const auto rigDef = MakeRigDef();
+        auto rig = Kite::BuildAnimationSkeleton(rigDef);
+        auto cFwd = MakeDirectionalClip("Fwd", *rig, glm::vec3(0, 0, 3), 0.7f);
+        auto cBack = MakeDirectionalClip("Back", *rig, glm::vec3(0, 0, -3), -0.9f);
+        auto cLeft = MakeDirectionalClip("Left", *rig, glm::vec3(-3, 0, 0), 1.1f);
+
+        auto schema = Kite::PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+        Kite::PoseSearchDatabaseDefinition dbDef;
+        dbDef.Id = Kite::GenerateAnimationId();
+        dbDef.Name = "DeadBlendDB";
+        dbDef.SkeletonRef = "Rig.kiteasset";
+        dbDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+        dbDef.SampleRate = 30.0f;
+        dbDef.InertializeDuration = 0.25f;
+        dbDef.ClipRefs = { "Fwd.kiteasset", "Back.kiteasset", "Left.kiteasset" };
+
+        std::shared_ptr<Kite::PoseSearchDatabase> db;
+        std::string err;
+        ok &= Check(Kite::PoseSearchDatabase::BuildFromClipsWithSchema(
+                        dbDef, schema, *rig, { cFwd, cBack, cLeft }, db, &err) && db,
+                    ("Build DeadBlendDB succeeds: " + err).c_str());
+        if (!db) return false;
+
+        Kite::AnimatorControllerDefinition ctrlDef;
+        ctrlDef.SchemaVersion = 1u;
+        ctrlDef.Id = Kite::GenerateAnimationId();
+        ctrlDef.Name = "DeadBlendCtrl";
+        ctrlDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+        Kite::StateDefinition st;
+        st.Id = "st-mm";
+        st.Name = "LocoMM";
+        st.NodeType = Kite::AnimationNodeType::MotionMatching;
+        st.MotionAssetRef = "DeadBlendDB.kiteasset";
+        st.Loop = true;
+        ctrlDef.States.push_back(st);
+        ctrlDef.EntryStateId = st.Id;
+
+        Kite::ControllerCompileExtras extras;
+        extras.PoseSearchDatabases["DeadBlendDB.kiteasset"] = db;
+        std::unordered_map<std::string, std::shared_ptr<const Kite::AnimationClip>> clips{
+            { "Fwd.kiteasset", cFwd }, { "Back.kiteasset", cBack }, { "Left.kiteasset", cLeft }
+        };
+        auto prog = Kite::CompiledControllerProgram::Compile(ctrlDef, rig, clips, &err, &extras);
+        ok &= Check(prog != nullptr, ("Compile DeadBlend controller: " + err).c_str());
+        if (!prog) return false;
+
+        Kite::AnimatorInstanceState inst;
+        inst.Initialize(prog);
+        inst.SetMotionMatchBlendMode(Kite::MotionMatchBlendMode::DeadBlend);
+        inst.SetDeadBlendDecayRate(10.0f);
+        inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::ForceInterrupt);
+
+        const float dt = 1.0f / 60.0f;
+        inst.SetMotionMatchQuery(MakeDirQuery(glm::vec2(0, 3)));
+        for (int i = 0; i < 6; ++i) {
+            inst.StepFixed(dt);
+        }
+        const Kite::AnimationPose beforeJump = inst.GetCurrentPose();
+
+        // Trigger abrupt reversal jump and measure zero heap allocs + continuity.
+        g_HeapAllocCount = 0u;
+        g_CountHeapAllocs = true;
+        inst.SetMotionMatchQuery(MakeDirQuery(glm::vec2(0, -3)));
+        inst.StepFixed(dt);
+        const size_t allocsOnJump = g_HeapAllocCount;
+        g_CountHeapAllocs = false;
+
+        ok &= Check(allocsOnJump == 0u, "DeadBlend jump performs zero heap allocations");
+        ok &= Check(inst.GetMotionMatchBlendStack().GetActiveLayerCount() == 1u,
+                    "DeadBlend keeps BlendStack at exactly 1 active layer");
+        ok &= Check(inst.IsDeadBlendActive(), "DeadBlend activates on Motion Matching clip jump");
+        ok &= Check(PoseIsFinite(inst.GetCurrentPose()), "DeadBlend pose finite on jump frame");
+
+        const Kite::AnimationPose onJump = inst.GetCurrentPose();
+        float jumpFrameMaxDelta = 0.0f;
+        for (size_t b = 2; b < rig->GetBoneCount(); ++b) {
+            const float dotAbs = std::clamp(std::abs(glm::dot(
+                glm::normalize(beforeJump.Transforms[b].Rotation),
+                glm::normalize(onJump.Transforms[b].Rotation))), 0.0f, 1.0f);
+            jumpFrameMaxDelta = std::max(jumpFrameMaxDelta, 2.0f * std::acos(dotAbs));
+        }
+        ok &= Check(jumpFrameMaxDelta < 0.25f, "DeadBlend preserves C0/C1 continuity on abrupt clip jump");
+
+        // Trigger a second consecutive jump mid-blend to verify re-capture stability.
+        inst.SetMotionMatchQuery(MakeDirQuery(glm::vec2(-3, 0)));
+        inst.StepFixed(dt);
+        ok &= Check(inst.GetMotionMatchBlendStack().GetActiveLayerCount() == 1u,
+                    "Consecutive DeadBlend jump keeps stack at 1 active layer");
+        ok &= Check(inst.IsDeadBlendActive(), "DeadBlend remains active across consecutive jump");
+        ok &= Check(PoseIsFinite(inst.GetCurrentPose()), "DeadBlend pose finite on mid-blend re-jump");
+
+        // Let blend complete and verify DeadBlend cleanly deactivates and converges.
+        for (int i = 0; i < 30; ++i) {
+            g_HeapAllocCount = 0u;
+            g_CountHeapAllocs = true;
+            inst.StepFixed(dt);
+            const size_t stepAllocs = g_HeapAllocCount;
+            g_CountHeapAllocs = false;
+            ok &= Check(stepAllocs == 0u, "DeadBlend steady-state step performs zero heap allocations");
+            ok &= Check(PoseIsFinite(inst.GetCurrentPose()), "DeadBlend pose finite during decay");
+        }
+        ok &= Check(!inst.IsDeadBlendActive(), "DeadBlend deactivates after blend duration elapses");
+        return ok;
+    }
+
 } // namespace
 
 int main() {
@@ -1055,6 +1164,7 @@ int main() {
     allOk &= TestChooserTableAllColumnsNestedZeroAllocAndKTDC();
     allOk &= TestSelectByChooserAndStrictVFSPack();
     allOk &= TestMirroredCurveSwapAndFootLocking();
+    allOk &= TestDeadBlendContinuityAndZeroAlloc();
     if (!allOk) {
         std::cerr << "KiteM64BlendStackAndChooserTests: FAILED\n";
         return 1;

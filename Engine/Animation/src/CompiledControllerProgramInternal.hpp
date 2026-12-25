@@ -25,6 +25,19 @@ namespace Kite::Detail {
 
     inline constexpr float kControllerPi = 3.14159265358979323846f;
 
+    inline void SwapMirroredCurves(float* curves,
+                                   size_t curveCount,
+                                   const std::vector<int32_t>& partners) noexcept {
+        if (!curves || curveCount == 0 || partners.empty()) return;
+        const size_t n = std::min(curveCount, partners.size());
+        for (size_t c = 0; c < n; ++c) {
+            const int32_t p = partners[c];
+            if (p > static_cast<int32_t>(c) && static_cast<size_t>(p) < n) {
+                std::swap(curves[c], curves[static_cast<size_t>(p)]);
+            }
+        }
+    }
+
     inline double WrapPhase01(double phase) {
         double r = std::fmod(phase, 1.0);
         if (r < 0.0) r += 1.0;

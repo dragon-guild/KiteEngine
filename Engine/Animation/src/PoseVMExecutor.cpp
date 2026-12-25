@@ -152,19 +152,6 @@ namespace {
                                 bindPose, dst, outAdditiveScaleClampWarning);
     }
 
-    inline void SwapMirroredCurves(float* curves,
-                                   size_t curveCount,
-                                   const std::vector<int32_t>& partners) noexcept {
-        if (!curves || curveCount == 0 || partners.empty()) return;
-        const size_t n = std::min(curveCount, partners.size());
-        for (size_t c = 0; c < n; ++c) {
-            const int32_t p = partners[c];
-            if (p > static_cast<int32_t>(c) && static_cast<size_t>(p) < n) {
-                std::swap(curves[c], curves[static_cast<size_t>(p)]);
-            }
-        }
-    }
-
 } // namespace
 
     void AnimatorInstanceState::SampleClipAndCurves(int32_t clipIndex, float timeSeconds, bool loop,
@@ -274,7 +261,7 @@ namespace {
                         }
                     }
                     if (layer.Mirrored && curveBuf) {
-                        SwapMirroredCurves(curveBuf, curveCount, m_Program->MirroredCurvePartner);
+                        Detail::SwapMirroredCurves(curveBuf, curveCount, m_Program->MirroredCurvePartner);
                     }
                     if (outPose && layer.Mirrored && activeMirror &&
                         scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
@@ -393,7 +380,7 @@ namespace {
                     StripClipRootMotionFromPose(clipIdx, *outPose);
                 }
                 if (sampleMirrored && outCurves) {
-                    SwapMirroredCurves(outCurves, curveCount, m_Program->MirroredCurvePartner);
+                    Detail::SwapMirroredCurves(outCurves, curveCount, m_Program->MirroredCurvePartner);
                 }
                 if (outPose && sampleMirrored && activeMirror &&
                     scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
@@ -1082,6 +1069,9 @@ namespace {
                     } else {
                         SampleStatePoseAndCurves(op.DataIndex, m_CurrentPhase, m_CurrentTime, &m_BaseSourceCursors,
                                                  scratch, dstPose, dstC, samplePlan);
+                    }
+                    if (m_DeadBlend.Active && m_DeadBlend.Elapsed < m_DeadBlend.Duration) {
+                        ApplyDeadBlendToRegister(dst, curvesOnly, samplePlan);
                     }
                     break;
                 }

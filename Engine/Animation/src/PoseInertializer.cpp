@@ -52,6 +52,126 @@ namespace Kite {
         }
     }
 
+    namespace {
+        inline float QuinticAlpha01(float u) noexcept {
+            const float c = std::clamp(u, 0.0f, 1.0f);
+            return c * c * c * (c * (c * 6.0f - 15.0f) + 10.0f);
+        }
+
+        inline glm::vec3 ClampVecLength(const glm::vec3& v, float maxLen) noexcept {
+            if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) {
+                return glm::vec3(0.0f);
+            }
+            const float lenSq = glm::dot(v, v);
+            if (lenSq > maxLen * maxLen && lenSq > 1e-12f) {
+                return v * (maxLen / std::sqrt(lenSq));
+            }
+            return v;
+        }
+    } // namespace
+
+    void AnimatorInstanceState::CaptureDeadBlendSnapshot(const AnimationPose& curPose, const float* curCurves,
+                                                         const AnimationPose& prevPose, const float* prevCurves,
+                                                         float sampleDt, float blendDuration) noexcept {
+        if (!m_Program || !m_Program->Rig || blendDuration <= 1e-5f) {
+            m_DeadBlend.Reset();
+            return;
+        }
+        const size_t boneCount = std::min(curPose.Transforms.size(), m_DeadBlend.Pose.Transforms.size());
+        const size_t curveCount = m_DeadBlend.Curves.size();
+        const float invDt = (sampleDt > 1e-6f) ? (1.0f / sampleDt) : 0.0f;
+        const bool havePrev = (invDt > 0.0f) && (prevPose.Transforms.size() >= boneCount);
+
+        m_DeadBlend.Active = true;
+        m_DeadBlend.Elapsed = 0.0f;
+        m_DeadBlend.Duration = blendDuration;
+        m_DeadBlend.DecayRate = m_DeadBlendDecayRate;
+
+        const float maxTransVel = (m_DeadBlendMaxTransVel > 0.0f) ? m_DeadBlendMaxTransVel : 8.0f;
+        constexpr float kMaxRotVel = 12.0f;
+        constexpr float kMaxScaleVel = 4.0f;
+        constexpr float kMaxCurveVel = 20.0f;
+
+        for (size_t b = 0; b < boneCount; ++b) {
+            const auto& cur = curPose.Transforms[b];
+            m_DeadBlend.Pose.Transforms[b] = cur;
+            if (havePrev) {
+                const auto& prev = prevPose.Transforms[b];
+                m_DeadBlend.VelTrans[b] = ClampVecLength((cur.Translation - prev.Translation) * invDt, maxTransVel);
+                m_DeadBlend.VelRot[b] = ClampVecLength(QuatLogDiff(cur.Rotation, prev.Rotation) * invDt, kMaxRotVel);
+                m_DeadBlend.VelScale[b] = ClampVecLength((cur.Scale - prev.Scale) * invDt, kMaxScaleVel);
+            } else {
+                m_DeadBlend.VelTrans[b] = glm::vec3(0.0f);
+                m_DeadBlend.VelRot[b] = glm::vec3(0.0f);
+                m_DeadBlend.VelScale[b] = glm::vec3(0.0f);
+            }
+        }
+        for (size_t c = 0; c < curveCount; ++c) {
+            const float curC = curCurves ? curCurves[c] : 0.0f;
+            m_DeadBlend.Curves[c] = std::isfinite(curC) ? curC : 0.0f;
+            if (havePrev && prevCurves && std::isfinite(prevCurves[c])) {
+                m_DeadBlend.VelCurves[c] = std::clamp((curC - prevCurves[c]) * invDt, -kMaxCurveVel, kMaxCurveVel);
+            } else {
+                m_DeadBlend.VelCurves[c] = 0.0f;
+            }
+        }
+    }
+
+    void AnimatorInstanceState::ApplyDeadBlendAtElapsed(float elapsed, AnimationPose& ioPose, float* ioCurves,
+                                                        bool curvesOnly, const BoneLODPlan* lodPlan) const noexcept {
+        if (!m_DeadBlend.Active || m_DeadBlend.Duration <= 1e-6f || elapsed >= m_DeadBlend.Duration) {
+            return;
+        }
+        const float t = std::max(0.0f, elapsed);
+        const float decay = m_DeadBlend.DecayRate;
+        const float tau = (decay > 1e-4f) ? ((1.0f - std::exp(-decay * t)) / decay) : t;
+        const float alpha = QuinticAlpha01(t / m_DeadBlend.Duration);
+
+        if (!curvesOnly) {
+            const size_t boneCount = std::min(ioPose.Transforms.size(), m_DeadBlend.Pose.Transforms.size());
+            auto applyBone = [&](size_t b) {
+                const auto& dead = m_DeadBlend.Pose.Transforms[b];
+                auto& dst = ioPose.Transforms[b];
+
+                const glm::vec3 extT = dead.Translation + m_DeadBlend.VelTrans[b] * tau;
+                const glm::quat deadR = glm::normalize(dead.Rotation);
+                const glm::quat extR = glm::normalize(QuatExpOffset(m_DeadBlend.VelRot[b] * tau) * deadR);
+                const glm::vec3 extS = glm::max(dead.Scale + m_DeadBlend.VelScale[b] * tau, glm::vec3(1e-4f));
+
+                dst.Translation = glm::mix(extT, dst.Translation, alpha);
+                glm::quat targetR = glm::normalize(dst.Rotation);
+                if (glm::dot(extR, targetR) < 0.0f) {
+                    targetR = -targetR;
+                }
+                dst.Rotation = glm::normalize(glm::slerp(extR, targetR, alpha));
+                dst.Scale = glm::max(glm::mix(extS, dst.Scale, alpha), glm::vec3(1e-4f));
+            };
+            if (lodPlan && lodPlan->IsValidFor(boneCount) && !lodPlan->IsFullSkeleton()) {
+                for (uint32_t b : lodPlan->RetainedOrder) {
+                    applyBone(static_cast<size_t>(b));
+                }
+            } else {
+                for (size_t b = 0; b < boneCount; ++b) {
+                    applyBone(b);
+                }
+            }
+        }
+
+        if (ioCurves) {
+            const size_t curveCount = m_DeadBlend.Curves.size();
+            for (size_t c = 0; c < curveCount; ++c) {
+                const float extC = m_DeadBlend.Curves[c] + m_DeadBlend.VelCurves[c] * tau;
+                ioCurves[c] = std::lerp(extC, ioCurves[c], alpha);
+            }
+        }
+    }
+
+    void AnimatorInstanceState::ApplyDeadBlendToRegister(PoseRegister& reg, bool curvesOnly,
+                                                         const BoneLODPlan* lodPlan) const noexcept {
+        float* curvesPtr = reg.Curves.empty() ? nullptr : reg.Curves.data();
+        ApplyDeadBlendAtElapsed(m_DeadBlend.Elapsed, reg.Pose, curvesPtr, curvesOnly, lodPlan);
+    }
+
     void AnimatorInstanceState::CaptureInertializationOnTransition(const AnimationPose& srcPose, const float* srcCurves,
                                                                    const AnimationPose& prevSrcPose, const float* prevSrcCurves,
                                                                    float srcDt, int32_t targetStateIndex, float blendDuration,

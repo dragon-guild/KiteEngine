@@ -100,6 +100,15 @@ namespace Kite {
             in.CurveV0.assign(curveCount, 0.0f);
         };
         initInertializer(m_Inertializer);
+        m_DeadBlend.Allocate(boneCount, curveCount);
+        m_DeadBlend.DecayRate = m_DeadBlendDecayRate;
+        {
+            float maxBindTrans = 0.0f;
+            for (const auto& bt : m_Program->BindPoseTransforms) {
+                maxBindTrans = std::max(maxBindTrans, glm::length(bt.Translation));
+            }
+            m_DeadBlendMaxTransVel = (maxBindTrans > 10.0f) ? 800.0f : 8.0f;
+        }
 
         auto initCursorBank = [&](StateCursorBank& bank) {
             for (size_t s = 0; s < bank.ChannelCursors.size(); ++s) {
@@ -258,6 +267,7 @@ namespace Kite {
         m_MotionMatchJumpCount = 0;
         m_MotionMatchSearchCount = 0;
         m_MotionMatchBlendStack.Reset();
+        m_DeadBlend.Reset();
         m_LastMotionMatchCostBreakdown = PoseSearchCostBreakdown{};
         m_ActivePoseDatabaseOverride.reset();
         m_ActivePoseDbOverrideClipMap.clear();
@@ -328,6 +338,10 @@ namespace Kite {
             copy.m_InterruptedBaseCurves = m_InterruptedBaseCurves;
         }
         copy.m_Inertializer = m_Inertializer;
+        copy.m_MotionMatchBlendMode = m_MotionMatchBlendMode;
+        copy.m_DeadBlendDecayRate = m_DeadBlendDecayRate;
+        copy.m_DeadBlendMaxTransVel = m_DeadBlendMaxTransVel;
+        copy.m_DeadBlend = m_DeadBlend;
 
         for (size_t i = 0; i < copy.m_LayerStates.size() && i < m_LayerStates.size(); ++i) {
             copy.m_LayerStates[i].ContinuousTime = m_LayerStates[i].ContinuousTime;
