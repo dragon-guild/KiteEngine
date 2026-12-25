@@ -3710,6 +3710,23 @@ add_test(
 )
 set_tests_properties(KiteM64BNormalizationAndWiringTests PROPERTIES LABELS "m64b;m64;animation;motionmatch;cpu" TIMEOUT 120)
 
+add_executable(KiteM64BTrajectoryPlayRateAndSimdTests
+    src/Test_M64BTrajectoryPlayRateAndSimd.cpp
+)
+target_link_libraries(KiteM64BTrajectoryPlayRateAndSimdTests PRIVATE Kite::Engine)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM64BTrajectoryPlayRateAndSimdTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM64BTrajectoryPlayRateAndSimdTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM64BTrajectoryPlayRateAndSimdTests
+    COMMAND KiteM64BTrajectoryPlayRateAndSimdTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM64BTrajectoryPlayRateAndSimdTests PROPERTIES LABELS "m64b;m64;animation;motionmatch;cpu" TIMEOUT 120)
+
 add_executable(KiteM55ComposablePoseVMTests
     src/Test_M55ComposablePoseVM.cpp
 )

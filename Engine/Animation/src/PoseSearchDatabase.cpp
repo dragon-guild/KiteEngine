@@ -14,6 +14,7 @@
 
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/PoseSearchPCAPQ.hpp>
+#include <Kite/PoseSearchSIMD.hpp>
 #include <Kite/AnimationPose.hpp>
 #include <Kite/MemoryTelemetry.hpp>
 #include <Kite/SectionedBinaryContainer.hpp>
@@ -1181,6 +1182,8 @@ namespace {
         std::array<uint8_t, kMaxPoseSearchFeatureDim> qMask{};
         NormalizeQuery(query, qNorm, qMask, query.UsePoseFeatures);
 
+        alignas(32) std::array<float, kMaxPoseSearchFeatureDim> qMaskF{};
+        for (uint32_t d = 0u; d < m_FeatureDim; ++d) qMaskF[d] = (qMask[d] != 0u) ? 1.0f : 0.0f;
         const uint32_t dim = m_FeatureDim;
         const float* featBase = m_NormalizedFeatures.data();
         const float* qPtr = qNorm.data();
@@ -1205,12 +1208,7 @@ namespace {
             if (dt > 0.12f) continue;
             if (!found || dt < bestTimeDiff) {
                 const float* f = featBase + static_cast<size_t>(idx) * dim;
-                float raw = entry.CostBias;
-                for (uint32_t d = 0; d < dim; ++d) {
-                    if (qMask[d] == 0u) continue;
-                    const float diff = f[d] - qPtr[d];
-                    raw += diff * diff;
-                }
+                const float raw = entry.CostBias + ComputeMaskedL2SqSIMD(f, qPtr, qMaskF.data(), dim);
                 if (!found || dt < bestTimeDiff - 1e-4f || raw < bestRaw) {
                     bestTimeDiff = dt;
                     bestRaw = raw;
@@ -1286,6 +1284,13 @@ namespace {
 
         const float* featBase = m_NormalizedFeatures.data();
         const float* qPtr = qNorm.data();
+        alignas(32) std::array<float, kMaxPoseSearchFeatureDim> qMaskF{};
+        bool allMaskedIn = true;
+        for (uint32_t d = 0u; d < dim; ++d) {
+            const bool active = (qMask[d] != 0u);
+            qMaskF[d] = active ? 1.0f : 0.0f;
+            if (!active) allMaskedIn = false;
+        }
 
         while (stackTop > 0) {
             const StackItem item = stack[--stackTop];
@@ -1304,12 +1309,10 @@ namespace {
                         continue;
                     }
                     const float* f = featBase + static_cast<size_t>(idx) * dim;
-                    float distSq = entry.CostBias + extraBias;
-                    for (uint32_t d = 0; d < dim; ++d) {
-                        if (qMask[d] == 0u) continue;
-                        const float diff = f[d] - qPtr[d];
-                        distSq += diff * diff;
-                    }
+                    float distSq = entry.CostBias + extraBias +
+                                   (allMaskedIn
+                                        ? ComputeL2SqSIMD(f, qPtr, dim)
+                                        : ComputeMaskedL2SqSIMD(f, qPtr, qMaskF.data(), dim));
                     if (isCont) {
                         distSq += m_ContinuingPoseBias;
                     }
@@ -1369,6 +1372,13 @@ namespace {
         std::array<float, kMaxPoseSearchFeatureDim> qNorm{};
         std::array<uint8_t, kMaxPoseSearchFeatureDim> qMask{};
         NormalizeQuery(query, qNorm, qMask, query.UsePoseFeatures);
+        alignas(32) std::array<float, kMaxPoseSearchFeatureDim> qMaskF{};
+        bool allMaskedIn = true;
+        for (uint32_t d = 0u; d < dim; ++d) {
+            const bool active = (qMask[d] != 0u);
+            qMaskF[d] = active ? 1.0f : 0.0f;
+            if (!active) allMaskedIn = false;
+        }
         best.Cost = std::numeric_limits<float>::infinity();
 
         for (uint32_t idx = 0; idx < static_cast<uint32_t>(m_Entries.size()); ++idx) {
@@ -1379,12 +1389,10 @@ namespace {
                 continue;
             }
             const float* f = m_NormalizedFeatures.data() + static_cast<size_t>(idx) * dim;
-            float distSq = entry.CostBias + extraBias;
-            for (uint32_t d = 0; d < dim; ++d) {
-                if (qMask[d] == 0u) continue;
-                const float diff = f[d] - qNorm[d];
-                distSq += diff * diff;
-            }
+            float distSq = entry.CostBias + extraBias +
+                           (allMaskedIn
+                                ? ComputeL2SqSIMD(f, qNorm.data(), dim)
+                                : ComputeMaskedL2SqSIMD(f, qNorm.data(), qMaskF.data(), dim));
             if (isCont) {
                 distSq += m_ContinuingPoseBias;
             }

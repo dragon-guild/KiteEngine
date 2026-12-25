@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Kite/PoseSearchPCAPQ.hpp>
+#include <Kite/PoseSearchSIMD.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -53,12 +54,7 @@ namespace {
     }
 
     float L2Sq(const float* a, const float* b, uint32_t dim) noexcept {
-        float sum = 0.0f;
-        for (uint32_t i = 0; i < dim; ++i) {
-            const float d = a[i] - b[i];
-            sum += d * d;
-        }
-        return sum;
+        return ComputeL2SqSIMD(a, b, dim);
     }
 
     // Deterministic Jacobi eigendecomposition of symmetric n x n matrix A (column/row-major identical).
@@ -566,6 +562,15 @@ namespace {
         // 4. Exact re-ranking of top-K candidates against full unquantized feature vectors.
         best.Cost = std::numeric_limits<float>::infinity();
         const uint32_t dim = m_InputDim;
+        alignas(32) std::array<float, kMaxPoseSearchFeatureDim> qMaskF{};
+        bool allMaskedIn = true;
+        if (qMask) {
+            for (uint32_t d = 0u; d < dim; ++d) {
+                const bool active = (qMask[d] != 0u);
+                qMaskF[d] = active ? 1.0f : 0.0f;
+                if (!active) allMaskedIn = false;
+            }
+        }
         for (uint32_t s = 0; s < candCount; ++s) {
             const uint32_t idx = cands[s].EntryIdx;
             const PoseSearchEntry& entry = entries[idx];
@@ -583,16 +588,10 @@ namespace {
             }
 
             const float* f = normalizedFeatures + static_cast<size_t>(idx) * dim;
-            float distSq = entry.CostBias + extraBias;
-            if (qMask) {
-                for (uint32_t d = 0; d < dim; ++d) {
-                    if (qMask[d] == 0u) continue;
-                    const float diff = f[d] - qNorm[d];
-                    distSq += diff * diff;
-                }
-            } else {
-                distSq += L2Sq(f, qNorm, dim);
-            }
+            float distSq = entry.CostBias + extraBias +
+                           ((qMask && !allMaskedIn)
+                                ? ComputeMaskedL2SqSIMD(f, qNorm, qMaskF.data(), dim)
+                                : ComputeL2SqSIMD(f, qNorm, dim));
             if (isCont) distSq += continuingPoseBias;
             ++best.CandidatesEvaluated;
             if (distSq < best.Cost) {

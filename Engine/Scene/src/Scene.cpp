@@ -595,6 +595,9 @@ namespace Kite {
             if (auto* animator = m_Registry.try_get<AnimatorComponent>(entity)) {
                 animator->NotifyTeleportDiscontinuity();
             }
+            if (auto* traj = m_Registry.try_get<MotionTrajectoryComponent>(entity)) {
+                traj->Reset();
+            }
         }
     }
 
