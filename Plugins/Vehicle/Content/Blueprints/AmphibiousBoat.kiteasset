@@ -1,0 +1,216 @@
+VehicleBlueprint {
+    name: "AmphibiousBoat"
+    schemaVersion: 1
+    Part {
+        id: "boat_hull"
+        prefab: ""
+        role: "Chassis"
+        position: [0, 0.70, 0]
+        rotation: [1, 0, 0, 0]
+        massKg: 680
+        halfExtents: [0.95, 0.40, 2.40]
+        Socket {
+            name: "engine_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, 0.15, -1.20]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 30
+        }
+        Socket {
+            name: "prop_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, -0.25, -2.55]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 30
+        }
+        Socket {
+            name: "pontoon_l_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [1.10, -0.15, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 22000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "pontoon_r_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [-1.10, -0.15, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 22000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "seat_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, 0.55, 0.55]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "tank_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, 0.05, -0.35]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 20000
+            maxShaftAngleDeg: 30
+        }
+    }
+    Part {
+        id: "engine_inline4"
+        prefab: ""
+        role: "PowerSource"
+        position: [0, 0.85, -1.20]
+        rotation: [1, 0, 0, 0]
+        massKg: 145
+        halfExtents: [0.30, 0.32, 0.42]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 30
+        }
+        Socket {
+            name: "shaft_out"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, -0.15, -0.42]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 16000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "marine_prop"
+        prefab: ""
+        role: "MarinePropeller"
+        position: [0, 0.45, -2.55]
+        rotation: [1, 0, 0, 0]
+        massKg: 28
+        halfExtents: [0.22, 0.22, 0.25]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 30
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, 0, 0.25]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 16000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "pontoon_left"
+        prefab: ""
+        role: "Pontoon"
+        position: [1.10, 0.55, 0]
+        rotation: [1, 0, 0, 0]
+        massKg: 95
+        halfExtents: [0.28, 0.35, 2.15]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 22000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "pontoon_right"
+        prefab: ""
+        role: "Pontoon"
+        position: [-1.10, 0.55, 0]
+        rotation: [1, 0, 0, 0]
+        massKg: 95
+        halfExtents: [0.28, 0.35, 2.15]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 22000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "seat_helm"
+        prefab: ""
+        role: "ControlSeat"
+        position: [0, 1.25, 0.55]
+        rotation: [1, 0, 0, 0]
+        massKg: 22
+        halfExtents: [0.26, 0.40, 0.28]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 35
+        }
+    }
+    Part {
+        id: "fuel_tank"
+        prefab: ""
+        role: "ResourceTank"
+        position: [0, 0.75, -0.35]
+        rotation: [1, 0, 0, 0]
+        massKg: 58
+        halfExtents: [0.40, 0.18, 0.32]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 20000
+            maxShaftAngleDeg: 30
+        }
+    }
+    SocketLink { parent: "boat_hull" parentSocket: "engine_mount" child: "engine_inline4" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "boat_hull" parentSocket: "prop_mount" child: "marine_prop" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "boat_hull" parentSocket: "pontoon_l_mount" child: "pontoon_left" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "boat_hull" parentSocket: "pontoon_r_mount" child: "pontoon_right" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "boat_hull" parentSocket: "seat_mount" child: "seat_helm" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "boat_hull" parentSocket: "tank_mount" child: "fuel_tank" childSocket: "mount" articulated: false jointKind: 0 }
+    ShaftLink { source: "engine_inline4" sourceSocket: "shaft_out" target: "marine_prop" targetSocket: "shaft_in" maxTorqueNm: 1400 maxAngleDeg: 25 maxStretch: 0.35 }
+    WireLink { source: "seat_helm" target: "engine_inline4" channelKind: 0 auxChannel: 0 }
+    PipeLink { tank: "fuel_tank" consumer: "engine_inline4" resourceKind: 0 maxFlowRate: 5.0 }
+}

@@ -1,0 +1,349 @@
+VehicleBlueprint {
+    name: "Pickup4x4"
+    schemaVersion: 1
+    Part {
+        id: "chassis"
+        prefab: ""
+        role: "Chassis"
+        position: [0, 0.85, 0]
+        rotation: [1, 0, 0, 0]
+        massKg: 1150
+        halfExtents: [0.95, 0.30, 2.35]
+        Socket {
+            name: "engine_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, 0.15, 1.35]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 30000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "gearbox_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, 0.0, 0.45]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 28000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "hub_fl"
+            category: "WheelHub"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.92, -0.25, 1.50]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "hub_fr"
+            category: "WheelHub"
+            gender: "Female"
+            tier: "Standard"
+            offset: [-0.92, -0.25, 1.50]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "hub_rl"
+            category: "WheelHub"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.92, -0.25, -1.45]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "hub_rr"
+            category: "WheelHub"
+            gender: "Female"
+            tier: "Standard"
+            offset: [-0.92, -0.25, -1.45]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "seat_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.35, 0.45, 0.15]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 20000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "tank_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, -0.05, -0.95]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 22000
+            maxShaftAngleDeg: 35
+        }
+    }
+    Part {
+        id: "engine_v6"
+        prefab: ""
+        role: "PowerSource"
+        position: [0, 1.00, 1.35]
+        rotation: [1, 0, 0, 0]
+        massKg: 210
+        halfExtents: [0.38, 0.32, 0.45]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 30000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "shaft_out"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, -0.1, -0.45]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "gearbox_5spd"
+        prefab: ""
+        role: "Gearbox"
+        position: [0, 0.85, 0.45]
+        rotation: [1, 0, 0, 0]
+        massKg: 75
+        halfExtents: [0.22, 0.22, 0.38]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 28000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, 0, 0.38]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_rear"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, -0.38]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 30
+        }
+    }
+    Part {
+        id: "diff_rear"
+        prefab: ""
+        role: "Differential"
+        position: [0, 0.60, -1.45]
+        rotation: [1, 0, 0, 0]
+        massKg: 42
+        halfExtents: [0.18, 0.16, 0.20]
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, 0, 0.20]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 30
+        }
+        Socket {
+            name: "shaft_l"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.18, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 30
+        }
+        Socket {
+            name: "shaft_r"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Standard"
+            offset: [-0.18, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 30
+        }
+    }
+    Part {
+        id: "wheel_fl"
+        prefab: ""
+        role: "WheelModule"
+        position: [0.92, 0.60, 1.50]
+        rotation: [1, 0, 0, 0]
+        massKg: 28
+        halfExtents: [0.14, 0.38, 0.38]
+        Socket {
+            name: "hub"
+            category: "WheelHub"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 35
+        }
+    }
+    Part {
+        id: "wheel_fr"
+        prefab: ""
+        role: "WheelModule"
+        position: [-0.92, 0.60, 1.50]
+        rotation: [1, 0, 0, 0]
+        massKg: 28
+        halfExtents: [0.14, 0.38, 0.38]
+        Socket {
+            name: "hub"
+            category: "WheelHub"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 35
+        }
+    }
+    Part {
+        id: "wheel_rl"
+        prefab: ""
+        role: "WheelModule"
+        position: [0.92, 0.60, -1.45]
+        rotation: [1, 0, 0, 0]
+        massKg: 28
+        halfExtents: [0.14, 0.38, 0.38]
+        Socket {
+            name: "hub"
+            category: "WheelHub"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Standard"
+            offset: [-0.14, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 30
+        }
+    }
+    Part {
+        id: "wheel_rr"
+        prefab: ""
+        role: "WheelModule"
+        position: [-0.92, 0.60, -1.45]
+        rotation: [1, 0, 0, 0]
+        massKg: 28
+        halfExtents: [0.14, 0.38, 0.38]
+        Socket {
+            name: "hub"
+            category: "WheelHub"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.14, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 18000
+            maxShaftAngleDeg: 30
+        }
+    }
+    Part {
+        id: "seat_driver"
+        prefab: ""
+        role: "ControlSeat"
+        position: [0.35, 1.30, 0.15]
+        rotation: [1, 0, 0, 0]
+        massKg: 24
+        halfExtents: [0.28, 0.42, 0.30]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 20000
+            maxShaftAngleDeg: 35
+        }
+    }
+    Part {
+        id: "fuel_tank"
+        prefab: ""
+        role: "ResourceTank"
+        position: [0, 0.80, -0.95]
+        rotation: [1, 0, 0, 0]
+        massKg: 65
+        halfExtents: [0.45, 0.18, 0.35]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 22000
+            maxShaftAngleDeg: 35
+        }
+    }
+    SocketLink { parent: "chassis" parentSocket: "engine_mount" child: "engine_v6" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "chassis" parentSocket: "gearbox_mount" child: "gearbox_5spd" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "chassis" parentSocket: "hub_fl" child: "wheel_fl" childSocket: "hub" articulated: false jointKind: 0 }
+    SocketLink { parent: "chassis" parentSocket: "hub_fr" child: "wheel_fr" childSocket: "hub" articulated: false jointKind: 0 }
+    SocketLink { parent: "chassis" parentSocket: "hub_rl" child: "wheel_rl" childSocket: "hub" articulated: false jointKind: 0 }
+    SocketLink { parent: "chassis" parentSocket: "hub_rr" child: "wheel_rr" childSocket: "hub" articulated: false jointKind: 0 }
+    SocketLink { parent: "chassis" parentSocket: "seat_mount" child: "seat_driver" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "chassis" parentSocket: "tank_mount" child: "fuel_tank" childSocket: "mount" articulated: false jointKind: 0 }
+    ShaftLink { source: "engine_v6" sourceSocket: "shaft_out" target: "gearbox_5spd" targetSocket: "shaft_in" maxTorqueNm: 1800 maxAngleDeg: 25 maxStretch: 0.25 }
+    ShaftLink { source: "gearbox_5spd" sourceSocket: "shaft_rear" target: "diff_rear" targetSocket: "shaft_in" maxTorqueNm: 3200 maxAngleDeg: 30 maxStretch: 0.45 }
+    ShaftLink { source: "diff_rear" sourceSocket: "shaft_l" target: "wheel_rl" targetSocket: "shaft_in" maxTorqueNm: 2600 maxAngleDeg: 30 maxStretch: 0.30 }
+    ShaftLink { source: "diff_rear" sourceSocket: "shaft_r" target: "wheel_rr" targetSocket: "shaft_in" maxTorqueNm: 2600 maxAngleDeg: 30 maxStretch: 0.30 }
+    WireLink { source: "seat_driver" target: "engine_v6" channelKind: 0 auxChannel: 0 }
+    WireLink { source: "seat_driver" target: "gearbox_5spd" channelKind: 0 auxChannel: 1 }
+    PipeLink { tank: "fuel_tank" consumer: "engine_v6" resourceKind: 0 maxFlowRate: 6.0 }
+}

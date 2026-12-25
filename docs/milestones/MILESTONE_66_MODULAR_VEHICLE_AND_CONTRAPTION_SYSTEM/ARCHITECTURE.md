@@ -1,7 +1,7 @@
 # Milestone 66 — Modular Vehicle, Mechanical Powertrain & In-Game Contraption System Architecture
 
 - **Milestone:** `M66` (`Phase 95.0`–`95.5`)
-- **Status:** Planned (`0/24` checkpoints — `6` Release Waves / `12` Batches `M66-A0`..`M66-F1` / `24` Atomic Checkpoints `M66-A0.1`..`M66-F1.2`, covering `24` Canonical Requirements `C66-01`..`C66-24`; **Waves 1–5 Core Modular Assembly, Powertrain, Wheeled & Tracked Vehicles, and In-Game Crafting**, **Wave 6 Ecosystem Couplings & Garage Showcase**).
+- **Status:** Completed & Verified (`24/24` checkpoints — `6` Release Waves / `12` Batches `M66-A0`..`M66-F1` / `24` Atomic Checkpoints `M66-A0.1`..`M66-F1.2`, covering `24` Canonical Requirements `C66-01`..`C66-24`; interactive `KiteEditor` GUI walkthrough `NOT RUN`; see [`M66_VEHICLE_SCORECARD.md`](../../reviews/M66_VEHICLE_SCORECARD.md) · [`M66_CLOSURE_REPORT.md`](../../reviews/M66_CLOSURE_REPORT.md)).
 - **Plan:** [`PLAN.md`](PLAN.md)
 - **Prerequisites:**
   - `M21` / `M25` (`AssetKind::Prefab`, `SectionedBinaryWriter`/`Reader` `KTDC`, `PropertyReflection` / `TypeDescriptor`, `PluginServices` SoA batch C-ABI)

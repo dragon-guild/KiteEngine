@@ -1,0 +1,259 @@
+VehicleBlueprint {
+    name: "TrackedTank"
+    schemaVersion: 1
+    Part {
+        id: "hull"
+        prefab: ""
+        role: "Chassis"
+        position: [0, 1.05, 0]
+        rotation: [1, 0, 0, 0]
+        massKg: 26000
+        halfExtents: [1.35, 0.55, 3.10]
+        Socket {
+            name: "engine_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [0, 0.15, -1.65]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 120000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "crossdrive_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [0, -0.05, -2.25]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 120000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "track_l_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [1.45, -0.45, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 100000
+            maxShaftAngleDeg: 20
+        }
+        Socket {
+            name: "track_r_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [-1.45, -0.45, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 100000
+            maxShaftAngleDeg: 20
+        }
+        Socket {
+            name: "seat_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0, 0.65, 1.40]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 40000
+            maxShaftAngleDeg: 35
+        }
+        Socket {
+            name: "tank_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [0, 0.0, -0.55]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 80000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "engine_v12"
+        prefab: ""
+        role: "PowerSource"
+        position: [0, 1.20, -1.65]
+        rotation: [1, 0, 0, 0]
+        massKg: 1450
+        halfExtents: [0.65, 0.50, 0.72]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 120000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_out"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0, -0.1, -0.60]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 90000
+            maxShaftAngleDeg: 20
+        }
+    }
+    Part {
+        id: "crossdrive"
+        prefab: ""
+        role: "CrossDriveGearbox"
+        position: [0, 1.00, -2.25]
+        rotation: [1, 0, 0, 0]
+        massKg: 980
+        halfExtents: [0.85, 0.40, 0.45]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 120000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [0, 0, 0.45]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 90000
+            maxShaftAngleDeg: 20
+        }
+        Socket {
+            name: "out_l"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0.85, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 90000
+            maxShaftAngleDeg: 15
+        }
+        Socket {
+            name: "out_r"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [-0.85, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 90000
+            maxShaftAngleDeg: 15
+        }
+    }
+    Part {
+        id: "track_left"
+        prefab: ""
+        role: "TrackBeltModule"
+        position: [1.45, 0.60, 0]
+        rotation: [1, 0, 0, 0]
+        massKg: 2100
+        halfExtents: [0.34, 0.60, 3.05]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 100000
+            maxShaftAngleDeg: 20
+        }
+        Socket {
+            name: "sprocket_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [-0.34, 0.25, -2.25]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 90000
+            maxShaftAngleDeg: 15
+        }
+    }
+    Part {
+        id: "track_right"
+        prefab: ""
+        role: "TrackBeltModule"
+        position: [-1.45, 0.60, 0]
+        rotation: [1, 0, 0, 0]
+        massKg: 2100
+        halfExtents: [0.34, 0.60, 3.05]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 100000
+            maxShaftAngleDeg: 20
+        }
+        Socket {
+            name: "sprocket_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [0.34, 0.25, -2.25]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 90000
+            maxShaftAngleDeg: 15
+        }
+    }
+    Part {
+        id: "seat_driver"
+        prefab: ""
+        role: "ControlSeat"
+        position: [0, 1.70, 1.40]
+        rotation: [1, 0, 0, 0]
+        massKg: 35
+        halfExtents: [0.30, 0.45, 0.30]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 40000
+            maxShaftAngleDeg: 35
+        }
+    }
+    Part {
+        id: "fuel_tank"
+        prefab: ""
+        role: "ResourceTank"
+        position: [0, 1.05, -0.55]
+        rotation: [1, 0, 0, 0]
+        massKg: 650
+        halfExtents: [0.65, 0.35, 0.45]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0, 0, 0]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 80000
+            maxShaftAngleDeg: 25
+        }
+    }
+    SocketLink { parent: "hull" parentSocket: "engine_mount" child: "engine_v12" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "hull" parentSocket: "crossdrive_mount" child: "crossdrive" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "hull" parentSocket: "track_l_mount" child: "track_left" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "hull" parentSocket: "track_r_mount" child: "track_right" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "hull" parentSocket: "seat_mount" child: "seat_driver" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "hull" parentSocket: "tank_mount" child: "fuel_tank" childSocket: "mount" articulated: false jointKind: 0 }
+    ShaftLink { source: "engine_v12" sourceSocket: "shaft_out" target: "crossdrive" targetSocket: "shaft_in" maxTorqueNm: 9500 maxAngleDeg: 18 maxStretch: 0.25 }
+    ShaftLink { source: "crossdrive" sourceSocket: "out_l" target: "track_left" targetSocket: "sprocket_in" maxTorqueNm: 18000 maxAngleDeg: 15 maxStretch: 0.20 }
+    ShaftLink { source: "crossdrive" sourceSocket: "out_r" target: "track_right" targetSocket: "sprocket_in" maxTorqueNm: 18000 maxAngleDeg: 15 maxStretch: 0.20 }
+    WireLink { source: "seat_driver" target: "engine_v12" channelKind: 0 auxChannel: 0 }
+    WireLink { source: "seat_driver" target: "crossdrive" channelKind: 0 auxChannel: 1 }
+    PipeLink { tank: "fuel_tank" consumer: "engine_v12" resourceKind: 0 maxFlowRate: 18.0 }
+}
