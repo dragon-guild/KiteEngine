@@ -19,6 +19,7 @@
 #include <Kite/ScriptField.hpp>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <array>
 #include <memory>
 #include <string>
@@ -82,11 +83,15 @@ private:
     bool m_FootIKUserEnabled = true;
     bool m_MotionMatchConfigured = false;
     bool m_IsTraversing = false;
+    bool m_TraversalHasBackDrop = false;
     uint64_t m_TraversalMontageHandle = 0u;
     float m_TraversalElapsed = 0.0f;
     float m_TraversalDuration = 0.0f;
+    float m_TraversalPeakLift = 0.35f;
     glm::vec3 m_TraversalStartPos{ 0.0f };
     glm::vec3 m_TraversalEndPos{ 0.0f };
+    glm::quat m_TraversalStartRot{ 1.0f, 0.0f, 0.0f, 0.0f };
+    glm::quat m_TraversalEndRot{ 1.0f, 0.0f, 0.0f, 0.0f };
     std::unordered_map<std::string, std::shared_ptr<const Kite::CompiledMontage>> m_TraversalMontageCache;
     int32_t m_WeaponStance = 0; // 0=Unarmed, 1=Pistol, 2=Rifle
     Kite::Entity m_PistolEntity{};

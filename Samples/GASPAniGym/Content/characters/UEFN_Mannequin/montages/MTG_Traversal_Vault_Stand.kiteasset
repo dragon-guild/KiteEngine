@@ -8,7 +8,7 @@ AnimationMontage {
     clipRef: "characters/UEFN_Mannequin/clips/traversal/M_Neutral_Traversal_Vault_1_0_stand_F_Lfoot.kiteasset"
     slotName: "FullBodyTraversal"
     blendInSeconds: 0.08
-    blendOutSeconds: 0.18
+    blendOutSeconds: 0.14
     blendMode: "Inertialize"
     playRate: 1.0
     priority: 20
@@ -17,8 +17,8 @@ AnimationMontage {
     Section {
         id: "mtg-gasp-vault-stand-sec-0"
         name: "Default"
-        startTime: 0.0
-        endTime: 2.5666666
+        startTime: 0.20
+        endTime: 0.90
         loop: false
         blendMode: "Inertialize"
         blendInSeconds: 0.08

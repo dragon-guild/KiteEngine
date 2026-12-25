@@ -9,6 +9,15 @@ AnimationClip {
     duration: 2.23333335
     frameRate: 30
 
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationY: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+
     MotionWarpWindow {
         id: "mww-mantle-run-front"
         windowName: "TraversalFrontLedge"

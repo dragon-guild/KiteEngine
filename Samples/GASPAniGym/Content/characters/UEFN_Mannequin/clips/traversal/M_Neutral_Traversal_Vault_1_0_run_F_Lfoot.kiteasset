@@ -9,6 +9,15 @@ AnimationClip {
     duration: 3.0333333
     frameRate: 30
 
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationY: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+
     MotionWarpWindow {
         id: "mww-vault-run-front"
         windowName: "TraversalFrontLedge"

@@ -517,23 +517,39 @@ bool GASPControlScript::TryStartTraversal(const glm::vec3& curFaceDir, float hor
         return false;
     }
     m_IsTraversing = true;
+    m_TraversalHasBackDrop = hasBackDrop;
     m_IsCrouching = false;
     m_TraversalElapsed = 0.0f;
-    m_TraversalDuration = std::clamp(mtg->Clip ? mtg->Clip->GetDuration() * 0.55f : 0.9f, 0.55f, 1.6f);
+    float sectionDur = 0.85f;
+    if (!mtg->Sections.empty()) {
+        sectionDur = (mtg->Sections[0].EndTime - mtg->Sections[0].StartTime) / std::max(0.1f, mtg->PlayRate);
+    } else if (mtg->Clip) {
+        sectionDur = mtg->Clip->GetDuration() / std::max(0.1f, mtg->PlayRate);
+    }
+    m_TraversalDuration = std::clamp(sectionDur, 0.55f, 1.85f);
+    m_TraversalPeakLift = hasBackDrop ? std::clamp(obstacleHeight + 0.14f, 0.55f, 1.45f) : 0.06f;
     m_TraversalStartPos = tc.Translation;
     m_TraversalEndPos = hasBackDrop ? landingPos : glm::vec3(topHit.Position.x + wallInDir.x * 0.55f,
                                                              topHit.Position.y + 0.02f,
                                                              topHit.Position.z + wallInDir.z * 0.55f);
+    m_TraversalStartRot = tc.Rotation;
+    m_TraversalEndRot = glm::angleAxis(
+        std::atan2(wallInDir.x, wallInDir.z) + glm::radians(MeshForwardYawOffsetDeg),
+        glm::vec3(0.0f, 1.0f, 0.0f));
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
+        ccc.ConsumeRootMotion = false;
+        ccc.EnableRootMotionSteering = false;
+        ccc.PurgePendingRootMotion();
         if (ccc.RuntimeController) {
             ccc.RuntimeController->SetEnabledInSimulation(false);
             ccc.RuntimeController->SetLinearVelocity(glm::vec3(0.0f));
         }
         ccc.Velocity = glm::vec3(0.0f);
     }
-    KITE_INFO("GASP Traversal START: {} (h={:.2f}m depth={:.2f}m backdrop={} speed={:.2f})",
-              resolvedMontage, obstacleHeight, obstacleDepth, hasBackDrop, horizSpeed);
+    GetComponent<Kite::AnimatorComponent>().ApplyRootMotion = false;
+    KITE_INFO("GASP Traversal START: {} (h={:.2f}m depth={:.2f}m backdrop={} speed={:.2f} dur={:.2f}s peak={:.2f}m)",
+              resolvedMontage, obstacleHeight, obstacleDepth, hasBackDrop, horizSpeed, m_TraversalDuration, m_TraversalPeakLift);
     return true;
 }
 
@@ -541,28 +557,52 @@ void GASPControlScript::UpdateActiveTraversal(float dt) {
     if (!m_IsTraversing) return;
     m_TraversalElapsed += dt;
     const float u = std::clamp(m_TraversalElapsed / std::max(0.1f, m_TraversalDuration), 0.0f, 1.0f);
-    const float smoothU = u * u * (3.0f - 2.0f * u);
-    glm::vec3 nextPos = glm::mix(m_TraversalStartPos, m_TraversalEndPos, smoothU);
-    if (u < 1.0f) {
-        nextPos.y += std::sin(u * 3.14159265f) * 0.35f;
+    auto smoothStep01 = [](float e0, float e1, float x) {
+        const float t = std::clamp((x - e0) / std::max(1e-5f, e1 - e0), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    };
+    glm::vec3 nextPos(0.0f);
+    if (m_TraversalHasBackDrop) {
+        const float smoothU = smoothStep01(0.0f, 1.0f, u);
+        nextPos = glm::mix(m_TraversalStartPos, m_TraversalEndPos, smoothU);
+        if (u < 1.0f) {
+            nextPos.y += std::sin(u * 3.14159265f) * m_TraversalPeakLift;
+        }
+    } else {
+        const float uXZ = smoothStep01(0.22f, 1.0f, u);
+        const float uY = smoothStep01(0.0f, 0.72f, u);
+        nextPos.x = glm::mix(m_TraversalStartPos.x, m_TraversalEndPos.x, uXZ);
+        nextPos.z = glm::mix(m_TraversalStartPos.z, m_TraversalEndPos.z, uXZ);
+        nextPos.y = glm::mix(m_TraversalStartPos.y, m_TraversalEndPos.y, uY);
+        if (u < 1.0f) {
+            nextPos.y += std::sin(u * 3.14159265f) * m_TraversalPeakLift;
+        }
     }
+    const glm::quat nextRot = glm::slerp(m_TraversalStartRot, m_TraversalEndRot, smoothStep01(0.0f, 0.35f, u));
     auto& tc = GetComponent<Kite::TransformComponent>();
     tc.Translation = nextPos;
+    tc.Rotation = nextRot;
     if (HasComponent<Kite::CharacterControllerComponent>()) {
         auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
         ccc.Velocity = glm::vec3(0.0f);
         if (ccc.RuntimeController) {
             ccc.RuntimeController->SetPosition(nextPos);
+            ccc.RuntimeController->SetRotation(nextRot);
             ccc.RuntimeController->SetLinearVelocity(glm::vec3(0.0f));
         }
     }
     if (u >= 1.0f || !IsMontageActive(m_TraversalMontageHandle)) {
+        if (m_TraversalMontageHandle != 0u && IsMontageActive(m_TraversalMontageHandle)) {
+            MontageStop(m_TraversalMontageHandle, 0.12f);
+        }
         tc.Translation = m_TraversalEndPos;
+        tc.Rotation = m_TraversalEndRot;
         if (HasComponent<Kite::CharacterControllerComponent>()) {
             auto& ccc = GetComponent<Kite::CharacterControllerComponent>();
             if (ccc.RuntimeController) {
                 ccc.RuntimeController->SetEnabledInSimulation(true);
                 ccc.RuntimeController->SetPosition(m_TraversalEndPos);
+                ccc.RuntimeController->SetRotation(m_TraversalEndRot);
                 ccc.RuntimeController->SetLinearVelocity(glm::vec3(0.0f));
             }
             ccc.Velocity = glm::vec3(0.0f);
@@ -884,10 +924,17 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     if (m_IsTraversing) {
         ccc.ConsumeRootMotion = false;
         ccc.EnableRootMotionSteering = false;
+        ccc.PurgePendingRootMotion();
+        if (HasComponent<Kite::AnimatorComponent>()) {
+            GetComponent<Kite::AnimatorComponent>().ApplyRootMotion = false;
+        }
         UpdateActiveTraversal(dt);
         if (!m_IsTraversing) {
             ccc.ConsumeRootMotion = EnableRootMotionSteering;
             ccc.EnableRootMotionSteering = EnableRootMotionSteering;
+            if (HasComponent<Kite::AnimatorComponent>()) {
+                GetComponent<Kite::AnimatorComponent>().ApplyRootMotion = EnableRootMotionSteering;
+            }
             SyncWeaponVisuals();
         }
         if (HasComponent<Kite::AnimatorComponent>()) {

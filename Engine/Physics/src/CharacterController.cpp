@@ -110,6 +110,14 @@ namespace Kite {
         m_Scene.GetContactCollector().NotifyCharacterRemoved(
             ResolveCharacterOwnerKey(this, m_Settings.UserData),
             innerID);
+        if (m_Character && !innerID.IsInvalid()) {
+            auto& bi = m_Scene.GetBodyInterface();
+            if (!bi.IsAdded(innerID)) {
+                // JPH::CharacterVirtual::~CharacterVirtual unconditionally calls RemoveBody(mInnerBodyID).
+                // Re-add if disabled via SetEnabledInSimulation(false) so destruction never removes twice.
+                bi.AddBody(innerID, JPH::EActivation::DontActivate);
+            }
+        }
         m_Character = nullptr;
         m_ContactListener = nullptr;
     }

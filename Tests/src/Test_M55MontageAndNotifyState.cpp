@@ -313,6 +313,30 @@ namespace {
         ok &= Check(std::abs(addHand.x - (baseHandBind.x + 0.2f)) < 1e-3f &&
                     std::abs(addHand.y - (baseHandBind.y + 0.4f)) < 1e-3f,
                     "EvaluateSlotAdditive layers delta cleanly atop base PoseVM stream");
+
+        // 3. Montage pose sampling strips extracted root motion from the locomotion bone
+        const int rootIdx = rig->FindBoneIndex("Root");
+        const glm::vec3 bindRootPos = rig->GetBone(rootIdx)->BindTranslation;
+        auto rmClip = BuildMontageClip(*rig, "RootMotionSlash", 0.5f, glm::vec3(0.0f, 0.3f, 0.0f), 1.0f);
+        Kite::AnimationMontageDefinition rmDef;
+        rmDef.Id = "m_rm_strip"; rmDef.Name = "RMStrip"; rmDef.SlotName = "UpperBody";
+        rmDef.BlendInSeconds = 0.0f; rmDef.BlendOutSeconds = 0.0f;
+        std::shared_ptr<Kite::CompiledMontage> rmMontage;
+        Kite::CompiledMontage::BuildFromDefinition(rmDef, *rig, rmClip, rmMontage);
+
+        auto fullProg = CompileSlotController(rig, idleClip, "UpperBody", false);
+        Kite::AnimatorInstanceState rmInst;
+        rmInst.Initialize(fullProg);
+        rmInst.MontagePlay(rmMontage, "", 1.0f, 0.0f);
+        for (int step = 0; step < 5; ++step) {
+            rmInst.UpdateAndPrune(0.05f, scratch, 0);
+            rmInst.ExecuteActiveOps(scratch, 0);
+        }
+        const glm::vec3 sampledRootPos = rmInst.GetCurrentPose().Transforms[static_cast<size_t>(rootIdx)].Translation;
+        ok &= Check(glm::length(sampledRootPos - bindRootPos) < 1e-4f,
+                    "Montage pose sampling strips extracted Root translation back to bind pose");
+        ok &= Check(rmInst.ConsumeRootMotionDelta().LocalTranslation.z > 0.05f,
+                    "Montage still accumulates root motion delta while pose root is stripped");
         return ok;
     }
 

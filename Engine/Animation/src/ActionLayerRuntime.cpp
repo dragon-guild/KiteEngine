@@ -1451,6 +1451,25 @@ namespace Kite {
                 m.Clip->SamplePosePrebound(timeSeconds, rig, m.BoneToChannel, m_Program->BindPoseTransforms,
                                            *outPose, false, nullptr);
             }
+            const auto& rm = m.Clip->GetRootMotion();
+            if (rm.Mode != RootMotionMode::None && m.LocomotionBoneIndex >= 0 &&
+                static_cast<size_t>(m.LocomotionBoneIndex) < rig.GetBoneCount() &&
+                static_cast<size_t>(m.LocomotionBoneIndex) < outPose->Transforms.size()) {
+                auto& xf = outPose->Transforms[static_cast<size_t>(m.LocomotionBoneIndex)];
+                if (rm.ExtractTranslationX || rm.ExtractTranslationY || rm.ExtractTranslationZ) {
+                    glm::vec3 charPos = glm::vec3(m.LocomotionParentBindGlobal * glm::vec4(xf.Translation, 1.0f));
+                    const glm::vec3 bindCharPos = glm::vec3(m.LocomotionParentBindGlobal * glm::vec4(m.LocomotionBindTransform.Translation, 1.0f));
+                    if (rm.ExtractTranslationX) charPos.x = bindCharPos.x;
+                    if (rm.ExtractTranslationY) charPos.y = bindCharPos.y;
+                    if (rm.ExtractTranslationZ) charPos.z = bindCharPos.z;
+                    xf.Translation = glm::vec3(m.LocomotionParentBindGlobalInv * glm::vec4(charPos, 1.0f));
+                }
+                if (rm.ExtractYaw) {
+                    const glm::quat charRot = m.LocomotionParentBindRot * xf.Rotation;
+                    const glm::quat bindCharRot = m.LocomotionParentBindRot * m.LocomotionBindTransform.Rotation;
+                    xf.Rotation = glm::normalize(glm::conjugate(m.LocomotionParentBindRot) * RemoveYawFromQuat(charRot, bindCharRot));
+                }
+            }
         }
         if (outCurves && !m_Program->CurveNames.empty()) {
             const size_t curveCount = m_Program->CurveNames.size();

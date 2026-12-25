@@ -9,6 +9,15 @@ AnimationClip {
     duration: 3.33333325
     frameRate: 30
 
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationY: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+
     MotionWarpWindow {
         id: "mww-climb-stand-front"
         windowName: "TraversalFrontLedge"
