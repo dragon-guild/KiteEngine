@@ -6628,3 +6628,96 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM66PowertrainGraphTests PROPERTIES LABELS "m66;plugins;vehicle;cpu" TIMEOUT 120)
+
+add_executable(KiteM66SuspensionTireAndBusTests
+    src/Test_M66SuspensionTireAndBus.cpp
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleAssemblySolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleModularRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehiclePowertrainSolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehiclePowertrainRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleWheelSolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleWheelRuntime.cpp"
+)
+add_dependencies(KiteM66SuspensionTireAndBusTests KiteRuntimeHost)
+target_include_directories(KiteM66SuspensionTireAndBusTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/include"
+)
+target_link_libraries(KiteM66SuspensionTireAndBusTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM66SuspensionTireAndBusTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM66SuspensionTireAndBusTests)
+endif()
+add_custom_command(TARGET KiteM66SuspensionTireAndBusTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM66SuspensionTireAndBusTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM66SuspensionTireAndBusTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM66SuspensionTireAndBusTests
+    COMMAND KiteM66SuspensionTireAndBusTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM66SuspensionTireAndBusTests PROPERTIES LABELS "m66;plugins;vehicle;cpu" TIMEOUT 120)
+
+add_executable(KiteM66TrackedVehicleTests
+    src/Test_M66TrackedVehicle.cpp
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleAssemblySolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleModularRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehiclePowertrainSolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehiclePowertrainRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleWheelSolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleWheelRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleTrackSolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleTrackVisuals.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleTrackRuntime.cpp"
+)
+add_dependencies(KiteM66TrackedVehicleTests KiteRuntimeHost)
+target_include_directories(KiteM66TrackedVehicleTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/include"
+)
+target_link_libraries(KiteM66TrackedVehicleTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM66TrackedVehicleTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM66TrackedVehicleTests)
+endif()
+add_custom_command(TARGET KiteM66TrackedVehicleTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM66TrackedVehicleTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM66TrackedVehicleTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM66TrackedVehicleTests
+    COMMAND KiteM66TrackedVehicleTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM66TrackedVehicleTests PROPERTIES LABELS "m66;plugins;vehicle;cpu" TIMEOUT 120)
