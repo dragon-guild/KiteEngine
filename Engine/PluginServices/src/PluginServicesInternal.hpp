@@ -83,7 +83,9 @@ struct NativeType {
     SDK::ComponentType Hooks{};
     std::string Id;
     std::string PluginId;
+    std::uint64_t PluginGroupId = 0;
     std::uint64_t Owner = 0;
+    SDK::ComponentTypeHandle Handle = SDK::kInvalidComponentTypeHandle;
     std::int32_t ExecutionOrder = 0;
     bool Active = true;
     bool OwnsUser = false;
@@ -375,6 +377,8 @@ struct NativeComponents { std::vector<TypeBucket*> Buckets; };
 struct OwnerContext {
     std::shared_ptr<void> Code;
     OperationOwner Completions;
+    std::string PluginId;
+    std::uint64_t PluginGroupId = 0;
     std::atomic<bool> Active{true};
     bool Initialized = false;
 };
@@ -533,8 +537,23 @@ struct PluginServiceSession::State : std::enable_shared_from_this<State> {
     bool AcceptJobs = true;
     int CallbackDepth = 0;
     std::map<std::string, std::shared_ptr<PluginServicesDetail::NativeType>> Types;
+    std::vector<std::shared_ptr<PluginServicesDetail::NativeType>> TypesByHandle{nullptr};
+    std::unordered_map<std::string, std::uint64_t> PluginGroupIds;
+    std::uint64_t NextPluginGroupId = 1;
     mutable std::shared_mutex OwnersMutex;
     std::map<std::uint64_t, std::shared_ptr<PluginServicesDetail::OwnerContext>> Owners;
+    std::uint64_t InternPluginGroupId(const std::string& pluginId) {
+        if (pluginId.empty()) return 0ull;
+        auto [it, inserted] = PluginGroupIds.emplace(pluginId, NextPluginGroupId);
+        if (inserted) ++NextPluginGroupId;
+        return it->second;
+    }
+    std::uint64_t GroupIdForOwner(std::uint64_t owner) const {
+        if (const auto it = Owners.find(owner); it != Owners.end() && it->second && it->second->PluginGroupId != 0ull) {
+            return it->second->PluginGroupId;
+        }
+        return 0ull;
+    }
     std::map<std::uint64_t, std::unique_ptr<PluginServicesDetail::PluginJob>> Jobs;
     std::uint64_t NextJob = 1;
     const SDK::EditorServices* EditorServices = nullptr;
@@ -621,6 +640,8 @@ struct PluginServiceSession::State : std::enable_shared_from_this<State> {
         auto context = std::make_shared<PluginServicesDetail::OwnerContext>();
         context->Code = PluginServicesDetail::Registry::LeaseFor(Registrations, owner);
         if (!context->Code) return {};
+        context->PluginId = PluginServicesDetail::Registry::PluginIdFor(Registrations, owner);
+        context->PluginGroupId = InternPluginGroupId(context->PluginId);
         struct Token { std::weak_ptr<State> Session; std::uint64_t Owner; };
         auto token = std::make_unique<Token>(Token{weak_from_this(), owner});
         const auto id = "kite.native.owner/" + std::to_string(owner);
@@ -685,6 +706,7 @@ public:
     std::shared_ptr<PluginServiceSession::State> State;
     std::map<std::string, std::shared_ptr<NativeType>> TypePins;
     std::unordered_map<std::string, std::unique_ptr<TypeBucket>> Buckets;
+    std::vector<TypeBucket*> BucketsByHandle;
     mutable std::vector<TypeBucket*> OrderedBuckets;
     mutable bool OrderDirty = true;
     std::unordered_map<std::uint64_t, OwnerDebugBucket> DebugBuckets;
@@ -705,6 +727,10 @@ public:
     void StartSlot(TypeBucket& bucket, std::uint32_t slot);
     bool RemoveSlot(TypeBucket& bucket, entt::entity handle, bool invokeStopAndDestroy);
     std::pair<TypeBucket*, std::uint32_t> FindData(Entity entity, const std::string& id) const;
+    std::pair<TypeBucket*, std::uint32_t> FindDataByHandle(Entity entity, SDK::ComponentTypeHandle handle) const;
+    TypeBucket* GetBucketByHandle(SDK::ComponentTypeHandle handle) const noexcept;
+    void IndexBucketHandle(TypeBucket& bucket);
+    void UnindexBucketHandle(SDK::ComponentTypeHandle handle) noexcept;
     bool Set(std::uint64_t owner, Entity entity, const std::string& id, const std::string& text);
     bool Remove(std::uint64_t owner, Entity entity, const std::string& id);
     void Destroy(Entity entity) override;

@@ -37,6 +37,14 @@ Kite::SDK::RuntimeServices RevokedServices() {
     api.BatchSetTransforms = [](void*, std::uint64_t, const Kite::SDK::EntityRef*, const Kite::SDK::Transform*, std::uint32_t) -> std::uint32_t { return 0u; };
     api.BatchGetLinearVelocities = [](void*, std::uint64_t, const Kite::SDK::EntityRef*, float*, std::uint32_t) -> std::uint32_t { return 0u; };
     api.SubmitDebugLines = [](void*, std::uint64_t, std::uint64_t, const char*, const Kite::SDK::DebugLineDesc*, std::uint32_t) -> bool { return false; };
+    api.SubmitParallelFor = [](void*, std::uint64_t, std::uint64_t, std::uint32_t, std::uint32_t,
+                               void(*)(std::uint32_t, std::uint32_t, std::uint32_t, void*), void*) -> bool { return false; };
+    api.RegisterComponentEx = [](void*, std::uint64_t, const Kite::SDK::ComponentType*, Kite::SDK::ComponentTypeHandle*) -> bool { return false; };
+    api.ResolveComponentType = [](void*, std::uint64_t, const char*, Kite::SDK::ComponentTypeHandle*) -> bool { return false; };
+    api.GetComponentByHandle = [](void*, std::uint64_t, Kite::SDK::EntityRef, Kite::SDK::ComponentTypeHandle) -> void* { return nullptr; };
+    api.HasComponentByHandle = [](void*, std::uint64_t, Kite::SDK::EntityRef, Kite::SDK::ComponentTypeHandle) -> bool { return false; };
+    api.RemoveComponentByHandle = [](void*, std::uint64_t, Kite::SDK::EntityRef, Kite::SDK::ComponentTypeHandle) -> bool { return false; };
+    api.GetComponentBucketView = [](void*, std::uint64_t, std::uint64_t, Kite::SDK::ComponentTypeHandle, Kite::SDK::ComponentBucketViewPOD*) -> bool { return false; };
     return api;
 }
 Kite::SDK::RuntimeServices services = RevokedServices();
@@ -54,6 +62,8 @@ extern "C" bool KiteRuntimeHost_BindV1(const Kite::SDK::RuntimeServices* candida
         !candidate->RegisterComponent || !candidate->GetTransform || !candidate->SetTransform || !candidate->GetLinearVelocity || !candidate->SetLinearVelocity || !candidate->SetComponent ||
         !candidate->GetComponent || !candidate->RemoveComponent || !candidate->SubmitJob || !candidate->DebugLine || !candidate->Log ||
         !candidate->BatchGetTransforms || !candidate->BatchSetTransforms || !candidate->BatchGetLinearVelocities || !candidate->SubmitDebugLines ||
+        !candidate->SubmitParallelFor || !candidate->RegisterComponentEx || !candidate->ResolveComponentType ||
+        !candidate->GetComponentByHandle || !candidate->HasComponentByHandle || !candidate->RemoveComponentByHandle || !candidate->GetComponentBucketView ||
         services.User) return false;
     try {
         sdk = candidate->SdkFingerprint;

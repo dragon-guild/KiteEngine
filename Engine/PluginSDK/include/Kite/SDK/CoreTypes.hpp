@@ -80,6 +80,16 @@ struct ComponentType {
 };
 inline constexpr std::uint32_t kComponentTypeV1Size = static_cast<std::uint32_t>(offsetof(ComponentType, UpdateBatch));
 static_assert(std::is_standard_layout_v<ComponentType> && std::is_trivially_copyable_v<ComponentType>);
+using ComponentTypeHandle = std::uint32_t;
+inline constexpr ComponentTypeHandle kInvalidComponentTypeHandle = 0u;
+struct ComponentBucketViewPOD {
+    void* const* Instances;
+    const EntityRef* Entities;
+    std::uint32_t ActiveCount;
+    std::uint32_t TotalCount;
+};
+static_assert(std::is_standard_layout_v<ComponentBucketViewPOD> && std::is_trivially_copyable_v<ComponentBucketViewPOD>);
+
 struct RuntimeServices {
     std::uint32_t StructSize;
     std::uint32_t Version;
@@ -106,9 +116,16 @@ struct RuntimeServices {
                               std::uint32_t itemCount, std::uint32_t minRange,
                               void (*rangeWork)(std::uint32_t start, std::uint32_t end, std::uint32_t threadIndex, void* userData),
                               void* userData);
+    bool (*RegisterComponentEx)(void* user, std::uint64_t owner, const ComponentType* type, ComponentTypeHandle* outHandle);
+    bool (*ResolveComponentType)(void* user, std::uint64_t owner, const char* typeId, ComponentTypeHandle* outHandle);
+    void* (*GetComponentByHandle)(void* user, std::uint64_t owner, EntityRef entity, ComponentTypeHandle handle);
+    bool (*HasComponentByHandle)(void* user, std::uint64_t owner, EntityRef entity, ComponentTypeHandle handle);
+    bool (*RemoveComponentByHandle)(void* user, std::uint64_t owner, EntityRef entity, ComponentTypeHandle handle);
+    bool (*GetComponentBucketView)(void* user, std::uint64_t owner, std::uint64_t sceneId, ComponentTypeHandle handle, ComponentBucketViewPOD* outView);
 };
 inline constexpr std::uint32_t kRuntimeServicesV1Size = static_cast<std::uint32_t>(offsetof(RuntimeServices, BatchGetTransforms));
 inline constexpr std::uint32_t kRuntimeServicesV2Size = static_cast<std::uint32_t>(offsetof(RuntimeServices, SubmitParallelFor));
+inline constexpr std::uint32_t kRuntimeServicesV3Size = static_cast<std::uint32_t>(sizeof(RuntimeServices));
 static_assert(std::is_standard_layout_v<RuntimeServices> && std::is_trivially_copyable_v<RuntimeServices>);
 using InspectorDraw = void (*)(void* user, EntityRef entity, void* component);
 struct EditorServices {

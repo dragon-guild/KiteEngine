@@ -40,7 +40,14 @@ void PluginServiceSession::State::StopOwner(std::uint64_t owner) {
     const auto found = Owners.find(owner);
     const bool initialized = found != Owners.end() && found->second->Initialized;
     if (found != Owners.end()) { found->second->Active = false; found->second->Completions.Invalidate(); }
-    for (auto& [id, type] : Types) if (type->Owner == owner) type->Active = false;
+    for (auto& [id, type] : Types) {
+        if (type && type->Owner == owner) {
+            type->Active = false;
+            if (type->Handle != SDK::kInvalidComponentTypeHandle && type->Handle < TypesByHandle.size()) {
+                TypesByHandle[type->Handle].reset();
+            }
+        }
+    }
     for (;;) {
         const auto it = std::find_if(Jobs.begin(), Jobs.end(), [&](const auto& entry) { return entry.second->Owner == owner; });
         if (it == Jobs.end()) break;
@@ -82,8 +89,25 @@ void ClearOwnerMemoryGauges(PluginServiceSession::State& state, std::uint64_t ow
     }
 }
 bool OwnsType(PluginServiceSession::State& state, std::uint64_t caller, std::uint64_t typeOwner) {
+    if (caller == typeOwner) return true;
+    const std::uint64_t callerGroup = state.GroupIdForOwner(caller);
+    const std::uint64_t ownerGroup = state.GroupIdForOwner(typeOwner);
+    if (callerGroup != 0ull && ownerGroup != 0ull) return callerGroup == ownerGroup;
     const auto callerId = Registry::PluginIdFor(state.Registrations, caller);
     return !callerId.empty() && callerId == Registry::PluginIdFor(state.Registrations, typeOwner);
+}
+bool OwnsTypeFast(const PluginServiceSession::State& state, std::uint64_t caller, const NativeType& type) noexcept {
+    if (caller == type.Owner) return true;
+    const std::uint64_t callerGroup = state.GroupIdForOwner(caller);
+    return callerGroup != 0ull && callerGroup == type.PluginGroupId;
+}
+NativeType* ResolveLiveTypeByHandle(const PluginServiceSession::State& state,
+                                    std::uint64_t owner,
+                                    SDK::ComponentTypeHandle handle) noexcept {
+    if (handle == SDK::kInvalidComponentTypeHandle || handle >= state.TypesByHandle.size()) return nullptr;
+    NativeType* type = state.TypesByHandle[handle].get();
+    if (!type || !type->Active || !OwnsTypeFast(state, owner, *type)) return nullptr;
+    return type;
 }
 bool HasDependencyCycleWith(const PluginServiceSession::State& state,
                             const std::string& newPlugin,
@@ -115,7 +139,9 @@ bool HasDependencyCycleWith(const PluginServiceSession::State& state,
     }
     return false;
 }
-bool RegisterType(PluginServiceSession::State& state, std::uint64_t owner, const SDK::ComponentType* hooks) {
+bool RegisterType(PluginServiceSession::State& state, std::uint64_t owner, const SDK::ComponentType* hooks,
+                  SDK::ComponentTypeHandle* outHandle = nullptr) {
+    if (outHandle) *outHandle = SDK::kInvalidComponentTypeHandle;
     if (!hooks ||
         (hooks->StructSize != SDK::kComponentTypeV1Size && hooks->StructSize != sizeof(*hooks)) ||
         !hooks->TypeId || !hooks->Schema || (hooks->User && !hooks->DestroyUser) || !hooks->Create || !hooks->Destroy || !hooks->Serialize || !hooks->Clone || state.CallbackDepth) return false;
@@ -129,19 +155,33 @@ bool RegisterType(PluginServiceSession::State& state, std::uint64_t owner, const
     }
     const auto context = state.EnsureOwner(owner); if (!context) return false;
     auto type = std::make_shared<NativeType>(); type->Code = context->Code; type->Id = id; type->PluginId = plugin;
+    type->PluginGroupId = context->PluginGroupId;
     type->Hooks = {};
     std::memcpy(&type->Hooks, hooks, hooks->StructSize);
     type->Hooks.TypeId = type->Id.c_str(); type->Owner = owner;
+    const SDK::ComponentTypeHandle handle = static_cast<SDK::ComponentTypeHandle>(state.TypesByHandle.size());
+    type->Handle = handle;
     struct Token { std::weak_ptr<PluginServiceSession::State> State; std::shared_ptr<NativeType> Type; };
     auto token = std::make_unique<Token>(Token{state.weak_from_this(), type});
     state.Types.emplace(id, type);
+    state.TypesByHandle.push_back(type);
     bool registered = false;
     try { registered = Registry::RegisterFor(state.Registrations, owner, ("kite.native.type/" + id).c_str(), token.get(), [](void* value) {
         std::unique_ptr<Token> token(static_cast<Token*>(value)); token->Type->Active = false;
-        if (auto state = token->State.lock()) { const auto found = state->Types.find(token->Type->Id); if (found != state->Types.end() && found->second == token->Type) state->Types.erase(found); }
-    }); } catch (...) { state.Types.erase(id); throw; }
-    if (!registered) { state.Types.erase(id); return false; }
-    type->OwnsUser = true; token.release(); return true;
+        if (auto state = token->State.lock()) {
+            const auto found = state->Types.find(token->Type->Id);
+            if (found != state->Types.end() && found->second == token->Type) state->Types.erase(found);
+            const auto h = token->Type->Handle;
+            if (h != SDK::kInvalidComponentTypeHandle && h < state->TypesByHandle.size() &&
+                state->TypesByHandle[h] == token->Type) {
+                state->TypesByHandle[h].reset();
+            }
+        }
+    }); } catch (...) { state.Types.erase(id); state.TypesByHandle.pop_back(); throw; }
+    if (!registered) { state.Types.erase(id); state.TypesByHandle.pop_back(); return false; }
+    type->OwnsUser = true; token.release();
+    if (outHandle) *outHandle = handle;
+    return true;
 }
 
 bool SubmitDebugLinesImpl(void* user,
@@ -493,6 +533,90 @@ bool PluginServiceSession::Bind(std::string& error) {
                 &thunk);
             return true;
         });
+    };
+    api.RegisterComponentEx = [](void* user, std::uint64_t owner, const SDK::ComponentType* type,
+                                 SDK::ComponentTypeHandle* outHandle) -> bool {
+        return Checked([&] {
+            auto* state = Access(user, owner);
+            return state && RegisterType(*state, owner, type, outHandle);
+        });
+    };
+    api.ResolveComponentType = [](void* user, std::uint64_t owner, const char* typeId,
+                                  SDK::ComponentTypeHandle* outHandle) -> bool {
+        if (outHandle) *outHandle = SDK::kInvalidComponentTypeHandle;
+        return Checked([&] {
+            auto* state = Access(user, owner);
+            if (!state || !typeId || typeId[0] == '\0' || !outHandle) return false;
+            const auto it = state->Types.find(typeId);
+            if (it == state->Types.end() || !it->second || !it->second->Active) return false;
+            if (!OwnsType(*state, owner, it->second->Owner)) return false;
+            *outHandle = it->second->Handle;
+            return *outHandle != SDK::kInvalidComponentTypeHandle;
+        });
+    };
+    api.GetComponentByHandle = [](void* user, std::uint64_t owner, SDK::EntityRef ref,
+                                  SDK::ComponentTypeHandle handle) -> void* {
+        auto* state = Access(user, owner);
+        if (!state) return nullptr;
+        NativeType* type = ResolveLiveTypeByHandle(*state, owner, handle);
+        if (!type) return nullptr;
+        PluginScene* pool = (state->ActiveBatch.Scene && state->ActiveBatch.Scene->Scene.GetInstanceId() == ref.Scene)
+            ? state->ActiveBatch.Scene
+            : FindPluginScene(*state, ref.Scene);
+        if (!pool) return nullptr;
+        TypeBucket* bucket = pool->GetBucketByHandle(handle);
+        if (!bucket) return nullptr;
+        const entt::entity entHandle = pool->Scene.FindEntityHandleByUUID(UUID(ref.Entity));
+        if (entHandle == entt::null) return nullptr;
+        const auto sIt = bucket->EntityToSlot.find(entHandle);
+        return sIt == bucket->EntityToSlot.end() ? nullptr : bucket->Instances[sIt->second];
+    };
+    api.HasComponentByHandle = [](void* user, std::uint64_t owner, SDK::EntityRef ref,
+                                  SDK::ComponentTypeHandle handle) -> bool {
+        auto* state = Access(user, owner);
+        if (!state) return false;
+        if (!ResolveLiveTypeByHandle(*state, owner, handle)) return false;
+        PluginScene* pool = (state->ActiveBatch.Scene && state->ActiveBatch.Scene->Scene.GetInstanceId() == ref.Scene)
+            ? state->ActiveBatch.Scene
+            : FindPluginScene(*state, ref.Scene);
+        if (!pool) return false;
+        TypeBucket* bucket = pool->GetBucketByHandle(handle);
+        if (!bucket) return false;
+        const entt::entity entHandle = pool->Scene.FindEntityHandleByUUID(UUID(ref.Entity));
+        return entHandle != entt::null && bucket->EntityToSlot.contains(entHandle);
+    };
+    api.RemoveComponentByHandle = [](void* user, std::uint64_t owner, SDK::EntityRef ref,
+                                     SDK::ComponentTypeHandle handle) -> bool {
+        return Checked([&] {
+            auto* state = Access(user, owner);
+            if (!state) return false;
+            NativeType* type = ResolveLiveTypeByHandle(*state, owner, handle);
+            if (!type) return false;
+            PluginScene* pool = FindPluginScene(*state, ref.Scene);
+            if (!pool) return false;
+            Entity entity = pool->Scene.GetEntityByUUID(UUID(ref.Entity));
+            return entity && pool->Remove(type->Owner, entity, type->Id);
+        });
+    };
+    api.GetComponentBucketView = [](void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                    SDK::ComponentTypeHandle handle, SDK::ComponentBucketViewPOD* outView) -> bool {
+        if (!outView) return false;
+        *outView = {};
+        auto* state = Access(user, owner);
+        if (!state) return false;
+        NativeType* type = ResolveLiveTypeByHandle(*state, owner, handle);
+        if (!type || !type->Code) return false;
+        PluginScene* pool = (state->ActiveBatch.Scene && state->ActiveBatch.Scene->Scene.GetInstanceId() == sceneId)
+            ? state->ActiveBatch.Scene
+            : FindPluginScene(*state, sceneId);
+        if (!pool) return false;
+        TypeBucket* bucket = pool->GetBucketByHandle(handle);
+        if (!bucket) return true;
+        outView->Instances = bucket->Instances.data();
+        outView->Entities = bucket->Entities.data();
+        outView->ActiveCount = static_cast<std::uint32_t>(bucket->ActiveCount);
+        outView->TotalCount = static_cast<std::uint32_t>(bucket->Instances.size());
+        return true;
     };
     m_State->SimScaleService = {};
     m_State->SimScaleService.StructSize = sizeof(SDK::SimulationScaleService);

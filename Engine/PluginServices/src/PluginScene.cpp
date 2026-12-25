@@ -23,6 +23,7 @@ PluginScene::PluginScene(SceneData& scene, std::shared_ptr<PluginServiceSession:
 PluginScene::~PluginScene() {
     CallbackScope callback(State->CallbackDepth);
     Buckets.clear();
+    BucketsByHandle.clear();
     OrderedBuckets.clear();
     DebugBuckets.clear();
     ProceduralBuckets.clear();
@@ -178,6 +179,33 @@ bool PluginScene::RemoveSlot(TypeBucket& bucket, entt::entity handle, bool invok
     return true;
 }
 
+void PluginScene::IndexBucketHandle(TypeBucket& bucket) {
+    if (!bucket.Type || bucket.Type->Handle == SDK::kInvalidComponentTypeHandle) return;
+    const std::size_t h = bucket.Type->Handle;
+    if (h >= BucketsByHandle.size()) BucketsByHandle.resize(h + 1u, nullptr);
+    BucketsByHandle[h] = &bucket;
+}
+
+void PluginScene::UnindexBucketHandle(SDK::ComponentTypeHandle handle) noexcept {
+    if (handle != SDK::kInvalidComponentTypeHandle && handle < BucketsByHandle.size()) {
+        BucketsByHandle[handle] = nullptr;
+    }
+}
+
+TypeBucket* PluginScene::GetBucketByHandle(SDK::ComponentTypeHandle handle) const noexcept {
+    if (handle == SDK::kInvalidComponentTypeHandle || handle >= BucketsByHandle.size()) return nullptr;
+    return BucketsByHandle[handle];
+}
+
+std::pair<TypeBucket*, std::uint32_t> PluginScene::FindDataByHandle(Entity entity, SDK::ComponentTypeHandle handle) const {
+    if (!entity || !entity.HasComponent<NativeComponents>()) return {nullptr, 0u};
+    TypeBucket* bucket = GetBucketByHandle(handle);
+    if (!bucket) return {nullptr, 0u};
+    const auto sIt = bucket->EntityToSlot.find(static_cast<entt::entity>(entity));
+    if (sIt == bucket->EntityToSlot.end()) return {nullptr, 0u};
+    return {bucket, sIt->second};
+}
+
 std::pair<TypeBucket*, std::uint32_t> PluginScene::FindData(Entity entity, const std::string& id) const {
     if (!entity || !entity.HasComponent<NativeComponents>()) return {nullptr, 0u};
     const auto bIt = Buckets.find(id);
@@ -213,6 +241,7 @@ bool PluginScene::Set(std::uint64_t owner, Entity entity, const std::string& id,
         auto bucket = std::make_unique<TypeBucket>();
         bucket->Type = type;
         bIt = Buckets.emplace(id, std::move(bucket)).first;
+        IndexBucketHandle(*bIt->second);
         OrderDirty = true;
     }
     TypeBucket& bucket = *bIt->second;
@@ -265,6 +294,7 @@ void PluginScene::Clear() {
         }
     }
     Buckets.clear();
+    BucketsByHandle.clear();
     OrderedBuckets.clear();
     OrderDirty = true;
     Scene.GetRegistry().clear<NativeComponents>();
@@ -282,6 +312,7 @@ void PluginScene::RollbackOwner(std::uint64_t owner) {
     std::erase_if(Buckets, [&](const auto& item) {
         TypeBucket* bucket = item.second.get();
         if (!bucket || bucket->Type->Owner != owner) return false;
+        UnindexBucketHandle(bucket->Type->Handle);
         while (!bucket->Handles.empty()) {
             RemoveSlot(*bucket, bucket->Handles.back(), /*invokeStopAndDestroy=*/true);
         }
@@ -336,6 +367,7 @@ bool PluginScene::Copy(Entity destination, const SceneExtension& extension, Enti
             auto b = std::make_unique<TypeBucket>();
             b->Type = type;
             dstIt = Buckets.emplace(type->Id, std::move(b)).first;
+            IndexBucketHandle(*dstIt->second);
             OrderDirty = true;
         }
         TypeBucket& dstBucket = *dstIt->second;
