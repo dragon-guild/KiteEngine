@@ -243,12 +243,15 @@ namespace Kite {
                     return;
                 }
 
+                const bool inActiveDeadBlend =
+                    m_DeadBlend.Active && (m_DeadBlend.Elapsed < m_DeadBlend.Duration * 0.75f);
                 const bool shouldSearch =
                     (m_MotionMatchActiveDbClip < 0) ||
                     forceEndOfNonLoopSearch ||
                     dbChangedNow ||
                     isForceMode ||
-                    (m_MotionMatchCooldown <= 1e-5f && m_MotionMatchSearchAccum >= curState.MotionMatchSearchInterval);
+                    (!inActiveDeadBlend && m_MotionMatchCooldown <= 1e-5f &&
+                     m_MotionMatchSearchAccum >= curState.MotionMatchSearchInterval);
 
                 if (shouldSearch) {
                     m_MotionMatchSearchAccum = 0.0f;
@@ -471,7 +474,7 @@ namespace Kite {
                             }
                             if (hadActiveClip) {
                                 ++m_MotionMatchJumpCount;
-                                m_MotionMatchCooldown = isForceMode ? 0.0f : 0.18f;
+                                m_MotionMatchCooldown = isForceMode ? 0.0f : 0.22f;
                             }
                             m_MotionMatchActiveDbClip = static_cast<int32_t>(matchRes.ClipIndex);
                             m_MotionMatchActiveTime = static_cast<double>(matchRes.SampleTime);

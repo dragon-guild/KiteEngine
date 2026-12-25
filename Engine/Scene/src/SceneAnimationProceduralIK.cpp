@@ -574,6 +574,16 @@ namespace Kite::SceneAnimationDetail {
                         bundle.Context.OffsetRootConfig = &lw->OffsetRootConfig;
                         bundle.Context.OffsetRootState = &lw->OffsetRootState;
                         bundle.Context.OffsetRootDiagnostic = &lw->OffsetRootDiagnostic;
+                        if (const auto* cc = registry.try_get<CharacterControllerComponent>(entityID); cc && cc->ConsumeRootMotion) {
+                            bundle.Context.HasRootMotionOverride = true;
+                            if (cc->LastConsumedRootMotion.Valid) {
+                                bundle.Context.RootMotionLocalTranslation = cc->LastConsumedRootMotion.LocalTranslation;
+                                bundle.Context.RootMotionYawRadians = cc->LastConsumedRootMotion.YawDeltaRadians;
+                            } else {
+                                bundle.Context.RootMotionLocalTranslation = glm::vec3(0.0f);
+                                bundle.Context.RootMotionYawRadians = 0.0f;
+                            }
+                        }
                     }
                 }
             }

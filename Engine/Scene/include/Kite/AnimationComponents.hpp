@@ -400,6 +400,7 @@ namespace Kite {
         bool UsePredictiveRootMotionSteering = true;
         float RootMotionYawLookAheadSeconds = 0.35f;
         PendingRootMotionRequest PendingRootMotion;
+        PendingRootMotionRequest LastConsumedRootMotion;
         std::string RootMotionDiagnostic;
 
         // Live Telemetry (Synchronized per physics/render step)
@@ -414,6 +415,7 @@ namespace Kite {
 
         void PurgePendingRootMotion() {
             PendingRootMotion = {};
+            LastConsumedRootMotion = {};
         }
 
         void InitRuntime(PhysicsScene& scene, const glm::vec3& position, const glm::quat& rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f)) {

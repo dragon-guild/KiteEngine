@@ -30,7 +30,7 @@ class GASPControlScript : public Kite::ScriptableEntity {
 public:
     bool StrafeMode = false;
     float WalkSpeed = 1.85f;
-    float RunSpeed = 4.8f;
+    float RunSpeed = 5.0f;
     float SprintSpeed = 6.5f;
     float CrouchSpeed = 1.6f;
     float TurnSpeed = 6.0f;

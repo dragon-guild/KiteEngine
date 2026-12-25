@@ -180,13 +180,22 @@ namespace Kite::SceneAnimationDetail {
             item.RunOffsetRoot = wantOffset;
             item.RunWarping = wantWarp;
             if (wantOffset && ac.AnimatorInstance) {
-                item.CachedRM = ac.AnimatorInstance->GetLastRootMotionDelta();
-                if (!item.CachedRM.HasMotion) {
-                    if (const auto* ccc = registry.try_get<CharacterControllerComponent>(entityID);
-                        ccc && ccc->PendingRootMotion.Valid) {
-                        item.CachedRM.LocalTranslation = ccc->PendingRootMotion.LocalTranslation;
-                        item.CachedRM.YawRadians = ccc->PendingRootMotion.YawDeltaRadians;
+                if (const auto* ccc = registry.try_get<CharacterControllerComponent>(entityID);
+                    ccc && ccc->ConsumeRootMotion) {
+                    item.CachedRM = {};
+                    if (ccc->LastConsumedRootMotion.Valid) {
+                        item.CachedRM.LocalTranslation = ccc->LastConsumedRootMotion.LocalTranslation;
+                        item.CachedRM.YawRadians = ccc->LastConsumedRootMotion.YawDeltaRadians;
                         item.CachedRM.HasMotion = true;
+                    }
+                } else {
+                    item.CachedRM = ac.AnimatorInstance->GetLastRootMotionDelta();
+                    if (!item.CachedRM.HasMotion) {
+                        if (ccc && ccc->PendingRootMotion.Valid) {
+                            item.CachedRM.LocalTranslation = ccc->PendingRootMotion.LocalTranslation;
+                            item.CachedRM.YawRadians = ccc->PendingRootMotion.YawDeltaRadians;
+                            item.CachedRM.HasMotion = true;
+                        }
                     }
                 }
             }

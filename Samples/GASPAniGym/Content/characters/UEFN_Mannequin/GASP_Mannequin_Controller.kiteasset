@@ -466,6 +466,22 @@ AnimatorController {
         MaskBone { bone: "thumb_03_r" weight: 1.0 }
     }
 
+    AvatarMask {
+        id: "mask-gasp-lean-spine"
+        name: "LeanSpine"
+        defaultIncluded: false
+
+        MaskBone { bone: "spine_01" weight: 0.35 }
+        MaskBone { bone: "spine_02" weight: 0.55 }
+        MaskBone { bone: "spine_03" weight: 0.75 }
+        MaskBone { bone: "spine_04" weight: 0.85 }
+        MaskBone { bone: "spine_05" weight: 0.90 }
+        MaskBone { bone: "clavicle_l" weight: 0.35 }
+        MaskBone { bone: "clavicle_r" weight: 0.35 }
+        MaskBone { bone: "upperarm_l" weight: 0.25 }
+        MaskBone { bone: "upperarm_r" weight: 0.25 }
+    }
+
     Layer {
         id: "layer-gasp-pistol-overlay"
         name: "PistolOverlay"
@@ -496,6 +512,7 @@ AnimatorController {
         mode: "Additive"
         defaultWeight: 0
         weightParameter: "LeanLeftWeight"
+        maskId: "mask-gasp-lean-spine"
         clipRef: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Lean_Pose_Left.kiteasset"
         referencePoseClipRef: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Lean_Pose_Base.kiteasset"
         speedMultiplier: 1.0
@@ -508,6 +525,7 @@ AnimatorController {
         mode: "Additive"
         defaultWeight: 0
         weightParameter: "LeanRightWeight"
+        maskId: "mask-gasp-lean-spine"
         clipRef: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Lean_Pose_Right.kiteasset"
         referencePoseClipRef: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Lean_Pose_Base.kiteasset"
         speedMultiplier: 1.0
@@ -530,19 +548,12 @@ AnimatorController {
     }
 
     PoseGraphNode {
-        id: "pg-gasp-offset-root"
-        name: "OffsetRootBone"
-        nodeType: "ApplyOffsetRootBone"
-        graphPosition: [410, 180]
-    }
-
-    PoseGraphNode {
         id: "pg-gasp-traversal-slot"
         name: "FullBodyTraversal"
         nodeType: "EvaluateSlot"
         targetRef: "FullBodyTraversal"
         parameterName: "FullBody"
-        graphPosition: [520, 180]
+        graphPosition: [460, 180]
     }
 
     PoseGraphNode {
@@ -551,7 +562,7 @@ AnimatorController {
         nodeType: "EvaluateSlot"
         targetRef: "UpperBodySlot"
         parameterName: "UpperBody"
-        graphPosition: [740, 180]
+        graphPosition: [640, 180]
     }
 
     PoseGraphNode {
@@ -559,7 +570,14 @@ AnimatorController {
         name: "PoseHistory"
         nodeType: "RecordPoseHistory"
         blendTimeSeconds: 1.5
-        graphPosition: [960, 180]
+        graphPosition: [820, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-gasp-offset-root"
+        name: "OffsetRootBone"
+        nodeType: "ApplyOffsetRootBone"
+        graphPosition: [1000, 180]
     }
 
     PoseGraphNode {
@@ -607,34 +625,34 @@ AnimatorController {
     PoseGraphLink {
         id: "lk-gasp-2"
         fromNodeId: "pg-gasp-chooser"
-        toNodeId: "pg-gasp-offset-root"
-        inputPin: "Input"
-    }
-
-    PoseGraphLink {
-        id: "lk-gasp-2a"
-        fromNodeId: "pg-gasp-offset-root"
         toNodeId: "pg-gasp-traversal-slot"
         inputPin: "Input"
     }
 
     PoseGraphLink {
-        id: "lk-gasp-2b"
+        id: "lk-gasp-2a"
         fromNodeId: "pg-gasp-traversal-slot"
         toNodeId: "pg-gasp-upper-slot"
         inputPin: "Input"
     }
 
     PoseGraphLink {
-        id: "lk-gasp-2c"
+        id: "lk-gasp-2b"
         fromNodeId: "pg-gasp-upper-slot"
         toNodeId: "pg-gasp-history"
         inputPin: "Input"
     }
 
     PoseGraphLink {
-        id: "lk-gasp-3"
+        id: "lk-gasp-2c"
         fromNodeId: "pg-gasp-history"
+        toNodeId: "pg-gasp-offset-root"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-3"
+        fromNodeId: "pg-gasp-offset-root"
         toNodeId: "pg-gasp-handik"
         inputPin: "Input"
     }

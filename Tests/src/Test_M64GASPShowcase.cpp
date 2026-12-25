@@ -1099,9 +1099,100 @@ namespace {
         const bool hasLookAt = prog->HasInlineProceduralStage(InlineProc_LookAtIK);
         CHECK(hasOffsetRoot && hasWarp && hasFootIK && hasLookAt);
 
+        // 1. Verify RecordPoseHistory runs BEFORE ApplyOffsetRootBone in compiled PoseVM ops.
+        int32_t historyOpIdx = -1;
+        int32_t offsetRootOpIdx = -1;
+        for (size_t i = 0; i < prog->Ops.size(); ++i) {
+            if (prog->Ops[i].Kind == CompiledPoseOpKind::RecordPoseHistory && historyOpIdx < 0) {
+                historyOpIdx = static_cast<int32_t>(i);
+            } else if (prog->Ops[i].Kind == CompiledPoseOpKind::ApplyOffsetRootBone && offsetRootOpIdx < 0) {
+                offsetRootOpIdx = static_cast<int32_t>(i);
+            }
+        }
+        CHECK(historyOpIdx >= 0 && offsetRootOpIdx >= 0 && historyOpIdx < offsetRootOpIdx);
+
         // Verify LeanLeft / LeanRight additive layers compiled.
         CHECK(prog->LayerLookup.find("LeanLeft") != prog->LayerLookup.end());
         CHECK(prog->LayerLookup.find("LeanRight") != prog->LayerLookup.end());
+
+        // 2. Verify masked LeanLeft additive layer leaves pelvis/legs/head untouched while rotating spine_03.
+        {
+            AnimatorInstanceState instNoLean, instLean;
+            instNoLean.Initialize(prog);
+            instLean.Initialize(prog);
+            for (auto* s : { &instNoLean, &instLean }) {
+                s->SetBool("IsGrounded", true);
+                s->SetBool("IsCrouching", false);
+                s->SetBool("StrafeMode", false);
+                s->SetBool("IsPivoting", false);
+                s->SetBool("IsStarting", false);
+                s->SetInt("Gait", 0);
+                s->SetFloat("Speed", 0.0f);
+                s->SetFloat("LeanRightWeight", 0.0f);
+            }
+            instNoLean.SetFloat("LeanLeftWeight", 0.0f);
+            instLean.SetFloat("LeanLeftWeight", 0.8f);
+            for (int i = 0; i < 20; ++i) {
+                instNoLean.StepFixed(1.0f / 60.0f);
+                instLean.StepFixed(1.0f / 60.0f);
+            }
+            const auto& p0 = instNoLean.GetCurrentPose().Transforms;
+            const auto& p1 = instLean.GetCurrentPose().Transforms;
+            auto boneDiff = [&](const char* name) -> float {
+                const int32_t idx = skel->FindBoneIndex(name);
+                if (idx < 0 || static_cast<size_t>(idx) >= p0.size() || static_cast<size_t>(idx) >= p1.size()) {
+                    return -1.0f;
+                }
+                const auto& a = p0[static_cast<size_t>(idx)];
+                const auto& b = p1[static_cast<size_t>(idx)];
+                const float td = glm::length(a.Translation - b.Translation);
+                const float qDot = std::clamp(std::abs(glm::dot(glm::normalize(a.Rotation), glm::normalize(b.Rotation))), 0.0f, 1.0f);
+                const float rd = 2.0f * std::acos(qDot);
+                return std::max(td, rd);
+            };
+            const float dPelvis = boneDiff("pelvis");
+            const float dThighL = boneDiff("thigh_l");
+            const float dThighR = boneDiff("thigh_r");
+            const float dFootL = boneDiff("foot_l");
+            const float dFootR = boneDiff("foot_r");
+            const float dHead = boneDiff("head");
+            const float dSpine3 = boneDiff("spine_03");
+            std::printf("[INFO] LeanMask check: pelvis=%.6f thighL=%.6f thighR=%.6f footL=%.6f footR=%.6f head=%.6f spine03=%.5f\n",
+                        dPelvis, dThighL, dThighR, dFootL, dFootR, dHead, dSpine3);
+            CHECK(dPelvis >= 0.0f && dPelvis < 1e-4f);
+            CHECK(dThighL >= 0.0f && dThighL < 1e-4f);
+            CHECK(dThighR >= 0.0f && dThighR < 1e-4f);
+            CHECK(dFootL >= 0.0f && dFootL < 1e-4f);
+            CHECK(dFootR >= 0.0f && dFootR < 1e-4f);
+            CHECK(dHead >= 0.0f && dHead < 1e-4f);
+            CHECK(dSpine3 > 1e-3f);
+        }
+
+        // 3. Tick-1 Idle guard: fresh instance with Gait=0, Speed=0, UsePoseFeatures=false selects clip 0 (Stand_Idle_Loop).
+        {
+            AnimatorInstanceState idleInst;
+            idleInst.Initialize(prog);
+            idleInst.SetMotionMatchBlendMode(MotionMatchBlendMode::DeadBlend);
+            idleInst.SetDeadBlendDecayRate(10.0f);
+            idleInst.SetBool("IsGrounded", true);
+            idleInst.SetBool("IsCrouching", false);
+            idleInst.SetBool("StrafeMode", false);
+            idleInst.SetBool("IsPivoting", false);
+            idleInst.SetBool("IsStarting", false);
+            idleInst.SetInt("Gait", 0);
+            idleInst.SetFloat("Speed", 0.0f);
+            PoseSearchQuery idleQ{};
+            idleQ.UsePoseFeatures = false;
+            FillFutureTrajectory(idleQ, glm::vec2(0.0f), glm::vec2(0.0f), glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f));
+            idleInst.SetMotionMatchQuery(idleQ);
+            idleInst.StepFixed(1.0f / 60.0f);
+            const auto idleDb = idleInst.GetActivePoseSearchDatabase();
+            const int32_t idleClip = idleInst.GetMotionMatchActiveClipIndex();
+            std::printf("[INFO] Tick-1 Idle guard: db=%s clipIdx=%d\n",
+                        idleDb ? idleDb->GetName().c_str() : "<null>", idleClip);
+            CHECK(idleDb && idleDb->GetName() == "PSDB_GASP_Idle");
+            CHECK(idleClip == 0);
+        }
 
         // Verify DeadBlend + WalkStart chooser resolution + Lean + LookAtIK axis direction.
         AnimatorInstanceState inst;
@@ -1125,7 +1216,7 @@ namespace {
         const bool sawWalkStart = activeDb && activeDb->GetName() == "PSDB_GASP_Walk_Start";
         CHECK(sawWalkStart);
 
-        // Exercise LeanLeft / LeanRight additive layers & LookAtIK right-side target (+X actor).
+        // Exercise LeanLeft / LeanRight additive layers & head-only LookAtIK right-side target (+X actor).
         inst.SetFloat("LeanLeftWeight", 0.6f);
         inst.SetFloat("LeanRightWeight", 0.0f);
         inst.StepFixed(1.0f / 60.0f);
@@ -1149,14 +1240,12 @@ namespace {
 
         LookAtIKConfig lookCfg;
         lookCfg.Enabled = true;
-        lookCfg.MasterWeight = 0.65f;
+        lookCfg.MasterWeight = 0.35f;
         lookCfg.SmoothSpeed = 0.0f; // instant for deterministic check
         lookCfg.LocalForwardAxis = glm::vec3(0.0f, -1.0f, 0.0f);
         lookCfg.LocalUpAxis = glm::vec3(1.0f, 0.0f, 0.0f);
         lookCfg.Bones = {
-            { "spine_03", 0.25f, 0.30f, 0.15f },
-            { "neck_01", 0.35f, 0.45f, 0.25f },
-            { "head", 0.60f, 0.70f, 0.35f }
+            { "head", 0.55f, 0.55f, 0.20f }
         };
         LookAtIKRuntimeState lookState;
         PoseEvalContext ctx{};
@@ -1190,10 +1279,159 @@ namespace {
         // With LocalForwardAxis=(0,-1,0), actor-forward is bone-local -Y. Check head rotated toward target X > 0.
         const glm::vec3 fwdBefore = glm::normalize(glm::mat3(gBefore[static_cast<size_t>(headIdx)]) * glm::vec3(0.0f, -1.0f, 0.0f));
         const glm::vec3 fwdAfter = glm::normalize(glm::mat3(gAfter[static_cast<size_t>(headIdx)]) * glm::vec3(0.0f, -1.0f, 0.0f));
-        std::printf("[INFO] GASP Full Stack: stages=(ORB=%d Warp=%d FootIK=%d LookAt=%d) walkStart=%d headFwd=(%.3f,%.3f,%.3f)->(%.3f,%.3f,%.3f)\n",
-                    hasOffsetRoot, hasWarp, hasFootIK, hasLookAt, sawWalkStart,
+        std::printf("[INFO] GASP Full Stack: stages=(ORB=%d Warp=%d FootIK=%d LookAt=%d) historyOp=%d orbOp=%d walkStart=%d headFwd=(%.3f,%.3f,%.3f)->(%.3f,%.3f,%.3f)\n",
+                    hasOffsetRoot, hasWarp, hasFootIK, hasLookAt, historyOpIdx, offsetRootOpIdx, sawWalkStart,
                     fwdBefore.x, fwdBefore.y, fwdBefore.z, fwdAfter.x, fwdAfter.y, fwdAfter.z);
         CHECK(fwdAfter.x > fwdBefore.x); // Turned toward +X target!
+
+        // 4. Full-stack 2.5s straight Run cadence probe (DeadBlend + synced OffsetRootBone + LocomotionWarping + LookAtIK).
+        {
+            AnimatorInstanceState runInst;
+            runInst.Initialize(prog);
+            runInst.ConfigureMotionMatchBlendStack(6u, BlendStackCurveMode::Quintic);
+            runInst.SetMotionMatchBlendMode(MotionMatchBlendMode::DeadBlend);
+            runInst.SetDeadBlendDecayRate(10.0f);
+            runInst.SetMotionMatchInterruptMode(MotionMatchInterruptMode::InterruptOnDatabaseChange);
+
+            const int32_t pIdx = skel->FindBoneIndex("pelvis");
+            const int32_t flIdx = skel->FindBoneIndex("foot_l");
+            const int32_t frIdx = skel->FindBoneIndex("foot_r");
+            CHECK(pIdx >= 0 && flIdx >= 0 && frIdx >= 0);
+
+            OffsetRootBoneConfig rOrbCfg;
+            rOrbCfg.Enabled = true;
+            rOrbCfg.RootBoneName = "root";
+            rOrbCfg.MaxTranslationOffset = 0.10f;
+            rOrbCfg.MaxYawOffsetRadians = 0.35f;
+            rOrbCfg.TranslationReleaseRate = 8.0f;
+            rOrbCfg.YawReleaseRate = 10.0f;
+            rOrbCfg.SpeedReleaseScale = 1.8f;
+            OffsetRootBoneRuntimeState rOrbState;
+
+            LocomotionWarpingConfig rLwCfg;
+            rLwCfg.Enabled = true;
+            rLwCfg.PelvisBoneName = "pelvis";
+            rLwCfg.SpineRootBoneName = "spine_01";
+            rLwCfg.ReferenceClipSpeed = 5.0f;
+            rLwCfg.StrideWeight = 0.45f;
+            rLwCfg.OrientationWeight = 0.80f;
+            rLwCfg.HipHeightCompensationScale = 0.05f;
+            rLwCfg.EnableFootLocking = true;
+            rLwCfg.LockCurveThreshold = 0.50f;
+            rLwCfg.LockReleaseBlendRate = 24.0f;
+            rLwCfg.MaxFootLockDistance = 0.20f;
+            rLwCfg.EnablePelvisSpring = true;
+            rLwCfg.PelvisSpringStiffness = 260.0f;
+            rLwCfg.PelvisSpringDampingRatio = 1.0f;
+            rLwCfg.MaxPelvisSpringOffset = 0.08f;
+            rLwCfg.EnableFootRoll = true;
+            rLwCfg.MaxFootRollRadians = 0.18f;
+            rLwCfg.Feet = {
+                { "LeftFoot", "thigh_l", "calf_l", "foot_l", "FootLock_L", glm::vec3(0.0f, -1.0f, 0.0f), 0.995f, 1.0f },
+                { "RightFoot", "thigh_r", "calf_r", "foot_r", "FootLock_R", glm::vec3(0.0f, 1.0f, 0.0f), 0.995f, 1.0f }
+            };
+            LocomotionWarpingRuntimeState rLwState;
+
+            LookAtIKConfig rLookCfg = lookCfg;
+            rLookCfg.SmoothSpeed = 8.0f;
+            LookAtIKRuntimeState rLookState;
+
+            constexpr float rDt = 1.0f / 60.0f;
+            constexpr int rTicks = 150; // 2.5s @ 60Hz
+            glm::vec3 actorWorldPos(0.0f);
+            float actorYaw = 0.0f;
+            RootMotionDelta prevConsumedRM{};
+            uint32_t jumpsAt10 = 0u;
+            uint32_t runNanCount = 0u;
+            float maxFootLRelZ = -10.0f;
+            float maxFootRRelZ = -10.0f;
+            PoseEvalScratch rScratch;
+
+            for (int tick = 0; tick < rTicks; ++tick) {
+                const glm::quat actorRot = glm::angleAxis(actorYaw, glm::vec3(0.0f, 1.0f, 0.0f));
+                const glm::vec3 actorFwd3 = actorRot * glm::vec3(0.0f, 0.0f, 1.0f);
+                const glm::vec2 actorFwdXZ(actorFwd3.x, actorFwd3.z);
+                const glm::vec3 groundVel = prevConsumedRM.HasMotion
+                    ? (actorRot * prevConsumedRM.LocalTranslation) / rDt
+                    : actorFwd3 * 5.0f;
+
+                // Apply previous tick's consumed root motion identically to SceneCharacterBridge.
+                if (prevConsumedRM.HasMotion) {
+                    actorWorldPos += actorRot * prevConsumedRM.LocalTranslation;
+                    actorYaw += prevConsumedRM.YawRadians;
+                }
+                const glm::quat updatedRot = glm::angleAxis(actorYaw, glm::vec3(0.0f, 1.0f, 0.0f));
+                const glm::vec3 updatedFwd3 = updatedRot * glm::vec3(0.0f, 0.0f, 1.0f);
+                const glm::vec2 updatedFwdXZ(updatedFwd3.x, updatedFwd3.z);
+                const glm::mat4 actorWorldMat = glm::translate(glm::mat4(1.0f), actorWorldPos) * glm::mat4_cast(updatedRot);
+
+                runInst.SetActorWorldTransform(actorWorldPos, updatedFwdXZ);
+                runInst.SetBool("IsGrounded", true);
+                runInst.SetBool("IsCrouching", false);
+                runInst.SetBool("StrafeMode", false);
+                runInst.SetBool("IsPivoting", false);
+                runInst.SetBool("IsStarting", false);
+                runInst.SetInt("Gait", 2);
+                runInst.SetFloat("Speed", 5.0f);
+                runInst.SetFloat("LeanLeftWeight", 0.0f);
+                runInst.SetFloat("LeanRightWeight", 0.0f);
+
+                PoseSearchQuery rq{};
+                if (const auto& rDb = runInst.GetActivePoseSearchDatabase()) {
+                    runInst.BuildMotionMatchQueryFromHistory(rDb->GetSchema(), rq);
+                }
+                FillFutureTrajectory(rq, updatedFwdXZ * 5.0f, updatedFwdXZ * 5.0f, updatedFwdXZ, updatedFwdXZ);
+                runInst.SetMotionMatchQuery(rq);
+
+                PoseEvalContext rCtx{};
+                rCtx.FixedDt = rDt;
+                rCtx.IsGrounded = true;
+                rCtx.ActorWorldPosD = glm::dvec3(actorWorldPos);
+                rCtx.ActorWorldMatrix = actorWorldMat;
+                rCtx.GroundVelocityWorld = glm::vec3(groundVel.x, 0.0f, groundVel.z);
+                rCtx.HasRootMotionOverride = true;
+                rCtx.RootMotionLocalTranslation = prevConsumedRM.HasMotion ? prevConsumedRM.LocalTranslation : glm::vec3(0.0f);
+                rCtx.RootMotionYawRadians = prevConsumedRM.HasMotion ? prevConsumedRM.YawRadians : 0.0f;
+                rCtx.OffsetRootConfig = &rOrbCfg;
+                rCtx.OffsetRootState = &rOrbState;
+                rCtx.LocomotionWarpConfig = &rLwCfg;
+                rCtx.LocomotionWarpState = &rLwState;
+                rCtx.LookAtIK = &rLookCfg;
+                rCtx.LookAtIKState = &rLookState;
+                rCtx.LookAtTargetActive = true;
+                rCtx.LookAtTargetLocal = glm::vec3(0.0f, 1.65f, 6.0f);
+
+                runInst.UpdateAndPrune(rDt, rScratch, 0);
+                runInst.ExecuteActiveOps(rScratch, 0, nullptr, &rCtx);
+                prevConsumedRM = runInst.ConsumeRootMotionDelta();
+
+                if (tick == 10) {
+                    jumpsAt10 = runInst.GetMotionMatchJumpCount();
+                }
+                const auto& gm = runInst.GetGlobalMatrices();
+                if (pIdx >= 0 && flIdx >= 0 && frIdx >= 0 &&
+                    static_cast<size_t>(std::max({ pIdx, flIdx, frIdx })) < gm.size()) {
+                    const glm::vec3 pp(gm[static_cast<size_t>(pIdx)][3]);
+                    const glm::vec3 fl(gm[static_cast<size_t>(flIdx)][3]);
+                    const glm::vec3 fr(gm[static_cast<size_t>(frIdx)][3]);
+                    if (!std::isfinite(pp.x) || !std::isfinite(pp.y) || !std::isfinite(pp.z) ||
+                        !std::isfinite(fl.x) || !std::isfinite(fl.y) || !std::isfinite(fl.z) ||
+                        !std::isfinite(fr.x) || !std::isfinite(fr.y) || !std::isfinite(fr.z)) {
+                        ++runNanCount;
+                    } else if (tick >= 10) {
+                        maxFootLRelZ = std::max(maxFootLRelZ, fl.z - pp.z);
+                        maxFootRRelZ = std::max(maxFootRRelZ, fr.z - pp.z);
+                    }
+                }
+            }
+            const uint32_t runJumps = runInst.GetMotionMatchJumpCount() - jumpsAt10;
+            std::printf("[INFO] Full-Stack 2.5s Run Probe: runJumps=%u (at10=%u total=%u) maxFootLRelZ=%.3fm maxFootRRelZ=%.3fm nan=%u\n",
+                        runJumps, jumpsAt10, runInst.GetMotionMatchJumpCount(), maxFootLRelZ, maxFootRRelZ, runNanCount);
+            CHECK(runNanCount == 0u);
+            CHECK(runJumps <= 2u);
+            CHECK(maxFootLRelZ > 0.20f && maxFootRRelZ > 0.20f);
+        }
+
         return g_Failures == 0;
     }
 

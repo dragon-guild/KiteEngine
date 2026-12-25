@@ -182,7 +182,7 @@ Entities:
       IsGrounded: true
       VerticalVelocity: 0.000000
     CharacterControllerComponent:
-      WalkSpeed: 4.800000
+      WalkSpeed: 5.000000
       RunSpeed: 6.500000
       JumpSpeed: 6.200000
       TurnSmoothing: 6.000000
@@ -204,14 +204,14 @@ Entities:
       ConfigEnabled: true
       PelvisBoneName: pelvis
       SpineRootBoneName: spine_01
-      ReferenceClipSpeed: 4.800000
+      ReferenceClipSpeed: 5.000000
       MinStrideScale: 0.650000
       MaxStrideScale: 1.350000
-      StrideWeight: 0.700000
+      StrideWeight: 0.450000
       OrientationWeight: 0.850000
       MaxOrientationWarpRadians: 0.650000
       SpineCounterRotationRatio: 0.700000
-      HipHeightCompensationScale: 0.120000
+      HipHeightCompensationScale: 0.050000
       SpeedSmoothRate: 10.000000
       OrientationSmoothRate: 10.000000
       EnableFootLocking: true
@@ -220,17 +220,17 @@ Entities:
       MaxFootLockDistance: 0.200000
       TeleportResetDistance: 2.500000
       EnablePelvisSpring: true
-      PelvisSpringStiffness: 180.000000
-      PelvisSpringDampingRatio: 0.950000
-      MaxPelvisSpringOffset: 0.140000
+      PelvisSpringStiffness: 260.000000
+      PelvisSpringDampingRatio: 1.000000
+      MaxPelvisSpringOffset: 0.080000
       EnableFootRoll: true
       MaxFootRollRadians: 0.180000
       OffsetRootEnabled: true
       OffsetRootBoneName: root
-      OffsetRootMaxTranslation: 0.200000
-      OffsetRootMaxYawRadians: 0.550000
-      OffsetRootTranslationReleaseRate: 5.500000
-      OffsetRootYawReleaseRate: 6.500000
+      OffsetRootMaxTranslation: 0.100000
+      OffsetRootMaxYawRadians: 0.350000
+      OffsetRootTranslationReleaseRate: 8.000000
+      OffsetRootYawReleaseRate: 10.000000
       OffsetRootSpeedReleaseScale: 1.800000
       LocalForwardAxis: [ 0.000000 , 0.000000 , 1.000000 ]
       LocalUpAxis: [ 0.000000 , 1.000000 , 0.000000 ]
@@ -240,7 +240,7 @@ Entities:
       Foot0_KneeBoneName: calf_l
       Foot0_AnkleBoneName: foot_l
       Foot0_LockCurveName: "FootLock_L"
-      Foot0_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
+      Foot0_PoleOffsetLocal: [ 0.000000 , -1.000000 , 0.000000 ]
       Foot0_MaxReachRatio: 0.995000
       Foot0_Weight: 1.000000
       Foot1_Label: RightFoot
@@ -248,13 +248,13 @@ Entities:
       Foot1_KneeBoneName: calf_r
       Foot1_AnkleBoneName: foot_r
       Foot1_LockCurveName: "FootLock_R"
-      Foot1_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
+      Foot1_PoleOffsetLocal: [ 0.000000 , 1.000000 , 0.000000 ]
       Foot1_MaxReachRatio: 0.995000
       Foot1_Weight: 1.000000
     LookAtIKComponent:
       Enabled: true
       ConfigEnabled: true
-      MasterWeight: 0.450000
+      MasterWeight: 0.350000
       SmoothSpeed: 8.000000
       LocalForwardAxis: [ 0.000000 , -1.000000 , 0.000000 ]
       LocalUpAxis: [ 1.000000 , 0.000000 , 0.000000 ]
@@ -263,19 +263,11 @@ Entities:
       TargetWorldX: 0
       TargetWorldY: 1.65
       TargetWorldZ: 6
-      BoneCount: 3
-      Bone0_BoneName: "spine_03"
-      Bone0_Weight: 0.250000
-      Bone0_MaxYawRadians: 0.300000
-      Bone0_MaxPitchRadians: 0.150000
-      Bone1_BoneName: "neck_01"
-      Bone1_Weight: 0.350000
-      Bone1_MaxYawRadians: 0.450000
-      Bone1_MaxPitchRadians: 0.250000
-      Bone2_BoneName: "head"
-      Bone2_Weight: 0.600000
-      Bone2_MaxYawRadians: 0.700000
-      Bone2_MaxPitchRadians: 0.350000
+      BoneCount: 1
+      Bone0_BoneName: "head"
+      Bone0_Weight: 0.550000
+      Bone0_MaxYawRadians: 0.550000
+      Bone0_MaxPitchRadians: 0.200000
     FootIKComponent:
       Enabled: true
       ConfigEnabled: true
@@ -290,7 +282,7 @@ Entities:
       Foot_0_HipBoneName: thigh_l
       Foot_0_KneeBoneName: calf_l
       Foot_0_AnkleBoneName: foot_l
-      Foot_0_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
+      Foot_0_PoleOffsetLocal: [ 0.000000 , -1.000000 , 0.000000 ]
       Foot_0_FootSoleHeight: 0.085000
       Foot_0_TraceStartAboveAnkle: 0.450000
       Foot_0_TraceMaxDistance: 1.200000
@@ -301,7 +293,7 @@ Entities:
       Foot_1_HipBoneName: thigh_r
       Foot_1_KneeBoneName: calf_r
       Foot_1_AnkleBoneName: foot_r
-      Foot_1_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
+      Foot_1_PoleOffsetLocal: [ 0.000000 , 1.000000 , 0.000000 ]
       Foot_1_FootSoleHeight: 0.085000
       Foot_1_TraceStartAboveAnkle: 0.450000
       Foot_1_TraceMaxDistance: 1.200000

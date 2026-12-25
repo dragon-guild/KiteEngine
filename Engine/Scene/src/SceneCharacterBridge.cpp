@@ -212,6 +212,7 @@ namespace {
                         }
                         rootMotionHorizVel = rmHoriz;
                         appliedRootMotion = true;
+                        ccc.LastConsumedRootMotion = pendingRM;
                         ccc.RootMotionDiagnostic.clear();
                     }
                 }

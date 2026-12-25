@@ -228,6 +228,11 @@ void GASPControlScript::UpdatePoseFeatureHistory(float dt) {
     const glm::vec3 curRF = readLocalPos(m_RightFootBoneIdx, m_RightFootPos);
     const glm::vec3 curPel = readLocalPos(m_PelvisBoneIdx, m_PelvisPos);
 
+    // Guard Tick 1 before first Animator evaluation populates m_GlobalMatrices (identity = origin).
+    if (!m_HasPoseHistory && glm::length(curPel) < 0.25f) {
+        return;
+    }
+
     if (!m_HasPoseHistory) {
         m_LeftFootPos = curLF;
         m_RightFootPos = curRF;
@@ -999,19 +1004,19 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         lw.Enabled = ccc.IsGrounded && !m_IsTraversing;
         lw.Config.EnableFootLocking = ccc.IsGrounded && !m_IsTraversing &&
             !m_IsStarting && !m_IsPivoting && gait != 0 && horizSpeed > 0.35f;
-        lw.Config.EnablePelvisSpring = ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.35f;
-        lw.Config.EnableFootRoll = ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.35f;
+        lw.Config.EnablePelvisSpring = ccc.IsGrounded && !m_IsTraversing && !m_IsPivoting && !m_IsStarting && horizSpeed > 0.35f;
+        lw.Config.EnableFootRoll = ccc.IsGrounded && !m_IsTraversing && !m_IsPivoting && !m_IsStarting && horizSpeed > 0.35f;
         lw.Config.ReferenceClipSpeed = targetSpeed;
         lw.Config.OrientationWeight = suppressOrientWarp ? 0.0f : 0.80f;
-        lw.Config.StrideWeight = (horizSpeed > 0.35f && !m_IsPivoting) ? 0.70f : 0.0f;
+        lw.Config.StrideWeight = (horizSpeed > 0.35f && !m_IsPivoting && !m_IsStarting) ? 0.45f : 0.0f;
     }
 
     // Drive subtle additive Lean banking during fast turns (Run / Sprint).
     float targetLeanL = 0.0f;
     float targetLeanR = 0.0f;
-    if (!StrafeMode && !m_IsCrouching && !m_IsTraversing && horizSpeed > 2.2f && wishLen > 0.05f) {
+    if (!StrafeMode && !m_IsCrouching && !m_IsTraversing && !m_IsPivoting && !m_IsStarting && horizSpeed > 2.2f && wishLen > 0.05f) {
         const float speedFactor = std::clamp((horizSpeed - 2.2f) / 3.0f, 0.0f, 1.0f);
-        const float turnAmt = std::clamp(std::abs(faceWishCrossY) * 1.4f, 0.0f, 0.75f) * speedFactor;
+        const float turnAmt = std::clamp(std::abs(faceWishCrossY) * 0.9f, 0.0f, 0.45f) * speedFactor;
         if (faceWishCrossY > 0.05f) {
             targetLeanR = turnAmt;
         } else if (faceWishCrossY < -0.05f) {
@@ -1026,9 +1031,13 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     if (HasComponent<Kite::LookAtIKComponent>()) {
         auto& lookAt = GetComponent<Kite::LookAtIKComponent>();
         const glm::vec3 lookDir = (wishLen > 0.05f && !StrafeMode) ? wishDir : camViewForward;
+        const bool lookAhead = !m_IsTraversing && !m_IsPivoting && !m_IsStarting &&
+                               (glm::dot(curFaceDir, lookDir) > 0.15f);
         lookAt.Enabled = !m_IsTraversing;
-        lookAt.TargetActive = !m_IsTraversing;
-        lookAt.TargetWorldPositionD = glm::dvec3(tc.Translation) + glm::dvec3(0.0, 1.65, 0.0) + glm::dvec3(lookDir) * 6.0;
+        lookAt.TargetActive = lookAhead;
+        if (lookAhead) {
+            lookAt.TargetWorldPositionD = glm::dvec3(tc.Translation) + glm::dvec3(0.0, 1.65, 0.0) + glm::dvec3(lookDir) * 6.0;
+        }
     }
 
     if (HasComponent<Kite::AnimatorComponent>()) {
