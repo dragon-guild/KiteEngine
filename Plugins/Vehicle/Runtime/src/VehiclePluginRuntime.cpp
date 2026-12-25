@@ -14,6 +14,7 @@
 
 #include <Kite/PluginSDK.hpp>
 #include "KiteVehicle/VehicleModularRuntime.hpp"
+#include "KiteVehicle/VehiclePowertrainRuntime.hpp"
 
 #include <cstdint>
 
@@ -45,13 +46,17 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
             return false;
         }
         s_Owner = host->owner_id;
-        return KiteVehicle::RegisterModularVehicleComponents(s_Services, physicsSvc, s_Owner);
+        if (!KiteVehicle::RegisterModularVehicleComponents(s_Services, physicsSvc, s_Owner)) {
+            return false;
+        }
+        return KiteVehicle::RegisterPowertrainComponents(s_Services, physicsSvc, s_Owner);
     } catch (...) {
         return false;
     }
 }
 
 KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
+    KiteVehicle::UnregisterPowertrainState();
     KiteVehicle::UnregisterModularVehicleState();
     s_Services = nullptr;
     s_Owner = 0u;
