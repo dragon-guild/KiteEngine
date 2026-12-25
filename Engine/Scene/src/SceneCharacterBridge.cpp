@@ -72,6 +72,18 @@ namespace {
             ik.RuntimeState.Reset();
             ik.Diagnostic.clear();
         }
+        for (auto entityID : registry.view<LocomotionWarpingComponent>()) {
+            auto& lw = registry.get<LocomotionWarpingComponent>(entityID);
+            lw.RuntimeState.Reset();
+            lw.OffsetRootState.Reset();
+            lw.Diagnostic.clear();
+            lw.OffsetRootDiagnostic.clear();
+        }
+        for (auto entityID : registry.view<LookAtIKComponent>()) {
+            auto& lookAt = registry.get<LookAtIKComponent>(entityID);
+            lookAt.RuntimeState.Reset();
+            lookAt.Diagnostic.clear();
+        }
         for (auto entityID : registry.view<AnimationEventBufferComponent>()) {
             registry.get<AnimationEventBufferComponent>(entityID).Clear();
         }

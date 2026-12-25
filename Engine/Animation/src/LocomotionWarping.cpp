@@ -383,10 +383,11 @@ namespace Kite {
             // 4. Heel-strike / toe-off ankle roll (bounded pitch around actor rightAxis)
             if (config.EnableFootRoll && input.IsGrounded) {
                 const glm::vec3 solvedAnkleLocal(globals[static_cast<size_t>(ankleIdx)][3]);
+                const glm::vec3 solvedAnkleRelPelvis = solvedAnkleLocal - pelvisLocalPos;
                 float targetPitch = 0.0f;
                 const float maxPitch = std::max(0.0f, config.MaxFootRollRadians);
-                if (fState.HasPrevAnklePos && fixedDt > 1e-6f && maxPitch > 1e-4f) {
-                    const glm::vec3 vAnkle = (solvedAnkleLocal - fState.PrevAnkleActorPos) / fixedDt;
+                if (horizSpeed >= 0.25f && fState.HasPrevAnklePos && fixedDt > 1e-6f && maxPitch > 1e-4f) {
+                    const glm::vec3 vAnkle = (solvedAnkleRelPelvis - fState.PrevAnkleActorPos) / fixedDt;
                     const float vFwd = glm::dot(vAnkle, fwdAxis);
                     const float vUp = glm::dot(vAnkle, upAxis);
                     if (fState.LockWeight >= 0.85f) {
@@ -401,7 +402,7 @@ namespace Kite {
                         targetPitch = -mag * maxPitch;
                     }
                 }
-                fState.PrevAnkleActorPos = solvedAnkleLocal;
+                fState.PrevAnkleActorPos = solvedAnkleRelPelvis;
                 fState.HasPrevAnklePos = true;
                 const float pitchAlpha = 1.0f - std::exp(-16.0f * fixedDt);
                 fState.SmoothedFootPitch = std::clamp(

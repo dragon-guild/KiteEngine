@@ -999,6 +999,8 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         lw.Enabled = ccc.IsGrounded && !m_IsTraversing;
         lw.Config.EnableFootLocking = ccc.IsGrounded && !m_IsTraversing &&
             !m_IsStarting && !m_IsPivoting && gait != 0 && horizSpeed > 0.35f;
+        lw.Config.EnablePelvisSpring = ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.35f;
+        lw.Config.EnableFootRoll = ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.35f;
         lw.Config.ReferenceClipSpeed = targetSpeed;
         lw.Config.OrientationWeight = suppressOrientWarp ? 0.0f : 0.80f;
         lw.Config.StrideWeight = (horizSpeed > 0.35f && !m_IsPivoting) ? 0.70f : 0.0f;

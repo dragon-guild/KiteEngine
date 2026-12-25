@@ -422,6 +422,11 @@ namespace Kite {
             DesiredSpeedOverride = -1.0f;
             BypassLocomotionRamp = false;
             RuntimeController = std::make_shared<CharacterController>(scene, position, rotation, Settings);
+            GroundState = RuntimeController->GetGroundState();
+            IsGrounded = RuntimeController->IsOnGround();
+            VerticalVelocity = 0.0f;
+            Velocity = glm::vec3(0.0f);
+            CurrentSpeed = 0.0f;
         }
 
         void StopRuntime() {

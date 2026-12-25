@@ -181,6 +181,18 @@ namespace Kite {
                 bi.RemoveBody(m_Character->GetInnerBodyID());
             }
         }
+        if (m_EnabledInSimulation && m_Character) {
+            if (JPH::TempAllocator* allocator = m_Scene.GetTempAllocator()) {
+                auto& physicsSystem = m_Scene.GetSystem();
+                const JPH::ObjectLayer moveLayer = Layers::Make(true, m_Settings.LayerIndex);
+                m_Character->RefreshContacts(
+                    physicsSystem.GetDefaultBroadPhaseLayerFilter(moveLayer),
+                    physicsSystem.GetDefaultLayerFilter(moveLayer),
+                    {},
+                    {},
+                    *allocator);
+            }
+        }
     }
 
     namespace {
