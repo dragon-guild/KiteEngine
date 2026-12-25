@@ -57,6 +57,13 @@ AnimatorController {
     }
 
     Parameter {
+        id: "param-gasp-pivoting"
+        name: "IsPivoting"
+        type: "Bool"
+        default: false
+    }
+
+    Parameter {
         id: "param-gasp-weapon-weight"
         name: "WeaponOverlayWeight"
         type: "Float"

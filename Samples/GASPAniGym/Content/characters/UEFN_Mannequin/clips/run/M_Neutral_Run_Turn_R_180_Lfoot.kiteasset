@@ -1,0 +1,27 @@
+# KiteFileIdentity: 1 13607784880617921438
+AnimationClip {
+    id: "anim-2407849274940198269"
+    name: "M_Neutral_Run_Turn_R_180_Lfoot"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Run_Turn_R_180_Lfoot.animbin"
+    duration: 3.5666666
+    frameRate: 30
+
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationY: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+    PoseSearchWindow {
+        id: "psw-commit"
+        kind: "BlockTransition"
+        startTime: 0.0
+        endTime: 0.25
+        tag: "Commit"
+    }
+}

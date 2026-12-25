@@ -1,0 +1,20 @@
+# KiteFileIdentity: 1 16339825600462153837
+AnimationClip {
+    id: "anim-11776874561734382600"
+    name: "M_Neutral_Run_Turn_R_090_Rfoot"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Run_Turn_R_090_Rfoot.animbin"
+    duration: 3.13333344
+    frameRate: 30
+
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationY: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+}

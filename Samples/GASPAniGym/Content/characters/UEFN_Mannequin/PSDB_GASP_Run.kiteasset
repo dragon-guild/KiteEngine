@@ -20,14 +20,18 @@ PoseSearchDatabase {
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_F.kiteasset" loopOverride: "ForceLoop" costBias: -1.4 }
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_FL.kiteasset" loopOverride: "ForceLoop" costBias: -0.5 }
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Loop_FR.kiteasset" loopOverride: "ForceLoop" costBias: -0.5 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Arc_Small_L.kiteasset" costBias: 0.3 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Arc_Small_R.kiteasset" costBias: 0.3 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Arc_Small_L.kiteasset" costBias: 0.2 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Arc_Small_R.kiteasset" costBias: 0.2 }
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.9 }
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Stop_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.9 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Pivot_F_B_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 1.4 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Pivot_F_B_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 1.4 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Pivot_B_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 1.4 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Pivot_B_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 1.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_L_045_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.3 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_L_045_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.3 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_R_045_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.3 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_R_045_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.3 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_L_090_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.5 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_L_090_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.5 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_R_090_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.5 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_R_090_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.5 }
 }

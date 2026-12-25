@@ -79,6 +79,8 @@ void GASPControlScript::RegisterFields(Kite::ScriptFieldRegistry& reg) {
 
 void GASPControlScript::OnCreate() {
     m_IsCrouching = false;
+    m_IsPivoting = false;
+    m_PivotHoldTimer = 0.0f;
     m_FootIKUserEnabled = true;
     m_MotionMatchConfigured = false;
     m_IsTraversing = false;
@@ -258,9 +260,25 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
                 } else {
                     simVelXZ += (velDiff / diffLen) * maxDelta;
                 }
-                const float fAlpha = 1.0f - std::exp(-TurnSpeed * step);
+                const float simSpeed = glm::length(simVelXZ);
+                const float targetSpeedLen = glm::length(targetVelXZ);
+                glm::vec2 stepTargetFwd = desiredFwdXZ;
+                float stepTurnRate = TurnSpeed;
+                if (!StrafeMode && targetSpeedLen > 0.1f) {
+                    const glm::vec2 targetDirXZ = targetVelXZ / targetSpeedLen;
+                    const float simDot = (simSpeed > 0.25f) ? glm::dot(simVelXZ / simSpeed, targetDirXZ) : 1.0f;
+                    if (simDot < -0.20f && simSpeed > 1.15f) {
+                        stepTargetFwd = simVelXZ / simSpeed; // Hold facing while braking!
+                    } else {
+                        stepTargetFwd = targetDirXZ;
+                        if (m_IsPivoting) {
+                            stepTurnRate = std::max(TurnSpeed, 9.0f);
+                        }
+                    }
+                }
+                const float fAlpha = 1.0f - std::exp(-stepTurnRate * step);
                 simPosXZ += simVelXZ * step;
-                simFwdXZ = NormalizeXZ(glm::mix(simFwdXZ, desiredFwdXZ, fAlpha), simFwdXZ);
+                simFwdXZ = NormalizeXZ(glm::mix(simFwdXZ, stepTargetFwd, fAlpha), simFwdXZ);
                 simT += step;
             }
             outPos[h] = RotateXZIntoCharFrame(simPosXZ, baseFwdXZ);
@@ -796,19 +814,45 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     const glm::vec3 desiredHorizVel = wishDir * (wishLen > 0.05f ? targetSpeed : 0.0f);
     const glm::vec3 curHorizVel(ccc.Velocity.x, 0.0f, ccc.Velocity.z);
     const float horizSpeed = glm::length(curHorizVel);
+    const glm::vec3 velDir = (horizSpeed > 0.25f) ? (curHorizVel / horizSpeed) : m_DesiredFaceDir;
+    const float velWishDot = (wishLen > 0.05f && horizSpeed > 0.25f) ? glm::dot(velDir, wishDir) : 1.0f;
 
-    // Facing rotation
+    // Pivot state machine for sharp Orient-to-Movement reversals (e.g. A <-> D)
+    m_PivotHoldTimer = std::max(0.0f, m_PivotHoldTimer - dt);
+    const bool sharpReversal = !StrafeMode && !m_IsCrouching && wishLen > 0.05f &&
+                               horizSpeed > 1.35f && velWishDot < -0.35f;
+    if (sharpReversal) {
+        m_IsPivoting = true;
+        m_PivotHoldTimer = 0.35f;
+    } else if (m_IsPivoting) {
+        const bool launchedNewDir = (velWishDot > 0.70f && horizSpeed > 2.2f && m_PivotHoldTimer <= 0.12f);
+        if (StrafeMode || m_IsCrouching || wishLen <= 0.05f || launchedNewDir ||
+            (m_PivotHoldTimer <= 0.0f && velWishDot > 0.0f)) {
+            m_IsPivoting = false;
+            m_PivotHoldTimer = 0.0f;
+        }
+    }
+
+    // Braking-first Orient-to-Movement facing rotation
     glm::vec3 targetFaceDir = m_DesiredFaceDir;
+    float effectiveTurnSpeed = TurnSpeed;
     if (StrafeMode) {
         targetFaceDir = camViewForward;
     } else if (wishLen > 0.05f) {
-        targetFaceDir = wishDir;
+        if (velWishDot < -0.20f && horizSpeed > 1.15f) {
+            targetFaceDir = velDir; // Hold current facing through braking phase before turning
+        } else {
+            targetFaceDir = wishDir;
+            if (m_IsPivoting) {
+                effectiveTurnSpeed = std::max(TurnSpeed, 9.0f);
+            }
+        }
     }
     if (glm::length(targetFaceDir) > 1e-4f) {
         m_DesiredFaceDir = glm::normalize(targetFaceDir);
         const float targetYaw = std::atan2(m_DesiredFaceDir.x, m_DesiredFaceDir.z) + glm::radians(MeshForwardYawOffsetDeg);
         const glm::quat targetRot = glm::angleAxis(targetYaw, glm::vec3(0.0f, 1.0f, 0.0f));
-        const float alpha = 1.0f - std::exp(-TurnSpeed * dt);
+        const float alpha = 1.0f - std::exp(-effectiveTurnSpeed * dt);
         tc.Rotation = glm::normalize(glm::slerp(tc.Rotation, targetRot, std::clamp(alpha, 0.0f, 1.0f)));
     }
 
@@ -838,10 +882,12 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
 
     if (HasComponent<Kite::LocomotionWarpingComponent>()) {
         auto& lw = GetComponent<Kite::LocomotionWarpingComponent>();
+        const bool suppressOrientWarp = StrafeMode || m_IsPivoting ||
+            (wishLen > 0.05f && horizSpeed > 0.5f && velWishDot < 0.20f);
         lw.Enabled = ccc.IsGrounded && !m_IsTraversing;
         lw.Config.ReferenceClipSpeed = targetSpeed;
-        lw.Config.OrientationWeight = StrafeMode ? 0.0f : 0.85f;
-        lw.Config.StrideWeight = (horizSpeed > 0.35f) ? 0.70f : 0.0f;
+        lw.Config.OrientationWeight = suppressOrientWarp ? 0.0f : 0.80f;
+        lw.Config.StrideWeight = (horizSpeed > 0.35f && !m_IsPivoting) ? 0.70f : 0.0f;
     }
 
     if (HasComponent<Kite::AnimatorComponent>()) {
@@ -852,6 +898,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetBool("IsGrounded", ccc.IsGrounded);
         anim.SetBool("IsCrouching", m_IsCrouching);
         anim.SetBool("StrafeMode", StrafeMode);
+        anim.SetBool("IsPivoting", m_IsPivoting);
         anim.SetFloat("VerticalVelocity", ccc.Velocity.y);
         anim.SetFloat("Speed", horizSpeed);
         anim.SetInt("Gait", gait);

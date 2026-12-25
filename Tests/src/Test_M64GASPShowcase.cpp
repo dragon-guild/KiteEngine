@@ -153,6 +153,8 @@ namespace {
         int steadyStateSpikes = 0;
 
         std::set<std::string> observedDbs;
+        bool isPivoting = false;
+        float pivotHoldTimer = 0.0f;
 
         for (int tick = 0; tick < totalTicks; ++tick) {
             const float t = tick * dt;
@@ -188,16 +190,35 @@ namespace {
             const float maxStep = 9.0f * dt;
             worldVel = (dvLen <= maxStep || dvLen < 1e-5f) ? desiredVel : (worldVel + (dv / dvLen) * maxStep);
             worldPos += glm::vec3(worldVel.x, 0.0f, worldVel.y) * dt;
+            const float curSpeed = glm::length(worldVel);
+            const glm::vec2 velDir = (curSpeed > 0.25f) ? (worldVel / curSpeed) : worldFwd;
+            const float velWishDot = (desiredSpeed > 0.1f && curSpeed > 0.25f) ? glm::dot(velDir, desiredDir) : 1.0f;
+
+            pivotHoldTimer = std::max(0.0f, pivotHoldTimer - dt);
+            if (!crouch && desiredSpeed > 0.1f && curSpeed > 1.35f && velWishDot < -0.35f) {
+                isPivoting = true;
+                pivotHoldTimer = 0.35f;
+            } else if (isPivoting) {
+                const bool launchedNewDir = (velWishDot > 0.70f && curSpeed > 2.2f && pivotHoldTimer <= 0.12f);
+                if (crouch || desiredSpeed <= 0.1f || launchedNewDir || (pivotHoldTimer <= 0.0f && velWishDot > 0.0f)) {
+                    isPivoting = false;
+                    pivotHoldTimer = 0.0f;
+                }
+            }
+
             if (desiredSpeed > 0.1f) {
-                worldFwd = NormalizeXZ(glm::mix(worldFwd, desiredDir, 1.0f - std::exp(-7.5f * dt)), worldFwd);
+                const glm::vec2 targetFwd = (velWishDot < -0.20f && curSpeed > 1.15f) ? velDir : desiredDir;
+                const float turnRate = (isPivoting && velWishDot >= -0.20f) ? 9.0f : 6.0f;
+                worldFwd = NormalizeXZ(glm::mix(worldFwd, targetFwd, 1.0f - std::exp(-turnRate * dt)), worldFwd);
             }
 
             inst.SetActorWorldTransform(worldPos, worldFwd);
             inst.SetBool("IsGrounded", true);
             inst.SetBool("IsCrouching", crouch);
             inst.SetBool("StrafeMode", false);
+            inst.SetBool("IsPivoting", isPivoting);
             inst.SetFloat("VerticalVelocity", 0.0f);
-            inst.SetFloat("Speed", glm::length(worldVel));
+            inst.SetFloat("Speed", curSpeed);
             inst.SetInt("Gait", gait);
 
             PoseSearchQuery query{};
@@ -327,6 +348,7 @@ namespace {
         CHECK(observedDbs.contains("PSDB_GASP_Idle"));
         CHECK(observedDbs.contains("PSDB_GASP_Walk"));
         CHECK(observedDbs.contains("PSDB_GASP_Run"));
+        CHECK(observedDbs.contains("PSDB_GASP_Run_Pivot"));
         CHECK(observedDbs.contains("PSDB_GASP_Sprint"));
         CHECK(observedDbs.contains("PSDB_GASP_Crouch"));
         CHECK(inst.GetPoseHistory().GetSampleCount() > 0u);
