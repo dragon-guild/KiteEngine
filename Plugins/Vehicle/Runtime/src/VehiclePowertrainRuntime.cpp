@@ -36,6 +36,7 @@ Kite::SDK::ComponentTypeHandle s_GearboxHandle = Kite::SDK::kInvalidComponentTyp
 Kite::SDK::ComponentTypeHandle s_DiffHandle = Kite::SDK::kInvalidComponentTypeHandle;
 Kite::SDK::ComponentTypeHandle s_DriveshaftHandle = Kite::SDK::kInvalidComponentTypeHandle;
 Kite::SDK::ComponentTypeHandle s_ActuatorHandle = Kite::SDK::kInvalidComponentTypeHandle;
+Kite::SDK::ComponentTypeHandle s_FreewheelHandle = Kite::SDK::kInvalidComponentTypeHandle;
 
 struct NodeBinding {
     std::uint64_t EntityId = 0u;
@@ -585,6 +586,22 @@ bool RegisterPowertrainComponents(const Kite::SDK::RuntimeServices* runtime,
     if (!RegisterOne(kDifferentialTypeId, &kDifferentialSchema, &CreatePod<DifferentialComponent>, &DestroyPod<DifferentialComponent>, false, &s_DiffHandle)) return false;
     if (!RegisterOne(kDriveshaftTypeId, &kDriveshaftSchema, &CreatePod<DriveshaftComponent>, &DestroyPod<DriveshaftComponent>, false, &s_DriveshaftHandle)) return false;
     if (!RegisterOne(kMechanicalActuatorTypeId, &kActuatorSchema, &CreatePod<MechanicalActuatorComponent>, &DestroyPod<MechanicalActuatorComponent>, false, &s_ActuatorHandle)) return false;
+    static const Kite::SDK::PropertyFieldDescPOD kFreewheelFields[] = {
+        KITE_SDK_FIELD(FreewheelingClutchComponent, AssemblyRootEntity, "AssemblyRootEntity", Kite::SDK::PropertyKind::EntityUUID, kEntityRefFlags),
+        KITE_SDK_FIELD(FreewheelingClutchComponent, InputEntity, "InputEntity", Kite::SDK::PropertyKind::EntityUUID, kEntityRefFlags),
+        KITE_SDK_FIELD(FreewheelingClutchComponent, OutputEntity, "OutputEntity", Kite::SDK::PropertyKind::EntityUUID, kEntityRefFlags),
+        KITE_SDK_FIELD(FreewheelingClutchComponent, MaxTorqueNm, "MaxTorqueNm", Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default),
+        KITE_SDK_FIELD(FreewheelingClutchComponent, RotationalInertia, "RotationalInertia", Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::Default),
+        KITE_SDK_FIELD(FreewheelingClutchComponent, OverrunSlipOmega, "OverrunSlipOmega", Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::ReadOnly),
+        KITE_SDK_FIELD(FreewheelingClutchComponent, TransmittedTorqueNm, "TransmittedTorqueNm", Kite::SDK::PropertyKind::Float, Kite::SDK::PropertyFlagBits::ReadOnly),
+        KITE_SDK_FIELD(FreewheelingClutchComponent, IsOverrunning, "IsOverrunning", Kite::SDK::PropertyKind::Bool, Kite::SDK::PropertyFlagBits::ReadOnly),
+    };
+    static const Kite::SDK::ComponentSchemaDescPOD kFreewheelSchema{
+        sizeof(Kite::SDK::ComponentSchemaDescPOD), kPowertrainSchemaVersion,
+        static_cast<std::uint32_t>(sizeof(FreewheelingClutchComponent)),
+        static_cast<std::uint32_t>(sizeof(kFreewheelFields) / sizeof(kFreewheelFields[0])), kFreewheelFields
+    };
+    if (!RegisterOne(kFreewheelingClutchTypeId, &kFreewheelSchema, &CreatePod<FreewheelingClutchComponent>, &DestroyPod<FreewheelingClutchComponent>, false, &s_FreewheelHandle)) return false;
     return true;
 }
 
@@ -598,6 +615,7 @@ void UnregisterPowertrainState() noexcept {
     s_DiffHandle = Kite::SDK::kInvalidComponentTypeHandle;
     s_DriveshaftHandle = Kite::SDK::kInvalidComponentTypeHandle;
     s_ActuatorHandle = Kite::SDK::kInvalidComponentTypeHandle;
+    s_FreewheelHandle = Kite::SDK::kInvalidComponentTypeHandle;
     s_Physics = nullptr;
     s_Runtime = nullptr;
     s_Owner = 0u;
@@ -609,5 +627,11 @@ Kite::SDK::ComponentTypeHandle GetGearboxHandle() noexcept { return s_GearboxHan
 Kite::SDK::ComponentTypeHandle GetDifferentialHandle() noexcept { return s_DiffHandle; }
 Kite::SDK::ComponentTypeHandle GetDriveshaftHandle() noexcept { return s_DriveshaftHandle; }
 Kite::SDK::ComponentTypeHandle GetMechanicalActuatorHandle() noexcept { return s_ActuatorHandle; }
+Kite::SDK::ComponentTypeHandle GetFreewheelingClutchHandle() noexcept { return s_FreewheelHandle; }
+
+float ComputeRotorAntiTorqueReactionNm(float rotorAeroTorqueNm, float spinSign) noexcept {
+    const float sgn = (spinSign >= 0.0f) ? 1.0f : -1.0f;
+    return std::isfinite(rotorAeroTorqueNm) ? (-sgn * rotorAeroTorqueNm) : 0.0f;
+}
 
 } // namespace KiteVehicle

@@ -33,6 +33,10 @@ Kite::SDK::ComponentTypeHandle GetGearboxHandle() noexcept;
 Kite::SDK::ComponentTypeHandle GetDifferentialHandle() noexcept;
 Kite::SDK::ComponentTypeHandle GetDriveshaftHandle() noexcept;
 Kite::SDK::ComponentTypeHandle GetMechanicalActuatorHandle() noexcept;
+Kite::SDK::ComponentTypeHandle GetFreewheelingClutchHandle() noexcept;
+
+// Newtonian equal-and-opposite hub anti-torque reaction applied to fuselage.
+float ComputeRotorAntiTorqueReactionNm(float rotorAeroTorqueNm, float spinSign) noexcept;
 
 // Evaluates actuator reaction drag torque and world output force/kW from shaft angular speed.
 void EvaluateMechanicalActuator(const struct MechanicalActuatorComponent& act,

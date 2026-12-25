@@ -32,7 +32,8 @@ enum class PowertrainNodeKind : std::uint8_t {
     Gearbox = 2,
     Differential = 3,
     Driveshaft = 4,
-    LoadSink = 5
+    LoadSink = 5,
+    FreewheelingClutch = 6
 };
 
 enum class PowerSourceKind : std::uint8_t {

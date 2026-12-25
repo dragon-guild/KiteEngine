@@ -303,6 +303,30 @@ void StepPowertrainGraph(PowertrainNode* nodes,
                 continue;
             }
 
+            // Case A2: Freewheeling one-way sprag clutch (autorotation overrun).
+            if (a.Kind == PowertrainNodeKind::FreewheelingClutch) {
+                const float dOmega = a.Omega - b.Omega;
+                if (dOmega >= 0.0f) {
+                    const float maxCap = std::max(0.0f, a.MaxTorqueNm);
+                    const float iRed = ReducedInertia(a.Inertia, b.Inertia);
+                    const float cLock = (0.40f * iRed) / subDt;
+                    const float tau = std::clamp(cLock * dOmega, 0.0f, maxCap);
+                    ws.NetTorques[e.FromNode] -= tau;
+                    ws.NetTorques[e.ToNode] += tau;
+                    e.LastTorqueNm = tau;
+                    a.SlipAngularVel = 0.0f;
+                    a.TransmittedTorqueA = tau;
+                    a.CurrentTorqueNm = tau;
+                } else {
+                    // Overrunning freely: rotor spins faster than dead/idle drive shaft.
+                    e.LastTorqueNm = 0.0f;
+                    a.SlipAngularVel = -dOmega;
+                    a.TransmittedTorqueA = 0.0f;
+                    a.CurrentTorqueNm = 0.0f;
+                }
+                continue;
+            }
+
             // Case B: Gearbox ratio + efficiency multiplication.
             if (a.Kind == PowertrainNodeKind::Gearbox) {
                 const float ratio = GetGearboxTotalRatio(a);
