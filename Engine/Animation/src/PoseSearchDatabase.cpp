@@ -102,7 +102,8 @@ namespace {
             for (uint32_t i = 0; i < pn; ++i) {
                 if (!IsFiniteF(q.PastTrajectoryOffsets[i]) ||
                     !IsFiniteV2(q.PastTrajectoryPosXZ[i]) ||
-                    !IsFiniteV2(q.PastTrajectoryFacingXZ[i])) {
+                    !IsFiniteV2(q.PastTrajectoryFacingXZ[i]) ||
+                    (q.HasTrajectoryVelocity && !IsFiniteV2(q.PastTrajectoryVelXZ[i]))) {
                     return false;
                 }
             }
@@ -112,7 +113,8 @@ namespace {
             for (uint32_t i = 0; i < fn; ++i) {
                 if (!IsFiniteF(q.FutureTrajectoryOffsets[i]) ||
                     !IsFiniteV2(q.FutureTrajectoryPosXZ[i]) ||
-                    !IsFiniteV2(q.FutureTrajectoryFacingXZ[i])) {
+                    !IsFiniteV2(q.FutureTrajectoryFacingXZ[i]) ||
+                    (q.HasTrajectoryVelocity && !IsFiniteV2(q.FutureTrajectoryVelXZ[i]))) {
                     return false;
                 }
             }
@@ -273,6 +275,59 @@ namespace {
             outPosXZ = glm::vec2(0.0f);
             outFacingXZ = glm::vec2(0.0f, 1.0f);
         }
+    }
+
+    glm::vec2 SampleQueryTrajectoryVelocity(float targetOffset, const PoseSearchQuery& query) noexcept {
+        auto evalVelSeries = [&](uint32_t count,
+                                 const std::array<float, kMaxPoseSearchTrajectorySamples>& offsets,
+                                 const std::array<glm::vec2, kMaxPoseSearchTrajectorySamples>& vels,
+                                 glm::vec2& outVel) -> bool {
+            if (count == 0u) return false;
+            const uint32_t n = std::min(count, kMaxPoseSearchTrajectorySamples);
+            for (uint32_t i = 0u; i < n; ++i) {
+                if (std::abs(offsets[i] - targetOffset) < 1e-3f) {
+                    outVel = vels[i];
+                    return true;
+                }
+            }
+            bool hasLo = false, hasHi = false;
+            float loT = 0.0f, hiT = 0.0f;
+            glm::vec2 loV(0.0f), hiV(0.0f);
+            for (uint32_t i = 0u; i < n; ++i) {
+                if (offsets[i] <= targetOffset && (!hasLo || offsets[i] > loT)) {
+                    hasLo = true; loT = offsets[i]; loV = vels[i];
+                }
+                if (offsets[i] >= targetOffset && (!hasHi || offsets[i] < hiT)) {
+                    hasHi = true; hiT = offsets[i]; hiV = vels[i];
+                }
+            }
+            if (hasLo && hasHi && (hiT - loT) > 1e-5f) {
+                outVel = glm::mix(loV, hiV, std::clamp((targetOffset - loT) / (hiT - loT), 0.0f, 1.0f));
+                return true;
+            }
+            if (hasLo) { outVel = loV; return true; }
+            if (hasHi) { outVel = hiV; return true; }
+            return false;
+        };
+
+        if (query.HasTrajectoryVelocity) {
+            glm::vec2 v(0.0f);
+            if (targetOffset < 0.0f && query.HasPastTrajectory &&
+                evalVelSeries(query.PastTrajectoryCount, query.PastTrajectoryOffsets, query.PastTrajectoryVelXZ, v)) {
+                return v;
+            }
+            if (targetOffset >= 0.0f && query.FutureTrajectoryCount > 0u &&
+                evalVelSeries(query.FutureTrajectoryCount, query.FutureTrajectoryOffsets, query.FutureTrajectoryVelXZ, v)) {
+                return v;
+            }
+        }
+
+        // Centered finite-difference fallback from position trajectory.
+        constexpr float kDt = 0.05f;
+        glm::vec2 p0(0.0f), p1(0.0f), fTmp(0.0f, 1.0f);
+        SampleQueryTrajectory(targetOffset - kDt, query, p0, fTmp);
+        SampleQueryTrajectory(targetOffset + kDt, query, p1, fTmp);
+        return (p1 - p0) / (2.0f * kDt);
     }
 
     struct BinaryWriteHelper {
@@ -828,6 +883,20 @@ namespace {
                                 sample.Features[fOff++] = localFwd.y;
                                 break;
                             }
+                            case PoseSearchChannelKind::TrajectoryVelocity: {
+                                constexpr float kTrajVelDt = 1.0f / 30.0f;
+                                glm::vec3 p0(0.0f), p1(0.0f);
+                                glm::vec2 fTmp(0.0f, 1.0f);
+                                evalWorldTrajectoryAt(t + ch.TimeOffset - kTrajVelDt, p0, fTmp);
+                                evalWorldTrajectoryAt(t + ch.TimeOffset + kTrajVelDt, p1, fTmp);
+                                const glm::vec2 worldVelXZ(
+                                    (p1.x - p0.x) / (2.0f * kTrajVelDt),
+                                    (p1.z - p0.z) / (2.0f * kTrajVelDt));
+                                const glm::vec2 localVel = RotateXZIntoFrame(worldVelXZ, baseFwd);
+                                sample.Features[fOff++] = localVel.x;
+                                sample.Features[fOff++] = localVel.y;
+                                break;
+                            }
                             case PoseSearchChannelKind::BonePosition: {
                                 const glm::vec3 localPos = RotateVec3ByFrameYaw(getJointWorldPos(globA, bIdx) - basePos, baseFwd);
                                 sample.Features[fOff++] = localPos.x;
@@ -1011,6 +1080,14 @@ namespace {
                         glm::vec2 p(0.0f), f(0.0f, 1.0f);
                         SampleQueryTrajectory(ch.TimeOffset, query, p, f);
                         raw[fOff + 0] = f.x; raw[fOff + 1] = f.y;
+                        outMask[fOff + 0] = active ? 1u : 0u;
+                        outMask[fOff + 1] = active ? 1u : 0u;
+                        fOff += 2u;
+                        break;
+                    }
+                    case PoseSearchChannelKind::TrajectoryVelocity: {
+                        const glm::vec2 v = SampleQueryTrajectoryVelocity(ch.TimeOffset, query);
+                        raw[fOff + 0] = v.x; raw[fOff + 1] = v.y;
                         outMask[fOff + 0] = active ? 1u : 0u;
                         outMask[fOff + 1] = active ? 1u : 0u;
                         fOff += 2u;

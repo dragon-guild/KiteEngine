@@ -524,6 +524,71 @@ namespace {
         srvSess.Shutdown();
     }
 
+    void TestTrajectoryVelocityChannel() {
+        auto rig = BuildTestRig();
+        PoseSearchSchemaDefinition schema = PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+        schema.Channels.push_back({ PoseSearchChannelKind::TrajectoryVelocity, -0.2f, {}, 1.2f, 0.50f });
+        schema.Channels.push_back({ PoseSearchChannelKind::TrajectoryVelocity, 0.2f, {}, 1.8f, 0.50f });
+        schema.Channels.push_back({ PoseSearchChannelKind::TrajectoryVelocity, 0.4f, {}, 1.8f, 0.50f });
+        schema.Channels.push_back({ PoseSearchChannelKind::TrajectoryVelocity, 0.8f, {}, 1.4f, 0.50f });
+
+        std::vector<std::string> errs;
+        CHECK(schema.Validate(&errs));
+        CHECK(schema.ComputeTotalFeatureDim() == 43u);
+
+        SHA256Digest key{};
+        std::vector<uint8_t> ktdcBytes;
+        std::string err;
+        CHECK(schema.SerializeToKTDC(key, ktdcBytes, &err));
+        PoseSearchSchemaDefinition roundTrip;
+        CHECK(PoseSearchSchemaDefinition::DeserializeFromKTDC(ktdcBytes, roundTrip, &err));
+        CHECK(roundTrip.ComputeTotalFeatureDim() == 43u);
+
+        auto fwdClip = BuildMovingClip("FwdRun", 5.0f, 0.0f, 1.2f);
+        auto stopClip = BuildMovingClip("IdleStop", 0.0f, 0.0f, 1.2f);
+        PoseSearchDatabaseDefinition dbDef;
+        dbDef.Id = "db-traj-vel";
+        dbDef.Name = "TrajVelDB";
+        dbDef.SkeletonRef = "rig";
+        dbDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        dbDef.SampleRate = 30.0f;
+        dbDef.PelvisBoneName = "pelvis";
+        dbDef.LeftFootBoneName = "foot_l";
+        dbDef.RightFootBoneName = "foot_r";
+        dbDef.ClipRefs = { "FwdRun", "IdleStop" };
+
+        std::shared_ptr<PoseSearchDatabase> db;
+        CHECK(PoseSearchDatabase::BuildFromClipsWithSchema(dbDef, roundTrip, *rig, { fwdClip, stopClip }, db, &err));
+        CHECK(db != nullptr && !db->IsEmpty());
+        if (!db) return;
+
+        PoseSearchQuery qRun{};
+        qRun.UsePoseFeatures = false;
+        qRun.HasTrajectoryVelocity = true;
+        qRun.FutureTrajectoryCount = 3u;
+        qRun.FutureTrajectoryOffsets = { 0.2f, 0.4f, 0.8f };
+        for (size_t i = 0; i < 3u; ++i) {
+            qRun.FutureTrajectoryPosXZ[i] = glm::vec2(0.0f, 5.0f * qRun.FutureTrajectoryOffsets[i]);
+            qRun.FutureTrajectoryFacingXZ[i] = glm::vec2(0.0f, 1.0f);
+            qRun.FutureTrajectoryVelXZ[i] = glm::vec2(0.0f, 5.0f);
+        }
+        const auto rRun = db->Query(qRun);
+        CHECK(rRun.Valid && rRun.ClipIndex == 0u);
+
+        PoseSearchQuery qStop{};
+        qStop.UsePoseFeatures = false;
+        qStop.HasTrajectoryVelocity = true;
+        qStop.FutureTrajectoryCount = 3u;
+        qStop.FutureTrajectoryOffsets = { 0.2f, 0.4f, 0.8f };
+        for (size_t i = 0; i < 3u; ++i) {
+            qStop.FutureTrajectoryPosXZ[i] = glm::vec2(0.0f);
+            qStop.FutureTrajectoryFacingXZ[i] = glm::vec2(0.0f, 1.0f);
+            qStop.FutureTrajectoryVelXZ[i] = glm::vec2(0.0f);
+        }
+        const auto rStop = db->Query(qStop);
+        CHECK(rStop.Valid && rStop.ClipIndex == 1u);
+    }
+
 } // namespace
 
 int main() {
@@ -531,6 +596,7 @@ int main() {
     TestPCAPQMirrorParity();
     TestNormalizationSetAndMultiDBChooser();
     TestM63ReplicationFullLoop();
+    TestTrajectoryVelocityChannel();
 
     if (g_Failures == 0) {
         std::printf("[PASS] KiteM64BNormalizationAndWiringTests\n");

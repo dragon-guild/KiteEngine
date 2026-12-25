@@ -368,14 +368,20 @@ namespace {
                 pastCount < kMaxPoseSearchTrajectorySamples) {
                 glm::vec2 p(0.0f), f(0.0f, 1.0f);
                 SamplePastTrajectoryAt(ch.TimeOffset, p, f);
+                glm::vec2 p0(0.0f), p1(0.0f), fTmp(0.0f, 1.0f);
+                constexpr float kVelHalfDt = 0.05f;
+                SamplePastTrajectoryAt(ch.TimeOffset - kVelHalfDt, p0, fTmp);
+                SamplePastTrajectoryAt(ch.TimeOffset + kVelHalfDt, p1, fTmp);
                 ioQuery.PastTrajectoryOffsets[pastCount] = ch.TimeOffset;
                 ioQuery.PastTrajectoryPosXZ[pastCount] = p;
                 ioQuery.PastTrajectoryFacingXZ[pastCount] = f;
+                ioQuery.PastTrajectoryVelXZ[pastCount] = (p1 - p0) / (2.0f * kVelHalfDt);
                 ++pastCount;
             }
         }
         ioQuery.PastTrajectoryCount = pastCount;
         ioQuery.HasPastTrajectory = (pastCount > 0u);
+        ioQuery.HasTrajectoryVelocity = (pastCount > 0u);
 
         uint32_t posSlot = 0u;
         uint32_t velSlot = 0u;

@@ -145,9 +145,20 @@ namespace {
                 const glm::vec2 deltaWorldXZ(histPos.x - worldPos.x, histPos.z - worldPos.z);
                 traj.PastPosXZ[i] = RotateXZIntoCharFrame(deltaWorldXZ, baseFwdXZ);
                 traj.PastFacingXZ[i] = NormalizeXZSafe(RotateXZIntoCharFrame(histFwd, baseFwdXZ), glm::vec2(0.0f, 1.0f));
+                glm::vec3 pPrev = histPos, pNext = histPos;
+                glm::vec2 fTmp = histFwd;
+                const bool ok0 = SampleHistoryAtOffset(traj, pastHorizons[i] - 0.05f, pPrev, fTmp);
+                const bool ok1 = SampleHistoryAtOffset(traj, pastHorizons[i] + 0.05f, pNext, fTmp);
+                if (ok0 && ok1) {
+                    const glm::vec2 velWorldXZ((pNext.x - pPrev.x) / 0.10f, (pNext.z - pPrev.z) / 0.10f);
+                    traj.PastVelXZ[i] = RotateXZIntoCharFrame(velWorldXZ, baseFwdXZ);
+                } else {
+                    traj.PastVelXZ[i] = glm::vec2(0.0f);
+                }
             } else {
                 traj.PastPosXZ[i] = glm::vec2(0.0f);
                 traj.PastFacingXZ[i] = glm::vec2(0.0f, 1.0f);
+                traj.PastVelXZ[i] = glm::vec2(0.0f);
             }
         }
 
@@ -206,6 +217,7 @@ namespace {
             }
             traj.FuturePosXZ[h] = RotateXZIntoCharFrame(simPosXZ, baseFwdXZ);
             traj.FutureFacingXZ[h] = NormalizeXZSafe(RotateXZIntoCharFrame(simFwdXZ, baseFwdXZ), glm::vec2(0.0f, 1.0f));
+            traj.FutureVelXZ[h] = RotateXZIntoCharFrame(simVelXZ, baseFwdXZ);
         }
 
         traj.CurrentHorizontalVelocity = glm::vec3(curHorizVel.x, 0.0f, curHorizVel.z);

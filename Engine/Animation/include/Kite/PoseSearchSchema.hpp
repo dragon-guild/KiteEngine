@@ -44,7 +44,8 @@ namespace Kite {
         BoneHeading = 4,
         Phase = 5,
         RelativeActorPosition = 6,
-        RelativeActorHeading = 7
+        RelativeActorHeading = 7,
+        TrajectoryVelocity = 8
     };
 
     enum class PoseSearchInteractionRole : uint32_t {

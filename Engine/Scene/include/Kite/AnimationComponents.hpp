@@ -806,10 +806,12 @@ namespace Kite {
         std::array<glm::vec2, 3> PastFacingXZ{ {
             glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f)
         } };
+        std::array<glm::vec2, 3> PastVelXZ{};
         std::array<glm::vec2, 3> FuturePosXZ{};
         std::array<glm::vec2, 3> FutureFacingXZ{ {
             glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f)
         } };
+        std::array<glm::vec2, 3> FutureVelXZ{};
         glm::vec3 CurrentHorizontalVelocity{ 0.0f };
         float CurrentGroundSpeed = 0.0f;
         bool TrajectoryValid = false;
@@ -824,8 +826,10 @@ namespace Kite {
             HasLastWorldPos = false;
             PastPosXZ.fill(glm::vec2(0.0f));
             PastFacingXZ.fill(glm::vec2(0.0f, 1.0f));
+            PastVelXZ.fill(glm::vec2(0.0f));
             FuturePosXZ.fill(glm::vec2(0.0f));
             FutureFacingXZ.fill(glm::vec2(0.0f, 1.0f));
+            FutureVelXZ.fill(glm::vec2(0.0f));
             CurrentHorizontalVelocity = glm::vec3(0.0f);
             CurrentGroundSpeed = 0.0f;
             TrajectoryValid = false;
@@ -841,6 +845,7 @@ namespace Kite {
                 for (size_t i = 0; i < 3u; ++i) {
                     query.PastTrajectoryPosXZ[i] = PastPosXZ[i];
                     query.PastTrajectoryFacingXZ[i] = PastFacingXZ[i];
+                    query.PastTrajectoryVelXZ[i] = PastVelXZ[i];
                 }
             }
             query.FutureTrajectoryCount = 3u;
@@ -850,10 +855,12 @@ namespace Kite {
             for (size_t i = 0; i < 3u; ++i) {
                 query.FutureTrajectoryPosXZ[i] = FuturePosXZ[i];
                 query.FutureTrajectoryFacingXZ[i] = FutureFacingXZ[i];
+                query.FutureTrajectoryVelXZ[i] = FutureVelXZ[i];
                 // Keep legacy 3-slot fallback populated as well.
                 query.TrajectoryPosXZ[i] = FuturePosXZ[i];
                 query.TrajectoryFacingXZ[i] = FutureFacingXZ[i];
             }
+            query.HasTrajectoryVelocity = true;
         }
     };
 

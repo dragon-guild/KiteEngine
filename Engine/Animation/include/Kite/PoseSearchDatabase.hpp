@@ -182,6 +182,11 @@ namespace Kite {
         glm::vec3 RelativeActorPos{ 0.0f };
         glm::vec2 RelativeActorHeadingXZ{ 0.0f, 1.0f };
         bool HasRelativeActor = false;
+
+        // Trajectory velocity channels (character-local XZ m/s, aligned to Past/Future offsets).
+        std::array<glm::vec2, kMaxPoseSearchTrajectorySamples> PastTrajectoryVelXZ{};
+        std::array<glm::vec2, kMaxPoseSearchTrajectorySamples> FutureTrajectoryVelXZ{};
+        bool HasTrajectoryVelocity = false;
     };
 
     struct PoseSearchEntry {

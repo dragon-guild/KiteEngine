@@ -77,6 +77,7 @@ namespace {
         switch (Kind) {
             case PoseSearchChannelKind::TrajectoryPosition:
             case PoseSearchChannelKind::TrajectoryFacing:
+            case PoseSearchChannelKind::TrajectoryVelocity:
             case PoseSearchChannelKind::BoneHeading:
             case PoseSearchChannelKind::RelativeActorHeading:
                 return 2u;
@@ -98,6 +99,7 @@ namespace {
         switch (Kind) {
             case PoseSearchChannelKind::TrajectoryPosition: return 0.25f;
             case PoseSearchChannelKind::TrajectoryFacing:   return 0.35f;
+            case PoseSearchChannelKind::TrajectoryVelocity: return 0.50f;
             case PoseSearchChannelKind::BonePosition:       return 0.08f;
             case PoseSearchChannelKind::BoneVelocity:       return 0.50f;
             case PoseSearchChannelKind::BoneHeading:           return 0.35f;
@@ -110,7 +112,8 @@ namespace {
 
     bool PoseSearchChannelDef::IsTrajectoryChannel() const noexcept {
         return Kind == PoseSearchChannelKind::TrajectoryPosition ||
-               Kind == PoseSearchChannelKind::TrajectoryFacing;
+               Kind == PoseSearchChannelKind::TrajectoryFacing ||
+               Kind == PoseSearchChannelKind::TrajectoryVelocity;
     }
 
     bool PoseSearchChannelDef::IsInteractionChannel() const noexcept {
@@ -154,9 +157,11 @@ namespace {
 
         uint32_t posTrajCount = 0u;
         uint32_t facTrajCount = 0u;
+        uint32_t velTrajCount = 0u;
         uint32_t totalDim = 0u;
         std::vector<float> posOffsets;
         std::vector<float> facOffsets;
+        std::vector<float> velOffsets;
 
         for (size_t i = 0; i < Channels.size(); ++i) {
             const auto& ch = Channels[i];
@@ -175,11 +180,13 @@ namespace {
             totalDim += d;
 
             if (ch.Kind == PoseSearchChannelKind::TrajectoryPosition ||
-                ch.Kind == PoseSearchChannelKind::TrajectoryFacing) {
+                ch.Kind == PoseSearchChannelKind::TrajectoryFacing ||
+                ch.Kind == PoseSearchChannelKind::TrajectoryVelocity) {
                 if (!std::isfinite(ch.TimeOffset) || std::abs(ch.TimeOffset) > 5.0f) {
                     err(prefix + "TimeOffset must be finite and within [-5, 5] seconds");
                 }
-                auto& seen = (ch.Kind == PoseSearchChannelKind::TrajectoryPosition) ? posOffsets : facOffsets;
+                auto& seen = (ch.Kind == PoseSearchChannelKind::TrajectoryPosition) ? posOffsets :
+                             (ch.Kind == PoseSearchChannelKind::TrajectoryFacing) ? facOffsets : velOffsets;
                 for (float prev : seen) {
                     if (std::abs(prev - ch.TimeOffset) < 1e-4f) {
                         err(prefix + "Duplicate trajectory TimeOffset " + std::to_string(ch.TimeOffset));
@@ -188,7 +195,8 @@ namespace {
                 }
                 seen.push_back(ch.TimeOffset);
                 if (ch.Kind == PoseSearchChannelKind::TrajectoryPosition) ++posTrajCount;
-                else ++facTrajCount;
+                else if (ch.Kind == PoseSearchChannelKind::TrajectoryFacing) ++facTrajCount;
+                else ++velTrajCount;
             } else if (ch.Kind == PoseSearchChannelKind::BonePosition ||
                        ch.Kind == PoseSearchChannelKind::BoneVelocity ||
                        ch.Kind == PoseSearchChannelKind::BoneHeading) {
@@ -203,6 +211,9 @@ namespace {
         }
         if (facTrajCount > kMaxPoseSearchTrajectorySamples) {
             err("Too many TrajectoryFacing samples (max " + std::to_string(kMaxPoseSearchTrajectorySamples) + ")");
+        }
+        if (velTrajCount > kMaxPoseSearchTrajectorySamples) {
+            err("Too many TrajectoryVelocity samples (max " + std::to_string(kMaxPoseSearchTrajectorySamples) + ")");
         }
         if (totalDim == 0u || totalDim > kMaxPoseSearchFeatureDim) {
             err("Total feature dimension must be in [1, " + std::to_string(kMaxPoseSearchFeatureDim) + "]");
@@ -351,7 +362,7 @@ namespace {
         cand.Channels.resize(chCount);
         for (uint32_t i = 0; i < chCount; ++i) {
             const uint32_t k = r.U32();
-            if (k > static_cast<uint32_t>(PoseSearchChannelKind::RelativeActorHeading)) return fail("Invalid PoseSearchChannelKind");
+            if (k > static_cast<uint32_t>(PoseSearchChannelKind::TrajectoryVelocity)) return fail("Invalid PoseSearchChannelKind");
             cand.Channels[i].Kind = static_cast<PoseSearchChannelKind>(k);
             cand.Channels[i].TimeOffset = r.F32();
             cand.Channels[i].BoneName = r.Str();
@@ -399,6 +410,7 @@ namespace {
         switch (kind) {
             case PoseSearchChannelKind::TrajectoryPosition: return "TrajectoryPosition";
             case PoseSearchChannelKind::TrajectoryFacing:   return "TrajectoryFacing";
+            case PoseSearchChannelKind::TrajectoryVelocity: return "TrajectoryVelocity";
             case PoseSearchChannelKind::BonePosition:       return "BonePosition";
             case PoseSearchChannelKind::BoneVelocity:       return "BoneVelocity";
             case PoseSearchChannelKind::BoneHeading:           return "BoneHeading";
@@ -412,6 +424,7 @@ namespace {
     bool PoseSearchChannelKindFromString(std::string_view s, PoseSearchChannelKind& outKind) noexcept {
         if (s == "TrajectoryPosition")    { outKind = PoseSearchChannelKind::TrajectoryPosition;    return true; }
         if (s == "TrajectoryFacing")      { outKind = PoseSearchChannelKind::TrajectoryFacing;      return true; }
+        if (s == "TrajectoryVelocity")    { outKind = PoseSearchChannelKind::TrajectoryVelocity;    return true; }
         if (s == "BonePosition")          { outKind = PoseSearchChannelKind::BonePosition;          return true; }
         if (s == "BoneVelocity")          { outKind = PoseSearchChannelKind::BoneVelocity;          return true; }
         if (s == "BoneHeading")           { outKind = PoseSearchChannelKind::BoneHeading;           return true; }

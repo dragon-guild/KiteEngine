@@ -338,6 +338,18 @@ namespace {
                                 const glm::vec2 localFwd = RotateXZIntoCharFrame(futFwd, baseFwd);
                                 item.Raw[cursor++] = localFwd.x;
                                 item.Raw[cursor++] = localFwd.y;
+                            } else if (ch.Kind == PoseSearchChannelKind::TrajectoryVelocity) {
+                                constexpr float kVelDt = 1.0f / 30.0f;
+                                db->EvaluateBlendSpacePose(bsSlot, px, py, t + ch.TimeOffset - kVelDt, true, rig, poseT);
+                                poseT.ComputeGlobalMatricesWithOrder(rig, evalOrder, globT);
+                                const glm::vec3 p0 = glm::vec3(globT[static_cast<size_t>(rootIdx)][3]);
+                                db->EvaluateBlendSpacePose(bsSlot, px, py, t + ch.TimeOffset + kVelDt, true, rig, poseT);
+                                poseT.ComputeGlobalMatricesWithOrder(rig, evalOrder, globT);
+                                const glm::vec3 p1 = glm::vec3(globT[static_cast<size_t>(rootIdx)][3]);
+                                const glm::vec2 velWorldXZ((p1.x - p0.x) / (2.0f * kVelDt), (p1.z - p0.z) / (2.0f * kVelDt));
+                                const glm::vec2 localVel = RotateXZIntoCharFrame(velWorldXZ, baseFwd);
+                                item.Raw[cursor++] = localVel.x;
+                                item.Raw[cursor++] = localVel.y;
                             } else if (ch.Kind == PoseSearchChannelKind::BonePosition) {
                                 const int bIdx = FindBoneFallbackBS(rig, ch.BoneName);
                                 const glm::vec3 bpWorld = (bIdx >= 0) ? (glm::vec3(globA[static_cast<size_t>(bIdx)][3]) - basePos) : glm::vec3(0.0f);
