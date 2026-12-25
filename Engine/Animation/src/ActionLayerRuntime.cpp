@@ -747,10 +747,17 @@ namespace Kite {
         }
         if (s.NodeType == AnimationNodeType::MotionMatching) {
             int32_t activeClip = s.FallbackClipIndex;
-            if (m_MotionMatchActiveDbClip >= 0 &&
-                static_cast<size_t>(m_MotionMatchActiveDbClip) < s.PoseDbClipToProgramClip.size()) {
-                const int32_t mapped = s.PoseDbClipToProgramClip[static_cast<size_t>(m_MotionMatchActiveDbClip)];
-                if (mapped >= 0) activeClip = mapped;
+            if (const auto* top = m_MotionMatchBlendStack.GetTopLayer(); top && !top->IsBlendSpace && top->ProgramClipIndex >= 0) {
+                activeClip = top->ProgramClipIndex;
+            } else {
+                const auto& clipMap = m_ActivePoseDatabaseOverride
+                    ? m_ActivePoseDbOverrideClipMap
+                    : s.PoseDbClipToProgramClip;
+                if (m_MotionMatchActiveDbClip >= 0 &&
+                    static_cast<size_t>(m_MotionMatchActiveDbClip) < clipMap.size()) {
+                    const int32_t mapped = clipMap[static_cast<size_t>(m_MotionMatchActiveDbClip)];
+                    if (mapped >= 0) activeClip = mapped;
+                }
             }
             if (activeClip >= 0 && static_cast<size_t>(activeClip) < m_Program->Clips.size()) {
                 return std::max(0.0f, m_Program->Clips[static_cast<size_t>(activeClip)].Clip->GetDuration());
@@ -764,9 +771,15 @@ namespace Kite {
         const auto& s = m_Program->States[static_cast<size_t>(stateIndex)];
         if (s.NodeType == AnimationNodeType::Clip) return s.ClipIndex;
         if (s.NodeType == AnimationNodeType::MotionMatching) {
+            if (const auto* top = m_MotionMatchBlendStack.GetTopLayer(); top && !top->IsBlendSpace && top->ProgramClipIndex >= 0) {
+                return top->ProgramClipIndex;
+            }
+            const auto& clipMap = m_ActivePoseDatabaseOverride
+                ? m_ActivePoseDbOverrideClipMap
+                : s.PoseDbClipToProgramClip;
             if (m_MotionMatchActiveDbClip >= 0 &&
-                static_cast<size_t>(m_MotionMatchActiveDbClip) < s.PoseDbClipToProgramClip.size()) {
-                const int32_t mapped = s.PoseDbClipToProgramClip[static_cast<size_t>(m_MotionMatchActiveDbClip)];
+                static_cast<size_t>(m_MotionMatchActiveDbClip) < clipMap.size()) {
+                const int32_t mapped = clipMap[static_cast<size_t>(m_MotionMatchActiveDbClip)];
                 if (mapped >= 0) return mapped;
             }
             return s.FallbackClipIndex;
@@ -1465,9 +1478,9 @@ namespace Kite {
             if (rm.ExtractTranslationZ) m_RootMotionDelta.LocalTranslation.z += (c1.z - c0.z) * weight;
         }
         if (rm.ExtractYaw) {
-            const float y0 = ExtractYawY(montage.LocomotionParentBindRot * b0.Rotation);
-            const float y1 = ExtractYawY(montage.LocomotionParentBindRot * b1.Rotation);
-            m_RootMotionDelta.YawRadians += WrapAnglePi(y1 - y0) * weight;
+            const glm::quat c0 = montage.LocomotionParentBindRot * b0.Rotation;
+            const glm::quat c1 = montage.LocomotionParentBindRot * b1.Rotation;
+            m_RootMotionDelta.YawRadians += ExtractRelativeYawY(c1, c0) * weight;
         }
         m_RootMotionDelta.HasMotion = true;
     }

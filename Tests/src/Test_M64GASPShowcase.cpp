@@ -690,6 +690,157 @@ namespace {
         return g_Failures == 0;
     }
 
+    bool TestZUpRootYawStripping() {
+        const std::filesystem::path contentRoot = std::filesystem::path("Samples/GASPAniGym/Content");
+        if (!std::filesystem::exists(contentRoot)) {
+            std::fprintf(stderr, "[FAIL] Missing %s\n", contentRoot.string().c_str());
+            return false;
+        }
+        FileSystem::SetAssetDirectory(contentRoot);
+        std::string diag;
+        auto rig = LoadAnimationSkeleton("characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset", "", &diag);
+        CHECK(rig != nullptr);
+        if (!rig) return false;
+        const int32_t rootIdx = rig->FindBoneIndex("root");
+        const int32_t pelvisIdx = rig->FindBoneIndex("pelvis");
+        CHECK(rootIdx >= 0 && pelvisIdx >= 0);
+
+        auto cArc = LoadAnimationClipResource(
+            "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Arc_Small_L.kiteasset", rig, "", &diag);
+        auto cPivot = LoadAnimationClipResource(
+            "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Pivot_F_B_Lfoot.kiteasset", rig, "", &diag);
+        CHECK(cArc != nullptr && cPivot != nullptr);
+        if (!cArc || !cPivot) return false;
+
+        // Compute bind-pose global orthonormal forward of root.
+        std::vector<size_t> evalOrder;
+        rig->BuildEvaluationOrder(evalOrder);
+        AnimationPose bindPose;
+        bindPose.InitFromSkeletonBindPose(*rig);
+        std::vector<glm::mat4> bindGlobals(rig->GetBoneCount(), glm::mat4(1.0f));
+        bindPose.ComputeGlobalMatricesWithOrder(*rig, evalOrder, bindGlobals);
+        auto relFwdXZ = [&](const glm::mat4& curMat, const glm::mat4& bindMat) -> glm::vec2 {
+            auto ortho3 = [](const glm::mat4& m) {
+                return glm::mat3(glm::normalize(glm::vec3(m[0])),
+                                 glm::normalize(glm::vec3(m[1])),
+                                 glm::normalize(glm::vec3(m[2])));
+            };
+            const glm::mat3 rDelta = ortho3(curMat) * glm::transpose(ortho3(bindMat));
+            const glm::vec3 f = rDelta * glm::vec3(0.0f, 0.0f, 1.0f);
+            const glm::vec2 h(f.x, f.z);
+            const float l = glm::length(h);
+            return l > 1e-6f ? (h / l) : glm::vec2(0.0f, 1.0f);
+        };
+
+        // 1. Single-clip AnimatorInstanceState on Z-up rig: root forward stays < 1 deg and total extracted yaw > 0.5 rad.
+        const std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> clips = {
+            { "ArcL", cArc },
+            { "Pivot", cPivot }
+        };
+        float minRootDotSingle = 1.0f;
+        float totalExtractedYaw = 0.0f;
+        float maxPelvisDeltaDeg = 0.0f;
+        for (const char* ref : { "ArcL", "Pivot" }) {
+            AnimatorControllerDefinition ctrl;
+            ctrl.Id = std::string("ctrl-yaw-") + ref;
+            ctrl.Name = ctrl.Id;
+            ctrl.SkeletonRef = "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset";
+            ctrl.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+            StateDefinition st;
+            st.Id = "st-clip";
+            st.Name = "Clip";
+            st.NodeType = AnimationNodeType::Clip;
+            st.MotionAssetRef = ref;
+            st.Loop = false;
+            ctrl.States.push_back(st);
+            ctrl.EntryStateId = "st-clip";
+            auto prog = CompiledControllerProgram::Compile(ctrl, rig, clips, &diag);
+            CHECK(prog != nullptr);
+            if (!prog) continue;
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            constexpr float dt = 1.0f / 60.0f;
+            const auto& targetClip = (std::string(ref) == "ArcL") ? cArc : cPivot;
+            const int steps = static_cast<int>(std::ceil(targetClip->GetDuration() / dt));
+            for (int i = 0; i < steps; ++i) {
+                inst.StepFixed(dt);
+                const auto rm = inst.ConsumeRootMotionDelta();
+                if (std::string(ref) == "ArcL") totalExtractedYaw += rm.YawRadians;
+                const auto& mats = inst.GetGlobalMatrices();
+                const glm::vec2 rFwd = relFwdXZ(mats[static_cast<size_t>(rootIdx)], bindGlobals[static_cast<size_t>(rootIdx)]);
+                minRootDotSingle = std::min(minRootDotSingle, rFwd.y);
+                const glm::vec2 pFwd = relFwdXZ(mats[static_cast<size_t>(pelvisIdx)], bindGlobals[static_cast<size_t>(pelvisIdx)]);
+                const float pAngDeg = glm::degrees(std::acos(std::clamp(pFwd.y, -1.0f, 1.0f)));
+                maxPelvisDeltaDeg = std::max(maxPelvisDeltaDeg, pAngDeg);
+            }
+        }
+        CHECK(minRootDotSingle >= 0.9998f);
+        CHECK(std::abs(totalExtractedYaw) > 0.5f);
+
+        // 2. Multi-layer BlendStack with real PoseSearchDatabase containing ArcL & Pivot.
+        PoseSearchSchemaDefinition schema = PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+        PoseSearchDatabaseDefinition dbDef;
+        dbDef.Id = "psdb-zup-yaw-test";
+        dbDef.Name = "PSDB_ZUpYawTest";
+        dbDef.SkeletonRef = "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset";
+        dbDef.SampleRate = 30.0f;
+        dbDef.PelvisBoneName = "pelvis";
+        dbDef.LeftFootBoneName = "foot_l";
+        dbDef.RightFootBoneName = "foot_r";
+        dbDef.ClipRefs = { "ArcL", "Pivot" };
+        std::shared_ptr<PoseSearchDatabase> db;
+        CHECK(PoseSearchDatabase::BuildFromClipsWithSchema(dbDef, schema, *rig, { cArc, cPivot }, db, &diag));
+        CHECK(db != nullptr);
+
+        float minRootDotStack = 1.0f;
+        uint32_t maxStackLayers = 0u;
+        if (db) {
+            AnimatorControllerDefinition ctrl;
+            ctrl.Id = "ctrl-zup-stack";
+            ctrl.Name = "ZUpStack";
+            ctrl.SkeletonRef = "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset";
+            ctrl.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+            StateDefinition st;
+            st.Id = "st-mm";
+            st.Name = "MM";
+            st.NodeType = AnimationNodeType::MotionMatching;
+            st.MotionAssetRef = "psdb-zup-yaw-test";
+            st.Loop = true;
+            ctrl.States.push_back(st);
+            ctrl.EntryStateId = "st-mm";
+            ControllerCompileExtras extras;
+            extras.PoseSearchDatabases = { { "psdb-zup-yaw-test", db } };
+            auto prog = CompiledControllerProgram::Compile(ctrl, rig, clips, &diag, &extras);
+            CHECK(prog != nullptr);
+            if (prog) {
+                AnimatorInstanceState inst;
+                inst.Initialize(prog);
+                inst.ConfigureMotionMatchBlendStack(6u, BlendStackCurveMode::Quintic);
+                inst.SetMotionMatchInterruptMode(MotionMatchInterruptMode::ForceInterrupt);
+                for (int i = 0; i < 60; ++i) {
+                    PoseSearchQuery q{};
+                    if (i < 20) {
+                        FillFutureTrajectory(q, { 0.0f, -4.0f }, { -1.5f, -3.8f }, { 0.0f, -1.0f }, { -0.5f, -0.86f });
+                    } else {
+                        FillFutureTrajectory(q, { 0.0f, -4.0f }, { 0.0f, 4.0f }, { 0.0f, -1.0f }, { 0.0f, 1.0f });
+                    }
+                    inst.SetMotionMatchQuery(q);
+                    inst.StepFixed(1.0f / 60.0f);
+                    maxStackLayers = std::max(maxStackLayers, inst.GetMotionMatchBlendStack().GetActiveLayerCount());
+                    const auto& mats = inst.GetGlobalMatrices();
+                    const glm::vec2 rFwd = relFwdXZ(mats[static_cast<size_t>(rootIdx)], bindGlobals[static_cast<size_t>(rootIdx)]);
+                    minRootDotStack = std::min(minRootDotStack, rFwd.y);
+                }
+            }
+        }
+        CHECK(minRootDotStack >= 0.9998f);
+        CHECK(maxStackLayers >= 2u);
+
+        std::printf("[INFO] Z-Up Root Yaw Strip: singleMinDot=%.6f stackMinDot=%.6f arcYaw=%.3frad maxStackLayers=%u maxPelvisDeg=%.1f\n",
+                    minRootDotSingle, minRootDotStack, totalExtractedYaw, maxStackLayers, maxPelvisDeltaDeg);
+        return g_Failures == 0;
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -704,6 +855,7 @@ int main(int argc, char** argv) {
         TestGASP12sSmoothnessProbe();
         TestGASPTraversalChooserAndMontages();
         TestGASPWeaponOverlayAndTraversalFade();
+        TestZUpRootYawStripping();
         TestGASPCrowdBenchmark(false);
     }
     if (g_Failures == 0) {

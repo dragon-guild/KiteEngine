@@ -747,9 +747,9 @@ namespace Kite {
                 if (rm.ExtractTranslationZ) m_RootMotionDelta.LocalTranslation.z += (c1.z - c0.z) * weight;
             }
             if (rm.ExtractYaw) {
-                const float y0 = ExtractYawY(entry.LocomotionParentBindRot * b0.Rotation);
-                const float y1 = ExtractYawY(entry.LocomotionParentBindRot * b1.Rotation);
-                m_RootMotionDelta.YawRadians += WrapAnglePi(y1 - y0) * weight;
+                const glm::quat c0 = entry.LocomotionParentBindRot * b0.Rotation;
+                const glm::quat c1 = entry.LocomotionParentBindRot * b1.Rotation;
+                m_RootMotionDelta.YawRadians += ExtractRelativeYawY(c1, c0) * weight;
             }
             m_RootMotionDelta.HasMotion = true;
         };

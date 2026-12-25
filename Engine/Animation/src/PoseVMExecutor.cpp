@@ -256,6 +256,9 @@ namespace {
                     } else {
                         SampleClipAndCurves(layer.ProgramClipIndex, static_cast<float>(layer.Time), layer.Loop,
                                             chCur, cuCur, layerPosePtr, curveBuf, lodPlan);
+                        if (outPose) {
+                            StripClipRootMotionFromPose(layer.ProgramClipIndex, scratch.BlendPoses[i]);
+                        }
                     }
                     if (outPose && layer.Mirrored && activeMirror &&
                         scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
@@ -367,6 +370,9 @@ namespace {
                 ChannelKeyCursor* chCur = (cursors && !cursors->ChannelCursors[0].empty()) ? cursors->ChannelCursors[0].data() : nullptr;
                 CurveKeyCursor* cuCur = (cursors && !cursors->CurveCursors[0].empty()) ? cursors->CurveCursors[0].data() : nullptr;
                 SampleClipAndCurves(clipIdx, static_cast<float>(sampleT), sampleLoop, chCur, cuCur, outPose, outCurves, lodPlan);
+                if (outPose) {
+                    StripClipRootMotionFromPose(clipIdx, *outPose);
+                }
                 if (outPose && sampleMirrored && activeMirror &&
                     scratch.BlendStackMirrorPose.GetBoneCount() == boneCount) {
                     outPose->BindSkeleton(rig);

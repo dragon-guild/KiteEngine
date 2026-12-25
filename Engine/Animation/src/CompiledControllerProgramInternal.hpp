@@ -45,8 +45,13 @@ namespace Kite::Detail {
         return angle;
     }
 
+    inline float ExtractRelativeYawY(const glm::quat& qIn, const glm::quat& refRot) {
+        const glm::quat qDelta = glm::normalize(qIn) * glm::conjugate(glm::normalize(refRot));
+        return ExtractYawY(qDelta);
+    }
+
     inline glm::quat RemoveYawFromQuat(const glm::quat& qIn, const glm::quat& bindRot) {
-        const float yaw = ExtractYawY(qIn) - ExtractYawY(bindRot);
+        const float yaw = ExtractRelativeYawY(qIn, bindRot);
         const glm::quat invYaw = glm::angleAxis(-yaw, glm::vec3(0.0f, 1.0f, 0.0f));
         return glm::normalize(invYaw * glm::normalize(qIn));
     }
