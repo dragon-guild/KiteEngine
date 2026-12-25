@@ -245,7 +245,8 @@ namespace Kite {
         InvokeLinkedLayer = 23,
         ExecuteRigGraph = 24,
         RecordPoseHistory = 25,
-        SelectByChooser = 26
+        SelectByChooser = 26,
+        ApplyOffsetRootBone = 27
     };
 
     enum CompiledPoseOpFlags : uint8_t {
@@ -267,7 +268,8 @@ namespace Kite {
         InlineProc_LookAtIK = 1u << 2,
         InlineProc_HandIK = 1u << 3,
         InlineProc_ChainIK = 1u << 4,
-        InlineProc_SpringBones = 1u << 5
+        InlineProc_SpringBones = 1u << 5,
+        InlineProc_OffsetRootBone = 1u << 6
     };
 
     struct CompiledPoseOp {

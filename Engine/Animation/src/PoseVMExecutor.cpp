@@ -643,6 +643,7 @@ namespace {
                     case CompiledPoseOpKind::SelectPoseByEnum:
                     case CompiledPoseOpKind::SaveCachedPose:
                     case CompiledPoseOpKind::UseCachedPose:
+                    case CompiledPoseOpKind::ApplyOffsetRootBone:
                     case CompiledPoseOpKind::ApplyLocomotionWarping:
                     case CompiledPoseOpKind::ApplyFootIK:
                     case CompiledPoseOpKind::ApplyLookAtIK:
@@ -794,6 +795,7 @@ namespace {
                 (op.Kind == CompiledPoseOpKind::BlendLayerOverride ||
                  op.Kind == CompiledPoseOpKind::BlendLayerAdditive ||
                  op.Kind == CompiledPoseOpKind::ApplyLocalBoneOverride ||
+                 op.Kind == CompiledPoseOpKind::ApplyOffsetRootBone ||
                  op.Kind == CompiledPoseOpKind::ApplyLocomotionWarping ||
                  op.Kind == CompiledPoseOpKind::ApplyFootIK ||
                  op.Kind == CompiledPoseOpKind::ApplyLookAtIK ||
@@ -1723,6 +1725,7 @@ namespace {
                  op.Kind == CompiledPoseOpKind::SelectPoseByEnum ||
                  op.Kind == CompiledPoseOpKind::SaveCachedPose ||
                  op.Kind == CompiledPoseOpKind::UseCachedPose ||
+                 op.Kind == CompiledPoseOpKind::ApplyOffsetRootBone ||
                  op.Kind == CompiledPoseOpKind::ApplyLocomotionWarping ||
                  op.Kind == CompiledPoseOpKind::ApplyFootIK ||
                  op.Kind == CompiledPoseOpKind::ApplyLookAtIK ||
@@ -2097,6 +2100,7 @@ namespace {
                 }
                 return true;
             }
+            case CompiledPoseOpKind::ApplyOffsetRootBone:
             case CompiledPoseOpKind::ApplyLocomotionWarping:
             case CompiledPoseOpKind::ApplyFootIK:
             case CompiledPoseOpKind::ApplyLookAtIK:
@@ -2114,6 +2118,28 @@ namespace {
                 }
                 const float dt = evalContext->FixedDt;
                 switch (op.Kind) {
+                    case CompiledPoseOpKind::ApplyOffsetRootBone: {
+                        if (evalContext->OffsetRootConfig && evalContext->OffsetRootConfig->Enabled &&
+                            evalContext->OffsetRootState) {
+                            OffsetRootBoneInput orbInput;
+                            orbInput.ActorWorldPosD = evalContext->ActorWorldPosD;
+                            orbInput.ActorWorldMatrix = evalContext->ActorWorldMatrix;
+                            orbInput.GroundVelocityWorld = evalContext->GroundVelocityWorld;
+                            orbInput.IsGrounded = evalContext->IsGrounded;
+                            if (evalContext->HasRootMotionOverride) {
+                                orbInput.RootMotionLocalTranslation = evalContext->RootMotionLocalTranslation;
+                                orbInput.RootMotionYawRadians = evalContext->RootMotionYawRadians;
+                            } else {
+                                orbInput.RootMotionLocalTranslation = m_RootMotionDelta.LocalTranslation;
+                                orbInput.RootMotionYawRadians = m_RootMotionDelta.YawRadians;
+                            }
+                            OffsetRootBoneSolver::Solve(
+                                dst.Pose, rig, m_Program->EvalOrder,
+                                *evalContext->OffsetRootConfig, orbInput, dt,
+                                *evalContext->OffsetRootState, evalContext->OffsetRootDiagnostic);
+                        }
+                        break;
+                    }
                     case CompiledPoseOpKind::ApplyLocomotionWarping: {
                         if (evalContext->LocomotionWarpConfig && evalContext->LocomotionWarpConfig->Enabled &&
                             evalContext->LocomotionWarpState) {

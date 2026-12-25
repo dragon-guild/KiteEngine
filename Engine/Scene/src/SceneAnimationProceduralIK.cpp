@@ -545,8 +545,9 @@ namespace Kite::SceneAnimationDetail {
             bundle.Context.ActorWorldPosD = actorWorldPosD;
             bundle.Context.ActorWorldMatrix = actorWorld;
 
-            if (prog->HasInlineProceduralStage(InlineProc_LocomotionWarping)) {
-                if (auto* lw = registry.try_get<LocomotionWarpingComponent>(entityID); lw && lw->Enabled && lw->Config.Enabled) {
+            if (prog->HasInlineProceduralStage(InlineProc_LocomotionWarping) ||
+                prog->HasInlineProceduralStage(InlineProc_OffsetRootBone)) {
+                if (auto* lw = registry.try_get<LocomotionWarpingComponent>(entityID); lw && lw->Enabled) {
                     glm::vec3 velWorld(0.0f);
                     bool isGrounded = true;
                     if (lw->UseExplicitVelocityOverride) {
@@ -559,12 +560,21 @@ namespace Kite::SceneAnimationDetail {
                         velWorld = nav->LastState.Velocity;
                     } else if (lw->RuntimeState.Initialized && dt > 1e-6f) {
                         velWorld = glm::vec3((actorWorldPosD - lw->RuntimeState.PrevActorWorldPosD) / static_cast<double>(dt));
+                    } else if (lw->OffsetRootState.Initialized && dt > 1e-6f) {
+                        velWorld = glm::vec3((actorWorldPosD - lw->OffsetRootState.PrevActorWorldPosD) / static_cast<double>(dt));
                     }
                     bundle.Context.GroundVelocityWorld = velWorld;
                     bundle.Context.IsGrounded = isGrounded;
-                    bundle.Context.LocomotionWarpConfig = &lw->Config;
-                    bundle.Context.LocomotionWarpState = &lw->RuntimeState;
-                    bundle.Context.LocomotionWarpDiagnostic = &lw->Diagnostic;
+                    if (prog->HasInlineProceduralStage(InlineProc_LocomotionWarping) && lw->Config.Enabled) {
+                        bundle.Context.LocomotionWarpConfig = &lw->Config;
+                        bundle.Context.LocomotionWarpState = &lw->RuntimeState;
+                        bundle.Context.LocomotionWarpDiagnostic = &lw->Diagnostic;
+                    }
+                    if (prog->HasInlineProceduralStage(InlineProc_OffsetRootBone) && lw->OffsetRootConfig.Enabled) {
+                        bundle.Context.OffsetRootConfig = &lw->OffsetRootConfig;
+                        bundle.Context.OffsetRootState = &lw->OffsetRootState;
+                        bundle.Context.OffsetRootDiagnostic = &lw->OffsetRootDiagnostic;
+                    }
                 }
             }
 

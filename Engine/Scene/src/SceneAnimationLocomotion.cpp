@@ -40,6 +40,9 @@ namespace Kite::SceneAnimationDetail {
             AnimatorComponent* AC = nullptr;
             LocomotionWarpingComponent* Comp = nullptr;
             LocomotionWarpingInput Input;
+            bool RunOffsetRoot = false;
+            bool RunWarping = false;
+            RootMotionDelta CachedRM{};
         };
 
         void ExecuteLocomotionItem(LocomotionWorkItem& item, float dt) {
@@ -52,10 +55,27 @@ namespace Kite::SceneAnimationDetail {
             };
             item.AC->AnimatorInstance->ApplyPostEvaluationModifier(
                 [&](AnimationPose& ioPose, const Skeleton& skeleton, const std::vector<size_t>& evalOrder) -> bool {
-                    std::string diag;
-                    const bool ok = LocomotionWarpingSolver::Solve(
-                        ioPose, skeleton, evalOrder, item.Comp->Config, item.Input, dt, item.Comp->RuntimeState, &diag);
-                    item.Comp->Diagnostic = std::move(diag);
+                    bool ok = true;
+                    if (item.RunOffsetRoot) {
+                        OffsetRootBoneInput orbInput;
+                        orbInput.ActorWorldPosD = item.Input.ActorWorldPosD;
+                        orbInput.ActorWorldMatrix = item.Input.ActorWorldMatrix;
+                        orbInput.GroundVelocityWorld = item.Input.GroundVelocityWorld;
+                        orbInput.IsGrounded = item.Input.IsGrounded;
+                        orbInput.RootMotionLocalTranslation = item.CachedRM.LocalTranslation;
+                        orbInput.RootMotionYawRadians = item.CachedRM.YawRadians;
+                        std::string orbDiag;
+                        ok &= OffsetRootBoneSolver::Solve(
+                            ioPose, skeleton, evalOrder, item.Comp->OffsetRootConfig, orbInput, dt,
+                            item.Comp->OffsetRootState, &orbDiag);
+                        item.Comp->OffsetRootDiagnostic = std::move(orbDiag);
+                    }
+                    if (item.RunWarping) {
+                        std::string diag;
+                        ok &= LocomotionWarpingSolver::Solve(
+                            ioPose, skeleton, evalOrder, item.Comp->Config, item.Input, dt, item.Comp->RuntimeState, &diag);
+                        item.Comp->Diagnostic = std::move(diag);
+                    }
                     return ok;
                 });
         }
@@ -103,7 +123,11 @@ namespace Kite::SceneAnimationDetail {
             auto& lw = registry.get<LocomotionWarpingComponent>(entityID);
 
             const auto prog = ac.AnimatorInstance ? ac.AnimatorInstance->GetCompiledProgram() : nullptr;
-            if (prog && prog->HasInlineProceduralStage(InlineProc_LocomotionWarping)) {
+            const bool inlineWarp = prog && prog->HasInlineProceduralStage(InlineProc_LocomotionWarping);
+            const bool inlineOffset = prog && prog->HasInlineProceduralStage(InlineProc_OffsetRootBone);
+            const bool wantWarp = lw.Config.Enabled && !inlineWarp;
+            const bool wantOffset = lw.OffsetRootConfig.Enabled && !inlineOffset;
+            if (!wantWarp && !wantOffset) {
                 continue;
             }
 
@@ -111,11 +135,17 @@ namespace Kite::SceneAnimationDetail {
             const bool ragdollFull = SceneRagdollBridge::IsEntityDrivenByFullRagdoll(scene, entityID);
             const bool validAnim = ac.Playing && ac.AnimatorInstance && ac.AnimatorInstance->GetSkeleton();
 
-            if (!activeEntity || ragdollFull || !validAnim || !lw.Enabled || !lw.Config.Enabled) {
-                lw.RuntimeState.Reset();
-                lw.Diagnostic = (!validAnim && activeEntity && lw.Enabled)
-                    ? "LocomotionWarping requires AnimatorComponent with a valid Skeleton."
-                    : std::string{};
+            if (!activeEntity || ragdollFull || !validAnim || !lw.Enabled) {
+                if (wantWarp) {
+                    lw.RuntimeState.Reset();
+                    lw.Diagnostic = (!validAnim && activeEntity && lw.Enabled)
+                        ? "LocomotionWarping requires AnimatorComponent with a valid Skeleton."
+                        : std::string{};
+                }
+                if (wantOffset) {
+                    lw.OffsetRootState.Reset();
+                    lw.OffsetRootDiagnostic.clear();
+                }
                 continue;
             }
 
@@ -147,6 +177,19 @@ namespace Kite::SceneAnimationDetail {
             item.Input.ActorWorldMatrix = worldMat;
             item.Input.GroundVelocityWorld = velWorld;
             item.Input.IsGrounded = isGrounded;
+            item.RunOffsetRoot = wantOffset;
+            item.RunWarping = wantWarp;
+            if (wantOffset && ac.AnimatorInstance) {
+                item.CachedRM = ac.AnimatorInstance->GetLastRootMotionDelta();
+                if (!item.CachedRM.HasMotion) {
+                    if (const auto* ccc = registry.try_get<CharacterControllerComponent>(entityID);
+                        ccc && ccc->PendingRootMotion.Valid) {
+                        item.CachedRM.LocalTranslation = ccc->PendingRootMotion.LocalTranslation;
+                        item.CachedRM.YawRadians = ccc->PendingRootMotion.YawDeltaRadians;
+                        item.CachedRM.HasMotion = true;
+                    }
+                }
+            }
             workItems.push_back(std::move(item));
         }
 
@@ -224,7 +267,9 @@ namespace Kite::SceneAnimationDetail {
         desc.PostCopyFn = [](const ComponentCopyContext&, void* dstComponent) {
             auto& copy = *static_cast<LocomotionWarpingComponent*>(dstComponent);
             copy.RuntimeState.Reset();
+            copy.OffsetRootState.Reset();
             copy.Diagnostic.clear();
+            copy.OffsetRootDiagnostic.clear();
         };
 
         ReflectedCodecOverrides overrides;

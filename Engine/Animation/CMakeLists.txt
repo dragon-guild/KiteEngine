@@ -34,6 +34,7 @@ add_library(KiteAnimation OBJECT
     src/AnimationIK.cpp
     src/AnimationIK_Procedural.cpp
     src/LocomotionWarping.cpp
+    src/OffsetRootBone.cpp
     src/MotionWarping.cpp
     src/SpringBoneSolver.cpp
     src/SkeletalMesh.cpp

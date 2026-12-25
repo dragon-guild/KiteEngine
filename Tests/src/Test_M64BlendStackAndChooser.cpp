@@ -20,6 +20,7 @@
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/LocomotionWarping.hpp>
+#include <Kite/OffsetRootBone.hpp>
 #include <Kite/MotionMatchBlendStack.hpp>
 #include <Kite/MotionMatchReplication.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
@@ -1155,6 +1156,128 @@ namespace {
         return ok;
     }
 
+    bool TestOffsetRootBoneDecouplingAndZUpScale() {
+        std::cout << "[M64-OffsetRootBone] Running TestOffsetRootBoneDecouplingAndZUpScale...\n";
+        bool ok = true;
+
+        // 1. Y-up meter rig: absorb capsule/root-motion divergence, clamp, release, teleport reset.
+        const auto yUpDef = MakeRigDef();
+        auto yUpRig = Kite::BuildAnimationSkeleton(yUpDef);
+        std::vector<size_t> evalOrder;
+        ok &= Check(yUpRig && yUpRig->BuildEvaluationOrder(evalOrder), "Build Y-up rig eval order");
+
+        Kite::AnimationPose pose;
+        pose.InitFromSkeletonBindPose(*yUpRig);
+        Kite::OffsetRootBoneConfig cfg;
+        cfg.Enabled = true;
+        cfg.RootBoneName = "root";
+        cfg.MaxTranslationOffset = 0.22f;
+        cfg.MaxYawOffsetRadians = 0.60f;
+        cfg.TranslationReleaseRate = 6.0f;
+        cfg.YawReleaseRate = 6.0f;
+        cfg.SpeedReleaseScale = 1.5f;
+
+        Kite::OffsetRootBoneRuntimeState state;
+        Kite::OffsetRootBoneInput inp;
+        inp.ActorWorldPosD = glm::dvec3(0.0);
+        inp.ActorWorldMatrix = glm::mat4(1.0f);
+        inp.GroundVelocityWorld = glm::vec3(0.0f, 0.0f, 0.0f);
+        inp.IsGrounded = true;
+
+        const float dt = 1.0f / 60.0f;
+        ok &= Check(Kite::OffsetRootBoneSolver::Solve(pose, *yUpRig, evalOrder, cfg, inp, dt, state),
+                    "OffsetRootBone init tick succeeds");
+        ok &= Check(glm::length(state.OffsetWorldXZ) < 1e-5f, "Zero offset on init tick");
+
+        // Feed huge mismatch (1.0m forward RM, 0.0m capsule move, 1.5 rad yaw RM) -> must clamp cleanly.
+        inp.RootMotionLocalTranslation = glm::vec3(0.0f, 0.0f, 1.0f);
+        inp.RootMotionYawRadians = 1.5f;
+        pose.InitFromSkeletonBindPose(*yUpRig);
+        ok &= Check(Kite::OffsetRootBoneSolver::Solve(pose, *yUpRig, evalOrder, cfg, inp, dt, state),
+                    "OffsetRootBone divergence tick succeeds");
+        ok &= Check(glm::length(state.OffsetWorldXZ) <= cfg.MaxTranslationOffset + 1e-4f,
+                    "OffsetRootBone clamps horizontal translation offset");
+        ok &= Check(std::abs(state.OffsetYawRadians) <= cfg.MaxYawOffsetRadians + 1e-4f,
+                    "OffsetRootBone clamps yaw offset");
+        ok &= Check(pose.Transforms[0].Translation.z > 0.15f,
+                    "OffsetRootBone shifts root bone translation in actor meters");
+
+        // Release smoothly back to zero with no further mismatch.
+        inp.RootMotionLocalTranslation = glm::vec3(0.0f);
+        inp.RootMotionYawRadians = 0.0f;
+        inp.GroundVelocityWorld = glm::vec3(0.0f, 0.0f, 4.0f);
+        for (int i = 0; i < 60; ++i) {
+            pose.InitFromSkeletonBindPose(*yUpRig);
+            ok &= Check(Kite::OffsetRootBoneSolver::Solve(pose, *yUpRig, evalOrder, cfg, inp, dt, state),
+                        "OffsetRootBone release tick succeeds");
+        }
+        ok &= Check(glm::length(state.OffsetWorldXZ) < 0.01f && std::abs(state.OffsetYawRadians) < 0.01f,
+                    "OffsetRootBone releases smoothly toward zero");
+
+        // Teleport reset.
+        inp.RootMotionLocalTranslation = glm::vec3(0.2f, 0.0f, 0.0f);
+        pose.InitFromSkeletonBindPose(*yUpRig);
+        Kite::OffsetRootBoneSolver::Solve(pose, *yUpRig, evalOrder, cfg, inp, dt, state);
+        inp.ActorWorldPosD = glm::dvec3(10.0, 0.0, 0.0);
+        pose.InitFromSkeletonBindPose(*yUpRig);
+        Kite::OffsetRootBoneSolver::Solve(pose, *yUpRig, evalOrder, cfg, inp, dt, state);
+        ok &= Check(glm::length(state.OffsetWorldXZ) < 1e-5f && std::abs(state.OffsetYawRadians) < 1e-5f,
+                    "OffsetRootBone resets cleanly on teleport");
+
+        // 2. Z-up cm rig (FBX_Node_0 has R_x(-90) + scale 0.01): 0.20m actor offset must move root by ~20cm local!
+        Kite::SkeletonDefinition cmRigDef;
+        cmRigDef.SchemaVersion = 1u;
+        cmRigDef.Id = Kite::GenerateAnimationId();
+        cmRigDef.Name = "ZUpCmOffsetRig";
+        auto addCmBone = [&](const std::string& name, int parent, const glm::vec3& t, const glm::quat& r, const glm::vec3& s) {
+            Kite::Bone b;
+            b.Name = name; b.ParentID = parent;
+            b.HasExplicitBindTRS = true;
+            b.BindTranslation = t; b.BindRotation = r; b.BindScale = s;
+            b.LocalTransform = glm::translate(glm::mat4(1.0f), t) * glm::mat4_cast(r) * glm::scale(glm::mat4(1.0f), s);
+            cmRigDef.Bones.push_back(std::move(b));
+        };
+        const glm::quat rxNeg90 = glm::angleAxis(-1.57079633f, glm::vec3(1.0f, 0.0f, 0.0f));
+        addCmBone("FBX_Node_0", -1, glm::vec3(0.0f), rxNeg90, glm::vec3(0.01f));
+        addCmBone("root", 0, glm::vec3(0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
+        addCmBone("pelvis", 1, glm::vec3(0.0f, 0.0f, 93.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
+        {
+            std::vector<glm::mat4> cmG(cmRigDef.Bones.size(), glm::mat4(1.0f));
+            for (size_t i = 0; i < cmRigDef.Bones.size(); ++i) {
+                const int p = cmRigDef.Bones[i].ParentID;
+                cmG[i] = (p >= 0) ? (cmG[static_cast<size_t>(p)] * cmRigDef.Bones[i].LocalTransform) : cmRigDef.Bones[i].LocalTransform;
+                cmRigDef.Bones[i].InverseBindMatrix = glm::inverse(cmG[i]);
+            }
+            cmRigDef.CompatibilitySignature = Kite::SkeletonDefinition::ComputeSignature(cmRigDef.Bones);
+        }
+        auto cmRig = Kite::BuildAnimationSkeleton(cmRigDef);
+        std::vector<size_t> cmOrder;
+        ok &= Check(cmRig && cmRig->BuildEvaluationOrder(cmOrder), "Build Z-up cm rig order");
+        Kite::AnimationPose cmPose;
+        cmPose.InitFromSkeletonBindPose(*cmRig);
+        Kite::OffsetRootBoneRuntimeState cmState;
+        Kite::OffsetRootBoneInput cmInp;
+        cmInp.ActorWorldPosD = glm::dvec3(0.0);
+        cmInp.ActorWorldMatrix = glm::mat4(1.0f);
+        Kite::OffsetRootBoneSolver::Solve(cmPose, *cmRig, cmOrder, cfg, cmInp, dt, cmState);
+
+        cmInp.RootMotionLocalTranslation = glm::vec3(0.0f, 0.0f, 0.20f);
+        cmInp.RootMotionYawRadians = 0.25f;
+        cmPose.InitFromSkeletonBindPose(*cmRig);
+        ok &= Check(Kite::OffsetRootBoneSolver::Solve(cmPose, *cmRig, cmOrder, cfg, cmInp, dt, cmState),
+                    "Z-up cm OffsetRootBone solve succeeds");
+        std::vector<glm::mat4> cmGlobals;
+        cmPose.ComputeGlobalMatricesWithOrder(*cmRig, cmOrder, cmGlobals);
+        const glm::vec3 rootActorPos(cmGlobals[1][3]);
+        std::cout << "  Z-up cm OffsetRootBone actor-space root=(" << rootActorPos.x << ", "
+                  << rootActorPos.y << ", " << rootActorPos.z << ")m, expected Z~" << cmState.OffsetWorldXZ.z << "m\n";
+        ok &= Check(std::abs(rootActorPos.z - cmState.OffsetWorldXZ.z) < 0.005f && rootActorPos.z > 0.14f,
+                    "Z-up cm OffsetRootBone converts actor meters to local cm cleanly");
+        ok &= Check(std::abs(cmGlobals[2][3].y - 0.93f) < 0.005f,
+                    "Z-up cm OffsetRootBone preserves pelvis height at 0.93m");
+        return ok;
+    }
+
 } // namespace
 
 int main() {
@@ -1165,6 +1288,7 @@ int main() {
     allOk &= TestSelectByChooserAndStrictVFSPack();
     allOk &= TestMirroredCurveSwapAndFootLocking();
     allOk &= TestDeadBlendContinuityAndZeroAlloc();
+    allOk &= TestOffsetRootBoneDecouplingAndZUpScale();
     if (!allOk) {
         std::cerr << "KiteM64BlendStackAndChooserTests: FAILED\n";
         return 1;

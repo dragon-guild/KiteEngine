@@ -16,6 +16,7 @@
 
 #include <Kite/AnimationIK.hpp>
 #include <Kite/LocomotionWarping.hpp>
+#include <Kite/OffsetRootBone.hpp>
 #include <Kite/MotionWarping.hpp>
 #include <Kite/SpringBoneSolver.hpp>
 #include <glm/glm.hpp>
@@ -40,6 +41,14 @@ namespace Kite {
         const LocomotionWarpingConfig* LocomotionWarpConfig = nullptr;
         LocomotionWarpingRuntimeState* LocomotionWarpState = nullptr;
         std::string* LocomotionWarpDiagnostic = nullptr;
+
+        // OffsetRootBone (decouples visual root from physics capsule)
+        const OffsetRootBoneConfig* OffsetRootConfig = nullptr;
+        OffsetRootBoneRuntimeState* OffsetRootState = nullptr;
+        glm::vec3 RootMotionLocalTranslation{ 0.0f };
+        float RootMotionYawRadians = 0.0f;
+        bool HasRootMotionOverride = false;
+        std::string* OffsetRootDiagnostic = nullptr;
 
         // Two-Bone Foot IK
         const FootIKConfig* FootIK = nullptr;

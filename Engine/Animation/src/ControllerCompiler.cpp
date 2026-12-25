@@ -658,6 +658,11 @@ namespace {
         }
 
         auto mapInlineProcedural = [&](CompiledPoseOpKind& outKind, uint32_t& outMaskBit) -> bool {
+            if (nt == "ApplyOffsetRootBone" || nt == "OffsetRootBone") {
+                outKind = CompiledPoseOpKind::ApplyOffsetRootBone;
+                outMaskBit = InlineProc_OffsetRootBone;
+                return true;
+            }
             if (nt == "ApplyLocomotionWarping" || nt == "LocomotionWarping") {
                 outKind = CompiledPoseOpKind::ApplyLocomotionWarping;
                 outMaskBit = InlineProc_LocomotionWarping;

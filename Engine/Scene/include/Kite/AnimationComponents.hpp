@@ -576,10 +576,13 @@ namespace Kite {
     struct LocomotionWarpingComponent {
         bool Enabled = true;
         LocomotionWarpingConfig Config;
+        OffsetRootBoneConfig OffsetRootConfig;
         bool UseExplicitVelocityOverride = false;
         glm::vec3 ExplicitGroundVelocityWorld{ 0.0f };
         LocomotionWarpingRuntimeState RuntimeState;
+        OffsetRootBoneRuntimeState OffsetRootState;
         std::string Diagnostic;
+        std::string OffsetRootDiagnostic;
     };
 
     struct MotionWarpTargetEntry {
