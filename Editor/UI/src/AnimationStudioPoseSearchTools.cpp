@@ -309,6 +309,12 @@ using namespace Kite::AnimationStudioInternal;
         if (changed) {
             SetPreviewMotionMatchDirection(m_PoseSearchDebugYawDeg, m_PoseSearchDebugSpeed);
         }
+        ImGui::Spacing();
+        ImGui::Checkbox("Show 3D Trajectory Diff Gizmos##MMGizmoToggle", &m_ShowMotionMatchingGizmos);
+        if (m_PreviewControllerAnimator && m_PreviewControllerAnimator->GetStateMachine()) {
+            auto& instMut = m_PreviewControllerAnimator->GetStateMachine()->GetMutableInstanceState();
+            m_RewindDebugger.RenderEmbedded(&instMut);
+        }
         EditorWidgets::EndComponentCard();
     }
 

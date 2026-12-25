@@ -27,6 +27,7 @@
 #include <Kite/Entity.hpp>
 #include <Kite/GuiTextureLease.hpp>
 #include <Kite/MirrorDataTable.hpp>
+#include <Kite/MotionMatchRewindDebuggerPanel.hpp>
 #include <Kite/NodeCanvasWidget.hpp>
 #include <Kite/PerspectiveCamera.hpp>
 #include <Kite/PoseSearchSchema.hpp>
@@ -896,6 +897,7 @@ namespace Kite {
         bool m_ShowInfluenceAABBs = false;
         bool m_ShowIKAndSpringGizmos = true;
         bool m_ShowMotionMatchingGizmos = true;
+        MotionMatchRewindDebuggerPanel m_RewindDebugger;
         std::unordered_map<std::string, float> m_PreviewMorphWeights;
         float m_PoseSearchDebugYawDeg = 0.0f;
         float m_PoseSearchDebugSpeed = 1.5f;
