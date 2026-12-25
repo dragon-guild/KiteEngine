@@ -18,6 +18,7 @@
 #include "PluginCli.hpp"
 #include "AICli.hpp"
 #include "SplineCli.hpp"
+#include "VehicleCli.hpp"
 #include "WeatherCli.hpp"
 #include <Kite/AnimationImporter.hpp>
 #include <Kite/AssetImporter.hpp>
@@ -96,6 +97,7 @@ namespace {
             << "  KiteCooker spline-inspect <scene.kitescene> [--format text|json]\n"
             << "  KiteCooker ai-inspect <bt.kiteasset|scene.kitescene> [--format text|json]\n"
             << "  KiteCooker weather-inspect <profile.kiteasset|scene.kitescene> [--format text|json]\n"
+            << "  KiteCooker vehicle-inspect <blueprint.kiteasset|scene.kitescene> [--format text|json]\n"
             << "  KiteCooker plugin-inspect <project_or_scene_or_dir> [--format text|json] [--engine-plugins <dir>]\n\n"
             << "Pack Options:\n"
             << "  --project <path>            Required path to .kiteproj file\n"
@@ -1558,6 +1560,9 @@ int main(int argc, char** argv) {
         }
         if (cmd == "weather-inspect") {
             return KiteCookerCli::HandleWeatherInspect(subArgs);
+        }
+        if (cmd == "vehicle-inspect") {
+            return KiteCookerCli::HandleVehicleInspect(subArgs);
         }
         if (cmd == "plugin-inspect") {
             return KiteCookerCli::HandlePluginInspect(subArgs);

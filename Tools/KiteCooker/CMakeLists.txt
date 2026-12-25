@@ -20,6 +20,7 @@ add_executable(KiteCooker
     src/MotionMatchCli.cpp
     src/PluginCli.cpp
     src/SplineCli.cpp
+    src/VehicleCli.cpp
     src/WeatherCli.cpp
 )
 

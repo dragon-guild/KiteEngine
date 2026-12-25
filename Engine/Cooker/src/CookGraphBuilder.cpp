@@ -44,6 +44,8 @@
 #include <Kite/SurfaceAudioTable.hpp>
 #include <Kite/WeatherCooker.hpp>
 #include <Kite/WeatherProfile.hpp>
+#include <Kite/VehicleCooker.hpp>
+#include <Kite/VehicleBlueprint.hpp>
 #include <Kite/WaterCooker.hpp>
 #include <Kite/TextureDescriptor.hpp>
 #include <Kite/VFXAssetCodec.hpp>
@@ -2859,6 +2861,19 @@ namespace Kite {
                             for (const auto& refPath : WeatherCooker::CollectReferencedAssetPaths(profile)) {
                                 EmitReferenceEdge(file->EmbeddedUUID, file->RelativePath, sourceDirRel,
                                                   "WeatherProfile.AssetRef", refPath,
+                                                  CookTargetKind::Unknown, AssetEdgeRequirement::OptionalWithFallback);
+                            }
+                        }
+                        break;
+                    }
+                    case AssetKind::VehicleBlueprint: {
+                        const std::string bpText = FileSystem::ReadTextFile(file->AbsolutePath);
+                        VehicleBlueprintData bp{};
+                        if (VehicleBlueprintCodec::ParseText(bpText, bp, nullptr)) {
+                            const std::string sourceDirRel = PathToUtf8(std::filesystem::path(file->RelativePath).parent_path());
+                            for (const auto& refPath : VehicleCooker::CollectReferencedAssetPaths(bp)) {
+                                EmitReferenceEdge(file->EmbeddedUUID, file->RelativePath, sourceDirRel,
+                                                  "VehicleBlueprint.AssetRef", refPath,
                                                   CookTargetKind::Unknown, AssetEdgeRequirement::OptionalWithFallback);
                             }
                         }
