@@ -72,5 +72,8 @@ namespace Kite::SceneAnimationDetail {
 
     void RegisterLocomotionWarpingCodec(ComponentCodecRegistry& codecs);
     void RegisterAnimationWave1ComponentCodecs(ComponentCodecRegistry& codecs);
+    void RegisterMotionTrajectoryCodec(ComponentCodecRegistry& codecs);
+    void ResetMotionTrajectory(SceneData& scene, entt::entity entity);
+    void UpdateMotionTrajectories(SceneData& scene, float dt);
 
 } // namespace Kite::SceneAnimationDetail

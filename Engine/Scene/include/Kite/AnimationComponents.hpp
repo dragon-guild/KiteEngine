@@ -757,4 +757,112 @@ namespace Kite {
         }
     };
 
+    /// M64B-B0.1: Zero-allocation sample entry for MotionTrajectoryComponent history ring buffer.
+    struct MotionTrajectorySample {
+        glm::vec3 WorldPos{ 0.0f };
+        glm::vec2 WorldFacingXZ{ 0.0f, 1.0f };
+        float ElapsedTime = 0.0f;
+    };
+
+    /// M64B-B0.1: ECS Motion Trajectory generator (Past + Future horizons, zero steady-state allocations).
+    struct MotionTrajectoryComponent {
+        static constexpr uint32_t kHistoryCapacity = 32u;
+
+        // Reflected configuration fields
+        bool Enabled = true;
+        bool AutoSubmitToAnimator = true;
+        bool StrafeMode = false;
+        bool UseRootMotionPrediction = true;
+        float SampleIntervalSec = 0.05f;
+        float GroundAccel = 14.0f;
+        float GroundDecel = 18.0f;
+        float MaxTurnRateDegPerSec = 190.0f;
+        float PivotTurnRateDegPerSec = 220.0f;
+        float PastHorizon0 = -0.60f;
+        float PastHorizon1 = -0.30f;
+        float PastHorizon2 = -0.15f;
+        float FutureHorizon0 = 0.20f;
+        float FutureHorizon1 = 0.40f;
+        float FutureHorizon2 = 0.80f;
+
+        // Script/AI-writable external intent (transient)
+        glm::vec3 DesiredVelocity{ 0.0f };
+        glm::vec3 DesiredFacing{ 0.0f, 0.0f, 1.0f };
+        bool HasExternalIntent = false;
+        float TurnTieBreakSign = 1.0f;
+        bool IsPivoting = false;
+
+        // Fixed-capacity ring buffer (zero steady-state heap allocations)
+        std::array<MotionTrajectorySample, kHistoryCapacity> History{};
+        uint32_t HistoryWriteIdx = 0u;
+        uint32_t HistoryCount = 0u;
+        float SampleAccumSec = 0.0f;
+        float ClockSec = 0.0f;
+        glm::vec3 LastWorldPos{ 0.0f };
+        bool HasLastWorldPos = false;
+
+        // Cached output (character-local XZ frame: +Z = forward, +X = right = (fwd.y, -fwd.x))
+        std::array<glm::vec2, 3> PastPosXZ{};
+        std::array<glm::vec2, 3> PastFacingXZ{ {
+            glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f)
+        } };
+        std::array<glm::vec2, 3> FuturePosXZ{};
+        std::array<glm::vec2, 3> FutureFacingXZ{ {
+            glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f)
+        } };
+        glm::vec3 CurrentHorizontalVelocity{ 0.0f };
+        float CurrentGroundSpeed = 0.0f;
+        bool TrajectoryValid = false;
+
+        void Reset() noexcept {
+            History.fill(MotionTrajectorySample{});
+            HistoryWriteIdx = 0u;
+            HistoryCount = 0u;
+            SampleAccumSec = 0.0f;
+            ClockSec = 0.0f;
+            LastWorldPos = glm::vec3(0.0f);
+            HasLastWorldPos = false;
+            PastPosXZ.fill(glm::vec2(0.0f));
+            PastFacingXZ.fill(glm::vec2(0.0f, 1.0f));
+            FuturePosXZ.fill(glm::vec2(0.0f));
+            FutureFacingXZ.fill(glm::vec2(0.0f, 1.0f));
+            CurrentHorizontalVelocity = glm::vec3(0.0f);
+            CurrentGroundSpeed = 0.0f;
+            TrajectoryValid = false;
+        }
+
+        void PopulateQuery(PoseSearchQuery& query) const noexcept {
+            if (HistoryCount >= 2u) {
+                query.HasPastTrajectory = true;
+                query.PastTrajectoryCount = 3u;
+                query.PastTrajectoryOffsets[0] = PastHorizon0;
+                query.PastTrajectoryOffsets[1] = PastHorizon1;
+                query.PastTrajectoryOffsets[2] = PastHorizon2;
+                for (size_t i = 0; i < 3u; ++i) {
+                    query.PastTrajectoryPosXZ[i] = PastPosXZ[i];
+                    query.PastTrajectoryFacingXZ[i] = PastFacingXZ[i];
+                }
+            }
+            query.FutureTrajectoryCount = 3u;
+            query.FutureTrajectoryOffsets[0] = FutureHorizon0;
+            query.FutureTrajectoryOffsets[1] = FutureHorizon1;
+            query.FutureTrajectoryOffsets[2] = FutureHorizon2;
+            for (size_t i = 0; i < 3u; ++i) {
+                query.FutureTrajectoryPosXZ[i] = FuturePosXZ[i];
+                query.FutureTrajectoryFacingXZ[i] = FutureFacingXZ[i];
+                // Keep legacy 3-slot fallback populated as well.
+                query.TrajectoryPosXZ[i] = FuturePosXZ[i];
+                query.TrajectoryFacingXZ[i] = FutureFacingXZ[i];
+            }
+        }
+    };
+
+    KITE_API void EvaluateMotionTrajectoryStep(MotionTrajectoryComponent& traj,
+                                               const glm::vec3& worldPos,
+                                               const glm::vec2& worldFwdXZ,
+                                               const glm::vec3& curHorizVel,
+                                               const glm::vec3& desiredHorizVel,
+                                               const glm::vec3& desiredFaceDir,
+                                               float dt) noexcept;
+
 } // namespace Kite

@@ -47,6 +47,7 @@ add_library(KiteScene OBJECT
     src/SceneAnimationProceduralIK.cpp
     src/SceneAnimationLocomotion.cpp
     src/SceneAnimationComponentCodecs.cpp
+    src/SceneMotionTrajectory.cpp
     src/SceneAnimationMorphs.cpp
     src/SceneUISystem.cpp
     src/CameraDirector.cpp

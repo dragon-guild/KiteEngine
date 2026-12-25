@@ -159,6 +159,11 @@ void GASPControlScript::OnCreate() {
         auto& pawn = GetEntity().AddComponent<Kite::PawnControlInputComponent>();
         pawn.ControlEulerDeg = { -14.0f, 0.0f, 0.0f };
     }
+    if (!HasComponent<Kite::MotionTrajectoryComponent>()) {
+        auto& traj = GetEntity().AddComponent<Kite::MotionTrajectoryComponent>();
+        traj.AutoSubmitToAnimator = false;
+        traj.Reset();
+    }
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         anim.Playing = true;
@@ -335,17 +340,44 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
         }
     }
 
-    std::array<glm::vec2, 3> futurePos{};
-    std::array<glm::vec2, 3> futureFac{};
-    simulateTrajectory(kFutureHorizons, futurePos, futureFac);
-    query.FutureTrajectoryCount = 3u;
-    for (size_t h = 0; h < 3u; ++h) {
-        query.FutureTrajectoryOffsets[h] = kFutureHorizons[h];
-        query.FutureTrajectoryPosXZ[h] = futurePos[h];
-        query.FutureTrajectoryFacingXZ[h] = futureFac[h];
+    // Populate Future (and Past/legacy) trajectory via M64B MotionTrajectoryComponent when present.
+    bool populatedTrajectoryFromComponent = false;
+    if (HasComponent<Kite::MotionTrajectoryComponent>() && HasComponent<Kite::TransformComponent>()) {
+        auto& traj = GetComponent<Kite::MotionTrajectoryComponent>();
+        traj.AutoSubmitToAnimator = false;
+        traj.StrafeMode = StrafeMode;
+        traj.GroundAccel = groundAccel;
+        traj.GroundDecel = groundDecel;
+        traj.IsPivoting = m_IsPivoting;
+        traj.TurnTieBreakSign = m_PivotTurnSign;
+        traj.DesiredVelocity = desiredHorizVel;
+        traj.DesiredFacing = desiredFaceDir;
+        traj.HasExternalIntent = true;
+        Kite::EvaluateMotionTrajectoryStep(
+            traj,
+            GetComponent<Kite::TransformComponent>().Translation,
+            baseFwdXZ,
+            curHorizVel,
+            desiredHorizVel,
+            desiredFaceDir,
+            1.0f / 60.0f);
+        traj.PopulateQuery(query);
+        populatedTrajectoryFromComponent = true;
     }
 
-    simulateTrajectory(kLegacyHorizons, query.TrajectoryPosXZ, query.TrajectoryFacingXZ);
+    if (!populatedTrajectoryFromComponent) {
+        std::array<glm::vec2, 3> futurePos{};
+        std::array<glm::vec2, 3> futureFac{};
+        simulateTrajectory(kFutureHorizons, futurePos, futureFac);
+        query.FutureTrajectoryCount = 3u;
+        for (size_t h = 0; h < 3u; ++h) {
+            query.FutureTrajectoryOffsets[h] = kFutureHorizons[h];
+            query.FutureTrajectoryPosXZ[h] = futurePos[h];
+            query.FutureTrajectoryFacingXZ[h] = futureFac[h];
+        }
+
+        simulateTrajectory(kLegacyHorizons, query.TrajectoryPosXZ, query.TrajectoryFacingXZ);
+    }
 
     // Only write legacy foot/pelvis fields when PoseHistory did not already populate
     // schema-aligned custom samples (avoids overwriting smoothed history features).

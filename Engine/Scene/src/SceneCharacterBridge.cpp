@@ -14,6 +14,7 @@
 
 #include <Kite/SceneCharacterBridge.hpp>
 #include <Kite/SceneAnimationSystem.hpp>
+#include "SceneAnimationInternal.hpp"
 #include <Kite/SceneVFXSystem.hpp>
 #include <Kite/SceneData.hpp>
 #include <Kite/Scene.hpp>
@@ -86,6 +87,9 @@ namespace {
         }
         for (auto entityID : registry.view<AnimationEventBufferComponent>()) {
             registry.get<AnimationEventBufferComponent>(entityID).Clear();
+        }
+        for (auto entityID : registry.view<MotionTrajectoryComponent>()) {
+            registry.get<MotionTrajectoryComponent>(entityID).Reset();
         }
     }
 
@@ -274,6 +278,7 @@ namespace {
     }
 
     void SceneCharacterBridge::UpdateAnimationAndVFX(SceneData& scene, Timestep fixedDt, PhysicsScene* physicsScene) {
+        SceneAnimationDetail::UpdateMotionTrajectories(scene, fixedDt.GetSeconds());
         SceneAnimationSystem::ExecuteAnimationVFXPhase(scene, fixedDt, physicsScene);
     }
 
@@ -295,6 +300,7 @@ namespace {
         if (auto* ac = registry.try_get<AnimatorComponent>(entityID)) {
             ac->NotifyTeleportDiscontinuity();
         }
+        SceneAnimationDetail::ResetMotionTrajectory(scene, entityID);
     }
 
     void SceneCharacterBridge::NotifyControllerRebound(SceneData& scene, entt::entity entityID) {
@@ -310,6 +316,7 @@ namespace {
         if (auto* ac = registry.try_get<AnimatorComponent>(entityID)) {
             ac->NotifyTeleportDiscontinuity();
         }
+        SceneAnimationDetail::ResetMotionTrajectory(scene, entityID);
     }
 
     void SceneCharacterBridge::NotifyAnimatorRemoved(SceneData& scene, entt::entity entityID) {
@@ -383,6 +390,9 @@ namespace {
         }
         for (auto entityID : registry.view<AnimatorComponent>()) {
             registry.get<AnimatorComponent>(entityID).LastTickIndex = 0;
+        }
+        for (auto entityID : registry.view<MotionTrajectoryComponent>()) {
+            registry.get<MotionTrajectoryComponent>(entityID).Reset();
         }
     }
 
