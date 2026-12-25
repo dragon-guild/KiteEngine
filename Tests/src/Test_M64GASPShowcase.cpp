@@ -1081,6 +1081,122 @@ namespace {
         return g_Failures == 0;
     }
 
+    bool TestGASPFullFidelityStack() {
+        const std::filesystem::path contentRoot = std::filesystem::path("Samples/GASPAniGym/Content");
+        FileSystem::SetAssetDirectory(contentRoot);
+        std::string err;
+        auto skel = LoadAnimationSkeleton("characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset", "", &err);
+        CHECK(skel != nullptr);
+        if (!skel) return false;
+        auto prog = LoadCompiledControllerProgram("characters/UEFN_Mannequin/GASP_Mannequin_Controller.kiteasset", skel, "", &err);
+        CHECK(prog != nullptr);
+        if (!prog) return false;
+
+        // Verify all 4 inline procedural stages are compiled cleanly.
+        const bool hasOffsetRoot = prog->HasInlineProceduralStage(InlineProc_OffsetRootBone);
+        const bool hasWarp = prog->HasInlineProceduralStage(InlineProc_LocomotionWarping);
+        const bool hasFootIK = prog->HasInlineProceduralStage(InlineProc_FootIK);
+        const bool hasLookAt = prog->HasInlineProceduralStage(InlineProc_LookAtIK);
+        CHECK(hasOffsetRoot && hasWarp && hasFootIK && hasLookAt);
+
+        // Verify LeanLeft / LeanRight additive layers compiled.
+        CHECK(prog->LayerLookup.find("LeanLeft") != prog->LayerLookup.end());
+        CHECK(prog->LayerLookup.find("LeanRight") != prog->LayerLookup.end());
+
+        // Verify DeadBlend + WalkStart chooser resolution + Lean + LookAtIK axis direction.
+        AnimatorInstanceState inst;
+        inst.Initialize(prog);
+        inst.SetMotionMatchBlendMode(MotionMatchBlendMode::DeadBlend);
+        inst.SetDeadBlendDecayRate(10.0f);
+        inst.SetBool("IsGrounded", true);
+        inst.SetBool("IsCrouching", false);
+        inst.SetBool("StrafeMode", false);
+        inst.SetBool("IsPivoting", false);
+        inst.SetBool("IsStarting", true);
+        inst.SetInt("Gait", 1);
+        inst.SetFloat("Speed", 1.2f);
+
+        PoseSearchQuery q{};
+        FillFutureTrajectory(q, glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.85f), glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, 1.0f));
+        inst.SetMotionMatchQuery(q);
+        for (int i = 0; i < 6; ++i) inst.StepFixed(1.0f / 60.0f);
+
+        const auto activeDb = inst.GetActivePoseSearchDatabase();
+        const bool sawWalkStart = activeDb && activeDb->GetName() == "PSDB_GASP_Walk_Start";
+        CHECK(sawWalkStart);
+
+        // Exercise LeanLeft / LeanRight additive layers & LookAtIK right-side target (+X actor).
+        inst.SetFloat("LeanLeftWeight", 0.6f);
+        inst.SetFloat("LeanRightWeight", 0.0f);
+        inst.StepFixed(1.0f / 60.0f);
+        AnimationPose basePose = inst.GetCurrentPose();
+        int32_t headIdx = skel->FindBoneIndex("head");
+        CHECK(headIdx >= 0);
+
+        PoseEvalScratch scratch;
+        OffsetRootBoneConfig orbCfg;
+        orbCfg.Enabled = true;
+        orbCfg.RootBoneName = "root";
+        OffsetRootBoneRuntimeState orbState;
+
+        LocomotionWarpingConfig lwCfg;
+        lwCfg.Enabled = true;
+        lwCfg.PelvisBoneName = "pelvis";
+        lwCfg.SpineRootBoneName = "spine_01";
+        lwCfg.EnablePelvisSpring = true;
+        lwCfg.EnableFootRoll = true;
+        LocomotionWarpingRuntimeState lwState;
+
+        LookAtIKConfig lookCfg;
+        lookCfg.Enabled = true;
+        lookCfg.MasterWeight = 0.65f;
+        lookCfg.SmoothSpeed = 0.0f; // instant for deterministic check
+        lookCfg.LocalForwardAxis = glm::vec3(0.0f, -1.0f, 0.0f);
+        lookCfg.LocalUpAxis = glm::vec3(1.0f, 0.0f, 0.0f);
+        lookCfg.Bones = {
+            { "spine_03", 0.25f, 0.30f, 0.15f },
+            { "neck_01", 0.35f, 0.45f, 0.25f },
+            { "head", 0.60f, 0.70f, 0.35f }
+        };
+        LookAtIKRuntimeState lookState;
+        PoseEvalContext ctx{};
+        ctx.FixedDt = 1.0f / 60.0f;
+        ctx.IsGrounded = true;
+        ctx.OffsetRootConfig = &orbCfg;
+        ctx.OffsetRootState = &orbState;
+        ctx.LocomotionWarpConfig = &lwCfg;
+        ctx.LocomotionWarpState = &lwState;
+        ctx.LookAtIK = &lookCfg;
+        ctx.LookAtIKState = &lookState;
+        ctx.LookAtTargetActive = true;
+        ctx.LookAtTargetLocal = glm::vec3(4.0f, 1.65f, 4.0f);
+
+        std::vector<glm::mat4> gBefore, gAfter;
+        basePose.ComputeGlobalMatricesWithOrder(*skel, prog->EvalOrder, gBefore);
+        inst.UpdateAndPrune(1.0f / 60.0f, scratch, 0);
+        inst.ExecuteActiveOps(scratch, 0, nullptr, &ctx);
+        inst.GetCurrentPose().ComputeGlobalMatricesWithOrder(*skel, prog->EvalOrder, gAfter);
+
+        bool allFinite = true;
+        for (const auto& m : gAfter) {
+            for (int c = 0; c < 4; ++c) {
+                for (int r = 0; r < 4; ++r) {
+                    if (!std::isfinite(m[c][r])) allFinite = false;
+                }
+            }
+        }
+        CHECK(allFinite);
+
+        // With LocalForwardAxis=(0,-1,0), actor-forward is bone-local -Y. Check head rotated toward target X > 0.
+        const glm::vec3 fwdBefore = glm::normalize(glm::mat3(gBefore[static_cast<size_t>(headIdx)]) * glm::vec3(0.0f, -1.0f, 0.0f));
+        const glm::vec3 fwdAfter = glm::normalize(glm::mat3(gAfter[static_cast<size_t>(headIdx)]) * glm::vec3(0.0f, -1.0f, 0.0f));
+        std::printf("[INFO] GASP Full Stack: stages=(ORB=%d Warp=%d FootIK=%d LookAt=%d) walkStart=%d headFwd=(%.3f,%.3f,%.3f)->(%.3f,%.3f,%.3f)\n",
+                    hasOffsetRoot, hasWarp, hasFootIK, hasLookAt, sawWalkStart,
+                    fwdBefore.x, fwdBefore.y, fwdBefore.z, fwdAfter.x, fwdAfter.y, fwdAfter.z);
+        CHECK(fwdAfter.x > fwdBefore.x); // Turned toward +X target!
+        return g_Failures == 0;
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1097,6 +1213,7 @@ int main(int argc, char** argv) {
         TestGASPWeaponOverlayAndTraversalFade();
         TestZUpRootYawStripping();
         TestGASPTurn180LocalFrameRootMotion();
+        TestGASPFullFidelityStack();
         TestGASPCrowdBenchmark(false);
     }
     if (g_Failures == 0) {

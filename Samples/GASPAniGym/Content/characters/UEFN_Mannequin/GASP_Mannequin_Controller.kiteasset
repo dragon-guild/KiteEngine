@@ -94,6 +94,22 @@ AnimatorController {
         dampingSeconds: 0.12
     }
 
+    Parameter {
+        id: "param-gasp-lean-left"
+        name: "LeanLeftWeight"
+        type: "Float"
+        default: 0
+        dampingSeconds: 0.14
+    }
+
+    Parameter {
+        id: "param-gasp-lean-right"
+        name: "LeanRightWeight"
+        type: "Float"
+        default: 0
+        dampingSeconds: 0.14
+    }
+
     State {
         id: "st-gasp-stand"
         name: "StandLocomotion"
@@ -474,6 +490,30 @@ AnimatorController {
         loop: true
     }
 
+    Layer {
+        id: "layer-gasp-lean-left"
+        name: "LeanLeft"
+        mode: "Additive"
+        defaultWeight: 0
+        weightParameter: "LeanLeftWeight"
+        clipRef: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Lean_Pose_Left.kiteasset"
+        referencePoseClipRef: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Lean_Pose_Base.kiteasset"
+        speedMultiplier: 1.0
+        loop: true
+    }
+
+    Layer {
+        id: "layer-gasp-lean-right"
+        name: "LeanRight"
+        mode: "Additive"
+        defaultWeight: 0
+        weightParameter: "LeanRightWeight"
+        clipRef: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Lean_Pose_Right.kiteasset"
+        referencePoseClipRef: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Lean_Pose_Base.kiteasset"
+        speedMultiplier: 1.0
+        loop: true
+    }
+
     PoseGraphNode {
         id: "pg-gasp-sm"
         name: "StateMachine"
@@ -487,6 +527,13 @@ AnimatorController {
         nodeType: "SelectByChooser"
         targetRef: "characters/UEFN_Mannequin/CHT_GASP_Locomotion.kiteasset"
         graphPosition: [300, 180]
+    }
+
+    PoseGraphNode {
+        id: "pg-gasp-offset-root"
+        name: "OffsetRootBone"
+        nodeType: "ApplyOffsetRootBone"
+        graphPosition: [410, 180]
     }
 
     PoseGraphNode {
@@ -537,6 +584,13 @@ AnimatorController {
     }
 
     PoseGraphNode {
+        id: "pg-gasp-lookatik"
+        name: "LookAtIK"
+        nodeType: "ApplyLookAtIK"
+        graphPosition: [1730, 180]
+    }
+
+    PoseGraphNode {
         id: "pg-gasp-out"
         name: "OutputPose"
         nodeType: "OutputPose"
@@ -553,6 +607,13 @@ AnimatorController {
     PoseGraphLink {
         id: "lk-gasp-2"
         fromNodeId: "pg-gasp-chooser"
+        toNodeId: "pg-gasp-offset-root"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-2a"
+        fromNodeId: "pg-gasp-offset-root"
         toNodeId: "pg-gasp-traversal-slot"
         inputPin: "Input"
     }
@@ -595,6 +656,13 @@ AnimatorController {
     PoseGraphLink {
         id: "lk-gasp-5"
         fromNodeId: "pg-gasp-footik"
+        toNodeId: "pg-gasp-lookatik"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "lk-gasp-6"
+        fromNodeId: "pg-gasp-lookatik"
         toNodeId: "pg-gasp-out"
         inputPin: "Input"
     }

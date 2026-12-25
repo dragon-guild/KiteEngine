@@ -351,7 +351,8 @@ Compiled in [`Engine/Animation/src/ControllerCompiler.cpp`](../../Engine/Animati
 | `EvaluateSlot` / `EvaluateSlotAdditive` | Evaluates active `AnimationMontage`s targeting a slot | `targetRef`: slot name (default `"DefaultSlot"`); `parameterName` (or `caseRef_1`): mask ID/name; `caseRef_0: "Additive"` |
 | `InvokeLinkedLayer` / `InvokeLinkedLayerAdditive` | Evaluates hot-swapped sub-controller linked to slot | `targetRef`: slot name; `cacheName`: required interface name; `parameterName` (or `caseRef_1`): mask ID/name |
 | `ExecuteRigGraph` (`RigGraph`) | Runs compiled M57 Control Rig program | `targetRef`: RigGraph key in compile extras |
-| `ApplyLocomotionWarping` (`LocomotionWarping`) | Stride / orientation warping | Driven by `LocomotionWarpingComponent` |
+| `ApplyOffsetRootBone` (`OffsetRootBone`) | Decouples visual skeleton root from physics capsule (UE5.4 pattern), absorbing bounded translation/yaw delta and spring-releasing | Driven by `LocomotionWarpingComponent::OffsetRootConfig` |
+| `ApplyLocomotionWarping` (`LocomotionWarping`) | Stride / orientation warping, foot locking, pelvis spring damper, and heel-to-toe ankle roll | Driven by `LocomotionWarpingComponent` |
 | `ApplyFootIK` (`FootIK`) | Two-bone ground/stair foot placement + pelvis drop | Driven by `FootIKComponent` |
 | `ApplyLookAtIK` (`LookAtIK`) | Head/spine look-at tracking | Driven by `LookAtIKComponent` |
 | `ApplyHandIK` (`HandIK`) | Two-bone hand placement (e.g., rifle foregrip) | Driven by `HandIKComponent` |
@@ -383,14 +384,14 @@ All components are defined in [`Engine/Scene/include/Kite/AnimationComponents.hp
 | :--- | :--- | :--- |
 | `SkeletalMeshComponent` | Skinned mesh rendering, LOD, morphs, skinning | `AssetPath`, `SkeletonPath`, `MaterialOverrides`, `Visible`, `CastShadows`, `Skinning` (`LBS`/DQS), `MorphWeightOverrides` |
 | `AnimatorComponent` | Live `Animator` instance, parameters, LOD policy | `ControllerPath`, `Playing`, `PlaybackSpeed`, `ApplyRootMotion`, `CurrentLOD`, `FloatOverrides`/`IntOverrides`/`BoolOverrides` |
-| `CharacterControllerComponent` | Jolt `CharacterVirtual` movement (no `RigidBody3D`) | `Settings`, `MoveDirection`, `WalkSpeed`, `RunSpeed`, `IsRunning`, `JumpRequested`, `JumpSpeed`, `OrientRotationToMovement`, `ConsumeRootMotion`, telemetry (`IsGrounded`, `Velocity`, `GroundNormal`) |
+| `CharacterControllerComponent` | Jolt `CharacterVirtual` movement (no `RigidBody3D`) | `Settings`, `MoveDirection`, `WalkSpeed`, `RunSpeed`, `IsRunning`, `JumpRequested`, `JumpSpeed`, `OrientRotationToMovement`, `ConsumeRootMotion`, `EnableRootMotionSteering`, `UsePredictiveRootMotionSteering`, `RootMotionYawLookAheadSeconds`, telemetry (`IsGrounded`, `Velocity`, `GroundNormal`) |
 | `BoneSocketComponent` | Attaches child entities (weapons, props) to a bone | `BoneName`, `TargetEntityUUID`, `LocalPosition`/`Rotation`/`Scale`, `AttachmentOffsetPosition`/`Rotation`/`Scale`, `InheritScale` |
 | `FootIKComponent` | Ground/stair foot IK config & runtime state | `Enabled`, `Config`, `AdditionalIgnoredBodies` |
 | `LookAtIKComponent` | Spine/head look-at target | `Enabled`, `Config`, `TargetWorldPositionD`, `TargetEntityUUID`, `TargetActive` |
 | `HandIKComponent` | Per-hand IK targets (e.g., left hand on rifle) | `Enabled`, `Chains`, `TargetWorldPositionsD`/`Rotations`, `TargetEntityUUIDs`, `TargetActives`, `PoleWorldPositionsD` |
 | `ChainIKComponent` | Multi-bone IK chains | `Enabled`, `Chains`, `TargetWorldPositionsD`, `TargetEntityUUIDs`, `TargetActives` |
 | `SpringBoneComponent` | Secondary bone dynamics | `Enabled`, `Config` |
-| `LocomotionWarpingComponent` | Stride & orientation warping | `Enabled`, `Config`, `UseExplicitVelocityOverride`, `ExplicitGroundVelocityWorld` |
+| `LocomotionWarpingComponent` | Stride & orientation warping, foot locking, `OffsetRootBone`, pelvis spring damper, ankle roll | `Enabled`, `Config` (`EnablePelvisSpring`, `PelvisSpringStiffness`, `PelvisSpringDampingRatio`, `MaxPelvisSpringOffset`, `EnableFootRoll`, `MaxFootRollRadians`), `OffsetRootConfig` (`Enabled`, `RootBoneName`, `MaxTranslationOffset`, `MaxYawOffsetRadians`, `TranslationReleaseRate`, `YawReleaseRate`, `SpeedReleaseScale`, `TeleportResetDistance`), `UseExplicitVelocityOverride`, `ExplicitGroundVelocityWorld` |
 | `MotionWarpTargetComponent` | Named LWC targets for `MotionWarpWindow` alignment | `Enabled`, `Targets[]` (`SetTarget` / `ClearTarget`) |
 | `AnimationEventBufferComponent` | Per-tick dispatched animation events & notify states | `Events`, `NotifyStateEvents`, `NotifyStateListeners` |
 
@@ -472,8 +473,14 @@ SetMotionMatchQuery(query);
 const Kite::PoseSearchResult res = GetLastMotionMatchResult();
 const int32_t activeClipIdx = GetMotionMatchActiveClipIndex();
 const float activeClipTime  = GetMotionMatchActiveTime();
+
+// Opt-in zero-alloc Dead Blending (extrapolates outgoing pose with decaying velocity, keeps 1 active BlendStack layer)
+inst.SetMotionMatchBlendMode(Kite::MotionMatchBlendMode::DeadBlend);
+inst.SetDeadBlendDecayRate(10.0f);
 ```
 *(Exposed as non-virtual ABI-v5 safe helpers on `ScriptableEntity`, forwarding through `Animator` and `AnimationStateMachine` to `AnimatorInstanceState::SetMotionMatchQuery`.)*
+
+> **Note:** `UsePredictiveRootMotionSteering` (default `true`, `RootMotionYawLookAheadSeconds = 0.35s`) looks ahead along the active clip's root-motion yaw curve via `ComputePredictedRootMotionYaw(lookAheadSeconds)` so external steering compensates only the *residual* missing yaw and never fights or overshoots turning clips (`Turn_180`, `Reface_Start`, `Arc_Tight`).
 
 ### Post-IK Bone Reads & Atomic Turn-in-Place Snap (`OnLateUpdate`)
 ```cpp

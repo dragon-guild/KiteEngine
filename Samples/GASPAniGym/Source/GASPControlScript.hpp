@@ -74,7 +74,10 @@ private:
     float m_PivotTurnSign = 1.0f;
     bool m_IsStarting = false;
     float m_StartHoldTimer = 0.0f;
+    int32_t m_StartGait = 0;
     bool m_PrevWishActive = false;
+    float m_LeanLeftWeight = 0.0f;
+    float m_LeanRightWeight = 0.0f;
     bool m_FootIKUserEnabled = true;
     bool m_MotionMatchConfigured = false;
     bool m_IsTraversing = false;

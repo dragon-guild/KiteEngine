@@ -175,6 +175,8 @@ void GASPControlScript::OnCreate() {
         anim.SetFloat("WeaponOverlayWeight", 0.0f);
         anim.SetFloat("PistolOverlayWeight", 0.0f);
         anim.SetFloat("RifleOverlayWeight", 0.0f);
+        anim.SetFloat("LeanLeftWeight", 0.0f);
+        anim.SetFloat("LeanRightWeight", 0.0f);
     }
     SyncWeaponVisuals();
 
@@ -753,10 +755,14 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         if (anim.AnimatorInstance && anim.AnimatorInstance->GetStateMachine()) {
             auto& inst = anim.AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
             inst.ConfigureMotionMatchBlendStack(6u, Kite::BlendStackCurveMode::Quintic);
+            inst.SetMotionMatchBlendMode(Kite::MotionMatchBlendMode::DeadBlend);
+            inst.SetDeadBlendDecayRate(10.0f);
             inst.SetMotionMatchInterruptMode(
                 Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
             ccc.ConsumeRootMotion = EnableRootMotionSteering;
             ccc.EnableRootMotionSteering = EnableRootMotionSteering;
+            ccc.UsePredictiveRootMotionSteering = true;
+            ccc.RootMotionYawLookAheadSeconds = 0.35f;
             ccc.RootMotionMaxSteerDegPerSec = RootMotionMaxSteerDegPerSec;
             ccc.RootMotionSteerWeight = RootMotionSteerWeight;
             anim.ApplyRootMotion = EnableRootMotionSteering;
@@ -892,16 +898,19 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         }
     }
 
-    // Start state machine for Orient-to-Movement Run starts from Idle (Reface Starts).
-    if (!StrafeMode && !m_IsCrouching && !m_IsPivoting && gait == 2 && !m_PrevWishActive && horizSpeed < 1.2f) {
+    // Start state machine for Orient-to-Movement Walk (gait==1) and Run (gait==2) starts from Idle.
+    if (!StrafeMode && !m_IsCrouching && !m_IsPivoting && (gait == 1 || gait == 2) && !m_PrevWishActive && horizSpeed < 1.2f) {
         m_IsStarting = true;
-        m_StartHoldTimer = 0.55f;
+        m_StartGait = gait;
+        m_StartHoldTimer = (gait == 1) ? 0.50f : 0.55f;
     } else if (m_IsStarting) {
         m_StartHoldTimer = std::max(0.0f, m_StartHoldTimer - dt);
-        if (StrafeMode || m_IsCrouching || m_IsPivoting || wishLen <= 0.05f || gait != 2 ||
-            m_StartHoldTimer <= 0.0f || (horizSpeed > 3.2f && faceWishDot > 0.80f)) {
+        const float exitSpeed = (m_StartGait == 1) ? 1.65f : 3.2f;
+        if (StrafeMode || m_IsCrouching || m_IsPivoting || wishLen <= 0.05f || gait != m_StartGait ||
+            m_StartHoldTimer <= 0.0f || (horizSpeed > exitSpeed && faceWishDot > 0.80f)) {
             m_IsStarting = false;
             m_StartHoldTimer = 0.0f;
+            m_StartGait = 0;
         }
     }
     m_PrevWishActive = (wishLen > 0.05f);
@@ -995,6 +1004,31 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         lw.Config.StrideWeight = (horizSpeed > 0.35f && !m_IsPivoting) ? 0.70f : 0.0f;
     }
 
+    // Drive subtle additive Lean banking during fast turns (Run / Sprint).
+    float targetLeanL = 0.0f;
+    float targetLeanR = 0.0f;
+    if (!StrafeMode && !m_IsCrouching && !m_IsTraversing && horizSpeed > 2.2f && wishLen > 0.05f) {
+        const float speedFactor = std::clamp((horizSpeed - 2.2f) / 3.0f, 0.0f, 1.0f);
+        const float turnAmt = std::clamp(std::abs(faceWishCrossY) * 1.4f, 0.0f, 0.75f) * speedFactor;
+        if (faceWishCrossY > 0.05f) {
+            targetLeanR = turnAmt;
+        } else if (faceWishCrossY < -0.05f) {
+            targetLeanL = turnAmt;
+        }
+    }
+    const float leanAlpha = std::clamp(1.0f - std::exp(-10.0f * dt), 0.0f, 1.0f);
+    m_LeanLeftWeight = glm::mix(m_LeanLeftWeight, targetLeanL, leanAlpha);
+    m_LeanRightWeight = glm::mix(m_LeanRightWeight, targetLeanR, leanAlpha);
+
+    // Drive subtle LookAtIK leading turns (wishDir when moving, camera view when idle).
+    if (HasComponent<Kite::LookAtIKComponent>()) {
+        auto& lookAt = GetComponent<Kite::LookAtIKComponent>();
+        const glm::vec3 lookDir = (wishLen > 0.05f && !StrafeMode) ? wishDir : camViewForward;
+        lookAt.Enabled = !m_IsTraversing;
+        lookAt.TargetActive = !m_IsTraversing;
+        lookAt.TargetWorldPositionD = glm::dvec3(tc.Translation) + glm::dvec3(0.0, 1.65, 0.0) + glm::dvec3(lookDir) * 6.0;
+    }
+
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         anim.SetBool("IsGrounded", ccc.IsGrounded);
@@ -1006,6 +1040,8 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         anim.SetFloat("Speed", horizSpeed);
         anim.SetInt("Gait", gait);
         anim.SetBool("IsTraversing", m_IsTraversing);
+        anim.SetFloat("LeanLeftWeight", m_LeanLeftWeight);
+        anim.SetFloat("LeanRightWeight", m_LeanRightWeight);
     }
 }
 

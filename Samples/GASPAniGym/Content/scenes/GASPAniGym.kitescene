@@ -193,6 +193,8 @@ Entities:
       MaxSlopeAngle: 0.872665
       StepOffset: 0.350000
       ConsumeRootMotion: true
+      UsePredictiveRootMotionSteering: true
+      RootMotionYawLookAheadSeconds: 0.350000
       GroundAcceleration: 10.000000
       GroundDeceleration: 18.000000
     LocomotionWarpingComponent:
@@ -217,6 +219,19 @@ Entities:
       LockReleaseBlendRate: 24.000000
       MaxFootLockDistance: 0.200000
       TeleportResetDistance: 2.500000
+      EnablePelvisSpring: true
+      PelvisSpringStiffness: 180.000000
+      PelvisSpringDampingRatio: 0.950000
+      MaxPelvisSpringOffset: 0.140000
+      EnableFootRoll: true
+      MaxFootRollRadians: 0.180000
+      OffsetRootEnabled: true
+      OffsetRootBoneName: root
+      OffsetRootMaxTranslation: 0.200000
+      OffsetRootMaxYawRadians: 0.550000
+      OffsetRootTranslationReleaseRate: 5.500000
+      OffsetRootYawReleaseRate: 6.500000
+      OffsetRootSpeedReleaseScale: 1.800000
       LocalForwardAxis: [ 0.000000 , 0.000000 , 1.000000 ]
       LocalUpAxis: [ 0.000000 , 1.000000 , 0.000000 ]
       FootCount: 2
@@ -236,6 +251,31 @@ Entities:
       Foot1_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
       Foot1_MaxReachRatio: 0.995000
       Foot1_Weight: 1.000000
+    LookAtIKComponent:
+      Enabled: true
+      ConfigEnabled: true
+      MasterWeight: 0.450000
+      SmoothSpeed: 8.000000
+      LocalForwardAxis: [ 0.000000 , -1.000000 , 0.000000 ]
+      LocalUpAxis: [ 1.000000 , 0.000000 , 0.000000 ]
+      TargetEntityUUID: 0
+      TargetActive: false
+      TargetWorldX: 0
+      TargetWorldY: 1.65
+      TargetWorldZ: 6
+      BoneCount: 3
+      Bone0_BoneName: "spine_03"
+      Bone0_Weight: 0.250000
+      Bone0_MaxYawRadians: 0.300000
+      Bone0_MaxPitchRadians: 0.150000
+      Bone1_BoneName: "neck_01"
+      Bone1_Weight: 0.350000
+      Bone1_MaxYawRadians: 0.450000
+      Bone1_MaxPitchRadians: 0.250000
+      Bone2_BoneName: "head"
+      Bone2_Weight: 0.600000
+      Bone2_MaxYawRadians: 0.700000
+      Bone2_MaxPitchRadians: 0.350000
     FootIKComponent:
       Enabled: true
       ConfigEnabled: true
