@@ -25,6 +25,7 @@ kite_add_plugin_module(VehicleRuntime runtime
     Runtime/src/VehicleTrackRuntime.cpp
     Runtime/src/VehicleContraptionBuilder.cpp
     Runtime/src/VehicleEcosystemCoupling.cpp
+    Runtime/src/VehicleNetReplication.cpp
 )
 target_include_directories(VehicleRuntime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/include"
