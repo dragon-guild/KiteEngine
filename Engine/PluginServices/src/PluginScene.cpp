@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "PluginServicesInternal.hpp"
+#include <queue>
 
 namespace Kite::PluginServicesDetail {
 
@@ -40,14 +41,63 @@ SDK::EntityRef PluginScene::Ref(Entity entity) const {
 void PluginScene::EnsureOrderedBuckets() const {
     if (!OrderDirty) return;
     OrderedBuckets.clear();
-    OrderedBuckets.reserve(Buckets.size());
+    std::vector<TypeBucket*> candidates;
+    candidates.reserve(Buckets.size());
+    std::unordered_map<std::string, std::vector<std::size_t>> pluginToBuckets;
+    std::unordered_map<std::string, std::vector<std::string>> pluginDeps;
     for (const auto& [id, bucket] : Buckets) {
         (void)id;
-        if (bucket) OrderedBuckets.push_back(bucket.get());
+        if (!bucket || !bucket->Type) continue;
+        const std::size_t idx = candidates.size();
+        candidates.push_back(bucket.get());
+        const std::string& pluginId = bucket->Type->PluginId;
+        pluginToBuckets[pluginId].push_back(idx);
+        if (!pluginDeps.contains(pluginId) && !pluginId.empty()) {
+            pluginDeps.emplace(pluginId, Registry::DependenciesFor(State->Registrations, bucket->Type->Owner));
+        }
     }
-    std::sort(OrderedBuckets.begin(), OrderedBuckets.end(), [](const TypeBucket* a, const TypeBucket* b) {
-        return std::tie(a->Type->Owner, a->Type->Id) < std::tie(b->Type->Owner, b->Type->Id);
-    });
+    const std::size_t n = candidates.size();
+    std::vector<std::size_t> indegree(n, 0u);
+    std::vector<std::vector<std::size_t>> adj(n);
+    for (std::size_t dstIdx = 0; dstIdx < n; ++dstIdx) {
+        const std::string& dstPlugin = candidates[dstIdx]->Type->PluginId;
+        const auto depIt = pluginDeps.find(dstPlugin);
+        if (depIt == pluginDeps.end()) continue;
+        std::unordered_set<std::string> seenDeps;
+        for (const std::string& depPlugin : depIt->second) {
+            if (depPlugin == dstPlugin || !seenDeps.insert(depPlugin).second) continue;
+            const auto srcIt = pluginToBuckets.find(depPlugin);
+            if (srcIt == pluginToBuckets.end()) continue;
+            for (const std::size_t srcIdx : srcIt->second) {
+                adj[srcIdx].push_back(dstIdx);
+                ++indegree[dstIdx];
+            }
+        }
+    }
+    auto cmp = [&](std::size_t a, std::size_t b) {
+        const NativeType* ta = candidates[a]->Type.get();
+        const NativeType* tb = candidates[b]->Type.get();
+        return std::tie(ta->ExecutionOrder, ta->PluginId, ta->Owner, ta->Id) >
+               std::tie(tb->ExecutionOrder, tb->PluginId, tb->Owner, tb->Id);
+    };
+    std::priority_queue<std::size_t, std::vector<std::size_t>, decltype(cmp)> ready(cmp);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (indegree[i] == 0u) ready.push(i);
+    }
+    OrderedBuckets.reserve(n);
+    while (!ready.empty()) {
+        const std::size_t u = ready.top();
+        ready.pop();
+        OrderedBuckets.push_back(candidates[u]);
+        for (const std::size_t v : adj[u]) {
+            if (--indegree[v] == 0u) ready.push(v);
+        }
+    }
+    if (OrderedBuckets.size() != n) {
+        KITE_ERROR("[PluginScene] Dependency cycle detected while ordering component buckets; rejecting cyclic dispatch");
+        OrderedBuckets.clear();
+        const_cast<PluginScene*>(this)->Faulted = true;
+    }
     OrderDirty = false;
 }
 

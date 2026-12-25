@@ -6393,3 +6393,40 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM63NetworkCookerAndSoakTests PROPERTIES LABELS "m63;network;cooker;cpu" TIMEOUT 120)
+
+add_executable(KiteM65PluginHostHygieneTests
+    src/Test_M65PluginHostHygiene.cpp
+)
+add_dependencies(KiteM65PluginHostHygieneTests KiteRuntimeHost)
+target_include_directories(KiteM65PluginHostHygieneTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+)
+target_link_libraries(KiteM65PluginHostHygieneTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM65PluginHostHygieneTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM65PluginHostHygieneTests)
+endif()
+add_custom_command(TARGET KiteM65PluginHostHygieneTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM65PluginHostHygieneTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM65PluginHostHygieneTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM65PluginHostHygieneTests
+    COMMAND KiteM65PluginHostHygieneTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM65PluginHostHygieneTests PROPERTIES LABELS "m65;plugins;cpu" TIMEOUT 120)

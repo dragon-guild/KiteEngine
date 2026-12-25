@@ -85,6 +85,36 @@ bool OwnsType(PluginServiceSession::State& state, std::uint64_t caller, std::uin
     const auto callerId = Registry::PluginIdFor(state.Registrations, caller);
     return !callerId.empty() && callerId == Registry::PluginIdFor(state.Registrations, typeOwner);
 }
+bool HasDependencyCycleWith(const PluginServiceSession::State& state,
+                            const std::string& newPlugin,
+                            const std::vector<std::string>& newDeps) {
+    if (newPlugin.empty() || newDeps.empty()) return false;
+    std::unordered_map<std::string, std::vector<std::string>> adj;
+    for (const auto& [id, type] : state.Types) {
+        (void)id;
+        if (!type || !type->Active || type->PluginId.empty()) continue;
+        auto& edges = adj[type->PluginId];
+        if (edges.empty()) {
+            edges = Registry::DependenciesFor(state.Registrations, type->Owner);
+        }
+    }
+    adj[newPlugin] = newDeps;
+    std::vector<std::string> stack = newDeps;
+    std::unordered_set<std::string> visited;
+    while (!stack.empty()) {
+        std::string cur = std::move(stack.back());
+        stack.pop_back();
+        if (cur == newPlugin) return true;
+        if (!visited.insert(cur).second) continue;
+        const auto it = adj.find(cur);
+        if (it == adj.end()) continue;
+        for (const auto& next : it->second) {
+            if (next == newPlugin) return true;
+            if (!visited.contains(next)) stack.push_back(next);
+        }
+    }
+    return false;
+}
 bool RegisterType(PluginServiceSession::State& state, std::uint64_t owner, const SDK::ComponentType* hooks) {
     if (!hooks ||
         (hooks->StructSize != SDK::kComponentTypeV1Size && hooks->StructSize != sizeof(*hooks)) ||
@@ -92,8 +122,13 @@ bool RegisterType(PluginServiceSession::State& state, std::uint64_t owner, const
     const std::string id = hooks->TypeId;
     const auto plugin = Registry::PluginIdFor(state.Registrations, owner);
     if (plugin.empty() || !id.starts_with(plugin + "/") || id.size() <= plugin.size() + 1 || state.Types.contains(id)) return false;
+    const auto deps = Registry::DependenciesFor(state.Registrations, owner);
+    if (HasDependencyCycleWith(state, plugin, deps)) {
+        KITE_ERROR("[PluginServices] Rejecting component '{}' because plugin '{}' introduces a dependency cycle", id, plugin);
+        return false;
+    }
     const auto context = state.EnsureOwner(owner); if (!context) return false;
-    auto type = std::make_shared<NativeType>(); type->Code = context->Code; type->Id = id;
+    auto type = std::make_shared<NativeType>(); type->Code = context->Code; type->Id = id; type->PluginId = plugin;
     type->Hooks = {};
     std::memcpy(&type->Hooks, hooks, hooks->StructSize);
     type->Hooks.TypeId = type->Id.c_str(); type->Owner = owner;

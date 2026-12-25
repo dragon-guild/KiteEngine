@@ -195,6 +195,13 @@ bool PluginProjectSession::Activate(const PluginBuildResult& generation, const P
         PluginRuntime::LoadRequest request;
         request.ModulePath = generation.GenerationDirectory / (artifact->ModuleName + ".dll"); request.ReceiptPath = generation.GenerationDirectory / (artifact->ModuleName + ".build.receipt");
         request.PluginRoot = artifact->CMakeRoot;
+        const auto manifestIt = std::find_if(m_Plan.FrozenResolution.Plugins.begin(), m_Plan.FrozenResolution.Plugins.end(),
+            [&](const auto& p) { return p.Id == artifact->PluginId; });
+        if (manifestIt != m_Plan.FrozenResolution.Plugins.end()) {
+            for (const auto& dep : manifestIt->Dependencies) {
+                request.PluginDependencies.push_back(dep.Id);
+            }
+        }
         auto& identity = request.Expected;
         identity.PluginId = artifact->PluginId; identity.ModuleName = artifact->ModuleName; identity.Kind = artifact->Kind; identity.SourceRoot = artifact->SourceRoot;
         identity.Product = m_Plan.Product; identity.Configuration = m_Plan.Configuration; identity.SdkFingerprint = m_Plan.SdkFingerprint; identity.ToolchainFingerprint = m_Plan.ToolchainFingerprint; identity.Fingerprint = m_Plan.Fingerprint;

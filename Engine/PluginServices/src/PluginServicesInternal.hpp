@@ -82,7 +82,9 @@ struct NativeType {
     std::shared_ptr<void> Code;
     SDK::ComponentType Hooks{};
     std::string Id;
+    std::string PluginId;
     std::uint64_t Owner = 0;
+    std::int32_t ExecutionOrder = 0;
     bool Active = true;
     bool OwnsUser = false;
     ~NativeType() {

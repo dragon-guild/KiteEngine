@@ -50,6 +50,7 @@ struct RegistrationRegistry::State {
     std::unordered_map<Owner, std::weak_ptr<void>> leases;
     std::unordered_map<Owner, std::string> pluginIds;
     std::unordered_map<Owner, std::filesystem::path> pluginRoots;
+    std::unordered_map<Owner, std::vector<std::string>> pluginDependencies;
 
     ~State() {
         DestroyAll();
@@ -57,7 +58,7 @@ struct RegistrationRegistry::State {
 
     void DestroyAll() noexcept {
         alive = false;
-        owners.clear(); leases.clear(); pluginIds.clear(); pluginRoots.clear();
+        owners.clear(); leases.clear(); pluginIds.clear(); pluginRoots.clear(); pluginDependencies.clear();
         std::vector<std::unique_ptr<RegistryEntry>> toDestroy;
         toDestroy.swap(entries);
         for (auto it = toDestroy.rbegin(); it != toDestroy.rend(); ++it) {
@@ -90,7 +91,7 @@ struct RegistrationRegistry::State {
 
     void Rollback(Owner owner) noexcept {
         if (owner == 0 || std::this_thread::get_id() != ownerThread) return;
-        owners.erase(owner); leases.erase(owner); pluginIds.erase(owner); pluginRoots.erase(owner);
+        owners.erase(owner); leases.erase(owner); pluginIds.erase(owner); pluginRoots.erase(owner); pluginDependencies.erase(owner);
         for (;;) {
             auto it = std::find_if(entries.rbegin(), entries.rend(), [owner](const auto& entry) { return entry->owner == owner; });
             if (it == entries.rend()) break;
@@ -167,6 +168,11 @@ std::filesystem::path RegistrationRegistry::PluginRootFor(const std::shared_ptr<
     if (!OwnerIsActive(state, owner)) return {};
     const auto found = state->pluginRoots.find(owner);
     return found == state->pluginRoots.end() ? std::filesystem::path{} : found->second;
+}
+std::vector<std::string> RegistrationRegistry::DependenciesFor(const std::shared_ptr<State>& state, Owner owner) {
+    if (!OwnerIsActive(state, owner)) return {};
+    const auto found = state->pluginDependencies.find(owner);
+    return found == state->pluginDependencies.end() ? std::vector<std::string>{} : found->second;
 }
 
 namespace {
@@ -340,6 +346,7 @@ bool NativePlugin::LoadImpl(const LoadRequest& request, const StaticModule* comp
         pluginRoot = expected.SourceRoot.parent_path();
     }
     code->Registry->pluginRoots[code->Owner] = std::move(pluginRoot);
+    code->Registry->pluginDependencies[code->Owner] = request.PluginDependencies;
     code->Sdk = expected.SdkFingerprint;
     code->ServiceUser = request.ServiceUser;
     code->ServiceLifetime = request.ServiceLifetime;

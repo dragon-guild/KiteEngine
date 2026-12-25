@@ -163,8 +163,19 @@ void GenerateComposition(const RuntimeProductSnapshot& snapshot, const std::file
     for (const auto& id : snapshot.Selection) cpp << CppString(id) << ',';
     cpp << "}; }\nvoid RegisterRuntimeModules(PluginRuntime::RegistrationRegistry& registry, PluginServiceSession& services, std::vector<std::unique_ptr<PluginRuntime::NativePlugin>>& modules) {\n";
     for (const auto* a : ordered) {
+        std::string depsInit;
+        const auto pluginIt = std::find_if(graph.FrozenResolution.Plugins.begin(), graph.FrozenResolution.Plugins.end(),
+            [&](const auto& p) { return p.Id == a->PluginId; });
+        if (pluginIt != graph.FrozenResolution.Plugins.end() && !pluginIt->Dependencies.empty()) {
+            depsInit = " request.PluginDependencies={";
+            for (const auto& dep : pluginIt->Dependencies) {
+                depsInit += CppString(dep.Id) + ',';
+            }
+            depsInit += "};";
+        }
         cpp << "{ PluginRuntime::LoadRequest request; request.Expected.PluginId=" << CppString(a->PluginId)
-            << "; request.Expected.ModuleName=" << CppString(a->ModuleName) << "; request.Expected.Product=Plugin::ProductKind::Runtime;\n"
+            << "; request.Expected.ModuleName=" << CppString(a->ModuleName) << "; request.Expected.Product=Plugin::ProductKind::Runtime;"
+            << depsInit << "\n"
             << "request.Expected.Configuration=KITE_PLUGIN_BUILD_CONFIGURATION; request.Expected.SdkFingerprint=KITE_PLUGIN_SDK_FINGERPRINT; request.Expected.ToolchainFingerprint=KITE_PLUGIN_TOOLCHAIN_FINGERPRINT; services.Attach(request);\n"
             << "auto module=std::make_unique<PluginRuntime::NativePlugin>(); std::string error; if(!module->LoadStatic(request, {&" << Symbol(a->ModuleName) << "_get_descriptor,&" << Symbol(a->ModuleName) << "_start,&" << Symbol(a->ModuleName) << "_stop}, registry, error)) throw std::runtime_error(error); modules.push_back(std::move(module)); }\n";
     }
