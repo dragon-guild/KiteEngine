@@ -18,6 +18,7 @@
 #include "KiteVehicle/VehicleWheelRuntime.hpp"
 #include "KiteVehicle/VehicleTrackRuntime.hpp"
 #include "KiteVehicle/VehicleContraptionBuilder.hpp"
+#include "KiteVehicle/VehicleAeroWing.hpp"
 
 #include <cstdint>
 
@@ -53,6 +54,9 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
         const auto* procGeoSvc = static_cast<const Kite::SDK::ProceduralGeometryService*>(
             host->get_service(host->user_data, Kite::SDK::ProceduralGeometryServiceId,
                               sizeof(Kite::SDK::ProceduralGeometryService)));
+        const auto* envSvc = static_cast<const Kite::SDK::EnvironmentService*>(
+            host->get_service(host->user_data, Kite::SDK::EnvironmentServiceId,
+                              sizeof(Kite::SDK::EnvironmentService)));
         s_Owner = host->owner_id;
         if (!KiteVehicle::RegisterModularVehicleComponents(s_Services, physicsSvc, s_Owner)) {
             return false;
@@ -66,6 +70,9 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
         if (!KiteVehicle::RegisterTrackComponents(s_Services, physicsSvc, procGeoSvc, s_Owner)) {
             return false;
         }
+        if (!KiteVehicle::RegisterAeroWingComponents(s_Services, physicsSvc, envSvc, s_Owner)) {
+            return false;
+        }
         return KiteVehicle::RegisterContraptionBuilder(s_Services, physicsSvc, busSvc, s_Owner);
     } catch (...) {
         return false;
@@ -74,6 +81,7 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
 
 KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
     KiteVehicle::UnregisterContraptionBuilder();
+    KiteVehicle::UnregisterAeroWingState();
     KiteVehicle::UnregisterTrackState();
     KiteVehicle::UnregisterWheelAndBusState();
     KiteVehicle::UnregisterPowertrainState();
