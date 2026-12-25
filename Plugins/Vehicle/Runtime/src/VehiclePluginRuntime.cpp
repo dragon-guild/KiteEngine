@@ -19,6 +19,7 @@
 #include "KiteVehicle/VehicleTrackRuntime.hpp"
 #include "KiteVehicle/VehicleContraptionBuilder.hpp"
 #include "KiteVehicle/VehicleAeroWing.hpp"
+#include "KiteVehicle/VehicleRotorBEMT.hpp"
 
 #include <cstdint>
 
@@ -73,6 +74,9 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
         if (!KiteVehicle::RegisterAeroWingComponents(s_Services, physicsSvc, envSvc, s_Owner)) {
             return false;
         }
+        if (!KiteVehicle::RegisterRotorComponents(s_Services, physicsSvc, envSvc, procGeoSvc, s_Owner)) {
+            return false;
+        }
         return KiteVehicle::RegisterContraptionBuilder(s_Services, physicsSvc, busSvc, s_Owner);
     } catch (...) {
         return false;
@@ -81,6 +85,7 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
 
 KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
     KiteVehicle::UnregisterContraptionBuilder();
+    KiteVehicle::UnregisterRotorState();
     KiteVehicle::UnregisterAeroWingState();
     KiteVehicle::UnregisterTrackState();
     KiteVehicle::UnregisterWheelAndBusState();
