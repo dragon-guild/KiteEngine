@@ -56,7 +56,8 @@
 namespace Kite::PluginServicesDetail {
 
 using Registry = PluginRuntime::RegistrationRegistry;
-inline constexpr const char* ExtensionKey = "kite.native.plugins";
+inline constexpr const char* ExtensionKey = kNativePluginsExtensionKey;
+inline constexpr std::uint64_t kPluginSceneExtensionTag = 0x4B495445504C474Eull; // "KITEPLGN"
 inline const std::string& ExtensionKeyString() {
     static const std::string kKey(ExtensionKey);
     return kKey;
@@ -599,6 +600,16 @@ struct PluginServiceSession::State : std::enable_shared_from_this<State> {
                found->second->Code != nullptr;
     }
 
+    using OwnerTeardownFn = void (*)(State&, std::uint64_t owner);
+    std::vector<OwnerTeardownFn> OwnerTeardownHooks;
+
+    void RegisterOwnerTeardownHook(OwnerTeardownFn fn) {
+        if (!fn) return;
+        if (std::find(OwnerTeardownHooks.begin(), OwnerTeardownHooks.end(), fn) == OwnerTeardownHooks.end()) {
+            OwnerTeardownHooks.push_back(fn);
+        }
+    }
+
     void StopOwner(std::uint64_t owner);
 
     std::shared_ptr<PluginServicesDetail::OwnerContext> EnsureOwner(std::uint64_t owner) {
@@ -683,6 +694,7 @@ public:
 
     PluginScene(SceneData& scene, std::shared_ptr<PluginServiceSession::State> state);
     ~PluginScene() override;
+    std::uint64_t GetExtensionTypeTag() const noexcept override { return kPluginSceneExtensionTag; }
 
     SDK::EntityRef Ref(Entity entity) const;
     void EnsureOrderedBuckets() const;
@@ -731,9 +743,17 @@ inline PluginServiceSession::State* Access(void* user, std::uint64_t owner) {
 inline PluginScene* FindPluginScene(PluginServiceSession::State& state, std::uint64_t sceneId) {
     SceneData* sd = SceneData::FindInstance(sceneId);
     if (!sd) return nullptr;
-    auto ext = std::dynamic_pointer_cast<PluginScene>(sd->GetExtension(ExtensionKeyString()));
-    if (!ext || ext->State.get() != &state) return nullptr;
-    return ext.get();
+    SceneExtension* ext = sd->GetFastExtension(SceneExtensionSlot::NativePlugins);
+    if (!ext || ext->GetExtensionTypeTag() != kPluginSceneExtensionTag) return nullptr;
+    auto* pluginScene = static_cast<PluginScene*>(ext);
+    return pluginScene->State.get() == &state ? pluginScene : nullptr;
+}
+
+inline PluginScene* FastPluginScene(const SceneData* sd) noexcept {
+    if (!sd) return nullptr;
+    SceneExtension* ext = sd->GetFastExtension(SceneExtensionSlot::NativePlugins);
+    if (!ext || ext->GetExtensionTypeTag() != kPluginSceneExtensionTag) return nullptr;
+    return static_cast<PluginScene*>(ext);
 }
 
 inline bool IsFiniteFloat3(const float* p) {

@@ -732,6 +732,7 @@ std::uint64_t ResolveEditorPanelTargetEntity(const PluginServiceSession::State& 
 }
 
 void InitEditorPanelService(PluginServiceSession::State& state) {
+    state.RegisterOwnerTeardownHook(&ClearOwnerEditorPanels);
     state.EditorPanelApi = {};
     state.EditorPanelApi.StructSize = sizeof(SDK::EditorPanelService);
     state.EditorPanelApi.Version = SDK::Version;

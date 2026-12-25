@@ -101,6 +101,7 @@ void DestroyOwnerPluginPhysicsBodies(PluginServiceSession::State& state, std::ui
 }
 
 void InitPhysicsServiceExtensions(PluginServiceSession::State& state) {
+    state.RegisterOwnerTeardownHook(&DestroyOwnerPluginPhysicsBodies);
     state.PhysicsApi.CreateStaticHeightFieldBody = [](void* user, std::uint64_t owner, std::uint64_t sceneId,
                                                        const SDK::StaticHeightFieldBodyDescPOD* desc,
                                                        std::uint64_t* outBodyId) -> SDK::PhysicsStatus {

@@ -48,55 +48,15 @@ void PluginServiceSession::State::StopOwner(std::uint64_t owner) {
     }
     if (!initialized) {
         const auto scenes = Scenes;
-        for (const auto& weak : scenes) if (auto scene = std::dynamic_pointer_cast<PluginScene>(weak.lock())) scene->RollbackOwner(owner);
-    }
-    SceneNavigationBridge::UnregisterAllProvidersForOwner(owner);
-    WorldQueryRegistry::UnregisterAllProvidersForOwner(owner);
-    DestroyOwnerPluginPhysicsBodies(*this, owner);
-    ClearOwnerPluginBus(*this, owner);
-    ClearOwnerEditorViewportTools(*this, owner);
-    ClearOwnerEditorPanels(*this, owner);
-    ClearOwnerNetworkTransports(*this, owner);
-    if (const auto mgIt = OwnerMemoryGauges.find(owner); mgIt != OwnerMemoryGauges.end()) {
-        auto& telemetry = MemoryTelemetryRegistry::Get();
-        for (const auto& [name, domainId] : mgIt->second) {
-            (void)name;
-            telemetry.SetGauge(domainId, 0ull);
-        }
-        OwnerMemoryGauges.erase(mgIt);
-    }
-    ClearOwnerWeatherOverrides(*this, owner);
-    if (const auto ovIt = WeatherWindOverrideScenes.find(owner); ovIt != WeatherWindOverrideScenes.end()) {
-        for (const std::uint64_t sceneId : ovIt->second) {
-            if (SceneData* sd = SceneData::FindInstance(sceneId)) {
-                if (Scene* runtimeScene = sd->GetRuntimeScene()) {
-                    runtimeScene->GetWindField().ClearWeatherOverride(owner);
-                }
-            }
-        }
-        WeatherWindOverrideScenes.erase(ovIt);
-    }
-    {
-        bool anyInstancedLeft = false;
-        const auto scenes = Scenes;
         for (const auto& weak : scenes) {
-            if (auto scene = std::dynamic_pointer_cast<PluginScene>(weak.lock())) {
-                scene->ClearOwnerProcedural(owner);
-                for (const auto& [remOwner, bucket] : scene->ProceduralBuckets) {
-                    (void)remOwner;
-                    if (!bucket.InstancedBatches.empty() || !bucket.BendStamps.empty()) {
-                        anyInstancedLeft = true;
-                    }
-                }
-                if (Scene* runtimeScene = scene->Scene.GetRuntimeScene()) {
-                    runtimeScene->GetWindField().ClearWeatherOverride(owner);
-                }
+            if (auto locked = weak.lock(); locked && locked->GetExtensionTypeTag() == kPluginSceneExtensionTag) {
+                static_cast<PluginScene*>(locked.get())->RollbackOwner(owner);
             }
         }
-        if (!anyInstancedLeft) {
-            const auto domainId = MemoryTelemetryRegistry::Get().RegisterCustomDomain(
-                "FoliageInstances", MemoryDomainKind::PhysicalBacking);
-            MemoryTelemetryRegistry::Get().SetGauge(domainId, 0ull);
+    }
+    for (auto it = OwnerTeardownHooks.rbegin(); it != OwnerTeardownHooks.rend(); ++it) {
+        if (*it) {
+            Checked([&] { (*it)(*this, owner); return true; });
         }
     }
     {
@@ -108,8 +68,18 @@ namespace {
 Entity Find(SDK::EntityRef ref) {
     auto* scene = SceneData::FindInstance(ref.Scene); return scene ? scene->GetEntityByUUID(UUID(ref.Entity)) : Entity{};
 }
-std::shared_ptr<PluginScene> Pool(Entity entity) {
-    return entity ? std::dynamic_pointer_cast<PluginScene>(entity.GetSceneData()->GetExtension(ExtensionKeyString())) : nullptr;
+PluginScene* Pool(Entity entity) {
+    return entity ? FastPluginScene(entity.GetSceneData()) : nullptr;
+}
+void ClearOwnerMemoryGauges(PluginServiceSession::State& state, std::uint64_t owner) {
+    if (const auto mgIt = state.OwnerMemoryGauges.find(owner); mgIt != state.OwnerMemoryGauges.end()) {
+        auto& telemetry = MemoryTelemetryRegistry::Get();
+        for (const auto& [name, domainId] : mgIt->second) {
+            (void)name;
+            telemetry.SetGauge(domainId, 0ull);
+        }
+        state.OwnerMemoryGauges.erase(mgIt);
+    }
 }
 bool OwnsType(PluginServiceSession::State& state, std::uint64_t caller, std::uint64_t typeOwner) {
     const auto callerId = Registry::PluginIdFor(state.Registrations, caller);
@@ -149,14 +119,10 @@ bool SubmitDebugLinesImpl(void* user,
         auto* state = Access(user, owner);
         if (!state || sceneId == 0u) return false;
         PluginScene* pool = nullptr;
-        std::shared_ptr<PluginScene> ownedPool;
         if (state->ActiveBatch.Scene && state->ActiveBatch.Scene->Scene.GetInstanceId() == sceneId) {
             pool = state->ActiveBatch.Scene;
         } else {
-            auto* scene = SceneData::FindInstance(sceneId);
-            if (!scene) return false;
-            ownedPool = std::dynamic_pointer_cast<PluginScene>(scene->GetExtension(ExtensionKeyString()));
-            pool = ownedPool.get();
+            pool = FindPluginScene(*state, sceneId);
         }
         if (!pool) return false;
         if (count == 0u) return true;
@@ -213,7 +179,7 @@ bool PluginServiceSession::Bind(std::string& error) {
         case SDK::ServiceAddress::Project: return Project::GetActive().get();
         case SDK::ServiceAddress::Jobs: return JobSystem::GetScheduler();
         case SDK::ServiceAddress::Physics: return scene && scene->GetRuntimeScene() ? scene->GetRuntimeScene()->GetPhysicsScene() : nullptr;
-        case SDK::ServiceAddress::Renderer: return scene ? scene->GetExtension(ExtensionKeyString()).get() : nullptr;
+        case SDK::ServiceAddress::Renderer: return scene ? FastPluginScene(scene) : nullptr;
         case SDK::ServiceAddress::Components: return scene ? &scene->GetRegistry() : nullptr;
         } return nullptr;
     };
@@ -678,6 +644,7 @@ bool PluginServiceSession::Bind(std::string& error) {
         telemetry.SetGauge(it->second, currentBytes);
         return SDK::SimulationScaleStatus::Ok;
     };
+    m_State->RegisterOwnerTeardownHook(&ClearOwnerMemoryGauges);
     InitPhysicsBaseService(*m_State);
     InitNavigationBaseService(*m_State);
     InitEnvironmentBaseService(*m_State);

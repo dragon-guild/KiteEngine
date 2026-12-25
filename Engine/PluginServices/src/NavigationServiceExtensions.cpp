@@ -18,6 +18,9 @@
 namespace Kite::PluginServicesDetail {
 
 void InitNavigationServiceExtensions(PluginServiceSession::State& state) {
+    state.RegisterOwnerTeardownHook([](PluginServiceSession::State&, std::uint64_t owner) {
+        SceneNavigationBridge::UnregisterAllProvidersForOwner(owner);
+    });
     state.NavApi.InvalidateWalkableBounds = [](void* user,
                                                std::uint64_t owner,
                                                std::uint64_t sceneId,

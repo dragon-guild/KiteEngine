@@ -135,6 +135,7 @@ void ClearOwnerPluginBus(PluginServiceSession::State& state, std::uint64_t owner
 }
 
 void InitPluginBusService(PluginServiceSession::State& state) {
+    state.RegisterOwnerTeardownHook(&ClearOwnerPluginBus);
     state.PluginBusApi = {};
     state.PluginBusApi.StructSize = sizeof(SDK::PluginBusService);
     state.PluginBusApi.Version = SDK::Version;

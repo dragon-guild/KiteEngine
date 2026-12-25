@@ -81,6 +81,7 @@ namespace Kite {
     }
 
     SceneData::SceneData() {
+        m_Registry.ctx().emplace<SceneData*>(this);
         m_Registry.ctx().emplace<EntityUUIDIndex>();
         m_Registry.on_construct<IDComponent>().connect<&SceneData::IndexEntityID>();
         m_Registry.on_destroy<IDComponent>().connect<&SceneData::UnindexEntityID>();
@@ -93,12 +94,19 @@ namespace Kite {
         m_Registry.on_update<HierarchyComponent>().connect<&TransformPropagationState::OnTopologyChanged>();
         m_CommandBuffer = std::make_unique<SceneCommandBuffer>();
         m_InstanceId = Detail::NextSceneInstance();
-        for (const auto& [key, factory] : Detail::ExtensionFactories()) m_Extensions.emplace(key, factory(*this));
+        for (const auto& [key, factory] : Detail::ExtensionFactories()) {
+            auto ext = factory(*this);
+            if (key == kNativePluginsExtensionKey) {
+                m_FastExtensions[static_cast<std::size_t>(SceneExtensionSlot::NativePlugins)] = ext.get();
+            }
+            m_Extensions.emplace(key, std::move(ext));
+        }
         Detail::LiveScenes().push_back(this);
     }
 
     SceneData::~SceneData() {
         Clear();
+        m_FastExtensions.fill(nullptr);
         m_Extensions.clear();
         std::erase(Detail::LiveScenes(), this);
     }

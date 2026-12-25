@@ -64,11 +64,14 @@ void ClearOwnerWeatherOverrides(PluginServiceSession::State& state, std::uint64_
                 }
             }
         }
+        state.WeatherWindOverrideScenes.erase(ovIt);
     }
     const auto scenes = state.Scenes;
     for (const auto& weak : scenes) {
-        if (auto scene = std::dynamic_pointer_cast<PluginScene>(weak.lock())) {
+        if (auto locked = weak.lock(); locked && locked->GetExtensionTypeTag() == kPluginSceneExtensionTag) {
+            auto* scene = static_cast<PluginScene*>(locked.get());
             if (Scene* runtimeScene = scene->Scene.GetRuntimeScene()) {
+                runtimeScene->GetWindField().ClearWeatherOverride(owner);
                 runtimeScene->GetWeatherState().ClearOwner(owner);
             }
         }
@@ -76,6 +79,7 @@ void ClearOwnerWeatherOverrides(PluginServiceSession::State& state, std::uint64_
 }
 
 void InitEnvironmentServiceExtensions(PluginServiceSession::State& state) {
+    state.RegisterOwnerTeardownHook(&ClearOwnerWeatherOverrides);
     auto& api = state.EnvironmentApi;
     api.StructSize = sizeof(SDK::EnvironmentService);
 

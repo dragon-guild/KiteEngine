@@ -176,6 +176,7 @@ private:
 namespace PluginServicesDetail {
 
 void InitNetworkTransportService(PluginServiceSession::State& state) {
+    state.RegisterOwnerTeardownHook(&ClearOwnerNetworkTransports);
     state.NetworkTransportApi = {};
     state.NetworkTransportApi.StructSize = sizeof(SDK::NetworkTransportService);
     state.NetworkTransportApi.Version = SDK::Version;

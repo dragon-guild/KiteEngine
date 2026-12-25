@@ -116,6 +116,9 @@ void CopyWaterSampleToPOD(const WaterSurfaceSample& src, SDK::WorldWaterSamplePO
 } // namespace
 
 void InitWorldQueryService(PluginServiceSession::State& state) {
+    state.RegisterOwnerTeardownHook([](PluginServiceSession::State&, std::uint64_t owner) {
+        WorldQueryRegistry::UnregisterAllProvidersForOwner(owner);
+    });
     state.WorldQueryApi = {};
     state.WorldQueryApi.StructSize = sizeof(SDK::WorldQueryService);
     state.WorldQueryApi.Version = SDK::Version;

@@ -125,7 +125,30 @@ SDK::ProceduralGeometryStatus UpsertMeshProxyLODImpl(void* user, std::uint64_t o
 
 } // namespace
 
+void ClearOwnerProceduralGeometry(PluginServiceSession::State& state, std::uint64_t owner) {
+    bool anyInstancedLeft = false;
+    const auto scenes = state.Scenes;
+    for (const auto& weak : scenes) {
+        if (auto locked = weak.lock(); locked && locked->GetExtensionTypeTag() == kPluginSceneExtensionTag) {
+            auto* scene = static_cast<PluginScene*>(locked.get());
+            scene->ClearOwnerProcedural(owner);
+            for (const auto& [remOwner, bucket] : scene->ProceduralBuckets) {
+                (void)remOwner;
+                if (!bucket.InstancedBatches.empty() || !bucket.BendStamps.empty()) {
+                    anyInstancedLeft = true;
+                }
+            }
+        }
+    }
+    if (!anyInstancedLeft) {
+        const auto domainId = MemoryTelemetryRegistry::Get().RegisterCustomDomain(
+            "FoliageInstances", MemoryDomainKind::PhysicalBacking);
+        MemoryTelemetryRegistry::Get().SetGauge(domainId, 0ull);
+    }
+}
+
 void InitProceduralGeometryService(PluginServiceSession::State& state) {
+    state.RegisterOwnerTeardownHook(&ClearOwnerProceduralGeometry);
     state.ProceduralApi = {};
     state.ProceduralApi.StructSize = sizeof(SDK::ProceduralGeometryService);
     state.ProceduralApi.Version = SDK::Version;

@@ -39,10 +39,20 @@ bool SceneExtensionRegistry::Register(const std::string& key, Factory factory) {
     try {
         for (auto* scene : scenes) { auto extension = factory(*scene); if (!extension) return false; pending.push_back(std::move(extension)); }
         factories.emplace(key, factory);
-        for (std::size_t i = 0; i < scenes.size(); ++i) scenes[i]->m_Extensions.emplace(key, std::move(pending[i]));
+        for (std::size_t i = 0; i < scenes.size(); ++i) {
+            if (key == kNativePluginsExtensionKey) {
+                scenes[i]->m_FastExtensions[static_cast<std::size_t>(SceneExtensionSlot::NativePlugins)] = pending[i].get();
+            }
+            scenes[i]->m_Extensions.emplace(key, std::move(pending[i]));
+        }
     } catch (...) {
         factories.erase(key);
-        for (auto* scene : scenes) scene->m_Extensions.erase(key);
+        for (auto* scene : scenes) {
+            if (key == kNativePluginsExtensionKey) {
+                scene->m_FastExtensions[static_cast<std::size_t>(SceneExtensionSlot::NativePlugins)] = nullptr;
+            }
+            scene->m_Extensions.erase(key);
+        }
         return false;
     }
     return true;
@@ -55,6 +65,12 @@ SceneData* SceneData::FindInstance(std::uint64_t id) {
 std::shared_ptr<SceneExtension> SceneData::GetExtension(const std::string& key) const {
     if (!IsOwnerThread()) return {};
     const auto found = m_Extensions.find(key); return found == m_Extensions.end() ? nullptr : found->second;
+}
+SceneExtension* SceneData::GetFastExtension(SceneExtensionSlot slot) const noexcept {
+    if (!IsOwnerThread()) return nullptr;
+    const auto index = static_cast<std::size_t>(slot);
+    if (index >= m_FastExtensions.size()) return nullptr;
+    return m_FastExtensions[index];
 }
 bool SceneData::SerializeExtensions(Entity entity, std::ostream& output) const {
     if (!IsOwnerThread()) return false;

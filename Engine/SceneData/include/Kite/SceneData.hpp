@@ -153,6 +153,7 @@ namespace Kite {
         KITE_API static SceneData* FindInstance(std::uint64_t id);
         bool IsOwnerThread() const { return std::this_thread::get_id() == m_OwnerThread; }
         KITE_API std::shared_ptr<SceneExtension> GetExtension(const std::string& key) const;
+        KITE_API SceneExtension* GetFastExtension(SceneExtensionSlot slot) const noexcept;
         KITE_API bool SerializeExtensions(Entity entity, std::ostream& output) const;
         KITE_API bool DeserializeExtension(Entity entity, const std::string& section, const std::vector<std::string>& lines);
         KITE_API bool ExtensionsReady(std::vector<std::string>& errors) const;
@@ -204,6 +205,7 @@ namespace Kite {
         std::unordered_set<entt::entity> m_Destroying;
         std::uint64_t m_InstanceId = 0;
         std::unordered_map<std::string, std::shared_ptr<SceneExtension>> m_Extensions;
+        std::array<SceneExtension*, static_cast<std::size_t>(SceneExtensionSlot::Count)> m_FastExtensions{};
         bool m_PassiveOnlyDocument = false;
 
         friend class Entity;

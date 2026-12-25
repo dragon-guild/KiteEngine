@@ -28,6 +28,8 @@ namespace Kite {
 class Entity;
 class SceneData;
 enum class ExtensionPhase { Frame, FixedControls, PostPhysics, Animation, Late };
+enum class SceneExtensionSlot : std::uint8_t { NativePlugins = 0, Count = 1 };
+inline constexpr const char* kNativePluginsExtensionKey = "kite.native.plugins";
 struct ExtensionDebugLine {
     std::shared_ptr<void> CodeLease;
     std::array<float, 3> From, To;
@@ -349,6 +351,7 @@ struct ExtensionTerrainDeformStamp {
 class SceneExtension {
 public:
     virtual ~SceneExtension() = default;
+    virtual std::uint64_t GetExtensionTypeTag() const noexcept { return 0ull; }
     virtual void Clear() {}
     virtual void Destroy(Entity) = 0;
     virtual bool CanCopy(Entity) const = 0;

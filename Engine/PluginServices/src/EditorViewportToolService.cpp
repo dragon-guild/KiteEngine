@@ -644,6 +644,7 @@ bool ManipulatePointGizmoImpl(void* user,
 } // namespace
 
 void InitEditorViewportToolService(PluginServiceSession::State& state) {
+    state.RegisterOwnerTeardownHook(&ClearOwnerEditorViewportTools);
     state.ViewportToolApi = {};
     state.ViewportToolApi.StructSize = sizeof(SDK::EditorViewportToolService);
     state.ViewportToolApi.Version = SDK::Version;
