@@ -21,6 +21,7 @@
 #include <Kite/Components.hpp>
 #include <Kite/DecalComponents.hpp>
 #include <Kite/DecalProjectionHelper.hpp>
+#include <Kite/DistanceMatching.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
 #include <Kite/SceneVFXSystem.hpp>
@@ -1089,6 +1090,17 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             auto& inst = animRM.AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
             inst.SetMotionMatchGroundSpeed(horizSpeed);
             inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
+            if (gait == 0 && horizSpeed > 0.20f && ccc.IsGrounded && !m_IsTraversing) {
+                const float stopDist = Kite::DistanceMatching::ComputeStoppingDistance(
+                    horizSpeed, ccc.Settings.GroundDeceleration);
+                inst.ConfigureMotionMatchDistanceMatching(
+                    Kite::DistanceMatchMode::ToTarget, stopDist, "Distance", 0.35f, 2.2f);
+            } else if (m_IsStarting && ccc.IsGrounded && !m_IsTraversing) {
+                inst.ConfigureMotionMatchDistanceMatching(
+                    Kite::DistanceMatchMode::AdvanceByDistance, horizSpeed * dt, "Distance", 0.55f, 1.8f);
+            } else {
+                inst.ConfigureMotionMatchDistanceMatching(Kite::DistanceMatchMode::None, 0.0f);
+            }
         }
     }
     if (EnableRootMotionSteering) {
