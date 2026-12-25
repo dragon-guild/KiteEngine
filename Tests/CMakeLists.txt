@@ -3727,6 +3727,25 @@ add_test(
 )
 set_tests_properties(KiteM64BTrajectoryPlayRateAndSimdTests PROPERTIES LABELS "m64b;m64;animation;motionmatch;cpu" TIMEOUT 120)
 
+if(KITE_BUILD_EDITOR AND TARGET KiteEditorUI)
+    add_executable(KiteM64BRewindDebuggerTests
+        src/Test_M64BRewindDebugger.cpp
+    )
+    target_link_libraries(KiteM64BRewindDebuggerTests PRIVATE Kite::Engine Kite::EditorUI)
+    if(KITE_BUILD_SHARED_ENGINE)
+        kite_stage_runtime_dlls(KiteM64BRewindDebuggerTests)
+    endif()
+    if(MSVC)
+        target_compile_options(KiteM64BRewindDebuggerTests PRIVATE /FS)
+    endif()
+    add_test(
+        NAME KiteM64BRewindDebuggerTests
+        COMMAND KiteM64BRewindDebuggerTests
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    )
+    set_tests_properties(KiteM64BRewindDebuggerTests PROPERTIES LABELS "m64b;m64;animation;motionmatch;editor;cpu" TIMEOUT 120)
+endif()
+
 add_executable(KiteM55ComposablePoseVMTests
     src/Test_M55ComposablePoseVM.cpp
 )

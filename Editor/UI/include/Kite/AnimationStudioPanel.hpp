@@ -31,6 +31,7 @@
 #include <Kite/NodeCanvasWidget.hpp>
 #include <Kite/PerspectiveCamera.hpp>
 #include <Kite/PoseSearchSchema.hpp>
+#include <Kite/PoseSearchNormalizationSet.hpp>
 #include <Kite/RHIViewportDescriptor.hpp>
 #include <Kite/RenderService.hpp>
 #include <Kite/Scene.hpp>
@@ -347,6 +348,21 @@ namespace Kite {
                                             const std::filesystem::path& outputPath,
                                             std::string* outError = nullptr);
         const std::vector<std::filesystem::path>& GetCompatiblePoseDatabasePaths() const noexcept { return m_CompatiblePoseDatabasePaths; }
+
+        // M64B-C1.2: Direct Motion Matching asset editing (Undo/Redo/Lint/Save)
+        bool OpenMotionMatchAsset(const std::filesystem::path& path, std::string* outError = nullptr);
+        bool SaveActiveMotionMatchAsset(std::string* outError = nullptr);
+        bool UndoMotionMatchAsset();
+        bool RedoMotionMatchAsset();
+        void PushMotionMatchUndoSnapshot();
+        std::vector<std::string> ValidateActiveMotionMatchAsset() const;
+        void RenderActiveMotionMatchAssetEditor();
+        AssetKind GetActiveMotionMatchAssetKind() const noexcept { return m_ActiveMMAssetKind; }
+        PoseSearchSchemaDefinition& GetMutableSchemaDraft() noexcept { return m_SchemaDraft; }
+        PoseSearchDatabaseDefinition& GetMutableDatabaseDraft() noexcept { return m_PoseDbDraft; }
+        PoseSearchNormalizationSetDefinition& GetMutableNormSetDraft() noexcept { return m_NormSetDraft; }
+        ChooserTableDefinition& GetMutableChooserDraft() noexcept { return m_ChooserDraft; }
+        MirrorDataTableDefinition& GetMutableMirrorDraft() noexcept { return m_MirrorDraft; }
         void SetSelectedBoneName(const std::string& boneName) { m_SelectedBoneName = boneName; }
         const std::string& GetSelectedBoneName() const noexcept { return m_SelectedBoneName; }
         const std::string& GetRevealedBoneTrack() const noexcept { return m_RevealedBoneTrack; }
@@ -904,9 +920,24 @@ namespace Kite {
         PoseSearchSchemaDefinition m_SchemaDraft{};
         ChooserTableDefinition m_ChooserDraft{};
         MirrorDataTableDefinition m_MirrorDraft{};
+        PoseSearchDatabaseDefinition m_PoseDbDraft{};
+        PoseSearchNormalizationSetDefinition m_NormSetDraft{};
+        AssetKind m_ActiveMMAssetKind = AssetKind::Unknown;
         std::string m_SchemaDraftPath;
+        std::string m_PoseDbDraftPath;
+        std::string m_NormSetDraftPath;
         std::string m_ChooserDraftPath;
         std::string m_MirrorDraftPath;
+        struct MMDraftSnapshot {
+            AssetKind Kind = AssetKind::Unknown;
+            PoseSearchSchemaDefinition Schema{};
+            PoseSearchDatabaseDefinition Database{};
+            PoseSearchNormalizationSetDefinition NormSet{};
+            ChooserTableDefinition Chooser{};
+            MirrorDataTableDefinition Mirror{};
+        };
+        std::vector<MMDraftSnapshot> m_MMUndoStack;
+        std::vector<MMDraftSnapshot> m_MMRedoStack;
         bool m_ShowPedestal = true;
         bool m_Wireframe = false;
 

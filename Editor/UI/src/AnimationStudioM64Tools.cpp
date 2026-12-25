@@ -167,12 +167,15 @@ using namespace Kite::AnimationStudioInternal;
         if (ImGui::SmallButton("+ Row##CHTAddRow")) {
             AddDefaultChooserRow();
         }
+        ImGui::SameLine(0.0f, 10.0f);
+        ImGui::Checkbox("Multi-Select (Joint DB Search)##CHTMultiSel", &m_ChooserDraft.MultiSelect);
 
-        const int tableCols = 3 + static_cast<int>(m_ChooserDraft.Columns.size());
+        const int tableCols = 4 + static_cast<int>(m_ChooserDraft.Columns.size());
         if (ImGui::BeginTable("##ChooserSpreadsheet", tableCols,
                               ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollX)) {
             ImGui::TableSetupColumn("Row", ImGuiTableColumnFlags_WidthFixed, 90.0f);
             ImGui::TableSetupColumn("Prio", ImGuiTableColumnFlags_WidthFixed, 48.0f);
+            ImGui::TableSetupColumn("Bias", ImGuiTableColumnFlags_WidthFixed, 56.0f);
             for (size_t c = 0; c < m_ChooserDraft.Columns.size(); ++c) {
                 ImGui::TableSetupColumn(m_ChooserDraft.Columns[c].Name.c_str(), ImGuiTableColumnFlags_WidthFixed, 100.0f);
             }
@@ -197,8 +200,12 @@ using namespace Kite::AnimationStudioInternal;
                 ImGui::SetNextItemWidth(-1.0f);
                 ImGui::InputInt("##RP", &row.Priority, 0, 0);
 
+                ImGui::TableSetColumnIndex(2);
+                ImGui::SetNextItemWidth(-1.0f);
+                ImGui::DragFloat("##RB", &row.ResultCostBias, 0.05f, -10.0f, 10.0f, "%.2f");
+
                 for (size_t c = 0; c < m_ChooserDraft.Columns.size(); ++c) {
-                    ImGui::TableSetColumnIndex(2 + static_cast<int>(c));
+                    ImGui::TableSetColumnIndex(3 + static_cast<int>(c));
                     ImGui::PushID(static_cast<int>(c));
                     auto& cell = row.Cells[c];
                     const auto kind = m_ChooserDraft.Columns[c].Kind;
@@ -221,7 +228,7 @@ using namespace Kite::AnimationStudioInternal;
                     ImGui::PopID();
                 }
 
-                ImGui::TableSetColumnIndex(2 + static_cast<int>(m_ChooserDraft.Columns.size()));
+                ImGui::TableSetColumnIndex(3 + static_cast<int>(m_ChooserDraft.Columns.size()));
                 char refBuf[160]{};
                 std::snprintf(refBuf, sizeof(refBuf), "%s", row.ResultAssetRef.c_str());
                 ImGui::SetNextItemWidth(-1.0f);

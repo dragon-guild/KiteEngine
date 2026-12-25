@@ -1,6 +1,6 @@
 # Milestone 64B — Motion Matching 2.5: Production Parity, NormalizationSet, Trajectory Component, SIMD, Rewind Debugger & Interaction Plan
 
-- **Status:** In Progress (`11/16` checkpoints — Waves 1–2 complete, Wave 3 in progress; `Phase 93B.0`–`93B.3`, `4` Release Waves / `8` Batches `M64B-A0`..`M64B-D1` / `16` Atomic Checkpoints `M64B-A0.1`..`M64B-D1.2`, covering `16` Canonical Requirements `C64B-01`..`C64B-16`).
+- **Status:** In Progress (`12/16` checkpoints — Waves 1–3 complete; `Phase 93B.0`–`93B.3`, `4` Release Waves / `8` Batches `M64B-A0`..`M64B-D1` / `16` Atomic Checkpoints `M64B-A0.1`..`M64B-D1.2`, covering `16` Canonical Requirements `C64B-01`..`C64B-16`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
 
@@ -25,7 +25,7 @@
 - [x] **M64B-C0.1 (`C64B-09`)** — Implement opt-in zero-allocation `MotionMatchDebugRecorder` (`300`-frame fixed ring buffer, `0 B`/`0` alloc overhead when disabled) capturing Query trajectory, **Top-8 candidate poses** with per-channel `PoseSearchCostBreakdown`, matched `ChooserTable` rows/DBs, `BlendStack` layer snapshots, PlayRate factor, and `PoseHistory` foot samples.
 - [x] **M64B-C0.2 (`C64B-10`)** — Upgrade `ViewportDebugDrawSettings::ShowMotionMatching` 3D gizmos in both `SkeletalPreviewViewport` and PIE Viewport to render Query vs. Winning vs. Selected Runner-Up Past/Future trajectories, facing arrows, and tracked foot vectors.
 - [x] **M64B-C1.1 (`C64B-11`)** — Build the **Motion Matching Rewind Debugger** panel in `Editor/UI/` (`<= 1,000` lines/TU, `audit_editor_ui_colors.py` clean) with timeline scrubbing (`Play`/`Pause`/`Step -1`/`+1`), jump-to-switch markers, sortable Top-K candidate table with channel cost bars, live `ChooserTable` row highlight, and `BlendStack` weight tracks.
-- [ ] **M64B-C1.2 (`C64B-12`)** — Upgrade Content Browser / Animation Studio authoring to open, edit with Undo/Redo, display live `AssetLinter` `A015`–`A021` diagnostics, and save existing `PoseSearchSchema`, `PoseSearchDatabase`, `PoseSearchNormalizationSet`, `ChooserTable`, and `MirrorDataTable` `.kiteasset` files; add `KiteM64BRewindDebuggerTests`.
+- [x] **M64B-C1.2 (`C64B-12`)** — Upgrade Content Browser / Animation Studio authoring to open, edit with Undo/Redo, display live `AssetLinter` `A015`–`A021` diagnostics, and save existing `PoseSearchSchema`, `PoseSearchDatabase`, `PoseSearchNormalizationSet`, `ChooserTable`, and `MirrorDataTable` `.kiteasset` files; add `KiteM64BRewindDebuggerTests`.
 
 ## Wave 4 — Multi-Character Interaction Motion Matching & Milestone Closure (`M64B-D0.1`..`M64B-D1.2`, Phase `93B.3`)
 

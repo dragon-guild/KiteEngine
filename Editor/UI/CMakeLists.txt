@@ -94,6 +94,7 @@ add_library(KiteEditorUI STATIC
     src/AnimationMontageView.cpp
     src/AnimationStudioPoseSearchTools.cpp
     src/MotionMatchRewindDebuggerPanel.cpp
+    src/AnimationStudioMotionMatchAssets.cpp
     src/AnimationStudioM64Tools.cpp
     src/RHIViewportDescriptor.cpp
     src/RectTransformGizmo.cpp

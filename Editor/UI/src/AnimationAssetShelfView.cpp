@@ -73,7 +73,11 @@ namespace {
             case AssetKind::AnimationMontage:
             case AssetKind::AnimationRigGraph:
             case AssetKind::AnimationRetargetProfile:
+            case AssetKind::PoseSearchSchema:
             case AssetKind::PoseSearchDatabase:
+            case AssetKind::PoseSearchNormalizationSet:
+            case AssetKind::ChooserTable:
+            case AssetKind::MirrorDataTable:
                 return true;
             default:
                 return false;

@@ -190,7 +190,9 @@ namespace Kite {
             if (kind == AssetKind::Skeleton || kind == AssetKind::SkeletalMesh ||
                 kind == AssetKind::AnimationClip || kind == AssetKind::AnimationMontage ||
                 kind == AssetKind::AnimatorController || kind == AssetKind::AnimationRigGraph ||
-                kind == AssetKind::AnimationRetargetProfile) {
+                kind == AssetKind::AnimationRetargetProfile || kind == AssetKind::PoseSearchSchema ||
+                kind == AssetKind::PoseSearchDatabase || kind == AssetKind::PoseSearchNormalizationSet ||
+                kind == AssetKind::ChooserTable || kind == AssetKind::MirrorDataTable) {
                 if (m_OnOpenAnimationStudioCallback) {
                     m_OnOpenAnimationStudioCallback(path);
                     if (kind == AssetKind::AnimationRigGraph) {

@@ -311,6 +311,9 @@ using namespace Kite::AnimationStudioInternal;
         }
         ImGui::Spacing();
         ImGui::Checkbox("Show 3D Trajectory Diff Gizmos##MMGizmoToggle", &m_ShowMotionMatchingGizmos);
+        if (m_ActiveMMAssetKind != AssetKind::Unknown) {
+            RenderActiveMotionMatchAssetEditor();
+        }
         if (m_PreviewControllerAnimator && m_PreviewControllerAnimator->GetStateMachine()) {
             auto& instMut = m_PreviewControllerAnimator->GetStateMachine()->GetMutableInstanceState();
             m_RewindDebugger.RenderEmbedded(&instMut);

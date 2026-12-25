@@ -369,6 +369,11 @@ using namespace Kite::AnimationStudioInternal;
         const std::filesystem::path resolved = path.is_absolute() ? path : FileSystem::ResolveAssetPath(path);
         const std::string resolvedStr = PathToUtf8(resolved);
         const AssetKind kind = AssetDSL::PeekAssetKindFromFile(resolvedStr);
+        if (kind == AssetKind::PoseSearchSchema || kind == AssetKind::PoseSearchDatabase ||
+            kind == AssetKind::PoseSearchNormalizationSet || kind == AssetKind::ChooserTable ||
+            kind == AssetKind::MirrorDataTable) {
+            return OpenMotionMatchAsset(resolved, outError);
+        }
         const auto targetMode = ModeForAssetKind(kind);
         if (!targetMode.has_value()) {
             const std::string err = "Asset is not a recognized animation asset: " + resolvedStr;
