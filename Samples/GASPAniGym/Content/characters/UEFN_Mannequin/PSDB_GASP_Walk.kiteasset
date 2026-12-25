@@ -22,6 +22,4 @@ PoseSearchDatabase {
     Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_FR.kiteasset" loopOverride: "ForceLoop" costBias: -0.5 }
     Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Arc_F_Small_L.kiteasset" costBias: 0.3 }
     Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Arc_F_Small_R.kiteasset" costBias: 0.3 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Start_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
 }

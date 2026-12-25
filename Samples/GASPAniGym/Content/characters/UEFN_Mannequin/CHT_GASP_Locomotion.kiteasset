@@ -84,6 +84,19 @@ ChooserTable {
         Cell { op: "Any" }
     }
     Row {
+        name: "WalkStart"
+        priority: 33
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Start.kiteasset"
+        resultTags: "locomotion,walk,start"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 1 }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Equal" boolValue: true }
+    }
+    Row {
         name: "RunStart"
         priority: 32
         resultKind: "PoseSearchDatabase"

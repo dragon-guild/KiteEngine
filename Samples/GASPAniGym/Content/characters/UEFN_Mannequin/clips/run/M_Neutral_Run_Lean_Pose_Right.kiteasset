@@ -1,0 +1,11 @@
+# KiteFileIdentity: 1 13792275665771987405
+AnimationClip {
+    id: "anim-18347994737869893812"
+    name: "M_Neutral_Run_Lean_Pose_Right"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Run_Lean_Pose_Right.animbin"
+    duration: 0.333333343
+    frameRate: 30
+}

@@ -24,7 +24,7 @@ PoseSearchDatabase {
     Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Start_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.4 }
     Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Stop_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.9 }
     Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Stop_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.9 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Turn_L_090_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 1.0 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Turn_L_090_Lfoot.kiteasset" mirrorPolicy: "Both" loopOverride: "ForceNonLoop" costBias: 1.0 }
     Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Turn_L_180_Lfoot.kiteasset" mirrorPolicy: "Both" loopOverride: "ForceNonLoop" costBias: 1.0 }
     Clip { ref: "characters/UEFN_Mannequin/clips/sprint/M_Neutral_Sprint_Turn_R_090_Lfoot.kiteasset" mirrorPolicy: "Both" loopOverride: "ForceNonLoop" costBias: 1.0 }
 }
