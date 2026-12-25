@@ -3746,6 +3746,23 @@ if(KITE_BUILD_EDITOR AND TARGET KiteEditorUI)
     set_tests_properties(KiteM64BRewindDebuggerTests PROPERTIES LABELS "m64b;m64;animation;motionmatch;editor;cpu" TIMEOUT 120)
 endif()
 
+add_executable(KiteM64BInteractionAndParityTests
+    src/Test_M64BInteractionAndParity.cpp
+)
+target_link_libraries(KiteM64BInteractionAndParityTests PRIVATE Kite::Engine Kite::Cooker)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM64BInteractionAndParityTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM64BInteractionAndParityTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM64BInteractionAndParityTests
+    COMMAND KiteM64BInteractionAndParityTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM64BInteractionAndParityTests PROPERTIES LABELS "m64b;m64;animation;motionmatch;cpu" TIMEOUT 120)
+
 add_executable(KiteM55ComposablePoseVMTests
     src/Test_M55ComposablePoseVM.cpp
 )
