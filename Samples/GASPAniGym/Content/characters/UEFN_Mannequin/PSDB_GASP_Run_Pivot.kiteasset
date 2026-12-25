@@ -14,7 +14,7 @@ PoseSearchDatabase {
     trajectoryWeight: 2.0
     poseWeight: 1.0
     velocityWeight: 0.8
-    continuingPoseBias: -3.5
+    continuingPoseBias: -6.0
     inertializeDuration: 0.22
 
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_L_180_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: -0.5 }
@@ -25,8 +25,4 @@ PoseSearchDatabase {
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_L_135_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.0 }
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_R_135_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.0 }
     Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_R_135_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.0 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_L_090_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.3 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_L_090_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.3 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_R_090_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.3 }
-    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_R_090_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.3 }
 }

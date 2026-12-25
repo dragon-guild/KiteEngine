@@ -826,18 +826,26 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     const float horizSpeed = glm::length(curHorizVel);
     const glm::vec3 velDir = (horizSpeed > 0.25f) ? (curHorizVel / horizSpeed) : m_DesiredFaceDir;
     const float velWishDot = (wishLen > 0.05f && horizSpeed > 0.25f) ? glm::dot(velDir, wishDir) : 1.0f;
+    const glm::quat preBasisRot =
+        glm::angleAxis(glm::radians(-MeshForwardYawOffsetDeg), glm::vec3(0.0f, 1.0f, 0.0f)) * tc.Rotation;
+    const glm::vec3 preFwdRaw = preBasisRot * glm::vec3(0.0f, 0.0f, 1.0f);
+    const glm::vec3 preFaceDir = (std::hypot(preFwdRaw.x, preFwdRaw.z) > 1e-4f)
+        ? glm::normalize(glm::vec3(preFwdRaw.x, 0.0f, preFwdRaw.z))
+        : m_DesiredFaceDir;
+    const float faceWishDot = (wishLen > 0.05f) ? glm::dot(preFaceDir, wishDir) : 1.0f;
 
-    // Pivot state machine for sharp Orient-to-Movement reversals (e.g. A <-> D)
+    // Pivot state machine for sharp Orient-to-Movement reversals (e.g. A <-> D).
+    // Stay in the Pivot DB through braking, apex, and the Turn_180 root-yaw phase
+    // until actual facing has turned into wishDir (or safety timeout elapses).
     m_PivotHoldTimer = std::max(0.0f, m_PivotHoldTimer - dt);
     const bool sharpReversal = !StrafeMode && !m_IsCrouching && wishLen > 0.05f &&
                                horizSpeed > 1.35f && velWishDot < -0.35f;
     if (sharpReversal) {
         m_IsPivoting = true;
-        m_PivotHoldTimer = 0.35f;
+        m_PivotHoldTimer = 1.15f;
     } else if (m_IsPivoting) {
-        const bool launchedNewDir = (velWishDot > 0.70f && horizSpeed > 2.2f && m_PivotHoldTimer <= 0.12f);
-        if (StrafeMode || m_IsCrouching || wishLen <= 0.05f || launchedNewDir ||
-            (m_PivotHoldTimer <= 0.0f && velWishDot > 0.0f)) {
+        const bool turnFinished = (faceWishDot > 0.82f && velWishDot > 0.65f && horizSpeed > 2.2f);
+        if (StrafeMode || m_IsCrouching || wishLen <= 0.05f || turnFinished || m_PivotHoldTimer <= 0.0f) {
             m_IsPivoting = false;
             m_PivotHoldTimer = 0.0f;
         }
@@ -852,10 +860,10 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     if (EnableRootMotionSteering) {
         ccc.RootMotionMaxSteerDegPerSec = StrafeMode
             ? 0.0f
-            : (m_IsPivoting ? 35.0f : RootMotionMaxSteerDegPerSec);
+            : (m_IsPivoting ? ((faceWishDot < 0.0f) ? 0.0f : 60.0f) : RootMotionMaxSteerDegPerSec);
         ccc.RootMotionSteerWeight = StrafeMode
             ? 0.50f
-            : (m_IsPivoting ? 0.15f : RootMotionSteerWeight);
+            : (m_IsPivoting ? ((faceWishDot < 0.0f) ? 0.05f : 0.25f) : RootMotionSteerWeight);
     }
 
     // Facing rotation: in Orient-to-Movement with Root Motion ON, SceneCharacterBridge owns
