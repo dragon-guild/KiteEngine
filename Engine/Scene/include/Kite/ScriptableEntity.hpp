@@ -277,6 +277,9 @@ namespace Kite {
         KITE_API bool UnlinkAnimLayer(const std::string& slotName, float blendSeconds = 0.15f);
         KITE_API bool IsAnimLayerLinked(const std::string& slotName) const;
         KITE_API bool SetMotionMatchQuery(const PoseSearchQuery& query);
+        KITE_API bool SetMotionMatchEventTag(std::string_view tag, float costBias = -0.5f, bool requireExact = false);
+        KITE_API bool ClearMotionMatchEventTag();
+        KITE_API bool SetMotionMatchBranchInOnly(bool branchInOnly, float branchInBias = 0.0f);
         KITE_API PoseSearchResult GetLastMotionMatchResult() const;
         KITE_API int32_t GetMotionMatchActiveClipIndex() const;
         KITE_API float GetMotionMatchActiveTime() const;

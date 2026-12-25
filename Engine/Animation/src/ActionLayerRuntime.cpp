@@ -275,6 +275,11 @@ namespace Kite {
         m_MMCurrentPlayRate = 1.0f;
         m_MMGroundSpeed = 0.0f;
         m_MMHasGroundSpeed = false;
+        m_MMOverrideEventTagHash = 0u;
+        m_MMOverrideEventCostBias = 0.0f;
+        m_MMOverrideRequireEventTag = false;
+        m_MMOverrideBranchInOnly = false;
+        m_MMOverrideBranchInCostBias = 0.0f;
 
         m_ActorWorldPos = glm::vec3(0.0f);
         m_ActorWorldFwdXZ = glm::vec2(0.0f, 1.0f);

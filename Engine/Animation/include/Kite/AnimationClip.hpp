@@ -71,8 +71,19 @@ namespace Kite {
     enum class PoseSearchWindowKind : uint32_t {
         BlockTransition = 0,
         ModifyCost = 1,
-        BranchIn = 2
+        BranchIn = 2,
+        Event = 3
     };
+
+    inline constexpr uint32_t HashPoseSearchTag(std::string_view tag) noexcept {
+        if (tag.empty()) return 0u;
+        uint32_t h = 2166136261u;
+        for (char c : tag) {
+            h ^= static_cast<uint32_t>(static_cast<unsigned char>(c));
+            h *= 16777619u;
+        }
+        return (h == 0u) ? 1u : h;
+    }
 
     struct PoseSearchWindowDefinition {
         AnimationId Id;

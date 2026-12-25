@@ -129,6 +129,26 @@ namespace Kite {
         return m_MMPlayRateWarpEnabled;
     }
 
+    void AnimatorInstanceState::SetMotionMatchEventTagOverride(uint32_t tagHash,
+                                                               float costBias,
+                                                               bool requireExact) noexcept {
+        m_MMOverrideEventTagHash = tagHash;
+        m_MMOverrideEventCostBias = std::isfinite(costBias) ? costBias : 0.0f;
+        m_MMOverrideRequireEventTag = requireExact && (tagHash != 0u);
+    }
+
+    void AnimatorInstanceState::ClearMotionMatchEventTagOverride() noexcept {
+        m_MMOverrideEventTagHash = 0u;
+        m_MMOverrideEventCostBias = 0.0f;
+        m_MMOverrideRequireEventTag = false;
+    }
+
+    void AnimatorInstanceState::SetMotionMatchBranchInOverride(bool branchInOnly,
+                                                               float branchInBias) noexcept {
+        m_MMOverrideBranchInOnly = branchInOnly;
+        m_MMOverrideBranchInCostBias = std::isfinite(branchInBias) ? branchInBias : 0.0f;
+    }
+
     void AnimatorInstanceState::ConfigureMotionMatchBlendStack(uint32_t maxLayers,
                                                                BlendStackCurveMode curveMode) noexcept {
         m_MotionMatchBlendStack.Configure(maxLayers, curveMode);
@@ -425,6 +445,18 @@ namespace Kite {
                 if (shouldSearch) {
                     m_MotionMatchSearchAccum = 0.0f;
                     ++m_MotionMatchSearchCount;
+                    PoseSearchQuery effectiveQuery = m_MotionMatchQuery;
+                    if (m_MMOverrideEventTagHash != 0u) {
+                        effectiveQuery.DesiredEventTagHash = m_MMOverrideEventTagHash;
+                        effectiveQuery.EventCostBias = m_MMOverrideEventCostBias;
+                        effectiveQuery.RequireEventTag = m_MMOverrideRequireEventTag;
+                    }
+                    if (m_MMOverrideBranchInOnly) {
+                        effectiveQuery.BranchInOnly = true;
+                    }
+                    if (std::abs(m_MMOverrideBranchInCostBias) > 1e-6f) {
+                        effectiveQuery.BranchInCostBias = m_MMOverrideBranchInCostBias;
+                    }
                     PoseSearchResult matchRes{};
                     PoseSearchCostBreakdown breakdown{};
                     uint32_t winningCandIdx = UINT32_MAX;
@@ -438,7 +470,7 @@ namespace Kite {
                             const uint32_t curDbClip = isCurrentOwner ? static_cast<uint32_t>(m_MotionMatchActiveDbClip) : UINT32_MAX;
                             PoseSearchCostBreakdown candBd{};
                             PoseSearchResult candRes = candDb->Query(
-                                m_MotionMatchQuery, curDbClip,
+                                effectiveQuery, curDbClip,
                                 isCurrentOwner ? static_cast<float>(m_MotionMatchActiveTime) : 0.0f,
                                 &candBd, isCurrentOwner ? prevTopMirrored : false);
                             if (!candRes.Valid) continue;
@@ -459,7 +491,7 @@ namespace Kite {
                         const uint32_t curDbClip = (!dbChangedNow && m_MotionMatchActiveDbClip >= 0)
                             ? static_cast<uint32_t>(m_MotionMatchActiveDbClip)
                             : UINT32_MAX;
-                        matchRes = activeDb->Query(m_MotionMatchQuery, curDbClip,
+                        matchRes = activeDb->Query(effectiveQuery, curDbClip,
                                                    static_cast<float>(m_MotionMatchActiveTime),
                                                    &breakdown, prevTopMirrored);
                     }

@@ -50,10 +50,12 @@ namespace Kite {
     inline constexpr uint32_t kPoseEntryFlagBranchIn = 8u;
     inline constexpr uint32_t kPoseEntryFlagBlendSpace = 16u;
     inline constexpr uint32_t kPoseEntryFlagBlendSpace2D = 32u;
+    inline constexpr uint32_t kPoseEntryFlagEvent = 64u;
 
     inline constexpr char kPoseSearchBlendSpaceSectionFourCC[4] = { 'B', 'S', 'P', 'R' };
     inline constexpr char kPoseSearchPCAPQSectionFourCC[4] = { 'P', 'Q', 'P', 'Q' };
     inline constexpr char kPoseSearchNormRefSectionFourCC[4] = { 'N', 'R', 'E', 'F' };
+    inline constexpr char kPoseSearchEventSectionFourCC[4] = { 'E', 'V', 'N', 'T' };
 
     enum class PoseSearchIndexMode : uint32_t {
         KDTree = 0,
@@ -168,6 +170,13 @@ namespace Kite {
         float GaitPhase = 0.0f;
         bool HasPastTrajectory = false;
         bool HasCustomSchemaSamples = false;
+
+        // M64B-B1.1: BranchIn & EventTag filtering/bias (appended to preserve aggregate initializers).
+        bool BranchInOnly = false;
+        float BranchInCostBias = 0.0f;
+        uint32_t DesiredEventTagHash = 0u;
+        float EventCostBias = 0.0f;
+        bool RequireEventTag = false;
     };
 
     struct PoseSearchEntry {
@@ -178,6 +187,7 @@ namespace Kite {
         float CostBias = 0.0f;
         float ParamX = 0.0f; // M64-E0.1 BlendSpace parameter X
         float ParamY = 0.0f; // M64-E0.1 BlendSpace parameter Y
+        uint32_t EventTagHash = 0u; // M64B-B1.1 hashed PoseSearchWindowKind::Event tag
     };
 
     struct PoseSearchKDNode {
@@ -215,6 +225,7 @@ namespace Kite {
         bool DatabaseChanged = false;
         bool Mirrored = false;
         bool Valid = false;
+        float EventCost = 0.0f; // M64B-B1.1: BranchIn + EventTag cost adjustment
     };
 
     struct PoseSearchResult {

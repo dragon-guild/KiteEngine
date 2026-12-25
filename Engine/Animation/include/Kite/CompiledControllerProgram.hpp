@@ -648,6 +648,9 @@ namespace Kite {
         KITE_API void SetMotionMatchGroundSpeed(float groundSpeedMetersPerSec) noexcept;
         KITE_API float GetMotionMatchActivePlayRate() const noexcept;
         KITE_API bool IsMotionMatchPlayRateWarpingEnabled() const noexcept;
+        KITE_API void SetMotionMatchEventTagOverride(uint32_t tagHash, float costBias = -0.5f, bool requireExact = false) noexcept;
+        KITE_API void ClearMotionMatchEventTagOverride() noexcept;
+        KITE_API void SetMotionMatchBranchInOverride(bool branchInOnly, float branchInBias = 0.0f) noexcept;
         KITE_API void SetActivePoseSearchDatabase(std::shared_ptr<const PoseSearchDatabase> db);
         KITE_API void ClearActivePoseSearchDatabase() noexcept;
         const std::shared_ptr<const PoseSearchDatabase>& GetActivePoseSearchDatabase() const noexcept {
@@ -1005,6 +1008,11 @@ namespace Kite {
         float m_MMGroundSpeed = 0.0f;
         float m_MMCurrentPlayRate = 1.0f;
         bool m_MMHasGroundSpeed = false;
+        uint32_t m_MMOverrideEventTagHash = 0u;
+        float m_MMOverrideEventCostBias = 0.0f;
+        bool m_MMOverrideRequireEventTag = false;
+        bool m_MMOverrideBranchInOnly = false;
+        float m_MMOverrideBranchInCostBias = 0.0f;
 
         PoseHistoryBuffer m_PoseHistory;
         glm::vec3 m_ActorWorldPos{ 0.0f };

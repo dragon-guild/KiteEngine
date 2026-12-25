@@ -783,6 +783,7 @@ namespace Kite {
             const char* kindStr = "BlockTransition";
             if (psw.Kind == PoseSearchWindowKind::ModifyCost) kindStr = "ModifyCost";
             else if (psw.Kind == PoseSearchWindowKind::BranchIn) kindStr = "BranchIn";
+            else if (psw.Kind == PoseSearchWindowKind::Event) kindStr = "Event";
             pswBlock->SetString("kind", kindStr);
             SetPreciseNumber(*pswBlock, "startTime", psw.StartTime);
             SetPreciseNumber(*pswBlock, "endTime", psw.EndTime);
@@ -944,6 +945,7 @@ namespace Kite {
                 const std::string kindStr = child->GetString("kind", "BlockTransition");
                 if (kindStr == "ModifyCost") psw.Kind = PoseSearchWindowKind::ModifyCost;
                 else if (kindStr == "BranchIn") psw.Kind = PoseSearchWindowKind::BranchIn;
+                else if (kindStr == "Event") psw.Kind = PoseSearchWindowKind::Event;
                 else psw.Kind = PoseSearchWindowKind::BlockTransition;
                 psw.StartTime = child->GetFloat("startTime", 0.0f);
                 psw.EndTime = child->GetFloat("endTime", 0.0f);

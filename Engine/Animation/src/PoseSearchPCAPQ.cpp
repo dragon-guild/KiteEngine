@@ -466,7 +466,8 @@ namespace {
                                                  float continuingPoseBias,
                                                  uint32_t probeClustersOverride,
                                                  uint32_t rerankTopKOverride,
-                                                 bool currentMirrored) const noexcept {
+                                                 bool currentMirrored,
+                                                 const PoseSearchQuery* queryFilter) const noexcept {
         PoseSearchResult best{};
         if (!IsValid() || !qNorm || !entries || !normalizedFeatures || entryCount != m_Stats.EntryCount) {
             return best;
@@ -570,9 +571,19 @@ namespace {
             const PoseSearchEntry& entry = entries[idx];
             const bool isCont = IsContinuingEntry(entry, currentClipIndex, currentTime, currentMirrored);
             if ((entry.Flags & kPoseEntryFlagBlockTransition) != 0u && !isCont) continue;
+            float extraBias = 0.0f;
+            if (queryFilter) {
+                if (queryFilter->BranchInOnly && !isCont && (entry.Flags & kPoseEntryFlagBranchIn) == 0u) continue;
+                if (queryFilter->RequireEventTag && queryFilter->DesiredEventTagHash != 0u &&
+                    entry.EventTagHash != queryFilter->DesiredEventTagHash) continue;
+                if ((entry.Flags & kPoseEntryFlagBranchIn) != 0u) extraBias += queryFilter->BranchInCostBias;
+                if (queryFilter->DesiredEventTagHash != 0u && entry.EventTagHash == queryFilter->DesiredEventTagHash) {
+                    extraBias += queryFilter->EventCostBias;
+                }
+            }
 
             const float* f = normalizedFeatures + static_cast<size_t>(idx) * dim;
-            float distSq = entry.CostBias;
+            float distSq = entry.CostBias + extraBias;
             if (qMask) {
                 for (uint32_t d = 0; d < dim; ++d) {
                     if (qMask[d] == 0u) continue;

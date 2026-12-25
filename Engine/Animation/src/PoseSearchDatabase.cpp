@@ -50,6 +50,30 @@ namespace {
         return std::abs(entry.SampleTime - currentTime) <= kContinuingTimeTolerance;
     }
 
+    bool EvaluateEntryFilterAndBias(const PoseSearchEntry& entry,
+                                    const PoseSearchQuery* q,
+                                    bool isCont,
+                                    float& outExtraBias) noexcept {
+        outExtraBias = 0.0f;
+        if ((entry.Flags & kPoseEntryFlagBlockTransition) != 0u && !isCont) {
+            return false;
+        }
+        if (!q) return true;
+        if (q->BranchInOnly && !isCont && (entry.Flags & kPoseEntryFlagBranchIn) == 0u) {
+            return false;
+        }
+        if (q->RequireEventTag && q->DesiredEventTagHash != 0u && entry.EventTagHash != q->DesiredEventTagHash) {
+            return false;
+        }
+        if ((entry.Flags & kPoseEntryFlagBranchIn) != 0u) {
+            outExtraBias += q->BranchInCostBias;
+        }
+        if (q->DesiredEventTagHash != 0u && entry.EventTagHash == q->DesiredEventTagHash) {
+            outExtraBias += q->EventCostBias;
+        }
+        return true;
+    }
+
     float SignedYawDeltaXZ(const glm::vec2& fromFwd, const glm::vec2& toFwd) noexcept {
         return std::atan2(toFwd.x * fromFwd.y - toFwd.y * fromFwd.x, glm::dot(fromFwd, toFwd));
     }
@@ -740,11 +764,17 @@ namespace {
 
                     uint32_t entryFlags = baseFlags;
                     float entryBias = meta.CostBias;
+                    uint32_t entryEventTagHash = 0u;
                     for (const auto& win : psWindows) {
                         if (t + 1e-4f >= win.StartTime && t <= win.EndTime + 1e-4f) {
                             if (win.Kind == PoseSearchWindowKind::BlockTransition) entryFlags |= kPoseEntryFlagBlockTransition;
                             else if (win.Kind == PoseSearchWindowKind::BranchIn) entryFlags |= kPoseEntryFlagBranchIn;
                             else if (win.Kind == PoseSearchWindowKind::ModifyCost) entryBias += win.CostBias;
+                            else if (win.Kind == PoseSearchWindowKind::Event) {
+                                entryFlags |= kPoseEntryFlagEvent;
+                                entryEventTagHash = HashPoseSearchTag(win.Tag);
+                                entryBias += win.CostBias;
+                            }
                         }
                     }
                     minEntryCostBias = std::min(minEntryCostBias, entryBias);
@@ -772,6 +802,7 @@ namespace {
                     sample.Entry.SampleTime = t;
                     sample.Entry.ClipDuration = duration;
                     sample.Entry.CostBias = entryBias;
+                    sample.Entry.EventTagHash = entryEventTagHash;
 
                     uint32_t fOff = 0u;
                     for (size_t ci = 0; ci < schema.Channels.size(); ++ci) {
@@ -1221,15 +1252,27 @@ namespace {
                 m_ContinuingPoseBias,
                 0u,
                 0u,
-                currentMirrored);
+                currentMirrored,
+                &query);
+            if (!best.Valid && (query.BranchInOnly || query.RequireEventTag)) {
+                return QueryLinear(query, currentClipIndex, currentTime, outBreakdown, currentMirrored);
+            }
             if (outBreakdown && best.Valid) {
                 FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, currentMirrored, best, *outBreakdown);
+                float extraBias = 0.0f;
+                const bool isCont = IsContinuingPose(m_Entries[best.EntryIndex], currentClipIndex, currentTime, currentMirrored);
+                EvaluateEntryFilterAndBias(m_Entries[best.EntryIndex], &query, isCont, extraBias);
+                outBreakdown->EventCost = extraBias;
             }
             return best;
         }
 
+        const float queryNegSlack =
+            ((query.BranchInCostBias < 0.0f) ? -query.BranchInCostBias : 0.0f) +
+            ((query.EventCostBias < 0.0f && query.DesiredEventTagHash != 0u) ? -query.EventCostBias : 0.0f);
         const float biasSlack = ((m_ContinuingPoseBias < 0.0f) ? -m_ContinuingPoseBias : 0.0f) +
-                                ((m_MinEntryCostBias < 0.0f) ? -m_MinEntryCostBias : 0.0f);
+                                ((m_MinEntryCostBias < 0.0f) ? -m_MinEntryCostBias : 0.0f) +
+                                queryNegSlack;
 
         best.Cost = std::numeric_limits<float>::infinity();
 
@@ -1256,11 +1299,12 @@ namespace {
                 for (uint32_t idx = node.FirstEntry; idx < endIdx; ++idx) {
                     const PoseSearchEntry& entry = m_Entries[idx];
                     const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime, currentMirrored);
-                    if ((entry.Flags & kPoseEntryFlagBlockTransition) != 0u && !isCont) {
+                    float extraBias = 0.0f;
+                    if (!EvaluateEntryFilterAndBias(entry, &query, isCont, extraBias)) {
                         continue;
                     }
                     const float* f = featBase + static_cast<size_t>(idx) * dim;
-                    float distSq = entry.CostBias;
+                    float distSq = entry.CostBias + extraBias;
                     for (uint32_t d = 0; d < dim; ++d) {
                         if (qMask[d] == 0u) continue;
                         const float diff = f[d] - qPtr[d];
@@ -1301,6 +1345,10 @@ namespace {
         }
         if (outBreakdown && best.Valid) {
             FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, currentMirrored, best, *outBreakdown);
+            float extraBias = 0.0f;
+            const bool isCont = IsContinuingPose(m_Entries[best.EntryIndex], currentClipIndex, currentTime, currentMirrored);
+            EvaluateEntryFilterAndBias(m_Entries[best.EntryIndex], &query, isCont, extraBias);
+            outBreakdown->EventCost = extraBias;
         }
         return best;
     }
@@ -1326,11 +1374,12 @@ namespace {
         for (uint32_t idx = 0; idx < static_cast<uint32_t>(m_Entries.size()); ++idx) {
             const PoseSearchEntry& entry = m_Entries[idx];
             const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime, currentMirrored);
-            if ((entry.Flags & kPoseEntryFlagBlockTransition) != 0u && !isCont) {
+            float extraBias = 0.0f;
+            if (!EvaluateEntryFilterAndBias(entry, &query, isCont, extraBias)) {
                 continue;
             }
             const float* f = m_NormalizedFeatures.data() + static_cast<size_t>(idx) * dim;
-            float distSq = entry.CostBias;
+            float distSq = entry.CostBias + extraBias;
             for (uint32_t d = 0; d < dim; ++d) {
                 if (qMask[d] == 0u) continue;
                 const float diff = f[d] - qNorm[d];
@@ -1354,6 +1403,10 @@ namespace {
         }
         if (outBreakdown && best.Valid) {
             FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, currentMirrored, best, *outBreakdown);
+            float extraBias = 0.0f;
+            const bool isCont = IsContinuingPose(m_Entries[best.EntryIndex], currentClipIndex, currentTime, currentMirrored);
+            EvaluateEntryFilterAndBias(m_Entries[best.EntryIndex], &query, isCont, extraBias);
+            outBreakdown->EventCost = extraBias;
         }
         return best;
     }
@@ -1550,6 +1603,24 @@ namespace {
             sections.back().Data = std::move(nw.Bytes);
         }
 
+        // Optional EVNT section storing per-entry EventTagHash (M64B-B1.1).
+        bool anyEventTag = false;
+        for (const auto& e : m_Entries) {
+            if (e.EventTagHash != 0u) { anyEventTag = true; break; }
+        }
+        if (anyEventTag) {
+            BinaryWriteHelper ew;
+            ew.U32(static_cast<uint32_t>(m_Entries.size()));
+            for (const auto& e : m_Entries) {
+                ew.U32(e.EventTagHash);
+            }
+            sections.emplace_back();
+            std::memcpy(sections.back().FourCC, kPoseSearchEventSectionFourCC, 4u);
+            sections.back().SchemaVersion = 1u;
+            sections.back().Flags = 0u;
+            sections.back().Data = std::move(ew.Bytes);
+        }
+
         return SectionedBinaryWriter::Serialize(kPoseSearchKTDCDomain, productKey, sections, outBytes, 0u, outError);
     }
 
@@ -1704,6 +1775,18 @@ namespace {
             const std::string ref = nr.Str();
             if (nr.Good) {
                 db->m_NormalizationSetRef = ref;
+            }
+        }
+
+        std::span<const uint8_t> evntPayload;
+        if (reader.ReadSection(kPoseSearchEventSectionFourCC, 1u, evntPayload, nullptr) ==
+                SectionedBinaryReader::SectionReadStatus::Ok && !evntPayload.empty()) {
+            BinaryReadHelper er{ evntPayload };
+            const uint32_t evCount = er.U32();
+            if (er.Good && evCount == entryCount) {
+                for (uint32_t i = 0; i < entryCount; ++i) {
+                    db->m_Entries[i].EventTagHash = er.U32();
+                }
             }
         }
 

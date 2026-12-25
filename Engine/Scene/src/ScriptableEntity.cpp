@@ -1065,6 +1065,33 @@ namespace Kite {
         return true;
     }
 
+    bool ScriptableEntity::SetMotionMatchEventTag(std::string_view tag, float costBias, bool requireExact) {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        if (!ac.AnimatorInstance || !ac.AnimatorInstance->GetStateMachine()) return false;
+        ac.AnimatorInstance->GetStateMachine()->GetMutableInstanceState()
+            .SetMotionMatchEventTagOverride(HashPoseSearchTag(tag), costBias, requireExact);
+        return true;
+    }
+
+    bool ScriptableEntity::ClearMotionMatchEventTag() {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        if (!ac.AnimatorInstance || !ac.AnimatorInstance->GetStateMachine()) return false;
+        ac.AnimatorInstance->GetStateMachine()->GetMutableInstanceState()
+            .ClearMotionMatchEventTagOverride();
+        return true;
+    }
+
+    bool ScriptableEntity::SetMotionMatchBranchInOnly(bool branchInOnly, float branchInBias) {
+        if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        if (!ac.AnimatorInstance || !ac.AnimatorInstance->GetStateMachine()) return false;
+        ac.AnimatorInstance->GetStateMachine()->GetMutableInstanceState()
+            .SetMotionMatchBranchInOverride(branchInOnly, branchInBias);
+        return true;
+    }
+
     PoseSearchResult ScriptableEntity::GetLastMotionMatchResult() const {
         if (!m_Entity || !m_Entity.HasComponent<AnimatorComponent>()) return {};
         const auto& ac = m_Entity.GetComponent<AnimatorComponent>();
