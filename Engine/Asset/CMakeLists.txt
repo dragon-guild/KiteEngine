@@ -47,6 +47,7 @@ add_library(KiteAsset OBJECT
     src/SubsurfaceProfile.cpp
     src/WeatherProfile.cpp
     src/VehicleBlueprint.cpp
+    src/AirfoilProfile.cpp
     src/BuiltinMasterMaterials.cpp
     src/TextureDescriptor.cpp
     src/ImageSource.cpp

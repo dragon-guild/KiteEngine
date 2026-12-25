@@ -1,0 +1,36 @@
+AirfoilProfile {
+    name: "NACA_2412"
+    schemaVersion: 1
+    preset: "NACA_2412"
+    stallAngleDeg: 16
+    flapClSlope: 1.25
+    machCrit: 0.7
+    zeroLiftAlphaDeg: -2.1
+    Polar { alphaDeg: -180 cl: 0.07690 cd: 0.01589 cm: -0.03950 }
+    Polar { alphaDeg: -165 cl: 0.59019 cd: 0.16351 cm: -0.00089 }
+    Polar { alphaDeg: -145 cl: 1.01033 cd: 0.57047 cm: 0.04548 }
+    Polar { alphaDeg: -120 cl: 0.86843 cd: 1.15667 cm: 0.08756 }
+    Polar { alphaDeg: -90 cl: -0.07690 cd: 1.45815 cm: 0.10490 }
+    Polar { alphaDeg: -60 cl: -0.94533 cd: 1.06839 cm: 0.08207 }
+    Polar { alphaDeg: -35 cl: -0.95773 cd: 0.47184 cm: 0.03648 }
+    Polar { alphaDeg: -24 cl: -0.88803 cd: 0.23418 cm: 0.00287 }
+    Polar { alphaDeg: -18 cl: -1.58896 cd: 0.10740 cm: -0.03678 }
+    Polar { alphaDeg: -15 cl: -1.29485 cd: 0.07434 cm: -0.03830 }
+    Polar { alphaDeg: -12 cl: -0.99719 cd: 0.04775 cm: -0.03984 }
+    Polar { alphaDeg: -8 cl: -0.59620 cd: 0.02285 cm: -0.04192 }
+    Polar { alphaDeg: -4 cl: -0.19230 cd: 0.01044 cm: -0.04401 }
+    Polar { alphaDeg: 0 cl: 0.21253 cd: 0.01076 cm: -0.04610 }
+    Polar { alphaDeg: 4 cl: 0.61633 cd: 0.02380 cm: -0.04819 }
+    Polar { alphaDeg: 8 cl: 1.01713 cd: 0.04932 cm: -0.05026 }
+    Polar { alphaDeg: 12 cl: 1.41297 cd: 0.08681 cm: -0.05231 }
+    Polar { alphaDeg: 15 cl: 1.46267 cd: 0.12864 cm: -0.05921 }
+    Polar { alphaDeg: 18 cl: 1.08343 cd: 0.19123 cm: -0.07879 }
+    Polar { alphaDeg: 24 cl: 0.82966 cd: 0.32433 cm: -0.11099 }
+    Polar { alphaDeg: 35 cl: 1.01033 cd: 0.57047 cm: -0.13548 }
+    Polar { alphaDeg: 60 cl: 0.86843 cd: 1.15667 cm: -0.17756 }
+    Polar { alphaDeg: 90 cl: -0.07690 cd: 1.45815 cm: -0.19490 }
+    Polar { alphaDeg: 120 cl: -0.94533 cd: 1.06839 cm: -0.17207 }
+    Polar { alphaDeg: 145 cl: -0.95773 cd: 0.47184 cm: -0.12648 }
+    Polar { alphaDeg: 165 cl: -0.45699 cd: 0.10560 cm: -0.07849 }
+    Polar { alphaDeg: 180 cl: 0.07690 cd: 0.01589 cm: -0.03950 }
+}

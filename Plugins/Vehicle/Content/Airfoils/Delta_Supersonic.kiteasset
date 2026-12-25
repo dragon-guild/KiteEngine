@@ -1,0 +1,36 @@
+AirfoilProfile {
+    name: "Delta_Supersonic"
+    schemaVersion: 1
+    preset: "Delta_Supersonic"
+    stallAngleDeg: 22
+    flapClSlope: 0.9
+    machCrit: 0.92
+    zeroLiftAlphaDeg: 0
+    Polar { alphaDeg: -180 cl: 0.00000 cd: 0.01400 cm: 0.00000 }
+    Polar { alphaDeg: -165 cl: 0.52500 cd: 0.12834 cm: 0.03882 }
+    Polar { alphaDeg: -145 cl: 0.98668 cd: 0.47790 cm: 0.08604 }
+    Polar { alphaDeg: -120 cl: 0.90933 cd: 1.00974 cm: 0.12990 }
+    Polar { alphaDeg: -90 cl: -0.00000 cd: 1.32000 cm: 0.15000 }
+    Polar { alphaDeg: -60 cl: -0.90933 cd: 1.00974 cm: 0.12990 }
+    Polar { alphaDeg: -35 cl: -0.98668 cd: 0.47790 cm: 0.08604 }
+    Polar { alphaDeg: -24 cl: -1.09925 cd: 0.21840 cm: 0.02206 }
+    Polar { alphaDeg: -18 cl: -0.98885 cd: 0.12534 cm: 0.00927 }
+    Polar { alphaDeg: -15 cl: -0.82822 cd: 0.09211 cm: 0.00776 }
+    Polar { alphaDeg: -12 cl: -0.66532 cd: 0.06440 cm: 0.00624 }
+    Polar { alphaDeg: -8 cl: -0.44535 cd: 0.03658 cm: 0.00418 }
+    Polar { alphaDeg: -4 cl: -0.22322 cd: 0.01967 cm: 0.00209 }
+    Polar { alphaDeg: 0 cl: 0.00000 cd: 0.01400 cm: 0.00000 }
+    Polar { alphaDeg: 4 cl: 0.22322 cd: 0.01967 cm: -0.00209 }
+    Polar { alphaDeg: 8 cl: 0.44535 cd: 0.03658 cm: -0.00418 }
+    Polar { alphaDeg: 12 cl: 0.66532 cd: 0.06440 cm: -0.00624 }
+    Polar { alphaDeg: 15 cl: 0.82822 cd: 0.09211 cm: -0.00776 }
+    Polar { alphaDeg: 18 cl: 0.98885 cd: 0.12534 cm: -0.00927 }
+    Polar { alphaDeg: 24 cl: 1.09925 cd: 0.21840 cm: -0.02206 }
+    Polar { alphaDeg: 35 cl: 0.98668 cd: 0.47790 cm: -0.08604 }
+    Polar { alphaDeg: 60 cl: 0.90933 cd: 1.00974 cm: -0.12990 }
+    Polar { alphaDeg: 90 cl: 0.00000 cd: 1.32000 cm: -0.15000 }
+    Polar { alphaDeg: 120 cl: -0.90933 cd: 1.00974 cm: -0.12990 }
+    Polar { alphaDeg: 145 cl: -0.98668 cd: 0.47790 cm: -0.08604 }
+    Polar { alphaDeg: 165 cl: -0.52500 cd: 0.12834 cm: -0.03882 }
+    Polar { alphaDeg: 180 cl: -0.00000 cd: 0.01400 cm: -0.00000 }
+}
