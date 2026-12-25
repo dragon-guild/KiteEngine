@@ -406,4 +406,128 @@ struct WeatherStateInterfaceV1 {
 static_assert(std::is_standard_layout_v<WeatherStateInterfaceV1> &&
               std::is_trivially_copyable_v<WeatherStateInterfaceV1>);
 
+// Modular Vehicle & In-Game Contraption System Contract (M66)
+inline constexpr const char* kVehicleAssemblyInterfaceV1 = "kite.vehicle.assembly/v1";
+inline constexpr const char* kVehicleTopologyChangedTopic = "world.vehicle.topology_changed";
+
+enum class VehiclePlacementValidity : std::uint32_t {
+    Valid = 0,
+    NoCompatibleSocket = 1,
+    ClearanceBlocked = 2,
+    DriveshaftAngleExceeded = 3,
+    DriveshaftLengthExceeded = 4,
+    InvalidEntity = 5
+};
+
+struct VehicleSocketSnapResultV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    std::uint8_t Found;
+    std::uint8_t Reserved[3];
+    VehiclePlacementValidity Validity;
+    std::uint64_t TargetPartEntity;
+    std::uint64_t TargetSocketIdHash;
+    float GhostPosition[3];
+    float GhostRotationWxyz[4];
+    float SnapDistance;
+};
+static_assert(std::is_standard_layout_v<VehicleSocketSnapResultV1> &&
+              std::is_trivially_copyable_v<VehicleSocketSnapResultV1>);
+
+struct VehicleControlInputV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    float Throttle;
+    float Brake;
+    float Steer;
+    float Handbrake;
+    float Clutch;
+    std::int32_t RequestedGear;
+    float AuxChannels[8];
+};
+static_assert(std::is_standard_layout_v<VehicleControlInputV1> &&
+              std::is_trivially_copyable_v<VehicleControlInputV1>);
+
+struct VehicleAssemblyTelemetryV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    std::uint8_t Valid;
+    std::uint8_t IsDetrackedAny;
+    std::uint8_t Reserved[2];
+    std::uint32_t PartCount;
+    std::uint32_t TopologyRevision;
+    float TotalMassKg;
+    float CenterOfMass[3];
+    float SpeedMps;
+    float EngineRpm;
+    std::int32_t CurrentGear;
+    float FuelFraction;
+    float BatteryFraction;
+};
+static_assert(std::is_standard_layout_v<VehicleAssemblyTelemetryV1> &&
+              std::is_trivially_copyable_v<VehicleAssemblyTelemetryV1>);
+
+struct VehicleTopologyChangedEventV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    std::uint64_t SceneId;
+    std::uint64_t AssemblyRootEntity;
+    std::uint64_t AffectedPartEntity;
+    std::uint32_t ChangeKind; // 0=Attach, 1=Detach, 2=Shear, 3=Wire, 4=Unwire
+    std::uint32_t TopologyRevision;
+};
+static_assert(std::is_standard_layout_v<VehicleTopologyChangedEventV1> &&
+              std::is_trivially_copyable_v<VehicleTopologyChangedEventV1>);
+
+struct VehicleAssemblyInterfaceV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    void* User;
+    bool (*FindNearestCompatibleSocket)(void* user, std::uint64_t sceneId,
+                                        std::uint64_t assemblyRootEntity,
+                                        std::uint64_t loosePartEntity,
+                                        const float* worldHintPos3,
+                                        float maxSnapRadius,
+                                        VehicleSocketSnapResultV1* outResult);
+    bool (*ValidatePartPlacement)(void* user, std::uint64_t sceneId,
+                                  std::uint64_t assemblyRootEntity,
+                                  std::uint64_t loosePartEntity,
+                                  const float* candidatePos3,
+                                  const float* candidateRotWxyz4,
+                                  VehiclePlacementValidity* outValidity);
+    bool (*AttachModularPart)(void* user, std::uint64_t sceneId,
+                              std::uint64_t assemblyRootEntity,
+                              std::uint64_t parentPartEntity,
+                              std::uint64_t loosePartEntity,
+                              std::uint64_t socketIdHash,
+                              const float* localOffset3,
+                              const float* localRotWxyz4);
+    bool (*DetachModularPart)(void* user, std::uint64_t sceneId,
+                              std::uint64_t assemblyRootEntity,
+                              std::uint64_t partEntity);
+    bool (*ConnectMechanicalPort)(void* user, std::uint64_t sceneId,
+                                  std::uint64_t sourceEntity,
+                                  std::uint64_t targetEntity,
+                                  std::uint32_t portSlot);
+    bool (*DisconnectMechanicalPort)(void* user, std::uint64_t sceneId,
+                                     std::uint64_t sourceEntity,
+                                     std::uint64_t targetEntity);
+    bool (*SetVehicleControlInput)(void* user, std::uint64_t sceneId,
+                                   std::uint64_t assemblyRootEntity,
+                                   const VehicleControlInputV1* input);
+    bool (*GetVehicleAssemblyTelemetry)(void* user, std::uint64_t sceneId,
+                                        std::uint64_t assemblyRootEntity,
+                                        VehicleAssemblyTelemetryV1* outTelemetry);
+    bool (*SaveContraptionBlueprint)(void* user, std::uint64_t sceneId,
+                                     std::uint64_t assemblyRootEntity,
+                                     char* outTextBuf, std::uint32_t maxBufBytes,
+                                     std::uint32_t* outWrittenBytes);
+    bool (*SpawnContraptionBlueprint)(void* user, std::uint64_t sceneId,
+                                      const char* blueprintText, std::uint32_t textBytes,
+                                      const float* spawnPos3, const float* spawnRotWxyz4,
+                                      std::uint64_t* outAssemblyRootEntity);
+};
+static_assert(std::is_standard_layout_v<VehicleAssemblyInterfaceV1> &&
+              std::is_trivially_copyable_v<VehicleAssemblyInterfaceV1>);
+
 } // namespace Kite::SDK::Contracts

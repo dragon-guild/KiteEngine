@@ -17,6 +17,7 @@
 #include "KiteVehicle/VehiclePowertrainRuntime.hpp"
 #include "KiteVehicle/VehicleWheelRuntime.hpp"
 #include "KiteVehicle/VehicleTrackRuntime.hpp"
+#include "KiteVehicle/VehicleContraptionBuilder.hpp"
 
 #include <cstdint>
 
@@ -62,13 +63,17 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
         if (!KiteVehicle::RegisterWheelAndBusComponents(s_Services, physicsSvc, busSvc, s_Owner)) {
             return false;
         }
-        return KiteVehicle::RegisterTrackComponents(s_Services, physicsSvc, procGeoSvc, s_Owner);
+        if (!KiteVehicle::RegisterTrackComponents(s_Services, physicsSvc, procGeoSvc, s_Owner)) {
+            return false;
+        }
+        return KiteVehicle::RegisterContraptionBuilder(s_Services, physicsSvc, busSvc, s_Owner);
     } catch (...) {
         return false;
     }
 }
 
 KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
+    KiteVehicle::UnregisterContraptionBuilder();
     KiteVehicle::UnregisterTrackState();
     KiteVehicle::UnregisterWheelAndBusState();
     KiteVehicle::UnregisterPowertrainState();
