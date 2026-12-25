@@ -675,6 +675,7 @@ namespace Kite {
         KITE_API bool GetLastRootMotionClip(const AnimationClip*& outClip,
                                             int32_t& outLocChannel,
                                             BoneTransform& outLocBindTransform) const noexcept;
+        KITE_API float ComputePredictedRootMotionYaw(float lookAheadSeconds) const noexcept;
         const CompiledClipEntry* GetClipEntry(int32_t clipIndex) const noexcept {
             if (!m_Program || clipIndex < 0 || static_cast<size_t>(clipIndex) >= m_Program->Clips.size()) {
                 return nullptr;

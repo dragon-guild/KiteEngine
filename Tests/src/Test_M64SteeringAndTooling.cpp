@@ -435,6 +435,85 @@ namespace {
         return ok;
     }
 
+    bool TestPredictiveRootYawLookAheadAndSteering() {
+        std::cout << "[M64-PredictiveSteering] Running TestPredictiveRootYawLookAheadAndSteering...\n";
+        bool ok = true;
+
+        Kite::SkeletonDefinition rigDef;
+        rigDef.SchemaVersion = 1u;
+        rigDef.Id = Kite::GenerateAnimationId();
+        rigDef.Name = "YawRig";
+        rigDef.Bones = {
+            MakeBone("root", -1, glm::vec3(0.0f)),
+            MakeBone("pelvis", 0, glm::vec3(0.0f, 0.95f, 0.0f))
+        };
+        {
+            std::vector<glm::mat4> g(rigDef.Bones.size(), glm::mat4(1.0f));
+            for (size_t i = 0; i < rigDef.Bones.size(); ++i) {
+                const int p = rigDef.Bones[i].ParentID;
+                g[i] = (p >= 0) ? (g[static_cast<size_t>(p)] * rigDef.Bones[i].LocalTransform) : rigDef.Bones[i].LocalTransform;
+                rigDef.Bones[i].InverseBindMatrix = glm::inverse(g[i]);
+            }
+            rigDef.CompatibilitySignature = Kite::SkeletonDefinition::ComputeSignature(rigDef.Bones);
+        }
+        auto rig = Kite::BuildAnimationSkeleton(rigDef);
+
+        // Clip rotating +90 deg (+pi/2) over 0.5s linearly.
+        const float dur = 0.5f;
+        const float halfPi = 1.57079633f;
+        auto turnClip = std::make_shared<Kite::AnimationClip>("Turn90", dur, 30.0f);
+        Kite::RootMotionConfig rm;
+        rm.Mode = Kite::RootMotionMode::RootBone;
+        rm.ExtractTranslationX = true;
+        rm.ExtractTranslationZ = true;
+        rm.ExtractYaw = true;
+        turnClip->SetRootMotion(rm);
+        Kite::AnimationChannel rootCh;
+        rootCh.BoneName = "root"; rootCh.BoneIndex = 0;
+        for (int i = 0; i <= 15; ++i) {
+            const float t = dur * static_cast<float>(i) / 15.0f;
+            const float yaw = halfPi * (t / dur);
+            rootCh.Positions.push_back({ t, glm::vec3(0.0f) });
+            rootCh.Rotations.push_back({ t, glm::angleAxis(yaw, glm::vec3(0.0f, 1.0f, 0.0f)) });
+        }
+        std::vector<std::string> errs;
+        turnClip->ReplaceChannels({ rootCh }, rig.get(), &errs);
+
+        Kite::AnimatorControllerDefinition ctrlDef;
+        ctrlDef.SchemaVersion = 1u;
+        ctrlDef.Id = Kite::GenerateAnimationId();
+        ctrlDef.Name = "YawCtrl";
+        ctrlDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+        Kite::StateDefinition st;
+        st.Id = "st-turn"; st.Name = "Turn";
+        st.NodeType = Kite::AnimationNodeType::Clip;
+        st.MotionAssetRef = "Turn90.kiteasset";
+        st.Loop = false;
+        ctrlDef.States.push_back(st);
+        ctrlDef.EntryStateId = st.Id;
+
+        std::string err;
+        auto prog = Kite::CompiledControllerProgram::Compile(ctrlDef, rig, { { "Turn90.kiteasset", turnClip } }, &err);
+        ok &= Check(prog != nullptr, ("Compile YawCtrl: " + err).c_str());
+        if (!prog) return false;
+
+        Kite::AnimatorInstanceState inst;
+        inst.Initialize(prog);
+        const float predYaw = inst.ComputePredictedRootMotionYaw(0.35f);
+        const float expectedYaw = halfPi * (0.35f / dur); // ~1.0996 rad (~63 deg)
+        std::cout << "  Predicted look-ahead yaw (0.35s): " << predYaw << " rad (expected ~" << expectedYaw << " rad)\n";
+        ok &= Check(std::abs(predYaw - expectedYaw) < 0.05f,
+                    "ComputePredictedRootMotionYaw matches clip yaw curve");
+
+        // Verify residual yaw logic cancels steering when clip yaw already covers target heading.
+        const float yawErr = 0.8f;
+        const float residual = (predYaw * yawErr > 0.0f)
+            ? ((yawErr > 0.0f) ? std::max(0.0f, yawErr - predYaw) : std::min(0.0f, yawErr - predYaw))
+            : yawErr;
+        ok &= Check(residual == 0.0f, "Predictive steering produces 0 residual when clip already turns far enough");
+        return ok;
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -448,6 +527,7 @@ int main(int argc, char** argv) {
     allOk &= TestSteeringAndDebugFlags();
     allOk &= TestAssetLinterA015ToA018(cookerExe);
     allOk &= TestAnimBakeFootLockCli(cookerExe);
+    allOk &= TestPredictiveRootYawLookAheadAndSteering();
     allOk &= TestEditorUIModelHelpers();
     if (!allOk) {
         std::cerr << "KiteM64SteeringAndToolingTests: FAILED\n";

@@ -554,6 +554,10 @@ namespace Kite {
         return false;
     }
 
+    float AnimationStateMachine::ComputePredictedRootMotionYaw(float lookAheadSeconds) const noexcept {
+        return m_Program ? m_InstanceState.ComputePredictedRootMotionYaw(lookAheadSeconds) : 0.0f;
+    }
+
     bool AnimationStateMachine::ApplyPostEvaluationModifier(
         const std::function<bool(AnimationPose&, const Skeleton&, const std::vector<size_t>&)>& modifier) {
         if (!modifier) return false;

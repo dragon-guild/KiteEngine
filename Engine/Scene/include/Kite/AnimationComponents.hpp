@@ -368,6 +368,7 @@ namespace Kite {
         bool Valid = false;
         glm::vec3 LocalTranslation{ 0.0f };
         float YawDeltaRadians = 0.0f;
+        float PredictedRemainingYawRadians = 0.0f;
         float SourceDt = 0.0f;
         uint64_t SourceTick = 0;
         uint32_t AnimatorGeneration = 0;
@@ -396,6 +397,8 @@ namespace Kite {
         float RootMotionMaxSteerDegPerSec = 180.0f;
         float RootMotionSteerWeight = 0.65f;
         float RootMotionMinSpeedForSteer = 0.1f;
+        bool UsePredictiveRootMotionSteering = true;
+        float RootMotionYawLookAheadSeconds = 0.35f;
         PendingRootMotionRequest PendingRootMotion;
         std::string RootMotionDiagnostic;
 

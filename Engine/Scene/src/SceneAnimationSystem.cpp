@@ -603,6 +603,10 @@ namespace {
                 ccc->PendingRootMotion.Valid = true;
                 ccc->PendingRootMotion.LocalTranslation = effectiveRM.LocalTranslation;
                 ccc->PendingRootMotion.YawDeltaRadians = effectiveRM.YawRadians;
+                ccc->PendingRootMotion.PredictedRemainingYawRadians =
+                    (ccc->UsePredictiveRootMotionSteering && ccc->RootMotionYawLookAheadSeconds > 1e-4f)
+                        ? ac.AnimatorInstance->ComputePredictedRootMotionYaw(ccc->RootMotionYawLookAheadSeconds)
+                        : 0.0f;
                 ccc->PendingRootMotion.SourceDt = dt;
                 ccc->PendingRootMotion.SourceTick = tickIndex;
                 ccc->PendingRootMotion.AnimatorGeneration = ac.AnimatorInstance->GetInstanceGeneration();

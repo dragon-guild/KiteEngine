@@ -658,4 +658,109 @@ namespace Kite {
         return true;
     }
 
+    float AnimatorInstanceState::ComputePredictedRootMotionYaw(float lookAheadSeconds) const noexcept {
+        if (!m_Program || !std::isfinite(lookAheadSeconds) || lookAheadSeconds <= 1e-4f) {
+            return 0.0f;
+        }
+
+        int32_t clipIdx = -1;
+        double startTime = 0.0;
+        bool loop = false;
+        bool mirrored = false;
+        float speed = 1.0f;
+
+        if (const auto* top = m_MotionMatchBlendStack.GetTopLayer()) {
+            if (!top->IsBlendSpace && top->ProgramClipIndex >= 0) {
+                clipIdx = top->ProgramClipIndex;
+                startTime = top->Time;
+                loop = top->Loop;
+                mirrored = top->Mirrored;
+                speed = std::max(0.0f, top->Speed);
+            }
+        } else if (m_LastRootMotionStep.Valid && m_LastRootMotionStep.ClipIndex >= 0) {
+            clipIdx = m_LastRootMotionStep.ClipIndex;
+            startTime = m_LastRootMotionStep.StartTime + m_LastRootMotionStep.AdvanceTime;
+            loop = m_LastRootMotionStep.Loop;
+        } else if (m_CurrentStateIndex >= 0 && static_cast<size_t>(m_CurrentStateIndex) < m_Program->States.size()) {
+            const auto& st = m_Program->States[static_cast<size_t>(m_CurrentStateIndex)];
+            clipIdx = GetStateDominantClipIndex(m_CurrentStateIndex, true);
+            startTime = m_CurrentTime;
+            loop = st.Loop;
+            speed = std::max(0.0f, st.SpeedMultiplier);
+        }
+
+        if (clipIdx < 0 || static_cast<size_t>(clipIdx) >= m_Program->Clips.size() || speed <= 1e-5f) {
+            return 0.0f;
+        }
+        const auto& entry = m_Program->Clips[static_cast<size_t>(clipIdx)];
+        if (!entry.Clip || entry.LocomotionBoneIndex < 0 ||
+            static_cast<size_t>(entry.LocomotionBoneIndex) >= entry.BoneToChannel.size()) {
+            return 0.0f;
+        }
+        const auto& rm = entry.Clip->GetRootMotion();
+        if (rm.Mode == RootMotionMode::None || !rm.ExtractYaw) {
+            return 0.0f;
+        }
+        const int chIdx = entry.BoneToChannel[static_cast<size_t>(entry.LocomotionBoneIndex)];
+        if (chIdx < 0 || static_cast<size_t>(chIdx) >= entry.Clip->GetChannels().size()) {
+            return 0.0f;
+        }
+        const float dur = entry.Clip->GetDuration();
+        if (!std::isfinite(dur) || dur <= 1e-4f) {
+            return 0.0f;
+        }
+
+        const double horizon = std::min<double>(
+            static_cast<double>(lookAheadSeconds) * static_cast<double>(speed),
+            static_cast<double>(dur) * 0.9);
+        if (horizon <= 1e-4) {
+            return 0.0f;
+        }
+
+        const glm::quat parentRot = entry.LocomotionParentBindRot;
+        auto sampleYawAt = [&](double t) -> float {
+            double wt = t;
+            if (loop) {
+                wt = std::fmod(wt, static_cast<double>(dur));
+                if (wt < 0.0) wt += static_cast<double>(dur);
+            } else {
+                wt = std::clamp(wt, 0.0, static_cast<double>(dur));
+            }
+            const BoneTransform xf = entry.Clip->EvaluateChannelTransform(
+                static_cast<size_t>(chIdx), static_cast<float>(wt), entry.LocomotionBindTransform);
+            return Detail::ExtractRelativeYawY(parentRot * xf.Rotation,
+                                               parentRot * entry.LocomotionBindTransform.Rotation);
+        };
+
+        const int steps = std::clamp(static_cast<int>(std::ceil(horizon / 0.1)), 1, 8);
+        const double stepDt = horizon / static_cast<double>(steps);
+        double totalYaw = 0.0;
+        double prevT = startTime;
+        float prevYaw = sampleYawAt(prevT);
+        for (int s = 1; s <= steps; ++s) {
+            const double curT = startTime + stepDt * static_cast<double>(s);
+            const float curYaw = sampleYawAt(curT);
+            float dYaw = Detail::WrapAnglePi(curYaw - prevYaw);
+            if (!loop && curT > static_cast<double>(dur)) {
+                break;
+            }
+            if (loop) {
+                const double prevMod = std::fmod(std::max(0.0, prevT), static_cast<double>(dur));
+                const double curMod = std::fmod(std::max(0.0, curT), static_cast<double>(dur));
+                if (curMod < prevMod) {
+                    const float endYaw = sampleYawAt(static_cast<double>(dur));
+                    const float startYaw = sampleYawAt(0.0);
+                    dYaw = Detail::WrapAnglePi(endYaw - prevYaw) + Detail::WrapAnglePi(curYaw - startYaw);
+                }
+            }
+            totalYaw += static_cast<double>(dYaw);
+            prevT = curT;
+            prevYaw = curYaw;
+        }
+        if (mirrored) {
+            totalYaw = -totalYaw;
+        }
+        return std::isfinite(totalYaw) ? static_cast<float>(totalYaw) : 0.0f;
+    }
+
 } // namespace Kite

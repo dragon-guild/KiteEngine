@@ -103,6 +103,7 @@ namespace Kite {
         KITE_API bool GetLastRootMotionClip(const AnimationClip*& outClip,
                                             int32_t& outLocChannel,
                                             BoneTransform& outLocBindTransform) const noexcept;
+        KITE_API float ComputePredictedRootMotionYaw(float lookAheadSeconds) const noexcept;
         KITE_API const CompiledClipEntry* GetClipEntry(int32_t clipIndex) const noexcept;
         KITE_API bool ApplyPostEvaluationModifier(const std::function<bool(AnimationPose&, const Skeleton&, const std::vector<size_t>&)>& modifier);
 

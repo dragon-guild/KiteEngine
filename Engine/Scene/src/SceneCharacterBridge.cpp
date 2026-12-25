@@ -173,8 +173,18 @@ namespace {
                                     const glm::vec2 f = curFwdXZ / curFwdLen;
                                     const glm::vec2 w(wishDirXZ.x, wishDirXZ.z);
                                     const float yawErr = std::atan2(w.x * f.y - w.y * f.x, glm::dot(f, w));
+                                    float effectiveYawErr = yawErr;
+                                    if (ccc.UsePredictiveRootMotionSteering &&
+                                        std::isfinite(pendingRM.PredictedRemainingYawRadians)) {
+                                        const float predYaw = pendingRM.PredictedRemainingYawRadians;
+                                        if (predYaw * yawErr > 0.0f) {
+                                            effectiveYawErr = (yawErr > 0.0f)
+                                                ? std::max(0.0f, yawErr - predYaw)
+                                                : std::min(0.0f, yawErr - predYaw);
+                                        }
+                                    }
                                     const float maxSteerRad = glm::radians(std::max(0.0f, ccc.RootMotionMaxSteerDegPerSec)) * dt * brakeAtten;
-                                    rootMotionYawDelta += std::clamp(yawErr, -maxSteerRad, maxSteerRad);
+                                    rootMotionYawDelta += std::clamp(effectiveYawErr, -maxSteerRad, maxSteerRad);
                                 }
                                 const float steerW = std::clamp(ccc.RootMotionSteerWeight, 0.0f, 1.0f);
                                 const float effectiveSteerW = steerW * brakeAtten;
