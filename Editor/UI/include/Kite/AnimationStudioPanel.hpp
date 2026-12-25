@@ -331,6 +331,9 @@ namespace Kite {
         void SetShowIKAndSpringGizmos(bool show) noexcept { m_ShowIKAndSpringGizmos = show; }
         bool GetShowIKAndSpringGizmos() const noexcept { return m_ShowIKAndSpringGizmos; }
         void AppendPreviewIKAndSpringGizmos(std::vector<RenderDebugLine>& outLines) const;
+        void SetShowMotionMatchingGizmos(bool show) noexcept { m_ShowMotionMatchingGizmos = show; }
+        bool GetShowMotionMatchingGizmos() const noexcept { return m_ShowMotionMatchingGizmos; }
+        void AppendPreviewMotionMatchingGizmos(std::vector<RenderDebugLine>& outLines) const;
 
         // M38 Morph Preview & Pose Search Debugger
         void SetPreviewMorphWeight(const std::string& targetName, float weight);
@@ -892,6 +895,7 @@ namespace Kite {
         AnimationBoneDisplayStyle m_BoneDisplayStyle = AnimationBoneDisplayStyle::Octahedral;
         bool m_ShowInfluenceAABBs = false;
         bool m_ShowIKAndSpringGizmos = true;
+        bool m_ShowMotionMatchingGizmos = true;
         std::unordered_map<std::string, float> m_PreviewMorphWeights;
         float m_PoseSearchDebugYawDeg = 0.0f;
         float m_PoseSearchDebugSpeed = 1.5f;

@@ -271,6 +271,10 @@ namespace Kite::Detail::SceneExtract {
                     for (uint32_t i = q.PastTrajectoryCount; i-- > 0u;) {
                         const glm::vec3 pt = localToWorld(q.PastTrajectoryPosXZ[i]);
                         pushLine(prev, pt, pastCol, false);
+                        const glm::vec2 fDir = q.PastTrajectoryFacingXZ[i];
+                        if (glm::dot(fDir, fDir) > 1e-4f) {
+                            pushLine(pt, localToWorld(q.PastTrajectoryPosXZ[i] + glm::normalize(fDir) * 0.22f), pastCol, false);
+                        }
                         prev = pt;
                     }
                 }
@@ -282,6 +286,10 @@ namespace Kite::Detail::SceneExtract {
                     for (uint32_t i = 0u; i < q.FutureTrajectoryCount; ++i) {
                         const glm::vec3 pt = localToWorld(q.FutureTrajectoryPosXZ[i]);
                         pushLine(prev, pt, futCol, false);
+                        const glm::vec2 fDir = q.FutureTrajectoryFacingXZ[i];
+                        if (glm::dot(fDir, fDir) > 1e-4f) {
+                            pushLine(pt, localToWorld(q.FutureTrajectoryPosXZ[i] + glm::normalize(fDir) * 0.25f), futCol, false);
+                        }
                         prev = pt;
                     }
                 } else {
@@ -290,6 +298,53 @@ namespace Kite::Detail::SceneExtract {
                         const glm::vec3 pt = localToWorld(q.TrajectoryPosXZ[h]);
                         pushLine(prev, pt, futCol, false);
                         prev = pt;
+                    }
+                }
+
+                // M64B-C0.2: Winning & Selected Runner-Up candidate trajectories + tracked feet from Rewind Debugger.
+                if (const auto* rec = inst.GetMotionMatchDebugRecorder(); rec && rec->GetFrameCount() > 0u) {
+                    if (const auto* frame = rec->GetScrubbedOrLatestFrame()) {
+                        auto drawCandidate = [&](const PoseSearchTopKCandidate& cand, const glm::vec4& col, float yLift) {
+                            if (!cand.Valid) return;
+                            const auto ltw = [&](const glm::vec2& xz) {
+                                const glm::vec2 w = rightXZ * xz.x + fwdXZ * xz.y;
+                                return shiftDebug(glm::vec3(actorPos.x + w.x, actorPos.y + yLift, actorPos.z + w.y));
+                            };
+                            glm::vec3 prev = ltw(glm::vec2(0.0f));
+                            for (uint8_t i = cand.PastCount; i-- > 0u;) {
+                                const glm::vec3 pt = ltw(cand.PastPosXZ[i]);
+                                pushLine(prev, pt, col, false);
+                                prev = pt;
+                            }
+                            prev = ltw(glm::vec2(0.0f));
+                            for (uint8_t i = 0u; i < cand.FutureCount; ++i) {
+                                const glm::vec3 pt = ltw(cand.FuturePosXZ[i]);
+                                pushLine(prev, pt, col, false);
+                                const glm::vec2 fd = cand.FutureFacingXZ[i];
+                                if (glm::dot(fd, fd) > 1e-4f) {
+                                    pushLine(pt, ltw(cand.FuturePosXZ[i] + glm::normalize(fd) * 0.22f), col, false);
+                                }
+                                prev = pt;
+                            }
+                        };
+                        if (frame->CandidateCount > 0u) {
+                            drawCandidate(frame->Candidates[0], glm::vec4(1.00f, 0.80f, 0.15f, 0.95f), 0.12f);
+                        }
+                        if (rec->SelectedCandidateIndex > 0 &&
+                            rec->SelectedCandidateIndex < static_cast<int32_t>(frame->CandidateCount)) {
+                            drawCandidate(frame->Candidates[static_cast<size_t>(rec->SelectedCandidateIndex)],
+                                          glm::vec4(0.95f, 0.25f, 0.90f, 0.95f), 0.16f);
+                        }
+                        auto drawFootVec = [&](const glm::vec3& localPos, const glm::vec3& localVel, const glm::vec4& col) {
+                            const glm::vec3 wp = shiftDebug(glm::vec3(worldM * glm::vec4(localPos, 1.0f)));
+                            const glm::vec3 wv = glm::vec3(worldM * glm::vec4(localVel, 0.0f));
+                            constexpr float kFr = 0.05f;
+                            pushLine(wp - glm::vec3(kFr, 0.0f, 0.0f), wp + glm::vec3(kFr, 0.0f, 0.0f), col, false);
+                            pushLine(wp - glm::vec3(0.0f, 0.0f, kFr), wp + glm::vec3(0.0f, 0.0f, kFr), col, false);
+                            pushLine(wp, wp + wv * 0.12f, col, false);
+                        };
+                        drawFootVec(frame->LeftFootPos, frame->LeftFootVel, glm::vec4(0.25f, 0.78f, 1.00f, 0.95f));
+                        drawFootVec(frame->RightFootPos, frame->RightFootVel, glm::vec4(1.00f, 0.52f, 0.20f, 0.95f));
                     }
                 }
 

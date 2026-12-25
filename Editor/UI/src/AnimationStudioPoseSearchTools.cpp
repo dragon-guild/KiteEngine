@@ -312,4 +312,93 @@ using namespace Kite::AnimationStudioInternal;
         EditorWidgets::EndComponentCard();
     }
 
+    void AnimationStudioPanel::AppendPreviewMotionMatchingGizmos(std::vector<RenderDebugLine>& outLines) const {
+        if (!m_ShowMotionMatchingGizmos || !m_PreviewControllerAnimator || !m_PreviewControllerAnimator->GetStateMachine()) {
+            return;
+        }
+        const auto& inst = m_PreviewControllerAnimator->GetStateMachine()->GetInstanceState();
+        const glm::mat4 worldMat = (m_PreviewScene && m_PreviewActor)
+            ? m_PreviewScene->GetWorldTransform(m_PreviewActor)
+            : glm::mat4(1.0f);
+        const glm::vec3 actorPos(worldMat[3]);
+        const glm::vec3 fwd3(worldMat * glm::vec4(0.0f, 0.0f, 1.0f, 0.0f));
+        glm::vec2 fwdXZ(fwd3.x, fwd3.z);
+        const float fLen = glm::length(fwdXZ);
+        fwdXZ = (fLen > 1e-4f) ? (fwdXZ / fLen) : glm::vec2(0.0f, 1.0f);
+        const glm::vec2 rightXZ(fwdXZ.y, -fwdXZ.x);
+        const auto ltw = [&](const glm::vec2& xz, float yLift) {
+            const glm::vec2 w = rightXZ * xz.x + fwdXZ * xz.y;
+            return glm::vec3(actorPos.x + w.x, actorPos.y + yLift, actorPos.z + w.y);
+        };
+        const auto addLine = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec4& col) {
+            outLines.push_back({ nullptr, a, b, col });
+        };
+
+        const auto& q = inst.GetMotionMatchQuery();
+        const glm::vec4 qPastCol(0.15f, 0.85f, 1.00f, 0.95f);
+        const glm::vec4 qFutCol(0.20f, 0.95f, 0.35f, 0.95f);
+        if (q.HasPastTrajectory && q.PastTrajectoryCount > 0u) {
+            glm::vec3 prev = ltw(glm::vec2(0.0f), 0.04f);
+            for (uint32_t i = q.PastTrajectoryCount; i-- > 0u;) {
+                const glm::vec3 pt = ltw(q.PastTrajectoryPosXZ[i], 0.04f);
+                addLine(prev, pt, qPastCol);
+                prev = pt;
+            }
+        }
+        if (q.FutureTrajectoryCount > 0u) {
+            glm::vec3 prev = ltw(glm::vec2(0.0f), 0.04f);
+            for (uint32_t i = 0u; i < q.FutureTrajectoryCount; ++i) {
+                const glm::vec3 pt = ltw(q.FutureTrajectoryPosXZ[i], 0.04f);
+                addLine(prev, pt, qFutCol);
+                const glm::vec2 fd = q.FutureTrajectoryFacingXZ[i];
+                if (glm::dot(fd, fd) > 1e-4f) {
+                    addLine(pt, ltw(q.FutureTrajectoryPosXZ[i] + glm::normalize(fd) * 0.22f, 0.04f), qFutCol);
+                }
+                prev = pt;
+            }
+        }
+
+        if (const auto* rec = inst.GetMotionMatchDebugRecorder(); rec && rec->GetFrameCount() > 0u) {
+            if (const auto* frame = rec->GetScrubbedOrLatestFrame()) {
+                auto drawCand = [&](const PoseSearchTopKCandidate& cand, const glm::vec4& col, float yLift) {
+                    if (!cand.Valid) return;
+                    glm::vec3 prev = ltw(glm::vec2(0.0f), yLift);
+                    for (uint8_t i = cand.PastCount; i-- > 0u;) {
+                        const glm::vec3 pt = ltw(cand.PastPosXZ[i], yLift);
+                        addLine(prev, pt, col);
+                        prev = pt;
+                    }
+                    prev = ltw(glm::vec2(0.0f), yLift);
+                    for (uint8_t i = 0u; i < cand.FutureCount; ++i) {
+                        const glm::vec3 pt = ltw(cand.FuturePosXZ[i], yLift);
+                        addLine(prev, pt, col);
+                        const glm::vec2 fd = cand.FutureFacingXZ[i];
+                        if (glm::dot(fd, fd) > 1e-4f) {
+                            addLine(pt, ltw(cand.FuturePosXZ[i] + glm::normalize(fd) * 0.22f, yLift), col);
+                        }
+                        prev = pt;
+                    }
+                };
+                if (frame->CandidateCount > 0u) {
+                    drawCand(frame->Candidates[0], glm::vec4(1.00f, 0.80f, 0.15f, 0.95f), 0.08f);
+                }
+                if (rec->SelectedCandidateIndex > 0 &&
+                    rec->SelectedCandidateIndex < static_cast<int32_t>(frame->CandidateCount)) {
+                    drawCand(frame->Candidates[static_cast<size_t>(rec->SelectedCandidateIndex)],
+                             glm::vec4(0.95f, 0.25f, 0.90f, 0.95f), 0.12f);
+                }
+                const auto drawFoot = [&](const glm::vec3& lp, const glm::vec3& lv, const glm::vec4& col) {
+                    const glm::vec3 wp = glm::vec3(worldMat * glm::vec4(lp, 1.0f));
+                    const glm::vec3 wv = glm::vec3(worldMat * glm::vec4(lv, 0.0f));
+                    constexpr float kR = 0.045f;
+                    addLine(wp - glm::vec3(kR, 0.0f, 0.0f), wp + glm::vec3(kR, 0.0f, 0.0f), col);
+                    addLine(wp - glm::vec3(0.0f, 0.0f, kR), wp + glm::vec3(0.0f, 0.0f, kR), col);
+                    addLine(wp, wp + wv * 0.12f, col);
+                };
+                drawFoot(frame->LeftFootPos, frame->LeftFootVel, glm::vec4(0.25f, 0.78f, 1.00f, 0.95f));
+                drawFoot(frame->RightFootPos, frame->RightFootVel, glm::vec4(1.00f, 0.52f, 0.20f, 0.95f));
+            }
+        }
+    }
+
 } // namespace Kite

@@ -823,6 +823,7 @@ using namespace Kite::AnimationStudioInternal;
             }
         }
         AppendPreviewIKAndSpringGizmos(outLines);
+        AppendPreviewMotionMatchingGizmos(outLines);
     }
 
 } // namespace Kite
