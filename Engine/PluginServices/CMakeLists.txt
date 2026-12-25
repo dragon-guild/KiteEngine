@@ -14,6 +14,7 @@
 
 add_library(KitePluginServices STATIC
     src/PluginServices.cpp
+    src/PluginScene.cpp
     src/ProceduralGeometryService.cpp
     src/ProceduralGeometryService_Nanite.cpp
     src/ProceduralGeometryService_Staging.cpp
@@ -25,6 +26,7 @@ add_library(KitePluginServices STATIC
     src/WorldQueryService.cpp
     src/EditorViewportToolService.cpp
     src/EditorPanelService.cpp
+    src/EditorPanelService_Host.cpp
     src/NetworkTransportService.cpp)
 add_library(Kite::PluginServices ALIAS KitePluginServices)
 target_include_directories(KitePluginServices PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

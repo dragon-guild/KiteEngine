@@ -397,4 +397,283 @@ void InitPhysicsServiceExtensions(PluginServiceSession::State& state) {
     };
 }
 
+
+SDK::PhysicsStatus ValidatePhysicsSceneCall(void* user,
+                                            std::uint64_t owner,
+                                            std::uint64_t sceneId,
+                                            SceneData*& outSceneData,
+                                            Scene*& outRuntimeScene,
+                                            PhysicsScene*& outPhysics) {
+    outSceneData = nullptr;
+    outRuntimeScene = nullptr;
+    outPhysics = nullptr;
+    auto* state = static_cast<PluginServiceSession::State*>(user);
+    if (!state) return SDK::PhysicsStatus::InactiveScope;
+    if (state->Thread != std::this_thread::get_id() || JobSystem::GetActiveTaskDepth() != 0)
+        return SDK::PhysicsStatus::WrongThread;
+    if (!state->Alive || !Registry::OwnerIsActive(state->Registrations, owner))
+        return SDK::PhysicsStatus::InactiveScope;
+    outSceneData = SceneData::FindInstance(sceneId);
+    outRuntimeScene = outSceneData ? outSceneData->GetRuntimeScene() : nullptr;
+    if (!outSceneData || !outRuntimeScene)
+        return SDK::PhysicsStatus::SceneMismatchOrReloaded;
+    outPhysics = outRuntimeScene->GetPhysicsScene();
+    if (!outPhysics)
+        return SDK::PhysicsStatus::NoBody;
+    return SDK::PhysicsStatus::Ok;
+}
+
+SDK::PhysicsStatus ValidatePhysicsBodyCall(void* user,
+                                           std::uint64_t owner,
+                                           SDK::EntityRef ref,
+                                           PhysicsScene*& outPhysics,
+                                           PhysicsBodyHandle& outBody,
+                                           bool requireMovable = false) {
+    SceneData* sceneData = nullptr;
+    Scene* runtimeScene = nullptr;
+    const auto status = ValidatePhysicsSceneCall(user, owner, ref.Scene, sceneData, runtimeScene, outPhysics);
+    if (status != SDK::PhysicsStatus::Ok) return status;
+    Entity entity = ref.Entity ? sceneData->GetEntityByUUID(UUID(ref.Entity)) : Entity{};
+    if (!entity) return SDK::PhysicsStatus::StaleEntity;
+    if (!entity.HasComponent<RigidBody3D>()) return SDK::PhysicsStatus::NoBody;
+    const auto& rb = entity.GetComponent<RigidBody3D>();
+    outBody = rb.RuntimeBodyID;
+    if (outBody.IsInvalid() || !outPhysics->IsBodyAlive(outBody))
+        return SDK::PhysicsStatus::NoBody;
+    if (requireMovable && rb.MotionType == BodyMotionType::Static)
+        return SDK::PhysicsStatus::InvalidArgument;
+    return SDK::PhysicsStatus::Ok;
+}
+
+void FillRayHitPOD(std::uint64_t sceneId, SceneData& sceneData, const RayCastHit& src, SDK::PhysicsRayHitPOD& dst) {
+    dst = {};
+    dst.StructSize = sizeof(SDK::PhysicsRayHitPOD);
+    dst.Version = SDK::Version;
+    const Entity hitEntity = ScenePhysicsBridge::FindEntityByBodyID(sceneData, src.HitBodyID);
+    dst.HitEntity = hitEntity ? SDK::EntityRef{ sceneId, static_cast<std::uint64_t>(hitEntity.GetUUID()) }
+                              : SDK::EntityRef{ 0, 0 };
+    dst.Position[0] = src.Position.x;
+    dst.Position[1] = src.Position.y;
+    dst.Position[2] = src.Position.z;
+    dst.Normal[0] = src.Normal.x;
+    dst.Normal[1] = src.Normal.y;
+    dst.Normal[2] = src.Normal.z;
+    dst.Distance = src.Distance;
+    dst.SubShapeIndex = src.SubShapeIndex;
+    dst.SurfaceTagId = src.SurfaceTagId;
+    dst.IsTrigger = src.IsTrigger ? 1u : 0u;
+}
+
+PhysicsQueryFilter BuildPhysicsQueryFilter(SceneData& sceneData,
+                                           std::uint64_t sceneId,
+                                           std::uint32_t layerMask,
+                                           bool ignoreTriggers,
+                                           SDK::EntityRef ignoreEntity,
+                                           PhysicsBodyHandle& outIgnoreHandle) {
+    outIgnoreHandle = {};
+    if (ignoreEntity.Scene == sceneId && ignoreEntity.Entity != 0) {
+        if (Entity ignoreEnt = sceneData.GetEntityByUUID(UUID(ignoreEntity.Entity));
+            ignoreEnt && ignoreEnt.HasComponent<RigidBody3D>()) {
+            outIgnoreHandle = ignoreEnt.GetComponent<RigidBody3D>().RuntimeBodyID;
+        }
+    }
+    PhysicsQueryFilter filter;
+    filter.LayerMask = layerMask;
+    filter.TriggerMode = ignoreTriggers ? QueryTriggerMode::Ignore : QueryTriggerMode::Include;
+    if (outIgnoreHandle.IsValid()) {
+        filter.IgnoreBodies = std::span<const PhysicsBodyHandle>(&outIgnoreHandle, 1);
+    }
+    return filter;
+}
+
+void InitPhysicsBaseService(PluginServiceSession::State& state) {
+    state.PhysicsApi = {};
+    state.PhysicsApi.StructSize = sizeof(SDK::PhysicsService);
+    state.PhysicsApi.Version = SDK::Version;
+    state.PhysicsApi.SdkFingerprint = KITE_PLUGIN_SDK_FINGERPRINT;
+    state.PhysicsApi.User = &state;
+    state.PhysicsApi.AddForce = [](void* user, std::uint64_t owner, SDK::EntityRef entity, const float* force3) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(force3)) return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        physics->AddForce(body, { force3[0], force3[1], force3[2] });
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.AddForceAtPosition = [](void* user, std::uint64_t owner, SDK::EntityRef entity, const float* force3, const float* worldPos3) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(force3) || !IsFiniteFloat3(worldPos3)) return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        physics->AddForceAtPosition(body, { force3[0], force3[1], force3[2] }, { worldPos3[0], worldPos3[1], worldPos3[2] });
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.AddTorque = [](void* user, std::uint64_t owner, SDK::EntityRef entity, const float* torque3) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(torque3)) return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        physics->AddTorque(body, { torque3[0], torque3[1], torque3[2] });
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.AddImpulse = [](void* user, std::uint64_t owner, SDK::EntityRef entity, const float* impulse3) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(impulse3)) return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        physics->AddLinearImpulse(body, { impulse3[0], impulse3[1], impulse3[2] });
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.AddImpulseAtPosition = [](void* user, std::uint64_t owner, SDK::EntityRef entity, const float* impulse3, const float* worldPos3) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(impulse3) || !IsFiniteFloat3(worldPos3)) return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        physics->AddImpulseAtPosition(body, { impulse3[0], impulse3[1], impulse3[2] }, { worldPos3[0], worldPos3[1], worldPos3[2] });
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.AddAngularImpulse = [](void* user, std::uint64_t owner, SDK::EntityRef entity, const float* angularImpulse3) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(angularImpulse3)) return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        physics->AddAngularImpulse(body, { angularImpulse3[0], angularImpulse3[1], angularImpulse3[2] });
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.MoveKinematic = [](void* user, std::uint64_t owner, SDK::EntityRef entity, const float* targetPos3, const float* targetRotWxyz4, float deltaTime) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(targetPos3) || !IsFiniteQuat4(targetRotWxyz4) || !std::isfinite(deltaTime) || deltaTime <= 0.0f)
+            return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body, /*requireMovable=*/true);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        const glm::quat rot(targetRotWxyz4[0], targetRotWxyz4[1], targetRotWxyz4[2], targetRotWxyz4[3]);
+        physics->MoveKinematic(body, { targetPos3[0], targetPos3[1], targetPos3[2] }, rot, deltaTime);
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.GetLinearVelocity = [](void* user, std::uint64_t owner, SDK::EntityRef entity, float* outVel3) -> SDK::PhysicsStatus {
+        if (!outVel3) return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        const glm::vec3 vel = physics->GetLinearVelocity(body);
+        outVel3[0] = vel.x; outVel3[1] = vel.y; outVel3[2] = vel.z;
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.SetLinearVelocity = [](void* user, std::uint64_t owner, SDK::EntityRef entity, const float* vel3) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(vel3)) return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        physics->SetLinearVelocity(body, { vel3[0], vel3[1], vel3[2] });
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.GetAngularVelocity = [](void* user, std::uint64_t owner, SDK::EntityRef entity, float* outVel3) -> SDK::PhysicsStatus {
+        if (!outVel3) return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        const glm::vec3 vel = physics->GetAngularVelocity(body);
+        outVel3[0] = vel.x; outVel3[1] = vel.y; outVel3[2] = vel.z;
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.SetAngularVelocity = [](void* user, std::uint64_t owner, SDK::EntityRef entity, const float* vel3) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(vel3)) return SDK::PhysicsStatus::InvalidArgument;
+        PhysicsScene* physics = nullptr; PhysicsBodyHandle body{};
+        const auto s = ValidatePhysicsBodyCall(user, owner, entity, physics, body);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        physics->SetAngularVelocity(body, { vel3[0], vel3[1], vel3[2] });
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.CastRay = [](void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                      const float* origin3, const float* dir3, float maxDistance,
+                                      std::uint32_t layerMask, bool ignoreTriggers,
+                                      SDK::EntityRef ignoreEntity, SDK::PhysicsRayHitPOD* outHit, bool* outHasHit) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(origin3) || !IsFiniteFloat3(dir3) || !std::isfinite(maxDistance) || maxDistance <= 0.0f || !outHasHit)
+            return SDK::PhysicsStatus::InvalidArgument;
+        if (outHit && ((outHit->Version != 0 && outHit->Version != SDK::Version) ||
+                       (outHit->StructSize != 0 && outHit->StructSize < sizeof(SDK::PhysicsRayHitPOD)))) {
+            return SDK::PhysicsStatus::UnsupportedVersion;
+        }
+        *outHasHit = false;
+        SceneData* sceneData = nullptr; Scene* runtimeScene = nullptr; PhysicsScene* physics = nullptr;
+        const auto s = ValidatePhysicsSceneCall(user, owner, sceneId, sceneData, runtimeScene, physics);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        PhysicsBodyHandle ignoreBodyHandle{};
+        const PhysicsQueryFilter filter = BuildPhysicsQueryFilter(
+            *sceneData, sceneId, layerMask, ignoreTriggers, ignoreEntity, ignoreBodyHandle);
+        RayCastHit hit;
+        const bool hasHit = physics->CastRay(
+            { origin3[0], origin3[1], origin3[2] },
+            { dir3[0], dir3[1], dir3[2] },
+            maxDistance, hit, filter);
+        *outHasHit = hasHit;
+        if (hasHit && outHit) {
+            FillRayHitPOD(sceneId, *sceneData, hit, *outHit);
+        }
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.SphereCast = [](void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                         const float* origin3, float radius, const float* dir3, float maxDistance,
+                                         std::uint32_t layerMask, bool ignoreTriggers,
+                                         SDK::EntityRef ignoreEntity, SDK::PhysicsRayHitPOD* outHit, bool* outHasHit) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(origin3) || !IsFiniteFloat3(dir3) || !std::isfinite(radius) || radius <= 0.0f ||
+            !std::isfinite(maxDistance) || maxDistance <= 0.0f || !outHasHit)
+            return SDK::PhysicsStatus::InvalidArgument;
+        if (outHit && ((outHit->Version != 0 && outHit->Version != SDK::Version) ||
+                       (outHit->StructSize != 0 && outHit->StructSize < sizeof(SDK::PhysicsRayHitPOD)))) {
+            return SDK::PhysicsStatus::UnsupportedVersion;
+        }
+        *outHasHit = false;
+        SceneData* sceneData = nullptr; Scene* runtimeScene = nullptr; PhysicsScene* physics = nullptr;
+        const auto s = ValidatePhysicsSceneCall(user, owner, sceneId, sceneData, runtimeScene, physics);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        PhysicsBodyHandle ignoreBodyHandle{};
+        const PhysicsQueryFilter filter = BuildPhysicsQueryFilter(
+            *sceneData, sceneId, layerMask, ignoreTriggers, ignoreEntity, ignoreBodyHandle);
+        RayCastHit hit;
+        const bool hasHit = physics->SphereCast(
+            { origin3[0], origin3[1], origin3[2] }, radius,
+            { dir3[0], dir3[1], dir3[2] },
+            maxDistance, hit, filter);
+        *outHasHit = hasHit;
+        if (hasHit && outHit) {
+            FillRayHitPOD(sceneId, *sceneData, hit, *outHit);
+        }
+        return SDK::PhysicsStatus::Ok;
+    };
+    state.PhysicsApi.OverlapSphere = [](void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                            const float* center3, float radius,
+                                            std::uint32_t layerMask, bool ignoreTriggers,
+                                            SDK::EntityRef* outEntities, std::uint32_t maxEntities, std::uint32_t* outCount) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3(center3) || !std::isfinite(radius) || radius <= 0.0f || !outCount ||
+            (maxEntities > 0 && !outEntities)) {
+            return SDK::PhysicsStatus::InvalidArgument;
+        }
+        *outCount = 0;
+        SceneData* sceneData = nullptr; Scene* runtimeScene = nullptr; PhysicsScene* physics = nullptr;
+        const auto s = ValidatePhysicsSceneCall(user, owner, sceneId, sceneData, runtimeScene, physics);
+        if (s != SDK::PhysicsStatus::Ok) return s;
+        PhysicsQueryFilter filter;
+        filter.LayerMask = layerMask;
+        filter.TriggerMode = ignoreTriggers ? QueryTriggerMode::Ignore : QueryTriggerMode::Include;
+        std::vector<PhysicsOverlapHit> hits;
+        physics->OverlapSphere({ center3[0], center3[1], center3[2] }, radius, hits, filter);
+        std::vector<std::uint64_t> uuids;
+        uuids.reserve(hits.size());
+        for (const PhysicsOverlapHit& overlapHit : hits) {
+            if (const Entity hitEnt = ScenePhysicsBridge::FindEntityByBodyID(*sceneData, overlapHit.Body)) {
+                uuids.push_back(static_cast<std::uint64_t>(hitEnt.GetUUID()));
+            }
+        }
+        std::sort(uuids.begin(), uuids.end());
+        uuids.erase(std::unique(uuids.begin(), uuids.end()), uuids.end());
+        *outCount = static_cast<std::uint32_t>(uuids.size());
+        const std::uint32_t toWrite = std::min<std::uint32_t>(maxEntities, *outCount);
+        for (std::uint32_t i = 0; i < toWrite; ++i) {
+            outEntities[i] = SDK::EntityRef{ sceneId, uuids[i] };
+        }
+        return SDK::PhysicsStatus::Ok;
+    };
+}
+
 } // namespace Kite::PluginServicesDetail

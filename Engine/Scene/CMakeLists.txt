@@ -15,6 +15,7 @@
 add_library(KiteScene OBJECT
     src/Scene.cpp
     src/ScriptableEntity.cpp
+    src/ScriptableEntity_Subsystems.cpp
     src/RuntimeEntity.cpp
     src/RuntimeComponentCodec.cpp
     src/SceneComponentCodecs.cpp
