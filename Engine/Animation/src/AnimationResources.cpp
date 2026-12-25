@@ -1217,8 +1217,6 @@ std::shared_ptr<const ChooserTable> LoadChooserTableResource(
 
 std::shared_ptr<const PoseSearchInteractionDatabase> LoadPoseSearchInteractionDatabaseResource(
     const std::string& reference,
-    const std::shared_ptr<const Skeleton>& rigA,
-    const std::shared_ptr<const Skeleton>& rigB,
     const std::string& owner,
     std::string* diagnostic) {
     if (diagnostic) diagnostic->clear();
@@ -1260,12 +1258,12 @@ std::shared_ptr<const PoseSearchInteractionDatabase> LoadPoseSearchInteractionDa
     if (!AnimationAssetCodec::LoadPoseSearchInteractionDatabase(resolved, def, diagnostic)) {
         return nullptr;
     }
-    std::shared_ptr<const Skeleton> resolvedRigA = rigA;
-    std::shared_ptr<const Skeleton> resolvedRigB = rigB;
-    if (!resolvedRigA && !def.SkeletonARef.empty()) {
+    std::shared_ptr<const Skeleton> resolvedRigA;
+    std::shared_ptr<const Skeleton> resolvedRigB;
+    if (!def.SkeletonARef.empty()) {
         resolvedRigA = LoadAnimationSkeleton(def.SkeletonARef, resolved, diagnostic);
     }
-    if (!resolvedRigB && !def.SkeletonBRef.empty()) {
+    if (!def.SkeletonBRef.empty()) {
         resolvedRigB = LoadAnimationSkeleton(def.SkeletonBRef, resolved, diagnostic);
     }
     if (!resolvedRigA || !resolvedRigA->IsValid() || !resolvedRigB || !resolvedRigB->IsValid()) {

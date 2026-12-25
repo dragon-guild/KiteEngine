@@ -1,6 +1,6 @@
 # Milestone 64B — Motion Matching 2.5: Production Parity, NormalizationSet, Trajectory Component, SIMD, Rewind Debugger & Interaction Plan
 
-- **Status:** In Progress (`13/16` checkpoints — Waves 1–3 complete, Wave 4 in progress; `Phase 93B.0`–`93B.3`, `4` Release Waves / `8` Batches `M64B-A0`..`M64B-D1` / `16` Atomic Checkpoints `M64B-A0.1`..`M64B-D1.2`, covering `16` Canonical Requirements `C64B-01`..`C64B-16`).
+- **Status:** In Progress (`14/16` checkpoints — Waves 1–3 complete, Wave 4 in progress; `Phase 93B.0`–`93B.3`, `4` Release Waves / `8` Batches `M64B-A0`..`M64B-D1` / `16` Atomic Checkpoints `M64B-A0.1`..`M64B-D1.2`, covering `16` Canonical Requirements `C64B-01`..`C64B-16`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
 
@@ -30,7 +30,7 @@
 ## Wave 4 — Multi-Character Interaction Motion Matching & Milestone Closure (`M64B-D0.1`..`M64B-D1.2`, Phase `93B.3`)
 
 - [x] **M64B-D0.1 (`C64B-13`)** — Promote `PoseSearchInteractionDatabase` to `AssetKind::PoseSearchInteractionDatabase` (`KTDC PSIN`), adding `.kiteasset` text DSL codec, `PoseSearchCooker` integration, `AssetLinter` rule `A021`, `KiteCooker mm-inspect` support, KD-Tree indexing for `QuerySynchronized()`, and live `RelativeActorPosition`/`RelativeActorHeading` schema evaluation.
-- [ ] **M64B-D0.2 (`C64B-14`)** — Add M25-reflected `InteractionMotionMatchComponent` and a `Scene` dual-actor coordinator calling `QuerySynchronized()` with zero allocations, pushing synchronized `(ClipA, ClipB, SharedTime)` into both actors' `BlendStack`s on a shared clock, and driving paired M55 `MotionWarpTargetComponent` targets.
+- [x] **M64B-D0.2 (`C64B-14`)** — Add M25-reflected `InteractionMotionMatchComponent` and a `Scene` dual-actor coordinator calling `QuerySynchronized()` with zero allocations, pushing synchronized `(ClipA, ClipB, SharedTime)` into both actors' `BlendStack`s on a shared clock, and driving paired M55 `MotionWarpTargetComponent` targets.
 - [ ] **M64B-D1.1 (`C64B-15`)** — Add `KiteM64BInteractionAndParityTests` verifying paired Initiator/Responder sync and warp convergence, networked proxy DB/RTT/BlendSpace parity, 12-second `GASPAniGym` smoothness probe (`MotionTrajectoryComponent` + `NormalizationSet` + PlayRate Warping + `BranchIn`), and `500`-actor Release crowd benchmark (`<= 2.0 ms/frame`).
 - [ ] **M64B-D1.2 (`C64B-16`)** — Full milestone verification and closure: `KiteCooker lint` (`0 errors, 0 warnings` on `GASPAniGym`), `python scripts/check_architecture.py` (`0` violations), `python scripts/audit_editor_ui_colors.py` (`0` violations), Debug/Release CPU & Animation GPU CTests, `verify_runtime_export.py --cases animation` (`dx12`/`vulkan`), update `docs/guides/ANIMATION_GUIDE.md`, and publish `docs/reviews/M64B_MOTION_MATCHING_2_5_SCORECARD.md` and `docs/reviews/M64B_CLOSURE_REPORT.md`.
 

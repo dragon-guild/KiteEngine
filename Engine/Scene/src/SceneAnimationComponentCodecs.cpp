@@ -1159,6 +1159,7 @@ namespace Kite::SceneAnimationDetail {
         RegisterLocomotionWarpingCodec(codecs);
         RegisterMotionWarpTargetCodec(codecs);
         RegisterMotionTrajectoryCodec(codecs);
+        RegisterInteractionMotionMatchCodec(codecs);
     }
 
 } // namespace Kite::SceneAnimationDetail

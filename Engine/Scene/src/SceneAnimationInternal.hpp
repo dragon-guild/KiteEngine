@@ -75,5 +75,7 @@ namespace Kite::SceneAnimationDetail {
     void RegisterMotionTrajectoryCodec(ComponentCodecRegistry& codecs);
     void ResetMotionTrajectory(SceneData& scene, entt::entity entity);
     void UpdateMotionTrajectories(SceneData& scene, float dt);
+    void RegisterInteractionMotionMatchCodec(ComponentCodecRegistry& codecs);
+    void UpdateInteractionMotionMatching(SceneData& scene, float dt);
 
 } // namespace Kite::SceneAnimationDetail

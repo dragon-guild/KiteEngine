@@ -865,4 +865,46 @@ namespace Kite {
                                                const glm::vec3& desiredFaceDir,
                                                float dt) noexcept;
 
+    /// M64B-D0.2: Dual-actor synchronized interaction Motion Matching component.
+    /// When IsInitiator is true, the Scene coordinator queries PoseSearchInteractionDatabase
+    /// using relative partner transform/velocity, synchronizes both actors' BlendStacks on a
+    /// shared clock, and optionally populates paired M55 MotionWarpTargetComponent targets.
+    struct InteractionMotionMatchComponent {
+        // Reflected configuration fields
+        bool Enabled = true;
+        bool IsInitiator = true;
+        std::string InteractionDatabasePath;
+        UUID PartnerEntityUUID{ 0 };
+        float TriggerDistance = 3.0f;
+        float TriggerIntervalSeconds = 0.08f;
+        float BlendSeconds = 0.15f;
+        bool UpdateWarpTargets = true;
+        std::string WarpTargetName = "InteractionPartner";
+        bool LoopClip = false;
+        float ContinuingBias = -0.15f;
+
+        // Transient runtime state (not serialized)
+        bool Active = false;
+        uint32_t ActivePairIndex = UINT32_MAX;
+        float SharedTime = 0.0f;
+        float QueryAccumSeconds = 0.0f;
+        float LastMatchCost = 0.0f;
+        uint32_t SyncCount = 0u;
+        std::string CachedDatabasePath;
+        std::shared_ptr<const PoseSearchInteractionDatabase> CachedDatabase;
+        std::string Diagnostic;
+
+        void Reset() noexcept {
+            Active = false;
+            ActivePairIndex = UINT32_MAX;
+            SharedTime = 0.0f;
+            QueryAccumSeconds = 0.0f;
+            LastMatchCost = 0.0f;
+            SyncCount = 0u;
+            CachedDatabasePath.clear();
+            CachedDatabase.reset();
+            Diagnostic.clear();
+        }
+    };
+
 } // namespace Kite

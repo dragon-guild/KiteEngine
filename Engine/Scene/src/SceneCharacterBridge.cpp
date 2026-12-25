@@ -91,6 +91,9 @@ namespace {
         for (auto entityID : registry.view<MotionTrajectoryComponent>()) {
             registry.get<MotionTrajectoryComponent>(entityID).Reset();
         }
+        for (auto entityID : registry.view<InteractionMotionMatchComponent>()) {
+            registry.get<InteractionMotionMatchComponent>(entityID).Reset();
+        }
     }
 
     void SceneCharacterBridge::OnFixedUpdate(SceneData& scene, Timestep fixedDt, PhysicsScene* /*physicsScene*/) {
@@ -279,6 +282,7 @@ namespace {
 
     void SceneCharacterBridge::UpdateAnimationAndVFX(SceneData& scene, Timestep fixedDt, PhysicsScene* physicsScene) {
         SceneAnimationDetail::UpdateMotionTrajectories(scene, fixedDt.GetSeconds());
+        SceneAnimationDetail::UpdateInteractionMotionMatching(scene, fixedDt.GetSeconds());
         SceneAnimationSystem::ExecuteAnimationVFXPhase(scene, fixedDt, physicsScene);
     }
 
@@ -393,6 +397,9 @@ namespace {
         }
         for (auto entityID : registry.view<MotionTrajectoryComponent>()) {
             registry.get<MotionTrajectoryComponent>(entityID).Reset();
+        }
+        for (auto entityID : registry.view<InteractionMotionMatchComponent>()) {
+            registry.get<InteractionMotionMatchComponent>(entityID).Reset();
         }
     }
 

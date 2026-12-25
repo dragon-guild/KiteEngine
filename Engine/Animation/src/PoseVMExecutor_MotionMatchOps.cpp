@@ -1033,6 +1033,86 @@ namespace Kite {
         return true;
     }
 
+    bool AnimatorInstanceState::PushSynchronizedInteractionClip(std::string_view clipRef,
+                                                                float sharedTimeSeconds,
+                                                                float blendSeconds,
+                                                                bool loop) {
+        if (!m_Program || clipRef.empty()) return false;
+
+        auto normLower = [](std::string_view s) {
+            std::string out(s);
+            for (char& c : out) {
+                if (c == '\\') c = '/';
+                else if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            }
+            return out;
+        };
+
+        const std::string targetNorm = normLower(clipRef);
+        const size_t slashPos = targetNorm.find_last_of('/');
+        const std::string_view targetBase = (slashPos == std::string::npos)
+            ? std::string_view(targetNorm)
+            : std::string_view(targetNorm).substr(slashPos + 1u);
+
+        int32_t matchedIdx = -1;
+        for (size_t i = 0; i < m_Program->Clips.size(); ++i) {
+            const auto& entry = m_Program->Clips[i];
+            if (!entry.Clip) continue;
+            if (entry.Reference == clipRef || entry.Clip->GetName() == clipRef) {
+                matchedIdx = static_cast<int32_t>(i);
+                break;
+            }
+            const std::string refNorm = normLower(entry.Reference);
+            const std::string nameNorm = normLower(entry.Clip->GetName());
+            if (refNorm == targetNorm || nameNorm == targetNorm) {
+                matchedIdx = static_cast<int32_t>(i);
+                break;
+            }
+            if (!refNorm.empty() && refNorm.size() > targetNorm.size() &&
+                refNorm.ends_with(targetNorm) && refNorm[refNorm.size() - targetNorm.size() - 1u] == '/') {
+                matchedIdx = static_cast<int32_t>(i);
+                break;
+            }
+            const size_t rSlash = refNorm.find_last_of('/');
+            const std::string_view refBase = (rSlash == std::string::npos)
+                ? std::string_view(refNorm)
+                : std::string_view(refNorm).substr(rSlash + 1u);
+            if (!targetBase.empty() && refBase == targetBase) {
+                matchedIdx = static_cast<int32_t>(i);
+                break;
+            }
+        }
+        if (matchedIdx < 0) return false;
+
+        const auto& clip = m_Program->Clips[static_cast<size_t>(matchedIdx)].Clip;
+        const float dur = clip ? std::max(0.0f, clip->GetDuration()) : 0.0f;
+        double targetTime = std::max(0.0, static_cast<double>(sharedTimeSeconds));
+        if (dur > 1e-4f) {
+            if (loop) {
+                targetTime = std::fmod(targetTime, static_cast<double>(dur));
+                if (targetTime < 0.0) targetTime += static_cast<double>(dur);
+            } else {
+                targetTime = std::min(targetTime, static_cast<double>(dur));
+            }
+        }
+        const float clampedBlend = std::max(0.0f, std::isfinite(blendSeconds) ? blendSeconds : 0.15f);
+        bool overflowed = false;
+        m_MotionMatchBlendStack.PushLayer(
+            matchedIdx, matchedIdx, targetTime, clampedBlend, loop, false,
+            loop ? kPoseEntryFlagLooping : 0u, overflowed);
+        m_MotionMatchActiveDbClip = matchedIdx;
+        m_MotionMatchActiveTime = targetTime;
+        m_MotionMatchActiveClipLoop = loop;
+        m_LastMotionMatchCostBreakdown.ActiveLayerCount = m_MotionMatchBlendStack.GetActiveLayerCount();
+        for (auto& ch : m_BaseSourceCursors.ChannelCursors) {
+            std::fill(ch.begin(), ch.end(), ChannelKeyCursor{});
+        }
+        for (auto& cu : m_BaseSourceCursors.CurveCursors) {
+            std::fill(cu.begin(), cu.end(), CurveKeyCursor{});
+        }
+        return true;
+    }
+
     float AnimatorInstanceState::ComputePredictedRootMotionYaw(float lookAheadSeconds) const noexcept {
         if (!m_Program || !std::isfinite(lookAheadSeconds) || lookAheadSeconds <= 1e-4f) {
             return 0.0f;

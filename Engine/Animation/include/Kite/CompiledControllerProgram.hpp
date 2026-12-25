@@ -677,6 +677,11 @@ namespace Kite {
                                                       float estimatedRttHalfSec = 0.0f,
                                                       float blendParamX = 0.0f,
                                                       float blendParamY = 0.0f);
+        /// M64B-D0.2: Push a synchronized interaction clip directly onto the BlendStack at sharedTimeSeconds.
+        KITE_API bool PushSynchronizedInteractionClip(std::string_view clipRef,
+                                                      float sharedTimeSeconds,
+                                                      float blendSeconds = 0.15f,
+                                                      bool loop = false);
 
         const AnimationPose& GetCurrentPose() const { return m_FinalLocalPose; }
         const std::vector<glm::mat4>& GetGlobalMatrices() const { return m_GlobalMatrices; }
