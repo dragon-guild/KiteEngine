@@ -103,8 +103,31 @@ namespace Kite {
             : PoseSearchSchemaDefinition::CreateLegacyM38Schema(
                   def.PelvisBoneName, def.LeftFootBoneName, def.RightFootBoneName,
                   def.TrajectoryWeight, def.PoseWeight, def.VelocityWeight);
-        const bool builtOk = PoseSearchDatabase::BuildFromClipsWithSchema(
-            def, activeSchema, *rig, clips, db, &outError, mirrorTable.get());
+        bool builtOk = false;
+        if (!def.BlendSpaces.empty()) {
+            std::vector<std::vector<std::shared_ptr<const AnimationClip>>> bsPointClips;
+            bsPointClips.reserve(def.BlendSpaces.size());
+            for (const auto& bs : def.BlendSpaces) {
+                std::vector<std::shared_ptr<const AnimationClip>> ptClips;
+                ptClips.reserve(bs.Points.size());
+                for (const auto& pt : bs.Points) {
+                    auto clip = LoadAnimationClipResource(pt.ClipRef, rig, ownerPath, &outError);
+                    if (!clip) {
+                        if (outError.empty()) {
+                            outError = "Failed loading PoseSearchDatabase BlendSpace clip: " + pt.ClipRef;
+                        }
+                        return false;
+                    }
+                    ptClips.push_back(std::move(clip));
+                }
+                bsPointClips.push_back(std::move(ptClips));
+            }
+            builtOk = PoseSearchDatabase::BuildFromClipsAndBlendSpacesWithSchema(
+                def, activeSchema, *rig, clips, bsPointClips, db, &outError, mirrorTable.get());
+        } else {
+            builtOk = PoseSearchDatabase::BuildFromClipsWithSchema(
+                def, activeSchema, *rig, clips, db, &outError, mirrorTable.get());
+        }
         if (!builtOk || !db) {
             if (outError.empty()) {
                 outError = "Failed building PoseSearchDatabase index";

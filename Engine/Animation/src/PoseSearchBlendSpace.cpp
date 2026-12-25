@@ -27,6 +27,31 @@ namespace {
         return glm::vec2(glm::dot(worldVecXZ, right), glm::dot(worldVecXZ, frameFwdXZ));
     }
 
+    glm::vec3 RotateVec3ByCharFrameYaw(const glm::vec3& worldVec, const glm::vec2& frameFwdXZ) noexcept {
+        const glm::vec2 rotatedXZ = RotateXZIntoCharFrame(glm::vec2(worldVec.x, worldVec.z), frameFwdXZ);
+        return glm::vec3(rotatedXZ.x, worldVec.y, rotatedXZ.y);
+    }
+
+    glm::mat3 OrthonormalizeUpper3x3BS(const glm::mat4& m) noexcept {
+        glm::vec3 c0(m[0]), c1(m[1]), c2(m[2]);
+        const float l0 = glm::length(c0), l1 = glm::length(c1), l2 = glm::length(c2);
+        c0 = (l0 > 1e-6f) ? (c0 / l0) : glm::vec3(1.0f, 0.0f, 0.0f);
+        c1 = (l1 > 1e-6f) ? (c1 / l1) : glm::vec3(0.0f, 1.0f, 0.0f);
+        c2 = (l2 > 1e-6f) ? (c2 / l2) : glm::vec3(0.0f, 0.0f, 1.0f);
+        return glm::mat3(c0, c1, c2);
+    }
+
+    glm::vec2 ForwardXZRelativeToBindBS(const glm::mat4& curMat, const glm::mat4& bindMat) noexcept {
+        const glm::mat3 rCur = OrthonormalizeUpper3x3BS(curMat);
+        const glm::mat3 rBind = OrthonormalizeUpper3x3BS(bindMat);
+        const glm::mat3 rDelta = rCur * glm::transpose(rBind);
+        const glm::vec3 fwd = rDelta * glm::vec3(0.0f, 0.0f, 1.0f);
+        glm::vec2 h(fwd.x, fwd.z);
+        const float lenSq = glm::dot(h, h);
+        if (lenSq < 1e-8f) return glm::vec2(0.0f, 1.0f);
+        return h / std::sqrt(lenSq);
+    }
+
     int FindBoneFallbackBS(const Skeleton& rig, const std::string& name) {
         if (!name.empty()) {
             const int idx = rig.FindBoneIndex(name);
@@ -230,7 +255,18 @@ namespace {
         };
         std::vector<BSFeatureSample> newSamples;
         const float sampleStep = 1.0f / std::max(5.0f, def.SampleRate);
-        const int rootIdx = 0;
+        int rootIdx = (rig.GetRootBoneIndex() >= 0) ? rig.GetRootBoneIndex() : 0;
+        if (rootIdx >= 0 && static_cast<size_t>(rootIdx) < boneCount &&
+            rig.GetBones()[static_cast<size_t>(rootIdx)].Name == "FBX_Node_0") {
+            const int fbxRoot = rig.FindBoneIndex("root");
+            if (fbxRoot >= 0) rootIdx = fbxRoot;
+        }
+
+        AnimationPose bindPoseObj(boneCount);
+        bindPoseObj.Transforms = bindPose;
+        std::vector<glm::mat4> bindGlobals(boneCount, glm::mat4(1.0f));
+        bindPoseObj.ComputeGlobalMatricesWithOrder(rig, evalOrder, bindGlobals);
+        const glm::mat4& rootBindMat = bindGlobals[static_cast<size_t>(rootIdx)];
 
         AnimationPose poseA(boneCount), posePrev(boneCount), poseNext(boneCount), poseT(boneCount);
         std::vector<glm::mat4> globA(boneCount), globPrev(boneCount), globNext(boneCount), globT(boneCount);
@@ -268,8 +304,9 @@ namespace {
                         posePrev.ComputeGlobalMatricesWithOrder(rig, evalOrder, globPrev);
                         poseNext.ComputeGlobalMatricesWithOrder(rig, evalOrder, globNext);
 
-                        const glm::vec3 basePos = glm::vec3(globA[static_cast<size_t>(rootIdx)][3]);
-                        const glm::vec2 baseFwd(0.0f, 1.0f);
+                        const glm::mat4& rootMat = globA[static_cast<size_t>(rootIdx)];
+                        const glm::vec3 basePos = glm::vec3(rootMat[3]);
+                        const glm::vec2 baseFwd = ForwardXZRelativeToBindBS(rootMat, rootBindMat);
                         const float denom = std::max(1e-4f, 2.0f * dtVel);
 
                         BSFeatureSample item;
@@ -293,25 +330,38 @@ namespace {
                                 item.Raw[cursor++] = loc.x;
                                 item.Raw[cursor++] = loc.y;
                             } else if (ch.Kind == PoseSearchChannelKind::TrajectoryFacing) {
-                                item.Raw[cursor++] = 0.0f;
-                                item.Raw[cursor++] = 1.0f;
+                                const float targetT = t + ch.TimeOffset;
+                                db->EvaluateBlendSpacePose(bsSlot, px, py, targetT, true, rig, poseT);
+                                poseT.ComputeGlobalMatricesWithOrder(rig, evalOrder, globT);
+                                const glm::vec2 futFwd = ForwardXZRelativeToBindBS(globT[static_cast<size_t>(rootIdx)], rootBindMat);
+                                const glm::vec2 localFwd = RotateXZIntoCharFrame(futFwd, baseFwd);
+                                item.Raw[cursor++] = localFwd.x;
+                                item.Raw[cursor++] = localFwd.y;
                             } else if (ch.Kind == PoseSearchChannelKind::BonePosition) {
                                 const int bIdx = FindBoneFallbackBS(rig, ch.BoneName);
-                                const glm::vec3 bp = (bIdx >= 0) ? glm::vec3(globA[static_cast<size_t>(bIdx)][3]) - basePos : glm::vec3(0.0f);
+                                const glm::vec3 bpWorld = (bIdx >= 0) ? (glm::vec3(globA[static_cast<size_t>(bIdx)][3]) - basePos) : glm::vec3(0.0f);
+                                const glm::vec3 bp = RotateVec3ByCharFrameYaw(bpWorld, baseFwd);
                                 item.Raw[cursor++] = bp.x;
                                 item.Raw[cursor++] = bp.y;
                                 item.Raw[cursor++] = bp.z;
                             } else if (ch.Kind == PoseSearchChannelKind::BoneVelocity) {
                                 const int bIdx = FindBoneFallbackBS(rig, ch.BoneName);
-                                const glm::vec3 bv = (bIdx >= 0)
+                                const glm::vec3 bvWorld = (bIdx >= 0)
                                     ? (glm::vec3(globNext[static_cast<size_t>(bIdx)][3]) - glm::vec3(globPrev[static_cast<size_t>(bIdx)][3])) / denom
                                     : glm::vec3(0.0f);
+                                const glm::vec3 bv = RotateVec3ByCharFrameYaw(bvWorld, baseFwd);
                                 item.Raw[cursor++] = bv.x;
                                 item.Raw[cursor++] = bv.y;
                                 item.Raw[cursor++] = bv.z;
                             } else if (ch.Kind == PoseSearchChannelKind::BoneHeading) {
-                                item.Raw[cursor++] = 0.0f;
-                                item.Raw[cursor++] = 1.0f;
+                                glm::vec2 h(0.0f, 1.0f);
+                                const int bIdx = FindBoneFallbackBS(rig, ch.BoneName);
+                                if (bIdx >= 0 && static_cast<size_t>(bIdx) < globA.size()) {
+                                    const glm::vec2 worldH = ForwardXZRelativeToBindBS(globA[static_cast<size_t>(bIdx)], bindGlobals[static_cast<size_t>(bIdx)]);
+                                    h = RotateXZIntoCharFrame(worldH, baseFwd);
+                                }
+                                item.Raw[cursor++] = h.x;
+                                item.Raw[cursor++] = h.y;
                             } else if (ch.Kind == PoseSearchChannelKind::Phase) {
                                 item.Raw[cursor++] = (dur > 1e-4f) ? (t / dur) : 0.0f;
                             } else if (ch.Kind == PoseSearchChannelKind::RelativeActorPosition) {
@@ -348,13 +398,16 @@ namespace {
                     const float minSd = ch.GetEffectiveMinStdDev();
                     for (uint32_t k = 0; k < dc; ++k) {
                         const uint32_t d = cursor + k;
-                        const double mean = sum[d] * invN;
-                        const double var = std::max(0.0, sumSq[d] * invN - mean * mean);
-                        const float sd = (schema.NormalizationMode == PoseSearchNormalizationMode::PhysicalUnits)
-                            ? 1.0f
-                            : std::max(minSd, static_cast<float>(std::sqrt(var)));
-                        db->m_FeatureMeans[d] = static_cast<float>(mean);
-                        db->m_FeatureInvStdWeight[d] = std::sqrt(std::max(0.0f, ch.Weight)) / sd;
+                        if (schema.NormalizationMode == PoseSearchNormalizationMode::PhysicalUnits) {
+                            db->m_FeatureMeans[d] = 0.0f;
+                            db->m_FeatureInvStdWeight[d] = ch.Weight;
+                        } else {
+                            const double mean = sum[d] * invN;
+                            const double var = std::max(0.0, sumSq[d] * invN - mean * mean);
+                            const float sd = std::max(minSd, static_cast<float>(std::sqrt(var)));
+                            db->m_FeatureMeans[d] = static_cast<float>(mean);
+                            db->m_FeatureInvStdWeight[d] = ch.Weight / sd;
+                        }
                     }
                     cursor += dc;
                 }

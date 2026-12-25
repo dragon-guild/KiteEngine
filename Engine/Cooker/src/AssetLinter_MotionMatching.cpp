@@ -182,6 +182,57 @@ namespace {
                                  "Referenced MirrorDataTable CompatibilitySignature mismatches skeleton");
                     }
                 }
+                // A020: BlendSpace entries inside PoseSearchDatabase
+                for (size_t bi = 0; bi < dbDef.BlendSpaces.size(); ++bi) {
+                    const auto& bs = dbDef.BlendSpaces[bi];
+                    const std::string bsField = "PoseSearchDatabase.BlendSpaces[" + std::to_string(bi) + "]";
+                    if (bs.Points.empty()) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A020",
+                                 file.RelativePath, bsField + ".Points", bs.Name,
+                                 "BlendSpace in PoseSearchDatabase has no sample points");
+                    }
+                    if (!std::isfinite(bs.MinX) || !std::isfinite(bs.MaxX) || bs.MinX > bs.MaxX) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A020",
+                                 file.RelativePath, bsField + ".boundsX", bs.Name,
+                                 "BlendSpace MinX/MaxX bounds are invalid");
+                    }
+                    if (bs.GridSamplesX == 0u) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A020",
+                                 file.RelativePath, bsField + ".gridSamplesX", bs.Name,
+                                 "BlendSpace GridSamplesX must be >= 1");
+                    }
+                    if (bs.Is2D) {
+                        if (!std::isfinite(bs.MinY) || !std::isfinite(bs.MaxY) || bs.MinY > bs.MaxY) {
+                            EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A020",
+                                     file.RelativePath, bsField + ".boundsY", bs.Name,
+                                     "BlendSpace2D MinY/MaxY bounds are invalid");
+                        }
+                        if (bs.GridSamplesY == 0u) {
+                            EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A020",
+                                     file.RelativePath, bsField + ".gridSamplesY", bs.Name,
+                                     "BlendSpace2D GridSamplesY must be >= 1");
+                        }
+                    }
+                    for (size_t pi = 0; pi < bs.Points.size(); ++pi) {
+                        const auto& pt = bs.Points[pi];
+                        const std::string ptField = bsField + ".Points[" + std::to_string(pi) + "].clipRef";
+                        const CookSnapshotFile* pf = ResolveSnapshotFileMM(snapshot, pt.ClipRef, dirRel);
+                        if (!pf) {
+                            EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A020",
+                                     file.RelativePath, ptField, pt.ClipRef,
+                                     "BlendSpace point clip '" + pt.ClipRef + "' not found");
+                            continue;
+                        }
+                        AnimationClipDefinition pDef;
+                        if (AnimationAssetCodec::LoadAnimationClip(PathToUtf8(pf->AbsolutePath), pDef, nullptr)) {
+                            if (!rigSig.empty() && !pDef.CompatibilitySignature.empty() && pDef.CompatibilitySignature != rigSig) {
+                                EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A020",
+                                         file.RelativePath, ptField, pt.ClipRef,
+                                         "BlendSpace point clip signature mismatches database skeleton");
+                            }
+                        }
+                    }
+                }
                 for (const auto& cRef : dbDef.ClipRefs) {
                     const CookSnapshotFile* cf = ResolveSnapshotFileMM(snapshot, cRef, dirRel);
                     if (!cf) continue;
@@ -194,6 +245,13 @@ namespace {
                             EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Warning, "A016",
                                      cf->RelativePath, "AnimationClip.PoseSearchWindows[" + std::to_string(wi) + "]",
                                      w.Tag, "PoseSearchWindow range exceeds clip duration");
+                        }
+                        if (w.Kind == PoseSearchWindowKind::BranchIn &&
+                            w.Tag.find_first_not_of(" \t\r\n") == std::string::npos &&
+                            !w.Tag.empty()) {
+                            EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Warning, "A020",
+                                     cf->RelativePath, "AnimationClip.PoseSearchWindows[" + std::to_string(wi) + "].tag",
+                                     w.Id, "BranchIn PoseSearchWindow tag contains only whitespace");
                         }
                     }
                 }

@@ -1042,8 +1042,26 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
         : PoseSearchSchemaDefinition::CreateLegacyM38Schema(
               def.PelvisBoneName, def.LeftFootBoneName, def.RightFootBoneName,
               def.TrajectoryWeight, def.PoseWeight, def.VelocityWeight);
-    const bool builtOk = PoseSearchDatabase::BuildFromClipsWithSchema(
-        def, activeSchema, *rig, clips, builtDb, diagnostic, mirrorTable.get());
+    bool builtOk = false;
+    if (!def.BlendSpaces.empty()) {
+        std::vector<std::vector<std::shared_ptr<const AnimationClip>>> bsPointClips;
+        bsPointClips.reserve(def.BlendSpaces.size());
+        for (const auto& bs : def.BlendSpaces) {
+            std::vector<std::shared_ptr<const AnimationClip>> ptClips;
+            ptClips.reserve(bs.Points.size());
+            for (const auto& pt : bs.Points) {
+                auto clip = LoadAnimationClipResource(pt.ClipRef, rig, resolved, diagnostic);
+                if (!clip) return nullptr;
+                ptClips.push_back(std::move(clip));
+            }
+            bsPointClips.push_back(std::move(ptClips));
+        }
+        builtOk = PoseSearchDatabase::BuildFromClipsAndBlendSpacesWithSchema(
+            def, activeSchema, *rig, clips, bsPointClips, builtDb, diagnostic, mirrorTable.get());
+    } else {
+        builtOk = PoseSearchDatabase::BuildFromClipsWithSchema(
+            def, activeSchema, *rig, clips, builtDb, diagnostic, mirrorTable.get());
+    }
     if (!builtOk || !builtDb) {
         return nullptr;
     }
