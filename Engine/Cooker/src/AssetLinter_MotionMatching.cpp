@@ -20,6 +20,7 @@
 #include <Kite/MirrorDataTable.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/PoseSearchNormalizationSet.hpp>
 #include <Kite/PoseSearchSchema.hpp>
 
 #include <algorithm>
@@ -290,6 +291,88 @@ namespace {
                                 "ChooserTable.rows[" + std::to_string(ri) + "].resultAssetRef");
                 }
                 checkTarget(cDef.FallbackResultKind, cDef.FallbackAssetRef, "ChooserTable.fallbackAssetRef");
+            }
+            // A019: PoseSearchNormalizationSet
+            else if (kind == AssetKind::PoseSearchNormalizationSet) {
+                PoseSearchNormalizationSetDefinition nDef;
+                std::string err;
+                if (!AnimationAssetCodec::LoadPoseSearchNormalizationSet(PathToUtf8(file.AbsolutePath), nDef, &err)) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
+                             file.RelativePath, "PoseSearchNormalizationSet", file.RelativePath,
+                             err.empty() ? "Invalid PoseSearchNormalizationSet asset" : err);
+                    continue;
+                }
+                std::vector<std::string> errs;
+                if (!nDef.Validate(&errs)) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
+                             file.RelativePath, "PoseSearchNormalizationSet", nDef.Name,
+                             errs.empty() ? "PoseSearchNormalizationSet validation failed" : errs.front());
+                }
+                const auto rig = !nDef.SkeletonRef.empty()
+                    ? loadSkel(ResolveSnapshotFileMM(snapshot, nDef.SkeletonRef, dirRel))
+                    : nullptr;
+                const std::string rigSig = rig ? SkeletonDefinition::ComputeSignature(rig->GetBones()) : std::string{};
+                if (!rig) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
+                             file.RelativePath, "PoseSearchNormalizationSet.skeletonRef", nDef.SkeletonRef,
+                             "PoseSearchNormalizationSet references missing or invalid skeleton");
+                } else if (!nDef.CompatibilitySignature.empty() && nDef.CompatibilitySignature != rigSig) {
+                    EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
+                             file.RelativePath, "PoseSearchNormalizationSet.compatibilitySignature", nDef.CompatibilitySignature,
+                             "PoseSearchNormalizationSet CompatibilitySignature mismatches skeleton");
+                }
+                if (!nDef.SchemaRef.empty()) {
+                    const CookSnapshotFile* sf = ResolveSnapshotFileMM(snapshot, nDef.SchemaRef, dirRel);
+                    PoseSearchSchemaDefinition sDef;
+                    if (!sf || !AnimationAssetCodec::LoadPoseSearchSchema(PathToUtf8(sf->AbsolutePath), sDef, &err)) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
+                                 file.RelativePath, "PoseSearchNormalizationSet.schemaRef", nDef.SchemaRef,
+                                 "Missing or invalid PoseSearchSchema referenced by normalization set");
+                    } else if (!rigSig.empty() && !sDef.CompatibilitySignature.empty() && sDef.CompatibilitySignature != rigSig) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
+                                 file.RelativePath, "PoseSearchNormalizationSet.schemaRef", nDef.SchemaRef,
+                                 "Referenced PoseSearchSchema CompatibilitySignature mismatches skeleton");
+                    }
+                }
+                std::unordered_set<std::string> seenDbs;
+                std::string refSchemaKey;
+                for (size_t di = 0; di < nDef.DatabaseRefs.size(); ++di) {
+                    const auto& dRef = nDef.DatabaseRefs[di];
+                    const std::string field = "PoseSearchNormalizationSet.databases[" + std::to_string(di) + "].ref";
+                    const CookSnapshotFile* df = ResolveSnapshotFileMM(snapshot, dRef, dirRel);
+                    if (!df) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
+                                 file.RelativePath, field, dRef,
+                                 "Member PoseSearchDatabase '" + dRef + "' not found");
+                        continue;
+                    }
+                    const std::string normKey = NormKeyMM(df->RelativePath);
+                    if (!seenDbs.insert(normKey).second) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Warning, "A019",
+                                 file.RelativePath, field, dRef,
+                                 "Duplicate member PoseSearchDatabase reference in normalization set");
+                        continue;
+                    }
+                    PoseSearchDatabaseDefinition mDb;
+                    if (!AnimationAssetCodec::LoadPoseSearchDatabase(PathToUtf8(df->AbsolutePath), mDb, &err)) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
+                                 file.RelativePath, field, dRef,
+                                 "Failed loading member PoseSearchDatabase '" + dRef + "'");
+                        continue;
+                    }
+                    if (!rigSig.empty() && !mDb.CompatibilitySignature.empty() && mDb.CompatibilitySignature != rigSig) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
+                                 file.RelativePath, field, dRef,
+                                 "Member PoseSearchDatabase CompatibilitySignature mismatches normalization set skeleton");
+                    }
+                    const std::string curSchemaKey = NormKeyMM(mDb.SchemaRef);
+                    if (di == 0u) refSchemaKey = curSchemaKey;
+                    else if (curSchemaKey != refSchemaKey) {
+                        EmitDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "A019",
+                                 file.RelativePath, field, mDb.SchemaRef,
+                                 "Member PoseSearchDatabase schema mismatches first member database schema");
+                    }
+                }
             }
             // A018: MirrorDataTable
             else if (kind == AssetKind::MirrorDataTable) {

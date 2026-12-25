@@ -22,6 +22,7 @@
 #include <Kite/CryptoHash.hpp>
 #include <Kite/MirrorDataTable.hpp>
 #include <Kite/PoseSearchSchema.hpp>
+#include <Kite/PoseSearchNormalizationSet.hpp>
 #include <Kite/Skeleton.hpp>
 #include <glm/glm.hpp>
 #include <array>
@@ -52,6 +53,7 @@ namespace Kite {
 
     inline constexpr char kPoseSearchBlendSpaceSectionFourCC[4] = { 'B', 'S', 'P', 'R' };
     inline constexpr char kPoseSearchPCAPQSectionFourCC[4] = { 'P', 'Q', 'P', 'Q' };
+    inline constexpr char kPoseSearchNormRefSectionFourCC[4] = { 'N', 'R', 'E', 'F' };
 
     enum class PoseSearchIndexMode : uint32_t {
         KDTree = 0,
@@ -113,6 +115,7 @@ namespace Kite {
         std::string Name = "PoseSearchDatabase";
         std::string SkeletonRef;
         std::string SchemaRef;
+        std::string NormalizationSetRef;
         std::string MirrorDataTableRef;
         std::string CompatibilitySignature;
         float SampleRate = 30.0f;
@@ -318,6 +321,20 @@ namespace Kite {
                                                  std::shared_ptr<PoseSearchDatabase>& outDb,
                                                  std::string* outError = nullptr);
 
+        KITE_API bool ExtractRawMeanAndVariance(
+            std::array<double, kMaxPoseSearchFeatureDim>& outMean,
+            std::array<double, kMaxPoseSearchFeatureDim>& outVariance,
+            uint64_t& outSampleCount) const noexcept;
+
+        KITE_API bool ReNormalizeWithSharedStats(
+            const PoseSearchNormalizationStats& stats,
+            std::string* outError = nullptr);
+
+        void SetNormalizationSetRef(std::string ref) { m_NormalizationSetRef = std::move(ref); }
+        const std::string& GetNormalizationSetRef() const noexcept { return m_NormalizationSetRef; }
+        const std::array<float, kMaxPoseSearchFeatureDim>& GetFeatureMeans() const noexcept { return m_FeatureMeans; }
+        const std::array<float, kMaxPoseSearchFeatureDim>& GetFeatureInvStdWeight() const noexcept { return m_FeatureInvStdWeight; }
+
         const std::string& GetName() const noexcept { return m_Name; }
         const std::string& GetCompatibilitySignature() const noexcept { return m_CompatibilitySignature; }
         const std::string& GetMirrorDataTableRef() const noexcept { return m_MirrorDataTableRef; }
@@ -361,6 +378,7 @@ namespace Kite {
 
         std::string m_Name;
         std::string m_CompatibilitySignature;
+        std::string m_NormalizationSetRef;
         std::string m_MirrorDataTableRef;
         std::vector<std::string> m_ClipRefs;
         PoseSearchSchemaDefinition m_Schema{};

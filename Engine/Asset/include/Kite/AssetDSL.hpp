@@ -60,7 +60,8 @@ namespace Kite {
         SubsurfaceProfile,
         BehaviorTree,
         SoundCue,
-        WeatherProfile
+        WeatherProfile,
+        PoseSearchNormalizationSet
     };
 
     using AssetSourceLocation = TextSourceLocation;

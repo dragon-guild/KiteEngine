@@ -20,6 +20,7 @@
 #include <Kite/FileSystem.hpp>
 #include <Kite/MirrorDataTable.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
+#include <Kite/PoseSearchNormalizationSet.hpp>
 #include <Kite/PoseSearchSchema.hpp>
 #include <Kite/Project.hpp>
 #include <Kite/ProjectSerializer.hpp>
@@ -180,6 +181,22 @@ namespace {
                 }
                 return 0;
             }
+            std::shared_ptr<Kite::PoseSearchNormalizationSet> normSet;
+            if (Kite::PoseSearchNormalizationSet::DeserializeFromKTDC(bytes, normSet, &err) && normSet) {
+                if (format == "json") {
+                    std::cout << "{\"kind\":\"PoseSearchNormalizationSet\",\"format\":\"ktdc\","
+                              << "\"name\":\"" << EscapeJson(normSet->GetName()) << "\","
+                              << "\"featureDim\":" << normSet->GetStats().FeatureDim << ","
+                              << "\"databaseCount\":" << normSet->GetDatabaseRefs().size() << ","
+                              << "\"totalSamples\":" << normSet->GetStats().TotalSampleCount << "}\n";
+                } else {
+                    std::cout << "PoseSearchNormalizationSet (KTDC): " << normSet->GetName()
+                              << " | Dim=" << normSet->GetStats().FeatureDim
+                              << " | DBs=" << normSet->GetDatabaseRefs().size()
+                              << " | TotalSamples=" << normSet->GetStats().TotalSampleCount << "\n";
+                }
+                return 0;
+            }
             std::cerr << "KiteCooker mm-inspect error: Unrecognized KTDC asset: " << err << "\n";
             return 1;
         }
@@ -224,6 +241,26 @@ namespace {
                 std::cout << "PoseSearchSchema: " << def.Name
                           << " | Channels=" << def.Channels.size()
                           << " | Dim=" << def.ComputeTotalFeatureDim() << "\n";
+            }
+            return 0;
+        }
+        if (kind == Kite::AssetKind::PoseSearchNormalizationSet) {
+            Kite::PoseSearchNormalizationSetDefinition def;
+            if (!Kite::AnimationAssetCodec::LoadPoseSearchNormalizationSet(assetPath, def, &err)) {
+                std::cerr << "KiteCooker mm-inspect error: " << err << "\n";
+                return 1;
+            }
+            if (format == "json") {
+                std::cout << "{\"kind\":\"PoseSearchNormalizationSet\",\"format\":\"text\","
+                          << "\"name\":\"" << EscapeJson(def.Name) << "\","
+                          << "\"skeletonRef\":\"" << EscapeJson(def.SkeletonRef) << "\","
+                          << "\"schemaRef\":\"" << EscapeJson(def.SchemaRef) << "\","
+                          << "\"databaseCount\":" << def.DatabaseRefs.size() << "}\n";
+            } else {
+                std::cout << "PoseSearchNormalizationSet: " << def.Name
+                          << " | Skeleton=" << def.SkeletonRef
+                          << " | Schema=" << def.SchemaRef
+                          << " | DBs=" << def.DatabaseRefs.size() << "\n";
             }
             return 0;
         }

@@ -16,6 +16,7 @@
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationResources.hpp>
 #include <Kite/Path.hpp>
+#include <Kite/PoseSearchNormalizationSet.hpp>
 
 namespace Kite {
 
@@ -135,6 +136,19 @@ namespace Kite {
             return false;
         }
 
+        if (!def.NormalizationSetRef.empty()) {
+            auto normSet = LoadPoseSearchNormalizationSetResource(def.NormalizationSetRef, rig, ownerPath, &outError);
+            if (!normSet || !normSet->HasValidStats()) {
+                if (outError.empty()) {
+                    outError = "Failed loading PoseSearchNormalizationSet: " + def.NormalizationSetRef;
+                }
+                return false;
+            }
+            if (!db->ReNormalizeWithSharedStats(normSet->GetStats(), &outError)) {
+                return false;
+            }
+        }
+
         if (!db->SerializeToKTDC(productKey, outKtdcBytes, &outError)) {
             if (outError.empty()) {
                 outError = "Failed serializing PoseSearchDatabase KTDC POSE binary";
@@ -142,6 +156,55 @@ namespace Kite {
             return false;
         }
         return true;
+    }
+
+    SHA256Digest PoseSearchCooker::ComputeNormalizationSetProductKey(uint64_t canonicalUUID,
+                                                                     std::string_view normalizedPath,
+                                                                     const SHA256Digest& sourceContentHash,
+                                                                     const SHA256Digest& cookProfileHash) {
+        SHA256Hasher h;
+        h.UpdateLengthFramed("KitePoseSearchNormSetCookV1");
+        h.UpdateU32(kPoseSearchNormSetBinaryVersion);
+        h.UpdateU64(canonicalUUID);
+        h.UpdateLengthFramed(normalizedPath);
+        h.Update(sourceContentHash.Bytes.data(), sourceContentHash.Bytes.size());
+        h.Update(cookProfileHash.Bytes.data(), cookProfileHash.Bytes.size());
+        return h.Finalize();
+    }
+
+    bool PoseSearchCooker::CookPoseSearchNormalizationSetBinary(const std::filesystem::path& normSetAssetPath,
+                                                                const SHA256Digest& productKey,
+                                                                std::vector<uint8_t>& outKtdcBytes,
+                                                                std::string& outError) {
+        outKtdcBytes.clear();
+        outError.clear();
+
+        const std::string ownerPath = PathToUtf8(normSetAssetPath);
+        PoseSearchNormalizationSetDefinition def;
+        if (!AnimationAssetCodec::LoadPoseSearchNormalizationSet(ownerPath, def, &outError)) {
+            if (outError.empty()) {
+                outError = "Failed loading PoseSearchNormalizationSet asset: " + ownerPath;
+            }
+            return false;
+        }
+
+        auto rig = LoadAnimationSkeleton(def.SkeletonRef, ownerPath, &outError);
+        if (!rig) {
+            if (outError.empty()) {
+                outError = "Failed loading PoseSearchNormalizationSet skeleton: " + def.SkeletonRef;
+            }
+            return false;
+        }
+
+        auto normSet = LoadPoseSearchNormalizationSetResource(ownerPath, rig, ownerPath, &outError);
+        if (!normSet || !normSet->HasValidStats()) {
+            if (outError.empty()) {
+                outError = "Failed computing PoseSearchNormalizationSet shared stats: " + ownerPath;
+            }
+            return false;
+        }
+
+        return normSet->SerializeToKTDC(productKey, outKtdcBytes, &outError);
     }
 
 } // namespace Kite

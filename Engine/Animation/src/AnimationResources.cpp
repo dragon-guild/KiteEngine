@@ -205,6 +205,7 @@ struct AnimationResourceStorage {
     std::unordered_map<ResourceKey3, std::weak_ptr<const CompiledControllerProgram>, ResourceKey3Hash> ProgramsByFile;
     std::unordered_map<ResourceKey3, std::weak_ptr<const CompiledMontage>, ResourceKey3Hash> Montages;
     std::unordered_map<ResourceKey3, std::weak_ptr<const PoseSearchDatabase>, ResourceKey3Hash> PoseDatabases;
+    std::unordered_map<ResourceKey3, std::weak_ptr<const PoseSearchNormalizationSet>, ResourceKey3Hash> PoseNormSets;
     std::unordered_map<ResourceKey2, std::weak_ptr<const ChooserTable>, ResourceKey2Hash> ChooserTables;
 };
 
@@ -941,11 +942,12 @@ std::shared_ptr<const CompiledMontage> LoadAnimationMontageResource(
     return immutable;
 }
 
-std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
+static std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResourceImpl(
     const std::string& reference,
     const std::shared_ptr<const Skeleton>& rig,
     const std::string& owner,
-    std::string* diagnostic) {
+    std::string* diagnostic,
+    bool applyNormalizationSet) {
     if (diagnostic) diagnostic->clear();
     if (!rig || !rig->IsValid()) {
         if (diagnostic) *diagnostic = "PoseSearchDatabase load requires a validated target skeleton";
@@ -963,8 +965,10 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
 
     const std::string signature = SkeletonDefinition::ComputeSignature(rig->GetBones());
     const uint64_t revision = ComputeFileRevisionTag(resolved);
-    if (auto cached = AnimationResourceCache::Get().FindPoseDatabase(resolved, revision, signature)) {
-        return cached;
+    if (applyNormalizationSet) {
+        if (auto cached = AnimationResourceCache::Get().FindPoseDatabase(resolved, revision, signature)) {
+            return cached;
+        }
     }
 
     const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(PathFromUtf8(resolved));
@@ -979,7 +983,9 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
             return nullptr;
         }
         std::shared_ptr<const PoseSearchDatabase> immutableDb = db;
-        AnimationResourceCache::Get().StorePoseDatabase(resolved, revision, signature, immutableDb);
+        if (applyNormalizationSet) {
+            AnimationResourceCache::Get().StorePoseDatabase(resolved, revision, signature, immutableDb);
+        }
         return immutableDb;
     }
 
@@ -1068,9 +1074,102 @@ std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
     if (mirrorTable) {
         builtDb->SetRuntimeMirrorTable(mirrorTable);
     }
+    if (applyNormalizationSet && !def.NormalizationSetRef.empty()) {
+        std::string normDiag;
+        auto normSet = LoadPoseSearchNormalizationSetResource(def.NormalizationSetRef, rig, resolved, &normDiag);
+        if (normSet && normSet->HasValidStats()) {
+            builtDb->ReNormalizeWithSharedStats(normSet->GetStats(), &normDiag);
+        } else if (diagnostic && !normDiag.empty()) {
+            *diagnostic = normDiag;
+        }
+    }
     std::shared_ptr<const PoseSearchDatabase> immutableDb = builtDb;
-    AnimationResourceCache::Get().StorePoseDatabase(resolved, revision, signature, immutableDb);
+    if (applyNormalizationSet) {
+        AnimationResourceCache::Get().StorePoseDatabase(resolved, revision, signature, immutableDb);
+    }
     return immutableDb;
+}
+
+std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
+    const std::string& reference,
+    const std::shared_ptr<const Skeleton>& rig,
+    const std::string& owner,
+    std::string* diagnostic) {
+    return LoadPoseSearchDatabaseResourceImpl(reference, rig, owner, diagnostic, true);
+}
+
+std::shared_ptr<const PoseSearchNormalizationSet> LoadPoseSearchNormalizationSetResource(
+    const std::string& reference,
+    const std::shared_ptr<const Skeleton>& rig,
+    const std::string& owner,
+    std::string* diagnostic) {
+    if (diagnostic) diagnostic->clear();
+    if (!rig || !rig->IsValid()) {
+        if (diagnostic) *diagnostic = "PoseSearchNormalizationSet load requires a validated skeleton";
+        return nullptr;
+    }
+    const std::string resolved = ResolveAnimationReference(reference, owner);
+    if (resolved.empty() || !FileSystem::Exists(PathFromUtf8(resolved))) {
+        if (diagnostic) *diagnostic = "Missing PoseSearchNormalizationSet resource: " + reference;
+        return nullptr;
+    }
+    const std::string signature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+    const uint64_t revision = ComputeFileRevisionTag(resolved);
+    const std::string normKey = NormalizePathKey(resolved);
+    {
+        auto& storage = GetResourceStorage();
+        std::lock_guard<std::mutex> lock(storage.Mutex);
+        const ResourceKey3 key{ normKey, revision, signature };
+        if (auto it = storage.PoseNormSets.find(key); it != storage.PoseNormSets.end()) {
+            if (auto locked = it->second.lock()) return locked;
+        }
+    }
+
+    const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(PathFromUtf8(resolved));
+    if (rawBytes.size() >= 4u && std::memcmp(rawBytes.data(), "KTDC", 4) == 0) {
+        std::shared_ptr<PoseSearchNormalizationSet> normSet;
+        if (!PoseSearchNormalizationSet::DeserializeFromKTDC(rawBytes, normSet, diagnostic) || !normSet) {
+            return nullptr;
+        }
+        std::shared_ptr<const PoseSearchNormalizationSet> immutable = normSet;
+        auto& storage = GetResourceStorage();
+        std::lock_guard<std::mutex> lock(storage.Mutex);
+        storage.PoseNormSets[{ normKey, revision, signature }] = immutable;
+        return immutable;
+    }
+
+    PoseSearchNormalizationSetDefinition def;
+    if (!AnimationAssetCodec::LoadPoseSearchNormalizationSet(resolved, def, diagnostic)) {
+        return nullptr;
+    }
+    if (!def.CompatibilitySignature.empty() && def.CompatibilitySignature != signature) {
+        if (diagnostic) *diagnostic = "PoseSearchNormalizationSet/rig compatibility mismatch: " + reference;
+        return nullptr;
+    }
+
+    std::vector<std::shared_ptr<const PoseSearchDatabase>> memberDbs;
+    memberDbs.reserve(def.DatabaseRefs.size());
+    for (const auto& dbRef : def.DatabaseRefs) {
+        std::string dbDiag;
+        auto db = LoadPoseSearchDatabaseResourceImpl(dbRef, rig, resolved, &dbDiag, false);
+        if (!db) {
+            db = LoadPoseSearchDatabaseResourceImpl(dbRef, rig, owner, &dbDiag, false);
+        }
+        if (db && !db->IsEmpty()) {
+            memberDbs.push_back(std::move(db));
+        }
+    }
+    PoseSearchNormalizationStats stats{};
+    if (!PoseSearchNormalizationSet::ComputeSharedStats(memberDbs, stats, diagnostic)) {
+        return nullptr;
+    }
+    std::shared_ptr<const PoseSearchNormalizationSet> immutable = PoseSearchNormalizationSet::Create(def, stats);
+    {
+        auto& storage = GetResourceStorage();
+        std::lock_guard<std::mutex> lock(storage.Mutex);
+        storage.PoseNormSets[{ normKey, revision, signature }] = immutable;
+    }
+    return immutable;
 }
 
 std::shared_ptr<const ChooserTable> LoadChooserTableResource(

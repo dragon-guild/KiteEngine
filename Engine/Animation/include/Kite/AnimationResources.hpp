@@ -27,6 +27,7 @@ namespace Kite {
     class CompiledControllerProgram;
     class CompiledMontage;
     class PoseSearchDatabase;
+    class PoseSearchNormalizationSet;
     class ChooserTable;
 
     enum class AnimationDependencyKind : uint32_t {
@@ -44,7 +45,8 @@ namespace Kite {
         AnimationRigGraph = 11,
         PoseSearchSchema = 12,
         MirrorDataTable = 13,
-        ChooserTable = 14
+        ChooserTable = 14,
+        PoseSearchNormalizationSet = 15
     };
 
     struct AnimationDependencyEdge {
@@ -152,6 +154,11 @@ namespace Kite {
         const std::string& ownerPath = "",
         std::string* diagnostic = nullptr);
     KITE_API std::shared_ptr<const PoseSearchDatabase> LoadPoseSearchDatabaseResource(
+        const std::string& reference,
+        const std::shared_ptr<const Skeleton>& rig,
+        const std::string& ownerPath = "",
+        std::string* diagnostic = nullptr);
+    KITE_API std::shared_ptr<const PoseSearchNormalizationSet> LoadPoseSearchNormalizationSetResource(
         const std::string& reference,
         const std::shared_ptr<const Skeleton>& rig,
         const std::string& ownerPath = "",

@@ -264,6 +264,7 @@ namespace Kite {
                         case AssetKind::AnimationRetargetProfile: return CookTargetKind::AnimationRetargetProfile;
                         case AssetKind::PoseSearchDatabase: return CookTargetKind::PoseSearchDatabase;
                         case AssetKind::PoseSearchSchema: return CookTargetKind::PoseSearchSchema;
+                        case AssetKind::PoseSearchNormalizationSet: return CookTargetKind::PoseSearchNormalizationSet;
                         case AssetKind::MirrorDataTable: return CookTargetKind::MirrorDataTable;
                         case AssetKind::ChooserTable: return CookTargetKind::ChooserTable;
                         case AssetKind::AnimationMontage: return CookTargetKind::AnimationMontage;
@@ -2656,6 +2657,7 @@ namespace Kite {
                         case AnimationDependencyKind::RetargetProfile: k = CookTargetKind::AnimationRetargetProfile; break;
                         case AnimationDependencyKind::PoseSearchDatabase: k = CookTargetKind::PoseSearchDatabase; break;
                         case AnimationDependencyKind::PoseSearchSchema: k = CookTargetKind::PoseSearchSchema; break;
+                        case AnimationDependencyKind::PoseSearchNormalizationSet: k = CookTargetKind::PoseSearchNormalizationSet; break;
                         case AnimationDependencyKind::MirrorDataTable: k = CookTargetKind::MirrorDataTable; break;
                         case AnimationDependencyKind::ChooserTable: k = CookTargetKind::ChooserTable; break;
                         case AnimationDependencyKind::AnimationMontage: k = CookTargetKind::AnimationMontage; break;
@@ -2865,6 +2867,7 @@ namespace Kite {
                     case AssetKind::AnimationClip:
                     case AssetKind::PoseSearchDatabase:
                     case AssetKind::PoseSearchSchema:
+                    case AssetKind::PoseSearchNormalizationSet:
                     case AssetKind::MirrorDataTable:
                     case AssetKind::ChooserTable:
                     case AssetKind::AnimationMontage:

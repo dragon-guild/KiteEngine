@@ -342,6 +342,7 @@ namespace {
     PoseSearchDatabase::PoseSearchDatabase(const PoseSearchDatabase& other)
         : m_Name(other.m_Name),
           m_CompatibilitySignature(other.m_CompatibilitySignature),
+          m_NormalizationSetRef(other.m_NormalizationSetRef),
           m_MirrorDataTableRef(other.m_MirrorDataTableRef),
           m_ClipRefs(other.m_ClipRefs),
           m_Schema(other.m_Schema),
@@ -373,6 +374,7 @@ namespace {
         ReleaseTelemetryAccounting();
         m_Name = other.m_Name;
         m_CompatibilitySignature = other.m_CompatibilitySignature;
+        m_NormalizationSetRef = other.m_NormalizationSetRef;
         m_MirrorDataTableRef = other.m_MirrorDataTableRef;
         m_ClipRefs = other.m_ClipRefs;
         m_Schema = other.m_Schema;
@@ -402,6 +404,7 @@ namespace {
     PoseSearchDatabase::PoseSearchDatabase(PoseSearchDatabase&& other) noexcept
         : m_Name(std::move(other.m_Name)),
           m_CompatibilitySignature(std::move(other.m_CompatibilitySignature)),
+          m_NormalizationSetRef(std::move(other.m_NormalizationSetRef)),
           m_MirrorDataTableRef(std::move(other.m_MirrorDataTableRef)),
           m_ClipRefs(std::move(other.m_ClipRefs)),
           m_Schema(std::move(other.m_Schema)),
@@ -433,6 +436,7 @@ namespace {
         ReleaseTelemetryAccounting();
         m_Name = std::move(other.m_Name);
         m_CompatibilitySignature = std::move(other.m_CompatibilitySignature);
+        m_NormalizationSetRef = std::move(other.m_NormalizationSetRef);
         m_MirrorDataTableRef = std::move(other.m_MirrorDataTableRef);
         m_ClipRefs = std::move(other.m_ClipRefs);
         m_Schema = std::move(other.m_Schema);
@@ -578,6 +582,7 @@ namespace {
         auto db = std::make_shared<PoseSearchDatabase>();
         db->m_Name = def.Name;
         db->m_CompatibilitySignature = rigSig;
+        db->m_NormalizationSetRef = def.NormalizationSetRef;
         db->m_MirrorDataTableRef = def.MirrorDataTableRef;
         db->m_ClipRefs = def.ClipRefs;
         db->m_Schema = schema;
@@ -1353,6 +1358,88 @@ namespace {
         return best;
     }
 
+    bool PoseSearchDatabase::ExtractRawMeanAndVariance(
+        std::array<double, kMaxPoseSearchFeatureDim>& outMean,
+        std::array<double, kMaxPoseSearchFeatureDim>& outVariance,
+        uint64_t& outSampleCount) const noexcept {
+        outMean.fill(0.0);
+        outVariance.fill(0.0);
+        outSampleCount = 0u;
+        const size_t n = m_Entries.size();
+        const uint32_t dim = m_FeatureDim;
+        if (n == 0u || dim == 0u || dim > kMaxPoseSearchFeatureDim ||
+            m_NormalizedFeatures.size() != n * dim) {
+            return false;
+        }
+        outSampleCount = static_cast<uint64_t>(n);
+        for (uint32_t d = 0u; d < dim; ++d) {
+            const double oldMean = static_cast<double>(m_FeatureMeans[d]);
+            const double oldInv = static_cast<double>(m_FeatureInvStdWeight[d]);
+            if (std::abs(oldInv) <= 1e-8) {
+                outMean[d] = oldMean;
+                outVariance[d] = 0.0;
+                continue;
+            }
+            const double invOldInv = 1.0 / oldInv;
+            double sum = 0.0;
+            for (size_t i = 0u; i < n; ++i) {
+                const double raw = oldMean + static_cast<double>(m_NormalizedFeatures[i * dim + d]) * invOldInv;
+                sum += raw;
+            }
+            const double mean = sum / static_cast<double>(n);
+            double m2 = 0.0;
+            for (size_t i = 0u; i < n; ++i) {
+                const double raw = oldMean + static_cast<double>(m_NormalizedFeatures[i * dim + d]) * invOldInv;
+                const double diff = raw - mean;
+                m2 += diff * diff;
+            }
+            outMean[d] = mean;
+            outVariance[d] = m2 / static_cast<double>(n);
+        }
+        return true;
+    }
+
+    bool PoseSearchDatabase::ReNormalizeWithSharedStats(
+        const PoseSearchNormalizationStats& stats,
+        std::string* outError) {
+        if (outError) outError->clear();
+        if (!stats.Valid || stats.FeatureDim != m_FeatureDim || m_Entries.empty() ||
+            m_NormalizedFeatures.size() != m_Entries.size() * m_FeatureDim) {
+            if (outError) *outError = "PoseSearchDatabase::ReNormalizeWithSharedStats dimension or state mismatch";
+            return false;
+        }
+        const size_t n = m_Entries.size();
+        const uint32_t dim = m_FeatureDim;
+        for (uint32_t d = 0u; d < dim; ++d) {
+            const double oldMean = static_cast<double>(m_FeatureMeans[d]);
+            const double oldInv = static_cast<double>(m_FeatureInvStdWeight[d]);
+            const double newMean = static_cast<double>(stats.FeatureMeans[d]);
+            const double newInv = static_cast<double>(stats.FeatureInvStdWeight[d]);
+            const bool canInvert = (std::abs(oldInv) > 1e-8);
+            const double invOldInv = canInvert ? (1.0 / oldInv) : 0.0;
+            for (size_t i = 0u; i < n; ++i) {
+                const double raw = canInvert
+                    ? (oldMean + static_cast<double>(m_NormalizedFeatures[i * dim + d]) * invOldInv)
+                    : oldMean;
+                m_NormalizedFeatures[i * dim + d] = static_cast<float>((raw - newMean) * newInv);
+            }
+            m_FeatureMeans[d] = stats.FeatureMeans[d];
+            m_FeatureInvStdWeight[d] = stats.FeatureInvStdWeight[d];
+        }
+
+        m_KDNodes.clear();
+        m_KDNodes.reserve(std::max<size_t>(1u, (n * 2u) / kKDLeafSize + 4u));
+        m_KDNodes.emplace_back();
+        BuildKDTreeRecursive(0, 0u, static_cast<uint32_t>(n));
+        if (m_IndexMode == PoseSearchIndexMode::PCA_PQ) {
+            if (!BuildPCAPQIndex(outError)) {
+                return false;
+            }
+        }
+        UpdateTelemetryAccounting();
+        return true;
+    }
+
     bool PoseSearchDatabase::SerializeToKTDC(const SHA256Digest& productKey,
                                              std::vector<uint8_t>& outBytes,
                                              std::string* outError) const {
@@ -1450,6 +1537,17 @@ namespace {
             sections.back().SchemaVersion = 1u;
             sections.back().Flags = 0u;
             sections.back().Data = std::move(pqBytes);
+        }
+
+        // Optional NREF section storing NormalizationSetRef (M64B-A1.1).
+        if (!m_NormalizationSetRef.empty()) {
+            BinaryWriteHelper nw;
+            nw.Str(m_NormalizationSetRef);
+            sections.emplace_back();
+            std::memcpy(sections.back().FourCC, kPoseSearchNormRefSectionFourCC, 4u);
+            sections.back().SchemaVersion = 1u;
+            sections.back().Flags = 0u;
+            sections.back().Data = std::move(nw.Bytes);
         }
 
         return SectionedBinaryWriter::Serialize(kPoseSearchKTDCDomain, productKey, sections, outBytes, 0u, outError);
@@ -1596,6 +1694,16 @@ namespace {
             if (PoseSearchPCAPQIndex::Deserialize(pqpqPayload, pqIdx, nullptr) && pqIdx) {
                 db->m_PCAPQIndex = std::move(pqIdx);
                 db->m_IndexMode = PoseSearchIndexMode::PCA_PQ;
+            }
+        }
+
+        std::span<const uint8_t> nrefPayload;
+        if (reader.ReadSection(kPoseSearchNormRefSectionFourCC, 1u, nrefPayload, nullptr) ==
+                SectionedBinaryReader::SectionReadStatus::Ok && !nrefPayload.empty()) {
+            BinaryReadHelper nr{ nrefPayload };
+            const std::string ref = nr.Str();
+            if (nr.Good) {
+                db->m_NormalizationSetRef = ref;
             }
         }
 

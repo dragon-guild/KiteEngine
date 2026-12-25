@@ -54,6 +54,7 @@ add_library(KiteAnimation OBJECT
     src/AnimationRetargeter.cpp
     src/RuntimeRetargetTable.cpp
     src/PoseSearchSchema.cpp
+    src/PoseSearchNormalizationSet.cpp
     src/PoseHistory.cpp
     src/MirrorDataTable.cpp
     src/ChooserTable.cpp

@@ -30,6 +30,7 @@ namespace Kite {
         root->SetString("name", def.Name);
         if (!def.SkeletonRef.empty()) root->SetString("skeletonRef", def.SkeletonRef);
         if (!def.SchemaRef.empty()) root->SetString("schemaRef", def.SchemaRef);
+        if (!def.NormalizationSetRef.empty()) root->SetString("normalizationSetRef", def.NormalizationSetRef);
         if (!def.MirrorDataTableRef.empty()) root->SetString("mirrorDataTableRef", def.MirrorDataTableRef);
         if (!def.CompatibilitySignature.empty()) root->SetString("compatibilitySignature", def.CompatibilitySignature);
         root->SetFloat("sampleRate", def.SampleRate);
@@ -108,6 +109,7 @@ namespace Kite {
         cand.Name = doc.Root->GetString("name", "PoseSearchDatabase");
         cand.SkeletonRef = doc.Root->GetString("skeletonRef");
         cand.SchemaRef = doc.Root->GetString("schemaRef");
+        cand.NormalizationSetRef = doc.Root->GetString("normalizationSetRef");
         cand.MirrorDataTableRef = doc.Root->GetString("mirrorDataTableRef");
         cand.CompatibilitySignature = doc.Root->GetString("compatibilitySignature");
         cand.SampleRate = doc.Root->GetFloat("sampleRate", 30.0f);
@@ -221,6 +223,9 @@ namespace Kite {
         }
         if (isExt(def.SchemaRef)) {
             edges.push_back({ "schemaRef", def.SchemaRef, AnimationDependencyKind::PoseSearchSchema, true });
+        }
+        if (isExt(def.NormalizationSetRef)) {
+            edges.push_back({ "normalizationSetRef", def.NormalizationSetRef, AnimationDependencyKind::PoseSearchNormalizationSet, true });
         }
         if (isExt(def.MirrorDataTableRef)) {
             edges.push_back({ "mirrorDataTableRef", def.MirrorDataTableRef, AnimationDependencyKind::MirrorDataTable, true });
@@ -435,6 +440,102 @@ namespace Kite {
         std::vector<AnimationDependencyEdge> edges;
         if (!def.SkeletonRef.empty() && !def.SkeletonRef.starts_with("inline:") && !def.SkeletonRef.starts_with("procedural://")) {
             edges.push_back({ "skeletonRef", def.SkeletonRef, AnimationDependencyKind::Skeleton, true });
+        }
+        return edges;
+    }
+
+    bool AnimationAssetCodec::EncodePoseSearchNormalizationSet(const PoseSearchNormalizationSetDefinition& def, AssetDocument& outDoc) {
+        if (!def.Validate()) return false;
+        outDoc.Kind = AssetKind::PoseSearchNormalizationSet;
+        auto root = std::make_shared<AssetBlock>();
+        root->Type = "PoseSearchNormalizationSet";
+        root->SetUInt("version", def.SchemaVersion);
+        root->SetString("id", def.Id);
+        root->SetString("name", def.Name);
+        if (!def.SkeletonRef.empty()) root->SetString("skeletonRef", def.SkeletonRef);
+        if (!def.SchemaRef.empty()) root->SetString("schemaRef", def.SchemaRef);
+        if (!def.CompatibilitySignature.empty()) root->SetString("compatibilitySignature", def.CompatibilitySignature);
+        for (const auto& dbRef : def.DatabaseRefs) {
+            auto blk = std::make_shared<AssetBlock>();
+            blk->Type = "Database";
+            blk->SetString("ref", dbRef);
+            root->Children.push_back(std::move(blk));
+        }
+        outDoc.Root = root;
+        return true;
+    }
+
+    bool AnimationAssetCodec::DecodePoseSearchNormalizationSet(const AssetDocument& doc,
+                                                               PoseSearchNormalizationSetDefinition& outDef,
+                                                               std::string* outError) {
+        if (!doc.Root || doc.Root->Type != "PoseSearchNormalizationSet") {
+            if (outError) *outError = "Document root is not of type PoseSearchNormalizationSet";
+            return false;
+        }
+        PoseSearchNormalizationSetDefinition cand;
+        cand.SchemaVersion = doc.Root->GetUInt("version", 1u);
+        cand.Id = doc.Root->GetString("id");
+        cand.Name = doc.Root->GetString("name", "PoseSearchNormalizationSet");
+        cand.SkeletonRef = doc.Root->GetString("skeletonRef");
+        cand.SchemaRef = doc.Root->GetString("schemaRef");
+        cand.CompatibilitySignature = doc.Root->GetString("compatibilitySignature");
+        for (const auto& child : doc.Root->Children) {
+            if (child->Type == "Database") {
+                cand.DatabaseRefs.push_back(child->GetString("ref"));
+            }
+        }
+        std::vector<std::string> errs;
+        if (!cand.Validate(&errs)) {
+            if (outError) *outError = errs.empty() ? "Invalid PoseSearchNormalizationSet asset" : errs.front();
+            return false;
+        }
+        outDef = std::move(cand);
+        return true;
+    }
+
+    bool AnimationAssetCodec::SavePoseSearchNormalizationSet(const std::string& filepath,
+                                                             const PoseSearchNormalizationSetDefinition& def,
+                                                             std::string* outError) {
+        AssetDocument doc;
+        if (!EncodePoseSearchNormalizationSet(def, doc)) {
+            if (outError) *outError = "Failed to encode PoseSearchNormalizationSet";
+            return false;
+        }
+        return FileSystem::WriteIdentifiedTextFile(PathFromUtf8(filepath), AssetDSL::SerializeDocument(doc), outError);
+    }
+
+    bool AnimationAssetCodec::LoadPoseSearchNormalizationSet(const std::string& filepath,
+                                                             PoseSearchNormalizationSetDefinition& outDef,
+                                                             std::string* outError) {
+        const std::string content = FileSystem::ReadTextFile(PathFromUtf8(filepath));
+        if (content.empty() && !FileSystem::Exists(PathFromUtf8(filepath))) {
+            if (outError) *outError = "PoseSearchNormalizationSet file not found: " + filepath;
+            return false;
+        }
+        AssetDocument doc;
+        if (!AssetDSL::ParseSource(content, doc, outError)) {
+            return false;
+        }
+        return DecodePoseSearchNormalizationSet(doc, outDef, outError);
+    }
+
+    std::vector<AnimationDependencyEdge> AnimationAssetCodec::EnumerateAnimationDependencies(const PoseSearchNormalizationSetDefinition& def) {
+        std::vector<AnimationDependencyEdge> edges;
+        auto isExt = [](const std::string& r) {
+            return !r.empty() && !r.starts_with("inline:") && !r.starts_with("procedural://");
+        };
+        if (isExt(def.SkeletonRef)) {
+            edges.push_back({ "skeletonRef", def.SkeletonRef, AnimationDependencyKind::Skeleton, true });
+        }
+        if (isExt(def.SchemaRef)) {
+            edges.push_back({ "schemaRef", def.SchemaRef, AnimationDependencyKind::PoseSearchSchema, true });
+        }
+        std::unordered_set<std::string> seen;
+        for (size_t i = 0; i < def.DatabaseRefs.size(); ++i) {
+            if (isExt(def.DatabaseRefs[i]) && seen.insert(def.DatabaseRefs[i]).second) {
+                edges.push_back({ "databases[" + std::to_string(i) + "].ref",
+                                  def.DatabaseRefs[i], AnimationDependencyKind::PoseSearchDatabase, true });
+            }
         }
         return edges;
     }

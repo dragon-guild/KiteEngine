@@ -92,6 +92,7 @@ namespace Kite {
         if (str == "MaterialParameterCollection") return AssetKind::MaterialParameterCollection;
         if (str == "PoseSearchDatabase") return AssetKind::PoseSearchDatabase;
         if (str == "PoseSearchSchema") return AssetKind::PoseSearchSchema;
+        if (str == "PoseSearchNormalizationSet") return AssetKind::PoseSearchNormalizationSet;
         if (str == "MirrorDataTable") return AssetKind::MirrorDataTable;
         if (str == "ChooserTable") return AssetKind::ChooserTable;
         if (str == "VectorField") return AssetKind::VectorField;
@@ -129,6 +130,7 @@ namespace Kite {
             case AssetKind::MaterialParameterCollection: return "MaterialParameterCollection";
             case AssetKind::PoseSearchDatabase: return "PoseSearchDatabase";
             case AssetKind::PoseSearchSchema: return "PoseSearchSchema";
+            case AssetKind::PoseSearchNormalizationSet: return "PoseSearchNormalizationSet";
             case AssetKind::MirrorDataTable: return "MirrorDataTable";
             case AssetKind::ChooserTable: return "ChooserTable";
             case AssetKind::VectorField: return "VectorField";

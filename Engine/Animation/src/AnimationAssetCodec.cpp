@@ -2143,6 +2143,12 @@ namespace Kite {
                 outDeps = EnumerateAnimationDependencies(def);
                 return true;
             }
+            case AssetKind::PoseSearchNormalizationSet: {
+                PoseSearchNormalizationSetDefinition def;
+                if (!LoadPoseSearchNormalizationSet(pathStr, def, outError)) return false;
+                outDeps = EnumerateAnimationDependencies(def);
+                return true;
+            }
             case AssetKind::MirrorDataTable: {
                 MirrorDataTableDefinition def;
                 if (!LoadMirrorDataTable(pathStr, def, outError)) return false;

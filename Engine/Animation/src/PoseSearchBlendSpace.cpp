@@ -231,6 +231,7 @@ namespace {
             db = std::make_shared<PoseSearchDatabase>();
             db->m_Name = def.Name;
             db->m_CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig.GetBones());
+            db->m_NormalizationSetRef = def.NormalizationSetRef;
             db->m_MirrorDataTableRef = def.MirrorDataTableRef;
             db->m_Schema = schema;
             db->m_FeatureDim = schema.ComputeTotalFeatureDim();
