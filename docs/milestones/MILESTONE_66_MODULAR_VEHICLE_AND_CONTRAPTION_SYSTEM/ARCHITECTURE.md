@@ -131,6 +131,7 @@ $$\omega_L = \omega_{\text{drive}} + \omega_{\text{steer}}, \qquad \omega_R = \o
 - **Pinned-to-Ground 3D Track Shoes (`SDK::ProceduralGeometryService`):**
   - Advances arc-length phase $s(t) = \left(\int v_{\text{track}}\,dt\right) \bmod L_{\text{total}}$ and places `32`–`128` 3D track-shoe instances spaced by shoe pitch $p = L_{\text{total}} / N_{\text{shoes}}$, oriented chord-to-chord from pin $s_k$ to $s_{k+1}$.
   - Submits compact 64-byte transforms via `ProceduralGeometryService::UpsertInstancedBatch`, keeping bottom grounded shoes visually stationary on terrain while road wheels roll over them.
+- **Toggleable Fidelity & M22 `SDK::SimulationTier` Auto-LOD:** Assemblies automatically scale `PowertrainSolver` sub-steps (`4–8` at `SimulationTier::Full` -> `2` at `Near` -> sleeping/kinematic at `Far`/`Dormant`) and downgrade `TrackBeltModule` mid-span sweeps plus 3D track-shoe instancing at distance or under `PhysicsSimulationProfile::ArcadeFast`, keeping background traffic and arcade games free of simulation bottlenecks.
 
 ---
 

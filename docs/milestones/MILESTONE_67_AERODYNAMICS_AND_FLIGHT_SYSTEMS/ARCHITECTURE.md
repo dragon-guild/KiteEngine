@@ -79,6 +79,7 @@ $$\theta(\psi_m, r_j) = \theta_{\text{coll}} + \theta_{\text{twist}}(r_j) + \the
 - **`kite.vehicle/AeroPropellerModule`:** Shaft-driven fixed-pitch and constant-speed governor variable-pitch propellers (with feathering and reverse beta pitch) connected directly to M66 `PowertrainSolver`.
 - **`kite.vehicle/JetTurbineModule`:** Spool-lag turbojet, turbofan, and afterburner propulsion with ISA altitude/Mach thrust lapse, `ResourceTank` fuel burn, and optional thrust-vectoring gimbal control.
 - **`kite.vehicle/FlightControlComputer`:** Optional modular Fly-By-Wire / PID Stability Augmentation System supporting `RawMechanical`, `RateDampingSAS`, `AttitudeAndHoverHold`, and an automatic CoM-aware **$N$-Rotor Multirotor / Quadcopter / VTOL Mixer** that balances arbitrary DIY rotor layouts.
+- **Toggleable Aero Fidelity & M22 `SDK::SimulationTier` Auto-LOD:** Aircraft scale from full multi-strip wings and `8–12`-azimuth BEMT (`SimulationTier::Full`) down to lumped single-chord / `4`-sector rotor disk approximations (`Near`) or simplified force/sleep (`Far`/`Dormant` or `PhysicsSimulationProfile::ArcadeFast`), preventing background CPU bottlenecks.
 
 ---
 
