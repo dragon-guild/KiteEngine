@@ -15,7 +15,7 @@ PoseSearchDatabase {
     trajectoryWeight: 2.0
     poseWeight: 1.0
     velocityWeight: 0.8
-    continuingPoseBias: -6.0
+    continuingPoseBias: -15.0
     inertializeDuration: 0.22
 
     Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Turn_L_180_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: -0.5 }

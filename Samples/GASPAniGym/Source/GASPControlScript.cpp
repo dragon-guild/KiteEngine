@@ -990,10 +990,10 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             ? ((faceWishCrossY > 0.0f) ? 1.0f : -1.0f)
             : ((camBiasCrossY >= 0.0f) ? 1.0f : -1.0f);
         m_IsPivoting = true;
-        m_PivotHoldTimer = 0.42f;
+        m_PivotHoldTimer = 1.15f;
     } else if (m_IsPivoting) {
-        const bool turnFinished = (velWishDot > 0.25f && faceWishDot > 0.35f);
-        const bool reAlignedLowSpeed = (faceWishDot > 0.45f && horizSpeed < 1.3f);
+        const bool turnFinished = (faceWishDot > 0.65f && velWishDot > 0.45f);
+        const bool reAlignedLowSpeed = (faceWishDot > 0.70f && horizSpeed < 1.2f);
         if (StrafeMode || m_IsCrouching || wishLen <= 0.05f || turnFinished || reAlignedLowSpeed || m_PivotHoldTimer <= 0.0f) {
             m_IsPivoting = false;
             m_PivotHoldTimer = 0.0f;
@@ -1026,7 +1026,16 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         animRM.ApplyRootMotion = EnableRootMotionSteering;
         animRM.PlaybackSpeed = 1.0f;
         if (animRM.AnimatorInstance && animRM.AnimatorInstance->GetStateMachine()) {
-            animRM.AnimatorInstance->GetStateMachine()->GetMutableInstanceState().SetMotionMatchGroundSpeed(horizSpeed);
+            auto& inst = animRM.AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
+            inst.SetMotionMatchGroundSpeed(horizSpeed);
+            if (m_IsPivoting) {
+                // Lock onto the initial pivot clip chosen on DB entry (dbChangedNow bypasses threshold)
+                // so mid-turn capsule yaw steering never swaps Turn_180 -> Turn_135 and repeats the brake crouch.
+                inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::InterruptOnCostThreshold);
+                inst.SetMotionMatchInterruptCostThreshold(1e-4f);
+            } else {
+                inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
+            }
         }
     }
     if (EnableRootMotionSteering) {
@@ -1034,9 +1043,9 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             ccc.RootMotionMaxSteerDegPerSec = 0.0f;
             ccc.RootMotionSteerWeight = 0.50f;
         } else if (m_IsPivoting) {
-            const bool brakingEntry = (faceWishDot < -0.25f && horizSpeed > 2.2f);
-            ccc.RootMotionMaxSteerDegPerSec = brakingEntry ? 60.0f : 220.0f;
-            ccc.RootMotionSteerWeight = brakingEntry ? 0.18f : 0.55f;
+            const bool brakingEntry = (velWishDot < -0.20f && horizSpeed > 1.8f);
+            ccc.RootMotionMaxSteerDegPerSec = brakingEntry ? 45.0f : 220.0f;
+            ccc.RootMotionSteerWeight = brakingEntry ? 0.15f : 0.65f;
         } else if (m_IsStarting) {
             ccc.RootMotionMaxSteerDegPerSec = (faceWishDot < 0.50f) ? 45.0f : RootMotionMaxSteerDegPerSec;
             ccc.RootMotionSteerWeight = (faceWishDot < 0.50f) ? 0.15f : RootMotionSteerWeight;

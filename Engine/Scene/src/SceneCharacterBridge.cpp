@@ -183,8 +183,10 @@ namespace {
                                     ? glm::dot(rmHoriz / rmSpeed, wishDirXZ)
                                     : 1.0f;
                                 // Attenuate extra steering while root motion is braking opposite to wishDir
-                                // so steering does not fight a 180-degree pivot clip's own brake/yaw curve.
-                                const float brakeAtten = std::clamp((alignRmWish + 0.25f) / 0.55f, 0.0f, 1.0f);
+                                // so steering does not fight a 180-degree pivot clip's own brake/yaw curve,
+                                // while keeping a non-zero floor so actors never deadlock facing away from input.
+                                const float yawBrakeAtten = std::clamp((alignRmWish + 0.25f) / 0.55f, 0.35f, 1.0f);
+                                const float velBrakeAtten = std::clamp((alignRmWish + 0.25f) / 0.55f, 0.15f, 1.0f);
                                 const glm::vec3 curFwd3 = tc.Rotation * glm::vec3(0.0f, 0.0f, 1.0f);
                                 const glm::vec2 curFwdXZ(curFwd3.x, curFwd3.z);
                                 const float curFwdLen = glm::length(curFwdXZ);
@@ -202,11 +204,11 @@ namespace {
                                                 : std::min(0.0f, yawErr - predYaw);
                                         }
                                     }
-                                    const float maxSteerRad = glm::radians(std::max(0.0f, ccc.RootMotionMaxSteerDegPerSec)) * dt * brakeAtten;
+                                    const float maxSteerRad = glm::radians(std::max(0.0f, ccc.RootMotionMaxSteerDegPerSec)) * dt * yawBrakeAtten;
                                     rootMotionYawDelta += std::clamp(effectiveYawErr, -maxSteerRad, maxSteerRad);
                                 }
                                 const float steerW = std::clamp(ccc.RootMotionSteerWeight, 0.0f, 1.0f);
-                                const float effectiveSteerW = steerW * brakeAtten;
+                                const float effectiveSteerW = steerW * velBrakeAtten;
                                 if (rmSpeed >= ccc.RootMotionMinSpeedForSteer) {
                                     const glm::vec3 rmDir = rmHoriz / rmSpeed;
                                     const glm::vec3 blendedDir = glm::mix(rmDir, wishDirXZ, effectiveSteerW);
