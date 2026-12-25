@@ -302,8 +302,8 @@ WingPanelEvalResult EvaluateWingStrips(const AeroWingModuleComponent& wing,
 
     float panelRot[4]{ 1.0f, 0.0f, 0.0f, 0.0f };
     MulQuat(bodyWorldRotWxyz, wing.LocalRotation, panelRot);
-    // Apply incidence around local X and dihedral around local Z.
-    const float incHalf = 0.5f * wing.IncidenceDeg * kDegToRad;
+    // Apply nose-up incidence around +X (-angle rotates +Z fwd toward +Y up in right-handed basis).
+    const float incHalf = -0.5f * wing.IncidenceDeg * kDegToRad;
     const float incQ[4] = { std::cos(incHalf), std::sin(incHalf), 0.0f, 0.0f };
     float stripRot[4]{ 1.0f, 0.0f, 0.0f, 0.0f };
     MulQuat(panelRot, incQ, stripRot);

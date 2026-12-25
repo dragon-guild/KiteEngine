@@ -6813,3 +6813,43 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM66EcosystemAndNetTests PROPERTIES LABELS "m66;plugins;vehicle;cpu" TIMEOUT 120)
+
+add_executable(KiteM67FixedWingAerodynamicsTests
+    src/Test_M67FixedWingAerodynamics.cpp
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleAeroWing.cpp"
+)
+add_dependencies(KiteM67FixedWingAerodynamicsTests KiteRuntimeHost)
+target_include_directories(KiteM67FixedWingAerodynamicsTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/include"
+)
+target_link_libraries(KiteM67FixedWingAerodynamicsTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM67FixedWingAerodynamicsTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM67FixedWingAerodynamicsTests)
+endif()
+add_custom_command(TARGET KiteM67FixedWingAerodynamicsTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM67FixedWingAerodynamicsTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM67FixedWingAerodynamicsTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM67FixedWingAerodynamicsTests
+    COMMAND KiteM67FixedWingAerodynamicsTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM67FixedWingAerodynamicsTests PROPERTIES LABELS "m67;plugins;vehicle;aero;cpu" TIMEOUT 120)
