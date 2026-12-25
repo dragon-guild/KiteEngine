@@ -434,6 +434,7 @@ namespace Kite {
         std::string Name;
         std::shared_ptr<const ChooserTable> Table;
         std::vector<std::shared_ptr<const PoseSearchDatabase>> BoundDatabases;
+        std::vector<std::vector<int32_t>> BoundDatabaseClipMaps;
         std::vector<int32_t> BoundClipIndices;
         uint8_t MaxLOD = 255;
     };
@@ -645,6 +646,9 @@ namespace Kite {
         const std::shared_ptr<const PoseSearchDatabase>& GetActivePoseSearchDatabase() const noexcept {
             return m_ActivePoseDatabaseOverride;
         }
+        uint32_t GetActiveCandidateDatabaseCount() const noexcept { return m_ActiveCandidateDbCount; }
+        void SetActivePoseSearchDatabaseWithPrebuiltMap(std::shared_ptr<const PoseSearchDatabase> db,
+                                                        const std::vector<int32_t>* prebuiltMap) noexcept;
         const PoseSearchCostBreakdown& GetLastMotionMatchCostBreakdown() const noexcept {
             return m_LastMotionMatchCostBreakdown;
         }
@@ -978,6 +982,11 @@ namespace Kite {
         PoseSearchCostBreakdown m_LastMotionMatchCostBreakdown{};
         std::shared_ptr<const PoseSearchDatabase> m_ActivePoseDatabaseOverride;
         std::vector<int32_t> m_ActivePoseDbOverrideClipMap;
+        const std::vector<int32_t>* m_ActivePoseDbPrebuiltMapPtr = nullptr;
+        std::array<std::shared_ptr<const PoseSearchDatabase>, kMaxChooserMultiResults> m_ActiveCandidateDatabases{};
+        std::array<const std::vector<int32_t>*, kMaxChooserMultiResults> m_ActiveCandidateDbClipMaps{};
+        std::array<float, kMaxChooserMultiResults> m_ActiveCandidateDbCostBiases{};
+        uint32_t m_ActiveCandidateDbCount = 0u;
         bool m_MotionMatchDatabaseChanged = false;
         bool m_MotionMatchSimulatedProxy = false;
         uint16_t m_LastAppliedMotionMatchSeq = 0u;

@@ -3693,6 +3693,23 @@ add_test(
 )
 set_tests_properties(KiteM64Wave5AdvancedTests PROPERTIES LABELS "m64;animation;motionmatch;wave5;cpu" TIMEOUT 120)
 
+add_executable(KiteM64BNormalizationAndWiringTests
+    src/Test_M64BNormalizationAndWiring.cpp
+)
+target_link_libraries(KiteM64BNormalizationAndWiringTests PRIVATE Kite::Engine Kite::Cooker)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM64BNormalizationAndWiringTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM64BNormalizationAndWiringTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM64BNormalizationAndWiringTests
+    COMMAND KiteM64BNormalizationAndWiringTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM64BNormalizationAndWiringTests PROPERTIES LABELS "m64b;m64;animation;motionmatch;cpu" TIMEOUT 120)
+
 add_executable(KiteM55ComposablePoseVMTests
     src/Test_M55ComposablePoseVM.cpp
 )

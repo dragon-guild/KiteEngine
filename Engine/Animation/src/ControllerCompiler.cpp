@@ -560,15 +560,20 @@ namespace {
             if (cNode.Table) {
                 const auto& refs = cNode.Table->GetAssetTable();
                 cNode.BoundDatabases.resize(refs.size());
+                cNode.BoundDatabaseClipMaps.resize(refs.size());
                 cNode.BoundClipIndices.assign(refs.size(), -1);
                 for (size_t i = 0; i < refs.size(); ++i) {
                     if (extras) {
                         if (auto dbIt = extras->PoseSearchDatabases.find(refs[i]); dbIt != extras->PoseSearchDatabases.end()) {
                             cNode.BoundDatabases[i] = dbIt->second;
                             if (dbIt->second) {
-                                for (const auto& dbClipRef : dbIt->second->GetClipRefs()) {
+                                const auto& dbClipRefs = dbIt->second->GetClipRefs();
+                                auto& clipMap = cNode.BoundDatabaseClipMaps[i];
+                                clipMap.reserve(dbClipRefs.size());
+                                for (const auto& dbClipRef : dbClipRefs) {
                                     int32_t dbClipIdx = -1;
                                     addClipFn(dbClipRef, dbClipIdx, ("Chooser '" + cNode.Name + "' PoseDB clip").c_str());
+                                    clipMap.push_back(dbClipIdx);
                                 }
                             }
                         }

@@ -1,6 +1,6 @@
 # Milestone 64B — Motion Matching 2.5: Production Parity, NormalizationSet, Trajectory Component, SIMD, Rewind Debugger & Interaction Plan
 
-- **Status:** Planned (`0/16` checkpoints — `Phase 93B.0`–`93B.3`, `4` Release Waves / `8` Batches `M64B-A0`..`M64B-D1` / `16` Atomic Checkpoints `M64B-A0.1`..`M64B-D1.2`, covering `16` Canonical Requirements `C64B-01`..`C64B-16`).
+- **Status:** In Progress (`4/16` checkpoints — Wave 1 complete; `Phase 93B.0`–`93B.3`, `4` Release Waves / `8` Batches `M64B-A0`..`M64B-D1` / `16` Atomic Checkpoints `M64B-A0.1`..`M64B-D1.2`, covering `16` Canonical Requirements `C64B-01`..`C64B-16`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
 
@@ -11,7 +11,7 @@
 - [x] **M64B-A0.1 (`C64B-01`)** — Wire `BuildFromClipsAndBlendSpacesWithSchema()` into `LoadPoseSearchDatabaseResource()` (`Engine/Animation/src/AnimationResources.cpp`) and `PoseSearchCooker.cpp`, compute true root-frame `TrajectoryFacing` and `BoneHeading` during BlendSpace grid sampling (`PoseSearchBlendSpace.cpp`), add `AssetLinter` rule `A020` for BlendSpace/`BranchIn`/`EventTag` checks, and add end-to-end BlendSpace load/cook round-trip test.
 - [x] **M64B-A0.2 (`C64B-02`)** — Fix missing `currentMirrored` propagation in `PoseSearchPCAPQIndex::Query()` / `IsContinuingEntry()` with KD-Tree vs. PCA-PQ mirror parity test, and close the M63 replication loop in `SceneReplicationManager.cpp` (automatic server sync `AnimatorComponent -> MotionMatchReplicationComponent`, `DatabaseHash16` proxy DB switch, BlendSpace `ParamX`/`ParamY` replication, and measured half-RTT catch-up).
 - [x] **M64B-A1.1 (`C64B-03`)** — Add `AssetKind::PoseSearchNormalizationSet` (`KTDC PSNS` / section `NSET`), `.kiteasset` text DSL codec, `PoseSearchCooker` shared `FeatureMeans`/`FeatureInvStdWeight` baking across member databases, `CookGraphBuilder` transitive dependency edges, `AssetLinter` rule `A019`, and `KiteCooker mm-inspect` support.
-- [ ] **M64B-A1.2 (`C64B-04`)** — Add zero-allocation `ChooserTable::EvaluateMulti()` (`kMaxChooserMultiResults = 8`) and joint multi-DB search across shared-normalization databases in `PoseVMExecutor_MotionMatchOps.cpp`, add `KiteM64BNormalizationAndWiringTests`, and migrate `Samples/GASPAniGym` to `PSNS_GASP_Locomotion` simplifying hard `IsStarting`/`IsPivoting` flags.
+- [x] **M64B-A1.2 (`C64B-04`)** — Add zero-allocation `ChooserTable::EvaluateMulti()` (`kMaxChooserMultiResults = 8`) and joint multi-DB search across shared-normalization databases in `PoseVMExecutor_MotionMatchOps.cpp`, add `KiteM64BNormalizationAndWiringTests`, and migrate `Samples/GASPAniGym` to `PSNS_GASP_Locomotion` simplifying hard `IsStarting`/`IsPivoting` flags.
 
 ## Wave 2 — `MotionTrajectoryComponent`, Dynamic PlayRate Warping, `BranchIn`/Events & SIMD (`M64B-B0.1`..`M64B-B1.2`, Phase `93B.1`)
 

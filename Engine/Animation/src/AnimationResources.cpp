@@ -205,7 +205,7 @@ struct AnimationResourceStorage {
     std::unordered_map<ResourceKey3, std::weak_ptr<const CompiledControllerProgram>, ResourceKey3Hash> ProgramsByFile;
     std::unordered_map<ResourceKey3, std::weak_ptr<const CompiledMontage>, ResourceKey3Hash> Montages;
     std::unordered_map<ResourceKey3, std::weak_ptr<const PoseSearchDatabase>, ResourceKey3Hash> PoseDatabases;
-    std::unordered_map<ResourceKey3, std::weak_ptr<const PoseSearchNormalizationSet>, ResourceKey3Hash> PoseNormSets;
+    std::unordered_map<ResourceKey3, std::shared_ptr<const PoseSearchNormalizationSet>, ResourceKey3Hash> PoseNormSets;
     std::unordered_map<ResourceKey2, std::weak_ptr<const ChooserTable>, ResourceKey2Hash> ChooserTables;
 };
 
@@ -431,6 +431,7 @@ void AnimationResourceCache::Clear() {
     storage.ProgramsByFile.clear();
     storage.Montages.clear();
     storage.PoseDatabases.clear();
+    storage.PoseNormSets.clear();
     storage.ChooserTables.clear();
 }
 
@@ -1120,8 +1121,8 @@ std::shared_ptr<const PoseSearchNormalizationSet> LoadPoseSearchNormalizationSet
         auto& storage = GetResourceStorage();
         std::lock_guard<std::mutex> lock(storage.Mutex);
         const ResourceKey3 key{ normKey, revision, signature };
-        if (auto it = storage.PoseNormSets.find(key); it != storage.PoseNormSets.end()) {
-            if (auto locked = it->second.lock()) return locked;
+        if (auto it = storage.PoseNormSets.find(key); it != storage.PoseNormSets.end() && it->second) {
+            return it->second;
         }
     }
 

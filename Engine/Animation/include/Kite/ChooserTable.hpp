@@ -29,9 +29,11 @@ namespace Kite {
 
     inline constexpr char kChooserKTDCDomain[4] = { 'C', 'H', 'S', 'R' };
     inline constexpr char kChooserSectionFourCC[4] = { 'C', 'H', 'S', 'R' };
+    inline constexpr char kChooserMultiSectionFourCC[4] = { 'M', 'S', 'E', 'L' };
     inline constexpr uint32_t kChooserSchemaVersion = 1u;
     inline constexpr uint32_t kMaxChooserContextEntries = 32u;
     inline constexpr uint32_t kMaxChooserRecursionDepth = 8u;
+    inline constexpr uint32_t kMaxChooserMultiResults = 8u;
 
     inline constexpr uint64_t ChooserHashString(std::string_view sv) noexcept {
         uint64_t h = 14695981039346656037ull;
@@ -90,6 +92,7 @@ namespace Kite {
         std::string ResultAssetRef;
         std::vector<std::string> ResultTags;
         std::vector<ChooserCellPredicate> Cells;
+        float ResultCostBias = 0.0f;
     };
 
     struct ChooserTableDefinition {
@@ -100,6 +103,7 @@ namespace Kite {
         std::vector<ChooserRowDefinition> Rows;
         ChooserResultKind FallbackResultKind = ChooserResultKind::None;
         std::string FallbackAssetRef;
+        bool MultiSelect = false;
 
         KITE_API bool Validate(std::vector<std::string>* outErrors = nullptr) const;
     };
@@ -225,6 +229,14 @@ namespace Kite {
         std::string_view ResultAssetRef;
     };
 
+    /// Fixed-capacity zero-allocation multi-result buffer for joint Multi-DB Motion Matching queries.
+    struct ChooserMultiEvalResult {
+        uint32_t Count = 0u;
+        bool HitCycleOrDepthLimit = false;
+        std::array<ChooserEvalResult, kMaxChooserMultiResults> Entries{};
+        std::array<float, kMaxChooserMultiResults> CostBiases{};
+    };
+
     /// Compiled multi-column ChooserTable supporting zero-alloc evaluation,
     /// priority ordering, cycle-safe nested tables, and KTDC CHSR serialization.
     class ChooserTable {
@@ -243,6 +255,13 @@ namespace Kite {
                                NestedResolverFn resolver = nullptr,
                                const void* userData = nullptr,
                                uint32_t maxDepth = kMaxChooserRecursionDepth) const noexcept;
+
+        /// Collects all matching rows up to kMaxChooserMultiResults (zero heap allocs) for Multi-DB joint search.
+        KITE_API bool EvaluateMulti(const ChooserEvalContext& ctx,
+                                    ChooserMultiEvalResult& outResults,
+                                    NestedResolverFn resolver = nullptr,
+                                    const void* userData = nullptr,
+                                    uint32_t maxDepth = kMaxChooserRecursionDepth) const noexcept;
 
         KITE_API bool SerializeToKTDC(const SHA256Digest& productKey,
                                       std::vector<uint8_t>& outBytes,
@@ -276,6 +295,7 @@ namespace Kite {
         struct CompiledRow {
             int32_t Priority = 0;
             int32_t SourceIndex = 0;
+            float ResultCostBias = 0.0f;
             ChooserResultKind ResultKind = ChooserResultKind::None;
             uint32_t AssetIndex = UINT32_MAX;
             uint32_t FirstCell = 0u;
@@ -289,6 +309,14 @@ namespace Kite {
                               uint32_t depth,
                               uint32_t maxDepth,
                               std::array<uint64_t, kMaxChooserRecursionDepth>& visited) const noexcept;
+
+        void EvaluateMultiInternal(const ChooserEvalContext& ctx,
+                                   ChooserMultiEvalResult& outResults,
+                                   NestedResolverFn resolver,
+                                   const void* userData,
+                                   uint32_t depth,
+                                   uint32_t maxDepth,
+                                   std::array<uint64_t, kMaxChooserRecursionDepth>& visited) const noexcept;
 
         std::string m_Id;
         std::string m_Name;

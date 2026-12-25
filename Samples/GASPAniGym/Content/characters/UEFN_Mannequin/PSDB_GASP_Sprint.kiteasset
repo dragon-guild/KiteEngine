@@ -5,6 +5,7 @@ PoseSearchDatabase {
     name: "PSDB_GASP_Sprint"
     skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
     schemaRef: "characters/UEFN_Mannequin/PSS_GASP_Locomotion.kiteasset"
+    normalizationSetRef: "characters/UEFN_Mannequin/PSNS_GASP_Locomotion.kiteasset"
     mirrorDataTableRef: "characters/UEFN_Mannequin/MDT_UEFN_Mannequin.kiteasset"
     compatibilitySignature: "0a0fa353d677ffcc"
     sampleRate: 30.0

@@ -29,6 +29,7 @@ namespace Kite {
         root->SetUInt("version", def.SchemaVersion);
         root->SetString("id", def.Id);
         root->SetString("name", def.Name);
+        if (def.MultiSelect) root->SetBool("multiSelect", true);
         if (def.FallbackResultKind != ChooserResultKind::None) {
             root->SetString("fallbackResultKind", ChooserResultKindToString(def.FallbackResultKind));
             root->SetString("fallbackAssetRef", def.FallbackAssetRef);
@@ -47,6 +48,7 @@ namespace Kite {
             blk->Type = "Row";
             if (!row.Name.empty()) blk->SetString("name", row.Name);
             if (row.Priority != 0) blk->SetInt("priority", row.Priority);
+            if (std::abs(row.ResultCostBias) > 1e-6f) blk->SetFloat("costBias", row.ResultCostBias);
             blk->SetString("resultKind", ChooserResultKindToString(row.ResultKind));
             if (!row.ResultAssetRef.empty()) blk->SetString("resultAssetRef", row.ResultAssetRef);
             if (!row.ResultTags.empty()) {
@@ -91,6 +93,7 @@ namespace Kite {
         cand.SchemaVersion = doc.Root->GetUInt("version", kChooserSchemaVersion);
         cand.Id = doc.Root->GetString("id");
         cand.Name = doc.Root->GetString("name", "ChooserTable");
+        cand.MultiSelect = doc.Root->GetBool("multiSelect", false);
         const std::string fbKindStr = doc.Root->GetString("fallbackResultKind", "None");
         if (!ChooserResultKindFromString(fbKindStr, cand.FallbackResultKind)) {
             if (outError) *outError = "Unknown ChooserTable fallbackResultKind: " + fbKindStr;
@@ -112,6 +115,7 @@ namespace Kite {
                 ChooserRowDefinition row;
                 row.Name = child->GetString("name");
                 row.Priority = child->GetInt("priority", 0);
+                row.ResultCostBias = child->GetFloat("costBias", 0.0f);
                 const std::string rkStr = child->GetString("resultKind", "None");
                 if (!ChooserResultKindFromString(rkStr, row.ResultKind)) {
                     if (outError) *outError = "Unknown ChooserTable resultKind: " + rkStr;

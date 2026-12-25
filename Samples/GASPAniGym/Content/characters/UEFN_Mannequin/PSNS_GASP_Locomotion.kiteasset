@@ -1,0 +1,22 @@
+# KiteFileIdentity: 1 7200000000003000121
+PoseSearchNormalizationSet {
+    version: 1
+    id: "psns-gasp-locomotion"
+    name: "PSNS_GASP_Locomotion"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    schemaRef: "characters/UEFN_Mannequin/PSS_GASP_Locomotion.kiteasset"
+    compatibilitySignature: "0a0fa353d677ffcc"
+
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Idle.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Walk.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Start.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Pivot.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Strafe.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Run.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Run_Start.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Run_Pivot.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Run_Strafe.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Sprint.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Crouch.kiteasset" }
+    Database { ref: "characters/UEFN_Mannequin/PSDB_GASP_Crouch_Strafe.kiteasset" }
+}

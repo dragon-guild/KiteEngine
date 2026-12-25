@@ -199,6 +199,7 @@ namespace {
             CompiledRow row;
             row.Priority = rowDef.Priority;
             row.SourceIndex = static_cast<int32_t>(r);
+            row.ResultCostBias = std::isfinite(rowDef.ResultCostBias) ? rowDef.ResultCostBias : 0.0f;
             row.ResultKind = rowDef.ResultKind;
             row.AssetIndex = internAsset(rowDef.ResultAssetRef);
             row.FirstCell = static_cast<uint32_t>(table->m_Cells.size());
@@ -344,6 +345,127 @@ namespace {
         return false;
     }
 
+    bool ChooserTable::EvaluateMulti(const ChooserEvalContext& ctx,
+                                     ChooserMultiEvalResult& outResults,
+                                     NestedResolverFn resolver,
+                                     const void* userData,
+                                     uint32_t maxDepth) const noexcept {
+        outResults = ChooserMultiEvalResult{};
+        std::array<uint64_t, kMaxChooserRecursionDepth> visited{};
+        const uint32_t cappedDepth = std::min(maxDepth, kMaxChooserRecursionDepth);
+        EvaluateMultiInternal(ctx, outResults, resolver, userData, 0u, cappedDepth, visited);
+        return outResults.Count > 0u;
+    }
+
+    void ChooserTable::EvaluateMultiInternal(const ChooserEvalContext& ctx,
+                                             ChooserMultiEvalResult& outResults,
+                                             NestedResolverFn resolver,
+                                             const void* userData,
+                                             uint32_t depth,
+                                             uint32_t maxDepth,
+                                             std::array<uint64_t, kMaxChooserRecursionDepth>& visited) const noexcept {
+        if (depth >= maxDepth) {
+            outResults.HitCycleOrDepthLimit = true;
+            return;
+        }
+        for (uint32_t d = 0u; d < depth; ++d) {
+            if (visited[d] == m_TableHash) {
+                outResults.HitCycleOrDepthLimit = true;
+                return;
+            }
+        }
+        visited[depth] = m_TableHash;
+
+        auto cellMatches = [&](const CompiledColumn& col, const CompiledCell& cell) noexcept -> bool {
+            if (cell.Op == ChooserCellMatchOp::Any) return true;
+            switch (col.Kind) {
+                case ChooserColumnKind::Bool: {
+                    bool val = false;
+                    if (!ctx.FindBool(col.NameHash, val)) return false;
+                    if (cell.Op == ChooserCellMatchOp::Equal) return val == cell.BoolValue;
+                    if (cell.Op == ChooserCellMatchOp::NotEqual) return val != cell.BoolValue;
+                    return false;
+                }
+                case ChooserColumnKind::Int: {
+                    int32_t val = 0;
+                    if (!ctx.FindInt(col.NameHash, val)) return false;
+                    if (cell.Op == ChooserCellMatchOp::Equal) return val == cell.IntValue;
+                    if (cell.Op == ChooserCellMatchOp::NotEqual) return val != cell.IntValue;
+                    return false;
+                }
+                case ChooserColumnKind::FloatRange: {
+                    float val = 0.0f;
+                    if (!ctx.FindFloat(col.NameHash, val)) return false;
+                    if (cell.Op == ChooserCellMatchOp::InRange) return val >= cell.FloatMin && val <= cell.FloatMax;
+                    if (cell.Op == ChooserCellMatchOp::Equal) return std::abs(val - cell.FloatMin) <= 1e-5f;
+                    return false;
+                }
+                case ChooserColumnKind::GameplayTag: {
+                    const bool has = ctx.HasTagHash(cell.TagHash);
+                    if (cell.Op == ChooserCellMatchOp::HasTag) return has;
+                    if (cell.Op == ChooserCellMatchOp::LacksTag) return !has;
+                    return false;
+                }
+                case ChooserColumnKind::ObjectValid: {
+                    bool valid = false;
+                    ctx.FindObjectValid(col.NameHash, valid);
+                    if (cell.Op == ChooserCellMatchOp::IsValid) return valid;
+                    if (cell.Op == ChooserCellMatchOp::IsNull) return !valid;
+                    return false;
+                }
+                default:
+                    return false;
+            }
+        };
+
+        auto pushUnique = [&](ChooserResultKind rk, uint32_t assetIdx, std::string_view ref, int32_t rowIdx, float bias) noexcept {
+            for (uint32_t i = 0u; i < outResults.Count; ++i) {
+                if (outResults.Entries[i].ResultKind == rk &&
+                    outResults.Entries[i].ResultAssetRef == ref) {
+                    return; // Deduplicate; higher-priority row already recorded.
+                }
+            }
+            if (outResults.Count >= kMaxChooserMultiResults) return;
+            const uint32_t slot = outResults.Count++;
+            auto& e = outResults.Entries[slot];
+            e.Matched = true;
+            e.MatchedRowIndex = rowIdx;
+            e.ResultKind = rk;
+            e.ResultAssetIndex = assetIdx;
+            e.ResultAssetRef = ref;
+            outResults.CostBiases[slot] = bias;
+        };
+
+        for (const auto& row : m_Rows) {
+            if (outResults.Count >= kMaxChooserMultiResults) break;
+            bool rowMatched = true;
+            const uint32_t checkCols = std::min<uint32_t>(row.CellCount, static_cast<uint32_t>(m_Columns.size()));
+            for (uint32_t c = 0u; c < checkCols; ++c) {
+                if (!cellMatches(m_Columns[c], m_Cells[row.FirstCell + c])) {
+                    rowMatched = false;
+                    break;
+                }
+            }
+            if (!rowMatched) continue;
+
+            if (row.ResultKind == ChooserResultKind::ChooserTable && row.AssetIndex < m_AssetRefs.size()) {
+                if (resolver) {
+                    if (const ChooserTable* nested = resolver(userData, m_AssetRefs[row.AssetIndex])) {
+                        nested->EvaluateMultiInternal(ctx, outResults, resolver, userData, depth + 1u, maxDepth, visited);
+                    }
+                }
+                continue;
+            }
+            if (row.ResultKind != ChooserResultKind::None && row.AssetIndex < m_AssetRefs.size()) {
+                pushUnique(row.ResultKind, row.AssetIndex, m_AssetRefs[row.AssetIndex], row.SourceIndex, row.ResultCostBias);
+            }
+        }
+
+        if (outResults.Count == 0u && m_FallbackKind != ChooserResultKind::None && m_FallbackAssetIndex < m_AssetRefs.size()) {
+            pushUnique(m_FallbackKind, m_FallbackAssetIndex, m_AssetRefs[m_FallbackAssetIndex], -1, 0.0f);
+        }
+    }
+
     bool ChooserTable::SerializeToKTDC(const SHA256Digest& productKey,
                                        std::vector<uint8_t>& outBytes,
                                        std::string* outError) const {
@@ -379,11 +501,28 @@ namespace {
             }
         }
 
-        std::vector<SectionedBinaryWriter::SectionInput> sections(1);
+        std::vector<SectionedBinaryWriter::SectionInput> sections;
+        sections.emplace_back();
         std::memcpy(sections[0].FourCC, kChooserSectionFourCC, 4u);
         sections[0].SchemaVersion = kChooserSchemaVersion;
         sections[0].Flags = KTDC_SECTION_MANDATORY;
         sections[0].Data = std::move(w.Bytes);
+
+        bool anyBias = false;
+        for (const auto& row : m_SourceDef.Rows) {
+            if (std::abs(row.ResultCostBias) > 1e-6f) { anyBias = true; break; }
+        }
+        if (m_SourceDef.MultiSelect || anyBias) {
+            ChsrBinaryWriter mw;
+            mw.U32(m_SourceDef.MultiSelect ? 1u : 0u);
+            mw.U32(static_cast<uint32_t>(m_SourceDef.Rows.size()));
+            for (const auto& row : m_SourceDef.Rows) mw.F32(row.ResultCostBias);
+            sections.emplace_back();
+            std::memcpy(sections.back().FourCC, kChooserMultiSectionFourCC, 4u);
+            sections.back().SchemaVersion = 1u;
+            sections.back().Flags = 0u;
+            sections.back().Data = std::move(mw.Bytes);
+        }
         return SectionedBinaryWriter::Serialize(kChooserKTDCDomain, productKey, sections, outBytes, 0u, outError);
     }
 
@@ -456,6 +595,20 @@ namespace {
             }
         }
         if (!r.Good) return fail("Truncated CHSR payload");
+
+        std::span<const uint8_t> mselPayload;
+        if (reader.ReadSection(kChooserMultiSectionFourCC, 1u, mselPayload, nullptr) ==
+                SectionedBinaryReader::SectionReadStatus::Ok && !mselPayload.empty()) {
+            ChsrBinaryReader mr{ mselPayload };
+            def.MultiSelect = (mr.U32() != 0u);
+            const uint32_t biasCount = mr.U32();
+            if (mr.Good && biasCount == rowCount) {
+                for (uint32_t i = 0u; i < biasCount; ++i) {
+                    const float b = mr.F32();
+                    if (std::isfinite(b)) def.Rows[i].ResultCostBias = b;
+                }
+            }
+        }
         outTable = Compile(def, outError);
         return outTable != nullptr;
     }

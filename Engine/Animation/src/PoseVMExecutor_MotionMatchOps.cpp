@@ -84,9 +84,23 @@ namespace Kite {
         m_MotionMatchInterruptCostThreshold = (std::isfinite(threshold) && threshold > 0.0f) ? threshold : 0.0f;
     }
 
-    void AnimatorInstanceState::SetActivePoseSearchDatabase(std::shared_ptr<const PoseSearchDatabase> db) {
-        if (m_ActivePoseDatabaseOverride == db) return;
+    void AnimatorInstanceState::SetActivePoseSearchDatabaseWithPrebuiltMap(
+        std::shared_ptr<const PoseSearchDatabase> db,
+        const std::vector<int32_t>* prebuiltMap) noexcept {
+        const bool dbChanged = (m_ActivePoseDatabaseOverride != db);
+        if (!dbChanged && m_ActivePoseDbPrebuiltMapPtr == prebuiltMap) return;
         m_ActivePoseDatabaseOverride = std::move(db);
+        m_ActivePoseDbPrebuiltMapPtr = prebuiltMap;
+        if (dbChanged) {
+            m_MotionMatchDatabaseChanged = true;
+        }
+    }
+
+    void AnimatorInstanceState::SetActivePoseSearchDatabase(std::shared_ptr<const PoseSearchDatabase> db) {
+        const bool dbChanged = (m_ActivePoseDatabaseOverride != db);
+        if (!dbChanged && !m_ActivePoseDbPrebuiltMapPtr) return;
+        m_ActivePoseDatabaseOverride = std::move(db);
+        m_ActivePoseDbPrebuiltMapPtr = nullptr;
         m_ActivePoseDbOverrideClipMap.clear();
         if (m_ActivePoseDatabaseOverride && m_Program) {
             const auto& refs = m_ActivePoseDatabaseOverride->GetClipRefs();
@@ -103,13 +117,17 @@ namespace Kite {
                 m_ActivePoseDbOverrideClipMap.push_back(foundIdx);
             }
         }
-        m_MotionMatchDatabaseChanged = true;
+        if (dbChanged) {
+            m_MotionMatchDatabaseChanged = true;
+        }
     }
 
     void AnimatorInstanceState::ClearActivePoseSearchDatabase() noexcept {
-        if (!m_ActivePoseDatabaseOverride) return;
+        if (!m_ActivePoseDatabaseOverride && !m_ActivePoseDbPrebuiltMapPtr) return;
         m_ActivePoseDatabaseOverride.reset();
+        m_ActivePoseDbPrebuiltMapPtr = nullptr;
         m_ActivePoseDbOverrideClipMap.clear();
+        m_ActiveCandidateDbCount = 0u;
         m_MotionMatchDatabaseChanged = true;
     }
 
@@ -127,12 +145,69 @@ namespace Kite {
                     ctx.SetFloatHash(p.NameHash, m_FloatValues[p.TypedSlotIndex]);
                 }
             }
-            ChooserEvalResult cRes{};
-            if (cNode.Table->Evaluate(ctx, cRes) &&
-                cRes.ResultKind == ChooserResultKind::PoseSearchDatabase &&
-                cRes.ResultAssetIndex < cNode.BoundDatabases.size() &&
-                cNode.BoundDatabases[cRes.ResultAssetIndex]) {
-                SetActivePoseSearchDatabase(cNode.BoundDatabases[cRes.ResultAssetIndex]);
+            if (cNode.Table->GetDefinition().MultiSelect) {
+                ChooserMultiEvalResult mRes{};
+                if (!cNode.Table->EvaluateMulti(ctx, mRes)) continue;
+                std::array<std::shared_ptr<const PoseSearchDatabase>, kMaxChooserMultiResults> nextDbs{};
+                std::array<const std::vector<int32_t>*, kMaxChooserMultiResults> nextMaps{};
+                std::array<float, kMaxChooserMultiResults> nextBiases{};
+                uint32_t nextCount = 0u;
+                bool activeStillPresent = false;
+                for (uint32_t i = 0u; i < mRes.Count && nextCount < kMaxChooserMultiResults; ++i) {
+                    const auto& e = mRes.Entries[i];
+                    if (e.ResultKind != ChooserResultKind::PoseSearchDatabase ||
+                        e.ResultAssetIndex >= cNode.BoundDatabases.size() ||
+                        !cNode.BoundDatabases[e.ResultAssetIndex]) {
+                        continue;
+                    }
+                    const auto& db = cNode.BoundDatabases[e.ResultAssetIndex];
+                    const std::vector<int32_t>* mapPtr = (e.ResultAssetIndex < cNode.BoundDatabaseClipMaps.size() &&
+                                                          !cNode.BoundDatabaseClipMaps[e.ResultAssetIndex].empty())
+                        ? &cNode.BoundDatabaseClipMaps[e.ResultAssetIndex]
+                        : nullptr;
+                    nextDbs[nextCount] = db;
+                    nextMaps[nextCount] = mapPtr;
+                    nextBiases[nextCount] = mRes.CostBiases[i];
+                    if (db == m_ActivePoseDatabaseOverride) activeStillPresent = true;
+                    ++nextCount;
+                }
+                if (nextCount == 0u) continue;
+                bool setChanged = (nextCount != m_ActiveCandidateDbCount);
+                if (!setChanged) {
+                    for (uint32_t i = 0u; i < nextCount; ++i) {
+                        if (nextDbs[i] != m_ActiveCandidateDatabases[i]) { setChanged = true; break; }
+                    }
+                }
+                m_ActiveCandidateDatabases = nextDbs;
+                m_ActiveCandidateDbClipMaps = nextMaps;
+                m_ActiveCandidateDbCostBiases = nextBiases;
+                m_ActiveCandidateDbCount = nextCount;
+                if (!activeStillPresent) {
+                    if (nextMaps[0]) {
+                        SetActivePoseSearchDatabaseWithPrebuiltMap(nextDbs[0], nextMaps[0]);
+                    } else {
+                        SetActivePoseSearchDatabase(nextDbs[0]);
+                    }
+                } else if (setChanged) {
+                    m_MotionMatchSearchAccum = std::max(m_MotionMatchSearchAccum, 10.0f);
+                }
+            } else {
+                m_ActiveCandidateDbCount = 0u;
+                ChooserEvalResult cRes{};
+                if (cNode.Table->Evaluate(ctx, cRes) &&
+                    cRes.ResultKind == ChooserResultKind::PoseSearchDatabase &&
+                    cRes.ResultAssetIndex < cNode.BoundDatabases.size() &&
+                    cNode.BoundDatabases[cRes.ResultAssetIndex]) {
+                    const std::vector<int32_t>* mapPtr = (cRes.ResultAssetIndex < cNode.BoundDatabaseClipMaps.size() &&
+                                                          !cNode.BoundDatabaseClipMaps[cRes.ResultAssetIndex].empty())
+                        ? &cNode.BoundDatabaseClipMaps[cRes.ResultAssetIndex]
+                        : nullptr;
+                    if (mapPtr) {
+                        SetActivePoseSearchDatabaseWithPrebuiltMap(cNode.BoundDatabases[cRes.ResultAssetIndex], mapPtr);
+                    } else {
+                        SetActivePoseSearchDatabase(cNode.BoundDatabases[cRes.ResultAssetIndex]);
+                    }
+                }
             }
         }
     }
@@ -151,9 +226,10 @@ namespace Kite {
                 const PoseSearchDatabase* activeDb = m_ActivePoseDatabaseOverride
                     ? m_ActivePoseDatabaseOverride.get()
                     : curState.PoseDatabase.get();
-                const std::vector<int32_t>& clipMap = m_ActivePoseDatabaseOverride
-                    ? m_ActivePoseDbOverrideClipMap
-                    : curState.PoseDbClipToProgramClip;
+                const std::vector<int32_t>* activeClipMapPtr = m_ActivePoseDatabaseOverride
+                    ? (m_ActivePoseDbPrebuiltMapPtr ? m_ActivePoseDbPrebuiltMapPtr : &m_ActivePoseDbOverrideClipMap)
+                    : &curState.PoseDbClipToProgramClip;
+                const std::vector<int32_t>& clipMap = *activeClipMapPtr;
 
                 const float curSpeed = std::max(0.0f, curState.SpeedMultiplier);
                 std::array<MotionMatchBlendLayer, kMaxMotionMatchBlendStackLayers> preLayers{};
@@ -258,7 +334,35 @@ namespace Kite {
                     ++m_MotionMatchSearchCount;
                     PoseSearchResult matchRes{};
                     PoseSearchCostBreakdown breakdown{};
-                    if (activeDb && !activeDb->IsEmpty()) {
+                    uint32_t winningCandIdx = UINT32_MAX;
+                    const PoseSearchDatabase* searchWinnerDb = activeDb;
+                    const std::vector<int32_t>* searchWinnerClipMap = &clipMap;
+                    if (m_ActiveCandidateDbCount > 1u) {
+                        for (uint32_t di = 0u; di < m_ActiveCandidateDbCount; ++di) {
+                            const auto& candDb = m_ActiveCandidateDatabases[di];
+                            if (!candDb || candDb->IsEmpty()) continue;
+                            const bool isCurrentOwner = (!dbChangedNow && candDb == m_ActivePoseDatabaseOverride && m_MotionMatchActiveDbClip >= 0);
+                            const uint32_t curDbClip = isCurrentOwner ? static_cast<uint32_t>(m_MotionMatchActiveDbClip) : UINT32_MAX;
+                            PoseSearchCostBreakdown candBd{};
+                            PoseSearchResult candRes = candDb->Query(
+                                m_MotionMatchQuery, curDbClip,
+                                isCurrentOwner ? static_cast<float>(m_MotionMatchActiveTime) : 0.0f,
+                                &candBd, isCurrentOwner ? prevTopMirrored : false);
+                            if (!candRes.Valid) continue;
+                            candRes.Cost += m_ActiveCandidateDbCostBiases[di];
+                            candBd.TotalCost = candRes.Cost;
+                            candBd.WindowBias += m_ActiveCandidateDbCostBiases[di];
+                            if (!matchRes.Valid || candRes.Cost < matchRes.Cost) {
+                                matchRes = candRes;
+                                breakdown = candBd;
+                                winningCandIdx = di;
+                                searchWinnerDb = candDb.get();
+                                if (m_ActiveCandidateDbClipMaps[di]) {
+                                    searchWinnerClipMap = m_ActiveCandidateDbClipMaps[di];
+                                }
+                            }
+                        }
+                    } else if (activeDb && !activeDb->IsEmpty()) {
                         const uint32_t curDbClip = (!dbChangedNow && m_MotionMatchActiveDbClip >= 0)
                             ? static_cast<uint32_t>(m_MotionMatchActiveDbClip)
                             : UINT32_MAX;
@@ -266,25 +370,29 @@ namespace Kite {
                                                    static_cast<float>(m_MotionMatchActiveTime),
                                                    &breakdown, prevTopMirrored);
                     }
-                    breakdown.DatabaseChanged = dbChangedNow;
+                    const bool winnerSwitchedDb =
+                        (winningCandIdx != UINT32_MAX &&
+                         m_ActiveCandidateDatabases[winningCandIdx] != m_ActivePoseDatabaseOverride);
+                    breakdown.DatabaseChanged = dbChangedNow || winnerSwitchedDb;
                     breakdown.BlockedByWindow = respectBlockWindow;
                     breakdown.ActiveLayerCount = m_MotionMatchBlendStack.GetActiveLayerCount();
                     m_LastMotionMatchResult = matchRes;
                     m_LastMotionMatchCostBreakdown = breakdown;
                     m_MotionMatchDatabaseChanged = false;
 
-                    if (matchRes.Valid && (matchRes.IsBlendSpace || matchRes.ClipIndex < clipMap.size())) {
-                        const uint32_t targetEntryFlags = (activeDb &&
-                                                           matchRes.EntryIndex < activeDb->GetEntries().size())
-                            ? activeDb->GetEntries()[matchRes.EntryIndex].Flags
+                    const std::vector<int32_t>& winnerMap = *searchWinnerClipMap;
+                    if (matchRes.Valid && (matchRes.IsBlendSpace || matchRes.ClipIndex < winnerMap.size())) {
+                        const uint32_t targetEntryFlags = (searchWinnerDb &&
+                                                           matchRes.EntryIndex < searchWinnerDb->GetEntries().size())
+                            ? searchWinnerDb->GetEntries()[matchRes.EntryIndex].Flags
                             : kPoseEntryFlagLooping;
                         const bool targetIsBS = (targetEntryFlags & kPoseEntryFlagBlendSpace) != 0u;
-                        const int32_t targetProgClip = targetIsBS ? -1 : clipMap[matchRes.ClipIndex];
+                        const int32_t targetProgClip = targetIsBS ? -1 : winnerMap[matchRes.ClipIndex];
                         const bool targetEntryLoop = (targetEntryFlags & kPoseEntryFlagLooping) != 0u;
                         const bool targetMirrored = (targetEntryFlags & kPoseEntryFlagMirrored) != 0u;
                         const bool targetLoop = curState.Loop && targetEntryLoop;
                         const bool clipChanged =
-                            dbChangedNow ||
+                            dbChangedNow || winnerSwitchedDb ||
                             (static_cast<int32_t>(matchRes.ClipIndex) != m_MotionMatchActiveDbClip) ||
                             (targetMirrored != prevTopMirrored);
                         double timeDelta = std::abs(static_cast<double>(matchRes.SampleTime) - m_MotionMatchActiveTime);
@@ -476,6 +584,10 @@ namespace Kite {
                                 ++m_MotionMatchJumpCount;
                                 m_MotionMatchCooldown = isForceMode ? 0.0f : 0.22f;
                             }
+                            if (winnerSwitchedDb && winningCandIdx != UINT32_MAX) {
+                                m_ActivePoseDatabaseOverride = m_ActiveCandidateDatabases[winningCandIdx];
+                                m_ActivePoseDbPrebuiltMapPtr = m_ActiveCandidateDbClipMaps[winningCandIdx];
+                            }
                             m_MotionMatchActiveDbClip = static_cast<int32_t>(matchRes.ClipIndex);
                             m_MotionMatchActiveTime = static_cast<double>(matchRes.SampleTime);
                             m_MotionMatchActiveClipLoop = targetEntryLoop;
@@ -638,7 +750,7 @@ namespace Kite {
         }
 
         const std::vector<int32_t>* clipMap = m_ActivePoseDatabaseOverride
-            ? &m_ActivePoseDbOverrideClipMap
+            ? (m_ActivePoseDbPrebuiltMapPtr ? m_ActivePoseDbPrebuiltMapPtr : &m_ActivePoseDbOverrideClipMap)
             : (curState ? &curState->PoseDbClipToProgramClip : nullptr);
 
         const float catchUp = std::isfinite(estimatedRttHalfSec) ? std::max(0.0f, estimatedRttHalfSec) : 0.0f;
