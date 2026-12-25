@@ -1,7 +1,7 @@
-# Milestone 65 — Modular Vehicle, Mechanical Powertrain & In-Game Contraption System Architecture
+# Milestone 66 — Modular Vehicle, Mechanical Powertrain & In-Game Contraption System Architecture
 
-- **Milestone:** `M65` (`Phase 94.0`–`94.4`)
-- **Status:** Planned (`0/20` checkpoints — `5` Release Waves / `10` Batches `M65-A0`..`M65-E1` / `20` Atomic Checkpoints `M65-A0.1`..`M65-E1.2`, covering `20` Canonical Requirements `C65-01`..`C65-20`; **Waves 1–4 Core Modular Assembly, Powertrain & In-Game Crafting**, **Wave 5 Ecosystem Couplings & Garage Showcase**).
+- **Milestone:** `M66` (`Phase 95.0`–`95.4`)
+- **Status:** Planned (`0/20` checkpoints — `5` Release Waves / `10` Batches `M66-A0`..`M66-E1` / `20` Atomic Checkpoints `M66-A0.1`..`M66-E1.2`, covering `20` Canonical Requirements `C66-01`..`C66-20`; **Waves 1–4 Core Modular Assembly, Powertrain & In-Game Crafting**, **Wave 5 Ecosystem Couplings & Garage Showcase**).
 - **Plan:** [`PLAN.md`](PLAN.md)
 - **Prerequisites:**
   - `M21` / `M25` (`AssetKind::Prefab`, `SectionedBinaryWriter`/`Reader` `KTDC`, `PropertyReflection` / `TypeDescriptor`, `PluginServices` SoA batch C-ABI)
@@ -13,6 +13,7 @@
   - `M49` (`kTerrainDeformEventTopic` `WheelTrack` / `MudSink` real-time terrain deformation)
   - `M61` (`SoundCue`, `AudioBusGraph`, `SurfaceAudioTable`)
   - `M63` (`Engine/Network`, `NetworkIdentityComponent`, `NetworkTransformComponent`, typed RPCs)
+  - `M65` ([`Plugin Architecture 2.0`](../MILESTONE_65_PLUGIN_ARCHITECTURE_2_0/ARCHITECTURE.md) — `SDK::ComponentSchemaDescPOD` opt-in POD reflection, `O(1)` `ComponentTypeHandle` & `GetComponentBucketView`, deterministic topological `FixedControls` ordering `Weather -> Water -> Vehicle`, and `ScriptableEntity::QueryPluginContract<T>` / `PublishPluginEvent<T>`)
 
 ---
 
@@ -27,6 +28,7 @@ The existing [`Plugins/Vehicle`](../../../Plugins/Vehicle/README.md) foundation 
 ```mermaid
 flowchart TD
     BLP["AssetKind::VehicleBlueprint (.kiteasset / KTDC VBLP)"] --> PV["Plugins/Vehicle v2.0 (Vehicle.kiteplugin)"]
+    M65["M65 POD Schema + ComponentTypeHandle + Phase DAG"] --> PV
     CB["ContraptionBuilder (Snap / Clearance / Wire)"] <-->|"kVehicleAssemblyInterfaceV1"| BUS["SDK::PluginBusService (10)"]
     BUS <--> PV
     PV --> PTS["PowertrainSolver (Sub-Stepped 1D Rotational DAG)"]
@@ -35,13 +37,13 @@ flowchart TD
     PV <-->|"StructSize-tiered C-ABI"| PHY["SDK::PhysicsService (4) v2 (Compound / Cast / Joint / Impact)"]
     PV <--> EP["SDK::EditorPanelService (12) — GarageStudioPanel"]
     PV <--> VT["SDK::EditorViewportToolService (8) — SocketEditMode"]
-    PV --> SCR["ScriptableEntity (ABI v5 Modular Vehicle Helpers)"]
+    BUS <--> SCR["ScriptableEntity (ABI v5 via M65 QueryPluginContract<VehicleAssemblyInterfaceV1>)"]
     PV -. "Wave 5" .-> ECO["M61 Audio / M39 VFX / M49 Terrain Ruts / M48 Water / M63 16B Net"]
 ```
 
 ### Hard Architecture Constraints
 1. **`100%` SDK-Native Plugin (`Level4_Plugins`):** `Plugins/Vehicle` (`Vehicle.kiteplugin`) includes only public `PluginSDK` headers — zero `<Jolt/...>`, `<entt/...>`, `<imgui.h>`, or private `Engine/*` header inclusions (`python scripts/check_architecture.py` `0` violations).
-2. **ABI & SDK Stability:** Preserves `KITE_SCRIPT_ABI_VERSION == 5` (additive non-virtual `ScriptableEntity` helpers only) and `SDK::Version == 1` (additive `StructSize`-tiered appends to [`Physics.hpp`](../../../Engine/PluginSDK/include/Kite/SDK/Physics.hpp) and [`WorldPluginContracts.hpp`](../../../Engine/PluginSDK/include/Kite/Contracts/WorldPluginContracts.hpp)).
+2. **ABI & SDK Stability + M65 Platform Reuse:** Preserves `KITE_SCRIPT_ABI_VERSION == 5` and `SDK::Version == 1` (additive `StructSize`-tiered appends to [`Physics.hpp`](../../../Engine/PluginSDK/include/Kite/SDK/Physics.hpp) and [`WorldPluginContracts.hpp`](../../../Engine/PluginSDK/include/Kite/Contracts/WorldPluginContracts.hpp)). Reuses `M65` `ComponentSchemaDescPOD` (eliminating bespoke text codecs, `EntityUUID` remap loops, and manual Inspectors for flat config components), `O(1)` `ComponentTypeHandle` / `GetComponentBucketView`, topological `Phase::FixedControls` ordering (`Weather -> Water -> Vehicle`), and `ScriptableEntity::QueryPluginContract<T>()` (zero vehicle-specific wrapper bloat in `ScriptableEntity.hpp`).
 3. **Zero Steady-State Heap Allocations:** `UpdateBatch`, sub-stepped `PowertrainSolver`, batched suspension casts, tire force evaluation, and `ControlBus` routing perform `0` heap allocations during `Phase::FixedControls`.
 4. **Single-Body Rigid Compound Stability:** Rigidly bolted structural and mechanical modules merge into **one** dynamic compound Jolt body on the `VehicleAssembly` root rather than chaining `FixedJoint3D` constraints (eliminating high-speed solver compliance jitter while preserving exact parallel-axis mass, Center-of-Mass shift, and inertia tensor updates). Real Jolt joints (`HingeJoint3D`, `SliderJoint3D`, `SixDOFJoint3D`) are reserved strictly for true articulated degrees of freedom (trailers, cranes, turrets, folding frames).
 5. **Legacy Compatibility & TU Modularity:** Losslessly migrates `chassis-v1` / `wheel-v1` scenes (including [`SampleVehicle.kitescene`](../../../Plugins/Vehicle/Content/Scenes/SampleVehicle.kitescene)). Every `.cpp` translation unit stays `<= 1,000` lines, and all viewport debug overlays default to `false`.
@@ -49,6 +51,8 @@ flowchart TD
 ---
 
 ## 2. Core Subsystems & Data Contracts
+
+All fixed-layout modular vehicle components (`ModularPart`, `PowerSource`, `Clutch`, `Gearbox`, `Driveshaft`, `Differential`, `WheelModule`, `MechanicalActuator`, `ControlSeat`, `ResourceTank`) declare **M65 `ComponentSchemaDescPOD` tables** (`KITE_SDK_FIELD`) to receive automatic `.kitescene`/Prefab serialization, `EntityUUID` remapping, Undo-safe Matte Graphite Inspectors, and M63 `Replicated` property metadata. Intra-plugin sibling lookups resolve exclusively through cached **M65 `ComponentTypeHandle` / `GetComponentBucketView`** handles rather than string `GetComponent`.
 
 ### 2.1 `AssetKind::VehicleBlueprint` (`.kiteasset` -> `KTDC VBLP`) & Typed `MountSocket` Schema
 Add `AssetType::VehicleBlueprint` ([`AssetTypes.hpp`](../../../Engine/Asset/include/Kite/AssetTypes.hpp)) and `AssetKind::VehicleBlueprint` ([`AssetDSL.hpp`](../../../Engine/Asset/include/Kite/AssetDSL.hpp)):
@@ -84,7 +88,7 @@ $$\mathbf{I} = \sum_i \left( \mathbf{R}_i \mathbf{I}_i \mathbf{R}_i^\top + m_i \
 $$\mathbf{v}_{\text{part}} = \mathbf{v}_{\text{root}} + \boldsymbol{\omega}_{\text{root}} \times (\mathbf{x}_{\text{part}} - \mathbf{x}_{\text{CoM}})$$
 
 ### 2.4 Sub-Stepped 1D Mechanical Powertrain Graph (`PowertrainSolver`)
-- **Fixed-Tick Sub-Stepped Solver:** Runs inside `Phase::FixedControls` at `4`–`8` internal sub-steps ($\Delta t_{\text{sub}} = \Delta t_{\text{fixed}} / N_{\text{sub}}$) with `0` heap allocations over topologically sorted `ShaftPort` nodes carrying `(TorqueNm, AngularVelRadSec, ReflectedInertiaKgM2)`. Implicit damping and compliance couplings keep low-inertia shafts numerically stable and cycle-safe (supporting dual-engine parallel combines and locked 4x4 drivetrain loops without `NaN` divergence).
+- **Fixed-Tick Sub-Stepped Solver:** Runs inside `Phase::FixedControls` (ordered deterministically after `Plugins/Weather` and `Plugins/Water` via M65 topological DAG) at `4`–`8` internal sub-steps ($\Delta t_{\text{sub}} = \Delta t_{\text{fixed}} / N_{\text{sub}}$) with `0` heap allocations over topologically sorted `ShaftPort` nodes carrying `(TorqueNm, AngularVelRadSec, ReflectedInertiaKgM2)`. Node pointers are cached on topology change (zero `GetComponent` calls per sub-step). Implicit damping and compliance couplings keep low-inertia shafts numerically stable and cycle-safe (supporting dual-engine parallel combines and locked 4x4 drivetrain loops without `NaN` divergence).
 - **Dual Realism Policy (`PowertrainRealismMode`):**
   - `ArcadeAssist`: auto-clutch modulation, anti-stall idle assist, and optional auto-shift.
   - `FullMechanical`: manual clutch bite-point slip, engine stall on overload, starter cranking, over-rev wear, and driveshaft torsional shear.
@@ -107,20 +111,22 @@ $$\mathbf{v}_{\text{part}} = \mathbf{v}_{\text{root}} + \boldsymbol{\omega}_{\te
 
 ---
 
-## 3. In-Game Contraption Builder, `PluginBus`, Scripting (`ABI v5`), Editor Studio & Tooling
+## 3. In-Game Contraption Builder, `PluginBus`, Script Contract Access, Editor Studio & Tooling
 
 ### 3.1 `ContraptionBuilder` & `PluginBus` Contract ([`WorldPluginContracts.hpp`](../../../Engine/PluginSDK/include/Kite/Contracts/WorldPluginContracts.hpp))
 - **`kVehicleAssemblyInterfaceV1 = "kite.vehicle.assembly/v1"`** & **`kVehicleTopologyChangedTopic = "world.vehicle.topology_changed"`**.
 - Finds nearest compatible open `MountSocket` within snap range (matching `SocketCategory`, compatible `Gender`, and `SizeTier`), checks OBB/sphere placement clearance against existing parts and world geometry, validates `Driveshaft` telescopic length and rest gimbal angle, emits ghost preview transform + structured validity reason enum, executes atomic attach/detach/wire edits, and serializes runtime DIY builds to/from `VehicleBlueprint` text/binary payloads.
 
-### 3.2 Additive Non-Virtual `ScriptableEntity` (`ABI v5`) Helpers
+### 3.2 Zero-Engine-Bloat Script Access via M65 `QueryPluginContract<T>` (`ABI v5`)
+Gameplay scripts in `KiteScripts.dll` consume `VehicleAssemblyInterfaceV1` and `kVehicleTopologyChangedTopic` directly through **M65's generic `ScriptableEntity::QueryPluginContract<VehicleAssemblyInterfaceV1>()` / `PublishPluginEvent<T>()`** bridge with **zero** vehicle-specific wrapper methods added to `Engine/Scene/include/Kite/ScriptableEntity.hpp`:
+
 - Discovery & Validation: `FindNearestCompatibleSocket`, `ValidatePartPlacement`.
 - Structural & Mechanical Editing: `AttachModularPart`, `DetachModularPart`, `ConnectMechanicalPort`, `DisconnectMechanicalPort`.
 - Driving & Telemetry: `SetVehicleControlInput`, `GetVehicleAssemblyTelemetry`.
 - Blueprint Persistence: `SaveContraptionBlueprint`, `SpawnContraptionBlueprint`.
 
 ### 3.3 Editor Studio & Viewport Authoring (`Plugins/Vehicle/Editor`)
-- **Activity Rail Drawer (`"kite.vehicle/GarageStudioPanel"`):** Supersedes `"kite.vehicle/TelemetryPanel"` (preserving the old ID as an alias) with Powertrain Topology Inspector, Torque/HP curve readout, live CoM and front/rear weight-distribution summary, per-node RPM/Torque/Slip bars, and 1-click Blueprint spawn/reset bench.
+- **Activity Rail Drawer (`"kite.vehicle/GarageStudioPanel"`):** Supersedes `"kite.vehicle/TelemetryPanel"` (preserving the old ID as an alias) with Powertrain Topology Inspector, Torque/HP curve readout, live CoM and front/rear weight-distribution summary, per-node RPM/Torque/Slip bars, and 1-click Blueprint spawn/reset bench. Standard per-component property fields are drawn automatically by M65's reflected Matte Graphite Inspector.
 - **Exclusive Viewport Mode (`"kite.vehicle/SocketEditMode"`):** Built via `SDK::EditorViewportToolServiceId = 8` for interactively dragging and rotating 3D `MountSocket` gizmos on modular part prefabs with coalesced Undo/Redo.
 - **Default-Off M24 Debug Overlays:** `ShowVehicleSockets`, `ShowPowertrainFlow` (color-coded torque/RPM lines along driveshafts and axles), and `ShowSuspensionAndSlip` (spring compression, contact normals, and friction circle telemetry).
 
@@ -139,5 +145,5 @@ $$\mathbf{v}_{\text{part}} = \mathbf{v}_{\text{root}} + \boldsymbol{\omega}_{\te
 
 - **M61 Audio & M39 VFX Couplings:** Drives continuous RPM + throttle-load `SoundCue` modulation, shift/clutch/bolt/ratchet/shear-off one-shots, `SurfaceAudioTable` rolling and tire-slip squeal beds, exhaust smoke/backfire emitters, and wheel dust/mud/spark VFX scaled by contact impulse and surface tag.
 - **M49 Terrain Ruts & M48 Amphibious Water Couplings:** Publishes `TerrainDeformEventV1` (`Kind = WheelTrack` / `MudSink`) proportional to wheel normal load and slip on deformable clipmap terrain; connects per-part hull buoyancy volumes to M48 multi-pontoon buoyancy and `MechanicalActuator::MarinePropeller` thrust + `WaterWakeMap` wake stamps.
-- **M63 Multiplayer Vehicle Replication:** Replicates an entire 40-part DIY contraption via **1** server-authoritative `AssemblyRoot` `NetworkTransformComponent`, a compact **`16 B`** quantized dynamic state packet (`Throttle`, `Steer`, `Brake`, `Gear`, `EngineRPM`, bit-packed wheel compression/slip), and reliable delta RPCs for runtime attach/detach/breakoff (`0` redundant per-part transform traffic for rigidly bolted modules), with owning-driver client prediction/reconciliation.
-- **DIY Contraption Garage Showcase:** Interactive workshop sandbox scene containing a loose-parts rack (I4, V8, and Electric motors; 5-speed manual and automatic gearboxes; telescoping driveshafts; open and locked differentials; street and mud tires; marine propeller; winch drum; stationary generator), a pre-assembled 4x4 pickup, an amphibious boat hull, and an in-game crafting script demonstrating live part swapping across land vehicles, boats, and stationary machines.
+- **M63 Multiplayer Vehicle Replication:** Replicates an entire 40-part DIY contraption via **1** server-authoritative `AssemblyRoot` `NetworkTransformComponent`, a compact **`16 B`** quantized dynamic state packet (`Throttle`, `Steer`, `Brake`, `Gear`, `EngineRPM`, bit-packed wheel compression/slip), M65-reflected `Replicated` metadata for sparse config properties, and reliable delta RPCs for runtime attach/detach/breakoff (`0` redundant per-part transform traffic for rigidly bolted modules), with owning-driver client prediction/reconciliation.
+- **DIY Contraption Garage Showcase:** Interactive workshop sandbox scene containing a loose-parts rack (I4, V8, and Electric motors; 5-speed manual and automatic gearboxes; telescoping driveshafts; open and locked differentials; street and mud tires; marine propeller; winch drum; stationary generator), a pre-assembled 4x4 pickup, an amphibious boat hull, and an in-game crafting script using `QueryPluginContract<VehicleAssemblyInterfaceV1>()` to demonstrate live part swapping across land vehicles, boats, and stationary machines.
