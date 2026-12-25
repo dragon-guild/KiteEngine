@@ -356,7 +356,8 @@ namespace Kite {
 
         for (const TypeDescriptor* desc : ReflectionRegistry::Get().GetAllTypes()) {
             if (!desc || isBannerOwned(desc->TypeName)) continue;
-            if (!desc->HasComponentFn || !desc->HasComponentFn(registry, handle)) continue;
+            if (m_HasCustomPluginInspector && m_HasCustomPluginInspector(desc->TypeName)) continue;
+            if (!desc->CanQueryComponent() || !desc->HasComponent(registry, handle)) continue;
 
             const CustomInspectorEntry* custom = inspectorReg.Find(desc->TypeName);
             if (custom && custom->DrawCardFn) {
@@ -445,7 +446,8 @@ namespace Kite {
         std::vector<const TypeDescriptor*> addableTypes;
         std::vector<std::string> categories;
         for (const TypeDescriptor* desc : ReflectionRegistry::Get().GetAllTypes()) {
-            if (!desc || !desc->CanAddInInspector || !desc->HasComponentFn || !desc->EmplaceDefaultFn) continue;
+            if (!desc || !desc->CanAddInInspector || !desc->CanQueryComponent() || !desc->CanEmplaceDefault()) continue;
+            if (m_HasCustomPluginInspector && m_HasCustomPluginInspector(desc->TypeName)) continue;
             addableTypes.push_back(desc);
             if (std::find(categories.begin(), categories.end(), desc->Category) == categories.end()) {
                 categories.push_back(desc->Category);
@@ -454,12 +456,12 @@ namespace Kite {
         std::sort(categories.begin(), categories.end());
 
         auto drawItem = [&](const TypeDescriptor* desc) {
-            const bool alreadyAdded = desc->HasComponentFn(registry, handle);
+            const bool alreadyAdded = desc->HasComponent(registry, handle);
             std::string label = desc->DisplayName.empty() ? desc->TypeName : desc->DisplayName;
             if (alreadyAdded) label += " (Already added)";
             if (alreadyAdded) ImGui::BeginDisabled();
             if (ImGui::MenuItem(label.c_str())) {
-                desc->EmplaceDefaultFn(registry, handle);
+                desc->EmplaceDefault(registry, handle);
                 if (desc->TypeName == "DirectionalLightComponent" &&
                     registry.all_of<DirectionalLightComponent>(handle)) {
                     auto& dlc = registry.get<DirectionalLightComponent>(handle);

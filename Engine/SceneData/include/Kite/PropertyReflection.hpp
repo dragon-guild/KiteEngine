@@ -101,6 +101,12 @@ namespace Kite {
         CustomCodec = 2
     };
 
+    enum class PropertyStorageKind : uint8_t {
+        Native = 0,
+        FixedCharBuffer = 1,
+        QuatWxyzFloat4 = 2
+    };
+
     struct PropertyMeta {
         std::string Name;
         std::string DisplayName;
@@ -133,6 +139,24 @@ namespace Kite {
 
         bool (*VisibleIf)(const void* component) = nullptr;
         bool (*ReadOnlyIf)(const void* component) = nullptr;
+
+        // Appended after existing aggregate-initialized fields.
+        PropertyStorageKind Storage = PropertyStorageKind::Native;
+        size_t ByteOffset = 0;
+        bool UseByteOffset = false;
+        std::vector<int64_t> EnumValues;
+
+        void* ResolveMemberPtr(void* component) const noexcept {
+            if (!component) return nullptr;
+            if (UseByteOffset) return static_cast<uint8_t*>(component) + ByteOffset;
+            return MemberPtr ? MemberPtr(component) : nullptr;
+        }
+
+        const void* ResolveConstMemberPtr(const void* component) const noexcept {
+            if (!component) return nullptr;
+            if (UseByteOffset) return static_cast<const uint8_t*>(component) + ByteOffset;
+            return ConstMemberPtr ? ConstMemberPtr(component) : nullptr;
+        }
 
         std::string_view EffectiveYamlKey() const noexcept {
             return YamlKey.empty() ? std::string_view(Name) : std::string_view(YamlKey);
@@ -330,6 +354,44 @@ namespace Kite {
         void* (*EmplaceDefaultFn)(entt::registry&, entt::entity) = nullptr;
         void (*RemoveComponentFn)(entt::registry&, entt::entity) = nullptr;
         void (*ResetToDefaultFn)(entt::registry&, entt::entity) = nullptr;
+
+        std::function<bool(const entt::registry&, entt::entity)> HasComponentDyn;
+        std::function<void*(entt::registry&, entt::entity)> GetComponentMutableDyn;
+        std::function<const void*(const entt::registry&, entt::entity)> GetComponentConstDyn;
+        std::function<void*(entt::registry&, entt::entity)> EmplaceDefaultDyn;
+        std::function<void(entt::registry&, entt::entity)> RemoveComponentDyn;
+        std::function<void(entt::registry&, entt::entity)> ResetToDefaultDyn;
+
+        bool CanQueryComponent() const noexcept { return HasComponentFn != nullptr || static_cast<bool>(HasComponentDyn); }
+        bool CanMutateComponent() const noexcept { return GetComponentMutableFn != nullptr || static_cast<bool>(GetComponentMutableDyn); }
+        bool CanEmplaceDefault() const noexcept { return EmplaceDefaultFn != nullptr || static_cast<bool>(EmplaceDefaultDyn); }
+        bool CanRemoveComponent() const noexcept { return RemoveComponentFn != nullptr || static_cast<bool>(RemoveComponentDyn); }
+        bool CanResetComponent() const noexcept { return ResetToDefaultFn != nullptr || static_cast<bool>(ResetToDefaultDyn); }
+
+        bool HasComponent(const entt::registry& registry, entt::entity entity) const {
+            if (HasComponentDyn) return HasComponentDyn(registry, entity);
+            return HasComponentFn ? HasComponentFn(registry, entity) : false;
+        }
+        void* GetComponentMutable(entt::registry& registry, entt::entity entity) const {
+            if (GetComponentMutableDyn) return GetComponentMutableDyn(registry, entity);
+            return GetComponentMutableFn ? GetComponentMutableFn(registry, entity) : nullptr;
+        }
+        const void* GetComponentConst(const entt::registry& registry, entt::entity entity) const {
+            if (GetComponentConstDyn) return GetComponentConstDyn(registry, entity);
+            return GetComponentConstFn ? GetComponentConstFn(registry, entity) : nullptr;
+        }
+        void* EmplaceDefault(entt::registry& registry, entt::entity entity) const {
+            if (EmplaceDefaultDyn) return EmplaceDefaultDyn(registry, entity);
+            return EmplaceDefaultFn ? EmplaceDefaultFn(registry, entity) : nullptr;
+        }
+        void RemoveComponent(entt::registry& registry, entt::entity entity) const {
+            if (RemoveComponentDyn) { RemoveComponentDyn(registry, entity); return; }
+            if (RemoveComponentFn) RemoveComponentFn(registry, entity);
+        }
+        void ResetToDefault(entt::registry& registry, entt::entity entity) const {
+            if (ResetToDefaultDyn) { ResetToDefaultDyn(registry, entity); return; }
+            if (ResetToDefaultFn) ResetToDefaultFn(registry, entity);
+        }
 
         std::function<void(const ComponentCopyContext&, void* dstComponent)> PostCopyFn;
         std::function<void(const ComponentReadContext&, void* component)> PostReadFn;

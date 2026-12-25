@@ -879,6 +879,13 @@ void PluginEditorServices::Stop() {
     KiteEditorHost_UnbindV1(m_State.get());
 }
 
+bool PluginEditorServices::HasInspector(std::string_view typeId) const {
+    if (!m_State || !m_State->Access() || typeId.empty()) return false;
+    const auto it = m_State->Inspectors.find(std::string(typeId));
+    return it != m_State->Inspectors.end() && it->second && it->second->Active &&
+           Registry::OwnerIsActive(m_State->RegistryState, it->second->Owner);
+}
+
 bool PluginEditorServices::DrawComponents(Entity entity) {
     if (!m_State->Access() || !entity) return false;
     const auto entries = m_State->Inspectors;

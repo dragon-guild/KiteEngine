@@ -234,6 +234,12 @@ bool PluginScene::Set(std::uint64_t owner, Entity entity, const std::string& id,
             }
             return false;
         }
+        if (type->StoredSchema && type->Hooks.Serialize == nullptr && !text.empty()) {
+            DeserializePodSchemaPayload(*type->StoredSchema, createdData, text);
+            if (type->Hooks.PostDeserializeValidate) {
+                Checked([&] { type->Hooks.PostDeserializeValidate(type->Hooks.User, createdData); return true; });
+            }
+        }
     }
     TypePins.emplace(id, type);
     auto bIt = Buckets.find(id);
@@ -351,7 +357,18 @@ bool PluginScene::Copy(Entity destination, const SceneExtension& extension, Enti
         {
             CallbackScope callback(State->CallbackDepth);
             if (!Checked([&] {
-                    clonedData = type->Hooks.Clone(type->Hooks.User, srcData, destRef, mapping.data(), static_cast<std::uint32_t>(mapping.size()));
+                    if (type->Hooks.Clone) {
+                        clonedData = type->Hooks.Clone(type->Hooks.User, srcData, destRef, mapping.data(), static_cast<std::uint32_t>(mapping.size()));
+                    } else if (type->StoredSchema) {
+                        clonedData = type->Hooks.Create(type->Hooks.User, destRef, nullptr, 0u);
+                        if (clonedData) {
+                            ClonePodSchemaFields(*type->StoredSchema, srcData, clonedData,
+                                                 mapping.data(), static_cast<std::uint32_t>(mapping.size()));
+                            if (type->Hooks.PostDeserializeValidate) {
+                                type->Hooks.PostDeserializeValidate(type->Hooks.User, clonedData);
+                            }
+                        }
+                    }
                     return clonedData != nullptr;
                 }) ||
                 !type->Active || !State->Access(type->Owner) || !destination) {
@@ -399,10 +416,16 @@ bool PluginScene::Serialize(Entity entity, std::ostream& output) const {
         if (slotIt == bucket->EntityToSlot.end()) continue;
         void* data = bucket->Instances[slotIt->second];
         ExtensionDocument document{bucket->Type->Id, bucket->Type->Hooks.Schema, bucket->Type->Hooks.Required, bucket->Type->Hooks.ContainsEntityReferences};
-        if (!Checked([&] { return bucket->Type->Hooks.Serialize(bucket->Type->Hooks.User, data,
-            [](void* sink, const char* bytes, std::uint32_t count) -> bool {
-                return Checked([&] { if (!bytes && count) return false; if (count) static_cast<std::string*>(sink)->append(bytes, count); return true; });
-            }, &document.Payload); })) return false;
+        if (bucket->Type->Hooks.Serialize) {
+            if (!Checked([&] { return bucket->Type->Hooks.Serialize(bucket->Type->Hooks.User, data,
+                [](void* sink, const char* bytes, std::uint32_t count) -> bool {
+                    return Checked([&] { if (!bytes && count) return false; if (count) static_cast<std::string*>(sink)->append(bytes, count); return true; });
+                }, &document.Payload); })) return false;
+        } else if (bucket->Type->StoredSchema) {
+            if (!SerializePodSchemaPayload(*bucket->Type->StoredSchema, data, document.Payload)) return false;
+        } else {
+            return false;
+        }
         WriteExtensionDocument(output, document);
     }
     return true;

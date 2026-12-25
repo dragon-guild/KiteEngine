@@ -78,6 +78,34 @@ struct CallbackScope {
     ~CallbackScope() { --Depth; }
 };
 
+struct StoredEnumEntry {
+    std::string Name;
+    std::int64_t Value = 0;
+};
+
+struct StoredPropertyField {
+    std::string Name;
+    std::string DisplayName;
+    std::string Category;
+    std::string Tooltip;
+    std::string AssetKindFilter;
+    SDK::PropertyKind Kind = SDK::PropertyKind::Bool;
+    std::uint32_t Flags = 0u;
+    std::uint32_t ByteOffset = 0u;
+    std::uint32_t ByteSize = 0u;
+    float MinValue = 0.0f;
+    float MaxValue = 0.0f;
+    float Step = 0.1f;
+    bool HasBounds = false;
+    std::vector<StoredEnumEntry> EnumEntries;
+};
+
+struct StoredComponentSchema {
+    std::uint32_t Version = 0u;
+    std::uint32_t ComponentByteSize = 0u;
+    std::vector<StoredPropertyField> Fields;
+};
+
 struct NativeType {
     std::shared_ptr<void> Code;
     SDK::ComponentType Hooks{};
@@ -87,6 +115,9 @@ struct NativeType {
     std::uint64_t Owner = 0;
     SDK::ComponentTypeHandle Handle = SDK::kInvalidComponentTypeHandle;
     std::int32_t ExecutionOrder = 0;
+    std::shared_ptr<StoredComponentSchema> StoredSchema;
+    std::uint64_t CodecOwnerId = 0;
+    bool ReflectionRegistered = false;
     bool Active = true;
     bool OwnsUser = false;
     ~NativeType() {
@@ -821,6 +852,17 @@ SDK::EditorPanelContextPOD BuildEditorPanelContext(const PluginServiceSession::S
                                                    bool isPlayMode);
 void InitNetworkTransportService(PluginServiceSession::State& state);
 void ClearOwnerNetworkTransports(PluginServiceSession::State& state, std::uint64_t owner);
+void InitPluginSchemaBridge(PluginServiceSession::State& state);
+std::shared_ptr<StoredComponentSchema> CopyPodSchema(const SDK::ComponentSchemaDescPOD& src);
+bool SerializePodSchemaPayload(const StoredComponentSchema& schema, const void* component, std::string& outPayload);
+bool DeserializePodSchemaPayload(const StoredComponentSchema& schema, void* component, std::string_view payload);
+void ClonePodSchemaFields(const StoredComponentSchema& schema,
+                          const void* src,
+                          void* dst,
+                          const SDK::EntityRemap* remaps,
+                          std::uint32_t remapCount) noexcept;
+bool RegisterSchemaForNativeType(PluginServiceSession::State& state, const std::shared_ptr<NativeType>& type);
+void UnregisterSchemaForNativeType(NativeType& type) noexcept;
 std::uint64_t ResolveEditorPanelTargetEntity(const PluginServiceSession::State& state,
                                              const PluginServicesDetail::RegisteredEditorPanel& panel,
                                              std::uint64_t sceneId,

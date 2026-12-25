@@ -37,7 +37,8 @@ namespace Kite {
         Despawn = 2,
         FullSnapshot = 3,
         DeltaSnapshot = 4,
-        SnapshotAck = 5
+        SnapshotAck = 5,
+        ReflectedComponentDelta = 6
     };
 
     struct ReplicationConfig {
@@ -94,6 +95,12 @@ namespace Kite {
                                                        uint32_t sequence, bool forceFull,
                                                        PeerId targetPeer = kInvalidPeerId);
 
+        // Builds a standalone delta or full packet for any reflected component with Replicated fields.
+        std::vector<uint8_t> BuildReflectedComponentDeltaPacket(Scene& scene, uint64_t netId,
+                                                              const TypeDescriptor& desc,
+                                                              uint32_t sequence, bool forceFull,
+                                                              PeerId targetPeer = kInvalidPeerId);
+
         // Helper for M25 reflection delta queries.
         static bool ComputeReplicatedPropertyChanges(const TypeDescriptor& desc, const void* component,
                                                      const std::vector<std::vector<uint8_t>>& baselineBytes,
@@ -128,6 +135,9 @@ namespace Kite {
             std::array<uint32_t, 3> LastSentMotionMatch{};
             std::array<int16_t, 2> LastAckedMotionMatchBlend{};
             std::array<int16_t, 2> LastSentMotionMatchBlend{};
+            std::unordered_map<std::string, std::vector<std::vector<uint8_t>>> LastAckedCompFields;
+            std::unordered_map<std::string, std::vector<std::vector<uint8_t>>> LastSentCompFields;
+            std::unordered_map<std::string, uint32_t> LastSentCompSeq;
         };
 
         struct PeerReplicationState {

@@ -798,6 +798,14 @@ namespace Kite {
             const auto& compsToRestore = isUndo ? diff.RemovedComponents : diff.AddedComponents;
             const auto& propOps = isUndo ? diff.ReversePropertyOps : diff.ForwardPropertyOps;
 
+            // Restore extension YAML before applying reflected component/property ops so
+            // schema-reflected plugin components never get clobbered by DestroyExtensions().
+            if (diff.ExtensionChanged) {
+                scene.DestroyExtensions(ent);
+                const std::string& targetExt = isUndo ? diff.BeforeExtensionYaml : diff.AfterExtensionYaml;
+                RestoreExtensionSections(scene, ent, targetExt, context);
+            }
+
             for (const auto& [compName, _] : compsToRemove) {
                 if (physicsScene && (compName == "FixedJoint3D" || compName == "HingeJoint3D" ||
                                      compName == "SliderJoint3D" || compName == "DistanceJoint3D" ||
@@ -869,11 +877,6 @@ namespace Kite {
                 } else {
                     registry.emplace_or_replace<PassiveExtensionComponent>(handle).Sections = targetPassive;
                 }
-            }
-            if (diff.ExtensionChanged) {
-                scene.DestroyExtensions(ent);
-                const std::string& targetExt = isUndo ? diff.BeforeExtensionYaml : diff.AfterExtensionYaml;
-                RestoreExtensionSections(scene, ent, targetExt, context);
             }
 
             if (diff.HierarchyChanged) {

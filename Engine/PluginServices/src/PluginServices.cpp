@@ -182,6 +182,7 @@ bool RegisterType(PluginServiceSession::State& state, std::uint64_t owner, const
     bool registered = false;
     try { registered = Registry::RegisterFor(state.Registrations, owner, ("kite.native.type/" + id).c_str(), token.get(), [](void* value) {
         std::unique_ptr<Token> token(static_cast<Token*>(value)); token->Type->Active = false;
+        UnregisterSchemaForNativeType(*token->Type);
         if (auto state = token->State.lock()) {
             const auto found = state->Types.find(token->Type->Id);
             if (found != state->Types.end() && found->second == token->Type) state->Types.erase(found);
@@ -193,6 +194,12 @@ bool RegisterType(PluginServiceSession::State& state, std::uint64_t owner, const
         }
     }); } catch (...) { state.Types.erase(id); state.TypesByHandle.pop_back(); throw; }
     if (!registered) { state.Types.erase(id); state.TypesByHandle.pop_back(); return false; }
+    if (hasSchema && !RegisterSchemaForNativeType(state, type)) {
+        type->Active = false;
+        state.Types.erase(id);
+        state.TypesByHandle.pop_back();
+        return false;
+    }
     type->OwnsUser = true; token.release();
     if (outHandle) *outHandle = handle;
     return true;
@@ -819,6 +826,7 @@ bool PluginServiceSession::Bind(std::string& error) {
         return SDK::SimulationScaleStatus::Ok;
     };
     m_State->RegisterOwnerTeardownHook(&ClearOwnerMemoryGauges);
+    InitPluginSchemaBridge(*m_State);
     InitPhysicsBaseService(*m_State);
     InitNavigationBaseService(*m_State);
     InitEnvironmentBaseService(*m_State);

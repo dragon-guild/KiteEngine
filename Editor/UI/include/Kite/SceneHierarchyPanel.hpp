@@ -91,6 +91,9 @@ namespace Kite {
             m_OnOpenAnimationStudioCallback = std::move(callback);
         }
         void SetCustomComponentDrawer(std::function<void(Entity)> callback) { m_CustomComponentDrawer = callback; }
+        void SetHasCustomPluginInspectorCallback(std::function<bool(std::string_view)> callback) {
+            m_HasCustomPluginInspector = std::move(callback);
+        }
         void SetCustomAddComponentDrawer(std::function<bool(Entity, std::string_view, int*, bool)> callback) {
             m_CustomAddComponentDrawer = std::move(callback);
         }
@@ -209,6 +212,7 @@ namespace Kite {
         std::function<void(const std::filesystem::path&, const MaterialComponent*)> m_OnOpenFlatMaterialInStudioCallback;
         std::function<void(const std::filesystem::path&)> m_OnOpenAnimationStudioCallback;
         std::function<void(Entity)> m_CustomComponentDrawer;
+        std::function<bool(std::string_view)> m_HasCustomPluginInspector;
         std::function<bool(Entity, std::string_view, int*, bool)> m_CustomAddComponentDrawer;
         std::function<void()> m_CustomCreateEntityDrawer;
         std::function<bool(Entity)> m_IsPilotingCameraCallback;

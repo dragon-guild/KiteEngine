@@ -15,6 +15,7 @@
 add_library(KitePluginServices STATIC
     src/PluginServices.cpp
     src/PluginScene.cpp
+    src/PluginSchemaBridge.cpp
     src/ProceduralGeometryService.cpp
     src/ProceduralGeometryService_Nanite.cpp
     src/ProceduralGeometryService_Staging.cpp

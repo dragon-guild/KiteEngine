@@ -77,10 +77,10 @@ namespace Kite {
             if (prop.CustomGet) {
                 return prop.CustomGet(componentPtr);
             }
-            if (!prop.ConstMemberPtr || !componentPtr) {
+            const void* ptr = prop.ResolveConstMemberPtr(componentPtr);
+            if (!ptr) {
                 return PropertyValue::Null();
             }
-            const void* ptr = prop.ConstMemberPtr(componentPtr);
             switch (prop.Type) {
                 case PropertyType::Bool: return PropertyValue::FromBool(*static_cast<const bool*>(ptr));
                 case PropertyType::Int32: return PropertyValue::FromInt(ReadSignedScalar(ptr, prop.SizeBytes ? prop.SizeBytes : 4));
@@ -99,9 +99,20 @@ namespace Kite {
                 case PropertyType::Vec4:
                 case PropertyType::Color4:
                     return PropertyValue::FromVec4(*static_cast<const glm::vec4*>(ptr));
-                case PropertyType::Quat: return PropertyValue::FromQuat(*static_cast<const glm::quat*>(ptr));
+                case PropertyType::Quat:
+                    if (prop.Storage == PropertyStorageKind::QuatWxyzFloat4) {
+                        const float* q = static_cast<const float*>(ptr);
+                        return PropertyValue::FromQuat(glm::quat(q[0], q[1], q[2], q[3]));
+                    }
+                    return PropertyValue::FromQuat(*static_cast<const glm::quat*>(ptr));
                 case PropertyType::IVec3: return PropertyValue::FromIVec3(*static_cast<const glm::ivec3*>(ptr));
-                case PropertyType::String: return PropertyValue::FromString(*static_cast<const std::string*>(ptr));
+                case PropertyType::String:
+                    if (prop.Storage == PropertyStorageKind::FixedCharBuffer) {
+                        const char* s = static_cast<const char*>(ptr);
+                        const size_t len = prop.SizeBytes > 0 ? strnlen(s, prop.SizeBytes) : 0;
+                        return PropertyValue::FromString(std::string(s, len));
+                    }
+                    return PropertyValue::FromString(*static_cast<const std::string*>(ptr));
                 case PropertyType::StringList: return PropertyValue::FromStringList(*static_cast<const std::vector<std::string>*>(ptr));
                 case PropertyType::Enum: {
                     const uint64_t raw = prop.IsSigned
@@ -111,6 +122,13 @@ namespace Kite {
                         return PropertyValue::FromString(prop.EnumToString(raw));
                     }
                     if (!prop.EnumNames.empty()) {
+                        if (prop.EnumValues.size() == prop.EnumNames.size()) {
+                            const int64_t sraw = static_cast<int64_t>(raw);
+                            for (size_t i = 0; i < prop.EnumValues.size(); ++i) {
+                                if (prop.EnumValues[i] == sraw) return PropertyValue::FromString(prop.EnumNames[i]);
+                            }
+                            return PropertyValue::FromString(prop.EnumNames.front());
+                        }
                         const size_t idx = static_cast<size_t>(raw);
                         return PropertyValue::FromString(idx < prop.EnumNames.size() ? prop.EnumNames[idx] : prop.EnumNames.front());
                     }
@@ -133,10 +151,10 @@ namespace Kite {
             if (prop.CustomSet) {
                 return prop.CustomSet(componentPtr, val);
             }
-            if (!prop.MemberPtr || !componentPtr) {
+            void* ptr = prop.ResolveMemberPtr(componentPtr);
+            if (!ptr) {
                 return false;
             }
-            void* ptr = prop.MemberPtr(componentPtr);
             switch (prop.Type) {
                 case PropertyType::Bool:
                     *static_cast<bool*>(ptr) = val.AsBool();
@@ -173,13 +191,28 @@ namespace Kite {
                     *static_cast<glm::vec4*>(ptr) = val.AsVec4();
                     return true;
                 case PropertyType::Quat:
-                    *static_cast<glm::quat*>(ptr) = val.AsQuat();
+                    if (prop.Storage == PropertyStorageKind::QuatWxyzFloat4) {
+                        const glm::quat q = val.AsQuat();
+                        float* dst = static_cast<float*>(ptr);
+                        dst[0] = q.w; dst[1] = q.x; dst[2] = q.y; dst[3] = q.z;
+                    } else {
+                        *static_cast<glm::quat*>(ptr) = val.AsQuat();
+                    }
                     return true;
                 case PropertyType::IVec3:
                     *static_cast<glm::ivec3*>(ptr) = val.AsIVec3();
                     return true;
                 case PropertyType::String:
-                    *static_cast<std::string*>(ptr) = val.AsString();
+                    if (prop.Storage == PropertyStorageKind::FixedCharBuffer) {
+                        if (prop.SizeBytes > 0) {
+                            std::memset(ptr, 0, prop.SizeBytes);
+                            const std::string& s = val.AsString();
+                            const size_t copyLen = std::min(s.size(), prop.SizeBytes - 1);
+                            if (copyLen > 0) std::memcpy(ptr, s.data(), copyLen);
+                        }
+                    } else {
+                        *static_cast<std::string*>(ptr) = val.AsString();
+                    }
                     return true;
                 case PropertyType::StringList:
                     *static_cast<std::vector<std::string>*>(ptr) = val.AsStringList();
@@ -193,7 +226,10 @@ namespace Kite {
                             const auto& s = val.AsString();
                             const auto it = std::find(prop.EnumNames.begin(), prop.EnumNames.end(), s);
                             if (it == prop.EnumNames.end()) return false;
-                            parsed = static_cast<uint64_t>(std::distance(prop.EnumNames.begin(), it));
+                            const size_t idx = static_cast<size_t>(std::distance(prop.EnumNames.begin(), it));
+                            parsed = (prop.EnumValues.size() == prop.EnumNames.size())
+                                ? static_cast<uint64_t>(prop.EnumValues[idx])
+                                : static_cast<uint64_t>(idx);
                         }
                     } else {
                         parsed = val.AsUInt64(0);
@@ -729,12 +765,12 @@ namespace Kite {
     bool ReflectedPropertyDrawer::DrawComponentCard(const InspectorDrawContext& ctx,
                                                     const TypeDescriptor& desc,
                                                     const CustomInspectorEntry* customEntry) {
-        if (!ctx.ScenePtr || !ctx.SelectedEntity || !desc.HasComponentFn || !desc.GetComponentMutableFn) {
+        if (!ctx.ScenePtr || !ctx.SelectedEntity || !desc.CanQueryComponent() || !desc.CanMutateComponent()) {
             return false;
         }
         auto& registry = ctx.ScenePtr->GetRegistry();
         const entt::entity handle = static_cast<entt::entity>(ctx.SelectedEntity);
-        if (!desc.HasComponentFn(registry, handle)) {
+        if (!desc.HasComponent(registry, handle)) {
             return false;
         }
 
@@ -752,7 +788,7 @@ namespace Kite {
             if (!match) return false;
         }
 
-        void* compPtr = desc.GetComponentMutableFn(registry, handle);
+        void* compPtr = desc.GetComponentMutable(registry, handle);
         if (!compPtr) return false;
 
         const std::string title = desc.DisplayName.empty() ? desc.TypeName : desc.DisplayName;
@@ -771,13 +807,13 @@ namespace Kite {
 
         bool removeRequested = false;
         if (ImGui::BeginPopup(popupId.c_str())) {
-            if (desc.CanReset && desc.ResetToDefaultFn) {
+            if (desc.CanReset && desc.CanResetComponent()) {
                 if (ImGui::MenuItem("Reset")) {
                     if (customEntry && customEntry->OnResetFn) {
                         customEntry->OnResetFn(ctx, compPtr);
                     } else {
-                        desc.ResetToDefaultFn(registry, handle);
-                        compPtr = desc.GetComponentMutableFn(registry, handle);
+                        desc.ResetToDefault(registry, handle);
+                        compPtr = desc.GetComponentMutable(registry, handle);
                     }
                     if (customEntry && customEntry->OnEditedFn && compPtr) {
                         customEntry->OnEditedFn(ctx, compPtr);
@@ -789,7 +825,7 @@ namespace Kite {
                 ImGui::EndDisabled();
             }
             ImGui::Separator();
-            if (desc.CanRemove && desc.RemoveComponentFn) {
+            if (desc.CanRemove && desc.CanRemoveComponent()) {
                 if (ImGui::MenuItem("Remove Component")) {
                     removeRequested = true;
                 }
@@ -815,7 +851,7 @@ namespace Kite {
             if (customEntry && customEntry->OnRemovedFn) {
                 customEntry->OnRemovedFn(ctx, compPtr);
             }
-            desc.RemoveComponentFn(registry, handle);
+            desc.RemoveComponent(registry, handle);
         }
         return edited;
     }

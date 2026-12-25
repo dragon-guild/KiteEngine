@@ -28,28 +28,66 @@ namespace Kite {
     namespace {
 
         std::vector<uint8_t> SerializePropertyScalar(const PropertyMeta& prop, const void* comp) {
-            BitWriter w(16u);
-            if (!prop.ConstMemberPtr) return {};
-            const void* ptr = prop.ConstMemberPtr(comp);
+            BitWriter w(32u);
+            const void* ptr = prop.ResolveConstMemberPtr(comp);
             if (!ptr) return {};
             switch (prop.Type) {
                 case PropertyType::Bool:   w.WriteBool(*static_cast<const bool*>(ptr)); break;
                 case PropertyType::Int32:  w.WriteInt32(*static_cast<const int32_t*>(ptr)); break;
+                case PropertyType::Int64:  w.WriteVarInt(*static_cast<const int64_t*>(ptr)); break;
                 case PropertyType::UInt32: w.WriteUInt32(*static_cast<const uint32_t*>(ptr)); break;
-                case PropertyType::UInt64: w.WriteUInt64(*static_cast<const uint64_t*>(ptr)); break;
+                case PropertyType::UInt64:
+                case PropertyType::EntityUUID:
+                case PropertyType::AssetUUID:
+                    w.WriteUInt64(*static_cast<const uint64_t*>(ptr));
+                    break;
                 case PropertyType::Float:  w.WriteFloat(*static_cast<const float*>(ptr)); break;
-                case PropertyType::Vec3: {
+                case PropertyType::Double: w.WriteDouble(*static_cast<const double*>(ptr)); break;
+                case PropertyType::Vec2: {
+                    const auto* v = static_cast<const glm::vec2*>(ptr);
+                    w.WriteFloat(v->x); w.WriteFloat(v->y);
+                    break;
+                }
+                case PropertyType::Vec3:
+                case PropertyType::Color3: {
                     const auto* v = static_cast<const glm::vec3*>(ptr);
                     w.WriteFloat(v->x); w.WriteFloat(v->y); w.WriteFloat(v->z);
                     break;
                 }
-                case PropertyType::Enum: {
+                case PropertyType::Vec4:
+                case PropertyType::Color4: {
+                    const auto* v = static_cast<const glm::vec4*>(ptr);
+                    w.WriteFloat(v->x); w.WriteFloat(v->y); w.WriteFloat(v->z); w.WriteFloat(v->w);
+                    break;
+                }
+                case PropertyType::Quat: {
+                    if (prop.Storage == PropertyStorageKind::QuatWxyzFloat4) {
+                        const float* q = static_cast<const float*>(ptr);
+                        w.WriteFloat(q[0]); w.WriteFloat(q[1]); w.WriteFloat(q[2]); w.WriteFloat(q[3]);
+                    } else {
+                        const auto* q = static_cast<const glm::quat*>(ptr);
+                        w.WriteFloat(q->w); w.WriteFloat(q->x); w.WriteFloat(q->y); w.WriteFloat(q->z);
+                    }
+                    break;
+                }
+                case PropertyType::Enum:
+                case PropertyType::Bitmask: {
                     uint64_t raw = 0u;
                     if (prop.SizeBytes == 1u) raw = *static_cast<const uint8_t*>(ptr);
                     else if (prop.SizeBytes == 2u) raw = *static_cast<const uint16_t*>(ptr);
                     else if (prop.SizeBytes == 4u) raw = *static_cast<const uint32_t*>(ptr);
                     else raw = *static_cast<const uint64_t*>(ptr);
                     w.WriteVarUInt(raw);
+                    break;
+                }
+                case PropertyType::String: {
+                    if (prop.Storage == PropertyStorageKind::FixedCharBuffer) {
+                        const char* s = static_cast<const char*>(ptr);
+                        const size_t len = prop.SizeBytes > 0 ? strnlen(s, prop.SizeBytes) : 0;
+                        w.WriteString(std::string_view(s, len), 256u);
+                    } else {
+                        w.WriteString(*static_cast<const std::string*>(ptr), 256u);
+                    }
                     break;
                 }
                 default:
@@ -59,8 +97,7 @@ namespace Kite {
         }
 
         void DeserializePropertyScalar(const PropertyMeta& prop, void* comp, BitReader& r) {
-            if (!prop.MemberPtr) return;
-            void* ptr = prop.MemberPtr(comp);
+            void* ptr = prop.ResolveMemberPtr(comp);
             if (!ptr) return;
             switch (prop.Type) {
                 case PropertyType::Bool: {
@@ -73,34 +110,99 @@ namespace Kite {
                     if (!r.HasError()) *static_cast<int32_t*>(ptr) = v;
                     break;
                 }
+                case PropertyType::Int64: {
+                    const int64_t v = r.ReadVarInt();
+                    if (!r.HasError()) *static_cast<int64_t*>(ptr) = v;
+                    break;
+                }
                 case PropertyType::UInt32: {
                     const uint32_t v = r.ReadUInt32();
                     if (!r.HasError()) *static_cast<uint32_t*>(ptr) = v;
                     break;
                 }
-                case PropertyType::UInt64: {
+                case PropertyType::UInt64:
+                case PropertyType::EntityUUID:
+                case PropertyType::AssetUUID: {
                     const uint64_t v = r.ReadUInt64();
                     if (!r.HasError()) *static_cast<uint64_t*>(ptr) = v;
                     break;
                 }
                 case PropertyType::Float: {
                     const float v = r.ReadFloat();
-                    if (!r.HasError()) *static_cast<float*>(ptr) = v;
+                    if (!r.HasError() && std::isfinite(v)) *static_cast<float*>(ptr) = v;
                     break;
                 }
-                case PropertyType::Vec3: {
+                case PropertyType::Double: {
+                    const double v = r.ReadDouble();
+                    if (!r.HasError() && std::isfinite(v)) *static_cast<double*>(ptr) = v;
+                    break;
+                }
+                case PropertyType::Vec2: {
+                    glm::vec2 v{};
+                    v.x = r.ReadFloat(); v.y = r.ReadFloat();
+                    if (!r.HasError() && std::isfinite(v.x) && std::isfinite(v.y)) {
+                        *static_cast<glm::vec2*>(ptr) = v;
+                    }
+                    break;
+                }
+                case PropertyType::Vec3:
+                case PropertyType::Color3: {
                     glm::vec3 v{};
                     v.x = r.ReadFloat(); v.y = r.ReadFloat(); v.z = r.ReadFloat();
-                    if (!r.HasError()) *static_cast<glm::vec3*>(ptr) = v;
+                    if (!r.HasError() && std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z)) {
+                        *static_cast<glm::vec3*>(ptr) = v;
+                    }
                     break;
                 }
-                case PropertyType::Enum: {
+                case PropertyType::Vec4:
+                case PropertyType::Color4: {
+                    glm::vec4 v{};
+                    v.x = r.ReadFloat(); v.y = r.ReadFloat(); v.z = r.ReadFloat(); v.w = r.ReadFloat();
+                    if (!r.HasError() && std::isfinite(v.x) && std::isfinite(v.y) &&
+                        std::isfinite(v.z) && std::isfinite(v.w)) {
+                        *static_cast<glm::vec4*>(ptr) = v;
+                    }
+                    break;
+                }
+                case PropertyType::Quat: {
+                    const float qw = r.ReadFloat();
+                    const float qx = r.ReadFloat();
+                    const float qy = r.ReadFloat();
+                    const float qz = r.ReadFloat();
+                    if (!r.HasError() && std::isfinite(qw) && std::isfinite(qx) &&
+                        std::isfinite(qy) && std::isfinite(qz)) {
+                        if (prop.Storage == PropertyStorageKind::QuatWxyzFloat4) {
+                            float* dst = static_cast<float*>(ptr);
+                            dst[0] = qw; dst[1] = qx; dst[2] = qy; dst[3] = qz;
+                        } else {
+                            *static_cast<glm::quat*>(ptr) = glm::quat(qw, qx, qy, qz);
+                        }
+                    }
+                    break;
+                }
+                case PropertyType::Enum:
+                case PropertyType::Bitmask: {
                     const uint64_t raw = r.ReadVarUInt();
                     if (r.HasError()) break;
                     if (prop.SizeBytes == 1u) *static_cast<uint8_t*>(ptr) = static_cast<uint8_t>(raw);
                     else if (prop.SizeBytes == 2u) *static_cast<uint16_t*>(ptr) = static_cast<uint16_t>(raw);
                     else if (prop.SizeBytes == 4u) *static_cast<uint32_t*>(ptr) = static_cast<uint32_t>(raw);
                     else *static_cast<uint64_t*>(ptr) = raw;
+                    break;
+                }
+                case PropertyType::String: {
+                    std::string s;
+                    if (r.ReadString(s, 256u) && !r.HasError()) {
+                        if (prop.Storage == PropertyStorageKind::FixedCharBuffer) {
+                            if (prop.SizeBytes > 0) {
+                                std::memset(ptr, 0, prop.SizeBytes);
+                                const size_t copyLen = std::min(s.size(), prop.SizeBytes - 1);
+                                if (copyLen > 0) std::memcpy(ptr, s.data(), copyLen);
+                            }
+                        } else {
+                            *static_cast<std::string*>(ptr) = std::move(s);
+                        }
+                    }
                     break;
                 }
                 default:
@@ -291,6 +393,58 @@ namespace Kite {
         return w.TakeBuffer();
     }
 
+    std::vector<uint8_t> SceneReplicationManager::BuildReflectedComponentDeltaPacket(
+        Scene& scene, uint64_t netId, const TypeDescriptor& desc,
+        uint32_t sequence, bool forceFull, PeerId targetPeer) {
+        if (desc.TypeName == "NetworkTransformComponent") return {};
+        const entt::entity handle = FindEntityByNetId(netId);
+        auto& reg = scene.GetRegistry();
+        if (handle == entt::null || !reg.valid(handle) || !desc.CanQueryComponent() || !desc.HasComponent(reg, handle)) {
+            return {};
+        }
+        const void* compPtr = desc.GetComponentConst(reg, handle);
+        if (!compPtr) return {};
+
+        bool hasAnyReplicated = false;
+        for (const auto& prop : desc.Properties) {
+            if (prop.IsReplicated()) { hasAnyReplicated = true; break; }
+        }
+        if (!hasAnyReplicated) return {};
+
+        PeerEntityState* pEnt = (targetPeer != kInvalidPeerId) ? &m_PeerStates[targetPeer].Entities[netId] : nullptr;
+        static const std::vector<std::vector<uint8_t>> kEmptyBaseline;
+        const std::vector<std::vector<uint8_t>>* basePtr = &kEmptyBaseline;
+        const bool hasBaseline = (pEnt && pEnt->LastAckedCompFields.contains(desc.TypeName));
+        if (!forceFull && hasBaseline) {
+            basePtr = &pEnt->LastAckedCompFields.at(desc.TypeName);
+        }
+
+        uint64_t propMask = 0u;
+        std::vector<std::vector<uint8_t>> currentFields;
+        ComputeReplicatedPropertyChanges(desc, compPtr, *basePtr, propMask, currentFields);
+        if (!forceFull && propMask == 0u) return {};
+
+        BitWriter w(64u);
+        w.WriteUInt8(static_cast<uint8_t>(ReplicationPacketKind::ReflectedComponentDelta));
+        w.WriteUInt64(netId);
+        w.WriteUInt32(sequence);
+        w.WriteString(desc.TypeName, 256u);
+        w.WriteVarUInt(propMask);
+        for (uint32_t i = 0u; i < currentFields.size(); ++i) {
+            if ((propMask & (1ull << i)) == 0u) continue;
+            const auto& bytes = currentFields[i];
+            w.WriteVarUInt(bytes.size());
+            if (!bytes.empty()) w.WriteBytes(bytes.data(), bytes.size());
+        }
+
+        if (pEnt) {
+            pEnt->LastSentCompFields[desc.TypeName] = std::move(currentFields);
+            pEnt->LastSentCompSeq[desc.TypeName] = sequence;
+        }
+        m_Metrics.LastPacketBytes = w.GetByteCount();
+        return w.TakeBuffer();
+    }
+
     void SceneReplicationManager::TickServer(Scene& scene, float dtSeconds, uint64_t) {
         if (!m_Session || !m_Session->IsServer() || dtSeconds < 0.0f) return;
 
@@ -454,6 +608,31 @@ namespace Kite {
                     m_Metrics.BytesSentTotal += pkt.size();
                     m_Metrics.BytesSentThisWindow += pkt.size();
                 }
+
+                // M65-C1.1: Replicate any non-NetworkTransformComponent reflected component with Replicated fields.
+                for (const TypeDescriptor* desc : ReflectionRegistry::Get().GetAllTypes()) {
+                    if (!desc || desc->TypeName == "NetworkTransformComponent" || !desc->CanQueryComponent()) continue;
+                    bool hasRep = false;
+                    for (const auto& prop : desc->Properties) {
+                        if (prop.IsReplicated()) { hasRep = true; break; }
+                    }
+                    if (!hasRep || !desc->HasComponent(reg, c.Handle)) continue;
+                    const bool compForceFull = !est.LastAckedCompFields.contains(desc->TypeName) ||
+                                               est.UnackedCount >= m_Config.ResyncAfterMissedAcks;
+                    const uint32_t compSeq = m_NextSeq++;
+                    auto cpkt = BuildReflectedComponentDeltaPacket(scene, c.NetId, *desc, compSeq, compForceFull, pid);
+                    if (cpkt.empty()) continue;
+                    const float ccost = static_cast<float>(cpkt.size());
+                    if (pst.ByteBudget < ccost) { ++deferredTotal; continue; }
+                    const SendFlags cflags = compForceFull ? SendFlags::ReliableOrdered : SendFlags::UnreliableSequenced;
+                    if (m_Session->SendToPeer(pid, static_cast<uint8_t>(NetChannel::Snapshots),
+                                              cflags, cpkt.data(), cpkt.size())) {
+                        pst.ByteBudget -= ccost;
+                        m_Metrics.DeltaSnapshotsSent++;
+                        m_Metrics.BytesSentTotal += cpkt.size();
+                        m_Metrics.BytesSentThisWindow += cpkt.size();
+                    }
+                }
             }
         }
         m_Metrics.LastEntitiesCulledAOI = culledTotal;
@@ -489,6 +668,15 @@ namespace Kite {
             auto eit = pit->second.Entities.find(netId);
             if (eit == pit->second.Entities.end()) return false;
             auto& est = eit->second;
+            for (const auto& [compName, compSeq] : est.LastSentCompSeq) {
+                if (compSeq == seq) {
+                    if (const auto sit = est.LastSentCompFields.find(compName); sit != est.LastSentCompFields.end()) {
+                        est.LastAckedCompFields[compName] = sit->second;
+                    }
+                    m_Metrics.AcksReceived++;
+                    return true;
+                }
+            }
             if (seq >= est.LastAckedSeq && seq <= est.LastSentSeq) {
                 est.LastAckedSeq = seq;
                 est.HasAckedBaseline = true;
@@ -636,6 +824,46 @@ namespace Kite {
             }
 
             if (r.HasError()) return false;
+            SendAck(fromPeer, netId, seq);
+            return true;
+        }
+
+        if (kind == ReplicationPacketKind::ReflectedComponentDelta) {
+            const uint64_t netId = r.ReadUInt64();
+            const uint32_t seq = r.ReadUInt32();
+            std::string typeName;
+            if (!r.ReadString(typeName, 256u) || r.HasError() || typeName.empty()) return false;
+            const uint64_t propMask = r.ReadVarUInt();
+            if (r.HasError()) return false;
+
+            const entt::entity h = FindEntityByNetId(netId);
+            if (h == entt::null || !reg.valid(h)) return false;
+
+            const TypeDescriptor* desc = ReflectionRegistry::Get().FindType(typeName);
+            if (!desc || !desc->CanQueryComponent() || !desc->CanMutateComponent()) return false;
+            void* compPtr = desc->GetComponentMutable(reg, h);
+            if (!compPtr && desc->CanEmplaceDefault()) {
+                compPtr = desc->EmplaceDefault(reg, h);
+            }
+            if (!compPtr) return false;
+
+            uint32_t bitIdx = 0u;
+            for (const auto& prop : desc->Properties) {
+                if (!prop.IsReplicated() || bitIdx >= 64u) continue;
+                if (propMask & (1ull << bitIdx)) {
+                    const uint64_t len = r.ReadVarUInt();
+                    if (r.HasError() || len > 512u) return false;
+                    std::vector<uint8_t> buf(static_cast<size_t>(len));
+                    if (len > 0u && !r.ReadBytes(buf.data(), static_cast<size_t>(len))) return false;
+                    BitReader fr(buf.data(), buf.size());
+                    DeserializePropertyScalar(prop, compPtr, fr);
+                }
+                ++bitIdx;
+            }
+            if (r.HasError()) return false;
+            if (desc->PostDeserializeClampFn) {
+                desc->PostDeserializeClampFn(compPtr);
+            }
             SendAck(fromPeer, netId, seq);
             return true;
         }

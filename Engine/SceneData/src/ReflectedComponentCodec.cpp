@@ -111,10 +111,10 @@ namespace Kite::ReflectedCodecDetail {
             if (prop.CustomGet) {
                 return prop.CustomGet(component);
             }
-            if (!prop.ConstMemberPtr || !component) {
+            const void* ptr = prop.ResolveConstMemberPtr(component);
+            if (!ptr) {
                 return PropertyValue::Null();
             }
-            const void* ptr = prop.ConstMemberPtr(component);
             switch (prop.Type) {
                 case PropertyType::Bool:
                     return PropertyValue::FromBool(*static_cast<const bool*>(ptr));
@@ -141,10 +141,19 @@ namespace Kite::ReflectedCodecDetail {
                 case PropertyType::Color4:
                     return PropertyValue::FromVec4(*static_cast<const glm::vec4*>(ptr));
                 case PropertyType::Quat:
+                    if (prop.Storage == PropertyStorageKind::QuatWxyzFloat4) {
+                        const float* q = static_cast<const float*>(ptr);
+                        return PropertyValue::FromQuat(glm::quat(q[0], q[1], q[2], q[3]));
+                    }
                     return PropertyValue::FromQuat(*static_cast<const glm::quat*>(ptr));
                 case PropertyType::IVec3:
                     return PropertyValue::FromIVec3(*static_cast<const glm::ivec3*>(ptr));
                 case PropertyType::String:
+                    if (prop.Storage == PropertyStorageKind::FixedCharBuffer) {
+                        const char* s = static_cast<const char*>(ptr);
+                        const size_t len = prop.SizeBytes > 0 ? strnlen(s, prop.SizeBytes) : 0;
+                        return PropertyValue::FromString(std::string(s, len));
+                    }
                     return PropertyValue::FromString(*static_cast<const std::string*>(ptr));
                 case PropertyType::StringList:
                     return PropertyValue::FromStringList(*static_cast<const std::vector<std::string>*>(ptr));
@@ -154,6 +163,17 @@ namespace Kite::ReflectedCodecDetail {
                         return PropertyValue::FromString(prop.EnumToString(raw));
                     }
                     if (!prop.EnumNames.empty()) {
+                        if (prop.EnumValues.size() == prop.EnumNames.size()) {
+                            const int64_t signedRaw = prop.IsSigned ? static_cast<int64_t>(raw) : static_cast<int64_t>(raw);
+                            for (size_t i = 0; i < prop.EnumValues.size(); ++i) {
+                                if (prop.EnumValues[i] == signedRaw) {
+                                    return PropertyValue::FromString(prop.EnumNames[i]);
+                                }
+                            }
+                            return prop.IsSigned
+                                ? PropertyValue::FromInt(static_cast<int64_t>(raw))
+                                : PropertyValue::FromUInt64(raw);
+                        }
                         const size_t idx = static_cast<size_t>(raw);
                         return PropertyValue::FromString(
                             idx < prop.EnumNames.size() ? prop.EnumNames[idx] : prop.EnumNames.front());
@@ -180,10 +200,10 @@ namespace Kite::ReflectedCodecDetail {
                 prop.CustomSet(component, val);
                 return;
             }
-            if (!prop.MemberPtr || !component) {
+            void* ptr = prop.ResolveMemberPtr(component);
+            if (!ptr) {
                 return;
             }
-            void* ptr = prop.MemberPtr(component);
             switch (prop.Type) {
                 case PropertyType::Bool: {
                     auto& dst = *static_cast<bool*>(ptr);
@@ -240,8 +260,15 @@ namespace Kite::ReflectedCodecDetail {
                     break;
                 }
                 case PropertyType::Quat: {
-                    auto& dst = *static_cast<glm::quat*>(ptr);
-                    dst = val.AsQuat(dst);
+                    if (prop.Storage == PropertyStorageKind::QuatWxyzFloat4) {
+                        float* dst = static_cast<float*>(ptr);
+                        const glm::quat cur(dst[0], dst[1], dst[2], dst[3]);
+                        const glm::quat q = val.AsQuat(cur);
+                        dst[0] = q.w; dst[1] = q.x; dst[2] = q.y; dst[3] = q.z;
+                    } else {
+                        auto& dst = *static_cast<glm::quat*>(ptr);
+                        dst = val.AsQuat(dst);
+                    }
                     break;
                 }
                 case PropertyType::IVec3: {
@@ -250,9 +277,18 @@ namespace Kite::ReflectedCodecDetail {
                     break;
                 }
                 case PropertyType::String: {
-                    auto& dst = *static_cast<std::string*>(ptr);
                     if (val.Kind == PropertyValueKind::String) {
-                        dst = val.AsString();
+                        if (prop.Storage == PropertyStorageKind::FixedCharBuffer) {
+                            if (prop.SizeBytes > 0) {
+                                std::memset(ptr, 0, prop.SizeBytes);
+                                const std::string& s = val.AsString();
+                                const size_t copyLen = std::min(s.size(), prop.SizeBytes - 1);
+                                if (copyLen > 0) std::memcpy(ptr, s.data(), copyLen);
+                            }
+                        } else {
+                            auto& dst = *static_cast<std::string*>(ptr);
+                            dst = val.AsString();
+                        }
                     }
                     break;
                 }
@@ -273,7 +309,10 @@ namespace Kite::ReflectedCodecDetail {
                         } else if (!prop.EnumNames.empty()) {
                             for (size_t i = 0; i < prop.EnumNames.size(); ++i) {
                                 if (prop.EnumNames[i] == val.AsString()) {
-                                    WriteEnumRaw(prop, ptr, static_cast<uint64_t>(i));
+                                    const uint64_t raw = (prop.EnumValues.size() == prop.EnumNames.size())
+                                        ? static_cast<uint64_t>(prop.EnumValues[i])
+                                        : static_cast<uint64_t>(i);
+                                    WriteEnumRaw(prop, ptr, raw);
                                     break;
                                 }
                             }

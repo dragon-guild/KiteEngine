@@ -20,6 +20,7 @@
 #include <Kite/AssetDSL.hpp>
 #include <Kite/AssetManager.hpp>
 #include <Kite/CameraComponents.hpp>
+#include <Kite/ExtensionDocument.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/Log.hpp>
 #include <Kite/MaterialComponentCodec.hpp>
@@ -546,7 +547,16 @@ namespace Kite {
             if (context && context->CustomEntitySerializer) {
                 context->CustomEntitySerializer(e, extStream);
             }
-            if (!ParseExtensionStreamSections(extStream.str(), node.PassiveSections)) return doc;
+            std::vector<UnknownComponentSection> extSections;
+            if (!ParseExtensionStreamSections(extStream.str(), extSections)) return doc;
+            for (auto& sec : extSections) {
+                ExtensionDocument extDoc;
+                if (ParseExtensionDocument(sec.SectionName, sec.Lines, extDoc) &&
+                    node.Components.contains(extDoc.TypeId)) {
+                    continue;
+                }
+                node.PassiveSections.push_back(std::move(sec));
+            }
 
             nodeMap.emplace(static_cast<u64>(node.NodeUUID), std::move(node));
         }
@@ -1150,6 +1160,11 @@ namespace Kite {
 
             // Restore passive / plugin extension sections.
             for (const auto& sec : node->PassiveSections) {
+                ExtensionDocument extDoc;
+                if (ParseExtensionDocument(sec.SectionName, sec.Lines, extDoc) &&
+                    node->Components.contains(extDoc.TypeId)) {
+                    continue;
+                }
                 bool handled = false;
                 if (context && context->CustomSectionDeserializer) {
                     handled = context->CustomSectionDeserializer(entity, sec.SectionName, sec.Lines);

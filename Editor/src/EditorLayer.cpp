@@ -394,6 +394,9 @@ void EditorLayer::OnAttach() {
     m_SceneHierarchyPanel.SetCustomComponentDrawer([this](Kite::Entity entity) {
         if (m_PluginSession && !WorkFrozen()) m_PluginSession->EditorServices().DrawComponents(entity);
     });
+    m_SceneHierarchyPanel.SetHasCustomPluginInspectorCallback([this](std::string_view typeId) -> bool {
+        return m_PluginSession && !WorkFrozen() && m_PluginSession->EditorServices().HasInspector(typeId);
+    });
 
     m_SceneHierarchyPanel.SetCustomAddComponentDrawer(
         [this](Kite::Entity entity, std::string_view searchQuery, int* outVisibleCount, bool drawLeadingSeparator) -> bool {

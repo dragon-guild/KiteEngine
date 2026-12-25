@@ -40,6 +40,7 @@ public:
     void SetViewportGizmoContext(const float* view16, const float* proj16,
                                  float rectX, float rectY, float rectW, float rectH,
                                  bool enabled);
+    bool HasInspector(std::string_view typeId) const;
     bool DrawComponents(Entity entity);
     bool DrawAddComponents(Entity entity,
                            std::string_view searchQuery = {},
