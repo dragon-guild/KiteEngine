@@ -166,6 +166,9 @@ namespace Kite {
             if (teleported) {
                 ioState.SmoothedStrideScale = 1.0f;
                 ioState.SmoothedOrientationYaw = 0.0f;
+                ioState.PelvisSpringPosY = 0.0f;
+                ioState.PelvisSpringVelY = 0.0f;
+                ioState.PelvisSpringInitialized = false;
             }
         }
 
@@ -245,6 +248,50 @@ namespace Kite {
             }
             ioPose.Transforms[static_cast<size_t>(pelvisIdx)].Translation += localDrop;
             ioPose.ComputeGlobalMatricesWithOrder(skeleton, evalOrder, globals);
+        }
+
+        // 2B. Pelvis Spring Damper (cushions abrupt vertical drops such as Run Loop -> Turn_180)
+        if (config.EnablePelvisSpring && pelvisIdx >= 0 && static_cast<size_t>(pelvisIdx) < boneCount && input.IsGrounded) {
+            const float targetPelvisY = glm::dot(glm::vec3(globals[static_cast<size_t>(pelvisIdx)][3]), upAxis);
+            if (!ioState.PelvisSpringInitialized || teleported || !std::isfinite(ioState.PelvisSpringPosY) ||
+                !std::isfinite(ioState.PelvisSpringVelY)) {
+                ioState.PelvisSpringPosY = targetPelvisY;
+                ioState.PelvisSpringVelY = 0.0f;
+                ioState.PelvisSpringInitialized = true;
+            } else {
+                const float k = std::max(1.0f, config.PelvisSpringStiffness);
+                const float zeta = std::clamp(config.PelvisSpringDampingRatio, 0.2f, 2.0f);
+                const float c = 2.0f * std::sqrt(k) * zeta;
+                const float clampedDt = std::min(fixedDt, 0.05f);
+                const int substeps = (clampedDt > 0.016f) ? 2 : 1;
+                const float h = clampedDt / static_cast<float>(substeps);
+                for (int s = 0; s < substeps; ++s) {
+                    const float disp = ioState.PelvisSpringPosY - targetPelvisY;
+                    const float accel = -k * disp - c * ioState.PelvisSpringVelY;
+                    ioState.PelvisSpringVelY += accel * h;
+                    ioState.PelvisSpringPosY += ioState.PelvisSpringVelY * h;
+                }
+                const float maxOff = std::max(0.0f, config.MaxPelvisSpringOffset);
+                const float deltaY = std::clamp(ioState.PelvisSpringPosY - targetPelvisY, -maxOff, maxOff);
+                ioState.PelvisSpringPosY = targetPelvisY + deltaY;
+                if (std::abs(deltaY) > 1e-5f) {
+                    glm::vec3 localDelta = upAxis * deltaY;
+                    const int pelvisParent = skeleton.GetBones()[static_cast<size_t>(pelvisIdx)].ParentID;
+                    if (pelvisParent >= 0 && static_cast<size_t>(pelvisParent) < boneCount) {
+                        const glm::mat3 parentLin(globals[static_cast<size_t>(pelvisParent)]);
+                        if (std::abs(glm::determinant(parentLin)) > 1e-10f) {
+                            localDelta = glm::inverse(parentLin) * (upAxis * deltaY);
+                        }
+                    }
+                    if (IsFiniteVec3(localDelta)) {
+                        ioPose.Transforms[static_cast<size_t>(pelvisIdx)].Translation += localDelta;
+                        ioPose.ComputeGlobalMatricesWithOrder(skeleton, evalOrder, globals);
+                    }
+                }
+            }
+        } else if (!input.IsGrounded || !config.EnablePelvisSpring) {
+            ioState.PelvisSpringInitialized = false;
+            ioState.PelvisSpringVelY = 0.0f;
         }
 
         // Record pelvis anchor + base foot ankle positions AFTER orientation & pelvis compensation
@@ -331,6 +378,41 @@ namespace Kite {
                                       hipIdx, kneeIdx, ankleIdx,
                                       targetAnkleLocal, foot.PoleOffsetLocal,
                                       foot.MaxReachRatio, foot.Weight);
+            }
+
+            // 4. Heel-strike / toe-off ankle roll (bounded pitch around actor rightAxis)
+            if (config.EnableFootRoll && input.IsGrounded) {
+                const glm::vec3 solvedAnkleLocal(globals[static_cast<size_t>(ankleIdx)][3]);
+                float targetPitch = 0.0f;
+                const float maxPitch = std::max(0.0f, config.MaxFootRollRadians);
+                if (fState.HasPrevAnklePos && fixedDt > 1e-6f && maxPitch > 1e-4f) {
+                    const glm::vec3 vAnkle = (solvedAnkleLocal - fState.PrevAnkleActorPos) / fixedDt;
+                    const float vFwd = glm::dot(vAnkle, fwdAxis);
+                    const float vUp = glm::dot(vAnkle, upAxis);
+                    if (fState.LockWeight >= 0.85f) {
+                        targetPitch = 0.0f; // Planted foot stays flat
+                    } else if (vFwd > 0.2f && vUp < -0.05f) {
+                        // Heel-strike dorsiflexion
+                        const float mag = std::clamp((vFwd - 0.2f) * 0.25f + (-vUp - 0.05f) * 0.35f, 0.0f, 1.0f);
+                        targetPitch = mag * maxPitch;
+                    } else if (vFwd < -0.2f && vUp > 0.05f) {
+                        // Toe-off plantarflexion
+                        const float mag = std::clamp((-vFwd - 0.2f) * 0.25f + (vUp - 0.05f) * 0.35f, 0.0f, 1.0f);
+                        targetPitch = -mag * maxPitch;
+                    }
+                }
+                fState.PrevAnkleActorPos = solvedAnkleLocal;
+                fState.HasPrevAnklePos = true;
+                const float pitchAlpha = 1.0f - std::exp(-16.0f * fixedDt);
+                fState.SmoothedFootPitch = std::clamp(
+                    glm::mix(fState.SmoothedFootPitch, targetPitch, pitchAlpha), -maxPitch, maxPitch);
+                if (std::abs(fState.SmoothedFootPitch) > 1e-4f) {
+                    const glm::quat rollDelta = glm::angleAxis(fState.SmoothedFootPitch, rightAxis);
+                    ApplyGlobalRotationDelta(ioPose, skeleton, evalOrder, globals, ankleIdx, rollDelta);
+                }
+            } else {
+                fState.HasPrevAnklePos = false;
+                fState.SmoothedFootPitch = 0.0f;
             }
         }
 

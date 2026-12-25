@@ -1278,6 +1278,142 @@ namespace {
         return ok;
     }
 
+    bool TestPelvisSpringDamperAndFootRoll() {
+        std::cout << "[M64-PelvisSpring] Running TestPelvisSpringDamperAndFootRoll...\n";
+        bool ok = true;
+
+        const float dt = 1.0f / 60.0f;
+
+        // 1. Y-up meter rig: abrupt -0.30m pelvis drop (e.g. Run Loop -> Turn_180)
+        const auto rigDef = MakeRigDef();
+        auto rig = Kite::BuildAnimationSkeleton(rigDef);
+        std::vector<size_t> evalOrder;
+        ok &= Check(rig && rig->BuildEvaluationOrder(evalOrder), "Build Y-up rig for PelvisSpring");
+
+        Kite::LocomotionWarpingConfig cfg;
+        cfg.Enabled = true;
+        cfg.PelvisBoneName = "pelvis";
+        cfg.SpineRootBoneName = "";
+        cfg.OrientationWeight = 0.0f;
+        cfg.StrideWeight = 0.0f;
+        cfg.EnableFootLocking = false;
+        cfg.EnablePelvisSpring = true;
+        cfg.PelvisSpringStiffness = 180.0f;
+        cfg.PelvisSpringDampingRatio = 0.95f;
+        cfg.MaxPelvisSpringOffset = 0.14f;
+        cfg.EnableFootRoll = true;
+        cfg.MaxFootRollRadians = 0.21f;
+        cfg.Feet = {
+            { "Left", "thigh_l", "thigh_l", "foot_l", "", glm::vec3(0, 0, 1), 0.995f, 1.0f },
+            { "Right", "thigh_r", "thigh_r", "foot_r", "", glm::vec3(0, 0, 1), 0.995f, 1.0f }
+        };
+        // Note: thigh_l->foot_l isn't a 3-bone hip-knee-ankle chain in MakeRigDef, so build a proper 3-bone leg for FootRoll.
+        Kite::SkeletonDefinition legRigDef;
+        legRigDef.SchemaVersion = 1u;
+        legRigDef.Id = Kite::GenerateAnimationId();
+        legRigDef.Name = "SpringRollRig";
+        legRigDef.Bones = {
+            MakeBone("root", -1, glm::vec3(0.0f)),
+            MakeBone("pelvis", 0, glm::vec3(0.0f, 0.90f, 0.0f)),
+            MakeBone("thigh_l", 1, glm::vec3(-0.12f, -0.02f, 0.0f)),
+            MakeBone("calf_l", 2, glm::vec3(0.0f, -0.44f, 0.0f)),
+            MakeBone("foot_l", 3, glm::vec3(0.0f, -0.42f, 0.0f))
+        };
+        {
+            std::vector<glm::mat4> g(legRigDef.Bones.size(), glm::mat4(1.0f));
+            for (size_t i = 0; i < legRigDef.Bones.size(); ++i) {
+                const int p = legRigDef.Bones[i].ParentID;
+                g[i] = (p >= 0) ? (g[static_cast<size_t>(p)] * legRigDef.Bones[i].LocalTransform) : legRigDef.Bones[i].LocalTransform;
+                legRigDef.Bones[i].InverseBindMatrix = glm::inverse(g[i]);
+            }
+            legRigDef.CompatibilitySignature = Kite::SkeletonDefinition::ComputeSignature(legRigDef.Bones);
+        }
+        auto legRig = Kite::BuildAnimationSkeleton(legRigDef);
+        std::vector<size_t> legOrder;
+        ok &= Check(legRig && legRig->BuildEvaluationOrder(legOrder), "Build 3-bone leg rig");
+        cfg.Feet = { { "Left", "thigh_l", "calf_l", "foot_l", "", glm::vec3(0, 0, 1), 0.995f, 1.0f } };
+
+        Kite::LocomotionWarpingInput inp;
+        inp.ActorWorldPosD = glm::dvec3(0.0);
+        inp.ActorWorldMatrix = glm::mat4(1.0f);
+        inp.IsGrounded = true;
+
+        Kite::LocomotionWarpingRuntimeState state;
+        Kite::AnimationPose pose;
+        pose.InitFromSkeletonBindPose(*legRig);
+        Kite::LocomotionWarpingSolver::Solve(pose, *legRig, legOrder, cfg, inp, dt, state);
+        ok &= Check(std::abs(pose.Transforms[1].Translation.y - 0.90f) < 1e-4f, "Init pelvis spring at 0.90m");
+
+        // Abrupt drop to 0.60m (-0.30m) + simulate forward-descending foot motion for heel-strike roll.
+        float firstFrameY = 0.0f;
+        float minFootY = 10.0f;
+        for (int i = 0; i < 30; ++i) {
+            pose.InitFromSkeletonBindPose(*legRig);
+            pose.Transforms[1].Translation.y = 0.60f;
+            pose.Transforms[2].Rotation = glm::angleAxis(0.15f + 0.02f * static_cast<float>(i), glm::vec3(-1.0f, 0.0f, 0.0f));
+            ok &= Check(Kite::LocomotionWarpingSolver::Solve(pose, *legRig, legOrder, cfg, inp, dt, state),
+                        "PelvisSpring + FootRoll tick succeeds");
+            ok &= Check(PoseIsFinite(pose), "PelvisSpring + FootRoll pose finite");
+            if (i == 0) {
+                firstFrameY = pose.Transforms[1].Translation.y;
+            }
+            minFootY = std::min(minFootY, pose.Transforms[1].Translation.y);
+        }
+        std::cout << "  Pelvis drop 0.90->0.60m: frame1=" << firstFrameY
+                  << "m, settled=" << pose.Transforms[1].Translation.y
+                  << "m, footPitch=" << state.FootStates[0].SmoothedFootPitch << " rad\n";
+        ok &= Check(firstFrameY >= 0.72f && firstFrameY <= 0.76f,
+                    "PelvisSpring cushions sudden -0.30m drop within MaxPelvisSpringOffset (0.14m)");
+        ok &= Check(std::abs(pose.Transforms[1].Translation.y - 0.60f) < 0.03f,
+                    "PelvisSpring converges smoothly to target 0.60m within 0.5s");
+        ok &= Check(std::abs(state.FootStates[0].SmoothedFootPitch) <= cfg.MaxFootRollRadians + 1e-4f,
+                    "FootRoll pitch stays strictly bounded within MaxFootRollRadians");
+        ok &= Check(minFootY > 0.56f, "PelvisSpring does not noticeably overshoot downward");
+
+        // 2. Z-up cm rig (scale 0.01) pelvis spring safety check.
+        Kite::SkeletonDefinition cmRigDef;
+        cmRigDef.SchemaVersion = 1u;
+        cmRigDef.Id = Kite::GenerateAnimationId();
+        cmRigDef.Name = "CmSpringRig";
+        auto addCmBone = [&](const std::string& name, int parent, const glm::vec3& t, const glm::quat& r, const glm::vec3& s) {
+            Kite::Bone b;
+            b.Name = name; b.ParentID = parent; b.HasExplicitBindTRS = true;
+            b.BindTranslation = t; b.BindRotation = r; b.BindScale = s;
+            b.LocalTransform = glm::translate(glm::mat4(1.0f), t) * glm::mat4_cast(r) * glm::scale(glm::mat4(1.0f), s);
+            cmRigDef.Bones.push_back(std::move(b));
+        };
+        const glm::quat rxNeg90 = glm::angleAxis(-1.57079633f, glm::vec3(1.0f, 0.0f, 0.0f));
+        addCmBone("FBX_Node_0", -1, glm::vec3(0.0f), rxNeg90, glm::vec3(0.01f));
+        addCmBone("root", 0, glm::vec3(0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
+        addCmBone("pelvis", 1, glm::vec3(0.0f, 0.0f, 90.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
+        {
+            std::vector<glm::mat4> cmG(cmRigDef.Bones.size(), glm::mat4(1.0f));
+            for (size_t i = 0; i < cmRigDef.Bones.size(); ++i) {
+                const int p = cmRigDef.Bones[i].ParentID;
+                cmG[i] = (p >= 0) ? (cmG[static_cast<size_t>(p)] * cmRigDef.Bones[i].LocalTransform) : cmRigDef.Bones[i].LocalTransform;
+                cmRigDef.Bones[i].InverseBindMatrix = glm::inverse(cmG[i]);
+            }
+            cmRigDef.CompatibilitySignature = Kite::SkeletonDefinition::ComputeSignature(cmRigDef.Bones);
+        }
+        auto cmRig = Kite::BuildAnimationSkeleton(cmRigDef);
+        std::vector<size_t> cmOrder;
+        ok &= Check(cmRig && cmRig->BuildEvaluationOrder(cmOrder), "Build Z-up cm rig for PelvisSpring");
+        cfg.Feet.clear();
+        Kite::LocomotionWarpingRuntimeState cmState;
+        Kite::AnimationPose cmPose;
+        cmPose.InitFromSkeletonBindPose(*cmRig);
+        Kite::LocomotionWarpingSolver::Solve(cmPose, *cmRig, cmOrder, cfg, inp, dt, cmState);
+        cmPose.InitFromSkeletonBindPose(*cmRig);
+        cmPose.Transforms[2].Translation.z = 60.0f; // 0.60m drop in cm
+        Kite::LocomotionWarpingSolver::Solve(cmPose, *cmRig, cmOrder, cfg, inp, dt, cmState);
+        std::vector<glm::mat4> cmG;
+        cmPose.ComputeGlobalMatricesWithOrder(*cmRig, cmOrder, cmG);
+        std::cout << "  Z-up cm PelvisSpring drop 0.90->0.60m: frame1 actorY=" << cmG[2][3].y << "m\n";
+        ok &= Check(cmG[2][3].y >= 0.72f && cmG[2][3].y <= 0.76f,
+                    "Z-up cm PelvisSpring converts actor meter offset cleanly to local cm");
+        return ok;
+    }
+
 } // namespace
 
 int main() {
@@ -1289,6 +1425,7 @@ int main() {
     allOk &= TestMirroredCurveSwapAndFootLocking();
     allOk &= TestDeadBlendContinuityAndZeroAlloc();
     allOk &= TestOffsetRootBoneDecouplingAndZUpScale();
+    allOk &= TestPelvisSpringDamperAndFootRoll();
     if (!allOk) {
         std::cerr << "KiteM64BlendStackAndChooserTests: FAILED\n";
         return 1;

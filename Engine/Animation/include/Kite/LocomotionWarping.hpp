@@ -57,6 +57,12 @@ namespace Kite {
         float LockReleaseBlendRate = 18.0f;
         float MaxFootLockDistance = 0.65f;
         float TeleportResetDistance = 2.5f;
+        bool EnablePelvisSpring = false;
+        float PelvisSpringStiffness = 180.0f;
+        float PelvisSpringDampingRatio = 0.95f;
+        float MaxPelvisSpringOffset = 0.14f;
+        bool EnableFootRoll = false;
+        float MaxFootRollRadians = 0.21f; // ~12 deg
         glm::vec3 LocalForwardAxis{ 0.0f, 0.0f, 1.0f };
         glm::vec3 LocalUpAxis{ 0.0f, 1.0f, 0.0f };
         std::vector<LocomotionFootConfig> Feet;
@@ -74,11 +80,17 @@ namespace Kite {
         glm::dvec3 AnchorWorldPosD{ 0.0 };
         float LockWeight = 0.0f;
         bool Anchored = false;
+        glm::vec3 PrevAnkleActorPos{ 0.0f };
+        bool HasPrevAnklePos = false;
+        float SmoothedFootPitch = 0.0f;
     };
 
     struct LocomotionWarpingRuntimeState {
         float SmoothedStrideScale = 1.0f;
         float SmoothedOrientationYaw = 0.0f;
+        float PelvisSpringPosY = 0.0f;
+        float PelvisSpringVelY = 0.0f;
+        bool PelvisSpringInitialized = false;
         glm::dvec3 PrevActorWorldPosD{ 0.0 };
         bool Initialized = false;
         std::vector<LocomotionFootLockState> FootStates;
@@ -87,6 +99,9 @@ namespace Kite {
         void Reset() noexcept {
             SmoothedStrideScale = 1.0f;
             SmoothedOrientationYaw = 0.0f;
+            PelvisSpringPosY = 0.0f;
+            PelvisSpringVelY = 0.0f;
+            PelvisSpringInitialized = false;
             PrevActorWorldPosD = glm::dvec3(0.0);
             Initialized = false;
             FootStates.clear();
