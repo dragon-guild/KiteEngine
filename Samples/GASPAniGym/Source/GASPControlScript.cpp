@@ -81,6 +81,9 @@ void GASPControlScript::OnCreate() {
     m_IsCrouching = false;
     m_IsPivoting = false;
     m_PivotHoldTimer = 0.0f;
+    m_IsStarting = false;
+    m_StartHoldTimer = 0.0f;
+    m_PrevWishActive = false;
     m_FootIKUserEnabled = true;
     m_MotionMatchConfigured = false;
     m_IsTraversing = false;
@@ -142,6 +145,8 @@ void GASPControlScript::OnCreate() {
         anim.SetFloat("VerticalVelocity", 0.0f);
         anim.SetFloat("Speed", 0.0f);
         anim.SetInt("Gait", 0);
+        anim.SetBool("IsPivoting", false);
+        anim.SetBool("IsStarting", false);
         anim.SetBool("IsTraversing", false);
         anim.SetFloat("WeaponOverlayWeight", 0.0f);
         anim.SetFloat("PistolOverlayWeight", 0.0f);
@@ -834,6 +839,10 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         : m_DesiredFaceDir;
     const float faceWishDot = (wishLen > 0.05f) ? glm::dot(preFaceDir, wishDir) : 1.0f;
 
+    const int32_t gait = (wishLen <= 0.05f)
+        ? 0
+        : (walkHeld ? 1 : (sprintHeld ? 3 : 2));
+
     // Pivot state machine for sharp Orient-to-Movement reversals (e.g. A <-> D).
     // Stay in the Pivot DB through braking, apex, and the Turn_180 root-yaw phase
     // until actual facing has turned into wishDir (or safety timeout elapses).
@@ -842,28 +851,51 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
                                horizSpeed > 1.35f && velWishDot < -0.35f;
     if (sharpReversal) {
         m_IsPivoting = true;
-        m_PivotHoldTimer = 1.15f;
+        m_PivotHoldTimer = 0.85f;
     } else if (m_IsPivoting) {
-        const bool turnFinished = (faceWishDot > 0.82f && velWishDot > 0.65f && horizSpeed > 2.2f);
+        const bool turnFinished = (faceWishDot > 0.65f && velWishDot > 0.55f && horizSpeed > 1.8f);
         if (StrafeMode || m_IsCrouching || wishLen <= 0.05f || turnFinished || m_PivotHoldTimer <= 0.0f) {
             m_IsPivoting = false;
             m_PivotHoldTimer = 0.0f;
         }
     }
 
+    // Start state machine for Orient-to-Movement Run starts from Idle (Reface Starts).
+    if (!StrafeMode && !m_IsCrouching && !m_IsPivoting && gait == 2 && !m_PrevWishActive && horizSpeed < 1.2f) {
+        m_IsStarting = true;
+        m_StartHoldTimer = 0.55f;
+    } else if (m_IsStarting) {
+        m_StartHoldTimer = std::max(0.0f, m_StartHoldTimer - dt);
+        if (StrafeMode || m_IsCrouching || m_IsPivoting || wishLen <= 0.05f || gait != 2 ||
+            m_StartHoldTimer <= 0.0f || (horizSpeed > 3.2f && faceWishDot > 0.80f)) {
+            m_IsStarting = false;
+            m_StartHoldTimer = 0.0f;
+        }
+    }
+    m_PrevWishActive = (wishLen > 0.05f);
+
     // Sync dynamic Root Motion steering weights (UE5 GASP-style)
     ccc.ConsumeRootMotion = EnableRootMotionSteering;
     ccc.EnableRootMotionSteering = EnableRootMotionSteering;
     if (HasComponent<Kite::AnimatorComponent>()) {
-        GetComponent<Kite::AnimatorComponent>().ApplyRootMotion = EnableRootMotionSteering;
+        auto& animRM = GetComponent<Kite::AnimatorComponent>();
+        animRM.ApplyRootMotion = EnableRootMotionSteering;
+        animRM.PlaybackSpeed = m_IsPivoting ? 1.35f : 1.0f;
     }
     if (EnableRootMotionSteering) {
-        ccc.RootMotionMaxSteerDegPerSec = StrafeMode
-            ? 0.0f
-            : (m_IsPivoting ? ((faceWishDot < 0.0f) ? 0.0f : 60.0f) : RootMotionMaxSteerDegPerSec);
-        ccc.RootMotionSteerWeight = StrafeMode
-            ? 0.50f
-            : (m_IsPivoting ? ((faceWishDot < 0.0f) ? 0.05f : 0.25f) : RootMotionSteerWeight);
+        if (StrafeMode) {
+            ccc.RootMotionMaxSteerDegPerSec = 0.0f;
+            ccc.RootMotionSteerWeight = 0.50f;
+        } else if (m_IsPivoting) {
+            ccc.RootMotionMaxSteerDegPerSec = (faceWishDot < -0.25f) ? 25.0f : 110.0f;
+            ccc.RootMotionSteerWeight = (faceWishDot < -0.25f) ? 0.08f : 0.35f;
+        } else if (m_IsStarting) {
+            ccc.RootMotionMaxSteerDegPerSec = (faceWishDot < 0.50f) ? 45.0f : RootMotionMaxSteerDegPerSec;
+            ccc.RootMotionSteerWeight = (faceWishDot < 0.50f) ? 0.15f : RootMotionSteerWeight;
+        } else {
+            ccc.RootMotionMaxSteerDegPerSec = RootMotionMaxSteerDegPerSec;
+            ccc.RootMotionSteerWeight = RootMotionSteerWeight;
+        }
     }
 
     // Facing rotation: in Orient-to-Movement with Root Motion ON, SceneCharacterBridge owns
@@ -920,6 +952,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     if (HasComponent<Kite::LocomotionWarpingComponent>()) {
         auto& lw = GetComponent<Kite::LocomotionWarpingComponent>();
         const bool suppressOrientWarp = StrafeMode || m_IsPivoting ||
+            (m_IsStarting && faceWishDot < 0.50f) ||
             (wishLen > 0.05f && horizSpeed > 0.5f && velWishDot < 0.20f);
         lw.Enabled = ccc.IsGrounded && !m_IsTraversing;
         lw.Config.ReferenceClipSpeed = targetSpeed;
@@ -928,14 +961,12 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     }
 
     if (HasComponent<Kite::AnimatorComponent>()) {
-        const int32_t gait = (wishLen <= 0.05f)
-            ? 0
-            : (walkHeld ? 1 : (sprintHeld ? 3 : 2));
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         anim.SetBool("IsGrounded", ccc.IsGrounded);
         anim.SetBool("IsCrouching", m_IsCrouching);
         anim.SetBool("StrafeMode", StrafeMode);
         anim.SetBool("IsPivoting", m_IsPivoting);
+        anim.SetBool("IsStarting", m_IsStarting);
         anim.SetFloat("VerticalVelocity", ccc.Velocity.y);
         anim.SetFloat("Speed", horizSpeed);
         anim.SetInt("Gait", gait);

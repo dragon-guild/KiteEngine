@@ -26,6 +26,10 @@ ChooserTable {
         name: "IsPivoting"
         kind: "Bool"
     }
+    Column {
+        name: "IsStarting"
+        kind: "Bool"
+    }
 
     Row {
         name: "CrouchStrafe"
@@ -37,6 +41,7 @@ ChooserTable {
         Cell { op: "Any" }
         Cell { op: "Any" }
         Cell { op: "Equal" boolValue: true }
+        Cell { op: "Any" }
         Cell { op: "Any" }
     }
     Row {
@@ -50,6 +55,7 @@ ChooserTable {
         Cell { op: "Any" }
         Cell { op: "Equal" boolValue: false }
         Cell { op: "Any" }
+        Cell { op: "Any" }
     }
     Row {
         name: "WalkPivot"
@@ -62,6 +68,7 @@ ChooserTable {
         Cell { op: "Equal" intValue: 1 }
         Cell { op: "Equal" boolValue: false }
         Cell { op: "Equal" boolValue: true }
+        Cell { op: "Any" }
     }
     Row {
         name: "RunPivot"
@@ -72,6 +79,20 @@ ChooserTable {
         Cell { op: "Equal" boolValue: false }
         Cell { op: "Any" }
         Cell { op: "Equal" intValue: 2 }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Equal" boolValue: true }
+        Cell { op: "Any" }
+    }
+    Row {
+        name: "RunStart"
+        priority: 32
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run_Start.kiteasset"
+        resultTags: "locomotion,run,start"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 2 }
+        Cell { op: "Equal" boolValue: false }
         Cell { op: "Equal" boolValue: false }
         Cell { op: "Equal" boolValue: true }
     }
@@ -86,6 +107,7 @@ ChooserTable {
         Cell { op: "Equal" intValue: 3 }
         Cell { op: "Any" }
         Cell { op: "Any" }
+        Cell { op: "Any" }
     }
     Row {
         name: "WalkStrafe"
@@ -97,6 +119,7 @@ ChooserTable {
         Cell { op: "Any" }
         Cell { op: "Equal" intValue: 1 }
         Cell { op: "Equal" boolValue: true }
+        Cell { op: "Any" }
         Cell { op: "Any" }
     }
     Row {
@@ -110,6 +133,7 @@ ChooserTable {
         Cell { op: "Equal" intValue: 1 }
         Cell { op: "Equal" boolValue: false }
         Cell { op: "Any" }
+        Cell { op: "Any" }
     }
     Row {
         name: "RunStrafe"
@@ -121,6 +145,7 @@ ChooserTable {
         Cell { op: "Any" }
         Cell { op: "Equal" intValue: 2 }
         Cell { op: "Equal" boolValue: true }
+        Cell { op: "Any" }
         Cell { op: "Any" }
     }
     Row {
@@ -134,6 +159,7 @@ ChooserTable {
         Cell { op: "Equal" intValue: 2 }
         Cell { op: "Equal" boolValue: false }
         Cell { op: "Any" }
+        Cell { op: "Any" }
     }
     Row {
         name: "Idle"
@@ -144,6 +170,7 @@ ChooserTable {
         Cell { op: "Equal" boolValue: false }
         Cell { op: "Any" }
         Cell { op: "Equal" intValue: 0 }
+        Cell { op: "Any" }
         Cell { op: "Any" }
         Cell { op: "Any" }
     }

@@ -71,6 +71,9 @@ private:
     bool m_IsCrouching = false;
     bool m_IsPivoting = false;
     float m_PivotHoldTimer = 0.0f;
+    bool m_IsStarting = false;
+    float m_StartHoldTimer = 0.0f;
+    bool m_PrevWishActive = false;
     bool m_FootIKUserEnabled = true;
     bool m_MotionMatchConfigured = false;
     bool m_IsTraversing = false;

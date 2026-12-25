@@ -1,0 +1,28 @@
+# KiteFileIdentity: 1 11651323616416050190
+AnimationClip {
+    id: "anim-661507709747770821"
+    name: "M_Neutral_Run_Reface_Start_F_L_090"
+    version: 1
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    signature: "0a0fa353d677ffcc"
+    channelDataRef: "M_Neutral_Run_Reface_Start_F_L_090.animbin"
+    duration: 2.79999995
+    frameRate: 30
+
+    RootMotion {
+        mode: "LocomotionBone"
+        locomotionBone: "root"
+        extractTranslationX: true
+        extractTranslationY: true
+        extractTranslationZ: true
+        extractYaw: true
+    }
+
+    PoseSearchWindow {
+        id: "psw-commit"
+        kind: "BlockTransition"
+        startTime: 0.0
+        endTime: 0.22
+        tag: "Commit"
+    }
+}

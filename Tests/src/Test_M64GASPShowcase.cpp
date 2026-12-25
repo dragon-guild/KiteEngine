@@ -155,6 +155,9 @@ namespace {
         std::set<std::string> observedDbs;
         bool isPivoting = false;
         float pivotHoldTimer = 0.0f;
+        bool isStarting = false;
+        float startHoldTimer = 0.0f;
+        bool prevWishActive = false;
 
         for (int tick = 0; tick < totalTicks; ++tick) {
             const float t = tick * dt;
@@ -164,12 +167,14 @@ namespace {
             int32_t gait = 0;
             bool steadyState = false;
 
-            if (t < 1.0f) {
-                desiredSpeed = 0.0f; gait = 0; steadyState = (t > 0.35f);
-            } else if (t < 2.5f) {
-                desiredDir = { 0.0f, -1.0f }; desiredSpeed = 2.0f; gait = 1; steadyState = (t > 1.5f);
+            if (t < 0.6f) {
+                desiredSpeed = 0.0f; gait = 0; steadyState = (t > 0.25f);
+            } else if (t < 1.8f) {
+                desiredDir = { 0.0f, -1.0f }; desiredSpeed = 4.6f; gait = 2; steadyState = (t > 1.3f); // Idle -> Run Start -> Run
+            } else if (t < 3.0f) {
+                desiredDir = { 0.0f, -1.0f }; desiredSpeed = 2.0f; gait = 1; steadyState = (t > 2.3f);
             } else if (t < 4.0f) {
-                desiredDir = { 0.0f, -1.0f }; desiredSpeed = 4.6f; gait = 2; steadyState = (t > 3.0f);
+                desiredDir = { 0.0f, -1.0f }; desiredSpeed = 4.6f; gait = 2; steadyState = (t > 3.3f);
             } else if (t < 5.5f) {
                 desiredDir = { 1.0f, 0.0f }; desiredSpeed = 4.6f; gait = 2; steadyState = (t > 4.6f); // 90 deg turn
             } else if (t < 7.0f) {
@@ -206,6 +211,19 @@ namespace {
                 }
             }
 
+            const bool wishActive = (desiredSpeed > 0.1f);
+            if (!crouch && !isPivoting && gait == 2 && !prevWishActive && curSpeed < 1.2f) {
+                isStarting = true;
+                startHoldTimer = 0.55f;
+            } else if (isStarting) {
+                startHoldTimer = std::max(0.0f, startHoldTimer - dt);
+                if (crouch || isPivoting || !wishActive || gait != 2 || startHoldTimer <= 0.0f || curSpeed > 3.2f) {
+                    isStarting = false;
+                    startHoldTimer = 0.0f;
+                }
+            }
+            prevWishActive = wishActive;
+
             if (desiredSpeed > 0.1f) {
                 const glm::vec2 targetFwd = (velWishDot < -0.20f && curSpeed > 1.15f) ? velDir : desiredDir;
                 const float turnRate = (isPivoting && velWishDot >= -0.20f) ? 9.0f : 6.0f;
@@ -217,6 +235,7 @@ namespace {
             inst.SetBool("IsCrouching", crouch);
             inst.SetBool("StrafeMode", false);
             inst.SetBool("IsPivoting", isPivoting);
+            inst.SetBool("IsStarting", isStarting);
             inst.SetFloat("VerticalVelocity", 0.0f);
             inst.SetFloat("Speed", curSpeed);
             inst.SetInt("Gait", gait);
@@ -351,6 +370,36 @@ namespace {
         CHECK(observedDbs.contains("PSDB_GASP_Run_Pivot"));
         CHECK(observedDbs.contains("PSDB_GASP_Sprint"));
         CHECK(observedDbs.contains("PSDB_GASP_Crouch"));
+
+        // Exercise Idle -> Run with IsStarting=true to verify PSDB_GASP_Run_Start selection.
+        bool sawRunStart = false;
+        inst.SetBool("IsCrouching", false);
+        inst.SetBool("StrafeMode", false);
+        inst.SetBool("IsPivoting", false);
+        inst.SetBool("IsStarting", false);
+        inst.SetFloat("Speed", 0.0f);
+        inst.SetInt("Gait", 0);
+        for (int i = 0; i < 10; ++i) {
+            inst.StepFixed(dt);
+        }
+        inst.SetBool("IsStarting", true);
+        inst.SetFloat("Speed", 0.5f);
+        inst.SetInt("Gait", 2);
+        PoseSearchQuery startQ{};
+        if (const auto& activeDb = inst.GetActivePoseSearchDatabase()) {
+            inst.BuildMotionMatchQueryFromHistory(activeDb->GetSchema(), startQ);
+        }
+        FillFutureTrajectory(startQ, { 0.0f, -0.5f }, { 0.0f, -4.6f }, { 0.0f, -1.0f }, { 0.0f, -1.0f });
+        inst.SetMotionMatchQuery(startQ);
+        for (int i = 0; i < 15; ++i) {
+            inst.StepFixed(dt);
+            if (const auto& activeDb = inst.GetActivePoseSearchDatabase();
+                activeDb && activeDb->GetName() == "PSDB_GASP_Run_Start") {
+                sawRunStart = true;
+            }
+        }
+        std::printf("[INFO] GASP RunStart check: sawRunStart=%s\n", sawRunStart ? "true" : "false");
+        CHECK(sawRunStart);
         CHECK(inst.GetPoseHistory().GetSampleCount() > 0u);
         CHECK(nanCount == 0u);
         CHECK(steadyStateSpikes == 0);

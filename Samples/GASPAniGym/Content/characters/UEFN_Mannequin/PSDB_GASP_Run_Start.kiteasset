@@ -1,0 +1,26 @@
+# KiteFileIdentity: 1 7200000000003000119
+PoseSearchDatabase {
+    version: 1
+    id: "psdb-gasp-run-start"
+    name: "PSDB_GASP_Run_Start"
+    skeletonRef: "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset"
+    schemaRef: "characters/UEFN_Mannequin/PSS_GASP_Locomotion.kiteasset"
+    mirrorDataTableRef: "characters/UEFN_Mannequin/MDT_UEFN_Mannequin.kiteasset"
+    compatibilitySignature: "0a0fa353d677ffcc"
+    sampleRate: 30.0
+    pelvisBone: "pelvis"
+    leftFootBone: "foot_l"
+    rightFootBone: "foot_r"
+    trajectoryWeight: 2.0
+    poseWeight: 1.0
+    velocityWeight: 0.8
+    continuingPoseBias: -4.5
+    inertializeDuration: 0.20
+
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_F_Lfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: -0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Start_F_Rfoot.kiteasset" loopOverride: "ForceNonLoop" costBias: -0.4 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Reface_Start_F_L_090.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.0 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Reface_Start_F_R_090.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.0 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Reface_Start_F_L_180.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.0 }
+    Clip { ref: "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Reface_Start_F_R_180.kiteasset" loopOverride: "ForceNonLoop" costBias: 0.0 }
+}
