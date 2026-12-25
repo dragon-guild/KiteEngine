@@ -21,7 +21,7 @@ namespace KiteVehicle {
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
-constexpr float kMaxTwistRad = 0.5f;
+constexpr float kMaxTwistRad = 4.0f;
 constexpr float kMinInertia = 0.02f;
 
 float SafeInertia(float inertia) noexcept {

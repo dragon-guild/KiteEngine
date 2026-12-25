@@ -6585,3 +6585,46 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM66VehicleAssemblyCoreTests PROPERTIES LABELS "m66;plugins;vehicle;cpu" TIMEOUT 120)
+
+add_executable(KiteM66PowertrainGraphTests
+    src/Test_M66PowertrainGraph.cpp
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleAssemblySolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleModularRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehiclePowertrainSolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehiclePowertrainRuntime.cpp"
+)
+add_dependencies(KiteM66PowertrainGraphTests KiteRuntimeHost)
+target_include_directories(KiteM66PowertrainGraphTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/include"
+)
+target_link_libraries(KiteM66PowertrainGraphTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM66PowertrainGraphTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM66PowertrainGraphTests)
+endif()
+add_custom_command(TARGET KiteM66PowertrainGraphTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM66PowertrainGraphTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM66PowertrainGraphTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM66PowertrainGraphTests
+    COMMAND KiteM66PowertrainGraphTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM66PowertrainGraphTests PROPERTIES LABELS "m66;plugins;vehicle;cpu" TIMEOUT 120)
