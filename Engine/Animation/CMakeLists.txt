@@ -28,7 +28,7 @@ add_library(KiteAnimation OBJECT
     src/ActionLayerRuntime.cpp
     src/PoseInertializer.cpp
     src/PoseVMExecutor.cpp
-    src/PoseVMExecutor_M38Ops.cpp
+    src/PoseVMExecutor_MotionMatchOps.cpp
     src/AnimationStateMachine.cpp
     src/Animator.cpp
     src/AnimationIK.cpp

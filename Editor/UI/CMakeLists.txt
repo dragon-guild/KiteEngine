@@ -92,7 +92,7 @@ add_library(KiteEditorUI STATIC
     src/AnimationControllerGraphView.cpp
     src/AnimationPoseGraphView.cpp
     src/AnimationMontageView.cpp
-    src/AnimationStudioM38Tools.cpp
+    src/AnimationStudioPoseSearchTools.cpp
     src/AnimationStudioM64Tools.cpp
     src/RHIViewportDescriptor.cpp
     src/RectTransformGizmo.cpp
