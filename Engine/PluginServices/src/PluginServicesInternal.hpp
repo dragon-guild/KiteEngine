@@ -128,12 +128,84 @@ struct NativeType {
 };
 
 struct TypeBucket {
+    struct UuidSlot {
+        std::uint64_t Uuid = 0ull;
+        void* Instance = nullptr;
+    };
     std::shared_ptr<NativeType> Type;
     std::vector<void*> Instances;
     std::vector<SDK::EntityRef> Entities;
     std::vector<entt::entity> Handles;
     std::size_t ActiveCount = 0;
     std::unordered_map<entt::entity, std::uint32_t> EntityToSlot;
+    std::vector<UuidSlot> UuidIndex;
+    std::uint32_t UuidIndexMask = 0u;
+    static std::uint32_t HashUuidSlot(std::uint64_t uuid) noexcept {
+        uuid ^= uuid >> 30u;
+        uuid *= 0xbf58476d1ce4e5b9ull;
+        uuid ^= uuid >> 27u;
+        uuid *= 0x94d049bb133111ebull;
+        uuid ^= uuid >> 31u;
+        return static_cast<std::uint32_t>(uuid);
+    }
+    void InsertUuid(std::uint64_t uuid, void* instance) {
+        if (uuid == 0ull) return;
+        if (UuidIndex.empty() || Instances.size() * 2u >= UuidIndex.size()) {
+            const std::size_t newCap = UuidIndex.empty() ? 16u : UuidIndex.size() * 2u;
+            std::vector<UuidSlot> table(newCap);
+            const std::uint32_t newMask = static_cast<std::uint32_t>(newCap - 1u);
+            for (const auto& entry : UuidIndex) {
+                if (entry.Uuid == 0ull) continue;
+                std::uint32_t pos = HashUuidSlot(entry.Uuid) & newMask;
+                while (table[pos].Uuid != 0ull) pos = (pos + 1u) & newMask;
+                table[pos] = entry;
+            }
+            UuidIndex.swap(table);
+            UuidIndexMask = newMask;
+        }
+        std::uint32_t pos = HashUuidSlot(uuid) & UuidIndexMask;
+        while (UuidIndex[pos].Uuid != 0ull) {
+            if (UuidIndex[pos].Uuid == uuid) {
+                UuidIndex[pos].Instance = instance;
+                return;
+            }
+            pos = (pos + 1u) & UuidIndexMask;
+        }
+        UuidIndex[pos] = {uuid, instance};
+    }
+    void EraseUuid(std::uint64_t uuid) noexcept {
+        if (uuid == 0ull || UuidIndex.empty()) return;
+        const std::uint32_t mask = UuidIndexMask;
+        std::uint32_t pos = HashUuidSlot(uuid) & mask;
+        while (UuidIndex[pos].Uuid != 0ull) {
+            if (UuidIndex[pos].Uuid == uuid) {
+                std::uint32_t empty = pos;
+                std::uint32_t cur = (pos + 1u) & mask;
+                while (UuidIndex[cur].Uuid != 0ull) {
+                    const std::uint32_t home = HashUuidSlot(UuidIndex[cur].Uuid) & mask;
+                    if (((cur - home) & mask) >= ((cur - empty) & mask)) {
+                        UuidIndex[empty] = UuidIndex[cur];
+                        empty = cur;
+                    }
+                    cur = (cur + 1u) & mask;
+                }
+                UuidIndex[empty] = {};
+                return;
+            }
+            pos = (pos + 1u) & mask;
+        }
+    }
+    void* FindByUuid(std::uint64_t uuid) const noexcept {
+        if (uuid == 0ull || UuidIndex.empty()) return nullptr;
+        const std::uint32_t mask = UuidIndexMask;
+        const UuidSlot* data = UuidIndex.data();
+        std::uint32_t pos = HashUuidSlot(uuid) & mask;
+        while (data[pos].Uuid != 0ull) {
+            if (data[pos].Uuid == uuid) return data[pos].Instance;
+            pos = (pos + 1u) & mask;
+        }
+        return nullptr;
+    }
     ~TypeBucket() {
         while (!Instances.empty()) {
             const std::size_t idx = Instances.size() - 1;
@@ -632,6 +704,8 @@ struct PluginServiceSession::State : std::enable_shared_from_this<State> {
         const SDK::EntityRef* Entities = nullptr;
         std::uint32_t Count = 0u;
     } ActiveBatch{};
+    std::uint64_t CachedSceneId = 0ull;
+    PluginServicesDetail::PluginScene* CachedPluginScene = nullptr;
 
     bool Access(std::uint64_t owner) const {
         return Thread == std::this_thread::get_id() &&

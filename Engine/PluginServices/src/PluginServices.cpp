@@ -578,35 +578,35 @@ bool PluginServiceSession::Bind(std::string& error) {
         });
     };
     api.GetComponentByHandle = [](void* user, std::uint64_t owner, SDK::EntityRef ref,
-                                  SDK::ComponentTypeHandle handle) -> void* {
-        auto* state = Access(user, owner);
-        if (!state) return nullptr;
-        NativeType* type = ResolveLiveTypeByHandle(*state, owner, handle);
-        if (!type) return nullptr;
-        PluginScene* pool = (state->ActiveBatch.Scene && state->ActiveBatch.Scene->Scene.GetInstanceId() == ref.Scene)
-            ? state->ActiveBatch.Scene
-            : FindPluginScene(*state, ref.Scene);
+                                  SDK::ComponentTypeHandle handle) noexcept -> void* {
+        auto* state = static_cast<PluginServiceSession::State*>(user);
+        if (!state || !state->Alive.load(std::memory_order_relaxed) ||
+            state->Thread != std::this_thread::get_id() || JobSystem::GetActiveTaskDepth() != 0) {
+            return nullptr;
+        }
+        if (handle == SDK::kInvalidComponentTypeHandle || handle >= state->TypesByHandle.size()) return nullptr;
+        NativeType* type = state->TypesByHandle[handle].get();
+        if (!type || !type->Active) return nullptr;
+        if (owner != type->Owner && (!state->Access(owner) || !OwnsTypeFast(*state, owner, *type))) return nullptr;
+        PluginScene* pool = nullptr;
+        if (state->CachedPluginScene && state->CachedSceneId == ref.Scene) {
+            pool = state->CachedPluginScene;
+        } else if (state->ActiveBatch.Scene && state->ActiveBatch.Scene->Scene.GetInstanceId() == ref.Scene) {
+            pool = state->ActiveBatch.Scene;
+        } else {
+            pool = FindPluginScene(*state, ref.Scene);
+            if (pool) {
+                state->CachedSceneId = ref.Scene;
+                state->CachedPluginScene = pool;
+            }
+        }
         if (!pool) return nullptr;
         TypeBucket* bucket = pool->GetBucketByHandle(handle);
-        if (!bucket) return nullptr;
-        const entt::entity entHandle = pool->Scene.FindEntityHandleByUUID(UUID(ref.Entity));
-        if (entHandle == entt::null) return nullptr;
-        const auto sIt = bucket->EntityToSlot.find(entHandle);
-        return sIt == bucket->EntityToSlot.end() ? nullptr : bucket->Instances[sIt->second];
+        return bucket ? bucket->FindByUuid(ref.Entity) : nullptr;
     };
     api.HasComponentByHandle = [](void* user, std::uint64_t owner, SDK::EntityRef ref,
                                   SDK::ComponentTypeHandle handle) -> bool {
-        auto* state = Access(user, owner);
-        if (!state) return false;
-        if (!ResolveLiveTypeByHandle(*state, owner, handle)) return false;
-        PluginScene* pool = (state->ActiveBatch.Scene && state->ActiveBatch.Scene->Scene.GetInstanceId() == ref.Scene)
-            ? state->ActiveBatch.Scene
-            : FindPluginScene(*state, ref.Scene);
-        if (!pool) return false;
-        TypeBucket* bucket = pool->GetBucketByHandle(handle);
-        if (!bucket) return false;
-        const entt::entity entHandle = pool->Scene.FindEntityHandleByUUID(UUID(ref.Entity));
-        return entHandle != entt::null && bucket->EntityToSlot.contains(entHandle);
+        return KiteRuntimeHost_GetV1()->GetComponentByHandle(user, owner, ref, handle) != nullptr;
     };
     api.RemoveComponentByHandle = [](void* user, std::uint64_t owner, SDK::EntityRef ref,
                                      SDK::ComponentTypeHandle handle) -> bool {
@@ -847,7 +847,10 @@ bool PluginServiceSession::Bind(std::string& error) {
         std::erase_if(state->Scenes, [](const auto& scene) { return scene.expired(); });
         auto extension = std::make_shared<PluginScene>(scene, state); state->Scenes.push_back(extension); return extension;
     })) {
-        m_State->Alive = false; KiteRuntimeHost_UnbindV1(m_State.get()); error = "Could not attach native services to existing scenes"; return false;
+        m_State->Alive = false;
+        m_State->CachedSceneId = 0ull;
+        m_State->CachedPluginScene = nullptr;
+        KiteRuntimeHost_UnbindV1(m_State.get()); error = "Could not attach native services to existing scenes"; return false;
     }
     return true;
 }
@@ -912,6 +915,8 @@ void PluginServiceSession::RehydrateScenes() {
 void PluginServiceSession::Stop() {
     if (!m_State || !m_State->Alive || m_State->Thread != std::this_thread::get_id()) return;
     m_State->Alive = false;
+    m_State->CachedSceneId = 0ull;
+    m_State->CachedPluginScene = nullptr;
     m_State->EditorServices = nullptr; m_State->EditorLifetime.reset();
     m_State->SimScaleService = {};
     m_State->PhysicsApi = {};

@@ -21,6 +21,10 @@ PluginScene::PluginScene(SceneData& scene, std::shared_ptr<PluginServiceSession:
     : Scene(scene), State(std::move(state)) {}
 
 PluginScene::~PluginScene() {
+    if (State && State->CachedPluginScene == this) {
+        State->CachedPluginScene = nullptr;
+        State->CachedSceneId = 0ull;
+    }
     CallbackScope callback(State->CallbackDepth);
     Buckets.clear();
     BucketsByHandle.clear();
@@ -118,6 +122,7 @@ std::uint32_t PluginScene::AddSlot(TypeBucket& bucket, Entity entity, const SDK:
     bucket.Entities.push_back(ref);
     bucket.Handles.push_back(handle);
     bucket.EntityToSlot.emplace(handle, slot);
+    bucket.InsertUuid(ref.Entity, data);
     auto& nc = Scene.GetRegistry().get_or_emplace<NativeComponents>(entity);
     if (std::find(nc.Buckets.begin(), nc.Buckets.end(), &bucket) == nc.Buckets.end()) {
         nc.Buckets.push_back(&bucket);
@@ -164,6 +169,7 @@ bool PluginScene::RemoveSlot(TypeBucket& bucket, entt::entity handle, bool invok
     bucket.Entities.pop_back();
     bucket.Handles.pop_back();
     bucket.EntityToSlot.erase(handle);
+    bucket.EraseUuid(ref.Entity);
     if (Scene.GetRegistry().valid(handle) && Scene.GetRegistry().all_of<NativeComponents>(handle)) {
         auto& nc = Scene.GetRegistry().get<NativeComponents>(handle);
         std::erase(nc.Buckets, &bucket);

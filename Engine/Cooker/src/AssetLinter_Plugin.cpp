@@ -273,6 +273,17 @@ void ValidateM65PluginAssets(
     }
     const auto projectPlugins = snapshot.ProjectDirectory / "Plugins";
     if (!snapshot.ProjectDirectory.empty() && std::filesystem::exists(projectPlugins, ec)) {
+        bool alreadyListed = false;
+        for (const auto& r : discOpts.Roots) {
+            std::error_code eqEc;
+            if (std::filesystem::equivalent(r, projectPlugins, eqEc)) {
+                alreadyListed = true;
+                break;
+            }
+        }
+        if (!alreadyListed) {
+            discOpts.Roots.push_back(projectPlugins);
+        }
         discOpts.ProjectRoots.push_back(projectPlugins);
     }
 

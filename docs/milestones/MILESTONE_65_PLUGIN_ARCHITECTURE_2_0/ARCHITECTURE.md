@@ -1,7 +1,7 @@
 # Milestone 65 — Plugin Architecture 2.0 Architecture
 
 - **Milestone:** `M65` (`Phase 94.0`–`94.3`)
-- **Status:** Planned (`0/16` checkpoints — `4` Release Waves / `8` Batches `M65-A0`..`M65-D1` / `16` Atomic Checkpoints `M65-A0.1`..`M65-D1.2`, covering `16` Canonical Requirements `C65-01`..`C65-16` — executes immediately ahead of `M66` Modular Vehicle & Contraption System).
+- **Status:** Complete (`16/16` checkpoints — `4` Release Waves / `8` Batches `M65-A0`..`M65-D1` / `16` Atomic Checkpoints `M65-A0.1`..`M65-D1.2`, covering `16` Canonical Requirements `C65-01`..`C65-16`; interactive `KiteEditor` GUI walkthrough `NOT RUN`; [Scorecard](../../reviews/M65_PLUGIN_2_0_SCORECARD.md) · [Closure Report](../../reviews/M65_CLOSURE_REPORT.md) — executes immediately ahead of `M66` Modular Vehicle & Contraption System).
 - **Plan:** [`PLAN.md`](PLAN.md)
 - **Prerequisites:**
   - `M12` / `M24` ([`Engine/Plugin`](../../../Engine/Plugin/include/Kite/Plugin.hpp), [`Engine/PluginRuntime`](../../../Engine/PluginRuntime/include/Kite/PluginRuntime.hpp) `CodeLease` retirement, Dual-Mode DLL / Static Shipping Runtime, `Level4_Plugins` / `Level5_Applications` boundaries in [`scripts/architecture_rules.json`](../../../scripts/architecture_rules.json))

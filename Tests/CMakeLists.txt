@@ -6504,3 +6504,43 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM65PodReflectionTests PROPERTIES LABELS "m65;plugins;cpu" TIMEOUT 120)
+
+add_executable(KiteM65ScriptContractAndTemplateTests
+    src/Test_M65ScriptContractAndTemplate.cpp
+)
+add_dependencies(KiteM65ScriptContractAndTemplateTests KiteRuntimeHost KiteCooker)
+target_include_directories(KiteM65ScriptContractAndTemplateTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+)
+target_link_libraries(KiteM65ScriptContractAndTemplateTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+    Kite::Cooker
+)
+target_compile_definitions(KiteM65ScriptContractAndTemplateTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_COOKER_EXE="$<TARGET_FILE:KiteCooker>"
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM65ScriptContractAndTemplateTests)
+endif()
+add_custom_command(TARGET KiteM65ScriptContractAndTemplateTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM65ScriptContractAndTemplateTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM65ScriptContractAndTemplateTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM65ScriptContractAndTemplateTests
+    COMMAND KiteM65ScriptContractAndTemplateTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM65ScriptContractAndTemplateTests PROPERTIES LABELS "m65;plugins;cpu" TIMEOUT 120)

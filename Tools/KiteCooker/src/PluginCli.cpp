@@ -157,12 +157,27 @@ int HandlePluginInspect(const std::vector<std::string>& args) {
         discOpts.Roots.push_back("Plugins");
     }
 
+    const auto addProjectRoot = [&](const std::filesystem::path& p) {
+        bool alreadyListed = false;
+        for (const auto& r : discOpts.Roots) {
+            std::error_code eqEc;
+            if (std::filesystem::equivalent(r, p, eqEc)) {
+                alreadyListed = true;
+                break;
+            }
+        }
+        if (!alreadyListed) {
+            discOpts.Roots.push_back(p);
+        }
+        discOpts.ProjectRoots.push_back(p);
+    };
+
     std::vector<std::string> selectedPlugins;
     std::vector<SceneExtRef> sceneRefs;
     const std::string extLower = LowerAscii(target.extension().string());
 
     if (std::filesystem::is_directory(target, ec)) {
-        discOpts.ProjectRoots.push_back(target);
+        addProjectRoot(target);
     } else if (extLower == ".kiteproj" || extLower == ".kiteproject") {
         auto proj = std::make_shared<Kite::Project>();
         Kite::ProjectSerializer ser(proj);
@@ -171,7 +186,7 @@ int HandlePluginInspect(const std::vector<std::string>& args) {
         selectedPlugins = cfg.SelectedPlugins;
         const auto projPlugins = target.parent_path() / "Plugins";
         if (std::filesystem::exists(projPlugins, ec)) {
-            discOpts.ProjectRoots.push_back(projPlugins);
+            addProjectRoot(projPlugins);
         }
         auto assetDir = cfg.AssetDirectory.empty() ? std::filesystem::path("Content") : cfg.AssetDirectory;
         const auto contentDir = assetDir.is_relative() ? (target.parent_path() / assetDir) : assetDir;
@@ -188,7 +203,7 @@ int HandlePluginInspect(const std::vector<std::string>& args) {
         for (int depth = 0; depth < 6 && !cursor.empty(); ++depth) {
             const auto candidate = cursor / "Plugins";
             if (std::filesystem::exists(candidate, ec) && candidate != std::filesystem::path("Plugins")) {
-                discOpts.ProjectRoots.push_back(candidate);
+                addProjectRoot(candidate);
                 break;
             }
             if (cursor == cursor.parent_path()) break;
