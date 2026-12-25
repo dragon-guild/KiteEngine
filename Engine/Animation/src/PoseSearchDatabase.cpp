@@ -1213,7 +1213,10 @@ namespace {
                 static_cast<uint32_t>(m_Entries.size()),
                 currentClipIndex,
                 currentTime,
-                m_ContinuingPoseBias);
+                m_ContinuingPoseBias,
+                0u,
+                0u,
+                currentMirrored);
             if (outBreakdown && best.Valid) {
                 FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, currentMirrored, best, *outBreakdown);
             }

@@ -547,6 +547,17 @@ namespace Kite {
         }
     }
 
+    void AnimatorInstanceState::GetMotionMatchActiveBlendSpaceParams(float& outParamX, float& outParamY) const noexcept {
+        outParamX = 0.0f;
+        outParamY = 0.0f;
+        if (const auto* top = m_MotionMatchBlendStack.GetTopLayer()) {
+            if (top->IsBlendSpace) {
+                outParamX = top->ParamX;
+                outParamY = top->ParamY;
+            }
+        }
+    }
+
     ReplicatedMotionMatchState AnimatorInstanceState::BuildReplicatedMotionMatchState(uint16_t sequence) const noexcept {
         std::string_view dbName;
         float blendSec = 0.2f;
@@ -578,7 +589,9 @@ namespace Kite {
     }
 
     bool AnimatorInstanceState::ApplyReplicatedMotionMatchState(const ReplicatedMotionMatchState& state,
-                                                                float estimatedRttHalfSec) {
+                                                                float estimatedRttHalfSec,
+                                                                float blendParamX,
+                                                                float blendParamY) {
         if (!m_Program) return false;
         if (m_HasAppliedMotionMatchSeq && !IsMotionMatchSequenceNewer(state.Sequence, m_LastAppliedMotionMatchSeq)) {
             return false; // Reject stale / out-of-order snapshot.
@@ -596,6 +609,34 @@ namespace Kite {
         const bool hasCurrentState =
             (m_CurrentStateIndex >= 0 && static_cast<size_t>(m_CurrentStateIndex) < m_Program->States.size());
         const auto* curState = hasCurrentState ? &m_Program->States[static_cast<size_t>(m_CurrentStateIndex)] : nullptr;
+
+        // Resolve DatabaseHash16 to switch active PoseSearchDatabase on simulated proxies when server Chooser switches.
+        if (state.DatabaseHash16 != 0u) {
+            const PoseSearchDatabase* activeDb = m_ActivePoseDatabaseOverride
+                ? m_ActivePoseDatabaseOverride.get()
+                : (curState ? curState->PoseDatabase.get() : nullptr);
+            if (!activeDb || HashPoseSearchDatabaseName16(activeDb->GetName()) != state.DatabaseHash16) {
+                std::shared_ptr<const PoseSearchDatabase> matchedDb;
+                if (curState && curState->PoseDatabase &&
+                    HashPoseSearchDatabaseName16(curState->PoseDatabase->GetName()) == state.DatabaseHash16) {
+                    ClearActivePoseSearchDatabase();
+                } else {
+                    for (const auto& cNode : m_Program->ChooserNodes) {
+                        for (const auto& db : cNode.BoundDatabases) {
+                            if (db && HashPoseSearchDatabaseName16(db->GetName()) == state.DatabaseHash16) {
+                                matchedDb = db;
+                                break;
+                            }
+                        }
+                        if (matchedDb) break;
+                    }
+                    if (matchedDb) {
+                        SetActivePoseSearchDatabase(matchedDb);
+                    }
+                }
+            }
+        }
+
         const std::vector<int32_t>* clipMap = m_ActivePoseDatabaseOverride
             ? &m_ActivePoseDbOverrideClipMap
             : (curState ? &curState->PoseDbClipToProgramClip : nullptr);
@@ -625,10 +666,19 @@ namespace Kite {
         }
 
         bool prevMirrored = false;
+        bool prevBS = false;
+        float prevPX = 0.0f, prevPY = 0.0f;
         if (const auto* top = m_MotionMatchBlendStack.GetTopLayer()) {
             prevMirrored = top->Mirrored;
+            prevBS = top->IsBlendSpace;
+            prevPX = top->ParamX;
+            prevPY = top->ParamY;
         }
-        const bool clipChanged = (dbClip != m_MotionMatchActiveDbClip) || (state.IsMirrored() != prevMirrored);
+        const bool clipChanged = (dbClip != m_MotionMatchActiveDbClip) ||
+                                 (state.IsMirrored() != prevMirrored) ||
+                                 (isBS != prevBS) ||
+                                 m_MotionMatchDatabaseChanged;
+        m_MotionMatchDatabaseChanged = false;
         double timeDrift = std::abs(targetTime - m_MotionMatchActiveTime);
         if (!clipChanged && state.IsLoop() && clipDur > 1e-4) {
             timeDrift = std::min(timeDrift, clipDur - timeDrift);
@@ -639,7 +689,7 @@ namespace Kite {
             bool overflowed = false;
             if (isBS) {
                 m_MotionMatchBlendStack.PushBlendSpaceLayer(
-                    dbClip, 0.0f, 0.0f, targetTime, blendSec, state.IsLoop(), state.IsMirrored(),
+                    dbClip, blendParamX, blendParamY, targetTime, blendSec, state.IsLoop(), state.IsMirrored(),
                     kPoseEntryFlagBlendSpace | (state.IsLoop() ? kPoseEntryFlagLooping : 0u), overflowed);
             } else {
                 m_MotionMatchBlendStack.PushLayer(
@@ -656,6 +706,11 @@ namespace Kite {
             }
             for (auto& cu : m_BaseSourceCursors.CurveCursors) {
                 std::fill(cu.begin(), cu.end(), CurveKeyCursor{});
+            }
+        } else if (isBS && (std::abs(blendParamX - prevPX) > 1e-3f || std::abs(blendParamY - prevPY) > 1e-3f)) {
+            if (auto* top = m_MotionMatchBlendStack.GetTopLayerMutable()) {
+                top->ParamX = blendParamX;
+                top->ParamY = blendParamY;
             }
         }
         return true;

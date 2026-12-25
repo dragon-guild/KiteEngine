@@ -729,6 +729,21 @@ namespace Kite {
         uint32_t Word2 = 0u;
         uint16_t LocalSequence = 0u;
         float MaxSendRateHz = 10.0f;
+        int16_t BlendParamXQ = 0;
+        int16_t BlendParamYQ = 0;
+        float SendAccumSec = 0.0f;
+
+        void SetBlendSpaceParams(float px, float py) noexcept {
+            const float cx = std::isfinite(px) ? std::clamp(px, -32.767f, 32.767f) : 0.0f;
+            const float cy = std::isfinite(py) ? std::clamp(py, -32.767f, 32.767f) : 0.0f;
+            BlendParamXQ = static_cast<int16_t>(std::lround(cx * 1000.0f));
+            BlendParamYQ = static_cast<int16_t>(std::lround(cy * 1000.0f));
+        }
+
+        void GetBlendSpaceParams(float& outPx, float& outPy) const noexcept {
+            outPx = static_cast<float>(BlendParamXQ) * 0.001f;
+            outPy = static_cast<float>(BlendParamYQ) * 0.001f;
+        }
 
         void SetState(const ReplicatedMotionMatchState& state) noexcept {
             const auto w = PackMotionMatchStateToWords(state);

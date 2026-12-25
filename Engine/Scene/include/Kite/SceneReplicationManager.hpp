@@ -126,6 +126,8 @@ namespace Kite {
             bool HasAckedMotionMatch = false;
             std::array<uint32_t, 3> LastAckedMotionMatch{};
             std::array<uint32_t, 3> LastSentMotionMatch{};
+            std::array<int16_t, 2> LastAckedMotionMatchBlend{};
+            std::array<int16_t, 2> LastSentMotionMatchBlend{};
         };
 
         struct PeerReplicationState {

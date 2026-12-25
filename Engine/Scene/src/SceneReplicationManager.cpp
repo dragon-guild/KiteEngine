@@ -263,17 +263,26 @@ namespace Kite {
             pEnt->UnackedCount++;
         }
 
-        // M64-E1.2: Optional 12-byte MotionMatchReplicationComponent trailer (0 bytes when absent/unchanged).
+        // M64-E1.2 / M64B-A0.2: Optional 12-byte MotionMatchReplicationComponent trailer (+4B BlendSpace params if IsBlendSpace).
         if (const auto* mm = reg.try_get<MotionMatchReplicationComponent>(handle); mm && mm->Enabled) {
             const std::array<uint32_t, 3> words = { mm->Word0, mm->Word1, mm->Word2 };
-            const bool mmChanged = sendFull || !pEnt || !pEnt->HasAckedMotionMatch || (words != pEnt->LastAckedMotionMatch);
+            const std::array<int16_t, 2> bsQ = { mm->BlendParamXQ, mm->BlendParamYQ };
+            const bool isBS = mm->GetState().IsBlendSpace();
+            const bool mmChanged = sendFull || !pEnt || !pEnt->HasAckedMotionMatch ||
+                                   (words != pEnt->LastAckedMotionMatch) ||
+                                   (isBS && bsQ != pEnt->LastAckedMotionMatchBlend);
             if (mmChanged) {
                 w.AlignToByte();
                 w.WriteUInt32(words[0]);
                 w.WriteUInt32(words[1]);
                 w.WriteUInt32(words[2]);
+                if (isBS) {
+                    w.WriteUInt16(static_cast<uint16_t>(bsQ[0]));
+                    w.WriteUInt16(static_cast<uint16_t>(bsQ[1]));
+                }
                 if (pEnt) {
                     pEnt->LastSentMotionMatch = words;
+                    pEnt->LastSentMotionMatchBlend = bsQ;
                 }
             }
         }
@@ -301,6 +310,32 @@ namespace Kite {
                 se.Position = glm::vec3(se.PositionD);
                 se.UseDoublePosition = true;
                 grid.Upsert(se);
+            }
+            // M64B-A0.2: Server auto-sync from AnimatorComponent into MotionMatchReplicationComponent.
+            if (auto* mm = reg.try_get<MotionMatchReplicationComponent>(h); mm && mm->Enabled) {
+                if (auto* animComp = reg.try_get<AnimatorComponent>(h);
+                    animComp && animComp->AnimatorInstance && animComp->AnimatorInstance->GetStateMachine()) {
+                    const auto& inst = animComp->AnimatorInstance->GetStateMachine()->GetInstanceState();
+                    if (!inst.IsMotionMatchSimulatedProxy()) {
+                        mm->SendAccumSec += dtSeconds;
+                        const float minSendInterval = 1.0f / std::max(1.0f, mm->MaxSendRateHz);
+                        const ReplicatedMotionMatchState prev = mm->GetState();
+                        const ReplicatedMotionMatchState probe = inst.BuildReplicatedMotionMatchState(mm->LocalSequence);
+                        const bool discreteChange =
+                            probe.DatabaseHash16 != prev.DatabaseHash16 ||
+                            probe.ClipIndex != prev.ClipIndex ||
+                            probe.Flags != prev.Flags;
+                        if (discreteChange || mm->SendAccumSec >= minSendInterval) {
+                            mm->SendAccumSec = 0.0f;
+                            const uint16_t seq = static_cast<uint16_t>(mm->LocalSequence + 1u);
+                            mm->LocalSequence = seq;
+                            mm->SetState(inst.BuildReplicatedMotionMatchState(seq));
+                            float px = 0.0f, py = 0.0f;
+                            inst.GetMotionMatchActiveBlendSpaceParams(px, py);
+                            mm->SetBlendSpaceParams(px, py);
+                        }
+                    }
+                }
             }
         }
 
@@ -463,6 +498,7 @@ namespace Kite {
                 est.LastAckedVel = est.LastSentVel;
                 est.LastAckedFieldBytes = est.LastSentFieldBytes;
                 est.LastAckedMotionMatch = est.LastSentMotionMatch;
+                est.LastAckedMotionMatchBlend = est.LastSentMotionMatchBlend;
                 est.HasAckedMotionMatch = true;
                 m_Metrics.AcksReceived++;
             }
@@ -562,7 +598,7 @@ namespace Kite {
                 }
             }
 
-            // M64-E1.2: Consume optional 12-byte MotionMatchReplicationComponent trailer if present.
+            // M64-E1.2 / M64B-A0.2: Consume optional 12-byte MotionMatchReplicationComponent trailer (+4B BlendSpace params).
             if (r.GetBitsRemaining() >= 96u) {
                 r.AlignToByte();
                 if (r.GetBitsRemaining() >= 96u) {
@@ -574,11 +610,25 @@ namespace Kite {
                         mm.Word0 = w0;
                         mm.Word1 = w1;
                         mm.Word2 = w2;
+                        const ReplicatedMotionMatchState repState = mm.GetState();
+                        float px = 0.0f, py = 0.0f;
+                        if (repState.IsBlendSpace() && r.GetBitsRemaining() >= 32u) {
+                            mm.BlendParamXQ = static_cast<int16_t>(r.ReadUInt16());
+                            mm.BlendParamYQ = static_cast<int16_t>(r.ReadUInt16());
+                            mm.GetBlendSpaceParams(px, py);
+                        }
                         if (auto* animComp = reg.try_get<AnimatorComponent>(h);
                             animComp && animComp->AnimatorInstance && animComp->AnimatorInstance->GetStateMachine()) {
                             auto& inst = animComp->AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
                             if (inst.IsMotionMatchSimulatedProxy()) {
-                                inst.ApplyReplicatedMotionMatchState(mm.GetState(), 0.0f);
+                                float halfRttSec = 0.0f;
+                                if (m_Session) {
+                                    ConnectionStats stats{};
+                                    if (m_Session->GetPeerStats(fromPeer, stats) && std::isfinite(stats.RttMs) && stats.RttMs > 0.0f) {
+                                        halfRttSec = std::clamp(stats.RttMs * 0.0005f, 0.0f, 0.5f);
+                                    }
+                                }
+                                inst.ApplyReplicatedMotionMatchState(repState, halfRttSec, px, py);
                             }
                         }
                     }

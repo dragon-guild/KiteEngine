@@ -38,8 +38,10 @@ namespace {
         return static_cast<float>(XorShift32(state) & 0x00FFFFFFu) / static_cast<float>(0x01000000u);
     }
 
-    bool IsContinuingEntry(const PoseSearchEntry& entry, uint32_t curClip, float curTime) noexcept {
+    bool IsContinuingEntry(const PoseSearchEntry& entry, uint32_t curClip, float curTime, bool curMirrored) noexcept {
         if (entry.ClipIndex != curClip) return false;
+        const bool entryMirrored = (entry.Flags & kPoseEntryFlagMirrored) != 0u;
+        if (entryMirrored != curMirrored) return false;
         if (entry.ClipDuration > 1e-4f && (entry.Flags & kPoseEntryFlagLooping) != 0u) {
             float t = std::fmod(curTime, entry.ClipDuration);
             if (t < 0.0f) t += entry.ClipDuration;
@@ -463,7 +465,8 @@ namespace {
                                                  float currentTime,
                                                  float continuingPoseBias,
                                                  uint32_t probeClustersOverride,
-                                                 uint32_t rerankTopKOverride) const noexcept {
+                                                 uint32_t rerankTopKOverride,
+                                                 bool currentMirrored) const noexcept {
         PoseSearchResult best{};
         if (!IsValid() || !qNorm || !entries || !normalizedFeatures || entryCount != m_Stats.EntryCount) {
             return best;
@@ -565,7 +568,7 @@ namespace {
         for (uint32_t s = 0; s < candCount; ++s) {
             const uint32_t idx = cands[s].EntryIdx;
             const PoseSearchEntry& entry = entries[idx];
-            const bool isCont = IsContinuingEntry(entry, currentClipIndex, currentTime);
+            const bool isCont = IsContinuingEntry(entry, currentClipIndex, currentTime, currentMirrored);
             if ((entry.Flags & kPoseEntryFlagBlockTransition) != 0u && !isCont) continue;
 
             const float* f = normalizedFeatures + static_cast<size_t>(idx) * dim;

@@ -76,7 +76,8 @@ namespace Kite {
                                         float currentTime,
                                         float continuingPoseBias,
                                         uint32_t probeClustersOverride = 0u,
-                                        uint32_t rerankTopKOverride = 0u) const noexcept;
+                                        uint32_t rerankTopKOverride = 0u,
+                                        bool currentMirrored = false) const noexcept;
 
         KITE_API bool Serialize(std::vector<uint8_t>& outBytes, std::string* outError = nullptr) const;
 

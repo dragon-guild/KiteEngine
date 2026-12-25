@@ -652,9 +652,12 @@ namespace Kite {
         // M64-E1.2: Compact 12B networked Motion Matching replication (zero client searches on simulated proxies).
         KITE_API void SetMotionMatchSimulatedProxy(bool enabled) noexcept;
         bool IsMotionMatchSimulatedProxy() const noexcept { return m_MotionMatchSimulatedProxy; }
+        KITE_API void GetMotionMatchActiveBlendSpaceParams(float& outParamX, float& outParamY) const noexcept;
         KITE_API ReplicatedMotionMatchState BuildReplicatedMotionMatchState(uint16_t sequence) const noexcept;
         KITE_API bool ApplyReplicatedMotionMatchState(const ReplicatedMotionMatchState& state,
-                                                      float estimatedRttHalfSec = 0.0f);
+                                                      float estimatedRttHalfSec = 0.0f,
+                                                      float blendParamX = 0.0f,
+                                                      float blendParamY = 0.0f);
 
         const AnimationPose& GetCurrentPose() const { return m_FinalLocalPose; }
         const std::vector<glm::mat4>& GetGlobalMatrices() const { return m_GlobalMatrices; }
