@@ -14,6 +14,7 @@
 
 #include "VehicleCli.hpp"
 
+#include <Kite/AirfoilProfile.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/VehicleBlueprint.hpp>
 #include <Kite/VehicleCooker.hpp>
@@ -98,7 +99,12 @@ int InspectBlueprint(const std::filesystem::path& path, const std::string& text,
                   << ",\"wireLinks\":" << sum.WireLinkCount
                   << ",\"pipeLinks\":" << sum.PipeLinkCount
                   << ",\"totalMassKg\":" << sum.TotalMassKg
-                  << ",\"com\":[" << sum.CenterOfMass.x << "," << sum.CenterOfMass.y << "," << sum.CenterOfMass.z << "]}\n";
+                  << ",\"com\":[" << sum.CenterOfMass.x << "," << sum.CenterOfMass.y << "," << sum.CenterOfMass.z << "]"
+                  << ",\"hasAero\":" << (sum.HasAero ? "true" : "false")
+                  << ",\"wingAreaM2\":" << sum.TotalWingAreaM2
+                  << ",\"staticPitchMargin\":" << sum.StaticPitchMargin
+                  << ",\"stallSpeedMps\":" << sum.EstimatedStallSpeedMps
+                  << ",\"rotorDiskLoadingKgM2\":" << sum.RotorDiskLoadingKgM2 << "}\n";
     } else {
         std::cout << std::fixed << std::setprecision(2)
                   << "VehicleBlueprint: " << bp.Name << " (" << path.generic_string() << ")\n"
@@ -114,6 +120,38 @@ int InspectBlueprint(const std::filesystem::path& path, const std::string& text,
             std::cout << " G" << (i + 1u) << "=" << sum.TheoreticalGearSpeedsKmh[i];
         }
         std::cout << "\n";
+        if (sum.HasAero) {
+            std::cout << "  Aero: WingArea=" << sum.TotalWingAreaM2 << " m2"
+                      << " | StaticMargin=" << sum.StaticPitchMargin
+                      << " | Vs=" << sum.EstimatedStallSpeedMps << " m/s"
+                      << " | DiskLoad=" << sum.RotorDiskLoadingKgM2 << " kg/m2\n";
+        }
+    }
+    return 0;
+}
+
+int InspectAirfoil(const std::filesystem::path& path, const std::string& text, bool json) {
+    Kite::AirfoilProfileData profile{};
+    std::string err;
+    if (!Kite::AirfoilProfileCodec::ParseText(text, profile, &err)) {
+        if (json) std::cout << "{\"ok\":false,\"error\":\"" << err << "\"}\n";
+        else std::cerr << "[vehicle-inspect] FAIL: " << err << "\n";
+        return 1;
+    }
+    if (json) {
+        std::cout << std::fixed << std::setprecision(3)
+                  << "{\"ok\":true,\"kind\":\"AirfoilProfile\",\"name\":\"" << profile.Name
+                  << "\",\"preset\":\"" << Kite::AirfoilPresetIdToString(profile.PresetKind)
+                  << "\",\"polars\":" << profile.Polars.size()
+                  << ",\"stallAngleDeg\":" << profile.StallAngleDeg
+                  << ",\"machCrit\":" << profile.MachCrit << "}\n";
+    } else {
+        std::cout << std::fixed << std::setprecision(2)
+                  << "AirfoilProfile: " << profile.Name << " (" << path.generic_string() << ")\n"
+                  << "  Preset: " << Kite::AirfoilPresetIdToString(profile.PresetKind)
+                  << " | Polars: " << profile.Polars.size()
+                  << " | Stall: " << profile.StallAngleDeg << " deg"
+                  << " | MachCrit: " << profile.MachCrit << "\n";
     }
     return 0;
 }
@@ -139,6 +177,9 @@ int HandleVehicleInspect(const std::vector<std::string>& args) {
     const std::string text = Kite::FileSystem::ReadTextFile(target);
     if (target.extension() == ".kitescene") {
         return InspectSceneVehicles(target, text, json);
+    }
+    if (text.find("AirfoilProfile {") != std::string::npos) {
+        return InspectAirfoil(target, text, json);
     }
     return InspectBlueprint(target, text, json);
 }

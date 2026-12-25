@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Kite/AirfoilProfile.hpp>
 #include <Kite/AssetDSL.hpp>
 #include <Kite/AssetLinter.hpp>
 #include <Kite/FileSystem.hpp>
@@ -156,6 +157,47 @@ void LintVehicleBlueprintFile(const CookSnapshotFile& file,
                             "Driveshaft MaxAngleDeg (> 60 deg) or stretch limit outside safe operating envelope", prov });
         }
     }
+
+    // D008 / D009: Aircraft blueprint static pitch margin & rotor anti-torque sanity checks.
+    const auto sum = VehicleCooker::BuildVehicleInspectSummary(bp);
+    bool hasFcs = false, hasControlSurface = false, hasMainRotor = false, hasAntiTorque = false;
+    for (const auto& p : bp.Parts) {
+        if (p.PartRole == "FlightControlComputer") hasFcs = true;
+        if (p.PartRole == "ControlSurfaceModule") hasControlSurface = true;
+        if (p.PartRole == "RotorDiskModule") {
+            hasMainRotor = true;
+            if (p.PartId.find("tail") != std::string::npos || p.PartId.find("coax") != std::string::npos) {
+                hasAntiTorque = true;
+            }
+        }
+    }
+    if (sum.TotalWingAreaM2 > 0.0f && sum.StaticPitchMargin < 0.0f && !hasFcs) {
+        out.push_back({ CookGraphDiagnosticSeverity::Warning, "D008", file.RelativePath,
+                        "StaticPitchMargin", "",
+                        "Fixed-wing VehicleBlueprint has negative static pitch margin (CoL ahead of CoM) without FlightControlComputer", prov });
+    }
+    if (hasMainRotor && !hasAntiTorque && !hasFcs) {
+        out.push_back({ CookGraphDiagnosticSeverity::Warning, "D008", file.RelativePath,
+                        "RotorAntiTorque", "",
+                        "Rotorcraft VehicleBlueprint appears to lack TailRotor/Coaxial anti-torque or FlightControlComputer", prov });
+    }
+    if (sum.TotalWingAreaM2 > 0.0f && !hasControlSurface && !hasFcs) {
+        out.push_back({ CookGraphDiagnosticSeverity::Warning, "D009", file.RelativePath,
+                        "ControlSurfaceModule", "",
+                        "Fixed-wing VehicleBlueprint has no ControlSurfaceModule authority", prov });
+    }
+}
+
+void LintAirfoilProfileFile(const CookSnapshotFile& file,
+                            const std::vector<std::string>& prov,
+                            std::vector<CookGraphDiagnostic>& out) {
+    const std::string text = FileSystem::ReadTextFile(file.AbsolutePath);
+    AirfoilProfileData profile{};
+    std::string err;
+    if (!AirfoilProfileCodec::ParseText(text, profile, &err)) {
+        out.push_back({ CookGraphDiagnosticSeverity::Error, "D006", file.RelativePath,
+                        "AirfoilProfile", "", "Invalid AirfoilProfile: " + err, prov });
+    }
 }
 
 void LintSceneVehicleComponents(const CookSnapshotFile& file,
@@ -218,6 +260,31 @@ void LintSceneVehicleComponents(const CookSnapshotFile& file,
                 out.push_back({ CookGraphDiagnosticSeverity::Warning, "D003", file.RelativePath,
                                 "MechanicalActuator.InputEntity", "", "Orphaned MechanicalActuator has no input shaft", prov });
             }
+        } else if (currentSection == "kite.vehicle/AeroWingModule") {
+            const float span = ParseFloatOr(kv, "SpanMeters", 5.0f);
+            const float chord = ParseFloatOr(kv, "RootChordMeters", 1.5f);
+            if (!std::isfinite(span) || span <= 0.0f || !std::isfinite(chord) || chord <= 0.0f) {
+                out.push_back({ CookGraphDiagnosticSeverity::Error, "D006", file.RelativePath,
+                                "AeroWingModule", "", "AeroWingModule SpanMeters and RootChordMeters must be finite and > 0", prov });
+            }
+        } else if (currentSection == "kite.vehicle/RotorDiskModule") {
+            const float blades = ParseFloatOr(kv, "BladeCount", 4.0f);
+            const float inertia = ParseFloatOr(kv, "RotorInertiaKgM2", 100.0f);
+            const float radius = ParseFloatOr(kv, "RadiusMeters", 5.0f);
+            if (!std::isfinite(radius) || radius <= 0.0f) {
+                out.push_back({ CookGraphDiagnosticSeverity::Error, "D006", file.RelativePath,
+                                "RotorDiskModule.RadiusMeters", "", "RotorDiskModule RadiusMeters must be finite and > 0", prov });
+            }
+            if (blades <= 0.0f || !std::isfinite(inertia) || inertia <= 0.0f || ParseStrOr(kv, "DriveInputEntity") == "0") {
+                out.push_back({ CookGraphDiagnosticSeverity::Error, "D007", file.RelativePath,
+                                "RotorDiskModule", "", "RotorDiskModule requires BladeCount > 0, positive inertia, and linked DriveInputEntity", prov });
+            }
+        } else if (currentSection == "kite.vehicle/AeroPropellerModule") {
+            const float blades = ParseFloatOr(kv, "BladeCount", 3.0f);
+            if (blades <= 0.0f) {
+                out.push_back({ CookGraphDiagnosticSeverity::Error, "D007", file.RelativePath,
+                                "AeroPropellerModule.BladeCount", "", "AeroPropellerModule BladeCount must be > 0", prov });
+            }
         }
     }
     if (hasPowerSource && !hasTank) {
@@ -239,8 +306,11 @@ void ValidateM66VehicleAssets(const CookSnapshot& snapshot,
     for (const auto& file : snapshot.Files) {
         const std::string lower = LowerAsciiLocal(file.RelativePath);
         if (lower.ends_with(".kiteasset")) {
-            if (AssetDSL::PeekAssetKindFromFile(file.AbsolutePath) == AssetKind::VehicleBlueprint) {
+            const AssetKind kind = AssetDSL::PeekAssetKindFromFile(file.AbsolutePath);
+            if (kind == AssetKind::VehicleBlueprint) {
                 LintVehicleBlueprintFile(file, snapshot, projProv, outDiagnostics);
+            } else if (kind == AssetKind::AirfoilProfile) {
+                LintAirfoilProfileFile(file, projProv, outDiagnostics);
             }
         } else if (lower.ends_with(".kitescene")) {
             LintSceneVehicleComponents(file, projProv, outDiagnostics);

@@ -6734,6 +6734,9 @@ add_executable(KiteM66CraftingCookerAndToolingTests
     "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleTrackVisuals.cpp"
     "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleTrackRuntime.cpp"
     "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleContraptionBuilder.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleAeroWing.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleRotorBEMT.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleJetAndFCS.cpp"
 )
 add_dependencies(KiteM66CraftingCookerAndToolingTests KiteRuntimeHost KiteCooker)
 target_include_directories(KiteM66CraftingCookerAndToolingTests PRIVATE
@@ -6939,3 +6942,57 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM67PropulsionAndFCSTests PROPERTIES LABELS "m67;plugins;vehicle;aero;cpu" TIMEOUT 120)
+
+add_executable(KiteM67AeroToolingAndCookerTests
+    src/Test_M67AeroToolingAndCooker.cpp
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleAssemblySolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleModularRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehiclePowertrainSolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehiclePowertrainRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleWheelSolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleWheelRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleTrackSolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleTrackVisuals.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleTrackRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleAeroWing.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleRotorBEMT.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleJetAndFCS.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleContraptionBuilder.cpp"
+)
+add_dependencies(KiteM67AeroToolingAndCookerTests KiteRuntimeHost KiteCooker)
+target_include_directories(KiteM67AeroToolingAndCookerTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/include"
+)
+target_link_libraries(KiteM67AeroToolingAndCookerTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM67AeroToolingAndCookerTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    KITE_COOKER_EXE="$<TARGET_FILE:KiteCooker>"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM67AeroToolingAndCookerTests)
+endif()
+add_custom_command(TARGET KiteM67AeroToolingAndCookerTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM67AeroToolingAndCookerTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM67AeroToolingAndCookerTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM67AeroToolingAndCookerTests
+    COMMAND KiteM67AeroToolingAndCookerTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM67AeroToolingAndCookerTests PROPERTIES LABELS "m67;plugins;vehicle;aero;cpu" TIMEOUT 120)

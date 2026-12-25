@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <Kite/AirfoilProfile.hpp>
 #include <Kite/CryptoHash.hpp>
 #include <Kite/VehicleBlueprint.hpp>
 #include <glm/glm.hpp>
@@ -34,6 +35,11 @@ namespace Kite {
         uint32_t WireLinkCount = 0u;
         uint32_t PipeLinkCount = 0u;
         std::vector<float> TheoreticalGearSpeedsKmh;
+        bool HasAero = false;
+        float TotalWingAreaM2 = 0.0f;
+        float StaticPitchMargin = 0.0f;
+        float EstimatedStallSpeedMps = 0.0f;
+        float RotorDiskLoadingKgM2 = 0.0f;
     };
 
     class VehicleCooker {
@@ -45,6 +51,14 @@ namespace Kite {
                                                      const SHA256Digest& productKey,
                                                      std::vector<uint8_t>& outBytes,
                                                      std::string& outError);
+
+        static SHA256Digest ComputeAirfoilProfileProductKey(std::string_view normalizedText,
+                                                            const SHA256Digest& profileHash);
+
+        static bool CookAirfoilProfileTextToBinary(std::string_view text,
+                                                   const SHA256Digest& productKey,
+                                                   std::vector<uint8_t>& outBytes,
+                                                   std::string& outError);
 
         static std::vector<std::string> CollectReferencedAssetPaths(const VehicleBlueprintData& blueprint);
 

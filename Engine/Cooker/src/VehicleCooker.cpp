@@ -80,6 +80,42 @@ namespace Kite {
         return SectionedBinaryWriter::Serialize("VBLP", productKey, sections, outBytes, 0u, &outError);
     }
 
+    SHA256Digest VehicleCooker::ComputeAirfoilProfileProductKey(std::string_view normalizedText,
+                                                                const SHA256Digest& profileHash) {
+        SHA256Hasher hasher;
+        hasher.Update("KiteVehicleCooker-AFOL-v1", 25u);
+        hasher.Update(profileHash.Bytes.data(), profileHash.Bytes.size());
+        hasher.Update(normalizedText.data(), normalizedText.size());
+        return hasher.Finalize();
+    }
+
+    bool VehicleCooker::CookAirfoilProfileTextToBinary(std::string_view text,
+                                                       const SHA256Digest& productKey,
+                                                       std::vector<uint8_t>& outBytes,
+                                                       std::string& outError) {
+        outBytes.clear();
+        AirfoilProfileData profile{};
+        if (!AirfoilProfileCodec::ParseText(text, profile, &outError)) return false;
+        if (!AirfoilProfileCodec::Validate(profile, &outError)) return false;
+        std::vector<uint8_t> rawBytes;
+        if (!AirfoilProfileCodec::EncodeBinary(profile, rawBytes, &outError)) return false;
+        SectionedBinaryReader reader;
+        if (!reader.Parse(std::span<const uint8_t>(rawBytes.data(), rawBytes.size()), "AFOL", &outError)) {
+            return false;
+        }
+        std::span<const uint8_t> secData;
+        if (reader.ReadSection("POLR", AirfoilProfileCodec::kBinaryVersion, secData, &outError) !=
+            SectionedBinaryReader::SectionReadStatus::Ok) {
+            return false;
+        }
+        SectionedBinaryWriter::SectionInput s{};
+        std::memcpy(s.FourCC, "POLR", 4u);
+        s.SchemaVersion = AirfoilProfileCodec::kBinaryVersion;
+        s.Flags = KTDC_SECTION_MANDATORY;
+        s.Data.assign(secData.begin(), secData.end());
+        return SectionedBinaryWriter::Serialize("AFOL", productKey, { s }, outBytes, 0u, &outError);
+    }
+
     std::vector<std::string> VehicleCooker::CollectReferencedAssetPaths(const VehicleBlueprintData& bp) {
         std::vector<std::string> result;
         std::unordered_set<std::string> seen;
@@ -116,6 +152,36 @@ namespace Kite {
         for (float r : defaultRatios) {
             const float wheelRadPerSec = (6500.0f * 0.104719755f) / (r * 3.9f);
             sum.TheoreticalGearSpeedsKmh.push_back(wheelRadPerSec * 0.35f * 3.6f);
+        }
+
+        // Aero summary (estimated from AeroWingModule / RotorDiskModule part bounds).
+        double wingArea = 0.0, colZSum = 0.0, macAreaSum = 0.0, diskArea = 0.0;
+        constexpr double kPiD = 3.14159265358979323846;
+        for (const auto& p : bp.Parts) {
+            if (p.PartRole == "AeroWingModule") {
+                const double span = std::max(0.25, 2.0 * static_cast<double>(p.HalfExtents.x));
+                const double chord = std::max(0.1, 2.0 * static_cast<double>(p.HalfExtents.z));
+                const double area = span * chord;
+                wingArea += area;
+                macAreaSum += chord * area;
+                colZSum += static_cast<double>(p.LocalPosition.z) * area;
+                sum.HasAero = true;
+            } else if (p.PartRole == "RotorDiskModule") {
+                const double radius = std::max(0.25, static_cast<double>(std::max(p.HalfExtents.x, p.HalfExtents.z)));
+                diskArea += kPiD * radius * radius;
+                sum.HasAero = true;
+            }
+        }
+        if (wingArea > 1e-4) {
+            sum.TotalWingAreaM2 = static_cast<float>(wingArea);
+            const float mac = static_cast<float>(macAreaSum / wingArea);
+            const float colZ = static_cast<float>(colZSum / wingArea);
+            sum.StaticPitchMargin = (sum.CenterOfMass.z - colZ) / std::max(0.1f, mac);
+            sum.EstimatedStallSpeedMps = std::sqrt((2.0f * std::max(1.0f, sum.TotalMassKg) * 9.81f) /
+                                                   (1.225f * sum.TotalWingAreaM2 * 1.5f));
+        }
+        if (diskArea > 1e-4) {
+            sum.RotorDiskLoadingKgM2 = std::max(1.0f, sum.TotalMassKg) / static_cast<float>(diskArea);
         }
         return sum;
     }

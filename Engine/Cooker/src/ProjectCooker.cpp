@@ -1359,6 +1359,34 @@ namespace Kite {
                         progressCb(virtPath, p);
                     }
                     continue;
+                } else if (ext == ".kiteasset" && AssetDSL::PeekAssetKindFromFile(path) == AssetKind::AirfoilProfile) {
+                    const std::string text = FileSystem::ReadTextFile(path);
+                    const SHA256Digest productKey = VehicleCooker::ComputeAirfoilProfileProductKey(text, profileHash);
+                    auto produceAirfoil = [&](std::vector<uint8_t>& outBytes, std::string& outErr) -> bool {
+                        return VehicleCooker::CookAirfoilProfileTextToBinary(text, productKey, outBytes, outErr);
+                    };
+                    std::vector<uint8_t> afolBytes;
+                    std::string cacheErr;
+                    if (derivedCache) {
+                        bool fromCache = false;
+                        if (!derivedCache->GetOrBuild(productKey, "AFOL", produceAirfoil, afolBytes, &fromCache, &cacheErr)) {
+                            throw std::runtime_error(cacheErr.empty() ? ("Failed derived airfoil cache build: " + PathToUtf8(path)) : cacheErr);
+                        }
+                        if (fromCache) ++result.DerivedCacheHits;
+                        else ++result.DerivedCacheMisses;
+                    } else if (!produceAirfoil(afolBytes, cacheErr)) {
+                        throw std::runtime_error(cacheErr);
+                    }
+                    if (!writer.AddData(virtPath, afolBytes.data(), afolBytes.size(), uuid, static_cast<uint16_t>(AssetType::AirfoilProfile))) {
+                        throw std::runtime_error("Failed to append cooked airfoil profile");
+                    }
+                    packagedNormPaths.insert(normVirt);
+                    result.TotalAssetsCooked++;
+                    if (progressCb) {
+                        const float p = 0.80f * static_cast<float>(i + 1) / static_cast<float>(std::max<size_t>(total, 1));
+                        progressCb(virtPath, p);
+                    }
+                    continue;
                 } else if (ext == ".kiteasset" && AssetDSL::PeekAssetKindFromFile(path) == AssetKind::VehicleBlueprint) {
                     const std::string text = FileSystem::ReadTextFile(path);
                     const SHA256Digest productKey = VehicleCooker::ComputeVehicleBlueprintProductKey(text, profileHash);

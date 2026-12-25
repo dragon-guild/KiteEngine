@@ -2866,6 +2866,8 @@ namespace Kite {
                         }
                         break;
                     }
+                    case AssetKind::AirfoilProfile:
+                        break;
                     case AssetKind::VehicleBlueprint: {
                         const std::string bpText = FileSystem::ReadTextFile(file->AbsolutePath);
                         VehicleBlueprintData bp{};
