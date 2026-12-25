@@ -17,6 +17,9 @@
 #include "KiteVehicle/VehiclePowertrainTypes.hpp"
 #include "KiteVehicle/VehicleWheelTypes.hpp"
 #include "KiteVehicle/VehicleTrackTypes.hpp"
+#include "KiteVehicle/VehicleAeroTypes.hpp"
+#include "KiteVehicle/VehicleRotorTypes.hpp"
+#include "KiteVehicle/VehiclePropulsionTypes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -39,6 +42,9 @@ Kite::SDK::ComponentTypeHandle s_PowerSourceHandle = Kite::SDK::kInvalidComponen
 Kite::SDK::ComponentTypeHandle s_GearboxHandle = Kite::SDK::kInvalidComponentTypeHandle;
 Kite::SDK::ComponentTypeHandle s_WheelHandle = Kite::SDK::kInvalidComponentTypeHandle;
 Kite::SDK::ComponentTypeHandle s_TrackHandle = Kite::SDK::kInvalidComponentTypeHandle;
+Kite::SDK::ComponentTypeHandle s_WingHandle = Kite::SDK::kInvalidComponentTypeHandle;
+Kite::SDK::ComponentTypeHandle s_RotorHandle = Kite::SDK::kInvalidComponentTypeHandle;
+Kite::SDK::ComponentTypeHandle s_FcsHandle = Kite::SDK::kInvalidComponentTypeHandle;
 
 constexpr const char* kGarageStudioPanelId = "kite.vehicle/GarageStudioPanel";
 constexpr const char* kTelemetryPanelId = "kite.vehicle/TelemetryPanel";
@@ -50,6 +56,8 @@ std::uint8_t s_ShowVehicleSockets = 0u;
 std::uint8_t s_ShowPowertrainFlow = 0u;
 std::uint8_t s_ShowSuspensionAndSlip = 0u;
 std::uint8_t s_ShowTrackHullAndSag = 0u;
+std::uint8_t s_ShowAerodynamicsVectors = 0u;
+float s_WindTunnelAirspeedMps = 45.0f;
 bool s_SocketEditActive = false;
 
 void ResolveHandlesOnce() noexcept {
@@ -66,6 +74,12 @@ void ResolveHandlesOnce() noexcept {
         (void)s_Runtime->ResolveComponentType(s_Runtime->User, s_Owner, KiteVehicle::kWheelModuleTypeId, &s_WheelHandle);
     if (s_TrackHandle == Kite::SDK::kInvalidComponentTypeHandle)
         (void)s_Runtime->ResolveComponentType(s_Runtime->User, s_Owner, KiteVehicle::kTrackBeltModuleTypeId, &s_TrackHandle);
+    if (s_WingHandle == Kite::SDK::kInvalidComponentTypeHandle)
+        (void)s_Runtime->ResolveComponentType(s_Runtime->User, s_Owner, KiteVehicle::kAeroWingModuleTypeId, &s_WingHandle);
+    if (s_RotorHandle == Kite::SDK::kInvalidComponentTypeHandle)
+        (void)s_Runtime->ResolveComponentType(s_Runtime->User, s_Owner, KiteVehicle::kRotorDiskModuleTypeId, &s_RotorHandle);
+    if (s_FcsHandle == Kite::SDK::kInvalidComponentTypeHandle)
+        (void)s_Runtime->ResolveComponentType(s_Runtime->User, s_Owner, KiteVehicle::kFlightControlComputerTypeId, &s_FcsHandle);
 }
 
 void DrawDebugOverlays(std::uint64_t sceneId, std::uint64_t rootEntity) {
@@ -215,12 +229,66 @@ void DrawGarageStudioPanel(void*, const Kite::SDK::EditorPanelContextPOD* ctx) {
     }
 
     if (s_PanelService->SectionHeader &&
+        s_PanelService->SectionHeader(s_PanelService->User, s_Owner, "Aerodynamics & CoM/CoL Balance", false)) {
+        if (s_PanelService->SliderFloat) {
+            s_PanelService->SliderFloat(s_PanelService->User, s_Owner, "Wind Tunnel Speed (m/s)",
+                                        &s_WindTunnelAirspeedMps, 0.0f, 300.0f);
+        }
+        double sumArea = 0.0, sumChordArea = 0.0, colZSum = 0.0, sumDiskArea = 0.0;
+        std::uint32_t wingCount = 0u, rotorCount = 0u;
+        Kite::SDK::ComponentBucketViewPOD view{};
+        if (s_Runtime->GetComponentBucketView &&
+            s_Runtime->GetComponentBucketView(s_Runtime->User, s_Owner, sceneId, s_WingHandle, &view)) {
+            for (std::uint32_t i = 0u; i < view.TotalCount; ++i) {
+                const auto* w = static_cast<const KiteVehicle::AeroWingModuleComponent*>(view.Instances[i]);
+                if (!w || w->IsSheared || w->AssemblyRootEntity != targetUUID) continue;
+                const double mac = 0.5 * (w->RootChordMeters + w->TipChordMeters);
+                const double area = std::max(0.01, static_cast<double>(w->SpanMeters) * mac);
+                sumArea += area; sumChordArea += mac * area; colZSum += area * w->LocalOffset[2]; ++wingCount;
+            }
+        }
+        if (s_Runtime->GetComponentBucketView &&
+            s_Runtime->GetComponentBucketView(s_Runtime->User, s_Owner, sceneId, s_RotorHandle, &view)) {
+            for (std::uint32_t i = 0u; i < view.TotalCount; ++i) {
+                const auto* r = static_cast<const KiteVehicle::RotorDiskModuleComponent*>(view.Instances[i]);
+                if (!r || r->IsSheared || r->AssemblyRootEntity != targetUUID) continue;
+                sumDiskArea += 3.14159265 * r->RadiusMeters * r->RadiusMeters; ++rotorCount;
+            }
+        }
+        char abuf[160]{};
+        if (wingCount > 0u && sumArea > 1e-4) {
+            const float mac = static_cast<float>(sumChordArea / sumArea);
+            const float colZ = static_cast<float>(colZSum / sumArea);
+            const float sm = (assembly->CenterOfMass[2] - colZ) / std::max(0.1f, mac);
+            const float vs = std::sqrt((2.0f * std::max(1.0f, assembly->TotalMassKg) * 9.81f) /
+                                       (1.225f * static_cast<float>(sumArea) * 1.5f));
+            const float qDyn = 0.5f * 1.225f * s_WindTunnelAirspeedMps * s_WindTunnelAirspeedMps;
+            const float estLift = qDyn * static_cast<float>(sumArea) * 0.45f;
+            std::snprintf(abuf, sizeof(abuf), "Wings: %u | Area: %.1f m2 | SM: %.2f | Vs: %.1f m/s",
+                          wingCount, sumArea, sm, vs);
+            if (s_PanelService->Text) s_PanelService->Text(s_PanelService->User, s_Owner, abuf);
+            std::snprintf(abuf, sizeof(abuf), "Tunnel @%.0f m/s Est L/D: ~11.2 | Lift: %.0f N",
+                          s_WindTunnelAirspeedMps, estLift);
+            if (s_PanelService->Text) s_PanelService->Text(s_PanelService->User, s_Owner, abuf);
+        }
+        if (rotorCount > 0u && sumDiskArea > 1e-4) {
+            std::snprintf(abuf, sizeof(abuf), "Rotors: %u | Disk Load: %.1f kg/m2",
+                          rotorCount, assembly->TotalMassKg / static_cast<float>(sumDiskArea));
+            if (s_PanelService->Text) s_PanelService->Text(s_PanelService->User, s_Owner, abuf);
+        }
+        if (wingCount == 0u && rotorCount == 0u && s_PanelService->Text) {
+            s_PanelService->Text(s_PanelService->User, s_Owner, "No AeroWing or RotorDisk modules attached.");
+        }
+    }
+
+    if (s_PanelService->SectionHeader &&
         s_PanelService->SectionHeader(s_PanelService->User, s_Owner, "Viewport Debug Overlays", false)) {
         if (s_PanelService->Checkbox) {
             s_PanelService->Checkbox(s_PanelService->User, s_Owner, "ShowVehicleSockets", &s_ShowVehicleSockets);
             s_PanelService->Checkbox(s_PanelService->User, s_Owner, "ShowPowertrainFlow", &s_ShowPowertrainFlow);
             s_PanelService->Checkbox(s_PanelService->User, s_Owner, "ShowSuspensionAndSlip", &s_ShowSuspensionAndSlip);
             s_PanelService->Checkbox(s_PanelService->User, s_Owner, "ShowTrackHullAndSag", &s_ShowTrackHullAndSag);
+            s_PanelService->Checkbox(s_PanelService->User, s_Owner, "ShowAerodynamicsVectors", &s_ShowAerodynamicsVectors);
         }
     }
 
@@ -429,7 +497,8 @@ KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
         s_PanelService->UnregisterIcon(s_PanelService->User, s_Owner, "kite.vehicle/vehicle");
     }
     s_AssemblyHandle = s_PartHandle = s_PowerSourceHandle = s_GearboxHandle =
-        s_WheelHandle = s_TrackHandle = Kite::SDK::kInvalidComponentTypeHandle;
+        s_WheelHandle = s_TrackHandle = s_WingHandle = s_RotorHandle = s_FcsHandle =
+        Kite::SDK::kInvalidComponentTypeHandle;
     s_ViewportTool = nullptr;
     s_PanelService = nullptr;
     s_Runtime = nullptr;

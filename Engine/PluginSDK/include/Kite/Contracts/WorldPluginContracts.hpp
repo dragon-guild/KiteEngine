@@ -467,6 +467,25 @@ struct VehicleAssemblyTelemetryV1 {
 static_assert(std::is_standard_layout_v<VehicleAssemblyTelemetryV1> &&
               std::is_trivially_copyable_v<VehicleAssemblyTelemetryV1>);
 
+struct VehicleAeroTelemetryV1 {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    std::uint8_t Valid;
+    std::uint8_t HasFixedWing;
+    std::uint8_t HasRotor;
+    std::uint8_t IsStallingAny;
+    float CenterOfLift[3];
+    float MeanAerodynamicChord;
+    float StaticPitchMargin; // (CoM.z - CoL.z) / MAC (positive = nose-stable when CoL aft of CoM)
+    float TotalWingAreaM2;
+    float WingLoadingKgM2;
+    float RotorDiskLoadingKgM2;
+    float EstimatedStallSpeedMps;
+    std::uint32_t ActiveFcsMode;
+};
+static_assert(std::is_standard_layout_v<VehicleAeroTelemetryV1> &&
+              std::is_trivially_copyable_v<VehicleAeroTelemetryV1>);
+
 struct VehicleTopologyChangedEventV1 {
     std::uint32_t StructSize;
     std::uint32_t Version;
@@ -526,7 +545,12 @@ struct VehicleAssemblyInterfaceV1 {
                                       const char* blueprintText, std::uint32_t textBytes,
                                       const float* spawnPos3, const float* spawnRotWxyz4,
                                       std::uint64_t* outAssemblyRootEntity);
+    bool (*GetVehicleAeroTelemetry)(void* user, std::uint64_t sceneId,
+                                    std::uint64_t assemblyRootEntity,
+                                    VehicleAeroTelemetryV1* outAeroTelemetry);
 };
+inline constexpr std::uint32_t kVehicleAssemblyInterfaceV1CoreSize =
+    static_cast<std::uint32_t>(offsetof(VehicleAssemblyInterfaceV1, GetVehicleAeroTelemetry));
 static_assert(std::is_standard_layout_v<VehicleAssemblyInterfaceV1> &&
               std::is_trivially_copyable_v<VehicleAssemblyInterfaceV1>);
 

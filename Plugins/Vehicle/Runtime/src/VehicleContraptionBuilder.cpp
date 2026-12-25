@@ -22,6 +22,12 @@
 #include "KiteVehicle/VehicleTrackTypes.hpp"
 #include "KiteVehicle/VehicleWheelRuntime.hpp"
 #include "KiteVehicle/VehicleWheelTypes.hpp"
+#include "KiteVehicle/VehicleAeroTypes.hpp"
+#include "KiteVehicle/VehicleAeroWing.hpp"
+#include "KiteVehicle/VehicleRotorTypes.hpp"
+#include "KiteVehicle/VehicleRotorBEMT.hpp"
+#include "KiteVehicle/VehiclePropulsionTypes.hpp"
+#include "KiteVehicle/VehicleJetAndFCS.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -392,6 +398,86 @@ bool SpawnContraptionBlueprintImpl(void*, std::uint64_t sceneId, const char* blu
     return true;
 }
 
+bool GetVehicleAeroTelemetryImpl(void*, std::uint64_t sceneId, std::uint64_t rootEntity,
+                                 VehicleAeroTelemetryV1* outAero) {
+    if (!outAero || !s_Runtime || !s_Runtime->GetComponentByHandle || rootEntity == 0u) return false;
+    *outAero = {};
+    outAero->StructSize = sizeof(*outAero);
+    outAero->Version = Kite::SDK::Version;
+    const auto* asmComp = static_cast<const VehicleAssemblyComponent*>(
+        s_Runtime->GetComponentByHandle(s_Runtime->User, s_Owner, { sceneId, rootEntity }, GetVehicleAssemblyHandle()));
+    if (!asmComp) return false;
+
+    const float totalMass = std::max(1.0f, asmComp->TotalMassKg);
+    double sumArea = 0.0;
+    double sumChordArea = 0.0;
+    double colSum[3]{ 0.0, 0.0, 0.0 };
+    double sumDiskArea = 0.0;
+    constexpr double kPiD = 3.14159265358979323846;
+
+    Kite::SDK::ComponentBucketViewPOD view{};
+    const auto wingHandle = GetAeroWingModuleHandle();
+    if (wingHandle != Kite::SDK::kInvalidComponentTypeHandle && s_Runtime->GetComponentBucketView &&
+        s_Runtime->GetComponentBucketView(s_Runtime->User, s_Owner, sceneId, wingHandle, &view)) {
+        for (std::uint32_t i = 0u; i < view.TotalCount; ++i) {
+            const auto* w = static_cast<const AeroWingModuleComponent*>(view.Instances[i]);
+            if (!w || w->IsSheared || w->AssemblyRootEntity != rootEntity) continue;
+            const double mac = 0.5 * (static_cast<double>(w->RootChordMeters) + static_cast<double>(w->TipChordMeters));
+            const double area = std::max(0.01, static_cast<double>(w->SpanMeters) * mac);
+            outAero->HasFixedWing = 1u;
+            if (w->IsStalling) outAero->IsStallingAny = 1u;
+            sumArea += area;
+            sumChordArea += mac * area;
+            colSum[0] += area * static_cast<double>(w->LocalOffset[0]);
+            colSum[1] += area * static_cast<double>(w->LocalOffset[1]);
+            colSum[2] += area * static_cast<double>(w->LocalOffset[2]);
+        }
+    }
+
+    const auto rotorHandle = GetRotorDiskModuleHandle();
+    if (rotorHandle != Kite::SDK::kInvalidComponentTypeHandle && s_Runtime->GetComponentBucketView &&
+        s_Runtime->GetComponentBucketView(s_Runtime->User, s_Owner, sceneId, rotorHandle, &view)) {
+        for (std::uint32_t i = 0u; i < view.TotalCount; ++i) {
+            const auto* r = static_cast<const RotorDiskModuleComponent*>(view.Instances[i]);
+            if (!r || r->IsSheared || r->AssemblyRootEntity != rootEntity) continue;
+            outAero->HasRotor = 1u;
+            sumDiskArea += kPiD * static_cast<double>(r->RadiusMeters) * static_cast<double>(r->RadiusMeters);
+        }
+    }
+
+    const auto fcsHandle = GetFlightControlComputerHandle();
+    if (fcsHandle != Kite::SDK::kInvalidComponentTypeHandle && s_Runtime->GetComponentBucketView &&
+        s_Runtime->GetComponentBucketView(s_Runtime->User, s_Owner, sceneId, fcsHandle, &view)) {
+        for (std::uint32_t i = 0u; i < view.TotalCount; ++i) {
+            const auto* f = static_cast<const FlightControlComputerComponent*>(view.Instances[i]);
+            if (f && f->AssemblyRootEntity == rootEntity) {
+                outAero->ActiveFcsMode = f->Mode;
+                break;
+            }
+        }
+    }
+
+    if (sumArea > 1e-4) {
+        outAero->CenterOfLift[0] = static_cast<float>(colSum[0] / sumArea);
+        outAero->CenterOfLift[1] = static_cast<float>(colSum[1] / sumArea);
+        outAero->CenterOfLift[2] = static_cast<float>(colSum[2] / sumArea);
+        outAero->MeanAerodynamicChord = static_cast<float>(sumChordArea / sumArea);
+        outAero->TotalWingAreaM2 = static_cast<float>(sumArea);
+        outAero->WingLoadingKgM2 = totalMass / outAero->TotalWingAreaM2;
+        // Positive static pitch margin when CoL z is aft (-Z) of CoM z.
+        outAero->StaticPitchMargin = (asmComp->CenterOfMass[2] - outAero->CenterOfLift[2]) /
+                                     std::max(0.1f, outAero->MeanAerodynamicChord);
+        // V_s = sqrt(2 * W / (rho * S * Cl_max)) with rho=1.225, Cl_max=1.5.
+        outAero->EstimatedStallSpeedMps = std::sqrt((2.0f * totalMass * 9.81f) /
+                                                    (1.225f * outAero->TotalWingAreaM2 * 1.5f));
+    }
+    if (sumDiskArea > 1e-4) {
+        outAero->RotorDiskLoadingKgM2 = totalMass / static_cast<float>(sumDiskArea);
+    }
+    outAero->Valid = 1u;
+    return true;
+}
+
 } // namespace
 
 bool RegisterContraptionBuilder(const Kite::SDK::RuntimeServices* runtime,
@@ -418,6 +504,7 @@ bool RegisterContraptionBuilder(const Kite::SDK::RuntimeServices* runtime,
     s_Interface.GetVehicleAssemblyTelemetry = &GetVehicleAssemblyTelemetryImpl;
     s_Interface.SaveContraptionBlueprint = &SaveContraptionBlueprintImpl;
     s_Interface.SpawnContraptionBlueprint = &SpawnContraptionBlueprintImpl;
+    s_Interface.GetVehicleAeroTelemetry = &GetVehicleAeroTelemetryImpl;
 
     if (s_Bus && s_Bus->RegisterPluginInterface) {
         (void)s_Bus->RegisterPluginInterface(
