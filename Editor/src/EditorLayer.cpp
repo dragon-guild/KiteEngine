@@ -569,6 +569,11 @@ void EditorLayer::OnDetach() {
     Kite::JobSystem::WaitForAll();
     KITE_INFO("EditorLayer::OnDetach -> [1/14] Save workspace state & UnlockCursor");
     SaveProjectWorkspaceState();
+    if (ImGui::GetCurrentContext() != nullptr &&
+        !m_ProjectImGuiIniPath.empty() &&
+        ImGui::GetIO().IniFilename == m_ProjectImGuiIniPath.c_str()) {
+        ImGui::GetIO().IniFilename = nullptr;
+    }
     UnlockCursor();
 
     KITE_INFO("EditorLayer::OnDetach -> [2/14] Stop Simulation & Drain RenderWorker");

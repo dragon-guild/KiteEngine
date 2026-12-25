@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "VisualCapture.hpp"
+#include "VisualCaptureAnimation.hpp"
 #include "EditorLayer.hpp"
 #include <Kite/Application.hpp>
 #include <Kite/MemoryTelemetry.hpp>
@@ -283,6 +284,7 @@ public:
 
     void OnImGuiRender() override {
         if (m_Completed) return;
+        m_AnimCapture.OnFrameTick(*m_Editor);
 #if KITE_ENABLE_PROFILER
         if (m_Trace && !m_Trace->Full()) {
             m_Trace->Record(Application::Get().GetProfilerFrameIndex(), RenderService::Get().GetLastFrameDiagnostics());
@@ -420,6 +422,10 @@ public:
                 if (!WritePngRGBA8(outPath, w, h, rgba8))
                     throw std::runtime_error("VisualCapture: failed writing VFX preview PNG to " + PathToUtf8(outPath));
                 KITE_INFO("VISUAL_CAPTURE_VFX_PREVIEW path={0} {1}", PathToUtf8(outPath), stats);
+                continue;
+            }
+            if (m_AnimCapture.TryExecuteRenderPhase(*m_Editor, cmd.Op, cmd.Args, m_OutputBase, m_WaitFrames)) {
+                if (m_WaitFrames > 0) return;
                 continue;
             }
             if (cmd.Op == "ui_click_node") {
@@ -603,12 +609,14 @@ private:
     std::shared_ptr<CaptureStatus> m_CaptureStatus;
     unsigned m_CaptureFramesRemaining = 0;
     bool m_WaitingScriptCompile = false;
+    AnimVisualCaptureController m_AnimCapture;
     bool& m_Completed;
 
     static bool IsRenderPhaseCommand(const std::string& op) {
         return op == "capture_material" || op == "capture_depth" ||
                op == "wait" || op == "capture_editor" || op == "capture_viewport" ||
                op == "designer_capture_preview" || op == "vfx_capture_preview" ||
+               AnimVisualCaptureController::IsRenderPhaseAnimCommand(op) ||
                op == "ui_click_node" || op == "ui_nav" ||
                op == "log_perf" || op == "assert_no_errors" || op == "quit";
     }
@@ -1081,6 +1089,8 @@ private:
                 (void)m_Editor->GetVFXStudioPanel().FlushPendingCompiles();
                 m_WaitFrames = 2;
                 return;
+            } else if (m_AnimCapture.TryExecuteImmediate(*m_Editor, cmd.Op, cmd.Args, m_PlanPath.parent_path(), m_WaitFrames)) {
+                if (m_WaitFrames > 0) return;
             } else {
                 throw std::runtime_error("VisualCapture: unknown command: " + cmd.Op);
             }

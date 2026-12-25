@@ -198,6 +198,7 @@ public:
         m_ShowPhysicsDebug = s.ShowPhysicsDebug;
         m_PhysicsDrawSettings = s.Physics;
     }
+    const Kite::ViewportDebugDrawSettings& GetViewportDebugDrawSettings() const noexcept { return m_ViewportDebugDraw; }
     void GetConsoleCounts(size_t& outInfos, size_t& outWarnings, size_t& outErrors) const { m_ConsolePanel.GetMessageCounts(outInfos, outWarnings, outErrors); }
 
     // Viewport 2D UI Edit Mode & Grid Snapping (Phase 34 Step 7.3)

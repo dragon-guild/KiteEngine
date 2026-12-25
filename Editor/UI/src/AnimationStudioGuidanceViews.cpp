@@ -1017,8 +1017,12 @@ namespace {
         ImDrawList* outerDl = ImGui::GetWindowDrawList();
         DrawStudioPaneShell(outerDl, panePos, ImVec2(panePos.x + width, panePos.y + height), 0.0f);
 
-        const float cardW = std::clamp(width - 64.0f, 320.0f, 560.0f);
-        const float cardH = std::min(std::max(160.0f, height - 48.0f), 420.0f);
+        const float cardW = (m_ActiveMMAssetKind != AssetKind::Unknown)
+            ? std::clamp(width - 48.0f, 420.0f, 860.0f)
+            : std::clamp(width - 64.0f, 320.0f, 560.0f);
+        const float cardH = (m_ActiveMMAssetKind != AssetKind::Unknown)
+            ? std::clamp(height - 48.0f, 240.0f, 680.0f)
+            : std::min(std::max(160.0f, height - 48.0f), 420.0f);
         const float cardX = std::max(16.0f, (width - cardW) * 0.5f);
         const float cardY = std::max(24.0f, (height - cardH) * 0.36f);
         const ImVec2 cardMin(panePos.x + cardX, panePos.y + cardY);
@@ -1032,6 +1036,14 @@ namespace {
         const float innerH = std::max(80.0f, cardH - pad * 2.0f);
         ImGui::SetCursorPos(ImVec2(cardX + pad, cardY + pad));
         ImGui::BeginChild("##AnimCtrlStartCardInner", ImVec2(innerW, innerH), false);
+
+        if (m_ActiveMMAssetKind != AssetKind::Unknown) {
+            RenderActiveMotionMatchAssetEditor();
+            ImGui::EndChild();
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+            return;
+        }
 
         DrawStartCardHeader(
             EditorIconId::Controller,

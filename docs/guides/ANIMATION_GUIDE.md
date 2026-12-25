@@ -609,3 +609,17 @@ ChooserTable {
 - **Motion Matching Rewind Debugger & 3D Diff Gizmos:** Opt-in `MotionMatchDebugRecorder` (`300`-frame fixed POD ring buffer, `0 B` / `0` allocs when disabled) captures Top-8 candidates with per-channel cost breakdowns, Chooser badges, BlendStack weight tracks, PlayRate, and foot speeds. `MotionMatchRewindDebuggerPanel` (`Editor/UI/`) scrubs history, jumps between switches, and pairs with upgraded `ShowMotionMatching` 3D diff gizmos (Query vs. Winning vs. Runner-Up trajectories/facing/feet) in both PIE and `SkeletalPreviewViewport`. Animation Studio also supports direct open/edit/Undo/Redo/lint/save for all 5 MM asset types (`PoseSearchSchema`, `PoseSearchDatabase`, `PoseSearchNormalizationSet`, `ChooserTable`, `MirrorDataTable`).
 - **`PoseSearchInteractionDatabase` (`KTDC PSIN`) & `InteractionMotionMatchComponent`:** First-class dual-actor interaction asset (`AssetKind::PoseSearchInteractionDatabase`, `AssetLinter` rule `A021`, `KiteCooker mm-inspect`) indexed by a balanced 5D KD-Tree over `(ActorBRelPos.xyz, ActorBRelHeadingXZ.xy)` with zero-alloc `QuerySynchronized()`. `InteractionMotionMatchComponent` (M25-reflected `PropertyType::EntityUUID`) runs in `SceneInteractionMotionMatch.cpp` right after `UpdateMotionTrajectories()`, pushing synchronized clips onto both actors' `BlendStack`s via `PushSynchronizedInteractionClip()` and updating paired M55 `MotionWarpTargetComponent` targets.
 - **Networked Motion Matching Replication Parity:** `SceneReplicationManager` automatically syncs `AnimatorComponent -> MotionMatchReplicationComponent`, replicates `DatabaseHash16` for proxy DB switches, appends BlendSpace `ParamX`/`ParamY` parameters, and applies half-RTT catch-up with `0` proxy searches.
+
+### 9.7 Automated Animation Visual Preview & QA Tool
+
+To visually preview animations, 3D Motion Matching diff gizmos, the Rewind Debugger UI, and direct `.kiteasset` MM editing without manual desktop driving:
+
+- **Layer 1 — `KiteEditor` VisualCapture Extension (`Editor/src/VisualCaptureAnimation.hpp`, `Editor/src/VisualCapture_Animation.cpp`):**
+  - Animation Studio commands: `anim_open_asset`, `anim_studio_mode`, `anim_play`, `anim_seek`, `anim_camera`, `anim_gizmos <bones> <mm> <ik>`, `anim_mm_drive <yawDeg> <speed>`, `anim_capture_preview <out.png>`.
+  - PIE & Motion Matching commands: `viewport_debug <showMM> [showPhysics]`, `pie_key_down`/`up`/`tap`/`clear` (RAII `InputContext` override), `pie_set_intent`, `pie_set_anim_param`, `pie_event_tag`, `pie_mm_record`, `anim_rewind_scrub <entity|studio> <latest|prev_switch|next_switch|int> [candidateIdx]`.
+  - Per-frame telemetry commands: `anim_sample_begin <entity|studio>`, `anim_sample_mark <label>`, `anim_sample_end <out.json>` (captures `nanBoneCount`, `maxPelvisDeltaM`, `maxFootDeltaM`, `maxLockedFootSlideM`, `jumpCount`, `searchCount`, `blendStackOverflows`, `PlayRate`, `observedDatabases`).
+- **Layer 2 — Runner & Contact Sheet Generator (`scripts/anim_preview_test.py`):**
+  ```powershell
+  python scripts/run_with_watchdog.py --inactivity-timeout 120 -- python scripts/anim_preview_test.py --mode full --output build/anim_preview_verify
+  ```
+  Generates `contact_sheet_studio.png`, `contact_sheet_pie.png`, `studio_rewind_editor.png`, `studio_mm_asset_editor.png`, `pie_editor.png`, `studio_metrics.json`, `pie_metrics.json`, and `qa_report.json` (plus optional `pie_preview.mp4` with `--video` when `ffmpeg` is on `PATH`).

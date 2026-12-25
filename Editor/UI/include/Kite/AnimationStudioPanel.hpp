@@ -519,6 +519,8 @@ namespace Kite {
         void SetControllerTab(ControllerAuthoringTab tab) noexcept { m_ControllerTab = tab; }
         ControllerLiveTelemetry GetControllerTelemetry() const;
         Animator* GetPreviewControllerAnimator() const noexcept { return m_PreviewControllerAnimator.get(); }
+        MotionMatchRewindDebuggerPanel& GetRewindDebugger() noexcept { return m_RewindDebugger; }
+        const MotionMatchRewindDebuggerPanel& GetRewindDebugger() const noexcept { return m_RewindDebugger; }
         const std::shared_ptr<const CompiledControllerProgram>& GetLastValidControllerProgram() const noexcept { return m_LastValidProgram; }
 
         void SetPreviewControllerParameterFloat(const std::string& name, float value);

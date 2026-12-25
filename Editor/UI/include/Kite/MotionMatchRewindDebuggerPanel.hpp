@@ -30,6 +30,8 @@ namespace Kite {
 
         int32_t GetSelectedCandidateIndex() const noexcept { return m_LastSelectedCandidate; }
         int32_t GetCurrentScrubIndex() const noexcept { return m_LastScrubIndex; }
+        void SetAutoFollowLive(bool follow) noexcept { m_AutoFollowLive = follow; }
+        void SetSelectedCandidateIndex(int32_t idx) noexcept { m_LastSelectedCandidate = idx; }
 
     private:
         void RenderContents(AnimatorInstanceState* targetInstance);
