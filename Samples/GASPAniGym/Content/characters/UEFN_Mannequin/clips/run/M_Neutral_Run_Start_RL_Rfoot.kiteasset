@@ -17,4 +17,268 @@ AnimationClip {
         extractTranslationZ: true
         extractYaw: true
     }
+
+    FloatCurve {
+        id: "curve-footlock-l"
+        name: "FootLock_L"
+        interpolation: 1
+
+        FloatKey {
+            time: 0
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 0.366666645
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 0.416666657
+            val: 0
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 0.816666603
+            val: 0
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 0.866666615
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.04999995
+            val: 9.53674316e-07
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.51666665
+            val: 9.53674316e-07
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.5666666
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.66666663
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.71666658
+            val: 9.53674316e-07
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.11666679
+            val: 9.53674316e-07
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.16666675
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.26666665
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.3166666
+            val: 9.53674316e-07
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.79999995
+            val: 0
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+    }
+
+    FloatCurve {
+        id: "curve-footlock-r"
+        name: "FootLock_R"
+        interpolation: 1
+
+        FloatKey {
+            time: 0
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 0.099999994
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 0.149999991
+            val: 5.96046448e-08
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 0.449999988
+            val: 0
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 0.5
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 0.699999988
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 0.75
+            val: 0
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.14999998
+            val: 9.53674316e-07
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.19999993
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.33333337
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.38333333
+            val: 9.53674316e-07
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.78333342
+            val: 9.53674316e-07
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.83333337
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 1.96666658
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.01666665
+            val: 0
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.41666675
+            val: 9.53674316e-07
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.4666667
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.5666666
+            val: 1
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.61666656
+            val: 9.53674316e-07
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+
+        FloatKey {
+            time: 2.79999995
+            val: 0
+            inTangent: [0, 0, 0, 0]
+            outTangent: [0, 0, 0, 0]
+        }
+    }
 }

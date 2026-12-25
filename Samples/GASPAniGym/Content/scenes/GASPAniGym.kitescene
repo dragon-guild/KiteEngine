@@ -212,10 +212,10 @@ Entities:
       HipHeightCompensationScale: 0.120000
       SpeedSmoothRate: 10.000000
       OrientationSmoothRate: 10.000000
-      EnableFootLocking: false
+      EnableFootLocking: true
       LockCurveThreshold: 0.500000
       LockReleaseBlendRate: 18.000000
-      MaxFootLockDistance: 0.550000
+      MaxFootLockDistance: 0.450000
       TeleportResetDistance: 2.500000
       LocalForwardAxis: [ 0.000000 , 0.000000 , 1.000000 ]
       LocalUpAxis: [ 0.000000 , 1.000000 , 0.000000 ]
@@ -224,7 +224,7 @@ Entities:
       Foot0_HipBoneName: thigh_l
       Foot0_KneeBoneName: calf_l
       Foot0_AnkleBoneName: foot_l
-      Foot0_LockCurveName: ""
+      Foot0_LockCurveName: "FootLock_L"
       Foot0_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
       Foot0_MaxReachRatio: 0.995000
       Foot0_Weight: 1.000000
@@ -232,7 +232,7 @@ Entities:
       Foot1_HipBoneName: thigh_r
       Foot1_KneeBoneName: calf_r
       Foot1_AnkleBoneName: foot_r
-      Foot1_LockCurveName: ""
+      Foot1_LockCurveName: "FootLock_R"
       Foot1_PoleOffsetLocal: [ 0.000000 , 0.000000 , 1.000000 ]
       Foot1_MaxReachRatio: 0.995000
       Foot1_Weight: 1.000000

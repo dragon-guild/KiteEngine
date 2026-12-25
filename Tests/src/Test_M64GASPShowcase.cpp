@@ -137,6 +137,12 @@ namespace {
         const int32_t rfIdx = rig->FindBoneIndex("foot_r");
         CHECK(pelvisIdx >= 0 && lfIdx >= 0 && rfIdx >= 0);
 
+        const int32_t footLockLIdx = prog->FindCurveIndex("FootLock_L");
+        const int32_t footLockRIdx = prog->FindCurveIndex("FootLock_R");
+        CHECK(footLockLIdx >= 0 && footLockRIdx >= 0);
+        float maxFootLockL = 0.0f;
+        float maxFootLockR = 0.0f;
+
         constexpr float dt = 1.0f / 60.0f;
         constexpr int totalTicks = 720; // 12.0s @ 60Hz
 
@@ -253,6 +259,8 @@ namespace {
                 observedDbs.insert(activeDb->GetName());
             }
             maxActiveLayers = std::max(maxActiveLayers, inst.GetMotionMatchBlendStack().GetActiveLayerCount());
+            maxFootLockL = std::max(maxFootLockL, inst.GetCurveValue("FootLock_L", 0.0f));
+            maxFootLockR = std::max(maxFootLockR, inst.GetCurveValue("FootLock_R", 0.0f));
 
             const auto& globals = inst.GetGlobalMatrices();
             if (pelvisIdx >= 0 && lfIdx >= 0 && rfIdx >= 0 &&
@@ -319,7 +327,7 @@ namespace {
         }
         CHECK(sawRunStrafe);
 
-        // Verify LocomotionWarpingSolver (Orientation + Stride Warping) on UEFN_Mannequin Z-up cm rig.
+        // Verify LocomotionWarpingSolver (Orientation + Stride Warping + FootLocking) on UEFN_Mannequin Z-up cm rig.
         std::vector<size_t> evalOrder;
         CHECK(rig->BuildEvaluationOrder(evalOrder));
         AnimationPose warpPose = inst.GetCurrentPose();
@@ -335,16 +343,20 @@ namespace {
         lwCfg.MaxOrientationWarpRadians = 0.65f;
         lwCfg.SpineCounterRotationRatio = 0.70f;
         lwCfg.HipHeightCompensationScale = 0.12f;
-        lwCfg.EnableFootLocking = false;
+        lwCfg.EnableFootLocking = true;
+        lwCfg.LockCurveThreshold = 0.50f;
+        lwCfg.LockReleaseBlendRate = 18.0f;
+        lwCfg.MaxFootLockDistance = 0.45f;
         lwCfg.Feet = {
-            { "LeftFoot", "thigh_l", "calf_l", "foot_l", "", glm::vec3(0, 0, 1), 0.995f, 1.0f },
-            { "RightFoot", "thigh_r", "calf_r", "foot_r", "", glm::vec3(0, 0, 1), 0.995f, 1.0f }
+            { "LeftFoot", "thigh_l", "calf_l", "foot_l", "FootLock_L", glm::vec3(0, 0, 1), 0.995f, 1.0f },
+            { "RightFoot", "thigh_r", "calf_r", "foot_r", "FootLock_R", glm::vec3(0, 0, 1), 0.995f, 1.0f }
         };
         LocomotionWarpingInput lwIn{};
         lwIn.ActorWorldPosD = glm::dvec3(0.0);
         lwIn.ActorWorldMatrix = glm::mat4(1.0f);
         lwIn.GroundVelocityWorld = glm::vec3(2.0f, 0.0f, 5.2f);
         lwIn.IsGrounded = true;
+        lwIn.SampleCurveFn = [&](const std::string& n) { return inst.GetCurveValue(n, 0.0f); };
         LocomotionWarpingRuntimeState lwState{};
         std::string lwDiag;
         const bool lwOk = LocomotionWarpingSolver::Solve(
@@ -359,9 +371,11 @@ namespace {
                 }
             }
         }
-        std::printf("[INFO] GASP Strafe & Warp: sawRunStrafe=%s lwOk=%s lwFinite=%s stride=%.3f yaw=%.3frad diag='%s'\n",
-                    sawRunStrafe ? "true" : "false", lwOk ? "true" : "false", warpFinite ? "true" : "false",
+        std::printf("[INFO] GASP Strafe & Warp: sawRunStrafe=%s footLockMax=(%.3f, %.3f) lwOk=%s lwFinite=%s stride=%.3f yaw=%.3frad diag='%s'\n",
+                    sawRunStrafe ? "true" : "false", maxFootLockL, maxFootLockR,
+                    lwOk ? "true" : "false", warpFinite ? "true" : "false",
                     lwState.SmoothedStrideScale, lwState.SmoothedOrientationYaw, lwDiag.c_str());
+        CHECK(maxFootLockL > 0.5f && maxFootLockR > 0.5f);
         CHECK(warpFinite);
 
         CHECK(observedDbs.contains("PSDB_GASP_Idle"));
