@@ -28,6 +28,7 @@ kite_add_plugin_module(VehicleRuntime runtime
     Runtime/src/VehicleNetReplication.cpp
     Runtime/src/VehicleAeroWing.cpp
     Runtime/src/VehicleRotorBEMT.cpp
+    Runtime/src/VehicleJetAndFCS.cpp
 )
 target_include_directories(VehicleRuntime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/include"
