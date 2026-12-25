@@ -928,7 +928,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     }
 
     if (HasComponent<Kite::AnimatorComponent>()) {
-        const int32_t gait = (wishLen <= 0.05f && horizSpeed < 0.25f)
+        const int32_t gait = (wishLen <= 0.05f)
             ? 0
             : (walkHeld ? 1 : (sprintHeld ? 3 : 2));
         auto& anim = GetComponent<Kite::AnimatorComponent>();

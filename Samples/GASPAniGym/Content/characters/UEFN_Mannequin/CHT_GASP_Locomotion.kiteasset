@@ -4,7 +4,7 @@ ChooserTable {
     id: "cht-gasp-locomotion"
     name: "CHT_GASP_Locomotion"
     fallbackResultKind: "PoseSearchDatabase"
-    fallbackAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run.kiteasset"
+    fallbackAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Idle.kiteasset"
 
     Column {
         name: "IsCrouching"
@@ -142,8 +142,8 @@ ChooserTable {
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Idle.kiteasset"
         resultTags: "locomotion,idle"
         Cell { op: "Equal" boolValue: false }
-        Cell { op: "InRange" min: 0.0 max: 0.25 }
         Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 0 }
         Cell { op: "Any" }
         Cell { op: "Any" }
     }
