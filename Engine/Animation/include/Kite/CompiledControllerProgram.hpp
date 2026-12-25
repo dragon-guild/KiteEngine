@@ -26,6 +26,7 @@
 #include <Kite/ChooserTable.hpp>
 #include <Kite/MirrorDataTable.hpp>
 #include <Kite/MotionMatchBlendStack.hpp>
+#include <Kite/MotionMatchDebugRecorder.hpp>
 #include <Kite/MotionMatchReplication.hpp>
 #include <Kite/PoseHistory.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
@@ -651,6 +652,10 @@ namespace Kite {
         KITE_API void SetMotionMatchEventTagOverride(uint32_t tagHash, float costBias = -0.5f, bool requireExact = false) noexcept;
         KITE_API void ClearMotionMatchEventTagOverride() noexcept;
         KITE_API void SetMotionMatchBranchInOverride(bool branchInOnly, float branchInBias = 0.0f) noexcept;
+        KITE_API void SetMotionMatchDebugRecordingEnabled(bool enabled);
+        bool IsMotionMatchDebugRecordingEnabled() const noexcept { return m_MMDebugRecorder != nullptr; }
+        const MotionMatchDebugRecorder* GetMotionMatchDebugRecorder() const noexcept { return m_MMDebugRecorder.get(); }
+        MotionMatchDebugRecorder* GetMutableMotionMatchDebugRecorder() noexcept { return m_MMDebugRecorder.get(); }
         KITE_API void SetActivePoseSearchDatabase(std::shared_ptr<const PoseSearchDatabase> db);
         KITE_API void ClearActivePoseSearchDatabase() noexcept;
         const std::shared_ptr<const PoseSearchDatabase>& GetActivePoseSearchDatabase() const noexcept {
@@ -1013,6 +1018,8 @@ namespace Kite {
         bool m_MMOverrideRequireEventTag = false;
         bool m_MMOverrideBranchInOnly = false;
         float m_MMOverrideBranchInCostBias = 0.0f;
+        std::shared_ptr<MotionMatchDebugRecorder> m_MMDebugRecorder;
+        uint64_t m_MMDebugFrameCounter = 0u;
 
         PoseHistoryBuffer m_PoseHistory;
         glm::vec3 m_ActorWorldPos{ 0.0f };

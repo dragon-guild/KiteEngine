@@ -74,6 +74,30 @@ namespace {
         return sum;
     }
 
+    void ComputeL2SqBatch_AVX2(const float* matrixRows,
+                               uint32_t rowCount,
+                               uint32_t dim,
+                               const float* query,
+                               float* outDists) noexcept {
+        for (uint32_t r = 0u; r < rowCount; ++r) {
+            const float* row = matrixRows + static_cast<size_t>(r) * dim;
+            __m256 acc = _mm256_setzero_ps();
+            uint32_t i = 0u;
+            for (; i + 8u <= dim; i += 8u) {
+                const __m256 va = _mm256_loadu_ps(row + i);
+                const __m256 vb = _mm256_loadu_ps(query + i);
+                const __m256 diff = _mm256_sub_ps(va, vb);
+                acc = _mm256_fmadd_ps(diff, diff, acc);
+            }
+            float sum = HorizontalSum_AVX2(acc);
+            for (; i < dim; ++i) {
+                const float d = row[i] - query[i];
+                sum += d * d;
+            }
+            outDists[r] = sum;
+        }
+    }
+
 } // namespace Kite::Detail::AVX2
 
 #else
@@ -96,6 +120,16 @@ namespace Kite::Detail::AVX2 {
             sum += d * d;
         }
         return sum;
+    }
+
+    void ComputeL2SqBatch_AVX2(const float* matrixRows,
+                               uint32_t rowCount,
+                               uint32_t dim,
+                               const float* query,
+                               float* outDists) noexcept {
+        for (uint32_t r = 0u; r < rowCount; ++r) {
+            outDists[r] = ComputeL2Sq_AVX2(matrixRows + static_cast<size_t>(r) * dim, query, dim);
+        }
     }
 
 } // namespace Kite::Detail::AVX2

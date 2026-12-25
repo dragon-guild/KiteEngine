@@ -60,6 +60,7 @@ add_library(KiteAnimation OBJECT
     src/ChooserTable.cpp
     src/ChooserAssetCodec.cpp
     src/MotionMatchBlendStack.cpp
+    src/MotionMatchDebugRecorder.cpp
     src/MotionMatchReplication.cpp
     src/PoseSearchDatabase.cpp
     src/PoseSearchSIMD.cpp

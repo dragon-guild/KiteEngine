@@ -190,4 +190,28 @@ namespace {
         return ComputeL2Sq_Scalar(a, b, dim);
     }
 
+    void ComputeL2SqBatchSIMD(const float* matrixRows,
+                              uint32_t rowCount,
+                              uint32_t dim,
+                              const float* query,
+                              float* outDists) noexcept {
+        if (!matrixRows || !query || !outDists || rowCount == 0u) return;
+        const PoseSearchSIMDMode mode = GetActivePoseSearchSIMDMode();
+        if (mode == PoseSearchSIMDMode::AVX2) {
+            Detail::AVX2::ComputeL2SqBatch_AVX2(matrixRows, rowCount, dim, query, outDists);
+            return;
+        }
+#if KITE_PS_HAS_SSE2
+        if (mode == PoseSearchSIMDMode::SSE2) {
+            for (uint32_t r = 0u; r < rowCount; ++r) {
+                outDists[r] = ComputeL2Sq_SSE2(matrixRows + static_cast<size_t>(r) * dim, query, dim);
+            }
+            return;
+        }
+#endif
+        for (uint32_t r = 0u; r < rowCount; ++r) {
+            outDists[r] = ComputeL2Sq_Scalar(matrixRows + static_cast<size_t>(r) * dim, query, dim);
+        }
+    }
+
 } // namespace Kite

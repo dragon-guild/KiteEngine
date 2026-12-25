@@ -242,6 +242,23 @@ namespace Kite {
         uint32_t CandidatesEvaluated = 0;
     };
 
+    /// M64B-C0.1: Zero-allocation candidate snapshot with reconstructed trajectory points for Rewind Debugger.
+    struct PoseSearchTopKCandidate {
+        bool Valid = false;
+        bool Mirrored = false;
+        bool IsBlendSpace = false;
+        uint8_t PastCount = 0u;
+        uint8_t FutureCount = 0u;
+        uint32_t EntryIndex = 0u;
+        uint32_t ClipIndex = 0u;
+        float SampleTime = 0.0f;
+        float TotalCost = 0.0f;
+        PoseSearchCostBreakdown Breakdown{};
+        std::array<glm::vec2, 3> PastPosXZ{};
+        std::array<glm::vec2, 3> FuturePosXZ{};
+        std::array<glm::vec2, 3> FutureFacingXZ{};
+    };
+
     /// Compact, KD-tree indexed pose search database (KTDC domain 'POSE', section 'PSDB').
     /// Reports resident heap memory under MemoryDomain::PoseSearchDatabase and performs
     /// zero heap allocations during Query().
@@ -309,6 +326,14 @@ namespace Kite {
                                               float currentTime = 0.0f,
                                               PoseSearchCostBreakdown* outBreakdown = nullptr,
                                               bool currentMirrored = false) const noexcept;
+
+        /// M64B-C0.1: Zero-allocation Top-K candidate search with reconstructed trajectories for Rewind Debugger.
+        KITE_API uint32_t QueryTopK(const PoseSearchQuery& query,
+                                    uint32_t currentClipIndex,
+                                    float currentTime,
+                                    bool currentMirrored,
+                                    PoseSearchTopKCandidate* outCandidates,
+                                    uint32_t maxK) const noexcept;
 
         KITE_API bool EvaluateContinuingPoseCost(const PoseSearchQuery& query,
                                                  uint32_t currentClipIndex,

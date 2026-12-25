@@ -485,23 +485,31 @@ namespace {
         uint32_t numProbes = 0u;
         float worstProbe = std::numeric_limits<float>::max();
 
-        for (uint32_t c = 0; c < m_CoarseClusters; ++c) {
-            const float d = L2Sq(qPca.data(), m_CoarseCentroids.data() + static_cast<size_t>(c) * m_PaddedDim, m_PaddedDim);
-            if (numProbes < capProbes) {
-                probes[numProbes++] = { d, c };
-                if (numProbes == capProbes) {
+        // Compute coarse centroid distances in batches (single SIMD dispatch per tile).
+        std::array<float, 256> coarseDists{};
+        for (uint32_t base = 0u; base < m_CoarseClusters; base += static_cast<uint32_t>(coarseDists.size())) {
+            const uint32_t batch = std::min<uint32_t>(static_cast<uint32_t>(coarseDists.size()), m_CoarseClusters - base);
+            ComputeL2SqBatchSIMD(m_CoarseCentroids.data() + static_cast<size_t>(base) * m_PaddedDim,
+                                 batch, m_PaddedDim, qPca.data(), coarseDists.data());
+            for (uint32_t k = 0u; k < batch; ++k) {
+                const uint32_t c = base + k;
+                const float d = coarseDists[k];
+                if (numProbes < capProbes) {
+                    probes[numProbes++] = { d, c };
+                    if (numProbes == capProbes) {
+                        worstProbe = probes[0].Dist;
+                        for (uint32_t p = 1u; p < numProbes; ++p) worstProbe = std::max(worstProbe, probes[p].Dist);
+                    }
+                } else if (d < worstProbe) {
+                    uint32_t replaceIdx = 0u;
+                    float maxD = probes[0].Dist;
+                    for (uint32_t p = 1u; p < numProbes; ++p) {
+                        if (probes[p].Dist > maxD) { maxD = probes[p].Dist; replaceIdx = p; }
+                    }
+                    probes[replaceIdx] = { d, c };
                     worstProbe = probes[0].Dist;
                     for (uint32_t p = 1u; p < numProbes; ++p) worstProbe = std::max(worstProbe, probes[p].Dist);
                 }
-            } else if (d < worstProbe) {
-                uint32_t replaceIdx = 0u;
-                float maxD = probes[0].Dist;
-                for (uint32_t p = 1u; p < numProbes; ++p) {
-                    if (probes[p].Dist > maxD) { maxD = probes[p].Dist; replaceIdx = p; }
-                }
-                probes[replaceIdx] = { d, c };
-                worstProbe = probes[0].Dist;
-                for (uint32_t p = 1u; p < numProbes; ++p) worstProbe = std::max(worstProbe, probes[p].Dist);
             }
         }
 
@@ -525,14 +533,12 @@ namespace {
             const float* cc = m_CoarseCentroids.data() + static_cast<size_t>(c) * m_PaddedDim;
             for (uint32_t d = 0; d < m_PaddedDim; ++d) qRes[d] = qPca[d] - cc[d];
 
-            // Precompute asymmetric distances to each subspace's PQ centroids.
+            // Precompute asymmetric distances to each subspace's PQ centroids (batched SIMD dispatch).
             for (uint32_t m = 0; m < m_SubspaceCount; ++m) {
                 const float* qrSub = qRes.data() + m * m_SubDim;
                 const float* cb = m_PQCodebooks.data() + static_cast<size_t>(m) * m_PQCentroids * m_SubDim;
                 float* lutRow = adcLut.data() + m * kPQCentroids;
-                for (uint32_t kq = 0; kq < m_PQCentroids; ++kq) {
-                    lutRow[kq] = L2Sq(qrSub, cb + static_cast<size_t>(kq) * m_SubDim, m_SubDim);
-                }
+                ComputeL2SqBatchSIMD(cb, m_PQCentroids, m_SubDim, qrSub, lutRow);
             }
 
             const uint32_t* ids = m_ListEntryIds.data() + span.Offset;

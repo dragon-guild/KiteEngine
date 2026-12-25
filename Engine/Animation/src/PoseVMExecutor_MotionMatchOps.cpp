@@ -15,6 +15,7 @@
 #include "CompiledControllerProgramInternal.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace Kite {
 
@@ -147,6 +148,14 @@ namespace Kite {
                                                                float branchInBias) noexcept {
         m_MMOverrideBranchInOnly = branchInOnly;
         m_MMOverrideBranchInCostBias = std::isfinite(branchInBias) ? branchInBias : 0.0f;
+    }
+
+    void AnimatorInstanceState::SetMotionMatchDebugRecordingEnabled(bool enabled) {
+        if (enabled && !m_MMDebugRecorder) {
+            m_MMDebugRecorder = std::make_shared<MotionMatchDebugRecorder>();
+        } else if (!enabled) {
+            m_MMDebugRecorder.reset();
+        }
     }
 
     void AnimatorInstanceState::ConfigureMotionMatchBlendStack(uint32_t maxLayers,
@@ -432,6 +441,7 @@ namespace Kite {
                     return;
                 }
 
+                const uint32_t jumpsBeforeStep = m_MotionMatchJumpCount;
                 const bool inActiveDeadBlend =
                     m_DeadBlend.Active && (m_DeadBlend.Elapsed < m_DeadBlend.Duration * 0.75f);
                 const bool shouldSearch =
@@ -733,6 +743,76 @@ namespace Kite {
                 } else {
                     m_LastMotionMatchCostBreakdown.ActiveLayerCount = m_MotionMatchBlendStack.GetActiveLayerCount();
                     m_LastMotionMatchCostBreakdown.BlockedByWindow = respectBlockWindow;
+                }
+
+                // M64B-C0.1: Opt-in zero-allocation debug ring-buffer capture (0 B / 0 allocs when disabled).
+                if (m_MMDebugRecorder) {
+                    MotionMatchDebugFrame dbg{};
+                    dbg.FrameIndex = m_MMDebugFrameCounter++;
+                    dbg.TimestampSec = static_cast<float>(m_GraphTime);
+                    const PoseSearchDatabase* recDb = m_ActivePoseDatabaseOverride
+                        ? m_ActivePoseDatabaseOverride.get()
+                        : curState.PoseDatabase.get();
+                    if (recDb) {
+                        MotionMatchDebugFrame::CopyName(dbg.ActiveDatabaseName, recDb->GetName());
+                    }
+                    dbg.ActiveClipIndex = (m_MotionMatchActiveDbClip >= 0) ? static_cast<uint32_t>(m_MotionMatchActiveDbClip) : 0u;
+                    dbg.ActiveTime = static_cast<float>(m_MotionMatchActiveTime);
+                    dbg.ActivePlayRate = m_MMCurrentPlayRate;
+                    dbg.Jumped = (m_MotionMatchJumpCount > jumpsBeforeStep);
+                    dbg.DatabaseChanged = m_LastMotionMatchCostBreakdown.DatabaseChanged;
+                    dbg.BlockedByWindow = respectBlockWindow;
+                    dbg.SearchedThisFrame = shouldSearch;
+                    dbg.Query = m_MotionMatchQuery;
+                    if (m_MMOverrideEventTagHash != 0u) {
+                        dbg.Query.DesiredEventTagHash = m_MMOverrideEventTagHash;
+                        dbg.Query.EventCostBias = m_MMOverrideEventCostBias;
+                        dbg.Query.RequireEventTag = m_MMOverrideRequireEventTag;
+                    }
+                    if (m_MMOverrideBranchInOnly) dbg.Query.BranchInOnly = true;
+                    if (std::abs(m_MMOverrideBranchInCostBias) > 1e-6f) {
+                        dbg.Query.BranchInCostBias = m_MMOverrideBranchInCostBias;
+                    }
+
+                    if (recDb && !recDb->IsEmpty() && (shouldSearch || m_MMDebugRecorder->GetFrameCount() == 0u)) {
+                        const uint32_t curDbClip = (m_MotionMatchActiveDbClip >= 0)
+                            ? static_cast<uint32_t>(m_MotionMatchActiveDbClip)
+                            : UINT32_MAX;
+                        dbg.CandidateCount = recDb->QueryTopK(
+                            dbg.Query, curDbClip, static_cast<float>(m_MotionMatchActiveTime), prevTopMirrored,
+                            dbg.Candidates.data(), kMotionMatchDebugTopK);
+                        const auto& clipRefs = recDb->GetClipRefs();
+                        for (uint32_t ci = 0u; ci < dbg.CandidateCount; ++ci) {
+                            const uint32_t cIdx = dbg.Candidates[ci].ClipIndex;
+                            if (cIdx < clipRefs.size()) {
+                                MotionMatchDebugFrame::CopyName(dbg.CandidateClipNames[ci], clipRefs[cIdx]);
+                            }
+                        }
+                    } else if (const auto* prev = m_MMDebugRecorder->GetLatestFrame()) {
+                        dbg.CandidateCount = prev->CandidateCount;
+                        dbg.Candidates = prev->Candidates;
+                        std::memcpy(dbg.CandidateClipNames, prev->CandidateClipNames, sizeof(dbg.CandidateClipNames));
+                    }
+
+                    const uint32_t chCount = std::min<uint32_t>(m_ActiveCandidateDbCount, kMotionMatchDebugMaxChooserDbs);
+                    dbg.MatchedChooserDbCount = chCount;
+                    for (uint32_t di = 0u; di < chCount; ++di) {
+                        if (m_ActiveCandidateDatabases[di]) {
+                            MotionMatchDebugFrame::CopyName(dbg.MatchedChooserDbNames[di], m_ActiveCandidateDatabases[di]->GetName());
+                        }
+                        dbg.MatchedChooserDbBiases[di] = m_ActiveCandidateDbCostBiases[di];
+                    }
+
+                    dbg.BlendLayerCount = std::min<uint32_t>(m_MotionMatchBlendStack.GetActiveLayerCount(), kMaxMotionMatchBlendStackLayers);
+                    for (uint32_t li = 0u; li < dbg.BlendLayerCount; ++li) {
+                        dbg.BlendLayers[li] = m_MotionMatchBlendStack.GetLayer(li);
+                    }
+
+                    dbg.LeftFootPos = dbg.Query.LeftFootPos;
+                    dbg.RightFootPos = dbg.Query.RightFootPos;
+                    dbg.LeftFootVel = dbg.Query.LeftFootVel;
+                    dbg.RightFootVel = dbg.Query.RightFootVel;
+                    m_MMDebugRecorder->Record(dbg);
                 }
             }
         }

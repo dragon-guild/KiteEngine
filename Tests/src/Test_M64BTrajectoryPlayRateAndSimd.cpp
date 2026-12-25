@@ -381,14 +381,15 @@ namespace {
         alignas(32) std::array<float, 32> q{};
         for (auto& v : q) v = RandSigned(rng) * 2.0f;
 
+        std::vector<float> dists(N, 0.0f);
         auto benchL2 = [&](int mode, int iters, volatile float& sink) -> double {
             SetForcedPoseSearchSIMDMode(mode);
             const auto t0 = std::chrono::steady_clock::now();
             float best = 1e30f;
             for (int it = 0; it < iters; ++it) {
+                ComputeL2SqBatchSIMD(db.data(), N, dim, q.data(), dists.data());
                 for (uint32_t i = 0u; i < N; ++i) {
-                    const float d = ComputeL2SqSIMD(db.data() + static_cast<size_t>(i) * dim, q.data(), dim);
-                    if (d < best) best = d;
+                    if (dists[i] < best) best = dists[i];
                 }
             }
             const auto t1 = std::chrono::steady_clock::now();

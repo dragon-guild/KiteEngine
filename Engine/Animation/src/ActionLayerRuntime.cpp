@@ -280,6 +280,10 @@ namespace Kite {
         m_MMOverrideRequireEventTag = false;
         m_MMOverrideBranchInOnly = false;
         m_MMOverrideBranchInCostBias = 0.0f;
+        if (m_MMDebugRecorder) {
+            m_MMDebugRecorder->Clear();
+        }
+        m_MMDebugFrameCounter = 0u;
 
         m_ActorWorldPos = glm::vec3(0.0f);
         m_ActorWorldFwdXZ = glm::vec2(0.0f, 1.0f);

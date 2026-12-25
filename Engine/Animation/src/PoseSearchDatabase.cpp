@@ -1419,6 +1419,141 @@ namespace {
         return best;
     }
 
+    uint32_t PoseSearchDatabase::QueryTopK(const PoseSearchQuery& query,
+                                           uint32_t currentClipIndex,
+                                           float currentTime,
+                                           bool currentMirrored,
+                                           PoseSearchTopKCandidate* outCandidates,
+                                           uint32_t maxK) const noexcept {
+        if (!outCandidates || maxK == 0u || m_Entries.empty() || m_FeatureDim == 0u ||
+            m_NormalizedFeatures.size() != m_Entries.size() * m_FeatureDim ||
+            !ValidateQueryFinite(query) || !IsFiniteF(currentTime)) {
+            return 0u;
+        }
+        const uint32_t capK = std::min<uint32_t>(maxK, 16u);
+        std::array<float, kMaxPoseSearchFeatureDim> qNorm{};
+        std::array<uint8_t, kMaxPoseSearchFeatureDim> qMask{};
+        NormalizeQuery(query, qNorm, qMask, query.UsePoseFeatures);
+        alignas(32) std::array<float, kMaxPoseSearchFeatureDim> qMaskF{};
+        bool allMaskedIn = true;
+        const uint32_t dim = m_FeatureDim;
+        for (uint32_t d = 0u; d < dim; ++d) {
+            const bool active = (qMask[d] != 0u);
+            qMaskF[d] = active ? 1.0f : 0.0f;
+            if (!active) allMaskedIn = false;
+        }
+
+        struct RankItem { float Cost; uint32_t EntryIdx; };
+        std::array<RankItem, 16> top{};
+        uint32_t count = 0u;
+        float worstCost = std::numeric_limits<float>::infinity();
+        uint32_t worstSlot = 0u;
+
+        for (uint32_t idx = 0u; idx < static_cast<uint32_t>(m_Entries.size()); ++idx) {
+            const PoseSearchEntry& entry = m_Entries[idx];
+            const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime, currentMirrored);
+            float extraBias = 0.0f;
+            if (!EvaluateEntryFilterAndBias(entry, &query, isCont, extraBias)) {
+                continue;
+            }
+            const float* f = m_NormalizedFeatures.data() + static_cast<size_t>(idx) * dim;
+            float distSq = entry.CostBias + extraBias +
+                           (allMaskedIn
+                                ? ComputeL2SqSIMD(f, qNorm.data(), dim)
+                                : ComputeMaskedL2SqSIMD(f, qNorm.data(), qMaskF.data(), dim));
+            if (isCont) distSq += m_ContinuingPoseBias;
+
+            if (count < capK) {
+                top[count] = { distSq, idx };
+                if (count == 0u || distSq > worstCost) { worstCost = distSq; worstSlot = count; }
+                ++count;
+            } else if (distSq < worstCost) {
+                top[worstSlot] = { distSq, idx };
+                worstCost = top[0].Cost;
+                worstSlot = 0u;
+                for (uint32_t s = 1u; s < count; ++s) {
+                    if (top[s].Cost > worstCost) { worstCost = top[s].Cost; worstSlot = s; }
+                }
+            }
+        }
+
+        // Insertion sort ascending by cost (zero allocations).
+        for (uint32_t i = 1u; i < count; ++i) {
+            const RankItem key = top[i];
+            uint32_t j = i;
+            while (j > 0u && top[j - 1u].Cost > key.Cost) {
+                top[j] = top[j - 1u];
+                --j;
+            }
+            top[j] = key;
+        }
+
+        for (uint32_t i = 0u; i < count; ++i) {
+            const uint32_t idx = top[i].EntryIdx;
+            const PoseSearchEntry& entry = m_Entries[idx];
+            PoseSearchTopKCandidate& cand = outCandidates[i];
+            cand = PoseSearchTopKCandidate{};
+            cand.Valid = true;
+            cand.Mirrored = (entry.Flags & kPoseEntryFlagMirrored) != 0u;
+            cand.IsBlendSpace = (entry.Flags & kPoseEntryFlagBlendSpace) != 0u;
+            cand.EntryIndex = idx;
+            cand.ClipIndex = entry.ClipIndex;
+            cand.SampleTime = entry.SampleTime;
+            cand.TotalCost = top[i].Cost;
+
+            PoseSearchResult tmpRes{};
+            tmpRes.Valid = true;
+            tmpRes.EntryIndex = idx;
+            tmpRes.ClipIndex = entry.ClipIndex;
+            tmpRes.Mirrored = cand.Mirrored;
+            tmpRes.Cost = top[i].Cost;
+            FillCostBreakdown(qNorm, qMask, currentClipIndex, currentTime, currentMirrored, tmpRes, cand.Breakdown);
+            const bool isCont = IsContinuingPose(entry, currentClipIndex, currentTime, currentMirrored);
+            float extraBias = 0.0f;
+            EvaluateEntryFilterAndBias(entry, &query, isCont, extraBias);
+            cand.Breakdown.EventCost = extraBias;
+
+            // Unnormalize candidate trajectory points from feature vector.
+            const float* f = m_NormalizedFeatures.data() + static_cast<size_t>(idx) * dim;
+            auto unnorm = [&](uint32_t d) noexcept -> float {
+                if (d >= dim) return 0.0f;
+                const float invW = m_FeatureInvStdWeight[d];
+                return (std::abs(invW) > 1e-8f) ? (m_FeatureMeans[d] + f[d] / invW) : m_FeatureMeans[d];
+            };
+            if (!m_Schema.Channels.empty()) {
+                uint32_t off = 0u;
+                uint8_t futPosCount = 0u;
+                uint8_t futFacCount = 0u;
+                uint8_t pastPosCount = 0u;
+                for (const auto& ch : m_Schema.Channels) {
+                    const uint32_t dc = ch.GetDimCount();
+                    if (ch.Kind == PoseSearchChannelKind::TrajectoryPosition && dc >= 2u) {
+                        const glm::vec2 p(unnorm(off), unnorm(off + 1u));
+                        if (ch.TimeOffset < 0.0f && pastPosCount < 3u) {
+                            cand.PastPosXZ[pastPosCount++] = p;
+                        } else if (ch.TimeOffset >= 0.0f && futPosCount < 3u) {
+                            cand.FuturePosXZ[futPosCount++] = p;
+                        }
+                    } else if (ch.Kind == PoseSearchChannelKind::TrajectoryFacing && dc >= 2u) {
+                        if (ch.TimeOffset >= 0.0f && futFacCount < 3u) {
+                            cand.FutureFacingXZ[futFacCount++] = glm::vec2(unnorm(off), unnorm(off + 1u));
+                        }
+                    }
+                    off += dc;
+                }
+                cand.PastCount = pastPosCount;
+                cand.FutureCount = futPosCount;
+            } else if (dim >= 12u) {
+                cand.FutureCount = 3u;
+                for (uint32_t h = 0u; h < 3u; ++h) {
+                    cand.FuturePosXZ[h] = glm::vec2(unnorm(h * 2u), unnorm(h * 2u + 1u));
+                    cand.FutureFacingXZ[h] = glm::vec2(unnorm(6u + h * 2u), unnorm(6u + h * 2u + 1u));
+                }
+            }
+        }
+        return count;
+    }
+
     bool PoseSearchDatabase::ExtractRawMeanAndVariance(
         std::array<double, kMaxPoseSearchFeatureDim>& outMean,
         std::array<double, kMaxPoseSearchFeatureDim>& outVariance,

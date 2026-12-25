@@ -38,6 +38,12 @@ namespace Kite {
                                    const float* b,
                                    uint32_t dim) noexcept;
 
+    KITE_API void ComputeL2SqBatchSIMD(const float* matrixRows,
+                                       uint32_t rowCount,
+                                       uint32_t dim,
+                                       const float* query,
+                                       float* outDists) noexcept;
+
     namespace Detail::AVX2 {
         float ComputeMaskedL2Sq_AVX2(const float* a,
                                      const float* b,
@@ -47,6 +53,12 @@ namespace Kite {
         float ComputeL2Sq_AVX2(const float* a,
                                const float* b,
                                uint32_t dim) noexcept;
+
+        void ComputeL2SqBatch_AVX2(const float* matrixRows,
+                                   uint32_t rowCount,
+                                   uint32_t dim,
+                                   const float* query,
+                                   float* outDists) noexcept;
     } // namespace Detail::AVX2
 
 } // namespace Kite
