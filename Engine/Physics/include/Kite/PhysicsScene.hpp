@@ -667,6 +667,16 @@ namespace Kite {
                                              u32 subShapeIndex,
                                              const glm::vec3& offset,
                                              const glm::quat& rotation);
+        KITE_API bool RebuildDynamicCompoundBody(PhysicsBodyHandle handle,
+                                                 std::span<const CompoundSubShapeDesc> subShapes,
+                                                 f32 totalMassKg,
+                                                 const glm::vec3& centerOfMassOffset,
+                                                 const glm::vec3& principalInertiaDiag,
+                                                 bool overrideInertia = true);
+        KITE_API bool SetBodyAssemblyCollisionGroup(PhysicsBodyHandle handle,
+                                                    u32 assemblyGroupId,
+                                                    u32 subPartIndex);
+        KITE_API u32 DrainAssemblyImpactEvents(std::span<PhysicsAssemblyImpactEvent> outEvents);
 
         KITE_API void DestroyBody(PhysicsBodyHandle handle);
         KITE_API PhysicsBodyHandle CreateStaticHeightFieldBody(const StaticHeightFieldBodyDesc& desc);

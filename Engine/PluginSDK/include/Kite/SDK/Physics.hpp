@@ -123,6 +123,114 @@ struct CookedStaticBodyDescPOD {
     std::uint64_t UserData;
 };
 
+enum class CompoundSubShapeKind : std::uint32_t {
+    Box = 0,
+    Sphere = 1,
+    Capsule = 2,
+    Cylinder = 3
+};
+
+struct CompoundSubShapePOD {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    CompoundSubShapeKind Kind;
+    std::uint32_t SubShapeUserData;
+    float LocalPosition[3];
+    float LocalRotationWxyz[4];
+    float HalfExtentsOrDims[3]; // Box: halfXYZ, Sphere: radius in [0], Capsule/Cylinder: halfHeight[0], radius[1]
+    float Friction;
+    float Restitution;
+    std::uint32_t SurfaceTagId;
+    std::uint8_t IsTrigger;
+    std::uint8_t Reserved[3];
+};
+
+struct DynamicCompoundMassDescPOD {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    float TotalMassKg;
+    float CenterOfMassOffset[3];
+    float PrincipalInertiaDiag[3];
+    std::uint8_t OverrideInertia;
+    std::uint8_t Reserved[3];
+};
+
+enum class DynamicJointKind : std::uint32_t {
+    Fixed = 0,
+    Hinge = 1,
+    Slider = 2,
+    SixDOF = 3
+};
+
+struct DynamicJointDescPOD {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    DynamicJointKind Kind;
+    std::uint32_t CollideConnected;
+    EntityRef EntityA;
+    EntityRef EntityB;
+    float WorldAnchorA[3];
+    float WorldAnchorB[3];
+    float AxisA[3];
+    float NormalA[3];
+    float AxisB[3];
+    float NormalB[3];
+    std::uint8_t UseLimits;
+    std::uint8_t Reserved0[3];
+    float LimitMin;
+    float LimitMax;
+    std::uint8_t MotorMode;
+    std::uint8_t Reserved1[3];
+    float MotorTargetVelocity;
+    float MotorTargetPosition;
+    float MaxMotorForceOrTorque;
+};
+
+struct AssemblyImpactEventPOD {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    EntityRef EntityA;
+    EntityRef EntityB;
+    float ContactPoint[3];
+    float ContactNormal[3];
+    float NormalImpulse;
+    float RelativeImpactSpeed;
+    std::uint32_t SubShapeIndexA;
+    std::uint32_t SubShapeIndexB;
+    std::uint32_t SurfaceTagA;
+    std::uint32_t SurfaceTagB;
+};
+
+struct WheelCastRequestPOD {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    float Origin[3];
+    float Direction[3];
+    float MaxDistance;
+    float Radius;
+    std::uint8_t UseSphereCast;
+    std::uint8_t IgnoreTriggers;
+    std::uint8_t Reserved[2];
+    std::uint32_t LayerMask;
+    EntityRef IgnoreEntity;
+    std::uint32_t AssemblyGroupId;
+};
+
+struct WheelCastResultPOD {
+    std::uint32_t StructSize;
+    std::uint32_t Version;
+    std::uint8_t HasHit;
+    std::uint8_t IsTrigger;
+    std::uint8_t Reserved[2];
+    EntityRef HitEntity;
+    float Position[3];
+    float Normal[3];
+    float Distance;
+    float Fraction;
+    std::uint32_t SubShapeIndex;
+    std::uint32_t SurfaceTagId;
+};
+
 struct PhysicsService {
     std::uint32_t StructSize;
     std::uint32_t Version;
@@ -171,12 +279,35 @@ struct PhysicsService {
     PhysicsStatus (*PumpAsyncHeightFieldPatches)(void* user, std::uint64_t owner, std::uint64_t sceneId,
                                                  std::uint32_t maxApplyPerStep, bool waitForInFlight,
                                                  std::uint32_t* outAppliedCount, std::uint32_t* outPendingCount);
+    // M66 PhysicsService v2 additive extensions (StructSize-tiered).
+    PhysicsStatus (*RebuildDynamicCompoundBody)(void* user, std::uint64_t owner, EntityRef entity,
+                                                const CompoundSubShapePOD* subShapes, std::uint32_t subShapeCount,
+                                                const DynamicCompoundMassDescPOD* massDesc);
+    PhysicsStatus (*SetBodyAssemblyCollisionGroup)(void* user, std::uint64_t owner, EntityRef entity,
+                                                   std::uint32_t assemblyGroupId, std::uint32_t subPartIndex);
+    PhysicsStatus (*CreateDynamicJoint)(void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                        const DynamicJointDescPOD* desc, std::uint64_t* outJointId);
+    PhysicsStatus (*DestroyDynamicJoint)(void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                         std::uint64_t jointId);
+    PhysicsStatus (*DrainAssemblyImpactEvents)(void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                               AssemblyImpactEventPOD* outEvents, std::uint32_t maxEvents,
+                                               std::uint32_t* outCount);
+    PhysicsStatus (*BatchWheelCast)(void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                    const WheelCastRequestPOD* requests, WheelCastResultPOD* results,
+                                    std::uint32_t count);
 };
 inline constexpr std::uint32_t kPhysicsServiceV1Size = static_cast<std::uint32_t>(offsetof(PhysicsService, CreateStaticHeightFieldBody));
+inline constexpr std::uint32_t kPhysicsServiceV2Size = static_cast<std::uint32_t>(sizeof(PhysicsService));
 static_assert(std::is_standard_layout_v<PhysicsRayHitPOD> && std::is_trivially_copyable_v<PhysicsRayHitPOD>);
 static_assert(std::is_standard_layout_v<StaticHeightFieldBodyDescPOD> && std::is_trivially_copyable_v<StaticHeightFieldBodyDescPOD>);
 static_assert(std::is_standard_layout_v<StaticMeshBodyDescPOD> && std::is_trivially_copyable_v<StaticMeshBodyDescPOD>);
 static_assert(std::is_standard_layout_v<StaticPrimitiveBodyDescPOD> && std::is_trivially_copyable_v<StaticPrimitiveBodyDescPOD>);
 static_assert(std::is_standard_layout_v<CookedStaticBodyDescPOD> && std::is_trivially_copyable_v<CookedStaticBodyDescPOD>);
+static_assert(std::is_standard_layout_v<CompoundSubShapePOD> && std::is_trivially_copyable_v<CompoundSubShapePOD>);
+static_assert(std::is_standard_layout_v<DynamicCompoundMassDescPOD> && std::is_trivially_copyable_v<DynamicCompoundMassDescPOD>);
+static_assert(std::is_standard_layout_v<DynamicJointDescPOD> && std::is_trivially_copyable_v<DynamicJointDescPOD>);
+static_assert(std::is_standard_layout_v<AssemblyImpactEventPOD> && std::is_trivially_copyable_v<AssemblyImpactEventPOD>);
+static_assert(std::is_standard_layout_v<WheelCastRequestPOD> && std::is_trivially_copyable_v<WheelCastRequestPOD>);
+static_assert(std::is_standard_layout_v<WheelCastResultPOD> && std::is_trivially_copyable_v<WheelCastResultPOD>);
 static_assert(std::is_standard_layout_v<PhysicsService> && std::is_trivially_copyable_v<PhysicsService>);
 } // namespace Kite::SDK

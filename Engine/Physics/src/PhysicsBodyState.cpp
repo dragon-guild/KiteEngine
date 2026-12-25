@@ -478,6 +478,103 @@ namespace Kite {
         return true;
     }
 
+    bool PhysicsScene::RebuildDynamicCompoundBody(PhysicsBodyHandle handle,
+                                                  std::span<const CompoundSubShapeDesc> subShapes,
+                                                  f32 totalMassKg,
+                                                  const glm::vec3& centerOfMassOffset,
+                                                  const glm::vec3& principalInertiaDiag,
+                                                  bool overrideInertia) {
+        const JPH::BodyID bodyID(handle.Raw);
+        if (bodyID.IsInvalid() || subShapes.empty() || !std::isfinite(totalMassKg) || totalMassKg <= 0.0f) {
+            return false;
+        }
+        JPH::MutableCompoundShapeSettings settings;
+        for (const CompoundSubShapeDesc& sub : subShapes) {
+            if (sub.Shape.Kind == PhysicsShapeKind::Mesh) {
+                return false;
+            }
+            JPH::ShapeRefC leafShape;
+            glm::vec3 subPos(0.0f);
+            glm::quat subRot(1.0f, 0.0f, 0.0f, 0.0f);
+            if (!BuildCompoundLeafPoseAndShape(
+                    m_ShapeCache, sub, sub.Shape.Friction, sub.Shape.Restitution,
+                    leafShape, subPos, subRot)) {
+                return false;
+            }
+            settings.AddShape(ToJolt(subPos), ToJolt(subRot), leafShape.GetPtr(), sub.SubShapeUserData);
+        }
+        const JPH::ShapeSettings::ShapeResult res = settings.Create();
+        if (res.HasError() || !res.IsValid()) {
+            KITE_CORE_ERROR("PhysicsScene::RebuildDynamicCompoundBody failed: {0}", res.GetError().c_str());
+            return false;
+        }
+        const JPH::ShapeRefC finalShape = WrapCenterOfMassShape(res.Get().GetPtr(), centerOfMassOffset);
+        if (!finalShape) return false;
+
+        m_PhysicsSystem.GetBodyInterface().SetShape(bodyID, finalShape.GetPtr(), false, JPH::EActivation::Activate);
+
+        JPH::BodyLockWrite lock(m_PhysicsSystem.GetBodyLockInterface(), bodyID);
+        if (!lock.Succeeded()) return false;
+        JPH::Body& body = lock.GetBody();
+        if (!body.IsStatic()) {
+            if (auto* mp = body.GetMotionPropertiesUnchecked()) {
+                JPH::MassProperties mprops = finalShape->GetMassProperties();
+                if (overrideInertia) {
+                    const f32 safeMass = std::max(totalMassKg, 0.01f);
+                    const f32 ix = (std::isfinite(principalInertiaDiag.x) && principalInertiaDiag.x > 1e-3f) ? principalInertiaDiag.x : 1.0f;
+                    const f32 iy = (std::isfinite(principalInertiaDiag.y) && principalInertiaDiag.y > 1e-3f) ? principalInertiaDiag.y : 1.0f;
+                    const f32 iz = (std::isfinite(principalInertiaDiag.z) && principalInertiaDiag.z > 1e-3f) ? principalInertiaDiag.z : 1.0f;
+                    mprops.mMass = safeMass;
+                    mprops.mInertia = JPH::Mat44::sScale(JPH::Vec3(ix, iy, iz));
+                } else {
+                    mprops.ScaleToMass(std::max(totalMassKg, 0.01f));
+                }
+                mp->SetMassProperties(mp->GetAllowedDOFs(), mprops);
+            }
+        }
+        m_PhysicsSystem.GetBodyInterfaceNoLock().InvalidateContactCache(bodyID);
+        return true;
+    }
+
+    bool PhysicsScene::SetBodyAssemblyCollisionGroup(PhysicsBodyHandle handle,
+                                                     u32 assemblyGroupId,
+                                                     u32 subPartIndex) {
+        const JPH::BodyID bodyID(handle.Raw);
+        if (bodyID.IsInvalid()) return false;
+        if (!m_ConstraintStorage) {
+            m_ConstraintStorage = std::make_unique<ConstraintStorage>();
+        }
+        if (assemblyGroupId != 0u && !m_ConstraintStorage->AssemblyGroupFilter) {
+            class AssemblyGroupFilterImpl final : public JPH::GroupFilter {
+            public:
+                bool CanCollide(const JPH::CollisionGroup& inGroup1, const JPH::CollisionGroup& inGroup2) const override {
+                    const auto g1 = inGroup1.GetGroupID();
+                    const auto g2 = inGroup2.GetGroupID();
+                    return !(g1 != 0u && g1 == g2);
+                }
+            };
+            m_ConstraintStorage->AssemblyGroupFilter = new AssemblyGroupFilterImpl();
+        }
+        {
+            JPH::BodyLockWrite lock(m_PhysicsSystem.GetBodyLockInterface(), bodyID);
+            if (!lock.Succeeded()) return false;
+            if (assemblyGroupId == 0u) {
+                lock.GetBody().SetCollisionGroup(JPH::CollisionGroup());
+            } else {
+                lock.GetBody().SetCollisionGroup(JPH::CollisionGroup(
+                    m_ConstraintStorage->AssemblyGroupFilter.GetPtr(),
+                    static_cast<JPH::CollisionGroup::GroupID>(assemblyGroupId),
+                    static_cast<JPH::CollisionGroup::SubGroupID>(subPartIndex)));
+            }
+        }
+        m_PhysicsSystem.GetBodyInterface().InvalidateContactCache(bodyID);
+        return true;
+    }
+
+    u32 PhysicsScene::DrainAssemblyImpactEvents(std::span<PhysicsAssemblyImpactEvent> outEvents) {
+        return m_ContactCollector.DrainAssemblyImpacts(outEvents);
+    }
+
     bool PhysicsScene::IsBodyAlive(BodyID bodyID) const {
         if (bodyID.IsInvalid())
             return false;

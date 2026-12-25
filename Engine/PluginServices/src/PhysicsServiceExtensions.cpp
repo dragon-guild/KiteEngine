@@ -396,6 +396,7 @@ void InitPhysicsServiceExtensions(PluginServiceSession::State& state) {
         if (outPendingCount) *outPendingCount = physics->GetPendingAsyncHeightFieldPatchCount();
         return SDK::PhysicsStatus::Ok;
     };
+    InitPhysicsServiceV2Extensions(state);
 }
 
 
@@ -429,7 +430,7 @@ SDK::PhysicsStatus ValidatePhysicsBodyCall(void* user,
                                            SDK::EntityRef ref,
                                            PhysicsScene*& outPhysics,
                                            PhysicsBodyHandle& outBody,
-                                           bool requireMovable = false) {
+                                           bool requireMovable) {
     SceneData* sceneData = nullptr;
     Scene* runtimeScene = nullptr;
     const auto status = ValidatePhysicsSceneCall(user, owner, ref.Scene, sceneData, runtimeScene, outPhysics);

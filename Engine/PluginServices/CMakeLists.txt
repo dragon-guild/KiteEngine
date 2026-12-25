@@ -21,6 +21,7 @@ add_library(KitePluginServices STATIC
     src/ProceduralGeometryService_Staging.cpp
     src/AssetIOService.cpp
     src/PhysicsServiceExtensions.cpp
+    src/PhysicsServiceExtensions_V2.cpp
     src/NavigationServiceExtensions.cpp
     src/PluginServices_Environment.cpp
     src/PluginBusService.cpp

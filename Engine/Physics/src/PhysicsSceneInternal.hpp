@@ -131,6 +131,7 @@ namespace Kite {
         std::vector<Slot> Slots;
         std::vector<u32> FreeIndices;
         JPH::Ref<JPH::GroupFilterTable> JointGroupFilter;
+        JPH::RefConst<JPH::GroupFilter> AssemblyGroupFilter;
         std::vector<BodyID> FilteredBodies;
     };
 

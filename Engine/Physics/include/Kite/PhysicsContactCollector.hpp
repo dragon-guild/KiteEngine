@@ -36,6 +36,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -99,6 +100,21 @@ namespace Kite {
         glm::vec3 Point{ 0.0f };
         glm::vec3 Normal{ 0.0f, 1.0f, 0.0f };
         bool IsTrigger = false;
+    };
+
+    struct PhysicsAssemblyImpactEvent {
+        JPH::BodyID BodyA;
+        JPH::BodyID BodyB;
+        u64 UserDataA = 0;
+        u64 UserDataB = 0;
+        glm::vec3 ContactPoint{ 0.0f };
+        glm::vec3 ContactNormal{ 0.0f, 1.0f, 0.0f };
+        float NormalImpulse = 0.0f;
+        float RelativeSpeed = 0.0f;
+        uint32_t SubShapeIndexA = 0;
+        uint32_t SubShapeIndexB = 0;
+        uint32_t SurfaceTagA = 0;
+        uint32_t SurfaceTagB = 0;
     };
 
     /**
@@ -505,6 +521,39 @@ namespace Kite {
             }
         }
 
+        u32 DrainAssemblyImpacts(std::span<PhysicsAssemblyImpactEvent> outEvents) {
+            m_DrainAssemblyImpactsScratch.clear();
+            auto drainSlot = [&](WorkerSlot& slot) {
+                if (!slot.AssemblyImpacts.empty()) {
+                    m_DrainAssemblyImpactsScratch.insert(
+                        m_DrainAssemblyImpactsScratch.end(),
+                        slot.AssemblyImpacts.begin(), slot.AssemblyImpacts.end());
+                    slot.AssemblyImpacts.clear();
+                }
+            };
+            for (WorkerSlot& slot : m_WorkerSlots) {
+                drainSlot(slot);
+            }
+            {
+                std::lock_guard<std::mutex> lock(m_FallbackMutex);
+                drainSlot(m_FallbackSlot);
+            }
+            if (m_DrainAssemblyImpactsScratch.empty()) return 0u;
+            std::sort(m_DrainAssemblyImpactsScratch.begin(), m_DrainAssemblyImpactsScratch.end(),
+                      [](const PhysicsAssemblyImpactEvent& a, const PhysicsAssemblyImpactEvent& b) {
+                          if (a.NormalImpulse != b.NormalImpulse) return a.NormalImpulse > b.NormalImpulse;
+                          if (a.BodyA.GetIndexAndSequenceNumber() != b.BodyA.GetIndexAndSequenceNumber()) {
+                              return a.BodyA.GetIndexAndSequenceNumber() < b.BodyA.GetIndexAndSequenceNumber();
+                          }
+                          return a.BodyB.GetIndexAndSequenceNumber() < b.BodyB.GetIndexAndSequenceNumber();
+                      });
+            const size_t count = std::min(outEvents.size(), m_DrainAssemblyImpactsScratch.size());
+            for (size_t i = 0u; i < count; ++i) {
+                outEvents[i] = m_DrainAssemblyImpactsScratch[i];
+            }
+            return static_cast<u32>(count);
+        }
+
         void Clear() {
             auto clearSlot = [](WorkerSlot& slot) {
                 slot.JoltEvents.clear();
@@ -513,6 +562,7 @@ namespace Kite {
                 slot.RemovedBodyRawIDs.clear();
                 slot.RemovedCharKeys.clear();
                 slot.DebugContacts.clear();
+                slot.AssemblyImpacts.clear();
             };
             for (WorkerSlot& slot : m_WorkerSlots) {
                 clearSlot(slot);
@@ -789,6 +839,13 @@ namespace Kite {
                 if (slot.DebugContacts.size() < 1024) {
                     slot.DebugContacts.push_back({ rec.Point, rec.Normal, rec.IsTrigger });
                 }
+                if (!rec.IsTrigger && rec.NormalImpulse > 0.0f && slot.AssemblyImpacts.size() < 256u) {
+                    slot.AssemblyImpacts.push_back(PhysicsAssemblyImpactEvent{
+                        rec.BodyA, rec.BodyB, rec.UserDataA, rec.UserDataB,
+                        rec.Point, rec.Normal, rec.NormalImpulse, rec.RelativeImpactSpeed,
+                        rec.SubShapeIndexA, rec.SubShapeIndexB, rec.SurfaceTagA, rec.SurfaceTagB
+                    });
+                }
             });
         }
 
@@ -799,6 +856,7 @@ namespace Kite {
             std::vector<uint32_t> RemovedBodyRawIDs;
             std::vector<u64> RemovedCharKeys;
             std::vector<PhysicsDebugContactSample> DebugContacts;
+            std::vector<PhysicsAssemblyImpactEvent> AssemblyImpacts;
         };
 
         template <typename Fn>
@@ -841,6 +899,7 @@ namespace Kite {
         std::vector<PendingRecord> m_DrainStepJoltPairsScratch;
         std::vector<PairKey> m_DrainUniqueRemovalsScratch;
         std::vector<PairKey> m_DrainTriggerEraseScratch;
+        std::vector<PhysicsAssemblyImpactEvent> m_DrainAssemblyImpactsScratch;
     };
 
 }

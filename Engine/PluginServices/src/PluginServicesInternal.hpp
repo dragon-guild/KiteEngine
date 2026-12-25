@@ -503,6 +503,11 @@ struct PluginOwnedPhysicsBody {
     PhysicsBodyHandle Handle{};
 };
 
+struct PluginOwnedPhysicsJoint {
+    std::uint64_t SceneId = 0;
+    PhysicsConstraintHandle Handle{};
+};
+
 struct PluginBusInterfaceEntry {
     std::uint64_t Owner = 0;
     std::shared_ptr<void> CodeLease;
@@ -680,6 +685,8 @@ struct PluginServiceSession::State : std::enable_shared_from_this<State> {
     std::map<std::uint64_t, std::vector<std::uint64_t>> WeatherWindOverrideScenes;
     std::unordered_map<std::uint64_t, std::unordered_map<std::uint64_t, PluginServicesDetail::PluginOwnedPhysicsBody>> PluginPhysicsBodies;
     std::uint64_t NextPluginPhysicsBodyId = 1;
+    std::unordered_map<std::uint64_t, std::unordered_map<std::uint64_t, PluginServicesDetail::PluginOwnedPhysicsJoint>> PluginPhysicsJoints;
+    std::uint64_t NextPluginPhysicsJointId = 1;
     std::unordered_map<std::string, PluginServicesDetail::PluginBusInterfaceEntry> PluginBusInterfaces;
     std::vector<PluginServicesDetail::PluginBusSubscriptionEntry> PluginBusSubscriptions;
     std::uint64_t NextPluginBusSubscriptionId = 1;
@@ -905,7 +912,12 @@ void UpdateTerrainClipmapTelemetry(const PluginServiceSession::State& state);
 void InitAssetIOService(PluginServiceSession::State& state);
 void InitPhysicsBaseService(PluginServiceSession::State& state);
 void InitPhysicsServiceExtensions(PluginServiceSession::State& state);
+void InitPhysicsServiceV2Extensions(PluginServiceSession::State& state);
 void DestroyOwnerPluginPhysicsBodies(PluginServiceSession::State& state, std::uint64_t owner);
+SDK::PhysicsStatus ValidatePhysicsSceneCall(void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                            SceneData*& outSceneData, Scene*& outRuntimeScene, PhysicsScene*& outPhysics);
+SDK::PhysicsStatus ValidatePhysicsBodyCall(void* user, std::uint64_t owner, SDK::EntityRef ref,
+                                           PhysicsScene*& outPhysics, PhysicsBodyHandle& outBody, bool requireMovable = false);
 void InitNavigationBaseService(PluginServiceSession::State& state);
 void InitNavigationServiceExtensions(PluginServiceSession::State& state);
 void InitEnvironmentBaseService(PluginServiceSession::State& state);
