@@ -75,4 +75,50 @@ void ReconcileDriverPrediction(const float predictedPos3[3],
                                float snapThresholdMeters,
                                float outCorrectedPos3[3]) noexcept;
 
+// Compact 16-byte quantized flight state packet for fixed-wing, rotorcraft & VTOL assemblies.
+struct VehicleFlightStatePacket16B {
+    std::int8_t PitchCtrlQ = 0;         // [-127..127]
+    std::int8_t RollCtrlQ = 0;          // [-127..127]
+    std::int8_t YawCtrlQ = 0;           // [-127..127]
+    std::uint8_t FlapQ = 0u;            // [0..255]
+    std::int8_t CollectiveQ = 0;        // [-127..127]
+    std::int8_t CyclicPitchQ = 0;       // [-127..127]
+    std::int8_t CyclicRollQ = 0;        // [-127..127]
+    std::uint8_t JetSpoolQ = 0u;        // [0..255]
+    std::uint16_t RotorRpmQ = 0u;       // [0..65535 RPM]
+    std::uint16_t PropRpmQ = 0u;        // [0..65535 RPM]
+    std::uint8_t AfterburnerQ = 0u;     // [0..255]
+    std::uint8_t FcsModeAndGear = 0u;   // low 2 bits FcsMode, bit2 GearRetracted, bit3 VRS, bit4 IGE
+    std::uint8_t DamageFlags = 0u;      // bit0 WingL, bit1 WingR, bit2 TailRotor, bit3 MainRotor
+    std::uint8_t TopologyRevLow = 0u;
+};
+static_assert(sizeof(VehicleFlightStatePacket16B) == 16u, "VehicleFlightStatePacket16B must be exactly 16 bytes");
+static_assert(std::is_standard_layout_v<VehicleFlightStatePacket16B> && std::is_trivially_copyable_v<VehicleFlightStatePacket16B>);
+
+struct VehicleFlightStateInput {
+    float PitchCtrl = 0.0f;
+    float RollCtrl = 0.0f;
+    float YawCtrl = 0.0f;
+    float FlapNorm = 0.0f;
+    float CollectiveNorm = 0.0f;
+    float CyclicPitchNorm = 0.0f;
+    float CyclicRollNorm = 0.0f;
+    float JetSpoolNorm = 0.0f;
+    float RotorRpm = 0.0f;
+    float PropRpm = 0.0f;
+    float AfterburnerNorm = 0.0f;
+    std::uint8_t FcsMode = 0u;
+    bool GearRetracted = false;
+    bool InVrs = false;
+    bool InGroundEffect = false;
+    bool WingLeftSheared = false;
+    bool WingRightSheared = false;
+    bool TailRotorSheared = false;
+    bool MainRotorSheared = false;
+    std::uint32_t TopologyRevision = 0u;
+};
+
+VehicleFlightStatePacket16B PackVehicleFlightState16B(const VehicleFlightStateInput& in) noexcept;
+VehicleFlightStateInput UnpackVehicleFlightState16B(const VehicleFlightStatePacket16B& pkt) noexcept;
+
 } // namespace KiteVehicle

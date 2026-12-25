@@ -127,4 +127,106 @@ bool EmitWaterWakeStamps(const Kite::SDK::ProceduralGeometryService* procGeo,
            Kite::SDK::ProceduralGeometryStatus::Ok;
 }
 
+VehicleFlightAudioVfxParams EvaluateFlightAudioVfxParams(float rotorTipMach,
+                                                         float rotorInflowMps,
+                                                         float jetSpoolFraction,
+                                                         float afterburnerActive,
+                                                         float gLoad,
+                                                         float airspeedMps,
+                                                         float closingSpeedMps,
+                                                         bool isStalling,
+                                                         float heightAboveGroundMeters) noexcept {
+    VehicleFlightAudioVfxParams p{};
+    const float tipM = std::clamp(std::isfinite(rotorTipMach) ? rotorTipMach : 0.0f, 0.0f, 1.5f);
+    const float inflow = std::max(0.0f, std::isfinite(rotorInflowMps) ? rotorInflowMps : 0.0f);
+    const float spool = std::clamp(std::isfinite(jetSpoolFraction) ? jetSpoolFraction : 0.0f, 0.0f, 1.0f);
+    const float speed = std::max(0.0f, std::isfinite(airspeedMps) ? airspeedMps : 0.0f);
+    const float vClose = std::clamp(std::isfinite(closingSpeedMps) ? closingSpeedMps : 0.0f, -200.0f, 200.0f);
+
+    p.BladeVortexSlapGain = std::clamp(tipM * 0.9f + inflow * 0.03f, 0.0f, 1.0f);
+    p.DopplerPitchRatio = std::clamp(340.3f / std::max(100.0f, 340.3f - vClose), 0.5f, 2.0f);
+    p.TurbineWhinePitch = 0.6f + 1.8f * spool;
+    const float groundProximity = std::clamp(1.0f - (std::max(0.0f, heightAboveGroundMeters) / 25.0f), 0.0f, 1.0f);
+    p.DustVortexRingRate = inflow * groundProximity * 4.5f;
+    p.WingtipContrailStrength = std::clamp((speed - 35.0f) / 80.0f, 0.0f, 1.0f);
+    p.HighGVaporStrength = std::clamp((std::fabs(gLoad) - 4.0f) / 4.0f, 0.0f, 1.0f);
+    p.AfterburnerPlumeIntensity = (spool > 0.85f) ? std::clamp(afterburnerActive, 0.0f, 1.0f) : 0.0f;
+    p.StallWarningHorn = isStalling ? 1u : 0u;
+    return p;
+}
+
+bool EmitRotorDownwashCouplings(const Kite::SDK::ProceduralGeometryService* procGeo,
+                                std::uint64_t owner,
+                                std::uint64_t sceneId,
+                                const double hubWorldPosD[3],
+                                float rotorRadiusMeters,
+                                float inducedInflowMps,
+                                bool overWater,
+                                std::uint32_t ringSamples) noexcept {
+    if (!procGeo || !hubWorldPosD || inducedInflowMps <= 0.1f) return false;
+    const std::uint32_t n = std::clamp(ringSamples, 1u, 8u);
+    const float ringR = std::max(1.0f, rotorRadiusMeters * 0.85f);
+    const float strength = std::clamp(inducedInflowMps / 15.0f, 0.1f, 1.0f);
+    constexpr float kTwoPi = 6.28318530718f;
+
+    Kite::SDK::FoliageBendStampPOD foliage[8]{};
+    Kite::SDK::WaterWakeStampPOD wakes[8]{};
+    for (std::uint32_t i = 0u; i < n; ++i) {
+        const float ang = (kTwoPi * static_cast<float>(i)) / static_cast<float>(n);
+        const float ox = std::cos(ang) * ringR;
+        const float oz = std::sin(ang) * ringR;
+        foliage[i].StructSize = sizeof(foliage[i]);
+        foliage[i].Version = Kite::SDK::Version;
+        foliage[i].Position[0] = static_cast<float>(hubWorldPosD[0]) + ox;
+        foliage[i].Position[1] = static_cast<float>(hubWorldPosD[1]);
+        foliage[i].Position[2] = static_cast<float>(hubWorldPosD[2]) + oz;
+        foliage[i].Radius = std::max(1.0f, rotorRadiusMeters * 0.5f);
+        foliage[i].Velocity[0] = std::cos(ang) * inducedInflowMps;
+        foliage[i].Velocity[2] = std::sin(ang) * inducedInflowMps;
+        foliage[i].Strength = strength;
+
+        wakes[i].StructSize = sizeof(wakes[i]);
+        wakes[i].Version = Kite::SDK::Version;
+        wakes[i].WorldPositionD[0] = hubWorldPosD[0] + static_cast<double>(ox);
+        wakes[i].WorldPositionD[1] = hubWorldPosD[1];
+        wakes[i].WorldPositionD[2] = hubWorldPosD[2] + static_cast<double>(oz);
+        wakes[i].RadiusMeters = std::max(1.0f, rotorRadiusMeters * 0.55f);
+        wakes[i].VelocityXZ[0] = std::cos(ang) * inducedInflowMps;
+        wakes[i].VelocityXZ[1] = std::sin(ang) * inducedInflowMps;
+        wakes[i].Strength = strength;
+        wakes[i].TurbidityDeposit = strength * 0.35f;
+    }
+
+    const bool foliageOk = EmitFoliageCrushStamps(procGeo, owner, sceneId, foliage, n);
+    if (overWater) {
+        return EmitWaterWakeStamps(procGeo, owner, sceneId, wakes, n) || foliageOk;
+    }
+    return foliageOk;
+}
+
+SeaplaneFloatHydroResult EvaluateSeaplaneFloatHydrodynamics(float floatWorldY,
+                                                            float floatHalfHeight,
+                                                            float floatVolumeM3,
+                                                            float floatBeamMeters,
+                                                            float stepPlaningSpeedMps,
+                                                            float waterSurfaceY,
+                                                            float fluidDensityKgM3,
+                                                            const float linearVelWorld[3]) noexcept {
+    SeaplaneFloatHydroResult out{};
+    out.Buoyancy = EvaluatePontoonBuoyancy(floatWorldY, floatHalfHeight, floatVolumeM3,
+                                           waterSurfaceY, fluidDensityKgM3, linearVelWorld);
+    if (!out.Buoyancy.IsSubmerged || !linearVelWorld) return out;
+    const float hSpeed = std::sqrt(linearVelWorld[0] * linearVelWorld[0] + linearVelWorld[2] * linearVelWorld[2]);
+    const float stepSpd = std::max(2.0f, stepPlaningSpeedMps);
+    out.PlaningFactor = std::clamp((hSpeed - 0.35f * stepSpd) / (0.65f * stepSpd), 0.0f, 1.0f);
+    const float rho = (std::isfinite(fluidDensityKgM3) && fluidDensityKgM3 > 0.0f) ? fluidDensityKgM3 : 1000.0f;
+    const float beam = std::max(0.2f, floatBeamMeters);
+    // Hydrodynamic step-planing lift climbs onto the float step and lowers water drag for takeoff.
+    out.PlaningLiftN = 0.5f * rho * hSpeed * hSpeed * (beam * beam * 0.18f) * out.PlaningFactor;
+    const float dragRelief = 1.0f - 0.55f * out.PlaningFactor;
+    out.Buoyancy.WaterDragForce[0] *= dragRelief;
+    out.Buoyancy.WaterDragForce[2] *= dragRelief;
+    return out;
+}
+
 } // namespace KiteVehicle

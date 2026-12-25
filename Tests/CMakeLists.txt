@@ -6996,3 +6996,44 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM67AeroToolingAndCookerTests PROPERTIES LABELS "m67;plugins;vehicle;aero;cpu" TIMEOUT 120)
+
+add_executable(KiteM67FlightEcosystemAndNetTests
+    src/Test_M67FlightEcosystemAndNet.cpp
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleEcosystemCoupling.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleNetReplication.cpp"
+)
+add_dependencies(KiteM67FlightEcosystemAndNetTests KiteRuntimeHost)
+target_include_directories(KiteM67FlightEcosystemAndNetTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/include"
+)
+target_link_libraries(KiteM67FlightEcosystemAndNetTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM67FlightEcosystemAndNetTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM67FlightEcosystemAndNetTests)
+endif()
+add_custom_command(TARGET KiteM67FlightEcosystemAndNetTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM67FlightEcosystemAndNetTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM67FlightEcosystemAndNetTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM67FlightEcosystemAndNetTests
+    COMMAND KiteM67FlightEcosystemAndNetTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM67FlightEcosystemAndNetTests PROPERTIES LABELS "m67;plugins;vehicle;aero;cpu" TIMEOUT 120)

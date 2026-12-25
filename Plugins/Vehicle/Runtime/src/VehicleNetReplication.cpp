@@ -115,4 +115,62 @@ void ReconcileDriverPrediction(const float predictedPos3[3],
     }
 }
 
+VehicleFlightStatePacket16B PackVehicleFlightState16B(const VehicleFlightStateInput& in) noexcept {
+    VehicleFlightStatePacket16B p{};
+    auto qSigned = [](float v) -> std::int8_t {
+        return static_cast<std::int8_t>(std::clamp(std::round(v * 127.0f), -127.0f, 127.0f));
+    };
+    auto qUnorm = [](float v) -> std::uint8_t {
+        return static_cast<std::uint8_t>(std::clamp(std::round(v * 255.0f), 0.0f, 255.0f));
+    };
+    p.PitchCtrlQ = qSigned(in.PitchCtrl);
+    p.RollCtrlQ = qSigned(in.RollCtrl);
+    p.YawCtrlQ = qSigned(in.YawCtrl);
+    p.FlapQ = qUnorm(in.FlapNorm);
+    p.CollectiveQ = qSigned(in.CollectiveNorm);
+    p.CyclicPitchQ = qSigned(in.CyclicPitchNorm);
+    p.CyclicRollQ = qSigned(in.CyclicRollNorm);
+    p.JetSpoolQ = qUnorm(in.JetSpoolNorm);
+    p.RotorRpmQ = static_cast<std::uint16_t>(std::clamp(std::round(in.RotorRpm), 0.0f, 65535.0f));
+    p.PropRpmQ = static_cast<std::uint16_t>(std::clamp(std::round(in.PropRpm), 0.0f, 65535.0f));
+    p.AfterburnerQ = qUnorm(in.AfterburnerNorm);
+    p.FcsModeAndGear = static_cast<std::uint8_t>(
+        (in.FcsMode & 0x03u) |
+        (in.GearRetracted ? 0x04u : 0u) |
+        (in.InVrs ? 0x08u : 0u) |
+        (in.InGroundEffect ? 0x10u : 0u));
+    p.DamageFlags = static_cast<std::uint8_t>(
+        (in.WingLeftSheared ? 0x01u : 0u) |
+        (in.WingRightSheared ? 0x02u : 0u) |
+        (in.TailRotorSheared ? 0x04u : 0u) |
+        (in.MainRotorSheared ? 0x08u : 0u));
+    p.TopologyRevLow = static_cast<std::uint8_t>(in.TopologyRevision & 0xFFu);
+    return p;
+}
+
+VehicleFlightStateInput UnpackVehicleFlightState16B(const VehicleFlightStatePacket16B& p) noexcept {
+    VehicleFlightStateInput out{};
+    out.PitchCtrl = static_cast<float>(p.PitchCtrlQ) / 127.0f;
+    out.RollCtrl = static_cast<float>(p.RollCtrlQ) / 127.0f;
+    out.YawCtrl = static_cast<float>(p.YawCtrlQ) / 127.0f;
+    out.FlapNorm = static_cast<float>(p.FlapQ) / 255.0f;
+    out.CollectiveNorm = static_cast<float>(p.CollectiveQ) / 127.0f;
+    out.CyclicPitchNorm = static_cast<float>(p.CyclicPitchQ) / 127.0f;
+    out.CyclicRollNorm = static_cast<float>(p.CyclicRollQ) / 127.0f;
+    out.JetSpoolNorm = static_cast<float>(p.JetSpoolQ) / 255.0f;
+    out.RotorRpm = static_cast<float>(p.RotorRpmQ);
+    out.PropRpm = static_cast<float>(p.PropRpmQ);
+    out.AfterburnerNorm = static_cast<float>(p.AfterburnerQ) / 255.0f;
+    out.FcsMode = static_cast<std::uint8_t>(p.FcsModeAndGear & 0x03u);
+    out.GearRetracted = (p.FcsModeAndGear & 0x04u) != 0u;
+    out.InVrs = (p.FcsModeAndGear & 0x08u) != 0u;
+    out.InGroundEffect = (p.FcsModeAndGear & 0x10u) != 0u;
+    out.WingLeftSheared = (p.DamageFlags & 0x01u) != 0u;
+    out.WingRightSheared = (p.DamageFlags & 0x02u) != 0u;
+    out.TailRotorSheared = (p.DamageFlags & 0x04u) != 0u;
+    out.MainRotorSheared = (p.DamageFlags & 0x08u) != 0u;
+    out.TopologyRevision = static_cast<std::uint32_t>(p.TopologyRevLow);
+    return out;
+}
+
 } // namespace KiteVehicle

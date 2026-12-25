@@ -92,4 +92,50 @@ bool EmitWaterWakeStamps(const Kite::SDK::ProceduralGeometryService* procGeo,
                          const Kite::SDK::WaterWakeStampPOD* stamps,
                          std::uint32_t count) noexcept;
 
+struct VehicleFlightAudioVfxParams {
+    float BladeVortexSlapGain = 0.0f;
+    float DopplerPitchRatio = 1.0f;
+    float TurbineWhinePitch = 1.0f;
+    float DustVortexRingRate = 0.0f;
+    float WingtipContrailStrength = 0.0f;
+    float HighGVaporStrength = 0.0f;
+    float AfterburnerPlumeIntensity = 0.0f;
+    std::uint8_t StallWarningHorn = 0u;
+    std::uint8_t Reserved[3]{};
+};
+
+struct SeaplaneFloatHydroResult {
+    PontoonBuoyancyResult Buoyancy{};
+    float PlaningLiftN = 0.0f;
+    float PlaningFactor = 0.0f; // [0=displacement, 1=fully on step]
+};
+
+VehicleFlightAudioVfxParams EvaluateFlightAudioVfxParams(float rotorTipMach,
+                                                         float rotorInflowMps,
+                                                         float jetSpoolFraction,
+                                                         float afterburnerActive,
+                                                         float gLoad,
+                                                         float airspeedMps,
+                                                         float closingSpeedMps,
+                                                         bool isStalling,
+                                                         float heightAboveGroundMeters) noexcept;
+
+bool EmitRotorDownwashCouplings(const Kite::SDK::ProceduralGeometryService* procGeo,
+                                std::uint64_t owner,
+                                std::uint64_t sceneId,
+                                const double hubWorldPosD[3],
+                                float rotorRadiusMeters,
+                                float inducedInflowMps,
+                                bool overWater,
+                                std::uint32_t ringSamples = 4u) noexcept;
+
+SeaplaneFloatHydroResult EvaluateSeaplaneFloatHydrodynamics(float floatWorldY,
+                                                            float floatHalfHeight,
+                                                            float floatVolumeM3,
+                                                            float floatBeamMeters,
+                                                            float stepPlaningSpeedMps,
+                                                            float waterSurfaceY,
+                                                            float fluidDensityKgM3,
+                                                            const float linearVelWorld[3]) noexcept;
+
 } // namespace KiteVehicle
