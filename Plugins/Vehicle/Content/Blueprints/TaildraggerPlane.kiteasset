@@ -1,0 +1,368 @@
+VehicleBlueprint {
+    name: "TaildraggerPlane"
+    schemaVersion: 1
+    Part {
+        id: "fuselage"
+        prefab: ""
+        role: "Chassis"
+        position: [0.00, 1.35, 0.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 680
+        halfExtents: [0.55, 0.55, 3.10]
+        Socket {
+            name: "engine_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.00, 0.00, 2.20]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "prop_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.00, 0.00, 2.95]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "wing_l_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.55, 0.20, -0.20]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "wing_r_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [-0.55, 0.20, -0.20]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "elev_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.00, 0.13, -3.20]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "rudder_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.00, 0.70, -3.20]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "gear_l_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.85, -0.65, 0.65]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "gear_r_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [-0.85, -0.65, 0.65]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "gear_t_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.00, -0.45, -3.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "tank_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.00, -0.05, 0.45]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "seat_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.00, 0.25, -0.15]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "engine_prop"
+        prefab: ""
+        role: "PowerSource"
+        position: [0.00, 1.35, 2.20]
+        rotation: [1, 0, 0, 0]
+        massKg: 195
+        halfExtents: [0.40, 0.38, 0.50]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_out"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.50]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "prop_front"
+        prefab: ""
+        role: "AeroPropellerModule"
+        position: [0.00, 1.35, 2.95]
+        rotation: [1, 0, 0, 0]
+        massKg: 26
+        halfExtents: [1.05, 1.05, 0.15]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.00, 0.00, -0.15]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "wing_left"
+        prefab: ""
+        role: "AeroWingModule"
+        position: [2.60, 1.55, -0.20]
+        rotation: [1, 0, 0, 0]
+        massKg: 85
+        halfExtents: [2.50, 0.08, 0.85]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [-2.05, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "wing_right"
+        prefab: ""
+        role: "AeroWingModule"
+        position: [-2.60, 1.55, -0.20]
+        rotation: [1, 0, 0, 0]
+        massKg: 85
+        halfExtents: [2.50, 0.08, 0.85]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [2.05, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "hstab_elevator"
+        prefab: ""
+        role: "ControlSurfaceModule"
+        position: [0.00, 1.48, -3.20]
+        rotation: [1, 0, 0, 0]
+        massKg: 28
+        halfExtents: [1.45, 0.05, 0.45]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "vstab_rudder"
+        prefab: ""
+        role: "ControlSurfaceModule"
+        position: [0.00, 2.05, -3.20]
+        rotation: [1, 0, 0, 0]
+        massKg: 18
+        halfExtents: [0.06, 0.65, 0.45]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "gear_main_l"
+        prefab: ""
+        role: "LandingGearModule"
+        position: [0.85, 0.70, 0.65]
+        rotation: [1, 0, 0, 0]
+        massKg: 22
+        halfExtents: [0.16, 0.35, 0.35]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "gear_main_r"
+        prefab: ""
+        role: "LandingGearModule"
+        position: [-0.85, 0.70, 0.65]
+        rotation: [1, 0, 0, 0]
+        massKg: 22
+        halfExtents: [0.16, 0.35, 0.35]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "gear_tail"
+        prefab: ""
+        role: "LandingGearModule"
+        position: [0.00, 0.90, -3.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 8
+        halfExtents: [0.08, 0.16, 0.16]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "fuel_tank"
+        prefab: ""
+        role: "ResourceTank"
+        position: [0.00, 1.30, 0.45]
+        rotation: [1, 0, 0, 0]
+        massKg: 90
+        halfExtents: [0.38, 0.22, 0.35]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "seat_pilot"
+        prefab: ""
+        role: "ControlSeat"
+        position: [0.00, 1.60, -0.15]
+        rotation: [1, 0, 0, 0]
+        massKg: 25
+        halfExtents: [0.28, 0.42, 0.30]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    SocketLink { parent: "fuselage" parentSocket: "engine_mount" child: "engine_prop" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "fuselage" parentSocket: "prop_mount" child: "prop_front" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "fuselage" parentSocket: "wing_l_mount" child: "wing_left" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "fuselage" parentSocket: "wing_r_mount" child: "wing_right" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "fuselage" parentSocket: "elev_mount" child: "hstab_elevator" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "fuselage" parentSocket: "rudder_mount" child: "vstab_rudder" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "fuselage" parentSocket: "gear_l_mount" child: "gear_main_l" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "fuselage" parentSocket: "gear_r_mount" child: "gear_main_r" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "fuselage" parentSocket: "gear_t_mount" child: "gear_tail" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "fuselage" parentSocket: "tank_mount" child: "fuel_tank" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "fuselage" parentSocket: "seat_mount" child: "seat_pilot" childSocket: "mount" articulated: false jointKind: 0 }
+    ShaftLink { source: "engine_prop" sourceSocket: "shaft_out" target: "prop_front" targetSocket: "shaft_in" maxTorqueNm: 2200 maxAngleDeg: 15 maxStretch: 0.2 }
+    WireLink { source: "seat_pilot" target: "engine_prop" channelKind: 0 auxChannel: 0 }
+    WireLink { source: "seat_pilot" target: "hstab_elevator" channelKind: 0 auxChannel: 1 }
+    WireLink { source: "seat_pilot" target: "vstab_rudder" channelKind: 0 auxChannel: 2 }
+    PipeLink { tank: "fuel_tank" consumer: "engine_prop" resourceKind: 0 maxFlowRate: 6.0 }
+}

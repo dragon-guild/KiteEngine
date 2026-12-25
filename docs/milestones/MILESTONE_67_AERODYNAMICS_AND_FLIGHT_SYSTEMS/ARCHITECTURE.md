@@ -1,7 +1,7 @@
 # Milestone 67 — Aerodynamics, Fixed-Wing & Rotary-Wing Flight Systems Architecture
 
 - **Milestone:** `M67` (`Phase 96.0`–`96.4`)
-- **Status:** Planned (`0/20` checkpoints — `5` Release Waves / `10` Batches `M67-A0`..`M67-E1` / `20` Atomic Checkpoints `M67-A0.1`..`M67-E1.2`, covering `20` Canonical Requirements `C67-01`..`C67-20`; **Waves 1–4 Core 360-Degree Airfoil Polars, Fixed-Wing Strip Solver, Rotary-Wing BEMT/Swashplate/Autorotation, Propulsion & FCS/Editor Tooling**, **Wave 5 Downwash/VFX/Audio/Net Couplings & Airfield Showcase**).
+- **Status:** Completed & Verified (`20/20` checkpoints — `5` Release Waves / `10` Batches `M67-A0`..`M67-E1` / `20` Atomic Checkpoints `M67-A0.1`..`M67-E1.2`, covering `20` Canonical Requirements `C67-01`..`C67-20`; [Scorecard](../../reviews/M67_AERODYNAMICS_SCORECARD.md) · [Closure Report](../../reviews/M67_CLOSURE_REPORT.md); interactive `KiteEditor` GUI walkthrough `NOT RUN`).
 - **Plan:** [`PLAN.md`](PLAN.md)
 - **Prerequisites:**
   - `M32` / `M62` (`WindField`, `SDK::EnvironmentServiceId = 6` `BatchSampleWind` in [`Environment.hpp`](../../../Engine/PluginSDK/include/Kite/SDK/Environment.hpp), weather storms and turbulence)

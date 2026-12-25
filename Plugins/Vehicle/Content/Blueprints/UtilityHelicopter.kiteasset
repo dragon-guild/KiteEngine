@@ -1,0 +1,320 @@
+VehicleBlueprint {
+    name: "UtilityHelicopter"
+    schemaVersion: 1
+    Part {
+        id: "airframe"
+        prefab: ""
+        role: "Chassis"
+        position: [0.00, 1.50, 0.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 1850
+        halfExtents: [0.95, 0.90, 3.80]
+        Socket {
+            name: "engine_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [0.00, 1.05, 0.15]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "clutch_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [0.00, 1.35, 0.05]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "main_rotor_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [0.00, 1.75, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "tail_rotor_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.35, 0.75, -5.80]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "skid_l_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [1.05, -1.05, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "skid_r_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [-1.05, -1.05, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "tank_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.00, -0.35, -0.35]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "seat_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Standard"
+            offset: [0.35, 0.10, 1.15]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "turboshaft"
+        prefab: ""
+        role: "PowerSource"
+        position: [0.00, 2.55, 0.15]
+        rotation: [1, 0, 0, 0]
+        massKg: 280
+        halfExtents: [0.45, 0.35, 0.75]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_out"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0.00, 0.25, -0.10]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "sprag_clutch"
+        prefab: ""
+        role: "FreewheelingClutch"
+        position: [0.00, 2.85, 0.05]
+        rotation: [1, 0, 0, 0]
+        massKg: 35
+        halfExtents: [0.24, 0.22, 0.24]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [0.00, -0.10, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_main"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0.00, 0.22, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_tail"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.12, -0.05, -0.24]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "main_rotor"
+        prefab: ""
+        role: "RotorDiskModule"
+        position: [0.00, 3.25, 0.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 145
+        halfExtents: [5.40, 0.12, 5.40]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Heavy"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Heavy"
+            offset: [0.00, -0.12, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "tail_rotor"
+        prefab: ""
+        role: "RotorDiskModule"
+        position: [0.35, 2.25, -5.80]
+        rotation: [1, 0, 0, 0]
+        massKg: 28
+        halfExtents: [0.12, 0.95, 0.95]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Standard"
+            offset: [-0.12, 0.00, 0.25]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "skid_left"
+        prefab: ""
+        role: "LandingGearModule"
+        position: [1.05, 0.45, 0.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 42
+        halfExtents: [0.12, 0.18, 2.15]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "skid_right"
+        prefab: ""
+        role: "LandingGearModule"
+        position: [-1.05, 0.45, 0.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 42
+        halfExtents: [0.12, 0.18, 2.15]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "fuel_tank"
+        prefab: ""
+        role: "ResourceTank"
+        position: [0.00, 1.15, -0.35]
+        rotation: [1, 0, 0, 0]
+        massKg: 240
+        halfExtents: [0.55, 0.28, 0.65]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "seat_pilot"
+        prefab: ""
+        role: "ControlSeat"
+        position: [0.35, 1.60, 1.15]
+        rotation: [1, 0, 0, 0]
+        massKg: 28
+        halfExtents: [0.28, 0.42, 0.30]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Standard"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    SocketLink { parent: "airframe" parentSocket: "engine_mount" child: "turboshaft" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "airframe" parentSocket: "clutch_mount" child: "sprag_clutch" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "airframe" parentSocket: "main_rotor_mount" child: "main_rotor" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "airframe" parentSocket: "tail_rotor_mount" child: "tail_rotor" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "airframe" parentSocket: "skid_l_mount" child: "skid_left" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "airframe" parentSocket: "skid_r_mount" child: "skid_right" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "airframe" parentSocket: "tank_mount" child: "fuel_tank" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "airframe" parentSocket: "seat_mount" child: "seat_pilot" childSocket: "mount" articulated: false jointKind: 0 }
+    ShaftLink { source: "turboshaft" sourceSocket: "shaft_out" target: "sprag_clutch" targetSocket: "shaft_in" maxTorqueNm: 8500 maxAngleDeg: 15 maxStretch: 0.2 }
+    ShaftLink { source: "sprag_clutch" sourceSocket: "shaft_main" target: "main_rotor" targetSocket: "shaft_in" maxTorqueNm: 12000 maxAngleDeg: 12 maxStretch: 0.15 }
+    ShaftLink { source: "sprag_clutch" sourceSocket: "shaft_tail" target: "tail_rotor" targetSocket: "shaft_in" maxTorqueNm: 1800 maxAngleDeg: 18 maxStretch: 0.35 }
+    WireLink { source: "seat_pilot" target: "turboshaft" channelKind: 0 auxChannel: 0 }
+    WireLink { source: "seat_pilot" target: "main_rotor" channelKind: 0 auxChannel: 1 }
+    WireLink { source: "seat_pilot" target: "tail_rotor" channelKind: 0 auxChannel: 2 }
+    PipeLink { tank: "fuel_tank" consumer: "turboshaft" resourceKind: 0 maxFlowRate: 12.0 }
+}

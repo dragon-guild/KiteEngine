@@ -1,0 +1,465 @@
+VehicleBlueprint {
+    name: "QuadcopterVTOL"
+    schemaVersion: 1
+    Part {
+        id: "frame"
+        prefab: ""
+        role: "Chassis"
+        position: [0.00, 0.60, 0.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 14.0
+        halfExtents: [0.45, 0.18, 0.45]
+        Socket {
+            name: "fcs_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.00, 0.12, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "bat_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.00, -0.12, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "skid_l_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.42, -0.30, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "skid_r_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [-0.42, -0.30, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "m_fl_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.75, 0.10, 0.75]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "r_fl_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.75, 0.20, 0.75]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "m_fr_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [-0.75, 0.10, 0.75]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "r_fr_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [-0.75, 0.20, 0.75]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "m_rl_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.75, 0.10, -0.75]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "r_rl_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.75, 0.20, -0.75]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "m_rr_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [-0.75, 0.10, -0.75]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "r_rr_mount"
+            category: "StructuralBolt"
+            gender: "Female"
+            tier: "Light"
+            offset: [-0.75, 0.20, -0.75]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "fcs"
+        prefab: ""
+        role: "FlightControlComputer"
+        position: [0.00, 0.72, 0.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 1.2
+        halfExtents: [0.14, 0.05, 0.14]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "battery"
+        prefab: ""
+        role: "ResourceTank"
+        position: [0.00, 0.48, 0.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 8.5
+        halfExtents: [0.22, 0.10, 0.28]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "skid_left"
+        prefab: ""
+        role: "LandingGearModule"
+        position: [0.42, 0.30, 0.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 0.8
+        halfExtents: [0.05, 0.06, 0.52]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "skid_right"
+        prefab: ""
+        role: "LandingGearModule"
+        position: [-0.42, 0.30, 0.00]
+        rotation: [1, 0, 0, 0]
+        massKg: 0.8
+        halfExtents: [0.05, 0.06, 0.52]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "motor_fl"
+        prefab: ""
+        role: "PowerSource"
+        position: [0.75, 0.70, 0.75]
+        rotation: [1, 0, 0, 0]
+        massKg: 0.9
+        halfExtents: [0.08, 0.07, 0.08]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_out"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.07, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "rotor_fl"
+        prefab: ""
+        role: "RotorDiskModule"
+        position: [0.75, 0.80, 0.75]
+        rotation: [1, 0, 0, 0]
+        massKg: 0.5
+        halfExtents: [0.55, 0.04, 0.55]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.00, -0.04, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "motor_fr"
+        prefab: ""
+        role: "PowerSource"
+        position: [-0.75, 0.70, 0.75]
+        rotation: [1, 0, 0, 0]
+        massKg: 0.9
+        halfExtents: [0.08, 0.07, 0.08]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_out"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.07, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "rotor_fr"
+        prefab: ""
+        role: "RotorDiskModule"
+        position: [-0.75, 0.80, 0.75]
+        rotation: [1, 0, 0, 0]
+        massKg: 0.5
+        halfExtents: [0.55, 0.04, 0.55]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.00, -0.04, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "motor_rl"
+        prefab: ""
+        role: "PowerSource"
+        position: [0.75, 0.70, -0.75]
+        rotation: [1, 0, 0, 0]
+        massKg: 0.9
+        halfExtents: [0.08, 0.07, 0.08]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_out"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.07, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "rotor_rl"
+        prefab: ""
+        role: "RotorDiskModule"
+        position: [0.75, 0.80, -0.75]
+        rotation: [1, 0, 0, 0]
+        massKg: 0.5
+        halfExtents: [0.55, 0.04, 0.55]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.00, -0.04, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "motor_rr"
+        prefab: ""
+        role: "PowerSource"
+        position: [-0.75, 0.70, -0.75]
+        rotation: [1, 0, 0, 0]
+        massKg: 0.9
+        halfExtents: [0.08, 0.07, 0.08]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_out"
+            category: "ShaftPort"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.07, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    Part {
+        id: "rotor_rr"
+        prefab: ""
+        role: "RotorDiskModule"
+        position: [-0.75, 0.80, -0.75]
+        rotation: [1, 0, 0, 0]
+        massKg: 0.5
+        halfExtents: [0.55, 0.04, 0.55]
+        Socket {
+            name: "mount"
+            category: "StructuralBolt"
+            gender: "Male"
+            tier: "Light"
+            offset: [0.00, 0.00, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+        Socket {
+            name: "shaft_in"
+            category: "ShaftPort"
+            gender: "Female"
+            tier: "Light"
+            offset: [0.00, -0.04, 0.00]
+            rotation: [1, 0, 0, 0]
+            breakImpulse: 25000
+            maxShaftAngleDeg: 25
+        }
+    }
+    SocketLink { parent: "frame" parentSocket: "fcs_mount" child: "fcs" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "bat_mount" child: "battery" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "skid_l_mount" child: "skid_left" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "skid_r_mount" child: "skid_right" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "m_fl_mount" child: "motor_fl" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "r_fl_mount" child: "rotor_fl" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "m_fr_mount" child: "motor_fr" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "r_fr_mount" child: "rotor_fr" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "m_rl_mount" child: "motor_rl" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "r_rl_mount" child: "rotor_rl" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "m_rr_mount" child: "motor_rr" childSocket: "mount" articulated: false jointKind: 0 }
+    SocketLink { parent: "frame" parentSocket: "r_rr_mount" child: "rotor_rr" childSocket: "mount" articulated: false jointKind: 0 }
+    ShaftLink { source: "motor_fl" sourceSocket: "shaft_out" target: "rotor_fl" targetSocket: "shaft_in" maxTorqueNm: 180 maxAngleDeg: 10 maxStretch: 0.1 }
+    ShaftLink { source: "motor_fr" sourceSocket: "shaft_out" target: "rotor_fr" targetSocket: "shaft_in" maxTorqueNm: 180 maxAngleDeg: 10 maxStretch: 0.1 }
+    ShaftLink { source: "motor_rl" sourceSocket: "shaft_out" target: "rotor_rl" targetSocket: "shaft_in" maxTorqueNm: 180 maxAngleDeg: 10 maxStretch: 0.1 }
+    ShaftLink { source: "motor_rr" sourceSocket: "shaft_out" target: "rotor_rr" targetSocket: "shaft_in" maxTorqueNm: 180 maxAngleDeg: 10 maxStretch: 0.1 }
+    WireLink { source: "fcs" target: "motor_fl" channelKind: 0 auxChannel: 0 }
+    WireLink { source: "fcs" target: "motor_fr" channelKind: 0 auxChannel: 1 }
+    WireLink { source: "fcs" target: "motor_rl" channelKind: 0 auxChannel: 2 }
+    WireLink { source: "fcs" target: "motor_rr" channelKind: 0 auxChannel: 3 }
+    PipeLink { tank: "battery" consumer: "motor_fl" resourceKind: 1 maxFlowRate: 15.0 }
+    PipeLink { tank: "battery" consumer: "motor_fr" resourceKind: 1 maxFlowRate: 15.0 }
+    PipeLink { tank: "battery" consumer: "motor_rl" resourceKind: 1 maxFlowRate: 15.0 }
+    PipeLink { tank: "battery" consumer: "motor_rr" resourceKind: 1 maxFlowRate: 15.0 }
+}
