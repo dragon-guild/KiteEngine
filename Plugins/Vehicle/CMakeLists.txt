@@ -20,6 +20,9 @@ kite_add_plugin_module(VehicleRuntime runtime
     Runtime/src/VehiclePowertrainRuntime.cpp
     Runtime/src/VehicleWheelSolver.cpp
     Runtime/src/VehicleWheelRuntime.cpp
+    Runtime/src/VehicleTrackSolver.cpp
+    Runtime/src/VehicleTrackVisuals.cpp
+    Runtime/src/VehicleTrackRuntime.cpp
 )
 target_include_directories(VehicleRuntime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/include"
