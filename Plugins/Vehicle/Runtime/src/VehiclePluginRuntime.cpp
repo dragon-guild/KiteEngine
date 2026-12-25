@@ -15,6 +15,7 @@
 #include <Kite/PluginSDK.hpp>
 #include "KiteVehicle/VehicleModularRuntime.hpp"
 #include "KiteVehicle/VehiclePowertrainRuntime.hpp"
+#include "KiteVehicle/VehicleWheelRuntime.hpp"
 
 #include <cstdint>
 
@@ -45,17 +46,23 @@ KITE_PLUGIN_EXPORT bool kite_plugin_start(const Kite::PluginRuntime::PluginHostA
         if (!physicsSvc || physicsSvc->StructSize < sizeof(Kite::SDK::PhysicsService)) {
             return false;
         }
+        const auto* busSvc = static_cast<const Kite::SDK::PluginBusService*>(
+            host->get_service(host->user_data, Kite::SDK::PluginBusServiceId, sizeof(Kite::SDK::PluginBusService)));
         s_Owner = host->owner_id;
         if (!KiteVehicle::RegisterModularVehicleComponents(s_Services, physicsSvc, s_Owner)) {
             return false;
         }
-        return KiteVehicle::RegisterPowertrainComponents(s_Services, physicsSvc, s_Owner);
+        if (!KiteVehicle::RegisterPowertrainComponents(s_Services, physicsSvc, s_Owner)) {
+            return false;
+        }
+        return KiteVehicle::RegisterWheelAndBusComponents(s_Services, physicsSvc, busSvc, s_Owner);
     } catch (...) {
         return false;
     }
 }
 
 KITE_PLUGIN_EXPORT void kite_plugin_stop() noexcept {
+    KiteVehicle::UnregisterWheelAndBusState();
     KiteVehicle::UnregisterPowertrainState();
     KiteVehicle::UnregisterModularVehicleState();
     s_Services = nullptr;
