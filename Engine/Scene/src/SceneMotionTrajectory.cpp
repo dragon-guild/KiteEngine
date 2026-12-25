@@ -305,10 +305,11 @@ namespace Kite::SceneAnimationDetail {
 
             EvaluateMotionTrajectoryStep(traj, tc.Translation, fwdXZ, curHorizVel, desiredHorizVel, desiredFaceDir, dt);
 
-            if (traj.AutoSubmitToAnimator) {
-                if (auto* ac = registry.try_get<AnimatorComponent>(entityID);
-                    ac && ac->AnimatorInstance && ac->AnimatorInstance->GetStateMachine()) {
-                    auto& inst = ac->AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
+            if (auto* ac = registry.try_get<AnimatorComponent>(entityID);
+                ac && ac->AnimatorInstance && ac->AnimatorInstance->GetStateMachine()) {
+                auto& inst = ac->AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
+                inst.SetMotionMatchGroundSpeed(traj.CurrentGroundSpeed);
+                if (traj.AutoSubmitToAnimator) {
                     PoseSearchQuery q{};
                     if (const auto& activeDb = inst.GetActivePoseSearchDatabase()) {
                         inst.BuildMotionMatchQueryFromHistory(activeDb->GetSchema(), q);

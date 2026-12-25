@@ -272,6 +272,9 @@ namespace Kite {
         m_ActivePoseDatabaseOverride.reset();
         m_ActivePoseDbOverrideClipMap.clear();
         m_MotionMatchDatabaseChanged = false;
+        m_MMCurrentPlayRate = 1.0f;
+        m_MMGroundSpeed = 0.0f;
+        m_MMHasGroundSpeed = false;
 
         m_ActorWorldPos = glm::vec3(0.0f);
         m_ActorWorldFwdXZ = glm::vec2(0.0f, 1.0f);

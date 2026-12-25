@@ -55,6 +55,78 @@ namespace Kite {
             const auto& clip = prog->Clips[static_cast<size_t>(programClipIndex)].Clip;
             return clip ? std::max(0.0f, clip->GetDuration()) : 0.0f;
         }
+
+        float ComputeClipHorizontalSpeed(const CompiledClipEntry& entry,
+                                         float timeSec,
+                                         bool loop) noexcept {
+            if (!entry.Clip) return 0.0f;
+            const float dur = std::max(0.0f, entry.Clip->GetDuration());
+            if (dur <= 1e-4f) return 0.0f;
+            if (entry.LocomotionBoneIndex < 0 ||
+                static_cast<size_t>(entry.LocomotionBoneIndex) >= entry.BoneToChannel.size()) {
+                return 0.0f;
+            }
+            const int chIdx = entry.BoneToChannel[static_cast<size_t>(entry.LocomotionBoneIndex)];
+            if (chIdx < 0 || static_cast<size_t>(chIdx) >= entry.Clip->GetChannels().size()) {
+                return 0.0f;
+            }
+            const auto& ch = entry.Clip->GetChannels()[static_cast<size_t>(chIdx)];
+            if (ch.Positions.size() < 2u) return 0.0f;
+
+            constexpr float kHalfWindow = 0.05f;
+            float t0 = timeSec - kHalfWindow;
+            float t1 = timeSec + kHalfWindow;
+            if (loop) {
+                t0 = std::fmod(t0, dur);
+                if (t0 < 0.0f) t0 += dur;
+                t1 = std::fmod(t1, dur);
+                if (t1 < 0.0f) t1 += dur;
+            } else {
+                t0 = std::clamp(t0, 0.0f, dur);
+                t1 = std::clamp(t1, 0.0f, dur);
+            }
+            if (loop && t1 < t0) {
+                // Handle wrap seamlessly using forward/backward half-step avoiding jump across end->0.
+                t0 = std::clamp(timeSec, 0.0f, std::max(0.0f, dur - kHalfWindow));
+                t1 = std::min(dur, t0 + kHalfWindow);
+            }
+            const float span = t1 - t0;
+            if (span <= 1e-4f) return 0.0f;
+            const glm::vec3 p0 = ch.InterpolatePosition(t0);
+            const glm::vec3 p1 = ch.InterpolatePosition(t1);
+            const glm::vec3 d = entry.LocomotionParentBindRot * (p1 - p0);
+            return std::hypot(d.x, d.z) / span;
+        }
+    }
+
+    void AnimatorInstanceState::ConfigureMotionMatchPlayRateWarping(bool enabled,
+                                                                    float minRate,
+                                                                    float maxRate,
+                                                                    float smoothingHz) noexcept {
+        m_MMPlayRateWarpEnabled = enabled;
+        const float lo = (std::isfinite(minRate) && minRate > 0.1f) ? minRate : 0.80f;
+        const float hi = (std::isfinite(maxRate) && maxRate >= lo) ? maxRate : std::max(lo, 1.25f);
+        m_MMPlayRateMin = lo;
+        m_MMPlayRateMax = hi;
+        m_MMPlayRateSmoothingHz = (std::isfinite(smoothingHz) && smoothingHz > 0.0f) ? smoothingHz : 12.0f;
+        if (!enabled) {
+            m_MMCurrentPlayRate = 1.0f;
+        }
+    }
+
+    void AnimatorInstanceState::SetMotionMatchGroundSpeed(float groundSpeedMetersPerSec) noexcept {
+        if (std::isfinite(groundSpeedMetersPerSec) && groundSpeedMetersPerSec >= 0.0f) {
+            m_MMGroundSpeed = groundSpeedMetersPerSec;
+            m_MMHasGroundSpeed = true;
+        }
+    }
+
+    float AnimatorInstanceState::GetMotionMatchActivePlayRate() const noexcept {
+        return m_MMCurrentPlayRate;
+    }
+
+    bool AnimatorInstanceState::IsMotionMatchPlayRateWarpingEnabled() const noexcept {
+        return m_MMPlayRateWarpEnabled;
     }
 
     void AnimatorInstanceState::ConfigureMotionMatchBlendStack(uint32_t maxLayers,
@@ -231,7 +303,28 @@ namespace Kite {
                     : &curState.PoseDbClipToProgramClip;
                 const std::vector<int32_t>& clipMap = *activeClipMapPtr;
 
-                const float curSpeed = std::max(0.0f, curState.SpeedMultiplier);
+                const float baseCurSpeed = std::max(0.0f, curState.SpeedMultiplier);
+                float targetPlayRate = 1.0f;
+                if (m_MMPlayRateWarpEnabled && m_MMHasGroundSpeed) {
+                    if (const auto* top = m_MotionMatchBlendStack.GetTopLayer();
+                        top && !top->IsBlendSpace && top->ProgramClipIndex >= 0 &&
+                        static_cast<size_t>(top->ProgramClipIndex) < m_Program->Clips.size()) {
+                        const float clipSpeed = ComputeClipHorizontalSpeed(
+                            m_Program->Clips[static_cast<size_t>(top->ProgramClipIndex)],
+                            static_cast<float>(top->Time),
+                            curState.Loop && top->Loop);
+                        if (clipSpeed > 0.25f && m_MMGroundSpeed > 0.10f) {
+                            targetPlayRate = std::clamp(m_MMGroundSpeed / clipSpeed, m_MMPlayRateMin, m_MMPlayRateMax);
+                        }
+                    }
+                    const float smoothAlpha = (fixedDt > 0.0f)
+                        ? (1.0f - std::exp(-m_MMPlayRateSmoothingHz * fixedDt))
+                        : 1.0f;
+                    m_MMCurrentPlayRate += (targetPlayRate - m_MMCurrentPlayRate) * std::clamp(smoothAlpha, 0.0f, 1.0f);
+                } else {
+                    m_MMCurrentPlayRate = 1.0f;
+                }
+                const float curSpeed = baseCurSpeed * m_MMCurrentPlayRate;
                 std::array<MotionMatchBlendLayer, kMaxMotionMatchBlendStackLayers> preLayers{};
                 const uint32_t preLayerCount = std::min<uint32_t>(
                     m_MotionMatchBlendStack.GetActiveLayerCount(), kMaxMotionMatchBlendStackLayers);

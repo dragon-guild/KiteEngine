@@ -1,6 +1,6 @@
 # Milestone 64B — Motion Matching 2.5: Production Parity, NormalizationSet, Trajectory Component, SIMD, Rewind Debugger & Interaction Plan
 
-- **Status:** In Progress (`5/16` checkpoints — Wave 1 complete, Wave 2 in progress; `Phase 93B.0`–`93B.3`, `4` Release Waves / `8` Batches `M64B-A0`..`M64B-D1` / `16` Atomic Checkpoints `M64B-A0.1`..`M64B-D1.2`, covering `16` Canonical Requirements `C64B-01`..`C64B-16`).
+- **Status:** In Progress (`6/16` checkpoints — Wave 1 complete, Wave 2 in progress; `Phase 93B.0`–`93B.3`, `4` Release Waves / `8` Batches `M64B-A0`..`M64B-D1` / `16` Atomic Checkpoints `M64B-A0.1`..`M64B-D1.2`, covering `16` Canonical Requirements `C64B-01`..`C64B-16`).
 - **Architecture Specification:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - **Watchdog Governance:** Wrap every multi-second build/test/cooker command with `python scripts/run_with_watchdog.py --inactivity-timeout 120 -- ...`; use `-j 8` for builds and pure-CPU CTest (`-L cpu -j 8`), and `-j 1` for GPU tests (`-L gpu -j 1`).
 
@@ -16,7 +16,7 @@
 ## Wave 2 — `MotionTrajectoryComponent`, Dynamic PlayRate Warping, `BranchIn`/Events & SIMD (`M64B-B0.1`..`M64B-B1.2`, Phase `93B.1`)
 
 - [x] **M64B-B0.1 (`C64B-05`)** — Add M25-reflected `MotionTrajectoryComponent` (ECS definition, YAML codec, EntityInspector drawer, and fixed-tick `Scene` update generating zero-alloc Past+Future trajectories from `CharacterControllerComponent`/`TransformComponent`), replacing manual trajectory simulation in `Samples/GASPAniGym/Source/GASPControlScript.cpp`.
-- [ ] **M64B-B0.2 (`C64B-06`)** — Implement opt-in bounded **Dynamic PlayRate Warping** (`MinPlayRate`..`MaxPlayRate`, default `0.80f–1.25f`, exponential smoothing) on `MotionMatching` states and `BlendStack` layers to align clip root speed with ground speed without extra jumps or stride distortion.
+- [x] **M64B-B0.2 (`C64B-06`)** — Implement opt-in bounded **Dynamic PlayRate Warping** (`MinPlayRate`..`MaxPlayRate`, default `0.80f–1.25f`, exponential smoothing) on `MotionMatching` states and `BlendStack` layers to align clip root speed with ground speed without extra jumps or stride distortion.
 - [ ] **M64B-B1.1 (`C64B-07`)** — Activate `kPoseEntryFlagBranchIn` filtering/bias and named `EventTag`/`EventTagHash` matching on `PoseSearchWindowDefinition` and `PoseSearchQuery` across both `KDTree` and `PCA_PQ` query paths, with additive ABI-v5 `ScriptableEntity` helpers (`SetMotionMatchEventTag`, `ClearMotionMatchEventTag`, `SetMotionMatchBranchInOnly`).
 - [ ] **M64B-B1.2 (`C64B-08`)** — Vectorize `PoseSearchDatabase::Query()`/`QueryLinear()` and `PoseSearchPCAPQIndex::Query()` with aligned `SSE2` and isolated `/arch:AVX2` kernels (plus scalar fallback, following M29C's pattern), and add `KiteM64BTrajectoryPlayRateAndSimdTests` verifying `<= 1e-5f` numeric parity, `>= 2.0x` Release speedup, and `0` steady-state heap allocations.
 

@@ -641,6 +641,13 @@ namespace Kite {
         MotionMatchInterruptMode GetMotionMatchInterruptMode() const noexcept { return m_MotionMatchInterruptMode; }
         KITE_API void SetMotionMatchInterruptCostThreshold(float threshold) noexcept;
         float GetMotionMatchInterruptCostThreshold() const noexcept { return m_MotionMatchInterruptCostThreshold; }
+        KITE_API void ConfigureMotionMatchPlayRateWarping(bool enabled,
+                                                          float minRate = 0.80f,
+                                                          float maxRate = 1.25f,
+                                                          float smoothingHz = 12.0f) noexcept;
+        KITE_API void SetMotionMatchGroundSpeed(float groundSpeedMetersPerSec) noexcept;
+        KITE_API float GetMotionMatchActivePlayRate() const noexcept;
+        KITE_API bool IsMotionMatchPlayRateWarpingEnabled() const noexcept;
         KITE_API void SetActivePoseSearchDatabase(std::shared_ptr<const PoseSearchDatabase> db);
         KITE_API void ClearActivePoseSearchDatabase() noexcept;
         const std::shared_ptr<const PoseSearchDatabase>& GetActivePoseSearchDatabase() const noexcept {
@@ -991,6 +998,13 @@ namespace Kite {
         bool m_MotionMatchSimulatedProxy = false;
         uint16_t m_LastAppliedMotionMatchSeq = 0u;
         bool m_HasAppliedMotionMatchSeq = false;
+        bool m_MMPlayRateWarpEnabled = false;
+        float m_MMPlayRateMin = 0.80f;
+        float m_MMPlayRateMax = 1.25f;
+        float m_MMPlayRateSmoothingHz = 12.0f;
+        float m_MMGroundSpeed = 0.0f;
+        float m_MMCurrentPlayRate = 1.0f;
+        bool m_MMHasGroundSpeed = false;
 
         PoseHistoryBuffer m_PoseHistory;
         glm::vec3 m_ActorWorldPos{ 0.0f };
