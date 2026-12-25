@@ -142,7 +142,22 @@ namespace Kite {
                     : curState.PoseDbClipToProgramClip;
 
                 const float curSpeed = std::max(0.0f, curState.SpeedMultiplier);
+                std::array<MotionMatchBlendLayer, kMaxMotionMatchBlendStackLayers> preLayers{};
+                const uint32_t preLayerCount = std::min<uint32_t>(
+                    m_MotionMatchBlendStack.GetActiveLayerCount(), kMaxMotionMatchBlendStackLayers);
+                for (uint32_t li = 0u; li < preLayerCount; ++li) {
+                    preLayers[li] = m_MotionMatchBlendStack.GetLayer(li);
+                }
                 m_MotionMatchBlendStack.Step(fixedDt, curSpeed, m_Program.get(), &QueryProgramClipDuration);
+                if (fixedDt > 1e-6f && curSpeed > 1e-6f) {
+                    for (uint32_t li = 0u; li < preLayerCount; ++li) {
+                        const auto& layer = preLayers[li];
+                        if (layer.Active && !layer.IsBlendSpace && layer.ProgramClipIndex >= 0 && layer.Weight > 1e-5f) {
+                            const double layerAdv = static_cast<double>(fixedDt) * static_cast<double>(curSpeed * layer.Speed);
+                            AccumulateRootMotion(layer.ProgramClipIndex, layer.Time, layerAdv, layer.Loop, layer.Weight, layer.Mirrored);
+                        }
+                    }
+                }
                 m_MotionMatchSearchAccum += fixedDt;
                 m_MotionMatchCooldown = std::max(0.0f, m_MotionMatchCooldown - fixedDt);
 

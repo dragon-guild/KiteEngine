@@ -159,6 +159,13 @@ namespace {
                             const float wishLen = glm::length(wishFlat);
                             if (wishLen > 1e-4f) {
                                 const glm::vec3 wishDirXZ = wishFlat / wishLen;
+                                const float rmSpeed = glm::length(rmHoriz);
+                                const float alignRmWish = (rmSpeed >= ccc.RootMotionMinSpeedForSteer)
+                                    ? glm::dot(rmHoriz / rmSpeed, wishDirXZ)
+                                    : 1.0f;
+                                // Attenuate extra steering while root motion is braking opposite to wishDir
+                                // so steering does not fight a 180-degree pivot clip's own brake/yaw curve.
+                                const float brakeAtten = std::clamp((alignRmWish + 0.25f) / 0.55f, 0.0f, 1.0f);
                                 const glm::vec3 curFwd3 = tc.Rotation * glm::vec3(0.0f, 0.0f, 1.0f);
                                 const glm::vec2 curFwdXZ(curFwd3.x, curFwd3.z);
                                 const float curFwdLen = glm::length(curFwdXZ);
@@ -166,14 +173,14 @@ namespace {
                                     const glm::vec2 f = curFwdXZ / curFwdLen;
                                     const glm::vec2 w(wishDirXZ.x, wishDirXZ.z);
                                     const float yawErr = std::atan2(w.x * f.y - w.y * f.x, glm::dot(f, w));
-                                    const float maxSteerRad = glm::radians(std::max(0.0f, ccc.RootMotionMaxSteerDegPerSec)) * dt;
+                                    const float maxSteerRad = glm::radians(std::max(0.0f, ccc.RootMotionMaxSteerDegPerSec)) * dt * brakeAtten;
                                     rootMotionYawDelta += std::clamp(yawErr, -maxSteerRad, maxSteerRad);
                                 }
                                 const float steerW = std::clamp(ccc.RootMotionSteerWeight, 0.0f, 1.0f);
-                                const float rmSpeed = glm::length(rmHoriz);
+                                const float effectiveSteerW = steerW * brakeAtten;
                                 if (rmSpeed >= ccc.RootMotionMinSpeedForSteer) {
                                     const glm::vec3 rmDir = rmHoriz / rmSpeed;
-                                    const glm::vec3 blendedDir = glm::mix(rmDir, wishDirXZ, steerW);
+                                    const glm::vec3 blendedDir = glm::mix(rmDir, wishDirXZ, effectiveSteerW);
                                     const float blendedLen = glm::length(blendedDir);
                                     rmHoriz = (blendedLen > 1e-4f) ? ((blendedDir / blendedLen) * rmSpeed) : (wishDirXZ * rmSpeed);
                                 } else {

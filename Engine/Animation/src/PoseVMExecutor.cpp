@@ -1471,7 +1471,11 @@ namespace {
                     EmitClipEventsForSpan(clipIdx, prevTime, advance, curState.Loop,
                                           m_BaseEmitZeroPending, m_BasePlaybackId, 0u, offset, false);
                     m_BaseEmitZeroPending = false;
-                    AccumulateRootMotion(clipIdx, prevTime, advance, curState.Loop, 1.0f);
+                    // MotionMatching accumulates weighted local-frame root motion per BlendStack layer
+                    // inside StepMotionMatchingAndRetarget.
+                    if (curState.NodeType != AnimationNodeType::MotionMatching) {
+                        AccumulateRootMotion(clipIdx, prevTime, advance, curState.Loop, 1.0f);
+                    }
 
                     if (m_Inertializer.Active) {
                         m_Inertializer.Elapsed += stepDt;

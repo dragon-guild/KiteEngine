@@ -702,7 +702,7 @@ namespace Kite {
         }
     }
 
-    void AnimatorInstanceState::AccumulateRootMotion(int32_t clipIndex, double startTime, double advanceTime, bool loop, float weight) {
+    void AnimatorInstanceState::AccumulateRootMotion(int32_t clipIndex, double startTime, double advanceTime, bool loop, float weight, bool mirrored) {
         if (!m_Program || clipIndex < 0 || static_cast<size_t>(clipIndex) >= m_Program->Clips.size() || advanceTime <= 1e-6 || weight <= 1e-5f) {
             return;
         }
@@ -739,17 +739,28 @@ namespace Kite {
             if (t1 <= t0 + 1e-6) return;
             const BoneTransform b0 = entry.Clip->EvaluateChannelTransform(static_cast<size_t>(chIdx), static_cast<float>(t0), entry.LocomotionBindTransform);
             const BoneTransform b1 = entry.Clip->EvaluateChannelTransform(static_cast<size_t>(chIdx), static_cast<float>(t1), entry.LocomotionBindTransform);
+            const glm::quat r0 = entry.LocomotionParentBindRot * b0.Rotation;
+            const glm::quat r1 = entry.LocomotionParentBindRot * b1.Rotation;
+            const glm::quat bindGlobalRot = entry.LocomotionParentBindRot * entry.LocomotionBindTransform.Rotation;
+            const float yaw0 = ExtractRelativeYawY(r0, bindGlobalRot);
             if (rm.ExtractTranslationX || rm.ExtractTranslationY || rm.ExtractTranslationZ) {
                 const glm::vec3 c0 = glm::vec3(entry.LocomotionParentBindGlobal * glm::vec4(b0.Translation, 1.0f));
                 const glm::vec3 c1 = glm::vec3(entry.LocomotionParentBindGlobal * glm::vec4(b1.Translation, 1.0f));
-                if (rm.ExtractTranslationX) m_RootMotionDelta.LocalTranslation.x += (c1.x - c0.x) * weight;
-                if (rm.ExtractTranslationY) m_RootMotionDelta.LocalTranslation.y += (c1.y - c0.y) * weight;
-                if (rm.ExtractTranslationZ) m_RootMotionDelta.LocalTranslation.z += (c1.z - c0.z) * weight;
+                const glm::quat invYaw0 = glm::angleAxis(-yaw0, glm::vec3(0.0f, 1.0f, 0.0f));
+                glm::vec3 localDelta = invYaw0 * (c1 - c0);
+                if (mirrored) {
+                    localDelta.x = -localDelta.x;
+                }
+                if (rm.ExtractTranslationX) m_RootMotionDelta.LocalTranslation.x += localDelta.x * weight;
+                if (rm.ExtractTranslationY) m_RootMotionDelta.LocalTranslation.y += localDelta.y * weight;
+                if (rm.ExtractTranslationZ) m_RootMotionDelta.LocalTranslation.z += localDelta.z * weight;
             }
             if (rm.ExtractYaw) {
-                const glm::quat c0 = entry.LocomotionParentBindRot * b0.Rotation;
-                const glm::quat c1 = entry.LocomotionParentBindRot * b1.Rotation;
-                m_RootMotionDelta.YawRadians += ExtractRelativeYawY(c1, c0) * weight;
+                float dy = ExtractRelativeYawY(r1, r0);
+                if (mirrored) {
+                    dy = -dy;
+                }
+                m_RootMotionDelta.YawRadians += dy * weight;
             }
             m_RootMotionDelta.HasMotion = true;
         };

@@ -941,6 +941,83 @@ namespace {
         return g_Failures == 0;
     }
 
+    bool TestGASPTurn180LocalFrameRootMotion() {
+        FileSystem::SetAssetDirectory(std::filesystem::path("Samples/GASPAniGym/Content"));
+        std::string diag;
+        auto rig = LoadAnimationSkeleton("characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset", "", &diag);
+        CHECK(rig != nullptr && rig->IsValid());
+        if (!rig) return false;
+
+        const std::string clipRef = "characters/UEFN_Mannequin/clips/run/M_Neutral_Run_Turn_L_180_Lfoot.kiteasset";
+        auto turnClip = LoadAnimationClipResource(clipRef, rig, "", &diag);
+        CHECK(turnClip != nullptr);
+        if (!turnClip) {
+            std::fprintf(stderr, "[FAIL] Load turnClip: %s\n", diag.c_str());
+            return false;
+        }
+
+        AnimatorControllerDefinition ctrl;
+        ctrl.SchemaVersion = 1u;
+        ctrl.Id = GenerateAnimationId();
+        ctrl.Name = "Turn180RMTest";
+        ctrl.SkeletonRef = "characters/UEFN_Mannequin/UEFN_Mannequin_Skeleton.kiteasset";
+        ctrl.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        StateDefinition st;
+        st.Id = "st-turn";
+        st.Name = "Turn180";
+        st.NodeType = AnimationNodeType::Clip;
+        st.MotionAssetRef = clipRef;
+        st.Loop = false;
+        ctrl.States.push_back(st);
+        ctrl.EntryStateId = "st-turn";
+
+        std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> clips{ { clipRef, turnClip } };
+        auto prog = CompiledControllerProgram::Compile(ctrl, rig, clips, &diag);
+        CHECK(prog != nullptr);
+        if (!prog) return false;
+
+        AnimatorInstanceState inst;
+        inst.Initialize(prog);
+
+        constexpr float dt = 1.0f / 60.0f;
+        glm::vec3 worldPos(0.0f);
+        float worldYaw = 0.0f;
+        float postTurnLocalZSum = 0.0f;
+        float preApexWorldZDelta = 0.0f;
+        float postApexWorldZDelta = 0.0f;
+        int nanCount = 0;
+
+        for (int tick = 0; tick < 168; ++tick) { // 2.8s @ 60Hz
+            const float t = tick * dt;
+            inst.StepFixed(dt);
+            const RootMotionDelta rm = inst.ConsumeRootMotionDelta();
+            if (!std::isfinite(rm.LocalTranslation.x) || !std::isfinite(rm.LocalTranslation.y) ||
+                !std::isfinite(rm.LocalTranslation.z) || !std::isfinite(rm.YawRadians)) {
+                ++nanCount;
+                continue;
+            }
+            const glm::quat qYaw = glm::angleAxis(worldYaw, glm::vec3(0.0f, 1.0f, 0.0f));
+            const glm::vec3 worldDelta = qYaw * rm.LocalTranslation;
+            worldPos += worldDelta;
+            worldYaw += rm.YawRadians;
+
+            if (t >= 0.1f && t <= 0.85f) preApexWorldZDelta += worldDelta.z;
+            if (t >= 1.3f && t <= 2.6f) postApexWorldZDelta += worldDelta.z;
+            if (t >= 2.0f && t <= 2.6f) postTurnLocalZSum += rm.LocalTranslation.z;
+        }
+
+        const bool yawOk = std::abs(std::abs(worldYaw) - 3.14159265f) < 0.25f;
+        const bool localFwdSignOk = std::abs(postTurnLocalZSum) > 0.5f;
+        const bool reversedTravelOk = (preApexWorldZDelta * postApexWorldZDelta) < -0.5f;
+        std::printf("[INFO] Turn180 RM: totalYaw=%.3frad preApexZ=%.3fm postApexZ=%.3fm postTurnLocalZ=%.3fm nan=%d\n",
+                    worldYaw, preApexWorldZDelta, postApexWorldZDelta, postTurnLocalZSum, nanCount);
+        CHECK(nanCount == 0);
+        CHECK(yawOk);
+        CHECK(localFwdSignOk);
+        CHECK(reversedTravelOk);
+        return g_Failures == 0;
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -956,6 +1033,7 @@ int main(int argc, char** argv) {
         TestGASPTraversalChooserAndMontages();
         TestGASPWeaponOverlayAndTraversalFade();
         TestZUpRootYawStripping();
+        TestGASPTurn180LocalFrameRootMotion();
         TestGASPCrowdBenchmark(false);
     }
     if (g_Failures == 0) {

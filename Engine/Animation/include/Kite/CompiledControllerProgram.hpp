@@ -828,7 +828,7 @@ namespace Kite {
         KITE_API void EmitClipEventsForSpan(int32_t clipIndex, double startTime, double advanceTime, bool loop,
                                    bool includeZeroBoundary, uint64_t playbackId, uint32_t layerIndex,
                                    float traversalOffset, bool fromAction);
-        KITE_API void AccumulateRootMotion(int32_t clipIndex, double startTime, double advanceTime, bool loop, float weight);
+        KITE_API void AccumulateRootMotion(int32_t clipIndex, double startTime, double advanceTime, bool loop, float weight, bool mirrored = false);
 
         std::shared_ptr<const CompiledControllerProgram> m_Program;
         uint32_t m_Generation = 1;

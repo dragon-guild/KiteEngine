@@ -242,7 +242,10 @@ namespace Kite {
         if (isOnGround) {
             glm::vec3 relHoriz(currentLinearVel.x - groundHoriz.x, 0.0f, currentLinearVel.z - groundHoriz.z);
             const bool hasInput = glm::dot(m_TargetHorizontalVelocity, m_TargetHorizontalVelocity) > 1e-6f;
-            const float accelRate = hasInput ? m_Settings.GroundAcceleration : m_Settings.GroundDeceleration;
+            const bool reversing = hasInput && (glm::dot(relHoriz, m_TargetHorizontalVelocity) < 0.0f);
+            const float accelRate = (!hasInput || reversing)
+                ? std::max(m_Settings.GroundAcceleration, m_Settings.GroundDeceleration)
+                : m_Settings.GroundAcceleration;
             relHoriz = (!bypassAcceleration && accelRate > 0.0f)
                 ? MoveTowardsHoriz(relHoriz, m_TargetHorizontalVelocity, accelRate * dt)
                 : m_TargetHorizontalVelocity;
