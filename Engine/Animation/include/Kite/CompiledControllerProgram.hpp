@@ -650,6 +650,13 @@ namespace Kite {
         KITE_API void SetMotionMatchGroundSpeed(float groundSpeedMetersPerSec) noexcept;
         KITE_API float GetMotionMatchActivePlayRate() const noexcept;
         KITE_API bool IsMotionMatchPlayRateWarpingEnabled() const noexcept;
+        KITE_API void ConfigureMotionMatchDistanceMatching(DistanceMatchMode mode,
+                                                           float distanceValue,
+                                                           const char* curveName = "Distance",
+                                                           float minPlayRate = 0.25f,
+                                                           float maxPlayRate = 2.5f) noexcept;
+        DistanceMatchMode GetMotionMatchDistanceMatchMode() const noexcept { return m_MMDistanceMatchMode; }
+        bool WasLastMotionMatchDistanceMatched() const noexcept { return m_MMLastStepDistanceMatched; }
         KITE_API void SetMotionMatchEventTagOverride(uint32_t tagHash, float costBias = -0.5f, bool requireExact = false) noexcept;
         KITE_API void ClearMotionMatchEventTagOverride() noexcept;
         KITE_API void SetMotionMatchBranchInOverride(bool branchInOnly, float branchInBias = 0.0f) noexcept;
@@ -1019,6 +1026,12 @@ namespace Kite {
         float m_MMGroundSpeed = 0.0f;
         float m_MMCurrentPlayRate = 1.0f;
         bool m_MMHasGroundSpeed = false;
+        DistanceMatchMode m_MMDistanceMatchMode = DistanceMatchMode::None;
+        float m_MMDistanceMatchValue = 0.0f;
+        std::array<char, 32> m_MMDistanceMatchCurveName{ 'D','i','s','t','a','n','c','e','\0' };
+        float m_MMDistanceMatchMinRate = 0.25f;
+        float m_MMDistanceMatchMaxRate = 2.5f;
+        bool m_MMLastStepDistanceMatched = false;
         uint32_t m_MMOverrideEventTagHash = 0u;
         float m_MMOverrideEventCostBias = 0.0f;
         bool m_MMOverrideRequireEventTag = false;

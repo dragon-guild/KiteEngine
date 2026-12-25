@@ -491,6 +491,94 @@ namespace {
         }
     }
 
+    void TestMotionMatchDistanceMatching() {
+        auto rig = BuildTestRig();
+        auto stopClip = BuildSpeedClip("StopClip", 2.0f, 1.0f);
+        AnimationFloatCurve stopCurve;
+        stopCurve.Id = "dist-stop";
+        stopCurve.Name = "Distance";
+        stopCurve.Keys = { { 0.0f, -2.0f }, { 0.5f, -1.0f }, { 1.0f, 0.0f } };
+        stopClip->SetCurves({ stopCurve });
+
+        auto startClip = BuildSpeedClip("StartClip", 3.0f, 1.0f);
+        AnimationFloatCurve startCurve;
+        startCurve.Id = "dist-start";
+        startCurve.Name = "Distance";
+        startCurve.Keys = { { 0.0f, 0.0f }, { 1.0f, 3.0f } };
+        startClip->SetCurves({ startCurve });
+
+        auto plainClip = BuildSpeedClip("PlainClip", 2.0f, 1.0f);
+
+        PoseSearchSchemaDefinition schema = PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+
+        auto runCase = [&](const std::shared_ptr<AnimationClip>& clip, bool expectMatched,
+                           DistanceMatchMode mode, float distVal, double& outTimeAfter) {
+            PoseSearchDatabaseDefinition dbDef;
+            dbDef.Id = "db-dm-" + clip->GetName();
+            dbDef.Name = dbDef.Id;
+            dbDef.SkeletonRef = "rig";
+            dbDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+            dbDef.SampleRate = 30.0f;
+            dbDef.PelvisBoneName = "pelvis";
+            dbDef.LeftFootBoneName = "foot_l";
+            dbDef.RightFootBoneName = "foot_r";
+            dbDef.ClipRefs = { clip->GetName() };
+            PoseSearchClipMetadata meta;
+            meta.LoopOverride = PoseSearchLoopOverride::ForceNonLoop;
+            dbDef.ClipMetadata.push_back(meta);
+            std::shared_ptr<PoseSearchDatabase> db;
+            std::string err;
+            CHECK(PoseSearchDatabase::BuildFromClipsWithSchema(dbDef, schema, *rig, { clip }, db, &err));
+            if (!db) return;
+
+            AnimatorControllerDefinition ctrlDef;
+            ctrlDef.Id = "ctrl-dm-" + clip->GetName();
+            ctrlDef.Name = ctrlDef.Id;
+            ctrlDef.CompatibilitySignature = dbDef.CompatibilitySignature;
+            StateDefinition st;
+            st.Id = "st-mm";
+            st.Name = "MM";
+            st.NodeType = AnimationNodeType::MotionMatching;
+            st.MotionAssetRef = dbDef.Name;
+            st.Loop = false;
+            ctrlDef.EntryStateId = st.Id;
+            ctrlDef.States.push_back(st);
+
+            ControllerCompileExtras extras;
+            extras.PoseSearchDatabases[dbDef.Name] = db;
+            auto prog = CompiledControllerProgram::Compile(ctrlDef, rig, { { clip->GetName(), clip } }, &err, &extras);
+            CHECK(prog != nullptr);
+            if (!prog) return;
+
+            AnimatorInstanceState inst;
+            inst.Initialize(prog);
+            inst.ConfigureMotionMatchBlendStack(4u, BlendStackCurveMode::Quintic);
+            PoseSearchQuery q{};
+            inst.SetMotionMatchQuery(q);
+            inst.StepFixed(1.0f / 60.0f); // Acquire clip on top layer
+            inst.ConfigureMotionMatchDistanceMatching(mode, distVal, "Distance", 0.25f, 3.0f);
+            bool sawMatched = false;
+            for (int i = 0; i < 12; ++i) {
+                inst.StepFixed(1.0f / 60.0f);
+                sawMatched |= inst.WasLastMotionMatchDistanceMatched();
+            }
+            CHECK(sawMatched == expectMatched);
+            outTimeAfter = inst.GetMotionMatchActiveTime();
+        };
+
+        double stopT = 0.0;
+        runCase(stopClip, true, DistanceMatchMode::ToTarget, 1.0f, stopT);
+        CHECK(stopT >= 0.40 && stopT <= 0.60);
+
+        double startT = 0.0;
+        runCase(startClip, true, DistanceMatchMode::AdvanceByDistance, 0.05f, startT);
+        CHECK(startT > 0.15);
+
+        double plainT = 0.0;
+        runCase(plainClip, false, DistanceMatchMode::ToTarget, 1.0f, plainT);
+        CHECK(plainT > 0.05);
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -500,6 +588,7 @@ int main(int argc, char** argv) {
     }
     TestMotionTrajectoryComponent();
     TestDynamicPlayRateWarping();
+    TestMotionMatchDistanceMatching();
     TestBranchInAndEventTags();
     TestSIMDParityAndBench(fullBench);
 

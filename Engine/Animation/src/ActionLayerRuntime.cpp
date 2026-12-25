@@ -275,6 +275,12 @@ namespace Kite {
         m_MMCurrentPlayRate = 1.0f;
         m_MMGroundSpeed = 0.0f;
         m_MMHasGroundSpeed = false;
+        m_MMDistanceMatchMode = DistanceMatchMode::None;
+        m_MMDistanceMatchValue = 0.0f;
+        m_MMDistanceMatchCurveName = { 'D','i','s','t','a','n','c','e','\0' };
+        m_MMDistanceMatchMinRate = 0.25f;
+        m_MMDistanceMatchMaxRate = 2.5f;
+        m_MMLastStepDistanceMatched = false;
         m_MMOverrideEventTagHash = 0u;
         m_MMOverrideEventCostBias = 0.0f;
         m_MMOverrideRequireEventTag = false;
@@ -354,6 +360,12 @@ namespace Kite {
         copy.m_DeadBlendDecayRate = m_DeadBlendDecayRate;
         copy.m_DeadBlendMaxTransVel = m_DeadBlendMaxTransVel;
         copy.m_DeadBlend = m_DeadBlend;
+        copy.m_MMDistanceMatchMode = m_MMDistanceMatchMode;
+        copy.m_MMDistanceMatchValue = m_MMDistanceMatchValue;
+        copy.m_MMDistanceMatchCurveName = m_MMDistanceMatchCurveName;
+        copy.m_MMDistanceMatchMinRate = m_MMDistanceMatchMinRate;
+        copy.m_MMDistanceMatchMaxRate = m_MMDistanceMatchMaxRate;
+        copy.m_MMLastStepDistanceMatched = m_MMLastStepDistanceMatched;
 
         for (size_t i = 0; i < copy.m_LayerStates.size() && i < m_LayerStates.size(); ++i) {
             copy.m_LayerStates[i].ContinuousTime = m_LayerStates[i].ContinuousTime;

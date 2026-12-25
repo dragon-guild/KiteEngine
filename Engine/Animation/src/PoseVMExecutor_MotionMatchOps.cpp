@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "CompiledControllerProgramInternal.hpp"
+#include <Kite/DistanceMatching.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -130,6 +131,24 @@ namespace Kite {
 
     bool AnimatorInstanceState::IsMotionMatchPlayRateWarpingEnabled() const noexcept {
         return m_MMPlayRateWarpEnabled;
+    }
+
+    void AnimatorInstanceState::ConfigureMotionMatchDistanceMatching(DistanceMatchMode mode,
+                                                                     float distanceValue,
+                                                                     const char* curveName,
+                                                                     float minPlayRate,
+                                                                     float maxPlayRate) noexcept {
+        m_MMDistanceMatchMode = mode;
+        m_MMDistanceMatchValue = (std::isfinite(distanceValue) && distanceValue >= 0.0f) ? distanceValue : 0.0f;
+        const float lo = (std::isfinite(minPlayRate) && minPlayRate > 0.05f) ? minPlayRate : 0.25f;
+        const float hi = (std::isfinite(maxPlayRate) && maxPlayRate >= lo) ? maxPlayRate : std::max(lo, 2.5f);
+        m_MMDistanceMatchMinRate = lo;
+        m_MMDistanceMatchMaxRate = hi;
+        if (curveName && curveName[0] != '\0') {
+            const size_t len = std::min(std::strlen(curveName), m_MMDistanceMatchCurveName.size() - 1u);
+            std::memcpy(m_MMDistanceMatchCurveName.data(), curveName, len);
+            m_MMDistanceMatchCurveName[len] = '\0';
+        }
     }
 
     void AnimatorInstanceState::SetMotionMatchEventTagOverride(uint32_t tagHash,
@@ -356,19 +375,86 @@ namespace Kite {
                     m_MMCurrentPlayRate = 1.0f;
                 }
                 const float curSpeed = baseCurSpeed * m_MMCurrentPlayRate;
+                m_MMLastStepDistanceMatched = false;
+                bool distMatchedTop = false;
+                double distMatchedTopAdv = 0.0;
+                double distMatchedTopNextTime = 0.0;
                 std::array<MotionMatchBlendLayer, kMaxMotionMatchBlendStackLayers> preLayers{};
                 const uint32_t preLayerCount = std::min<uint32_t>(
                     m_MotionMatchBlendStack.GetActiveLayerCount(), kMaxMotionMatchBlendStackLayers);
                 for (uint32_t li = 0u; li < preLayerCount; ++li) {
                     preLayers[li] = m_MotionMatchBlendStack.GetLayer(li);
                 }
+
+                if (m_MMDistanceMatchMode != DistanceMatchMode::None && fixedDt > 1e-6f && preLayerCount > 0u) {
+                    const auto& preTop = preLayers[preLayerCount - 1u];
+                    if (preTop.Active && !preTop.IsBlendSpace && preTop.ProgramClipIndex >= 0 &&
+                        static_cast<size_t>(preTop.ProgramClipIndex) < m_Program->Clips.size()) {
+                        const auto& clipPtr = m_Program->Clips[static_cast<size_t>(preTop.ProgramClipIndex)].Clip;
+                        if (clipPtr && clipPtr->GetDuration() > 1e-4f) {
+                            const AnimationFloatCurve* distCurve = nullptr;
+                            const char* targetName = m_MMDistanceMatchCurveName.data();
+                            for (const auto& c : clipPtr->GetCurves()) {
+                                if (c.Name == targetName && c.Keys.size() >= 2u) {
+                                    distCurve = &c;
+                                    break;
+                                }
+                            }
+                            if (distCurve) {
+                                const double effDur = static_cast<double>(clipPtr->GetDuration());
+                                const double prevT = std::clamp(preTop.Time, 0.0, effDur);
+                                const double minAdv = static_cast<double>(m_MMDistanceMatchMinRate) * static_cast<double>(fixedDt);
+                                const double maxAdv = static_cast<double>(m_MMDistanceMatchMaxRate) * static_cast<double>(fixedDt);
+                                if (m_MMDistanceMatchMode == DistanceMatchMode::ToTarget) {
+                                    if (m_MMDistanceMatchValue > 1e-4f) {
+                                        const double matchedT = std::clamp(
+                                            static_cast<double>(DistanceMatching::FindTimeForDistance(*distCurve, -m_MMDistanceMatchValue)),
+                                            0.0, effDur);
+                                        distMatchedTopAdv = (matchedT > prevT) ? std::clamp(matchedT - prevT, 0.0, maxAdv) : 0.0;
+                                    } else {
+                                        distMatchedTopAdv = std::clamp(static_cast<double>(fixedDt) * static_cast<double>(baseCurSpeed), 0.0, maxAdv);
+                                    }
+                                    distMatchedTopNextTime = std::min(effDur, prevT + distMatchedTopAdv);
+                                    distMatchedTop = true;
+                                } else if (m_MMDistanceMatchMode == DistanceMatchMode::AdvanceByDistance && m_MMDistanceMatchValue > 1e-5f) {
+                                    const float curDist = distCurve->Evaluate(static_cast<float>(prevT));
+                                    const float curveMax = distCurve->Keys.back().Value;
+                                    if (curDist < curveMax - 1e-4f) {
+                                        const double targetT = std::clamp(
+                                            static_cast<double>(DistanceMatching::FindTimeForDistance(*distCurve, curDist + m_MMDistanceMatchValue)),
+                                            0.0, effDur);
+                                        distMatchedTopAdv = std::clamp(std::max(0.0, targetT - prevT), minAdv, maxAdv);
+                                        distMatchedTopNextTime = std::min(effDur, prevT + distMatchedTopAdv);
+                                        distMatchedTop = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 m_MotionMatchBlendStack.Step(fixedDt, curSpeed, m_Program.get(), &QueryProgramClipDuration);
-                if (fixedDt > 1e-6f && curSpeed > 1e-6f) {
+                if (distMatchedTop) {
+                    if (auto* postTop = m_MotionMatchBlendStack.GetTopLayerMutable();
+                        postTop && preLayerCount > 0u &&
+                        postTop->ProgramClipIndex == preLayers[preLayerCount - 1u].ProgramClipIndex) {
+                        postTop->Time = distMatchedTopNextTime;
+                        m_MMLastStepDistanceMatched = true;
+                    } else {
+                        distMatchedTop = false;
+                    }
+                }
+                if (fixedDt > 1e-6f && (curSpeed > 1e-6f || distMatchedTop)) {
                     for (uint32_t li = 0u; li < preLayerCount; ++li) {
                         const auto& layer = preLayers[li];
                         if (layer.Active && !layer.IsBlendSpace && layer.ProgramClipIndex >= 0 && layer.Weight > 1e-5f) {
-                            const double layerAdv = static_cast<double>(fixedDt) * static_cast<double>(curSpeed * layer.Speed);
-                            AccumulateRootMotion(layer.ProgramClipIndex, layer.Time, layerAdv, layer.Loop, layer.Weight, layer.Mirrored);
+                            const bool isTopDistMatched = distMatchedTop && (li + 1u == preLayerCount);
+                            const double layerAdv = isTopDistMatched
+                                ? distMatchedTopAdv
+                                : (static_cast<double>(fixedDt) * static_cast<double>(curSpeed * layer.Speed));
+                            if (layerAdv > 1e-6) {
+                                AccumulateRootMotion(layer.ProgramClipIndex, layer.Time, layerAdv, layer.Loop, layer.Weight, layer.Mirrored);
+                            }
                         }
                     }
                 }
