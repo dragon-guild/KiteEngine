@@ -99,7 +99,11 @@ bool OwnsType(PluginServiceSession::State& state, std::uint64_t caller, std::uin
 bool OwnsTypeFast(const PluginServiceSession::State& state, std::uint64_t caller, const NativeType& type) noexcept {
     if (caller == type.Owner) return true;
     const std::uint64_t callerGroup = state.GroupIdForOwner(caller);
-    return callerGroup != 0ull && callerGroup == type.PluginGroupId;
+    if (callerGroup != 0ull) return callerGroup == type.PluginGroupId;
+    return Checked([&] {
+        const auto callerId = Registry::PluginIdFor(state.Registrations, caller);
+        return !callerId.empty() && callerId == type.PluginId;
+    });
 }
 NativeType* ResolveLiveTypeByHandle(const PluginServiceSession::State& state,
                                     std::uint64_t owner,
@@ -550,6 +554,7 @@ bool PluginServiceSession::Bind(std::string& error) {
             const auto it = state->Types.find(typeId);
             if (it == state->Types.end() || !it->second || !it->second->Active) return false;
             if (!OwnsType(*state, owner, it->second->Owner)) return false;
+            state->EnsureOwner(owner);
             *outHandle = it->second->Handle;
             return *outHandle != SDK::kInvalidComponentTypeHandle;
         });
