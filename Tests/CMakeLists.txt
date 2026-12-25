@@ -6467,3 +6467,40 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM65HandleLookupBenchmarkTests PROPERTIES LABELS "m65;plugins;cpu" TIMEOUT 120)
+
+add_executable(KiteM65PodReflectionTests
+    src/Test_M65PodReflection.cpp
+)
+add_dependencies(KiteM65PodReflectionTests KiteRuntimeHost)
+target_include_directories(KiteM65PodReflectionTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+)
+target_link_libraries(KiteM65PodReflectionTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM65PodReflectionTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM65PodReflectionTests)
+endif()
+add_custom_command(TARGET KiteM65PodReflectionTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM65PodReflectionTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM65PodReflectionTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM65PodReflectionTests
+    COMMAND KiteM65PodReflectionTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM65PodReflectionTests PROPERTIES LABELS "m65;plugins;cpu" TIMEOUT 120)
