@@ -25,14 +25,14 @@ AnimationClip {
 
         FloatKey {
             time: 0
-            val: 1
+            val: 0
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
         }
 
         FloatKey {
             time: 10
-            val: 1
+            val: 0
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
         }
@@ -45,14 +45,14 @@ AnimationClip {
 
         FloatKey {
             time: 0
-            val: 1
+            val: 0
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
         }
 
         FloatKey {
             time: 10
-            val: 1
+            val: 0
             inTangent: [0, 0, 0, 0]
             outTangent: [0, 0, 0, 0]
         }

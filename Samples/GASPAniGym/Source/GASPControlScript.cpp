@@ -880,7 +880,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& animRM = GetComponent<Kite::AnimatorComponent>();
         animRM.ApplyRootMotion = EnableRootMotionSteering;
-        animRM.PlaybackSpeed = m_IsPivoting ? 1.35f : 1.0f;
+        animRM.PlaybackSpeed = m_IsPivoting ? 1.18f : 1.0f;
     }
     if (EnableRootMotionSteering) {
         if (StrafeMode) {
@@ -955,6 +955,8 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             (m_IsStarting && faceWishDot < 0.50f) ||
             (wishLen > 0.05f && horizSpeed > 0.5f && velWishDot < 0.20f);
         lw.Enabled = ccc.IsGrounded && !m_IsTraversing;
+        lw.Config.EnableFootLocking = ccc.IsGrounded && !m_IsTraversing &&
+            !m_IsStarting && !m_IsPivoting && gait != 0 && horizSpeed > 0.35f;
         lw.Config.ReferenceClipSpeed = targetSpeed;
         lw.Config.OrientationWeight = suppressOrientWarp ? 0.0f : 0.80f;
         lw.Config.StrideWeight = (horizSpeed > 0.35f && !m_IsPivoting) ? 0.70f : 0.0f;

@@ -214,8 +214,8 @@ Entities:
       OrientationSmoothRate: 10.000000
       EnableFootLocking: true
       LockCurveThreshold: 0.500000
-      LockReleaseBlendRate: 18.000000
-      MaxFootLockDistance: 0.450000
+      LockReleaseBlendRate: 24.000000
+      MaxFootLockDistance: 0.200000
       TeleportResetDistance: 2.500000
       LocalForwardAxis: [ 0.000000 , 0.000000 , 1.000000 ]
       LocalUpAxis: [ 0.000000 , 1.000000 , 0.000000 ]
