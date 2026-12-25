@@ -279,7 +279,7 @@ struct PhysicsService {
     PhysicsStatus (*PumpAsyncHeightFieldPatches)(void* user, std::uint64_t owner, std::uint64_t sceneId,
                                                  std::uint32_t maxApplyPerStep, bool waitForInFlight,
                                                  std::uint32_t* outAppliedCount, std::uint32_t* outPendingCount);
-    // M66 PhysicsService v2 additive extensions (StructSize-tiered).
+    // M66 modular assembly & batch wheel cast extensions.
     PhysicsStatus (*RebuildDynamicCompoundBody)(void* user, std::uint64_t owner, EntityRef entity,
                                                 const CompoundSubShapePOD* subShapes, std::uint32_t subShapeCount,
                                                 const DynamicCompoundMassDescPOD* massDesc);
@@ -296,8 +296,6 @@ struct PhysicsService {
                                     const WheelCastRequestPOD* requests, WheelCastResultPOD* results,
                                     std::uint32_t count);
 };
-inline constexpr std::uint32_t kPhysicsServiceV1Size = static_cast<std::uint32_t>(offsetof(PhysicsService, CreateStaticHeightFieldBody));
-inline constexpr std::uint32_t kPhysicsServiceV2Size = static_cast<std::uint32_t>(sizeof(PhysicsService));
 static_assert(std::is_standard_layout_v<PhysicsRayHitPOD> && std::is_trivially_copyable_v<PhysicsRayHitPOD>);
 static_assert(std::is_standard_layout_v<StaticHeightFieldBodyDescPOD> && std::is_trivially_copyable_v<StaticHeightFieldBodyDescPOD>);
 static_assert(std::is_standard_layout_v<StaticMeshBodyDescPOD> && std::is_trivially_copyable_v<StaticMeshBodyDescPOD>);

@@ -347,7 +347,7 @@ namespace Kite {
         if (bodyID.IsInvalid()) return false;
         JPH::BodyLockRead lock(m_PhysicsSystem.GetBodyLockInterface(), bodyID);
         if (!lock.Succeeded()) return false;
-        const JPH::Shape* shape = lock.GetBody().GetShape();
+        const JPH::Shape* shape = UnwrapCenterOfMassShape(lock.GetBody().GetShape());
         return shape && shape->GetType() == JPH::EShapeType::Compound;
     }
 
@@ -356,7 +356,7 @@ namespace Kite {
         if (bodyID.IsInvalid()) return 0u;
         JPH::BodyLockRead lock(m_PhysicsSystem.GetBodyLockInterface(), bodyID);
         if (!lock.Succeeded()) return 0u;
-        const JPH::Shape* shape = lock.GetBody().GetShape();
+        const JPH::Shape* shape = UnwrapCenterOfMassShape(lock.GetBody().GetShape());
         if (!shape || shape->GetType() != JPH::EShapeType::Compound) return 0u;
         return static_cast<u32>(static_cast<const JPH::CompoundShape*>(shape)->GetNumSubShapes());
     }
@@ -366,7 +366,7 @@ namespace Kite {
         if (bodyID.IsInvalid()) return 0u;
         JPH::BodyLockRead lock(m_PhysicsSystem.GetBodyLockInterface(), bodyID);
         if (!lock.Succeeded()) return 0u;
-        const JPH::Shape* shape = lock.GetBody().GetShape();
+        const JPH::Shape* shape = UnwrapCenterOfMassShape(lock.GetBody().GetShape());
         if (!shape || shape->GetType() != JPH::EShapeType::Compound) return 0u;
         const auto* comp = static_cast<const JPH::CompoundShape*>(shape);
         if (subShapeIndex >= comp->GetNumSubShapes()) return 0u;
@@ -379,12 +379,13 @@ namespace Kite {
 
         JPH::Ref<JPH::MutableCompoundShape> cloned;
         bool isDynamicOrKinematic = false;
+        glm::vec3 comOffset(0.0f);
         {
             JPH::BodyLockRead lock(m_PhysicsSystem.GetBodyLockInterface(), bodyID);
             if (!lock.Succeeded()) return false;
             const JPH::Body& body = lock.GetBody();
             isDynamicOrKinematic = !body.IsStatic();
-            const JPH::Shape* shape = body.GetShape();
+            const JPH::Shape* shape = UnwrapCenterOfMassShape(body.GetShape(), &comOffset);
             if (!shape || shape->GetType() != JPH::EShapeType::Compound ||
                 shape->GetSubType() != JPH::EShapeSubType::MutableCompound) {
                 return false;
@@ -407,8 +408,9 @@ namespace Kite {
         }
         cloned->AddShape(ToJolt(subPos), ToJolt(subRot), leafShape.GetPtr(), subShape.SubShapeUserData);
         cloned->AdjustCenterOfMass();
+        const JPH::ShapeRefC finalShape = WrapCenterOfMassShape(cloned.GetPtr(), comOffset);
         m_PhysicsSystem.GetBodyInterface().SetShape(
-            bodyID, cloned.GetPtr(), true,
+            bodyID, finalShape.GetPtr(), true,
             isDynamicOrKinematic ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
         return true;
     }
@@ -419,12 +421,13 @@ namespace Kite {
 
         JPH::Ref<JPH::MutableCompoundShape> cloned;
         bool isDynamicOrKinematic = false;
+        glm::vec3 comOffset(0.0f);
         {
             JPH::BodyLockRead lock(m_PhysicsSystem.GetBodyLockInterface(), bodyID);
             if (!lock.Succeeded()) return false;
             const JPH::Body& body = lock.GetBody();
             isDynamicOrKinematic = !body.IsStatic();
-            const JPH::Shape* shape = body.GetShape();
+            const JPH::Shape* shape = UnwrapCenterOfMassShape(body.GetShape(), &comOffset);
             if (!shape || shape->GetType() != JPH::EShapeType::Compound ||
                 shape->GetSubType() != JPH::EShapeSubType::MutableCompound) {
                 return false;
@@ -439,8 +442,9 @@ namespace Kite {
 
         cloned->RemoveShape(subShapeIndex);
         cloned->AdjustCenterOfMass();
+        const JPH::ShapeRefC finalShape = WrapCenterOfMassShape(cloned.GetPtr(), comOffset);
         m_PhysicsSystem.GetBodyInterface().SetShape(
-            bodyID, cloned.GetPtr(), true,
+            bodyID, finalShape.GetPtr(), true,
             isDynamicOrKinematic ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
         return true;
     }
@@ -454,12 +458,13 @@ namespace Kite {
 
         JPH::Ref<JPH::MutableCompoundShape> cloned;
         bool isDynamicOrKinematic = false;
+        glm::vec3 comOffset(0.0f);
         {
             JPH::BodyLockRead lock(m_PhysicsSystem.GetBodyLockInterface(), bodyID);
             if (!lock.Succeeded()) return false;
             const JPH::Body& body = lock.GetBody();
             isDynamicOrKinematic = !body.IsStatic();
-            const JPH::Shape* shape = body.GetShape();
+            const JPH::Shape* shape = UnwrapCenterOfMassShape(body.GetShape(), &comOffset);
             if (!shape || shape->GetType() != JPH::EShapeType::Compound ||
                 shape->GetSubType() != JPH::EShapeSubType::MutableCompound) {
                 return false;
@@ -472,8 +477,9 @@ namespace Kite {
 
         cloned->ModifyShape(subShapeIndex, ToJolt(offset), ToJolt(SanitizeQuatLocal(rotation)));
         cloned->AdjustCenterOfMass();
+        const JPH::ShapeRefC finalShape = WrapCenterOfMassShape(cloned.GetPtr(), comOffset);
         m_PhysicsSystem.GetBodyInterface().SetShape(
-            bodyID, cloned.GetPtr(), true,
+            bodyID, finalShape.GetPtr(), true,
             isDynamicOrKinematic ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
         return true;
     }

@@ -912,7 +912,7 @@ void UpdateTerrainClipmapTelemetry(const PluginServiceSession::State& state);
 void InitAssetIOService(PluginServiceSession::State& state);
 void InitPhysicsBaseService(PluginServiceSession::State& state);
 void InitPhysicsServiceExtensions(PluginServiceSession::State& state);
-void InitPhysicsServiceV2Extensions(PluginServiceSession::State& state);
+void InitPhysicsAssemblyService(PluginServiceSession::State& state);
 void DestroyOwnerPluginPhysicsBodies(PluginServiceSession::State& state, std::uint64_t owner);
 SDK::PhysicsStatus ValidatePhysicsSceneCall(void* user, std::uint64_t owner, std::uint64_t sceneId,
                                             SceneData*& outSceneData, Scene*& outRuntimeScene, PhysicsScene*& outPhysics);

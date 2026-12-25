@@ -6544,3 +6544,44 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM65ScriptContractAndTemplateTests PROPERTIES LABELS "m65;plugins;cpu" TIMEOUT 120)
+
+add_executable(KiteM66VehicleAssemblyCoreTests
+    src/Test_M66VehicleAssemblyCore.cpp
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleAssemblySolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleModularRuntime.cpp"
+)
+add_dependencies(KiteM66VehicleAssemblyCoreTests KiteRuntimeHost)
+target_include_directories(KiteM66VehicleAssemblyCoreTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/include"
+)
+target_link_libraries(KiteM66VehicleAssemblyCoreTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM66VehicleAssemblyCoreTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM66VehicleAssemblyCoreTests)
+endif()
+add_custom_command(TARGET KiteM66VehicleAssemblyCoreTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM66VehicleAssemblyCoreTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM66VehicleAssemblyCoreTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM66VehicleAssemblyCoreTests
+    COMMAND KiteM66VehicleAssemblyCoreTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM66VehicleAssemblyCoreTests PROPERTIES LABELS "m66;plugins;vehicle;cpu" TIMEOUT 120)

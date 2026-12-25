@@ -170,12 +170,6 @@ namespace Kite {
         KITE_API static bool LoadFromVFS(std::string_view vfsOrPath,
                                          VehicleBlueprintData& outData,
                                          std::string* outError = nullptr);
-
-        // Losslessly migrates legacy "chassis-v1 ..." + "wheel-v1 ..." scene payloads into a 5-part blueprint.
-        KITE_API static bool MigrateLegacyVehicleV1(const std::string& chassisPayload,
-                                                    const std::vector<std::string>& wheelPayloads,
-                                                    VehicleBlueprintData& outBlueprint,
-                                                    std::string* outError = nullptr);
     };
 
 } // namespace Kite

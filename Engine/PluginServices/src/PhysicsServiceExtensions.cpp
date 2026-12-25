@@ -396,7 +396,7 @@ void InitPhysicsServiceExtensions(PluginServiceSession::State& state) {
         if (outPendingCount) *outPendingCount = physics->GetPendingAsyncHeightFieldPatchCount();
         return SDK::PhysicsStatus::Ok;
     };
-    InitPhysicsServiceV2Extensions(state);
+    InitPhysicsAssemblyService(state);
 }
 
 

@@ -14,7 +14,8 @@
 
 kite_add_plugin_module(VehicleRuntime runtime
     Runtime/src/VehiclePluginRuntime.cpp
-    Runtime/src/VehicleComponents.cpp
+    Runtime/src/VehicleAssemblySolver.cpp
+    Runtime/src/VehicleModularRuntime.cpp
 )
 target_include_directories(VehicleRuntime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/include"
@@ -27,5 +28,4 @@ if(TARGET VehicleEditor)
 target_include_directories(VehicleEditor PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/include"
 )
-target_link_libraries(VehicleEditor PRIVATE VehicleRuntime)
 endif()

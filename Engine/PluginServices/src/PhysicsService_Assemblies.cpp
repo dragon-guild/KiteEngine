@@ -60,7 +60,7 @@ void DestroyOwnerPluginPhysicsJoints(PluginServiceSession::State& state, std::ui
 
 } // namespace
 
-void InitPhysicsServiceV2Extensions(PluginServiceSession::State& state) {
+void InitPhysicsAssemblyService(PluginServiceSession::State& state) {
     state.RegisterOwnerTeardownHook(&DestroyOwnerPluginPhysicsJoints);
 
     state.PhysicsApi.RebuildDynamicCompoundBody = [](void* user, std::uint64_t owner, SDK::EntityRef entity,

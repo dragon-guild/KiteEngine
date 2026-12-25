@@ -250,7 +250,8 @@ int main() {
         Scene vScene;
         SceneSerializer ser(&vScene);
         Require(ser.DeserializeFromString(vehicleSceneText), "SampleVehicle.kitescene failed to deserialize");
-        const std::string vRt = ReadAllText(srcRoot / "Plugins/Vehicle/Runtime/src/VehiclePluginRuntime.cpp");
+        const std::string vRt = ReadAllText(srcRoot / "Plugins/Vehicle/Runtime/src/VehiclePluginRuntime.cpp") +
+                                ReadAllText(srcRoot / "Plugins/Vehicle/Runtime/src/VehicleModularRuntime.cpp");
         const std::string vEd = ReadAllText(srcRoot / "Plugins/Vehicle/Editor/src/VehiclePluginEditor.cpp");
         Require(vRt.find("ComponentSchemaDescPOD") != std::string::npos &&
                 vRt.find("RegisterComponentEx") != std::string::npos &&
@@ -375,7 +376,7 @@ int main() {
         std::string outJson, outText;
         const int rcJson = RunCommandCapture("\"" + cookerExe + "\" plugin-inspect \"" + sampleScene + "\" --format json", outJson);
         Require(rcJson == 0 && outJson.find("\"ok\":true") != std::string::npos &&
-                outJson.find("kite.vehicle/VehicleChassis") != std::string::npos &&
+                outJson.find("kite.vehicle/VehicleAssembly") != std::string::npos &&
                 outJson.find("\"resolvedOrder\"") != std::string::npos,
                 ("plugin-inspect json failed: " + outJson).c_str());
 

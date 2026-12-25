@@ -13,16 +13,19 @@
 // limitations under the License.
 
 #pragma once
-#include "VehicleComponents.hpp"
-#include <string>
-#include <string_view>
+
+#include <Kite/PluginSDK.hpp>
+#include <cstdint>
 
 namespace KiteVehicle {
 
-bool SerializeChassis(const VehicleChassisComponent& comp, std::string& out);
-bool DeserializeChassis(std::string_view text, VehicleChassisComponent& comp);
+bool RegisterModularVehicleComponents(const Kite::SDK::RuntimeServices* runtime,
+                                      const Kite::SDK::PhysicsService* physics,
+                                      std::uint64_t owner) noexcept;
 
-bool SerializeWheel(const VehicleWheelComponent& comp, std::string& out);
-bool DeserializeWheel(std::string_view text, VehicleWheelComponent& comp);
+void UnregisterModularVehicleState() noexcept;
+
+Kite::SDK::ComponentTypeHandle GetVehicleAssemblyHandle() noexcept;
+Kite::SDK::ComponentTypeHandle GetModularPartHandle() noexcept;
 
 } // namespace KiteVehicle
