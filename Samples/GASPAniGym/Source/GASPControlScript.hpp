@@ -38,9 +38,9 @@ public:
     bool InvertMouseX = false;
     bool InvertMouseY = false;
     float MeshForwardYawOffsetDeg = 0.0f;
-    bool EnableRootMotionSteering = false;
-    float RootMotionMaxSteerDegPerSec = 210.0f;
-    float RootMotionSteerWeight = 0.85f;
+    bool EnableRootMotionSteering = true;
+    float RootMotionMaxSteerDegPerSec = 140.0f;
+    float RootMotionSteerWeight = 0.45f;
 
     static void RegisterFields(Kite::ScriptFieldRegistry& reg);
 

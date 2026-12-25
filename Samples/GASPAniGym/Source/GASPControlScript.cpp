@@ -254,7 +254,8 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
                 const float step = std::min(kSubDt, horizons[h] - simT);
                 const glm::vec2 velDiff = targetVelXZ - simVelXZ;
                 const float diffLen = glm::length(velDiff);
-                const float maxDelta = (accelerating ? accelRate : decelRate) * step;
+                const bool simReversing = accelerating && (glm::dot(simVelXZ, targetVelXZ) < 0.0f);
+                const float maxDelta = ((!accelerating || simReversing) ? std::max(accelRate, decelRate) : accelRate) * step;
                 if (diffLen <= maxDelta || diffLen < 1e-5f) {
                     simVelXZ = targetVelXZ;
                 } else {
@@ -726,6 +727,11 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             inst.ConfigureMotionMatchBlendStack(6u, Kite::BlendStackCurveMode::Quintic);
             inst.SetMotionMatchInterruptMode(
                 Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
+            ccc.ConsumeRootMotion = EnableRootMotionSteering;
+            ccc.EnableRootMotionSteering = EnableRootMotionSteering;
+            ccc.RootMotionMaxSteerDegPerSec = RootMotionMaxSteerDegPerSec;
+            ccc.RootMotionSteerWeight = RootMotionSteerWeight;
+            anim.ApplyRootMotion = EnableRootMotionSteering;
             m_MotionMatchConfigured = true;
         }
     }
@@ -738,8 +744,12 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     UpdateWeaponOverlayWeights(dt);
 
     if (m_IsTraversing) {
+        ccc.ConsumeRootMotion = false;
+        ccc.EnableRootMotionSteering = false;
         UpdateActiveTraversal(dt);
         if (!m_IsTraversing) {
+            ccc.ConsumeRootMotion = EnableRootMotionSteering;
+            ccc.EnableRootMotionSteering = EnableRootMotionSteering;
             SyncWeaponVisuals();
         }
         if (HasComponent<Kite::AnimatorComponent>()) {
@@ -833,9 +843,26 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         }
     }
 
-    // Braking-first Orient-to-Movement facing rotation
+    // Sync dynamic Root Motion steering weights (UE5 GASP-style)
+    ccc.ConsumeRootMotion = EnableRootMotionSteering;
+    ccc.EnableRootMotionSteering = EnableRootMotionSteering;
+    if (HasComponent<Kite::AnimatorComponent>()) {
+        GetComponent<Kite::AnimatorComponent>().ApplyRootMotion = EnableRootMotionSteering;
+    }
+    if (EnableRootMotionSteering) {
+        ccc.RootMotionMaxSteerDegPerSec = StrafeMode
+            ? 0.0f
+            : (m_IsPivoting ? 35.0f : RootMotionMaxSteerDegPerSec);
+        ccc.RootMotionSteerWeight = StrafeMode
+            ? 0.50f
+            : (m_IsPivoting ? 0.15f : RootMotionSteerWeight);
+    }
+
+    // Facing rotation: in Orient-to-Movement with Root Motion ON, SceneCharacterBridge owns
+    // capsule yaw from RootMotion.YawDelta + bounded steering (no manual double-rotation).
     glm::vec3 targetFaceDir = m_DesiredFaceDir;
     float effectiveTurnSpeed = TurnSpeed;
+    const bool manualFacingControl = StrafeMode || !EnableRootMotionSteering;
     if (StrafeMode) {
         targetFaceDir = camViewForward;
     } else if (wishLen > 0.05f) {
@@ -850,10 +877,12 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     }
     if (glm::length(targetFaceDir) > 1e-4f) {
         m_DesiredFaceDir = glm::normalize(targetFaceDir);
-        const float targetYaw = std::atan2(m_DesiredFaceDir.x, m_DesiredFaceDir.z) + glm::radians(MeshForwardYawOffsetDeg);
-        const glm::quat targetRot = glm::angleAxis(targetYaw, glm::vec3(0.0f, 1.0f, 0.0f));
-        const float alpha = 1.0f - std::exp(-effectiveTurnSpeed * dt);
-        tc.Rotation = glm::normalize(glm::slerp(tc.Rotation, targetRot, std::clamp(alpha, 0.0f, 1.0f)));
+        if (manualFacingControl) {
+            const float targetYaw = std::atan2(m_DesiredFaceDir.x, m_DesiredFaceDir.z) + glm::radians(MeshForwardYawOffsetDeg);
+            const glm::quat targetRot = glm::angleAxis(targetYaw, glm::vec3(0.0f, 1.0f, 0.0f));
+            const float alpha = 1.0f - std::exp(-effectiveTurnSpeed * dt);
+            tc.Rotation = glm::normalize(glm::slerp(tc.Rotation, targetRot, std::clamp(alpha, 0.0f, 1.0f)));
+        }
     }
 
     const glm::quat actualBasisRot =
