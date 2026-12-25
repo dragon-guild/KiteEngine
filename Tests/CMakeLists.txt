@@ -6853,3 +6853,48 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(KiteM67FixedWingAerodynamicsTests PROPERTIES LABELS "m67;plugins;vehicle;aero;cpu" TIMEOUT 120)
+
+add_executable(KiteM67RotaryWingBEMTTests
+    src/Test_M67RotaryWingBEMT.cpp
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleAssemblySolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleModularRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleAeroWing.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehiclePowertrainSolver.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehiclePowertrainRuntime.cpp"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/src/VehicleRotorBEMT.cpp"
+)
+add_dependencies(KiteM67RotaryWingBEMTTests KiteRuntimeHost)
+target_include_directories(KiteM67RotaryWingBEMTTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/PluginSDK/include"
+    "${CMAKE_SOURCE_DIR}/Engine/PluginServices/include"
+    "${CMAKE_SOURCE_DIR}/Plugins/Vehicle/Runtime/include"
+)
+target_link_libraries(KiteM67RotaryWingBEMTTests PRIVATE
+    Kite::Engine
+    Kite::PluginServices
+    Kite::RuntimeHost
+)
+target_compile_definitions(KiteM67RotaryWingBEMTTests PRIVATE
+    KITE_PLUGIN_SDK_FINGERPRINT="${KITE_PLUGIN_SDK_HASH}-$<CONFIG>"
+    KITE_PLUGIN_TOOLCHAIN_FINGERPRINT="${KITE_PLUGIN_TOOLCHAIN_ID}-$<CONFIG>"
+    KITE_PLUGIN_BUILD_CONFIGURATION="$<CONFIG>"
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM67RotaryWingBEMTTests)
+endif()
+add_custom_command(TARGET KiteM67RotaryWingBEMTTests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:KiteRuntimeHost>"
+        "$<TARGET_FILE_DIR:KiteM67RotaryWingBEMTTests>"
+    VERBATIM
+)
+if(MSVC)
+    target_compile_options(KiteM67RotaryWingBEMTTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM67RotaryWingBEMTTests
+    COMMAND KiteM67RotaryWingBEMTTests
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM67RotaryWingBEMTTests PROPERTIES LABELS "m67;plugins;vehicle;aero;cpu" TIMEOUT 120)

@@ -193,12 +193,12 @@ RotorBemtEvalResult EvaluateRotorBemt(const RotorDiskModuleComponent& rotor,
     const float vEdge = std::sqrt(vEdgeFwd * vEdgeFwd + vEdgeRight * vEdgeRight);
 
     // Glauert momentum inflow estimate + ETL (induced inflow drops with edgewise airspeed).
-    const float prevVi = std::max(0.5f, rotor.InducedInflowMps > 0.0f ? rotor.InducedInflowMps : 5.5f);
     const float vHoverEst = std::sqrt(std::max(1.0f, std::fabs(rotor.LastThrustN)) / (2.0f * isa.DensityKgM3 * diskArea));
-    const float vhRef = std::max(3.0f, vHoverEst);
-    const float denom = std::sqrt(vEdge * vEdge + (vAxial + prevVi) * (vAxial + prevVi));
+    const float vhRef = std::max(2.5f, vHoverEst);
+    const float effAxial = vAxial + vhRef;
+    const float denom = std::sqrt(vEdge * vEdge + effAxial * effAxial);
     const float viGlauert = (denom > 0.25f) ? ((vhRef * vhRef) / denom) : vhRef;
-    const float inducedVi = std::clamp(viGlauert, 0.2f, 35.0f);
+    const float inducedVi = std::clamp(viGlauert, 0.2f, 25.0f);
     out.InducedInflowMps = inducedVi;
 
     // Vortex Ring State (VRS): rapid vertical descent into own downwash at low forward speed.
