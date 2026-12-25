@@ -85,6 +85,7 @@ namespace {
             << "  KiteCooker anim-inspect <clip.kiteasset> [--project <p>] [--bones a,b] [--keys] [--max-keys N] [--all-keys] [--format text|json]\n"
             << "  KiteCooker anim-unpack <clip.kiteasset> (--out <file> | --in-place) [--bones a,b] [--project <p>]\n"
             << "  KiteCooker anim-pack (<clip.kiteasset> [--out <target>] | --patch <patch> <target> | --dir <dir> [--recursive] [--force]) [--project <p>]\n"
+            << "  KiteCooker anim-bake-footlock <clip_or_dir> [--recursive] [--project <p>] [--skeleton <skel>] [--left-foot <bone>] [--right-foot <bone>] [--speed-threshold <m/s>] [--height-threshold <m>] [--min-hold <s>] [--blend-time <s>] [--dry-run] [--format text|json]\n"
             << "  KiteCooker mesh-inspect <mesh.kiteasset> [--project <p>] [--format text|json]\n"
             << "  KiteCooker mesh-unpack <mesh.kiteasset> (--out <file> | --in-place) [--project <p>]\n"
             << "  KiteCooker mesh-pack (<mesh.kiteasset> [--out <target>] | --dir <dir> [--recursive] [--force]) [--project <p>]\n"
@@ -1525,6 +1526,9 @@ int main(int argc, char** argv) {
         }
         if (cmd == "anim-pack") {
             return KiteCookerCli::HandleAnimPack(subArgs);
+        }
+        if (cmd == "anim-bake-footlock") {
+            return KiteCookerCli::HandleAnimBakeFootLock(subArgs);
         }
         if (cmd == "mesh-inspect") {
             return KiteCookerCli::HandleMeshInspect(subArgs);

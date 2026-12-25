@@ -16,12 +16,15 @@
 
 #include <Kite/AnimationAssetCodec.hpp>
 #include <Kite/AnimationDefinition.hpp>
+#include <Kite/AnimationPose.hpp>
+#include <Kite/AnimationResources.hpp>
 #include <Kite/AssetDSL.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/Log.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/Project.hpp>
 #include <Kite/ProjectSerializer.hpp>
+#include <Kite/Skeleton.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -678,6 +681,1205 @@ int HandleAnimPack(const std::vector<std::string>& args) {
     std::cout << "Packed " << verify.Channels.size() << " channel(s) (" << origKeyCount
               << " keys) -> " << Kite::PathToUtf8(dest) << " + " << verify.ChannelDataRef << "\n";
     return 0;
+}
+
+namespace {
+
+    struct FootLockOptions {
+        std::string LeftFootBone;
+        std::string RightFootBone;
+        float SpeedThreshold = 0.45f;
+        float HeightThreshold = 0.07f;
+        float MinHold = 0.06f;
+        float BlendTime = 0.05f;
+    };
+
+    struct FootLockCurveStats {
+        std::string BoneName;
+        float Coverage = 0.0f;
+        float FloorRefY = 0.0f;
+        float ClipMinY = 0.0f;
+        float MinSpeed = 0.0f;
+        float MaxSpeed = 0.0f;
+        size_t KeyCount = 0;
+    };
+
+    int32_t ResolveFootBoneIndex(const Kite::Skeleton& rig,
+                                 const std::string& explicitName,
+                                 std::initializer_list<const char*> candidates) {
+        if (!explicitName.empty()) {
+            return rig.FindBoneIndex(explicitName);
+        }
+        for (const char* name : candidates) {
+            const int32_t idx = rig.FindBoneIndex(name);
+            if (idx >= 0) return idx;
+        }
+        return -1;
+    }
+
+    std::filesystem::path ResolveSkeletonDiskPath(const std::string& skelRef,
+                                                  const std::filesystem::path& clipPath) {
+        if (skelRef.empty()) return {};
+        const auto relPath = Kite::PathFromUtf8(skelRef);
+        std::error_code ec;
+        if (relPath.is_absolute() && std::filesystem::exists(relPath, ec)) {
+            return relPath;
+        }
+        const auto assetDir = Kite::FileSystem::GetAssetDirectory();
+        if (!assetDir.empty()) {
+            const auto candidate = assetDir / relPath;
+            if (std::filesystem::exists(candidate, ec)) return candidate;
+        }
+        const auto sibling = clipPath.parent_path() / relPath;
+        if (std::filesystem::exists(sibling, ec)) return sibling;
+        const auto raw = relPath;
+        if (std::filesystem::exists(raw, ec)) return raw;
+        return {};
+    }
+
+    void AppendUniqueFootKey(std::vector<Kite::Keyframe<float>>& keys, float t, float val, float duration) {
+        t = std::clamp(t, 0.0f, std::max(0.0f, duration));
+        val = std::clamp(val, 0.0f, 1.0f);
+        if (!keys.empty()) {
+            const float prevT = keys.back().TimeStamp;
+            if (t <= prevT + 1e-4f) {
+                keys.back().Value = val;
+                return;
+            }
+        }
+        Kite::Keyframe<float> k{};
+        k.TimeStamp = t;
+        k.Value = val;
+        keys.push_back(k);
+    }
+
+    Kite::AnimationFloatCurve BuildFootLockCurve(const std::string& curveId,
+                                                 const std::string& curveName,
+                                                 const std::vector<float>& times,
+                                                 const std::vector<glm::vec3>& positions,
+                                                 float bindFootY,
+                                                 float duration,
+                                                 const FootLockOptions& opts,
+                                                 FootLockCurveStats& outStats) {
+        Kite::AnimationFloatCurve curve{};
+        curve.Id = curveId;
+        curve.Name = curveName;
+        curve.Interpolation = Kite::AnimationInterpolation::Linear;
+
+        const size_t n = positions.size();
+        if (n == 0 || duration <= 1e-4f) {
+            AppendUniqueFootKey(curve.Keys, 0.0f, 1.0f, duration);
+            if (duration > 1e-4f) {
+                AppendUniqueFootKey(curve.Keys, duration, 1.0f, duration);
+            }
+            outStats.Coverage = 1.0f;
+            outStats.KeyCount = curve.Keys.size();
+            return curve;
+        }
+
+        float clipMinY = std::numeric_limits<float>::max();
+        for (const auto& p : positions) {
+            clipMinY = std::min(clipMinY, p.y);
+        }
+        const float floorRefY = (clipMinY > bindFootY + 0.15f) ? bindFootY : std::min(bindFootY, clipMinY);
+        outStats.FloorRefY = floorRefY;
+        outStats.ClipMinY = clipMinY;
+
+        std::vector<float> speeds(n, 0.0f);
+        float minSpd = std::numeric_limits<float>::max();
+        float maxSpd = 0.0f;
+        for (size_t i = 0; i < n; ++i) {
+            const size_t iPrev = (i == 0) ? 0 : (i - 1);
+            const size_t iNext = (i + 1 < n) ? (i + 1) : (n - 1);
+            const float dtSpan = times[iNext] - times[iPrev];
+            if (dtSpan > 1e-6f) {
+                const float dx = positions[iNext].x - positions[iPrev].x;
+                const float dz = positions[iNext].z - positions[iPrev].z;
+                speeds[i] = std::hypot(dx, dz) / dtSpan;
+            }
+            minSpd = std::min(minSpd, speeds[i]);
+            maxSpd = std::max(maxSpd, speeds[i]);
+        }
+        outStats.MinSpeed = (n > 0) ? minSpd : 0.0f;
+        outStats.MaxSpeed = maxSpd;
+
+        const float lockSpd = std::max(0.01f, opts.SpeedThreshold);
+        const float relSpd = lockSpd * 1.45f;
+        const float lockH = std::max(0.005f, opts.HeightThreshold);
+        const float relH = lockH * 1.45f;
+
+        std::vector<uint8_t> locked(n, 0u);
+        bool curLocked = (speeds[0] <= lockSpd && (positions[0].y - floorRefY) <= lockH);
+        locked[0] = curLocked ? 1u : 0u;
+        for (size_t i = 1; i < n; ++i) {
+            const float h = positions[i].y - floorRefY;
+            if (!curLocked) {
+                if (speeds[i] <= lockSpd && h <= lockH) curLocked = true;
+            } else {
+                if (speeds[i] >= relSpd || h >= relH) curLocked = false;
+            }
+            locked[i] = curLocked ? 1u : 0u;
+        }
+
+        // Fill short unlock gaps (< minHold * 0.5).
+        const float gapFill = std::max(0.0f, opts.MinHold * 0.5f);
+        if (gapFill > 0.0f) {
+            size_t i = 0;
+            while (i < n) {
+                if (locked[i] != 0u) { ++i; continue; }
+                const size_t start = i;
+                while (i < n && locked[i] == 0u) ++i;
+                const size_t end = i;
+                if (start > 0 && end < n) {
+                    const float gapDur = times[end - 1] - times[start];
+                    if (gapDur < gapFill) {
+                        for (size_t j = start; j < end; ++j) locked[j] = 1u;
+                    }
+                }
+            }
+        }
+
+        // Discard short lock islands (< minHold).
+        if (opts.MinHold > 0.0f) {
+            size_t i = 0;
+            while (i < n) {
+                if (locked[i] == 0u) { ++i; continue; }
+                const size_t start = i;
+                while (i < n && locked[i] != 0u) ++i;
+                const size_t end = i;
+                const float islandDur = times[end - 1] - times[start];
+                if (islandDur < opts.MinHold) {
+                    for (size_t j = start; j < end; ++j) locked[j] = 0u;
+                }
+            }
+        }
+
+        size_t lockedCount = 0;
+        for (uint8_t b : locked) lockedCount += (b != 0u) ? 1u : 0u;
+        outStats.Coverage = static_cast<float>(lockedCount) / static_cast<float>(n);
+
+        if (lockedCount == n) {
+            AppendUniqueFootKey(curve.Keys, 0.0f, 1.0f, duration);
+            AppendUniqueFootKey(curve.Keys, duration, 1.0f, duration);
+            outStats.KeyCount = curve.Keys.size();
+            return curve;
+        }
+        if (lockedCount == 0) {
+            AppendUniqueFootKey(curve.Keys, 0.0f, 0.0f, duration);
+            AppendUniqueFootKey(curve.Keys, duration, 0.0f, duration);
+            outStats.KeyCount = curve.Keys.size();
+            return curve;
+        }
+
+        std::vector<std::pair<float, float>> intervals;
+        size_t idx = 0;
+        while (idx < n) {
+            if (locked[idx] == 0u) { ++idx; continue; }
+            const size_t start = idx;
+            while (idx < n && locked[idx] != 0u) ++idx;
+            const size_t end = idx - 1;
+            intervals.emplace_back(times[start], times[end]);
+        }
+
+        const float blend = std::max(0.0f, opts.BlendTime);
+        auto sampleEnvelope = [&](float t) -> float {
+            float v = 0.0f;
+            for (const auto& iv : intervals) {
+                const float t0 = iv.first;
+                const float t1 = iv.second;
+                if (t >= t0 && t <= t1) return 1.0f;
+                if (blend > 1e-4f) {
+                    if (t < t0 && t0 - t < blend) {
+                        v = std::max(v, 1.0f - (t0 - t) / blend);
+                    } else if (t > t1 && t - t1 < blend) {
+                        v = std::max(v, 1.0f - (t - t1) / blend);
+                    }
+                }
+            }
+            return std::clamp(v, 0.0f, 1.0f);
+        };
+
+        std::vector<float> keyTimes;
+        keyTimes.reserve(intervals.size() * 4u + 2u);
+        keyTimes.push_back(0.0f);
+        keyTimes.push_back(duration);
+        for (const auto& iv : intervals) {
+            if (blend > 1e-4f && iv.first - blend > 0.0f) keyTimes.push_back(iv.first - blend);
+            keyTimes.push_back(iv.first);
+            keyTimes.push_back(iv.second);
+            if (blend > 1e-4f && iv.second + blend < duration) keyTimes.push_back(iv.second + blend);
+        }
+        std::sort(keyTimes.begin(), keyTimes.end());
+
+        std::vector<float> dedupTimes;
+        dedupTimes.reserve(keyTimes.size());
+        for (float t : keyTimes) {
+            t = std::clamp(t, 0.0f, duration);
+            if (dedupTimes.empty() || t > dedupTimes.back() + 1e-4f) {
+                dedupTimes.push_back(t);
+            }
+        }
+        if (dedupTimes.back() < duration - 1e-4f) {
+            dedupTimes.push_back(duration);
+        }
+
+        // Collapse interior keys that are colinear with neighbors.
+        for (size_t i = 0; i < dedupTimes.size(); ++i) {
+            const float t = dedupTimes[i];
+            const float v = sampleEnvelope(t);
+            if (curve.Keys.size() >= 2) {
+                const auto& a = curve.Keys[curve.Keys.size() - 2];
+                const auto& b = curve.Keys[curve.Keys.size() - 1];
+                const float span = t - a.TimeStamp;
+                if (span > 1e-5f) {
+                    const float interp = a.Value + (v - a.Value) * ((b.TimeStamp - a.TimeStamp) / span);
+                    if (std::abs(interp - b.Value) < 1e-3f) {
+                        curve.Keys.pop_back();
+                    }
+                }
+            }
+            AppendUniqueFootKey(curve.Keys, t, v, duration);
+        }
+        if (curve.Keys.size() == 1 && duration > 1e-4f) {
+            AppendUniqueFootKey(curve.Keys, duration, curve.Keys.front().Value, duration);
+        }
+        outStats.KeyCount = curve.Keys.size();
+        return curve;
+    }
+
+    struct CachedRigEntry {
+        std::shared_ptr<const Kite::Skeleton> Rig;
+        std::vector<size_t> EvalOrder;
+        std::vector<Kite::BoneTransform> BindTransforms;
+        std::vector<glm::mat4> BindGlobals;
+    };
+
+} // namespace
+
+int HandleAnimBakeFootLock(const std::vector<std::string>& args) {
+    std::filesystem::path targetPath;
+    std::filesystem::path projectPath;
+    std::string skeletonOverride;
+    std::string format = "text";
+    bool recursive = false;
+    bool dryRun = false;
+    FootLockOptions opts{};
+
+    auto needVal = [&](size_t& i, const std::string& flag, std::string& out) -> bool {
+        if (i + 1 >= args.size()) {
+            std::cerr << "KiteCooker anim-bake-footlock error: Missing value for '" << flag << "'\n";
+            return false;
+        }
+        out = args[++i];
+        return true;
+    };
+
+    for (size_t i = 0; i < args.size(); ++i) {
+        const auto& arg = args[i];
+        if (arg == "--recursive" || arg == "-r") {
+            recursive = true;
+        } else if (arg == "--dry-run") {
+            dryRun = true;
+        } else if (arg == "--project") {
+            std::string v; if (!needVal(i, arg, v)) return 2;
+            projectPath = Kite::PathFromUtf8(v);
+        } else if (arg == "--skeleton") {
+            if (!needVal(i, arg, skeletonOverride)) return 2;
+        } else if (arg == "--left-foot") {
+            if (!needVal(i, arg, opts.LeftFootBone)) return 2;
+        } else if (arg == "--right-foot") {
+            if (!needVal(i, arg, opts.RightFootBone)) return 2;
+        } else if (arg == "--speed-threshold") {
+            std::string v; if (!needVal(i, arg, v)) return 2;
+            opts.SpeedThreshold = std::stof(v);
+        } else if (arg == "--height-threshold") {
+            std::string v; if (!needVal(i, arg, v)) return 2;
+            opts.HeightThreshold = std::stof(v);
+        } else if (arg == "--min-hold") {
+            std::string v; if (!needVal(i, arg, v)) return 2;
+            opts.MinHold = std::stof(v);
+        } else if (arg == "--blend-time") {
+            std::string v; if (!needVal(i, arg, v)) return 2;
+            opts.BlendTime = std::stof(v);
+        } else if (arg == "--format") {
+            if (!needVal(i, arg, format)) return 2;
+            format = ToLowerAscii(format);
+        } else if (!arg.empty() && arg[0] != '-' && targetPath.empty()) {
+            targetPath = Kite::PathFromUtf8(arg);
+        } else {
+            std::cerr << "KiteCooker anim-bake-footlock error: Unknown option '" << arg << "'\n";
+            return 2;
+        }
+    }
+
+    if (targetPath.empty()) {
+        std::cerr << "Usage: KiteCooker anim-bake-footlock <clip_or_dir> [--recursive] [--project <p>] [--skeleton <skel>] [--left-foot <bone>] [--right-foot <bone>] [--speed-threshold <m/s>] [--height-threshold <m>] [--min-hold <s>] [--blend-time <s>] [--dry-run] [--format text|json]\n";
+        return 2;
+    }
+
+    std::error_code ec;
+    if (!std::filesystem::exists(targetPath, ec)) {
+        std::cerr << "KiteCooker anim-bake-footlock error: Path not found: " << Kite::PathToUtf8(targetPath) << "\n";
+        return 1;
+    }
+
+    AutoConfigureAssetDirectory(projectPath, targetPath);
+
+    const bool isDir = std::filesystem::is_directory(targetPath, ec);
+    std::vector<std::filesystem::path> clipFiles;
+    if (isDir) {
+        auto collect = [&](const std::filesystem::path& p) {
+            if (ToLowerAscii(Kite::PathToUtf8(p.extension())) == ".kiteasset") {
+                clipFiles.push_back(p);
+            }
+        };
+        if (recursive) {
+            for (const auto& entry : std::filesystem::recursive_directory_iterator(targetPath, ec)) {
+                if (!ec && entry.is_regular_file(ec)) collect(entry.path());
+            }
+        } else {
+            for (const auto& entry : std::filesystem::directory_iterator(targetPath, ec)) {
+                if (!ec && entry.is_regular_file(ec)) collect(entry.path());
+            }
+        }
+        std::sort(clipFiles.begin(), clipFiles.end());
+    } else {
+        clipFiles.push_back(targetPath);
+    }
+
+    std::unordered_map<std::string, CachedRigEntry> rigCache;
+    auto loadRigCached = [&](const std::filesystem::path& skelPath, std::string& outErr) -> const CachedRigEntry* {
+        const std::string key = Kite::PathToUtf8(std::filesystem::weakly_canonical(skelPath, ec));
+        if (auto it = rigCache.find(key); it != rigCache.end()) {
+            return &it->second;
+        }
+        Kite::SkeletonDefinition skelDef;
+        if (!Kite::AnimationAssetCodec::LoadSkeleton(Kite::PathToUtf8(skelPath), skelDef, &outErr)) {
+            return nullptr;
+        }
+        auto rig = Kite::BuildAnimationSkeleton(skelDef, &outErr);
+        if (!rig || !rig->IsValid()) {
+            if (outErr.empty()) outErr = "Invalid skeleton: " + key;
+            return nullptr;
+        }
+        CachedRigEntry entry;
+        entry.Rig = rig;
+        if (!rig->BuildEvaluationOrder(entry.EvalOrder)) {
+            outErr = "Failed building skeleton evaluation order: " + key;
+            return nullptr;
+        }
+        Kite::AnimationPose bindPose;
+        bindPose.InitFromSkeletonBindPose(*rig);
+        entry.BindTransforms = bindPose.Transforms;
+        if (!bindPose.ComputeGlobalMatricesWithOrder(*rig, entry.EvalOrder, entry.BindGlobals)) {
+            outErr = "Failed computing bind-pose globals: " + key;
+            return nullptr;
+        }
+        auto [insIt, _] = rigCache.emplace(key, std::move(entry));
+        return &insIt->second;
+    };
+
+    struct ClipBakeReport {
+        std::string Path;
+        std::string Name;
+        bool Written = false;
+        FootLockCurveStats Left;
+        FootLockCurveStats Right;
+    };
+
+    std::vector<ClipBakeReport> reports;
+    size_t failed = 0;
+
+    for (const auto& clipPath : clipFiles) {
+        std::string err;
+        Kite::AnimationClipDefinition def;
+        if (!Kite::AnimationAssetCodec::LoadAnimationClip(Kite::PathToUtf8(clipPath), def, &err)) {
+            if (isDir) {
+                continue; // Skip non-AnimationClip .kiteasset files during directory scans
+            }
+            std::cerr << "KiteCooker anim-bake-footlock error (" << Kite::PathToUtf8(clipPath) << "): " << err << "\n";
+            return 1;
+        }
+
+        const std::string skelRef = skeletonOverride.empty() ? def.SkeletonRef : skeletonOverride;
+        const auto skelPath = ResolveSkeletonDiskPath(skelRef, clipPath);
+        if (skelPath.empty()) {
+            std::cerr << "KiteCooker anim-bake-footlock error: Cannot resolve skeleton '" << skelRef
+                      << "' for clip '" << Kite::PathToUtf8(clipPath) << "'\n";
+            ++failed;
+            if (!isDir) return 1;
+            continue;
+        }
+
+        const CachedRigEntry* rigEntry = loadRigCached(skelPath, err);
+        if (!rigEntry) {
+            std::cerr << "KiteCooker anim-bake-footlock error: " << err << "\n";
+            ++failed;
+            if (!isDir) return 1;
+            continue;
+        }
+
+        const Kite::Skeleton& rig = *rigEntry->Rig;
+        const int32_t leftIdx = ResolveFootBoneIndex(
+            rig, opts.LeftFootBone, { "ball_l", "foot_l", "LeftToeBase", "LeftFoot", "mixamorig:LeftFoot" });
+        const int32_t rightIdx = ResolveFootBoneIndex(
+            rig, opts.RightFootBone, { "ball_r", "foot_r", "RightToeBase", "RightFoot", "mixamorig:RightFoot" });
+        if (leftIdx < 0 || rightIdx < 0) {
+            std::cerr << "KiteCooker anim-bake-footlock error: Failed resolving left/right foot bones on skeleton '"
+                      << Kite::PathToUtf8(skelPath) << "' (left=" << leftIdx << ", right=" << rightIdx << ")\n";
+            ++failed;
+            if (!isDir) return 1;
+            continue;
+        }
+
+        const size_t boneCount = rig.GetBoneCount();
+        std::vector<int32_t> boneToChannel(boneCount, -1);
+        for (size_t ci = 0; ci < def.Channels.size(); ++ci) {
+            const auto& ch = def.Channels[ci];
+            const int32_t bIdx = rig.FindBoneIndex(ch.BoneName);
+            if (bIdx >= 0 && static_cast<size_t>(bIdx) < boneCount) {
+                boneToChannel[static_cast<size_t>(bIdx)] = static_cast<int32_t>(ci);
+            } else if (ch.BoneIndex >= 0 && static_cast<size_t>(ch.BoneIndex) < boneCount &&
+                       boneToChannel[static_cast<size_t>(ch.BoneIndex)] < 0) {
+                boneToChannel[static_cast<size_t>(ch.BoneIndex)] = static_cast<int32_t>(ci);
+            }
+        }
+
+        const float duration = std::max(0.0f, def.Duration);
+        const float sampleHz = std::clamp(def.FrameRate > 1.0f ? def.FrameRate : 30.0f, 15.0f, 120.0f);
+        const size_t sampleCount = (duration <= 1e-4f)
+            ? 2u
+            : std::clamp<size_t>(static_cast<size_t>(std::ceil(duration * sampleHz)) + 1u, 2u, 4096u);
+
+        std::vector<float> times(sampleCount, 0.0f);
+        std::vector<glm::vec3> posL(sampleCount, glm::vec3(0.0f));
+        std::vector<glm::vec3> posR(sampleCount, glm::vec3(0.0f));
+        Kite::AnimationPose pose(boneCount);
+        std::vector<glm::mat4> globals(boneCount, glm::mat4(1.0f));
+
+        Kite::AnimationClip runtimeClip(def.Name, duration, sampleHz);
+        for (const auto& ch : def.Channels) {
+            runtimeClip.AddChannel(ch);
+        }
+
+        for (size_t s = 0; s < sampleCount; ++s) {
+            const float t = (duration <= 1e-4f) ? 0.0f : (duration * static_cast<float>(s) / static_cast<float>(sampleCount - 1u));
+            times[s] = t;
+            pose.Transforms = rigEntry->BindTransforms;
+            for (size_t b = 0; b < boneCount; ++b) {
+                const int32_t ci = boneToChannel[b];
+                if (ci >= 0) {
+                    pose.Transforms[b] = runtimeClip.EvaluateChannelTransform(
+                        static_cast<size_t>(ci), t, rigEntry->BindTransforms[b]);
+                }
+            }
+            if (!pose.ComputeGlobalMatricesWithOrder(rig, rigEntry->EvalOrder, globals)) {
+                globals = rigEntry->BindGlobals;
+            }
+            posL[s] = glm::vec3(globals[static_cast<size_t>(leftIdx)][3]);
+            posR[s] = glm::vec3(globals[static_cast<size_t>(rightIdx)][3]);
+        }
+
+        const float bindLeftY = rigEntry->BindGlobals[static_cast<size_t>(leftIdx)][3].y;
+        const float bindRightY = rigEntry->BindGlobals[static_cast<size_t>(rightIdx)][3].y;
+
+        FootLockCurveStats statsL{}, statsR{};
+        statsL.BoneName = rig.GetBones()[static_cast<size_t>(leftIdx)].Name;
+        statsR.BoneName = rig.GetBones()[static_cast<size_t>(rightIdx)].Name;
+        Kite::AnimationFloatCurve curveL = BuildFootLockCurve(
+            "curve-footlock-l", "FootLock_L", times, posL, bindLeftY, duration, opts, statsL);
+        Kite::AnimationFloatCurve curveR = BuildFootLockCurve(
+            "curve-footlock-r", "FootLock_R", times, posR, bindRightY, duration, opts, statsR);
+
+        // Replace existing FootLock_L / FootLock_R while preserving all other curves & metadata.
+        def.Curves.erase(
+            std::remove_if(def.Curves.begin(), def.Curves.end(), [](const Kite::AnimationFloatCurve& c) {
+                return c.Name == "FootLock_L" || c.Name == "FootLock_R";
+            }),
+            def.Curves.end());
+        def.Curves.push_back(std::move(curveL));
+        def.Curves.push_back(std::move(curveR));
+
+        bool written = false;
+        if (!dryRun) {
+            if (!def.ChannelDataRef.empty()) {
+                // Save metadata text ONLY — never touch the .animbin sidecar!
+                Kite::AnimationClipDefinition metaDef = def;
+                metaDef.Channels.clear();
+                Kite::AssetDocument doc;
+                if (!Kite::AnimationAssetCodec::EncodeAnimationClip(metaDef, doc)) {
+                    std::cerr << "KiteCooker anim-bake-footlock error: Failed encoding metadata for "
+                              << Kite::PathToUtf8(clipPath) << "\n";
+                    ++failed;
+                    if (!isDir) return 1;
+                    continue;
+                }
+                const std::string text = Kite::AssetDSL::SerializeDocument(doc);
+                if (!Kite::FileSystem::WriteIdentifiedTextFile(clipPath, text, &err)) {
+                    std::cerr << "KiteCooker anim-bake-footlock error: Failed writing "
+                              << Kite::PathToUtf8(clipPath) << ": " << err << "\n";
+                    ++failed;
+                    if (!isDir) return 1;
+                    continue;
+                }
+                written = true;
+            } else {
+                if (!Kite::AnimationAssetCodec::SaveAnimationClipInline(Kite::PathToUtf8(clipPath), def, &err)) {
+                    std::cerr << "KiteCooker anim-bake-footlock error: Failed saving inline clip "
+                              << Kite::PathToUtf8(clipPath) << ": " << err << "\n";
+                    ++failed;
+                    if (!isDir) return 1;
+                    continue;
+                }
+                written = true;
+            }
+        }
+
+        reports.push_back({ Kite::PathToUtf8(clipPath), def.Name, written, statsL, statsR });
+    }
+
+    if (format == "json") {
+        std::cout << "{\n  \"dryRun\": " << (dryRun ? "true" : "false")
+                  << ",\n  \"bakedCount\": " << reports.size()
+                  << ",\n  \"failedCount\": " << failed
+                  << ",\n  \"clips\": [\n";
+        for (size_t i = 0; i < reports.size(); ++i) {
+            const auto& r = reports[i];
+            if (i) std::cout << ",\n";
+            std::cout << "    {\"name\": \"" << JsonEscape(r.Name)
+                      << "\", \"path\": \"" << JsonEscape(r.Path)
+                      << "\", \"written\": " << (r.Written ? "true" : "false")
+                      << ", \"leftBone\": \"" << JsonEscape(r.Left.BoneName)
+                      << "\", \"leftCoverage\": " << std::fixed << std::setprecision(4) << r.Left.Coverage
+                      << ", \"leftKeys\": " << r.Left.KeyCount
+                      << ", \"leftMinY\": " << r.Left.ClipMinY
+                      << ", \"leftFloorY\": " << r.Left.FloorRefY
+                      << ", \"leftSpeedMin\": " << r.Left.MinSpeed
+                      << ", \"leftSpeedMax\": " << r.Left.MaxSpeed
+                      << ", \"rightBone\": \"" << JsonEscape(r.Right.BoneName)
+                      << "\", \"rightCoverage\": " << r.Right.Coverage
+                      << ", \"rightKeys\": " << r.Right.KeyCount
+                      << ", \"rightMinY\": " << r.Right.ClipMinY
+                      << ", \"rightFloorY\": " << r.Right.FloorRefY
+                      << ", \"rightSpeedMin\": " << r.Right.MinSpeed
+                      << ", \"rightSpeedMax\": " << r.Right.MaxSpeed
+                      << "}";
+        }
+        std::cout << "\n  ]\n}\n";
+    } else {
+        for (const auto& r : reports) {
+            std::cout << (dryRun ? "[DRY-RUN] " : "[BAKED] ") << r.Name
+                      << " | L(" << r.Left.BoneName << "): "
+                      << std::fixed << std::setprecision(1) << (r.Left.Coverage * 100.0f)
+                      << "% (" << r.Left.KeyCount << " keys, spd "
+                      << std::setprecision(2) << r.Left.MinSpeed << ".." << r.Left.MaxSpeed << " m/s)"
+                      << " | R(" << r.Right.BoneName << "): "
+                      << std::setprecision(1) << (r.Right.Coverage * 100.0f)
+                      << "% (" << r.Right.KeyCount << " keys, spd "
+                      << std::setprecision(2) << r.Right.MinSpeed << ".." << r.Right.MaxSpeed << " m/s)\n";
+        }
+        std::cout << "Summary: " << reports.size() << " clip(s) processed, " << failed << " failed"
+                  << (dryRun ? " (dry-run)" : "") << "\n";
+    }
+
+    return (failed > 0) ? 1 : 0;
+}
+
+namespace {
+
+    struct FootLockOptions {
+        std::string LeftFootBone;
+        std::string RightFootBone;
+        float SpeedThreshold = 0.45f;
+        float HeightThreshold = 0.07f;
+        float MinHold = 0.06f;
+        float BlendTime = 0.05f;
+    };
+
+    struct FootLockCurveStats {
+        std::string BoneName;
+        float Coverage = 0.0f;
+        float FloorRefY = 0.0f;
+        float ClipMinY = 0.0f;
+        float MinSpeed = 0.0f;
+        float MaxSpeed = 0.0f;
+        size_t KeyCount = 0;
+    };
+
+    int32_t ResolveFootBoneIndex(const Kite::Skeleton& rig,
+                                 const std::string& explicitName,
+                                 std::initializer_list<const char*> candidates) {
+        if (!explicitName.empty()) {
+            return rig.FindBoneIndex(explicitName);
+        }
+        for (const char* name : candidates) {
+            const int32_t idx = rig.FindBoneIndex(name);
+            if (idx >= 0) return idx;
+        }
+        return -1;
+    }
+
+    std::filesystem::path ResolveSkeletonDiskPath(const std::string& skelRef,
+                                                  const std::filesystem::path& clipPath) {
+        if (skelRef.empty()) return {};
+        const auto relPath = Kite::PathFromUtf8(skelRef);
+        std::error_code ec;
+        if (relPath.is_absolute() && std::filesystem::exists(relPath, ec)) {
+            return relPath;
+        }
+        const auto assetDir = Kite::FileSystem::GetAssetDirectory();
+        if (!assetDir.empty()) {
+            const auto candidate = assetDir / relPath;
+            if (std::filesystem::exists(candidate, ec)) return candidate;
+        }
+        const auto sibling = clipPath.parent_path() / relPath;
+        if (std::filesystem::exists(sibling, ec)) return sibling;
+        const auto raw = relPath;
+        if (std::filesystem::exists(raw, ec)) return raw;
+        return {};
+    }
+
+    void AppendUniqueFootKey(std::vector<Kite::Keyframe<float>>& keys, float t, float val, float duration) {
+        t = std::clamp(t, 0.0f, std::max(0.0f, duration));
+        val = std::clamp(val, 0.0f, 1.0f);
+        if (!keys.empty()) {
+            const float prevT = keys.back().TimeStamp;
+            if (t <= prevT + 1e-4f) {
+                keys.back().Value = val;
+                return;
+            }
+        }
+        Kite::Keyframe<float> k{};
+        k.TimeStamp = t;
+        k.Value = val;
+        keys.push_back(k);
+    }
+
+    Kite::AnimationFloatCurve BuildFootLockCurve(const std::string& curveId,
+                                                 const std::string& curveName,
+                                                 const std::vector<float>& times,
+                                                 const std::vector<glm::vec3>& positions,
+                                                 float bindFootY,
+                                                 float duration,
+                                                 const FootLockOptions& opts,
+                                                 FootLockCurveStats& outStats) {
+        Kite::AnimationFloatCurve curve{};
+        curve.Id = curveId;
+        curve.Name = curveName;
+        curve.Interpolation = Kite::AnimationInterpolation::Linear;
+
+        const size_t n = positions.size();
+        if (n == 0 || duration <= 1e-4f) {
+            AppendUniqueFootKey(curve.Keys, 0.0f, 1.0f, duration);
+            if (duration > 1e-4f) {
+                AppendUniqueFootKey(curve.Keys, duration, 1.0f, duration);
+            }
+            outStats.Coverage = 1.0f;
+            outStats.KeyCount = curve.Keys.size();
+            return curve;
+        }
+
+        float clipMinY = std::numeric_limits<float>::max();
+        for (const auto& p : positions) {
+            clipMinY = std::min(clipMinY, p.y);
+        }
+        const float floorRefY = (clipMinY > bindFootY + 0.15f) ? bindFootY : std::min(bindFootY, clipMinY);
+        outStats.FloorRefY = floorRefY;
+        outStats.ClipMinY = clipMinY;
+
+        std::vector<float> speeds(n, 0.0f);
+        float minSpd = std::numeric_limits<float>::max();
+        float maxSpd = 0.0f;
+        for (size_t i = 0; i < n; ++i) {
+            const size_t iPrev = (i == 0) ? 0 : (i - 1);
+            const size_t iNext = (i + 1 < n) ? (i + 1) : (n - 1);
+            const float dtSpan = times[iNext] - times[iPrev];
+            if (dtSpan > 1e-6f) {
+                const float dx = positions[iNext].x - positions[iPrev].x;
+                const float dz = positions[iNext].z - positions[iPrev].z;
+                speeds[i] = std::hypot(dx, dz) / dtSpan;
+            }
+            minSpd = std::min(minSpd, speeds[i]);
+            maxSpd = std::max(maxSpd, speeds[i]);
+        }
+        outStats.MinSpeed = (n > 0) ? minSpd : 0.0f;
+        outStats.MaxSpeed = maxSpd;
+
+        const float lockSpd = std::max(0.01f, opts.SpeedThreshold);
+        const float relSpd = lockSpd * 1.45f;
+        const float lockH = std::max(0.005f, opts.HeightThreshold);
+        const float relH = lockH * 1.45f;
+
+        std::vector<uint8_t> locked(n, 0u);
+        bool curLocked = (speeds[0] <= lockSpd && (positions[0].y - floorRefY) <= lockH);
+        locked[0] = curLocked ? 1u : 0u;
+        for (size_t i = 1; i < n; ++i) {
+            const float h = positions[i].y - floorRefY;
+            if (!curLocked) {
+                if (speeds[i] <= lockSpd && h <= lockH) curLocked = true;
+            } else {
+                if (speeds[i] >= relSpd || h >= relH) curLocked = false;
+            }
+            locked[i] = curLocked ? 1u : 0u;
+        }
+
+        // Fill short unlock gaps (< minHold * 0.5).
+        const float gapFill = std::max(0.0f, opts.MinHold * 0.5f);
+        if (gapFill > 0.0f) {
+            size_t i = 0;
+            while (i < n) {
+                if (locked[i] != 0u) { ++i; continue; }
+                const size_t start = i;
+                while (i < n && locked[i] == 0u) ++i;
+                const size_t end = i;
+                if (start > 0 && end < n) {
+                    const float gapDur = times[end - 1] - times[start];
+                    if (gapDur < gapFill) {
+                        for (size_t j = start; j < end; ++j) locked[j] = 1u;
+                    }
+                }
+            }
+        }
+
+        // Discard short lock islands (< minHold).
+        if (opts.MinHold > 0.0f) {
+            size_t i = 0;
+            while (i < n) {
+                if (locked[i] == 0u) { ++i; continue; }
+                const size_t start = i;
+                while (i < n && locked[i] != 0u) ++i;
+                const size_t end = i;
+                const float islandDur = times[end - 1] - times[start];
+                if (islandDur < opts.MinHold) {
+                    for (size_t j = start; j < end; ++j) locked[j] = 0u;
+                }
+            }
+        }
+
+        size_t lockedCount = 0;
+        for (uint8_t b : locked) lockedCount += (b != 0u) ? 1u : 0u;
+        outStats.Coverage = static_cast<float>(lockedCount) / static_cast<float>(n);
+
+        if (lockedCount == n) {
+            AppendUniqueFootKey(curve.Keys, 0.0f, 1.0f, duration);
+            AppendUniqueFootKey(curve.Keys, duration, 1.0f, duration);
+            outStats.KeyCount = curve.Keys.size();
+            return curve;
+        }
+        if (lockedCount == 0) {
+            AppendUniqueFootKey(curve.Keys, 0.0f, 0.0f, duration);
+            AppendUniqueFootKey(curve.Keys, duration, 0.0f, duration);
+            outStats.KeyCount = curve.Keys.size();
+            return curve;
+        }
+
+        std::vector<std::pair<float, float>> intervals;
+        size_t idx = 0;
+        while (idx < n) {
+            if (locked[idx] == 0u) { ++idx; continue; }
+            const size_t start = idx;
+            while (idx < n && locked[idx] != 0u) ++idx;
+            const size_t end = idx - 1;
+            intervals.emplace_back(times[start], times[end]);
+        }
+
+        const float blend = std::max(0.0f, opts.BlendTime);
+        auto sampleEnvelope = [&](float t) -> float {
+            float v = 0.0f;
+            for (const auto& iv : intervals) {
+                const float t0 = iv.first;
+                const float t1 = iv.second;
+                if (t >= t0 && t <= t1) return 1.0f;
+                if (blend > 1e-4f) {
+                    if (t < t0 && t0 - t < blend) {
+                        v = std::max(v, 1.0f - (t0 - t) / blend);
+                    } else if (t > t1 && t - t1 < blend) {
+                        v = std::max(v, 1.0f - (t - t1) / blend);
+                    }
+                }
+            }
+            return std::clamp(v, 0.0f, 1.0f);
+        };
+
+        std::vector<float> keyTimes;
+        keyTimes.reserve(intervals.size() * 4u + 2u);
+        keyTimes.push_back(0.0f);
+        keyTimes.push_back(duration);
+        for (const auto& iv : intervals) {
+            if (blend > 1e-4f && iv.first - blend > 0.0f) keyTimes.push_back(iv.first - blend);
+            keyTimes.push_back(iv.first);
+            keyTimes.push_back(iv.second);
+            if (blend > 1e-4f && iv.second + blend < duration) keyTimes.push_back(iv.second + blend);
+        }
+        std::sort(keyTimes.begin(), keyTimes.end());
+
+        std::vector<float> dedupTimes;
+        dedupTimes.reserve(keyTimes.size());
+        for (float t : keyTimes) {
+            t = std::clamp(t, 0.0f, duration);
+            if (dedupTimes.empty() || t > dedupTimes.back() + 1e-4f) {
+                dedupTimes.push_back(t);
+            }
+        }
+        if (dedupTimes.back() < duration - 1e-4f) {
+            dedupTimes.push_back(duration);
+        }
+
+        // Collapse interior keys that are colinear with neighbors.
+        for (size_t i = 0; i < dedupTimes.size(); ++i) {
+            const float t = dedupTimes[i];
+            const float v = sampleEnvelope(t);
+            if (curve.Keys.size() >= 2) {
+                const auto& a = curve.Keys[curve.Keys.size() - 2];
+                const auto& b = curve.Keys[curve.Keys.size() - 1];
+                const float span = t - a.TimeStamp;
+                if (span > 1e-5f) {
+                    const float interp = a.Value + (v - a.Value) * ((b.TimeStamp - a.TimeStamp) / span);
+                    if (std::abs(interp - b.Value) < 1e-3f) {
+                        curve.Keys.pop_back();
+                    }
+                }
+            }
+            AppendUniqueFootKey(curve.Keys, t, v, duration);
+        }
+        if (curve.Keys.size() == 1 && duration > 1e-4f) {
+            AppendUniqueFootKey(curve.Keys, duration, curve.Keys.front().Value, duration);
+        }
+        outStats.KeyCount = curve.Keys.size();
+        return curve;
+    }
+
+    struct CachedRigEntry {
+        std::shared_ptr<const Kite::Skeleton> Rig;
+        std::vector<size_t> EvalOrder;
+        std::vector<Kite::BoneTransform> BindTransforms;
+        std::vector<glm::mat4> BindGlobals;
+    };
+
+} // namespace
+
+int HandleAnimBakeFootLock(const std::vector<std::string>& args) {
+    std::filesystem::path targetPath;
+    std::filesystem::path projectPath;
+    std::string skeletonOverride;
+    std::string format = "text";
+    bool recursive = false;
+    bool dryRun = false;
+    FootLockOptions opts{};
+
+    auto needVal = [&](size_t& i, const std::string& flag, std::string& out) -> bool {
+        if (i + 1 >= args.size()) {
+            std::cerr << "KiteCooker anim-bake-footlock error: Missing value for '" << flag << "'\n";
+            return false;
+        }
+        out = args[++i];
+        return true;
+    };
+
+    for (size_t i = 0; i < args.size(); ++i) {
+        const auto& arg = args[i];
+        if (arg == "--recursive" || arg == "-r") {
+            recursive = true;
+        } else if (arg == "--dry-run") {
+            dryRun = true;
+        } else if (arg == "--project") {
+            std::string v; if (!needVal(i, arg, v)) return 2;
+            projectPath = Kite::PathFromUtf8(v);
+        } else if (arg == "--skeleton") {
+            if (!needVal(i, arg, skeletonOverride)) return 2;
+        } else if (arg == "--left-foot") {
+            if (!needVal(i, arg, opts.LeftFootBone)) return 2;
+        } else if (arg == "--right-foot") {
+            if (!needVal(i, arg, opts.RightFootBone)) return 2;
+        } else if (arg == "--speed-threshold") {
+            std::string v; if (!needVal(i, arg, v)) return 2;
+            opts.SpeedThreshold = std::stof(v);
+        } else if (arg == "--height-threshold") {
+            std::string v; if (!needVal(i, arg, v)) return 2;
+            opts.HeightThreshold = std::stof(v);
+        } else if (arg == "--min-hold") {
+            std::string v; if (!needVal(i, arg, v)) return 2;
+            opts.MinHold = std::stof(v);
+        } else if (arg == "--blend-time") {
+            std::string v; if (!needVal(i, arg, v)) return 2;
+            opts.BlendTime = std::stof(v);
+        } else if (arg == "--format") {
+            if (!needVal(i, arg, format)) return 2;
+            format = ToLowerAscii(format);
+        } else if (!arg.empty() && arg[0] != '-' && targetPath.empty()) {
+            targetPath = Kite::PathFromUtf8(arg);
+        } else {
+            std::cerr << "KiteCooker anim-bake-footlock error: Unknown option '" << arg << "'\n";
+            return 2;
+        }
+    }
+
+    if (targetPath.empty()) {
+        std::cerr << "Usage: KiteCooker anim-bake-footlock <clip_or_dir> [--recursive] [--project <p>] [--skeleton <skel>] [--left-foot <bone>] [--right-foot <bone>] [--speed-threshold <m/s>] [--height-threshold <m>] [--min-hold <s>] [--blend-time <s>] [--dry-run] [--format text|json]\n";
+        return 2;
+    }
+
+    std::error_code ec;
+    if (!std::filesystem::exists(targetPath, ec)) {
+        std::cerr << "KiteCooker anim-bake-footlock error: Path not found: " << Kite::PathToUtf8(targetPath) << "\n";
+        return 1;
+    }
+
+    AutoConfigureAssetDirectory(projectPath, targetPath);
+
+    const bool isDir = std::filesystem::is_directory(targetPath, ec);
+    std::vector<std::filesystem::path> clipFiles;
+    if (isDir) {
+        auto collect = [&](const std::filesystem::path& p) {
+            if (ToLowerAscii(Kite::PathToUtf8(p.extension())) == ".kiteasset") {
+                clipFiles.push_back(p);
+            }
+        };
+        if (recursive) {
+            for (const auto& entry : std::filesystem::recursive_directory_iterator(targetPath, ec)) {
+                if (!ec && entry.is_regular_file(ec)) collect(entry.path());
+            }
+        } else {
+            for (const auto& entry : std::filesystem::directory_iterator(targetPath, ec)) {
+                if (!ec && entry.is_regular_file(ec)) collect(entry.path());
+            }
+        }
+        std::sort(clipFiles.begin(), clipFiles.end());
+    } else {
+        clipFiles.push_back(targetPath);
+    }
+
+    std::unordered_map<std::string, CachedRigEntry> rigCache;
+    auto loadRigCached = [&](const std::filesystem::path& skelPath, std::string& outErr) -> const CachedRigEntry* {
+        const std::string key = Kite::PathToUtf8(std::filesystem::weakly_canonical(skelPath, ec));
+        if (auto it = rigCache.find(key); it != rigCache.end()) {
+            return &it->second;
+        }
+        Kite::SkeletonDefinition skelDef;
+        if (!Kite::AnimationAssetCodec::LoadSkeleton(Kite::PathToUtf8(skelPath), skelDef, &outErr)) {
+            return nullptr;
+        }
+        auto rig = Kite::BuildAnimationSkeleton(skelDef, &outErr);
+        if (!rig || !rig->IsValid()) {
+            if (outErr.empty()) outErr = "Invalid skeleton: " + key;
+            return nullptr;
+        }
+        CachedRigEntry entry;
+        entry.Rig = rig;
+        if (!rig->BuildEvaluationOrder(entry.EvalOrder)) {
+            outErr = "Failed building skeleton evaluation order: " + key;
+            return nullptr;
+        }
+        Kite::AnimationPose bindPose;
+        bindPose.InitFromSkeletonBindPose(*rig);
+        entry.BindTransforms = bindPose.Transforms;
+        if (!bindPose.ComputeGlobalMatricesWithOrder(*rig, entry.EvalOrder, entry.BindGlobals)) {
+            outErr = "Failed computing bind-pose globals: " + key;
+            return nullptr;
+        }
+        auto [insIt, _] = rigCache.emplace(key, std::move(entry));
+        return &insIt->second;
+    };
+
+    struct ClipBakeReport {
+        std::string Path;
+        std::string Name;
+        bool Written = false;
+        FootLockCurveStats Left;
+        FootLockCurveStats Right;
+    };
+
+    std::vector<ClipBakeReport> reports;
+    size_t failed = 0;
+
+    for (const auto& clipPath : clipFiles) {
+        std::string err;
+        Kite::AnimationClipDefinition def;
+        if (!Kite::AnimationAssetCodec::LoadAnimationClip(Kite::PathToUtf8(clipPath), def, &err)) {
+            if (isDir) {
+                continue; // Skip non-AnimationClip .kiteasset files during directory scans
+            }
+            std::cerr << "KiteCooker anim-bake-footlock error (" << Kite::PathToUtf8(clipPath) << "): " << err << "\n";
+            return 1;
+        }
+
+        const std::string skelRef = skeletonOverride.empty() ? def.SkeletonRef : skeletonOverride;
+        const auto skelPath = ResolveSkeletonDiskPath(skelRef, clipPath);
+        if (skelPath.empty()) {
+            std::cerr << "KiteCooker anim-bake-footlock error: Cannot resolve skeleton '" << skelRef
+                      << "' for clip '" << Kite::PathToUtf8(clipPath) << "'\n";
+            ++failed;
+            if (!isDir) return 1;
+            continue;
+        }
+
+        const CachedRigEntry* rigEntry = loadRigCached(skelPath, err);
+        if (!rigEntry) {
+            std::cerr << "KiteCooker anim-bake-footlock error: " << err << "\n";
+            ++failed;
+            if (!isDir) return 1;
+            continue;
+        }
+
+        const Kite::Skeleton& rig = *rigEntry->Rig;
+        const int32_t leftIdx = ResolveFootBoneIndex(
+            rig, opts.LeftFootBone, { "ball_l", "foot_l", "LeftToeBase", "LeftFoot", "mixamorig:LeftFoot" });
+        const int32_t rightIdx = ResolveFootBoneIndex(
+            rig, opts.RightFootBone, { "ball_r", "foot_r", "RightToeBase", "RightFoot", "mixamorig:RightFoot" });
+        if (leftIdx < 0 || rightIdx < 0) {
+            std::cerr << "KiteCooker anim-bake-footlock error: Failed resolving left/right foot bones on skeleton '"
+                      << Kite::PathToUtf8(skelPath) << "' (left=" << leftIdx << ", right=" << rightIdx << ")\n";
+            ++failed;
+            if (!isDir) return 1;
+            continue;
+        }
+
+        const size_t boneCount = rig.GetBoneCount();
+        std::vector<int32_t> boneToChannel(boneCount, -1);
+        for (size_t ci = 0; ci < def.Channels.size(); ++ci) {
+            const auto& ch = def.Channels[ci];
+            const int32_t bIdx = rig.FindBoneIndex(ch.BoneName);
+            if (bIdx >= 0 && static_cast<size_t>(bIdx) < boneCount) {
+                boneToChannel[static_cast<size_t>(bIdx)] = static_cast<int32_t>(ci);
+            } else if (ch.BoneIndex >= 0 && static_cast<size_t>(ch.BoneIndex) < boneCount &&
+                       boneToChannel[static_cast<size_t>(ch.BoneIndex)] < 0) {
+                boneToChannel[static_cast<size_t>(ch.BoneIndex)] = static_cast<int32_t>(ci);
+            }
+        }
+
+        const float duration = std::max(0.0f, def.Duration);
+        const float sampleHz = std::clamp(def.FrameRate > 1.0f ? def.FrameRate : 30.0f, 15.0f, 120.0f);
+        const size_t sampleCount = (duration <= 1e-4f)
+            ? 2u
+            : std::clamp<size_t>(static_cast<size_t>(std::ceil(duration * sampleHz)) + 1u, 2u, 4096u);
+
+        std::vector<float> times(sampleCount, 0.0f);
+        std::vector<glm::vec3> posL(sampleCount, glm::vec3(0.0f));
+        std::vector<glm::vec3> posR(sampleCount, glm::vec3(0.0f));
+        Kite::AnimationPose pose(boneCount);
+        std::vector<glm::mat4> globals(boneCount, glm::mat4(1.0f));
+
+        for (size_t s = 0; s < sampleCount; ++s) {
+            const float t = (duration <= 1e-4f) ? 0.0f : (duration * static_cast<float>(s) / static_cast<float>(sampleCount - 1u));
+            times[s] = t;
+            pose.Transforms = rigEntry->BindTransforms;
+            for (size_t b = 0; b < boneCount; ++b) {
+                const int32_t ci = boneToChannel[b];
+                if (ci >= 0) {
+                    pose.Transforms[b] = def.Channels[static_cast<size_t>(ci)].EvaluateBoneTransform(
+                        t, rigEntry->BindTransforms[b]);
+                }
+            }
+            if (!pose.ComputeGlobalMatricesWithOrder(rig, rigEntry->EvalOrder, globals)) {
+                globals = rigEntry->BindGlobals;
+            }
+            posL[s] = glm::vec3(globals[static_cast<size_t>(leftIdx)][3]);
+            posR[s] = glm::vec3(globals[static_cast<size_t>(rightIdx)][3]);
+        }
+
+        const float bindLeftY = rigEntry->BindGlobals[static_cast<size_t>(leftIdx)][3].y;
+        const float bindRightY = rigEntry->BindGlobals[static_cast<size_t>(rightIdx)][3].y;
+
+        FootLockCurveStats statsL{}, statsR{};
+        statsL.BoneName = rig.GetBones()[static_cast<size_t>(leftIdx)].Name;
+        statsR.BoneName = rig.GetBones()[static_cast<size_t>(rightIdx)].Name;
+        Kite::AnimationFloatCurve curveL = BuildFootLockCurve(
+            "curve-footlock-l", "FootLock_L", times, posL, bindLeftY, duration, opts, statsL);
+        Kite::AnimationFloatCurve curveR = BuildFootLockCurve(
+            "curve-footlock-r", "FootLock_R", times, posR, bindRightY, duration, opts, statsR);
+
+        // Replace existing FootLock_L / FootLock_R while preserving all other curves & metadata.
+        def.Curves.erase(
+            std::remove_if(def.Curves.begin(), def.Curves.end(), [](const Kite::AnimationFloatCurve& c) {
+                return c.Name == "FootLock_L" || c.Name == "FootLock_R";
+            }),
+            def.Curves.end());
+        def.Curves.push_back(std::move(curveL));
+        def.Curves.push_back(std::move(curveR));
+
+        bool written = false;
+        if (!dryRun) {
+            if (!def.ChannelDataRef.empty()) {
+                // Save metadata text ONLY — never touch the .animbin sidecar!
+                Kite::AnimationClipDefinition metaDef = def;
+                metaDef.Channels.clear();
+                Kite::AssetDocument doc;
+                if (!Kite::AnimationAssetCodec::EncodeAnimationClip(metaDef, doc)) {
+                    std::cerr << "KiteCooker anim-bake-footlock error: Failed encoding metadata for "
+                              << Kite::PathToUtf8(clipPath) << "\n";
+                    ++failed;
+                    if (!isDir) return 1;
+                    continue;
+                }
+                const std::string text = Kite::AssetDSL::SerializeDocument(doc);
+                if (!Kite::FileSystem::WriteIdentifiedTextFile(clipPath, text, &err)) {
+                    std::cerr << "KiteCooker anim-bake-footlock error: Failed writing "
+                              << Kite::PathToUtf8(clipPath) << ": " << err << "\n";
+                    ++failed;
+                    if (!isDir) return 1;
+                    continue;
+                }
+                written = true;
+            } else {
+                if (!Kite::AnimationAssetCodec::SaveAnimationClipInline(Kite::PathToUtf8(clipPath), def, &err)) {
+                    std::cerr << "KiteCooker anim-bake-footlock error: Failed saving inline clip "
+                              << Kite::PathToUtf8(clipPath) << ": " << err << "\n";
+                    ++failed;
+                    if (!isDir) return 1;
+                    continue;
+                }
+                written = true;
+            }
+        }
+
+        reports.push_back({ Kite::PathToUtf8(clipPath), def.Name, written, statsL, statsR });
+    }
+
+    if (format == "json") {
+        std::cout << "{\n  \"dryRun\": " << (dryRun ? "true" : "false")
+                  << ",\n  \"bakedCount\": " << reports.size()
+                  << ",\n  \"failedCount\": " << failed
+                  << ",\n  \"clips\": [\n";
+        for (size_t i = 0; i < reports.size(); ++i) {
+            const auto& r = reports[i];
+            if (i) std::cout << ",\n";
+            std::cout << "    {\"name\": \"" << JsonEscape(r.Name)
+                      << "\", \"path\": \"" << JsonEscape(r.Path)
+                      << "\", \"written\": " << (r.Written ? "true" : "false")
+                      << ", \"leftBone\": \"" << JsonEscape(r.Left.BoneName)
+                      << "\", \"leftCoverage\": " << std::fixed << std::setprecision(4) << r.Left.Coverage
+                      << ", \"leftKeys\": " << r.Left.KeyCount
+                      << ", \"leftMinY\": " << r.Left.ClipMinY
+                      << ", \"leftFloorY\": " << r.Left.FloorRefY
+                      << ", \"leftSpeedMin\": " << r.Left.MinSpeed
+                      << ", \"leftSpeedMax\": " << r.Left.MaxSpeed
+                      << ", \"rightBone\": \"" << JsonEscape(r.Right.BoneName)
+                      << "\", \"rightCoverage\": " << r.Right.Coverage
+                      << ", \"rightKeys\": " << r.Right.KeyCount
+                      << ", \"rightMinY\": " << r.Right.ClipMinY
+                      << ", \"rightFloorY\": " << r.Right.FloorRefY
+                      << ", \"rightSpeedMin\": " << r.Right.MinSpeed
+                      << ", \"rightSpeedMax\": " << r.Right.MaxSpeed
+                      << "}";
+        }
+        std::cout << "\n  ]\n}\n";
+    } else {
+        for (const auto& r : reports) {
+            std::cout << (dryRun ? "[DRY-RUN] " : "[BAKED] ") << r.Name
+                      << " | L(" << r.Left.BoneName << "): "
+                      << std::fixed << std::setprecision(1) << (r.Left.Coverage * 100.0f)
+                      << "% (" << r.Left.KeyCount << " keys, spd "
+                      << std::setprecision(2) << r.Left.MinSpeed << ".." << r.Left.MaxSpeed << " m/s)"
+                      << " | R(" << r.Right.BoneName << "): "
+                      << std::setprecision(1) << (r.Right.Coverage * 100.0f)
+                      << "% (" << r.Right.KeyCount << " keys, spd "
+                      << std::setprecision(2) << r.Right.MinSpeed << ".." << r.Right.MaxSpeed << " m/s)\n";
+        }
+        std::cout << "Summary: " << reports.size() << " clip(s) processed, " << failed << " failed"
+                  << (dryRun ? " (dry-run)" : "") << "\n";
+    }
+
+    return (failed > 0) ? 1 : 0;
 }
 
 } // namespace KiteCookerCli

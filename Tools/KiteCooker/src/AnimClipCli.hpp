@@ -21,4 +21,5 @@ namespace KiteCookerCli {
     int HandleAnimInspect(const std::vector<std::string>& args);
     int HandleAnimUnpack(const std::vector<std::string>& args);
     int HandleAnimPack(const std::vector<std::string>& args);
+    int HandleAnimBakeFootLock(const std::vector<std::string>& args);
 } // namespace KiteCookerCli

@@ -305,6 +305,136 @@ namespace {
 #endif
     }
 
+    bool TestAnimBakeFootLockCli(const std::string& cookerExe) {
+        if (cookerExe.empty() || !std::filesystem::exists(cookerExe)) {
+            std::cout << "[M64-C1.2] Skipping TestAnimBakeFootLockCli (KiteCooker path not supplied)\n";
+            return true;
+        }
+        std::cout << "[M64-C1.2] Running TestAnimBakeFootLockCli...\n";
+        bool ok = true;
+        ScopedTempDir tmp("FootLockBake");
+        const auto assetsDir = tmp.Root / "assets";
+        std::filesystem::create_directories(assetsDir);
+
+        const auto rigDef = MakeRigDef();
+        std::string err;
+        ok &= Check(Kite::AnimationAssetCodec::SaveSkeleton((assetsDir / "Rig.kiteasset").string(), rigDef, &err),
+                    "Save Rig.kiteasset for footlock bake test");
+
+        // Build synthetic walking clip (duration = 1.0s, 30 fps, root moves +2.0 m/s along +Z).
+        // [0.0..0.5s]: Left foot planted in world at z=0.5, y=0.05; Right foot swings & lifts.
+        // [0.5..1.0s]: Right foot planted in world at z=1.5, y=0.05; Left foot swings & lifts.
+        Kite::AnimationClipDefinition clipDef;
+        clipDef.SchemaVersion = 1u;
+        clipDef.Id = Kite::GenerateAnimationId();
+        clipDef.Name = "SynthWalk";
+        clipDef.Duration = 1.0f;
+        clipDef.FrameRate = 30.0f;
+        clipDef.SkeletonRef = "Rig.kiteasset";
+        clipDef.CompatibilitySignature = rigDef.CompatibilitySignature;
+
+        Kite::AnimationFloatCurve keepCurve;
+        keepCurve.Id = "curve-keep";
+        keepCurve.Name = "KeepMe";
+        keepCurve.Interpolation = Kite::AnimationInterpolation::Linear;
+        keepCurve.Keys.push_back({ 0.0f, 0.25f });
+        keepCurve.Keys.push_back({ 1.0f, 0.75f });
+        clipDef.Curves.push_back(std::move(keepCurve));
+
+        Kite::AnimationChannel chRoot, chL, chR;
+        chRoot.BoneName = "root"; chRoot.BoneIndex = 0;
+        chL.BoneName = "foot_l"; chL.BoneIndex = 2;
+        chR.BoneName = "foot_r"; chR.BoneIndex = 3;
+
+        for (int i = 0; i <= 30; ++i) {
+            const float t = static_cast<float>(i) / 30.0f;
+            const float rootZ = 2.0f * t;
+            chRoot.Positions.push_back({ t, glm::vec3(0.0f, 0.0f, rootZ) });
+            chRoot.Rotations.push_back({ t, glm::quat(1.0f, 0.0f, 0.0f, 0.0f) });
+
+            glm::vec3 worldL(-0.12f, 0.05f, 0.5f);
+            glm::vec3 worldR(0.12f, 0.05f, 1.5f);
+            if (t > 0.5f) {
+                const float u = (t - 0.5f) / 0.5f;
+                worldL.z = 0.5f + 2.0f * u;
+                worldL.y = 0.05f + 0.22f * std::sin(u * 3.14159265f);
+            } else {
+                const float u = t / 0.5f;
+                worldR.z = -0.5f + 2.0f * u;
+                worldR.y = 0.05f + 0.22f * std::sin(u * 3.14159265f);
+            }
+            // Convert world positions into pelvis-local (pelvis is at y=0.95 above root).
+            chL.Positions.push_back({ t, glm::vec3(worldL.x, worldL.y - 0.95f, worldL.z - rootZ) });
+            chR.Positions.push_back({ t, glm::vec3(worldR.x, worldR.y - 0.95f, worldR.z - rootZ) });
+        }
+        clipDef.Channels = { chRoot, chL, chR };
+
+        const auto clipPath = assetsDir / "SynthWalk.kiteasset";
+        ok &= Check(Kite::AnimationAssetCodec::SaveAnimationClipWithSidecar(clipPath.string(), clipDef, &err),
+                    "Save SynthWalk.kiteasset with .animbin sidecar");
+        const auto binPath = assetsDir / "SynthWalk.animbin";
+        const auto binSizeBefore = std::filesystem::file_size(binPath);
+        const auto binMtimeBefore = std::filesystem::last_write_time(binPath);
+
+        std::string cmd = "\"" + cookerExe + "\" anim-bake-footlock \"" + clipPath.string() +
+                          "\" --skeleton \"" + (assetsDir / "Rig.kiteasset").string() + "\" --format json";
+#ifdef _WIN32
+        cmd = "\"" + cmd + "\"";
+        FILE* pipe = _popen(cmd.c_str(), "r");
+#else
+        FILE* pipe = popen(cmd.c_str(), "r");
+#endif
+        ok &= Check(pipe != nullptr, "Launch KiteCooker anim-bake-footlock");
+        std::string outText;
+        if (pipe) {
+            char buf[512];
+            while (std::fgets(buf, sizeof(buf), pipe)) outText += buf;
+#ifdef _WIN32
+            const int rc = _pclose(pipe);
+#else
+            const int rc = pclose(pipe);
+#endif
+            ok &= Check(rc == 0, ("KiteCooker anim-bake-footlock exit 0: " + outText).c_str());
+        }
+
+        // Verify .animbin sidecar was untouched.
+        ok &= Check(std::filesystem::file_size(binPath) == binSizeBefore, ".animbin size unchanged");
+        ok &= Check(std::filesystem::last_write_time(binPath) == binMtimeBefore, ".animbin mtime unchanged");
+
+        Kite::AnimationClipDefinition reloaded;
+        ok &= Check(Kite::AnimationAssetCodec::LoadAnimationClip(clipPath.string(), reloaded, &err),
+                    ("Reload baked SynthWalk.kiteasset: " + err).c_str());
+        ok &= Check(reloaded.Channels.size() == 3u, "Reloaded clip keeps all 3 bone channels");
+
+        const Kite::AnimationFloatCurve* cL = nullptr;
+        const Kite::AnimationFloatCurve* cR = nullptr;
+        const Kite::AnimationFloatCurve* cKeep = nullptr;
+        for (const auto& c : reloaded.Curves) {
+            if (c.Name == "FootLock_L") cL = &c;
+            if (c.Name == "FootLock_R") cR = &c;
+            if (c.Name == "KeepMe") cKeep = &c;
+        }
+        ok &= Check(cKeep != nullptr && cKeep->Keys.size() == 2u, "Existing non-footlock curve preserved");
+        ok &= Check(cL != nullptr && cR != nullptr, "FootLock_L and FootLock_R curves baked");
+        if (cL && cR) {
+            for (const auto& k : cL->Keys) {
+                ok &= Check(k.Value >= 0.0f && k.Value <= 1.0f, "FootLock_L key in [0,1]");
+            }
+            for (const auto& k : cR->Keys) {
+                ok &= Check(k.Value >= 0.0f && k.Value <= 1.0f, "FootLock_R key in [0,1]");
+            }
+            const float lStance = cL->Evaluate(0.25f);
+            const float lSwing  = cL->Evaluate(0.75f);
+            const float rSwing  = cR->Evaluate(0.25f);
+            const float rStance = cR->Evaluate(0.75f);
+            std::cout << "  Baked eval: L(0.25)=" << lStance << " L(0.75)=" << lSwing
+                      << " R(0.25)=" << rSwing << " R(0.75)=" << rStance << "\n";
+            ok &= Check(lStance > 0.9f && lSwing < 0.1f, "FootLock_L high in stance and low in swing");
+            ok &= Check(rStance > 0.9f && rSwing < 0.1f, "FootLock_R high in stance and low in swing");
+        }
+        return ok;
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -317,6 +447,7 @@ int main(int argc, char** argv) {
     bool allOk = true;
     allOk &= TestSteeringAndDebugFlags();
     allOk &= TestAssetLinterA015ToA018(cookerExe);
+    allOk &= TestAnimBakeFootLockCli(cookerExe);
     allOk &= TestEditorUIModelHelpers();
     if (!allOk) {
         std::cerr << "KiteM64SteeringAndToolingTests: FAILED\n";
