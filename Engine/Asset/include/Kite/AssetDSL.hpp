@@ -62,7 +62,8 @@ namespace Kite {
         SoundCue,
         WeatherProfile,
         PoseSearchNormalizationSet,
-        PoseSearchInteractionDatabase
+        PoseSearchInteractionDatabase,
+        VehicleBlueprint
     };
 
     using AssetSourceLocation = TextSourceLocation;

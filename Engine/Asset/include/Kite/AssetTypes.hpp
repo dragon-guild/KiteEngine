@@ -56,7 +56,8 @@ namespace Kite {
         VectorField,
         BehaviorTree,
         SoundCue,
-        WeatherProfile
+        WeatherProfile,
+        VehicleBlueprint
     };
 
     inline const char* AssetTypeToString(AssetType type) {
@@ -93,6 +94,7 @@ namespace Kite {
             case AssetType::BehaviorTree:     return "BehaviorTree";
             case AssetType::SoundCue:         return "SoundCue";
             case AssetType::WeatherProfile:   return "WeatherProfile";
+            case AssetType::VehicleBlueprint: return "VehicleBlueprint";
             case AssetType::None:
             default:                         return "None";
         }
@@ -131,6 +133,7 @@ namespace Kite {
         if (typeStr == "BehaviorTree")                           return AssetType::BehaviorTree;
         if (typeStr == "SoundCue")                               return AssetType::SoundCue;
         if (typeStr == "WeatherProfile")                         return AssetType::WeatherProfile;
+        if (typeStr == "VehicleBlueprint")                       return AssetType::VehicleBlueprint;
         return AssetType::None;
     }
 
@@ -170,6 +173,7 @@ namespace Kite {
                 case AssetKind::BehaviorTree:     return AssetType::BehaviorTree;
                 case AssetKind::SoundCue:         return AssetType::SoundCue;
                 case AssetKind::WeatherProfile:   return AssetType::WeatherProfile;
+                case AssetKind::VehicleBlueprint: return AssetType::VehicleBlueprint;
                 default:                         return AssetType::None;
             }
         }
