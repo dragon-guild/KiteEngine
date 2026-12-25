@@ -9,15 +9,6 @@ AnimationClip {
     duration: 4.9666667
     frameRate: 30
 
-    PoseSearchWindow {
-        id: "psw-entry"
-        kind: "ModifyCost"
-        startTime: 0
-        endTime: 0.12
-        costBias: -0.3
-        tag: "EntryPrefer"
-    }
-
     RootMotion {
         mode: "LocomotionBone"
         locomotionBone: "root"

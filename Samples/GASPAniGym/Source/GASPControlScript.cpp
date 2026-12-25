@@ -44,6 +44,29 @@ namespace {
         return v / std::sqrt(lenSq);
     }
 
+    // Arc-based 2D direction turn that avoids the 180-degree linear-mix singularity
+    // by breaking antiparallel symmetry consistently along tieBreakSign.
+    glm::vec2 RotateDirXZTowards(const glm::vec2& cur,
+                                 const glm::vec2& target,
+                                 float maxAngleRad,
+                                 float tieBreakSign) {
+        const glm::vec2 a = NormalizeXZ(cur, glm::vec2(0.0f, -1.0f));
+        const glm::vec2 b = NormalizeXZ(target, a);
+        const float d = std::clamp(glm::dot(a, b), -1.0f, 1.0f);
+        const float angle = std::acos(d);
+        if (angle < 1e-4f) {
+            return b;
+        }
+        const float crossY = a.x * b.y - a.y * b.x;
+        const float sign = (std::abs(crossY) > 1e-3f)
+            ? ((crossY > 0.0f) ? 1.0f : -1.0f)
+            : ((tieBreakSign >= 0.0f) ? 1.0f : -1.0f);
+        const float stepAng = sign * std::min(angle, std::max(0.0f, maxAngleRad));
+        const float c = std::cos(stepAng);
+        const float s = std::sin(stepAng);
+        return NormalizeXZ(glm::vec2(a.x * c - a.y * s, a.x * s + a.y * c), b);
+    }
+
     // Must match RotateXZIntoFrame in Engine/Animation/src/PoseSearchDatabase.cpp:
     // frameFwd maps to +Z (0, 1) and right = (frameFwd.y, -frameFwd.x).
     glm::vec2 RotateXZIntoCharFrame(const glm::vec2& worldVecXZ, const glm::vec2& frameFwdXZ) {
@@ -81,6 +104,7 @@ void GASPControlScript::OnCreate() {
     m_IsCrouching = false;
     m_IsPivoting = false;
     m_PivotHoldTimer = 0.0f;
+    m_PivotTurnSign = 1.0f;
     m_IsStarting = false;
     m_StartHoldTimer = 0.0f;
     m_PrevWishActive = false;
@@ -269,7 +293,7 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
                 const float simSpeed = glm::length(simVelXZ);
                 const float targetSpeedLen = glm::length(targetVelXZ);
                 glm::vec2 stepTargetFwd = desiredFwdXZ;
-                float stepTurnRate = TurnSpeed;
+                float stepTurnRadPerSec = glm::radians(190.0f);
                 if (!StrafeMode && targetSpeedLen > 0.1f) {
                     const glm::vec2 targetDirXZ = targetVelXZ / targetSpeedLen;
                     const float simDot = (simSpeed > 0.25f) ? glm::dot(simVelXZ / simSpeed, targetDirXZ) : 1.0f;
@@ -278,13 +302,12 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
                     } else {
                         stepTargetFwd = targetDirXZ;
                         if (m_IsPivoting) {
-                            stepTurnRate = std::max(TurnSpeed, 9.0f);
+                            stepTurnRadPerSec = glm::radians(220.0f);
                         }
                     }
                 }
-                const float fAlpha = 1.0f - std::exp(-stepTurnRate * step);
                 simPosXZ += simVelXZ * step;
-                simFwdXZ = NormalizeXZ(glm::mix(simFwdXZ, stepTargetFwd, fAlpha), simFwdXZ);
+                simFwdXZ = RotateDirXZTowards(simFwdXZ, stepTargetFwd, stepTurnRadPerSec * step, m_PivotTurnSign);
                 simT += step;
             }
             outPos[h] = RotateXZIntoCharFrame(simPosXZ, baseFwdXZ);
@@ -838,23 +861,32 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         ? glm::normalize(glm::vec3(preFwdRaw.x, 0.0f, preFwdRaw.z))
         : m_DesiredFaceDir;
     const float faceWishDot = (wishLen > 0.05f) ? glm::dot(preFaceDir, wishDir) : 1.0f;
+    const float faceWishCrossY = (wishLen > 0.05f)
+        ? (preFaceDir.x * wishDir.z - preFaceDir.z * wishDir.x)
+        : 0.0f;
 
     const int32_t gait = (wishLen <= 0.05f)
         ? 0
         : (walkHeld ? 1 : (sprintHeld ? 3 : 2));
 
     // Pivot state machine for sharp Orient-to-Movement reversals (e.g. A <-> D).
-    // Stay in the Pivot DB through braking, apex, and the Turn_180 root-yaw phase
-    // until actual facing has turned into wishDir (or safety timeout elapses).
+    // Lock a consistent turn sign at pivot entry to avoid 180-deg oscillation between Turn_L and Turn_R.
     m_PivotHoldTimer = std::max(0.0f, m_PivotHoldTimer - dt);
     const bool sharpReversal = !StrafeMode && !m_IsCrouching && wishLen > 0.05f &&
                                horizSpeed > 1.35f && velWishDot < -0.35f;
     if (sharpReversal) {
+        if (!m_IsPivoting) {
+            const float camBiasCrossY = camViewForward.x * preFaceDir.z - camViewForward.z * preFaceDir.x;
+            m_PivotTurnSign = (std::abs(faceWishCrossY) > 0.08f)
+                ? ((faceWishCrossY > 0.0f) ? 1.0f : -1.0f)
+                : ((camBiasCrossY >= 0.0f) ? 1.0f : -1.0f);
+        }
         m_IsPivoting = true;
-        m_PivotHoldTimer = 0.85f;
+        m_PivotHoldTimer = 0.65f;
     } else if (m_IsPivoting) {
-        const bool turnFinished = (faceWishDot > 0.65f && velWishDot > 0.55f && horizSpeed > 1.8f);
-        if (StrafeMode || m_IsCrouching || wishLen <= 0.05f || turnFinished || m_PivotHoldTimer <= 0.0f) {
+        const bool turnFinished = (faceWishDot > 0.55f && velWishDot > 0.40f && horizSpeed > 1.4f);
+        const bool reAlignedLowSpeed = (faceWishDot > 0.45f && horizSpeed < 1.5f);
+        if (StrafeMode || m_IsCrouching || wishLen <= 0.05f || turnFinished || reAlignedLowSpeed || m_PivotHoldTimer <= 0.0f) {
             m_IsPivoting = false;
             m_PivotHoldTimer = 0.0f;
         }
@@ -887,8 +919,9 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             ccc.RootMotionMaxSteerDegPerSec = 0.0f;
             ccc.RootMotionSteerWeight = 0.50f;
         } else if (m_IsPivoting) {
-            ccc.RootMotionMaxSteerDegPerSec = (faceWishDot < -0.25f) ? 25.0f : 110.0f;
-            ccc.RootMotionSteerWeight = (faceWishDot < -0.25f) ? 0.08f : 0.35f;
+            const bool brakingEntry = (faceWishDot < -0.25f && horizSpeed > 2.2f);
+            ccc.RootMotionMaxSteerDegPerSec = brakingEntry ? 60.0f : 220.0f;
+            ccc.RootMotionSteerWeight = brakingEntry ? 0.18f : 0.55f;
         } else if (m_IsStarting) {
             ccc.RootMotionMaxSteerDegPerSec = (faceWishDot < 0.50f) ? 45.0f : RootMotionMaxSteerDegPerSec;
             ccc.RootMotionSteerWeight = (faceWishDot < 0.50f) ? 0.15f : RootMotionSteerWeight;
