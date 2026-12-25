@@ -896,7 +896,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         if (anim.AnimatorInstance && anim.AnimatorInstance->GetStateMachine()) {
             auto& inst = anim.AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
             inst.ConfigureMotionMatchBlendStack(6u, Kite::BlendStackCurveMode::Quintic);
-            inst.SetMotionMatchBlendMode(Kite::MotionMatchBlendMode::DeadBlend);
+            inst.SetMotionMatchBlendMode(Kite::MotionMatchBlendMode::CrossfadeStack);
             inst.SetDeadBlendDecayRate(10.0f);
             inst.SetMotionMatchInterruptMode(
                 Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
@@ -1130,7 +1130,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         } else {
             targetFaceDir = wishDir;
             if (m_IsPivoting) {
-                effectiveTurnSpeed = std::max(TurnSpeed, 9.0f);
+                effectiveTurnSpeed = std::max(TurnSpeed, 11.0f);
             }
         }
     }
@@ -1141,6 +1141,9 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             const glm::quat targetRot = glm::angleAxis(targetYaw, glm::vec3(0.0f, 1.0f, 0.0f));
             const float alpha = 1.0f - std::exp(-effectiveTurnSpeed * dt);
             tc.Rotation = glm::normalize(glm::slerp(tc.Rotation, targetRot, std::clamp(alpha, 0.0f, 1.0f)));
+            if (ccc.RuntimeController) {
+                ccc.RuntimeController->SetRotation(tc.Rotation);
+            }
         }
     }
 

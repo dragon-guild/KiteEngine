@@ -34,12 +34,12 @@ public:
     float RunSpeed = 5.0f;
     float SprintSpeed = 6.5f;
     float CrouchSpeed = 1.6f;
-    float TurnSpeed = 6.0f;
+    float TurnSpeed = 8.5f;
     float MouseSensitivity = 0.18f;
     bool InvertMouseX = false;
     bool InvertMouseY = false;
     float MeshForwardYawOffsetDeg = 0.0f;
-    bool EnableRootMotionSteering = true;
+    bool EnableRootMotionSteering = false;
     float RootMotionMaxSteerDegPerSec = 340.0f;
     float RootMotionSteerWeight = 0.70f;
 
