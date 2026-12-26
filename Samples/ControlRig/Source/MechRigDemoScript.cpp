@@ -303,13 +303,13 @@ void MechRigDemoScript::EnsureFxPool() {
 
     m_MuzzleFlashEnt = makeFxMesh("WT_MuzzleFlash", glm::vec4(1.0f, 0.85f, 0.28f, 1.0f), 1.4f);
     if (m_MuzzleFlashEnt) {
-        m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.72f, 0.28f), 45.0f, 18.0f, 1.5f);
+        m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.72f, 0.28f), 12.0f, 10.0f, 1.5f);
     }
 
     for (size_t i = 0; i < m_Shells.size(); ++i) {
         auto ent = makeFxMesh("WT_Shell_" + std::to_string(i), glm::vec4(1.0f, 0.78f, 0.18f, 1.0f), 0.35f);
         if (ent) {
-            ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.65f, 0.18f), 14.0f, 8.0f, 1.5f);
+            ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.65f, 0.18f), 4.0f, 5.0f, 1.5f);
         }
         m_Shells[i].Ent = ent;
         m_Shells[i].Active = false;
@@ -318,7 +318,7 @@ void MechRigDemoScript::EnsureFxPool() {
     for (size_t i = 0; i < m_Explosions.size(); ++i) {
         auto ent = makeFxMesh("WT_Explosion_" + std::to_string(i), glm::vec4(1.0f, 0.45f, 0.08f, 1.0f), 1.0f);
         if (ent) {
-            ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.48f, 0.10f), 55.0f, 22.0f, 1.5f);
+            ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.48f, 0.10f), 16.0f, 12.0f, 1.5f);
         }
         m_Explosions[i].Ent = ent;
         m_Explosions[i].Active = false;
@@ -371,7 +371,7 @@ void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3
         mfTc.Scale = glm::vec3(1.55f);
         SetEntityVisible(m_MuzzleFlashEnt, true);
         if (m_MuzzleFlashEnt.HasComponent<Kite::PointLightComponent>()) {
-            m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = 48.0f;
+            m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = 12.0f;
         }
     }
 
@@ -406,7 +406,7 @@ void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, float scaleMul) {
                 tc.Scale = glm::vec3(0.55f * scaleMul);
             }
             if (ex.Ent && ex.Ent.HasComponent<Kite::PointLightComponent>()) {
-                ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 60.0f * scaleMul;
+                ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 16.0f * scaleMul;
             }
             SetEntityVisible(ex.Ent, true);
             return;
@@ -432,7 +432,7 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
             m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>().Scale = glm::vec3(0.6f + 1.1f * k);
         }
         if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::PointLightComponent>()) {
-            m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = 48.0f * k;
+            m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = 12.0f * k;
         }
         if (m_MuzzleFlashTimer <= 0.0f) {
             SetEntityVisible(m_MuzzleFlashEnt, false);
@@ -513,7 +513,7 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
             ex.Ent.GetComponent<Kite::TransformComponent>().Scale = glm::vec3(radius);
         }
         if (ex.Ent && ex.Ent.HasComponent<Kite::PointLightComponent>()) {
-            ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 60.0f * (1.0f - t) * (1.0f - t);
+            ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 16.0f * (1.0f - t) * (1.0f - t);
         }
         if (ex.Timer >= ex.Duration) {
             ex.Active = false;
