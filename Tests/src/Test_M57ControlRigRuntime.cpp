@@ -1106,6 +1106,198 @@ namespace {
               "Model-space SpringStep converges smoothly to new parent goal");
     }
 
+    void TestRealMechControlRig() {
+        const std::filesystem::path skelPath = "Samples/ControlRig/Content/characters/Mech/Mech_Skeleton.kiteasset";
+        const std::filesystem::path rigPath = "Samples/ControlRig/Content/characters/Mech/Mech_ControlRig.kiteasset";
+        if (!std::filesystem::exists(skelPath) || !std::filesystem::exists(rigPath)) {
+            std::cout << "[SKIP] Real Mech Control Rig assets not found from CWD\n";
+            return;
+        }
+
+        SkeletonDefinition skelDef;
+        std::string err;
+        Check(AnimationAssetCodec::LoadSkeleton(skelPath.string(), skelDef, &err), "Load Mech_Skeleton.kiteasset");
+        auto rig = std::make_shared<Skeleton>(skelDef.Name);
+        for (const auto& b : skelDef.Bones) {
+            rig->AddBone(b);
+        }
+        rig->RebuildDerivedData();
+
+        RigGraphDefinition rigDef;
+        Check(AnimationAssetCodec::LoadRigGraph(rigPath.string(), rigDef, &err), "Load Mech_ControlRig.kiteasset");
+        std::shared_ptr<RigGraphProgram> prog;
+        Check(RigGraphProgram::Compile(rigDef, *rig, prog, &err), "Compile Mech_ControlRig.kiteasset");
+        if (!prog) {
+            std::cerr << "  Mech rig compile err: " << err << "\n";
+            return;
+        }
+
+        Check(prog->Controls.size() > 40u, "Mech rig has > 40 controls");
+        Check(prog->Ops.size() > 150u, "Mech rig has > 150 compiled ops");
+        Check(prog->SpringSlotCount == 19u, "Mech rig has 19 jiggle spring slots");
+
+        // Bind pose baseline
+        AnimationPose bindPose;
+        bindPose.InitFromSkeletonBindPose(*rig);
+        std::vector<glm::mat4> bindG;
+        bindPose.ComputeGlobalMatrices(*rig, bindG);
+        std::vector<BoneTransform> bindCopy = bindPose.Transforms;
+
+        // 1. Default Pose Zero-Drift Check
+        RigControlStateBuffer cs;
+        cs.InitializeFromProgram(*prog);
+        AnimationPose pose = bindPose;
+        RigGraphScratch scratch;
+        RigGraphExecutionContext ctx;
+        ctx.FixedDt = 1.0f / 60.0f;
+        ctx.BindPoseTransforms = &bindCopy;
+        ctx.ControlState = &cs;
+        Check(RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, &err), "Mech rig default pose execute");
+        if (!err.empty()) std::cerr << "  Mech default err: " << err << "\n";
+        std::vector<glm::mat4> defG;
+        pose.ComputeGlobalMatrices(*rig, defG);
+        float maxDrift = 0.0f;
+        std::string worstBone;
+        for (size_t i = 0; i < rig->GetBoneCount(); ++i) {
+            const float d = glm::length(glm::vec3(defG[i][3]) - glm::vec3(bindG[i][3]));
+            if (d > maxDrift) {
+                maxDrift = d;
+                worstBone = rig->GetBone(static_cast<int>(i))->Name;
+            }
+            const float sx = glm::length(glm::vec3(defG[i][0]));
+            Check(sx > 0.005f && sx < 0.02f, "Mech bone scale stays ~0.01 (no 100x blowup)");
+        }
+        if (maxDrift >= 0.005f) {
+            std::cerr << "  maxDrift=" << maxDrift << "m on bone '" << worstBone << "'\n";
+        }
+        Check(maxDrift < 0.005f, "Mech default pose zero-drift (< 5mm across all 154 bones)");
+
+        // 2. Turret Aim Check
+        BoneTransform canDelta;
+        canDelta.Translation = glm::vec3(3.0f, 1.5f, 0.0f);
+        cs.SetTransform(*prog, "cannon_ctrl", canDelta, false);
+        // 3. CrouchCheck (base down 0.50m while feet remain planted)
+        BoneTransform baseDelta;
+        baseDelta.Translation = glm::vec3(0.0f, -0.50f, 0.0f);
+        cs.SetTransform(*prog, "base_ctrl", baseDelta, false);
+
+        pose = bindPose;
+        Check(RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, &err), "Mech crouched + aimed pose execute");
+        std::vector<glm::mat4> actG;
+        pose.ComputeGlobalMatrices(*rig, actG);
+
+        const int tbIdx = rig->FindBoneIndex("turret_base");
+        const int mgIdx = rig->FindBoneIndex("main_gun");
+        const int c1Idx = rig->FindBoneIndex("cannon_01");
+        const glm::vec3 turretFwd = glm::normalize(glm::vec3(actG[tbIdx] * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)));
+        (void)turretFwd;
+        const glm::vec3 turretBindDir = glm::normalize(glm::vec3(bindG[c1Idx][3]) - glm::vec3(bindG[tbIdx][3]));
+        const glm::mat3 tbBindRot(
+            glm::normalize(glm::vec3(bindG[tbIdx][0])),
+            glm::normalize(glm::vec3(bindG[tbIdx][1])),
+            glm::normalize(glm::vec3(bindG[tbIdx][2])));
+        const glm::mat3 tbActRot(
+            glm::normalize(glm::vec3(actG[tbIdx][0])),
+            glm::normalize(glm::vec3(actG[tbIdx][1])),
+            glm::normalize(glm::vec3(actG[tbIdx][2])));
+        const glm::vec3 tbLocalFwd = glm::transpose(tbBindRot) * turretBindDir;
+        const glm::vec3 tbActFwd = glm::normalize(tbActRot * tbLocalFwd);
+        const glm::vec3 tbLocalUp = glm::transpose(tbBindRot) * glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 tbActUp = glm::normalize(tbActRot * tbLocalUp);
+        Check(tbActFwd.x > 0.35f, "turret_base yaws cleanly toward +X target");
+        Check(tbActUp.y > 0.99f, "turret_base stays upright while yawing");
+
+        const glm::vec3 gunBindDir = glm::normalize(glm::vec3(bindG[c1Idx][3]) - glm::vec3(bindG[mgIdx][3]));
+        const glm::vec3 gunActDir = glm::normalize(glm::vec3(actG[c1Idx][3]) - glm::vec3(actG[mgIdx][3]));
+        Check(gunActDir.y > gunBindDir.y + 0.08f, "main_gun pitches upward toward elevated target");
+
+        // 4. Leg IK reach + legpump slide
+        const char* legTags[4] = { "fr_l", "fr_r", "bk_l", "bk_r" };
+        for (const char* tag : legTags) {
+            const std::string tStr(tag);
+            const std::string side = tStr.substr(0, 2);
+            const std::string lr = tStr.substr(3, 1);
+            const std::string l4Name = "leg_" + side + "_04_" + lr;
+            const std::string pumpName = "legpump_" + side + "_" + lr;
+            const int l4Idx = rig->FindBoneIndex(l4Name);
+            const int pIdx = rig->FindBoneIndex(pumpName);
+            const float footErr = glm::length(glm::vec3(actG[l4Idx][3]) - glm::vec3(bindG[l4Idx][3]));
+            if (footErr >= 0.05f) {
+                std::cerr << "  footErr(" << l4Name << ")=" << footErr << "m\n";
+            }
+            Check(footErr < 0.05f, "Leg IK keeps ankle planted within 5cm while crouching 50cm");
+            const float pumpSlide = std::abs(pose.Transforms[pIdx].Translation.x - bindPose.Transforms[pIdx].Translation.x);
+            Check(pumpSlide > 0.5f, "legpump bone slides measurably along local X during crouch");
+        }
+
+        // 5. All 22 Pistons Bidirectional Aim Alignment Check
+        int pistonChecked = 0;
+        for (const auto& b : skelDef.Bones) {
+            if (b.Name.find("piston") == std::string::npos || b.Name.find("_01") == std::string::npos) continue;
+            std::string endName = b.Name;
+            const size_t p1 = endName.find("_01_");
+            if (p1 != std::string::npos) {
+                endName.replace(p1, 4, "_02_");
+            } else {
+                const size_t p2 = endName.find("_01");
+                if (p2 != std::string::npos) endName.replace(p2, 3, "_02");
+            }
+            const int sIdx = rig->FindBoneIndex(b.Name);
+            const int eIdx = rig->FindBoneIndex(endName);
+            if (sIdx < 0 || eIdx < 0) continue;
+
+            auto checkAimDot = [&](int aIdx, int bIdx) {
+                const glm::mat3 bindR(
+                    glm::normalize(glm::vec3(bindG[aIdx][0])),
+                    glm::normalize(glm::vec3(bindG[aIdx][1])),
+                    glm::normalize(glm::vec3(bindG[aIdx][2])));
+                const glm::mat3 actR(
+                    glm::normalize(glm::vec3(actG[aIdx][0])),
+                    glm::normalize(glm::vec3(actG[aIdx][1])),
+                    glm::normalize(glm::vec3(actG[aIdx][2])));
+                const glm::vec3 bindDir = glm::normalize(glm::vec3(bindG[bIdx][3]) - glm::vec3(bindG[aIdx][3]));
+                const glm::vec3 localAim = glm::transpose(bindR) * bindDir;
+                const glm::vec3 actAim = glm::normalize(actR * localAim);
+                const glm::vec3 actDir = glm::normalize(glm::vec3(actG[bIdx][3]) - glm::vec3(actG[aIdx][3]));
+                const float d = glm::dot(actAim, actDir);
+                if (d <= 0.995f) {
+                    std::cerr << "  piston aim dot(" << rig->GetBone(aIdx)->Name << "->"
+                              << rig->GetBone(bIdx)->Name << ")=" << d << "\n";
+                }
+                Check(d > 0.995f, "Hydraulic piston aim alignment dot > 0.995");
+            };
+            checkAimDot(sIdx, eIdx);
+            checkAimDot(eIdx, sIdx);
+            ++pistonChecked;
+        }
+        Check(pistonChecked == 22, "All 22 hydraulic piston pairs verified");
+
+        // 6. Jiggle Spring Check (antenna_02_l & topcord_02_l lag then converge)
+        const int antIdx = rig->FindBoneIndex("antenna_02_l");
+        const int topIdx = rig->FindBoneIndex("topcord_02_l");
+        const glm::vec3 antStart = glm::vec3(defG[antIdx][3]);
+        const glm::vec3 antAfter1 = glm::vec3(actG[antIdx][3]);
+        const glm::vec3 topAfter1 = glm::vec3(actG[topIdx][3]);
+
+        // Run without spring override to know the rigid goal position
+        RigGraphScratch noSpringScratch;
+        for (int s = 0; s < 60; ++s) {
+            pose = bindPose;
+            Check(RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, &err), "Mech jiggle converge tick");
+        }
+        std::vector<glm::mat4> convG;
+        pose.ComputeGlobalMatrices(*rig, convG);
+        const glm::vec3 antConv = glm::vec3(convG[antIdx][3]);
+        const glm::vec3 topConv = glm::vec3(convG[topIdx][3]);
+        Check(glm::length(antConv - antStart) > 0.25f, "antenna_02_l moved significantly after crouch+aim");
+        Check(glm::length(antAfter1 - antConv) > 0.05f, "antenna_02_l lagged behind goal on frame 1");
+        Check(glm::length(topAfter1 - topConv) > 0.05f, "topcord_02_l lagged behind goal on frame 1");
+
+        std::cout << "[DIAG-MECH] maxDrift=" << maxDrift << "m pistons=" << pistonChecked
+                  << " ops=" << prog->Ops.size() << " ctrls=" << prog->Controls.size()
+                  << " antLag=" << glm::length(antAfter1 - antConv) << "m\n";
+    }
+
 } // namespace
 
 int main() {
@@ -1116,6 +1308,7 @@ int main() {
     TestMechanicalSolversAndMath();
     TestFourLegSpiderMechZeroAlloc();
     TestModelSpaceSpringAndScalePreservingParent();
+    TestRealMechControlRig();
 
     if (g_Failures != 0) {
         std::cerr << "KiteM57ControlRigRuntimeTests FAILED (" << g_Failures << " failures)\n";

@@ -1,0 +1,7617 @@
+# KiteFileIdentity: 1 7300000000002000001
+AnimationRigGraph {
+    version: 2
+    id: "rig-mech-cr-v2"
+    name: "Mech_ControlRig"
+    skeletonRef: "characters/Mech/Mech_Skeleton.kiteasset"
+    signature: "4b5994cf581dfa57"
+
+    RigControl {
+        name: "root_ctrl"
+        parentSpace: 0
+        valueType: 0
+        offsetPos: [0, 0, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 1.8
+        shapeColor: [0.98, 0.85, 0.16, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "base_ctrl"
+        parentName: "root_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0, 1.9289587, 0.0720631774]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 0.9
+        shapeColor: [0.98, 0.56, 0.16, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "turret_base_ctrl"
+        parentName: "base_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0, 0.588691393, -0.0664082321]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 0.8
+        shapeColor: [0.18, 0.88, 0.96, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "cannon_ctrl"
+        parentName: "root_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.00831316628, 5.13950952, 4.46144756]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 3
+        shapeScale: 0.45
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "leg_fr_04_l_ctrl"
+        parentName: "root_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [2.71782457, 0.455276137, 4.49282406]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 0.45
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "leg_fr_04_l_pv"
+        parentName: "root_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [2.96282396, 2.07770907, 4.95360095]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.25
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "foot_fr_01_l_ctrl"
+        parentName: "leg_fr_04_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.180185733, -0.276776198, 0.338880142]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 0.3
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_fr_01_l_ctrl"
+        parentName: "foot_fr_01_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.476801225, 3.60615653e-08, 0.896732613]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.15
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_1_fr_01_l_ctrl"
+        parentName: "toe_fr_01_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.0316213646, -0.00499998053, -0.787060057]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.1
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_1_fr_02_l_ctrl"
+        parentName: "toe_1_fr_01_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.359215561, 0.0214473764, 0.172325748]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.08
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_2_fr_01_l_ctrl"
+        parentName: "toe_fr_01_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.634819957, -0.00499998038, -0.466333674]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.1
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_2_fr_02_l_ctrl"
+        parentName: "toe_2_fr_01_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.058006301, 0.0214473743, 0.394166473]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.08
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "leg_fr_04_r_ctrl"
+        parentName: "root_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-2.71781982, 0.455275909, 4.49281996]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 0.45
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "leg_fr_04_r_pv"
+        parentName: "root_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-2.96282809, 2.07770754, 4.95359382]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.25
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "foot_fr_01_r_ctrl"
+        parentName: "leg_fr_04_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.18018998, -0.276775957, 0.338879999]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 0.3
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_fr_01_r_ctrl"
+        parentName: "foot_fr_01_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.476799929, 3.60617637e-08, 0.896739961]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.15
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_1_fr_01_r_ctrl"
+        parentName: "toe_fr_01_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.0316199506, -0.00500002464, -0.787059951]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.1
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_1_fr_02_r_ctrl"
+        parentName: "toe_1_fr_01_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.359219991, 0.0214470093, 0.17232]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.08
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_2_fr_01_r_ctrl"
+        parentName: "toe_fr_01_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.634819967, -0.00500002449, -0.466339983]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.1
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_2_fr_02_r_ctrl"
+        parentName: "toe_2_fr_01_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.0580000368, 0.021447007, 0.394169964]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.08
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "leg_bk_04_l_ctrl"
+        parentName: "root_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [3.26133165, 0.455283014, -3.71986173]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 0.45
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "leg_bk_04_l_pv"
+        parentName: "root_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [3.60289574, 2.07771814, -4.11441984]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.25
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "foot_bk_01_l_ctrl"
+        parentName: "leg_bk_04_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.250026423, -0.276774729, -0.291196741]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 0.3
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_bk_01_l_ctrl"
+        parentName: "foot_bk_01_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.662184611, 2.91373189e-06, -0.770048271]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.15
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_1_bk_01_l_ctrl"
+        parentName: "toe_bk_01_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.203790897, -0.00536340577, 0.760873642]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.1
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_1_bk_02_l_ctrl"
+        parentName: "toe_1_bk_01_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.388323893, 0.0211979505, -0.0891727923]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.08
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_2_bk_01_l_ctrl"
+        parentName: "toe_bk_01_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.721775503, -0.00464065991, 0.315441991]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.1
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_2_bk_02_l_ctrl"
+        parentName: "toe_2_bk_01_l_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.0300428777, 0.0216978498, -0.397256425]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.08
+        shapeColor: [0.24, 0.58, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "leg_bk_04_r_ctrl"
+        parentName: "root_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-3.26132978, 0.455282936, -3.71985997]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 0.45
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "leg_bk_04_r_pv"
+        parentName: "root_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-3.60288989, 2.07772405, -4.11442834]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.25
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "foot_bk_01_r_ctrl"
+        parentName: "leg_bk_04_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.250029967, -0.276774963, -0.291199983]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 0.3
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_bk_01_r_ctrl"
+        parentName: "foot_bk_01_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.662179936, 3.0362382e-06, -0.770049983]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.15
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_1_bk_01_r_ctrl"
+        parentName: "toe_bk_01_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.203789973, -0.0053630251, 0.760879952]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.1
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_1_bk_02_r_ctrl"
+        parentName: "toe_1_bk_01_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.388329995, 0.0211980112, -0.0891800007]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.08
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_2_bk_01_r_ctrl"
+        parentName: "toe_bk_01_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [0.721769959, -0.00464002513, 0.315450009]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.1
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "toe_2_bk_02_r_ctrl"
+        parentName: "toe_2_bk_01_r_ctrl"
+        parentSpace: 2
+        valueType: 0
+        offsetPos: [-0.0300399572, 0.0216970097, -0.397259987]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.08
+        shapeColor: [0.24, 0.92, 0.44, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "cannon_01_ctrl"
+        parentName: "main_gun"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [227.009933, -0.377450287, 2.05713415]
+        offsetRot: [-0.055505505, 0.0617251973, 0.704923727, 0.704408743]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "cannon_02_ctrl"
+        parentName: "cannon_01"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [2.92977475e-05, -329.335968, 1.74531742e-05]
+        offsetRot: [-0.704673163, 0.704673103, -0.0586155422, 0.0586154342]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "cannon_03_ctrl"
+        parentName: "cannon_01"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0.517438531, -602.871338, -0.792008936]
+        offsetRot: [-0.704788813, 0.704554626, -0.0572226279, 0.0600089811]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "hatch_fr_l_ctrl"
+        parentName: "base"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [34.4497757, -185.152832, -6.30669546]
+        offsetRot: [0.0072477595, 0.0072477595, -0.707069636, 0.707069636]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 18
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "hatch_fr_r_ctrl"
+        parentName: "base"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-34.6752281, -185.152832, -6.30669546]
+        offsetRot: [0.0072477595, 0.0072477595, -0.707069636, 0.707069636]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 18
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "hatch_01_l_ctrl"
+        parentName: "base"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [138.375, -81.5186844, -1.24587548]
+        offsetRot: [0, 5.83099836e-06, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 18
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "hatch_02_l_ctrl"
+        parentName: "base"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [138.375, -12.3936863, -1.24587548]
+        offsetRot: [0, 5.83098881e-06, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 18
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "hatch_03_l_ctrl"
+        parentName: "base"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [138.375, 57.3063202, -1.24587548]
+        offsetRot: [0, 5.83110523e-06, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 18
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "hatch_03_r_ctrl"
+        parentName: "base"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-138.375, 57.3063164, -1.24587405]
+        offsetRot: [-1, 0, -5.83110523e-06, 0]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 18
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "hatch_02_r_ctrl"
+        parentName: "base"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-138.375, -12.3936825, -1.24587405]
+        offsetRot: [-1, 0, -5.83098881e-06, 0]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 18
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "hatch_01_r_ctrl"
+        parentName: "base"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-138.375, -81.5186844, -1.24587405]
+        offsetRot: [-1, 0, -5.83099836e-06, 0]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 18
+        shapeColor: [0.88, 0.68, 0.98, 1]
+        visible: true
+    }
+
+    RigNode {
+        id: "fwd_root_g_root"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "root_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+    }
+
+    RigNode {
+        id: "fwd_root_p_root"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "root"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.707106781, 0, 0, 0.707106781]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fwd_root_g_root"
+    }
+
+    RigNode {
+        id: "fwd_root_g_base"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "base_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fwd_root_p_root"
+    }
+
+    RigNode {
+        id: "fwd_root_p_base"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "base"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.707106781, 0, 0, 0.707106781]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fwd_root_g_base"
+    }
+
+    RigNode {
+        id: "fwd_root_g_turret_base"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "turret_base_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fwd_root_p_base"
+    }
+
+    RigNode {
+        id: "fwd_root_p_turret_base"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "turret_base"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.707106781, 0, 0, 0.707106781]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fwd_root_g_turret_base"
+    }
+
+    RigNode {
+        id: "tur_g_cannon"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "cannon_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fwd_root_p_turret_base"
+    }
+
+    RigNode {
+        id: "tur_g_tb"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "turret_base"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fwd_root_p_turret_base"
+    }
+
+    RigNode {
+        id: "tur_bx"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_g_cannon"
+    }
+
+    RigNode {
+        id: "tur_by"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_g_tb"
+    }
+
+    RigNode {
+        id: "tur_bz"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 2
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_g_cannon"
+    }
+
+    RigNode {
+        id: "tur_flat_tgt"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "tur_bx"
+        input_1: "tur_by"
+        input_2: "tur_bz"
+    }
+
+    RigNode {
+        id: "tur_aim_yaw"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "turret_base"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-0.00186569541, -0.99999826, 0]
+        vecC: [0, 0, 1]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_flat_tgt"
+    }
+
+    RigNode {
+        id: "gun_up_dep"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 1, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+    }
+
+    RigNode {
+        id: "gun_g_cannon"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "cannon_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_aim_yaw"
+    }
+
+    RigNode {
+        id: "gun_aim_pitch"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "main_gun"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0.999957562, -0.00166263326, 0.00906148388]
+        vecC: [-0.00906037592, 0.000672716328, 0.999958728]
+        quatA: [-0.191054514, 0, -0.000342670369, 0.981579368]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "gun_g_cannon"
+        input_1: "gun_up_dep"
+    }
+
+    RigNode {
+        id: "leg_fr_l_g_tgt"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_fr_04_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "gun_aim_pitch"
+    }
+
+    RigNode {
+        id: "leg_fr_l_g_pv"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_fr_04_l_pv"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "gun_aim_pitch"
+    }
+
+    RigNode {
+        id: "leg_fr_l_fabrik"
+        opCode: "FABRIK"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 10
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        chainCount: 4
+        chain_0: "leg_fr_01_l"
+        chain_1: "leg_fr_02_l"
+        chain_2: "leg_fr_03_l"
+        chain_3: "leg_fr_04_l"
+        inputCount: 1
+        input_0: "leg_fr_l_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_fr_l_l1_pos"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_fr_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_fabrik"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pv_sub"
+        opCode: "MathVec3"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_g_pv"
+        input_1: "leg_fr_l_l1_pos"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pv_dir"
+        opCode: "MathVec3"
+        mathOp: 11
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pv_sub"
+    }
+
+    RigNode {
+        id: "leg_fr_l_l1_aim"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "leg_fr_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0.378084282, 1.4857138e-05, -0.925771179]
+        vecC: [0.925771178, -3.99857653e-05, 0.378084281]
+        quatA: [0.17636373, 0, -0.0937759151, 0.979847903]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_g_tgt"
+        input_1: "leg_fr_l_pv_dir"
+    }
+
+    RigNode {
+        id: "leg_fr_l_ik2"
+        opCode: "TwoBoneIK"
+        mathOp: 0
+        primaryBone: "leg_fr_02_l"
+        secondaryBone: "leg_fr_03_l"
+        endBone: "leg_fr_04_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 0
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_fr_l_g_tgt"
+        input_1: "leg_fr_l_g_pv"
+        input_2: "leg_fr_l_l1_aim"
+    }
+
+    RigNode {
+        id: "leg_fr_l_g_foot_fr_01_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "foot_fr_01_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_ik2"
+    }
+
+    RigNode {
+        id: "leg_fr_l_p_foot_fr_01_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "foot_fr_01_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.606108867, -0.364186881, -0.364186922, 0.606108772]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_foot_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_g_toe_fr_01_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_fr_01_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_p_foot_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_p_toe_fr_01_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_fr_01_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.60610888, -0.364186903, -0.3641869, 0.606108759]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_toe_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_g_toe_1_fr_01_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_1_fr_01_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_p_toe_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_p_toe_1_fr_01_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_1_fr_01_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.684087277, -0.177173544, -0.135837995, 0.694393384]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_toe_1_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_g_toe_1_fr_02_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_1_fr_02_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_p_toe_1_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_p_toe_1_fr_02_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_1_fr_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.688687689, -0.157784574, -0.160343777, 0.68927728]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_toe_1_fr_02_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_g_toe_2_fr_01_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_2_fr_01_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_p_toe_1_fr_02_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_p_toe_2_fr_01_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_2_fr_01_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.451933668, 0.574388601, 0.492716342, -0.472296836]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_toe_2_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_g_toe_2_fr_02_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_2_fr_02_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_p_toe_2_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_p_toe_2_fr_02_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_2_fr_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.513874514, 0.576474864, 0.485728434, -0.409484558]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_toe_2_fr_02_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_l1"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_fr_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_p_toe_2_fr_02_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_l4"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_fr_04_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_p_toe_2_fr_02_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_diff"
+        opCode: "MathVec3"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_pump_l4"
+        input_1: "leg_fr_l_pump_l1"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_len"
+        opCode: "MathVec3"
+        mathOp: 18
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pump_diff"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_ratio"
+        opCode: "MathScalar"
+        mathOp: 3
+        weight: 1
+        scalarA: 0
+        scalarB: 2.98932425
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pump_len"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_clamp"
+        opCode: "Clamp"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pump_ratio"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_remap"
+        opCode: "Remap"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 50
+        clampMax: 0
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pump_clamp"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_x"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 94.4825821
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pump_remap"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_pos"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [94.4825821, -0.252101183, 42.1801376]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pump_x"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_xf"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [1, 1, 1]
+        quatA: [-0.670361997, -0.22584869, -0.226233691, 0.669645787]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pump_pos"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pump_set"
+        opCode: "SetBoneLocal"
+        mathOp: 0
+        primaryBone: "legpump_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pump_xf"
+    }
+
+    RigNode {
+        id: "leg_fr_r_g_tgt"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_fr_04_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pump_set"
+    }
+
+    RigNode {
+        id: "leg_fr_r_g_pv"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_fr_04_r_pv"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_pump_set"
+    }
+
+    RigNode {
+        id: "leg_fr_r_fabrik"
+        opCode: "FABRIK"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 10
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        chainCount: 4
+        chain_0: "leg_fr_01_r"
+        chain_1: "leg_fr_02_r"
+        chain_2: "leg_fr_03_r"
+        chain_3: "leg_fr_04_r"
+        inputCount: 1
+        input_0: "leg_fr_r_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_fr_r_l1_pos"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_fr_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_fabrik"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pv_sub"
+        opCode: "MathVec3"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_g_pv"
+        input_1: "leg_fr_r_l1_pos"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pv_dir"
+        opCode: "MathVec3"
+        mathOp: 11
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pv_sub"
+    }
+
+    RigNode {
+        id: "leg_fr_r_l1_aim"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "leg_fr_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-0.378082304, -1.59558733e-05, 0.925771986]
+        vecC: [-0.925771986, 3.44274864e-05, -0.378082304]
+        quatA: [0.176363322, 0, 0.0937789106, 0.979847689]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_g_tgt"
+        input_1: "leg_fr_r_pv_dir"
+    }
+
+    RigNode {
+        id: "leg_fr_r_ik2"
+        opCode: "TwoBoneIK"
+        mathOp: 0
+        primaryBone: "leg_fr_02_r"
+        secondaryBone: "leg_fr_03_r"
+        endBone: "leg_fr_04_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 0
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_fr_r_g_tgt"
+        input_1: "leg_fr_r_g_pv"
+        input_2: "leg_fr_r_l1_aim"
+    }
+
+    RigNode {
+        id: "leg_fr_r_g_foot_fr_01_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "foot_fr_01_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_ik2"
+    }
+
+    RigNode {
+        id: "leg_fr_r_p_foot_fr_01_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "foot_fr_01_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.606108766, 0.364186931, -0.364186891, 0.606108862]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_foot_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_g_toe_fr_01_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_fr_01_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_p_foot_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_p_toe_fr_01_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_fr_01_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.606108752, 0.364186909, -0.364186912, 0.606108875]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_toe_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_g_toe_1_fr_01_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_1_fr_01_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_p_toe_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_p_toe_1_fr_01_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_1_fr_01_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.694393378, 0.135837987, -0.177173559, 0.684087281]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_toe_1_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_g_toe_1_fr_02_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_1_fr_02_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_p_toe_1_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_p_toe_1_fr_02_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_1_fr_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.689277272, 0.160343775, -0.157784594, 0.688687692]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_toe_1_fr_02_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_g_toe_2_fr_01_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_2_fr_01_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_p_toe_1_fr_02_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_p_toe_2_fr_01_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_2_fr_01_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.472296836, -0.492716342, 0.574388601, -0.451933668]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_toe_2_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_g_toe_2_fr_02_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_2_fr_02_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_p_toe_2_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_p_toe_2_fr_02_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_2_fr_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.409484572, 0.485728447, -0.576474854, 0.513874502]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_toe_2_fr_02_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_l1"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_fr_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_p_toe_2_fr_02_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_l4"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_fr_04_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_p_toe_2_fr_02_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_diff"
+        opCode: "MathVec3"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_pump_l4"
+        input_1: "leg_fr_r_pump_l1"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_len"
+        opCode: "MathVec3"
+        mathOp: 18
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pump_diff"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_ratio"
+        opCode: "MathScalar"
+        mathOp: 3
+        weight: 1
+        scalarA: 0
+        scalarB: 2.98932026
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pump_len"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_clamp"
+        opCode: "Clamp"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pump_ratio"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_remap"
+        opCode: "Remap"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: -50
+        clampMax: 0
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pump_clamp"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_x"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: -94.4817734
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pump_remap"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_pos"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [-94.4817734, 0.251916438, -42.1797218]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pump_x"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_xf"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [1, 1, 1]
+        quatA: [-0.670361997, -0.22584869, -0.226233691, 0.669645787]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pump_pos"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pump_set"
+        opCode: "SetBoneLocal"
+        mathOp: 0
+        primaryBone: "legpump_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pump_xf"
+    }
+
+    RigNode {
+        id: "leg_bk_l_g_tgt"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_bk_04_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pump_set"
+    }
+
+    RigNode {
+        id: "leg_bk_l_g_pv"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_bk_04_l_pv"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_pump_set"
+    }
+
+    RigNode {
+        id: "leg_bk_l_fabrik"
+        opCode: "FABRIK"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 10
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        chainCount: 4
+        chain_0: "leg_bk_01_l"
+        chain_1: "leg_bk_02_l"
+        chain_2: "leg_bk_03_l"
+        chain_3: "leg_bk_04_l"
+        inputCount: 1
+        input_0: "leg_bk_l_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_bk_l_l1_pos"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_bk_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_fabrik"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pv_sub"
+        opCode: "MathVec3"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_g_pv"
+        input_1: "leg_bk_l_l1_pos"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pv_dir"
+        opCode: "MathVec3"
+        mathOp: 11
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pv_sub"
+    }
+
+    RigNode {
+        id: "leg_bk_l_l1_aim"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "leg_bk_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-0.378083347, -1.4369563e-05, 0.925771561]
+        vecC: [-0.92577156, 3.56919465e-05, -0.378083346]
+        quatA: [-0.15112237, 0, -0.130614011, 0.979847952]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_g_tgt"
+        input_1: "leg_bk_l_pv_dir"
+    }
+
+    RigNode {
+        id: "leg_bk_l_ik2"
+        opCode: "TwoBoneIK"
+        mathOp: 0
+        primaryBone: "leg_bk_02_l"
+        secondaryBone: "leg_bk_03_l"
+        endBone: "leg_bk_04_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 0
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_bk_l_g_tgt"
+        input_1: "leg_bk_l_g_pv"
+        input_2: "leg_bk_l_l1_aim"
+    }
+
+    RigNode {
+        id: "leg_bk_l_g_foot_bk_01_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "foot_bk_01_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_ik2"
+    }
+
+    RigNode {
+        id: "leg_bk_l_p_foot_bk_01_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "foot_bk_01_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.294799505, 0.642992438, -0.642311614, -0.295109754]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_foot_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_g_toe_bk_01_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_bk_01_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_p_foot_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_p_toe_bk_01_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_bk_01_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.294799529, 0.642992448, -0.642311604, -0.29510973]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_toe_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_g_toe_1_bk_01_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_1_bk_01_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_p_toe_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_p_toe_1_bk_01_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_1_bk_01_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.0990707519, -0.695195792, 0.709458576, 0.0596349418]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_toe_1_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_g_toe_1_bk_02_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_1_bk_02_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_p_toe_1_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_p_toe_1_bk_02_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_1_bk_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.0803715164, 0.702466938, -0.70221847, -0.0834855737]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_toe_1_bk_02_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_g_toe_2_bk_01_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_2_bk_01_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_p_toe_1_bk_02_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_p_toe_2_bk_01_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_2_bk_01_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.518610474, -0.504021538, 0.532545992, 0.439772932]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_toe_2_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_g_toe_2_bk_02_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_2_bk_02_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_p_toe_2_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_p_toe_2_bk_02_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_2_bk_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.527598232, 0.564792383, -0.470333791, -0.425952809]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_toe_2_bk_02_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_l1"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_bk_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_p_toe_2_bk_02_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_l4"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_bk_04_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_p_toe_2_bk_02_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_diff"
+        opCode: "MathVec3"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_pump_l4"
+        input_1: "leg_bk_l_pump_l1"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_len"
+        opCode: "MathVec3"
+        mathOp: 18
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pump_diff"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_ratio"
+        opCode: "MathScalar"
+        mathOp: 3
+        weight: 1
+        scalarA: 0
+        scalarB: 2.98932824
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pump_len"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_clamp"
+        opCode: "Clamp"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pump_ratio"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_remap"
+        opCode: "Remap"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: -50
+        clampMax: 0
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pump_clamp"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_x"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: -94.4817734
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pump_remap"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_pos"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [-94.4817734, 0.251916438, -42.1797218]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pump_x"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_xf"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [1, 1, 1]
+        quatA: [-0.670361997, -0.22584869, -0.226233691, 0.669645787]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pump_pos"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pump_set"
+        opCode: "SetBoneLocal"
+        mathOp: 0
+        primaryBone: "legpump_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pump_xf"
+    }
+
+    RigNode {
+        id: "leg_bk_r_g_tgt"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_bk_04_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pump_set"
+    }
+
+    RigNode {
+        id: "leg_bk_r_g_pv"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_bk_04_r_pv"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_pump_set"
+    }
+
+    RigNode {
+        id: "leg_bk_r_fabrik"
+        opCode: "FABRIK"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 10
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        chainCount: 4
+        chain_0: "leg_bk_01_r"
+        chain_1: "leg_bk_02_r"
+        chain_2: "leg_bk_03_r"
+        chain_3: "leg_bk_04_r"
+        inputCount: 1
+        input_0: "leg_bk_r_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_bk_r_l1_pos"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_bk_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_fabrik"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pv_sub"
+        opCode: "MathVec3"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_g_pv"
+        input_1: "leg_bk_r_l1_pos"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pv_dir"
+        opCode: "MathVec3"
+        mathOp: 11
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_pv_sub"
+    }
+
+    RigNode {
+        id: "leg_bk_r_l1_aim"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "leg_bk_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0.378082756, 1.56218706e-05, -0.925771802]
+        vecC: [0.925771802, -4.13314893e-05, 0.378082755]
+        quatA: [-0.15112448, 0, 0.130612048, 0.979847889]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_g_tgt"
+        input_1: "leg_bk_r_pv_dir"
+    }
+
+    RigNode {
+        id: "leg_bk_r_ik2"
+        opCode: "TwoBoneIK"
+        mathOp: 0
+        primaryBone: "leg_bk_02_r"
+        secondaryBone: "leg_bk_03_r"
+        endBone: "leg_bk_04_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 0
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_bk_r_g_tgt"
+        input_1: "leg_bk_r_g_pv"
+        input_2: "leg_bk_r_l1_aim"
+    }
+
+    RigNode {
+        id: "leg_bk_r_g_foot_bk_01_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "foot_bk_01_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_ik2"
+    }
+
+    RigNode {
+        id: "leg_bk_r_p_foot_bk_01_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "foot_bk_01_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.295109754, 0.642311614, 0.642992438, 0.294799505]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_foot_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_g_toe_bk_01_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_bk_01_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_p_foot_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_p_toe_bk_01_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_bk_01_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.295109735, 0.642311594, 0.642992458, 0.294799524]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_toe_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_g_toe_1_bk_01_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_1_bk_01_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_p_toe_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_p_toe_1_bk_01_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_1_bk_01_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.0596349418, 0.709458576, 0.695195792, 0.0990707519]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_toe_1_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_g_toe_1_bk_02_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_1_bk_02_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_p_toe_1_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_p_toe_1_bk_02_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_1_bk_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.0834855721, 0.702218479, 0.702466929, 0.0803715168]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_toe_1_bk_02_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_g_toe_2_bk_01_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_2_bk_01_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_p_toe_1_bk_02_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_p_toe_2_bk_01_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_2_bk_01_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.43977293, 0.532545989, 0.504021534, 0.518610483]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_toe_2_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_g_toe_2_bk_02_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "toe_2_bk_02_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_p_toe_2_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_p_toe_2_bk_02_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "toe_2_bk_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.425952796, 0.470333774, 0.564792406, 0.527598233]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_toe_2_bk_02_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_l1"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_bk_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_p_toe_2_bk_02_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_l4"
+        opCode: "GetBoneModel"
+        mathOp: 0
+        primaryBone: "leg_bk_04_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_p_toe_2_bk_02_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_diff"
+        opCode: "MathVec3"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_pump_l4"
+        input_1: "leg_bk_r_pump_l1"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_len"
+        opCode: "MathVec3"
+        mathOp: 18
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_pump_diff"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_ratio"
+        opCode: "MathScalar"
+        mathOp: 3
+        weight: 1
+        scalarA: 0
+        scalarB: 2.98932701
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_pump_len"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_clamp"
+        opCode: "Clamp"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_pump_ratio"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_remap"
+        opCode: "Remap"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 50
+        clampMax: 0
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_pump_clamp"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_x"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 94.4818268
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_pump_remap"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_pos"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [94.4818268, -0.251634568, 42.1792221]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_pump_x"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_xf"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [1, 1, 1]
+        quatA: [-0.670361997, -0.22584869, -0.226233691, 0.669645787]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_pump_pos"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pump_set"
+        opCode: "SetBoneLocal"
+        mathOp: 0
+        primaryBone: "legpump_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_pump_xf"
+    }
+
+    RigNode {
+        id: "fk_g_cannon_01"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "cannon_01_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_pump_set"
+    }
+
+    RigNode {
+        id: "fk_p_cannon_01"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "cannon_01"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_cannon_01"
+    }
+
+    RigNode {
+        id: "fk_g_cannon_02"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "cannon_02_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_cannon_01"
+    }
+
+    RigNode {
+        id: "fk_p_cannon_02"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "cannon_02"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_cannon_02"
+    }
+
+    RigNode {
+        id: "fk_g_cannon_03"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "cannon_03_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_cannon_02"
+    }
+
+    RigNode {
+        id: "fk_p_cannon_03"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "cannon_03"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_cannon_03"
+    }
+
+    RigNode {
+        id: "fk_g_hatch_fr_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "hatch_fr_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_cannon_03"
+    }
+
+    RigNode {
+        id: "fk_p_hatch_fr_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "hatch_fr_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_hatch_fr_l"
+    }
+
+    RigNode {
+        id: "fk_g_hatch_fr_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "hatch_fr_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_hatch_fr_l"
+    }
+
+    RigNode {
+        id: "fk_p_hatch_fr_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "hatch_fr_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_hatch_fr_r"
+    }
+
+    RigNode {
+        id: "fk_g_hatch_01_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "hatch_01_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_hatch_fr_r"
+    }
+
+    RigNode {
+        id: "fk_p_hatch_01_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "hatch_01_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_hatch_01_l"
+    }
+
+    RigNode {
+        id: "fk_g_hatch_02_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "hatch_02_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_hatch_01_l"
+    }
+
+    RigNode {
+        id: "fk_p_hatch_02_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "hatch_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_hatch_02_l"
+    }
+
+    RigNode {
+        id: "fk_g_hatch_03_l"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "hatch_03_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_hatch_02_l"
+    }
+
+    RigNode {
+        id: "fk_p_hatch_03_l"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "hatch_03_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_hatch_03_l"
+    }
+
+    RigNode {
+        id: "fk_g_hatch_03_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "hatch_03_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_hatch_03_l"
+    }
+
+    RigNode {
+        id: "fk_p_hatch_03_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "hatch_03_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_hatch_03_r"
+    }
+
+    RigNode {
+        id: "fk_g_hatch_02_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "hatch_02_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_hatch_03_r"
+    }
+
+    RigNode {
+        id: "fk_p_hatch_02_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "hatch_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_hatch_02_r"
+    }
+
+    RigNode {
+        id: "fk_g_hatch_01_r"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "hatch_01_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_hatch_02_r"
+    }
+
+    RigNode {
+        id: "fk_p_hatch_01_r"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "hatch_01_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_g_hatch_01_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_01_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_01_r"
+        secondaryBone: "piston_02_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 0, -2.77524872e-06]
+        vecC: [2.77524872e-06, 0, -1]
+        quatA: [0.489381384, 0, 0, 0.872069872]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fk_p_hatch_01_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_02_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_02_r"
+        secondaryBone: "piston_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 0, 2.80021985e-06]
+        vecC: [2.80021985e-06, 0, -1]
+        quatA: [0.489381384, 0, 0, 0.872069872]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_01_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_01_l"
+        secondaryBone: "piston_02_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 0, -8.83920919e-08]
+        vecC: [8.83920921e-08, 0, 1]
+        quatA: [0.489382633, 0, 0, 0.872069171]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_02_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_02_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_02_l"
+        secondaryBone: "piston_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 0, 6.34209693e-08]
+        vecC: [6.34209694e-08, 0, 1]
+        quatA: [0.489382633, 0, 0, 0.872069171]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_01_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_1_01_fr_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_1_01_fr_l"
+        secondaryBone: "piston_1_02_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 4.81293554e-08, -2.13874078e-08]
+        vecC: [4.98934118e-08, -0.995756109, 0.0920313584]
+        quatA: [0.646527786, 0, -0.403464561, 0.647470594]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_02_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_1_02_fr_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_1_02_fr_l"
+        secondaryBone: "piston_1_01_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -5.75799011e-08, 7.45036788e-09]
+        vecC: [5.80240087e-08, -0.995631221, 0.09337276]
+        quatA: [0.645972286, 0, -0.404344096, 0.647476376]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_1_01_fr_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_2_01_fr_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_2_01_fr_l"
+        secondaryBone: "piston_2_02_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 4.82099345e-08, -1.09937525e-08]
+        vecC: [4.87661466e-08, -0.998318483, 0.0579672813]
+        quatA: [0.660183326, 0, -0.380892469, 0.647363038]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_1_02_fr_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_2_02_fr_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_2_02_fr_l"
+        secondaryBone: "piston_2_01_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -6.03650956e-08, -3.56709261e-08]
+        vecC: [5.81690943e-08, -0.998278623, 0.0586497337]
+        quatA: [0.659918227, 0, -0.381349061, 0.647364525]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_2_01_fr_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_3_01_fr_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_3_01_fr_l"
+        secondaryBone: "piston_3_02_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -5.40034812e-08, -1.08711984e-07]
+        vecC: [1.1154024e-07, 0.0554712579, 0.998460284]
+        quatA: [0.604962367, 0, -0.366088217, 0.707106747]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_2_02_fr_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_3_02_fr_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_3_02_fr_l"
+        secondaryBone: "piston_3_01_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 5.40034778e-08, 1.63170454e-07]
+        vecC: [1.65914859e-07, 0.0554712585, 0.998460284]
+        quatA: [0.604962367, 0, -0.366088217, 0.707106747]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_3_01_fr_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_4_01_fr_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_4_01_fr_l"
+        secondaryBone: "piston_4_02_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 1.79451834e-08, 3.58278623e-08]
+        vecC: [3.58278618e-08, 2.48408737e-08, -1]
+        quatA: [0.313540773, 0, -0.166712568, 0.934825708]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_3_02_fr_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_4_02_fr_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_4_02_fr_l"
+        secondaryBone: "piston_4_01_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -1.79451846e-08, -1.13500185e-08]
+        vecC: [1.1350018e-08, 2.48408731e-08, -1]
+        quatA: [0.313540773, 0, -0.166712568, 0.934825708]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_4_01_fr_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_5_01_fr_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_5_01_fr_l"
+        secondaryBone: "piston_5_02_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 1.90609273e-08, -3.3764872e-08]
+        vecC: [-3.37648749e-08, 1.50117189e-07, -1]
+        quatA: [0.0592604694, 0, -0.0315093435, 0.997745137]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_4_02_fr_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_5_02_fr_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_5_02_fr_l"
+        secondaryBone: "piston_5_01_fr_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -1.90642871e-08, 9.00712294e-08]
+        vecC: [-9.00712323e-08, 1.50119305e-07, -1]
+        quatA: [0.0592604694, 0, -0.0315093435, 0.997745137]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_5_01_fr_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_1_01_fr_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_1_01_fr_r"
+        secondaryBone: "piston_1_02_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 7.08167524e-06, 5.23961884e-06]
+        vecC: [6.569413e-06, 0.995756123, -0.0920312123]
+        quatA: [0.64652605, 0, 0.403463297, 0.647473115]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_5_02_fr_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_1_02_fr_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_1_02_fr_r"
+        secondaryBone: "piston_1_01_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -7.07175e-06, -5.22830945e-06]
+        vecC: [6.55267853e-06, 0.995631302, -0.093371888]
+        quatA: [0.645970851, 0, 0.404342362, 0.647478891]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_1_01_fr_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_2_01_fr_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_2_01_fr_r"
+        secondaryBone: "piston_2_02_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -9.7858929e-06, 8.32718581e-06]
+        vecC: [-1.0252136e-05, 0.998318529, -0.057966491]
+        quatA: [0.660186462, 0, 0.380893646, 0.647359148]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_1_02_fr_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_2_02_fr_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_2_02_fr_r"
+        secondaryBone: "piston_2_01_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 9.83221054e-06, -8.31608966e-06]
+        vecC: [-1.03030088e-05, 0.998278723, -0.0586480208]
+        quatA: [0.659921732, 0, 0.381349605, 0.64736063]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_2_01_fr_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_4_01_fr_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_4_01_fr_r"
+        secondaryBone: "piston_4_02_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 6.41406756e-06, -1.00574327e-05]
+        vecC: [-1.0057469e-05, -5.6524888e-06, 1]
+        quatA: [0.313535207, 0, 0.166713054, 0.934827488]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_2_02_fr_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_4_02_fr_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_4_02_fr_r"
+        secondaryBone: "piston_4_01_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -6.41406756e-06, 1.00329549e-05]
+        vecC: [-1.00329911e-05, -5.6524888e-06, 1]
+        quatA: [0.313535207, 0, 0.166713054, 0.934827488]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_4_01_fr_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_3_01_fr_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_3_01_fr_r"
+        secondaryBone: "piston_3_02_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 5.20680337e-08, 4.94975613e-08]
+        vecC: [-5.23096063e-08, -0.0554708079, -0.998460309]
+        quatA: [0.604962514, 0, 0.366087934, 0.707106768]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_4_02_fr_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_3_02_fr_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_3_02_fr_r"
+        secondaryBone: "piston_3_01_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -5.20680398e-08, -1.03956036e-07]
+        vecC: [-1.06684233e-07, -0.0554708083, -0.998460309]
+        quatA: [0.604962514, 0, 0.366087934, 0.707106768]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_3_01_fr_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_5_01_fr_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_5_01_fr_r"
+        secondaryBone: "piston_5_02_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -1.14095309e-05, -1.07223038e-05]
+        vecC: [-1.07223197e-05, 1.38915782e-06, 1]
+        quatA: [0.0592560937, 0, 0.0315061432, 0.997745498]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_3_02_fr_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_5_02_fr_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_5_02_fr_r"
+        secondaryBone: "piston_5_01_fr_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 1.14095355e-05, 1.06659974e-05]
+        vecC: [-1.06660133e-05, 1.38915729e-06, 1]
+        quatA: [0.0592560937, 0, 0.0315061432, 0.997745498]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_5_01_fr_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_1_01_bk_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_1_01_bk_l"
+        secondaryBone: "piston_1_02_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -5.67531467e-06, -1.26521762e-06]
+        vecC: [-5.59868807e-06, 0.998540103, -0.0540153884]
+        quatA: [-0.562527164, 0, -0.514308611, 0.647340592]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_5_02_fr_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_1_02_bk_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_1_02_bk_l"
+        secondaryBone: "piston_1_01_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 5.68484282e-06, 1.28023538e-06]
+        vecC: [-5.60661343e-06, 0.99851351, -0.0545047659]
+        quatA: [-0.562271229, 0, -0.51458749, 0.647341317]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_1_01_bk_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_2_01_bk_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_2_01_bk_l"
+        secondaryBone: "piston_2_02_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 3.01906792e-06, 1.48162979e-05]
+        vecC: [2.75294677e-06, 0.999839269, -0.0179286277]
+        quatA: [-0.580973338, 0, -0.493388118, 0.647331558]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_1_02_bk_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_2_02_bk_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_2_02_bk_l"
+        secondaryBone: "piston_2_01_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -2.97279101e-06, -1.48047884e-05]
+        vecC: [2.71070137e-06, 0.999843844, -0.0176716755]
+        quatA: [-0.581101711, 0, -0.493236656, 0.647331757]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_2_01_bk_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_3_01_bk_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_3_01_bk_l"
+        secondaryBone: "piston_3_02_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 5.30552168e-08, 6.06051563e-08]
+        vecC: [-6.11249606e-08, -0.0098528696, -0.999951459]
+        quatA: [-0.531571024, 0, -0.466300399, 0.707104084]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_2_02_bk_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_3_02_bk_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_3_02_bk_l"
+        secondaryBone: "piston_3_01_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -5.30552114e-08, -1.15063629e-07]
+        vecC: [-1.1557001e-07, -0.0096453076, -0.999953483]
+        quatA: [-0.531667745, 0, -0.466189998, 0.707104161]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_3_01_bk_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_4_01_bk_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_4_01_bk_l"
+        secondaryBone: "piston_4_02_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 1.24102478e-05, -2.54141772e-06]
+        vecC: [-2.52399469e-06, 0.00140372083, 0.999999015]
+        quatA: [-0.269458112, 0, -0.231281846, 0.93482674]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_3_02_bk_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_4_02_bk_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_4_02_bk_l"
+        secondaryBone: "piston_4_01_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -1.24102478e-05, 2.51693988e-06]
+        vecC: [-2.49951687e-06, 0.00140372083, 0.999999015]
+        quatA: [-0.269458112, 0, -0.231281846, 0.93482674]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_4_01_bk_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_5_01_bk_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_5_01_bk_l"
+        secondaryBone: "piston_5_02_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -3.89791872e-06, -8.83764416e-06]
+        vecC: [-8.84180187e-06, 0.00106794193, 0.99999943]
+        quatA: [-0.0508906711, 0, -0.0437491927, 0.997745533]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_4_02_bk_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_5_02_bk_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_5_02_bk_l"
+        secondaryBone: "piston_5_01_bk_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 3.8979193e-06, 8.78133665e-06]
+        vecC: [-8.78549439e-06, 0.00106794194, 0.99999943]
+        quatA: [-0.0508906711, 0, -0.0437491927, 0.997745533]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_5_01_bk_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_4_01_bk_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_4_01_bk_r"
+        secondaryBone: "piston_4_02_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -2.05254383e-05, 1.16690986e-05]
+        vecC: [1.16404234e-05, -0.0013965048, -0.999999025]
+        quatA: [-0.269452365, 0, 0.231281999, 0.934828358]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_5_02_bk_l"
+    }
+
+    RigNode {
+        id: "pis_a_piston_4_02_bk_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_4_02_bk_r"
+        secondaryBone: "piston_4_01_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 2.05254383e-05, -1.16446208e-05]
+        vecC: [1.16159455e-05, -0.0013965048, -0.999999025]
+        quatA: [-0.269452365, 0, 0.231281999, 0.934828358]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_4_01_bk_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_3_01_bk_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_3_01_bk_r"
+        secondaryBone: "piston_3_02_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -4.66356527e-06, -3.4704552e-06]
+        vecC: [3.5162381e-06, 0.00985327008, 0.999951455]
+        quatA: [-0.531571757, 0, 0.466301415, 0.707102862]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_4_02_bk_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_3_02_bk_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_3_02_bk_r"
+        secondaryBone: "piston_3_01_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 4.66356527e-06, 3.52491367e-06]
+        vecC: [3.56972892e-06, 0.00964480933, 0.999953488]
+        quatA: [-0.531668897, 0, 0.466190536, 0.70710294]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_3_01_bk_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_1_01_bk_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_1_01_bk_r"
+        secondaryBone: "piston_1_02_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 9.10264446e-06, -1.16053691e-06]
+        vecC: [9.15204242e-06, -0.998540101, 0.0540154328]
+        quatA: [-0.562527982, 0, 0.51430942, 0.647339238]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_3_02_bk_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_1_02_bk_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_1_02_bk_r"
+        secondaryBone: "piston_1_01_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -9.11217259e-06, 1.1455168e-06]
+        vecC: [9.16106341e-06, -0.998513523, 0.0545045287]
+        quatA: [-0.562272195, 0, 0.514588139, 0.647339962]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_1_01_bk_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_2_01_bk_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_2_01_bk_r"
+        secondaryBone: "piston_2_02_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -3.81280217e-06, -1.14416015e-05]
+        vecC: [-3.60706241e-06, -0.999839277, 0.0179281684]
+        quatA: [-0.580973356, 0, 0.493387669, 0.647331883]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_1_02_bk_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_2_02_bk_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_2_02_bk_r"
+        secondaryBone: "piston_2_01_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 3.80064152e-06, 1.1395434e-05]
+        vecC: [-3.59867239e-06, -0.999843845, 0.017671608]
+        quatA: [-0.581101518, 0, 0.493236455, 0.647332082]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_2_01_bk_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_5_01_bk_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_5_01_bk_r"
+        secondaryBone: "piston_5_02_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 4.09743264e-06, 7.61926523e-06]
+        vecC: [7.62363677e-06, -0.00106795878, -0.99999943]
+        quatA: [-0.0508911449, 0, 0.043749584, 0.997745491]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_2_02_bk_r"
+    }
+
+    RigNode {
+        id: "pis_a_piston_5_02_bk_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "piston_5_02_bk_r"
+        secondaryBone: "piston_5_01_bk_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -4.09743692e-06, -7.5629589e-06]
+        vecC: [7.56733048e-06, -0.00106795878, -0.99999943]
+        quatA: [-0.0508911449, 0, 0.043749584, 0.997745491]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_5_01_bk_r"
+    }
+
+    RigNode {
+        id: "jig_sp_topcord_02_r"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "topcord_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 0
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "pis_a_piston_5_02_bk_r"
+    }
+
+    RigNode {
+        id: "jig_aim_topcord_01_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "topcord_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 4.9783635e-09, -1.59215946e-10]
+        vecC: [7.19810933e-10, -0.112810262, 0.993616548]
+        quatA: [0.573479506, 0, 0.0686620154, 0.81633742]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_topcord_02_r"
+    }
+
+    RigNode {
+        id: "jig_sp_topcord_02_l"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "topcord_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 1
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_topcord_01_r"
+    }
+
+    RigNode {
+        id: "jig_aim_topcord_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "topcord_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -2.67469973e-09, -2.24592787e-09]
+        vecC: [2.357344e-09, 0.0424110603, 0.999100246]
+        quatA: [0.578643255, 0, -0.0260072026, 0.815166001]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_topcord_02_l"
+    }
+
+    RigNode {
+        id: "jig_sp_antenna_02_l"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "antenna_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 2
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_topcord_01_l"
+    }
+
+    RigNode {
+        id: "jig_aim_antenna_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "antenna_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 1.04215172e-08, 1.15266668e-08]
+        vecC: [-8.52594317e-09, 0.988116468, -0.153707013]
+        quatA: [-0.698703858, 0, -0.108687272, 0.707106778]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_antenna_02_l"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_4_fr_02_l"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_4_fr_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 3
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_antenna_01_l"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_4_fr_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_4_fr_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 9.95126981e-10, -4.11899189e-08]
+        vecC: [3.94791189e-08, 0.26292021, 0.96481758]
+        quatA: [-0.524714156, 0, -0.130060306, 0.841284358]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_4_fr_02_l"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_3_fr_02_l"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_3_fr_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 4
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_4_fr_01_l"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_3_fr_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_3_fr_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 1.24496559e-08, -1.41333387e-08]
+        vecC: [1.86379319e-08, -0.545913044, 0.83784184]
+        quatA: [-0.43682843, 0, 0.247107117, 0.864938724]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_3_fr_02_l"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_2_fr_02_l"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_2_fr_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 5
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_3_fr_01_l"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_2_fr_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_2_fr_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 4.36466234e-08, -1.18058114e-08]
+        vecC: [3.55706465e-08, -0.598219727, 0.801332115]
+        quatA: [-0.403074011, 0, 0.25161538, 0.879898314]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_2_fr_02_l"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_1_fr_02_l"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_1_fr_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 6
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_2_fr_01_l"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_1_fr_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_1_fr_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0.999999999, -3.58688589e-06, 3.20617116e-05]
+        vecC: [-1.50244427e-05, -0.931231109, 0.364429172]
+        quatA: [-0.221873472, 0, 0.535647971, 0.814772001]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_1_fr_02_l"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_4_fr_02_r"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_4_fr_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 7
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_1_fr_01_l"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_4_fr_01_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_4_fr_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-0.999999998, -5.74372389e-05, -6.53278264e-06]
+        vecC: [2.13980377e-05, -0.262806715, -0.964848501]
+        quatA: [-0.524739709, 0, 0.129994649, 0.841278568]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_4_fr_02_r"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_3_fr_02_r"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_3_fr_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_4_fr_01_r"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_3_fr_01_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_3_fr_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 4.86973155e-06, -3.31184177e-06]
+        vecC: [5.43324053e-06, 0.545909709, -0.837844013]
+        quatA: [-0.436831614, 0, -0.247106275, 0.864937356]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_3_fr_02_r"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_2_fr_02_r"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_2_fr_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 9
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_3_fr_01_r"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_2_fr_01_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_2_fr_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -1.55732616e-05, 2.77664245e-06]
+        vecC: [-1.1541423e-05, 0.59823291, -0.801322273]
+        quatA: [-0.403064767, 0, -0.251620629, 0.879901047]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_2_fr_02_r"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_1_fr_02_r"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_1_fr_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 10
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_2_fr_01_r"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_1_fr_01_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_1_fr_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-0.999999999, 1.94547552e-05, -2.86073802e-05]
+        vecC: [2.85427444e-05, 0.931221653, -0.364453334]
+        quatA: [-0.22189029, 0, -0.535646965, 0.814768082]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_1_fr_02_r"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_4_bk_02_l"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_4_bk_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 11
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_1_fr_01_r"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_4_bk_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_4_bk_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-0.999999998, -5.74539194e-05, -6.53853643e-06]
+        vecC: [2.13062459e-05, -0.260979708, -0.965344287]
+        quatA: [0.540795988, 0, -0.010592408, 0.841087094]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_4_bk_02_l"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_3_bk_02_l"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_3_bk_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 12
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_4_bk_01_l"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_3_bk_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_3_bk_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, 4.88657716e-06, -3.33959563e-06]
+        vecC: [5.47051788e-06, 0.547694108, -0.83667865]
+        quatA: [0.371227088, 0, 0.337731627, 0.864943812]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_3_bk_02_l"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_2_bk_02_l"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_2_bk_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 13
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_3_bk_01_l"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_2_bk_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_2_bk_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1, -1.55526262e-05, 2.7509546e-06]
+        vecC: [-1.15292892e-05, 0.599773889, -0.800169533]
+        quatA: [0.337365818, 0, 0.334557367, 0.879917992]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_2_bk_02_l"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_1_bk_02_l"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_1_bk_02_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 14
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_2_bk_01_l"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_1_bk_01_l"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_1_bk_01_l"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-0.999999999, 1.94792538e-05, 4.4660248e-05]
+        vecC: [1.97467872e-06, 0.932055757, -0.36231487]
+        quatA: [0.097496484, 0, 0.571242176, 0.814970436]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_1_bk_02_l"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_4_bk_02_r"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_4_bk_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 15
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_1_bk_01_l"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_4_bk_01_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_4_bk_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0.999999999, 2.0294187e-05, -4.5252585e-05]
+        vecC: [3.83864139e-05, 0.261027035, 0.96533149]
+        quatA: [0.540770317, 0, 0.0106210534, 0.841103238]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_4_bk_02_r"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_3_bk_02_r"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_3_bk_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 16
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_4_bk_01_r"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_3_bk_01_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_3_bk_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, -1.45250972e-05, 2.30338011e-05]
+        vecC: [-2.72271975e-05, -0.547698116, 0.836676026]
+        quatA: [0.371232195, 0, -0.337740024, 0.864938341]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_3_bk_02_r"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_2_bk_02_r"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_2_bk_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 17
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_3_bk_01_r"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_2_bk_01_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_2_bk_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [1, 1.90330253e-05, 1.63513082e-05]
+        vecC: [-1.66776239e-06, -0.599791296, 0.800156485]
+        quatA: [0.337361252, 0, -0.334570245, 0.879914846]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_2_bk_02_r"
+    }
+
+    RigNode {
+        id: "jig_sp_toecord_1_bk_02_r"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "toecord_1_bk_02_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.35
+        coneAngleDegrees: 45
+        springStiffness: 631.65
+        springDamping: 20.11
+        iterations: 18
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_aim_toecord_2_bk_01_r"
+    }
+
+    RigNode {
+        id: "jig_aim_toecord_1_bk_01_r"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "toecord_1_bk_01_r"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0.999999998, -4.5714631e-05, -4.26172211e-05]
+        vecC: [-2.71665077e-05, -0.932047875, 0.362335146]
+        quatA: [0.0975113606, 0, -0.571250061, 0.81496313]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "jig_sp_toecord_1_bk_02_r"
+    }
+
+    RigPosePreset {
+        name: "Default"
+    }
+
+    RigPosePreset {
+        name: "CrouchCombat"
+        Entry {
+            controlName: "base_ctrl"
+            xfPos: [0, -0.55, 0]
+            xfRot: [0, 0, 0, 1]
+            xfScale: [1, 1, 1]
+            scalar: 0
+        }
+        Entry {
+            controlName: "cannon_ctrl"
+            xfPos: [1.5, -0.35, 0]
+            xfRot: [0, 0, 0, 1]
+            xfScale: [1, 1, 1]
+            scalar: 0
+        }
+    }
+
+    RigPosePreset {
+        name: "AimLeftHigh"
+        Entry {
+            controlName: "base_ctrl"
+            xfPos: [0, -0.2, 0]
+            xfRot: [0, 0, 0, 1]
+            xfScale: [1, 1, 1]
+            scalar: 0
+        }
+        Entry {
+            controlName: "cannon_ctrl"
+            xfPos: [-3.5, 1.8, -1]
+            xfRot: [0, 0, 0, 1]
+            xfScale: [1, 1, 1]
+            scalar: 0
+        }
+    }
+
+    RigPosePreset {
+        name: "StepFrontLeft"
+        Entry {
+            controlName: "base_ctrl"
+            xfPos: [-0.15, -0.15, -0.1]
+            xfRot: [0, 0, 0, 1]
+            xfScale: [1, 1, 1]
+            scalar: 0
+        }
+        Entry {
+            controlName: "leg_fr_04_l_ctrl"
+            xfPos: [0.2, 0.85, 0.5]
+            xfRot: [0, 0, 0, 1]
+            xfScale: [1, 1, 1]
+            scalar: 0
+        }
+    }
+}

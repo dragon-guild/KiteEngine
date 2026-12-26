@@ -16,4 +16,42 @@ AnimatorController {
         loop: true
         graphPosition: [240, 160]
     }
+
+    PoseGraphNode {
+        id: "n_bind"
+        name: "BindPose"
+        nodeType: "BindPose"
+        targetRef: ""
+        graphPosition: [160, 320]
+    }
+
+    PoseGraphNode {
+        id: "n_rig"
+        name: "MechControlRig"
+        nodeType: "ExecuteRigGraph"
+        targetRef: "characters/Mech/Mech_ControlRig.kiteasset"
+        graphPosition: [440, 320]
+    }
+
+    PoseGraphNode {
+        id: "n_out"
+        name: "OutputPose"
+        nodeType: "OutputPose"
+        targetRef: ""
+        graphPosition: [740, 320]
+    }
+
+    PoseGraphLink {
+        id: "l_bind_to_rig"
+        fromNodeId: "n_bind"
+        toNodeId: "n_rig"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "l_rig_to_out"
+        fromNodeId: "n_rig"
+        toNodeId: "n_out"
+        inputPin: "Input"
+    }
 }
