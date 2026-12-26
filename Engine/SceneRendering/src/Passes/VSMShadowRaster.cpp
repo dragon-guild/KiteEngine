@@ -516,9 +516,10 @@ namespace Kite::Passes {
         nri::RootConstantDesc rootConst{ 0u, sizeof(VSMSkinnedPushConstants), stages };
         nri::RootDescriptorDesc rootSkinCB{ 2u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::VERTEX_SHADER };
 
-        std::array<nri::DescriptorRangeDesc, 2> s2Ranges{};
+        std::array<nri::DescriptorRangeDesc, 3> s2Ranges{};
         s2Ranges[0] = { 0u, 1u, nri::DescriptorType::STORAGE_TEXTURE, nri::StageBits::FRAGMENT_SHADER, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
-        s2Ranges[1] = { 1u, 1u, nri::DescriptorType::STRUCTURED_BUFFER, nri::StageBits::VERTEX_SHADER, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+        s2Ranges[1] = { 1u, 1u, nri::DescriptorType::STORAGE_STRUCTURED_BUFFER, nri::StageBits::FRAGMENT_SHADER, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
+        s2Ranges[2] = { 2u, 1u, nri::DescriptorType::STRUCTURED_BUFFER, nri::StageBits::VERTEX_SHADER | nri::StageBits::FRAGMENT_SHADER, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
         nri::DescriptorRangeDesc s6Range{ 0u, 3u, nri::DescriptorType::STRUCTURED_BUFFER, nri::StageBits::VERTEX_SHADER, nri::DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET };
 
         std::array<nri::DescriptorSetDesc, 2> sets{};

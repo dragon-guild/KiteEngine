@@ -806,6 +806,7 @@ namespace Kite::Passes {
                 if (opaqueSubmeshes.empty()) {
                     continue;
                 }
+                const bool allSubmeshesOpaque = (opaqueSubmeshes.size() == subCount);
 
                 glm::vec3 wMin(0.0f);
                 glm::vec3 wMax(0.0f);
@@ -826,14 +827,31 @@ namespace Kite::Passes {
                     wMax += glm::vec3(wpoPad);
                 }
 
+                const bool hasLODEntries = (skin.LODEntries.size() > 1u);
+                const uint32_t baseLOD = (hasLODEntries && skinIdx < f.Skinning->LODSelections.size())
+                    ? std::min<uint32_t>(f.Skinning->LODSelections[skinIdx].PrimaryLOD,
+                                           static_cast<uint32_t>(skin.LODEntries.size() - 1u))
+                    : 0u;
+                const uint32_t baseMaxBones = (hasLODEntries && baseLOD < skin.LODEntries.size() &&
+                                               skin.LODEntries[baseLOD].CompactPrefixPalette &&
+                                               skin.LODEntries[baseLOD].ActiveBoneCount > 0u)
+                    ? std::min<uint32_t>(skin.LODEntries[baseLOD].ActiveBoneCount,
+                                         static_cast<uint32_t>(skin.CurrPalette.size()))
+                    : static_cast<uint32_t>(skin.CurrPalette.size());
+
+                const int32_t chunkStep = static_cast<int32_t>(tilesPerAxis);
                 const uint32_t drawCBOffset = f.Skinning->SkinAllocations[skinIdx].DrawCBOffsetBytes;
-                const size_t drawsBeforeSkin = m_Owner->m_FrameSkinnedDraws.size();
                 for (size_t vi = 0u; vi < views.size(); ++vi) {
                     const auto& view = views[vi];
                     int32_t minPX = 0, minPY = 0, maxPX = -1, maxPY = -1;
                     if (!ProjectWorldAABBToVSMViewPages(wMin, wMax, view, minPX, minPY, maxPX, maxPY)) {
                         continue;
                     }
+
+                    int32_t dirtyMinPX = std::numeric_limits<int32_t>::max();
+                    int32_t dirtyMinPY = std::numeric_limits<int32_t>::max();
+                    int32_t dirtyMaxPX = std::numeric_limits<int32_t>::min();
+                    int32_t dirtyMaxPY = std::numeric_limits<int32_t>::min();
                     for (int32_t py = minPY; py <= maxPY; ++py) {
                         for (int32_t px = minPX; px <= maxPX; ++px) {
                             const uint32_t entryIdx = ResolveVSMPageTableIndex(view, px, py);
@@ -844,39 +862,118 @@ namespace Kite::Passes {
                             if (!VSMIsPageMapped(entry) || !VSMIsPageDirty(entry)) {
                                 continue;
                             }
-                            const uint32_t physTile = VSMGetPhysicalPageIndex(entry);
-                            const glm::uvec2 tileXY = VSMPhysicalPageToTileXY(physTile, tilesPerAxis);
-                            const uint32_t vPagePacked =
-                                (static_cast<uint32_t>(px) & 0xFFFFu) | ((static_cast<uint32_t>(py) & 0xFFFFu) << 16u);
-                            const uint32_t pTilePacked =
-                                (tileXY.x & 0xFFFFu) | ((tileXY.y & 0xFFFFu) << 16u);
-                            for (const uint32_t subIdx : opaqueSubmeshes) {
-                                m_Owner->m_FrameSkinnedDraws.push_back(SkinnedTileDraw{
-                                    static_cast<uint32_t>(skinIdx),
-                                    subIdx,
-                                    static_cast<uint32_t>(vi),
-                                    vPagePacked,
-                                    pTilePacked,
-                                    drawCBOffset
-                                });
+                            dirtyMinPX = std::min(dirtyMinPX, px);
+                            dirtyMinPY = std::min(dirtyMinPY, py);
+                            dirtyMaxPX = std::max(dirtyMaxPX, px);
+                            dirtyMaxPY = std::max(dirtyMaxPY, py);
+                        }
+                    }
+                    if (dirtyMinPX > dirtyMaxPX || dirtyMinPY > dirtyMaxPY) {
+                        continue;
+                    }
+
+                    uint32_t chosenLOD = baseLOD;
+                    const RHI::RHISkinnedMeshView* chosenView = skin.NativeView.get();
+                    if (hasLODEntries) {
+                        if (baseLOD < skin.LODEntries.size() &&
+                            skin.LODEntries[baseLOD].NativeView &&
+                            skin.LODEntries[baseLOD].NativeView->IsValid()) {
+                            chosenView = skin.LODEntries[baseLOD].NativeView.get();
+                        }
+                        const bool isDir = (view.TableLayoutAndFlags.z == static_cast<uint32_t>(VSMViewType::DirectionalClipmap));
+                        const int32_t clipLevel = view.ToroidalPageOffset.w;
+                        if (isDir && clipLevel > 0) {
+                            const uint32_t candidateLOD = std::min<uint32_t>(
+                                static_cast<uint32_t>(skin.LODEntries.size() - 1u),
+                                baseLOD + static_cast<uint32_t>(clipLevel));
+                            const auto& candEntry = skin.LODEntries[candidateLOD];
+                            if (candEntry.NativeView && candEntry.NativeView->IsValid() &&
+                                (!candEntry.CompactPrefixPalette || candEntry.ActiveBoneCount <= baseMaxBones)) {
+                                chosenLOD = candidateLOD;
+                                chosenView = candEntry.NativeView.get();
                             }
                         }
                     }
-                }
 
-                if (m_Owner->m_FrameSkinnedDraws.size() > drawsBeforeSkin) {
-                    const auto vbH = skin.NativeView->GetVertexHandle();
-                    const auto ibH = skin.NativeView->GetIndexHandle();
-                    if (vbH) {
-                        const uint64_t key = (packResKey(vbH) << 1u);
-                        if (declaredSkinBuffers.insert(key).second) {
-                            (void)graph.DeclareBuffer(GetName(), resources.Acquire(vbH), RHI::RHIAccess::VertexBuffer);
+                    const size_t drawsBeforeView = m_Owner->m_FrameSkinnedDraws.size();
+                    const uint32_t chosenSubCount = static_cast<uint32_t>(std::max<size_t>(1u, chosenView->GetSubmeshCount()));
+                    for (int32_t cy = dirtyMinPY; cy <= dirtyMaxPY; cy += chunkStep) {
+                        const int32_t endCY = std::min(cy + chunkStep - 1, dirtyMaxPY);
+                        for (int32_t cx = dirtyMinPX; cx <= dirtyMaxPX; cx += chunkStep) {
+                            const int32_t endCX = std::min(cx + chunkStep - 1, dirtyMaxPX);
+                            int32_t subMinX = std::numeric_limits<int32_t>::max();
+                            int32_t subMinY = std::numeric_limits<int32_t>::max();
+                            int32_t subMaxX = std::numeric_limits<int32_t>::min();
+                            int32_t subMaxY = std::numeric_limits<int32_t>::min();
+                            for (int32_t py = cy; py <= endCY; ++py) {
+                                for (int32_t px = cx; px <= endCX; ++px) {
+                                    const uint32_t entryIdx = ResolveVSMPageTableIndex(view, px, py);
+                                    if (entryIdx >= pageTable.size()) {
+                                        continue;
+                                    }
+                                    const uint32_t entry = pageTable[entryIdx];
+                                    if (!VSMIsPageMapped(entry) || !VSMIsPageDirty(entry)) {
+                                        continue;
+                                    }
+                                    subMinX = std::min(subMinX, px);
+                                    subMinY = std::min(subMinY, py);
+                                    subMaxX = std::max(subMaxX, px);
+                                    subMaxY = std::max(subMaxY, py);
+                                }
+                            }
+                            if (subMinX > subMaxX || subMinY > subMaxY) {
+                                continue;
+                            }
+
+                            const uint32_t vPageOrigin =
+                                (static_cast<uint32_t>(subMinX) & 0xFFFFu) |
+                                ((static_cast<uint32_t>(subMinY) & 0xFFFFu) << 16u);
+                            const uint32_t chunkSpan =
+                                (static_cast<uint32_t>(subMaxX - subMinX + 1) & 0xFFFFu) |
+                                ((static_cast<uint32_t>(subMaxY - subMinY + 1) & 0xFFFFu) << 16u);
+                            if (allSubmeshesOpaque) {
+                                m_Owner->m_FrameSkinnedDraws.push_back(SkinnedTileDraw{
+                                    static_cast<uint32_t>(skinIdx),
+                                    UINT32_MAX,
+                                    chosenLOD,
+                                    static_cast<uint32_t>(vi),
+                                    vPageOrigin,
+                                    chunkSpan,
+                                    drawCBOffset
+                                });
+                            } else {
+                                for (const uint32_t subIdx : opaqueSubmeshes) {
+                                    if (subIdx >= chosenSubCount) {
+                                        continue;
+                                    }
+                                    m_Owner->m_FrameSkinnedDraws.push_back(SkinnedTileDraw{
+                                        static_cast<uint32_t>(skinIdx),
+                                        subIdx,
+                                        chosenLOD,
+                                        static_cast<uint32_t>(vi),
+                                        vPageOrigin,
+                                        chunkSpan,
+                                        drawCBOffset
+                                    });
+                                }
+                            }
                         }
                     }
-                    if (ibH) {
-                        const uint64_t key = (packResKey(ibH) << 1u) | 1ull;
-                        if (declaredSkinBuffers.insert(key).second) {
-                            (void)graph.DeclareBuffer(GetName(), resources.Acquire(ibH), RHI::RHIAccess::IndexBuffer);
+
+                    if (m_Owner->m_FrameSkinnedDraws.size() > drawsBeforeView) {
+                        const auto vbH = chosenView->GetVertexHandle();
+                        const auto ibH = chosenView->GetIndexHandle();
+                        if (vbH) {
+                            const uint64_t key = (packResKey(vbH) << 1u);
+                            if (declaredSkinBuffers.insert(key).second) {
+                                (void)graph.DeclareBuffer(GetName(), resources.Acquire(vbH), RHI::RHIAccess::VertexBuffer);
+                            }
+                        }
+                        if (ibH) {
+                            const uint64_t key = (packResKey(ibH) << 1u) | 1ull;
+                            if (declaredSkinBuffers.insert(key).second) {
+                                (void)graph.DeclareBuffer(GetName(), resources.Acquire(ibH), RHI::RHIAccess::IndexBuffer);
+                            }
                         }
                     }
                 }
@@ -1046,9 +1143,15 @@ namespace Kite::Passes {
                 }
                 slot.LastSkinnedPoolUAV = poolUav[0];
             }
+            if (slot.LastSkinnedPageTableUAV != finUavs[0]) {
+                if (!slot.Pool.UpdateBufferRange(slot.SkinnedSpace2Set, 1u, 0u, finUavs)) {
+                    return RenderPassResult::Failed("VSMShadowRaster: failed updating skinned page table UAV descriptor");
+                }
+                slot.LastSkinnedPageTableUAV = finUavs[0];
+            }
             const std::array<nri::Descriptor*, 1> skinnedViewSrv = { mgrSlot.ViewDescUploadBuffer.GetSRV() };
             if (slot.LastSkinnedViewSRV != skinnedViewSrv[0]) {
-                if (!slot.Pool.UpdateBufferRange(slot.SkinnedSpace2Set, 1u, 0u, skinnedViewSrv)) {
+                if (!slot.Pool.UpdateBufferRange(slot.SkinnedSpace2Set, 2u, 0u, skinnedViewSrv)) {
                     return RenderPassResult::Failed("VSMShadowRaster: failed updating skinned view SRV descriptor");
                 }
                 slot.LastSkinnedViewSRV = skinnedViewSrv[0];
@@ -1277,26 +1380,39 @@ namespace Kite::Passes {
             cmd.SetPipeline(m_Owner->m_RasterSkinnedPSO);
 
             uint32_t boundSkinIdx = UINT32_MAX;
+            const RHI::RHISkinnedMeshView* boundViewPtr = nullptr;
             for (const auto& draw : m_Owner->m_FrameSkinnedDraws) {
                 const auto& skin = f.World->Skins[draw.SkinIndex];
+                const RHI::RHISkinnedMeshView* drawView = skin.NativeView.get();
+                if (draw.LODIndex < skin.LODEntries.size() &&
+                    skin.LODEntries[draw.LODIndex].NativeView &&
+                    skin.LODEntries[draw.LODIndex].NativeView->IsValid()) {
+                    drawView = skin.LODEntries[draw.LODIndex].NativeView.get();
+                }
+                if (!drawView) {
+                    continue;
+                }
+                if (drawView != boundViewPtr) {
+                    drawView->Bind(cmd);
+                    boundViewPtr = drawView;
+                }
                 if (draw.SkinIndex != boundSkinIdx) {
-                    skin.NativeView->Bind(cmd);
                     cmd.SetRootDescriptor(0u, f.Skinning->DrawConstantsCBV, draw.DrawCBOffsetBytes, nri::BindPoint::GRAPHICS);
                     boundSkinIdx = draw.SkinIndex;
                 }
-                const uint32_t tileX = draw.PhysicalTileCoordPacked & 0xFFFFu;
-                const uint32_t tileY = (draw.PhysicalTileCoordPacked >> 16u) & 0xFFFFu;
+                const uint32_t spanX = draw.ChunkSpanPacked & 0xFFFFu;
+                const uint32_t spanY = (draw.ChunkSpanPacked >> 16u) & 0xFFFFu;
                 cmd.SetScissor({
-                    static_cast<int16_t>(tileX * cfg.PageSizeTexels),
-                    static_cast<int16_t>(tileY * cfg.PageSizeTexels),
-                    static_cast<nri::Dim_t>(cfg.PageSizeTexels),
-                    static_cast<nri::Dim_t>(cfg.PageSizeTexels)
+                    0,
+                    0,
+                    static_cast<nri::Dim_t>(spanX * cfg.PageSizeTexels),
+                    static_cast<nri::Dim_t>(spanY * cfg.PageSizeTexels)
                 });
                 const VSMSkinnedPushConstants pc{
                     skin.WorldTransform,
                     draw.ViewIndex,
                     draw.VirtualPageCoordPacked,
-                    draw.PhysicalTileCoordPacked,
+                    draw.ChunkSpanPacked,
                     cfg.PoolDim,
                     cfg.PageSizeTexels,
                     cfg.TilesPerAxis,
@@ -1304,9 +1420,19 @@ namespace Kite::Passes {
                     0u
                 };
                 cmd.SetRootConstants(0u, &pc, sizeof(pc), nri::BindPoint::GRAPHICS);
-                skin.NativeView->DrawSubmesh(cmd, draw.SubmeshIndex, 1u);
+                if (draw.SubmeshIndex == UINT32_MAX) {
+                    drawView->Draw(cmd, 1u);
+                } else {
+                    drawView->DrawSubmesh(cmd, draw.SubmeshIndex, 1u);
+                }
             }
             cmd.EndRendering();
+            cmd.TransitionBuffer(
+                mgr->GetVirtualPageTableBuffer().GetNative(),
+                RHI::RHIAccess::ShaderResourceStorage,
+                RHI::RHIAccess::ShaderResourceStorage,
+                RHI::RHIPipelineStage::FragmentShader,
+                RHI::RHIPipelineStage::ComputeShader);
             if (f.DispatchCount) {
                 *f.DispatchCount += 1u;
             }

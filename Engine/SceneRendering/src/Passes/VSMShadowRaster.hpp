@@ -144,6 +144,7 @@ namespace Kite::Passes {
             std::array<uint64_t, 2> HWSpace9InitGen{};
             std::array<uint64_t, 2> HWSpace9ResGen{};
             nri::Descriptor* LastSkinnedPoolUAV = nullptr;
+            nri::Descriptor* LastSkinnedPageTableUAV = nullptr;
             nri::Descriptor* LastSkinnedViewSRV = nullptr;
             std::array<nri::Descriptor*, 3> LastSkinnedS6SRVs{};
             RHI::RHICompletionToken Completion{};
@@ -160,6 +161,7 @@ namespace Kite::Passes {
                 HWSpace9InitGen = {};
                 HWSpace9ResGen = {};
                 LastSkinnedPoolUAV = nullptr;
+                LastSkinnedPageTableUAV = nullptr;
                 LastSkinnedViewSRV = nullptr;
                 LastSkinnedS6SRVs = {};
             }
@@ -167,10 +169,11 @@ namespace Kite::Passes {
 
         struct SkinnedTileDraw {
             uint32_t SkinIndex = 0u;
-            uint32_t SubmeshIndex = 0u;
+            uint32_t SubmeshIndex = UINT32_MAX;
+            uint32_t LODIndex = 0u;
             uint32_t ViewIndex = 0u;
             uint32_t VirtualPageCoordPacked = 0u;
-            uint32_t PhysicalTileCoordPacked = 0u;
+            uint32_t ChunkSpanPacked = 0u;
             uint32_t DrawCBOffsetBytes = 0u;
         };
 

@@ -66,7 +66,7 @@ namespace Kite::Passes::Detail {
         glm::mat4 Model = glm::mat4(1.0f);
         uint32_t VSMViewIndex = 0u;
         uint32_t VirtualPageCoordPacked = 0u;
-        uint32_t PhysicalTileCoordPacked = 0u;
+        uint32_t ChunkSpanPacked = 0u;
         uint32_t PoolDim = kVSMPhysicalPoolDim;
         uint32_t PageSizeTexels = kVSMPageSizeTexels;
         uint32_t TilesPerAxis = kVSMPhysicalPoolTilesPerAxis;
