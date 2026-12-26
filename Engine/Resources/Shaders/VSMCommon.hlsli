@@ -162,6 +162,20 @@ float2 KiteVSMComputeReceiverPlaneSlope(VSMViewDesc view,
                                         float3 N,
                                         float3 dPdx,
                                         float3 dPdy) {
+    if (view.TableLayoutAndFlags.z == 0u) {
+        float3 r0 = view.LightViewProjection[0].xyz;
+        float3 r1 = view.LightViewProjection[1].xyz;
+        float3 r2 = view.LightViewProjection[2].xyz;
+        float r0Sq = max(dot(r0, r0), 1e-12);
+        float r1Sq = max(dot(r1, r1), 1e-12);
+        float r2Sq = max(dot(r2, r2), 1e-12);
+        float nr2 = dot(N, r2);
+        float r2Len = sqrt(r2Sq);
+        float safeNr2 = (nr2 < 0.0 ? -1.0 : 1.0) * max(abs(nr2), 0.15 * r2Len);
+        float dZdNdcX = -(r2Sq / safeNr2) * (dot(N, r0) / r0Sq);
+        float dZdNdcY = -(r2Sq / safeNr2) * (dot(N, r1) / r1Sq);
+        return clamp(float2(2.0 * dZdNdcX, -2.0 * dZdNdcY), float2(-12.0, -12.0), float2(12.0, 12.0));
+    }
     float2 uvX, uvY;
     float zX, zY;
     bool okX = (dot(dPdx, dPdx) > 1e-12) && KiteVSMProjectToView(view, biasedWorldPos + dPdx, uvX, zX);
@@ -179,25 +193,12 @@ float2 KiteVSMComputeReceiverPlaneSlope(VSMViewDesc view,
             return clamp(float2(dZdU, dZdV), float2(-12.0, -12.0), float2(12.0, 12.0));
         }
     }
-    if (view.TableLayoutAndFlags.z == 0u) {
-        float3 r0 = view.LightViewProjection[0].xyz;
-        float3 r1 = view.LightViewProjection[1].xyz;
-        float3 r2 = view.LightViewProjection[2].xyz;
-        float r0Sq = max(dot(r0, r0), 1e-12);
-        float r1Sq = max(dot(r1, r1), 1e-12);
-        float r2Sq = max(dot(r2, r2), 1e-12);
-        float nr2 = dot(N, r2);
-        float r2Len = sqrt(r2Sq);
-        float safeNr2 = (nr2 < 0.0 ? -1.0 : 1.0) * max(abs(nr2), 0.15 * r2Len);
-        float dZdNdcX = -(r2Sq / safeNr2) * (dot(N, r0) / r0Sq);
-        float dZdNdcY = -(r2Sq / safeNr2) * (dot(N, r1) / r1Sq);
-        return clamp(float2(2.0 * dZdNdcX, -2.0 * dZdNdcY), float2(-12.0, -12.0), float2(12.0, 12.0));
-    }
     return float2(0.0, 0.0);
 }
 
-bool KiteVSMLookupDepth(VSMViewDesc view, float2 uv, out float outDepth) {
-    outDepth = 1.0;
+bool KiteVSMResolvePageTileOrigin(VSMViewDesc view, float2 uv, out int2 outPageCoord, out uint2 outTileOrigin) {
+    outPageCoord = int2(0, 0);
+    outTileOrigin = uint2(0u, 0u);
     uint dim = view.TableLayoutAndFlags.y;
     if (dim == 0u || uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) {
         return false;
@@ -226,29 +227,62 @@ bool KiteVSMLookupDepth(VSMViewDesc view, float2 uv, out float outDepth) {
     uint tileX = physIdx % tilesPerAxis;
     uint tileY = physIdx / tilesPerAxis;
 
-    float2 subPage = saturate(scaled - float2(float(pageX), float(pageY)));
+    outPageCoord = int2(pageX, pageY);
+    outTileOrigin = uint2(tileX * pageSize, tileY * pageSize);
+    return true;
+}
+
+bool KiteVSMLookupDepth(VSMViewDesc view, float2 uv, out float outDepth) {
+    outDepth = 1.0;
+    int2 pageCoord;
+    uint2 tileOrigin;
+    if (!KiteVSMResolvePageTileOrigin(view, uv, pageCoord, tileOrigin)) {
+        return false;
+    }
+
+    uint dim = view.TableLayoutAndFlags.y;
+    uint pageSize = u_VSMPoolParams.y;
+    float2 scaled = uv * float(dim);
+    float2 subPage = saturate(scaled - float2(float(pageCoord.x), float(pageCoord.y)));
     uint subX = min(uint(subPage.x * float(pageSize)), pageSize - 1u);
     uint subY = min(uint(subPage.y * float(pageSize)), pageSize - 1u);
-    int2 poolCoord = int2(tileX * pageSize + subX, tileY * pageSize + subY);
+    int2 poolCoord = int2(int(tileOrigin.x + subX), int(tileOrigin.y + subY));
 
     uint depthBits = u_VSMPhysicalShadowPages.Load(int3(poolCoord, 0));
     outDepth = asfloat(depthBits);
     return isfinite(outDepth);
 }
 
-bool KiteVSMSampleView(uint viewIndex,
-                       float3 worldPos,
-                       float3 N,
-                       float3 L,
-                       float2 screenPx,
-                       float3 dPdx,
-                       float3 dPdy,
-                       out float outVisibility) {
-    outVisibility = 1.0;
-    if (viewIndex >= u_VSMConfig.w) {
+bool KiteVSMLookupDepthFast(VSMViewDesc view, float2 uv, int2 cachedPage, uint2 cachedTileOrigin, out float outDepth) {
+    outDepth = 1.0;
+    uint dim = view.TableLayoutAndFlags.y;
+    if (dim == 0u || uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) {
         return false;
     }
-    VSMViewDesc view = g_VSMViews[viewIndex];
+
+    float2 scaled = uv * float(dim);
+    int2 page = clamp(int2(floor(scaled)), int2(0, 0), int2(int(dim) - 1, int(dim) - 1));
+    if (page.x == cachedPage.x && page.y == cachedPage.y) {
+        uint pageSize = u_VSMPoolParams.y;
+        float2 subPage = saturate(scaled - float2(float(page.x), float(page.y)));
+        uint2 subCoord = min(uint2(subPage * float(pageSize)), uint2(pageSize - 1u, pageSize - 1u));
+        int2 poolCoord = int2(int(cachedTileOrigin.x + subCoord.x), int(cachedTileOrigin.y + subCoord.y));
+        uint depthBits = u_VSMPhysicalShadowPages.Load(int3(poolCoord, 0));
+        outDepth = asfloat(depthBits);
+        return isfinite(outDepth);
+    }
+    return KiteVSMLookupDepth(view, uv, outDepth);
+}
+
+bool KiteVSMSampleViewDesc(VSMViewDesc view,
+                           float3 worldPos,
+                           float3 N,
+                           float3 L,
+                           float2 screenPx,
+                           float3 dPdx,
+                           float3 dPdy,
+                           out float outVisibility) {
+    outVisibility = 1.0;
     uint dim = view.TableLayoutAndFlags.y;
     if (dim == 0u || (view.TableLayoutAndFlags.w & 1u) == 0u) {
         return false;
@@ -263,6 +297,12 @@ bool KiteVSMSampleView(uint viewIndex,
     float2 centerUV;
     float receiverDepth;
     if (!KiteVSMProjectToView(view, biasedPos, centerUV, receiverDepth)) {
+        return false;
+    }
+
+    int2 centerPage;
+    uint2 centerTileOrigin;
+    if (!KiteVSMResolvePageTileOrigin(view, centerUV, centerPage, centerTileOrigin)) {
         return false;
     }
 
@@ -291,7 +331,7 @@ bool KiteVSMSampleView(uint viewIndex,
             float2 offUV = KiteVSMVogelDiskSample(b, 8u, ign) * searchRadiusUV;
             float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
             float storedDepth;
-            if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
+            if (KiteVSMLookupDepthFast(view, centerUV + offUV, centerPage, centerTileOrigin, storedDepth)) {
                 ++mappedSearch;
                 if (storedDepth < (receiverDepth - baseBias + rpdb)) {
                     blockerSum += storedDepth;
@@ -317,7 +357,7 @@ bool KiteVSMSampleView(uint viewIndex,
             float2 offUV = KiteVSMVogelDiskSample(s, 12u, ign + 0.7854) * pcfRadiusUV;
             float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
             float storedDepth;
-            if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
+            if (KiteVSMLookupDepthFast(view, centerUV + offUV, centerPage, centerTileOrigin, storedDepth)) {
                 ++mappedTaps;
                 visSum += ((receiverDepth - baseBias + rpdb) <= storedDepth) ? 1.0 : 0.0;
             }
@@ -349,7 +389,7 @@ bool KiteVSMSampleView(uint viewIndex,
                 float2 offUV = dirUV * fracT;
                 float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
                 float storedDepth;
-                if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
+                if (KiteVSMLookupDepthFast(view, centerUV + offUV, centerPage, centerTileOrigin, storedDepth)) {
                     anyMapped = true;
                     float rayZ = receiverDepth - baseBias + rpdb - 0.0005 * fracT;
                     if (storedDepth < rayZ) {
@@ -380,7 +420,7 @@ bool KiteVSMSampleView(uint viewIndex,
         float2 offUV = (i == 0u) ? float2(0.0, 0.0) : (KiteVSMVogelDiskSample(i, tapCount, ign) * radiusUV);
         float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
         float storedDepth;
-        if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
+        if (KiteVSMLookupDepthFast(view, centerUV + offUV, centerPage, centerTileOrigin, storedDepth)) {
             ++mappedCount;
             sumVis += ((receiverDepth - baseBias + rpdb) <= storedDepth) ? 1.0 : 0.0;
         }
@@ -390,6 +430,21 @@ bool KiteVSMSampleView(uint viewIndex,
     }
     outVisibility = sumVis / float(mappedCount);
     return true;
+}
+
+bool KiteVSMSampleView(uint viewIndex,
+                       float3 worldPos,
+                       float3 N,
+                       float3 L,
+                       float2 screenPx,
+                       float3 dPdx,
+                       float3 dPdy,
+                       out float outVisibility) {
+    outVisibility = 1.0;
+    if (viewIndex >= u_VSMConfig.w) {
+        return false;
+    }
+    return KiteVSMSampleViewDesc(g_VSMViews[viewIndex], worldPos, N, L, screenPx, dPdx, dPdy, outVisibility);
 }
 
 bool KiteVSMSampleLocalView(uint viewIndex,
@@ -422,6 +477,12 @@ bool KiteVSMSampleLocalView(uint viewIndex,
         return false;
     }
 
+    int2 centerPage;
+    uint2 centerTileOrigin;
+    if (!KiteVSMResolvePageTileOrigin(view, centerUV, centerPage, centerTileOrigin)) {
+        return false;
+    }
+
     float baseBias = clamp(u_VSMBiasParams.x, 0.00005, 0.0035) + texelWorld * 0.00025 * (1.0 - NdotL);
     if (view.TableLayoutAndFlags.z == 0u) {
         float depthRange = max(abs(view.ProjectionParams.z - view.ProjectionParams.y), 1.0);
@@ -445,7 +506,7 @@ bool KiteVSMSampleLocalView(uint viewIndex,
         float2 offUV = (i == 0u) ? float2(0.0, 0.0) : (KiteVSMVogelDiskSample(i, tapCount, ign) * radiusUV);
         float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
         float storedDepth;
-        if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
+        if (KiteVSMLookupDepthFast(view, centerUV + offUV, centerPage, centerTileOrigin, storedDepth)) {
             ++mappedCount;
             sumVis += ((receiverDepth - baseBias + rpdb) <= storedDepth) ? 1.0 : 0.0;
         }
@@ -481,7 +542,7 @@ float KiteVSMSunShadowVisibilityWithDerivs(float3 worldPos, float3 N, float3 L, 
             continue;
         }
         float vis = 1.0;
-        if (!KiteVSMSampleView(c, worldPos, N, L, screenPx, dPdx, dPdy, vis)) {
+        if (!KiteVSMSampleViewDesc(view, worldPos, N, L, screenPx, dPdx, dPdy, vis)) {
             continue;
         }
         if (hasFine) {

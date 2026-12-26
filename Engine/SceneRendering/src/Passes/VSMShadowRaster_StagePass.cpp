@@ -882,10 +882,12 @@ namespace Kite::Passes {
                         }
                         const bool isDir = (view.TableLayoutAndFlags.z == static_cast<uint32_t>(VSMViewType::DirectionalClipmap));
                         const int32_t clipLevel = view.ToroidalPageOffset.w;
-                        if (isDir && clipLevel > 0) {
+                        const bool highPolyBase = (baseLOD == 0u && chosenView && chosenView->GetIndexCount() >= 300000u);
+                        const uint32_t lodBias = highPolyBase ? 1u : 0u;
+                        if (isDir && (clipLevel > 0 || lodBias > 0u)) {
                             const uint32_t candidateLOD = std::min<uint32_t>(
                                 static_cast<uint32_t>(skin.LODEntries.size() - 1u),
-                                baseLOD + static_cast<uint32_t>(clipLevel));
+                                baseLOD + static_cast<uint32_t>(std::max(0, clipLevel)) + lodBias);
                             const auto& candEntry = skin.LODEntries[candidateLOD];
                             if (candEntry.NativeView && candEntry.NativeView->IsValid() &&
                                 (!candEntry.CompactPrefixPalette || candEntry.ActiveBoneCount <= baseMaxBones)) {

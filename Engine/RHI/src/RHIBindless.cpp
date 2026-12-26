@@ -985,7 +985,12 @@ namespace Kite::RHI {
         }
         const uint32_t clampedRangeCount = std::min(rangeCount, kBindlessSpace9RangeCount);
         std::lock_guard<std::mutex> lock(m_Mutex);
-        ReclaimRetiredSlotsLocked();
+        // PopulateSpace9DescriptorSet is called during pass Record() while an open frame
+        // command buffer may already hold pending buffer states on BindlessMaterialHeap.
+        // Do not reclaim retired slots here, as zeroing retired material records dirties
+        // the heap and triggers an out-of-band standalone FlushMaterialHeapLocked() submit.
+        // Retired slots are reclaimed before Record() via ReclaimRetiredSlots(),
+        // FlushMaterialHeap(), and registration APIs.
         if (!FlushMaterialHeapLocked()) {
             KITE_CORE_ERROR("PopulateSpace9DescriptorSet: FlushMaterialHeapLocked failed");
             return false;

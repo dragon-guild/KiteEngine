@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Kite/RenderPass.hpp>
+#include <Kite/RHI/RHIBindless.hpp>
 #include <algorithm>
 #include <chrono>
 
@@ -243,6 +244,14 @@ namespace Kite {
             m_LastTimings.CompileMs = elapsedMs(t0);
             if (!okComp) {
                 m_Diagnostic = "graph compile: " + context.Graph->GetError();
+                return result = RenderPassResult::Failed(m_Diagnostic);
+            }
+        }
+        if (RHI::RHIBindlessRegistry::Get().IsInitialized()) {
+            RHI::RHIBindlessRegistry::Get().ReclaimRetiredSlots();
+            if (RHI::RHIBindlessRegistry::Get().HasPendingHeapUploads() &&
+                !RHI::RHIBindlessRegistry::Get().FlushMaterialHeap()) {
+                m_Diagnostic = "bindless material heap flush failed before record";
                 return result = RenderPassResult::Failed(m_Diagnostic);
             }
         }

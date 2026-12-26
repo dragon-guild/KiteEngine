@@ -268,9 +268,12 @@ namespace Kite {
                 m_SubsurfaceProfileAtlas.RecordUploadIfDirty(*frameCmd);
                 if (RHI::RHIBindlessRegistry::Get().IsInitialized() &&
                     RHI::RHIBindlessRegistry::Get().HasPendingHeapUploads()) {
-                    if (!RHI::RHIBindlessRegistry::Get().RecordMaterialHeapUploads(*frameCmd)) {
-                        KITE_CORE_ERROR("RHIBindlessRegistry::RecordMaterialHeapUploads failed");
-                        return RenderPassResult::Failed("RHIBindlessRegistry::RecordMaterialHeapUploads failed");
+                    // Flush on a standalone submission before Execute() so frameCmd does not hold a
+                    // pending BindlessMaterialHeap state version across Declare()/Prepare() passes
+                    // that also invoke FlushMaterialHeap().
+                    if (!RHI::RHIBindlessRegistry::Get().FlushMaterialHeap()) {
+                        KITE_CORE_ERROR("RHIBindlessRegistry::FlushMaterialHeap failed");
+                        return RenderPassResult::Failed("RHIBindlessRegistry::FlushMaterialHeap failed");
                     }
                 }
             }

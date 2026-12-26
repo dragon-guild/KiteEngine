@@ -173,18 +173,17 @@ namespace Kite::RHI {
         if (m_CrossQueueSyncMode != RHICrossQueueSyncMode::HostGuardedComputeToGraphicsHandoff ||
             (qType != RHIQueueType::Graphics && qType != RHIQueueType::AsyncCompute) ||
             desc.commandBufferNum == 0 ||
-            desc.waitFenceNum == 0 ||
-            !desc.waitFences ||
             !m_NRI.Core.GetFenceValue) {
             return true;
         }
 
         // D3D12 cross-queue hardening: on NVIDIA RTX 3070 driver 32.0.16.1088 without the Debug Layer,
         // ExecuteCommandLists can synchronously transition GetDeviceRemovedReason() to
-        // DXGI_ERROR_DEVICE_REMOVED (0x887A0005) when submitting a command list that waits on an
-        // unsignaled timeline fence from the peer queue (Graphics <-> AsyncCompute). All dependencies
-        // of the waited batch are already submitted, so host-waiting here is deadlock-free and keeps
-        // GPU waitFences intact for ordering/validation.
+        // DXGI_ERROR_DEVICE_REMOVED (0x887A0005) whenever the peer queue (Graphics <-> AsyncCompute)
+        // still has uncompleted in-flight work, even when the submitting batch has no explicit wait
+        // on that peer batch (waitFenceNum == 0). All work up to peerTimeline.SubmittedValue is
+        // already submitted, so draining it here is deadlock-free and keeps GPU waitFences intact
+        // for ordering/validation.
         const RHIQueueType peerType = (qType == RHIQueueType::Graphics)
             ? RHIQueueType::AsyncCompute
             : RHIQueueType::Graphics;
@@ -194,13 +193,7 @@ namespace Kite::RHI {
             return true;
         }
 
-        uint64_t requiredPeerWait = 0;
-        for (uint32_t i = 0; i < desc.waitFenceNum; ++i) {
-            const auto& w = desc.waitFences[i];
-            if (w.fence == peerTimeline.Fence && w.value > requiredPeerWait && w.value <= peerTimeline.SubmittedValue) {
-                requiredPeerWait = w.value;
-            }
-        }
+        const uint64_t requiredPeerWait = peerTimeline.SubmittedValue;
         if (requiredPeerWait == 0) {
             return true;
         }

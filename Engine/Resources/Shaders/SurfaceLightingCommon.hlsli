@@ -1063,7 +1063,7 @@ ForwardSurfaceEval KiteEvaluateSurfaceLighting(MaterialSurface surface, KiteSurf
 #ifdef KITE_VSM_ENABLED
     float3 vsmDPdx = float3(0.0, 0.0, 0.0);
     float3 vsmDPdy = float3(0.0, 0.0, 0.0);
-    if (KiteVSMIsActive()) {
+    if (KiteVSMIsActive() && u_VSMConfig.z > 0u) {
         KiteVSMComputeWorldDerivatives(input.PositionCS.xy, input.WorldPos, vsmDPdx, vsmDPdy);
     }
 #endif
