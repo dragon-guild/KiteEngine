@@ -2060,6 +2060,7 @@ namespace {
                         ChooserEvalResult cRes{};
                         if (cNode.Table->Evaluate(ctx, cRes)) {
                             if (cRes.ResultKind == ChooserResultKind::PoseSearchDatabase &&
+                                !cNode.Table->GetDefinition().MultiSelect &&
                                 cRes.ResultAssetIndex < cNode.BoundDatabases.size() &&
                                 cNode.BoundDatabases[cRes.ResultAssetIndex]) {
                                 SetActivePoseSearchDatabase(cNode.BoundDatabases[cRes.ResultAssetIndex]);

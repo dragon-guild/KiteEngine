@@ -297,7 +297,11 @@ namespace Kite {
                 bool setChanged = (nextCount != m_ActiveCandidateDbCount);
                 if (!setChanged) {
                     for (uint32_t i = 0u; i < nextCount; ++i) {
-                        if (nextDbs[i] != m_ActiveCandidateDatabases[i]) { setChanged = true; break; }
+                        if (nextDbs[i] != m_ActiveCandidateDatabases[i] ||
+                            std::abs(nextBiases[i] - m_ActiveCandidateDbCostBiases[i]) > 1e-5f) {
+                            setChanged = true;
+                            break;
+                        }
                     }
                 }
                 m_ActiveCandidateDatabases = nextDbs;
@@ -650,8 +654,17 @@ namespace Kite {
                                         contBiasedCost)) {
                                     breakdown.ContinuingPoseCost = contRawCost;
                                     m_LastMotionMatchCostBreakdown.ContinuingPoseCost = contRawCost;
+                                    float ownerCostBias = 0.0f;
+                                    if (m_ActiveCandidateDbCount > 1u) {
+                                        for (uint32_t di = 0u; di < m_ActiveCandidateDbCount; ++di) {
+                                            if (m_ActiveCandidateDatabases[di] == m_ActivePoseDatabaseOverride) {
+                                                ownerCostBias = m_ActiveCandidateDbCostBiases[di];
+                                                break;
+                                            }
+                                        }
+                                    }
                                     const float hysteresisMargin = std::max(0.5f, 0.12f * std::max(0.0f, contRawCost));
-                                    if (matchRes.Cost >= contBiasedCost - hysteresisMargin) {
+                                    if (matchRes.Cost >= (contBiasedCost + ownerCostBias) - hysteresisMargin) {
                                         allowTransition = false;
                                     }
                                 }
