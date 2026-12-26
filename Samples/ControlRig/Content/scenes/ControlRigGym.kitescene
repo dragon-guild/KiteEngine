@@ -38,18 +38,18 @@ Entities:
       TargetTextureHeight: 512
       BlendTime: 0.500000
       BlendCurve: SmoothStep
-      OverridePostProcess: true
-      OverrideExposure: true
-      Exposure: 1.050000
-      OverrideToneMappingMode: true
+      OverridePostProcess: false
+      OverrideExposure: false
+      Exposure: 1.000000
+      OverrideToneMappingMode: false
       ToneMappingMode: 0
-      OverrideBloomIntensity: true
-      BloomIntensity: 0.120000
-      OverrideBloomThreshold: true
-      BloomThreshold: 1.250000
+      OverrideBloomIntensity: false
+      BloomIntensity: 0.800000
+      OverrideBloomThreshold: false
+      BloomThreshold: 1.000000
       OverrideBloomTint: false
       BloomTint: [1.000000, 1.000000, 1.000000]
-      OverrideGamma: true
+      OverrideGamma: false
       Gamma: 2.200000
       OverrideWhitePoint: false
       WhitePoint: 4.000000
@@ -74,16 +74,12 @@ Entities:
       InheritTransform: true
       InheritScale: true
     DirectionalLightComponent:
-      Color: [ 1.000000 , 0.985000 , 0.955000 ]
-      Intensity: 3.000000
-      AmbientIntensity: 0.250000
-      SourceAngleDeg: 1.600000
+      Color: [ 1.000000 , 0.980000 , 0.940000 ]
+      Intensity: 3.100000
+      AmbientIntensity: 0.350000
+      SourceAngleDeg: 0.530000
       AtmosphereSunLight: true
       AtmosphereSunIndex: 0
-      CastShadows: true
-      ShadowOrthoSize: 32.000000
-      Exposure: 1.050000
-      ToneMappingMode: 0
   - Entity: 7300000000000000003
     TagComponent:
       Tag: Atmospheric Skybox
@@ -103,46 +99,12 @@ Entities:
       InheritTransform: true
       InheritScale: true
     SkyboxComponent:
-      Enabled: true
-      EnvironmentLighting: true
-      SkyboxType: 0
-      Intensity: 0.550000
+      Type: PhysicalAtmosphere
+      SkyTint: [ 0.500000 , 0.700000 , 1.000000 ]
+      GroundColor: [ 0.350000 , 0.340000 , 0.320000 ]
+      AtmosphereThickness: 1.000000
       Exposure: 1.000000
-      ZenithColor: [ 0.480000 , 0.580000 , 0.720000 ]
-      HorizonColor: [ 0.860000 , 0.870000 , 0.880000 ]
-      GroundColor: [ 0.360000 , 0.350000 , 0.340000 ]
-      SyncWithSun: true
-      HemisphereAmbient: true
-      GroundAlbedo: [ 0.400000 , 0.390000 , 0.380000 ]
-      LowerHemisphereColor: [ 0.360000 , 0.350000 , 0.340000 ]
-      AerialPerspectiveDistanceKm: 5.000000
-      AerialPerspectiveIntensity: 0.000000
-  - Entity: 7300000000000000004
-    TagComponent:
-      Tag: VolumetricFog
-    EntityStateComponent:
-      EnabledSelf: true
-      VisibleSelf: true
-      HiddenInGame: false
-      EditorOnly: false
-    LayerComponent:
-      Layer: 0
-    TransformComponent:
-      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
-      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
-      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
-    HierarchyComponent:
-      Parent: 0
-      InheritTransform: true
-      InheritScale: true
-    VolumetricFogComponent:
-      Enabled: false
-      Density: 0.004500
-      HeightFalloff: 0.120000
-      ScatteringAsymmetry: 0.450000
-      Color: [ 0.920000 , 0.920000 , 0.900000 ]
-      MaxDistance: 220.000000
-      Intensity: 0.450000
+      SunIntensity: 1.000000
   - Entity: 7300000000000000005
     TagComponent:
       Tag: GroundFloor
@@ -161,8 +123,8 @@ Entities:
       AssetPath: builtin://cube
       PatternMode: 1
       TileScale: 40.000000
-      Color1: [ 0.740000 , 0.735000 , 0.725000 , 1.000000 ]
-      Color2: [ 0.620000 , 0.615000 , 0.605000 , 1.000000 ]
+      Color1: [ 0.780000 , 0.800000 , 0.830000 , 1.000000 ]
+      Color2: [ 0.640000 , 0.670000 , 0.710000 , 1.000000 ]
     RigidBody3D:
       MotionType: Static
       IsDynamic: false
