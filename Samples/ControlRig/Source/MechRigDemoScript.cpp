@@ -196,6 +196,8 @@ void MechRigDemoScript::OnCreate() {
     m_PrevLMB = false;
     m_PrevRMB = false;
 
+    EnsureFxPool();
+
     KITE_INFO("MechRigDemo [War Thunder Mode]: Click viewport to lock mouse | Mouse/Arrows: Turret Aim | LMB/Space: Fire | RMB/V: Gunner Zoom | W/S: Drive | A/D: Turn Hull | Q/E: Strafe | Shift: Sprint | Scroll: Zoom | C: Crouch | T: Target Lock | P: AutoDemo | R: Reset");
 }
 
@@ -255,13 +257,32 @@ void MechRigDemoScript::EnsureFxPool() {
         return;
     }
     auto* sceneData = GetEntity().GetSceneData();
-    if (!sceneData) {
+    if (!sceneData || !sceneData->CanMutate()) {
         return;
     }
 
-    auto makeSphere = [&](const std::string& name, const glm::vec4& color, float scale) -> Kite::Entity {
+    // Borrow an already-loaded primitive GPU mesh from TargetMarker_Aim (fallback: builtin://cube).
+    std::shared_ptr<Kite::RHI::RHIMesh> sharedRhiMesh;
+    std::shared_ptr<const Kite::KiteMeshSource> sharedSource;
+    std::string sharedAssetPath = "builtin://cube";
+    const Kite::Entity markerEnt = FindEntityByTag("TargetMarker_Aim");
+    if (markerEnt && markerEnt.HasComponent<Kite::MeshInstance3D>()) {
+        const auto& srcMesh = markerEnt.GetComponent<Kite::MeshInstance3D>();
+        sharedRhiMesh = srcMesh.RHIMeshAsset;
+        sharedSource = srcMesh.Source;
+        if (!srcMesh.AssetPath.empty()) {
+            sharedAssetPath = srcMesh.AssetPath;
+        }
+    }
+
+    auto makeFxMesh = [&](const std::string& name, const glm::vec4& color, float scale) -> Kite::Entity {
         auto ent = sceneData->CreateEntity(name);
-        auto& mesh = ent.AddComponent<Kite::MeshInstance3D>("builtin://sphere", 3, 1.0f, color, color);
+        if (!ent) {
+            return {};
+        }
+        auto& mesh = ent.AddComponent<Kite::MeshInstance3D>(sharedAssetPath, 3, 1.0f, color, color);
+        mesh.RHIMeshAsset = sharedRhiMesh;
+        mesh.Source = sharedSource;
         mesh.CastRTShadows = false;
         mesh.ReceiveDecals = false;
         if (ent.HasComponent<Kite::TransformComponent>()) {
@@ -271,22 +292,28 @@ void MechRigDemoScript::EnsureFxPool() {
         return ent;
     };
 
-    m_AimReticleEnt = makeSphere("WT_AimMarker", glm::vec4(0.95f, 0.98f, 1.0f, 1.0f), 0.34f);
-    m_GunReticleEnt = makeSphere("WT_GunMarker", glm::vec4(0.20f, 1.0f, 0.35f, 1.0f), 0.44f);
+    m_AimReticleEnt = makeFxMesh("WT_AimMarker", glm::vec4(0.95f, 0.98f, 1.0f, 1.0f), 0.34f);
+    m_GunReticleEnt = makeFxMesh("WT_GunMarker", glm::vec4(0.20f, 1.0f, 0.35f, 1.0f), 0.44f);
 
-    m_MuzzleFlashEnt = makeSphere("WT_MuzzleFlash", glm::vec4(1.0f, 0.85f, 0.28f, 1.0f), 1.4f);
-    m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.72f, 0.28f), 45.0f, 18.0f, 1.5f);
+    m_MuzzleFlashEnt = makeFxMesh("WT_MuzzleFlash", glm::vec4(1.0f, 0.85f, 0.28f, 1.0f), 1.4f);
+    if (m_MuzzleFlashEnt) {
+        m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.72f, 0.28f), 45.0f, 18.0f, 1.5f);
+    }
 
     for (size_t i = 0; i < m_Shells.size(); ++i) {
-        auto ent = makeSphere("WT_Shell_" + std::to_string(i), glm::vec4(1.0f, 0.78f, 0.18f, 1.0f), 0.35f);
-        ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.65f, 0.18f), 14.0f, 8.0f, 1.5f);
+        auto ent = makeFxMesh("WT_Shell_" + std::to_string(i), glm::vec4(1.0f, 0.78f, 0.18f, 1.0f), 0.35f);
+        if (ent) {
+            ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.65f, 0.18f), 14.0f, 8.0f, 1.5f);
+        }
         m_Shells[i].Ent = ent;
         m_Shells[i].Active = false;
     }
 
     for (size_t i = 0; i < m_Explosions.size(); ++i) {
-        auto ent = makeSphere("WT_Explosion_" + std::to_string(i), glm::vec4(1.0f, 0.45f, 0.08f, 1.0f), 1.0f);
-        ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.48f, 0.10f), 55.0f, 22.0f, 1.5f);
+        auto ent = makeFxMesh("WT_Explosion_" + std::to_string(i), glm::vec4(1.0f, 0.45f, 0.08f, 1.0f), 1.0f);
+        if (ent) {
+            ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.48f, 0.10f), 55.0f, 22.0f, 1.5f);
+        }
         m_Explosions[i].Ent = ent;
         m_Explosions[i].Active = false;
     }
@@ -328,7 +355,6 @@ void MechRigDemoScript::TriggerRecoil(const glm::vec3& gunDirXZ) {
 }
 
 void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3& barrelDirWorld) {
-    EnsureFxPool();
     TriggerRecoil(glm::vec3(barrelDirWorld.x, 0.0f, barrelDirWorld.z));
     m_ReloadCooldown = std::max(0.2f, ReloadTime);
     m_MuzzleFlashTimer = 0.11f;
@@ -362,7 +388,6 @@ void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3
 }
 
 void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, float scaleMul) {
-    EnsureFxPool();
     for (auto& ex : m_Explosions) {
         if (!ex.Active) {
             ex.Active = true;
@@ -782,7 +807,6 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
         return;
     }
 
-    EnsureFxPool();
     const glm::quat kIdentity(1.0f, 0.0f, 0.0f, 0.0f);
     const bool blocked = Kite::Input::IsGameplayInputBlocked();
     auto& tc = GetComponent<Kite::TransformComponent>();
@@ -1048,12 +1072,14 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
     }
     if (m_GunReticleEnt && m_GunReticleEnt.HasComponent<Kite::TransformComponent>()) {
         m_GunReticleEnt.GetComponent<Kite::TransformComponent>().Translation = m_ActualAimWorldPos;
-        auto& mesh = m_GunReticleEnt.GetComponent<Kite::MeshInstance3D>();
-        const glm::vec4 col = (m_ReloadCooldown > 0.0f)
-            ? glm::vec4(1.0f, 0.45f, 0.12f, 1.0f)
-            : glm::vec4(0.18f, 1.0f, 0.35f, 1.0f);
-        mesh.Color1 = col;
-        mesh.Color2 = col;
+        if (m_GunReticleEnt.HasComponent<Kite::MeshInstance3D>()) {
+            auto& mesh = m_GunReticleEnt.GetComponent<Kite::MeshInstance3D>();
+            const glm::vec4 col = (m_ReloadCooldown > 0.0f)
+                ? glm::vec4(1.0f, 0.45f, 0.12f, 1.0f)
+                : glm::vec4(0.18f, 1.0f, 0.35f, 1.0f);
+            mesh.Color1 = col;
+            mesh.Color2 = col;
+        }
         SetEntityVisible(m_GunReticleEnt, true);
     }
 
