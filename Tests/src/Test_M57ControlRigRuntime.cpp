@@ -19,6 +19,7 @@
 #include <Kite/AnimationResources.hpp>
 #include <Kite/AnimationStateMachine.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
+#include <Kite/FileSystem.hpp>
 #include <Kite/JobSystem.hpp>
 #include <Kite/RigGraph.hpp>
 #include <Kite/RigGraphCooker.hpp>
@@ -1395,6 +1396,157 @@ namespace {
                   << " l1UpY=" << worstL1UpY << " shinThighDot=" << worstShinThighDot
                   << " shinAbsY=" << worstShinSideAbsY << " shinFootDot=" << worstShinFootDot
                   << " l4RotDot=" << worstL4RotDot << "\n";
+
+        // 8. End-to-End Mech_Controller.kiteasset check (BindPose must ignore Mech_Idle!)
+        const std::filesystem::path prevAssetDir = FileSystem::GetAssetDirectory();
+        FileSystem::SetAssetDirectory(std::filesystem::path("Samples/ControlRig/Content"));
+        auto ctrlProg = LoadCompiledControllerProgram(
+            "characters/Mech/Mech_Controller.kiteasset", rig, "", &err);
+        FileSystem::SetAssetDirectory(prevAssetDir);
+        Check(ctrlProg != nullptr, "LoadCompiledControllerProgram loads Mech_Controller.kiteasset");
+        if (!ctrlProg) {
+            std::cerr << "  Mech_Controller load err: " << err << "\n";
+            return;
+        }
+        bool hasResetOp = false;
+        for (const auto& op : ctrlProg->Ops) {
+            if (op.Kind == CompiledPoseOpKind::ResetToBindPose) hasResetOp = true;
+        }
+        Check(hasResetOp, "Mech_Controller PoseGraph emits ResetToBindPose op");
+
+        auto sm = std::make_shared<AnimationStateMachine>("MechSM");
+        sm->BindCompiledProgram(ctrlProg);
+        Animator animator(rig);
+        animator.SetStateMachine(std::move(sm));
+        PoseEvalScratch poseScratch;
+
+        // Check A: Zero Mech_Idle contamination at t = 4.3s (midpoint of 8.67s Mech_Idle loop)
+        RigControlStateBuffer emptyCtrlCs;
+        emptyCtrlCs.InitializeFromProgram(*prog);
+        PoseEvalContext ctrlCtx;
+        ctrlCtx.FixedDt = 1.0f / 60.0f;
+        ctrlCtx.RigControlState = &emptyCtrlCs;
+
+        animator.UpdateAndPrune(4.3f, poseScratch, 0);
+        animator.ExecuteActiveOps(poseScratch, static_cast<uint32_t>(rig->GetBoneCount()), nullptr, &ctrlCtx);
+        const auto& idleG = animator.GetGlobalMatrices();
+        float idleMaxDrift = 0.0f;
+        std::string idleWorstBone;
+        for (size_t i = 0; i < rig->GetBoneCount(); ++i) {
+            const float d = glm::length(glm::vec3(idleG[i][3]) - glm::vec3(bindG[i][3]));
+            if (d > idleMaxDrift) {
+                idleMaxDrift = d;
+                idleWorstBone = rig->GetBone(static_cast<int>(i))->Name;
+            }
+        }
+        if (idleMaxDrift >= 0.005f) {
+            std::cerr << "  Mech_Controller t=4.3s idleMaxDrift=" << idleMaxDrift << "m on '" << idleWorstBone << "'\n";
+        }
+        Check(idleMaxDrift < 0.005f, "Mech_Controller BindPose ignores Mech_Idle at t=4.3s (< 5mm drift)");
+
+        // Check B: 12-second MechRigDemoScript gait sweep through Mech_Controller.kiteasset
+        constexpr float kTwoPi = 6.28318530718f;
+        constexpr float kBodySwayAmp = 0.40f;
+        constexpr float kStepHeight = 0.65f;
+        RigControlStateBuffer sweepCs;
+        sweepCs.InitializeFromProgram(*prog);
+        ctrlCtx.RigControlState = &sweepCs;
+        ctrlCtx.FixedDt = 0.05f;
+
+        float sweepMaxFootErr = 0.0f;
+        float sweepMinL2AboveL4 = 100.0f;
+        float sweepMinL3AboveL4 = 100.0f;
+        float sweepMinL1UpY = 1.0f;
+        float sweepMinShinThighDot = 1.0f;
+        float sweepMaxShinSideAbsY = 0.0f;
+        float sweepMinL4RotDot = 1.0f;
+
+        for (int frame = 0; frame < 48; ++frame) {
+            const float t = static_cast<float>(frame) * 0.25f;
+            const float heaveY = (std::sin(t * 1.4f) * 0.5f - 0.5f) * kBodySwayAmp;
+            const float swayX = std::sin(t * 0.7f) * 0.25f;
+            const float swayZ = std::cos(t * 0.9f) * 0.20f;
+            const float pitchRad = std::sin(t * 1.1f) * glm::radians(4.5f);
+            const float rollRad = std::cos(t * 0.8f) * glm::radians(4.0f);
+            BoneTransform bXf;
+            bXf.Translation = glm::vec3(swayX, heaveY, swayZ);
+            bXf.Rotation = glm::normalize(
+                glm::angleAxis(rollRad, glm::vec3(0.0f, 0.0f, 1.0f)) *
+                glm::angleAxis(pitchRad, glm::vec3(1.0f, 0.0f, 0.0f)));
+            sweepCs.SetTransform(*prog, "base_ctrl", bXf, false);
+
+            const float phaseA = std::fmod(t * 1.6f, kTwoPi);
+            const float phaseB = std::fmod(phaseA + 3.14159265f, kTwoPi);
+            auto evalStep = [&](float phase) -> glm::vec3 {
+                const float lift = std::max(0.0f, std::sin(phase));
+                return glm::vec3(0.0f, lift * lift * kStepHeight, std::cos(phase) * 0.35f);
+            };
+            const glm::vec3 stepA = evalStep(phaseA);
+            const glm::vec3 stepB = evalStep(phaseB);
+            BoneTransform sA, sB;
+            sA.Translation = stepA;
+            sB.Translation = stepB;
+            sweepCs.SetTransform(*prog, "leg_fr_04_l_ctrl", sA, false);
+            sweepCs.SetTransform(*prog, "leg_bk_04_r_ctrl", sA, false);
+            sweepCs.SetTransform(*prog, "leg_fr_04_r_ctrl", sB, false);
+            sweepCs.SetTransform(*prog, "leg_bk_04_l_ctrl", sB, false);
+
+            animator.UpdateAndPrune(0.25f, poseScratch, 0);
+            animator.ExecuteActiveOps(poseScratch, static_cast<uint32_t>(rig->GetBoneCount()), nullptr, &ctrlCtx);
+            const auto& g = animator.GetGlobalMatrices();
+
+            for (const char* tag : legTags) {
+                const std::string tStr(tag);
+                const std::string side = tStr.substr(0, 2);
+                const std::string lr = tStr.substr(3, 1);
+                const int l1Idx = rig->FindBoneIndex("leg_" + side + "_01_" + lr);
+                const int l2Idx = rig->FindBoneIndex("leg_" + side + "_02_" + lr);
+                const int l3Idx = rig->FindBoneIndex("leg_" + side + "_03_" + lr);
+                const int l4Idx = rig->FindBoneIndex("leg_" + side + "_04_" + lr);
+                const glm::vec3 stepOff = (tStr == "fr_l" || tStr == "bk_r") ? stepA : stepB;
+                const glm::vec3 expectedL4 = glm::vec3(bindG[l4Idx][3]) + stepOff;
+
+                const float footErr = glm::length(glm::vec3(g[l4Idx][3]) - expectedL4);
+                const float l2AboveL4 = g[l2Idx][3].y - g[l4Idx][3].y;
+                const float l3AboveL4 = g[l3Idx][3].y - g[l4Idx][3].y;
+                sweepMaxFootErr = std::max(sweepMaxFootErr, footErr);
+                sweepMinL2AboveL4 = std::min(sweepMinL2AboveL4, l2AboveL4);
+                sweepMinL3AboveL4 = std::min(sweepMinL3AboveL4, l3AboveL4);
+
+                const glm::mat3 l1BindR = getRot3(bindG[l1Idx]);
+                const glm::mat3 l1ActR = getRot3(g[l1Idx]);
+                const glm::vec3 l1ActUp = glm::normalize(l1ActR * (glm::transpose(l1BindR) * glm::vec3(0.0f, 1.0f, 0.0f)));
+                sweepMinL1UpY = std::min(sweepMinL1UpY, l1ActUp.y);
+
+                const glm::vec3 legSpanDir = glm::normalize(glm::vec3(bindG[l4Idx][3]) - glm::vec3(bindG[l2Idx][3]));
+                const glm::vec3 sideBind = glm::normalize(glm::cross(legSpanDir, glm::vec3(0.0f, 1.0f, 0.0f)));
+                const glm::vec3 thighSide = glm::normalize(getRot3(g[l2Idx]) * (glm::transpose(getRot3(bindG[l2Idx])) * sideBind));
+                const glm::vec3 shinSide = glm::normalize(getRot3(g[l3Idx]) * (glm::transpose(getRot3(bindG[l3Idx])) * sideBind));
+                sweepMinShinThighDot = std::min(sweepMinShinThighDot, glm::dot(shinSide, thighSide));
+                sweepMaxShinSideAbsY = std::max(sweepMaxShinSideAbsY, std::abs(shinSide.y));
+
+                const glm::quat l4BindQ = glm::normalize(glm::quat_cast(getRot3(bindG[l4Idx])));
+                const glm::quat l4ActQ = glm::normalize(glm::quat_cast(getRot3(g[l4Idx])));
+                sweepMinL4RotDot = std::min(sweepMinL4RotDot, std::abs(glm::dot(l4BindQ, l4ActQ)));
+            }
+        }
+
+        Check(sweepMaxFootErr < 0.05f, "12s Mech_Controller sweep keeps all ankles within 5cm");
+        Check(sweepMinL2AboveL4 > 0.45f, "12s Mech_Controller sweep keeps knee drum > 0.45m above ankle");
+        Check(sweepMinL3AboveL4 > 0.30f, "12s Mech_Controller sweep keeps elbow > 0.30m above ankle");
+        Check(sweepMinL1UpY > 0.82f, "12s Mech_Controller sweep keeps all hips upright");
+        Check(sweepMinShinThighDot > 0.995f, "12s Mech_Controller sweep keeps zero knee twist");
+        Check(sweepMaxShinSideAbsY < 0.20f, "12s Mech_Controller sweep keeps shin hinge horizontal");
+        Check(sweepMinL4RotDot > 0.9998f, "12s Mech_Controller sweep keeps ankle rotation locked (< 1 deg)");
+
+        std::cout << "[DIAG-MECH-CTRL] idleDrift=" << idleMaxDrift << "m"
+                  << " footErr=" << sweepMaxFootErr << "m"
+                  << " minL2AboveL4=" << sweepMinL2AboveL4 << "m"
+                  << " minL3AboveL4=" << sweepMinL3AboveL4 << "m"
+                  << " l1UpY=" << sweepMinL1UpY
+                  << " shinThighDot=" << sweepMinShinThighDot
+                  << " shinAbsY=" << sweepMaxShinSideAbsY
+                  << " l4RotDot=" << sweepMinL4RotDot << "\n";
     }
 
 } // namespace

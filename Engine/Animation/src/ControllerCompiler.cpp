@@ -95,8 +95,22 @@ namespace {
 
         const std::string& nt = node.NodeType;
 
-        if (nt == "BasePose" || nt == "BindPose" || nt == "StateMachine") {
+        if (nt == "BasePose" || nt == "StateMachine") {
             outNodeReg = primaryInReg;
+            return true;
+        }
+
+        if (nt == "BindPose") {
+            const uint16_t dstReg = ioNextVReg++;
+            CompiledPoseOp op;
+            op.Kind = CompiledPoseOpKind::ResetToBindPose;
+            op.DstReg = dstReg;
+            op.SrcRegA = kInvalidPoseReg;
+            op.SrcRegB = kInvalidPoseReg;
+            op.DataIndex = -1;
+            op.MaxLOD = effectiveMaxLOD;
+            outProgram.Ops.push_back(op);
+            outNodeReg = dstReg;
             return true;
         }
 

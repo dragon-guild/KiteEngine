@@ -690,6 +690,7 @@ namespace {
                     case CompiledPoseOpKind::EvaluateSlot:
                     case CompiledPoseOpKind::InvokeLinkedLayer:
                     case CompiledPoseOpKind::ExecuteRigGraph:
+                    case CompiledPoseOpKind::ResetToBindPose:
                     case CompiledPoseOpKind::RecordPoseHistory:
                     case CompiledPoseOpKind::SelectByChooser:
                         active = true;
@@ -1776,6 +1777,7 @@ namespace {
                  op.Kind == CompiledPoseOpKind::EvaluateSlot ||
                  op.Kind == CompiledPoseOpKind::InvokeLinkedLayer ||
                  op.Kind == CompiledPoseOpKind::ExecuteRigGraph ||
+                 op.Kind == CompiledPoseOpKind::ResetToBindPose ||
                  op.Kind == CompiledPoseOpKind::RecordPoseHistory ||
                  op.Kind == CompiledPoseOpKind::SelectByChooser);
 
@@ -2116,6 +2118,22 @@ namespace {
                         }
                     }
                 }
+                return true;
+            }
+            case CompiledPoseOpKind::ResetToBindPose: {
+                auto& dstReg = scratch.Registers[op.DstReg];
+                if (!curvesOnly) {
+                    const size_t boneCount = rig.GetBoneCount();
+                    if (dstReg.Pose.Transforms.size() != boneCount) {
+                        dstReg.Pose.Transforms.resize(boneCount);
+                    }
+                    if (m_Program->BindPoseTransforms.size() == boneCount) {
+                        dstReg.Pose.Transforms = m_Program->BindPoseTransforms;
+                    } else {
+                        dstReg.Pose.InitFromSkeletonBindPose(rig);
+                    }
+                }
+                std::fill(dstReg.Curves.begin(), dstReg.Curves.end(), 0.0f);
                 return true;
             }
             case CompiledPoseOpKind::ExecuteRigGraph: {

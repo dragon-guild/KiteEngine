@@ -248,7 +248,8 @@ namespace Kite {
         ExecuteRigGraph = 24,
         RecordPoseHistory = 25,
         SelectByChooser = 26,
-        ApplyOffsetRootBone = 27
+        ApplyOffsetRootBone = 27,
+        ResetToBindPose = 28
     };
 
     enum CompiledPoseOpFlags : uint8_t {
