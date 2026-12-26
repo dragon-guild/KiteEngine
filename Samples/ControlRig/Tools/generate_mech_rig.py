@@ -422,15 +422,15 @@ def build_rig():
         controls.append(make_ctrl(l4_ctrl, 2, "root_ctrl", offset_pos=l4, shape=1, shape_scale=0.45, color=col))
         controls.append(make_ctrl(pv_ctrl, 2, l4_ctrl, offset_pos=v_sub(pv_pos, l4), shape=2, shape_scale=0.25, color=col))
         controls.append(make_ctrl(f_ctrl, 2, l4_ctrl, offset_pos=v_sub(f1, l4), shape=1, shape_scale=0.30, color=col))
-        controls.append(make_ctrl(t_ctrl, 2, f_ctrl, offset_pos=v_sub(t1, f1), shape=2, shape_scale=0.15, color=col))
+        controls.append(make_ctrl(t_ctrl, 2, f_ctrl, offset_pos=v_sub(t1, f1), visible=False, shape=2, shape_scale=0.15, color=col))
 
         for ti in ("1", "2"):
             b1_name = f"toe_{ti}_{side}_01_{lr}"
             b2_name = f"toe_{ti}_{side}_02_{lr}"
             b1_pos = by_name[b1_name]["model_pos"]
             b2_pos = by_name[b2_name]["model_pos"]
-            controls.append(make_ctrl(f"{b1_name}_ctrl", 2, t_ctrl, offset_pos=v_sub(b1_pos, t1), shape=2, shape_scale=0.10, color=col))
-            controls.append(make_ctrl(f"{b2_name}_ctrl", 2, f"{b1_name}_ctrl", offset_pos=v_sub(b2_pos, b1_pos), shape=2, shape_scale=0.08, color=col))
+            controls.append(make_ctrl(f"{b1_name}_ctrl", 2, t_ctrl, offset_pos=v_sub(b1_pos, t1), visible=False, shape=2, shape_scale=0.10, color=col))
+            controls.append(make_ctrl(f"{b2_name}_ctrl", 2, f"{b1_name}_ctrl", offset_pos=v_sub(b2_pos, b1_pos), visible=False, shape=2, shape_scale=0.08, color=col))
 
     # FK controls (ParentBone space so FBX_Node_0 0.01 scale maps ShapeScale=25 -> 0.25m)
     fk_bones = ["cannon_01", "cannon_02", "cannon_03"] + [
@@ -446,6 +446,7 @@ def build_rig():
             offset_pos=b["local_pos"],
             offset_rot=b["local_rot"],
             offset_scale=b["local_scl"],
+            visible=False,
             shape=2 if "hatch" in bname else 1,
             shape_scale=18.0 if "hatch" in bname else 28.0,
             color=COL_FK,
@@ -737,6 +738,7 @@ def build_rig():
             "ParentConstraint",
             primary=bname,
             scalar_a=1.0,
+            scalar_c=2.0,  # rotation-only so FK controls can never detach muzzle/hatches
             quat_a=(0.0, 0.0, 0.0, 1.0),
             inputs=[g_id],
         ))

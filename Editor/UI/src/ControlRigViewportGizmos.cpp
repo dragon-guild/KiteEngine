@@ -347,15 +347,22 @@ namespace {
             const glm::vec2 sp((ndc.x * 0.5f + 0.5f) * widthF, (0.5f - ndc.y * 0.5f) * heightF);
             const float distPx = glm::length(sp - clickPx);
 
+            const float worldAxisScale = std::max({
+                glm::length(glm::vec3(ctrlWorlds[i][0])),
+                glm::length(glm::vec3(ctrlWorlds[i][1])),
+                glm::length(glm::vec3(ctrlWorlds[i][2]))
+            });
             const glm::vec3 oc = rayO - center;
             const float b = glm::dot(oc, rayD);
-            const float r = std::max(0.03f, c.ShapeScale);
+            const float r = std::max(0.03f, c.ShapeScale * worldAxisScale * 0.55f);
             const float disc = b * b - (glm::dot(oc, oc) - r * r);
             const bool sphereHit = (disc >= 0.0f && (-b + std::sqrt(std::max(0.0f, disc))) > 0.0f);
 
             if (!sphereHit && distPx > pickRadiusPx) continue;
             const float depth = clip.w;
-            if (!best.Hit || depth < best.Depth - 1e-3f || (std::abs(depth - best.Depth) <= 1e-3f && distPx < best.DistancePx)) {
+            const bool closerCursor = (distPx < best.DistancePx - 8.0f);
+            const bool tiedCursorCloserDepth = (std::abs(distPx - best.DistancePx) <= 8.0f && depth < best.Depth);
+            if (!best.Hit || closerCursor || tiedCursorCloserDepth) {
                 best.Hit = true;
                 best.ControlName = c.Name;
                 best.ControlIndex = static_cast<int>(i);

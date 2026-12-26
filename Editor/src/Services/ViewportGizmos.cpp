@@ -683,16 +683,22 @@ namespace {
             const glm::vec2 sp((ndc.x * 0.5f + 0.5f) * w, (0.5f - ndc.y * 0.5f) * h);
             const float distPx = glm::length(sp - clickPx);
 
+            const float worldAxisScale = std::max({
+                glm::length(glm::vec3(ctrlWorlds[i][0])),
+                glm::length(glm::vec3(ctrlWorlds[i][1])),
+                glm::length(glm::vec3(ctrlWorlds[i][2]))
+            });
             const glm::vec3 oc = rayO - center;
             const float b = glm::dot(oc, rayD);
-            const float r = std::max(0.04f, c.ShapeScale * 0.85f);
+            const float r = std::max(0.03f, c.ShapeScale * worldAxisScale * 0.55f);
             const float disc = b * b - (glm::dot(oc, oc) - r * r);
             const bool sphereHit = (disc >= 0.0f && (-b + std::sqrt(std::max(0.0f, disc))) > 0.0f);
             if (!sphereHit && distPx > pickRadiusPx) continue;
 
             const float depth = clip.w;
-            if (bestName.empty() || depth < bestDepth - 1e-3f ||
-                (std::abs(depth - bestDepth) <= 1e-3f && distPx < bestDistPx)) {
+            const bool closerCursor = (distPx < bestDistPx - 8.0f);
+            const bool tiedCursorCloserDepth = (std::abs(distPx - bestDistPx) <= 8.0f && depth < bestDepth);
+            if (bestName.empty() || closerCursor || tiedCursorCloserDepth) {
                 bestName = c.Name;
                 bestDepth = depth;
                 bestDistPx = distPx;
@@ -854,9 +860,30 @@ bool EditorLayer::RenderSceneControlRigGizmo(const ImVec2& viewportMin,
                     !ImGui::IsMouseDown(ImGuiMouseButton_Middle) && !altHeldNow;
 
     const ImVec2 imgMax(viewportMin.x + viewportBounds.x, viewportMin.y + viewportBounds.y);
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
     const Kite::StudioGizmoResult res = Kite::ManipulateStudioTransformGizmo(
-        ImGui::GetWindowDrawList(), viewportMin, imgMax, m_CameraController->GetCamera(),
+        drawList, viewportMin, imgMax, m_CameraController->GetCamera(),
         curW.Translation, curW.Rotation, gp, m_SceneRigGizmoState);
+
+    // Subtle label pill next to the active control so the user always sees what they are dragging.
+    {
+        const glm::vec4 clip = m_CameraController->GetCamera().GetViewProjectionMatrix() *
+                               glm::vec4(curW.Translation, 1.0f);
+        if (clip.w > 1e-5f) {
+            const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+            if (ndc.x >= -1.0f && ndc.x <= 1.0f && ndc.y >= -1.0f && ndc.y <= 1.0f) {
+                const ImVec2 textPos(
+                    viewportMin.x + (ndc.x * 0.5f + 0.5f) * viewportBounds.x + 12.0f,
+                    viewportMin.y + (0.5f - ndc.y * 0.5f) * viewportBounds.y - 24.0f);
+                const ImVec2 textSize = ImGui::CalcTextSize(m_SelectedSceneRigControl.c_str());
+                drawList->AddRectFilled(
+                    ImVec2(textPos.x - 5.0f, textPos.y - 2.0f),
+                    ImVec2(textPos.x + textSize.x + 5.0f, textPos.y + textSize.y + 2.0f),
+                    IM_COL32(20, 22, 26, 200), 4.0f);
+                drawList->AddText(textPos, IM_COL32(255, 212, 72, 255), m_SelectedSceneRigControl.c_str());
+            }
+        }
+    }
 
     if (res.Changed) {
         Kite::BoneTransform newW;
