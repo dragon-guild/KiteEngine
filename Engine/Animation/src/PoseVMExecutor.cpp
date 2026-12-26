@@ -274,36 +274,73 @@ namespace {
                     wArr[i] = layer.Weight;
                 }
                 if (outPose) {
-                    if (maskedLOD) {
+                    const bool useBlendProfile = m_MMHasBlendProfile && (m_MMBlendProfileBoneScales.size() == boneCount);
+                    if (maskedLOD || useBlendProfile) {
                         if (outPose->Transforms.size() != boneCount) {
                             outPose->Transforms = m_Program->BindPoseTransforms;
                         }
-                        double wSum = 0.0;
-                        for (uint32_t i = 0; i < evalCount; ++i) {
-                            if (wArr[i] > 1e-6f) wSum += static_cast<double>(wArr[i]);
-                        }
-                        const float invSum = (wSum > 1e-8) ? static_cast<float>(1.0 / wSum) : 1.0f;
-                        for (uint32_t idx : lodPlan->RetainedOrder) {
-                            const size_t b = static_cast<size_t>(idx);
-                            glm::vec3 tAcc(0.0f);
-                            glm::vec3 sAcc(0.0f);
-                            glm::vec4 qAcc(0.0f);
-                            glm::quat qRef(1.0f, 0.0f, 0.0f, 0.0f);
-                            bool hasRef = false;
-                            for (uint32_t i = 0; i < evalCount; ++i) {
-                                const float w = wArr[i] * invSum;
-                                if (w <= 1e-6f) continue;
-                                const BoneTransform& bt = scratch.BlendPoses[i].Transforms[b];
-                                tAcc += bt.Translation * w;
-                                sAcc += bt.Scale * w;
-                                glm::quat q = glm::normalize(bt.Rotation);
-                                if (!hasRef) { qRef = q; hasRef = true; }
-                                else if (glm::dot(q, qRef) < 0.0f) { q = -q; }
-                                qAcc += glm::vec4(q.x, q.y, q.z, q.w) * w;
+                        if (useBlendProfile) {
+                            std::array<float, BlendSpace2D::MaxActiveSamples> boneW{};
+                            const auto blendBone = [&](size_t b) {
+                                m_MotionMatchBlendStack.ComputeWeightsForTimeScale(
+                                    m_MMBlendProfileBoneScales[b], boneW.data(), evalCount);
+                                glm::vec3 tAcc(0.0f);
+                                glm::vec3 sAcc(0.0f);
+                                glm::vec4 qAcc(0.0f);
+                                glm::quat qRef(1.0f, 0.0f, 0.0f, 0.0f);
+                                bool hasRef = false;
+                                for (uint32_t i = 0; i < evalCount; ++i) {
+                                    const float w = boneW[i];
+                                    if (w <= 1e-6f) continue;
+                                    const BoneTransform& bt = scratch.BlendPoses[i].Transforms[b];
+                                    tAcc += bt.Translation * w;
+                                    sAcc += bt.Scale * w;
+                                    glm::quat q = glm::normalize(bt.Rotation);
+                                    if (!hasRef) { qRef = q; hasRef = true; }
+                                    else if (glm::dot(q, qRef) < 0.0f) { q = -q; }
+                                    qAcc += glm::vec4(q.x, q.y, q.z, q.w) * w;
+                                }
+                                glm::quat qFinal(qAcc.w, qAcc.x, qAcc.y, qAcc.z);
+                                const float len2 = glm::dot(qFinal, qFinal);
+                                outPose->Transforms[b] = BoneTransform(tAcc, len2 > 1e-8f ? glm::normalize(qFinal) : qRef, sAcc);
+                            };
+                            if (maskedLOD) {
+                                for (uint32_t idx : lodPlan->RetainedOrder) {
+                                    blendBone(static_cast<size_t>(idx));
+                                }
+                            } else {
+                                for (size_t b = 0; b < boneCount; ++b) {
+                                    blendBone(b);
+                                }
                             }
-                            glm::quat qFinal(qAcc.w, qAcc.x, qAcc.y, qAcc.z);
-                            const float len2 = glm::dot(qFinal, qFinal);
-                            outPose->Transforms[b] = BoneTransform(tAcc, len2 > 1e-8f ? glm::normalize(qFinal) : qRef, sAcc);
+                        } else {
+                            double wSum = 0.0;
+                            for (uint32_t i = 0; i < evalCount; ++i) {
+                                if (wArr[i] > 1e-6f) wSum += static_cast<double>(wArr[i]);
+                            }
+                            const float invSum = (wSum > 1e-8) ? static_cast<float>(1.0 / wSum) : 1.0f;
+                            for (uint32_t idx : lodPlan->RetainedOrder) {
+                                const size_t b = static_cast<size_t>(idx);
+                                glm::vec3 tAcc(0.0f);
+                                glm::vec3 sAcc(0.0f);
+                                glm::vec4 qAcc(0.0f);
+                                glm::quat qRef(1.0f, 0.0f, 0.0f, 0.0f);
+                                bool hasRef = false;
+                                for (uint32_t i = 0; i < evalCount; ++i) {
+                                    const float w = wArr[i] * invSum;
+                                    if (w <= 1e-6f) continue;
+                                    const BoneTransform& bt = scratch.BlendPoses[i].Transforms[b];
+                                    tAcc += bt.Translation * w;
+                                    sAcc += bt.Scale * w;
+                                    glm::quat q = glm::normalize(bt.Rotation);
+                                    if (!hasRef) { qRef = q; hasRef = true; }
+                                    else if (glm::dot(q, qRef) < 0.0f) { q = -q; }
+                                    qAcc += glm::vec4(q.x, q.y, q.z, q.w) * w;
+                                }
+                                glm::quat qFinal(qAcc.w, qAcc.x, qAcc.y, qAcc.z);
+                                const float len2 = glm::dot(qFinal, qFinal);
+                                outPose->Transforms[b] = BoneTransform(tAcc, len2 > 1e-8f ? glm::normalize(qFinal) : qRef, sAcc);
+                            }
                         }
                         outPose->BindSkeleton(rig);
                     } else if (!BlendSpace2D::BlendPosesWeighted(posePtrs.data(), wArr.data(), evalCount, *outPose)) {

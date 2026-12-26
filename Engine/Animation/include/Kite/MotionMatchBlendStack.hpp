@@ -62,6 +62,9 @@ namespace Kite {
 
         KITE_API void Reset() noexcept;
         KITE_API void Configure(uint32_t maxLayers, BlendStackCurveMode curveMode = BlendStackCurveMode::Quintic) noexcept;
+        KITE_API void SetMaxProfileTimeScale(float maxScale) noexcept;
+        float GetMaxProfileTimeScale() const noexcept { return m_MaxProfileTimeScale; }
+        KITE_API void ComputeWeightsForTimeScale(float timeScale, float* outWeights, uint32_t maxCount) const noexcept;
 
         /// Pushes a new clip layer onto the top of the stack (newest).
         /// Returns true if an active layer had to be evicted due to capacity overflow.
@@ -115,6 +118,7 @@ namespace Kite {
         uint32_t m_ActiveCount = 0u;
         uint32_t m_OverflowCount = 0u;
         uint32_t m_NextGeneration = 1u;
+        float m_MaxProfileTimeScale = 1.0f;
         BlendStackCurveMode m_CurveMode = BlendStackCurveMode::Quintic;
     };
 

@@ -276,6 +276,10 @@ namespace Kite {
         m_MMActiveClipSpeed = 0.0f;
         m_MMGroundSpeed = 0.0f;
         m_MMHasGroundSpeed = false;
+        m_MMBlendProfileBoneScales.clear();
+        m_MMHasBlendProfile = false;
+        m_MMBlendProfileMaxScale = 1.0f;
+        m_MotionMatchBlendStack.SetMaxProfileTimeScale(1.0f);
         m_MMDistanceMatchMode = DistanceMatchMode::None;
         m_MMDistanceMatchValue = 0.0f;
         m_MMDistanceMatchCurveName = { 'D','i','s','t','a','n','c','e','\0' };

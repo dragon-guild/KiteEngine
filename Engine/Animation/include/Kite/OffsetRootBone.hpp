@@ -34,11 +34,16 @@ namespace Kite {
     struct OffsetRootBoneConfig {
         bool Enabled = false;
         OffsetRootBoneMode Mode = OffsetRootBoneMode::Release;
+        bool UseSplitModes = false; // When true, TranslationMode and RotationMode operate independently (UE5.4 pattern)
+        OffsetRootBoneMode TranslationMode = OffsetRootBoneMode::Release;
+        OffsetRootBoneMode RotationMode = OffsetRootBoneMode::Release;
         std::string RootBoneName = "root";
         float MaxTranslationOffset = 0.22f;     // Horizontal XZ clamp in meters
         float MaxYawOffsetRadians = 0.610865f;  // ~35 deg clamp
         float TranslationReleaseRate = 5.5f;    // Base exponential release rate (1/s)
         float YawReleaseRate = 6.5f;            // Base exponential yaw release rate (1/s)
+        float TranslationHalfLife = 0.0f;       // Optional half-life in seconds (>0 overrides TranslationReleaseRate via ln(2)/hl)
+        float RotationHalfLife = 0.0f;          // Optional half-life in seconds (>0 overrides YawReleaseRate via ln(2)/hl)
         float SpeedReleaseScale = 1.6f;         // Extra release rate per m/s of actor speed
         float TeleportResetDistance = 2.5f;     // Instant reset above this move distance (m)
     };

@@ -129,6 +129,40 @@ namespace Kite {
         return m_MMCurrentPlayRate;
     }
 
+    void AnimatorInstanceState::SetMotionMatchBlendProfile(const std::vector<std::pair<std::string, float>>& boneTimeScales) {
+        if (!m_Program || !m_Program->Rig || boneTimeScales.empty()) {
+            ClearMotionMatchBlendProfile();
+            return;
+        }
+        const size_t boneCount = m_Program->Rig->GetBoneCount();
+        m_MMBlendProfileBoneScales.assign(boneCount, 1.0f);
+        float maxScale = 1.0f;
+        bool anyMatched = false;
+        for (const auto& [name, rawScale] : boneTimeScales) {
+            const int idx = m_Program->Rig->FindBoneIndex(name);
+            if (idx >= 0 && static_cast<size_t>(idx) < boneCount && std::isfinite(rawScale)) {
+                const float clamped = std::clamp(rawScale, 0.15f, 3.0f);
+                m_MMBlendProfileBoneScales[static_cast<size_t>(idx)] = clamped;
+                maxScale = std::max(maxScale, clamped);
+                anyMatched = true;
+            }
+        }
+        if (!anyMatched) {
+            ClearMotionMatchBlendProfile();
+            return;
+        }
+        m_MMHasBlendProfile = true;
+        m_MMBlendProfileMaxScale = maxScale;
+        m_MotionMatchBlendStack.SetMaxProfileTimeScale(maxScale);
+    }
+
+    void AnimatorInstanceState::ClearMotionMatchBlendProfile() noexcept {
+        m_MMBlendProfileBoneScales.clear();
+        m_MMHasBlendProfile = false;
+        m_MMBlendProfileMaxScale = 1.0f;
+        m_MotionMatchBlendStack.SetMaxProfileTimeScale(1.0f);
+    }
+
     bool AnimatorInstanceState::IsMotionMatchPlayRateWarpingEnabled() const noexcept {
         return m_MMPlayRateWarpEnabled;
     }
@@ -676,8 +710,11 @@ namespace Kite {
                             const bool useDeadBlend = (m_MotionMatchBlendMode == MotionMatchBlendMode::DeadBlend) && hadActiveClip && m_Program->Rig;
                             const bool willOverflow =
                                 (m_MotionMatchBlendStack.GetActiveLayerCount() >= m_MotionMatchBlendStack.GetMaxActiveLayers());
+                            const float dbBlendSec = (searchWinnerDb && searchWinnerDb->GetInertializeDuration() > 1e-4f)
+                                ? searchWinnerDb->GetInertializeDuration()
+                                : curState.MotionMatchBlendSeconds;
                             const float blendSec = hadActiveClip
-                                ? std::max(0.05f, curState.MotionMatchBlendSeconds)
+                                ? std::max(0.05f, dbBlendSec)
                                 : 0.0f;
 
                             if (useDeadBlend) {

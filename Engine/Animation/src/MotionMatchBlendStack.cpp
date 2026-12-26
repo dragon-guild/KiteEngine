@@ -25,6 +25,49 @@ namespace Kite {
         m_NextGeneration = 1u;
     }
 
+    void MotionMatchBlendStack::SetMaxProfileTimeScale(float maxScale) noexcept {
+        m_MaxProfileTimeScale = (std::isfinite(maxScale) && maxScale > 1.0f)
+            ? std::clamp(maxScale, 1.0f, 3.0f)
+            : 1.0f;
+        RecomputeWeightsAndPrune();
+    }
+
+    void MotionMatchBlendStack::ComputeWeightsForTimeScale(float timeScale, float* outWeights, uint32_t maxCount) const noexcept {
+        if (!outWeights || maxCount == 0u) return;
+        const uint32_t count = std::min(m_ActiveCount, maxCount);
+        for (uint32_t i = 0u; i < maxCount; ++i) {
+            outWeights[i] = 0.0f;
+        }
+        if (count == 0u) return;
+        const float scale = (std::isfinite(timeScale) && timeScale > 0.0f)
+            ? std::clamp(timeScale, 0.15f, 3.0f)
+            : 1.0f;
+        float remaining = 1.0f;
+        for (int32_t i = static_cast<int32_t>(count) - 1; i >= 0; --i) {
+            if (i == 0) {
+                outWeights[0] = remaining;
+                remaining = 0.0f;
+            } else {
+                const auto& layer = m_Layers[static_cast<size_t>(i)];
+                const float effDur = layer.BlendDuration * scale;
+                const float alpha = (effDur > 1e-5f)
+                    ? EvaluateCurve(layer.BlendElapsed / effDur)
+                    : 1.0f;
+                const float effW = remaining * alpha;
+                outWeights[static_cast<size_t>(i)] = effW;
+                remaining = std::max(0.0f, remaining - effW);
+            }
+        }
+        float sum = 0.0f;
+        for (uint32_t i = 0u; i < count; ++i) sum += outWeights[i];
+        if (sum > 1e-6f) {
+            const float inv = 1.0f / sum;
+            for (uint32_t i = 0u; i < count; ++i) outWeights[i] *= inv;
+        } else {
+            outWeights[count - 1u] = 1.0f;
+        }
+    }
+
     void MotionMatchBlendStack::Configure(uint32_t maxLayers, BlendStackCurveMode curveMode) noexcept {
         m_MaxActiveLayers = std::clamp(maxLayers, 4u, kMaxMotionMatchBlendStackLayers);
         m_CurveMode = curveMode;
@@ -138,8 +181,9 @@ namespace Kite {
                     }
                 }
             }
-            if (layer.BlendDuration > 1e-5f && layer.BlendElapsed < layer.BlendDuration) {
-                layer.BlendElapsed = std::min(layer.BlendDuration, layer.BlendElapsed + safeDt);
+            const float maxElapsed = layer.BlendDuration * m_MaxProfileTimeScale;
+            if (layer.BlendDuration > 1e-5f && layer.BlendElapsed < maxElapsed) {
+                layer.BlendElapsed = std::min(maxElapsed, layer.BlendElapsed + safeDt);
             } else if (layer.BlendDuration <= 1e-5f) {
                 layer.BlendElapsed = 0.0f;
             }
@@ -165,7 +209,10 @@ namespace Kite {
                 const float effW = remaining * alpha;
                 layer.Weight = effW;
                 remaining = std::max(0.0f, remaining - effW);
-                if (alpha >= 1.0f - 1e-5f || remaining < 1e-4f) {
+                const float maxLayerDur = layer.BlendDuration * m_MaxProfileTimeScale;
+                const bool profileFinished = (layer.BlendDuration <= 1e-5f) ||
+                                             (layer.BlendElapsed >= maxLayerDur - 1e-5f);
+                if (profileFinished && (alpha >= 1.0f - 1e-5f || remaining < 1e-4f)) {
                     cutoffIndex = i;
                     layer.Weight += remaining;
                     remaining = 0.0f;

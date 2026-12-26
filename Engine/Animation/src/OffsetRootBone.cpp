@@ -119,18 +119,30 @@ namespace Kite {
             const float expectedYawDelta = std::isfinite(input.RootMotionYawRadians) ? input.RootMotionYawRadians : 0.0f;
             ioState.OffsetYawRadians = WrapAnglePi(ioState.OffsetYawRadians + (expectedYawDelta - actualYawDelta));
 
-            // Exponential speed-proportional release toward zero (skipped in Accumulate mode).
-            if (config.Mode == OffsetRootBoneMode::Release) {
+            // Exponential speed-proportional release toward zero (supports independent split modes & HalfLife).
+            const OffsetRootBoneMode transMode = config.UseSplitModes ? config.TranslationMode : config.Mode;
+            const OffsetRootBoneMode rotMode = config.UseSplitModes ? config.RotationMode : config.Mode;
+            if (transMode == OffsetRootBoneMode::Release || rotMode == OffsetRootBoneMode::Release) {
+                constexpr float kLn2 = 0.69314718f;
                 const float horizSpeed = IsFiniteVec3(input.GroundVelocityWorld)
                     ? std::sqrt(input.GroundVelocityWorld.x * input.GroundVelocityWorld.x +
                                 input.GroundVelocityWorld.z * input.GroundVelocityWorld.z)
                     : 0.0f;
                 const float airBoost = input.IsGrounded ? 1.0f : 2.0f;
-                const float tRate = std::max(0.0f, config.TranslationReleaseRate + config.SpeedReleaseScale * horizSpeed) * airBoost;
-                const float yRate = std::max(0.0f, config.YawReleaseRate + config.SpeedReleaseScale * horizSpeed) * airBoost;
-
-                ioState.OffsetWorldXZ *= std::exp(-tRate * fixedDt);
-                ioState.OffsetYawRadians *= std::exp(-yRate * fixedDt);
+                if (transMode == OffsetRootBoneMode::Release) {
+                    const float baseTRate = (config.TranslationHalfLife > 1e-4f)
+                        ? (kLn2 / config.TranslationHalfLife)
+                        : config.TranslationReleaseRate;
+                    const float tRate = std::max(0.0f, baseTRate + config.SpeedReleaseScale * horizSpeed) * airBoost;
+                    ioState.OffsetWorldXZ *= std::exp(-tRate * fixedDt);
+                }
+                if (rotMode == OffsetRootBoneMode::Release) {
+                    const float baseYRate = (config.RotationHalfLife > 1e-4f)
+                        ? (kLn2 / config.RotationHalfLife)
+                        : config.YawReleaseRate;
+                    const float yRate = std::max(0.0f, baseYRate + config.SpeedReleaseScale * horizSpeed) * airBoost;
+                    ioState.OffsetYawRadians *= std::exp(-yRate * fixedDt);
+                }
             }
 
             // Clamp horizontal translation and yaw divergence.

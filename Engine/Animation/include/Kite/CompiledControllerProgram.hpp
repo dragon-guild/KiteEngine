@@ -651,6 +651,9 @@ namespace Kite {
         KITE_API float GetMotionMatchActivePlayRate() const noexcept;
         float GetMotionMatchActiveClipSpeed() const noexcept { return m_MMActiveClipSpeed; }
         KITE_API bool IsMotionMatchPlayRateWarpingEnabled() const noexcept;
+        KITE_API void SetMotionMatchBlendProfile(const std::vector<std::pair<std::string, float>>& boneTimeScales);
+        KITE_API void ClearMotionMatchBlendProfile() noexcept;
+        bool HasMotionMatchBlendProfile() const noexcept { return m_MMHasBlendProfile; }
         KITE_API void ConfigureMotionMatchDistanceMatching(DistanceMatchMode mode,
                                                            float distanceValue,
                                                            const char* curveName = "Distance",
@@ -1028,6 +1031,9 @@ namespace Kite {
         float m_MMCurrentPlayRate = 1.0f;
         float m_MMActiveClipSpeed = 0.0f;
         bool m_MMHasGroundSpeed = false;
+        std::vector<float> m_MMBlendProfileBoneScales;
+        bool m_MMHasBlendProfile = false;
+        float m_MMBlendProfileMaxScale = 1.0f;
         DistanceMatchMode m_MMDistanceMatchMode = DistanceMatchMode::None;
         float m_MMDistanceMatchValue = 0.0f;
         std::array<char, 32> m_MMDistanceMatchCurveName{ 'D','i','s','t','a','n','c','e','\0' };

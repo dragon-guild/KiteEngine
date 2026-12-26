@@ -698,6 +698,124 @@ namespace {
         }
     }
 
+    void TestUE5ParityBlendProfileAndSplitOffsetRoot() {
+        // 1. OffsetRootBone split TranslationMode (Release + HalfLife) vs RotationMode (Accumulate).
+        {
+            SkeletonDefinition def;
+            def.Id = "skel-orb-split";
+            def.Name = "ORB_Split_Rig";
+            Bone root; root.Name = "root"; root.ParentID = -1; root.LocalTransform = glm::mat4(1.0f);
+            Bone pelvis; pelvis.Name = "pelvis"; pelvis.ParentID = 0; pelvis.LocalTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+            def.Bones = { root, pelvis };
+            auto rig = BuildAnimationSkeleton(def);
+            const std::vector<size_t> evalOrder = { 0u, 1u };
+
+            OffsetRootBoneConfig cfg;
+            cfg.Enabled = true;
+            cfg.UseSplitModes = true;
+            cfg.TranslationMode = OffsetRootBoneMode::Release;
+            cfg.RotationMode = OffsetRootBoneMode::Accumulate;
+            cfg.TranslationHalfLife = 0.10f;
+            cfg.SpeedReleaseScale = 0.0f;
+            cfg.MaxTranslationOffset = 0.50f;
+            cfg.MaxYawOffsetRadians = 1.0f;
+
+            OffsetRootBoneRuntimeState st;
+            OffsetRootBoneInput initIn{};
+            initIn.ActorWorldPosD = glm::dvec3(0.0);
+            initIn.ActorWorldMatrix = glm::mat4(1.0f);
+            initIn.IsGrounded = true;
+
+            AnimationPose pose;
+            pose.Resize(2u);
+            CHECK(OffsetRootBoneSolver::Solve(pose, *rig, evalOrder, cfg, initIn, 1.0f / 60.0f, st));
+
+            OffsetRootBoneInput seedIn = initIn;
+            seedIn.RootMotionLocalTranslation = glm::vec3(0.20f, 0.0f, 0.0f);
+            seedIn.RootMotionYawRadians = 0.40f;
+            CHECK(OffsetRootBoneSolver::Solve(pose, *rig, evalOrder, cfg, seedIn, 1.0f / 60.0f, st));
+
+            // Advance 5 more ticks (6 total ticks = 0.10s == 1 half-life).
+            for (int i = 0; i < 5; ++i) {
+                CHECK(OffsetRootBoneSolver::Solve(pose, *rig, evalOrder, cfg, initIn, 1.0f / 60.0f, st));
+            }
+            CHECK(st.OffsetWorldXZ.x >= 0.085f && st.OffsetWorldXZ.x <= 0.115f);
+            CHECK(std::abs(st.OffsetYawRadians - 0.40f) < 1e-4f);
+        }
+
+        // 2. MotionMatchBlendStack per-bone profile time scale retention & weight separation.
+        {
+            MotionMatchBlendStack stack;
+            stack.Configure(6u, BlendStackCurveMode::Quintic);
+            stack.SetMaxProfileTimeScale(2.0f);
+            bool overflow = false;
+            stack.PushLayer(0, 0, 0.0, 0.0f, true, false, 0u, overflow);
+            stack.PushLayer(1, 1, 0.0, 0.20f, true, false, 0u, overflow);
+
+            stack.Step(0.10f, 1.0f, nullptr, nullptr);
+            CHECK(stack.GetActiveLayerCount() == 2u);
+            std::array<float, 4> wFast{}, wSlow{};
+            stack.ComputeWeightsForTimeScale(0.5f, wFast.data(), 4u);
+            stack.ComputeWeightsForTimeScale(2.0f, wSlow.data(), 4u);
+            CHECK(wFast[1] >= 0.99f);
+            CHECK(wSlow[1] < 0.25f);
+
+            // Past scalar blend duration (0.20s) but below max profile duration (0.40s): keep layer 0!
+            stack.Step(0.12f, 1.0f, nullptr, nullptr);
+            CHECK(stack.GetActiveLayerCount() == 2u);
+
+            // Past max profile duration (0.42s > 0.40s): prune layer 0 cleanly.
+            stack.Step(0.22f, 1.0f, nullptr, nullptr);
+            CHECK(stack.GetActiveLayerCount() == 1u);
+        }
+
+        // 3. AnimatorInstanceState::SetMotionMatchBlendProfile resolves bone scales cleanly.
+        {
+            auto rig = BuildTestRig();
+            auto clipA = BuildSpeedClip("ProfClipA", 1.0f, 1.0f);
+            auto clipB = BuildSpeedClip("ProfClipB", 3.0f, 1.0f);
+            PoseSearchSchemaDefinition schema = PoseSearchSchemaDefinition::CreateDefaultPastFutureSchema("pelvis", "foot_l", "foot_r");
+            PoseSearchDatabaseDefinition dbDef;
+            dbDef.Id = "db-prof"; dbDef.Name = "DB_Prof"; dbDef.SkeletonRef = "rig";
+            dbDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+            dbDef.ClipRefs = { "ProfClipA", "ProfClipB" };
+            std::shared_ptr<PoseSearchDatabase> db;
+            std::string err;
+            CHECK(PoseSearchDatabase::BuildFromClipsWithSchema(dbDef, schema, *rig, { clipA, clipB }, db, &err));
+            if (db) {
+                AnimatorControllerDefinition ctrlDef;
+                ctrlDef.Id = "ctrl-prof"; ctrlDef.Name = "Ctrl_Prof";
+                ctrlDef.CompatibilitySignature = dbDef.CompatibilitySignature;
+                StateDefinition st;
+                st.Id = "st-mm"; st.Name = "MM"; st.NodeType = AnimationNodeType::MotionMatching;
+                st.MotionAssetRef = dbDef.Name; st.Loop = true;
+                ctrlDef.EntryStateId = st.Id;
+                ctrlDef.States.push_back(st);
+                ControllerCompileExtras extras;
+                extras.PoseSearchDatabases[dbDef.Name] = db;
+                auto prog = CompiledControllerProgram::Compile(ctrlDef, rig, { { "ProfClipA", clipA }, { "ProfClipB", clipB } }, &err, &extras);
+                CHECK(prog != nullptr);
+                if (prog) {
+                    AnimatorInstanceState inst;
+                    inst.Initialize(prog);
+                    inst.SetMotionMatchBlendProfile({ { "pelvis", 1.8f }, { "foot_l", 0.6f }, { "foot_r", 0.6f } });
+                    CHECK(inst.HasMotionMatchBlendProfile());
+                    PoseSearchQuery q{};
+                    inst.SetMotionMatchQuery(q);
+                    inst.StepFixed(1.0f / 60.0f);
+                    const auto& pose = inst.GetCurrentPose();
+                    CHECK(pose.GetBoneCount() == rig->GetBoneCount());
+                    for (const auto& bt : pose.Transforms) {
+                        CHECK(std::isfinite(bt.Translation.x) && std::isfinite(bt.Translation.y) && std::isfinite(bt.Translation.z));
+                        CHECK(std::isfinite(bt.Rotation.w) && std::isfinite(bt.Rotation.x) && std::isfinite(bt.Rotation.y) && std::isfinite(bt.Rotation.z));
+                    }
+                    inst.ClearMotionMatchBlendProfile();
+                    CHECK(!inst.HasMotionMatchBlendProfile());
+                }
+            }
+        }
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -709,6 +827,7 @@ int main(int argc, char** argv) {
     TestDynamicPlayRateWarping();
     TestMotionMatchDistanceMatching();
     TestLocomotionFeelUpgrades();
+    TestUE5ParityBlendProfileAndSplitOffsetRoot();
     TestBranchInAndEventTags();
     TestSIMDParityAndBench(fullBench);
 
