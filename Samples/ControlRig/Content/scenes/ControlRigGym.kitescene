@@ -40,7 +40,7 @@ Entities:
       BlendCurve: SmoothStep
       OverridePostProcess: true
       OverrideExposure: true
-      Exposure: 0.240000
+      Exposure: 0.090000
       OverrideToneMappingMode: true
       ToneMappingMode: 0
       OverrideBloomIntensity: true
@@ -74,20 +74,20 @@ Entities:
       InheritTransform: true
       InheritScale: true
     DirectionalLightComponent:
-      Color: [ 1.000000 , 0.940000 , 0.840000 ]
-      Intensity: 4.200000
-      AmbientIntensity: 0.280000
-      SourceAngleDeg: 0.900000
+      Color: [ 1.000000 , 0.985000 , 0.960000 ]
+      Intensity: 9.500000
+      AmbientIntensity: 0.085000
+      SourceAngleDeg: 0.750000
       AtmosphereSunLight: true
       AtmosphereSunIndex: 0
       DirectionMode: 0
       Azimuth: 205.000000
-      Elevation: 20.000000
+      Elevation: 28.000000
       CastShadows: true
-      ShadowOrthoSize: 80.000000
+      ShadowOrthoSize: 65.000000
       MaxShadowDistance: 180.000000
       ShadowQuality: 1
-      Exposure: 0.240000
+      Exposure: 0.090000
       ToneMappingMode: 0
   - Entity: 7300000000000000003
     TagComponent:
@@ -111,18 +111,18 @@ Entities:
       Enabled: true
       EnvironmentLighting: true
       SkyboxType: 2
-      Intensity: 1.050000
-      Exposure: 1.000000
-      ZenithColor: [ 0.140000 , 0.400000 , 0.860000 ]
-      HorizonColor: [ 0.860000 , 0.850000 , 0.820000 ]
-      GroundColor: [ 0.680000 , 0.660000 , 0.620000 ]
-      Turbidity: 2.200000
+      Intensity: 0.950000
+      Exposure: 1.020000
+      ZenithColor: [ 0.100000 , 0.340000 , 0.850000 ]
+      HorizonColor: [ 0.740000 , 0.830000 , 0.940000 ]
+      GroundColor: [ 0.400000 , 0.440000 , 0.500000 ]
+      Turbidity: 1.750000
       SyncWithSun: true
       HemisphereAmbient: true
-      GroundAlbedo: [ 0.480000 , 0.450000 , 0.400000 ]
-      LowerHemisphereColor: [ 0.720000 , 0.700000 , 0.660000 ]
-      AerialPerspectiveDistanceKm: 4.500000
-      AerialPerspectiveIntensity: 0.550000
+      GroundAlbedo: [ 0.180000 , 0.220000 , 0.320000 ]
+      LowerHemisphereColor: [ 0.240000 , 0.300000 , 0.420000 ]
+      AerialPerspectiveDistanceKm: 5.500000
+      AerialPerspectiveIntensity: 0.450000
   - Entity: 7300000000000000004
     TagComponent:
       Tag: VolumetricFog
@@ -143,12 +143,12 @@ Entities:
       InheritScale: true
     VolumetricFogComponent:
       Enabled: true
-      Density: 0.000450
-      HeightFalloff: 0.095000
-      ScatteringAsymmetry: 0.660000
-      Color: [ 0.900000 , 0.890000 , 0.860000 ]
+      Density: 0.000320
+      HeightFalloff: 0.110000
+      ScatteringAsymmetry: 0.620000
+      Color: [ 0.820000 , 0.870000 , 0.940000 ]
       MaxDistance: 1600.000000
-      Intensity: 0.340000
+      Intensity: 0.250000
   - Entity: 7300000000000000013
     TagComponent:
       Tag: VolumetricClouds
@@ -171,10 +171,10 @@ Entities:
       Enabled: true
       BottomAltitudeKm: 1.600000
       TopAltitudeKm: 4.600000
-      Coverage: 0.520000
-      Density: 0.036000
+      Coverage: 0.500000
+      Density: 0.032000
       DetailErosion: 0.560000
-      SilverLiningIntensity: 1.650000
+      SilverLiningIntensity: 1.600000
       SilverLiningSpread: 0.500000
       MultiScatterContribution: 0.920000
       WindSpeedScale: 0.850000
@@ -182,7 +182,7 @@ Entities:
       ShadowIntensity: 0.140000
       TemporalBlendFactor: 0.880000
       MaxRaymarchSteps: 48
-      Albedo: [ 1.050000 , 1.040000 , 1.020000 ]
+      Albedo: [ 1.050000 , 1.050000 , 1.060000 ]
   - Entity: 7300000000000000014
     TagComponent:
       Tag: GlobalWind
@@ -222,13 +222,27 @@ Entities:
     TransformComponent:
       Translation: [ 0.000000 , -0.500000 , 0.000000 ]
       Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
-      Scale: [ 3200.000000 , 1.000000 , 3200.000000 ]
+      Scale: [ 2400.000000 , 1.000000 , 2400.000000 ]
     MeshInstance3D:
       AssetPath: builtin://cube
       PatternMode: 1
-      TileScale: 800.000000
-      Color1: [ 0.420000 , 0.390000 , 0.345000 , 1.000000 ]
-      Color2: [ 0.300000 , 0.275000 , 0.240000 , 1.000000 ]
+      TileScale: 1200.000000
+      Color1: [ 0.540000 , 0.545000 , 0.555000 , 1.000000 ]
+      Color2: [ 0.400000 , 0.405000 , 0.415000 , 1.000000 ]
+    MaterialComponent:
+      AssetPath: materials/ProtoGrid_Floor.kiteasset
+      MaterialHandle: 7271189595972244753
+      TextureMode: PackedORM
+      UseAlbedoMap: true
+      UseNormalMap: true
+      UseORMMap: true
+      AlbedoColor: [ 0.760000 , 0.760000 , 0.780000 , 1.000000 ]
+      Roughness: 1.000000
+      Metallic: 1.000000
+      Specular: 0.450000
+      UVScale: [ 1000.000000 , 1000.000000 ]
+      EnableSpecularHighlights: true
+      EnableEnvironmentReflections: true
     RigidBody3D:
       MotionType: Static
       IsDynamic: false
@@ -265,10 +279,24 @@ Entities:
       Scale: [ 16.000000 , 0.300000 , 16.000000 ]
     MeshInstance3D:
       AssetPath: builtin://cube
-      PatternMode: 3
-      TileScale: 2.000000
-      Color1: [ 0.400000 , 0.380000 , 0.350000 , 1.000000 ]
-      Color2: [ 0.320000 , 0.305000 , 0.280000 , 1.000000 ]
+      PatternMode: 1
+      TileScale: 8.000000
+      Color1: [ 0.540000 , 0.545000 , 0.555000 , 1.000000 ]
+      Color2: [ 0.400000 , 0.405000 , 0.415000 , 1.000000 ]
+    MaterialComponent:
+      AssetPath: materials/ProtoGrid_Pedestal.kiteasset
+      MaterialHandle: 7271189595972244754
+      TextureMode: PackedORM
+      UseAlbedoMap: true
+      UseNormalMap: true
+      UseORMMap: true
+      AlbedoColor: [ 0.760000 , 0.760000 , 0.780000 , 1.000000 ]
+      Roughness: 1.000000
+      Metallic: 1.000000
+      Specular: 0.450000
+      UVScale: [ 6.666667 , 6.666667 ]
+      EnableSpecularHighlights: true
+      EnableEnvironmentReflections: true
     RigidBody3D:
       MotionType: Static
       IsDynamic: false
