@@ -58,14 +58,14 @@ namespace {
         if (angle < 1e-4f) {
             return b;
         }
-        const float crossY = a.x * b.y - a.y * b.x;
+        const float crossY = a.y * b.x - a.x * b.y;
         const float sign = (std::abs(crossY) > 1e-3f)
             ? ((crossY > 0.0f) ? 1.0f : -1.0f)
             : ((tieBreakSign >= 0.0f) ? 1.0f : -1.0f);
         const float stepAng = sign * std::min(angle, std::max(0.0f, maxAngleRad));
         const float c = std::cos(stepAng);
         const float s = std::sin(stepAng);
-        return NormalizeXZ(glm::vec2(a.x * c - a.y * s, a.x * s + a.y * c), b);
+        return NormalizeXZ(glm::vec2(a.x * c + a.y * s, -a.x * s + a.y * c), b);
     }
 
     // Must match RotateXZIntoFrame in Engine/Animation/src/PoseSearchDatabase.cpp:
@@ -354,7 +354,7 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
                 if (!StrafeMode && targetSpeedLen > 0.1f) {
                     const glm::vec2 targetDirXZ = targetVelXZ / targetSpeedLen;
                     const float simDot = (simSpeed > 0.25f) ? glm::dot(simVelXZ / simSpeed, targetDirXZ) : 1.0f;
-                    if (simDot < -0.20f && simSpeed > 1.15f) {
+                    if (simDot < -0.35f && simSpeed > 1.80f) {
                         stepTargetFwd = simVelXZ / simSpeed; // Hold facing while braking!
                     } else {
                         stepTargetFwd = targetDirXZ;
@@ -1100,10 +1100,11 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     const bool sharpReversal = effectiveGrounded && !StrafeMode && !m_IsCrouching && wishLen > 0.05f &&
                                horizSpeed > 1.35f && velWishDot < -0.35f;
     if (sharpReversal && !m_IsPivoting && m_PivotCooldown <= 0.0f) {
-        const float camBiasCrossY = camViewForward.x * preFaceDir.z - camViewForward.z * preFaceDir.x;
-        m_PivotTurnSign = (std::abs(faceWishCrossY) > 0.08f)
-            ? ((faceWishCrossY > 0.0f) ? 1.0f : -1.0f)
-            : ((camBiasCrossY >= 0.0f) ? 1.0f : -1.0f);
+        const float faceWishYawCross = preFaceDir.z * wishDir.x - preFaceDir.x * wishDir.z;
+        const float camTowardYawCross = preFaceDir.x * camViewForward.z - preFaceDir.z * camViewForward.x;
+        m_PivotTurnSign = (std::abs(faceWishYawCross) > 0.08f)
+            ? ((faceWishYawCross > 0.0f) ? 1.0f : -1.0f)
+            : ((camTowardYawCross >= 0.0f) ? 1.0f : -1.0f);
         m_IsPivoting = true;
         m_PivotHoldTimer = 1.15f;
     } else if (m_IsPivoting) {
@@ -1190,7 +1191,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     } else if (wishLen > 0.05f) {
         if (!effectiveGrounded) {
             targetFaceDir = wishDir;
-        } else if (velWishDot < -0.20f && horizSpeed > 1.15f) {
+        } else if (velWishDot < -0.35f && horizSpeed > 1.80f) {
             targetFaceDir = velDir; // Hold current facing through braking phase before turning
         } else {
             targetFaceDir = wishDir;
