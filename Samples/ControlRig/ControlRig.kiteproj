@@ -9,6 +9,9 @@ Project:
   RenderSettings:
     EnableShadows: true
     EnableVirtualShadowMaps: true
+    VSMFilterMode: 2
+    VSMDirectionalClipmapCount: 4
+    VSMPhysicalPoolBudgetMB: 128
     EnableSkybox: true
     EnableGTAO: true
     EnableContactShadows: true
@@ -18,10 +21,10 @@ Project:
     FogQuality: 2
     EnableToneMapping: true
     ToneMappingMode: 0
-    Exposure: 0.09
+    Exposure: 0.18
     Gamma: 2.2
     UseExactSRGBOETF: true
-    ColorContrast: 1.06
+    ColorContrast: 1.0
     ColorSaturation: 1.08
     VignetteIntensity: 0.0
     WhiteBalanceTemperature: 6500.0

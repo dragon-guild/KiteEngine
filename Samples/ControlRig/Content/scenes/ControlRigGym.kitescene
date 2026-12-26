@@ -40,7 +40,7 @@ Entities:
       BlendCurve: SmoothStep
       OverridePostProcess: true
       OverrideExposure: true
-      Exposure: 0.090000
+      Exposure: 0.180000
       OverrideToneMappingMode: true
       ToneMappingMode: 0
       OverrideBloomIntensity: true
@@ -74,20 +74,24 @@ Entities:
       InheritTransform: true
       InheritScale: true
     DirectionalLightComponent:
-      Color: [ 1.000000 , 0.985000 , 0.960000 ]
-      Intensity: 9.500000
-      AmbientIntensity: 0.085000
-      SourceAngleDeg: 0.750000
+      Color: [ 1.000000 , 0.985000 , 0.955000 ]
+      Intensity: 10.500000
+      AmbientIntensity: 0.028000
+      SourceAngleDeg: 0.340000
       AtmosphereSunLight: true
       AtmosphereSunIndex: 0
       DirectionMode: 0
       Azimuth: 205.000000
-      Elevation: 28.000000
+      Elevation: 26.000000
       CastShadows: true
-      ShadowOrthoSize: 65.000000
-      MaxShadowDistance: 180.000000
-      ShadowQuality: 1
-      Exposure: 0.090000
+      ShadowOrthoSize: 48.000000
+      ShadowBias: 0.000500
+      ShadowSlopeBias: 0.001000
+      ShadowNormalBias: 0.006000
+      ShadowFilterRadius: 1.000000
+      MaxShadowDistance: 160.000000
+      ShadowQuality: 2
+      Exposure: 0.180000
       ToneMappingMode: 0
   - Entity: 7300000000000000003
     TagComponent:
@@ -111,16 +115,17 @@ Entities:
       Enabled: true
       EnvironmentLighting: true
       SkyboxType: 2
-      Intensity: 0.950000
-      Exposure: 1.020000
-      ZenithColor: [ 0.100000 , 0.340000 , 0.850000 ]
-      HorizonColor: [ 0.740000 , 0.830000 , 0.940000 ]
-      GroundColor: [ 0.400000 , 0.440000 , 0.500000 ]
-      Turbidity: 1.750000
+      Intensity: 0.460000
+      Exposure: 0.820000
+      ZenithColor: [ 0.060000 , 0.280000 , 0.880000 ]
+      HorizonColor: [ 0.720000 , 0.820000 , 0.950000 ]
+      GroundColor: [ 0.340000 , 0.400000 , 0.480000 ]
+      Turbidity: 1.050000
+      RayleighScattering: [ 0.004600 , 0.014500 , 0.046000 ]
       SyncWithSun: true
       HemisphereAmbient: true
-      GroundAlbedo: [ 0.180000 , 0.220000 , 0.320000 ]
-      LowerHemisphereColor: [ 0.240000 , 0.300000 , 0.420000 ]
+      GroundAlbedo: [ 0.080000 , 0.140000 , 0.260000 ]
+      LowerHemisphereColor: [ 0.140000 , 0.220000 , 0.360000 ]
       AerialPerspectiveDistanceKm: 5.500000
       AerialPerspectiveIntensity: 0.450000
   - Entity: 7300000000000000004
@@ -171,18 +176,18 @@ Entities:
       Enabled: true
       BottomAltitudeKm: 1.600000
       TopAltitudeKm: 4.600000
-      Coverage: 0.500000
-      Density: 0.032000
+      Coverage: 0.320000
+      Density: 0.025000
       DetailErosion: 0.560000
       SilverLiningIntensity: 1.600000
       SilverLiningSpread: 0.500000
       MultiScatterContribution: 0.920000
       WindSpeedScale: 0.850000
       ShadowExtentMeters: 3000.000000
-      ShadowIntensity: 0.140000
+      ShadowIntensity: 0.030000
       TemporalBlendFactor: 0.880000
       MaxRaymarchSteps: 48
-      Albedo: [ 1.050000 , 1.050000 , 1.060000 ]
+      Albedo: [ 0.840000 , 0.960000 , 1.180000 ]
   - Entity: 7300000000000000014
     TagComponent:
       Tag: GlobalWind
