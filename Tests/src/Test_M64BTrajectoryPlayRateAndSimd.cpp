@@ -814,6 +814,67 @@ namespace {
                 }
             }
         }
+
+        // 4. OffsetRootBone unclamped yaw (<0) & ClampToTranslationVelocity ratio cap.
+        {
+            SkeletonDefinition def;
+            def.Id = "skel-orb-unclamped";
+            def.Name = "ORB_Unclamped_Rig";
+            Bone root; root.Name = "root"; root.ParentID = -1; root.LocalTransform = glm::mat4(1.0f);
+            Bone pelvis; pelvis.Name = "pelvis"; pelvis.ParentID = 0; pelvis.LocalTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+            def.Bones = { root, pelvis };
+            auto rig = BuildAnimationSkeleton(def);
+            const std::vector<size_t> evalOrder = { 0u, 1u };
+
+            OffsetRootBoneConfig cfg;
+            cfg.Enabled = true;
+            cfg.UseSplitModes = true;
+            cfg.TranslationMode = OffsetRootBoneMode::Accumulate;
+            cfg.RotationMode = OffsetRootBoneMode::Accumulate;
+            cfg.MaxTranslationOffset = 0.50f;
+            cfg.MaxYawOffsetRadians = -1.0f; // Unlimited (UE5.4 Max Rotation Error = -1.0)
+            cfg.ClampToTranslationVelocity = true;
+            cfg.TranslationSpeedRatio = 0.5f;
+
+            OffsetRootBoneRuntimeState st;
+            OffsetRootBoneInput initIn{};
+            initIn.ActorWorldPosD = glm::dvec3(0.0);
+            initIn.ActorWorldMatrix = glm::mat4(1.0f);
+            initIn.GroundVelocityWorld = glm::vec3(0.0f, 0.0f, 0.4f); // velCap = 0.4 * 0.5 = 0.20m
+            initIn.IsGrounded = true;
+
+            AnimationPose pose;
+            pose.Resize(2u);
+            CHECK(OffsetRootBoneSolver::Solve(pose, *rig, evalOrder, cfg, initIn, 1.0f / 60.0f, st));
+
+            OffsetRootBoneInput stepIn = initIn;
+            stepIn.RootMotionLocalTranslation = glm::vec3(0.45f, 0.0f, 0.0f);
+            stepIn.RootMotionYawRadians = 1.50f;
+            CHECK(OffsetRootBoneSolver::Solve(pose, *rig, evalOrder, cfg, stepIn, 1.0f / 60.0f, st));
+            CHECK(std::abs(st.OffsetYawRadians - 1.50f) < 1e-4f);
+            CHECK(std::abs(glm::length(st.OffsetWorldXZ) - 0.20f) < 1e-3f);
+        }
+
+        // 5. MotionTrajectoryComponent UseSeparateBrakingFriction stops purely linearly when BrakingFriction == 0.
+        {
+            MotionTrajectoryComponent tSep;
+            tSep.GroundAccel = 8.0f;
+            tSep.GroundDecel = 15.0f;
+            tSep.GroundFriction = 5.0f;
+            tSep.UseSeparateBrakingFriction = true;
+            tSep.BrakingFriction = 0.0f;
+
+            MotionTrajectoryComponent tComb = tSep;
+            tComb.UseSeparateBrakingFriction = false;
+
+            const glm::vec3 curVel(0.0f, 0.0f, 5.0f);
+            const glm::vec3 stopVel(0.0f);
+            EvaluateMotionTrajectoryStep(tSep, glm::vec3(0.0f), glm::vec2(0.0f, 1.0f), curVel, stopVel, glm::vec3(0.0f, 0.0f, 1.0f), 1.0f / 60.0f);
+            EvaluateMotionTrajectoryStep(tComb, glm::vec3(0.0f), glm::vec2(0.0f, 1.0f), curVel, stopVel, glm::vec3(0.0f, 0.0f, 1.0f), 1.0f / 60.0f);
+
+            CHECK(std::abs(tSep.FutureVelXZ[0].y - 2.0f) < 0.06f);
+            CHECK(tComb.FutureVelXZ[0].y < tSep.FutureVelXZ[0].y - 0.25f);
+        }
     }
 
 } // namespace

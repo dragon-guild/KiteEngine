@@ -810,7 +810,8 @@ namespace {
 
                 const uint32_t baseFlags = (isLoopingClip ? kPoseEntryFlagLooping : 0u) |
                                            (mirrored ? kPoseEntryFlagMirrored : 0u);
-                const float maxSampleTime = (!isLoopingClip && duration > 0.35f) ? (duration - 0.15f) : duration;
+                const float exclEnd = (def.ExcludeEndSeconds > 1e-4f) ? def.ExcludeEndSeconds : 0.15f;
+                const float maxSampleTime = (!isLoopingClip && duration > exclEnd + 0.15f) ? (duration - exclEnd) : duration;
 
                 for (uint32_t s = 0; s < sampleCount; ++s) {
                     const float t = (sampleCount > 1u)

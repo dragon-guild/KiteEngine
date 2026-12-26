@@ -196,19 +196,26 @@ namespace {
             while (simT + 1e-4f < targetT) {
                 const float step = std::min(kSubDt, targetT - simT);
                 const bool hasSimInput = glm::dot(targetVelXZ, targetVelXZ) > 1e-6f;
-                if (friction > 0.0f && step > 0.0f) {
+                if ((friction > 0.0f || traj.UseSeparateBrakingFriction) && step > 0.0f) {
                     if (!hasSimInput) {
-                        simVelXZ *= std::exp(-friction * step);
+                        const float stopFric = traj.UseSeparateBrakingFriction
+                            ? std::max(0.0f, traj.BrakingFriction)
+                            : friction;
+                        if (stopFric > 0.0f) {
+                            simVelXZ *= std::exp(-stopFric * step);
+                        }
                         simVelXZ = moveTowardsXZ(simVelXZ, glm::vec2(0.0f), decelRate * step);
                     } else {
                         const float curSpd = glm::length(simVelXZ);
                         const bool simReversing = (curSpd > 0.25f) && (glm::dot(simVelXZ, targetVelXZ) < 0.0f);
                         if (simReversing) {
-                            simVelXZ *= std::exp(-0.5f * friction * step);
+                            if (friction > 0.0f) {
+                                simVelXZ *= std::exp(-0.5f * friction * step);
+                            }
                             simVelXZ = moveTowardsXZ(simVelXZ, targetVelXZ, std::max(accelRate, decelRate) * step);
                         } else {
                             const float targetSpdSq = glm::dot(targetVelXZ, targetVelXZ);
-                            if (curSpd > 0.05f && targetSpdSq > 0.0025f) {
+                            if (friction > 0.0f && curSpd > 0.05f && targetSpdSq > 0.0025f) {
                                 const glm::vec2 wishDir = targetVelXZ / std::sqrt(targetSpdSq);
                                 simVelXZ = simVelXZ - (simVelXZ - wishDir * curSpd) * std::min(1.0f, friction * step);
                             }
@@ -272,6 +279,8 @@ namespace Kite::SceneAnimationDetail {
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::GroundAccel>("GroundAccel", PropertyType::Float),
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::GroundDecel>("GroundDecel", PropertyType::Float),
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::GroundFriction>("GroundFriction", PropertyType::Float),
+            MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::UseSeparateBrakingFriction>("UseSeparateBrakingFriction", PropertyType::Bool),
+            MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::BrakingFriction>("BrakingFriction", PropertyType::Float),
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::MaxTurnRateDegPerSec>("MaxTurnRateDegPerSec", PropertyType::Float),
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::PivotTurnRateDegPerSec>("PivotTurnRateDegPerSec", PropertyType::Float),
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::PastHorizon0>("PastHorizon0", PropertyType::Float),

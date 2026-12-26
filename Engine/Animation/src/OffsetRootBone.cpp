@@ -120,14 +120,14 @@ namespace Kite {
             ioState.OffsetYawRadians = WrapAnglePi(ioState.OffsetYawRadians + (expectedYawDelta - actualYawDelta));
 
             // Exponential speed-proportional release toward zero (supports independent split modes & HalfLife).
+            const float horizSpeed = IsFiniteVec3(input.GroundVelocityWorld)
+                ? std::sqrt(input.GroundVelocityWorld.x * input.GroundVelocityWorld.x +
+                            input.GroundVelocityWorld.z * input.GroundVelocityWorld.z)
+                : 0.0f;
             const OffsetRootBoneMode transMode = config.UseSplitModes ? config.TranslationMode : config.Mode;
             const OffsetRootBoneMode rotMode = config.UseSplitModes ? config.RotationMode : config.Mode;
             if (transMode == OffsetRootBoneMode::Release || rotMode == OffsetRootBoneMode::Release) {
                 constexpr float kLn2 = 0.69314718f;
-                const float horizSpeed = IsFiniteVec3(input.GroundVelocityWorld)
-                    ? std::sqrt(input.GroundVelocityWorld.x * input.GroundVelocityWorld.x +
-                                input.GroundVelocityWorld.z * input.GroundVelocityWorld.z)
-                    : 0.0f;
                 const float airBoost = input.IsGrounded ? 1.0f : 2.0f;
                 if (transMode == OffsetRootBoneMode::Release) {
                     const float baseTRate = (config.TranslationHalfLife > 1e-4f)
@@ -145,19 +145,28 @@ namespace Kite {
                 }
             }
 
-            // Clamp horizontal translation and yaw divergence.
-            const float maxTrans = std::max(0.0f, config.MaxTranslationOffset);
+            // Clamp horizontal translation (supports UE5.4 velocity-ratio cap; <0 = unlimited).
+            float maxTrans = config.MaxTranslationOffset;
+            if (config.ClampToTranslationVelocity && horizSpeed > 0.1f) {
+                const float velCap = std::max(0.05f, horizSpeed * std::max(0.0f, config.TranslationSpeedRatio));
+                maxTrans = (maxTrans > 0.0f) ? std::min(maxTrans, velCap) : velCap;
+            }
             const float offLenSq = glm::dot(ioState.OffsetWorldXZ, ioState.OffsetWorldXZ);
-            if (maxTrans <= 1e-6f) {
+            if (!std::isfinite(offLenSq)) {
                 ioState.OffsetWorldXZ = glm::vec3(0.0f);
-            } else if (!std::isfinite(offLenSq)) {
-                ioState.OffsetWorldXZ = glm::vec3(0.0f);
-            } else if (offLenSq > maxTrans * maxTrans) {
-                ioState.OffsetWorldXZ *= (maxTrans / std::sqrt(offLenSq));
+            } else if (maxTrans >= 0.0f) {
+                if (maxTrans <= 1e-6f) {
+                    ioState.OffsetWorldXZ = glm::vec3(0.0f);
+                } else if (offLenSq > maxTrans * maxTrans) {
+                    ioState.OffsetWorldXZ *= (maxTrans / std::sqrt(offLenSq));
+                }
             }
 
-            const float maxYaw = std::max(0.0f, config.MaxYawOffsetRadians);
-            ioState.OffsetYawRadians = std::clamp(ioState.OffsetYawRadians, -maxYaw, maxYaw);
+            // Clamp yaw only when MaxYawOffsetRadians >= 0 (<0 = unlimited, UE5.4 pattern).
+            if (config.MaxYawOffsetRadians >= 0.0f) {
+                const float maxYaw = config.MaxYawOffsetRadians;
+                ioState.OffsetYawRadians = std::clamp(ioState.OffsetYawRadians, -maxYaw, maxYaw);
+            }
         }
 
         ioState.PrevActorWorldPosD = input.ActorWorldPosD;

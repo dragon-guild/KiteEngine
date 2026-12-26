@@ -55,6 +55,8 @@ namespace Kite {
         float GroundAcceleration = 40.0f;// Ground horizontal acceleration (m/s^2)
         float GroundDeceleration = 35.0f;// Ground horizontal deceleration (m/s^2)
         float GroundFriction = 0.0f;     // UE5 CMC-style exponential ground friction (s^-1); 0 disables
+        bool UseSeparateBrakingFriction = false; // UE5 CMC: use BrakingFriction instead of GroundFriction when stopping
+        float BrakingFriction = 0.0f;            // Exponential friction (s^-1) when !hasInput and UseSeparateBrakingFriction is true
         float AirControl = 0.35f;        // Airborne horizontal steering authority (0..1)
         float AirDrag = 0.05f;           // Exponential air velocity decay rate (s^-1) when no input is applied
     };

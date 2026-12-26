@@ -42,6 +42,9 @@ namespace Kite {
         root->SetFloat("velocityWeight", def.VelocityWeight);
         root->SetFloat("continuingPoseBias", def.ContinuingPoseBias);
         root->SetFloat("inertializeDuration", def.InertializeDuration);
+        if (def.ExcludeEndSeconds > 1e-4f) {
+            root->SetFloat("excludeEndSeconds", def.ExcludeEndSeconds);
+        }
         if (def.IndexMode == PoseSearchIndexMode::PCA_PQ) {
             root->SetString("indexMode", "PCA_PQ");
         }
@@ -121,6 +124,7 @@ namespace Kite {
         cand.VelocityWeight = doc.Root->GetFloat("velocityWeight", 0.75f);
         cand.ContinuingPoseBias = doc.Root->GetFloat("continuingPoseBias", -0.15f);
         cand.InertializeDuration = doc.Root->GetFloat("inertializeDuration", 0.2f);
+        cand.ExcludeEndSeconds = doc.Root->GetFloat("excludeEndSeconds", 0.0f);
         if (doc.Root->GetString("indexMode", "KDTree") == "PCA_PQ") {
             cand.IndexMode = PoseSearchIndexMode::PCA_PQ;
         }

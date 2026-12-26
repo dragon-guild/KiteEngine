@@ -133,6 +133,7 @@ namespace Kite {
         float VelocityWeight = 0.75f;
         float ContinuingPoseBias = -0.15f;
         float InertializeDuration = 0.2f;
+        float ExcludeEndSeconds = 0.0f; // UE5 Exclude from Database Max (0 = default 0.15s tail trim for non-loop clips)
 
         KITE_API bool Validate(std::vector<std::string>* outErrors = nullptr) const;
     };

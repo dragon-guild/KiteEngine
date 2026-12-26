@@ -38,8 +38,10 @@ namespace Kite {
         OffsetRootBoneMode TranslationMode = OffsetRootBoneMode::Release;
         OffsetRootBoneMode RotationMode = OffsetRootBoneMode::Release;
         std::string RootBoneName = "root";
-        float MaxTranslationOffset = 0.22f;     // Horizontal XZ clamp in meters
-        float MaxYawOffsetRadians = 0.610865f;  // ~35 deg clamp
+        float MaxTranslationOffset = 0.22f;     // Horizontal XZ clamp in meters (<0 = unlimited)
+        float MaxYawOffsetRadians = 0.610865f;  // ~35 deg clamp (<0 = unlimited, UE5.4 Max Rotation Error = -1.0)
+        bool ClampToTranslationVelocity = false;// UE5.4: cap translation offset by groundSpeed * TranslationSpeedRatio
+        float TranslationSpeedRatio = 0.5f;
         float TranslationReleaseRate = 5.5f;    // Base exponential release rate (1/s)
         float YawReleaseRate = 6.5f;            // Base exponential yaw release rate (1/s)
         float TranslationHalfLife = 0.0f;       // Optional half-life in seconds (>0 overrides TranslationReleaseRate via ln(2)/hl)

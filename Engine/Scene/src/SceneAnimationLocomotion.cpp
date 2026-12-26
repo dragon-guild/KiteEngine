@@ -300,6 +300,10 @@ namespace Kite::SceneAnimationDetail {
                 "OffsetRootTranslationHalfLife", PropertyType::Float),
             MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::RotationHalfLife>(
                 "OffsetRootRotationHalfLife", PropertyType::Float),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::ClampToTranslationVelocity>(
+                "OffsetRootClampToTranslationVelocity", PropertyType::Bool),
+            MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::TranslationSpeedRatio>(
+                "OffsetRootTranslationSpeedRatio", PropertyType::Float),
             MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::SpeedReleaseScale>(
                 "OffsetRootSpeedReleaseScale", PropertyType::Float),
             MakeSubProperty<LocomotionWarpingComponent, &LocomotionWarpingComponent::OffsetRootConfig, &OffsetRootBoneConfig::TeleportResetDistance>(
