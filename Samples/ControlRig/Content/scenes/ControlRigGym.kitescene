@@ -118,11 +118,11 @@ Entities:
     TransformComponent:
       Translation: [ 0.000000 , -0.500000 , 0.000000 ]
       Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
-      Scale: [ 320.000000 , 1.000000 , 320.000000 ]
+      Scale: [ 60.000000 , 1.000000 , 60.000000 ]
     MeshInstance3D:
       AssetPath: builtin://cube
       PatternMode: 1
-      TileScale: 40.000000
+      TileScale: 30.000000
       Color1: [ 0.780000 , 0.800000 , 0.830000 , 1.000000 ]
       Color2: [ 0.640000 , 0.670000 , 0.710000 , 1.000000 ]
     RigidBody3D:
