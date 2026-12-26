@@ -17,8 +17,8 @@ Material {
     albedoMap: "characters/UEFN_Mannequin/textures/T_UEFN_Mannequin_D.png"
     normalMap: "characters/UEFN_Mannequin/textures/T_UEFN_Mannequin_N.png"
 
-    metallic: 0.12
-    roughness: 0.55
+    metallic: 0.04
+    roughness: 0.46
     normalStrength: 1
     detailNormalStrength: 1
     detailUVScale: [ 1 , 1 ]
