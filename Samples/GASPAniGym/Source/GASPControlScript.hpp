@@ -68,7 +68,9 @@ private:
                                         const glm::vec3& desiredFaceDir,
                                         float groundAccel,
                                         float groundDecel,
-                                        float groundFriction);
+                                        float groundFriction,
+                                        bool useSeparateBrakingFriction,
+                                        float brakingFriction);
 
     bool m_IsCrouching = false;
     bool m_IsPivoting = false;

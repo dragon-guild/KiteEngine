@@ -278,15 +278,16 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
                                                        const glm::vec3& desiredFaceDir,
                                                        float groundAccel,
                                                        float groundDecel,
-                                                       float groundFriction) {
+                                                       float groundFriction,
+                                                       bool useSeparateBrakingFriction,
+                                                       float brakingFriction) {
     Kite::PoseSearchQuery query{};
     const glm::vec2 baseFwdXZ = NormalizeXZ(glm::vec2(curFaceDir.x, curFaceDir.z), glm::vec2(0.0f, -1.0f));
     const glm::vec2 desiredFwdXZ = NormalizeXZ(glm::vec2(desiredFaceDir.x, desiredFaceDir.z), baseFwdXZ);
 
-    // Predict future trajectory at exact PoseSearchDatabase horizons: 0.2s, 0.4s, 0.8s (M64 Past+Future schema)
-    // and populate legacy 0.3s, 0.6s, 1.0s slots for fallback compatibility.
-    constexpr std::array<float, 3> kFutureHorizons = { 0.2f, 0.4f, 0.8f };
-    constexpr std::array<float, 3> kLegacyHorizons = { 0.3f, 0.6f, 1.0f };
+    // Predict future trajectory at UE5.4 PSS_Default horizons: 0.35s, 0.70s, 1.00s
+    constexpr std::array<float, 3> kFutureHorizons = { 0.35f, 0.70f, 1.00f };
+    constexpr std::array<float, 3> kLegacyHorizons = { 0.35f, 0.70f, 1.00f };
     constexpr float kSubDt = 0.05f;
     const bool accelerating = glm::length(desiredHorizVel) > 0.1f;
     const float accelRate = std::max(0.5f, groundAccel);
@@ -315,19 +316,26 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
             while (simT + 1e-4f < horizons[h]) {
                 const float step = std::min(kSubDt, horizons[h] - simT);
                 const bool hasSimInput = glm::dot(targetVelXZ, targetVelXZ) > 1e-6f;
-                if (friction > 0.0f && step > 0.0f) {
+                if ((friction > 0.0f || useSeparateBrakingFriction) && step > 0.0f) {
                     if (!hasSimInput) {
-                        simVelXZ *= std::exp(-friction * step);
+                        const float stopFric = useSeparateBrakingFriction
+                            ? std::max(0.0f, brakingFriction)
+                            : friction;
+                        if (stopFric > 0.0f) {
+                            simVelXZ *= std::exp(-stopFric * step);
+                        }
                         simVelXZ = moveTowardsXZ(simVelXZ, glm::vec2(0.0f), decelRate * step);
                     } else {
                         const float curSpd = glm::length(simVelXZ);
                         const bool simReversing = (curSpd > 0.25f) && (glm::dot(simVelXZ, targetVelXZ) < 0.0f);
                         if (simReversing) {
-                            simVelXZ *= std::exp(-0.5f * friction * step);
+                            if (friction > 0.0f) {
+                                simVelXZ *= std::exp(-0.5f * friction * step);
+                            }
                             simVelXZ = moveTowardsXZ(simVelXZ, targetVelXZ, std::max(accelRate, decelRate) * step);
                         } else {
                             const float targetSpdSq = glm::dot(targetVelXZ, targetVelXZ);
-                            if (curSpd > 0.05f && targetSpdSq > 0.0025f) {
+                            if (friction > 0.0f && curSpd > 0.05f && targetSpdSq > 0.0025f) {
                                 const glm::vec2 wishDir = targetVelXZ / std::sqrt(targetSpdSq);
                                 simVelXZ = simVelXZ - (simVelXZ - wishDir * curSpd) * std::min(1.0f, friction * step);
                             }
@@ -386,6 +394,8 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
         traj.GroundAccel = groundAccel;
         traj.GroundDecel = groundDecel;
         traj.GroundFriction = groundFriction;
+        traj.UseSeparateBrakingFriction = useSeparateBrakingFriction;
+        traj.BrakingFriction = brakingFriction;
         traj.IsPivoting = m_IsPivoting;
         traj.TurnTieBreakSign = m_PivotTurnSign;
         traj.DesiredVelocity = desiredHorizVel;
@@ -925,26 +935,24 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
         if (anim.AnimatorInstance && anim.AnimatorInstance->GetStateMachine()) {
             auto& inst = anim.AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
-            inst.ConfigureMotionMatchBlendStack(6u, Kite::BlendStackCurveMode::Quintic);
+            inst.ConfigureMotionMatchBlendStack(4u, Kite::BlendStackCurveMode::SmoothStep);
             inst.SetMotionMatchBlendMode(Kite::MotionMatchBlendMode::CrossfadeStack);
+            // Exact UE5.4 GASP FastFeet+Root_Weight BlendProfile (timeScale = 1 / weight).
             inst.SetMotionMatchBlendProfile({
-                { "pelvis", 0.80f },
-                { "thigh_l", 0.70f }, { "thigh_r", 0.70f },
-                { "calf_l", 0.65f }, { "calf_r", 0.65f },
-                { "foot_l", 0.60f }, { "foot_r", 0.60f },
-                { "spine_01", 1.15f }, { "spine_02", 1.25f }, { "spine_03", 1.35f },
-                { "spine_04", 1.45f }, { "spine_05", 1.50f },
-                { "neck_01", 1.55f }, { "head", 1.60f },
-                { "clavicle_l", 1.40f }, { "clavicle_r", 1.40f },
-                { "upperarm_l", 1.45f }, { "upperarm_r", 1.45f },
-                { "lowerarm_l", 1.45f }, { "lowerarm_r", 1.45f },
-                { "hand_l", 1.45f }, { "hand_r", 1.45f }
+                { "root", 0.15f },
+                { "ik_foot_root", 0.67f }, { "ik_foot_l", 0.67f }, { "ik_foot_r", 0.67f },
+                { "thigh_l", 0.67f }, { "calf_l", 0.67f },
+                { "calf_twist_01_l", 0.67f }, { "calf_twist_02_l", 0.67f },
+                { "foot_l", 0.67f }, { "ball_l", 0.67f }, { "thigh_twist_01_l", 0.67f },
+                { "thigh_r", 0.67f }, { "calf_r", 0.67f },
+                { "calf_twist_01_r", 0.67f }, { "calf_twist_02_r", 0.67f },
+                { "foot_r", 0.67f }, { "ball_r", 0.67f }, { "thigh_twist_01_r", 0.67f }
             });
             inst.SetDeadBlendDecayRate(10.0f);
             inst.SetMotionMatchInterruptMode(
                 Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
-            inst.ConfigureMotionMatchPlayRateWarping(true, 0.85f, 1.20f, 12.0f);
-            KITE_INFO("GASP MM2.0: PlayRate warping enabled [0.85..1.20]");
+            inst.ConfigureMotionMatchPlayRateWarping(true, 0.85f, 1.15f, 12.0f);
+            KITE_INFO("GASP MM2.0: UE5.4 PlayRate [0.85..1.15], MaxActiveBlends=4 SmoothStep, FastFeet+Root_Weight");
             const bool initRM = EnableRootMotionSteering && ccc.IsGrounded;
             ccc.ConsumeRootMotion = initRM;
             ccc.EnableRootMotionSteering = initRM;
@@ -1139,7 +1147,10 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             inst.SetMotionMatchGroundSpeed(horizSpeed);
             inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
             if (gait == 0 && horizSpeed > 0.20f && effectiveGrounded && !m_IsTraversing) {
-                const float effDecel = ccc.Settings.GroundDeceleration + 0.5f * ccc.Settings.GroundFriction * horizSpeed;
+                const float stopFric = ccc.Settings.UseSeparateBrakingFriction
+                    ? ccc.Settings.BrakingFriction
+                    : ccc.Settings.GroundFriction;
+                const float effDecel = ccc.Settings.GroundDeceleration + 0.5f * stopFric * horizSpeed;
                 const float stopDist = Kite::DistanceMatching::ComputeStoppingDistance(
                     horizSpeed, effDecel);
                 inst.ConfigureMotionMatchDistanceMatching(
@@ -1241,7 +1252,8 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
 
     BuildAndSubmitMotionMatchQuery(curHorizVel, desiredHorizVel, curFaceDir, m_DesiredFaceDir,
                                     ccc.Settings.GroundAcceleration, ccc.Settings.GroundDeceleration,
-                                    ccc.Settings.GroundFriction);
+                                    ccc.Settings.GroundFriction, ccc.Settings.UseSeparateBrakingFriction,
+                                    ccc.Settings.BrakingFriction);
 
     if (HasComponent<Kite::LocomotionWarpingComponent>()) {
         auto& lw = GetComponent<Kite::LocomotionWarpingComponent>();
@@ -1260,6 +1272,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         lw.OffsetRootConfig.RotationMode = (m_IsPivoting || m_IsStarting || gait == 0)
             ? Kite::OffsetRootBoneMode::Accumulate
             : Kite::OffsetRootBoneMode::Release;
+        lw.OffsetRootConfig.ClampToTranslationVelocity = (horizSpeed > 0.15f);
     }
 
     // Drive additive Lean banking from actual lateral acceleration + turn anticipation (UE5 GASP-style).

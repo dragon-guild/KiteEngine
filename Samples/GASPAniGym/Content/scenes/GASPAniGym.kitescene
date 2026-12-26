@@ -191,15 +191,18 @@ Entities:
       OrientRotationToMovement: false
       Radius: 0.350000
       HalfHeight: 0.550000
-      Mass: 75.000000
-      MaxSlopeAngle: 0.872665
-      StepOffset: 0.350000
+      Mass: 100.000000
+      MaxSlopeAngle: 0.781298
+      StepOffset: 0.450000
       ConsumeRootMotion: false
       UsePredictiveRootMotionSteering: true
       RootMotionYawLookAheadSeconds: 0.350000
-      GroundAcceleration: 8.500000
-      GroundDeceleration: 8.000000
-      GroundFriction: 6.000000
+      GroundAcceleration: 8.000000
+      GroundDeceleration: 15.000000
+      GroundFriction: 5.000000
+      UseSeparateBrakingFriction: true
+      BrakingFriction: 0.000000
+      AirControl: 0.250000
     LocomotionWarpingComponent:
       Enabled: true
       UseExplicitVelocityOverride: false
@@ -231,11 +234,13 @@ Entities:
       OffsetRootEnabled: true
       OffsetRootBoneName: root
       OffsetRootMaxTranslation: 0.350000
-      OffsetRootMaxYawRadians: 1.047198
+      OffsetRootMaxYawRadians: -1.000000
       OffsetRootTranslationReleaseRate: 4.000000
       OffsetRootYawReleaseRate: 5.000000
-      OffsetRootTranslationHalfLife: 0.220000
-      OffsetRootRotationHalfLife: 0.180000
+      OffsetRootTranslationHalfLife: 0.180000
+      OffsetRootRotationHalfLife: 0.100000
+      OffsetRootClampToTranslationVelocity: true
+      OffsetRootTranslationSpeedRatio: 0.500000
       OffsetRootSpeedReleaseScale: 1.400000
       LocalForwardAxis: [ 0.000000 , 0.000000 , 1.000000 ]
       LocalUpAxis: [ 0.000000 , 1.000000 , 0.000000 ]
@@ -317,17 +322,19 @@ Entities:
       StrafeMode: false
       UseRootMotionPrediction: true
       SampleIntervalSec: 0.050000
-      GroundAccel: 8.500000
-      GroundDecel: 8.000000
-      GroundFriction: 6.000000
-      MaxTurnRateDegPerSec: 260.000000
-      PivotTurnRateDegPerSec: 320.000000
-      PastHorizon0: -0.600000
-      PastHorizon1: -0.300000
-      PastHorizon2: -0.150000
-      FutureHorizon0: 0.200000
-      FutureHorizon1: 0.400000
-      FutureHorizon2: 0.800000
+      GroundAccel: 8.000000
+      GroundDecel: 15.000000
+      GroundFriction: 5.000000
+      UseSeparateBrakingFriction: true
+      BrakingFriction: 0.000000
+      MaxTurnRateDegPerSec: 360.000000
+      PivotTurnRateDegPerSec: 420.000000
+      PastHorizon0: -0.400000
+      PastHorizon1: -0.200000
+      PastHorizon2: -0.050000
+      FutureHorizon0: 0.350000
+      FutureHorizon1: 0.700000
+      FutureHorizon2: 1.000000
   - Entity: 7200000000000000010
     TagComponent:
       Tag: GymFloor
