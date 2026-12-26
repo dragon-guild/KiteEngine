@@ -1289,7 +1289,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             const glm::vec3 charRightXZ(-curFaceDir.z, 0.0f, curFaceDir.x);
             const float lateralAccel = glm::dot(accelXZ, charRightXZ);
             const float speedFactor = std::clamp((horizSpeed - 1.2f) / 3.5f, 0.0f, 1.0f);
-            const float signedLean = std::clamp((lateralAccel / 14.0f) + (faceWishCrossY * 0.30f), -0.55f, 0.55f) * speedFactor;
+            const float signedLean = std::clamp((lateralAccel / 10.0f) + (faceWishCrossY * 0.45f), -0.85f, 0.85f) * speedFactor;
             targetLeanR = std::max(0.0f, signedLean);
             targetLeanL = std::max(0.0f, -signedLean);
         }
