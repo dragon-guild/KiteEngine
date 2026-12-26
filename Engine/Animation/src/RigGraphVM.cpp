@@ -936,6 +936,27 @@ namespace {
                     }
                     break;
                 }
+                case RigGraphOpCode::CCDIK: {
+                    const char* err = nullptr;
+                    if (!RigGraphDetail::ExecuteCCDIK(op, rig, ioPose, scratch, ctx, err)) {
+                        return rollbackNonFinite(err ? err : "CCDIK failed");
+                    }
+                    break;
+                }
+                case RigGraphOpCode::WorldTrace: {
+                    const char* err = nullptr;
+                    if (!RigGraphDetail::ExecuteWorldTrace(op, scratch, ctx, err)) {
+                        return rollbackNonFinite(err ? err : "WorldTrace failed");
+                    }
+                    break;
+                }
+                case RigGraphOpCode::ReadSceneEntity: {
+                    const char* err = nullptr;
+                    if (!RigGraphDetail::ExecuteReadSceneEntity(op, scratch, ctx, err)) {
+                        return rollbackNonFinite(err ? err : "ReadSceneEntity failed");
+                    }
+                    break;
+                }
             }
         }
 

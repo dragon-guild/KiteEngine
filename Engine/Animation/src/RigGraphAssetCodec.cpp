@@ -90,6 +90,9 @@ namespace {
             case RigGraphOpCode::MakeVec3: return "MakeVec3";
             case RigGraphOpCode::BreakVec3: return "BreakVec3";
             case RigGraphOpCode::HingeConstraint: return "HingeConstraint";
+            case RigGraphOpCode::CCDIK: return "CCDIK";
+            case RigGraphOpCode::WorldTrace: return "WorldTrace";
+            case RigGraphOpCode::ReadSceneEntity: return "ReadSceneEntity";
             default: return "MathScalar";
         }
     }
@@ -126,6 +129,9 @@ namespace {
         if (str == "MakeVec3") return RigGraphOpCode::MakeVec3;
         if (str == "BreakVec3") return RigGraphOpCode::BreakVec3;
         if (str == "HingeConstraint") return RigGraphOpCode::HingeConstraint;
+        if (str == "CCDIK") return RigGraphOpCode::CCDIK;
+        if (str == "WorldTrace") return RigGraphOpCode::WorldTrace;
+        if (str == "ReadSceneEntity") return RigGraphOpCode::ReadSceneEntity;
         return RigGraphOpCode::MathScalar;
     }
 

@@ -2149,12 +2149,15 @@ namespace {
                     if (rg) {
                         RigGraphExecutionContext rgCtx;
                         rgCtx.FixedDt = evalContext ? evalContext->FixedDt : (m_LastEvalDt > 0.0f ? m_LastEvalDt : (1.0f / 60.0f));
+                        rgCtx.ActorWorldMatrix = evalContext ? evalContext->ActorWorldMatrix : glm::mat4(1.0f);
                         rgCtx.BindPoseTransforms = &m_Program->BindPoseTransforms;
                         rgCtx.EvalOrder = &m_Program->EvalOrder;
                         rgCtx.CurveNames = &m_Program->CurveNames;
                         rgCtx.Curves = &dstReg.Curves;
                         rgCtx.ControlState = evalContext ? evalContext->RigControlState : nullptr;
                         rgCtx.ReadOnlyControlState = rgCtx.ControlState;
+                        rgCtx.WorldTraceFn = evalContext ? evalContext->RigWorldTrace : RigWorldTraceFn{};
+                        rgCtx.SceneEntityLookupFn = evalContext ? evalContext->RigSceneEntityLookup : RigSceneEntityLookupFn{};
                         RigGraphVM::Execute(*rg, rig, dstReg.Pose, scratch.RigScratch, rgCtx);
                     }
                 }

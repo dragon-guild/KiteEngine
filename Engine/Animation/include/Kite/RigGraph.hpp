@@ -20,6 +20,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -138,7 +139,10 @@ namespace Kite {
         DecomposeTransform = 27,
         MakeVec3 = 28,
         BreakVec3 = 29,
-        HingeConstraint = 30
+        HingeConstraint = 30,
+        CCDIK = 31,
+        WorldTrace = 32,
+        ReadSceneEntity = 33
     };
 
     enum class RigMathSubOp : uint8_t {
@@ -366,14 +370,33 @@ namespace Kite {
         KITE_API uint64_t GetMemoryUsageBytes() const noexcept;
     };
 
+    struct RigWorldTraceHit {
+        bool Hit = false;
+        glm::vec3 PositionWorld{ 0.0f };
+        glm::vec3 NormalWorld{ 0.0f, 1.0f, 0.0f };
+        float Distance = 0.0f;
+    };
+
+    using RigWorldTraceFn = std::function<bool(const glm::vec3& startWorld,
+                                               const glm::vec3& dirWorld,
+                                               float maxDistance,
+                                               float sphereRadius,
+                                               RigWorldTraceHit& outHit)>;
+
+    using RigSceneEntityLookupFn = std::function<bool(std::string_view entityTagOrName,
+                                                      BoneTransform& outTransformModel)>;
+
     struct RigGraphExecutionContext {
         float FixedDt = 0.0f;
+        glm::mat4 ActorWorldMatrix{ 1.0f };
         const std::vector<BoneTransform>* BindPoseTransforms = nullptr;
         const std::vector<size_t>* EvalOrder = nullptr;
         const std::vector<std::string>* CurveNames = nullptr;
         std::vector<float>* Curves = nullptr;
         RigControlStateBuffer* ControlState = nullptr;
         const RigControlStateBuffer* ReadOnlyControlState = nullptr;
+        RigWorldTraceFn WorldTraceFn{};
+        RigSceneEntityLookupFn SceneEntityLookupFn{};
     };
 
     class RigGraphVM {

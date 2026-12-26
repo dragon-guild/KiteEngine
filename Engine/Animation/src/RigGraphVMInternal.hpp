@@ -116,4 +116,21 @@ namespace Kite::RigGraphDetail {
                           RigGraphScratch& scratch,
                           const char*& outError);
 
+    bool ExecuteCCDIK(const CompiledRigOp& op,
+                      const Skeleton& rig,
+                      AnimationPose& ioPose,
+                      RigGraphScratch& scratch,
+                      const RigGraphExecutionContext& ctx,
+                      const char*& outError);
+
+    bool ExecuteWorldTrace(const CompiledRigOp& op,
+                           RigGraphScratch& scratch,
+                           const RigGraphExecutionContext& ctx,
+                           const char*& outError);
+
+    bool ExecuteReadSceneEntity(const CompiledRigOp& op,
+                                RigGraphScratch& scratch,
+                                const RigGraphExecutionContext& ctx,
+                                const char*& outError);
+
 } // namespace Kite::RigGraphDetail

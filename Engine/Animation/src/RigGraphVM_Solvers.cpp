@@ -460,4 +460,162 @@ namespace {
         return true;
     }
 
+    bool ExecuteCCDIK(const CompiledRigOp& op,
+                      const Skeleton& rig,
+                      AnimationPose& ioPose,
+                      RigGraphScratch& scratch,
+                      const RigGraphExecutionContext& ctx,
+                      const char*& outError) {
+        if (op.ChainBoneIndices.size() < 2u) return true;
+        const size_t boneCount = rig.GetBoneCount();
+        const size_t k = std::min<size_t>(op.ChainBoneIndices.size(), 32u);
+        for (size_t i = 0; i < k; ++i) {
+            const int32_t idx = op.ChainBoneIndices[i];
+            if (idx < 0 || static_cast<size_t>(idx) >= boneCount) {
+                if (!op.AllowMissingOptional) {
+                    outError = "CCDIK chain contains invalid bone";
+                    return false;
+                }
+                return true;
+            }
+        }
+
+        const glm::vec3 targetPos = (op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.VecRegs.size())
+            ? scratch.VecRegs[op.SrcRegA] : op.VecA;
+        if (!IsFiniteVec3(targetPos)) {
+            outError = "CCDIK target position is non-finite";
+            return false;
+        }
+
+        std::array<glm::quat, 32> initLocalRots{};
+        for (size_t i = 0; i < k; ++i) {
+            initLocalRots[i] = SafeNormalizeQuat(
+                ioPose.Transforms[static_cast<size_t>(op.ChainBoneIndices[i])].Rotation);
+        }
+
+        const float baseLimitDeg = (op.ScalarA > 1e-3f) ? op.ScalarA : op.ConeAngleDegrees;
+        const float baseLimitRad = glm::radians(std::clamp(baseLimitDeg, 1.0f, 180.0f));
+        const bool startFromTail = (op.ScalarB >= 0.5f);
+        const uint32_t maxIters = std::clamp(op.Iterations, 1u, 32u);
+        const size_t endIdx = static_cast<size_t>(op.ChainBoneIndices[k - 1]);
+
+        for (uint32_t it = 0; it < maxIters; ++it) {
+            EnsureBoneGlobals(rig, ioPose, scratch, ctx);
+            if (glm::length(glm::vec3(scratch.ModelGlobals[endIdx][3]) - targetPos) < 1e-4f) {
+                break;
+            }
+            for (size_t step = 0; step + 1 < k; ++step) {
+                const size_t i = startFromTail ? (k - 2 - step) : step;
+                EnsureBoneGlobals(rig, ioPose, scratch, ctx);
+                const size_t curB = static_cast<size_t>(op.ChainBoneIndices[i]);
+                const glm::vec3 curPos = glm::vec3(scratch.ModelGlobals[curB][3]);
+                const glm::vec3 effPos = glm::vec3(scratch.ModelGlobals[endIdx][3]);
+                const glm::vec3 toEff = effPos - curPos;
+                const glm::vec3 toTgt = targetPos - curPos;
+                if (glm::dot(toEff, toEff) < 1e-8f || glm::dot(toTgt, toTgt) < 1e-8f) continue;
+
+                const glm::quat deltaW = SafeRotationBetween(toEff, toTgt);
+                const BoneTransform parentXf = ComputeParentModelTransform(rig, curB, scratch.ModelGlobals);
+                const glm::quat curModelR = BoneTransform::FromMatrix(scratch.ModelGlobals[curB]).Rotation;
+                glm::quat targetLocalR = SafeNormalizeQuat(glm::inverse(parentXf.Rotation) * (deltaW * curModelR));
+
+                if (i == 0 && baseLimitRad < 3.1415f) {
+                    const float cosHalf = std::clamp(std::abs(glm::dot(initLocalRots[0], targetLocalR)), 0.0f, 1.0f);
+                    const float angleRad = 2.0f * std::acos(cosHalf);
+                    if (angleRad > baseLimitRad && angleRad > 1e-5f) {
+                        const float t = baseLimitRad / angleRad;
+                        targetLocalR = SafeNormalizeQuat(glm::slerp(initLocalRots[0], targetLocalR, t));
+                    }
+                }
+                ioPose.Transforms[curB].Rotation = targetLocalR;
+                scratch.GlobalsDirty = true;
+            }
+        }
+
+        const float w = std::clamp(op.Weight, 0.0f, 1.0f);
+        if (w < 0.9999f) {
+            for (size_t i = 0; i + 1 < k; ++i) {
+                const size_t curB = static_cast<size_t>(op.ChainBoneIndices[i]);
+                ioPose.Transforms[curB].Rotation = SafeNormalizeQuat(
+                    glm::slerp(initLocalRots[i], SafeNormalizeQuat(ioPose.Transforms[curB].Rotation), w));
+            }
+            scratch.GlobalsDirty = true;
+        }
+        EnsureBoneGlobals(rig, ioPose, scratch, ctx);
+        scratch.VecRegs[op.DstReg] = glm::vec3(scratch.ModelGlobals[endIdx][3]);
+        return true;
+    }
+
+    bool ExecuteWorldTrace(const CompiledRigOp& op,
+                           RigGraphScratch& scratch,
+                           const RigGraphExecutionContext& ctx,
+                           const char*& outError) {
+        const glm::vec3 startModel = (op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.VecRegs.size())
+            ? scratch.VecRegs[op.SrcRegA] : op.VecA;
+        const glm::vec3 dirModel = SafeNormalizeVec3(
+            (op.SrcRegB != 0xFFFFu && op.SrcRegB < scratch.VecRegs.size())
+                ? scratch.VecRegs[op.SrcRegB] : op.VecB,
+            glm::vec3(0.0f, -1.0f, 0.0f));
+        if (!IsFiniteVec3(startModel) || !IsFiniteVec3(dirModel)) {
+            outError = "WorldTrace input vector is non-finite";
+            return false;
+        }
+        const float maxDist = (op.ScalarA > 1e-4f) ? op.ScalarA : 3.0f;
+        const float radius = std::max(0.0f, op.ScalarB);
+        const float upOffset = op.ScalarC;
+        const glm::vec3 traceOriginModel = startModel - dirModel * upOffset;
+
+        glm::vec3 hitPosModel = startModel;
+        glm::vec3 hitNormModel(0.0f, 1.0f, 0.0f);
+        bool didHit = false;
+
+        if (ctx.WorldTraceFn) {
+            const glm::mat3 actorLin(ctx.ActorWorldMatrix);
+            const glm::vec3 startWorld = glm::vec3(ctx.ActorWorldMatrix * glm::vec4(traceOriginModel, 1.0f));
+            const glm::vec3 dirWorld = SafeNormalizeVec3(actorLin * dirModel, glm::vec3(0.0f, -1.0f, 0.0f));
+            RigWorldTraceHit hit{};
+            if (ctx.WorldTraceFn(startWorld, dirWorld, maxDist, radius, hit) && hit.Hit &&
+                IsFiniteVec3(hit.PositionWorld) && IsFiniteVec3(hit.NormalWorld)) {
+                const glm::mat4 invActor = glm::inverse(ctx.ActorWorldMatrix);
+                hitPosModel = glm::vec3(invActor * glm::vec4(hit.PositionWorld, 1.0f));
+                hitNormModel = SafeNormalizeVec3(glm::transpose(actorLin) * hit.NormalWorld,
+                                                 glm::vec3(0.0f, 1.0f, 0.0f));
+                didHit = true;
+            }
+        }
+
+        const glm::quat tiltQ = SafeRotationBetween(glm::vec3(0.0f, 1.0f, 0.0f), hitNormModel);
+        const uint16_t dst = op.DstReg;
+        scratch.TransformRegs[dst] = BoneTransform{ hitPosModel, tiltQ, glm::vec3(1.0f) };
+        scratch.QuatRegs[dst] = tiltQ;
+        scratch.VecRegs[dst] = (op.ScalarD >= 0.5f) ? hitNormModel : hitPosModel;
+        scratch.ScalarRegs[dst] = didHit ? 1.0f : 0.0f;
+        return true;
+    }
+
+    bool ExecuteReadSceneEntity(const CompiledRigOp& op,
+                                RigGraphScratch& scratch,
+                                const RigGraphExecutionContext& ctx,
+                                const char*& outError) {
+        (void)outError;
+        BoneTransform xf;
+        xf.Translation = op.VecA;
+        xf.Rotation = SafeNormalizeQuat(op.QuatA);
+        xf.Scale = glm::vec3(1.0f);
+        bool found = false;
+        if (ctx.SceneEntityLookupFn && !op.TargetName.empty()) {
+            BoneTransform resolved{};
+            if (ctx.SceneEntityLookupFn(op.TargetName, resolved) && IsFiniteTransform(resolved)) {
+                xf = resolved;
+                found = true;
+            }
+        }
+        const uint16_t dst = op.DstReg;
+        scratch.TransformRegs[dst] = xf;
+        scratch.VecRegs[dst] = xf.Translation;
+        scratch.QuatRegs[dst] = SafeNormalizeQuat(xf.Rotation);
+        scratch.ScalarRegs[dst] = found ? 1.0f : 0.0f;
+        return true;
+    }
+
 } // namespace Kite::RigGraphDetail

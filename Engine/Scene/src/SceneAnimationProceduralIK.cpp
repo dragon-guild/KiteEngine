@@ -509,36 +509,6 @@ namespace Kite::SceneAnimationDetail {
             bundle.Context.FixedDt = dt;
             bundle.Context.WorldTimeSeconds = windSimTime;
 
-            if (hasRigGraphs) {
-                const auto& primaryRig = prog->RigGraphs.front();
-                if (primaryRig && !primaryRig->Controls.empty()) {
-                    if (ac.RigControlOverrides.Values.size() != primaryRig->Controls.size()) {
-                        ac.RigControlOverrides.InitializeFromProgram(*primaryRig);
-                    }
-                    if (ac.RigControlStateDirty) {
-                        if (ac.PendingRigControlResetAll) {
-                            ac.RigControlOverrides.ResetToDefaults(*primaryRig);
-                            ac.PendingRigControlResetAll = false;
-                        }
-                        for (const auto& name : ac.PendingRigControlResets) {
-                            ac.RigControlOverrides.ResetControl(*primaryRig, name);
-                        }
-                        ac.PendingRigControlResets.clear();
-                        for (const auto& [name, xf] : ac.PendingRigControlTransforms) {
-                            ac.RigControlOverrides.SetTransform(*primaryRig, name, xf, true);
-                        }
-                        for (const auto& [name, val] : ac.PendingRigControlScalars) {
-                            ac.RigControlOverrides.SetScalar(*primaryRig, name, val, true);
-                        }
-                        for (const auto& [name, bVal] : ac.PendingRigControlBools) {
-                            ac.RigControlOverrides.SetBool(*primaryRig, name, bVal);
-                        }
-                        ac.RigControlStateDirty = false;
-                    }
-                    bundle.Context.RigControlState = &ac.RigControlOverrides;
-                }
-            }
-
             glm::mat4 actorWorld(1.0f);
             const glm::dvec3 actorWorldPosD = ReadSyncedEntityWorldTranslationD(scene, entityID, actorWorld);
             const glm::dmat3 invActorLinearD = ComputeSafeInverseLinearD(actorWorld);
@@ -547,6 +517,115 @@ namespace Kite::SceneAnimationDetail {
 
             bundle.Context.ActorWorldPosD = actorWorldPosD;
             bundle.Context.ActorWorldMatrix = actorWorld;
+
+            if (hasRigGraphs) {
+                const auto& primaryRig = prog->RigGraphs.front();
+                if (primaryRig) {
+                    if (!primaryRig->Controls.empty()) {
+                        if (ac.RigControlOverrides.Values.size() != primaryRig->Controls.size()) {
+                            ac.RigControlOverrides.InitializeFromProgram(*primaryRig);
+                        }
+                        if (ac.RigControlStateDirty) {
+                            if (ac.PendingRigControlResetAll) {
+                                ac.RigControlOverrides.ResetToDefaults(*primaryRig);
+                                ac.PendingRigControlResetAll = false;
+                            }
+                            for (const auto& name : ac.PendingRigControlResets) {
+                                ac.RigControlOverrides.ResetControl(*primaryRig, name);
+                            }
+                            ac.PendingRigControlResets.clear();
+                            for (const auto& [name, xf] : ac.PendingRigControlTransforms) {
+                                ac.RigControlOverrides.SetTransform(*primaryRig, name, xf, true);
+                            }
+                            for (const auto& [name, val] : ac.PendingRigControlScalars) {
+                                ac.RigControlOverrides.SetScalar(*primaryRig, name, val, true);
+                            }
+                            for (const auto& [name, bVal] : ac.PendingRigControlBools) {
+                                ac.RigControlOverrides.SetBool(*primaryRig, name, bVal);
+                            }
+                            ac.RigControlStateDirty = false;
+                        }
+                        bundle.Context.RigControlState = &ac.RigControlOverrides;
+                    }
+
+                    // Bind WorldTrace callback for ground/ramp/step adaptation
+                    bool needsWorldTrace = false;
+                    bool needsSceneLookup = false;
+                    for (const auto& rgOp : primaryRig->Ops) {
+                        if (rgOp.OpCode == RigGraphOpCode::WorldTrace) needsWorldTrace = true;
+                        else if (rgOp.OpCode == RigGraphOpCode::ReadSceneEntity && !rgOp.TargetName.empty()) {
+                            needsSceneLookup = true;
+                        }
+                    }
+
+                    if (needsWorldTrace && physicsScene) {
+                        if (bundle.IgnoredBodies.empty()) {
+                            ScenePhysicsQueries::CollectHierarchyBodies(scene, entityID, bundle.IgnoredBodies, false, true);
+                        }
+                        const auto* ignoredPtr = &bundle.IgnoredBodies;
+                        bundle.Context.RigWorldTrace = [physicsScene, ignoredPtr](
+                                const glm::vec3& startWorld,
+                                const glm::vec3& dirWorld,
+                                float maxDistance,
+                                float sphereRadius,
+                                RigWorldTraceHit& outHit) -> bool {
+                            PhysicsQueryFilter filter;
+                            filter.TriggerMode = QueryTriggerMode::Ignore;
+                            if (ignoredPtr) filter.IgnoreBodies = *ignoredPtr;
+                            RayCastHit hit{};
+                            const bool hasHit = (sphereRadius > 1e-4f)
+                                ? physicsScene->SphereCast(startWorld, sphereRadius, dirWorld, maxDistance, hit, filter)
+                                : physicsScene->CastRay(startWorld, dirWorld, maxDistance, hit, filter);
+                            if (!hasHit) return false;
+                            outHit.Hit = true;
+                            outHit.PositionWorld = hit.Position;
+                            outHit.NormalWorld = (glm::length(hit.Normal) > 1e-5f)
+                                ? glm::normalize(hit.Normal)
+                                : glm::vec3(0.0f, 1.0f, 0.0f);
+                            outHit.Distance = hit.Distance;
+                            return true;
+                        };
+                    }
+
+                    if (needsSceneLookup) {
+                        bundle.RigEntityTargets.clear();
+                        const glm::mat4 invActorWorld = glm::inverse(actorWorld);
+                        auto tagView = registry.view<TagComponent, TransformComponent>();
+                        for (const auto& rgOp : primaryRig->Ops) {
+                            if (rgOp.OpCode != RigGraphOpCode::ReadSceneEntity || rgOp.TargetName.empty()) continue;
+                            bool alreadyAdded = false;
+                            for (const auto& [k, _] : bundle.RigEntityTargets) {
+                                if (k == rgOp.TargetName) { alreadyAdded = true; break; }
+                            }
+                            if (alreadyAdded) continue;
+                            for (auto candidate : tagView) {
+                                if (candidate == entityID) continue;
+                                if (tagView.get<TagComponent>(candidate).Tag == rgOp.TargetName) {
+                                    glm::mat4 entWorld(1.0f);
+                                    ReadSyncedEntityWorldTranslationD(scene, candidate, entWorld);
+                                    const glm::mat4 modelMat = invActorWorld * entWorld;
+                                    BoneTransform xf = BoneTransform::FromMatrix(modelMat);
+                                    bundle.RigEntityTargets.emplace_back(rgOp.TargetName, xf);
+                                    break;
+                                }
+                            }
+                        }
+                        if (!bundle.RigEntityTargets.empty()) {
+                            const auto* targetsPtr = &bundle.RigEntityTargets;
+                            bundle.Context.RigSceneEntityLookup = [targetsPtr](
+                                    std::string_view tagOrName, BoneTransform& outXf) -> bool {
+                                for (const auto& [k, xf] : *targetsPtr) {
+                                    if (k == tagOrName) {
+                                        outXf = xf;
+                                        return true;
+                                    }
+                                }
+                                return false;
+                            };
+                        }
+                    }
+                }
+            }
 
             if (prog->HasInlineProceduralStage(InlineProc_LocomotionWarping) ||
                 prog->HasInlineProceduralStage(InlineProc_OffsetRootBone)) {

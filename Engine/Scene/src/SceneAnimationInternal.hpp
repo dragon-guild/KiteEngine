@@ -23,6 +23,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace Kite {
@@ -37,6 +38,7 @@ namespace Kite::SceneAnimationDetail {
         std::vector<PhysicsBodyHandle> IgnoredBodies;
         std::vector<HandIKTargetInput> HandTargets;
         std::vector<ChainIKTargetInput> ChainTargets;
+        std::vector<std::pair<std::string, BoneTransform>> RigEntityTargets;
     };
 
     bool IsFiniteVec3(const glm::vec3& v);

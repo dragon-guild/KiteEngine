@@ -18,6 +18,7 @@
 #include <Kite/LocomotionWarping.hpp>
 #include <Kite/OffsetRootBone.hpp>
 #include <Kite/MotionWarping.hpp>
+#include <Kite/RigGraph.hpp>
 #include <Kite/SpringBoneSolver.hpp>
 #include <glm/glm.hpp>
 #include <cstdint>
@@ -84,8 +85,10 @@ namespace Kite {
         // Motion Warping (M55 Wave 1)
         std::span<const MotionWarpTarget> MotionWarpTargets{};
 
-        // Control Rig 2.0 (M57 Wave 1)
+        // Control Rig 2.0 (M57 Wave 1) + Scene Interaction
         RigControlStateBuffer* RigControlState = nullptr;
+        RigWorldTraceFn RigWorldTrace{};
+        RigSceneEntityLookupFn RigSceneEntityLookup{};
     };
 
 } // namespace Kite
