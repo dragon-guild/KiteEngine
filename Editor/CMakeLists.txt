@@ -173,11 +173,12 @@ file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/ScriptSDK/$<CONFIG>/ScriptSDKConfig.cm
 # defaults and an intentionally empty default retain their configured values.
 if(KITE_EDITOR_DEFAULT_PROJECT STREQUAL "${CMAKE_SOURCE_DIR}/Samples/TestProject/TestProject.kiteproj" OR
    KITE_EDITOR_DEFAULT_PROJECT STREQUAL "${CMAKE_SOURCE_DIR}/Samples/Sandbox/Sandbox.kiteproj" OR
-   KITE_EDITOR_DEFAULT_PROJECT STREQUAL "${CMAKE_SOURCE_DIR}/Samples/LyraAniGym/LyraAniGym.kiteproj")
-    set(KITE_EDITOR_DEFAULT_PROJECT "${CMAKE_SOURCE_DIR}/Samples/GASPAniGym/GASPAniGym.kiteproj"
+   KITE_EDITOR_DEFAULT_PROJECT STREQUAL "${CMAKE_SOURCE_DIR}/Samples/LyraAniGym/LyraAniGym.kiteproj" OR
+   KITE_EDITOR_DEFAULT_PROJECT STREQUAL "${CMAKE_SOURCE_DIR}/Samples/GASPAniGym/GASPAniGym.kiteproj")
+    set(KITE_EDITOR_DEFAULT_PROJECT "${CMAKE_SOURCE_DIR}/Samples/ControlRig/ControlRig.kiteproj"
         CACHE FILEPATH "Project opened by Editor when no explicit project is supplied (empty disables)" FORCE)
 endif()
-set(KITE_EDITOR_DEFAULT_PROJECT "${CMAKE_SOURCE_DIR}/Samples/GASPAniGym/GASPAniGym.kiteproj"
+set(KITE_EDITOR_DEFAULT_PROJECT "${CMAKE_SOURCE_DIR}/Samples/ControlRig/ControlRig.kiteproj"
     CACHE FILEPATH "Project opened by Editor when no explicit project is supplied (empty disables)")
 set(KITE_EDITOR_DEFAULT_PROJECT_PATH "")
 if(KITE_EDITOR_DEFAULT_PROJECT)

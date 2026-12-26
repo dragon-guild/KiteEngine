@@ -1,0 +1,413 @@
+# KiteFileIdentity: 1 7300000000001000001
+# Kite Scene Definition File
+Scene: ControlRigGym
+Entities:
+  - Entity: 7300000000000000001
+    TagComponent:
+      Tag: MainCamera
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 2.800000 , 7.500000 ]
+      Rotation: [ 0.984808 , -0.173648 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    CameraComponent:
+      Projection: Perspective
+      Primary: true
+      Priority: 0
+      FOV: 50.000000
+      OrthoSize: 10.000000
+      NearClip: 0.100000
+      FarClip: 300.000000
+      AspectMode: MatchViewport
+      FixedAspectRatio: 1.777778
+      CullingMask: 4294967295
+      ViewportRect: [0.000000, 0.000000, 1.000000, 1.000000]
+      ClearMode: ClearColorAndDepth
+      TargetTextureId: 
+      TargetTextureWidth: 512
+      TargetTextureHeight: 512
+      BlendTime: 0.500000
+      BlendCurve: SmoothStep
+      OverridePostProcess: true
+      OverrideExposure: true
+      Exposure: 1.050000
+      OverrideToneMappingMode: true
+      ToneMappingMode: 0
+      OverrideBloomIntensity: true
+      BloomIntensity: 0.120000
+      OverrideBloomThreshold: true
+      BloomThreshold: 1.250000
+      OverrideBloomTint: false
+      BloomTint: [1.000000, 1.000000, 1.000000]
+      OverrideGamma: true
+      Gamma: 2.200000
+      OverrideWhitePoint: false
+      WhitePoint: 4.000000
+    AudioListenerComponent:
+      Active: true
+  - Entity: 7300000000000000002
+    TagComponent:
+      Tag: SunLight
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 16.000000 , 0.000000 ]
+      Rotation: [ 0.853553 , -0.353553 , 0.353553 , 0.146447 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    DirectionalLightComponent:
+      Color: [ 1.000000 , 0.985000 , 0.955000 ]
+      Intensity: 2.850000
+      AmbientIntensity: 0.420000
+      SourceAngleDeg: 1.600000
+      AtmosphereSunLight: true
+      AtmosphereSunIndex: 0
+      CastShadows: true
+      ShadowOrthoSize: 32.000000
+      Exposure: 1.050000
+      ToneMappingMode: 0
+  - Entity: 7300000000000000003
+    TagComponent:
+      Tag: Atmospheric Skybox
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    SkyboxComponent:
+      Enabled: true
+      EnvironmentLighting: true
+      SkyboxType: 2
+      Intensity: 1.150000
+      Exposure: 1.000000
+      ZenithColor: [ 0.220000 , 0.460000 , 0.840000 ]
+      HorizonColor: [ 0.780000 , 0.870000 , 0.970000 ]
+      GroundColor: [ 0.340000 , 0.380000 , 0.500000 ]
+      SyncWithSun: true
+      HemisphereAmbient: true
+      GroundAlbedo: [ 0.420000 , 0.460000 , 0.600000 ]
+      LowerHemisphereColor: [ 0.300000 , 0.350000 , 0.480000 ]
+      AerialPerspectiveDistanceKm: 5.000000
+      AerialPerspectiveIntensity: 0.550000
+  - Entity: 7300000000000000004
+    TagComponent:
+      Tag: VolumetricFog
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    VolumetricFogComponent:
+      Enabled: true
+      Density: 0.004500
+      HeightFalloff: 0.120000
+      ScatteringAsymmetry: 0.450000
+      Color: [ 0.760000 , 0.840000 , 0.950000 ]
+      MaxDistance: 220.000000
+      Intensity: 0.450000
+  - Entity: 7300000000000000005
+    TagComponent:
+      Tag: GroundFloor
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , -0.500000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 320.000000 , 1.000000 , 320.000000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 0
+      TileScale: 0.500000
+      Color1: [ 0.430000 , 0.480000 , 0.690000 , 1.000000 ]
+      Color2: [ 0.370000 , 0.420000 , 0.630000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+      LinearDamping: 0.050000
+      AngularDamping: 0.050000
+      GravityFactor: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Radius: 0.500000
+      HalfHeight: 0.500000
+      Offset: [ 0.000000 , 0.000000 , 0.000000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7300000000000000006
+    TagComponent:
+      Tag: RigPedestal
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.150000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 6.000000 , 0.300000 , 6.000000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.620000 , 0.650000 , 0.700000 , 1.000000 ]
+      Color2: [ 0.500000 , 0.530000 , 0.580000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.850000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7300000000000000007
+    TagComponent:
+      Tag: SlopeRamp_15deg
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -9.000000 , 0.700000 , -2.000000 ]
+      Rotation: [ 0.991445 , 0.130526 , 0.000000 , 0.000000 ]
+      Scale: [ 4.500000 , 0.250000 , 6.000000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.720000 , 0.580000 , 0.380000 , 1.000000 ]
+      Color2: [ 0.500000 , 0.400000 , 0.260000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7300000000000000008
+    TagComponent:
+      Tag: SlopeRamp_22deg
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 9.000000 , 1.050000 , -2.000000 ]
+      Rotation: [ 0.981627 , 0.190809 , 0.000000 , 0.000000 ]
+      Scale: [ 4.500000 , 0.250000 , 6.000000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.680000 , 0.500000 , 0.340000 , 1.000000 ]
+      Color2: [ 0.480000 , 0.340000 , 0.220000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7300000000000000009
+    TagComponent:
+      Tag: StepBlock_025m
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -4.500000 , 0.125000 , -7.500000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 3.000000 , 0.250000 , 2.500000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.240000 , 0.660000 , 0.620000 , 1.000000 ]
+      Color2: [ 0.160000 , 0.460000 , 0.440000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7300000000000000010
+    TagComponent:
+      Tag: StepBlock_050m
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.250000 , -7.500000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 3.000000 , 0.500000 , 2.500000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.220000 , 0.560000 , 0.820000 , 1.000000 ]
+      Color2: [ 0.140000 , 0.380000 , 0.580000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7300000000000000011
+    TagComponent:
+      Tag: StepBlock_075m
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 4.500000 , 0.375000 , -7.500000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 3.000000 , 0.750000 , 2.500000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.300000 , 0.440000 , 0.840000 , 1.000000 ]
+      Color2: [ 0.200000 , 0.300000 , 0.600000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7300000000000000012
+    TagComponent:
+      Tag: TargetMarker_Aim
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 2.000000 , -14.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 0.600000 , 0.600000 , 0.600000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.940000 , 0.660000 , 0.200000 , 1.000000 ]
+      Color2: [ 0.780000 , 0.480000 , 0.120000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
