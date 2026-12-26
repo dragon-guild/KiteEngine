@@ -119,17 +119,19 @@ namespace Kite {
             const float expectedYawDelta = std::isfinite(input.RootMotionYawRadians) ? input.RootMotionYawRadians : 0.0f;
             ioState.OffsetYawRadians = WrapAnglePi(ioState.OffsetYawRadians + (expectedYawDelta - actualYawDelta));
 
-            // Exponential speed-proportional release toward zero.
-            const float horizSpeed = IsFiniteVec3(input.GroundVelocityWorld)
-                ? std::sqrt(input.GroundVelocityWorld.x * input.GroundVelocityWorld.x +
-                            input.GroundVelocityWorld.z * input.GroundVelocityWorld.z)
-                : 0.0f;
-            const float airBoost = input.IsGrounded ? 1.0f : 2.0f;
-            const float tRate = std::max(0.0f, config.TranslationReleaseRate + config.SpeedReleaseScale * horizSpeed) * airBoost;
-            const float yRate = std::max(0.0f, config.YawReleaseRate + config.SpeedReleaseScale * horizSpeed) * airBoost;
+            // Exponential speed-proportional release toward zero (skipped in Accumulate mode).
+            if (config.Mode == OffsetRootBoneMode::Release) {
+                const float horizSpeed = IsFiniteVec3(input.GroundVelocityWorld)
+                    ? std::sqrt(input.GroundVelocityWorld.x * input.GroundVelocityWorld.x +
+                                input.GroundVelocityWorld.z * input.GroundVelocityWorld.z)
+                    : 0.0f;
+                const float airBoost = input.IsGrounded ? 1.0f : 2.0f;
+                const float tRate = std::max(0.0f, config.TranslationReleaseRate + config.SpeedReleaseScale * horizSpeed) * airBoost;
+                const float yRate = std::max(0.0f, config.YawReleaseRate + config.SpeedReleaseScale * horizSpeed) * airBoost;
 
-            ioState.OffsetWorldXZ *= std::exp(-tRate * fixedDt);
-            ioState.OffsetYawRadians *= std::exp(-yRate * fixedDt);
+                ioState.OffsetWorldXZ *= std::exp(-tRate * fixedDt);
+                ioState.OffsetYawRadians *= std::exp(-yRate * fixedDt);
+            }
 
             // Clamp horizontal translation and yaw divergence.
             const float maxTrans = std::max(0.0f, config.MaxTranslationOffset);

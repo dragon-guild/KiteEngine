@@ -2147,6 +2147,7 @@ namespace {
                             lwInput.ActorWorldPosD = evalContext->ActorWorldPosD;
                             lwInput.ActorWorldMatrix = evalContext->ActorWorldMatrix;
                             lwInput.GroundVelocityWorld = evalContext->GroundVelocityWorld;
+                            lwInput.ActiveClipSpeed = m_MMActiveClipSpeed;
                             lwInput.IsGrounded = evalContext->IsGrounded;
                             lwInput.SampleCurveFn = [&](const std::string& curveName) -> float {
                                 const int32_t cIdx = m_Program->FindCurveIndex(curveName);

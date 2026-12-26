@@ -776,6 +776,7 @@ namespace Kite {
         float SampleIntervalSec = 0.05f;
         float GroundAccel = 14.0f;
         float GroundDecel = 18.0f;
+        float GroundFriction = 0.0f;
         float MaxTurnRateDegPerSec = 190.0f;
         float PivotTurnRateDegPerSec = 220.0f;
         float PastHorizon0 = -0.60f;

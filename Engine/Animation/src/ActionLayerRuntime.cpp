@@ -273,6 +273,7 @@ namespace Kite {
         m_ActivePoseDbOverrideClipMap.clear();
         m_MotionMatchDatabaseChanged = false;
         m_MMCurrentPlayRate = 1.0f;
+        m_MMActiveClipSpeed = 0.0f;
         m_MMGroundSpeed = 0.0f;
         m_MMHasGroundSpeed = false;
         m_MMDistanceMatchMode = DistanceMatchMode::None;

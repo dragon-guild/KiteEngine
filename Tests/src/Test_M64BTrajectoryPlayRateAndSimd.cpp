@@ -17,6 +17,8 @@
 #include <Kite/Animator.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/ComponentCodec.hpp>
+#include <Kite/LocomotionWarping.hpp>
+#include <Kite/OffsetRootBone.hpp>
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/PoseSearchPCAPQ.hpp>
 #include <Kite/PoseSearchSIMD.hpp>
@@ -579,6 +581,123 @@ namespace {
         CHECK(plainT > 0.05);
     }
 
+    void TestLocomotionFeelUpgrades() {
+        // 1. OffsetRootBoneMode::Accumulate preserves offset while Release decays it.
+        {
+            SkeletonDefinition def;
+            def.Id = "skel-orb-mode";
+            def.Name = "ORB_Mode_Rig";
+            Bone root; root.Name = "root"; root.ParentID = -1; root.LocalTransform = glm::mat4(1.0f);
+            Bone pelvis; pelvis.Name = "pelvis"; pelvis.ParentID = 0; pelvis.LocalTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+            def.Bones = { root, pelvis };
+            auto rig = BuildAnimationSkeleton(def);
+            const std::vector<size_t> evalOrder = { 0u, 1u };
+
+            OffsetRootBoneConfig cfgRel;
+            cfgRel.Enabled = true;
+            cfgRel.Mode = OffsetRootBoneMode::Release;
+            cfgRel.MaxTranslationOffset = 0.50f;
+            cfgRel.MaxYawOffsetRadians = 1.0f;
+            cfgRel.TranslationReleaseRate = 6.0f;
+            cfgRel.YawReleaseRate = 6.0f;
+
+            OffsetRootBoneConfig cfgAcc = cfgRel;
+            cfgAcc.Mode = OffsetRootBoneMode::Accumulate;
+
+            OffsetRootBoneRuntimeState stRel, stAcc;
+            OffsetRootBoneInput initIn{};
+            initIn.ActorWorldPosD = glm::dvec3(0.0);
+            initIn.ActorWorldMatrix = glm::mat4(1.0f);
+            initIn.IsGrounded = true;
+
+            AnimationPose poseRel, poseAcc;
+            poseRel.Resize(2u); poseAcc.Resize(2u);
+            CHECK(OffsetRootBoneSolver::Solve(poseRel, *rig, evalOrder, cfgRel, initIn, 1.0f / 60.0f, stRel));
+            CHECK(OffsetRootBoneSolver::Solve(poseAcc, *rig, evalOrder, cfgAcc, initIn, 1.0f / 60.0f, stAcc));
+
+            OffsetRootBoneInput stepIn = initIn;
+            stepIn.RootMotionLocalTranslation = glm::vec3(0.20f, 0.0f, 0.0f);
+            stepIn.RootMotionYawRadians = 0.40f;
+            CHECK(OffsetRootBoneSolver::Solve(poseRel, *rig, evalOrder, cfgRel, stepIn, 1.0f / 60.0f, stRel));
+            CHECK(OffsetRootBoneSolver::Solve(poseAcc, *rig, evalOrder, cfgAcc, stepIn, 1.0f / 60.0f, stAcc));
+
+            OffsetRootBoneInput holdIn = initIn;
+            for (int i = 0; i < 12; ++i) {
+                CHECK(OffsetRootBoneSolver::Solve(poseRel, *rig, evalOrder, cfgRel, holdIn, 1.0f / 60.0f, stRel));
+                CHECK(OffsetRootBoneSolver::Solve(poseAcc, *rig, evalOrder, cfgAcc, holdIn, 1.0f / 60.0f, stAcc));
+            }
+            CHECK(std::abs(stAcc.OffsetWorldXZ.x - 0.20f) < 1e-4f);
+            CHECK(std::abs(stAcc.OffsetYawRadians - 0.40f) < 1e-4f);
+            CHECK(std::abs(stRel.OffsetWorldXZ.x) < 0.08f);
+            CHECK(std::abs(stRel.OffsetYawRadians) < 0.16f);
+        }
+
+        // 2. LocomotionWarpingInput::ActiveClipSpeed overrides ReferenceClipSpeed for StrideWarping.
+        {
+            auto rig = BuildTestRig();
+            const std::vector<size_t> evalOrder = { 0u, 1u, 2u };
+            LocomotionWarpingConfig cfg;
+            cfg.Enabled = true;
+            cfg.PelvisBoneName = "pelvis";
+            cfg.ReferenceClipSpeed = 5.0f;
+            cfg.MinStrideScale = 0.65f;
+            cfg.MaxStrideScale = 1.35f;
+            cfg.StrideWeight = 1.0f;
+            cfg.SpeedSmoothRate = 0.0f;
+            cfg.EnableFootLocking = false;
+
+            LocomotionWarpingInput inLegacy{};
+            inLegacy.GroundVelocityWorld = glm::vec3(0.0f, 0.0f, 1.5f);
+            inLegacy.IsGrounded = true;
+            inLegacy.ActiveClipSpeed = 0.0f; // Fallback to ReferenceClipSpeed (5.0)
+            LocomotionWarpingRuntimeState stLegacy;
+            AnimationPose poseLegacy;
+            poseLegacy.Resize(3u);
+            CHECK(LocomotionWarpingSolver::Solve(poseLegacy, *rig, evalOrder, cfg, inLegacy, 1.0f / 60.0f, stLegacy));
+            CHECK(std::abs(stLegacy.SmoothedStrideScale - 0.65f) < 1e-3f);
+
+            LocomotionWarpingInput inLive = inLegacy;
+            inLive.ActiveClipSpeed = 1.5f; // Matches actual ground speed -> strideScale == 1.0
+            LocomotionWarpingRuntimeState stLive;
+            AnimationPose poseLive;
+            poseLive.Resize(3u);
+            CHECK(LocomotionWarpingSolver::Solve(poseLive, *rig, evalOrder, cfg, inLive, 1.0f / 60.0f, stLive));
+            CHECK(std::abs(stLive.SmoothedStrideScale - 1.0f) < 1e-3f);
+
+            // Stationary clip speed (stop tail / idle) avoids compression.
+            LocomotionWarpingInput inStop = inLegacy;
+            inStop.ActiveClipSpeed = 0.08f;
+            LocomotionWarpingRuntimeState stStop;
+            AnimationPose poseStop;
+            poseStop.Resize(3u);
+            CHECK(LocomotionWarpingSolver::Solve(poseStop, *rig, evalOrder, cfg, inStop, 1.0f / 60.0f, stStop));
+            CHECK(std::abs(stStop.SmoothedStrideScale - 1.0f) < 1e-3f);
+        }
+
+        // 3. MotionTrajectoryComponent GroundFriction decelerates smoothly and faster than linear-only.
+        {
+            MotionTrajectoryComponent tNoFric;
+            tNoFric.GroundAccel = 8.5f;
+            tNoFric.GroundDecel = 8.0f;
+            tNoFric.GroundFriction = 0.0f;
+
+            MotionTrajectoryComponent tFric = tNoFric;
+            tFric.GroundFriction = 6.0f;
+
+            const glm::vec3 curVel(0.0f, 0.0f, 5.0f);
+            const glm::vec3 stopVel(0.0f);
+            EvaluateMotionTrajectoryStep(tNoFric, glm::vec3(0.0f), glm::vec2(0.0f, 1.0f), curVel, stopVel, glm::vec3(0.0f, 0.0f, 1.0f), 1.0f / 60.0f);
+            EvaluateMotionTrajectoryStep(tFric, glm::vec3(0.0f), glm::vec2(0.0f, 1.0f), curVel, stopVel, glm::vec3(0.0f, 0.0f, 1.0f), 1.0f / 60.0f);
+
+            CHECK(tFric.TrajectoryValid && tNoFric.TrajectoryValid);
+            CHECK(std::isfinite(tFric.FutureVelXZ[0].y) && std::isfinite(tFric.FutureVelXZ[1].y) && std::isfinite(tFric.FutureVelXZ[2].y));
+            CHECK(tFric.FutureVelXZ[0].y < tNoFric.FutureVelXZ[0].y);
+            CHECK(tFric.FutureVelXZ[0].y >= tFric.FutureVelXZ[1].y);
+            CHECK(tFric.FutureVelXZ[1].y >= tFric.FutureVelXZ[2].y);
+            CHECK(tFric.FutureVelXZ[2].y >= 0.0f);
+        }
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -589,6 +708,7 @@ int main(int argc, char** argv) {
     TestMotionTrajectoryComponent();
     TestDynamicPlayRateWarping();
     TestMotionMatchDistanceMatching();
+    TestLocomotionFeelUpgrades();
     TestBranchInAndEventTags();
     TestSIMDParityAndBench(fullBench);
 

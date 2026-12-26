@@ -72,6 +72,7 @@ namespace Kite {
         glm::dvec3 ActorWorldPosD{ 0.0 };
         glm::mat4 ActorWorldMatrix{ 1.0f };
         glm::vec3 GroundVelocityWorld{ 0.0f };
+        float ActiveClipSpeed = 0.0f; // Live horizontal root-motion speed from active MM clip (0 = use ReferenceClipSpeed)
         bool IsGrounded = true;
         std::function<float(const std::string&)> SampleCurveFn;
     };

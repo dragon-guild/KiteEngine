@@ -54,6 +54,7 @@ namespace Kite {
         u32 MaxAirJumps = 0;             // Allowed mid-air jumps after leaving ground (0 = single ground jump)
         float GroundAcceleration = 40.0f;// Ground horizontal acceleration (m/s^2)
         float GroundDeceleration = 35.0f;// Ground horizontal deceleration (m/s^2)
+        float GroundFriction = 0.0f;     // UE5 CMC-style exponential ground friction (s^-1); 0 disables
         float AirControl = 0.35f;        // Airborne horizontal steering authority (0..1)
         float AirDrag = 0.05f;           // Exponential air velocity decay rate (s^-1) when no input is applied
     };

@@ -354,18 +354,21 @@ namespace Kite {
                 const std::vector<int32_t>& clipMap = *activeClipMapPtr;
 
                 const float baseCurSpeed = std::max(0.0f, curState.SpeedMultiplier);
+                float clipSpeed = 0.0f;
+                if (const auto* top = m_MotionMatchBlendStack.GetTopLayer();
+                    top && !top->IsBlendSpace && top->ProgramClipIndex >= 0 &&
+                    static_cast<size_t>(top->ProgramClipIndex) < m_Program->Clips.size()) {
+                    clipSpeed = ComputeClipHorizontalSpeed(
+                        m_Program->Clips[static_cast<size_t>(top->ProgramClipIndex)],
+                        static_cast<float>(top->Time),
+                        curState.Loop && top->Loop);
+                }
+                m_MMActiveClipSpeed = clipSpeed;
+
                 float targetPlayRate = 1.0f;
                 if (m_MMPlayRateWarpEnabled && m_MMHasGroundSpeed) {
-                    if (const auto* top = m_MotionMatchBlendStack.GetTopLayer();
-                        top && !top->IsBlendSpace && top->ProgramClipIndex >= 0 &&
-                        static_cast<size_t>(top->ProgramClipIndex) < m_Program->Clips.size()) {
-                        const float clipSpeed = ComputeClipHorizontalSpeed(
-                            m_Program->Clips[static_cast<size_t>(top->ProgramClipIndex)],
-                            static_cast<float>(top->Time),
-                            curState.Loop && top->Loop);
-                        if (clipSpeed > 0.25f && m_MMGroundSpeed > 0.10f) {
-                            targetPlayRate = std::clamp(m_MMGroundSpeed / clipSpeed, m_MMPlayRateMin, m_MMPlayRateMax);
-                        }
+                    if (clipSpeed > 0.25f && m_MMGroundSpeed > 0.10f) {
+                        targetPlayRate = std::clamp(m_MMGroundSpeed / clipSpeed, m_MMPlayRateMin, m_MMPlayRateMax);
                     }
                     const float smoothAlpha = (fixedDt > 0.0f)
                         ? (1.0f - std::exp(-m_MMPlayRateSmoothingHz * fixedDt))

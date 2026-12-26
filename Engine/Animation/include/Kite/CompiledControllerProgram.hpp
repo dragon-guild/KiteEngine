@@ -649,6 +649,7 @@ namespace Kite {
                                                           float smoothingHz = 12.0f) noexcept;
         KITE_API void SetMotionMatchGroundSpeed(float groundSpeedMetersPerSec) noexcept;
         KITE_API float GetMotionMatchActivePlayRate() const noexcept;
+        float GetMotionMatchActiveClipSpeed() const noexcept { return m_MMActiveClipSpeed; }
         KITE_API bool IsMotionMatchPlayRateWarpingEnabled() const noexcept;
         KITE_API void ConfigureMotionMatchDistanceMatching(DistanceMatchMode mode,
                                                            float distanceValue,
@@ -1025,6 +1026,7 @@ namespace Kite {
         float m_MMPlayRateSmoothingHz = 12.0f;
         float m_MMGroundSpeed = 0.0f;
         float m_MMCurrentPlayRate = 1.0f;
+        float m_MMActiveClipSpeed = 0.0f;
         bool m_MMHasGroundSpeed = false;
         DistanceMatchMode m_MMDistanceMatchMode = DistanceMatchMode::None;
         float m_MMDistanceMatchValue = 0.0f;

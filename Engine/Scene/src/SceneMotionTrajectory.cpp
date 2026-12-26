@@ -173,6 +173,7 @@ namespace {
         const bool accelerating = glm::length(targetVelXZ) > 0.1f;
         const float accelRate = std::max(0.5f, traj.GroundAccel);
         const float decelRate = std::max(0.5f, traj.GroundDecel);
+        const float friction = std::max(0.0f, traj.GroundFriction);
         const float baseTurnRadPerSec = glm::radians(std::max(10.0f, traj.MaxTurnRateDegPerSec));
         const float pivotTurnRadPerSec = glm::radians(std::max(10.0f, traj.PivotTurnRateDegPerSec));
 
@@ -181,18 +182,43 @@ namespace {
         glm::vec2 simFwdXZ = baseFwdXZ;
         float simT = 0.0f;
 
+        const auto moveTowardsXZ = [](const glm::vec2& cur, const glm::vec2& target, float maxDelta) noexcept -> glm::vec2 {
+            const glm::vec2 diff = target - cur;
+            const float diffLen = glm::length(diff);
+            if (diffLen <= maxDelta || diffLen < 1e-5f) {
+                return target;
+            }
+            return cur + (diff / diffLen) * maxDelta;
+        };
+
         for (size_t h = 0; h < 3u; ++h) {
             const float targetT = futureHorizons[h];
             while (simT + 1e-4f < targetT) {
                 const float step = std::min(kSubDt, targetT - simT);
-                const glm::vec2 velDiff = targetVelXZ - simVelXZ;
-                const float diffLen = glm::length(velDiff);
-                const bool simReversing = accelerating && (glm::dot(simVelXZ, targetVelXZ) < 0.0f);
-                const float maxDelta = ((!accelerating || simReversing) ? std::max(accelRate, decelRate) : accelRate) * step;
-                if (diffLen <= maxDelta || diffLen < 1e-5f) {
-                    simVelXZ = targetVelXZ;
+                const bool hasSimInput = glm::dot(targetVelXZ, targetVelXZ) > 1e-6f;
+                if (friction > 0.0f && step > 0.0f) {
+                    if (!hasSimInput) {
+                        simVelXZ *= std::exp(-friction * step);
+                        simVelXZ = moveTowardsXZ(simVelXZ, glm::vec2(0.0f), decelRate * step);
+                    } else {
+                        const float curSpd = glm::length(simVelXZ);
+                        const bool simReversing = (curSpd > 0.25f) && (glm::dot(simVelXZ, targetVelXZ) < 0.0f);
+                        if (simReversing) {
+                            simVelXZ *= std::exp(-0.5f * friction * step);
+                            simVelXZ = moveTowardsXZ(simVelXZ, targetVelXZ, std::max(accelRate, decelRate) * step);
+                        } else {
+                            const float targetSpdSq = glm::dot(targetVelXZ, targetVelXZ);
+                            if (curSpd > 0.05f && targetSpdSq > 0.0025f) {
+                                const glm::vec2 wishDir = targetVelXZ / std::sqrt(targetSpdSq);
+                                simVelXZ = simVelXZ - (simVelXZ - wishDir * curSpd) * std::min(1.0f, friction * step);
+                            }
+                            simVelXZ = moveTowardsXZ(simVelXZ, targetVelXZ, accelRate * step);
+                        }
+                    }
                 } else {
-                    simVelXZ += (velDiff / diffLen) * maxDelta;
+                    const bool simReversing = accelerating && (glm::dot(simVelXZ, targetVelXZ) < 0.0f);
+                    const float maxDelta = ((!accelerating || simReversing) ? std::max(accelRate, decelRate) : accelRate) * step;
+                    simVelXZ = moveTowardsXZ(simVelXZ, targetVelXZ, maxDelta);
                 }
 
                 const float simSpeed = glm::length(simVelXZ);
@@ -245,6 +271,7 @@ namespace Kite::SceneAnimationDetail {
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::SampleIntervalSec>("SampleIntervalSec", PropertyType::Float),
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::GroundAccel>("GroundAccel", PropertyType::Float),
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::GroundDecel>("GroundDecel", PropertyType::Float),
+            MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::GroundFriction>("GroundFriction", PropertyType::Float),
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::MaxTurnRateDegPerSec>("MaxTurnRateDegPerSec", PropertyType::Float),
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::PivotTurnRateDegPerSec>("PivotTurnRateDegPerSec", PropertyType::Float),
             MakeProperty<MotionTrajectoryComponent, &MotionTrajectoryComponent::PastHorizon0>("PastHorizon0", PropertyType::Float),

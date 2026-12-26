@@ -26,8 +26,14 @@
 
 namespace Kite {
 
+    enum class OffsetRootBoneMode : uint8_t {
+        Release = 0,
+        Accumulate = 1
+    };
+
     struct OffsetRootBoneConfig {
         bool Enabled = false;
+        OffsetRootBoneMode Mode = OffsetRootBoneMode::Release;
         std::string RootBoneName = "root";
         float MaxTranslationOffset = 0.22f;     // Horizontal XZ clamp in meters
         float MaxYawOffsetRadians = 0.610865f;  // ~35 deg clamp

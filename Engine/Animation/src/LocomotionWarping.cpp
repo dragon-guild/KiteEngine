@@ -224,11 +224,18 @@ namespace Kite {
         const float strideW = std::clamp(config.StrideWeight, 0.0f, 1.0f);
         float targetStride = 1.0f;
         if (input.IsGrounded && strideW > 1e-5f) {
-            const float refSpeed = std::max(0.05f, config.ReferenceClipSpeed);
-            const float minS = std::max(0.05f, config.MinStrideScale);
-            const float maxS = std::max(minS, config.MaxStrideScale);
-            const float ratio = std::clamp(horizSpeed / refSpeed, minS, maxS);
-            targetStride = glm::mix(1.0f, ratio, strideW);
+            if (input.ActiveClipSpeed > 0.0f && input.ActiveClipSpeed <= 0.15f) {
+                // Active Motion Matching clip is stationary (stop tail / turn-in-place / idle): avoid stride compression.
+                targetStride = 1.0f;
+            } else {
+                const float refSpeed = (input.ActiveClipSpeed > 0.15f)
+                    ? input.ActiveClipSpeed
+                    : std::max(0.05f, config.ReferenceClipSpeed);
+                const float minS = std::max(0.05f, config.MinStrideScale);
+                const float maxS = std::max(minS, config.MaxStrideScale);
+                const float ratio = std::clamp(horizSpeed / refSpeed, minS, maxS);
+                targetStride = glm::mix(1.0f, ratio, strideW);
+            }
         }
         const float speedAlpha = (config.SpeedSmoothRate > 0.0f)
             ? (1.0f - std::exp(-config.SpeedSmoothRate * fixedDt))

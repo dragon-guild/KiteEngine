@@ -3047,6 +3047,8 @@ namespace Kite {
                     .WithDisplayName("Ground Acceleration").WithYamlKey("GroundAcceleration").WithCategory("Movement").WithRange(0.0f, 500.0f, 0.5f),
                 MakeSubProperty<CharacterControllerComponent, &CharacterControllerComponent::Settings, &CharacterControllerSettings::GroundDeceleration>("Settings.GroundDeceleration", PropertyType::Float)
                     .WithDisplayName("Ground Deceleration").WithYamlKey("GroundDeceleration").WithCategory("Movement").WithRange(0.0f, 500.0f, 0.5f),
+                MakeSubProperty<CharacterControllerComponent, &CharacterControllerComponent::Settings, &CharacterControllerSettings::GroundFriction>("Settings.GroundFriction", PropertyType::Float)
+                    .WithDisplayName("Ground Friction").WithYamlKey("GroundFriction").WithCategory("Movement").WithRange(0.0f, 50.0f, 0.25f),
                 MakeSubProperty<CharacterControllerComponent, &CharacterControllerComponent::Settings, &CharacterControllerSettings::AirControl>("Settings.AirControl", PropertyType::Float)
                     .WithDisplayName("Air Control").WithYamlKey("AirControl").WithCategory("Movement").WithRange(0.0f, 10.0f, 0.05f),
                 MakeSubProperty<CharacterControllerComponent, &CharacterControllerComponent::Settings, &CharacterControllerSettings::AirDrag>("Settings.AirDrag", PropertyType::Float)

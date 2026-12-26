@@ -177,6 +177,10 @@ namespace Kite::SceneAnimationDetail {
             item.Input.ActorWorldMatrix = worldMat;
             item.Input.GroundVelocityWorld = velWorld;
             item.Input.IsGrounded = isGrounded;
+            if (ac.AnimatorInstance && ac.AnimatorInstance->GetStateMachine()) {
+                item.Input.ActiveClipSpeed =
+                    ac.AnimatorInstance->GetStateMachine()->GetInstanceState().GetMotionMatchActiveClipSpeed();
+            }
             item.RunOffsetRoot = wantOffset;
             item.RunWarping = wantWarp;
             if (wantOffset && ac.AnimatorInstance) {

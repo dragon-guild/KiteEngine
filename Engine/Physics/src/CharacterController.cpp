@@ -262,13 +262,41 @@ namespace Kite {
         if (isOnGround) {
             glm::vec3 relHoriz(currentLinearVel.x - groundHoriz.x, 0.0f, currentLinearVel.z - groundHoriz.z);
             const bool hasInput = glm::dot(m_TargetHorizontalVelocity, m_TargetHorizontalVelocity) > 1e-6f;
-            const bool reversing = hasInput && (glm::dot(relHoriz, m_TargetHorizontalVelocity) < 0.0f);
-            const float accelRate = (!hasInput || reversing)
-                ? std::max(m_Settings.GroundAcceleration, m_Settings.GroundDeceleration)
-                : m_Settings.GroundAcceleration;
-            relHoriz = (!bypassAcceleration && accelRate > 0.0f)
-                ? MoveTowardsHoriz(relHoriz, m_TargetHorizontalVelocity, accelRate * dt)
-                : m_TargetHorizontalVelocity;
+            if (!bypassAcceleration && m_Settings.GroundFriction > 0.0f && dt > 0.0f) {
+                if (!hasInput) {
+                    relHoriz *= std::exp(-m_Settings.GroundFriction * dt);
+                    if (m_Settings.GroundDeceleration > 0.0f) {
+                        relHoriz = MoveTowardsHoriz(relHoriz, glm::vec3(0.0f), m_Settings.GroundDeceleration * dt);
+                    }
+                } else {
+                    const float curSpd = glm::length(relHoriz);
+                    const bool reversing = (curSpd > 0.25f) && (glm::dot(relHoriz, m_TargetHorizontalVelocity) < 0.0f);
+                    if (reversing) {
+                        relHoriz *= std::exp(-0.5f * m_Settings.GroundFriction * dt);
+                        const float brakeRate = std::max(m_Settings.GroundAcceleration, m_Settings.GroundDeceleration);
+                        if (brakeRate > 0.0f) {
+                            relHoriz = MoveTowardsHoriz(relHoriz, m_TargetHorizontalVelocity, brakeRate * dt);
+                        }
+                    } else {
+                        const float targetSpdSq = glm::dot(m_TargetHorizontalVelocity, m_TargetHorizontalVelocity);
+                        if (curSpd > 0.05f && targetSpdSq > 0.0025f) {
+                            const glm::vec3 wishDir = m_TargetHorizontalVelocity / std::sqrt(targetSpdSq);
+                            relHoriz = relHoriz - (relHoriz - wishDir * curSpd) * std::min(1.0f, m_Settings.GroundFriction * dt);
+                        }
+                        if (m_Settings.GroundAcceleration > 0.0f) {
+                            relHoriz = MoveTowardsHoriz(relHoriz, m_TargetHorizontalVelocity, m_Settings.GroundAcceleration * dt);
+                        }
+                    }
+                }
+            } else {
+                const bool reversing = hasInput && (glm::dot(relHoriz, m_TargetHorizontalVelocity) < 0.0f);
+                const float accelRate = (!hasInput || reversing)
+                    ? std::max(m_Settings.GroundAcceleration, m_Settings.GroundDeceleration)
+                    : m_Settings.GroundAcceleration;
+                relHoriz = (!bypassAcceleration && accelRate > 0.0f)
+                    ? MoveTowardsHoriz(relHoriz, m_TargetHorizontalVelocity, accelRate * dt)
+                    : m_TargetHorizontalVelocity;
+            }
 
             newVelocity.x = groundHoriz.x + relHoriz.x;
             newVelocity.z = groundHoriz.z + relHoriz.z;
