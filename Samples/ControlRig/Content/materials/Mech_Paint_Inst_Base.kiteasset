@@ -6,7 +6,7 @@ Material {
 
     // Texture Packing Mode
     textureMode: "PackedORM"
-    ormMap: "textures/Mech_Paint_Inst_Base/PaintedMetal_ORM.png"
+    ormMap: "textures/Mech_Paint_Inst_Base/ORM.png"
     // Surface Options
     surfaceType: "Opaque"
     cullMode: "Back"
@@ -17,17 +17,17 @@ Material {
     renderQueue: 2000
 
     // Base Color & Texture
-    albedoColor: [ 0.56 , 0.58 , 0.62 , 1 ]
-    albedoMap: "textures/Mech_Paint_Inst_Base/PaintedMetal_Albedo.PNG"
+    albedoColor: [ 1 , 1 , 1 , 1 ]
+    albedoMap: "textures/Mech_Paint_Inst_Base/Albedo.png"
 
     // Surface Microfacet
     metallic: 1
     roughness: 1
-    normalMap: "textures/Mech_Paint_Inst_Base/PaintedMetal_Normal.PNG"
+    normalMap: "textures/Mech_Paint_Inst_Base/Normal.png"
     roughnessMap: ""
     metallicMap: ""
     emissiveMap: ""
-    normalStrength: 1
+    normalStrength: 1.15
     detailNormalStrength: 1
     detailUVScale: [ 1 , 1 ]
     detailUVOffset: [ 0 , 0 ]
@@ -64,9 +64,9 @@ Material {
     displacementMagnitude: 0
     displacementCenter: 0.5
     packORMHeightInAlpha: false
-    flipNormalY: false
+    flipNormalY: true
     specular: 0.5
-    microShadowStrength: 0.75
+    microShadowStrength: 0.85
     specularAAStrength: 0.5
     enablePOMPixelDepthOffset: false
     pixelDepthOffsetScale: 1
@@ -76,7 +76,7 @@ Material {
     // Emission & UV Scaling
     emissionColor: [ 0 , 0 , 0 ]
     emissionIntensity: 0
-    uvTiling: [ 1 , 1 ]
+    uvTiling: [ 1.5 , 1.5 ]
     uvOffset: [ 0 , 0 ]
     useORMMap: true
     useAlbedoMap: true
