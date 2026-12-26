@@ -250,6 +250,9 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
         AppendPhysicsColliderGizmos(extraDebugLines);
         AppendDirectionalLightGizmos(extraDebugLines);
         AppendDecalGizmos(extraDebugLines);
+        if (m_ControlRigViewportMode) {
+            AppendSceneControlRigGizmos(extraDebugLines);
+        }
         if (auto selected = m_SceneHierarchyPanel.GetSelectedEntity();
             selected && m_Scene->GetRegistry().valid((entt::entity)selected) &&
             selected.HasComponent<Kite::ReflectionProbeComponent>()) {
@@ -670,6 +673,43 @@ void EditorLayer::RenderViewportHeaderBar() {
                 if (Kite::EditorWidgets::SegmentedTextButton("##HudGridToggle", &refGridIcon, "Grid",
                         m_ShowViewportGrid, "Toggle Viewport Reference Grid", 58.0f)) {
                     m_ShowViewportGrid = !m_ShowViewportGrid;
+                }
+                Kite::Entity rigActor = ResolveActiveSceneControlRigActor();
+                if (rigActor || m_ControlRigViewportMode) {
+                    ImGui::SameLine();
+                    Kite::EditorWidgets::SegmentedDivider(14.0f);
+                    ImGui::SameLine();
+                    const Kite::EditorIconId rigIcon = Kite::EditorIconId::Joint;
+                    if (Kite::EditorWidgets::SegmentedTextButton("##HudRigModeToggle", &rigIcon, "Rig",
+                            m_ControlRigViewportMode, "Toggle In-Scene Control Rig Mode (drag controls directly in Scene)", 52.0f)) {
+                        m_ControlRigViewportMode = !m_ControlRigViewportMode;
+                        if (m_ControlRigViewportMode && rigActor) {
+                            m_ControlRigActorUUID = static_cast<std::uint64_t>(rigActor.GetUUID());
+                        } else {
+                            m_SelectedSceneRigControl.clear();
+                            m_HoveredSceneRigControl.clear();
+                        }
+                    }
+                    if (m_ControlRigViewportMode && rigActor && rigActor.HasComponent<Kite::AnimatorComponent>()) {
+                        ImGui::SameLine();
+                        Kite::EditorWidgets::SegmentedDivider(14.0f);
+                        ImGui::SameLine();
+                        if (Kite::EditorWidgets::SegmentedTextButton("##HudRigResetBtn", nullptr, "Reset Rig",
+                                false, "Reset all Control Rig controls to default pose", 68.0f)) {
+                            auto& ac = rigActor.GetComponent<Kite::AnimatorComponent>();
+                            if (ac.AnimatorInstance && ac.AnimatorInstance->GetCompiledProgram()) {
+                                const auto& prog = ac.AnimatorInstance->GetCompiledProgram();
+                                if (!prog->RigGraphs.empty() && prog->RigGraphs.front()) {
+                                    ac.RigControlOverrides.ResetToDefaults(*prog->RigGraphs.front());
+                                    ac.PendingRigControlTransforms.clear();
+                                    ac.PendingRigControlResetAll = true;
+                                    ac.RigControlStateDirty = true;
+                                }
+                            }
+                            m_SelectedSceneRigControl.clear();
+                            m_SceneRigGizmoState = {};
+                        }
+                    }
                 }
             }
             Kite::EditorWidgets::EndSegmentedGroup(spaceSplitter, segPad, 5.0f);

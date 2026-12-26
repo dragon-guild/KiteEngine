@@ -557,10 +557,15 @@ void EditorLayer::RenderSceneViewportWindow() {
     const glm::mat4& cameraView = m_CameraController->GetCamera().GetViewMatrix();
     const glm::mat4& cameraProj = m_CameraController->GetCamera().GetProjectionMatrixZO();
 
-    // 1. 3D Transform Gizmo Manipulation for Selected Entity (UE5-style StudioTransformGizmo; active in Edit & Pause modes)
+    // 1. 3D Transform Gizmo Manipulation for Selected Entity or Active Control Rig Control
     bool drewSceneGizmo = false;
-    if (m_SceneState != SceneState::Play && !Is2DViewMode() &&
-        !m_ActivePluginToolCapturedViewport && !hasAnyActiveViewportMode) {
+    const bool allowRigGizmo = m_ControlRigViewportMode && !Is2DViewMode() &&
+                               !m_ActivePluginToolCapturedViewport && !hasAnyActiveViewportMode &&
+                               !(m_SceneState == SceneState::Play && !IsEditorFreeFlyActive() && HasActiveSceneCamera());
+    if (allowRigGizmo && RenderSceneControlRigGizmo(viewportMin, viewportBounds)) {
+        drewSceneGizmo = true;
+    } else if (m_SceneState != SceneState::Play && !Is2DViewMode() &&
+               !m_ActivePluginToolCapturedViewport && !hasAnyActiveViewportMode) {
         auto selectedEntity = m_SceneHierarchyPanel.GetSelectedEntity();
         if (IsPilotingEntity(selectedEntity)) {
             selectedEntity = {};
@@ -907,16 +912,31 @@ void EditorLayer::RenderSceneViewportWindow() {
         Kite::Input::SetGameplayInputBlocked(false);
     }
 
-    // 6. Viewport Mouse Picking (Click on 3D meshes to select entity; suppressed in active Gameplay Play mode, Alt+LMB Orbit, Ctrl+L sun orbit, or active plugin tool capture)
+    // 6. Viewport Mouse Picking (Click on Control Rig control or 3D meshes to select entity)
 
     const bool altOrbitHeld = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftAlt) || Kite::Input::IsKeyPressed(Kite::KeyCode::RightAlt);
+    if (!activeGameplayPlayView && m_ControlRigViewportMode && m_ViewportHovered && !m_PlayUIConsumedMouse && !altOrbitHeld) {
+        UpdateSceneControlRigHover(viewportMin, viewportBounds, ImGui::GetMousePos());
+    } else {
+        m_HoveredSceneRigControl.clear();
+    }
     if (!activeGameplayPlayView && m_ViewportHovered && !m_PlayUIConsumedMouse && !altOrbitHeld && !m_SunOrbitActive && !m_ActivePluginToolCapturedViewport && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         bool over2DGizmo = m_Viewport2DGizmo.IsOver() || m_Viewport2DGizmo.IsUsing();
-        const bool over3DGizmo = IsSceneTransformGizmoHovered() || ImGuizmo::IsOver();
-        const bool using3DGizmo = IsSceneTransformGizmoUsing() || ImGuizmo::IsUsing();
-        KITE_INFO("[PICK] Left click detected in Viewport. Hovered=true, IsOverGizmo={}, IsUsingGizmo={}, Over2DGizmo={}, RMBPressed={}",
-            over3DGizmo, using3DGizmo, over2DGizmo, Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight));
-        if (!over3DGizmo && !using3DGizmo && !over2DGizmo && !Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight)) {
+        const bool over3DGizmo = IsSceneTransformGizmoHovered() ||
+                                 (m_SceneRigGizmoState.Hovered != Kite::StudioGizmoHandle::None) ||
+                                 (m_SceneRigGizmoState.Active != Kite::StudioGizmoHandle::None) ||
+                                 ImGuizmo::IsOver();
+        const bool using3DGizmo = IsSceneTransformGizmoUsing() ||
+                                  (m_SceneRigGizmoState.Active != Kite::StudioGizmoHandle::None) ||
+                                  ImGuizmo::IsUsing();
+        if (!over3DGizmo && !using3DGizmo && !over2DGizmo && !Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight) &&
+            m_ControlRigViewportMode && TryPickSceneControlRigControl(viewportMin, viewportBounds, ImGui::GetMousePos())) {
+            // Consumed by in-scene Control Rig control pick.
+        } else if (!over3DGizmo && !using3DGizmo && !over2DGizmo && !Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight)) {
+            if (m_ControlRigViewportMode) {
+                m_SelectedSceneRigControl.clear();
+                m_SceneRigGizmoState = {};
+            }
             ImVec2 mousePos = ImGui::GetMousePos();
             float mouseX = mousePos.x - viewportMin.x;
             float mouseY = mousePos.y - viewportMin.y;

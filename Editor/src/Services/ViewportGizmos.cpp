@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "EditorServicePreamble.hpp"
+#include <Kite/SceneAnimationSystem.hpp>
 
 void EditorLayer::AppendCameraAndRigGizmos(std::vector<Kite::RenderDebugLine>& outLines, float viewportAspect) const {
     if (!m_Scene) return;
@@ -497,5 +498,419 @@ void EditorLayer::AppendPhysicsColliderGizmos(std::vector<Kite::RenderDebugLine>
             }
         }
     }
+}
+
+namespace {
+
+    void PushSceneRigSeg(std::vector<Kite::RenderDebugLine>& outLines,
+                         const glm::mat4& worldMat,
+                         const glm::vec3& a,
+                         const glm::vec3& b,
+                         const glm::vec4& color) {
+        const glm::vec3 wa = glm::vec3(worldMat * glm::vec4(a, 1.0f));
+        const glm::vec3 wb = glm::vec3(worldMat * glm::vec4(b, 1.0f));
+        outLines.push_back(Kite::RenderDebugLine{ nullptr, wa, wb, color, false });
+    }
+
+    void AppendSceneRigCircle(std::vector<Kite::RenderDebugLine>& outLines,
+                              const glm::mat4& worldMat,
+                              float radius,
+                              int axisMode,
+                              const glm::vec4& color,
+                              int segs = 28) {
+        constexpr float kTwoPi = 6.28318530718f;
+        auto pt = [&](float a) -> glm::vec3 {
+            const float c = std::cos(a) * radius;
+            const float s = std::sin(a) * radius;
+            if (axisMode == 0) return glm::vec3(c, 0.0f, s);
+            if (axisMode == 1) return glm::vec3(c, s, 0.0f);
+            return glm::vec3(0.0f, c, s);
+        };
+        for (int i = 0; i < segs; ++i) {
+            PushSceneRigSeg(outLines, worldMat,
+                            pt(kTwoPi * (static_cast<float>(i) / segs)),
+                            pt(kTwoPi * (static_cast<float>(i + 1) / segs)), color);
+        }
+    }
+
+    void AppendSceneRigShape(std::vector<Kite::RenderDebugLine>& outLines,
+                             const glm::mat4& worldMat,
+                             Kite::RigControlShape shape,
+                             float scale,
+                             const glm::vec4& color) {
+        const float r = std::max(0.015f, scale);
+        switch (shape) {
+            case Kite::RigControlShape::Circle: {
+                AppendSceneRigCircle(outLines, worldMat, r, 0, color, 32);
+                break;
+            }
+            case Kite::RigControlShape::Box: {
+                const glm::vec3 p[8] = {
+                    { -r, -r, -r }, {  r, -r, -r }, {  r,  r, -r }, { -r,  r, -r },
+                    { -r, -r,  r }, {  r, -r,  r }, {  r,  r,  r }, { -r,  r,  r }
+                };
+                static const int kEdges[12][2] = {
+                    {0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}
+                };
+                for (const auto& e : kEdges) {
+                    PushSceneRigSeg(outLines, worldMat, p[e[0]], p[e[1]], color);
+                }
+                break;
+            }
+            case Kite::RigControlShape::Sphere: {
+                AppendSceneRigCircle(outLines, worldMat, r, 0, color, 20);
+                AppendSceneRigCircle(outLines, worldMat, r, 1, color, 20);
+                AppendSceneRigCircle(outLines, worldMat, r, 2, color, 20);
+                break;
+            }
+            case Kite::RigControlShape::Diamond: {
+                // UE5-style horizontal waist diamond + thin octagon ring
+                const float h = r * 0.22f;
+                const glm::vec3 ring[4] = {
+                    { r, 0.0f, 0.0f }, { 0.0f, 0.0f, r }, { -r, 0.0f, 0.0f }, { 0.0f, 0.0f, -r }
+                };
+                const glm::vec3 top(0.0f, h, 0.0f);
+                const glm::vec3 bot(0.0f, -h, 0.0f);
+                for (int i = 0; i < 4; ++i) {
+                    const glm::vec3& next = ring[(i + 1) & 3];
+                    PushSceneRigSeg(outLines, worldMat, ring[i], next, color);
+                    PushSceneRigSeg(outLines, worldMat, top, ring[i], color);
+                    PushSceneRigSeg(outLines, worldMat, bot, ring[i], color);
+                }
+                break;
+            }
+            case Kite::RigControlShape::Arrow: {
+                // UE5-style flat ground arrow pointing along +Z
+                const float hw = r * 0.32f;
+                const float aw = r * 0.65f;
+                const glm::vec3 pts[7] = {
+                    { -hw, 0.0f, -r * 0.85f }, {  hw, 0.0f, -r * 0.85f },
+                    {  hw, 0.0f,  r * 0.25f }, {  aw, 0.0f,  r * 0.25f },
+                    { 0.0f, 0.0f,  r * 1.10f },
+                    { -aw, 0.0f,  r * 0.25f }, { -hw, 0.0f,  r * 0.25f }
+                };
+                for (int i = 0; i < 7; ++i) {
+                    PushSceneRigSeg(outLines, worldMat, pts[i], pts[(i + 1) % 7], color);
+                }
+                break;
+            }
+        }
+    }
+
+    bool EntityHasRigGraph(Kite::Entity ent) {
+        if (!ent || !ent.HasComponent<Kite::AnimatorComponent>()) return false;
+        const auto& ac = ent.GetComponent<Kite::AnimatorComponent>();
+        if (!ac.AnimatorInstance) return false;
+        const auto& prog = ac.AnimatorInstance->GetCompiledProgram();
+        return prog && !prog->RigGraphs.empty() && prog->RigGraphs.front() != nullptr;
+    }
+
+    bool GetRigData(Kite::Entity ent,
+                    std::shared_ptr<const Kite::RigGraphProgram>& outRig,
+                    std::shared_ptr<const Kite::Skeleton>& outSkel,
+                    Kite::AnimationPose& outPose) {
+        if (!EntityHasRigGraph(ent)) return false;
+        const auto& ac = ent.GetComponent<Kite::AnimatorComponent>();
+        const auto& prog = ac.AnimatorInstance->GetCompiledProgram();
+        outRig = prog->RigGraphs.front();
+        outSkel = ac.AnimatorInstance->GetSkeleton();
+        if (!outRig || !outSkel || outSkel->GetBoneCount() == 0) return false;
+        outPose = ac.AnimatorInstance->GetCurrentPose();
+        if (outPose.Transforms.size() != outSkel->GetBoneCount()) {
+            outPose.InitFromSkeletonBindPose(*outSkel);
+        }
+        return true;
+    }
+
+    glm::mat4 SceneRigComposeTRS(const Kite::BoneTransform& xf) noexcept {
+        return glm::translate(glm::mat4(1.0f), xf.Translation) *
+               glm::mat4_cast(glm::normalize(xf.Rotation)) *
+               glm::scale(glm::mat4(1.0f), xf.Scale);
+    }
+
+    Kite::BoneTransform SceneRigDecomposeTRS(const glm::mat4& m) noexcept {
+        Kite::BoneTransform out;
+        out.Translation = glm::vec3(m[3]);
+        const glm::vec3 sx(m[0]), sy(m[1]), sz(m[2]);
+        out.Scale = glm::vec3(glm::length(sx), glm::length(sy), glm::length(sz));
+        glm::mat3 rot(1.0f);
+        if (out.Scale.x > 1e-6f) rot[0] = sx / out.Scale.x;
+        if (out.Scale.y > 1e-6f) rot[1] = sy / out.Scale.y;
+        if (out.Scale.z > 1e-6f) rot[2] = sz / out.Scale.z;
+        out.Rotation = glm::normalize(glm::quat_cast(rot));
+        return out;
+    }
+
+    std::string PickSceneRigControl(const Kite::RigGraphProgram& rig,
+                                    const std::vector<glm::mat4>& ctrlWorlds,
+                                    const Kite::PerspectiveCamera& cam,
+                                    const ImVec2& viewportMin,
+                                    const ImVec2& viewportBounds,
+                                    const ImVec2& mousePos,
+                                    float pickRadiusPx = 22.0f) {
+        const float w = std::max(1.0f, viewportBounds.x);
+        const float h = std::max(1.0f, viewportBounds.y);
+        const glm::vec2 clickPx(mousePos.x - viewportMin.x, mousePos.y - viewportMin.y);
+        if (clickPx.x < 0.0f || clickPx.x > w || clickPx.y < 0.0f || clickPx.y > h) return {};
+
+        const glm::mat4 vp = cam.GetViewProjectionMatrix();
+        const glm::mat4 invVp = glm::inverse(vp);
+        const float ndcX = (clickPx.x / w) * 2.0f - 1.0f;
+        const float ndcY = 1.0f - (clickPx.y / h) * 2.0f;
+        glm::vec4 nearW = invVp * glm::vec4(ndcX, ndcY, 0.0f, 1.0f);
+        glm::vec4 farW  = invVp * glm::vec4(ndcX, ndcY, 1.0f, 1.0f);
+        glm::vec3 rayO(0.0f), rayD(0.0f, 0.0f, -1.0f);
+        if (std::abs(nearW.w) > 1e-6f && std::abs(farW.w) > 1e-6f) {
+            nearW /= nearW.w;
+            farW  /= farW.w;
+            rayO = glm::vec3(nearW);
+            const glm::vec3 dir = glm::vec3(farW - nearW);
+            const float len = glm::length(dir);
+            if (len > 1e-6f) rayD = dir / len;
+        }
+
+        std::string bestName;
+        float bestDepth = 1e30f;
+        float bestDistPx = 1e30f;
+        const size_t n = std::min(rig.Controls.size(), ctrlWorlds.size());
+        for (size_t i = 0; i < n; ++i) {
+            const auto& c = rig.Controls[i];
+            if (!c.Visible) continue;
+            const glm::vec3 center = glm::vec3(ctrlWorlds[i][3]);
+            const glm::vec4 clip = vp * glm::vec4(center, 1.0f);
+            if (clip.w <= 1e-5f) continue;
+            const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+            const glm::vec2 sp((ndc.x * 0.5f + 0.5f) * w, (0.5f - ndc.y * 0.5f) * h);
+            const float distPx = glm::length(sp - clickPx);
+
+            const glm::vec3 oc = rayO - center;
+            const float b = glm::dot(oc, rayD);
+            const float r = std::max(0.04f, c.ShapeScale * 0.85f);
+            const float disc = b * b - (glm::dot(oc, oc) - r * r);
+            const bool sphereHit = (disc >= 0.0f && (-b + std::sqrt(std::max(0.0f, disc))) > 0.0f);
+            if (!sphereHit && distPx > pickRadiusPx) continue;
+
+            const float depth = clip.w;
+            if (bestName.empty() || depth < bestDepth - 1e-3f ||
+                (std::abs(depth - bestDepth) <= 1e-3f && distPx < bestDistPx)) {
+                bestName = c.Name;
+                bestDepth = depth;
+                bestDistPx = distPx;
+            }
+        }
+        return bestName;
+    }
+
+} // namespace
+
+Kite::Entity EditorLayer::ResolveActiveSceneControlRigActor() const {
+    if (!m_Scene) return {};
+    const Kite::Entity sel = m_SceneHierarchyPanel.GetSelectedEntity();
+    if (EntityHasRigGraph(sel)) {
+        m_ControlRigActorUUID = static_cast<std::uint64_t>(sel.GetUUID());
+        return sel;
+    }
+    if (m_ControlRigActorUUID != 0ull) {
+        Kite::Entity cached = m_Scene->GetEntityByUUID(Kite::UUID(m_ControlRigActorUUID));
+        if (EntityHasRigGraph(cached)) return cached;
+        m_ControlRigActorUUID = 0ull;
+    }
+    return {};
+}
+
+void EditorLayer::AppendSceneControlRigGizmos(std::vector<Kite::RenderDebugLine>& outLines) const {
+    const Kite::Entity actor = ResolveActiveSceneControlRigActor();
+    std::shared_ptr<const Kite::RigGraphProgram> rig;
+    std::shared_ptr<const Kite::Skeleton> skel;
+    Kite::AnimationPose pose;
+    if (!GetRigData(actor, rig, skel, pose)) return;
+
+    const auto& ac = actor.GetComponent<Kite::AnimatorComponent>();
+    const glm::mat4 actorWorld = m_Scene->GetWorldTransform(actor);
+    std::vector<glm::mat4> ctrlWorlds;
+    if (!Kite::RigGraphVM::ComputeControlWorldTransforms(
+            *rig, *skel, pose, &ac.RigControlOverrides, actorWorld, ctrlWorlds)) {
+        return;
+    }
+
+    const size_t n = std::min(rig->Controls.size(), ctrlWorlds.size());
+    for (size_t i = 0; i < n; ++i) {
+        const auto& c = rig->Controls[i];
+        if (!c.Visible) continue;
+        glm::vec4 col = c.ShapeColor;
+        float scale = c.ShapeScale;
+        if (c.Name == m_SelectedSceneRigControl) {
+            col = glm::vec4(1.0f, 0.82f, 0.22f, 1.0f);
+            scale *= 1.15f;
+        } else if (c.Name == m_HoveredSceneRigControl) {
+            col = glm::vec4(0.32f, 0.92f, 1.0f, 1.0f);
+            scale *= 1.08f;
+        }
+        AppendSceneRigShape(outLines, ctrlWorlds[i], c.Shape, scale, col);
+    }
+}
+
+void EditorLayer::UpdateSceneControlRigHover(const ImVec2& viewportMin,
+                                             const ImVec2& viewportBounds,
+                                             const ImVec2& mousePos) {
+    m_HoveredSceneRigControl.clear();
+    if (!m_CameraController) return;
+    const Kite::Entity actor = ResolveActiveSceneControlRigActor();
+    std::shared_ptr<const Kite::RigGraphProgram> rig;
+    std::shared_ptr<const Kite::Skeleton> skel;
+    Kite::AnimationPose pose;
+    if (!GetRigData(actor, rig, skel, pose)) return;
+
+    const auto& ac = actor.GetComponent<Kite::AnimatorComponent>();
+    const glm::mat4 actorWorld = m_Scene->GetWorldTransform(actor);
+    std::vector<glm::mat4> ctrlWorlds;
+    if (!Kite::RigGraphVM::ComputeControlWorldTransforms(
+            *rig, *skel, pose, &ac.RigControlOverrides, actorWorld, ctrlWorlds)) {
+        return;
+    }
+    m_HoveredSceneRigControl = PickSceneRigControl(
+        *rig, ctrlWorlds, m_CameraController->GetCamera(), viewportMin, viewportBounds, mousePos);
+}
+
+bool EditorLayer::TryPickSceneControlRigControl(const ImVec2& viewportMin,
+                                                const ImVec2& viewportBounds,
+                                                const ImVec2& mousePos) {
+    if (!m_CameraController) return false;
+    const Kite::Entity actor = ResolveActiveSceneControlRigActor();
+    std::shared_ptr<const Kite::RigGraphProgram> rig;
+    std::shared_ptr<const Kite::Skeleton> skel;
+    Kite::AnimationPose pose;
+    if (!GetRigData(actor, rig, skel, pose)) return false;
+
+    const auto& ac = actor.GetComponent<Kite::AnimatorComponent>();
+    const glm::mat4 actorWorld = m_Scene->GetWorldTransform(actor);
+    std::vector<glm::mat4> ctrlWorlds;
+    if (!Kite::RigGraphVM::ComputeControlWorldTransforms(
+            *rig, *skel, pose, &ac.RigControlOverrides, actorWorld, ctrlWorlds)) {
+        return false;
+    }
+    const std::string picked = PickSceneRigControl(
+        *rig, ctrlWorlds, m_CameraController->GetCamera(), viewportMin, viewportBounds, mousePos);
+    if (picked.empty()) return false;
+    m_SelectedSceneRigControl = picked;
+    m_SceneRigGizmoState = {};
+    m_ControlRigActorUUID = static_cast<std::uint64_t>(actor.GetUUID());
+    m_SceneHierarchyPanel.SetSelectedEntity(actor);
+    return true;
+}
+
+bool EditorLayer::RenderSceneControlRigGizmo(const ImVec2& viewportMin,
+                                             const ImVec2& viewportBounds) {
+    if (m_SelectedSceneRigControl.empty() || !m_CameraController) return false;
+    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        m_SelectedSceneRigControl.clear();
+        m_SceneRigGizmoState = {};
+        return false;
+    }
+    Kite::Entity actor = ResolveActiveSceneControlRigActor();
+    std::shared_ptr<const Kite::RigGraphProgram> rig;
+    std::shared_ptr<const Kite::Skeleton> skel;
+    Kite::AnimationPose pose;
+    if (!GetRigData(actor, rig, skel, pose)) {
+        m_SelectedSceneRigControl.clear();
+        return false;
+    }
+
+    const int32_t cIdx = rig->FindControlIndex(m_SelectedSceneRigControl);
+    if (cIdx < 0 || !rig->Controls[static_cast<size_t>(cIdx)].Visible) {
+        m_SelectedSceneRigControl.clear();
+        return false;
+    }
+
+    auto& ac = actor.GetComponent<Kite::AnimatorComponent>();
+    const glm::mat4 actorWorld = m_Scene->GetWorldTransform(actor);
+    std::vector<glm::mat4> ctrlWorlds;
+    if (!Kite::RigGraphVM::ComputeControlWorldTransforms(
+            *rig, *skel, pose, &ac.RigControlOverrides, actorWorld, ctrlWorlds) ||
+        static_cast<size_t>(cIdx) >= ctrlWorlds.size()) {
+        return false;
+    }
+
+    const glm::mat4 curWorld = ctrlWorlds[static_cast<size_t>(cIdx)];
+    const Kite::BoneTransform curW = SceneRigDecomposeTRS(curWorld);
+
+    Kite::StudioGizmoParams gp;
+    gp.Operation = (m_GizmoType == ImGuizmo::OPERATION::ROTATE) ? Kite::StudioGizmoOp::Rotate
+                 : (m_GizmoType == ImGuizmo::OPERATION::SCALE)  ? Kite::StudioGizmoOp::Scale
+                                                                : Kite::StudioGizmoOp::Translate;
+    gp.Space = (gp.Operation == Kite::StudioGizmoOp::Scale || m_GizmoModeLocal)
+        ? Kite::StudioGizmoSpace::Local
+        : Kite::StudioGizmoSpace::World;
+    gp.SnapEnabled = m_SnapEnabled;
+    gp.TranslateSnapStep = m_SnapTranslation;
+    gp.RotateSnapDegrees = m_SnapRotation;
+    gp.ScaleSnapStep = m_SnapScale;
+    gp.CurrentScale = curW.Scale;
+    gp.ScreenRadiusPx = 56.0f;
+    const bool altHeldNow = Kite::Input::IsKeyPressed(Kite::KeyCode::LeftAlt) ||
+                            Kite::Input::IsKeyPressed(Kite::KeyCode::RightAlt);
+    gp.AllowInput = m_ViewportHovered && !m_PlayUIConsumedMouse && !m_SunOrbitActive &&
+                    !ImGui::IsMouseDown(ImGuiMouseButton_Right) &&
+                    !ImGui::IsMouseDown(ImGuiMouseButton_Middle) && !altHeldNow;
+
+    const ImVec2 imgMax(viewportMin.x + viewportBounds.x, viewportMin.y + viewportBounds.y);
+    const Kite::StudioGizmoResult res = Kite::ManipulateStudioTransformGizmo(
+        ImGui::GetWindowDrawList(), viewportMin, imgMax, m_CameraController->GetCamera(),
+        curW.Translation, curW.Rotation, gp, m_SceneRigGizmoState);
+
+    if (res.Changed) {
+        Kite::BoneTransform newW;
+        newW.Translation = (gp.Operation == Kite::StudioGizmoOp::Scale) ? curW.Translation : res.NewWorldPos;
+        newW.Rotation = (gp.Operation == Kite::StudioGizmoOp::Scale) ? curW.Rotation : glm::normalize(res.NewWorldRot);
+        newW.Scale = (gp.Operation == Kite::StudioGizmoOp::Scale) ? glm::max(glm::vec3(0.01f), res.NewScale) : curW.Scale;
+
+        std::vector<glm::mat4> boneGlobals;
+        pose.ComputeGlobalMatrices(*skel, boneGlobals);
+        const glm::mat4 newModelMat = glm::inverse(actorWorld) * SceneRigComposeTRS(newW);
+        const auto& cc = rig->Controls[static_cast<size_t>(cIdx)];
+        glm::mat4 parentMat(1.0f);
+        if (cc.ParentSpace == Kite::RigSpaceType::ParentBone && cc.ParentIndex >= 0 &&
+            static_cast<size_t>(cc.ParentIndex) < boneGlobals.size()) {
+            parentMat = boneGlobals[static_cast<size_t>(cc.ParentIndex)];
+        } else if (cc.ParentSpace == Kite::RigSpaceType::NullAnchor && cc.ParentIndex >= 0 &&
+                   static_cast<size_t>(cc.ParentIndex) < rig->Nulls.size()) {
+            const auto& n = rig->Nulls[static_cast<size_t>(cc.ParentIndex)];
+            glm::mat4 nParent(1.0f);
+            if (n.ParentBoneIndex >= 0 && static_cast<size_t>(n.ParentBoneIndex) < boneGlobals.size()) {
+                nParent = boneGlobals[static_cast<size_t>(n.ParentBoneIndex)];
+            }
+            parentMat = nParent * SceneRigComposeTRS(n.OffsetTransform);
+        } else if (cc.ParentSpace == Kite::RigSpaceType::ParentControl && cc.ParentIndex >= 0) {
+            std::vector<glm::mat4> modelCtrls;
+            if (Kite::RigGraphVM::ComputeControlWorldTransforms(
+                    *rig, *skel, pose, &ac.RigControlOverrides, glm::mat4(1.0f), modelCtrls) &&
+                static_cast<size_t>(cc.ParentIndex) < modelCtrls.size()) {
+                parentMat = modelCtrls[static_cast<size_t>(cc.ParentIndex)];
+            }
+        }
+        const glm::mat4 refMat = parentMat * SceneRigComposeTRS(cc.OffsetTransform);
+        const Kite::BoneTransform localXf = SceneRigDecomposeTRS(glm::inverse(refMat) * newModelMat);
+        ac.RigControlOverrides.SetTransform(*rig, m_SelectedSceneRigControl, localXf, true);
+        ac.PendingRigControlTransforms.erase(m_SelectedSceneRigControl);
+        ac.RigControlStateDirty = true;
+    }
+    return true;
+}
+
+void EditorLayer::EvaluateEditModeControlRigs(Kite::Timestep ts) {
+    if (!m_Scene || m_SceneState != SceneState::Edit) return;
+    bool anyRig = false;
+    auto view = m_Scene->GetRegistry().view<Kite::AnimatorComponent>();
+    for (auto e : view) {
+        const auto& ac = view.get<Kite::AnimatorComponent>(e);
+        if (ac.AnimatorInstance && ac.AnimatorInstance->GetCompiledProgram() &&
+            !ac.AnimatorInstance->GetCompiledProgram()->RigGraphs.empty()) {
+            anyRig = true;
+            break;
+        }
+    }
+    if (!anyRig) return;
+    const float clampedDt = std::clamp(ts.GetSeconds(), 0.0f, 0.05f);
+    m_Scene->ExecuteAnimationVFXPhase(Kite::Timestep(clampedDt), m_PhysicsScene.get());
 }
 

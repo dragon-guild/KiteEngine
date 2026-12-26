@@ -238,6 +238,12 @@ private:
     void AppendCameraAndRigGizmos(std::vector<Kite::RenderDebugLine>& outLines, float viewportAspect) const;
     void AppendDirectionalLightGizmos(std::vector<Kite::RenderDebugLine>& outLines) const;
     void AppendDecalGizmos(std::vector<Kite::RenderDebugLine>& outLines) const;
+    Kite::Entity ResolveActiveSceneControlRigActor() const;
+    void AppendSceneControlRigGizmos(std::vector<Kite::RenderDebugLine>& outLines) const;
+    void UpdateSceneControlRigHover(const ImVec2& viewportMin, const ImVec2& viewportBounds, const ImVec2& mousePos);
+    bool TryPickSceneControlRigControl(const ImVec2& viewportMin, const ImVec2& viewportBounds, const ImVec2& mousePos);
+    bool RenderSceneControlRigGizmo(const ImVec2& viewportMin, const ImVec2& viewportBounds);
+    void EvaluateEditModeControlRigs(Kite::Timestep ts);
     void RenderSelectedCameraPiP(const Kite::SceneRenderSettings& baseSettings,
                                  const Kite::RenderVolumetricFog* authoredFog,
                                  const Kite::RenderDDGIProbeGrid* authoredDDGI,
@@ -654,6 +660,11 @@ private:
     Kite::StudioGizmoState m_SceneTransformGizmoState{};
     std::uint64_t m_SceneGizmoEntityUUID = 0ull;
     bool m_GizmoTransactionActive = false;
+    bool m_ControlRigViewportMode = false;
+    mutable std::uint64_t m_ControlRigActorUUID = 0ull;
+    std::string m_SelectedSceneRigControl;
+    std::string m_HoveredSceneRigControl;
+    Kite::StudioGizmoState m_SceneRigGizmoState{};
     bool m_SunOrbitActive = false;
     bool m_SunOrbitTransactionActive = false;
     std::uint64_t m_SunOrbitEntityUUID = 0ull;

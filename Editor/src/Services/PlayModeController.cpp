@@ -267,6 +267,7 @@ void EditorLayer::TickPlayMode(Kite::Timestep ts) {
     } else if (m_Scene) {
         // Live VFX Viewport Preview in Edit Mode (Phase 31 Step 6 / M20 SceneVFXSystem)
         m_Scene->GetVFXSystem().TickEditPreview(*m_Scene, ts, m_PhysicsScene.get());
+        EvaluateEditModeControlRigs(ts);
     }
 
     if (auto* activeTab = FindWorkspaceTab(m_ActiveWorkspaceTabID);
