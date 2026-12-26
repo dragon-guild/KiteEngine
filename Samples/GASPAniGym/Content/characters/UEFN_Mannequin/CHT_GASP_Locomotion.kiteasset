@@ -182,7 +182,7 @@ ChooserTable {
     Row {
         name: "WalkPivotPassive"
         priority: 24
-        costBias: 2.0
+        costBias: 8.0
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Pivot.kiteasset"
         resultTags: "locomotion,walk,pivot"
@@ -196,7 +196,7 @@ ChooserTable {
     Row {
         name: "RunPivotPassive"
         priority: 23
-        costBias: 2.0
+        costBias: 8.0
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run_Pivot.kiteasset"
         resultTags: "locomotion,run,pivot"
@@ -210,7 +210,7 @@ ChooserTable {
     Row {
         name: "WalkStartPassive"
         priority: 22
-        costBias: 2.0
+        costBias: 10.0
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Start.kiteasset"
         resultTags: "locomotion,walk,start"
@@ -224,7 +224,7 @@ ChooserTable {
     Row {
         name: "RunStartPassive"
         priority: 21
-        costBias: 2.0
+        costBias: 10.0
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run_Start.kiteasset"
         resultTags: "locomotion,run,start"
