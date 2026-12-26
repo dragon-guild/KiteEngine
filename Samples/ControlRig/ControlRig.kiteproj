@@ -15,7 +15,7 @@ Project:
     EnableSkybox: true
     EnableGTAO: true
     EnableContactShadows: true
-    EnableSSR: true
+    EnableSSR: false
     EnableBloom: false
     EnableVolumetricFog: true
     FogQuality: 2

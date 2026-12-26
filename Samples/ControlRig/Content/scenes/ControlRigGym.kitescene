@@ -74,10 +74,10 @@ Entities:
       InheritTransform: true
       InheritScale: true
     DirectionalLightComponent:
-      Color: [ 1.000000 , 0.985000 , 0.955000 ]
-      Intensity: 10.500000
-      AmbientIntensity: 0.028000
-      SourceAngleDeg: 0.340000
+      Color: [ 1.000000 , 0.945000 , 0.875000 ]
+      Intensity: 11.000000
+      AmbientIntensity: 0.240000
+      SourceAngleDeg: 0.800000
       AtmosphereSunLight: true
       AtmosphereSunIndex: 0
       DirectionMode: 0
@@ -88,7 +88,7 @@ Entities:
       ShadowBias: 0.000500
       ShadowSlopeBias: 0.001000
       ShadowNormalBias: 0.006000
-      ShadowFilterRadius: 1.000000
+      ShadowFilterRadius: 2.000000
       MaxShadowDistance: 160.000000
       ShadowQuality: 2
       Exposure: 0.180000
@@ -115,17 +115,17 @@ Entities:
       Enabled: true
       EnvironmentLighting: true
       SkyboxType: 2
-      Intensity: 0.460000
-      Exposure: 0.820000
-      ZenithColor: [ 0.060000 , 0.280000 , 0.880000 ]
-      HorizonColor: [ 0.720000 , 0.820000 , 0.950000 ]
-      GroundColor: [ 0.340000 , 0.400000 , 0.480000 ]
-      Turbidity: 1.050000
-      RayleighScattering: [ 0.004600 , 0.014500 , 0.046000 ]
+      Intensity: 0.850000
+      Exposure: 0.950000
+      ZenithColor: [ 0.180000 , 0.360000 , 0.720000 ]
+      HorizonColor: [ 0.860000 , 0.850000 , 0.830000 ]
+      GroundColor: [ 0.420000 , 0.400000 , 0.380000 ]
+      Turbidity: 1.850000
+      RayleighScattering: [ 0.005800 , 0.013500 , 0.031000 ]
       SyncWithSun: true
       HemisphereAmbient: true
-      GroundAlbedo: [ 0.080000 , 0.140000 , 0.260000 ]
-      LowerHemisphereColor: [ 0.140000 , 0.220000 , 0.360000 ]
+      GroundAlbedo: [ 0.500000 , 0.440000 , 0.380000 ]
+      LowerHemisphereColor: [ 0.560000 , 0.500000 , 0.430000 ]
       AerialPerspectiveDistanceKm: 5.500000
       AerialPerspectiveIntensity: 0.450000
   - Entity: 7300000000000000004
