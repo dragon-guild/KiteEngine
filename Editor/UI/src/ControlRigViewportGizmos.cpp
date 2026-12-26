@@ -64,7 +64,7 @@ namespace {
         const float r = std::max(0.01f, scale);
         switch (shape) {
             case RigControlShape::Circle: {
-                AppendCircleRingCR(outLines, worldMat, r, 0, color, 24);
+                AppendCircleRingCR(outLines, worldMat, r, 0, color, 32);
                 break;
             }
             case RigControlShape::Box: {
@@ -89,8 +89,10 @@ namespace {
                 break;
             }
             case RigControlShape::Diamond: {
-                const glm::vec3 top(0.0f, r, 0.0f);
-                const glm::vec3 bot(0.0f, -r, 0.0f);
+                // UE5-style horizontal waist diamond
+                const float h = r * 0.22f;
+                const glm::vec3 top(0.0f, h, 0.0f);
+                const glm::vec3 bot(0.0f, -h, 0.0f);
                 const glm::vec3 ring[4] = {
                     { r, 0.0f, 0.0f }, { 0.0f, 0.0f, r }, { -r, 0.0f, 0.0f }, { 0.0f, 0.0f, -r }
                 };
@@ -103,15 +105,18 @@ namespace {
                 break;
             }
             case RigControlShape::Arrow: {
-                const glm::vec3 tail(0.0f, 0.0f, -r);
-                const glm::vec3 tip(0.0f, 0.0f, r * 1.4f);
-                const glm::vec3 headBase(0.0f, 0.0f, r * 0.7f);
-                const float w = r * 0.45f;
-                PushSegmentCR(outLines, worldMat, tail, tip, color);
-                PushSegmentCR(outLines, worldMat, tip, headBase + glm::vec3( w, 0.0f, 0.0f), color);
-                PushSegmentCR(outLines, worldMat, tip, headBase + glm::vec3(-w, 0.0f, 0.0f), color);
-                PushSegmentCR(outLines, worldMat, tip, headBase + glm::vec3(0.0f,  w, 0.0f), color);
-                PushSegmentCR(outLines, worldMat, tip, headBase + glm::vec3(0.0f, -w, 0.0f), color);
+                // UE5-style flat floor arrow chevron pointing along +Z
+                const float hw = r * 0.32f;
+                const float aw = r * 0.65f;
+                const glm::vec3 pts[7] = {
+                    { -hw, 0.0f, -r * 0.85f }, {  hw, 0.0f, -r * 0.85f },
+                    {  hw, 0.0f,  r * 0.25f }, {  aw, 0.0f,  r * 0.25f },
+                    { 0.0f, 0.0f,  r * 1.10f },
+                    { -aw, 0.0f,  r * 0.25f }, { -hw, 0.0f,  r * 0.25f }
+                };
+                for (int i = 0; i < 7; ++i) {
+                    PushSegmentCR(outLines, worldMat, pts[i], pts[(i + 1) % 7], color);
+                }
                 break;
             }
         }
@@ -166,7 +171,7 @@ namespace {
 } // namespace
 
     void ControlRigStudioPanel::AppendRigGraphConstraintGizmos(std::vector<RenderDebugLine>& outLines) const {
-        if (!m_ShowControlGizmos || !m_Skeleton) return;
+        if (!m_ShowConstraintLines || !m_Skeleton) return;
         const auto& def = m_Document.GetDefinition();
         if (def.Nodes.empty()) return;
 

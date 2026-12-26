@@ -70,6 +70,9 @@ namespace {
             case RigGraphOpCode::MakeVec3:             return { "MakeVec3", "Math", kColMath, "Vec3", "Vec3", { { "X", "Float" }, { "Y", "Float" }, { "Z", "Float" } } };
             case RigGraphOpCode::BreakVec3:            return { "BreakVec3", "Math", kColMath, "Float", "Float", { { "In", "Vec3" } } };
             case RigGraphOpCode::HingeConstraint:      return { "HingeConstraint", "Constraints & IK", kColIK, "Angle", "Float", {} };
+            case RigGraphOpCode::CCDIK:                return { "CCDIK", "Constraints & IK", kColIK, "Effector", "Vec3", { { "Target", "Vec3" } } };
+            case RigGraphOpCode::WorldTrace:           return { "WorldTrace", "World / Scene", EditorTheme::ToU32(EditorTheme::WarningAmber), "Hit", "Transform", { { "Start", "Vec3" }, { "Dir", "Vec3" } } };
+            case RigGraphOpCode::ReadSceneEntity:      return { "ReadSceneEntity", "World / Scene", EditorTheme::ToU32(EditorTheme::WarningAmber), "Transform", "Transform", {} };
         }
         return { "MathScalar", "Math", kColMath, "Out", "Float", {} };
     }
@@ -111,7 +114,7 @@ namespace {
     }
 
     std::string RigOpNameFromTypeIdCR(std::string_view typeId, RigGraphOpCode& outOp) {
-        for (uint8_t i = 0; i <= static_cast<uint8_t>(RigGraphOpCode::HingeConstraint); ++i) {
+        for (uint8_t i = 0; i <= static_cast<uint8_t>(RigGraphOpCode::ReadSceneEntity); ++i) {
             const RigGraphOpCode op = static_cast<RigGraphOpCode>(i);
             const RigOpMetaCR meta = GetRigOpMetaCR(op);
             if (typeId == meta.Name) {
@@ -121,6 +124,19 @@ namespace {
         }
         outOp = RigGraphOpCode::MathScalar;
         return "MathScalar";
+    }
+
+    bool NodeMatchesModuleFilterCR(const RigGraphNodeDefinition& n, int filterIdx) {
+        switch (filterIdx) {
+            case 1: return n.Id.starts_with("fwd_root_");
+            case 2: return n.Id.starts_with("tur_") || n.Id.starts_with("gun_") || n.Id.starts_with("tgt_");
+            case 3: return n.Id.starts_with("leg_");
+            case 4: return n.Id.starts_with("fk_");
+            case 5: return n.Id.starts_with("pis_");
+            case 6: return n.Id.starts_with("jig_");
+            case 7: return n.OpCode == RigGraphOpCode::WorldTrace || n.OpCode == RigGraphOpCode::ReadSceneEntity;
+            default: return true;
+        }
     }
 
 } // namespace
@@ -220,15 +236,17 @@ namespace {
         const bool isBw = (m_ActiveRigSolveTab == 1);
         const auto& list = isBw ? def.BackwardNodes : def.Nodes;
 
-        for (uint8_t i = 0; i <= static_cast<uint8_t>(RigGraphOpCode::HingeConstraint); ++i) {
+        for (uint8_t i = 0; i <= static_cast<uint8_t>(RigGraphOpCode::ReadSceneEntity); ++i) {
             const RigOpMetaCR meta = GetRigOpMetaCR(static_cast<RigGraphOpCode>(i));
             model.Catalog.push_back({ meta.Name, meta.Name, meta.Category, meta.Name, std::nullopt });
         }
 
         std::unordered_map<std::string, uint64_t> idToCanvasId;
         idToCanvasId.reserve(list.size());
+        size_t visibleOrd = 0u;
         for (size_t i = 0; i < list.size(); ++i) {
             const auto& n = list[i];
+            if (!isBw && !NodeMatchesModuleFilterCR(n, m_ActiveGraphModuleFilter)) continue;
             const uint64_t cid = static_cast<uint64_t>(i + 1u);
             idToCanvasId.emplace(n.Id, cid);
             const RigOpMetaCR meta = GetRigOpMetaCR(n.OpCode);
@@ -237,13 +255,15 @@ namespace {
             cn.ID = cid;
             cn.Title = meta.Name;
             cn.Subtitle = !n.ControlName.empty() ? n.ControlName
-                        : (!n.PrimaryBone.empty() ? n.PrimaryBone : n.Id);
-            if (n.EditorPos.x == 0.0f && n.EditorPos.y == 0.0f && list.size() > 1u) {
-                cn.Position = { 40.0f + static_cast<float>(i % 4u) * 230.0f,
-                                40.0f + static_cast<float>(i / 4u) * 140.0f };
+                        : (!n.TargetName.empty() ? n.TargetName
+                        : (!n.PrimaryBone.empty() ? n.PrimaryBone : n.Id));
+            if (m_ActiveGraphModuleFilter != 0 || (n.EditorPos.x == 0.0f && n.EditorPos.y == 0.0f && list.size() > 1u)) {
+                cn.Position = { 40.0f + static_cast<float>(visibleOrd % 5u) * 230.0f,
+                                40.0f + static_cast<float>(visibleOrd / 5u) * 140.0f };
             } else {
                 cn.Position = { n.EditorPos.x, n.EditorPos.y };
             }
+            ++visibleOrd;
             cn.HeaderColor = meta.HeaderColor;
             cn.Selected = (static_cast<int>(i) == m_SelectedRigNodeIdx);
             if (!m_CompileError.empty() &&
@@ -271,8 +291,9 @@ namespace {
         uint64_t nextWireId = 1u;
         for (size_t i = 0; i < list.size(); ++i) {
             const auto& n = list[i];
-            const RigOpMetaCR dstMeta = GetRigOpMetaCR(n.OpCode);
             const uint64_t toCid = static_cast<uint64_t>(i + 1u);
+            if (!idToCanvasId.count(n.Id)) continue;
+            const RigOpMetaCR dstMeta = GetRigOpMetaCR(n.OpCode);
             for (size_t p = 0; p < n.InputNodeIds.size(); ++p) {
                 auto srcIt = idToCanvasId.find(n.InputNodeIds[p]);
                 if (srcIt == idToCanvasId.end()) continue;
@@ -320,7 +341,22 @@ namespace {
         ImGui::SameLine(0.0f, 8.0f);
         DrawStudioMetricPill("Ops", opBuf, &budgetCol);
 
-        ImGui::SameLine(0.0f, std::max(8.0f, width - 380.0f));
+        if (!isBw) {
+            static const char* kModLabels[] = { "All", "Root", "Turret", "Legs", "FK", "Pistons", "Jiggle", "World" };
+            ImGui::SameLine(0.0f, 10.0f);
+            for (int mi = 0; mi < 8; ++mi) {
+                if (mi > 0) ImGui::SameLine(0.0f, 2.0f);
+                char btnId[24];
+                std::snprintf(btnId, sizeof(btnId), "%s##CRMod%d", kModLabels[mi], mi);
+                if (EditorWidgets::SegmentedTextButton(btnId, nullptr, kModLabels[mi],
+                        m_ActiveGraphModuleFilter == mi, "Filter RigGraph Execution Stack module", 50.0f)) {
+                    m_ActiveGraphModuleFilter = mi;
+                    m_RigGraphCanvas.FrameAll(BuildRigGraphCanvasModel());
+                }
+            }
+        }
+
+        ImGui::SameLine(0.0f, 10.0f);
         if (ImGui::SmallButton("Frame##CRG")) {
             m_RigGraphCanvas.FrameAll(BuildRigGraphCanvasModel());
         }

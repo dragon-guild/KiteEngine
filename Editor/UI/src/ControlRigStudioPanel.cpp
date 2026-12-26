@@ -61,10 +61,10 @@ namespace {
 
     ControlRigStudioPanel::ControlRigStudioPanel() {
         m_Document.NewDocument("NewControlRig");
+        m_PreviewViewport.SetShowBones(false);
         m_PreviewViewport.SetDebugLineProvider([this](std::vector<RenderDebugLine>& outLines) {
-            if (!m_ShowControlGizmos) return;
-            AppendRigGraphConstraintGizmos(outLines);
-            AppendRigControlShapeGizmos(outLines);
+            if (m_ShowConstraintLines) AppendRigGraphConstraintGizmos(outLines);
+            if (m_ShowControlGizmos) AppendRigControlShapeGizmos(outLines);
         });
     }
 
@@ -648,17 +648,23 @@ namespace {
         ImGui::SameLine(0.0f, 2.0f);
         if (ImGui::SmallButton("Mirror L/R")) MirrorRigControlPose();
         ImGui::SameLine(0.0f, 6.0f);
-        ImGui::Checkbox("Gizmos", &m_ShowControlGizmos);
+        ImGui::Checkbox("Controls", &m_ShowControlGizmos);
+        ImGui::SameLine(0.0f, 4.0f);
+        if (ImGui::Checkbox("Bones", &m_ShowPreviewBones)) {
+            m_PreviewViewport.SetShowBones(m_ShowPreviewBones);
+        }
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::Checkbox("Links", &m_ShowConstraintLines);
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::Checkbox("Live", &m_LiveSimulate);
 
         ImGui::SetCursorPos(ImVec2(2.0f, kBarH + 2.0f));
         const float vpW = std::max(64.0f, width - 4.0f);
         const float vpH = std::max(64.0f, height - kBarH - 4.0f);
         const std::vector<glm::mat4> globals = GetCurrentPreviewGlobalMatrices();
         std::vector<RenderDebugLine> extraLines;
-        if (m_ShowControlGizmos) {
-            AppendRigGraphConstraintGizmos(extraLines);
-            AppendRigControlShapeGizmos(extraLines);
-        }
+        if (m_ShowConstraintLines) AppendRigGraphConstraintGizmos(extraLines);
+        if (m_ShowControlGizmos) AppendRigControlShapeGizmos(extraLines);
 
         const ImVec2 imgMin = ImGui::GetCursorScreenPos();
         const ImVec2 imgMax(imgMin.x + vpW, imgMin.y + vpH);
@@ -686,6 +692,10 @@ namespace {
 
     void ControlRigStudioPanel::RenderWorkspaceContents() {
         AdvancePlayback(ImGui::GetIO().DeltaTime);
+        if (m_LiveSimulate && !m_Playing && m_CompiledRigGraph && m_Skeleton &&
+            m_CompiledRigGraph->SpringSlotCount > 0u) {
+            UpdatePreviewPose();
+        }
         const ImVec2 avail = ImGui::GetContentRegionAvail();
         const float totalW = std::max(320.0f, avail.x);
         const float totalH = std::max(240.0f, avail.y);

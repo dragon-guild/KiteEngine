@@ -278,6 +278,10 @@ namespace Kite {
         // Shared 3D preview viewport
         SkeletalPreviewViewport m_PreviewViewport;
         bool m_ShowControlGizmos = true;
+        bool m_ShowPreviewBones = false;
+        bool m_ShowConstraintLines = false;
+        bool m_LiveSimulate = true;
+        int m_ActiveGraphModuleFilter = 0; // 0=All,1=Root,2=Turret,3=Legs,4=FK,5=Pistons,6=Jiggle,7=World
 
         // Selection & authoring UI state
         std::string m_SelectedRigControlName;
