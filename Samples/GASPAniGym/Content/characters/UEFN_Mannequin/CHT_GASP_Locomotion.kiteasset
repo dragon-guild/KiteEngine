@@ -3,6 +3,7 @@ ChooserTable {
     version: 1
     id: "cht-gasp-locomotion"
     name: "CHT_GASP_Locomotion"
+    multiSelect: true
     fallbackResultKind: "PoseSearchDatabase"
     fallbackAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Idle.kiteasset"
 
@@ -59,7 +60,8 @@ ChooserTable {
     }
     Row {
         name: "WalkPivot"
-        priority: 36
+        priority: 39
+        costBias: -2.0
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Pivot.kiteasset"
         resultTags: "locomotion,walk,pivot"
@@ -72,7 +74,8 @@ ChooserTable {
     }
     Row {
         name: "RunPivot"
-        priority: 35
+        priority: 39
+        costBias: -2.0
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run_Pivot.kiteasset"
         resultTags: "locomotion,run,pivot"
@@ -85,7 +88,8 @@ ChooserTable {
     }
     Row {
         name: "WalkStart"
-        priority: 33
+        priority: 38
+        costBias: -2.5
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Start.kiteasset"
         resultTags: "locomotion,walk,start"
@@ -98,7 +102,8 @@ ChooserTable {
     }
     Row {
         name: "RunStart"
-        priority: 32
+        priority: 38
+        costBias: -2.5
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run_Start.kiteasset"
         resultTags: "locomotion,run,start"
@@ -111,7 +116,7 @@ ChooserTable {
     }
     Row {
         name: "Sprint"
-        priority: 30
+        priority: 35
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Sprint.kiteasset"
         resultTags: "locomotion,sprint"
@@ -124,7 +129,7 @@ ChooserTable {
     }
     Row {
         name: "WalkStrafe"
-        priority: 27
+        priority: 32
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Strafe.kiteasset"
         resultTags: "locomotion,walk,strafe"
@@ -137,7 +142,7 @@ ChooserTable {
     }
     Row {
         name: "Walk"
-        priority: 25
+        priority: 30
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Walk.kiteasset"
         resultTags: "locomotion,walk"
@@ -150,7 +155,7 @@ ChooserTable {
     }
     Row {
         name: "RunStrafe"
-        priority: 22
+        priority: 29
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run_Strafe.kiteasset"
         resultTags: "locomotion,run,strafe"
@@ -163,7 +168,7 @@ ChooserTable {
     }
     Row {
         name: "Run"
-        priority: 20
+        priority: 28
         resultKind: "PoseSearchDatabase"
         resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run.kiteasset"
         resultTags: "locomotion,run"
@@ -173,6 +178,62 @@ ChooserTable {
         Cell { op: "Equal" boolValue: false }
         Cell { op: "Any" }
         Cell { op: "Any" }
+    }
+    Row {
+        name: "WalkPivotPassive"
+        priority: 24
+        costBias: 2.0
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Pivot.kiteasset"
+        resultTags: "locomotion,walk,pivot"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 1 }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+    }
+    Row {
+        name: "RunPivotPassive"
+        priority: 23
+        costBias: 2.0
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run_Pivot.kiteasset"
+        resultTags: "locomotion,run,pivot"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 2 }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+    }
+    Row {
+        name: "WalkStartPassive"
+        priority: 22
+        costBias: 2.0
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Walk_Start.kiteasset"
+        resultTags: "locomotion,walk,start"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 1 }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Equal" boolValue: false }
+    }
+    Row {
+        name: "RunStartPassive"
+        priority: 21
+        costBias: 2.0
+        resultKind: "PoseSearchDatabase"
+        resultAssetRef: "characters/UEFN_Mannequin/PSDB_GASP_Run_Start.kiteasset"
+        resultTags: "locomotion,run,start"
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Any" }
+        Cell { op: "Equal" intValue: 2 }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Equal" boolValue: false }
+        Cell { op: "Equal" boolValue: false }
     }
     Row {
         name: "Idle"

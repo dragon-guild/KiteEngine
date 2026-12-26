@@ -149,7 +149,7 @@ Entities:
     LayerComponent:
       Layer: 0
     TransformComponent:
-      Translation: [ 0.000000 , 0.020000 , 0.000000 ]
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
       Rotation: [ 0.000000 , 0.000000 , 1.000000 , 0.000000 ]
       Scale: [ 1.000000 , 1.000000 , 1.000000 ]
     HierarchyComponent:
@@ -197,8 +197,9 @@ Entities:
       ConsumeRootMotion: false
       UsePredictiveRootMotionSteering: true
       RootMotionYawLookAheadSeconds: 0.350000
-      GroundAcceleration: 12.000000
-      GroundDeceleration: 16.000000
+      GroundAcceleration: 8.500000
+      GroundDeceleration: 8.000000
+      GroundFriction: 6.000000
     LocomotionWarpingComponent:
       Enabled: true
       UseExplicitVelocityOverride: false
@@ -229,10 +230,10 @@ Entities:
       MaxFootRollRadians: 0.180000
       OffsetRootEnabled: true
       OffsetRootBoneName: root
-      OffsetRootMaxTranslation: 0.300000
-      OffsetRootMaxYawRadians: 0.785398
-      OffsetRootTranslationReleaseRate: 4.500000
-      OffsetRootYawReleaseRate: 5.500000
+      OffsetRootMaxTranslation: 0.350000
+      OffsetRootMaxYawRadians: 1.047198
+      OffsetRootTranslationReleaseRate: 4.000000
+      OffsetRootYawReleaseRate: 5.000000
       OffsetRootSpeedReleaseScale: 1.400000
       LocalForwardAxis: [ 0.000000 , 0.000000 , 1.000000 ]
       LocalUpAxis: [ 0.000000 , 1.000000 , 0.000000 ]
@@ -314,10 +315,11 @@ Entities:
       StrafeMode: false
       UseRootMotionPrediction: true
       SampleIntervalSec: 0.050000
-      GroundAccel: 12.000000
-      GroundDecel: 16.000000
-      MaxTurnRateDegPerSec: 190.000000
-      PivotTurnRateDegPerSec: 220.000000
+      GroundAccel: 8.500000
+      GroundDecel: 8.000000
+      GroundFriction: 6.000000
+      MaxTurnRateDegPerSec: 260.000000
+      PivotTurnRateDegPerSec: 320.000000
       PastHorizon0: -0.600000
       PastHorizon1: -0.300000
       PastHorizon2: -0.150000

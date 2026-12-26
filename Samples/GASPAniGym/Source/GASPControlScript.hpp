@@ -67,7 +67,8 @@ private:
                                         const glm::vec3& curFaceDir,
                                         const glm::vec3& desiredFaceDir,
                                         float groundAccel,
-                                        float groundDecel);
+                                        float groundDecel,
+                                        float groundFriction);
 
     bool m_IsCrouching = false;
     bool m_IsPivoting = false;
@@ -113,6 +114,7 @@ private:
     float m_FootstepCooldownL = 0.0f;
     float m_FootstepCooldownR = 0.0f;
     bool m_PrevGrounded = true;
+    int32_t m_SpawnGraceTicks = 4;
     glm::vec3 m_DesiredFaceDir{ 0.0f, 0.0f, -1.0f };
     glm::vec3 m_PrevHorizVel{ 0.0f };
 

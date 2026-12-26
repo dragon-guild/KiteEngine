@@ -139,6 +139,7 @@ void GASPControlScript::OnCreate() {
     m_FootstepCooldownL = 0.0f;
     m_FootstepCooldownR = 0.0f;
     m_PrevGrounded = true;
+    m_SpawnGraceTicks = 4;
     m_DesiredFaceDir = glm::vec3(0.0f, 0.0f, -1.0f);
     m_PoseBonesResolved = false;
     m_PelvisBoneIdx = -1;
@@ -276,7 +277,8 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
                                                        const glm::vec3& curFaceDir,
                                                        const glm::vec3& desiredFaceDir,
                                                        float groundAccel,
-                                                       float groundDecel) {
+                                                       float groundDecel,
+                                                       float groundFriction) {
     Kite::PoseSearchQuery query{};
     const glm::vec2 baseFwdXZ = NormalizeXZ(glm::vec2(curFaceDir.x, curFaceDir.z), glm::vec2(0.0f, -1.0f));
     const glm::vec2 desiredFwdXZ = NormalizeXZ(glm::vec2(desiredFaceDir.x, desiredFaceDir.z), baseFwdXZ);
@@ -289,6 +291,16 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
     const bool accelerating = glm::length(desiredHorizVel) > 0.1f;
     const float accelRate = std::max(0.5f, groundAccel);
     const float decelRate = std::max(0.5f, groundDecel);
+    const float friction = std::max(0.0f, groundFriction);
+
+    const auto moveTowardsXZ = [](const glm::vec2& cur, const glm::vec2& target, float maxDelta) noexcept -> glm::vec2 {
+        const glm::vec2 diff = target - cur;
+        const float diffLen = glm::length(diff);
+        if (diffLen <= maxDelta || diffLen < 1e-5f) {
+            return target;
+        }
+        return cur + (diff / diffLen) * maxDelta;
+    };
 
     auto simulateTrajectory = [&](const std::array<float, 3>& horizons,
                                   std::array<glm::vec2, 3>& outPos,
@@ -302,19 +314,35 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
         for (size_t h = 0; h < horizons.size(); ++h) {
             while (simT + 1e-4f < horizons[h]) {
                 const float step = std::min(kSubDt, horizons[h] - simT);
-                const glm::vec2 velDiff = targetVelXZ - simVelXZ;
-                const float diffLen = glm::length(velDiff);
-                const bool simReversing = accelerating && (glm::dot(simVelXZ, targetVelXZ) < 0.0f);
-                const float maxDelta = ((!accelerating || simReversing) ? std::max(accelRate, decelRate) : accelRate) * step;
-                if (diffLen <= maxDelta || diffLen < 1e-5f) {
-                    simVelXZ = targetVelXZ;
+                const bool hasSimInput = glm::dot(targetVelXZ, targetVelXZ) > 1e-6f;
+                if (friction > 0.0f && step > 0.0f) {
+                    if (!hasSimInput) {
+                        simVelXZ *= std::exp(-friction * step);
+                        simVelXZ = moveTowardsXZ(simVelXZ, glm::vec2(0.0f), decelRate * step);
+                    } else {
+                        const float curSpd = glm::length(simVelXZ);
+                        const bool simReversing = (curSpd > 0.25f) && (glm::dot(simVelXZ, targetVelXZ) < 0.0f);
+                        if (simReversing) {
+                            simVelXZ *= std::exp(-0.5f * friction * step);
+                            simVelXZ = moveTowardsXZ(simVelXZ, targetVelXZ, std::max(accelRate, decelRate) * step);
+                        } else {
+                            const float targetSpdSq = glm::dot(targetVelXZ, targetVelXZ);
+                            if (curSpd > 0.05f && targetSpdSq > 0.0025f) {
+                                const glm::vec2 wishDir = targetVelXZ / std::sqrt(targetSpdSq);
+                                simVelXZ = simVelXZ - (simVelXZ - wishDir * curSpd) * std::min(1.0f, friction * step);
+                            }
+                            simVelXZ = moveTowardsXZ(simVelXZ, targetVelXZ, accelRate * step);
+                        }
+                    }
                 } else {
-                    simVelXZ += (velDiff / diffLen) * maxDelta;
+                    const bool simReversing = accelerating && (glm::dot(simVelXZ, targetVelXZ) < 0.0f);
+                    const float maxDelta = ((!accelerating || simReversing) ? std::max(accelRate, decelRate) : accelRate) * step;
+                    simVelXZ = moveTowardsXZ(simVelXZ, targetVelXZ, maxDelta);
                 }
                 const float simSpeed = glm::length(simVelXZ);
                 const float targetSpeedLen = glm::length(targetVelXZ);
                 glm::vec2 stepTargetFwd = desiredFwdXZ;
-                float stepTurnRadPerSec = glm::radians(190.0f);
+                float stepTurnRadPerSec = glm::radians(260.0f);
                 if (!StrafeMode && targetSpeedLen > 0.1f) {
                     const glm::vec2 targetDirXZ = targetVelXZ / targetSpeedLen;
                     const float simDot = (simSpeed > 0.25f) ? glm::dot(simVelXZ / simSpeed, targetDirXZ) : 1.0f;
@@ -323,7 +351,7 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
                     } else {
                         stepTargetFwd = targetDirXZ;
                         if (m_IsPivoting) {
-                            stepTurnRadPerSec = glm::radians(220.0f);
+                            stepTurnRadPerSec = glm::radians(320.0f);
                         }
                     }
                 }
@@ -357,6 +385,7 @@ void GASPControlScript::BuildAndSubmitMotionMatchQuery(const glm::vec3& curHoriz
         traj.StrafeMode = StrafeMode;
         traj.GroundAccel = groundAccel;
         traj.GroundDecel = groundDecel;
+        traj.GroundFriction = groundFriction;
         traj.IsPivoting = m_IsPivoting;
         traj.TurnTieBreakSign = m_PivotTurnSign;
         traj.DesiredVelocity = desiredHorizVel;
@@ -1028,8 +1057,14 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         ? 0
         : (walkHeld ? 1 : (sprintHeld ? 3 : 2));
 
+    // Grace ticks while Jolt settles GASPHero onto GymFloor on frame 1 so LandStand never triggers on Play.
+    const bool effectiveGrounded = ccc.IsGrounded || (m_SpawnGraceTicks > 0 && !jumpPressed);
+    if (m_SpawnGraceTicks > 0) {
+        --m_SpawnGraceTicks;
+    }
+
     // Clear transient ground turn/start states while airborne so Jump stays clean.
-    if (!ccc.IsGrounded) {
+    if (!effectiveGrounded) {
         m_IsPivoting = false;
         m_PivotHoldTimer = 0.0f;
         m_IsStarting = false;
@@ -1041,7 +1076,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     // Lock a consistent turn sign at pivot entry and prevent endless hold-timer resets.
     m_PivotHoldTimer = std::max(0.0f, m_PivotHoldTimer - dt);
     m_PivotCooldown = std::max(0.0f, m_PivotCooldown - dt);
-    const bool sharpReversal = ccc.IsGrounded && !StrafeMode && !m_IsCrouching && wishLen > 0.05f &&
+    const bool sharpReversal = effectiveGrounded && !StrafeMode && !m_IsCrouching && wishLen > 0.05f &&
                                horizSpeed > 1.35f && velWishDot < -0.35f;
     if (sharpReversal && !m_IsPivoting && m_PivotCooldown <= 0.0f) {
         const float camBiasCrossY = camViewForward.x * preFaceDir.z - camViewForward.z * preFaceDir.x;
@@ -1051,8 +1086,8 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         m_IsPivoting = true;
         m_PivotHoldTimer = 1.15f;
     } else if (m_IsPivoting) {
-        const bool turnFinished = (faceWishDot > 0.65f && velWishDot > 0.45f);
-        const bool reAlignedLowSpeed = (faceWishDot > 0.70f && horizSpeed < 1.2f);
+        const bool turnFinished = (faceWishDot > 0.78f && velWishDot > 0.65f);
+        const bool reAlignedLowSpeed = (faceWishDot > 0.85f && horizSpeed < 0.8f);
         if (StrafeMode || m_IsCrouching || wishLen <= 0.05f || turnFinished || reAlignedLowSpeed || m_PivotHoldTimer <= 0.0f) {
             m_IsPivoting = false;
             m_PivotHoldTimer = 0.0f;
@@ -1061,7 +1096,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     }
 
     // Start state machine for Orient-to-Movement Walk (gait==1) and Run (gait==2) starts from Idle.
-    if (ccc.IsGrounded && !StrafeMode && !m_IsCrouching && !m_IsPivoting && (gait == 1 || gait == 2) && !m_PrevWishActive && horizSpeed < 1.2f) {
+    if (effectiveGrounded && !StrafeMode && !m_IsCrouching && !m_IsPivoting && (gait == 1 || gait == 2) && !m_PrevWishActive && horizSpeed < 1.2f) {
         m_IsStarting = true;
         m_StartGait = gait;
         m_StartHoldTimer = (gait == 1) ? 0.50f : 0.55f;
@@ -1079,7 +1114,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
 
     // Sync dynamic Root Motion steering weights (UE5 GASP-style).
     // Disable horizontal Root Motion while airborne so Jump preserves true physics momentum.
-    const bool applyGroundedRootMotion = EnableRootMotionSteering && ccc.IsGrounded && !m_IsTraversing;
+    const bool applyGroundedRootMotion = EnableRootMotionSteering && effectiveGrounded && !m_IsTraversing;
     ccc.ConsumeRootMotion = applyGroundedRootMotion;
     ccc.EnableRootMotionSteering = applyGroundedRootMotion;
     if (HasComponent<Kite::AnimatorComponent>()) {
@@ -1090,12 +1125,13 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             auto& inst = animRM.AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
             inst.SetMotionMatchGroundSpeed(horizSpeed);
             inst.SetMotionMatchInterruptMode(Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
-            if (gait == 0 && horizSpeed > 0.20f && ccc.IsGrounded && !m_IsTraversing) {
+            if (gait == 0 && horizSpeed > 0.20f && effectiveGrounded && !m_IsTraversing) {
+                const float effDecel = ccc.Settings.GroundDeceleration + 0.5f * ccc.Settings.GroundFriction * horizSpeed;
                 const float stopDist = Kite::DistanceMatching::ComputeStoppingDistance(
-                    horizSpeed, ccc.Settings.GroundDeceleration);
+                    horizSpeed, effDecel);
                 inst.ConfigureMotionMatchDistanceMatching(
                     Kite::DistanceMatchMode::ToTarget, stopDist, "Distance", 0.35f, 2.2f);
-            } else if (m_IsStarting && ccc.IsGrounded && !m_IsTraversing) {
+            } else if (m_IsStarting && effectiveGrounded && !m_IsTraversing) {
                 inst.ConfigureMotionMatchDistanceMatching(
                     Kite::DistanceMatchMode::AdvanceByDistance, horizSpeed * dt, "Distance", 0.55f, 1.8f);
             } else {
@@ -1122,31 +1158,47 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
 
     // Facing rotation: in Orient-to-Movement with Root Motion ON, SceneCharacterBridge owns
     // capsule yaw from RootMotion.YawDelta + bounded steering (no manual double-rotation).
+    // When manual facing control runs, use bounded constant-rate yaw synchronized 1:1 with MotionTrajectoryComponent.
     glm::vec3 targetFaceDir = m_DesiredFaceDir;
-    float effectiveTurnSpeed = TurnSpeed;
     const bool manualFacingControl = StrafeMode || !applyGroundedRootMotion;
     if (StrafeMode) {
         targetFaceDir = camViewForward;
     } else if (wishLen > 0.05f) {
-        if (!ccc.IsGrounded) {
+        if (!effectiveGrounded) {
             targetFaceDir = wishDir;
-            effectiveTurnSpeed = 4.0f;
         } else if (velWishDot < -0.20f && horizSpeed > 1.15f) {
             targetFaceDir = velDir; // Hold current facing through braking phase before turning
         } else {
             targetFaceDir = wishDir;
-            if (m_IsPivoting) {
-                effectiveTurnSpeed = std::max(TurnSpeed, 11.0f);
-            }
         }
     }
     if (glm::length(targetFaceDir) > 1e-4f) {
         m_DesiredFaceDir = glm::normalize(targetFaceDir);
         if (manualFacingControl) {
             const float targetYaw = std::atan2(m_DesiredFaceDir.x, m_DesiredFaceDir.z) + glm::radians(MeshForwardYawOffsetDeg);
-            const glm::quat targetRot = glm::angleAxis(targetYaw, glm::vec3(0.0f, 1.0f, 0.0f));
-            const float alpha = 1.0f - std::exp(-effectiveTurnSpeed * dt);
-            tc.Rotation = glm::normalize(glm::slerp(tc.Rotation, targetRot, std::clamp(alpha, 0.0f, 1.0f)));
+            const glm::vec3 curFwdRaw = tc.Rotation * glm::vec3(0.0f, 0.0f, 1.0f);
+            const float curYaw = std::atan2(curFwdRaw.x, curFwdRaw.z);
+            float deltaYaw = targetYaw - curYaw;
+            constexpr float kPi = 3.14159265358979323846f;
+            while (deltaYaw > kPi) deltaYaw -= 2.0f * kPi;
+            while (deltaYaw < -kPi) deltaYaw += 2.0f * kPi;
+            if (m_IsPivoting && std::abs(std::abs(deltaYaw) - kPi) < 0.20f) {
+                deltaYaw = (m_PivotTurnSign >= 0.0f ? 1.0f : -1.0f) * std::abs(deltaYaw);
+            }
+            float turnRateDeg = 260.0f;
+            if (StrafeMode) {
+                turnRateDeg = 480.0f;
+            } else if (!effectiveGrounded) {
+                turnRateDeg = 140.0f;
+            } else if (HasComponent<Kite::MotionTrajectoryComponent>()) {
+                const auto& traj = GetComponent<Kite::MotionTrajectoryComponent>();
+                turnRateDeg = m_IsPivoting ? traj.PivotTurnRateDegPerSec : traj.MaxTurnRateDegPerSec;
+            } else if (m_IsPivoting) {
+                turnRateDeg = 320.0f;
+            }
+            const float maxStepRad = glm::radians(std::max(10.0f, turnRateDeg)) * dt;
+            const float nextYaw = curYaw + std::clamp(deltaYaw, -maxStepRad, maxStepRad);
+            tc.Rotation = glm::angleAxis(nextYaw, glm::vec3(0.0f, 1.0f, 0.0f));
             if (ccc.RuntimeController) {
                 ccc.RuntimeController->SetRotation(tc.Rotation);
             }
@@ -1175,26 +1227,30 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
     }
 
     BuildAndSubmitMotionMatchQuery(curHorizVel, desiredHorizVel, curFaceDir, m_DesiredFaceDir,
-                                    ccc.Settings.GroundAcceleration, ccc.Settings.GroundDeceleration);
+                                    ccc.Settings.GroundAcceleration, ccc.Settings.GroundDeceleration,
+                                    ccc.Settings.GroundFriction);
 
     if (HasComponent<Kite::LocomotionWarpingComponent>()) {
         auto& lw = GetComponent<Kite::LocomotionWarpingComponent>();
         const bool suppressOrientWarp = StrafeMode || m_IsPivoting ||
             (m_IsStarting && faceWishDot < 0.50f) ||
             (wishLen > 0.05f && horizSpeed > 0.5f && velWishDot < 0.20f);
-        lw.Enabled = ccc.IsGrounded && !m_IsTraversing;
-        lw.Config.EnableFootLocking = ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.25f;
-        lw.Config.EnablePelvisSpring = ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.25f;
-        lw.Config.EnableFootRoll = ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.25f;
+        lw.Enabled = effectiveGrounded && !m_IsTraversing;
+        lw.Config.EnableFootLocking = effectiveGrounded && !m_IsTraversing && horizSpeed > 0.25f;
+        lw.Config.EnablePelvisSpring = effectiveGrounded && !m_IsTraversing && horizSpeed > 0.25f;
+        lw.Config.EnableFootRoll = effectiveGrounded && !m_IsTraversing && horizSpeed > 0.25f;
         lw.Config.ReferenceClipSpeed = targetSpeed;
         lw.Config.OrientationWeight = suppressOrientWarp ? 0.0f : 0.80f;
-        lw.Config.StrideWeight = (horizSpeed > 0.25f) ? ((m_IsPivoting || m_IsStarting) ? 0.35f : 0.45f) : 0.0f;
+        lw.Config.StrideWeight = (horizSpeed > 0.25f) ? ((m_IsPivoting || m_IsStarting) ? 0.30f : 0.45f) : 0.0f;
+        lw.OffsetRootConfig.Mode = (m_IsPivoting || gait == 0)
+            ? Kite::OffsetRootBoneMode::Accumulate
+            : Kite::OffsetRootBoneMode::Release;
     }
 
     // Drive additive Lean banking from actual lateral acceleration + turn anticipation (UE5 GASP-style).
     float targetLeanL = 0.0f;
     float targetLeanR = 0.0f;
-    if (!ccc.IsGrounded || m_IsTraversing) {
+    if (!effectiveGrounded || m_IsTraversing) {
         m_PrevHorizVel = glm::vec3(0.0f);
     } else {
         if (!StrafeMode && !m_IsCrouching && horizSpeed > 1.2f) {
@@ -1229,7 +1285,7 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
 
     if (HasComponent<Kite::AnimatorComponent>()) {
         auto& anim = GetComponent<Kite::AnimatorComponent>();
-        anim.SetBool("IsGrounded", ccc.IsGrounded);
+        anim.SetBool("IsGrounded", effectiveGrounded);
         anim.SetBool("IsCrouching", m_IsCrouching);
         anim.SetBool("StrafeMode", StrafeMode);
         anim.SetBool("IsPivoting", m_IsPivoting);
@@ -1244,10 +1300,10 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         // Footstep & landing spatial audio synced to FootLock curves.
         m_FootstepCooldownL = std::max(0.0f, m_FootstepCooldownL - dt);
         m_FootstepCooldownR = std::max(0.0f, m_FootstepCooldownR - dt);
-        if (!m_PrevGrounded && ccc.IsGrounded) {
+        if (!m_PrevGrounded && effectiveGrounded) {
             PlaySoundCue("audio/cues/SC_Land_Generic.kiteasset", tc.Translation, 0.70f, 1.0f);
         }
-        m_PrevGrounded = ccc.IsGrounded;
+        m_PrevGrounded = effectiveGrounded;
         if (ccc.IsGrounded && !m_IsTraversing && horizSpeed > 0.35f &&
             anim.AnimatorInstance && anim.AnimatorInstance->GetStateMachine()) {
             const auto& inst = anim.AnimatorInstance->GetStateMachine()->GetInstanceState();
