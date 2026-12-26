@@ -254,15 +254,22 @@ namespace {
                     if (!IsFiniteTransform(targetModel)) {
                         return rollbackNonFinite("RigGraphVM SetBoneModel produced non-finite transform");
                     }
+                    const size_t bIdx = static_cast<size_t>(op.BoneIndex);
+                    if (op.ScalarA >= 0.5f) {
+                        targetModel.Scale = BoneTransform::FromMatrix(scratch.ModelGlobals[bIdx]).Scale;
+                    }
                     const BoneTransform parentModel = ComputeParentModelTransform(
-                        rig, static_cast<size_t>(op.BoneIndex), scratch.ModelGlobals);
+                        rig, bIdx, scratch.ModelGlobals);
                     const glm::mat4 localMat = glm::inverse(parentModel.ToMatrix()) * targetModel.ToMatrix();
-                    const BoneTransform targetLocal = BoneTransform::FromMatrix(localMat);
+                    BoneTransform targetLocal = BoneTransform::FromMatrix(localMat);
+                    if (op.ScalarA >= 0.5f) {
+                        targetLocal.Scale = ioPose.Transforms[bIdx].Scale;
+                    }
                     if (!IsFiniteTransform(targetLocal)) {
                         return rollbackNonFinite("RigGraphVM SetBoneModel local decomposition non-finite");
                     }
                     const float w = std::clamp(op.Weight, 0.0f, 1.0f);
-                    auto& cur = ioPose.Transforms[static_cast<size_t>(op.BoneIndex)];
+                    auto& cur = ioPose.Transforms[bIdx];
                     cur = BoneTransform::Blend(cur, targetLocal, w);
                     scratch.TransformRegs[dst] = cur;
                     scratch.GlobalsDirty = true;
@@ -299,15 +306,24 @@ namespace {
                     } else {
                         break;
                     }
+                    const size_t bIdx = static_cast<size_t>(op.BoneIndex);
+                    const BoneTransform curModel = BoneTransform::FromMatrix(scratch.ModelGlobals[bIdx]);
                     BoneTransform targetModel;
                     targetModel.Translation = parentSrcModel.Translation + parentSrcModel.Rotation * op.VecA;
                     targetModel.Rotation = SafeNormalize(parentSrcModel.Rotation * SafeNormalize(op.QuatA));
-                    targetModel.Scale = parentSrcModel.Scale;
+                    targetModel.Scale = (op.ScalarA >= 0.5f) ? curModel.Scale : parentSrcModel.Scale;
+                    if (op.ScalarC >= 0.5f && op.ScalarC < 1.5f) {
+                        targetModel.Rotation = curModel.Rotation;
+                    } else if (op.ScalarC >= 1.5f) {
+                        targetModel.Translation = curModel.Translation;
+                    }
 
-                    const size_t bIdx = static_cast<size_t>(op.BoneIndex);
                     const BoneTransform ownParentModel = ComputeParentModelTransform(rig, bIdx, scratch.ModelGlobals);
-                    const BoneTransform targetLocal = BoneTransform::FromMatrix(
+                    BoneTransform targetLocal = BoneTransform::FromMatrix(
                         glm::inverse(ownParentModel.ToMatrix()) * targetModel.ToMatrix());
+                    if (op.ScalarA >= 0.5f) {
+                        targetLocal.Scale = ioPose.Transforms[bIdx].Scale;
+                    }
                     if (!IsFiniteTransform(targetLocal)) {
                         return rollbackNonFinite("ParentConstraint non-finite transform");
                     }
@@ -483,8 +499,47 @@ namespace {
                     const uint32_t slotIdx = op.Iterations;
                     if (slotIdx >= scratch.SpringStates.size()) break;
                     auto& st = scratch.SpringStates[slotIdx];
-                    const glm::vec3 goalPos = ioPose.Transforms[bIdx].Translation;
                     const float dt = std::clamp(ctx.FixedDt, 0.0f, 0.05f);
+                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
+                    if (op.ScalarA >= 0.5f) {
+                        // Model-space unconditionally stable semi-implicit damped spring (matches UE5 RigUnit_SpringInterpVectorV2).
+                        ensureGlobals();
+                        const glm::vec3 goalPos = (op.ScalarC >= 0.5f && op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.VecRegs.size())
+                            ? scratch.VecRegs[op.SrcRegA]
+                            : glm::vec3(scratch.ModelGlobals[bIdx][3]);
+                        if (!st.Initialized || dt <= 1e-6f) {
+                            st.Position = goalPos;
+                            st.Velocity = glm::vec3(0.0f);
+                            st.Initialized = true;
+                        } else {
+                            const float k = std::max(0.0f, op.SpringStiffness);
+                            const float c = std::max(0.0f, op.SpringDamping);
+                            const float denom = 1.0f + dt * c + dt * dt * k;
+                            st.Velocity = (st.Velocity + dt * k * (goalPos - st.Position)) / denom;
+                            st.Position += st.Velocity * dt;
+                        }
+                        if (!IsFiniteVec3(st.Position) || !IsFiniteVec3(st.Velocity)) {
+                            return rollbackNonFinite("SpringStep produced non-finite spring state");
+                        }
+                        if (op.ClampMax > 1e-4f) {
+                            const glm::vec3 delta = st.Position - goalPos;
+                            const float dist = glm::length(delta);
+                            if (dist > op.ClampMax) {
+                                st.Position = goalPos + delta * (op.ClampMax / dist);
+                            }
+                        }
+                        const glm::vec3 blendedModelPos = glm::mix(goalPos, st.Position, w);
+                        const int32_t pIdx = rig.GetBones()[bIdx].ParentID;
+                        const glm::mat4 parentMat = (pIdx >= 0 && static_cast<size_t>(pIdx) < scratch.ModelGlobals.size())
+                            ? scratch.ModelGlobals[static_cast<size_t>(pIdx)]
+                            : glm::mat4(1.0f);
+                        ioPose.Transforms[bIdx].Translation = glm::vec3(
+                            glm::inverse(parentMat) * glm::vec4(blendedModelPos, 1.0f));
+                        scratch.VecRegs[dst] = blendedModelPos;
+                        scratch.GlobalsDirty = true;
+                        break;
+                    }
+                    const glm::vec3 goalPos = ioPose.Transforms[bIdx].Translation;
                     if (!st.Initialized || dt <= 1e-6f) {
                         st.Position = goalPos;
                         st.Velocity = glm::vec3(0.0f);
@@ -497,7 +552,6 @@ namespace {
                     if (!IsFiniteVec3(st.Position) || !IsFiniteVec3(st.Velocity)) {
                         return rollbackNonFinite("SpringStep produced non-finite spring state");
                     }
-                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
                     ioPose.Transforms[bIdx].Translation = glm::mix(goalPos, st.Position, w);
                     scratch.VecRegs[dst] = ioPose.Transforms[bIdx].Translation;
                     scratch.GlobalsDirty = true;

@@ -993,6 +993,119 @@ namespace {
         }
     }
 
+    void TestModelSpaceSpringAndScalePreservingParent() {
+        auto rig = std::make_shared<Skeleton>("ScaledSpringRig");
+        Bone root = MakeBone("FBX_Root", -1, { 0.0f, 0.0f, 0.0f });
+        root.LocalTransform = glm::scale(glm::mat4(1.0f), glm::vec3(0.01f));
+        const int rIdx = rig->AddBone(root);
+        const int bIdx = rig->AddBone(MakeBone("Body", rIdx, { 0.0f, 200.0f, 0.0f }));
+        const int tIdx = rig->AddBone(MakeBone("Tip", bIdx, { 0.0f, 100.0f, 0.0f }));
+        const size_t n = rig->GetBoneCount();
+        std::vector<glm::mat4> globals(n, glm::mat4(1.0f));
+        for (size_t i = 0; i < n; ++i) {
+            const auto* b = rig->GetBone(static_cast<int>(i));
+            globals[i] = (b->ParentID >= 0)
+                ? (globals[static_cast<size_t>(b->ParentID)] * b->LocalTransform)
+                : b->LocalTransform;
+            if (auto* mut = rig->GetBone(static_cast<int>(i))) {
+                mut->InverseBindMatrix = glm::inverse(globals[i]);
+            }
+        }
+        rig->RebuildDerivedData();
+
+        RigGraphDefinition def;
+        def.SchemaVersion = kRigGraphSchemaVersion;
+        def.Id = "rig_scaled_spring_test";
+        def.Name = "ScaledSpringTest";
+
+        RigControlDefinition bodyCtrl;
+        bodyCtrl.Name = "BodyCtrl";
+        bodyCtrl.ParentSpace = RigSpaceType::RigModel;
+        bodyCtrl.OffsetTransform.Translation = glm::vec3(0.0f, 2.0f, 0.0f);
+        def.Controls.push_back(bodyCtrl);
+
+        RigGraphNodeDefinition gBody;
+        gBody.Id = "g_body";
+        gBody.OpCode = RigGraphOpCode::GetControl;
+        gBody.ControlName = "BodyCtrl";
+
+        RigGraphNodeDefinition pBody;
+        pBody.Id = "p_body";
+        pBody.OpCode = RigGraphOpCode::ParentConstraint;
+        pBody.PrimaryBone = "Body";
+        pBody.ScalarA = 1.0f; // preserve bone local scale under 0.01 root
+        pBody.ScalarC = 1.0f; // position-only filter
+        pBody.InputNodeIds = { "g_body" };
+
+        RigGraphNodeDefinition spTip;
+        spTip.Id = "sp_tip";
+        spTip.OpCode = RigGraphOpCode::SpringStep;
+        spTip.PrimaryBone = "Tip";
+        spTip.ScalarA = 1.0f; // model-space spring
+        spTip.SpringStiffness = 180.0f;
+        spTip.SpringDamping = 18.0f;
+        spTip.ClampMax = 0.25f;
+        spTip.Iterations = 0u;
+        spTip.Weight = 1.0f;
+        spTip.InputNodeIds = { "p_body" };
+
+        def.Nodes = { gBody, pBody, spTip };
+
+        std::string err;
+        std::shared_ptr<RigGraphProgram> prog;
+        Check(RigGraphProgram::Compile(def, *rig, prog, &err), "Compile scaled spring RigGraph");
+        if (!prog) {
+            std::cerr << "  scaled spring compile err: " << err << "\n";
+            return;
+        }
+
+        RigControlStateBuffer cs;
+        cs.InitializeFromProgram(*prog);
+        AnimationPose pose;
+        pose.InitFromSkeletonBindPose(*rig);
+        RigGraphScratch scratch;
+        RigGraphExecutionContext ctx;
+        ctx.FixedDt = 1.0f / 60.0f;
+        ctx.ControlState = &cs;
+
+        // Frame 0: bind pose baseline
+        Check(RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, &err), "Scaled spring warmup");
+        std::vector<glm::mat4> outG;
+        pose.ComputeGlobalMatrices(*rig, outG);
+        Check(ApproxVec3(glm::vec3(outG[bIdx][3]), glm::vec3(0.0f, 2.0f, 0.0f), 1e-3f),
+              "ParentConstraint(ScalarA=1) keeps Body at 2m");
+        Check(ApproxVec3(pose.Transforms[bIdx].Scale, glm::vec3(1.0f), 1e-4f),
+              "ParentConstraint(ScalarA=1) preserves Body local scale (1,1,1) under 0.01 root");
+        Check(ApproxVec3(glm::vec3(outG[tIdx][3]), glm::vec3(0.0f, 3.0f, 0.0f), 1e-3f),
+              "Model-space SpringStep keeps Tip at 3m initially");
+
+        // Jump BodyCtrl by (+1.0, 0, 0) and rotate BodyCtrl 45 deg (must be ignored by ScalarC=1)
+        BoneTransform moved;
+        moved.Translation = glm::vec3(1.0f, 0.0f, 0.0f);
+        moved.Rotation = glm::angleAxis(glm::radians(45.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        cs.SetTransform(*prog, "BodyCtrl", moved, false);
+
+        Check(RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, &err), "Scaled spring step 1");
+        pose.ComputeGlobalMatrices(*rig, outG);
+        Check(ApproxVec3(glm::vec3(outG[bIdx][3]), glm::vec3(1.0f, 2.0f, 0.0f), 1e-3f),
+              "ParentConstraint(ScalarA=1) moves Body accurately in meters without 100x blowup");
+        Check(std::abs(glm::dot(pose.Transforms[bIdx].Rotation, glm::quat(1.0f, 0.0f, 0.0f, 0.0f))) > 0.9999f,
+              "ParentConstraint(ScalarC=1) position-only preserves Body rotation");
+        const float tipXAfter1 = outG[tIdx][3].x;
+        Check(tipXAfter1 >= 0.74f && tipXAfter1 <= 0.85f,
+              "Model-space SpringStep lags behind goal and obeys ClampMax=0.25m");
+        Check(ApproxVec3(pose.Transforms[tIdx].Scale, glm::vec3(1.0f), 1e-4f),
+              "Model-space SpringStep preserves Tip local scale under 0.01 root");
+
+        for (int step = 0; step < 90; ++step) {
+            pose.InitFromSkeletonBindPose(*rig);
+            Check(RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, &err), "Scaled spring converge step");
+        }
+        pose.ComputeGlobalMatrices(*rig, outG);
+        Check(ApproxVec3(glm::vec3(outG[tIdx][3]), glm::vec3(1.0f, 3.0f, 0.0f), 0.01f),
+              "Model-space SpringStep converges smoothly to new parent goal");
+    }
+
 } // namespace
 
 int main() {
@@ -1002,6 +1115,7 @@ int main() {
     TestEndToEndRigGraphLoadingBindPoseAndBoolControl();
     TestMechanicalSolversAndMath();
     TestFourLegSpiderMechZeroAlloc();
+    TestModelSpaceSpringAndScalePreservingParent();
 
     if (g_Failures != 0) {
         std::cerr << "KiteM57ControlRigRuntimeTests FAILED (" << g_Failures << " failures)\n";
