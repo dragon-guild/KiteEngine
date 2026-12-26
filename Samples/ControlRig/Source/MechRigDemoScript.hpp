@@ -29,9 +29,14 @@ public:
     bool TrackTargetMarker = false;
     bool FollowCamera = true;
     bool BarrelAvoidance = true;
-    float MoveSpeed = 3.8f;
-    float SprintSpeed = 6.2f;
-    float TurnSpeedDeg = 75.0f;
+    float MoveSpeed = 4.0f;
+    float SprintSpeed = 6.5f;
+    float TurnSpeedDeg = 68.0f;
+    float TurretTraverseDegPerSec = 78.0f;
+    float GunElevationDegPerSec = 45.0f;
+    float ReloadTime = 1.4f;
+    float MuzzleVelocity = 78.0f;
+    float ShellGravity = 9.81f;
     float StepTriggerDistance = 1.05f;
     float StepDuration = 0.26f;
     float CrouchDepth = 0.55f;
@@ -44,7 +49,6 @@ public:
     static void RegisterFields(Kite::ScriptFieldRegistry& reg);
 
     void OnCreate() override;
-    void OnUpdate(Kite::Timestep ts) override;
     void OnFixedUpdate(Kite::Timestep ts) override;
 
 private:
@@ -60,10 +64,32 @@ private:
         bool Initialized = false;
     };
 
+    struct ActiveShell {
+        Kite::Entity Ent{};
+        glm::vec3 Pos{ 0.0f };
+        glm::vec3 Vel{ 0.0f };
+        float Life = 0.0f;
+        bool Active = false;
+    };
+
+    struct ActiveExplosion {
+        Kite::Entity Ent{};
+        glm::vec3 Pos{ 0.0f };
+        float Timer = 0.0f;
+        float Duration = 0.42f;
+        bool Active = false;
+    };
+
     Kite::Entity FindEntityByTag(const char* tag) const;
     bool SampleGround(const glm::vec2& worldXZ, float refY, glm::vec3& outHitPos, glm::vec3& outHitNorm) const;
+    void EnsureFxPool();
+    void SetEntityVisible(Kite::Entity ent, bool visible) const;
+    void ResetFxState();
     void ResetGaitState();
     void TriggerRecoil(const glm::vec3& gunDirXZ);
+    void FireCannon(const glm::vec3& muzzleWorld, const glm::vec3& barrelDirWorld);
+    void SpawnExplosion(const glm::vec3& pos, float scaleMul = 1.0f);
+    void UpdateBallisticsAndFx(float dt);
     void UpdateCameraAndAim(float dt);
     void UpdateAutoDemo(float dt);
     void UpdatePlayableMech(float dt);
@@ -72,11 +98,18 @@ private:
     glm::quat m_SpawnRot{ 1.0f, 0.0f, 0.0f, 0.0f };
     glm::vec2 m_VelXZ{ 0.0f };
     float m_ChassisYawRad = 0.0f;
+    float m_TurretYawWorldRad = 0.0f;
+    float m_GunPitchRad = 0.12f;
     float m_CamYawRad = 0.0f;
-    float m_CamPitchRad = -0.22f;
+    float m_CamPitchRad = -0.18f;
     float m_CamDist = 15.5f;
     glm::vec3 m_SmoothedCamPos{ 0.0f };
     bool m_CamInitialized = false;
+
+    bool m_GunnerZoom = false;
+    float m_ZoomBlend = 0.0f;
+    float m_CamShake = 0.0f;
+    float m_ReloadCooldown = 0.0f;
 
     bool m_Crouching = false;
     float m_CrouchBlend = 0.0f;
@@ -87,8 +120,12 @@ private:
     float m_SmoothedGroundY = 0.30f;
     bool m_GroundYInitialized = false;
 
-    glm::vec3 m_AimWorldPos{ 0.0f, 4.2f, 9.5f };
+    glm::vec3 m_DesiredAimWorldPos{ 0.0f, 4.2f, 22.0f };
+    glm::vec3 m_ActualAimWorldPos{ 0.0f, 4.2f, 22.0f };
+    glm::vec3 m_CurrentBarrelDirWorld{ 0.0f, 0.12f, 0.99f };
     glm::vec3 m_CurrentGunDirXZ{ 0.0f, 0.0f, 1.0f };
+    glm::vec3 m_CurrentMuzzleWorld{ 0.0f, 4.0f, 5.5f };
+
     float m_RecoilOffsetCm = 0.0f;
     float m_RecoilImpulse = 0.0f;
     glm::vec2 m_RecoilDirXZ{ 0.0f, 1.0f };
@@ -97,12 +134,22 @@ private:
     std::array<LegGaitState, 4> m_Legs{};
     int m_LastSteppedPair = 1;
 
+    bool m_FxPoolReady = false;
+    Kite::Entity m_AimReticleEnt{};
+    Kite::Entity m_GunReticleEnt{};
+    Kite::Entity m_MuzzleFlashEnt{};
+    float m_MuzzleFlashTimer = 0.0f;
+    std::array<ActiveShell, 6> m_Shells{};
+    std::array<ActiveExplosion, 4> m_Explosions{};
+
     float m_Time = 0.0f;
     bool m_PrevAutoDemo = false;
     bool m_PrevP = false;
     bool m_PrevR = false;
     bool m_PrevT = false;
     bool m_PrevC = false;
+    bool m_PrevV = false;
     bool m_PrevSpace = false;
     bool m_PrevLMB = false;
+    bool m_PrevRMB = false;
 };
