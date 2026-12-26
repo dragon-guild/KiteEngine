@@ -2074,7 +2074,7 @@ namespace Kite {
                 AnimationDependencyKind kind = AnimationDependencyKind::AnimationClip;
                 if (node.NodeType == "RuntimeRetarget") {
                     kind = AnimationDependencyKind::RetargetProfile;
-                } else if (node.NodeType == "ExecuteRigGraph") {
+                } else if (node.NodeType == "ExecuteRigGraph" || node.NodeType == "RigGraph") {
                     kind = AnimationDependencyKind::AnimationRigGraph;
                 } else if (node.NodeType == "InvokeLinkedLayer") {
                     kind = AnimationDependencyKind::AnimatorController;

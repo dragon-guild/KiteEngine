@@ -278,35 +278,10 @@ namespace {
                     break;
                 }
                 case RigGraphOpCode::AimConstraint: {
-                    if (!validPrimary) {
-                        if (!op.AllowMissingOptional) return rollbackNonFinite("AimConstraint invalid bone");
-                        break;
+                    const char* err = nullptr;
+                    if (!RigGraphDetail::ExecuteAimConstraint(op, rig, ioPose, scratch, ctx, err)) {
+                        return rollbackNonFinite(err ? err : "AimConstraint failed");
                     }
-                    ensureGlobals();
-                    const size_t bIdx = static_cast<size_t>(op.BoneIndex);
-                    const BoneTransform curModel = BoneTransform::FromMatrix(scratch.ModelGlobals[bIdx]);
-                    const glm::vec3 targetPos = validSecondary
-                        ? (glm::vec3(scratch.ModelGlobals[static_cast<size_t>(op.SecondaryBoneIndex)][3]) + op.VecA)
-                        : ((op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.VecRegs.size())
-                            ? scratch.VecRegs[op.SrcRegA]
-                            : op.VecA);
-                    const glm::vec3 toTarget = targetPos - curModel.Translation;
-                    if (!IsFiniteVec3(toTarget) || glm::dot(toTarget, toTarget) < 1e-10f) break;
-
-                    const glm::vec3 aimDir = SafeNormalizeVec3(toTarget, glm::vec3(0.0f, 0.0f, 1.0f));
-                    const glm::vec3 localFwd = SafeNormalizeVec3(op.VecB, glm::vec3(0.0f, 0.0f, 1.0f));
-                    const glm::vec3 curWorldFwd = curModel.Rotation * localFwd;
-                    const glm::quat deltaWorld = SafeRotationBetween(curWorldFwd, aimDir);
-                    const glm::quat targetModelRot = SafeNormalize(deltaWorld * curModel.Rotation);
-
-                    const BoneTransform parentModel = ComputeParentModelTransform(rig, bIdx, scratch.ModelGlobals);
-                    const glm::quat targetLocalRot = SafeNormalize(glm::inverse(parentModel.Rotation) * targetModelRot);
-                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
-                    ioPose.Transforms[bIdx].Rotation = SafeNormalize(
-                        glm::slerp(SafeNormalize(ioPose.Transforms[bIdx].Rotation), targetLocalRot, w));
-                    scratch.QuatRegs[dst] = ioPose.Transforms[bIdx].Rotation;
-                    scratch.TransformRegs[dst] = ioPose.Transforms[bIdx];
-                    scratch.GlobalsDirty = true;
                     break;
                 }
                 case RigGraphOpCode::ParentConstraint: {
@@ -411,61 +386,10 @@ namespace {
                     break;
                 }
                 case RigGraphOpCode::TwoBoneIK: {
-                    if (!validPrimary || !validSecondary || !validEnd) {
-                        if (!op.AllowMissingOptional) return rollbackNonFinite("TwoBoneIK requires 3 valid bones");
-                        break;
+                    const char* err = nullptr;
+                    if (!RigGraphDetail::ExecuteTwoBoneIK(op, rig, ioPose, scratch, ctx, err)) {
+                        return rollbackNonFinite(err ? err : "TwoBoneIK failed");
                     }
-                    ensureGlobals();
-                    const size_t aIdx = static_cast<size_t>(op.BoneIndex);
-                    const size_t bIdx = static_cast<size_t>(op.SecondaryBoneIndex);
-                    const size_t cIdx = static_cast<size_t>(op.EndBoneIndex);
-
-                    const glm::vec3 aPos = glm::vec3(scratch.ModelGlobals[aIdx][3]);
-                    const glm::vec3 bPos = glm::vec3(scratch.ModelGlobals[bIdx][3]);
-                    const glm::vec3 cPos = glm::vec3(scratch.ModelGlobals[cIdx][3]);
-                    const glm::vec3 targetPos = (op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.VecRegs.size())
-                        ? scratch.VecRegs[op.SrcRegA] : op.VecA;
-
-                    const float lenAB = glm::length(bPos - aPos);
-                    const float lenBC = glm::length(cPos - bPos);
-                    if (lenAB < 1e-4f || lenBC < 1e-4f) break;
-
-                    const glm::vec3 aToT = targetPos - aPos;
-                    const float dist = std::clamp(glm::length(aToT), std::abs(lenAB - lenBC) + 1e-4f, (lenAB + lenBC) - 1e-4f);
-                    if (dist < 1e-4f) break;
-
-                    const glm::vec3 dirAT = aToT / glm::max(1e-5f, glm::length(aToT));
-                    const float cosAngleA = std::clamp(
-                        (lenAB * lenAB + dist * dist - lenBC * lenBC) / (2.0f * lenAB * dist), -1.0f, 1.0f);
-                    glm::vec3 bendNormal = glm::cross(dirAT, SafeNormalizeVec3(op.VecB - aPos, glm::vec3(0.0f, 0.0f, 1.0f)));
-                    if (glm::dot(bendNormal, bendNormal) < 1e-6f) {
-                        bendNormal = glm::cross(dirAT, glm::vec3(1.0f, 0.0f, 0.0f));
-                    }
-                    bendNormal = SafeNormalizeVec3(bendNormal, glm::vec3(1.0f, 0.0f, 0.0f));
-                    const glm::vec3 perpDir = SafeNormalizeVec3(glm::cross(bendNormal, dirAT), glm::vec3(0.0f, 1.0f, 0.0f));
-                    const float sinAngleA = std::sqrt(std::max(0.0f, 1.0f - cosAngleA * cosAngleA));
-                    const glm::vec3 newBPos = aPos + (dirAT * cosAngleA + perpDir * sinAngleA) * lenAB;
-
-                    const float w = std::clamp(op.Weight, 0.0f, 1.0f);
-                    const glm::quat deltaA = SafeRotationBetween(bPos - aPos, newBPos - aPos);
-                    const BoneTransform parentA = ComputeParentModelTransform(rig, aIdx, scratch.ModelGlobals);
-                    const glm::quat curModelA = BoneTransform::FromMatrix(scratch.ModelGlobals[aIdx]).Rotation;
-                    const glm::quat targetLocalA = SafeNormalize(glm::inverse(parentA.Rotation) * (deltaA * curModelA));
-                    ioPose.Transforms[aIdx].Rotation = SafeNormalize(
-                        glm::slerp(SafeNormalize(ioPose.Transforms[aIdx].Rotation), targetLocalA, w));
-
-                    scratch.GlobalsDirty = true;
-                    ensureGlobals();
-                    const glm::vec3 updatedB = glm::vec3(scratch.ModelGlobals[bIdx][3]);
-                    const glm::vec3 updatedC = glm::vec3(scratch.ModelGlobals[cIdx][3]);
-                    const glm::quat deltaB = SafeRotationBetween(updatedC - updatedB, targetPos - updatedB);
-                    const BoneTransform parentB = ComputeParentModelTransform(rig, bIdx, scratch.ModelGlobals);
-                    const glm::quat curModelB = BoneTransform::FromMatrix(scratch.ModelGlobals[bIdx]).Rotation;
-                    const glm::quat targetLocalB = SafeNormalize(glm::inverse(parentB.Rotation) * (deltaB * curModelB));
-                    ioPose.Transforms[bIdx].Rotation = SafeNormalize(
-                        glm::slerp(SafeNormalize(ioPose.Transforms[bIdx].Rotation), targetLocalB, w));
-                    scratch.GlobalsDirty = true;
-                    scratch.VecRegs[dst] = targetPos;
                     break;
                 }
                 case RigGraphOpCode::FABRIK: {
@@ -596,6 +520,7 @@ namespace {
                         case RigMathSubOp::Cos: res = std::cos(a); break;
                         case RigMathSubOp::Sqrt: res = std::sqrt(std::max(0.0f, a)); break;
                         case RigMathSubOp::Lerp: res = std::lerp(a, b, std::clamp(c, 0.0f, 1.0f)); break;
+                        case RigMathSubOp::Atan2: res = std::atan2(a, b); break;
                         default: res = a; break;
                     }
                     if (!std::isfinite(res)) {
@@ -617,6 +542,20 @@ namespace {
                         case RigMathSubOp::Cross: res = glm::cross(a, b); break;
                         case RigMathSubOp::Lerp: res = glm::mix(a, b, std::clamp(c, 0.0f, 1.0f)); break;
                         case RigMathSubOp::Dot: scratch.ScalarRegs[dst] = glm::dot(a, b); break;
+                        case RigMathSubOp::Length: {
+                            const float len = glm::length(a);
+                            if (!std::isfinite(len)) {
+                                return rollbackNonFinite("RigGraphVM MathVec3 Length produced non-finite result");
+                            }
+                            scratch.ScalarRegs[dst] = len;
+                            res = a;
+                            break;
+                        }
+                        case RigMathSubOp::ProjectOnPlane: {
+                            const glm::vec3 n = SafeNormalizeVec3(b, glm::vec3(0.0f, 1.0f, 0.0f));
+                            res = a - n * glm::dot(a, n);
+                            break;
+                        }
                         default: res = a; break;
                     }
                     if (!IsFiniteVec3(res)) {
@@ -635,8 +574,35 @@ namespace {
                         case RigMathSubOp::Slerp: res = SafeNormalize(glm::slerp(qa, qb, std::clamp(c, 0.0f, 1.0f))); break;
                         case RigMathSubOp::Inverse: res = SafeNormalize(glm::inverse(qa)); break;
                         case RigMathSubOp::FromAxisAngle: {
-                            const glm::vec3 axis = SafeNormalizeVec3(op.VecA, glm::vec3(0.0f, 1.0f, 0.0f));
-                            res = SafeNormalize(glm::angleAxis(op.ScalarA, axis));
+                            const float angle = (op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.ScalarRegs.size())
+                                ? scratch.ScalarRegs[op.SrcRegA] : op.ScalarA;
+                            const glm::vec3 axisSrc = (op.SrcRegB != 0xFFFFu && op.SrcRegB < scratch.VecRegs.size())
+                                ? scratch.VecRegs[op.SrcRegB] : op.VecA;
+                            const glm::vec3 axis = SafeNormalizeVec3(axisSrc, glm::vec3(0.0f, 1.0f, 0.0f));
+                            res = SafeNormalize(glm::angleAxis(angle, axis));
+                            break;
+                        }
+                        case RigMathSubOp::ToEulerDeg: {
+                            const glm::vec3 eulerDeg = glm::degrees(glm::eulerAngles(qa));
+                            if (!IsFiniteVec3(eulerDeg)) {
+                                return rollbackNonFinite("RigGraphVM MathQuat ToEulerDeg produced non-finite result");
+                            }
+                            scratch.VecRegs[dst] = eulerDeg;
+                            res = qa;
+                            break;
+                        }
+                        case RigMathSubOp::FromEulerDeg: {
+                            const glm::vec3 deg = (op.SrcRegA != 0xFFFFu && op.SrcRegA < scratch.VecRegs.size())
+                                ? scratch.VecRegs[op.SrcRegA] : op.VecA;
+                            res = SafeNormalize(glm::quat(glm::radians(deg)));
+                            break;
+                        }
+                        case RigMathSubOp::ExtractAxisAngle: {
+                            const glm::vec3 axisSrc = (op.SrcRegB != 0xFFFFu && op.SrcRegB < scratch.VecRegs.size())
+                                ? scratch.VecRegs[op.SrcRegB] : op.VecA;
+                            float twistAngle = 0.0f;
+                            res = RigGraphDetail::ExtractTwistAroundAxis(qa, axisSrc, twistAngle);
+                            scratch.ScalarRegs[dst] = twistAngle;
                             break;
                         }
                         case RigMathSubOp::Normalize:
@@ -879,6 +845,41 @@ namespace {
                     }
                     ensureGlobals();
                     scratch.VecRegs[dst] = glm::vec3(scratch.ModelGlobals[endIdx][3]);
+                    break;
+                }
+                case RigGraphOpCode::ComposeTransform: {
+                    const char* err = nullptr;
+                    if (!RigGraphDetail::ExecuteComposeTransform(op, scratch, err)) {
+                        return rollbackNonFinite(err ? err : "ComposeTransform failed");
+                    }
+                    break;
+                }
+                case RigGraphOpCode::DecomposeTransform: {
+                    const char* err = nullptr;
+                    if (!RigGraphDetail::ExecuteDecomposeTransform(op, scratch, err)) {
+                        return rollbackNonFinite(err ? err : "DecomposeTransform failed");
+                    }
+                    break;
+                }
+                case RigGraphOpCode::MakeVec3: {
+                    const char* err = nullptr;
+                    if (!RigGraphDetail::ExecuteMakeVec3(op, scratch, err)) {
+                        return rollbackNonFinite(err ? err : "MakeVec3 failed");
+                    }
+                    break;
+                }
+                case RigGraphOpCode::BreakVec3: {
+                    const char* err = nullptr;
+                    if (!RigGraphDetail::ExecuteBreakVec3(op, scratch, err)) {
+                        return rollbackNonFinite(err ? err : "BreakVec3 failed");
+                    }
+                    break;
+                }
+                case RigGraphOpCode::HingeConstraint: {
+                    const char* err = nullptr;
+                    if (!RigGraphDetail::ExecuteHingeConstraint(op, rig, ioPose, scratch, ctx, err)) {
+                        return rollbackNonFinite(err ? err : "HingeConstraint failed");
+                    }
                     break;
                 }
             }

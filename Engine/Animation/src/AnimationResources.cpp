@@ -21,6 +21,7 @@
 #include <Kite/PoseSearchDatabase.hpp>
 #include <Kite/PoseSearchInteraction.hpp>
 #include <Kite/QuantizedAnimationClip.hpp>
+#include <Kite/RigGraph.hpp>
 #include <Kite/SkeletalMeshLOD.hpp>
 #include <algorithm>
 #include <cctype>
@@ -209,6 +210,7 @@ struct AnimationResourceStorage {
     std::unordered_map<ResourceKey3, std::shared_ptr<const PoseSearchNormalizationSet>, ResourceKey3Hash> PoseNormSets;
     std::unordered_map<ResourceKey2, std::shared_ptr<const PoseSearchInteractionDatabase>, ResourceKey2Hash> PoseInteractionDbs;
     std::unordered_map<ResourceKey2, std::weak_ptr<const ChooserTable>, ResourceKey2Hash> ChooserTables;
+    std::unordered_map<ResourceKey3, std::weak_ptr<const RigGraphProgram>, ResourceKey3Hash> RigGraphs;
 };
 
 AnimationResourceStorage& GetResourceStorage() {
@@ -423,6 +425,30 @@ void AnimationResourceCache::StoreChooserTable(const std::string& pathKey,
     storage.ChooserTables[{ normKey, revision }] = table;
 }
 
+std::shared_ptr<const RigGraphProgram> AnimationResourceCache::FindRigGraph(
+    const std::string& pathKey, uint64_t revision, const std::string& rigSignature) const {
+    if (pathKey.empty() || revision == 0) return nullptr;
+    const std::string normKey = NormalizePathKey(pathKey);
+    auto& storage = GetResourceStorage();
+    std::lock_guard<std::mutex> lock(storage.Mutex);
+    auto it = storage.RigGraphs.find({ normKey, revision, rigSignature });
+    if (it == storage.RigGraphs.end()) return nullptr;
+    auto locked = it->second.lock();
+    if (!locked) { storage.RigGraphs.erase(it); return nullptr; }
+    return locked;
+}
+
+void AnimationResourceCache::StoreRigGraph(const std::string& pathKey,
+                                           uint64_t revision,
+                                           const std::string& rigSignature,
+                                           const std::shared_ptr<const RigGraphProgram>& program) {
+    if (pathKey.empty() || revision == 0 || !program) return;
+    const std::string normKey = NormalizePathKey(pathKey);
+    auto& storage = GetResourceStorage();
+    std::lock_guard<std::mutex> lock(storage.Mutex);
+    storage.RigGraphs[{ normKey, revision, rigSignature }] = program;
+}
+
 void AnimationResourceCache::Clear() {
     auto& storage = GetResourceStorage();
     std::lock_guard<std::mutex> lock(storage.Mutex);
@@ -436,6 +462,7 @@ void AnimationResourceCache::Clear() {
     storage.PoseNormSets.clear();
     storage.PoseInteractionDbs.clear();
     storage.ChooserTables.clear();
+    storage.RigGraphs.clear();
 }
 
 size_t AnimationResourceCache::GetCachedCount() const {
@@ -448,7 +475,8 @@ size_t AnimationResourceCache::GetCachedCount() const {
            CountAndPruneMap(storage.ProgramsByFile) +
            CountAndPruneMap(storage.Montages) +
            CountAndPruneMap(storage.PoseDatabases) +
-           CountAndPruneMap(storage.ChooserTables);
+           CountAndPruneMap(storage.ChooserTables) +
+           CountAndPruneMap(storage.RigGraphs);
 }
 
 void EnumerateSkeletalMeshDependencies(const SkeletalMeshDefinition& def, std::vector<AnimationDependencyEdge>& outEdges) {
@@ -1301,6 +1329,64 @@ std::shared_ptr<const PoseSearchInteractionDatabase> LoadPoseSearchInteractionDa
         std::lock_guard<std::mutex> lock(storage.Mutex);
         storage.PoseInteractionDbs[{ normKey, revision }] = immutable;
     }
+    return immutable;
+}
+
+std::shared_ptr<const RigGraphProgram> LoadRigGraphResource(
+    const std::string& reference,
+    const std::shared_ptr<const Skeleton>& rig,
+    const std::string& owner,
+    std::string* diagnostic) {
+    if (diagnostic) diagnostic->clear();
+    if (!rig || !rig->IsValid()) {
+        if (diagnostic) *diagnostic = "RigGraph load requires a validated target skeleton";
+        return nullptr;
+    }
+    const std::string resolved = ResolveAnimationReference(reference, owner);
+    if (resolved.empty() || !FileSystem::Exists(PathFromUtf8(resolved))) {
+        if (diagnostic) *diagnostic = "Missing AnimationRigGraph resource: " + reference;
+        return nullptr;
+    }
+    if (!IsNativeKiteAssetPath(resolved)) {
+        if (diagnostic) *diagnostic = "Unsupported AnimationRigGraph format (expected .kiteasset): " + resolved;
+        return nullptr;
+    }
+
+    const std::string signature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+    const uint64_t revision = ComputeFileRevisionTag(resolved);
+    if (auto cached = AnimationResourceCache::Get().FindRigGraph(resolved, revision, signature)) {
+        return cached;
+    }
+
+    const std::vector<uint8_t> rawBytes = FileSystem::ReadBinaryFile(PathFromUtf8(resolved));
+    if (rawBytes.size() >= 4u && std::memcmp(rawBytes.data(), "KTDC", 4) == 0) {
+        std::shared_ptr<RigGraphProgram> prog;
+        if (!RigGraphProgram::DeserializeFromKTDC(rawBytes, prog, diagnostic) || !prog) {
+            return nullptr;
+        }
+        if (!prog->CompatibilitySignature.empty() && prog->CompatibilitySignature != signature) {
+            if (diagnostic) *diagnostic = "AnimationRigGraph/rig compatibility mismatch: " + reference;
+            return nullptr;
+        }
+        std::shared_ptr<const RigGraphProgram> immutable = prog;
+        AnimationResourceCache::Get().StoreRigGraph(resolved, revision, signature, immutable);
+        return immutable;
+    }
+
+    RigGraphDefinition def;
+    if (!AnimationAssetCodec::LoadRigGraph(resolved, def, diagnostic)) {
+        return nullptr;
+    }
+    if (!def.CompatibilitySignature.empty() && def.CompatibilitySignature != signature) {
+        if (diagnostic) *diagnostic = "AnimationRigGraph/rig compatibility mismatch: " + reference;
+        return nullptr;
+    }
+    std::shared_ptr<RigGraphProgram> prog;
+    if (!RigGraphProgram::Compile(def, *rig, prog, diagnostic) || !prog) {
+        return nullptr;
+    }
+    std::shared_ptr<const RigGraphProgram> immutable = prog;
+    AnimationResourceCache::Get().StoreRigGraph(resolved, revision, signature, immutable);
     return immutable;
 }
 }

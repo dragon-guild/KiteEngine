@@ -162,6 +162,7 @@ namespace Kite {
         RigControlStateBuffer RigControlOverrides;
         std::unordered_map<std::string, BoneTransform> PendingRigControlTransforms;
         std::unordered_map<std::string, float> PendingRigControlScalars;
+        std::unordered_map<std::string, bool> PendingRigControlBools;
         std::vector<std::string> PendingRigControlResets;
         bool PendingRigControlResetAll = false;
         bool RigControlStateDirty = false;

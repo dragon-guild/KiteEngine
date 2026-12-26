@@ -758,13 +758,17 @@ namespace {
         if (!m_Program->RigGraphs.empty()) {
             uint32_t maxRigRegs = 1u;
             uint32_t maxRigSprings = 0u;
+            size_t maxRigControls = 0u;
+            size_t maxRigNulls = 0u;
             for (const auto& rg : m_Program->RigGraphs) {
                 if (rg) {
                     maxRigRegs = std::max(maxRigRegs, rg->RegisterCount);
                     maxRigSprings = std::max(maxRigSprings, rg->SpringSlotCount);
+                    maxRigControls = std::max(maxRigControls, rg->Controls.size());
+                    maxRigNulls = std::max(maxRigNulls, rg->Nulls.size());
                 }
             }
-            scratch.RigScratch.EnsureCapacity(maxRigRegs, boneCount, maxRigSprings);
+            scratch.RigScratch.EnsureCapacity(maxRigRegs, boneCount, maxRigSprings, maxRigControls, maxRigNulls);
         }
         if (scratch.ActiveOps.size() < opCount) {
             BuildActiveOpMask(scratch, 0);

@@ -30,6 +30,7 @@ namespace Kite {
     class PoseSearchNormalizationSet;
     class PoseSearchInteractionDatabase;
     class ChooserTable;
+    class RigGraphProgram;
 
     enum class AnimationDependencyKind : uint32_t {
         Skeleton = 0,
@@ -119,6 +120,14 @@ namespace Kite {
                                         uint64_t revision,
                                         const std::shared_ptr<const ChooserTable>& table);
 
+        KITE_API std::shared_ptr<const RigGraphProgram> FindRigGraph(const std::string& pathKey,
+                                                                     uint64_t revision,
+                                                                     const std::string& rigSignature) const;
+        KITE_API void StoreRigGraph(const std::string& pathKey,
+                                    uint64_t revision,
+                                    const std::string& rigSignature,
+                                    const std::shared_ptr<const RigGraphProgram>& program);
+
         KITE_API void Clear();
         size_t GetCachedCount() const;
     };
@@ -171,6 +180,11 @@ namespace Kite {
         std::string* diagnostic = nullptr);
     KITE_API std::shared_ptr<const ChooserTable> LoadChooserTableResource(
         const std::string& reference,
+        const std::string& ownerPath = "",
+        std::string* diagnostic = nullptr);
+    KITE_API std::shared_ptr<const RigGraphProgram> LoadRigGraphResource(
+        const std::string& reference,
+        const std::shared_ptr<const Skeleton>& rig,
         const std::string& ownerPath = "",
         std::string* diagnostic = nullptr);
 }

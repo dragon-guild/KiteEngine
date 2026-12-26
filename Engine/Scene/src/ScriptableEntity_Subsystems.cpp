@@ -517,11 +517,20 @@ namespace Kite {
         return true;
     }
 
+    bool ScriptableEntity::SetRigControlBool(const std::string& controlName, bool value) {
+        if (!m_Entity || controlName.empty() || !m_Entity.HasComponent<AnimatorComponent>()) return false;
+        auto& ac = m_Entity.GetComponent<AnimatorComponent>();
+        ac.PendingRigControlBools[controlName] = value;
+        ac.RigControlStateDirty = true;
+        return true;
+    }
+
     bool ScriptableEntity::ResetRigControl(const std::string& controlName) {
         if (!m_Entity || controlName.empty() || !m_Entity.HasComponent<AnimatorComponent>()) return false;
         auto& ac = m_Entity.GetComponent<AnimatorComponent>();
         ac.PendingRigControlTransforms.erase(controlName);
         ac.PendingRigControlScalars.erase(controlName);
+        ac.PendingRigControlBools.erase(controlName);
         ac.PendingRigControlResets.push_back(controlName);
         ac.RigControlStateDirty = true;
         return true;
@@ -532,6 +541,7 @@ namespace Kite {
         auto& ac = m_Entity.GetComponent<AnimatorComponent>();
         ac.PendingRigControlTransforms.clear();
         ac.PendingRigControlScalars.clear();
+        ac.PendingRigControlBools.clear();
         ac.PendingRigControlResets.clear();
         ac.PendingRigControlResetAll = true;
         ac.RigControlStateDirty = true;

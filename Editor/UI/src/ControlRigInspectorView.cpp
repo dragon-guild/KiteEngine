@@ -48,6 +48,11 @@ namespace {
             case RigGraphOpCode::TransformMul: return "TransformMul";
             case RigGraphOpCode::TransformInverse: return "TransformInverse";
             case RigGraphOpCode::FullBodyIK: return "FullBodyIK";
+            case RigGraphOpCode::ComposeTransform: return "ComposeTransform";
+            case RigGraphOpCode::DecomposeTransform: return "DecomposeTransform";
+            case RigGraphOpCode::MakeVec3: return "MakeVec3";
+            case RigGraphOpCode::BreakVec3: return "BreakVec3";
+            case RigGraphOpCode::HingeConstraint: return "HingeConstraint";
         }
         return "MathScalar";
     }
@@ -71,6 +76,12 @@ namespace {
             case RigMathSubOp::Slerp: return "Slerp";
             case RigMathSubOp::Inverse: return "Inverse";
             case RigMathSubOp::FromAxisAngle: return "FromAxisAngle";
+            case RigMathSubOp::Atan2: return "Atan2";
+            case RigMathSubOp::Length: return "Length";
+            case RigMathSubOp::ProjectOnPlane: return "ProjectOnPlane";
+            case RigMathSubOp::ToEulerDeg: return "ToEulerDeg";
+            case RigMathSubOp::FromEulerDeg: return "FromEulerDeg";
+            case RigMathSubOp::ExtractAxisAngle: return "ExtractAxisAngle";
         }
         return "Add";
     }
@@ -350,7 +361,7 @@ namespace {
                     int mOp = static_cast<int>(sel.MathOp);
                     EditorWidgets::PropertyRow("Math Op");
                     if (ImGui::BeginCombo("##CRMathOp", MathSubOpLabelCR(sel.MathOp))) {
-                        for (int i = 0; i <= static_cast<int>(RigMathSubOp::FromAxisAngle); ++i) {
+                        for (int i = 0; i <= static_cast<int>(RigMathSubOp::ExtractAxisAngle); ++i) {
                             if (ImGui::Selectable(MathSubOpLabelCR(static_cast<RigMathSubOp>(i)), mOp == i)) {
                                 sel.MathOp = static_cast<RigMathSubOp>(i);
                                 dirty = true;

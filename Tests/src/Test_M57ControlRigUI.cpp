@@ -146,7 +146,7 @@ namespace {
 
         const NodeCanvasModel fwdModel = panel.BuildRigGraphCanvasModel();
         Check(fwdModel.Nodes.size() == 2u && fwdModel.Wires.size() == 1u, "Canvas model built with 2 nodes and 1 wire");
-        Check(fwdModel.Catalog.size() == 26u, "Canvas catalog exposes all 26 opcodes");
+        Check(fwdModel.Catalog.size() == 31u, "Canvas catalog exposes all 31 opcodes");
 
         Check(panel.CompilePreviewRigGraph(&err), "CompilePreviewRigGraph succeeds");
         Check(panel.UpdatePreviewPose(), "UpdatePreviewPose succeeds");
@@ -221,6 +221,36 @@ namespace {
         Check(restoredL && std::abs(restoredL->Transform.Translation.x - 0.2f) < 1e-3f, "Pose preset restored ctrl_Hand_L");
         panel.ResetAllRigControls();
         Check(panel.PasteRigControlPose(), "PasteRigControlPose");
+
+        // --- Control Rig 2.1: Mechanical opcodes compile & codec round-trip ---
+        RigGraphNodeDefinition nMv; nMv.Id = "mk_v3"; nMv.OpCode = RigGraphOpCode::MakeVec3; nMv.VecA = { 0.1f, 0.2f, 0.3f };
+        RigGraphNodeDefinition nBr; nBr.Id = "br_v3"; nBr.OpCode = RigGraphOpCode::BreakVec3; nBr.InputNodeIds = { "mk_v3" };
+        RigGraphNodeDefinition nCt; nCt.Id = "cmp_xf"; nCt.OpCode = RigGraphOpCode::ComposeTransform; nCt.InputNodeIds = { "mk_v3" };
+        RigGraphNodeDefinition nDt; nDt.Id = "dec_xf"; nDt.OpCode = RigGraphOpCode::DecomposeTransform; nDt.InputNodeIds = { "cmp_xf" };
+        RigGraphNodeDefinition nHg; nHg.Id = "hg_l"; nHg.OpCode = RigGraphOpCode::HingeConstraint; nHg.PrimaryBone = "Hand_L"; nHg.ClampMin = -45.0f; nHg.ClampMax = 45.0f;
+        Check(panel.AddRigGraphNode(nMv, &err) &&
+              panel.AddRigGraphNode(nBr, &err) &&
+              panel.AddRigGraphNode(nCt, &err) &&
+              panel.AddRigGraphNode(nDt, &err) &&
+              panel.AddRigGraphNode(nHg, &err), "Add Control Rig 2.1 mechanical nodes");
+        Check(panel.CompilePreviewRigGraph(&err), "CompilePreviewRigGraph with mechanical nodes");
+
+        const auto mechPath = tempDir / "mech_ui_roundtrip.kiteasset";
+        Check(AnimationAssetCodec::SaveRigGraph(mechPath.string(), panel.RigGraphDefinitionRef(), &err),
+              "SaveRigGraph with Control Rig 2.1 nodes");
+        RigGraphDefinition reloaded;
+        Check(AnimationAssetCodec::LoadRigGraph(mechPath.string(), reloaded, &err),
+              "LoadRigGraph with Control Rig 2.1 nodes");
+        bool sawHinge = false, sawCompose = false, sawDecompose = false, sawMakeV = false, sawBreakV = false;
+        for (const auto& n : reloaded.Nodes) {
+            if (n.OpCode == RigGraphOpCode::HingeConstraint) sawHinge = true;
+            if (n.OpCode == RigGraphOpCode::ComposeTransform) sawCompose = true;
+            if (n.OpCode == RigGraphOpCode::DecomposeTransform) sawDecompose = true;
+            if (n.OpCode == RigGraphOpCode::MakeVec3) sawMakeV = true;
+            if (n.OpCode == RigGraphOpCode::BreakVec3) sawBreakV = true;
+        }
+        Check(sawHinge && sawCompose && sawDecompose && sawMakeV && sawBreakV,
+              "All 5 new RigGraphOpCode values round-tripped through DSL codec");
 
         std::filesystem::remove_all(tempDir);
     }

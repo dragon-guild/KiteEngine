@@ -530,6 +530,9 @@ namespace Kite::SceneAnimationDetail {
                         for (const auto& [name, val] : ac.PendingRigControlScalars) {
                             ac.RigControlOverrides.SetScalar(*primaryRig, name, val, true);
                         }
+                        for (const auto& [name, bVal] : ac.PendingRigControlBools) {
+                            ac.RigControlOverrides.SetBool(*primaryRig, name, bVal);
+                        }
                         ac.RigControlStateDirty = false;
                     }
                     bundle.Context.RigControlState = &ac.RigControlOverrides;

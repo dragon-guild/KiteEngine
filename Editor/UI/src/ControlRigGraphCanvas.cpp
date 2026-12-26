@@ -44,11 +44,11 @@ namespace {
             case RigGraphOpCode::SetBoneLocal:         return { "SetBoneLocal", "Skeleton", kColSkel, "Out", "Transform", { { "In", "Transform" } } };
             case RigGraphOpCode::SetBoneModel:         return { "SetBoneModel", "Skeleton", kColSkel, "Out", "Transform", { { "In", "Transform" } } };
             case RigGraphOpCode::PropagateChildrenFK:  return { "PropagateChildrenFK", "Skeleton", kColSkel, "Transform", "Transform", {} };
-            case RigGraphOpCode::AimConstraint:        return { "AimConstraint", "Constraints & IK", kColIK, "Out", "Quat", { { "Target", "Vec3" } } };
+            case RigGraphOpCode::AimConstraint:        return { "AimConstraint", "Constraints & IK", kColIK, "Out", "Quat", { { "Target", "Vec3" }, { "Up", "Vec3" } } };
             case RigGraphOpCode::ParentConstraint:     return { "ParentConstraint", "Constraints & IK", kColIK, "Out", "Transform", { { "Parent", "Transform" } } };
             case RigGraphOpCode::TwistDistribute:      return { "TwistDistribute", "Constraints & IK", kColIK, "Twist", "Float", {} };
             case RigGraphOpCode::CorrectivePoseDriver: return { "CorrectivePoseDriver", "Constraints & IK", kColIK, "Weight", "Float", {} };
-            case RigGraphOpCode::TwoBoneIK:            return { "TwoBoneIK", "Constraints & IK", kColIK, "Effector", "Vec3", { { "Target", "Vec3" } } };
+            case RigGraphOpCode::TwoBoneIK:            return { "TwoBoneIK", "Constraints & IK", kColIK, "Effector", "Vec3", { { "Target", "Vec3" }, { "Pole", "Vec3" }, { "EndRot", "Quat" } } };
             case RigGraphOpCode::FABRIK:               return { "FABRIK", "Constraints & IK", kColIK, "Effector", "Vec3", { { "Target", "Vec3" } } };
             case RigGraphOpCode::FBIKPelvisConstraint: return { "FBIKPelvisConstraint", "Constraints & IK", kColIK, "Offset", "Float", {} };
             case RigGraphOpCode::SpringStep:           return { "SpringStep", "Constraints & IK", kColIK, "Pos", "Vec3", {} };
@@ -65,6 +65,11 @@ namespace {
             case RigGraphOpCode::TransformMul:         return { "TransformMul", "Math", kColMath, "Out", "Transform", { { "A", "Transform" }, { "B", "Transform" } } };
             case RigGraphOpCode::TransformInverse:     return { "TransformInverse", "Math", kColMath, "Out", "Transform", { { "In", "Transform" } } };
             case RigGraphOpCode::FullBodyIK:           return { "FullBodyIK", "Constraints & IK", kColIK, "Effector", "Vec3", { { "Target", "Vec3" } } };
+            case RigGraphOpCode::ComposeTransform:     return { "ComposeTransform", "Math", kColMath, "Transform", "Transform", { { "Pos", "Vec3" }, { "Rot", "Quat" }, { "Scale", "Vec3" } } };
+            case RigGraphOpCode::DecomposeTransform:   return { "DecomposeTransform", "Math", kColMath, "Vec3", "Vec3", { { "In", "Transform" } } };
+            case RigGraphOpCode::MakeVec3:             return { "MakeVec3", "Math", kColMath, "Vec3", "Vec3", { { "X", "Float" }, { "Y", "Float" }, { "Z", "Float" } } };
+            case RigGraphOpCode::BreakVec3:            return { "BreakVec3", "Math", kColMath, "Float", "Float", { { "In", "Vec3" } } };
+            case RigGraphOpCode::HingeConstraint:      return { "HingeConstraint", "Constraints & IK", kColIK, "Angle", "Float", {} };
         }
         return { "MathScalar", "Math", kColMath, "Out", "Float", {} };
     }
@@ -106,7 +111,7 @@ namespace {
     }
 
     std::string RigOpNameFromTypeIdCR(std::string_view typeId, RigGraphOpCode& outOp) {
-        for (uint8_t i = 0; i <= static_cast<uint8_t>(RigGraphOpCode::FullBodyIK); ++i) {
+        for (uint8_t i = 0; i <= static_cast<uint8_t>(RigGraphOpCode::HingeConstraint); ++i) {
             const RigGraphOpCode op = static_cast<RigGraphOpCode>(i);
             const RigOpMetaCR meta = GetRigOpMetaCR(op);
             if (typeId == meta.Name) {
@@ -215,7 +220,7 @@ namespace {
         const bool isBw = (m_ActiveRigSolveTab == 1);
         const auto& list = isBw ? def.BackwardNodes : def.Nodes;
 
-        for (uint8_t i = 0; i <= static_cast<uint8_t>(RigGraphOpCode::FullBodyIK); ++i) {
+        for (uint8_t i = 0; i <= static_cast<uint8_t>(RigGraphOpCode::HingeConstraint); ++i) {
             const RigOpMetaCR meta = GetRigOpMetaCR(static_cast<RigGraphOpCode>(i));
             model.Catalog.push_back({ meta.Name, meta.Name, meta.Category, meta.Name, std::nullopt });
         }

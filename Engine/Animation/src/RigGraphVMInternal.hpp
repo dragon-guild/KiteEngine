@@ -65,4 +65,55 @@ namespace Kite::RigGraphDetail {
                                  const std::vector<glm::mat4>& boneGlobals,
                                  const std::vector<glm::mat4>& nullGlobals) noexcept;
 
+    glm::vec3 SafeNormalizeVec3(const glm::vec3& v, const glm::vec3& fallback) noexcept;
+    glm::quat SafeRotationBetween(const glm::vec3& fromRaw, const glm::vec3& toRaw) noexcept;
+    BoneTransform ComputeParentModelTransform(const Skeleton& rig,
+                                              size_t boneIndex,
+                                              const std::vector<glm::mat4>& globals) noexcept;
+    bool EnsureBoneGlobals(const Skeleton& rig,
+                           const AnimationPose& pose,
+                           RigGraphScratch& scratch,
+                           const RigGraphExecutionContext& ctx);
+    glm::quat ExtractTwistAroundAxis(const glm::quat& relRotRaw,
+                                     const glm::vec3& axisRaw,
+                                     float& outAngleRad,
+                                     glm::quat* outSwing = nullptr) noexcept;
+
+    bool ExecuteAimConstraint(const CompiledRigOp& op,
+                              const Skeleton& rig,
+                              AnimationPose& ioPose,
+                              RigGraphScratch& scratch,
+                              const RigGraphExecutionContext& ctx,
+                              const char*& outError);
+
+    bool ExecuteTwoBoneIK(const CompiledRigOp& op,
+                          const Skeleton& rig,
+                          AnimationPose& ioPose,
+                          RigGraphScratch& scratch,
+                          const RigGraphExecutionContext& ctx,
+                          const char*& outError);
+
+    bool ExecuteHingeConstraint(const CompiledRigOp& op,
+                                const Skeleton& rig,
+                                AnimationPose& ioPose,
+                                RigGraphScratch& scratch,
+                                const RigGraphExecutionContext& ctx,
+                                const char*& outError);
+
+    bool ExecuteComposeTransform(const CompiledRigOp& op,
+                                 RigGraphScratch& scratch,
+                                 const char*& outError);
+
+    bool ExecuteDecomposeTransform(const CompiledRigOp& op,
+                                   RigGraphScratch& scratch,
+                                   const char*& outError);
+
+    bool ExecuteMakeVec3(const CompiledRigOp& op,
+                         RigGraphScratch& scratch,
+                         const char*& outError);
+
+    bool ExecuteBreakVec3(const CompiledRigOp& op,
+                          RigGraphScratch& scratch,
+                          const char*& outError);
+
 } // namespace Kite::RigGraphDetail

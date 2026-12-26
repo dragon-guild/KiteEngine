@@ -95,7 +95,7 @@ namespace {
 
         const std::string& nt = node.NodeType;
 
-        if (nt == "BasePose" || nt == "StateMachine") {
+        if (nt == "BasePose" || nt == "BindPose" || nt == "StateMachine") {
             outNodeReg = primaryInReg;
             return true;
         }

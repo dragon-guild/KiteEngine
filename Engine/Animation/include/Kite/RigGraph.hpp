@@ -133,7 +133,12 @@ namespace Kite {
         SpaceSwitch = 22,
         TransformMul = 23,
         TransformInverse = 24,
-        FullBodyIK = 25
+        FullBodyIK = 25,
+        ComposeTransform = 26,
+        DecomposeTransform = 27,
+        MakeVec3 = 28,
+        BreakVec3 = 29,
+        HingeConstraint = 30
     };
 
     enum class RigMathSubOp : uint8_t {
@@ -153,7 +158,13 @@ namespace Kite {
         Cross = 13,
         Slerp = 14,
         Inverse = 15,
-        FromAxisAngle = 16
+        FromAxisAngle = 16,
+        Atan2 = 17,
+        Length = 18,
+        ProjectOnPlane = 19,
+        ToEulerDeg = 20,
+        FromEulerDeg = 21,
+        ExtractAxisAngle = 22
     };
 
     struct RigGraphNodeDefinition {

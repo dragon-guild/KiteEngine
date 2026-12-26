@@ -289,6 +289,7 @@ namespace Kite {
                                              const glm::quat& rotation,
                                              const glm::vec3& scale = glm::vec3(1.0f));
         KITE_API bool SetRigControlFloat(const std::string& controlName, float value);
+        KITE_API bool SetRigControlBool(const std::string& controlName, bool value);
         KITE_API bool ResetRigControl(const std::string& controlName);
         KITE_API void ResetAllRigControls();
 

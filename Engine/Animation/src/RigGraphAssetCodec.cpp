@@ -85,6 +85,11 @@ namespace {
             case RigGraphOpCode::TransformMul: return "TransformMul";
             case RigGraphOpCode::TransformInverse: return "TransformInverse";
             case RigGraphOpCode::FullBodyIK: return "FullBodyIK";
+            case RigGraphOpCode::ComposeTransform: return "ComposeTransform";
+            case RigGraphOpCode::DecomposeTransform: return "DecomposeTransform";
+            case RigGraphOpCode::MakeVec3: return "MakeVec3";
+            case RigGraphOpCode::BreakVec3: return "BreakVec3";
+            case RigGraphOpCode::HingeConstraint: return "HingeConstraint";
             default: return "MathScalar";
         }
     }
@@ -116,6 +121,11 @@ namespace {
         if (str == "TransformMul") return RigGraphOpCode::TransformMul;
         if (str == "TransformInverse") return RigGraphOpCode::TransformInverse;
         if (str == "FullBodyIK") return RigGraphOpCode::FullBodyIK;
+        if (str == "ComposeTransform") return RigGraphOpCode::ComposeTransform;
+        if (str == "DecomposeTransform") return RigGraphOpCode::DecomposeTransform;
+        if (str == "MakeVec3") return RigGraphOpCode::MakeVec3;
+        if (str == "BreakVec3") return RigGraphOpCode::BreakVec3;
+        if (str == "HingeConstraint") return RigGraphOpCode::HingeConstraint;
         return RigGraphOpCode::MathScalar;
     }
 

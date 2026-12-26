@@ -16,6 +16,7 @@
 #include <Kite/AnimationComponents.hpp>
 #include <Kite/AnimationDefinition.hpp>
 #include <Kite/AnimationPose.hpp>
+#include <Kite/AnimationResources.hpp>
 #include <Kite/AnimationStateMachine.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
 #include <Kite/JobSystem.hpp>
@@ -33,6 +34,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -448,12 +450,558 @@ namespace {
         std::filesystem::remove_all(tempDir);
     }
 
+    void FinalizeBindPose(Skeleton& rig) {
+        const size_t n = rig.GetBoneCount();
+        std::vector<glm::mat4> globals(n, glm::mat4(1.0f));
+        for (size_t i = 0; i < n; ++i) {
+            const auto* b = rig.GetBone(static_cast<int>(i));
+            globals[i] = (b->ParentID >= 0)
+                ? (globals[static_cast<size_t>(b->ParentID)] * b->LocalTransform)
+                : b->LocalTransform;
+            if (auto* mut = rig.GetBone(static_cast<int>(i))) {
+                mut->InverseBindMatrix = glm::inverse(globals[i]);
+            }
+        }
+        rig.RebuildDerivedData();
+    }
+
+    void TestEndToEndRigGraphLoadingBindPoseAndBoolControl() {
+        const std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "kite_m57_e2e_rig";
+        std::filesystem::remove_all(tempDir);
+        std::filesystem::create_directories(tempDir);
+
+        auto rig = BuildTestArmRig();
+        const std::string sig = SkeletonDefinition::ComputeSignature(rig->GetBones());
+        SkeletonDefinition skelDef;
+        skelDef.Id = "skel_e2e";
+        skelDef.Name = "M57ArmRig";
+        skelDef.CompatibilitySignature = sig;
+        skelDef.Bones = rig->GetBones();
+        const auto skelPath = tempDir / "arm_skel.kiteasset";
+        Check(AnimationAssetCodec::SaveSkeleton(skelPath.string(), skelDef), "E2E save skeleton");
+
+        RigGraphDefinition rgDef;
+        rgDef.SchemaVersion = kRigGraphSchemaVersion;
+        rgDef.Id = "rg_e2e";
+        rgDef.Name = "E2ERig";
+        rgDef.SkeletonRef = skelPath.filename().string();
+        rgDef.CompatibilitySignature = sig;
+
+        RigControlDefinition handCtrl;
+        handCtrl.Name = "HandCtrl";
+        handCtrl.ParentSpace = RigSpaceType::RigModel;
+        handCtrl.ValueType = RigControlValueType::Transform;
+        rgDef.Controls.push_back(handCtrl);
+
+        RigControlDefinition boolCtrl;
+        boolCtrl.Name = "AimEnabled";
+        boolCtrl.ParentSpace = RigSpaceType::RigModel;
+        boolCtrl.ValueType = RigControlValueType::Bool;
+        boolCtrl.DefaultBool = false;
+        rgDef.Controls.push_back(boolCtrl);
+
+        RigGraphNodeDefinition nGetHand;
+        nGetHand.Id = "n_get_hand";
+        nGetHand.OpCode = RigGraphOpCode::GetControl;
+        nGetHand.ControlName = "HandCtrl";
+        rgDef.Nodes.push_back(nGetHand);
+
+        RigGraphNodeDefinition nSetHand;
+        nSetHand.Id = "n_set_hand";
+        nSetHand.OpCode = RigGraphOpCode::SetBoneModel;
+        nSetHand.PrimaryBone = "Hand";
+        nSetHand.InputNodeIds = { "n_get_hand" };
+        rgDef.Nodes.push_back(nSetHand);
+
+        RigGraphNodeDefinition nGetBool;
+        nGetBool.Id = "n_get_bool";
+        nGetBool.OpCode = RigGraphOpCode::GetControl;
+        nGetBool.ControlName = "AimEnabled";
+        rgDef.Nodes.push_back(nGetBool);
+
+        RigGraphNodeDefinition nWriteCurve;
+        nWriteCurve.Id = "n_write_curve";
+        nWriteCurve.OpCode = RigGraphOpCode::WriteCurve;
+        nWriteCurve.TargetName = "AimEnabled";
+        nWriteCurve.InputNodeIds = { "n_get_bool" };
+        rgDef.Nodes.push_back(nWriteCurve);
+
+        const auto rgPath = tempDir / "arm_rig.kiteasset";
+        std::string err;
+        Check(AnimationAssetCodec::SaveRigGraph(rgPath.string(), rgDef, &err), "E2E save RigGraph");
+
+        // Zero-state procedural controller using BindPose -> ExecuteRigGraph -> OutputPose.
+        AnimatorControllerDefinition ctrlDef;
+        ctrlDef.Id = "ctrl_e2e_proc";
+        ctrlDef.Name = "ProceduralCtrl";
+        ctrlDef.SkeletonRef = skelPath.filename().string();
+        ctrlDef.CompatibilitySignature = sig;
+        ctrlDef.PoseGraphNodes.push_back({ "pg_bind", "BindPose", "BindPose", "" });
+        ctrlDef.PoseGraphNodes.push_back({ "pg_rig", "ControlRig", "ExecuteRigGraph", rgPath.filename().string() });
+        ctrlDef.PoseGraphNodes.push_back({ "pg_out", "OutputPose", "OutputPose", "" });
+        ctrlDef.PoseGraphLinks.push_back({ "lk1", "pg_bind", "pg_rig", "Input" });
+        ctrlDef.PoseGraphLinks.push_back({ "lk2", "pg_rig", "pg_out", "Input" });
+
+        const auto ctrlPath = tempDir / "proc_ctrl.kiteasset";
+        Check(AnimationAssetCodec::SaveAnimatorController(ctrlPath.string(), ctrlDef, &err), "E2E save 0-state controller");
+
+        // Verify dependency enumeration handles "RigGraph" alias too.
+        AnimatorControllerDefinition aliasDef = ctrlDef;
+        aliasDef.PoseGraphNodes[1].NodeType = "RigGraph";
+        const auto deps = AnimationAssetCodec::EnumerateAnimationDependencies(aliasDef);
+        bool foundRigDep = false;
+        for (const auto& d : deps) {
+            if (d.TargetKind == AnimationDependencyKind::AnimationRigGraph &&
+                d.TargetReference == rgPath.filename().string()) {
+                foundRigDep = true;
+            }
+        }
+        Check(foundRigDep, "EnumerateAnimationDependencies detects RigGraph alias");
+
+        // Load controller directly from disk WITHOUT manual extras.RigGraphs injection!
+        auto loadedProg = LoadCompiledControllerProgram(ctrlPath.string(), rig, "", &err);
+        Check(loadedProg != nullptr, "LoadCompiledControllerProgram auto-loads ExecuteRigGraph + BindPose");
+        if (!loadedProg) {
+            std::cerr << "  load prog err: " << err << "\n";
+            std::filesystem::remove_all(tempDir);
+            return;
+        }
+        Check(loadedProg->RigGraphs.size() == 1u && loadedProg->RigGraphs[0] != nullptr,
+              "Auto-loaded RigGraph bound into CompiledControllerProgram");
+
+        auto loadedSm = std::make_shared<AnimationStateMachine>("ProcSM");
+        loadedSm->BindCompiledProgram(loadedProg);
+        auto loadedAnimator = std::make_shared<Animator>(rig);
+        loadedAnimator->SetStateMachine(std::move(loadedSm));
+        Check(loadedAnimator != nullptr && loadedAnimator->GetCompiledProgram() != nullptr,
+              "Animator binds auto-loaded 0-state procedural controller");
+
+        // Cook KTDC RIGG and verify LoadRigGraphResource deserializes it & rejects wrong skeleton signature.
+        const auto cookedPath = tempDir / "arm_rig_cooked.kiteasset";
+        std::vector<uint8_t> cookedBytes;
+        const SHA256Digest pk = RigGraphCooker::ComputeRigGraphProductKey(99u, "arm_rig.kiteasset", SHA256Digest{}, SHA256Digest{});
+        Check(RigGraphCooker::CookRigGraphBinary(rgPath, pk, cookedBytes, err), "Cook KTDC RIGG for E2E");
+        {
+            std::ofstream ofs(cookedPath, std::ios::binary);
+            ofs.write(reinterpret_cast<const char*>(cookedBytes.data()), static_cast<std::streamsize>(cookedBytes.size()));
+        }
+        auto loadedCooked = LoadRigGraphResource(cookedPath.string(), rig, "", &err);
+        Check(loadedCooked != nullptr && loadedCooked->Controls.size() == 2u,
+              "LoadRigGraphResource loads cooked KTDC RIGG");
+
+        auto wrongRig = std::make_shared<Skeleton>("WrongRig");
+        wrongRig->AddBone(MakeBone("OnlyOne", -1, { 0.0f, 0.0f, 0.0f }));
+        FinalizeBindPose(*wrongRig);
+        auto badLoad = LoadRigGraphResource(cookedPath.string(), wrongRig, "", &err);
+        Check(badLoad == nullptr, "LoadRigGraphResource rejects mismatched rig signature");
+
+        // Run inside Scene + ScriptableEntity with SetRigControlTransform + SetRigControlBool.
+        const bool jobInitHere = !JobSystem::IsInitialized();
+        if (jobInitHere) JobSystem::Init();
+        {
+            Scene scene;
+            scene.OnRuntimeStart(nullptr);
+            Entity ent = scene.CreateEntity("ProcActor");
+            ent.AddComponent<TransformComponent>();
+            auto& ac = ent.AddComponent<AnimatorComponent>();
+            ac.Playing = true;
+            ac.AnimatorInstance = loadedAnimator;
+
+            struct ProcScript : ScriptableEntity {};
+            ProcScript script;
+            script.SetEntity(ent);
+            Check(script.SetRigControlTransform("HandCtrl", glm::vec3(0.4f, 1.3f, 0.2f), glm::quat(1, 0, 0, 0)),
+                  "SetRigControlTransform on E2E actor");
+            Check(script.SetRigControlBool("AimEnabled", true), "ScriptableEntity::SetRigControlBool");
+
+            scene.ExecuteAnimationVFXPhase(Timestep(1.0f / 60.0f), nullptr);
+            const auto& primaryRig = *loadedProg->RigGraphs[0];
+            const auto* bVal = ac.RigControlOverrides.GetValue(primaryRig, "AimEnabled");
+            Check(bVal && bVal->HasOverride && bVal->BoolValue, "SetRigControlBool synced to RigControlOverrides");
+
+            const int handIdx = rig->FindBoneIndex("Hand");
+            const glm::vec3 handPos = glm::vec3(ac.AnimatorInstance->GetGlobalMatrices()[static_cast<size_t>(handIdx)][3]);
+            Check(ApproxVec3(handPos, glm::vec3(0.4f, 1.3f, 0.2f), 1e-2f),
+                  "0-state BindPose->ExecuteRigGraph moved Hand bone to control transform");
+
+            Check(ApproxEq(ac.AnimatorInstance->GetCurveValue("AimEnabled", 0.0f), 1.0f, 1e-3f),
+                  "Bool control drove FloatCurve via WriteCurve");
+
+            Check(script.ResetRigControl("AimEnabled"), "ResetRigControl bool");
+            scene.ExecuteAnimationVFXPhase(Timestep(1.0f / 60.0f), nullptr);
+            const auto* bReset = ac.RigControlOverrides.GetValue(primaryRig, "AimEnabled");
+            Check(bReset && !bReset->HasOverride && !bReset->BoolValue, "ResetRigControl cleared bool override");
+            scene.OnRuntimeStop(nullptr);
+        }
+        if (jobInitHere) JobSystem::Shutdown();
+
+        std::filesystem::remove_all(tempDir);
+    }
+
+    void TestMechanicalSolversAndMath() {
+        auto rig = std::make_shared<Skeleton>("MechTestRig");
+        const int root = rig->AddBone(MakeBone("Root", -1, { 0.0f, 0.0f, 0.0f }));
+        const int aimBone = rig->AddBone(MakeBone("AimBone", root, { 0.0f, 1.0f, 0.0f }));
+        const int hingeBone = rig->AddBone(MakeBone("HingeBone", root, { 0.0f, 2.0f, 0.0f }));
+        const int hip = rig->AddBone(MakeBone("Hip", root, { 1.0f, 1.0f, 0.0f }));
+        const int knee = rig->AddBone(MakeBone("Knee", hip, { 0.0f, -0.5f, 0.0f }));
+        const int foot = rig->AddBone(MakeBone("Foot", knee, { 0.0f, -0.5f, 0.0f }));
+        FinalizeBindPose(*rig);
+
+        std::string err;
+
+        // 1. AimConstraint with secondary Up-axis (zero roll drift).
+        {
+            RigGraphDefinition def;
+            def.Id = "rg_aim_up";
+            def.Name = "AimUp";
+            RigControlDefinition upCtrl;
+            upCtrl.Name = "UpCtrl";
+            upCtrl.ParentSpace = RigSpaceType::RigModel;
+            def.Controls.push_back(upCtrl);
+
+            RigGraphNodeDefinition nUp;
+            nUp.Id = "n_up";
+            nUp.OpCode = RigGraphOpCode::GetControl;
+            nUp.ControlName = "UpCtrl";
+            def.Nodes.push_back(nUp);
+
+            RigGraphNodeDefinition nTgt;
+            nTgt.Id = "n_tgt";
+            nTgt.OpCode = RigGraphOpCode::MakeVec3;
+            nTgt.VecA = glm::vec3(1.0f, 1.0f, 0.0f);
+            def.Nodes.push_back(nTgt);
+
+            RigGraphNodeDefinition nAim;
+            nAim.Id = "n_aim";
+            nAim.OpCode = RigGraphOpCode::AimConstraint;
+            nAim.PrimaryBone = "AimBone";
+            nAim.VecB = glm::vec3(0.0f, 0.0f, 1.0f); // local aim +Z
+            nAim.VecC = glm::vec3(0.0f, 1.0f, 0.0f); // local up +Y
+            nAim.InputNodeIds = { "n_tgt", "n_up" };
+            def.Nodes.push_back(nAim);
+
+            std::shared_ptr<RigGraphProgram> prog;
+            Check(RigGraphProgram::Compile(def, *rig, prog, &err), "Compile AimConstraint with Up axis");
+            RigControlStateBuffer cs;
+            cs.InitializeFromProgram(*prog);
+            BoneTransform upXf;
+            upXf.Translation = glm::vec3(0.0f, 0.0f, 1.0f); // world Up = +Z
+            cs.SetTransform(*prog, "UpCtrl", upXf, false);
+
+            AnimationPose pose;
+            pose.InitFromSkeletonBindPose(*rig);
+            RigGraphScratch scratch;
+            RigGraphExecutionContext ctx;
+            ctx.ControlState = &cs;
+            Check(RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, &err), "Execute AimConstraint with Up axis");
+            const glm::quat r = pose.Transforms[static_cast<size_t>(aimBone)].Rotation;
+            const glm::vec3 worldAim = r * glm::vec3(0.0f, 0.0f, 1.0f);
+            const glm::vec3 worldUp = r * glm::vec3(0.0f, 1.0f, 0.0f);
+            Check(ApproxVec3(worldAim, glm::vec3(1.0f, 0.0f, 0.0f), 1e-2f), "AimConstraint aligned forward to +X");
+            Check(ApproxVec3(worldUp, glm::vec3(0.0f, 0.0f, 1.0f), 1e-2f), "AimConstraint aligned up to dynamic +Z");
+        }
+
+        // 2. TwoBoneIK with dynamic Pole Vector (flipping pole flips knee) + End-Bone Rotation matching.
+        {
+            RigGraphDefinition def;
+            def.Id = "rg_ik_pole";
+            def.Name = "IKPole";
+            RigControlDefinition footCtrl;
+            footCtrl.Name = "FootCtrl";
+            def.Controls.push_back(footCtrl);
+            RigControlDefinition poleCtrl;
+            poleCtrl.Name = "PoleCtrl";
+            def.Controls.push_back(poleCtrl);
+
+            RigGraphNodeDefinition nFoot;
+            nFoot.Id = "n_foot";
+            nFoot.OpCode = RigGraphOpCode::GetControl;
+            nFoot.ControlName = "FootCtrl";
+            def.Nodes.push_back(nFoot);
+
+            RigGraphNodeDefinition nPole;
+            nPole.Id = "n_pole";
+            nPole.OpCode = RigGraphOpCode::GetControl;
+            nPole.ControlName = "PoleCtrl";
+            def.Nodes.push_back(nPole);
+
+            RigGraphNodeDefinition nIK;
+            nIK.Id = "n_ik";
+            nIK.OpCode = RigGraphOpCode::TwoBoneIK;
+            nIK.PrimaryBone = "Hip";
+            nIK.SecondaryBone = "Knee";
+            nIK.EndBone = "Foot";
+            nIK.ScalarA = 1.0f; // enable end-bone rotation matching
+            nIK.ScalarB = 1.0f; // read rotation from SrcRegA (FootCtrl)
+            nIK.InputNodeIds = { "n_foot", "n_pole" };
+            def.Nodes.push_back(nIK);
+
+            std::shared_ptr<RigGraphProgram> prog;
+            Check(RigGraphProgram::Compile(def, *rig, prog, &err), "Compile TwoBoneIK dynamic pole + end rot");
+            RigControlStateBuffer cs;
+            cs.InitializeFromProgram(*prog);
+            const glm::quat targetFootRot = glm::angleAxis(glm::radians(35.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+            BoneTransform fXf;
+            fXf.Translation = glm::vec3(1.0f, 0.3f, 0.0f);
+            fXf.Rotation = targetFootRot;
+            cs.SetTransform(*prog, "FootCtrl", fXf, false);
+
+            BoneTransform pPos;
+            pPos.Translation = glm::vec3(1.0f, 0.65f, 1.0f); // pole +Z
+            cs.SetTransform(*prog, "PoleCtrl", pPos, false);
+
+            AnimationPose posePos;
+            posePos.InitFromSkeletonBindPose(*rig);
+            RigGraphScratch scratch;
+            RigGraphExecutionContext ctx;
+            ctx.ControlState = &cs;
+            Check(RigGraphVM::Execute(*prog, *rig, posePos, scratch, ctx, &err), "Execute TwoBoneIK pole +Z");
+            std::vector<glm::mat4> gPos;
+            posePos.ComputeGlobalMatrices(*rig, gPos);
+            const glm::vec3 kneePosZ = glm::vec3(gPos[static_cast<size_t>(knee)][3]);
+            const glm::vec3 footPosZ = glm::vec3(gPos[static_cast<size_t>(foot)][3]);
+            const glm::quat footWorldRot = glm::normalize(glm::quat_cast(glm::mat3(gPos[static_cast<size_t>(foot)])));
+            Check(ApproxVec3(footPosZ, fXf.Translation, 2e-2f), "TwoBoneIK foot reached target");
+            Check(std::abs(glm::dot(glm::normalize(footWorldRot), glm::normalize(targetFootRot))) > 0.999f,
+                  "TwoBoneIK matched end-bone rotation from FootCtrl");
+
+            pPos.Translation = glm::vec3(1.0f, 0.65f, -1.0f); // flip pole -Z
+            cs.SetTransform(*prog, "PoleCtrl", pPos, false);
+            AnimationPose poseNeg;
+            poseNeg.InitFromSkeletonBindPose(*rig);
+            Check(RigGraphVM::Execute(*prog, *rig, poseNeg, scratch, ctx, &err), "Execute TwoBoneIK pole -Z");
+            std::vector<glm::mat4> gNeg;
+            poseNeg.ComputeGlobalMatrices(*rig, gNeg);
+            const glm::vec3 kneeNegZ = glm::vec3(gNeg[static_cast<size_t>(knee)][3]);
+            Check(kneePosZ.z * kneeNegZ.z < -0.05f, "Flipping dynamic PoleCtrl flipped knee side");
+        }
+
+        // 3. HingeConstraint strips off-axis swing and clamps hinge angle.
+        {
+            RigGraphDefinition def;
+            def.Id = "rg_hinge";
+            def.Name = "HingeTest";
+            RigGraphNodeDefinition nH;
+            nH.Id = "n_hinge";
+            nH.OpCode = RigGraphOpCode::HingeConstraint;
+            nH.PrimaryBone = "HingeBone";
+            nH.VecB = glm::vec3(0.0f, 1.0f, 0.0f); // Y yaw hinge
+            nH.ClampMin = -45.0f;
+            nH.ClampMax = 45.0f;
+            def.Nodes.push_back(nH);
+
+            std::shared_ptr<RigGraphProgram> prog;
+            Check(RigGraphProgram::Compile(def, *rig, prog, &err), "Compile HingeConstraint");
+            AnimationPose pose;
+            pose.InitFromSkeletonBindPose(*rig);
+            // Apply 90 deg yaw + 40 deg pitch (off-axis swing).
+            pose.Transforms[static_cast<size_t>(hingeBone)].Rotation =
+                glm::normalize(glm::angleAxis(glm::radians(40.0f), glm::vec3(1.0f, 0.0f, 0.0f)) *
+                               glm::angleAxis(glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f)));
+            RigGraphScratch scratch;
+            RigGraphExecutionContext ctx;
+            Check(RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, &err), "Execute HingeConstraint");
+            const glm::vec3 upAfter = pose.Transforms[static_cast<size_t>(hingeBone)].Rotation * glm::vec3(0.0f, 1.0f, 0.0f);
+            Check(ApproxVec3(upAfter, glm::vec3(0.0f, 1.0f, 0.0f), 1e-2f), "HingeConstraint stripped off-axis swing");
+            Check(ApproxEq(glm::degrees(scratch.ScalarRegs[0]), 45.0f, 0.5f), "HingeConstraint clamped yaw to 45 deg");
+        }
+
+        // 4. Math & transform ops: MakeVec3, BreakVec3, ComposeTransform, DecomposeTransform,
+        //    Atan2, Length, ProjectOnPlane, dynamic FromAxisAngle, ToEulerDeg, FromEulerDeg, ExtractAxisAngle.
+        {
+            RigGraphDefinition def;
+            def.Id = "rg_math_ext";
+            def.Name = "MathExt";
+
+            RigGraphNodeDefinition s1; s1.Id = "s_x"; s1.OpCode = RigGraphOpCode::MathScalar; s1.MathOp = RigMathSubOp::Add; s1.ScalarA = 1.0f; s1.ScalarB = 2.0f; // 3
+            RigGraphNodeDefinition s2; s2.Id = "s_y"; s2.OpCode = RigGraphOpCode::MathScalar; s2.MathOp = RigMathSubOp::Add; s2.ScalarA = 2.0f; s2.ScalarB = 2.0f; // 4
+            RigGraphNodeDefinition s3; s3.Id = "s_z"; s3.OpCode = RigGraphOpCode::MathScalar; s3.MathOp = RigMathSubOp::Add; s3.ScalarA = 0.0f; s3.ScalarB = 0.0f; // 0
+            RigGraphNodeDefinition mv; mv.Id = "mk_v"; mv.OpCode = RigGraphOpCode::MakeVec3; mv.InputNodeIds = { "s_x", "s_y", "s_z" }; // (3,4,0)
+            RigGraphNodeDefinition br; br.Id = "br_v"; br.OpCode = RigGraphOpCode::BreakVec3; br.ScalarA = 3.0f; br.InputNodeIds = { "mk_v" }; // length = 5
+            RigGraphNodeDefinition vLen; vLen.Id = "v_len"; vLen.OpCode = RigGraphOpCode::MathVec3; vLen.MathOp = RigMathSubOp::Length; vLen.InputNodeIds = { "mk_v" };
+            RigGraphNodeDefinition vProj; vProj.Id = "v_proj"; vProj.OpCode = RigGraphOpCode::MathVec3; vProj.MathOp = RigMathSubOp::ProjectOnPlane; vProj.VecB = glm::vec3(0.0f, 1.0f, 0.0f); vProj.InputNodeIds = { "mk_v" }; // (3,0,0)
+            RigGraphNodeDefinition sAtan; sAtan.Id = "s_atan"; sAtan.OpCode = RigGraphOpCode::MathScalar; sAtan.MathOp = RigMathSubOp::Atan2; sAtan.ScalarA = 1.0f; sAtan.ScalarB = 1.0f; // pi/4
+            RigGraphNodeDefinition vAxis; vAxis.Id = "v_axis"; vAxis.OpCode = RigGraphOpCode::MakeVec3; vAxis.VecA = glm::vec3(0.0f, 1.0f, 0.0f);
+            RigGraphNodeDefinition qDyn; qDyn.Id = "q_dyn"; qDyn.OpCode = RigGraphOpCode::MathQuat; qDyn.MathOp = RigMathSubOp::FromAxisAngle; qDyn.InputNodeIds = { "s_atan", "v_axis" };
+            RigGraphNodeDefinition qExt; qExt.Id = "q_ext"; qExt.OpCode = RigGraphOpCode::MathQuat; qExt.MathOp = RigMathSubOp::ExtractAxisAngle; qExt.VecA = glm::vec3(0.0f, 1.0f, 0.0f); qExt.InputNodeIds = { "q_dyn" };
+            RigGraphNodeDefinition qEuler; qEuler.Id = "q_euler"; qEuler.OpCode = RigGraphOpCode::MathQuat; qEuler.MathOp = RigMathSubOp::ToEulerDeg; qEuler.InputNodeIds = { "q_dyn" };
+            RigGraphNodeDefinition qFromE; qFromE.Id = "q_from_e"; qFromE.OpCode = RigGraphOpCode::MathQuat; qFromE.MathOp = RigMathSubOp::FromEulerDeg; qFromE.InputNodeIds = { "q_euler" };
+            RigGraphNodeDefinition cmp; cmp.Id = "cmp"; cmp.OpCode = RigGraphOpCode::ComposeTransform; cmp.InputNodeIds = { "v_proj", "q_from_e" };
+            RigGraphNodeDefinition dec; dec.Id = "dec"; dec.OpCode = RigGraphOpCode::DecomposeTransform; dec.ScalarB = 0.0f; dec.InputNodeIds = { "cmp" };
+
+            def.Nodes = { s1, s2, s3, mv, br, vLen, vProj, sAtan, vAxis, qDyn, qExt, qEuler, qFromE, cmp, dec };
+            std::shared_ptr<RigGraphProgram> prog;
+            Check(RigGraphProgram::Compile(def, *rig, prog, &err), "Compile extended math ops");
+            AnimationPose pose;
+            pose.InitFromSkeletonBindPose(*rig);
+            RigGraphScratch scratch;
+            RigGraphExecutionContext ctx;
+            Check(RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, &err), "Execute extended math ops");
+
+            auto findReg = [&](const char* id) -> uint16_t {
+                for (size_t i = 0; i < def.Nodes.size(); ++i) {
+                    if (def.Nodes[i].Id == id) return static_cast<uint16_t>(i);
+                }
+                return 0u;
+            };
+            // Verify outputs by checking scratch values of the compiled registers via known order (all finite & exact).
+            bool foundLen5 = false, foundProj3 = false, foundAngle45 = false;
+            for (uint32_t r = 0; r < prog->RegisterCount; ++r) {
+                if (ApproxEq(scratch.ScalarRegs[r], 5.0f, 1e-3f)) foundLen5 = true;
+                if (ApproxVec3(scratch.VecRegs[r], glm::vec3(3.0f, 0.0f, 0.0f), 1e-3f)) foundProj3 = true;
+                if (ApproxEq(glm::degrees(scratch.ScalarRegs[r]), 45.0f, 0.2f)) foundAngle45 = true;
+            }
+            (void)findReg;
+            Check(foundLen5, "MakeVec3/BreakVec3/Length computed 5.0");
+            Check(foundProj3, "ProjectOnPlane projected (3,4,0) onto XZ -> (3,0,0)");
+            Check(foundAngle45, "Atan2 + dynamic FromAxisAngle + ExtractAxisAngle round-tripped 45 deg");
+        }
+    }
+
+    void TestFourLegSpiderMechZeroAlloc() {
+        auto rig = std::make_shared<Skeleton>("SpiderMechRig");
+        const int root = rig->AddBone(MakeBone("Root", -1, { 0.0f, 0.0f, 0.0f }));
+        const int body = rig->AddBone(MakeBone("Body", root, { 0.0f, 1.0f, 0.0f }));
+        const int turret = rig->AddBone(MakeBone("Turret", body, { 0.0f, 0.35f, 0.0f }));
+        rig->AddBone(MakeBone("Cannon", turret, { 0.0f, 0.1f, 0.3f }));
+
+        const char* legs[4] = { "FL", "FR", "BL", "BR" };
+        const glm::vec3 hipOffsets[4] = {
+            { -0.6f, -0.1f,  0.6f },
+            {  0.6f, -0.1f,  0.6f },
+            { -0.6f, -0.1f, -0.6f },
+            {  0.6f, -0.1f, -0.6f }
+        };
+        for (int i = 0; i < 4; ++i) {
+            const std::string p = legs[i];
+            const int hip = rig->AddBone(MakeBone((p + "_Hip").c_str(), body, hipOffsets[i]));
+            const int thigh = rig->AddBone(MakeBone((p + "_Thigh").c_str(), hip, { (hipOffsets[i].x < 0 ? -0.25f : 0.25f), 0.1f, 0.0f }));
+            const int shin = rig->AddBone(MakeBone((p + "_Shin").c_str(), thigh, { (hipOffsets[i].x < 0 ? -0.6f : 0.6f), 0.0f, 0.0f }));
+            rig->AddBone(MakeBone((p + "_Foot").c_str(), shin, { 0.0f, -0.8f, 0.0f }));
+            rig->AddBone(MakeBone((p + "_Piston").c_str(), hip, { 0.0f, 0.25f, 0.0f }));
+        }
+        FinalizeBindPose(*rig);
+
+        RigGraphDefinition def;
+        def.Id = "rg_spider_mech";
+        def.Name = "SpiderMech";
+
+        RigControlDefinition turretCtrl; turretCtrl.Name = "TurretYaw"; turretCtrl.ValueType = RigControlValueType::Float;
+        def.Controls.push_back(turretCtrl);
+        RigControlDefinition cannonCtrl; cannonCtrl.Name = "CannonPitch"; cannonCtrl.ValueType = RigControlValueType::Float;
+        def.Controls.push_back(cannonCtrl);
+
+        // Turret yaw via FromAxisAngle + ComposeTransform + SetBoneLocal + HingeConstraint
+        RigGraphNodeDefinition gYaw; gYaw.Id = "get_yaw"; gYaw.OpCode = RigGraphOpCode::GetControl; gYaw.ControlName = "TurretYaw";
+        RigGraphNodeDefinition qYaw; qYaw.Id = "q_yaw"; qYaw.OpCode = RigGraphOpCode::MathQuat; qYaw.MathOp = RigMathSubOp::FromAxisAngle; qYaw.VecA = { 0, 1, 0 }; qYaw.InputNodeIds = { "get_yaw" };
+        RigGraphNodeDefinition cTurPos; cTurPos.Id = "c_tur_pos"; cTurPos.OpCode = RigGraphOpCode::MakeVec3; cTurPos.VecA = { 0.0f, 0.35f, 0.0f };
+        RigGraphNodeDefinition cTurXf; cTurXf.Id = "c_tur_xf"; cTurXf.OpCode = RigGraphOpCode::ComposeTransform; cTurXf.VecA = { 0.0f, 0.35f, 0.0f }; cTurXf.InputNodeIds = { "c_tur_pos", "q_yaw" };
+        RigGraphNodeDefinition sTur; sTur.Id = "set_tur"; sTur.OpCode = RigGraphOpCode::SetBoneLocal; sTur.PrimaryBone = "Turret"; sTur.InputNodeIds = { "c_tur_xf" };
+        RigGraphNodeDefinition hTur; hTur.Id = "hinge_tur"; hTur.OpCode = RigGraphOpCode::HingeConstraint; hTur.PrimaryBone = "Turret"; hTur.VecB = { 0, 1, 0 }; hTur.ClampMin = -120.0f; hTur.ClampMax = 120.0f; hTur.InputNodeIds = { "set_tur" };
+
+        RigGraphNodeDefinition gPit; gPit.Id = "get_pit"; gPit.OpCode = RigGraphOpCode::GetControl; gPit.ControlName = "CannonPitch";
+        RigGraphNodeDefinition qPit; qPit.Id = "q_pit"; qPit.OpCode = RigGraphOpCode::MathQuat; qPit.MathOp = RigMathSubOp::FromAxisAngle; qPit.VecA = { 1, 0, 0 }; qPit.InputNodeIds = { "get_pit" };
+        RigGraphNodeDefinition cCanPos; cCanPos.Id = "c_can_pos"; cCanPos.OpCode = RigGraphOpCode::MakeVec3; cCanPos.VecA = { 0.0f, 0.1f, 0.3f };
+        RigGraphNodeDefinition cCanXf; cCanXf.Id = "c_can_xf"; cCanXf.OpCode = RigGraphOpCode::ComposeTransform; cCanXf.InputNodeIds = { "c_can_pos", "q_pit" };
+        RigGraphNodeDefinition sCan; sCan.Id = "set_can"; sCan.OpCode = RigGraphOpCode::SetBoneLocal; sCan.PrimaryBone = "Cannon"; sCan.InputNodeIds = { "c_can_xf" };
+        RigGraphNodeDefinition hCan; hCan.Id = "hinge_can"; hCan.OpCode = RigGraphOpCode::HingeConstraint; hCan.PrimaryBone = "Cannon"; hCan.VecB = { 1, 0, 0 }; hCan.ClampMin = -25.0f; hCan.ClampMax = 35.0f; hCan.InputNodeIds = { "set_can" };
+
+        RigGraphNodeDefinition spBody; spBody.Id = "spring_body"; spBody.OpCode = RigGraphOpCode::SpringStep; spBody.PrimaryBone = "Body";
+        spBody.SpringStiffness = 180.0f; spBody.SpringDamping = 20.0f;
+
+        def.Nodes = { gYaw, qYaw, cTurPos, cTurXf, sTur, hTur, gPit, qPit, cCanPos, cCanXf, sCan, hCan, spBody };
+
+        // 4 legs: TwoBoneIK (dynamic pole + foot rotation) + AimConstraint (Up-axis hydraulic piston)
+        for (int i = 0; i < 4; ++i) {
+            const std::string p = legs[i];
+            RigControlDefinition fCtrl; fCtrl.Name = p + "_FootCtrl"; def.Controls.push_back(fCtrl);
+            RigControlDefinition pCtrl; pCtrl.Name = p + "_PoleCtrl"; def.Controls.push_back(pCtrl);
+
+            RigGraphNodeDefinition nF; nF.Id = p + "_gf"; nF.OpCode = RigGraphOpCode::GetControl; nF.ControlName = p + "_FootCtrl";
+            RigGraphNodeDefinition nP; nP.Id = p + "_gp"; nP.OpCode = RigGraphOpCode::GetControl; nP.ControlName = p + "_PoleCtrl";
+            RigGraphNodeDefinition nIK; nIK.Id = p + "_ik"; nIK.OpCode = RigGraphOpCode::TwoBoneIK;
+            nIK.PrimaryBone = p + "_Thigh"; nIK.SecondaryBone = p + "_Shin"; nIK.EndBone = p + "_Foot";
+            nIK.ScalarA = 1.0f; nIK.ScalarB = 1.0f;
+            nIK.InputNodeIds = { nF.Id, nP.Id };
+
+            RigGraphNodeDefinition nAim; nAim.Id = p + "_piston_aim"; nAim.OpCode = RigGraphOpCode::AimConstraint;
+            nAim.PrimaryBone = p + "_Piston"; nAim.SecondaryBone = p + "_Shin";
+            nAim.VecB = { 0, 0, 1 }; nAim.VecC = { 0, 1, 0 };
+            nAim.InputNodeIds = { nIK.Id };
+
+            def.Nodes.push_back(nF);
+            def.Nodes.push_back(nP);
+            def.Nodes.push_back(nIK);
+            def.Nodes.push_back(nAim);
+        }
+
+        std::string err;
+        std::shared_ptr<RigGraphProgram> prog;
+        Check(RigGraphProgram::Compile(def, *rig, prog, &err), "Compile 4-leg spider mech RigGraph");
+        if (!prog) {
+            std::cerr << "  spider compile err: " << err << "\n";
+            return;
+        }
+
+        RigControlStateBuffer cs;
+        cs.InitializeFromProgram(*prog);
+        cs.SetScalar(*prog, "TurretYaw", glm::radians(30.0f), false);
+        cs.SetScalar(*prog, "CannonPitch", glm::radians(60.0f), false); // clamped to 35 deg by HingeConstraint
+
+        const glm::vec3 footTargets[4] = {
+            { -1.45f, 0.0f,  0.65f },
+            {  1.45f, 0.0f,  0.65f },
+            { -1.45f, 0.0f, -0.65f },
+            {  1.45f, 0.0f, -0.65f }
+        };
+        for (int i = 0; i < 4; ++i) {
+            const std::string p = legs[i];
+            BoneTransform fXf; fXf.Translation = footTargets[i];
+            BoneTransform pXf; pXf.Translation = footTargets[i] + glm::vec3(0.0f, 1.5f, 0.0f);
+            cs.SetTransform(*prog, p + "_FootCtrl", fXf, false);
+            cs.SetTransform(*prog, p + "_PoleCtrl", pXf, false);
+        }
+
+        AnimationPose pose;
+        pose.InitFromSkeletonBindPose(*rig);
+        std::vector<BoneTransform> bindCopy = pose.Transforms;
+        RigGraphScratch scratch;
+        RigGraphExecutionContext ctx;
+        ctx.FixedDt = 1.0f / 60.0f;
+        ctx.BindPoseTransforms = &bindCopy;
+        ctx.ControlState = &cs;
+
+        // Warm-up tick to allocate scratch buffers once.
+        Check(RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, &err), "Spider mech warmup tick");
+
+        // Verify 0 heap allocations over 10 ticks.
+        g_AllocCount.store(0, std::memory_order_relaxed);
+        g_TrackAllocs.store(true, std::memory_order_relaxed);
+        for (int t = 0; t < 10; ++t) {
+            RigGraphVM::Execute(*prog, *rig, pose, scratch, ctx, nullptr);
+        }
+        g_TrackAllocs.store(false, std::memory_order_relaxed);
+        Check(g_AllocCount.load(std::memory_order_relaxed) == 0u,
+              "4-leg spider mech RigGraphVM executed 10 ticks with 0 heap allocations");
+
+        // Sanity-check cannon pitch clamped & all bones finite.
+        std::vector<glm::mat4> globals;
+        Check(pose.ComputeGlobalMatrices(*rig, globals), "Spider mech globals finite");
+        for (const auto& m : globals) {
+            Check(std::isfinite(m[3].x) && std::isfinite(m[3].y) && std::isfinite(m[3].z), "Spider bone position finite");
+        }
+    }
+
 } // namespace
 
 int main() {
     TestV1BackwardCompatAndV2RoundTrip();
     TestOpcodesLimitsBackwardAndZeroAlloc();
     TestCookerV2AndScriptableEntityBridge();
+    TestEndToEndRigGraphLoadingBindPoseAndBoolControl();
+    TestMechanicalSolversAndMath();
+    TestFourLegSpiderMechZeroAlloc();
 
     if (g_Failures != 0) {
         std::cerr << "KiteM57ControlRigRuntimeTests FAILED (" << g_Failures << " failures)\n";

@@ -230,6 +230,10 @@ std::shared_ptr<AnimationStateMachine> AnimationAssetCodec::CompileStateMachineF
                         preloadResult(cDef.FallbackResultKind, cDef.FallbackAssetRef);
                     };
                 preloadChooser(node.TargetRef, ownerPath, 0u);
+            } else if ((node.NodeType == "ExecuteRigGraph" || node.NodeType == "RigGraph") && !node.TargetRef.empty()) {
+                auto rigProg = LoadRigGraphResource(node.TargetRef, rig, ownerPath, diagnostic);
+                if (!rigProg) return nullptr;
+                extras.RigGraphs[node.TargetRef] = std::move(rigProg);
             }
         }
         for (const auto& layer : definition.Layers) {
