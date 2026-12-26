@@ -91,4 +91,16 @@ PoseSearchSchema {
         weight: 0.1
         minStdDev: 0.35
     }
+    Channel {
+        kind: "BonePosition"
+        bone: "spine_03"
+        weight: 0.45
+        minStdDev: 0.12
+    }
+    Channel {
+        kind: "BoneVelocity"
+        bone: "spine_03"
+        weight: 0.20
+        minStdDev: 0.50
+    }
 }

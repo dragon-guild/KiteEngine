@@ -385,29 +385,29 @@ AnimationClip {
         id: "psw-leadin-penalty"
         kind: "ModifyCost"
         startTime: 0.0
-        endTime: 0.65
+        endTime: 1.12
         costBias: 12.0
     }
 
     PoseSearchWindow {
         id: "psw-branch-in"
         kind: "BranchIn"
-        startTime: 0.65
-        endTime: 1.05
+        startTime: 1.12
+        endTime: 1.36
         costBias: -0.8
     }
 
     PoseSearchWindow {
         id: "psw-block-apex"
         kind: "BlockTransition"
-        startTime: 0.67
-        endTime: 2.05
+        startTime: 1.38
+        endTime: 2.03
     }
 
     PoseSearchWindow {
         id: "psw-tail-penalty"
         kind: "ModifyCost"
-        startTime: 2.10
+        startTime: 2.08
         endTime: 3.433333
         costBias: 12.0
     }

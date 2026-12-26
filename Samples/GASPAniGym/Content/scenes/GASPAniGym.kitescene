@@ -234,7 +234,7 @@ Entities:
       OffsetRootEnabled: true
       OffsetRootBoneName: root
       OffsetRootMaxTranslation: 0.350000
-      OffsetRootMaxYawRadians: -1.000000
+      OffsetRootMaxYawRadians: 0.785398
       OffsetRootTranslationReleaseRate: 4.000000
       OffsetRootYawReleaseRate: 5.000000
       OffsetRootTranslationHalfLife: 0.180000
@@ -328,7 +328,7 @@ Entities:
       UseSeparateBrakingFriction: true
       BrakingFriction: 0.000000
       MaxTurnRateDegPerSec: 360.000000
-      PivotTurnRateDegPerSec: 420.000000
+      PivotTurnRateDegPerSec: 360.000000
       PastHorizon0: -0.400000
       PastHorizon1: -0.200000
       PastHorizon2: -0.050000
