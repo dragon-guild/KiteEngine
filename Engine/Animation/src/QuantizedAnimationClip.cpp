@@ -723,6 +723,10 @@ namespace Kite {
         bytes += m_Events.size() * sizeof(AnimationEventDefinition);
         bytes += m_SyncMarkers.size() * sizeof(SyncMarkerDefinition);
         bytes += m_MotionWarpWindows.size() * sizeof(MotionWarpWindowDefinition);
+        bytes += m_PoseSearchWindows.size() * sizeof(PoseSearchWindowDefinition);
+        for (const auto& psw : m_PoseSearchWindows) {
+            bytes += psw.Id.size() + psw.Tag.size();
+        }
         return bytes;
     }
 
@@ -764,6 +768,7 @@ namespace Kite {
           m_Events(other.m_Events),
           m_SyncMarkers(other.m_SyncMarkers),
           m_MotionWarpWindows(other.m_MotionWarpWindows),
+          m_PoseSearchWindows(other.m_PoseSearchWindows),
           m_RootMotion(other.m_RootMotion),
           m_Curves(other.m_Curves) {
         UpdateTelemetryAccounting();
@@ -782,6 +787,7 @@ namespace Kite {
         m_Events = other.m_Events;
         m_SyncMarkers = other.m_SyncMarkers;
         m_MotionWarpWindows = other.m_MotionWarpWindows;
+        m_PoseSearchWindows = other.m_PoseSearchWindows;
         m_RootMotion = other.m_RootMotion;
         m_Curves = other.m_Curves;
         UpdateTelemetryAccounting();
@@ -799,6 +805,7 @@ namespace Kite {
           m_Events(std::move(other.m_Events)),
           m_SyncMarkers(std::move(other.m_SyncMarkers)),
           m_MotionWarpWindows(std::move(other.m_MotionWarpWindows)),
+          m_PoseSearchWindows(std::move(other.m_PoseSearchWindows)),
           m_RootMotion(std::move(other.m_RootMotion)),
           m_Curves(std::move(other.m_Curves)),
           m_TrackedTelemetryBytes(other.m_TrackedTelemetryBytes) {
@@ -818,6 +825,7 @@ namespace Kite {
         m_Events = std::move(other.m_Events);
         m_SyncMarkers = std::move(other.m_SyncMarkers);
         m_MotionWarpWindows = std::move(other.m_MotionWarpWindows);
+        m_PoseSearchWindows = std::move(other.m_PoseSearchWindows);
         m_RootMotion = std::move(other.m_RootMotion);
         m_Curves = std::move(other.m_Curves);
         m_TrackedTelemetryBytes = other.m_TrackedTelemetryBytes;
@@ -901,6 +909,7 @@ namespace Kite {
         candidate.m_Events = src.GetEvents();
         candidate.m_SyncMarkers = src.GetSyncMarkers();
         candidate.m_MotionWarpWindows = src.GetMotionWarpWindows();
+        candidate.m_PoseSearchWindows = src.GetPoseSearchWindows();
         candidate.m_RootMotion = src.GetRootMotion();
         candidate.m_Curves = src.GetCurves();
 
@@ -1020,22 +1029,31 @@ namespace Kite {
         w.U32(static_cast<uint32_t>(m_Blob.size()));
         w.Raw(m_Blob.data(), m_Blob.size());
 
-        // Trailing optional block preserves QCLP v1 backward compatibility when no windows exist.
-        if (!m_MotionWarpWindows.empty()) {
-            w.U32(static_cast<uint32_t>(m_MotionWarpWindows.size()));
-            for (const auto& win : m_MotionWarpWindows) {
-                w.Str(win.Id);
-                w.Str(win.WindowName);
-                w.Str(win.WarpTargetName);
-                w.F32(win.StartTime);
-                w.F32(win.EndTime);
-                w.U8(win.WarpTranslation ? 1u : 0u);
-                w.U8(win.WarpRotation ? 1u : 0u);
-                w.U8(win.WarpVertical ? 1u : 0u);
-                w.F32(win.MaxTranslationSpeed);
-                w.F32(win.MaxYawRateRadians);
-                w.F32(win.WarpWeight);
-            }
+        // QCLP v2 unconditionally writes both window arrays so empty MotionWarpWindows
+        // and non-empty PoseSearchWindows round-trip unambiguously.
+        w.U32(static_cast<uint32_t>(m_MotionWarpWindows.size()));
+        for (const auto& win : m_MotionWarpWindows) {
+            w.Str(win.Id);
+            w.Str(win.WindowName);
+            w.Str(win.WarpTargetName);
+            w.F32(win.StartTime);
+            w.F32(win.EndTime);
+            w.U8(win.WarpTranslation ? 1u : 0u);
+            w.U8(win.WarpRotation ? 1u : 0u);
+            w.U8(win.WarpVertical ? 1u : 0u);
+            w.F32(win.MaxTranslationSpeed);
+            w.F32(win.MaxYawRateRadians);
+            w.F32(win.WarpWeight);
+        }
+
+        w.U32(static_cast<uint32_t>(m_PoseSearchWindows.size()));
+        for (const auto& psw : m_PoseSearchWindows) {
+            w.Str(psw.Id);
+            w.U32(static_cast<uint32_t>(psw.Kind));
+            w.F32(psw.StartTime);
+            w.F32(psw.EndTime);
+            w.F32(psw.CostBias);
+            w.Str(psw.Tag);
         }
 
         SectionedBinaryWriter::SectionInput sec;
@@ -1163,25 +1181,41 @@ namespace Kite {
             }
         }
 
-        if (r.Left() > 0u) {
-            const uint32_t windowCount = r.U32();
-            if (!r.Good || windowCount > kMaxSerializedCount) return fail("Invalid QCLP motion warp window count");
-            clip->m_MotionWarpWindows.resize(windowCount);
-            for (uint32_t i = 0; i < windowCount; ++i) {
-                auto& win = clip->m_MotionWarpWindows[i];
-                win.Id = r.Str();
-                win.WindowName = r.Str();
-                win.WarpTargetName = r.Str();
-                win.StartTime = r.F32();
-                win.EndTime = r.F32();
-                win.WarpTranslation = (r.U8() != 0u);
-                win.WarpRotation = (r.U8() != 0u);
-                win.WarpVertical = (r.U8() != 0u);
-                win.MaxTranslationSpeed = r.F32();
-                win.MaxYawRateRadians = r.F32();
-                win.WarpWeight = r.F32();
-                if (!r.Good) return fail("Truncated QCLP motion warp window payload");
+        const uint32_t windowCount = r.U32();
+        if (!r.Good || windowCount > kMaxSerializedCount) return fail("Invalid QCLP motion warp window count");
+        clip->m_MotionWarpWindows.resize(windowCount);
+        for (uint32_t i = 0; i < windowCount; ++i) {
+            auto& win = clip->m_MotionWarpWindows[i];
+            win.Id = r.Str();
+            win.WindowName = r.Str();
+            win.WarpTargetName = r.Str();
+            win.StartTime = r.F32();
+            win.EndTime = r.F32();
+            win.WarpTranslation = (r.U8() != 0u);
+            win.WarpRotation = (r.U8() != 0u);
+            win.WarpVertical = (r.U8() != 0u);
+            win.MaxTranslationSpeed = r.F32();
+            win.MaxYawRateRadians = r.F32();
+            win.WarpWeight = r.F32();
+            if (!r.Good) return fail("Truncated QCLP motion warp window payload");
+        }
+
+        const uint32_t psWindowCount = r.U32();
+        if (!r.Good || psWindowCount > kMaxSerializedCount) return fail("Invalid QCLP pose search window count");
+        clip->m_PoseSearchWindows.resize(psWindowCount);
+        for (uint32_t i = 0; i < psWindowCount; ++i) {
+            auto& psw = clip->m_PoseSearchWindows[i];
+            psw.Id = r.Str();
+            const uint32_t kindRaw = r.U32();
+            if (!r.Good || kindRaw > static_cast<uint32_t>(PoseSearchWindowKind::Event)) {
+                return fail("Invalid QCLP pose search window kind");
             }
+            psw.Kind = static_cast<PoseSearchWindowKind>(kindRaw);
+            psw.StartTime = r.F32();
+            psw.EndTime = r.F32();
+            psw.CostBias = r.F32();
+            psw.Tag = r.Str();
+            if (!r.Good) return fail("Truncated QCLP pose search window payload");
         }
 
         clip->UpdateTelemetryAccounting();

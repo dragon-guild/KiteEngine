@@ -796,8 +796,42 @@ namespace {
             std::shared_ptr<Kite::QuantizedAnimationClip> qEmptyDecoded;
             ok &= Check(qEmpty.SerializeToKTDC(key, emptyKtdc, &err) &&
                         Kite::QuantizedAnimationClip::DeserializeFromKTDC(emptyKtdc, qEmptyDecoded, &err) &&
-                        qEmptyDecoded && qEmptyDecoded->GetMotionWarpWindows().empty(),
-                        "KTDC QCLP empty MotionWarpWindows backward-compatible round-trip");
+                        qEmptyDecoded && qEmptyDecoded->GetMotionWarpWindows().empty() &&
+                        qEmptyDecoded->GetPoseSearchWindows().empty(),
+                        "KTDC QCLP empty MotionWarpWindows/PoseSearchWindows round-trip");
+
+            // KTDC QCLP v2 round-trip preserving PoseSearchWindows even when MotionWarpWindows is empty
+            Kite::AnimationClip pswClip("PSWClip", 1.2f, 30.0f);
+            pswClip.AddChannel(ch);
+            pswClip.SetPoseSearchWindows({
+                { "psw-block", Kite::PoseSearchWindowKind::BlockTransition, 0.2f, 0.6f, 0.0f, "" },
+                { "psw-branch", Kite::PoseSearchWindowKind::BranchIn, 0.0f, 0.18f, -0.8f, "" },
+                { "psw-cost", Kite::PoseSearchWindowKind::ModifyCost, 0.65f, 1.2f, 12.0f, "" },
+                { "psw-event", Kite::PoseSearchWindowKind::Event, 0.1f, 0.5f, -0.5f, "PivotTurn" }
+            });
+            Kite::QuantizedAnimationClip qPsw;
+            ok &= Check(Kite::QuantizedAnimationClip::CompressFromClip(pswClip, clipDef.CompatibilitySignature, qPsw),
+                        "CompressFromClip succeeds with PoseSearchWindows");
+            std::vector<uint8_t> pswKtdc;
+            std::shared_ptr<Kite::QuantizedAnimationClip> qPswDecoded;
+            ok &= Check(qPsw.SerializeToKTDC(key, pswKtdc, &err) &&
+                        Kite::QuantizedAnimationClip::DeserializeFromKTDC(pswKtdc, qPswDecoded, &err) &&
+                        qPswDecoded != nullptr,
+                        "KTDC QCLP v2 DeserializeFromKTDC succeeds with PoseSearchWindows");
+            if (qPswDecoded) {
+                Kite::AnimationClip attachedClip;
+                attachedClip.AttachQuantizedBacking(qPswDecoded);
+                const auto& wins = attachedClip.GetPoseSearchWindows();
+                ok &= Check(wins.size() == 4u &&
+                            wins[0].Kind == Kite::PoseSearchWindowKind::BlockTransition &&
+                            wins[1].Kind == Kite::PoseSearchWindowKind::BranchIn &&
+                            std::abs(wins[1].CostBias - (-0.8f)) < 1e-4f &&
+                            wins[2].Kind == Kite::PoseSearchWindowKind::ModifyCost &&
+                            std::abs(wins[2].CostBias - 12.0f) < 1e-4f &&
+                            wins[3].Kind == Kite::PoseSearchWindowKind::Event &&
+                            wins[3].Tag == "PivotTurn",
+                            "AttachQuantizedBacking preserves all 4 PoseSearchWindow kinds and fields");
+            }
         }
 
         // 2. AnimatorControllerDefinition SyncGroupName & SyncRole codec round-trip

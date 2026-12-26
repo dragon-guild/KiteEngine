@@ -215,6 +215,7 @@ namespace Kite {
             m_Events = m_QuantizedBacking->GetEvents();
             m_SyncMarkers = m_QuantizedBacking->GetSyncMarkers();
             m_MotionWarpWindows = m_QuantizedBacking->GetMotionWarpWindows();
+            m_PoseSearchWindows = m_QuantizedBacking->GetPoseSearchWindows();
             m_RootMotion = m_QuantizedBacking->GetRootMotion();
             m_Curves = m_QuantizedBacking->GetCurves();
             m_Channels.clear();

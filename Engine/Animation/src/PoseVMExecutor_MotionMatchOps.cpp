@@ -451,7 +451,8 @@ namespace Kite {
                                         const double matchedT = std::clamp(
                                             static_cast<double>(DistanceMatching::FindTimeForDistance(*distCurve, -m_MMDistanceMatchValue)),
                                             0.0, effDur);
-                                        distMatchedTopAdv = (matchedT > prevT) ? std::clamp(matchedT - prevT, 0.0, maxAdv) : 0.0;
+                                        const double rawDelta = std::max(0.0, matchedT - prevT);
+                                        distMatchedTopAdv = std::clamp(rawDelta, minAdv, maxAdv);
                                     } else {
                                         distMatchedTopAdv = std::clamp(static_cast<double>(fixedDt) * static_cast<double>(baseCurSpeed), 0.0, maxAdv);
                                     }

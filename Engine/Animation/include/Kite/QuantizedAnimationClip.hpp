@@ -28,7 +28,7 @@ namespace Kite {
 
     inline constexpr char kAnimationClipKTDCDomain[4] = { 'A', 'N', 'I', 'M' };
     inline constexpr char kQuantizedClipSectionFourCC[4] = { 'Q', 'C', 'L', 'P' };
-    inline constexpr uint32_t kQuantizedClipSchemaVersion = 1u;
+    inline constexpr uint32_t kQuantizedClipSchemaVersion = 2u;
 
     inline constexpr float kQuantizedClipMaxPosErrorMeters = 0.0005f;
     inline constexpr float kQuantizedClipMaxRotErrorRadians = 0.000872665f; // ~0.05 deg
@@ -118,6 +118,7 @@ namespace Kite {
         const std::vector<AnimationEventDefinition>& GetEvents() const { return m_Events; }
         const std::vector<SyncMarkerDefinition>& GetSyncMarkers() const { return m_SyncMarkers; }
         const std::vector<MotionWarpWindowDefinition>& GetMotionWarpWindows() const { return m_MotionWarpWindows; }
+        const std::vector<PoseSearchWindowDefinition>& GetPoseSearchWindows() const { return m_PoseSearchWindows; }
         const RootMotionConfig& GetRootMotion() const { return m_RootMotion; }
         const std::vector<AnimationFloatCurve>& GetCurves() const { return m_Curves; }
 
@@ -182,6 +183,7 @@ namespace Kite {
         std::vector<AnimationEventDefinition> m_Events;
         std::vector<SyncMarkerDefinition> m_SyncMarkers;
         std::vector<MotionWarpWindowDefinition> m_MotionWarpWindows;
+        std::vector<PoseSearchWindowDefinition> m_PoseSearchWindows;
         RootMotionConfig m_RootMotion;
         std::vector<AnimationFloatCurve> m_Curves;
 

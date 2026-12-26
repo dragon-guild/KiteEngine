@@ -572,6 +572,66 @@ namespace {
         runCase(stopClip, true, DistanceMatchMode::ToTarget, 1.0f, stopT);
         CHECK(stopT >= 0.40 && stopT <= 0.60);
 
+        // Verify ToTarget honors minPlayRate (0.35f) and never freezes when matchedT < prevT.
+        double stopAdvanceT = 0.0;
+        {
+            PoseSearchDatabaseDefinition dbDef;
+            dbDef.Id = "db-dm-stop-minrate";
+            dbDef.Name = dbDef.Id;
+            dbDef.SkeletonRef = "rig";
+            dbDef.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+            dbDef.SampleRate = 30.0f;
+            dbDef.PelvisBoneName = "pelvis";
+            dbDef.LeftFootBoneName = "foot_l";
+            dbDef.RightFootBoneName = "foot_r";
+            dbDef.ClipRefs = { stopClip->GetName() };
+            PoseSearchClipMetadata meta;
+            meta.LoopOverride = PoseSearchLoopOverride::ForceNonLoop;
+            dbDef.ClipMetadata.push_back(meta);
+            std::shared_ptr<PoseSearchDatabase> db;
+            std::string err;
+            CHECK(PoseSearchDatabase::BuildFromClipsWithSchema(dbDef, schema, *rig, { stopClip }, db, &err));
+            if (db) {
+                AnimatorControllerDefinition ctrlDef;
+                ctrlDef.Id = "ctrl-dm-stop-minrate";
+                ctrlDef.Name = ctrlDef.Id;
+                ctrlDef.CompatibilitySignature = dbDef.CompatibilitySignature;
+                StateDefinition st;
+                st.Id = "st-mm";
+                st.Name = "MM";
+                st.NodeType = AnimationNodeType::MotionMatching;
+                st.MotionAssetRef = dbDef.Name;
+                st.Loop = false;
+                ctrlDef.EntryStateId = st.Id;
+                ctrlDef.States.push_back(st);
+
+                ControllerCompileExtras extras;
+                extras.PoseSearchDatabases[dbDef.Name] = db;
+                auto prog = CompiledControllerProgram::Compile(ctrlDef, rig, { { stopClip->GetName(), stopClip } }, &err, &extras);
+                CHECK(prog != nullptr);
+                if (prog) {
+                    AnimatorInstanceState inst;
+                    inst.Initialize(prog);
+                    inst.ConfigureMotionMatchBlendStack(4u, BlendStackCurveMode::Quintic);
+                    inst.SetMotionMatchQuery(PoseSearchQuery{});
+                    inst.StepFixed(1.0f / 60.0f);
+                    // First push time forward to ~0.50s (stopDist = 1.0m -> -1.0m on curve)
+                    inst.ConfigureMotionMatchDistanceMatching(DistanceMatchMode::ToTarget, 1.0f, "Distance", 0.35f, 3.0f);
+                    for (int i = 0; i < 12; ++i) {
+                        inst.StepFixed(1.0f / 60.0f);
+                    }
+                    const double beforeBehindT = inst.GetMotionMatchActiveTime();
+                    // Now pass a larger stop distance (1.8m -> matchedT = 0.1s < prevT ~0.5s)
+                    inst.ConfigureMotionMatchDistanceMatching(DistanceMatchMode::ToTarget, 1.8f, "Distance", 0.35f, 3.0f);
+                    for (int i = 0; i < 12; ++i) {
+                        inst.StepFixed(1.0f / 60.0f);
+                    }
+                    stopAdvanceT = inst.GetMotionMatchActiveTime();
+                    CHECK(stopAdvanceT > beforeBehindT + 0.05);
+                }
+            }
+        }
+
         double startT = 0.0;
         runCase(startClip, true, DistanceMatchMode::AdvanceByDistance, 0.05f, startT);
         CHECK(startT > 0.15);
