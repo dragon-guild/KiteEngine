@@ -412,7 +412,7 @@ def build_rig():
         f_ctrl = f"foot_{side}_01_{lr}_ctrl"
         t_ctrl = f"toe_{side}_01_{lr}_ctrl"
         controls.append(make_ctrl(l4_ctrl, 2, "root_ctrl", offset_pos=l4, shape=1, shape_scale=0.45, color=col))
-        controls.append(make_ctrl(pv_ctrl, 2, "root_ctrl", offset_pos=pv_pos, shape=2, shape_scale=0.25, color=col))
+        controls.append(make_ctrl(pv_ctrl, 2, l4_ctrl, offset_pos=v_sub(pv_pos, l4), shape=2, shape_scale=0.25, color=col))
         controls.append(make_ctrl(f_ctrl, 2, l4_ctrl, offset_pos=v_sub(f1, l4), shape=1, shape_scale=0.30, color=col))
         controls.append(make_ctrl(t_ctrl, 2, f_ctrl, offset_pos=v_sub(t1, f1), shape=2, shape_scale=0.15, color=col))
 
@@ -512,28 +512,28 @@ def build_rig():
             inputs=[g_tgt],
         ))
 
-        # Step 3b: AimConstraint on leg_01 (Bone A) toward target with dynamic pole up-axis
-        n_l1_pos = f"{tag}_l1_pos"
-        n_pv_sub = f"{tag}_pv_sub"
-        n_pv_dir = f"{tag}_pv_dir"
+        # Step 3b: Roll-stabilized AimConstraint on leg_01 (Bone A) toward leg_02 (Bone B)
+        # matching UE5 IKThreeBone AimItem (prevents hip roll when stepping).
         n_l1_aim = f"{tag}_l1_aim"
-        nodes.append(make_node(n_l1_pos, "GetBoneModel", primary=b1, inputs=[n_fab]))
-        nodes.append(make_node(n_pv_sub, "MathVec3", math_op=1, inputs=[g_pv, n_l1_pos]))
-        nodes.append(make_node(n_pv_dir, "MathVec3", math_op=11, inputs=[n_pv_sub]))
-
         bind_l1 = by_name[b1]["model_pos"]
         bind_l2 = by_name[b2]["model_pos"]
-        bind_l3 = by_name[b3]["model_pos"]
         bind_l4 = by_name[b4]["model_pos"]
-        bind_pv = compute_pole_vector(bind_l2, bind_l3, bind_l4, offset_factor=2.0)
-        bind_pv_dir = v_norm(v_sub(bind_pv, bind_l1), (0.0, 1.0, 0.0))
         nodes.append(make_aim_node(
-            n_l1_aim, b1, by_name, bind_l4,
-            preferred_up=bind_pv_dir,
-            inputs=[g_tgt, n_pv_dir],
+            n_l1_aim, b1, by_name, bind_l2,
+            secondary=b2,
+            preferred_up=(0.0, 1.0, 0.0),
+            inputs=[n_fab],
         ))
 
-        # Step 3c: TwoBoneIK on [leg_02, leg_03, leg_04] (3rd input enforces order after leg_01 aim)
+        # Step 3c: TwoBoneIK on [leg_02, leg_03, leg_04] with pole-plane twist stabilization
+        # matching UE5 RigUnit_TwoBoneIKSimplePerItem (3rd input enforces order after leg_01 aim).
+        bind_l3 = by_name[b3]["model_pos"]
+        bind_pv = compute_pole_vector(bind_l2, bind_l3, bind_l4, offset_factor=2.0)
+        bind_dir24 = v_norm(v_sub(bind_l4, bind_l2))
+        bind_pole_dir = v_norm(v_sub(bind_pv, bind_l2))
+        bind_bn = v_norm(v_cross(bind_dir24, bind_pole_dir))
+        local_hinge_b2 = v_norm(q_rotate(q_inv(by_name[b2]["model_rot"]), bind_bn), (0.0, -1.0, 0.0))
+
         n_ik2 = f"{tag}_ik2"
         nodes.append(make_node(
             n_ik2,
@@ -542,13 +542,30 @@ def build_rig():
             secondary=b3,
             end_bone=b4,
             weight=1.0,
-            scalar_a=0.0,  # foot control drives foot rotation explicitly below
+            scalar_a=0.0,  # ankle housing rotation is locked explicitly below
             scalar_b=0.0,
+            scalar_c=1.0,  # enable pole-plane twist stabilization
+            vec_c=local_hinge_b2,
             inputs=[g_tgt, g_pv, n_l1_aim],
         ))
 
-        # Step 3d: Foot & Toe ParentConstraints (preserving bone local scale)
-        prev_fk = n_ik2
+        # Step 3d: Lock leg_04 (ankle housing) rotation to leg_04_ctrl with maintain-offset
+        # (matching UE5 IKTwoBone RigUnit_TwoBoneIKSimplePerItem EffectorItem behavior).
+        g_b4_rot = f"{tag}_g_b4_rot"
+        p_b4_rot = f"{tag}_p_b4_rot"
+        nodes.append(make_node(g_b4_rot, "GetControl", control=f"{b4}_ctrl", inputs=[n_ik2]))
+        nodes.append(make_node(
+            p_b4_rot,
+            "ParentConstraint",
+            primary=b4,
+            scalar_a=1.0,  # preserve bone local scale under 0.01 FBX_Node_0
+            scalar_c=2.0,  # rotation-only filter
+            quat_a=by_name[b4]["model_rot"],
+            inputs=[g_b4_rot],
+        ))
+
+        # Step 3e: Foot & Toe ParentConstraints (preserving bone local scale)
+        prev_fk = p_b4_rot
         for child_b in [
             f1,
             f"toe_{side}_01_{lr}",

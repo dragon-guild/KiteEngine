@@ -1293,9 +1293,108 @@ namespace {
         Check(glm::length(antAfter1 - antConv) > 0.05f, "antenna_02_l lagged behind goal on frame 1");
         Check(glm::length(topAfter1 - topConv) > 0.05f, "topcord_02_l lagged behind goal on frame 1");
 
+        // 7. Step-Cycle Anti-Twist Check (replicates MechRigDemoScript stepped pose)
+        RigControlStateBuffer stepCs;
+        stepCs.InitializeFromProgram(*prog);
+        BoneTransform stepBase;
+        stepBase.Translation = glm::vec3(0.25f, -0.40f, 0.20f);
+        stepBase.Rotation = glm::quat(glm::radians(glm::vec3(5.0f, 0.0f, -4.0f)));
+        stepCs.SetTransform(*prog, "base_ctrl", stepBase, false);
+
+        BoneTransform stepFoot;
+        stepFoot.Translation = glm::vec3(0.0f, 0.65f, 0.35f);
+        stepCs.SetTransform(*prog, "leg_fr_04_l_ctrl", stepFoot, false);
+        stepCs.SetTransform(*prog, "leg_bk_04_r_ctrl", stepFoot, false);
+
+        RigGraphExecutionContext stepCtx = ctx;
+        stepCtx.ControlState = &stepCs;
+        RigGraphScratch stepScratch;
+        AnimationPose stepPose = bindPose;
+        Check(RigGraphVM::Execute(*prog, *rig, stepPose, stepScratch, stepCtx, &err), "Mech stepped pose execute");
+        std::vector<glm::mat4> stepG;
+        stepPose.ComputeGlobalMatrices(*rig, stepG);
+
+        auto getRot3 = [](const glm::mat4& m) {
+            return glm::mat3(
+                glm::normalize(glm::vec3(m[0])),
+                glm::normalize(glm::vec3(m[1])),
+                glm::normalize(glm::vec3(m[2])));
+        };
+
+        float worstL1UpY = 1.0f;
+        float worstShinThighDot = 1.0f;
+        float worstShinSideAbsY = 0.0f;
+        float worstShinFootDot = 1.0f;
+        float worstL4RotDot = 1.0f;
+
+        for (const char* tag : legTags) {
+            const std::string tStr(tag);
+            const std::string side = tStr.substr(0, 2);
+            const std::string lr = tStr.substr(3, 1);
+            const int l1Idx = rig->FindBoneIndex("leg_" + side + "_01_" + lr);
+            const int l2Idx = rig->FindBoneIndex("leg_" + side + "_02_" + lr);
+            const int l3Idx = rig->FindBoneIndex("leg_" + side + "_03_" + lr);
+            const int l4Idx = rig->FindBoneIndex("leg_" + side + "_04_" + lr);
+            const int f1Idx = rig->FindBoneIndex("foot_" + side + "_01_" + lr);
+
+            const glm::mat3 l1BindR = getRot3(bindG[l1Idx]);
+            const glm::mat3 l1ActR = getRot3(stepG[l1Idx]);
+            const glm::vec3 l1ActUp = glm::normalize(l1ActR * (glm::transpose(l1BindR) * glm::vec3(0.0f, 1.0f, 0.0f)));
+            worstL1UpY = std::min(worstL1UpY, l1ActUp.y);
+            if (l1ActUp.y <= 0.90f) {
+                std::cerr << "  leg_" << tag << "_01 up.y=" << l1ActUp.y << "\n";
+            }
+            Check(l1ActUp.y > 0.90f, "leg hip stays upright during step cycle");
+
+            const glm::vec3 legSpanDir = glm::normalize(glm::vec3(bindG[l4Idx][3]) - glm::vec3(bindG[l2Idx][3]));
+            const glm::vec3 sideBind = glm::normalize(glm::cross(legSpanDir, glm::vec3(0.0f, 1.0f, 0.0f)));
+            const glm::mat3 l2BindR = getRot3(bindG[l2Idx]);
+            const glm::mat3 l2ActR = getRot3(stepG[l2Idx]);
+            const glm::mat3 l3BindR = getRot3(bindG[l3Idx]);
+            const glm::mat3 l3ActR = getRot3(stepG[l3Idx]);
+            const glm::mat3 f1BindR = getRot3(bindG[f1Idx]);
+            const glm::mat3 f1ActR = getRot3(stepG[f1Idx]);
+
+            const glm::vec3 thighSideAct = glm::normalize(l2ActR * (glm::transpose(l2BindR) * sideBind));
+            const glm::vec3 shinSideAct = glm::normalize(l3ActR * (glm::transpose(l3BindR) * sideBind));
+            const glm::vec3 footSideAct = glm::normalize(f1ActR * (glm::transpose(f1BindR) * sideBind));
+
+            const float shinThighDot = glm::dot(shinSideAct, thighSideAct);
+            const float shinSideAbsY = std::abs(shinSideAct.y);
+            const float shinFootDot = glm::dot(shinSideAct, footSideAct);
+            worstShinThighDot = std::min(worstShinThighDot, shinThighDot);
+            worstShinSideAbsY = std::max(worstShinSideAbsY, shinSideAbsY);
+            worstShinFootDot = std::min(worstShinFootDot, shinFootDot);
+
+            if (shinThighDot <= 0.995f) {
+                std::cerr << "  " << tag << " shin/thigh side dot=" << shinThighDot << "\n";
+            }
+            if (shinSideAbsY >= 0.20f) {
+                std::cerr << "  " << tag << " shin side |y|=" << shinSideAbsY << "\n";
+            }
+            if (shinFootDot <= 0.88f) {
+                std::cerr << "  " << tag << " shin/foot side dot=" << shinFootDot << "\n";
+            }
+            Check(shinThighDot > 0.995f, "leg shin matches thigh bend plane (zero knee twist)");
+            Check(shinSideAbsY < 0.20f, "leg shin hinge axis stays horizontal (no sideways roll)");
+            Check(shinFootDot > 0.88f, "leg shin stays aligned with foot (no corkscrew twist)");
+
+            const glm::quat l4BindQ = glm::normalize(glm::quat_cast(getRot3(bindG[l4Idx])));
+            const glm::quat l4ActQ = glm::normalize(glm::quat_cast(getRot3(stepG[l4Idx])));
+            const float l4RotDot = std::abs(glm::dot(l4BindQ, l4ActQ));
+            worstL4RotDot = std::min(worstL4RotDot, l4RotDot);
+            if (l4RotDot <= 0.9998f) {
+                std::cerr << "  " << tag << " leg_04 rot abs(dot)=" << l4RotDot << "\n";
+            }
+            Check(l4RotDot > 0.9998f, "leg ankle rotation locked to bind rot (< 1 deg) when ctrl rot is identity");
+        }
+
         std::cout << "[DIAG-MECH] maxDrift=" << maxDrift << "m pistons=" << pistonChecked
                   << " ops=" << prog->Ops.size() << " ctrls=" << prog->Controls.size()
-                  << " antLag=" << glm::length(antAfter1 - antConv) << "m\n";
+                  << " antLag=" << glm::length(antAfter1 - antConv) << "m"
+                  << " l1UpY=" << worstL1UpY << " shinThighDot=" << worstShinThighDot
+                  << " shinAbsY=" << worstShinSideAbsY << " shinFootDot=" << worstShinFootDot
+                  << " l4RotDot=" << worstL4RotDot << "\n";
     }
 
 } // namespace

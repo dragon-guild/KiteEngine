@@ -157,10 +157,10 @@ AnimationRigGraph {
 
     RigControl {
         name: "leg_fr_04_l_pv"
-        parentName: "root_ctrl"
+        parentName: "leg_fr_04_l_ctrl"
         parentSpace: 2
         valueType: 0
-        offsetPos: [2.96282396, 2.07770907, 4.95360095]
+        offsetPos: [0.244999393, 1.62243293, 0.460776891]
         offsetRot: [0, 0, 0, 1]
         offsetScale: [1, 1, 1]
         defaultPos: [0, 0, 0]
@@ -397,10 +397,10 @@ AnimationRigGraph {
 
     RigControl {
         name: "leg_fr_04_r_pv"
-        parentName: "root_ctrl"
+        parentName: "leg_fr_04_r_ctrl"
         parentSpace: 2
         valueType: 0
-        offsetPos: [-2.96282809, 2.07770754, 4.95359382]
+        offsetPos: [-0.245008272, 1.62243163, 0.460773859]
         offsetRot: [0, 0, 0, 1]
         offsetScale: [1, 1, 1]
         defaultPos: [0, 0, 0]
@@ -637,10 +637,10 @@ AnimationRigGraph {
 
     RigControl {
         name: "leg_bk_04_l_pv"
-        parentName: "root_ctrl"
+        parentName: "leg_bk_04_l_ctrl"
         parentSpace: 2
         valueType: 0
-        offsetPos: [3.60289574, 2.07771814, -4.11441984]
+        offsetPos: [0.341564093, 1.62243513, -0.394558103]
         offsetRot: [0, 0, 0, 1]
         offsetScale: [1, 1, 1]
         defaultPos: [0, 0, 0]
@@ -877,10 +877,10 @@ AnimationRigGraph {
 
     RigControl {
         name: "leg_bk_04_r_pv"
-        parentName: "root_ctrl"
+        parentName: "leg_bk_04_r_ctrl"
         parentSpace: 2
         valueType: 0
-        offsetPos: [-3.60288989, 2.07772405, -4.11442834]
+        offsetPos: [-0.341560113, 1.62244111, -0.394568369]
         offsetRot: [0, 0, 0, 1]
         offsetScale: [1, 1, 1]
         defaultPos: [0, 0, 0]
@@ -1889,84 +1889,11 @@ AnimationRigGraph {
     }
 
     RigNode {
-        id: "leg_fr_l_l1_pos"
-        opCode: "GetBoneModel"
-        mathOp: 0
-        primaryBone: "leg_fr_01_l"
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 1
-        input_0: "leg_fr_l_fabrik"
-    }
-
-    RigNode {
-        id: "leg_fr_l_pv_sub"
-        opCode: "MathVec3"
-        mathOp: 1
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 2
-        input_0: "leg_fr_l_g_pv"
-        input_1: "leg_fr_l_l1_pos"
-    }
-
-    RigNode {
-        id: "leg_fr_l_pv_dir"
-        opCode: "MathVec3"
-        mathOp: 11
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 1
-        input_0: "leg_fr_l_pv_sub"
-    }
-
-    RigNode {
         id: "leg_fr_l_l1_aim"
         opCode: "AimConstraint"
         mathOp: 0
         primaryBone: "leg_fr_01_l"
+        secondaryBone: "leg_fr_02_l"
         weight: 1
         scalarA: 0
         scalarB: 1
@@ -1979,13 +1906,12 @@ AnimationRigGraph {
         springDamping: 14
         iterations: 8
         vecA: [0, 0, 0]
-        vecB: [0.378084282, 1.4857138e-05, -0.925771179]
-        vecC: [0.925771178, -3.99857653e-05, 0.378084281]
-        quatA: [0.17636373, 0, -0.0937759151, 0.979847903]
+        vecB: [1, -1.61290544e-08, -2.95895173e-08]
+        vecC: [2.95887705e-08, -4.62927966e-05, 0.999999999]
+        quatA: [-0.336032028, 0, 0.178699296, 0.924742687]
         quatB: [0, 0, 0, 1]
-        inputCount: 2
-        input_0: "leg_fr_l_g_tgt"
-        input_1: "leg_fr_l_pv_dir"
+        inputCount: 1
+        input_0: "leg_fr_l_fabrik"
     }
 
     RigNode {
@@ -1998,6 +1924,33 @@ AnimationRigGraph {
         weight: 1
         scalarA: 0
         scalarB: 0
+        scalarC: 1
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [-1.65346108e-08, -1, 2.4357063e-08]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_fr_l_g_tgt"
+        input_1: "leg_fr_l_g_pv"
+        input_2: "leg_fr_l_l1_aim"
+    }
+
+    RigNode {
+        id: "leg_fr_l_g_b4_rot"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_fr_04_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
         scalarC: 0
         scalarD: 1
         clampMin: 0
@@ -2011,10 +1964,33 @@ AnimationRigGraph {
         vecC: [0, 0, 0]
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
-        inputCount: 3
-        input_0: "leg_fr_l_g_tgt"
-        input_1: "leg_fr_l_g_pv"
-        input_2: "leg_fr_l_l1_aim"
+        inputCount: 1
+        input_0: "leg_fr_l_ik2"
+    }
+
+    RigNode {
+        id: "leg_fr_l_p_b4_rot"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "leg_fr_04_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.464849614, -0.160286149, -0.532836652, 0.688700435]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_b4_rot"
     }
 
     RigNode {
@@ -2039,7 +2015,7 @@ AnimationRigGraph {
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_l_ik2"
+        input_0: "leg_fr_l_p_b4_rot"
     }
 
     RigNode {
@@ -2665,84 +2641,11 @@ AnimationRigGraph {
     }
 
     RigNode {
-        id: "leg_fr_r_l1_pos"
-        opCode: "GetBoneModel"
-        mathOp: 0
-        primaryBone: "leg_fr_01_r"
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 1
-        input_0: "leg_fr_r_fabrik"
-    }
-
-    RigNode {
-        id: "leg_fr_r_pv_sub"
-        opCode: "MathVec3"
-        mathOp: 1
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 2
-        input_0: "leg_fr_r_g_pv"
-        input_1: "leg_fr_r_l1_pos"
-    }
-
-    RigNode {
-        id: "leg_fr_r_pv_dir"
-        opCode: "MathVec3"
-        mathOp: 11
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 1
-        input_0: "leg_fr_r_pv_sub"
-    }
-
-    RigNode {
         id: "leg_fr_r_l1_aim"
         opCode: "AimConstraint"
         mathOp: 0
         primaryBone: "leg_fr_01_r"
+        secondaryBone: "leg_fr_02_r"
         weight: 1
         scalarA: 0
         scalarB: 1
@@ -2755,13 +2658,12 @@ AnimationRigGraph {
         springDamping: 14
         iterations: 8
         vecA: [0, 0, 0]
-        vecB: [-0.378082304, -1.59558733e-05, 0.925771986]
-        vecC: [-0.925771986, 3.44274864e-05, -0.378082304]
-        quatA: [0.176363322, 0, 0.0937789106, 0.979847689]
+        vecB: [-1, -1.06721687e-06, 3.05030909e-06]
+        vecC: [-3.05035964e-06, 4.73662407e-05, -0.999999999]
+        quatA: [-0.336030522, 0, -0.178699153, 0.924743262]
         quatB: [0, 0, 0, 1]
-        inputCount: 2
-        input_0: "leg_fr_r_g_tgt"
-        input_1: "leg_fr_r_pv_dir"
+        inputCount: 1
+        input_0: "leg_fr_r_fabrik"
     }
 
     RigNode {
@@ -2774,6 +2676,33 @@ AnimationRigGraph {
         weight: 1
         scalarA: 0
         scalarB: 0
+        scalarC: 1
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [3.0306755e-06, -1, 7.62705669e-06]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_fr_r_g_tgt"
+        input_1: "leg_fr_r_g_pv"
+        input_2: "leg_fr_r_l1_aim"
+    }
+
+    RigNode {
+        id: "leg_fr_r_g_b4_rot"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_fr_04_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
         scalarC: 0
         scalarD: 1
         clampMin: 0
@@ -2787,10 +2716,33 @@ AnimationRigGraph {
         vecC: [0, 0, 0]
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
-        inputCount: 3
-        input_0: "leg_fr_r_g_tgt"
-        input_1: "leg_fr_r_g_pv"
-        input_2: "leg_fr_r_l1_aim"
+        inputCount: 1
+        input_0: "leg_fr_r_ik2"
+    }
+
+    RigNode {
+        id: "leg_fr_r_p_b4_rot"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "leg_fr_04_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.688700435, 0.532836652, -0.160286149, 0.464849614]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_b4_rot"
     }
 
     RigNode {
@@ -2815,7 +2767,7 @@ AnimationRigGraph {
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_r_ik2"
+        input_0: "leg_fr_r_p_b4_rot"
     }
 
     RigNode {
@@ -3441,84 +3393,11 @@ AnimationRigGraph {
     }
 
     RigNode {
-        id: "leg_bk_l_l1_pos"
-        opCode: "GetBoneModel"
-        mathOp: 0
-        primaryBone: "leg_bk_01_l"
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 1
-        input_0: "leg_bk_l_fabrik"
-    }
-
-    RigNode {
-        id: "leg_bk_l_pv_sub"
-        opCode: "MathVec3"
-        mathOp: 1
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 2
-        input_0: "leg_bk_l_g_pv"
-        input_1: "leg_bk_l_l1_pos"
-    }
-
-    RigNode {
-        id: "leg_bk_l_pv_dir"
-        opCode: "MathVec3"
-        mathOp: 11
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 1
-        input_0: "leg_bk_l_pv_sub"
-    }
-
-    RigNode {
         id: "leg_bk_l_l1_aim"
         opCode: "AimConstraint"
         mathOp: 0
         primaryBone: "leg_bk_01_l"
+        secondaryBone: "leg_bk_02_l"
         weight: 1
         scalarA: 0
         scalarB: 1
@@ -3531,13 +3410,12 @@ AnimationRigGraph {
         springDamping: 14
         iterations: 8
         vecA: [0, 0, 0]
-        vecB: [-0.378083347, -1.4369563e-05, 0.925771561]
-        vecC: [-0.92577156, 3.56919465e-05, -0.378083346]
-        quatA: [-0.15112237, 0, -0.130614011, 0.979847952]
+        vecB: [-1, -1.09735265e-06, 3.01352888e-06]
+        vecC: [-3.01521169e-06, 0.00153675753, -0.999998819]
+        quatA: [0.288293435, 0, 0.248470494, 0.924742834]
         quatB: [0, 0, 0, 1]
-        inputCount: 2
-        input_0: "leg_bk_l_g_tgt"
-        input_1: "leg_bk_l_pv_dir"
+        inputCount: 1
+        input_0: "leg_bk_l_fabrik"
     }
 
     RigNode {
@@ -3550,6 +3428,33 @@ AnimationRigGraph {
         weight: 1
         scalarA: 0
         scalarB: 0
+        scalarC: 1
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [4.31009546e-07, -1, 5.02949763e-06]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_bk_l_g_tgt"
+        input_1: "leg_bk_l_g_pv"
+        input_2: "leg_bk_l_l1_aim"
+    }
+
+    RigNode {
+        id: "leg_bk_l_g_b4_rot"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_bk_04_l_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
         scalarC: 0
         scalarD: 1
         clampMin: 0
@@ -3563,10 +3468,33 @@ AnimationRigGraph {
         vecC: [0, 0, 0]
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
-        inputCount: 3
-        input_0: "leg_bk_l_g_tgt"
-        input_1: "leg_bk_l_g_pv"
-        input_2: "leg_bk_l_l1_aim"
+        inputCount: 1
+        input_0: "leg_bk_l_ik2"
+    }
+
+    RigNode {
+        id: "leg_bk_l_p_b4_rot"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "leg_bk_04_l"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0.0831306834, -0.521177611, 0.701826362, 0.478438027]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_b4_rot"
     }
 
     RigNode {
@@ -3591,7 +3519,7 @@ AnimationRigGraph {
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_l_ik2"
+        input_0: "leg_bk_l_p_b4_rot"
     }
 
     RigNode {
@@ -4217,84 +4145,11 @@ AnimationRigGraph {
     }
 
     RigNode {
-        id: "leg_bk_r_l1_pos"
-        opCode: "GetBoneModel"
-        mathOp: 0
-        primaryBone: "leg_bk_01_r"
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 1
-        input_0: "leg_bk_r_fabrik"
-    }
-
-    RigNode {
-        id: "leg_bk_r_pv_sub"
-        opCode: "MathVec3"
-        mathOp: 1
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 2
-        input_0: "leg_bk_r_g_pv"
-        input_1: "leg_bk_r_l1_pos"
-    }
-
-    RigNode {
-        id: "leg_bk_r_pv_dir"
-        opCode: "MathVec3"
-        mathOp: 11
-        weight: 1
-        scalarA: 0
-        scalarB: 1
-        scalarC: 0
-        scalarD: 1
-        clampMin: 0
-        clampMax: 1
-        coneAngleDegrees: 45
-        springStiffness: 120
-        springDamping: 14
-        iterations: 8
-        vecA: [0, 0, 0]
-        vecB: [0, 1, 0]
-        vecC: [0, 0, 0]
-        quatA: [0, 0, 0, 1]
-        quatB: [0, 0, 0, 1]
-        inputCount: 1
-        input_0: "leg_bk_r_pv_sub"
-    }
-
-    RigNode {
         id: "leg_bk_r_l1_aim"
         opCode: "AimConstraint"
         mathOp: 0
         primaryBone: "leg_bk_01_r"
+        secondaryBone: "leg_bk_02_r"
         weight: 1
         scalarA: 0
         scalarB: 1
@@ -4307,13 +4162,12 @@ AnimationRigGraph {
         springDamping: 14
         iterations: 8
         vecA: [0, 0, 0]
-        vecB: [0.378082756, 1.56218706e-05, -0.925771802]
-        vecC: [0.925771802, -4.13314893e-05, 0.378082755]
-        quatA: [-0.15112448, 0, 0.130612048, 0.979847889]
+        vecB: [1, 2.75411589e-06, -3.00439079e-06]
+        vecC: [3.00862429e-06, -0.00153844694, 0.999998817]
+        quatA: [0.288292848, 0, -0.24847117, 0.924742835]
         quatB: [0, 0, 0, 1]
-        inputCount: 2
-        input_0: "leg_bk_r_g_tgt"
-        input_1: "leg_bk_r_pv_dir"
+        inputCount: 1
+        input_0: "leg_bk_r_fabrik"
     }
 
     RigNode {
@@ -4326,6 +4180,33 @@ AnimationRigGraph {
         weight: 1
         scalarA: 0
         scalarB: 0
+        scalarC: 1
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [-2.15824176e-06, -1, -2.68145162e-06]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_bk_r_g_tgt"
+        input_1: "leg_bk_r_g_pv"
+        input_2: "leg_bk_r_l1_aim"
+    }
+
+    RigNode {
+        id: "leg_bk_r_g_b4_rot"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "leg_bk_04_r_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
         scalarC: 0
         scalarD: 1
         clampMin: 0
@@ -4339,10 +4220,33 @@ AnimationRigGraph {
         vecC: [0, 0, 0]
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
-        inputCount: 3
-        input_0: "leg_bk_r_g_tgt"
-        input_1: "leg_bk_r_g_pv"
-        input_2: "leg_bk_r_l1_aim"
+        inputCount: 1
+        input_0: "leg_bk_r_ik2"
+    }
+
+    RigNode {
+        id: "leg_bk_r_p_b4_rot"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "leg_bk_04_r"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [-0.478438027, 0.701826362, 0.521177611, 0.0831306834]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_b4_rot"
     }
 
     RigNode {
@@ -4367,7 +4271,7 @@ AnimationRigGraph {
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_r_ik2"
+        input_0: "leg_bk_r_p_b4_rot"
     }
 
     RigNode {
