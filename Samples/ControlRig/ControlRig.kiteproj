@@ -10,8 +10,8 @@ Project:
     EnableShadows: true
     EnableVirtualShadowMaps: true
     VSMFilterMode: 2
-    VSMDirectionalClipmapCount: 4
-    VSMPhysicalPoolBudgetMB: 128
+    VSMDirectionalClipmapCount: 6
+    VSMPhysicalPoolBudgetMB: 64
     EnableSkybox: true
     EnableGTAO: true
     EnableContactShadows: true

@@ -105,6 +105,11 @@ namespace Kite {
         m_SevereOverflowStreak = 0u;
         m_FallbackCooldownFrames = 0u;
         m_ExhaustionM23FallbackRecommended = false;
+        m_FallbackCameraPosD = glm::dvec3(0.0);
+        m_FallbackCameraFwd = glm::vec3(0.0f, 0.0f, -1.0f);
+        m_FallbackPoolBudgetMB = 0u;
+        m_FallbackClipmapCount = 0u;
+        m_HasFallbackAnchor = false;
         m_LastReadbackSequence = m_SubmitSequence;
         m_LastBiasChangeSubmitSequence = 0ull;
         m_LastOverflowCountedSequence = 0ull;
@@ -243,6 +248,11 @@ namespace Kite {
         m_SevereOverflowStreak = 0u;
         m_FallbackCooldownFrames = 0u;
         m_ExhaustionM23FallbackRecommended = false;
+        m_FallbackCameraPosD = glm::dvec3(0.0);
+        m_FallbackCameraFwd = glm::vec3(0.0f, 0.0f, -1.0f);
+        m_FallbackPoolBudgetMB = 0u;
+        m_FallbackClipmapCount = 0u;
+        m_HasFallbackAnchor = false;
         m_Telemetry = {};
         m_PoolConfig = {};
         m_Device = nullptr;
@@ -349,22 +359,60 @@ namespace Kite {
         m_CurrentFrameIndex = frameIndex;
         PollCompletedReadbacks();
 
+        const glm::dvec3 viewOriginD = world.HasViewOrigin ? world.ViewOriginD : glm::dvec3(0.0);
+        const glm::dvec3 camPosD = camera.HasAppliedViewOrigin()
+            ? camera.GetWorldPositionD()
+            : (viewOriginD + glm::dvec3(camera.GetPosition()));
+        const glm::mat4& camView = camera.GetViewMatrix();
+        glm::vec3 camFwd(-camView[0][2], -camView[1][2], -camView[2][2]);
+        const float camFwdLenSq = glm::dot(camFwd, camFwd);
+        camFwd = (std::isfinite(camFwdLenSq) && camFwdLenSq > 1e-12f)
+            ? (camFwd * (1.0f / std::sqrt(camFwdLenSq)))
+            : glm::vec3(0.0f, 0.0f, -1.0f);
+
         const bool viewportChanged =
             (m_LastViewportWidth != 0u && m_LastViewportHeight != 0u) &&
             (viewportWidth != m_LastViewportWidth || viewportHeight != m_LastViewportHeight);
-        if (m_ExhaustionM23FallbackRecommended && !viewportChanged) {
-            if (m_FallbackCooldownFrames > 0u) {
+        if (m_ExhaustionM23FallbackRecommended) {
+            const bool budgetOrClipmapChanged =
+                (settings.VSMPhysicalPoolBudgetMB != m_FallbackPoolBudgetMB) ||
+                (settings.VSMDirectionalClipmapCount != m_FallbackClipmapCount);
+            if (viewportChanged || budgetOrClipmapChanged) {
+                m_ExhaustionM23FallbackRecommended = false;
+                m_FallbackCooldownFrames = 0u;
+                m_SevereOverflowStreak = 0u;
+                m_LastBiasChangeSubmitSequence = 0ull;
+                m_LastOverflowCountedSequence = 0ull;
+                m_HasSubmittedAnyFrame = false;
+                m_HasFallbackAnchor = false;
+            } else if (m_FallbackCooldownFrames > 0u) {
                 --m_FallbackCooldownFrames;
                 m_LastViewportWidth = viewportWidth;
                 m_LastViewportHeight = viewportHeight;
                 m_Telemetry.ExhaustionFallbackActive = true;
                 return true;
+            } else {
+                const bool cameraMovedFromFallback =
+                    !m_HasFallbackAnchor ||
+                    (glm::length(camPosD - m_FallbackCameraPosD) > 4.0) ||
+                    (glm::dot(camFwd, m_FallbackCameraFwd) < 0.96f);
+                if (!cameraMovedFromFallback) {
+                    m_LastViewportWidth = viewportWidth;
+                    m_LastViewportHeight = viewportHeight;
+                    m_Telemetry.ExhaustionFallbackActive = true;
+                    return true;
+                }
+                m_ExhaustionM23FallbackRecommended = false;
+                m_SevereOverflowStreak = 0u;
+                m_LastBiasChangeSubmitSequence = 0ull;
+                m_LastOverflowCountedSequence = 0ull;
+                m_HasSubmittedAnyFrame = false;
+                m_HasFallbackAnchor = false;
+                const uint32_t expectedDirCount = (world.DirectionalLight.has_value() && world.DirectionalLight->CastsShadows)
+                    ? std::clamp(settings.VSMDirectionalClipmapCount, 1u, kVSMMaxDirectionalClipmaps)
+                    : 0u;
+                m_DirectionalMipBias = (expectedDirCount > 1u) ? std::min<uint32_t>(m_DirectionalMipBias, 4u) : 0u;
             }
-            m_ExhaustionM23FallbackRecommended = false;
-            m_SevereOverflowStreak = 0u;
-            m_LastBiasChangeSubmitSequence = 0ull;
-            m_LastOverflowCountedSequence = 0ull;
-            m_HasSubmittedAnyFrame = false;
         }
         const bool resumedAfterInactive =
             m_HasSubmittedAnyFrame && (frameIndex > (m_LastSubmittedFrameIndex + 2ull));
@@ -384,6 +432,11 @@ namespace Kite {
             m_SevereOverflowStreak = 0u;
             m_FallbackCooldownFrames = 0u;
             m_ExhaustionM23FallbackRecommended = false;
+            m_FallbackCameraPosD = glm::dvec3(0.0);
+            m_FallbackCameraFwd = glm::vec3(0.0f, 0.0f, -1.0f);
+            m_FallbackPoolBudgetMB = 0u;
+            m_FallbackClipmapCount = 0u;
+            m_HasFallbackAnchor = false;
             m_LocalViewValidSinceSeq.fill(0ull);
             m_PrevCameraPosD = glm::dvec3(0.0);
             m_PrevCameraFwd = glm::vec3(0.0f, 0.0f, -1.0f);
@@ -462,10 +515,6 @@ namespace Kite {
         };
         std::array<ExposedClipmapStrip, kVSMMaxDirectionalClipmaps> exposedStrips{};
         uint32_t exposedStripCount = 0u;
-        const glm::dvec3 viewOriginD = world.HasViewOrigin ? world.ViewOriginD : glm::dvec3(0.0);
-        const glm::dvec3 camPosD = camera.HasAppliedViewOrigin()
-            ? camera.GetWorldPositionD()
-            : (viewOriginD + glm::dvec3(camera.GetPosition()));
         for (uint32_t c = 0u; c < clipmapCount; ++c) {
             VSMClipmapPrevState prevState = m_PrevClipmaps[c];
             if (extentOrCountChanged) prevState.Valid = false;
@@ -650,13 +699,6 @@ namespace Kite {
         } else {
             std::fill(m_MergedRequestBits.begin(), m_MergedRequestBits.end(), 0u);
         }
-        const glm::mat4& camView = camera.GetViewMatrix();
-        glm::vec3 camFwd(-camView[0][2], -camView[1][2], -camView[2][2]);
-        const float camFwdLenSq = glm::dot(camFwd, camFwd);
-        camFwd = (std::isfinite(camFwdLenSq) && camFwdLenSq > 1e-12f)
-            ? (camFwd * (1.0f / std::sqrt(camFwdLenSq)))
-            : glm::vec3(0.0f, 0.0f, -1.0f);
-
         const bool usedFullBootstrap = !m_HasGPURequestSnapshot || anyFullClipmapInvalidation || !anyExistingMapped;
         bool bootstrappedAnyLocalView = false;
         if (usedFullBootstrap) {
@@ -828,6 +870,11 @@ namespace Kite {
                             if (m_SevereOverflowStreak >= 4u) {
                                 m_ExhaustionM23FallbackRecommended = true;
                                 m_FallbackCooldownFrames = 600u;
+                                m_FallbackCameraPosD = camPosD;
+                                m_FallbackCameraFwd = camFwd;
+                                m_FallbackPoolBudgetMB = settings.VSMPhysicalPoolBudgetMB;
+                                m_FallbackClipmapCount = clipmapCount;
+                                m_HasFallbackAnchor = true;
                             }
                         } else {
                             m_SevereOverflowStreak = 0u;

@@ -240,6 +240,11 @@ namespace Kite {
         uint32_t m_SevereOverflowStreak = 0u;
         uint32_t m_FallbackCooldownFrames = 0u;
         bool m_ExhaustionM23FallbackRecommended = false;
+        glm::dvec3 m_FallbackCameraPosD{ 0.0 };
+        glm::vec3 m_FallbackCameraFwd{ 0.0f, 0.0f, -1.0f };
+        uint32_t m_FallbackPoolBudgetMB = 0u;
+        uint32_t m_FallbackClipmapCount = 0u;
+        bool m_HasFallbackAnchor = false;
 
         VSMPageCache m_PageCache;
         struct TerrainClipmapVSMState {

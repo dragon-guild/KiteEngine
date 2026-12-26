@@ -213,7 +213,8 @@ float CascadeVisibility(uint cascade, float3 world, float3 normal, float3 sun) {
     float ndl = saturate(dot(normal, sun));
     float cascadeScale = 1.0 + float(cascade) * 1.25;
     float3 offset = normal * (u_CascadeBias.z * cascadeScale) * (1 - ndl);
-    float4 clipPosition = mul(u_CascadeMatrices[cascade], float4(world + offset, 1));
+    float4x4 M = u_CascadeMatrices[cascade];
+    float4 clipPosition = mul(M, float4(world + offset, 1));
     if (clipPosition.w <= 0) return 1;
     float3 clip = clipPosition.xyz / clipPosition.w;
     if (any(abs(clip.xy) > 1) || clip.z < 0 || clip.z > 1) return 1;
@@ -221,7 +222,22 @@ float CascadeVisibility(uint cascade, float3 world, float3 normal, float3 sun) {
     float2 tile = float2(cascade % 2, cascade / 2) * .5;
     float2 uv = tile + local * .5;
     float halfTexel = u_CascadeAtlas.y * .5;
-    float reference = clip.z - u_CascadeBias.x - (u_CascadeBias.y * cascadeScale) * (1 - ndl);
+    float3 r0 = M[0].xyz;
+    float3 r1 = M[1].xyz;
+    float3 r2 = M[2].xyz;
+    float r0Sq = max(dot(r0, r0), 1e-12);
+    float r1Sq = max(dot(r1, r1), 1e-12);
+    float r2Sq = max(dot(r2, r2), 1e-12);
+    float r0Len = sqrt(r0Sq);
+    float r2Len = sqrt(r2Sq);
+    float cascadeTexelWorld = (2.0 / r0Len) / max(u_CascadeAtlas.z, 1.0);
+    float minTexelBias = (cascadeTexelWorld * (1.25 + 1.5 * (1.0 - ndl))) * r2Len;
+    float reference = clip.z - max(u_CascadeBias.x + (u_CascadeBias.y * cascadeScale) * (1.0 - ndl), minTexelBias);
+    float nr2 = dot(normal, r2);
+    float safeNr2 = (nr2 < 0.0 ? -1.0 : 1.0) * max(abs(nr2), 0.15 * r2Len);
+    float rpdbWeight = smoothstep(0.02, 0.12, ndl);
+    float dZdNdcX = -(r2Sq / safeNr2) * (dot(normal, r0) / r0Sq) * rpdbWeight;
+    float dZdNdcY = -(r2Sq / safeNr2) * (dot(normal, r1) / r1Sq) * rpdbWeight;
     static const float2 kPoisson12[12] = {
         float2(-0.326212, -0.405810),
         float2(-0.840144, -0.073580),
@@ -248,7 +264,9 @@ float CascadeVisibility(uint cascade, float3 world, float3 normal, float3 sun) {
         float2 rot = float2(o.x * c - o.y * s, o.x * s + o.y * c);
         float2 tap = clamp(uv + rot * radius,
                            tile + halfTexel, tile + .5 - halfTexel);
-        visibility += u_CascadeDepth.SampleCmpLevelZero(u_ShadowSampler, tap, reference);
+        float2 dUV = tap - uv;
+        float rpdb = clamp(dZdNdcX * (4.0 * dUV.x) + dZdNdcY * (-4.0 * dUV.y), -0.02, 0.02);
+        visibility += u_CascadeDepth.SampleCmpLevelZero(u_ShadowSampler, tap, saturate(reference + rpdb));
     }
     return visibility / 12.0;
 }

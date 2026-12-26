@@ -159,27 +159,41 @@ float2 KiteVSMComputeReceiverPlaneSlope(VSMViewDesc view,
                                         float3 biasedWorldPos,
                                         float2 centerUV,
                                         float centerDepth,
+                                        float3 N,
                                         float3 dPdx,
                                         float3 dPdy) {
     float2 uvX, uvY;
     float zX, zY;
     bool okX = (dot(dPdx, dPdx) > 1e-12) && KiteVSMProjectToView(view, biasedWorldPos + dPdx, uvX, zX);
     bool okY = (dot(dPdy, dPdy) > 1e-12) && KiteVSMProjectToView(view, biasedWorldPos + dPdy, uvY, zY);
-    if (!okX || !okY) {
-        return float2(0.0, 0.0);
+    if (okX && okY) {
+        float2 dUVdx = uvX - centerUV;
+        float2 dUVdy = uvY - centerUV;
+        float  dZdx  = zX - centerDepth;
+        float  dZdy  = zY - centerDepth;
+        float det = dUVdx.x * dUVdy.y - dUVdy.x * dUVdx.y;
+        if (abs(det) > 1e-12) {
+            float invDet = 1.0 / det;
+            float dZdU = ( dUVdy.y * dZdx - dUVdx.y * dZdy) * invDet;
+            float dZdV = (-dUVdy.x * dZdx + dUVdx.x * dZdy) * invDet;
+            return clamp(float2(dZdU, dZdV), float2(-12.0, -12.0), float2(12.0, 12.0));
+        }
     }
-    float2 dUVdx = uvX - centerUV;
-    float2 dUVdy = uvY - centerUV;
-    float  dZdx  = zX - centerDepth;
-    float  dZdy  = zY - centerDepth;
-    float det = dUVdx.x * dUVdy.y - dUVdy.x * dUVdx.y;
-    if (abs(det) <= 1e-8) {
-        return float2(0.0, 0.0);
+    if (view.TableLayoutAndFlags.z == 0u) {
+        float3 r0 = view.LightViewProjection[0].xyz;
+        float3 r1 = view.LightViewProjection[1].xyz;
+        float3 r2 = view.LightViewProjection[2].xyz;
+        float r0Sq = max(dot(r0, r0), 1e-12);
+        float r1Sq = max(dot(r1, r1), 1e-12);
+        float r2Sq = max(dot(r2, r2), 1e-12);
+        float nr2 = dot(N, r2);
+        float r2Len = sqrt(r2Sq);
+        float safeNr2 = (nr2 < 0.0 ? -1.0 : 1.0) * max(abs(nr2), 0.15 * r2Len);
+        float dZdNdcX = -(r2Sq / safeNr2) * (dot(N, r0) / r0Sq);
+        float dZdNdcY = -(r2Sq / safeNr2) * (dot(N, r1) / r1Sq);
+        return clamp(float2(2.0 * dZdNdcX, -2.0 * dZdNdcY), float2(-12.0, -12.0), float2(12.0, 12.0));
     }
-    float invDet = 1.0 / det;
-    float dZdU = ( dUVdy.y * dZdx - dUVdx.y * dZdy) * invDet;
-    float dZdV = (-dUVdy.x * dZdx + dUVdx.x * dZdy) * invDet;
-    return clamp(float2(dZdU, dZdV), float2(-2.0, -2.0), float2(2.0, 2.0));
+    return float2(0.0, 0.0);
 }
 
 bool KiteVSMLookupDepth(VSMViewDesc view, float2 uv, out float outDepth) {
@@ -258,7 +272,7 @@ bool KiteVSMSampleView(uint viewIndex,
         float worldBias = clamp(u_VSMBiasParams.x * 10.0, 0.001, 0.03) + texelWorld * (1.5 + 2.0 * (1.0 - NdotL));
         baseBias = clamp(worldBias / depthRange, 0.000015, 0.0015);
     }
-    float2 rpdbSlope = KiteVSMComputeReceiverPlaneSlope(view, biasedPos, centerUV, receiverDepth, dPdx, dPdy);
+    float2 rpdbSlope = KiteVSMComputeReceiverPlaneSlope(view, biasedPos, centerUV, receiverDepth, N, dPdx, dPdy);
 
     uint filterMode = uint(u_VSMSoftShadowParams.w + 0.5);
     float virtualDimF = float(max(dim * u_VSMPoolParams.y, 1u));
@@ -275,7 +289,7 @@ bool KiteVSMSampleView(uint viewIndex,
         [loop]
         for (uint b = 0u; b < 8u; ++b) {
             float2 offUV = KiteVSMVogelDiskSample(b, 8u, ign) * searchRadiusUV;
-            float rpdb = clamp(dot(rpdbSlope, offUV), -0.004, 0.004);
+            float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
             float storedDepth;
             if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
                 ++mappedSearch;
@@ -301,7 +315,7 @@ bool KiteVSMSampleView(uint viewIndex,
         [loop]
         for (uint s = 0u; s < 12u; ++s) {
             float2 offUV = KiteVSMVogelDiskSample(s, 12u, ign + 0.7854) * pcfRadiusUV;
-            float rpdb = clamp(dot(rpdbSlope, offUV), -0.004, 0.004);
+            float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
             float storedDepth;
             if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
                 ++mappedTaps;
@@ -333,7 +347,7 @@ bool KiteVSMSampleView(uint viewIndex,
             for (uint st = 1u; st <= 4u; ++st) {
                 float fracT = float(st) / float(stepCount);
                 float2 offUV = dirUV * fracT;
-                float rpdb = clamp(dot(rpdbSlope, offUV), -0.004, 0.004);
+                float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
                 float storedDepth;
                 if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
                     anyMapped = true;
@@ -364,7 +378,7 @@ bool KiteVSMSampleView(uint viewIndex,
     [loop]
     for (uint i = 0u; i < tapCount; ++i) {
         float2 offUV = (i == 0u) ? float2(0.0, 0.0) : (KiteVSMVogelDiskSample(i, tapCount, ign) * radiusUV);
-        float rpdb = clamp(dot(rpdbSlope, offUV), -0.004, 0.004);
+        float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
         float storedDepth;
         if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
             ++mappedCount;
@@ -414,7 +428,7 @@ bool KiteVSMSampleLocalView(uint viewIndex,
         float worldBias = clamp(u_VSMBiasParams.x * 10.0, 0.001, 0.03) + texelWorld * (1.5 + 2.0 * (1.0 - NdotL));
         baseBias = clamp(worldBias / depthRange, 0.000015, 0.0015);
     }
-    float2 rpdbSlope = KiteVSMComputeReceiverPlaneSlope(view, biasedPos, centerUV, receiverDepth, dPdx, dPdy);
+    float2 rpdbSlope = KiteVSMComputeReceiverPlaneSlope(view, biasedPos, centerUV, receiverDepth, N, dPdx, dPdy);
 
     uint filterMode = uint(u_VSMSoftShadowParams.w + 0.5);
     float virtualDimF = float(max(dim * u_VSMPoolParams.y, 1u));
@@ -429,7 +443,7 @@ bool KiteVSMSampleLocalView(uint viewIndex,
     [loop]
     for (uint i = 0u; i < tapCount; ++i) {
         float2 offUV = (i == 0u) ? float2(0.0, 0.0) : (KiteVSMVogelDiskSample(i, tapCount, ign) * radiusUV);
-        float rpdb = clamp(dot(rpdbSlope, offUV), -0.004, 0.004);
+        float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
         float storedDepth;
         if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
             ++mappedCount;
@@ -596,7 +610,7 @@ bool KiteVSMSampleAreaView(uint viewIndex,
         float worldBias = clamp(u_VSMBiasParams.x * 10.0, 0.001, 0.03) + texelWorld * (1.5 + 2.0 * (1.0 - NdotL));
         baseBias = clamp(worldBias / depthRange, 0.000015, 0.0015);
     }
-    float2 rpdbSlope = KiteVSMComputeReceiverPlaneSlope(view, biasedPos, centerUV, receiverDepth, dPdx, dPdy);
+    float2 rpdbSlope = KiteVSMComputeReceiverPlaneSlope(view, biasedPos, centerUV, receiverDepth, N, dPdx, dPdy);
 
     float virtualDimF = float(max(dim * u_VSMPoolParams.y, 1u));
     float invVirtualDim = 1.0 / virtualDimF;
@@ -628,7 +642,7 @@ bool KiteVSMSampleAreaView(uint viewIndex,
     [loop]
     for (uint b = 0u; b < 8u; ++b) {
         float2 offUV = KiteVSMVogelDiskSample(b, 8u, ign) * searchRadiusUV;
-        float rpdb = clamp(dot(rpdbSlope, offUV), -0.004, 0.004);
+        float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
         float storedDepth;
         if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
             ++mappedSearch;
@@ -656,7 +670,7 @@ bool KiteVSMSampleAreaView(uint viewIndex,
     [loop]
     for (uint s = 0u; s < 16u; ++s) {
         float2 offUV = KiteVSMVogelDiskSample(s, 16u, ign + 0.7854) * pcfRadiusUV;
-        float rpdb = clamp(dot(rpdbSlope, offUV), -0.004, 0.004);
+        float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
         float storedDepth;
         if (KiteVSMLookupDepth(view, centerUV + offUV, storedDepth)) {
             ++mappedTaps;

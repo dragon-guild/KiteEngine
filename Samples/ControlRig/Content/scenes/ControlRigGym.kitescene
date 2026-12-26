@@ -154,40 +154,6 @@ Entities:
       Color: [ 0.820000 , 0.870000 , 0.940000 ]
       MaxDistance: 1600.000000
       Intensity: 0.250000
-  - Entity: 7300000000000000013
-    TagComponent:
-      Tag: VolumetricClouds
-    EntityStateComponent:
-      EnabledSelf: true
-      VisibleSelf: true
-      HiddenInGame: false
-      EditorOnly: false
-    LayerComponent:
-      Layer: 0
-    TransformComponent:
-      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
-      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
-      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
-    HierarchyComponent:
-      Parent: 0
-      InheritTransform: true
-      InheritScale: true
-    VolumetricCloudComponent:
-      Enabled: true
-      BottomAltitudeKm: 1.600000
-      TopAltitudeKm: 4.600000
-      Coverage: 0.320000
-      Density: 0.025000
-      DetailErosion: 0.560000
-      SilverLiningIntensity: 1.600000
-      SilverLiningSpread: 0.500000
-      MultiScatterContribution: 0.920000
-      WindSpeedScale: 0.850000
-      ShadowExtentMeters: 3000.000000
-      ShadowIntensity: 0.030000
-      TemporalBlendFactor: 0.880000
-      MaxRaymarchSteps: 48
-      Albedo: [ 0.840000 , 0.960000 , 1.180000 ]
   - Entity: 7300000000000000014
     TagComponent:
       Tag: GlobalWind
