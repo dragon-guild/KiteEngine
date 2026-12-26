@@ -253,11 +253,41 @@ namespace {
         const float sinAngleA = std::sqrt(std::max(0.0f, 1.0f - cosAngleA * cosAngleA));
         const glm::vec3 newBPos = aPos + (dirAT * cosAngleA + perpDir * sinAngleA) * lenAB;
 
+        const bool stabilizeTwist = (op.ScalarC >= 0.5f) && (glm::dot(op.VecC, op.VecC) > 1e-8f);
+        auto computeStabilizedModelRot = [&](const glm::quat& curModelRot,
+                                             const glm::vec3& curBoneDir,
+                                             const glm::vec3& targetBoneDir,
+                                             const glm::vec3& localHingeRaw) -> glm::quat {
+            const glm::vec3 localPrimary = SafeNormalizeVec3(
+                glm::inverse(curModelRot) * curBoneDir, glm::vec3(1.0f, 0.0f, 0.0f));
+            const glm::vec3 localHinge = SafeNormalizeVec3(
+                localHingeRaw - localPrimary * glm::dot(localHingeRaw, localPrimary),
+                PickAnyPerpendicular(localPrimary));
+            const glm::vec3 localThird = glm::cross(localPrimary, localHinge);
+
+            const glm::vec3 targetPrimary = SafeNormalizeVec3(targetBoneDir, dirAT);
+            const glm::vec3 targetHinge = SafeNormalizeVec3(
+                bendNormal - targetPrimary * glm::dot(bendNormal, targetPrimary),
+                PickAnyPerpendicular(targetPrimary));
+            const glm::vec3 targetThird = glm::cross(targetPrimary, targetHinge);
+
+            const glm::mat3 localBasis(localPrimary, localHinge, localThird);
+            const glm::mat3 targetBasis(targetPrimary, targetHinge, targetThird);
+            const glm::quat targetModelRot = SafeNormalizeQuat(
+                glm::quat_cast(targetBasis * glm::transpose(localBasis)));
+            if (!IsFiniteQuat(targetModelRot)) {
+                return SafeNormalizeQuat(SafeRotationBetween(curBoneDir, targetBoneDir) * curModelRot);
+            }
+            return targetModelRot;
+        };
+
         const float w = std::clamp(op.Weight, 0.0f, 1.0f);
-        const glm::quat deltaA = SafeRotationBetween(bPos - aPos, newBPos - aPos);
         const BoneTransform parentA = ComputeParentModelTransform(rig, aIdx, scratch.ModelGlobals);
         const glm::quat curModelA = BoneTransform::FromMatrix(scratch.ModelGlobals[aIdx]).Rotation;
-        const glm::quat targetLocalA = SafeNormalizeQuat(glm::inverse(parentA.Rotation) * (deltaA * curModelA));
+        const glm::quat targetModelA = stabilizeTwist
+            ? computeStabilizedModelRot(curModelA, bPos - aPos, newBPos - aPos, op.VecC)
+            : SafeNormalizeQuat(SafeRotationBetween(bPos - aPos, newBPos - aPos) * curModelA);
+        const glm::quat targetLocalA = SafeNormalizeQuat(glm::inverse(parentA.Rotation) * targetModelA);
         ioPose.Transforms[aIdx].Rotation = SafeNormalizeQuat(
             glm::slerp(SafeNormalizeQuat(ioPose.Transforms[aIdx].Rotation), targetLocalA, w));
 
@@ -265,10 +295,13 @@ namespace {
         EnsureBoneGlobals(rig, ioPose, scratch, ctx);
         const glm::vec3 updatedB = glm::vec3(scratch.ModelGlobals[bIdx][3]);
         const glm::vec3 updatedC = glm::vec3(scratch.ModelGlobals[cIdx][3]);
-        const glm::quat deltaB = SafeRotationBetween(updatedC - updatedB, targetPos - updatedB);
         const BoneTransform parentB = ComputeParentModelTransform(rig, bIdx, scratch.ModelGlobals);
         const glm::quat curModelB = BoneTransform::FromMatrix(scratch.ModelGlobals[bIdx]).Rotation;
-        const glm::quat targetLocalB = SafeNormalizeQuat(glm::inverse(parentB.Rotation) * (deltaB * curModelB));
+        const glm::vec3 localHingeB = SafeNormalizeVec3(SafeNormalizeQuat(op.QuatB) * op.VecC, op.VecC);
+        const glm::quat targetModelB = stabilizeTwist
+            ? computeStabilizedModelRot(curModelB, updatedC - updatedB, targetPos - updatedB, localHingeB)
+            : SafeNormalizeQuat(SafeRotationBetween(updatedC - updatedB, targetPos - updatedB) * curModelB);
+        const glm::quat targetLocalB = SafeNormalizeQuat(glm::inverse(parentB.Rotation) * targetModelB);
         ioPose.Transforms[bIdx].Rotation = SafeNormalizeQuat(
             glm::slerp(SafeNormalizeQuat(ioPose.Transforms[bIdx].Rotation), targetLocalB, w));
         scratch.GlobalsDirty = true;
