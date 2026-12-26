@@ -1,0 +1,11 @@
+# KiteFileIdentity: 1 1957112340184763083
+AnimationClip {
+    id: "anim-7014458585475762381"
+    name: "Mech_Deploy"
+    version: 1
+    skeletonRef: "characters/Mech/Mech_Skeleton.kiteasset"
+    signature: "4b5994cf581dfa57"
+    channelDataRef: "Mech_Deploy.animbin"
+    duration: 5
+    frameRate: 30
+}

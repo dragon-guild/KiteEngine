@@ -1,0 +1,19 @@
+# KiteFileIdentity: 1 12304962900463718062
+AnimatorController {
+    id: "anim-7578829556662347616"
+    name: "Mech_Controller"
+    version: 1
+    skeletonRef: "characters/Mech/Mech_Skeleton.kiteasset"
+    signature: "4b5994cf581dfa57"
+    entryStateId: "anim-7622447415500360355"
+
+    State {
+        id: "anim-7622447415500360355"
+        name: "Idle"
+        nodeType: "Clip"
+        motionRef: "characters/Mech/clips/Mech_Idle.kiteasset"
+        speedMultiplier: 1
+        loop: true
+        graphPosition: [240, 160]
+    }
+}

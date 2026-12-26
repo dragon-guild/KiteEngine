@@ -1,0 +1,11 @@
+# KiteFileIdentity: 1 18162646855108179525
+AnimationClip {
+    id: "anim-10655711402866817231"
+    name: "Mech_Walk"
+    version: 1
+    skeletonRef: "characters/Mech/Mech_Skeleton.kiteasset"
+    signature: "4b5994cf581dfa57"
+    channelDataRef: "Mech_Walk.animbin"
+    duration: 5
+    frameRate: 30
+}

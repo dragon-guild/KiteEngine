@@ -1,0 +1,11 @@
+# KiteFileIdentity: 1 1505716429951134117
+AnimationClip {
+    id: "anim-6825125269787592345"
+    name: "Mech_Idle"
+    version: 1
+    skeletonRef: "characters/Mech/Mech_Skeleton.kiteasset"
+    signature: "4b5994cf581dfa57"
+    channelDataRef: "Mech_Idle.animbin"
+    duration: 8.66666698
+    frameRate: 30
+}

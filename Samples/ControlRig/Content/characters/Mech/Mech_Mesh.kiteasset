@@ -1,0 +1,93 @@
+# KiteFileIdentity: 1 18333562944047625536
+SkeletalMesh {
+    id: "anim-11129722759432988388"
+    name: "Mech_Mesh"
+    version: 1
+    skeletonRef: "characters/Mech/Mech_Skeleton.kiteasset"
+    geometryRef: "characters/Mech/Mech.skelgeom"
+    sourceImportPath: ""
+
+    MaterialSlot {
+        id: "slot_0"
+        name: "Mech_Decals"
+        defaultMaterialRef: "materials/Mech_Decals.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_1"
+        name: "NormalDecals"
+        defaultMaterialRef: "materials/NormalDecals.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_2"
+        name: "Mech_Paint_Inst_Body"
+        defaultMaterialRef: "materials/Mech_Paint_Inst_Body.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_3"
+        name: "Mech_Metal"
+        defaultMaterialRef: "materials/Mech_Metal.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_4"
+        name: "Dark_Metal_Inst_Body"
+        defaultMaterialRef: "materials/Dark_Metal_Inst_Body.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_5"
+        name: "Mech_Lenses"
+        defaultMaterialRef: "materials/Mech_Lenses.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_6"
+        name: "Mech_Cables"
+        defaultMaterialRef: "materials/Mech_Cables.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_7"
+        name: "Mech_Paint_Inst_Base"
+        defaultMaterialRef: "materials/Mech_Paint_Inst_Base.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_8"
+        name: "Dark_Metal_Inst_Base"
+        defaultMaterialRef: "materials/Dark_Metal_Inst_Base.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_9"
+        name: "Mech_Metal_9"
+        defaultMaterialRef: "materials/Mech_Metal.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_10"
+        name: "Mech_Metal_10"
+        defaultMaterialRef: "materials/Mech_Metal.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_11"
+        name: "Mech_Cables_11"
+        defaultMaterialRef: "materials/Mech_Cables.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_12"
+        name: "Mech_Decals_12"
+        defaultMaterialRef: "materials/Mech_Decals.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_13"
+        name: "NormalDecals_13"
+        defaultMaterialRef: "materials/NormalDecals.kiteasset"
+    }
+}
