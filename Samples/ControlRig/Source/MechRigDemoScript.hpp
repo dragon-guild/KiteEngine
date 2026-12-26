@@ -40,8 +40,8 @@ public:
     float StepTriggerDistance = 1.05f;
     float StepDuration = 0.26f;
     float CrouchDepth = 0.55f;
-    float MouseSensitivity = 0.0032f;
-    float CameraDistance = 15.5f;
+    float MouseSensitivity = 0.0018f;
+    float CameraDistance = 14.5f;
     float BodySwayAmplitude = 0.40f;
     float StepHeight = 0.70f;
     float RecoilKickCm = 35.0f;
@@ -102,8 +102,8 @@ private:
     float m_GunPitchRad = 0.12f;
     float m_CamYawRad = 0.0f;
     float m_CamPitchRad = -0.18f;
-    float m_CamDist = 15.5f;
-    glm::vec3 m_SmoothedCamPos{ 0.0f };
+    float m_CamDist = 14.5f;
+    glm::vec3 m_SmoothedPivot{ 0.0f };
     bool m_CamInitialized = false;
 
     bool m_GunnerZoom = false;

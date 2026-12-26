@@ -168,7 +168,7 @@ void MechRigDemoScript::OnCreate() {
     m_TurretYawWorldRad = m_ChassisYawRad;
     m_GunPitchRad = 0.14f;
     m_CamYawRad = m_ChassisYawRad;
-    m_CamPitchRad = -0.14f;
+    m_CamPitchRad = -0.18f;
     m_CurrentBarrelDirWorld = DirFromYawPitch(m_TurretYawWorldRad, m_GunPitchRad);
     m_CurrentGunDirXZ = glm::vec3(std::sin(m_TurretYawWorldRad), 0.0f, std::cos(m_TurretYawWorldRad));
     m_RecoilDirXZ = glm::vec2(m_CurrentGunDirXZ.x, m_CurrentGunDirXZ.z);
@@ -525,15 +525,16 @@ void MechRigDemoScript::UpdateCameraAndAim(float dt) {
             cursorLocked || Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight);
         if (mouseLookActive) {
             const auto delta = Kite::Input::GetMouseDelta();
-            m_CamYawRad = WrapAngleRad(m_CamYawRad - delta.first * MouseSensitivity);
-            m_CamPitchRad = std::clamp(m_CamPitchRad - delta.second * MouseSensitivity, -0.58f, 0.52f);
+            const float sens = MouseSensitivity * glm::mix(1.0f, 0.45f, m_ZoomBlend);
+            m_CamYawRad = WrapAngleRad(m_CamYawRad - delta.first * sens);
+            m_CamPitchRad = std::clamp(m_CamPitchRad - delta.second * sens, -0.66f, 0.42f);
         }
 
         const float arrowRate = 1.7f * dt;
         if (Kite::Input::IsKeyPressed(Kite::KeyCode::Left))  m_CamYawRad = WrapAngleRad(m_CamYawRad + arrowRate);
         if (Kite::Input::IsKeyPressed(Kite::KeyCode::Right)) m_CamYawRad = WrapAngleRad(m_CamYawRad - arrowRate);
-        if (Kite::Input::IsKeyPressed(Kite::KeyCode::Up))    m_CamPitchRad = std::clamp(m_CamPitchRad + arrowRate * 0.7f, -0.58f, 0.52f);
-        if (Kite::Input::IsKeyPressed(Kite::KeyCode::Down))  m_CamPitchRad = std::clamp(m_CamPitchRad - arrowRate * 0.7f, -0.58f, 0.52f);
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::Up))    m_CamPitchRad = std::clamp(m_CamPitchRad + arrowRate * 0.7f, -0.66f, 0.42f);
+        if (Kite::Input::IsKeyPressed(Kite::KeyCode::Down))  m_CamPitchRad = std::clamp(m_CamPitchRad - arrowRate * 0.7f, -0.66f, 0.42f);
 
         const float scrollY = Kite::Input::GetMouseScrollY();
         if (std::abs(scrollY) > 1e-4f) {
@@ -560,51 +561,50 @@ void MechRigDemoScript::UpdateCameraAndAim(float dt) {
     const glm::vec3 mechPos = GetComponent<Kite::TransformComponent>().Translation;
     const glm::vec3 camFwd = DirFromYawPitch(m_CamYawRad, m_CamPitchRad);
 
-    const glm::vec3 orbitPivot = mechPos + glm::vec3(0.0f, 3.8f, 0.0f);
-    const glm::vec3 gunnerPivot = mechPos + glm::vec3(0.0f, 4.35f, 0.0f) + m_CurrentBarrelDirWorld * 2.2f;
-    const glm::vec3 pivot = glm::mix(orbitPivot, gunnerPivot, m_ZoomBlend);
-    const float effectiveDist = glm::mix(m_CamDist, 2.8f, m_ZoomBlend);
-    glm::vec3 desiredCamPos = pivot - camFwd * effectiveDist;
-
-    // Slight recoil kick shake when firing cannon.
-    desiredCamPos.y += m_CamShake * 0.22f;
-
-    glm::vec3 camGroundHit(0.0f);
-    glm::vec3 camGroundNorm(0.0f, 1.0f, 0.0f);
-    if (SampleGround(glm::vec2(desiredCamPos.x, desiredCamPos.z), mechPos.y, camGroundHit, camGroundNorm)) {
-        desiredCamPos.y = std::max(desiredCamPos.y, camGroundHit.y + 0.8f);
-    } else {
-        desiredCamPos.y = std::max(desiredCamPos.y, 0.8f);
-    }
+    // Smooth ONLY the pivot (never the orbit boom) so mouse look is 1:1 with zero chord wobble or parallax lag.
+    const glm::vec3 orbitPivot = mechPos + glm::vec3(0.0f, 5.2f, 0.0f);
+    const glm::vec3 gunnerPivot = mechPos + glm::vec3(0.0f, 4.45f, 0.0f) + m_CurrentBarrelDirWorld * 2.4f;
+    const glm::vec3 rawPivot = glm::mix(orbitPivot, gunnerPivot, m_ZoomBlend);
 
     if (!m_CamInitialized || dt <= 1e-6f) {
-        m_SmoothedCamPos = desiredCamPos;
+        m_SmoothedPivot = rawPivot;
         m_CamInitialized = true;
     } else {
-        const float camAlpha = 1.0f - std::exp(-15.0f * dt);
-        m_SmoothedCamPos = glm::mix(m_SmoothedCamPos, desiredCamPos, camAlpha);
+        const float pivotAlpha = 1.0f - std::exp(-14.0f * dt);
+        m_SmoothedPivot = glm::mix(m_SmoothedPivot, rawPivot, pivotAlpha);
     }
+
+    // Dynamic boom pull-in when looking upward so the camera glides over the turret roof instead of hitting the belly.
+    float boomDist = glm::mix(m_CamDist, 2.6f, m_ZoomBlend);
+    if (camFwd.y > 0.02f) {
+        const float minCamY = mechPos.y + 1.8f;
+        const float candidateY = m_SmoothedPivot.y - camFwd.y * boomDist;
+        if (candidateY < minCamY) {
+            boomDist = std::clamp((m_SmoothedPivot.y - minCamY) / camFwd.y, 3.2f, boomDist);
+        }
+    }
+
+    glm::vec3 camPos = m_SmoothedPivot - camFwd * boomDist;
+    camPos.y += m_CamShake * 0.16f;
 
     if (FollowCamera && !AutoDemo) {
         Kite::Entity camEnt = FindEntityByTag("MainCamera");
         if (camEnt && camEnt.HasComponent<Kite::TransformComponent>()) {
             auto& camTc = camEnt.GetComponent<Kite::TransformComponent>();
-            const glm::vec3 lookTarget = pivot + camFwd * 24.0f;
-            const glm::vec3 viewDir = glm::normalize(lookTarget - m_SmoothedCamPos);
-            camTc.Translation = m_SmoothedCamPos;
-            camTc.Rotation = glm::normalize(glm::quatLookAt(viewDir, glm::vec3(0.0f, 1.0f, 0.0f)));
+            camTc.Translation = camPos;
+            camTc.Rotation = glm::normalize(glm::quatLookAt(camFwd, glm::vec3(0.0f, 1.0f, 0.0f)));
             if (camEnt.HasComponent<Kite::CameraComponent>()) {
                 camEnt.GetComponent<Kite::CameraComponent>().FOV = glm::mix(50.0f, 22.0f, m_ZoomBlend);
             }
         }
     }
 
-    // Cast from safely ahead of the Mech so the ray never hits the pedestal underneath.
+    // Cast from safely ahead of the Mech along camFwd so the ray never hits the pedestal underneath.
     auto* sceneData = GetEntity().GetSceneData();
     Kite::PhysicsScene* physScene = (sceneData && sceneData->GetRuntimeScene())
         ? sceneData->GetRuntimeScene()->GetPhysicsScene()
         : nullptr;
-    const glm::vec3 rayOrigin = pivot + camFwd * 5.0f;
+    const glm::vec3 rayOrigin = m_SmoothedPivot + camFwd * 5.0f;
     bool hitAim = false;
     if (physScene) {
         Kite::PhysicsQueryFilter filter;
@@ -616,7 +616,7 @@ void MechRigDemoScript::UpdateCameraAndAim(float dt) {
         }
     }
     if (!hitAim) {
-        m_DesiredAimWorldPos = pivot + camFwd * 65.0f;
+        m_DesiredAimWorldPos = m_SmoothedPivot + camFwd * 65.0f;
     }
 }
 
@@ -675,7 +675,7 @@ void MechRigDemoScript::OnFixedUpdate(Kite::Timestep ts) {
             m_TurretYawWorldRad = m_ChassisYawRad;
             m_GunPitchRad = 0.14f;
             m_CamYawRad = m_ChassisYawRad;
-            m_CamPitchRad = -0.14f;
+            m_CamPitchRad = -0.18f;
         }
         m_VelXZ = glm::vec2(0.0f);
         m_Crouching = false;
@@ -1066,12 +1066,23 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
         m_ActualAimWorldPos = m_CurrentMuzzleWorld + m_CurrentBarrelDirWorld * 45.0f;
     }
 
+    // Scale both 3D markers subtly by camera distance so they remain crisp and readable at any range.
+    const Kite::Entity camEntForScale = FindEntityByTag("MainCamera");
+    const glm::vec3 camWorldPos = (camEntForScale && camEntForScale.HasComponent<Kite::TransformComponent>())
+        ? camEntForScale.GetComponent<Kite::TransformComponent>().Translation
+        : m_SmoothedPivot;
     if (m_AimReticleEnt && m_AimReticleEnt.HasComponent<Kite::TransformComponent>()) {
-        m_AimReticleEnt.GetComponent<Kite::TransformComponent>().Translation = targetWorld;
+        auto& aimTc = m_AimReticleEnt.GetComponent<Kite::TransformComponent>();
+        aimTc.Translation = targetWorld;
+        const float dist = glm::length(targetWorld - camWorldPos);
+        aimTc.Scale = glm::vec3(std::clamp(dist * 0.014f, 0.20f, 1.15f));
         SetEntityVisible(m_AimReticleEnt, true);
     }
     if (m_GunReticleEnt && m_GunReticleEnt.HasComponent<Kite::TransformComponent>()) {
-        m_GunReticleEnt.GetComponent<Kite::TransformComponent>().Translation = m_ActualAimWorldPos;
+        auto& gunTc = m_GunReticleEnt.GetComponent<Kite::TransformComponent>();
+        gunTc.Translation = m_ActualAimWorldPos;
+        const float dist = glm::length(m_ActualAimWorldPos - camWorldPos);
+        gunTc.Scale = glm::vec3(std::clamp(dist * 0.018f, 0.24f, 1.40f));
         if (m_GunReticleEnt.HasComponent<Kite::MeshInstance3D>()) {
             auto& mesh = m_GunReticleEnt.GetComponent<Kite::MeshInstance3D>();
             const glm::vec4 col = (m_ReloadCooldown > 0.0f)
