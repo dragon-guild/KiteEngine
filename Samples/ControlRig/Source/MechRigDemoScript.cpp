@@ -303,13 +303,15 @@ void MechRigDemoScript::EnsureFxPool() {
 
     m_MuzzleFlashEnt = makeFxMesh("WT_MuzzleFlash", glm::vec4(1.0f, 0.85f, 0.28f, 1.0f), 1.4f);
     if (m_MuzzleFlashEnt) {
-        m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.72f, 0.28f), 12.0f, 10.0f, 1.5f);
+        auto& pl = m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.72f, 0.28f), 12.0f, 10.0f, 1.5f);
+        pl.Shadows.CastShadows = false;
     }
 
     for (size_t i = 0; i < m_Shells.size(); ++i) {
         auto ent = makeFxMesh("WT_Shell_" + std::to_string(i), glm::vec4(1.0f, 0.78f, 0.18f, 1.0f), 0.35f);
         if (ent) {
-            ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.65f, 0.18f), 4.0f, 5.0f, 1.5f);
+            auto& pl = ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.65f, 0.18f), 4.0f, 5.0f, 1.5f);
+            pl.Shadows.CastShadows = false;
         }
         m_Shells[i].Ent = ent;
         m_Shells[i].Active = false;
@@ -318,7 +320,8 @@ void MechRigDemoScript::EnsureFxPool() {
     for (size_t i = 0; i < m_Explosions.size(); ++i) {
         auto ent = makeFxMesh("WT_Explosion_" + std::to_string(i), glm::vec4(1.0f, 0.45f, 0.08f, 1.0f), 1.0f);
         if (ent) {
-            ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.48f, 0.10f), 16.0f, 12.0f, 1.5f);
+            auto& pl = ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.48f, 0.10f), 16.0f, 12.0f, 1.5f);
+            pl.Shadows.CastShadows = false;
         }
         m_Explosions[i].Ent = ent;
         m_Explosions[i].Active = false;

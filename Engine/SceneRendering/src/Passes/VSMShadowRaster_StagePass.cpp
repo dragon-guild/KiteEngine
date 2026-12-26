@@ -894,6 +894,16 @@ namespace Kite::Passes {
                                 chosenLOD = candidateLOD;
                                 chosenView = candEntry.NativeView.get();
                             }
+                        } else if (!isDir && highPolyBase) {
+                            const uint32_t candidateLOD = std::min<uint32_t>(
+                                static_cast<uint32_t>(skin.LODEntries.size() - 1u),
+                                baseLOD + 2u);
+                            const auto& candEntry = skin.LODEntries[candidateLOD];
+                            if (candEntry.NativeView && candEntry.NativeView->IsValid() &&
+                                (!candEntry.CompactPrefixPalette || candEntry.ActiveBoneCount <= baseMaxBones)) {
+                                chosenLOD = candidateLOD;
+                                chosenView = candEntry.NativeView.get();
+                            }
                         }
                     }
 
