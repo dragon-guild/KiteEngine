@@ -360,9 +360,14 @@ Entities:
     LayerComponent:
       Layer: 0
     TransformComponent:
-      Translation: [ 0.000000 , 3.000000 , -18.000000 ]
+      Translation: [ 0.000000 , 4.200000 , 9.500000 ]
       Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
       Scale: [ 0.600000 , 0.600000 , 0.600000 ]
+    ScriptStackComponent:
+      - Slot: 7300000000000000112
+        ScriptName: TargetOrbitScript
+        Enabled: true
+        ExecutionOrder: 0
     MeshInstance3D:
       AssetPath: builtin://cube
       PatternMode: 3
@@ -391,6 +396,11 @@ Entities:
       Parent: 0
       InheritTransform: true
       InheritScale: true
+    ScriptStackComponent:
+      - Slot: 7300000000000000120
+        ScriptName: MechRigDemoScript
+        Enabled: true
+        ExecutionOrder: 1
     SkeletalMeshComponent:
       AssetPath: characters/Mech/Mech_Mesh.kiteasset
       SkeletonPath: characters/Mech/Mech_Skeleton.kiteasset
