@@ -935,6 +935,36 @@ namespace {
             CHECK(std::abs(tSep.FutureVelXZ[0].y - 2.0f) < 0.06f);
             CHECK(tComb.FutureVelXZ[0].y < tSep.FutureVelXZ[0].y - 0.25f);
         }
+
+        // 3. Antiparallel 180-degree reversal matches right-handed Y-up glm::angleAxis(yaw, +Y).
+        {
+            MotionTrajectoryComponent tPos;
+            tPos.GroundAccel = 8.0f;
+            tPos.GroundDecel = 15.0f;
+            tPos.GroundFriction = 5.0f;
+            tPos.MaxTurnRateDegPerSec = 360.0f;
+            tPos.PivotTurnRateDegPerSec = 360.0f;
+            tPos.IsPivoting = true;
+            tPos.FutureHorizon0 = 0.25f;
+            tPos.FutureHorizon1 = 0.50f;
+            tPos.FutureHorizon2 = 0.80f;
+            tPos.TurnTieBreakSign = 1.0f;
+
+            MotionTrajectoryComponent tNeg = tPos;
+            tNeg.TurnTieBreakSign = -1.0f;
+
+            const glm::vec2 fwdMinusX(-1.0f, 0.0f);
+            const glm::vec3 curVel(-1.5f, 0.0f, 0.0f);
+            const glm::vec3 desiredVel(5.0f, 0.0f, 0.0f);
+            const glm::vec3 desiredFace(1.0f, 0.0f, 0.0f);
+
+            EvaluateMotionTrajectoryStep(tPos, glm::vec3(0.0f), fwdMinusX, curVel, desiredVel, desiredFace, 1.0f / 60.0f);
+            EvaluateMotionTrajectoryStep(tNeg, glm::vec3(0.0f), fwdMinusX, curVel, desiredVel, desiredFace, 1.0f / 60.0f);
+
+            // For worldFwd=(-1,0), right=(0,+1), so +yaw (through world +Z) maps to local.x > 0.
+            CHECK(tPos.FutureFacingXZ[0].x > 0.1f);
+            CHECK(tNeg.FutureFacingXZ[0].x < -0.1f);
+        }
     }
 
 } // namespace

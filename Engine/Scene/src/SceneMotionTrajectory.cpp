@@ -52,14 +52,14 @@ namespace {
         if (angle < 1e-4f) {
             return b;
         }
-        const float crossY = a.x * b.y - a.y * b.x;
+        const float crossY = a.y * b.x - a.x * b.y;
         const float sign = (std::abs(crossY) > 1e-3f)
             ? ((crossY > 0.0f) ? 1.0f : -1.0f)
             : ((tieBreakSign >= 0.0f) ? 1.0f : -1.0f);
         const float stepAng = sign * std::min(angle, std::max(0.0f, maxAngleRad));
         const float c = std::cos(stepAng);
         const float s = std::sin(stepAng);
-        return NormalizeXZSafe(glm::vec2(a.x * c - a.y * s, a.x * s + a.y * c), b);
+        return NormalizeXZSafe(glm::vec2(a.x * c + a.y * s, -a.x * s + a.y * c), b);
     }
 
     void PushHistorySample(MotionTrajectoryComponent& traj,
@@ -235,7 +235,7 @@ namespace {
                 if (!traj.StrafeMode && targetSpeedLen > 0.1f) {
                     const glm::vec2 targetDirXZ = targetVelXZ / targetSpeedLen;
                     const float simDot = (simSpeed > 0.25f) ? glm::dot(simVelXZ / simSpeed, targetDirXZ) : 1.0f;
-                    if (simDot < -0.20f && simSpeed > 1.15f) {
+                    if (simDot < -0.35f && simSpeed > 1.80f) {
                         stepTargetFwd = simVelXZ / simSpeed; // Hold facing while braking.
                     } else {
                         stepTargetFwd = targetDirXZ;
