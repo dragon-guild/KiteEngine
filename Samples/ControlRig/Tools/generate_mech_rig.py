@@ -262,6 +262,8 @@ def make_ctrl(
     offset_pos=(0.0, 0.0, 0.0),
     offset_rot=(0.0, 0.0, 0.0, 1.0),
     offset_scale=(1.0, 1.0, 1.0),
+    default_bool: bool = False,
+    visible: bool = True,
     shape: int = 0,
     shape_scale: float = 0.3,
     color=(0.95, 0.72, 0.22, 1.0),
@@ -274,6 +276,8 @@ def make_ctrl(
         "offsetPos": offset_pos,
         "offsetRot": offset_rot,
         "offsetScale": offset_scale,
+        "defaultBool": default_bool,
+        "visible": visible,
         "shape": shape,
         "shapeScale": shape_scale,
         "shapeColor": color,
@@ -288,6 +292,7 @@ def make_node(
     primary: str = "",
     secondary: str = "",
     end_bone: str = "",
+    target_name: str = "",
     control: str = "",
     weight: float = 1.0,
     scalar_a: float = 0.0,
@@ -314,6 +319,7 @@ def make_node(
         "primaryBone": primary,
         "secondaryBone": secondary,
         "endBone": end_bone,
+        "targetName": target_name,
         "controlName": control,
         "weight": weight,
         "scalarA": scalar_a,
@@ -365,18 +371,18 @@ def build_rig():
     controls = []
     nodes = []
 
-    # Colors
+    # Colors matching UE5 CR_Mech reference viewport
     COL_CENTER = (0.98, 0.85, 0.16, 1.0)
     COL_BODY = (0.98, 0.56, 0.16, 1.0)
     COL_TURRET = (0.18, 0.88, 0.96, 1.0)
-    COL_CANNON = (0.96, 0.24, 0.24, 1.0)
-    COL_LEFT = (0.24, 0.58, 0.98, 1.0)
-    COL_RIGHT = (0.24, 0.92, 0.44, 1.0)
+    COL_CANNON = (0.96, 0.88, 0.20, 1.0)
+    COL_LEFT = (0.20, 0.92, 0.36, 1.0)
+    COL_RIGHT = (0.96, 0.24, 0.24, 1.0)
     COL_FK = (0.88, 0.68, 0.98, 1.0)
 
     # SpaceType enum: RigModel=0, ParentBone=1, ParentControl=2, NullAnchor=3
     # Shape enum: Circle=0, Box=1, Sphere=2, Diamond=3, Arrow=4
-    # MathSubOp: Add=0, Sub=1, Mul=2, Div=3, Normalize=11, Length=18
+    # MathSubOp: Add=0, Sub=1, Mul=2, Div=3, Min=4, Max=5, Lerp=10, Normalize=11, Slerp=14, Length=18
 
     base_pos = by_name["base"]["model_pos"]
     turret_pos = by_name["turret_base"]["model_pos"]
@@ -388,10 +394,12 @@ def build_rig():
     # -------------------------------------------------------------------------
     # CONTROLS
     # -------------------------------------------------------------------------
-    controls.append(make_ctrl("root_ctrl", 0, offset_pos=(0.0, 0.0, 0.0), shape=0, shape_scale=1.8, color=COL_CENTER))
-    controls.append(make_ctrl("base_ctrl", 2, "root_ctrl", offset_pos=base_pos, shape=1, shape_scale=0.9, color=COL_BODY))
-    controls.append(make_ctrl("turret_base_ctrl", 2, "base_ctrl", offset_pos=v_sub(turret_pos, base_pos), shape=0, shape_scale=0.8, color=COL_TURRET))
+    controls.append(make_ctrl("root_ctrl", 0, offset_pos=(0.0, 0.0, 0.0), shape=4, shape_scale=1.6, color=COL_CENTER))
+    controls.append(make_ctrl("base_ctrl", 2, "root_ctrl", offset_pos=base_pos, shape=3, shape_scale=1.4, color=COL_BODY))
+    controls.append(make_ctrl("turret_base_ctrl", 2, "base_ctrl", offset_pos=v_sub(turret_pos, base_pos), shape=0, shape_scale=0.85, color=COL_TURRET))
     controls.append(make_ctrl("cannon_ctrl", 2, "root_ctrl", offset_pos=cannon_ctrl_pos, shape=3, shape_scale=0.45, color=COL_CANNON))
+    controls.append(make_ctrl("enable_ground_ik", 0, value_type=4, default_bool=True, visible=False, shape=2, shape_scale=0.1, color=COL_CENTER))
+    controls.append(make_ctrl("enable_scene_target", 0, value_type=4, default_bool=True, visible=False, shape=2, shape_scale=0.1, color=COL_TURRET))
 
     legs = [
         ("fr", "l", COL_LEFT),
@@ -466,26 +474,43 @@ def build_rig():
         last_id = p_id
 
     # -------------------------------------------------------------------------
-    # MODULE 2: FWD Turret Rig (turret_base yaw-only + main_gun aim)
+    # MODULE 2: FWD Turret Rig (tracks TargetMarker_Aim entity when cannon_ctrl is untouched)
     # -------------------------------------------------------------------------
     nodes.append(make_node("tur_g_cannon", "GetControl", control="cannon_ctrl", inputs=[last_id]))
+    nodes.append(make_node("tur_ent", "ReadSceneEntity", target_name="TargetMarker_Aim", vec_a=cannon_ctrl_pos, inputs=[last_id]))
+    nodes.append(make_node("tur_en_tgt", "GetControl", control="enable_scene_target", inputs=[last_id]))
+    nodes.append(make_node("tur_c_diff", "MathVec3", math_op=1, vec_b=cannon_ctrl_pos, inputs=["tur_g_cannon"]))
+    nodes.append(make_node("tur_c_len", "MathVec3", math_op=18, inputs=["tur_c_diff"]))
+    nodes.append(make_node("tur_c_man_r", "Remap", scalar_a=0.01, scalar_b=0.02, clamp_min=0.0, clamp_max=1.0, inputs=["tur_c_len"]))
+    nodes.append(make_node("tur_c_man", "Clamp", clamp_min=0.0, clamp_max=1.0, inputs=["tur_c_man_r"]))
+    nodes.append(make_node("tur_not_man", "MathScalar", math_op=1, scalar_a=1.0, inputs=["tur_c_man"]))
+    # Wait: MathScalar Sub takes a = SrcRegA, b = SrcRegB; compute (1 - man) using Remap [0,1]->[1,0] or Mul(-1)+1:
+    nodes[-1] = make_node("tur_neg_man", "MathScalar", math_op=2, scalar_b=-1.0, inputs=["tur_c_man"])
+    nodes.append(make_node("tur_not_man", "MathScalar", math_op=0, scalar_b=1.0, inputs=["tur_neg_man"]))
+    nodes.append(make_node("tur_use_ent_0", "MathScalar", math_op=2, inputs=["tur_ent", "tur_en_tgt"]))
+    nodes.append(make_node("tur_use_ent", "MathScalar", math_op=2, inputs=["tur_use_ent_0", "tur_not_man"]))
+    nodes.append(make_node("tur_aim_pos", "MathVec3", math_op=10, inputs=["tur_g_cannon", "tur_ent", "tur_use_ent"]))
+
     nodes.append(make_node("tur_g_tb", "GetBoneModel", primary="turret_base", inputs=[last_id]))
-    nodes.append(make_node("tur_bx", "BreakVec3", scalar_a=0.0, inputs=["tur_g_cannon"]))
+    nodes.append(make_node("tur_bx", "BreakVec3", scalar_a=0.0, inputs=["tur_aim_pos"]))
     nodes.append(make_node("tur_by", "BreakVec3", scalar_a=1.0, inputs=["tur_g_tb"]))
-    nodes.append(make_node("tur_bz", "BreakVec3", scalar_a=2.0, inputs=["tur_g_cannon"]))
+    nodes.append(make_node("tur_bz", "BreakVec3", scalar_a=2.0, inputs=["tur_aim_pos"]))
     nodes.append(make_node("tur_flat_tgt", "MakeVec3", inputs=["tur_bx", "tur_by", "tur_bz"]))
     flat_bind_tgt = (cannon_ctrl_pos[0], turret_pos[1], cannon_ctrl_pos[2])
     nodes.append(make_aim_node("tur_aim_yaw", "turret_base", by_name, flat_bind_tgt, inputs=["tur_flat_tgt"]))
 
     # Guarantee main_gun aims AFTER turret_base rotates, with explicit world up (0,1,0)
     nodes.append(make_node("gun_up_dep", "MakeVec3", vec_a=(0.0, 1.0, 0.0), inputs=[]))
-    nodes.append(make_node("gun_g_cannon", "GetControl", control="cannon_ctrl", inputs=["tur_aim_yaw"]))
-    nodes.append(make_aim_node("gun_aim_pitch", "main_gun", by_name, cannon_ctrl_pos, inputs=["gun_g_cannon", "gun_up_dep"]))
+    nodes.append(make_node("gun_aim_dep", "MathVec3", math_op=0, vec_b=(0.0, 0.0, 0.0), inputs=["tur_aim_pos", "tur_aim_yaw"]))
+    nodes[-1] = make_node("gun_tgt_wait", "MathVec3", math_op=10, scalar_c=0.0, inputs=["tur_aim_pos", "tur_aim_yaw"])
+    nodes.append(make_aim_node("gun_aim_pitch", "main_gun", by_name, cannon_ctrl_pos, inputs=["gun_tgt_wait", "gun_up_dep"]))
     last_id = "gun_aim_pitch"
 
     # -------------------------------------------------------------------------
-    # MODULE 3: FWD Leg Rig (4x IKThreeBone + foot/toe FK + legpump slide)
+    # MODULE 3: FWD Leg Rig (4x WorldTrace + UE5 CCDIK + TwoBoneIK + Zero-Detach Foot/Toes + legpump)
     # -------------------------------------------------------------------------
+    nodes.append(make_node("leg_en_gik", "GetControl", control="enable_ground_ik", inputs=[last_id]))
+    nodes.append(make_node("leg_id_quat", "ComposeTransform", quat_a=(0.0, 0.0, 0.0, 1.0), inputs=[]))
     leg_end_ids = []
     for side, lr, _ in legs:
         tag = f"leg_{side}_{lr}"
@@ -495,39 +520,101 @@ def build_rig():
         b4 = f"leg_{side}_04_{lr}"
         f1 = f"foot_{side}_01_{lr}"
         pump = f"legpump_{side}_{lr}"
+        bind_l1 = by_name[b1]["model_pos"]
+        bind_l2 = by_name[b2]["model_pos"]
+        bind_l3 = by_name[b3]["model_pos"]
+        bind_l4 = by_name[b4]["model_pos"]
 
         g_tgt = f"{tag}_g_tgt"
         g_pv = f"{tag}_g_pv"
         nodes.append(make_node(g_tgt, "GetControl", control=f"{b4}_ctrl", inputs=[last_id]))
         nodes.append(make_node(g_pv, "GetControl", control=f"{b4}_pv", inputs=[last_id]))
 
-        # Step 3a: FABRIK on 4-bone chain [leg_01..leg_04] (UE5 CCDIKItemArray analogue)
-        n_fab = f"{tag}_fabrik"
+        # Step 3.0: WorldTrace sphere cast down from above ankle to adapt to ramps/steps
+        n_trace = f"{tag}_wtrace"
         nodes.append(make_node(
-            n_fab,
-            "FABRIK",
+            n_trace, "WorldTrace",
+            vec_b=(0.0, -1.0, 0.0),
+            scalar_a=3.4,   # max trace distance (m)
+            scalar_b=0.06,  # sphere radius (m)
+            scalar_c=1.7,   # start 1.7m above ankle
+            scalar_d=0.0,   # output hit position in VecReg
+            inputs=[g_tgt],
+        ))
+        n_tx = f"{tag}_tx"
+        n_ty = f"{tag}_ty"
+        n_tz = f"{tag}_tz"
+        n_hy = f"{tag}_hy"
+        n_gy = f"{tag}_gy"
+        n_ay = f"{tag}_ay"
+        n_gact = f"{tag}_gact"
+        n_fy = f"{tag}_fy"
+        n_tgt_ad = f"{tag}_tgt_ad"
+        nodes.append(make_node(n_tx, "BreakVec3", scalar_a=0.0, inputs=[g_tgt]))
+        nodes.append(make_node(n_ty, "BreakVec3", scalar_a=1.0, inputs=[g_tgt]))
+        nodes.append(make_node(n_tz, "BreakVec3", scalar_a=2.0, inputs=[g_tgt]))
+        nodes.append(make_node(n_hy, "BreakVec3", scalar_a=1.0, inputs=[n_trace]))
+        nodes.append(make_node(n_gy, "MathScalar", math_op=0, scalar_b=bind_l4[1], inputs=[n_hy]))
+        nodes.append(make_node(n_ay, "MathScalar", math_op=5, inputs=[n_ty, n_gy]))  # Max(ctrl_y, hit_y + bind_l4.y)
+        nodes.append(make_node(n_gact, "MathScalar", math_op=2, inputs=[n_trace, "leg_en_gik"]))
+        nodes.append(make_node(n_fy, "MathScalar", math_op=10, inputs=[n_ty, n_ay, n_gact]))
+        nodes.append(make_node(n_tgt_ad, "MakeVec3", inputs=[n_tx, n_fy, n_tz]))
+
+        # Shift pole vector vertically by adapted deltaY
+        n_px = f"{tag}_px"
+        n_py = f"{tag}_py"
+        n_pz = f"{tag}_pz"
+        n_dy = f"{tag}_dy"
+        n_pvy = f"{tag}_pvy"
+        n_pv_ad = f"{tag}_pv_ad"
+        nodes.append(make_node(n_px, "BreakVec3", scalar_a=0.0, inputs=[g_pv]))
+        nodes.append(make_node(n_py, "BreakVec3", scalar_a=1.0, inputs=[g_pv]))
+        nodes.append(make_node(n_pz, "BreakVec3", scalar_a=2.0, inputs=[g_pv]))
+        nodes.append(make_node(n_dy, "MathScalar", math_op=1, inputs=[n_fy, n_ty]))
+        nodes.append(make_node(n_pvy, "MathScalar", math_op=0, inputs=[n_py, n_dy]))
+        nodes.append(make_node(n_pv_ad, "MakeVec3", inputs=[n_px, n_pvy, n_pz]))
+
+        # Slope contact tilt weight (1.0 when planted within 5cm, smoothly fades to 0 by 25cm lift)
+        n_clr = f"{tag}_clr"
+        n_clr_r = f"{tag}_clr_r"
+        n_clr_c = f"{tag}_clr_c"
+        n_clr_neg = f"{tag}_clr_neg"
+        n_cw = f"{tag}_cw"
+        n_sw = f"{tag}_sw"
+        n_slope_q = f"{tag}_slope_q"
+        nodes.append(make_node(n_clr, "MathScalar", math_op=1, inputs=[n_ty, n_gy]))
+        nodes.append(make_node(n_clr_r, "Remap", scalar_a=0.05, scalar_b=0.25, clamp_min=0.0, clamp_max=1.0, inputs=[n_clr]))
+        nodes.append(make_node(n_clr_c, "Clamp", clamp_min=0.0, clamp_max=1.0, inputs=[n_clr_r]))
+        nodes.append(make_node(n_clr_neg, "MathScalar", math_op=2, scalar_b=-1.0, inputs=[n_clr_c]))
+        nodes.append(make_node(n_cw, "MathScalar", math_op=0, scalar_b=1.0, inputs=[n_clr_neg]))
+        nodes.append(make_node(n_sw, "MathScalar", math_op=2, inputs=[n_gact, n_cw]))
+        nodes.append(make_node(n_slope_q, "MathQuat", math_op=14, inputs=["leg_id_quat", n_trace, n_sw]))
+
+        # Step 3a: UE5-style CCDIK on 4-bone chain [leg_01..leg_04] (bStartFromTail=true, BaseRotationLimit=30 deg)
+        n_ccd = f"{tag}_ccdik"
+        nodes.append(make_node(
+            n_ccd,
+            "CCDIK",
             iterations=10,
             weight=1.0,
+            scalar_a=30.0,  # BaseRotationLimit (deg) matching UE5 IKThreeBone
+            scalar_b=1.0,   # bStartFromTail = true
             chain=[b1, b2, b3, b4],
-            inputs=[g_tgt],
+            inputs=[n_tgt_ad],
         ))
 
         # Step 3b: Roll-stabilized AimConstraint on leg_01 (Bone A) toward leg_02 (Bone B)
         # matching UE5 IKThreeBone AimItem (prevents hip roll when stepping).
         n_l1_aim = f"{tag}_l1_aim"
-        bind_l1 = by_name[b1]["model_pos"]
-        bind_l2 = by_name[b2]["model_pos"]
-        bind_l4 = by_name[b4]["model_pos"]
         nodes.append(make_aim_node(
             n_l1_aim, b1, by_name, bind_l2,
             secondary=b2,
             preferred_up=(0.0, 1.0, 0.0),
-            inputs=[n_fab],
+            inputs=[n_ccd],
         ))
 
         # Step 3c: TwoBoneIK on [leg_02, leg_03, leg_04] with pole-plane twist stabilization
         # matching UE5 RigUnit_TwoBoneIKSimplePerItem (3rd input enforces order after leg_01 aim).
-        bind_l3 = by_name[b3]["model_pos"]
         bind_pv = compute_pole_vector(bind_l2, bind_l3, bind_l4, offset_factor=2.0)
         bind_dir24 = v_norm(v_sub(bind_l4, bind_l2))
         bind_pole_dir = v_norm(v_sub(bind_pv, bind_l2))
@@ -546,14 +633,18 @@ def build_rig():
             scalar_b=0.0,
             scalar_c=1.0,  # enable pole-plane twist stabilization
             vec_c=local_hinge_b2,
-            inputs=[g_tgt, g_pv, n_l1_aim],
+            inputs=[n_tgt_ad, n_pv_ad, n_l1_aim],
         ))
 
-        # Step 3d: Lock leg_04 (ankle housing) rotation to leg_04_ctrl with maintain-offset
-        # (matching UE5 IKTwoBone RigUnit_TwoBoneIKSimplePerItem EffectorItem behavior).
+        # Step 3d: Lock leg_04 (ankle housing) rotation to (slopeTilt * leg_04_ctrl) with maintain-offset
+        # (rotation-only: position ALWAYS stays locked to leg_03 tip!).
         g_b4_rot = f"{tag}_g_b4_rot"
+        q_b4_rot = f"{tag}_q_b4_rot"
+        x_b4_rot = f"{tag}_x_b4_rot"
         p_b4_rot = f"{tag}_p_b4_rot"
         nodes.append(make_node(g_b4_rot, "GetControl", control=f"{b4}_ctrl", inputs=[n_ik2]))
+        nodes.append(make_node(q_b4_rot, "MathQuat", math_op=2, inputs=[n_slope_q, g_b4_rot]))
+        nodes.append(make_node(x_b4_rot, "ComposeTransform", inputs=["leg_id_quat", q_b4_rot]))
         nodes.append(make_node(
             p_b4_rot,
             "ParentConstraint",
@@ -561,10 +652,10 @@ def build_rig():
             scalar_a=1.0,  # preserve bone local scale under 0.01 FBX_Node_0
             scalar_c=2.0,  # rotation-only filter
             quat_a=by_name[b4]["model_rot"],
-            inputs=[g_b4_rot],
+            inputs=[x_b4_rot],
         ))
 
-        # Step 3e: Foot & Toe ParentConstraints (preserving bone local scale)
+        # Step 3e: ZERO-DETACH Foot & Toe rotation-only constraints (positions follow skeleton hierarchy!)
         prev_fk = p_b4_rot
         for child_b in [
             f1,
@@ -575,15 +666,20 @@ def build_rig():
             f"toe_2_{side}_02_{lr}",
         ]:
             gc = f"{tag}_g_{child_b}"
+            qc = f"{tag}_q_{child_b}"
+            xc = f"{tag}_x_{child_b}"
             pc = f"{tag}_p_{child_b}"
             nodes.append(make_node(gc, "GetControl", control=f"{child_b}_ctrl", inputs=[prev_fk]))
+            nodes.append(make_node(qc, "MathQuat", math_op=2, inputs=[n_slope_q, gc]))
+            nodes.append(make_node(xc, "ComposeTransform", inputs=["leg_id_quat", qc]))
             nodes.append(make_node(
                 pc,
                 "ParentConstraint",
                 primary=child_b,
                 scalar_a=1.0,
+                scalar_c=2.0,  # rotation-only: IMPOSSIBLE to detach from leg_04 even when over-extended!
                 quat_a=by_name[child_b]["model_rot"],
-                inputs=[gc],
+                inputs=[xc],
             ))
             prev_fk = pc
 
@@ -735,6 +831,7 @@ def build_rig():
             ("defaultRot", "[0, 0, 0, 1]"),
             ("defaultScale", "[1, 1, 1]"),
             ("defaultScalar", "0"),
+            ("defaultBool", "true" if c["defaultBool"] else "false"),
             ("clampTrans", "false"),
             ("minTrans", "[-10, -10, -10]"),
             ("maxTrans", "[10, 10, 10]"),
@@ -750,7 +847,7 @@ def build_rig():
             ("shape", str(c["shape"])),
             ("shapeScale", fmt_f(c["shapeScale"])),
             ("shapeColor", fmt_vec(c["shapeColor"])),
-            ("visible", "true"),
+            ("visible", "true" if c["visible"] else "false"),
         ])
 
     for n in nodes:
@@ -762,6 +859,7 @@ def build_rig():
             ("primaryBone", f'"{n["primaryBone"]}"' if n["primaryBone"] else None),
             ("secondaryBone", f'"{n["secondaryBone"]}"' if n["secondaryBone"] else None),
             ("endBone", f'"{n["endBone"]}"' if n["endBone"] else None),
+            ("targetName", f'"{n["targetName"]}"' if n["targetName"] else None),
             ("controlName", f'"{n["controlName"]}"' if n["controlName"] else None),
             ("weight", fmt_f(n["weight"])),
             ("scalarA", fmt_f(n["scalarA"])),

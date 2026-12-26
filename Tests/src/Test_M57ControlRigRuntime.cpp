@@ -1547,6 +1547,198 @@ namespace {
                   << " shinThighDot=" << sweepMinShinThighDot
                   << " shinAbsY=" << sweepMaxShinSideAbsY
                   << " l4RotDot=" << sweepMinL4RotDot << "\n";
+
+        // 9. Out-of-reach ZERO-DETACH check: pull leg_fr_04_l_ctrl far away; foot_fr_01_l and leg_fr_04_l MUST stay attached!
+        {
+            const int l3Idx = rig->FindBoneIndex("leg_fr_03_l");
+            const int l4Idx = rig->FindBoneIndex("leg_fr_04_l");
+            const int f1Idx = rig->FindBoneIndex("foot_fr_01_l");
+            const float bindShinLen = glm::length(glm::vec3(bindG[l4Idx][3]) - glm::vec3(bindG[l3Idx][3]));
+            const float bindFootOff = glm::length(glm::vec3(bindG[f1Idx][3]) - glm::vec3(bindG[l4Idx][3]));
+
+            RigControlStateBuffer reachCs;
+            reachCs.InitializeFromProgram(*prog);
+            BoneTransform farXf;
+            farXf.Translation = glm::vec3(3.0f, 2.0f, 3.0f);
+            reachCs.SetTransform(*prog, "leg_fr_04_l_ctrl", farXf, false);
+            RigGraphExecutionContext reachCtx = ctx;
+            reachCtx.ControlState = &reachCs;
+            RigGraphScratch reachScratch;
+            AnimationPose reachPose = bindPose;
+            Check(RigGraphVM::Execute(*prog, *rig, reachPose, reachScratch, reachCtx, &err), "Mech out-of-reach execute");
+            std::vector<glm::mat4> reachG;
+            reachPose.ComputeGlobalMatrices(*rig, reachG);
+            const float actShinLen = glm::length(glm::vec3(reachG[l4Idx][3]) - glm::vec3(reachG[l3Idx][3]));
+            const float actFootOff = glm::length(glm::vec3(reachG[f1Idx][3]) - glm::vec3(reachG[l4Idx][3]));
+            Check(std::abs(actShinLen - bindShinLen) < 0.002f, "Out-of-reach preserves shin length (< 2mm, zero detach)");
+            Check(std::abs(actFootOff - bindFootOff) < 0.002f, "Out-of-reach keeps foot locked to ankle (< 2mm, zero detach)");
+        }
+
+        // 10. WorldTrace Step & Slope Adaptation check (0.50m step + 15 deg ramp under leg_fr_04_l)
+        {
+            const int l4Idx = rig->FindBoneIndex("leg_fr_04_l");
+            const int f1Idx = rig->FindBoneIndex("foot_fr_01_l");
+            const int l4OtherIdx = rig->FindBoneIndex("leg_bk_04_r");
+            const glm::vec3 frBindPos = glm::vec3(bindG[l4Idx][3]);
+            const float slopeRad = glm::radians(15.0f);
+            const glm::vec3 slopeNorm = glm::normalize(glm::vec3(0.0f, std::cos(slopeRad), std::sin(slopeRad)));
+
+            RigControlStateBuffer wtCs;
+            wtCs.InitializeFromProgram(*prog);
+            RigGraphExecutionContext wtCtx = ctx;
+            wtCtx.ControlState = &wtCs;
+            wtCtx.WorldTraceFn = [&](const glm::vec3& startW, const glm::vec3&, float, float, RigWorldTraceHit& outHit) -> bool {
+                outHit.Hit = true;
+                if (glm::length(glm::vec2(startW.x - frBindPos.x, startW.z - frBindPos.z)) < 0.5f) {
+                    outHit.PositionWorld = glm::vec3(startW.x, 0.50f, startW.z);
+                    outHit.NormalWorld = slopeNorm;
+                } else {
+                    outHit.PositionWorld = glm::vec3(startW.x, 0.0f, startW.z);
+                    outHit.NormalWorld = glm::vec3(0.0f, 1.0f, 0.0f);
+                }
+                return true;
+            };
+            RigGraphScratch wtScratch;
+            AnimationPose wtPose = bindPose;
+            Check(RigGraphVM::Execute(*prog, *rig, wtPose, wtScratch, wtCtx, &err), "Mech WorldTrace step/slope execute");
+            std::vector<glm::mat4> wtG;
+            wtPose.ComputeGlobalMatrices(*rig, wtG);
+
+            const float liftedY = wtG[l4Idx][3].y - frBindPos.y;
+            const float otherDeltaY = std::abs(wtG[l4OtherIdx][3].y - bindG[l4OtherIdx][3].y);
+            const glm::vec3 footUpBind = glm::vec3(0.0f, 1.0f, 0.0f);
+            const glm::vec3 footLocalUp = glm::transpose(getRot3(bindG[f1Idx])) * footUpBind;
+            const glm::vec3 footUpAct = glm::normalize(getRot3(wtG[f1Idx]) * footLocalUp);
+            const float tiltDot = glm::dot(footUpAct, slopeNorm);
+            Check(std::abs(liftedY - 0.50f) < 0.03f, "WorldTrace lifts leg_fr_04_l onto 0.50m step");
+            Check(otherDeltaY < 0.01f, "WorldTrace keeps planted legs on 0.0m ground");
+            Check(tiltDot > 0.995f, "WorldTrace tilts foot_fr_01_l flush with 15-deg ramp");
+        }
+
+        // 11. ReadSceneEntity Live Turret Tracking check (with cannon_ctrl untouched)
+        {
+            RigControlStateBuffer seCs;
+            seCs.InitializeFromProgram(*prog);
+            RigGraphExecutionContext seCtx = ctx;
+            seCtx.ControlState = &seCs;
+            seCtx.SceneEntityLookupFn = [&](std::string_view tag, BoneTransform& outXf) -> bool {
+                if (tag == "TargetMarker_Aim") {
+                    outXf.Translation = glm::vec3(4.0f, 10.0f, 8.0f);
+                    return true;
+                }
+                return false;
+            };
+            RigGraphScratch seScratch;
+            AnimationPose sePose = bindPose;
+            Check(RigGraphVM::Execute(*prog, *rig, sePose, seScratch, seCtx, &err), "Mech ReadSceneEntity turret execute");
+            std::vector<glm::mat4> seG;
+            sePose.ComputeGlobalMatrices(*rig, seG);
+
+            const glm::vec3 tbActFwd = glm::normalize(getRot3(seG[tbIdx]) * (glm::transpose(getRot3(bindG[tbIdx])) * turretBindDir));
+            const glm::vec3 gunBindDir = glm::normalize(glm::vec3(bindG[c1Idx][3]) - glm::vec3(bindG[mgIdx][3]));
+            const glm::vec3 gunActDir = glm::normalize(glm::vec3(seG[c1Idx][3]) - glm::vec3(seG[mgIdx][3]));
+            Check(tbActFwd.x > 0.30f, "ReadSceneEntity yaws turret_base toward TargetMarker_Aim");
+            Check(gunActDir.y > gunBindDir.y + 0.05f, "ReadSceneEntity pitches main_gun toward elevated TargetMarker_Aim");
+        }
+    }
+
+    void TestCCDIKWorldTraceAndSceneEntity() {
+        auto rig = std::make_shared<Skeleton>("Wave3TestRig");
+        const int root = rig->AddBone(MakeBone("Root", -1, { 0.0f, 0.0f, 0.0f }));
+        const int b1 = rig->AddBone(MakeBone("B1", root, { 0.0f, 1.0f, 0.0f }));
+        const int b2 = rig->AddBone(MakeBone("B2", b1, { 0.0f, 1.0f, 0.0f }));
+        const int tip = rig->AddBone(MakeBone("Tip", b2, { 0.0f, 1.0f, 0.0f }));
+        FinalizeBindPose(*rig);
+
+        // 1. CCDIK with BaseRotationLimit = 30 deg
+        {
+            RigGraphDefinition def;
+            def.Id = "rig_ccdik_test";
+            def.Name = "CCDIKTest";
+            def.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+            RigGraphNodeDefinition ccd;
+            ccd.Id = "ccd";
+            ccd.OpCode = RigGraphOpCode::CCDIK;
+            ccd.ChainBones = { "Root", "B1", "B2", "Tip" };
+            ccd.Iterations = 12;
+            ccd.ScalarA = 30.0f;
+            ccd.ScalarB = 1.0f;
+            ccd.VecA = { 2.0f, 1.5f, 0.0f };
+            def.Nodes.push_back(ccd);
+
+            std::shared_ptr<RigGraphProgram> prog;
+            std::string err;
+            Check(RigGraphProgram::Compile(def, *rig, prog, &err), "Compile CCDIK test rig");
+            if (!prog) { std::cerr << "  CCDIK compile err: " << err << "\n"; return; }
+            AnimationPose pose;
+            pose.InitFromSkeletonBindPose(*rig);
+            RigGraphScratch sc;
+            RigGraphExecutionContext ctx;
+            Check(RigGraphVM::Execute(*prog, *rig, pose, sc, ctx, &err), "Execute CCDIK");
+            std::vector<glm::mat4> g;
+            pose.ComputeGlobalMatrices(*rig, g);
+            Check(glm::length(glm::vec3(g[tip][3]) - glm::vec3(2.0f, 1.5f, 0.0f)) < 0.05f, "CCDIK reaches target");
+            const float rootAngleDeg = glm::degrees(2.0f * std::acos(std::clamp(std::abs(pose.Transforms[root].Rotation.w), 0.0f, 1.0f)));
+            Check(rootAngleDeg <= 30.5f, "CCDIK clamps base bone rotation to 30 deg");
+        }
+
+        // 2. WorldTrace hit/miss & ReadSceneEntity hit/miss
+        {
+            RigGraphDefinition def;
+            def.Id = "rig_world_ops_test";
+            def.Name = "WorldOpsTest";
+            def.CompatibilitySignature = SkeletonDefinition::ComputeSignature(rig->GetBones());
+            RigGraphNodeDefinition wt;
+            wt.Id = "wt";
+            wt.OpCode = RigGraphOpCode::WorldTrace;
+            wt.VecA = { 0.0f, 0.2f, 0.0f };
+            wt.VecB = { 0.0f, -1.0f, 0.0f };
+            wt.ScalarA = 3.0f;
+            wt.ScalarB = 0.05f;
+            wt.ScalarC = 1.0f;
+            wt.ScalarD = 0.0f;
+            def.Nodes.push_back(wt);
+
+            RigGraphNodeDefinition se;
+            se.Id = "se";
+            se.OpCode = RigGraphOpCode::ReadSceneEntity;
+            se.TargetName = "Prop";
+            se.VecA = { 9.0f, 9.0f, 9.0f };
+            def.Nodes.push_back(se);
+
+            std::shared_ptr<RigGraphProgram> prog;
+            std::string err;
+            Check(RigGraphProgram::Compile(def, *rig, prog, &err), "Compile WorldTrace/ReadSceneEntity rig");
+            if (!prog) { std::cerr << "  WorldOps compile err: " << err << "\n"; return; }
+            // KTDC round-trip
+            std::vector<uint8_t> ktdc;
+            Check(prog->SerializeToKTDC(SHA256Digest{}, ktdc, &err), "Serialize WorldTrace/ReadSceneEntity KTDC");
+            std::shared_ptr<RigGraphProgram> loaded;
+            Check(RigGraphProgram::DeserializeFromKTDC(ktdc, loaded, &err), "Deserialize WorldTrace/ReadSceneEntity KTDC");
+
+            AnimationPose pose;
+            pose.InitFromSkeletonBindPose(*rig);
+            RigGraphScratch sc;
+            RigGraphExecutionContext ctx;
+            Check(RigGraphVM::Execute(*loaded, *rig, pose, sc, ctx, &err), "Execute WorldTrace/ReadSceneEntity miss");
+            Check(sc.ScalarRegs[0] == 0.0f && sc.ScalarRegs[1] == 0.0f, "Miss returns 0 scalar flags");
+            Check(ApproxVec3(sc.VecRegs[1], glm::vec3(9.0f, 9.0f, 9.0f), 1e-4f), "ReadSceneEntity miss uses fallback VecA");
+
+            ctx.WorldTraceFn = [](const glm::vec3&, const glm::vec3&, float, float r, RigWorldTraceHit& h) {
+                h.Hit = (r > 0.01f);
+                h.PositionWorld = { 0.0f, 0.75f, 0.0f };
+                h.NormalWorld = { 0.0f, 1.0f, 0.0f };
+                return h.Hit;
+            };
+            ctx.SceneEntityLookupFn = [](std::string_view tag, BoneTransform& xf) {
+                if (tag != "Prop") return false;
+                xf.Translation = { 1.0f, 2.0f, 3.0f };
+                return true;
+            };
+            Check(RigGraphVM::Execute(*loaded, *rig, pose, sc, ctx, &err), "Execute WorldTrace/ReadSceneEntity hit");
+            Check(sc.ScalarRegs[0] == 1.0f && ApproxEq(sc.VecRegs[0].y, 0.75f, 1e-4f), "WorldTrace hit returns height");
+            Check(sc.ScalarRegs[1] == 1.0f && ApproxVec3(sc.VecRegs[1], glm::vec3(1.0f, 2.0f, 3.0f), 1e-4f), "ReadSceneEntity hit returns pos");
+        }
     }
 
 } // namespace
@@ -1559,6 +1751,7 @@ int main() {
     TestMechanicalSolversAndMath();
     TestFourLegSpiderMechZeroAlloc();
     TestModelSpaceSpringAndScalePreservingParent();
+    TestCCDIKWorldTraceAndSceneEntity();
     TestRealMechControlRig();
 
     if (g_Failures != 0) {

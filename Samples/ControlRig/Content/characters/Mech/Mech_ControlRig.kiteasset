@@ -17,6 +17,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -29,8 +30,8 @@ AnimationRigGraph {
         clampScalar: false
         minScalar: 0
         maxScalar: 1
-        shape: 0
-        shapeScale: 1.8
+        shape: 4
+        shapeScale: 1.6
         shapeColor: [0.98, 0.85, 0.16, 1]
         visible: true
     }
@@ -47,6 +48,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -59,8 +61,8 @@ AnimationRigGraph {
         clampScalar: false
         minScalar: 0
         maxScalar: 1
-        shape: 1
-        shapeScale: 0.9
+        shape: 3
+        shapeScale: 1.4
         shapeColor: [0.98, 0.56, 0.16, 1]
         visible: true
     }
@@ -77,6 +79,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -90,7 +93,7 @@ AnimationRigGraph {
         minScalar: 0
         maxScalar: 1
         shape: 0
-        shapeScale: 0.8
+        shapeScale: 0.85
         shapeColor: [0.18, 0.88, 0.96, 1]
         visible: true
     }
@@ -107,6 +110,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -121,8 +125,68 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 3
         shapeScale: 0.45
-        shapeColor: [0.96, 0.24, 0.24, 1]
+        shapeColor: [0.96, 0.88, 0.2, 1]
         visible: true
+    }
+
+    RigControl {
+        name: "enable_ground_ik"
+        parentSpace: 0
+        valueType: 4
+        offsetPos: [0, 0, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: true
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.1
+        shapeColor: [0.98, 0.85, 0.16, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "enable_scene_target"
+        parentSpace: 0
+        valueType: 4
+        offsetPos: [0, 0, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: true
+        clampTrans: false
+        minTrans: [-10, -10, -10]
+        maxTrans: [10, 10, 10]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 2
+        shapeScale: 0.1
+        shapeColor: [0.18, 0.88, 0.96, 1]
+        visible: false
     }
 
     RigControl {
@@ -137,6 +201,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -151,7 +216,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 1
         shapeScale: 0.45
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -167,6 +232,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -181,7 +247,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.25
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -197,6 +263,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -211,7 +278,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 1
         shapeScale: 0.3
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -227,6 +294,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -241,7 +309,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.15
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -257,6 +325,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -271,7 +340,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.1
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -287,6 +356,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -301,7 +371,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.08
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -317,6 +387,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -331,7 +402,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.1
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -347,6 +418,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -361,7 +433,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.08
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -377,6 +449,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -391,7 +464,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 1
         shapeScale: 0.45
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -407,6 +480,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -421,7 +495,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.25
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -437,6 +511,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -451,7 +526,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 1
         shapeScale: 0.3
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -467,6 +542,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -481,7 +557,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.15
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -497,6 +573,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -511,7 +588,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.1
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -527,6 +604,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -541,7 +619,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.08
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -557,6 +635,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -571,7 +650,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.1
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -587,6 +666,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -601,7 +681,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.08
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -617,6 +697,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -631,7 +712,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 1
         shapeScale: 0.45
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -647,6 +728,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -661,7 +743,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.25
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -677,6 +759,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -691,7 +774,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 1
         shapeScale: 0.3
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -707,6 +790,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -721,7 +805,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.15
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -737,6 +821,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -751,7 +836,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.1
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -767,6 +852,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -781,7 +867,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.08
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -797,6 +883,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -811,7 +898,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.1
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -827,6 +914,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -841,7 +929,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.08
-        shapeColor: [0.24, 0.58, 0.98, 1]
+        shapeColor: [0.2, 0.92, 0.36, 1]
         visible: true
     }
 
@@ -857,6 +945,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -871,7 +960,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 1
         shapeScale: 0.45
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -887,6 +976,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -901,7 +991,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.25
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -917,6 +1007,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -931,7 +1022,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 1
         shapeScale: 0.3
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -947,6 +1038,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -961,7 +1053,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.15
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -977,6 +1069,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -991,7 +1084,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.1
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -1007,6 +1100,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1021,7 +1115,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.08
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -1037,6 +1131,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1051,7 +1146,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.1
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -1067,6 +1162,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1081,7 +1177,7 @@ AnimationRigGraph {
         maxScalar: 1
         shape: 2
         shapeScale: 0.08
-        shapeColor: [0.24, 0.92, 0.44, 1]
+        shapeColor: [0.96, 0.24, 0.24, 1]
         visible: true
     }
 
@@ -1097,6 +1193,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1127,6 +1224,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1157,6 +1255,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1187,6 +1286,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1217,6 +1317,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1247,6 +1348,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1277,6 +1379,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1307,6 +1410,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1337,6 +1441,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1367,6 +1472,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1397,6 +1503,7 @@ AnimationRigGraph {
         defaultRot: [0, 0, 0, 1]
         defaultScale: [1, 1, 1]
         defaultScalar: 0
+        defaultBool: false
         clampTrans: false
         minTrans: [-10, -10, -10]
         maxTrans: [10, 10, 10]
@@ -1589,6 +1696,276 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "tur_ent"
+        opCode: "ReadSceneEntity"
+        mathOp: 0
+        targetName: "TargetMarker_Aim"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [-0.00831316628, 5.13950952, 4.46144756]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fwd_root_p_turret_base"
+    }
+
+    RigNode {
+        id: "tur_en_tgt"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "enable_scene_target"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "fwd_root_p_turret_base"
+    }
+
+    RigNode {
+        id: "tur_c_diff"
+        opCode: "MathVec3"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-0.00831316628, 5.13950952, 4.46144756]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_g_cannon"
+    }
+
+    RigNode {
+        id: "tur_c_len"
+        opCode: "MathVec3"
+        mathOp: 18
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_c_diff"
+    }
+
+    RigNode {
+        id: "tur_c_man_r"
+        opCode: "Remap"
+        mathOp: 0
+        weight: 1
+        scalarA: 0.01
+        scalarB: 0.02
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_c_len"
+    }
+
+    RigNode {
+        id: "tur_c_man"
+        opCode: "Clamp"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_c_man_r"
+    }
+
+    RigNode {
+        id: "tur_neg_man"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: -1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_c_man"
+    }
+
+    RigNode {
+        id: "tur_not_man"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "tur_neg_man"
+    }
+
+    RigNode {
+        id: "tur_use_ent_0"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "tur_ent"
+        input_1: "tur_en_tgt"
+    }
+
+    RigNode {
+        id: "tur_use_ent"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "tur_use_ent_0"
+        input_1: "tur_not_man"
+    }
+
+    RigNode {
+        id: "tur_aim_pos"
+        opCode: "MathVec3"
+        mathOp: 10
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "tur_g_cannon"
+        input_1: "tur_ent"
+        input_2: "tur_use_ent"
+    }
+
+    RigNode {
         id: "tur_g_tb"
         opCode: "GetBoneModel"
         mathOp: 0
@@ -1634,7 +2011,7 @@ AnimationRigGraph {
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "tur_g_cannon"
+        input_0: "tur_aim_pos"
     }
 
     RigNode {
@@ -1682,7 +2059,7 @@ AnimationRigGraph {
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "tur_g_cannon"
+        input_0: "tur_aim_pos"
     }
 
     RigNode {
@@ -1759,10 +2136,9 @@ AnimationRigGraph {
     }
 
     RigNode {
-        id: "gun_g_cannon"
-        opCode: "GetControl"
-        mathOp: 0
-        controlName: "cannon_ctrl"
+        id: "gun_tgt_wait"
+        opCode: "MathVec3"
+        mathOp: 10
         weight: 1
         scalarA: 0
         scalarB: 1
@@ -1779,8 +2155,9 @@ AnimationRigGraph {
         vecC: [0, 0, 0]
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
-        inputCount: 1
-        input_0: "tur_aim_yaw"
+        inputCount: 2
+        input_0: "tur_aim_pos"
+        input_1: "tur_aim_yaw"
     }
 
     RigNode {
@@ -1805,8 +2182,55 @@ AnimationRigGraph {
         quatA: [-0.191054514, 0, -0.000342670369, 0.981579368]
         quatB: [0, 0, 0, 1]
         inputCount: 2
-        input_0: "gun_g_cannon"
+        input_0: "gun_tgt_wait"
         input_1: "gun_up_dep"
+    }
+
+    RigNode {
+        id: "leg_en_gik"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "enable_ground_ik"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "gun_aim_pitch"
+    }
+
+    RigNode {
+        id: "leg_id_quat"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
     }
 
     RigNode {
@@ -1860,11 +2284,577 @@ AnimationRigGraph {
     }
 
     RigNode {
-        id: "leg_fr_l_fabrik"
-        opCode: "FABRIK"
+        id: "leg_fr_l_wtrace"
+        opCode: "WorldTrace"
+        mathOp: 0
+        weight: 1
+        scalarA: 3.4
+        scalarB: 0.06
+        scalarC: 1.7
+        scalarD: 0
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, -1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_fr_l_tx"
+        opCode: "BreakVec3"
         mathOp: 0
         weight: 1
         scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_fr_l_ty"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_fr_l_tz"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 2
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_fr_l_hy"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_wtrace"
+    }
+
+    RigNode {
+        id: "leg_fr_l_gy"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 0.455276137
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_hy"
+    }
+
+    RigNode {
+        id: "leg_fr_l_ay"
+        opCode: "MathScalar"
+        mathOp: 5
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_ty"
+        input_1: "leg_fr_l_gy"
+    }
+
+    RigNode {
+        id: "leg_fr_l_gact"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_wtrace"
+        input_1: "leg_en_gik"
+    }
+
+    RigNode {
+        id: "leg_fr_l_fy"
+        opCode: "MathScalar"
+        mathOp: 10
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_fr_l_ty"
+        input_1: "leg_fr_l_ay"
+        input_2: "leg_fr_l_gact"
+    }
+
+    RigNode {
+        id: "leg_fr_l_tgt_ad"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_fr_l_tx"
+        input_1: "leg_fr_l_fy"
+        input_2: "leg_fr_l_tz"
+    }
+
+    RigNode {
+        id: "leg_fr_l_px"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_pv"
+    }
+
+    RigNode {
+        id: "leg_fr_l_py"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_pv"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pz"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 2
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_g_pv"
+    }
+
+    RigNode {
+        id: "leg_fr_l_dy"
+        opCode: "MathScalar"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_fy"
+        input_1: "leg_fr_l_ty"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pvy"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_py"
+        input_1: "leg_fr_l_dy"
+    }
+
+    RigNode {
+        id: "leg_fr_l_pv_ad"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_fr_l_px"
+        input_1: "leg_fr_l_pvy"
+        input_2: "leg_fr_l_pz"
+    }
+
+    RigNode {
+        id: "leg_fr_l_clr"
+        opCode: "MathScalar"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_ty"
+        input_1: "leg_fr_l_gy"
+    }
+
+    RigNode {
+        id: "leg_fr_l_clr_r"
+        opCode: "Remap"
+        mathOp: 0
+        weight: 1
+        scalarA: 0.05
+        scalarB: 0.25
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_clr"
+    }
+
+    RigNode {
+        id: "leg_fr_l_clr_c"
+        opCode: "Clamp"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_clr_r"
+    }
+
+    RigNode {
+        id: "leg_fr_l_clr_neg"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: -1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_clr_c"
+    }
+
+    RigNode {
+        id: "leg_fr_l_cw"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_l_clr_neg"
+    }
+
+    RigNode {
+        id: "leg_fr_l_sw"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_gact"
+        input_1: "leg_fr_l_cw"
+    }
+
+    RigNode {
+        id: "leg_fr_l_slope_q"
+        opCode: "MathQuat"
+        mathOp: 14
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_l_wtrace"
+        input_2: "leg_fr_l_sw"
+    }
+
+    RigNode {
+        id: "leg_fr_l_ccdik"
+        opCode: "CCDIK"
+        mathOp: 0
+        weight: 1
+        scalarA: 30
         scalarB: 1
         scalarC: 0
         scalarD: 1
@@ -1885,7 +2875,7 @@ AnimationRigGraph {
         chain_2: "leg_fr_03_l"
         chain_3: "leg_fr_04_l"
         inputCount: 1
-        input_0: "leg_fr_l_g_tgt"
+        input_0: "leg_fr_l_tgt_ad"
     }
 
     RigNode {
@@ -1911,7 +2901,7 @@ AnimationRigGraph {
         quatA: [-0.336032028, 0, 0.178699296, 0.924742687]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_l_fabrik"
+        input_0: "leg_fr_l_ccdik"
     }
 
     RigNode {
@@ -1938,8 +2928,8 @@ AnimationRigGraph {
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
         inputCount: 3
-        input_0: "leg_fr_l_g_tgt"
-        input_1: "leg_fr_l_g_pv"
+        input_0: "leg_fr_l_tgt_ad"
+        input_1: "leg_fr_l_pv_ad"
         input_2: "leg_fr_l_l1_aim"
     }
 
@@ -1969,6 +2959,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_l_q_b4_rot"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_slope_q"
+        input_1: "leg_fr_l_g_b4_rot"
+    }
+
+    RigNode {
+        id: "leg_fr_l_x_b4_rot"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_l_q_b4_rot"
+    }
+
+    RigNode {
         id: "leg_fr_l_p_b4_rot"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -1990,7 +3030,7 @@ AnimationRigGraph {
         quatA: [-0.464849614, -0.160286149, -0.532836652, 0.688700435]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_l_g_b4_rot"
+        input_0: "leg_fr_l_x_b4_rot"
     }
 
     RigNode {
@@ -2019,6 +3059,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_l_q_foot_fr_01_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_slope_q"
+        input_1: "leg_fr_l_g_foot_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_x_foot_fr_01_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_l_q_foot_fr_01_l"
+    }
+
+    RigNode {
         id: "leg_fr_l_p_foot_fr_01_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2026,7 +3116,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2040,7 +3130,7 @@ AnimationRigGraph {
         quatA: [-0.606108867, -0.364186881, -0.364186922, 0.606108772]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_l_g_foot_fr_01_l"
+        input_0: "leg_fr_l_x_foot_fr_01_l"
     }
 
     RigNode {
@@ -2069,6 +3159,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_l_q_toe_fr_01_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_slope_q"
+        input_1: "leg_fr_l_g_toe_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_x_toe_fr_01_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_l_q_toe_fr_01_l"
+    }
+
+    RigNode {
         id: "leg_fr_l_p_toe_fr_01_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2076,7 +3216,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2090,7 +3230,7 @@ AnimationRigGraph {
         quatA: [-0.60610888, -0.364186903, -0.3641869, 0.606108759]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_l_g_toe_fr_01_l"
+        input_0: "leg_fr_l_x_toe_fr_01_l"
     }
 
     RigNode {
@@ -2119,6 +3259,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_l_q_toe_1_fr_01_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_slope_q"
+        input_1: "leg_fr_l_g_toe_1_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_x_toe_1_fr_01_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_l_q_toe_1_fr_01_l"
+    }
+
+    RigNode {
         id: "leg_fr_l_p_toe_1_fr_01_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2126,7 +3316,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2140,7 +3330,7 @@ AnimationRigGraph {
         quatA: [-0.684087277, -0.177173544, -0.135837995, 0.694393384]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_l_g_toe_1_fr_01_l"
+        input_0: "leg_fr_l_x_toe_1_fr_01_l"
     }
 
     RigNode {
@@ -2169,6 +3359,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_l_q_toe_1_fr_02_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_slope_q"
+        input_1: "leg_fr_l_g_toe_1_fr_02_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_x_toe_1_fr_02_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_l_q_toe_1_fr_02_l"
+    }
+
+    RigNode {
         id: "leg_fr_l_p_toe_1_fr_02_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2176,7 +3416,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2190,7 +3430,7 @@ AnimationRigGraph {
         quatA: [-0.688687689, -0.157784574, -0.160343777, 0.68927728]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_l_g_toe_1_fr_02_l"
+        input_0: "leg_fr_l_x_toe_1_fr_02_l"
     }
 
     RigNode {
@@ -2219,6 +3459,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_l_q_toe_2_fr_01_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_slope_q"
+        input_1: "leg_fr_l_g_toe_2_fr_01_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_x_toe_2_fr_01_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_l_q_toe_2_fr_01_l"
+    }
+
+    RigNode {
         id: "leg_fr_l_p_toe_2_fr_01_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2226,7 +3516,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2240,7 +3530,7 @@ AnimationRigGraph {
         quatA: [0.451933668, 0.574388601, 0.492716342, -0.472296836]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_l_g_toe_2_fr_01_l"
+        input_0: "leg_fr_l_x_toe_2_fr_01_l"
     }
 
     RigNode {
@@ -2269,6 +3559,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_l_q_toe_2_fr_02_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_l_slope_q"
+        input_1: "leg_fr_l_g_toe_2_fr_02_l"
+    }
+
+    RigNode {
+        id: "leg_fr_l_x_toe_2_fr_02_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_l_q_toe_2_fr_02_l"
+    }
+
+    RigNode {
         id: "leg_fr_l_p_toe_2_fr_02_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2276,7 +3616,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2290,7 +3630,7 @@ AnimationRigGraph {
         quatA: [0.513874514, 0.576474864, 0.485728434, -0.409484558]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_l_g_toe_2_fr_02_l"
+        input_0: "leg_fr_l_x_toe_2_fr_02_l"
     }
 
     RigNode {
@@ -2612,11 +3952,577 @@ AnimationRigGraph {
     }
 
     RigNode {
-        id: "leg_fr_r_fabrik"
-        opCode: "FABRIK"
+        id: "leg_fr_r_wtrace"
+        opCode: "WorldTrace"
+        mathOp: 0
+        weight: 1
+        scalarA: 3.4
+        scalarB: 0.06
+        scalarC: 1.7
+        scalarD: 0
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, -1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_fr_r_tx"
+        opCode: "BreakVec3"
         mathOp: 0
         weight: 1
         scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_fr_r_ty"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_fr_r_tz"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 2
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_fr_r_hy"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_wtrace"
+    }
+
+    RigNode {
+        id: "leg_fr_r_gy"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 0.455275909
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_hy"
+    }
+
+    RigNode {
+        id: "leg_fr_r_ay"
+        opCode: "MathScalar"
+        mathOp: 5
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_ty"
+        input_1: "leg_fr_r_gy"
+    }
+
+    RigNode {
+        id: "leg_fr_r_gact"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_wtrace"
+        input_1: "leg_en_gik"
+    }
+
+    RigNode {
+        id: "leg_fr_r_fy"
+        opCode: "MathScalar"
+        mathOp: 10
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_fr_r_ty"
+        input_1: "leg_fr_r_ay"
+        input_2: "leg_fr_r_gact"
+    }
+
+    RigNode {
+        id: "leg_fr_r_tgt_ad"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_fr_r_tx"
+        input_1: "leg_fr_r_fy"
+        input_2: "leg_fr_r_tz"
+    }
+
+    RigNode {
+        id: "leg_fr_r_px"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_pv"
+    }
+
+    RigNode {
+        id: "leg_fr_r_py"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_pv"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pz"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 2
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_g_pv"
+    }
+
+    RigNode {
+        id: "leg_fr_r_dy"
+        opCode: "MathScalar"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_fy"
+        input_1: "leg_fr_r_ty"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pvy"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_py"
+        input_1: "leg_fr_r_dy"
+    }
+
+    RigNode {
+        id: "leg_fr_r_pv_ad"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_fr_r_px"
+        input_1: "leg_fr_r_pvy"
+        input_2: "leg_fr_r_pz"
+    }
+
+    RigNode {
+        id: "leg_fr_r_clr"
+        opCode: "MathScalar"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_ty"
+        input_1: "leg_fr_r_gy"
+    }
+
+    RigNode {
+        id: "leg_fr_r_clr_r"
+        opCode: "Remap"
+        mathOp: 0
+        weight: 1
+        scalarA: 0.05
+        scalarB: 0.25
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_clr"
+    }
+
+    RigNode {
+        id: "leg_fr_r_clr_c"
+        opCode: "Clamp"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_clr_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_clr_neg"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: -1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_clr_c"
+    }
+
+    RigNode {
+        id: "leg_fr_r_cw"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_fr_r_clr_neg"
+    }
+
+    RigNode {
+        id: "leg_fr_r_sw"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_gact"
+        input_1: "leg_fr_r_cw"
+    }
+
+    RigNode {
+        id: "leg_fr_r_slope_q"
+        opCode: "MathQuat"
+        mathOp: 14
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_r_wtrace"
+        input_2: "leg_fr_r_sw"
+    }
+
+    RigNode {
+        id: "leg_fr_r_ccdik"
+        opCode: "CCDIK"
+        mathOp: 0
+        weight: 1
+        scalarA: 30
         scalarB: 1
         scalarC: 0
         scalarD: 1
@@ -2637,7 +4543,7 @@ AnimationRigGraph {
         chain_2: "leg_fr_03_r"
         chain_3: "leg_fr_04_r"
         inputCount: 1
-        input_0: "leg_fr_r_g_tgt"
+        input_0: "leg_fr_r_tgt_ad"
     }
 
     RigNode {
@@ -2663,7 +4569,7 @@ AnimationRigGraph {
         quatA: [-0.336030522, 0, -0.178699153, 0.924743262]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_r_fabrik"
+        input_0: "leg_fr_r_ccdik"
     }
 
     RigNode {
@@ -2690,8 +4596,8 @@ AnimationRigGraph {
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
         inputCount: 3
-        input_0: "leg_fr_r_g_tgt"
-        input_1: "leg_fr_r_g_pv"
+        input_0: "leg_fr_r_tgt_ad"
+        input_1: "leg_fr_r_pv_ad"
         input_2: "leg_fr_r_l1_aim"
     }
 
@@ -2721,6 +4627,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_r_q_b4_rot"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_slope_q"
+        input_1: "leg_fr_r_g_b4_rot"
+    }
+
+    RigNode {
+        id: "leg_fr_r_x_b4_rot"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_r_q_b4_rot"
+    }
+
+    RigNode {
         id: "leg_fr_r_p_b4_rot"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2742,7 +4698,7 @@ AnimationRigGraph {
         quatA: [0.688700435, 0.532836652, -0.160286149, 0.464849614]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_r_g_b4_rot"
+        input_0: "leg_fr_r_x_b4_rot"
     }
 
     RigNode {
@@ -2771,6 +4727,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_r_q_foot_fr_01_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_slope_q"
+        input_1: "leg_fr_r_g_foot_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_x_foot_fr_01_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_r_q_foot_fr_01_r"
+    }
+
+    RigNode {
         id: "leg_fr_r_p_foot_fr_01_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2778,7 +4784,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2792,7 +4798,7 @@ AnimationRigGraph {
         quatA: [0.606108766, 0.364186931, -0.364186891, 0.606108862]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_r_g_foot_fr_01_r"
+        input_0: "leg_fr_r_x_foot_fr_01_r"
     }
 
     RigNode {
@@ -2821,6 +4827,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_r_q_toe_fr_01_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_slope_q"
+        input_1: "leg_fr_r_g_toe_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_x_toe_fr_01_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_r_q_toe_fr_01_r"
+    }
+
+    RigNode {
         id: "leg_fr_r_p_toe_fr_01_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2828,7 +4884,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2842,7 +4898,7 @@ AnimationRigGraph {
         quatA: [0.606108752, 0.364186909, -0.364186912, 0.606108875]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_r_g_toe_fr_01_r"
+        input_0: "leg_fr_r_x_toe_fr_01_r"
     }
 
     RigNode {
@@ -2871,6 +4927,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_r_q_toe_1_fr_01_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_slope_q"
+        input_1: "leg_fr_r_g_toe_1_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_x_toe_1_fr_01_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_r_q_toe_1_fr_01_r"
+    }
+
+    RigNode {
         id: "leg_fr_r_p_toe_1_fr_01_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2878,7 +4984,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2892,7 +4998,7 @@ AnimationRigGraph {
         quatA: [0.694393378, 0.135837987, -0.177173559, 0.684087281]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_r_g_toe_1_fr_01_r"
+        input_0: "leg_fr_r_x_toe_1_fr_01_r"
     }
 
     RigNode {
@@ -2921,6 +5027,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_r_q_toe_1_fr_02_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_slope_q"
+        input_1: "leg_fr_r_g_toe_1_fr_02_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_x_toe_1_fr_02_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_r_q_toe_1_fr_02_r"
+    }
+
+    RigNode {
         id: "leg_fr_r_p_toe_1_fr_02_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2928,7 +5084,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2942,7 +5098,7 @@ AnimationRigGraph {
         quatA: [0.689277272, 0.160343775, -0.157784594, 0.688687692]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_r_g_toe_1_fr_02_r"
+        input_0: "leg_fr_r_x_toe_1_fr_02_r"
     }
 
     RigNode {
@@ -2971,6 +5127,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_r_q_toe_2_fr_01_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_slope_q"
+        input_1: "leg_fr_r_g_toe_2_fr_01_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_x_toe_2_fr_01_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_r_q_toe_2_fr_01_r"
+    }
+
+    RigNode {
         id: "leg_fr_r_p_toe_2_fr_01_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -2978,7 +5184,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -2992,7 +5198,7 @@ AnimationRigGraph {
         quatA: [-0.472296836, -0.492716342, 0.574388601, -0.451933668]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_r_g_toe_2_fr_01_r"
+        input_0: "leg_fr_r_x_toe_2_fr_01_r"
     }
 
     RigNode {
@@ -3021,6 +5227,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_fr_r_q_toe_2_fr_02_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_fr_r_slope_q"
+        input_1: "leg_fr_r_g_toe_2_fr_02_r"
+    }
+
+    RigNode {
+        id: "leg_fr_r_x_toe_2_fr_02_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_fr_r_q_toe_2_fr_02_r"
+    }
+
+    RigNode {
         id: "leg_fr_r_p_toe_2_fr_02_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -3028,7 +5284,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -3042,7 +5298,7 @@ AnimationRigGraph {
         quatA: [0.409484572, 0.485728447, -0.576474854, 0.513874502]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_fr_r_g_toe_2_fr_02_r"
+        input_0: "leg_fr_r_x_toe_2_fr_02_r"
     }
 
     RigNode {
@@ -3364,11 +5620,577 @@ AnimationRigGraph {
     }
 
     RigNode {
-        id: "leg_bk_l_fabrik"
-        opCode: "FABRIK"
+        id: "leg_bk_l_wtrace"
+        opCode: "WorldTrace"
+        mathOp: 0
+        weight: 1
+        scalarA: 3.4
+        scalarB: 0.06
+        scalarC: 1.7
+        scalarD: 0
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, -1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_bk_l_tx"
+        opCode: "BreakVec3"
         mathOp: 0
         weight: 1
         scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_bk_l_ty"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_bk_l_tz"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 2
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_bk_l_hy"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_wtrace"
+    }
+
+    RigNode {
+        id: "leg_bk_l_gy"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 0.455283014
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_hy"
+    }
+
+    RigNode {
+        id: "leg_bk_l_ay"
+        opCode: "MathScalar"
+        mathOp: 5
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_ty"
+        input_1: "leg_bk_l_gy"
+    }
+
+    RigNode {
+        id: "leg_bk_l_gact"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_wtrace"
+        input_1: "leg_en_gik"
+    }
+
+    RigNode {
+        id: "leg_bk_l_fy"
+        opCode: "MathScalar"
+        mathOp: 10
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_bk_l_ty"
+        input_1: "leg_bk_l_ay"
+        input_2: "leg_bk_l_gact"
+    }
+
+    RigNode {
+        id: "leg_bk_l_tgt_ad"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_bk_l_tx"
+        input_1: "leg_bk_l_fy"
+        input_2: "leg_bk_l_tz"
+    }
+
+    RigNode {
+        id: "leg_bk_l_px"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_pv"
+    }
+
+    RigNode {
+        id: "leg_bk_l_py"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_pv"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pz"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 2
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_g_pv"
+    }
+
+    RigNode {
+        id: "leg_bk_l_dy"
+        opCode: "MathScalar"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_fy"
+        input_1: "leg_bk_l_ty"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pvy"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_py"
+        input_1: "leg_bk_l_dy"
+    }
+
+    RigNode {
+        id: "leg_bk_l_pv_ad"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_bk_l_px"
+        input_1: "leg_bk_l_pvy"
+        input_2: "leg_bk_l_pz"
+    }
+
+    RigNode {
+        id: "leg_bk_l_clr"
+        opCode: "MathScalar"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_ty"
+        input_1: "leg_bk_l_gy"
+    }
+
+    RigNode {
+        id: "leg_bk_l_clr_r"
+        opCode: "Remap"
+        mathOp: 0
+        weight: 1
+        scalarA: 0.05
+        scalarB: 0.25
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_clr"
+    }
+
+    RigNode {
+        id: "leg_bk_l_clr_c"
+        opCode: "Clamp"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_clr_r"
+    }
+
+    RigNode {
+        id: "leg_bk_l_clr_neg"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: -1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_clr_c"
+    }
+
+    RigNode {
+        id: "leg_bk_l_cw"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_l_clr_neg"
+    }
+
+    RigNode {
+        id: "leg_bk_l_sw"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_gact"
+        input_1: "leg_bk_l_cw"
+    }
+
+    RigNode {
+        id: "leg_bk_l_slope_q"
+        opCode: "MathQuat"
+        mathOp: 14
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_l_wtrace"
+        input_2: "leg_bk_l_sw"
+    }
+
+    RigNode {
+        id: "leg_bk_l_ccdik"
+        opCode: "CCDIK"
+        mathOp: 0
+        weight: 1
+        scalarA: 30
         scalarB: 1
         scalarC: 0
         scalarD: 1
@@ -3389,7 +6211,7 @@ AnimationRigGraph {
         chain_2: "leg_bk_03_l"
         chain_3: "leg_bk_04_l"
         inputCount: 1
-        input_0: "leg_bk_l_g_tgt"
+        input_0: "leg_bk_l_tgt_ad"
     }
 
     RigNode {
@@ -3415,7 +6237,7 @@ AnimationRigGraph {
         quatA: [0.288293435, 0, 0.248470494, 0.924742834]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_l_fabrik"
+        input_0: "leg_bk_l_ccdik"
     }
 
     RigNode {
@@ -3442,8 +6264,8 @@ AnimationRigGraph {
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
         inputCount: 3
-        input_0: "leg_bk_l_g_tgt"
-        input_1: "leg_bk_l_g_pv"
+        input_0: "leg_bk_l_tgt_ad"
+        input_1: "leg_bk_l_pv_ad"
         input_2: "leg_bk_l_l1_aim"
     }
 
@@ -3473,6 +6295,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_l_q_b4_rot"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_slope_q"
+        input_1: "leg_bk_l_g_b4_rot"
+    }
+
+    RigNode {
+        id: "leg_bk_l_x_b4_rot"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_l_q_b4_rot"
+    }
+
+    RigNode {
         id: "leg_bk_l_p_b4_rot"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -3494,7 +6366,7 @@ AnimationRigGraph {
         quatA: [0.0831306834, -0.521177611, 0.701826362, 0.478438027]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_l_g_b4_rot"
+        input_0: "leg_bk_l_x_b4_rot"
     }
 
     RigNode {
@@ -3523,6 +6395,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_l_q_foot_bk_01_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_slope_q"
+        input_1: "leg_bk_l_g_foot_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_x_foot_bk_01_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_l_q_foot_bk_01_l"
+    }
+
+    RigNode {
         id: "leg_bk_l_p_foot_bk_01_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -3530,7 +6452,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -3544,7 +6466,7 @@ AnimationRigGraph {
         quatA: [-0.294799505, 0.642992438, -0.642311614, -0.295109754]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_l_g_foot_bk_01_l"
+        input_0: "leg_bk_l_x_foot_bk_01_l"
     }
 
     RigNode {
@@ -3573,6 +6495,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_l_q_toe_bk_01_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_slope_q"
+        input_1: "leg_bk_l_g_toe_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_x_toe_bk_01_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_l_q_toe_bk_01_l"
+    }
+
+    RigNode {
         id: "leg_bk_l_p_toe_bk_01_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -3580,7 +6552,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -3594,7 +6566,7 @@ AnimationRigGraph {
         quatA: [-0.294799529, 0.642992448, -0.642311604, -0.29510973]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_l_g_toe_bk_01_l"
+        input_0: "leg_bk_l_x_toe_bk_01_l"
     }
 
     RigNode {
@@ -3623,6 +6595,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_l_q_toe_1_bk_01_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_slope_q"
+        input_1: "leg_bk_l_g_toe_1_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_x_toe_1_bk_01_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_l_q_toe_1_bk_01_l"
+    }
+
+    RigNode {
         id: "leg_bk_l_p_toe_1_bk_01_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -3630,7 +6652,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -3644,7 +6666,7 @@ AnimationRigGraph {
         quatA: [0.0990707519, -0.695195792, 0.709458576, 0.0596349418]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_l_g_toe_1_bk_01_l"
+        input_0: "leg_bk_l_x_toe_1_bk_01_l"
     }
 
     RigNode {
@@ -3673,6 +6695,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_l_q_toe_1_bk_02_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_slope_q"
+        input_1: "leg_bk_l_g_toe_1_bk_02_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_x_toe_1_bk_02_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_l_q_toe_1_bk_02_l"
+    }
+
+    RigNode {
         id: "leg_bk_l_p_toe_1_bk_02_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -3680,7 +6752,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -3694,7 +6766,7 @@ AnimationRigGraph {
         quatA: [-0.0803715164, 0.702466938, -0.70221847, -0.0834855737]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_l_g_toe_1_bk_02_l"
+        input_0: "leg_bk_l_x_toe_1_bk_02_l"
     }
 
     RigNode {
@@ -3723,6 +6795,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_l_q_toe_2_bk_01_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_slope_q"
+        input_1: "leg_bk_l_g_toe_2_bk_01_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_x_toe_2_bk_01_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_l_q_toe_2_bk_01_l"
+    }
+
+    RigNode {
         id: "leg_bk_l_p_toe_2_bk_01_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -3730,7 +6852,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -3744,7 +6866,7 @@ AnimationRigGraph {
         quatA: [0.518610474, -0.504021538, 0.532545992, 0.439772932]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_l_g_toe_2_bk_01_l"
+        input_0: "leg_bk_l_x_toe_2_bk_01_l"
     }
 
     RigNode {
@@ -3773,6 +6895,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_l_q_toe_2_bk_02_l"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_l_slope_q"
+        input_1: "leg_bk_l_g_toe_2_bk_02_l"
+    }
+
+    RigNode {
+        id: "leg_bk_l_x_toe_2_bk_02_l"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_l_q_toe_2_bk_02_l"
+    }
+
+    RigNode {
         id: "leg_bk_l_p_toe_2_bk_02_l"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -3780,7 +6952,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -3794,7 +6966,7 @@ AnimationRigGraph {
         quatA: [-0.527598232, 0.564792383, -0.470333791, -0.425952809]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_l_g_toe_2_bk_02_l"
+        input_0: "leg_bk_l_x_toe_2_bk_02_l"
     }
 
     RigNode {
@@ -4116,11 +7288,577 @@ AnimationRigGraph {
     }
 
     RigNode {
-        id: "leg_bk_r_fabrik"
-        opCode: "FABRIK"
+        id: "leg_bk_r_wtrace"
+        opCode: "WorldTrace"
+        mathOp: 0
+        weight: 1
+        scalarA: 3.4
+        scalarB: 0.06
+        scalarC: 1.7
+        scalarD: 0
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, -1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_bk_r_tx"
+        opCode: "BreakVec3"
         mathOp: 0
         weight: 1
         scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_bk_r_ty"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_bk_r_tz"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 2
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_tgt"
+    }
+
+    RigNode {
+        id: "leg_bk_r_hy"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_wtrace"
+    }
+
+    RigNode {
+        id: "leg_bk_r_gy"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 0.455282936
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_hy"
+    }
+
+    RigNode {
+        id: "leg_bk_r_ay"
+        opCode: "MathScalar"
+        mathOp: 5
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_ty"
+        input_1: "leg_bk_r_gy"
+    }
+
+    RigNode {
+        id: "leg_bk_r_gact"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_wtrace"
+        input_1: "leg_en_gik"
+    }
+
+    RigNode {
+        id: "leg_bk_r_fy"
+        opCode: "MathScalar"
+        mathOp: 10
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_bk_r_ty"
+        input_1: "leg_bk_r_ay"
+        input_2: "leg_bk_r_gact"
+    }
+
+    RigNode {
+        id: "leg_bk_r_tgt_ad"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_bk_r_tx"
+        input_1: "leg_bk_r_fy"
+        input_2: "leg_bk_r_tz"
+    }
+
+    RigNode {
+        id: "leg_bk_r_px"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_pv"
+    }
+
+    RigNode {
+        id: "leg_bk_r_py"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_pv"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pz"
+        opCode: "BreakVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 2
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_g_pv"
+    }
+
+    RigNode {
+        id: "leg_bk_r_dy"
+        opCode: "MathScalar"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_fy"
+        input_1: "leg_bk_r_ty"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pvy"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_py"
+        input_1: "leg_bk_r_dy"
+    }
+
+    RigNode {
+        id: "leg_bk_r_pv_ad"
+        opCode: "MakeVec3"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_bk_r_px"
+        input_1: "leg_bk_r_pvy"
+        input_2: "leg_bk_r_pz"
+    }
+
+    RigNode {
+        id: "leg_bk_r_clr"
+        opCode: "MathScalar"
+        mathOp: 1
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_ty"
+        input_1: "leg_bk_r_gy"
+    }
+
+    RigNode {
+        id: "leg_bk_r_clr_r"
+        opCode: "Remap"
+        mathOp: 0
+        weight: 1
+        scalarA: 0.05
+        scalarB: 0.25
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_clr"
+    }
+
+    RigNode {
+        id: "leg_bk_r_clr_c"
+        opCode: "Clamp"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_clr_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_clr_neg"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: -1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_clr_c"
+    }
+
+    RigNode {
+        id: "leg_bk_r_cw"
+        opCode: "MathScalar"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "leg_bk_r_clr_neg"
+    }
+
+    RigNode {
+        id: "leg_bk_r_sw"
+        opCode: "MathScalar"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_gact"
+        input_1: "leg_bk_r_cw"
+    }
+
+    RigNode {
+        id: "leg_bk_r_slope_q"
+        opCode: "MathQuat"
+        mathOp: 14
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 3
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_r_wtrace"
+        input_2: "leg_bk_r_sw"
+    }
+
+    RigNode {
+        id: "leg_bk_r_ccdik"
+        opCode: "CCDIK"
+        mathOp: 0
+        weight: 1
+        scalarA: 30
         scalarB: 1
         scalarC: 0
         scalarD: 1
@@ -4141,7 +7879,7 @@ AnimationRigGraph {
         chain_2: "leg_bk_03_r"
         chain_3: "leg_bk_04_r"
         inputCount: 1
-        input_0: "leg_bk_r_g_tgt"
+        input_0: "leg_bk_r_tgt_ad"
     }
 
     RigNode {
@@ -4167,7 +7905,7 @@ AnimationRigGraph {
         quatA: [0.288292848, 0, -0.24847117, 0.924742835]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_r_fabrik"
+        input_0: "leg_bk_r_ccdik"
     }
 
     RigNode {
@@ -4194,8 +7932,8 @@ AnimationRigGraph {
         quatA: [0, 0, 0, 1]
         quatB: [0, 0, 0, 1]
         inputCount: 3
-        input_0: "leg_bk_r_g_tgt"
-        input_1: "leg_bk_r_g_pv"
+        input_0: "leg_bk_r_tgt_ad"
+        input_1: "leg_bk_r_pv_ad"
         input_2: "leg_bk_r_l1_aim"
     }
 
@@ -4225,6 +7963,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_r_q_b4_rot"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_slope_q"
+        input_1: "leg_bk_r_g_b4_rot"
+    }
+
+    RigNode {
+        id: "leg_bk_r_x_b4_rot"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_r_q_b4_rot"
+    }
+
+    RigNode {
         id: "leg_bk_r_p_b4_rot"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -4246,7 +8034,7 @@ AnimationRigGraph {
         quatA: [-0.478438027, 0.701826362, 0.521177611, 0.0831306834]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_r_g_b4_rot"
+        input_0: "leg_bk_r_x_b4_rot"
     }
 
     RigNode {
@@ -4275,6 +8063,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_r_q_foot_bk_01_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_slope_q"
+        input_1: "leg_bk_r_g_foot_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_x_foot_bk_01_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_r_q_foot_bk_01_r"
+    }
+
+    RigNode {
         id: "leg_bk_r_p_foot_bk_01_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -4282,7 +8120,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -4296,7 +8134,7 @@ AnimationRigGraph {
         quatA: [-0.295109754, 0.642311614, 0.642992438, 0.294799505]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_r_g_foot_bk_01_r"
+        input_0: "leg_bk_r_x_foot_bk_01_r"
     }
 
     RigNode {
@@ -4325,6 +8163,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_r_q_toe_bk_01_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_slope_q"
+        input_1: "leg_bk_r_g_toe_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_x_toe_bk_01_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_r_q_toe_bk_01_r"
+    }
+
+    RigNode {
         id: "leg_bk_r_p_toe_bk_01_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -4332,7 +8220,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -4346,7 +8234,7 @@ AnimationRigGraph {
         quatA: [-0.295109735, 0.642311594, 0.642992458, 0.294799524]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_r_g_toe_bk_01_r"
+        input_0: "leg_bk_r_x_toe_bk_01_r"
     }
 
     RigNode {
@@ -4375,6 +8263,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_r_q_toe_1_bk_01_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_slope_q"
+        input_1: "leg_bk_r_g_toe_1_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_x_toe_1_bk_01_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_r_q_toe_1_bk_01_r"
+    }
+
+    RigNode {
         id: "leg_bk_r_p_toe_1_bk_01_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -4382,7 +8320,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -4396,7 +8334,7 @@ AnimationRigGraph {
         quatA: [-0.0596349418, 0.709458576, 0.695195792, 0.0990707519]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_r_g_toe_1_bk_01_r"
+        input_0: "leg_bk_r_x_toe_1_bk_01_r"
     }
 
     RigNode {
@@ -4425,6 +8363,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_r_q_toe_1_bk_02_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_slope_q"
+        input_1: "leg_bk_r_g_toe_1_bk_02_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_x_toe_1_bk_02_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_r_q_toe_1_bk_02_r"
+    }
+
+    RigNode {
         id: "leg_bk_r_p_toe_1_bk_02_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -4432,7 +8420,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -4446,7 +8434,7 @@ AnimationRigGraph {
         quatA: [-0.0834855721, 0.702218479, 0.702466929, 0.0803715168]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_r_g_toe_1_bk_02_r"
+        input_0: "leg_bk_r_x_toe_1_bk_02_r"
     }
 
     RigNode {
@@ -4475,6 +8463,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_r_q_toe_2_bk_01_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_slope_q"
+        input_1: "leg_bk_r_g_toe_2_bk_01_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_x_toe_2_bk_01_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_r_q_toe_2_bk_01_r"
+    }
+
+    RigNode {
         id: "leg_bk_r_p_toe_2_bk_01_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -4482,7 +8520,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -4496,7 +8534,7 @@ AnimationRigGraph {
         quatA: [-0.43977293, 0.532545989, 0.504021534, 0.518610483]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_r_g_toe_2_bk_01_r"
+        input_0: "leg_bk_r_x_toe_2_bk_01_r"
     }
 
     RigNode {
@@ -4525,6 +8563,56 @@ AnimationRigGraph {
     }
 
     RigNode {
+        id: "leg_bk_r_q_toe_2_bk_02_r"
+        opCode: "MathQuat"
+        mathOp: 2
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_bk_r_slope_q"
+        input_1: "leg_bk_r_g_toe_2_bk_02_r"
+    }
+
+    RigNode {
+        id: "leg_bk_r_x_toe_2_bk_02_r"
+        opCode: "ComposeTransform"
+        mathOp: 0
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 2
+        input_0: "leg_id_quat"
+        input_1: "leg_bk_r_q_toe_2_bk_02_r"
+    }
+
+    RigNode {
         id: "leg_bk_r_p_toe_2_bk_02_r"
         opCode: "ParentConstraint"
         mathOp: 0
@@ -4532,7 +8620,7 @@ AnimationRigGraph {
         weight: 1
         scalarA: 1
         scalarB: 1
-        scalarC: 0
+        scalarC: 2
         scalarD: 1
         clampMin: 0
         clampMax: 1
@@ -4546,7 +8634,7 @@ AnimationRigGraph {
         quatA: [-0.425952796, 0.470333774, 0.564792406, 0.527598233]
         quatB: [0, 0, 0, 1]
         inputCount: 1
-        input_0: "leg_bk_r_g_toe_2_bk_02_r"
+        input_0: "leg_bk_r_x_toe_2_bk_02_r"
     }
 
     RigNode {
