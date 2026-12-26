@@ -234,6 +234,8 @@ Entities:
       OffsetRootMaxYawRadians: 1.047198
       OffsetRootTranslationReleaseRate: 4.000000
       OffsetRootYawReleaseRate: 5.000000
+      OffsetRootTranslationHalfLife: 0.220000
+      OffsetRootRotationHalfLife: 0.180000
       OffsetRootSpeedReleaseScale: 1.400000
       LocalForwardAxis: [ 0.000000 , 0.000000 , 1.000000 ]
       LocalUpAxis: [ 0.000000 , 1.000000 , 0.000000 ]

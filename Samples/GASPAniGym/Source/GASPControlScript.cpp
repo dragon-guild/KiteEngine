@@ -927,6 +927,19 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
             auto& inst = anim.AnimatorInstance->GetStateMachine()->GetMutableInstanceState();
             inst.ConfigureMotionMatchBlendStack(6u, Kite::BlendStackCurveMode::Quintic);
             inst.SetMotionMatchBlendMode(Kite::MotionMatchBlendMode::CrossfadeStack);
+            inst.SetMotionMatchBlendProfile({
+                { "pelvis", 0.80f },
+                { "thigh_l", 0.70f }, { "thigh_r", 0.70f },
+                { "calf_l", 0.65f }, { "calf_r", 0.65f },
+                { "foot_l", 0.60f }, { "foot_r", 0.60f },
+                { "spine_01", 1.15f }, { "spine_02", 1.25f }, { "spine_03", 1.35f },
+                { "spine_04", 1.45f }, { "spine_05", 1.50f },
+                { "neck_01", 1.55f }, { "head", 1.60f },
+                { "clavicle_l", 1.40f }, { "clavicle_r", 1.40f },
+                { "upperarm_l", 1.45f }, { "upperarm_r", 1.45f },
+                { "lowerarm_l", 1.45f }, { "lowerarm_r", 1.45f },
+                { "hand_l", 1.45f }, { "hand_r", 1.45f }
+            });
             inst.SetDeadBlendDecayRate(10.0f);
             inst.SetMotionMatchInterruptMode(
                 Kite::MotionMatchInterruptMode::InterruptOnDatabaseChange);
@@ -1242,7 +1255,9 @@ void GASPControlScript::OnFixedUpdate(Kite::Timestep ts) {
         lw.Config.ReferenceClipSpeed = targetSpeed;
         lw.Config.OrientationWeight = suppressOrientWarp ? 0.0f : 0.80f;
         lw.Config.StrideWeight = (horizSpeed > 0.25f) ? ((m_IsPivoting || m_IsStarting) ? 0.30f : 0.45f) : 0.0f;
-        lw.OffsetRootConfig.Mode = (m_IsPivoting || gait == 0)
+        lw.OffsetRootConfig.UseSplitModes = true;
+        lw.OffsetRootConfig.TranslationMode = Kite::OffsetRootBoneMode::Release;
+        lw.OffsetRootConfig.RotationMode = (m_IsPivoting || m_IsStarting || gait == 0)
             ? Kite::OffsetRootBoneMode::Accumulate
             : Kite::OffsetRootBoneMode::Release;
     }

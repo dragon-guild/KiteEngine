@@ -295,4 +295,19 @@ AnimationClip {
             outTangent: [0, 0, 0, 0]
         }
     }
+
+    PoseSearchWindow {
+        id: "psw-block-apex"
+        kind: "BlockTransition"
+        startTime: 0.15
+        endTime: 0.700
+    }
+
+    PoseSearchWindow {
+        id: "psw-tail-penalty"
+        kind: "ModifyCost"
+        startTime: 0.75
+        endTime: 2.966667
+        costBias: 4.0
+    }
 }

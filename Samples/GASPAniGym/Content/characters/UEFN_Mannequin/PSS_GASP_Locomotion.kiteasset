@@ -22,19 +22,19 @@ PoseSearchSchema {
     Channel {
         kind: "TrajectoryPosition"
         timeOffset: 0.2
-        weight: 2.0
+        weight: 1.6
         minStdDev: 0.25
     }
     Channel {
         kind: "TrajectoryPosition"
         timeOffset: 0.4
-        weight: 2.0
+        weight: 1.6
         minStdDev: 0.25
     }
     Channel {
         kind: "TrajectoryPosition"
         timeOffset: 0.8
-        weight: 2.0
+        weight: 1.6
         minStdDev: 0.25
     }
     Channel {
@@ -76,13 +76,13 @@ PoseSearchSchema {
     Channel {
         kind: "TrajectoryVelocity"
         timeOffset: 0.2
-        weight: 1.8
+        weight: 1.5
         minStdDev: 0.50
     }
     Channel {
         kind: "TrajectoryVelocity"
         timeOffset: 0.4
-        weight: 1.8
+        weight: 1.5
         minStdDev: 0.50
     }
     Channel {
@@ -94,13 +94,19 @@ PoseSearchSchema {
     Channel {
         kind: "BonePosition"
         bone: "foot_l"
-        weight: 1.0
+        weight: 1.4
         minStdDev: 0.08
     }
     Channel {
         kind: "BonePosition"
         bone: "foot_r"
-        weight: 1.0
+        weight: 1.4
+        minStdDev: 0.08
+    }
+    Channel {
+        kind: "BonePosition"
+        bone: "spine_03"
+        weight: 1.5
         minStdDev: 0.08
     }
     Channel {
@@ -118,6 +124,12 @@ PoseSearchSchema {
     Channel {
         kind: "BoneVelocity"
         bone: "pelvis"
+        weight: 0.8
+        minStdDev: 0.50
+    }
+    Channel {
+        kind: "BoneVelocity"
+        bone: "spine_03"
         weight: 0.8
         minStdDev: 0.50
     }

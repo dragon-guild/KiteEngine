@@ -16,7 +16,7 @@ PoseSearchDatabase {
     poseWeight: 1.0
     velocityWeight: 0.8
     continuingPoseBias: -3.5
-    inertializeDuration: 0.24
+    inertializeDuration: 0.30
 
     Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_F.kiteasset" loopOverride: "ForceLoop" costBias: -1.2 }
     Clip { ref: "characters/UEFN_Mannequin/clips/walk/M_Neutral_Walk_Loop_FL.kiteasset" loopOverride: "ForceLoop" costBias: -0.5 }
