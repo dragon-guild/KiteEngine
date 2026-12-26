@@ -50,6 +50,7 @@ public:
 
     void OnCreate() override;
     void OnFixedUpdate(Kite::Timestep ts) override;
+    void OnLateUpdate(Kite::Timestep ts) override;
 
 private:
     struct LegGaitState {
@@ -103,8 +104,14 @@ private:
     float m_CamYawRad = 0.0f;
     float m_CamPitchRad = -0.18f;
     float m_CamDist = 14.5f;
+    float m_RenderCamYawRad = 0.0f;
+    float m_RenderCamPitchRad = -0.18f;
+    float m_RenderCamDist = 14.5f;
+    float m_RenderZoomBlend = 0.0f;
     glm::vec3 m_SmoothedPivot{ 0.0f };
     bool m_CamInitialized = false;
+    glm::vec3 m_SmoothedAimDirWorld{ 0.0f, 0.14f, 0.99f };
+    float m_SmoothedMaxAvoid = 0.0f;
 
     bool m_GunnerZoom = false;
     float m_ZoomBlend = 0.0f;

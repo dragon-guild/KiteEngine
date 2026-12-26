@@ -30,7 +30,7 @@
 namespace {
     constexpr float kPi = 3.14159265359f;
     constexpr float kTwoPi = 6.28318530718f;
-    constexpr float kFloorClampXZ = 25.5f;
+    constexpr float kFloorClampXZ = 122.0f;
 
     // Matches Mech_Skeleton.kiteasset bind positions produced by Samples/ControlRig/Tools/generate_mech_rig.py
     constexpr glm::vec3 kCannonCtrlBindOffset{ -0.0083f, 5.1395f, 4.4614f };
@@ -169,7 +169,13 @@ void MechRigDemoScript::OnCreate() {
     m_GunPitchRad = 0.14f;
     m_CamYawRad = m_ChassisYawRad;
     m_CamPitchRad = -0.18f;
+    m_RenderCamYawRad = m_CamYawRad;
+    m_RenderCamPitchRad = m_CamPitchRad;
+    m_RenderCamDist = m_CamDist;
+    m_RenderZoomBlend = 0.0f;
     m_CurrentBarrelDirWorld = DirFromYawPitch(m_TurretYawWorldRad, m_GunPitchRad);
+    m_SmoothedAimDirWorld = m_CurrentBarrelDirWorld;
+    m_SmoothedMaxAvoid = 0.0f;
     m_CurrentGunDirXZ = glm::vec3(std::sin(m_TurretYawWorldRad), 0.0f, std::cos(m_TurretYawWorldRad));
     m_RecoilDirXZ = glm::vec2(m_CurrentGunDirXZ.x, m_CurrentGunDirXZ.z);
     m_DesiredAimWorldPos = m_SpawnPos + m_CurrentBarrelDirWorld * 35.0f + glm::vec3(0.0f, 3.6f, 0.0f);
@@ -374,7 +380,7 @@ void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3
             s.Active = true;
             s.Pos = muzzleWorld;
             s.Vel = glm::normalize(barrelDirWorld) * MuzzleVelocity;
-            s.Life = 4.0f;
+            s.Life = 5.5f;
             if (s.Ent && s.Ent.HasComponent<Kite::TransformComponent>()) {
                 auto& sTc = s.Ent.GetComponent<Kite::TransformComponent>();
                 sTc.Translation = s.Pos;
@@ -587,18 +593,6 @@ void MechRigDemoScript::UpdateCameraAndAim(float dt) {
     glm::vec3 camPos = m_SmoothedPivot - camFwd * boomDist;
     camPos.y += m_CamShake * 0.16f;
 
-    if (FollowCamera && !AutoDemo) {
-        Kite::Entity camEnt = FindEntityByTag("MainCamera");
-        if (camEnt && camEnt.HasComponent<Kite::TransformComponent>()) {
-            auto& camTc = camEnt.GetComponent<Kite::TransformComponent>();
-            camTc.Translation = camPos;
-            camTc.Rotation = glm::normalize(glm::quatLookAt(camFwd, glm::vec3(0.0f, 1.0f, 0.0f)));
-            if (camEnt.HasComponent<Kite::CameraComponent>()) {
-                camEnt.GetComponent<Kite::CameraComponent>().FOV = glm::mix(50.0f, 22.0f, m_ZoomBlend);
-            }
-        }
-    }
-
     // Cast from safely ahead of the Mech along camFwd so the ray never hits the pedestal underneath.
     auto* sceneData = GetEntity().GetSceneData();
     Kite::PhysicsScene* physScene = (sceneData && sceneData->GetRuntimeScene())
@@ -610,13 +604,63 @@ void MechRigDemoScript::UpdateCameraAndAim(float dt) {
         Kite::PhysicsQueryFilter filter;
         filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
         Kite::RayCastHit hit{};
-        if (physScene->CastRay(rayOrigin, camFwd, 120.0f, hit, filter)) {
+        if (physScene->CastRay(rayOrigin, camFwd, 220.0f, hit, filter)) {
             m_DesiredAimWorldPos = hit.Position;
             hitAim = true;
         }
     }
     if (!hitAim) {
-        m_DesiredAimWorldPos = m_SmoothedPivot + camFwd * 65.0f;
+        m_DesiredAimWorldPos = m_SmoothedPivot + camFwd * 110.0f;
+    }
+}
+
+void MechRigDemoScript::OnLateUpdate(Kite::Timestep ts) {
+    if (!FollowCamera || AutoDemo || !HasComponent<Kite::TransformComponent>()) {
+        return;
+    }
+    const float dt = std::clamp(ts.GetSeconds(), 0.0f, 0.05f);
+    const float angAlpha = (dt > 1e-6f) ? (1.0f - std::exp(-32.0f * dt)) : 1.0f;
+    const float distAlpha = (dt > 1e-6f) ? (1.0f - std::exp(-16.0f * dt)) : 1.0f;
+
+    m_RenderCamYawRad = WrapAngleRad(m_RenderCamYawRad + WrapAngleRad(m_CamYawRad - m_RenderCamYawRad) * angAlpha);
+    m_RenderCamPitchRad = glm::mix(m_RenderCamPitchRad, m_CamPitchRad, angAlpha);
+    m_RenderCamDist = glm::mix(m_RenderCamDist, m_CamDist, distAlpha);
+    m_RenderZoomBlend = glm::mix(m_RenderZoomBlend, m_GunnerZoom ? 1.0f : 0.0f, distAlpha);
+
+    const glm::vec3 mechPos = GetComponent<Kite::TransformComponent>().Translation;
+    const glm::vec3 renderFwd = DirFromYawPitch(m_RenderCamYawRad, m_RenderCamPitchRad);
+    const glm::vec3 orbitPivot = mechPos + glm::vec3(0.0f, 5.2f, 0.0f);
+    const glm::vec3 gunnerPivot = mechPos + glm::vec3(0.0f, 4.45f, 0.0f) + m_CurrentBarrelDirWorld * 2.4f;
+    const glm::vec3 rawPivot = glm::mix(orbitPivot, gunnerPivot, m_RenderZoomBlend);
+
+    if (!m_CamInitialized || dt <= 1e-6f) {
+        m_SmoothedPivot = rawPivot;
+        m_CamInitialized = true;
+    } else {
+        const float pivotAlpha = 1.0f - std::exp(-16.0f * dt);
+        m_SmoothedPivot = glm::mix(m_SmoothedPivot, rawPivot, pivotAlpha);
+    }
+
+    float boomDist = glm::mix(m_RenderCamDist, 2.6f, m_RenderZoomBlend);
+    if (renderFwd.y > 0.02f) {
+        const float minCamY = mechPos.y + 1.8f;
+        const float candidateY = m_SmoothedPivot.y - renderFwd.y * boomDist;
+        if (candidateY < minCamY) {
+            boomDist = std::clamp((m_SmoothedPivot.y - minCamY) / renderFwd.y, 3.2f, boomDist);
+        }
+    }
+
+    glm::vec3 camPos = m_SmoothedPivot - renderFwd * boomDist;
+    camPos.y += m_CamShake * 0.16f;
+
+    Kite::Entity camEnt = FindEntityByTag("MainCamera");
+    if (camEnt && camEnt.HasComponent<Kite::TransformComponent>()) {
+        auto& camTc = camEnt.GetComponent<Kite::TransformComponent>();
+        camTc.Translation = camPos;
+        camTc.Rotation = glm::normalize(glm::quatLookAt(renderFwd, glm::vec3(0.0f, 1.0f, 0.0f)));
+        if (camEnt.HasComponent<Kite::CameraComponent>()) {
+            camEnt.GetComponent<Kite::CameraComponent>().FOV = glm::mix(50.0f, 22.0f, m_RenderZoomBlend);
+        }
     }
 }
 
@@ -676,6 +720,12 @@ void MechRigDemoScript::OnFixedUpdate(Kite::Timestep ts) {
             m_GunPitchRad = 0.14f;
             m_CamYawRad = m_ChassisYawRad;
             m_CamPitchRad = -0.18f;
+            m_RenderCamYawRad = m_CamYawRad;
+            m_RenderCamPitchRad = m_CamPitchRad;
+            m_RenderCamDist = m_CamDist;
+            m_RenderZoomBlend = 0.0f;
+            m_SmoothedAimDirWorld = DirFromYawPitch(m_TurretYawWorldRad, m_GunPitchRad);
+            m_SmoothedMaxAvoid = 0.0f;
         }
         m_VelXZ = glm::vec2(0.0f);
         m_Crouching = false;
@@ -999,20 +1049,27 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
     const glm::vec3 gunPivotWorld = tc.Translation + chassisRot * kMainGunBindPos;
     const glm::vec3 toTargetWorld = targetWorld - gunPivotWorld;
     const float toTargetLen = glm::length(toTargetWorld);
-    const glm::vec3 desiredDirWorld = (std::isfinite(toTargetLen) && toTargetLen > 1e-4f)
+    const glm::vec3 rawDesiredDirWorld = (std::isfinite(toTargetLen) && toTargetLen > 1e-4f)
         ? (toTargetWorld / toTargetLen)
         : m_CurrentBarrelDirWorld;
 
-    const float desiredYawWorld = std::atan2(desiredDirWorld.x, desiredDirWorld.z);
+    // Smooth desired aim direction so raycast distance jumps (ground <-> ramp <-> sky) never snap the turret.
+    const float aimDirAlpha = 1.0f - std::exp(-18.0f * dt);
+    m_SmoothedAimDirWorld = glm::normalize(glm::mix(m_SmoothedAimDirWorld, rawDesiredDirWorld, aimDirAlpha));
+
+    const float desiredYawWorld = std::atan2(m_SmoothedAimDirWorld.x, m_SmoothedAimDirWorld.z);
     const float maxTraverseRad = glm::radians(std::max(10.0f, TurretTraverseDegPerSec)) * dt;
-    m_TurretYawWorldRad = MoveTowardsAngleRad(m_TurretYawWorldRad, desiredYawWorld, maxTraverseRad);
+    const float yawErr = WrapAngleRad(desiredYawWorld - m_TurretYawWorldRad);
+    const float yawStep = std::clamp(yawErr * (1.0f - std::exp(-10.0f * dt)), -maxTraverseRad, maxTraverseRad);
+    m_TurretYawWorldRad = WrapAngleRad(m_TurretYawWorldRad + yawStep);
 
     // Barrel-over-leg knee ducking & hip depression guard in hull-local space.
+    // Use desiredPitchRaw (NOT m_GunPitchRad) + smoothed maxAvoid to break any pitch oscillation feedback loop.
     const glm::vec3 turretLocalFwd = invChassisRot * glm::vec3(
         std::sin(m_TurretYawWorldRad), 0.0f, std::cos(m_TurretYawWorldRad));
     const glm::vec2 localGunXZ = SafeNormXZ(glm::vec2(turretLocalFwd.x, turretLocalFwd.z), glm::vec2(0.0f, 1.0f));
-    const float desiredPitchRaw = std::asin(std::clamp(desiredDirWorld.y, -1.0f, 1.0f));
-    const float lowPitch = std::clamp((0.24f - std::sin(m_GunPitchRad)) / 0.34f, 0.0f, 1.0f);
+    const float desiredPitchRaw = std::asin(std::clamp(m_SmoothedAimDirWorld.y, -1.0f, 1.0f));
+    const float lowPitch = std::clamp((0.24f - std::sin(desiredPitchRaw)) / 0.34f, 0.0f, 1.0f);
     float maxAvoid = 0.0f;
     for (size_t i = 0; i < 4; ++i) {
         glm::vec3 targetPvOffset(0.0f);
@@ -1028,11 +1085,14 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
         SetRigControlTransform(kLegPvNames[i], m_Legs[i].KneeDuckOffset, kIdentity);
     }
 
-    const float minPitchRad = glm::radians(-10.0f + 9.0f * maxAvoid);
+    m_SmoothedMaxAvoid = glm::mix(m_SmoothedMaxAvoid, maxAvoid, 1.0f - std::exp(-8.0f * dt));
+    const float minPitchRad = glm::radians(-10.0f + 9.0f * m_SmoothedMaxAvoid);
     const float maxPitchRad = glm::radians(38.0f);
     const float desiredPitchClamped = std::clamp(desiredPitchRaw, minPitchRad, maxPitchRad);
     const float maxElevRad = glm::radians(std::max(10.0f, GunElevationDegPerSec)) * dt;
-    m_GunPitchRad = MoveTowards(m_GunPitchRad, desiredPitchClamped, maxElevRad);
+    const float pitchErr = desiredPitchClamped - m_GunPitchRad;
+    const float pitchStep = std::clamp(pitchErr * (1.0f - std::exp(-10.0f * dt)), -maxElevRad, maxElevRad);
+    m_GunPitchRad = std::clamp(m_GunPitchRad + pitchStep, minPitchRad, maxPitchRad);
 
     m_CurrentBarrelDirWorld = DirFromYawPitch(m_TurretYawWorldRad, m_GunPitchRad);
     const glm::vec2 gunXZ = SafeNormXZ(
@@ -1057,13 +1117,13 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
         Kite::PhysicsQueryFilter filter;
         filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
         Kite::RayCastHit hit{};
-        if (physScene->CastRay(m_CurrentMuzzleWorld, m_CurrentBarrelDirWorld, 120.0f, hit, filter)) {
+        if (physScene->CastRay(m_CurrentMuzzleWorld, m_CurrentBarrelDirWorld, 220.0f, hit, filter)) {
             m_ActualAimWorldPos = hit.Position;
             hitBarrel = true;
         }
     }
     if (!hitBarrel) {
-        m_ActualAimWorldPos = m_CurrentMuzzleWorld + m_CurrentBarrelDirWorld * 45.0f;
+        m_ActualAimWorldPos = m_CurrentMuzzleWorld + m_CurrentBarrelDirWorld * 110.0f;
     }
 
     // Scale both 3D markers subtly by camera distance so they remain crisp and readable at any range.
