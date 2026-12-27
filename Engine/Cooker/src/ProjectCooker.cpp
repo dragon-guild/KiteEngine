@@ -62,6 +62,7 @@
 #include <Kite/WeatherProfile.hpp>
 #include <Kite/VehicleCooker.hpp>
 #include <Kite/VehicleBlueprint.hpp>
+#include <Kite/DestructionCooker.hpp>
 #include <Kite/WaterCooker.hpp>
 #include <Kite/WorldPartitionContainer.hpp>
 #include <Kite/WorldPartitionBuilder.hpp>
@@ -844,7 +845,7 @@ namespace Kite {
 
                     if (ext == ".meta" || ext == ".tmp" || ext == ".bak" || ext == ".log" ||
                         ext == ".fbx" || ext == ".gltf" || ext == ".glb" || ext == ".bin" ||
-                        ext == ".animbin" || ext == ".meshbin" || ext == ".obj" || ext == ".blend") {
+                        ext == ".animbin" || ext == ".meshbin" || ext == ".fracbin" || ext == ".obj" || ext == ".blend") {
                         continue;
                     }
 
@@ -1381,6 +1382,31 @@ namespace Kite {
                         throw std::runtime_error("Failed to append cooked airfoil profile");
                     }
                     packagedNormPaths.insert(normVirt);
+                    result.TotalAssetsCooked++;
+                    if (progressCb) {
+                        const float p = 0.80f * static_cast<float>(i + 1) / static_cast<float>(std::max<size_t>(total, 1));
+                        progressCb(virtPath, p);
+                    }
+                    continue;
+                } else if (ext == ".kiteasset" && AssetDSL::PeekAssetKindFromFile(path) == AssetKind::DestructibleMesh) {
+                    const std::string text = FileSystem::ReadTextFile(path);
+                    std::vector<uint8_t> fracBytes;
+                    std::string fracRelPath;
+                    std::string cookErr;
+                    if (!DestructionCooker::ValidateAndCookDestructible(path, text, fracBytes, fracRelPath, cookErr)) {
+                        throw std::runtime_error("Failed cooking DestructibleMesh '" + PathToUtf8(path) + "': " + cookErr);
+                    }
+                    if (!writer.AddData(virtPath, text.data(), text.size(), uuid, static_cast<uint16_t>(AssetType::Mesh))) {
+                        throw std::runtime_error("Failed to append DestructibleMesh descriptor");
+                    }
+                    packagedNormPaths.insert(normVirt);
+                    const std::filesystem::path binVirtFs = (std::filesystem::path(virtPath).parent_path() / PathFromUtf8(fracRelPath)).lexically_normal();
+                    std::string binVirt = PathToUtf8(binVirtFs);
+                    std::replace(binVirt.begin(), binVirt.end(), '\\', '/');
+                    if (!writer.AddData(binVirt, fracBytes.data(), fracBytes.size(), UUID(), static_cast<uint16_t>(AssetType::Mesh))) {
+                        throw std::runtime_error("Failed to append DestructibleMesh .fracbin sidecar");
+                    }
+                    packagedNormPaths.insert(NormalizeCookRef(binVirt));
                     result.TotalAssetsCooked++;
                     if (progressCb) {
                         const float p = 0.80f * static_cast<float>(i + 1) / static_cast<float>(std::max<size_t>(total, 1));

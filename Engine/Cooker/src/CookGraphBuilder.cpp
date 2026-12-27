@@ -46,6 +46,8 @@
 #include <Kite/WeatherProfile.hpp>
 #include <Kite/VehicleCooker.hpp>
 #include <Kite/VehicleBlueprint.hpp>
+#include <Kite/DestructionCooker.hpp>
+#include <Kite/DestructibleMeshAsset.hpp>
 #include <Kite/WaterCooker.hpp>
 #include <Kite/TextureDescriptor.hpp>
 #include <Kite/VFXAssetCodec.hpp>
@@ -2876,6 +2878,19 @@ namespace Kite {
                             for (const auto& refPath : VehicleCooker::CollectReferencedAssetPaths(bp)) {
                                 EmitReferenceEdge(file->EmbeddedUUID, file->RelativePath, sourceDirRel,
                                                   "VehicleBlueprint.AssetRef", refPath,
+                                                  CookTargetKind::Unknown, AssetEdgeRequirement::OptionalWithFallback);
+                            }
+                        }
+                        break;
+                    }
+                    case AssetKind::DestructibleMesh: {
+                        const std::string dmText = FileSystem::ReadTextFile(file->AbsolutePath);
+                        DestructibleMeshData dm{};
+                        if (dm.DeserializeAssetDSL(dmText, nullptr)) {
+                            const std::string sourceDirRel = PathToUtf8(std::filesystem::path(file->RelativePath).parent_path());
+                            for (const auto& refPath : DestructionCooker::CollectReferencedAssetPaths(dm)) {
+                                EmitReferenceEdge(file->EmbeddedUUID, file->RelativePath, sourceDirRel,
+                                                  "DestructibleMesh.AssetRef", refPath,
                                                   CookTargetKind::Unknown, AssetEdgeRequirement::OptionalWithFallback);
                             }
                         }

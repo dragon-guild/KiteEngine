@@ -150,6 +150,12 @@ namespace Kite::Detail {
         const AssetLintOptions& options,
         bool isShippingProfile,
         std::vector<CookGraphDiagnostic>& outDiagnostics);
+    void ValidateM70DestructionAssets(
+        const CookSnapshot& snapshot,
+        const CookGraph& graph,
+        const AssetLintOptions& options,
+        bool isShippingProfile,
+        std::vector<CookGraphDiagnostic>& outDiagnostics);
 }
 
 namespace Kite {
@@ -4514,6 +4520,7 @@ namespace Kite {
         Detail::ValidateM63NetworkAssets(snapshot, graph, options, isShippingProfile, report.Diagnostics);
         Detail::ValidateM65PluginAssets(snapshot, graph, options, isShippingProfile, report.Diagnostics);
         Detail::ValidateM66VehicleAssets(snapshot, graph, options, isShippingProfile, report.Diagnostics);
+        Detail::ValidateM70DestructionAssets(snapshot, graph, options, isShippingProfile, report.Diagnostics);
         std::set<uint64_t> worldIds;
         bool hasWorld = false;
         for (auto& path : graph.ReachableRuntimeAssets) {

@@ -36,11 +36,13 @@ add_library(KiteCookerLib STATIC
     src/AssetLinter_Plugin.cpp
     src/VehicleCooker.cpp
     src/AssetLinter_Vehicle.cpp
+    src/AssetLinter_Destruction.cpp
     src/AssetLinter_Terrain.cpp
     src/AssetLinter_Water.cpp
     src/AssetLinter_VFX.cpp
     src/CookGraphBuilder.cpp
     src/DerivedCacheStore.cpp
+    src/DestructionCooker.cpp
     src/FoliageCooker.cpp
     src/FoliageImporter.cpp
     src/FoliageImpostorBaker.cpp
