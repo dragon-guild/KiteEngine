@@ -821,6 +821,38 @@ float4 PSMain(PSInput input) : SV_Target0 {
 
     float camDist = -input.ViewPos.z;
     float fade = ApplyParticleDistanceFade(input, hdr, 1.0);
+
+    // M69: Native zero-graph HeatDistortion reusing u_OpaqueSceneColor (t5, space2)
+    if ((u_VFXRenderFlags & (1u << 17u)) != 0u && u_VFXShadowDistortion.y > 0.0) {
+        float2 screenUV = input.Position.xy * u_VFXCameraNearFarScreen.zw;
+        float2 offsetDir;
+        if ((u_VFXRenderFlags & 4u) != 0u) {
+            float3 nTex = DecodeParticleNormal(
+                u_ParticleNormalMap.Sample(u_LinearClampSampler, input.TexCoord * u_VFXUVTransform.xy + u_VFXUVTransform.zw).rg,
+                max(0.1, hdr.LightingAndStretch.z));
+            offsetDir = nTex.xy;
+        } else {
+            // Smooth radial shockwave / heat-shimmer normal fallback when no normal map is bound
+            float2 centered = (input.QuadCoord - float2(0.5, 0.5)) * 2.0;
+            float r = length(centered);
+            offsetDir = (r > 1e-4) ? (centered / r) * sin(saturate(r) * 3.14159265) : float2(0.0, 0.0);
+        }
+        float distAmt = u_VFXShadowDistortion.y * saturate(finalColor.a) * fade;
+        float2 refrUV = clamp(screenUV + offsetDir * distAmt, float2(0.001, 0.001), float2(0.999, 0.999));
+        if ((u_VFXRenderFlags & 64u) != 0u) {
+            float rawD = u_OpaqueSceneDepth.SampleLevel(u_LinearClampSampler, refrUV, 0).r;
+            float refrLinZ = KiteLinearizeSceneDepthFromNearFar(
+                rawD, u_VFXCameraNearFarScreen.x, u_VFXCameraNearFarScreen.y, KITE_REVERSED_Z != 0);
+            if (refrLinZ < camDist) {
+                refrUV = screenUV;
+            }
+        }
+        float3 backdrop = u_OpaqueSceneColor.SampleLevel(u_LinearClampSampler, refrUV, 0).rgb;
+        float3 heatColor = backdrop * lerp(float3(1.0, 1.0, 1.0), u_VFXMaterialTint.rgb, 0.25 * saturate(fade)) +
+                           u_VFXMaterialEmission.rgb * u_VFXMaterialEmission.w * fade;
+        return float4(heatColor, saturate(finalColor.a * fade));
+    }
+
     if (blendMode == 4u) {
         finalColor.rgb *= fade;
         finalColor.a *= fade;

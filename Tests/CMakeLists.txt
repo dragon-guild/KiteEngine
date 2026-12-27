@@ -851,6 +851,35 @@ add_test(
 )
 set_tests_properties(KiteM39MeshSurfaceBeamDecalTests_GPU PROPERTIES LABELS "gpu;vfx;m39;validation" TIMEOUT 300)
 
+add_executable(KiteM69ShadingAndDistortionTests
+    src/Test_M69ShadingAndDistortion.cpp
+)
+target_link_libraries(KiteM69ShadingAndDistortionTests PRIVATE
+    Kite::Engine
+)
+target_compile_definitions(KiteM69ShadingAndDistortionTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM69ShadingAndDistortionTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM69ShadingAndDistortionTests PRIVATE /FS)
+endif()
+
+add_test(
+    NAME KiteM69ShadingAndDistortionTests
+    COMMAND KiteM69ShadingAndDistortionTests --cpu-only
+)
+set_tests_properties(KiteM69ShadingAndDistortionTests PROPERTIES LABELS "cpu;vfx;m69" TIMEOUT 120)
+
+add_test(
+    NAME KiteM69ShadingAndDistortionTests_GPU
+    COMMAND KiteM69ShadingAndDistortionTests --gpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM69ShadingAndDistortionTests_GPU PROPERTIES LABELS "gpu;vfx;m69;validation" TIMEOUT 300)
+
 add_executable(KiteM28ContractAndPolicyTests
     src/Test_M28ContractAndPolicy.cpp
 )

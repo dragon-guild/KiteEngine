@@ -230,10 +230,18 @@ namespace Kite::Passes {
                 {b.SceneDepth, Layout::CopySource},
                 {b.SoftDepth, Layout::CopyDest, Access::Write}});
         }
+        if (b.CopyOpaqueColor && b.OpaqueColorTexture && b.SceneTargetTexture) {
+            graph.AddPass(m_PreTransparent ? "VFXOpaqueColorCopyPre" : "VFXOpaqueColorCopy", {
+                {b.SceneColor, Layout::CopySource},
+                {b.OpaqueColor, Layout::CopyDest, Access::Write}});
+        }
 
         auto appendSharedShaderReads = [&](std::vector<RenderGraph::Use>& u) {
             if (b.UseSoftDepth) {
                 u.push_back({b.SoftDepth, Layout::ShaderResource});
+            }
+            if (b.UseOpaqueColor) {
+                u.push_back({b.OpaqueColor, Layout::ShaderResource});
             }
             if (b.UseFog) {
                 u.push_back({b.FogIntegrated, Layout::ShaderResource});
@@ -346,6 +354,13 @@ namespace Kite::Passes {
                 return RenderPassResult::Failed("VFXDepthCopy: recording failed");
             }
             commands.CopyTexture(*b.SoftDepthTexture->GetNative(), nullptr, *b.SceneDepthTexture, nullptr);
+        }
+        if (b.CopyOpaqueColor && b.OpaqueColorTexture && b.SceneTargetTexture) {
+            const char* copyPassName = m_PreTransparent ? "VFXOpaqueColorCopyPre" : "VFXOpaqueColorCopy";
+            if (!m_Recorder.BeginPass(copyPassName)) {
+                return RenderPassResult::Failed("VFXOpaqueColorCopy: recording failed");
+            }
+            commands.CopyTexture(*b.OpaqueColorTexture->GetNative(), nullptr, *b.SceneTargetTexture, nullptr);
         }
 
         auto& activeSlot = m_Owner->m_Slots[m_Owner->m_ActiveSlot];

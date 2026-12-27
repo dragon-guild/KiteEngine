@@ -264,10 +264,12 @@ namespace Kite {
             [](const RenderWaterBody& wb) {
                 return (wb.Flags & RenderWaterFlags::Visible) != 0u;
             });
+        const bool hasHeatDistortionVFX = base.AllowCaptureParticlesAndOverlays && settings.EnableParticles &&
+            m_VFXTranslucentPass && !world.VFX.IsEmpty() && world.VFX.AnyHeatDistortion();
         base.CopyRefraction = base.AllowCaptureTransparent && base.SampleCount == 1 &&
             inputs.sceneDepthDSV && inputs.sceneDepthTexture &&
             (base.UseTransientIntermediates || (hasCommittedColor && hasCommittedDepth)) &&
-            (base.TransparentNeedsRefraction || hasVisibleWaterBody);
+            (base.TransparentNeedsRefraction || hasVisibleWaterBody || hasHeatDistortionVFX);
         const bool hasSoftVFX = base.AllowCaptureParticlesAndOverlays && settings.EnableParticles &&
             m_VFXTranslucentPass && !world.VFX.IsEmpty() &&
             (world.VFX.AnySoftParticles() ||

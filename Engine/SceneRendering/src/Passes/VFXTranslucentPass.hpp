@@ -96,7 +96,9 @@ namespace Kite::Passes {
         bool Enabled = false;
         bool PreTransparent = false;
         bool CopyDepth = false;
+        bool CopyOpaqueColor = false;
         bool UseSoftDepth = false;
+        bool UseOpaqueColor = false;
         bool UseFog = false;
         bool HasHalfRes = false;
         bool HasQuarterRes = false;
@@ -109,14 +111,17 @@ namespace Kite::Passes {
         RenderGraph::Resource SceneColor{};
         RenderGraph::Resource SceneDepth{};
         RenderGraph::Resource SoftDepth{};
+        RenderGraph::Resource OpaqueColor{};
         RenderGraph::Resource FogIntegrated{};
         RenderGraph::Resource FogResolved{};
         RenderGraph::Resource DDGIOutput{};
         RenderGraph::Resource DDGIDistanceOutput{};
         nri::Descriptor* SceneTargetRTV = nullptr;
         nri::Descriptor* SceneDepthDSV = nullptr;
+        nri::Texture* SceneTargetTexture = nullptr;
         nri::Texture* SceneDepthTexture = nullptr;
         RHI::RHITexture* SoftDepthTexture = nullptr;
+        RHI::RHITexture* OpaqueColorTexture = nullptr;
         SceneFrameState* FrameState = nullptr;
         uint32_t* DrawCallCount = nullptr;
     };

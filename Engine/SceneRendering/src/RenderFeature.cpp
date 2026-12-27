@@ -434,23 +434,29 @@ namespace Kite {
                         ctx.World->VFX.HasOffscreenTranslucent(false, VFXRenderResolution::Half);
                     const bool postQuarter = allowOffscreenRes &&
                         ctx.World->VFX.HasOffscreenTranslucent(false, VFXRenderResolution::Quarter);
+                    const bool useVfxOpaqueColor = base->CopyRefraction && ctx.World &&
+                        ctx.World->VFX.AnyHeatDistortion() &&
+                        base->OpaqueSceneColorTex && base->OpaqueSceneColorTex->IsValid() &&
+                        base->BaseSceneTargetTexture;
+                    const bool preHasDistortion = useVfxOpaqueColor && pp->HasVFXPre;
+                    const bool postHasDistortion = useVfxOpaqueColor && pp->HasVFXPost;
                     bs->VFXTranslucentPass->ResetViewPreparation();
                     bs->VFXTranslucentPass->PreTransparentStage().SetFrameInputs({
-                        pp->HasVFXPre, true, pp->VFXPreCopyDepth, base->CopyVFXDepth, pp->UseFog,
+                        pp->HasVFXPre, true, pp->VFXPreCopyDepth, preHasDistortion, base->CopyVFXDepth, preHasDistortion, pp->UseFog,
                         preHalf, preQuarter,
                         base->SampleCount, base->Width, base->Height, bs->ViewportPixelRect, base->SceneTargetFormat, base->DepthFormat,
-                        base->BaseSceneColorRes, base->SceneDepth, pp->VFXPreDepthRes, pp->FogIntegrated, pp->FogResolved,
+                        base->BaseSceneColorRes, base->SceneDepth, pp->VFXPreDepthRes, base->OpaqueColor, pp->FogIntegrated, pp->FogResolved,
                         lt->DDGIOutput, lt->DDGIDistanceOutput,
-                        base->BaseSceneTargetRTV, bs->SceneDepthDSV, bs->SceneDepthTexture, pp->VFXPreDepthTex,
+                        base->BaseSceneTargetRTV, bs->SceneDepthDSV, base->BaseSceneTargetTexture, bs->SceneDepthTexture, pp->VFXPreDepthTex, base->OpaqueSceneColorTex,
                         fs, bs->LastDrawCallCount
                     });
                     bs->VFXTranslucentPass->PostTransparentStage().SetFrameInputs({
-                        pp->HasVFXPost, false, pp->VFXPostCopyDepth, base->CopyVFXDepth, pp->UseFog,
+                        pp->HasVFXPost, false, pp->VFXPostCopyDepth, postHasDistortion, base->CopyVFXDepth, postHasDistortion, pp->UseFog,
                         postHalf, postQuarter,
                         base->SampleCount, base->Width, base->Height, bs->ViewportPixelRect, base->SceneTargetFormat, base->DepthFormat,
-                        base->BaseSceneColorRes, base->SceneDepth, pp->VFXPostDepthRes, pp->FogIntegrated, pp->FogResolved,
+                        base->BaseSceneColorRes, base->SceneDepth, pp->VFXPostDepthRes, base->OpaqueColor, pp->FogIntegrated, pp->FogResolved,
                         lt->DDGIOutput, lt->DDGIDistanceOutput,
-                        base->BaseSceneTargetRTV, bs->SceneDepthDSV, bs->SceneDepthTexture, pp->VFXPostDepthTex,
+                        base->BaseSceneTargetRTV, bs->SceneDepthDSV, base->BaseSceneTargetTexture, bs->SceneDepthTexture, pp->VFXPostDepthTex, base->OpaqueSceneColorTex,
                         fs, bs->LastDrawCallCount
                     });
                 }

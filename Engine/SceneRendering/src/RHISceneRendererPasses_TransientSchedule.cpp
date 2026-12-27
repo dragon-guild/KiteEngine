@@ -436,6 +436,10 @@ namespace Kite {
         if (base.CopyVFXDepth) {
             ensurePostOpaqueDepthReady("VFX");
             std::vector<TGraph::Use> vfxUses;
+            if (base.CopyRefraction && s.inputs.world.VFX.AnyHeatDistortion() && tp.ResOpaqueColor != kInvalidTRes) {
+                addSeqPass("VFXOpaqueColorCopy", { { tp.ResOpaqueColor, TUsage::CopyDest, TAccess::Write, TLoad::None } });
+                vfxUses.push_back({ tp.ResOpaqueColor, TUsage::ShaderResource, TAccess::Read });
+            }
             pushPostOpaqueDepthRead(vfxUses);
             addSeqPass("VFXTranslucent", std::move(vfxUses));
         }
