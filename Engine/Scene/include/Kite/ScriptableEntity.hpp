@@ -475,6 +475,20 @@ namespace Kite {
         KITE_API bool SetMaterialCollectionScalar(std::string_view collectionPath, std::string_view name, float value) const;
         KITE_API bool SetMaterialCollectionVector(std::string_view collectionPath, std::string_view name, const glm::vec4& value) const;
 
+        // Non-virtual ABI v5 Destruction 1.0 helpers (M70-D0.1; preserves KITE_SCRIPT_ABI_VERSION == 5)
+        KITE_API uint32_t ApplyDestructibleRadialDamage(const glm::vec3& worldCenter,
+                                                        float radius,
+                                                        float damage,
+                                                        float impulse = 10.0f,
+                                                        float falloff = 1.0f) const;
+        KITE_API bool ApplyDestructiblePointDamage(Entity target,
+                                                   const glm::vec3& worldPoint,
+                                                   const glm::vec3& worldDir,
+                                                   float damage,
+                                                   float impulse = 10.0f) const;
+        KITE_API float GetDestructibleIntactRatio(Entity target = Entity{}) const;
+        KITE_API bool ResetDestructible(Entity target = Entity{}) const;
+
         // Non-virtual ABI v5 Plugin 2.0 contract & event helpers (preserves KITE_SCRIPT_ABI_VERSION == 5)
         KITE_API const void* QueryPluginContractRaw(const char* contractId, uint32_t minStructSize) const;
         KITE_API bool PublishPluginEventRaw(const char* topic, const void* payload, uint32_t payloadBytes);

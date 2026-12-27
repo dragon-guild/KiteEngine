@@ -19,6 +19,8 @@
 #include <Kite/NavigationComponents.hpp>
 #include <Kite/ScenePhysicsBridge.hpp>
 #include <Kite/ScenePhysicsQueries.hpp>
+#include <Kite/DestructibleComponent.hpp>
+#include <Kite/SceneDestructionSystem.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/PhysicsComponents.hpp>
 #include <Kite/AnimationClip.hpp>
@@ -758,6 +760,48 @@ namespace Kite {
                         reliable ? SendFlags::ReliableOrdered : SendFlags::Unreliable,
                         w.GetBuffer().data(), w.GetByteCount());
         return true;
+    }
+
+    uint32_t ScriptableEntity::ApplyDestructibleRadialDamage(const glm::vec3& worldCenter,
+                                                             float radius,
+                                                             float damage,
+                                                             float impulse,
+                                                             float falloff) const {
+        if (!m_Entity) return 0u;
+        auto* scene = m_Entity.GetScene();
+        if (!scene) return 0u;
+        return scene->GetDestructionSystem().ApplyRadialDamage(
+            *scene, scene->GetPhysicsScene(), worldCenter, radius, damage, impulse, falloff);
+    }
+
+    bool ScriptableEntity::ApplyDestructiblePointDamage(Entity target,
+                                                        const glm::vec3& worldPoint,
+                                                        const glm::vec3& worldDir,
+                                                        float damage,
+                                                        float impulse) const {
+        if (!m_Entity) return false;
+        auto* scene = m_Entity.GetScene();
+        if (!scene) return false;
+        const Entity resolved = target ? target : m_Entity;
+        if (!resolved) return false;
+        return scene->GetDestructionSystem().ApplyPointDamage(
+            *scene, scene->GetPhysicsScene(), static_cast<entt::entity>(resolved), worldPoint, worldDir, damage, impulse);
+    }
+
+    float ScriptableEntity::GetDestructibleIntactRatio(Entity target) const {
+        const Entity resolved = target ? target : m_Entity;
+        if (!resolved || !resolved.HasComponent<DestructibleComponent>()) return 1.0f;
+        return resolved.GetComponent<DestructibleComponent>().RuntimeIntactRatio;
+    }
+
+    bool ScriptableEntity::ResetDestructible(Entity target) const {
+        if (!m_Entity) return false;
+        auto* scene = m_Entity.GetScene();
+        if (!scene) return false;
+        const Entity resolved = target ? target : m_Entity;
+        if (!resolved) return false;
+        return scene->GetDestructionSystem().ResetDestructible(
+            *scene, scene->GetPhysicsScene(), static_cast<entt::entity>(resolved));
     }
 
     const void* ScriptableEntity::QueryPluginContractRaw(const char* contractId, uint32_t minStructSize) const {

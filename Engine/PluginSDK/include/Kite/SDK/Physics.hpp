@@ -295,6 +295,16 @@ struct PhysicsService {
     PhysicsStatus (*BatchWheelCast)(void* user, std::uint64_t owner, std::uint64_t sceneId,
                                     const WheelCastRequestPOD* requests, WheelCastResultPOD* results,
                                     std::uint32_t count);
+    // M70 Destruction 1.0 seam (appended at tail; preserves SDK::Version == 1).
+    PhysicsStatus (*ApplyDestructibleRadialDamage)(void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                                   const float* worldCenter3, float radius, float damage,
+                                                   float impulse, float falloff, std::uint32_t* outDetached);
+    PhysicsStatus (*ApplyDestructiblePointDamage)(void* user, std::uint64_t owner, EntityRef target,
+                                                  const float* worldPoint3, const float* worldDir3,
+                                                  float damage, float impulse, bool* outHit);
+    PhysicsStatus (*GetDestructibleIntactRatio)(void* user, std::uint64_t owner, EntityRef target,
+                                                float* outRatio);
+    PhysicsStatus (*ResetDestructible)(void* user, std::uint64_t owner, EntityRef target, bool* outReset);
 };
 static_assert(std::is_standard_layout_v<PhysicsRayHitPOD> && std::is_trivially_copyable_v<PhysicsRayHitPOD>);
 static_assert(std::is_standard_layout_v<StaticHeightFieldBodyDescPOD> && std::is_trivially_copyable_v<StaticHeightFieldBodyDescPOD>);

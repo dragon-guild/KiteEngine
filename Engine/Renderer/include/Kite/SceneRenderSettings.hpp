@@ -318,6 +318,7 @@ namespace Kite {
         uint8_t MSAASamples = 1; // 1 (disabled), 2, 4, 8
         bool Wireframe = false;
         bool ShowPhysicsDebug = false;
+        bool ShowDestructionConnectivity = false;
         PhysicsDrawSettings PhysicsDrawSettings;
         ViewportDebugDrawSettings DebugDraw;
         float PhysicsDepthBias = 0.0001f;

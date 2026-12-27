@@ -43,6 +43,7 @@ add_library(KiteEditorUI STATIC
     src/CustomComponentInspectors_Rendering.cpp
     src/CustomComponentInspectors_Atmosphere.cpp
     src/CustomComponentInspectors_PhysicsAudio.cpp
+    src/DestructionInspector.cpp
     src/CustomComponentInspectors_Gameplay.cpp
     src/AssetInspector.cpp
     src/ContentBrowserPanel.cpp

@@ -33,8 +33,8 @@
 
 ## Wave 4 — `ABI v5` Scripting, Editor Fracture Tool & Cooker/Lint (`M70-D0.1`..`M70-D1.2`, Phase `99.3`)
 
-- [ ] **M70-D0.1 (`C70-13`)** — Add non-virtual `ABI v5` `ScriptableEntity` helpers (`ApplyDestructibleRadialDamage`, `ApplyDestructiblePointDamage`, `GetDestructibleIntactRatio`, `ResetDestructible`) and matching `SDK::PhysicsService` contract seam preserving `SDK::Version == 1`.
-- [ ] **M70-D0.2 (`C70-14`)** — Build `Editor/UI/` **Fracture Tool** drawer (`Exploded View` slider, `Paint Anchor Support` volume/brush, `Generate Fracture`, click-to-blast `Test Impact`) and default-off M24 debug overlay **`ShowDestructionConnectivity`**.
+- [x] **M70-D0.1 (`C70-13`)** — Add non-virtual `ABI v5` `ScriptableEntity` helpers (`ApplyDestructibleRadialDamage`, `ApplyDestructiblePointDamage`, `GetDestructibleIntactRatio`, `ResetDestructible`) and matching `SDK::PhysicsService` contract seam preserving `SDK::Version == 1`.
+- [x] **M70-D0.2 (`C70-14`)** — Build `Editor/UI/` **Fracture Tool** drawer (`Exploded View` slider, `Paint Anchor Support` volume/brush, `Generate Fracture`, click-to-blast `Test Impact`) and default-off M24 debug overlay **`ShowDestructionConnectivity`**.
 - [ ] **M70-D1.1 (`C70-15`)** — Add `DestructionCooker` (`KTPK` v2 packaging with interior material & `.fracbin` reachability) and `AssetLinter` rules **`K001`–`K004`** (stale `.fracbin`, `> 24`-vert hull, missing `Anchor`, unassigned interior `MaterialSlot`).
 - [ ] **M70-D1.2 (`C70-16`)** — Add `KiteM70ToolingAndCookerTests` (`-L cpu -j 8`) verifying `ABI v5` script helpers, `KTPK` v2 cook/Strict VFS reload, and all `K001`–`K004` lint diagnostics.
 

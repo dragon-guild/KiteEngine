@@ -14,6 +14,7 @@
 
 #include <Kite/SceneExtraction.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/SceneDestructionSystem.hpp>
 #include <Kite/AnimationComponents.hpp>
 #include <Kite/AnimationStateMachine.hpp>
 #include <Kite/CompiledControllerProgram.hpp>
@@ -415,6 +416,9 @@ namespace Kite::Detail::SceneExtract {
                     }
                 }
             }
+        }
+        if (options.DebugDraw.ShowDestructionConnectivity && scene.GetPhysicsScene()) {
+            scene.GetDestructionSystem().DrawConnectivityDebug(*scene.GetPhysicsScene());
         }
     }
 

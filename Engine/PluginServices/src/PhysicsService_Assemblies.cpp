@@ -13,6 +13,8 @@
 // limitations under the License.
 
 #include "PluginServicesInternal.hpp"
+#include <Kite/DestructibleComponent.hpp>
+#include <Kite/SceneDestructionSystem.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -376,6 +378,66 @@ void InitPhysicsAssemblyService(PluginServiceSession::State& state) {
                 out.SurfaceTagId = hit.SurfaceTagId;
             }
         }
+        return SDK::PhysicsStatus::Ok;
+    };
+
+    state.PhysicsApi.ApplyDestructibleRadialDamage = [](void* user, std::uint64_t owner, std::uint64_t sceneId,
+                                                        const float* worldCenter3, float radius, float damage,
+                                                        float impulse, float falloff, std::uint32_t* outDetached) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3Local(worldCenter3) || !std::isfinite(radius) || !std::isfinite(damage)) {
+            return SDK::PhysicsStatus::InvalidArgument;
+        }
+        SceneData* sd = nullptr; Scene* rt = nullptr; PhysicsScene* physics = nullptr;
+        if (const auto s = ValidatePhysicsSceneCall(user, owner, sceneId, sd, rt, physics); s != SDK::PhysicsStatus::Ok) {
+            return s;
+        }
+        const std::uint32_t detached = rt->GetDestructionSystem().ApplyRadialDamage(
+            *rt, physics, ToVec3(worldCenter3), radius, damage, impulse, falloff);
+        if (outDetached) *outDetached = detached;
+        return SDK::PhysicsStatus::Ok;
+    };
+
+    state.PhysicsApi.ApplyDestructiblePointDamage = [](void* user, std::uint64_t owner, SDK::EntityRef target,
+                                                       const float* worldPoint3, const float* worldDir3,
+                                                       float damage, float impulse, bool* outHit) -> SDK::PhysicsStatus {
+        if (!IsFiniteFloat3Local(worldPoint3) || !IsFiniteFloat3Local(worldDir3) || !std::isfinite(damage)) {
+            return SDK::PhysicsStatus::InvalidArgument;
+        }
+        SceneData* sd = nullptr; Scene* rt = nullptr; PhysicsScene* physics = nullptr;
+        if (const auto s = ValidatePhysicsSceneCall(user, owner, target.Scene, sd, rt, physics); s != SDK::PhysicsStatus::Ok) {
+            return s;
+        }
+        Entity ent = sd->GetEntityByUUID(UUID(target.Entity));
+        if (!ent) return SDK::PhysicsStatus::StaleEntity;
+        const bool hit = rt->GetDestructionSystem().ApplyPointDamage(
+            *rt, physics, static_cast<entt::entity>(ent), ToVec3(worldPoint3), ToVec3(worldDir3, {0.0f, 1.0f, 0.0f}), damage, impulse);
+        if (outHit) *outHit = hit;
+        return SDK::PhysicsStatus::Ok;
+    };
+
+    state.PhysicsApi.GetDestructibleIntactRatio = [](void* user, std::uint64_t owner, SDK::EntityRef target,
+                                                     float* outRatio) -> SDK::PhysicsStatus {
+        if (!outRatio) return SDK::PhysicsStatus::InvalidArgument;
+        SceneData* sd = nullptr; Scene* rt = nullptr; PhysicsScene* physics = nullptr;
+        if (const auto s = ValidatePhysicsSceneCall(user, owner, target.Scene, sd, rt, physics); s != SDK::PhysicsStatus::Ok) {
+            return s;
+        }
+        Entity ent = sd->GetEntityByUUID(UUID(target.Entity));
+        if (!ent) return SDK::PhysicsStatus::StaleEntity;
+        *outRatio = ent.HasComponent<DestructibleComponent>() ? ent.GetComponent<DestructibleComponent>().RuntimeIntactRatio : 1.0f;
+        return SDK::PhysicsStatus::Ok;
+    };
+
+    state.PhysicsApi.ResetDestructible = [](void* user, std::uint64_t owner, SDK::EntityRef target,
+                                            bool* outReset) -> SDK::PhysicsStatus {
+        SceneData* sd = nullptr; Scene* rt = nullptr; PhysicsScene* physics = nullptr;
+        if (const auto s = ValidatePhysicsSceneCall(user, owner, target.Scene, sd, rt, physics); s != SDK::PhysicsStatus::Ok) {
+            return s;
+        }
+        Entity ent = sd->GetEntityByUUID(UUID(target.Entity));
+        if (!ent) return SDK::PhysicsStatus::StaleEntity;
+        const bool reset = rt->GetDestructionSystem().ResetDestructible(*rt, physics, static_cast<entt::entity>(ent));
+        if (outReset) *outReset = reset;
         return SDK::PhysicsStatus::Ok;
     };
 }

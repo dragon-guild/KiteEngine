@@ -504,6 +504,8 @@ namespace Kite {
 
     } // namespace
 
+    void RegisterBuiltinCustomInspector_Destruction();
+
     void RegisterBuiltinCustomInspectors_PhysicsAudio() {
         auto& reg = ComponentInspectorRegistry::Get();
 
@@ -549,6 +551,7 @@ namespace Kite {
         RegisterJointHooks<DistanceJoint3D>("DistanceJoint3D");
         RegisterJointHooks<ConeTwistJoint3D>("ConeTwistJoint3D");
         RegisterJointHooks<SixDOFJoint3D>("SixDOFJoint3D");
+        RegisterBuiltinCustomInspector_Destruction();
     }
 
 } // namespace Kite

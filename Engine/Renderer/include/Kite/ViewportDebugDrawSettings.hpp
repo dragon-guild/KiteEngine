@@ -23,6 +23,7 @@ namespace Kite {
     struct ViewportDebugDrawSettings {
         bool Enabled = false;
         bool ShowPhysicsDebug = false;
+        bool ShowDestructionConnectivity = false;
         PhysicsDrawSettings Physics{};
         bool ShowEntityBounds = false;
         bool ShowLightVolumes = false;
@@ -70,7 +71,7 @@ namespace Kite {
 
         bool HasAnyOverlayEnabled() const {
             if (!Enabled) return false;
-            if (ShowPhysicsDebug || ShowEntityBounds || ShowLightVolumes || ShowReflectionProbes || ShowNavMesh || ShowWindFieldGrid || ShowMotionMatching) {
+            if (ShowPhysicsDebug || ShowDestructionConnectivity || ShowEntityBounds || ShowLightVolumes || ShowReflectionProbes || ShowNavMesh || ShowWindFieldGrid || ShowMotionMatching) {
                 return true;
             }
             for (const auto& [name, on] : CustomChannels) {
