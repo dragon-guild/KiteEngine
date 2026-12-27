@@ -103,45 +103,48 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
     };
     const bool canUseBindlessFallback = candidate.Program.BindlessEligibility.Eligible && candidate.Program.BindlessFragment.IsValid();
     candidate.Native=native;
-    uint32_t rootSpace=0;for(const auto& r:candidate.Program.Reflection.Resources)rootSpace=std::max(rootSpace,r.Space+1);
-    native->LayoutDescription=candidate.Program.Reflection.BuildPipelineLayoutDesc(rootSpace);
-    if(!native->LayoutDescription.RootConstants.empty())return Fail(error,"MG_RELOAD_LAYOUT","Graph cbuffers must use descriptors",{},"Layout");
-    if (fitsDeviceDescriptorRanges(native->LayoutDescription)) {
-        if(previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch && previousReady->Program.LayoutKey==candidate.Program.LayoutKey &&
-           previousReady->Native && previousReady->Native->PipelineLayout && previousReady->Native->PipelineLayout->IsValid())
-            native->PipelineLayout=previousReady->Native->PipelineLayout;
-        else {
-            native->PipelineLayout=std::make_shared<RHI::RHIPipelineLayout>();
-            if(layoutBuilds)++(*layoutBuilds);
-            if(!native->PipelineLayout->Init(native->LayoutDescription))return Fail(error,"MG_RELOAD_LAYOUT","Native graph layout creation failed",{},"Layout");
-        }
-        if(!GetPipeline(candidate))return Fail(error,"MG_RELOAD_PIPELINE","Native graph pipeline validation failed",{},"NativePipeline");
-        if(candidate.Program.SkinnedVertex.IsValid()) {
-            uint32_t skinnedRootSpace=0;for(const auto& r:candidate.Program.SkinnedReflection.Resources)skinnedRootSpace=std::max(skinnedRootSpace,r.Space+1);
-            native->SkinnedLayoutDescription=candidate.Program.SkinnedReflection.BuildPipelineLayoutDesc(skinnedRootSpace);
-            if(!native->SkinnedLayoutDescription.RootConstants.empty())return Fail(error,"MG_RELOAD_LAYOUT","Skinned graph cbuffers must use descriptors",{},"Layout");
-            if (fitsDeviceDescriptorRanges(native->SkinnedLayoutDescription)) {
-                native->SkinnedVSBytecode=candidate.Program.SkinnedVertex;
-                native->HasSkinnedPass=true;
-                if(previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch && previousReady->Program.LayoutKey==candidate.Program.LayoutKey &&
-                   previousReady->Native && previousReady->Native->SkinnedPipelineLayout && previousReady->Native->SkinnedPipelineLayout->IsValid())
-                    native->SkinnedPipelineLayout=previousReady->Native->SkinnedPipelineLayout;
-                else {
-                    native->SkinnedPipelineLayout=std::make_shared<RHI::RHIPipelineLayout>();
-                    if(!native->SkinnedPipelineLayout->Init(native->SkinnedLayoutDescription))return Fail(error,"MG_RELOAD_LAYOUT","Native skinned graph layout creation failed",{},"Layout");
-                }
-                const bool isThinTranslucent = (candidate.Program.Graph.ShadingModel == "ThinTranslucent");
-                const bool isSeparate = candidate.Program.RenderAfterDOF;
-                if(!CreateCustomMaterialPipeline(*native,candidate.Target.Color,candidate.Target.Depth,candidate.Target.Samples,
-                    Surface(candidate.Program.SurfaceType),Cull(candidate.Program.CullMode),candidate.Program.DepthWrite,
-                    false,false,false,false,true,false,false,false,isSeparate,isThinTranslucent))
-                    return Fail(error,"MG_RELOAD_PIPELINE","Native skinned graph pipeline validation failed",{},"NativePipeline");
-            } else if (!canUseBindlessFallback) {
-                return Fail(error,"MG_RELOAD_LAYOUT","Native skinned graph layout exceeds device descriptor range limit",{},"Layout");
+    const bool hasSurfacePass = candidate.Program.Vertex.IsValid() && candidate.Program.Fragment.IsValid();
+    if (hasSurfacePass) {
+        uint32_t rootSpace=0;for(const auto& r:candidate.Program.Reflection.Resources)rootSpace=std::max(rootSpace,r.Space+1);
+        native->LayoutDescription=candidate.Program.Reflection.BuildPipelineLayoutDesc(rootSpace);
+        if(!native->LayoutDescription.RootConstants.empty())return Fail(error,"MG_RELOAD_LAYOUT","Graph cbuffers must use descriptors",{},"Layout");
+        if (fitsDeviceDescriptorRanges(native->LayoutDescription)) {
+            if(previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch && previousReady->Program.LayoutKey==candidate.Program.LayoutKey &&
+               previousReady->Native && previousReady->Native->PipelineLayout && previousReady->Native->PipelineLayout->IsValid())
+                native->PipelineLayout=previousReady->Native->PipelineLayout;
+            else {
+                native->PipelineLayout=std::make_shared<RHI::RHIPipelineLayout>();
+                if(layoutBuilds)++(*layoutBuilds);
+                if(!native->PipelineLayout->Init(native->LayoutDescription))return Fail(error,"MG_RELOAD_LAYOUT","Native graph layout creation failed",{},"Layout");
             }
+            if(!GetPipeline(candidate))return Fail(error,"MG_RELOAD_PIPELINE","Native graph pipeline validation failed",{},"NativePipeline");
+            if(candidate.Program.SkinnedVertex.IsValid()) {
+                uint32_t skinnedRootSpace=0;for(const auto& r:candidate.Program.SkinnedReflection.Resources)skinnedRootSpace=std::max(skinnedRootSpace,r.Space+1);
+                native->SkinnedLayoutDescription=candidate.Program.SkinnedReflection.BuildPipelineLayoutDesc(skinnedRootSpace);
+                if(!native->SkinnedLayoutDescription.RootConstants.empty())return Fail(error,"MG_RELOAD_LAYOUT","Skinned graph cbuffers must use descriptors",{},"Layout");
+                if (fitsDeviceDescriptorRanges(native->SkinnedLayoutDescription)) {
+                    native->SkinnedVSBytecode=candidate.Program.SkinnedVertex;
+                    native->HasSkinnedPass=true;
+                    if(previousReady && previousReady->DeviceEpoch==candidate.DeviceEpoch && previousReady->Program.LayoutKey==candidate.Program.LayoutKey &&
+                       previousReady->Native && previousReady->Native->SkinnedPipelineLayout && previousReady->Native->SkinnedPipelineLayout->IsValid())
+                        native->SkinnedPipelineLayout=previousReady->Native->SkinnedPipelineLayout;
+                    else {
+                        native->SkinnedPipelineLayout=std::make_shared<RHI::RHIPipelineLayout>();
+                        if(!native->SkinnedPipelineLayout->Init(native->SkinnedLayoutDescription))return Fail(error,"MG_RELOAD_LAYOUT","Native skinned graph layout creation failed",{},"Layout");
+                    }
+                    const bool isThinTranslucent = (candidate.Program.Graph.ShadingModel == "ThinTranslucent");
+                    const bool isSeparate = candidate.Program.RenderAfterDOF;
+                    if(!CreateCustomMaterialPipeline(*native,candidate.Target.Color,candidate.Target.Depth,candidate.Target.Samples,
+                        Surface(candidate.Program.SurfaceType),Cull(candidate.Program.CullMode),candidate.Program.DepthWrite,
+                        false,false,false,false,true,false,false,false,isSeparate,isThinTranslucent))
+                        return Fail(error,"MG_RELOAD_PIPELINE","Native skinned graph pipeline validation failed",{},"NativePipeline");
+                } else if (!canUseBindlessFallback) {
+                    return Fail(error,"MG_RELOAD_LAYOUT","Native skinned graph layout exceeds device descriptor range limit",{},"Layout");
+                }
+            }
+        } else if (!canUseBindlessFallback) {
+            return Fail(error,"MG_RELOAD_LAYOUT","Native graph layout exceeds device descriptor range limit",{},"Layout");
         }
-    } else if (!canUseBindlessFallback) {
-        return Fail(error,"MG_RELOAD_LAYOUT","Native graph layout exceeds device descriptor range limit",{},"Layout");
     }
     if (candidate.Program.BindlessEligibility.Eligible && candidate.Program.BindlessFragment.IsValid()) {
         native->BindlessVSBytecode = candidate.Program.BindlessVertex;
@@ -222,7 +225,8 @@ bool MaterialGraphRuntime::FinalizeNativeGeneration(const MaterialGraphDocument&
             }
         }
     }
-    if ((!native->PipelineLayout || !native->PipelineLayout->IsValid()) && !native->HasBindlessPass) {
+    const bool hasParticleCandidate = candidate.Program.ParticleBillboardVertex.IsValid() && candidate.Program.ParticleFragment.IsValid();
+    if ((!native->PipelineLayout || !native->PipelineLayout->IsValid()) && !native->HasBindlessPass && !hasParticleCandidate) {
         return Fail(error, "MG_RELOAD_LAYOUT", "Native graph layout creation failed", {}, "Layout");
     }
     if (candidate.Program.ReceiverPrepFragment.IsValid() &&

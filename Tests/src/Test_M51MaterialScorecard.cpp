@@ -965,6 +965,7 @@ namespace {
                             probe("legacy", true, true, false, missing) && packed.ProvesDisplacement(flat) &&
                             silhouette(packed) && flat.Depth == missing.Depth, std::string(tag) + ": flat height mismatch");
                         std::unordered_map<std::string, std::string> fingerprints;
+                        renderer.GetCustomProgramCache().SetAsyncMaterialGraphCompilation(false);
                         const auto selected = renderer.GetCustomProgramCache().SelectMaterialGraph(graphUri, device, fingerprints);
                         if (!selected.Generation) {
                             std::cerr << "[FAIL] height graph compilation: " << selected.Diagnostic << "\n";

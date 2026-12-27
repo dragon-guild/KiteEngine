@@ -271,6 +271,7 @@ namespace Kite {
     struct SelectedMaterialGraph {
         std::shared_ptr<const MaterialGraphReadyGeneration> Generation;
         std::string Diagnostic;
+        bool IsPlaceholder = false;
     };
 
     struct CandidateBuildResult {
@@ -316,6 +317,8 @@ namespace Kite {
             const RHI::RHIDevice& device,
             std::unordered_map<std::string, std::string>& frameFingerprints,
             std::string_view permutationKey = {});
+        KITE_API bool PrewarmVFXMaterialGraph(const std::string& rawAssetPath,
+            const RHI::RHIDevice& device);
         KITE_API void SetActiveMaterialQuality(std::string_view qualityTier);
         std::string_view GetActiveMaterialQuality() const { return m_ActiveMaterialQuality; }
         bool PeekMaterialGraphFeatures(const std::string& rawAssetPath, RHI::RHIType backend,
@@ -374,7 +377,7 @@ namespace Kite {
         std::unordered_map<CustomProgramKey, std::shared_ptr<MaterialGraphCacheEntry>, CustomProgramKeyHash> m_MaterialGraphEntries;
         std::unordered_map<std::string, PublishedMaterialGraphOverride> m_PublishedGraphOverrides;
         uint64_t m_NextPublishedGraphRevision = 1;
-        bool m_AsyncMaterialGraphCompilation = false;
+        bool m_AsyncMaterialGraphCompilation = true;
         AsyncMaterialCompileStats m_AsyncStats{};
         std::vector<std::shared_ptr<PendingAsyncMaterialCompile>> m_PendingAsyncCompiles;
         std::unique_ptr<MaterialGraphRuntime> m_PlaceholderRuntime;

@@ -433,10 +433,10 @@ namespace Kite {
                         ++m_AsyncStats.QueuedCount;
                     }
                     if (entry.ReadyGeneration && entry.ReadyGeneration->DeviceEpoch == epoch) {
-                        return SelectedMaterialGraph{ entry.ReadyGeneration, entry.Diagnostic };
+                        return SelectedMaterialGraph{ entry.ReadyGeneration, entry.Diagnostic, false };
                     }
                     ++m_AsyncStats.PlaceholderReturns;
-                    return SelectedMaterialGraph{ GetOrCreateNeutralPlaceholderGeneration(device), entry.Diagnostic };
+                    return SelectedMaterialGraph{ GetOrCreateNeutralPlaceholderGeneration(device), entry.Diagnostic, true };
                 }
                 if (!entry.Runtime || entry.LastIdentity != doc.Identity) {
                     entry.Runtime = std::make_unique<MaterialGraphRuntime>(doc.Identity, target);
@@ -487,9 +487,18 @@ namespace Kite {
             ? entry.ReadyGeneration : nullptr;
         if (m_AsyncMaterialGraphCompilation && !ready) {
             ++m_AsyncStats.PlaceholderReturns;
-            return SelectedMaterialGraph{ GetOrCreateNeutralPlaceholderGeneration(device), entry.Diagnostic };
+            return SelectedMaterialGraph{ GetOrCreateNeutralPlaceholderGeneration(device), entry.Diagnostic, true };
         }
-        return SelectedMaterialGraph{ ready, entry.Diagnostic };
+        return SelectedMaterialGraph{ ready, entry.Diagnostic, false };
+    }
+
+    bool CustomProgramCache::PrewarmVFXMaterialGraph(const std::string& rawAssetPath, const RHI::RHIDevice& device) {
+        if (rawAssetPath.empty() || !m_AsyncMaterialGraphCompilation) {
+            return false;
+        }
+        std::unordered_map<std::string, std::string> fingerprints;
+        const SelectedMaterialGraph selected = SelectMaterialGraph(rawAssetPath, device, fingerprints);
+        return selected.Generation != nullptr || !m_PendingAsyncCompiles.empty();
     }
 
     bool CustomProgramCache::PeekMaterialGraphFeatures(const std::string& rawAssetPath, RHI::RHIType backend,

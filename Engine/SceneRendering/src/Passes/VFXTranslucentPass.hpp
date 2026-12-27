@@ -315,6 +315,25 @@ namespace Kite::Passes {
             std::vector<RHI::RHIBuffer> ConstantBuffers;
             std::vector<std::shared_ptr<const RHI::RHITexture>> Textures;
             std::vector<nri::DescriptorSet*> Sets;
+            // M69-B0 prepare cache key (skips GraphDescriptorPool.Reset, ResolveSurface, PSO lookup in steady state)
+            uint64_t GenerationID = 0ull;
+            uint64_t DeviceEpoch = 0ull;
+            nri::Format ColorFormat = nri::Format::UNKNOWN;
+            nri::Format DepthFormat = nri::Format::UNKNOWN;
+            uint8_t SampleCount = 0u;
+            VFXBlendMode BlendMode = VFXBlendMode::AlphaBlend;
+            VFXGeometryMode GeometryMode = VFXGeometryMode::Billboard;
+            CullMode Cull = CullMode::None;
+            bool OpaqueMesh = false;
+            bool UseTAA = false;
+            bool UseSSR = false;
+            bool UseSSS = false;
+            bool UseGTAO = false;
+            bool ReverseWinding = false;
+            bool IsGpuIndirect = false;
+            glm::vec2 CachedInvTexSize{0.0f};
+            int32_t DrawConstantsCBIndex = -1;
+            std::vector<nri::Descriptor*> BoundDescriptors;
         };
 
         struct FrameSlot {
@@ -374,6 +393,25 @@ namespace Kite::Passes {
                                 const char* passName,
                                 const SceneFrameState& fs,
                                 const FrameSlot& activeSlot) const;
+        void ResolveMaterialGraphDraws(FrameSlot& activeSlot,
+                                       SceneFrameState& fs,
+                                       const RenderVFXSnapshot& vfx,
+                                       uint32_t width,
+                                       uint32_t height,
+                                       const std::shared_ptr<const RHI::RHITexture>& whiteTex,
+                                       const std::shared_ptr<const RHI::RHITexture>& flatNormal,
+                                       const std::shared_ptr<const RHI::RHITexture>& blackTex,
+                                       const std::shared_ptr<const RHI::RHITexture>& transparentBlackTex,
+                                       const std::shared_ptr<const RHI::RHITexture>& defaultIrr,
+                                       const std::shared_ptr<const RHI::RHITexture>& defaultPref,
+                                       const std::shared_ptr<const RHI::RHITexture>& defaultBRDF,
+                                       nri::Descriptor* softDepthSRV,
+                                       nri::Descriptor* opaqueColorSRV,
+                                       nri::Descriptor* fogIntSRV,
+                                       nri::Descriptor* fogMediaSRV,
+                                       nri::Descriptor* fogCBV,
+                                       ViewContext& viewCtx);
+
         bool EnsureOffscreenTierTargets(VFXRenderResolution res, uint32_t fullW, uint32_t fullH);
         nri::Pipeline* GetOrCreateOffscreenDepthDownsamplePipeline();
         nri::Pipeline* GetOrCreateOffscreenCompositePipeline(nri::Format colorFormat);
@@ -427,6 +465,10 @@ namespace Kite::Passes {
         std::vector<uint32_t> m_ScratchRibbonIndices;
         std::vector<uint32_t> m_ScratchSortedIndices;
         std::vector<uint32_t> m_ScratchBatchOrder;
+        std::vector<uint32_t> m_ScratchPreOrder;
+        std::vector<uint32_t> m_ScratchPostOrder;
+        std::vector<uint32_t> m_ScratchLocalIndices;
+        std::unordered_map<std::string, std::string> m_ScratchGraphFingerprints;
         std::vector<Kite::VFXSortKey> m_ScratchSortKeys;
         std::vector<VFXEmitterHeader> m_ScratchHeaders;
         std::vector<glm::vec4> m_ScratchCustomData;

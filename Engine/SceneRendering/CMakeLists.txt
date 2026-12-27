@@ -73,6 +73,7 @@ add_library(KiteSceneRendering OBJECT
     src/Passes/VFXTranslucentPass.cpp
     src/Passes/VFXTranslucentPass_Pipelines.cpp
     src/Passes/VFXTranslucentPass_Prepare.cpp
+    src/Passes/VFXTranslucentPass_GraphDraws.cpp
     src/Passes/VFXTranslucentPass_PrepareViewAndDraw.cpp
     src/Passes/VFXTranslucentPass_Stages.cpp
     src/Passes/SkyboxAndResolvePass.cpp
