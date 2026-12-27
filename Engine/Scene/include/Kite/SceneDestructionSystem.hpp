@@ -43,6 +43,14 @@ namespace Kite {
         uint32_t InteriorMatHash = 0u;
     };
 
+    struct DestructibleStaticBatchDraw {
+        const DestructibleMeshData* Asset = nullptr;
+        std::uintptr_t EntityKey = 0;
+        uint64_t StaticVersion = 0ull;
+        glm::mat4 BaseWorldTransform{1.0f};
+        std::vector<uint32_t> GroundedChunkIndices;
+    };
+
     struct DestructionImpactEvent {
         entt::entity Entity = entt::null;
         glm::vec3 WorldPoint{0.0f};
@@ -91,9 +99,11 @@ namespace Kite {
         struct ActiveEntityState {
             std::shared_ptr<const DestructibleMeshData> Asset;
             glm::mat4 BaseWorldTransform{1.0f};
+            glm::mat4 BaseWorldTransformInv{1.0f};
             glm::vec3 BaseWorldPos{0.0f};
             glm::quat BaseWorldRot{1.0f, 0.0f, 0.0f, 0.0f};
             glm::vec3 BaseWorldScale{1.0f};
+            uint64_t StaticGeometryVersion = 1ull;
             PhysicsBodyHandle StaticBody{};
             bool HidOriginalMesh = false;
             std::vector<ChunkState> ChunkStates;
@@ -145,6 +155,9 @@ namespace Kite {
 
         KITE_API void CollectActiveChunkDraws(std::vector<DestructibleChunkDrawInstance>& outDraws,
                                               PhysicsScene* physicsScene = nullptr) const;
+        KITE_API void CollectActiveStaticBatches(std::vector<DestructibleStaticBatchDraw>& outBatches) const;
+        KITE_API void CollectActiveDynamicAndPreviewDraws(std::vector<DestructibleChunkDrawInstance>& outDraws,
+                                                          PhysicsScene* physicsScene = nullptr) const;
 
         // Telemetry & diagnostics (read by tests and Editor connectivity overlay)
         size_t GetActiveFracturedEntityCount() const { return m_ActiveEntities.size(); }

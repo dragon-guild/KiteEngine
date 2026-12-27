@@ -187,6 +187,8 @@ bool SceneDestructionSystem::EnsureFractured(Scene& scene, PhysicsScene* physics
     ActiveEntityState state;
     state.Asset = asset;
     state.BaseWorldTransform = ComputeAssetBaseTransform(reg, entity, tc.WorldMatrix, *asset);
+    state.BaseWorldTransformInv = glm::inverse(state.BaseWorldTransform);
+    state.StaticGeometryVersion = 1ull;
     DecomposeTRS(state.BaseWorldTransform, state.BaseWorldPos, state.BaseWorldRot, state.BaseWorldScale);
 
     const size_t chunkCount = asset->Chunks.size();
@@ -328,6 +330,7 @@ void SceneDestructionSystem::RunConnectivityBFSAndDetach(Scene& scene,
 
     m_LastImpactDetachedCount = detachedTotal;
     if (detachedTotal > 0u) {
+        ++state.StaticGeometryVersion;
         RebuildStaticGroundedBody(physicsScene, entity, state);
         UpdateIntactRatio(scene, entity, state);
     }
@@ -352,7 +355,7 @@ bool SceneDestructionSystem::ApplyPointDamage(Scene& scene,
     auto& state = m_ActiveEntities[entity];
     const auto& asset = *state.Asset;
     const auto& g = asset.Graph;
-    const glm::vec3 localPt = glm::vec3(glm::inverse(state.BaseWorldTransform) * glm::vec4(worldPoint, 1.0f));
+    const glm::vec3 localPt = glm::vec3(state.BaseWorldTransformInv * glm::vec4(worldPoint, 1.0f));
 
     // Find closest chunk to impact point and apply strain to its incident graph edges + blast radius
     uint32_t closest = 0u;
@@ -775,11 +778,14 @@ bool SceneDestructionSystem::ApplyDestroyedChunkMask(Scene& scene, PhysicsScene*
 
     auto& state = m_ActiveEntities[entity];
     const auto& dcRef = reg.get<DestructibleComponent>(entity);
+    bool changedGrounded = false;
     for (uint32_t i = 0; i < static_cast<uint32_t>(state.ChunkStates.size()); ++i) {
-        if (dcRef.IsChunkDestroyed(i)) {
+        if (dcRef.IsChunkDestroyed(i) && state.ChunkStates[i] != ChunkState::Removed) {
+            if (state.ChunkStates[i] == ChunkState::StaticGrounded) changedGrounded = true;
             state.ChunkStates[i] = ChunkState::Removed;
         }
     }
+    if (changedGrounded) ++state.StaticGeometryVersion;
     RebuildStaticGroundedBody(physicsScene, entity, state);
     UpdateIntactRatio(scene, entity, state);
     return true;
@@ -998,10 +1004,76 @@ void SceneDestructionSystem::CollectActiveChunkDraws(std::vector<DestructibleChu
         const glm::mat4 bodyWorld = glm::translate(glm::mat4(1.0f), bPos) *
                                     glm::mat4_cast(bRot) *
                                     glm::scale(glm::mat4(1.0f), st.BaseWorldScale * fade);
+        const glm::vec3 spawnLocal = glm::vec3(st.BaseWorldTransformInv * glm::vec4(db.SpawnPosition, 1.0f));
         for (const uint32_t ci : db.ChunkIndices) {
             if (ci >= st.Asset->Chunks.size()) continue;
-            const glm::vec3 localOffset = st.Asset->Chunks[ci].Centroid -
-                                          glm::vec3(glm::inverse(st.BaseWorldTransform) * glm::vec4(db.SpawnPosition, 1.0f));
+            const glm::vec3 localOffset = st.Asset->Chunks[ci].Centroid - spawnLocal;
+            outDraws.push_back({ st.Asset.get(), ci, bodyWorld * glm::translate(glm::mat4(1.0f), localOffset), fade, extHash, intHash });
+        }
+    }
+}
+
+void SceneDestructionSystem::CollectActiveStaticBatches(std::vector<DestructibleStaticBatchDraw>& outBatches) const {
+    for (const auto& [e, st] : m_ActiveEntities) {
+        if (!st.Asset) continue;
+        DestructibleStaticBatchDraw batch;
+        batch.Asset = st.Asset.get();
+        batch.EntityKey = static_cast<std::uintptr_t>(e) ^ reinterpret_cast<std::uintptr_t>(st.Asset.get());
+        batch.StaticVersion = st.StaticGeometryVersion;
+        batch.BaseWorldTransform = st.BaseWorldTransform;
+        batch.GroundedChunkIndices.reserve(st.ChunkStates.size());
+        for (uint32_t i = 0u; i < static_cast<uint32_t>(st.ChunkStates.size()); ++i) {
+            if (st.ChunkStates[i] == ChunkState::StaticGrounded) {
+                batch.GroundedChunkIndices.push_back(i);
+            }
+        }
+        if (!batch.GroundedChunkIndices.empty()) {
+            outBatches.push_back(std::move(batch));
+        }
+    }
+}
+
+void SceneDestructionSystem::CollectActiveDynamicAndPreviewDraws(std::vector<DestructibleChunkDrawInstance>& outDraws,
+                                                                 PhysicsScene* physicsScene) const {
+    for (const auto& [e, ps] : m_PreviewStates) {
+        if (ps.ExplodedFactor <= 0.001f || !ps.Asset) continue;
+        if (m_ActiveEntities.find(e) != m_ActiveEntities.end()) continue;
+        const glm::vec3 assetCenter = 0.5f * (ps.Asset->BoundsMin + ps.Asset->BoundsMax);
+        const uint32_t extHash = HashPathFNV(ps.Asset->ExteriorMaterialPath);
+        const uint32_t intHash = HashPathFNV(ps.Asset->InteriorMaterialPath);
+        for (uint32_t i = 0; i < static_cast<uint32_t>(ps.Asset->Chunks.size()); ++i) {
+            const auto& c = ps.Asset->Chunks[i];
+            glm::vec3 dir = c.Centroid - assetCenter;
+            const float len = glm::length(dir);
+            dir = (len > 1e-4f) ? (dir / len) : glm::vec3(0.0f, 1.0f, 0.0f);
+            const glm::vec3 offsetPos = c.Centroid + dir * (ps.ExplodedFactor * 1.5f);
+            outDraws.push_back({ ps.Asset.get(), i, ps.BaseWorldTransform * glm::translate(glm::mat4(1.0f), offsetPos), 1.0f, extHash, intHash });
+        }
+    }
+
+    for (const auto& db : m_DynamicBodies) {
+        const auto it = m_ActiveEntities.find(db.Owner);
+        if (it == m_ActiveEntities.end() || !it->second.Asset) continue;
+        const auto& st = it->second;
+        const uint32_t extHash = HashPathFNV(st.Asset->ExteriorMaterialPath);
+        const uint32_t intHash = HashPathFNV(st.Asset->InteriorMaterialPath);
+
+        const float remain = db.LifetimeSec - db.AgeSec;
+        const float fade = (db.FadeOutSec > 1e-4f) ? std::clamp(remain / db.FadeOutSec, 0.0f, 1.0f) : 1.0f;
+
+        glm::vec3 bPos = db.SpawnPosition;
+        glm::quat bRot = db.SpawnRotation;
+        if (physicsScene && db.Body.IsValid() && physicsScene->IsBodyAlive(db.Body)) {
+            bPos = physicsScene->GetBodyPosition(db.Body);
+            bRot = physicsScene->GetBodyRotation(db.Body);
+        }
+        const glm::mat4 bodyWorld = glm::translate(glm::mat4(1.0f), bPos) *
+                                    glm::mat4_cast(bRot) *
+                                    glm::scale(glm::mat4(1.0f), st.BaseWorldScale * fade);
+        const glm::vec3 spawnLocal = glm::vec3(st.BaseWorldTransformInv * glm::vec4(db.SpawnPosition, 1.0f));
+        for (const uint32_t ci : db.ChunkIndices) {
+            if (ci >= st.Asset->Chunks.size()) continue;
+            const glm::vec3 localOffset = st.Asset->Chunks[ci].Centroid - spawnLocal;
             outDraws.push_back({ st.Asset.get(), ci, bodyWorld * glm::translate(glm::mat4(1.0f), localOffset), fade, extHash, intHash });
         }
     }

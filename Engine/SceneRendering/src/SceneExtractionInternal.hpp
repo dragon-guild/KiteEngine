@@ -220,6 +220,8 @@ namespace Kite::Detail::SceneExtract {
         uint32_t ChunkIndex = 0;
         uint32_t MaterialSlot = 0;
         uint32_t MeshIndex = UINT32_MAX;
+        bool IsStaticBatch = false;
+        uint64_t StaticVersion = 0ull;
         glm::vec3 LocalMin{ 0.0f };
         glm::vec3 LocalMax{ 0.0f };
         std::vector<RHI::RHIVertex3D> Vertices;
