@@ -169,6 +169,10 @@ namespace Kite {
         float PenetrationSlop = 0.02f;           // clamped [0.0001f, 0.5f]
         bool AllowSleepingByDefault = true;
         bool DeterministicSimulation = true;
+        // M70-C0: Bounded Jolt DEBRIS pool configuration for destructible chunks
+        u32 MaxActiveDebrisBodies = 128;         // clamped [16, 1024]
+        float MaxDebrisLifetimeSec = 12.0f;      // clamped [1.0f, 120.0f]
+        float DebrisFadeOutSec = 2.0f;           // clamped [0.1f, 15.0f]
 
         void ApplyScalePreset(PhysicsWorldScalePreset preset) noexcept {
             ScalePreset = preset;

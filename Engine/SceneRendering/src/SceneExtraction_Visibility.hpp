@@ -14,6 +14,7 @@
 
 #pragma once
 #include "SceneExtractionInternal.hpp"
+#include <Kite/DestructibleComponent.hpp>
 #include <Kite/SceneSpatialGrid.hpp>
 #include <Kite/TrackedTempArena.hpp>
 
@@ -35,6 +36,7 @@ namespace Kite::Detail::SceneExtract {
         using StateStorage = decltype(std::declval<const entt::registry&>().storage<EntityStateComponent>());
         using LayerStorage = decltype(std::declval<const entt::registry&>().storage<LayerComponent>());
         using MaterialStorage = decltype(std::declval<const entt::registry&>().storage<MaterialComponent>());
+        using DestructibleStorage = decltype(std::declval<const entt::registry&>().storage<DestructibleComponent>());
         SpatialMeshEntry Prepare(entt::entity e, const TransformComponent& tc, const MeshInstance3D& mesh);
         const SceneExtractionOptions& m_Options;
         const PresentationMotionResolver& m_Motion;
@@ -43,11 +45,13 @@ namespace Kite::Detail::SceneExtract {
         StateStorage m_StateStorage = nullptr;
         LayerStorage m_LayerStorage = nullptr;
         MaterialStorage m_MaterialStorage = nullptr;
+        DestructibleStorage m_DestructibleStorage = nullptr;
         bool m_Gameplay;
         bool m_TransformsUpToDate = false;
         bool m_Prepared = false;
         bool m_HasStateComp = false;
         bool m_HasMaterialComp = false;
+        bool m_HasDestructibleComp = false;
         bool m_CullingAlwaysPass = true;
         bool m_CullingAlwaysFail = false;
         std::array<SpatialView, 2> m_AutoViews{};

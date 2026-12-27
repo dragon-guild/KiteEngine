@@ -28,6 +28,9 @@ namespace Kite::Detail::SceneExtract {
 
     bool MeshVisibilityQuery::Eligible(entt::entity e, const MeshInstance3D& mesh) const {
         if (mesh.AssetPath.empty() && !mesh.RHIMeshAsset && !mesh.Source) return false;
+        if (m_HasDestructibleComp && m_DestructibleStorage->contains(e) && m_DestructibleStorage->get(e).IsFractured) {
+            return false;
+        }
         if (m_HasStateComp && m_StateStorage->contains(e) && !m_StateStorage->get(e).IsVisibleInView(m_Gameplay)) {
             return false;
         }
@@ -139,9 +142,11 @@ namespace Kite::Detail::SceneExtract {
           m_StateStorage(motion.Registry->storage<EntityStateComponent>()),
           m_LayerStorage(motion.Registry->storage<LayerComponent>()),
           m_MaterialStorage(motion.Registry->storage<MaterialComponent>()),
+          m_DestructibleStorage(motion.Registry->storage<DestructibleComponent>()),
           m_Gameplay(gameplay), m_TransformsUpToDate(transformsUpToDate),
           m_HasStateComp(m_StateStorage != nullptr && !m_StateStorage->empty()),
           m_HasMaterialComp(m_MaterialStorage != nullptr && !m_MaterialStorage->empty()),
+          m_HasDestructibleComp(m_DestructibleStorage != nullptr && !m_DestructibleStorage->empty()),
           m_Views(options.MeshViews) {
         const bool hasLayers = (m_LayerStorage != nullptr && !m_LayerStorage->empty());
         if (options.CullingMask == 0xFFFFFFFFu) {

@@ -1108,6 +1108,7 @@ namespace Kite {
         {
             KITE_PROFILE_SCOPE_CAT("Scene::Extract::ProceduralAndFoliage", "Render");
             ExtractProceduralAndFoliage(scene, options, isGameplayView, hasFrustumCullMatrix, cameraFrustumVPZO, motionResolver, world);
+            ExtractDestructibleChunks(scene, motionResolver, world);
         }
         {
             KITE_PROFILE_SCOPE_CAT("Scene::Extract::SkeletalAndVFX", "Render");

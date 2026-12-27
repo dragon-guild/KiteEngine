@@ -25,6 +25,7 @@ add_library(KiteSceneRendering OBJECT
     src/SceneExtraction_Resources.cpp
     src/SceneExtraction_ProceduralResolve.cpp
     src/SceneExtraction_Entities.cpp
+    src/SceneExtraction_Destruction.cpp
     src/SceneExtraction_LightingAndSky.cpp
     src/SceneExtraction_SkeletalAndVFX.cpp
     src/SceneExtraction_Debug.cpp

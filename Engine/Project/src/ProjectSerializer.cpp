@@ -236,6 +236,9 @@ namespace Kite {
         cfg.TempAllocatorSizeMB = std::clamp(cfg.TempAllocatorSizeMB, 4u, 256u);
         cfg.BounceVelocityThreshold = ClampFiniteFloat(cfg.BounceVelocityThreshold, 0.0f, 100.0f, 1.0f);
         cfg.PenetrationSlop = ClampFiniteFloat(cfg.PenetrationSlop, 1.0e-4f, 0.5f, 0.02f);
+        cfg.MaxActiveDebrisBodies = std::clamp(cfg.MaxActiveDebrisBodies, 16u, 1024u);
+        cfg.MaxDebrisLifetimeSec = ClampFiniteFloat(cfg.MaxDebrisLifetimeSec, 1.0f, 120.0f, 12.0f);
+        cfg.DebrisFadeOutSec = ClampFiniteFloat(cfg.DebrisFadeOutSec, 0.1f, 15.0f, 2.0f);
     }
 
     void ProjectSerializer::AppendPhysicsSettingsYaml(std::ostream& out, const ProjectPhysicsSettings& raw) {
@@ -257,6 +260,9 @@ namespace Kite {
         out << "    PenetrationSlop: " << ps.PenetrationSlop << "\n";
         out << "    AllowSleepingByDefault: " << (ps.AllowSleepingByDefault ? "true" : "false") << "\n";
         out << "    DeterministicSimulation: " << (ps.DeterministicSimulation ? "true" : "false") << "\n";
+        out << "    MaxActiveDebrisBodies: " << ps.MaxActiveDebrisBodies << "\n";
+        out << "    MaxDebrisLifetimeSec: " << ps.MaxDebrisLifetimeSec << "\n";
+        out << "    DebrisFadeOutSec: " << ps.DebrisFadeOutSec << "\n";
     }
 
     static void ClampAudioSettings(ProjectAudioSettings& cfg) {
@@ -1133,6 +1139,9 @@ namespace Kite {
                             else if (key == "PenetrationSlop") ps.PenetrationSlop = std::stof(val);
                             else if (key == "AllowSleepingByDefault") ps.AllowSleepingByDefault = parseBool(val);
                             else if (key == "DeterministicSimulation") ps.DeterministicSimulation = parseBool(val);
+                            else if (key == "MaxActiveDebrisBodies") ps.MaxActiveDebrisBodies = static_cast<u32>(std::stoul(val));
+                            else if (key == "MaxDebrisLifetimeSec") ps.MaxDebrisLifetimeSec = std::stof(val);
+                            else if (key == "DebrisFadeOutSec") ps.DebrisFadeOutSec = std::stof(val);
                         } catch (...) {}
                     }
                 } else if (section == Section::AudioSettings) {

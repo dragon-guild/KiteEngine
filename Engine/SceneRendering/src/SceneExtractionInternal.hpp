@@ -311,6 +311,10 @@ namespace Kite::Detail::SceneExtract {
                                      const PresentationMotionResolver& motionResolver,
                                      RenderWorld& world);
 
+    void ExtractDestructibleChunks(const Scene& scene,
+                                   const PresentationMotionResolver& motionResolver,
+                                   RenderWorld& world);
+
     void ExtractSkeletalAndVFX(const Scene& scene,
                                const SceneExtractionOptions& options,
                                bool isGameplayView,

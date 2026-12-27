@@ -26,8 +26,8 @@
 
 ## Wave 3 — Bounded Jolt `DEBRIS` Pool, Batched Rendering & Couplings (`M70-C0.1`..`M70-C1.2`, Phase `99.2`)
 
-- [ ] **M70-C0.1 (`C70-09`)** — Add `DebrisPool` settings to `ProjectPhysicsSettings` ([`Project.hpp`](../../../Engine/Project/include/Kite/Project.hpp): `MaxActiveDebrisBodies = 128`, `MaxDebrisLifetimeSec`, `DebrisFadeOutSec`) enforcing M29D `DEBRIS` broadphase layer ([`PhysicsLayers.hpp`](../../../Engine/Physics/include/Kite/PhysicsLayers.hpp)), `IsDebris = true`, `AllowSleeping = true`, and FIFO fade/recycle eviction.
-- [ ] **M70-C0.2 (`C70-10`)** — Publish active chunk transforms from `SceneDestructionSystem` directly into `SceneExtraction` as **batched GPU draw instances** (`0` per-chunk ECS entity spawn storm, interior/exterior `MaterialSlot` batching, smooth fade-out).
+- [x] **M70-C0.1 (`C70-09`)** — Add `DebrisPool` settings to `ProjectPhysicsSettings` ([`Project.hpp`](../../../Engine/Project/include/Kite/Project.hpp): `MaxActiveDebrisBodies = 128`, `MaxDebrisLifetimeSec`, `DebrisFadeOutSec`) enforcing M29D `DEBRIS` broadphase layer ([`PhysicsLayers.hpp`](../../../Engine/Physics/include/Kite/PhysicsLayers.hpp)), `IsDebris = true`, `AllowSleeping = true`, and FIFO fade/recycle eviction.
+- [x] **M70-C0.2 (`C70-10`)** — Publish active chunk transforms from `SceneDestructionSystem` directly into `SceneExtraction` as **batched GPU draw instances** (`0` per-chunk ECS entity spawn storm, interior/exterior `MaterialSlot` batching, smooth fade-out).
 - [ ] **M70-C1.1 (`C70-11`)** — Wire fracture/impact hooks to M39/M69 **VFX `VFXOutputKind::Mesh` micro-debris (`50–150` chips)**, dust puffs, scorch `Decal`, M61 **`PhysicsImpactAudioComponent`** ([`AudioComponents.hpp`](../../../Engine/Scene/include/Kite/AudioComponents.hpp)) with voice-throttling cooldown, and M63 compact **`DestroyedChunkBits`** bitmask delta replication.
 - [ ] **M70-C1.2 (`C70-12`)** — Add `KiteM70PhysicsAndRenderTests` (`-L cpu` + `-L gpu -j 1`) validating `DebrisPool` hard cap & FIFO recycling, `DEBRIS`-layer collision matrix, batched chunk rendering parity, audio cooldown throttling, and `DestroyedChunkBits` late-join sync.
 
