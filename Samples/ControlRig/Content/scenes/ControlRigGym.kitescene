@@ -820,3 +820,41 @@ Entities:
       DataSourceEntityID: 7300000000000000020
       SortOrder: 10
       Visible: true
+  - Entity: 7300000000000000041
+    TagComponent:
+      Tag: CannonShellTemplate
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: false
+      HiddenInGame: true
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , -100.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    MeshInstance3D:
+      AssetPath: models/CannonShell.kiteasset
+      PatternMode: 3
+      TileScale: 1.000000
+      Color1: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      Color2: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+    MaterialComponent:
+      AssetPath: materials/M_CannonShell.kiteasset
+      MaterialHandle: 7300000000005000005
+      TextureMode: PackedORM
+      UseAlbedoMap: true
+      UseORMMap: true
+      UseEmissiveMap: true
+      AlbedoColor: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      Roughness: 1.000000
+      Metallic: 1.000000
+      EmissionColor: [ 1.000000 , 0.720000 , 0.250000 ]
+      EmissionIntensity: 6.000000
+      EnableSpecularHighlights: true
+      EnableEnvironmentReflections: true

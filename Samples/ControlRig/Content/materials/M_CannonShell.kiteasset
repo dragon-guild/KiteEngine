@@ -1,0 +1,34 @@
+# KiteFileIdentity: 1 7300000000005000005
+Material {
+    name: "M_CannonShell"
+    shader: "ForwardPBR"
+    useCustomShader: false
+
+    textureMode: "PackedORM"
+    ormMap: "textures/CannonShell/CannonShell_ORM.png"
+    surfaceType: "Opaque"
+    cullMode: "Back"
+    alphaCutoff: 0.5
+    depthWrite: true
+    specularHighlights: true
+    environmentReflections: true
+    renderQueue: 2000
+
+    albedoColor: [ 1 , 1 , 1 , 1 ]
+    albedoMap: "textures/CannonShell/CannonShell_Albedo.png"
+
+    metallic: 1
+    roughness: 1
+    normalMap: ""
+    roughnessMap: ""
+    metallicMap: ""
+    emissiveMap: "textures/CannonShell/CannonShell_Emissive.png"
+    normalStrength: 1
+    occlusionMap: ""
+    occlusionStrength: 1
+
+    emissionColor: [ 1 , 0.72 , 0.25 ]
+    emissionIntensity: 6.0
+    uvTiling: [ 1 , 1 ]
+    uvOffset: [ 0 , 0 ]
+}

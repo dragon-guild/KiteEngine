@@ -22,7 +22,9 @@
 #include <Kite/Log.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/SceneVFXSystem.hpp>
 #include <Kite/UIComponents.hpp>
+#include <Kite/VFXComponents.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -110,6 +112,21 @@ namespace {
             std::sin(yawRad) * cosP,
             std::sin(pitchRad),
             std::cos(yawRad) * cosP));
+    }
+
+    // Rotate local +Y (default VFX cone emission axis) onto target world direction.
+    glm::quat QuatFromUpY(const glm::vec3& dir) {
+        const float len = glm::length(dir);
+        const glm::vec3 d = (std::isfinite(len) && len > 1e-4f) ? (dir / len) : glm::vec3(0.0f, 1.0f, 0.0f);
+        const float c = glm::dot(glm::vec3(0.0f, 1.0f, 0.0f), d);
+        if (c > 0.9999f) {
+            return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        if (c < -0.9999f) {
+            return glm::angleAxis(kPi, glm::vec3(1.0f, 0.0f, 0.0f));
+        }
+        const glm::vec3 axis = glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), d);
+        return glm::normalize(glm::quat(1.0f + c, axis.x, axis.y, axis.z));
     }
 
     float SolveBallisticPitchRad(const glm::vec3& pivotPos,
@@ -358,58 +375,74 @@ void MechRigDemoScript::EnsureFxPool() {
         return;
     }
 
-    // Borrow an already-loaded primitive GPU mesh from TargetMarker_Aim (fallback: builtin://cube).
-    std::shared_ptr<Kite::RHI::RHIMesh> sharedRhiMesh;
-    std::shared_ptr<const Kite::KiteMeshSource> sharedSource;
-    std::string sharedAssetPath = "builtin://cube";
-    const Kite::Entity markerEnt = FindEntityByTag("TargetMarker_Aim");
-    if (markerEnt && markerEnt.HasComponent<Kite::MeshInstance3D>()) {
-        const auto& srcMesh = markerEnt.GetComponent<Kite::MeshInstance3D>();
-        sharedRhiMesh = srcMesh.RHIMeshAsset;
-        sharedSource = srcMesh.Source;
+    // Borrow preloaded 120mm CannonShell GPU mesh & PBR material from hidden CannonShellTemplate.
+    std::shared_ptr<Kite::RHI::RHIMesh> shellRhiMesh;
+    std::shared_ptr<const Kite::KiteMeshSource> shellSource;
+    std::string shellAssetPath = "models/CannonShell.kiteasset";
+    bool hasTemplateMat = false;
+    Kite::MaterialComponent templateMat{};
+    Kite::Entity shellTemplate = FindEntityByTag("CannonShellTemplate");
+    if (!shellTemplate) {
+        shellTemplate = FindEntityByTag("TargetMarker_Aim");
+    }
+    if (shellTemplate && shellTemplate.HasComponent<Kite::MeshInstance3D>()) {
+        const auto& srcMesh = shellTemplate.GetComponent<Kite::MeshInstance3D>();
+        shellRhiMesh = srcMesh.RHIMeshAsset;
+        shellSource = srcMesh.Source;
         if (!srcMesh.AssetPath.empty()) {
-            sharedAssetPath = srcMesh.AssetPath;
+            shellAssetPath = srcMesh.AssetPath;
         }
     }
+    if (shellTemplate && shellTemplate.HasComponent<Kite::MaterialComponent>()) {
+        templateMat = shellTemplate.GetComponent<Kite::MaterialComponent>();
+        hasTemplateMat = true;
+    }
 
-    auto makeFxMesh = [&](const std::string& name, const glm::vec4& color, float scale) -> Kite::Entity {
-        auto ent = sceneData->CreateEntity(name);
-        if (!ent) {
-            return {};
-        }
-        auto& mesh = ent.AddComponent<Kite::MeshInstance3D>(sharedAssetPath, 3, 1.0f, color, color);
-        mesh.RHIMeshAsset = sharedRhiMesh;
-        mesh.Source = sharedSource;
-        mesh.CastRTShadows = false;
-        mesh.ReceiveDecals = false;
-        if (ent.HasComponent<Kite::TransformComponent>()) {
-            ent.GetComponent<Kite::TransformComponent>().Scale = glm::vec3(scale);
-        }
-        SetEntityVisible(ent, false);
-        return ent;
-    };
-
-    m_MuzzleFlashEnt = makeFxMesh("WT_MuzzleFlash", glm::vec4(1.0f, 0.85f, 0.28f, 1.0f), 1.4f);
+    // Light-only unshadowed muzzle flash entity (visual blast rendered by VFX_CannonMuzzleBlast).
+    m_MuzzleFlashEnt = sceneData->CreateEntity("WT_MuzzleFlashLight");
     if (m_MuzzleFlashEnt) {
-        auto& pl = m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.72f, 0.28f), 12.0f, 10.0f, 1.5f);
+        auto& pl = m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.72f, 0.28f), 14.0f, 12.0f, 1.5f);
         pl.Shadows.CastShadows = false;
+        SetEntityVisible(m_MuzzleFlashEnt, false);
     }
 
     for (size_t i = 0; i < m_Shells.size(); ++i) {
-        auto ent = makeFxMesh("WT_Shell_" + std::to_string(i), glm::vec4(1.0f, 0.78f, 0.18f, 1.0f), 0.35f);
+        auto ent = sceneData->CreateEntity("WT_Shell_" + std::to_string(i));
         if (ent) {
-            auto& pl = ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.65f, 0.18f), 4.0f, 5.0f, 1.5f);
+            auto& mesh = ent.AddComponent<Kite::MeshInstance3D>(
+                shellAssetPath, 3, 1.0f,
+                glm::vec4(1.0f, 0.78f, 0.22f, 1.0f),
+                glm::vec4(1.0f, 0.78f, 0.22f, 1.0f));
+            mesh.RHIMeshAsset = shellRhiMesh;
+            mesh.Source = shellSource;
+            mesh.CastRTShadows = false;
+            mesh.ReceiveDecals = false;
+            if (hasTemplateMat) {
+                ent.AddComponent<Kite::MaterialComponent>(templateMat);
+            }
+            if (ent.HasComponent<Kite::TransformComponent>()) {
+                ent.GetComponent<Kite::TransformComponent>().Scale = glm::vec3(1.0f);
+            }
+            auto& pl = ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.65f, 0.18f), 5.0f, 6.0f, 1.5f);
             pl.Shadows.CastShadows = false;
+            auto& vfx = ent.AddComponent<Kite::VFXComponent>();
+            vfx.SetReference(Kite::UUID(7300000000006000003ULL), "vfx/VFX_ShellTrail.kiteasset");
+            vfx.Active = false;
+            vfx.AutoPlay = false;
+            vfx.Visible = false;
+            SetEntityVisible(ent, false);
         }
         m_Shells[i].Ent = ent;
         m_Shells[i].Active = false;
     }
 
+    // Light-only unshadowed explosion entities (visual fireball/smoke/sparks rendered by VFX_CannonExplosion).
     for (size_t i = 0; i < m_Explosions.size(); ++i) {
-        auto ent = makeFxMesh("WT_Explosion_" + std::to_string(i), glm::vec4(1.0f, 0.45f, 0.08f, 1.0f), 1.0f);
+        auto ent = sceneData->CreateEntity("WT_ExplosionLight_" + std::to_string(i));
         if (ent) {
-            auto& pl = ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.48f, 0.10f), 16.0f, 12.0f, 1.5f);
+            auto& pl = ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.48f, 0.10f), 18.0f, 14.0f, 1.5f);
             pl.Shadows.CastShadows = false;
+            SetEntityVisible(ent, false);
         }
         m_Explosions[i].Ent = ent;
         m_Explosions[i].Active = false;
@@ -424,6 +457,11 @@ void MechRigDemoScript::ResetFxState() {
     for (auto& s : m_Shells) {
         s.Active = false;
         s.Life = 0.0f;
+        if (s.Ent && s.Ent.HasComponent<Kite::VFXComponent>()) {
+            auto& vfx = s.Ent.GetComponent<Kite::VFXComponent>();
+            vfx.Active = false;
+            vfx.Visible = false;
+        }
         SetEntityVisible(s.Ent, false);
     }
     for (auto& e : m_Explosions) {
@@ -450,15 +488,28 @@ void MechRigDemoScript::TriggerRecoil(const glm::vec3& gunDirXZ) {
 void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3& barrelDirWorld) {
     TriggerRecoil(glm::vec3(barrelDirWorld.x, 0.0f, barrelDirWorld.z));
     m_ReloadCooldown = std::max(0.2f, ReloadTime);
-    m_MuzzleFlashTimer = 0.11f;
+    m_MuzzleFlashTimer = 0.14f;
 
     if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::TransformComponent>()) {
         auto& mfTc = m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>();
         mfTc.Translation = muzzleWorld + barrelDirWorld * 0.45f;
-        mfTc.Scale = glm::vec3(0.55f);
         SetEntityVisible(m_MuzzleFlashEnt, true);
         if (m_MuzzleFlashEnt.HasComponent<Kite::PointLightComponent>()) {
-            m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = 12.0f;
+            m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = 14.0f;
+        }
+    }
+
+    if (auto* sceneData = GetEntity().GetSceneData()) {
+        if (auto* rtScene = sceneData->GetRuntimeScene()) {
+            rtScene->GetVFXSystem().SpawnTransientEffectByAsset(
+                Kite::UUID(7300000000006000001ULL),
+                "vfx/VFX_CannonMuzzleBlast.kiteasset",
+                muzzleWorld,
+                QuatFromUpY(barrelDirWorld),
+                glm::vec3(1.0f),
+                10,
+                ++m_VfxSeedCounter,
+                rtScene->GetPhysicsScene());
         }
     }
 
@@ -472,7 +523,12 @@ void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3
                 auto& sTc = s.Ent.GetComponent<Kite::TransformComponent>();
                 sTc.Translation = s.Pos;
                 sTc.Rotation = glm::quatLookAt(-glm::normalize(s.Vel), glm::vec3(0.0f, 1.0f, 0.0f));
-                sTc.Scale = glm::vec3(0.24f, 0.24f, 1.65f);
+                sTc.Scale = glm::vec3(1.0f);
+            }
+            if (s.Ent && s.Ent.HasComponent<Kite::VFXComponent>()) {
+                auto& vfx = s.Ent.GetComponent<Kite::VFXComponent>();
+                vfx.Active = true;
+                vfx.Visible = true;
             }
             SetEntityVisible(s.Ent, true);
             break;
@@ -480,7 +536,24 @@ void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3
     }
 }
 
-void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, float scaleMul) {
+void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, const glm::vec3& hitNormal, float scaleMul) {
+    const float nLen = glm::length(hitNormal);
+    const glm::vec3 n = (std::isfinite(nLen) && nLen > 1e-4f) ? (hitNormal / nLen) : glm::vec3(0.0f, 1.0f, 0.0f);
+
+    if (auto* sceneData = GetEntity().GetSceneData()) {
+        if (auto* rtScene = sceneData->GetRuntimeScene()) {
+            rtScene->GetVFXSystem().SpawnTransientEffectByAsset(
+                Kite::UUID(7300000000006000002ULL),
+                "vfx/VFX_CannonExplosion.kiteasset",
+                pos + n * 0.08f,
+                QuatFromUpY(n),
+                glm::vec3(scaleMul),
+                10,
+                ++m_VfxSeedCounter,
+                rtScene->GetPhysicsScene());
+        }
+    }
+
     for (auto& ex : m_Explosions) {
         if (!ex.Active) {
             ex.Active = true;
@@ -488,12 +561,10 @@ void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, float scaleMul) {
             ex.Timer = 0.0f;
             ex.Duration = 0.42f * std::max(0.6f, scaleMul);
             if (ex.Ent && ex.Ent.HasComponent<Kite::TransformComponent>()) {
-                auto& tc = ex.Ent.GetComponent<Kite::TransformComponent>();
-                tc.Translation = pos;
-                tc.Scale = glm::vec3(0.55f * scaleMul);
+                ex.Ent.GetComponent<Kite::TransformComponent>().Translation = pos + n * 0.35f;
             }
             if (ex.Ent && ex.Ent.HasComponent<Kite::PointLightComponent>()) {
-                ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 16.0f * scaleMul;
+                ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 18.0f * scaleMul;
             }
             SetEntityVisible(ex.Ent, true);
             return;
@@ -506,7 +577,7 @@ void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, float scaleMul) {
     ex.Timer = 0.0f;
     ex.Duration = 0.42f * std::max(0.6f, scaleMul);
     if (ex.Ent && ex.Ent.HasComponent<Kite::TransformComponent>()) {
-        ex.Ent.GetComponent<Kite::TransformComponent>().Translation = pos;
+        ex.Ent.GetComponent<Kite::TransformComponent>().Translation = pos + n * 0.35f;
     }
     SetEntityVisible(ex.Ent, true);
 }
@@ -514,12 +585,9 @@ void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, float scaleMul) {
 void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
     if (m_MuzzleFlashTimer > 0.0f) {
         m_MuzzleFlashTimer -= dt;
-        const float k = std::clamp(m_MuzzleFlashTimer / 0.11f, 0.0f, 1.0f);
-        if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::TransformComponent>()) {
-            m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>().Scale = glm::vec3(0.25f + 0.40f * k);
-        }
+        const float k = std::clamp(m_MuzzleFlashTimer / 0.14f, 0.0f, 1.0f);
         if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::PointLightComponent>()) {
-            m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = 12.0f * k;
+            m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = 14.0f * k;
         }
         if (m_MuzzleFlashTimer <= 0.0f) {
             SetEntityVisible(m_MuzzleFlashEnt, false);
@@ -541,6 +609,11 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
         s.Life -= dt;
         if (s.Life <= 0.0f || s.Pos.y < -2.0f) {
             s.Active = false;
+            if (s.Ent && s.Ent.HasComponent<Kite::VFXComponent>()) {
+                auto& vfx = s.Ent.GetComponent<Kite::VFXComponent>();
+                vfx.Active = false;
+                vfx.Visible = false;
+            }
             SetEntityVisible(s.Ent, false);
             continue;
         }
@@ -554,6 +627,7 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
         const float segLen = glm::length(seg);
         bool hitSomething = false;
         glm::vec3 hitPos = nextPos;
+        glm::vec3 hitNormal(0.0f, 1.0f, 0.0f);
 
         if (hasTarget) {
             const float t = (segLen > 1e-4f)
@@ -563,8 +637,9 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
             if (glm::length(closest - targetPos) < 1.35f) {
                 hitSomething = true;
                 hitPos = closest;
+                hitNormal = (segLen > 1e-4f) ? (-seg / segLen) : glm::vec3(0.0f, 1.0f, 0.0f);
                 KITE_INFO("MechRigDemo: DIRECT HIT on TargetMarker_Aim!");
-                SpawnExplosion(hitPos, 1.45f);
+                SpawnExplosion(hitPos, hitNormal, 1.45f);
             }
         }
 
@@ -575,12 +650,18 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
             if (physScene->CastRay(prevPos, seg / segLen, segLen, hit, filter)) {
                 hitSomething = true;
                 hitPos = hit.Position;
-                SpawnExplosion(hitPos, 1.0f);
+                hitNormal = hit.Normal;
+                SpawnExplosion(hitPos, hitNormal, 1.0f);
             }
         }
 
         if (hitSomething) {
             s.Active = false;
+            if (s.Ent && s.Ent.HasComponent<Kite::VFXComponent>()) {
+                auto& vfx = s.Ent.GetComponent<Kite::VFXComponent>();
+                vfx.Active = false;
+                vfx.Visible = false;
+            }
             SetEntityVisible(s.Ent, false);
         } else {
             s.Pos = nextPos;
@@ -597,12 +678,8 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
         if (!ex.Active) continue;
         ex.Timer += dt;
         const float t = std::clamp(ex.Timer / std::max(0.05f, ex.Duration), 0.0f, 1.0f);
-        if (ex.Ent && ex.Ent.HasComponent<Kite::TransformComponent>()) {
-            const float radius = 0.5f + 2.6f * std::sin(t * kPi * 0.65f);
-            ex.Ent.GetComponent<Kite::TransformComponent>().Scale = glm::vec3(radius);
-        }
         if (ex.Ent && ex.Ent.HasComponent<Kite::PointLightComponent>()) {
-            ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 16.0f * (1.0f - t) * (1.0f - t);
+            ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 18.0f * (1.0f - t) * (1.0f - t);
         }
         if (ex.Timer >= ex.Duration) {
             ex.Active = false;
@@ -1173,6 +1250,19 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
                 leg.PlantedWorldPos = leg.StepTargetPos;
                 leg.CurrentWorldPos = leg.StepTargetPos;
                 m_LandingBump = -0.07f;
+                if (auto* sd = GetEntity().GetSceneData()) {
+                    if (auto* rt = sd->GetRuntimeScene()) {
+                        rt->GetVFXSystem().SpawnTransientEffectByAsset(
+                            Kite::UUID(7300000000006000004ULL),
+                            "vfx/VFX_FootstepDust.kiteasset",
+                            leg.PlantedWorldPos + leg.GroundNormal * 0.05f,
+                            QuatFromUpY(leg.GroundNormal),
+                            glm::vec3(1.0f),
+                            5,
+                            ++m_VfxSeedCounter,
+                            rt->GetPhysicsScene());
+                    }
+                }
             }
         } else {
             leg.CurrentWorldPos = leg.PlantedWorldPos;

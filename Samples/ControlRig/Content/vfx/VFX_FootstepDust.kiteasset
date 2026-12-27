@@ -1,0 +1,92 @@
+# KiteFileIdentity: 1 7300000000006000004
+ParticleEmitter {
+    schemaVersion: 3
+    name: "VFX_FootstepDust"
+    seed: 304
+    authoringMode: "ModuleStack"
+    boundsPolicy: "AuthoredConservative"
+    boundsMin: [-2.5, -1, -2.5]
+    boundsMax: [2.5, 2.5, 2.5]
+    warmStartSeconds: 0
+    looping: false
+    duration: 0.70
+    significancePolicy: "Cosmetic"
+    Emitter {
+        id: "foot_dust"
+        name: "Footstep Dust Puff"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 0
+        translation: [0, 0, 0]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_smoke_flipbook.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_SmokeSoft.kiteasset"
+        materialAssetUUID: "7300000000005000002"
+        Config {
+            name: "Footstep Dust Puff"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: true
+            moduleForces: true
+            moduleTextureSheet: true
+            moduleSubEmitters: false
+            maxParticles: 16
+            emissionRate: 0
+            rateOverDistance: 0
+            teleportThreshold: 10
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 0.70
+            looping: false
+            playOnAwake: true
+            burstCount: 8
+            burstInterval: 0
+            materialAsset: "7300000000005000002"
+            lifetime: [0.32, 0.62]
+            speed: [1.2, 2.8]
+            acceleration: [0, 0, 0]
+            gravityModifier: -0.08
+            drag: 2.8
+            shape: "Cone"
+            coneAngle: 1.35
+            radius: 0.22
+            surfaceOnly: false
+            direction: [0, 1, 0]
+            startSize: [0.35, 0.55]
+            endSize: [1.05, 1.45]
+            startRotation: [0, 6.28318]
+            angularVelocity: [-1.0, 1.0]
+            textureRows: 4
+            textureCols: 4
+            totalFrames: 16
+            animationCycles: 1.0
+            subFrameBlending: true
+            flipbookLoopMode: "Clamp"
+            blendMode: "Alpha"
+            simulationSpace: "World"
+            orientation: "CameraFacing"
+            castShadows: false
+            softnessDistance: 0.45
+            startColor: [0.76, 0.72, 0.65, 0.28]
+            endColor: [0.62, 0.59, 0.54, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [0.76, 0.72, 0.65] }
+                ColorStop { time: 1.0 linearRGB: [0.62, 0.59, 0.54] }
+                AlphaStop { time: 0.0 alpha: 0.28 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+}

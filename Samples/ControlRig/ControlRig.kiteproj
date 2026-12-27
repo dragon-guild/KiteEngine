@@ -5,6 +5,9 @@ Project:
   StartScene: scenes/ControlRigGym.kitescene
   AssetDirectory: Content
   RHIBackend: Direct3D12
+  DynamicAssetRoots:
+    - vfx
+    - models
   Plugins:
   RenderSettings:
     EnableShadows: true

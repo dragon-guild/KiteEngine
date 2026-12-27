@@ -1,0 +1,10 @@
+# KiteFileIdentity: 1 2203644406790692020
+Mesh {
+    name: "CannonShell"
+    geometryRef: "CannonShell.meshbin"
+    bounds: [0.330, 0.330, 1.040]
+    patternMode: 1
+    tileScale: 8.00
+    colorPrimary: "#D9E0EBFF"
+    colorSecondary: "#A6B3C2FF"
+}

@@ -1,0 +1,164 @@
+# KiteFileIdentity: 1 7300000000006000003
+ParticleEmitter {
+    schemaVersion: 3
+    name: "VFX_ShellTrail"
+    seed: 303
+    authoringMode: "ModuleStack"
+    boundsPolicy: "AuthoredConservative"
+    boundsMin: [-12, -12, -12]
+    boundsMax: [12, 12, 12]
+    warmStartSeconds: 0
+    looping: true
+    duration: 5.0
+    significancePolicy: "Cosmetic"
+    Emitter {
+        id: "tracer_glow"
+        name: "Tracer Core Glow"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 2
+        translation: [0, 0, -0.52]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_flare_core.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_FlareCore.kiteasset"
+        materialAssetUUID: "7300000000005000003"
+        Config {
+            name: "Tracer Core Glow"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: true
+            moduleForces: false
+            moduleTextureSheet: false
+            moduleSubEmitters: false
+            maxParticles: 48
+            emissionRate: 0
+            rateOverDistance: 1.8
+            teleportThreshold: 8.0
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 5.0
+            looping: true
+            playOnAwake: true
+            burstCount: 0
+            burstInterval: 0
+            materialAsset: "7300000000005000003"
+            lifetime: [0.04, 0.08]
+            speed: [0.0, 0.3]
+            acceleration: [0, 0, 0]
+            gravityModifier: 0
+            drag: 0
+            shape: "Cone"
+            coneAngle: 0.15
+            radius: 0.03
+            surfaceOnly: false
+            direction: [0, 0, -1]
+            startSize: [0.22, 0.30]
+            endSize: [0.04, 0.07]
+            startRotation: [0, 6.28318]
+            angularVelocity: [0, 0]
+            blendMode: "Additive"
+            simulationSpace: "World"
+            orientation: "CameraFacing"
+            castShadows: false
+            softnessDistance: 0.25
+            startColor: [1.0, 0.80, 0.35, 1.0]
+            endColor: [1.0, 0.45, 0.08, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [5.8, 3.2, 0.8] }
+                ColorStop { time: 1.0 linearRGB: [2.0, 0.6, 0.08] }
+                AlphaStop { time: 0.0 alpha: 1.0 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+    Emitter {
+        id: "tracer_smoke"
+        name: "Tracer Smoke Trail"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 0
+        translation: [0, 0, -0.52]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_smoke_flipbook.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_SmokeSoft.kiteasset"
+        materialAssetUUID: "7300000000005000002"
+        Config {
+            name: "Tracer Smoke Trail"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: true
+            moduleForces: true
+            moduleTextureSheet: true
+            moduleSubEmitters: false
+            maxParticles: 64
+            emissionRate: 0
+            rateOverDistance: 1.3
+            teleportThreshold: 8.0
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 5.0
+            looping: true
+            playOnAwake: true
+            burstCount: 0
+            burstInterval: 0
+            materialAsset: "7300000000005000002"
+            lifetime: [0.24, 0.45]
+            speed: [0.1, 0.6]
+            acceleration: [0, 0, 0]
+            gravityModifier: -0.05
+            drag: 1.5
+            shape: "Cone"
+            coneAngle: 0.35
+            radius: 0.04
+            surfaceOnly: false
+            direction: [0, 0, -1]
+            startSize: [0.14, 0.22]
+            endSize: [0.52, 0.72]
+            startRotation: [0, 6.28318]
+            angularVelocity: [-0.8, 0.8]
+            textureRows: 4
+            textureCols: 4
+            totalFrames: 16
+            animationCycles: 1.0
+            subFrameBlending: true
+            flipbookLoopMode: "Clamp"
+            blendMode: "Alpha"
+            simulationSpace: "World"
+            orientation: "CameraFacing"
+            castShadows: false
+            softnessDistance: 0.40
+            startColor: [0.78, 0.76, 0.73, 0.24]
+            endColor: [0.58, 0.57, 0.55, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [0.78, 0.76, 0.73] }
+                ColorStop { time: 1.0 linearRGB: [0.58, 0.57, 0.55] }
+                AlphaStop { time: 0.0 alpha: 0.24 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+}

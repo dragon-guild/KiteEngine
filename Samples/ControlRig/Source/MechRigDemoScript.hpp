@@ -89,7 +89,7 @@ private:
     void ResetGaitState();
     void TriggerRecoil(const glm::vec3& gunDirXZ);
     void FireCannon(const glm::vec3& muzzleWorld, const glm::vec3& barrelDirWorld);
-    void SpawnExplosion(const glm::vec3& pos, float scaleMul = 1.0f);
+    void SpawnExplosion(const glm::vec3& pos, const glm::vec3& hitNormal = glm::vec3(0.0f, 1.0f, 0.0f), float scaleMul = 1.0f);
     void UpdateBallisticsAndFx(float dt);
     void UpdateCameraAndAim(float dt);
     void UpdateReticleHUD(const glm::vec3& camPos, const glm::vec3& camFwd, float fovDeg);
@@ -143,6 +143,7 @@ private:
     int m_LastSteppedPair = 1;
 
     bool m_FxPoolReady = false;
+    uint32_t m_VfxSeedCounter = 100u;
     Kite::Entity m_MuzzleFlashEnt{};
     float m_MuzzleFlashTimer = 0.0f;
     std::array<ActiveShell, 6> m_Shells{};

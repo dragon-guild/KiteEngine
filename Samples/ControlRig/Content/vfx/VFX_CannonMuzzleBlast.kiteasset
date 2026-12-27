@@ -1,0 +1,313 @@
+# KiteFileIdentity: 1 7300000000006000001
+ParticleEmitter {
+    schemaVersion: 3
+    name: "VFX_CannonMuzzleBlast"
+    seed: 301
+    authoringMode: "ModuleStack"
+    boundsPolicy: "AuthoredConservative"
+    boundsMin: [-4, -4, -4]
+    boundsMax: [4, 4, 4]
+    warmStartSeconds: 0
+    looping: false
+    duration: 0.90
+    significancePolicy: "Cosmetic"
+    Emitter {
+        id: "muzzle_core_flare"
+        name: "Muzzle Core Flare"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 3
+        translation: [0, 0, 0]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_flare_core.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_FlareCore.kiteasset"
+        materialAssetUUID: "7300000000005000003"
+        Config {
+            name: "Muzzle Core Flare"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: true
+            moduleForces: false
+            moduleTextureSheet: false
+            moduleSubEmitters: false
+            maxParticles: 8
+            emissionRate: 0
+            rateOverDistance: 0
+            teleportThreshold: 10
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 0.90
+            looping: false
+            playOnAwake: true
+            burstCount: 3
+            burstInterval: 0
+            materialAsset: "7300000000005000003"
+            lifetime: [0.04, 0.085]
+            speed: [0.5, 2.0]
+            acceleration: [0, 0, 0]
+            gravityModifier: 0
+            drag: 0
+            shape: "Cone"
+            coneAngle: 0.28
+            radius: 0.08
+            surfaceOnly: false
+            direction: [0, 1, 0]
+            startSize: [1.05, 1.35]
+            endSize: [0.25, 0.45]
+            startRotation: [0, 6.28318]
+            angularVelocity: [0, 0]
+            blendMode: "Additive"
+            simulationSpace: "World"
+            orientation: "CameraFacing"
+            castShadows: false
+            softnessDistance: 0.35
+            startColor: [1.0, 0.88, 0.48, 1.0]
+            endColor: [1.0, 0.48, 0.10, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [7.5, 4.8, 1.6] }
+                ColorStop { time: 1.0 linearRGB: [2.4, 0.9, 0.15] }
+                AlphaStop { time: 0.0 alpha: 1.0 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+    Emitter {
+        id: "muzzle_fire_jet"
+        name: "Muzzle Fire Jet"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 2
+        translation: [0, 0, 0]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_fire_flipbook.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_FireFlipbook.kiteasset"
+        materialAssetUUID: "7300000000005000001"
+        Config {
+            name: "Muzzle Fire Jet"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: true
+            moduleForces: true
+            moduleTextureSheet: true
+            moduleSubEmitters: false
+            maxParticles: 16
+            emissionRate: 0
+            rateOverDistance: 0
+            teleportThreshold: 10
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 0.90
+            looping: false
+            playOnAwake: true
+            burstCount: 7
+            burstInterval: 0
+            materialAsset: "7300000000005000001"
+            lifetime: [0.09, 0.17]
+            speed: [6.0, 14.0]
+            acceleration: [0, 0, 0]
+            gravityModifier: -0.05
+            drag: 4.0
+            shape: "Cone"
+            coneAngle: 0.35
+            radius: 0.10
+            surfaceOnly: false
+            direction: [0, 1, 0]
+            startSize: [0.55, 0.85]
+            endSize: [1.25, 1.65]
+            startRotation: [0, 6.28318]
+            angularVelocity: [-1.5, 1.5]
+            textureRows: 4
+            textureCols: 4
+            totalFrames: 16
+            animationCycles: 1.0
+            subFrameBlending: true
+            flipbookLoopMode: "Clamp"
+            blendMode: "Additive"
+            simulationSpace: "World"
+            orientation: "CameraFacing"
+            castShadows: false
+            softnessDistance: 0.45
+            startColor: [1.0, 0.82, 0.35, 1.0]
+            endColor: [1.0, 0.35, 0.05, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [5.2, 2.8, 0.7] }
+                ColorStop { time: 1.0 linearRGB: [1.6, 0.35, 0.04] }
+                AlphaStop { time: 0.0 alpha: 1.0 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+    Emitter {
+        id: "muzzle_blast_smoke"
+        name: "Muzzle Blast Smoke"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 0
+        translation: [0, 0, 0]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_smoke_flipbook.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_SmokeSoft.kiteasset"
+        materialAssetUUID: "7300000000005000002"
+        Config {
+            name: "Muzzle Blast Smoke"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: true
+            moduleForces: true
+            moduleTextureSheet: true
+            moduleSubEmitters: false
+            maxParticles: 24
+            emissionRate: 0
+            rateOverDistance: 0
+            teleportThreshold: 10
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 0.90
+            looping: false
+            playOnAwake: true
+            burstCount: 10
+            burstInterval: 0
+            materialAsset: "7300000000005000002"
+            lifetime: [0.45, 0.85]
+            speed: [3.5, 9.0]
+            acceleration: [0, 0, 0]
+            gravityModifier: -0.18
+            drag: 3.2
+            shape: "Cone"
+            coneAngle: 1.05
+            radius: 0.14
+            surfaceOnly: false
+            direction: [0, 1, 0]
+            startSize: [0.50, 0.80]
+            endSize: [1.90, 2.60]
+            startRotation: [0, 6.28318]
+            angularVelocity: [-1.1, 1.1]
+            textureRows: 4
+            textureCols: 4
+            totalFrames: 16
+            animationCycles: 1.0
+            subFrameBlending: true
+            flipbookLoopMode: "Clamp"
+            blendMode: "Alpha"
+            simulationSpace: "World"
+            orientation: "CameraFacing"
+            castShadows: false
+            softnessDistance: 0.65
+            startColor: [0.72, 0.70, 0.67, 0.36]
+            endColor: [0.48, 0.47, 0.45, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [0.72, 0.70, 0.67] }
+                ColorStop { time: 1.0 linearRGB: [0.48, 0.47, 0.45] }
+                AlphaStop { time: 0.0 alpha: 0.36 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+    Emitter {
+        id: "muzzle_sparks"
+        name: "Muzzle Sparks"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 1
+        translation: [0, 0, 0]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_spark_streak.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_SparkStreak.kiteasset"
+        materialAssetUUID: "7300000000005000004"
+        Config {
+            name: "Muzzle Sparks"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: false
+            moduleForces: true
+            moduleTextureSheet: false
+            moduleSubEmitters: false
+            maxParticles: 32
+            emissionRate: 0
+            rateOverDistance: 0
+            teleportThreshold: 10
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 0.90
+            looping: false
+            playOnAwake: true
+            burstCount: 22
+            burstInterval: 0
+            materialAsset: "7300000000005000004"
+            lifetime: [0.16, 0.38]
+            speed: [14.0, 28.0]
+            acceleration: [0, 0, 0]
+            gravityModifier: 0.9
+            drag: 0.6
+            shape: "Cone"
+            coneAngle: 0.55
+            radius: 0.10
+            surfaceOnly: false
+            direction: [0, 1, 0]
+            startSize: [0.04, 0.07]
+            endSize: [0.01, 0.02]
+            blendMode: "Additive"
+            simulationSpace: "World"
+            orientation: "VelocityAligned"
+            velocityStretch: 0.75
+            castShadows: false
+            softnessDistance: 0.25
+            startColor: [1.0, 0.85, 0.42, 1.0]
+            endColor: [1.0, 0.38, 0.05, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [6.0, 3.8, 1.1] }
+                ColorStop { time: 1.0 linearRGB: [1.8, 0.4, 0.04] }
+                AlphaStop { time: 0.0 alpha: 1.0 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+}
