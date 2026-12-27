@@ -171,6 +171,7 @@ namespace Kite::Passes {
         m_LocalPipelineCache.clear();
         m_LocalPipelineCacheEpoch = 0;
         m_SurfaceNormalPixelShader = {};
+        m_SurfaceNormalOpaquePixelShader = {};
         m_VelocityBgVertexShader = {};
         m_VelocityBgPixelShader = {};
         m_VelocityMeshVertexShader = {};
@@ -192,7 +193,10 @@ namespace Kite::Passes {
             return false;
         }
         if (!CompileSceneShaderEntry(device, normalSource, normalPath, "PSMain",
-                                     RHIShaderStage::Fragment, m_SurfaceNormalPixelShader, "GeometrySurfacePass SurfaceNormal PS")) {
+                                     RHIShaderStage::Fragment, m_SurfaceNormalPixelShader, "GeometrySurfacePass SurfaceNormal PS") ||
+            !CompileSceneShaderEntry(device, normalSource, normalPath, "PSMain",
+                                     RHIShaderStage::Fragment, m_SurfaceNormalOpaquePixelShader, "GeometrySurfacePass SurfaceNormal Opaque PS",
+                                     { { "KITE_SURFACE_NORMAL_NO_DISCARD", "1" } })) {
             return false;
         }
 
@@ -353,10 +357,13 @@ namespace Kite::Passes {
 
     nri::Pipeline* GeometrySurfacePass::GetOrCreateSurfaceNormalPipeline(nri::Format colorFormat, nri::Format depthFormat,
                                                                        bool preLighting, CullMode cull, bool reverseWinding,
-                                                                       bool skinned) {
+                                                                       bool skinned, bool opaqueNoDiscard) {
         const auto* vs = skinned ? m_ForwardSkinnedVertexShader : m_ForwardVertexShader;
+        const auto& ps = (opaqueNoDiscard && m_SurfaceNormalOpaquePixelShader.IsValid())
+            ? m_SurfaceNormalOpaquePixelShader
+            : m_SurfaceNormalPixelShader;
         if (!m_ForwardPipelineLayout || !m_ForwardPipelineLayout->IsValid() ||
-            !m_SurfaceNormalPixelShader.IsValid() || !vs || !vs->IsValid()) {
+            !ps.IsValid() || !vs || !vs->IsValid()) {
             return nullptr;
         }
         const uint64_t epoch = RHIDevice::Get().GetEpoch();
@@ -371,7 +378,8 @@ namespace Kite::Passes {
             ((static_cast<uint64_t>(cull) & 0x7ull) << 35u) |
             (reverseWinding ? (1ull << 40u) : 0ull) |
             (skinned ? (1ull << 42u) : 0ull) |
-            (preLighting ? (1ull << 45u) : 0ull);
+            (preLighting ? (1ull << 45u) : 0ull) |
+            (opaqueNoDiscard ? (1ull << 46u) : 0ull);
         if (const auto it = m_LocalPipelineCache.find(cacheKey); it != m_LocalPipelineCache.end()) {
             if (auto* cached = it->second.Get()) {
                 return cached;
@@ -379,7 +387,7 @@ namespace Kite::Passes {
         }
         RHIGraphicsPipelineDesc gfxDesc;
         gfxDesc.Layout = const_cast<RHIPipelineLayout*>(m_ForwardPipelineLayout);
-        gfxDesc.Shaders = { *vs, m_SurfaceNormalPixelShader };
+        gfxDesc.Shaders = { *vs, ps };
         gfxDesc.Rasterizer.FillMode = nri::FillMode::SOLID;
         gfxDesc.Rasterizer.CullMode = cull == CullMode::Back ? nri::CullMode::BACK : (cull == CullMode::Front ? nri::CullMode::FRONT : nri::CullMode::NONE);
         gfxDesc.Rasterizer.FrontCounterClockwise = !reverseWinding;
@@ -845,8 +853,11 @@ namespace Kite::Passes {
                 return true;
             }
             if (!ensureForwardLayoutAndGlobals()) return false;
+            const bool itemOpaqueNoDiscard =
+                (static_cast<int>(item.PushConsts.MaterialExtra.w + 0.5f) == 0) &&
+                (std::abs(item.LODDitherParams.x) <= 0.5f);
             auto* itemNormalPipeline = GetOrCreateSurfaceNormalPipeline(
-                normalFormat, i.DepthFormat, i.UseGTAO, item.CullMode, i.ReverseWinding, item.IsSkinned);
+                normalFormat, i.DepthFormat, i.UseGTAO, item.CullMode, i.ReverseWinding, item.IsSkinned, itemOpaqueNoDiscard);
             if (!itemNormalPipeline) return false;
             if (boundPipeline != itemNormalPipeline) {
                 commands.SetPipeline(itemNormalPipeline);
@@ -914,8 +925,10 @@ namespace Kite::Passes {
                     recorder.EndRendering();
                     return false;
                 }
+                const bool nbOpaqueNoDiscard =
+                    (static_cast<int>(nb.PushConsts.MaterialExtra.w + 0.5f) == 0);
                 auto* itemNormalPipeline = GetOrCreateSurfaceNormalPipeline(
-                    normalFormat, i.DepthFormat, i.UseGTAO, nb.CullMode, i.ReverseWinding, false);
+                    normalFormat, i.DepthFormat, i.UseGTAO, nb.CullMode, i.ReverseWinding, false, nbOpaqueNoDiscard);
                 if (!itemNormalPipeline) {
                     recorder.EndRendering();
                     return false;
@@ -1071,8 +1084,11 @@ namespace Kite::Passes {
                     recorder.EndRendering();
                     return false;
                 }
+                const bool batchOpaqueNoDiscard =
+                    (static_cast<int>(first.PushConsts.MaterialExtra.w + 0.5f) == 0) &&
+                    (std::abs(first.LODDitherParams.x) <= 0.5f);
                 auto* itemNormalPipeline = GetOrCreateSurfaceNormalPipeline(
-                    normalFormat, i.DepthFormat, i.UseGTAO, first.CullMode, i.ReverseWinding, false);
+                    normalFormat, i.DepthFormat, i.UseGTAO, first.CullMode, i.ReverseWinding, false, batchOpaqueNoDiscard);
                 if (!itemNormalPipeline) {
                     recorder.EndRendering();
                     return false;

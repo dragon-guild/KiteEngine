@@ -517,6 +517,20 @@ public:
                           diag.MultiQueueTelemetry.AsyncComputeBatchCount,
                           diag.MultiQueueTelemetry.CrossQueueFenceWaits,
                           diag.Passes.size(), diag.DrawCalls);
+                KITE_INFO("PERF_ROUTE geom={0} ({1}) shadow={2} ({3}) vsmActive={4} vsmAlloc={5}/{6} vsmOverflow={7} vsmDirty={8} vsmPoolMB={9:.1f}/{10:.1f} fallbacks={11} firstFallback='{12}'",
+                          diag.EffectiveRoute.EffectiveGeometryRoute,
+                          diag.EffectiveRoute.GeometryReason,
+                          diag.EffectiveRoute.EffectiveShadowRoute,
+                          diag.EffectiveRoute.ShadowRouteReason,
+                          diag.VSMTelemetry.Active ? 1 : 0,
+                          diag.VSMTelemetry.PhysicalPagesAllocated,
+                          diag.VSMTelemetry.PhysicalPoolCapacityPages,
+                          diag.VSMTelemetry.OverflowDowngradedPages,
+                          diag.VSMTelemetry.DirtyPagesInvalidated,
+                          static_cast<double>(diag.VSMTelemetry.PhysicalPoolBytes) / (1024.0 * 1024.0),
+                          static_cast<double>(diag.VSMTelemetry.PhysicalPoolBudgetBytes) / (1024.0 * 1024.0),
+                          diag.Fallbacks.size(),
+                          diag.Fallbacks.empty() ? "" : diag.Fallbacks.front());
                 for (const auto& p : diag.Passes) {
                     if (p.CPUTimeMilliseconds >= 0.015 || p.GPUTimeMilliseconds >= 0.015) {
                         KITE_INFO("  PASS [{0}] cpu={1:.3f}ms gpu={2:.3f}ms draws={3} disp={4}",

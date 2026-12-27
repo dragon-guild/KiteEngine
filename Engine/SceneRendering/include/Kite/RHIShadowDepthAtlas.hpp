@@ -119,8 +119,10 @@ namespace Kite {
         RHI::RHIDescriptorRing m_PoolRing;
         std::vector<PoolSlotData> m_SlotSets;
         std::array<RHI::RHIResourceRef<nri::Pipeline>,3> m_Pipelines;
+        std::array<RHI::RHIResourceRef<nri::Pipeline>,3> m_OpaquePipelines;
         std::array<RHI::RHIResourceRef<nri::Pipeline>,3> m_IndirectPipelines;
         std::array<RHI::RHIResourceRef<nri::Pipeline>,3> m_SkinnedPipelines;
+        std::array<RHI::RHIResourceRef<nri::Pipeline>,3> m_OpaqueSkinnedPipelines;
         std::array<RHI::RHIResourceRef<nri::Pipeline>,3> m_ParticleMeshPipelines;
         GPUIndirectCuller m_IndirectCuller;
         const UnifiedGeometryArena* m_ActiveArena = nullptr;

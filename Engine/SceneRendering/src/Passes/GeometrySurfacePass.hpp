@@ -246,7 +246,8 @@ namespace Kite::Passes {
 
         nri::Pipeline* GetOrCreateSurfaceNormalPipeline(nri::Format colorFormat, nri::Format depthFormat,
                                                         bool preLighting = false, CullMode cull = CullMode::None,
-                                                        bool reverseWinding = false, bool skinned = false);
+                                                        bool reverseWinding = false, bool skinned = false,
+                                                        bool opaqueNoDiscard = false);
         nri::Pipeline* GetOrCreateVelocityMeshPipeline(nri::Format depthFormat, CullMode cull, bool reverseWinding, bool skinned = false);
         nri::Pipeline* GetOrCreateReactiveMeshPipeline(nri::Format depthFormat, CullMode cull, bool reverseWinding, bool skinned = false);
 
@@ -355,6 +356,7 @@ namespace Kite::Passes {
         const RHI::RHIShaderBytecode* m_ForwardSkinnedVertexShader = nullptr;
 
         RHI::RHIShaderBytecode m_SurfaceNormalPixelShader;
+        RHI::RHIShaderBytecode m_SurfaceNormalOpaquePixelShader;
         RHI::RHIPipelineLayout m_VelocityBgPipelineLayout;
         RHI::RHIPipelineLayout m_VelocityMeshPipelineLayout;
         RHI::RHIPipelineLayout m_VelVisCompositeLayout;

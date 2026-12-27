@@ -96,6 +96,7 @@ float3 DecodeMaterialNormal(float2 rg, float strength) {
 }
 
 float4 PSMain(PSInput input) : SV_Target0 {
+#if !defined(KITE_SURFACE_NORMAL_NO_DISCARD) || (KITE_SURFACE_NORMAL_NO_DISCARD == 0)
     KiteApplyLODDither(input.PositionCS.xy, u_MaterialReserved[0]);
 
     // 1. Cutout alpha test (SurfaceType == 1): discard fragment if alpha < cutoff
@@ -110,6 +111,9 @@ float4 PSMain(PSInput input) : SV_Target0 {
             discard;
         }
     }
+#else
+    int surfaceType = 0;
+#endif
 
     // 2. Normal Vector & Tangent Space Perturbation (exact parity with ForwardPBR)
     float3 N = normalize(input.NormalWS);

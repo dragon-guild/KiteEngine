@@ -60,9 +60,13 @@ using namespace RHI;
         desc.Format=device.GetBackend()==RHIType::Vulkan?RHIShaderFormat::SPIRV:RHIShaderFormat::DXIL;
         desc.EntryPoint="VSMain"; desc.Stage=RHIShaderStage::Vertex;
         const auto vs=compiler.Compile(desc);
+        desc.EntryPoint="VSMainDepthOnly"; desc.Stage=RHIShaderStage::Vertex;
+        const auto vsDepthOnly=compiler.Compile(desc);
         desc.EntryPoint="VSMainSkinned"; desc.Stage=RHIShaderStage::Vertex;
         desc.Macros={{"KITE_SKINNED_VERTEX","1"}};
         const auto vsSkinned=compiler.Compile(desc);
+        desc.EntryPoint="VSMainSkinnedDepthOnly"; desc.Stage=RHIShaderStage::Vertex;
+        const auto vsSkinnedDepthOnly=compiler.Compile(desc);
         desc.EntryPoint="VSMainParticleMesh"; desc.Stage=RHIShaderStage::Vertex;
         desc.Macros={{"KITE_PARTICLE_MESH_VERTEX","1"}};
         const auto vsParticleMesh=compiler.Compile(desc);
@@ -74,10 +78,11 @@ using namespace RHI;
         const auto vsIndirect=compiler.Compile(desc);
         desc.EntryPoint="PSMainIndirectArena"; desc.Stage=RHIShaderStage::Fragment;
         const auto psIndirect=compiler.Compile(desc);
-        if (!vs.Success || !vsSkinned.Success || !vsParticleMesh.Success || !ps.Success || !vsIndirect.Success || !psIndirect.Success) {
-            KITE_CORE_ERROR("Cascade depth shader: {0} {1} {2} {3} {4} {5}",
-                            vs.ErrorMessage,vsSkinned.ErrorMessage,vsParticleMesh.ErrorMessage,ps.ErrorMessage,
-                            vsIndirect.ErrorMessage,psIndirect.ErrorMessage);
+        if (!vs.Success || !vsDepthOnly.Success || !vsSkinned.Success || !vsSkinnedDepthOnly.Success ||
+            !vsParticleMesh.Success || !ps.Success || !vsIndirect.Success || !psIndirect.Success) {
+            KITE_CORE_ERROR("Cascade depth shader: {0} {1} {2} {3} {4} {5} {6} {7}",
+                            vs.ErrorMessage,vsDepthOnly.ErrorMessage,vsSkinned.ErrorMessage,vsSkinnedDepthOnly.ErrorMessage,
+                            vsParticleMesh.ErrorMessage,ps.ErrorMessage,vsIndirect.ErrorMessage,psIndirect.ErrorMessage);
             return false;
         }
         nri::RootConstantDesc object{}; object.registerIndex=0; object.size=sizeof(RHIObjectPushConstants); object.shaderStages=nri::StageBits::ALL;
@@ -167,10 +172,18 @@ using namespace RHI;
             m_Pipelines[c]=RHIPipelineCache::Get().GetOrCreateGraphicsPipeline(pipeline);
             if (!m_Pipelines[c]) return false;
 
+            pipeline.Shaders={vsDepthOnly.Bytecode};
+            m_OpaquePipelines[c]=RHIPipelineCache::Get().GetOrCreateGraphicsPipeline(pipeline);
+            if (!m_OpaquePipelines[c]) return false;
+
             pipeline.Shaders={vsSkinned.Bytecode,ps.Bytecode};
             pipeline.VertexInput=VertexLayoutContract::GetCanonicalSkinnedVertexInputDesc();
             m_SkinnedPipelines[c]=RHIPipelineCache::Get().GetOrCreateGraphicsPipeline(pipeline);
             if (!m_SkinnedPipelines[c]) return false;
+
+            pipeline.Shaders={vsSkinnedDepthOnly.Bytecode};
+            m_OpaqueSkinnedPipelines[c]=RHIPipelineCache::Get().GetOrCreateGraphicsPipeline(pipeline);
+            if (!m_OpaqueSkinnedPipelines[c]) return false;
 
             pipeline.Shaders={vsParticleMesh.Bytecode,ps.Bytecode};
             pipeline.VertexInput=VertexLayoutContract::GetCanonicalVertexInputDesc();
@@ -265,8 +278,10 @@ using namespace RHI;
         m_Draws.clear();m_SlotSets.clear();m_Atlas.reset();m_DisabledAtlas.reset();m_PoolRing.Shutdown();m_Layout.Shutdown();m_IndirectLayout.Shutdown();
         m_VFXDummyRibbonBuffer.Shutdown();m_VFXDummyCustomDataBuffer.Shutdown();
         for (auto& pipeline:m_Pipelines) pipeline=nullptr;
+        for (auto& pipeline:m_OpaquePipelines) pipeline=nullptr;
         for (auto& pipeline:m_IndirectPipelines) pipeline=nullptr;
         for (auto& pipeline:m_SkinnedPipelines) pipeline=nullptr;
+        for (auto& pipeline:m_OpaqueSkinnedPipelines) pipeline=nullptr;
         for (auto& pipeline:m_ParticleMeshPipelines) pipeline=nullptr;
         m_Views.clear();m_LastKey.clear();m_PendingKey.clear();m_Supported=false;m_Diagnostic.clear();m_DrawCount=0;m_CasterCount=0;m_NeedsRender=false;
         m_IndirectBatchCount=0;m_IndirectStaticCasterCount=0;m_IndirectActiveCullMask=0;m_HasIndirectStaticCasters=false;m_GPUCullPreparedThisFrame=false;m_ActiveArena=nullptr;
@@ -403,9 +418,15 @@ using namespace RHI;
                 slotDraw.BoundAlbedoSRV = albedoHandle;
             }
             const size_t cullIdx = cull==CullMode::Back?1:cull==CullMode::Front?2:0;
-            draw.Pipeline=isSkinned?m_SkinnedPipelines[cullIdx]:m_Pipelines[cullIdx];
-            const size_t drawIndex=drawSlotIndex;
             const bool isCutout = (int(draw.Object.MaterialExtra.w) == int(SurfaceType::Cutout));
+            if (isCutout) {
+                draw.Pipeline=isSkinned?m_SkinnedPipelines[cullIdx]:m_Pipelines[cullIdx];
+            } else {
+                draw.Pipeline=isSkinned
+                    ? (m_OpaqueSkinnedPipelines[cullIdx] ? m_OpaqueSkinnedPipelines[cullIdx] : m_SkinnedPipelines[cullIdx])
+                    : (m_OpaquePipelines[cullIdx] ? m_OpaquePipelines[cullIdx] : m_Pipelines[cullIdx]);
+            }
+            const size_t drawIndex=drawSlotIndex;
             const ShadowCasterMaterialPolicy matPolicy{ isCutout, false };
             append(draw.Object);append(constants);append(cull);
             if (isSkinned) {

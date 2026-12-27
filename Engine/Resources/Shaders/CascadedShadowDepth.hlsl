@@ -95,6 +95,10 @@ Pixel VSMain(Input input) {
     p.World=world.xyz; p.Local=input.Position; p.UV=input.UV; p.Color=input.Color;
     return p;
 }
+float4 VSMainDepthOnly(Input input) : SV_Position {
+    float4 world=mul(Object.Model,float4(input.Position,1));
+    return mul(LightViewProjection,world);
+}
 #ifdef KITE_SKINNED_VERTEX
 Pixel VSMainSkinned(SkinnedInput input) {
     Pixel p;
@@ -105,6 +109,13 @@ Pixel VSMainSkinned(SkinnedInput input) {
     p.Position=mul(LightViewProjection,world);
     p.World=world.xyz; p.Local=skinnedPos; p.UV=input.UV; p.Color=input.Color;
     return p;
+}
+float4 VSMainSkinnedDepthOnly(SkinnedInput input) : SV_Position {
+    float3 localPos = input.Position;
+    KiteApplyMorphPosition(input.MorphAux, false, localPos);
+    float3 skinnedPos=KiteSkinPosition(u_SkinCurrPaletteOffset,localPos,input.JointIndices,input.JointWeights);
+    float4 world=mul(Object.Model,float4(skinnedPos,1));
+    return mul(LightViewProjection,world);
 }
 #endif
 #ifdef KITE_PARTICLE_MESH_VERTEX
