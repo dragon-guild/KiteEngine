@@ -47,6 +47,20 @@ namespace Kite::Detail {
             return true;
         }
 
+        bool ReserveDeformedCBVH(uint32_t count, uint32_t clusterCount, uint32_t bvhNodeCount) {
+            Requested += count;
+            const uint64_t draws = std::max<uint64_t>(1ull, clusterCount);
+            const uint64_t queue = std::max<uint64_t>(1ull, bvhNodeCount) * static_cast<uint64_t>(count);
+            if (!count || count > Inputs || draws > Draws || queue > Queue) {
+                Fallback += count;
+                return false;
+            }
+            Inputs -= count;
+            Draws -= static_cast<uint32_t>(draws);
+            Queue -= static_cast<uint32_t>(queue);
+            return true;
+        }
+
         bool ReserveInstanced(uint32_t count, uint64_t hierarchyBytes, uint32_t indexCount) {
             Requested += count;
             const bool hasHier = (hierarchyBytes >= 64ull);

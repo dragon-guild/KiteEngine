@@ -845,6 +845,7 @@ namespace Kite {
             alloc.TotalIndexCount = ps.Header.LocalTriangleByteCount;
             alloc.VertexCount = ps.Header.SourceVertexCount;
             alloc.ClusterCount = ps.Header.ClusterCount;
+            alloc.BVHNodeCount = ps.Header.BVHNodeCount;
             alloc.ConservativeLocalMin = defLocalMin;
             alloc.ConservativeLocalMax = defLocalMax;
             alloc.ConservativeWorldMin = defWorldMin;

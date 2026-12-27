@@ -481,7 +481,14 @@ namespace Kite::Passes {
                 if (isDeformedGeom) {
                     const auto& allocation = isDeformedSkin ? fs.DeformedSkinSlice.SkinAllocations[item.SkinIndex] :
                         fs.DeformedSkinSlice.SplineMeshAllocations[item.WorldMeshIndex];
-                    group.Accepted = capacity.Reserve(group.Count, allocation.CBVHByteSize, allocation.TotalIndexCount);
+                    if (allocation.ClusterCount > 0u) {
+                        const uint32_t bvhNodes = (allocation.BVHNodeCount > 0u)
+                            ? allocation.BVHNodeCount
+                            : std::max(1u, allocation.ClusterCount);
+                        group.Accepted = capacity.ReserveDeformedCBVH(group.Count, allocation.ClusterCount, bvhNodes);
+                    } else {
+                        group.Accepted = capacity.Reserve(group.Count, allocation.CBVHByteSize, allocation.TotalIndexCount);
+                    }
                 } else {
                     const auto& geo = fs.InstanceSlice.WorldMeshArenaHandles[item.WorldMeshIndex];
                     group.Accepted = capacity.Reserve(group.Count, geo.HierarchyByteSize, geo.IndexCount);

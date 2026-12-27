@@ -53,6 +53,7 @@ namespace Kite {
         uint32_t TotalIndexCount = 0u;
         uint32_t VertexCount = 0u;
         uint32_t ClusterCount = 0u;
+        uint32_t BVHNodeCount = 0u;
         glm::vec3 ConservativeLocalMin{ 0.0f };
         glm::vec3 ConservativeLocalMax{ 0.0f };
         glm::vec3 ConservativeWorldMin{ 0.0f };
