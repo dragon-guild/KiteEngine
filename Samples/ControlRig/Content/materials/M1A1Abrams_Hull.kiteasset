@@ -27,7 +27,7 @@ Material {
     roughnessMap: ""
     metallicMap: ""
     emissiveMap: "textures/M1A1Abrams_Hull/M1A1Abrams_Emissive.png"
-    normalStrength: 1
+    normalStrength: 1.15
     detailNormalStrength: 1
     detailUVScale: [ 1 , 1 ]
     detailUVOffset: [ 0 , 0 ]
@@ -66,8 +66,8 @@ Material {
     packORMHeightInAlpha: false
     flipNormalY: true
     specular: 0.5
-    microShadowStrength: 0.75
-    specularAAStrength: 0.5
+    microShadowStrength: 0
+    specularAAStrength: 0.15
     enablePOMPixelDepthOffset: false
     pixelDepthOffsetScale: 1
     materialShadingModel: "DefaultLit"
@@ -75,7 +75,7 @@ Material {
 
     // Emission & UV Scaling
     emissionColor: [ 1 , 1 , 1 ]
-    emissionIntensity: 3
+    emissionIntensity: 30
     uvTiling: [ 1 , 1 ]
     uvOffset: [ 0 , 0 ]
     useORMMap: true
