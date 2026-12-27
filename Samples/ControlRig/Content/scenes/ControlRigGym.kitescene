@@ -858,3 +858,93 @@ Entities:
       EmissionIntensity: 6.000000
       EnableSpecularHighlights: true
       EnableEnvironmentReflections: true
+  - Entity: 7300000000000000042
+    TagComponent:
+      Tag: DestructibleWall_Concrete
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 1.750000 , 28.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 6.000000 , 3.500000 , 0.500000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.720000 , 0.700000 , 0.660000 , 1.000000 ]
+      Color2: [ 0.560000 , 0.540000 , 0.500000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    DestructibleComponent:
+      DestructibleAssetPath: destruction/DEST_ConcreteWall.kiteasset
+      DamageScale: 1.000000
+      ThresholdL0: 25.000000
+      ThresholdL1: 45.000000
+      ThresholdL2: 15.000000
+      ImpulseToDamageScale: 0.050000
+      SpawnDebrisFX: true
+      EnableSecondarySubFracture: true
+      DebrisLifetimeSec: 12.000000
+      FadeOutSec: 2.000000
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+  - Entity: 7300000000000000043
+    TagComponent:
+      Tag: DestructiblePillar_Reinforced
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 6.500000 , 2.100000 , 28.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.200000 , 4.200000 , 1.200000 ]
+    MeshInstance3D:
+      AssetPath: builtin://cube
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.620000 , 0.630000 , 0.650000 , 1.000000 ]
+      Color2: [ 0.450000 , 0.460000 , 0.480000 , 1.000000 ]
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 0.500000 , 0.500000 , 0.500000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    DestructibleComponent:
+      DestructibleAssetPath: destruction/DEST_ReinforcedPillar.kiteasset
+      DamageScale: 1.000000
+      ThresholdL0: 25.000000
+      ThresholdL1: 45.000000
+      ThresholdL2: 15.000000
+      ImpulseToDamageScale: 0.050000
+      SpawnDebrisFX: true
+      EnableSecondarySubFracture: true
+      DebrisLifetimeSec: 12.000000
+      FadeOutSec: 2.000000
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true

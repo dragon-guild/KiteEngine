@@ -40,8 +40,8 @@
 
 ## Wave 5 — `ControlRigGym` Showcase, `100`-Shot Soak & Closure (`M70-E0.1`..`M70-E1.2`, Phase `99.4`)
 
-- [ ] **M70-E0.1 (`C70-17`)** — Author destructible **concrete masonry wall** (radial/brick fracture, grounded anchors) and **reinforced pillar** (planar/Voronoi fracture) assets in `Samples/ControlRig` (`ControlRigGym`) wired directly into the Mech's 120mm cannon (`MechRigDemoScript`).
-- [ ] **M70-E0.2 (`C70-18`)** — Run **`100`-shot destruction soak** qualifying `<= 0.5 ms` impact-frame CPU spike, `<= 0.8 ms` peak active debris physics step, bounded `<= 128` active Jolt `DEBRIS` bodies, and `0 B` steady-state memory leak.
+- [x] **M70-E0.1 (`C70-17`)** — Author destructible **concrete masonry wall** (radial/brick fracture, grounded anchors) and **reinforced pillar** (planar/Voronoi fracture) assets in `Samples/ControlRig` (`ControlRigGym`) wired directly into the Mech's 120mm cannon (`MechRigDemoScript`).
+- [x] **M70-E0.2 (`C70-18`)** — Run **`100`-shot destruction soak** qualifying `<= 0.5 ms` impact-frame CPU spike, `<= 0.8 ms` peak active debris physics step, bounded `<= 128` active Jolt `DEBRIS` bodies, and `0 B` steady-state memory leak.
 - [ ] **M70-E1.1 (`C70-19`)** — Verify D3D12/Vulkan visual parity (`PSNR >= 40 dB`, `0` `[NRI Error]`) and `verify_runtime_export.py` Strict VFS Shipping export including cooked `.fracbin` assets.
 - [ ] **M70-E1.2 (`C70-20`)** — Verify `python scripts/check_architecture.py` (`0` violations), TU line-count audit (`<= 1,000`L/TU), update [`docs/guides/PHYSICS_GUIDE.md`](../../guides/PHYSICS_GUIDE.md), and publish `docs/reviews/M70_DESTRUCTION_SCORECARD.md` and `docs/reviews/M70_CLOSURE_REPORT.md`.
 

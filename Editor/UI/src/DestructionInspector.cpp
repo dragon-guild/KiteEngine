@@ -102,7 +102,7 @@ namespace {
                 if (ImGui::Button("Generate Fracture (CLI)")) {
                     char cmd[1024] = {};
                     std::snprintf(cmd, sizeof(cmd),
-                        "KiteCooker fracture --out \"%s\" --mode %s --sites %d --seed %d --anchor-height %.3f",
+                        "KiteCooker fracture --output \"%s\" --mode %s --sites %d --seed %d --anchor-height %.3f",
                         st.OutputAssetPath, FractureModeCliArg(st.Mode), st.SiteCount, st.Seed, st.AnchorHeight);
                     const int rc = std::system(cmd);
                     if (rc == 0) {

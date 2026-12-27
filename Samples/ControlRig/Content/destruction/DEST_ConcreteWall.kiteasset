@@ -1,0 +1,16 @@
+DestructibleMesh {
+    schemaVersion: 1
+    name: "DEST_ConcreteWall"
+    sourceMesh: ""
+    fracBin: "DEST_ConcreteWall.fracbin"
+    exteriorMaterial: "materials/ProtoGrid_Floor.kiteasset"
+    interiorMaterial: "materials/Dark_Metal_Inst_Base.kiteasset"
+    mode: "BrickMasonry"
+    seed: 1337
+    chunkCount: 39
+    anchorCount: 13
+    maxHullVertices: 8
+    damageThresholds: [25, 45, 15]
+    boundsMin: [-3, 0, -0.25]
+    boundsMax: [3, 3.5, 0.25]
+}

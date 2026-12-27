@@ -9,6 +9,7 @@ Project:
     - vfx
     - models
     - audio
+    - destruction
   Plugins:
   RenderSettings:
     EnableShadows: true

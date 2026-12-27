@@ -174,7 +174,7 @@ namespace {
 
         // Test DestructionCooker helpers
         const auto refs = DestructionCooker::CollectReferencedAssetPaths(validData);
-        ok &= Check(refs.size() >= 3u, "CollectReferencedAssetPaths must return fracbin + materials");
+        ok &= Check(refs.size() >= 2u, "CollectReferencedAssetPaths must return exterior + interior materials");
         std::vector<uint8_t> cookedBytes;
         std::string relBin;
         ok &= Check(DestructionCooker::ValidateAndCookDestructible(validDslPath, validData.SerializeAssetDSL(), cookedBytes, relBin, err),

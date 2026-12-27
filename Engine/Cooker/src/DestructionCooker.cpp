@@ -32,8 +32,8 @@ SHA256Digest DestructionCooker::ComputeDestructibleProductKey(std::string_view d
 }
 
 std::vector<std::string> DestructionCooker::CollectReferencedAssetPaths(const DestructibleMeshData& data) {
+    // Sibling .fracbin sidecar is validated & packaged directly alongside the descriptor (like .meshbin/.animbin).
     std::vector<std::string> refs;
-    if (!data.FracBinPath.empty()) refs.push_back(data.FracBinPath);
     if (!data.ExteriorMaterialPath.empty()) refs.push_back(data.ExteriorMaterialPath);
     if (!data.InteriorMaterialPath.empty()) refs.push_back(data.InteriorMaterialPath);
     if (!data.SourceMeshPath.empty()) refs.push_back(data.SourceMeshPath);

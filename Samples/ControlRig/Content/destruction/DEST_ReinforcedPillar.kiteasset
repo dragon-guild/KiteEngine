@@ -1,0 +1,16 @@
+DestructibleMesh {
+    schemaVersion: 1
+    name: "DEST_ReinforcedPillar"
+    sourceMesh: ""
+    fracBin: "DEST_ReinforcedPillar.fracbin"
+    exteriorMaterial: "materials/Mech_Metal.kiteasset"
+    interiorMaterial: "materials/Dark_Metal_Inst_Body.kiteasset"
+    mode: "PlanarSlice"
+    seed: 1337
+    chunkCount: 6
+    anchorCount: 2
+    maxHullVertices: 8
+    damageThresholds: [25, 45, 15]
+    boundsMin: [-0.6, 0, -0.6]
+    boundsMax: [0.6, 4.2, 0.6]
+}
