@@ -124,6 +124,7 @@ namespace Kite {
         class VSMShadowRaster;
         class VisibilityBufferScenePass;
         class VFXSimulationPass;
+        class VFXFluid2DPass;
         class VFXParticleLightPass;
         class VFXViewPreparePass;
         class VFXTranslucentPass;
@@ -624,6 +625,7 @@ namespace Kite {
 
         // Unified SM 6.0 space7 VFX Passes
         Passes::VFXSimulationPass* GetVFXSimulationPass() const { return m_VFXSimulationPass.get(); }
+        Passes::VFXFluid2DPass* GetVFXFluid2DPass() const { return m_VFXFluid2DPass.get(); }
         Passes::VFXViewPreparePass* GetVFXViewPreparePass() const { return m_VFXViewPreparePass.get(); }
         Passes::VFXTranslucentPass* GetVFXTranslucentPass() const { return m_VFXTranslucentPass.get(); }
         KITE_API bool InspectVFXGpuPoolCountersForTest(uint64_t poolKey, VFXGpuPoolCountersReadback& out) const;
@@ -936,6 +938,7 @@ namespace Kite {
         uint8_t m_CurrentMSAASamples = 1;
 
         std::unique_ptr<Passes::VFXSimulationPass> m_VFXSimulationPass;
+        std::unique_ptr<Passes::VFXFluid2DPass> m_VFXFluid2DPass;
         std::unique_ptr<Passes::VFXParticleLightPass> m_VFXParticleLightPass;
         std::unique_ptr<Passes::VFXViewPreparePass> m_VFXViewPreparePass;
         std::unique_ptr<Passes::VFXTranslucentPass> m_VFXTranslucentPass;

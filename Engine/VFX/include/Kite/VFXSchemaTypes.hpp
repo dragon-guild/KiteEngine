@@ -355,4 +355,25 @@ namespace Kite {
         bool operator==(const VFXParameterBinding&) const = default;
     };
 
+    // M69-C0: Opt-in 3-stage GPU simulation & 2D Eulerian fluid coupling configuration.
+    struct VFXGpuStageConfig {
+        bool EnableNeighborGrid = false;
+        float NeighborCellSize = 0.5f;
+        uint32_t NeighborGridResolution = 32u;
+        float NeighborRepulsionStrength = 2.0f;
+
+        bool Fluid2DEnabled = false;
+        uint32_t Fluid2DResolution = 128u;
+        float Fluid2DDissipation = 0.985f;
+        float Fluid2DVorticity = 4.0f;
+        float Fluid2DVelocityInfluence = 1.0f;
+
+        bool UseTerrainDataInterface = false;
+        bool UseWaterDataInterface = false;
+        float TerrainRestitution = 0.35f;
+        float WaterDrag = 1.5f;
+
+        bool operator==(const VFXGpuStageConfig&) const = default;
+    };
+
 } // namespace Kite

@@ -26,8 +26,8 @@
 
 ## Wave 3 — Multi-Stage GPU Simulation, `VFXFluid2DPass` & Data Interfaces (`M69-C0.1`..`M69-C1.2`, Phase `98.2`)
 
-- [ ] **M69-C0.1 (`C69-09`)** — Upgrade [`VFXSimulationPass.hpp`](../../../Engine/SceneRendering/src/Passes/VFXSimulationPass.hpp) to ordered **3-stage GPU Simulation** (`Stage 0: GridHash -> Stage 1: Neighbor/Fluid -> Stage 2: Integrate`, `<= 6` barriers/frame, zero CPU readback) and add `VFXNeighborGridCS.hlsl` spatial-hash neighbor query kernel.
-- [ ] **M69-C0.2 (`C69-10`)** — Implement opt-in Eulerian 2D grid solver `VFXFluid2DPass` (`128x128`/`256x256` ping-pong `RG16F`/`RGBA16F`: impulse splat, vorticity confinement, Jacobi pressure projection, semi-Lagrangian advection) driving velocity/density emission with `0` VRAM allocation when disabled.
+- [x] **M69-C0.1 (`C69-09`)** — Upgrade [`VFXSimulationPass.hpp`](../../../Engine/SceneRendering/src/Passes/VFXSimulationPass.hpp) to ordered **3-stage GPU Simulation** (`Stage 0: GridHash -> Stage 1: Neighbor/Fluid -> Stage 2: Integrate`, `<= 6` barriers/frame, zero CPU readback) and add `VFXNeighborGridCS.hlsl` spatial-hash neighbor query kernel.
+- [x] **M69-C0.2 (`C69-10`)** — Implement opt-in Eulerian 2D grid solver `VFXFluid2DPass` (`128x128`/`256x256` ping-pong `RG16F`/`RGBA16F`: impulse splat, vorticity confinement, Jacobi pressure projection, semi-Lagrangian advection) driving velocity/density emission with `0` VRAM allocation when disabled.
 - [ ] **M69-C1.1 (`C69-11`)** — Add read-only GPU Data Interfaces connecting [`VFXSimulationPass.hpp`](../../../Engine/SceneRendering/src/Passes/VFXSimulationPass.hpp) to **M49 Terrain** (`TerrainHeightfieldAtlas` + splat weights), **M48 Water** (surface height + `WaterWakeMap`), and **M38 Skeletal** (`space6` bone transforms + finite-difference velocities).
 - [ ] **M69-C1.2 (`C69-12`)** — Add `KiteM69FluidsAndStagesTests` (`-L gpu`, `-j 1`) verifying neighbor separation stability, `VFXFluid2DPass` mass/divergence boundedness, Terrain/Water/Skeletal Data Interface sampling, `0` `[NRI Error]`, and D3D12/Vulkan parity (`PSNR >= 40 dB`).
 

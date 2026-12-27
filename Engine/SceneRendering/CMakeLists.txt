@@ -68,6 +68,8 @@ add_library(KiteSceneRendering OBJECT
     src/Passes/TransparentAndRefractionPass.cpp
     src/Passes/VFXSimulationPass.cpp
     src/Passes/VFXSimulationPass_RecordAndReadback.cpp
+    src/Passes/VFXSimulationPass_Readback.cpp
+    src/Passes/VFXFluid2DPass.cpp
     src/Passes/VFXParticleLightPass.cpp
     src/Passes/VFXViewPreparePass.cpp
     src/Passes/VFXTranslucentPass.cpp

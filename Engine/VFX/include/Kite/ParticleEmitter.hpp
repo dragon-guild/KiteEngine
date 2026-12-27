@@ -237,6 +237,9 @@ namespace Kite {
         // Particle Physics Collisions
         ParticleCollisionConfig Collision;
 
+        // M69-C0: Opt-in 3-stage GPU simulation, NeighborGrid, 2D Fluid & Data Interfaces
+        VFXGpuStageConfig GpuStage;
+
         // Neutral authoring defaults, independent of optional gameplay presets.
         KITE_API static ParticleEmitterConfig CreateNeutral();
 

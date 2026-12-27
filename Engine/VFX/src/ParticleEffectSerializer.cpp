@@ -210,6 +210,26 @@ namespace Kite {
             block.Children.push_back(std::move(vfBlock));
         }
 
+        const VFXGpuStageConfig defaultGpuStage{};
+        if (!(config.GpuStage == defaultGpuStage)) {
+            auto gsBlock = std::make_shared<AssetBlock>();
+            gsBlock->Type = "GpuStage";
+            gsBlock->SetBool("enableNeighborGrid", config.GpuStage.EnableNeighborGrid);
+            gsBlock->SetFloat("neighborCellSize", config.GpuStage.NeighborCellSize);
+            gsBlock->SetUInt("neighborGridResolution", config.GpuStage.NeighborGridResolution);
+            gsBlock->SetFloat("neighborRepulsionStrength", config.GpuStage.NeighborRepulsionStrength);
+            gsBlock->SetBool("fluid2DEnabled", config.GpuStage.Fluid2DEnabled);
+            gsBlock->SetUInt("fluid2DResolution", config.GpuStage.Fluid2DResolution);
+            gsBlock->SetFloat("fluid2DDissipation", config.GpuStage.Fluid2DDissipation);
+            gsBlock->SetFloat("fluid2DVorticity", config.GpuStage.Fluid2DVorticity);
+            gsBlock->SetFloat("fluid2DVelocityInfluence", config.GpuStage.Fluid2DVelocityInfluence);
+            gsBlock->SetBool("useTerrainDataInterface", config.GpuStage.UseTerrainDataInterface);
+            gsBlock->SetBool("useWaterDataInterface", config.GpuStage.UseWaterDataInterface);
+            gsBlock->SetFloat("terrainRestitution", config.GpuStage.TerrainRestitution);
+            gsBlock->SetFloat("waterDrag", config.GpuStage.WaterDrag);
+            block.Children.push_back(std::move(gsBlock));
+        }
+
         if (config.FlowMapStrength > 0.0f) {
             block.SetFloat("flowMapStrength", config.FlowMapStrength);
         }

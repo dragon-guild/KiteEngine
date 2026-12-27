@@ -489,6 +489,20 @@ namespace Kite {
                 outConfig.VectorField.Tiled = child->GetBool("tiled", outConfig.VectorField.Tiled);
                 outConfig.VectorField.BoundsScale = child->GetVec3("boundsScale", outConfig.VectorField.BoundsScale);
                 outConfig.VectorField.BoundsOffset = child->GetVec3("boundsOffset", outConfig.VectorField.BoundsOffset);
+            } else if (child->Type == "GpuStage") {
+                outConfig.GpuStage.EnableNeighborGrid = child->GetBool("enableNeighborGrid", outConfig.GpuStage.EnableNeighborGrid);
+                outConfig.GpuStage.NeighborCellSize = child->GetFloat("neighborCellSize", outConfig.GpuStage.NeighborCellSize);
+                outConfig.GpuStage.NeighborGridResolution = child->GetUInt("neighborGridResolution", outConfig.GpuStage.NeighborGridResolution);
+                outConfig.GpuStage.NeighborRepulsionStrength = child->GetFloat("neighborRepulsionStrength", outConfig.GpuStage.NeighborRepulsionStrength);
+                outConfig.GpuStage.Fluid2DEnabled = child->GetBool("fluid2DEnabled", outConfig.GpuStage.Fluid2DEnabled);
+                outConfig.GpuStage.Fluid2DResolution = child->GetUInt("fluid2DResolution", outConfig.GpuStage.Fluid2DResolution);
+                outConfig.GpuStage.Fluid2DDissipation = child->GetFloat("fluid2DDissipation", outConfig.GpuStage.Fluid2DDissipation);
+                outConfig.GpuStage.Fluid2DVorticity = child->GetFloat("fluid2DVorticity", outConfig.GpuStage.Fluid2DVorticity);
+                outConfig.GpuStage.Fluid2DVelocityInfluence = child->GetFloat("fluid2DVelocityInfluence", outConfig.GpuStage.Fluid2DVelocityInfluence);
+                outConfig.GpuStage.UseTerrainDataInterface = child->GetBool("useTerrainDataInterface", outConfig.GpuStage.UseTerrainDataInterface);
+                outConfig.GpuStage.UseWaterDataInterface = child->GetBool("useWaterDataInterface", outConfig.GpuStage.UseWaterDataInterface);
+                outConfig.GpuStage.TerrainRestitution = child->GetFloat("terrainRestitution", outConfig.GpuStage.TerrainRestitution);
+                outConfig.GpuStage.WaterDrag = child->GetFloat("waterDrag", outConfig.GpuStage.WaterDrag);
             }
         }
 
