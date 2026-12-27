@@ -145,6 +145,9 @@ private:
     bool m_FxPoolReady = false;
     uint32_t m_VfxSeedCounter = 100u;
     Kite::Entity m_MuzzleFlashEnt{};
+    Kite::Entity m_TurretServoAudioEnt{};
+    float m_TurretServoGain = 0.0f;
+    bool m_WasReloading = false;
     float m_MuzzleFlashTimer = 0.0f;
     std::array<ActiveShell, 6> m_Shells{};
     std::array<ActiveExplosion, 4> m_Explosions{};

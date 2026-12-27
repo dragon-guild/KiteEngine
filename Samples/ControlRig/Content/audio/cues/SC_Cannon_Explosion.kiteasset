@@ -1,0 +1,33 @@
+# KiteFileIdentity: 1 7300000000007000002
+SoundCue {
+  name: "SC_Cannon_Explosion"
+  bus: "SFX"
+  volume: 1.0
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 140.0
+  noiseLoudness: 2.2
+  Attenuation {
+    curve: "InverseSquare"
+    innerRadius: 18.0
+    maxRadius: 280.0
+    rolloff: 0.85
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "cannon_explosion"
+    maxVoices: 6
+    stealPolicy: "Oldest"
+    priority: 1.0
+  }
+  Modulator {
+    name: "CannonExplosionMod"
+    pitchMin: 0.90
+    pitchMax: 1.08
+    volumeMin: 0.92
+    volumeMax: 1.05
+    WavePlayer { clip: "audio/cannon_explosion.mp3" weight: 1.0 }
+  }
+}

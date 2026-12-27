@@ -1,0 +1,33 @@
+# KiteFileIdentity: 1 7300000000007000003
+SoundCue {
+  name: "SC_Mech_Step"
+  bus: "SFX"
+  volume: 0.62
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 28.0
+  noiseLoudness: 0.9
+  Attenuation {
+    curve: "InverseSquare"
+    innerRadius: 6.0
+    maxRadius: 65.0
+    rolloff: 1.1
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "mech_step"
+    maxVoices: 6
+    stealPolicy: "Oldest"
+    priority: 0.7
+  }
+  Modulator {
+    name: "MechStepMod"
+    pitchMin: 0.88
+    pitchMax: 1.08
+    volumeMin: 0.90
+    volumeMax: 1.05
+    WavePlayer { clip: "audio/mech_step.mp3" weight: 1.0 }
+  }
+}

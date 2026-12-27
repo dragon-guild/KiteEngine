@@ -14,6 +14,7 @@
 
 #include "MechRigDemoScript.hpp"
 
+#include <Kite/AudioComponents.hpp>
 #include <Kite/CameraComponents.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/Input.hpp>
@@ -291,6 +292,9 @@ void MechRigDemoScript::OnCreate() {
 
     m_FxPoolReady = false;
     m_MuzzleFlashEnt = Kite::Entity{};
+    m_TurretServoAudioEnt = Kite::Entity{};
+    m_TurretServoGain = 0.0f;
+    m_WasReloading = false;
     m_MuzzleFlashTimer = 0.0f;
     for (auto& s : m_Shells) s = ActiveShell{};
     for (auto& e : m_Explosions) e = ActiveExplosion{};
@@ -308,6 +312,7 @@ void MechRigDemoScript::OnCreate() {
     m_PrevRMB = false;
 
     EnsureFxPool();
+    PlaySoundCue("audio/cues/SC_Mech_PowerUp.kiteasset", m_SpawnPos + glm::vec3(0.0f, 3.0f, 0.0f), 0.75f, 1.0f);
     SetUI("hudVisible", !AutoDemo && FollowCamera);
     SetUI("gunReticleVisible", false);
     SetUI("gunnerZoom", false);
@@ -448,11 +453,32 @@ void MechRigDemoScript::EnsureFxPool() {
         m_Explosions[i].Active = false;
     }
 
+    // Looping spatialized hydraulic turret traverse servo audio.
+    m_TurretServoAudioEnt = sceneData->CreateEntity("WT_TurretServoAudio");
+    if (m_TurretServoAudioEnt) {
+        auto& asc = m_TurretServoAudioEnt.AddComponent<Kite::AudioSourceComponent>(
+            "audio/turret_rotate.mp3", false, true, 0.0f);
+        asc.Loop = true;
+        asc.PlayOnAwake = false;
+        asc.Spatialized = true;
+        asc.MinDistance = 6.0f;
+        asc.MaxDistance = 55.0f;
+        asc.Bus = "SFX";
+        asc.InitSource();
+    }
+
     m_FxPoolReady = true;
 }
 
 void MechRigDemoScript::ResetFxState() {
     m_MuzzleFlashTimer = 0.0f;
+    m_TurretServoGain = 0.0f;
+    if (m_TurretServoAudioEnt && m_TurretServoAudioEnt.HasComponent<Kite::AudioSourceComponent>()) {
+        auto& asc = m_TurretServoAudioEnt.GetComponent<Kite::AudioSourceComponent>();
+        if (asc.IsPlaying()) {
+            asc.Stop();
+        }
+    }
     SetEntityVisible(m_MuzzleFlashEnt, false);
     for (auto& s : m_Shells) {
         s.Active = false;
@@ -488,7 +514,9 @@ void MechRigDemoScript::TriggerRecoil(const glm::vec3& gunDirXZ) {
 void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3& barrelDirWorld) {
     TriggerRecoil(glm::vec3(barrelDirWorld.x, 0.0f, barrelDirWorld.z));
     m_ReloadCooldown = std::max(0.2f, ReloadTime);
+    m_WasReloading = true;
     m_MuzzleFlashTimer = 0.14f;
+    PlaySoundCue("audio/cues/SC_Cannon_Fire.kiteasset", muzzleWorld, 1.0f, 1.0f);
 
     if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::TransformComponent>()) {
         auto& mfTc = m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>();
@@ -539,6 +567,7 @@ void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3
 void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, const glm::vec3& hitNormal, float scaleMul) {
     const float nLen = glm::length(hitNormal);
     const glm::vec3 n = (std::isfinite(nLen) && nLen > 1e-4f) ? (hitNormal / nLen) : glm::vec3(0.0f, 1.0f, 0.0f);
+    PlaySoundCue("audio/cues/SC_Cannon_Explosion.kiteasset", pos, std::clamp(scaleMul, 0.8f, 1.25f), 1.0f);
 
     if (auto* sceneData = GetEntity().GetSceneData()) {
         if (auto* rtScene = sceneData->GetRuntimeScene()) {
@@ -926,6 +955,12 @@ void MechRigDemoScript::OnFixedUpdate(Kite::Timestep ts) {
 
     if (m_ReloadCooldown > 0.0f) {
         m_ReloadCooldown = std::max(0.0f, m_ReloadCooldown - dt);
+        if (m_WasReloading && m_ReloadCooldown <= 0.0f) {
+            m_WasReloading = false;
+            if (!AutoDemo) {
+                PlaySoundCue("audio/cues/SC_Mech_PowerUp.kiteasset", m_CurrentMuzzleWorld, 0.35f, 1.45f);
+            }
+        }
     }
 
     // Update camera, mouse aim & gunner zoom inside OnFixedUpdate (Scene ticks OnFixedUpdate/OnLateUpdate).
@@ -1049,6 +1084,15 @@ void MechRigDemoScript::OnFixedUpdate(Kite::Timestep ts) {
 void MechRigDemoScript::UpdateAutoDemo(float dt) {
     const glm::quat kIdentity(1.0f, 0.0f, 0.0f, 0.0f);
     SetRigControlBool("enable_scene_target", true);
+    if (m_TurretServoAudioEnt && m_TurretServoAudioEnt.HasComponent<Kite::AudioSourceComponent>()) {
+        m_TurretServoGain = glm::mix(m_TurretServoGain, 0.0f, 1.0f - std::exp(-10.0f * dt));
+        auto& asc = m_TurretServoAudioEnt.GetComponent<Kite::AudioSourceComponent>();
+        if (m_TurretServoGain <= 0.005f) {
+            if (asc.IsPlaying()) asc.Stop();
+        } else {
+            asc.SetVolume(m_TurretServoGain);
+        }
+    }
 
     m_Time += dt;
     m_RecoilTimer += dt;
@@ -1250,6 +1294,7 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
                 leg.PlantedWorldPos = leg.StepTargetPos;
                 leg.CurrentWorldPos = leg.StepTargetPos;
                 m_LandingBump = -0.07f;
+                PlaySoundCue("audio/cues/SC_Mech_Step.kiteasset", leg.PlantedWorldPos, sprinting ? 1.15f : 0.90f, 1.0f);
                 if (auto* sd = GetEntity().GetSceneData()) {
                     if (auto* rt = sd->GetRuntimeScene()) {
                         rt->GetVFXSystem().SpawnTransientEffectByAsset(
@@ -1372,6 +1417,26 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
     const float pitchErr = desiredPitchClamped - m_GunPitchRad;
     const float pitchStep = std::clamp(pitchErr * (1.0f - std::exp(-10.0f * dt)), -maxElevRad, maxElevRad);
     m_GunPitchRad = std::clamp(m_GunPitchRad + pitchStep, minPitchRad, maxPitchRad);
+
+    // Drive spatialized hydraulic turret traverse servo audio proportionally to slew rate.
+    if (m_TurretServoAudioEnt && m_TurretServoAudioEnt.HasComponent<Kite::AudioSourceComponent>()) {
+        if (m_TurretServoAudioEnt.HasComponent<Kite::TransformComponent>()) {
+            m_TurretServoAudioEnt.GetComponent<Kite::TransformComponent>().Translation = gunPivotWorld;
+        }
+        const float slewRateRadSec = (dt > 1e-5f) ? (std::abs(yawStep) + std::abs(pitchStep)) / dt : 0.0f;
+        const float targetGain = SmoothStep01(0.06f, 0.45f, slewRateRadSec) * 0.42f;
+        m_TurretServoGain = glm::mix(m_TurretServoGain, targetGain, 1.0f - std::exp(-10.0f * dt));
+        auto& asc = m_TurretServoAudioEnt.GetComponent<Kite::AudioSourceComponent>();
+        if (m_TurretServoGain > 0.01f) {
+            if (!asc.IsPlaying()) {
+                asc.Play();
+            }
+            asc.SetVolume(m_TurretServoGain);
+            asc.SetPitch(0.85f + 0.35f * std::clamp(slewRateRadSec / 1.4f, 0.0f, 1.0f));
+        } else if (m_TurretServoGain <= 0.005f && asc.IsPlaying()) {
+            asc.Stop();
+        }
+    }
 
     m_CurrentBarrelDirWorld = DirFromYawPitch(m_TurretYawWorldRad, m_GunPitchRad);
     const glm::vec2 gunXZ = SafeNormXZ(

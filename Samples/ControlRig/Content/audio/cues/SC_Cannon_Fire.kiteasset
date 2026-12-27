@@ -1,0 +1,33 @@
+# KiteFileIdentity: 1 7300000000007000001
+SoundCue {
+  name: "SC_Cannon_Fire"
+  bus: "SFX"
+  volume: 0.95
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 120.0
+  noiseLoudness: 2.0
+  Attenuation {
+    curve: "InverseSquare"
+    innerRadius: 14.0
+    maxRadius: 240.0
+    rolloff: 0.9
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "cannon_fire"
+    maxVoices: 4
+    stealPolicy: "Oldest"
+    priority: 1.0
+  }
+  Modulator {
+    name: "CannonFireMod"
+    pitchMin: 0.94
+    pitchMax: 1.05
+    volumeMin: 0.95
+    volumeMax: 1.03
+    WavePlayer { clip: "audio/cannon_fire.mp3" weight: 1.0 }
+  }
+}

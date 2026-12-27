@@ -1,0 +1,33 @@
+# KiteFileIdentity: 1 7300000000007000004
+SoundCue {
+  name: "SC_Mech_PowerUp"
+  bus: "SFX"
+  volume: 0.68
+  pitch: 1.0
+  spatialized: true
+  virtualize: true
+  noiseRadius: 20.0
+  noiseLoudness: 0.6
+  Attenuation {
+    curve: "InverseSquare"
+    innerRadius: 8.0
+    maxRadius: 70.0
+    rolloff: 1.0
+    enableDoppler: false
+    dopplerFactor: 0.0
+  }
+  Concurrency {
+    group: "mech_power"
+    maxVoices: 2
+    stealPolicy: "Oldest"
+    priority: 0.8
+  }
+  Modulator {
+    name: "MechPowerUpMod"
+    pitchMin: 0.98
+    pitchMax: 1.02
+    volumeMin: 0.96
+    volumeMax: 1.0
+    WavePlayer { clip: "audio/mech_power_up.mp3" weight: 1.0 }
+  }
+}
