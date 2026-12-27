@@ -5,7 +5,7 @@ SkeletalMesh {
     version: 1
     skeletonRef: "characters/M1A1Abrams/M1A1Abrams_Skeleton.kiteasset"
     geometryRef: "characters/M1A1Abrams/M1A1Abrams.skelgeom"
-    sourceImportPath: "D:/WorkSpace/SkiesStudio/Assets/UE_M1A1Abrams/SK_West_Tank_M1A1Abrams.fbx"
+    sourceImportPath: ""
 
     MaterialSlot {
         id: "slot_0"

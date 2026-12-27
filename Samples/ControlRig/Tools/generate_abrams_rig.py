@@ -153,8 +153,8 @@ def build_abrams_rig():
             sp_id = f"ant_sp_{side}_{seg}"
             aim_id = f"ant_aim_{side}_{seg}"
             # Tip grows stiffer near base, looser toward top whip
-            stiff = 560.0 - 110.0 * (seg - 1)
-            damp = 19.0 - 3.0 * (seg - 1)
+            stiff = 920.0 - 120.0 * (seg - 1)
+            damp = 34.0 - 3.0 * (seg - 1)
             nodes.append(gmr.make_node(
                 sp_id,
                 "SpringStep",
@@ -163,7 +163,7 @@ def build_abrams_rig():
                 scalar_c=0.0,  # goalPos = tip's own current model-space position
                 spring_k=stiff,
                 spring_d=damp,
-                clamp_max=0.22,
+                clamp_max=0.06,
                 iterations=jiggle_slot,
                 weight=1.0,
                 inputs=[last_id],
@@ -173,7 +173,7 @@ def build_abrams_rig():
                 root_b,
                 by_name,
                 by_name[tip_b]["model_pos"],
-                preferred_up=(0.0, 0.0, 1.0),
+                preferred_up=(1.0, 0.0, 0.0),
                 inputs=[sp_id],
             ))
             last_id = aim_id
@@ -272,16 +272,7 @@ def build_abrams_rig():
         "    version: 1",
         f'    skeletonRef: "{SKELETON_REF}"',
         f'    signature: "{sig}"',
-        '    entryStateId: "st_idle"',
-        "",
-        "    State {",
-        '        id: "st_idle"',
-        '        name: "Idle"',
-        '        nodeType: "BindPose"',
-        '        speedMultiplier: 1',
-        "        loop: true",
-        "        graphPosition: [240, 160]",
-        "    }",
+        '    entryStateId: ""',
         "",
         "    PoseGraphNode {",
         '        id: "n_bind"',

@@ -5,16 +5,7 @@ AnimatorController {
     version: 1
     skeletonRef: "characters/M1A1Abrams/M1A1Abrams_Skeleton.kiteasset"
     signature: "d94089a20532b5de"
-    entryStateId: "st_idle"
-
-    State {
-        id: "st_idle"
-        name: "Idle"
-        nodeType: "BindPose"
-        speedMultiplier: 1
-        loop: true
-        graphPosition: [240, 160]
-    }
+    entryStateId: ""
 
     PoseGraphNode {
         id: "n_bind"

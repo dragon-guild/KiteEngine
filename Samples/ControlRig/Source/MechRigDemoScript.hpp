@@ -144,6 +144,7 @@ private:
     int m_LastSteppedPair = 1;
 
     bool m_FxPoolReady = false;
+    uint64_t m_TickCounter = 0ull;
     uint32_t m_VfxSeedCounter = 100u;
     enum class WeaponMode : uint8_t { CannonHE = 0, LaserCutter = 1, GravityGun = 2 };
     WeaponMode m_WeaponMode = WeaponMode::CannonHE;

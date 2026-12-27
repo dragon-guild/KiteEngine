@@ -1037,3 +1037,61 @@ Entities:
       Parent: 0
       InheritTransform: true
       InheritScale: true
+  - Entity: 7300000000000000090
+    TagComponent:
+      Tag: M1A1Abrams
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -10.800000 , 0.020000 , 5.200000 ]
+      Rotation: [ 0.707107 , 0.000000 , -0.707107 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    RigidBody3D:
+      MotionType: Dynamic
+      IsDynamic: true
+      Mass: 60000.000000
+      LinearDamping: 0.080000
+      AngularDamping: 0.650000
+      GravityFactor: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 3.650000 , 0.550000 , 1.720000 ]
+      Offset: [ 0.050000 , 1.070000 , 0.000000 ]
+      Friction: 0.400000
+      Restitution: 0.000000
+      IsTrigger: false
+    ScriptStackComponent:
+      - Slot: 7300000000000000190
+        ScriptName: AbramsTankScript
+        Enabled: true
+        ExecutionOrder: 1
+    SkeletalMeshComponent:
+      AssetPath: characters/M1A1Abrams/M1A1Abrams_Mesh.kiteasset
+      SkeletonPath: characters/M1A1Abrams/M1A1Abrams_Skeleton.kiteasset
+      PatternMode: 3
+      TileScale: 1.000000
+      Color1: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      Color2: [ 1.000000 , 1.000000 , 1.000000 , 1.000000 ]
+      CastShadows: true
+      Visible: true
+      EnableNaniteDeformation: true
+    AnimatorComponent:
+      ControllerPath: characters/M1A1Abrams/M1A1Abrams_Controller.kiteasset
+      IsUnique: false
+      Playing: true
+      PlaybackSpeed: 1.000000
+      ApplyRootMotion: false
+      AllowSceneEventDispatch: true
+      RequiresPrePhysicsPose: false
+      Speed: 0.000000
+      IsGrounded: true
+      VerticalVelocity: 0.000000

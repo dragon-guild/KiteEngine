@@ -3012,10 +3012,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.22
+        clampMax: 0.06
         coneAngleDegrees: 45
-        springStiffness: 560
-        springDamping: 19
+        springStiffness: 920
+        springDamping: 34
         iterations: 0
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3044,8 +3044,8 @@ AnimationRigGraph {
         iterations: 8
         vecA: [0, 0, 0]
         vecB: [-2.76784841e-11, -4.71447424e-07, 1]
-        vecC: [0, -1, -4.71447424e-07]
-        quatA: [0.707106948, 0, 0, 0.707106615]
+        vecC: [1, 0, 2.76784841e-11]
+        quatA: [0, 0, -0.707106781, 0.707106781]
         quatB: [0, 0, 0, 1]
         inputCount: 1
         input_0: "ant_sp_lf_1"
@@ -3062,10 +3062,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.22
+        clampMax: 0.06
         coneAngleDegrees: 45
-        springStiffness: 450
-        springDamping: 16
+        springStiffness: 800
+        springDamping: 31
         iterations: 1
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3094,8 +3094,8 @@ AnimationRigGraph {
         iterations: 8
         vecA: [0, 0, 0]
         vecB: [-8.58937213e-07, 4.29478514e-07, 1]
-        vecC: [0, -1, 4.29478514e-07]
-        quatA: [0.707106629, 0, 0, 0.707106933]
+        vecC: [1, 0, 8.58937213e-07]
+        quatA: [0, 0, -0.707106478, 0.707107085]
         quatB: [0, 0, 0, 1]
         inputCount: 1
         input_0: "ant_sp_lf_2"
@@ -3112,10 +3112,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.22
+        clampMax: 0.06
         coneAngleDegrees: 45
-        springStiffness: 340
-        springDamping: 13
+        springStiffness: 680
+        springDamping: 28
         iterations: 2
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3144,8 +3144,8 @@ AnimationRigGraph {
         iterations: 8
         vecA: [0, 0, 0]
         vecB: [-1.28842226e-06, 2.1474131e-07, 1]
-        vecC: [0, -1, 2.1474131e-07]
-        quatA: [0.707106705, 0, 0, 0.707106857]
+        vecC: [1, 0, 1.28842226e-06]
+        quatA: [0, 0, -0.707106326, 0.707107237]
         quatB: [0, 0, 0, 1]
         inputCount: 1
         input_0: "ant_sp_lf_3"
@@ -3162,10 +3162,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.22
+        clampMax: 0.06
         coneAngleDegrees: 45
-        springStiffness: 560
-        springDamping: 19
+        springStiffness: 920
+        springDamping: 34
         iterations: 3
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3194,8 +3194,8 @@ AnimationRigGraph {
         iterations: 8
         vecA: [0, 0, 0]
         vecB: [-2.76797341e-11, -4.7144645e-07, 1]
-        vecC: [0, -1, -4.7144645e-07]
-        quatA: [0.707106948, 0, 0, 0.707106615]
+        vecC: [1, 0, 2.76797341e-11]
+        quatA: [0, 0, -0.707106781, 0.707106781]
         quatB: [0, 0, 0, 1]
         inputCount: 1
         input_0: "ant_sp_rt_1"
@@ -3212,10 +3212,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.22
+        clampMax: 0.06
         coneAngleDegrees: 45
-        springStiffness: 450
-        springDamping: 16
+        springStiffness: 800
+        springDamping: 31
         iterations: 4
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3244,8 +3244,8 @@ AnimationRigGraph {
         iterations: 8
         vecA: [0, 0, 0]
         vecB: [-8.58937213e-07, 4.29479434e-07, 1]
-        vecC: [0, -1, 4.29479434e-07]
-        quatA: [0.707106629, 0, 0, 0.707106933]
+        vecC: [1, 0, 8.58937213e-07]
+        quatA: [0, 0, -0.707106478, 0.707107085]
         quatB: [0, 0, 0, 1]
         inputCount: 1
         input_0: "ant_sp_rt_2"
@@ -3262,10 +3262,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.22
+        clampMax: 0.06
         coneAngleDegrees: 45
-        springStiffness: 340
-        springDamping: 13
+        springStiffness: 680
+        springDamping: 28
         iterations: 5
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3294,8 +3294,8 @@ AnimationRigGraph {
         iterations: 8
         vecA: [0, 0, 0]
         vecB: [-1.28842226e-06, 2.14742231e-07, 1]
-        vecC: [0, -1, 2.14742231e-07]
-        quatA: [0.707106705, 0, 0, 0.707106857]
+        vecC: [1, 0, 1.28842226e-06]
+        quatA: [0, 0, -0.707106326, 0.707107237]
         quatB: [0, 0, 0, 1]
         inputCount: 1
         input_0: "ant_sp_rt_3"

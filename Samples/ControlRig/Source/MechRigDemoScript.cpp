@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "MechRigDemoScript.hpp"
+#include "VehicleControlHub.hpp"
 
 #include <Kite/AudioComponents.hpp>
 #include <Kite/CameraComponents.hpp>
@@ -937,7 +938,7 @@ void MechRigDemoScript::UpdateReticleHUD(const glm::vec3& camPos, const glm::vec
     } else if (TrackTargetMarker) {
         SetUI("reloadText", std::string("[1] 120mm HE  LOCK"));
     } else {
-        SetUI("reloadText", std::string("[1] 120mm HE  READY"));
+        SetUI("reloadText", std::string("[1] 120mm HE READY | [TAB] M1A1"));
     }
 
     if (!hudActive) {
@@ -945,10 +946,12 @@ void MechRigDemoScript::UpdateReticleHUD(const glm::vec3& camPos, const glm::vec
         return;
     }
 
-    const Kite::Entity hudEnt = FindEntityByTag("MechHUD");
+    Kite::Entity hudEnt = FindEntityByTag("MechHUD");
     std::shared_ptr<Kite::UIInstance> uiInst;
     if (hudEnt && hudEnt.HasComponent<Kite::UICanvasComponent>()) {
-        uiInst = hudEnt.GetComponent<Kite::UICanvasComponent>().Instance;
+        auto& canvas = hudEnt.GetComponent<Kite::UICanvasComponent>();
+        canvas.DataSourceEntityID = GetEntity().GetUUID();
+        uiInst = canvas.Instance;
     }
 
     float aspect = 16.0f / 9.0f;
@@ -994,6 +997,9 @@ void MechRigDemoScript::UpdateReticleHUD(const glm::vec3& camPos, const glm::vec
 }
 
 void MechRigDemoScript::OnLateUpdate(Kite::Timestep ts) {
+    if (!VehicleControlHub::IsActive(ActiveVehicleRole::Mech)) {
+        return;
+    }
     if (!FollowCamera || AutoDemo || !HasComponent<Kite::TransformComponent>()) {
         SetUI("hudVisible", false);
         SetUI("gunReticleVisible", false);
@@ -1049,6 +1055,10 @@ void MechRigDemoScript::OnLateUpdate(Kite::Timestep ts) {
 }
 
 void MechRigDemoScript::OnFixedUpdate(Kite::Timestep ts) {
+    VehicleControlHub::TickSwitchOnce(++m_TickCounter);
+    if (!VehicleControlHub::IsActive(ActiveVehicleRole::Mech)) {
+        return;
+    }
     const float dt = std::clamp(ts.GetSeconds(), 0.0f, 0.05f);
     const bool blocked = Kite::Input::IsGameplayInputBlocked();
     const bool cursorLocked = (Kite::Input::GetCursorMode() == Kite::CursorMode::Locked);
