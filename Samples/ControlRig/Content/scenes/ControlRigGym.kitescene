@@ -976,3 +976,63 @@ Entities:
       Parent: 0
       InheritTransform: true
       InheritScale: true
+  - Entity: 7300000000000000044
+    TagComponent:
+      Tag: DestructibleBunker_Arch
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ -7.500000 , 1.900000 , 19.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    MeshInstance3D:
+      AssetPath: models/SM_ConcreteArchBunker.kiteasset
+      PatternMode: 3
+      TileScale: 2.000000
+      Color1: [ 0.920000 , 0.910000 , 0.890000 , 1.000000 ]
+      Color2: [ 0.920000 , 0.910000 , 0.890000 , 1.000000 ]
+    MaterialComponent:
+      AssetPath: materials/M_Concrete_Exterior.kiteasset
+      MaterialHandle: 7300000000009000001
+      TextureMode: PackedORM
+      UseAlbedoMap: true
+      UseNormalMap: true
+      UseORMMap: true
+      AlbedoColor: [ 0.920000 , 0.910000 , 0.890000 , 1.000000 ]
+      Roughness: 1.000000
+      Metallic: 1.000000
+      NormalStrength: 0.850000
+      UVScale: [ 0.500000 , 0.500000 ]
+      EnableSpecularHighlights: true
+      EnableEnvironmentReflections: true
+    RigidBody3D:
+      MotionType: Static
+      IsDynamic: false
+      Mass: 1.000000
+    CollisionShape3D:
+      ShapeType: Box
+      HalfExtent: [ 3.000000 , 1.900000 , 0.325000 ]
+      Offset: [ 0.000000 , 0.000000 , 0.000000 ]
+      Friction: 0.800000
+      Restitution: 0.000000
+      IsTrigger: false
+    DestructibleComponent:
+      DestructibleAssetPath: destruction/DEST_ConcreteArchBunker.kiteasset
+      DamageScale: 1.000000
+      ThresholdL0: 25.000000
+      ThresholdL1: 45.000000
+      ThresholdL2: 15.000000
+      ImpulseToDamageScale: 0.050000
+      SpawnDebrisFX: true
+      EnableSecondarySubFracture: true
+      DebrisLifetimeSec: 25.000000
+      FadeOutSec: 2.500000
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true

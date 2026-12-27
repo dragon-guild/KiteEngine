@@ -411,6 +411,24 @@ void MechRigDemoScript::EnsureFxPool() {
         SetEntityVisible(m_MuzzleFlashEnt, false);
     }
 
+    // Glowing plasma laser beam visual for WeaponMode::LaserCutter ([2] LASER CUT).
+    m_LaserBeamEnt = sceneData->CreateEntity("WT_LaserBeam");
+    if (m_LaserBeamEnt) {
+        auto& bm = m_LaserBeamEnt.AddComponent<Kite::MeshInstance3D>(
+            "builtin://cube", 3, 1.0f,
+            glm::vec4(1.0f, 0.45f, 0.08f, 1.0f),
+            glm::vec4(1.0f, 0.85f, 0.35f, 1.0f));
+        bm.CastRTShadows = false;
+        bm.ReceiveDecals = false;
+        auto& bmat = m_LaserBeamEnt.AddComponent<Kite::MaterialComponent>();
+        bmat.AlbedoColor = glm::vec4(1.0f, 0.55f, 0.12f, 1.0f);
+        bmat.EmissionColor = glm::vec3(1.0f, 0.42f, 0.06f);
+        bmat.EmissionIntensity = 18.0f;
+        bmat.Roughness = 0.2f;
+        bmat.Metallic = 0.0f;
+        SetEntityVisible(m_LaserBeamEnt, false);
+    }
+
     for (size_t i = 0; i < m_Shells.size(); ++i) {
         auto ent = sceneData->CreateEntity("WT_Shell_" + std::to_string(i));
         if (ent) {
@@ -482,6 +500,7 @@ void MechRigDemoScript::ResetFxState() {
     auto* sceneData = GetEntity().GetSceneData();
     auto* rtScene = sceneData ? sceneData->GetRuntimeScene() : nullptr;
     SetEntityVisible(m_MuzzleFlashEnt, false);
+    SetEntityVisible(m_LaserBeamEnt, false);
     for (auto& s : m_Shells) {
         s.Active = false;
         s.Life = 0.0f;
@@ -872,10 +891,14 @@ void MechRigDemoScript::UpdateReticleHUD(const glm::vec3& camPos, const glm::vec
     if (reloading) {
         std::snprintf(buf, sizeof(buf), "RELOAD %.1fs", m_ReloadCooldown);
         SetUI("reloadText", std::string(buf));
+    } else if (m_WeaponMode == WeaponMode::LaserCutter) {
+        SetUI("reloadText", std::string("[2] LASER CUT"));
+    } else if (m_WeaponMode == WeaponMode::GravityGun) {
+        SetUI("reloadText", std::string("[3] GRAVITY (RMB THROW)"));
     } else if (TrackTargetMarker) {
-        SetUI("reloadText", std::string("LOCK"));
+        SetUI("reloadText", std::string("[1] 120mm HE  LOCK"));
     } else {
-        SetUI("reloadText", std::string("READY"));
+        SetUI("reloadText", std::string("[1] 120mm HE  READY"));
     }
 
     if (!hudActive) {
@@ -1074,11 +1097,23 @@ void MechRigDemoScript::OnFixedUpdate(Kite::Timestep ts) {
     }
     m_PrevR = rDown;
 
+    const bool k1Down = !blocked && Kite::Input::IsKeyPressed(Kite::KeyCode::D1);
+    const bool k2Down = !blocked && Kite::Input::IsKeyPressed(Kite::KeyCode::D2);
+    const bool k3Down = !blocked && Kite::Input::IsKeyPressed(Kite::KeyCode::D3);
+    if (k1Down && !m_PrevKey1) { m_WeaponMode = WeaponMode::CannonHE; SetEntityVisible(m_LaserBeamEnt, false); }
+    if (k2Down && !m_PrevKey2) { m_WeaponMode = WeaponMode::LaserCutter; }
+    if (k3Down && !m_PrevKey3) { m_WeaponMode = WeaponMode::GravityGun; SetEntityVisible(m_LaserBeamEnt, false); }
+    m_PrevKey1 = k1Down; m_PrevKey2 = k2Down; m_PrevKey3 = k3Down;
+
     const bool spaceDown = !blocked && Kite::Input::IsKeyPressed(Kite::KeyCode::Space);
     const bool lmbLockedDown = !blocked && cursorLocked && Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonLeft);
+    const bool rmbThrowDown = !blocked && cursorLocked && Kite::Input::IsMouseButtonPressed(Kite::MouseCode::ButtonRight);
+    const bool fireHeld = spaceDown || lmbLockedDown;
     const bool firePressed = (spaceDown && !m_PrevSpace) || (lmbLockedDown && !m_PrevLMB);
+    const bool rmbThrowPressed = rmbThrowDown && !m_PrevRMB;
     m_PrevSpace = spaceDown;
     m_PrevLMB = lmbLockedDown;
+    m_PrevRMB = rmbThrowDown;
 
     if (m_PrevAutoDemo != AutoDemo) {
         ResetAllRigControls();
@@ -1112,8 +1147,70 @@ void MechRigDemoScript::OnFixedUpdate(Kite::Timestep ts) {
         UpdatePlayableMech(dt);
     }
 
-    if (firePressed && m_ReloadCooldown <= 0.0f) {
-        FireCannon(m_CurrentMuzzleWorld, m_CurrentBarrelDirWorld);
+    if (m_WeaponMode == WeaponMode::CannonHE) {
+        SetEntityVisible(m_LaserBeamEnt, false);
+        if (firePressed && m_ReloadCooldown <= 0.0f) {
+            FireCannon(m_CurrentMuzzleWorld, m_CurrentBarrelDirWorld);
+        }
+    } else if (m_WeaponMode == WeaponMode::LaserCutter) {
+        if (fireHeld) {
+            const glm::vec3 beamEnd = m_CurrentMuzzleWorld + m_CurrentBarrelDirWorld * 45.0f;
+            glm::vec3 hitPt = beamEnd;
+            if (auto* sd = GetEntity().GetSceneData()) {
+                if (auto* rt = sd->GetRuntimeScene()) {
+                    if (auto* phys = rt->GetPhysicsScene()) {
+                        Kite::RayCastHit hit{};
+                        if (phys->CastRay(m_CurrentMuzzleWorld, m_CurrentBarrelDirWorld, 45.0f, hit)) {
+                            hitPt = hit.Position;
+                        }
+                    }
+                }
+            }
+            if (m_LaserBeamEnt && m_LaserBeamEnt.HasComponent<Kite::TransformComponent>()) {
+                const glm::vec3 delta = hitPt - m_CurrentMuzzleWorld;
+                const float len = std::max(0.2f, glm::length(delta));
+                const glm::vec3 dir = delta / len;
+                auto& btc = m_LaserBeamEnt.GetComponent<Kite::TransformComponent>();
+                btc.Translation = m_CurrentMuzzleWorld + dir * (len * 0.5f);
+                const glm::vec3 upRef = (std::abs(dir.y) < 0.99f) ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+                btc.Rotation = glm::quatLookAt(-dir, upRef);
+                btc.Scale = glm::vec3(0.08f, 0.08f, len);
+                SetEntityVisible(m_LaserBeamEnt, true);
+            }
+            Kite::DestructionFieldDesc cut{};
+            cut.Kind = Kite::DestructionFieldKind::CuttingBeam;
+            cut.Origin = m_CurrentMuzzleWorld;
+            cut.TargetOrDirection = hitPt + m_CurrentBarrelDirWorld * 0.65f;
+            cut.Radius = 0.55f;
+            cut.StrainMagnitude = 260.0f;
+            cut.ForceMagnitude = 9.0f;
+            cut.DeltaTime = dt;
+            (void)ApplyDestructionField(cut);
+        } else {
+            SetEntityVisible(m_LaserBeamEnt, false);
+        }
+    } else if (m_WeaponMode == WeaponMode::GravityGun) {
+        SetEntityVisible(m_LaserBeamEnt, false);
+        const glm::vec3 holdPos = m_CurrentMuzzleWorld + m_CurrentBarrelDirWorld * 9.5f;
+        if (fireHeld) {
+            Kite::DestructionFieldDesc pull{};
+            pull.Kind = Kite::DestructionFieldKind::GravityVortex;
+            pull.Origin = holdPos;
+            pull.Radius = 5.5f;
+            pull.ForceMagnitude = 26.0f;
+            pull.DeltaTime = dt;
+            (void)ApplyDestructionField(pull);
+        }
+        if (rmbThrowPressed) {
+            Kite::DestructionFieldDesc throwF{};
+            throwF.Kind = Kite::DestructionFieldKind::GravityVortex;
+            throwF.Origin = holdPos;
+            throwF.TargetOrDirection = m_CurrentBarrelDirWorld;
+            throwF.Radius = 7.0f;
+            throwF.ForceMagnitude = -30.0f;
+            throwF.DeltaTime = dt;
+            (void)ApplyDestructionField(throwF);
+        }
     }
 
     UpdateBallisticsAndFx(dt);

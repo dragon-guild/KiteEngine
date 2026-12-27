@@ -1,0 +1,10 @@
+# KiteFileIdentity: 1 7297572149466961921
+Mesh {
+    name: "SM_ConcreteArchBunker"
+    geometryRef: "SM_ConcreteArchBunker.meshbin"
+    bounds: [6.000, 3.800, 0.650]
+    patternMode: 1
+    tileScale: 8.00
+    colorPrimary: "#D9E0EBFF"
+    colorSecondary: "#A6B3C2FF"
+}

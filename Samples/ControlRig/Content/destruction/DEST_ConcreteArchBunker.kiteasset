@@ -1,0 +1,16 @@
+DestructibleMesh {
+    schemaVersion: 1
+    name: "DEST_ConcreteArchBunker"
+    sourceMesh: "models/SM_ConcreteArchBunker.kiteasset"
+    fracBin: "DEST_ConcreteArchBunker.fracbin"
+    exteriorMaterial: "materials/M_Concrete_Exterior.kiteasset"
+    interiorMaterial: "materials/M_Concrete_Interior_Rubble.kiteasset"
+    mode: "VoronoiUniform"
+    seed: 7777
+    chunkCount: 53
+    anchorCount: 14
+    maxHullVertices: 24
+    damageThresholds: [25, 45, 15]
+    boundsMin: [-3, -1.9, -0.325]
+    boundsMax: [3, 1.9, 0.325]
+}

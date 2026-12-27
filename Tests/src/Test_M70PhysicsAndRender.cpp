@@ -723,7 +723,89 @@ namespace {
         if (!ReadbackRGBA8(device, col, RHIResourceLayout::ShaderResource, kW, kH, px)) return false;
 
         scene.OnRuntimeStop(&phys);
-        return WriteUncompressedPngRGBA8(outDir / "breach_preview.png", kW, kH, px);
+        bool okWall = WriteUncompressedPngRGBA8(outDir / "breach_preview.png", kW, kH, px);
+
+        // Also render CSG-fractured concave windowed concrete bunker arch (bunker_arch_breach.png)
+        const std::filesystem::path archDslPath = contentRoot / "destruction" / "DEST_ConcreteArchBunker.kiteasset";
+        if (std::filesystem::exists(archDslPath)) {
+            auto archAsset = std::make_shared<DestructibleMeshData>();
+            std::string archErr;
+            const std::string archDsl = FileSystem::ReadTextFile(archDslPath);
+            if (archAsset->DeserializeAssetDSL(archDsl, &archErr) &&
+                archAsset->LoadFracBin(archDslPath.parent_path() / archAsset->FracBinPath, &archErr)) {
+                Scene archScene;
+                PhysicsScene archPhys;
+                archScene.GetDestructionSystem().RegisterAsset("destruction/DEST_ConcreteArchBunker.kiteasset", archAsset);
+
+                auto aFloor = archScene.CreateEntity("Floor");
+                aFloor.GetComponent<TransformComponent>().Translation = { 0.0f, -0.5f, 0.0f };
+                aFloor.GetComponent<TransformComponent>().Scale = { 40.0f, 1.0f, 40.0f };
+                auto& afmc = aFloor.AddComponent<MeshInstance3D>();
+                afmc.AssetPath = "builtin://cube"; afmc.RHIMeshAsset = RHIMesh::CreateCube(1.0f);
+                afmc.Color1 = { 0.48f, 0.47f, 0.45f, 1.0f }; afmc.Color2 = { 0.36f, 0.35f, 0.34f, 1.0f };
+                afmc.PatternMode = 1; afmc.TileScale = 20.0f;
+                aFloor.AddComponent<RigidBody3D>().MotionType = BodyMotionType::Static;
+                auto& afcol = aFloor.AddComponent<CollisionShape3D>();
+                afcol.ShapeType = CollisionShapeType::Box; afcol.HalfExtent = { 0.5f, 0.5f, 0.5f };
+
+                auto archEnt = archScene.CreateEntity("BunkerArch");
+                archEnt.GetComponent<TransformComponent>().Translation = { 0.0f, 1.9f, 0.0f };
+                archEnt.GetComponent<TransformComponent>().Scale = { 1.0f, 1.0f, 1.0f };
+                auto& amc = archEnt.AddComponent<MeshInstance3D>();
+                amc.AssetPath = "models/SM_ConcreteArchBunker.kiteasset";
+                auto& amat = archEnt.AddComponent<MaterialComponent>();
+                amat.AssetPath = "materials/M_Concrete_Exterior.kiteasset";
+                amat.AlbedoColor = { 0.92f, 0.91f, 0.89f, 1.0f };
+                amat.Roughness = 1.0f; amat.Metallic = 1.0f;
+                amat.UVScale = { 0.5f, 0.5f };
+                auto& adc = archEnt.AddComponent<DestructibleComponent>();
+                adc.DestructibleAssetPath = "destruction/DEST_ConcreteArchBunker.kiteasset";
+                adc.ThresholdL0 = 25.0f; adc.ThresholdL1 = 45.0f;
+
+                auto aSun = archScene.CreateEntity("Sun");
+                aSun.GetComponent<TransformComponent>().Rotation = glm::quat(glm::vec3(-0.48f, 0.85f, 0.0f));
+                auto& adl = aSun.AddComponent<DirectionalLightComponent>();
+                adl.Intensity = 1.05f; adl.Color = { 1.0f, 0.96f, 0.90f };
+                archScene.UpdateWorldTransforms();
+                archScene.OnRuntimeStart(&archPhys);
+
+                DestructionFieldDesc cut{};
+                cut.Kind = DestructionFieldKind::CuttingBeam;
+                cut.Origin = { -2.8f, 3.15f, -0.6f };
+                cut.TargetOrDirection = { 1.4f, 3.15f, 0.6f };
+                cut.Radius = 0.80f;
+                cut.StrainMagnitude = 260.0f;
+                cut.ForceMagnitude = 16.0f;
+                const DestructionFieldResult archFieldRes = archScene.GetDestructionSystem().ApplyField(archScene, &archPhys, cut);
+                std::cout << "[PreviewArch] detached=" << archFieldRes.DetachedChunks
+                          << " intactRatio=" << adc.RuntimeIntactRatio
+                          << " activeBodies=" << archScene.GetDestructionSystem().GetActiveDebrisBodyCount()
+                          << "\n";
+                for (int s = 0; s < 35; ++s) {
+                    archPhys.Step(1.0f / 60.0f);
+                    archScene.GetDestructionSystem().Step(archScene, &archPhys, 1.0f / 60.0f);
+                }
+                PerspectiveCamera archCam;
+                archCam.SetPerspective(48.0f, 1.0f, 0.1f, 100.0f);
+                archCam.SetPosition({ 3.2f, 2.7f, 8.0f });
+                archCam.SetRotation({ -7.0f, 22.0f, 0.0f });
+                SceneExtractionOptions archOpts = opts;
+                archOpts.CameraOverride = &archCam;
+                Kite::ClearDestructionMeshCacheForTest();
+                RenderWorld arw = ExtractRenderWorld(archScene, archOpts);
+                ResolveRenderWorldResources(arw);
+                renderer.RenderWorldView(arw, archCam, &col, &dep, settings, nullptr, vt, true);
+                if (device.WaitIdle() && renderer.WasLastRenderSuccessful()) {
+                    std::vector<uint32_t> apx;
+                    if (ReadbackRGBA8(device, col, RHIResourceLayout::ShaderResource, kW, kH, apx)) {
+                        okWall &= WriteUncompressedPngRGBA8(outDir / "bunker_arch_breach.png", kW, kH, apx);
+                        std::cout << "[PASS] Saved bunker_arch_breach.png\n";
+                    }
+                }
+                archScene.OnRuntimeStop(&archPhys);
+            }
+        }
+        return okWall;
     }
 
 } // namespace

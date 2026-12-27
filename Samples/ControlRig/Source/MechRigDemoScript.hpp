@@ -144,6 +144,9 @@ private:
 
     bool m_FxPoolReady = false;
     uint32_t m_VfxSeedCounter = 100u;
+    enum class WeaponMode : uint8_t { CannonHE = 0, LaserCutter = 1, GravityGun = 2 };
+    WeaponMode m_WeaponMode = WeaponMode::CannonHE;
+    Kite::Entity m_LaserBeamEnt{};
     Kite::Entity m_MuzzleFlashEnt{};
     Kite::Entity m_TurretServoAudioEnt{};
     float m_TurretServoGain = 0.0f;
@@ -162,4 +165,7 @@ private:
     bool m_PrevSpace = false;
     bool m_PrevLMB = false;
     bool m_PrevRMB = false;
+    bool m_PrevKey1 = false;
+    bool m_PrevKey2 = false;
+    bool m_PrevKey3 = false;
 };
