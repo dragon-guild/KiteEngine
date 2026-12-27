@@ -114,11 +114,28 @@ void ValidateM70DestructionAssets(const CookSnapshot& snapshot,
             continue;
         }
 
+        DestructibleFracHeader hdr{};
+        uint64_t fracFileSize = 0ull;
+        std::string hdrErr;
+        if (DestructibleMeshData::InspectFracBinHeader(fracPath, hdr, fracFileSize, &hdrErr) &&
+            hdr.MaxHullVertexCount > kDestructibleMaxHullVertices) {
+            PushDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "K002", file.RelativePath,
+                     "DestructibleMesh header maxHullVertexCount=" + std::to_string(hdr.MaxHullVertexCount) +
+                         " exceeds max " + std::to_string(kDestructibleMaxHullVertices) + ".");
+            continue;
+        }
+
         DestructibleMeshData loaded{};
         std::string loadErr;
         if (!loaded.LoadFracBin(fracPath, &loadErr)) {
-            PushDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "K001", file.RelativePath,
-                     "DestructibleMesh .fracbin sidecar corrupt or unreadable: " + loadErr);
+            if (LowerAsciiDestr(loadErr).find("hull") != std::string::npos ||
+                loadErr.find("24") != std::string::npos) {
+                PushDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "K002", file.RelativePath,
+                         "DestructibleMesh chunk hull violates 24-vertex limit: " + loadErr);
+            } else {
+                PushDiag(outDiagnostics, CookGraphDiagnosticSeverity::Error, "K001", file.RelativePath,
+                         "DestructibleMesh .fracbin sidecar corrupt or unreadable: " + loadErr);
+            }
             continue;
         }
 

@@ -160,6 +160,7 @@ void EditorLayer::UpdateSceneViewportRender(Kite::Timestep ts) {
     m_ViewportDebugDraw.ShowPhysicsDebug = m_ShowPhysicsDebug;
     m_ViewportDebugDraw.Physics = m_PhysicsDrawSettings;
     m_ViewportDebugDraw.Enabled = m_ShowPhysicsDebug ||
+                                  m_ViewportDebugDraw.ShowDestructionConnectivity ||
                                   m_ViewportDebugDraw.ShowEntityBounds ||
                                   m_ViewportDebugDraw.ShowLightVolumes ||
                                   m_ViewportDebugDraw.ShowReflectionProbes ||
@@ -1106,6 +1107,7 @@ void EditorLayer::RenderDebugOverlayPopup() {
     }
     m_ViewportDebugDraw.Physics = m_PhysicsDrawSettings;
     m_ViewportDebugDraw.Enabled = m_ShowPhysicsDebug ||
+                                  m_ViewportDebugDraw.ShowDestructionConnectivity ||
                                   m_ViewportDebugDraw.ShowEntityBounds ||
                                   m_ViewportDebugDraw.ShowLightVolumes ||
                                   m_ViewportDebugDraw.ShowReflectionProbes ||

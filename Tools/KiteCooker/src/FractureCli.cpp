@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "FractureCli.hpp"
+#include <Kite/AssetSerializer.hpp>
 #include <Kite/DestructibleMeshAsset.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/FractureGenerator.hpp>
@@ -63,6 +64,19 @@ namespace {
         return true;
     }
 
+    bool ParseBox6Csv(const std::string& s, glm::vec3& outMin, glm::vec3& outMax) {
+        std::stringstream ss(s);
+        std::string tok;
+        float v[6]{};
+        for (int i = 0; i < 6; ++i) {
+            if (!std::getline(ss, tok, ',')) return false;
+            v[i] = std::stof(tok);
+        }
+        outMin = {v[0], v[1], v[2]};
+        outMax = {v[3], v[4], v[5]};
+        return true;
+    }
+
 } // namespace
 
 int HandleFracture(const std::vector<std::string>& args) {
@@ -70,6 +84,7 @@ int HandleFracture(const std::vector<std::string>& args) {
     std::filesystem::path projectPath;
     std::filesystem::path outputPath;
     glm::vec3 boxSize{3.0f, 3.0f, 0.5f};
+    bool hasExplicitBox = false;
 
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
@@ -84,19 +99,45 @@ int HandleFracture(const std::vector<std::string>& args) {
         else if (a == "--anchor-height" && i + 1 < args.size()) req.AnchorHeightThreshold = std::stof(args[++i]);
         else if (a == "--interior-material" && i + 1 < args.size()) req.InteriorMaterialPath = args[++i];
         else if (a == "--exterior-material" && i + 1 < args.size()) req.ExteriorMaterialPath = args[++i];
-        else if (a == "--box" && i + 1 < args.size()) ParseVec3Csv(args[++i], boxSize);
+        else if (a == "--box" && i + 1 < args.size()) { ParseVec3Csv(args[++i], boxSize); hasExplicitBox = true; }
         else if (a == "--brick-grid" && i + 1 < args.size()) ParseIVec3Csv(args[++i], req.BrickGrid);
+        else if (a == "--anchor-box" && i + 1 < args.size()) {
+            glm::vec3 bmin{0.0f}, bmax{0.0f};
+            if (ParseBox6Csv(args[++i], bmin, bmax)) {
+                req.UseAnchorBox = true;
+                req.AnchorBoxMin = glm::min(bmin, bmax);
+                req.AnchorBoxMax = glm::max(bmin, bmax);
+            }
+        }
         else if (a == "--help" || a == "-h") {
             std::cout << "Usage: KiteCooker fracture --name <Name> [--project <p.kiteproj>] [--output <path.kiteasset>] "
-                         "[--box W,H,D] [--mode uniform|radial|brick|planar] [--sites N] [--brick-grid X,Y,Z] "
-                         "[--slices N] [--seed S] [--anchor-height H] [--interior-material <mat>]\n";
+                         "[--source <mesh.kiteasset>] [--box W,H,D] [--mode uniform|radial|brick|planar] [--sites N] [--brick-grid X,Y,Z] "
+                         "[--slices N] [--seed S] [--anchor-height H] [--anchor-box x0,y0,z0,x1,y1,z1] [--exterior-material <mat>] [--interior-material <mat>]\n";
             return 0;
         }
     }
 
     req.BoundsMin = {-boxSize.x * 0.5f, 0.0f, -boxSize.z * 0.5f};
     req.BoundsMax = { boxSize.x * 0.5f, boxSize.y, boxSize.z * 0.5f};
-    req.RadialCenter = {0.0f, boxSize.y * 0.5f, 0.0f};
+    if (!hasExplicitBox && !req.SourceMeshPath.empty()) {
+        std::filesystem::path srcPath = Kite::PathFromUtf8(req.SourceMeshPath);
+        if (srcPath.is_relative() && !projectPath.empty()) {
+            srcPath = projectPath.parent_path() / "Content" / srcPath;
+        }
+        Kite::KiteMeshSource srcMesh{};
+        if (Kite::AssetSerializer::LoadFromKiteText(srcPath, srcMesh) && !srcMesh.Vertices.empty()) {
+            glm::vec3 mn(1e30f), mx(-1e30f);
+            for (const auto& v : srcMesh.Vertices) {
+                mn = glm::min(mn, v);
+                mx = glm::max(mx, v);
+            }
+            if (glm::all(glm::greaterThan(mx - mn, glm::vec3(1e-4f)))) {
+                req.BoundsMin = mn;
+                req.BoundsMax = mx;
+            }
+        }
+    }
+    req.RadialCenter = 0.5f * (req.BoundsMin + req.BoundsMax);
 
     if (outputPath.empty()) {
         if (projectPath.empty()) {

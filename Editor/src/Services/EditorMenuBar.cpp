@@ -838,6 +838,11 @@ void EditorLayer::RenderMainMenuBar() {
             ImGui::MenuItem("Profiler & Diagnostics", nullptr, &m_ShowTelemetry);
             ImGui::MenuItem("NavMesh Baker", nullptr, &m_ShowNavMeshBaker);
             ImGui::MenuItem("Physics Wireframe", "F1", &m_ShowPhysicsDebug);
+            if (ImGui::MenuItem("Destruction Connectivity", nullptr, &m_ViewportDebugDraw.ShowDestructionConnectivity)) {
+                if (m_ViewportDebugDraw.ShowDestructionConnectivity) {
+                    m_ViewportDebugDraw.Enabled = true;
+                }
+            }
             if (ImGui::BeginMenu("Nanite Visualization")) {
                 for (uint32_t i = 0u; i < Kite::kNaniteVisualizeModeCount; ++i) {
                     const auto mode = static_cast<Kite::NaniteVisualizeMode>(i);

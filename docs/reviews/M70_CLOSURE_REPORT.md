@@ -31,6 +31,14 @@
 5. `Tools/KiteCooker/src/FractureCli.cpp` directly included `Kite/PhysicsEngine.hpp` outside the declared boundary (moved into `FractureGenerator::GenerateStandalone` inside `Engine/Cooker`).
 6. `DestructionInspector.cpp` passed `--out` instead of `--output` to `KiteCooker fracture` (corrected to `--output`).
 
+## Full Production Upgrade Follow-Up (`M70-Full`)
+
+- **Inline pre-cooked `KTDC PHYS` `ConvexHull` restoration:** Added `CompoundSubShapeDesc::CookedShapeBytes` (`Engine/Physics/include/Kite/PhysicsScene.hpp`) + `RestoreCookedShapeFromBytesInternal` (`Engine/Physics/src/PhysicsShapes.cpp`) and switched `SceneDestructionSystem_Physics.cpp` to restore pre-cooked hulls directly from `.fracbin` (`cookedRestores=1`, `Box` fallback if absent).
+- **Exact intact-to-fractured transform alignment & Strict VFS:** Added `ComputeAssetBaseTransform` for `builtin://cube` destructibles (zero jump on breach; `intactVsBreachPSNR=28.8353 dB`), Strict VFS `.fracbin` loading, and `InvalidateAssetCache`.
+- **Real through-hole verification:** `Test_M70ClusterGraph.cpp` steps 30 ticks post-breach and asserts `!rayHit` (`holeRayHit=NO`).
+- **Automatic VFX mesh chips, dust & scorch decals:** Added `SceneVFXSystem::TriggerDestructionDebrisBurst` (`50–150` `VFXOutputKind::Mesh` chips + billboard dust) and bounded 16-entry FIFO scorch `DecalVolumeComponent` ring (`vfxChips=672`, `scorchDecals=10`, cleaned to `0` on `Clear()`).
+- **`DebrisPool` wiring & Editor Fracture Tool upgrades:** Wired `ProjectPhysicsSettings` `DebrisPool` into `EditorSession.cpp`, `EditorModals.cpp`, and `RuntimeLayer.cpp`; added live `Exploded View` & `Anchor Support Box` preview (`SceneDestructionSystem` + `SceneExtraction_Visibility` + `DestructionInspector.cpp`), `Destruction Connectivity` menu toggle (`EditorMenuBar.cpp` + `ViewportController.cpp`), `--anchor-box` & `--source` AABB fitting in `FractureCli.cpp`, explicit `K002` lint verification (`K001=1 K002=1 K003=1 K004=1`), and rebuilt live `Samples/ControlRig/Intermediate/Scripts/bin/Release/KiteScripts.dll`.
+
 ## Explicitly `NOT RUN` / Pre-Existing Disclosures
 
 - **Interactive Editor GUI walkthrough** (manual Fracture Tool sliders, `Exploded View`, `Test Impact`, and live 120mm cannon fire against `DestructibleWall_Concrete` / `DestructiblePillar_Reinforced` in `ControlRigGym`): `NOT RUN`.

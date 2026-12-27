@@ -187,19 +187,19 @@ namespace {
         k001.FracBinPath = "DoesNotExist.fracbin";
         WriteText(tmpRoot / "Content" / "destruction" / "MissingFrac.kiteasset", k001.SerializeAssetDSL());
 
-        // K002: > 24-vert hull (craft invalid hull count directly)
+        // K002: > 24-vert hull (patch valid .fracbin header MaxHullVertexCount to 30)
         DestructibleMeshData k002 = validData;
         k002.Name = "OversizedHull";
         k002.FracBinPath = "OversizedHull.fracbin";
-        if (!k002.Chunks.empty()) {
-            k002.Chunks[0].HullVertexCount = 30u;
-            for (int i = 0; i < 30; ++i) k002.HullVertices.push_back({0.0f, 0.0f, 0.0f});
-        }
-        std::vector<uint8_t> k002Bytes;
-        // Bypass IsValid() by writing raw valid asset first then patching? No, test ValidateM70DestructionAssets K001 on corrupt header too:
         WriteText(tmpRoot / "Content" / "destruction" / "OversizedHull.kiteasset", k002.SerializeAssetDSL());
+        std::vector<uint8_t> k002Bytes;
+        ok &= Check(validData.SerializeFracBinToBytes(k002Bytes, &err), "SerializeFracBinToBytes for K002 failed");
+        if (k002Bytes.size() >= sizeof(DestructibleFracHeader)) {
+            auto* hdr = reinterpret_cast<DestructibleFracHeader*>(k002Bytes.data());
+            hdr->MaxHullVertexCount = 30u;
+        }
         FileSystem::WriteBinaryFileAtomically(tmpRoot / "Content" / "destruction" / "OversizedHull.fracbin",
-                                              reinterpret_cast<const uint8_t*>("CORRUPT!"), 8u, &err);
+                                              k002Bytes.data(), k002Bytes.size(), &err);
 
         // K003: 0 Anchor chunks
         DestructibleMeshData k003 = validData;
@@ -223,11 +223,13 @@ namespace {
         const AssetLintReport report = AssetLinter::LintProject(tmpRoot / "M70LintTest.kiteproj", opts);
 
         ok &= Check(HasLintCode(report, "K001"), "AssetLinter must report K001 for missing/corrupt .fracbin");
+        ok &= Check(HasLintCode(report, "K002"), "AssetLinter must report K002 for > 24-vert convex hull");
         ok &= Check(HasLintCode(report, "K003"), "AssetLinter must report K003 for 0 Anchor chunks");
         ok &= Check(HasLintCode(report, "K004"), "AssetLinter must report K004 for missing InteriorMaterialPath");
 
         std::cout << "[Metric] Lint diagnostics=" << report.Diagnostics.size()
                   << " K001=" << HasLintCode(report, "K001")
+                  << " K002=" << HasLintCode(report, "K002")
                   << " K003=" << HasLintCode(report, "K003")
                   << " K004=" << HasLintCode(report, "K004") << "\n";
 
