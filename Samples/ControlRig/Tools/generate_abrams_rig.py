@@ -152,9 +152,9 @@ def build_abrams_rig():
             tip_b = f"{side}_antenna_{seg + 1}_jnt"
             sp_id = f"ant_sp_{side}_{seg}"
             aim_id = f"ant_aim_{side}_{seg}"
-            # Tip grows stiffer near base, looser toward top whip
-            stiff = 920.0 - 120.0 * (seg - 1)
-            damp = 34.0 - 3.0 * (seg - 1)
+            # Tip grows stiffer near base, looser toward top whip (near-critically damped)
+            stiff = 600.0 - 100.0 * (seg - 1)
+            damp = 44.0 - 4.0 * (seg - 1)
             nodes.append(gmr.make_node(
                 sp_id,
                 "SpringStep",
@@ -163,7 +163,7 @@ def build_abrams_rig():
                 scalar_c=0.0,  # goalPos = tip's own current model-space position
                 spring_k=stiff,
                 spring_d=damp,
-                clamp_max=0.06,
+                clamp_max=0.05,
                 iterations=jiggle_slot,
                 weight=1.0,
                 inputs=[last_id],

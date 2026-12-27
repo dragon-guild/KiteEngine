@@ -3012,10 +3012,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.06
+        clampMax: 0.05
         coneAngleDegrees: 45
-        springStiffness: 920
-        springDamping: 34
+        springStiffness: 600
+        springDamping: 44
         iterations: 0
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3062,10 +3062,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.06
+        clampMax: 0.05
         coneAngleDegrees: 45
-        springStiffness: 800
-        springDamping: 31
+        springStiffness: 500
+        springDamping: 40
         iterations: 1
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3112,10 +3112,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.06
+        clampMax: 0.05
         coneAngleDegrees: 45
-        springStiffness: 680
-        springDamping: 28
+        springStiffness: 400
+        springDamping: 36
         iterations: 2
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3162,10 +3162,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.06
+        clampMax: 0.05
         coneAngleDegrees: 45
-        springStiffness: 920
-        springDamping: 34
+        springStiffness: 600
+        springDamping: 44
         iterations: 3
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3212,10 +3212,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.06
+        clampMax: 0.05
         coneAngleDegrees: 45
-        springStiffness: 800
-        springDamping: 31
+        springStiffness: 500
+        springDamping: 40
         iterations: 4
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]
@@ -3262,10 +3262,10 @@ AnimationRigGraph {
         scalarC: 0
         scalarD: 1
         clampMin: 0
-        clampMax: 0.06
+        clampMax: 0.05
         coneAngleDegrees: 45
-        springStiffness: 680
-        springDamping: 28
+        springStiffness: 400
+        springDamping: 36
         iterations: 5
         vecA: [0, 0, 0]
         vecB: [0, 1, 0]

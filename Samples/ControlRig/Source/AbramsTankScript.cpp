@@ -503,13 +503,19 @@ void AbramsTankScript::UpdateTurretAndAim(float dt, bool isDriven, bool blocked,
         glm::radians(-10.0f),
         glm::radians(20.0f));
 
-    m_TurretYawLocalRad = MoveTowardsAngleRad(m_TurretYawLocalRad, targetLocalYaw, glm::radians(TurretTraverseDegPerSec) * dt);
-    m_GunPitchLocalRad = std::clamp(
-        m_GunPitchLocalRad + std::clamp(targetLocalPitch - m_GunPitchLocalRad,
-                                        -glm::radians(GunElevationDegPerSec) * dt,
-                                        glm::radians(GunElevationDegPerSec) * dt),
-        glm::radians(-10.0f),
-        glm::radians(20.0f));
+    const float yawDelta = WrapAngleRad(targetLocalYaw - m_TurretYawLocalRad);
+    if (std::abs(yawDelta) > 0.0006f) {
+        m_TurretYawLocalRad = MoveTowardsAngleRad(m_TurretYawLocalRad, targetLocalYaw, glm::radians(TurretTraverseDegPerSec) * dt);
+    }
+    const float pitchDelta = targetLocalPitch - m_GunPitchLocalRad;
+    if (std::abs(pitchDelta) > 0.0006f) {
+        m_GunPitchLocalRad = std::clamp(
+            m_GunPitchLocalRad + std::clamp(pitchDelta,
+                                            -glm::radians(GunElevationDegPerSec) * dt,
+                                            glm::radians(GunElevationDegPerSec) * dt),
+            glm::radians(-10.0f),
+            glm::radians(20.0f));
+    }
 
     const glm::quat turretLocalQ = glm::angleAxis(m_TurretYawLocalRad, glm::vec3(0.0f, 0.0f, 1.0f)); // bone +Z up
     const glm::quat gunLocalQ = glm::angleAxis(-m_GunPitchLocalRad, glm::vec3(0.0f, 1.0f, 0.0f)); // bone +Y left -> -pitch raises +X toward +Z
