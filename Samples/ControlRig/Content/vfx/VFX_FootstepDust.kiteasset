@@ -79,6 +79,7 @@ ParticleEmitter {
             subFrameBlending: true
             flipbookLoopMode: "Clamp"
             blendMode: "Alpha"
+            offscreenResolution: "Half"
             simulationSpace: "World"
             orientation: "CameraFacing"
             castShadows: false

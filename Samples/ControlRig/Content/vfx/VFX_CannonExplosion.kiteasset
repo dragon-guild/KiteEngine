@@ -246,6 +246,7 @@ ParticleEmitter {
             subFrameBlending: true
             flipbookLoopMode: "Clamp"
             blendMode: "Alpha"
+            offscreenResolution: "Half"
             shadingModel: "SixPointLightmap"
             lightingEnabled: true
             simulationSpace: "World"
