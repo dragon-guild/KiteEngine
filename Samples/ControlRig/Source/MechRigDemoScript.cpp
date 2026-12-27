@@ -111,6 +111,94 @@ namespace {
             std::sin(pitchRad),
             std::cos(yawRad) * cosP));
     }
+
+    float SolveBallisticPitchRad(const glm::vec3& pivotPos,
+                                 const glm::vec3& targetPos,
+                                 float barrelLen,
+                                 float muzzleSpeed,
+                                 float gravity) {
+        const glm::vec3 delta = targetPos - pivotPos;
+        const float rTotal = std::hypot(delta.x, delta.z);
+        const float hTotal = delta.y;
+        const float directPitch = std::atan2(hTotal, std::max(1e-4f, rTotal));
+        const float v = std::max(1.0f, muzzleSpeed);
+        if (gravity <= 1e-4f || rTotal <= barrelLen + 0.5f) {
+            return directPitch;
+        }
+
+        float pitch = directPitch;
+        for (int iter = 0; iter < 2; ++iter) {
+            const float rEff = rTotal - barrelLen * std::cos(pitch);
+            const float hEff = hTotal - barrelLen * std::sin(pitch);
+            if (rEff <= 0.25f) {
+                return std::atan2(hEff, std::max(1e-4f, rEff));
+            }
+            const float v2 = v * v;
+            const float disc = v2 * v2 - gravity * (gravity * rEff * rEff + 2.0f * hEff * v2);
+            if (disc < 0.0f) {
+                return std::atan2(hEff, rEff);
+            }
+            pitch = std::atan((v2 - std::sqrt(disc)) / (gravity * rEff));
+        }
+        return pitch;
+    }
+
+    glm::vec3 TraceBallisticImpact(Kite::PhysicsScene* physScene,
+                                   const glm::vec3& muzzlePos,
+                                   const glm::vec3& barrelDir,
+                                   float muzzleSpeed,
+                                   float gravity,
+                                   float maxRangeDist,
+                                   const Kite::Entity& targetEnt) {
+        const bool hasTarget = targetEnt && targetEnt.HasComponent<Kite::TransformComponent>();
+        const glm::vec3 targetPos = hasTarget
+            ? targetEnt.GetComponent<Kite::TransformComponent>().Translation
+            : glm::vec3(0.0f);
+
+        const float dtStep = 0.05f;
+        const int maxSteps = 52; // 2.6 s max prediction
+        glm::vec3 pos = muzzlePos;
+        glm::vec3 vel = glm::normalize(barrelDir) * std::max(1.0f, muzzleSpeed);
+        float traveled = 0.0f;
+
+        Kite::PhysicsQueryFilter filter;
+        filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
+
+        for (int step = 0; step < maxSteps; ++step) {
+            const float prevVy = vel.y;
+            vel.y -= gravity * dtStep;
+            const glm::vec3 stepVel(vel.x, 0.5f * (prevVy + vel.y), vel.z);
+            const glm::vec3 nextPos = pos + stepVel * dtStep;
+            const glm::vec3 seg = nextPos - pos;
+            const float segLen = glm::length(seg);
+            if (segLen <= 1e-4f) {
+                break;
+            }
+
+            if (hasTarget) {
+                const float t = std::clamp(glm::dot(targetPos - pos, seg) / (segLen * segLen), 0.0f, 1.0f);
+                const glm::vec3 closest = pos + seg * t;
+                if (glm::length(closest - targetPos) < 1.35f) {
+                    return closest;
+                }
+            }
+
+            if (physScene) {
+                Kite::RayCastHit hit{};
+                if (physScene->CastRay(pos, seg / segLen, segLen, hit, filter)) {
+                    return hit.Position;
+                }
+            }
+
+            if (traveled + segLen >= maxRangeDist) {
+                const float frac = std::clamp((maxRangeDist - traveled) / segLen, 0.0f, 1.0f);
+                return pos + seg * frac;
+            }
+            traveled += segLen;
+            pos = nextPos;
+        }
+        return pos;
+    }
 } // namespace
 
 void MechRigDemoScript::RegisterFields(Kite::ScriptFieldRegistry& reg) {
@@ -367,7 +455,7 @@ void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3
     if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::TransformComponent>()) {
         auto& mfTc = m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>();
         mfTc.Translation = muzzleWorld + barrelDirWorld * 0.45f;
-        mfTc.Scale = glm::vec3(1.55f);
+        mfTc.Scale = glm::vec3(0.55f);
         SetEntityVisible(m_MuzzleFlashEnt, true);
         if (m_MuzzleFlashEnt.HasComponent<Kite::PointLightComponent>()) {
             m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = 12.0f;
@@ -428,7 +516,7 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
         m_MuzzleFlashTimer -= dt;
         const float k = std::clamp(m_MuzzleFlashTimer / 0.11f, 0.0f, 1.0f);
         if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::TransformComponent>()) {
-            m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>().Scale = glm::vec3(0.6f + 1.1f * k);
+            m_MuzzleFlashEnt.GetComponent<Kite::TransformComponent>().Scale = glm::vec3(0.25f + 0.40f * k);
         }
         if (m_MuzzleFlashEnt && m_MuzzleFlashEnt.HasComponent<Kite::PointLightComponent>()) {
             m_MuzzleFlashEnt.GetComponent<Kite::PointLightComponent>().Intensity = 12.0f * k;
@@ -458,8 +546,10 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
         }
 
         const glm::vec3 prevPos = s.Pos;
+        const float prevVy = s.Vel.y;
         s.Vel.y -= ShellGravity * dt;
-        const glm::vec3 nextPos = prevPos + s.Vel * dt;
+        const glm::vec3 stepVel(s.Vel.x, 0.5f * (prevVy + s.Vel.y), s.Vel.z);
+        const glm::vec3 nextPos = prevPos + stepVel * dt;
         const glm::vec3 seg = nextPos - prevPos;
         const float segLen = glm::length(seg);
         bool hitSomething = false;
@@ -1123,6 +1213,14 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
         SetRigControlTransform(kLegCtrlNames[i], ctrlDelta, kIdentity);
     }
 
+    // Update body suspension offsets before aiming so gunPivotWorld matches the crouched/walking barrel height.
+    m_CrouchBlend = glm::mix(m_CrouchBlend, m_Crouching ? 1.0f : 0.0f, 1.0f - std::exp(-8.0f * dt));
+    m_LandingBump *= std::exp(-9.0f * dt);
+    m_WalkBobPhase += dt * (2.5f + speedXZ * 1.4f);
+    const float walkRatio = std::clamp(speedXZ / std::max(0.5f, MoveSpeed), 0.0f, 1.0f);
+    const float walkBobY = std::sin(m_WalkBobPhase) * 0.06f * walkRatio;
+    const float bodyYOffset = -m_CrouchBlend * CrouchDepth + walkBobY + m_LandingBump;
+
     // 3. War Thunder Heavy Turret Traverse + Gun Elevation + Barrel-Over-Leg Avoidance
     glm::vec3 targetWorld = m_DesiredAimWorldPos;
     if (TrackTargetMarker) {
@@ -1132,11 +1230,16 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
         }
     }
 
-    const glm::vec3 gunPivotWorld = tc.Translation + chassisRot * kMainGunBindPos;
+    const glm::vec3 gunPivotWorld = tc.Translation + chassisRot * (kMainGunBindPos + glm::vec3(0.0f, bodyYOffset, 0.0f));
     const glm::vec3 toTargetWorld = targetWorld - gunPivotWorld;
     const float toTargetLen = glm::length(toTargetWorld);
+    const float rawDesiredYaw = (std::isfinite(toTargetLen) && toTargetLen > 1e-4f)
+        ? std::atan2(toTargetWorld.x, toTargetWorld.z)
+        : m_TurretYawWorldRad;
+    const float ballisticPitch = SolveBallisticPitchRad(
+        gunPivotWorld, targetWorld, kBarrelLengthM, MuzzleVelocity, ShellGravity);
     const glm::vec3 rawDesiredDirWorld = (std::isfinite(toTargetLen) && toTargetLen > 1e-4f)
-        ? (toTargetWorld / toTargetLen)
+        ? DirFromYawPitch(rawDesiredYaw, ballisticPitch)
         : m_CurrentBarrelDirWorld;
 
     // Smooth desired aim direction so raycast distance jumps (ground <-> ramp <-> sky) never snap the turret.
@@ -1193,38 +1296,28 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
     const glm::vec3 recoilMuzzleKick(0.0f, 0.35f * m_RecoilImpulse, 0.0f);
     SetRigControlTransform("cannon_ctrl", (localSlewedAim - kCannonCtrlBindOffset) + recoilMuzzleKick, kIdentity);
 
-    // Dual War Thunder 3D markers (white aim marker + green/orange actual barrel marker).
+    // Predict exact parabolic impact point along the current slewed barrel trajectory for the green HUD circle.
     auto* sceneData = GetEntity().GetSceneData();
     Kite::PhysicsScene* physScene = (sceneData && sceneData->GetRuntimeScene())
         ? sceneData->GetRuntimeScene()->GetPhysicsScene()
         : nullptr;
-    bool hitBarrel = false;
-    if (physScene) {
-        Kite::PhysicsQueryFilter filter;
-        filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
-        Kite::RayCastHit hit{};
-        if (physScene->CastRay(m_CurrentMuzzleWorld, m_CurrentBarrelDirWorld, 220.0f, hit, filter)) {
-            m_ActualAimWorldPos = hit.Position;
-            hitBarrel = true;
-        }
-    }
-    if (!hitBarrel) {
-        m_ActualAimWorldPos = m_CurrentMuzzleWorld + m_CurrentBarrelDirWorld * 110.0f;
-    }
+    const float zeroRangeDist = std::clamp(glm::length(targetWorld - m_CurrentMuzzleWorld), 15.0f, 220.0f);
+    m_ActualAimWorldPos = TraceBallisticImpact(
+        physScene,
+        m_CurrentMuzzleWorld,
+        m_CurrentBarrelDirWorld,
+        MuzzleVelocity,
+        ShellGravity,
+        zeroRangeDist,
+        FindEntityByTag("TargetMarker_Aim"));
 
-    // 4. Body Suspension (Crouch + Walk Bob + Landing Bump + Terrain Slope + Directional Recoil Kick)
-    m_CrouchBlend = glm::mix(m_CrouchBlend, m_Crouching ? 1.0f : 0.0f, 1.0f - std::exp(-8.0f * dt));
-    m_LandingBump *= std::exp(-9.0f * dt);
-    m_WalkBobPhase += dt * (2.5f + speedXZ * 1.4f);
-    const float walkRatio = std::clamp(speedXZ / std::max(0.5f, MoveSpeed), 0.0f, 1.0f);
-    const float walkBobY = std::sin(m_WalkBobPhase) * 0.06f * walkRatio;
-
+    // 4. Body Suspension (Terrain Slope + Directional Recoil Kick applied with precomputed bodyYOffset)
     const glm::vec3 localRecoilVec = invChassisRot * glm::vec3(m_RecoilDirXZ.x, 0.0f, m_RecoilDirXZ.y);
     const glm::vec2 localRecoilDirXZ = SafeNormXZ(
         glm::vec2(localRecoilVec.x, localRecoilVec.z), glm::vec2(0.0f, 1.0f));
     const glm::vec3 recoilBodyOffset(
         -localRecoilDirXZ.x * 0.28f * m_RecoilImpulse,
-        -m_CrouchBlend * CrouchDepth + walkBobY + m_LandingBump,
+        bodyYOffset,
         -localRecoilDirXZ.y * 0.28f * m_RecoilImpulse);
 
     const glm::vec3 localRecoilAxis(-localRecoilDirXZ.y, 0.0f, localRecoilDirXZ.x);

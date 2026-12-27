@@ -35,7 +35,7 @@ public:
     float TurretTraverseDegPerSec = 78.0f;
     float GunElevationDegPerSec = 45.0f;
     float ReloadTime = 1.4f;
-    float MuzzleVelocity = 78.0f;
+    float MuzzleVelocity = 160.0f;
     float ShellGravity = 9.81f;
     float StepTriggerDistance = 1.05f;
     float StepDuration = 0.26f;
