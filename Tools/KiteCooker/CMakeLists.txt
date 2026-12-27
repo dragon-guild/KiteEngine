@@ -16,6 +16,7 @@ add_executable(KiteCooker
     src/Main.cpp
     src/AnimClipCli.cpp
     src/AICli.cpp
+    src/FractureCli.cpp
     src/MeshCli.cpp
     src/MotionMatchCli.cpp
     src/PluginCli.cpp

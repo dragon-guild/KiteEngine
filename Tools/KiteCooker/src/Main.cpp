@@ -17,6 +17,7 @@
 #include "MotionMatchCli.hpp"
 #include "PluginCli.hpp"
 #include "AICli.hpp"
+#include "FractureCli.hpp"
 #include "SplineCli.hpp"
 #include "VFXCli.hpp"
 #include "VehicleCli.hpp"
@@ -98,6 +99,8 @@ namespace {
             << "  KiteCooker chooser-inspect <chooser.kiteasset> [--project <p>] [--eval k=v,...] [--format text|json]\n"
             << "  KiteCooker spline-inspect <scene.kitescene> [--format text|json]\n"
             << "  KiteCooker vfx-inspect <effect.kiteasset> [--format text|json]\n"
+            << "  KiteCooker fracture --name <Name> [--project <p>] [--mode uniform|radial|brick|planar] [options]\n"
+            << "  KiteCooker fracture-inspect <asset.kiteasset> [--format text|json]\n"
             << "  KiteCooker ai-inspect <bt.kiteasset|scene.kitescene> [--format text|json]\n"
             << "  KiteCooker weather-inspect <profile.kiteasset|scene.kitescene> [--format text|json]\n"
             << "  KiteCooker vehicle-inspect <blueprint.kiteasset|scene.kitescene> [--format text|json]\n"
@@ -1563,6 +1566,12 @@ int main(int argc, char** argv) {
         }
         if (cmd == "import-volume") {
             return KiteCookerCli::HandleImportVolume(subArgs);
+        }
+        if (cmd == "fracture") {
+            return KiteCookerCli::HandleFracture(subArgs);
+        }
+        if (cmd == "fracture-inspect") {
+            return KiteCookerCli::HandleFractureInspect(subArgs);
         }
         if (cmd == "ai-inspect") {
             return KiteCookerCli::HandleAIInspect(subArgs);

@@ -14,8 +14,8 @@
 
 - [x] **M70-A0.1 (`C70-01`)** — Define `AssetKind::DestructibleMesh` text `.kiteasset` schema and `KTDC FRAC` (`.fracbin`) LZ4-sectioned binary layout (`CHNK`, `GEOM`, `HULL`, `GRPH`) including `L0`/`L1`/`L2` cluster hierarchy, `Anchor` bitmask, and interior cut-face `MaterialSlot`.
 - [x] **M70-A0.2 (`C70-02`)** — Implement pure-CPU offline fracture generator (`Engine/Cooker`) supporting **Voronoi Uniform**, **Voronoi Radial**, **Brick / Masonry**, and **Planar Slice** modes with watertight interior cut faces and planar interior UV projection.
-- [ ] **M70-A1.1 (`C70-03`)** — Integrate pre-cooked `<= 24`-vertex `ConvexHull` generation via [`PhysicsShapeCooker.cpp`](../../../Engine/Cooker/src/PhysicsShapeCooker.cpp) (`KTDC PHYS`), build area-weighted CSR `ConnectivityGraph` edges, and expose `KiteCooker fracture` and `KiteCooker fracture-inspect` CLIs.
-- [ ] **M70-A1.2 (`C70-04`)** — Add `KiteM70FractureCodecTests` (`-L cpu -j 8`) verifying deterministic seeded Voronoi/Radial/Brick/Planar outputs, watertight interior faces & UVs, `<= 24`-vertex hull bounds, CSR graph symmetry, and `.fracbin` round-trip serialization.
+- [x] **M70-A1.1 (`C70-03`)** — Integrate pre-cooked `<= 24`-vertex `ConvexHull` generation via [`PhysicsShapeCooker.cpp`](../../../Engine/Cooker/src/PhysicsShapeCooker.cpp) (`KTDC PHYS`), build area-weighted CSR `ConnectivityGraph` edges, and expose `KiteCooker fracture` and `KiteCooker fracture-inspect` CLIs.
+- [x] **M70-A1.2 (`C70-04`)** — Add `KiteM70FractureCodecTests` (`-L cpu -j 8`) verifying deterministic seeded Voronoi/Radial/Brick/Planar outputs, watertight interior faces & UVs, `<= 24`-vertex hull bounds, CSR graph symmetry, and `.fracbin` round-trip serialization.
 
 ## Wave 2 — `DestructibleComponent`, Lazy Swap & Connectivity BFS (`M70-B0.1`..`M70-B1.2`, Phase `99.1`)
 

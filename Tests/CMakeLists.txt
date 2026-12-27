@@ -975,6 +975,28 @@ add_test(
 )
 set_tests_properties(KiteM69HeterogeneousVolumeTests_GPU PROPERTIES LABELS "gpu;vfx;m69;validation" TIMEOUT 300)
 
+add_executable(KiteM70FractureCodecTests
+    src/Test_M70FractureCodec.cpp
+)
+target_link_libraries(KiteM70FractureCodecTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+)
+target_compile_definitions(KiteM70FractureCodecTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM70FractureCodecTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM70FractureCodecTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM70FractureCodecTests
+    COMMAND KiteM70FractureCodecTests
+)
+set_tests_properties(KiteM70FractureCodecTests PROPERTIES LABELS "cpu;destruction;m70" TIMEOUT 120)
+
 add_executable(KiteM28ContractAndPolicyTests
     src/Test_M28ContractAndPolicy.cpp
 )

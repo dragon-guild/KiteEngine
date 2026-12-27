@@ -13,6 +13,8 @@
 // limitations under the License.
 
 #include <Kite/FractureGenerator.hpp>
+#include <Kite/CryptoHash.hpp>
+#include <Kite/PhysicsShapeCooker.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -436,6 +438,56 @@ bool FractureGenerator::Generate(const FractureRequest& req, DestructibleMeshDat
         }
     }
     outData.Graph.BuildFromEdges(static_cast<uint32_t>(outData.Chunks.size()), remappedEdges);
+
+    // M70-A1: Pre-cook <= 24-vertex KTDC PHYS ConvexHull blob per chunk offline
+    if (req.CookPhysicsHulls) {
+        SHA256Hasher baseHasher;
+        baseHasher.Update("KITE_FRAC_HULL_V1");
+        baseHasher.UpdateLengthFramed(req.Name);
+        baseHasher.UpdateU32(req.Seed);
+        const SHA256Digest baseHash = baseHasher.Finalize();
+
+        PhysicsShapeCookRequest cookReq{};
+        cookReq.Kind = PhysicsShapeKind::ConvexHull;
+        cookReq.HullTolerance = 1.0e-3f;
+        cookReq.MaxConvexRadius = 0.02f;
+
+        for (auto& chunk : outData.Chunks) {
+            if (chunk.HullVertexCount < 4u) continue;
+            KiteMeshSource hullSrc;
+            hullSrc.Name = req.Name + "_chunk_" + std::to_string(chunk.ChunkId);
+            hullSrc.Vertices.reserve(chunk.HullVertexCount);
+            for (uint32_t hi = 0; hi < chunk.HullVertexCount; ++hi) {
+                hullSrc.Vertices.push_back(outData.HullVertices[chunk.HullVertexOffset + hi]);
+            }
+            const SHA256Digest prodKey = PhysicsShapeCooker::ComputePhysicsShapeProductKey(
+                static_cast<uint64_t>(chunk.ChunkId) + 1ull, hullSrc.Name, baseHash, baseHash, cookReq);
+            const auto cookRes = PhysicsShapeCooker::CookShapeBinary(hullSrc, prodKey, cookReq);
+            if (cookRes.Success && !cookRes.CookedBytes.empty()) {
+                chunk.CookedHullBlobOffset = static_cast<uint32_t>(outData.CookedHullBlobs.size());
+                chunk.CookedHullBlobSize = static_cast<uint32_t>(cookRes.CookedBytes.size());
+                outData.CookedHullBlobs.insert(outData.CookedHullBlobs.end(),
+                                               cookRes.CookedBytes.begin(), cookRes.CookedBytes.end());
+            } else {
+                // Safe fallback: cook an axis-aligned box hull from chunk bounds so every chunk gets a valid KTDC PHYS blob
+                KiteMeshSource boxSrc;
+                boxSrc.Name = hullSrc.Name + "_box";
+                const glm::vec3 mn = chunk.BoundsMin, mx = chunk.BoundsMax;
+                boxSrc.Vertices = {
+                    {mn.x, mn.y, mn.z}, {mx.x, mn.y, mn.z}, {mx.x, mx.y, mn.z}, {mn.x, mx.y, mn.z},
+                    {mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z}, {mx.x, mx.y, mx.z}, {mn.x, mx.y, mx.z}
+                };
+                const auto fbRes = PhysicsShapeCooker::CookShapeBinary(boxSrc, prodKey, cookReq);
+                if (fbRes.Success && !fbRes.CookedBytes.empty()) {
+                    chunk.CookedHullBlobOffset = static_cast<uint32_t>(outData.CookedHullBlobs.size());
+                    chunk.CookedHullBlobSize = static_cast<uint32_t>(fbRes.CookedBytes.size());
+                    outData.CookedHullBlobs.insert(outData.CookedHullBlobs.end(),
+                                                   fbRes.CookedBytes.begin(), fbRes.CookedBytes.end());
+                }
+            }
+        }
+    }
+
     return outData.IsValid(outError);
 }
 
