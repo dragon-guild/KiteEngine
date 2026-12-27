@@ -231,6 +231,23 @@ namespace Kite {
                     { "UpdateRibbonTrailsAndBuildCS", S::Compute },
                     { "FinalizeRibbonIndirectCS", S::Compute }
                 } },
+                { "VFXNeighborGridCS.hlsl", {
+                    { "CSClearGrid", S::Compute },
+                    { "CSInsertParticles", S::Compute },
+                    { "CSComputeNeighborForces", S::Compute }
+                } },
+                { "VFXFluid2DCS.hlsl", {
+                    { "CSFluidSplat", S::Compute },
+                    { "CSFluidVorticity", S::Compute },
+                    { "CSFluidDivergence", S::Compute },
+                    { "CSFluidJacobiPressure", S::Compute },
+                    { "CSFluidSubtractGradient", S::Compute },
+                    { "CSFluidAdvect", S::Compute }
+                } },
+                { "HeterogeneousVolumeRaymarch.hlsl", {
+                    { "CSVolumeRaymarch", S::Compute },
+                    { "CSVolumeComposite", S::Compute }
+                } },
                 { "VFXOffscreenComposite.hlsl", {
                     { "VSMainFullscreen", S::Vertex },
                     { "PSDownsampleDepth", S::Fragment },

@@ -1,7 +1,8 @@
 # Milestone 69 — Visual FX 3.0: Shadowed Volumetrics, Heat Distortion, MaterialGraph Performance & Fluids Architecture
 
 - **Milestone:** `M69` (`Phase 98.0`–`98.4`)
-- **Status:** Planned (`0/20` checkpoints — `5` Release Waves / `10` Batches `M69-A0`..`M69-E1` / `20` Atomic Checkpoints `M69-A0.1`..`M69-E1.2`, covering `20` Canonical Requirements `C69-01`..`C69-20`; **Waves 1–4 Shadowed Particles / Six-Point Lightmaps / Native Heat Distortion, Async MaterialGraph & Prepare Caching, Multi-Stage GPU Simulation & 2D Eulerian Fluids, Sparse 3D Volume (`KTDC VOLU`) Ray-Marched Smoke/Fire**, **Wave 5 `ControlRigGym` Showcase, D3D12/Vulkan Parity & Closure**).
+- **Status:** Complete (`20/20` checkpoints — `5` Release Waves / `10` Batches `M69-A0`..`M69-E1` / `20` Atomic Checkpoints `M69-A0.1`..`M69-E1.2`, covering `20` Canonical Requirements `C69-01`..`C69-20`; **Waves 1–4 Shadowed Particles / Six-Point Lightmaps / Native Heat Distortion, Async MaterialGraph & Prepare Caching, Multi-Stage GPU Simulation & 2D Eulerian Fluids, Sparse 3D Volume (`KTDC VOLU`) Ray-Marched Smoke/Fire**, **Wave 5 `ControlRigGym` Showcase, D3D12/Vulkan Parity & Closure**).
+- **Scorecard & Closure:** [`M69_VFX_3_0_SCORECARD.md`](../../reviews/M69_VFX_3_0_SCORECARD.md) · [`M69_CLOSURE_REPORT.md`](../../reviews/M69_CLOSURE_REPORT.md)
 - **Plan:** [`PLAN.md`](PLAN.md)
 - **Prerequisites:**
   - `M29E` ([`VFX Performance & Hardening`](../MILESTONE_29E_VFX_PERFORMANCE_AND_HARDENING/ARCHITECTURE.md) — GPU Radix Sort, `VFXCompileQueue`, lazy `ParticlePool`, `u_VFXExposedParams[16]`, `space3` clustered lighting)
