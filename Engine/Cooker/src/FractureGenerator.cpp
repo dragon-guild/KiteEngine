@@ -58,6 +58,72 @@ namespace {
         return verts.empty() ? c : (c / static_cast<float>(verts.size()));
     }
 
+    float HashNoise3D(const glm::vec3& p, uint32_t seed) {
+        const int32_t ix = static_cast<int32_t>(std::floor(p.x * 100.0f));
+        const int32_t iy = static_cast<int32_t>(std::floor(p.y * 100.0f));
+        const int32_t iz = static_cast<int32_t>(std::floor(p.z * 100.0f));
+        uint32_t h = seed ^ 0x9e3779b9u;
+        h ^= static_cast<uint32_t>(ix) * 0x85ebca6bu;
+        h = (h << 13) | (h >> 19);
+        h *= 0xc2b2ae35u;
+        h ^= static_cast<uint32_t>(iy) * 0x27d4eb2fu;
+        h = (h << 17) | (h >> 15);
+        h *= 0x165667b1u;
+        h ^= static_cast<uint32_t>(iz) * 0xd3a2646cu;
+        h ^= h >> 16;
+        h *= 0x7feb352du;
+        h ^= h >> 15;
+        h *= 0x846ca68bu;
+        h ^= h >> 16;
+        return (static_cast<float>(h & 0x00FFFFFFu) / static_cast<float>(0x007FFFFFu)) - 1.0f;
+    }
+
+    void EmitTriangleOutward(DestructibleMeshData& outData,
+                             const glm::vec3& a,
+                             glm::vec3 b,
+                             glm::vec3 c,
+                             const glm::vec3& refNormal,
+                             const glm::vec3& centroid,
+                             const glm::vec3& uvTangent,
+                             const glm::vec3& uvBitangent,
+                             uint32_t materialSlot,
+                             glm::vec3& ioMin,
+                             glm::vec3& ioMax) {
+        glm::vec3 triCross = glm::cross(b - a, c - a);
+        const float triLen = glm::length(triCross);
+        if (triLen < 1e-7f) return;
+        if (glm::dot(triCross, refNormal) < 0.0f) {
+            std::swap(b, c);
+            triCross = -triCross;
+        }
+        const glm::vec3 triN = triCross / triLen;
+        glm::vec3 triT = uvTangent - triN * glm::dot(uvTangent, triN);
+        const float tLen = glm::length(triT);
+        if (tLen > 1e-5f) {
+            triT /= tLen;
+        } else {
+            glm::vec3 unusedB;
+            ComputeBasis(triN, triT, unusedB);
+        }
+
+        const uint32_t baseV = static_cast<uint32_t>(outData.Vertices.size());
+        const glm::vec3 pts[3]{ a, b, c };
+        for (const auto& p : pts) {
+            ioMin = glm::min(ioMin, p);
+            ioMax = glm::max(ioMax, p);
+            DestructibleChunkVertex v{};
+            v.Position = p - centroid;
+            v.Normal = triN;
+            v.Tangent = triT;
+            v.UV = { glm::dot(p, uvTangent), glm::dot(p, uvBitangent) };
+            v.MaterialSlot = materialSlot;
+            outData.Vertices.push_back(v);
+        }
+        outData.Indices.push_back(baseV);
+        outData.Indices.push_back(baseV + 1u);
+        outData.Indices.push_back(baseV + 2u);
+    }
+
     ConvexCell MakeBoxCell(const glm::vec3& bmin, const glm::vec3& bmax) {
         ConvexCell cell;
         const glm::vec3 p000{bmin.x, bmin.y, bmin.z};
@@ -69,12 +135,13 @@ namespace {
         const glm::vec3 p111{bmax.x, bmax.y, bmax.z};
         const glm::vec3 p011{bmin.x, bmax.y, bmax.z};
 
-        cell.Faces.push_back({ {p100, p101, p111, p110}, { 1, 0, 0}, 0u, -1 });
-        cell.Faces.push_back({ {p001, p000, p010, p011}, {-1, 0, 0}, 0u, -1 });
-        cell.Faces.push_back({ {p010, p110, p111, p011}, { 0, 1, 0}, 0u, -1 });
-        cell.Faces.push_back({ {p001, p101, p100, p000}, { 0,-1, 0}, 0u, -1 });
-        cell.Faces.push_back({ {p001, p011, p111, p101}, { 0, 0, 1}, 0u, -1 });
-        cell.Faces.push_back({ {p100, p110, p010, p000}, { 0, 0,-1}, 0u, -1 });
+        // Outward CCW winding: cross(v1 - v0, v2 - v0) aligns with face Normal.
+        cell.Faces.push_back({ {p100, p110, p111, p101}, { 1, 0, 0}, 0u, -1 });
+        cell.Faces.push_back({ {p001, p011, p010, p000}, {-1, 0, 0}, 0u, -1 });
+        cell.Faces.push_back({ {p010, p011, p111, p110}, { 0, 1, 0}, 0u, -1 });
+        cell.Faces.push_back({ {p001, p000, p100, p101}, { 0,-1, 0}, 0u, -1 });
+        cell.Faces.push_back({ {p001, p101, p111, p011}, { 0, 0, 1}, 0u, -1 });
+        cell.Faces.push_back({ {p100, p000, p010, p110}, { 0, 0,-1}, 0u, -1 });
         return cell;
     }
 
@@ -380,28 +447,70 @@ bool FractureGenerator::Generate(const FractureRequest& req, DestructibleMeshDat
             if (f.Verts.size() < 3u) continue;
             glm::vec3 tAxis, bAxis;
             ComputeBasis(f.Normal, tAxis, bAxis);
-            const uint32_t baseV = static_cast<uint32_t>(outData.Vertices.size());
+
+            // Populate convex hull candidates strictly from original watertight cell perimeter.
             for (const auto& p : f.Verts) {
                 cmin = glm::min(cmin, p);
                 cmax = glm::max(cmax, p);
-                DestructibleChunkVertex v{};
-                v.Position = p - centroid; // stored in chunk-local space around centroid
-                v.Normal = f.Normal;
-                v.Tangent = tAxis;
-                v.UV = { glm::dot(p, tAxis), glm::dot(p, bAxis) };
-                v.MaterialSlot = f.MaterialSlot;
-                outData.Vertices.push_back(v);
-
+                const glm::vec3 localP = p - centroid;
                 bool dup = false;
                 for (const auto& hp : hullPts) {
-                    if (glm::length(hp - v.Position) < 1e-4f) { dup = true; break; }
+                    if (glm::length(hp - localP) < 1e-4f) { dup = true; break; }
                 }
-                if (!dup) hullPts.push_back(v.Position);
+                if (!dup) hullPts.push_back(localP);
             }
-            for (size_t k = 1u; k + 1u < f.Verts.size(); ++k) {
-                outData.Indices.push_back(baseV);
-                outData.Indices.push_back(baseV + static_cast<uint32_t>(k));
-                outData.Indices.push_back(baseV + static_cast<uint32_t>(k + 1u));
+
+            // Ensure outward CCW order on face perimeter.
+            std::vector<glm::vec3> orderedVerts = f.Verts;
+            const glm::vec3 faceCross = glm::cross(orderedVerts[1] - orderedVerts[0], orderedVerts[2] - orderedVerts[0]);
+            if (glm::dot(faceCross, f.Normal) < 0.0f) {
+                std::reverse(orderedVerts.begin(), orderedVerts.end());
+            }
+
+            const bool subdivideInterior =
+                (f.MaterialSlot == 1u) &&
+                (req.InteriorNoiseAmplitude > 1e-4f) &&
+                (PolygonArea(orderedVerts) > 1e-4f);
+
+            if (subdivideInterior) {
+                const size_t m = orderedVerts.size();
+                const glm::vec3 fc = PolygonCentroid(orderedVerts);
+                float avgR = 0.0f;
+                for (const auto& p : orderedVerts) avgR += glm::length(p - fc);
+                avgR /= static_cast<float>(m);
+                const float amp = std::min(req.InteriorNoiseAmplitude, avgR * 0.25f);
+                const glm::vec3 cPos = fc + f.Normal * (HashNoise3D(fc, req.Seed) * amp);
+
+                std::vector<glm::vec3> ring(m);
+                for (size_t k = 0; k < m; ++k) {
+                    const glm::vec3 mid = 0.5f * (orderedVerts[k] + orderedVerts[(k + 1u) % m]);
+                    const glm::vec3 rkBase = glm::mix(fc, mid, 0.58f);
+                    ring[k] = rkBase + f.Normal * (HashNoise3D(rkBase, req.Seed ^ 0x517cc1b7u) * amp);
+                }
+
+                for (size_t k = 0; k < m; ++k) {
+                    const size_t kn = (k + 1u) % m;
+                    // Inner fan triangle + two outer strip triangles tying back to exact perimeter edges.
+                    EmitTriangleOutward(outData, cPos, ring[k], ring[kn], f.Normal, centroid, tAxis, bAxis, f.MaterialSlot, cmin, cmax);
+                    EmitTriangleOutward(outData, ring[k], orderedVerts[k], orderedVerts[kn], f.Normal, centroid, tAxis, bAxis, f.MaterialSlot, cmin, cmax);
+                    EmitTriangleOutward(outData, ring[k], orderedVerts[kn], ring[kn], f.Normal, centroid, tAxis, bAxis, f.MaterialSlot, cmin, cmax);
+                }
+            } else {
+                const uint32_t baseV = static_cast<uint32_t>(outData.Vertices.size());
+                for (const auto& p : orderedVerts) {
+                    DestructibleChunkVertex v{};
+                    v.Position = p - centroid; // stored in chunk-local space around centroid
+                    v.Normal = f.Normal;
+                    v.Tangent = tAxis;
+                    v.UV = { glm::dot(p, tAxis), glm::dot(p, bAxis) };
+                    v.MaterialSlot = f.MaterialSlot;
+                    outData.Vertices.push_back(v);
+                }
+                for (size_t k = 1u; k + 1u < orderedVerts.size(); ++k) {
+                    outData.Indices.push_back(baseV);
+                    outData.Indices.push_back(baseV + static_cast<uint32_t>(k));
+                    outData.Indices.push_back(baseV + static_cast<uint32_t>(k + 1u));
+                }
             }
         }
 

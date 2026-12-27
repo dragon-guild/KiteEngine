@@ -121,6 +121,29 @@ int main() {
         }
         ok &= Assert(uvOk, "Chunk vertex UVs must be finite");
 
+        // Verify strict outward CCW winding & positive signed volume on every chunk
+        bool windingOk = true;
+        for (const auto& chunk : loaded.Chunks) {
+            float signedVol = 0.0f;
+            const uint32_t idxEnd = chunk.IndexOffset + chunk.IndexCount;
+            for (uint32_t ii = chunk.IndexOffset; ii + 2u < idxEnd; ii += 3u) {
+                const auto& v0 = loaded.Vertices[loaded.Indices[ii]];
+                const auto& v1 = loaded.Vertices[loaded.Indices[ii + 1u]];
+                const auto& v2 = loaded.Vertices[loaded.Indices[ii + 2u]];
+                signedVol += glm::dot(v0.Position, glm::cross(v1.Position, v2.Position)) / 6.0f;
+                const glm::vec3 triCross = glm::cross(v1.Position - v0.Position, v2.Position - v0.Position);
+                const glm::vec3 avgN = v0.Normal + v1.Normal + v2.Normal;
+                if (glm::length(triCross) > 1e-7f && glm::dot(triCross, avgN) <= 0.0f) {
+                    windingOk = false;
+                }
+            }
+            if (signedVol <= 0.0f) windingOk = false;
+        }
+        ok &= Assert(windingOk, std::string("Inverted face winding or non-positive volume detected for mode ") +
+                                DestructibleMeshData::FractureModeToString(mode));
+        ok &= Assert(stats.InteriorTriangles >= loaded.Chunks.size() * 3u,
+                     "Interior cut planes must emit rough subdivided facets");
+
         // Verify DSL round-trip (text metadata lives on .kiteasset, binary geometry/hulls/graph in .fracbin)
         a.FracBinPath = req.Name + ".fracbin";
         const std::string dsl = a.SerializeAssetDSL();

@@ -40,6 +40,7 @@ namespace Kite {
         glm::vec3 AnchorBoxMax{0.0f};
         float MaterialDensity = 2400.0f;
         float EdgeStrengthPerArea = 80.0f;
+        float InteriorNoiseAmplitude = 0.022f; // 3D facet roughness on interior cut planes; 0 disables subdivision
         bool CookPhysicsHulls = true;
     };
 

@@ -99,6 +99,9 @@ int HandleFracture(const std::vector<std::string>& args) {
         else if (a == "--anchor-height" && i + 1 < args.size()) req.AnchorHeightThreshold = std::stof(args[++i]);
         else if (a == "--interior-material" && i + 1 < args.size()) req.InteriorMaterialPath = args[++i];
         else if (a == "--exterior-material" && i + 1 < args.size()) req.ExteriorMaterialPath = args[++i];
+        else if (a == "--interior-noise" && i + 1 < args.size()) {
+            req.InteriorNoiseAmplitude = std::clamp(std::stof(args[++i]), 0.0f, 0.15f);
+        }
         else if (a == "--box" && i + 1 < args.size()) { ParseVec3Csv(args[++i], boxSize); hasExplicitBox = true; }
         else if (a == "--brick-grid" && i + 1 < args.size()) ParseIVec3Csv(args[++i], req.BrickGrid);
         else if (a == "--anchor-box" && i + 1 < args.size()) {
@@ -112,7 +115,7 @@ int HandleFracture(const std::vector<std::string>& args) {
         else if (a == "--help" || a == "-h") {
             std::cout << "Usage: KiteCooker fracture --name <Name> [--project <p.kiteproj>] [--output <path.kiteasset>] "
                          "[--source <mesh.kiteasset>] [--box W,H,D] [--mode uniform|radial|brick|planar] [--sites N] [--brick-grid X,Y,Z] "
-                         "[--slices N] [--seed S] [--anchor-height H] [--anchor-box x0,y0,z0,x1,y1,z1] [--exterior-material <mat>] [--interior-material <mat>]\n";
+                         "[--slices N] [--seed S] [--anchor-height H] [--anchor-box x0,y0,z0,x1,y1,z1] [--interior-noise A] [--exterior-material <mat>] [--interior-material <mat>]\n";
             return 0;
         }
     }

@@ -139,9 +139,8 @@ namespace {
         outLocalMax = chunk.BoundsMax;
 
         const uint32_t idxEnd = chunk.IndexOffset + chunk.IndexCount;
-        const glm::vec4 slotTint = (materialSlot == 0u)
-            ? glm::vec4(0.68f, 0.67f, 0.64f, 1.0f)
-            : glm::vec4(0.46f, 0.43f, 0.40f, 1.0f);
+        // Keep vertex color neutral white so PBR materials match intact meshes without darkening.
+        constexpr glm::vec4 slotTint(1.0f, 1.0f, 1.0f, 1.0f);
 
         for (uint32_t i = chunk.IndexOffset; i + 2u < idxEnd && i + 2u < asset->Indices.size(); i += 3u) {
             const uint32_t i0 = asset->Indices[i];
