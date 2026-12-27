@@ -571,7 +571,8 @@ namespace Kite {
                         ctx.World, &camera, ctx.Settings, targets, bs->ProjZO,
                         base->BaseSceneTargetTexture, bs->SceneDepthTexture, base->BaseSceneTargetRTV, base->SceneTargetFormat,
                         base->Width, base->Height, dispatchPtr,
-                        base->OpaqueSceneColorTex, base->OpaqueSceneDepthTex,
+                        base->OpaqueSceneColorTex,
+                        vis->FuseDepthNormalPrepass ? base->SceneDepthWrapper : base->OpaqueSceneDepthTex,
                         vis->UseDecals ? vis->Stage1GeomNormalTex : bs->OpaqueSceneNormal,
                         vis->UseDecals,
                         lt->GTAOTex, lt->GTAOResolvedTex

@@ -171,6 +171,38 @@ namespace Kite {
             lt.UseRTShadows = false;
         }
         vis.UseForwardDepthPrepass = (sh.UseVSM || (lt.UseRTShadows && !vis.UseVisibilityBuffer)) && !vis.UseDecals;
+        vis.FuseDepthNormalPrepass = false;
+        if (vis.UseForwardDepthPrepass && vis.UseSurfaceNormalPrepass && !vis.UseDecals && !vis.UseVisibilityBuffer &&
+            !base.PreserveDepth && !base.ClearDepthSubRect &&
+            base.SceneDepthHasSRV && base.SceneDepthWrapper && base.SceneDepthWrapper->IsValid() &&
+            base.SceneDepthWrapper->GetSRV() != nullptr &&
+            m_OpaqueSceneNormal && m_OpaqueSceneNormal->IsValid() &&
+            world.InstancedBatches.empty() && !s.terrain.UseTerrainClipmap &&
+            m_LastEffectiveViewRoute.GeometryRoute != EffectiveGeometryRoute::GPUCulledIndexedIndirectLOD) {
+            bool canFuse = true;
+            for (const auto& mat : world.MaterialTable) {
+                if (mat.UseCustomShader && !mat.UseMaterialGraph) {
+                    canFuse = false;
+                    break;
+                }
+            }
+            if (canFuse) {
+                for (const auto& skin : world.Skins) {
+                    if (!skin.Visible) continue;
+                    for (const auto& sm : skin.SubmeshMaterials) {
+                        if (sm.UseCustomShader && !sm.UseMaterialGraph) {
+                            canFuse = false;
+                            break;
+                        }
+                    }
+                    if (!canFuse) break;
+                }
+            }
+            vis.FuseDepthNormalPrepass = canFuse;
+        }
+        if (vis.FuseDepthNormalPrepass) {
+            lt.GTAODepth = base.SceneDepth;
+        }
         fs.UseForwardDepthPrepass = vis.UseForwardDepthPrepass;
         fs.UseVisibilityBuffer = vis.UseVisibilityBuffer;
         fs.UseRTShadows = lt.UseRTShadows;

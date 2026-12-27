@@ -349,6 +349,7 @@ namespace Kite {
         bool UsePostOpaqueSurfaceNormal = false;
         bool UseSurfaceNormal = false;
         bool UseForwardDepthPrepass = false;
+        bool FuseDepthNormalPrepass = false;
         const char* NormalPassName = "SurfaceNormal";
         uint32_t ActiveBindlessTier = 0u;
     };

@@ -99,7 +99,8 @@ namespace Kite {
                         if (vis->UseDecals) {
                             vsmBind.AfterPasses.emplace_back("DecalProject");
                         } else if (vis->UseForwardDepthPrepass) {
-                            vsmBind.AfterPasses.emplace_back("ForwardDepthPrepass");
+                            vsmBind.AfterPasses.emplace_back(
+                                vis->FuseDepthNormalPrepass ? "SurfaceNormalPrepass" : "ForwardDepthPrepass");
                         }
                     }
                     bs->VSMRenderPass->SetFrameInputs(vsmBind);
@@ -267,10 +268,15 @@ namespace Kite {
                         vis->UsePostOpaqueSurfaceNormal && vis->UseVisibilityBuffer && vis->VisReceiverNormalTex != nullptr;
                     bs->GeometrySurfacePass->SurfaceNormalStage().SetFrameInputs({
                         Passes::GeometrySurfaceMode::SurfaceNormals, vis->UseSurfaceNormal, vis->NormalPassName,
-                        base->SceneDepth, vis->UseSurfaceNormalPrepass ? lt->GTAODepth : base->SceneDepth,
+                        base->SceneDepth,
+                        vis->FuseDepthNormalPrepass
+                            ? base->SceneDepth
+                            : (vis->UseSurfaceNormalPrepass ? lt->GTAODepth : base->SceneDepth),
                         base->SceneNormal, {}, {}, {},
                         vis->UseSurfaceNormalPrepass, &fs->DrawList, bs->DrawListBuilder,
-                        bs->OpaqueSceneNormal, base->OpaqueSceneDepthTex, nullptr, nullptr, nullptr,
+                        bs->OpaqueSceneNormal,
+                        vis->FuseDepthNormalPrepass ? nullptr : base->OpaqueSceneDepthTex,
+                        nullptr, nullptr, nullptr,
                         bs->SceneDepthDSV, base->DepthFormat, base->SampleCount, base->Width, base->Height,
                         vis->UseSurfaceNormalPrepass, base->ReverseWinding, ctx.Settings->EnableParticles, bs->VFXTranslucentPass,
                         bs->ViewProjZO, bs->UnjitteredViewProjZO,
@@ -336,7 +342,7 @@ namespace Kite {
                         AddPass(scheduler, *bs, bs->ForwardOpaquePass->CameraIndirectCullStage());
                         if (vis->UseDecals) {
                             AddPass(scheduler, *bs, bs->ForwardOpaquePass->PreOpaqueStage());
-                        } else if (vis->UseForwardDepthPrepass) {
+                        } else if (vis->UseForwardDepthPrepass && !vis->FuseDepthNormalPrepass) {
                             AddPass(scheduler, *bs, bs->ForwardOpaquePass->ForwardDepthPrepassStage());
                         }
                         break;
