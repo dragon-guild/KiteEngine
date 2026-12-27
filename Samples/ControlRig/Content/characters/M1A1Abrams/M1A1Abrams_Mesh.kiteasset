@@ -1,0 +1,21 @@
+# KiteFileIdentity: 1 12686561523125652970
+SkeletalMesh {
+    id: "anim-10667591382826751919"
+    name: "M1A1Abrams_Mesh"
+    version: 1
+    skeletonRef: "characters/M1A1Abrams/M1A1Abrams_Skeleton.kiteasset"
+    geometryRef: "characters/M1A1Abrams/M1A1Abrams.skelgeom"
+    sourceImportPath: "D:/WorkSpace/SkiesStudio/Assets/UE_M1A1Abrams/SK_West_Tank_M1A1Abrams.fbx"
+
+    MaterialSlot {
+        id: "slot_0"
+        name: "MI_West_Tank_M1A1Abrams"
+        defaultMaterialRef: "materials/M1A1Abrams_Hull.kiteasset"
+    }
+
+    MaterialSlot {
+        id: "slot_1"
+        name: "M_West_Tank_M1A1Abrams_Tracks"
+        defaultMaterialRef: "materials/M1A1Abrams_Tracks.kiteasset"
+    }
+}

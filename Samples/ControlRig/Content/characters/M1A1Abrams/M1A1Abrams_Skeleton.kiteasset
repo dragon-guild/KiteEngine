@@ -1,0 +1,1656 @@
+# KiteFileIdentity: 1 3655741704077949303
+Skeleton {
+    id: "anim-15461223972843445266"
+    name: "M1A1Abrams_Skeleton"
+    version: 1
+    signature: "d94089a20532b5de"
+
+    Bone {
+        name: "FBX_Node_0"
+        parentId: -1
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-0.707106829, 0, 0, 0.707106829]
+        scale: [0.00999999978, 0.00999999978, 0.00999999978]
+        local0: [0.00999999978, 0, 0, 0]
+        inverseBind0: [100, -0, 0, -0]
+        local1: [0, 0, -0.00999999978, 0]
+        inverseBind1: [-0, 0, 100, 0]
+        local2: [0, 0.00999999978, 0, 0]
+        inverseBind2: [0, -100, 0, -0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [-0, 0, -0, 1]
+    }
+
+    Bone {
+        name: "SK_West_Tank_M1A1Abrams"
+        parentId: 0
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, -0, 0, -0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [-0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, -0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [-0, 0, -0, 1]
+    }
+
+    Bone {
+        name: "root"
+        parentId: 1
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "geo_grp"
+        parentId: 2
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [3.06161713e-17, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 6.12323426e-17, 0]
+        inverseBind1: [0, 6.12323421e-15, 100, 0]
+        local2: [0, -6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 6.12323421e-15, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "hull_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_l09_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "driver_hatch_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "commander_hatch_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "mg_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "gunner_hatch_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [2.84217094e-14, -1.74032785e-30, -2.84217094e-14]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [2.84217094e-14, -1.74032785e-30, -2.84217094e-14, 1]
+        inverseBind3: [-2.84217094e-14, 0, 2.84217094e-14, 1]
+    }
+
+    Bone {
+        name: "wheel_l01_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_r09_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "gun_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "turret_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_l02_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_l03_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_l04_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_l05_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_l06_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_l07_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_l08_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_r01_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_r02_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_r03_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_r04_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_r05_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_r06_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_r07_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "wheel_r08_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "track_r_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "track_l_geo"
+        parentId: 3
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [-3.06161713e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -6.12323426e-17, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 6.12323426e-17, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "skeleton_grp"
+        parentId: 2
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "root_jnt"
+        parentId: 31
+        explicitBindTRS: true
+        translation: [0, 0, 0]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, 0, 0, 1]
+        inverseBind3: [0, 0, 0, 1]
+    }
+
+    Bone {
+        name: "cog_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [-8.8817842e-14, 4.4408921e-16, 107.440765]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-8.8817842e-14, 4.4408921e-16, 107.440765, 1]
+        inverseBind3: [8.8817842e-14, -4.4408921e-16, -107.440765, 1]
+    }
+
+    Bone {
+        name: "turret_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [49.6232224, -0.942470551, 45.1240387]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [49.6232224, -0.942470551, 45.1240387, 1]
+        inverseBind3: [-49.6232224, 0.942470551, -152.564804, 1]
+    }
+
+    Bone {
+        name: "gun_jnt"
+        parentId: 34
+        explicitBindTRS: true
+        translation: [132.815933, -6.56042862, 36.8026733]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [132.815933, -6.56042862, 36.8026733, 1]
+        inverseBind3: [-182.439148, 7.50289917, -189.367477, 1]
+    }
+
+    Bone {
+        name: "gun_1_jnt"
+        parentId: 35
+        explicitBindTRS: true
+        translation: [267.879669, -8.8817842e-16, 1.98951966e-13]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [267.879669, -8.8817842e-16, 1.98951966e-13, 1]
+        inverseBind3: [-450.318817, 7.50289917, -189.367477, 1]
+    }
+
+    Bone {
+        name: "mg_jnt"
+        parentId: 34
+        explicitBindTRS: true
+        translation: [-15.5197868, -48.6911507, 131.142227]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-15.5197868, -48.6911507, 131.142227, 1]
+        inverseBind3: [-34.1034355, 49.6336212, -283.707031, 1]
+    }
+
+    Bone {
+        name: "mg_reloader_jnt"
+        parentId: 37
+        explicitBindTRS: true
+        translation: [-9.57458782, -5.76368427, -2.63607788]
+        rotation: [0, -0.329043955, 0, 0.944314599]
+        scale: [1, 1, 1]
+        local0: [0.78346014, 0, 0.62144202, 0]
+        inverseBind0: [78.3460159, 0, -62.1442032, 0]
+        local1: [-0, 1, 0, 0]
+        inverseBind1: [62.1442032, 0, 78.3460159, 0]
+        local2: [-0.62144202, -0, 0.78346014, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-9.57458782, -5.76368427, -2.63607788, 1]
+        inverseBind3: [-193.886673, 55.3973045, -204.96463, 1]
+    }
+
+    Bone {
+        name: "lf_antenna_1_jnt"
+        parentId: 34
+        explicitBindTRS: true
+        translation: [-251.616821, 110.521515, 133.141068]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-251.616821, 110.521515, 133.141068, 1]
+        inverseBind3: [201.993607, -109.579041, -285.705872, 1]
+    }
+
+    Bone {
+        name: "lf_antenna_2_jnt"
+        parentId: 39
+        explicitBindTRS: true
+        translation: [-9.83391146e-10, -1.67500948e-05, 35.5290833]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-9.83391146e-10, -1.67500948e-05, 35.5290833, 1]
+        inverseBind3: [201.993607, -109.579025, -321.234955, 1]
+    }
+
+    Bone {
+        name: "lf_antenna_3_jnt"
+        parentId: 40
+        explicitBindTRS: true
+        translation: [-3.0517278e-05, 1.5258991e-05, 35.5291138]
+        rotation: [0, -0, -5.55111512e-17, 1]
+        scale: [1, 1, 1]
+        local0: [1, -1.11022302e-16, 0, 0]
+        inverseBind0: [100, 1.11022302e-14, 0, 0]
+        local1: [1.11022302e-16, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 0, 1, 0]
+        inverseBind2: [1.11022302e-14, -100, 0, 0]
+        local3: [-3.0517278e-05, 1.5258991e-05, 35.5291138, 1]
+        inverseBind3: [201.993637, -109.579041, -356.764069, 1]
+    }
+
+    Bone {
+        name: "lf_antenna_4_jnt"
+        parentId: 41
+        explicitBindTRS: true
+        translation: [-4.57764618e-05, 7.62956188e-06, 35.5290833]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 1.11022302e-14, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [1.11022302e-14, -100, 0, 0]
+        local3: [-4.57764618e-05, 7.62956188e-06, 35.5290833, 1]
+        inverseBind3: [201.993683, -109.579048, -392.293152, 1]
+    }
+
+    Bone {
+        name: "rt_antenna_1_jnt"
+        parentId: 34
+        explicitBindTRS: true
+        translation: [-251.630234, -118.156731, 133.140961]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-251.630234, -118.156731, 133.140961, 1]
+        inverseBind3: [202.007019, 119.099197, -285.70575, 1]
+    }
+
+    Bone {
+        name: "rt_antenna_2_jnt"
+        parentId: 43
+        explicitBindTRS: true
+        translation: [-9.8344799e-10, -1.67500602e-05, 35.5290833]
+        rotation: [0, -0, -5.55111512e-17, 1]
+        scale: [1, 1, 1]
+        local0: [1, -1.11022302e-16, 0, 0]
+        inverseBind0: [100, 1.11022302e-14, 0, 0]
+        local1: [1.11022302e-16, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [-0, 0, 1, 0]
+        inverseBind2: [1.11022302e-14, -100, 0, 0]
+        local3: [-9.8344799e-10, -1.67500602e-05, 35.5290833, 1]
+        inverseBind3: [202.007019, 119.09922, -321.234863, 1]
+    }
+
+    Bone {
+        name: "rt_antenna_3_jnt"
+        parentId: 44
+        explicitBindTRS: true
+        translation: [-3.0517278e-05, 1.52590237e-05, 35.5291138]
+        rotation: [5.97242139e-34, -1.54721698e-16, 3.86010574e-18, 1]
+        scale: [1, 1, 1]
+        local0: [1, 7.72021149e-18, 3.09443397e-16, 0]
+        inverseBind0: [100, 1.03302097e-14, -3.09443396e-14, 0]
+        local1: [-7.72021149e-18, 1, 4.5372643e-41, 0]
+        inverseBind1: [3.09443396e-14, 4.5372643e-39, 100, 0]
+        local2: [-3.09443397e-16, -2.38896856e-33, 1, 0]
+        inverseBind2: [1.03302097e-14, -100, -3.19661489e-30, 0]
+        local3: [-3.0517278e-05, 1.52590237e-05, 35.5291138, 1]
+        inverseBind3: [202.00705, 119.099205, -356.763977, 1]
+    }
+
+    Bone {
+        name: "rt_antenna_4_jnt"
+        parentId: 45
+        explicitBindTRS: true
+        translation: [-4.57764618e-05, 7.62959462e-06, 35.5290833]
+        rotation: [-7.9915381e-33, 1.54721698e-16, 5.16510467e-17, 1]
+        scale: [1, 1, 1]
+        local0: [1, 1.03302093e-16, -3.09443397e-16, 0]
+        inverseBind0: [100, -2.48154184e-22, 0, 0]
+        local1: [-1.03302093e-16, 1, -8.56375531e-40, 0]
+        inverseBind1: [0, -3.19661526e-30, 100, 0]
+        local2: [3.09443397e-16, 3.19661524e-32, 1, 0]
+        inverseBind2: [-2.48154184e-22, -100, -3.19661526e-30, 0]
+        local3: [-4.57764618e-05, 7.62959462e-06, 35.5290833, 1]
+        inverseBind3: [202.007095, 119.099197, -392.29303, 1]
+    }
+
+    Bone {
+        name: "hatch_jnt"
+        parentId: 34
+        explicitBindTRS: true
+        translation: [-107.845436, 27.7383957, 76.0693817]
+        rotation: [-0.00304997829, -0.00342730759, 0.229005888, 0.973414242]
+        scale: [1, 1, 1]
+        local0: [0.89508909, 0.445856094, 0.00527545391, 0]
+        inverseBind0: [89.5089111, -44.5814285, -0.806930542, 0]
+        local1: [-0.445814282, 0.895093977, -0.0075075319, 0]
+        inverseBind1: [0.527545393, -0.750753164, 99.9957886, 0]
+        local2: [-0.00806930568, 0.00436803745, 0.999957919, 0]
+        inverseBind2: [-44.5856094, -89.5093994, -0.436803758, 0]
+        local3: [-107.845436, 27.7383957, 76.0693817, 1]
+        inverseBind3: [38.9607925, -48.2246857, -229.211426, 1]
+    }
+
+    Bone {
+        name: "commander_hatch_jnt"
+        parentId: 34
+        explicitBindTRS: true
+        translation: [-105.326508, -48.1280022, 107.216568]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-105.326508, -48.1280022, 107.216568, 1]
+        inverseBind3: [55.7032852, 49.0704727, -259.781372, 1]
+    }
+
+    Bone {
+        name: "lf_hidraulic_1_1_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [343.899078, 119.629868, -2.55049253]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [343.899078, 119.629868, -2.55049253, 1]
+        inverseBind3: [-343.899078, -119.629868, -104.890274, 1]
+    }
+
+    Bone {
+        name: "lf_hidraulic_1_2_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [278.153168, 122.105331, -35.9725342]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [278.153168, 122.105331, -35.9725342, 1]
+        inverseBind3: [-278.153168, -122.105331, -71.4682312, 1]
+    }
+
+    Bone {
+        name: "lf_hidraulic_1_3_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [195.706924, 122.105354, -48.3855362]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [195.706924, 122.105354, -48.3855362, 1]
+        inverseBind3: [-195.706924, -122.105354, -59.0552292, 1]
+    }
+
+    Bone {
+        name: "lf_hidraulic_1_4_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [121.154259, 122.105286, -49.9705276]
+        rotation: [-2.77555756e-17, -0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, -5.55111512e-17, 0]
+        inverseBind1: [0, -5.55111512e-15, 100, 0]
+        local2: [-0, 5.55111512e-17, 1, 0]
+        inverseBind2: [0, -100, -5.55111512e-15, 0]
+        local3: [121.154259, 122.105286, -49.9705276, 1]
+        inverseBind3: [-121.154259, -122.105286, -57.4702377, 1]
+    }
+
+    Bone {
+        name: "lf_hidraulic_1_5_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [46.0623856, 122.105247, -49.989563]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [46.0623856, 122.105247, -49.989563, 1]
+        inverseBind3: [-46.0623856, -122.105247, -57.4512024, 1]
+    }
+
+    Bone {
+        name: "lf_hidraulic_1_6_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [-26.8350563, 122.105286, -49.9895287]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-26.8350563, 122.105286, -49.9895287, 1]
+        inverseBind3: [26.8350563, -122.105286, -57.4512367, 1]
+    }
+
+    Bone {
+        name: "lf_hidraulic_1_7_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [-101.474762, 122.105316, -49.9895401]
+        rotation: [-2.77555756e-17, -4.98309946e-17, 1.05909479e-16, 1]
+        scale: [1, 1, 1]
+        local0: [1, 2.11818958e-16, 9.96619892e-17, 0]
+        inverseBind0: [100, -2.11818952e-14, -9.96619897e-15, 0]
+        local1: [-2.11818958e-16, 1, -5.55111512e-17, 0]
+        inverseBind1: [9.96619897e-15, -5.55111512e-15, 100, 0]
+        local2: [-9.96619892e-17, 5.55111512e-17, 1, 0]
+        inverseBind2: [-2.11818952e-14, -100, -5.55111512e-15, 0]
+        local3: [-101.474762, 122.105316, -49.9895401, 1]
+        inverseBind3: [101.474762, -122.105316, -57.4512253, 1]
+    }
+
+    Bone {
+        name: "lf_hidraulic_1_8_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [-177.63324, 122.10527, -49.9895287]
+        rotation: [0, 2.77555756e-17, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, -5.55111512e-17, 0]
+        inverseBind0: [100, 0, 5.55111512e-15, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [-5.55111512e-15, 0, 100, 0]
+        local2: [5.55111512e-17, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-177.63324, 122.10527, -49.9895287, 1]
+        inverseBind3: [177.63324, -122.10527, -57.4512367, 1]
+    }
+
+    Bone {
+        name: "rt_hidraulic_1_1_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [343.89917, -119.629593, -2.55049157]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [343.89917, -119.629593, -2.55049157, 1]
+        inverseBind3: [-343.89917, 119.629593, -104.890274, 1]
+    }
+
+    Bone {
+        name: "rt_hidraulic_1_2_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [260.575714, -122.105148, -35.972435]
+        rotation: [0, 0, 2.77555756e-17, 1]
+        scale: [1, 1, 1]
+        local0: [1, 5.55111512e-17, 0, 0]
+        inverseBind0: [100, -5.55111512e-15, 0, 0]
+        local1: [-5.55111512e-17, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [-5.55111512e-15, -100, 0, 0]
+        local3: [260.575714, -122.105148, -35.972435, 1]
+        inverseBind3: [-260.575714, 122.105148, -71.4683304, 1]
+    }
+
+    Bone {
+        name: "rt_hidraulic_1_3_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [181.06813, -122.105453, -48.6190414]
+        rotation: [-1.35086929e-33, 2.55098564e-17, 5.29547992e-17, 1]
+        scale: [1, 1, 1]
+        local0: [1, 1.05909598e-16, -5.10197127e-17, 0]
+        inverseBind0: [100, -1.05909595e-14, 5.10197124e-15, 0]
+        local1: [-1.05909598e-16, 1, 5.70188345e-41, 0]
+        inverseBind1: [-5.10197124e-15, 5.70188345e-39, 100, 0]
+        local2: [5.10197127e-17, 5.40347717e-33, 1, 0]
+        inverseBind2: [-1.05909595e-14, -100, -5.40347717e-31, 0]
+        local3: [181.06813, -122.105453, -48.6190414, 1]
+        inverseBind3: [-181.06813, 122.105453, -58.8217239, 1]
+    }
+
+    Bone {
+        name: "rt_hidraulic_1_4_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [101.845627, -122.105156, -49.9846039]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [101.845627, -122.105156, -49.9846039, 1]
+        inverseBind3: [-101.845627, 122.105156, -57.4561615, 1]
+    }
+
+    Bone {
+        name: "rt_hidraulic_1_5_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [26.7537766, -122.105186, -50.0036316]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [26.7537766, -122.105186, -50.0036316, 1]
+        inverseBind3: [-26.7537766, 122.105186, -57.4371338, 1]
+    }
+
+    Bone {
+        name: "rt_hidraulic_1_6_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [-48.4449425, -122.105156, -49.9895172]
+        rotation: [2.77555756e-17, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 5.55111512e-17, 0]
+        inverseBind1: [0, 5.55111512e-15, 100, 0]
+        local2: [0, -5.55111512e-17, 1, 0]
+        inverseBind2: [0, -100, 5.55111512e-15, 0]
+        local3: [-48.4449425, -122.105156, -49.9895172, 1]
+        inverseBind3: [48.4449425, 122.105156, -57.4512482, 1]
+    }
+
+    Bone {
+        name: "rt_hidraulic_1_7_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [-124.391869, -122.105141, -49.9894867]
+        rotation: [-1.54074396e-33, -2.77555756e-17, -5.55111512e-17, 1]
+        scale: [1, 1, 1]
+        local0: [1, -1.11022302e-16, 5.55111512e-17, 0]
+        inverseBind0: [100, 1.11022302e-14, -5.55111512e-15, 0]
+        local1: [1.11022302e-16, 1, 0, 0]
+        inverseBind1: [5.55111512e-15, 0, 100, 0]
+        local2: [-5.55111512e-17, 6.16297582e-33, 1, 0]
+        inverseBind2: [1.11022302e-14, -100, -6.16297582e-31, 0]
+        local3: [-124.391869, -122.105141, -49.9894867, 1]
+        inverseBind3: [124.391869, 122.105141, -57.4512787, 1]
+    }
+
+    Bone {
+        name: "rt_hidraulic_1_8_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [-196.941803, -122.105148, -50.0035934]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-196.941803, -122.105148, -50.0035934, 1]
+        inverseBind3: [196.941803, 122.105148, -57.4371719, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_01_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [336.110474, 143.359024, -20.7059555]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [336.110474, 143.359024, -20.7059555, 1]
+        inverseBind3: [-336.110474, -143.359024, -86.7348099, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_09_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [-307.006958, 140.988831, -18.8165131]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-307.006958, 140.988831, -18.8165131, 1]
+        inverseBind3: [307.006958, -140.988831, -88.6242523, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_01_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [336.110291, -143.35907, -20.7058868]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [336.110291, -143.35907, -20.7058868, 1]
+        inverseBind3: [-336.110291, 143.35907, -86.7348785, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_09_jnt"
+        parentId: 33
+        explicitBindTRS: true
+        translation: [-307.006958, -141.050339, -18.8165131]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-307.006958, -141.050339, -18.8165131, 1]
+        inverseBind3: [307.006958, 141.050339, -88.6242523, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_02_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [237.815826, 143.359024, 1.58417157e-13]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [237.815826, 143.359024, 1.58417157e-13, 1]
+        inverseBind3: [-237.815826, -143.359024, -1.58417157e-13, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_02_jnt"
+        parentId: 69
+        explicitBindTRS: true
+        translation: [-1.13686838e-13, -2.84217094e-14, 40.2115326]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-1.13686838e-13, -2.84217094e-14, 40.2115326, 1]
+        inverseBind3: [-237.815826, -143.359024, -40.2115326, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_03_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [148.290649, 143.35907, 9.8781416e-14]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [148.290649, 143.35907, 9.8781416e-14, 1]
+        inverseBind3: [-148.290649, -143.35907, -9.8781416e-14, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_03_jnt"
+        parentId: 71
+        explicitBindTRS: true
+        translation: [-5.68434189e-14, -2.84217094e-14, 40.2115479]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-5.68434189e-14, -2.84217094e-14, 40.2115479, 1]
+        inverseBind3: [-148.290649, -143.35907, -40.2115479, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_04_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [73.134613, 143.35907, 4.87174388e-14]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [73.134613, 143.35907, 4.87174388e-14, 1]
+        inverseBind3: [-73.134613, -143.35907, -4.87174388e-14, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_04_jnt"
+        parentId: 73
+        explicitBindTRS: true
+        translation: [-4.26325641e-14, 0, 40.2115479]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-4.26325641e-14, 0, 40.2115479, 1]
+        inverseBind3: [-73.134613, -143.35907, -40.2115479, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_05_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [-1.93936157, 143.359009, -1.29187432e-15]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-1.93936157, 143.359009, -1.29187432e-15, 1]
+        inverseBind3: [1.93936157, -143.359009, 1.29187432e-15, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_05_jnt"
+        parentId: 75
+        explicitBindTRS: true
+        translation: [-3.08642001e-14, -2.84217094e-14, 40.2115326]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-3.08642001e-14, -2.84217094e-14, 40.2115326, 1]
+        inverseBind3: [1.93936157, -143.359009, -40.2115326, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_06_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [-74.8719406, 143.359161, -4.98747331e-14]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-74.8719406, 143.359161, -4.98747331e-14, 1]
+        inverseBind3: [74.8719406, -143.359161, 4.98747331e-14, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_06_jnt"
+        parentId: 77
+        explicitBindTRS: true
+        translation: [-2.84217094e-14, 0, 40.2115631]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-2.84217094e-14, 0, 40.2115631, 1]
+        inverseBind3: [74.8719406, -143.359161, -40.2115631, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_07_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [-149.51149, 143.359177, -9.95946557e-14]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-149.51149, 143.359177, -9.95946557e-14, 1]
+        inverseBind3: [149.51149, -143.359177, 9.95946557e-14, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_07_jnt"
+        parentId: 79
+        explicitBindTRS: true
+        translation: [-5.68434189e-14, 0, 40.2115173]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-5.68434189e-14, 0, 40.2115173, 1]
+        inverseBind3: [149.51149, -143.359177, -40.2115173, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_08_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [-225.670029, 143.359177, -1.50326434e-13]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-225.670029, 143.359177, -1.50326434e-13, 1]
+        inverseBind3: [225.670029, -143.359177, 1.50326434e-13, 1]
+    }
+
+    Bone {
+        name: "lf_wheel_08_jnt"
+        parentId: 81
+        explicitBindTRS: true
+        translation: [-5.68434189e-14, 0, 40.2115479]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-5.68434189e-14, 0, 40.2115479, 1]
+        inverseBind3: [225.670029, -143.359177, -40.2115479, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_02_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [220.238113, -143.359055, 1.46708058e-13]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [220.238113, -143.359055, 1.46708058e-13, 1]
+        inverseBind3: [-220.238113, 143.359055, -1.46708058e-13, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_02_jnt"
+        parentId: 83
+        explicitBindTRS: true
+        translation: [-2.84217094e-14, 0, 40.2115479]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-2.84217094e-14, 0, 40.2115479, 1]
+        inverseBind3: [-220.238113, 143.359055, -40.2115479, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_03_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [133.537827, -143.359085, 8.89540652e-14]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [133.537827, -143.359085, 8.89540652e-14, 1]
+        inverseBind3: [-133.537827, 143.359085, -8.89540652e-14, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_03_jnt"
+        parentId: 85
+        explicitBindTRS: true
+        translation: [2.84217094e-14, -2.84217094e-14, 40.2115326]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [2.84217094e-14, -2.84217094e-14, 40.2115326, 1]
+        inverseBind3: [-133.537827, 143.359085, -40.2115326, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_04_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [53.8106308, -143.35907, 3.58450791e-14]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [53.8106308, -143.35907, 3.58450791e-14, 1]
+        inverseBind3: [-53.8106308, 143.35907, -3.58450791e-14, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_04_jnt"
+        parentId: 87
+        explicitBindTRS: true
+        translation: [-2.84217094e-14, 0, 40.2114716]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-2.84217094e-14, 0, 40.2114716, 1]
+        inverseBind3: [-53.8106308, 143.35907, -40.2114716, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_05_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [-21.2633057, -143.35907, -1.41642069e-14]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-21.2633057, -143.35907, -1.41642069e-14, 1]
+        inverseBind3: [21.2633057, 143.35907, 1.41642069e-14, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_05_jnt"
+        parentId: 89
+        explicitBindTRS: true
+        translation: [-3.19744231e-14, -2.84217094e-14, 40.2115326]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-3.19744231e-14, -2.84217094e-14, 40.2115326, 1]
+        inverseBind3: [21.2633057, 143.35907, -40.2115326, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_06_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [-96.4817505, -143.359039, -6.42697565e-14]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-96.4817505, -143.359039, -6.42697565e-14, 1]
+        inverseBind3: [96.4817505, 143.359039, 6.42697565e-14, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_06_jnt"
+        parentId: 91
+        explicitBindTRS: true
+        translation: [-2.84217094e-14, 0, 40.2115326]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-2.84217094e-14, 0, 40.2115326, 1]
+        inverseBind3: [96.4817505, 143.359039, -40.2115326, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_07_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [-172.428894, -143.359009, -1.14860717e-13]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-172.428894, -143.359009, -1.14860717e-13, 1]
+        inverseBind3: [172.428894, 143.359009, 1.14860717e-13, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_07_jnt"
+        parentId: 93
+        explicitBindTRS: true
+        translation: [0, -2.84217094e-14, 40.2115326]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [0, -2.84217094e-14, 40.2115326, 1]
+        inverseBind3: [172.428894, 143.359009, -40.2115326, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_08_track_jnt"
+        parentId: 32
+        explicitBindTRS: true
+        translation: [-244.993958, -143.358932, -1.6319876e-13]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-244.993958, -143.358932, -1.6319876e-13, 1]
+        inverseBind3: [244.993958, 143.358932, 1.6319876e-13, 1]
+    }
+
+    Bone {
+        name: "rt_wheel_08_jnt"
+        parentId: 95
+        explicitBindTRS: true
+        translation: [-2.84217094e-14, -2.84217094e-14, 40.2115173]
+        rotation: [0, 0, 0, 1]
+        scale: [1, 1, 1]
+        local0: [1, 0, 0, 0]
+        inverseBind0: [100, 0, 0, 0]
+        local1: [0, 1, 0, 0]
+        inverseBind1: [0, 0, 100, 0]
+        local2: [0, 0, 1, 0]
+        inverseBind2: [0, -100, 0, 0]
+        local3: [-2.84217094e-14, -2.84217094e-14, 40.2115173, 1]
+        inverseBind3: [244.993958, 143.358932, -40.2115173, 1]
+    }
+}

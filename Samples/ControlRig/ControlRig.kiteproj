@@ -23,7 +23,7 @@ Project:
       GenerateVirtualGeometryPages: false
       NanitePagePoolBudgetMB: 64
       VSMPhysicalPoolBudgetMB: 256
-      SkeletalDeformedArenaBudgetMB: 96
+      SkeletalDeformedArenaBudgetMB: 128
   RenderSettings:
     EnableShadows: true
     EnableVirtualShadowMaps: true
