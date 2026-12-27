@@ -156,6 +156,12 @@ void EditorLayer::OnAttach() {
     }
     if (!initOk) throw std::runtime_error("Editor render service initialization failed");
 
+    // Default Async Compute off when the backend uses host-guarded cross-queue handoffs
+    // (avoids per-frame CPU fence stalls on affected D3D12 driver paths).
+    m_EnableAsyncCompute =
+        (Kite::RHI::RHIDevice::Get().GetCrossQueueSyncMode() !=
+         Kite::RHI::RHICrossQueueSyncMode::HostGuardedComputeToGraphicsHandoff);
+
     reportStartup(0.73f, "Creating editor viewport & panels...", {});
 
     if (auto* rc = dynamic_cast<Kite::EditorRenderContext*>(Kite::Application::Get().GetRenderContext())) {

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "EditorServicePreamble.hpp"
+#include <Kite/RHI/RHIDevice.hpp>
 
 bool EditorLayer::IsCursorLocked() const {
     return Kite::Input::GetCursorMode() == Kite::CursorMode::Locked;
@@ -1311,7 +1312,12 @@ void EditorLayer::RenderFXPopup() {
     fxChanged |= ImGui::Checkbox("Temporal Anti-Aliasing (TAA)", &m_EnableTAA);
     fxTooltip("History-reprojected temporal anti-aliasing with reactive/depth rejection; supersedes FXAA at MSAA 1x.");
     fxChanged |= ImGui::Checkbox("Async Compute Overlap", &m_EnableAsyncCompute);
-    fxTooltip("Run eligible compute passes on the dedicated AsyncCompute queue. Disabling can raise peak FPS on light scenes.");
+    if (Kite::RHI::RHIDevice::Get().GetCrossQueueSyncMode() ==
+        Kite::RHI::RHICrossQueueSyncMode::HostGuardedComputeToGraphicsHandoff) {
+        fxTooltip("Run eligible compute passes on the dedicated AsyncCompute queue. Defaults OFF on this D3D12 driver path because host-guarded cross-queue handoffs stall CPU fences.");
+    } else {
+        fxTooltip("Run eligible compute passes on the dedicated AsyncCompute queue. Disabling can raise peak FPS on light scenes.");
+    }
     if (ImGui::SliderFloat("Render Scale (DRS)##FXRenderScale", &m_RenderScale,
         Kite::RHI::RHIViewTargets::MinRenderScale, Kite::RHI::RHIViewTargets::MaxRenderScale, "%.2f")) {
         fxChanged = true;
