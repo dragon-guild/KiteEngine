@@ -21,6 +21,7 @@
 #include <Kite/VFXAssetCodec.hpp>
 #include <Kite/VFXRenderTypes.hpp>
 #include <Kite/VFXRoutePolicy.hpp>
+#include <Kite/VFXVolumeSequence.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -492,6 +493,25 @@ void ValidateM39VFXAssets(const CookSnapshot& snapshot,
                     }
                 }
             }
+
+            // V008: Validate emitter VolumeSequence reference when enabled
+            if (em.Config.VolumeSequence.Enabled) {
+                if (em.Config.VolumeSequence.VolumePath.empty()) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Warning, "V008",
+                        file.RelativePath, emPrefix + ".VolumeSequence.volumePath", em.Id,
+                        "VolumeSequence is enabled but volumePath is empty",
+                        prov
+                    });
+                } else if (!ResolveSnapshotFile(snapshot, em.Config.VolumeSequence.VolumePath, ownerDirRel)) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Error, "V008",
+                        file.RelativePath, emPrefix + ".VolumeSequence.volumePath", em.Config.VolumeSequence.VolumePath,
+                        "VolumeSequence .kitevol asset not found: '" + em.Config.VolumeSequence.VolumePath + "'",
+                        prov
+                    });
+                }
+            }
         }
 
         if (totalParticleLightsBudget > kVFXMaxParticleLightsPerFrame) {
@@ -517,12 +537,20 @@ void ValidateM39VFXAssets(const CookSnapshot& snapshot,
         }
     }
 
-    // V008: VolumeSequence (.kitevol) budget check (expanded in M69-D1 with brick/header validation)
+    // V008: VolumeSequence (.kitevol) header/brick and 64 MB budget validation
     for (const auto& f : snapshot.Files) {
         if (LowerAscii(PathToUtf8(PathFromUtf8(f.RelativePath).extension())) == ".kitevol") {
-            std::error_code ec;
-            const uint64_t bytes = std::filesystem::file_size(f.AbsolutePath, ec);
-            if (!ec && bytes > 64ull * 1024ull * 1024ull) {
+            VFXVolumeHeader hdr{};
+            uint64_t bytes = 0ull;
+            std::string hdrErr;
+            if (!VFXVolumeSequence::InspectHeaderFile(f.AbsolutePath, hdr, bytes, &hdrErr)) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Error,
+                    "V008", f.RelativePath, "VolumeSequence.Header", f.RelativePath,
+                    "Invalid KTDC VOLU .kitevol container: " + hdrErr,
+                    findProv(NormKey(f.RelativePath), f.RelativePath)
+                });
+            } else if (bytes > kVFXVolumeBudgetBytes) {
                 outDiagnostics.push_back(CookGraphDiagnostic{
                     isShippingProfile ? CookGraphDiagnosticSeverity::Error : CookGraphDiagnosticSeverity::Warning,
                     "V008", f.RelativePath, "VolumeSequence.Size", f.RelativePath,

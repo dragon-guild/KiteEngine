@@ -865,6 +865,24 @@ namespace Kite {
             }
             EndModule();
         }
+        if (ImGui::CollapsingHeader("Volume Sequence (3D Sparse)")) {
+            auto& vol = m_Config.VolumeSequence;
+            ImGui::Checkbox("Enable Volume Sequence", &vol.Enabled);
+            ImGui::BeginDisabled(!vol.Enabled);
+            char volBuf[260]{};
+            std::strncpy(volBuf, vol.VolumePath.c_str(), sizeof(volBuf) - 1u);
+            if (ImGui::InputText("Volume Asset (.kitevol)", volBuf, sizeof(volBuf))) vol.VolumePath = volBuf;
+            ImGui::DragFloat("Playback Rate", &vol.PlaybackRate, 0.05f, 0.0f, 8.0f, "%.2fx");
+            ImGui::Checkbox("Loop Volume", &vol.Looping);
+            ImGui::DragFloat("Density Scale", &vol.DensityScale, 0.05f, 0.0f, 16.0f, "%.2f");
+            ImGui::DragFloat("Blackbody Temp (K)", &vol.BlackbodyTemperatureScale, 25.0f, 800.0f, 12000.0f, "%.0f K");
+            ImGui::DragFloat("Blackbody Intensity", &vol.BlackbodyIntensity, 0.05f, 0.0f, 20.0f, "%.2f");
+            ImGui::SliderFloat("Self-Shadow Strength", &vol.ShadowStrength, 0.0f, 1.0f);
+            ImGui::Checkbox("FroxelFog Modulation", &vol.UseFroxelFog);
+            static bool s_ShowVolumeBricks = false;
+            ImGui::Checkbox("VFXVolumeBricks Debug Overlay", &s_ShowVolumeBricks);
+            ImGui::EndDisabled();
+        }
     }
 
     void VFXStudioPanel::DrawSceneActions() {

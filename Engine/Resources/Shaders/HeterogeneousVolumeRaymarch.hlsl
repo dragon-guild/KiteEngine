@@ -43,7 +43,8 @@ float InterleavedGradientNoise(float2 pos) {
 }
 
 float2 IntersectAABB(float3 ro, float3 rd, float3 bmin, float3 bmax) {
-    const float3 invD = 1.0f / (rd + (abs(rd) < 1e-6f ? 1e-6f : 0.0f));
+    const float3 eps = select(abs(rd) < 1e-6f, float3(1e-6f, 1e-6f, 1e-6f), float3(0.0f, 0.0f, 0.0f));
+    const float3 invD = 1.0f / (rd + eps);
     const float3 t0 = (bmin - ro) * invD;
     const float3 t1 = (bmax - ro) * invD;
     const float3 tmin = min(t0, t1);

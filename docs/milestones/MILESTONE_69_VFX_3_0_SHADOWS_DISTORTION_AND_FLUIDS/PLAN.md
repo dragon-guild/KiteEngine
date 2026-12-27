@@ -35,8 +35,8 @@
 
 - [x] **M69-D0.1 (`C69-13`)** — Introduce `AssetKind::VolumeSequence` and `KTDC VOLU` `.kitevol` brick-sparse 3D container (`8x8x8` bricks, occupancy bitmask, `R8`/`BC4`/`FP16` atlas) plus headless `KiteCooker import-volume` CLI and cook-graph dependency tracking.
 - [x] **M69-D0.2 (`C69-14`)** — Implement half-resolution temporal ray-marched `HeterogeneousVolumePass` on `RenderFrameBlackboard` with blue-noise jitter, Reversed-Z opaque depth termination, directional VSM + transmittance self-shadowing, **blackbody temperature emission**, M37/M46 FroxelFog integration, and edge-aware Reversed-Z Bilateral Upsample.
-- [ ] **M69-D1.1 (`C69-15`)** — Expose `VolumeSequence` playback, blackbody curve controls, density/scattering multipliers, and M24 default-off `VFXVolumeBricks` debug overlay inside `VFXStudioPanel` and `AssetLinter` `V008` validation.
-- [ ] **M69-D1.2 (`C69-16`)** — Add `KiteM69HeterogeneousVolumeTests` (`-L gpu`, `-j 1`) verifying `.kitevol` round-trip cook/load, brick culling accuracy, blackbody fire + self-shadow transmittance, temporal stability, and D3D12/Vulkan parity (`PSNR >= 40 dB`).
+- [x] **M69-D1.1 (`C69-15`)** — Expose `VolumeSequence` playback, blackbody curve controls, density/scattering multipliers, and M24 default-off `VFXVolumeBricks` debug overlay inside `VFXStudioPanel` and `AssetLinter` `V008` validation.
+- [x] **M69-D1.2 (`C69-16`)** — Add `KiteM69HeterogeneousVolumeTests` (`-L gpu`, `-j 1`) verifying `.kitevol` round-trip cook/load, brick culling accuracy, blackbody fire + self-shadow transmittance, temporal stability, and D3D12/Vulkan parity (`PSNR >= 40 dB`).
 
 ## Wave 5 — Prewarmer, `ControlRigGym` Showcase, Soak & Closure (`M69-E0.1`..`M69-E1.2`, Phase `98.4`)
 
