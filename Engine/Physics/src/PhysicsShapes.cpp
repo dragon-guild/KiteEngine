@@ -134,17 +134,11 @@ namespace Kite {
             }
         }
 
-        static JPH::ShapeRefC RestoreCookedShapeInternal(std::string_view vfsPath,
-                                                         const ShapeDesc* overrideDesc,
-                                                         std::string* outDiagnostic) {
-            if (vfsPath.empty()) {
-                if (outDiagnostic) *outDiagnostic = "Empty cooked physics shape path";
-                return nullptr;
-            }
-            const std::filesystem::path fsPath = PathFromUtf8(std::string(vfsPath));
-            const std::vector<uint8_t> bytes = FileSystem::ReadBinaryFile(fsPath);
+        static JPH::ShapeRefC RestoreCookedShapeFromBytesInternal(std::span<const u8> bytes,
+                                                                  const ShapeDesc* overrideDesc,
+                                                                  std::string* outDiagnostic) {
             if (bytes.empty()) {
-                if (outDiagnostic) *outDiagnostic = "Cooked physics shape file missing or empty: " + std::string(vfsPath);
+                if (outDiagnostic) *outDiagnostic = "Empty cooked physics shape buffer";
                 return nullptr;
             }
             CookedPhysicsShapeMetaV1 meta{};
@@ -169,6 +163,22 @@ namespace Kite {
                     restored.GetPtr(), overrideDesc->Scale, overrideDesc->Offset, overrideDesc->Rotation, label);
             }
             return restored;
+        }
+
+        static JPH::ShapeRefC RestoreCookedShapeInternal(std::string_view vfsPath,
+                                                         const ShapeDesc* overrideDesc,
+                                                         std::string* outDiagnostic) {
+            if (vfsPath.empty()) {
+                if (outDiagnostic) *outDiagnostic = "Empty cooked physics shape path";
+                return nullptr;
+            }
+            const std::filesystem::path fsPath = PathFromUtf8(std::string(vfsPath));
+            const std::vector<uint8_t> bytes = FileSystem::ReadBinaryFile(fsPath);
+            if (bytes.empty()) {
+                if (outDiagnostic) *outDiagnostic = "Cooked physics shape file missing or empty: " + std::string(vfsPath);
+                return nullptr;
+            }
+            return RestoreCookedShapeFromBytesInternal(bytes, overrideDesc, outDiagnostic);
         }
 
         static JPH::ShapeRefC BuildShapeFromDesc(const ShapeDesc& s,
@@ -408,6 +418,30 @@ namespace Kite {
             }
             leafDesc.Offset = glm::vec3(0.0f);
             leafDesc.Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+
+            if (!sub.CookedShapeBytes.empty() &&
+                (leafDesc.Kind == PhysicsShapeKind::ConvexHull || leafDesc.Kind == PhysicsShapeKind::Mesh)) {
+                if (leafDesc.CookedShapeHash == 0ull) {
+                    u64 h = 14695981039346656037ull;
+                    for (u8 b : sub.CookedShapeBytes) {
+                        h ^= b;
+                        h *= 1099511628211ull;
+                    }
+                    leafDesc.CookedShapeHash = (h != 0ull) ? h : 1ull;
+                }
+                outLeafShape = cache.GetOrCreate(leafDesc, [&](const ShapeDesc& s) {
+                    std::string cookedDiag;
+                    if (JPH::ShapeRefC cooked = RestoreCookedShapeFromBytesInternal(sub.CookedShapeBytes, &s, &cookedDiag)) {
+                        if (cookedRestoreCounter) {
+                            cookedRestoreCounter->fetch_add(1, std::memory_order_relaxed);
+                        }
+                        return cooked;
+                    }
+                    KITE_CORE_WARN("Inline cooked physics subshape fallback rebuild ({0})", cookedDiag);
+                    return BuildShapeFromDesc(s, sub.MeshVertices, sub.MeshIndices, cookedRestoreCounter);
+                });
+                return static_cast<bool>(outLeafShape);
+            }
 
             outLeafShape = cache.GetOrCreate(leafDesc, [&](const ShapeDesc& s) {
                 return BuildShapeFromDesc(s, sub.MeshVertices, sub.MeshIndices, cookedRestoreCounter);

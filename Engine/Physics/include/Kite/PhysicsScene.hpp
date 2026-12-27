@@ -445,6 +445,7 @@ namespace Kite {
         ShapeDesc Shape;
         std::span<const glm::vec3> MeshVertices;
         std::span<const u32> MeshIndices;
+        std::span<const u8> CookedShapeBytes{};
         std::string SurfaceTag;
         u32 SubShapeUserData = 0;
         bool IsTrigger = false;

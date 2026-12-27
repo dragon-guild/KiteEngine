@@ -75,11 +75,20 @@ void SceneDestructionSystem::RebuildStaticGroundedBody(PhysicsScene* physicsScen
     for (uint32_t i = 0; i < static_cast<uint32_t>(state.Asset->Chunks.size()); ++i) {
         if (state.ChunkStates[i] != ChunkState::StaticGrounded) continue;
         const auto& c = state.Asset->Chunks[i];
-        const glm::vec3 halfExt = glm::max((c.BoundsMax - c.BoundsMin) * 0.5f * state.BaseWorldScale, glm::vec3(0.02f));
         CompoundSubShapeDesc sub{};
-        sub.Shape.Kind = PhysicsShapeKind::Box;
-        sub.Shape.HalfExtent = halfExt;
         sub.Shape.Offset = c.Centroid * state.BaseWorldScale;
+        if (c.CookedHullBlobSize > 0u &&
+            static_cast<size_t>(c.CookedHullBlobOffset) + static_cast<size_t>(c.CookedHullBlobSize) <= state.Asset->CookedHullBlobs.size()) {
+            sub.Shape.Kind = PhysicsShapeKind::ConvexHull;
+            sub.Shape.Scale = state.BaseWorldScale;
+            sub.CookedShapeBytes = std::span<const u8>(
+                state.Asset->CookedHullBlobs.data() + c.CookedHullBlobOffset,
+                c.CookedHullBlobSize);
+        } else {
+            const glm::vec3 halfExt = glm::max((c.BoundsMax - c.BoundsMin) * 0.5f * state.BaseWorldScale, glm::vec3(0.02f));
+            sub.Shape.Kind = PhysicsShapeKind::Box;
+            sub.Shape.HalfExtent = halfExt;
+        }
         sub.SubShapeUserData = i;
         desc.CompoundSubShapes.push_back(sub);
     }
@@ -133,11 +142,20 @@ void SceneDestructionSystem::SpawnClusterBody(PhysicsScene* physicsScene,
 
         for (const uint32_t ci : chunks) {
             const auto& c = state.Asset->Chunks[ci];
-            const glm::vec3 halfExt = glm::max((c.BoundsMax - c.BoundsMin) * 0.5f * state.BaseWorldScale, glm::vec3(0.02f));
             CompoundSubShapeDesc sub{};
-            sub.Shape.Kind = PhysicsShapeKind::Box;
-            sub.Shape.HalfExtent = halfExt;
             sub.Shape.Offset = (c.Centroid - localCenter) * state.BaseWorldScale;
+            if (c.CookedHullBlobSize > 0u &&
+                static_cast<size_t>(c.CookedHullBlobOffset) + static_cast<size_t>(c.CookedHullBlobSize) <= state.Asset->CookedHullBlobs.size()) {
+                sub.Shape.Kind = PhysicsShapeKind::ConvexHull;
+                sub.Shape.Scale = state.BaseWorldScale;
+                sub.CookedShapeBytes = std::span<const u8>(
+                    state.Asset->CookedHullBlobs.data() + c.CookedHullBlobOffset,
+                    c.CookedHullBlobSize);
+            } else {
+                const glm::vec3 halfExt = glm::max((c.BoundsMax - c.BoundsMin) * 0.5f * state.BaseWorldScale, glm::vec3(0.02f));
+                sub.Shape.Kind = PhysicsShapeKind::Box;
+                sub.Shape.HalfExtent = halfExt;
+            }
             sub.SubShapeUserData = ci;
             desc.CompoundSubShapes.push_back(sub);
         }

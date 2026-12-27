@@ -55,7 +55,7 @@ namespace {
         req.SliceCount = 6u;
         req.AnchorHeightThreshold = 0.4f;
         req.EdgeStrengthPerArea = 60.0f;
-        req.CookPhysicsHulls = false;
+        req.CookPhysicsHulls = true;
         auto data = std::make_shared<DestructibleMeshData>();
         if (!FractureGenerator::Generate(req, *data)) return nullptr;
         return data;
@@ -126,15 +126,23 @@ int main(int argc, char** argv) {
         ok &= Assert(dsys.GetActiveDebrisBodyCount() > 0u && dsys.GetActiveDebrisBodyCount() <= 128u,
                      "Detached chunks must spawn bounded DEBRIS bodies");
 
-        // Raycast straight through punched center hole should NOT hit the wall
+        // Step physics briefly so detached bricks clear the center opening, then raycast through the real hole
+        for (int s = 0; s < 30; ++s) {
+            physScene.Step(Timestep(1.0f / 60.0f));
+            dsys.Step(scene, &physScene, 1.0f / 60.0f);
+        }
         physScene.MarkBroadPhaseDirty();
         physScene.FlushBroadPhaseIfDirty();
         RayCastHit holeHit{};
         const bool rayHit = physScene.CastRay({0.0f, 1.5f, 2.0f}, {0.0f, 0.0f, -1.0f}, 4.0f, holeHit);
+        const auto& stepTel = physScene.GetLastStepTelemetry();
         std::cout << "[Metric] Wall breach detached=" << detached
                   << " intactRatio=" << wdc.RuntimeIntactRatio
                   << " activeBodies=" << dsys.GetActiveDebrisBodyCount()
-                  << " holeRayHit=" << (rayHit ? "YES" : "NO") << "\n";
+                  << " holeRayHit=" << (rayHit ? "YES" : "NO")
+                  << " cookedRestores=" << stepTel.CookedShapeRestores << "\n";
+        ok &= Assert(!rayHit, "Raycast straight through punched wall breach must NOT hit (real through-hole)");
+        ok &= Assert(stepTel.CookedShapeRestores > 0u, "Destruction must restore pre-cooked KTDC PHYS ConvexHull shapes");
 
         // 3. Planar pillar cut detaches floating upper island as 1-3 dynamic compound clusters
         const auto pillarEnt = reg.create();
