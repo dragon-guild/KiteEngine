@@ -869,15 +869,29 @@ Entities:
     LayerComponent:
       Layer: 0
     TransformComponent:
-      Translation: [ 0.000000 , 1.750000 , 28.000000 ]
+      Translation: [ 0.000000 , 1.750000 , 19.000000 ]
       Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
       Scale: [ 6.000000 , 3.500000 , 0.500000 ]
     MeshInstance3D:
       AssetPath: builtin://cube
       PatternMode: 3
       TileScale: 2.000000
-      Color1: [ 0.720000 , 0.700000 , 0.660000 , 1.000000 ]
-      Color2: [ 0.560000 , 0.540000 , 0.500000 , 1.000000 ]
+      Color1: [ 0.920000 , 0.910000 , 0.890000 , 1.000000 ]
+      Color2: [ 0.920000 , 0.910000 , 0.890000 , 1.000000 ]
+    MaterialComponent:
+      AssetPath: materials/M_Concrete_Exterior.kiteasset
+      MaterialHandle: 7300000000009000001
+      TextureMode: PackedORM
+      UseAlbedoMap: true
+      UseNormalMap: true
+      UseORMMap: true
+      AlbedoColor: [ 0.920000 , 0.910000 , 0.890000 , 1.000000 ]
+      Roughness: 1.000000
+      Metallic: 1.000000
+      NormalStrength: 0.850000
+      UVScale: [ 3.000000 , 1.750000 ]
+      EnableSpecularHighlights: true
+      EnableEnvironmentReflections: true
     RigidBody3D:
       MotionType: Static
       IsDynamic: false
@@ -897,8 +911,8 @@ Entities:
       ImpulseToDamageScale: 0.050000
       SpawnDebrisFX: true
       EnableSecondarySubFracture: true
-      DebrisLifetimeSec: 12.000000
-      FadeOutSec: 2.000000
+      DebrisLifetimeSec: 25.000000
+      FadeOutSec: 2.500000
     HierarchyComponent:
       Parent: 0
       InheritTransform: true
@@ -914,15 +928,29 @@ Entities:
     LayerComponent:
       Layer: 0
     TransformComponent:
-      Translation: [ 6.500000 , 2.100000 , 28.000000 ]
+      Translation: [ 6.000000 , 2.100000 , 19.000000 ]
       Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
       Scale: [ 1.200000 , 4.200000 , 1.200000 ]
     MeshInstance3D:
       AssetPath: builtin://cube
       PatternMode: 3
       TileScale: 2.000000
-      Color1: [ 0.620000 , 0.630000 , 0.650000 , 1.000000 ]
-      Color2: [ 0.450000 , 0.460000 , 0.480000 , 1.000000 ]
+      Color1: [ 0.920000 , 0.910000 , 0.890000 , 1.000000 ]
+      Color2: [ 0.920000 , 0.910000 , 0.890000 , 1.000000 ]
+    MaterialComponent:
+      AssetPath: materials/M_Concrete_Exterior.kiteasset
+      MaterialHandle: 7300000000009000001
+      TextureMode: PackedORM
+      UseAlbedoMap: true
+      UseNormalMap: true
+      UseORMMap: true
+      AlbedoColor: [ 0.920000 , 0.910000 , 0.890000 , 1.000000 ]
+      Roughness: 1.000000
+      Metallic: 1.000000
+      NormalStrength: 0.850000
+      UVScale: [ 0.600000 , 2.100000 ]
+      EnableSpecularHighlights: true
+      EnableEnvironmentReflections: true
     RigidBody3D:
       MotionType: Static
       IsDynamic: false
@@ -942,8 +970,8 @@ Entities:
       ImpulseToDamageScale: 0.050000
       SpawnDebrisFX: true
       EnableSecondarySubFracture: true
-      DebrisLifetimeSec: 12.000000
-      FadeOutSec: 2.000000
+      DebrisLifetimeSec: 25.000000
+      FadeOutSec: 2.500000
     HierarchyComponent:
       Parent: 0
       InheritTransform: true

@@ -3,13 +3,13 @@ DestructibleMesh {
     name: "DEST_ReinforcedPillar"
     sourceMesh: ""
     fracBin: "DEST_ReinforcedPillar.fracbin"
-    exteriorMaterial: "materials/Mech_Metal.kiteasset"
-    interiorMaterial: "materials/Dark_Metal_Inst_Body.kiteasset"
-    mode: "PlanarSlice"
-    seed: 1337
-    chunkCount: 6
-    anchorCount: 2
-    maxHullVertices: 8
+    exteriorMaterial: "materials/M_Concrete_Exterior.kiteasset"
+    interiorMaterial: "materials/M_Concrete_Interior_Rubble.kiteasset"
+    mode: "VoronoiUniform"
+    seed: 4096
+    chunkCount: 32
+    anchorCount: 8
+    maxHullVertices: 24
     damageThresholds: [25, 45, 15]
     boundsMin: [-0.6, 0, -0.6]
     boundsMax: [0.6, 4.2, 0.6]
